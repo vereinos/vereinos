@@ -96,6 +96,7 @@ func TestCSVDownload(t *testing.T) {
 func TestDownloadHeaders(t *testing.T) {
 	e := newEnv(t, 0)
 	for _, c := range []struct{ format, ext, ctype string }{
+		{"xlsx", "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
 		{"csv", "csv", "text/csv; charset=utf-8"},
 		{"json", "json", "application/json; charset=utf-8"},
 		{"vcard", "vcf", "text/vcard; charset=utf-8"},
@@ -113,7 +114,8 @@ func TestInvalidParameters(t *testing.T) {
 	e.add("Anna", "Abel", "2020-01-01", "")
 	cases := []struct{ query, field, code string }{
 		{"columns=given_name", "format", CodeRequired},
-		{"format=xlsx&columns=given_name", "format", CodeUnknown},
+		{"format=xls&columns=given_name", "format", CodeUnknown},
+		{"format=csv&columns=rights", "columns", CodeUnknown},
 		{"format=csv&columns=email", "columns", CodeUnknown},
 		{"format=csv", "columns", CodeRequired},
 		{"format=csv&columns=", "columns", CodeRequired},
@@ -244,7 +246,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 
 	// A read that fails half way breaks the answer and logs no member.
 	failing := &fakeMembers{list: []members.Member{{ID: a.ID, GivenName: "Zebulon", FamilyName: "Quirinius", JoinedOn: "2020-01-01"}}, failAt: 1}
-	s, err := New(Options{Store: e.st, Members: failing, Audit: e.log, PageSize: 1, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
+	s, err := New(Options{Store: e.st, Members: failing, Roles: e.roles, Audit: e.log, PageSize: 1, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,10 +305,10 @@ func TestWizardAPI(t *testing.T) {
 		{"unknown field", `{"kind":"members","step":1,"columns":[],"status":"all","format":"csv","sep":",","name":"Anna"}`, "invalid_body"},
 		{"unknown column", `{"kind":"members","step":1,"columns":["email"],"status":"all","format":"csv","sep":","}`, `"columns":"unknown"`},
 		{"repeated column", `{"kind":"members","step":1,"columns":["id","id"],"status":"all","format":"csv","sep":","}`, `"columns":"duplicate"`},
-		{"unknown kind", `{"kind":"roles","step":1,"columns":[],"status":"all","format":"csv","sep":","}`, `"kind":"unknown"`},
+		{"unknown kind", `{"kind":"other","step":1,"columns":[],"status":"all","format":"csv","sep":","}`, `"kind":"unknown"`},
 		{"step too far", `{"kind":"members","step":3,"columns":[],"status":"all","format":"csv","sep":","}`, `"step":"unknown"`},
 		{"negative step", `{"kind":"members","step":-1,"columns":[],"status":"all","format":"csv","sep":","}`, `"step":"unknown"`},
-		{"unknown format", `{"kind":"members","step":1,"columns":[],"status":"all","format":"xlsx","sep":","}`, `"format":"unknown"`},
+		{"unknown format", `{"kind":"members","step":1,"columns":[],"status":"all","format":"xls","sep":","}`, `"format":"unknown"`},
 		{"unknown sep", `{"kind":"members","step":1,"columns":[],"status":"all","format":"csv","sep":"|"}`, `"sep":"unknown"`},
 		{"unknown status", `{"kind":"members","step":1,"columns":[],"status":"gone","format":"csv","sep":","}`, `"status":"unknown"`},
 		{"missing fields", `{"kind":"members"}`, `"invalid"`},
@@ -475,7 +477,7 @@ func TestDeskSource(t *testing.T) {
 
 func TestNew(t *testing.T) {
 	st := storetest.New(t)
-	for _, o := range []Options{{}, {Store: st}, {Store: st, Members: &fakeMembers{}}} {
+	for _, o := range []Options{{}, {Store: st}, {Store: st, Members: &fakeMembers{}}, {Store: st, Members: &fakeMembers{}, Roles: &fakeRoles{}}, {Store: st, Members: &fakeMembers{}, Audit: nopAudit{}}} {
 		if _, err := New(o); err == nil {
 			t.Errorf("New(%+v) accepted", o)
 		}
