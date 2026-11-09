@@ -4,19 +4,21 @@
 # SOURCE_DATE_EPOCH, same bytes. Runs in debian:13 (scripts/release), also
 # as a normal user thanks to --root-owner-group.
 #
-# Usage: SOURCE_DATE_EPOCH=<t> packaging/build-deb <version> <arch> <bindir> <outdir>
-#   <bindir> holds vos-core, vos and vos-supervisor for <arch>.
+# Usage: SOURCE_DATE_EPOCH=<t> packaging/build-deb <version> <arch> <bindir> <notices> <outdir>
+#   <bindir> holds vos-core, vos and vos-supervisor for <arch>; <notices> is
+#   LICENSE-3RD-PARTY from packaging/notices.
 set -eu
 
 usage() {
-	echo "usage: SOURCE_DATE_EPOCH=<t> packaging/build-deb <version> <amd64|arm64> <bindir> <outdir>" >&2
+	echo "usage: SOURCE_DATE_EPOCH=<t> packaging/build-deb <version> <amd64|arm64> <bindir> <notices> <outdir>" >&2
 	exit 2
 }
-[ $# -eq 4 ] || usage
+[ $# -eq 5 ] || usage
 version=$1
 arch=$2
 bindir=$3
-outdir=$4
+notices=$4
+outdir=$5
 case $arch in amd64 | arm64) ;; *) usage ;; esac
 case ${SOURCE_DATE_EPOCH:-} in '' | *[!0-9]*) usage ;; esac
 
@@ -37,6 +39,7 @@ for p in vos-core vos vos-supervisor; do
 	[ -f "$bindir/$p" ] || { echo "build-deb: $bindir/$p is missing" >&2; exit 1; }
 	install -D -m 0755 "$bindir/$p" "$pkg/usr/bin/$p"
 done
+[ -s "$notices" ] || { echo "build-deb: $notices is missing or empty" >&2; exit 1; }
 
 for manifest in "$root"/modules/*/module.json; do
 	id=$(basename "$(dirname "$manifest")")
@@ -68,14 +71,16 @@ Comment: The programs in /usr/bin are statically linked Go programs. They
  contain the Go standard library (BSD-3-Clause) and the Go modules in go.sum
  of the release commit, vos-core also the web interface built from the npm
  packages in web/pnpm-lock.yaml, each under its own licence (MIT,
- BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC). BUILDINFO of the release
- names the commit.
+ BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC). Their licence texts are in
+ /usr/share/doc/vereinos/LICENSE-3RD-PARTY. BUILDINFO of the release names
+ the commit.
 
 License: EUPL-1.2
 EOF
 	sed -e 's/[[:space:]]*$//' -e 's/^$/./' -e 's/^/ /' "$root/LICENSE"
 } >"$doc/copyright"
 chmod 0644 "$doc/copyright"
+install -m 0644 "$notices" "$doc/LICENSE-3RD-PARTY"
 
 date=$(date -u -R -d "@$SOURCE_DATE_EPOCH")
 cat >"$work/changelog" <<EOF

@@ -177,6 +177,33 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 
 Ordner `modules/<id>/` mit `module.json` (Schema: `sdk/module.schema.json`), README und Code. Das Modul muss die Pflicht-Endpunkte aus `docs/architektur.md` Abschnitt 4 haben. Prüfen mit `./scripts/check`.
 
+Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vorlagen) und `/LICENSE-3RD-PARTY` mit den Lizenztexten aller Go-Module und npm-Pakete darin; Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile` (`pnpm list --prod --json --depth Infinity --filter @vereinos/<id>` in der Node-Stufe, `go run ./packaging/notices go <programm> npm <liste>` in der Go-Stufe).
+
+## Images per Digest
+
+Jedes Image, das ein Bau, ein Test oder ein Skript zieht, steht mit Digest da (`name:tag@sha256:…`): `FROM`-Zeilen der Dockerfiles, `*_IMAGE=` und `docker run` in `scripts/`, die Image-Konstanten in `core/internal/supervisor` – auch `scripts/go-run`. Ein verschobener Tag bringt so keinen fremden Code unbemerkt in Bau oder Tests. `packaging/digest_test.go` (läuft in `./scripts/check`) schlägt bei einer Referenz ohne `@sha256:` fehl; Ausnahmen sind nur `scratch` und Namen von Bau-Stufen.
+
+Aktualisieren, bewusst und in einem eigenen Commit:
+
+```sh
+docker pull golang:1-alpine
+docker image inspect golang:1-alpine --format '{{index .RepoDigests 0}}'
+```
+
+Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-alpine@' scripts modules core web/e2e`) und das Datum im Kommentar daneben anpassen. Bei `scripts/release` gehören `BUILDINFO` und ein Probelauf dazu, beim Playwright-Image die Version in `web/e2e/package.json` (siehe `docs/browserpruefung.md`).
+
+## Lizenzhinweise der Fremdteile
+
+`packaging/notices` (Go, nur Standardbibliothek, wird nicht ausgeliefert) schreibt `LICENSE-3RD-PARTY`: je Go-Modul und npm-Paket die Dateien im Wurzelverzeichnis, deren Name mit `LICENSE`, `LICENCE`, `COPYING`, `NOTICE` oder `PATENTS` beginnt, dazu die Lizenz der Go-Standardbibliothek. Die Texte kommen aus dem Modul-Cache und `node_modules`, nicht aus einer gepflegten Liste.
+
+```sh
+./scripts/go-run go run ./packaging/notices go ./core/cmd/vos-core
+(cd web && pnpm list --prod --json --depth Infinity --filter @vereinos/app) >.cache/npm.json
+./scripts/go-run go run ./packaging/notices npm .cache/npm.json
+```
+
+Hat ein Fremdteil keine Lizenzdatei, bricht der Generator mit Exit-Code 1 und Name und Version ab. Dann zuerst prüfen, ob eine neuere Version die Datei mitbringt; sonst eine begründete Ausnahme in `packaging/notices/exceptions.txt` eintragen (Name, Lizenz, Begründung, Fundstelle des Texts).
+
 ## Übersetzen
 
 Über Codeberg Translate (Weblate), sobald die Oberfläche steht. Quelle sind Deutsch und Englisch.
