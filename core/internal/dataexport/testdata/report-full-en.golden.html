@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Information about your stored data</title>
+<style>
+body{font-family:system-ui,sans-serif;line-height:1.5;max-width:52rem;margin:0 auto;padding:1.5rem;color:#1b1b1f;background:#fff}
+h1{font-size:1.6rem;margin:0 0 .25rem}h2{font-size:1.25rem;margin:2rem 0 .5rem;border-bottom:1px solid #c4c6d0;padding-bottom:.25rem}h3{font-size:1.05rem;margin:1.25rem 0 .5rem}
+table{border-collapse:collapse;width:100%;margin:.5rem 0}th,td{border:1px solid #c4c6d0;padding:.35rem .5rem;text-align:left;vertical-align:top}th{background:#f1f0f4}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}dt{font-weight:600}dd{margin:0}
+.record{border:1px solid #c4c6d0;border-radius:.5rem;padding:.75rem;margin:.5rem 0;break-inside:avoid}
+.transfer{margin:0 0 .5rem}.transfer:last-child{margin:0}
+.note{background:#f1f0f4;border-left:4px solid #45464f;padding:.5rem .75rem}code{overflow-wrap:anywhere}
+@media print{body{padding:0;max-width:none}h2{break-after:avoid}}
+</style>
+</head>
+<body>
+<h1>Information about your stored data</h1>
+<p>Access under Art. 15 GDPR</p>
+<dl>
+<dt>Club</dt><dd>TSV &lt;Beispiel&gt; &amp; Co. e.V.</dd>
+<dt>Person</dt><dd>Anna &lt;Admin&gt;</dd>
+<dt>Created on</dt><dd>7 March 2026, 08:05 UTC</dd>
+</dl>
+<p>This report holds all data the core of VereinOS and the installed modules have stored about you. The data itself lies as files in the same ZIP file; this page explains what it is for and how long it is kept.</p>
+
+<h2>Overview</h2>
+<table>
+<thead><tr><th scope="col">Part</th><th scope="col">Status</th></tr></thead>
+<tbody>
+<tr><td>Core: basic data (account, membership, audit log)</td><td>complete</td></tr>
+<tr><td>Core: inbox</td><td>files incomplete</td></tr>
+<tr><td>Core: notifications</td><td>complete</td></tr>
+<tr><td>Core: push devices</td><td>error while reading – not included; the board provides this data on request</td></tr>
+<tr><td>Core: calendar</td><td>too large, not included</td></tr>
+<tr><td>Core: desk and tiles</td><td>complete</td></tr>
+<tr><td>Core: counters of the top bar</td><td>complete</td></tr>
+<tr><td>Alpha &lt;en&gt; (alpha)</td><td>complete</td></tr>
+<tr><td>Beta (beta)</td><td>files incomplete</td></tr>
+<tr><td>gamma</td><td>error in the module (error code <code>db_&lt;down&gt;</code>)</td></tr>
+<tr><td>delta</td><td>invalid answer (contract violated) (error code <code>contract</code>)</td></tr>
+<tr><td>epsilon</td><td>too large</td></tr>
+<tr><td>zeta</td><td>not reachable</td></tr>
+</tbody>
+</table>
+
+
+<h2>Core: basic data (account, membership, audit log)</h2>
+<p>Data in the ZIP file:</p>
+<ul><li><code>core/person.json</code> (your data)</li><li><code>core/records.json</code> (record of processing activities)</li></ul>
+<h3>Processing activities</h3>
+<div class="record">
+<dl>
+<dt>Purpose</dt><dd>Membership administration</dd>
+<dt>Categories of data</dt><dd>Name</dd>
+<dt>Legal basis</dt><dd>Statutes</dd>
+<dt>Retention</dt><dd>10 years</dd>
+<dt>Recipients</dt><dd>Board</dd>
+<dt>Categories of recipients</dt><dd>Authorised persons in the club</dd>
+<dt>Transfers to third countries</dt><dd>None</dd>
+</dl>
+</div>
+
+
+
+<h2>Core: inbox</h2>
+<p>Status: files incomplete</p>
+<h3>Number</h3>
+<dl><dt>events of the consent</dt><dd>1</dd><dt>deliveries to you</dt><dd>3</dd></dl>
+<p>Data in the ZIP file:</p>
+<ul><li><code>core/inbox.json</code> (your data)</li></ul>
+<h3>Processing activities</h3>
+<div class="record">
+<dl>
+<dt>Purpose</dt><dd>Purpose &lt;inbox&gt;</dd>
+<dt>Categories of data</dt><dd>Categories</dd>
+<dt>Legal basis</dt><dd>Art. 6(1)(b) GDPR</dd>
+<dt>Retention</dt><dd>1 year</dd>
+<dt>Recipients</dt><dd>Board</dd>
+<dt>Categories of recipients</dt><dd>Authorised persons in the club, VereinOS core, Processors, Third parties acting as controllers, Public authorities, unknown_cat</dd>
+<dt>Transfers to third countries</dt><dd><dl class="transfer">
+<dt>Country</dt><dd>US</dd>
+<dt>Recipient</dt><dd>Recipient A</dd>
+<dt>Safeguard</dt><dd>Adequacy decision (Art. 45 GDPR)</dd>
+<dt>Details</dt><dd>Details A</dd>
+</dl><dl class="transfer">
+<dt>Country</dt><dd>US</dd>
+<dt>Recipient</dt><dd>Recipient B</dd>
+<dt>Safeguard</dt><dd>Standard contractual clauses (Art. 46(2)(c) GDPR)</dd>
+<dt>Details</dt><dd>Details B</dd>
+</dl><dl class="transfer">
+<dt>Country</dt><dd>CH</dd>
+<dt>Recipient</dt><dd>Recipient C</dd>
+<dt>Safeguard</dt><dd>Binding corporate rules (Art. 47 GDPR)</dd>
+<dt>Details</dt><dd>Details C</dd>
+</dl><dl class="transfer">
+<dt>Country</dt><dd>JP</dd>
+<dt>Recipient</dt><dd>Recipient D</dd>
+<dt>Safeguard</dt><dd>Derogation for specific situations (Art. 49 GDPR)</dd>
+<dt>Details</dt><dd>Details D</dd>
+</dl><dl class="transfer">
+<dt>Country</dt><dd>XX</dd>
+<dt>Recipient</dt><dd>Recipient E</dd>
+<dt>Safeguard</dt><dd>unknown_sg</dd>
+<dt>Details</dt><dd>Details E</dd>
+</dl></dd>
+</dl>
+</div>
+
+<h3>Files</h3>
+<table>
+<thead><tr><th scope="col">Name</th><th scope="col">In the ZIP file</th></tr></thead>
+<tbody>
+<tr><td>Brief &lt;1&gt;.pdf</td><td><code>modules/x/files/1.pdf</code></td></tr>
+<tr><td>Groß.pdf</td><td>too large, not included</td></tr>
+<tr><td>Kaputt.pdf</td><td>not included (file missing or checksum did not match)</td></tr>
+</tbody>
+</table>
+
+<h2>Core: notifications</h2>
+<p>Status: complete</p>
+<h3>Number</h3>
+<dl><dt>mutes</dt><dd>0</dd><dt>notifications</dt><dd>2</dd></dl>
+<p>Data in the ZIP file:</p>
+<ul><li><code>core/notifications.json</code> (your data)</li></ul>
+<h3>Processing activities</h3>
+
+
+
+<h2>Core: push devices</h2>
+<p>Status: error while reading – not included; the board provides this data on request</p>
+<h3>Number</h3>
+<dl><dt>devices</dt><dd>1</dd><dt>waiting pushes (not in the ZIP file, they live 24 hours at most)</dt><dd>4</dd></dl>
+
+<h3>Processing activities</h3>
+
+
+
+<h2>Core: calendar</h2>
+<p>Status: too large, not included</p>
+<h3>Number</h3>
+<dl><dt>events for you alone</dt><dd>5</dd><dt>subscription links</dt><dd>1</dd></dl>
+
+<h3>Processing activities</h3>
+
+
+
+<h2>Core: desk and tiles</h2>
+<p>Status: complete</p>
+<h3>Number</h3>
+<dl><dt>tiles of the desk</dt><dd>6</dd><dt>tile data from modules</dt><dd>2</dd><dt>unknown_count</dt><dd>9</dd></dl>
+<p>Data in the ZIP file:</p>
+<ul><li><code>core/desk.json</code> (your data)</li></ul>
+<h3>Processing activities</h3>
+
+
+
+<h2>Core: counters of the top bar</h2>
+<p>Status: complete</p>
+<h3>Number</h3>
+<dl><dt>counters</dt><dd>7</dd></dl>
+<p>Data in the ZIP file:</p>
+<ul><li><code>core/counters.json</code> (your data)</li></ul>
+<h3>Processing activities</h3>
+
+
+
+
+<h2>Core: e-mail</h2>
+<p>The core keeps no sending log per person: it stores no e-mails to you and no recipient addresses. So there is no file for it. Changes to the setup of the club&#39;s mailbox are in the audit log (entries mail.*) in core/person.json.</p>
+<h3>Processing activities</h3>
+<div class="record">
+<dl>
+<dt>Purpose</dt><dd>Purpose e-mail</dd>
+<dt>Categories of data</dt><dd>Mailbox</dd>
+<dt>Legal basis</dt><dd>Art. 6(1)(f) GDPR</dd>
+<dt>Retention</dt><dd>until changed</dd>
+<dt>Recipients</dt><dd>nobody</dd>
+<dt>Categories of recipients</dt><dd>None</dd>
+<dt>Transfers to third countries</dt><dd>None</dd>
+</dl>
+</div>
+
+
+
+<h2>Alpha &lt;en&gt; (alpha)</h2>
+<p>Status: complete</p>
+<p>Data in the ZIP file:</p>
+<ul><li><code>modules/alpha/export.json</code> (your data)</li><li><code>modules/alpha/records.json</code> (record of processing activities)</li></ul>
+<h3>Processing activities</h3>
+<div class="record">
+<dl>
+<dt>Purpose</dt><dd>Alpha purpose</dd>
+<dt>Categories of data</dt><dd>A</dd>
+<dt>Legal basis</dt><dd>B</dd>
+<dt>Retention</dt><dd>C</dd>
+<dt>Recipients</dt><dd>D</dd>
+</dl>
+</div>
+
+<h3>Files</h3>
+<table>
+<thead><tr><th scope="col">Name</th><th scope="col">In the ZIP file</th></tr></thead>
+<tbody>
+<tr><td>Brief &lt;1&gt;.pdf</td><td><code>modules/x/files/1.pdf</code></td></tr>
+<tr><td>Groß.pdf</td><td>too large, not included</td></tr>
+<tr><td>Kaputt.pdf</td><td>not included (size or checksum did not match)</td></tr>
+</tbody>
+</table>
+
+<h2>Beta (beta)</h2>
+<p>Status: files incomplete</p>
+<p>Data in the ZIP file:</p>
+<ul><li><code>modules/beta/records.json</code> (record of processing activities)</li></ul>
+<h3>Processing activities</h3>
+<div class="record">
+<dl>
+<dt>Purpose</dt><dd>Beta purpose</dd>
+<dt>Categories of data</dt><dd>A</dd>
+<dt>Legal basis</dt><dd>B</dd>
+<dt>Retention</dt><dd>C</dd>
+<dt>Recipients</dt><dd>D</dd>
+<dt>Categories of recipients</dt><dd>None</dd>
+<dt>Transfers to third countries</dt><dd>None</dd>
+</dl>
+</div>
+
+
+
+<h2>gamma</h2>
+<p>Status: error in the module (error code <code>db_&lt;down&gt;</code>)</p>
+<p>No data from this module in the ZIP file.</p>
+<h3>Processing activities</h3>
+<p class="note">Purposes/retention not available: the module did not deliver its record of processing activities.</p>
+
+
+<h2>delta</h2>
+<p>Status: invalid answer (contract violated) (error code <code>contract</code>)</p>
+<p>No data from this module in the ZIP file.</p>
+<h3>Processing activities</h3>
+<p class="note">Purposes/retention not available: the module did not deliver its record of processing activities.</p>
+
+
+<h2>epsilon</h2>
+<p>Status: too large</p>
+<p>Data in the ZIP file:</p>
+<ul><li><code>modules/epsilon/export.json</code> (your data)</li></ul>
+<h3>Processing activities</h3>
+<p class="note">Purposes/retention not available: the module did not deliver its record of processing activities.</p>
+
+
+<h2>zeta</h2>
+<p>Status: not reachable</p>
+<p>No data from this module in the ZIP file.</p>
+<h3>Processing activities</h3>
+<p class="note">Purposes/retention not available: the module did not deliver its record of processing activities.</p>
+
+
+
+<h2>Your rights</h2>
+<p>You have the right to rectification (Art. 16 GDPR), erasure (Art. 17), restriction of processing (Art. 18), data portability (Art. 20) and to object (Art. 21). You can also lodge a complaint with a data protection supervisory authority (Art. 77).</p>
+<h2>Contact</h2>
+<p>Please send questions and requests to the board of the club TSV &lt;Beispiel&gt; &amp; Co. e.V..</p>
+<p>Address for your request: vorstand@tsv.example &lt;Vorstand&gt;</p>
+</body>
+</html>

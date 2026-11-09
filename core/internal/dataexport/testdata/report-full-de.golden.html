@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Auskunft über Ihre gespeicherten Daten</title>
+<style>
+body{font-family:system-ui,sans-serif;line-height:1.5;max-width:52rem;margin:0 auto;padding:1.5rem;color:#1b1b1f;background:#fff}
+h1{font-size:1.6rem;margin:0 0 .25rem}h2{font-size:1.25rem;margin:2rem 0 .5rem;border-bottom:1px solid #c4c6d0;padding-bottom:.25rem}h3{font-size:1.05rem;margin:1.25rem 0 .5rem}
+table{border-collapse:collapse;width:100%;margin:.5rem 0}th,td{border:1px solid #c4c6d0;padding:.35rem .5rem;text-align:left;vertical-align:top}th{background:#f1f0f4}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}dt{font-weight:600}dd{margin:0}
+.record{border:1px solid #c4c6d0;border-radius:.5rem;padding:.75rem;margin:.5rem 0;break-inside:avoid}
+.transfer{margin:0 0 .5rem}.transfer:last-child{margin:0}
+.note{background:#f1f0f4;border-left:4px solid #45464f;padding:.5rem .75rem}code{overflow-wrap:anywhere}
+@media print{body{padding:0;max-width:none}h2{break-after:avoid}}
+</style>
+</head>
+<body>
+<h1>Auskunft über Ihre gespeicherten Daten</h1>
+<p>Auskunft nach Art. 15 DSGVO</p>
+<dl>
+<dt>Verein</dt><dd>TSV &lt;Beispiel&gt; &amp; Co. e.V.</dd>
+<dt>Person</dt><dd>Anna &lt;Admin&gt;</dd>
+<dt>Erstellt am</dt><dd>07.03.2026, 08:05 UTC</dd>
+</dl>
+<p>Diese Auskunft enthält alle Daten, die der Kern von VereinOS und die installierten Module über Sie gespeichert haben. Die Daten selbst liegen als Dateien in derselben ZIP-Datei; diese Seite erklärt, wozu sie dienen und wie lange sie bleiben.</p>
+
+<h2>Übersicht</h2>
+<table>
+<thead><tr><th scope="col">Teil</th><th scope="col">Status</th></tr></thead>
+<tbody>
+<tr><td>Kern: Grunddaten (Konto, Mitgliedschaft, Prüfprotokoll)</td><td>vollständig</td></tr>
+<tr><td>Kern: Postfach</td><td>Dateien unvollständig</td></tr>
+<tr><td>Kern: Benachrichtigungen</td><td>vollständig</td></tr>
+<tr><td>Kern: Push-Geräte</td><td>Fehler beim Lesen – nicht enthalten; der Vorstand gibt diese Daten auf Anfrage heraus</td></tr>
+<tr><td>Kern: Kalender</td><td>zu groß, nicht enthalten</td></tr>
+<tr><td>Kern: Schreibtisch und Kacheln</td><td>vollständig</td></tr>
+<tr><td>Kern: Zähler der oberen Leiste</td><td>vollständig</td></tr>
+<tr><td>Alpha &lt;de&gt; (alpha)</td><td>vollständig</td></tr>
+<tr><td>Beta (beta)</td><td>Dateien unvollständig</td></tr>
+<tr><td>gamma</td><td>Fehler im Modul (Fehlercode <code>db_&lt;down&gt;</code>)</td></tr>
+<tr><td>delta</td><td>ungültige Antwort (Vertrag verletzt) (Fehlercode <code>contract</code>)</td></tr>
+<tr><td>Epsilon (epsilon)</td><td>zu groß</td></tr>
+<tr><td>Zeta (zeta)</td><td>nicht erreichbar</td></tr>
+</tbody>
+</table>
+
+
+<h2>Kern: Grunddaten (Konto, Mitgliedschaft, Prüfprotokoll)</h2>
+<p>Daten in der ZIP-Datei:</p>
+<ul><li><code>core/person.json</code> (Ihre Daten)</li><li><code>core/records.json</code> (Verarbeitungsverzeichnis)</li></ul>
+<h3>Verarbeitungen</h3>
+<div class="record">
+<dl>
+<dt>Zweck</dt><dd>Mitgliederverwaltung</dd>
+<dt>Datenarten</dt><dd>Name</dd>
+<dt>Rechtsgrundlage</dt><dd>Satzung</dd>
+<dt>Frist</dt><dd>10 Jahre</dd>
+<dt>Empfänger</dt><dd>Vorstand</dd>
+<dt>Empfängerkategorien</dt><dd>Berechtigte Personen im Verein</dd>
+<dt>Drittlandübermittlung</dt><dd>Keine</dd>
+</dl>
+</div>
+
+
+
+<h2>Kern: Postfach</h2>
+<p>Status: Dateien unvollständig</p>
+<h3>Anzahl</h3>
+<dl><dt>Ereignisse zur Einwilligung</dt><dd>1</dd><dt>Zustellungen an Sie</dt><dd>3</dd></dl>
+<p>Daten in der ZIP-Datei:</p>
+<ul><li><code>core/inbox.json</code> (Ihre Daten)</li></ul>
+<h3>Verarbeitungen</h3>
+<div class="record">
+<dl>
+<dt>Zweck</dt><dd>Zweck &lt;Postfach&gt;</dd>
+<dt>Datenarten</dt><dd>Datenarten</dd>
+<dt>Rechtsgrundlage</dt><dd>Art. 6 Abs. 1 lit. b DSGVO</dd>
+<dt>Frist</dt><dd>1 Jahr</dd>
+<dt>Empfänger</dt><dd>Vorstand</dd>
+<dt>Empfängerkategorien</dt><dd>Berechtigte Personen im Verein, Kern von VereinOS, Auftragsverarbeiter, Dritte in eigener Verantwortung, Behörden, unknown_cat</dd>
+<dt>Drittlandübermittlung</dt><dd><dl class="transfer">
+<dt>Land</dt><dd>US</dd>
+<dt>Empfänger</dt><dd>Empfänger A</dd>
+<dt>Garantie</dt><dd>Angemessenheitsbeschluss (Art. 45 DSGVO)</dd>
+<dt>Details</dt><dd>Details A</dd>
+</dl><dl class="transfer">
+<dt>Land</dt><dd>US</dd>
+<dt>Empfänger</dt><dd>Empfänger B</dd>
+<dt>Garantie</dt><dd>Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)</dd>
+<dt>Details</dt><dd>Details B</dd>
+</dl><dl class="transfer">
+<dt>Land</dt><dd>CH</dd>
+<dt>Empfänger</dt><dd>Empfänger C</dd>
+<dt>Garantie</dt><dd>Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)</dd>
+<dt>Details</dt><dd>Details C</dd>
+</dl><dl class="transfer">
+<dt>Land</dt><dd>JP</dd>
+<dt>Empfänger</dt><dd>Empfänger D</dd>
+<dt>Garantie</dt><dd>Ausnahme für bestimmte Fälle (Art. 49 DSGVO)</dd>
+<dt>Details</dt><dd>Details D</dd>
+</dl><dl class="transfer">
+<dt>Land</dt><dd>XX</dd>
+<dt>Empfänger</dt><dd>Empfänger E</dd>
+<dt>Garantie</dt><dd>unknown_sg</dd>
+<dt>Details</dt><dd>Details E</dd>
+</dl></dd>
+</dl>
+</div>
+
+<h3>Dateien</h3>
+<table>
+<thead><tr><th scope="col">Name</th><th scope="col">In der ZIP-Datei</th></tr></thead>
+<tbody>
+<tr><td>Brief &lt;1&gt;.pdf</td><td><code>modules/x/files/1.pdf</code></td></tr>
+<tr><td>Groß.pdf</td><td>zu groß, nicht enthalten</td></tr>
+<tr><td>Kaputt.pdf</td><td>nicht enthalten (Datei fehlt oder Prüfsumme stimmte nicht)</td></tr>
+</tbody>
+</table>
+
+<h2>Kern: Benachrichtigungen</h2>
+<p>Status: vollständig</p>
+<h3>Anzahl</h3>
+<dl><dt>Stummschaltungen</dt><dd>0</dd><dt>Benachrichtigungen</dt><dd>2</dd></dl>
+<p>Daten in der ZIP-Datei:</p>
+<ul><li><code>core/notifications.json</code> (Ihre Daten)</li></ul>
+<h3>Verarbeitungen</h3>
+
+
+
+<h2>Kern: Push-Geräte</h2>
+<p>Status: Fehler beim Lesen – nicht enthalten; der Vorstand gibt diese Daten auf Anfrage heraus</p>
+<h3>Anzahl</h3>
+<dl><dt>Geräte</dt><dd>1</dd><dt>wartende Push-Zustellungen (nicht in der ZIP-Datei, sie leben höchstens 24 Stunden)</dt><dd>4</dd></dl>
+
+<h3>Verarbeitungen</h3>
+
+
+
+<h2>Kern: Kalender</h2>
+<p>Status: zu groß, nicht enthalten</p>
+<h3>Anzahl</h3>
+<dl><dt>Termine nur für Sie</dt><dd>5</dd><dt>Abo-Links</dt><dd>1</dd></dl>
+
+<h3>Verarbeitungen</h3>
+
+
+
+<h2>Kern: Schreibtisch und Kacheln</h2>
+<p>Status: vollständig</p>
+<h3>Anzahl</h3>
+<dl><dt>Kacheln des Schreibtischs</dt><dd>6</dd><dt>Kachel-Daten aus Modulen</dt><dd>2</dd><dt>unknown_count</dt><dd>9</dd></dl>
+<p>Daten in der ZIP-Datei:</p>
+<ul><li><code>core/desk.json</code> (Ihre Daten)</li></ul>
+<h3>Verarbeitungen</h3>
+
+
+
+<h2>Kern: Zähler der oberen Leiste</h2>
+<p>Status: vollständig</p>
+<h3>Anzahl</h3>
+<dl><dt>Zähler</dt><dd>7</dd></dl>
+<p>Daten in der ZIP-Datei:</p>
+<ul><li><code>core/counters.json</code> (Ihre Daten)</li></ul>
+<h3>Verarbeitungen</h3>
+
+
+
+
+<h2>Kern: E-Mail</h2>
+<p>Der Kern führt kein Versandprotokoll je Person: Er speichert keine E-Mails an Sie und keine Empfängeradressen. Deshalb gibt es hierzu keine Datei. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json.</p>
+<h3>Verarbeitungen</h3>
+<div class="record">
+<dl>
+<dt>Zweck</dt><dd>Zweck E-Mail</dd>
+<dt>Datenarten</dt><dd>Postfach</dd>
+<dt>Rechtsgrundlage</dt><dd>Art. 6 Abs. 1 lit. f DSGVO</dd>
+<dt>Frist</dt><dd>bis zur Änderung</dd>
+<dt>Empfänger</dt><dd>niemand</dd>
+<dt>Empfängerkategorien</dt><dd>Keine</dd>
+<dt>Drittlandübermittlung</dt><dd>Keine</dd>
+</dl>
+</div>
+
+
+
+<h2>Alpha &lt;de&gt; (alpha)</h2>
+<p>Status: vollständig</p>
+<p>Daten in der ZIP-Datei:</p>
+<ul><li><code>modules/alpha/export.json</code> (Ihre Daten)</li><li><code>modules/alpha/records.json</code> (Verarbeitungsverzeichnis)</li></ul>
+<h3>Verarbeitungen</h3>
+<div class="record">
+<dl>
+<dt>Zweck</dt><dd>Alpha-Zweck</dd>
+<dt>Datenarten</dt><dd>A</dd>
+<dt>Rechtsgrundlage</dt><dd>B</dd>
+<dt>Frist</dt><dd>C</dd>
+<dt>Empfänger</dt><dd>D</dd>
+</dl>
+</div>
+
+<h3>Dateien</h3>
+<table>
+<thead><tr><th scope="col">Name</th><th scope="col">In der ZIP-Datei</th></tr></thead>
+<tbody>
+<tr><td>Brief &lt;1&gt;.pdf</td><td><code>modules/x/files/1.pdf</code></td></tr>
+<tr><td>Groß.pdf</td><td>zu groß, nicht enthalten</td></tr>
+<tr><td>Kaputt.pdf</td><td>nicht enthalten (Größe oder Prüfsumme stimmte nicht)</td></tr>
+</tbody>
+</table>
+
+<h2>Beta (beta)</h2>
+<p>Status: Dateien unvollständig</p>
+<p>Daten in der ZIP-Datei:</p>
+<ul><li><code>modules/beta/records.json</code> (Verarbeitungsverzeichnis)</li></ul>
+<h3>Verarbeitungen</h3>
+<div class="record">
+<dl>
+<dt>Zweck</dt><dd>Beta-Zweck</dd>
+<dt>Datenarten</dt><dd>A</dd>
+<dt>Rechtsgrundlage</dt><dd>B</dd>
+<dt>Frist</dt><dd>C</dd>
+<dt>Empfänger</dt><dd>D</dd>
+<dt>Empfängerkategorien</dt><dd>Keine</dd>
+<dt>Drittlandübermittlung</dt><dd>Keine</dd>
+</dl>
+</div>
+
+
+
+<h2>gamma</h2>
+<p>Status: Fehler im Modul (Fehlercode <code>db_&lt;down&gt;</code>)</p>
+<p>Keine Daten aus diesem Modul in der ZIP-Datei.</p>
+<h3>Verarbeitungen</h3>
+<p class="note">Zwecke/Fristen nicht verfügbar: Das Modul hat sein Verarbeitungsverzeichnis nicht geliefert.</p>
+
+
+<h2>delta</h2>
+<p>Status: ungültige Antwort (Vertrag verletzt) (Fehlercode <code>contract</code>)</p>
+<p>Keine Daten aus diesem Modul in der ZIP-Datei.</p>
+<h3>Verarbeitungen</h3>
+<p class="note">Zwecke/Fristen nicht verfügbar: Das Modul hat sein Verarbeitungsverzeichnis nicht geliefert.</p>
+
+
+<h2>Epsilon (epsilon)</h2>
+<p>Status: zu groß</p>
+<p>Daten in der ZIP-Datei:</p>
+<ul><li><code>modules/epsilon/export.json</code> (Ihre Daten)</li></ul>
+<h3>Verarbeitungen</h3>
+<p class="note">Zwecke/Fristen nicht verfügbar: Das Modul hat sein Verarbeitungsverzeichnis nicht geliefert.</p>
+
+
+<h2>Zeta (zeta)</h2>
+<p>Status: nicht erreichbar</p>
+<p>Keine Daten aus diesem Modul in der ZIP-Datei.</p>
+<h3>Verarbeitungen</h3>
+<p class="note">Zwecke/Fristen nicht verfügbar: Das Modul hat sein Verarbeitungsverzeichnis nicht geliefert.</p>
+
+
+
+<h2>Ihre Rechte</h2>
+<p>Sie haben das Recht auf Berichtigung (Art. 16 DSGVO), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). Außerdem können Sie sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77).</p>
+<h2>Kontakt</h2>
+<p>Wenden Sie sich mit Fragen und Anträgen an den Vorstand des Vereins TSV &lt;Beispiel&gt; &amp; Co. e.V..</p>
+<p>Adresse für Ihre Anfrage: vorstand@tsv.example &lt;Vorstand&gt;</p>
+</body>
+</html>
