@@ -79,8 +79,8 @@
     },
     "notice": {
       "title": "Handlungsbedarf",
-      "memberLeft": "Das einzige Konto mit Administration gehört zu einem ausgetretenen Mitglied. Öffne die Konten und gib einem zweiten Konto die Rolle admin. Danach wird dieses Konto gesperrt.",
-      "memberErased": "Das einzige Konto mit Administration gehört zu einem gelöschten Mitglied. Öffne die Konten und gib einem zweiten Konto die Rolle admin. Danach wird dieses Konto gesperrt.",
+      "memberLeft": "Das einzige Konto mit Administration gehört zu einem Mitglied, das ausgetreten ist oder austreten wird. Öffne die Konten und gib einem anderen Konto die Rolle admin. Ab dem Austritt wird dieses Konto dann gesperrt.",
+      "memberErased": "Das einzige Konto mit Administration gehört zu einem gelöschten Mitglied. Öffne die Konten und gib einem anderen Konto die Rolle admin. Danach wird dieses Konto gesperrt und gelöscht.",
       "toAccounts": "Zu den Konten"
     },
     "titleClub": "Willkommen bei {{name}}"
