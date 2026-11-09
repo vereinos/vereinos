@@ -38,7 +38,30 @@
     "mute": "Stummschalten",
     "unmute": "Stummschaltung aufheben",
     "mutedOn": "Keine Hinweise mehr zu diesem Gespräch",
-    "mutedOff": "Hinweise zu diesem Gespräch sind wieder an"
+    "mutedOff": "Hinweise zu diesem Gespräch sind wieder an",
+    "loadingNewer": "Neuere Nachrichten werden geladen …",
+    "latest": "Zu den neuesten"
+  },
+  "search": {
+    "open": "Nachrichten suchen",
+    "title": "Suche",
+    "label": "Nachrichten durchsuchen",
+    "placeholder": "In deinen Gesprächen suchen",
+    "close": "Suche schließen",
+    "emptyTitle": "Suche in deinen Gesprächen",
+    "emptyText": "Nur Gespräche, in denen du bist. Gelöschte Nachrichten werden nicht gefunden.",
+    "tooShort": "Gib mindestens {{min}} Zeichen ein, Buchstaben oder Ziffern.",
+    "loading": "Sucht …",
+    "none": "Keine Nachrichten gefunden",
+    "results": "Gefundene Nachrichten",
+    "count_one": "{{count}} Treffer",
+    "count_other": "{{count}} Treffer",
+    "countNone": "Keine Treffer",
+    "more": "Weitere Treffer laden",
+    "loadingMore": "Weitere Treffer werden geladen …",
+    "failed": "Die Suche hat nicht geklappt. Versuche es noch einmal.",
+    "timeout": "Die Suche hat zu lange gedauert. Versuche es noch einmal, am besten mit genaueren Wörtern.",
+    "choose": "Wähle links einen Treffer, um die Nachricht im Gespräch zu sehen."
   },
   "composer": {
     "label": "Nachricht",

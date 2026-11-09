@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -210,13 +211,17 @@ func TestCallTokenRequired(t *testing.T) {
 	if r := byID["messages"]; r.RetentionDays == nil || *r.RetentionDays != 365 || !strings.Contains(r.Recipients.De, "nie Nachrichtentexte") {
 		t.Errorf("messages %+v", r)
 	}
+	if r, m := byID["messages.search"], byID["messages"]; r.Storage != "messages_fts" || r.RetentionDays == nil || m.RetentionDays == nil ||
+		*r.RetentionDays != *m.RetentionDays || !strings.Contains(r.Retention.De, "verschwindet mit ihnen") || r.Purpose.En == "" {
+		t.Errorf("messages.search %+v", r)
+	}
 	if r := byID["members"]; !strings.Contains(r.Recipients.De, "Summe der ungelesenen Nachrichten") || !strings.Contains(r.Recipients.En, "counter of the top bar") {
 		t.Errorf("members %+v", r)
 	}
 	// Notifications and counters go to the core; nothing leaves the club.
 	for id, want := range map[string][]string{
 		"messages": {"internal", "core"}, "members": {"internal", "core"}, "attachments": {"internal"}, "directory": {"internal"},
-		"attachments.unsent": {}, "accounts": {}, "presence": {}, "sessions": {},
+		"attachments.unsent": {}, "accounts": {}, "presence": {}, "sessions": {}, "messages.search": {"internal"},
 	} {
 		if r := byID[id]; !slices.Equal(r.RecipientCategories, want) || r.ThirdCountryTransfers == nil || len(r.ThirdCountryTransfers) != 0 {
 			t.Errorf("record %s: categories %v, transfers %v", id, r.RecipientCategories, r.ThirdCountryTransfers)
@@ -338,6 +343,17 @@ func TestExportAndErase(t *testing.T) {
 	}
 	if strings.Contains(a.body, "bob-writes") {
 		t.Fatal("export holds a message of someone else")
+	}
+	// The search index holds nothing beyond the messages: the export has
+	// no part of its own for it (part 3c).
+	var parts struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(a.body), &parts); err != nil {
+		t.Fatal(err)
+	}
+	if keys := slices.Sorted(maps.Keys(parts.Data)); !slices.Equal(keys, []string{"account", "attachments", "memberships", "messages", "sessions"}) {
+		t.Fatalf("export parts %v", keys)
 	}
 
 	first := e.signed("POST", "/vos/erase?subject="+ada)

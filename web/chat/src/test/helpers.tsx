@@ -167,6 +167,8 @@ export interface Rendered {
   text: () => string;
   /** The current route of the app. */
   path: () => string;
+  /** The query of the current route, with "?" (or ""). */
+  search: () => string;
 }
 
 const mounted: { root: Root; store: ChatStore }[] = [];
@@ -178,8 +180,11 @@ afterEach(() => {
 });
 
 let currentPath = '/';
+let currentSearch = '';
 function PathProbe() {
-  currentPath = useLocation().pathname;
+  const location = useLocation();
+  currentPath = location.pathname;
+  currentSearch = location.search;
   return null;
 }
 
@@ -210,7 +215,13 @@ export async function renderApp({
     ),
   );
   await flush();
-  return { container, store, text: () => container.textContent ?? '', path: () => currentPath };
+  return {
+    container,
+    store,
+    text: () => container.textContent ?? '',
+    path: () => currentPath,
+    search: () => currentSearch,
+  };
 }
 
 /** Lets pending promises settle inside act(). */

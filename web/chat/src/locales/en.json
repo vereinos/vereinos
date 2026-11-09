@@ -38,7 +38,30 @@
     "mute": "Mute",
     "unmute": "Unmute",
     "mutedOn": "No more notifications for this conversation",
-    "mutedOff": "Notifications for this conversation are on again"
+    "mutedOff": "Notifications for this conversation are on again",
+    "loadingNewer": "Loading newer messages …",
+    "latest": "Jump to latest"
+  },
+  "search": {
+    "open": "Search messages",
+    "title": "Search",
+    "label": "Search messages",
+    "placeholder": "Search your conversations",
+    "close": "Close search",
+    "emptyTitle": "Search your conversations",
+    "emptyText": "Only conversations you are in. Deleted messages are not found.",
+    "tooShort": "Type at least {{min}} characters, letters or digits.",
+    "loading": "Searching …",
+    "none": "No messages found",
+    "results": "Messages found",
+    "count_one": "{{count}} result",
+    "count_other": "{{count}} results",
+    "countNone": "No results",
+    "more": "Load more results",
+    "loadingMore": "Loading more results …",
+    "failed": "The search did not work. Please try again.",
+    "timeout": "The search took too long. Please try again, ideally with more specific words.",
+    "choose": "Choose a result on the left to see the message in its conversation."
   },
   "composer": {
     "label": "Message",

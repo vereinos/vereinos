@@ -53,6 +53,18 @@ export interface Message {
   attachments: Attachment[];
 }
 
+/** A message found by the search; the excerpt marks the matched words with SNIPPET_MARK. */
+export interface Hit {
+  message_id: number;
+  conversation_id: number;
+  author_subject: string | null;
+  created_at: string;
+  snippet: string;
+}
+
+/** Characters of the Private Use Area around the matched words of a snippet. */
+export const SNIPPET_MARK = { start: '\uE000', end: '\uE001' } as const;
+
 export interface Me {
   subject: string;
   name: string | null;
@@ -73,6 +85,13 @@ export interface ReadState {
 
 /** Most messages a page holds; fewer mean there is nothing older. */
 export const PAGE = 50;
+/** Messages loaded on each side of a message jumped to from the search. */
+export const AROUND = 25;
+/** Hits of a search page. */
+export const SEARCH_PAGE = 20;
+/** Shortest and longest search text the server takes, in characters. */
+export const MIN_QUERY = 2;
+export const MAX_QUERY = 200;
 /** Longest message the server takes, in characters (code points). */
 export const MAX_MESSAGE = 4000;
 /** Most files of one message. */
@@ -144,8 +163,17 @@ export const api = {
       `/api/v1/conversations/${id}/messages?limit=${PAGE}${before ? `&before=${before}` : ''}`,
     ),
   /** The messages after the ID after (exclusive), oldest first. */
-  messagesAfter: (id: number, after: number) =>
-    request<{ messages: Message[] }>('GET', `/api/v1/conversations/${id}/messages?limit=${PAGE}&after=${after}`),
+  messagesAfter: (id: number, after: number, limit = PAGE) =>
+    request<{ messages: Message[] }>('GET', `/api/v1/conversations/${id}/messages?limit=${limit}&after=${after}`),
+  /** The messages before the ID before (exclusive), oldest first. */
+  messagesBefore: (id: number, before: number, limit = PAGE) =>
+    request<{ messages: Message[] }>('GET', `/api/v1/conversations/${id}/messages?limit=${limit}&before=${before}`),
+  /** Messages of the own conversations with the words of q, newest first; nothing is stored. */
+  search: (q: string, before: number | null, signal: AbortSignal) =>
+    send<{ hits: Hit[]; next_before: number | null }>(
+      `/api/v1/search?q=${encodeURIComponent(q)}&limit=${SEARCH_PAGE}${before ? `&before=${before}` : ''}`,
+      { method: 'GET', headers: { Accept: 'application/json' }, signal },
+    ),
   send: (id: number, body: string, attachments: number[] = []) =>
     request<Message>(
       'POST',
