@@ -80,7 +80,7 @@ Logs nennen nach einem Import nur die Zahlen, bei Fehlern Methode, Pfad und eine
 
 ## Technik
 
-Paket `core/internal/clubimport` (CSV-Leser `csv.go` mit Tabelle für Windows-1252, Vorschlag und Prüfung `clubimport.go`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`), Verdrahtung in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `ImportKeys` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0033_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit `lib/club-import.ts`. Nur Go-Standardbibliothek (`encoding/csv`, `mime/multipart`, `crypto/sha256`), kein neues Recht und keine neue Abhängigkeit.
+Paket `core/internal/clubimport` (CSV-Leser `csv.go` mit Tabelle für Windows-1252, Vorschlag und Prüfung `clubimport.go`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`), Verdrahtung in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `ImportKeys` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0034_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit `lib/club-import.ts`. Nur Go-Standardbibliothek (`encoding/csv`, `mime/multipart`, `crypto/sha256`), kein neues Recht und keine neue Abhängigkeit.
 
 ## Später
 

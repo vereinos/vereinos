@@ -139,6 +139,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Sammeljob: vos-core help, Austritt-Folgen – 772d207 – Zugang (RecoveredHook: Einlösen nach eingetragenem Austritt gelingt ohne admin statt 500; vos-core: help nach Unterbefehl ist Argument)
 - [ ] i18n Teil b (#12) – 9310a52 – Deployment (scripts/check prüft alle vier Oberflächen mit i18ncheck; Topbar-Skript sdk/topbar.v1.js enthält alle Sprachen, Platzhalter jetzt {{x}} – Module, die eigene Texte an die Leiste geben, prüfen)
 - [ ] Export-Assistent: Mitgliederliste (#28, Teil a) – 9a30ef3 – Migration (0032 export_wizard mit Kaskade auf accounts, 90 Tage), Nutzerdaten (Export der Mitgliederliste CSV/JSON/vCard mit core.members.read + frischer Bestätigung, Prüfprotokoll export.members ohne Namen, CSV-Formelschutz; Stand des Assistenten in Auskunft und Verzeichnis)
+- [ ] Export-Assistent Teil b-i: XLSX und Rollen (#28) – c885c5d – Nutzerdaten (Rollenzuordnungen mit Namen, braucht core.roles.read + core.members.read + frische Bestätigung; XLSX nur inlineStr ohne Formeln); **Handprüfung offen:** Beispiel-XLSX in LibreOffice/Excel ohne Reparaturhinweis, Formel-Versuche als Text
+- [ ] i18n Teil c-i: Sprache am Konto (#12) – d197e5f – Migration (0033 accounts.language mit CHECK), Zugang und Nutzerdaten (GET/PUT /api/v1/me/language nur eigene Sitzung und gleicher Ursprung; Topbar-Vertrag liefert account.language an Module; Auskunft und Verzeichnis ergänzt)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -186,7 +188,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate (#12) (job i18n-sprachen-65bd)
 - [x] i18n Teil b (#12): `web/chat`, `web/imkerei`, `web/topbar` (dort `{x}` → `{{x}}`) auf dieselbe Struktur und Prüfung wie web/app; Modul-Oberflächen in i18ncheck (aus i18n-sprachen-65bd) (job i18n-module-fe9b)
 - [ ] i18n: Später aus i18n-module-fe9b – Sprache am Konto über die Kern-API (/api/v1/topbar), damit Kern und Module dieselbe Sprache zeigen; Topbar-Sprachen nachladen über <core>/sdk/locales/; `loadLanguage` gemeinsam statt dreifach
-- [ ] i18n Teil c (#12): Go-Texte des Kerns (Mail, Datenexport-Bericht, Fehlerseiten) und `docs/hilfe` übersetzbar; Sprache am Konto speichern; `OFFERED` automatisch ab 90 % Abdeckung; Lade-Hinweis beim Nachladen einer Sprache (aus i18n-sprachen-65bd)
+- [x] i18n Teil c (#12): Go-Texte des Kerns (Mail, Datenexport-Bericht, Fehlerseiten) und `docs/hilfe` übersetzbar; Sprache am Konto speichern; `OFFERED` automatisch ab 90 % Abdeckung; Lade-Hinweis beim Nachladen einer Sprache (aus i18n-sprachen-65bd) (job i18n-kern-5048)
+- [ ] i18n Teil c-ii (#12): Go-Texte des Kerns (mail/send.go, dataexport/report.go, ropa/markdown.go, notify/settings.go, records.Text) als i18next JSON unter core/internal/i18n/locales, per embed, Rückfall en→de, i18ncheck und Weblate-Komponente core; Sprache am Konto für Mails/Berichte nutzen (aus i18n-kern-5048)
+- [ ] i18n Teil c-iii (#12): docs/hilfe übersetzbar; CLI-Befehl für die Sprache; OIDC-Angabe `locale` für Module ohne Leiste; Browserprüfung mit Kontosprache im Testkern (aus i18n-kern-5048)
 
 ## Kern 2 – Module und Betrieb
 
@@ -292,9 +296,10 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Browserprüfung: Später aus browsercheck-chat-b0e8 – zweite angemeldete Testperson (Live-Zustellung, Lesezeiger, Zähler, Stummschalten), Dateien und Gruppen, Zähler-Abzeichen in der Leiste, stille Erneuerung der Sitzung, Imkerei und Chat in einem Aufruf, CI; axe-Hinweise sichten: `aria-valid-attr-value` am Knopf ⋮ bei offenem Menü, `color-contrast` am Tagestrenner (mobil)
 - [x] Browserprüfung: Prüfseite `/verwaltung/verarbeitungsverzeichnis` als Ablauf in `web/e2e/flows/core/` (aus dsgvo-verzeichnis-0027) (job kern-auskunft-ohne-404-a287)
 - [ ] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand (#26)
-- [ ] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27)
+- [~] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
 - [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
-- [ ] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3)
+- [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
+- [ ] Export-Assistent Teil b-ii (#28): Kalender als Datenart, CLI `vos export members|roles` (Reauth wie bei vos heute), eigenes Recht `core.data.export` erwägen; dazu Kleinkram aus export-xlsx-rollen-6066: Rollenliste beim Zählen nicht doppelt lesen, Kommentar zur Duplikat-Abkürzung in `checkColumns`
 - [ ] Export-Assistent Teil c (#28): Moduldaten über einen SDK-Vertrag (aus export-assistent-26b3)
 - [ ] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29)
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)

@@ -103,6 +103,105 @@ describe('club wizard', () => {
     expect(calls(fetchMock)).not.toContain('GET /vos/health');
   });
 
+  it('sends the chosen language to the account once, on leaving step 1', async () => {
+    const api = clubApi();
+    const bodies: unknown[] = [];
+    const fetchMock = stubApi({
+      routes: {
+        ...api.routes,
+        'PUT /api/v1/me/language': (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return new Response(null, { status: 204 });
+        },
+      },
+    });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    await click(app.container.querySelector<HTMLInputElement>('input[name="vos-wizard-language"][value="en"]'));
+    await click(app.container.querySelector<HTMLInputElement>('input[name="vos-wizard-language"][value="de"]'));
+    await click(app.container.querySelector<HTMLInputElement>('input[name="vos-wizard-language"][value="en"]'));
+    await flush();
+    // Choosing alone does not write to the account.
+    expect(calls(fetchMock)).not.toContain('PUT /api/v1/me/language');
+    await click(button(app.container, 'Next'));
+    await flush();
+    expect(bodies).toEqual([{ language: 'en' }]);
+    // Back and on again with the same language: nothing new.
+    await click(button(app.container, 'Back'));
+    await click(button(app.container, 'Next'));
+    await flush();
+    expect(bodies).toEqual([{ language: 'en' }]);
+  });
+
+  it.each([
+    ['Weiter', null, 'Dein Verein'],
+    ['Später', { state: 'later', step: 0 }, 'Willkommen bei VereinOS'],
+    ['Jetzt nicht', { state: 'dismissed', step: 0 }, 'Willkommen bei VereinOS'],
+  ] as const)('stays in step 1 and says so when the account does not take the language (%s)', async (action, put, next) => {
+    const api = clubApi();
+    let tries = 0;
+    stubApi({
+      routes: {
+        ...api.routes,
+        'PUT /api/v1/me/language': () => {
+          tries++;
+          return jsonResponse({ error: 'internal' }, 500);
+        },
+      },
+    });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH, settings: { scheme: 'light', language: 'de' } });
+    await flush();
+
+    // First click: the wizard stays at the language and says why.
+    await click(button(app.container, action));
+    await flush();
+    expect(tries).toBe(1);
+    expect(heading(app.container)?.textContent).toBe('Sprache wählen');
+    expect(api.state.puts).toEqual([]);
+    expect(app.container.textContent).toContain(
+      `Die Sprache ließ sich nicht im Konto speichern und gilt vorerst nur in diesem Browser. Wähle noch einmal „${action}“, um trotzdem weiterzugehen.`,
+    );
+    expect(document.documentElement.lang).toBe('de');
+
+    // Second click goes on without the account.
+    await click(button(app.container, action));
+    await flush();
+    expect(tries).toBe(1);
+    expect(heading(app.container)?.textContent).toBe(next);
+    expect(api.state.puts).toEqual(put ? [put] : []);
+    expect(app.container.textContent).not.toContain('Die Sprache ließ sich nicht im Konto speichern');
+  });
+
+  it('tries the account again after another choice of language', async () => {
+    const api = clubApi();
+    const bodies: unknown[] = [];
+    let fail = true;
+    stubApi({
+      routes: {
+        ...api.routes,
+        'PUT /api/v1/me/language': (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return fail ? jsonResponse({ error: 'internal' }, 500) : new Response(null, { status: 204 });
+        },
+      },
+    });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH, settings: { scheme: 'light', language: 'de' } });
+    await flush();
+    await click(button(app.container, 'Später'));
+    await flush();
+    expect(app.container.textContent).toContain('Die Sprache ließ sich nicht im Konto speichern');
+
+    // A new choice clears the hint and is sent on leaving.
+    fail = false;
+    await click(app.container.querySelector<HTMLInputElement>('input[name="vos-wizard-language"][value="en"]'));
+    await flush();
+    expect(app.container.textContent).not.toContain('could not be saved');
+    await click(button(app.container, 'Later'));
+    await flush();
+    expect(bodies).toEqual([{ language: 'de' }, { language: 'en' }]);
+    expect(api.state.puts).toEqual([{ state: 'later', step: 0 }]);
+  });
+
   it('switches the language at once in step 1', async () => {
     const api = clubApi();
     stubApi({ routes: api.routes });

@@ -1,6 +1,6 @@
 import i18next, { type i18n, type InitOptions } from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import { detectLanguage as detect, LANGUAGES, type Language } from '@vereinos/ui/lib/languages';
+import { detectLanguage as detect, LANGUAGES, type Language, onTopbarLanguage } from '@vereinos/ui/lib/languages';
 import de from './locales/de.json';
 import en from './locales/en.json';
 
@@ -59,4 +59,20 @@ export function createI18n(lng: Language, options: InitOptions = {}): i18n {
     ...options,
   });
   return instance;
+}
+
+/**
+ * Follows the language the account chose in the core, which the top bar
+ * announces (sdk/topbar.md), if this surface offers it: loads its texts,
+ * switches and sets <html lang>. Nothing is stored here; the bar announces
+ * it again at the next visit. Returns the function that stops following.
+ */
+export function followTopbarLanguage(instance: i18n, target: EventTarget = document, loaders = LOADERS): () => void {
+  return onTopbarLanguage(OFFERED, (lng) => {
+    const show = () => {
+      void instance.changeLanguage(lng);
+      document.documentElement.lang = lng;
+    };
+    loadLanguage(instance, lng, loaders).then(show, show);
+  }, target);
 }

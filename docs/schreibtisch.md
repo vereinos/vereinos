@@ -123,7 +123,7 @@ Die Erinnerung an die Einwilligung in die digitale Zustellung (Abschnitt Assiste
 
 ### `core.export`
 
-Der gespeicherte Stand des [Export-Assistenten](export.md) (Abschnitt Assistenten): ein Eintrag, wenn das Konto im Assistenten „Später“ gewählt hat, der Stand jünger als 90 Tage ist **und** das Konto `core.members.read` hat. URL `/verwaltung/export`, Titel und Text `export.title` und `export.text`, `step` = `{done: Schritt, total: 3}`. „Weiter“ öffnet Schritt und Auswahl wieder. „Jetzt nicht“ löscht den Stand über `DELETE /api/v1/club-export/wizard` und sagt, wo der Export zu finden ist (Verwaltung → Export). Nach einem Download ist der Stand ebenfalls gelöscht. Datenschutz: [Export](datenschutz/export.md).
+Der gespeicherte Stand des [Export-Assistenten](export.md) (Abschnitt Assistenten): ein Eintrag, wenn das Konto im Assistenten „Später“ gewählt hat, der Stand jünger als 90 Tage ist **und** das Konto die Rechte der gespeicherten Datenart hat (Mitgliederliste `core.members.read`, Rollen `core.roles.read`, Rollenzuordnungen beide). URL `/verwaltung/export`, Titel und Text `export.title` und `export.text`, `step` = `{done: Schritt, total: 3}`. „Weiter“ öffnet Schritt und Auswahl wieder. „Jetzt nicht“ löscht den Stand über `DELETE /api/v1/club-export/wizard` und sagt, wo der Export zu finden ist (Verwaltung → Export). Nach einem Download ist der Stand ebenfalls gelöscht. Datenschutz: [Export](datenschutz/export.md).
 
 ### `core.import`
 

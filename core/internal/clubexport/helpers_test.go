@@ -15,6 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
@@ -81,12 +82,14 @@ const (
 	admin  = "aaaaaaaa-0000-4000-8000-000000000001"
 	reader = "aaaaaaaa-0000-4000-8000-000000000002"
 	other  = "aaaaaaaa-0000-4000-8000-000000000003"
+	roler  = "aaaaaaaa-0000-4000-8000-000000000004"
 )
 
 type env struct {
 	t       *testing.T
 	st      *store.Store
 	members *members.Service
+	roles   *roles.Service
 	counted *countingMembers
 	log     *audit.Log
 	logs    *syncBuffer
@@ -96,9 +99,9 @@ type env struct {
 	h       *Handler
 }
 
-// newEnv builds a service on a migrated store with the accounts admin,
-// reader (core.members.read) and other (no right), and pageSize members
-// per read.
+// newEnv builds a service on a migrated store with the accounts admin
+// (members and roles), reader (core.members.read), roler (core.roles.read)
+// and other (no right), and pageSize members or assignments per read.
 func newEnv(t *testing.T, pageSize int) *env {
 	t.Helper()
 	st := storetest.New(t)
@@ -112,17 +115,28 @@ func newEnv(t *testing.T, pageSize int) *env {
 	}
 	e := &env{t: t, st: st, members: ms, counted: &countingMembers{Service: ms}, log: log, logs: &syncBuffer{},
 		now: time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)}
-	for _, id := range []string{admin, reader, other} {
+	cat, err := roles.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.roles, err = roles.New(st, log, cat); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{admin, reader, other, roler} {
 		if _, err := st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, id, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	e.s, err = New(Options{Store: st, Members: e.counted, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
+	e.s, err = New(Options{Store: st, Members: e.counted, Roles: e.roles, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
 		Logger: slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.auth = testAuth{rights: map[string][]access.Right{admin: {access.MembersRead, access.MembersWrite}, reader: {access.MembersRead}}}
+	e.auth = testAuth{rights: map[string][]access.Right{
+		admin:  {access.MembersRead, access.MembersWrite, access.RolesRead},
+		reader: {access.MembersRead},
+		roler:  {access.RolesRead},
+	}}
 	if e.h, err = NewHandler(e.s, e.auth); err != nil {
 		t.Fatal(err)
 	}

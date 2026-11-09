@@ -12,6 +12,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
@@ -42,26 +43,74 @@ func (f *fakeMembers) Status(m members.Member) members.Status {
 	return members.StatusActive
 }
 
+// fakeRoles serves fixed roles and assignments.
+type fakeRoles struct {
+	roles       []roles.Role
+	assignments []roles.Assignment
+	pages       int
+}
+
+func (f *fakeRoles) ListRoles(context.Context) ([]roles.Role, error) { return f.roles, nil }
+
+func (f *fakeRoles) ListAssignments(_ context.Context, limit, offset int) ([]roles.Assignment, error) {
+	f.pages++
+	if offset >= len(f.assignments) {
+		return nil, nil
+	}
+	return f.assignments[offset:min(len(f.assignments), offset+limit)], nil
+}
+
+func (f *fakeRoles) CountAssignments(context.Context) (int, error) { return len(f.assignments), nil }
+
 type nopAudit struct{}
 
 func (nopAudit) Append(context.Context, audit.Entry) (int64, error) { return 1, nil }
 
 func newFakeService(t *testing.T, list []members.Member, pageSize int) *Service {
 	t.Helper()
-	s, err := New(Options{Store: storetest.New(t), Members: &fakeMembers{list: list}, Audit: nopAudit{}, PageSize: pageSize})
+	return newFakeRoleService(t, list, &fakeRoles{}, pageSize)
+}
+
+func newFakeRoleService(t *testing.T, list []members.Member, rs *fakeRoles, pageSize int) *Service {
+	t.Helper()
+	s, err := New(Options{Store: storetest.New(t), Members: &fakeMembers{list: list}, Roles: rs, Audit: nopAudit{}, PageSize: pageSize})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
 
-func export(t *testing.T, s *Service, req Request) string {
+func kind(key string) Kind {
+	k, ok := KindOf(key)
+	if !ok {
+		panic("no kind " + key)
+	}
+	return k
+}
+
+var membersKind = kind(KindMembers)
+
+// exportRaw returns the bytes of the export of req.
+func exportRaw(t *testing.T, s *Service, req Request) []byte {
 	t.Helper()
+	if req.Kind.Key == "" {
+		req.Kind = membersKind
+	}
 	var b bytes.Buffer
-	if _, stage, err := s.writeMembers(context.Background(), &b, req, time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)); err != nil {
+	if _, stage, err := s.write(context.Background(), &b, req, time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatalf("%s: %v", stage, err)
 	}
-	return b.String()
+	return b.Bytes()
+}
+
+// export returns the export of req as text; of XLSX the sheet.
+func export(t *testing.T, s *Service, req Request) string {
+	t.Helper()
+	raw := exportRaw(t, s, req)
+	if req.Format == FormatXLSX {
+		return string(unzip(t, raw)[sheetPart])
+	}
+	return string(raw)
 }
 
 const (
@@ -136,7 +185,7 @@ func TestJSONHasOnlyTheChosenKeys(t *testing.T) {
 	if err := json.Unmarshal([]byte(got), &doc); err != nil {
 		t.Fatalf("%v in %s", err, got)
 	}
-	if doc.Format != JSONFormat || doc.ExportedAt != "2026-11-09T10:00:00Z" || strings.Join(doc.Columns, ",") != "family_name,left_on,status" {
+	if doc.Format != "vereinos.members-export.v1" || doc.ExportedAt != "2026-11-09T10:00:00Z" || strings.Join(doc.Columns, ",") != "family_name,left_on,status" {
 		t.Fatalf("head = %+v", doc)
 	}
 	want := []map[string]any{
@@ -171,7 +220,7 @@ func TestJSONHasOnlyTheChosenKeys(t *testing.T) {
 func TestIDOnlyWhenChosen(t *testing.T) {
 	list := []members.Member{{ID: idA, GivenName: "Anna", FamilyName: "Abel", JoinedOn: "2020-01-01"}}
 	s := newFakeService(t, list, 10)
-	for _, f := range Formats {
+	for _, f := range membersKind.Formats {
 		without := export(t, s, Request{Format: f, Columns: []string{"given_name", "family_name", "joined_on", "left_on", "status"}, Status: members.StatusAll, Sep: ','})
 		if strings.Contains(without, idA) || strings.Contains(without, `"id"`) || strings.Contains(without, "UID") {
 			t.Errorf("%s without the column id: %q", f, without)

@@ -774,21 +774,21 @@ func topbarModules(mods []ingress.Module, publicURL string) ([]topbar.Module, er
 	return out, nil
 }
 
-// topbarAccounts tells the top bar the display name of an account, without
-// topbar importing auth.
+// topbarAccounts tells the top bar display name and language of an
+// account, without topbar importing auth.
 type topbarAccounts struct{ a *auth.Service }
 
 var _ topbar.Accounts = topbarAccounts{}
 
-func (t topbarAccounts) DisplayName(ctx context.Context, id string) (string, error) {
+func (t topbarAccounts) Account(ctx context.Context, id string) (topbar.Account, error) {
 	acc, err := t.a.Account(ctx, id)
 	if errors.Is(err, auth.ErrNotFound) {
-		return "", access.ErrUnauthenticated
+		return topbar.Account{}, access.ErrUnauthenticated
 	}
 	if err != nil {
-		return "", err
+		return topbar.Account{}, err
 	}
-	return acc.DisplayName, nil
+	return topbar.Account{DisplayName: acc.DisplayName, Language: acc.Language}, nil
 }
 
 // oidcAccounts tells the OIDC provider display name and lock state of an
@@ -1003,6 +1003,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(roles.MeRightsPath, meRightsAPI),
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
+		server.WithAPI(auth.LanguagePath, auth.NewLanguageHandler(c.auth)),
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
 		server.WithAPI(club.Prefix, clubAPI),
 		server.WithAPI(mail.Prefix, mailAPI),

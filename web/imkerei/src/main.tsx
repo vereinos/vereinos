@@ -6,7 +6,7 @@ import { BrowserRouter } from 'react-router';
 import { applyTheme, DEFAULT_SEED } from '@vereinos/ui/theme';
 import { createQueryClient } from './api/hooks';
 import { App } from './app';
-import { createI18n, detectLanguage } from './i18n';
+import { createI18n, detectLanguage, followTopbarLanguage } from './i18n';
 import './index.css';
 
 // Colours from the default seed in the system's scheme, as in the chat.
@@ -17,6 +17,9 @@ window.matchMedia?.(DARK).addEventListener('change', theme);
 
 const language = detectLanguage(navigator.languages ?? [navigator.language]);
 document.documentElement.lang = language;
+const i18n = createI18n(language);
+// Before the bar loads: it announces the language of the account once.
+followTopbarLanguage(i18n);
 
 // Only the built app has a worker (public/sw.js): in `pnpm dev` it would
 // keep old files.
@@ -30,7 +33,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <I18nextProvider i18n={createI18n(language)}>
+    <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={createQueryClient()}>
         <BrowserRouter>
           <App />

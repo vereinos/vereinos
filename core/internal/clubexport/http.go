@@ -15,13 +15,19 @@ import (
 
 // file names and content types per format.
 var (
-	extensions   = map[Format]string{FormatCSV: "csv", FormatJSON: "json", FormatVCard: "vcf"}
-	contentTypes = map[Format]string{FormatCSV: "text/csv; charset=utf-8", FormatJSON: "application/json; charset=utf-8", FormatVCard: "text/vcard; charset=utf-8"}
+	extensions   = map[Format]string{FormatXLSX: "xlsx", FormatCSV: "csv", FormatJSON: "json", FormatVCard: "vcf"}
+	contentTypes = map[Format]string{
+		FormatXLSX:  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		FormatCSV:   "text/csv; charset=utf-8",
+		FormatJSON:  "application/json; charset=utf-8",
+		FormatVCard: "text/vcard; charset=utf-8",
+	}
 )
 
-// Handler serves the API under Prefix. Every request needs Right; the
-// download and its check also need a freshly confirmed session (403
-// reauth_required). No answer is cached.
+// Handler serves the API under Prefix. A download and its check need every
+// right of their kind and a freshly confirmed session (403
+// reauth_required); the wizard state needs one of WizardRights. No answer
+// is cached.
 type Handler struct {
 	s     *Service
 	authz access.Authorizer
@@ -34,11 +40,13 @@ func NewHandler(s *Service, authz access.Authorizer) (*Handler, error) {
 		return nil, errors.New("clubexport: service and authorizer are required")
 	}
 	h := &Handler{s: s, authz: authz, mux: http.NewServeMux()}
-	h.mux.HandleFunc("GET "+Prefix+"/members", h.authorized(true, h.download))
-	h.mux.HandleFunc("GET "+Prefix+"/members/check", h.authorized(true, h.check))
-	h.mux.HandleFunc("GET "+Prefix+"/wizard", h.authorized(false, h.wizard))
-	h.mux.HandleFunc("PUT "+Prefix+"/wizard", h.authorized(false, h.saveWizard))
-	h.mux.HandleFunc("DELETE "+Prefix+"/wizard", h.authorized(false, h.deleteWizard))
+	for _, k := range Kinds {
+		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path, h.fresh(k, h.download))
+		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path+"/check", h.fresh(k, h.check))
+	}
+	h.mux.HandleFunc("GET "+Prefix+"/wizard", h.anyRight(h.wizard))
+	h.mux.HandleFunc("PUT "+Prefix+"/wizard", h.anyRight(h.saveWizard))
+	h.mux.HandleFunc("DELETE "+Prefix+"/wizard", h.anyRight(h.deleteWizard))
 	return h, nil
 }
 
@@ -49,27 +57,50 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 type action func(w http.ResponseWriter, r *http.Request, p access.Principal)
 
-// authorized runs next for a principal with Right and, if fresh, only in a
-// freshly confirmed session.
-func (h *Handler) authorized(fresh bool, next action) http.HandlerFunc {
+type kindAction func(w http.ResponseWriter, r *http.Request, k Kind, p access.Principal)
+
+// fresh runs next for a principal with every right of k in a freshly
+// confirmed session.
+func (h *Handler) fresh(k Kind, next kindAction) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p, err := h.authz.Authorize(r, Right)
-		if err != nil {
-			h.fail(w, r, err)
-			return
+		var p access.Principal
+		for _, right := range k.Rights {
+			var err error
+			if p, err = h.authz.Authorize(r, right); err != nil {
+				h.fail(w, r, err)
+				return
+			}
 		}
-		if fresh && !p.Fresh {
+		if !p.Fresh {
 			writeError(w, http.StatusForbidden, "reauth_required", nil)
 			return
 		}
-		next(w, r, p)
+		next(w, r, k, p)
+	}
+}
+
+// anyRight runs next for a principal with one of WizardRights.
+func (h *Handler) anyRight(next action) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var err error
+		for _, right := range WizardRights {
+			var p access.Principal
+			if p, err = h.authz.Authorize(r, right); err == nil {
+				next(w, r, p)
+				return
+			}
+			if !errors.Is(err, access.ErrForbidden) {
+				break
+			}
+		}
+		h.fail(w, r, err)
 	}
 }
 
 // check answers 204 if the download would start: the page asks first, so
 // the confirmation dialog can come up before the browser downloads.
-func (h *Handler) check(w http.ResponseWriter, r *http.Request, _ access.Principal) {
-	if _, err := ParseRequest(r.URL.RawQuery); err != nil {
+func (h *Handler) check(w http.ResponseWriter, r *http.Request, k Kind, _ access.Principal) {
+	if _, err := ParseRequest(k, r.URL.RawQuery); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -77,29 +108,32 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request, _ access.Princip
 }
 
 // download records the export in the audit log before the first byte
-// leaves: without an entry no export. The count is the number of members
-// at that moment.
-func (h *Handler) download(w http.ResponseWriter, r *http.Request, p access.Principal) {
-	req, err := ParseRequest(r.URL.RawQuery)
+// leaves: without an entry no export. The count is the number of rows at
+// that moment.
+func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p access.Principal) {
+	req, err := ParseRequest(k, r.URL.RawQuery)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	ctx := r.Context()
-	count, err := h.s.members.Count(ctx, req.Status)
+	count, err := h.s.count(ctx, req)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	details := map[string]string{
+		"format":  string(req.Format),
+		"columns": strings.Join(req.Columns, ","),
+		"count":   strconv.Itoa(count),
+	}
+	if k.Status {
+		details["status"] = string(req.Status)
+	}
 	if _, err := h.s.audit.Append(ctx, audit.Entry{
-		Actor:  audit.Actor{Type: audit.ActorUser, ID: p.ID},
-		Action: ActionMembers,
-		Details: map[string]string{
-			"format":  string(req.Format),
-			"columns": strings.Join(req.Columns, ","),
-			"status":  string(req.Status),
-			"count":   strconv.Itoa(count),
-		},
+		Actor:   audit.Actor{Type: audit.ActorUser, ID: p.ID},
+		Action:  k.Action,
+		Details: details,
 	}); err != nil {
 		h.fail(w, r, err)
 		return
@@ -107,13 +141,13 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, p access.Prin
 	now := h.s.now()
 	hd := w.Header()
 	hd.Set("Content-Type", contentTypes[req.Format])
-	hd.Set("Content-Disposition", `attachment; filename="members-`+now.Format("2006-01-02")+"."+extensions[req.Format]+`"`)
+	hd.Set("Content-Disposition", `attachment; filename="`+k.Path+`-`+now.Format("2006-01-02")+"."+extensions[req.Format]+`"`)
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	w.WriteHeader(http.StatusOK)
-	if _, stage, err := h.s.writeMembers(ctx, w, req, now); err != nil {
-		// Not the error itself: it may name a member.
-		h.s.log.WarnContext(ctx, "clubexport: download incomplete", "format", string(req.Format), "stage", stage, "canceled", ctx.Err() != nil)
+	if _, stage, err := h.s.write(ctx, w, req, now); err != nil {
+		// Not the error itself: it may name a person.
+		h.s.log.WarnContext(ctx, "clubexport: download incomplete", "kind", k.Key, "format", string(req.Format), "stage", stage, "canceled", ctx.Err() != nil)
 		// Breaks the connection, so the browser sees a failed download
 		// instead of a list that only looks complete.
 		panic(http.ErrAbortHandler)

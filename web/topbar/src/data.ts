@@ -1,4 +1,6 @@
 /** Contract topbar.v1 (sdk/contracts/topbar.v1.json), as the bar uses it. */
+import { isLanguage, type Language } from '@vereinos/ui/lib/languages';
+
 
 export const COUNTER_KEYS = ['notifications', 'inbox', 'chat'] as const;
 export type CounterKey = (typeof COUNTER_KEYS)[number];
@@ -16,6 +18,8 @@ export interface ModuleEntry {
 
 export interface TopbarData {
   displayName: string;
+  /** The language the account chose in the core; missing while it chose none or sent an unknown code. */
+  language?: Language;
   coreUrl: string;
   modules: ModuleEntry[];
   /** The administration area of the core; only for accounts with an administration right. */
@@ -67,8 +71,10 @@ export function parseTopbar(body: unknown): TopbarData | undefined {
     }
   }
   const adminUrl = isRecord(body.admin) ? safeUrl(body.admin.url) : undefined;
+  const language = body.account.language;
   return {
     displayName: body.account.displayName,
+    ...(isLanguage(language) ? { language } : {}),
     coreUrl: typeof body.coreUrl === 'string' ? body.coreUrl : '',
     modules,
     ...(adminUrl ? { admin: { url: adminUrl } } : {}),

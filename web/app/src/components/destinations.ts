@@ -2,7 +2,7 @@ import { Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House,
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { CALENDAR_PATH } from '@/lib/calendar';
-import { EXPORT_PATH } from '@/lib/club-export';
+import { EXPORT_PATH, EXPORT_RIGHTS } from '@/lib/club-export';
 import { IMPORT_PATH } from '@/lib/club-import';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { ERASURES_PATH } from '@/lib/erasures';
@@ -67,6 +67,6 @@ export const ADMIN_TILES: Destination[] = [
   },
   { to: ERASURES_PATH, label: 'nav.erasures', icon: Eraser, anyOf: [RIGHT_ACCOUNTS_MANAGE], hint: 'admin.home.erasures' },
   { to: RECORDS_PATH, label: 'nav.records', icon: ScrollText, anyOf: [RIGHT_PRIVACY_MANAGE], hint: 'admin.home.records' },
-  { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, anyOf: [RIGHT_MEMBERS_READ], hint: 'admin.home.export' },
+  { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, anyOf: EXPORT_RIGHTS, hint: 'admin.home.export' },
   { to: IMPORT_PATH, label: 'nav.import', icon: FileUp, anyOf: [RIGHT_MEMBERS_WRITE], hint: 'admin.home.import' },
 ];

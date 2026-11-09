@@ -30,6 +30,15 @@ Weitere Attribute, alle freiwillig:
 - **Raster („Apps“):** zuerst „Verein“ (der Kern), direkt danach „Verwaltung“ (der Verwaltungsbereich des Kerns, nur für Konten mit einem Verwaltungsrecht), dann die Module, die das Konto sehen darf, nach Namen sortiert, jeweils mit dem Anfangsbuchstaben als Symbol. Unter 600 px Breite öffnet es als Fläche von unten, sonst als Panel unter dem Knopf. Bedienung mit Tastatur: Enter oder Leertaste öffnet, Pfeiltasten wandern, Escape schließt.
 - **Glocke, Chat, Postfach** erscheinen nur, wenn der Kern dafür einen Zähler liefert, mit Abzeichen (ab 100 „99+“). Ohne Zähler gibt es keinen Knopf. Der Knopf „Chat“ erscheint, sobald ein Chat-Modul installiert ist, das der Kern ausliefert und das Konto sehen darf ([Zähler melden](counters.md)).
 - **Profil:** Die Leiste löst das abbrechbare Ereignis `vos-topbar-profile` aus. Bricht niemand es ab (`preventDefault()`), zeigt sie ein kleines Menü: Anzeigename, „Konto und Sicherheit“ und „Zum Schreibtisch“, beide im Kern. Der Kern selbst bricht es ab und öffnet sein Einstellungsmenü; er setzt dafür das Attribut `profile-settings`, und der Knopf heißt dann „Profil und Einstellungen“. Abmelden aus einem Modul heraus gibt es noch nicht.
+- **Sprache des Kontos:** Hat die Person im Kern eine Sprache gewählt und weicht sie von der Sprache der Leiste ab (Attribut `lang`, sonst `<html lang>`), löst die Leiste nach dem Laden einmal das Ereignis `vos-topbar-language` aus (`bubbles`, `composed`, nicht abbrechbar, `detail: { language: "en" }`). Die Leiste selbst folgt weiter `lang` bzw. `<html lang>`. Ein Modul hört auf das Ereignis (am `document`), prüft den Code gegen die eigenen angebotenen Sprachen, lädt die Texte, stellt um und setzt `<html lang>` (bzw. `lang` der Leiste). Bietet es die Sprache nicht an, bleibt es bei seiner Sprache. Speichern muss es die Sprache nicht: Sie kommt bei jedem Laden der Leiste wieder.
+
+  ```js
+  document.addEventListener("vos-topbar-language", (e) => {
+    const lng = e.detail.language;
+    if (!["de", "en"].includes(lng)) return;
+    i18n.changeLanguage(lng).then(() => { document.documentElement.lang = lng; });
+  });
+  ```
 - **Ohne Sitzung** (Antwort `401`) zeigt die Leiste nur den Namen der App und den Link „Anmelden“ zum Kern.
 - **Bei einem Netz- oder Serverfehler** zeigt sie den Namen der App, den Hinweis „Verbindung gestört“ mit dem Knopf „Neu laden“ (lädt die Leiste erneut) und einen Profil-Knopf mit den beiden Links in den Kern. „Anmelden“ erscheint dann nicht, denn die Sitzung besteht vermutlich noch. Scheitert nur ein späteres Auffrischen, bleibt die bisherige Anzeige.
 - Während des Ladens hält die Leiste den Platz für Raster und Profil frei, damit nichts springt. Sie wirft nie und hält die Seite nicht auf.
@@ -52,7 +61,7 @@ Schema: [contracts/topbar.v1.json](contracts/topbar.v1.json).
 
 ```json
 {
-  "account": { "displayName": "Erika Mustermann" },
+  "account": { "displayName": "Erika Mustermann", "language": "en" },
   "coreUrl": "https://verein.example",
   "modules": [
     { "id": "imkerei", "name": { "de": "Imkerei", "en": "Beekeeping" }, "url": "https://imkerei-k7m2qx9a.verein.example/" }
@@ -62,6 +71,7 @@ Schema: [contracts/topbar.v1.json](contracts/topbar.v1.json).
 }
 ```
 
+- `account.language` (additiv, ältere Leisten ignorieren das Feld): die Sprache, die die Person im Kern gewählt hat, ein Code aus der Liste in `web/ui/src/lib/languages.ts` (`de`, `en`, …, `zh-Hans`). Hat sie keine gewählt, fehlt das Feld.
 - Ohne gültige Sitzung des Kerns `401`. Ein bestimmtes Recht ist nicht nötig. Die Antwort trägt `Cache-Control: no-store`.
 - `modules`: die Module, deren Oberfläche der Kern seit dem Start ausliefert (Ingress-Eintrag und Adresse). Sichtbar ist ein Modul, wenn das Konto mindestens ein Recht aus `provides.rights` des Manifests hat (`admin` hat alle); ein Modul ohne `provides.rights` sehen alle angemeldeten Konten.
 - `admin` (seit dem Verwaltungsbereich, additiv): `{"url": "<public_url>/verwaltung"}`, nur wenn das Konto mindestens ein Verwaltungsrecht des Kerns hat (eines der Kern-Rechte `core.members.*`, `core.accounts.*`, `core.roles.*`, `core.club.write`, `core.system.read`, `core.inbox.manage`; `admin` hat alle). Modul-Rechte zählen nicht. Sonst fehlt das Feld. Welche Rechte das Konto hat, steht nicht in der Antwort. Die Leiste zeigt dafür die Kachel „Verwaltung“; eine URL, die nicht absolut `http(s)` ist, verwirft sie wie bei Modulen. Ältere Leisten ignorieren das Feld.
@@ -72,6 +82,6 @@ Schema: [contracts/topbar.v1.json](contracts/topbar.v1.json).
 
 ## Datenschutz und Sicherheit
 
-Jedes Modul, also auch ein kompromittiertes, kann über die Leiste für das angemeldete Konto lesen: den Anzeigenamen (den es über OIDC ohnehin bekommt), Namen und Adressen der Module, die das Konto sehen darf, die Zähler und, über das Feld `admin`, ob das Konto die Verwaltung sehen darf, also überhaupt ein Verwaltungsrecht hat. Welche Rechte das sind, erfährt es nicht. Keine E-Mail-Adresse, keine Konto-ID, keine Rechte. Das ist bewusst so in Kauf genommen. Die eigenen Rechte liest nur die Oberfläche des Kerns (`GET /api/v1/me/rights`, ohne CORS-Header, für Module also nicht lesbar). Schreiben kann ein Modul über diesen Weg nichts: Der Endpunkt liest nur, und die schreibenden APIs des Kerns prüfen weiter die Origin.
+Jedes Modul, also auch ein kompromittiertes, kann über die Leiste für das angemeldete Konto lesen: den Anzeigenamen (den es über OIDC ohnehin bekommt), die gewählte Sprache, Namen und Adressen der Module, die das Konto sehen darf, die Zähler und, über das Feld `admin`, ob das Konto die Verwaltung sehen darf, also überhaupt ein Verwaltungsrecht hat. Welche Rechte das sind, erfährt es nicht. Keine E-Mail-Adresse, keine Konto-ID, keine Rechte. Das ist bewusst so in Kauf genommen. Die eigenen Rechte liest nur die Oberfläche des Kerns (`GET /api/v1/me/rights`, ohne CORS-Header, für Module also nicht lesbar). Schreiben kann ein Modul über diesen Weg nichts: Der Endpunkt liest nur, und die schreibenden APIs des Kerns prüfen weiter die Origin.
 
 Der Kern speichert dafür nichts Neues und protokolliert keine Abrufe; die Zahl hinter `chat` liegt als Meldung des Moduls im Kern ([Verarbeitungsverzeichnis](../docs/datenschutz/zaehler.md)).

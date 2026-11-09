@@ -17,6 +17,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clubexport"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 )
 
 const (
@@ -45,6 +46,15 @@ func (e *env) importFile(f form) *httptest.ResponseRecorder {
 	return e.post(importPath, f)
 }
 
+// noRoles is an empty role source; the round trip exports only members.
+type noRoles struct{}
+
+func (noRoles) ListRoles(context.Context) ([]roles.Role, error) { return nil, nil }
+func (noRoles) ListAssignments(context.Context, int, int) ([]roles.Assignment, error) {
+	return nil, nil
+}
+func (noRoles) CountAssignments(context.Context) (int, error) { return 0, nil }
+
 // A file of the own export imports into an empty register with the same
 // names, dates and status (acceptance 3).
 func TestRoundTripWithExport(t *testing.T) {
@@ -54,7 +64,7 @@ func TestRoundTripWithExport(t *testing.T) {
 	src.add("Jürgen", "Müller-Lüdenscheidt", "2019-05-17", left)
 	src.add("-Anna", "=Formel", "2021-02-03", future)
 	src.add("Max", "Muster, Dr.", "2018-12-31", "")
-	exp, err := clubexport.New(clubexport.Options{Store: src.st, Members: src.members, Audit: src.log})
+	exp, err := clubexport.New(clubexport.Options{Store: src.st, Members: src.members, Roles: noRoles{}, Audit: src.log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,9 +72,10 @@ func TestRoundTripWithExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	kind, _ := clubexport.KindOf(clubexport.KindMembers)
 	for _, sep := range []string{"%3B", "%2C"} {
 		t.Run(sep, func(t *testing.T) {
-			r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format=csv&status=all&sep="+sep+"&columns="+strings.Join(clubexport.Columns, ","), nil)
+			r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format=csv&status=all&sep="+sep+"&columns="+strings.Join(kind.Columns, ","), nil)
 			r.Header.Set("X-Test-Account", admin)
 			r.Header.Set("X-Test-Fresh", "1")
 			rec := httptest.NewRecorder()

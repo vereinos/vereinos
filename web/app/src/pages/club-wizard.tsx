@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { KeyRound, UserPlus } from 'lucide-react';
@@ -10,7 +10,8 @@ import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
 import { wrapButtonClass } from '@/components/wrap-button';
-import { OFFERED } from '@/i18n';
+import { OFFERED, type Language } from '@/i18n';
+import { saveAccountLanguage } from '@/lib/account-language';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import {
@@ -78,6 +79,10 @@ export function ClubWizardPage() {
   const [discard, setDiscard] = useState(false);
   const colorHint = useId();
   const unsaved = name.trim() !== saved.name || color !== saved.color;
+  // The language last sent to the account, so leaving the first step sends it once.
+  const sentLanguage = useRef<string | null>(null);
+  // The account did not take the language once: the next way out of the first step goes on without it.
+  const [languageFailed, setLanguageFailed] = useState(false);
 
   // location.key: the menu entry starts again even while the wizard is open.
   useEffect(() => {
@@ -128,6 +133,35 @@ export function ClubWizardPage() {
     setStep(next);
   }
 
+  function chooseLanguage(language: Language) {
+    update({ language });
+    setLanguageFailed(false);
+    setMessage('');
+  }
+
+  /**
+   * The wizard runs once the first account exists: the language chosen in
+   * the first step goes to that account too, so the modules follow. On
+   * failure the choice stays local and the first step says so; choosing
+   * action again goes on without the account. False: stay on the step.
+   */
+  async function storeLanguage(action: string): Promise<boolean> {
+    if (languageFailed || sentLanguage.current === settings.language) return true;
+    setBusy(true);
+    setMessage('');
+    try {
+      await saveAccountLanguage(settings.language);
+      sentLanguage.current = settings.language;
+      return true;
+    } catch {
+      setLanguageFailed(true);
+      setMessage(t('clubWizard.language.saveFailed', { action }));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function storeWizard(state: WizardState, at: number) {
     const stored = await saveWizard({ state, step: at });
     setWizard(stored);
@@ -136,6 +170,7 @@ export function ClubWizardPage() {
 
   async function leave(state: WizardState, action: string) {
     if (busy) return;
+    if (step === 0 && !(await storeLanguage(action))) return;
     if (unsaved && !discard) {
       const result = await storeClub();
       if (result === 'unauthenticated') return;
@@ -214,7 +249,7 @@ export function ClubWizardPage() {
   function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (step === 0) goTo(1);
+    if (step === 0) void storeLanguage(t('clubWizard.next')).then((ok) => ok && goTo(1));
     else if (step === 1) void saveClubStep();
     else if (step === 2) goTo(3);
     else void leave('done', t('clubWizard.finish'));
@@ -269,7 +304,7 @@ export function ClubWizardPage() {
                 name="vos-wizard-language"
                 value={language}
                 checked={settings.language === language}
-                onChange={() => update({ language })}
+                onChange={() => chooseLanguage(language)}
                 className="size-5 accent-primary"
               />
               {t(`language.${language}`)}

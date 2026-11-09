@@ -33,3 +33,28 @@ export function detectLanguage(preferred: readonly string[], offered: readonly L
   }
   return 'en';
 }
+
+/** Event the top bar fires when the account chose a language other than the page's (sdk/topbar.md). */
+export const TOPBAR_LANGUAGE_EVENT = 'vos-topbar-language';
+
+export interface TopbarLanguageDetail {
+  language: string;
+}
+
+/**
+ * Calls apply with the language of TOPBAR_LANGUAGE_EVENT if it is one of
+ * offered; any other value is ignored, so nothing unknown reaches a loader.
+ * Returns the function that stops listening.
+ */
+export function onTopbarLanguage(
+  offered: readonly Language[],
+  apply: (lng: Language) => void,
+  target: EventTarget = document,
+): () => void {
+  const listener = (e: Event) => {
+    const lng: unknown = (e as CustomEvent<Partial<TopbarLanguageDetail> | null>).detail?.language;
+    if (isOffered(lng, offered)) apply(lng);
+  };
+  target.addEventListener(TOPBAR_LANGUAGE_EVENT, listener);
+  return () => target.removeEventListener(TOPBAR_LANGUAGE_EVENT, listener);
+}

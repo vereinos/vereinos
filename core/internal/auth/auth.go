@@ -218,6 +218,9 @@ type Account struct {
 	// one that lies ahead or long past; "" without a member or date. It is
 	// read from members on every load, never stored with the account.
 	MemberLeftOn string
+	// Language is the language the holder chose (one of i18n.Codes), ""
+	// until they choose one.
+	Language string
 	// LockedRoles are the roles remembered when the administration locked
 	// the account, sorted; filled only by Accounts, AccountOfMember, Lock
 	// and Unlock.
@@ -548,7 +551,7 @@ func (s *Service) AccountOfMember(ctx context.Context, memberID string) (Account
 }
 
 const selectAccount = `SELECT id, display_name, created_at, member_id, disabled_at, disabled_reason, member_erased_at IS NOT NULL,
-	` + selectMemberLeftOn + ` FROM accounts`
+	language, ` + selectMemberLeftOn + ` FROM accounts`
 
 // selectMemberLeftOn is the leaving date of an account's member, as a
 // column of a query on accounts. It reads only left_on of members.
@@ -557,10 +560,11 @@ const selectMemberLeftOn = `(SELECT m.left_on FROM members m WHERE m.id = accoun
 func scanAccount(sc scanner) (Account, error) {
 	var a Account
 	var created string
-	var member, disabledAt, reason, leftOn sql.NullString
-	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.memberErased, &leftOn); err != nil {
+	var member, disabledAt, reason, language, leftOn sql.NullString
+	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.memberErased, &language, &leftOn); err != nil {
 		return Account{}, err
 	}
+	a.Language = language.String
 	a.MemberID = member.String
 	a.MemberLeftOn = leftOn.String
 	a.DisabledReason = reason.String
