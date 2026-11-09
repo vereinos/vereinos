@@ -1842,7 +1842,7 @@
       "title": "Spalten und Filter wählen",
       "intro": "Nimm nur die Spalten, die du wirklich brauchst.",
       "label": "Spalten",
-      "hint": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
+      "hint": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Für vCard zählt die Auswahl nicht, dort stehen immer nur die Namen.",
       "required": "Wähle mindestens eine Spalte."
     },
     "column": {
@@ -1852,6 +1852,14 @@
       "left_on": "Austrittsdatum",
       "status": "Status (aktiv oder ausgetreten)",
       "id": "Mitglieds-ID (interne Kennung)"
+    },
+    "columnShort": {
+      "given_name": "Vorname",
+      "family_name": "Nachname",
+      "joined_on": "Eintritt",
+      "left_on": "Austritt",
+      "status": "Status",
+      "id": "Mitglieds-ID"
     },
     "status": {
       "label": "Welche Mitglieder?",
@@ -1887,8 +1895,7 @@
       "comma": "Komma (,)"
     },
     "summaryTitle": "Zusammenfassung",
-    "summary_one": "{{count}} Spalte, Status {{status}}, Format {{format}}",
-    "summary_other": "{{count}} Spalten, Status {{status}}, Format {{format}}",
+    "summary": "Spalten: {{columns}}. Status {{status}}, Format {{format}}",
     "summaryVcard": "Nur Namen, Status {{status}}, Format {{format}}",
     "confirmHint": "Vor dem Herunterladen bestätigst du dich, falls deine letzte Bestätigung schon etwas her ist. Der Export steht im Prüfprotokoll.",
     "back": "Zurück",

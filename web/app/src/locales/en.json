@@ -1842,7 +1842,7 @@
       "title": "Choose columns and filter",
       "intro": "Take only the columns you really need.",
       "label": "Columns",
-      "hint": "Every column holds personal data. Whoever gets the file must protect it and delete it when it is no longer needed.",
+      "hint": "Every column holds personal data. Whoever gets the file must protect it and delete it when it is no longer needed. The choice does not apply to vCard, which always holds the names only.",
       "required": "Choose at least one column."
     },
     "column": {
@@ -1852,6 +1852,14 @@
       "left_on": "Date of leaving",
       "status": "Status (active or left)",
       "id": "Member ID (internal identifier)"
+    },
+    "columnShort": {
+      "given_name": "Given name",
+      "family_name": "Family name",
+      "joined_on": "Joined",
+      "left_on": "Left",
+      "status": "Status",
+      "id": "Member ID"
     },
     "status": {
       "label": "Which members?",
@@ -1887,8 +1895,7 @@
       "comma": "Comma (,)"
     },
     "summaryTitle": "Summary",
-    "summary_one": "{{count}} column, status {{status}}, format {{format}}",
-    "summary_other": "{{count}} columns, status {{status}}, format {{format}}",
+    "summary": "Columns: {{columns}}. Status {{status}}, format {{format}}",
     "summaryVcard": "Names only, status {{status}}, format {{format}}",
     "confirmHint": "Before the download you confirm it is you, if your last confirmation was a while ago. The export is recorded in the audit log.",
     "back": "Back",

@@ -199,7 +199,13 @@ export function AdminExportPage() {
   const statusName = t(`clubExport.statusShort.${choice.status}`);
   const summary = vcard
     ? t('clubExport.summaryVcard', { status: statusName, format: formatName })
-    : t('clubExport.summary', { count: choice.columns.length, status: statusName, format: formatName });
+    : t('clubExport.summary', {
+        columns: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+          ordered(choice.columns).map((c) => t(`clubExport.columnShort.${c}`)),
+        ),
+        status: statusName,
+        format: formatName,
+      });
 
   return (
     <>

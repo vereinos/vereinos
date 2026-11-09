@@ -143,9 +143,8 @@ func ParseRequest(rawQuery string) (Request, error) {
 	if s := one("sep"); fields["sep"] == "" && s != "" {
 		if !slices.Contains(Separators, s) {
 			fields["sep"] = CodeUnknown
-		} else {
-			req.Sep = rune(s[0])
 		}
+		req.Sep = rune(s[0])
 	}
 
 	if len(fields) > 0 {

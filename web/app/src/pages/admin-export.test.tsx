@@ -112,13 +112,14 @@ describe('export wizard', () => {
     expect(checked(app.container, 'vos-export-column')).toEqual(['given_name', 'family_name', 'status']);
     expect(checked(app.container, 'vos-export-status')).toEqual(['active']);
     expect(app.text()).toContain('Jede Spalte enthält personenbezogene Daten.');
+    expect(app.text()).toContain('Für vCard zählt die Auswahl nicht');
 
     await click(button(app.container, 'Weiter'));
     expect(heading(app.container)).toBe('Format wählen und herunterladen');
     expect(checked(app.container, 'vos-export-format')).toEqual(['csv']);
     expect(checked(app.container, 'vos-export-sep')).toEqual([';']);
     expect(app.text()).toContain('für Tabellenkalkulation wie Excel oder LibreOffice');
-    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('3 Spalten, Status aktiv, Format CSV');
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Vorname, Nachname und Status. Status aktiv, Format CSV');
 
     await click(input(app.container, 'vos-export-format', 'vcard'));
     expect(app.container.querySelector('input[name="vos-export-sep"]')).toBeNull();
@@ -151,7 +152,7 @@ describe('export wizard', () => {
     await click(input(app.container, 'vos-export-column', 'id'));
     await click(button(app.container, 'Weiter'));
     expect(heading(app.container)).toBe('Format wählen und herunterladen');
-    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('1 Spalte, Status aktiv, Format CSV');
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Mitglieds-ID. Status aktiv, Format CSV');
   });
 
   it('"Later" stores the choice, the desk shows the card and "Continue" opens step and choice again', async () => {
