@@ -65,6 +65,10 @@ func runExternalLogin(ctx context.Context, args []string, env recoverEnv) int {
 		}
 		return args[1], true
 	}
+	if isFlagHelp(args[0]) {
+		usage()
+		return 0
+	}
 	switch args[0] {
 	case "set":
 		return externalSet(ctx, args[1:], env, errf)
@@ -88,9 +92,6 @@ func runExternalLogin(ctx context.Context, args []string, env recoverEnv) int {
 		return externalRemove(ctx, id, env, errf)
 	case "identities":
 		return externalIdentities(ctx, args[1:], env, errf)
-	case "-h", "--help", "help":
-		usage()
-		return 0
 	default:
 		usage()
 		return exitConfig

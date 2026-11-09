@@ -160,8 +160,53 @@ func TestDispatch(t *testing.T) {
 	}
 }
 
+// subcommands are the commands of coreUsage that take arguments.
+var subcommands = []string{"recover", "oidc-client", "audit", "inbox", "ingress", "module-health", "external-login", "tls", "config", "backup"}
+
+// TestSubcommandHelp: after a subcommand only -h and --help show the help;
+// a bare "help" is an ordinary argument there, as in vos and vos-supervisor.
+func TestSubcommandHelp(t *testing.T) {
+	for _, cmd := range subcommands {
+		for _, arg := range []string{"-h", "--help", "help"} {
+			t.Run(cmd+" "+arg, func(t *testing.T) {
+				f := newRecoverFixture(t)
+				var stdout, stderr strings.Builder
+				code, serve := dispatch([]string{cmd, arg}, recoverEnv{
+					environ: f.environ,
+					stdout:  &stdout,
+					stderr:  &stderr,
+					euid:    os.Geteuid,
+					now:     func() time.Time { return f.now },
+				})
+				out := stdout.String() + stderr.String()
+				if serve {
+					t.Fatal("dispatch wants to serve")
+				}
+				if arg == "help" {
+					if code == 0 {
+						t.Fatalf("exit 0, want an error; output:\n%s", out)
+					}
+					return
+				}
+				if code != 0 || !strings.Contains(out, "usage:") {
+					t.Fatalf("exit %d, want 0 and the help; output:\n%s", code, out)
+				}
+			})
+		}
+	}
+}
+
+func TestModuleHealthHelpIsModuleID(t *testing.T) {
+	f := newRecoverFixture(t)
+	var stdout, stderr strings.Builder
+	code, _ := dispatch([]string{"module-health", "help"}, recoverEnv{environ: f.environ, stdout: &stdout, stderr: &stderr, euid: os.Geteuid, now: func() time.Time { return f.now }})
+	if code != exitConfig || stdout.Len() != 0 || !strings.Contains(stderr.String(), `there is no module "help"`) {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want 2 and the unknown module", code, stdout.String(), stderr.String())
+	}
+}
+
 func TestUsageNamesEveryCommand(t *testing.T) {
-	for _, cmd := range []string{"recover", "oidc-client", "audit", "inbox", "ingress", "module-health", "external-login", "tls", "config", "backup", "version", "help"} {
+	for _, cmd := range append(slices.Clone(subcommands), "version", "help") {
 		if !strings.Contains(coreUsage, "vos-core "+cmd+" ") && !strings.Contains(coreUsage, "vos-core "+cmd+"\n") {
 			t.Errorf("usage lacks %s", cmd)
 		}
