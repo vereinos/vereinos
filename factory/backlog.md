@@ -140,6 +140,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] i18n Teil b (#12) – 9310a52 – Deployment (scripts/check prüft alle vier Oberflächen mit i18ncheck; Topbar-Skript sdk/topbar.v1.js enthält alle Sprachen, Platzhalter jetzt {{x}} – Module, die eigene Texte an die Leiste geben, prüfen)
 - [ ] Export-Assistent: Mitgliederliste (#28, Teil a) – 9a30ef3 – Migration (0032 export_wizard mit Kaskade auf accounts, 90 Tage), Nutzerdaten (Export der Mitgliederliste CSV/JSON/vCard mit core.members.read + frischer Bestätigung, Prüfprotokoll export.members ohne Namen, CSV-Formelschutz; Stand des Assistenten in Auskunft und Verzeichnis)
 - [ ] Export-Assistent Teil b-i: XLSX und Rollen (#28) – c885c5d – Nutzerdaten (Rollenzuordnungen mit Namen, braucht core.roles.read + core.members.read + frische Bestätigung; XLSX nur inlineStr ohne Formeln); **Handprüfung offen:** Beispiel-XLSX in LibreOffice/Excel ohne Reparaturhinweis, Formel-Versuche als Text
+- [ ] i18n Teil c-i: Sprache am Konto (#12) – d197e5f – Migration (0033 accounts.language mit CHECK), Zugang und Nutzerdaten (GET/PUT /api/v1/me/language nur eigene Sitzung und gleicher Ursprung; Topbar-Vertrag liefert account.language an Module; Auskunft und Verzeichnis ergänzt)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -187,7 +188,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate (#12) (job i18n-sprachen-65bd)
 - [x] i18n Teil b (#12): `web/chat`, `web/imkerei`, `web/topbar` (dort `{x}` → `{{x}}`) auf dieselbe Struktur und Prüfung wie web/app; Modul-Oberflächen in i18ncheck (aus i18n-sprachen-65bd) (job i18n-module-fe9b)
 - [ ] i18n: Später aus i18n-module-fe9b – Sprache am Konto über die Kern-API (/api/v1/topbar), damit Kern und Module dieselbe Sprache zeigen; Topbar-Sprachen nachladen über <core>/sdk/locales/; `loadLanguage` gemeinsam statt dreifach
-- [~] i18n Teil c (#12): Go-Texte des Kerns (Mail, Datenexport-Bericht, Fehlerseiten) und `docs/hilfe` übersetzbar; Sprache am Konto speichern; `OFFERED` automatisch ab 90 % Abdeckung; Lade-Hinweis beim Nachladen einer Sprache (aus i18n-sprachen-65bd) (job i18n-kern-5048)
+- [x] i18n Teil c (#12): Go-Texte des Kerns (Mail, Datenexport-Bericht, Fehlerseiten) und `docs/hilfe` übersetzbar; Sprache am Konto speichern; `OFFERED` automatisch ab 90 % Abdeckung; Lade-Hinweis beim Nachladen einer Sprache (aus i18n-sprachen-65bd) (job i18n-kern-5048)
+- [ ] i18n Teil c-ii (#12): Go-Texte des Kerns (mail/send.go, dataexport/report.go, ropa/markdown.go, notify/settings.go, records.Text) als i18next JSON unter core/internal/i18n/locales, per embed, Rückfall en→de, i18ncheck und Weblate-Komponente core; Sprache am Konto für Mails/Berichte nutzen (aus i18n-kern-5048)
+- [ ] i18n Teil c-iii (#12): docs/hilfe übersetzbar; CLI-Befehl für die Sprache; OIDC-Angabe `locale` für Module ohne Leiste; Browserprüfung mit Kontosprache im Testkern (aus i18n-kern-5048)
 
 ## Kern 2 – Module und Betrieb
 
