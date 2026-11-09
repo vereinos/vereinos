@@ -360,7 +360,7 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 			p.Invalid++
 			for _, f := range append([]string{""}, Fields...) {
 				if code, ok := codes[f]; ok {
-					p.addError(RowError{Line: r.Line, Field: f, Code: code, Cells: cut(r.Cells)})
+					p.addError(r, f, code)
 				}
 			}
 			continue
@@ -385,12 +385,14 @@ func mappedHeaders(m Mapping) []string {
 	return out
 }
 
-func (p *Preview) addError(e RowError) {
+// addError lists an error of row r; its cells are cut only when the
+// error is listed.
+func (p *Preview) addError(r Row, field, code string) {
 	if len(p.Errors) == MaxErrors {
 		p.ErrorsTruncated = true
 		return
 	}
-	p.Errors = append(p.Errors, e)
+	p.Errors = append(p.Errors, RowError{Line: r.Line, Field: field, Code: code, Cells: cut(r.Cells)})
 }
 
 // checkRow turns the mapped values of a row into a member and checks it:
@@ -399,7 +401,7 @@ func (p *Preview) addError(e RowError) {
 func (s *Service) checkRow(values map[string]string) (members.ImportMember, map[string]string) {
 	codes := map[string]string{}
 	for f, v := range values {
-		if utf8.RuneCountInString(v) > MaxCell {
+		if runeOffset(v, MaxCell) < len(v) {
 			codes[f] = CodeCellTooLong
 		}
 	}
@@ -480,12 +482,25 @@ func undefuse(v string) string {
 func cut(cells []string) []string {
 	out := make([]string, len(cells))
 	for i, c := range cells {
-		if utf8.RuneCountInString(c) > MaxCell {
-			c = string([]rune(c)[:MaxCell]) + "…"
+		if n := runeOffset(c, MaxCell); n < len(c) {
+			c = c[:n] + "…"
 		}
 		out[i] = c
 	}
 	return out
+}
+
+// runeOffset returns the byte offset of the n-th character of s (counting
+// from 0), or len(s) if s has no more than n characters. It reads at most
+// n characters.
+func runeOffset(s string, n int) int {
+	for i := range s {
+		if n == 0 {
+			return i
+		}
+		n--
+	}
+	return len(s)
 }
 
 // Import checks t with m again and imports it if the digest is still

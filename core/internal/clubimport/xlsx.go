@@ -32,6 +32,13 @@ const (
 	MaxSharedStrings = 200_000
 	// MaxXMLDepth is the deepest nesting of XML elements.
 	MaxXMLDepth = 32
+	// MaxXLSXCell is the most bytes of one cell value.
+	MaxXLSXCell = 32 << 10
+	// MaxXLSXCells is the most bytes of all cell values of the sheet, as
+	// much as a CSV file may have. Every cell referring to a shared string
+	// counts its full length, so a short file cannot repeat a long string
+	// into a large table.
+	MaxXLSXCells = MaxFileSize
 )
 
 var (
@@ -95,6 +102,8 @@ type xlsxReader struct {
 	// all bytes read.
 	left      int64
 	readBytes int64
+	// cellBytes counts the bytes of all cell values of the sheet.
+	cellBytes int
 
 	date1904 bool
 	strings  []string
@@ -663,6 +672,10 @@ func (x *xlsxReader) readRow(r *xmlReader, line int) ([]string, error) {
 			v, err := x.value(c)
 			if err != nil {
 				return nil, err
+			}
+			x.cellBytes += len(v)
+			if len(v) > MaxXLSXCell || x.cellBytes > MaxXLSXCells {
+				return nil, errXLSXTooLarge
 			}
 			if v == "" {
 				continue

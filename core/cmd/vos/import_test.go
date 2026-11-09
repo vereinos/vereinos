@@ -191,6 +191,9 @@ func TestImportDryRun(t *testing.T) {
 			t.Fatalf("stderr lacks %q:\n%s", want, r.stderr)
 		}
 	}
+	if strings.Contains(r.stderr, "XLSX") {
+		t.Fatalf("sheet hint for a CSV file:\n%s", r.stderr)
+	}
 	noContents(t, r)
 	if got := ic.callList(); !reflect.DeepEqual(got, []string{previewRoute}) {
 		t.Fatalf("calls = %v", got)
@@ -264,7 +267,8 @@ func TestImportWithMap(t *testing.T) {
 	if r.code != 0 || r.stdout != "Imported: 3 created, 1 skipped (already in the register).\n" {
 		t.Fatalf("result = %+v", r)
 	}
-	if !strings.Contains(r.stderr, "  family_name  Name\n") || !strings.Contains(r.stderr, "  status       (none)\n") {
+	if !strings.Contains(r.stderr, "  family_name  Name\n") || !strings.Contains(r.stderr, "  status       (none)\n") ||
+		!strings.HasPrefix(r.stderr, "XLSX: only the first sheet is read.\n") {
 		t.Fatalf("stderr = %s", r.stderr)
 	}
 	noContents(t, r)
@@ -410,7 +414,7 @@ func TestImportNothingNew(t *testing.T) {
 }
 
 func TestPrintable(t *testing.T) {
-	if got := printable("Name\x1b[31m\u0085\ufffdü"); got != "Name?[31m??ü" {
+	if got := printable("Name\x1b[31m\u0085\ufffdü\u202eA\u2066\u200f"); got != "Name?[31m??ü?A??" {
 		t.Fatalf("printable = %q", got)
 	}
 }

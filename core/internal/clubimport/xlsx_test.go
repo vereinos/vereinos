@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -278,6 +279,63 @@ func TestReadXLSXRefuses(t *testing.T) {
 	}
 }
 
+// A small file whose cells all refer to one long shared string must not
+// grow into a large table: every reference counts the full length.
+func TestReadXLSXSharedStringAmplification(t *testing.T) {
+	// refs is a header row and rows of cols cells referring to string 0.
+	refs := func(rows, cols int) string {
+		var b strings.Builder
+		b.WriteString(`<row r="1"><c t="inlineStr"><is><t>Name</t></is></c></row>`)
+		for r := range rows {
+			fmt.Fprintf(&b, `<row r="%d">`, r+2)
+			for range cols {
+				b.WriteString(`<c t="s"><v>0</v></c>`)
+			}
+			b.WriteString(`</row>`)
+		}
+		return b.String()
+	}
+	shared := func(s string) string { return `<sst ` + nsMain + `><si><t>` + s + `</t></si></sst>` }
+
+	bomb := sheetBook(refs(100, MaxColumns))
+	bomb.shared = shared(strings.Repeat("ä", 7<<20))
+	longCell := sheetBook(refs(1, 1))
+	longCell.shared = shared(strings.Repeat("a", MaxXLSXCell+1))
+	// Cells at the cell limit, 65 of them are over the total.
+	many := sheetBook(refs(65, 1))
+	many.shared = shared(strings.Repeat("a", MaxXLSXCell))
+
+	for _, tt := range []struct {
+		name string
+		b    book
+	}{
+		{"many references to a long string", bomb},
+		{"one cell over the limit", longCell},
+		{"cells together over the limit", many},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := tt.b.bytes(t)
+			start := time.Now()
+			_, err := ReadFile(data, 0)
+			var ferr *FileError
+			if !errors.As(err, &ferr) || ferr.Code != CodeXLSXTooLarge {
+				t.Fatalf("err = %v, want %s", err, CodeXLSXTooLarge)
+			}
+			if d := time.Since(start); d > 5*time.Second {
+				t.Fatalf("took %v", d)
+			}
+		})
+	}
+
+	// At the limits the file is read.
+	atLimit := sheetBook(refs(MaxXLSXCells/MaxXLSXCell-1, 1))
+	atLimit.shared = shared(strings.Repeat("a", MaxXLSXCell))
+	tab, err := ReadXLSX(atLimit.bytes(t))
+	if err != nil || len(tab.Rows) != MaxXLSXCells/MaxXLSXCell-1 {
+		t.Fatalf("at the limit: %v", err)
+	}
+}
+
 // The limit counts what is read, not what the zip header says, and stops
 // one byte after it.
 func TestReadXLSXReadsNoMoreThanTheLimit(t *testing.T) {
@@ -366,10 +424,23 @@ func FuzzReadXLSX(f *testing.F) {
 		if len(tab.Header) > MaxColumns || len(tab.Rows) > MaxRows {
 			t.Fatalf("table over the limits: %d columns, %d rows", len(tab.Header), len(tab.Rows))
 		}
+		size := 0
+		for _, c := range tab.Header {
+			size += len(c)
+		}
 		for _, r := range tab.Rows {
 			if len(r.Cells) > MaxColumns || r.Line < 2 {
 				t.Fatalf("row over the limits: %d cells in line %d", len(r.Cells), r.Line)
 			}
+			for _, c := range r.Cells {
+				if len(c) > MaxXLSXCell {
+					t.Fatalf("cell of %d bytes in line %d", len(c), r.Line)
+				}
+				size += len(c)
+			}
+		}
+		if size > MaxXLSXCells {
+			t.Fatalf("cells of %d bytes", size)
 		}
 	})
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -148,7 +149,8 @@ func (c *cli) importMembers(args []string) error {
 			return err
 		}
 	}
-	c.printPreview(p)
+	// The core reads a file as XLSX by the same start.
+	c.printPreview(p, bytes.HasPrefix(data, []byte("PK\x03\x04")))
 
 	problems := len(p.Missing) > 0 || p.Invalid > 0
 	switch {
@@ -198,8 +200,11 @@ func readImportFile(path string) ([]byte, error) {
 
 // printPreview writes the preview to stderr: the mapping, the required
 // fields without a column, the summary and the errors without contents.
-func (c *cli) printPreview(p *importPreview) {
+func (c *cli) printPreview(p *importPreview, xlsx bool) {
 	w := c.stderr
+	if xlsx {
+		fmt.Fprintln(w, "XLSX: only the first sheet is read.")
+	}
 	fmt.Fprintln(w, "Columns:")
 	for _, f := range importFields {
 		col := "(none)"
@@ -234,11 +239,11 @@ func (c *cli) printPreview(p *importPreview) {
 	}
 }
 
-// printable replaces control characters, so a column header cannot steer
-// the terminal.
+// printable replaces control and format characters, so a column header
+// can neither steer the terminal nor turn the line around (bidi controls).
 func printable(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || r == unicode.ReplacementChar {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == unicode.ReplacementChar {
 			return '?'
 		}
 		return r
@@ -247,8 +252,8 @@ func printable(s string) string {
 
 // importFileErrors are the messages for a file the core refuses.
 var importFileErrors = map[string]string{
-	"invalid_xlsx":       "the file cannot be read as XLSX: it is damaged, encrypted or an old .xls file; save it again as .xlsx or CSV",
-	"xlsx_too_large":     "the XLSX file holds more data than the core reads; delete other sheets and formatting or save it as CSV",
+	"invalid_xlsx":       "the file cannot be read as XLSX; is it damaged, protected with a password or an old .xls file? Save it again as .xlsx or CSV",
+	"xlsx_too_large":     "the XLSX file holds more data than the import reads; delete other sheets or save the list as CSV",
 	"empty_file":         "the file is empty",
 	"too_many_rows":      "the file has more than 5000 rows; split it into several files",
 	"too_many_columns":   "the file has more than 50 columns; delete columns you do not need",

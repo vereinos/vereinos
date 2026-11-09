@@ -60,7 +60,8 @@ const usage = `vos – VereinOS administration
                                     readable for its owner only
 
   vos import members --file <file> [--sep ','|';'|tab] [--map field=Column]...
-        [--dry-run]                 import a member list (CSV or XLSX) like the
+        [--dry-run]                 import a member list (CSV, or the first
+                                    sheet of an XLSX file) like the
                                     import in the browser: shows the mapping,
                                     a summary and the errors by line, field
                                     and code (never cell contents) on stderr,
