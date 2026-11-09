@@ -121,6 +121,18 @@ var synonyms = map[string][]string{
 	FieldStatus:     {"status", "mitgliedsstatus"},
 }
 
+// KnownHeader reports whether h is one of the headers Suggest knows for a
+// field.
+func KnownHeader(h string) bool {
+	n := normalize(h)
+	for _, f := range Fields {
+		if slices.Contains(synonyms[f], n) {
+			return true
+		}
+	}
+	return false
+}
+
 // normalize lowers a header and keeps only letters and digits.
 func normalize(h string) string {
 	var b strings.Builder

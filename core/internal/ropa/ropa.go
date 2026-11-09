@@ -73,6 +73,9 @@ type Options struct {
 	// Controller returns the other details of the controller
 	// (ControllerService.Get).
 	Controller func(ctx context.Context) (ControllerSettings, error)
+	// AI returns the record of the AI gateway from its setup (ai.Service.
+	// Record); ok false or a nil AI keep the record of records.Core.
+	AI func(ctx context.Context) (rec records.Record, ok bool, err error)
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger gets failures with module IDs only; nil discards them.
@@ -216,6 +219,10 @@ func (b *Builder) build(ctx context.Context, lang string) (Register, error) {
 	if err != nil {
 		return Register{}, fmt.Errorf("ropa: controller: %w", err)
 	}
+	core, err := b.core(ctx)
+	if err != nil {
+		return Register{}, err
+	}
 	mods, err := b.opts.Modules(ctx)
 	if err != nil {
 		return Register{}, fmt.Errorf("ropa: modules: %w", err)
@@ -239,7 +246,30 @@ func (b *Builder) build(ctx context.Context, lang string) (Register, error) {
 	})
 	head := Controller{ClubName: club, Address: ctrl.Address, Representation: ctrl.Representation, Contact: ctrl.Contact,
 		DPOAppointed: ctrl.DPOAppointed, DPOContact: ctrl.DPOContact, Missing: missingKeys(club, ctrl)}
-	return Register{GeneratedAt: b.now().UTC(), Lang: lang, Controller: head, Core: records.Core, Modules: parts, TOMs: toms}, nil
+	return Register{GeneratedAt: b.now().UTC(), Lang: lang, Controller: head, Core: core, Modules: parts, TOMs: toms}, nil
+}
+
+// core returns records.Core, or with the setup of the AI gateway a copy
+// with its record replaced; records.Core itself is shared and stays.
+func (b *Builder) core(ctx context.Context) (*records.Doc, error) {
+	if b.opts.AI == nil {
+		return records.Core, nil
+	}
+	rec, ok, err := b.opts.AI(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("ropa: ai: %w", err)
+	}
+	if !ok {
+		return records.Core, nil
+	}
+	doc := *records.Core
+	doc.Records = slices.Clone(records.Core.Records)
+	for i := range doc.Records {
+		if doc.Records[i].ID == rec.ID {
+			doc.Records[i] = rec
+		}
+	}
+	return &doc, nil
 }
 
 // module asks one module for its records. Failures go to the log with the

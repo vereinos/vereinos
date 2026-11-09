@@ -114,6 +114,7 @@ Feste, kleine Verträge statt vieler Schnittstellen – und KI dort, wo sie Arbe
 ## 6. KI
 
 - **KI-Gateway (`vos-ai`)** ist die einzige Stelle, die Modelle aufruft. Module und Kern fragen dort mit einer *Aufgabe* an (z. B. `import.mapping`, `dictation.structure`), nicht mit einem Modellnamen.
+- **Ist-Stand:** Vorerst ist das Gateway ein Kern-Paket (`core/internal/ai`, nur Standardbibliothek), später ggf. ein eigener Container `vos-ai`. Ab Werk aus; die Administration richtet einen OpenAI-kompatiblen Anbieter mit `vos-core ai set` ein. Erste Aufgabe ist `import.mapping`, Module haben noch keinen Zugang. Details: [KI-Gateway](datenschutz/ki.md).
 - **Anbieter austauschbar:** lokal llama.cpp mit kleinen europäischen bzw. offenen Modellen (EuroLLM, Ministral 3B/8B), optional Mistral (EU) oder Anthropic mit Auftragsverarbeitungsvertrag. Pro Aufgabe einstellbar; ohne KI läuft alles, nur die Assistenten sind dann manuell.
 - **Datensparsam:** Vor dem Versand werden Namen, E-Mail, Adressen und IBAN pseudonymisiert; Antworten werden zurückgemappt. Nichts wird ohne Bestätigung gespeichert.
 - **Einsatz:** Import-/Export-Assistent (Spalten erkennen, Dubletten, Plausibilität), Einrichtungs- und Prozessassistenten, Diktat, Übersetzungsvorschläge, Zuordnungen (Abschnitt 5).

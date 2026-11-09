@@ -24,7 +24,7 @@ func TestCoreKeepsTheContract(t *testing.T) {
 		}
 		seen[r.ID] = true
 	}
-	for _, id := range []string{"members", "accounts", "audit_log", "backups", "member_directory", "data_exports", "erasures", "controller"} {
+	for _, id := range []string{"members", "accounts", "audit_log", "backups", "member_directory", "data_exports", "erasures", "controller", AIRecordID} {
 		if !seen[id] {
 			t.Errorf("record %q missing", id)
 		}
@@ -91,6 +91,7 @@ func TestCoreCategories(t *testing.T) {
 		"mail":          {CategoryProcessor},
 		"controller":    {CategoryInternal, CategoryAuthority},
 		"erasures":      {CategoryInternal},
+		AIRecordID:      {},
 	}
 	for _, r := range Core.Records {
 		if w, ok := want[r.ID]; ok && !slices.Equal(r.RecipientCategories, w) {

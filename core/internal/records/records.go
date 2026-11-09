@@ -127,7 +127,8 @@ var (
 // kalender,kacheln,zaehler,e-mail}.md and, for the records only the record
 // of processing activities shows, docs/datenschutz/{backup,
 // mitgliederverzeichnis,auskunft,loeschung}.md, and for the export and
-// import wizards docs/datenschutz/{export,import}.md; change them together.
+// import wizards docs/datenschutz/{export,import}.md and for the AI
+// gateway docs/datenschutz/ki.md; change them together.
 // The access report takes the records it names (dataexport), so new ones
 // go at the end.
 //
@@ -609,5 +610,39 @@ var Core = &Doc{
 			RecipientCategories:   []string{},
 			ThirdCountryTransfers: []Transfer{},
 		},
+		{
+			// Recipients, categories and transfers here are those without a
+			// setup; the record of processing activities takes them from
+			// the setup (package ai, ropa.Options.AI).
+			ID:      AIRecordID,
+			Storage: "memory",
+			Purpose: Text{
+				De: "Vorschläge für Assistenten durch einen KI-Dienst (heute: welche Spalte einer Mitgliederliste beim Import zu welchem Feld gehört). Ein Vorschlag wird erst wirksam, wenn ein Mensch ihn bestätigt; über Personen wird nichts entschieden.",
+				En: "Suggestions for wizards by an AI service (today: which column of a member list belongs to which field when importing). A suggestion takes effect only once a person confirms it; nothing is decided about persons.",
+			},
+			DataCategories: Text{
+				De: "Spaltenüberschriften und die Form von höchstens 5 Beispielwerten je Spalte (z. B. „Aaaa“, „99.99.9999“), pseudonymisiert: E-Mail-Adressen, IBAN und Telefonnummern werden vor dem Versand durch Platzhalter ersetzt, Beispielwerte gehen nie im Klartext hinaus. Der Kern speichert keine Anfragen und Antworten; das Prüfprotokoll hält je Aufruf nur Aufgabe, Ergebnis, Dauer, Größen und die Zahl der Platzhalter fest.",
+				En: "Column headers and the shape of at most 5 example values per column (e.g. \"Aaaa\", \"99.99.9999\"), pseudonymised: e-mail addresses, IBANs and telephone numbers are replaced by placeholders before sending, example values never leave in plain text. The core stores no requests and answers; the audit log keeps per call only task, outcome, duration, sizes and the number of placeholders.",
+			},
+			DataSubjects: Text{
+				De: "Mitglieder in einer Liste, die importiert wird (nur mittelbar: Überschriften und Formen nennen in der Regel keine Person).",
+				En: "Members in a list being imported (only indirectly: headers and shapes usually name no person).",
+			},
+			LegalBasis: Text{De: "Art. 6 Abs. 1 lit. f DSGVO (die Verwaltung beim Einrichten unterstützen).", En: "Art. 6(1)(f) GDPR (supporting the administration with setting up)."},
+			Retention: Text{
+				De: "Im Kern nicht gespeichert, nur für die Dauer eines Aufrufs im Arbeitsspeicher. Beim Anbieter nach dessen Vertrag; die Einrichtung bleibt bis `vos-core ai remove`.",
+				En: "Not stored in the core, kept in memory for the duration of one call only. At the provider according to its contract; the setup stays until `vos-core ai remove`.",
+			},
+			RetentionDays: days(0),
+			Recipients: Text{
+				De: "Keine: Es ist kein KI-Anbieter eingerichtet (nicht eingerichtet). Ab Werk ist die KI aus.",
+				En: "None: no AI provider is set up (not set up). The AI is off by default.",
+			},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
 	},
 }
+
+// AIRecordID is the record of the calls of the AI gateway.
+const AIRecordID = "ai_requests"
