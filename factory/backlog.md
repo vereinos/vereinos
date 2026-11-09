@@ -143,6 +143,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] i18n Teil c-i: Sprache am Konto (#12) – d197e5f – Migration (0033 accounts.language mit CHECK), Zugang und Nutzerdaten (GET/PUT /api/v1/me/language nur eigene Sitzung und gleicher Ursprung; Topbar-Vertrag liefert account.language an Module; Auskunft und Verzeichnis ergänzt)
 - [ ] Import-Assistent: Mitgliederliste aus CSV (#27, Teil a) – 66fb8a1 – Migration (0034 import_wizard), Nutzerdaten (Import mit core.members.write + frischer Bestätigung + digest, alles oder nichts, Prüfprotokoll ohne Namen, Datei nur im Speicher; Hinweis zu auf Antrag gelöschten Personen)
 - [ ] i18n Teil c-ii-a (#12) – 657d8d2 – Deployment (scripts/check prüft core/internal/i18n/locales; Kern startet nicht bei kaputter eingebetteter Locale-Datei – nur Build-Zeit)
+- [ ] Export-Assistent Teil b-ii: Kalender und CLI (#28) – 425ea50 – Nutzerdaten (Vereinstermine ohne Recht, nur audience=all, frische Bestätigung; CLI vos export schreibt Dateien 0600/O_EXCL); **Handprüfung offen:** .ics-Import in Thunderbird/Google, XLSX in LibreOffice
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -305,7 +306,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] DSGVO: **Entscheidung Maintainer** – Sperre gegen Wiederanlage auf Antrag gelöschter Personen beim Import (z. B. Hash aus Name+Eintritt mit Frist; ist selbst eine Verarbeitung personenbezogener Daten, Art. 17 Abs. 3/Art. 6 abwägen) (aus import-assistent-66f4)
 - [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
 - [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
-- [~] Export-Assistent Teil b-ii (#28): Kalender als Datenart, CLI `vos export members|roles` (Reauth wie bei vos heute), eigenes Recht `core.data.export` erwägen; dazu Kleinkram aus export-xlsx-rollen-6066: Rollenliste beim Zählen nicht doppelt lesen, Kommentar zur Duplikat-Abkürzung in `checkColumns` (job export-kalender-cli-f592)
+- [x] Export-Assistent Teil b-ii (#28): Kalender als Datenart, CLI `vos export members|roles` (Reauth wie bei vos heute), eigenes Recht `core.data.export` erwägen; dazu Kleinkram aus export-xlsx-rollen-6066: Rollenliste beim Zählen nicht doppelt lesen, Kommentar zur Duplikat-Abkürzung in `checkColumns` (job export-kalender-cli-f592)
+- [ ] Export-Assistent: Später aus export-kalender-cli-f592 – Zeitraumfilter für Termine, Rollentermine für Konten mit core.roles.read, Oberfläche liest Arten aus /kinds, Moduldaten (Teil c)
 - [ ] Export-Assistent Teil c (#28): Moduldaten über einen SDK-Vertrag (aus export-assistent-26b3)
 - [ ] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29)
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)
