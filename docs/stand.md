@@ -7,7 +7,7 @@ Wer Test und Produktion betreibt, will wissen, worin sich die beiden Installatio
 Ein Stand enthält nur:
 
 - **Kern:** Version (`version`) und Schema, die Nummer der letzten angewandten Migration (`schema`).
-- **Konfiguration:** die Werte der Konfigurationsdatei ([Konfiguration](konfiguration.md)) aus einer Positivliste, als Zeichenketten wie bei `vos-core config get` (Listen mit Komma). Wirksam ist der Wert, mit dem der Kern läuft, also auch aus `VOS_*`-Umgebungsvariablen. Heute stehen alle Schlüssel in der Liste; keiner ist geheim.
+- **Konfiguration:** die Werte der Konfigurationsdatei ([Konfiguration](konfiguration.md)) aus einer Positivliste, als Zeichenketten wie bei `vos-core config get` (Listen mit Komma). Wirksam ist der Wert, mit dem der Kern läuft, also auch aus `VOS_*`-Umgebungsvariablen. Heute stehen alle Schlüssel in der Liste; keiner ist geheim. Von `public_url` und `acme_directory_url` kommen nur Schema, Host, Port und Pfad hinein, nie Zugangsdaten (`user:pass@`), Query oder Fragment – auch dann nicht, wenn die Konfiguration den Wert nicht prüft (`acme_directory_url` mit `tls: "off"`). Ein Wert, der keine URL ist, erscheint als `"(not a valid URL)"`.
 - **Module:** je Modul, das der Supervisor installiert hat, `id`, `version` und `digest` des Images (`""`, wenn der Supervisor ihn nicht kennt). Ohne `supervisor_socket` steht dort `null`: Der Kern weiß dann nicht, welche Module laufen.
 - **Rollen:** die Definitionen mit `id`, `name`, `builtin` und den Rechten, nie die Zuweisungen an Konten.
 
@@ -53,7 +53,9 @@ Neue Konfigurationsschlüssel muss der Kern bewusst aufnehmen oder weglassen: Di
 
 (Gekürzt: `config` enthält alle Schlüssel der Positivliste.)
 
-Die Datei ist deterministisch: Module und Rollen nach `id` sortiert, Rechte sortiert, Schlüssel der Konfiguration sortiert, zwei Leerzeichen Einrückung, Zeilenumbruch am Ende. Sie enthält keinen Zeitstempel und keinen Rechnernamen; gleicher Zustand ergibt dieselben Bytes. Beim Lesen (`vos stand diff`) lehnt `vos` Dateien ab, die ein anderes `format` haben, unbekannte Felder enthalten, größer als 1 MiB sind, eine ID doppelt oder ungültig enthalten oder nach dem JSON-Objekt weitergehen (Exit-Code 2).
+Die Datei ist deterministisch: Module und Rollen nach `id` sortiert, Rechte sortiert, Schlüssel der Konfiguration sortiert, zwei Leerzeichen Einrückung, Zeilenumbruch am Ende. Sie enthält keinen Zeitstempel und keinen Rechnernamen; gleicher Zustand ergibt dieselben Bytes. Beim Lesen (`vos stand diff`) lehnt `vos` Dateien ab, die ein anderes `format` haben, unbekannte Felder enthalten, größer als 1 MiB sind, eine ID doppelt oder ungültig enthalten oder nach dem JSON-Objekt weitergehen (Exit-Code 2); die Meldung nennt den ungültigen Schlüssel oder die ungültige ID.
+
+Steuer- und Formatzeichen ab U+007F (Unicode-Kategorien Cc und Cf, etwa C1-Steuerzeichen wie U+009B, `DEL` und Bidi-Zeichen wie U+202E) stehen in der Datei und in der Ausgabe von `vos stand diff` immer als `\uXXXX`. `encoding/json` maskiert nur U+0000 bis U+001F; ohne diesen Schritt könnte ein Rollenname aus einer fremden Datei im Terminal Zeilen ausblenden oder umdrehen und so eine Rechteerweiterung verbergen.
 
 ## Stand abrufen
 
@@ -62,9 +64,9 @@ vos login --url https://test.verein.example
 vos stand show --out test.json
 ```
 
-`vos stand show` braucht das Recht `core.system.read` und dieselbe Anmeldung wie `vos members`. Ohne `--out` geht der Stand nach stdout. `--out` legt die Datei neu an (Rechte `0600`) und überschreibt nie; eine vorhandene Datei ergibt Exit-Code 1, ohne den Kern zu fragen.
+`vos stand show` braucht die Rechte `core.system.read` **und** `core.roles.read` (der Stand enthält alle Rollen-Definitionen, die `core.system.read` allein nicht zeigt) und dieselbe Anmeldung wie `vos members`. Ohne `--out` geht der Stand nach stdout. `--out` legt die Datei neu an (Rechte `0600`) und überschreibt nie; eine vorhandene Datei ergibt Exit-Code 1, ohne den Kern zu fragen.
 
-Die API dahinter ist `GET /api/v1/stand`: ohne Anmeldung `401`, ohne Recht `403`, sonst `200` mit `application/json` und `Cache-Control: no-store`. Ist `supervisor_socket` gesetzt und der Supervisor antwortet nicht (oder nicht wie erwartet), antwortet der Kern `503 {"error": "supervisor_unavailable"}`: Ein Stand ohne Module sähe aus, als liefe keines. Die API ändert nichts, und der Kern loggt den Inhalt nicht.
+Die API dahinter ist `GET /api/v1/stand`: ohne Anmeldung `401`, ohne eines der beiden Rechte `403`, sonst `200` mit `application/json` und `Cache-Control: no-store`. Ist `supervisor_socket` gesetzt und der Supervisor antwortet nicht (oder nicht wie erwartet), antwortet der Kern `503 {"error": "supervisor_unavailable"}`: Ein Stand ohne Module sähe aus, als liefe keines. Die API ändert nichts, und der Kern loggt den Inhalt nicht.
 
 ## Test und Produktion vergleichen
 

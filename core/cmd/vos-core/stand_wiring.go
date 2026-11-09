@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/config"
@@ -39,6 +40,11 @@ var standConfigKeys = map[string]bool{
 	"trusted_proxies":        true,
 }
 
+// standURLKeys are the keys with a URL. The configuration checks
+// acme_directory_url only with tls "acme", so either may carry user
+// information or a token in the query; the stand keeps neither.
+var standURLKeys = map[string]bool{"acme_directory_url": true, "public_url": true}
+
 // standConfig returns the values of the keys standConfigKeys lets in.
 func standConfig(cfg config.Config) (map[string]string, error) {
 	out := map[string]string{}
@@ -50,10 +56,29 @@ func standConfig(cfg config.Config) (map[string]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("stand: %w", err)
 		}
+		if standURLKeys[key] {
+			v = standURL(v)
+		}
 		out[key] = v
 	}
 	return out, nil
 }
+
+// standURL returns u without user information, query and fragment; a
+// value that is no URL becomes invalidURL, as it might be anything.
+func standURL(u string) string {
+	if u == "" {
+		return ""
+	}
+	p, err := url.Parse(u)
+	if err != nil {
+		return invalidURL
+	}
+	p.User, p.RawQuery, p.ForceQuery, p.Fragment, p.RawFragment = nil, "", false, "", ""
+	return p.String()
+}
+
+const invalidURL = "(not a valid URL)"
 
 // errSupervisor means the supervisor is configured but did not answer as
 // it should; the stand then has no modules to show and is not served.
@@ -96,8 +121,9 @@ func buildStand(ctx context.Context, c *core, sup *modules.Client) (stand.Stand,
 	return s, nil
 }
 
-// wireStand serves GET standPath for core.system.read. It changes
-// nothing and never logs the content.
+// wireStand serves GET standPath for core.system.read and core.roles.read:
+// the stand carries every role definition, which system.read alone does
+// not show. It changes nothing and never logs the content.
 func wireStand(c *core, authz access.Authorizer) []server.Option {
 	var sup *modules.Client
 	if c.supervisorSocket != "" {
@@ -106,6 +132,9 @@ func wireStand(c *core, authz access.Authorizer) []server.Option {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+standPath, func(w http.ResponseWriter, r *http.Request) {
 		_, err := authz.Authorize(r, access.SystemRead)
+		if err == nil {
+			_, err = authz.Authorize(r, access.RolesRead)
+		}
 		switch {
 		case errors.Is(err, access.ErrUnauthenticated):
 			writeStandError(w, http.StatusUnauthorized, "unauthenticated")

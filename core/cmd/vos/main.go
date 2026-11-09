@@ -42,7 +42,9 @@ const usage = `vos – VereinOS administration
 
   vos stand show [--out <file>]     the stand of the core: versions, modules,
                                     configuration and roles, without secrets
-                                    or personal data; --out never overwrites
+                                    or personal data; needs core.system.read
+                                    and core.roles.read; --out never
+                                    overwrites
   vos stand diff <a.json> <b.json>  compare two stand files offline; exit 0
                                     same, 1 different, 2 wrong usage or an
                                     invalid file
@@ -57,10 +59,10 @@ const usage = `vos – VereinOS administration
                                     --out never overwrites and makes the file
                                     readable for its owner only
 
-Every command except version, module and stand diff takes --url (or VOS_URL), default
-http://127.0.0.1:8300. http:// works only for loopback addresses. The session
-is saved in the user's config directory (vereinos/session.json) and lasts at
-most 12 hours. Changes to roles, erasing a member and exports need a
+Every command except version, module and stand diff takes --url (or
+VOS_URL), default http://127.0.0.1:8300. http:// works only for loopback
+addresses. The session is saved in the user's config directory
+(vereinos/session.json) and lasts at most 12 hours. Changes to roles, erasing a member and exports need a
 confirmation from the last 10 minutes; vos asks for a code of the authenticator
 app when the core wants one.
 

@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/stand"
 )
@@ -127,7 +128,8 @@ func readStand(path string) (stand.Stand, error) {
 	}
 	s, err := stand.Decode(data)
 	if err != nil {
-		return stand.Stand{}, usagef("stand diff: %s: %v", path, err)
+		// "vos: stand diff: a.json: not a … file", not "…: stand: not a …".
+		return stand.Stand{}, usagef("stand diff: %s: %s", path, strings.TrimPrefix(err.Error(), "stand: "))
 	}
 	return s, nil
 }

@@ -14,6 +14,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // Format names the version of the file format.
@@ -93,7 +96,33 @@ func Encode(s Stand) []byte {
 		// Strings, numbers and booleans only: encoding cannot fail.
 		panic(fmt.Sprintf("stand: encode: %v", err))
 	}
-	return buf.Bytes()
+	return escapeControls(buf.Bytes())
+}
+
+// escapeControls replaces every control character from U+007F on (Cc)
+// and every format character (Cf) in JSON output by its \u escape.
+// encoding/json escapes only U+0000 to U+001F, so C1 controls such as
+// U+009B (CSI), DEL and bidi overrides such as U+202E would otherwise
+// reach the terminal of whoever reads a stand or a diff, and could hide
+// or reorder lines there. A raw character below U+0020 in the output is
+// JSON whitespace, never part of a string, so it stays.
+func escapeControls(b []byte) []byte {
+	out := make([]byte, 0, len(b))
+	for len(b) > 0 {
+		r, n := utf8.DecodeRune(b)
+		if r >= 0x7f && (unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r)) {
+			if r > 0xffff {
+				r1, r2 := utf16.EncodeRune(r)
+				out = fmt.Appendf(out, `\u%04x\u%04x`, r1, r2)
+			} else {
+				out = fmt.Appendf(out, `\u%04x`, r)
+			}
+		} else {
+			out = append(out, b[:n]...)
+		}
+		b = b[n:]
+	}
+	return out
 }
 
 // Errors of Decode.
@@ -136,7 +165,7 @@ func Decode(data []byte) (Stand, error) {
 	}
 	for k := range s.Config {
 		if !namePattern.MatchString(k) {
-			return Stand{}, errors.New("stand: a configuration key is not valid")
+			return Stand{}, fmt.Errorf("stand: configuration key %q is not valid", k)
 		}
 	}
 	roleIDs := make([]string, len(s.Roles))
@@ -158,7 +187,7 @@ func uniqueIDs(kind string, ids []string) error {
 	for _, id := range ids {
 		switch {
 		case !namePattern.MatchString(id):
-			return fmt.Errorf("stand: a %s with an invalid id", kind)
+			return fmt.Errorf("stand: %s id %q is not valid", kind, id)
 		case seen[id]:
 			return fmt.Errorf("stand: %s %q appears twice", kind, id)
 		}

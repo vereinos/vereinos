@@ -178,6 +178,47 @@ func TestDecodeRefuses(t *testing.T) {
 	}
 }
 
+// C1 controls, DEL, bidi and other format characters could steer the
+// terminal that shows a stand or a diff; encoding/json lets them through.
+func TestEncodeEscapesControls(t *testing.T) {
+	in := sample()
+	in.Roles[0].Name = "\u009b2K\u202eevil\u007f\u2069\U000e0041"
+	in.Config["log_level"] = "\u0085info"
+	data := Encode(in)
+	for _, r := range string(data) {
+		if r >= 0x7f && (r <= 0x9f || r == 0x202e || r == 0x2069 || r == 0xe0041) {
+			t.Fatalf("raw %U in\n%s", r, data)
+		}
+	}
+	for _, want := range []string{`"name": "\u009b2K\u202eevil\u007f\u2069\udb40\udc41"`, `"log_level": "\u0085info"`} {
+		if !bytes.Contains(data, []byte(want)) {
+			t.Fatalf("no %s in\n%s", want, data)
+		}
+	}
+	out, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Roles[1].Name != in.Roles[0].Name || !bytes.Equal(Encode(out), data) {
+		t.Fatalf("round trip: %q\n%s", out.Roles[1].Name, Encode(out))
+	}
+}
+
+// Decode names the value it refuses, so a hand-edited file is quick to fix.
+func TestDecodeNamesTheValue(t *testing.T) {
+	valid := string(Encode(sample()))
+	for bad, want := range map[string]string{
+		strings.Replace(valid, `"log_level"`, `"Log Level"`, 1): `configuration key "Log Level"`,
+		strings.Replace(valid, `"id": "kasse",
+      "name"`, `"id": "kas.se",
+      "name"`, 1): `role id "kas.se"`,
+	} {
+		if _, err := Decode([]byte(bad)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v, want %s", err, want)
+		}
+	}
+}
+
 func TestDiff(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -214,6 +255,13 @@ func TestDiff(t *testing.T) {
 		{"role name and builtin", func(s *Stand) { s.Roles[0].Name = "Kasse"; s.Roles[0].Builtin = true }, []string{
 			`~ roles.kasse.builtin: false -> true`,
 			`~ roles.kasse.name: "Kasse & <Bank>" -> "Kasse"`,
+		}},
+		{"control and format characters", func(s *Stand) {
+			s.Roles[0].Name = "\u009b2K\u202eevil\u007f\u00ad\U000e0041"
+			s.Roles[1].Rights = append(s.Roles[1].Rights, "core.roles.write\u2066")
+		}, []string{
+			`+ roles.admin.rights: "core.roles.write\u2066"`,
+			`~ roles.kasse.name: "Kasse & <Bank>" -> "\u009b2K\u202eevil\u007f\u00ad\udb40\udc41"`,
 		}},
 		{"rights added and removed", func(s *Stand) { s.Roles[1].Rights = []string{"core.system.read", "core.roles.read", "core.ai.manage"} }, []string{
 			`- roles.admin.rights: "core.members.read"`,

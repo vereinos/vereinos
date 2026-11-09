@@ -68,7 +68,7 @@ func TestStandDiffExitCodes(t *testing.T) {
 		{"one file", []string{test}, 2, "", "want 2 argument(s), got 1"},
 		{"three files", []string{test, same, other}, 2, "", "want 2 argument(s), got 3"},
 		{"missing file", []string{test, filepath.Join(dir, "none.json")}, 2, "", "none.json"},
-		{"other format", []string{format, test}, 2, "", "not a vereinos-stand/1 file"},
+		{"other format", []string{format, test}, 2, "", "stand diff: " + format + ": not a vereinos-stand/1 file"},
 		{"unknown field", []string{test, unknown}, 2, "", "unknown field"},
 		{"too large", []string{large, test}, 2, "", "larger than"},
 		{"unknown flag", []string{"--url", "https://x.example", test, same}, 2, "", "flag provided but not defined"},

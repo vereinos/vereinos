@@ -61,13 +61,14 @@ func Diff(a, b Stand) []Change {
 	diffMaps(&d, "roles.", byID(a.Roles, roleID), byID(b.Roles, roleID), func(p string, x, y Role) {
 		d.value(p+".name", x.Name, y.Name)
 		d.value(p+".builtin", x.Builtin, y.Builtin)
+		inX, inY := set(x.Rights), set(y.Rights)
 		for _, r := range x.Rights {
-			if !slices.Contains(y.Rights, r) {
+			if !inY[r] {
 				d.add(Change{Op: Removed, Path: p + ".rights", Old: js(r)})
 			}
 		}
 		for _, r := range y.Rights {
-			if !slices.Contains(x.Rights, r) {
+			if !inX[r] {
 				d.add(Change{Op: Added, Path: p + ".rights", New: js(r)})
 			}
 		}
@@ -120,6 +121,14 @@ func moduleIDs(list []Module) []string {
 	return ids
 }
 
+func set(list []string) map[string]bool {
+	m := make(map[string]bool, len(list))
+	for _, v := range list {
+		m[v] = true
+	}
+	return m
+}
+
 func byID[V any](list []V, id func(V) string) map[string]V {
 	m := make(map[string]V, len(list))
 	for _, v := range list {
@@ -144,12 +153,11 @@ func js(v any) string {
 			Rights  []string `json:"rights"`
 		}{v.Name, v.Builtin, v.Rights})
 	}
-	// JSON escapes control characters, so no value can steer the terminal.
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
 		panic("stand: " + err.Error())
 	}
-	return strings.TrimSuffix(buf.String(), "\n")
+	return strings.TrimSuffix(string(escapeControls(buf.Bytes())), "\n")
 }

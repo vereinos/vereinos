@@ -48,6 +48,35 @@ func TestStandConfigKeys(t *testing.T) {
 	}
 }
 
+// A URL in the configuration may carry a password or a token; with tls
+// "off" the configuration does not check acme_directory_url at all.
+func TestStandConfigURLs(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                                    "",
+		"https://ca.example/directory":        "https://ca.example/directory",
+		"https://user:pass@ca.example/dir":    "https://ca.example/dir",
+		"https://ca.example/dir?token=s3cret": "https://ca.example/dir",
+		"https://ca.example/dir?":             "https://ca.example/dir",
+		"https://ca.example/dir#s3cret":       "https://ca.example/dir",
+		"https://u@ca.example:8443/d?a=b#c":   "https://ca.example:8443/d",
+		"http://ca.example/%zz":               invalidURL,
+	} {
+		if got := standURL(in); got != want {
+			t.Errorf("standURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+	cfg := config.Defaults()
+	cfg.TLS = "off"
+	cfg.ACMEDirectoryURL = "https://user:pass@ca.example/dir?token=s3cret"
+	got, err := standConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["acme_directory_url"] != "https://ca.example/dir" {
+		t.Fatalf("acme_directory_url: %q", got["acme_directory_url"])
+	}
+}
+
 // standGet asks for the stand as b and returns status and body.
 func standGet(t *testing.T, h http.Handler, b *browser) (int, string, http.Header) {
 	t.Helper()
@@ -99,6 +128,17 @@ func TestStandWiring(t *testing.T) {
 	if status, _, _ := standGet(t, h, member); status != http.StatusForbidden {
 		t.Fatalf("without core.system.read: %d", status)
 	}
+	// The stand shows every role definition: system.read alone is not enough.
+	technik, technikID, _ := invited(t, h, admin, "Technik")
+	if _, err := c.roles.CreateRole(ctx, by, "technik", "Technik", []access.Right{access.SystemRead}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.roles.AssignAs(ctx, by, technikID, "technik"); err != nil {
+		t.Fatal(err)
+	}
+	if status, body, _ := standGet(t, h, technik); status != http.StatusForbidden || strings.Contains(body, "vorstand") {
+		t.Fatalf("with core.system.read only: %d %s", status, body)
+	}
 
 	status, body, header := standGet(t, h, admin)
 	if status != http.StatusOK || header.Get("Content-Type") != "application/json" || header.Get("Cache-Control") != "no-store" {
@@ -147,6 +187,7 @@ func TestStandWiring(t *testing.T) {
 		"invited member id": invitedMemberID,
 		"admin account":     adminID,
 		"account":           accountID,
+		"technik account":   technikID,
 	}
 	for what, v := range secrets {
 		if v == "" {
