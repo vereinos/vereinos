@@ -107,7 +107,7 @@ vos-core external-login identities --account <konto-id>   # Verknüpfungen eines
 
 ## Server-Befehl: KI-Anbieter
 
-Nicht Teil von `vos`, sondern des Kerns: `vos-core ai` richtet den KI-Anbieter ein, den die Assistenten um Vorschläge bitten dürfen (zuerst die Zuordnung der Spalten beim Import). Ab Werk ist die KI aus. Der Befehl läuft wie `vos-core external-login` auf dem Server als Besitzer der Datenbank und schreibt ins Prüfprotokoll mit dem Akteur `system/cli` (braucht also die vorhandene `core.key`). Datenschutz, Grenzen und Prüfprotokoll: [KI-Gateway](datenschutz/ki.md).
+Nicht Teil von `vos`, sondern des Kerns: `vos-core ai` richtet den KI-Anbieter ein, den die Assistenten um Vorschläge bitten dürfen (zuerst die Zuordnung der Spalten beim Import). Ab Werk ist die KI aus. Der Befehl läuft wie `vos-core external-login` auf dem Server als Besitzer der Datenbank und schreibt ins Prüfprotokoll mit dem Akteur `system/cli` (braucht also die vorhandene `core.key`). Dasselbe geht in der Oberfläche unter *Verwaltung → Verein → KI* mit dem Recht `core.ai.manage`. Datenschutz, Grenzen und Prüfprotokoll: [KI-Gateway](datenschutz/ki.md).
 
 ```sh
 # Ein llama.cpp-Server im eigenen Netz, ohne Schlüssel:

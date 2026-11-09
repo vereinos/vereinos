@@ -5,9 +5,9 @@ Assistenten des Kerns können eine KI um einen **Vorschlag** bitten, zuerst die 
 ## Ab Werk aus
 
 - Ohne Einrichtung gibt es keine Verbindung zu einem KI-Dienst. Die Assistenten arbeiten dann ohne Vorschlag.
-- Einschalten kann nur die Administration auf dem Server mit `vos-core ai set` (siehe [Kommandozeile](../cli.md#server-befehl-ki-anbieter)), als Besitzer der Datenbank. Eine Oberfläche dafür kommt später.
+- Einschalten kann die Administration in der Oberfläche unter *Verwaltung → Verein → KI* (`/verwaltung/verein/ki`) mit dem eigenen Recht `core.ai.manage` („KI einrichten“, siehe [Rollen](../rollen.md)) oder auf dem Server mit `vos-core ai set` (siehe [Kommandozeile](../cli.md#server-befehl-ki-anbieter)), als Besitzer der Datenbank. `core.club.write` genügt nicht: Die Einrichtung legt fest, wohin Daten des Vereins gehen. Speichern, Testen und Entfernen in der Oberfläche brauchen eine frische Bestätigung mit Passkey oder Code (ein Test ist ein Netzabruf und kann Kosten verursachen). Hilfe für den Vorstand: `/hilfe/ki`.
 - Die Einrichtung nennt den Anbieter (eine OpenAI-kompatible API: llama.cpp `server`, Ollama, vLLM, Mistral und andere), das Modell, die freigegebenen Aufgaben, das Land der Verarbeitung (`local` für einen Dienst im eigenen Netz; nur erlaubt, wenn die Adresse des Anbieters Loopback oder privat ist, wie bei `http://`) und für ein Land außerhalb von EU/EWR die Garantie der Übermittlung. Eine Aufgabe, die nicht freigegeben ist, geht nicht hinaus.
-- `vos-core ai remove` löscht die Einrichtung samt Schlüssel sofort; danach ist die KI wieder aus.
+- `vos-core ai remove` oder „Einrichtung entfernen“ in der Oberfläche löscht die Einrichtung samt Schlüssel sofort; danach ist die KI wieder aus.
 
 ## Was hinausgeht
 
@@ -23,7 +23,7 @@ Die Antwort ist nur ein Vorschlag (Zielfeld → Überschrift). Sie wird verworfe
 
 **Pseudonymisierung** (`core/internal/ai/pseudo`): ersetzt E-Mail-Adressen, IBAN mit gültiger Prüfziffer, Telefonnummern (7 bis 15 Ziffern, beginnend mit `+`, `0` oder `(0`) und vom Aufrufer übergebene bekannte Werte (Namen, Adressen) durch Platzhalter `⟨P1⟩`, `⟨P2⟩` … Die Antwort wird zurückgemappt. Die Zuordnung liegt nur im Arbeitsspeicher des einen Aufrufs. Bekannte Werte übergibt der Aufrufer von `import.mapping` in `MappingInput.Known` (etwa die Namen der Mitglieder, sobald der Import-Assistent die KI nutzt). Grenze: Ist die erste Zeile ein Datensatz ganz ohne Ziffern, ohne leere Spalte und ohne eine Überschrift, die in ihrer verdichteten Form einem Beispielwert ihrer Spalte gleicht (etwa `Anna-Lena;von Müller;aktiv` über `Peter;Schmidt;ruhend`), gilt sie als Kopfzeile, und Namen darin gehen im Klartext hinaus, sofern der Aufrufer sie nicht in `Known` übergibt. Die Werte selbst gehen nie im Klartext hinaus, nur ihre Form.
 
-**`vos-core ai test`** sendet einen festen Text ohne Personenbezug.
+**`vos-core ai test`** und „Verbindung testen“ in der Oberfläche senden einen festen Text ohne Personenbezug an die *gespeicherte* Einrichtung.
 
 ## Verbindung
 
@@ -35,14 +35,15 @@ Die Antwort ist nur ein Vorschlag (Zielfeld → Überschrift). Sie wird verworfe
 
 ## Gespeichert
 
-- **Einrichtung** in der Tabelle `ai_settings` (Migration 0035, höchstens eine Zeile): Typ, Basis-URL, Modell, Schlüssel, freigegebene Aufgaben, Land, Name des Anbieters, Garantie, ob ein Auftragsverarbeitungsvertrag vorliegt, Änderungszeitpunkt. Fehlt die Zeile, ist die KI aus. Frist: bis `vos-core ai remove`.
-- **Schlüssel** nur versiegelt (AES-GCM, Schlüssel per HKDF aus `core.key`, wie das SMTP-Passwort), höchstens 1024 Zeichen, nie in Ausgaben, Logs oder dem Prüfprotokoll; `vos-core ai show` zeigt nur `api_key: set`. Lässt er sich nicht entschlüsseln (andere `core.key`), steht eine Warnung ohne Inhalt im Log und die KI ist aus, bis er neu gesetzt wird.
+- **Einrichtung** in der Tabelle `ai_settings` (Migration 0035, höchstens eine Zeile): Typ, Basis-URL, Modell, Schlüssel, freigegebene Aufgaben, Land, Name des Anbieters, Garantie, ob ein Auftragsverarbeitungsvertrag vorliegt, Änderungszeitpunkt. Fehlt die Zeile, ist die KI aus. Frist: bis zum Entfernen (`vos-core ai remove` oder in der Oberfläche).
+- **Schlüssel** nur versiegelt (AES-GCM, Schlüssel per HKDF aus `core.key`, wie das SMTP-Passwort), höchstens 1024 Zeichen, nie in Ausgaben, Logs oder dem Prüfprotokoll; `vos-core ai show` zeigt nur `api_key: set`. Lässt er sich nicht entschlüsseln (andere `core.key`), steht eine Warnung ohne Inhalt im Log, die Oberfläche zeigt eine Warnung (`key_unreadable`) und die KI ist aus, bis er neu gesetzt wird.
+- **Schlüssel nur schreibbar:** Die Oberfläche bekommt nur `api_key_set`, nie den Schlüssel oder sein Siegel; das Feld bleibt nach dem Laden leer. Beim Speichern ohne Schlüssel bleibt der gespeicherte, aber nur, solange Schema, Host und Port der Basis-URL gleich bleiben (ohne Port zählt der des Schemas, Groß- und Kleinschreibung des Hosts zählt nicht). Zeigt die neue Adresse auf einen anderen Dienst, nimmt der Kern den Schlüssel nicht mit und antwortet `400` mit `fields.api_key = rehost`, bis ein neuer Schlüssel oder ausdrücklich keiner (`null`) angegeben ist. So geht ein Schlüssel nie an einen Dienst, für den er nicht gedacht war. Die CLI ersetzt die Einrichtung immer ganz und ist davon nicht betroffen.
 - **Keine Ein- und Ausgaben:** Der Kern speichert weder Anfragen noch Antworten noch die Zuordnung der Platzhalter. Eine Löschfrist entfällt.
 
 ## Prüfprotokoll
 
-- `ai.settings.set` und `ai.settings.remove` (Auslöser `system/cli`, Ziel `ai/ai`), Details `kind`, `host`, `model`, `country`, `tasks` und `api_key` (`yes`/`no`), nie der Schlüssel.
-- `ai.call` genau einmal je Aufruf (Ziel `ai_task/<aufgabe>`), Details `task`, `kind`, `outcome` (`ok`, `timeout`, `provider_error`, `invalid`, `too_large`, `busy`), `duration_ms`, `bytes_out`, `bytes_in` und `pseudonyms` (Zahl der Platzhalter). Kein Prompt, keine Antwort, keine Werte. Ohne Einrichtung oder für eine nicht freigegebene Aufgabe gibt es keinen Aufruf und keinen Eintrag.
+- `ai.settings.set` und `ai.settings.remove` (Auslöser `system/cli` aus der CLI, `user/<konto>` aus der Oberfläche; Ziel `ai/ai`), Details `kind`, `host`, `model`, `country`, `tasks` und `api_key` (`yes`/`no`), nie der Schlüssel.
+- `ai.call` genau einmal je Aufruf (Ziel `ai_task/<aufgabe>`, beim Test `ai_task/test`; Auslöser wie oben), Details `task`, `kind`, `outcome` (`ok`, `timeout`, `provider_error`, `invalid`, `too_large`, `busy`), `duration_ms`, `bytes_out`, `bytes_in` und `pseudonyms` (Zahl der Platzhalter). Kein Prompt, keine Antwort, keine Werte. Ohne Einrichtung oder für eine nicht freigegebene Aufgabe gibt es keinen Aufruf und keinen Eintrag.
 - Die Einträge folgen Zweck und Frist des [Prüfprotokolls](pruefprotokoll.md).
 
 ## Verzeichnis von Verarbeitungstätigkeiten
@@ -55,7 +56,20 @@ Kern-Record `ai_requests` (siehe [Verzeichnis](verzeichnis.md)):
 - **Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO.
 - **Empfänger:** ohne Einrichtung „nicht eingerichtet“, ohne Übermittlung. Mit Einrichtung der eingerichtete Anbieter als Auftragsverarbeiter (`processor`) mit Host, Modell und Land und dem Vermerk, ob ein Vertrag nach Art. 28 DSGVO vorliegt; bei `local` der eigene Dienst (`internal`). Für ein Land außerhalb von EU/EWR eine Übermittlung mit der angegebenen Garantie (`adequacy` oder `scc`).
 
-`vos-core ai set` verweigert ein Land außerhalb von EU/EWR ohne `--safeguard`. Ohne `--processor-contract` weist es bei einem Anbieter außerhalb des Vereins auf den Auftragsverarbeitungsvertrag (Art. 28 DSGVO) hin. Ob die angegebene Garantie trägt, prüft der Verein; der Kern übernimmt die Angabe.
+`vos-core ai set` und die Oberfläche verweigern ein Land außerhalb von EU/EWR ohne Garantie (`safeguard_required`); die Oberfläche zeigt dann ein Pflichtfeld mit einem Hinweis zur Drittlandübermittlung. Ohne Vermerk eines Auftragsverarbeitungsvertrags weisen beide bei einem Anbieter außerhalb des Vereins auf Art. 28 DSGVO hin. Die Länder von EU/EWR liefert der Kern der Oberfläche mit (`eea_countries`), die Namen der Länder kommen aus dem Browser (`Intl.DisplayNames`). Ob die angegebene Garantie trägt, prüft der Verein; der Kern übernimmt die Angabe.
+
+## HTTP-API
+
+Unter `/api/v1/ai`, nur für die Oberfläche des Kerns (über den Weg der Module, siehe [Den Kern erreichen](../../sdk/kern-erreichen.md), gibt es `404`). Alle Endpunkte verlangen `core.ai.manage` (ohne Anmeldung `401 unauthenticated`, ohne Recht `403 forbidden`), Änderungen, Entfernen und Test zusätzlich eine frisch bestätigte Sitzung (`403 reauth_required`); beides wird vor dem Lesen des Bodys geprüft. Bodys höchstens 4 KiB, Antworten mit `Cache-Control: no-store`.
+
+| Methode und Pfad | Wirkung |
+| --- | --- |
+| `GET /api/v1/ai` | `{configured:false}` oder `kind`, `base_url`, `model`, `tasks`, `country`, `recipient`, `safeguard`, `processor_contract`, `api_key_set`, `key_unreadable`, `updated_at`; immer `available_tasks` und `eea_countries` |
+| `PUT /api/v1/ai` | ersetzt die Einrichtung; `api_key` fehlt = behalten (nur bei gleichem Schema, Host und Port, sonst `400 api_key: rehost`), Text = ersetzen, `null` = löschen. Feldfehler als `400 {"error":"invalid","fields":{…}}` mit den Codes der CLI (`required`, `too_long`, `invalid`, `invalid_chars`, `unknown`, `plain_http_public`, `safeguard_required`, `not_a_third_country`, `local_public_host`, `rehost`) |
+| `DELETE /api/v1/ai` | entfernt die Einrichtung samt Schlüssel; `204`, auch ohne Einrichtung |
+| `POST /api/v1/ai/test` | testet die gespeicherte Einrichtung: `200 {ok, model, duration_ms}`, `502 {error}` mit `timeout`, `provider_error`, `invalid`, `too_large` oder `busy`; `409 not_configured` ohne Einrichtung, `409 key_unreadable` mit unlesbarem Schlüssel (dann geht nichts hinaus) |
+
+Die Adressregel (SSRF, DNS-Rebinding) prüft allein der Kern; die Oberfläche zeigt nur die Codes am Feld.
 
 ## AI Act
 
@@ -63,10 +77,10 @@ Die KI macht nur Vorschläge, über Personen entscheidet sie nicht. Ausgaben wer
 
 ## Technik
 
-Paket `core/internal/ai` (`ai.go` Aufruf, Grenzen, Prüfprotokoll; `provider.go` Anbieter-Typ `openai` und Adressregel; `tasks.go` Aufgaben; `settings.go` Einrichtung; `record.go` Record für das Verzeichnis), `core/internal/ai/pseudo` (Pseudonymisierung), CLI `core/cmd/vos-core/aicmd.go`, Migration 0035. Nur Standardbibliothek.
+Paket `core/internal/ai` (`ai.go` Aufruf, Grenzen, Prüfprotokoll; `provider.go` Anbieter-Typ `openai` und Adressregel; `tasks.go` Aufgaben; `settings.go` Einrichtung; `http.go` HTTP-API; `record.go` Record für das Verzeichnis), `core/internal/ai/pseudo` (Pseudonymisierung), CLI `core/cmd/vos-core/aicmd.go`, Oberfläche `web/app/src/pages/admin-ai.tsx` mit `web/app/src/lib/ai.ts`, Migration 0035. Nur Standardbibliothek.
 
 Vorerst ein Kern-Paket statt eines eigenen Containers `vos-ai` (siehe [Architektur](../architektur.md#6-ki)).
 
 ## Später
 
-Admin-Oberfläche (Assistent mit „Später“ und „Jetzt nicht“), Modul-API `POST /vos/ai/tasks/{task}` mit Recht `ai.use:<task>` im Manifest, Button „Vorschlag holen“ im Import-Assistenten, weitere Aufgaben (`dictation.structure`, Dubletten, Übersetzungsvorschläge), Anbieter je Aufgabe, Anbieter-Typ Anthropic, MCP-Gateway, eigener Container `vos-ai`.
+Modul-API `POST /api/v1/module/ai/tasks/{task}` mit Recht `core.ai.use` bzw. `ai.use:<task>` im Manifest, ungespeicherte Werte testen, Protokoll der KI-Aufrufe in der Oberfläche, Button „Vorschlag holen“ im Import-Assistenten, weitere Aufgaben (`dictation.structure`, Dubletten, Übersetzungsvorschläge), Anbieter je Aufgabe, Anbieter-Typ Anthropic, MCP-Gateway, eigener Container `vos-ai`.

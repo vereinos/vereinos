@@ -2,7 +2,8 @@
 // (docs/datenschutz/ki.md). Callers ask for a task, never for a model:
 // the tasks are fixed in code, build their input from types, pseudonymize
 // it and check the answer strictly. The provider behind them is set up by
-// the administration on the server (`vos-core ai set`); without a setup,
+// the administration on the server (`vos-core ai set`) or in the UI with
+// access.AIManage (http.go); without a setup,
 // or for a task it does not allow, nothing leaves the server. Every call
 // writes one audit entry with numbers only, never prompt, answer or
 // values. Inputs and outputs are not stored. Modules do not see this

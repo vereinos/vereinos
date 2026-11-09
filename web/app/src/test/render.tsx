@@ -118,6 +118,7 @@ export const RIGHTS_ADMIN = {
     'core.accounts.invite',
     'core.accounts.manage',
     'core.accounts.read',
+    'core.ai.manage',
     'core.club.write',
     'core.inbox.manage',
     'core.members.read',

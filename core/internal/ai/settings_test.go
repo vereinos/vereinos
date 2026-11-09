@@ -36,6 +36,7 @@ func TestSetValidation(t *testing.T) {
 		"long model":          {func(in *Input) { in.Model = strings.Repeat("m", MaxModelLen+1) }, "model", CodeTooLong},
 		"long key":            {func(in *Input) { in.APIKey = strings.Repeat("k", MaxAPIKeyLen+1) }, "api_key", CodeTooLong},
 		"key with newline":    {func(in *Input) { in.APIKey = "a\nb" }, "api_key", CodeInvalidChars},
+		"keep and new key":    {func(in *Input) { in.KeepAPIKey = true }, "api_key", CodeInvalid},
 		"no task":             {func(in *Input) { in.Tasks = nil }, "tasks", CodeRequired},
 		"unknown task":        {func(in *Input) { in.Tasks = []string{"dictation.structure"} }, "tasks", CodeUnknown},
 		"test is no task":     {func(in *Input) { in.Tasks = []string{"test"} }, "tasks", CodeUnknown},

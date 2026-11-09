@@ -1,6 +1,7 @@
 import { Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
+import { RIGHT_AI_MANAGE } from '@/lib/ai';
 import { CALENDAR_PATH } from '@/lib/calendar';
 import { EXPORT_PATH, EXPORT_RIGHTS } from '@/lib/club-export';
 import { IMPORT_PATH } from '@/lib/club-import';
@@ -48,7 +49,7 @@ export const ADMIN_DESTINATIONS: Destination[] = [
   { to: MEMBERS_PATH, label: 'nav.members', icon: Users, anyOf: [RIGHT_MEMBERS_READ], hint: 'admin.home.members' },
   { to: ACCOUNTS_PATH, label: 'nav.accounts', icon: KeyRound, anyOf: [RIGHT_ACCOUNTS_READ], hint: 'admin.home.accounts' },
   { to: ROLES_PATH, label: 'nav.roles', icon: ShieldCheck, anyOf: [RIGHT_ROLES_READ], hint: 'admin.home.roles' },
-  { to: CLUB_PATH, label: 'nav.club', icon: Building2, anyOf: [RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ], hint: 'admin.home.club' },
+  { to: CLUB_PATH, label: 'nav.club', icon: Building2, anyOf: [RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ, RIGHT_AI_MANAGE], hint: 'admin.home.club' },
 ];
 
 /**
