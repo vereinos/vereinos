@@ -126,6 +126,10 @@ Alles, was zählt, liegt in Git: Code, Doku, `factory/backlog.md` (was als Näch
 
 Vor dem Wechsel: `git status` sauber und `git push`. Auf dem anderen Rechner: `git pull`.
 
+## Befehle
+
+`vos-core`, `vos` und `vos-supervisor` folgen derselben Regel: `-h`, `--help` oder `help` als einziges Argument – auf oberster Ebene oder direkt nach einem Unterbefehl (`vos members --help`) – zeigt die Hilfe mit Exit 0. Ein unbekannter Befehl meldet `<programm>: unknown command "<x>"` auf stderr, darunter die Hilfe oder den Hinweis auf sie, mit Exit 2. Wer einen Befehl ergänzt, hält sich daran und deckt es im Tabellentest des Programms ab.
+
 ## Oberfläche
 
 Die Oberfläche liegt in `web/` (pnpm-Workspace: `web/app` ist die App, `web/ui` das gemeinsame UI-Paket mit Material-3-Tokens). Go-Entwicklung braucht kein Node: Ohne Build liefert der Kern unter `/` eine Hinweisseite, und `./scripts/check` überspringt den Web-Schritt.

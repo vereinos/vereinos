@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -164,7 +165,16 @@ func usagef(format string, args ...any) error {
 	return &usageError{msg: fmt.Sprintf(format, args...)}
 }
 
-// Main runs one vos-supervisor command and returns the exit code.
+// commands are the subcommands of vos-supervisor.
+var commands = []string{"install", "list", "serve", "stop", "start", "remove", "backup", "relay"}
+
+func isHelp(arg string) bool { return arg == "-h" || arg == "--help" || arg == "help" }
+
+// Main runs one vos-supervisor command and returns the exit code. It follows
+// the rule shared with vos-core and vos: -h, --help or help as the only
+// argument, at the top level or right after a command (install --help),
+// shows the usage on stderr with exit 0. An unknown command prints
+// `vos-supervisor: unknown command "<x>"` and the usage, exit 2.
 func Main(ctx context.Context, args []string, env Env) int {
 	if env.Getenv == nil {
 		env.Getenv = os.Getenv
@@ -175,6 +185,9 @@ func Main(ctx context.Context, args []string, env Env) int {
 	log := slog.New(slog.NewTextHandler(env.Stderr, nil))
 	var err error
 	switch {
+	case len(args) == 1 && isHelp(args[0]),
+		len(args) == 2 && isHelp(args[1]) && slices.Contains(commands, args[0]):
+		err = flag.ErrHelp
 	case len(args) >= 1 && args[0] == "install":
 		err = install(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "list":
@@ -191,8 +204,11 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = backupCmd(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "relay":
 		err = relay(ctx, args[1:], env, log)
-	default:
+	case len(args) == 0:
 		fmt.Fprint(env.Stderr, usage)
+		return exitUsage
+	default:
+		fmt.Fprintf(env.Stderr, "vos-supervisor: unknown command %q\n\n%s", args[0], usage)
 		return exitUsage
 	}
 	var ue *usageError

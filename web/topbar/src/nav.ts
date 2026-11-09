@@ -102,6 +102,7 @@ export class VosNav extends HTMLElement {
   private readonly root: ShadowRoot;
   private readonly content: HTMLElement;
   private moreOpen = false;
+  private listening = false;
   private childObserver: MutationObserver | undefined;
   private langObserver: MutationObserver | undefined;
   private media: MediaQueryList | undefined;
@@ -115,10 +116,12 @@ export class VosNav extends HTMLElement {
   }
 
   connectedCallback() {
-    document.addEventListener('keydown', this.onDocumentKey);
-    document.addEventListener('pointerdown', this.onDocumentPointer);
     if (typeof MutationObserver === 'function') {
-      this.childObserver = new MutationObserver(() => this.render());
+      // Attributes count only on the entries themselves; text and children
+      // anywhere below them still change a label.
+      this.childObserver = new MutationObserver((records) => {
+        if (records.some((r) => r.type !== 'attributes' || r.target.parentNode === this)) this.render();
+      });
       this.childObserver.observe(this, {
         childList: true,
         subtree: true,
@@ -135,8 +138,7 @@ export class VosNav extends HTMLElement {
   }
 
   disconnectedCallback() {
-    document.removeEventListener('keydown', this.onDocumentKey);
-    document.removeEventListener('pointerdown', this.onDocumentPointer);
+    this.listenToDocument(false);
     this.childObserver?.disconnect();
     this.langObserver?.disconnect();
     this.media?.removeEventListener?.('change', this.onMedia);
@@ -151,6 +153,19 @@ export class VosNav extends HTMLElement {
   }
 
   private readonly onMedia = () => this.render();
+
+  /** The document-wide listeners exist only while this element's "More" is open. */
+  private listenToDocument(on: boolean) {
+    if (on === this.listening) return;
+    this.listening = on;
+    if (on) {
+      document.addEventListener('keydown', this.onDocumentKey);
+      document.addEventListener('pointerdown', this.onDocumentPointer);
+    } else {
+      document.removeEventListener('keydown', this.onDocumentKey);
+      document.removeEventListener('pointerdown', this.onDocumentPointer);
+    }
+  }
 
   private readonly onDocumentKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && this.moreOpen) this.closeMore(true);
@@ -180,6 +195,7 @@ export class VosNav extends HTMLElement {
 
     if (entries.length === 0) {
       this.moreOpen = false;
+      this.listenToDocument(false);
       this.content.replaceChildren();
       return;
     }
@@ -187,6 +203,7 @@ export class VosNav extends HTMLElement {
     const shown = overflow ? entries.slice(0, MAX_DESTINATIONS - 1) : entries;
     const rest = overflow ? entries.slice(MAX_DESTINATIONS - 1) : [];
     if (!overflow) this.moreOpen = false;
+    this.listenToDocument(this.moreOpen);
 
     const items = el('ul', { class: 'items', role: 'list' });
     shown.forEach((e, i) => items.append(el('li', {}, this.link(e, 'item', `item:${i}`))));

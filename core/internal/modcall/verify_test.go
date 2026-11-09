@@ -20,12 +20,18 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/jws"
 )
 
-var update = flag.Bool("update", false, "write new test vectors to sdk/testdata/vos-call with fresh keys")
+var (
+	update = flag.Bool("update", false, "write new test vectors to sdk/testdata/vos-call with fresh keys")
+	add    = flag.Bool("add", false, "append the raw-number cases missing in sdk/testdata/vos-call, signed with a fresh key "+rawKid+", and keep all other keys and cases")
+)
 
 const (
 	vecIssuer = "https://verein.example"
 	vecModule = "imkerei"
 	vecDir    = "../../../sdk/testdata/vos-call"
+	// rawKid signs only the cases of rawNumberCases, so -add can append
+	// them without the private parts of the other keys.
+	rawKid = "k-raw"
 )
 
 // vecNow is the fixed "now" of the test vectors.
@@ -144,11 +150,28 @@ func with(c map[string]any, kv ...any) map[string]any {
 	return out
 }
 
+// rawNumberCases are tokens whose iat or exp is an integer value written
+// with a fraction or an exponent. JSON.parse turns both into integers, so a
+// JavaScript check that looks only at the parsed value would accept them.
+func rawNumberCases(t *testing.T, raw testKey) []vector {
+	t.Helper()
+	now := vecNow.Unix()
+	claims := callClaims(now)
+	sign := func(c map[string]any) []string {
+		return []string{"Bearer " + signRaw(t, raw.priv, callHeader(raw.kid), c)}
+	}
+	get, path := "GET", "/vos/export?subject=s-1"
+	return []vector{
+		{Name: "iat with a fraction (1793016000.0)", Method: get, Target: path, Authorization: sign(with(claims, "iat", json.Number("1793016000.0"))), Now: now},
+		{Name: "exp with an exponent (1.79301606e9)", Method: get, Target: path, Authorization: sign(with(claims, "exp", json.Number("1.79301606e9"))), Now: now},
+	}
+}
+
 // buildVectors returns the JWKS and the cases of the acceptance criteria,
 // signed with fresh keys.
 func buildVectors(t *testing.T) ([]byte, vectorFile) {
 	t.Helper()
-	main, second, foreign := newTestKey(t, "k-main"), newTestKey(t, "k-second"), newTestKey(t, "k-foreign")
+	main, second, foreign, raw := newTestKey(t, "k-main"), newTestKey(t, "k-second"), newTestKey(t, "k-foreign"), newTestKey(t, rawKid)
 	now := vecNow.Unix()
 	claims := callClaims(now)
 	sign := func(c map[string]any) string { return signRaw(t, main.priv, callHeader(main.kid), c) }
@@ -232,7 +255,82 @@ func buildVectors(t *testing.T) ([]byte, vectorFile) {
 	for _, tc := range cases {
 		f.Cases = append(f.Cases, vector{Name: tc.name, Method: tc.method, Target: tc.target, Authorization: tc.auth, Now: tc.now, Valid: tc.valid})
 	}
-	return jwksJSON(t, main, second), f
+	f.Cases = append(f.Cases, rawNumberCases(t, raw)...)
+	return jwksJSON(t, main, second, raw), f
+}
+
+// addRawNumberCases appends the cases of rawNumberCases that cases.json
+// lacks, signed with a fresh key rawKid that jwks.json gets in addition.
+// Existing keys and cases stay byte for byte, because modules and
+// implementations in other languages rely on them.
+func addRawNumberCases(t *testing.T, jwksPath, casesPath string) {
+	t.Helper()
+	oldJWKS, err := os.ReadFile(jwksPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCases, err := os.ReadFile(casesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set map[string][]json.RawMessage
+	if err := json.Unmarshal(oldJWKS, &set); err != nil {
+		t.Fatal(err)
+	}
+	var f vectorFile
+	if err := json.Unmarshal(oldCases, &f); err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]bool{}
+	for _, v := range f.Cases {
+		have[v.Name] = true
+	}
+	raw := newTestKey(t, rawKid)
+	var missing []vector
+	for _, v := range rawNumberCases(t, raw) {
+		if !have[v.Name] {
+			missing = append(missing, v)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	if strings.Contains(string(oldJWKS), `"kid": "`+rawKid+`"`) {
+		t.Fatalf("jwks.json already has %s, whose private part is gone; run -update for fresh keys", rawKid)
+	}
+	var newSet map[string][]json.RawMessage
+	if err := json.Unmarshal(jwksJSON(t, raw), &newSet); err != nil {
+		t.Fatal(err)
+	}
+	set["keys"] = append(set["keys"], newSet["keys"]...)
+	f.Cases = append(f.Cases, missing...)
+	jwks, err := json.MarshalIndent(set, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwks, cases = append(jwks, '\n'), append(cases, '\n')
+	// Both files are written as the generator writes them; anything else
+	// before the new entries means the existing ones would change.
+	if !keepsPrefix(oldJWKS, jwks, "\n  ]\n}\n") || !keepsPrefix(oldCases, cases, "\n  ]\n}\n") {
+		t.Fatal("-add would change existing keys or cases; run -update for fresh keys")
+	}
+	if err := os.WriteFile(jwksPath, jwks, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(casesPath, cases, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// keepsPrefix reports whether updated starts with old up to its closing
+// suffix, so that appending changed nothing before.
+func keepsPrefix(old, updated []byte, suffix string) bool {
+	head, ok := strings.CutSuffix(string(old), suffix)
+	return ok && strings.HasPrefix(string(updated), head)
 }
 
 // check runs Verify on every case and reports each wrong result.
@@ -262,10 +360,40 @@ func TestVerify(t *testing.T) {
 	check(t, jwks, f)
 }
 
+// The raw-number cases fail only for how iat and exp are written: the same
+// values as plain integers pass.
+func TestRawNumbersOnlyFailForTheirText(t *testing.T) {
+	raw := newTestKey(t, rawKid)
+	keys, err := ParseJWKS(jwksJSON(t, raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := vecNow.Unix()
+	for name, c := range map[string]map[string]any{
+		"iat 1793016000":   with(callClaims(now), "iat", json.Number("1793016000")),
+		"exp 1793016060":   with(callClaims(now), "exp", json.Number("1793016060")),
+		"iat 1793016000.0": with(callClaims(now), "iat", json.Number("1793016000.0")),
+		"exp 1.79301606e9": with(callClaims(now), "exp", json.Number("1.79301606e9")),
+		"exp 1793016060e0": with(callClaims(now), "exp", json.Number("1793016060e0")),
+		"iat 1793016000E0": with(callClaims(now), "iat", json.Number("1793016000E0")),
+	} {
+		r := httptest.NewRequest("GET", "/vos/export?subject=s-1", nil)
+		r.Header.Set("Authorization", "Bearer "+signRaw(t, raw.priv, callHeader(raw.kid), c))
+		_, err := Verify(r, keys, vecIssuer, vecModule, vecNow)
+		plain := !strings.ContainsAny(name[4:], ".eE")
+		if (err == nil) != plain {
+			t.Errorf("%s: %v, want valid = %v", name, err, plain)
+		}
+	}
+}
+
 // TestVectors checks the files in sdk/testdata/vos-call, the basis of
 // implementations in other languages; -update writes new ones.
 func TestVectors(t *testing.T) {
 	jwksPath, casesPath := filepath.Join(vecDir, "jwks.json"), filepath.Join(vecDir, "cases.json")
+	if *add {
+		addRawNumberCases(t, jwksPath, casesPath)
+	}
 	if *update {
 		jwks, f := buildVectors(t)
 		data, err := json.MarshalIndent(f, "", "  ")
@@ -315,6 +443,15 @@ func TestVectors(t *testing.T) {
 	}
 	if valid < 5 || invalid < 30 {
 		t.Fatalf("cases.json has %d valid and %d invalid cases", valid, invalid)
+	}
+	names := map[string]bool{}
+	for _, v := range f.Cases {
+		names[v.Name] = !v.Valid
+	}
+	for _, v := range rawNumberCases(t, newTestKey(t, rawKid)) {
+		if !names[v.Name] {
+			t.Errorf("cases.json lacks the invalid case %q; run -add", v.Name)
+		}
 	}
 	check(t, jwks, f)
 }

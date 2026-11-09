@@ -748,6 +748,40 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+// The help and unknown-command rule shared with vos-core and vos.
+func TestHelpAndUnknownCommands(t *testing.T) {
+	cases := []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"--help"}, 0, "vos-supervisor – runs"},
+		{[]string{"-h"}, 0, "vos-supervisor – runs"},
+		{[]string{"help"}, 0, "vos-supervisor – runs"},
+		{[]string{"bakup"}, 2, "vos-supervisor: unknown command \"bakup\"\n\nvos-supervisor – runs"},
+		{[]string{"help", "install"}, 2, "unknown command \"help\""},
+		{nil, 2, "vos-supervisor – runs"},
+	}
+	for _, cmd := range commands {
+		for _, h := range []string{"--help", "-h", "help"} {
+			cases = append(cases, struct {
+				args []string
+				code int
+				want string
+			}{[]string{cmd, h}, 0, "vos-supervisor"})
+		}
+	}
+	for _, tc := range cases {
+		r := runMain(t, newFake(), tc.args...)
+		if r.code != tc.code || !strings.Contains(r.stderr, tc.want) || r.stdout != "" {
+			t.Errorf("%v = %+v, want exit %d with %q on stderr", tc.args, r, tc.code, tc.want)
+		}
+		if strings.Contains(r.stderr, "unknown command") != strings.Contains(tc.want, "unknown command") {
+			t.Errorf("%v: stderr %q", tc.args, r.stderr)
+		}
+	}
+}
+
 func TestStateDirRefused(t *testing.T) {
 	install := func(t *testing.T, dir string) result {
 		t.Helper()

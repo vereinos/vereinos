@@ -20,7 +20,7 @@ body { padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0);
 
 - `https://verein.example` ist die Adresse des Kerns (`public_url`), wie bei der Leiste.
 - Die Kinder sind normale `<a href>`. Beschriftung ist ihr Text (Leerraum zusammengefasst und getrimmt), das Symbol steht im Attribut `icon` (Liste unten), den aktiven Eintrag markiert `aria-current="page"` am Kind. Andere Kinder (kein `<a>`, verschachtelte Links) ignoriert das Element, ebenso Links ohne Text oder mit einer Adresse, die nicht `http(s)` auf derselben Origin wie die Seite ist (aufgelöst gegen `document.baseURI`: `javascript:`, `data:`, fremde Hosts fallen weg).
-- Das Element beobachtet seine Kinder (`MutationObserver`: Kinder, `href`, `icon`, `aria-current`, Text). Eine Single-Page-App ändert also nur ihr DOM, etwa `aria-current` nach einem Seitenwechsel, und das Menü zeichnet sich neu.
+- Das Element beobachtet seine Kinder (`MutationObserver`: Kinder, `href`, `icon`, `aria-current` an den Links selbst, Text auch in tieferen Elementen). Eine Single-Page-App ändert also nur ihr DOM, etwa `aria-current` nach einem Seitenwechsel, und das Menü zeichnet sich neu. `display` des Elements steht mit `!important` und hält so gegen Seiten-Resets; `hidden` am Element blendet es trotzdem aus.
 - Die Kinder selbst bleiben unsichtbar im Light DOM; das Element zeichnet eigene Links in sein Shadow DOM. Markup der Kinder (Bilder, Attribute wie `onclick` oder `target`) übernimmt es nie.
 
 Attribute am Element, beide freiwillig:
@@ -57,7 +57,7 @@ Das Modul braucht genau eine Regel: `body { padding: 0 0 var(--vos-nav-inset-bot
 Ein Klick ohne Zusatztaste (linke Maustaste, weder Strg/Cmd noch Shift noch Alt) löst am Element das abbrechbare Ereignis `vos-nav-navigate` aus, mit `detail: { href }` (absolute Adresse). Es steigt auf (`bubbles`, `composed`), lässt sich also auch am `document` hören.
 
 - Bricht es niemand ab, folgt der Browser dem Link wie gewohnt.
-- Eine Single-Page-App ruft `preventDefault()` auf, navigiert selbst und setzt danach `aria-current` am passenden Kind um:
+- Eine Single-Page-App ruft `preventDefault()` auf, navigiert selbst und setzt danach `aria-current` am passenden Kind um; das Element tut das nicht selbst, ohne diesen Schritt bleibt der alte Eintrag aktiv:
 
 ```js
 document.querySelector('vos-nav').addEventListener('vos-nav-navigate', (e) => {

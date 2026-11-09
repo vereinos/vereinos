@@ -538,9 +538,50 @@ func TestVersionAndModules(t *testing.T) {
 			t.Errorf("%s = %+v, want the usage on stdout", arg, r)
 		}
 	}
-	for _, args := range [][]string{{"--version", "x"}, {"help", "members"}, {"bakup"}} {
-		if r := runCLI(t, nil, "", args...); r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, "vos login") {
-			t.Errorf("%v = %+v, want exit 2 with the usage on stderr", args, r)
+}
+
+// The help and unknown-command rule shared with vos-core and vos-supervisor.
+func TestHelpAndUnknownCommands(t *testing.T) {
+	configDir(t)
+	for _, tc := range []struct {
+		args    []string
+		code    int
+		unknown string
+	}{
+		{[]string{"bakup"}, 2, "bakup"},
+		{[]string{"members"}, 2, "members"},
+		{[]string{"module"}, 2, "module"},
+		{[]string{"roles"}, 2, "roles"},
+		{[]string{"module", "check", "x.json"}, 2, "module check"},
+		{[]string{"members", "join"}, 2, "members join"},
+		{[]string{"roles", "create", "x"}, 2, "roles create"},
+		{[]string{"help", "members"}, 2, "help members"},
+		{[]string{"--version", "x"}, 2, "--version x"},
+		{[]string{"help"}, 0, ""},
+		{[]string{"-h"}, 0, ""},
+		{[]string{"--help"}, 0, ""},
+		{[]string{"members", "--help"}, 0, ""},
+		{[]string{"members", "help"}, 0, ""},
+		{[]string{"roles", "-h"}, 0, ""},
+		{[]string{"login", "--help"}, 0, ""},
+		{[]string{"login", "help"}, 0, ""},
+		{[]string{"logout", "-h"}, 0, ""},
+		{[]string{"module", "--help"}, 0, ""},
+		{[]string{"version", "--help"}, 0, ""},
+		{[]string{"members", "list", "--help"}, 0, ""},
+	} {
+		r := runCLI(t, nil, "", tc.args...)
+		out := r.stdout + r.stderr
+		if r.code != tc.code || !strings.Contains(out, "vos login") && !strings.Contains(out, "Run vos without arguments for help.") {
+			t.Errorf("%v = %+v, want exit %d with the usage or the hint to it", tc.args, r, tc.code)
+			continue
+		}
+		want := fmt.Sprintf("vos: unknown command %q", tc.unknown)
+		if got := strings.Contains(r.stderr, want); got != (tc.unknown != "") {
+			t.Errorf("%v: stderr %q, want %q: %v", tc.args, r.stderr, want, tc.unknown != "")
+		}
+		if tc.code == 2 && r.stdout != "" {
+			t.Errorf("%v: usage on stdout: %q", tc.args, r.stdout)
 		}
 	}
 }

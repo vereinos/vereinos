@@ -103,6 +103,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('lang');
   document.documentElement.removeAttribute('style');
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('entries', () => {
@@ -163,6 +164,26 @@ describe('entries', () => {
     expect(b.getAttribute('href')).toBe(`${ORIGIN}/orte`);
     expect(b.querySelector('path')?.getAttribute('d')).toBe(NAV_ICONS.list);
     expect(b.querySelector('.label')?.textContent).toBe('Orte');
+  });
+
+  it('draws again for attributes of a child, not of a grandchild', async () => {
+    const nav = mount(LINKS.slice(0, 2));
+    const a = nav.querySelector('a')!;
+    const span = document.createElement('span');
+    span.textContent = ' Start';
+    a.append(span);
+    await settle();
+    const before = items(nav)[0];
+    expect(before?.querySelector('.label')?.textContent).toBe('Übersicht Start');
+    span.setAttribute('title', 'Start');
+    span.setAttribute('aria-current', 'page');
+    span.setAttribute('href', '/x');
+    await settle();
+    expect(items(nav)[0]).toBe(before);
+    a.setAttribute('icon', 'list');
+    await settle();
+    expect(items(nav)[0]).not.toBe(before);
+    expect(items(nav)[0]?.querySelector('path')?.getAttribute('d')).toBe(NAV_ICONS.list);
   });
 
   it('takes its name from the label attribute and its language from lang', () => {
@@ -340,6 +361,41 @@ describe('more', () => {
     expect((active(nav) as HTMLElement).textContent).toContain('Hilfe');
   });
 
+  it('listens on the document only while its own "More" is open', () => {
+    const listeners = new Set<string>();
+    const add = document.addEventListener.bind(document);
+    const remove = document.removeEventListener.bind(document);
+    const tracked = (type: string) => type === 'keydown' || type === 'pointerdown';
+    vi.spyOn(document, 'addEventListener').mockImplementation((type, l, o) => {
+      if (tracked(type)) listeners.add(type);
+      add(type, l, o);
+    });
+    vi.spyOn(document, 'removeEventListener').mockImplementation((type, l, o) => {
+      if (tracked(type)) listeners.delete(type);
+      remove(type, l, o);
+    });
+    const first = mount(LINKS);
+    const second = mount(LINKS);
+    expect(listeners.size).toBe(0);
+    $(first, '.more')!.click();
+    expect([...listeners].sort()).toEqual(['keydown', 'pointerdown']);
+    key(document.body, 'Escape');
+    expect($(first, '.panel')!.hidden).toBe(true);
+    expect($(second, '.panel')!.hidden).toBe(true);
+    expect(listeners.size).toBe(0);
+    $(second, '.more')!.click();
+    expect(listeners.size).toBe(2);
+    key(document.body, 'Escape');
+    expect($(second, '.panel')!.hidden).toBe(true);
+    expect($(first, '.panel')!.hidden).toBe(true);
+    expect(listeners.size).toBe(0);
+    $(first, '.more')!.click();
+    first.remove();
+    expect(listeners.size).toBe(0);
+    expect(vi.mocked(document.addEventListener).mock.calls.filter(([t]) => tracked(t))).toHaveLength(6);
+    expect(vi.mocked(document.removeEventListener).mock.calls.filter(([t]) => tracked(t))).toHaveLength(6);
+  });
+
   it('closes when the entries no longer overflow', async () => {
     const nav = mount(LINKS);
     $(nav, '.more')!.click();
@@ -395,6 +451,13 @@ describe('navigation', () => {
 });
 
 describe('layout', () => {
+  it('keeps display against page resets and still hides with hidden', () => {
+    expect(/:host \{([^}]*)\}/.exec(NAV_STYLES)?.[1]).toContain('display: block !important;');
+    // jsdom ignores :host, so this checks the rule: being more specific than
+    // :host, it wins although both are !important.
+    expect(NAV_STYLES).toContain(':host([hidden]) { display: none !important; }');
+  });
+
   it('is a rail from 600 px on and sets the left inset', () => {
     setWidth(600);
     const nav = mount(LINKS.slice(0, 3));

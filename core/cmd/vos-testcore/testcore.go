@@ -195,7 +195,8 @@ func (tc *TestCore) Close() { tc.proxy.Close() }
 
 // Handler serves the module host through the real ingress, the tile host
 // (TileHost) with gray tiles, the geocoder (GeocoderHost) with one fixed
-// answer and everything else as the core.
+// answer and everything else as the core, with a hint page for the core
+// pages the top bar links to (corepage.go).
 func (tc *TestCore) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", tc.discovery)
@@ -209,6 +210,9 @@ func (tc *TestCore) Handler() http.Handler {
 	mux.HandleFunc("GET /sdk/topbar.v1.js", script(tc.topbarJS))
 	mux.HandleFunc("GET /sdk/nav.v1.js", script(tc.navJS))
 	mux.HandleFunc("GET "+StatusPath, tc.status)
+	for _, pattern := range corePagePaths {
+		mux.HandleFunc(pattern, tc.corePage)
+	}
 	core := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)

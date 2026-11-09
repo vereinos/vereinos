@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import './index';
 import { MESSAGES } from './i18n';
-import { STYLES, TARGET_SIZE } from './styles';
+import { BAR_HEIGHT, STYLES, TARGET_SIZE } from './styles';
 import { PROFILE_EVENT, REFRESH_MS, type VosTopbar } from './topbar';
 
 const CORE = 'https://verein.example';
@@ -287,6 +287,15 @@ describe('app grid', () => {
     expect(STYLES).toMatch(/\.apps\[data-layout='sheet'\] \{[^}]*bottom: 0/);
     // Full width above the rail of <vos-nav>, despite the body padding and page resets.
     expect(STYLES).toMatch(/:host \{[^}]*margin-left: calc\(-1 \* var\(--vos-nav-inset-left, 0px\)\) !important;/);
+  });
+
+  it('keeps its place against page resets and still hides with hidden', () => {
+    const host = /:host \{([^}]*)\}/.exec(STYLES)?.[1] ?? '';
+    for (const decl of ['display: block', 'position: sticky', 'top: 0', 'z-index: 40', `height: ${BAR_HEIGHT}px`]) {
+      expect(host).toContain(`${decl} !important;`);
+    }
+    // More specific than :host, so it wins although both are !important.
+    expect(STYLES).toContain(':host([hidden]) { display: none !important; }');
   });
 });
 

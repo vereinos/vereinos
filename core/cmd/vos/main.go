@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -60,6 +61,18 @@ type cli struct {
 	getenv func(string) string
 }
 
+// commands are the first words vos knows; after one of them, a single help
+// argument shows the usage like its flag -h does.
+var commands = []string{"version", "module", "login", "logout", "members", "roles"}
+
+func isHelp(arg string) bool { return arg == "-h" || arg == "--help" || arg == "help" }
+
+// run follows the rule shared with vos-core and vos-supervisor: -h, --help
+// or help as the only argument, at the top level or right after a command
+// (vos members --help), shows the usage with exit 0. An unknown command
+// prints `vos: unknown command "<x>"` and the usage on stderr, exit 2.
+// The top-level help goes to stdout, the help after a command to stderr
+// like that of the flags.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
 	c := &cli{ctx: context.Background(), in: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: env}
 	var err error
@@ -67,9 +80,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(stri
 	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
 		fmt.Fprintln(stdout, version.Version)
 		return 0
-	case len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help"):
+	case len(args) == 1 && isHelp(args[0]):
 		fmt.Fprint(stdout, usage)
 		return 0
+	case len(args) == 2 && isHelp(args[1]) && slices.Contains(commands, args[0]):
+		err = flag.ErrHelp
 	case len(args) >= 3 && args[0] == "module" && args[1] == "validate":
 		return validateModules(args[2:], stdout, stderr)
 	case len(args) >= 1 && args[0] == "login":
@@ -80,8 +95,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(stri
 		err = c.members(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "roles":
 		err = c.roles(args[1], args[2:])
-	default:
+	case len(args) == 0:
 		fmt.Fprint(stderr, usage)
+		return 2
+	default:
+		fmt.Fprintf(stderr, "vos: unknown command %q\n\n%s", strings.Join(args[:min(len(args), 2)], " "), usage)
 		return 2
 	}
 	var ue *usageError
