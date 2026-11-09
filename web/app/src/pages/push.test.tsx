@@ -1,7 +1,8 @@
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import swSource from '../../public/sw.js?raw';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
-import { browserAndSystem, clearLater, DEVICE_KEY, HINT_KEY, parseDevices, setHintChoice } from '@/lib/push';
+import { browserAndSystem, clearLater, DEVICE_KEY, HINT_KEY, parseDevices, PUSH_CONSENT_VERSION, setHintChoice } from '@/lib/push';
 import { calls, click, flush, jsonResponse, renderApp, settingsButton, stubApi } from '@/test/render';
 
 const BASE = '/api/v1/notifications/push';
@@ -75,7 +76,13 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'serviceWorker');
 });
 
-const device = (id: string, label = 'Firefox auf Android') => ({ id, label, createdAt: '2026-10-20T08:00:00Z' });
+const device = (id: string, label = 'Firefox auf Android', consentCurrent = true) => ({
+  id,
+  label,
+  createdAt: '2026-10-20T08:00:00Z',
+  consentAt: '2026-10-20T08:00:00Z',
+  consentCurrent,
+});
 
 function listRoutes(extra: Record<string, (init?: RequestInit) => Response | Promise<Response>> = {}) {
   return {
@@ -112,6 +119,7 @@ describe('push hint in the list', () => {
     const body = JSON.parse(String(post?.[1]?.body)) as Record<string, unknown>;
     expect(body.endpoint).toBe('https://fcm.googleapis.com/fcm/send/abc');
     expect(body.lang).toBe('de');
+    expect(body.consentVersion).toBe(PUSH_CONSENT_VERSION);
     expect(window.localStorage.getItem(DEVICE_KEY)).toBe('dev-1');
     expect(app.text()).not.toContain('Auf diesem Gerät Bescheid bekommen?');
     expect(live()).toContain('Mitteilungen sind auf diesem Gerät eingeschaltet.');
@@ -131,14 +139,41 @@ describe('push hint in the list', () => {
       const notice = document.getElementById(id!)!;
       expect(dialog.contains(notice)).toBe(true);
       expect(notice.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      for (const part of ['Google, Apple, Microsoft oder Mozilla', 'teils in den USA', 'Für Apple und Mozilla', 'kein Angemessenheitsbeschluss', 'Ende-zu-Ende verschlüsselt', 'Mit „Erlauben“ willigst du in diese Übermittlung ein.']) {
+      for (const part of [
+        'Google, Apple, Microsoft oder Mozilla',
+        'teils in den USA',
+        'Für Apple und Mozilla',
+        'keine anderen Garantien',
+        'US-Behörden',
+        'Ende-zu-Ende verschlüsselt',
+        `Mit „${name}“ willigst du in diese Übermittlung ein.`,
+      ]) {
         expect(notice.textContent).toContain(part);
       }
+      expect(dialog.textContent).toContain(`Nach „${name}“ fragt dein Browser`);
     };
     check('Erlauben');
     await click(button(dialog, 'Erlauben'));
     await flush();
     check('Noch einmal versuchen');
+    expect(dialog.textContent).not.toContain('„Erlauben“');
+  });
+
+  it('after an error the consent names "Noch einmal versuchen" too', async () => {
+    const fake = fakePush();
+    fake.requestPermission.mockImplementation(async () => {
+      throw new Error('broken');
+    });
+    stubApi({ routes: listRoutes() });
+    const app = await renderApp({ path: NOTIFICATIONS_PATH });
+    await flush();
+    await click(button(app.container, 'Einschalten'));
+    const dialog = document.querySelector('dialog[open]')!;
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    expect(dialog.textContent).toContain('Die Mitteilungen ließen sich nicht einschalten.');
+    expect(dialog.textContent).toContain('Mit „Noch einmal versuchen“ willigst du in diese Übermittlung ein.');
+    expect(dialog.textContent).not.toContain('Mit „Erlauben“');
   });
 
   it('"Jetzt nicht" in the dialog closes it without asking the browser and is remembered like in the hint', async () => {
@@ -460,9 +495,110 @@ describe('push and the app', () => {
 
   it('reads the device list without endpoints and skips broken entries', () => {
     expect(parseDevices({ devices: [device('a'), { id: 'b' }, { id: 'c', createdAt: 'x' }, { ...device('d'), lastSuccessAt: '2026-10-25T08:00:00Z' }] })).toEqual([
-      { id: 'a', label: 'Firefox auf Android', createdAt: new Date('2026-10-20T08:00:00Z') },
-      { id: 'd', label: 'Firefox auf Android', createdAt: new Date('2026-10-20T08:00:00Z'), lastSuccessAt: new Date('2026-10-25T08:00:00Z') },
+      { id: 'a', label: 'Firefox auf Android', createdAt: new Date('2026-10-20T08:00:00Z'), consentCurrent: true },
+      {
+        id: 'd',
+        label: 'Firefox auf Android',
+        createdAt: new Date('2026-10-20T08:00:00Z'),
+        lastSuccessAt: new Date('2026-10-25T08:00:00Z'),
+        consentCurrent: true,
+      },
     ]);
+    expect(parseDevices({ devices: [device('e', 'X', false)] })[0]?.consentCurrent).toBe(false);
+  });
+});
+
+describe('consent again after a new dialog', () => {
+  const outdated = { [`PUT ${BASE}/devices/dev-1`]: () => jsonResponse({ error: 'consent_outdated' }, 409) };
+
+  async function startOutdated(extra: Record<string, (init?: RequestInit) => Response | Promise<Response>> = {}) {
+    const fake = fakePush({ perm: 'granted', subscribed: true });
+    window.localStorage.setItem(DEVICE_KEY, 'dev-1');
+    const fetchMock = stubApi({
+      routes: listRoutes({ ...outdated, [`DELETE ${BASE}/devices/dev-1`]: () => new Response(null, { status: 204 }), ...extra }),
+    });
+    const app = await renderApp();
+    await flush();
+    return { fake, fetchMock, app };
+  }
+
+  it('asks at the start when the core answers 409 and keeps the subscription meanwhile', async () => {
+    const { fake } = await startOutdated();
+    const dialog = document.querySelector('dialog[open]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('Wir haben den Hinweis zu Mitteilungen ergänzt.');
+    expect(dialog.textContent).toContain('Mit „Erlauben“ willigst du in diese Übermittlung ein.');
+    // The permission is given: the browser does not ask again.
+    expect(dialog.textContent).not.toContain('fragt dein Browser');
+    expect(fake.unsubscribe).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(DEVICE_KEY)).toBe('dev-1');
+  });
+
+  it('"Erlauben" reports the device again with the current consent version', async () => {
+    const { fake, fetchMock } = await startOutdated();
+    await click(button(document.querySelector('dialog[open]')!, 'Erlauben'));
+    await flush();
+    const post = fetchMock.mock.calls.find(([u, i]) => u === `${BASE}/devices` && i?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', consentVersion: 1 });
+    expect(fake.subscribe).not.toHaveBeenCalled();
+    expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('"Jetzt nicht" signs the device off at the core and in the browser', async () => {
+    const { fake, fetchMock } = await startOutdated();
+    await click(button(document.querySelector('dialog[open]')!, 'Jetzt nicht'));
+    await flush();
+    expect(calls(fetchMock)).toContain(`DELETE ${BASE}/devices/dev-1`);
+    expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(DEVICE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(HINT_KEY)).toBe('notNow');
+    expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('closing changes nothing and calls no API', async () => {
+    const { fake, fetchMock } = await startOutdated();
+    const before = calls(fetchMock).length;
+    act(() => {
+      document.querySelector('dialog[open]')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await flush();
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(calls(fetchMock).length).toBe(before);
+    expect(fake.unsubscribe).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(DEVICE_KEY)).toBe('dev-1');
+    expect(window.localStorage.getItem(HINT_KEY)).toBeNull();
+  });
+
+  it('the list marks devices without consent; this one gets "Zustimmen"', async () => {
+    fakePush({ perm: 'granted', subscribed: true });
+    window.localStorage.setItem(DEVICE_KEY, 'dev-1');
+    const fetchMock = stubApi({
+      routes: listRoutes({
+        ...outdated,
+        [`GET ${BASE}/devices`]: () => jsonResponse({ devices: [device('dev-1', 'Firefox auf Android', false), device('dev-2', 'Safari', false), device('dev-3', 'Chrome')] }),
+      }),
+    });
+    const app = await renderApp({ path: NOTIFICATION_SETTINGS_PATH });
+    await flush();
+    // The dialog of the start is closed: "Später".
+    act(() => {
+      document.querySelector('dialog[open]')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await flush();
+    const items = [...app.container.querySelectorAll('main li')];
+    expect(items[0]?.textContent).toContain('Zustimmung nötig');
+    expect(hasButton(items[0]!, 'Zustimmen')).toBe(true);
+    expect(items[1]?.textContent).toContain('Zustimmung nötig');
+    expect(hasButton(items[1]!, 'Zustimmen')).toBe(false);
+    expect(items[2]?.textContent).not.toContain('Zustimmung nötig');
+    await click(button(items[0]!, 'Zustimmen'));
+    const dialog = document.querySelector('dialog[open]')!;
+    expect(dialog.textContent).toContain('Wir haben den Hinweis zu Mitteilungen ergänzt.');
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    const post = fetchMock.mock.calls.find(([u, i]) => u === `${BASE}/devices` && i?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ consentVersion: 1 });
+    expect(live()).toContain('Mitteilungen sind auf diesem Gerät eingeschaltet.');
   });
 });
 

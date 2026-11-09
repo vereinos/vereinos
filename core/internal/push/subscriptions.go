@@ -28,6 +28,9 @@ const (
 var (
 	// ErrNotFound means the account has no device with that ID.
 	ErrNotFound = errors.New("push: not found")
+	// ErrConsentOutdated means the device consented to an older version
+	// of the dialog than ConsentVersion; the app asks again.
+	ErrConsentOutdated = errors.New("push: consent outdated")
 	// errAddress means a push service resolved to an address that is not
 	// public.
 	errAddress = errors.New("push: address is not public")
@@ -59,6 +62,9 @@ type Subscription struct {
 	Lang string
 	// Label names the device, e.g. "Firefox auf Android".
 	Label string
+	// ConsentVersion is the version of the dialog the person consented
+	// to; Subscribe takes only ConsentVersion, Renew and Confirm ignore it.
+	ConsentVersion int
 }
 
 // Device is a subscription as its account sees it: without the endpoint.
@@ -67,6 +73,10 @@ type Device struct {
 	Label         string
 	CreatedAt     time.Time
 	LastSuccessAt *time.Time
+	// ConsentAt is when the person consented on the device; ConsentCurrent
+	// whether to the current ConsentVersion (otherwise it gets no push).
+	ConsentAt      time.Time
+	ConsentCurrent bool
 }
 
 // allowList are the push services of the browsers: exact hosts, and
@@ -190,12 +200,16 @@ func check(sub *Subscription) (*url.URL, map[string]string) {
 	return u, fields
 }
 
-// validate checks sub with check and resolves the push service; it
-// returns a *ValidationError for an invalid sub.
-func (s *Service) validate(ctx context.Context, sub *Subscription) error {
+// validate checks sub with check and resolves the push service; with
+// consent it also requires the current ConsentVersion. It returns a
+// *ValidationError for an invalid sub.
+func (s *Service) validate(ctx context.Context, sub *Subscription, consent bool) error {
 	u, fields := check(sub)
 	if len(fields) == 0 && !s.checkAddrs(ctx, u.Hostname()) {
 		fields["endpoint"] = "invalid"
+	}
+	if consent && sub.ConsentVersion != ConsentVersion {
+		fields["consentVersion"] = "outdated"
 	}
 	if len(fields) > 0 {
 		s.log.WarnContext(ctx, "push: subscription refused", "reason", "invalid", "fields", len(fields))
@@ -209,36 +223,46 @@ func (s *Service) validate(ctx context.Context, sub *Subscription) error {
 // creates a device: for an ID the account does not have (signed off on
 // another device, or another account signed in here) it returns
 // ErrNotFound, and the app then ends the subscription in the browser.
-// An empty label keeps the stored one.
+// An empty label keeps the stored one. A device that consented to an
+// older version than ConsentVersion stays as it is, last seen included:
+// ErrConsentOutdated, and the app asks again.
 func (s *Service) Confirm(ctx context.Context, accountID, id string, sub Subscription) error {
-	_, err := s.refresh(ctx, accountID, `id`, id, sub)
+	_, err := s.refresh(ctx, accountID, `id`, id, sub, true)
 	return err
 }
 
 // Renew replaces the subscription with oldEndpoint of accountID by sub,
 // when the browser renewed it (pushsubscriptionchange), and returns the ID
 // of the device. Like Confirm it never creates a device: ErrNotFound if
-// the account has no device with oldEndpoint.
+// the account has no device with oldEndpoint. The device keeps its
+// consent, also an outdated one: the browser renews in the background.
 func (s *Service) Renew(ctx context.Context, accountID, oldEndpoint string, sub Subscription) (string, error) {
-	return s.refresh(ctx, accountID, `endpoint`, oldEndpoint, sub)
+	return s.refresh(ctx, accountID, `endpoint`, oldEndpoint, sub, false)
 }
 
 // refresh updates the device of accountID whose column col (id or
-// endpoint) is value with sub and returns its ID.
-func (s *Service) refresh(ctx context.Context, accountID, col, value string, sub Subscription) (string, error) {
-	if err := s.validate(ctx, &sub); err != nil {
+// endpoint) is value with sub and returns its ID; its consent stays. With
+// current it changes nothing for a device with an outdated consent and
+// returns ErrConsentOutdated.
+func (s *Service) refresh(ctx context.Context, accountID, col, value string, sub Subscription, current bool) (string, error) {
+	if err := s.validate(ctx, &sub, false); err != nil {
 		return "", err
 	}
 	ts := formatTime(s.now())
 	var id string
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		var version int
 		// col is one of two constants of this file, never input.
-		err := tx.QueryRowContext(ctx, `SELECT id FROM push_subscriptions WHERE `+col+` = ? AND account_id = ?`, value, accountID).Scan(&id)
+		err := tx.QueryRowContext(ctx, `SELECT id, consent_version FROM push_subscriptions WHERE `+col+` = ? AND account_id = ?`, value, accountID).
+			Scan(&id, &version)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if current && version < ConsentVersion {
+			return ErrConsentOutdated
 		}
 		var other, owner string
 		err = tx.QueryRowContext(ctx, `SELECT id, account_id FROM push_subscriptions WHERE endpoint = ? AND id != ?`, sub.Endpoint, id).Scan(&other, &owner)
@@ -262,8 +286,8 @@ func (s *Service) refresh(ctx context.Context, accountID, col, value string, sub
 			sub.Endpoint, sub.P256dh, sub.Auth, sub.Lang, sub.Label, sub.Label, ts, id)
 		return err
 	})
-	if errors.Is(err, ErrNotFound) {
-		return "", ErrNotFound
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrConsentOutdated) {
+		return "", err
 	}
 	if err != nil {
 		return "", fmt.Errorf("push: refresh: %w", err)
@@ -285,14 +309,16 @@ func (s *Service) UnsubscribeAll(ctx context.Context, accountID string) (int, er
 	return int(n), nil
 }
 
-// Subscribe stores the device of accountID and returns its ID. The same
-// endpoint again updates it (and last_seen_at); on an account change the
-// device goes to accountID, with what was waiting for the old account
-// dropped. Beyond MaxDevices the oldest device of the account goes. It
-// returns a *ValidationError for an invalid sub, also for a push service
-// that resolves to an address that is not public.
+// Subscribe stores the device of accountID after the person consented
+// and returns its ID; the consent (sub.ConsentVersion, now) is stored with
+// it. The same endpoint again updates it (and last_seen_at); on an account
+// change the device goes to accountID, with what was waiting for the old
+// account dropped. Beyond MaxDevices the oldest device of the account
+// goes. It returns a *ValidationError for an invalid sub, also for a push
+// service that resolves to an address that is not public and for a
+// version other than ConsentVersion.
 func (s *Service) Subscribe(ctx context.Context, accountID string, sub Subscription) (string, error) {
-	if err := s.validate(ctx, &sub); err != nil {
+	if err := s.validate(ctx, &sub, true); err != nil {
 		return "", err
 	}
 	ts := formatTime(s.now())
@@ -303,8 +329,9 @@ func (s *Service) Subscribe(ctx context.Context, accountID string, sub Subscript
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			id = newID()
-			if _, err := tx.ExecContext(ctx, `INSERT INTO push_subscriptions (id, account_id, endpoint, p256dh, auth, lang, label, created_at, last_seen_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, accountID, sub.Endpoint, sub.P256dh, sub.Auth, sub.Lang, sub.Label, ts, ts); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO push_subscriptions (id, account_id, endpoint, p256dh, auth, lang, label, created_at, last_seen_at,
+				consent_version, consent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				id, accountID, sub.Endpoint, sub.P256dh, sub.Auth, sub.Lang, sub.Label, ts, ts, sub.ConsentVersion, ts); err != nil {
 				return err
 			}
 		case err != nil:
@@ -316,13 +343,14 @@ func (s *Service) Subscribe(ctx context.Context, accountID string, sub Subscript
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE push_subscriptions SET account_id = ?, p256dh = ?, auth = ?, lang = ?, label = ?,
-				created_at = ?, last_seen_at = ?, last_success_at = NULL WHERE id = ?`,
-				accountID, sub.P256dh, sub.Auth, sub.Lang, sub.Label, ts, ts, id); err != nil {
+				created_at = ?, last_seen_at = ?, last_success_at = NULL, consent_version = ?, consent_at = ? WHERE id = ?`,
+				accountID, sub.P256dh, sub.Auth, sub.Lang, sub.Label, ts, ts, sub.ConsentVersion, ts, id); err != nil {
 				return err
 			}
 		default:
-			if _, err := tx.ExecContext(ctx, `UPDATE push_subscriptions SET p256dh = ?, auth = ?, lang = ?, label = ?, last_seen_at = ? WHERE id = ?`,
-				sub.P256dh, sub.Auth, sub.Lang, sub.Label, ts, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE push_subscriptions SET p256dh = ?, auth = ?, lang = ?, label = ?, last_seen_at = ?,
+				consent_version = ?, consent_at = ? WHERE id = ?`,
+				sub.P256dh, sub.Auth, sub.Lang, sub.Label, ts, sub.ConsentVersion, ts, id); err != nil {
 				return err
 			}
 		}
@@ -338,8 +366,8 @@ func (s *Service) Subscribe(ctx context.Context, accountID string, sub Subscript
 
 // Devices returns the devices of accountID, newest first.
 func (s *Service) Devices(ctx context.Context, accountID string) ([]Device, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, label, created_at, last_success_at FROM push_subscriptions
-		WHERE account_id = ? ORDER BY created_at DESC, rowid DESC`, accountID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, label, created_at, last_success_at, consent_at, consent_version = ? FROM push_subscriptions
+		WHERE account_id = ? ORDER BY created_at DESC, rowid DESC`, ConsentVersion, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("push: devices: %w", err)
 	}
@@ -347,12 +375,15 @@ func (s *Service) Devices(ctx context.Context, accountID string) ([]Device, erro
 	out := []Device{}
 	for rows.Next() {
 		var d Device
-		var created string
+		var created, consent string
 		var success sql.NullString
-		if err := rows.Scan(&d.ID, &d.Label, &created, &success); err != nil {
+		if err := rows.Scan(&d.ID, &d.Label, &created, &success, &consent, &d.ConsentCurrent); err != nil {
 			return nil, fmt.Errorf("push: devices: %w", err)
 		}
 		if d.CreatedAt, err = parseTime(created); err != nil {
+			return nil, fmt.Errorf("push: devices: %w", err)
+		}
+		if d.ConsentAt, err = parseTime(consent); err != nil {
 			return nil, fmt.Errorf("push: devices: %w", err)
 		}
 		if success.Valid {

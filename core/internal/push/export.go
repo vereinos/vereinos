@@ -29,6 +29,10 @@ type ExportDevice struct {
 	CreatedAt     time.Time  `json:"created_at"`
 	LastSeenAt    time.Time  `json:"last_seen_at"`
 	LastSuccessAt *time.Time `json:"last_success_at"`
+	// ConsentVersion and ConsentAt prove the consent of the device: the
+	// version of the dialog text and when the person agreed to it.
+	ConsentVersion int       `json:"consent_version"`
+	ConsentAt      time.Time `json:"consent_at"`
 }
 
 // Counts are the numbers the access report shows.
@@ -40,7 +44,7 @@ func (e Export) Counts() map[string]int {
 // of waiting pushes. It only reads.
 func ExportOf(ctx context.Context, st *store.Store, accountID string) (Export, error) {
 	out := Export{Devices: []ExportDevice{}}
-	rows, err := st.DB().QueryContext(ctx, `SELECT label, lang, endpoint, created_at, last_seen_at, last_success_at
+	rows, err := st.DB().QueryContext(ctx, `SELECT label, lang, endpoint, created_at, last_seen_at, last_success_at, consent_version, consent_at
 		FROM push_subscriptions WHERE account_id = ? ORDER BY created_at, id`, accountID)
 	if err != nil {
 		return Export{}, fmt.Errorf("push: export: %w", err)
@@ -48,9 +52,9 @@ func ExportOf(ctx context.Context, st *store.Store, accountID string) (Export, e
 	defer rows.Close()
 	for rows.Next() {
 		var d ExportDevice
-		var endpoint, created, seen string
+		var endpoint, created, seen, consent string
 		var success sql.NullString
-		if err := rows.Scan(&d.Label, &d.Lang, &endpoint, &created, &seen, &success); err != nil {
+		if err := rows.Scan(&d.Label, &d.Lang, &endpoint, &created, &seen, &success, &d.ConsentVersion, &consent); err != nil {
 			return Export{}, fmt.Errorf("push: export: %w", err)
 		}
 		if u, err := url.Parse(endpoint); err == nil {
@@ -60,6 +64,9 @@ func ExportOf(ctx context.Context, st *store.Store, accountID string) (Export, e
 			return Export{}, fmt.Errorf("push: export: %w", err)
 		}
 		if d.LastSeenAt, err = parseTime(seen); err != nil {
+			return Export{}, fmt.Errorf("push: export: %w", err)
+		}
+		if d.ConsentAt, err = parseTime(consent); err != nil {
 			return Export{}, fmt.Errorf("push: export: %w", err)
 		}
 		if success.Valid {
