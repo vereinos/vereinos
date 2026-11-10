@@ -155,6 +155,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Stand-Datei (#18) – ff8acad – Zugang und Rechte (access.go, core.roles.read für /api/v1/stand)
 - [ ] Chat-Suche – eb15d1e – Nutzerdaten (Suchindex, Löschwege im Chat)
 - [ ] Import XLSX und CLI (#27) – 9d368bd – Nutzerdaten (Mitglieder-Import), Deployment (scripts/check: Fuzz-Lauf)
+- [ ] Chat Teil 3d-i: Gruppen aus Rollen – 9baeb82 – Zugang (neuer Rückweg-Endpunkt /api/v1/module/roles mit core.roles.read), Nutzerdaten (Rollenbindung, Abgleich entfernt Mitgliedschaften), Chat-Migration 0005
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -259,7 +260,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Chat: Rest aus chat-zaehler-948c – Kern: `visible` je Konto im Aufruf merken statt je Treffer (Module mit `provides.rights`); Kriterium 11 von Hand (zwei Konten, Zähler in der Leiste, am besten auf der Test-VM); Abzeichen im offenen Chat-Tab aktualisieren – braucht einen dokumentierten Auffrisch-Weg in `web/topbar`/`sdk/topbar.md` (`refresh()` oder Ereignis)
 - [x] Chat Teil 3c: Suche mit SQLite FTS5 in den eigenen Gesprächen (job chat-suche-a6a5)
 Kleinkram Chat-Suche: Hinweis bei gelöschter Fundstelle nach Sprung; Pfeil hoch im Suchfeld; Hervorhebung nach 2,5 s
-- [~] Chat Teil 3d: Gruppen aus Rollen und Abgleich bei Austritt bzw. Sperre (job chat-gruppen-rollen-60c8)
+- [x] Chat Teil 3d: Gruppen aus Rollen und Abgleich bei Austritt bzw. Sperre (job chat-gruppen-rollen-60c8)
+Chat Teil 3d-ii: Oberfläche für Rollengruppen; Testkern (vos-testcore) mit /api/v1/module/roles; Auskunft /vos/export mit group_role; memberdir/roledir gemeinsamen Auth-/ETag-Code zusammenlegen
 - [ ] Chat: Einstellungen für Admins (Löschfrist, kürzere Frist je Gruppe, Kontingente)
 - [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
 - [~] Kern: Ingress hält `text/event-stream` länger offen als 30 s (spart Reconnects im Chat) (job ingress-uploads-sse-be16)
