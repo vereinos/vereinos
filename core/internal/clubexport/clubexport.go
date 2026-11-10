@@ -206,6 +206,8 @@ type Request struct {
 	// module kind, first the first page the download fetched.
 	subject string
 	first   modulePage
+	// onPage is called after each further page of a module kind.
+	onPage func()
 }
 
 // ParseRequest checks the raw query of a download of kind: format

@@ -10,6 +10,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -72,7 +73,11 @@ type hiveModule struct {
 	rows     []map[string]any
 	// broken changes the answer of the page with that number (1 is the
 	// first) as named: "status", "cells", "loop".
-	broken  map[int]string
+	broken map[int]string
+	// totals replaces the total of the page with that number.
+	totals map[int]int
+	// delay holds back every answer.
+	delay   time.Duration
 	mu      sync.Mutex
 	calls   []hiveCall
 	refused int
@@ -124,6 +129,11 @@ func (m *hiveModule) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, cells)
 	}
+	total := len(all)
+	if t, ok := m.totals[page]; ok {
+		total = t
+	}
+	time.Sleep(m.delay)
 	var next any
 	if end < len(all) {
 		next = strconv.Itoa(end)
@@ -138,7 +148,7 @@ func (m *hiveModule) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		next = call.cursor
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"contract": "vos-club-export.v1", "module": "imkerei", "kind": "hives", "total": len(all), "rows": rows, "next": next})
+	_ = json.NewEncoder(w).Encode(map[string]any{"contract": "vos-club-export.v1", "module": "imkerei", "kind": "hives", "total": total, "rows": rows, "next": next})
 }
 
 func (m *hiveModule) seen() []hiveCall {
@@ -157,7 +167,7 @@ func (e *env) withHives(n, pageSize int) *hiveModule {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	m := &hiveModule{t: e.t, e: e, keys: modcall.KeySet{"k1": &priv.PublicKey}, pageSize: pageSize, broken: map[int]string{}}
+	m := &hiveModule{t: e.t, e: e, keys: modcall.KeySet{"k1": &priv.PublicKey}, pageSize: pageSize, broken: map[int]string{}, totals: map[int]int{}}
 	for i := range n {
 		m.rows = append(m.rows, map[string]any{"apiary": fmt.Sprintf("Stand %03d", i), "name": "Volk " + strconv.Itoa(i), "count": i - 1, "notes": "Notiz von Anna Muster"})
 	}
@@ -423,17 +433,21 @@ func TestModuleFormulas(t *testing.T) {
 // Whatever goes wrong before the first byte is 502 without an entry.
 func TestModuleUnavailable(t *testing.T) {
 	cases := []struct {
-		name  string
-		setup func(e *env, m *hiveModule)
+		name, reason string
+		setup        func(e *env, m *hiveModule)
 	}{
-		{"not reachable", func(e *env, m *hiveModule) { m.srv.Close() }},
-		{"status 500", func(e *env, m *hiveModule) { m.broken[1] = "status" }},
-		{"wrong number of cells", func(e *env, m *hiveModule) { m.broken[1] = "cells" }},
-		{"not active", func(e *env, m *hiveModule) { (*e.modules)[1].Upstream = "" }},
-		{"wrong token", func(e *env, m *hiveModule) {
+		{"not reachable", reasonUnreachable, func(e *env, m *hiveModule) { m.srv.Close() }},
+		{"status 500", reasonStatus, func(e *env, m *hiveModule) { m.broken[1] = "status" }},
+		{"wrong number of cells", reasonInvalid, func(e *env, m *hiveModule) { m.broken[1] = "cells" }},
+		{"not active", reasonInactive, func(e *env, m *hiveModule) { (*e.modules)[1].Upstream = "" }},
+		{"wrong token", reasonStatus, func(e *env, m *hiveModule) {
 			other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 			m.keys = modcall.KeySet{"k1": &other.PublicKey}
 		}},
+		{"more rows than total", reasonTotal, func(e *env, m *hiveModule) { m.totals[1] = 1 }},
+		{"last page short of total", reasonTotal, func(e *env, m *hiveModule) { m.pageSize, m.totals[1] = 10, 6 }},
+		{"last page over total", reasonTotal, func(e *env, m *hiveModule) { m.pageSize, m.totals[1] = 10, 4 }},
+		{"total over limit", reasonTooMany, func(e *env, m *hiveModule) { m.totals[1] = MaxModuleRows + 1 }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -447,7 +461,7 @@ func TestModuleUnavailable(t *testing.T) {
 			if n := len(e.entries(ActionModule)); n != 0 {
 				t.Fatalf("%d audit entries", n)
 			}
-			if logs := e.logs.String(); !strings.Contains(logs, "module not available") || strings.Contains(logs, "sub-") || strings.Contains(logs, "Volk") {
+			if logs := e.logs.String(); !strings.Contains(logs, "module not available") || !strings.Contains(logs, "reason="+tc.reason) || strings.Contains(logs, "sub-") || strings.Contains(logs, "Volk") {
 				t.Fatalf("logs = %s", logs)
 			}
 		})
@@ -465,7 +479,7 @@ func TestModuleAbort(t *testing.T) {
 		{"invalid page 3", reasonInvalid, 5, 2, func(m *hiveModule) { m.broken[3] = "cells" }},
 		{"repeated cursor", reasonCursor, 5, 2, func(m *hiveModule) { m.broken[2] = "loop" }},
 		{"too many pages", reasonPages, MaxModulePages + 1, 1, func(*hiveModule) {}},
-		{"too many rows", reasonTooMany, MaxModuleRows + 1, 1000, func(*hiveModule) {}},
+		{"more rows than the first total", reasonTotal, 5, 2, func(m *hiveModule) { m.totals[1] = 3 }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -482,6 +496,51 @@ func TestModuleAbort(t *testing.T) {
 			logs := e.logs.String()
 			if !strings.Contains(logs, "download incomplete") || !strings.Contains(logs, "reason="+tc.reason) || strings.Contains(logs, "sub-") || strings.Contains(logs, "Volk") {
 				t.Fatalf("logs = %s", logs)
+			}
+		})
+	}
+}
+
+// A module export may outlast the server's WriteTimeout: each page moves
+// the write deadline, but never past writeMax.
+func TestModuleWriteDeadline(t *testing.T) {
+	cases := []struct {
+		name     string
+		max      time.Duration
+		complete bool
+	}{
+		{"extended per page", time.Minute, true},
+		{"capped", 250 * time.Millisecond, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, 0)
+			m := e.withHives(6, 1)
+			m.delay = 100 * time.Millisecond
+			e.h.writeStep, e.h.writeMax = 300*time.Millisecond, tc.max
+			srv := httptest.NewUnstartedServer(e.h)
+			srv.Config.ReadTimeout, srv.Config.WriteTimeout = 300*time.Millisecond, 300*time.Millisecond
+			srv.Start()
+			t.Cleanup(srv.Close)
+
+			r, err := http.NewRequest("GET", srv.URL+Prefix+"/imkerei.hives?format=csv&columns=name", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Header.Set("X-Test-Account", admin)
+			r.Header.Set("X-Test-Fresh", "1")
+			var body []byte
+			res, err := srv.Client().Do(r)
+			if err == nil {
+				body, err = io.ReadAll(res.Body)
+				res.Body.Close()
+			}
+			complete := err == nil && res.StatusCode == http.StatusOK && strings.Count(string(body), "Volk") == 6
+			if complete != tc.complete {
+				t.Fatalf("complete = %v (err %v), body %q", complete, err, body)
+			}
+			if n := len(m.seen()); n != 6 && tc.complete {
+				t.Fatalf("%d pages", n)
 			}
 		})
 	}

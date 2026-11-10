@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
@@ -36,7 +37,18 @@ type Handler struct {
 	id    access.Identifier
 	authz access.Authorizer
 	mux   *http.ServeMux
+	// writeStep and writeMax are ModuleWriteStep and ModuleWriteMax.
+	writeStep, writeMax time.Duration
 }
+
+// The write deadline of the download of a module kind: each page the
+// module delivers moves it to ModuleWriteStep from then, but never past
+// ModuleWriteMax from the start. The server's WriteTimeout alone would end
+// a large export after its 30 seconds.
+const (
+	ModuleWriteStep = 30 * time.Second
+	ModuleWriteMax  = 10 * time.Minute
+)
 
 // NewHandler builds the API on s, which needs a calendar source.
 func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Handler, error) {
@@ -46,7 +58,7 @@ func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Han
 	if s.calendar == nil {
 		return nil, errors.New("clubexport: the service has no calendar source")
 	}
-	h := &Handler{s: s, id: id, authz: authz, mux: http.NewServeMux()}
+	h := &Handler{s: s, id: id, authz: authz, mux: http.NewServeMux(), writeStep: ModuleWriteStep, writeMax: ModuleWriteMax}
 	for _, k := range Kinds {
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path, h.fresh(k, h.download))
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path+"/check", h.fresh(k, h.check))
@@ -223,7 +235,8 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request, k Kind, _ access
 
 // download records the export in the audit log before the first byte
 // leaves: without an entry no export. The count is the number of rows at
-// that moment.
+// that moment; for a module kind the total of its first page, which
+// bounds the rows that follow.
 func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p access.Principal) {
 	req, err := ParseRequest(k, r.URL.RawQuery)
 	if err != nil {
@@ -237,11 +250,16 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p acc
 		// The first page comes before the audit entry: a module that does
 		// not answer gets no entry, and its total is the count.
 		req.subject = h.s.subjects.Subject(k.Module, p.ID)
-		if req.first, err = h.s.fetchPage(ctx, req, ""); err != nil {
+		req.onPage = h.extendWrite(w)
+		if req.first, err = h.s.fetchPage(ctx, req, ""); err == nil {
+			err = checkFirst(req.first)
+		}
+		if err != nil {
 			h.s.log.WarnContext(ctx, "clubexport: module not available", "module", k.Module, "kind", k.export.Kind, "reason", reasonOf(err), "canceled", ctx.Err() != nil)
 			writeError(w, http.StatusBadGateway, "module_unavailable", nil)
 			return
 		}
+		req.onPage()
 		count = req.first.Total
 	} else if count, err = h.s.count(ctx, &req); err != nil {
 		h.fail(w, r, err)
@@ -283,6 +301,21 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p acc
 		// Breaks the connection, so the browser sees a failed download
 		// instead of a list that only looks complete.
 		panic(http.ErrAbortHandler)
+	}
+}
+
+// extendWrite returns a func that moves the write deadline of w to
+// writeStep from now, at most writeMax after extendWrite was called. A
+// writer without deadlines (a test recorder) is left as it is.
+func (h *Handler) extendWrite(w http.ResponseWriter) func() {
+	rc := http.NewResponseController(w)
+	limit := time.Now().Add(h.writeMax)
+	return func() {
+		d := time.Now().Add(h.writeStep)
+		if d.After(limit) {
+			d = limit
+		}
+		_ = rc.SetWriteDeadline(d)
 	}
 }
 

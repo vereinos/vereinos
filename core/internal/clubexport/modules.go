@@ -134,6 +134,7 @@ const (
 	reasonStatus      = "status"
 	reasonInvalid     = "invalid"
 	reasonTooMany     = "too_many_rows"
+	reasonTotal       = "wrong_total"
 	reasonPages       = "too_many_pages"
 	reasonCursor      = "repeated_cursor"
 )
@@ -187,9 +188,24 @@ func (s *Service) fetchPage(ctx context.Context, req Request, cursor string) (mo
 	return p, nil
 }
 
+// checkFirst checks the total of the first page, which the audit entry
+// takes as count: at most MaxModuleRows, not fewer than the rows of the
+// page, and as many as them when there is no next page.
+func checkFirst(p modulePage) error {
+	switch {
+	case p.Total > MaxModuleRows:
+		return &errModule{reasonTooMany}
+	case len(p.Rows) > p.Total, p.Next == nil && len(p.Rows) != p.Total:
+		return &errModule{reasonTotal}
+	}
+	return nil
+}
+
 // moduleRows hands the rows of req to emit page by page, starting with
-// req.first, until a page has no next. More than MaxModuleRows rows or
-// MaxModulePages pages, or a cursor a second time, end it with an error.
+// req.first, until a page has no next. More rows than the total of the
+// first page (at most MaxModuleRows), more than MaxModulePages pages or a
+// cursor a second time end it with an error. After each further page it
+// calls req.onPage, if set.
 func (s *Service) moduleRows(ctx context.Context, req Request, emit func(row) error) (string, error) {
 	index := make(map[string]int, len(req.Columns))
 	for i, c := range req.Columns {
@@ -200,8 +216,8 @@ func (s *Service) moduleRows(ctx context.Context, req Request, emit func(row) er
 	n := 0
 	for pages := 1; ; pages++ {
 		for _, cells := range p.Rows {
-			if n++; n > MaxModuleRows {
-				return stageRead, &errModule{reasonTooMany}
+			if n++; n > req.first.Total {
+				return stageRead, &errModule{reasonTotal}
 			}
 			if err := emit(moduleRow{index: index, cells: cells}); err != nil {
 				return stageWrite, err
@@ -219,6 +235,9 @@ func (s *Service) moduleRows(ctx context.Context, req Request, emit func(row) er
 		var err error
 		if p, err = s.fetchPage(ctx, req, *p.Next); err != nil {
 			return stageRead, err
+		}
+		if req.onPage != nil {
+			req.onPage()
 		}
 	}
 }
