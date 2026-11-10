@@ -91,6 +91,13 @@ func (p *ptyShell) resize(rows, cols uint16) error {
 
 // stop hangs up the process group of the shell. What is left of it after
 // grace gets SIGKILL.
+//
+// Two phases share one deadline: the select waits for the shell itself.
+// If the shell ignores SIGHUP, the select ends at the deadline and the
+// loop below does nothing. If the shell ends early, the loop waits for
+// the rest of its group (say a background job that ignores SIGHUP) until
+// the same deadline. Either way the group gets SIGKILL; for a group that
+// is already gone that is harmless.
 func (p *ptyShell) stop(grace time.Duration) {
 	pgid := p.cmd.Process.Pid
 	_ = syscall.Kill(-pgid, syscall.SIGHUP)
@@ -99,7 +106,6 @@ func (p *ptyShell) stop(grace time.Duration) {
 	case <-p.done:
 	case <-time.After(grace):
 	}
-	// The shell may be gone while other processes of its group live on.
 	for time.Now().Before(deadline) && syscall.Kill(-pgid, 0) == nil {
 		time.Sleep(20 * time.Millisecond)
 	}

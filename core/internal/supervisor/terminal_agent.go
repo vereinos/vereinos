@@ -126,6 +126,9 @@ func runAgent(ctx context.Context, cfg agentConfig, log *slog.Logger) error {
 				"terminal: the core did not accept the connection", log)
 		})
 	}
+	// Deferred calls run last in, first out: this cancel stops the
+	// forwarder before fwd.Wait waits for it. The first defer cancel only
+	// covers the early return above.
 	defer fwd.Wait()
 	defer cancel()
 

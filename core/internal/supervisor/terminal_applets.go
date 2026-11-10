@@ -1,9 +1,12 @@
 package supervisor
 
 // terminalApplets are the BusyBox applets the shell of a terminal gets,
-// as symlinks in /bin of the image vos-terminal. Nothing else of BusyBox
-// is reachable by name; terminalDeniedApplets must never appear here
-// (docs/supervisor.md, "Terminal").
+// as symlinks in /bin of the image vos-terminal. The list only fills /bin
+// and is no boundary: busybox-static runs every applet it has by name
+// (FEATURE_SH_STANDALONE), as does `busybox <applet>`. The boundary is
+// the container: no network but the core, no capabilities, read-only,
+// rootless Docker. terminalDeniedApplets must still never appear here, so
+// /bin does not advertise them (docs/supervisor.md, "Terminal").
 var terminalApplets = []string{
 	"sh", "ls", "cat", "less", "more", "grep", "sed", "awk", "head", "tail",
 	"wc", "sort", "uniq", "cut", "tr", "env", "date", "clear", "printf",
@@ -12,10 +15,10 @@ var terminalApplets = []string{
 	"reset",
 }
 
-// terminalDeniedApplets are applets of BusyBox the terminal must not have:
-// everything that reaches the network, changes the user, mounts, changes
-// the root or loads kernel modules. A test checks terminalApplets against
-// this list.
+// terminalDeniedApplets are applets of BusyBox that must not be linked
+// into /bin of the terminal: everything that reaches the network, changes
+// the user, mounts, changes the root or loads kernel modules. A test
+// checks terminalApplets against this list.
 var terminalDeniedApplets = []string{
 	// network
 	"wget", "nc", "netcat", "telnet", "telnetd", "ftpget", "ftpput", "ftpd",

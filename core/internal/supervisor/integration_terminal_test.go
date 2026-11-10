@@ -170,8 +170,9 @@ func TestIntegrationTerminal(t *testing.T) {
 		"echo x > /run/vos-terminal/x",
 		"command -v vos-supervisor",
 		// BusyBox of busybox-static runs every applet it has by name
-		// (FEATURE_SH_STANDALONE), linked or not: what keeps them from
-		// doing harm is the missing network.
+		// (FEATURE_SH_STANDALONE), linked or not. Acceptance criterion 3
+		// (maintainer, 2026-11-10): wget and nc fail for want of a network
+		// other than the core.
 		"wget -T 2 -q -O- http://1.1.1.1/",
 		"nc -w 2 1.1.1.1 53 </dev/null",
 		"busybox wget -T 2 -q -O- http://127.0.0.1:9/",
