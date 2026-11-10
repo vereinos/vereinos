@@ -142,6 +142,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/v1/conversations/{id}", a.write(a.updateGroup))
 	mux.Handle("POST /api/v1/conversations/{id}/members", a.write(a.addMember))
 	mux.Handle("DELETE /api/v1/conversations/{id}/members/{subject}", a.write(a.removeMember))
+	mux.Handle("PUT /api/v1/conversations/{id}/lead", a.write(a.transferLead))
 	mux.Handle("GET /api/v1/conversations/{id}/messages", a.read(a.messages))
 	mux.Handle("POST /api/v1/conversations/{id}/messages", a.write(a.postMessage))
 	mux.Handle("POST /api/v1/conversations/{id}/read", a.write(a.markRead))
@@ -155,6 +156,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/files/{id}", a.read(a.getFile(false)))
 	mux.Handle("GET /api/v1/files/{id}/thumbnail", a.read(a.getFile(true)))
 	mux.Handle("GET /api/v1/search", a.read(a.search))
+	mux.Handle("POST /api/v1/presence", a.write(a.presence))
 	mux.Handle("GET /api/v1/events", a.read(func(w http.ResponseWriter, r *http.Request, subject string) {
 		// A long stream asks at every heartbeat whether its session still
 		// holds: sign-out and expiry end it within one heartbeat.
@@ -266,6 +268,8 @@ func storeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "self")
 	case errors.Is(err, store.ErrNotGroup):
 		writeError(w, http.StatusBadRequest, "not_a_group")
+	case errors.Is(err, store.ErrNotMember):
+		writeError(w, http.StatusBadRequest, "not_member")
 	case errors.Is(err, store.ErrReplyTo):
 		writeError(w, http.StatusBadRequest, "invalid_reply_to")
 	case errors.Is(err, store.ErrRoleBound):
@@ -581,6 +585,52 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request, subject strin
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// transferLead makes another member the lead of a group; the caller, who
+// must be the lead, becomes a member.
+func (a *API) transferLead(w http.ResponseWriter, r *http.Request, subject string) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	var in struct {
+		Subject string `json:"subject"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if !subj.Valid(in.Subject) {
+		writeError(w, http.StatusBadRequest, "invalid_subject")
+		return
+	}
+	var c store.Conversation
+	err := a.hub.InOrder(func() error {
+		var err error
+		c, err = a.store.TransferLead(r.Context(), subject, id, in.Subject)
+		if err == nil {
+			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
+		}
+		return err
+	})
+	if err != nil {
+		storeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+// presence is a sign of life of the caller's device: the open page sends
+// one every 25 seconds while it is visible.
+func (a *API) presence(w http.ResponseWriter, r *http.Request, subject string) {
+	var in struct{}
+	if !decode(w, r, &in) {
+		return
+	}
+	a.hub.Seen(subject)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *API) messages(w http.ResponseWriter, r *http.Request, subject string) {
 	id, ok := pathID(r)
 	if !ok {
@@ -660,6 +710,7 @@ func (a *API) postMessage(w http.ResponseWriter, r *http.Request, subject string
 		}
 		replyTo = *in.ReplyTo
 	}
+	a.hub.Seen(subject)
 	var m store.Message
 	var to []string
 	err := a.hub.InOrder(func() error {
@@ -758,6 +809,7 @@ func (a *API) markRead(w http.ResponseWriter, r *http.Request, subject string) {
 		writeError(w, http.StatusBadRequest, "invalid_message_id")
 		return
 	}
+	a.hub.Seen(subject)
 	var st store.ReadState
 	err := a.hub.InOrder(func() error {
 		var changed bool

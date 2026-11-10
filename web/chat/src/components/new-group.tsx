@@ -30,6 +30,8 @@ export function NewGroup({ compact }: { compact: boolean }) {
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  // Guards against a second submit before the disabled button renders.
+  const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,7 +58,8 @@ export function NewGroup({ compact }: { compact: boolean }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!nameOK || !descriptionOK || busy) return;
+    if (!nameOK || !descriptionOK || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     const res = await store.createGroup(
@@ -64,6 +67,7 @@ export function NewGroup({ compact }: { compact: boolean }) {
       description.trim(),
       picked.map((p) => p.subject),
     );
+    sending.current = false;
     setBusy(false);
     if ('id' in res) {
       navigate(`/c/${res.id}`);
@@ -193,7 +197,7 @@ export function NewGroup({ compact }: { compact: boolean }) {
         )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={!nameOK || !descriptionOK || busy} aria-describedby={ids.hint}>
-            {t('newGroup.create')}
+            {t(busy ? 'newGroup.creating' : 'newGroup.create')}
           </Button>
           <Button type="button" variant="ghost" onClick={cancel}>
             {t('newGroup.cancel')}

@@ -184,9 +184,9 @@ func Records(retention int) RecordsDoc {
 				ID: "presence", Storage: "memory", Subjects: users, LegalBasis: membership,
 				Purpose:       Text{De: "Nur Abwesende über neue Nachrichten benachrichtigen", En: "Notifying only those who are away of new messages"},
 				Recipients:    Text{De: "Niemand; nur das Modul entscheidet damit über Benachrichtigungen", En: "Nobody; only the module decides on notifications with it"},
-				Categories:    Text{De: "Anwesenheit: ob eine Kennung gerade einen Ereignis-Stream offen hat oder bis wann sie einen hatte, nur im Arbeitsspeicher, um nur Abwesende zu benachrichtigen", En: "Presence: whether an ID has an event stream open, or until when it had one, in memory only, to notify only those who are away"},
+				Categories:    Text{De: "Anwesenheit: Zeitpunkt des letzten Lebenszeichens eines Geräts, nur im Arbeitsspeicher, höchstens 60 Sekunden", En: "Presence: time of the last sign of life of a device, in memory only, at most 60 seconds"},
 				RetentionDays: days(0),
-				Retention:     Text{De: "nie gespeichert; höchstens 30 Sekunden nach dem Ende des letzten Streams", En: "never stored; at most 30 seconds after the last stream ended"},
+				Retention:     Text{De: "nie gespeichert; höchstens 60 Sekunden nach dem letzten Lebenszeichen, bei einer Löschung sofort verworfen, danach nur die Kennung noch höchstens 60 Sekunden gegen verspätete Lebenszeichen", En: "never stored; at most 60 seconds after the last sign of life, dropped at once on an erasure, then only the subject for at most 60 seconds against late signs of life"},
 			},
 			{
 				ID: "sessions", Storage: "sessions", Subjects: users, LegalBasis: membership, Recipients: nobody,

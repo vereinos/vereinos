@@ -228,6 +228,11 @@ export const api = {
   /** Removes subject from group id: the lead removes others, anyone may leave. */
   removeMember: (id: number, subject: string) =>
     request<void>('DELETE', `/api/v1/conversations/${id}/members/${encodeURIComponent(subject)}`),
+  /** Makes subject the lead of group id; the caller (the lead) becomes a member. */
+  transferLead: (id: number, subject: string) =>
+    request<ConversationCore>('PUT', `/api/v1/conversations/${id}/lead`, { subject }),
+  /** A sign of life of this device: the server counts the person present for 60 s. */
+  presence: () => request<void>('POST', '/api/v1/presence', {}),
   mute: (id: number, muted: boolean) => request<MuteState>('PUT', `/api/v1/conversations/${id}/mute`, { muted }),
   logout: () => request<void>('POST', '/logout'),
 };

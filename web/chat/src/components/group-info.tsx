@@ -10,6 +10,7 @@ import { type Conversation, length, MAX_DESCRIPTION, MAX_NAME } from '@/lib/api'
 import { useChat } from '@/lib/context';
 import { ConfirmDialog } from './confirm-dialog';
 import { errorKey } from './errors';
+import { Menu } from './menu';
 import { useNameText } from './names';
 
 /**
@@ -28,16 +29,29 @@ export function useRoleName(role: string | null): string | null {
 }
 
 /** Errors of the group info with a text of their own; anything else is errors.generic. */
-const ERRORS = new Set(['forbidden', 'unknown_subject', 'directory_unavailable', 'rate_limited', 'network']);
+const ERRORS = new Set(['forbidden', 'unknown_subject', 'not_member', 'directory_unavailable', 'rate_limited', 'network']);
 
 /** The text key of a failed call on the group info and its pages. */
 export function infoErrorKey(code: string): string {
   return errorKey(ERRORS.has(code) ? code : 'generic', 'groupInfo');
 }
 
-/** Whether the person leads the plain group c: only then she may change it. */
+/** Whether the person leads group c: only then she may change it. */
 export function leads(c: Conversation, me: string | undefined): boolean {
-  return c.role === null && c.members.some((m) => m.subject === me && m.role === 'lead');
+  return c.members.some((m) => m.subject === me && m.role === 'lead');
+}
+
+/**
+ * The visible confirmation of a done action, also a live region. It stays
+ * in the DOM so screen readers hear the change, but takes no room while
+ * empty.
+ */
+export function Announce({ text }: { text: string }) {
+  return (
+    <p role="status" className={text ? 'text-body-medium text-primary break-words' : 'sr-only'} data-announce>
+      {text}
+    </p>
+  );
 }
 
 /**
@@ -63,14 +77,18 @@ export function GroupMissing({ loaded }: { loaded: boolean }) {
   );
 }
 
-type Asking = { kind: 'remove'; subject: string; name: string } | { kind: 'leave' } | null;
+type Asking =
+  | { kind: 'remove' | 'transfer'; subject: string; name: string }
+  | { kind: 'leave' }
+  | null;
 
 /**
  * Information on a group: name, description and members, with the lead
- * marked. In a plain group the lead changes name and description, adds
- * and removes members; everyone may leave. A role group says that its
- * members come and go with the role and offers none of this. Rights are
- * the server's to check; the page only leaves out what cannot work.
+ * marked. The lead changes name and description and hands the lead over
+ * to another member; in a plain group she also adds and removes members,
+ * and everyone may leave. A role group says that its members come and go
+ * with the role and offers no adding, removing or leaving. Rights are the
+ * server's to check; the page only leaves out what cannot work.
  */
 export function GroupInfo({ id }: { id: number }) {
   const { t, i18n } = useTranslation();
@@ -125,7 +143,8 @@ export function GroupInfo({ id }: { id: number }) {
     setBusy(true);
     setError(null);
     const subject = asking.kind === 'leave' ? (me ?? '') : asking.subject;
-    const failed = await store.removeMember(id, subject);
+    const failed =
+      asking.kind === 'transfer' ? await store.transferLead(id, subject) : await store.removeMember(id, subject);
     setBusy(false);
     if (asking.kind === 'leave' && failed === null) {
       navigate('/');
@@ -134,7 +153,32 @@ export function GroupInfo({ id }: { id: number }) {
     setAsking(null);
     if (failed !== null) setError(failed);
     else if (asking.kind === 'remove') setAnnounce(t('groupInfo.removed', { name: asking.name }));
+    else if (asking.kind === 'transfer') {
+      setEditing(false);
+      setAnnounce(t('groupInfo.transferred', { name: asking.name }));
+    }
   };
+
+  const ask = (next: Asking) => {
+    setError(null);
+    setAnnounce('');
+    setAsking(next);
+  };
+
+  const dialog =
+    asking?.kind === 'remove'
+      ? {
+          title: t('groupInfo.removeTitle', { name: asking.name }),
+          text: t('groupInfo.removeText', { name: asking.name }),
+          confirm: t('groupInfo.remove'),
+        }
+      : asking?.kind === 'transfer'
+        ? {
+            title: t('groupInfo.transferTitle', { name: asking.name }),
+            text: t('groupInfo.transferText', { name: asking.name }),
+            confirm: t('groupInfo.transferConfirm'),
+          }
+        : { title: t('groupInfo.leaveTitle'), text: leaveText, confirm: t('groupInfo.leaveConfirm') };
 
   return (
     <section aria-labelledby="group-info-title" className="flex min-h-0 flex-1 flex-col" data-group-info={id}>
@@ -147,9 +191,7 @@ export function GroupInfo({ id }: { id: number }) {
         </h2>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-        <p role="status" className="sr-only" data-announce>
-          {announce}
-        </p>
+        <Announce text={announce} />
         {error && (
           <p role="alert" className="text-error text-body-medium" data-group-info-error>
             {t(infoErrorKey(error))}
@@ -200,7 +242,7 @@ export function GroupInfo({ id }: { id: number }) {
           <h3 id="group-members-title" ref={membersHeading} tabIndex={-1} className="text-title-medium outline-none">
             {t('groupInfo.members', { count: members.length })}
           </h3>
-          {lead && (
+          {lead && plain && (
             <Button asChild variant="ghost" className="self-start">
               <Link to={`/c/${id}/info/neu`} data-add-members>
                 <UserPlus aria-hidden="true" />
@@ -220,17 +262,25 @@ export function GroupInfo({ id }: { id: number }) {
                   </span>
                 )}
                 {lead && !m.self && (
-                  <Button
-                    variant="ghost"
-                    className="shrink-0"
-                    aria-label={t('groupInfo.removeNamed', { name: m.label })}
-                    onClick={() => {
-                      setError(null);
-                      setAsking({ kind: 'remove', subject: m.subject, name: m.label });
-                    }}
-                  >
-                    {t('groupInfo.remove')}
-                  </Button>
+                  <div className="shrink-0">
+                    <Menu
+                      label={t('groupInfo.memberActions', { name: m.label })}
+                      items={[
+                        {
+                          label: t('groupInfo.transfer'),
+                          onSelect: () => ask({ kind: 'transfer', subject: m.subject, name: m.label }),
+                        },
+                        ...(plain
+                          ? [
+                              {
+                                label: t('groupInfo.remove'),
+                                onSelect: () => ask({ kind: 'remove', subject: m.subject, name: m.label }),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </div>
                 )}
               </li>
             ))}
@@ -241,10 +291,7 @@ export function GroupInfo({ id }: { id: number }) {
             <Button
               variant="ghost"
               className="text-error hover:bg-error/8"
-              onClick={() => {
-                setError(null);
-                setAsking({ kind: 'leave' });
-              }}
+              onClick={() => ask({ kind: 'leave' })}
             >
               <LogOut aria-hidden="true" />
               {t('groupInfo.leave')}
@@ -254,11 +301,9 @@ export function GroupInfo({ id }: { id: number }) {
       </div>
       <ConfirmDialog
         open={asking !== null}
-        title={
-          asking?.kind === 'remove' ? t('groupInfo.removeTitle', { name: asking.name }) : t('groupInfo.leaveTitle')
-        }
-        text={asking?.kind === 'remove' ? t('groupInfo.removeText', { name: asking.name }) : leaveText}
-        confirm={asking?.kind === 'remove' ? t('groupInfo.remove') : t('groupInfo.leaveConfirm')}
+        title={dialog.title}
+        text={dialog.text}
+        confirm={dialog.confirm}
         cancel={t('groupInfo.cancel')}
         busy={busy}
         onConfirm={() => void confirm()}
@@ -269,7 +314,7 @@ export function GroupInfo({ id }: { id: number }) {
   );
 }
 
-/** Name and description of a plain group in place, for its lead. */
+/** Name and description of a group in place, for its lead. */
 function GroupEdit({
   conv,
   onDone,
