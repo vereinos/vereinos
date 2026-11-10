@@ -1136,7 +1136,7 @@
       "modules": "Which modules run, with memory and computing time.",
       "erasures": "Erasures across the core and the modules: what is still open and what happened.",
       "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
-      "export": "Download the member list, roles, role assignments and club events as XLSX, CSV, JSON or iCalendar, with as few columns as possible.",
+      "export": "Download the member list, roles, club events and lists of modules as XLSX, CSV, JSON or iCalendar, with as few columns as possible.",
       "import": "Take over a member list from a CSV or Excel file (XLSX), with preview and list of errors."
     },
     "club": {

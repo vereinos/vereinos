@@ -11,7 +11,10 @@ import (
 
 // The kinds of provides.exports in module.json, served by
 // GET /vos/club-export/{kind} (vos-club-export.v1, sdk/pflicht-endpunkte.md).
-const kindHives = "hives"
+const (
+	kindHives    = "hives"
+	kindMedicine = "medicine_records"
+)
 
 // clubExportRows is the most rows of a page; clubExportBytes is about the
 // most bytes of its rows, well below the 4 MiB of the contract, as long
@@ -30,13 +33,15 @@ type clubExportJSON struct {
 	Next     *string `json:"next"`
 }
 
-// clubExport answers a page of the hive list of the account behind
-// subject for the export wizard of the core: exactly the hives it sees in
-// the surface, its own apiaries and, while the directory is fresh, those
-// shared with it.
+// clubExport answers a page of an export kind of the account behind
+// subject for the export wizard of the core. The hive list holds exactly
+// the hives it sees in the surface, its own apiaries and, while the
+// directory is fresh, those shared with it. The medicine record is its
+// own as keeper, without shares, with the names of the directory while it
+// is fresh.
 func (s *server) clubExport(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("kind")
-	if kind != kindHives {
+	if kind != kindHives && kind != kindMedicine {
 		vosError(w, http.StatusNotFound, "not_found")
 		return
 	}
@@ -54,8 +59,19 @@ func (s *server) clubExport(w http.ResponseWriter, r *http.Request) {
 	if len(cursors) == 1 {
 		cursor = cursors[0]
 	}
-	_, fresh := s.Directory.Current(r.Context())
-	page, err := s.Store.HiveExport(r.Context(), store.Actor{Sub: sub, Shares: fresh}, strings.Split(cols[0], ","), cursor, clubExportRows)
+	snap, fresh := s.Directory.Current(r.Context())
+	columns := strings.Split(cols[0], ",")
+	var page store.ExportPage
+	var err error
+	if kind == kindHives {
+		page, err = s.Store.HiveExport(r.Context(), store.Actor{Sub: sub, Shares: fresh}, columns, cursor, clubExportRows)
+	} else {
+		name := func(string) (string, bool) { return "", false }
+		if fresh {
+			name = snap.Name
+		}
+		page, err = s.Store.MedicineExport(r.Context(), store.Actor{Sub: sub}, columns, cursor, clubExportRows, name)
+	}
 	if errors.Is(err, store.ErrInvalidColumns) || errors.Is(err, store.ErrInvalidCursor) {
 		vosError(w, http.StatusBadRequest, "invalid")
 		return

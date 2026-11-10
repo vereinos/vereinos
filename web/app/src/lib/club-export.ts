@@ -51,7 +51,10 @@ export interface KindSpec {
   };
 }
 
-/** One of them opens the wizard. */
+/**
+ * One of them opens the wizard without asking the core. A right of a
+ * module may open it too: then GET /kinds says so (wizardAccess).
+ */
 export const EXPORT_RIGHTS = [RIGHT_MEMBERS_READ, RIGHT_ROLES_READ] as const;
 
 export const STATUSES = ['active', 'left', 'all'] as const;
@@ -121,6 +124,16 @@ export async function getKinds(signal?: AbortSignal): Promise<KindSpec[]> {
   const body = await apiCall('GET', `${BASE}/kinds`, undefined, signal);
   if (!isRecord(body) || !Array.isArray(body.kinds)) throw new ApiError(200, 'invalid_response');
   return body.kinds.map(toKindSpec).filter((k): k is KindSpec => k !== null);
+}
+
+/**
+ * Whether the account may open the wizard: it holds every right of a kind
+ * with rights, also of a kind of an active module ("wizard" of GET /kinds).
+ */
+export async function wizardAccess(signal?: AbortSignal): Promise<boolean> {
+  const body = await apiCall('GET', `${BASE}/kinds`, undefined, signal);
+  if (!isRecord(body) || typeof body.wizard !== 'boolean') throw new ApiError(200, 'invalid_response');
+  return body.wizard;
 }
 
 /** The language of the texts: the core has German and English, the others read English. */

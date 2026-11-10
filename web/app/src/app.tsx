@@ -3,13 +3,14 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '@/components/app-shell';
 import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
+import { RequireExport } from '@/components/export-access';
 import { RequireRight } from '@/components/require-right';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
-import { EXPORT_PATH, EXPORT_RIGHTS } from '@/lib/club-export';
+import { EXPORT_PATH } from '@/lib/club-export';
 import { IMPORT_PATH } from '@/lib/club-import';
 import { MY_DATA_PATH, RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
@@ -141,8 +142,8 @@ export function App() {
               <Route path={`${INBOX_PATH}/:id`} element={<InboxPage />} />
               <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
               <Route path={NOTIFICATION_SETTINGS_PATH} element={<NotificationSettingsPage />} />
-              {/* Administration: each route with its right; the APIs check again. */}
-              <Route element={<RequireRight anyOf={ADMIN_RIGHTS} />}>
+              {/* Administration: each route with its right; the APIs check again. A module right of an export kind opens overview and export only. */}
+              <Route element={<RequireExport orAnyOf={ADMIN_RIGHTS} />}>
                 <Route path={ADMIN_PATH} element={<AdminHomePage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ]} />}>
@@ -150,7 +151,7 @@ export function App() {
                 <Route path={`${MEMBERS_PATH}/neu`} element={<MemberNewPage />} />
                 <Route path={`${MEMBERS_PATH}/:id`} element={<MemberEditPage />} />
               </Route>
-              <Route element={<RequireRight anyOf={EXPORT_RIGHTS} />}>
+              <Route element={<RequireExport />}>
                 <Route path={EXPORT_PATH} element={<AdminExportPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_WRITE]} />}>

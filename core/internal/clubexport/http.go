@@ -29,8 +29,9 @@ var (
 
 // Handler serves the API under Prefix. A download and its check need every
 // right of their kind and a freshly confirmed session (403
-// reauth_required); the list of kinds a session; the wizard state needs
-// one of WizardRights. The kinds of modules are under Prefix/<module>.<kind>.
+// reauth_required); the list of kinds a session; the wizard state every
+// right of at least one kind with rights (wizardKinds). The kinds of
+// modules are under Prefix/<module>.<kind>.
 // No answer is cached.
 type Handler struct {
 	s     *Service
@@ -67,9 +68,9 @@ func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Han
 	h.mux.HandleFunc("GET "+Prefix+"/{key}", h.module(h.download))
 	h.mux.HandleFunc("GET "+Prefix+"/{key}/check", h.module(h.check))
 	h.mux.HandleFunc("GET "+Prefix+"/kinds", h.kinds)
-	h.mux.HandleFunc("GET "+Prefix+"/wizard", h.anyRight(h.wizard))
-	h.mux.HandleFunc("PUT "+Prefix+"/wizard", h.anyRight(h.saveWizard))
-	h.mux.HandleFunc("DELETE "+Prefix+"/wizard", h.anyRight(h.deleteWizard))
+	h.mux.HandleFunc("GET "+Prefix+"/wizard", h.wizardAccess(h.wizard))
+	h.mux.HandleFunc("PUT "+Prefix+"/wizard", h.wizardAccess(h.saveWizard))
+	h.mux.HandleFunc("DELETE "+Prefix+"/wizard", h.wizardAccess(h.deleteWizard))
 	return h, nil
 }
 
@@ -164,20 +165,19 @@ type moduleKindJSON struct {
 	Personal    []string                     `json:"personal"`
 }
 
-// kinds lists the kinds the account may download: those of the core in
-// the order of Kinds, then those of the active modules (Service.moduleKinds).
-// It needs no fresh session: it holds no data.
-func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.id.Identify(r); err != nil {
-		h.fail(w, r, err)
-		return
+// allowedKinds returns the principal of r and the kinds it may download:
+// those of the core in the order of Kinds, then those of the active
+// modules (Service.moduleKinds); a module kind without upstream does not
+// count. wizard tells whether one of them has rights, which opens the
+// wizard: the club events alone, which need no right, do not.
+func (h *Handler) allowedKinds(r *http.Request) (p access.Principal, kinds []Kind, wizard bool, err error) {
+	if p, err = h.id.Identify(r); err != nil {
+		return access.Principal{}, nil, false, err
 	}
 	mods, err := h.s.moduleKinds(r.Context())
 	if err != nil {
-		h.fail(w, r, err)
-		return
+		return access.Principal{}, nil, false, err
 	}
-	out := []any{}
 	for _, k := range append(slices.Clone(Kinds), mods...) {
 		if k.Module != "" && k.upstream == "" {
 			continue
@@ -186,9 +186,25 @@ func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
 			if errors.Is(err, access.ErrForbidden) {
 				continue
 			}
-			h.fail(w, r, err)
-			return
+			return access.Principal{}, nil, false, err
 		}
+		kinds = append(kinds, k)
+		wizard = wizard || len(k.Rights) > 0
+	}
+	return p, kinds, wizard, nil
+}
+
+// kinds lists the kinds the account may download (allowedKinds) and
+// whether it may open the wizard. It needs no fresh session: it holds no
+// data.
+func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
+	_, kinds, wizard, err := h.allowedKinds(r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := []any{}
+	for _, k := range kinds {
 		kj := kindJSON{Key: k.Key, Path: k.Path, Columns: k.Columns, Preselected: k.Preselected, Formats: k.Formats, Status: k.Status, Lang: k.Lang}
 		if k.Module == "" {
 			out = append(out, kj)
@@ -206,24 +222,23 @@ func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, mk)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"kinds": out})
+	writeJSON(w, http.StatusOK, map[string]any{"kinds": out, "wizard": wizard})
 }
 
-// anyRight runs next for a principal with one of WizardRights.
-func (h *Handler) anyRight(next action) http.HandlerFunc {
+// wizardAccess runs next for a principal that may open the wizard
+// (allowedKinds): every right of a kind of the core with rights or of a
+// kind of an active module, so also an account with a module right only.
+func (h *Handler) wizardAccess(next action) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var err error
-		for _, right := range WizardRights {
-			var p access.Principal
-			if p, err = h.authz.Authorize(r, right); err == nil {
-				next(w, r, p)
-				return
-			}
-			if !errors.Is(err, access.ErrForbidden) {
-				break
-			}
+		p, _, wizard, err := h.allowedKinds(r)
+		if err == nil && !wizard {
+			err = access.ErrForbidden
 		}
-		h.fail(w, r, err)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		next(w, r, p)
 	}
 }
 
