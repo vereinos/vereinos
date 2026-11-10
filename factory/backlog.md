@@ -262,6 +262,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Chat Teil 3c: Suche mit SQLite FTS5 in den eigenen Gesprächen (job chat-suche-a6a5)
 Kleinkram Chat-Suche: Hinweis bei gelöschter Fundstelle nach Sprung; Pfeil hoch im Suchfeld; Hervorhebung nach 2,5 s
 - [x] Chat Teil 3d: Gruppen aus Rollen und Abgleich bei Austritt bzw. Sperre (job chat-gruppen-rollen-60c8)
+- [ ] Chat: Später aus chat-lange-streams-e830 – Anwesenheit an die Aktivität des Geräts koppeln statt an den offenen Stream (verschwundenes Gerät gilt heute bis ~15–20 min als anwesend, keine Benachrichtigung); Jitter im Backoff der Oberfläche; Streams einer Sitzung gezielt beenden; Streams gesperrter/ausgetretener Mitglieder im Abgleich beenden
 Chat Teil 3d-ii: Oberfläche für Rollengruppen; Testkern (vos-testcore) mit /api/v1/module/roles; Auskunft /vos/export mit group_role; memberdir/roledir gemeinsamen Auth-/ETag-Code zusammenlegen
 - [ ] Chat: Einstellungen für Admins (Löschfrist, kürzere Frist je Gruppe, Kontingente)
 - [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
