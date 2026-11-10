@@ -7,8 +7,10 @@ import { ADMIN_DESTINATIONS, MEMBER_DESTINATIONS, type Destination } from './des
 import { navIndicatorClass, navItemClass } from './nav-styles';
 
 /** The destinations grants allow; while they are not known only those for everyone. */
-export function allowedDestinations(list: Destination[], grants: GrantsState): Destination[] {
-  return list.filter((d) => !d.anyOf || (grants.state === 'ready' && hasAnyRight(grants.grants, d.anyOf)));
+export function allowedDestinations(list: Destination[], grants: GrantsState, exportAccess = false): Destination[] {
+  return list.filter((d) =>
+    d.exportAccess ? exportAccess : !d.anyOf || (grants.state === 'ready' && hasAnyRight(grants.grants, d.anyOf)),
+  );
 }
 
 /**

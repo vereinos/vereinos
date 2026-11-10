@@ -33,27 +33,27 @@ const MaxExportCell = 4096
 // MaxCursor is the most characters of a cursor of vos-club-export.v1.
 const MaxCursor = 256
 
-// ErrInvalidCursor means a cursor HiveExport did not hand out, or one
-// whose hive the actor no longer reaches.
+// ErrInvalidCursor means a cursor the export did not hand out, or, for the
+// hive list, one whose hive the actor no longer reaches.
 var ErrInvalidCursor = errors.New("store: invalid cursor")
 
 // ErrInvalidColumns means columns are empty, unknown or doubled.
 var ErrInvalidColumns = errors.New("store: invalid export columns")
 
-// HiveExportRow is one row of the hive list.
-type HiveExportRow struct {
+// ExportRow is one row of an export kind.
+type ExportRow struct {
 	// Cells are the values of the columns asked for, in their order:
-	// strings, and nil for an installation date that is not set.
+	// strings, numbers, booleans and nil.
 	Cells []any
 	// Cursor is the opaque position right after this row.
 	Cursor string
 }
 
-// HiveExportPage is a page of the hive list.
-type HiveExportPage struct {
-	// Total is the number of rows of the whole list.
+// ExportPage is a page of an export kind.
+type ExportPage struct {
+	// Total is the number of rows of the whole export.
 	Total int
-	Rows  []HiveExportRow
+	Rows  []ExportRow
 	// More tells whether rows follow the last one.
 	More bool
 }
@@ -67,19 +67,19 @@ const hiveExportFrom = ` FROM hives h JOIN apiaries a ON a.id = h.apiary_id JOIN
 // cursor ("" for the first page): the hives of the apiaries it reaches,
 // without the ARCHIVED ones, by apiary and hive name, with the columns
 // asked for. Only those columns are read.
-func (s *Store) HiveExport(ctx context.Context, actor Actor, columns []string, cursor string, limit int) (HiveExportPage, error) {
-	if err := checkExportColumns(columns); err != nil {
-		return HiveExportPage{}, err
+func (s *Store) HiveExport(ctx context.Context, actor Actor, columns []string, cursor string, limit int) (ExportPage, error) {
+	if err := checkExportColumns(columns, HiveExportColumns); err != nil {
+		return ExportPage{}, err
 	}
 	if limit < 1 {
-		return HiveExportPage{}, fmt.Errorf("store: hive export: limit %d", limit)
+		return ExportPage{}, fmt.Errorf("store: hive export: limit %d", limit)
 	}
 	args := actor.args(sql.Named("limit", limit+1))
 	where := ""
 	if cursor != "" {
 		key, err := s.exportKey(ctx, actor, cursor)
 		if err != nil {
-			return HiveExportPage{}, err
+			return ExportPage{}, err
 		}
 		where = ` AND (a.name, a.id, h.name, h.id) > (:an, :ai, :hn, :hi)`
 		args = append(args, sql.Named("an", key[0]), sql.Named("ai", key[1]), sql.Named("hn", key[2]), sql.Named("hi", key[3]))
@@ -91,10 +91,10 @@ func (s *Store) HiveExport(ctx context.Context, actor Actor, columns []string, c
 	}
 	rows, err := s.db.QueryContext(ctx, accessCTE+sel.String()+hiveExportFrom+where+` ORDER BY a.name, a.id, h.name, h.id LIMIT :limit`, args...)
 	if err != nil {
-		return HiveExportPage{}, fmt.Errorf("store: hive export: %w", err)
+		return ExportPage{}, fmt.Errorf("store: hive export: %w", err)
 	}
 	defer rows.Close()
-	page := HiveExportPage{Rows: []HiveExportRow{}}
+	page := ExportPage{Rows: []ExportRow{}}
 	for rows.Next() {
 		var key [4]string
 		values := make([]sql.NullString, len(columns))
@@ -103,38 +103,40 @@ func (s *Store) HiveExport(ctx context.Context, actor Actor, columns []string, c
 			dest = append(dest, &values[i])
 		}
 		if err := rows.Scan(dest...); err != nil {
-			return HiveExportPage{}, fmt.Errorf("store: hive export: %w", err)
+			return ExportPage{}, fmt.Errorf("store: hive export: %w", err)
 		}
 		if len(page.Rows) == limit {
 			page.More = true
 			break
 		}
-		row := HiveExportRow{Cells: make([]any, len(columns)), Cursor: encodeCursor(key)}
+		row := ExportRow{Cells: make([]any, len(columns)), Cursor: encodeCursor(key)}
 		for i, c := range columns {
 			if row.Cells[i], err = s.exportCell(c, values[i]); err != nil {
-				return HiveExportPage{}, err
+				return ExportPage{}, err
 			}
 		}
 		page.Rows = append(page.Rows, row)
 	}
 	if err := rows.Err(); err != nil {
-		return HiveExportPage{}, fmt.Errorf("store: hive export: %w", err)
+		return ExportPage{}, fmt.Errorf("store: hive export: %w", err)
 	}
 	// Past the last row there is no row to carry the total.
 	if len(page.Rows) == 0 && cursor != "" {
 		if err := s.db.QueryRowContext(ctx, accessCTE+`SELECT COUNT(*)`+hiveExportFrom, actor.args()...).Scan(&page.Total); err != nil {
-			return HiveExportPage{}, fmt.Errorf("store: hive export: count: %w", err)
+			return ExportPage{}, fmt.Errorf("store: hive export: count: %w", err)
 		}
 	}
 	return page, nil
 }
 
-func checkExportColumns(columns []string) error {
+// checkExportColumns returns ErrInvalidColumns if columns are empty, hold
+// one that is not in known or one twice.
+func checkExportColumns(columns, known []string) error {
 	if len(columns) == 0 {
 		return ErrInvalidColumns
 	}
 	for i, c := range columns {
-		if _, ok := hiveExportExprs[c]; !ok || slices.Contains(columns[:i], c) {
+		if !slices.Contains(known, c) || slices.Contains(columns[:i], c) {
 			return ErrInvalidColumns
 		}
 	}
