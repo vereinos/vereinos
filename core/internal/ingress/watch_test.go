@@ -387,7 +387,8 @@ func TestStreamLimits(t *testing.T) {
 		{"in all", 5, 2, "bbb-bbbbbbbb", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := newProxy(t, mods, Options{MaxStreamsPerModule: tc.perModule, MaxStreams: tc.total})
+			logs := &logBuffer{}
+			p := newProxy(t, mods, Options{MaxStreamsPerModule: tc.perModule, MaxStreams: tc.total, Logger: logs.logger()})
 			_, base := liveCore(t, p, 5*time.Second)
 			_, end := openStream(t, base, "aaa-aaaaaaaa")
 			if resp, _ := openStream(t, base, "aaa-aaaaaaaa"); resp.StatusCode != http.StatusOK {
@@ -397,6 +398,7 @@ func TestStreamLimits(t *testing.T) {
 			if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") != "5" {
 				t.Fatalf("third stream: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
 			}
+			wantRefusalLine(t, logs, reasonStreamLimit)
 			if tc.wantThird != "" {
 				if resp, _ := openStream(t, base, tc.wantThird); resp.StatusCode != http.StatusOK {
 					t.Fatalf("stream of another module: %d", resp.StatusCode)
@@ -459,7 +461,8 @@ func TestActiveLimits(t *testing.T) {
 		{"in all", 5, 2, "bbb-bbbbbbbb", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := newProxy(t, mods, Options{MaxActivePerModule: tc.perModule, MaxActive: tc.total})
+			logs := &logBuffer{}
+			p := newProxy(t, mods, Options{MaxActivePerModule: tc.perModule, MaxActive: tc.total, Logger: logs.logger()})
 			a := p.routes().module("aaa-aaaaaaaa")
 			if a.tr.MaxConnsPerHost != tc.perModule {
 				t.Fatalf("MaxConnsPerHost %d, want %d", a.tr.MaxConnsPerHost, tc.perModule)
@@ -474,6 +477,7 @@ func TestActiveLimits(t *testing.T) {
 			if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") != "5" || !bytes.Contains(body, []byte(pageBusy.TitleDe)) {
 				t.Fatalf("third request: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
 			}
+			wantRefusalLine(t, logs, reasonActiveLimit)
 			if tc.wantThird != "" {
 				if resp, _ := open(t, base, tc.wantThird); resp.StatusCode != http.StatusOK {
 					t.Fatalf("request to another module: %d", resp.StatusCode)

@@ -15,20 +15,17 @@ package memberdir
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/moduledir"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -37,13 +34,7 @@ const Path = "/api/v1/module/members"
 
 // Clients authenticates modules with the secret of their OIDC client and
 // computes their pairwise subjects (oidc.Provider).
-type Clients interface {
-	// VerifyClient returns oidc.ErrInvalidClient (possibly wrapped) for an
-	// unknown client, a wrong secret or, over the back channel, the client
-	// of another module.
-	VerifyClient(ctx context.Context, id, secret string) (oidc.Client, error)
-	Subject(clientID, accountID string) string
-}
+type Clients = moduledir.Clients
 
 // Options configures New.
 type Options struct {
@@ -85,73 +76,21 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path != Path {
-		writeError(w, http.StatusNotFound, "not_found")
+		moduledir.WriteError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	mod, ok := oidc.ModuleFrom(ctx)
+	c, ok := moduledir.Authorize(w, r, h.clients, h.log, "memberdir", manifest.MembersRead)
 	if !ok {
-		h.log.WarnContext(ctx, "memberdir: refused", "reason", "not_backchannel")
-		writeError(w, http.StatusNotFound, "not_found")
-		return
-	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		h.log.WarnContext(ctx, "memberdir: refused", "module", mod, "reason", "method")
-		w.Header().Set("Allow", "GET, HEAD")
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
-		return
-	}
-	id, secret, ok := oidc.BasicCredentials(r)
-	var c oidc.Client
-	err := oidc.ErrInvalidClient
-	if ok {
-		c, err = h.clients.VerifyClient(ctx, id, secret)
-	}
-	if err != nil {
-		if !errors.Is(err, oidc.ErrInvalidClient) {
-			h.log.ErrorContext(ctx, "memberdir: client check failed", "module", mod, "err", err)
-			writeError(w, http.StatusInternalServerError, "internal")
-			return
-		}
-		h.log.WarnContext(ctx, "memberdir: refused", "module", mod, "client", clientForLog(id), "reason", "invalid_client")
-		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
-		writeError(w, http.StatusUnauthorized, "invalid_client")
-		return
-	}
-	if c.Manifest == nil || !slices.Contains(c.Manifest.Permissions, manifest.MembersRead) {
-		h.log.WarnContext(ctx, "memberdir: refused", "module", c.ID, "reason", "no_permission")
-		writeError(w, http.StatusForbidden, "forbidden")
-		return
-	}
-	// A later parameter such as "since" must not be ignored silently by
-	// an older core.
-	if r.URL.RawQuery != "" || r.URL.ForceQuery {
-		h.log.WarnContext(ctx, "memberdir: refused", "module", c.ID, "reason", "query")
-		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	body, n, err := h.list(ctx, c.ID)
 	if err != nil {
 		h.log.ErrorContext(ctx, "memberdir: list failed", "module", c.ID, "err", err)
-		writeError(w, http.StatusInternalServerError, "internal")
+		moduledir.WriteError(w, http.StatusInternalServerError, "internal")
 		return
 	}
-	sum := sha256.Sum256(body)
-	etag := `"` + base64.RawURLEncoding.EncodeToString(sum[:16]) + `"`
-	hdr := w.Header()
-	hdr.Set("Cache-Control", "private, no-cache")
-	hdr.Set("ETag", etag)
-	if noneMatch(r.Header.Get("If-None-Match"), etag) {
-		h.log.DebugContext(ctx, "memberdir: served", "module", c.ID, "count", n, "status", http.StatusNotModified)
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	hdr.Set("Content-Type", "application/json")
-	hdr.Set("Content-Length", strconv.Itoa(len(body)))
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(body)
-	}
-	h.log.DebugContext(ctx, "memberdir: served", "module", c.ID, "count", n, "status", http.StatusOK)
+	status := moduledir.WriteJSON(w, r, body)
+	h.log.DebugContext(ctx, "memberdir: served", "module", c.ID, "count", n, "status", status)
 }
 
 // list returns the directory for module as JSON, sorted by subject, so
@@ -180,34 +119,4 @@ func (h *handler) list(ctx context.Context, module string) ([]byte, int, error) 
 		return nil, 0, fmt.Errorf("memberdir: encode: %w", err)
 	}
 	return append(data, '\n'), len(d.Members), nil
-}
-
-// noneMatch reports whether the If-None-Match header lists etag or "*"
-// (weak comparison, RFC 9110 §13.1.2).
-func noneMatch(header, etag string) bool {
-	if header == "" {
-		return false
-	}
-	for _, t := range strings.Split(header, ",") {
-		t = strings.TrimSpace(t)
-		if t == "*" || strings.TrimPrefix(t, "W/") == etag {
-			return true
-		}
-	}
-	return false
-}
-
-// clientForLog returns the claimed client ID if it could be a module ID,
-// so the log never carries what someone typed.
-func clientForLog(id string) string {
-	if manifest.ValidID(id) {
-		return id
-	}
-	return "invalid"
-}
-
-func writeError(w http.ResponseWriter, status int, code string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
 }
