@@ -400,7 +400,7 @@ func TestReportRecordsLeaveOutRegisterOnly(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("records of the report = %v\nwant %v", got, want)
 	}
-	for _, id := range []string{"backups", "member_directory", "data_exports", "erasures"} {
+	for _, id := range []string{"backups", "member_directory", "role_directory", "data_exports", "erasures"} {
 		if strings.Contains(string(coreRecordsJSON), `"id": "`+id+`"`) {
 			t.Errorf("core/records.json holds %q", id)
 		}

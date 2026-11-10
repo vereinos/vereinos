@@ -1,7 +1,8 @@
 import { expect, test } from '../../src/check.ts';
 import { texts } from '../../src/i18n.ts';
 
-// The import wizard through its three steps up to the preview. The flow
+// The import wizard through its three steps up to the preview, with a
+// look at the first step for an XLSX file. The flow
 // neither imports (other flows count the members) nor stores the wizard
 // ("Later" would put a card on the desk of the other views); the preview
 // stores nothing. The core of the run has no AI set up, so the AI status
@@ -28,6 +29,16 @@ test('Import', async ({ page, vos }) => {
   await expect(page.getByRole('heading', { level: 1, name: t('clubImport.file.title') })).toBeVisible();
   await expect(page.getByRole('radio', { name: t('clubImport.sep.auto') })).toBeChecked();
   await vos.check('Datei');
+
+  // An XLSX file has no separator; the flow goes on with the CSV file.
+  await page.getByLabel(t('clubImport.file.label')).setInputFiles({
+    name: 'mitglieder.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from('PK\x03\x04'),
+  });
+  await expect(page.getByText(t('clubImport.file.chosen', { name: 'mitglieder.xlsx' }))).toBeVisible();
+  await expect(page.getByRole('radio', { name: t('clubImport.sep.auto') })).toHaveCount(0);
+  await vos.check('Datei XLSX');
 
   await page.getByLabel(t('clubImport.file.label')).setInputFiles({ name: 'mitglieder.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
   await page.getByRole('button', { name: t('clubImport.next'), exact: true }).click();

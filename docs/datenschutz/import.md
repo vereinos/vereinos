@@ -1,6 +1,6 @@
 # Verarbeitungsverzeichnis: Import der Mitgliederliste (Kern)
 
-**Zweck:** Vorstand und Verwaltung übernehmen eine bestehende Mitgliederliste aus einer CSV-Datei (Excel, LibreOffice, OpenJVerein, Export von VereinOS) in das [Mitgliederverzeichnis](mitgliederverzeichnis.md), statt jedes Mitglied einzeln anzulegen. Der Assistent kann seinen Stand für „Später“ merken, damit das Konto dort weitermacht. Bedienung und Regeln: [Import](../import.md).
+**Zweck:** Vorstand und Verwaltung übernehmen eine bestehende Mitgliederliste aus einer CSV- oder XLSX-Datei (Excel, LibreOffice, OpenJVerein, Export von VereinOS), im Browser oder mit `vos import members`, in das [Mitgliederverzeichnis](mitgliederverzeichnis.md), statt jedes Mitglied einzeln anzulegen. Der Assistent kann seinen Stand für „Später“ merken, damit das Konto dort weitermacht. Bedienung und Regeln: [Import](../import.md).
 
 **Betroffene:** die Personen in der Datei; für den Assistenten-Stand Personen mit einem Konto und dem Recht `core.members.write`.
 

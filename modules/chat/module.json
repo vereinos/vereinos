@@ -1,10 +1,10 @@
 {
   "id": "chat",
-  "version": "2026.11.1",
+  "version": "2026.11.2",
   "name": { "de": "Chat", "en": "Chat" },
   "image": "codeberg.org/oerm/vereinos-chat",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.members.read", "core.notifications.send", "core.counters.write"],
+  "permissions": ["core.members.read", "core.roles.read", "core.notifications.send", "core.counters.write"],
   "provides": {
     "notifications": [{ "kind": "message", "name": { "de": "Neue Nachrichten", "en": "New messages" } }],
     "counters": ["chat"]

@@ -495,6 +495,31 @@ var Core = &Doc{
 			ThirdCountryTransfers: []Transfer{},
 		},
 		{
+			ID:      "role_directory",
+			Storage: "memory",
+			Purpose: Text{
+				De: "Zusammenarbeit über die Module: Ein Modul mit der Berechtigung „Rollen und ihre Vergabe sehen“ kann seine Gruppen an Rollen binden (etwa eine Chat-Gruppe aller Trainer).",
+				En: "Working together through the modules: a module with the permission \"see roles and who holds them\" can bind its groups to roles (such as a chat group of all coaches).",
+			},
+			DataCategories: Text{
+				De: "Je Rolle, die der Verein angelegt hat, Kennung und Name sowie die pseudonymen Kennungen der aktiven Konten mit dieser Rolle beim Modul. Nicht: eingebaute Rollen (wer die Administration innehat), Rechte, Namen, Kennungen im Kern, Zeitpunkt der Vergabe.",
+				En: "Per role the club created, its identifier and name and the pseudonymous identifiers at the module of the active accounts holding it. Not: built-in roles (who administers), rights, names, identifiers in the core, time of assignment.",
+			},
+			DataSubjects: Text{De: "Personen mit einem aktiven Konto in VereinOS, die eine vom Verein angelegte Rolle haben.", En: "Persons with an active account in VereinOS who hold a role the club created."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Zusammenarbeit der Mitglieder über die Module des Vereins).", En: "Art. 6(1)(f) GDPR (members working together through the club's modules)."},
+			Retention: Text{
+				De: "Im Kern nicht gespeichert, bei jedem Abruf neu berechnet. Was ein Modul davon speichert, steht in seinem Beitrag.",
+				En: "Not stored in the core, computed anew on every call. What a module stores of it is in its part.",
+			},
+			RetentionDays: days(0),
+			Recipients: Text{
+				De: "Nur installierte Module mit der Berechtigung „Rollen und ihre Vergabe sehen“ (core.roles.read).",
+				En: "Only installed modules with the permission \"see roles and who holds them\" (core.roles.read).",
+			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
 			ID:      "data_exports",
 			Storage: "exports",
 			Purpose: Text{De: "Erfüllung des Auskunftsrechts der Person (Art. 15 DSGVO).", En: "Fulfilling the person's right of access (Art. 15 GDPR)."},

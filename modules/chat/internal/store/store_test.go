@@ -32,6 +32,28 @@ func signIn(t *testing.T, s *Store, subject string, now time.Time) {
 	}
 }
 
+// rawConversation creates a conversation of kind with SQL only, so it
+// works on a database that lacks later migrations; the first subject
+// leads a group. It returns the ID.
+func rawConversation(t *testing.T, s *Store, kind, name string, subjects ...string) int64 {
+	t.Helper()
+	ctx := context.Background()
+	var id int64
+	if err := s.w.QueryRowContext(ctx, `INSERT INTO conversations (kind, name, created_at) VALUES (?, ?, ?) RETURNING id`, kind, name, FormatTime(t0)).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for i, sub := range subjects {
+		role := RoleMember
+		if i == 0 && kind == KindGroup {
+			role = RoleLead
+		}
+		if _, err := s.w.ExecContext(ctx, `INSERT INTO members (conversation_id, subject, role, joined_at) VALUES (?, ?, ?, ?)`, id, sub, role, FormatTime(t0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
+}
+
 func TestMigrations(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -80,7 +102,7 @@ func TestMigrations(t *testing.T) {
 	if err := s.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
 		t.Fatal(err)
 	}
-	if again := schema(s); again != first || applied != 4 {
+	if again := schema(s); again != first || applied != 5 {
 		t.Fatalf("reopen changed the schema (%d migrations)", applied)
 	}
 	_ = s.Close()
@@ -101,7 +123,7 @@ func TestMigrations(t *testing.T) {
 }
 
 // TestUpgrade: a database from before the files (only 0001) gets 0002
-// to 0004 on the next start and keeps its content; old memberships are
+// to 0005 on the next start and keeps its content; old memberships are
 // not muted and were never notified.
 func TestUpgrade(t *testing.T) {
 	ctx := context.Background()
@@ -134,7 +156,7 @@ func TestUpgrade(t *testing.T) {
 		(SELECT COUNT(*) FROM conversations)`).Scan(&applied, &accounts, &conversations); err != nil {
 		t.Fatal(err)
 	}
-	if applied != 4 || accounts != 2 || conversations != 1 {
+	if applied != 5 || accounts != 2 || conversations != 1 {
 		t.Fatalf("after upgrade: %d migrations, %d accounts, %d conversations", applied, accounts, conversations)
 	}
 	// The new tables work with the old rows.

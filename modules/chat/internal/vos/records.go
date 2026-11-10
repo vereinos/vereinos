@@ -65,6 +65,10 @@ var (
 		De: "Konten des Vereins, die den Chat nutzen oder in ein Gespräch geholt werden",
 		En: "Accounts of the club that use the chat or are brought into a conversation",
 	}
+	roleHolders = Text{
+		De: "Aktive Konten des Vereins mit einer Rolle, die der Verein angelegt hat",
+		En: "Active accounts of the club holding a role the club created",
+	}
 	nobody = Text{
 		De: "Niemand; die Person selbst über /vos/export",
 		En: "Nobody; the person through /vos/export",
@@ -140,7 +144,7 @@ func Records(retention int) RecordsDoc {
 				RecipientCategories: []string{recipientInternal, recipientCore},
 				Categories:          Text{De: "Mitgliedschaften: Gespräch, Rolle, Beitritt, Lesezeiger, Stummschaltung, Zeit der letzten Benachrichtigung, pseudonyme Kennung", En: "Memberships: conversation, role, joining, read pointer, muting, time of the last notification, pseudonymous ID"},
 				RetentionDays:       days(retention),
-				Retention:           Text{De: "bis zum Austritt oder bis das Gespräch keine Nachrichten innerhalb der Frist mehr hat", En: "until leaving, or until the conversation has no message within the period"},
+				Retention:           Text{De: "bis zum Austritt oder Entfernen, auch durch den Abgleich mit dem Kern (Konto gesperrt, ausgetreten oder gelöscht, Rolle einer Rollengruppe verloren), oder bis das Gespräch keine Nachrichten innerhalb der Frist mehr hat", En: "until leaving or removal, also by the sync with the core (account locked, left or deleted, role of a role group lost), or until the conversation has no message within the period"},
 			},
 			{
 				ID: "accounts", Storage: "accounts", Purpose: coordination, Subjects: users, LegalBasis: membership, Recipients: nobody,
@@ -155,6 +159,24 @@ func Records(retention int) RecordsDoc {
 				Recipients:          Text{De: "Konten, die den Chat nutzen (Namen in Gesprächen und bei der Auswahl)", En: "Accounts that use the chat (names in conversations and when choosing)"},
 				RecipientCategories: []string{recipientInternal},
 				Categories:          Text{De: "Anzeigenamen aktiver Konten aus dem Mitgliederverzeichnis des Kerns, nur im Arbeitsspeicher (Server und Browser), um Namen zu zeigen und Gesprächspartner auszuwählen", En: "Display names of active accounts from the core's member directory, in memory only (server and browser), to show names and choose people to talk to"},
+				RetentionDays:       days(0),
+				Retention:           Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher, bei einer Löschung sofort verworfen", En: "never stored; at most 15 minutes in memory without a sync with the core, dropped at once on an erasure"},
+			},
+			{
+				ID: "conversations.role", Storage: "conversations", Subjects: roleHolders, LegalBasis: membership,
+				Purpose:             Text{De: "Gruppen an eine Rolle des Vereins binden: Mitglieder kommen und gehen mit der Rolle", En: "Binding groups to a role of the club: members come and go with the role"},
+				Recipients:          Text{De: "Mitglieder der Gruppe: Sie sehen die Rollenkennung und damit, dass die anderen Mitglieder die Rolle haben", En: "Members of the group: they see the role ID and so that the other members hold the role"},
+				RecipientCategories: []string{recipientInternal},
+				Categories:          Text{De: "Rollenbindung einer Gruppe: nur die Kennung der Rolle (Quelle: Rollenverzeichnis des Kerns), kein Rollenname, keine Inhaber; wer Mitglied einer Rollengruppe ist, hat die Rolle", En: "Role binding of a group: only the ID of the role (source: role directory of the core), no role name, no holders; whoever is a member of a role group holds the role"},
+				RetentionDays:       days(retention),
+				Retention:           Text{De: "mit der Gruppe; wird die Rolle im Kern gelöscht, beim nächsten Abgleich entfernt (die Gruppe bleibt als normale Gruppe)", En: "with the group; removed with the next sync once the role is deleted in the core (the group stays as a normal group)"},
+			},
+			{
+				ID: "roles", Storage: "memory", Subjects: roleHolders, LegalBasis: membership,
+				Purpose:             Text{De: "Mitglieder von Rollengruppen bestimmen und prüfen, wer eine Rollengruppe anlegen darf (Rollenverzeichnis des Kerns)", En: "Deciding the members of role groups and who may create a role group (role directory of the core)"},
+				Recipients:          Text{De: "Die Person selbst (ihre eigenen Rollen zur Auswahl); Mitglieder einer Rollengruppe (über die Mitgliedschaft)", En: "The person (their own roles to choose from); members of a role group (through the membership)"},
+				RecipientCategories: []string{recipientInternal},
+				Categories:          Text{De: "Rollen des Vereins (Kennung, Name, ohne admin) mit den pseudonymen Kennungen ihrer aktiven Inhaber aus dem Rollenverzeichnis des Kerns, nur im Arbeitsspeicher des Servers", En: "Roles of the club (ID, name, without admin) with the pseudonymous IDs of their active holders from the core's role directory, in the server's memory only"},
 				RetentionDays:       days(0),
 				Retention:           Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher, bei einer Löschung sofort verworfen", En: "never stored; at most 15 minutes in memory without a sync with the core, dropped at once on an erasure"},
 			},

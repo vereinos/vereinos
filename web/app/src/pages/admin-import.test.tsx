@@ -169,7 +169,9 @@ describe('import wizard', () => {
     expect(app.container.querySelector('[data-import-file]')?.getAttribute('role')).toBe('status');
     expect(app.container.querySelector('[data-import-file]')?.textContent).toBe('');
     expect(app.text()).toContain('speichert sie nicht');
-    expect(app.container.querySelector<HTMLInputElement>('input[type="file"]')?.accept).toBe('.csv,text/csv');
+    expect(app.container.querySelector<HTMLInputElement>('input[type="file"]')?.accept).toBe(
+      '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
     expect(app.container.querySelector<HTMLInputElement>('input[name="vos-import-sep"]:checked')?.value).toBe('auto');
     for (const label of ['Weiter', 'Später', 'Jetzt nicht']) expect(button(app.container, label)).toBeTruthy();
 
@@ -208,15 +210,37 @@ describe('import wizard', () => {
     expect(heading(app.container)).toBe('Spalten zuordnen');
   });
 
-  it('needs a CSV file', async () => {
+  it('takes an XLSX file without a separator', async () => {
+    const api = importApi({ step: 1, sep: ',', mapping: SUGGESTED });
+    stub(api);
+    const app = await renderApp({ path: IMPORT_PATH });
+    await flush();
+    expect(app.container.querySelectorAll('input[name="vos-import-sep"]')).toHaveLength(4);
+    const xlsx = new File(['PK\x03\x04'], 'mitglieder.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    await chooseFile(app.container, xlsx);
+    expect(app.container.querySelector('[data-import-file]')?.textContent).toBe('Gewählt: mitglieder.xlsx');
+    expect(app.container.querySelector('main input[type="file"]')?.getAttribute('aria-invalid')).toBeNull();
+    expect(app.container.querySelectorAll('input[name="vos-import-sep"]')).toHaveLength(0);
+    expect([...app.container.querySelectorAll('legend')].map((l) => l.textContent)).not.toContain('Trennzeichen');
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(heading(app.container)).toBe('Spalten zuordnen');
+    expect(api.state.previews).toEqual([{ sep: null, mapping: SUGGESTED, digest: null, file: 'mitglieder.xlsx' }]);
+
+    await click(button(app.container, 'Zurück'));
+    await chooseFile(app.container, csv());
+    expect(app.container.querySelectorAll('input[name="vos-import-sep"]')).toHaveLength(4);
+  });
+
+  it('needs a CSV or XLSX file', async () => {
     const api = importApi();
     stub(api);
     const app = await renderApp({ path: IMPORT_PATH });
     await flush();
     await click(button(app.container, 'Weiter'));
-    expect(app.text()).toContain('Wähle eine CSV-Datei.');
-    await chooseFile(app.container, new File(['x'], 'mitglieder.xlsx'));
-    expect(app.text()).toContain('Nur CSV-Dateien (.csv) lassen sich importieren.');
+    expect(app.text()).toContain('Wähle eine CSV- oder XLSX-Datei.');
+    await chooseFile(app.container, new File(['x'], 'mitglieder.ods'));
+    expect(app.text()).toContain('Nur CSV- und XLSX-Dateien (.csv, .xlsx) lassen sich importieren.');
     const input = app.container.querySelector('input[type="file"]')!;
     expect(input.getAttribute('aria-invalid')).toBe('true');
     await click(button(app.container, 'Weiter'));
@@ -319,6 +343,11 @@ describe('import wizard', () => {
     await click(button(app.container, 'Weiter'));
     await flush();
     expect(message(app.container)).toBe('Die Datei hat mehr als 5000 Zeilen. Teile sie auf mehrere Dateien auf.');
+    api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: 'invalid_xlsx' }, 422);
+    stub(api);
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(message(app.container)).toContain('Die Datei lässt sich nicht als XLSX lesen.');
   });
 
   it('"Later" stores separator and mapping without the file; "Continue" asks for the file again and keeps the mapping', async () => {

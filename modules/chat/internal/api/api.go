@@ -33,6 +33,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/notify"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/roles"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	subj "codeberg.org/oerm/vereinos/modules/chat/internal/subject"
 )
@@ -65,11 +66,18 @@ type Directory interface {
 	Check(ctx context.Context, subjects []string) (found, available bool)
 }
 
+// Roles is the role directory of the core (*roles.Directory).
+type Roles interface {
+	Of(ctx context.Context, subject string) ([]roles.Role, bool)
+	Lookup(ctx context.Context, id, subject string) (r roles.Role, found, available bool)
+}
+
 // Options of the API; zero values take the defaults.
 type Options struct {
 	ModuleURL string    // the only Origin allowed to write
 	CoreURL   string    // public address of the core, for the top bar (GET /me)
 	Directory Directory // nil: no directory, only accounts that signed in can be added
+	Roles     Roles     // nil: no role groups (roles_unavailable)
 	Now       func() time.Time
 	Rate      float64 // writes per second and subject, default 10
 	Burst     int     // default 30
@@ -127,6 +135,7 @@ type handler func(w http.ResponseWriter, r *http.Request, subject string)
 func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/me", a.read(a.me))
 	mux.Handle("GET /api/v1/people", a.read(a.people))
+	mux.Handle("GET /api/v1/roles", a.read(a.roles))
 	mux.Handle("GET /api/v1/conversations", a.read(a.conversations))
 	mux.Handle("POST /api/v1/conversations/direct", a.write(a.createDirect))
 	mux.Handle("POST /api/v1/conversations/groups", a.write(a.createGroup))
@@ -257,6 +266,8 @@ func storeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "not_a_group")
 	case errors.Is(err, store.ErrReplyTo):
 		writeError(w, http.StatusBadRequest, "invalid_reply_to")
+	case errors.Is(err, store.ErrRoleBound):
+		writeError(w, http.StatusConflict, "role_bound")
 	case errors.Is(err, store.ErrDeleted):
 		writeError(w, http.StatusConflict, "message_deleted")
 	case errors.Is(err, store.ErrQuota):
@@ -400,6 +411,7 @@ func (a *API) createGroup(w http.ResponseWriter, r *http.Request, subject string
 		Name        string   `json:"name"`
 		Description string   `json:"description"`
 		Members     []string `json:"members"`
+		Role        *string  `json:"role"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -410,6 +422,9 @@ func (a *API) createGroup(w http.ResponseWriter, r *http.Request, subject string
 		return
 	case !validText(in.Description, 0, MaxDescription, true):
 		writeError(w, http.StatusBadRequest, "invalid_description")
+		return
+	case in.Role != nil:
+		a.createRoleGroup(w, r, subject, in.Name, in.Description, *in.Role, in.Members)
 		return
 	case len(in.Members) > MaxMembers:
 		writeError(w, http.StatusBadRequest, "too_many_members")
