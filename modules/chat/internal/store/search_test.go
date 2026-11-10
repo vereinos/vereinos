@@ -74,10 +74,7 @@ func TestSearchBackfill(t *testing.T) {
 	}
 	signIn(t, s, "ada", t0)
 	signIn(t, s, "bob", t0)
-	g, err := s.CreateGroup(ctx, "ada", "Vorstand", "", []string{"bob"}, t0, KnownOnly)
-	if err != nil {
-		t.Fatal(err)
-	}
+	g := Conversation{ID: rawConversation(t, s, KindGroup, "Vorstand", "ada", "bob")}
 	kept, _, _ := s.PostMessage(ctx, "bob", g.ID, "Wann ist der Arbeitseinsatz am Bienenstand?", 0, t0)
 	gone, _, _ := s.PostMessage(ctx, "ada", g.ID, "Arbeitseinsatz fällt aus", 0, t0)
 	if _, _, _, err := s.DeleteMessage(ctx, "ada", gone.ID, t0); err != nil {
@@ -426,11 +423,7 @@ func fill(t *testing.T, s *Store, convs, n int) {
 	signIn(t, s, "ada", t0)
 	var ids []int64
 	for i := range convs {
-		g, err := s.CreateGroup(ctx, "ada", fmt.Sprintf("Gruppe %d", i), "", nil, t0, KnownOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, g.ID)
+		ids = append(ids, rawConversation(t, s, KindGroup, fmt.Sprintf("Gruppe %d", i), "ada"))
 	}
 	rng := rand.New(rand.NewPCG(1, 2))
 	// One transaction per message as with PostMessage, so the index grows

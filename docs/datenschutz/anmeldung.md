@@ -38,7 +38,7 @@
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse des Vereins an einer sicheren Verwaltung) und lit. c in Verbindung mit Art. 32 DSGVO (geeignete technische Maßnahmen).
 
-**Empfänger:** Module, die die Administration als OIDC-Client registriert hat, erhalten bei der Anmeldung einer Person an ihnen eine je Modul verschiedene pseudonyme Kennung, den Anzeigenamen und die eigenen Modul-Rechte des Kontos (siehe „Anmeldung an Modulen“). Konten, Sitzungen, Cookies, Faktoren, Konto- und Mitglieds-ID sehen Module nie. Module mit der Berechtigung `core.members.read` erhalten über den Rückweg zusätzlich für jedes aktive Konto ihre pseudonyme Kennung und den Anzeigenamen (siehe [Mitgliederverzeichnis](mitgliederverzeichnis.md)).
+**Empfänger:** Module, die die Administration als OIDC-Client registriert hat, erhalten bei der Anmeldung einer Person an ihnen eine je Modul verschiedene pseudonyme Kennung, den Anzeigenamen und die eigenen Modul-Rechte des Kontos (siehe „Anmeldung an Modulen“). Konten, Sitzungen, Cookies, Faktoren, Konto- und Mitglieds-ID sehen Module nie. Module mit der Berechtigung `core.members.read` erhalten über den Rückweg zusätzlich für jedes aktive Konto ihre pseudonyme Kennung und den Anzeigenamen (siehe [Mitgliederverzeichnis](mitgliederverzeichnis.md)). Module mit der Berechtigung `core.roles.read` erhalten die vom Verein angelegten Rollen mit den pseudonymen Kennungen ihrer aktiven Inhaber (siehe [Rollenverzeichnis](rollenverzeichnis.md)).
 
 **Schutz:**
 

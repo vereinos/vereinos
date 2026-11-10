@@ -89,6 +89,19 @@ func (d *Directory) People(ctx context.Context) (people []Person, ok bool) {
 	return append([]Person(nil), d.people...), true
 }
 
+// Snapshot returns the active accounts and the time of the fetch they
+// come from (the last answer 200 or 304); ok is false if the directory is
+// not available.
+func (d *Directory) Snapshot(ctx context.Context) (people []Person, at time.Time, ok bool) {
+	d.refresh(ctx, false)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.availableLocked() {
+		return nil, time.Time{}, false
+	}
+	return append([]Person(nil), d.people...), d.success, true
+}
+
 // Name returns the display name of subject. found is false if subject is
 // not in the directory, available false if the directory is not
 // available.

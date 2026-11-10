@@ -685,3 +685,102 @@ func TestCounters(t *testing.T) {
 		}
 	}
 }
+
+// TestRoleGroups: through the whole module a holder creates a role group
+// of all holders; the reconciliation brings a new holder in; an erasure
+// drops the cached roles, so the erased person does not come back; no
+// log line names a subject, a name or the role.
+func TestRoleGroups(t *testing.T) {
+	logs := captureLogs(t)
+	core := fakecore.New(t, issuer, "chat", secret)
+	const ada, bob, cem, role = "pairwise-ada-Qw3", "pairwise-bob-Zt8", "pairwise-cem-Rk2", "schwimmtrainer"
+	core.SetMembers(fakecore.Member{Sub: ada, Name: "Ada Lovelace"}, fakecore.Member{Sub: bob, Name: "Bob Geheimname"},
+		fakecore.Member{Sub: cem, Name: "Cem Unbekannt"})
+	core.SetRoles(fakecore.Role{ID: role, Name: "Schwimmtraining", Members: []string{ada, bob}})
+	cfg := config.Config{
+		ModuleID: "chat", ModuleURL: moduleURL, Issuer: issuer, ClientID: "chat", ClientSecret: secret,
+		CoreURL: core.URL(), DataDir: t.TempDir(), RetentionDays: 365,
+	}
+	a, err := newApp(context.Background(), cfg, options{client: core.Server.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	c := newClient(t, newServer(t, a.handler))
+	adaCk, _ := signIn(t, c, core, ada)
+	call := func(method, path string, body any) (int, string) {
+		t.Helper()
+		resp := c.do(method, path, body, []*http.Cookie{adaCk})
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode, strings.TrimSpace(string(raw))
+	}
+	if status, body := call("GET", "/api/v1/roles", nil); status != 200 || body != `{"roles":[{"id":"`+role+`","name":"Schwimmtraining","conversation":null}]}` {
+		t.Fatalf("/roles: %d %s", status, body)
+	}
+	status, body := call("POST", "/api/v1/conversations/groups", map[string]string{"name": "Alle Schwimmtrainer", "role": role})
+	var g struct {
+		ID      int64   `json:"id"`
+		Role    *string `json:"role"`
+		Members []struct {
+			Subject string `json:"subject"`
+		} `json:"members"`
+	}
+	if err := json.Unmarshal([]byte(body), &g); status != 201 || err != nil || g.Role == nil || *g.Role != role || len(g.Members) != 2 {
+		t.Fatalf("create: %d %s", status, body)
+	}
+	members := func() string {
+		t.Helper()
+		_, body := call("GET", "/api/v1/conversations", nil)
+		var list struct {
+			Conversations []struct {
+				Members []struct {
+					Subject string `json:"subject"`
+				} `json:"members"`
+			} `json:"conversations"`
+		}
+		if err := json.Unmarshal([]byte(body), &list); err != nil || len(list.Conversations) != 1 {
+			t.Fatalf("conversations %s", body)
+		}
+		var out []string
+		for _, m := range list.Conversations[0].Members {
+			out = append(out, m.Subject)
+		}
+		return strings.Join(out, ",")
+	}
+
+	// cem gets the role: the next run brings him in.
+	core.SetRoles(fakecore.Role{ID: role, Name: "Schwimmtraining", Members: []string{ada, bob, cem}})
+	a.roles.Invalidate() // instead of waiting 5 minutes
+	if res := a.reconcile.Once(context.Background()); res.Joined != 1 {
+		t.Fatalf("reconcile %+v", res)
+	}
+	if got := members(); got != ada+","+bob+","+cem {
+		t.Fatalf("members %s", got)
+	}
+
+	// Erasing bob takes him out of the group and drops the cached
+	// directories. The role list of the core still names him for a
+	// moment, but he is missing from the member directory, so no run
+	// brings him back.
+	target := "/vos/erase?subject=" + bob
+	resp := c.do("POST", target, nil, nil, "Authorization", "Bearer "+core.CallToken("POST", target, time.Now()))
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("erase: %d", resp.StatusCode)
+	}
+	core.SetMembers(fakecore.Member{Sub: ada, Name: "Ada Lovelace"}, fakecore.Member{Sub: cem, Name: "Cem Unbekannt"})
+	if res := a.reconcile.Once(context.Background()); res.Joined != 0 {
+		t.Fatalf("reconcile after erasing %+v", res)
+	}
+	if got := members(); got != ada+","+cem {
+		t.Fatalf("members after erasing bob: %s", got)
+	}
+
+	out := logs.String()
+	for _, leak := range []string{ada, bob, cem, "Lovelace", "Geheimname", "Unbekannt", role, "Schwimmtraining", secret} {
+		if strings.Contains(out, leak) {
+			t.Fatalf("log holds %q:\n%s", leak, out)
+		}
+	}
+}

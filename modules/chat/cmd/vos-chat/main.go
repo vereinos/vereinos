@@ -28,7 +28,9 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/login"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/notify"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/reconcile"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/retention"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/roles"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vos"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/webui"
@@ -80,6 +82,9 @@ type app struct {
 	files   *files.Dir
 	notify  *notify.Sender    // nil without sign-in
 	counter *counter.Reporter // nil without sign-in
+	// reconcile keeps groups in step with the core; nil without sign-in.
+	reconcile *reconcile.Reconciler
+	roles     *roles.Directory // nil without sign-in
 }
 
 // close drops the queued notifications and counters and closes the
@@ -126,11 +131,16 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 	}
 	vh := &vos.Handler{Store: st, Hub: hub, Keys: keys, Issuer: issuer, ModuleID: cfg.ModuleID, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays, Counter: a.counter}
 	var people *directory.Directory
+	var held *roles.Directory
 	if cfg.SignIn() {
 		people = directory.New(directory.Options{
 			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
 		})
-		vh.Directory = people
+		held = roles.New(roles.Options{
+			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
+		})
+		vh.Directory, vh.Roles = people, held
+		a.roles = held
 	}
 	mux := http.NewServeMux()
 	vh.Register(mux)
@@ -145,9 +155,12 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 			Backoff: o.notifyBackoff,
 		})
 		api.New(st, hub, lg, api.Options{
-			ModuleURL: cfg.ModuleURL, CoreURL: cfg.Issuer, Directory: people, Now: o.now,
+			ModuleURL: cfg.ModuleURL, CoreURL: cfg.Issuer, Directory: people, Roles: held, Now: o.now,
 			Files: dir, MaxFileBytes: cfg.MaxFileBytes, QuotaBytes: cfg.QuotaBytes, Notify: a.notify, Counter: a.counter,
 		}).Register(mux)
+		a.reconcile = reconcile.New(reconcile.Options{
+			Store: st, Hub: hub, Files: dir, People: people, Roles: held, Counter: a.counter, Now: o.now,
+		})
 		ui := o.ui
 		if ui == nil {
 			ui = webui.Handler()
@@ -200,11 +213,19 @@ func run(ctx context.Context, cfg config.Config, o options) error {
 			return fmt.Errorf("listen: %w", err)
 		}
 	}
-	rctx, stopRetention := context.WithCancel(ctx)
+	wctx, stopWorkers := context.WithCancel(ctx)
 	retentionDone := make(chan struct{})
 	go func() {
 		defer close(retentionDone)
-		retention.Run(rctx, a.store, a.hub, a.files, cfg.RetentionDays, o.now, a.counter.Full)
+		retention.Run(wctx, a.store, a.hub, a.files, cfg.RetentionDays, o.now, a.counter.Full)
+	}()
+
+	reconcileDone := make(chan struct{})
+	go func() {
+		defer close(reconcileDone)
+		if a.reconcile != nil {
+			a.reconcile.Run(wctx)
+		}
 	}()
 
 	served := make(chan error, 1)
@@ -219,8 +240,9 @@ func run(ctx context.Context, cfg config.Config, o options) error {
 		cancel()
 		<-served
 	}
-	stopRetention()
+	stopWorkers()
 	<-retentionDone
+	<-reconcileDone
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
