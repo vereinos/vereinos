@@ -74,6 +74,21 @@ func TestUndefuse(t *testing.T) {
 	}
 }
 
+func TestCut(t *testing.T) {
+	long := strings.Repeat("ä", MaxCell)
+	for _, tt := range []struct{ in, want string }{
+		{"", ""},
+		{"Anna", "Anna"},
+		{long, long},
+		{long + "ö", long + "…"},
+		{long + strings.Repeat("ö", 1<<20), long + "…"},
+	} {
+		if got := cut([]string{tt.in})[0]; got != tt.want {
+			t.Errorf("cut(%d bytes) = %d bytes, want %d", len(tt.in), len(got), len(tt.want))
+		}
+	}
+}
+
 // The rows of one file, each with what the preview says about it.
 func TestAnalyze(t *testing.T) {
 	e := newEnv(t)

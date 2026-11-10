@@ -16,10 +16,12 @@ import {
   defaultChoice,
   deleteWizard,
   FIELDS,
+  FILE_ACCEPT,
   fileProblem,
   getSuggestStatus,
   getWizard,
   hasRepeated,
+  isXLSX,
   missingFields,
   previewImport,
   REQUIRED,
@@ -75,6 +77,8 @@ const FILE_CODES = [
   'too_many_rows',
   'too_many_columns',
   'invalid_csv',
+  'invalid_xlsx',
+  'xlsx_too_large',
   'empty_file',
   'header_too_long',
   'duplicate_header',
@@ -103,6 +107,7 @@ function withoutTrailingEmpty(cells: string[]): string[] {
 
 /**
  * The import wizard (/verwaltung/import): 1. a CSV file and its separator,
+ *    or an XLSX file (its first sheet, no separator),
  * 2. a column per field (suggested by the core) with the first rows; with
  *    the AI set up, a button asks it for a suggestion that only prefills,
  * 3. the preview with every error; "Import" only without errors, after a
@@ -441,7 +446,7 @@ export function AdminImportPage() {
                 id={ids.file}
                 type="file"
                 name="vos-import-file"
-                accept=".csv,text/csv"
+                accept={FILE_ACCEPT}
                 onChange={chooseFile}
                 aria-describedby={fileError ? `${ids.fileHint} ${ids.fileError}` : ids.fileHint}
                 aria-invalid={fileError ? true : undefined}
@@ -460,25 +465,27 @@ export function AdminImportPage() {
                 </p>
               )}
             </div>
-            <fieldset className="flex flex-col">
-              <legend className={legendClass}>{t('clubImport.sep.label')}</legend>
-              {SEPARATORS.map((s) => (
-                <label key={SEP_KEYS[s]} className={optionClass}>
-                  <input
-                    type="radio"
-                    name="vos-import-sep"
-                    value={SEP_KEYS[s]}
-                    checked={choice.sep === s}
-                    onChange={() => {
-                      setPreview(null);
-                      setChoice((c) => ({ ...c, sep: s }));
-                    }}
-                    className="size-5 shrink-0 accent-primary"
-                  />
-                  {t(`clubImport.sep.${SEP_KEYS[s]}`)}
-                </label>
-              ))}
-            </fieldset>
+            {!(file && isXLSX(file)) && (
+              <fieldset className="flex flex-col">
+                <legend className={legendClass}>{t('clubImport.sep.label')}</legend>
+                {SEPARATORS.map((s) => (
+                  <label key={SEP_KEYS[s]} className={optionClass}>
+                    <input
+                      type="radio"
+                      name="vos-import-sep"
+                      value={SEP_KEYS[s]}
+                      checked={choice.sep === s}
+                      onChange={() => {
+                        setPreview(null);
+                        setChoice((c) => ({ ...c, sep: s }));
+                      }}
+                      className="size-5 shrink-0 accent-primary"
+                    />
+                    {t(`clubImport.sep.${SEP_KEYS[s]}`)}
+                  </label>
+                ))}
+              </fieldset>
+            )}
           </>
         )}
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
@@ -104,22 +105,57 @@ func newClient(base, token string) *client {
 // do sends in as JSON (nil for no body) and decodes the answer into out
 // (nil to ignore it).
 func (c *client) do(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
+	if in == nil {
+		return c.send(ctx, method, path, nil, "", out)
+	}
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	return c.send(ctx, method, path, bytes.NewReader(b), "application/json", out)
+}
+
+// formFile is the file of a multipart form.
+type formFile struct {
+	field, name string
+	data        []byte
+}
+
+// upload sends POST path as multipart/form-data with fields (name and
+// value, in this order) and then file, and decodes the answer into out.
+// The body is built in memory: the core takes a few MiB at most.
+func (c *client) upload(ctx context.Context, path string, fields [][2]string, file formFile, out any) error {
+	var b bytes.Buffer
+	mw := multipart.NewWriter(&b)
+	for _, f := range fields {
+		if err := mw.WriteField(f[0], f[1]); err != nil {
 			return err
 		}
-		body = bytes.NewReader(b)
 	}
+	fw, err := mw.CreateFormFile(file.field, file.name)
+	if err != nil {
+		return err
+	}
+	if _, err := fw.Write(file.data); err != nil {
+		return err
+	}
+	if err := mw.Close(); err != nil {
+		return err
+	}
+	return c.send(ctx, "POST", path, &b, mw.FormDataContentType(), out)
+}
+
+// send sends body (nil for none) with contentType and decodes the JSON
+// answer into out (nil to ignore it).
+func (c *client) send(ctx context.Context, method, path string, body io.Reader, contentType string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "vos/"+version.Version)
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

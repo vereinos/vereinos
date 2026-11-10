@@ -1134,7 +1134,7 @@
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
       "export": "Mitgliederliste, Rollen, Rollenzuordnungen und Vereinstermine als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
-      "import": "Mitgliederliste aus einer CSV-Datei übernehmen, mit Vorschau und Fehlerliste."
+      "import": "Mitgliederliste aus einer CSV- oder Excel-Datei (XLSX) übernehmen, mit Vorschau und Fehlerliste."
     },
     "club": {
       "title": "Verein",
@@ -2010,13 +2010,13 @@
     "file": {
       "title": "Datei wählen",
       "intro": "Übernimm deine Mitgliederliste aus Excel, LibreOffice, OpenJVerein oder einem Export von VereinOS. Die erste Zeile der Datei muss die Spaltenüberschriften enthalten.",
-      "label": "CSV-Datei",
-      "hint": "Höchstens 2 MiB, 5000 Zeilen und 50 Spalten. Die Datei bleibt in deinem Browser; der Kern prüft sie nur und speichert sie nicht.",
+      "label": "CSV- oder Excel-Datei (XLSX)",
+      "hint": "Höchstens 2 MiB, 5000 Zeilen und 50 Spalten. Aus einer XLSX-Datei wird das erste Tabellenblatt gelesen. Die Datei bleibt in deinem Browser; der Kern prüft sie nur und speichert sie nicht.",
       "chosen": "Gewählt: {{name}}",
       "erased": "Hast du jemanden auf Antrag gelöscht, nimm ihn vorher aus der Datei. Sonst legt der Import ihn wieder an, etwa aus einer alten Liste.",
       "again": "Wähle die Datei noch einmal. Trennzeichen und Zuordnung sind gespeichert, die Datei nicht.",
-      "required": "Wähle eine CSV-Datei.",
-      "type": "Nur CSV-Dateien (.csv) lassen sich importieren. In Excel: Speichern unter → CSV.",
+      "required": "Wähle eine CSV- oder XLSX-Datei.",
+      "type": "Nur CSV- und XLSX-Dateien (.csv, .xlsx) lassen sich importieren. Speichere andere Formate wie .xls oder .ods vorher als Excel-Arbeitsmappe (.xlsx).",
       "empty": "Die Datei ist leer.",
       "size": "Die Datei ist größer als 2 MiB. Teile sie auf mehrere Dateien auf."
     },
@@ -2105,6 +2105,8 @@
       "too_many_columns": "Die Datei hat mehr als 50 Spalten. Lösche Spalten, die du nicht brauchst.",
       "invalid_csv": "Die Datei lässt sich nicht als CSV lesen. Prüfe Anführungszeichen und Trennzeichen.",
       "invalid_csvLine": "Die Datei lässt sich ab Zeile {{line}} nicht als CSV lesen. Prüfe Anführungszeichen und Trennzeichen.",
+      "invalid_xlsx": "Die Datei lässt sich nicht als XLSX lesen. Ist sie beschädigt, mit Passwort geschützt oder eine alte .xls-Datei? Speichere sie neu als .xlsx oder CSV.",
+      "xlsx_too_large": "Die XLSX-Datei enthält mehr Daten, als der Import liest. Lösche andere Tabellenblätter oder speichere die Liste als CSV.",
       "empty_file": "Die Datei ist leer.",
       "header_too_long": "Eine Spaltenüberschrift ist länger als 100 Zeichen.",
       "duplicate_header": "Zwei Spalten haben dieselbe Überschrift. Benenne eine davon um.",
