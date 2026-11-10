@@ -611,7 +611,8 @@
       "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten",
       "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen",
       "core_ai_manage": "KI einrichten: Anbieter, Modell, Freigaben und Verarbeitungsort festlegen, die Verbindung testen und die Einrichtung entfernen",
-      "core_terminal_use": "Web-Terminal öffnen: eine Shell mit vos und den Rechten des eigenen Kontos; Änderungen, die eine frische Bestätigung brauchen, gehen darin nicht"
+      "core_terminal_use": "Web-Terminal öffnen: eine Shell mit vos und den Rechten des eigenen Kontos; Änderungen, die eine frische Bestätigung brauchen, gehen darin nicht",
+      "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Konto verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst"
     },
     "account": {
       "label": "Rollen",
@@ -630,7 +631,7 @@
     "assign": {
       "title": "Rolle vergeben",
       "intro": "Welche Rolle soll {{name}} bekommen?",
-      "adminHint": "Wer die Administration hat, erhält alle Rechte, auch die künftig installierter Module, und kann selbst Rollen vergeben. Vergib sie nur an Personen, denen der Verein voll vertraut.",
+      "adminHint": "Wer die Administration hat, erhält alle Rechte außer „KI-Anwendungen verbinden“, auch die künftig installierter Module, und kann selbst Rollen vergeben. Vergib sie nur an Personen, denen der Verein voll vertraut.",
       "required": "Bitte wähle eine Rolle.",
       "confirm": "Vergeben"
     },
@@ -2294,6 +2295,50 @@
         "too_large": "Die Antwort des Dienstes war zu groß.",
         "busy": "Gerade laufen schon Anfragen an die KI. Versuche es gleich noch einmal."
       }
+    }
+  },
+  "mcp": {
+    "connect": {
+      "title": "KI-Anwendung verbinden",
+      "loading": "Anfrage wird geladen …",
+      "missing": "Diese Anfrage gibt es nicht mehr. Sie gilt 10 Minuten und nur für dein Konto. Starte die Verbindung in der KI-Anwendung noch einmal.",
+      "loadError": "Die Anfrage ließ sich nicht laden.",
+      "toDesk": "Zum Schreibtisch",
+      "wants": "„{{name}}“ möchte sich mit deinem Konto verbinden.",
+      "wantsUnnamed": "Eine KI-Anwendung möchte sich mit deinem Konto verbinden.",
+      "host": "Adresse der Anwendung",
+      "hostHint": "Verlass dich auf diese Adresse, nicht auf den Namen: Den Namen wählt die Anwendung selbst.",
+      "toolsTitle": "Das darf sie danach mit deinen Rechten lesen",
+      "readOnly": "Ändern kann sie nichts. Was sie lesen darf, prüft VereinOS bei jedem Aufruf neu.",
+      "thirdCountry": "Was die Anwendung liest, geht an sie und an ihren Anbieter, möglicherweise in ein Land außerhalb der EU und ohne Vertrag mit dem Verein. Du kannst die Verbindung jederzeit unter „Sicherheit“ trennen.",
+      "redirect": "Danach geht es zurück zu {{uri}}",
+      "allow": "Erlauben",
+      "deny": "Ablehnen",
+      "leaving": "Du wirst zur Anwendung zurückgeschickt …",
+      "reauthDetail": "Du verbindest die KI-Anwendung {{host}} mit deinem Konto.",
+      "notAllowedTitle": "Dein Konto darf keine KI-Anwendungen verbinden",
+      "notAllowed": "Dafür braucht es das Recht „KI-Anwendungen verbinden“. Frag jemanden aus dem Vorstand, der die Rollen vergibt."
+    },
+    "tools": {
+      "club_info": "Name des Vereins und Version von VereinOS",
+      "whoami": "Dein Anzeigename und deine Rechte",
+      "member_statistics": "Anzahl der Mitglieder (aktiv, ausgetreten) – nur Zahlen, keine Namen"
+    },
+    "connections": {
+      "title": "Verbundene KI-Anwendungen",
+      "intro": "Diese Anwendungen dürfen mit deinen Rechten im Verein lesen. Trennst du eine, verliert sie den Zugang sofort.",
+      "loading": "Verbindungen werden geladen …",
+      "loadError": "Die Verbindungen ließen sich nicht laden.",
+      "none": "Noch keine KI-Anwendung verbunden.",
+      "help": "So verbindest du eine KI-Anwendung",
+      "since": "Verbunden seit {{date}}",
+      "lastUsed": "zuletzt genutzt am {{date}}",
+      "neverUsed": "noch nicht genutzt",
+      "disconnect": "Trennen",
+      "disconnectLabel": "{{name}} trennen",
+      "disconnectTitle": "KI-Anwendung trennen?",
+      "disconnectText": "„{{name}}“ ({{host}}) verliert sofort den Zugang. Um sie wieder zu nutzen, verbindest du sie in der Anwendung neu.",
+      "disconnected": "„{{name}}“ ist getrennt."
     }
   }
 }

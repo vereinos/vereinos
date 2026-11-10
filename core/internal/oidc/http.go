@@ -90,9 +90,9 @@ type oauthError struct {
 	Error string `json:"error"`
 }
 
-// singleParams returns the parameters of v, refusing any that appears
+// SingleParams returns the parameters of v, refusing any that appears
 // more than once (RFC 6749 §3.1 and §3.2).
-func singleParams(v url.Values) (map[string]string, bool) {
+func SingleParams(v url.Values) (map[string]string, bool) {
 	out := make(map[string]string, len(v))
 	for k, vs := range v {
 		if len(vs) != 1 {
@@ -108,24 +108,24 @@ func singleParams(v url.Values) (map[string]string, bool) {
 // and never redirected, so the endpoint is no open redirector.
 func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	q, ok := singleParams(r.URL.Query())
+	q, ok := SingleParams(r.URL.Query())
 	if !ok {
-		authorizeError(w, r, http.StatusBadRequest, "invalid_request")
+		AuthorizeError(w, r, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	c, err := getClient(ctx, p.db, q["client_id"])
 	if errors.Is(err, ErrUnknownClient) {
-		authorizeError(w, r, http.StatusBadRequest, "invalid_client")
+		AuthorizeError(w, r, http.StatusBadRequest, "invalid_client")
 		return
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "oidc: authorize", "err", err)
-		authorizeError(w, r, http.StatusInternalServerError, "server_error")
+		AuthorizeError(w, r, http.StatusInternalServerError, "server_error")
 		return
 	}
 	redirectURI := q["redirect_uri"]
 	if !slices.Contains(c.RedirectURIs, redirectURI) {
-		authorizeError(w, r, http.StatusBadRequest, "invalid_redirect_uri")
+		AuthorizeError(w, r, http.StatusBadRequest, "invalid_redirect_uri")
 		return
 	}
 
@@ -188,10 +188,10 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	if authTime.IsZero() {
 		authTime = now
 	}
-	code := newSecret()
+	code := NewSecret()
 	if _, err := p.db.ExecContext(ctx, `INSERT INTO oidc_codes (code_hash, client_id, account_id, redirect_uri, code_challenge, nonce, auth_time, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		hashSecret(code), c.ID, principal.ID, redirectURI, q["code_challenge"], q["nonce"], formatTime(authTime), formatTime(now.Add(CodeTTL))); err != nil {
+		HashSecret(code), c.ID, principal.ID, redirectURI, q["code_challenge"], q["nonce"], formatTime(authTime), formatTime(now.Add(CodeTTL))); err != nil {
 		slog.ErrorContext(ctx, "oidc: authorize: store code", "err", err)
 		fail("server_error")
 		return
@@ -245,7 +245,7 @@ type idToken struct {
 func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	w.Header().Set("Pragma", "no-cache")
-	form, ok := readForm(w, r)
+	form, ok := ReadForm(w, r)
 	if !ok {
 		writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_request"})
 		return
@@ -279,7 +279,7 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	}
 	var clientID, accountID, redirectURI, challenge, nonce, authTimeRaw, expiresRaw string
 	err = p.db.QueryRowContext(ctx, `DELETE FROM oidc_codes WHERE code_hash = ?
-		RETURNING client_id, account_id, redirect_uri, code_challenge, nonce, auth_time, expires_at`, hashSecret(code)).
+		RETURNING client_id, account_id, redirect_uri, code_challenge, nonce, auth_time, expires_at`, HashSecret(code)).
 		Scan(&clientID, &accountID, &redirectURI, &challenge, &nonce, &authTimeRaw, &expiresRaw)
 	if errors.Is(err, sql.ErrNoRows) {
 		invalidGrant()
@@ -299,7 +299,7 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		clientID != c.ID,
 		form["redirect_uri"] != redirectURI,
 		!verifierPattern.MatchString(verifier),
-		subtle.ConstantTimeCompare([]byte(s256(verifier)), []byte(challenge)) != 1:
+		subtle.ConstantTimeCompare([]byte(S256(verifier)), []byte(challenge)) != 1:
 		invalidGrant()
 		return
 	}
@@ -327,10 +327,10 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, oauthError{Error: "server_error"})
 		return
 	}
-	accessToken := newSecret()
+	accessToken := NewSecret()
 	err = p.st.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO oidc_tokens (token_hash, client_id, account_id, expires_at) VALUES (?, ?, ?, ?)`,
-			hashSecret(accessToken), c.ID, accountID, formatTime(now.Add(TokenTTL))); err != nil {
+			HashSecret(accessToken), c.ID, accountID, formatTime(now.Add(TokenTTL))); err != nil {
 			return err
 		}
 		_, err := p.log.AppendTx(ctx, tx, audit.Entry{
@@ -395,13 +395,13 @@ func (p *Provider) VerifyClient(ctx context.Context, id, secret string) (Client,
 	}
 	c, err := getClient(ctx, p.db, id)
 	if errors.Is(err, ErrUnknownClient) {
-		subtle.ConstantTimeCompare(hashSecret(secret), make([]byte, sha256.Size))
+		subtle.ConstantTimeCompare(HashSecret(secret), make([]byte, sha256.Size))
 		return Client{}, ErrInvalidClient
 	}
 	if err != nil {
 		return Client{}, err
 	}
-	match := subtle.ConstantTimeCompare(hashSecret(secret), c.secretHash) == 1
+	match := subtle.ConstantTimeCompare(HashSecret(secret), c.secretHash) == 1
 	if mod, ok := ModuleFrom(ctx); ok && mod != id {
 		match = false
 	}
@@ -444,10 +444,10 @@ func (p *Provider) authenticateClient(ctx context.Context, r *http.Request, form
 	return c, basic, err
 }
 
-// readForm parses an application/x-www-form-urlencoded body of at most
+// ReadForm parses an application/x-www-form-urlencoded body of at most
 // maxForm bytes with every parameter at most once. Query parameters do not
 // count: secrets in the URL end up in logs.
-func readForm(w http.ResponseWriter, r *http.Request) (map[string]string, bool) {
+func ReadForm(w http.ResponseWriter, r *http.Request) (map[string]string, bool) {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "application/x-www-form-urlencoded" {
 		return nil, false
@@ -456,7 +456,7 @@ func readForm(w http.ResponseWriter, r *http.Request) (map[string]string, bool) 
 	if err := r.ParseForm(); err != nil {
 		return nil, false
 	}
-	return singleParams(r.PostForm)
+	return SingleParams(r.PostForm)
 }
 
 // userinfo is the UserInfo endpoint (OIDC Core §5.3). Only the bearer
@@ -475,7 +475,7 @@ func (p *Provider) userinfo(w http.ResponseWriter, r *http.Request) {
 	}
 	token := strings.TrimSpace(hs[0][len(scheme):])
 	var clientID, accountID, expiresRaw string
-	err := p.db.QueryRowContext(ctx, `SELECT client_id, account_id, expires_at FROM oidc_tokens WHERE token_hash = ?`, hashSecret(token)).
+	err := p.db.QueryRowContext(ctx, `SELECT client_id, account_id, expires_at FROM oidc_tokens WHERE token_hash = ?`, HashSecret(token)).
 		Scan(&clientID, &accountID, &expiresRaw)
 	if errors.Is(err, sql.ErrNoRows) {
 		unauthorized()
@@ -518,9 +518,16 @@ func (p *Provider) userinfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cl)
 }
 
-// s256 is the PKCE S256 transformation (RFC 7636 §4.2).
-func s256(verifier string) string {
-	return b64.EncodeToString(hashSecret(verifier))
+// ValidChallenge reports whether s is a code_challenge of the method S256:
+// base64url of a SHA-256 hash (RFC 7636 §4.2).
+func ValidChallenge(s string) bool { return challengePattern.MatchString(s) }
+
+// ValidVerifier reports whether s is a code_verifier (RFC 7636 §4.1).
+func ValidVerifier(s string) bool { return verifierPattern.MatchString(s) }
+
+// S256 is the PKCE S256 transformation (RFC 7636 §4.2).
+func S256(verifier string) string {
+	return b64.EncodeToString(HashSecret(verifier))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

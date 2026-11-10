@@ -15,16 +15,18 @@ import { SecondStep } from './second-step';
 /** ?schritt= value of the core's redirect to the second step after a provider. */
 export const SECOND_STEP = 'zweiter-faktor';
 
-/** Where a module's sign-in through the core (OIDC) continues. */
-const OIDC_AUTHORIZE = '/oidc/authorize?';
+/**
+ * Where a sign-in through the core continues: a module (OIDC) or an AI
+ * application (MCP gateway).
+ */
+const AUTHORIZE = ['/oidc/authorize?', '/mcp/oauth/authorize?'];
 
 /**
  * The path to follow after signing in, from the parameter `weiter`: only
- * the OIDC authorize endpoint on this origin, so the page is no open
- * redirect.
+ * the authorize endpoints on this origin, so the page is no open redirect.
  */
 export function continuePath(weiter: string | null): string | undefined {
-  return weiter?.startsWith(OIDC_AUTHORIZE) ? weiter : undefined;
+  return weiter && AUTHORIZE.some((p) => weiter.startsWith(p)) ? weiter : undefined;
 }
 
 export function SignInPage() {

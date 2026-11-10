@@ -21,6 +21,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
+	"codeberg.org/oerm/vereinos/core/internal/mcp"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
@@ -58,7 +59,8 @@ func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service,
 }
 
 // exportSections are the further parts of the core data: what the inbox,
-// notifications, push, calendar, desk and counters store about the person.
+// notifications, push, calendar, desk, counters and the MCP gateway store
+// about the person.
 // E-mail has none, the core keeps no sending log per person.
 func exportSections(st *store.Store, ib *inbox.Service) []dataexport.Section {
 	return []dataexport.Section{
@@ -102,6 +104,7 @@ func exportSections(st *store.Store, ib *inbox.Service) []dataexport.Section {
 			return deskExport{Desk: d, Tiles: t, ExportWizard: w, ImportWizard: iw}, nil
 		}),
 		accountSection("counters", func(ctx context.Context, id string) (any, error) { return counters.ExportOf(ctx, st, id) }),
+		accountSection("mcp", func(ctx context.Context, id string) (any, error) { return mcp.ExportOf(ctx, st, id) }),
 	}
 }
 

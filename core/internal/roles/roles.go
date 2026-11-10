@@ -4,7 +4,8 @@
 //
 // Everything is forbidden unless a role allows it. The role "admin" is
 // built in and holds every right of the catalog implicitly, including
-// rights added later.
+// rights added later, except the explicit ones (access.Explicit): those
+// only a role that lists them gives, also to an admin.
 //
 // Escalation rules (after Kubernetes RBAC) apply in the service, not only
 // in the HTTP handler: an actor who is not admin needs core.roles.write,
@@ -47,7 +48,8 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
-// AdminRole is the built-in role that holds every right of the catalog.
+// AdminRole is the built-in role that holds every right of the catalog
+// except the explicit ones.
 const AdminRole = "admin"
 
 const maxNameLen = 64
@@ -239,13 +241,19 @@ func (s *Service) HasRight(ctx context.Context, principalID string, right access
 	if !s.Catalog().Has(right) || !validPrincipal(principalID) {
 		return false, nil
 	}
+	// Admin holds every right except the explicit ones; an empty role ID
+	// matches no assignment.
+	implied := AdminRole
+	if access.Explicit(right) {
+		implied = ""
+	}
 	var ok bool
 	err := s.st.DB().QueryRowContext(ctx,
 		`SELECT EXISTS (
 			SELECT 1 FROM role_assignments a
 			WHERE a.principal_id = ? AND (a.role_id = ? OR EXISTS (
 				SELECT 1 FROM role_rights r WHERE r.role_id = a.role_id AND r."right" = ?)))`,
-		principalID, AdminRole, string(right)).Scan(&ok)
+		principalID, implied, string(right)).Scan(&ok)
 	if err != nil {
 		return false, fmt.Errorf("roles: has right: %w", err)
 	}

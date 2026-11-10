@@ -54,10 +54,13 @@ func TestRightNames(t *testing.T) {
 	if TerminalUse != "core.terminal.use" {
 		t.Fatalf("right name changed: %q", TerminalUse)
 	}
+	if MCPUse != "core.mcp.use" {
+		t.Fatalf("right name changed: %q", MCPUse)
+	}
 }
 
 func TestCoreRights(t *testing.T) {
-	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse}
+	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse}
 	got := CoreRights()
 	if !slices.Equal(got, want) {
 		t.Fatalf("CoreRights() = %v, want %v", got, want)
@@ -76,6 +79,11 @@ func TestAdminRights(t *testing.T) {
 	for _, r := range got {
 		if !slices.Contains(CoreRights(), r) {
 			t.Errorf("admin right %q is not a core right", r)
+		}
+		// An explicit right is no administration: core.mcp.use is for
+		// members who connect an AI application.
+		if Explicit(r) {
+			t.Errorf("admin right %q is explicit", r)
 		}
 	}
 	// A new slice each call: a caller cannot change the list.
@@ -108,5 +116,17 @@ func TestAdminRightsMatchWebUI(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(web, want) {
 		t.Fatalf("ADMIN_RIGHTS = %v, want %v", web, want)
+	}
+}
+
+// Only core.mcp.use is held through roles that list it, never through admin.
+func TestExplicit(t *testing.T) {
+	for _, r := range CoreRights() {
+		if got, want := Explicit(r), r == MCPUse; got != want {
+			t.Errorf("Explicit(%q) = %v, want %v", r, got, want)
+		}
+	}
+	if Explicit("imkerei.staende.lesen") {
+		t.Error("a module right is explicit")
 	}
 }

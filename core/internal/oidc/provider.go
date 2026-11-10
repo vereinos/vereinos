@@ -205,7 +205,9 @@ func (p *Provider) userClaims(ctx context.Context, c Client, accountID string) (
 	return claims{Sub: pairwise(p.subKey, c.ID, accountID), Name: acc.Name, Rights: rights}, nil
 }
 
-func hashSecret(v string) []byte {
+// HashSecret is the SHA-256 under which codes, tokens and secrets are
+// stored; the MCP gateway shares it.
+func HashSecret(v string) []byte {
 	sum := sha256.Sum256([]byte(v))
 	return sum[:]
 }

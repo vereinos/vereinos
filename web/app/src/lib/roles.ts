@@ -36,7 +36,11 @@ export const CORE_RIGHTS = [
   'core.privacy.manage',
   'core.ai.manage',
   'core.terminal.use',
+  'core.mcp.use',
 ] as const;
+
+/** Rights admin does not hold implicitly, only through a role that lists them (access.Explicit). */
+export const EXPLICIT_RIGHTS: readonly string[] = ['core.mcp.use'];
 
 export interface Role {
   id: string;
@@ -123,7 +127,7 @@ export async function ownGrants(signal?: AbortSignal): Promise<Grants> {
   return { admin: b.admin, rights: new Set(toStrings(b, 'rights')) };
 }
 
-/** admin holds every right; otherwise the union of the rights of the roles. */
+/** admin holds every right but the explicit ones; otherwise the union of the rights of the roles. */
 export function effectiveGrants(ownRoles: readonly Role[]): Grants {
   return {
     admin: ownRoles.some((r) => r.id === ADMIN_ROLE),
@@ -132,7 +136,7 @@ export function effectiveGrants(ownRoles: readonly Role[]): Grants {
 }
 
 export function hasRight(grants: Grants, right: string): boolean {
-  return grants.admin || grants.rights.has(right);
+  return (grants.admin && !EXPLICIT_RIGHTS.includes(right)) || grants.rights.has(right);
 }
 
 export const isAdminRole = (role: Role) => role.builtin || role.id === ADMIN_ROLE;

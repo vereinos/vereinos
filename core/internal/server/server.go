@@ -16,10 +16,11 @@ type Option func(*http.ServeMux)
 // WithAPI mounts h at prefix and everything below it, e.g. "/api/v1/members"
 // and "/api/v1/members/{id}". h sees the full path and is responsible for
 // authorizing every request. prefix must start with "/api/" or
-// "/.well-known/" or be "/oidc" (the OIDC provider for modules) and must
-// not end with "/"; anything else is a programming error and panics.
+// "/.well-known/" or be "/oidc" (the OIDC provider for modules) or "/mcp"
+// (the MCP gateway) and must not end with "/"; anything else is a
+// programming error and panics.
 func WithAPI(prefix string, h http.Handler) Option {
-	root := strings.HasPrefix(prefix, "/api/") || strings.HasPrefix(prefix, "/.well-known/") || prefix == "/oidc"
+	root := strings.HasPrefix(prefix, "/api/") || strings.HasPrefix(prefix, "/.well-known/") || prefix == "/oidc" || prefix == "/mcp"
 	if !root || strings.HasSuffix(prefix, "/") || h == nil {
 		panic(fmt.Sprintf("server: invalid API mount %q", prefix))
 	}

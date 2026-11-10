@@ -15,7 +15,7 @@ import (
 
 // countKeys are the keys of Counted in the core's sections.
 var countKeys = []string{"deliveries", "consent_events", "notifications", "mutes", "devices", "push_queued",
-	"events", "feeds", "desk_tiles", "module_tiles", "counters"}
+	"events", "feeds", "desk_tiles", "module_tiles", "counters", "mcp_connections"}
 
 // TestReportTextsExist checks every key the report uses in German and
 // English, also those built with printf from the known values.

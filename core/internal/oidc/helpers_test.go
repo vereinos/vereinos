@@ -174,7 +174,7 @@ func authParams(client string) url.Values {
 		"scope":                 {"openid"},
 		"state":                 {"st-1"},
 		"nonce":                 {"n-1"},
-		"code_challenge":        {s256(verifier)},
+		"code_challenge":        {S256(verifier)},
 		"code_challenge_method": {"S256"},
 	}
 }

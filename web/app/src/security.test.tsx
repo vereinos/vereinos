@@ -782,3 +782,92 @@ describe('sign-in with other services', () => {
     expect(app.current().search).toBe('');
   });
 });
+
+describe('connected AI applications', () => {
+  const CONN = {
+    id: 'g1',
+    client_id: 'https://claude.ai/oauth/mcp.json',
+    client_name: 'Claude',
+    client_host: 'claude.ai',
+    created_at: '2026-11-01T08:00:00Z',
+    last_used_at: '2026-11-09T08:00:00Z',
+    calls: 4,
+  };
+  const passkeys = { 'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }) };
+
+  function section(container: HTMLElement) {
+    return container.querySelector<HTMLElement>('section[aria-labelledby="mcp-title"]');
+  }
+
+  it('lists the connections and disconnects one after asking', async () => {
+    let list = [CONN];
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      rights: { admin: false, rights: ['core.mcp.use'] },
+      routes: {
+        ...passkeys,
+        'GET /api/v1/me/mcp/connections': () => jsonResponse({ connections: list }),
+        'DELETE /api/v1/me/mcp/connections/g1': () => {
+          list = [];
+          return new Response(null, { status: 204 });
+        },
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    const box = section(container)!;
+    expect(box.querySelector('h2')?.textContent).toBe('Verbundene KI-Anwendungen');
+    expect(box.textContent).toContain('Claude');
+    expect(box.textContent).toContain('claude.ai');
+    expect(box.textContent).toContain('Verbunden seit');
+    expect(box.textContent).toContain('zuletzt genutzt am');
+    await click(button(box, 'Claude trennen'));
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain('„Claude“ (claude.ai) verliert sofort den Zugang.');
+    expect(calls(fetchMock)).not.toContain('DELETE /api/v1/me/mcp/connections/g1');
+    await click(button(dialog, 'Trennen'));
+    await flush();
+    expect(calls(fetchMock)).toContain('DELETE /api/v1/me/mcp/connections/g1');
+    expect(section(container)!.textContent).toContain('„Claude“ ist getrennt.');
+    expect(section(container)!.textContent).toContain('Noch keine KI-Anwendung verbunden.');
+  });
+
+  it('points to the help while nothing is connected', async () => {
+    stubApi({
+      status: WITH_FACTORS(1, false),
+      rights: { admin: false, rights: ['core.mcp.use'] },
+      routes: { ...passkeys, 'GET /api/v1/me/mcp/connections': () => jsonResponse({ connections: [] }) },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    const link = section(container)?.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/hilfe/ki-anwendungen');
+    expect(link?.textContent).toContain('So verbindest du eine KI-Anwendung');
+  });
+
+  it.each([
+    ['without the right', { admin: false, rights: [] }],
+    // Admin does not hold core.mcp.use by itself.
+    ['as admin', { admin: true, rights: ['core.members.read'] }],
+  ])('is missing %s and without connections', async (_, rights) => {
+    stubApi({
+      status: WITH_FACTORS(1, false),
+      rights,
+      routes: { ...passkeys, 'GET /api/v1/me/mcp/connections': () => jsonResponse({ connections: [] }) },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    expect(section(container)).toBeNull();
+  });
+
+  it('still shows a connection after the right is gone, so it can be ended', async () => {
+    stubApi({
+      status: WITH_FACTORS(1, false),
+      rights: { admin: false, rights: [] },
+      routes: { ...passkeys, 'GET /api/v1/me/mcp/connections': () => jsonResponse({ connections: [{ ...CONN, last_used_at: null }] }) },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    expect(section(container)?.textContent).toContain('noch nicht genutzt');
+  });
+});
