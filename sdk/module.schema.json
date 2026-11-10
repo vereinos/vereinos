@@ -124,6 +124,51 @@
           "minItems": 1,
           "uniqueItems": true,
           "items": { "enum": ["chat"] }
+        },
+        "exports": {
+          "type": "array",
+          "description": "Kinds of data the export wizard of the core offers from the module (GET /vos/club-export/{kind}, sdk/pflicht-endpunkte.md). Kinds and column keys must be unique, right must be listed in provides.rights and preselected must name columns of the kind; the core checks that (vos module validate).",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "name", "right", "columns", "preselected"],
+            "properties": {
+              "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+              "name": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["de", "en"],
+                "properties": {
+                  "de": { "type": "string", "minLength": 1, "maxLength": 60 },
+                  "en": { "type": "string", "minLength": 1, "maxLength": 60 }
+                }
+              },
+              "right": { "type": "string" },
+              "columns": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 40,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["key", "name"],
+                  "properties": {
+                    "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+                    "name": { "type": "object", "additionalProperties": false, "required": ["de", "en"], "properties": { "de": { "type": "string", "minLength": 1, "maxLength": 60 }, "en": { "type": "string", "minLength": 1, "maxLength": 60 } } },
+                    "personal": { "type": "boolean", "description": "The column holds personal data; such columns should not be preselected." }
+                  }
+                }
+              },
+              "preselected": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }
+              }
+            }
+          }
         }
       }
     },

@@ -596,6 +596,8 @@ type core struct {
 	exports *dataexport.Manager
 	// records builds the record of processing activities (Art. 30 GDPR).
 	records *ropa.Builder
+	// moduleCalls calls /vos/* of the modules for the club export.
+	moduleCalls *modcall.Client
 	// controller holds the details of the controller for its head.
 	controller *ropa.ControllerService
 	// calendar keeps the events of the modules; wireCalendar sets it in
@@ -771,8 +773,12 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	moduleCalls, err := newModuleCaller(st, cfg.PublicURL, key)
+	if err != nil {
+		return nil, err
+	}
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, push: pushSvc, inbox: inboxSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
+		notify: notifySvc, push: pushSvc, inbox: inboxSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}, nil
 }
 

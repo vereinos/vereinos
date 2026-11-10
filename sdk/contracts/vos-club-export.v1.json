@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-club-export.v1.json",
+  "title": "VereinOS page of a club export of a module (vos-club-export.v1)",
+  "description": "Answer 200 of GET <module>/vos/club-export/{kind}?subject=…&columns=a,b[&cursor=…] (sdk/pflicht-endpunkte.md): one page of the rows of an export kind of provides.exports that the account behind subject may see, each row an array with exactly the requested columns in their order. An unknown subject gets total 0 and no rows. At most 4 MiB per page; the core also checks module, kind and the number of cells per row (vosconform.ValidateClubExport).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "module", "kind", "total", "rows", "next"],
+  "properties": {
+    "contract": { "const": "vos-club-export.v1" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The id of the module from its manifest." },
+    "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$", "description": "The kind of provides.exports that was asked for." },
+    "total": { "type": "integer", "minimum": 0, "description": "Number of rows of the whole export at this moment; the core records it in its audit log." },
+    "rows": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "array",
+        "maxItems": 40,
+        "items": { "$ref": "#/$defs/cell" }
+      }
+    },
+    "next": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9_.~-]{1,256}$",
+      "description": "Cursor of the next page, null on the last page. Opaque to the core, which passes it back unchanged."
+    }
+  },
+  "$defs": {
+    "cell": {
+      "type": ["string", "number", "boolean", "null"],
+      "maxLength": 4096,
+      "description": "A value; no objects or arrays. The core writes text as is (with formula protection in CSV), numbers and booleans as JSON writes them, null as an empty cell."
+    }
+  }
+}

@@ -36,10 +36,14 @@ type WizardState struct {
 }
 
 // Validate returns a ValidationError for every field out of its values;
-// columns and format are checked against the kind.
-func (w WizardState) Validate() error {
+// columns and format are checked against the kind, which resolve finds
+// (nil: the kinds of the core only).
+func (w WizardState) Validate(resolve Resolver) error {
+	if resolve == nil {
+		resolve = KindOf
+	}
 	fields := map[string]string{}
-	kind, ok := KindOf(w.Kind)
+	kind, ok := resolve(w.Kind)
 	if !ok {
 		fields["kind"] = CodeUnknown
 	}
@@ -70,8 +74,8 @@ func (w WizardState) Validate() error {
 var ErrTooLarge = errors.New("clubexport: wizard state too large")
 
 // encode validates w and returns its stored form.
-func (w WizardState) encode() (string, error) {
-	if err := w.Validate(); err != nil {
+func (w WizardState) encode(resolve Resolver) (string, error) {
+	if err := w.Validate(resolve); err != nil {
 		return "", err
 	}
 	if w.Columns == nil {
@@ -90,30 +94,41 @@ func (w WizardState) encode() (string, error) {
 func (s *Service) cutoff() string { return s.now().Add(-WizardTTL).UTC().Format(time.RFC3339) }
 
 // Wizard returns the state the account saved, or nil if there is none.
-// A state older than WizardTTL, or one that no longer reads, is deleted
-// on the way.
+// A state older than WizardTTL, or one that no longer reads, such as one
+// of a module kind whose module is gone, is deleted on the way.
 func (s *Service) Wizard(ctx context.Context, accountID string) (*WizardState, error) {
+	w, _, err := s.wizard(ctx, accountID)
+	return w, err
+}
+
+// wizard is Wizard with the kind of the state.
+func (s *Service) wizard(ctx context.Context, accountID string) (*WizardState, Kind, error) {
 	var raw, updated string
 	err := s.st.DB().QueryRowContext(ctx, `SELECT state, updated_at FROM export_wizard WHERE account_id = ?`, accountID).Scan(&raw, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return nil, Kind{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("clubexport: read wizard: %w", err)
+		return nil, Kind{}, fmt.Errorf("clubexport: read wizard: %w", err)
 	}
-	w, ok := decodeState(raw)
+	resolve, err := s.resolver(ctx)
+	if err != nil {
+		return nil, Kind{}, fmt.Errorf("clubexport: read wizard: %w", err)
+	}
+	w, ok := decodeState(raw, resolve)
 	if updated < s.cutoff() || !ok {
 		if !ok {
 			s.log.WarnContext(ctx, "clubexport: dropped a wizard state that does not read")
 		}
-		return nil, s.DeleteWizard(ctx, accountID)
+		return nil, Kind{}, s.DeleteWizard(ctx, accountID)
 	}
-	return w, nil
+	kind, _ := resolve(w.Kind)
+	return w, kind, nil
 }
 
-func decodeState(raw string) (*WizardState, bool) {
+func decodeState(raw string, resolve Resolver) (*WizardState, bool) {
 	var w WizardState
-	if err := json.Unmarshal([]byte(raw), &w); err != nil || w.Validate() != nil {
+	if err := json.Unmarshal([]byte(raw), &w); err != nil || w.Validate(resolve) != nil {
 		return nil, false
 	}
 	return &w, true
@@ -121,7 +136,11 @@ func decodeState(raw string) (*WizardState, bool) {
 
 // SaveWizard stores w for the account, replacing an earlier state.
 func (s *Service) SaveWizard(ctx context.Context, accountID string, w WizardState) (WizardState, error) {
-	raw, err := w.encode()
+	resolve, err := s.resolver(ctx)
+	if err != nil {
+		return WizardState{}, fmt.Errorf("clubexport: save wizard: %w", err)
+	}
+	raw, err := w.encode(resolve)
 	if err != nil {
 		return WizardState{}, err
 	}
@@ -130,7 +149,7 @@ func (s *Service) SaveWizard(ctx context.Context, accountID string, w WizardStat
 		accountID, raw, s.now().UTC().Format(time.RFC3339)); err != nil {
 		return WizardState{}, fmt.Errorf("clubexport: save wizard: %w", err)
 	}
-	stored, _ := decodeState(raw)
+	stored, _ := decodeState(raw, resolve)
 	return *stored, nil
 }
 

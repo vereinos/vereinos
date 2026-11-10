@@ -2,24 +2,66 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/clubexport"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/server"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
-// newClubExport builds the export of members, roles, role assignments and
-// club events (docs/export.md).
+// newClubExport builds the export of members, roles, role assignments,
+// club events and the kinds of data of the modules (docs/export.md).
 // It keeps no state besides the store, so the API, the desk and the purge
 // each build their own. The desk is built before the calendar and needs
 // none.
 func newClubExport(c *core) (*clubexport.Service, error) {
-	opts := clubexport.Options{Store: c.st, Members: c.members, Roles: c.roles, Audit: c.audit, Logger: slog.Default()}
+	opts := clubexport.Options{Store: c.st, Members: c.members, Roles: c.roles, Audit: c.audit, Logger: slog.Default(),
+		Modules: func(ctx context.Context) ([]clubexport.Module, error) { return clubExportModules(ctx, c.st) },
+		Caller:  c.moduleCalls, Subjects: c.oidc}
 	if c.calendar != nil {
 		opts.Calendar = c.calendar
 	}
 	return clubexport.New(opts)
+}
+
+// newModuleCaller calls /vos/* of the modules with call tokens of the
+// OIDC signing key, which oidc.New has made by now.
+func newModuleCaller(st *store.Store, publicURL string, key []byte) (*modcall.Client, error) {
+	signer, err := oidc.NewCallSigner(context.Background(), st, oidc.CallSignerOptions{PublicURL: publicURL, Key: key})
+	if err != nil {
+		return nil, fmt.Errorf("module calls: %w", err)
+	}
+	return modcall.New(signer, modcall.Options{Logger: slog.Default()}), nil
+}
+
+// clubExportModules are the registered modules with provides.exports in
+// their manifest; one without a route to its upstream is not active.
+func clubExportModules(ctx context.Context, st *store.Store) ([]clubexport.Module, error) {
+	clients, err := oidc.ListClients(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	routes, err := ingress.List(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	up := map[string]string{}
+	for _, r := range routes {
+		up[r.ModuleID] = r.Upstream
+	}
+	var out []clubexport.Module
+	for _, c := range clients {
+		if c.Manifest == nil || len(c.Manifest.Provides.Exports) == 0 {
+			continue
+		}
+		out = append(out, clubexport.Module{ID: c.ID, Upstream: up[c.ID], Exports: c.Manifest.Provides.Exports})
+	}
+	return out, nil
 }
 
 // wireClubExport serves the export API; it runs after wireCalendar.

@@ -1,6 +1,8 @@
 // Package clubexport exports the member list, the roles, the role
 // assignments and the club events of the club as XLSX, CSV, JSON, (members
-// only) vCard or (club events only) iCalendar (docs/export.md) and keeps
+// only) vCard or (club events only) iCalendar, and the kinds of data the
+// modules declare in provides.exports as XLSX, CSV or JSON, fetched page by
+// page from the module (docs/export.md); it keeps
 // the state of the export wizard per account, so "Later" can offer to
 // continue on the desk.
 //
@@ -26,6 +28,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store"
@@ -90,6 +93,13 @@ type Kind struct {
 	// JSONFormat and JSONKey name the JSON document and its list.
 	JSONFormat string
 	JSONKey    string
+	// Module is the ID of the module of a module kind, "" for a kind of
+	// the core.
+	Module string
+	// export is the declaration of a module kind in its manifest, upstream
+	// where the core reaches its module ("" while it is not active).
+	export   manifest.ExportKind
+	upstream string
 }
 
 // Kinds are the kinds of data in the order the UI offers them. Role
@@ -192,6 +202,12 @@ type Request struct {
 	Account string
 	// roles is the role list count read, so write does not read it again.
 	roles []roles.Role
+	// subject is the pairwise subject of Account for the module of a
+	// module kind, first the first page the download fetched.
+	subject string
+	first   modulePage
+	// onPage is called after each further page of a module kind.
+	onPage func()
 }
 
 // ParseRequest checks the raw query of a download of kind: format
@@ -365,6 +381,12 @@ type Options struct {
 	// PageSize is how many members, assignments or events one read takes; zero
 	// means members.MaxLimit. Tests make it small.
 	PageSize int
+	// Modules lists the registered modules, also inactive ones, for the
+	// kinds of their provides.exports; nil offers the kinds of the core
+	// only. A download of a module kind also needs Caller and Subjects.
+	Modules  func(ctx context.Context) ([]Module, error)
+	Caller   Caller
+	Subjects Subjects
 }
 
 // Service exports the member list and keeps the wizard states.
@@ -377,6 +399,9 @@ type Service struct {
 	log      *slog.Logger
 	now      func() time.Time
 	pageSize int
+	modules  func(ctx context.Context) ([]Module, error)
+	caller   Caller
+	subjects Subjects
 }
 
 // New returns a service on the options.
@@ -384,7 +409,11 @@ func New(opts Options) (*Service, error) {
 	if opts.Store == nil || opts.Members == nil || opts.Roles == nil || opts.Audit == nil {
 		return nil, errors.New("clubexport: store, members, roles and audit log are required")
 	}
-	s := &Service{st: opts.Store, members: opts.Members, roles: opts.Roles, calendar: opts.Calendar, audit: opts.Audit, log: opts.Logger, now: opts.Now, pageSize: opts.PageSize}
+	if opts.Modules != nil && (opts.Caller == nil || opts.Subjects == nil) {
+		return nil, errors.New("clubexport: modules need a caller and subjects")
+	}
+	s := &Service{st: opts.Store, members: opts.Members, roles: opts.Roles, calendar: opts.Calendar, audit: opts.Audit, log: opts.Logger, now: opts.Now, pageSize: opts.PageSize,
+		modules: opts.Modules, caller: opts.Caller, subjects: opts.Subjects}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
