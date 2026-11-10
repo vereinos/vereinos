@@ -124,6 +124,7 @@ type Store interface {
 	RemoveMember(ctx context.Context, actor store.Actor, id, memberID string) error
 	LeaveApiary(ctx context.Context, sub, id string) error
 	Export(ctx context.Context, sub string) (store.Export, error)
+	HiveExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int) (store.HiveExportPage, error)
 	Erase(ctx context.Context, sub string) error
 }
 
@@ -295,6 +296,7 @@ func New(cfg Config) http.Handler {
 	vos.HandleFunc("/vos/export", vosMethod(http.MethodGet, s.export))
 	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
 	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
+	vos.HandleFunc("/vos/club-export/{kind}", vosMethod(http.MethodGet, s.clubExport))
 	vos.HandleFunc("/vos/", func(w http.ResponseWriter, r *http.Request) {
 		vosError(w, http.StatusNotFound, "not_found")
 	})

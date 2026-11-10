@@ -212,6 +212,9 @@ func (f failingStore) Export(context.Context, string) (store.Export, error) {
 	return store.Export{}, f.touched()
 }
 func (f failingStore) Erase(context.Context, string) error { return f.touched() }
+func (f failingStore) HiveExport(context.Context, store.Actor, []string, string, int) (store.HiveExportPage, error) {
+	return store.HiveExportPage{}, f.touched()
+}
 
 // TestVosRejects: every refused call gets exactly the answer of
 // sdk/pflicht-endpunkte.md, before the store is touched.
@@ -620,6 +623,17 @@ func TestVosConformance(t *testing.T) {
 		if len(ex.Held) != 2 {
 			t.Fatalf("held after erase: %s", w.Body.String())
 		}
+	})
+}
+
+// TestVosClubExportConformance puts the kind hives through the checks of
+// vos-club-export.v1: Anna sees her own hive and one shared with her.
+func TestVosClubExportConformance(t *testing.T) {
+	s := clubExportEnv(t)
+	opts := s.conformOptions()
+	conformtest.ClubExport(t, s.conformCall(), conformtest.ClubExportOptions{
+		ModuleID: clientID, Kind: "hives", Columns: hiveColumns(t),
+		Subject: anna.sub, UnknownSubject: opts.UnknownSubject, Raw: opts.Raw,
 	})
 }
 

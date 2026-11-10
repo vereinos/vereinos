@@ -1,11 +1,14 @@
-// The export of member list, roles, role assignments and club events
-// (/api/v1/club-export, docs/export.md): a wizard picks kind, columns,
-// filter and format; the browser downloads the file after a fresh
-// confirmation. "Later" keeps the choice per account, so the desk can offer
-// to continue (source core.export).
+// The export of member list, roles, role assignments, club events and the
+// kinds of modules (/api/v1/club-export, docs/export.md): a wizard picks
+// kind, columns, filter and format; the browser downloads the file after a
+// fresh confirmation. The kinds and what each offers come from the core
+// (GET /kinds), which leaves out what the account may not export. "Later"
+// keeps the choice per account, so the desk can offer to continue (source
+// core.export).
 import { ADMIN_PATH } from './admin';
 import { apiCall, apiGetOrNull } from './api';
-import { hasRight, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, type Grants } from './roles';
+import { ApiError } from './auth';
+import { RIGHT_MEMBERS_READ, RIGHT_ROLES_READ } from './roles';
 
 const BASE = '/api/v1/club-export';
 
@@ -13,8 +16,8 @@ export const EXPORT_PATH = `${ADMIN_PATH}/export`;
 /** The desk source of the wizard; its card has "Not now". */
 export const EXPORT_SOURCE = 'core.export';
 
-export const KINDS = ['members', 'roles', 'role_assignments', 'calendar'] as const;
-export type Kind = (typeof KINDS)[number];
+/** The key of a kind: one of the core (members, …) or "<module>.<kind>". */
+export type Kind = string;
 
 export const FORMATS = ['xlsx', 'csv', 'json', 'vcard', 'ics'] as const;
 export type Format = (typeof FORMATS)[number];
@@ -22,60 +25,31 @@ export type Format = (typeof FORMATS)[number];
 /** The columns an iCalendar file cannot do without (clubexport.ICSColumns). */
 export const ICS_COLUMNS = ['title', 'start', 'end'] as const;
 
-/** What each kind offers; the same as clubexport.Kinds in the core. */
-export const KIND_SPECS: Record<
-  Kind,
-  {
-    path: string;
-    columns: readonly string[];
-    /** As few as make sense; IDs only on request. */
-    preselected: readonly string[];
-    formats: readonly Format[];
-    /** Empty: every account that opens the wizard may export it. */
-    rights: readonly string[];
-    /** Whether the status filter applies. */
-    status: boolean;
-    /** Whether the texts come in the language of the interface. */
-    lang: boolean;
-  }
-> = {
-  members: {
-    path: 'members',
-    columns: ['given_name', 'family_name', 'joined_on', 'left_on', 'status', 'id'],
-    preselected: ['given_name', 'family_name', 'status'],
-    formats: ['xlsx', 'csv', 'json', 'vcard'],
-    rights: [RIGHT_MEMBERS_READ],
-    status: true,
-    lang: false,
-  },
-  roles: {
-    path: 'roles',
-    columns: ['id', 'name', 'builtin', 'rights'],
-    preselected: ['name', 'rights'],
-    formats: ['xlsx', 'csv', 'json'],
-    rights: [RIGHT_ROLES_READ],
-    status: false,
-    lang: false,
-  },
-  role_assignments: {
-    path: 'role-assignments',
-    columns: ['role_id', 'role_name', 'given_name', 'family_name', 'member_id', 'account_id'],
-    preselected: ['role_name', 'given_name', 'family_name'],
-    formats: ['xlsx', 'csv', 'json'],
-    rights: [RIGHT_ROLES_READ, RIGHT_MEMBERS_READ],
-    status: false,
-    lang: false,
-  },
-  calendar: {
-    path: 'calendar',
-    columns: ['start', 'end', 'all_day', 'title', 'location', 'description', 'url', 'source'],
-    preselected: ['start', 'end', 'title', 'location'],
-    formats: ['xlsx', 'csv', 'json', 'ics'],
-    rights: [],
-    status: false,
-    lang: true,
-  },
-};
+/** Names by language, as a manifest gives them ({"de","en"}). */
+export type Names = Record<string, string>;
+
+/** A kind as GET /kinds lists it. */
+export interface KindSpec {
+  key: Kind;
+  path: string;
+  columns: string[];
+  /** As few as make sense; IDs only on request. */
+  preselected: string[];
+  formats: Format[];
+  /** Whether the status filter applies. */
+  status: boolean;
+  /** Whether the texts come in the language of the interface. */
+  lang: boolean;
+  /** The kind of a module; its texts come from the manifest, not from i18n. */
+  module?: {
+    id: string;
+    name: Names;
+    kindName: Names;
+    columnNames: Record<string, Names>;
+    /** Columns that may hold personal data. */
+    personal: string[];
+  };
+}
 
 /** One of them opens the wizard. */
 export const EXPORT_RIGHTS = [RIGHT_MEMBERS_READ, RIGHT_ROLES_READ] as const;
@@ -99,43 +73,54 @@ export interface ExportChoice {
   sep: Separator;
 }
 
-/** The kinds the account may export, in their order. */
-export function allowedKinds(grants: Grants): Kind[] {
-  return KINDS.filter((k) => KIND_SPECS[k].rights.every((r) => hasRight(grants, r)));
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** A new wizard: the smallest preselection, XLSX, ";" for German spreadsheets. */
-export function defaultChoice(language: string, kind: Kind = 'members'): ExportChoice {
-  return {
-    kind,
-    step: 0,
-    columns: [...KIND_SPECS[kind].preselected],
-    status: 'active',
-    format: 'xlsx',
-    sep: language.split('-')[0] === 'de' ? ';' : ',',
+const isString = (v: unknown): v is string => typeof v === 'string';
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString);
+
+function toNames(v: unknown): Names {
+  if (!isRecord(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => isString(e[1]) && e[1] !== ''));
+}
+
+/** A kind of GET /kinds; null for one this version cannot offer. */
+function toKindSpec(v: unknown): KindSpec | null {
+  if (!isRecord(v)) return null;
+  const { key, path, columns, preselected, formats, status, lang, module } = v;
+  if (!isString(key) || key === '' || !isString(path) || path === '' || !isStrings(columns) || columns.length === 0) return null;
+  if (!isStrings(preselected) || !isStrings(formats)) return null;
+  const known = FORMATS.filter((f) => formats.includes(f));
+  if (known.length === 0) return null;
+  const spec: KindSpec = {
+    key,
+    path,
+    columns,
+    preselected: preselected.filter((c) => columns.includes(c)),
+    formats: known,
+    status: status === true,
+    lang: lang === true,
   };
+  if (module !== undefined) {
+    if (!isString(module) || module === '') return null;
+    const columnNames = isRecord(v.column_names) ? v.column_names : {};
+    spec.module = {
+      id: module,
+      name: toNames(v.module_name),
+      kindName: toNames(v.name),
+      columnNames: Object.fromEntries(columns.map((c) => [c, toNames(columnNames[c])])),
+      personal: isStrings(v.personal) ? v.personal.filter((c) => columns.includes(c)) : [],
+    };
+  }
+  return spec;
 }
 
-/** Another kind: its preselection, and XLSX if it lacks the format. */
-export function withKind(c: ExportChoice, kind: Kind): ExportChoice {
-  if (kind === c.kind) return c;
-  const spec = KIND_SPECS[kind];
-  return { ...c, kind, columns: [...spec.preselected], format: spec.formats.includes(c.format) ? c.format : 'xlsx' };
-}
-
-/** Columns iCalendar has no place for; they do not change the file. */
-export const ICS_UNUSED = ['all_day', 'source'] as const;
-
-/** The columns the file will have, in their usual order. */
-export function fileColumns(c: ExportChoice): string[] {
-  const cols = ordered(c.kind, c.columns);
-  return c.format === 'ics' ? cols.filter((col) => !(ICS_UNUSED as readonly string[]).includes(col)) : cols;
-}
-
-/** For iCalendar the columns it needs are added; the core refuses it without them. */
-export function withRequiredColumns(c: ExportChoice): ExportChoice {
-  if (c.format !== 'ics' || ICS_COLUMNS.every((col) => c.columns.includes(col))) return c;
-  return { ...c, columns: ordered(c.kind, [...c.columns, ...ICS_COLUMNS]) };
+/** The kinds the account may export, in the order of the core. */
+export async function getKinds(signal?: AbortSignal): Promise<KindSpec[]> {
+  const body = await apiCall('GET', `${BASE}/kinds`, undefined, signal);
+  if (!isRecord(body) || !Array.isArray(body.kinds)) throw new ApiError(200, 'invalid_response');
+  return body.kinds.map(toKindSpec).filter((k): k is KindSpec => k !== null);
 }
 
 /** The language of the texts: the core has German and English, the others read English. */
@@ -143,65 +128,104 @@ export function exportLang(language: string): 'de' | 'en' {
   return language.split('-')[0] === 'de' ? 'de' : 'en';
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
+/** The name in the language of the interface, else English, else German, else fallback. */
+export function localName(names: Names | undefined, language: string, fallback: string): string {
+  return names?.[exportLang(language)] ?? names?.en ?? names?.de ?? fallback;
 }
 
-/** Reads a stored state; null for anything this version does not know. */
-export function parseChoice(v: unknown): ExportChoice | null {
-  if (!isRecord(v) || !KINDS.includes(v.kind as Kind)) return null;
-  const kind = v.kind as Kind;
-  const spec = KIND_SPECS[kind];
+/** A new wizard: the smallest preselection, XLSX, ";" for German spreadsheets. */
+export function defaultChoice(language: string, spec?: KindSpec): ExportChoice {
+  return {
+    kind: spec?.key ?? 'members',
+    step: 0,
+    columns: spec ? [...spec.preselected] : [],
+    status: 'active',
+    format: spec && !spec.formats.includes('xlsx') ? spec.formats[0]! : 'xlsx',
+    sep: language.split('-')[0] === 'de' ? ';' : ',',
+  };
+}
+
+/** Another kind: its preselection, and XLSX if it lacks the format. */
+export function withKind(c: ExportChoice, spec: KindSpec): ExportChoice {
+  if (spec.key === c.kind) return c;
+  const format = spec.formats.includes(c.format) ? c.format : spec.formats.includes('xlsx') ? 'xlsx' : spec.formats[0]!;
+  return { ...c, kind: spec.key, columns: [...spec.preselected], format };
+}
+
+/** Columns iCalendar has no place for; they do not change the file. */
+export const ICS_UNUSED = ['all_day', 'source'] as const;
+
+/** The columns of spec in their usual order, whatever order they were ticked in. */
+export function ordered(spec: KindSpec, columns: readonly string[]): string[] {
+  return spec.columns.filter((c) => columns.includes(c));
+}
+
+/** The columns the file will have, in their usual order. */
+export function fileColumns(c: ExportChoice, spec: KindSpec): string[] {
+  const cols = ordered(spec, c.columns);
+  return c.format === 'ics' ? cols.filter((col) => !(ICS_UNUSED as readonly string[]).includes(col)) : cols;
+}
+
+/** For iCalendar the columns it needs are added; the core refuses it without them. */
+export function withRequiredColumns(c: ExportChoice, spec: KindSpec): ExportChoice {
+  if (c.format !== 'ics' || ICS_COLUMNS.every((col) => c.columns.includes(col))) return c;
+  return { ...c, columns: ordered(spec, [...c.columns, ...ICS_COLUMNS]) };
+}
+
+/**
+ * Reads a stored state; null for anything this version does not know or a
+ * kind that is not among kinds (the module is gone or the right).
+ */
+export function parseChoice(v: unknown, kinds: readonly KindSpec[]): ExportChoice | null {
+  if (!isRecord(v) || !isString(v.kind)) return null;
+  const spec = kinds.find((k) => k.key === v.kind);
+  if (!spec) return null;
   const { step, columns, status, format, sep } = v;
   if (typeof step !== 'number' || !Number.isInteger(step) || step < 0 || step >= STEPS) return null;
-  if (!Array.isArray(columns) || !columns.every((c) => spec.columns.includes(c as string))) return null;
+  if (!isStrings(columns) || !columns.every((c) => spec.columns.includes(c))) return null;
   if (new Set(columns).size !== columns.length) return null;
   if (!STATUSES.includes(status as Status) || !spec.formats.includes(format as Format) || !SEPARATORS.includes(sep as Separator)) {
     return null;
   }
   return {
-    kind,
+    kind: spec.key,
     step,
-    columns: columns as string[],
+    columns,
     status: status as Status,
     format: format as Format,
     sep: sep as Separator,
   };
 }
 
-/** The columns of kind in their usual order, whatever order they were ticked in. */
-export function ordered(kind: Kind, columns: readonly string[]): string[] {
-  return KIND_SPECS[kind].columns.filter((c) => columns.includes(c));
-}
-
 /**
- * The query of a download: status only for members, the language of the
- * interface only for club events, the separator only for CSV.
+ * The query of a download: status only where the kind has the filter, the
+ * language of the interface only where its texts have one, the separator
+ * only for CSV.
  */
-export function exportQuery(c: ExportChoice, language: string): string {
-  const q = new URLSearchParams({ format: c.format, columns: ordered(c.kind, c.columns).join(',') });
-  if (KIND_SPECS[c.kind].status) q.set('status', c.status);
-  if (KIND_SPECS[c.kind].lang) q.set('lang', exportLang(language));
+export function exportQuery(c: ExportChoice, spec: KindSpec, language: string): string {
+  const q = new URLSearchParams({ format: c.format, columns: ordered(spec, c.columns).join(',') });
+  if (spec.status) q.set('status', c.status);
+  if (spec.lang) q.set('lang', exportLang(language));
   if (c.format === 'csv') q.set('sep', c.sep);
   return q.toString();
 }
 
-export function downloadUrl(c: ExportChoice, language: string): string {
-  return `${BASE}/${KIND_SPECS[c.kind].path}?${exportQuery(c, language)}`;
+export function downloadUrl(c: ExportChoice, spec: KindSpec, language: string): string {
+  return `${BASE}/${encodeURIComponent(spec.path)}?${exportQuery(c, spec, language)}`;
 }
 
 /** 204 if the download would start; 403 reauth_required without a fresh confirmation. */
-export async function checkDownload(c: ExportChoice, language: string): Promise<void> {
-  await apiCall('GET', `${BASE}/${KIND_SPECS[c.kind].path}/check?${exportQuery(c, language)}`);
+export async function checkDownload(c: ExportChoice, spec: KindSpec, language: string): Promise<void> {
+  await apiCall('GET', `${BASE}/${encodeURIComponent(spec.path)}/check?${exportQuery(c, spec, language)}`);
 }
 
-/** The stored state of the account, null without one (the core answers 200 null). */
-export async function getWizard(signal?: AbortSignal): Promise<ExportChoice | null> {
-  return parseChoice(await apiGetOrNull(`${BASE}/wizard`, signal));
+/** The stored state of the account as stored, null without one (the core answers 200 null). */
+export async function getWizard(signal?: AbortSignal): Promise<unknown> {
+  return apiGetOrNull(`${BASE}/wizard`, signal);
 }
 
-export async function saveWizard(c: ExportChoice): Promise<void> {
-  await apiCall('PUT', `${BASE}/wizard`, { ...c, columns: ordered(c.kind, c.columns) });
+export async function saveWizard(c: ExportChoice, spec: KindSpec): Promise<void> {
+  await apiCall('PUT', `${BASE}/wizard`, { ...c, columns: ordered(spec, c.columns) });
 }
 
 /** Deletes the stored state; without one the core answers 204 as well. */

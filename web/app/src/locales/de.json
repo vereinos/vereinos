@@ -1856,7 +1856,8 @@
       "role_assignments": "Rollenzuordnungen",
       "role_assignmentsHint": "Wer welche Rolle hat, mit Vor- und Nachnamen.",
       "calendar": "Vereinstermine",
-      "calendarHint": "Die Termine für alle aus dem Vereinskalender, etwa für die Vereinszeitung, die Webseite oder den eigenen Kalender."
+      "calendarHint": "Die Termine für alle aus dem Vereinskalender, etwa für die Vereinszeitung, die Webseite oder den eigenen Kalender.",
+      "moduleHint": "Aus dem Modul {{module}}"
     },
     "columns": {
       "title": "Spalten und Filter wählen",
@@ -1866,9 +1867,14 @@
         "members": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Für vCard zählt die Auswahl nicht, dort stehen immer nur die Namen.",
         "roles": "Rollen und Rechte nennen keine Personen. Die Datei zeigt aber, wer im Verein was darf; gib sie nur weiter, wo es nötig ist.",
         "role_assignments": "Rollenzuordnungen sind personenbezogene Daten: Sie zeigen, wer welche Funktion im Verein hat. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Konten ohne Mitglied erscheinen ohne Namen.",
-        "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst."
+        "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst.",
+        "module": "Es kommen nur die Einträge, die du im Modul {{module}} auch siehst. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird."
       },
-      "required": "Wähle mindestens eine Spalte."
+      "required": "Wähle mindestens eine Spalte.",
+      "personal": "personenbezogen",
+      "quoted": "„{{name}}“",
+      "personalHint_one": "Die Spalte {{columns}} kann Angaben zu Personen enthalten. Nimm sie nur, wenn du sie brauchst.",
+      "personalHint_other": "Die Spalten {{columns}} können Angaben zu Personen enthalten. Nimm sie nur, wenn du sie brauchst."
     },
     "column": {
       "members": {
@@ -1997,10 +2003,12 @@
         "members": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
         "roles": "Dafür fehlt dir die Berechtigung „Rollen lesen“.",
         "role_assignments": "Dafür brauchst du die Berechtigungen „Rollen lesen“ und „Mitglieder lesen“.",
-        "calendar": "Dafür fehlt dir die Berechtigung."
+        "calendar": "Dafür fehlt dir die Berechtigung.",
+        "module": "Dafür fehlt dir die Berechtigung."
       },
       "invalid": "Diese Auswahl kann der Kern nicht exportieren. Prüfe Spalten und Format.",
-      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+      "moduleUnavailable": "Das Modul ist gerade nicht erreichbar. Versuche es später noch einmal."
     }
   },
   "clubImport": {

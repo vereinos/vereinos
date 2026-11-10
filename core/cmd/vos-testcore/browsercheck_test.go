@@ -181,15 +181,17 @@ func TestBrowsercheckBuildRetry(t *testing.T) {
 }
 
 // stubDockerCore plays Docker for scripts/browsercheck --core: builds,
-// network and exec work, "logs" prints $STUB_CORE_LOG, "ps" finds the
-// core while $STUB_CORE_UP is 1, the runner (run without -d) fails.
+// network, volume, stop and exec work, as do the commands of an operator
+// (run of oidc-client or ingress); "logs" prints $STUB_CORE_LOG, "ps"
+// finds the running core while $STUB_CORE_UP is 1 ("ps -a" finds a
+// stopped one never), the runner (run without -d) fails.
 const stubDockerCore = `#!/bin/sh
 echo "$*" >>"$STUB_LOG"
 case $1 in
-info | build | network | exec | rm) exit 0 ;;
-run) case " $* " in *" -d "*) echo 0123abcd; exit 0 ;; esac; exit 1 ;;
+info | build | network | volume | stop | exec | rm) exit 0 ;;
+run) case " $* " in *" -d "*) echo 0123abcd; exit 0 ;; *" oidc-client set "* | *" ingress set "*) exit 0 ;; esac; exit 1 ;;
 logs) cat "$STUB_CORE_LOG"; exit 0 ;;
-ps) [ "$STUB_CORE_UP" = 1 ] && echo 0123abcd; exit 0 ;;
+ps) case " $* " in *" -aq "*) exit 0 ;; esac; [ "$STUB_CORE_UP" = 1 ] && echo 0123abcd; exit 0 ;;
 *) exit 1 ;;
 esac
 `
@@ -280,7 +282,24 @@ func TestBrowsercheckCore(t *testing.T) {
 			t.Errorf("%s: core.log %q is not the blacked-out log", tc.name, r.coreLog)
 		}
 		var runnerCall string
-		removed, netRemoved := false, false
+		removed, netRemoved, volRemoved := false, false, false
+		// The route module is registered between the first start of the
+		// core and the second, while it is stopped.
+		var order []string
+		for _, c := range r.calls {
+			f := strings.Fields(c)
+			switch {
+			case len(f) > 1 && f[0] == "run" && f[1] == "-d" && strings.Contains(c, "-core "):
+				order = append(order, "start")
+			case len(f) > 0 && f[0] == "stop":
+				order = append(order, "stop")
+			case len(f) > 0 && f[0] == "run" && strings.Contains(c, " ingress set imkerei --upstream http://127.0.0.1:9"):
+				order = append(order, "route")
+			}
+		}
+		if tc.runner && strings.Join(order, ",") != "start,stop,route,start" {
+			t.Errorf("%s: core started and route set in the order %v", tc.name, order)
+		}
 		for _, c := range r.calls {
 			if strings.Contains(c, testSetupCode) {
 				t.Errorf("%s: the setup code is on a command line: %q", tc.name, c)
@@ -293,6 +312,8 @@ func TestBrowsercheckCore(t *testing.T) {
 				removed = strings.HasSuffix(c, "-core") && strings.Contains(c, "-runner ")
 			case len(f) > 2 && f[0] == "network" && f[1] == "rm":
 				netRemoved = true
+			case len(f) > 2 && f[0] == "volume" && f[1] == "rm" && strings.HasSuffix(c, "-data"):
+				volRemoved = true
 			case strings.Contains(c, "prune") || (len(f) > 0 && (f[0] == "rmi" || f[0] == "image")):
 				t.Errorf("%s: deletes images: %q", tc.name, c)
 			}
@@ -303,8 +324,8 @@ func TestBrowsercheckCore(t *testing.T) {
 		if tc.runner && !regexp.MustCompile(` -e VOS_E2E_SETUP_CODE( |$)`).MatchString(runnerCall) {
 			t.Errorf("%s: runner gets no VOS_E2E_SETUP_CODE from the environment: %q", tc.name, runnerCall)
 		}
-		if !removed || !netRemoved {
-			t.Errorf("%s: cleanup removed containers %v, network %v; calls %q", tc.name, removed, netRemoved, r.calls)
+		if !removed || !netRemoved || !volRemoved {
+			t.Errorf("%s: cleanup removed containers %v, network %v, volume %v; calls %q", tc.name, removed, netRemoved, volRemoved, r.calls)
 		}
 	}
 }

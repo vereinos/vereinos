@@ -11,8 +11,10 @@ test('Schreibtisch', async ({ page, vos }) => {
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('link', { name: t('nav.desk') })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: t('desk.tiles.title') })).toBeVisible();
-  // Without modules there is no tile, only the hint where they come from.
-  await expect(page.getByText(t('desk.tiles.empty'))).toBeVisible();
+  // The module route of scripts/browsercheck counts as an installed module
+  // (its container never runs), so there is a tile instead of the hint
+  // "no modules".
+  await expect(page.getByText(t('desk.tiles.empty'))).toHaveCount(0);
   await vos.check('Schreibtisch');
 
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

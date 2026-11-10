@@ -152,12 +152,13 @@ type kindJSON struct {
 	Lang        bool     `json:"lang"`
 }
 
-// moduleKindJSON is a module kind: with its module, the names of the kind
-// and of its columns from the manifest, and the columns with personal
-// data.
+// moduleKindJSON is a module kind: with its module and its name, the
+// names of the kind and of its columns from the manifest, and the columns
+// with personal data.
 type moduleKindJSON struct {
 	kindJSON
 	Module      string                       `json:"module"`
+	ModuleName  map[string]string            `json:"module_name"`
 	Name        map[string]string            `json:"name"`
 	ColumnNames map[string]map[string]string `json:"column_names"`
 	Personal    []string                     `json:"personal"`
@@ -193,7 +194,10 @@ func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
 			out = append(out, kj)
 			continue
 		}
-		mk := moduleKindJSON{kindJSON: kj, Module: k.Module, Name: k.export.Name, ColumnNames: map[string]map[string]string{}, Personal: []string{}}
+		mk := moduleKindJSON{kindJSON: kj, Module: k.Module, ModuleName: k.moduleName, Name: k.export.Name, ColumnNames: map[string]map[string]string{}, Personal: []string{}}
+		if mk.ModuleName == nil {
+			mk.ModuleName = map[string]string{}
+		}
 		for _, c := range k.export.Columns {
 			mk.ColumnNames[c.Key] = c.Name
 			if c.Personal {
