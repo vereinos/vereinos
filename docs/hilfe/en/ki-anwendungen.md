@@ -18,7 +18,7 @@ Your account needs the right "Connect AI applications" for this. By default nobo
 - With the right "Read members": the number of members – numbers only, no names
 - From active modules (such as beekeeping): what the module offers as a reading tool and you may see there with your rights. The page "Connect" shows these tools by module. If it says "Passes personal data to the application", the application also reads details about people, such as names in notes.
 
-If you later get a new right or the administration activates another module, a connected application may read that too, without VereinOS asking again. If you do not want that, disconnect it.
+If you later get a new right or the administration activates or updates a module, a connected application may read that too, without VereinOS asking again. If you do not want that, disconnect it.
 
 Every call is in the audit log, without contents. What the application reads goes to it and to its provider, possibly outside the EU.
 

@@ -18,7 +18,7 @@ Dafür braucht dein Konto das Recht „KI-Anwendungen verbinden“. Ab Werk hat 
 - Mit dem Recht „Mitglieder lesen“: die Zahl der Mitglieder – nur Zahlen, keine Namen
 - Aus aktiven Modulen (etwa der Imkerei): was das Modul als lesendes Werkzeug anbietet und du mit deinen Rechten dort sehen darfst. Die Seite „Verbinden“ zeigt diese Werkzeuge nach Modul. Steht dort „Gibt personenbezogene Daten an die Anwendung weiter“, liest die Anwendung auch Angaben zu Personen, etwa Namen in Notizen.
 
-Bekommst du später ein neues Recht oder aktiviert die Administration ein weiteres Modul, darf eine verbundene Anwendung auch das lesen, ohne dass VereinOS noch einmal fragt. Willst du das nicht, trenne die Verbindung.
+Bekommst du später ein neues Recht oder aktiviert oder aktualisiert die Administration ein Modul, darf eine verbundene Anwendung auch das lesen, ohne dass VereinOS noch einmal fragt. Willst du das nicht, trenne die Verbindung.
 
 Jeder Aufruf steht im Prüfprotokoll, ohne Inhalte. Was die Anwendung liest, geht an sie und an ihren Anbieter, möglicherweise außerhalb der EU.
 

@@ -2350,7 +2350,7 @@
       "moduleGroup": "Aus dem Modul „{{name}}“",
       "moduleGroupUnnamed": "Aus einem weiteren Modul",
       "personal": "Gibt personenbezogene Daten an die Anwendung weiter.",
-      "moreLater": "Bekommst du später weitere Rechte oder aktiviert die Administration neue Module, darf die Anwendung auch das lesen, ohne dass VereinOS noch einmal fragt.",
+      "moreLater": "Bekommst du später weitere Rechte oder aktiviert oder aktualisiert die Administration Module, darf die Anwendung auch das lesen, ohne dass VereinOS noch einmal fragt.",
       "thirdCountry": "Was die Anwendung liest, geht an sie und an ihren Anbieter, möglicherweise in ein Land außerhalb der EU und ohne Vertrag mit dem Verein. Du kannst die Verbindung jederzeit unter „Sicherheit“ trennen.",
       "redirect": "Danach geht es zurück zu {{uri}}",
       "allow": "Erlauben",

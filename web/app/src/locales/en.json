@@ -2350,7 +2350,7 @@
       "moduleGroup": "From the module “{{name}}”",
       "moduleGroupUnnamed": "From another module",
       "personal": "Passes personal data to the application.",
-      "moreLater": "If you get more rights later or the administration activates new modules, the application may read that too, without VereinOS asking again.",
+      "moreLater": "If you get more rights later or the administration activates or updates modules, the application may read that too, without VereinOS asking again.",
       "thirdCountry": "What the application reads goes to it and to its provider, possibly to a country outside the EU and without a contract with the club. You can disconnect it at any time under “Security”.",
       "redirect": "Afterwards you go back to {{uri}}",
       "allow": "Allow",
