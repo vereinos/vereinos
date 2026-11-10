@@ -1,6 +1,7 @@
 // The import of the member list (/api/v1/club-import, docs/import.md): a
 // wizard takes a CSV or XLSX file, maps its columns to the fields of the register,
-// shows a preview with every error and imports after a fresh confirmation.
+// shows a preview with every error and every change of a member recognized by
+// its id, and imports after a fresh confirmation.
 // The file stays in the browser; "Later" keeps only step, separator and
 // mapping per account, so the desk can offer to continue (source
 // core.import).
@@ -14,7 +15,7 @@ export const IMPORT_PATH = `${ADMIN_PATH}/import`;
 /** The desk source of the wizard; its card has "Not now". */
 export const IMPORT_SOURCE = 'core.import';
 
-export const FIELDS = ['given_name', 'family_name', 'joined_on', 'left_on', 'status'] as const;
+export const FIELDS = ['given_name', 'family_name', 'joined_on', 'left_on', 'status', 'id'] as const;
 export type Field = (typeof FIELDS)[number];
 export const REQUIRED: readonly Field[] = ['given_name', 'family_name', 'joined_on'];
 
@@ -97,17 +98,33 @@ export interface RowError {
   cells: string[];
 }
 
+/** A field a recognized member would change; old and new are cut to 200 characters by the core. */
+export interface Change {
+  line: number;
+  field: string;
+  old: string;
+  new: string;
+}
+
 export interface Preview {
   sep: string;
   header: string[];
   mapping: Mapping;
   missing: Field[];
   rows: number;
+  /** Rows to create; unknownId of them carry an id the register does not have. */
   new: number;
+  unknownId: number;
+  /** Rows with the id of a member that change it, or match it already. */
+  updated: number;
+  unchanged: number;
+  /** Rows without a known id whose name and joining date a member has. */
   existing: number;
   invalid: number;
   errors: RowError[];
   errorsTruncated: boolean;
+  changes: Change[];
+  changesTruncated: boolean;
   sample: string[][];
   digest: string;
 }
@@ -136,6 +153,9 @@ export function parsePreview(v: unknown): Preview {
     missing: strings(v.missing).filter((f): f is Field => FIELDS.includes(f as Field)),
     rows: count(v.rows),
     new: count(v.new),
+    unknownId: count(v.unknown_id),
+    updated: count(v.updated),
+    unchanged: count(v.unchanged),
     existing: count(v.existing),
     invalid: count(v.invalid),
     errors: (Array.isArray(v.errors) ? v.errors : []).filter(isRecord).map((e) => ({
@@ -145,6 +165,13 @@ export function parsePreview(v: unknown): Preview {
       cells: strings(e.cells),
     })),
     errorsTruncated: v.errors_truncated === true,
+    changes: (Array.isArray(v.changes) ? v.changes : []).filter(isRecord).map((c) => ({
+      line: count(c.line),
+      field: typeof c.field === 'string' ? c.field : '',
+      old: typeof c.old === 'string' ? c.old : '',
+      new: typeof c.new === 'string' ? c.new : '',
+    })),
+    changesTruncated: v.changes_truncated === true,
     sample: (Array.isArray(v.sample) ? v.sample : []).map(strings),
     digest: v.digest,
   };
@@ -211,14 +238,21 @@ export async function previewImport(file: File, sep: Separator, mapping: Mapping
 
 export interface ImportResult {
   created: number;
+  updated: number;
+  /** Rows already in the register or without a change. */
   skipped: number;
+}
+
+/** Whether the preview allows an import: no errors and something to create or change. */
+export function canImport(p: Preview): boolean {
+  return p.invalid === 0 && (p.new > 0 || p.updated > 0);
 }
 
 /** Imports what the preview with digest showed; 403 reauth_required without a fresh confirmation. */
 export async function runImport(file: File, sep: Separator, mapping: Mapping, digest: string): Promise<ImportResult> {
   const data = await send('/members', uploadForm(file, sep, mapping, digest));
   if (!isRecord(data)) throw new ApiError(200, 'invalid_response');
-  return { created: count(data.created), skipped: count(data.skipped) };
+  return { created: count(data.created), updated: count(data.updated), skipped: count(data.skipped) };
 }
 
 /** Whether the AI may suggest a mapping, and who would get the request. */

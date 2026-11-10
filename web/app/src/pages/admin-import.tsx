@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Sparkles, Upload } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -13,6 +14,7 @@ import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import {
+  canImport as previewAllowsImport,
   defaultChoice,
   deleteWizard,
   FIELDS,
@@ -31,6 +33,7 @@ import {
   STEPS,
   SUGGEST_ERRORS,
   suggestMapping,
+  type Change,
   type Field,
   type ImportChoice,
   type ImportResult,
@@ -64,8 +67,13 @@ const ROW_CODES = [
   'invalid_chars',
   'invalid_date',
   'before_joined',
+  'after_left',
   'retention_expired',
   'duplicate_in_file',
+  'duplicate_member',
+  'invalid_id',
+  'cancel_leave',
+  'already_left',
   'cell_too_long',
   'invalid_status',
   'status_conflict',
@@ -84,6 +92,7 @@ const FILE_CODES = [
   'duplicate_header',
   'digest_mismatch',
   'invalid_rows',
+  'last_admin',
 ];
 
 type View = 'loading' | 'ready' | 'forbidden' | 'error';
@@ -96,6 +105,21 @@ function countryName(code: string, language: string, local: string): string {
   } catch {
     return code;
   }
+}
+
+/** The summary of a preview: rows, then only the counts that say something besides new and errors. */
+function summaryText(t: TFunction, p: Preview): string {
+  const parts = [
+    p.unknownId > 0
+      ? t('clubImport.preview.part.newUnknown', { count: p.new, unknown: p.unknownId })
+      : t('clubImport.preview.part.new', { count: p.new }),
+  ];
+  if (p.updated > 0 || p.unchanged > 0) {
+    parts.push(t('clubImport.preview.part.updated', { count: p.updated }), t('clubImport.preview.part.unchanged', { count: p.unchanged }));
+  }
+  if (p.existing > 0) parts.push(t('clubImport.preview.part.existing', { count: p.existing }));
+  parts.push(t('clubImport.preview.part.invalid', { count: p.invalid }));
+  return t('clubImport.preview.summary', { count: p.rows, parts: parts.join(', ') });
 }
 
 /** The cells of a row up to its last filled one. */
@@ -122,7 +146,11 @@ export function AdminImportPage() {
   const onError = useApiError();
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
-  const { withReauth, dialog } = useReauth(totp);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const { withReauth, dialog } = useReauth(
+    totp,
+    preview ? t('clubImport.preview.confirmDetail', { created: preview.new, updated: preview.updated }) : undefined,
+  );
   const [view, setView] = useState<View>('loading');
   const [attempt, setAttempt] = useState(0);
   const [choice, setChoice] = useState<ImportChoice>(defaultChoice);
@@ -130,7 +158,6 @@ export function AdminImportPage() {
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
   const [mappingError, setMappingError] = useState('');
-  const [preview, setPreview] = useState<Preview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -150,6 +177,7 @@ export function AdminImportPage() {
     fileError: useId(),
     mappingError: useId(),
     errors: useId(),
+    changes: useId(),
     sample: useId(),
     ai: useId(),
     aiConfirmHint: useId(),
@@ -220,7 +248,8 @@ export function AdminImportPage() {
     if (!(err instanceof ApiError)) {
       setMessage(t('clubImport.error.generic'));
     } else if (err.status === 403 && err.code === 'forbidden') {
-      setMessage(t('clubImport.error.forbidden'));
+      // The preview passed with the same right: on import a leaving date was refused.
+      setMessage(t(step === LAST_STEP ? 'clubImport.error.leaveForbidden' : 'clubImport.error.forbidden'));
     } else if (err.code === 'invalid_csv' && err.fields.line) {
       setMessage(t('clubImport.error.invalid_csvLine', { line: err.fields.line }));
     } else if (err.code === 'mapping_incomplete') {
@@ -378,7 +407,7 @@ export function AdminImportPage() {
     if (busy) return;
     if (step === 0) void readFile();
     else if (step === 1) void check();
-    else if (preview && preview.invalid === 0 && preview.new > 0) void doImport();
+    else if (preview && previewAllowsImport(preview)) void doImport();
   }
 
   if (view === 'loading') {
@@ -409,6 +438,7 @@ export function AdminImportPage() {
         <PageHeading>{t('clubImport.done.title')}</PageHeading>
         <p role="status" className="text-body-large">
           {t('clubImport.done.created', { count: result.created })}
+          {result.updated > 0 && ` ${t('clubImport.done.updated', { count: result.updated })}`}
           {result.skipped > 0 && ` ${t('clubImport.done.skipped', { count: result.skipped })}`}
         </p>
         <Link to={MEMBERS_PATH} className={cn(buttonVariants(), wrapButtonClass)}>
@@ -419,7 +449,7 @@ export function AdminImportPage() {
   }
 
   const key = STEP_KEYS[step]!;
-  const canImport = preview !== null && preview.invalid === 0 && preview.new > 0;
+  const canImport = preview !== null && previewAllowsImport(preview);
   const headers = preview?.header.filter((h) => h !== '') ?? [];
 
   return (
@@ -555,7 +585,7 @@ export function AdminImportPage() {
                       name={id}
                       value={choice.mapping[field] ?? ''}
                       onChange={(e) => setColumn(field, e.target.value)}
-                      aria-describedby={byAI ? `${id}-ai` : undefined}
+                      aria-describedby={[field === 'id' && `${id}-hint`, byAI && `${id}-ai`].filter(Boolean).join(' ') || undefined}
                       aria-required={required || undefined}
                       aria-invalid={(mappingError && required && !choice.mapping[field]) || undefined}
                       className={selectClass}
@@ -567,6 +597,11 @@ export function AdminImportPage() {
                         </option>
                       ))}
                     </select>
+                    {field === 'id' && (
+                      <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
+                        {t('clubImport.mapping.idHint')}
+                      </p>
+                    )}
                     {byAI && (
                       <p id={`${id}-ai`} className="flex items-center gap-1 text-body-small text-on-surface-variant" data-import-ai-suggested="">
                         <Sparkles aria-hidden="true" className="size-4 shrink-0" />
@@ -623,17 +658,20 @@ export function AdminImportPage() {
           <>
             <section className="flex flex-col gap-2 rounded-large bg-surface-container-low p-4">
               <p className="text-body-large" data-import-summary="">
-                {t('clubImport.preview.summary', {
-                  count: preview.rows,
-                  new: preview.new,
-                  existing: preview.existing,
-                  invalid: preview.invalid,
-                })}
+                {summaryText(t, preview)}
               </p>
               {preview.existing > 0 && <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.existingHint')}</p>}
-              {preview.invalid === 0 && preview.new === 0 && <p className="text-body-large">{t('clubImport.preview.nothing')}</p>}
+              {preview.unknownId > 0 && (
+                <p className="text-body-medium text-on-surface-variant" data-import-unknown-id="">
+                  {t('clubImport.preview.unknownIdHint')}
+                </p>
+              )}
+              {preview.invalid === 0 && preview.new === 0 && preview.updated === 0 && (
+                <p className="text-body-large">{t('clubImport.preview.nothing')}</p>
+              )}
               {canImport && <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.confirmHint')}</p>}
             </section>
+            {preview.changes.length > 0 && <ChangeTable changes={preview.changes} truncated={preview.changesTruncated} id={ids.changes} />}
             {preview.errors.length > 0 && (
               <section aria-labelledby={ids.errors} className="flex flex-col gap-2">
                 <h2 id={ids.errors} className="text-title-medium">
@@ -724,5 +762,51 @@ export function AdminImportPage() {
       </form>
       {dialog}
     </>
+  );
+}
+
+/** The fields recognized members would change: row, field, value before and after. */
+function ChangeTable({ changes, truncated, id }: { changes: Change[]; truncated: boolean; id: string }) {
+  const { t } = useTranslation();
+  const field = (f: string) => t(`clubImport.fieldShort.${FIELDS.includes(f as Field) ? f : 'row'}`);
+  const value = (v: string) => (v === '' ? <span className="text-on-surface-variant">{t('clubImport.preview.empty')}</span> : v);
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h2 id={id} className="text-title-medium">
+        {t('clubImport.preview.changesTitle')}
+      </h2>
+      <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.changesIntro')}</p>
+      <div className={scrollClass} tabIndex={0} role="region" aria-labelledby={id}>
+        <table className="min-w-full border-collapse" data-import-changes="">
+          <thead className="bg-surface-container-low">
+            <tr>
+              <th scope="col" className={cn(cellClass, 'text-title-small')}>
+                {t('clubImport.preview.line')}
+              </th>
+              <th scope="col" className={cn(cellClass, 'text-title-small')}>
+                {t('clubImport.preview.field')}
+              </th>
+              <th scope="col" className={cn(cellClass, 'text-title-small')}>
+                {t('clubImport.preview.old')}
+              </th>
+              <th scope="col" className={cn(cellClass, 'text-title-small')}>
+                {t('clubImport.preview.new')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {changes.map((c, i) => (
+              <tr key={i} className="border-t border-outline-variant">
+                <td className={cellClass}>{c.line}</td>
+                <td className={cellClass}>{field(c.field)}</td>
+                <td className={cn(cellClass, 'wrap-anywhere')}>{value(c.old)}</td>
+                <td className={cn(cellClass, 'wrap-anywhere')}>{value(c.new)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {truncated && <p className="text-body-medium">{t('clubImport.preview.changesTruncated')}</p>}
+    </section>
   );
 }

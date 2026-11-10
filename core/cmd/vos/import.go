@@ -20,27 +20,36 @@ const importPath = "/api/v1/club-import/members"
 
 // importFields are the target fields of the member import in the order of
 // the core (clubimport.Fields); maxImportFile is clubimport.MaxFileSize.
-var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status"}
+var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status", "id"}
 
 const maxImportFile = 2 << 20
 
-// importPreview is what vos reads of a preview. The cells of faulty rows
-// and the sample rows are not decoded: vos never shows cell contents, so
-// they cannot end up in the terminal's history.
+// importPreview is what vos reads of a preview. The cells of faulty rows,
+// the sample rows and the old and new values of changes are not decoded:
+// vos never shows cell contents, so they cannot end up in the terminal's
+// history.
 type importPreview struct {
-	Mapping  map[string]string `json:"mapping"`
-	Missing  []string          `json:"missing"`
-	Rows     int               `json:"rows"`
-	New      int               `json:"new"`
-	Existing int               `json:"existing"`
-	Invalid  int               `json:"invalid"`
-	Errors   []struct {
+	Mapping   map[string]string `json:"mapping"`
+	Missing   []string          `json:"missing"`
+	Rows      int               `json:"rows"`
+	New       int               `json:"new"`
+	UnknownID int               `json:"unknown_id"`
+	Updated   int               `json:"updated"`
+	Unchanged int               `json:"unchanged"`
+	Existing  int               `json:"existing"`
+	Invalid   int               `json:"invalid"`
+	Errors    []struct {
 		Line  int    `json:"line"`
 		Field string `json:"field"`
 		Code  string `json:"code"`
 	} `json:"errors"`
-	ErrorsTruncated bool   `json:"errors_truncated"`
-	Digest          string `json:"digest"`
+	ErrorsTruncated bool `json:"errors_truncated"`
+	Changes         []struct {
+		Line  int    `json:"line"`
+		Field string `json:"field"`
+	} `json:"changes"`
+	ChangesTruncated bool   `json:"changes_truncated"`
+	Digest           string `json:"digest"`
 }
 
 // mapFlags collects the repeatable --map field=Column.
@@ -51,8 +60,9 @@ func (m *mapFlags) Set(v string) error { *m = append(*m, v); return nil }
 
 // importMembers runs `vos import members`: the same preview and import as
 // the import wizard of the web interface. It shows the mapping, the
-// summary and the errors by line, field and code, and imports only a file
-// without errors, after a fresh confirmation the core asks for.
+// summary, the changed fields by line and the errors by line, field and
+// code, and imports only a file without errors, after a fresh
+// confirmation the core asks for.
 func (c *cli) importMembers(args []string) error {
 	set, flagURL := flags("import")
 	file := set.String("file", "", "CSV or XLSX file")
@@ -160,8 +170,8 @@ func (c *cli) importMembers(args []string) error {
 		return nil
 	case problems:
 		return errors.New("nothing was imported; fix the file or the mapping (--map) first, --dry-run shows the preview only")
-	case p.New == 0:
-		fmt.Fprintln(c.stdout, "Nothing to import: the file has no new members.")
+	case p.New == 0 && p.Updated == 0:
+		fmt.Fprintln(c.stdout, "Nothing to import: the file has no new or changed members.")
 		return nil
 	}
 
@@ -171,14 +181,23 @@ func (c *cli) importMembers(args []string) error {
 	}
 	var res struct {
 		Created int `json:"created"`
+		Updated int `json:"updated"`
 		Skipped int `json:"skipped"`
 	}
 	if err := c.withReauth(cl, func() error { return cl.upload(c.ctx, importPath, fields, upload, &res) }); err != nil {
+		if isAPIError(err, http.StatusForbidden, "forbidden") {
+			return errImportLeaveForbidden
+		}
 		return importError(err)
 	}
-	fmt.Fprintf(c.stdout, "Imported: %d created, %d skipped (already in the register).\n", res.Created, res.Skipped)
+	fmt.Fprintf(c.stdout, "Imported: %d created, %d updated, %d skipped (already in the register or unchanged).\n", res.Created, res.Updated, res.Skipped)
 	return nil
 }
+
+// errImportLeaveForbidden explains a 403 of the import, which the preview
+// with the same right passed: a leaving date in the file is for a member
+// whose account holds roles the actor may not withdraw (errLeaveForbidden).
+var errImportLeaveForbidden = errors.New("not allowed: a leaving date in the file is for a member whose account holds roles you may not withdraw (such as administration); nothing was imported, ask an administrator to record that leaving")
 
 // readImportFile reads at most one byte more than the core takes, so a
 // larger file fails here, before anything is sent.
@@ -222,7 +241,16 @@ func (c *cli) printPreview(p *importPreview, xlsx bool) {
 		fmt.Fprintf(w, "Rows: %d (not checked while a required field has no column)\n", p.Rows)
 		return
 	}
-	fmt.Fprintf(w, "Rows: %d (%d new, %d already in the register, %d with errors)\n", p.Rows, p.New, p.Existing, p.Invalid)
+	unknown := ""
+	if p.UnknownID > 0 {
+		unknown = fmt.Sprintf(" (%d with an id not in the register)", p.UnknownID)
+	}
+	fmt.Fprintf(w, "Rows: %d (%d new%s, %d changed, %d unchanged, %d already in the register, %d with errors)\n",
+		p.Rows, p.New, unknown, p.Updated, p.Unchanged, p.Existing, p.Invalid)
+	if p.UnknownID > 0 {
+		fmt.Fprintln(w, "Rows with an id not in the register are created as new members with a new id; they may be people erased on request.")
+	}
+	c.printChanges(p)
 	if len(p.Errors) == 0 {
 		return
 	}
@@ -236,6 +264,26 @@ func (c *cli) printPreview(p *importPreview, xlsx bool) {
 	}
 	if p.ErrorsTruncated {
 		fmt.Fprintf(w, "Only the first %d errors are listed.\n", len(p.Errors))
+	}
+}
+
+// printChanges lists the changed fields per line, never their values.
+func (c *cli) printChanges(p *importPreview) {
+	if len(p.Changes) == 0 {
+		return
+	}
+	w := c.stderr
+	fmt.Fprintln(w, "Changes:")
+	for i := 0; i < len(p.Changes); {
+		line := p.Changes[i].Line
+		var fields []string
+		for ; i < len(p.Changes) && p.Changes[i].Line == line; i++ {
+			fields = append(fields, printable(p.Changes[i].Field))
+		}
+		fmt.Fprintf(w, "  line %d: %s\n", line, strings.Join(fields, ", "))
+	}
+	if p.ChangesTruncated {
+		fmt.Fprintf(w, "Only the first %d changed fields are listed.\n", len(p.Changes))
 	}
 }
 
@@ -272,6 +320,8 @@ func importError(err error) error {
 		return err
 	}
 	switch {
+	case ae.status == http.StatusConflict && ae.code == "last_admin":
+		return errors.New("a leaving date in the file is for the last administrator; nothing was imported")
 	case ae.status == http.StatusConflict && ae.code == "digest_mismatch":
 		return errors.New("the file or the member register changed since the preview; nothing was imported, run the command again")
 	case ae.status == http.StatusRequestEntityTooLarge:

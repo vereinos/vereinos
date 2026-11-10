@@ -65,16 +65,16 @@ func TestImport(t *testing.T) {
 	ctx := context.Background()
 	svc, _, st := newService(t, 3, "2026-05-01")
 	old := mustCreate(t, svc, "Erika", "Muster", "2020-01-01")
-	summary := func(created, skipped int) audit.Entry {
-		return audit.Entry{Actor: testActor, Action: "import.members", Details: map[string]string{"created": fmt.Sprint(created), "skipped": fmt.Sprint(skipped)}}
+	summary := func(r ImportResult) audit.Entry {
+		return audit.Entry{Actor: testActor, Action: "import.members", Details: map[string]string{"created": fmt.Sprint(r.Created), "skipped": fmt.Sprint(r.Skipped)}}
 	}
-	created, skipped, err := svc.Import(ctx, testActor, []ImportMember{
+	res, err := svc.Import(ctx, testActor, []ImportMember{
 		{"ERIKA", "muster", "2020-01-01", ""},
 		{"Max", "Muster", "2021-03-04", "2024-06-30"},
 		{" Anna ", "Beispiel", "2022-01-01", ""},
-	}, summary)
-	if err != nil || created != 2 || skipped != 1 {
-		t.Fatalf("Import = %d, %d, %v", created, skipped, err)
+	}, nil, summary)
+	if err != nil || res != (ImportResult{Created: 2, Skipped: 1}) {
+		t.Fatalf("Import = %+v, %v", res, err)
 	}
 	all, err := svc.List(ctx, ListOptions{Status: StatusAll})
 	if err != nil {
@@ -110,8 +110,8 @@ func TestImport(t *testing.T) {
 
 	// Again: everything is there, nothing is created.
 	before := snapshot(t, st)
-	if created, skipped, err := svc.Import(ctx, testActor, []ImportMember{{"Max", "Muster", "2021-03-04", "2024-06-30"}}, nil); err != nil || created != 0 || skipped != 1 {
-		t.Fatalf("second import = %d, %d, %v", created, skipped, err)
+	if res, err := svc.Import(ctx, testActor, []ImportMember{{"Max", "Muster", "2021-03-04", "2024-06-30"}}, nil, nil); err != nil || res != (ImportResult{Skipped: 1}) {
+		t.Fatalf("second import = %+v, %v", res, err)
 	}
 	if snapshot(t, st) != before {
 		t.Fatal("second import changed the register")
@@ -122,11 +122,11 @@ func TestImportRefusesInvalidAndDuplicates(t *testing.T) {
 	ctx := context.Background()
 	svc, _, st := newService(t, 3, "2026-05-01")
 	before, entries := snapshot(t, st), records(t, svc)
-	_, _, err := svc.Import(ctx, testActor, []ImportMember{
+	_, err := svc.Import(ctx, testActor, []ImportMember{
 		{"Erika", "Muster", "2020-01-01", ""},
 		{"Max", "Muster", "2020-02-31", ""},
 		{"erika", "MUSTER", "2020-01-01", ""},
-	}, nil)
+	}, nil, nil)
 	wantFields(t, err, map[string]string{"1.joined_on": CodeInvalidDate, "2.member": CodeDuplicateInFile})
 	if snapshot(t, st) != before || fmt.Sprint(records(t, svc)) != fmt.Sprint(entries) {
 		t.Fatal("refused import changed the store")
@@ -134,7 +134,7 @@ func TestImportRefusesInvalidAndDuplicates(t *testing.T) {
 	if strings.Contains(err.Error(), "Erika") || strings.Contains(err.Error(), "2020-02-31") {
 		t.Fatalf("error names a value: %v", err)
 	}
-	if _, _, err := svc.Import(ctx, audit.Actor{}, nil, nil); err == nil {
+	if _, err := svc.Import(ctx, audit.Actor{}, nil, nil, nil); err == nil {
 		t.Fatal("import without actor")
 	}
 }
@@ -148,14 +148,14 @@ func TestImportRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, entries := snapshot(t, st), records(t, svc)
-	summary := func(created, skipped int) audit.Entry {
+	summary := func(ImportResult) audit.Entry {
 		return audit.Entry{Actor: testActor, Action: "import.members"}
 	}
-	_, _, err := svc.Import(ctx, testActor, []ImportMember{
+	_, err := svc.Import(ctx, testActor, []ImportMember{
 		{"Erika", "Muster", "2020-01-01", ""},
 		{"Boom", "Muster", "2020-01-01", ""},
 		{"Max", "Muster", "2020-01-01", ""},
-	}, summary)
+	}, nil, summary)
 	if err == nil {
 		t.Fatal("import succeeded")
 	}
@@ -167,8 +167,8 @@ func TestImportRollsBack(t *testing.T) {
 	if _, err := st.DB().Exec(`DROP TRIGGER test_fail_import`); err != nil {
 		t.Fatal(err)
 	}
-	bad := func(int, int) audit.Entry { return audit.Entry{Actor: testActor} }
-	if _, _, err := svc.Import(ctx, testActor, []ImportMember{{"Erika", "Muster", "2020-01-01", ""}}, bad); err == nil {
+	bad := func(ImportResult) audit.Entry { return audit.Entry{Actor: testActor} }
+	if _, err := svc.Import(ctx, testActor, []ImportMember{{"Erika", "Muster", "2020-01-01", ""}}, nil, bad); err == nil {
 		t.Fatal("import with a refused summary succeeded")
 	}
 	if snapshot(t, st) != before {

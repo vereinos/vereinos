@@ -7,8 +7,11 @@
 // request; nothing of it is stored, cached or written to disk. A preview
 // checks every row and answers a digest of what an import would do; the
 // import needs core.members.write, a freshly confirmed session and the
-// same digest, and creates all new members or none. Logs and the audit
-// log carry numbers, field names and codes only, never names or dates.
+// same digest, and creates all new members and changes all recognized
+// ones or none. A row is recognized only by the id of the register (the
+// column id of the export); name and joining date only skip a row. Logs
+// and the audit log carry numbers, field names and codes only, never
+// names, dates or ids.
 package clubimport
 
 import (
@@ -61,6 +64,8 @@ const (
 	MaxHeader = 100
 	// MaxErrors is the most errors a preview lists.
 	MaxErrors = 100
+	// MaxChanges is the most changes a preview lists.
+	MaxChanges = 100
 	// SampleRows is how many rows a preview shows as a sample.
 	SampleRows = 5
 )
@@ -72,12 +77,13 @@ const (
 	FieldJoinedOn   = "joined_on"
 	FieldLeftOn     = "left_on"
 	FieldStatus     = "status"
+	FieldID         = "id"
 )
 
 // Fields are the target fields in the order of the UI; Required those
 // every import needs a column for.
 var (
-	Fields   = []string{FieldGivenName, FieldFamilyName, FieldJoinedOn, FieldLeftOn, FieldStatus}
+	Fields   = []string{FieldGivenName, FieldFamilyName, FieldJoinedOn, FieldLeftOn, FieldStatus, FieldID}
 	Required = []string{FieldGivenName, FieldFamilyName, FieldJoinedOn}
 )
 
@@ -119,6 +125,7 @@ var synonyms = map[string][]string{
 	FieldJoinedOn:   {"joinedon", "eintritt", "eintrittsdatum", "eintrittam", "beitritt", "beitrittsdatum", "mitgliedseit", "joined", "joindate", "membersince"},
 	FieldLeftOn:     {"lefton", "austritt", "austrittsdatum", "austrittam", "ausgetretenam", "left", "leavedate"},
 	FieldStatus:     {"status", "mitgliedsstatus"},
+	FieldID:         {"id", "mitgliedsid", "memberid"},
 }
 
 // KnownHeader reports whether h is one of the headers Suggest knows for a
@@ -215,8 +222,9 @@ func (m Mapping) mapped() []string {
 // Register is the member register (members.Service).
 type Register interface {
 	CheckImport(im members.ImportMember) (members.ImportMember, map[string]string)
-	ImportKeys(ctx context.Context) (map[string]bool, error)
-	Import(ctx context.Context, by audit.Actor, ms []members.ImportMember, summary members.ImportSummary) (created, skipped int, err error)
+	DiffImport(m members.Member, im members.ImportMember, mapped []string) (members.ImportUpdate, []string, map[string]string)
+	ImportRegister(ctx context.Context) ([]members.Member, error)
+	Import(ctx context.Context, by audit.Actor, ms []members.ImportMember, us []members.ImportUpdate, summary members.ImportSummary) (members.ImportResult, error)
 	Status(m members.Member) members.Status
 	NamesIn(ctx context.Context, texts []string) ([]string, error)
 }
@@ -274,6 +282,17 @@ type RowError struct {
 	Cells []string `json:"cells"`
 }
 
+// Change is one field a recognized member would change: the line of the
+// row, the field and the value in the register and in the file, each cut
+// to MaxCell characters. Only the browser of the person who imports gets
+// it, never a log or the audit log.
+type Change struct {
+	Line  int    `json:"line"`
+	Field string `json:"field"`
+	Old   string `json:"old"`
+	New   string `json:"new"`
+}
+
 // Preview is what an import of a file with a mapping would do.
 type Preview struct {
 	// Sep is the separator of a CSV file, "" for XLSX.
@@ -284,25 +303,56 @@ type Preview struct {
 	// any, no row is checked.
 	Missing []string `json:"missing"`
 	Rows    int      `json:"rows"`
-	// New rows would be created, Existing ones are in the register
-	// already and would be skipped, Invalid ones have errors.
-	New      int `json:"new"`
-	Existing int `json:"existing"`
-	Invalid  int `json:"invalid"`
+	// New rows would be created, UnknownID of them carry an id the
+	// register does not have. Updated rows carry the id of a member and
+	// would change it, Unchanged ones match it already. Existing rows
+	// (without a known id) have the name and joining date of a member and
+	// would be skipped. Invalid ones have errors.
+	New       int `json:"new"`
+	UnknownID int `json:"unknown_id"`
+	Updated   int `json:"updated"`
+	Unchanged int `json:"unchanged"`
+	Existing  int `json:"existing"`
+	Invalid   int `json:"invalid"`
 	// Errors holds at most MaxErrors entries, ErrorsTruncated tells
 	// whether there were more.
 	Errors          []RowError `json:"errors"`
 	ErrorsTruncated bool       `json:"errors_truncated"`
+	// Changes holds at most MaxChanges changes of the updated rows,
+	// ChangesTruncated tells whether there were more.
+	Changes          []Change `json:"changes"`
+	ChangesTruncated bool     `json:"changes_truncated"`
 	// Sample are the first SampleRows rows, cut like the cells of errors.
 	Sample [][]string `json:"sample"`
 	// Digest identifies mapping and rows; an import needs the same.
 	Digest string `json:"digest"`
 
 	members []members.ImportMember
+	updates []members.ImportUpdate
+}
+
+// rowResult is what Analyze found out about one row.
+type rowResult struct {
+	r     Row
+	codes map[string]string
+	im    members.ImportMember
+	// For a row with the id of a member: the member, the update and the
+	// fields it changes.
+	member  *members.Member
+	update  members.ImportUpdate
+	changed []string
+	// unknownID: the row has a valid id the register does not have.
+	unknownID bool
+	// existing: a row without a known id whose member the register has.
+	existing bool
 }
 
 // Analyze checks the rows of t with mapping m, or with the suggestion
 // when m is nil.
+//
+// A row with the id of a member is an update of that member; a row
+// without an id or with an id the register does not have is new, or
+// existing if a member has its name and joining date after the updates.
 func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, error) {
 	if m == nil {
 		m = Suggest(t.Header)
@@ -315,7 +365,7 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 		sep = string(t.Sep)
 	}
 	p := &Preview{Sep: sep, Header: t.Header, Mapping: m, Missing: m.Missing(), Rows: len(t.Rows),
-		Errors: []RowError{}, Sample: [][]string{}}
+		Errors: []RowError{}, Changes: []Change{}, Sample: [][]string{}}
 	if p.Missing == nil {
 		p.Missing = []string{}
 	}
@@ -326,6 +376,7 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 	for _, f := range Fields {
 		col[f] = slices.Index(t.Header, m[f])
 	}
+	mapped := m.mapped()
 	digest := sha256.New()
 	// Mapping and values are length-prefixed by JSON, so no two inputs
 	// write the same bytes.
@@ -334,47 +385,196 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 		V       int
 		Fields  []string
 		Headers []string
-	}{1, m.mapped(), mappedHeaders(m)})
+	}{2, mapped, mappedHeaders(m)})
 
 	if len(p.Missing) > 0 {
 		p.Digest = hex.EncodeToString(digest.Sum(nil))
 		return p, nil
 	}
-	existing, err := s.members.ImportKeys(ctx)
+	register, err := s.members.ImportRegister(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("clubimport: preview: %w", err)
 	}
-	seen := map[string]bool{}
+	byID := make(map[string]members.Member, len(register))
+	for _, mem := range register {
+		byID[mem.ID] = mem
+	}
+
+	results := make([]rowResult, 0, len(t.Rows))
+	seenIDs := map[string]bool{}
 	for _, r := range t.Rows {
-		values := map[string]string{}
-		for _, f := range m.mapped() {
-			values[f] = strings.TrimSpace(undefuse(r.Cell(col[f])))
+		values := make([]string, len(Fields))
+		byField := map[string]string{}
+		for i, f := range Fields {
+			if m[f] != "" {
+				values[i] = strings.TrimSpace(undefuse(r.Cell(col[f])))
+				byField[f] = values[i]
+			}
 		}
-		_ = enc.Encode([]string{values[FieldGivenName], values[FieldFamilyName], values[FieldJoinedOn], values[FieldLeftOn], values[FieldStatus]})
-		im, codes := s.checkRow(values)
-		key := members.ImportKey(im.GivenName, im.FamilyName, im.JoinedOn)
-		if len(codes) == 0 && seen[key] {
-			codes = map[string]string{"": members.CodeDuplicateInFile}
+		_ = enc.Encode(values)
+		res := rowResult{r: r}
+		res.im, res.codes = s.checkRow(byField)
+		id := byField[FieldID]
+		switch {
+		case id == "":
+		case !members.ValidID(id):
+			if res.codes[FieldID] == "" {
+				res.codes[FieldID] = members.CodeInvalidID
+			}
+		case seenIDs[id]:
+			res.codes[""] = members.CodeDuplicateInFile
+		default:
+			seenIDs[id] = true
+			if mem, ok := byID[id]; ok {
+				res.member = &mem
+				// A change of the register after the preview changes the
+				// digest.
+				_ = enc.Encode(registerValues(mem, m))
+			} else {
+				res.unknownID = true
+			}
 		}
-		if len(codes) > 0 {
-			p.Invalid++
-			for _, f := range append([]string{""}, Fields...) {
-				if code, ok := codes[f]; ok {
-					p.addError(r, f, code)
+		leftOn := res.im.LeftOn
+		if res.member != nil {
+			if len(res.codes) == 0 {
+				res.update, res.changed, res.codes = s.members.DiffImport(*res.member, res.im, mapped)
+				if res.codes == nil {
+					res.codes = map[string]string{}
 				}
 			}
-			continue
+			if m[FieldLeftOn] == "" {
+				leftOn = res.member.LeftOn
+			}
 		}
-		seen[key] = true
-		if existing[key] {
-			p.Existing++
-		} else {
-			p.New++
+		if code := s.checkStatus(byField[FieldStatus], leftOn); code != "" && res.codes[FieldLeftOn] == "" && res.codes[FieldStatus] == "" {
+			res.codes[FieldStatus] = code
 		}
-		p.members = append(p.members, im)
+		results = append(results, res)
 	}
 	p.Digest = hex.EncodeToString(digest.Sum(nil))
+	s.matchKeys(register, results)
+
+	for _, res := range results {
+		switch {
+		case len(res.codes) > 0:
+			p.Invalid++
+			for _, f := range append([]string{""}, Fields...) {
+				if code, ok := res.codes[f]; ok {
+					p.addError(res.r, f, code)
+				}
+			}
+		case res.member != nil && len(res.changed) == 0:
+			p.Unchanged++
+		case res.member != nil:
+			p.Updated++
+			p.updates = append(p.updates, res.update)
+			for _, f := range res.changed {
+				p.addChange(res.r.Line, f, fieldValue(*res.member, f), fieldValue(memberOf(res.im), f))
+			}
+		case res.existing:
+			p.Existing++
+			p.members = append(p.members, res.im)
+		default:
+			p.New++
+			if res.unknownID {
+				p.UnknownID++
+			}
+			p.members = append(p.members, res.im)
+		}
+	}
 	return p, nil
+}
+
+// matchKeys compares names and joining dates (members.ImportKey) after
+// the updates: a valid row without a known id that is in the file twice
+// is CodeDuplicateInFile; an update that gives its member the key of
+// another member or of such a row is CodeDuplicateMember; a row without a
+// known id whose key a member has is existing.
+func (s *Service) matchKeys(register []members.Member, results []rowResult) {
+	keyOf := func(given, family, joined string) string { return members.ImportKey(given, family, joined) }
+	final := make(map[string]string, len(register))
+	for _, mem := range register {
+		final[mem.ID] = keyOf(mem.GivenName, mem.FamilyName, mem.JoinedOn)
+	}
+	for _, res := range results {
+		if res.member != nil && len(res.codes) == 0 {
+			final[res.member.ID] = keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)
+		}
+	}
+	count := make(map[string]int, len(final))
+	for _, k := range final {
+		count[k]++
+	}
+	rows := map[string]bool{}
+	for i := range results {
+		res := &results[i]
+		if res.member != nil || len(res.codes) > 0 {
+			continue
+		}
+		key := keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)
+		if rows[key] {
+			res.codes[""] = members.CodeDuplicateInFile
+			continue
+		}
+		rows[key] = true
+	}
+	var refused []*members.Member
+	for i := range results {
+		res := &results[i]
+		if res.member == nil || len(res.codes) > 0 {
+			continue
+		}
+		mem := res.member
+		key := final[mem.ID]
+		if key != keyOf(mem.GivenName, mem.FamilyName, mem.JoinedOn) && (count[key] > 1 || rows[key]) {
+			res.codes[""] = members.CodeDuplicateMember
+			refused = append(refused, mem)
+		}
+	}
+	// A refused update keeps the old key.
+	for _, mem := range refused {
+		count[final[mem.ID]]--
+		count[keyOf(mem.GivenName, mem.FamilyName, mem.JoinedOn)]++
+	}
+	for i := range results {
+		res := &results[i]
+		if res.member == nil && len(res.codes) == 0 && count[keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)] > 0 {
+			res.existing = true
+		}
+	}
+}
+
+// registerValues are the values of member mem in the register for the
+// fields of m; for status the leaving date it is checked against.
+func registerValues(mem members.Member, m Mapping) []string {
+	out := []string{mem.ID}
+	for _, f := range []string{FieldGivenName, FieldFamilyName, FieldJoinedOn, FieldLeftOn} {
+		if m[f] != "" || f == FieldLeftOn && m[FieldStatus] != "" {
+			out = append(out, fieldValue(mem, f))
+		} else {
+			out = append(out, "")
+		}
+	}
+	return out
+}
+
+func memberOf(im members.ImportMember) members.Member {
+	return members.Member{GivenName: im.GivenName, FamilyName: im.FamilyName, JoinedOn: im.JoinedOn, LeftOn: im.LeftOn}
+}
+
+// fieldValue is the value of a target field of mem.
+func fieldValue(mem members.Member, field string) string {
+	switch field {
+	case FieldGivenName:
+		return mem.GivenName
+	case FieldFamilyName:
+		return mem.FamilyName
+	case FieldJoinedOn:
+		return mem.JoinedOn
+	case FieldLeftOn:
+		return mem.LeftOn
+	}
+	return ""
 }
 
 func mappedHeaders(m Mapping) []string {
@@ -383,6 +583,17 @@ func mappedHeaders(m Mapping) []string {
 		out = append(out, m[f])
 	}
 	return out
+}
+
+// addChange lists a change of a field; the values are cut only when the
+// change is listed.
+func (p *Preview) addChange(line int, field, from, to string) {
+	if len(p.Changes) == MaxChanges {
+		p.ChangesTruncated = true
+		return
+	}
+	c := cut([]string{from, to})
+	p.Changes = append(p.Changes, Change{Line: line, Field: field, Old: c[0], New: c[1]})
 }
 
 // addError lists an error of row r; its cells are cut only when the
@@ -396,8 +607,8 @@ func (p *Preview) addError(r Row, field, code string) {
 }
 
 // checkRow turns the mapped values of a row into a member and checks it:
-// cell length, dates, the rules of members and the status against the
-// leaving date.
+// cell length, dates and the rules of members. The status is checked by
+// Analyze, which knows the leaving date that results.
 func (s *Service) checkRow(values map[string]string) (members.ImportMember, map[string]string) {
 	codes := map[string]string{}
 	for f, v := range values {
@@ -421,9 +632,6 @@ func (s *Service) checkRow(values map[string]string) (members.ImportMember, map[
 		if codes[f] == "" {
 			codes[f] = c
 		}
-	}
-	if code := s.checkStatus(values[FieldStatus], im.LeftOn); code != "" && codes[FieldLeftOn] == "" {
-		codes[FieldStatus] = code
 	}
 	return im, codes
 }
@@ -504,35 +712,43 @@ func runeOffset(s string, n int) int {
 }
 
 // Import checks t with m again and imports it if the digest is still
-// want and no row has an error. by is recorded as the actor.
-func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, m Mapping, want string) (created, skipped int, err error) {
+// want and no row has an error: it creates the new members and changes
+// the recognized ones. by is recorded as the actor. Skipped counts the
+// existing rows and the recognized ones without a change.
+func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, m Mapping, want string) (members.ImportResult, error) {
 	p, err := s.Analyze(ctx, t, m)
 	if err != nil {
-		return 0, 0, err
+		return members.ImportResult{}, err
 	}
 	if p.Digest != want {
-		return 0, 0, ErrDigestMismatch
+		return members.ImportResult{}, ErrDigestMismatch
 	}
 	if len(p.Missing) > 0 {
-		return 0, 0, ErrMappingIncomplete
+		return members.ImportResult{}, ErrMappingIncomplete
 	}
 	if p.Invalid > 0 {
-		return 0, 0, ErrInvalidRows
+		return members.ImportResult{}, ErrInvalidRows
 	}
 	columns := strings.Join(p.Mapping.mapped(), ",")
 	rows := len(t.Rows)
-	return s.members.Import(ctx, by, p.members, func(created, skipped int) audit.Entry {
+	res, err := s.members.Import(ctx, by, p.members, p.updates, func(r members.ImportResult) audit.Entry {
 		return audit.Entry{
 			Actor:  by,
 			Action: ActionMembers,
 			Details: map[string]string{
-				"count_created": strconv.Itoa(created),
-				"count_skipped": strconv.Itoa(skipped),
+				"count_created": strconv.Itoa(r.Created),
+				"count_updated": strconv.Itoa(r.Updated),
+				"count_skipped": strconv.Itoa(r.Skipped + p.Unchanged),
 				"columns":       columns,
 				"rows":          strconv.Itoa(rows),
 			},
 		}
 	})
+	if err != nil {
+		return members.ImportResult{}, err
+	}
+	res.Skipped += p.Unchanged
+	return res, nil
 }
 
 // Errors of Import.

@@ -16,7 +16,8 @@ func TestSuggest(t *testing.T) {
 	}{
 		{"German", []string{"Vorname", "Nachname", "Eintritt"}, "map[family_name:Nachname given_name:Vorname joined_on:Eintritt]"},
 		{"own export", []string{"given_name", "family_name", "joined_on", "left_on", "status", "id"},
-			"map[family_name:family_name given_name:given_name joined_on:joined_on left_on:left_on status:status]"},
+			"map[family_name:family_name given_name:given_name id:id joined_on:joined_on left_on:left_on status:status]"},
+		{"member id", []string{"Mitglieds-ID", "Vorname", "Name", "Eintritt"}, "map[family_name:Name given_name:Vorname id:Mitglieds-ID joined_on:Eintritt]"},
 		{"spelling and unknown columns", []string{"Nr.", "VOR-NAME", "Name", "Mitglied seit", "Austrittsdatum", "Bemerkung", "E-Mail"},
 			"map[family_name:Name given_name:VOR-NAME joined_on:Mitglied seit left_on:Austrittsdatum]"},
 		{"first of two candidates", []string{"Familienname", "Name", "First Name", "Vorname"},
@@ -178,7 +179,7 @@ func TestAnalyzeMapping(t *testing.T) {
 		m    Mapping
 		want string
 	}{
-		{Mapping{"id": "A"}, "map[mapping:unknown]"},
+		{Mapping{"email": "A"}, "map[mapping:unknown]"},
 		{Mapping{"given_name": "X"}, "map[given_name:unknown]"},
 		{Mapping{"given_name": "A", "family_name": "A"}, "map[family_name:repeated given_name:repeated]"},
 		{Mapping{"given_name": strings.Repeat("a", MaxHeader+1)}, "map[given_name:invalid]"},
