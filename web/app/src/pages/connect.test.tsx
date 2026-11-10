@@ -157,7 +157,7 @@ describe('consent page', () => {
     // The tools of the core stay first and apart.
     const firstList = container.querySelector('#connect-tools ~ ul');
     expect(firstList?.querySelectorAll('li')).toHaveLength(3);
-    expect(text()).toContain('Bekommst du später weitere Rechte oder aktiviert die Administration neue Module');
+    expect(text()).toContain('Bekommst du später weitere Rechte oder aktiviert oder aktualisiert die Administration Module');
   });
 
   it('shows the tools of modules in English, else in German', async () => {
