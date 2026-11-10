@@ -66,10 +66,13 @@ func TestNewCatalogErrors(t *testing.T) {
 	m := imkerei(t)
 	invalid := *m
 	invalid.Resources.MemoryMB = 0
+	// Without other rights its export kinds would name a missing right.
 	long := *m
 	long.Provides.Rights = []string{"imkerei." + strings.Repeat("a", maxRightLen)}
+	long.Provides.Exports = nil
 	dup := *m
 	dup.Provides.Rights = []string{"imkerei.a", "imkerei.a"}
+	dup.Provides.Exports = nil
 
 	tests := []struct {
 		name string

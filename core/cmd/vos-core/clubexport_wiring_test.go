@@ -140,7 +140,10 @@ func TestClubExportModuleWiring(t *testing.T) {
 	listed := func() bool {
 		kinds, _ := admin.want(admin.do("GET", clubexport.Prefix+"/kinds", nil), http.StatusOK).body["kinds"].([]any)
 		for _, k := range kinds {
-			if k.(map[string]any)["key"] == "imkerei.hives" {
+			if km := k.(map[string]any); km["key"] == "imkerei.hives" {
+				if name, _ := km["module_name"].(map[string]any); name["en"] != "Beekeeping" {
+					t.Errorf("module_name = %v", km["module_name"])
+				}
 				return true
 			}
 		}

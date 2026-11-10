@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,7 +182,7 @@ func (e *env) withHives(n, pageSize int) *hiveModule {
 	}
 	mods := []Module{
 		{ID: "zzz", Exports: []manifest.ExportKind{other("zzz")}},
-		{ID: "imkerei", Upstream: m.srv.URL, Exports: []manifest.ExportKind{hiveExport}},
+		{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Upstream: m.srv.URL, Exports: []manifest.ExportKind{hiveExport}},
 		{ID: "aaa", Upstream: "http://127.0.0.1:9", Exports: []manifest.ExportKind{other("aaa")}},
 	}
 	e.modules = &mods
@@ -243,7 +244,7 @@ func TestModuleKindsList(t *testing.T) {
 			if k["key"] == "imkerei.hives" {
 				raw, _ := json.Marshal(k)
 				want := `{"column_names":{"apiary":{"de":"Stand","en":"Apiary"},"count":{"de":"Anzahl","en":"Count"},"name":{"de":"Name","en":"Name"},"notes":{"de":"Notizen","en":"Notes"}},` +
-					`"columns":["apiary","name","count","notes"],"formats":["xlsx","csv","json"],"key":"imkerei.hives","lang":false,"module":"imkerei",` +
+					`"columns":["apiary","name","count","notes"],"formats":["xlsx","csv","json"],"key":"imkerei.hives","lang":false,"module":"imkerei","module_name":{"de":"Imkerei","en":"Beekeeping"},` +
 					`"name":{"de":"Völkerliste","en":"Hive list"},"path":"imkerei.hives","personal":["notes"],"preselected":["apiary","name"],"status":false}`
 				if string(raw) != want {
 					t.Errorf("kind = %s\nwant   %s", raw, want)
@@ -251,6 +252,9 @@ func TestModuleKindsList(t *testing.T) {
 			}
 			if _, ok := k["module"]; !ok && strings.Contains(k["key"].(string), ".") {
 				t.Errorf("module kind without module: %v", k)
+			}
+			if k["key"] == "aaa.list" && !reflect.DeepEqual(k["module_name"], map[string]any{}) {
+				t.Errorf("module without a name: module_name %v", k["module_name"])
 			}
 			if _, ok := k["module"]; ok && !strings.Contains(k["key"].(string), ".") {
 				t.Errorf("core kind with module fields: %v", k)

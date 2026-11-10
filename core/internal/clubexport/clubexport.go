@@ -97,9 +97,11 @@ type Kind struct {
 	// the core.
 	Module string
 	// export is the declaration of a module kind in its manifest, upstream
-	// where the core reaches its module ("" while it is not active).
-	export   manifest.ExportKind
-	upstream string
+	// where the core reaches its module ("" while it is not active),
+	// moduleName the name of the module by language.
+	export     manifest.ExportKind
+	upstream   string
+	moduleName map[string]string
 }
 
 // Kinds are the kinds of data in the order the UI offers them. Role

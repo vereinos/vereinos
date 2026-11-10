@@ -48,7 +48,7 @@ func newImportCore(t *testing.T) *importCore {
 	t.Helper()
 	ic := &importCore{t: t, reqs: map[string][]importRequest{}, fresh: true}
 	ic.preview = func(m map[string]string) (int, any) { return http.StatusOK, previewOf(m, 0) }
-	ic.result = func() (int, any) { return http.StatusOK, map[string]int{"created": 3, "skipped": 1} }
+	ic.result = func() (int, any) { return http.StatusOK, map[string]int{"created": 3, "updated": 0, "skipped": 1} }
 	ic.srv = httptest.NewServer(http.HandlerFunc(ic.serve))
 	t.Cleanup(ic.srv.Close)
 	if err := saveSession(savedSession{URL: ic.srv.URL, Token: testToken, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
@@ -186,7 +186,7 @@ func TestImportDryRun(t *testing.T) {
 	if r.code != 0 || r.stdout != "" {
 		t.Fatalf("result = %+v", r)
 	}
-	for _, want := range []string{"  given_name   Vorname\n", "  left_on      (none)\n", "Rows: 4 (3 new, 1 already in the register, 0 with errors)\n"} {
+	for _, want := range []string{"  given_name   Vorname\n", "  left_on      (none)\n", "Rows: 4 (3 new, 0 changed, 0 unchanged, 1 already in the register, 0 with errors)\n"} {
 		if !strings.Contains(r.stderr, want) {
 			t.Fatalf("stderr lacks %q:\n%s", want, r.stderr)
 		}
@@ -223,7 +223,7 @@ func TestImportStopsOnErrors(t *testing.T) {
 		if r.code != 1 || !strings.Contains(r.stderr, "vos: ") {
 			t.Fatalf("dry %v: result = %+v", dry, r)
 		}
-		for _, want := range []string{"Rows: 6 (3 new, 1 already in the register, 2 with errors)\n", "Errors:\n",
+		for _, want := range []string{"Rows: 6 (3 new, 0 changed, 0 unchanged, 1 already in the register, 2 with errors)\n", "Errors:\n",
 			"  line 7      joined_on    invalid_date\n", "  line 9      (row)        duplicate_in_file\n", "Only the first 2 errors are listed.\n"} {
 			if !strings.Contains(r.stderr, want) {
 				t.Fatalf("dry %v: stderr lacks %q:\n%s", dry, want, r.stderr)
@@ -264,7 +264,7 @@ func TestImportWithMap(t *testing.T) {
 	ic := newImportCore(t)
 	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.xlsx", "PK\x03\x04xlsx"),
 		"--map", "family_name=Name", "--map", " status = ", "--sep", "tab")
-	if r.code != 0 || r.stdout != "Imported: 3 created, 1 skipped (already in the register).\n" {
+	if r.code != 0 || r.stdout != "Imported: 3 created, 0 updated, 1 skipped (already in the register or unchanged).\n" {
 		t.Fatalf("result = %+v", r)
 	}
 	if !strings.Contains(r.stderr, "  family_name  Name\n") || !strings.Contains(r.stderr, "  status       (none)\n") ||
@@ -331,7 +331,7 @@ func TestImportUsage(t *testing.T) {
 		{[]string{"import", "members"}, "--file is required"},
 		{[]string{"import", "members", "--file", "x", "--sep", "|"}, `unknown separator "|"`},
 		{[]string{"import", "members", "--file", "x", "--map", "family_name"}, `--map "family_name": want field=Column`},
-		{[]string{"import", "members", "--file", "x", "--map", "id=ID"}, `unknown field "id" in --map`},
+		{[]string{"import", "members", "--file", "x", "--map", "email=E-Mail"}, `unknown field "email" in --map`},
 		{[]string{"import", "members", "--file", "x", "--map", "status=A", "--map", "status=B"}, "--map names status twice"},
 	}
 	for _, tc := range cases {
@@ -377,6 +377,8 @@ func TestImportErrors(t *testing.T) {
 			return 409, map[string]string{"error": "digest_mismatch"}
 		}, nil, "changed since the preview; nothing was imported"},
 		{"not allowed", func(map[string]string) (int, any) { return 403, map[string]string{"error": "forbidden"} }, nil, nil, "not allowed"},
+		{"leaving not allowed", nil, func() (int, any) { return 403, map[string]string{"error": "forbidden"} }, nil, "roles you may not withdraw"},
+		{"last administrator", nil, func() (int, any) { return 409, map[string]string{"error": "last_admin"} }, nil, "last administrator; nothing was imported"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -409,6 +411,54 @@ func TestImportNothingNew(t *testing.T) {
 	}
 	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV))
 	if r.code != 0 || !strings.Contains(r.stdout, "Nothing to import") || !reflect.DeepEqual(ic.callList(), []string{previewRoute}) {
+		t.Fatalf("result = %+v, calls %v", r, ic.callList())
+	}
+}
+
+// Only changes: the summary counts them, the changes are listed by line
+// with field names only, never values, and the file is imported
+// (acceptance 10).
+func TestImportUpdates(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["new"], p["unknown_id"], p["updated"], p["unchanged"], p["existing"] = 1, 1, 2, 1, 0
+		p["changes"] = []map[string]any{
+			{"line": 2, "field": "given_name", "old": "Erika", "new": "Max"},
+			{"line": 2, "field": "joined_on", "old": "01.02.2020", "new": "31.02.2024"},
+			{"line": 5, "field": "left_on", "old": "", "new": "aktiv"},
+		}
+		p["changes_truncated"] = true
+		return http.StatusOK, p
+	}
+	ic.result = func() (int, any) { return http.StatusOK, map[string]int{"created": 1, "updated": 2, "skipped": 1} }
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV))
+	if r.code != 0 || r.stdout != "Imported: 1 created, 2 updated, 1 skipped (already in the register or unchanged).\n" {
+		t.Fatalf("result = %+v", r)
+	}
+	for _, want := range []string{
+		"Rows: 4 (1 new (1 with an id not in the register), 2 changed, 1 unchanged, 0 already in the register, 0 with errors)\n",
+		"may be people erased on request",
+		"Changes:\n  line 2: given_name, joined_on\n  line 5: left_on\nOnly the first 3 changed fields are listed.\n",
+	} {
+		if !strings.Contains(r.stderr, want) {
+			t.Fatalf("stderr lacks %q:\n%s", want, r.stderr)
+		}
+	}
+	noContents(t, r)
+	if got := ic.callList(); !reflect.DeepEqual(got, []string{previewRoute, importRoute}) {
+		t.Fatalf("calls = %v", got)
+	}
+
+	// Nothing new and nothing changed: no import.
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["new"], p["unchanged"] = 0, 3
+		return http.StatusOK, p
+	}
+	r = runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV))
+	if r.code != 0 || !strings.Contains(r.stdout, "no new or changed members") || len(ic.callList()) != 3 {
 		t.Fatalf("result = %+v, calls %v", r, ic.callList())
 	}
 }

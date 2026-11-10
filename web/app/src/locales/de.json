@@ -1856,7 +1856,8 @@
       "role_assignments": "Rollenzuordnungen",
       "role_assignmentsHint": "Wer welche Rolle hat, mit Vor- und Nachnamen.",
       "calendar": "Vereinstermine",
-      "calendarHint": "Die Termine für alle aus dem Vereinskalender, etwa für die Vereinszeitung, die Webseite oder den eigenen Kalender."
+      "calendarHint": "Die Termine für alle aus dem Vereinskalender, etwa für die Vereinszeitung, die Webseite oder den eigenen Kalender.",
+      "moduleHint": "Aus dem Modul {{module}}"
     },
     "columns": {
       "title": "Spalten und Filter wählen",
@@ -1866,9 +1867,14 @@
         "members": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Für vCard zählt die Auswahl nicht, dort stehen immer nur die Namen.",
         "roles": "Rollen und Rechte nennen keine Personen. Die Datei zeigt aber, wer im Verein was darf; gib sie nur weiter, wo es nötig ist.",
         "role_assignments": "Rollenzuordnungen sind personenbezogene Daten: Sie zeigen, wer welche Funktion im Verein hat. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Konten ohne Mitglied erscheinen ohne Namen.",
-        "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst."
+        "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst.",
+        "module": "Es kommen nur die Einträge, die du im Modul {{module}} auch siehst. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird."
       },
-      "required": "Wähle mindestens eine Spalte."
+      "required": "Wähle mindestens eine Spalte.",
+      "personal": "personenbezogen",
+      "quoted": "„{{name}}“",
+      "personalHint_one": "Die Spalte {{columns}} kann Angaben zu Personen enthalten. Nimm sie nur, wenn du sie brauchst.",
+      "personalHint_other": "Die Spalten {{columns}} können Angaben zu Personen enthalten. Nimm sie nur, wenn du sie brauchst."
     },
     "column": {
       "members": {
@@ -1997,10 +2003,12 @@
         "members": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
         "roles": "Dafür fehlt dir die Berechtigung „Rollen lesen“.",
         "role_assignments": "Dafür brauchst du die Berechtigungen „Rollen lesen“ und „Mitglieder lesen“.",
-        "calendar": "Dafür fehlt dir die Berechtigung."
+        "calendar": "Dafür fehlt dir die Berechtigung.",
+        "module": "Dafür fehlt dir die Berechtigung."
       },
       "invalid": "Diese Auswahl kann der Kern nicht exportieren. Prüfe Spalten und Format.",
-      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+      "moduleUnavailable": "Das Modul ist gerade nicht erreichbar. Versuche es später noch einmal."
     }
   },
   "clubImport": {
@@ -2038,14 +2046,16 @@
       "missing": "Wähle eine Spalte für Vorname, Nachname und Eintrittsdatum.",
       "repeated": "Jede Spalte passt nur zu einem Feld.",
       "sampleTitle": "Die ersten Zeilen deiner Datei",
-      "sampleEmpty": "Die Datei enthält nur die Kopfzeile."
+      "sampleEmpty": "Die Datei enthält nur die Kopfzeile.",
+      "idHint": "Die Spalte „id“ aus einem Export von VereinOS. Zeilen mit der ID eines Mitglieds ändern dieses Mitglied; ohne ID wird kein vorhandenes Mitglied geändert."
     },
     "field": {
       "given_name": "Vorname",
       "family_name": "Nachname",
       "joined_on": "Eintrittsdatum",
       "left_on": "Austrittsdatum",
-      "status": "Status (aktiv oder ausgetreten)"
+      "status": "Status (aktiv oder ausgetreten)",
+      "id": "ID (aus VereinOS-Export)"
     },
     "fieldShort": {
       "given_name": "Vorname",
@@ -2053,22 +2063,39 @@
       "joined_on": "Eintritt",
       "left_on": "Austritt",
       "status": "Status",
-      "row": "ganze Zeile"
+      "row": "ganze Zeile",
+      "id": "ID"
     },
     "preview": {
       "title": "Vorschau prüfen",
-      "intro": "So sähe der Import aus. Er legt alle neuen Mitglieder auf einmal an oder gar keines.",
-      "summary_one": "1 Zeile: {{new}} neu, {{existing}} bereits vorhanden, {{invalid}} mit Fehlern",
-      "summary_other": "{{count}} Zeilen: {{new}} neu, {{existing}} bereits vorhanden, {{invalid}} mit Fehlern",
-      "existingHint": "Bereits vorhanden heißt: gleicher Vorname, Nachname und Eintritt. Diese Zeilen werden übersprungen, nichts wird geändert.",
-      "nothing": "In der Datei ist niemand, der nicht schon im Verein ist.",
+      "intro": "So sähe der Import aus. Er legt alle neuen Mitglieder an und übernimmt alle Änderungen auf einmal – oder nichts davon.",
+      "existingHint": "Bereits vorhanden heißt: Die Zeile hat keine bekannte ID, aber den gleichen Vornamen, Nachnamen und Eintritt wie ein Mitglied. Diese Zeilen werden übersprungen, nichts wird geändert.",
+      "nothing": "In der Datei ist niemand neu und nichts geändert.",
       "confirmHint": "Vor dem Import bestätigst du dich, falls deine letzte Bestätigung schon etwas her ist. Der Import steht im Prüfprotokoll.",
       "errorsTitle": "Fehler",
       "errorsIntro": "Korrigiere diese Zeilen in deiner Datei und wähle sie danach noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
       "line": "Zeile",
       "field": "Feld",
       "problem": "Problem und Inhalt der Zeile",
-      "truncated": "Es werden nur die ersten 100 Fehler gezeigt."
+      "truncated": "Es werden nur die ersten 100 Fehler gezeigt.",
+      "summary_one": "1 Zeile: {{parts}}",
+      "summary_other": "{{count}} Zeilen: {{parts}}",
+      "part": {
+        "new": "{{count}} neu",
+        "newUnknown": "{{count}} neu (davon {{unknown}} mit unbekannter ID)",
+        "updated": "{{count}} geändert",
+        "unchanged": "{{count}} unverändert",
+        "existing": "{{count}} bereits vorhanden",
+        "invalid": "{{count}} mit Fehlern"
+      },
+      "unknownIdHint": "Eine unbekannte ID gehört zu keinem Mitglied, etwa weil die Liste aus einer anderen Installation stammt oder die Person gelöscht wurde, vielleicht auf eigenen Antrag. Solche Zeilen werden als neue Mitglieder mit neuer ID angelegt. Prüfe, ob das gewollt ist.",
+      "confirmDetail": "Dieser Import: {{created}} neu, {{updated}} geändert.",
+      "changesTitle": "Änderungen",
+      "changesIntro": "Diese Felder ändern sich bei Mitgliedern, die der Import an ihrer ID erkennt.",
+      "old": "Bisher",
+      "new": "Neu",
+      "empty": "(leer)",
+      "changesTruncated": "Es werden nur die ersten 100 Änderungen gezeigt; übernommen werden alle."
     },
     "code": {
       "required": "Leer, ist aber Pflicht",
@@ -2077,18 +2104,25 @@
       "invalid_date": "Kein gültiges Datum (2024-03-01 oder 01.03.2024)",
       "before_joined": "Austritt liegt vor dem Eintritt",
       "retention_expired": "Die Löschfrist nach dem Austritt ist abgelaufen; diese Person darf nicht mehr gespeichert werden",
-      "duplicate_in_file": "Diese Person steht mehrmals in der Datei",
+      "duplicate_in_file": "Diese Person oder ID steht mehrmals in der Datei",
       "cell_too_long": "Zelle länger als 200 Zeichen",
       "invalid_status": "Unbekannter Status (aktiv oder ausgetreten)",
       "status_conflict": "Status passt nicht zum Austrittsdatum",
+      "after_left": "Eintritt liegt nach dem Austritt",
+      "duplicate_member": "Name und Eintritt wären danach gleich wie bei einem anderen Mitglied",
+      "invalid_id": "Keine gültige ID aus VereinOS",
+      "cancel_leave": "Ein künftiger Austritt lässt sich hier nicht zurücknehmen, nur in der Mitgliederliste",
+      "already_left": "Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmen",
       "unknown": "Unbekannter Fehler"
     },
     "done": {
       "title": "Import abgeschlossen",
       "created_one": "1 Mitglied angelegt.",
       "created_other": "{{count}} Mitglieder angelegt.",
-      "skipped_one": "1 bereits vorhandenes übersprungen.",
-      "skipped_other": "{{count}} bereits vorhandene übersprungen.",
+      "updated_one": "1 Mitglied geändert.",
+      "updated_other": "{{count}} Mitglieder geändert.",
+      "skipped_one": "1 bereits vorhandenes oder unverändertes übersprungen.",
+      "skipped_other": "{{count}} bereits vorhandene oder unveränderte übersprungen.",
       "toMembers": "Zur Mitgliederliste"
     },
     "back": "Zurück",
@@ -2112,8 +2146,10 @@
       "empty_file": "Die Datei ist leer.",
       "header_too_long": "Eine Spaltenüberschrift ist länger als 100 Zeichen.",
       "duplicate_header": "Zwei Spalten haben dieselbe Überschrift. Benenne eine davon um.",
-      "digest_mismatch": "Die Datei hat sich seit der Vorschau geändert. Prüfe die neue Vorschau.",
+      "digest_mismatch": "Die Datei oder die Mitgliederliste hat sich seit der Vorschau geändert. Prüfe die neue Vorschau.",
       "invalid_rows": "Die Datei enthält noch Fehler. Prüfe die neue Vorschau.",
+      "last_admin": "Ein Austritt in der Datei betrifft die letzte Person, die den Verein verwaltet. Nichts wurde importiert.",
+      "leaveForbidden": "Ein Austritt in der Datei betrifft ein Konto mit Rollen, die du nicht entziehen darfst, etwa die Verwaltung. Nichts wurde importiert; bitte eine Person aus der Verwaltung, diesen Austritt einzutragen.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
     },
     "ai": {

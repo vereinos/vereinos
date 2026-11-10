@@ -59,7 +59,7 @@ func clubExportModules(ctx context.Context, st *store.Store) ([]clubexport.Modul
 		if c.Manifest == nil || len(c.Manifest.Provides.Exports) == 0 {
 			continue
 		}
-		out = append(out, clubexport.Module{ID: c.ID, Upstream: up[c.ID], Exports: c.Manifest.Provides.Exports})
+		out = append(out, clubexport.Module{ID: c.ID, Name: c.Manifest.Name, Upstream: up[c.ID], Exports: c.Manifest.Provides.Exports})
 	}
 	return out, nil
 }

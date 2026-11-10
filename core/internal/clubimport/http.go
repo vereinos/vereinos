@@ -227,8 +227,9 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Princ
 }
 
 // importMembers checks the file again and imports it if the digest of
-// the preview still holds and no row has an error. A done import also
-// ends the stored wizard state.
+// the preview still holds and no row has an error: new members are
+// created, recognized ones changed. A done import also ends the stored
+// wizard state.
 func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	up, t, err := readTable(w, r, tableFields)
 	if err != nil {
@@ -236,20 +237,21 @@ func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access
 		return
 	}
 	ctx := r.Context()
-	created, skipped, err := h.s.Import(ctx, audit.Actor{Type: audit.ActorUser, ID: p.ID}, t, up.mapping, up.digest)
+	res, err := h.s.Import(ctx, audit.Actor{Type: audit.ActorUser, ID: p.ID}, t, up.mapping, up.digest)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	h.s.log.InfoContext(ctx, "clubimport: members imported", "created", created, "skipped", skipped, "rows", len(t.Rows))
+	h.s.log.InfoContext(ctx, "clubimport: members imported", "created", res.Created, "updated", res.Updated, "skipped", res.Skipped, "rows", len(t.Rows))
 	if err := h.s.DeleteWizard(ctx, p.ID); err != nil {
 		// The import is done; the reminder ends after 90 days anyway.
 		h.s.log.WarnContext(ctx, "clubimport: wizard state not deleted after the import", "err", err)
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Created int `json:"created"`
+		Updated int `json:"updated"`
 		Skipped int `json:"skipped"`
-	}{created, skipped})
+	}{res.Created, res.Updated, res.Skipped})
 }
 
 // suggestionStatus tells the wizard whether to offer the AI suggestion
@@ -347,6 +349,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	case errors.Is(err, access.ErrForbidden):
+		// Also the leave guard of an import: the same code as a missing
+		// right, so nobody learns that a member's account holds roles.
 		writeError(w, http.StatusForbidden, "forbidden", nil)
 	case errors.Is(err, errUnsupportedMediaType):
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", nil)
@@ -364,8 +368,12 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			fields = map[string]string{"line": strconv.Itoa(ferr.Line)}
 		}
 		writeError(w, http.StatusUnprocessableEntity, ferr.Code, fields)
-	case errors.Is(err, ErrDigestMismatch):
+	case errors.Is(err, ErrDigestMismatch), errors.Is(err, members.ErrNotFound), errors.Is(err, members.ErrImportStale):
+		// A member to change was erased or changed after the digest was
+		// checked.
 		writeError(w, http.StatusConflict, "digest_mismatch", nil)
+	case errors.Is(err, members.ErrLastAdmin):
+		writeError(w, http.StatusConflict, "last_admin", nil)
 	case errors.Is(err, ErrMappingIncomplete):
 		writeError(w, http.StatusUnprocessableEntity, "mapping_incomplete", nil)
 	case errors.Is(err, ErrInvalidRows), errors.As(err, &merr):

@@ -64,13 +64,15 @@ const usage = `vos – VereinOS administration
         [--dry-run]                 import a member list (CSV, or the first
                                     sheet of an XLSX file) like the
                                     import in the browser: shows the mapping,
-                                    a summary and the errors by line, field
-                                    and code (never cell contents) on stderr,
-                                    then imports if there are none; --map sets
-                                    the column of a field (given_name,
-                                    family_name, joined_on, left_on, status)
-                                    instead of the suggestion, field= removes
-                                    it; --dry-run stops after the preview
+                                    a summary, the changed fields and the
+                                    errors by line (never cell contents) on
+                                    stderr, then imports if there are none;
+                                    rows with the id of a member change it;
+                                    --map sets the column of a field
+                                    (given_name, family_name, joined_on,
+                                    left_on, status, id) instead of the
+                                    suggestion, field= removes it; --dry-run
+                                    stops after the preview
 
 Every command except version, module and stand diff takes --url (or
 VOS_URL), default http://127.0.0.1:8300. http:// works only for loopback

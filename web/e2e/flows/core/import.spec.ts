@@ -1,8 +1,10 @@
 import { expect, test } from '../../src/check.ts';
+import { MEMBERS, api } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
 
 // The import wizard through its three steps up to the preview, with a
-// look at the first step for an XLSX file. The flow
+// look at the first step for an XLSX file, then the preview of a file
+// with the id of a member, which lists its changes. The flow
 // neither imports (other flows count the members) nor stores the wizard
 // ("Later" would put a card on the desk of the other views); the preview
 // stores nothing. The core of the run has no AI set up, so the AI status
@@ -59,4 +61,28 @@ test('Import', async ({ page, vos }) => {
   await expect(page.getByRole('button', { name: t('clubImport.otherFile') })).toBeVisible();
   await expect(page.getByRole('button', { name: t('clubImport.import'), exact: true })).toHaveCount(0);
   await vos.check('Vorschau');
+
+  // A corrected list with the same columns and an ID column: the given
+  // name of a member of the set-up, found by its id. The mapping of the
+  // first file stays, so the ID column is chosen by hand. Only the preview
+  // runs; nothing is changed.
+  const anna = MEMBERS[0]!;
+  const list = (await api(page, 'GET', '/api/v1/members?status=all&limit=500')) as {
+    members: { id: string; given_name: string; family_name: string }[];
+  };
+  const id = list.members.find((m) => m.given_name === anna.given_name && m.family_name === anna.family_name)!.id;
+  const corrected = ['Vorname;Nachname;Eintritt;Austritt;Bemerkung;ID', `Annabell;${anna.family_name};${anna.joined_on};;;${id}`, ''].join('\r\n');
+  await page.getByRole('button', { name: t('clubImport.otherFile') }).click();
+  await page.getByLabel(t('clubImport.file.label')).setInputFiles({ name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from(corrected) });
+  await page.getByRole('button', { name: t('clubImport.next'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('clubImport.mapping.title') })).toBeVisible();
+  const idField = page.getByRole('combobox', { name: t('clubImport.field.id') });
+  await expect(idField).toHaveValue('');
+  await idField.selectOption('ID');
+  await page.getByRole('button', { name: t('clubImport.next'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('clubImport.preview.title') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: t('clubImport.preview.changesTitle') })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Annabell' })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('clubImport.import'), exact: true })).toBeVisible();
+  await vos.check('Vorschau Änderungen');
 });
