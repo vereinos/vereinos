@@ -1,0 +1,53 @@
+#!/bin/sh
+# Writes the module catalog of the package into <dest>: <dest>/<id>/module.json
+# for every module in <root>/modules and, for the modules listed in
+# <root>/packaging/module-images.json, <dest>/<id>/image.json with the version
+# and the digest the supervisor pulls (docs/supervisor.md, Katalog). Fails if a
+# pin names no module or another version than its module.json, or a line is
+# not in the form packaging/pins_test.go checks. build-deb calls it.
+#
+# Usage: packaging/write-catalog <root> <dest>
+set -eu
+
+[ $# -eq 2 ] || { echo "usage: packaging/write-catalog <root> <dest>" >&2; exit 2; }
+root=$1
+dest=$2
+pins=$root/packaging/module-images.json
+umask 022
+
+fail() {
+	echo "write-catalog: $*" >&2
+	exit 1
+}
+
+# The version of a module.json: its single top-level line "version": "…",.
+manifest_version() {
+	v=$(sed -n 's/^  "version": "\([0-9.]*\)",$/\1/p' "$1")
+	[ -n "$v" ] && [ "$(printf '%s\n' "$v" | wc -l)" -eq 1 ] || fail "$1: no single line \"version\": \"YYYY.M.N\","
+	printf '%s\n' "$v"
+}
+
+for manifest in "$root"/modules/*/module.json; do
+	id=$(basename "$(dirname "$manifest")")
+	install -d -m 0755 "$dest/$id"
+	install -m 0644 "$manifest" "$dest/$id/module.json"
+done
+
+[ -f "$pins" ] || fail "$pins is missing"
+entry_re='^  "\([a-z][a-z0-9-]*\)": {"version": "\([0-9.]*\)", "digest": "\(sha256:[0-9a-f]\{64\}\)"},\{0,1\}$'
+while IFS= read -r line || [ -n "$line" ]; do
+	case $line in
+	'{' | '}' | '{}') continue ;;
+	esac
+	entry=$(printf '%s\n' "$line" | sed -n "s/$entry_re/\1 \2 \3/p")
+	[ -n "$entry" ] || fail "$pins: a line is not of the form   \"<id>\": {\"version\": \"…\", \"digest\": \"sha256:…\"},"
+	id=${entry%% *}
+	rest=${entry#* }
+	version=${rest%% *}
+	digest=${rest#* }
+	[ -f "$root/modules/$id/module.json" ] || fail "$pins: $id is not a module under modules/"
+	want=$(manifest_version "$root/modules/$id/module.json")
+	[ "$version" = "$want" ] || fail "$pins: $id is pinned for version $version, but modules/$id/module.json has $want"
+	printf '{"version": "%s", "digest": "%s"}\n' "$version" "$digest" >"$dest/$id/image.json"
+	chmod 0644 "$dest/$id/image.json"
+done <"$pins"

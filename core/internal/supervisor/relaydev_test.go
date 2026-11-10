@@ -250,7 +250,7 @@ func TestComposeRelayTCP(t *testing.T) {
 func serveTCP(t *testing.T, d *fakeDocker, extra ...string) (served, string) {
 	t.Helper()
 	dir := filepath.Join(privateDir(t), "state")
-	args := append([]string{"--catalog", catalogDir(t, imkereiIngress(t), withID(t, "kasse")), "--allow-rootful"}, extra...)
+	args := append([]string{"--catalog", pinnedCatalogDir(t, imkereiIngress(t), withID(t, "kasse")), "--allow-rootful"}, extra...)
 	return startServe(t, d, dir, newClock().now, args...), dir
 }
 

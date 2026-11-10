@@ -41,11 +41,8 @@ for p in vos-core vos vos-supervisor; do
 done
 [ -s "$notices" ] || { echo "build-deb: $notices is missing or empty" >&2; exit 1; }
 
-for manifest in "$root"/modules/*/module.json; do
-	id=$(basename "$(dirname "$manifest")")
-	install -d -m 0755 "$pkg$catalog/$id"
-	install -m 0644 "$manifest" "$pkg$catalog/$id/module.json"
-done
+# module.json of every module, image.json (version, digest) of the pinned ones.
+sh "$here/write-catalog" "$root" "$pkg$catalog"
 
 install -d -m 0755 "$pkg/usr/lib/systemd/system" "$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d"
 for unit in vos-core.service vos-supervisor.service vos-docker.service \

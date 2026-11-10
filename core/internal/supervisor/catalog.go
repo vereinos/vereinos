@@ -1,11 +1,14 @@
 package supervisor
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
@@ -17,8 +20,20 @@ const DefaultCatalog = "/usr/share/vereinos/catalog"
 // Limits of the catalog.
 const (
 	maxCatalogFile    = 64 << 10
+	maxPinFile        = 4 << 10
 	maxCatalogEntries = 200
 )
+
+// pinName is the file next to module.json that pins the module's image
+// to the digest of its multi-arch index; the package writes it from
+// packaging/module-images.json.
+const pinName = "image.json"
+
+// imagePin is the content of image.json.
+type imagePin struct {
+	Version string `json:"version"`
+	Digest  string `json:"digest"`
+}
 
 // catalogEntry is a module of the catalog that passed every check.
 type catalogEntry struct {
@@ -26,6 +41,9 @@ type catalogEntry struct {
 	raw []byte
 	// path is the module.json, only for the log and the sign-in hint.
 	path string
+	// pin is the image.json of the entry; nil without one (only
+	// installable with --no-pull).
+	pin *imagePin
 }
 
 // CatalogModule is what GET /v1/catalog tells about a module of the
@@ -104,7 +122,7 @@ func readCatalogEntry(dir, name string) (catalogEntry, string) {
 		return catalogEntry{}, problem
 	}
 	path := filepath.Join(sub, manifestName)
-	raw, problem := readCatalogFile(path)
+	raw, problem := readCatalogFile(path, maxCatalogFile)
 	if problem != "" {
 		return catalogEntry{}, problem
 	}
@@ -117,21 +135,58 @@ func readCatalogEntry(dir, name string) (catalogEntry, string) {
 	case checkDatabase(m) != nil:
 		return catalogEntry{}, "unusable database name"
 	}
-	return catalogEntry{m: m, raw: raw, path: path}, ""
+	pin, problem := readPin(filepath.Join(sub, pinName), m.Version)
+	if problem != "" {
+		return catalogEntry{}, problem
+	}
+	return catalogEntry{m: m, raw: raw, path: path, pin: pin}, ""
 }
 
-// readCatalogFile reads a regular file of at most maxCatalogFile bytes
-// that is the same file Lstat saw, so no symlink is followed.
-func readCatalogFile(path string) ([]byte, string) {
+// readPin reads and checks the image.json at path for a module of
+// version; a missing file gives no pin and no problem.
+func readPin(path, version string) (*imagePin, string) {
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil, ""
+	}
+	raw, problem := readCatalogFile(path, maxPinFile)
+	if problem != "" {
+		if !strings.Contains(problem, pinName) {
+			problem = pinName + ": " + problem
+		}
+		return nil, problem
+	}
+	var pin imagePin
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&pin); err != nil {
+		return nil, "invalid image.json"
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, "invalid image.json"
+	}
+	switch {
+	case !digestPattern.MatchString(pin.Digest):
+		return nil, "invalid image.json"
+	case pin.Version != version:
+		return nil, "image.json is for another version"
+	}
+	return &pin, ""
+}
+
+// readCatalogFile reads a regular file of at most limit bytes that is the
+// same file Lstat saw, so no symlink is followed. Problems name the file
+// by its base name.
+func readCatalogFile(path string, limit int64) ([]byte, string) {
+	name := filepath.Base(path)
 	fi, err := os.Lstat(path)
 	if err != nil {
-		return nil, "no module.json"
+		return nil, "no " + name
 	}
 	if problem := catalogProblem(fi, false); problem != "" {
 		return nil, problem
 	}
-	if fi.Size() > maxCatalogFile {
-		return nil, "module.json too large"
+	if fi.Size() > limit {
+		return nil, name + " too large"
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -141,12 +196,12 @@ func readCatalogFile(path string) ([]byte, string) {
 	if opened, err := f.Stat(); err != nil || !os.SameFile(fi, opened) {
 		return nil, "replaced while reading"
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, maxCatalogFile+1))
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, "unreadable"
 	}
-	if len(raw) > maxCatalogFile {
-		return nil, "module.json too large"
+	if int64(len(raw)) > limit {
+		return nil, name + " too large"
 	}
 	return raw, ""
 }
