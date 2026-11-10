@@ -314,6 +314,7 @@ func TestAlive(t *testing.T) {
 func TestDuration(t *testing.T) {
 	const d = 20 * time.Minute
 	h := NewHub(Options{StreamDuration: d, PerSubject: 100, Total: 100})
+	t.Cleanup(h.Close)
 	seen := map[time.Duration]bool{}
 	for range 100 {
 		st, _, _, _, ok := h.open("a", "")

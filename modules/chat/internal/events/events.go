@@ -17,13 +17,19 @@
 // tabs do not all reconnect together after a restart, and writes the
 // comment line ":" every Options.Heartbeat. At every heartbeat the stream
 // also asks whether its session still holds (alive in Serve). Every write
-// has its own deadline (Options.WriteTimeout): a client that stops
-// reading holds its stream no longer than that.
+// has its own deadline (Options.WriteTimeout), but it only fires once the
+// send buffers are full: heartbeats are small and the core's proxy counts
+// every write as progress, so neither the deadline nor the core's idle
+// cut notice a client that vanished without closing TCP. Such a stream
+// stays open until TCP gives up retransmitting (about 15 minutes on
+// Linux) or until it ends by itself.
 //
 // The hub also knows who is present (Present): a subject with an open
 // stream or whose last stream ended at most Options.Presence ago, which
 // covers the reconnect after a stream ended. It keeps only subject → end
 // of the last stream, in memory, and forgets it after Options.Presence.
+// A vanished device therefore counts as present for up to the stream's
+// duration plus Options.Presence.
 package events
 
 import (
@@ -425,8 +431,9 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, subject string, aliv
 	hd.Set("Content-Type", "text/event-stream")
 	hd.Set("Cache-Control", "no-store")
 	hd.Set("X-Accel-Buffering", "no")
-	// The server's WriteTimeout would cut the stream; every write gets its
-	// own deadline instead (send), this one covers the header.
+	// The server's WriteTimeout would cut the stream, so every write gets
+	// its own deadline (send). This one covers WriteHeader and the first
+	// send right after it, which sets the next; keep nothing in between.
 	_ = rc.SetWriteDeadline(time.Now().Add(h.opts.WriteTimeout))
 	w.WriteHeader(http.StatusOK)
 
