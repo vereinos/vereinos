@@ -394,7 +394,7 @@ Suchdomänen aus und `ndots` gesetzt reicht; eine feste Adresse für das Relay (
 
 ## Terminal
 
-Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben (#21). Das Terminal ist der heikelste Zugang im System, deshalb steht zuerst die Grenze (Teil 21a): Je Sitzung startet `serve` einen **Wegwerf-Container** mit einer BusyBox-Shell und `vos`. Er hat kein Netz, keinen Docker-Socket, keinen Supervisor-Socket und keine Daten des Hosts. Der einzige Weg hinaus ist `core.sock`; dort entscheidet der Kern mit dem Sitzungstoken des Kontos. Endpunkt im Kern und WebSocket (21b), die Seite mit xterm.js (21c) und die Befehle `vos-supervisor` in der Shell (21d) folgen und setzen auf genau diese Schnittstelle auf. Vorbilder: Cockpit (eigene schmale Brücke statt SSH), das Add-on „Terminal & SSH“ von Home Assistant (eigener Container, `ha`-Befehle über die Supervisor-API mit Token), `kubectl debug` (Wegwerf-Shell).
+Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben (#21). Das Terminal ist der heikelste Zugang im System, deshalb steht zuerst die Grenze (Teil 21a): Je Sitzung startet `serve` einen **Wegwerf-Container** mit einer BusyBox-Shell und `vos`. Er hat kein Netz, keinen Docker-Socket, keinen Supervisor-Socket und keine Daten des Hosts. Der einzige Weg hinaus ist `core.sock`; dort entscheidet der Kern mit einem Token, das nur für dieses Terminal gilt. Den Kern mit WebSocket beschreibt [Kern: WebSocket und `core.sock`](#kern-websocket-und-coresock) (21b). Die Seite mit xterm.js (21c) und die Befehle `vos-supervisor` in der Shell (21d) folgen und setzen auf genau diese Schnittstelle auf. Vorbilder: Cockpit (eigene schmale Brücke statt SSH), das Add-on „Terminal & SSH“ von Home Assistant (eigener Container, `ha`-Befehle über die Supervisor-API mit Token), `kubectl debug` (Wegwerf-Shell).
 
 **Entscheidungen des Maintainers (2026-11-10):**
 
@@ -440,7 +440,7 @@ Der interne Befehl `vos-supervisor terminal-agent` ist der Einstiegspunkt im Con
 - leitet `127.0.0.1:8300` im Container an `/run/vos-terminal/core.sock` weiter (Code des Relays, höchstens 16 Verbindungen). Den Socket legt der Kern an (21b). So erreicht `vos` den Kern über seine Standardadresse, ohne Änderung;
 - schreibt nach dem Init-Rahmen `~/.config/vereinos/session.json` (`0600`) für `http://127.0.0.1:8300` mit dem Token, gültig bis zur Höchstdauer der Sitzung, und startet erst danach `/bin/sh -l` (ash) in einer PTY als Leiter einer eigenen Sitzung, in `/home` mit nur `HOME=/home`, `PATH=/bin:/usr/bin` und `TERM=xterm-256color`. Das Token sieht der Supervisor nie.
 
-Rahmen auf `pty.sock`: 1 Byte Typ, 4 Byte Länge (big-endian), dann höchstens 32 KiB Nutzdaten.
+Rahmen auf `pty.sock`: 1 Byte Typ, 4 Byte Länge (big-endian), dann höchstens 32 KiB Nutzdaten. Agent und Kern nutzen dafür dasselbe Paket `core/internal/termframe` (nur Standardbibliothek).
 
 | Typ | Richtung | Nutzdaten |
 | --- | --- | --- |
@@ -466,11 +466,81 @@ Ins Log von `serve` kommen nur die ID des Terminals und der Grund des Endes.
 
 `serve` merkt sich die Terminals nur im Speicher. Beim Start entfernt es alle Container mit `org.vereinos.role=terminal` (also auch jeden ohne Ordner) und alle Ordner unter `<run>/terminal`: Ein Neustart des Supervisors beendet alle Terminals. Antwortet Docker beim Start noch nicht, holt `serve` das jede Minute nach, bis es gelingt. Danach jede Minute: Container, die älter als 61 Minuten sind, und Ordner ohne Container. Endet eine Sitzung von selbst (der Agent beendet sich, `--rm` entfernt den Container), vergisst `serve` das Terminal beim nächsten `GET`, `POST` oder Durchlauf und löscht seinen Ordner.
 
+### Kern: WebSocket und `core.sock`
+
+Teil 21b verbindet den Container mit dem angemeldeten Konto (Paket `core/internal/terminal`, Verdrahtung in `core/cmd/vos-core/terminal_wiring.go`). Ohne `supervisor_socket` antwortet der Endpunkt immer `503 supervisor_off`. Vorbilder: Cockpit (`cockpit-ws`, WebSocket hinter der Cookie-Sitzung mit strenger Origin-Prüfung), Kubernetes `exec` (Größe als eigene Nachricht neben dem Datenstrom), Home Assistant „Terminal & SSH“ (Token je Container).
+
+**Recht:** `core.terminal.use` (siehe [Rollen](rollen.md)). `admin` hat es wie jedes Recht des Katalogs, andere Rollen nur, wenn jemand es ausdrücklich vergibt.
+
+**Endpunkt** `GET /api/v1/terminal`, WebSocket nur über HTTP/1.1 (Go schaltet das erweiterte `CONNECT` von HTTP/2 ab Werk ab, Browser nehmen dann HTTP/1.1). Die Prüfungen laufen in dieser Reihenfolge, Fehler kommen als JSON vor dem Upgrade:
+
+1. `Origin` ist genau der eigene Origin (`public_url`), und `Sec-Fetch-Site` ist, wenn gesetzt, `same-origin`. Sonst `403 origin_mismatch`. Das ist der Schutz gegen CSRF: Browser senden `Origin` bei jedem WebSocket, ein fehlender gilt als fremd.
+2. Sitzung per Cookie (Bearer geht auch), sonst `401 unauthenticated`.
+3. Recht, sonst `403 forbidden`.
+4. Bestätigung innerhalb der letzten 10 Minuten, sonst `403 reauth_required`. Ein Konto ohne zweiten Faktor ist nie frisch.
+5. Kein Upgrade-Request: `426 upgrade_required`.
+6. Höchstens ein Terminal je Konto, sonst `409 terminal_open`.
+7. Supervisor: `503 supervisor_off`, `503 supervisor_unavailable`, `409 terminal_limit`, `503 terminal_unavailable`, `503 terminal_start_timeout` wie bei den Modulen.
+
+Der Kern prüft den Origin selbst; `github.com/coder/websocket` läuft deshalb mit `InsecureSkipVerify`. Kompression ist aus, eine Nachricht hat höchstens 32 KiB. Vor dem Upgrade setzt der Kern Lese- und Schreib-Deadline der Verbindung zurück, sonst kappte der `WriteTimeout` von 30 Sekunden den WebSocket. Keine Middleware im Weg umhüllt den `ResponseWriter`, `Hijack` erreicht also die Verbindung. `http.Server.Shutdown` kennt übernommene Verbindungen nicht: Beim Herunterfahren beendet der Kern alle Terminals selbst (`shutdown`) und wartet höchstens 15 Sekunden auf ihr Aufräumen.
+
+**Nachrichten:**
+
+| Richtung | Art | Inhalt |
+| --- | --- | --- |
+| Browser → Kern | binär | Eingabe, höchstens 32 KiB, geht als Rahmen `0x01` an den Agenten |
+| Browser → Kern | Text | `{"type":"resize","rows":24,"cols":80}`, genau diese Felder, je 1–500, höchstens 128 Byte, geht als Rahmen `0x03` an den Agenten |
+| Kern → Browser | binär | Ausgabe aus dem Rahmen `0x02` |
+| Kern → Browser | Text | zum Schluss `{"type":"end","reason":"…"}`, danach Close 1000 |
+
+Jede andere Nachricht beendet die Sitzung (`invalid`). Alle 30 Sekunden schickt der Kern einen Ping. Kommt binnen 30 Sekunden kein Pong oder hängt ein Schreibvorgang länger als 10 Sekunden, endet die Sitzung (`client_gone`).
+
+**Start:**
+
+1. `terminal.started` ins Prüfprotokoll. Scheitert das, antwortet der Kern `500` und fragt den Supervisor nicht.
+2. `POST /v1/terminals` (höchstens 70 Sekunden, losgelöst vom Request: geht der Browser während des Starts, erfährt der Kern trotzdem die ID und räumt auf).
+3. Pfade leitet der Kern ab, nie aus der Antwort: `<Ordner von supervisor_socket>/terminal/<tid>/{pty,core}.sock`, jeder höchstens 103 Byte. Die ID muss 16 Hex-Zeichen haben.
+4. `core.sock` mit `0666` anlegen; gibt es die Datei schon, ist das ein Fehler.
+5. `pty.sock` per `Lstat` prüfen (Socket, kein Symlink) und verbinden.
+6. Init-Rahmen mit dem Token, dann Upgrade.
+
+Scheitert ein Schritt nach 1, antwortet der Kern mit dem passenden Fehler und räumt auf wie am Ende (Grund `start_failed`).
+
+**Token:** 32 Zufallsbyte, base64url. Der Kern hält nur den SHA-256 im Speicher, nie in der Datenbank oder im Log; jeder Neustart des Kerns macht es ungültig. Es gehört zu Konto, Sitzung und Terminal und läuft spätestens 60 Minuten nach dem Start ab. Es gilt nur als Bearer auf dem `core.sock` seines Terminals: Der Listener markiert jede Anfrage, die Anmeldung prüft dort nur Terminal-Tokens, Cookies und Sitzungstokens zählen dort nicht, und auf dem normalen Listener gilt ein Terminal-Token nie. Bei jeder Anfrage muss die Sitzung, die das Terminal geöffnet hat, noch gültig sein. In der Shell ist die Sitzung nie frisch, und `last_seen_at` bewegt sich nicht: Das Terminal hält die Sitzung im Browser nicht am Leben. Was eine frische Bestätigung braucht (Rollen von Admins, Module, KI, Sperren), geht also nicht über das Terminal.
+
+**`core.sock`:** eigener `http.Server` je Terminal mit den Zeitlimits des Kerns.
+
+- `Host` muss genau `127.0.0.1:8300` sein (die Standardadresse von `vos`, die der Agent weiterleitet), sonst `403 not_for_terminal`; ebenso bei `X-Forwarded-*` oder `Forwarded`.
+- Erlaubt sind nur saubere Pfade unter `/api/v1/` (ohne `..`, `//` oder kodierte Zeichen), aus der Anmelde-API nur `GET /api/v1/auth/status`. Abmelden, Bestätigen, die CLI-Anmeldung und `/api/v1/terminal` sind nicht erreichbar, ebenso Oberfläche, `/oidc`, `/vos/health` und Modul-Adressen: `404`.
+
+**Ende:** Die Sitzung endet bei
+
+| Grund | Anlass |
+| --- | --- |
+| `exit` | die Shell hat sich beendet (Rahmen `0x05`, nur ein Hinweis) |
+| `closed` | `pty.sock` ist zu |
+| `client_gone` | der WebSocket ist zu, kein Pong, Schreiben hängt |
+| `idle` | 15 Minuten keine Eingabe (Größenänderungen zählen nicht) |
+| `max_duration` | 60 Minuten nach dem Start |
+| `session_ended` | die Sitzung ist abgemeldet (auch „überall abmelden“) oder abgelaufen |
+| `account_locked` | das Konto ist gesperrt oder gelöscht |
+| `right_revoked` | dem Konto fehlt `core.terminal.use` |
+| `invalid` | eine Nachricht des Browsers oder ein Rahmen des Agenten passt nicht |
+| `shutdown` | der Kern fährt herunter |
+
+Sitzung, Konto und Recht prüft der Kern alle 15 Sekunden. Scheitert die Prüfung selbst (etwa die Datenbank), bleibt das Terminal offen und der Kern versucht es beim nächsten Mal (Stabilität zuerst); Höchstdauer und Leerlauf greifen trotzdem. Danach immer in dieser Reihenfolge: Token widerrufen, `core.sock` schließen und löschen, `DELETE /v1/terminals/{id}` (losgelöst vom Request, Versuche je höchstens 3 Sekunden, zusammen höchstens 10 Sekunden; `404` gilt als erledigt), `terminal.ended`. Die Endnachricht an den Browser geht parallel dazu.
+
+**Waisen:** Beim Start entfernt der Kern jedes Terminal, das `GET /v1/terminals` meldet und das keiner seiner Sitzungen gehört, und schreibt dazu höchstens eine Log-Zeile mit der Anzahl.
+
+**Prüfprotokoll:** Auslöser ist das Konto, Ziel `terminal/<sitzung>` (16 Hex-Zeichen, die der Kern selbst vergibt: Die ID des Containers kennt er erst nach dem ersten Eintrag). `terminal.started` hat keine Details, `terminal.ended` genau `reason`, `duration_s`, `bytes_in` und `bytes_out` (siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md)). Ins Log des Kerns kommen Sitzung, ID des Terminals, Grund, Dauer und Byte-Zahlen, nie Konto, Eingaben, Ausgaben oder Token.
+
+**Abhängigkeit:** `github.com/coder/websocket` (ISC, selbst ohne Abhängigkeiten, Entscheidung des Maintainers vom 2026-11-10). RFC 6455 mit Masking, Fragmenten, Close-Handshake und Ping selbst zu bauen wäre fehleranfälliger als eine kleine, gepflegte Bibliothek. Sie steht in SBOM und `LICENSE-3RD-PARTY` des Kerns.
+
 ### Restrisiken
 
 - **Ausbruch aus dem Container:** Wer über eine Lücke im Kernel aus rootless Docker ausbricht, landet als Sub-UID von `vereinos-supervisor`, nicht als root. Den Supervisor-Benutzer und damit Docker schützt das nicht vollständig.
 - **Applets:** BusyBox aus `busybox-static` ist als „standalone shell“ gebaut (`FEATURE_SH_STANDALONE`): `ash` führt jedes eingebaute Applet über seinen Namen aus, auch ohne Symlink (`wget`, `nc`, `dd`, `setsid`, `nsenter`, …), ebenso `busybox <applet>`. **Die Applet-Liste füllt nur `/bin` und ist keine Grenze.** Die Grenze bilden der Container und Docker: kein Netz außer dem Kern (`wget` und `nc` melden „Network is unreachable“, erreichbar ist nur `127.0.0.1:8300`, also der Kern mit dem Token der Sitzung), keine Capabilities und `no-new-privileges` (`su`, `mount`, `chroot`, `insmod`, `nsenter` scheitern; `unshare` sperrt das Seccomp-Profil von Docker), schreibgeschütztes Dateisystem, alle beschreibbaren Mounts `noexec`, rootless Docker. Selbst beliebiger Code in der Shell hätte nicht mehr als ein Modul-Container, sogar weniger: kein Netz. So hat es der Maintainer am 2026-11-10 entschieden; Akzeptanzkriterium 3 heißt seitdem „`wget` und `nc` scheitern ohne Netz“, und so prüft es der Integrationstest.
-- **Shell gegen Agent:** Shell und Agent laufen unter derselben UID 65532. Die Shell kann den Agenten deshalb mit `kill -STOP $PPID` anhalten oder mit `kill -9 $PPID` beenden. Dann setzt er Leerlauf, Höchstdauer, SIGHUP/SIGKILL und den Rahmen `0x05` nicht mehr durch, und mit `setsid` gestartete Prozesse laufen weiter. Mehr Rechte gewinnt die Shell nicht: Die Weiterleitung zum Kern steht dann ebenfalls still, und `session.json` enthält nur das Token, das sie ohnehin hat. Der Container belegt aber einen der zwei Plätze, bis `serve` ihn beim Aufräumen entfernt (älter als 61 Minuten, also nach spätestens etwa 62 Minuten). Eine andere UID für die Shell ginge nur mit `CAP_SETUID` im Container; die bekommt er bewusst nicht. Die Grenzen des Agenten gelten gegen die eigene Shell daher nur nach bestem Bemühen. **Verbindlich für 21b:** Der Kern setzt Leerlauf und Höchstdauer selbst durch, widerruft das Sitzungstoken, sobald WebSocket oder `pty.sock` enden, und ruft danach immer `DELETE /v1/terminals/{id}` auf. Er verlässt sich nicht auf den Rahmen `0x05`. Was dann noch bleibt, beendet das Aufräumen von `serve`.
+- **Shell gegen Agent:** Shell und Agent laufen unter derselben UID 65532. Die Shell kann den Agenten deshalb mit `kill -STOP $PPID` anhalten oder mit `kill -9 $PPID` beenden. Dann setzt er Leerlauf, Höchstdauer, SIGHUP/SIGKILL und den Rahmen `0x05` nicht mehr durch, und mit `setsid` gestartete Prozesse laufen weiter. Mehr Rechte gewinnt die Shell nicht: Die Weiterleitung zum Kern steht dann ebenfalls still, und `session.json` enthält nur das Token, das sie ohnehin hat. Der Container belegt aber einen der zwei Plätze, bis `serve` ihn beim Aufräumen entfernt (älter als 61 Minuten, also nach spätestens etwa 62 Minuten). Eine andere UID für die Shell ginge nur mit `CAP_SETUID` im Container; die bekommt er bewusst nicht. Die Grenzen des Agenten gelten gegen die eigene Shell daher nur nach bestem Bemühen. **Erledigt mit 21b** (verbindlich für 21b): Der Kern setzt Leerlauf und Höchstdauer selbst durch, widerruft das Terminal-Token, sobald WebSocket oder `pty.sock` enden, und ruft danach immer `DELETE /v1/terminals/{id}` auf. Er verlässt sich nicht auf den Rahmen `0x05` (siehe [Kern: WebSocket und `core.sock`](#kern-websocket-und-coresock)). Was dann noch bleibt, beendet das Aufräumen von `serve`.
 - **`pty.sock`:** Wer ihn öffnen darf, steuert die Shell. Zugriff hat nur die Gruppe `vereinos`; der Agent nimmt nur die erste Verbindung an.
 - **`/vos-supervisor` im Image** kann ohne Docker und Netz nichts verwalten; ruft die Shell es auf, ist das harmlos (ein zweiter Agent startet nicht, weil `pty.sock` schon da ist).
 - **Personenbezogene Daten** liegen nur im tmpfs der Sitzung (etwa die Ausgabe von `vos member list`) und verschwinden mit dem Container. Es gibt keine Logs und nichts auf der Platte, also auch keine Löschfrist. Eingaben werden nirgends gespeichert.

@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/termframe"
 )
 
 // TestIntegrationTerminal starts terminals through the API of serve with
@@ -114,7 +116,7 @@ func TestIntegrationTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if _, err := conn.Write(appendFrame(nil, frameInit, []byte(`{"token":"SECRET-TEST"}`))); err != nil {
+	if _, err := conn.Write(termframe.Append(nil, termframe.Init, []byte(`{"token":"SECRET-TEST"}`))); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -124,14 +126,14 @@ func TestIntegrationTerminal(t *testing.T) {
 		start := out.Len()
 		_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
 		for !until.Match(out.Bytes()[start:]) && endCode == -100 {
-			typ, p, err := readFrame(conn)
+			typ, p, err := termframe.Read(conn)
 			if err != nil {
 				t.Fatalf("read: %v; output %q", err, out.String())
 			}
 			switch typ {
-			case frameOutput:
+			case termframe.Output:
 				out.Write(p)
-			case frameEnd:
+			case termframe.End:
 				endCode = int(int32(binary.BigEndian.Uint32(p)))
 			}
 		}
@@ -148,7 +150,7 @@ func TestIntegrationTerminal(t *testing.T) {
 		t.Helper()
 		n++
 		marker := regexp.MustCompile(fmt.Sprintf(`END%d=([0-9]+)\r\n`, n))
-		if _, err := conn.Write(appendFrame(nil, frameInput, []byte(fmt.Sprintf("%s; echo END%d=$?\n", line, n)))); err != nil {
+		if _, err := conn.Write(termframe.Append(nil, termframe.Input, []byte(fmt.Sprintf("%s; echo END%d=$?\n", line, n)))); err != nil {
 			t.Fatal(err)
 		}
 		got := read(marker)
@@ -272,7 +274,7 @@ func TestIntegrationTerminal(t *testing.T) {
 	}
 
 	// exit ends the agent; --rm removes the container.
-	if _, err := conn.Write(appendFrame(nil, frameInput, []byte("exit 4\n"))); err != nil {
+	if _, err := conn.Write(termframe.Append(nil, termframe.Input, []byte("exit 4\n"))); err != nil {
 		t.Fatal(err)
 	}
 	read(regexp.MustCompile(`a^`))

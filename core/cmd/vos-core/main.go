@@ -84,6 +84,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/setupdomain"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/terminal"
 	"codeberg.org/oerm/vereinos/core/internal/tiles"
 	"codeberg.org/oerm/vereinos/core/internal/topbar"
 	"codeberg.org/oerm/vereinos/core/internal/version"
@@ -327,11 +328,15 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 		servers = []listener{{srv: srv, ln: ln}}
 		slog.Info("vos-core listening", "addr", cfg.Addr, "version", version.Version)
 	}
-	// Event streams of modules would hold Shutdown up to its limit.
+	// Event streams of modules would hold Shutdown up to its limit;
+	// Shutdown does not know the hijacked WebSockets of terminals.
 	for _, s := range servers {
 		s.srv.RegisterOnShutdown(c.ingress.Close)
+		s.srv.RegisterOnShutdown(c.terminal.Shutdown)
 	}
+	wg.Go(func() { c.terminal.RemoveOrphans(ctx) })
 	err = serveAll(ctx, cancel, servers)
+	stopTerminals(c.terminal)
 	// No request can fail a sign-in any more: write the open counts.
 	flush, cancelFlush := context.WithTimeout(context.Background(), 5*time.Second)
 	c.auth.FlushFailures(flush)
@@ -623,6 +628,11 @@ type core struct {
 	backTCP       *backchannel.TCP
 	// cfg is the configuration the core started with, for the stand.
 	cfg config.Config
+	// terminal serves the web terminal; newHandler sets it.
+	terminal *terminal.Manager
+	// terminalLimits are the time limits of terminals; zero values take
+	// the defaults (tests shorten them).
+	terminalLimits terminal.Limits
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -1033,6 +1043,9 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if c.terminal, err = newTerminal(c, authz); err != nil {
+		return nil, nil, err
+	}
 	moduleTilesAPI := newTiles(c, deskAPI)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
@@ -1064,7 +1077,9 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
+		server.WithAPI(terminal.Path, c.terminal),
 	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, wireStand(c, authz))...)...)))
+	c.terminal.SetCoreHandler(h)
 	return h, back, nil
 }
 

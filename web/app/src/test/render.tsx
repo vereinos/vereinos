@@ -128,6 +128,7 @@ export const RIGHTS_ADMIN = {
     'core.roles.read',
     'core.roles.write',
     'core.system.read',
+    'core.terminal.use',
   ],
 };
 export const RIGHTS_NONE = { admin: false, rights: [] as string[] };

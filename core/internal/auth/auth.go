@@ -15,7 +15,8 @@
 // Secrets never reach a log or the database in plain form: the database
 // holds only SHA-256 of session, recovery and invitation tokens, TOTP secrets
 // and the client secrets of external providers encrypted with keys derived
-// from core.key, the setup code lives as a hash in memory and WebAuthn
+// from core.key, the setup code and the tokens of web terminals (see
+// terminal.go) live as hashes in memory and WebAuthn
 // challenges, OAuth state, nonce and PKCE verifier only in the in-memory
 // ceremony store. The single exception is the setup code line at startup, which is
 // the only way to hand the code to the operator; it expires and works only
@@ -291,6 +292,8 @@ type Service struct {
 	undecryptable sync.Once
 	// boot is nil when an account existed at startup.
 	boot *bootstrap
+	// terms holds the tokens of open web terminals (terminal.go).
+	terms terminalTokens
 }
 
 // New returns a Service. If no account exists yet, it creates a setup code
@@ -407,10 +410,14 @@ func (s *Service) Identify(r *http.Request) (access.Principal, error) {
 // counts as activity (see activity) and fills its factor state: one query
 // for factors and count, the roles only for an account without a factor.
 // A request that is no activity is checked against both timeouts all the
-// same; it only leaves last_seen_at alone.
+// same; it only leaves last_seen_at alone. On core.sock of a terminal
+// (see WithTerminal) only the terminal token counts (terminalSession).
 func (s *Service) findSession(r *http.Request) (Session, error) {
 	if unsafeMethod(r.Method) && !s.sameOrigin(r) {
 		return Session{}, access.ErrUnauthenticated
+	}
+	if tid, ok := terminalOf(r.Context()); ok {
+		return s.terminalSession(r, tid)
 	}
 	token, ok := s.requestToken(r)
 	if !ok {
@@ -421,6 +428,24 @@ func (s *Service) findSession(r *http.Request) (Session, error) {
 		return Session{}, access.ErrUnauthenticated
 	}
 	ctx := r.Context()
+	sess, err := s.loadSession(ctx, `s.token_hash = ?`, hash[:])
+	if err != nil {
+		return Session{}, err
+	}
+	now := s.now()
+	if s.activity(r) && now.Sub(sess.LastSeenAt) >= lastSeenInterval {
+		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, formatTime(now), sess.ID); err != nil {
+			return Session{}, fmt.Errorf("auth: identify: %w", err)
+		}
+		sess.LastSeenAt = now.UTC().Truncate(time.Second)
+	}
+	return sess, nil
+}
+
+// loadSession loads the session that matches where (a condition on
+// sessions s) if it is valid and its account active, with its factor
+// state. It returns access.ErrUnauthenticated if there is none.
+func (s *Service) loadSession(ctx context.Context, where string, args ...any) (Session, error) {
 	// Locking deletes the sessions as well; the condition holds even if a
 	// session was left behind.
 	var hasFactor bool
@@ -431,15 +456,14 @@ func (s *Service) findSession(r *http.Request) (Session, error) {
 		        OR EXISTS (SELECT 1 FROM totp t WHERE t.account_id = s.account_id),
 		        a.factorless_logins
 		 FROM sessions s JOIN accounts a ON a.id = s.account_id
-		 WHERE s.token_hash = ? AND a.disabled_at IS NULL`, hash[:]), &hasFactor, &logins)
+		 WHERE `+where+` AND a.disabled_at IS NULL`, args...), &hasFactor, &logins)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, access.ErrUnauthenticated
 	}
 	if err != nil {
 		return Session{}, fmt.Errorf("auth: identify: %w", err)
 	}
-	now := s.now()
-	if !s.valid(sess, now) {
+	if !s.valid(sess, s.now()) {
 		return Session{}, access.ErrUnauthenticated
 	}
 	sess.factors = factorState{none: !hasFactor, logins: logins}
@@ -447,12 +471,6 @@ func (s *Service) findSession(r *http.Request) (Session, error) {
 		if sess.factors.admin, err = s.isAdmin(ctx, sess.AccountID); err != nil {
 			return Session{}, fmt.Errorf("auth: identify: %w", err)
 		}
-	}
-	if s.activity(r) && now.Sub(sess.LastSeenAt) >= lastSeenInterval {
-		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, formatTime(now), sess.ID); err != nil {
-			return Session{}, fmt.Errorf("auth: identify: %w", err)
-		}
-		sess.LastSeenAt = now.UTC().Truncate(time.Second)
 	}
 	return sess, nil
 }
