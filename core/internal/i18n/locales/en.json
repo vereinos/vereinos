@@ -213,6 +213,10 @@
         "title": "Not supported",
         "text": "Modules cannot use persistent connections (WebSockets) yet. If the module does not work because of this, tell the administrators of your club."
       },
+      "busy": {
+        "title": "Module busy",
+        "text": "The module is handling a great many requests right now. Reload the page in a few seconds."
+      },
       "home": "To the club's start page"
     }
   }

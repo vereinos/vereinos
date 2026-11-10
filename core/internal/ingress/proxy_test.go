@@ -321,10 +321,10 @@ func TestTimeoutAndUnreachable(t *testing.T) {
 		t.Fatalf("page: CSP %q, body %s", csp, rec.Body)
 	}
 
-	// The total limit applies as well.
-	h = core(t, imkerei(slow), Options{ResponseHeaderTimeout: 5 * time.Second, TotalTimeout: 200 * time.Millisecond})
+	// Silence before the headers ends the request as well.
+	h = core(t, imkerei(slow), Options{ResponseHeaderTimeout: 5 * time.Second, IdleTimeout: 200 * time.Millisecond})
 	if rec := do(h, at("GET", "/")); rec.Code != http.StatusGatewayTimeout {
-		t.Fatalf("total timeout: %d", rec.Code)
+		t.Fatalf("idle timeout: %d", rec.Code)
 	}
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -347,8 +347,9 @@ func TestDefaultLimits(t *testing.T) {
 	}
 	m := p.routes().module(testLabel)
 	if m.tr.ResponseHeaderTimeout != 15*time.Second || m.tr.IdleConnTimeout != 90*time.Second ||
-		m.tr.MaxIdleConnsPerHost != 8 || m.tr.Proxy != nil || p.total != 30*time.Second {
-		t.Fatalf("transport %+v, total %v", m.tr, p.total)
+		m.tr.MaxIdleConnsPerHost != 8 || m.tr.Proxy != nil || p.normal != (limits{30 * time.Second, 10 * time.Minute}) || p.stream != (limits{60 * time.Second, 30 * time.Minute}) ||
+		p.streams.max != 1024 || p.streams.perModule != 256 {
+		t.Fatalf("transport %+v, limits %v %v", m.tr, p.normal, p.stream)
 	}
 	if DialTimeout != 2*time.Second || MaxBody != 10<<20 {
 		t.Fatal("limits changed")

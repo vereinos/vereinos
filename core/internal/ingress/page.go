@@ -45,6 +45,7 @@ var (
 	pageOpen        = newPageText("open", false)
 	pageTooLarge    = newPageText("too_large", false)
 	pageUpgrade     = newPageText("upgrade", false)
+	pageBusy        = newPageText("busy", false)
 
 	// pageHomeDe and pageHomeEn are the texts of the link to the start
 	// page of the club.
