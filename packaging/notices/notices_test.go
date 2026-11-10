@@ -281,7 +281,7 @@ func TestRealTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"\n== modernc.org/sqlite ", "\n== modernc.org/libc ", "\n-- LICENSE-3RD-PARTY", "\n== std go1.", "The Go Authors"} {
+	for _, want := range []string{"\n== modernc.org/sqlite ", "\n== modernc.org/libc ", "\n== github.com/coder/websocket ", "\n-- LICENSE-3RD-PARTY", "\n== std go1.", "The Go Authors"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q", want)
 		}

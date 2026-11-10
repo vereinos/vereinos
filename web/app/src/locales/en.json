@@ -610,7 +610,8 @@
       "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
       "core_modules_manage": "Install and remove modules, with their data if asked",
       "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities and maintain the details of the controller",
-      "core_ai_manage": "Set up the AI: choose provider, model, allowed tasks and place of processing, test the connection and remove the setup"
+      "core_ai_manage": "Set up the AI: choose provider, model, allowed tasks and place of processing, test the connection and remove the setup",
+      "core_terminal_use": "Open the web terminal: a shell with vos and the rights of your own account; changes that need a fresh confirmation are not possible in it"
     },
     "account": {
       "label": "Roles",

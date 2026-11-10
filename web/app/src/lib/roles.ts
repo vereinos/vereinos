@@ -35,6 +35,7 @@ export const CORE_RIGHTS = [
   'core.modules.manage',
   'core.privacy.manage',
   'core.ai.manage',
+  'core.terminal.use',
 ] as const;
 
 export interface Role {
