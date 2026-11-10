@@ -1,0 +1,331 @@
+import { act } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import de from '@/locales/de.json';
+import {
+  calls,
+  click,
+  expectForbidden,
+  flush,
+  jsonResponse,
+  renderApp,
+  rightsOnly,
+  SIGNED_OUT,
+  stubApi,
+  type Rendered,
+} from '@/test/render';
+
+const CHECK = 'GET /api/v1/terminal/check';
+const T = de.admin.terminal;
+
+/** The browser side of the WebSocket; the test plays the core. */
+class FakeWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+  static all: FakeWebSocket[] = [];
+
+  readyState = FakeWebSocket.CONNECTING;
+  binaryType = 'blob';
+  sent: (string | Uint8Array)[] = [];
+  closedWith: number | undefined;
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onclose: ((ev: { code: number }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor(readonly url: string) {
+    FakeWebSocket.all.push(this);
+  }
+
+  send(data: string | Uint8Array) {
+    this.sent.push(data);
+  }
+
+  close(code?: number) {
+    this.closedWith = code;
+    this.readyState = FakeWebSocket.CLOSED;
+    queueMicrotask(() => this.onclose?.({ code: code ?? 1005 }));
+  }
+
+  // The core:
+  async open() {
+    await act(async () => {
+      this.readyState = FakeWebSocket.OPEN;
+      this.onopen?.();
+    });
+  }
+
+  async output(text: string) {
+    await act(async () => this.onmessage?.({ data: new TextEncoder().encode(text).buffer }));
+  }
+
+  async end(reason: string) {
+    await act(async () => this.onmessage?.({ data: JSON.stringify({ type: 'end', reason }) }));
+    await this.drop(1000);
+  }
+
+  async drop(code = 1006) {
+    await act(async () => {
+      this.readyState = FakeWebSocket.CLOSED;
+      this.onclose?.({ code });
+    });
+  }
+
+  /** What the browser sent as input, decoded; resize messages left out. */
+  input(): string {
+    return this.sent
+      .filter((d): d is Uint8Array => typeof d !== 'string')
+      .map((d) => new TextDecoder().decode(d))
+      .join('');
+  }
+}
+
+function stubSocket() {
+  FakeWebSocket.all = [];
+  vi.stubGlobal('WebSocket', FakeWebSocket);
+}
+
+const noContent = () => new Response(null, { status: 204 });
+const error = (status: number, code: string) => () => jsonResponse({ error: code }, status);
+
+async function until(app: Rendered, cond: () => boolean, what: string) {
+  for (let i = 0; i < 50 && !cond(); i++) await flush();
+  if (!cond()) throw new Error(`${what}; page: ${app.text()}`);
+}
+
+const phase = (app: Rendered) => app.container.querySelector('[data-terminal-page]')?.getAttribute('data-terminal-page');
+const status = (app: Rendered) => app.container.querySelector('[data-terminal-status]')?.textContent ?? '';
+const button = (app: Rendered, name: string) =>
+  [...app.container.querySelectorAll<HTMLElement>('button, a')].find((b) => b.textContent === name) ?? null;
+
+async function openPage(check: () => Response | Promise<Response> = noContent) {
+  stubSocket();
+  const mock = stubApi({ routes: { [CHECK]: check } });
+  const app = await renderApp({ path: '/verwaltung/terminal' });
+  await until(app, () => phase(app) === 'intro', 'no intro');
+  return { app, mock };
+}
+
+/** Opens the terminal up to a connected WebSocket. */
+async function connect() {
+  const { app, mock } = await openPage();
+  await click(button(app, T.open));
+  await until(app, () => FakeWebSocket.all.length === 1, 'no WebSocket');
+  expect(phase(app)).toBe('connecting');
+  const ws = FakeWebSocket.all[0]!;
+  await ws.open();
+  return { app, mock, ws };
+}
+
+describe('the terminal page', () => {
+  it('runs intro → checking → connecting → connected → ended', async () => {
+    let answer: (r: Response) => void = () => {};
+    const { app } = await openPage(() => new Promise<Response>((resolve) => (answer = resolve)));
+    expect(app.text()).toContain(T.warning);
+    expect(app.text()).toContain(T.limitDuration);
+    expect(button(app, T.notNow)?.getAttribute('href')).toBe('/verwaltung');
+
+    await click(button(app, T.open));
+    expect(phase(app)).toBe('checking');
+    expect(FakeWebSocket.all).toHaveLength(0);
+    await act(async () => answer(noContent()));
+    await until(app, () => phase(app) === 'connecting', 'not connecting');
+    expect(status(app)).toBe(T.connecting);
+
+    const ws = FakeWebSocket.all[0]!;
+    expect(ws.url).toBe(`ws://${window.location.host}/api/v1/terminal`);
+    expect(ws.binaryType).toBe('arraybuffer');
+    await ws.open();
+    expect(phase(app)).toBe('connected');
+    expect(document.activeElement?.classList.contains('xterm-helper-textarea')).toBe(true);
+    await ws.output('hello from the shell');
+    expect(app.container.querySelector('[data-terminal]')?.getAttribute('aria-label')).toBe(T.label);
+
+    await ws.end('idle');
+    expect(phase(app)).toBe('ended');
+    expect(status(app)).toBe(T.end.idle);
+    expect(button(app, T.reconnect)).not.toBeNull();
+    expect(button(app, T.stop)).toBeNull();
+  });
+
+  it.each([
+    ['idle', T.end.idle],
+    ['max_duration', T.end.max_duration],
+    ['session_ended', T.end.session_ended],
+    ['account_locked', T.end.account_locked],
+    ['right_revoked', T.end.right_revoked],
+    ['shutdown', T.end.shutdown],
+    ['exit', T.end.closed],
+    ['closed', T.end.closed],
+  ])('explains the end %s', async (reason, text) => {
+    const { app, ws } = await connect();
+    await ws.end(reason);
+    expect(phase(app)).toBe('ended');
+    expect(status(app)).toBe(text);
+  });
+
+  it.each(['invalid', 'client_gone', 'start_failed', 'something new'])('shows an error for the end %s', async (reason) => {
+    const { app, ws } = await connect();
+    await ws.end(reason);
+    expect(phase(app)).toBe('error');
+    expect(status(app)).toBe(T.error);
+  });
+
+  it('shows an error when the connection drops without an end message', async () => {
+    const { app, ws } = await connect();
+    await ws.drop();
+    expect(phase(app)).toBe('error');
+    expect(button(app, T.reconnect)).not.toBeNull();
+  });
+
+  it('reads the sign-in again after session_ended, so the guard sends to the sign-in', async () => {
+    const { app, mock, ws } = await connect();
+    const before = calls(mock).filter((c) => c === 'GET /api/v1/auth/status').length;
+    mock.mockImplementation(async () => jsonResponse(SIGNED_OUT));
+    await ws.end('session_ended');
+    await flush();
+    expect(calls(mock).filter((c) => c === 'GET /api/v1/auth/status').length).toBe(before + 1);
+    await until(app, () => app.text().includes(de.auth.signIn.title), 'no sign-in page');
+  });
+
+  it('ends with 1000 on "Beenden" and connects again from the check', async () => {
+    const { app, mock, ws } = await connect();
+    await click(button(app, T.stop));
+    await flush();
+    expect(ws.closedWith).toBe(1000);
+    expect(phase(app)).toBe('ended');
+    expect(status(app)).toBe(T.end.closed);
+
+    const checks = calls(mock).filter((c) => c === CHECK).length;
+    await click(button(app, T.reconnect));
+    await until(app, () => FakeWebSocket.all.length === 2, 'no second WebSocket');
+    expect(calls(mock).filter((c) => c === CHECK).length).toBe(checks + 1);
+  });
+
+  it('shows already_open on 409 terminal_open and lets reconnect', async () => {
+    const { app } = await openPage(error(409, 'terminal_open'));
+    await click(button(app, T.open));
+    await until(app, () => phase(app) === 'already_open', 'not already_open');
+    expect(status(app)).toBe(T.alreadyOpen);
+    expect(button(app, T.reconnect)).not.toBeNull();
+    expect(FakeWebSocket.all).toHaveLength(0);
+  });
+
+  it('shows unavailable on 503 supervisor_off', async () => {
+    const { app } = await openPage(error(503, 'supervisor_off'));
+    await click(button(app, T.open));
+    await until(app, () => phase(app) === 'unavailable', 'not unavailable');
+    expect(status(app)).toBe(T.unavailable);
+    expect(button(app, T.reconnect)).toBeNull();
+    expect(button(app, T.toAdmin)?.getAttribute('href')).toBe('/verwaltung');
+    expect(FakeWebSocket.all).toHaveLength(0);
+  });
+
+  it('shows Forbidden when the check answers 403 forbidden', async () => {
+    const { app } = await openPage(error(403, 'forbidden'));
+    await click(button(app, T.open));
+    await until(app, () => app.container.querySelector('[data-forbidden]') !== null, 'no Forbidden');
+    expectForbidden(app.container);
+  });
+
+  it('asks for a confirmation on reauth_required; cancelling goes back to the intro', async () => {
+    const { app, mock } = await openPage(error(403, 'reauth_required'));
+    await click(button(app, T.open));
+    await until(app, () => phase(app) === 'reauth', 'not reauth');
+    const dialog = document.querySelector('dialog[open]');
+    expect(dialog?.textContent).toContain(de.auth.security.reauth.title);
+    expect(dialog?.textContent).toContain(T.reauth);
+    await click([...dialog!.querySelectorAll('button')].find((b) => b.textContent === de.auth.cancel) ?? null);
+    await until(app, () => phase(app) === 'intro', 'not back at the intro');
+    expect(FakeWebSocket.all).toHaveLength(0);
+    expect(calls(mock).filter((c) => c === CHECK)).toHaveLength(1);
+  });
+
+  it('checks once more when the upgrade fails after a yes, to show why', async () => {
+    let n = 0;
+    const { app } = await openPage(() => (n++ === 0 ? noContent() : error(409, 'terminal_open')()));
+    await click(button(app, T.open));
+    await until(app, () => FakeWebSocket.all.length === 1, 'no WebSocket');
+    await FakeWebSocket.all[0]!.drop();
+    await until(app, () => phase(app) === 'already_open', 'not already_open');
+    expect(FakeWebSocket.all).toHaveLength(1);
+  });
+
+  it('gives up after one more check that still says yes', async () => {
+    const { app } = await openPage();
+    await click(button(app, T.open));
+    await until(app, () => FakeWebSocket.all.length === 1, 'no WebSocket');
+    await FakeWebSocket.all[0]!.drop();
+    await until(app, () => phase(app) === 'error', 'no error');
+    expect(FakeWebSocket.all).toHaveLength(1);
+  });
+
+  it('passes Tab to the shell and leaves the terminal with Esc and then Tab', async () => {
+    const { app, ws } = await connect();
+    const textarea = app.container.querySelector<HTMLTextAreaElement>('[data-terminal] textarea')!;
+    const press = async (key: string, init: KeyboardEventInit = {}) =>
+      act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+      });
+    textarea.focus();
+
+    await press('Tab', { keyCode: 9 });
+    expect(ws.input()).toBe('\t');
+    expect(document.activeElement).toBe(textarea);
+
+    await press('Escape', { keyCode: 27 });
+    await press('Tab', { keyCode: 9 });
+    // The Esc reaches the shell, the Tab after it does not.
+    expect(ws.input()).toBe('\t\x1b');
+    expect(document.activeElement).toBe(button(app, T.stop));
+
+    textarea.focus();
+    await press('Escape', { keyCode: 27 });
+    await press('Tab', { keyCode: 9, shiftKey: true });
+    expect(document.activeElement?.closest('label')?.textContent).toBe(T.screenReader);
+    expect(ws.input()).toBe('\t\x1b\x1b');
+  });
+
+  it('sends the size as resize message once connected', async () => {
+    // jsdom lays nothing out: a box of 814 × 408 px and cells of 8 × 17 px.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(814);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(408);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 32 * 8, 17));
+    const { ws } = await connect();
+    expect(ws.sent).toEqual([JSON.stringify({ type: 'resize', rows: 24, cols: 100 })]);
+  });
+
+  it('switches the screen reader mode without storing it', async () => {
+    const { app } = await connect();
+    const toggle = [...app.container.querySelectorAll('label')].find((l) => l.textContent === T.screenReader)!.querySelector('input')!;
+    await click(toggle);
+    expect(toggle.checked).toBe(true);
+    await until(app, () => app.container.querySelector('.xterm-accessibility') !== null, 'no accessibility tree');
+    expect(window.localStorage.length).toBe(0);
+  });
+});
+
+describe('the right core.terminal.use', () => {
+  it('shows Forbidden on the route without it and never asks the core', async () => {
+    stubSocket();
+    const mock = stubApi({ rights: rightsOnly('core.members.read') });
+    const app = await renderApp({ path: '/verwaltung/terminal' });
+    await flush();
+    expectForbidden(app.container);
+    expect(calls(mock)).not.toContain(CHECK);
+  });
+
+  it.each([
+    ['without it', rightsOnly('core.members.read'), false],
+    ['with it', rightsOnly('core.terminal.use'), true],
+  ])('the administration links to the terminal only %s', async (_, rights, shown) => {
+    stubApi({ rights });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    await flush();
+    const link = app.container.querySelector('main a[href="/verwaltung/terminal"]');
+    expect(link !== null).toBe(shown);
+    if (shown) expect(link?.textContent).toContain(de.nav.terminal);
+  });
+});

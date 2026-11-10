@@ -36,11 +36,16 @@ type Supervisor struct {
 	BeforeAnswer func(dir string)
 	// KeepDirs leaves the directory of a terminal after DELETE.
 	KeepDirs bool
+	// CreateDelay holds every POST back this long before it answers, as
+	// the import of the image after an update does. Set it before the
+	// first POST.
+	CreateDelay time.Duration
 
 	t        testing.TB
 	mu       sync.Mutex
 	failCode string
 	failHTTP int
+	requests int
 	posts    int
 	deletes  map[string]int
 	agents   map[string]*Agent
@@ -103,6 +108,13 @@ func (s *Supervisor) Posts() int {
 	return s.posts
 }
 
+// Requests is the number of requests of any kind.
+func (s *Supervisor) Requests() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests
+}
+
 // Deletes is the number of DELETE requests for tid.
 func (s *Supervisor) Deletes(tid string) int {
 	s.mu.Lock()
@@ -141,6 +153,9 @@ func (s *Supervisor) Agent(n int) *Agent {
 }
 
 func (s *Supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	s.requests++
+	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	const prefix = "/v1/terminals"
 	switch {
@@ -200,6 +215,7 @@ func (s *Supervisor) create(w http.ResponseWriter) {
 	s.posts++
 	status, code := s.failHTTP, s.failCode
 	s.mu.Unlock()
+	time.Sleep(s.CreateDelay)
 	if status != 0 {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": code})

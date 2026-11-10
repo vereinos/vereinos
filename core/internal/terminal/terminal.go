@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -29,6 +30,10 @@ import (
 
 // Path is where the WebSocket of the terminal is served.
 const Path = "/api/v1/terminal"
+
+// CheckPath answers whether a start could succeed now, without starting
+// anything: a browser cannot read the status of a failed upgrade.
+const CheckPath = Path + "/check"
 
 // Reasons a session ends, in terminal.ended and in the end message.
 const (
@@ -146,6 +151,9 @@ type Manager struct {
 	stopped bool
 	down    chan struct{}
 	wg      sync.WaitGroup
+
+	// pumping counts the goroutines of pump that still run, for tests.
+	pumping atomic.Int64
 }
 
 // NewManager returns a Manager. Without Supervisor it only answers
@@ -193,6 +201,13 @@ func (m *Manager) Shutdown() {
 		m.stopped = true
 		close(m.down)
 	}
+}
+
+// CleanupBudget is the longest a session takes to clean up after its end:
+// the DELETE with retries, terminal.ended and the end message, which goes
+// out meanwhile. A shutdown waits at least this long for the sessions.
+func (m *Manager) CleanupBudget() time.Duration {
+	return deleteBudget + auditTimeout + m.limits.Write
 }
 
 // Wait waits until every session has ended and cleaned up, or ctx ends.
@@ -276,12 +291,13 @@ func (m *Manager) release(s *session) {
 	m.wg.Done()
 }
 
-// ServeHTTP answers GET /api/v1/terminal. The checks run in this order,
-// errors as JSON before the upgrade: origin, session, right, fresh
-// confirmation, one session per account, supervisor.
+// ServeHTTP answers GET /api/v1/terminal and GET /api/v1/terminal/check.
+// The checks of the WebSocket run in this order, errors as JSON before the
+// upgrade: origin, session, right, fresh confirmation, one session per
+// account, supervisor.
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.URL.Path != Path {
+	if r.URL.Path != Path && r.URL.Path != CheckPath {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
@@ -290,35 +306,16 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
 	}
+	if r.URL.Path == CheckPath {
+		m.serveCheck(w, r)
+		return
+	}
 	if !m.sameOrigin(r) {
 		writeError(w, http.StatusForbidden, "origin_mismatch")
 		return
 	}
-	sess, err := m.opts.Sessions.CurrentSession(r)
-	switch {
-	case errors.Is(err, access.ErrUnauthenticated):
-		writeError(w, http.StatusUnauthorized, "unauthenticated")
-		return
-	case err != nil:
-		m.log.ErrorContext(r.Context(), "terminal: reading the session failed", "err", err)
-		writeError(w, http.StatusInternalServerError, "internal")
-		return
-	}
-	p, err := m.opts.Authorizer.Authorize(r, access.TerminalUse)
-	switch {
-	case errors.Is(err, access.ErrUnauthenticated):
-		writeError(w, http.StatusUnauthorized, "unauthenticated")
-		return
-	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden")
-		return
-	case err != nil:
-		m.log.ErrorContext(r.Context(), "terminal: authorization failed", "err", err)
-		writeError(w, http.StatusInternalServerError, "internal")
-		return
-	}
-	if p.ID != sess.AccountID {
-		writeError(w, http.StatusUnauthorized, "unauthenticated")
+	sess, p, ok := m.principal(w, r)
+	if !ok {
 		return
 	}
 	if !p.Fresh {
@@ -346,6 +343,71 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.parent = sess.ID
 	s.run(w, r)
+}
+
+// serveCheck answers GET /api/v1/terminal/check with 204 if a start could
+// succeed now. It has no effect and never calls the supervisor. Order:
+// 401 unauthenticated, 403 forbidden, 503 supervisor_off, 503
+// terminal_unavailable (shutting down), 409 terminal_open, 403
+// reauth_required, 204. The fresh confirmation comes last, so the browser
+// asks for one only when a start is possible at all; without the right it
+// tells nothing about the supervisor.
+func (m *Manager) serveCheck(w http.ResponseWriter, r *http.Request) {
+	sess, p, ok := m.principal(w, r)
+	if !ok {
+		return
+	}
+	if m.opts.Supervisor == nil {
+		writeError(w, http.StatusServiceUnavailable, "supervisor_off")
+		return
+	}
+	m.mu.Lock()
+	stopped := m.stopped
+	_, open := m.active[sess.AccountID]
+	m.mu.Unlock()
+	switch {
+	case stopped:
+		writeError(w, http.StatusServiceUnavailable, "terminal_unavailable")
+	case open:
+		writeError(w, http.StatusConflict, "terminal_open")
+	case !p.Fresh:
+		writeError(w, http.StatusForbidden, "reauth_required")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// principal reads the session and checks the right core.terminal.use. On
+// false it has answered already.
+func (m *Manager) principal(w http.ResponseWriter, r *http.Request) (auth.Session, access.Principal, bool) {
+	sess, err := m.opts.Sessions.CurrentSession(r)
+	switch {
+	case errors.Is(err, access.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		return auth.Session{}, access.Principal{}, false
+	case err != nil:
+		m.log.ErrorContext(r.Context(), "terminal: reading the session failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return auth.Session{}, access.Principal{}, false
+	}
+	p, err := m.opts.Authorizer.Authorize(r, access.TerminalUse)
+	switch {
+	case errors.Is(err, access.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		return auth.Session{}, access.Principal{}, false
+	case errors.Is(err, access.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden")
+		return auth.Session{}, access.Principal{}, false
+	case err != nil:
+		m.log.ErrorContext(r.Context(), "terminal: authorization failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return auth.Session{}, access.Principal{}, false
+	}
+	if p.ID != sess.AccountID {
+		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		return auth.Session{}, access.Principal{}, false
+	}
+	return sess, p, true
 }
 
 // sameOrigin is the CSRF check of the upgrade: Origin must be exactly the

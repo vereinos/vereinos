@@ -23,7 +23,8 @@
     "erasures": "Erasures",
     "records": "Record of processing",
     "export": "Export",
-    "import": "Import"
+    "import": "Import",
+    "terminal": "Terminal"
   },
   "settings": {
     "title": "Settings",
@@ -1144,6 +1145,42 @@
       "domain": "Which records the domain needs and how the certificates are doing.",
       "mail": "The mailbox VereinOS sends email through, and a test email.",
       "ai": "Set up the AI service for suggestions in assistants and test the connection."
+    },
+    "terminal": {
+      "title": "Terminal",
+      "hint": "Run commands directly on the server, for experts.",
+      "warning": "The terminal is for experts. Commands take effect on the club at once, with your rights. If you do not understand something, do not type it.",
+      "limitDuration": "A terminal runs for 60 minutes at most.",
+      "limitIdle": "It ends after 15 minutes without input.",
+      "limitOne": "Each account has one terminal open at a time.",
+      "open": "Open terminal",
+      "notNow": "Not now",
+      "mobile": "On a phone the terminal is of limited use: the on-screen keyboard covers a lot, and only a few columns fit.",
+      "reauth": "Before the terminal starts, confirm that it is you.",
+      "checking": "Checking …",
+      "connecting": "Starting the terminal … the first time after an update this takes up to a minute.",
+      "sessionLabel": "Terminal session",
+      "label": "Terminal",
+      "inputLabel": "Terminal input",
+      "tooMuchOutput": "Too much output to read out. Go through the rows one by one.",
+      "keys": "Tab and Shift+Tab go to the shell. To leave the terminal, press Esc and right after it Tab or Shift+Tab.",
+      "screenReader": "Screen reader mode",
+      "stop": "End",
+      "reconnect": "Reconnect",
+      "toAdmin": "To the administration",
+      "unavailable": "The service for the terminal is not running on this server. The person who looks after the server can switch it on.",
+      "openLink": "Open this link in a new tab?\n\n{{url}}",
+      "alreadyOpen": "You already have a terminal open, perhaps in another tab or on another device. Close it there, then reconnect.",
+      "error": "The terminal could not start, or the connection broke off. Check the connection and try again.",
+      "end": {
+        "idle": "The terminal was ended after 15 minutes without input.",
+        "max_duration": "The terminal was ended after 60 minutes. None runs longer.",
+        "session_ended": "You were signed out, so the terminal was ended.",
+        "account_locked": "Your account was locked, so the terminal was ended.",
+        "right_revoked": "You no longer have the right for the terminal, so it was ended.",
+        "shutdown": "The server is restarting, so the terminal was ended. Reconnect in a minute.",
+        "closed": "The terminal has ended."
+      }
     }
   },
   "forbidden": {

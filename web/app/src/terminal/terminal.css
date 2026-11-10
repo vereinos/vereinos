@@ -1,0 +1,5 @@
+/* xterm.css draws the IME composition with fixed colours; use the tokens. */
+.xterm .composition-view {
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
