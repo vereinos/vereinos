@@ -16,7 +16,9 @@
     "unread_other": "{{count}} unread messages",
     "noMessages": "No message yet",
     "choose": "Choose a conversation on the left or start a new one.",
-    "muted": "Muted"
+    "muted": "Muted",
+    "group": "Group",
+    "roleGroup": "Role group"
   },
   "names": {
     "former": "Former member",
@@ -108,7 +110,25 @@
     "nobody": "There is nobody you can write to yet.",
     "unavailable": "The list of members is not available right now. Please try again later.",
     "start": "Start a conversation with {{name}}",
+    "group": "New group",
     "roleGroup": "Group for a role"
+  },
+  "newGroup": {
+    "title": "New group",
+    "back": "Back to “New conversation”",
+    "name": "Group name",
+    "nameEmpty": "Enter a name.",
+    "nameTooLong": "At most {{max}} characters.",
+    "description": "Description (optional)",
+    "descriptionTooLong": "At most {{max}} characters.",
+    "people": "People (optional)",
+    "chosen_one": "{{count}} person chosen",
+    "chosen_other": "{{count}} people chosen",
+    "unchoose": "Remove {{name}}",
+    "nobody": "There is nobody yet you could add. You can still create the group.",
+    "hint": "New members see the whole history.",
+    "create": "Create group",
+    "cancel": "Cancel"
   },
   "roleGroup": {
     "title": "Group for a role",
@@ -134,7 +154,32 @@
     "members_other": "{{count}} members",
     "lead": "Lead",
     "roleNote": "Members from the role “{{role}}” – they come and go with the role. Adding, removing and leaving are not possible here.",
-    "roleNoteUnnamed": "Members from a role – they come and go with the role. Adding, removing and leaving are not possible here."
+    "roleNoteUnnamed": "Members from a role – they come and go with the role. Adding, removing and leaving are not possible here.",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Saved",
+    "add": "Add members",
+    "remove": "Remove",
+    "removeNamed": "Remove {{name}}",
+    "removeTitle": "Remove {{name}}?",
+    "removeText": "{{name}} will no longer be in the group and will no longer see its messages.",
+    "removed": "{{name}} is no longer in the group.",
+    "leave": "Leave group",
+    "leaveTitle": "Leave group?",
+    "leaveConfirm": "Leave",
+    "leaveText": "You will no longer see the group and its messages. You can only come back if the lead adds you again.",
+    "leaveTextLead": "You will no longer see the group and its messages. The lead passes to the member who has been in the group longest.",
+    "leaveTextLast": "You are the last member. The group will be deleted with all its messages."
+  },
+  "addMembers": {
+    "title": "Add members",
+    "back": "Back to group info",
+    "add": "Add {{name}}",
+    "added": "{{name}} is now in the group.",
+    "nobody": "Everyone in the member directory is in the group already.",
+    "notLead": "Only the lead of the group can add members.",
+    "done": "Done"
   },
   "errors": {
     "invalid_body": "The message was not accepted. Empty messages and control characters are not allowed.",
@@ -149,13 +194,23 @@
     "too_many_attachments": "{{max}} files per message at most. Remove a file and send again.",
     "invalid_attachments": "A file is no longer there. Remove it and attach it again.",
     "generic": "That did not work. Please try again.",
+    "form": {
+      "rate_limited": "Too many attempts at once. Wait a moment and try again.",
+      "network": "No connection. Try again once you are back online.",
+      "directory_unavailable": "The list of members is not available right now. Please try again later."
+    },
     "roleGroup": {
       "role_taken": "There is already a group for this role.",
       "not_in_role": "You no longer hold this role. The list of your roles is now up to date.",
       "invalid_role": "This role no longer exists. The list of your roles is now up to date.",
-      "roles_unavailable": "Roles are not available right now. Please try again later.",
-      "rate_limited": "Too many attempts at once. Wait a moment and try again.",
-      "network": "No connection. Try again once you are back online."
+      "roles_unavailable": "Roles are not available right now. Please try again later."
+    },
+    "group": {
+      "unknown_subject": "At least one chosen person cannot be added right now. The list of people is up to date now; check your choice."
+    },
+    "groupInfo": {
+      "forbidden": "You no longer lead this group. The group info is up to date now.",
+      "unknown_subject": "This person cannot be added right now. The list of people is up to date now."
     }
   },
   "session": {

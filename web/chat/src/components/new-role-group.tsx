@@ -8,6 +8,7 @@ import { Label } from '@vereinos/ui/components/label';
 import { Textarea } from '@vereinos/ui/components/textarea';
 import { length, MAX_DESCRIPTION, MAX_NAME } from '@/lib/api';
 import { useChat } from '@/lib/context';
+import { errorKey } from './errors';
 
 /** Errors with a text of their own; anything else is errors.generic. */
 const ERRORS = new Set(['role_taken', 'not_in_role', 'invalid_role', 'roles_unavailable', 'rate_limited', 'network']);
@@ -45,9 +46,13 @@ export function NewRoleGroup({ compact }: { compact: boolean }) {
   // A role that is gone or got its group meanwhile cannot be chosen anymore.
   const role = list.find((r) => r.id === chosen && r.conversation === null) ?? null;
 
+  // The name follows the role only while the person has not changed it.
+  const [prefilled, setPrefilled] = useState('');
   const choose = (id: string, roleName: string) => {
+    const next = [...roleName].slice(0, MAX_NAME).join('');
     setChosen(id);
-    setName([...roleName].slice(0, MAX_NAME).join(''));
+    if (name === prefilled || name.trim() === '') setName(next);
+    setPrefilled(next);
     setError(null);
   };
 
@@ -168,7 +173,7 @@ export function NewRoleGroup({ compact }: { compact: boolean }) {
             )}
             {error && (
               <p role="alert" className="text-error text-body-medium" data-role-group-error>
-                {t(error === 'generic' ? 'errors.generic' : `errors.roleGroup.${error}`)}
+                {t(errorKey(error, 'roleGroup'))}
               </p>
             )}
             <div className="flex flex-wrap gap-2">

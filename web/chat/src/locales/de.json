@@ -16,7 +16,9 @@
     "unread_other": "{{count}} ungelesene Nachrichten",
     "noMessages": "Noch keine Nachricht",
     "choose": "Wähle links ein Gespräch aus oder beginne ein neues.",
-    "muted": "Stummgeschaltet"
+    "muted": "Stummgeschaltet",
+    "group": "Gruppe",
+    "roleGroup": "Rollengruppe"
   },
   "names": {
     "former": "Ehemaliges Mitglied",
@@ -108,7 +110,25 @@
     "nobody": "Es gibt noch niemanden, dem du schreiben kannst.",
     "unavailable": "Die Liste der Mitglieder ist gerade nicht verfügbar. Versuche es später noch einmal.",
     "start": "Gespräch mit {{name}} beginnen",
+    "group": "Neue Gruppe",
     "roleGroup": "Gruppe für eine Rolle"
+  },
+  "newGroup": {
+    "title": "Neue Gruppe",
+    "back": "Zurück zu „Neues Gespräch“",
+    "name": "Name der Gruppe",
+    "nameEmpty": "Gib einen Namen ein.",
+    "nameTooLong": "Höchstens {{max}} Zeichen.",
+    "description": "Beschreibung (freiwillig)",
+    "descriptionTooLong": "Höchstens {{max}} Zeichen.",
+    "people": "Personen (freiwillig)",
+    "chosen_one": "{{count}} Person gewählt",
+    "chosen_other": "{{count}} Personen gewählt",
+    "unchoose": "{{name}} entfernen",
+    "nobody": "Es gibt noch niemanden, den du hinzufügen kannst. Du kannst die Gruppe trotzdem anlegen.",
+    "hint": "Neue Mitglieder sehen den ganzen Verlauf.",
+    "create": "Gruppe anlegen",
+    "cancel": "Abbrechen"
   },
   "roleGroup": {
     "title": "Gruppe für eine Rolle",
@@ -134,7 +154,32 @@
     "members_other": "{{count}} Mitglieder",
     "lead": "Leitung",
     "roleNote": "Mitglieder aus der Rolle „{{role}}“ – sie kommen und gehen mit der Rolle. Hinzufügen, Entfernen und Verlassen gibt es hier nicht.",
-    "roleNoteUnnamed": "Mitglieder aus einer Rolle – sie kommen und gehen mit der Rolle. Hinzufügen, Entfernen und Verlassen gibt es hier nicht."
+    "roleNoteUnnamed": "Mitglieder aus einer Rolle – sie kommen und gehen mit der Rolle. Hinzufügen, Entfernen und Verlassen gibt es hier nicht.",
+    "edit": "Bearbeiten",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "saved": "Gespeichert",
+    "add": "Mitglieder hinzufügen",
+    "remove": "Entfernen",
+    "removeNamed": "{{name}} entfernen",
+    "removeTitle": "{{name}} entfernen?",
+    "removeText": "{{name}} ist danach nicht mehr in der Gruppe und sieht ihre Nachrichten nicht mehr.",
+    "removed": "{{name}} ist nicht mehr in der Gruppe.",
+    "leave": "Gruppe verlassen",
+    "leaveTitle": "Gruppe verlassen?",
+    "leaveConfirm": "Verlassen",
+    "leaveText": "Du siehst die Gruppe und ihre Nachrichten danach nicht mehr. Zurück kommst du nur, wenn die Leitung dich wieder hinzufügt.",
+    "leaveTextLead": "Du siehst die Gruppe und ihre Nachrichten danach nicht mehr. Die Leitung geht an das am längsten anwesende Mitglied.",
+    "leaveTextLast": "Du bist das letzte Mitglied. Die Gruppe wird mit allen Nachrichten gelöscht."
+  },
+  "addMembers": {
+    "title": "Mitglieder hinzufügen",
+    "back": "Zurück zur Gruppeninfo",
+    "add": "{{name}} hinzufügen",
+    "added": "{{name}} ist jetzt in der Gruppe.",
+    "nobody": "Alle aus dem Mitgliederverzeichnis sind schon in der Gruppe.",
+    "notLead": "Nur die Leitung der Gruppe kann Mitglieder hinzufügen.",
+    "done": "Fertig"
   },
   "errors": {
     "invalid_body": "Die Nachricht wurde nicht angenommen. Leere Nachrichten und Steuerzeichen gehen nicht.",
@@ -149,13 +194,23 @@
     "too_many_attachments": "Höchstens {{max}} Dateien je Nachricht. Entferne eine Datei und sende noch einmal.",
     "invalid_attachments": "Eine Datei ist nicht mehr da. Entferne sie und hänge sie noch einmal an.",
     "generic": "Das hat nicht geklappt. Versuche es noch einmal.",
+    "form": {
+      "rate_limited": "Zu viele Versuche auf einmal. Warte einen Moment und versuche es noch einmal.",
+      "network": "Keine Verbindung. Versuche es noch einmal, sobald du wieder Netz hast.",
+      "directory_unavailable": "Die Liste der Mitglieder ist gerade nicht verfügbar. Versuche es später noch einmal."
+    },
     "roleGroup": {
       "role_taken": "Für diese Rolle gibt es schon eine Gruppe.",
       "not_in_role": "Du hast diese Rolle nicht mehr. Die Liste deiner Rollen ist jetzt aktuell.",
       "invalid_role": "Diese Rolle gibt es nicht mehr. Die Liste deiner Rollen ist jetzt aktuell.",
-      "roles_unavailable": "Die Rollen sind gerade nicht verfügbar. Versuche es später noch einmal.",
-      "rate_limited": "Zu viele Versuche auf einmal. Warte einen Moment und versuche es noch einmal.",
-      "network": "Keine Verbindung. Versuche es noch einmal, sobald du wieder Netz hast."
+      "roles_unavailable": "Die Rollen sind gerade nicht verfügbar. Versuche es später noch einmal."
+    },
+    "group": {
+      "unknown_subject": "Mindestens eine gewählte Person kann gerade nicht aufgenommen werden. Die Liste der Personen ist jetzt aktuell; prüfe deine Auswahl."
+    },
+    "groupInfo": {
+      "forbidden": "Du leitest diese Gruppe nicht mehr. Die Gruppeninfo ist jetzt aktuell.",
+      "unknown_subject": "Diese Person kann gerade nicht aufgenommen werden. Die Liste der Personen ist jetzt aktuell."
     }
   },
   "session": {
