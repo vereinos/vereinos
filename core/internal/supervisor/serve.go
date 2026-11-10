@@ -139,6 +139,11 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 		peers: peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
 		log:   log,
 	}
+	var terms *terminalManager
+	if d, ok := env.Docker.(terminalDocker); ok {
+		terms = newTerminalManager(d, serveTerminalRoot(o.socket), env, log)
+	}
+	api.terminals = &terminalsHandler{m: terms, log: log}
 	srv := newServer(api, log)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
@@ -152,6 +157,14 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 		restoreRelays(rctx, env, dir, log)
 	}()
 	defer func() { <-restored }()
+	if terms != nil {
+		swept := make(chan struct{})
+		go func() {
+			defer close(swept)
+			terms.run(ctx)
+		}()
+		defer func() { <-swept }()
+	}
 	log.Info("serving the module state and jobs", "socket", o.socket, "catalog", catalog)
 	select {
 	case err = <-served:
@@ -223,10 +236,22 @@ func peerAllowed(p peerCred, ownUID, socketGID int) bool {
 // serveAPI routes the requests of serve. Paths must match exactly: no
 // cleaning, so "/v1/../v1/modules" is 404, not a redirect.
 type serveAPI struct {
-	status *statusHandler
-	jobs   *jobsHandler
-	peers  peerPolicy
-	log    *slog.Logger
+	status    *statusHandler
+	jobs      *jobsHandler
+	terminals *terminalsHandler
+	peers     peerPolicy
+	log       *slog.Logger
+}
+
+// mayChange reports whether serve may take a request that changes
+// something; without knowing the peer only with --allow-unverified-peer.
+func (a *serveAPI) mayChange(w http.ResponseWriter) bool {
+	if !a.peers.verify && !a.peers.allowUnverified {
+		a.log.Warn("request refused: this system cannot tell who connected; see --allow-unverified-peer")
+		writeStatusError(w, http.StatusForbidden, "peer_unverified")
+		return false
+	}
+	return true
 }
 
 func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -267,13 +292,25 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.jobs.list(w, r)
 			return
 		}
-		if !a.peers.verify && !a.peers.allowUnverified {
-			a.log.Warn("job refused: this system cannot tell who connected; see --allow-unverified-peer")
-			writeStatusError(w, http.StatusForbidden, "peer_unverified")
+		if a.mayChange(w) {
+			a.jobs.create(w, r)
+		}
+	case TerminalsPath:
+		if !allowMethods(w, r, http.MethodGet, http.MethodPost) {
 			return
 		}
-		a.jobs.create(w, r)
+		if r.Method == http.MethodGet {
+			a.terminals.list(w, r)
+		} else if a.mayChange(w) {
+			a.terminals.create(w, r)
+		}
 	default:
+		if tid, ok := strings.CutPrefix(r.URL.Path, TerminalsPath+"/"); ok {
+			if allowMethods(w, r, http.MethodDelete) && a.mayChange(w) {
+				a.terminals.remove(w, r, tid)
+			}
+			return
+		}
 		id, ok := strings.CutPrefix(r.URL.Path, CatalogPath+"/")
 		if !ok {
 			writeStatusError(w, http.StatusNotFound, "not_found")

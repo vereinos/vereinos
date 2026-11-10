@@ -226,7 +226,7 @@ Hat ein Fremdteil keine Lizenzdatei, bricht der Generator mit Exit-Code 1 und Na
 
 ## SBOM
 
-`packaging/sbom` (Go, nur Standardbibliothek, wird nicht ausgeliefert) schreibt eine SBOM im Format CycloneDX 1.6 (JSON) für ein Programm: die Go-Module aus `go version -m` der gebauten Binaries (mehrere Architekturen werden vereinigt, `=>`-Ersetzungen gelten) und die npm-Pakete aus `pnpm list` mit SHA-512 aus dem Lockfile. Gleiche Eingaben ergeben dieselben Bytes.
+`packaging/sbom` (Go, nur Standardbibliothek, wird nicht ausgeliefert) schreibt eine SBOM im Format CycloneDX 1.6 (JSON) für ein Programm: die Go-Module aus `go version -m` der gebauten Binaries (mehrere Architekturen werden vereinigt, `=>`-Ersetzungen gelten) und die npm-Pakete aus `pnpm list` mit SHA-512 aus dem Lockfile; mit `deb <paket>` außerdem Debian-Pakete, deren Dateien das Programm zur Laufzeit nutzt (bei `vos-supervisor` `busybox-static` für das Terminal), als `pkg:deb/debian/<paket>` ohne Version. Gleiche Eingaben ergeben dieselben Bytes.
 
 ```sh
 ./scripts/go-run go build -o .cache/vos ./core/cmd/vos

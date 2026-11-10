@@ -253,6 +253,19 @@ func goComponents(bi goBinary) []component {
 	return comps
 }
 
+// debName matches the name of a Debian package (Debian Policy 5.6.1).
+var debName = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+$`)
+
+// debComponent is a package of Debian the program copies files of at run
+// time. It is a dependency of the Debian package, so its version is the
+// one installed on the server, not known when building.
+func debComponent(name string) component {
+	return component{
+		Type: "application", Name: name, Purl: "pkg:deb/debian/" + escape(name, false),
+		Properties: []property{{Name: "vereinos:use", Value: "Depends of the Debian package; used at run time in the installed version"}},
+	}
+}
+
 // npmDep is a project or dependency in the output of
 // `pnpm list --json --depth Infinity`.
 type npmDep struct {

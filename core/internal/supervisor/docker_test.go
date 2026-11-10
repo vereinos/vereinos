@@ -292,3 +292,39 @@ func TestCLIExecEnv(t *testing.T) {
 		t.Fatal("entry without = accepted")
 	}
 }
+
+func TestParseTerminalPS(t *testing.T) {
+	cases := []struct {
+		name string
+		out  string
+		want []TerminalContainer
+		err  bool
+	}{
+		{"empty", "", nil, false},
+		{"two", "vos-term-0123456789abcdef\t0123456789abcdef\t2026-11-10 13:57:46 +0100 CET\n" +
+			"vos-term-fedcba9876543210\tfedcba9876543210\t2026-11-10 12:00:00 +0000 UTC\n",
+			[]TerminalContainer{
+				{Name: "vos-term-0123456789abcdef", ID: "0123456789abcdef", Created: time.Date(2026, 11, 10, 12, 57, 46, 0, time.UTC)},
+				{Name: "vos-term-fedcba9876543210", ID: "fedcba9876543210", Created: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)},
+			}, false},
+		{"without label", "x\t\t2026-11-10 13:57:46 +0100 CET", []TerminalContainer{{Name: "x", Created: time.Date(2026, 11, 10, 12, 57, 46, 0, time.UTC)}}, false},
+		{"missing field", "x\t2026-11-10 13:57:46 +0100 CET", nil, true},
+		{"bad time", "x\ty\tyesterday", nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseTerminalPS([]byte(tc.out))
+			if (err != nil) != tc.err {
+				t.Fatalf("err %v", err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("%+v", got)
+			}
+			for i := range got {
+				if got[i].Name != tc.want[i].Name || got[i].ID != tc.want[i].ID || !got[i].Created.Equal(tc.want[i].Created) {
+					t.Errorf("%d: %+v, want %+v", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}

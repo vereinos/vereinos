@@ -27,7 +27,9 @@ root=$(dirname "$here")
 # The module catalog: the only place that names this path.
 catalog=/usr/share/vereinos/catalog
 maintainer="VereinOS <oerm@noreply.codeberg.org>"
-depends="systemd, init-system-helpers (>= 1.66), ca-certificates, docker.io (>= 26.1), docker-cli, docker-compose (>= 2.26), rootlesskit, uidmap, slirp4netns, dbus-user-session"
+# busybox-static: the supervisor copies /bin/busybox into the image of the
+# terminal (docs/supervisor.md, "Terminal"), so its updates come from Debian.
+depends="systemd, init-system-helpers (>= 1.66), ca-certificates, docker.io (>= 26.1), docker-cli, docker-compose (>= 2.26), rootlesskit, uidmap, slirp4netns, dbus-user-session, busybox-static"
 
 umask 022
 export LC_ALL=C.UTF-8 TZ=UTC
@@ -71,6 +73,11 @@ Comment: The programs in /usr/bin are statically linked Go programs. They
  BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC). Their licence texts are in
  /usr/share/doc/vereinos/LICENSE-3RD-PARTY. BUILDINFO of the release names
  the commit.
+ .
+ The package contains no BusyBox. vos-supervisor copies /bin/busybox of the
+ Debian package busybox-static (GPL-2.0-only) unchanged into the local image
+ vos-terminal, which never leaves the server; its source and licence come
+ with that package (/usr/share/doc/busybox-static/copyright).
 
 License: EUPL-1.2
 EOF

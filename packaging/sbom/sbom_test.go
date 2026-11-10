@@ -263,6 +263,22 @@ func TestBOM(t *testing.T) {
 	}
 }
 
+func TestBOMDebian(t *testing.T) {
+	b, _ := generate(t, "-name", "vos-supervisor", "-version", "2026.11.0", "-time", "0", "go", "amd64", "deb", "busybox-static")
+	c, ok := byPurl(b)["pkg:deb/debian/busybox-static"]
+	if !ok || c.Type != "application" || c.Name != "busybox-static" || c.Version != "" || c.BOMRef != c.Purl ||
+		len(c.Properties) != 1 || c.Properties[0].Name != "vereinos:use" {
+		t.Fatalf("component = %+v (%v)", c, ok)
+	}
+	if !slices.Contains(b.Dependencies[0].DependsOn, c.Purl) {
+		t.Errorf("dependsOn lacks %s", c.Purl)
+	}
+	// Only Debian packages are enough for an SBOM, too.
+	if b, _ := generate(t, "-name", "p", "-version", "1", "-time", "0", "deb", "busybox-static"); len(b.Components) != 1 {
+		t.Errorf("components = %+v", b.Components)
+	}
+}
+
 func TestParseBuildInfo(t *testing.T) {
 	tests := []struct {
 		name, in string
@@ -330,6 +346,7 @@ func TestRunErrors(t *testing.T) {
 		{"npm without lock", append(slices.Clone(base), "npm", list), true},
 		{"lock without file", append(slices.Clone(base), "npm", list, "-lock"), true},
 		{"unknown flag", append([]string{"-x"}, base...), true},
+		{"bad Debian package", append(slices.Clone(base), "deb", "Busybox_static"), true},
 		{"binary without build info", append(slices.Clone(base), "go", "plain"), false},
 		{"broken JSON", append(slices.Clone(base), "npm", bad, "-lock", lock), false},
 		{"missing lockfile", append(slices.Clone(base), "npm", list, "-lock", filepath.Join(t.TempDir(), "x")), false},
