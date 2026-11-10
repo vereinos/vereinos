@@ -40,7 +40,11 @@
     "mutedOn": "Keine Hinweise mehr zu diesem Gespräch",
     "mutedOff": "Hinweise zu diesem Gespräch sind wieder an",
     "loadingNewer": "Neuere Nachrichten werden geladen …",
-    "latest": "Zu den neuesten"
+    "latest": "Zu den neuesten",
+    "info": "Gruppeninfo",
+    "role": "Rolle: {{role}}",
+    "roleGroup": "Rollengruppe",
+    "jumpMissing": "Diese Nachricht gibt es nicht mehr. Sie wurde gelöscht oder ihre Aufbewahrungsfrist ist abgelaufen."
   },
   "search": {
     "open": "Nachrichten suchen",
@@ -103,7 +107,34 @@
     "none": "Niemand gefunden.",
     "nobody": "Es gibt noch niemanden, dem du schreiben kannst.",
     "unavailable": "Die Liste der Mitglieder ist gerade nicht verfügbar. Versuche es später noch einmal.",
-    "start": "Gespräch mit {{name}} beginnen"
+    "start": "Gespräch mit {{name}} beginnen",
+    "roleGroup": "Gruppe für eine Rolle"
+  },
+  "roleGroup": {
+    "title": "Gruppe für eine Rolle",
+    "back": "Zurück zu „Neues Gespräch“",
+    "roles": "Deine Rollen",
+    "open": "Gruppe öffnen",
+    "openNamed": "Gruppe öffnen: {{role}}",
+    "name": "Name der Gruppe",
+    "nameEmpty": "Gib einen Namen ein.",
+    "nameTooLong": "Höchstens {{max}} Zeichen.",
+    "description": "Beschreibung (freiwillig)",
+    "descriptionTooLong": "Höchstens {{max}} Zeichen.",
+    "hint": "Alle mit der Rolle „{{role}}“ sind Mitglied, auch künftige. Wer die Rolle verliert, verlässt die Gruppe. Neue Mitglieder sehen den ganzen Verlauf.",
+    "create": "Gruppe anlegen",
+    "cancel": "Abbrechen",
+    "none": "Du hast gerade keine Rolle im Verein, für die du eine Gruppe anlegen kannst.",
+    "unavailable": "Die Rollen sind gerade nicht verfügbar. Versuche es später noch einmal."
+  },
+  "groupInfo": {
+    "title": "Gruppeninfo",
+    "back": "Zurück zum Gespräch",
+    "members_one": "{{count}} Mitglied",
+    "members_other": "{{count}} Mitglieder",
+    "lead": "Leitung",
+    "roleNote": "Mitglieder aus der Rolle „{{role}}“ – sie kommen und gehen mit der Rolle. Hinzufügen, Entfernen und Verlassen gibt es hier nicht.",
+    "roleNoteUnnamed": "Mitglieder aus einer Rolle – sie kommen und gehen mit der Rolle. Hinzufügen, Entfernen und Verlassen gibt es hier nicht."
   },
   "errors": {
     "invalid_body": "Die Nachricht wurde nicht angenommen. Leere Nachrichten und Steuerzeichen gehen nicht.",
@@ -117,7 +148,15 @@
     "too_many_files_other": "Höchstens {{max}} Dateien je Nachricht: {{count}} Dateien wurden nicht angehängt.",
     "too_many_attachments": "Höchstens {{max}} Dateien je Nachricht. Entferne eine Datei und sende noch einmal.",
     "invalid_attachments": "Eine Datei ist nicht mehr da. Entferne sie und hänge sie noch einmal an.",
-    "generic": "Das hat nicht geklappt. Versuche es noch einmal."
+    "generic": "Das hat nicht geklappt. Versuche es noch einmal.",
+    "roleGroup": {
+      "role_taken": "Für diese Rolle gibt es schon eine Gruppe.",
+      "not_in_role": "Du hast diese Rolle nicht mehr. Die Liste deiner Rollen ist jetzt aktuell.",
+      "invalid_role": "Diese Rolle gibt es nicht mehr. Die Liste deiner Rollen ist jetzt aktuell.",
+      "roles_unavailable": "Die Rollen sind gerade nicht verfügbar. Versuche es später noch einmal.",
+      "rate_limited": "Zu viele Versuche auf einmal. Warte einen Moment und versuche es noch einmal.",
+      "network": "Keine Verbindung. Versuche es noch einmal, sobald du wieder Netz hast."
+    }
   },
   "session": {
     "expiredTitle": "Sitzung abgelaufen",

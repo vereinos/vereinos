@@ -40,11 +40,14 @@ type ExportAccount struct {
 
 // ExportMembership is one conversation of the subject.
 type ExportMembership struct {
-	ConversationID int64     `json:"conversation_id"`
-	Kind           string    `json:"kind"`
-	Name           string    `json:"name,omitempty"`
-	Role           string    `json:"role"`
-	JoinedAt       time.Time `json:"joined_at"`
+	ConversationID int64  `json:"conversation_id"`
+	Kind           string `json:"kind"`
+	Name           string `json:"name,omitempty"`
+	Role           string `json:"role"`
+	// GroupRole is the ID of the club role a role group is bound to; nil
+	// for other groups and direct conversations.
+	GroupRole *string   `json:"group_role"`
+	JoinedAt  time.Time `json:"joined_at"`
 	// LastReadMessageID is the read pointer, 0 if nothing was read.
 	LastReadMessageID int64 `json:"last_read_message_id"`
 	Muted             bool  `json:"muted"`
@@ -64,9 +67,9 @@ type ExportMessage struct {
 }
 
 // Export collects the data of subject: the account; the memberships with
-// read pointer, muting and the time of the last notice; the own messages
-// (nothing written by others); the sessions; and the metadata of the own
-// uploads.
+// the role a group is bound to, read pointer, muting and the time of the
+// last notice; the own messages (nothing written by others); the
+// sessions; and the metadata of the own uploads.
 func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 	out := NewExport()
 	tx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -91,7 +94,7 @@ func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 		return Export{}, fmt.Errorf("store: export: %w", err)
 	}
 
-	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.name, m.role, m.joined_at, m.last_read_message_id, m.muted, m.notified_at FROM members m
+	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.name, m.role, c.role_id, m.joined_at, m.last_read_message_id, m.muted, m.notified_at FROM members m
 		JOIN conversations c ON c.id = m.conversation_id WHERE m.subject = ? ORDER BY c.id`, subject)
 	if err != nil {
 		return Export{}, fmt.Errorf("store: export: %w", err)
@@ -100,8 +103,8 @@ func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 	for rows.Next() {
 		var m ExportMembership
 		var joined string
-		var notified sql.NullString
-		if err := rows.Scan(&m.ConversationID, &m.Kind, &m.Name, &m.Role, &joined, &m.LastReadMessageID, &m.Muted, &notified); err != nil {
+		var notified, groupRole sql.NullString
+		if err := rows.Scan(&m.ConversationID, &m.Kind, &m.Name, &m.Role, &groupRole, &joined, &m.LastReadMessageID, &m.Muted, &notified); err != nil {
 			return Export{}, fmt.Errorf("store: export: %w", err)
 		}
 		if m.JoinedAt, err = ParseTime(joined); err != nil {
@@ -116,6 +119,8 @@ func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 		}
 		if m.Kind != KindGroup {
 			m.Name = ""
+		} else if groupRole.Valid {
+			m.GroupRole = &groupRole.String
 		}
 		out.Memberships = append(out.Memberships, m)
 	}

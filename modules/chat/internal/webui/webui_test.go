@@ -38,6 +38,8 @@ func TestHandler(t *testing.T) {
 		{"head on root", "HEAD", "/", built(), 200, "text/html", "no-store", ""},
 		{"conversation route", "GET", "/c/5", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"new conversation route", "GET", "/neu", built(), 200, "text/html", "no-store", `<div id="root">`},
+		{"role group route", "GET", "/neu/rolle", built(), 200, "text/html", "no-store", `<div id="root">`},
+		{"group info route", "GET", "/c/5/info", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"index by name", "GET", "/index.html", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"asset is immutable", "GET", "/assets/x.js", built(), 200, "javascript", immutable, "console.log"},
 		{"css asset", "GET", "/assets/x.css", built(), 200, "text/css", immutable, "body{}"},

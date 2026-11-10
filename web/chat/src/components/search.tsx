@@ -147,11 +147,13 @@ export function SearchPanel() {
         if ([...q].length >= MIN_QUERY) void run(q);
         return;
       }
-      case 'ArrowDown': {
-        const first = hitLinks()[0];
-        if (first) {
+      case 'ArrowDown':
+      case 'ArrowUp': {
+        const links = hitLinks();
+        const to = e.key === 'ArrowDown' ? links[0] : links.at(-1);
+        if (to) {
           e.preventDefault();
-          first.focus();
+          to.focus();
         }
         return;
       }

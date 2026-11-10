@@ -17,6 +17,8 @@ export interface Conversation {
   unread: number;
   /** The person hears nothing of it through the core (no notifications). */
   muted: boolean;
+  /** ID of the club role a role group is bound to; null for other conversations. */
+  role: string | null;
 }
 
 /** A conversation as events and POST answers carry it, without the per-person fields. */
@@ -77,6 +79,13 @@ export interface Person {
   name: string;
 }
 
+/** A role the person holds, with the group bound to it (or null). */
+export interface Role {
+  id: string;
+  name: string;
+  conversation: number | null;
+}
+
 export interface ReadState {
   conversation_id: number;
   last_read_message_id: number;
@@ -92,6 +101,9 @@ export const SEARCH_PAGE = 20;
 /** Shortest and longest search text the server takes, in characters. */
 export const MIN_QUERY = 2;
 export const MAX_QUERY = 200;
+/** Longest group name and description the server takes, in characters (code points). */
+export const MAX_NAME = 80;
+export const MAX_DESCRIPTION = 500;
 /** Longest message the server takes, in characters (code points). */
 export const MAX_MESSAGE = 4000;
 /** Most files of one message. */
@@ -104,6 +116,8 @@ export class ApiError extends Error {
     readonly code: string,
     /** Bytes the server has of an upload (409 offset_mismatch). */
     readonly received?: number,
+    /** The group already bound to the role (409 role_taken, for its members only). */
+    readonly conversation?: number,
   ) {
     super(code);
   }
@@ -135,12 +149,13 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     // no JSON body
   }
   if (!resp.ok) {
-    const d = data as { error?: unknown; received?: unknown } | null;
+    const d = data as { error?: unknown; received?: unknown; conversation?: unknown } | null;
     const code = d?.error;
     throw new ApiError(
       resp.status,
       typeof code === 'string' ? code : 'internal',
       typeof d?.received === 'number' ? d.received : undefined,
+      typeof d?.conversation === 'number' ? d.conversation : undefined,
     );
   }
   return data as T;
@@ -192,6 +207,15 @@ export const api = {
   read: (id: number, messageId: number) =>
     request<ReadState>('POST', `/api/v1/conversations/${id}/read`, { message_id: messageId }),
   direct: (subject: string) => request<ConversationCore>('POST', '/api/v1/conversations/direct', { subject }),
+  /** The roles of the person (without admin); 503 roles_unavailable without the role directory. */
+  roles: () => request<{ roles: Role[] }>('GET', '/api/v1/roles'),
+  /** A group bound to role: its members are the holders of the role. */
+  createRoleGroup: (role: string, name: string, description = '') =>
+    request<ConversationCore>(
+      'POST',
+      '/api/v1/conversations/groups',
+      description === '' ? { role, name } : { role, name, description },
+    ),
   mute: (id: number, muted: boolean) => request<MuteState>('PUT', `/api/v1/conversations/${id}/mute`, { muted }),
   logout: () => request<void>('POST', '/logout'),
 };

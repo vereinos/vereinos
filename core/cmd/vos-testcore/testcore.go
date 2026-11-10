@@ -52,8 +52,24 @@ type Person struct {
 // like the one of the core.
 var (
 	anna    = Person{Sub: "sub-anna-Xy3", Name: "Anna Imkerin"}
-	members = []Person{anna, {Sub: "sub-bernd-Q9z", Name: "Bernd Bienenfreund"}, {Sub: "sub-clara-K2w", Name: "Clara Wabenfee"}}
+	bernd   = Person{Sub: "sub-bernd-Q9z", Name: "Bernd Bienenfreund"}
+	clara   = Person{Sub: "sub-clara-K2w", Name: "Clara Wabenfee"}
+	members = []Person{anna, bernd, clara}
 )
+
+// Role is a made-up club role with the subs of its holders.
+type Role struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Members []string `json:"members"`
+}
+
+// roles is the role directory, sorted by id like the one of the core,
+// holders sorted by sub: Anna holds "trainer", not "kasse".
+var roles = []Role{
+	{ID: "kasse", Name: "Kasse", Members: []string{clara.Sub}},
+	{ID: "trainer", Name: "Trainer", Members: []string{anna.Sub, bernd.Sub}},
+}
 
 // Config configures New.
 type Config struct {
@@ -204,6 +220,7 @@ func (tc *TestCore) Handler() http.Handler {
 	mux.HandleFunc("GET /oidc/authorize", tc.authorize)
 	mux.HandleFunc("POST /oidc/token", tc.token)
 	mux.HandleFunc("GET /api/v1/module/members", tc.directory)
+	mux.HandleFunc("GET /api/v1/module/roles", tc.roleDirectory)
 	mux.HandleFunc("POST /api/v1/module/notifications", tc.discard)
 	mux.HandleFunc("POST /api/v1/module/counters", tc.discard)
 	mux.Handle(topbar.Prefix, tc.topbar)
@@ -300,7 +317,28 @@ func (tc *TestCore) directory(w http.ResponseWriter, r *http.Request) {
 	for _, m := range members {
 		list.Members = append(list.Members, entry{m.Sub, m.Name})
 	}
-	body, err := json.Marshal(list)
+	writeTagged(w, r, list)
+}
+
+// roleDirectory is GET /api/v1/module/roles (sdk/kern-erreichen.md) with
+// the made-up roles, behind the client secret of the module. It leaves the
+// status alone: that tells about the member directory only.
+func (tc *TestCore) roleDirectory(w http.ResponseWriter, r *http.Request) {
+	if !tc.clientOK(r) {
+		tc.log.Warn("vos-testcore: role directory: wrong client credentials")
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	writeTagged(w, r, struct {
+		Roles []Role `json:"roles"`
+	}{roles})
+}
+
+// writeTagged answers with v as JSON and a strong ETag of it, or 304 if
+// If-None-Match names that ETag.
+func writeTagged(w http.ResponseWriter, r *http.Request, v any) {
+	body, err := json.Marshal(v)
 	if err != nil {
 		http.Error(w, "encode", http.StatusInternalServerError)
 		return
