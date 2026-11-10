@@ -57,6 +57,11 @@ func TestDiffImport(t *testing.T) {
 			if u.ID != m.ID {
 				t.Fatalf("update of %q, want %q", u.ID, m.ID)
 			}
+			for _, f := range all {
+				if got := fieldOf(expected(u.Expect), f); slices.Contains(tt.mapped, f) && got != fieldOf(m, f) || !slices.Contains(tt.mapped, f) && got != "-" {
+					t.Fatalf("expected %s = %q", f, got)
+				}
+			}
 			got, applied, _ := svc.applyUpdate(m, u)
 			if !slices.Equal(applied, tt.changed) {
 				t.Fatalf("applied %v, want %v", applied, tt.changed)
@@ -67,6 +72,35 @@ func TestDiffImport(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// expected returns e as a member, "-" for a value not compared.
+func expected(e ImportExpect) Member {
+	v := func(p *string) string {
+		if p == nil {
+			return "-"
+		}
+		return *p
+	}
+	return Member{GivenName: v(e.GivenName), FamilyName: v(e.FamilyName), JoinedOn: v(e.JoinedOn), LeftOn: v(e.LeftOn)}
+}
+
+// A mapped status makes the update expect the leaving date it was
+// checked against.
+func TestDiffImportExpectsLeavingForStatus(t *testing.T) {
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	m := Member{ID: newID(), GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2026-12-31"}
+	u, _, codes := svc.DiffImport(m, ImportMember{"Erica", "Muster", "2020-01-01", ""}, []string{"given_name", "status"})
+	if codes != nil || fmt.Sprint(expected(u.Expect)) != fmt.Sprint(Member{GivenName: "Erika", FamilyName: "-", JoinedOn: "-", LeftOn: "2026-12-31"}) {
+		t.Fatalf("DiffImport = %+v, %v", u, codes)
+	}
+	if !u.Expect.holds(m) {
+		t.Fatal("expectation does not hold for the member it came from")
+	}
+	m.LeftOn = "2026-06-30"
+	if u.Expect.holds(m) {
+		t.Fatal("expectation holds after the leaving date changed")
 	}
 }
 
@@ -104,7 +138,7 @@ func TestImportUpdates(t *testing.T) {
 		return audit.Entry{Actor: testActor, Action: "import.members", Details: map[string]string{"created": fmt.Sprint(r.Created), "updated": fmt.Sprint(r.Updated), "skipped": fmt.Sprint(r.Skipped)}}
 	}
 	res, err := svc.Import(ctx, testActor, []ImportMember{{"Anna", "Beispiel", "2024-01-01", ""}}, []ImportUpdate{
-		{ID: erika.ID, Changes: Changes{GivenName: ptr(" Erica ")}},
+		{ID: erika.ID, Changes: Changes{GivenName: ptr(" Erica ")}, Expect: ImportExpect{GivenName: ptr("Erika"), FamilyName: ptr("Muster"), LeftOn: ptr("")}},
 		{ID: maxM.ID, LeftOn: "2026-05-01"},
 		{ID: ida.ID, Changes: Changes{JoinedOn: ptr("2021-12-01")}, LeftOn: "2026-06-30"},
 		{ID: same.ID, Changes: Changes{FamilyName: ptr("Muster")}},
@@ -191,6 +225,12 @@ func TestImportUpdateRefused(t *testing.T) {
 		{"a new member", []ImportMember{{"Erica", "Muster", "2020-01-01", ""}}, func(e, _ Member) []ImportUpdate {
 			return []ImportUpdate{{ID: e.ID, Changes: Changes{GivenName: ptr("Erica")}}}
 		}, nil, map[string]string{"update.0.member": CodeDuplicateMember}, nil},
+		{"changed since the preview", nil, func(e, _ Member) []ImportUpdate {
+			return []ImportUpdate{{ID: e.ID, Changes: Changes{GivenName: ptr("Erica")}, Expect: ImportExpect{GivenName: ptr("Erike")}}}
+		}, nil, nil, ErrImportStale},
+		{"left since the preview", nil, func(_, l Member) []ImportUpdate {
+			return []ImportUpdate{{ID: l.ID, Changes: Changes{GivenName: ptr("Ina")}, Expect: ImportExpect{GivenName: ptr("Ida"), LeftOn: ptr("")}}}
+		}, nil, nil, ErrImportStale},
 		{"guard refuses", []ImportMember{{"Anna", "Beispiel", "2020-01-01", ""}}, func(e, _ Member) []ImportUpdate {
 			return []ImportUpdate{{ID: e.ID, LeftOn: "2026-06-30"}}
 		}, access.ErrForbidden, nil, access.ErrForbidden},

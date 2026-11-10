@@ -413,6 +413,10 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 		}
 		_ = enc.Encode(values)
 		res := rowResult{r: r}
+		// checkRow checks the cells as they are, also for a recognized
+		// member whose row changes nothing: a leaving date whose retention
+		// has run out is retention_expired either way, because the
+		// register must not keep that person.
 		res.im, res.codes = s.checkRow(byField)
 		id := byField[FieldID]
 		switch {
@@ -490,6 +494,10 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 // is CodeDuplicateInFile; an update that gives its member the key of
 // another member or of such a row is CodeDuplicateMember; a row without a
 // known id whose key a member has is existing.
+//
+// members.Import checks the same again in its transaction against the
+// register then, which may have changed since the preview; this copy
+// lets the preview name the rows.
 func (s *Service) matchKeys(register []members.Member, results []rowResult) {
 	keyOf := func(given, family, joined string) string { return members.ImportKey(given, family, joined) }
 	final := make(map[string]string, len(register))

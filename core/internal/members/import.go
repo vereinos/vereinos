@@ -3,6 +3,7 @@ package members
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -56,12 +57,33 @@ type ImportMember struct {
 // ImportUpdate is a change of a member by an import. Nil fields of
 // Changes stay as they are; LeftOn "" keeps the leaving date, any other
 // date sets or replaces it (as Leave). An import never removes a leaving
-// date.
+// date. Expect holds the values the preview saw; one that no longer
+// holds when the transaction reads the member is ErrImportStale.
 type ImportUpdate struct {
 	ID      string
 	Changes Changes
 	LeftOn  string
+	Expect  ImportExpect
 }
+
+// ImportExpect are values of a member an update relies on; nil ones are
+// not compared.
+type ImportExpect struct {
+	GivenName  *string
+	FamilyName *string
+	JoinedOn   *string
+	LeftOn     *string
+}
+
+// holds reports whether m still has the expected values.
+func (e ImportExpect) holds(m Member) bool {
+	same := func(want *string, got string) bool { return want == nil || *want == got }
+	return same(e.GivenName, m.GivenName) && same(e.FamilyName, m.FamilyName) &&
+		same(e.JoinedOn, m.JoinedOn) && same(e.LeftOn, m.LeftOn)
+}
+
+// ErrImportStale means a member to change has changed since the preview.
+var ErrImportStale = errors.New("members: import: member changed since the preview")
 
 // ImportResult counts what Import did: members created, members changed
 // and members skipped, because the register has them already or an
@@ -155,10 +177,27 @@ func (s *Service) ImportRegister(ctx context.Context) ([]Member, error) {
 // without leaving date gets the one of the row; a leaving date in the
 // future is replaced by another date, while an empty cell is
 // CodeCancelLeave; a leaving that has taken effect (today or before)
-// cannot change, any other value is CodeAlreadyLeft.
+// cannot change, any other value is CodeAlreadyLeft. The update expects
+// the values of m in the mapped fields (left_on also for a mapped status,
+// which is checked against it).
 func (s *Service) DiffImport(m Member, im ImportMember, mapped []string) (ImportUpdate, []string, map[string]string) {
 	u := ImportUpdate{ID: m.ID}
 	has := func(f string) bool { return slices.Contains(mapped, f) }
+	expect := func(f string, v string) *string {
+		if has(f) {
+			return &v
+		}
+		return nil
+	}
+	u.Expect = ImportExpect{
+		GivenName:  expect("given_name", m.GivenName),
+		FamilyName: expect("family_name", m.FamilyName),
+		JoinedOn:   expect("joined_on", m.JoinedOn),
+		LeftOn:     expect("left_on", m.LeftOn),
+	}
+	if u.Expect.LeftOn == nil && has("status") {
+		u.Expect.LeftOn = &m.LeftOn
+	}
 	if has("given_name") && im.GivenName != m.GivenName {
 		u.Changes.GivenName = &im.GivenName
 	}
@@ -320,9 +359,11 @@ func allMembers(ctx context.Context, q querier) ([]Member, error) {
 // (CodeDuplicateInFile). For every update with a leaving date the hook of
 // SetLeaveGuard runs, as for Leave; its error stops the import.
 //
-// Then one transaction reads the register, applies the updates in memory
-// and refuses an update that gives a member the ImportKey of another
-// member or of a new one (CodeDuplicateMember). It skips the members of
+// Then one transaction reads the register, refuses an update whose member
+// is gone (ErrNotFound) or no longer has the values of Expect
+// (ErrImportStale), applies the updates in memory and refuses an update
+// that gives a member the ImportKey of another member or of a new one
+// (CodeDuplicateMember). It skips the members of
 // ms the register has (by ImportKey, after the updates), inserts the
 // others with their leaving date and records member.create, then writes
 // the updates with member.update (detail fields) and the leaving dates
@@ -405,6 +446,11 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember,
 			if !ok {
 				return ErrNotFound
 			}
+			// The digest of the preview is checked before the leave guard
+			// runs; a change in between must not be overwritten.
+			if !u.Expect.holds(old) {
+				return ErrImportStale
+			}
 			m, changed, codes := s.applyUpdate(old, u)
 			if codes != nil {
 				verr := &ValidationError{Fields: map[string]string{}}
@@ -420,6 +466,8 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember,
 			byID[u.ID] = m
 			changes = append(changes, change{old, m, changed})
 		}
+		// clubimport.matchKeys does the same for the preview; here it runs
+		// again on the register the transaction reads.
 		keys := make(map[string]int, len(byID))
 		for _, m := range byID {
 			keys[ImportKey(m.GivenName, m.FamilyName, m.JoinedOn)]++

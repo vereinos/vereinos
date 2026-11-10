@@ -368,8 +368,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			fields = map[string]string{"line": strconv.Itoa(ferr.Line)}
 		}
 		writeError(w, http.StatusUnprocessableEntity, ferr.Code, fields)
-	case errors.Is(err, ErrDigestMismatch), errors.Is(err, members.ErrNotFound):
-		// A member to change was erased after the digest was checked.
+	case errors.Is(err, ErrDigestMismatch), errors.Is(err, members.ErrNotFound), errors.Is(err, members.ErrImportStale):
+		// A member to change was erased or changed after the digest was
+		// checked.
 		writeError(w, http.StatusConflict, "digest_mismatch", nil)
 	case errors.Is(err, members.ErrLastAdmin):
 		writeError(w, http.StatusConflict, "last_admin", nil)

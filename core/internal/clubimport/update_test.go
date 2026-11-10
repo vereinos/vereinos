@@ -268,6 +268,38 @@ func TestRegisterChangedSincePreview(t *testing.T) {
 	}
 }
 
+// A change of a recognized member after the digest was checked, here
+// while the leave guard runs, is not overwritten: 409 digest_mismatch and
+// nothing of the import is written (acceptance 8).
+func TestRegisterChangedAfterDigest(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	erika := e.add("Erika", "Muster", "2020-01-01", "")
+	future := year(1) + "-01-31"
+	file := "id;Vorname;Nachname;Eintritt;Austritt\n" + erika.ID + ";Erica;Muster;2020-01-01;" + future + "\n;Neu;Muster;2024-01-01;\n"
+	p := e.preview(form{file: file})
+	if p.Updated != 1 || p.New != 1 {
+		t.Fatalf("preview: %+v", p)
+	}
+	var before string
+	e.members.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error {
+		if _, err := e.members.Update(ctx, by, erika.ID, members.Changes{GivenName: ptr("Erike")}); err != nil {
+			t.Fatal(err)
+		}
+		before = e.snapshot()
+		return nil
+	})
+	if rec := e.post(importPath, form{file: file, digest: p.Digest}); rec.Code != http.StatusConflict || errorCode(t, rec) != "digest_mismatch" {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body)
+	}
+	if before == "" || e.snapshot() != before || len(e.entries(ActionMembers)) != 0 {
+		t.Fatal("refused import changed the store")
+	}
+	if got := e.register(); fmt.Sprint(got) != "[Erike Muster 2020-01-01  active]" {
+		t.Fatalf("register: %q", got)
+	}
+}
+
 // Leaving dates of an import pass the leave guard before anything
 // changes: 403 forbidden and 409 last_admin leave the register as it was;
 // after a done import the after-leave hook runs (acceptance 6, 7).
