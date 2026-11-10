@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
@@ -24,8 +23,10 @@ import (
 // the ingress serves now and its circuit breakers; and the catalog and
 // jobs of the supervisor, recorded in the audit log. With the supervisor
 // the core sets up address, sign-in and upstream of the modules it
-// installs and drops them when it removes one.
-func newModulesAPI(c *core, authz access.Authorizer) (http.Handler, error) {
+// installs and drops them when it removes one. Start, stop and backup
+// asked for in a web terminal wait for the confirmation in the browser
+// (c.terminal, built before).
+func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 	opts := modules.Options{
 		Registered: func(ctx context.Context) ([]modules.Registered, error) { return registeredModules(ctx, c) },
 		URLs:       c.mods.urls,
@@ -37,6 +38,7 @@ func newModulesAPI(c *core, authz access.Authorizer) (http.Handler, error) {
 	if c.supervisorSocket != "" {
 		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())
 		opts.Provisioner = provisioner{c: c, ingressDir: ingressDirOf(c.supervisorSocket)}
+		opts.Confirmations = c.terminal
 	}
 	return modules.NewHandler(opts, authz)
 }

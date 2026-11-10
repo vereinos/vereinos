@@ -6,7 +6,8 @@ import { startsWith, texts } from '../../src/i18n.ts';
 // vos-supervisor, so the real way ends at "not available" (503
 // supervisor_off of the check). The second part plays the core: page.route
 // answers the check with 204 and page.routeWebSocket takes the WebSocket,
-// sends output, takes input and a size and ends with idle. The real CSP of
+// sends output, takes input and a size, asks for a confirmation of an
+// action of the shell (21e) and ends with idle. The real CSP of
 // the core page applies throughout; xterm must not break it (style shim).
 const t = texts('app');
 /** The lazy chunk of the terminal page (script and stylesheet). */
@@ -75,6 +76,32 @@ test('Terminal', async ({ page, vos }) => {
   await page.getByRole('checkbox', { name: t('admin.terminal.screenReader') }).check();
   await expect(terminal.locator('.xterm-accessibility')).toBeAttached();
   await vos.check('Bildschirmleser-Modus');
+
+  // The shell asks for an action (21e): the core sends confirm over the
+  // WebSocket, the page asks in a dialog; "Bestätigen" goes to the route
+  // the test plays, then confirm_closed closes the dialog.
+  const id = '0123456789abcdef0123456789abcdef';
+  const confirmed: unknown[] = [];
+  await page.route(`**/api/v1/terminal/confirmations/${id}`, (route) => {
+    confirmed.push({ method: route.request().method(), body: route.request().postDataJSON() as unknown });
+    return route.fulfill({ status: 202, contentType: 'application/json', json: { job: { id: 'f'.repeat(32) } } });
+  });
+  const expires = new Date(Date.now() + 2 * 60_000).toISOString().replace(/\.\d+Z$/, 'Z');
+  server!.send(JSON.stringify({ type: 'confirm', id, action: 'stop', module: 'imkerei', all: false, expires_at: expires }));
+  const dialog = page.getByRole('alertdialog', { name: t('admin.terminal.confirm.title') });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(t('admin.terminal.confirm.action.stop', { module: 'imkerei' }))).toBeVisible();
+  await expect(dialog.getByRole('button', { name: t('admin.terminal.confirm.reject') })).toBeFocused();
+  await vos.check('Bestätigung');
+
+  // "Bestätigen" is held for a moment after the dialog opens.
+  const confirmButton = dialog.getByRole('button', { name: t('admin.terminal.confirm.confirm') });
+  await expect(confirmButton).not.toHaveAttribute('aria-disabled', 'true');
+  await confirmButton.click();
+  await expect.poll(() => confirmed).toEqual([{ method: 'POST', body: { action: 'stop', module: 'imkerei', all: false } }]);
+  server!.send(JSON.stringify({ type: 'confirm_closed', id, state: 'confirmed' }));
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(t('admin.terminal.confirm.outcome.confirmed'))).toBeVisible();
 
   server!.send(JSON.stringify({ type: 'end', reason: 'idle' }));
   await server!.close({ code: 1000 });

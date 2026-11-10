@@ -24,6 +24,9 @@ const (
 const (
 	ActionInstall = "install"
 	ActionRemove  = "remove"
+	ActionStart   = "start"
+	ActionStop    = "stop"
+	ActionBackup  = "backup"
 
 	JobRunning   = "running"
 	JobSucceeded = "succeeded"
@@ -31,12 +34,12 @@ const (
 )
 
 var (
-	jobActions = map[string]bool{ActionInstall: true, ActionRemove: true}
+	jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true}
 	jobStates  = map[string]bool{JobRunning: true, JobSucceeded: true, JobFailed: true}
 	// jobCodes are the codes of a failed job (docs/supervisor.md).
 	jobCodes = map[string]bool{
 		"locked": true, "docker_unavailable": true, "rootful": true, "pull_failed": true, "image_not_found": true, "not_pinned": true,
-		"digest_mismatch": true, "update_not_supported": true, "foreign_object": true, "start_timeout": true, "not_installed": true, "interrupted": true, "failed": true,
+		"digest_mismatch": true, "update_not_supported": true, "foreign_object": true, "start_timeout": true, "not_installed": true, "updating": true, "interrupted": true, "failed": true,
 	}
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// permissionRe is the shape of a right or permission ("core.members.read").
@@ -70,11 +73,13 @@ type CatalogModule struct {
 	Installed   bool
 }
 
-// Job is an install or remove the supervisor runs, checked.
+// Job is an install, remove, start, stop or backup the supervisor runs,
+// checked. A backup of every module has All and no Module.
 type Job struct {
 	ID     string
 	Action string
 	Module string
+	All    bool
 	Purge  bool
 	State  string
 	// Code is the kind of failure of a failed job, "" otherwise.
@@ -83,12 +88,14 @@ type Job struct {
 	FinishedAt *time.Time
 }
 
-// JobRequest asks the supervisor to install or remove a module. Confirm
-// must be the module ID when Purge is set. SignIn, only for install, is
-// what the module gets to sign members in.
+// JobRequest asks the supervisor to install, remove, start, stop or back
+// up a module. Confirm must be the module ID when Purge is set. SignIn,
+// only for install, is what the module gets to sign members in. All, only
+// for backup, means every module instead of Module.
 type JobRequest struct {
 	Action  string
 	Module  string
+	All     bool
 	Purge   bool
 	Confirm string
 	SignIn  *SignIn
@@ -221,6 +228,9 @@ func validPermissions(ps []string) bool {
 // ErrNotInCatalog or ErrConfirmMismatch for those answers.
 func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 	req := map[string]any{"action": in.Action, "module": in.Module}
+	if in.All {
+		req = map[string]any{"action": in.Action, "all": true}
+	}
 	if in.Action == ActionRemove {
 		req["purge"] = in.Purge
 		if in.Purge {
@@ -268,7 +278,7 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 		return Job{}, ErrInvalid
 	}
 	j, problem := res.Job.check()
-	if problem != "" || j.Action != in.Action || j.Module != in.Module {
+	if problem != "" || j.Action != in.Action || j.Module != in.Module || j.All != in.All {
 		return Job{}, ErrInvalid
 	}
 	return j, nil
@@ -355,6 +365,7 @@ type wireJob struct {
 	ID         string     `json:"id"`
 	Action     string     `json:"action"`
 	Module     string     `json:"module"`
+	All        bool       `json:"all"`
 	Purge      bool       `json:"purge"`
 	State      string     `json:"state"`
 	Code       string     `json:"code"`
@@ -368,7 +379,9 @@ func (w wireJob) check() (Job, string) {
 		return Job{}, "id"
 	case !jobActions[w.Action]:
 		return Job{}, "action"
-	case !manifest.ValidID(w.Module):
+	case w.All && (w.Action != ActionBackup || w.Module != ""):
+		return Job{}, "all"
+	case !w.All && !manifest.ValidID(w.Module):
 		return Job{}, "module"
 	case w.Purge && w.Action != ActionRemove:
 		return Job{}, "purge"

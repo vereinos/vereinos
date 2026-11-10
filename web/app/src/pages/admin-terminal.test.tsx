@@ -1,5 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { CONFIRM_HOLD_MS } from '@/components/terminal-confirm-dialog';
+import { stubWebAuthn } from '@/test/webauthn';
 import de from '@/locales/de.json';
 import {
   calls,
@@ -60,6 +62,10 @@ class FakeWebSocket {
     await act(async () => this.onmessage?.({ data: new TextEncoder().encode(text).buffer }));
   }
 
+  async text(msg: unknown) {
+    await act(async () => this.onmessage?.({ data: typeof msg === 'string' ? msg : JSON.stringify(msg) }));
+  }
+
   async end(reason: string) {
     await act(async () => this.onmessage?.({ data: JSON.stringify({ type: 'end', reason }) }));
     await this.drop(1000);
@@ -86,6 +92,8 @@ function stubSocket() {
   vi.stubGlobal('WebSocket', FakeWebSocket);
 }
 
+type Routes = Record<string, (init?: RequestInit) => Response | Promise<Response>>;
+
 const noContent = () => new Response(null, { status: 204 });
 const error = (status: number, code: string) => () => jsonResponse({ error: code }, status);
 
@@ -99,17 +107,17 @@ const status = (app: Rendered) => app.container.querySelector('[data-terminal-st
 const button = (app: Rendered, name: string) =>
   [...app.container.querySelectorAll<HTMLElement>('button, a')].find((b) => b.textContent === name) ?? null;
 
-async function openPage(check: () => Response | Promise<Response> = noContent) {
+async function openPage(check: () => Response | Promise<Response> = noContent, routes: Routes = {}) {
   stubSocket();
-  const mock = stubApi({ routes: { [CHECK]: check } });
+  const mock = stubApi({ routes: { [CHECK]: check, ...routes } });
   const app = await renderApp({ path: '/verwaltung/terminal' });
   await until(app, () => phase(app) === 'intro', 'no intro');
   return { app, mock };
 }
 
 /** Opens the terminal up to a connected WebSocket. */
-async function connect() {
-  const { app, mock } = await openPage();
+async function connect(routes: Routes = {}) {
+  const { app, mock } = await openPage(noContent, routes);
   await click(button(app, T.open));
   await until(app, () => FakeWebSocket.all.length === 1, 'no WebSocket');
   expect(phase(app)).toBe('connecting');
@@ -327,5 +335,193 @@ describe('the right core.terminal.use', () => {
     const link = app.container.querySelector('main a[href="/verwaltung/terminal"]');
     expect(link !== null).toBe(shown);
     if (shown) expect(link?.textContent).toContain(de.nav.terminal);
+  });
+});
+
+const ID = '0123456789abcdef0123456789abcdef';
+const CONFIRM = `POST /api/v1/terminal/confirmations/${ID}`;
+const REJECT = `DELETE /api/v1/terminal/confirmations/${ID}`;
+const C = T.confirm;
+const request = (over: Record<string, unknown> = {}) => ({
+  type: 'confirm',
+  id: ID,
+  action: 'stop',
+  module: 'imkerei',
+  all: false,
+  expires_at: '2026-11-10T14:32:00Z',
+  ...over,
+});
+const confirmDialog = () => document.querySelector<HTMLDialogElement>('dialog[open][role="alertdialog"]');
+const inDialog = (name: string) =>
+  [...(confirmDialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent === name) ?? null;
+const outcome = (app: Rendered) => app.container.querySelector('[data-terminal-confirm-outcome]')?.textContent ?? '';
+/** Waits until "Bestätigen" is released after the dialog opened or changed. */
+const passHold = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, CONFIRM_HOLD_MS + 20)));
+const terminalFocused = () => document.activeElement?.classList.contains('xterm-helper-textarea') === true;
+
+describe('a request of the shell', () => {
+  it('shows the action and the module, with the focus on "Ablehnen"', async () => {
+    const { ws } = await connect();
+    await ws.text(request());
+    const dialog = confirmDialog();
+    expect(dialog).not.toBeNull();
+    expect(dialog?.querySelector('h2')?.textContent).toBe(C.title);
+    expect(dialog?.querySelector('[data-confirm-action]')?.textContent).toBe('Modul imkerei anhalten');
+    expect(dialog?.textContent).toContain(C.until.replace('{{time}}', new Intl.DateTimeFormat('de', { timeStyle: 'short' }).format(new Date('2026-11-10T14:32:00Z'))));
+    expect(document.activeElement).toBe(inDialog(C.reject));
+  });
+
+  it.each([
+    [{ action: 'start' }, 'Modul imkerei starten'],
+    [{ action: 'backup' }, 'Modul imkerei sichern'],
+    [{ action: 'backup', module: '', all: true }, 'Alle Module sichern'],
+  ])('names the action %j', async (over, text) => {
+    const { ws } = await connect();
+    await ws.text(request(over));
+    expect(confirmDialog()?.querySelector('[data-confirm-action]')?.textContent).toBe(text);
+  });
+
+  it('confirms with the stored action; confirm_closed closes it and the focus goes back to the terminal', async () => {
+    let answer: (r: Response) => void = () => {};
+    const bodies: unknown[] = [];
+    const { app, mock, ws } = await connect({
+      [CONFIRM]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Promise<Response>((resolve) => (answer = resolve));
+      },
+    });
+    await ws.text(request());
+    await passHold();
+    const confirm = inDialog(C.confirm)!;
+    await click(confirm);
+    expect(bodies).toEqual([{ action: 'stop', module: 'imkerei', all: false }]);
+    // While it waits, the button is disabled and a second click sends nothing.
+    expect(confirmDialog()?.querySelector('button[aria-disabled="true"]')).not.toBeNull();
+    await click(confirmDialog()!.querySelector('button[aria-disabled="true"]'));
+    expect(calls(mock).filter((c) => c === CONFIRM)).toHaveLength(1);
+    await act(async () => answer(jsonResponse({ job: { id: 'j' } }, 202)));
+    await ws.text({ type: 'confirm_closed', id: ID, state: 'confirmed' });
+    await flush();
+    expect(confirmDialog()).toBeNull();
+    expect(outcome(app)).toBe(C.outcome.confirmed);
+    expect(terminalFocused()).toBe(true);
+    expect(phase(app)).toBe('connected');
+  });
+
+  it('asks for a fresh confirmation on reauth_required and then tries once more', async () => {
+    stubWebAuthn();
+    let n = 0;
+    const { mock, ws } = await connect({
+      [CONFIRM]: () => (n++ === 0 ? jsonResponse({ error: 'reauth_required' }, 403) : jsonResponse({ job: { id: 'j' } }, 202)),
+      'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+      'POST /api/v1/auth/reauth/finish': () => jsonResponse({}),
+    });
+    await ws.text(request());
+    await passHold();
+    await click(inDialog(C.confirm));
+    await flush();
+    const reauth = [...document.querySelectorAll('dialog[open]')].find((d) => d.getAttribute('role') !== 'alertdialog');
+    expect(reauth?.textContent).toContain(de.auth.security.reauth.title);
+    expect(reauth?.textContent).toContain(C.reauth);
+    await click([...reauth!.querySelectorAll('button')].find((b) => b.textContent?.includes(de.auth.security.reauth.passkey)) ?? null);
+    await flush();
+    await flush();
+    expect(calls(mock).filter((c) => c === CONFIRM)).toHaveLength(2);
+  });
+
+  it.each([
+    ['Ablehnen', async () => click(inDialog(C.reject))],
+    [
+      'Escape',
+      async () =>
+        act(async () => {
+          confirmDialog()!.dispatchEvent(new Event('cancel', { cancelable: true }));
+        }),
+    ],
+  ])('rejects with %s', async (_, reject) => {
+    const { app, mock, ws } = await connect({ [REJECT]: () => new Response(null, { status: 204 }) });
+    await ws.text(request());
+    await reject();
+    await flush();
+    expect(calls(mock)).toContain(REJECT);
+    expect(calls(mock)).not.toContain(CONFIRM);
+    expect(confirmDialog()).toBeNull();
+    expect(outcome(app)).toBe(C.outcome.rejected);
+    expect(terminalFocused()).toBe(true);
+  });
+
+  it.each([
+    [410, 'confirmation_expired', C.problem.expired],
+    [409, 'confirmation_closed', C.problem.closed],
+    [409, 'busy', C.problem.busy],
+  ])('explains %i %s', async (status, code, text) => {
+    const { app, ws } = await connect({ [CONFIRM]: () => jsonResponse({ error: code }, status) });
+    await ws.text(request());
+    await passHold();
+    await click(inDialog(C.confirm));
+    await flush();
+    if (status === 410) {
+      expect(confirmDialog()).toBeNull();
+      expect(outcome(app)).toBe(C.outcome.expired);
+    } else {
+      expect(confirmDialog()?.querySelector('[data-confirm-problem]')?.textContent).toBe(text);
+    }
+  });
+
+  it('holds "Bestätigen" for a moment after it opens and after its content changes', async () => {
+    const { mock, ws } = await connect({ [CONFIRM]: () => jsonResponse({ job: { id: 'j' } }, 202) });
+    await ws.text(request({ action: 'backup' }));
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await click(inDialog(C.confirm));
+    expect(calls(mock)).not.toContain(CONFIRM);
+    await passHold();
+    expect(inDialog(C.confirm)?.hasAttribute('aria-disabled')).toBe(false);
+    // The shell swaps its request: the button is held again, without the dialog closing.
+    await ws.text(request({ action: 'stop' }));
+    expect(confirmDialog()?.querySelector('[data-confirm-action]')?.textContent).toBe('Modul imkerei anhalten');
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await click(inDialog(C.confirm));
+    expect(calls(mock)).not.toContain(CONFIRM);
+    // Closed and opened again: held as well.
+    await ws.text({ type: 'confirm_closed', id: ID, state: 'cancelled' });
+    await flush();
+    await ws.text(request({ id: 'e'.repeat(32), action: 'stop' }));
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await passHold();
+    await click(inDialog(C.confirm));
+    expect(calls(mock)).toContain(`POST /api/v1/terminal/confirmations/${'e'.repeat(32)}`);
+  });
+
+  it('closes on confirm_closed of the shell, e.g. Ctrl-C, and ignores one of another request', async () => {
+    const { app, ws } = await connect();
+    await ws.text(request());
+    await ws.text({ type: 'confirm_closed', id: 'f'.repeat(32), state: 'cancelled' });
+    expect(confirmDialog()).not.toBeNull();
+    await ws.text({ type: 'confirm_closed', id: ID, state: 'cancelled' });
+    await flush();
+    expect(confirmDialog()).toBeNull();
+    expect(outcome(app)).toBe(C.outcome.cancelled);
+  });
+
+  it.each([
+    ['broken JSON', '{"type":"confirm",'],
+    ['an unknown type', JSON.stringify({ type: 'paste', text: 'rm -rf /' })],
+    ['an unknown action', JSON.stringify(request({ action: 'remove' }))],
+    ['an extra field', JSON.stringify(request({ command: 'x' }))],
+  ])('ignores %s without ending the terminal', async (_, text) => {
+    const { app, ws } = await connect();
+    await ws.text(text);
+    expect(confirmDialog()).toBeNull();
+    expect(phase(app)).toBe('connected');
+    await ws.output('still here');
+    expect(phase(app)).toBe('connected');
+  });
+
+  it('drops the dialog when the terminal ends', async () => {
+    const { app, ws } = await connect();
+    await ws.text(request());
+    await ws.end('idle');
+    expect(confirmDialog()).toBeNull();
+    expect(phase(app)).toBe('ended');
   });
 });

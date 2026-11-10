@@ -52,6 +52,13 @@ type session struct {
 	parent  string
 	tid     string // set under m.mu
 	started time.Time
+	// confirm is the confirmation of the terminal; ended says that the
+	// session is ending. Both change under m.mu.
+	confirm *confirmation
+	ended   bool
+	// notes are the messages for the browser besides the output, in
+	// order (confirm.go).
+	notes chan []byte
 
 	coreSrv  *http.Server
 	corePath string
@@ -283,6 +290,25 @@ func (s *session) pump() string {
 	})
 	pingDone := make(chan struct{})
 	defer close(pingDone)
+	// The messages of the confirmations, in order; the WebSocket takes
+	// them next to the output.
+	s.goPump(func() {
+		for {
+			var msg []byte
+			select {
+			case <-pingDone:
+				return
+			case msg = <-s.notes:
+			}
+			wctx, cancel := context.WithTimeout(context.Background(), lim.Write)
+			err := s.ws.Write(wctx, websocket.MessageText, msg)
+			cancel()
+			if err != nil {
+				end(EndClientGone)
+				return
+			}
+		}
+	})
 	s.goPump(func() {
 		t := time.NewTicker(lim.Ping)
 		defer t.Stop()
@@ -373,6 +399,8 @@ func (s *session) check() string {
 // that Manager.Wait counts as ended leaves none behind.
 func (s *session) finish(reason string) {
 	m := s.m
+	// No action of this terminal runs after its end.
+	m.cancelConfirmation(s)
 	if s.tid != "" {
 		m.opts.Sessions.RevokeTerminalToken(s.tid)
 	}

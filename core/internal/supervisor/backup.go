@@ -92,16 +92,33 @@ func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger)
 	if err != nil {
 		return err
 	}
+	return createBackups(ctx, env, log, dir, id, *all, backupOptions{outDir: *outFlag, keepDays: *keepDays,
+		recipients: *recipients, paths: env.Stdout})
+}
+
+// backupOptions are the options of backup create; a job of serve takes
+// the defaults.
+type backupOptions struct {
+	outDir, recipients string
+	keepDays           int
+	// paths gets the path of every new backup, one per line; nil for none.
+	paths io.Writer
+}
+
+// createBackups backs up module id, or with all every module, into the
+// state directory dir; backup create and the jobs of serve share it. It
+// writes to stdout only what o.paths is.
+func createBackups(ctx context.Context, env Env, log *slog.Logger, dir, id string, all bool, o backupOptions) error {
 	// Recipients and backup directory are checked once, before any module.
-	t, err := newBackupTarget(dir, *outFlag, *recipients, env)
+	t, err := newBackupTarget(dir, o.outDir, o.recipients, env)
 	if err != nil {
 		return err
 	}
-	t.keepDays = *keepDays
-	if *all {
+	t.keepDays, t.paths = o.keepDays, o.paths
+	if all {
 		return backupAll(ctx, env, log, t)
 	}
-	return backupModule(ctx, env, log, t, id, usagef("module %s is not installed (installed modules: vos-supervisor list)", id))
+	return backupModule(ctx, env, log, t, id, withCode(CodeNotInstalled, usagef("module %s is not installed (installed modules: vos-supervisor list)", id)))
 }
 
 // backupTarget is what every module backup of one run shares.
@@ -112,6 +129,8 @@ type backupTarget struct {
 	// rotated: outDir is the directory create uses without --out-dir, so
 	// the nightly run deletes old backups there.
 	rotated bool
+	// paths gets the path of every new backup; nil for none.
+	paths io.Writer
 }
 
 // newBackupTarget reads the recipients file and checks the backup
@@ -232,7 +251,7 @@ func storedDatabase(dir, id string) (string, error) {
 }
 
 // backupModule backs up module id into t.outDir, prints the path of the
-// new file on stdout and deletes its old backups. notInstalled is the
+// new file to t.paths and deletes its old backups. notInstalled is the
 // error if id is not installed.
 func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget, id string, notInstalled error) (err error) {
 	exists, unlock, err := lockModule(t.dir, id)
@@ -316,10 +335,12 @@ func dumpDatabase(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	return res, nil
 }
 
-// rotate prints the path of the new backup res of module id and deletes
-// the module's old backups.
+// rotate prints the path of the new backup res of module id to t.paths
+// and deletes the module's old backups.
 func rotate(env Env, log *slog.Logger, t backupTarget, id string, res backup.Result) error {
-	fmt.Fprintln(env.Stdout, res.Path)
+	if t.paths != nil {
+		fmt.Fprintln(t.paths, res.Path)
+	}
 	removed, err := backup.Rotate(t.outDir, backup.ModuleKind(id), env.Now(), t.keepDays)
 	if len(removed) > 0 {
 		log.Info("old backups deleted", "module", id, "deleted_old", len(removed))

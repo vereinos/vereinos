@@ -37,6 +37,10 @@ var manageRequests = []struct{ method, path, body string }{
 	{http.MethodGet, JobsPath, ""},
 	{http.MethodPost, Prefix + "/imkerei/install", ""},
 	{http.MethodPost, Prefix + "/imkerei/remove", `{"purge":false}`},
+	{http.MethodPost, Prefix + "/imkerei/start", ""},
+	{http.MethodPost, Prefix + "/imkerei/stop", ""},
+	{http.MethodPost, BackupsPath, `{"module":"imkerei"}`},
+	{http.MethodPost, BackupsPath, `{"all":true}`},
 }
 
 func TestManageRights(t *testing.T) {
@@ -132,7 +136,7 @@ func TestManageInstallAndRemove(t *testing.T) {
 	target := audit.Target{Type: "module", ID: "imkerei"}
 	e := a.all()
 	if len(e) != 2 || e[0].Action != ActionInstallRequested || e[0].Actor != admin || e[0].Target != target ||
-		len(e[0].Details) != 1 || e[0].Details["purge"] != "false" {
+		len(e[0].Details) != 2 || e[0].Details["purge"] != "false" || e[0].Details["via"] != ViaWeb {
 		t.Fatalf("requested: %+v", e)
 	}
 	if e[1].Action != ActionJobStarted || e[1].Actor != admin || e[1].Target != target || e[1].Details["job"] != installJob ||

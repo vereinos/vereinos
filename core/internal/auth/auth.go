@@ -416,7 +416,7 @@ func (s *Service) findSession(r *http.Request) (Session, error) {
 	if unsafeMethod(r.Method) && !s.sameOrigin(r) {
 		return Session{}, access.ErrUnauthenticated
 	}
-	if tid, ok := terminalOf(r.Context()); ok {
+	if tid, ok := TerminalOf(r.Context()); ok {
 		return s.terminalSession(r, tid)
 	}
 	token, ok := s.requestToken(r)

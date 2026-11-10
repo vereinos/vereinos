@@ -20,14 +20,17 @@ const (
 	CodeForeignObject      = "foreign_object"
 	CodeStartTimeout       = "start_timeout"
 	CodeNotInstalled       = "not_installed"
-	CodeInterrupted        = "interrupted"
-	CodeFailed             = "failed"
+	// CodeUpdating: an update of the module is unfinished or waits for
+	// its backup to be restored.
+	CodeUpdating    = "updating"
+	CodeInterrupted = "interrupted"
+	CodeFailed      = "failed"
 )
 
 // JobCodes lists every code a failed job can have.
 var JobCodes = []string{
 	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound, CodeNotPinned,
-	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeInterrupted, CodeFailed,
+	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeInterrupted, CodeFailed,
 }
 
 // imageMissing are parts of the messages a registry answers with when the

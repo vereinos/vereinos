@@ -227,3 +227,48 @@ func TestClientJobsTimeout(t *testing.T) {
 		t.Fatalf("%v after %s", err, time.Since(start))
 	}
 }
+
+// start, stop and backup go to the supervisor as they are; a backup of
+// every module has "all" and no module, in the request and in the job.
+func TestClientModuleActions(t *testing.T) {
+	var got []string
+	logger, _ := newLogger()
+	c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"POST /v1/jobs": func(body []byte) (int, string) {
+		got = append(got, string(body))
+		var m struct {
+			Action, Module string
+			All            bool
+		}
+		_ = json.Unmarshal(body, &m)
+		return 202, fmt.Sprintf(`{"job":{"id":"0123456789abcdef0123456789abcdef","action":%q,"module":%q,"all":%t,"purge":false,"state":"running","code":"","started_at":"2026-10-26T09:00:00Z","finished_at":null}}`, m.Action, m.Module, m.All)
+	}})), logger)
+	for _, in := range []JobRequest{
+		{Action: ActionStart, Module: "imkerei"}, {Action: ActionStop, Module: "imkerei"},
+		{Action: ActionBackup, Module: "imkerei"}, {Action: ActionBackup, All: true},
+	} {
+		j, err := c.StartJob(context.Background(), in)
+		if err != nil || j.Action != in.Action || j.Module != in.Module || j.All != in.All {
+			t.Fatalf("%+v: %+v %v", in, j, err)
+		}
+	}
+	want := []string{`{"action":"start","module":"imkerei"}`, `{"action":"stop","module":"imkerei"}`, `{"action":"backup","module":"imkerei"}`, `{"action":"backup","all":true}`}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("requests:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestClientJobsAll(t *testing.T) {
+	job := func(action, module string, all bool) string {
+		return fmt.Sprintf(`{"id":"0123456789abcdef0123456789abcdef","action":%q,"module":%q,"all":%t,"purge":false,"state":"failed","code":"updating","started_at":"2026-10-26T09:00:00Z","finished_at":"2026-10-26T09:01:00Z"}`, action, module, all)
+	}
+	body := `{"jobs":[` + strings.Join([]string{job("backup", "", true), job("stop", "imkerei", false), job("backup", "imkerei", true), job("stop", "", true), job("backup", "", false)}, ",") + `]}`
+	logger, logs := newLogger()
+	c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/jobs": fixed(200, body)})), logger)
+	jobs, err := c.Jobs(context.Background())
+	if err != nil || len(jobs) != 2 || !jobs[0].All || jobs[0].Module != "" || jobs[1].Action != ActionStop || jobs[1].Code != "updating" {
+		t.Fatalf("%+v %v", jobs, err)
+	}
+	if strings.Count(logs.String(), "problem=\"job all\"") != 2 || !strings.Contains(logs.String(), "problem=\"job module\"") {
+		t.Fatalf("log: %s", logs.String())
+	}
+}

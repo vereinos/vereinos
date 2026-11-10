@@ -120,9 +120,16 @@ func TestSupervisorRefuses(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"start", "imkerei"}, "start is not available in the web terminal yet; use the module overview in the browser"},
-		{[]string{"stop", "imkerei"}, "stop is not available in the web terminal yet"},
-		{[]string{"backup", "create", "--all"}, "backup create is not available in the web terminal yet"},
+		{[]string{"start"}, "want 1 argument(s), got 0"},
+		{[]string{"stop", "a", "b"}, "want 1 argument(s), got 2"},
+		{[]string{"stop", "../x"}, `"../x" is no module ID`},
+		{[]string{"stop", "imkerei", "--dir", "x"}, "flag provided but not defined: -dir"},
+		{[]string{"backup", "create"}, "a module ID or --all expected"},
+		{[]string{"backup", "create", "x", "--all"}, "either --all or one module ID, not both"},
+		{[]string{"backup", "create", "--out-dir", "d", "x"}, "flag provided but not defined: -out-dir"},
+		{[]string{"backup", "create", "--keep-days", "3", "x"}, "flag provided but not defined: -keep-days"},
+		{[]string{"backup", "create", "--recipients", "r.txt", "x"}, "flag provided but not defined: -recipients"},
+		{[]string{"backup", "create", "Bad"}, `"Bad" is no module ID`},
 		{[]string{"install", "x"}, "install is not available in the web terminal; use the browser or SSH on the server"},
 		{[]string{"update", "imkerei"}, "update is not available in the web terminal;"},
 		{[]string{"remove", "imkerei", "--purge"}, "remove is not available in the web terminal;"},
@@ -207,7 +214,7 @@ func TestVosNameUnchanged(t *testing.T) {
 			}
 		})
 	}
-	if r := runAs(t, nil, "vos", "help"); !strings.Contains(r.stdout, "vos-supervisor list, status <id> and backup list") {
+	if r := runAs(t, nil, "vos", "help"); !strings.Contains(r.stdout, "vos-supervisor list, status <id> and backup list") || !strings.Contains(r.stdout, "start, stop and backup create") {
 		t.Errorf("vos help does not name vos-supervisor:\n%s", r.stdout)
 	}
 }
