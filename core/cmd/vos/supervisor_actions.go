@@ -43,7 +43,7 @@ func (c *cli) supervisorAction(action string, args []string) error {
 	}
 	id := pos[0]
 	if !manifest.ValidID(id) {
-		return usagef("%s: %q is no module ID", action, printable(id))
+		return usagef("%s: %q is not a module ID", action, printable(id))
 	}
 	return c.runAction(*flagURL, actionTarget{action: action, module: id}, modulesPath+"/"+id+"/"+action, nil)
 }
@@ -65,7 +65,7 @@ func (c *cli) supervisorBackupCreate(args []string) error {
 	case len(pos) == 0:
 		return usagef("backup create: a module ID or --all expected")
 	case !manifest.ValidID(pos[0]):
-		return usagef("backup create: %q is no module ID", printable(pos[0]))
+		return usagef("backup create: %q is not a module ID", printable(pos[0]))
 	}
 	return c.runAction(*flagURL, actionTarget{action: "backup", module: pos[0]}, moduleBackupsPath, map[string]any{"module": pos[0]})
 }

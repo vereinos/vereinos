@@ -38,8 +38,10 @@ type fakeSessions struct {
 	none     bool
 	id       string
 	checkErr error
-	tokens   map[string]string // tid → token
-	revoked  []string
+	// checkDelay is how long CheckSession takes, unless its context ends.
+	checkDelay time.Duration
+	tokens     map[string]string // tid → token
+	revoked    []string
 }
 
 func (f *fakeSessions) CurrentSession(*http.Request) (auth.Session, error) {
@@ -54,7 +56,17 @@ func (f *fakeSessions) CurrentSession(*http.Request) (auth.Session, error) {
 	return auth.Session{ID: "sess-1", AccountID: "acc-1"}, nil
 }
 
-func (f *fakeSessions) CheckSession(_ context.Context, accountID, sessionID string) error {
+func (f *fakeSessions) CheckSession(ctx context.Context, accountID, sessionID string) error {
+	f.mu.Lock()
+	delay := f.checkDelay
+	f.mu.Unlock()
+	if delay > 0 {
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if accountID != "acc-1" || sessionID != "sess-1" {
@@ -633,6 +645,32 @@ func TestSessionLimits(t *testing.T) {
 				t.Fatal("no DELETE")
 			}
 		})
+	}
+}
+
+func TestLimitsDefaults(t *testing.T) {
+	if got := (Limits{}).withDefaults(); got.CheckTimeout != 5*time.Second || got.Check != 15*time.Second {
+		t.Fatalf("defaults %+v", got)
+	}
+	if got := (Limits{Check: 100 * time.Millisecond, CheckTimeout: time.Second}).withDefaults(); got.CheckTimeout != time.Second || got.Check != 100*time.Millisecond {
+		t.Fatalf("set values %+v", got)
+	}
+}
+
+// A check slower than Limits.Check is no failure: its time limit is
+// Limits.CheckTimeout, not the interval.
+func TestSlowCheckKeepsSession(t *testing.T) {
+	e := newTestEnv(t, withLimits(Limits{MaxDuration: time.Second, Check: 100 * time.Millisecond}))
+	e.sessions.mu.Lock()
+	e.sessions.checkDelay = 300 * time.Millisecond
+	e.sessions.mu.Unlock()
+	c := e.mustDial()
+	e.sup.Agent(1).WaitConnected(t)
+	if reason, _ := readEnd(t, c); reason != EndMaxDuration {
+		t.Fatalf("end message %q, want %q", reason, EndMaxDuration)
+	}
+	if logs := e.logs.String(); strings.Contains(logs, "checking the session failed") {
+		t.Fatalf("check failed:\n%s", logs)
 	}
 }
 

@@ -23,6 +23,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"codeberg.org/oerm/vereinos/core/internal/termframe"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 	"codeberg.org/oerm/vereinos/core/internal/terminal/terminaltest"
 )
@@ -141,8 +142,10 @@ func TestTerminalWiring(t *testing.T) {
 		t.Fatalf("dial: %v %v", err, resp)
 	}
 	a := tc.sup.Agent(1)
-	a.WaitConnected(t)
-	_, token, _ := a.Init()
+	first, token := a.WaitInit(t)
+	if first != termframe.Init || token == "" {
+		t.Fatalf("first frame %#x, token empty: %t", first, token == "")
+	}
 
 	cookie := func(r *http.Request) { r.Header.Set("Cookie", tc.admin.cookie.Name+"="+tc.admin.cookie.Value) }
 	cases := []struct {
@@ -259,8 +262,10 @@ func TestTerminalEndsFromOutside(t *testing.T) {
 				t.Fatalf("dial: %v %v", err, resp)
 			}
 			a := tc.sup.Agent(1)
-			a.WaitConnected(t)
-			_, token, _ := a.Init()
+			first, token := a.WaitInit(t)
+			if first != termframe.Init || token == "" {
+				t.Fatalf("first frame %#x, token empty: %t", first, token == "")
+			}
 			if status, _ := coreSock(t, a, "GET", auth.Prefix+"/status", bearer(token)); status != http.StatusOK {
 				t.Fatalf("status %d", status)
 			}

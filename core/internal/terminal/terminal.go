@@ -75,14 +75,17 @@ type Limits struct {
 	// Check is how often the session, the account and the right are
 	// checked again.
 	Check time.Duration
+	// CheckTimeout is how long one such check may take at most.
+	CheckTimeout time.Duration
 }
 
 func (l Limits) withDefaults() Limits {
 	def := Limits{Idle: 15 * time.Minute, MaxDuration: 60 * time.Minute, Ping: 30 * time.Second, Pong: 30 * time.Second,
-		Write: 10 * time.Second, Check: 15 * time.Second}
+		Write: 10 * time.Second, Check: 15 * time.Second, CheckTimeout: 5 * time.Second}
 	for _, f := range []struct{ v, d *time.Duration }{
 		{&l.Idle, &def.Idle}, {&l.MaxDuration, &def.MaxDuration}, {&l.Ping, &def.Ping},
 		{&l.Pong, &def.Pong}, {&l.Write, &def.Write}, {&l.Check, &def.Check},
+		{&l.CheckTimeout, &def.CheckTimeout},
 	} {
 		if *f.v <= 0 {
 			*f.v = *f.d

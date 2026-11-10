@@ -263,6 +263,9 @@ type Agent struct {
 	frameErr  error
 	gone      bool
 	connected chan struct{}
+	// initDone is closed once the first frame was read, or reading it
+	// failed.
+	initDone chan struct{}
 }
 
 func startAgent(dir, tid string, echo bool) (*Agent, error) {
@@ -273,7 +276,7 @@ func startAgent(dir, tid string, echo bool) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &Agent{Dir: dir, TID: tid, echo: echo, ln: ln, connected: make(chan struct{})}
+	a := &Agent{Dir: dir, TID: tid, echo: echo, ln: ln, connected: make(chan struct{}), initDone: make(chan struct{})}
 	go a.serve()
 	return a, nil
 }
@@ -282,6 +285,7 @@ func (a *Agent) serve() {
 	conn, err := a.ln.Accept()
 	_ = a.ln.Close()
 	if err != nil {
+		close(a.initDone)
 		return
 	}
 	a.mu.Lock()
@@ -291,6 +295,7 @@ func (a *Agent) serve() {
 	close(a.connected)
 	typ, p, err := termframe.Read(conn)
 	if err != nil {
+		close(a.initDone)
 		return
 	}
 	a.mu.Lock()
@@ -299,6 +304,7 @@ func (a *Agent) serve() {
 		a.token, a.frameErr = termframe.ParseInit(p)
 	}
 	a.mu.Unlock()
+	close(a.initDone)
 	for {
 		typ, p, err := termframe.Read(conn)
 		if err != nil {
@@ -324,7 +330,8 @@ func (a *Agent) serve() {
 	}
 }
 
-// Init returns the type of the first frame and the token of the init.
+// Init returns the type of the first frame and the token of the init,
+// zero values if that frame was not read yet; WaitInit waits for it.
 func (a *Agent) Init() (byte, string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -353,6 +360,26 @@ func (a *Agent) WaitConnected(t testing.TB) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the core did not connect to pty.sock")
 	}
+}
+
+// WaitInit waits until the first frame from the core was read and
+// returns its type and the token of the init. The core connects before it
+// writes that frame, so WaitConnected alone does not suffice.
+func (a *Agent) WaitInit(t testing.TB) (byte, string) {
+	t.Helper()
+	return a.waitInit(t, 10*time.Second)
+}
+
+func (a *Agent) waitInit(t testing.TB, timeout time.Duration) (byte, string) {
+	t.Helper()
+	select {
+	case <-a.initDone:
+	case <-time.After(timeout):
+		t.Fatal("the core sent no init frame on pty.sock")
+		return 0, ""
+	}
+	typ, token, _ := a.Init()
+	return typ, token
 }
 
 // Send sends a frame to the core.

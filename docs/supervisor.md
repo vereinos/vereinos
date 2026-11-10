@@ -557,7 +557,7 @@ Scheitert ein Schritt nach 1, antwortet der Kern mit dem passenden Fehler und r�
 | `invalid` | eine Nachricht des Browsers oder ein Rahmen des Agenten passt nicht |
 | `shutdown` | der Kern fährt herunter |
 
-Sitzung, Konto und Recht prüft der Kern alle 15 Sekunden. Scheitert die Prüfung selbst (etwa die Datenbank), bleibt das Terminal offen und der Kern versucht es beim nächsten Mal (Stabilität zuerst); Höchstdauer und Leerlauf greifen trotzdem. Danach immer in dieser Reihenfolge: Token widerrufen, `core.sock` schließen und löschen, `DELETE /v1/terminals/{id}` (losgelöst vom Request, Versuche je höchstens 3 Sekunden, zusammen höchstens 10 Sekunden; `404` gilt als erledigt), `terminal.ended`. Die Endnachricht an den Browser geht parallel dazu.
+Sitzung, Konto und Recht prüft der Kern alle 15 Sekunden; eine Prüfung darf höchstens 5 Sekunden dauern. Scheitert die Prüfung selbst (etwa die Datenbank oder dieses Zeitlimit), bleibt das Terminal offen und der Kern versucht es beim nächsten Mal (Stabilität zuerst); Höchstdauer und Leerlauf greifen trotzdem. Danach immer in dieser Reihenfolge: Token widerrufen, `core.sock` schließen und löschen, `DELETE /v1/terminals/{id}` (losgelöst vom Request, Versuche je höchstens 3 Sekunden, zusammen höchstens 10 Sekunden; `404` gilt als erledigt), `terminal.ended`. Die Endnachricht an den Browser geht parallel dazu.
 
 **Waisen:** Beim Start entfernt der Kern jedes Terminal, das `GET /v1/terminals` meldet und das keiner seiner Sitzungen gehört, und schreibt dazu höchstens eine Log-Zeile mit der Anzahl.
 

@@ -11,12 +11,24 @@ import (
 // flood the journal, whose rate limit then drops all logs of the core.
 const refusalInterval = 10 * time.Second
 
+// refusalClockBack is how far a refusal may lie before the last line
+// before the clock counts as gone back, which only a clock without
+// monotonic reading does (Options.Now in tests); a line is due then.
+// Smaller negative distances come from callers that read the clock just
+// before the winner of the last line.
+const refusalClockBack = time.Minute
+
 // refusalLog throttles the warning for refused requests of one module and
 // reason. It needs no lock, timer or goroutine; refusals counted after the
 // last line are lost when the module is rebuilt.
 type refusalLog struct {
-	// last is the time of the last line in Unix nanoseconds, 0 before the
-	// first; count holds the refusals since then.
+	// base is the start of the time scale of last. Taken from time.Now it
+	// carries the monotonic clock, so a jump of the wall clock does not
+	// stretch the interval.
+	base time.Time
+	// last is the time of the last line as nanoseconds since base plus 1,
+	// so that 0 still means no line yet; count holds the refusals since
+	// then.
 	last  atomic.Int64
 	count atomic.Int64
 }
@@ -25,9 +37,9 @@ type refusalLog struct {
 // one included, when a line is due and this caller won it, else 0.
 func (l *refusalLog) note(now time.Time) int64 {
 	l.count.Add(1)
-	t := now.UnixNano()
+	t := int64(now.Sub(l.base)) + 1
 	last := l.last.Load()
-	if last != 0 && t-last < int64(refusalInterval) {
+	if d := t - last; last != 0 && d >= -int64(refusalClockBack) && d < int64(refusalInterval) {
 		return 0
 	}
 	if !l.last.CompareAndSwap(last, t) {

@@ -81,7 +81,7 @@ func TestRefusalLogThrottles(t *testing.T) {
 // earlier.
 func TestRefusalLogInterval(t *testing.T) {
 	start := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
-	var l refusalLog
+	l := refusalLog{base: start}
 	if n := l.note(start); n != 1 {
 		t.Fatalf("first refusal: %d, want 1", n)
 	}
@@ -96,6 +96,63 @@ func TestRefusalLogInterval(t *testing.T) {
 	}
 	if n := l.note(start.Add(refusalInterval)); n != 1000 {
 		t.Fatalf("after 10 s: %d, want 1000", n)
+	}
+}
+
+// A clock that goes back by more than refusalClockBack gets a line at
+// once instead of none for the time it went back; after that the interval
+// holds again. A caller that read the clock a little before the last line
+// gets none.
+func TestRefusalLogClockBack(t *testing.T) {
+	clock := &fakeClock{t: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
+	logs := &logBuffer{}
+	p := newProxy(t, imkerei("http://imkerei:3000"), Options{Now: clock.Now, Logger: logs.logger()})
+	m := p.routes().module(testLabel)
+	if m == nil {
+		t.Fatal("no module")
+	}
+	for range 4 {
+		m.refused(&m.activeRefusals, reasonActiveLimit)
+	}
+	clock.Add(-refusalClockBack)
+	m.refused(&m.activeRefusals, reasonActiveLimit)
+	clock.Add(refusalClockBack - time.Hour)
+	m.refused(&m.activeRefusals, reasonActiveLimit)
+	for _, d := range []time.Duration{0, 5 * time.Second, refusalInterval - time.Nanosecond} {
+		clock.Add(d)
+		m.refused(&m.activeRefusals, reasonActiveLimit)
+		clock.Add(-d)
+	}
+	lines := logs.refusals()
+	want := []string{"reason=active_limit status=503 refused=1", "reason=active_limit status=503 refused=5"}
+	if len(lines) != len(want) {
+		t.Fatalf("lines %q, want %d", lines, len(want))
+	}
+	for i, line := range lines {
+		if !strings.HasSuffix(line, want[i]) {
+			t.Fatalf("line %d = %q, want it to end with %q", i+1, line, want[i])
+		}
+	}
+}
+
+// With time.Now the throttle measures from base on the monotonic clock,
+// not in Unix time.
+func TestRefusalLogMonotonic(t *testing.T) {
+	l := refusalLog{base: time.Now()}
+	now := time.Now()
+	if n := l.note(now); n != 1 {
+		t.Fatalf("first refusal: %d, want 1", n)
+	}
+	if got, want := l.last.Load(), int64(now.Sub(l.base))+1; got != want {
+		t.Fatalf("last %d, want %d (now.Sub(base)+1)", got, want)
+	}
+	if n := l.note(time.Now()); n != 0 {
+		t.Fatalf("second refusal at once: %d, want 0", n)
+	}
+	// Moving base back by the interval stands for the interval passing.
+	l.base = l.base.Add(-refusalInterval)
+	if n := l.note(time.Now()); n != 2 {
+		t.Fatalf("after the interval: %d, want 2", n)
 	}
 }
 
@@ -140,7 +197,7 @@ func TestRefusalLogConcurrent(t *testing.T) {
 	// Every refusal moves the clock on by 1 ms, so lines fall due all the
 	// time and goroutines compete for them.
 	now := func() time.Time { return start.Add(time.Duration(ticks.Add(1)) * time.Millisecond) }
-	var l refusalLog
+	l := refusalLog{base: start}
 	var reported, lines atomic.Int64
 	var wg sync.WaitGroup
 	for range workers {

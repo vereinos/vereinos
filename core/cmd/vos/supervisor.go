@@ -192,6 +192,9 @@ func (c *cli) supervisorList(args []string) error {
 			fmt.Fprintf(tw, "%s\t%s\t%s\n", printable(m.ID), printable(orDash(m.Version)), printable(orDash(m.State)))
 		}
 		err = tw.Flush()
+		if err == nil && len(a.modules) == 0 {
+			fmt.Fprintln(c.stderr, "vos-supervisor: no modules installed.")
+		}
 	}
 	c.supervisorHint(a.Supervisor)
 	return err
@@ -206,7 +209,7 @@ func (c *cli) supervisorStatus(args []string) error {
 	}
 	id := pos[0]
 	if !manifest.ValidID(id) {
-		return usagef("status: %q is no module ID", printable(id))
+		return usagef("status: %q is not a module ID", printable(id))
 	}
 	a, err := c.readModules(*flagURL)
 	if err != nil {
@@ -276,7 +279,7 @@ func (c *cli) supervisorBackups(args []string) error {
 	path := moduleBackupsPath
 	if len(pos) == 1 {
 		if !manifest.ValidID(pos[0]) {
-			return usagef("backup list: %q is no module ID", printable(pos[0]))
+			return usagef("backup list: %q is not a module ID", printable(pos[0]))
 		}
 		path += "?" + url.Values{"module": {pos[0]}}.Encode()
 	}

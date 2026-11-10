@@ -229,6 +229,8 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 			streamCount:  p.streams,
 			requestSlots: p.requests,
 		}
+		base := p.now()
+		m.activeRefusals.base, m.streamRefusals.base = base, base
 		scheme := p.scheme
 		m.proxy = &httputil.ReverseProxy{
 			Rewrite:        func(pr *httputil.ProxyRequest) { rewrite(pr, up, scheme) },

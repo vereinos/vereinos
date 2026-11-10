@@ -370,7 +370,7 @@ func (s *session) goPump(f func()) {
 // first) and is logged; the next one runs after Limits.Check.
 func (s *session) check() string {
 	m := s.m
-	ctx, cancel := context.WithTimeout(context.Background(), m.limits.Check)
+	ctx, cancel := context.WithTimeout(context.Background(), m.limits.CheckTimeout)
 	defer cancel()
 	switch err := m.opts.Sessions.CheckSession(ctx, s.account, s.parent); {
 	case errors.Is(err, auth.ErrAccountLocked):
