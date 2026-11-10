@@ -1,6 +1,6 @@
 {
   "id": "imkerei",
-  "version": "2026.11.1",
+  "version": "2026.11.2",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
@@ -41,6 +41,34 @@
         { "key": "held", "name": { "de": "Aufbewahrt", "en": "Held" } }
       ],
       "preselected": ["entry_type", "date", "product", "quantity", "unit", "lot_number", "apiary", "hive"]
+    }],
+    "tools": [{
+      "name": "list_apiaries",
+      "title": { "de": "Stände auflisten", "en": "List apiaries" },
+      "description": {
+        "de": "Die Bienenstände, die das Konto in der Imkerei sieht: eigene und mit ihm geteilte. Je Stand Kennung, Name, Rolle des Kontos (OWNER, EDITOR oder VIEWER), ob der Stand geteilt ist, und die Zahl der Völker (archivierte eingeschlossen). Ohne Ort, Koordinaten, Halterin oder Halter und Einstellungen. Höchstens 100 Stände; truncated ist true, wenn es mehr gibt.",
+        "en": "The apiaries the account sees in beekeeping: its own and those shared with it. For each apiary its identifier, name, the role of the account (OWNER, EDITOR or VIEWER), whether it is shared, and the number of hives (archived ones included). Without place, coordinates, keeper and settings. At most 100 apiaries; truncated is true if there are more."
+      },
+      "right": "imkerei.staende.lesen",
+      "personal": false,
+      "input": { "type": "object", "additionalProperties": false, "properties": {} }
+    }, {
+      "name": "list_hives",
+      "title": { "de": "Völker auflisten", "en": "List hives" },
+      "description": {
+        "de": "Die Bienenvölker auf den Ständen, die das Konto sieht, nach Stand und Name. Je Volk Kennung, Name, Kennung und Name des Stands, Status, Tag der letzten abgeschlossenen Durchsicht (JJJJ-MM-TT) sowie Stärke und Gesamtbewertung dieser Durchsicht (null ohne Durchsicht). Ohne status ohne archivierte Völker. apiary_id grenzt auf einen Stand ein (Kennung aus der Liste der Stände). Ohne Notizen, Position und Zargen. Höchstens 100 Völker; truncated ist true, wenn es mehr gibt.",
+        "en": "The hives on the apiaries the account sees, by apiary and name. For each hive its identifier, name, identifier and name of the apiary, status, day of the last completed inspection (YYYY-MM-DD) and the strength and overall score of that inspection (null without one). Without status, archived hives are left out. apiary_id narrows the list to one apiary (identifier from the list of apiaries). Without notes, position and boxes. At most 100 hives; truncated is true if there are more."
+      },
+      "right": "imkerei.staende.lesen",
+      "personal": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "apiary_id": { "type": "string", "description": "Identifier of an apiary; only hives of this apiary.", "maxLength": 64 },
+          "status": { "type": "string", "description": "Only hives with this status; without it, all but ARCHIVED.", "maxLength": 20, "enum": ["ACTIVE", "INACTIVE", "DEAD", "SOLD", "UNKNOWN", "ARCHIVED"] }
+        }
+      }
     }]
   },
   "database": "sqlite",

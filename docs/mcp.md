@@ -2,7 +2,7 @@
 
 Der Kern ist ein **MCP-Server** ([Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28)). Eine KI-Anwendung (Claude, ChatGPT, eine IDE) verbindet sich per OAuth mit dem Konto einer Person, die Person stimmt einmal zu, und die Anwendung kann danach **lesende Werkzeuge** des Kerns und der aktiven Module aufrufen – mit den Rechten des Kontos, nie mit mehr. Jeder Aufruf wird live gegen die Rechte geprüft, landet im Prüfprotokoll und lässt sich jederzeit widerrufen.
 
-Stand: Teil 29b – Kern-Werkzeuge (29a) und lesende Werkzeuge der Module (`provides.tools`). Weitere Kern-Werkzeuge folgen mit 29c, die ersten Werkzeuge der Imkerei mit 29b-ii.
+Stand: Teil 29b-ii – Kern-Werkzeuge (29a), lesende Werkzeuge der Module (`provides.tools`, 29b) und die ersten Werkzeuge der Imkerei (29b-ii). Weitere Kern-Werkzeuge folgen mit 29c.
 
 ## Einrichtung im Client
 
@@ -41,6 +41,13 @@ Ein Modul meldet lesende Werkzeuge im Manifest unter `provides.tools` an (1–10
 4. `GET /vos/mcp-tool/{name}?subject=…&input=…` beim Modul mit Aufruf-Token (`modcall`) und dem paarweisen Subject des Kontos für dieses Modul, höchstens 8 Sekunden (innerhalb der 10 Sekunden von `/mcp`).
 5. Der Kern prüft die Antwort (`vosconform.ValidateMCPTool`: Vertrag, `module`, `tool`, Objekt, höchstens 64 KiB). Das Ergebnis geht als `structuredContent` und als JSON-Text in `content` an die Anwendung; `is_error` des Moduls wird `isError` mit der Meldung (Prüfprotokoll `ok`, der Aufruf selbst hat ja geklappt).
 6. Modul nicht erreichbar, zu langsam, Antwort ungültig oder zu groß ⇒ nur „module unavailable“, Prüfprotokoll `error`; der Grund (`unreachable`, `too_large`, `status`, `invalid`, `inactive`) steht im Log des Kerns, ohne Subject, Eingabe oder Ergebnis.
+
+**Werkzeuge der Imkerei** (Details im [README des Moduls](../modules/imkerei/README.md#ki-anwendungen-mcp)):
+
+| Werkzeug | Liefert | Recht neben `core.mcp.use` |
+| --- | --- | --- |
+| `imkerei__list_apiaries` | eigene und geteilte Stände: Name, Rolle, geteilt, Zahl der Völker; ohne Ort und Halterin oder Halter | `imkerei.staende.lesen` |
+| `imkerei__list_hives` | Völker, optional je Stand (`apiary_id`) oder Status: Name, Stand, Status, Tag, Stärke und Bewertung der letzten Durchsicht; ohne Notizen | `imkerei.staende.lesen` |
 
 **Drei Ebenen** schützen die Daten: Der Kern prüft `core.mcp.use` und das Werkzeugrecht bei jedem Aufruf, er prüft die Eingabe vor dem Modulaufruf, und das Modul begrenzt per paarweisem Subject auf die Sicht des Kontos. Module erfahren nicht, dass es ein MCP-Aufruf ist, und sehen weder Token noch Client.
 

@@ -545,9 +545,19 @@ func TestVosRecordsV2(t *testing.T) {
 	transfers := map[string]string{"map-tiles": "IMKEREI_MAP_TILES", "geocoder": "IMKEREI_GEOCODER"}
 	// Records whose recipients say "Nobody" name no category either.
 	nobody := map[string]bool{"inspection_deletions": true, "sessions": true}
+	// The tools of the MCP gateway pass extracts of these to an AI
+	// application the person connects, without a transfer of the club.
+	ai := map[string]bool{"apiaries": true, "hives": true, "inspections": true, "inspection_observations": true}
 	for _, rec := range out.Records {
 		if nobody[rec.ID] && (rec.Categories == nil || len(rec.Categories) != 0) {
 			t.Errorf("record %s: categories %v, want []", rec.ID, rec.Categories)
+		}
+		if ai[rec.ID] {
+			delete(ai, rec.ID)
+			if !slices.Equal(rec.Categories, []string{"internal", "third_party"}) || len(rec.Transfers) != 0 {
+				t.Errorf("record %s: categories %v, transfers %+v", rec.ID, rec.Categories, rec.Transfers)
+			}
+			continue
 		}
 		setting, ok := transfers[rec.ID]
 		if !ok {
@@ -573,6 +583,9 @@ func TestVosRecordsV2(t *testing.T) {
 	}
 	if len(transfers) != 0 {
 		t.Errorf("records missing: %v", transfers)
+	}
+	if len(ai) != 0 {
+		t.Errorf("records missing: %v", ai)
 	}
 }
 

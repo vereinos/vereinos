@@ -177,6 +177,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Export #28 c-iii – 7317694 – Nutzerdaten (Bestandsbuch inkl. gesperrter Einträge, Lieferant/angewendet von), Zugang (Export-Assistent per Modulrecht, wizardAccess statt WizardRights)
 - [ ] Web-Terminal 21e – d13bbe0 – Zugang und Deployment (Bestätigung je Aktion, neue Modul-Endpunkte start/stop/backups mit core.modules.manage, serve-Aufträge start/stop/backup, Prüfprotokoll via web/terminal)
 - [ ] e617b7aP 29b – e617b7a – Zugang und Nutzerdaten (Modul-Werkzeuge über provides.tools und vos-mcp-tool.v1, personal-Werkzeuge an KI-Anbieter, neue Werkzeuge ohne neue Zustimmung), jsonschema-go direkt
+- [ ] a7e5d06P 29b-ii – a7e5d06 – Nutzerdaten (Imkerei-Stände/Völker an KI-Anwendungen, /vos/records-Empfänger)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -304,7 +305,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Backup: harmloser Gegentest – Modul-Archiv mit `RESET ROLE` und einer Superuser-Abfrage (z. B. `CREATE ROLE`) muss mit Exit 1 scheitern, Daten unverändert, `<name>_restore` gelöscht; dazu Test der Wiederholung bei fehlender Postfach-PDF (Befunde niedrig aus supervisor-backup-edc6)
 - [x] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod` (#18) (job stand-datei-6943)
 - [x] Kleinkram Stand-Datei: Usage-Zeile core/cmd/vos/main.go:65 umbrechen (105 Zeichen); 403-Meldung könnte nötige Rechte nennen (job sammeljob-kern-folgen-171f)
-- [ ] Kern: Später aus sammeljob-kern-folgen-171f – Drosselung der Ingress-Warnungen mit monotoner Uhr (Rücksprung der Systemuhr unterdrückt Warnungen); 403-Antworten des Kerns nennen das fehlende Recht (dann CLI allgemein statt je Befehl)
+- [~] Kern: Später aus sammeljob-kern-folgen-171f – Drosselung der Ingress-Warnungen mit monotoner Uhr (Rücksprung der Systemuhr unterdrückt Warnungen); 403-Antworten des Kerns nennen das fehlende Recht (dann CLI allgemein statt je Befehl) (job sammeljob-kern-2-cb32)
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)
 - [x] Betrieb: Updates von Kern und Modulen mit signierten Images (#20) (job signierte-updates-aa56)
 - [ ] Release (Mensch): Digests der veröffentlichten Modul-Images in packaging/module-images.json eintragen – bis dahin endet jede Katalog-Installation ohne --no-pull mit not_pinned
@@ -316,7 +317,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Web-Terminal Teil 21c (#21): Oberfläche unter /verwaltung mit @xterm/xterm (MIT, nur auf der Terminal-Seite geladen), CSP prüfen (xterm fügt evtl. <style> ein), browsercheck (job web-terminal-ui-1a91)
 - [ ] Web-Terminal: Später aus web-terminal-ui-1a91 – TestTerminalWiring schwankt unter Last (401 statt 200/403): Ursache suchen, eigenes Limits.CheckTimeout statt Intervall als Timeout; Übernahme einer zweiten Sitzung; CLI vos terminal; Hilfeseite zum Terminal; Style-Shim entfernen, sobald xterm konstruierte Stylesheets nutzt; Web-Links-Addon nur mit demselben Link-Handler
 - [x] Web-Terminal Teil 21d (#21): lesende Supervisor-Befehle im Terminal über den Kern – list, status, backup list (backup create, start, stop folgen in 21e) (Entscheidung 2026-11-10); vos-supervisor im Container als Symlink auf vos; aus web-terminal-048c: Doku docs/supervisor.md zur zweiten UID genauer (UID 0 unter rootless = Supervisor-Benutzer), spec-Fassung AK 3 nachziehen; bestehender Fehler TestIntegrationBackupSQLite mit lokalem Go/Docker (liest Pfad aus geänderter Ausgabezeile) (job web-terminal-supervisor-c68b)
-- [ ] Kleinkram aus web-terminal-supervisor-c68b: CLI-Text „is no module ID“ → „is not a module ID“; docs/cli.md nennt den stderr-Hinweis auch bei status; Hinweis bei leerer list-Tabelle
+- [~] Kleinkram aus web-terminal-supervisor-c68b: CLI-Text „is no module ID“ → „is not a module ID“; docs/cli.md nennt den stderr-Hinweis auch bei status; Hinweis bei leerer list-Tabelle (job sammeljob-kern-2-cb32)
 - [x] Web-Terminal Teil 21e (#21): ändernde Supervisor-Befehle start, stop, backup create im Terminal (Entscheidung 2026-11-10) mit Bestätigung je Aktion im Browser neben dem Terminal (Empfehlung aus web-terminal-supervisor-c68b: offene Bestätigung im Kern, 2 min, Dialog über den WebSocket, POST /api/v1/terminal/confirmations/{id} nur aus der öffnenden Browser-Sitzung mit frischer Bestätigung; Terminal-Token wird nie frisch); neue Auftragsarten start/stop/backup in serve /v1/jobs (job web-terminal-aktionen-1931)
 - [ ] Web-Terminal: Später aus web-terminal-aktionen-1931 – Knöpfe start/stop/Backup in der Modulübersicht (Browser-Weg der Endpunkte existiert); aria-live der Dialog- und Terminalmeldungen zusammenführen
 - [x] Installation: Debian-Paket und Installationsskript für Debian 13, Test- und Produktionsinstanz; Release-Build baut vorher die Oberfläche (pnpm build), sonst enthält das Binary nur die Hinweisseite; erstes Release erst nach #36 (TOTP und Wiederherstellung) (#22) (job debian-paket-ad94)
@@ -375,7 +376,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Export-Assistent: Später aus export-bestandsbuch-b4fd – Filter year im Vertrag; Verwaltungslink in der Kern-Topbar der Module für Konten nur mit Modulrecht; browsercheck --core mit echtem Imkerei-Container (Download im Browser); Hinweistext für Modularten beim Bestandsbuch genauer; en-Text admin.home.export „lists from modules“; MedicineExport sortiert je Seite das ganze Buch neu
 - [x] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29) (job mcp-gateway-b5e0)
 - [x] MCP-Gateway Teil 29b (#29): Werkzeuge der Module über provides.tools im Manifest (Aufruf über modcall mit paarweisem Subject, Recht je Werkzeug, Prüfprotokoll ohne Inhalte); 29c weitere Kern-Werkzeuge; aus mcp-gateway-b5e0: Flut von vielen Adressen kann 401-Erkennung neuer Clients und Code-Tausch verzögern; DB-Fehler in verifyToken zählt in den Eimer ohne Token (job mcp-modul-werkzeuge-d4b3)
-- [ ] MCP-Gateway Teil 29b-ii (#29): erste Imkerei-Werkzeuge (z. B. eigene Völker zählen/auflisten; Notizen = personal); 29c weitere Kern-Werkzeuge; Ratenbegrenzungs-Folgen aus mcp-gateway-b5e0
+- [x] MCP-Gateway Teil 29b-ii (#29): erste Imkerei-Werkzeuge (z. B. eigene Völker zählen/auflisten; Notizen = personal); 29c weitere Kern-Werkzeuge; Ratenbegrenzungs-Folgen aus mcp-gateway-b5e0 (job mcp-imkerei-7fb4)
+- [ ] MCP: Später aus mcp-imkerei-7fb4 – hive_summary (letzte Durchsicht/Bewertung je Volk) als drittes Imkerei-Werkzeug; 29c weitere Kern-Werkzeuge
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)
 
 ## Modul Imkerei (aus Stockkarte)
