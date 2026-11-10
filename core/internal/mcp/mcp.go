@@ -20,6 +20,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -278,19 +279,45 @@ func (s *Service) activeAccount(ctx context.Context, id string) (Account, bool, 
 }
 
 // clientHost is the host of a client ID URL as the consent page and the
-// audit log show it: only after checkClientID, in lower case, at most 64
-// characters (audit target IDs).
+// list of connections show it: only after checkClientID, in lower case and
+// in full. A shortened host could hide the registrable domain at its end
+// (claude.ai.<long label>.attacker.example).
 func clientHost(clientID string) string {
 	u, err := checkClientID(clientID, "")
 	if err != nil {
 		return "unknown"
 	}
-	h := strings.ToLower(u.Hostname())
-	if len(h) > 64 {
-		h = h[:64]
+	return strings.ToLower(u.Hostname())
+}
+
+// auditHost is clientHost as an audit target ID (at most 64 characters).
+// A longer host loses its start, so the domain at the end stays.
+func auditHost(clientID string) string {
+	h := clientHost(clientID)
+	if len(h) > maxAuditID {
+		h = "\u2026" + h[len(h)-(maxAuditID-1):]
 	}
 	return h
 }
+
+const maxAuditID = 64
+
+// wellFormedSecret reports whether s can be a token of oidc.NewSecret (32
+// bytes as base64url). Anything else is invalid without a database query.
+func wellFormedSecret(s string) bool {
+	if len(s) != secretLen {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+var secretLen = base64.RawURLEncoding.EncodedLen(32)
 
 // newID returns 16 random bytes as hex: IDs of requests and connections.
 func newID() string {

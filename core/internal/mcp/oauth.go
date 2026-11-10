@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -229,7 +230,11 @@ type tokenResponse struct {
 func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Pragma", "no-cache")
 	form, ok := oidc.ReadForm(w, r)
-	if !s.limitToken(w, r, form) {
+	var rt *refreshRow
+	if form["grant_type"] == "refresh_token" && form["refresh_token"] != "" {
+		rt = s.lookupRefresh(r.Context(), form["refresh_token"])
+	}
+	if !s.limitToken(w, r, rt) {
 		return
 	}
 	if !ok {
@@ -252,7 +257,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 	case "authorization_code":
 		s.redeemCode(w, r, form)
 	case "refresh_token":
-		s.refresh(w, r, form)
+		s.refresh(w, r, form, rt)
 	default:
 		writeJSON(w, http.StatusBadRequest, oauthError{Error: "unsupported_grant_type"})
 	}
@@ -263,12 +268,10 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 // flood from other addresses could block the refreshes of all clients
 // until their access tokens run out. It answers 429 and reports false
 // when the request may not proceed.
-func (s *Service) limitToken(w http.ResponseWriter, r *http.Request, form map[string]string) bool {
+func (s *Service) limitToken(w http.ResponseWriter, r *http.Request, rt *refreshRow) bool {
 	l, key := s.oauth, addrKey(clientaddr.From(r))
-	if form["grant_type"] == "refresh_token" && form["refresh_token"] != "" {
-		if grantID := s.liveRefresh(r.Context(), form["refresh_token"]); grantID != "" {
-			l, key = s.refreshes, grantID
-		}
+	if rt.live(s.now()) {
+		l, key = s.refreshes, rt.grantID
 	}
 	ok, wait := l.allow(key)
 	if !ok {
@@ -277,20 +280,35 @@ func (s *Service) limitToken(w http.ResponseWriter, r *http.Request, form map[st
 	return ok
 }
 
-// liveRefresh returns the connection of a refresh token that is neither
-// replaced nor expired, or "" (also on a database error: then the address
-// limit applies and refresh reports the error).
-func (s *Service) liveRefresh(ctx context.Context, token string) string {
-	var grantID, expiresRaw string
-	err := s.db.QueryRowContext(ctx, `SELECT grant_id, expires_at FROM mcp_tokens
-		WHERE token_hash = ? AND kind = 'refresh' AND replaced_at IS NULL`, oidc.HashSecret(token)).Scan(&grantID, &expiresRaw)
-	if err != nil {
-		return ""
+// refreshRow is a refresh token as the token endpoint looks it up once,
+// for the rate limit and for the refresh itself.
+type refreshRow struct {
+	hash                                               []byte
+	grantID, clientID, accountID, expiresRaw, resource string
+	replaced                                           sql.NullString
+	err                                                error // sql.ErrNoRows: unknown or malformed
+}
+
+func (s *Service) lookupRefresh(ctx context.Context, token string) *refreshRow {
+	rt := &refreshRow{err: sql.ErrNoRows}
+	if !wellFormedSecret(token) {
+		return rt
 	}
-	if expires, err := parseTime(expiresRaw); err != nil || !s.now().Before(expires) {
-		return ""
+	rt.hash = oidc.HashSecret(token)
+	rt.err = s.db.QueryRowContext(ctx, `SELECT t.grant_id, g.client_id, g.account_id, t.expires_at, t.replaced_at, t.resource
+		FROM mcp_tokens t JOIN mcp_grants g ON g.id = t.grant_id WHERE t.token_hash = ? AND t.kind = 'refresh'`, rt.hash).
+		Scan(&rt.grantID, &rt.clientID, &rt.accountID, &rt.expiresRaw, &rt.replaced, &rt.resource)
+	return rt
+}
+
+// live reports a refresh token that is neither replaced nor expired; a
+// database error counts as not live, so the address limit applies.
+func (rt *refreshRow) live(now time.Time) bool {
+	if rt == nil || rt.err != nil || rt.replaced.Valid {
+		return false
 	}
-	return grantID
+	expires, err := parseTime(rt.expiresRaw)
+	return err == nil && now.Before(expires)
 }
 
 // redeemCode exchanges a code. The code is deleted when it is looked up,
@@ -340,52 +358,46 @@ func (s *Service) redeemCode(w http.ResponseWriter, r *http.Request, form map[st
 // refresh exchanges a refresh token for new tokens. The old one is marked
 // replaced; presenting it again ends the whole connection (OAuth 2.1
 // §4.3.1), since either the client or a thief holds a copy.
-func (s *Service) refresh(w http.ResponseWriter, r *http.Request, form map[string]string) {
+func (s *Service) refresh(w http.ResponseWriter, r *http.Request, form map[string]string, rt *refreshRow) {
 	ctx := r.Context()
 	invalidGrant := func() { writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_grant"}) }
-	if form["refresh_token"] == "" {
+	if rt == nil {
 		writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_request"})
 		return
 	}
-	hash := oidc.HashSecret(form["refresh_token"])
-	var grantID, clientID, accountID, expiresRaw, resource string
-	var replaced sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT t.grant_id, g.client_id, g.account_id, t.expires_at, t.replaced_at, t.resource
-		FROM mcp_tokens t JOIN mcp_grants g ON g.id = t.grant_id WHERE t.token_hash = ? AND t.kind = 'refresh'`, hash).
-		Scan(&grantID, &clientID, &accountID, &expiresRaw, &replaced, &resource)
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(rt.err, sql.ErrNoRows) {
 		invalidGrant()
 		return
 	}
-	if err != nil {
-		s.serverError(w, r, "refresh", err)
+	if rt.err != nil {
+		s.serverError(w, r, "refresh", rt.err)
 		return
 	}
-	if clientID != form["client_id"] {
+	if rt.clientID != form["client_id"] {
 		invalidGrant()
 		return
 	}
-	if replaced.Valid {
-		if err := s.disconnect(ctx, grantID, "refresh_reuse"); err != nil {
+	if rt.replaced.Valid {
+		if err := s.disconnect(ctx, rt.grantID, "refresh_reuse"); err != nil {
 			s.serverError(w, r, "refresh reuse", err)
 			return
 		}
 		invalidGrant()
 		return
 	}
-	expires, err := parseTime(expiresRaw)
-	if err != nil || !s.now().Before(expires) || resource != s.resource {
+	expires, err := parseTime(rt.expiresRaw)
+	if err != nil || !s.now().Before(expires) || rt.resource != s.resource {
 		invalidGrant()
 		return
 	}
-	if _, active, err := s.activeAccount(ctx, accountID); err != nil {
+	if _, active, err := s.activeAccount(ctx, rt.accountID); err != nil {
 		s.serverError(w, r, "account", err)
 		return
 	} else if !active {
 		invalidGrant()
 		return
 	}
-	s.issue(w, r, grantID, hash)
+	s.issue(w, r, rt.grantID, rt.hash)
 }
 
 // issue stores a new access and refresh token for grantID, marks the
@@ -492,7 +504,7 @@ func (s *Service) disconnect(ctx context.Context, grantID, reason string) error 
 		_, err = s.log.AppendTx(ctx, tx, audit.Entry{
 			Actor:   audit.Actor{Type: audit.ActorUser, ID: accountID},
 			Action:  ActionDisconnect,
-			Target:  audit.Target{Type: TargetClient, ID: clientHost(clientID)},
+			Target:  audit.Target{Type: TargetClient, ID: auditHost(clientID)},
 			Details: map[string]string{"reason": reason},
 		})
 		return err

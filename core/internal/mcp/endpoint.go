@@ -90,9 +90,13 @@ func (s *Service) checkedToken(ctx context.Context, token string, r *http.Reques
 
 // verifyToken accepts only access tokens of the gateway for this
 // resource. Session cookies, CLI tokens and the tokens of the module OIDC
-// are unknown here. A database error is logged; the SDK writes the error
-// text into the answer, so it carries no cause.
+// are unknown here, and a token not shaped like one is refused without a
+// query. A database error is logged; the SDK writes the error text into
+// the answer, so it carries no cause.
 func (s *Service) verifyToken(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	if !wellFormedSecret(token) {
+		return nil, auth.ErrInvalidToken
+	}
 	var grantID, expiresRaw, resource, accountID string
 	err := s.db.QueryRowContext(ctx, `SELECT t.grant_id, t.expires_at, t.resource, g.account_id
 		FROM mcp_tokens t JOIN mcp_grants g ON g.id = t.grant_id WHERE t.token_hash = ? AND t.kind = 'access'`,

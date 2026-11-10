@@ -130,7 +130,8 @@ func publicAddr(a netip.Addr) bool {
 // consent page shows it as the proof of who asks, and a Unicode host could
 // imitate another one (IDN homograph, a Cyrillic "а" for a Latin "a").
 // Punycode (xn--) is ASCII and stays allowed; it looks nothing like the
-// name it encodes.
+// name it encodes. The host must also fit DNS (at most 253 bytes, labels
+// of at most 63), so the consent page can show it in full.
 func checkClientID(raw, port string) (*url.URL, error) {
 	if raw == "" || len(raw) > maxClientIDLen {
 		return nil, fmt.Errorf("%w: client_id length", errClient)
@@ -149,17 +150,31 @@ func checkClientID(raw, port string) (*url.URL, error) {
 		return nil, fmt.Errorf("%w: client_id port", errClient)
 	case !asciiHost(u.Hostname()):
 		return nil, fmt.Errorf("%w: client_id host not ASCII", errClient)
+	case !dnsLength(u.Hostname()):
+		return nil, fmt.Errorf("%w: client_id host too long", errClient)
 	}
 	return u, nil
 }
 
 func asciiHost(h string) bool {
 	for i := range len(h) {
-		if h[i] >= utf8.RuneSelf || h[i] <= ' ' {
+		if h[i] <= ' ' || h[i] >= 0x7f {
 			return false
 		}
 	}
 	return h != ""
+}
+
+func dnsLength(h string) bool {
+	if len(h) > 253 {
+		return false
+	}
+	for label := range strings.SplitSeq(h, ".") {
+		if len(label) > 63 {
+			return false
+		}
+	}
+	return true
 }
 
 // document is what the gateway reads of a metadata document.

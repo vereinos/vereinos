@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -143,6 +144,8 @@ type env struct {
 	docMu   sync.Mutex
 	h       http.Handler
 	address int
+	// id replaces the client ID of the test server (see useHost).
+	id string
 }
 
 // newEnv returns a gateway with accA and accB, accA holding core.mcp.use
@@ -216,7 +219,27 @@ func (e *env) setDoc(doc func() any) {
 	e.doc = doc
 }
 
-func (e *env) clientID() string { return e.cimd.URL + "/client.json" }
+func (e *env) clientID() string {
+	if e.id != "" {
+		return e.id
+	}
+	return e.cimd.URL + "/client.json"
+}
+
+// useHost makes the client ID https://host/client.json and sends every
+// fetch to the test server, whose certificate is not for host.
+func (e *env) useHost(host string) {
+	e.id = "https://" + host + "/client.json"
+	tr := e.cimd.Client().Transport.(*http.Transport).Clone()
+	tr.TLSClientConfig.InsecureSkipVerify = true
+	addr := e.cimd.Listener.Addr().String()
+	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	f := testFetcher(e.cimd)
+	f.client.Transport = tr
+	e.s.fetch = f
+}
 
 // do serves a request; account "" sends no session.
 func (e *env) do(method, target, account string, body string, mods ...func(*http.Request)) *httptest.ResponseRecorder {

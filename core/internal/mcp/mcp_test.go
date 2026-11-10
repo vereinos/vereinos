@@ -14,7 +14,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -838,9 +840,11 @@ func TestOAuthRateLimit(t *testing.T) {
 	}
 }
 
-// The consent page and the audit log show the checked host in lower case;
-// a host that is not ASCII never gets that far.
+// The consent page and the list of connections show the checked host in
+// lower case and in full; a host that is not ASCII or longer than DNS
+// allows never gets that far.
 func TestClientHost(t *testing.T) {
+	long := "claude.ai." + strings.Repeat("a", 63) + ".attacker.example"
 	tests := []struct{ clientID, want string }{
 		{"https://claude.ai/cimd", "claude.ai"},
 		{"https://Claude.AI/cimd", "claude.ai"},
@@ -848,13 +852,88 @@ func TestClientHost(t *testing.T) {
 		{"https://cl\u0430ude.ai/cimd", "unknown"},
 		{"https://cl%D0%B0ude.ai/cimd", "unknown"},
 		{"https://m\u00fcnchen.example/cimd", "unknown"},
+		{"https://cl%7Fude.ai/cimd", "unknown"},
+		{"https://cl%01ude.ai/cimd", "unknown"},
 		{"http://claude.ai/cimd", "unknown"},
-		{"https://" + strings.Repeat("a", 70) + ".example/cimd", strings.Repeat("a", 64)},
+		{"https://" + long + "/cimd", long},
+		{"https://" + strings.Repeat("a", 63) + ".example/cimd", strings.Repeat("a", 63) + ".example"},
+		{"https://" + strings.Repeat("a", 64) + ".example/cimd", "unknown"},
+		{"https://" + host253 + "/cimd", host253},
+		{"https://a" + host253 + "/cimd", "unknown"},
 	}
 	for _, tt := range tests {
 		if got := clientHost(tt.clientID); got != tt.want {
 			t.Errorf("clientHost(%q) = %q, want %q", tt.clientID, got, tt.want)
 		}
+	}
+}
+
+// host253 is a host of the DNS maximum of 253 bytes.
+var host253 = strings.Repeat(strings.Repeat("a", 62)+".", 4)[:249] + ".com"
+
+// The audit log keeps at most 64 characters of a host: the end, where the
+// registrable domain is.
+func TestAuditHost(t *testing.T) {
+	long := "https://claude.ai." + strings.Repeat("a", 63) + ".attacker.example/cimd"
+	got := auditHost(long)
+	if utf8.RuneCountInString(got) != 64 || !strings.HasPrefix(got, "\u2026") || !strings.HasSuffix(got, "a.attacker.example") {
+		t.Fatalf("auditHost = %q", got)
+	}
+	if got := auditHost("https://Claude.AI/cimd"); got != "claude.ai" {
+		t.Fatalf("short host = %q", got)
+	}
+}
+
+// A long host that starts like a known one appears in full on the consent
+// page and in the list of connections, so the real domain at its end is
+// visible; the audit entry ends with it too.
+func TestLongHostShownInFull(t *testing.T) {
+	e := newEnv(t)
+	host := "claude.ai." + strings.Repeat("x", 63) + ".attacker.example"
+	e.useHost(host)
+	id := e.requestID(accA)
+	var req requestJSON
+	if rec := e.do("GET", RequestsPrefix+"/"+id, accA, ""); json.Unmarshal(rec.Body.Bytes(), &req) != nil || req.Client.Host != host {
+		t.Fatalf("consent page host: %d %s", rec.Code, rec.Body)
+	}
+	e.redeem(e.approve(accA, id))
+	var list struct{ Connections []Connection }
+	if rec := e.do("GET", ConnectionsPrefix, accA, ""); json.Unmarshal(rec.Body.Bytes(), &list) != nil || len(list.Connections) != 1 || list.Connections[0].ClientHost != host {
+		t.Fatalf("connections: %s", rec.Body)
+	}
+	found := false
+	for _, r := range e.entries() {
+		if r.Target.Type == TargetClient {
+			found = true
+			if !strings.HasSuffix(r.Target.ID, ".attacker.example") || utf8.RuneCountInString(r.Target.ID) > 64 {
+				t.Fatalf("audit target %q", r.Target.ID)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no audit entry for the client")
+	}
+}
+
+// Tokens not shaped like the ones the gateway issues are refused without
+// a database query: with the token table gone, the answer is still
+// "invalid", not a server error.
+func TestMalformedTokenNoQuery(t *testing.T) {
+	e := newEnv(t)
+	tr := e.connect(accA)
+	if _, err := e.s.db.Exec(`DROP TABLE mcp_tokens`); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"x", strings.Repeat("a", 42), strings.Repeat("a", 44), strings.Repeat("a", 42) + "=", strings.Repeat("a", 42) + "+", tr.AccessToken + "a"} {
+		if _, err := e.s.verifyToken(context.Background(), token, nil); !errors.Is(err, auth.ErrInvalidToken) {
+			t.Errorf("verifyToken(%q): %v", token, err)
+		}
+		if status, body := e.refresh(token); status != http.StatusBadRequest || body.Error != "invalid_grant" {
+			t.Errorf("refresh(%q): %d %+v", token, status, body)
+		}
+	}
+	if !wellFormedSecret(tr.AccessToken) || !wellFormedSecret(tr.RefreshToken) {
+		t.Fatal("issued tokens count as malformed")
 	}
 }
 

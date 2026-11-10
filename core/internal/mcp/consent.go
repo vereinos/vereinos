@@ -204,7 +204,7 @@ func (s *Service) recordConnect(ctx context.Context, tx *sql.Tx, accountID, clie
 	_, err := s.log.AppendTx(ctx, tx, audit.Entry{
 		Actor:   audit.Actor{Type: audit.ActorUser, ID: accountID},
 		Action:  ActionConnect,
-		Target:  audit.Target{Type: TargetClient, ID: clientHost(clientID)},
+		Target:  audit.Target{Type: TargetClient, ID: auditHost(clientID)},
 		Details: map[string]string{"outcome": outcome},
 	})
 	return err
