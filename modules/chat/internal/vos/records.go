@@ -186,7 +186,7 @@ func Records(retention int) RecordsDoc {
 				Recipients:    Text{De: "Niemand; nur das Modul entscheidet damit über Benachrichtigungen", En: "Nobody; only the module decides on notifications with it"},
 				Categories:    Text{De: "Anwesenheit: Zeitpunkt des letzten Lebenszeichens eines Geräts, nur im Arbeitsspeicher, höchstens 60 Sekunden", En: "Presence: time of the last sign of life of a device, in memory only, at most 60 seconds"},
 				RetentionDays: days(0),
-				Retention:     Text{De: "nie gespeichert; höchstens 60 Sekunden nach dem letzten Lebenszeichen, bei einer Löschung sofort verworfen", En: "never stored; at most 60 seconds after the last sign of life, dropped at once on an erasure"},
+				Retention:     Text{De: "nie gespeichert; höchstens 60 Sekunden nach dem letzten Lebenszeichen, bei einer Löschung sofort verworfen, danach nur die Kennung noch höchstens 60 Sekunden gegen verspätete Lebenszeichen", En: "never stored; at most 60 seconds after the last sign of life, dropped at once on an erasure, then only the subject for at most 60 seconds against late signs of life"},
 			},
 			{
 				ID: "sessions", Storage: "sessions", Subjects: users, LegalBasis: membership, Recipients: nobody,

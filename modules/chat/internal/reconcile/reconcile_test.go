@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -74,6 +75,7 @@ type env struct {
 	r    *Reconciler
 	srv  *httptest.Server
 	logs *bytes.Buffer
+	db   string // path of the database file
 }
 
 // newEnv has a fake core whose directory lists ada, bob, cem and dora and
@@ -124,7 +126,7 @@ func newEnv(t *testing.T, client ...*http.Client) *env {
 			t.Fatal(err)
 		}
 	}
-	return &env{t: t, ctx: ctx, st: st, hub: hub, core: core, clk: clk, rep: rep, srv: srv, logs: logs,
+	return &env{t: t, ctx: ctx, st: st, hub: hub, core: core, clk: clk, rep: rep, srv: srv, logs: logs, db: filepath.Join(data, store.FileName),
 		r: New(Options{Store: st, Hub: hub, Files: dir, People: people, Roles: held, Counter: rep, Now: clk.Now})}
 }
 
@@ -517,6 +519,39 @@ func TestMissingSignedOut(t *testing.T) {
 	}
 	if !strings.Contains(e.logs.String(), `"signed_out":1`) {
 		t.Errorf("log without count:\n%s", e.logs.String())
+	}
+	e.noPersonalData()
+}
+
+// TestSignOutRetried: if deleting the sessions fails, the subject stays
+// due and the next run signs it out, without waiting for two fetches again.
+func TestSignOutRetried(t *testing.T) {
+	e := newEnv(t)
+	e.core.SetMembers(fakecore.Member{Sub: ada, Name: "Ada"}, fakecore.Member{Sub: bob, Name: "Bob"}, fakecore.Member{Sub: cem, Name: "Cem"})
+	for i := range 2 {
+		if res := e.run(); res != (Result{}) {
+			t.Fatalf("run %d: %+v", i+1, res)
+		}
+	}
+	db, err := sql.Open("sqlite", e.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.Exec(`CREATE TRIGGER keep BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'kept'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.run(); res.SignedOut != 0 || !slices.Contains(e.signedIn(), dora) {
+		t.Fatalf("third run with failing delete: %+v, signed in %v", res, e.signedIn())
+	}
+	if _, err := db.Exec(`DROP TRIGGER keep`); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.run(); res != (Result{SignedOut: 1}) {
+		t.Fatalf("run after the failure: %+v", res)
+	}
+	if slices.Contains(e.signedIn(), dora) {
+		t.Fatal("dora still signed in")
 	}
 	e.noPersonalData()
 }

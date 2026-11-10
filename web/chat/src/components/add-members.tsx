@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useChat } from '@/lib/context';
-import { GroupMissing, infoErrorKey, leads } from './group-info';
+import { Announce, GroupMissing, infoErrorKey, leads } from './group-info';
 import { PeopleSearchField, usePeopleSearch } from './people';
 
 /**
@@ -93,10 +93,7 @@ export function AddMembers({ id }: { id: number }) {
             inputRef={search}
           />
         )}
-        {/* Always there, so screen readers hear the change; empty until something was added. */}
-        <p role="status" className="text-body-medium text-primary break-words" data-announce>
-          {announce}
-        </p>
+        <Announce text={announce} />
         {!lead ? (
           <p className="text-body-large">{t('addMembers.notLead')}</p>
         ) : state.people.status === 'loading' ? (

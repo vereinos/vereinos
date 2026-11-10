@@ -209,13 +209,22 @@ func (r *Reconciler) leaving(ctx context.Context, active map[string]bool, at tim
 		if active[s] || !due(r.gone, s, at) {
 			continue
 		}
+		var failed []error
 		for _, id := range subjects[s] {
-			errs = append(errs, r.leave(ctx, id, s, res))
+			if err := r.leave(ctx, id, s, res); err != nil {
+				failed = append(failed, err)
+			}
 		}
 		if sessions[s] {
-			errs = append(errs, r.signOut(ctx, s, res))
+			if err := r.signOut(ctx, s, res); err != nil {
+				failed = append(failed, err)
+			}
 		}
-		delete(r.gone, s)
+		// After a failure s stays due, so the next run tries again.
+		if len(failed) == 0 {
+			delete(r.gone, s)
+		}
+		errs = append(errs, failed...)
 	}
 	return errors.Join(errs...)
 }

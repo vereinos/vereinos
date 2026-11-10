@@ -458,10 +458,13 @@ describe('group info of a plain group', () => {
     );
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     expect(find(mock, 'PUT', '/api/v1/conversations/8/lead')).toBeUndefined();
+    expect(r.container.querySelector('[data-announce]')?.classList.contains('sr-only')).toBe(true);
     await click(button(dialog()!, 'Übergeben'));
     expect(body(find(mock, 'PUT', '/api/v1/conversations/8/lead')?.[1])).toEqual({ subject: 'sub-max' });
     expect(dialogOpen()).toBe(false);
     expect(announced(r.container)).toBe('Max leitet jetzt die Gruppe.');
+    // Seen as well as heard, like adding a member.
+    expect(r.container.querySelector('[data-announce]')?.classList.contains('sr-only')).toBe(false);
     expect(() => button(r.container, 'Bearbeiten')).toThrow();
     expect(menuButtons(r.container)).toEqual([]);
     expect(r.container.querySelector('a[data-add-members]')).toBeNull();
@@ -504,6 +507,8 @@ describe('/c/:id/info/neu', () => {
     expect(r.container.querySelector('[data-history-hint]')?.textContent).toBe('Neue Mitglieder sehen den ganzen Verlauf.');
     const people = () => [...r.container.querySelectorAll('[data-people] button')].map((b) => b.getAttribute('aria-label'));
     expect(people()).toEqual(['Anna hinzufügen']);
+    // Empty, the live region takes no room.
+    expect(r.container.querySelector('[data-announce]')?.classList.contains('sr-only')).toBe(true);
     await click(button(r.container, 'Anna hinzufügen'));
     expect(body(find(mock, 'POST', '/api/v1/conversations/8/members')?.[1])).toEqual({ subject: 'sub-anna' });
     const status = r.container.querySelector('[role="status"][data-announce]');

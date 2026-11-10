@@ -652,18 +652,53 @@ func TestPresence(t *testing.T) {
 	}
 }
 
-// TestPresenceSwept: a sign of life is kept no longer than Presence.
+// TestSeenAfterDisconnect: a sign of life noted just after Disconnect,
+// from a request that checked the session before, does not make the
+// subject present again; one after Presence does.
+func TestSeenAfterDisconnect(t *testing.T) {
+	t0 := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	c := &clock{now: t0}
+	h := NewHub(Options{Now: c.Now})
+	t.Cleanup(h.Close)
+	h.Seen("a")
+	h.Disconnect("a")
+	for _, after := range []time.Duration{0, 30 * time.Second, 60 * time.Second} {
+		c.set(t0.Add(after))
+		h.Seen("a")
+		if h.Present("a") || h.remembered() != 0 {
+			t.Fatalf("present %v after Disconnect", after)
+		}
+	}
+	h.Seen("b")
+	if !h.Present("b") {
+		t.Fatal("Disconnect of a blocks b")
+	}
+	c.set(t0.Add(60*time.Second + time.Millisecond))
+	h.Seen("a")
+	if !h.Present("a") {
+		t.Fatal("not present after Presence has passed")
+	}
+	h.Close()
+	h.Disconnect("c")
+	if h.disconnected() != 0 {
+		t.Fatal("Disconnect after Close kept")
+	}
+}
+
+// TestPresenceSwept: a sign of life and a disconnect are kept no longer
+// than Presence.
 func TestPresenceSwept(t *testing.T) {
 	h := NewHub(Options{Presence: 100 * time.Millisecond})
 	t.Cleanup(h.Close)
 	h.Seen("a")
+	h.Disconnect("c")
 	time.Sleep(50 * time.Millisecond)
 	h.Seen("b")
-	if !h.Present("a") || h.remembered() != 2 {
+	if !h.Present("a") || h.remembered() != 2 || h.disconnected() != 1 {
 		t.Fatal("signs of life not kept")
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for h.remembered() != 0 {
+	for h.remembered() != 0 || h.disconnected() != 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("signs of life not swept")
 		}

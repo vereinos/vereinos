@@ -121,7 +121,11 @@ type Hub struct {
 
 	// seen holds the last sign of life of a subject; sweep removes what
 	// is older than opts.Presence.
-	seen  map[string]time.Time
+	seen map[string]time.Time
+	// gone holds when a subject was disconnected: a sign of life checked
+	// before and noted after Disconnect must not make it present again.
+	// Kept for opts.Presence, longer than any request takes.
+	gone  map[string]time.Time
 	sweep *time.Timer
 }
 
@@ -161,7 +165,7 @@ func NewHub(opts Options) *Hub {
 	_, _ = rand.Read(b)
 	return &Hub{
 		opts: opts, boot: hex.EncodeToString(b), streams: map[string]map[*stream]struct{}{},
-		seen: map[string]time.Time{},
+		seen: map[string]time.Time{}, gone: map[string]time.Time{},
 	}
 }
 
@@ -187,31 +191,42 @@ func (h *Hub) see(subject string) {
 	if h.closed {
 		return
 	}
-	h.seen[subject] = h.opts.Now()
-	if h.sweep == nil {
+	now := h.opts.Now()
+	if at, ok := h.gone[subject]; ok && now.Sub(at) <= h.opts.Presence {
+		return
+	}
+	h.seen[subject] = now
+	h.schedule()
+}
+
+// schedule starts the sweep if none is due; h.mu must be held.
+func (h *Hub) schedule() {
+	if h.sweep == nil && !h.closed {
 		h.sweep = time.AfterFunc(h.opts.Presence+time.Millisecond, h.sweepSeen)
 	}
 }
 
-// sweepSeen forgets the signs of life older than opts.Presence and runs
-// again for the next one due.
+// sweepSeen forgets the signs of life and disconnects older than
+// opts.Presence and runs again for the next one due.
 func (h *Hub) sweepSeen() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sweep = nil
 	now := h.opts.Now()
 	var next time.Duration
-	for sub, at := range h.seen {
-		rest := h.opts.Presence - now.Sub(at)
-		if rest < 0 {
-			delete(h.seen, sub)
-			continue
-		}
-		if next == 0 || rest < next {
-			next = rest
+	for _, m := range []map[string]time.Time{h.seen, h.gone} {
+		for sub, at := range m {
+			rest := h.opts.Presence - now.Sub(at)
+			if rest < 0 {
+				delete(m, sub)
+				continue
+			}
+			if next == 0 || rest < next {
+				next = rest
+			}
 		}
 	}
-	if len(h.seen) > 0 && !h.closed {
+	if len(h.seen)+len(h.gone) > 0 && !h.closed {
 		h.sweep = time.AfterFunc(next+time.Millisecond, h.sweepSeen)
 	}
 }
@@ -314,7 +329,9 @@ func (h *Hub) drop(st *stream) {
 }
 
 // Disconnect ends all streams of subject, e.g. after its erasure, and
-// forgets that it was present.
+// forgets that it was present. Signs of life within the next
+// opts.Presence are ignored: they come from requests that checked the
+// session before it was deleted.
 func (h *Hub) Disconnect(subject string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -322,6 +339,10 @@ func (h *Hub) Disconnect(subject string) {
 		h.drop(st)
 	}
 	delete(h.seen, subject)
+	if !h.closed {
+		h.gone[subject] = h.opts.Now()
+		h.schedule()
+	}
 }
 
 // Close ends all streams and refuses new ones, for shutdown.
@@ -335,6 +356,7 @@ func (h *Hub) Close() {
 		}
 	}
 	clear(h.seen)
+	clear(h.gone)
 	if h.sweep != nil {
 		h.sweep.Stop()
 		h.sweep = nil
@@ -346,6 +368,13 @@ func (h *Hub) remembered() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.seen)
+}
+
+// disconnected returns how many recent disconnects the hub keeps (tests).
+func (h *Hub) disconnected() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.gone)
 }
 
 // open registers a stream for subject and returns what it must send first:

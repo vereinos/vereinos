@@ -42,6 +42,19 @@ export function leads(c: Conversation, me: string | undefined): boolean {
 }
 
 /**
+ * The visible confirmation of a done action, also a live region. It stays
+ * in the DOM so screen readers hear the change, but takes no room while
+ * empty.
+ */
+export function Announce({ text }: { text: string }) {
+  return (
+    <p role="status" className={text ? 'text-body-medium text-primary break-words' : 'sr-only'} data-announce>
+      {text}
+    </p>
+  );
+}
+
+/**
  * The group of a page under /c/:id/info: while the list loads, the
  * loading text; a conversation that is not there, "not found".
  */
@@ -178,9 +191,7 @@ export function GroupInfo({ id }: { id: number }) {
         </h2>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-        <p role="status" className="sr-only" data-announce>
-          {announce}
-        </p>
+        <Announce text={announce} />
         {error && (
           <p role="alert" className="text-error text-body-medium" data-group-info-error>
             {t(infoErrorKey(error))}
