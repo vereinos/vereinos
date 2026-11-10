@@ -286,7 +286,7 @@ describe('import wizard', () => {
     );
     expect(rows).toEqual([
       ['3', 'Eintritt', 'Kein gültiges Datum (2024-03-01 oder 01.03.2024)Max · Muster · 31.02.2024'],
-      ['5', 'ganze Zeile', 'Diese Person steht mehrmals in der DateiErika · Muster · 01.02.2020'],
+      ['5', 'ganze Zeile', 'Diese Person oder ID steht mehrmals in der DateiErika · Muster · 01.02.2020'],
       ['6', 'Austritt', 'Unbekannter FehlerOtto'],
     ]);
     expect(app.text()).toContain('Trennzeichen und Zuordnung bleiben dabei erhalten.');
@@ -320,7 +320,7 @@ describe('import wizard', () => {
     expect(api.state.imports).toEqual([{ sep: null, mapping: SUGGESTED, digest: `d-${JSON.stringify(SUGGESTED).length}`, file: 'mitglieder.csv' }]);
     expect(heading(app.container)).toBe('Import abgeschlossen');
     expect(app.container.querySelector('[data-import-result] [role="status"]')?.textContent).toBe(
-      '2 Mitglieder angelegt. 1 bereits vorhandenes übersprungen.',
+      '2 Mitglieder angelegt. 1 bereits vorhandenes oder unverändertes übersprungen.',
     );
     expect(button(app.container, 'Zur Mitgliederliste').getAttribute('href')).toBe(MEMBERS_PATH);
   });
@@ -429,17 +429,134 @@ describe('import wizard', () => {
   it('reads only known states', () => {
     const c: ImportChoice = { step: 1, sep: '\t', mapping: { given_name: 'Vorname' } };
     expect(parseChoice(c)).toEqual(c);
+    expect(parseChoice({ ...c, mapping: { id: 'id' } })).toEqual({ ...c, mapping: { id: 'id' } });
     for (const bad of [
       null,
       [],
       { ...c, step: 3 },
       { ...c, sep: '|' },
       { ...c, mapping: null },
-      { ...c, mapping: { id: 'ID' } },
+      { ...c, mapping: { email: 'E-Mail' } },
       { ...c, mapping: { given_name: '' } },
       { ...c, mapping: { given_name: 'x'.repeat(101) } },
     ]) {
       expect(parseChoice(bad)).toBeNull();
+    }
+  });
+});
+
+/** A preview of an exported file with ids: one unknown id, changes and no errors. */
+const UPDATE_PREVIEW = {
+  sep: ';',
+  header: ['given_name', 'family_name', 'joined_on', 'left_on', 'id'],
+  mapping: { given_name: 'given_name', family_name: 'family_name', joined_on: 'joined_on', left_on: 'left_on', id: 'id' },
+  missing: [],
+  rows: 120,
+  new: 10,
+  unknown_id: 2,
+  updated: 25,
+  unchanged: 83,
+  existing: 0,
+  invalid: 2,
+  errors: [
+    { line: 7, field: 'left_on', code: 'already_left', cells: ['Ida'] },
+    { line: 9, field: 'id', code: 'invalid_id', cells: ['Otto'] },
+  ],
+  errors_truncated: false,
+  changes: [
+    { line: 3, field: 'given_name', old: 'Erika', new: 'Erica' },
+    { line: 4, field: 'left_on', old: '', new: '2026-12-31' },
+  ],
+  changes_truncated: true,
+  sample: [],
+  digest: 'd-update',
+};
+
+describe('updates in the import wizard', () => {
+  async function toPreview(preview: Record<string, unknown>, result = { created: 0, updated: 25, skipped: 83 }) {
+    stubWebAuthn();
+    const api = importApi();
+    api.routes[`POST ${API}/members/preview`] = async (init?: RequestInit) => {
+      api.state.previews.push(await sent(init));
+      return jsonResponse(preview);
+    };
+    const imported = api.routes[`POST ${API}/members`]!;
+    api.routes[`POST ${API}/members`] = async (init?: RequestInit) => {
+      const res = await imported(init);
+      return res.status === 200 ? jsonResponse(result) : res;
+    };
+    const app = await toMapping(api);
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    return { api, app };
+  }
+
+  it('maps the id column of an export', async () => {
+    const { app } = await toPreview(UPDATE_PREVIEW);
+    await click(button(app.container, 'Zurück'));
+    expect(app.container.querySelector('label[for="vos-import-map-id"]')?.textContent).toBe('ID (aus VereinOS-Export)');
+    expect(mapped(app.container, 'id')).toBe('id');
+    expect(app.container.querySelector('select[name="vos-import-map-id"]')?.getAttribute('aria-describedby')).toBe('vos-import-map-id-hint');
+    expect(app.text()).toContain('ohne ID wird kein vorhandenes Mitglied geändert');
+  });
+
+  it('sums up new, changed and unchanged rows and lists the changes', async () => {
+    const { app } = await toPreview(UPDATE_PREVIEW);
+    expect(app.container.querySelector('[data-import-summary]')?.textContent).toBe(
+      '120 Zeilen: 10 neu (davon 2 mit unbekannter ID), 25 geändert, 83 unverändert, 2 mit Fehlern',
+    );
+    expect(app.container.querySelector('[data-import-unknown-id]')?.textContent).toContain('vielleicht auf eigenen Antrag');
+    const table = app.container.querySelector('[data-import-changes]')!;
+    expect([...table.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Zeile', 'Feld', 'Bisher', 'Neu']);
+    expect([...table.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
+      ['3', 'Vorname', 'Erika', 'Erica'],
+      ['4', 'Austritt', '(leer)', '2026-12-31'],
+    ]);
+    expect(app.text()).toContain('Es werden nur die ersten 100 Änderungen gezeigt; übernommen werden alle.');
+    const errors = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) => tr.querySelectorAll('td')[2]?.textContent);
+    expect(errors).toEqual(['Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmenIda', 'Keine gültige ID aus VereinOSOtto']);
+    expect(hasButton(app.container, 'Importieren')).toBe(false);
+  });
+
+  it('imports when there are only changes, with the numbers in the confirmation', async () => {
+    const preview = { ...UPDATE_PREVIEW, new: 0, unknown_id: 0, invalid: 0, errors: [], changes_truncated: false };
+    const { api, app } = await toPreview(preview);
+    expect(app.container.querySelector('[data-import-summary]')?.textContent).toBe('120 Zeilen: 0 neu, 25 geändert, 83 unverändert, 0 mit Fehlern');
+    expect(app.container.querySelector('[data-import-unknown-id]')).toBeNull();
+    await click(button(app.container, 'Importieren'));
+    await flush();
+    expect(openDialog().querySelector('[data-reauth-detail]')?.textContent).toBe('Dieser Import: 0 neu, 25 geändert.');
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    expect(api.state.imports).toHaveLength(1);
+    expect(app.container.querySelector('[data-import-result] [role="status"]')?.textContent).toBe(
+      '0 Mitglieder angelegt. 25 Mitglieder geändert. 83 bereits vorhandene oder unveränderte übersprungen.',
+    );
+  });
+
+  it('offers no import when nothing is new or changed', async () => {
+    const preview = { ...UPDATE_PREVIEW, new: 0, unknown_id: 0, updated: 0, unchanged: 120, invalid: 0, errors: [], changes: [] };
+    const { app } = await toPreview(preview);
+    expect(app.text()).toContain('In der Datei ist niemand neu und nichts geändert.');
+    expect(app.container.querySelector('[data-import-changes]')).toBeNull();
+    expect(hasButton(app.container, 'Importieren')).toBe(false);
+  });
+
+  it('explains a refused leaving', async () => {
+    const preview = { ...UPDATE_PREVIEW, new: 0, unknown_id: 0, invalid: 0, errors: [] };
+    for (const [status, code, text] of [
+      [409, 'last_admin', 'Ein Austritt in der Datei betrifft die letzte Person, die den Verein verwaltet. Nichts wurde importiert.'],
+      [403, 'forbidden', 'Ein Austritt in der Datei betrifft ein Konto mit Rollen, die du nicht entziehen darfst'],
+    ] as const) {
+      const { api, app } = await toPreview(preview);
+      api.routes[`POST ${API}/members`] = () => jsonResponse({ error: code }, status);
+      stub(api);
+      await click(button(app.container, 'Importieren'));
+      await flush();
+      expect(message(app.container)).toContain(text);
+      expect(heading(app.container)).toBe('Vorschau prüfen');
+      unmountAll();
     }
   });
 });

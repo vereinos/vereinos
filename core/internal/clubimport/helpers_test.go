@@ -241,18 +241,23 @@ func (e *env) preview(f form) previewJSON {
 }
 
 type previewJSON struct {
-	Sep             string            `json:"sep"`
-	Header          []string          `json:"header"`
-	Mapping         map[string]string `json:"mapping"`
-	Missing         []string          `json:"missing"`
-	Rows            int               `json:"rows"`
-	New             int               `json:"new"`
-	Existing        int               `json:"existing"`
-	Invalid         int               `json:"invalid"`
-	Errors          []RowError        `json:"errors"`
-	ErrorsTruncated bool              `json:"errors_truncated"`
-	Sample          [][]string        `json:"sample"`
-	Digest          string            `json:"digest"`
+	Sep              string            `json:"sep"`
+	Header           []string          `json:"header"`
+	Mapping          map[string]string `json:"mapping"`
+	Missing          []string          `json:"missing"`
+	Rows             int               `json:"rows"`
+	New              int               `json:"new"`
+	UnknownID        int               `json:"unknown_id"`
+	Updated          int               `json:"updated"`
+	Unchanged        int               `json:"unchanged"`
+	Existing         int               `json:"existing"`
+	Invalid          int               `json:"invalid"`
+	Errors           []RowError        `json:"errors"`
+	ErrorsTruncated  bool              `json:"errors_truncated"`
+	Changes          []Change          `json:"changes"`
+	ChangesTruncated bool              `json:"changes_truncated"`
+	Sample           [][]string        `json:"sample"`
+	Digest           string            `json:"digest"`
 }
 
 // snapshot is the member register and the audit log as text.

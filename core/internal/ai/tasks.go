@@ -151,6 +151,7 @@ var fieldMeanings = map[string]string{
 	clubimport.FieldJoinedOn:   "date the member joined the club",
 	clubimport.FieldLeftOn:     "date the member left the club",
 	clubimport.FieldStatus:     "membership status (for example active, passive, honorary)",
+	clubimport.FieldID:         "id of the member in VereinOS (a UUID), from an export of VereinOS",
 }
 
 const mappingSystem = `You map the columns of a member list of a club to target fields.

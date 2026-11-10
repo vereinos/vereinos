@@ -2038,14 +2038,16 @@
       "missing": "Choose a column for given name, family name and joining date.",
       "repeated": "Each column fits one field only.",
       "sampleTitle": "The first rows of your file",
-      "sampleEmpty": "The file holds the header row only."
+      "sampleEmpty": "The file holds the header row only.",
+      "idHint": "The column “id” of an export of VereinOS. Rows with the id of a member change that member; without an id no member is changed."
     },
     "field": {
       "given_name": "Given name",
       "family_name": "Family name",
       "joined_on": "Joining date",
       "left_on": "Leaving date",
-      "status": "Status (active or left)"
+      "status": "Status (active or left)",
+      "id": "ID (from a VereinOS export)"
     },
     "fieldShort": {
       "given_name": "Given name",
@@ -2053,22 +2055,39 @@
       "joined_on": "Joined",
       "left_on": "Left",
       "status": "Status",
-      "row": "whole row"
+      "row": "whole row",
+      "id": "ID"
     },
     "preview": {
       "title": "Check the preview",
-      "intro": "This is what the import would do. It creates all new members at once or none at all.",
-      "summary_one": "1 row: {{new}} new, {{existing}} already there, {{invalid}} with errors",
-      "summary_other": "{{count}} rows: {{new}} new, {{existing}} already there, {{invalid}} with errors",
-      "existingHint": "Already there means: same given name, family name and joining date. These rows are skipped, nothing is changed.",
-      "nothing": "Everyone in the file is in the club already.",
+      "intro": "This is what the import would do. It creates all new members and takes over all changes at once – or none of it.",
+      "existingHint": "Already there means: the row has no known ID, but the same given name, family name and joining date as a member. These rows are skipped, nothing is changed.",
+      "nothing": "Nobody in the file is new and nothing has changed.",
       "confirmHint": "Before the import you confirm it is you, if your last confirmation was a while ago. The import is recorded in the audit log.",
       "errorsTitle": "Errors",
       "errorsIntro": "Correct these rows in your file and choose it once more; separator and mapping are kept. You can import once there are no errors.",
       "line": "Row",
       "field": "Field",
       "problem": "Problem and content of the row",
-      "truncated": "Only the first 100 errors are shown."
+      "truncated": "Only the first 100 errors are shown.",
+      "summary_one": "1 row: {{parts}}",
+      "summary_other": "{{count}} rows: {{parts}}",
+      "part": {
+        "new": "{{count}} new",
+        "newUnknown": "{{count}} new ({{unknown}} of them with an unknown ID)",
+        "updated": "{{count}} changed",
+        "unchanged": "{{count}} unchanged",
+        "existing": "{{count}} already there",
+        "invalid": "{{count}} with errors"
+      },
+      "unknownIdHint": "An unknown ID belongs to no member, for example because the list comes from another installation or the person was erased, perhaps on their own request. Such rows are created as new members with a new ID. Check that this is intended.",
+      "confirmDetail": "This import: {{created}} new, {{updated}} changed.",
+      "changesTitle": "Changes",
+      "changesIntro": "These fields change for members the import recognizes by their ID.",
+      "old": "Before",
+      "new": "New",
+      "empty": "(empty)",
+      "changesTruncated": "Only the first 100 changes are shown; all of them are taken over."
     },
     "code": {
       "required": "Empty, but required",
@@ -2077,18 +2096,25 @@
       "invalid_date": "No valid date (2024-03-01 or 01.03.2024)",
       "before_joined": "Leaving is before joining",
       "retention_expired": "The retention period after leaving has run out; this person must not be stored any more",
-      "duplicate_in_file": "This person is in the file more than once",
+      "duplicate_in_file": "This person or ID is in the file more than once",
       "cell_too_long": "Cell longer than 200 characters",
       "invalid_status": "Unknown status (active or left)",
       "status_conflict": "Status does not match the leaving date",
+      "after_left": "Joining is after leaving",
+      "duplicate_member": "Name and joining date would then be the same as those of another member",
+      "invalid_id": "No valid ID from VereinOS",
+      "cancel_leave": "A future leaving cannot be cancelled here, only in the member list",
+      "already_left": "A leaving cannot be changed; if the person returns, add them anew",
       "unknown": "Unknown error"
     },
     "done": {
       "title": "Import done",
       "created_one": "1 member created.",
       "created_other": "{{count}} members created.",
-      "skipped_one": "1 already there skipped.",
-      "skipped_other": "{{count}} already there skipped.",
+      "updated_one": "1 member changed.",
+      "updated_other": "{{count}} members changed.",
+      "skipped_one": "1 already there or unchanged skipped.",
+      "skipped_other": "{{count}} already there or unchanged skipped.",
       "toMembers": "To the member list"
     },
     "back": "Back",
@@ -2112,8 +2138,10 @@
       "empty_file": "The file is empty.",
       "header_too_long": "A column header is longer than 100 characters.",
       "duplicate_header": "Two columns have the same header. Rename one of them.",
-      "digest_mismatch": "The file has changed since the preview. Check the new preview.",
+      "digest_mismatch": "The file or the member list has changed since the preview. Check the new preview.",
       "invalid_rows": "The file still holds errors. Check the new preview.",
+      "last_admin": "A leaving date in the file is for the last person who administers the club. Nothing was imported.",
+      "leaveForbidden": "A leaving date in the file is for an account with roles you may not withdraw, such as administration. Nothing was imported; ask a person from the administration to record that leaving.",
       "generic": "That did not work. Please try again."
     },
     "ai": {

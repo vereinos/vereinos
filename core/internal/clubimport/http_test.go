@@ -69,6 +69,31 @@ func (noCalendar) CountClubEvents(context.Context, string) (int, error) { return
 func (noCalendar) NewICS(io.Writer) *calendar.ICS                       { return nil }
 func (noCalendar) Location(string) *time.Location                       { return time.UTC }
 
+// export returns the member list as the export writes it in format
+// (query value, e.g. "xlsx" or "csv&sep=%3B"), with every column and
+// every member.
+func (e *env) export(format string) string {
+	e.t.Helper()
+	exp, err := clubexport.New(clubexport.Options{Store: e.st, Members: e.members, Roles: noRoles{}, Calendar: noCalendar{}, Audit: e.log})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	h, err := clubexport.NewHandler(exp, e.auth, e.auth)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	kind, _ := clubexport.KindOf(clubexport.KindMembers)
+	r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format="+format+"&status=all&columns="+strings.Join(kind.Columns, ","), nil)
+	r.Header.Set("X-Test-Account", admin)
+	r.Header.Set("X-Test-Fresh", "1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != 200 {
+		e.t.Fatalf("export: %d", rec.Code)
+	}
+	return rec.Body.String()
+}
+
 // A file of the own export, CSV or XLSX, imports into an empty register
 // with the same names, dates and status.
 func TestRoundTripWithExport(t *testing.T) {
@@ -78,41 +103,25 @@ func TestRoundTripWithExport(t *testing.T) {
 	src.add("Jürgen", "Müller-Lüdenscheidt", "2019-05-17", left)
 	src.add("-Anna", "=Formel", "2021-02-03", future)
 	src.add("Max", "Muster, Dr.", "2018-12-31", "")
-	exp, err := clubexport.New(clubexport.Options{Store: src.st, Members: src.members, Roles: noRoles{}, Calendar: noCalendar{}, Audit: src.log})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := clubexport.NewHandler(exp, src.auth, src.auth)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kind, _ := clubexport.KindOf(clubexport.KindMembers)
 	for _, format := range []string{"csv&sep=%3B", "csv&sep=%2C", "xlsx"} {
 		t.Run(format, func(t *testing.T) {
-			r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format="+format+"&status=all&columns="+strings.Join(kind.Columns, ","), nil)
-			r.Header.Set("X-Test-Account", admin)
-			r.Header.Set("X-Test-Fresh", "1")
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, r)
-			if rec.Code != 200 {
-				t.Fatalf("export: %d", rec.Code)
-			}
-			file := rec.Body.String()
+			file := src.export(format)
 
 			dst := newEnv(t)
 			p := dst.preview(form{file: file})
-			if len(p.Missing) != 0 || p.New != 4 || p.Invalid != 0 || len(p.Mapping) != 5 || (p.Sep == "") != (format == "xlsx") {
+			if len(p.Missing) != 0 || p.New != 4 || p.UnknownID != 4 || p.Invalid != 0 || len(p.Mapping) != 6 || (p.Sep == "") != (format == "xlsx") {
 				t.Fatalf("preview: %+v", p)
 			}
-			rec = dst.post(importPath, form{file: file, digest: p.Digest})
-			if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":4,"skipped":0}` {
+			rec := dst.post(importPath, form{file: file, digest: p.Digest})
+			if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":4,"updated":0,"skipped":0}` {
 				t.Fatalf("import: %d %s", rec.Code, rec.Body)
 			}
 			if got, want := dst.register(), src.register(); fmt.Sprint(got) != fmt.Sprint(want) {
 				t.Fatalf("register after import:\n%q\nwant\n%q", got, want)
 			}
-			// Imported again, everything is skipped.
-			if rec := dst.importFile(form{file: file}); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":0,"skipped":4}` {
+			// Imported again, everything is skipped: the ids of the file are
+			// not those of the new members, name and joining date are.
+			if rec := dst.importFile(form{file: file}); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":0,"updated":0,"skipped":4}` {
 				t.Fatalf("second import: %d %s", rec.Code, rec.Body)
 			}
 		})
@@ -138,7 +147,7 @@ func TestXLSXUpload(t *testing.T) {
 
 	b.sheet = strings.Replace(b.sheet, "31.02.2024", "29.02.2024", 1)
 	file = string(b.bytes(t))
-	if rec := e.importFile(form{file: file}); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":2,"skipped":0}` {
+	if rec := e.importFile(form{file: file}); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":2,"updated":0,"skipped":0}` {
 		t.Fatalf("import: %d %s", rec.Code, rec.Body)
 	}
 	if got := e.register(); fmt.Sprint(got) != "[Erika Muster 2020-01-01  active Max Muster 2024-02-29  active]" {
@@ -215,7 +224,7 @@ func TestDuplicates(t *testing.T) {
 	e := newEnv(t)
 	e.add("Erika", "Muster", "2020-01-01", "")
 	rec := e.importFile(form{file: "Vorname;Nachname;Eintritt\nERIKA;muster;01.01.2020\nMax;Muster;2020-01-01\n"})
-	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":1,"skipped":1}` {
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":1,"updated":0,"skipped":1}` {
 		t.Fatalf("import: %d %s", rec.Code, rec.Body)
 	}
 	if got := e.register(); len(got) != 2 {
@@ -365,7 +374,7 @@ func TestAuditAndLogsHoldNoPersonalData(t *testing.T) {
 	if len(recs) != 1 {
 		t.Fatalf("%d entries", len(recs))
 	}
-	want := map[string]string{"count_created": "2", "count_skipped": "1", "columns": "given_name,family_name,joined_on,left_on", "rows": "3"}
+	want := map[string]string{"count_created": "2", "count_updated": "0", "count_skipped": "1", "columns": "given_name,family_name,joined_on,left_on", "rows": "3"}
 	if r := recs[0]; r.Actor != (audit.Actor{Type: audit.ActorUser, ID: admin}) || r.Target.Type != "" || fmt.Sprint(r.Details) != fmt.Sprint(want) {
 		t.Fatalf("entry = %+v", r)
 	}
@@ -443,7 +452,7 @@ func TestWizard(t *testing.T) {
 		want   string
 	}{
 		{`{"step":3,"sep":"|","mapping":{}}`, 400, `{"error":"invalid","fields":{"sep":"unknown","step":"unknown"}}`},
-		{`{"step":0,"sep":"","mapping":{"id":"ID"}}`, 400, `{"error":"invalid","fields":{"mapping.mapping":"unknown"}}`},
+		{`{"step":0,"sep":"","mapping":{"email":"E-Mail"}}`, 400, `{"error":"invalid","fields":{"mapping.mapping":"unknown"}}`},
 		{`{"step":0,"sep":"","mapping":{"given_name":"A","family_name":"A"}}`, 400, `{"error":"invalid","fields":{"mapping.family_name":"repeated","mapping.given_name":"repeated"}}`},
 		{`{"step":0,"sep":"","mapping":{"given_name":"` + strings.Repeat("a", MaxHeader+1) + `"}}`, 400, `{"error":"invalid","fields":{"mapping.given_name":"invalid"}}`},
 		{`{"step":0,"sep":"","mapping":{},"file":"x"}`, 400, `{"error":"invalid_body"}`},

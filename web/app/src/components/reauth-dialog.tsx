@@ -25,9 +25,13 @@ interface Pending {
  * Runs sensitive actions. When the core answers 403 reauth_required, it
  * asks for a confirmation with a passkey (or a code, if the account has an
  * authenticator app) and then repeats the action once. `dialog` must be
- * rendered by the caller.
+ * rendered by the caller. detail, if given, says in the dialog what is
+ * about to happen.
  */
-export function useReauth(totp: boolean): {
+export function useReauth(
+  totp: boolean,
+  detail?: ReactNode,
+): {
   withReauth: <T>(action: () => Promise<T>) => Promise<T>;
   dialog: ReactNode;
 } {
@@ -47,6 +51,7 @@ export function useReauth(totp: boolean): {
     <ReauthDialog
       open={pending !== null}
       totp={totp}
+      detail={detail}
       onConfirmed={() => {
         pending?.resolve();
         setPending(null);
@@ -65,11 +70,13 @@ type Way = 'passkey' | 'code';
 function ReauthDialog({
   open,
   totp,
+  detail,
   onConfirmed,
   onCancel,
 }: {
   open: boolean;
   totp: boolean;
+  detail?: ReactNode;
   onConfirmed: () => void;
   onCancel: () => void;
 }) {
@@ -123,6 +130,11 @@ function ReauthDialog({
 
   return (
     <Dialog open={open} title={t('auth.security.reauth.title')} onClose={() => close(false)}>
+      {detail && (
+        <p className="text-body-medium" data-reauth-detail="">
+          {detail}
+        </p>
+      )}
       <p className="text-body-medium">{t(totp ? 'auth.security.reauth.introTotp' : 'auth.security.reauth.intro')}</p>
       <p className="text-body-medium text-on-surface-variant">{t('auth.security.reauth.validity')}</p>
       {/* aria-disabled instead of disabled: the button keeps the focus while checking. */}
