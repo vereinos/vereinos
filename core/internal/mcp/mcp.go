@@ -25,7 +25,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
+	"strings"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -164,11 +164,13 @@ type Service struct {
 	issuer   string
 	signIn   string
 	fetch    *fetcher
-	// all limits Path overall, calls per account; oauth limits authorize,
-	// token and revoke per client address and overall.
-	all, calls, oauth *limiter
-	schemas           *sdk.SchemaCache
-	transport         http.Handler
+	// anon limits requests to Path without a valid token per client
+	// address and overall, calls those with one per account and overall;
+	// oauth limits authorize, token and revoke per client address and
+	// overall, refreshes a refresh with a live token per connection.
+	anon, calls, oauth, refreshes *limiter
+	schemas                       *sdk.SchemaCache
+	transport                     http.Handler
 }
 
 // New returns a Service.
@@ -206,9 +208,10 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 	if s.signIn == "" {
 		s.signIn = defaultSignIn
 	}
-	s.all = newLimiter(s.now, limit{perMin: allCallsPerMin, burst: allCallsBurst}, limit{})
-	s.calls = newLimiter(s.now, limit{perMin: callsPerMin, burst: callsBurst}, limit{})
+	s.anon = newLimiter(s.now, limit{perMin: anonPerMin, burst: anonBurst}, limit{perMin: allAnonPerMin, burst: allAnonBurst})
+	s.calls = newLimiter(s.now, limit{perMin: callsPerMin, burst: callsBurst}, limit{perMin: allCallsPerMin, burst: allCallsBurst})
 	s.oauth = newLimiter(s.now, limit{perMin: oauthPerMin, burst: oauthBurst}, limit{perMin: allOAuthPerMin, burst: allOAuthBurst})
+	s.refreshes = newLimiter(s.now, limit{perMin: oauthPerMin, burst: oauthBurst}, limit{})
 	s.transport = s.newTransport()
 	return s, nil
 }
@@ -225,7 +228,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("GET "+ResourceMetadataPath, s.resourceMetadata())
 	mux.HandleFunc("GET "+AuthServerMetadataPath, s.authServerMetadata)
 	mux.HandleFunc("GET "+AuthorizePath, s.limitOAuth(s.authorize))
-	mux.HandleFunc("POST "+TokenPath, s.limitOAuth(s.token))
+	mux.HandleFunc("POST "+TokenPath, s.token) // limits itself (limitToken)
 	mux.HandleFunc("POST "+RevokePath, s.limitOAuth(s.revoke))
 	mux.HandleFunc("GET "+RequestsPrefix+"/{id}", s.getRequest)
 	mux.HandleFunc("POST "+RequestsPrefix+"/{id}/approve", s.approve)
@@ -275,18 +278,16 @@ func (s *Service) activeAccount(ctx context.Context, id string) (Account, bool, 
 }
 
 // clientHost is the host of a client ID URL as the consent page and the
-// audit log show it; at most 64 characters (audit target IDs).
+// audit log show it: only after checkClientID, in lower case, at most 64
+// characters (audit target IDs).
 func clientHost(clientID string) string {
-	u, err := url.Parse(clientID)
+	u, err := checkClientID(clientID, "")
 	if err != nil {
 		return "unknown"
 	}
-	h := u.Hostname()
-	if r := []rune(h); len(r) > 64 {
-		h = string(r[:64])
-	}
-	if h == "" {
-		return "unknown"
+	h := strings.ToLower(u.Hostname())
+	if len(h) > 64 {
+		h = h[:64]
 	}
 	return h
 }

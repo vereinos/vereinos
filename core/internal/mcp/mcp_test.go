@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -239,6 +242,8 @@ func TestClientMetadataRefused(t *testing.T) {
 		{name: "redirect URI with other query", redirect: redirectURI + "?x=1"},
 		{name: "no path", clientID: func(e *env) string { return e.cimd.URL }},
 		{name: "fragment", clientID: func(e *env) string { return e.clientID() + "#x" }},
+		{name: "homograph host", clientID: func(*env) string { return "https://cl\u0430ude.ai/client.json" }, prod: true},
+		{name: "escaped homograph host", clientID: func(*env) string { return "https://cl%D0%B0ude.ai/client.json" }, prod: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -830,6 +835,103 @@ func TestOAuthRateLimit(t *testing.T) {
 	}
 	if last != http.StatusTooManyRequests {
 		t.Fatalf("token endpoint after the burst: %d", last)
+	}
+}
+
+// The consent page and the audit log show the checked host in lower case;
+// a host that is not ASCII never gets that far.
+func TestClientHost(t *testing.T) {
+	tests := []struct{ clientID, want string }{
+		{"https://claude.ai/cimd", "claude.ai"},
+		{"https://Claude.AI/cimd", "claude.ai"},
+		{"https://xn--mnchen-3ya.example/cimd", "xn--mnchen-3ya.example"},
+		{"https://cl\u0430ude.ai/cimd", "unknown"},
+		{"https://cl%D0%B0ude.ai/cimd", "unknown"},
+		{"https://m\u00fcnchen.example/cimd", "unknown"},
+		{"http://claude.ai/cimd", "unknown"},
+		{"https://" + strings.Repeat("a", 70) + ".example/cimd", strings.Repeat("a", 64)},
+	}
+	for _, tt := range tests {
+		if got := clientHost(tt.clientID); got != tt.want {
+			t.Errorf("clientHost(%q) = %q, want %q", tt.clientID, got, tt.want)
+		}
+	}
+}
+
+// Requests without a valid token, from one address or from many, never
+// use up the limits of the connected clients.
+func TestAnonymousFlood(t *testing.T) {
+	e := newEnv(t)
+	tr := e.connect(accA)
+	same := func(r *http.Request) { r.RemoteAddr = "198.51.100.7:4000" }
+	other := func(r *http.Request) { r.RemoteAddr = "203.0.113.9:4000" }
+	var codes []int
+	for i := range 3 * allAnonBurst {
+		token := map[bool]string{true: "", false: "invalid"}[i%2 == 0]
+		codes = append(codes, e.rpc(token, toolsList, same).Code)
+	}
+	if codes[0] != http.StatusUnauthorized || codes[len(codes)-1] != http.StatusTooManyRequests {
+		t.Fatalf("flood from one address: first %d, last %d", codes[0], codes[len(codes)-1])
+	}
+	for name, mod := range map[string]func(*http.Request){"same address": same, "other address": other} {
+		if rec := e.rpc(tr.AccessToken, toolsList, mod); rec.Code != http.StatusOK {
+			t.Fatalf("valid token from the %s after the flood: %d", name, rec.Code)
+		}
+	}
+	// Many addresses use up the overall limit for requests without token.
+	last := 0
+	for i := range allAnonBurst + 10 {
+		last = e.rpc("", toolsList, func(r *http.Request) { r.RemoteAddr = fmt.Sprintf("10.9.%d.%d:4000", i/250, i%250+1) }).Code
+	}
+	if last != http.StatusTooManyRequests {
+		t.Fatalf("flood from many addresses: last %d", last)
+	}
+	if rec := e.rpc(tr.AccessToken, toolsList, other); rec.Code != http.StatusOK {
+		t.Fatalf("valid token after the flood from many addresses: %d", rec.Code)
+	}
+}
+
+// A database error while checking a token is logged; the answer says
+// nothing about it.
+func TestVerifyTokenError(t *testing.T) {
+	e := newEnv(t)
+	tr := e.connect(accA)
+	var logs bytes.Buffer
+	e.s.logger = slog.New(slog.NewTextHandler(&logs, nil))
+	if _, err := e.s.db.Exec(`DROP TABLE mcp_tokens`); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.rpc(tr.AccessToken, toolsList)
+	if rec.Code != http.StatusInternalServerError || strings.TrimSpace(rec.Body.String()) != "server_error" {
+		t.Fatalf("answer: %d %q", rec.Code, rec.Body)
+	}
+	if !strings.Contains(logs.String(), "mcp_tokens") {
+		t.Fatalf("cause not logged: %s", logs.String())
+	}
+}
+
+// A refresh with a live refresh token counts against its connection, not
+// the limits of the token endpoint that other addresses can use up.
+func TestRefreshRateLimit(t *testing.T) {
+	e := newEnv(t)
+	tr := e.connect(accA)
+	last := 0
+	for range allOAuthBurst + 10 {
+		last, _ = e.tokenRequest(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"unknown"}, "client_id": {e.clientID()}})
+	}
+	if last != http.StatusTooManyRequests {
+		t.Fatalf("token endpoint after the flood: %d", last)
+	}
+	rt := tr.RefreshToken
+	for i := range oauthBurst {
+		status, next := e.refresh(rt)
+		if status != http.StatusOK {
+			t.Fatalf("refresh %d after the flood: %d %+v", i+1, status, next)
+		}
+		rt = next.RefreshToken
+	}
+	if status, _ := e.refresh(rt); status != http.StatusTooManyRequests {
+		t.Fatalf("refresh after the burst of the connection: %d", status)
 	}
 }
 

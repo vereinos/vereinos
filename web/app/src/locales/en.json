@@ -2354,7 +2354,7 @@
       "leaving": "Sending you back to the application …",
       "reauthDetail": "You are connecting the AI application {{host}} to your account.",
       "notAllowedTitle": "Your account may not connect AI applications",
-      "notAllowed": "That needs the right “Connect AI applications”. Ask someone on the board who assigns the roles."
+      "notAllowed": "That needs the right “Connect AI applications”. Ask someone on the board who assigns the roles. You can close this window. Once you have the right, start the connection again in the AI application."
     },
     "tools": {
       "club_info": "Name of the club and version of VereinOS",

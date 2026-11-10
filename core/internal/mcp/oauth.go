@@ -15,6 +15,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 )
 
@@ -228,6 +229,9 @@ type tokenResponse struct {
 func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Pragma", "no-cache")
 	form, ok := oidc.ReadForm(w, r)
+	if !s.limitToken(w, r, form) {
+		return
+	}
 	if !ok {
 		writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_request"})
 		return
@@ -252,6 +256,41 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusBadRequest, oauthError{Error: "unsupported_grant_type"})
 	}
+}
+
+// limitToken counts a refresh with a live refresh token against its
+// connection, everything else against the client address. Otherwise a
+// flood from other addresses could block the refreshes of all clients
+// until their access tokens run out. It answers 429 and reports false
+// when the request may not proceed.
+func (s *Service) limitToken(w http.ResponseWriter, r *http.Request, form map[string]string) bool {
+	l, key := s.oauth, addrKey(clientaddr.From(r))
+	if form["grant_type"] == "refresh_token" && form["refresh_token"] != "" {
+		if grantID := s.liveRefresh(r.Context(), form["refresh_token"]); grantID != "" {
+			l, key = s.refreshes, grantID
+		}
+	}
+	ok, wait := l.allow(key)
+	if !ok {
+		tooMany(w, wait)
+	}
+	return ok
+}
+
+// liveRefresh returns the connection of a refresh token that is neither
+// replaced nor expired, or "" (also on a database error: then the address
+// limit applies and refresh reports the error).
+func (s *Service) liveRefresh(ctx context.Context, token string) string {
+	var grantID, expiresRaw string
+	err := s.db.QueryRowContext(ctx, `SELECT grant_id, expires_at FROM mcp_tokens
+		WHERE token_hash = ? AND kind = 'refresh' AND replaced_at IS NULL`, oidc.HashSecret(token)).Scan(&grantID, &expiresRaw)
+	if err != nil {
+		return ""
+	}
+	if expires, err := parseTime(expiresRaw); err != nil || !s.now().Before(expires) {
+		return ""
+	}
+	return grantID
 }
 
 // redeemCode exchanges a code. The code is deleted when it is looked up,

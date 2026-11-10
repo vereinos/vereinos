@@ -2354,7 +2354,7 @@
       "leaving": "Du wirst zur Anwendung zurückgeschickt …",
       "reauthDetail": "Du verbindest die KI-Anwendung {{host}} mit deinem Konto.",
       "notAllowedTitle": "Dein Konto darf keine KI-Anwendungen verbinden",
-      "notAllowed": "Dafür braucht es das Recht „KI-Anwendungen verbinden“. Frag jemanden aus dem Vorstand, der die Rollen vergibt."
+      "notAllowed": "Dafür braucht es das Recht „KI-Anwendungen verbinden“. Frag jemanden aus dem Vorstand, der die Rollen vergibt. Dieses Fenster kannst du schließen. Sobald du das Recht hast, starte die Verbindung in der KI-Anwendung neu."
     },
     "tools": {
       "club_info": "Name des Vereins und Version von VereinOS",

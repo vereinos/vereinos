@@ -11,15 +11,21 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 )
 
-// Limits. Path: for all requests together before anything else, then per
-// account once the token is checked, so one client cannot keep the small
-// server busy. The OAuth endpoints: per client address and overall, as at
-// sign-in (auth/ratelimit.go).
+// Limits. Path: a request without a valid access token per client address
+// and overall, one with a valid token per account and overall. The two
+// never share a bucket, so a flood without token cannot lock out the
+// connected clients. The OAuth endpoints: per client address and overall,
+// as at sign-in (auth/ratelimit.go); a refresh with a live refresh token
+// counts per connection instead, so other addresses cannot block it.
 const (
 	callsPerMin    = 30
 	callsBurst     = 10
 	allCallsPerMin = 300
 	allCallsBurst  = 60
+	anonPerMin     = 60
+	anonBurst      = 20
+	allAnonPerMin  = 300
+	allAnonBurst   = 60
 	oauthPerMin    = 10
 	oauthBurst     = 5
 	allOAuthPerMin = 60

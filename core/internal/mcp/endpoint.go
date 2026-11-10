@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 )
 
@@ -35,19 +37,27 @@ func (c *caller) allows(name string) bool {
 
 type callerKey struct{}
 
-// endpoint is Path: rate limit for all, Origin, bearer token, account
-// and right, rate limit per account, time limit, then the SDK.
+// verified is the result of the token check before the SDK, so the
+// verifier of the SDK does not query the database a second time.
+type verified struct {
+	token string
+	info  *auth.TokenInfo
+	err   error
+}
+
+type verifiedKey struct{}
+
+// endpoint is Path: Origin, bearer token, then either the limits for
+// requests without a valid token (per client address and overall) or,
+// with one, account and right, the limits per account and overall, the
+// time limit and the SDK.
 func (s *Service) endpoint() http.Handler {
-	bearer := auth.RequireBearerToken(s.verifyToken, &auth.RequireBearerTokenOptions{
+	bearer := auth.RequireBearerToken(s.checkedToken, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: s.origin + ResourceMetadataPath,
 		Scopes:              []string{Scope},
 	})
 	inner := bearer(http.HandlerFunc(s.authorizeCall))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ok, wait := s.all.allow(""); !ok {
-			tooMany(w, wait)
-			return
-		}
 		// The localhost protection of the SDK is off (the core runs behind
 		// TLS or a proxy with another Host), so a browser page of another
 		// origin is refused here.
@@ -55,13 +65,33 @@ func (s *Service) endpoint() http.Handler {
 			writeJSON(w, http.StatusForbidden, oauthError{Error: "forbidden_origin"})
 			return
 		}
-		inner.ServeHTTP(w, r)
+		v := &verified{err: auth.ErrInvalidToken}
+		if f := strings.Fields(r.Header.Get("Authorization")); len(f) == 2 && strings.EqualFold(f[0], "bearer") {
+			v.token = f[1]
+			v.info, v.err = s.verifyToken(r.Context(), v.token, r)
+		}
+		if v.err != nil {
+			if ok, wait := s.anon.allow(addrKey(clientaddr.From(r))); !ok {
+				tooMany(w, wait)
+				return
+			}
+		}
+		inner.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), verifiedKey{}, v)))
 	})
 }
 
-// verifyToken is the TokenVerifier of the SDK: only access tokens of the
-// gateway for this resource count. Session cookies, CLI tokens and the
-// tokens of the module OIDC are unknown here.
+// checkedToken is the TokenVerifier of the SDK: the result of endpoint.
+func (s *Service) checkedToken(ctx context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
+	if v, ok := ctx.Value(verifiedKey{}).(*verified); ok && v.token == token {
+		return v.info, v.err
+	}
+	return s.verifyToken(ctx, token, r)
+}
+
+// verifyToken accepts only access tokens of the gateway for this
+// resource. Session cookies, CLI tokens and the tokens of the module OIDC
+// are unknown here. A database error is logged; the SDK writes the error
+// text into the answer, so it carries no cause.
 func (s *Service) verifyToken(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
 	var grantID, expiresRaw, resource, accountID string
 	err := s.db.QueryRowContext(ctx, `SELECT t.grant_id, t.expires_at, t.resource, g.account_id
@@ -71,7 +101,8 @@ func (s *Service) verifyToken(ctx context.Context, token string, _ *http.Request
 		return nil, auth.ErrInvalidToken
 	}
 	if err != nil {
-		return nil, fmt.Errorf("mcp: verify token: %w", err)
+		s.logger.ErrorContext(ctx, "mcp: verify token", "err", err)
+		return nil, errServer
 	}
 	expires, err := parseTime(expiresRaw)
 	if err != nil || !s.now().Before(expires) || resource != s.resource {
@@ -80,13 +111,21 @@ func (s *Service) verifyToken(ctx context.Context, token string, _ *http.Request
 	return &auth.TokenInfo{Scopes: []string{Scope}, Expiration: expires, UserID: accountID, Extra: map[string]any{"grant": grantID}}, nil
 }
 
-// authorizeCall checks the account behind a verified token on every
-// request: a locked account ends at once (401), without core.mcp.use the
-// answer is 403 insufficient_scope.
+// errServer is the only error text of a failed token check that reaches
+// the client.
+var errServer = errors.New("server_error")
+
+// authorizeCall limits the calls of the account behind a verified token
+// and checks it on every request: a locked account ends at once (401),
+// without core.mcp.use the answer is 403 insufficient_scope.
 func (s *Service) authorizeCall(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ti := auth.TokenInfoFromContext(ctx)
 	grantID, _ := ti.Extra["grant"].(string)
+	if ok, wait := s.calls.allow(ti.UserID); !ok {
+		tooMany(w, wait)
+		return
+	}
 	acc, active, err := s.activeAccount(ctx, ti.UserID)
 	if err != nil {
 		s.serverError(w, r, "call: account", err)
@@ -105,10 +144,6 @@ func (s *Service) authorizeCall(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer error="insufficient_scope", scope=%q, resource_metadata=%q`, Scope, s.origin+ResourceMetadataPath))
 		writeJSON(w, http.StatusForbidden, oauthError{Error: "insufficient_scope"})
-		return
-	}
-	if ok, wait := s.calls.allow(ti.UserID); !ok {
-		tooMany(w, wait)
 		return
 	}
 	tools, err := s.allowedTools(ctx, ti.UserID)

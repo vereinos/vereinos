@@ -126,7 +126,11 @@ func publicAddr(a netip.Addr) bool {
 }
 
 // checkClientID accepts an https URL with a path, without user info,
-// query or fragment, on port (empty: any).
+// query or fragment, on port (empty: any). The host must be ASCII: the
+// consent page shows it as the proof of who asks, and a Unicode host could
+// imitate another one (IDN homograph, a Cyrillic "а" for a Latin "a").
+// Punycode (xn--) is ASCII and stays allowed; it looks nothing like the
+// name it encodes.
 func checkClientID(raw, port string) (*url.URL, error) {
 	if raw == "" || len(raw) > maxClientIDLen {
 		return nil, fmt.Errorf("%w: client_id length", errClient)
@@ -143,8 +147,19 @@ func checkClientID(raw, port string) (*url.URL, error) {
 		return nil, fmt.Errorf("%w: client_id without path", errClient)
 	case port != "" && u.Port() != "" && u.Port() != port:
 		return nil, fmt.Errorf("%w: client_id port", errClient)
+	case !asciiHost(u.Hostname()):
+		return nil, fmt.Errorf("%w: client_id host not ASCII", errClient)
 	}
 	return u, nil
+}
+
+func asciiHost(h string) bool {
+	for i := range len(h) {
+		if h[i] >= utf8.RuneSelf || h[i] <= ' ' {
+			return false
+		}
+	}
+	return h != ""
 }
 
 // document is what the gateway reads of a metadata document.
