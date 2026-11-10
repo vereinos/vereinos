@@ -159,6 +159,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Ingress: Leerlauf statt 30 s, lange Event-Streams – 5a89840 – Deployment/Betrieb (Ingress-Zeitlimits 10/30 min, Grenzen 512/2048 Anfragen und 256/1024 Streams, Close beim Herunterfahren)
 - [ ] Chat 3d-ii: Rollengruppen in der Oberfläche – 69e743d – Nutzerdaten (Auskunft /vos/export mit group_role)
 - [ ] Modul-Updates #20a – f469ff4 – Deployment (Supervisor: Katalog-Pin per Digest, vos-supervisor update/--rollback, Zustand restore_pending sperrt start/install/update/backup create; packaging/write-catalog im build-deb; neue Fehlercodes not_pinned/digest_mismatch)
+- [ ] Export Moduldaten #28 c-i – eabe12b – Nutzerdaten und Zugang (Kern ruft /vos/club-export der Module mit Aufruf-Token und paarweisem Subject, Recht aus provides.exports, Prüfprotokoll export.module; neuer Manifest-Teil provides.exports und Vertrag vos-club-export.v1)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -341,7 +342,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
 - [x] Export-Assistent Teil b-ii (#28): Kalender als Datenart, CLI `vos export members|roles` (Reauth wie bei vos heute), eigenes Recht `core.data.export` erwägen; dazu Kleinkram aus export-xlsx-rollen-6066: Rollenliste beim Zählen nicht doppelt lesen, Kommentar zur Duplikat-Abkürzung in `checkColumns` (job export-kalender-cli-f592)
 - [ ] Export-Assistent: Später aus export-kalender-cli-f592 – Zeitraumfilter für Termine, Rollentermine für Konten mit core.roles.read, Oberfläche liest Arten aus /kinds, Moduldaten (Teil c)
-- [~] Export-Assistent Teil c (#28): Moduldaten über einen SDK-Vertrag (aus export-assistent-26b3) (job export-moduldaten-09b1)
+- [x] Export-Assistent Teil c (#28): Moduldaten über einen SDK-Vertrag (aus export-assistent-26b3) (job export-moduldaten-09b1)
+- [ ] Export-Assistent Teil c-ii (#28): Imkerei-Art hives (Völkerliste, Recht imkerei.staende.lesen, notes personenbezogen), Assistent in der Oberfläche mit Modularten und Hinweis bei personenbezogenen Spalten, browsercheck; danach Bestandsbuch als zweite Art; aus export-moduldaten-09b1: Circuit-Breaker für Modulaufrufe des Kerns (/vos/*) als eigenes Thema, Fehler von SetWriteDeadline loggen, eigenes Admin-Recht für vereinsweite Modulexporte
 - [ ] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29)
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)
 
