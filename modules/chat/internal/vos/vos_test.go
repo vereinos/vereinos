@@ -368,9 +368,16 @@ func TestExportAndErase(t *testing.T) {
 		t.Fatalf("export parts %v", keys)
 	}
 
+	e.hub.Seen(ada)
 	first := e.signed("POST", "/vos/erase?subject="+ada)
 	if first.status != 200 {
 		t.Fatalf("erase: %d %s", first.status, first.body)
+	}
+	// A request that checked ada's session before the erase notes its sign
+	// of life only now: ada stays absent.
+	e.hub.Seen(ada)
+	if e.hub.Present(ada) {
+		t.Fatal("ada present after the erase")
 	}
 	if n, r := e.dir.calls(), e.roles.calls(); n != 1 || r != 1 {
 		t.Fatalf("directory invalidated %d times, roles %d times, want 1", n, r)

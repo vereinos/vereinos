@@ -76,6 +76,17 @@ const dialogOpen = () => dialog()?.hasAttribute('open') ?? false;
 const memberNames = (c: HTMLElement) => [...c.querySelectorAll('[data-member-name]')].map((e) => e.textContent);
 const checkboxes = (c: HTMLElement) => [...c.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
 const checkbox = (c: HTMLElement, subject: string) => checkboxes(c).find((i) => i.value === subject);
+const menuButtons = (c: HTMLElement) =>
+  [...c.querySelectorAll('[data-member] button[aria-haspopup="menu"]')].map((b) => b.getAttribute('aria-label'));
+/** Opens the menu ⋮ of a member and returns its entries. */
+async function memberMenu(c: HTMLElement, name: string): Promise<HTMLButtonElement[]> {
+  await click(button(c, `Aktionen für ${name}`));
+  return [...c.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+}
+async function choose(c: HTMLElement, name: string, entry: string) {
+  const item = (await memberMenu(c, name)).find((b) => b.textContent === entry);
+  await click(item);
+}
 
 describe('"Neues Gespräch"', () => {
   it.each([
@@ -211,7 +222,7 @@ describe('/neu/gruppe', () => {
     const before = calls(mock).filter((c) => c === 'GET /api/v1/people').length;
     await click(button(r.container, 'Gruppe anlegen'));
     expect(alertText(r.container)).toBe(
-      'Mindestens eine gewählte Person kann gerade nicht aufgenommen werden. Die Liste der Personen ist jetzt aktuell; prüfe deine Auswahl.',
+      'Mindestens eine gewählte Person kann gerade nicht aufgenommen werden. Die Liste der Personen ist jetzt aktuell und deine Auswahl bereinigt; prüfe sie und lege die Gruppe noch einmal an.',
     );
     expect(calls(mock).filter((c) => c === 'GET /api/v1/people')).toHaveLength(before + 1);
     expect(r.path()).toBe('/neu/gruppe');
@@ -241,6 +252,28 @@ describe('/neu/gruppe', () => {
     expect(r.path()).toBe('/neu/gruppe');
     expect(r.container.querySelector<HTMLInputElement>('form input:not([type])')?.value).toBe('Festausschuss');
     expect(checkbox(r.container, 'sub-max')?.checked).toBe(true);
+  });
+
+  it('"Gruppe anlegen" is locked while the request runs; a second click sends nothing', async () => {
+    let answer: (r: Response) => void = () => {};
+    const mock = stub([], {
+      'POST /api/v1/conversations/groups': () => new Promise<Response>((resolve) => (answer = resolve)),
+      'GET /api/v1/conversations/8/messages': () => json({ messages: [] }),
+    });
+    const r = await renderApp({ path: '/neu/gruppe' });
+    await type(r.container.querySelector('form input:not([type])'), 'Festausschuss');
+    const create = button(r.container, 'Gruppe anlegen');
+    await click(create);
+    expect(create.disabled).toBe(true);
+    expect(create.textContent).toBe('Wird angelegt …');
+    await act(async () => {
+      create.closest('form')!.requestSubmit();
+    });
+    await click(create);
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/conversations/groups')).toHaveLength(1);
+    await act(async () => answer(json(core(led), 201)));
+    await flush();
+    expect(r.path()).toBe('/c/8');
   });
 
   it('"Abbrechen" goes back to "Neues Gespräch"', async () => {
@@ -301,13 +334,9 @@ describe('group info of a plain group', () => {
     const r = await renderApp({ path: '/c/8/info' });
     expect(memberNames(r.container)).toEqual(['Du', 'Max', 'Zoë']);
     // Not oneself.
-    expect([...r.container.querySelectorAll('[data-member] button')].map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Max entfernen',
-      'Zoë entfernen',
-    ]);
-    const remove = button(r.container, 'Max entfernen');
-    remove.focus();
-    await click(remove);
+    expect(menuButtons(r.container)).toEqual(['Aktionen für Max', 'Aktionen für Zoë']);
+    expect((await memberMenu(r.container, 'Max')).map((b) => b.textContent)).toEqual(['Leitung übergeben', 'Entfernen']);
+    await click(r.container.querySelector('[role="menuitem"]:nth-child(2)'));
     expect(dialogOpen()).toBe(true);
     expect(dialog()?.querySelector('h2')?.textContent).toBe('Max entfernen?');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
@@ -316,32 +345,31 @@ describe('group info of a plain group', () => {
     expect(dialogOpen()).toBe(false);
     expect(memberNames(r.container)).toEqual(['Du', 'Zoë']);
     expect(announced(r.container)).toBe('Max ist nicht mehr in der Gruppe.');
-    // The button went with Max: the focus goes to the members.
+    // The menu went with Max: the focus goes to the members.
     expect(document.activeElement?.id).toBe('group-members-title');
   });
 
   it('"Abbrechen" and Escape in the dialog send nothing and give the focus back', async () => {
     const mock = stub([led]);
     const r = await renderApp({ path: '/c/8/info' });
-    const remove = button(r.container, 'Max entfernen');
-    remove.focus();
-    await click(remove);
+    const menu = button(r.container, 'Aktionen für Max');
+    await choose(r.container, 'Max', 'Entfernen');
     await click(button(dialog()!, 'Abbrechen'));
     expect(dialogOpen()).toBe(false);
-    expect(document.activeElement).toBe(remove);
+    expect(document.activeElement).toBe(menu);
 
-    await click(remove);
+    await choose(r.container, 'Max', 'Entfernen');
     expect(dialogOpen()).toBe(true);
     await act(async () => {
       dialog()!.dispatchEvent(new Event('cancel', { cancelable: true }));
     });
     expect(dialogOpen()).toBe(false);
-    expect(document.activeElement).toBe(remove);
+    expect(document.activeElement).toBe(menu);
     expect(calls(mock).some((c) => c.startsWith('DELETE'))).toBe(false);
     expect(memberNames(r.container)).toEqual(['Du', 'Max', 'Zoë']);
   });
 
-  it('a member sees no "Bearbeiten", "Hinzufügen" or "Entfernen"; leaving asks, goes and forgets the group', async () => {
+  it('a member sees no "Bearbeiten", "Hinzufügen" or menu; leaving asks, goes and forgets the group', async () => {
     const mock = stub([joined], { 'DELETE /api/v1/conversations/9/members/sub-me': () => json(null, 204) });
     const r = await renderApp({ path: '/c/9/info' });
     expect(memberNames(r.container)).toEqual(['Du', 'Max']);
@@ -383,13 +411,23 @@ describe('group info of a plain group', () => {
     expect(dialog()?.querySelector('p')?.textContent).toBe(text);
   });
 
-  it('a role group still offers none of it', async () => {
-    stub([roleGroup]);
+  it('in a role group the lead edits and hands over, but neither adds, removes nor leaves', async () => {
+    const mock = stub([roleGroup], {
+      'PATCH /api/v1/conversations/7': () => json(core({ ...roleGroup, name: 'Trainerteam' })),
+    });
     const r = await renderApp({ path: '/c/7/info' });
     const info = r.container.querySelector<HTMLElement>('[data-group-info]')!;
     expect([...info.querySelectorAll('button, a')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
       'Zurück zum Gespräch',
+      'Bearbeiten',
+      'Aktionen für Max',
     ]);
+    expect((await memberMenu(r.container, 'Max')).map((b) => b.textContent)).toEqual(['Leitung übergeben']);
+    await click(button(r.container, 'Bearbeiten'));
+    await type(r.container.querySelector('[data-group-edit] input'), 'Trainerteam');
+    await click(button(r.container, 'Speichern'));
+    expect(body(find(mock, 'PATCH', '/api/v1/conversations/7')?.[1])).toEqual({ name: 'Trainerteam' });
+    expect(r.container.querySelector('[data-group-name]')?.textContent).toBe('Trainerteam');
     // Nor its page for adding.
     const add = await renderApp({ path: '/c/7/info/neu' });
     expect(add.path()).toBe('/c/7/info');
@@ -399,9 +437,52 @@ describe('group info of a plain group', () => {
     const mock = stub([led], { 'DELETE /api/v1/conversations/8/members/sub-max': () => json({ error: 'forbidden' }, 403) });
     const r = await renderApp({ path: '/c/8/info' });
     const before = calls(mock).filter((c) => c === 'GET /api/v1/conversations').length;
-    await click(button(r.container, 'Max entfernen'));
+    await choose(r.container, 'Max', 'Entfernen');
     await click(button(dialog()!, 'Entfernen'));
     expect(alertText(r.container)).toBe('Du leitest diese Gruppe nicht mehr. Die Gruppeninfo ist jetzt aktuell.');
+    expect(calls(mock).filter((c) => c === 'GET /api/v1/conversations')).toHaveLength(before + 1);
+  });
+
+  it('the lead hands the lead over after asking; then "Bearbeiten" and the menus are gone', async () => {
+    const handed = {
+      ...led,
+      members: led.members.map((m) => ({ ...m, role: m.subject === 'sub-max' ? ('lead' as const) : ('member' as const) })),
+    };
+    const mock = stub([led], { 'PUT /api/v1/conversations/8/lead': () => json(core(handed)) });
+    const r = await renderApp({ path: '/c/8/info' });
+    await choose(r.container, 'Max', 'Leitung übergeben');
+    expect(dialogOpen()).toBe(true);
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Leitung an Max übergeben?');
+    expect(dialog()?.querySelector('p')?.textContent).toBe(
+      'Max leitet danach die Gruppe. Du kannst dann nichts mehr bearbeiten.',
+    );
+    expect(document.activeElement?.textContent).toBe('Abbrechen');
+    expect(find(mock, 'PUT', '/api/v1/conversations/8/lead')).toBeUndefined();
+    expect(r.container.querySelector('[data-announce]')?.classList.contains('sr-only')).toBe(true);
+    await click(button(dialog()!, 'Übergeben'));
+    expect(body(find(mock, 'PUT', '/api/v1/conversations/8/lead')?.[1])).toEqual({ subject: 'sub-max' });
+    expect(dialogOpen()).toBe(false);
+    expect(announced(r.container)).toBe('Max leitet jetzt die Gruppe.');
+    // Seen as well as heard, like adding a member.
+    expect(r.container.querySelector('[data-announce]')?.classList.contains('sr-only')).toBe(false);
+    expect(() => button(r.container, 'Bearbeiten')).toThrow();
+    expect(menuButtons(r.container)).toEqual([]);
+    expect(r.container.querySelector('a[data-add-members]')).toBeNull();
+    expect(r.container.querySelector('[data-member="sub-max"] [data-lead]')).not.toBeNull();
+    // The menu went away: the focus goes to the members.
+    expect(document.activeElement?.id).toBe('group-members-title');
+  });
+
+  it.each([
+    ['forbidden', 403, 'Du leitest diese Gruppe nicht mehr. Die Gruppeninfo ist jetzt aktuell.'],
+    ['not_member', 400, 'Diese Person ist nicht mehr in der Gruppe. Die Gruppeninfo ist jetzt aktuell.'],
+  ])('%s on handing over says so and loads the list anew', async (code, status, text) => {
+    const mock = stub([led], { 'PUT /api/v1/conversations/8/lead': () => json({ error: code }, status) });
+    const r = await renderApp({ path: '/c/8/info' });
+    const before = calls(mock).filter((c) => c === 'GET /api/v1/conversations').length;
+    await choose(r.container, 'Max', 'Leitung übergeben');
+    await click(button(dialog()!, 'Übergeben'));
+    expect(alertText(r.container)).toBe(text);
     expect(calls(mock).filter((c) => c === 'GET /api/v1/conversations')).toHaveLength(before + 1);
   });
 
@@ -426,9 +507,13 @@ describe('/c/:id/info/neu', () => {
     expect(r.container.querySelector('[data-history-hint]')?.textContent).toBe('Neue Mitglieder sehen den ganzen Verlauf.');
     const people = () => [...r.container.querySelectorAll('[data-people] button')].map((b) => b.getAttribute('aria-label'));
     expect(people()).toEqual(['Anna hinzufügen']);
+    // Empty, the live region takes no room.
+    expect(r.container.querySelector('[data-announce]')?.classList.contains('sr-only')).toBe(true);
     await click(button(r.container, 'Anna hinzufügen'));
     expect(body(find(mock, 'POST', '/api/v1/conversations/8/members')?.[1])).toEqual({ subject: 'sub-anna' });
-    expect(r.container.querySelector('[role="status"][data-announce]')?.textContent).toBe('Anna ist jetzt in der Gruppe.');
+    const status = r.container.querySelector('[role="status"][data-announce]');
+    expect(status?.textContent).toBe('Anna ist jetzt in der Gruppe.');
+    expect(status?.classList.contains('sr-only')).toBe(false);
     expect(r.container.querySelector('[data-people]')).toBeNull();
     expect(r.text()).toContain('Alle aus dem Mitgliederverzeichnis sind schon in der Gruppe.');
     await click(button(r.container, 'Zurück zur Gruppeninfo'));

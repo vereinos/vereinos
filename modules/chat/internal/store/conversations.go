@@ -17,6 +17,7 @@ var (
 	ErrNotGroup       = errors.New("store: not a group")
 	ErrReplyTo        = errors.New("store: reply_to not in this conversation")
 	ErrDeleted        = errors.New("store: message is deleted")
+	ErrNotMember      = errors.New("store: not a member")
 )
 
 // Kinds and roles.
@@ -352,6 +353,35 @@ func (s *Store) AddMember(ctx context.Context, actor string, id int64, subject s
 		return err
 	})
 	return c, added, err
+}
+
+// TransferLead makes subject the lead of group id and the lead actor a
+// member, also in a role group: a group keeps exactly one lead. Only the
+// lead may (ErrForbidden); subject must be another member (ErrSelf,
+// ErrNotMember).
+func (s *Store) TransferLead(ctx context.Context, actor string, id int64, subject string) (Conversation, error) {
+	var c Conversation
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := mayLead(ctx, tx, id, actor); err != nil {
+			return err
+		}
+		if subject == actor {
+			return ErrSelf
+		}
+		if _, _, err := membership(ctx, tx, id, subject); errors.Is(err, ErrNotFound) {
+			return ErrNotMember
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE members SET role = CASE WHEN subject = ? THEN 'lead' ELSE 'member' END
+			WHERE conversation_id = ? AND (subject = ? OR role = 'lead')`, subject, id, subject); err != nil {
+			return fmt.Errorf("store: transfer lead: %w", err)
+		}
+		var err error
+		c, err = loadConversation(ctx, tx, id)
+		return err
+	})
+	return c, err
 }
 
 // Removal is the result of RemoveMember.

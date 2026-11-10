@@ -7,7 +7,8 @@ const THIRD = 'Clara Wabenfee';
 
 // Group by hand (part 3e): Anna creates a group with Bernd from "Neues
 // Gespräch", renames it in the group info, adds Clara and removes her
-// again by keyboard, then leaves the group. Each project creates a group
+// again by keyboard through the menu of her row, hands the lead over to
+// Bernd and then leaves the group. Each project creates a group
 // of its own (unique name), so the four projects running side by side do
 // not disturb one another.
 test('Gruppe', async ({ page, vos }, info) => {
@@ -64,16 +65,24 @@ test('Gruppe', async ({ page, vos }, info) => {
   // Bernd is a member already.
   await expect(adding.getByRole('button', { name: t('addMembers.add', { name: PARTNER }), exact: true })).toHaveCount(0);
   await adding.getByRole('button', { name: t('addMembers.add', { name: THIRD }), exact: true }).click();
-  await expect(adding.getByRole('status').filter({ hasText: t('addMembers.added', { name: THIRD }) })).toHaveCount(1);
+  // The confirmation is visible text, not only for screen readers.
+  await expect(adding.getByRole('status').filter({ hasText: t('addMembers.added', { name: THIRD }) })).toBeVisible();
   await vos.check('Clara hinzugefügt');
   await adding.getByRole('button', { name: t('addMembers.back'), exact: true }).click();
   await expect(page).toHaveURL(/\/c\/\d+\/info$/);
   const members = groupInfo.getByRole('list');
   await expect(members.getByText(THIRD, { exact: true })).toBeVisible();
 
-  // Remove Clara by keyboard; Escape closes the dialog once without effect.
-  const remove = groupInfo.getByRole('button', { name: t('groupInfo.removeNamed', { name: THIRD }), exact: true });
-  await remove.focus();
+  // Remove Clara by keyboard through the menu of her row; Escape closes
+  // the dialog once without effect.
+  const actions = groupInfo.getByRole('button', { name: t('groupInfo.memberActions', { name: THIRD }), exact: true });
+  const removeEntry = page.getByRole('menuitem', { name: t('groupInfo.remove'), exact: true });
+  await actions.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: t('groupInfo.transfer'), exact: true })).toBeFocused();
+  await vos.check('Menü eines Mitglieds');
+  await page.keyboard.press('ArrowDown');
+  await expect(removeEntry).toBeFocused();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: t('groupInfo.removeTitle', { name: THIRD }) });
   await expect(dialog).toBeVisible();
@@ -81,8 +90,11 @@ test('Gruppe', async ({ page, vos }, info) => {
   await vos.check('Entfernen fragen');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(remove).toBeFocused();
+  await expect(actions).toBeFocused();
   await expect(members.getByText(THIRD, { exact: true })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(removeEntry).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Tab');
@@ -92,10 +104,24 @@ test('Gruppe', async ({ page, vos }, info) => {
   await expect(members.getByText(THIRD, { exact: true })).toHaveCount(0);
   await expect(groupInfo.getByRole('status').filter({ hasText: t('groupInfo.removed', { name: THIRD }) })).toHaveCount(1);
 
-  // Leave: Anna is the only lead, Bernd stays and leads.
+  // Hand the lead over to Bernd: then Anna can no longer edit.
+  await groupInfo.getByRole('button', { name: t('groupInfo.memberActions', { name: PARTNER }), exact: true }).click();
+  await page.getByRole('menuitem', { name: t('groupInfo.transfer'), exact: true }).click();
+  const handing = page.getByRole('dialog', { name: t('groupInfo.transferTitle', { name: PARTNER }) });
+  await expect(handing.getByText(t('groupInfo.transferText', { name: PARTNER }), { exact: true })).toBeVisible();
+  await vos.check('Leitung übergeben fragen');
+  await handing.getByRole('button', { name: t('groupInfo.transferConfirm'), exact: true }).click();
+  await expect(handing).toBeHidden();
+  await expect(groupInfo.getByRole('status').filter({ hasText: t('groupInfo.transferred', { name: PARTNER }) })).toHaveCount(1);
+  await expect(groupInfo.getByRole('button', { name: t('groupInfo.edit'), exact: true })).toHaveCount(0);
+  await expect(groupInfo.getByRole('button', { name: t('groupInfo.memberActions', { name: PARTNER }), exact: true })).toHaveCount(0);
+  await expect(groupInfo.getByRole('heading', { level: 3 })).toBeFocused();
+  await vos.check('Leitung übergeben');
+
+  // Leave: Bernd leads, Anna is a member.
   await groupInfo.getByRole('button', { name: t('groupInfo.leave'), exact: true }).click();
   const leaving = page.getByRole('dialog', { name: t('groupInfo.leaveTitle') });
-  await expect(leaving.getByText(t('groupInfo.leaveTextLead'), { exact: true })).toBeVisible();
+  await expect(leaving.getByText(t('groupInfo.leaveText'), { exact: true })).toBeVisible();
   await vos.check('Verlassen fragen');
   await leaving.getByRole('button', { name: t('groupInfo.leaveConfirm'), exact: true }).click();
   await expect(page).toHaveURL(/\/$/);

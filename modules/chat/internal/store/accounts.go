@@ -100,3 +100,41 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 		return nil
 	})
 }
+
+// SessionSubjects returns the subjects with a valid session, sorted.
+func (s *Store) SessionSubjects(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT DISTINCT subject FROM sessions WHERE expires_at > ? ORDER BY subject`, FormatTime(now))
+	if err != nil {
+		return nil, fmt.Errorf("store: session subjects: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var sub string
+		if err := rows.Scan(&sub); err != nil {
+			return nil, fmt.Errorf("store: session subjects: %w", err)
+		}
+		out = append(out, sub)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: session subjects: %w", err)
+	}
+	return out, nil
+}
+
+// DeleteSessions removes all sessions of subject and returns how many.
+func (s *Store) DeleteSessions(ctx context.Context, subject string) (int, error) {
+	var n int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE subject = ?`, subject)
+		if err != nil {
+			return fmt.Errorf("store: delete sessions: %w", err)
+		}
+		n, err = res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("store: delete sessions: %w", err)
+		}
+		return nil
+	})
+	return int(n), err
+}

@@ -76,6 +76,7 @@ export function stubApi(routes: Record<string, Handler> = {}) {
     'GET /api/v1/people': () => json({ people: PEOPLE }),
     'GET /api/v1/conversations/1/messages': () => json({ messages: [] }),
     'POST /logout': () => json(null, 204),
+    'POST /api/v1/presence': () => json(null, 204),
   };
   const all = { ...defaults, ...routes };
   const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -89,9 +90,14 @@ export function stubApi(routes: Record<string, Handler> = {}) {
   return mock;
 }
 
-/** Calls of the fetch mock as "METHOD url". */
-export function calls(mock: ReturnType<typeof stubApi>): string[] {
-  return mock.mock.calls.map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`);
+/**
+ * Calls of the fetch mock as "METHOD url", without the signs of life
+ * (POST /api/v1/presence) unless presence is set.
+ */
+export function calls(mock: ReturnType<typeof stubApi>, presence = false): string[] {
+  return mock.mock.calls
+    .map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`)
+    .filter((c) => presence || c !== 'POST /api/v1/presence');
 }
 
 export function body(init?: RequestInit): Record<string, unknown> {

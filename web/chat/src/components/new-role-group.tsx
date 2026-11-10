@@ -30,6 +30,8 @@ export function NewRoleGroup({ compact }: { compact: boolean }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
+  // Guards against a second submit before the disabled button renders.
+  const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,10 +64,12 @@ export function NewRoleGroup({ compact }: { compact: boolean }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!role || !nameOK || !descriptionOK || busy) return;
+    if (!role || !nameOK || !descriptionOK || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     const res = await store.createRoleGroup(role.id, trimmed, description.trim());
+    sending.current = false;
     setBusy(false);
     if ('id' in res) {
       navigate(`/c/${res.id}`);
@@ -178,7 +182,7 @@ export function NewRoleGroup({ compact }: { compact: boolean }) {
             )}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={!role || !nameOK || !descriptionOK || busy} aria-describedby={role ? ids.hint : undefined}>
-                {t('roleGroup.create')}
+                {t(busy ? 'roleGroup.creating' : 'roleGroup.create')}
               </Button>
               <Button type="button" variant="ghost" onClick={cancel}>
                 {t('roleGroup.cancel')}

@@ -202,7 +202,8 @@ func TestLastEventID(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	o := NewHub(Options{}).opts
 	if o.StreamDuration != 20*time.Minute || o.Heartbeat != 20*time.Second || o.WriteTimeout != 30*time.Second ||
-		o.PerSubject != 8 || o.Total != 256 || o.Retry != time.Second || o.Buffer != 1024 || o.BufferBytes != 8<<20 {
+		o.PerSubject != 8 || o.Total != 256 || o.Retry != time.Second || o.Buffer != 1024 || o.BufferBytes != 8<<20 ||
+		o.Presence != time.Minute {
 		t.Fatalf("defaults %+v", o)
 	}
 }
@@ -594,64 +595,116 @@ func (c *clock) set(t time.Time) {
 	c.now = t
 }
 
-// TestPresence: present with an open stream and up to 30 s after the last
-// one ended; Disconnect and Close forget at once.
+// TestPresence: only a fresh sign of life counts, an open stream alone
+// not; opening a stream is one. Disconnect forgets at once.
 func TestPresence(t *testing.T) {
 	t0 := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 	c := &clock{now: t0}
-	h := NewHub(Options{StreamDuration: 100 * time.Millisecond, Now: c.Now})
+	h := NewHub(Options{StreamDuration: time.Hour, Heartbeat: 5 * time.Millisecond, Now: c.Now})
 	t.Cleanup(h.Close)
 	srv := newServer(t, h)
 	if h.Present("a") {
-		t.Fatal("present without stream")
+		t.Fatal("present without sign of life")
 	}
-	c.set(t0.Add(time.Hour)) // when the stream ends
 	done := make(chan sseStream)
 	go func() { done <- read(t, srv, "a", "") }()
 	waitStreams(t, h, 1)
 	if !h.Present("a") || h.Present("b") {
-		t.Fatal("a with stream not present, or b present")
+		t.Fatal("a with new stream not present, or b present")
 	}
-	<-done
-	waitStreams(t, h, 0)
+	time.Sleep(20 * time.Millisecond) // heartbeats are no sign of life
 	for _, tc := range []struct {
 		after time.Duration
 		want  bool
-	}{{0, true}, {30 * time.Second, true}, {30*time.Second + time.Millisecond, false}, {31 * time.Second, false}} {
-		c.set(t0.Add(time.Hour + tc.after))
+	}{{0, true}, {60 * time.Second, true}, {60*time.Second + time.Millisecond, false}, {61 * time.Second, false}} {
+		c.set(t0.Add(tc.after))
 		if got := h.Present("a"); got != tc.want {
-			t.Fatalf("%v after the end: present %v, want %v", tc.after, got, tc.want)
+			t.Fatalf("%v after opening, stream still open: present %v, want %v", tc.after, got, tc.want)
 		}
 	}
+	if h.Streams() != 1 {
+		t.Fatal("stream ended")
+	}
 
-	// A new stream counts again; Disconnect forgets at once.
-	go func() { done <- read(t, srv, "a", "") }()
-	waitStreams(t, h, 1)
+	// Seen makes present again; Disconnect forgets at once.
+	h.Seen("a")
+	if !h.Present("a") || h.remembered() != 1 {
+		t.Fatal("not present after Seen")
+	}
+	c.set(t0.Add(121 * time.Second))
+	if !h.Present("a") {
+		t.Fatal("not present 60 s after Seen")
+	}
 	h.Disconnect("a")
 	<-done
 	if h.Present("a") || h.remembered() != 0 {
 		t.Fatalf("present after Disconnect, %d remembered", h.remembered())
 	}
+
+	h.Seen("b")
+	h.Close()
+	if h.Present("b") || h.remembered() != 0 {
+		t.Fatal("present after Close")
+	}
+	h.Seen("b")
+	if h.remembered() != 0 {
+		t.Fatal("Seen after Close kept")
+	}
 }
 
-// TestPresenceSwept: the end of a stream is kept no longer than 30 s.
-func TestPresenceSwept(t *testing.T) {
-	h := NewHub(Options{StreamDuration: 50 * time.Millisecond, Presence: 100 * time.Millisecond})
+// TestSeenAfterDisconnect: a sign of life noted just after Disconnect,
+// from a request that checked the session before, does not make the
+// subject present again; one after Presence does.
+func TestSeenAfterDisconnect(t *testing.T) {
+	t0 := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	c := &clock{now: t0}
+	h := NewHub(Options{Now: c.Now})
 	t.Cleanup(h.Close)
-	srv := newServer(t, h)
-	read(t, srv, "a", "")
-	waitStreams(t, h, 0)
-	if !h.Present("a") || h.remembered() != 1 {
-		t.Fatal("end of the stream not kept")
+	h.Seen("a")
+	h.Disconnect("a")
+	for _, after := range []time.Duration{0, 30 * time.Second, 60 * time.Second} {
+		c.set(t0.Add(after))
+		h.Seen("a")
+		if h.Present("a") || h.remembered() != 0 {
+			t.Fatalf("present %v after Disconnect", after)
+		}
+	}
+	h.Seen("b")
+	if !h.Present("b") {
+		t.Fatal("Disconnect of a blocks b")
+	}
+	c.set(t0.Add(60*time.Second + time.Millisecond))
+	h.Seen("a")
+	if !h.Present("a") {
+		t.Fatal("not present after Presence has passed")
+	}
+	h.Close()
+	h.Disconnect("c")
+	if h.disconnected() != 0 {
+		t.Fatal("Disconnect after Close kept")
+	}
+}
+
+// TestPresenceSwept: a sign of life and a disconnect are kept no longer
+// than Presence.
+func TestPresenceSwept(t *testing.T) {
+	h := NewHub(Options{Presence: 100 * time.Millisecond})
+	t.Cleanup(h.Close)
+	h.Seen("a")
+	h.Disconnect("c")
+	time.Sleep(50 * time.Millisecond)
+	h.Seen("b")
+	if !h.Present("a") || h.remembered() != 2 || h.disconnected() != 1 {
+		t.Fatal("signs of life not kept")
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for h.remembered() != 0 {
+	for h.remembered() != 0 || h.disconnected() != 0 {
 		if time.Now().After(deadline) {
-			t.Fatal("end of the stream not swept")
+			t.Fatal("signs of life not swept")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if h.Present("a") {
+	if h.Present("a") || h.Present("b") {
 		t.Fatal("present after the sweep")
 	}
 }

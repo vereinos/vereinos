@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { Role } from './lib/api';
 import {
@@ -7,6 +8,7 @@ import {
   click,
   conversation,
   FakeEventSource,
+  flush,
   json,
   renderApp,
   stubApi,
@@ -141,8 +143,30 @@ describe('/neu/rolle', () => {
     const r = await renderApp({ path: '/neu/rolle' });
     await choose(radios(r.container)[0]);
     await click(createButton(r.container));
-    const post = mock.mock.calls.find(([, init]) => init?.method === 'POST');
+    const post = mock.mock.calls.find(([url, init]) => init?.method === 'POST' && String(url).endsWith('/groups'));
     expect(body(post?.[1])).toEqual({ role: 'trainer', name: 'Trainer' });
+  });
+
+  it('"Gruppe anlegen" is locked while the request runs; a second click sends nothing', async () => {
+    let answer: (r: Response) => void = () => {};
+    const mock = stub([TRAINER], {
+      'POST /api/v1/conversations/groups': () => new Promise<Response>((resolve) => (answer = resolve)),
+      'GET /api/v1/conversations/9/messages': () => json({ messages: [] }),
+    });
+    const r = await renderApp({ path: '/neu/rolle' });
+    await choose(radios(r.container)[0]);
+    const create = createButton(r.container);
+    await click(create);
+    expect(create.disabled).toBe(true);
+    expect(create.textContent).toBe('Wird angelegt …');
+    await act(async () => {
+      create.closest('form')!.requestSubmit();
+    });
+    await click(create);
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/conversations/groups')).toHaveLength(1);
+    await act(async () => answer(json({ ...roleGroup, id: 9 }, 201)));
+    await flush();
+    expect(r.path()).toBe('/c/9');
   });
 
   it('an empty name locks "Gruppe anlegen"', async () => {
@@ -283,8 +307,9 @@ describe('group info', () => {
     await click(button(r.container, 'Gruppeninfo'));
     expect(r.container.querySelector('[data-group-info]')).not.toBeNull();
     expect(r.container.querySelector('[data-role-note]')).toBeNull();
-    // The lead may remove the others (groups.test.tsx).
-    expect([...r.container.querySelectorAll('[data-member]')].map((e) => e.textContent)).toEqual(['DuLeitung', 'ZoëEntfernen']);
+    // The lead has a menu for the others (groups.test.tsx).
+    expect([...r.container.querySelectorAll('[data-member]')].map((e) => e.textContent)).toEqual(['DuLeitung', 'Zoë']);
+    expect(r.container.querySelector('[data-member="sub-zoe"] button')?.getAttribute('aria-label')).toBe('Aktionen für Zoë');
 
     const direct = await renderApp({ path: '/c/1' });
     expect(await menuEntries(direct)).toEqual(['Stummschalten']);
