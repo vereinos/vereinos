@@ -7,14 +7,29 @@
 // ID is from another boot or older than the buffer, it gets "reset" and
 // loads anew (after the event queue of Zulip). The buffer is bounded by
 // count and by bytes, and Forget empties it when something was deleted,
-// so a replay never hands out a deleted text. Every stream ends by itself
-// after Options.StreamDuration: the ingress of the core cuts requests
-// after 30 seconds and counts cut ones against the module.
+// so a replay never hands out a deleted text.
+//
+// The ingress of the core cuts a stream after 60 seconds without a byte
+// or after 30 minutes in all, and lets a module have at most 256 at once
+// (sdk/ingress.md recommends ending them before 25 minutes and sending a
+// sign of life at least every 30 seconds). So every stream ends by itself
+// after 90 to 100 % of Options.StreamDuration, drawn per stream so that
+// tabs do not all reconnect together after a restart, and writes the
+// comment line ":" every Options.Heartbeat. At every heartbeat the stream
+// also asks whether its session still holds (alive in Serve). Every write
+// has its own deadline (Options.WriteTimeout), but it only fires once the
+// send buffers are full: heartbeats are small and the core's proxy counts
+// every write as progress, so neither the deadline nor the core's idle
+// cut notice a client that vanished without closing TCP. Such a stream
+// stays open until TCP gives up retransmitting (about 15 minutes on
+// Linux) or until it ends by itself.
 //
 // The hub also knows who is present (Present): a subject with an open
 // stream or whose last stream ended at most Options.Presence ago, which
 // covers the reconnect after a stream ended. It keeps only subject → end
 // of the last stream, in memory, and forgets it after Options.Presence.
+// A vanished device therefore counts as present for up to the stream's
+// duration plus Options.Presence.
 package events
 
 import (
@@ -23,6 +38,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	mrand "math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -46,7 +62,9 @@ const (
 type Options struct {
 	Buffer         int           // events kept for Last-Event-ID, default 1024
 	BufferBytes    int           // their size at most (data and recipients), default 8 MiB
-	StreamDuration time.Duration // default 25 s
+	StreamDuration time.Duration // a stream lasts 90 to 100 % of it, default 20 min
+	Heartbeat      time.Duration // between two comment lines, default 20 s
+	WriteTimeout   time.Duration // deadline of one write to the client, default 30 s
 	PerSubject     int           // open streams per subject, default 8
 	Total          int           // open streams overall, default 256
 	Retry          time.Duration // reconnect delay for the browser, default 1 s
@@ -80,6 +98,8 @@ type stream struct {
 	ch      chan *event
 	done    chan struct{} // closed when the hub ends the stream
 	reset   bool          // the stream fell behind: send reset, then end
+	// duration is drawn at open: 90 to 100 % of opts.StreamDuration.
+	duration time.Duration
 }
 
 // Hub fans events out to streams.
@@ -113,7 +133,13 @@ func NewHub(opts Options) *Hub {
 		opts.BufferBytes = 8 << 20
 	}
 	if opts.StreamDuration <= 0 {
-		opts.StreamDuration = 25 * time.Second
+		opts.StreamDuration = 20 * time.Minute
+	}
+	if opts.Heartbeat <= 0 {
+		opts.Heartbeat = 20 * time.Second
+	}
+	if opts.WriteTimeout <= 0 {
+		opts.WriteTimeout = 30 * time.Second
 	}
 	if opts.PerSubject <= 0 {
 		opts.PerSubject = 8
@@ -323,7 +349,7 @@ func (h *Hub) open(subject, lastID string) (st *stream, backlog []*event, reset 
 		backlog, known = h.since(subject, lastID)
 		reset = !known
 	}
-	st = &stream{subject: subject, ch: make(chan *event, queue), done: make(chan struct{})}
+	st = &stream{subject: subject, ch: make(chan *event, queue), done: make(chan struct{}), duration: h.duration()}
 	if h.streams[subject] == nil {
 		h.streams[subject] = map[*stream]struct{}{}
 	}
@@ -360,6 +386,13 @@ func (h *Hub) since(subject, lastID string) (out []*event, known bool) {
 	return out, true
 }
 
+// duration draws the length of a stream from 90 to 100 % of
+// opts.StreamDuration.
+func (h *Hub) duration() time.Duration {
+	d := h.opts.StreamDuration
+	return d - time.Duration(mrand.Int64N(int64(d/10)+1))
+}
+
 func (h *Hub) close(st *stream) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -379,10 +412,10 @@ func (h *Hub) head() uint64 {
 	return h.seq
 }
 
-// Serve streams the events of subject to w until the stream duration is
-// over, the client leaves or the hub ends the stream. Too many open
-// streams give 503.
-func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, subject string) {
+// Serve streams the events of subject to w until the stream's duration is
+// over, the client leaves, alive reports false at a heartbeat or the hub
+// ends the stream. alive nil is not asked. Too many open streams give 503.
+func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, subject string, alive func() bool) {
 	st, backlog, reset, head, ok := h.open(subject, r.Header.Get("Last-Event-ID"))
 	if !ok {
 		w.Header().Set("Content-Type", "application/json")
@@ -394,12 +427,14 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, subject string) {
 	defer h.close(st)
 
 	rc := http.NewResponseController(w)
-	// The server's WriteTimeout would cut the stream; it gets its own.
-	_ = rc.SetWriteDeadline(time.Now().Add(h.opts.StreamDuration + 5*time.Second))
 	hd := w.Header()
 	hd.Set("Content-Type", "text/event-stream")
 	hd.Set("Cache-Control", "no-store")
 	hd.Set("X-Accel-Buffering", "no")
+	// The server's WriteTimeout would cut the stream, so every write gets
+	// its own deadline (send). This one covers WriteHeader and the first
+	// send right after it, which sets the next; keep nothing in between.
+	_ = rc.SetWriteDeadline(time.Now().Add(h.opts.WriteTimeout))
 	w.WriteHeader(http.StatusOK)
 
 	var b strings.Builder
@@ -421,14 +456,24 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, subject string) {
 		return
 	}
 
-	timer := time.NewTimer(h.opts.StreamDuration)
+	timer := time.NewTimer(st.duration)
 	defer timer.Stop()
+	beat := time.NewTicker(h.opts.Heartbeat)
+	defer beat.Stop()
 	for {
 		select {
 		case ev := <-st.ch:
 			var b strings.Builder
 			writeEvent(&b, h.id(ev.seq), ev.typ, ev.data)
 			if !h.send(w, rc, b.String()) {
+				return
+			}
+		case <-beat.C:
+			if alive != nil && !alive() {
+				return
+			}
+			// A comment: no ID, no data, nothing the browser dispatches.
+			if !h.send(w, rc, ":\n") {
 				return
 			}
 		case <-st.done:
@@ -446,7 +491,9 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, subject string) {
 	}
 }
 
+// send writes s and flushes it within opts.WriteTimeout.
 func (h *Hub) send(w io.Writer, rc *http.ResponseController, s string) bool {
+	_ = rc.SetWriteDeadline(time.Now().Add(h.opts.WriteTimeout))
 	if _, err := io.WriteString(w, s); err != nil {
 		return false
 	}

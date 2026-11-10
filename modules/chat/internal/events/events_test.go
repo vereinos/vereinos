@@ -2,7 +2,10 @@ package events
 
 import (
 	"bufio"
+	"context"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -15,10 +18,13 @@ import (
 type sseEvent struct{ id, typ, data string }
 
 type sseStream struct {
-	retry  string
-	lastID string // last id: line seen, also without data
-	events []sseEvent
-	status int
+	retry      string
+	lastID     string // last id: line seen, also without data
+	events     []sseEvent
+	comments   int // lines starting with ":"
+	status     int
+	retryAfter string
+	took       time.Duration // from the request to the end of the stream
 }
 
 // read reads the stream at url as subject until it ends.
@@ -28,44 +34,62 @@ func read(t *testing.T, srv *httptest.Server, subject, lastID string) sseStream 
 	if lastID != "" {
 		req.Header.Set("Last-Event-ID", lastID)
 	}
+	start := time.Now()
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Error(err) // may run in a goroutine
 		return sseStream{}
 	}
 	defer resp.Body.Close()
-	out := sseStream{status: resp.StatusCode}
+	out := sseStream{status: resp.StatusCode, retryAfter: resp.Header.Get("Retry-After")}
 	if resp.StatusCode != 200 {
 		return out
 	}
-	sc := bufio.NewScanner(resp.Body)
-	var cur sseEvent
+	parse(resp.Body, &out)
+	out.took = time.Since(start)
+	return out
+}
+
+// parse reads an event stream after the rules of the SSE standard: a line
+// starting with ":" is a comment, "field: value" or "field:value" sets a
+// field, a blank line dispatches the event if it has data. The event ID
+// stays from one event to the next, as in the browser.
+func parse(r io.Reader, out *sseStream) {
+	sc := bufio.NewScanner(r)
+	var typ string
+	var data []string
 	for sc.Scan() {
 		line := sc.Text()
-		k, v, _ := strings.Cut(line, ": ")
+		if strings.HasPrefix(line, ":") {
+			out.comments++
+			continue
+		}
+		if line == "" {
+			if len(data) > 0 {
+				out.events = append(out.events, sseEvent{id: out.lastID, typ: typ, data: strings.Join(data, "\n")})
+			}
+			typ, data = "", nil
+			continue
+		}
+		k, v, _ := strings.Cut(line, ":")
+		v = strings.TrimPrefix(v, " ")
 		switch k {
 		case "retry":
 			out.retry = v
 		case "id":
-			cur.id, out.lastID = v, v
+			out.lastID = v
 		case "event":
-			cur.typ = v
+			typ = v
 		case "data":
-			cur.data = v
-		case "":
-			if cur.typ != "" {
-				out.events = append(out.events, cur)
-			}
-			cur = sseEvent{}
+			data = append(data, v)
 		}
 	}
-	return out
 }
 
 func newServer(t *testing.T, h *Hub) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.Serve(w, r, r.URL.Query().Get("s"))
+		h.Serve(w, r, r.URL.Query().Get("s"), nil)
 	}))
 	t.Cleanup(srv.Close)
 	return srv
@@ -175,20 +199,212 @@ func TestLastEventID(t *testing.T) {
 	}
 }
 
-func TestStreamEndsByItself(t *testing.T) {
-	h := NewHub(Options{StreamDuration: 100 * time.Millisecond})
+func TestDefaults(t *testing.T) {
+	o := NewHub(Options{}).opts
+	if o.StreamDuration != 20*time.Minute || o.Heartbeat != 20*time.Second || o.WriteTimeout != 30*time.Second ||
+		o.PerSubject != 8 || o.Total != 256 || o.Retry != time.Second || o.Buffer != 1024 || o.BufferBytes != 8<<20 {
+		t.Fatalf("defaults %+v", o)
+	}
+}
+
+// TestQuietStreamBeatsAndEnds: a stream without events writes a comment
+// every heartbeat and ends after 90 to 100 % of its duration.
+func TestQuietStreamBeatsAndEnds(t *testing.T) {
+	h := NewHub(Options{StreamDuration: time.Second, Heartbeat: 100 * time.Millisecond})
 	srv := newServer(t, h)
-	start := time.Now()
 	st := read(t, srv, "a", "")
-	if d := time.Since(start); d < 100*time.Millisecond || d > 3*time.Second {
-		t.Fatalf("stream took %v", d)
+	if st.took < 900*time.Millisecond || st.took > time.Second+500*time.Millisecond {
+		t.Fatalf("stream took %v", st.took)
 	}
-	if st.retry != "1000" {
-		t.Fatalf("no retry: %+v", st)
+	if st.comments < 5 {
+		t.Fatalf("%d comment lines", st.comments)
 	}
-	if NewHub(Options{}).opts.StreamDuration != 25*time.Second {
-		t.Fatal("default duration")
+	if st.retry != "1000" || len(st.events) != 0 || st.lastID != h.boot+".0" {
+		t.Fatalf("stream %+v", st)
 	}
+}
+
+// TestHeartbeatsBetweenEvents: events come at once, not at the next
+// heartbeat, and the comment lines change neither IDs nor events.
+func TestHeartbeatsBetweenEvents(t *testing.T) {
+	t.Run("at once", func(t *testing.T) {
+		h := NewHub(Options{StreamDuration: time.Minute, Heartbeat: time.Minute})
+		t.Cleanup(h.Close)
+		srv := newServer(t, h)
+		resp, err := srv.Client().Get(srv.URL + "/?s=a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		waitStreams(t, h, 1)
+		start := time.Now()
+		h.Publish(MessageCreated, 1, []string{"a"})
+		br := bufio.NewReader(resp.Body)
+		for {
+			line, err := br.ReadString('\n')
+			if err != nil {
+				t.Fatal(err)
+			}
+			if line == "data: 1\n" {
+				break
+			}
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Fatalf("event took %v", d)
+		}
+	})
+	t.Run("comments change nothing", func(t *testing.T) {
+		h := NewHub(Options{StreamDuration: time.Second, Heartbeat: 20 * time.Millisecond})
+		srv := newServer(t, h)
+		done := make(chan sseStream)
+		go func() { done <- read(t, srv, "a", "") }()
+		waitStreams(t, h, 1)
+		var want []string
+		for i := range 5 {
+			time.Sleep(60 * time.Millisecond)
+			h.Publish(MessageCreated, i, []string{"a"})
+			h.Publish(MessageCreated, -i, []string{"b"})
+			want = append(want, fmt.Sprintf("%s.%d %s %d", h.boot, 2*i+1, MessageCreated, i))
+		}
+		st := <-done
+		var got []string
+		for _, ev := range st.events {
+			got = append(got, ev.id+" "+ev.typ+" "+ev.data)
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+		if st.comments < 5 || st.lastID != h.boot+".9" {
+			t.Fatalf("%d comments, last id %s", st.comments, st.lastID)
+		}
+	})
+}
+
+// TestAlive: when alive reports false at a heartbeat, the stream ends
+// without a further event; nil is not asked.
+func TestAlive(t *testing.T) {
+	h := NewHub(Options{StreamDuration: time.Minute, Heartbeat: 50 * time.Millisecond})
+	t.Cleanup(h.Close)
+	var mu sync.Mutex
+	asked := 0
+	alive := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		asked++
+		return asked == 1
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.Serve(w, r, "a", alive)
+	}))
+	t.Cleanup(srv.Close)
+	st := read(t, srv, "a", "")
+	if st.took > 5*time.Second {
+		t.Fatalf("stream took %v", st.took)
+	}
+	mu.Lock()
+	n := asked
+	mu.Unlock()
+	if n != 2 || st.comments != 1 || len(st.events) != 0 {
+		t.Fatalf("asked %d times, %d comments, events %+v", n, st.comments, st.events)
+	}
+	waitStreams(t, h, 0)
+}
+
+// TestDuration: every stream draws its own duration from 90 to 100 %.
+func TestDuration(t *testing.T) {
+	const d = 20 * time.Minute
+	h := NewHub(Options{StreamDuration: d, PerSubject: 100, Total: 100})
+	t.Cleanup(h.Close)
+	seen := map[time.Duration]bool{}
+	for range 100 {
+		st, _, _, _, ok := h.open("a", "")
+		if !ok {
+			t.Fatal("not opened")
+		}
+		if st.duration < d*9/10 || st.duration > d {
+			t.Fatalf("duration %v", st.duration)
+		}
+		seen[st.duration] = true
+	}
+	if len(seen) < 2 {
+		t.Fatal("all streams last the same")
+	}
+}
+
+// pipeWriter is a ResponseWriter on one end of a net.Pipe: a write blocks
+// until the other end reads or the deadline passes.
+type pipeWriter struct {
+	net.Conn
+	header http.Header
+}
+
+func (p *pipeWriter) Header() http.Header { return p.header }
+func (p *pipeWriter) WriteHeader(int)     {}
+func (p *pipeWriter) FlushError() error   { return nil }
+
+// TestWriteTimeout: a client that stops reading holds its stream no
+// longer than WriteTimeout after the next heartbeat.
+func TestWriteTimeout(t *testing.T) {
+	const timeout, beat = 200 * time.Millisecond, 100 * time.Millisecond
+	h := NewHub(Options{StreamDuration: time.Minute, Heartbeat: beat, WriteTimeout: timeout})
+	t.Cleanup(h.Close)
+	server, client := net.Pipe()
+	t.Cleanup(func() { _ = server.Close(); _ = client.Close() })
+	w := &pipeWriter{Conn: server, header: http.Header{}}
+	r := httptest.NewRequest("GET", "/", nil)
+	served := make(chan struct{})
+	go func() { defer close(served); h.Serve(w, r, "a", nil) }()
+	// Read the start of the stream, then nothing more.
+	if _, err := client.Read(make([]byte, 512)); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	select {
+	case <-served:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stream not ended")
+	}
+	if d := time.Since(start); d > timeout+beat+500*time.Millisecond {
+		t.Fatalf("stream ended after %v", d)
+	}
+	if n := h.Streams(); n != 0 {
+		t.Fatalf("%d streams", n)
+	}
+}
+
+// TestDefaultLimits: the 9th stream of a subject and the 257th in all get
+// 503 with Retry-After; when a stream ends there is room at once.
+func TestDefaultLimits(t *testing.T) {
+	h := NewHub(Options{})
+	t.Cleanup(h.Close)
+	srv := newServer(t, h)
+	var held []*stream
+	for i := range 32 {
+		for range 8 {
+			st, _, _, _, ok := h.open(fmt.Sprintf("s%d", i), "")
+			if !ok {
+				t.Fatalf("stream %d not opened", len(held)+1)
+			}
+			held = append(held, st)
+		}
+	}
+	for _, sub := range []string{"s0", "new"} {
+		if st := read(t, srv, sub, ""); st.status != http.StatusServiceUnavailable || st.retryAfter != "5" {
+			t.Fatalf("%s: %d, Retry-After %q", sub, st.status, st.retryAfter)
+		}
+	}
+	h.close(held[0])
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/?s=s0", nil)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("after an end: %d", resp.StatusCode)
+	}
+	cancel()
+	resp.Body.Close()
 }
 
 func TestStreamLimits(t *testing.T) {
@@ -239,17 +455,32 @@ func TestSlowStreamGetsReset(t *testing.T) {
 	}
 }
 
-func TestDisconnect(t *testing.T) {
-	h := NewHub(Options{StreamDuration: 5 * time.Second})
-	srv := newServer(t, h)
-	done := make(chan sseStream)
-	go func() { done <- read(t, srv, "a", "") }()
-	waitStreams(t, h, 1)
-	h.Disconnect("a")
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("stream not ended")
+// TestDisconnectAndClose: erasure and shutdown end a long stream at once.
+func TestDisconnectAndClose(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		end  func(h *Hub)
+	}{
+		{"disconnect", func(h *Hub) { h.Disconnect("a") }},
+		{"close", func(h *Hub) { h.Close() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewHub(Options{})
+			t.Cleanup(h.Close)
+			srv := newServer(t, h)
+			done := make(chan sseStream)
+			go func() { done <- read(t, srv, "a", "") }()
+			waitStreams(t, h, 1)
+			tc.end(h)
+			select {
+			case st := <-done:
+				if len(st.events) != 0 {
+					t.Fatalf("events %+v", st.events)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("stream not ended")
+			}
+		})
 	}
 }
 

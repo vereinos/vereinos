@@ -115,7 +115,7 @@ func newEnv(t *testing.T, client ...*http.Client) *env {
 	t.Cleanup(rep.Close)
 	rep.Flush(ctx) // the first full run, so later touches count
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hub.Serve(w, r, r.URL.Query().Get("s"))
+		hub.Serve(w, r, r.URL.Query().Get("s"), nil)
 	}))
 	t.Cleanup(srv.Close)
 	for _, s := range []string{ada, bob, cem, dora} {

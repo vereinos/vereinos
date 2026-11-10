@@ -156,7 +156,9 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/files/{id}/thumbnail", a.read(a.getFile(true)))
 	mux.Handle("GET /api/v1/search", a.read(a.search))
 	mux.Handle("GET /api/v1/events", a.read(func(w http.ResponseWriter, r *http.Request, subject string) {
-		a.hub.Serve(w, r, subject)
+		// A long stream asks at every heartbeat whether its session still
+		// holds: sign-out and expiry end it within one heartbeat.
+		a.hub.Serve(w, r, subject, func() bool { s, ok := a.auth.Subject(r); return ok && s == subject })
 	}))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, http.StatusNotFound, "not_found") })
 }

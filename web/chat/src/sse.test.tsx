@@ -125,6 +125,24 @@ describe('events', () => {
     expect(goTo).toHaveBeenCalledWith('/login?silent=1');
   });
 
+  it('503 from the chat or the core: CLOSED, then GET /me and a new stream after 2 s', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const mock = stubApi();
+    await renderApp();
+    const me = () => calls(mock).filter((c) => c === 'GET /api/v1/me').length;
+    const before = me();
+    // A 503 response makes the browser give up: readyState CLOSED, error.
+    await FakeEventSource.latest().fail();
+    expect(FakeEventSource.instances[0]?.closed).toBe(true);
+    expect(me()).toBe(before + 1);
+    await advance(1999);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    await advance(1);
+    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(FakeEventSource.latest().url).toBe('/api/v1/events');
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
   it('CLOSED with /me 200 reconnects after 2 s, then 4 s, at most 60 s', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     stubApi();

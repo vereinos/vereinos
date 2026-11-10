@@ -717,8 +717,10 @@ export class ChatStore {
         this.onEvent(type, data);
       });
     }
-    // The server ends every stream after 25 s; the browser reconnects by
-    // itself (CONNECTING). CLOSED means it gave up: 401, 503 or no network.
+    // The server ends every stream after 18 to 20 min; the browser
+    // reconnects by itself (CONNECTING) with Last-Event-ID. CLOSED means it
+    // gave up: 401, 503 (from the chat or the core) or no network.
+    // EventSource cannot read Retry-After; the backoff from 2 s is enough.
     es.addEventListener('error', () => {
       if (es.readyState === CLOSED) void this.onClosed(es);
     });
