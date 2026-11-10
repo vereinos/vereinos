@@ -14,10 +14,9 @@ import (
 
 const exportPath = "/api/v1/club-export"
 
-// Values vos export knows before it asks the core; the core decides which
-// a kind offers (GET /api/v1/club-export/kinds).
+// Values vos export knows before it asks the core; the kinds, and which
+// values a kind offers, come from the core (GET /api/v1/club-export/kinds).
 var (
-	exportKinds    = []string{"members", "roles", "role-assignments", "calendar"}
 	exportFormats  = []string{"xlsx", "csv", "json", "vcard", "ics"}
 	exportStatuses = []string{"active", "left", "all"}
 	exportLangs    = []string{"de", "en"}
@@ -33,6 +32,8 @@ type exportKind struct {
 	Formats     []string `json:"formats"`
 	Status      bool     `json:"status"`
 	Lang        bool     `json:"lang"`
+	// Module is set for a kind of a module, such as imkerei.hives.
+	Module string `json:"module,omitempty"`
 }
 
 // isTerminal tells whether w is a terminal; tests replace it.
@@ -66,8 +67,6 @@ func (c *cli) export(args []string) error {
 
 	path := pos[0]
 	switch {
-	case !slices.Contains(exportKinds, path):
-		return usagef("export: unknown kind %q: want %s", path, strings.Join(exportKinds, ", "))
 	case !slices.Contains(exportFormats, *format):
 		return usagef("export: unknown format %q: want %s", *format, strings.Join(exportFormats, ", "))
 	case given["status"] && !slices.Contains(exportStatuses, *status):
@@ -107,7 +106,16 @@ func (c *cli) export(args []string) error {
 	}
 	i := slices.IndexFunc(list.Kinds, func(k exportKind) bool { return k.Path == path })
 	if i < 0 {
-		return &apiError{status: 403, code: "forbidden"}
+		// The core lists only what this account may export, so an unknown
+		// kind and one without the right look the same.
+		paths := make([]string, len(list.Kinds))
+		for j, k := range list.Kinds {
+			paths[j] = k.Path
+		}
+		if len(paths) == 0 {
+			return usagef("export: unknown kind %q: this account may export none", path)
+		}
+		return usagef("export: unknown kind %q or not allowed: want %s", path, strings.Join(paths, ", "))
 	}
 	kind := list.Kinds[i]
 	switch {

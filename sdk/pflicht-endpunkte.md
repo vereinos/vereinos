@@ -89,6 +89,7 @@ Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, version
 | `POST /vos/erase?subject=…` (ohne Body) | `{"contract":"vos-erase.v1","module":"<id>","status":"erased","retained":[…]}` | [`vos-erase.v1.json`](contracts/vos-erase.v1.json) |
 | `GET /vos/records` (empfohlen) | `{"contract":"vos-records.v2","module":"<id>","toms":[…],"records":[…]}` | [`vos-records.v2.json`](contracts/vos-records.v2.json) |
 | `GET /vos/records` (älter, weiter gültig) | `{"contract":"vos-records.v1","module":"<id>","records":[…]}` | [`vos-records.v1.json`](contracts/vos-records.v1.json) |
+| `GET /vos/club-export/{kind}?subject=…&columns=a,b[&cursor=…]` (optional, nur mit `provides.exports`) | `{"contract":"vos-club-export.v1","module":"<id>","kind":"<kind>","total":…,"rows":[[…]],"next":…}` | [`vos-club-export.v1.json`](contracts/vos-club-export.v1.json) |
 | jeder Fehler (außer `401`) | `{"error":"<code>"}` | [`vos-error.v1.json`](contracts/vos-error.v1.json) |
 
 `module` ist die ID aus dem Manifest. Die Hüllen lassen keine weiteren Felder zu.
@@ -105,6 +106,36 @@ Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, version
 
 Die Angaben sind Selbstauskünfte des Moduls für seine Standard-Einstellungen. Hängt eine Übermittlung von einer Einstellung des Vereins ab (etwa einem eigenen Kachel-Host), sagt `details` das.
 
+### Moduldaten für den Export-Assistenten (optional)
+
+Ein Modul kann Datenarten für den [Export-Assistenten](../docs/export.md#moduldaten) anbieten, etwa die Völkerliste der Imkerei. Es meldet sie im Manifest unter `provides.exports` an (1–10 Arten): je Art `kind` (`^[a-z][a-z0-9_]{0,31}$`, eindeutig), `name` mit `de` und `en` (je 1–60 Zeichen), `right` (ein Recht aus `provides.rights`; der Kern verlangt es für den Download), `columns` (1–40, je `key` wie `kind`, `name` mit `de` und `en`, `personal`: `true`, wenn die Spalte personenbezogen ist) und `preselected` (mindestens eine Spalte aus `columns`; Spalten mit `personal` sollen nicht vorausgewählt sein). `vos module validate` prüft auch, dass `right` in `provides.rights` steht und Schlüssel eindeutig sind – das kann das Schema nicht.
+
+```json
+"provides": {
+  "rights": ["imkerei.staende.lesen"],
+  "exports": [{
+    "kind": "hives",
+    "name": { "de": "Völkerliste", "en": "Hive list" },
+    "right": "imkerei.staende.lesen",
+    "columns": [
+      { "key": "apiary", "name": { "de": "Stand", "en": "Apiary" } },
+      { "key": "name", "name": { "de": "Name", "en": "Name" } },
+      { "key": "notes", "name": { "de": "Notizen", "en": "Notes" }, "personal": true }
+    ],
+    "preselected": ["apiary", "name"]
+  }]
+}
+```
+
+Der Kern holt die Zeilen mit `GET /vos/club-export/{kind}?subject=…&columns=a,b[&cursor=…]`, Seite für Seite mit je eigenem Aufruf-Token:
+
+- `subject` ist das paarweise Subject des **exportierenden** Kontos für dieses Modul. Das Modul liefert nur, was dieses Konto in seiner Oberfläche sehen darf, und nur die verlangten Spalten in der verlangten Reihenfolge. Ein unbekanntes Subject bekommt `total` 0, leere `rows` und `next` `null`.
+- `columns` sind Schlüssel aus dem Manifest, mit Komma getrennt; eine unbekannte oder doppelte Spalte ergibt `400 {"error":"invalid"}`, eine unbekannte Art `404 not_found`, eine andere Methode `405`. Die Prüfung des Tokens kommt wie immer zuerst (`401`).
+- Antwort `200`: `total` (Zeilen des ganzen Exports, ganze Zahl ≥ 0), `rows` (höchstens 1000 je Seite; jede Zeile ein Array mit genau so vielen Zellen wie Spalten verlangt), `next` (Cursor der nächsten Seite, `^[A-Za-z0-9_.~-]{1,256}$`, auf der letzten Seite `null`). Eine Zelle ist ein String (höchstens 4096 Zeichen), eine Zahl, `true`/`false` oder `null`, nie ein Objekt oder Array. Höchstens 4 MiB je Seite.
+- Der Kern prüft jede Seite (`vosconform.ValidateClubExport`: Vertrag, `module`, `kind`, Zellen je Zeile) und bricht ab nach 100 000 Zeilen, 200 Seiten oder einem Cursor, der zum zweiten Mal kommt. Jede Seite hat 30 Sekunden.
+
+Der Endpunkt ist kein Weg für die Auskunft: Die Daten einer Person liefert weiter `/vos/export`.
+
 ### Methoden, Subject und Fehler
 
 Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ablehnung](#ablehnung) mit `401`, auch für falsche Methoden und unbekannte Pfade. Mit gültigem Token:
@@ -114,6 +145,7 @@ Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ab
 | andere Methode als oben | `405 {"error":"method_not_allowed"}` mit `Allow` |
 | unbekannter Pfad unter `/vos/` | `404 {"error":"not_found"}` |
 | `subject` fehlt, ist leer, länger als 256 Zeichen oder mehrfach da | `400 {"error":"subject_required"}` |
+| `/vos/club-export/{kind}`: Spalte unbekannt oder doppelt | `400 {"error":"invalid"}` |
 | unbekanntes oder unmöglich geformtes Subject | `200` mit derselben Form wie bei einem bekannten (kein Rückschluss auf die Existenz) |
 | Fehler im Modul | `500 {"error":"internal"}` |
 | Modul vorübergehend nicht bereit | `503 {"error":"unavailable"}` |
@@ -135,6 +167,7 @@ Fehler tragen nur den Code: nie das Subject, Inhalte oder einen Grund in Worten.
 Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar) prüft ein Modul gegen diese Regeln, wie die Paketprüfung von YunoHost alle Pakete mit demselben Lauf prüft:
 
 - `vosconform.Validate(contract, body)` prüft eine Antwort gegen das eingebettete Schema (die von den Verträgen genutzte Teilmenge von JSON Schema; ein Schema mit anderen Schlüsselwörtern lehnt es ab, statt es ungeprüft durchzulassen) und bei `vos-records` die Eindeutigkeit der IDs. Fehler nennen Stelle und Regel, nie Werte. Die Konstanten `vosconform.Records` und `vosconform.RecordsV2` nennen die beiden Verträge des Verzeichnisses; `vosconform.RecordsContract(body)` liest `contract` einer Antwort von `/vos/records` und gibt `vos-records.v1` oder `vos-records.v2` zurück, für alles andere einen Fehler.
+- `vosconform.ValidateClubExport(body, module, kind, columns)` prüft eine Seite von `/vos/club-export/{kind}`: höchstens 4 MiB, Schema `vos-club-export.v1`, `module` und `kind` wie verlangt und `columns` Zellen je Zeile.
 - `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Mit `Raw` (schickt Methode und Ziel mit genau dem übergebenen `Authorization`-Header, leer: keiner) prüft es vorher `GET /vos/health`, `/vos/records`, `/vos/export?subject=…` und `POST /vos/erase?subject=…` ohne Token und mit einem gefälschten: jeweils `401`, `WWW-Authenticate: Bearer` und genau `vosauth.RejectBody`; danach hat der Export des Subjects noch Daten, die abgelehnte Löschung hat also nichts gelöscht. Nennt `opts` dazu `Issuer` und `Kid` des Test-Kerns, unterscheidet sich das gefälschte Token nur in der Signatur. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
 
 ```go
@@ -150,6 +183,8 @@ conformtest.Run(t, call, conformtest.Options{
 ```
 
 Imkerei und Chat bestehen den Lauf in ihren Tests, beide mit `vos-records.v2` und `Raw`.
+
+Module mit `provides.exports` rufen je Art zusätzlich `conformtest.ClubExport(t, call, conformtest.ClubExportOptions{ModuleID, Kind, Columns, Subject, UnknownSubject, Raw})` auf: alle Seiten des Subjects mit allen Spalten bis `next` `null` (Zahl der Zeilen = `total`, kein Cursor zweimal, höchstens 200 Seiten), dieselben Zeilen mit umgekehrter Spaltenfolge und mit einer Spalte, keine Zeilen für das unbekannte Subject, `400 invalid` für eine unbekannte und eine doppelte Spalte, `404 not_found` für eine unbekannte Art, `400 subject_required` ohne Subject, `405` für `POST` und mit `Raw` `401` ohne Token. Der Lauf ändert keine Daten.
 
 ## Ausprobieren
 

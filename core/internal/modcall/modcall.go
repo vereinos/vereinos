@@ -1,6 +1,6 @@
 // Package modcall calls the endpoints /vos/* of a module (health, export,
-// erase, records) at its registered upstream, each request with a fresh
-// call token of the core (sdk/pflicht-endpunkte.md). Verify is the Go
+// erase, records, club export) at its registered upstream, each request
+// with a fresh call token of the core (sdk/pflicht-endpunkte.md). Verify is the Go
 // reference of the check the module does.
 //
 // The ingress proxy keeps /vos/* away from the outside; the token is the

@@ -2,15 +2,21 @@ package main
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/clubexport"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
@@ -85,5 +91,82 @@ func TestClubExportWiring(t *testing.T) {
 	var n int
 	if err := c.st.DB().QueryRowContext(ctx, `SELECT count(*) FROM export_wizard`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("%d states after the purge (%v)", n, err)
+	}
+}
+
+// A module kind through the real handler: the module registered with
+// provides.exports and a route is listed for the admin, and its rows come
+// with a call token the module checks and the pairwise subject of the
+// admin. Without a route the module is not active.
+func TestClubExportModuleWiring(t *testing.T) {
+	ctx := context.Background()
+	c, h, code := newWiredCore(t, storetest.New(t))
+	admin := newBrowser(t, h)
+	adminID := admin.setup(code)
+
+	rec := httptest.NewRecorder()
+	c.oidc.Handler().ServeHTTP(rec, httptest.NewRequest("GET", oidc.JWKSPath, nil))
+	keys, err := modcall.ParseJWKS(rec.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var subjects []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := modcall.Verify(r, keys, "http://localhost:8300", "imkerei", time.Now()); err != nil {
+			modcall.Reject(w)
+			return
+		}
+		subjects = append(subjects, r.URL.Query().Get("subject"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"contract":"vos-club-export.v1","module":"imkerei","kind":"hives","total":1,"rows":[["Wiese","=1+1"]],"next":null}`)
+	}))
+	t.Cleanup(srv.Close)
+	m := surfaceManifest()
+	m.Provides.Exports = []manifest.ExportKind{{
+		Kind: "hives", Name: map[string]string{"de": "Völkerliste", "en": "Hive list"}, Right: "imkerei.staende.lesen",
+		Columns: []manifest.ExportColumn{
+			{Key: "apiary", Name: map[string]string{"de": "Stand", "en": "Apiary"}},
+			{Key: "name", Name: map[string]string{"de": "Name", "en": "Name"}},
+		},
+		Preselected: []string{"apiary"},
+	}}
+	if _, err := oidc.SetClient(ctx, c.st, c.audit, cliActor, m, []string{redirectOf("imkerei")}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// As after an installation through the core: the rights of the module count.
+	if err := c.reloadModules(ctx); err != nil {
+		t.Fatal(err)
+	}
+	listed := func() bool {
+		kinds, _ := admin.want(admin.do("GET", clubexport.Prefix+"/kinds", nil), http.StatusOK).body["kinds"].([]any)
+		for _, k := range kinds {
+			if k.(map[string]any)["key"] == "imkerei.hives" {
+				return true
+			}
+		}
+		return false
+	}
+	if listed() {
+		t.Fatal("module without a route listed")
+	}
+	if _, err := ingress.Set(ctx, c.st, c.audit, cliActor, "imkerei", srv.URL, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !listed() {
+		t.Fatal("active module not listed")
+	}
+	req := httptest.NewRequest("GET", clubexport.Prefix+"/imkerei.hives?format=csv&columns=apiary,name", nil)
+	req.AddCookie(&http.Cookie{Name: admin.cookie.Name, Value: admin.cookie.Value})
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != "\ufeffapiary,name\r\nWiese,'=1+1\r\n" {
+		t.Fatalf("download: %d %q", rec.Code, rec.Body)
+	}
+	if len(subjects) != 1 || subjects[0] != c.oidc.Subject("imkerei", adminID) {
+		t.Fatalf("subjects = %v", subjects)
+	}
+	recs, err := c.audit.List(ctx, audit.Filter{Action: clubexport.ActionModule})
+	if err != nil || len(recs) != 1 || recs[0].Details["module"] != "imkerei" || recs[0].Details["count"] != "1" {
+		t.Fatalf("audit = %+v, %v", recs, err)
 	}
 }

@@ -75,6 +75,9 @@ func (s *Service) write(ctx context.Context, out io.Writer, req Request, at time
 // rows reads the rows of the kind of req and hands each to emit; with an
 // error it returns the stage it failed at.
 func (s *Service) rows(ctx context.Context, req Request, emit func(row) error) (string, error) {
+	if req.Kind.Module != "" {
+		return s.moduleRows(ctx, req, emit)
+	}
 	switch req.Kind.Key {
 	case KindRoles:
 		rs := req.roles
@@ -166,7 +169,7 @@ func (s *Service) newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 			URL:         slices.Contains(req.Columns, "url"),
 		}}
 	case FormatXLSX:
-		return newXLSXWriter(w, req.Kind.Key, req.Columns)
+		return newXLSXWriter(w, sheetName(req.Kind), req.Columns)
 	case FormatJSON:
 		return &jsonWriter{w: w, kind: req.Kind, cols: req.Columns, at: at}
 	case FormatVCard:
@@ -385,7 +388,12 @@ func (c *csvWriter) begin() error {
 
 func (c *csvWriter) row(r row) error {
 	rec := make([]string, len(c.cols))
+	num, _ := r.(interface{ number(col string) bool })
 	for i, col := range c.cols {
+		if num != nil && num.number(col) {
+			rec[i] = r.text(col)
+			continue
+		}
 		rec[i] = defuse(r.text(col))
 	}
 	return c.c.Write(rec)

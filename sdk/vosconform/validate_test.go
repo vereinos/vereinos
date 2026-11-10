@@ -181,7 +181,7 @@ func TestErrorsHoldNoValues(t *testing.T) {
 // TestSchemas: every vos schema is JSON Schema 2020-12 with its $id under
 // sdk/contracts/ and only keywords Validate applies.
 func TestSchemas(t *testing.T) {
-	for _, name := range []string{Export, Erase, Records, RecordsV2, Error} {
+	for _, name := range []string{Export, Erase, Records, RecordsV2, Error, ClubExport} {
 		raw, err := contracts.FS.ReadFile(name + ".json")
 		if err != nil {
 			t.Fatal(err)

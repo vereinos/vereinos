@@ -50,7 +50,7 @@ const usage = `vos – VereinOS administration
                                     same, 1 different, 2 wrong usage or an
                                     invalid file
 
-  vos export members|roles|role-assignments|calendar
+  vos export members|roles|role-assignments|calendar|<module>.<kind>
         [--format xlsx|csv|json|vcard|ics] [--columns a,b] [--out <file>]
         [--status active|left|all] [--sep ','|';'|tab] [--lang de|en]
                                     download club data like the export in the
