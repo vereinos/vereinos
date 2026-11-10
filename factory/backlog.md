@@ -156,6 +156,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Chat-Suche – eb15d1e – Nutzerdaten (Suchindex, Löschwege im Chat)
 - [ ] Import XLSX und CLI (#27) – 9d368bd – Nutzerdaten (Mitglieder-Import), Deployment (scripts/check: Fuzz-Lauf)
 - [ ] Chat Teil 3d-i: Gruppen aus Rollen – 9baeb82 – Zugang (neuer Rückweg-Endpunkt /api/v1/module/roles mit core.roles.read), Nutzerdaten (Rollenbindung, Abgleich entfernt Mitgliedschaften), Chat-Migration 0005
+- [ ] Ingress: Leerlauf statt 30 s, lange Event-Streams – 5a89840 – Deployment/Betrieb (Ingress-Zeitlimits 10/30 min, Grenzen 512/2048 Anfragen und 256/1024 Streams, Close beim Herunterfahren)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -252,7 +253,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Chat: Abnahme Kriterium 13 von chat-oberflaeche-d79d von Hand – Image bauen, über echten Kern und Ingress mit zwei Browsern (zwei Konten) schreiben; am besten auf der Test-VM
 - [x] Chat Teil 3a: Dateien (25 MB je Datei, 5 GB je Verein, SHA-256-Ablage, Typprüfung, `Content-Disposition`), in Export, Erase und Löschfrist (job chat-dateien-2541)
 - [x] Chat: Folgen aus chat-dateien-2541 (niedrig) – zwei Hinweiszeilen gleichzeitig unter dem Eingabefeld (lädt noch + gescheitert) zusammenfassen; Store-Test für `send()` mit Fehler-Chip (`failed_files`); Bildvorschau vor dem Senden und Drag & Drop; EXIF im Browser entfernen; Grenzen (`VOS_CHAT_MAX_FILE_MB`, `VOS_CHAT_QUOTA_MB`) in der Verwaltung einstellen; Dateien im Ruhezustand verschlüsseln (job sammel-imkerei-sdk-8a92)
-- [~] Kern: Ingress für Module – längere Zeit (heute 30 s) und größere Anfragen (heute 10 MiB) für Up- und Downloads, damit große Chat-Dateien auch über langsame Leitungen gehen; Export-ZIP im Kern inkl. `/vos/export/files/{id}` (Folge aus chat-dateien-2541) (job ingress-uploads-sse-be16)
+- [x] Kern: Ingress für Module – längere Zeit (heute 30 s) und größere Anfragen (heute 10 MiB) für Up- und Downloads, damit große Chat-Dateien auch über langsame Leitungen gehen; Export-ZIP im Kern inkl. `/vos/export/files/{id}` (Folge aus chat-dateien-2541) (job ingress-uploads-sse-be16)
 - [x] Chat Teil 3b-i: Benachrichtigungen ohne Text (höchstens 1 je Gespräch und 10 min, nicht wenn im Chat; `core.notifications.send`), Stummschalten je Gespräch (job chat-ungelesen-e20b)
 - [ ] Chat: Folgen aus chat-ungelesen-e20b (niedrig) – Kriterium 15 von Hand: zwei Konten am echten Kern, Benachrichtigung in Glocke/Web-Push, Stummschalten (am besten auf der Test-VM); Restrisiko Antwortzeit durch `ClaimNotices` im Request (dokumentiert) – ggf. später in die notify-Arbeiter verlagern
 - [x] Chat Teil 3b-ii: Ungelesen-Summe in der oberen Leiste – Kern-Vertrag `POST /api/v1/module/counters` (`core.counters.write`, `provides.counters: ["chat"]`, bis 500 `{subject, unread}` je Aufruf, immer 202 mit Mindestzeit, nur eigene Pseudonyme, 7 Tage), Kern-Paket nach Vorbild `tiles`, SDK-Doku/Schema; Chat meldet höchstens alle 5 s je Konto bei Änderung (Entwurf in factory/jobs/chat-ungelesen-e20b/spec.md, „Später“) (job chat-zaehler-948c)
@@ -264,7 +265,8 @@ Kleinkram Chat-Suche: Hinweis bei gelöschter Fundstelle nach Sprung; Pfeil hoch
 Chat Teil 3d-ii: Oberfläche für Rollengruppen; Testkern (vos-testcore) mit /api/v1/module/roles; Auskunft /vos/export mit group_role; memberdir/roledir gemeinsamen Auth-/ETag-Code zusammenlegen
 - [ ] Chat: Einstellungen für Admins (Löschfrist, kürzere Frist je Gruppe, Kontingente)
 - [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
-- [~] Kern: Ingress hält `text/event-stream` länger offen als 30 s (spart Reconnects im Chat) (job ingress-uploads-sse-be16)
+- [x] Kern: Ingress hält `text/event-stream` länger offen als 30 s (spart Reconnects im Chat) (job ingress-uploads-sse-be16)
+Ingress: Später aus ingress-uploads-sse-be16 – Warn-Log bei Abweisung drosseln (eine Zeile je Modul/Grund alle 10 s mit refused=<n>); verschwundene Clients früher erkennen (TCP_USER_TIMEOUT, Schreiben in den Puffer zählt heute als Fortschritt); Grenze je Sitzung/Client; Body-Grenze und Zeiten je Modul aus dem Manifest; Mindest-Durchsatz statt reinem Leerlauf
 - [x] Kern: `/vos/erase` der Module bei Löschung eines Mitglieds automatisch aufrufen (heute ruft der Kern es nicht auf) – Teil von #24 (job dsgvo-loeschung-a541) – erledigt (Merge 8428763)
 - [x] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
 - [x] Kern: Referenzprüfung `modcall.Verify` – `iat`/`exp` auf einen sicheren Bereich begrenzen (0 ≤ iat, exp ≤ 2^53−1), damit `exp−iat` nicht überläuft und eine TypeScript-Umsetzung gleich entscheidet; Testvektor mit `valid: false` (Befund niedrig aus kern-modul-endpunkte-token-076c) (job kern-cli-modcall-d73a)
