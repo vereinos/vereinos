@@ -176,6 +176,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Web-Terminal 21d – 2809d44 – Deployment und Zugang (Supervisor GET /v1/backups, Kern GET /api/v1/modules/backups, vos-supervisor-Symlink im Terminal-Image)
 - [ ] Export #28 c-iii – 7317694 – Nutzerdaten (Bestandsbuch inkl. gesperrter Einträge, Lieferant/angewendet von), Zugang (Export-Assistent per Modulrecht, wizardAccess statt WizardRights)
 - [ ] Web-Terminal 21e – d13bbe0 – Zugang und Deployment (Bestätigung je Aktion, neue Modul-Endpunkte start/stop/backups mit core.modules.manage, serve-Aufträge start/stop/backup, Prüfprotokoll via web/terminal)
+- [ ] e617b7aP 29b – e617b7a – Zugang und Nutzerdaten (Modul-Werkzeuge über provides.tools und vos-mcp-tool.v1, personal-Werkzeuge an KI-Anbieter, neue Werkzeuge ohne neue Zustimmung), jsonschema-go direkt
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -373,7 +374,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Export-Assistent Teil c-iii (#28): Bestandsbuch als zweite Imkerei-Art; Assistent auch für Konten nur mit Modulrecht (Verwaltungsnavigation/ADMIN_RIGHTS dynamisch); browsercheck --core mit echtem Imkerei-Container für einen Download im Browser (job export-bestandsbuch-b4fd)
 - [ ] Export-Assistent: Später aus export-bestandsbuch-b4fd – Filter year im Vertrag; Verwaltungslink in der Kern-Topbar der Module für Konten nur mit Modulrecht; browsercheck --core mit echtem Imkerei-Container (Download im Browser); Hinweistext für Modularten beim Bestandsbuch genauer; en-Text admin.home.export „lists from modules“; MedicineExport sortiert je Seite das ganze Buch neu
 - [x] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29) (job mcp-gateway-b5e0)
-- [~] MCP-Gateway Teil 29b (#29): Werkzeuge der Module über provides.tools im Manifest (Aufruf über modcall mit paarweisem Subject, Recht je Werkzeug, Prüfprotokoll ohne Inhalte); 29c weitere Kern-Werkzeuge; aus mcp-gateway-b5e0: Flut von vielen Adressen kann 401-Erkennung neuer Clients und Code-Tausch verzögern; DB-Fehler in verifyToken zählt in den Eimer ohne Token (job mcp-modul-werkzeuge-d4b3)
+- [x] MCP-Gateway Teil 29b (#29): Werkzeuge der Module über provides.tools im Manifest (Aufruf über modcall mit paarweisem Subject, Recht je Werkzeug, Prüfprotokoll ohne Inhalte); 29c weitere Kern-Werkzeuge; aus mcp-gateway-b5e0: Flut von vielen Adressen kann 401-Erkennung neuer Clients und Code-Tausch verzögern; DB-Fehler in verifyToken zählt in den Eimer ohne Token (job mcp-modul-werkzeuge-d4b3)
+- [ ] MCP-Gateway Teil 29b-ii (#29): erste Imkerei-Werkzeuge (z. B. eigene Völker zählen/auflisten; Notizen = personal); 29c weitere Kern-Werkzeuge; Ratenbegrenzungs-Folgen aus mcp-gateway-b5e0
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)
 
 ## Modul Imkerei (aus Stockkarte)
