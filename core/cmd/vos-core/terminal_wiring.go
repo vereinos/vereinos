@@ -11,9 +11,16 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 )
 
-// terminalStopWait bounds the wait for the terminals at shutdown: each
-// one deletes its container (at most 10 seconds) and writes its end.
-const terminalStopWait = 15 * time.Second
+// terminalStopSlack is added to the cleanup budget of a terminal at
+// shutdown, for the goroutines of the session and the log.
+const terminalStopSlack = 5 * time.Second
+
+// terminalStopWait bounds the wait for the terminals at shutdown: each one
+// deletes its container, writes its end and sends the end message
+// (Manager.CleanupBudget); they clean up side by side.
+func terminalStopWait(m *terminal.Manager) time.Duration {
+	return m.CleanupBudget() + terminalStopSlack
+}
 
 // newTerminal builds the web terminal (GET /api/v1/terminal). Without
 // supervisor_socket every start answers 503 supervisor_off.
@@ -38,7 +45,7 @@ func newTerminal(c *core, authz access.Authorizer) (*terminal.Manager, error) {
 // so the audit log gets terminal.ended before the store closes.
 func stopTerminals(m *terminal.Manager) {
 	m.Shutdown()
-	ctx, cancel := context.WithTimeout(context.Background(), terminalStopWait)
+	ctx, cancel := context.WithTimeout(context.Background(), terminalStopWait(m))
 	defer cancel()
 	if err := m.Wait(ctx); err != nil {
 		slog.Warn("vos-core: terminals did not end in time at shutdown", "err", err)

@@ -23,7 +23,8 @@
     "erasures": "Löschungen",
     "records": "Verarbeitungsverzeichnis",
     "export": "Export",
-    "import": "Import"
+    "import": "Import",
+    "terminal": "Terminal"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1145,6 +1146,42 @@
       "domain": "Welche Einträge die Domain braucht und wie es um die Zertifikate steht.",
       "mail": "Das Postfach, über das VereinOS E-Mails sendet, und eine Test-Mail.",
       "ai": "Den KI-Dienst für Vorschläge in Assistenten einrichten und die Verbindung testen."
+    },
+    "terminal": {
+      "title": "Terminal",
+      "hint": "Befehle direkt auf dem Server ausführen, für Fachleute.",
+      "warning": "Das Terminal ist für Fachleute. Befehle wirken sofort auf den Verein, mit deinen Rechten. Was du nicht verstehst, tippe nicht ein.",
+      "limitDuration": "Ein Terminal läuft höchstens 60 Minuten.",
+      "limitIdle": "Nach 15 Minuten ohne Eingabe endet es.",
+      "limitOne": "Je Konto ist ein Terminal offen.",
+      "open": "Terminal öffnen",
+      "notNow": "Jetzt nicht",
+      "mobile": "Auf dem Handy ist das Terminal nur eingeschränkt nutzbar: Die Bildschirmtastatur verdeckt viel, und es passen nur wenige Spalten.",
+      "reauth": "Bevor das Terminal startet, bestätige, dass du es bist.",
+      "checking": "Wird geprüft …",
+      "connecting": "Terminal wird gestartet … beim ersten Mal nach einem Update bis zu einer Minute.",
+      "sessionLabel": "Terminal-Sitzung",
+      "label": "Terminal",
+      "inputLabel": "Eingabe im Terminal",
+      "tooMuchOutput": "Zu viel Ausgabe zum Vorlesen. Geh die Zeilen einzeln durch.",
+      "keys": "Tab und Umschalt+Tab gehen an die Shell. Um das Terminal zu verlassen, drück Esc und gleich danach Tab oder Umschalt+Tab.",
+      "screenReader": "Bildschirmleser-Modus",
+      "stop": "Beenden",
+      "reconnect": "Neu verbinden",
+      "toAdmin": "Zur Verwaltung",
+      "unavailable": "Der Dienst für das Terminal läuft auf diesem Server nicht. Die Person, die den Server betreut, kann ihn einschalten.",
+      "openLink": "Diesen Link in einem neuen Tab öffnen?\n\n{{url}}",
+      "alreadyOpen": "Du hast schon ein Terminal offen, vielleicht in einem anderen Tab oder auf einem anderen Gerät. Schließ es dort und verbinde dann neu.",
+      "error": "Das Terminal konnte nicht starten, oder die Verbindung ist abgebrochen. Prüf die Verbindung und versuche es erneut.",
+      "end": {
+        "idle": "Das Terminal wurde nach 15 Minuten ohne Eingabe beendet.",
+        "max_duration": "Das Terminal wurde nach 60 Minuten beendet. Länger läuft keines.",
+        "session_ended": "Du wurdest abgemeldet, deshalb wurde das Terminal beendet.",
+        "account_locked": "Dein Konto wurde gesperrt, deshalb wurde das Terminal beendet.",
+        "right_revoked": "Du hast das Recht für das Terminal nicht mehr, deshalb wurde es beendet.",
+        "shutdown": "Der Server wird neu gestartet, deshalb wurde das Terminal beendet. Verbinde in einer Minute neu.",
+        "closed": "Das Terminal ist beendet."
+      }
     }
   },
   "forbidden": {

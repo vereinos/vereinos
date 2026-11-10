@@ -119,6 +119,8 @@ export class Vos {
   private seen = new Set<string>();
   /** The flow switched the network off on purpose (offline()). */
   private wentOffline = false;
+  /** Error answers the flow provokes on purpose (expectAnswer()). */
+  private expected: { path: string; status: number }[] = [];
 
   constructor(
     private readonly page: Page,
@@ -145,6 +147,27 @@ export class Vos {
     return this.wentOffline && text.includes('net::ERR_INTERNET_DISCONNECTED');
   }
 
+  /**
+   * Declares an error answer of the server that the flow provokes on
+   * purpose, such as 503 supervisor_off of a core without supervisor: it
+   * is no finding, neither as HTTP answer nor as the console line Chromium
+   * writes for it. Only this path (with query) and this status.
+   */
+  expectAnswer(path: string, status: number): void {
+    this.expected.push({ path, status });
+  }
+
+  private isExpected(url: string, status: number): boolean {
+    const p = pathOf(url);
+    return this.expected.some((e) => e.path === p && e.status === status);
+  }
+
+  /** The console line of Chromium for an answer the flow expects. */
+  private expectedLoad(text: string, url: string | undefined): boolean {
+    const m = /^Failed to load resource: the server responded with a status of (\d+)/.exec(text);
+    return m !== null && url !== undefined && this.isExpected(url, Number(m[1]));
+  }
+
   /** The self-test expects its findings; they do not fail the run. */
   expectFindings(): void {
     this.data.selftest = true;
@@ -169,13 +192,16 @@ export class Vos {
       if (/Content Security Policy/.test(msg.text())) return;
       if (this.disconnected(msg.text())) return;
       const loc = msg.location();
+      if (this.expectedLoad(msg.text(), loc.url)) return;
       const where = loc.url ? ` (${pathOf(loc.url)}:${loc.lineNumber})` : '';
       this.note('console', page.url(), plain(msg.text()) + where);
     });
     page.on('pageerror', (err) => this.note('pageerror', page.url(), plain(err.stack ?? err.message)));
     page.on('response', (resp) => {
       const req = resp.request();
-      if (resp.status() >= 500) this.note('http', page.url(), `${req.method()} ${pathOf(resp.url())}: ${resp.status()}`);
+      if (resp.status() >= 500 && !this.isExpected(resp.url(), resp.status())) {
+        this.note('http', page.url(), `${req.method()} ${pathOf(resp.url())}: ${resp.status()}`);
+      }
       if (!this.data.csp && req.isNavigationRequest() && new URL(resp.url()).origin === new URL(this.baseOrigin()).origin) {
         this.data.csp = resp.headers()['content-security-policy'] ?? '';
       }

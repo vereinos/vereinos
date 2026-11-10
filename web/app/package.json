@@ -12,6 +12,7 @@
   "dependencies": {
     "@vereinos/topbar": "workspace:*",
     "@vereinos/ui": "workspace:*",
+    "@xterm/xterm": "6.0.0",
     "i18next": "26.5.4",
     "lucide-react": "1.61.0",
     "react": "19.3.1",
