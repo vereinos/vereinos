@@ -124,7 +124,8 @@ type Store interface {
 	RemoveMember(ctx context.Context, actor store.Actor, id, memberID string) error
 	LeaveApiary(ctx context.Context, sub, id string) error
 	Export(ctx context.Context, sub string) (store.Export, error)
-	HiveExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int) (store.HiveExportPage, error)
+	HiveExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int) (store.ExportPage, error)
+	MedicineExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int, name func(sub string) (string, bool)) (store.ExportPage, error)
 	Erase(ctx context.Context, sub string) error
 }
 

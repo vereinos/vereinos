@@ -1,6 +1,6 @@
 {
   "id": "imkerei",
-  "version": "2026.11.0",
+  "version": "2026.11.1",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
@@ -19,6 +19,28 @@
         { "key": "notes", "name": { "de": "Notizen", "en": "Notes" }, "personal": true }
       ],
       "preselected": ["apiary", "name", "status"]
+    }, {
+      "kind": "medicine_records",
+      "name": { "de": "Bestandsbuch (Tierarzneimittel)", "en": "Veterinary medicine record" },
+      "right": "imkerei.nachweise.drucken",
+      "columns": [
+        { "key": "entry_type", "name": { "de": "Art", "en": "Entry type" } },
+        { "key": "date", "name": { "de": "Datum", "en": "Date" } },
+        { "key": "product", "name": { "de": "Mittel", "en": "Product" } },
+        { "key": "quantity", "name": { "de": "Menge", "en": "Quantity" } },
+        { "key": "unit", "name": { "de": "Einheit", "en": "Unit" } },
+        { "key": "supplier", "name": { "de": "Lieferant", "en": "Supplier" }, "personal": true },
+        { "key": "lot_number", "name": { "de": "Charge", "en": "Batch" } },
+        { "key": "expiry_date", "name": { "de": "Ablaufdatum", "en": "Expiry date" } },
+        { "key": "apiary", "name": { "de": "Stand", "en": "Apiary" } },
+        { "key": "hive", "name": { "de": "Volk", "en": "Colony" } },
+        { "key": "duration", "name": { "de": "Dauer", "en": "Duration" } },
+        { "key": "withdrawal_days", "name": { "de": "Wartezeit (Tage)", "en": "Withdrawal period (days)" } },
+        { "key": "withdrawal_until", "name": { "de": "Wartezeit bis", "en": "Withdrawal until" } },
+        { "key": "administered_by", "name": { "de": "Angewendet von", "en": "Administered by" }, "personal": true },
+        { "key": "held", "name": { "de": "Aufbewahrt", "en": "Held" } }
+      ],
+      "preselected": ["entry_type", "date", "product", "quantity", "unit", "lot_number", "apiary", "hive"]
     }]
   },
   "database": "sqlite",

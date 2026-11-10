@@ -18,10 +18,11 @@ import (
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
 )
 
-// manifestExports returns provides.exports of module.json.
-func manifestExports(t *testing.T) []struct {
+// manifestExport is a kind of provides.exports as the tests read it.
+type manifestExport struct {
 	Kind    string `json:"kind"`
 	Right   string `json:"right"`
 	Columns []struct {
@@ -29,7 +30,10 @@ func manifestExports(t *testing.T) []struct {
 		Personal bool   `json:"personal"`
 	} `json:"columns"`
 	Preselected []string `json:"preselected"`
-} {
+}
+
+// manifestExports returns provides.exports of module.json.
+func manifestExports(t *testing.T) []manifestExport {
 	t.Helper()
 	b, err := os.ReadFile("../../module.json")
 	if err != nil {
@@ -37,15 +41,7 @@ func manifestExports(t *testing.T) []struct {
 	}
 	var m struct {
 		Provides struct {
-			Exports []struct {
-				Kind    string `json:"kind"`
-				Right   string `json:"right"`
-				Columns []struct {
-					Key      string `json:"key"`
-					Personal bool   `json:"personal"`
-				} `json:"columns"`
-				Preselected []string `json:"preselected"`
-			} `json:"exports"`
+			Exports []manifestExport `json:"exports"`
 		} `json:"provides"`
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
@@ -54,33 +50,55 @@ func manifestExports(t *testing.T) []struct {
 	return m.Provides.Exports
 }
 
-// hiveColumns are the column keys of the kind hives in the manifest.
-func hiveColumns(t *testing.T) []string {
+// exportColumns are the column keys of kind in the manifest.
+func exportColumns(t *testing.T, kind string) []string {
 	t.Helper()
 	ex := manifestExports(t)
-	if len(ex) != 1 || ex[0].Kind != "hives" {
-		t.Fatalf("provides.exports: %+v", ex)
+	i := slices.IndexFunc(ex, func(e manifestExport) bool { return e.Kind == kind })
+	if i < 0 {
+		t.Fatalf("provides.exports without %s: %+v", kind, ex)
 	}
 	var keys []string
-	for _, c := range ex[0].Columns {
+	for _, c := range ex[i].Columns {
 		keys = append(keys, c.Key)
 	}
 	return keys
 }
 
-// TestManifestHiveExport: the manifest announces what the endpoint
-// serves, with the read right and notes as personal, not preselected.
-func TestManifestHiveExport(t *testing.T) {
-	ex := manifestExports(t)[0]
-	if !slices.Equal(hiveColumns(t), store.HiveExportColumns) {
-		t.Fatalf("columns %v, store %v", hiveColumns(t), store.HiveExportColumns)
+// hiveColumns are the column keys of the kind hives in the manifest.
+func hiveColumns(t *testing.T) []string {
+	t.Helper()
+	return exportColumns(t, "hives")
+}
+
+// TestManifestExports: the manifest announces what the endpoint serves:
+// the hive list with the read right and notes as personal, the medicine
+// record with the right of the record and supplier and administered by
+// as personal; personal columns are never preselected.
+func TestManifestExports(t *testing.T) {
+	ex := manifestExports(t)
+	if len(ex) != 2 || ex[0].Kind != "hives" || ex[1].Kind != "medicine_records" {
+		t.Fatalf("provides.exports: %+v", ex)
 	}
-	if ex.Right != api.RightRead || !slices.Equal(ex.Preselected, []string{"apiary", "name", "status"}) {
-		t.Fatalf("right %q, preselected %v", ex.Right, ex.Preselected)
-	}
-	for _, c := range ex.Columns {
-		if c.Personal != (c.Key == "notes") {
-			t.Errorf("column %s: personal %v", c.Key, c.Personal)
+	for i, tc := range []struct {
+		columns, preselected, personal []string
+		right                          string
+	}{
+		{store.HiveExportColumns, []string{"apiary", "name", "status"}, []string{"notes"}, api.RightRead},
+		{store.MedicineExportColumns, []string{"entry_type", "date", "product", "quantity", "unit", "lot_number", "apiary", "hive"},
+			[]string{"supplier", "administered_by"}, api.RightRecords},
+	} {
+		e := ex[i]
+		if got := exportColumns(t, e.Kind); !slices.Equal(got, tc.columns) {
+			t.Errorf("%s: columns %v, store %v", e.Kind, got, tc.columns)
+		}
+		if e.Right != tc.right || !slices.Equal(e.Preselected, tc.preselected) {
+			t.Errorf("%s: right %q, preselected %v", e.Kind, e.Right, e.Preselected)
+		}
+		for _, c := range e.Columns {
+			if c.Personal != slices.Contains(tc.personal, c.Key) || c.Personal && slices.Contains(e.Preselected, c.Key) {
+				t.Errorf("%s column %s: personal %v", e.Kind, c.Key, c.Personal)
+			}
 		}
 	}
 }
@@ -110,13 +128,19 @@ type clubPageJSON struct {
 	Next     *string `json:"next"`
 }
 
-// clubPage calls target, checks the page against the contract and
-// decodes it.
+// clubPage calls target of the hive list, checks the page against the
+// contract and decodes it.
 func (e *env) clubPage(target string, columns int) clubPageJSON {
+	e.t.Helper()
+	return e.clubPageOf("hives", target, columns)
+}
+
+// clubPageOf is clubPage for kind.
+func (e *env) clubPageOf(kind, target string, columns int) clubPageJSON {
 	e.t.Helper()
 	w := e.vosCall("GET", target)
 	mustStatus(e.t, w, http.StatusOK)
-	if err := vosconform.ValidateClubExport(w.Body.Bytes(), clientID, "hives", columns); err != nil {
+	if err := vosconform.ValidateClubExport(w.Body.Bytes(), clientID, kind, columns); err != nil {
 		e.t.Fatalf("%v: %s", err, w.Body.String())
 	}
 	if w.Header().Get("Cache-Control") != "no-store" {
@@ -222,11 +246,11 @@ type pageStore struct {
 	limit int
 }
 
-func (p *pageStore) HiveExport(_ context.Context, actor store.Actor, columns []string, _ string, limit int) (store.HiveExportPage, error) {
+func (p *pageStore) HiveExport(_ context.Context, actor store.Actor, columns []string, _ string, limit int) (store.ExportPage, error) {
 	p.actor, p.limit = actor, limit
-	page := store.HiveExportPage{Total: 10 * limit, More: true}
+	page := store.ExportPage{Total: 10 * limit, More: true}
 	for i := range limit {
-		page.Rows = append(page.Rows, store.HiveExportRow{Cells: []any{p.cell}, Cursor: "c" + strings.Repeat("x", i%3) + string(rune('a'+i%26))})
+		page.Rows = append(page.Rows, store.ExportRow{Cells: []any{p.cell}, Cursor: "c" + strings.Repeat("x", i%3) + string(rune('a'+i%26))})
 	}
 	return page, nil
 }
@@ -266,4 +290,86 @@ func TestVosClubExportPageSize(t *testing.T) {
 	if ps.actor != (store.Actor{Sub: anna.sub}) || ps.limit != 500 {
 		t.Fatalf("actor %+v, limit %d", ps.actor, ps.limit)
 	}
+}
+
+func medicineTarget(subject string, columns ...string) string {
+	return "/vos/club-export/medicine_records?subject=" + url.QueryEscape(subject) + "&columns=" + url.QueryEscape(strings.Join(columns, ","))
+}
+
+// TestVosClubExportMedicine: the keeper gets her whole record with the
+// cells of each entry type, without notes; a helper gets nothing of it;
+// administered by is a name of the directory or null, never a subject.
+func TestVosClubExportMedicine(t *testing.T) {
+	e, _, _ := recordYear(t)
+	all := store.MedicineExportColumns
+	p := e.clubPageOf("medicine_records", medicineTarget(anna.sub, all...), len(all))
+	want := [][]any{
+		{"PURCHASE", "2026-03-01", "Oxalsäure 3,5 %", 500, "ml", `=HYPERLINK("https://x.example","Apotheke")`, "OX-1", "2027-03-31",
+			nil, nil, nil, nil, nil, nil, false},
+		{"ADJUSTMENT", "2026-04-01", "Oxalsäure 3,5 %", -5, "ml", nil, "OX-1", nil, nil, nil, nil, nil, nil, nil, false},
+		{"TREATMENT", "2026-07-01", "Oxalsäure 3,5 %", 30, "ml", nil, "OX-1", nil, "Garten am Bach", "Volk 2", "3 Tage", 3, "2026-07-04", nil, true},
+		{"TREATMENT", "2026-08-01", "Oxalsäure 3,5 %", 12.5, "ml", nil, "OX-1", nil, "Garten am Bach", "Volk 1", "einmalig", 3, "2026-08-04",
+			bernd.name, false},
+		{"TREATMENT", "2026-09-01", "Thymol <frei>", nil, "g", nil, nil, nil, "Garten am Bach", "Volk 1", nil, nil, nil, anna.name, false},
+	}
+	if p.Total != len(want) || p.Next != nil || !jsonEqual(p.Rows, want) {
+		t.Fatalf("page %+v\nwant %v", p, want)
+	}
+	for _, word := range []string{"Rechnung 17", "verschüttet", anna.sub, bernd.sub} {
+		if w := e.vosCall("GET", medicineTarget(anna.sub, all...)); strings.Contains(w.Body.String(), word) {
+			t.Errorf("%q in the export: %s", word, w.Body.String())
+		}
+	}
+	// The helper Bernd treated at Anna's apiary: not his record.
+	if p := e.clubPageOf("medicine_records", medicineTarget(bernd.sub, "date"), 1); p.Total != 0 || len(p.Rows) != 0 {
+		t.Fatalf("helper: %+v", p)
+	}
+
+	// A subject missing from the directory has no name.
+	e.mu.Lock()
+	e.directory = []user{clara}
+	e.mu.Unlock()
+	e.now = e.now.Add(directory.RefreshEvery + time.Minute)
+	p = e.clubPageOf("medicine_records", medicineTarget(anna.sub, "administered_by"), 1)
+	if !jsonEqual(p.Rows, [][]any{{nil}, {nil}, {nil}, {nil}, {nil}}) {
+		t.Fatalf("names without directory entry: %v", p.Rows)
+	}
+	// Without a fresh directory no names at all.
+	e.mu.Lock()
+	e.directory = []user{anna, bernd}
+	e.mu.Unlock()
+	e.dirStatus = http.StatusForbidden
+	e.now = e.now.Add(directory.MaxAge + time.Minute)
+	p = e.clubPageOf("medicine_records", medicineTarget(anna.sub, "administered_by", "date"), 2)
+	if p.Total != 5 || !jsonEqual(p.Rows[3], []any{nil, "2026-08-01"}) {
+		t.Fatalf("stale directory: %v", p.Rows)
+	}
+}
+
+// TestVosClubExportMedicineErrors: wrong columns and cursors of the
+// medicine record are 400 invalid.
+func TestVosClubExportMedicineErrors(t *testing.T) {
+	e := newEnv(t)
+	for _, target := range []string{
+		medicineTarget("x", "date", "notes"),
+		medicineTarget("x", "date", "date"),
+		medicineTarget("x", "date") + "&cursor=%25%25",
+		medicineTarget("x", "date") + "&cursor=WyJhIiwiYiJd",
+		medicineTarget("x", "date") + "&cursor=" + strings.Repeat("A", store.MaxCursor+1),
+	} {
+		if w := e.vosCall("GET", target); w.Code != http.StatusBadRequest || w.Body.String() != `{"error":"invalid"}`+"\n" {
+			t.Errorf("%s: %d %s", target, w.Code, w.Body.String())
+		}
+	}
+}
+
+// TestVosClubExportMedicineConformance puts the kind medicine_records
+// through the checks of vos-club-export.v1.
+func TestVosClubExportMedicineConformance(t *testing.T) {
+	e, _, _ := recordYear(t)
+	opts := e.conformOptions()
+	conformtest.ClubExport(t, e.conformCall(), conformtest.ClubExportOptions{
+		ModuleID: clientID, Kind: "medicine_records", Columns: exportColumns(t, "medicine_records"),
+		Subject: anna.sub, UnknownSubject: opts.UnknownSubject, Raw: opts.Raw,
+	})
 }

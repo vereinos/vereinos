@@ -8,7 +8,11 @@ export const ADMIN_PATH = '/verwaltung';
 /** Overview of the club settings: setup wizard and domain. */
 export const CLUB_PATH = `${ADMIN_PATH}/verein`;
 
-/** Rights that open the administration area; access.AdminRights in the core. Module rights never count. */
+/**
+ * Rights that open the administration area; access.AdminRights in the core.
+ * Module rights never count here; the one exception is the export: a module
+ * right of an export kind opens overview and export (useExportAccess).
+ */
 export const ADMIN_RIGHTS = [
   'core.members.read',
   'core.members.write',

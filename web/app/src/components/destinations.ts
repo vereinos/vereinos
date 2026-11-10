@@ -3,7 +3,7 @@ import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { RIGHT_AI_MANAGE } from '@/lib/ai';
 import { CALENDAR_PATH } from '@/lib/calendar';
-import { EXPORT_PATH, EXPORT_RIGHTS } from '@/lib/club-export';
+import { EXPORT_PATH } from '@/lib/club-export';
 import { IMPORT_PATH } from '@/lib/club-import';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { ERASURES_PATH } from '@/lib/erasures';
@@ -25,6 +25,8 @@ export interface Destination {
   icon: LucideIcon;
   /** Shown only with at least one of these rights; without anyOf for every signed-in account. */
   anyOf?: readonly string[];
+  /** Shown by the export access (useExportAccess) instead of anyOf. */
+  exportAccess?: true;
   /** i18n key of a sentence for the tile on the start page of the administration. */
   hint?: string;
   /** Router state of the link, e.g. to start the setup wizard again. */
@@ -69,7 +71,7 @@ export const ADMIN_TILES: Destination[] = [
   },
   { to: ERASURES_PATH, label: 'nav.erasures', icon: Eraser, anyOf: [RIGHT_ACCOUNTS_MANAGE], hint: 'admin.home.erasures' },
   { to: RECORDS_PATH, label: 'nav.records', icon: ScrollText, anyOf: [RIGHT_PRIVACY_MANAGE], hint: 'admin.home.records' },
-  { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, anyOf: EXPORT_RIGHTS, hint: 'admin.home.export' },
+  { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, exportAccess: true, hint: 'admin.home.export' },
   { to: IMPORT_PATH, label: 'nav.import', icon: FileUp, anyOf: [RIGHT_MEMBERS_WRITE], hint: 'admin.home.import' },
   { to: TERMINAL_PATH, label: 'nav.terminal', icon: SquareTerminal, anyOf: [RIGHT_TERMINAL_USE], hint: 'admin.terminal.hint' },
 ];

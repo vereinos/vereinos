@@ -79,8 +79,10 @@ func Explicit(right Right) bool { return right == MCPUse }
 
 // AdminRights returns the rights that open the administration area of the
 // core UI (/verwaltung), in a new slice. Holding any one of them is enough;
-// module rights never count. The UI only follows this list: every API still
-// checks its own right.
+// module rights never count here. The one exception is the export wizard:
+// a module right of an export kind opens the overview and the export
+// (clubexport, GET /api/v1/club-export/kinds "wizard"), nothing else. The UI
+// only follows this list: every API still checks its own right.
 func AdminRights() []Right {
 	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse}
 }

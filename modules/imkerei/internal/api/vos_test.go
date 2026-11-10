@@ -212,8 +212,11 @@ func (f failingStore) Export(context.Context, string) (store.Export, error) {
 	return store.Export{}, f.touched()
 }
 func (f failingStore) Erase(context.Context, string) error { return f.touched() }
-func (f failingStore) HiveExport(context.Context, store.Actor, []string, string, int) (store.HiveExportPage, error) {
-	return store.HiveExportPage{}, f.touched()
+func (f failingStore) HiveExport(context.Context, store.Actor, []string, string, int) (store.ExportPage, error) {
+	return store.ExportPage{}, f.touched()
+}
+func (f failingStore) MedicineExport(context.Context, store.Actor, []string, string, int, func(string) (string, bool)) (store.ExportPage, error) {
+	return store.ExportPage{}, f.touched()
 }
 
 // TestVosRejects: every refused call gets exactly the answer of

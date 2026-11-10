@@ -157,10 +157,6 @@ func KindOf(key string) (Kind, bool) {
 	return Kind{}, false
 }
 
-// WizardRights are the rights of which one opens the wizard: the rights
-// of the kinds.
-var WizardRights = []access.Right{access.MembersRead, access.RolesRead}
-
 // Separators are the field separators of CSV; the web UI offers the first
 // two, the command line all three.
 var Separators = []string{",", ";", "\t"}
