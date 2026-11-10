@@ -307,7 +307,7 @@ func TestExportAndErase(t *testing.T) {
 		t.Fatalf("notices %+v %v", n, err)
 	}
 	// bob's stream before the erasure shows the boot ID and ada's text.
-	stream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.hub.Serve(w, r, bob) }))
+	stream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.hub.Serve(w, r, bob, nil) }))
 	defer stream.Close()
 	before := readStream(t, stream.URL, "")
 	boot, _, _ := strings.Cut(strings.TrimPrefix(before[strings.Index(before, "id: "):], "id: "), ".")
@@ -466,7 +466,7 @@ func TestEraseCheckpointFails(t *testing.T) {
 	h := &Handler{Store: failingCheckpoint{st}, Hub: hub, Now: now, RetentionDays: 365, Files: dir, Directory: people, ModuleID: "chat"}
 	h.Keys, h.Issuer = keysOf(core, now)
 	h.Register(mux)
-	mux.HandleFunc("GET /events/{subject}", func(w http.ResponseWriter, r *http.Request) { hub.Serve(w, r, r.PathValue("subject")) })
+	mux.HandleFunc("GET /events/{subject}", func(w http.ResponseWriter, r *http.Request) { hub.Serve(w, r, r.PathValue("subject"), nil) })
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
