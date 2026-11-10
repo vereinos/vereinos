@@ -157,6 +157,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Import XLSX und CLI (#27) – 9d368bd – Nutzerdaten (Mitglieder-Import), Deployment (scripts/check: Fuzz-Lauf)
 - [ ] Chat Teil 3d-i: Gruppen aus Rollen – 9baeb82 – Zugang (neuer Rückweg-Endpunkt /api/v1/module/roles mit core.roles.read), Nutzerdaten (Rollenbindung, Abgleich entfernt Mitgliedschaften), Chat-Migration 0005
 - [ ] Ingress: Leerlauf statt 30 s, lange Event-Streams – 5a89840 – Deployment/Betrieb (Ingress-Zeitlimits 10/30 min, Grenzen 512/2048 Anfragen und 256/1024 Streams, Close beim Herunterfahren)
+- [ ] Chat 3d-ii: Rollengruppen in der Oberfläche – 69e743d – Nutzerdaten (Auskunft /vos/export mit group_role)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -260,10 +261,11 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Chat: Folgen aus chat-zaehler-948c (niedrig) – `confirmed` in `internal/counter` vergisst Kennungen mit 0 bzw. gelöschte Konten nicht (im vollen Durchlauf zurücksetzen); `context canceled` beim Herunterfahren nicht als ERROR loggen; `Retry-After` auch als HTTP-Datum; Kern: `visible` je Konto im Aufruf merken statt je Treffer (Module mit `provides.rights`); Kriterium 11 von Hand (zwei Konten, Zähler in der Leiste, am besten auf der Test-VM); Abzeichen in offenem Chat-Tab aktualisieren (job sammel-chat-folgen-dd3a)
 - [ ] Chat: Rest aus chat-zaehler-948c – Kern: `visible` je Konto im Aufruf merken statt je Treffer (Module mit `provides.rights`); Kriterium 11 von Hand (zwei Konten, Zähler in der Leiste, am besten auf der Test-VM); Abzeichen im offenen Chat-Tab aktualisieren – braucht einen dokumentierten Auffrisch-Weg in `web/topbar`/`sdk/topbar.md` (`refresh()` oder Ereignis)
 - [x] Chat Teil 3c: Suche mit SQLite FTS5 in den eigenen Gesprächen (job chat-suche-a6a5)
-- [~] Kleinkram Chat-Suche: Hinweis bei gelöschter Fundstelle nach Sprung; Pfeil hoch im Suchfeld; Hervorhebung nach 2,5 s (job chat-rollengruppen-ui-80a7)
+- [x] Kleinkram Chat-Suche: Hinweis bei gelöschter Fundstelle nach Sprung; Pfeil hoch im Suchfeld; Hervorhebung nach 2,5 s (job chat-rollengruppen-ui-80a7)
 - [x] Chat Teil 3d: Gruppen aus Rollen und Abgleich bei Austritt bzw. Sperre (job chat-gruppen-rollen-60c8)
 - [ ] Chat: Später aus chat-lange-streams-e830 – Anwesenheit an die Aktivität des Geräts koppeln statt an den offenen Stream (verschwundenes Gerät gilt heute bis ~15–20 min als anwesend, keine Benachrichtigung); Jitter im Backoff der Oberfläche; Streams einer Sitzung gezielt beenden; Streams gesperrter/ausgetretener Mitglieder im Abgleich beenden
-- [~] Chat Teil 3d-ii: Oberfläche für Rollengruppen; Testkern (vos-testcore) mit /api/v1/module/roles; Auskunft /vos/export mit group_role; memberdir/roledir gemeinsamen Auth-/ETag-Code zusammenlegen (job chat-rollengruppen-ui-80a7)
+- [x] Chat Teil 3d-ii: Oberfläche für Rollengruppen; Testkern (vos-testcore) mit /api/v1/module/roles; Auskunft /vos/export mit group_role; memberdir/roledir gemeinsamen Auth-/ETag-Code zusammenlegen (job chat-rollengruppen-ui-80a7)
+- [ ] Chat Teil 3e: normale Gruppen in der Oberfläche – anlegen, Mitglieder hinzufügen/entfernen, verlassen, umbenennen (Server kann es seit Teil 2/3d-i, die Oberfläche hat bisher nur Direktgespräche und Rollengruppen); eigenes Symbol für Rollengruppen in der Liste; aus chat-rollengruppen-ui-80a7: eigener Name bleibt beim Wechsel der Rolle erhalten, kein Layout-Sprung beim Laden der Rollen, Zeile chat/suche in docs/browserpruefung.md
 - [ ] Chat: Einstellungen für Admins (Löschfrist, kürzere Frist je Gruppe, Kontingente)
 - [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
 - [x] Kern: Ingress hält `text/event-stream` länger offen als 30 s (spart Reconnects im Chat) (job ingress-uploads-sse-be16)
