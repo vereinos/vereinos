@@ -69,8 +69,9 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
                        [--relay-binary <file>]
       Answers vos-core on a unix socket (never TCP): the state and resource
       usage of the installed modules, the module catalog, and jobs that
-      install a module of the catalog or remove one, one at a time, and
-      at most 2 terminals: throwaway containers with a shell and vos,
+      install a module of the catalog, remove, start, stop or back up one
+      (backup also all, with the defaults of backup create), one at a
+      time, and at most 2 terminals: throwaway containers with a shell and vos,
       without network (/bin/busybox from busybox-static). Only the own
       user and the --socket-group may connect (SO_PEERCRED on Linux).
       Stops on SIGTERM, cancels a running job, removes the socket.
@@ -935,42 +936,59 @@ func removeStub(file string, err *error) {
 	}
 }
 
-// installedModule parses the arguments of stop and start, takes the lock
-// and returns the module's state; a module without state.json is not
-// installed (exit 2).
-func installedModule(name string, args []string, env Env) (dir string, st *State, unlock func() error, err error) {
+// installedID parses the arguments of stop and start: the module ID and
+// the state directory.
+func installedID(name string, args []string, env Env) (dir, id string, err error) {
 	fs := newFlags(name)
 	dirFlag := fs.String("dir", "", "state directory")
-	id, err := parseWithID(fs, args)
-	if err != nil {
-		return "", nil, nil, err
+	if id, err = parseWithID(fs, args); err != nil {
+		return "", "", err
 	}
 	dir, err = stateDir(*dirFlag, env)
-	if err != nil {
-		return "", nil, nil, err
-	}
+	return dir, id, err
+}
+
+// lockInstalled takes the lock and returns the state of module id; a
+// module without state.json is not installed (exit 2, code
+// not_installed). With refuseUpdating a module amid an update is refused
+// too.
+func lockInstalled(dir, id string, refuseUpdating bool) (st *State, unlock func() error, err error) {
 	exists, unlock, err := lockModule(dir, id)
 	if err != nil {
-		return "", nil, nil, err
+		return nil, nil, err
 	}
 	if exists {
 		st, err = readState(moduleDir(dir, id))
 	}
 	if err == nil && st == nil {
-		err = usagef("module %s is not installed (installed modules: vos-supervisor list)", id)
+		err = withCode(CodeNotInstalled, usagef("module %s is not installed (installed modules: vos-supervisor list)", id))
 	}
-	if err == nil && name == "start" {
+	if err == nil && refuseUpdating {
 		err = refuseWhileUpdating(dir, id)
 	}
 	if err != nil {
 		releaseLock(unlock, &err)
-		return "", nil, nil, err
+		return nil, nil, err
 	}
-	return dir, st, unlock, nil
+	return st, unlock, nil
 }
 
-func stop(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
-	dir, st, unlock, err := installedModule("stop", args, env)
+func stop(ctx context.Context, args []string, env Env, log *slog.Logger) error {
+	dir, id, err := installedID("stop", args, env)
+	if err != nil {
+		return err
+	}
+	if err := stopInstalled(ctx, env, log, dir, id); err != nil {
+		return err
+	}
+	fmt.Fprintf(env.Stdout, "Module %s is stopped.\n", id)
+	return nil
+}
+
+// stopInstalled stops module id until start; stop and the jobs of serve
+// share it. It writes nothing to stdout.
+func stopInstalled(ctx context.Context, env Env, log *slog.Logger, dir, id string) (err error) {
+	st, unlock, err := lockInstalled(dir, id, false)
 	if err != nil {
 		return err
 	}
@@ -980,35 +998,46 @@ func stop(ctx context.Context, args []string, env Env, log *slog.Logger) (err er
 		return err
 	}
 	// Stopped on purpose: an interrupted backup's mark must not start it.
-	if err := clearStopMark(dir, st.ID); err != nil {
+	return clearStopMark(dir, st.ID)
+}
+
+func start(ctx context.Context, args []string, env Env, log *slog.Logger) error {
+	dir, id, err := installedID("start", args, env)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(env.Stdout, "Module %s is stopped.\n", st.ID)
+	version, err := startInstalled(ctx, env, log, dir, id)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", id, version)
 	return nil
 }
 
-func start(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
-	dir, st, unlock, err := installedModule("start", args, env)
+// startInstalled starts the stopped module id again and returns its
+// version; start and the jobs of serve share it. It writes nothing to
+// stdout.
+func startInstalled(ctx context.Context, env Env, log *slog.Logger, dir, id string) (version string, err error) {
+	st, unlock, err := lockInstalled(dir, id, true)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer releaseLock(unlock, &err)
 	project, file := Project(st.ID), composePath(dir, st.ID)
 	// After a reboot the socket directory of the relay is gone.
 	if st.Ingress {
 		if err := ensureRelayDir(dir, st.ID); err != nil {
-			return err
+			return "", err
 		}
 	}
 	log.Info("starting module", "module", st.ID, "version", st.Version)
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
-		return err
+		return "", err
 	}
 	if err := waitRunning(ctx, env, project, file, st.ID, st.Database == "postgres", st.Ingress); err != nil {
-		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
+		return "", fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
 	}
-	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", st.ID, st.Version)
-	return nil
+	return st.Version, nil
 }
 
 // purgeStep deletes one kind of a module's data. remove --purge runs all

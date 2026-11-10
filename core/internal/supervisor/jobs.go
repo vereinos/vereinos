@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
@@ -26,6 +27,9 @@ const (
 const (
 	ActionInstall = "install"
 	ActionRemove  = "remove"
+	ActionStart   = "start"
+	ActionStop    = "stop"
+	ActionBackup  = "backup"
 
 	JobRunning   = "running"
 	JobSucceeded = "succeeded"
@@ -35,18 +39,22 @@ const (
 const (
 	// jobTimeout bounds one job; a pull may take minutes.
 	jobTimeout = 15 * time.Minute
+	// backupAllTimeout bounds a backup of every module, one after the other.
+	backupAllTimeout = 60 * time.Minute
 	// maxJobs is how many jobs GET /v1/jobs lists, the newest.
 	maxJobs = 10
 	// maxJobBody is the largest body POST /v1/jobs reads.
 	maxJobBody = 2 << 10
 )
 
-// Job is one install or remove started through POST /v1/jobs. It holds
-// no error message and no path: Code tells the kind of failure.
+// Job is one install, remove, start, stop or backup started through
+// POST /v1/jobs. It holds no error message and no path: Code tells the
+// kind of failure. A backup of every module has All and no Module.
 type Job struct {
 	ID     string `json:"id"`
 	Action string `json:"action"`
 	Module string `json:"module"`
+	All    bool   `json:"all"`
 	Purge  bool   `json:"purge"`
 	State  string `json:"state"`
 	// Code is one of JobCodes for a failed job, "" otherwise.
@@ -59,7 +67,8 @@ type Job struct {
 // memory only.
 type jobRunner struct {
 	// base ends when serve stops (SIGTERM); a running job is then cancelled.
-	base    context.Context
+	base context.Context
+	// timeout, if set, bounds every job instead of timeoutOf (tests).
 	timeout time.Duration
 	now     func() time.Time
 	log     *slog.Logger
@@ -98,17 +107,21 @@ func (jr *jobRunner) start(j Job, work func(ctx context.Context) error) (Job, er
 
 func (jr *jobRunner) run(j Job, work func(ctx context.Context) error) {
 	defer jr.wg.Done()
-	ctx, cancel := context.WithTimeout(jr.base, jr.timeout)
+	timeout := jr.timeout
+	if timeout == 0 {
+		timeout = timeoutOf(j)
+	}
+	ctx, cancel := context.WithTimeout(jr.base, timeout)
 	defer cancel()
-	jr.log.Info("job started", "job", j.ID, "action", j.Action, "module", j.Module, "purge", j.Purge)
+	jr.log.Info("job started", "job", j.ID, "action", j.Action, "module", j.Module, "all", j.All, "purge", j.Purge)
 	err := work(ctx)
 	state, code := JobSucceeded, ""
 	if err != nil {
 		state, code = JobFailed, jobCode(ctx, err)
 		// The message may name paths: it goes to the log only.
-		jr.log.Error("job failed", "job", j.ID, "action", j.Action, "module", j.Module, "purge", j.Purge, "code", code, "err", err)
+		jr.log.Error("job failed", "job", j.ID, "action", j.Action, "module", j.Module, "all", j.All, "purge", j.Purge, "code", code, "err", err)
 	} else {
-		jr.log.Info("job succeeded", "job", j.ID, "action", j.Action, "module", j.Module, "purge", j.Purge)
+		jr.log.Info("job succeeded", "job", j.ID, "action", j.Action, "module", j.Module, "all", j.All, "purge", j.Purge)
 	}
 	if jr.finished != nil {
 		jr.finished()
@@ -122,6 +135,15 @@ func (jr *jobRunner) run(j Job, work func(ctx context.Context) error) {
 		}
 	}
 	jr.running = false
+}
+
+// timeoutOf bounds job j: a backup of every module runs one module after
+// the other.
+func timeoutOf(j Job) time.Duration {
+	if j.Action == ActionBackup && j.All {
+		return backupAllTimeout
+	}
+	return jobTimeout
 }
 
 // list returns the remembered jobs, newest first.
@@ -147,10 +169,12 @@ func newJobID() (string, error) {
 
 // jobRequest is the body of POST /v1/jobs. Purge and Confirm are pointers
 // to tell a missing field from false or "". ModuleURL, Issuer and
-// ClientSecret come together or not at all, only for install.
+// ClientSecret come together or not at all, only for install. All is only
+// for backup, instead of Module.
 type jobRequest struct {
 	Action       string  `json:"action"`
 	Module       string  `json:"module"`
+	All          *bool   `json:"all"`
 	Purge        *bool   `json:"purge"`
 	Confirm      *string `json:"confirm"`
 	ModuleURL    *string `json:"module_url"`
@@ -179,8 +203,11 @@ type jobsHandler struct {
 	noPull, allowRootful bool
 	// devRelayPorts is --dev-relay-ports, 0 without.
 	devRelayPorts int
-	env           Env
-	log           *slog.Logger
+	// recipients is the recipients file of backups, the default of
+	// backup create.
+	recipients string
+	env        Env
+	log        *slog.Logger
 }
 
 func (h *jobsHandler) catalogList(w http.ResponseWriter, _ *http.Request) {
@@ -219,7 +246,7 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		writeStatusError(w, status, code)
 		return
 	}
-	j := Job{Action: in.Action, Module: in.Module}
+	j := Job{Action: in.Action, Module: in.Module, All: in.All != nil && *in.All}
 	var work func(ctx context.Context) error
 	switch in.Action {
 	case ActionInstall:
@@ -246,6 +273,21 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		id, purge := in.Module, j.Purge
 		work = func(ctx context.Context) error {
 			return removeModule(ctx, h.env, h.log, h.dir, h.ingressDir, id, purge)
+		}
+	case ActionStart:
+		id := in.Module
+		work = func(ctx context.Context) error {
+			_, err := startInstalled(ctx, h.env, h.log, h.dir, id)
+			return err
+		}
+	case ActionStop:
+		id := in.Module
+		work = func(ctx context.Context) error { return stopInstalled(ctx, h.env, h.log, h.dir, id) }
+	case ActionBackup:
+		id, all := in.Module, j.All
+		// The defaults of backup create; a job has no options.
+		work = func(ctx context.Context) error {
+			return createBackups(ctx, h.env, h.log, h.dir, id, all, backupOptions{keepDays: backup.DefaultKeepDays, recipients: h.recipients})
 		}
 	}
 	started, err := h.runner.start(j, work)
@@ -283,11 +325,18 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return in, http.StatusBadRequest, "invalid_request"
 	}
-	switch {
-	case in.Action != ActionInstall && in.Action != ActionRemove:
+	if !jobActions[in.Action] {
 		return in, http.StatusBadRequest, "invalid_action"
+	}
+	if in.Action == ActionStart || in.Action == ActionStop || in.Action == ActionBackup {
+		status, code := checkModuleAction(in)
+		return in, status, code
+	}
+	switch {
 	case !manifest.ValidID(in.Module):
 		return in, http.StatusBadRequest, "invalid_module"
+	case in.All != nil:
+		return in, http.StatusBadRequest, "invalid_request"
 	case in.Action == ActionInstall && (in.Purge != nil || in.Confirm != nil):
 		return in, http.StatusBadRequest, "invalid_request"
 	case in.Action != ActionInstall && in.RelayPort != nil:
@@ -310,6 +359,31 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 		return in, http.StatusBadRequest, "invalid_request"
 	}
 	return in, 0, ""
+}
+
+// jobActions are the actions of POST /v1/jobs.
+var jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true}
+
+// checkModuleAction checks a start, stop or backup request; they take a
+// module, or for backup "all":true instead, and nothing else. It returns
+// the status of the error answer, 0 if fine.
+func checkModuleAction(in jobRequest) (int, string) {
+	if in.Purge != nil || in.Confirm != nil || in.ModuleURL != nil || in.Issuer != nil || in.ClientSecret != nil || in.RelayPort != nil {
+		return http.StatusBadRequest, "invalid_request"
+	}
+	if in.All != nil {
+		if in.Action != ActionBackup || !*in.All || in.Module != "" {
+			return http.StatusBadRequest, "invalid_request"
+		}
+		return 0, ""
+	}
+	if in.Module == "" {
+		return http.StatusBadRequest, "invalid_request"
+	}
+	if !manifest.ValidID(in.Module) {
+		return http.StatusBadRequest, "invalid_module"
+	}
+	return 0, ""
 }
 
 func writeStatusJSON(w http.ResponseWriter, status int, v any) {

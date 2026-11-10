@@ -6,11 +6,22 @@ import { Button } from '@vereinos/ui/components/button';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
+import { TerminalConfirmDialog, type ConfirmOutcome } from '@/components/terminal-confirm-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError, needsReauth } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
-import { checkTerminal, isEndReason, parseEnd, resizeMessage, terminalSocketURL, type EndReason } from '@/lib/terminal';
+import {
+  checkTerminal,
+  isEndReason,
+  parseConfirm,
+  parseConfirmClosed,
+  parseEnd,
+  resizeMessage,
+  terminalSocketURL,
+  type ConfirmRequest,
+  type EndReason,
+} from '@/lib/terminal';
 import { useApiError } from '@/lib/use-api-error';
 import type { LeaveDirection } from '@/terminal/keys';
 import type { Size } from '@/terminal/size';
@@ -61,6 +72,10 @@ export function AdminTerminalPage() {
   const { withReauth, dialog } = useReauth(totp, t('admin.terminal.reauth'));
   const [view, setView] = useState<View>({ phase: 'intro', attempt: null });
   const [screenReader, setScreenReader] = useState(false);
+  // The action the shell asked for, until it is answered or closed.
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const [outcome, setOutcome] = useState<ConfirmOutcome | null>(null);
+  const confirmID = useRef<string | null>(null);
 
   const alive = useRef(true);
   const socket = useRef<WebSocket | null>(null);
@@ -104,7 +119,24 @@ export function AdminTerminalPage() {
     };
     ws.onmessage = (ev: MessageEvent) => {
       if (typeof ev.data === 'string') {
-        end = parseEnd(ev.data) ?? end;
+        // Unknown or broken messages are ignored; they never end the terminal.
+        const asked = parseConfirm(ev.data);
+        const closed = asked ? null : parseConfirmClosed(ev.data);
+        if (asked) {
+          confirmID.current = asked.id;
+          if (alive.current) {
+            setOutcome(null);
+            setConfirm(asked);
+          }
+        } else if (closed) {
+          if (closed.id === confirmID.current && alive.current) {
+            confirmID.current = null;
+            setOutcome(closed.state);
+            setConfirm(null);
+          }
+        } else {
+          end = parseEnd(ev.data) ?? end;
+        }
         return;
       }
       const chunk = new Uint8Array(ev.data as ArrayBuffer);
@@ -115,6 +147,9 @@ export function AdminTerminalPage() {
       const byUser = socket.current !== ws;
       if (!byUser) socket.current = null;
       if (!alive.current) return;
+      // A request of an ended terminal is cancelled.
+      confirmID.current = null;
+      setConfirm(null);
       if (byUser) {
         setPhase('ended', 'closed');
       } else if (end !== null) {
@@ -281,6 +316,19 @@ export function AdminTerminalPage() {
           )}
         </section>
       )}
+      <div aria-live="polite" aria-atomic="true" className="text-body-large empty:hidden" data-terminal-confirm-outcome="">
+        {outcome && t(`admin.terminal.confirm.outcome.${outcome}`)}
+      </div>
+      <TerminalConfirmDialog
+        request={confirm}
+        totp={totp}
+        onClosed={(o) => {
+          confirmID.current = null;
+          setOutcome(o);
+          setConfirm(null);
+        }}
+        returnFocus={() => terminal.current?.focus()}
+      />
       {dialog}
     </div>
   );

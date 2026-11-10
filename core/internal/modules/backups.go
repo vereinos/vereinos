@@ -73,7 +73,7 @@ type backupJSON struct {
 
 // backups lists the module backups, all or those of ?module=<id>. It only
 // reads, so it records nothing in the audit log, like list.
-func (h *handler) backups(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) backups(w http.ResponseWriter, r *http.Request) {
 	if !h.mayRead(w, r) {
 		return
 	}

@@ -95,9 +95,9 @@ func refuseWhileUpdating(dir, id string) error {
 	case mk == nil:
 		return nil
 	case mk.restorePending():
-		return usagef("module %s: an update of it was rolled back, and the new version may have changed its data already; first restore the backup from before the update: %s", id, mk.restoreCommand())
+		return withCode(CodeUpdating, usagef("module %s: an update of it was rolled back, and the new version may have changed its data already; first restore the backup from before the update: %s", id, mk.restoreCommand()))
 	}
-	return usagef("module %s: an update of it was interrupted, so it may be half updated; first run vos-supervisor update %s --rollback", id, id)
+	return withCode(CodeUpdating, usagef("module %s: an update of it was interrupted, so it may be half updated; first run vos-supervisor update %s --rollback", id, id))
 }
 
 func readUpdateMarker(dir, id string) (*updateMarker, error) {

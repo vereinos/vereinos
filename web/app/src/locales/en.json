@@ -1173,6 +1173,35 @@
       "openLink": "Open this link in a new tab?\n\n{{url}}",
       "alreadyOpen": "You already have a terminal open, perhaps in another tab or on another device. Close it there, then reconnect.",
       "error": "The terminal could not start, or the connection broke off. Check the connection and try again.",
+      "confirm": {
+        "title": "Requested in the terminal",
+        "action": {
+          "start": "Start module {{module}}",
+          "stop": "Stop module {{module}}",
+          "backup": "Back up module {{module}}",
+          "backupAll": "Back up all modules"
+        },
+        "intro": "This action was typed into the terminal on this page. Confirm it only if you typed it yourself.",
+        "until": "Valid until {{time}}.",
+        "confirm": "Confirm",
+        "reject": "Reject",
+        "reauth": "Before the action runs, confirm that it is you.",
+        "working": "Sending …",
+        "problem": {
+          "expired": "The request has expired. Type the command into the terminal again.",
+          "closed": "The request was answered already or withdrawn in the terminal.",
+          "busy": "The supervisor is busy with another task. Type the command again in a moment.",
+          "unavailable": "The supervisor cannot be reached right now. Try again later.",
+          "failed": "That did not work. Check the connection and try again."
+        },
+        "outcome": {
+          "confirmed": "Confirmed. The result appears in the terminal.",
+          "rejected": "Rejected. Nothing happened.",
+          "expired": "The request has expired. Nothing happened.",
+          "cancelled": "The request was withdrawn in the terminal.",
+          "failed": "The action could not start. The terminal shows why."
+        }
+      },
       "end": {
         "idle": "The terminal was ended after 15 minutes without input.",
         "max_duration": "The terminal was ended after 60 minutes. None runs longer.",
@@ -1599,6 +1628,18 @@
       "removedData": "{{name}} and its data are removed.",
       "installFailed": "{{name}} could not be installed. {{reason}}",
       "removeFailed": "{{name}} could not be removed. {{reason}}",
+      "start": "Starting {{name}} …",
+      "stop": "Stopping {{name}} …",
+      "backup": "Backing up {{name}} …",
+      "backupAll": "Backing up all modules …",
+      "started": "{{name}} is running.",
+      "stopped": "{{name}} is stopped.",
+      "backedUp": "{{name}} is backed up.",
+      "backedUpAll": "All modules are backed up.",
+      "startFailed": "{{name}} could not be started. {{reason}}",
+      "stopFailed": "{{name}} could not be stopped. {{reason}}",
+      "backupFailed": "{{name}} could not be backed up. {{reason}}",
+      "backupAllFailed": "Not all modules could be backed up. {{reason}}",
       "dismiss": "Dismiss"
     },
     "jobCodes": {
@@ -1613,6 +1654,7 @@
       "foreign_object": "The server already has a network or data store with the module's name that the supervisor did not create.",
       "start_timeout": "The module did not start in time.",
       "not_installed": "The module is not installed.",
+      "updating": "An update of the module is unfinished. The person who runs the server must finish it first.",
       "interrupted": "The supervisor was stopped before it was done. Try again; it continues where it stopped.",
       "failed": "An error occurred on the server. The log of the supervisor has the details."
     },
