@@ -521,6 +521,20 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 	if err != nil {
 		return err
 	}
+	// A rolled back update allows only the backup from before it; one cut
+	// off needs update --rollback first.
+	mk, err := readUpdateMarker(dir, id)
+	if err != nil {
+		return err
+	}
+	if mk != nil && !mk.restorePending() {
+		return refuseWhileUpdating(dir, id)
+	}
+	if mk != nil {
+		if err := checkPendingRestore(mk, path, m.CreatedAt); err != nil {
+			return err
+		}
+	}
 	var t backupTarget
 	if kind == "sqlite" {
 		// Before any change: the restore backs up the current data first.
@@ -537,7 +551,10 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 		log.Warn("the backup is of an older version of the module; the module migrates its data forward when it starts", "module", id, "backup_version", m.Version, "installed_version", st.Version)
 	}
 	if kind == "sqlite" {
-		return restoreVolume(ctx, env, log, t, st, path, ids, m)
+		if err := restoreVolume(ctx, env, log, t, st, path, ids, m); err != nil {
+			return err
+		}
+		return clearPendingRestore(dir, id, mk)
 	}
 	name, err := dbName(id)
 	if err != nil {
@@ -583,7 +600,7 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 	log.Info("module restored", "module", id, "file", filepath.Base(path), "duration", time.Since(start).Round(time.Millisecond).String())
 	fmt.Fprintf(env.Stdout, "Module %s restored from the backup of %s; it is running.\n", id, created)
 	fmt.Fprintf(env.Stdout, "Everything changed or deleted in the module after %s is missing. Delete again what was deleted since then (docs/backup.md).\n", created)
-	return nil
+	return clearPendingRestore(dir, id, mk)
 }
 
 // readManifest decrypts the backup at path as far as its manifest.

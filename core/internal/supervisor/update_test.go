@@ -226,8 +226,8 @@ var newRef = imkereiRepo + "@" + otherDigest
 // updateEnv is module imkerei installed in version 2026.10.0 with digest
 // testDigest, recipients for its backup and a catalog.
 type updateEnv struct {
-	dir, out, recipients, ingress, catalog string
-	d                                      *fakeDocker
+	dir, out, recipients, identity, ingress, catalog string
+	d                                                *fakeDocker
 }
 
 func newUpdateEnv(t *testing.T, installed []byte) *updateEnv {
@@ -236,8 +236,14 @@ func newUpdateEnv(t *testing.T, installed []byte) *updateEnv {
 	if r := runMain(t, e.d, "install", "--manifest", writeManifest(t, installed), "--dir", e.dir, "--ingress-dir", e.ingress); r.code != 0 {
 		t.Fatalf("install: %d %s", r.code, r.stderr)
 	}
-	e.recipients = filepath.Join(t.TempDir(), "recipients.txt")
-	if _, _, err := backup.Keygen(e.recipients, time.Now()); err != nil {
+	keys := t.TempDir()
+	e.recipients = filepath.Join(keys, "recipients.txt")
+	identity, _, err := backup.Keygen(e.recipients, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.identity = filepath.Join(keys, "identity.txt")
+	if err := os.WriteFile(e.identity, []byte(identity), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	e.d.seq, e.d.pulls, e.d.execs = nil, nil, nil
@@ -339,7 +345,7 @@ func TestUpdateRefused(t *testing.T) {
 		{name: "older version", offered: func(t *testing.T, raw []byte) []byte { return withVersion(raw, "2026.9.3") }, digest: otherDigest, code: 2, want: "never goes back"},
 		{name: "same version, other digest", offered: func(t *testing.T, raw []byte) []byte { return raw }, digest: otherDigest, code: 2, want: "needs a new version"},
 		{name: "not pinned", offered: newer, code: 2, want: "no image.json"},
-		{name: "permissions", offered: replace(`"core.ai.use"`, `"core.mail.send"`), digest: otherDigest, code: 2, want: "changes permissions compared to 2026.10.0; that needs consent, not supported yet"},
+		{name: "permissions", offered: replace(`"core.ai.use"`, `"core.mail.send"`), digest: otherDigest, code: 2, want: "changes permissions compared to 2026.10.0. Such an update needs the approval of the administration"},
 		{name: "more permissions", offered: replace(`"core.ai.use"`, `"core.ai.use", "core.mail.send"`), digest: otherDigest, code: 2, want: "changes permissions"},
 		{name: "egress", offered: replace(`"egress": false`, `"egress": true`), digest: otherDigest, code: 2, want: "changes egress"},
 		{name: "ingress added", offered: replace(`"database"`, `"ingress": { "port": 3000, "path": "/" }, "database"`), digest: otherDigest, code: 2, want: "changes ingress"},
@@ -606,12 +612,9 @@ func TestUpdateFails(t *testing.T) {
 			if code != 1 || !strings.Contains(stderr.String(), "update of module imkerei to 2026.11.0 failed") || !strings.Contains(stderr.String(), tc.wantErr) {
 				t.Fatalf("exit %d, stdout %q, stderr %s", code, stdout.String(), stderr.String())
 			}
-			// The old files are back, the mark is gone.
+			// The old files are back; the mark is gone or awaits the restore.
 			if after := moduleFileContents(t, e.dir); !equalContents(before, after) {
 				t.Fatalf("files not rolled back:\n%s", after[composeName])
-			}
-			if _, err := os.Lstat(updateMarkerPath(e.dir, "imkerei")); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("mark stays: %v", err)
 			}
 			db := parseManifest(t, installed).Database
 			assertRolledBack(t, e, db, stdout.String())
@@ -637,6 +640,9 @@ func assertRolledBack(t *testing.T, e *updateEnv, db, stdout string) {
 		if e.d.upFiles[len(e.d.upFiles)-1] != "vos-imkerei "+composePath(e.dir, "imkerei") {
 			t.Fatalf("up %q", e.d.upFiles)
 		}
+		if _, err := os.Lstat(updateMarkerPath(e.dir, "imkerei")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("mark stays: %v", err)
+		}
 		return
 	}
 	want := []string{}
@@ -650,10 +656,21 @@ func assertRolledBack(t *testing.T, e *updateEnv, db, stdout string) {
 	if len(backups) != 1 {
 		t.Fatalf("backups %v", backups)
 	}
-	for _, s := range []string{"but stopped", "vos-supervisor backup restore " + backups[0] + " --identity - --yes", "vos-supervisor start imkerei"} {
+	for _, s := range []string{"but stopped", "vos-supervisor backup restore " + backups[0] + " --identity - --yes", "the restore starts the module again"} {
 		if !strings.Contains(stdout, s) {
 			t.Fatalf("stdout lacks %q:\n%s", s, stdout)
 		}
+	}
+	assertRestorePending(t, e, backups[0])
+}
+
+// assertRestorePending checks that the mark of module imkerei awaits the
+// restore of backupPath.
+func assertRestorePending(t *testing.T, e *updateEnv, backupPath string) {
+	t.Helper()
+	mk, err := readUpdateMarker(e.dir, "imkerei")
+	if err != nil || mk == nil || !mk.restorePending() || mk.Backup != backupPath {
+		t.Fatalf("mark %+v, %v", mk, err)
 	}
 }
 
@@ -733,9 +750,6 @@ func TestUpdateInterrupted(t *testing.T) {
 			if after := moduleFileContents(t, e.dir); !equalContents(before, after) {
 				t.Fatal("files not rolled back")
 			}
-			if _, err := os.Lstat(updateMarkerPath(e.dir, "imkerei")); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("mark stays: %v", err)
-			}
 			if db != "" {
 				if !strings.Contains(r.stdout, "vos-supervisor backup restore "+backupPath+" --identity - --yes") {
 					t.Fatalf("stdout %q", r.stdout)
@@ -744,7 +758,14 @@ func TestUpdateInterrupted(t *testing.T) {
 				if stop < 0 || slices.Contains(e.d.seq[stop:], "up") {
 					t.Fatalf("seq %q", e.d.seq)
 				}
-			} else if !strings.Contains(r.stdout, "rolled back to 2026.10.0") || !slices.Equal(e.d.seq, []string{"stop", "up"}) {
+				// The restore of the backup is pending (TestUpdateRestorePending).
+				assertRestorePending(t, e, backupPath)
+				return
+			}
+			if _, err := os.Lstat(updateMarkerPath(e.dir, "imkerei")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("mark stays: %v", err)
+			}
+			if !strings.Contains(r.stdout, "rolled back to 2026.10.0") || !slices.Equal(e.d.seq, []string{"stop", "up"}) {
 				t.Fatalf("stdout %q, seq %q", r.stdout, e.d.seq)
 			}
 			// Now start works again.
@@ -755,6 +776,122 @@ func TestUpdateInterrupted(t *testing.T) {
 				t.Fatalf("second rollback: %d %s", r.code, r.stderr)
 			}
 		})
+	}
+}
+
+// TestUpdateRestorePending rolls back a failed update of a module with a
+// database: until its backup from before the update is restored, the
+// module refuses start, install, update and backup create, list shows it,
+// and backup restore takes only that backup (or an older one).
+func TestUpdateRestorePending(t *testing.T) {
+	cases := []struct {
+		name      string
+		installed func(t *testing.T) []byte
+		state     string
+	}{
+		{"sqlite", imkerei, "restarting"},
+		{"postgres", imkereiPG, "exited"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := tc.installed(t)
+			e := newUpdateEnv(t, raw)
+			e.offer(t, withVersion(raw, newVersion), otherDigest)
+			e.d.imageStates = map[string]string{newRef: tc.state}
+			if r := e.update(t); r.code != 1 {
+				t.Fatalf("update: %d %s", r.code, r.stderr)
+			}
+			backups := ageBackups(t, e.out)
+			if len(backups) != 1 {
+				t.Fatalf("backups %v", backups)
+			}
+			before := backups[0]
+			assertRestorePending(t, e, before)
+			e.d.imageStates = nil
+			hint := "vos-supervisor backup restore " + before + " --identity - --yes"
+
+			refused := map[string][]string{
+				"start":         {"start", "imkerei", "--dir", e.dir},
+				"update":        {"update", "imkerei", "--dir", e.dir, "--catalog", e.catalog, "--recipients", e.recipients, "--out-dir", e.out},
+				"install":       {"install", "--manifest", writeManifest(t, raw), "--dir", e.dir},
+				"backup create": {"backup", "create", "imkerei", "--dir", e.dir, "--recipients", e.recipients, "--out-dir", e.out},
+			}
+			e.d.seq, e.d.pulls = nil, nil
+			for name, args := range refused {
+				r := runMain(t, e.d, args...)
+				if r.code != 2 || !strings.Contains(r.stderr, "was rolled back") || !strings.Contains(r.stderr, hint) {
+					t.Fatalf("%s: exit %d, %s", name, r.code, r.stderr)
+				}
+			}
+			if len(e.d.seq) != 0 || len(e.d.pulls) != 0 || len(ageBackups(t, e.out)) != 1 {
+				t.Fatalf("docker called: %q %q", e.d.seq, e.d.pulls)
+			}
+			if r := runMain(t, e.d, "list", "--dir", e.dir); r.code != 0 || !strings.Contains(r.stdout, "restore pending") {
+				t.Fatalf("list: %d %q %s", r.code, r.stdout, r.stderr)
+			}
+
+			// --rollback again repeats the command (and starts db again).
+			r := runMain(t, e.d, "update", "imkerei", "--rollback", "--dir", e.dir)
+			if r.code != 0 || !strings.Contains(r.stdout, hint) {
+				t.Fatalf("rollback again: %d %s %s", r.code, r.stdout, r.stderr)
+			}
+			wantSeq := []string{}
+			if tc.name == "postgres" {
+				wantSeq = []string{"up db"}
+			}
+			if !slices.Equal(e.d.seq, wantSeq) {
+				t.Fatalf("seq %q, want %q", e.d.seq, wantSeq)
+			}
+			assertRestorePending(t, e, before)
+
+			// A copy is not the backup from before the update: it may
+			// as well be one made later.
+			other := filepath.Join(t.TempDir(), "imkerei-later.age")
+			data, err := os.ReadFile(before)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(other, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// Its own --out-dir: the fake clock would give the backup of
+			// the current data the name of the one before the update.
+			restoreOut := privateDir(t)
+			restore := func(path string) result {
+				return runMain(t, e.d, "backup", "restore", path, "--yes", "--dir", e.dir, "--identity", e.identity, "--recipients", e.recipients, "--out-dir", restoreOut)
+			}
+			if r := restore(other); r.code != 2 || !strings.Contains(r.stderr, "made after its update to 2026.11.0 began") || !strings.Contains(r.stderr, hint) {
+				t.Fatalf("restore of a later backup: %d %s", r.code, r.stderr)
+			}
+			assertRestorePending(t, e, before)
+
+			if r := restore(before); r.code != 0 || !strings.Contains(r.stdout, "it is running") {
+				t.Fatalf("restore: %d %s %s", r.code, r.stdout, r.stderr)
+			}
+			if _, err := os.Lstat(updateMarkerPath(e.dir, "imkerei")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("mark stays after the restore: %v", err)
+			}
+			if r := runMain(t, e.d, "start", "imkerei", "--dir", e.dir); r.code != 0 {
+				t.Fatalf("start: %d %s", r.code, r.stderr)
+			}
+		})
+	}
+}
+
+// TestRestoreWhileUpdateInterrupted: backup restore refuses a module whose
+// update was cut off; it needs update --rollback first.
+func TestRestoreWhileUpdateInterrupted(t *testing.T) {
+	e := newUpdateEnv(t, imkerei(t))
+	r := runMain(t, e.d, "backup", "create", "imkerei", "--dir", e.dir, "--recipients", e.recipients, "--out-dir", e.out)
+	if r.code != 0 {
+		t.Fatalf("backup: %d %s", r.code, r.stderr)
+	}
+	path := ageBackups(t, e.out)[0]
+	interrupt(t, e, imkerei(t), path)
+	e.d.seq = nil
+	r = runMain(t, e.d, "backup", "restore", path, "--yes", "--dir", e.dir, "--identity", e.identity, "--recipients", e.recipients, "--out-dir", e.out)
+	if r.code != 2 || !strings.Contains(r.stderr, "vos-supervisor update imkerei --rollback") || len(e.d.seq) != 0 {
+		t.Fatalf("exit %d, seq %q, %s", r.code, e.d.seq, r.stderr)
 	}
 }
 

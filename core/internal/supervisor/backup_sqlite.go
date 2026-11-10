@@ -219,7 +219,7 @@ func restartLeftStopped(ctx context.Context, env Env, dir string, log *slog.Logg
 		case st == nil:
 			err = clearStopMark(dir, id)
 		case updating:
-			log.Warn("an interrupted update left the module stopped; it stays stopped until vos-supervisor update <id> --rollback", "module", id)
+			log.Warn("an unfinished update left the module stopped; it stays stopped, vos-supervisor start <id> says what it needs", "module", id)
 		default:
 			err = restartIfLeftStopped(ctx, env, log, dir, id)
 		}

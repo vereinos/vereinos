@@ -1570,7 +1570,7 @@
       "image_not_found": "Diese Version des Moduls gibt es (noch) nicht zum Herunterladen. An der Internetverbindung des Servers liegt es nicht. Versuche es nach dem nächsten Update von VereinOS noch einmal.",
       "not_pinned": "Für dieses Modul fehlt im installierten VereinOS-Paket die geprüfte Version des Images. Es lässt sich erst nach einem Update von VereinOS installieren.",
       "digest_mismatch": "Das heruntergeladene Modul stimmt nicht mit der geprüften Version überein. Es wurde nicht gestartet. Melde das bitte dem VereinOS-Projekt.",
-      "update_not_supported": "Eine andere Version des Moduls ist schon installiert. Updates gehen bisher nur auf dem Server, mit „vos-supervisor update“.",
+      "update_not_supported": "Eine andere Version des Moduls ist schon installiert. Updates kann bisher nur die Person einspielen, die den Server betreut. Updates über diese Oberfläche kommen später; bis dahin bleibt die installierte Version, wie sie ist.",
       "foreign_object": "Auf dem Server gibt es schon ein Netz oder einen Datenspeicher mit dem Namen des Moduls, der nicht vom Supervisor stammt.",
       "start_timeout": "Das Modul ist nicht rechtzeitig gestartet.",
       "not_installed": "Das Modul ist nicht installiert.",

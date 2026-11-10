@@ -57,7 +57,8 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       digest, backs up its database (encrypted, like backup create), keeps
       the old files in modules/<id>/previous/, starts the new version and
       checks that it keeps running. If not, the old version comes back; a
-      module with a database stays stopped until its backup is restored.
+      module with a database stays stopped, and start, update and backup
+      create refuse it until backup restore restored the backup named.
       Only name and resources may change; new permissions, ingress, egress
       or database are refused. --rollback finishes an interrupted update.
   vos-supervisor list [--dir <dir>]
@@ -815,7 +816,13 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	fmt.Fprintln(tw, "ID\tVERSION\tDIGEST\tSTATE")
 	for _, m := range mods {
 		state := m.State
-		if updating, err := updateInterrupted(dir, m.ID); err != nil || updating {
+		mk, err := readUpdateMarker(dir, m.ID)
+		if err != nil {
+			log.Warn("the update mark of the module is unreadable; it counts as an unfinished update", "module", m.ID, "err", err)
+		}
+		if mk != nil && mk.restorePending() {
+			state = "restore pending"
+		} else if err != nil || mk != nil {
 			// The containers may be of either version until update --rollback.
 			state = "updating"
 		} else if m.Database == "postgres" && m.State != stateUnknown {

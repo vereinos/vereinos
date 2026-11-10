@@ -21,8 +21,14 @@ import (
 const (
 	// updateMarkerName is modules/<id>/update.json: it exists from the
 	// moment an update changes the module until it succeeded or was rolled
-	// back, so a killed run is never mistaken for a finished one.
+	// back, so a killed run is never mistaken for a finished one. A module
+	// with a database keeps it after the rollback (phaseRestorePending)
+	// until the backup from before the update is restored.
 	updateMarkerName = "update.json"
+	// phaseRestorePending marks a module with a database that is back at
+	// its old version but still needs the backup from before the update:
+	// the new version may have migrated its data.
+	phaseRestorePending = "restore_pending"
 	// previousName is modules/<id>/previous/, the files of the version
 	// before the last update; it stays until the next update.
 	previousName = "previous"
@@ -53,6 +59,17 @@ type updateMarker struct {
 	// Backup is the backup made before the update, "" without database.
 	Backup    string    `json:"backup"`
 	StartedAt time.Time `json:"started_at"`
+	// Phase is "" while the update runs (or was cut off) and
+	// phaseRestorePending once it is rolled back but awaits the restore.
+	Phase string `json:"phase,omitempty"`
+}
+
+func (mk *updateMarker) restorePending() bool { return mk.Phase == phaseRestorePending }
+
+// restoreCommand is the command that restores the backup from before the
+// update, the identity pasted on stdin.
+func (mk *updateMarker) restoreCommand() string {
+	return fmt.Sprintf("vos-supervisor backup restore %s --identity - --yes", mk.Backup)
 }
 
 // updateInterrupted reports whether update.json of module id exists.
@@ -68,11 +85,17 @@ func updateInterrupted(dir, id string) (bool, error) {
 }
 
 // refuseWhileUpdating refuses (exit 2) to touch module id while an update
-// of it is unfinished.
+// of it is unfinished or its backup from before the update is not
+// restored yet.
 func refuseWhileUpdating(dir, id string) error {
-	updating, err := updateInterrupted(dir, id)
-	if err != nil || !updating {
+	mk, err := readUpdateMarker(dir, id)
+	switch {
+	case err != nil:
 		return err
+	case mk == nil:
+		return nil
+	case mk.restorePending():
+		return usagef("module %s: an update of it was rolled back, and the new version may have changed its data already; first restore the backup from before the update: %s", id, mk.restoreCommand())
 	}
 	return usagef("module %s: an update of it was interrupted, so it may be half updated; first run vos-supervisor update %s --rollback", id, id)
 }
@@ -206,7 +229,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir, catalog s
 		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
 	}
 	if changed := consentChanges(old, nm); len(changed) > 0 {
-		return usagef("module %s %s changes %s compared to %s; that needs consent, not supported yet (an update may change only name and resources)", id, nm.Version, strings.Join(changed, ", "), st.Version)
+		return usagef("module %s %s changes %s compared to %s. Such an update needs the approval of the administration in the web interface, which is not available yet; until then version %s stays as it is (an update may change only name and resources)", id, nm.Version, strings.Join(changed, ", "), st.Version, st.Version)
 	}
 	kind := old.Database
 	var t backupTarget
@@ -481,11 +504,18 @@ func checkSettled(ctx context.Context, env Env, project, file, id string) error 
 // starts again (its image is still there, pinned by digest). With one the
 // module stays off: the new version may have migrated the data, so it
 // needs the backup first, which only the administration can decrypt. The
-// mark goes once the files are back; on an error it stays for the next
-// update --rollback.
+// mark goes once the files are back, with a database it turns into
+// phaseRestorePending, which backup restore clears; on an error it stays
+// for the next update --rollback. Run again while the restore is pending,
+// it starts the database (postgres) and repeats the restore command.
 func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, mk *updateMarker) error {
 	id := mk.ID
 	project, file := Project(id), composePath(dir, id)
+	if mk.restorePending() {
+		startDBForRestore(ctx, env, log, dir, mk)
+		writeRestoreHint(env.Stdout, mk)
+		return nil
+	}
 	retry := fmt.Sprintf("run vos-supervisor update %s --rollback again", id)
 	log.Warn("rolling back the update", "module", id, "from", mk.To, "to", mk.From)
 	if err := env.Docker.ComposeStop(ctx, project, file); err != nil {
@@ -518,23 +548,59 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 		fmt.Fprintf(env.Stdout, "Module %s rolled back to %s; it is running.\n", id, mk.From)
 		return nil
 	}
-	if mk.Database == "postgres" {
-		// backup restore needs the database running; the module stays off.
-		if err := env.Docker.ComposeUpService(ctx, project, file, dbService); err != nil {
-			log.Warn("the database of the module did not start; start it before the restore", "module", id, "err", err)
-		}
+	pending := *mk
+	pending.Phase = phaseRestorePending
+	if err := writeUpdateMarker(dir, pending); err != nil {
+		return fmt.Errorf("module %s is back at version %s, but its update mark could not record that the restore is pending; %s: %w", id, mk.From, retry, err)
 	}
-	if err := os.Remove(updateMarkerPath(dir, id)); err != nil {
-		return fmt.Errorf("module %s is back at version %s, but its update mark stays: %w", id, mk.From, err)
-	}
+	startDBForRestore(ctx, env, log, dir, &pending)
 	log.Warn("update rolled back; the module stays stopped until its backup is restored", "module", id, "version", mk.From, "backup", filepath.Base(mk.Backup))
-	writeRestoreHint(env.Stdout, mk)
+	writeRestoreHint(env.Stdout, &pending)
 	return nil
+}
+
+// startDBForRestore starts the database of a postgres module, which
+// backup restore needs; the module itself stays off.
+func startDBForRestore(ctx context.Context, env Env, log *slog.Logger, dir string, mk *updateMarker) {
+	if mk.Database != "postgres" {
+		return
+	}
+	if err := env.Docker.ComposeUpService(ctx, Project(mk.ID), composePath(dir, mk.ID), dbService); err != nil {
+		log.Warn("the database of the module did not start; start it before the restore", "module", mk.ID, "err", err)
+	}
 }
 
 func writeRestoreHint(w io.Writer, mk *updateMarker) {
 	fmt.Fprintf(w, "Module %s is back at version %s, but stopped: version %s may have changed its data already.\n", mk.ID, mk.From, mk.To)
-	fmt.Fprintf(w, "Restore the backup made before the update (paste the identity on stdin), then start the module:\n")
-	fmt.Fprintf(w, "  vos-supervisor backup restore %s --identity - --yes\n", mk.Backup)
-	fmt.Fprintf(w, "  vos-supervisor start %s\n", mk.ID)
+	fmt.Fprintf(w, "Until the backup made before the update is restored, start, update and backup create refuse the module.\n")
+	fmt.Fprintf(w, "Restore it (paste the identity on stdin); the restore starts the module again:\n")
+	fmt.Fprintf(w, "  %s\n", mk.restoreCommand())
+}
+
+// checkPendingRestore refuses (exit 2) to restore module mk.ID from the
+// backup at path, created at created, while the backup from before the
+// rolled back update is pending: only that one, or an older one, holds
+// data the old version can read for sure.
+func checkPendingRestore(mk *updateMarker, path string, created time.Time) error {
+	if created.Before(mk.StartedAt) {
+		return nil
+	}
+	a, aerr := os.Stat(path)
+	b, berr := os.Stat(mk.Backup)
+	if aerr == nil && berr == nil && os.SameFile(a, b) {
+		return nil
+	}
+	return usagef("module %s: this backup was made after its update to %s began and may hold data of that version; restore the backup from before the update: %s", mk.ID, mk.To, mk.restoreCommand())
+}
+
+// clearPendingRestore removes the mark of module id after its backup was
+// restored.
+func clearPendingRestore(dir, id string, mk *updateMarker) error {
+	if mk == nil {
+		return nil
+	}
+	if err := os.Remove(updateMarkerPath(dir, id)); err != nil {
+		return fmt.Errorf("module %s is restored, but the mark of the rolled back update stays, so start and update still refuse it; delete %s by hand: %w", id, updateMarkerPath(dir, id), err)
+	}
+	return nil
 }

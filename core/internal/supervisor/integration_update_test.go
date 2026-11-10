@@ -168,8 +168,11 @@ func TestIntegrationUpdate(t *testing.T) {
 	if st := state(); st.Version != versions[1] || st.Digest != second.Digest {
 		t.Fatalf("state after the rollback: %+v", st)
 	}
-	if _, err := os.Lstat(updateMarkerPath(dir, id)); err == nil {
-		t.Fatal("update mark stays")
+	if mk, err := readUpdateMarker(dir, id); err != nil || mk == nil || !mk.restorePending() {
+		t.Fatalf("update mark after the rollback: %+v, %v", mk, err)
+	}
+	if code, _, _ := run("start", id); code != 2 {
+		t.Fatal("start before the restore was not refused")
 	}
 	var archive string
 	for _, line := range strings.Split(stdout, "\n") {
@@ -182,6 +185,9 @@ func TestIntegrationUpdate(t *testing.T) {
 	}
 	if code, _, _ := run("backup", "restore", archive, "--identity", idFile, "--yes", "--out-dir", out, "--recipients", recipients); code != 0 {
 		t.Fatal("restore of the backup before the update failed")
+	}
+	if _, err := os.Lstat(updateMarkerPath(dir, id)); err == nil {
+		t.Fatal("update mark stays after the restore")
 	}
 	if code, _, _ := run("start", id); code != 0 {
 		t.Fatal("start after the restore failed")
