@@ -44,6 +44,8 @@ type Supervisor interface {
 	CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, error)
 	StartJob(ctx context.Context, in JobRequest) (Job, error)
 	Jobs(ctx context.Context) ([]Job, error)
+	// Backups returns the module backups, checked.
+	Backups(ctx context.Context) ([]Backup, error)
 }
 
 // Provisioner sets up what the core keeps for a module it installs
@@ -115,8 +117,8 @@ type handler struct {
 	pending pendingJobs
 }
 
-// NewHandler serves GET Prefix for access.SystemRead or
-// access.ModulesManage, which only reads,
+// NewHandler serves GET Prefix and GET BackupsPath for access.SystemRead
+// or access.ModulesManage, which only read,
 // and the catalog and the jobs of the supervisor for access.ModulesManage
 // (manage.go).
 func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
@@ -134,6 +136,7 @@ func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
 	}
 	h := &handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
+	h.mux.HandleFunc("GET "+BackupsPath, h.backups)
 	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))
 	h.mux.HandleFunc("GET "+JobsPath, h.manage(false, h.jobs))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/install", h.manage(true, h.install))
@@ -175,7 +178,9 @@ type listJSON struct {
 	Modules    []moduleJSON `json:"modules"`
 }
 
-func (h *handler) list(w http.ResponseWriter, r *http.Request) {
+// mayRead reports whether the principal of r may see the modules: with
+// access.SystemRead or access.ModulesManage. Otherwise it answers.
+func (h *handler) mayRead(w http.ResponseWriter, r *http.Request) bool {
 	_, err := h.auth.Authorize(r, access.SystemRead)
 	if errors.Is(err, access.ErrForbidden) {
 		// Who manages the modules may see them.
@@ -184,13 +189,20 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, access.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden")
-		return
+		return false
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
-		return
+		return false
 	case err != nil:
 		h.log.ErrorContext(r.Context(), "modules api: authorization failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
+		return false
+	}
+	return true
+}
+
+func (h *handler) list(w http.ResponseWriter, r *http.Request) {
+	if !h.mayRead(w, r) {
 		return
 	}
 	registered, err := h.opts.Registered(r.Context())

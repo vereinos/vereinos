@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -81,6 +82,9 @@ addresses. The session is saved in the user's config directory
 a member, exports and imports need a confirmation from the last 10 minutes;
 vos asks for a code of the authenticator app when the core wants one.
 
+In the web terminal, vos-supervisor list, status <id> and backup list show
+the modules and their backups, read only (vos-supervisor help).
+
 Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage;
 vos stand diff as above.
 `
@@ -88,7 +92,7 @@ vos stand diff as above.
 func main() {
 	// Ctrl+C cancels a request, so an export can remove its partial file.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := runContext(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv)
+	code := runArgv(ctx, os.Args, os.Stdin, os.Stdout, os.Stderr, os.Getenv)
 	stop()
 	os.Exit(code)
 }
@@ -110,6 +114,15 @@ var commands = []string{"version", "module", "login", "logout", "members", "role
 var withSubcommand = []string{"module", "members", "roles", "stand"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
+
+// runArgv runs the commands of vos, or under the name vos-supervisor
+// (a symlink in the image of the web terminal) those of supervisor.go.
+func runArgv(ctx context.Context, argv []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
+	if len(argv) > 0 && filepath.Base(argv[0]) == supervisorName {
+		return runSupervisor(ctx, argv[1:], stdin, stdout, stderr, env)
+	}
+	return runContext(ctx, argv[min(len(argv), 1):], stdin, stdout, stderr, env)
+}
 
 // run follows the rule shared with vos-core and vos-supervisor: -h, --help
 // or help as the only argument shows the usage with exit 0, and so does -h
@@ -162,6 +175,13 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	default:
 		err = unknownCommand(strings.Join(args[:min(len(args), 2)], " "))
 	}
+	return exitCode(err, "vos", usage, stderr)
+}
+
+// exitCode reports err of program prog with its usage on stderr and
+// returns the exit code: 0 success or help, 1 an error of the core or the
+// network, 2 wrong usage.
+func exitCode(err error, prog, usage string, stderr io.Writer) int {
 	var ue *usageError
 	switch {
 	case err == nil:
@@ -172,13 +192,13 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		fmt.Fprint(stderr, usage)
 		return 0
 	case errors.As(err, &ue) && ue.withUsage:
-		fmt.Fprintf(stderr, "vos: %s\n\n%s", ue.msg, usage)
+		fmt.Fprintf(stderr, "%s: %s\n\n%s", prog, ue.msg, usage)
 		return 2
 	case errors.As(err, &ue):
-		fmt.Fprintf(stderr, "vos: %s\nRun vos without arguments for help.\n", ue.msg)
+		fmt.Fprintf(stderr, "%s: %s\nRun %s without arguments for help.\n", prog, ue.msg, prog)
 		return 2
 	default:
-		fmt.Fprintf(stderr, "vos: %s\n", describe(err))
+		fmt.Fprintf(stderr, "%s: %s\n", prog, describe(err))
 		return 1
 	}
 }
@@ -210,6 +230,11 @@ func flags(name string) (*flag.FlagSet, *string) {
 // `vos members leave <id> --on 2026-12-31`. It returns the positional
 // arguments.
 func parse(fs *flag.FlagSet, args []string, want int) ([]string, error) {
+	return parseRange(fs, args, want, want)
+}
+
+// parseRange is parse for minArgs to maxArgs positional arguments.
+func parseRange(fs *flag.FlagSet, args []string, minArgs, maxArgs int) ([]string, error) {
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
@@ -225,8 +250,11 @@ func parse(fs *flag.FlagSet, args []string, want int) ([]string, error) {
 		pos = append(pos, args[0])
 		args = args[1:]
 	}
-	if len(pos) != want {
-		return nil, usagef("%s: want %d argument(s), got %d", fs.Name(), want, len(pos))
+	switch {
+	case minArgs == maxArgs && len(pos) != minArgs:
+		return nil, usagef("%s: want %d argument(s), got %d", fs.Name(), minArgs, len(pos))
+	case len(pos) < minArgs || len(pos) > maxArgs:
+		return nil, usagef("%s: want %d to %d argument(s), got %d", fs.Name(), minArgs, maxArgs, len(pos))
 	}
 	return pos, nil
 }

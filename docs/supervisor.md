@@ -150,9 +150,9 @@ SIGTERM (oder Strg+C) beendet `serve` sauber (höchstens 5 Sekunden für laufend
 
 Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Datei: den Supervisor-Benutzer und die Gruppe des Kerns. Module erreichen ihn nicht: Der Socket liegt außerhalb jedes Compose-Mounts, und Container haben kein Host-Netz. Zusätzlich prüft `serve` jeden verbundenen Prozess (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)).
 
-**Was ein übernommener Kern tun kann** (Restrisiko): Zustand und Verbrauch lesen, Module aus dem Katalog installieren (root-eigene Dateien aus dem Paket), Module entfernen und dabei ihre Daten löschen, höchstens zwei [Terminals](#terminal) starten (ohne Netz und ohne Daten des Hosts). Images, Manifeste, Pfade, Compose-Optionen, `--allow-rootful` oder `--no-pull` kann er nicht vorgeben. Gegen das Löschen der Daten hilft erst das Backup (#17).
+**Was ein übernommener Kern tun kann** (Restrisiko): Zustand und Verbrauch lesen, Namen, Größen und Zeiten der Modul-Backups lesen (nie ihren Inhalt), Module aus dem Katalog installieren (root-eigene Dateien aus dem Paket), Module entfernen und dabei ihre Daten löschen, höchstens zwei [Terminals](#terminal) starten (ohne Netz und ohne Daten des Hosts). Images, Manifeste, Pfade, Compose-Optionen, `--allow-rootful` oder `--no-pull` kann er nicht vorgeben. Gegen das Löschen der Daten hilft erst das Backup (#17).
 
-**Endpunkte.** `GET /v1/modules` (Zustand, unten), `GET /v1/catalog` und `GET /v1/catalog/{id}` (siehe [Katalog](#katalog)), `GET` und `POST /v1/jobs` (siehe [Aufträge](#aufträge-installieren-und-entfernen)), `GET` und `POST /v1/terminals` und `DELETE /v1/terminals/{id}` (siehe [Terminal](#terminal)). Pfade müssen genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow` (`GET` bzw. `GET, POST`). Fehler sind JSON (`{"error":"not_found"}`). Jede Antwort hat `Cache-Control: no-store`. `GET /v1/modules`:
+**Endpunkte.** `GET /v1/modules` (Zustand, unten), `GET /v1/backups` (Modul-Backups, siehe [Backups](#backups-lesen)), `GET /v1/catalog` und `GET /v1/catalog/{id}` (siehe [Katalog](#katalog)), `GET` und `POST /v1/jobs` (siehe [Aufträge](#aufträge-installieren-und-entfernen)), `GET` und `POST /v1/terminals` und `DELETE /v1/terminals/{id}` (siehe [Terminal](#terminal)). Pfade müssen genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow` (`GET` bzw. `GET, POST`). Fehler sind JSON (`{"error":"not_found"}`). Jede Antwort hat `Cache-Control: no-store`. `GET /v1/modules`:
 
 ```json
 {"modules": [{
@@ -198,6 +198,22 @@ Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei g
 | `unknown` | Docker antwortet nicht, unbekannter Zustand, oder nicht vom Supervisor verwaltet |
 
 Für diese Übersicht speichert der Kern nichts und schreibt keinen Eintrag ins Prüfprotokoll (nur Lesen). Personenbezogene Daten kommen nicht vor: Modul-IDs, Versionen, Zahlen. Wer `core.modules.manage` hat, sieht die Übersicht auch ohne `core.system.read`.
+
+### Backups lesen
+
+`GET /v1/backups` listet die Backups der Module, die im Backup-Ordner liegen. Es ist derselbe Ordner, den `backup create` ohne `--out-dir` nimmt: `VOS_BACKUP_DIR` aus der Umgebung von `serve`, sonst `/var/backups/vereinos/modules` (siehe [Backup](backup.md)). Es gelten dieselben Regeln wie bei `/v1/modules`: Peer-Prüfung, Host `supervisor`, genauer Pfad, nur `GET` (sonst `405`).
+
+```json
+{"backups": [{"module": "imkerei", "file": "vereinos-module-imkerei-20261110T031500Z.tar.age",
+  "size": 1048576, "created_at": "2026-11-10T03:15:00Z"}]}
+```
+
+- `serve` liest nur die Einträge des Ordners, ohne Unterordner und ohne Symlinks zu folgen (`Lstat`, nur reguläre Dateien). Es öffnet keine Datei: Die Größe kommt aus `Lstat`, die Zeit aus dem Namen.
+- Es zählen nur Namen, die `backup.ParseFileName` als `vereinos-module-<gültige ID>-<Zeit>.tar.age` erkennt. `.part`- und `.sha256`-Dateien, Backups des Kerns und fremde Namen fallen weg.
+- Sortiert vom neuesten zum ältesten, höchstens 200 Einträge. Pfade, Inhalte und Prüfsummen gibt `serve` nie heraus.
+- Fehlt der Ordner, ist die Liste leer. Ist er nicht lesbar, kein Verzeichnis oder ein Symlink, antwortet `serve` mit `503 backups_unavailable` und schreibt eine Log-Zeile ohne Pfad.
+
+Der Kern fragt den Endpunkt für `GET /api/v1/modules/backups` (siehe [Verwaltung im Kern](#verwaltung-im-kern)).
 
 ### Katalog
 
@@ -273,6 +289,8 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 | `GET /api/v1/modules/jobs` | letzte Aufträge |
 | `POST /api/v1/modules/{id}/install` | Auftrag `install`, leerer Body |
 | `POST /api/v1/modules/{id}/remove` | Auftrag `remove`, Body `{"purge": false}` oder `{"purge": true, "confirm": "<id>"}` |
+
+**Backups:** `GET /api/v1/modules/backups[?module=<id>]` listet die Modul-Backups des Supervisors, mit denselben Rechten wie `GET /api/v1/modules` (`core.system.read` oder `core.modules.manage`, ohne frische Bestätigung). Antwort wie bei `GET /v1/backups`. Den Filter auf ein Modul setzt der Kern; eine ungültige ID ergibt `400 invalid_request`. Die Antwort des Supervisors prüft der Kern: Jeder Dateiname muss nach `backup.ParseFileName` ein Backup genau des genannten Moduls sein, die Größe ist mindestens 0, es gibt höchstens 200 Einträge. Sonst verwirft er die ganze Antwort (`503 supervisor_unavailable`). Andere Felder, etwa ein Pfad, gibt er nie weiter. Ohne `supervisor_socket` kommt `503 supervisor_off`. Weil der Endpunkt nur liest, schreibt er keinen Eintrag ins Prüfprotokoll, wie `GET /api/v1/modules`. Personenbezogene Daten kommen nicht vor: Die Dateinamen enthalten nur Modul-ID und Zeit.
 
 Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`), dann prüft der Kern ID und `confirm` (`400 invalid_module`, `400 confirm_mismatch`). Die Antwort auf `install` hat zusätzlich `"sign_in_failed": true`, wenn der Kern die Anmeldung nicht speichern konnte (siehe unten). Ohne `supervisor_socket` antworten alle vier mit `503 supervisor_off`, antwortet der Supervisor nicht oder falsch, mit `503 supervisor_unavailable`; `409 busy` und `404 not_in_catalog` reicht der Kern durch. Antworten des Supervisors prüft er wie oben: höchstens 256 KiB und 3 Sekunden, IDs als Modul-IDs, Rechte nach Muster, Zustände und Codes aus festen Listen.
 
@@ -394,7 +412,7 @@ Suchdomänen aus und `ndots` gesetzt reicht; eine feste Adresse für das Relay (
 
 ## Terminal
 
-Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben (#21). Das Terminal ist der heikelste Zugang im System, deshalb steht zuerst die Grenze (Teil 21a): Je Sitzung startet `serve` einen **Wegwerf-Container** mit einer BusyBox-Shell und `vos`. Er hat kein Netz, keinen Docker-Socket, keinen Supervisor-Socket und keine Daten des Hosts. Der einzige Weg hinaus ist `core.sock`; dort entscheidet der Kern mit einem Token, das nur für dieses Terminal gilt. Den Kern mit WebSocket beschreibt [Kern: WebSocket und `core.sock`](#kern-websocket-und-coresock) (21b). Die Seite im Browser beschreibt [Oberfläche](#oberfläche-verwaltungterminal) (21c). Die Befehle `vos-supervisor` in der Shell (21d) folgen und setzen auf genau diese Schnittstelle auf. Vorbilder: Cockpit (eigene schmale Brücke statt SSH), das Add-on „Terminal & SSH“ von Home Assistant (eigener Container, `ha`-Befehle über die Supervisor-API mit Token), `kubectl debug` (Wegwerf-Shell).
+Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben (#21). Das Terminal ist der heikelste Zugang im System, deshalb steht zuerst die Grenze (Teil 21a): Je Sitzung startet `serve` einen **Wegwerf-Container** mit einer BusyBox-Shell und `vos`. Er hat kein Netz, keinen Docker-Socket, keinen Supervisor-Socket und keine Daten des Hosts. Der einzige Weg hinaus ist `core.sock`; dort entscheidet der Kern mit einem Token, das nur für dieses Terminal gilt. Den Kern mit WebSocket beschreibt [Kern: WebSocket und `core.sock`](#kern-websocket-und-coresock) (21b). Die Seite im Browser beschreibt [Oberfläche](#oberfläche-verwaltungterminal) (21c), die lesenden Befehle `vos-supervisor` in der Shell [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell) (21d). Sie setzen auf genau diese Schnittstelle auf. Vorbilder: Cockpit (eigene schmale Brücke statt SSH), das Add-on „Terminal & SSH“ von Home Assistant (eigener Container, `ha`-Befehle über die Supervisor-API mit Token), `kubectl debug` (Wegwerf-Shell).
 
 **Entscheidungen des Maintainers (2026-11-10):**
 
@@ -411,6 +429,7 @@ Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben
 | `/bin/busybox` | `/bin/busybox` des Hosts aus dem Debian-Paket `busybox-static` (Abhängigkeit des Pakets; Sicherheitsupdates kommen über Debian, das nächste `POST` baut dann ein neues Image) |
 | `/bin/<applet>` | Symlinks auf `busybox` (Bequemlichkeit, keine Grenze), nur für die feste Liste in [`terminal_applets.go`](../core/internal/supervisor/terminal_applets.go): `sh ls cat less more grep sed awk head tail wc sort uniq cut tr env date clear printf echo test [ true false mkdir rm cp mv vi find xargs basename dirname id pwd sleep stty reset` |
 | `/usr/bin/vos` | `vos` neben dem eigenen Programm (`/usr/bin/vos`) |
+| `/usr/bin/vos-supervisor` | Symlink auf `vos`, das unter diesem Namen nur die lesenden Befehle aus [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell) anbietet |
 | `/vos-supervisor` | das eigene Programm, nur als Einstiegspunkt (`ENTRYPOINT ["/vos-supervisor", "terminal-agent"]`), nicht im `PATH` |
 
 Dazu leere Ordner für die Mounts. Alle Dateien gehören root, die Zeit ist fest, gleiche Programme ergeben also dasselbe Image. Alle drei Programme müssen statisch gebundene Linux-Programme sein. Fehlt eines (etwa `/bin/busybox` ohne `busybox-static`), antwortet `POST` mit `503 terminal_unavailable`; `serve` läuft weiter. Ein Test prüft, dass die Applet-Liste nichts aus einer Sperrliste nach `/bin` legt (Netz: `wget`, `nc`, `telnet`, `ftp*`, `ping`, `ip`, `ifconfig`, `httpd`, ssh-artige; `su`, `mount`, `chroot`, Laden von Kernel-Modulen). `serve` baut das Image schon beim Start im Hintergrund, damit das erste `POST` nicht darauf wartet.
@@ -556,9 +575,32 @@ Teil 21c (`web/app/src/pages/admin-terminal.tsx`, `web/app/src/terminal/`). Die 
 
 **Entwicklung:** Der Vite-Proxy leitet `/api` mit `ws: true` weiter, das Terminal geht also auch unter `pnpm dev`.
 
+### Supervisor-Befehle in der Shell
+
+Teil 21d. Admins sehen in der Shell, welche Module laufen und welche Backups es gibt, ohne SSH. Dafür liegt im Image `/usr/bin/vos-supervisor` als Symlink auf `vos`. Ist `filepath.Base(argv[0])` gleich `vos-supervisor`, bietet `vos` einen eigenen, festen Befehlssatz an (`core/cmd/vos/supervisor.go`), mit derselben Sitzung (`session.json`) und Adresse (`--url`, `VOS_URL`) wie `vos`. Der echte Supervisor (`/vos-supervisor`, der Agent) bleibt außerhalb des `PATH`.
+
+**Positivliste** (nur lesen):
+
+| Befehl | Weg | Ausgabe |
+| --- | --- | --- |
+| `list [--json]` | `GET /api/v1/modules` | Tabelle `ID  VERSION  STATE`; bei `supervisor` `off` oder `unavailable` ein Hinweis auf stderr |
+| `status <id> [--json]` | `GET /api/v1/modules`, gefiltert in `vos` | Name (en, sonst de), Version, Zustand, installiert seit, URL, Anmeldung, Störung, Speicher und CPU. Ein unbekanntes Modul ergibt `module <id> is not installed` und Exit-Code 1 |
+| `backup list [<id>] [--json]` | `GET /api/v1/modules/backups[?module=<id>]` | Tabelle `MODULE  FILE  SIZE  CREATED` (Zeit in UTC, Größe lesbar, etwa `1.5 MiB`) |
+| `help`, `-h`, `--help` | – | Hilfe |
+
+**Noch nicht** (Exit-Code 2, „not available in the web terminal yet; use the module overview in the browser“): `start`, `stop`, `backup create`. Sie ändern etwas und brauchen eine frische Bestätigung, die das Terminal nie hat (das Terminal-Token ist nie frisch). Sie kommen mit 21e, mit einer Bestätigung je Aktion im Browser neben dem Terminal.
+
+**Gesperrt** (Exit-Code 2, „not available in the web terminal; use the browser or SSH on the server“): `install`, `update`, `remove`, `backup restore`, `backup verify`, `logs`, `serve`, `relay`, `terminal-agent`. Installieren und Entfernen gehen über die Oberfläche; Wiederherstellen und Prüfen brauchen den Schlüssel, der nicht in eine Shell im Browser gehört; Logs können personenbezogene Daten enthalten; die übrigen sind interne Befehle des Supervisors.
+
+Jede andere Option (`--dir`, `--out-dir`, `--recipients`, …) und jeder unbekannte Befehl sind ein Bedienfehler mit Exit-Code 2. Keiner dieser Fälle schickt eine Anfrage. Exit-Codes und Fehlermeldungen sind die von `vos` (siehe [Kommandozeile](cli.md#vos-supervisor-im-web-terminal)).
+
+**Grenze ist der Kern, nicht `vos`.** Die Positivliste dient nur der Bedienung: Wer in der Shell sitzt, kann über `core.sock` jede Anfrage selbst schicken. Der Container bekommt keinen neuen Kanal. Es gelten Terminal-Token, Pfadfilter und „nie frisch“ aus 21b unverändert, und der Kern prüft für beide Endpunkte nur `core.system.read` oder `core.modules.manage`, wie in der Oberfläche. `core.terminal.use` braucht es schon, um das Terminal zu öffnen. Nichts geht direkt an den Supervisor. Vorbild: die `ha`-CLI im Add-on „Terminal & SSH“ von Home Assistant, die mit Token über die Supervisor-API geht und nicht mit Docker spricht.
+
+**Datenschutz:** Backup-Dateinamen enthalten nur Modul-ID und Zeit. Befehlszeilen kommen in kein Log (Entscheidung 2), und es wird nichts Neues gespeichert, also gibt es keine Löschfrist.
+
 ### Restrisiken
 
-- **Ausbruch aus dem Container:** Wer über eine Lücke im Kernel aus rootless Docker ausbricht, landet als Sub-UID von `vereinos-supervisor`, nicht als root. Den Supervisor-Benutzer und damit Docker schützt das nicht vollständig.
+- **Ausbruch aus dem Container:** Die Shell läuft als UID 65532. Unter rootless Docker ist das am Host eine Sub-UID aus dem Bereich von `vereinos-supervisor`, ohne Rechte an dessen Dateien. UID 0 im Container wäre unter rootless Docker dagegen `vereinos-supervisor` selbst; das Terminal läuft deshalb nie als 0. Wer über eine Lücke im Kernel ausbricht, landet so als Sub-UID, nicht als root. Den Supervisor-Benutzer und damit Docker schützt das nicht vollständig.
 - **Applets:** BusyBox aus `busybox-static` ist als „standalone shell“ gebaut (`FEATURE_SH_STANDALONE`): `ash` führt jedes eingebaute Applet über seinen Namen aus, auch ohne Symlink (`wget`, `nc`, `dd`, `setsid`, `nsenter`, …), ebenso `busybox <applet>`. **Die Applet-Liste füllt nur `/bin` und ist keine Grenze.** Die Grenze bilden der Container und Docker: kein Netz außer dem Kern (`wget` und `nc` melden „Network is unreachable“, erreichbar ist nur `127.0.0.1:8300`, also der Kern mit dem Token der Sitzung), keine Capabilities und `no-new-privileges` (`su`, `mount`, `chroot`, `insmod`, `nsenter` scheitern; `unshare` sperrt das Seccomp-Profil von Docker), schreibgeschütztes Dateisystem, alle beschreibbaren Mounts `noexec`, rootless Docker. Selbst beliebiger Code in der Shell hätte nicht mehr als ein Modul-Container, sogar weniger: kein Netz. So hat es der Maintainer am 2026-11-10 entschieden; Akzeptanzkriterium 3 heißt seitdem „`wget` und `nc` scheitern ohne Netz“, und so prüft es der Integrationstest.
 - **Shell gegen Agent:** Shell und Agent laufen unter derselben UID 65532. Die Shell kann den Agenten deshalb mit `kill -STOP $PPID` anhalten oder mit `kill -9 $PPID` beenden. Dann setzt er Leerlauf, Höchstdauer, SIGHUP/SIGKILL und den Rahmen `0x05` nicht mehr durch, und mit `setsid` gestartete Prozesse laufen weiter. Mehr Rechte gewinnt die Shell nicht: Die Weiterleitung zum Kern steht dann ebenfalls still, und `session.json` enthält nur das Token, das sie ohnehin hat. Der Container belegt aber einen der zwei Plätze, bis `serve` ihn beim Aufräumen entfernt (älter als 61 Minuten, also nach spätestens etwa 62 Minuten). Eine andere UID für die Shell ginge nur mit `CAP_SETUID` im Container; die bekommt er bewusst nicht. Die Grenzen des Agenten gelten gegen die eigene Shell daher nur nach bestem Bemühen. **Erledigt mit 21b** (verbindlich für 21b): Der Kern setzt Leerlauf und Höchstdauer selbst durch, widerruft das Terminal-Token, sobald WebSocket oder `pty.sock` enden, und ruft danach immer `DELETE /v1/terminals/{id}` auf. Er verlässt sich nicht auf den Rahmen `0x05` (siehe [Kern: WebSocket und `core.sock`](#kern-websocket-und-coresock)). Was dann noch bleibt, beendet das Aufräumen von `serve`.
 - **`pty.sock`:** Wer ihn öffnen darf, steuert die Shell. Zugriff hat nur die Gruppe `vereinos`; der Agent nimmt nur die erste Verbindung an.

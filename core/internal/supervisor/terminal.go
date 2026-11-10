@@ -35,8 +35,11 @@ const (
 	// terminalAgentPath is the supervisor in the image, outside PATH.
 	terminalAgentPath = "/vos-supervisor"
 	terminalVosPath   = "/usr/bin/vos"
-	terminalNamePre   = "vos-term-"
-	terminalUser      = "65532:65532"
+	// terminalVosSupervisor links to vos, which then offers the commands
+	// of vos-supervisor that only read, through the core.
+	terminalVosSupervisor = "/usr/bin/vos-supervisor"
+	terminalNamePre       = "vos-term-"
+	terminalUser          = "65532:65532"
 
 	labelRole     = "org.vereinos.role"
 	roleTerminal  = "terminal"
@@ -530,7 +533,7 @@ func (m *terminalManager) ensureImage(ctx context.Context) (string, error) {
 
 // writeTerminalTar writes the archive of the image: the directories the
 // mounts need, BusyBox with one symlink per applet of terminalApplets,
-// vos and the agent; owned by root, with a fixed time, so the same files
+// vos with the link vos-supervisor and the agent; owned by root, with a fixed time, so the same files
 // give the same bytes.
 func writeTerminalTar(w io.Writer, src terminalSources) error {
 	tw := tar.NewWriter(w)
@@ -553,6 +556,9 @@ func writeTerminalTar(w io.Writer, src terminalSources) error {
 		}
 	}
 	if err := tarFile(tw, strings.TrimPrefix(terminalVosPath, "/"), src.vos, epoch); err != nil {
+		return err
+	}
+	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: strings.TrimPrefix(terminalVosSupervisor, "/"), Linkname: filepath.Base(terminalVosPath), Mode: 0o777, ModTime: epoch, Format: tar.FormatUSTAR}); err != nil {
 		return err
 	}
 	if err := tarFile(tw, strings.TrimPrefix(terminalAgentPath, "/"), src.agent, epoch); err != nil {

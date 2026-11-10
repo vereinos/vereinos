@@ -20,6 +20,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
@@ -159,6 +160,8 @@ func TestTerminalWiring(t *testing.T) {
 		{"no second terminal", "GET", terminal.Path, []func(*http.Request){bearer(token)}, 404, "not_found"},
 		{"wrong host", "GET", members.Prefix, []func(*http.Request){bearer(token), func(r *http.Request) { r.Host = "localhost:8300" }}, 403, "not_for_terminal"},
 		{"X-Forwarded-Host", "GET", members.Prefix, []func(*http.Request){bearer(token), func(r *http.Request) { r.Header.Set("X-Forwarded-Host", "localhost:8300") }}, 403, "not_for_terminal"},
+		{"module backups", "GET", modules.BackupsPath, []func(*http.Request){bearer(token)}, 200, ""},
+		{"module backups with the cookie", "GET", modules.BackupsPath, []func(*http.Request){cookie}, 401, "unauthenticated"},
 		{"cookie", "GET", members.Prefix, []func(*http.Request){cookie}, 401, "unauthenticated"},
 		{"session token as Bearer", "GET", members.Prefix, []func(*http.Request){bearer(tc.admin.cookie.Value)}, 401, "unauthenticated"},
 		{"no token", "GET", members.Prefix, nil, 401, "unauthenticated"},

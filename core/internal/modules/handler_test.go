@@ -64,6 +64,15 @@ type fakeSup struct {
 	// manifests answer CatalogManifest; manifestErr fails it.
 	manifests   map[string]*manifest.Manifest
 	manifestErr error
+	backups     []Backup
+	backupsErr  error
+}
+
+func (f *fakeSup) Backups(context.Context) ([]Backup, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	return f.backups, f.backupsErr
 }
 
 func (f *fakeSup) Modules(context.Context) ([]Status, error) {
