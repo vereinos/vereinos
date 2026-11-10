@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 
 interface DialogProps {
   open: boolean;
@@ -6,6 +6,12 @@ interface DialogProps {
   /** Escape or a close button: the owner sets open to false. */
   onClose: () => void;
   children: ReactNode;
+  /** alertdialog for a question that needs an answer now. */
+  role?: 'dialog' | 'alertdialog';
+  /** Gets the focus when it opens instead of the heading. */
+  initialFocus?: RefObject<HTMLElement | null>;
+  /** Where the focus goes when it closes, instead of where it was. */
+  returnFocus?: () => void;
 }
 
 /**
@@ -13,7 +19,7 @@ interface DialogProps {
  * makes the rest of the page inert). The heading gets the focus when it
  * opens; when it closes, the focus goes back to where it was.
  */
-export function Dialog({ open, title, onClose, children }: DialogProps) {
+export function Dialog({ open, title, onClose, children, role, initialFocus, returnFocus }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
@@ -25,17 +31,20 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
     if (open && !dialog.open) {
       returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
-      heading.current?.focus();
+      (initialFocus?.current ?? heading.current)?.focus();
     } else if (!open && dialog.open) {
       dialog.close();
-      returnTo.current?.focus();
+      if (returnFocus) returnFocus();
+      else returnTo.current?.focus();
       returnTo.current = null;
     }
+    // initialFocus and returnFocus count when the dialog opens or closes.
   }, [open]);
 
   return (
     <dialog
       ref={ref}
+      role={role}
       aria-labelledby={titleId}
       onCancel={(e) => {
         // Escape: let React state close the dialog, so both stay in step.

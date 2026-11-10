@@ -161,6 +161,7 @@ export const JOB_CODES = [
   'foreign_object',
   'start_timeout',
   'not_installed',
+  'updating',
   'interrupted',
   'failed',
 ] as const;
@@ -203,13 +204,16 @@ export interface CatalogModule {
   installed: boolean;
 }
 
-export type JobAction = 'install' | 'remove';
+export const JOB_ACTIONS = ['install', 'remove', 'start', 'stop', 'backup'] as const;
+export type JobAction = (typeof JOB_ACTIONS)[number];
 export type JobState = 'running' | 'succeeded' | 'failed';
 
 export interface ModuleJob {
   id: string;
   action: JobAction;
+  /** '' for a backup of all modules (all). */
   module: string;
+  all: boolean;
   purge: boolean;
   state: JobState;
   /** Why a failed job failed; null otherwise. */
@@ -263,8 +267,9 @@ export function toJob(v: unknown): ModuleJob {
   const j = (v ?? {}) as Record<string, unknown>;
   if (
     !isString(j.id) ||
-    (j.action !== 'install' && j.action !== 'remove') ||
+    !(JOB_ACTIONS as readonly unknown[]).includes(j.action) ||
     !isString(j.module) ||
+    (j.all !== undefined && typeof j.all !== 'boolean') ||
     typeof j.purge !== 'boolean' ||
     (j.state !== 'running' && j.state !== 'succeeded' && j.state !== 'failed') ||
     !isString(j.code) ||
@@ -278,8 +283,9 @@ export function toJob(v: unknown): ModuleJob {
     j.state !== 'failed' ? null : (JOB_CODES as readonly string[]).includes(j.code) ? (j.code as JobCode) : 'failed';
   return {
     id: j.id,
-    action: j.action,
+    action: j.action as JobAction,
     module: j.module,
+    all: j.all === true,
     purge: j.purge,
     state: j.state,
     code,

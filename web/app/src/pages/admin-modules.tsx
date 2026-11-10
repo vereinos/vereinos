@@ -354,7 +354,7 @@ export function AdminModulesPage() {
 /** A running job: what happens, with an indeterminate progress bar. */
 function JobProgress({ job, name }: { job: ModuleJob; name: string }) {
   const { t } = useTranslation();
-  const text = t(job.action === 'install' ? 'modules.job.install' : 'modules.job.remove', { name });
+  const text = t(`modules.job.${job.all ? 'backupAll' : job.action}`, { name });
   return (
     <section className="flex flex-col gap-2 rounded-medium bg-surface-container-high p-4 text-on-surface" data-job={job.state}>
       <p className="text-title-medium">{text}</p>
@@ -371,18 +371,28 @@ function JobProgress({ job, name }: { job: ModuleJob; name: string }) {
   );
 }
 
+/** The text of a finished job by action, below modules.job. */
+const DONE: Record<ModuleJob['action'], string> = {
+  install: 'installed',
+  remove: 'removed',
+  start: 'started',
+  stop: 'stopped',
+  backup: 'backedUp',
+};
+
 /** How a job ended, in everyday words; for a failure with icon and text. */
 function JobOutcome({ job, name, onDismiss }: { job: ModuleJob; name: string; onDismiss: () => void }) {
   const { t } = useTranslation();
   const failed = job.state === 'failed';
   let text: string;
+  const key = job.all ? 'backupAll' : job.action;
   if (failed) {
     const reason = t(`modules.jobCodes.${job.code ?? 'failed'}`);
-    text = t(job.action === 'install' ? 'modules.job.installFailed' : 'modules.job.removeFailed', { name, reason });
-  } else if (job.action === 'install') {
-    text = t('modules.job.installed', { name });
+    text = t(`modules.job.${key}Failed`, { name, reason });
+  } else if (job.action === 'remove' && job.purge) {
+    text = t('modules.job.removedData', { name });
   } else {
-    text = t(job.purge ? 'modules.job.removedData' : 'modules.job.removed', { name });
+    text = t(`modules.job.${DONE[job.action]}${job.all ? 'All' : ''}`, { name });
   }
   const Icon = failed ? TriangleAlert : CircleCheck;
   return (

@@ -496,7 +496,11 @@ describe('module job answers', () => {
     expect(toJob(job()).code).toBeNull();
     expect(toJobs({ jobs: [job()] })).toHaveLength(1);
     expect(() => toJobs({ jobs: {} })).toThrow();
-    expect(() => toJob(job({ action: 'start' }))).toThrow();
+    expect(() => toJob(job({ action: 'update' }))).toThrow();
+    expect(() => toJob(job({ all: 'yes' }))).toThrow();
+    // Jobs started in the web terminal (start, stop, backup) show too.
+    expect(toJob(job({ action: 'backup', module: '', all: true }))).toMatchObject({ action: 'backup', module: '', all: true });
+    expect(toJob(job({ action: 'stop' }))).toMatchObject({ action: 'stop', all: false });
     expect(() => toJob(job({ state: 'done' }))).toThrow();
     expect(toCatalog(CATALOG_BODY)[0]).toMatchObject({ id: 'kasse', memoryMB: 256, cpu: 0.5, egress: true, database: 'postgres' });
     expect(() => toCatalog({ modules: [{ ...CATALOG_BODY.modules[0], database: 'mysql' }] })).toThrow();
@@ -532,6 +536,18 @@ describe.each(['de', 'en'] as const)('module management translations in %s', (la
     { name: 'installed', end: done() },
     { name: 'removed', end: done({ action: 'remove' }) },
     { name: 'removed with its data', end: done({ action: 'remove', purge: true }) },
+    { name: 'started', end: done({ action: 'start' }) },
+    { name: 'stopped', end: done({ action: 'stop' }) },
+    { name: 'backed up', end: done({ action: 'backup' }) },
+    { name: 'all backed up', end: done({ action: 'backup', module: '', all: true }) },
+    ...['start', 'stop', 'backup'].map((action) => ({
+      name: `${action} failed`,
+      end: job({ action, state: 'failed', code: 'updating', finished_at: '2026-10-26T09:01:00Z' }),
+    })),
+    {
+      name: 'backup of all failed',
+      end: job({ action: 'backup', module: '', all: true, state: 'failed', code: 'failed', finished_at: '2026-10-26T09:01:00Z' }),
+    },
   ];
   it.each(ends)('renders the progress and the outcome "$name" without missing keys', async ({ end }) => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });

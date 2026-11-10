@@ -105,11 +105,16 @@ type Options struct {
 	// never before the core took the job and dropped the route. Nil
 	// means nobody listens.
 	Purged func(ctx context.Context, id string, finished time.Time) error
+	// Confirmations opens the confirmation in the browser for start, stop
+	// and backup asked for in a web terminal; nil means none can be asked
+	// for there.
+	Confirmations Confirmations
 	// Logger nil means slog.Default().
 	Logger *slog.Logger
 }
 
-type handler struct {
+// Handler serves the modules API (NewHandler).
+type Handler struct {
 	opts    Options
 	auth    access.Authorizer
 	log     *slog.Logger
@@ -118,10 +123,9 @@ type handler struct {
 }
 
 // NewHandler serves GET Prefix and GET BackupsPath for access.SystemRead
-// or access.ModulesManage, which only read,
-// and the catalog and the jobs of the supervisor for access.ModulesManage
-// (manage.go).
-func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
+// or access.ModulesManage, which only read, and the catalog and the jobs
+// of the supervisor for access.ModulesManage (manage.go, actions.go).
+func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	if auth == nil {
 		return nil, errors.New("modules: handler needs an authorizer")
 	}
@@ -134,17 +138,20 @@ func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
 	if opts.URLs == nil {
 		opts.URLs = func() map[string]string { return nil }
 	}
-	h := &handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
+	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("GET "+BackupsPath, h.backups)
 	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))
 	h.mux.HandleFunc("GET "+JobsPath, h.manage(false, h.jobs))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/install", h.manage(true, h.install))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/remove", h.manage(true, h.remove))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/start", h.manage(false, h.moduleJob(ActionStart)))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/stop", h.manage(false, h.moduleJob(ActionStop)))
+	h.mux.HandleFunc("POST "+BackupsPath, h.manage(false, h.backupJob))
 	return h, nil
 }
 
-func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// States change; a cached answer would mislead.
 	w.Header().Set("Cache-Control", "no-store")
 	h.mux.ServeHTTP(w, r)
@@ -180,7 +187,7 @@ type listJSON struct {
 
 // mayRead reports whether the principal of r may see the modules: with
 // access.SystemRead or access.ModulesManage. Otherwise it answers.
-func (h *handler) mayRead(w http.ResponseWriter, r *http.Request) bool {
+func (h *Handler) mayRead(w http.ResponseWriter, r *http.Request) bool {
 	_, err := h.auth.Authorize(r, access.SystemRead)
 	if errors.Is(err, access.ErrForbidden) {
 		// Who manages the modules may see them.
@@ -201,7 +208,7 @@ func (h *handler) mayRead(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func (h *handler) list(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if !h.mayRead(w, r) {
 		return
 	}
@@ -228,7 +235,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 
 // merge joins the modules of the supervisor with those registered in the
 // core, sorted by ID.
-func (h *handler) merge(installed []Status, registered []Registered, urls map[string]string) []moduleJSON {
+func (h *Handler) merge(installed []Status, registered []Registered, urls map[string]string) []moduleJSON {
 	reg := make(map[string]Registered, len(registered))
 	for _, m := range registered {
 		reg[m.ID] = m
@@ -261,7 +268,7 @@ func (h *handler) merge(installed []Status, registered []Registered, urls map[st
 }
 
 // module returns what the core itself knows about module id.
-func (h *handler) module(id string, reg map[string]Registered, urls map[string]string) moduleJSON {
+func (h *Handler) module(id string, reg map[string]Registered, urls map[string]string) moduleJSON {
 	m := moduleJSON{ID: id, Name: map[string]string{}, State: StateUnknown, URL: urls[id]}
 	if r, ok := reg[id]; ok {
 		m.SignIn = true

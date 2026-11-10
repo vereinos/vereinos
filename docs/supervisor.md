@@ -249,6 +249,10 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 {"action": "install", "module": "imkerei", "module_url": "https://imkerei-k7m2qx9a.verein.example",
  "issuer": "https://verein.example", "client_secret": "<43 Zeichen base64url>"}
 {"action": "remove", "module": "imkerei", "purge": true, "confirm": "imkerei"}
+{"action": "start", "module": "imkerei"}
+{"action": "stop", "module": "imkerei"}
+{"action": "backup", "module": "imkerei"}
+{"action": "backup", "all": true}
 ```
 
 Mit `--dev-relay-ports` (nur Entwicklung) kommt bei `install` eines Moduls mit `ingress` `"relay_port": <h>` dazu.
@@ -256,20 +260,21 @@ Mit `--dev-relay-ports` (nur Entwicklung) kommt bei `install` eines Moduls mit `
 - `module_url`, `issuer` und `client_secret` gibt es nur zusammen, nur bei `install` und nur für Module mit `ingress`, sonst `400 invalid_request`. `issuer` ist eine http(s)-Basis-URL (Schema, Host, Port, ohne Pfad); `module_url` hat dasselbe Schema und denselben Port und als Host `<id>-<8 Zeichen>.<Host des Issuers>`, ohne Pfad, Query und Zugangsdaten. `client_secret` passt auf `^[A-Za-z0-9_-]{43}$`. Das Secret landet nur in `secrets/<id>/oidc_client_secret` und erreicht das Modul als Compose-Secret; es steht nie in einer Antwort, im Log, in `GET /v1/jobs`, in `compose.json`, in der Umgebung oder in einem Backup.
 - `relay_port` (Zahl) gibt es nur bei `install`, nur wenn `serve` mit `--dev-relay-ports <B>` läuft und nur für Module mit `ingress`; dort ist es Pflicht und muss `B+2k` mit `0 ≤ k < 100` sein. Sonst `400 invalid_request`. Ein übernommener Kern kann so keine Ports außerhalb des Bereichs veröffentlichen lassen.
 - `purge` und `confirm` gibt es nur bei `remove` (sonst `400 invalid_request`). Bei `remove` ist `purge` Pflicht (sonst `400 invalid_request`), damit ein fehlendes Feld nie still „Daten behalten“ heißt. Mit `"purge": true` muss `confirm` gleich `module` sein, sonst `400 confirm_mismatch`, und Docker wird nicht gefragt.
+- `start`, `stop` und `backup` (Teil 21e) nehmen nur `module`, `backup` stattdessen auch `"all": true`, nie beides und nie `"all": false`. `purge`, `confirm`, die Anmeldedaten und `relay_port` ergeben bei ihnen `400 invalid_request`, ebenso `all` bei jeder anderen Aktion. `backup` läuft immer mit den Standardwerten von `backup create` (Backup-Ordner aus `VOS_BACKUP_DIR` bzw. `/var/backups/vereinos/modules`, Empfängerdatei `/etc/vereinos/backup-recipients.txt`, 14 Tage); Optionen gibt es über den Socket keine.
 - `install` nur für Katalog-IDs (sonst `404 not_in_catalog`). Das Manifest kommt ausschließlich aus dem Katalog. `--no-pull` und `--allow-rootful` gelten so, wie der Betreiber `serve` gestartet hat.
 - Ein zu großer Body ergibt `413 too_large`, eine ungültige Aktion `400 invalid_action`, eine ungültige Modul-ID `400 invalid_module`.
 - Antwort `202 {"job": {…}}`. Läuft schon ein Auftrag: `409 busy`. Gegen eine gleichzeitige Kommandozeile (auch `backup create` und `backup restore`) schützt die Sperrdatei; ein solcher Auftrag endet mit `locked`.
 
-Ein Auftrag läuft im Hintergrund wie `install` bzw. `remove` auf der Kommandozeile (dieselben Funktionen), höchstens 15 Minuten. SIGTERM bricht ihn ab (`interrupted`) und gibt die Sperrdatei frei; weil beide wiederholbar sind, setzt ein neuer Auftrag fort. Danach verwirft `serve` den Zwischenspeicher von `GET /v1/modules`.
+Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop` bzw. `backup create` auf der Kommandozeile (dieselben Funktionen, ohne Ausgabe auf stdout), höchstens 15 Minuten, `backup` mit `all` höchstens 60 Minuten. SIGTERM bricht ihn ab (`interrupted`) und gibt die Sperrdatei frei; weil beide wiederholbar sind, setzt ein neuer Auftrag fort. Danach verwirft `serve` den Zwischenspeicher von `GET /v1/modules`.
 
 `GET /v1/jobs` liefert die letzten höchstens 10 Aufträge, neueste zuerst, nur aus dem Arbeitsspeicher (nach einem Neustart leer):
 
 ```json
-{"jobs": [{"id": "<32 hex>", "action": "install", "module": "imkerei", "purge": false, "state": "failed",
+{"jobs": [{"id": "<32 hex>", "action": "install", "module": "imkerei", "all": false, "purge": false, "state": "failed",
   "code": "pull_failed", "started_at": "2026-10-26T09:00:00Z", "finished_at": "2026-10-26T09:01:12Z"}]}
 ```
 
-`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `interrupted`, `failed`, sonst `""`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
+`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `updating`, `interrupted`, `failed`, sonst `""`. Ein Backup aller Module hat `"all": true` und `"module": ""`. `updating` heißt: Ein Update des Moduls ist unterbrochen oder wartet auf die Wiederherstellung seines Backups (siehe [Update](#update)); `start` und `backup` lehnen es dann ab. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
 
 `image_not_found` heißt: Die Registry kennt das Image des Moduls in dieser Version nicht. Der Supervisor erkennt das am Fehlertext des Pulls (ohne Rücksicht auf Groß- und Kleinschreibung: `manifest unknown`, `name unknown`, `not found: manifest`, `pull access denied`, `repository does not exist`, nach den OCI-Fehlercodes `MANIFEST_UNKNOWN`, `NAME_UNKNOWN` und `DENIED`). Das gilt nur für den Pull des Modul-Images; jeder andere Fehler dort, `ImageInspect` danach, `--no-pull` und der Pull von PostgreSQL bleiben `pull_failed`. Die Oberfläche sagt dann nicht, dass die Internetverbindung schuld sei, sondern dass es die Version (noch) nicht gibt.
 
@@ -289,16 +294,21 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 | `GET /api/v1/modules/jobs` | letzte Aufträge |
 | `POST /api/v1/modules/{id}/install` | Auftrag `install`, leerer Body |
 | `POST /api/v1/modules/{id}/remove` | Auftrag `remove`, Body `{"purge": false}` oder `{"purge": true, "confirm": "<id>"}` |
+| `POST /api/v1/modules/{id}/start` | Auftrag `start`, leerer Body (21e) |
+| `POST /api/v1/modules/{id}/stop` | Auftrag `stop`, leerer Body (21e) |
+| `POST /api/v1/modules/backups` | Auftrag `backup`, Body `{"module": "<id>"}` oder `{"all": true}` (21e) |
+
+`start`, `stop` und `backup` verhalten sich je nach Weg verschieden. Aus dem Browser gilt dasselbe wie bei `install` und `remove`: ohne frische Bestätigung `403 reauth_required`, sonst startet der Auftrag sofort. Die Knöpfe dafür in der Modulübersicht kommen später. Über `core.sock` eines Web-Terminals startet nie ein Auftrag: Der Kern legt eine Bestätigung an, die der Browser neben dem Terminal zeigt (siehe [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell)).
 
 **Backups:** `GET /api/v1/modules/backups[?module=<id>]` listet die Modul-Backups des Supervisors, mit denselben Rechten wie `GET /api/v1/modules` (`core.system.read` oder `core.modules.manage`, ohne frische Bestätigung). Antwort wie bei `GET /v1/backups`. Den Filter auf ein Modul setzt der Kern; eine ungültige ID ergibt `400 invalid_request`. Die Antwort des Supervisors prüft der Kern: Jeder Dateiname muss nach `backup.ParseFileName` ein Backup genau des genannten Moduls sein, die Größe ist mindestens 0, es gibt höchstens 200 Einträge. Sonst verwirft er die ganze Antwort (`503 supervisor_unavailable`). Andere Felder, etwa ein Pfad, gibt er nie weiter. Ohne `supervisor_socket` kommt `503 supervisor_off`. Weil der Endpunkt nur liest, schreibt er keinen Eintrag ins Prüfprotokoll, wie `GET /api/v1/modules`. Personenbezogene Daten kommen nicht vor: Die Dateinamen enthalten nur Modul-ID und Zeit.
 
 Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`), dann prüft der Kern ID und `confirm` (`400 invalid_module`, `400 confirm_mismatch`). Die Antwort auf `install` hat zusätzlich `"sign_in_failed": true`, wenn der Kern die Anmeldung nicht speichern konnte (siehe unten). Ohne `supervisor_socket` antworten alle vier mit `503 supervisor_off`, antwortet der Supervisor nicht oder falsch, mit `503 supervisor_unavailable`; `409 busy` und `404 not_in_catalog` reicht der Kern durch. Antworten des Supervisors prüft er wie oben: höchstens 256 KiB und 3 Sekunden, IDs als Modul-IDs, Rechte nach Muster, Zustände und Codes aus festen Listen.
 
-**Prüfprotokoll:** Der Kern schreibt drei Einträge je Auftrag, alle mit Ziel `module/<id>`:
+**Prüfprotokoll:** Der Kern schreibt drei Einträge je Auftrag, alle mit Ziel `module/<id>`, ein Backup aller Module mit Ziel `modules/all`:
 
-1. `module.install_requested` bzw. `module.remove_requested` (Akteur das Konto, Detail `purge`), **bevor** er den Supervisor fragt. Lässt sich der Eintrag nicht schreiben, antwortet er `500 internal` und ruft den Supervisor gar nicht auf: Kein Auftrag läuft ohne Eintrag mit Akteur.
-2. `module.job_started` (Akteur das Konto, Details `job`, `action`, `purge` und `request` = Nummer des Eintrags aus 1.), sobald der Supervisor mit `202` angenommen hat. Scheitert nur dieser Eintrag, bleibt die Antwort `202` (der Auftrag läuft schon), der Fehler steht im Log.
-3. `module.job_finished` (Akteur das Konto aus 1., Details `job`, `action`, `purge`, `result`, `code` und `reported_by` = `system`), sobald `GET /api/v1/modules/jobs` das Ergebnis zum ersten Mal sieht, genau einmal. Weil das Konto Akteur ist, findet die Auskunft nach Art. 15 DSGVO (`ListBySubject`) auch das Ende seines Auftrags; `reported_by` sagt, dass der Kern den Eintrag geschrieben hat und nicht das Konto.
+1. `module.install_requested`, `module.remove_requested`, `module.start_requested`, `module.stop_requested` bzw. `module.backup_requested` (Akteur das Konto, Detail `via` = `web` oder `terminal`, bei `install` und `remove` `purge`, bei `backup` `all`, über das Terminal `terminal` = ID der Sitzung aus `terminal.started`; nie die Befehlszeile), **bevor** er den Supervisor fragt. Lässt sich der Eintrag nicht schreiben, antwortet er `500 internal` und ruft den Supervisor gar nicht auf: Kein Auftrag läuft ohne Eintrag mit Akteur.
+2. `module.job_started` (Akteur das Konto, Details `job`, `action`, bei `install` und `remove` `purge`, und `request` = Nummer des Eintrags aus 1.), sobald der Supervisor mit `202` angenommen hat. Scheitert nur dieser Eintrag, bleibt die Antwort `202` (der Auftrag läuft schon), der Fehler steht im Log.
+3. `module.job_finished` (Akteur das Konto aus 1., Details `job`, `action`, bei `install` und `remove` `purge`, bei `backup` `all`, `result`, `code` und `reported_by` = `system`), sobald `GET /api/v1/modules/jobs` das Ergebnis zum ersten Mal sieht, genau einmal. Weil das Konto Akteur ist, findet die Auskunft nach Art. 15 DSGVO (`ListBySubject`) auch das Ende seines Auftrags; `reported_by` sagt, dass der Kern den Eintrag geschrieben hat und nicht das Konto.
 
 Ist ein `remove` mit `purge` erfolgreich beendet, schließt der Kern danach die offenen Löschungen dieses Moduls als `removed`, denn seine Daten sind weg. Ohne `purge` warten sie, bis das Modul wieder installiert ist (siehe [Löschung über Kern und Module](datenschutz/loeschung.md#ablauf)).
 
@@ -412,7 +422,7 @@ Suchdomänen aus und `ndots` gesetzt reicht; eine feste Adresse für das Relay (
 
 ## Terminal
 
-Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben (#21). Das Terminal ist der heikelste Zugang im System, deshalb steht zuerst die Grenze (Teil 21a): Je Sitzung startet `serve` einen **Wegwerf-Container** mit einer BusyBox-Shell und `vos`. Er hat kein Netz, keinen Docker-Socket, keinen Supervisor-Socket und keine Daten des Hosts. Der einzige Weg hinaus ist `core.sock`; dort entscheidet der Kern mit einem Token, das nur für dieses Terminal gilt. Den Kern mit WebSocket beschreibt [Kern: WebSocket und `core.sock`](#kern-websocket-und-coresock) (21b). Die Seite im Browser beschreibt [Oberfläche](#oberfläche-verwaltungterminal) (21c), die lesenden Befehle `vos-supervisor` in der Shell [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell) (21d). Sie setzen auf genau diese Schnittstelle auf. Vorbilder: Cockpit (eigene schmale Brücke statt SSH), das Add-on „Terminal & SSH“ von Home Assistant (eigener Container, `ha`-Befehle über die Supervisor-API mit Token), `kubectl debug` (Wegwerf-Shell).
+Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben (#21). Das Terminal ist der heikelste Zugang im System, deshalb steht zuerst die Grenze (Teil 21a): Je Sitzung startet `serve` einen **Wegwerf-Container** mit einer BusyBox-Shell und `vos`. Er hat kein Netz, keinen Docker-Socket, keinen Supervisor-Socket und keine Daten des Hosts. Der einzige Weg hinaus ist `core.sock`; dort entscheidet der Kern mit einem Token, das nur für dieses Terminal gilt. Den Kern mit WebSocket beschreibt [Kern: WebSocket und `core.sock`](#kern-websocket-und-coresock) (21b). Die Seite im Browser beschreibt [Oberfläche](#oberfläche-verwaltungterminal) (21c), die Befehle `vos-supervisor` in der Shell [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell) (21d lesend, 21e `start`, `stop` und `backup create` mit Bestätigung im Browser). Sie setzen auf genau diese Schnittstelle auf. Vorbilder: Cockpit (eigene schmale Brücke statt SSH), das Add-on „Terminal & SSH“ von Home Assistant (eigener Container, `ha`-Befehle über die Supervisor-API mit Token), `kubectl debug` (Wegwerf-Shell).
 
 **Entscheidungen des Maintainers (2026-11-10):**
 
@@ -429,7 +439,7 @@ Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben
 | `/bin/busybox` | `/bin/busybox` des Hosts aus dem Debian-Paket `busybox-static` (Abhängigkeit des Pakets; Sicherheitsupdates kommen über Debian, das nächste `POST` baut dann ein neues Image) |
 | `/bin/<applet>` | Symlinks auf `busybox` (Bequemlichkeit, keine Grenze), nur für die feste Liste in [`terminal_applets.go`](../core/internal/supervisor/terminal_applets.go): `sh ls cat less more grep sed awk head tail wc sort uniq cut tr env date clear printf echo test [ true false mkdir rm cp mv vi find xargs basename dirname id pwd sleep stty reset` |
 | `/usr/bin/vos` | `vos` neben dem eigenen Programm (`/usr/bin/vos`) |
-| `/usr/bin/vos-supervisor` | Symlink auf `vos`, das unter diesem Namen nur die lesenden Befehle aus [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell) anbietet |
+| `/usr/bin/vos-supervisor` | Symlink auf `vos`, das unter diesem Namen nur die Befehle aus [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell) anbietet |
 | `/vos-supervisor` | das eigene Programm, nur als Einstiegspunkt (`ENTRYPOINT ["/vos-supervisor", "terminal-agent"]`), nicht im `PATH` |
 
 Dazu leere Ordner für die Mounts. Alle Dateien gehören root, die Zeit ist fest, gleiche Programme ergeben also dasselbe Image. Alle drei Programme müssen statisch gebundene Linux-Programme sein. Fehlt eines (etwa `/bin/busybox` ohne `busybox-static`), antwortet `POST` mit `503 terminal_unavailable`; `serve` läuft weiter. Ein Test prüft, dass die Applet-Liste nichts aus einer Sperrliste nach `/bin` legt (Netz: `wget`, `nc`, `telnet`, `ftp*`, `ping`, `ip`, `ifconfig`, `httpd`, ssh-artige; `su`, `mount`, `chroot`, Laden von Kernel-Modulen). `serve` baut das Image schon beim Start im Hintergrund, damit das erste `POST` nicht darauf wartet.
@@ -573,13 +583,15 @@ Teil 21c (`web/app/src/pages/admin-terminal.tsx`, `web/app/src/terminal/`). Die 
 
 **Datenschutz:** Ein- und Ausgaben bleiben im Speicher des Tabs: kein `localStorage`, keine Logs, keine Telemetrie.
 
+**Bestätigungsdialog (21e,** `terminal-confirm-dialog.tsx`**):** Kommt über den WebSocket `confirm`, zeigt die Seite einen Dialog mit `role="alertdialog"`: Titel „Im Terminal angefordert“, die Aktion in Worten („Modul imkerei anhalten“, „Alle Module sichern“) und „gültig bis 14:32“ (Ortszeit, ohne laufenden Countdown). Es ist ein Bestätigungsdialog, kein Assistent, daher „Bestätigen“ und „Ablehnen“ statt „Später“/„Jetzt nicht“. Der Fokus liegt zuerst auf „Ablehnen“. „Bestätigen“ schickt `POST` mit Aktion, Modul und `all`; bei `reauth_required` öffnet sich der Dialog für den zweiten Faktor (`useReauth`), danach wird einmal wiederholt. Während der Anfrage ist der Knopf deaktiviert. „Ablehnen“ und Escape schicken `DELETE`. `confirm_closed` schließt den Dialog, danach liegt der Fokus wieder im Terminal. Ergebnisse und Fehler (`410` abgelaufen, `409` schon beantwortet oder Supervisor beschäftigt) stehen in einer `aria-live`-Region. `parseConfirm` und `parseConfirmClosed` (`lib/terminal.ts`) sind streng; unbekannte oder fehlerhafte Textnachrichten ignoriert die Seite, ohne das Terminal zu beenden.
+
 **Entwicklung:** Der Vite-Proxy leitet `/api` mit `ws: true` weiter, das Terminal geht also auch unter `pnpm dev`.
 
 ### Supervisor-Befehle in der Shell
 
-Teil 21d. Admins sehen in der Shell, welche Module laufen und welche Backups es gibt, ohne SSH. Dafür liegt im Image `/usr/bin/vos-supervisor` als Symlink auf `vos`. Ist `filepath.Base(argv[0])` gleich `vos-supervisor`, bietet `vos` einen eigenen, festen Befehlssatz an (`core/cmd/vos/supervisor.go`), mit derselben Sitzung (`session.json`) und Adresse (`--url`, `VOS_URL`) wie `vos`. Der echte Supervisor (`/vos-supervisor`, der Agent) bleibt außerhalb des `PATH`.
+Teil 21d und 21e. Admins sehen in der Shell, welche Module laufen und welche Backups es gibt, und können Module anhalten, starten und sichern, ohne SSH. Dafür liegt im Image `/usr/bin/vos-supervisor` als Symlink auf `vos`. Ist `filepath.Base(argv[0])` gleich `vos-supervisor`, bietet `vos` einen eigenen, festen Befehlssatz an (`core/cmd/vos/supervisor.go`, `supervisor_actions.go`), mit derselben Sitzung (`session.json`) und Adresse (`--url`, `VOS_URL`) wie `vos`. Der echte Supervisor (`/vos-supervisor`, der Agent) bleibt außerhalb des `PATH`.
 
-**Positivliste** (nur lesen):
+**Positivliste, lesen** (21d):
 
 | Befehl | Weg | Ausgabe |
 | --- | --- | --- |
@@ -588,15 +600,41 @@ Teil 21d. Admins sehen in der Shell, welche Module laufen und welche Backups es 
 | `backup list [<id>] [--json]` | `GET /api/v1/modules/backups[?module=<id>]` | Tabelle `MODULE  FILE  SIZE  CREATED` (Zeit in UTC, Größe lesbar, etwa `1.5 MiB`) |
 | `help`, `-h`, `--help` | – | Hilfe |
 
-**Noch nicht** (Exit-Code 2, „not available in the web terminal yet; use the module overview in the browser“): `start`, `stop`, `backup create`. Sie ändern etwas und brauchen eine frische Bestätigung, die das Terminal nie hat (das Terminal-Token ist nie frisch). Sie kommen mit 21e, mit einer Bestätigung je Aktion im Browser neben dem Terminal.
+**Positivliste, ändern** (21e), jeweils nur mit `--url` als Option:
+
+| Befehl | Anfrage |
+| --- | --- |
+| `start <id>` | `POST /api/v1/modules/<id>/start` |
+| `stop <id>` | `POST /api/v1/modules/<id>/stop` |
+| `backup create <id>` | `POST /api/v1/modules/backups` mit `{"module":"<id>"}` |
+| `backup create --all` | `POST /api/v1/modules/backups` mit `{"all":true}` |
+
+`backup create` ohne Argument, mit ID und `--all` zugleich oder mit einer Option der echten Kommandozeile (`--out-dir`, `--keep-days`, `--recipients`, `--dir`) ist ein Bedienfehler (Exit-Code 2, keine Anfrage). Ein Backup aus dem Terminal nimmt immer die Standardwerte des Servers.
+
+**Bestätigung je Aktion** (Entscheidungen 2026-11-10). Die Shell kann nur **anfragen**. Ausführen kann nur die Browser-Sitzung, die das Terminal geöffnet hat, mit frischem zweitem Faktor; das Terminal-Token wird nie frisch. Vorbild: polkit/`pkexec` und die Rechteabfrage von Cockpit, bei denen eine getrennte, vertrauenswürdige Oberfläche genau die angefragte Aktion zeigt und einmalig bestätigt.
+
+1. Der Befehl schickt die Anfrage über `core.sock`. Der Kern prüft `core.modules.manage` (Token), ohne Supervisor kommt `503 supervisor_off`, für ein Modul, das der Supervisor nicht führt, `404 not_installed` (bei `--all` entfällt das). Sonst legt er eine Bestätigung an und antwortet `202 {"confirmation":{"id","action","module","all","expires_at"}}`. Ist schon eine offen: `409 confirmation_pending`.
+2. Über den WebSocket des Terminals geht `{"type":"confirm","id","action","module","all","expires_at"}` an den Browser. Die Seite zeigt einen Dialog („Im Terminal angefordert“, etwa „Modul imkerei anhalten“, gültig bis 14:32). Der Befehl schreibt „Please confirm in the browser next to the terminal (until HH:MM UTC) …“ auf stderr und fragt jede Sekunde `GET /api/v1/terminal/confirmations/<id>` ab.
+3. „Bestätigen“ schickt `POST /api/v1/terminal/confirmations/<id>` mit `{"action","module","all"}`, „Ablehnen“ (oder Escape) `DELETE`. Der Kern prüft in dieser Reihenfolge: Origin und `Sec-Fetch-Site` wie beim WebSocket (`403 origin_mismatch`), Sitzung (`401`), `core.terminal.use` und `core.modules.manage` (`403 forbidden`), die Bestätigung gehört zu einem Terminal, das genau diese Sitzung geöffnet hat (`404 not_found`), frische Bestätigung (`403 reauth_required`, nur `POST`), Body gleich der gespeicherten Aktion (`409 confirmation_mismatch`, nur `POST`), abgelaufen (`410 confirmation_expired`), nicht mehr offen (`409 confirmation_closed`). Erst dann wechselt die Bestätigung atomar auf `confirmed`, und der Kern startet genau die gespeicherte Aktion als Konto der Sitzung: `202 {"job":{…}}`. Lehnt der Supervisor ab, wird sie `failed` mit Code (`409 busy`, `503 supervisor_unavailable`). `DELETE` setzt `rejected` und antwortet `204`.
+4. Danach geht `{"type":"confirm_closed","id","state"}` an den Browser, und der Dialog schließt sich. Der Befehl wartet auf das Ende des Auftrags über `GET /api/v1/modules/jobs`, höchstens das Zeitlimit des Auftrags plus eine Minute, und meldet das Ergebnis: Exit-Code 0 bei Erfolg, 1 bei `rejected`, `expired`, `failed` oder einem fehlgeschlagenen Auftrag, mit einer Meldung je Code.
+
+**Zustände:** `pending`, `confirmed` (mit `job`), `rejected`, `expired` (nach 2 Minuten), `cancelled` oder `failed` (mit `code`). Je Terminal gibt es höchstens eine Bestätigung, nur im Arbeitsspeicher des Kerns. Ist sie abgeschlossen, bleibt sie 2 Minuten für `GET` stehen; eine neue Anfrage ersetzt sie. Endet das Terminal, wird eine offene `cancelled`. `GET` und `DELETE` (`cancelled`) erreicht nur die Shell über `core.sock` und nur für ihr eigenes Terminal; der Pfadfilter von `core.sock` lässt unter `/api/v1/terminal` genau diese zwei Methoden auf `/api/v1/terminal/confirmations/<32 hex>` durch. Aus dem Browser gibt es nur `POST` und `DELETE`.
+
+**Ctrl-C:** vor der Bestätigung schickt der Befehl `DELETE` und endet mit Exit-Code 130. Danach hört er nur auf zu warten („the job continues“), ebenfalls mit 130; der Auftrag läuft weiter.
 
 **Gesperrt** (Exit-Code 2, „not available in the web terminal; use the browser or SSH on the server“): `install`, `update`, `remove`, `backup restore`, `backup verify`, `logs`, `serve`, `relay`, `terminal-agent`. Installieren und Entfernen gehen über die Oberfläche; Wiederherstellen und Prüfen brauchen den Schlüssel, der nicht in eine Shell im Browser gehört; Logs können personenbezogene Daten enthalten; die übrigen sind interne Befehle des Supervisors.
 
 Jede andere Option (`--dir`, `--out-dir`, `--recipients`, …) und jeder unbekannte Befehl sind ein Bedienfehler mit Exit-Code 2. Keiner dieser Fälle schickt eine Anfrage. Exit-Codes und Fehlermeldungen sind die von `vos` (siehe [Kommandozeile](cli.md#vos-supervisor-im-web-terminal)).
 
-**Grenze ist der Kern, nicht `vos`.** Die Positivliste dient nur der Bedienung: Wer in der Shell sitzt, kann über `core.sock` jede Anfrage selbst schicken. Der Container bekommt keinen neuen Kanal. Es gelten Terminal-Token, Pfadfilter und „nie frisch“ aus 21b unverändert, und der Kern prüft für beide Endpunkte nur `core.system.read` oder `core.modules.manage`, wie in der Oberfläche. `core.terminal.use` braucht es schon, um das Terminal zu öffnen. Nichts geht direkt an den Supervisor. Vorbild: die `ha`-CLI im Add-on „Terminal & SSH“ von Home Assistant, die mit Token über die Supervisor-API geht und nicht mit Docker spricht.
+**Grenze ist der Kern, nicht `vos`.** Die Positivliste dient nur der Bedienung: Wer in der Shell sitzt, kann über `core.sock` jede Anfrage selbst schicken. Der Container bekommt keinen neuen Kanal. Es gelten Terminal-Token, Pfadfilter und „nie frisch“ aus 21b unverändert. Lesen braucht `core.system.read` oder `core.modules.manage`, anfragen `core.modules.manage`, bestätigen `core.terminal.use` und `core.modules.manage` in der Browser-Sitzung. Weil die Bestätigung an ID, Aktion, Modul, Terminal und Sitzung gebunden ist, lässt sie sich nicht gegen eine andere Aktion tauschen; sie gilt einmal und 2 Minuten. Weil je Terminal nur eine offen sein kann, lässt sich der Browser nicht mit Dialogen fluten. Nichts geht direkt an den Supervisor. Vorbild: die `ha`-CLI im Add-on „Terminal & SSH“ von Home Assistant, die mit Token über die Supervisor-API geht und nicht mit Docker spricht.
 
-**Datenschutz:** Backup-Dateinamen enthalten nur Modul-ID und Zeit. Befehlszeilen kommen in kein Log (Entscheidung 2), und es wird nichts Neues gespeichert, also gibt es keine Löschfrist.
+**Datenschutz:** Backup-Dateinamen enthalten nur Modul-ID und Zeit. Befehlszeilen kommen in kein Log und kein Protokoll (Entscheidung 2). Ins Prüfprotokoll kommt nur der Auftrag (`*_requested` mit `via` und der ID der Terminal-Sitzung); abgelehnte oder abgelaufene Anfragen nicht, denn dann ist nichts passiert. Logs enthalten nur IDs, Aktionen und Codes. Bestätigungen liegen nur im Arbeitsspeicher, höchstens 4 Minuten; ein Neustart des Kerns löscht sie. Personenbezogene Daten kommen nicht hinzu.
+
+**Restrisiken der Bestätigung:**
+
+- Wer die Shell übernimmt, kann beliebig viele Anfragen nacheinander stellen; jede erscheint als eigener Dialog, und keine läuft ohne Klick mit frischem Faktor. Der Dialog nennt Aktion und Modul, damit niemand blind bestätigt.
+- Läuft die Bestätigung im Browser, aber der Supervisor antwortet nicht rechtzeitig, kann er den Auftrag trotzdem angenommen haben (wie bei `install`); die Bestätigung steht dann auf `failed` mit `supervisor_unavailable`.
+- Geht eine Nachricht an den Browser verloren (Warteschlange von 8 voll), sieht die Person keinen Dialog; die Anfrage läuft nach 2 Minuten ab.
 
 ### Restrisiken
 

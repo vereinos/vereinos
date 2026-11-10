@@ -2,15 +2,19 @@ package supervisor
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -199,7 +203,18 @@ func TestServeJobRefused(t *testing.T) {
 		{"purge without confirm", `{"action":"remove","module":"imkerei","purge":true}`, http.StatusBadRequest, "confirm_mismatch"},
 		{"purge missing", `{"action":"remove","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
 		{"confirm without purge", `{"action":"remove","module":"imkerei","confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
-		{"unknown action", `{"action":"start","module":"imkerei"}`, http.StatusBadRequest, "invalid_action"},
+		{"unknown action", `{"action":"update","module":"imkerei"}`, http.StatusBadRequest, "invalid_action"},
+		{"backup of a module and all", `{"action":"backup","module":"imkerei","all":true}`, http.StatusBadRequest, "invalid_request"},
+		{"backup of nothing", `{"action":"backup"}`, http.StatusBadRequest, "invalid_request"},
+		{"backup, all false", `{"action":"backup","all":false}`, http.StatusBadRequest, "invalid_request"},
+		{"all for stop", `{"action":"stop","all":true}`, http.StatusBadRequest, "invalid_request"},
+		{"all for remove", `{"action":"remove","module":"imkerei","purge":false,"all":true}`, http.StatusBadRequest, "invalid_request"},
+		{"purge for stop", `{"action":"stop","module":"imkerei","purge":false}`, http.StatusBadRequest, "invalid_request"},
+		{"confirm for start", `{"action":"start","module":"imkerei","confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"sign-in for backup", `{"action":"backup","module":"imkerei","module_url":"https://x","issuer":"https://y","client_secret":"z"}`, http.StatusBadRequest, "invalid_request"},
+		{"relay port for start", `{"action":"start","module":"imkerei","relay_port":20000}`, http.StatusBadRequest, "invalid_request"},
+		{"invalid module for stop", `{"action":"stop","module":"../etc"}`, http.StatusBadRequest, "invalid_module"},
+		{"stop without module", `{"action":"stop"}`, http.StatusBadRequest, "invalid_request"},
 		{"invalid module", `{"action":"remove","module":"../etc","purge":false}`, http.StatusBadRequest, "invalid_module"},
 		{"reserved module", `{"action":"remove","module":"core","purge":false}`, http.StatusBadRequest, "invalid_module"},
 		{"two objects", `{"action":"remove","module":"imkerei"}{}`, http.StatusBadRequest, "invalid_request"},
@@ -424,5 +439,166 @@ func TestServeAllowUnverifiedPeerOnlyWithoutPeerCheck(t *testing.T) {
 	r := runServe(t, "--socket", filepath.Join(socketDir(t), "s.sock"), "--dir", privateDir(t), "--allow-unverified-peer")
 	if r.code != 2 || !strings.Contains(r.stderr, "SO_PEERCRED") {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+// start, stop and backup run the same work as the CLI, through the same
+// one-job rule, and report the codes of the CLI's refusals.
+func TestServeModuleJobs(t *testing.T) {
+	d := newFake()
+	s, dir := serveWithCatalog(t, d)
+	j := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	if done, _ := s.waitJob(t, j.ID); done.State != JobSucceeded {
+		t.Fatalf("install: %+v", done)
+	}
+
+	j = s.startJob(t, `{"action":"stop","module":"imkerei"}`)
+	if j.Action != ActionStop || j.Module != "imkerei" || j.All || j.Purge {
+		t.Fatalf("stop job: %+v", j)
+	}
+	if done, _ := s.waitJob(t, j.ID); done.State != JobSucceeded {
+		t.Fatalf("stop: %+v", done)
+	}
+	compose := filepath.Join(dir, "modules", "imkerei", "compose.json")
+	d.mu.Lock()
+	stopped := slices.Contains(d.calls, "stop vos-imkerei "+compose)
+	ups := d.ups
+	d.mu.Unlock()
+	if !stopped {
+		t.Fatalf("no compose stop: %v", d.calls)
+	}
+
+	j = s.startJob(t, `{"action":"start","module":"imkerei"}`)
+	if done, _ := s.waitJob(t, j.ID); done.State != JobSucceeded {
+		t.Fatalf("start: %+v", done)
+	}
+	d.mu.Lock()
+	if d.ups != ups+1 {
+		t.Errorf("start did not run compose up: %d, before %d", d.ups, ups)
+	}
+	d.mu.Unlock()
+	assertNoLock(t, dir)
+
+	for _, tc := range []struct {
+		name, body string
+		setup      func(t *testing.T)
+		code       string
+	}{
+		{"stop of a module not installed", `{"action":"stop","module":"kasse"}`, nil, CodeNotInstalled},
+		{"start of a module not installed", `{"action":"start","module":"kasse"}`, nil, CodeNotInstalled},
+		{"start amid an update", `{"action":"start","module":"imkerei"}`, func(t *testing.T) {
+			if err := writeUpdateMarker(dir, updateMarker{ID: "imkerei", From: "1", To: "2", StartedAt: time.Now()}); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Remove(updateMarkerPath(dir, "imkerei")) })
+		}, CodeUpdating},
+		{"stop while the CLI runs", `{"action":"stop","module":"imkerei"}`, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, "lock"), []byte("1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Remove(filepath.Join(dir, "lock")) })
+		}, CodeLocked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.setup != nil {
+				tc.setup(t)
+			}
+			j := s.startJob(t, tc.body)
+			if done, _ := s.waitJob(t, j.ID); done.State != JobFailed || done.Code != tc.code {
+				t.Fatalf("%+v, want code %s", done, tc.code)
+			}
+		})
+	}
+	if res := s.stop(); res.stdout != "" {
+		t.Fatalf("serve wrote to stdout: %q", res.stdout)
+	}
+}
+
+// A backup job takes the defaults of backup create: the backup directory
+// of VOS_BACKUP_DIR and the recipients file of serve. It prints no path,
+// and refuses a module amid an update with updating.
+func TestJobBackup(t *testing.T) {
+	e := newBackupEnv(t, imkerei(t))
+	var stdout lockedBuffer
+	// Each backup a minute later: the file names hold the second.
+	var mu sync.Mutex
+	at := time.Now()
+	now := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		at = at.Add(time.Minute)
+		return at
+	}
+	env := Env{Docker: e.d, Stdout: &stdout, Stderr: io.Discard, Now: now,
+		Getenv: func(k string) string {
+			if k == "VOS_BACKUP_DIR" {
+				return e.out
+			}
+			return ""
+		}}
+	var logs lockedBuffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	h := &jobsHandler{runner: &jobRunner{base: context.Background(), now: time.Now, log: log}, dir: e.dir, recipients: e.recipients, env: env, log: log}
+	run := func(t *testing.T, body string) Job {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.create(rec, httptest.NewRequest(http.MethodPost, JobsPath, strings.NewReader(body)))
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+		h.runner.wait()
+		jobs := h.runner.list()
+		return jobs[0]
+	}
+	if j := run(t, `{"action":"backup","module":"imkerei"}`); j.State != JobSucceeded || j.Module != "imkerei" || j.All {
+		t.Fatalf("backup: %+v", j)
+	}
+	if j := run(t, `{"action":"backup","all":true}`); j.State != JobSucceeded || j.Module != "" || !j.All {
+		t.Fatalf("backup all: %+v\n%s", j, logs.String())
+	}
+	files, err := filepath.Glob(filepath.Join(e.out, "vereinos-module-imkerei-*.age"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no backup in %s: %v", e.out, err)
+	}
+	if j := run(t, `{"action":"backup","module":"kasse"}`); j.State != JobFailed || j.Code != CodeNotInstalled {
+		t.Fatalf("backup of a module not installed: %+v", j)
+	}
+	if err := writeUpdateMarker(e.dir, updateMarker{ID: "imkerei", From: "1", To: "2", StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if j := run(t, `{"action":"backup","module":"imkerei"}`); j.State != JobFailed || j.Code != CodeUpdating {
+		t.Fatalf("backup amid an update: %+v", j)
+	}
+	if stdout.String() != "" {
+		t.Fatalf("a job wrote to stdout: %q", stdout.String())
+	}
+}
+
+func TestJobTimeouts(t *testing.T) {
+	for _, tc := range []struct {
+		job  Job
+		want time.Duration
+	}{
+		{Job{Action: ActionBackup, All: true}, 60 * time.Minute},
+		{Job{Action: ActionBackup, Module: "imkerei"}, 15 * time.Minute},
+		{Job{Action: ActionStart, Module: "imkerei"}, 15 * time.Minute},
+		{Job{Action: ActionStop, Module: "imkerei"}, 15 * time.Minute},
+		{Job{Action: ActionInstall, Module: "imkerei"}, 15 * time.Minute},
+		{Job{Action: ActionRemove, Module: "imkerei"}, 15 * time.Minute},
+	} {
+		jr := &jobRunner{base: context.Background(), now: time.Now, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+		var left time.Duration
+		start := time.Now()
+		if _, err := jr.start(tc.job, func(ctx context.Context) error {
+			deadline, _ := ctx.Deadline()
+			left = deadline.Sub(start)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		jr.wait()
+		if left < tc.want-time.Minute || left > tc.want+time.Second {
+			t.Errorf("%+v: deadline in %v, want %v", tc.job, left, tc.want)
+		}
 	}
 }

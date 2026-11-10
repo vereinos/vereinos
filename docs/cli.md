@@ -61,16 +61,22 @@ Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur
 
 ## `vos-supervisor` im Web-Terminal
 
-Im [Web-Terminal](supervisor.md#terminal) liegt `/usr/bin/vos-supervisor` als Symlink auf `vos`. Unter diesem Namen bietet `vos` nur Befehle an, die lesen. Sie gehen mit derselben Sitzung und Adresse wie `vos` an den Kern, mit den Rechten des Kontos (`core.system.read` oder `core.modules.manage`), und nie direkt an den Supervisor:
+Im [Web-Terminal](supervisor.md#terminal) liegt `/usr/bin/vos-supervisor` als Symlink auf `vos`. Unter diesem Namen bietet `vos` eine feste Liste von Befehlen an. Sie gehen mit derselben Sitzung und Adresse wie `vos` an den Kern, mit den Rechten des Kontos (lesen: `core.system.read` oder `core.modules.manage`; ändern: `core.modules.manage`), und nie direkt an den Supervisor:
 
 | Befehl | Wirkung |
 | --- | --- |
 | `vos-supervisor list [--json]` | die Module mit Version und Zustand (`GET /api/v1/modules`); läuft der Kern ohne Supervisor oder erreicht ihn nicht, steht ein Hinweis auf stderr |
 | `vos-supervisor status <id> [--json]` | ein Modul: Name, Version, Zustand, installiert seit, URL, Anmeldung, Störung, Speicher und CPU; ein unbekanntes Modul ergibt Exit-Code 1 |
 | `vos-supervisor backup list [<id>] [--json]` | die Modul-Backups, neueste zuerst, mit Datei, Größe und Zeit in UTC (`GET /api/v1/modules/backups`) |
+| `vos-supervisor start <id>` | ein angehaltenes Modul starten |
+| `vos-supervisor stop <id>` | ein Modul bis `start` anhalten |
+| `vos-supervisor backup create <id>` | ein Modul sichern, mit den Standardwerten des Servers |
+| `vos-supervisor backup create --all` | alle Module mit eigener Datenbank sichern |
 | `vos-supervisor help` | Hilfe (auch `-h`, `--help`) |
 
-`start`, `stop` und `backup create` ändern etwas und brauchen eine frische Bestätigung; im Terminal gibt es sie noch nicht (Exit-Code 2 mit Verweis auf die Modulübersicht im Browser). `install`, `update`, `remove`, `backup restore`, `backup verify`, `logs`, `serve`, `relay` und `terminal-agent` sind im Terminal gesperrt (Exit-Code 2 mit Verweis auf den Browser oder SSH). Jede andere Option wie `--dir` ist ein Bedienfehler (Exit-Code 2). In all diesen Fällen schickt `vos-supervisor` keine Anfrage. Die Liste dient der Bedienung; die Grenze ist der Kern (siehe [Supervisor-Befehle in der Shell](supervisor.md#supervisor-befehle-in-der-shell)). Exit-Codes und Meldungen wie bei `vos`.
+`start`, `stop` und `backup create` bestätigt die Person im Browser neben dem Terminal, jede Aktion einzeln und mit frischem zweitem Faktor. Der Befehl schreibt „Please confirm in the browser next to the terminal (until HH:MM UTC) …“, wartet auf die Bestätigung (höchstens 2 Minuten) und dann auf das Ende des Auftrags. Exit-Code 0 bei Erfolg; 1, wenn die Anfrage abgelehnt wird, abläuft oder der Supervisor sie ablehnt, oder wenn der Auftrag fehlschlägt (mit einer Meldung je Code, etwa `not_installed`, `locked`, `updating`); 130 nach Ctrl-C. Ctrl-C vor der Bestätigung zieht die Anfrage zurück, danach läuft der Auftrag weiter. Ist schon eine Anfrage offen, kommt ein Hinweis darauf mit Exit-Code 1. Außerhalb des Web-Terminals gibt es diese Befehle nicht (Hinweis, Exit-Code 1). Ablauf und Prüfungen: [Supervisor-Befehle in der Shell](supervisor.md#supervisor-befehle-in-der-shell).
+
+`backup create` nimmt keine Optionen der echten Kommandozeile (`--out-dir`, `--keep-days`, `--recipients`; Exit-Code 2). `install`, `update`, `remove`, `backup restore`, `backup verify`, `logs`, `serve`, `relay` und `terminal-agent` sind im Terminal gesperrt (Exit-Code 2 mit Verweis auf den Browser oder SSH). Jede andere Option wie `--dir` ist ein Bedienfehler (Exit-Code 2). In all diesen Fällen schickt `vos-supervisor` keine Anfrage. Die Liste dient der Bedienung; die Grenze ist der Kern (siehe [Supervisor-Befehle in der Shell](supervisor.md#supervisor-befehle-in-der-shell)). Exit-Codes und Meldungen wie bei `vos`.
 
 ## Server-Programm `vos-supervisor`
 

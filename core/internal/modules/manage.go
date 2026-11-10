@@ -23,10 +23,14 @@ const (
 	JobsPath    = Prefix + "/jobs"
 )
 
-// Audit actions of the jobs. The target is "module/<id>".
+// Audit actions of the jobs. The target is "module/<id>", for a backup of
+// every module "modules/all".
 const (
 	ActionInstallRequested = "module.install_requested"
 	ActionRemoveRequested  = "module.remove_requested"
+	ActionStartRequested   = "module.start_requested"
+	ActionStopRequested    = "module.stop_requested"
+	ActionBackupRequested  = "module.backup_requested"
 	ActionJobStarted       = "module.job_started"
 	ActionJobFinished      = "module.job_finished"
 )
@@ -53,7 +57,7 @@ type pendingJobs struct {
 // route of a removed module.
 type pendingJob struct {
 	id, module, action, requestedBy string
-	rekeyed, superseded             bool
+	all, rekeyed, superseded        bool
 	added                           time.Time
 }
 
@@ -94,7 +98,7 @@ func (p *pendingJobs) take(id string) (pendingJob, bool) {
 
 // manage runs next only for a principal with access.ModulesManage and,
 // with fresh, a freshly confirmed session; both before the body is read.
-func (h *handler) manage(fresh bool, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+func (h *Handler) manage(fresh bool, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := h.auth.Authorize(r, access.ModulesManage)
 		switch {
@@ -119,14 +123,14 @@ func (h *handler) manage(fresh bool, next func(http.ResponseWriter, *http.Reques
 }
 
 // supervisor returns the supervisor, or answers 503 supervisor_off.
-func (h *handler) supervisor(w http.ResponseWriter) Supervisor {
+func (h *Handler) supervisor(w http.ResponseWriter) Supervisor {
 	if h.opts.Supervisor == nil {
 		writeError(w, http.StatusServiceUnavailable, "supervisor_off")
 	}
 	return h.opts.Supervisor
 }
 
-func (h *handler) unavailable(w http.ResponseWriter, r *http.Request, what string, err error) {
+func (h *Handler) unavailable(w http.ResponseWriter, r *http.Request, what string, err error) {
 	h.log.WarnContext(r.Context(), "modules api: "+what+" failed", "err", err)
 	writeError(w, http.StatusServiceUnavailable, "supervisor_unavailable")
 }
@@ -148,7 +152,7 @@ type catalogResources struct {
 	CPU      float64 `json:"cpu"`
 }
 
-func (h *handler) catalog(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	sup := h.supervisor(w)
 	if sup == nil {
 		return
@@ -172,6 +176,7 @@ type jobJSON struct {
 	ID         string  `json:"id"`
 	Action     string  `json:"action"`
 	Module     string  `json:"module"`
+	All        bool    `json:"all"`
 	Purge      bool    `json:"purge"`
 	State      string  `json:"state"`
 	Code       string  `json:"code"`
@@ -180,7 +185,7 @@ type jobJSON struct {
 }
 
 func toJobJSON(j Job) jobJSON {
-	out := jobJSON{ID: j.ID, Action: j.Action, Module: j.Module, Purge: j.Purge, State: j.State, Code: j.Code,
+	out := jobJSON{ID: j.ID, Action: j.Action, Module: j.Module, All: j.All, Purge: j.Purge, State: j.State, Code: j.Code,
 		StartedAt: j.StartedAt.UTC().Format(time.RFC3339)}
 	if j.FinishedAt != nil {
 		f := j.FinishedAt.UTC().Format(time.RFC3339)
@@ -191,7 +196,7 @@ func toJobJSON(j Job) jobJSON {
 
 // jobs lists the jobs of the supervisor and records the end of each job
 // this core started, once.
-func (h *handler) jobs(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+func (h *Handler) jobs(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	sup := h.supervisor(w)
 	if sup == nil {
 		return
@@ -213,18 +218,23 @@ func (h *handler) jobs(w http.ResponseWriter, r *http.Request, _ access.Principa
 	}{out})
 }
 
-func (h *handler) recordEnd(r *http.Request, j Job) {
+func (h *Handler) recordEnd(r *http.Request, j Job) {
 	p, ok := h.pending.take(j.ID)
-	if !ok || p.module != j.Module || p.action != j.Action {
+	if !ok || p.module != j.Module || p.all != j.All || p.action != j.Action {
 		if ok {
 			h.log.WarnContext(r.Context(), "modules api: the supervisor reports another job under a known ID", "job", j.ID)
 		}
 		return
 	}
-	details := map[string]string{"job": j.ID, "action": j.Action, "result": j.State, "code": j.Code, "purge": strconv.FormatBool(j.Purge),
-		"reported_by": audit.ActorSystem}
+	details := map[string]string{"job": j.ID, "action": j.Action, "result": j.State, "code": j.Code, "reported_by": audit.ActorSystem}
+	switch j.Action {
+	case ActionInstall, ActionRemove:
+		details["purge"] = strconv.FormatBool(j.Purge)
+	case ActionBackup:
+		details["all"] = strconv.FormatBool(j.All)
+	}
 	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: p.actor(), Action: ActionJobFinished,
-		Target: audit.Target{Type: "module", ID: j.Module}, Details: details}); err != nil {
+		Target: jobTarget(j.Module, j.All), Details: details}); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: recording the end of a job failed; trying again on the next request", "job", j.ID, "err", err)
 		h.pending.add(p)
 		return
@@ -254,7 +264,7 @@ func (h *handler) recordEnd(r *http.Request, j Job) {
 // overview says "not set up" and "Set up" makes a new one. Without an
 // answer of the supervisor an unchanged client stays until the next
 // install or remove of the module.
-func (h *handler) cleanUpFailedInstall(ctx context.Context, j Job, p pendingJob) {
+func (h *Handler) cleanUpFailedInstall(ctx context.Context, j Job, p pendingJob) {
 	if !p.rekeyed {
 		mods, err := h.opts.Supervisor.Modules(ctx)
 		if err != nil {
@@ -277,7 +287,7 @@ func (h *handler) cleanUpFailedInstall(ctx context.Context, j Job, p pendingJob)
 // its job.
 func (p pendingJob) actor() audit.Actor { return audit.Actor{Type: audit.ActorUser, ID: p.requestedBy} }
 
-func (h *handler) install(w http.ResponseWriter, r *http.Request, p access.Principal) {
+func (h *Handler) install(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	id := r.PathValue("id")
 	if !manifest.ValidID(id) {
 		writeError(w, http.StatusBadRequest, "invalid_module")
@@ -294,7 +304,7 @@ func (h *handler) install(w http.ResponseWriter, r *http.Request, p access.Princ
 	h.start(w, r, p, JobRequest{Action: ActionInstall, Module: id})
 }
 
-func (h *handler) remove(w http.ResponseWriter, r *http.Request, p access.Principal) {
+func (h *Handler) remove(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	id := r.PathValue("id")
 	if !manifest.ValidID(id) {
 		writeError(w, http.StatusBadRequest, "invalid_module")
@@ -341,103 +351,152 @@ func readManageBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	return body, true
 }
 
-// start records the request in the audit log, asks the supervisor for the
-// job, records its ID and remembers the job to record its end. Without the
-// request entry the supervisor is not called: no job runs unrecorded, and
-// one that the supervisor accepted after the client gave up still has it.
-func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Principal, in JobRequest) {
-	sup := h.supervisor(w)
+// Ways a job request reached the core, in the details of *_requested.
+const (
+	ViaWeb      = "web"
+	ViaTerminal = "terminal"
+)
+
+// requester is who asked for a job and how: via is ViaWeb or
+// ViaTerminal, terminal the ID of the terminal session (terminal.started)
+// for ViaTerminal.
+type requester struct {
+	p             access.Principal
+	via, terminal string
+}
+
+// requestedActions are the audit actions of the job requests.
+var requestedActions = map[string]string{
+	ActionInstall: ActionInstallRequested, ActionRemove: ActionRemoveRequested, ActionStart: ActionStartRequested,
+	ActionStop: ActionStopRequested, ActionBackup: ActionBackupRequested,
+}
+
+// jobTarget is the audit target of a job: module/<id>, or modules/all
+// for a backup of every module.
+func jobTarget(module string, all bool) audit.Target {
+	if all {
+		return audit.Target{Type: "modules", ID: "all"}
+	}
+	return audit.Target{Type: "module", ID: module}
+}
+
+// startedJob is the answer to a started job.
+type startedJob struct {
+	Job jobJSON `json:"job"`
+	// SignInFailed: the module installs, but the core could not store
+	// its sign-in; installing it again sets it up.
+	SignInFailed bool `json:"sign_in_failed,omitempty"`
+}
+
+// start answers a job request of the browser: startJob.
+func (h *Handler) start(w http.ResponseWriter, r *http.Request, p access.Principal, in JobRequest) {
+	res, status, code := h.startJob(r.Context(), requester{p: p, via: ViaWeb}, in)
+	if code != "" {
+		writeError(w, status, code)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, res)
+}
+
+// startJob records the request in the audit log, asks the supervisor for
+// the job, records its ID and remembers the job to record its end.
+// Without the request entry the supervisor is not called: no job runs
+// unrecorded, and one that the supervisor accepted after the client gave
+// up still has it. On failure it returns the status and code of the
+// answer.
+func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (startedJob, int, string) {
+	sup := h.opts.Supervisor
 	if sup == nil {
-		return
+		return startedJob{}, http.StatusServiceUnavailable, "supervisor_off"
 	}
-	actor := audit.Actor{Type: audit.ActorUser, ID: p.ID}
-	target := audit.Target{Type: "module", ID: in.Module}
+	actor := audit.Actor{Type: audit.ActorUser, ID: rq.p.ID}
+	target := jobTarget(in.Module, in.All)
 	purge := strconv.FormatBool(in.Purge)
-	action := ActionInstallRequested
-	if in.Action == ActionRemove {
-		action = ActionRemoveRequested
+	details := map[string]string{"via": rq.via}
+	switch in.Action {
+	case ActionInstall, ActionRemove:
+		details["purge"] = purge
+	case ActionBackup:
+		details["all"] = strconv.FormatBool(in.All)
 	}
-	seq, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: actor, Action: action, Target: target,
-		Details: map[string]string{"purge": purge}})
+	if rq.via == ViaTerminal {
+		details["terminal"] = rq.terminal
+	}
+	seq, err := h.opts.Audit.Append(ctx, audit.Entry{Actor: actor, Action: requestedActions[in.Action], Target: target, Details: details})
 	if err != nil {
-		h.log.ErrorContext(r.Context(), "modules api: recording a job request failed; the job was not started", "module", in.Module, "action", in.Action, "err", err)
-		writeError(w, http.StatusInternalServerError, "internal")
-		return
+		h.log.ErrorContext(ctx, "modules api: recording a job request failed; the job was not started", "module", in.Module, "action", in.Action, "err", err)
+		return startedJob{}, http.StatusInternalServerError, "internal"
 	}
 	prov := h.opts.Provisioner
 	var m *manifest.Manifest
 	if in.Action == ActionInstall && prov != nil {
-		if m, err = sup.CatalogManifest(r.Context(), in.Module); errors.Is(err, ErrNotInCatalog) {
-			writeError(w, http.StatusNotFound, "not_in_catalog")
-			return
+		if m, err = sup.CatalogManifest(ctx, in.Module); errors.Is(err, ErrNotInCatalog) {
+			return startedJob{}, http.StatusNotFound, "not_in_catalog"
 		} else if err != nil {
-			h.unavailable(w, r, "reading the manifest of the module", err)
-			return
+			return h.unavailableJob(ctx, "reading the manifest of the module", err)
 		}
-		if in.SignIn, err = prov.Prepare(r.Context(), m); err != nil {
-			h.log.ErrorContext(r.Context(), "modules api: preparing the address of a module failed; the job was not started", "module", in.Module, "err", err)
-			h.abort(r, in.Module)
-			writeError(w, http.StatusInternalServerError, "internal")
-			return
+		if in.SignIn, err = prov.Prepare(ctx, m); err != nil {
+			h.log.ErrorContext(ctx, "modules api: preparing the address of a module failed; the job was not started", "module", in.Module, "err", err)
+			h.abort(ctx, in.Module)
+			return startedJob{}, http.StatusInternalServerError, "internal"
 		}
 	}
 	// From here on the job may run: what the core records and keeps of
 	// it follows, even if the client goes away. The client of the
 	// supervisor still gives up after its own time limit.
-	ctx := context.WithoutCancel(r.Context())
-	j, err := sup.StartJob(ctx, in)
+	dctx := context.WithoutCancel(ctx)
+	j, err := sup.StartJob(dctx, in)
 	if err != nil && in.SignIn != nil {
-		h.abort(r, in.Module)
+		h.abort(ctx, in.Module)
 	}
 	switch {
 	case errors.Is(err, ErrBusy):
-		writeError(w, http.StatusConflict, "busy")
-		return
+		return startedJob{}, http.StatusConflict, "busy"
 	case errors.Is(err, ErrNotInCatalog):
-		writeError(w, http.StatusNotFound, "not_in_catalog")
-		return
+		return startedJob{}, http.StatusNotFound, "not_in_catalog"
 	case errors.Is(err, ErrConfirmMismatch):
-		writeError(w, http.StatusBadRequest, "confirm_mismatch")
-		return
+		return startedJob{}, http.StatusBadRequest, "confirm_mismatch"
 	case err != nil:
-		h.unavailable(w, r, "starting a job", err)
-		return
+		return h.unavailableJob(ctx, "starting a job", err)
 	}
 	// Before anything else: a request for the jobs must not clean up
 	// after an older job of the module what this one sets up.
 	h.pending.supersede(j.Module)
 	// The job runs already: a failed entry is logged, the answer stays 202.
-	if _, err := h.opts.Audit.Append(ctx, audit.Entry{Actor: actor, Action: ActionJobStarted, Target: target,
-		Details: map[string]string{"job": j.ID, "action": in.Action, "purge": purge, "request": strconv.FormatInt(seq, 10)}}); err != nil {
-		h.log.ErrorContext(ctx, "modules api: recording a started job failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
+	started := map[string]string{"job": j.ID, "action": in.Action, "request": strconv.FormatInt(seq, 10)}
+	if in.Action == ActionInstall || in.Action == ActionRemove {
+		started["purge"] = purge
+	}
+	if _, err := h.opts.Audit.Append(dctx, audit.Entry{Actor: actor, Action: ActionJobStarted, Target: target, Details: started}); err != nil {
+		h.log.ErrorContext(dctx, "modules api: recording a started job failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
 	}
 	signInFailed := false
 	switch {
 	case in.SignIn != nil:
-		if err := prov.Register(ctx, actor, m, *in.SignIn); err != nil {
-			h.log.ErrorContext(ctx, "modules api: storing sign-in and upstream of a module failed; install it again to set them up", "module", in.Module, "err", err)
+		if err := prov.Register(dctx, actor, m, *in.SignIn); err != nil {
+			h.log.ErrorContext(dctx, "modules api: storing sign-in and upstream of a module failed; install it again to set them up", "module", in.Module, "err", err)
 			signInFailed = true
-			h.abort(r, in.Module)
+			h.abort(ctx, in.Module)
 		}
 	case in.Action == ActionRemove && prov != nil:
-		if err := prov.Unregister(ctx, actor, in.Module, nil); err != nil {
-			h.log.ErrorContext(ctx, "modules api: removing sign-in and address of a module failed", "module", in.Module, "err", err)
+		if err := prov.Unregister(dctx, actor, in.Module, nil); err != nil {
+			h.log.ErrorContext(dctx, "modules api: removing sign-in and address of a module failed", "module", in.Module, "err", err)
 		}
 	}
-	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action, requestedBy: p.ID,
+	h.pending.add(pendingJob{id: j.ID, module: j.Module, all: j.All, action: j.Action, requestedBy: rq.p.ID,
 		rekeyed: in.SignIn != nil && !signInFailed, added: time.Now()})
-	h.log.InfoContext(r.Context(), "modules api: job started", "job", j.ID, "module", in.Module, "action", in.Action, "purge", in.Purge)
-	writeJSON(w, http.StatusAccepted, struct {
-		Job jobJSON `json:"job"`
-		// SignInFailed: the module installs, but the core could not store
-		// its sign-in; installing it again sets it up.
-		SignInFailed bool `json:"sign_in_failed,omitempty"`
-	}{toJobJSON(j), signInFailed})
+	h.log.InfoContext(ctx, "modules api: job started", "job", j.ID, "module", in.Module, "all", in.All, "action", in.Action, "purge", in.Purge, "via", rq.via)
+	return startedJob{Job: toJobJSON(j), SignInFailed: signInFailed}, 0, ""
+}
+
+func (h *Handler) unavailableJob(ctx context.Context, what string, err error) (startedJob, int, string) {
+	h.log.WarnContext(ctx, "modules api: "+what+" failed", "err", err)
+	return startedJob{}, http.StatusServiceUnavailable, "supervisor_unavailable"
 }
 
 // abort drops the address made for module id if nothing uses it.
-func (h *handler) abort(r *http.Request, id string) {
-	if err := h.opts.Provisioner.Abort(context.WithoutCancel(r.Context()), id); err != nil {
-		h.log.ErrorContext(r.Context(), "modules api: deleting an unused module address failed", "module", id, "err", err)
+func (h *Handler) abort(ctx context.Context, id string) {
+	if err := h.opts.Provisioner.Abort(context.WithoutCancel(ctx), id); err != nil {
+		h.log.ErrorContext(ctx, "modules api: deleting an unused module address failed", "module", id, "err", err)
 	}
 }

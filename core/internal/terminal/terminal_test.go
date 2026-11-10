@@ -31,10 +31,12 @@ import (
 
 const testOrigin = "https://verein.example"
 
-// fakeSessions stands for auth.Service: one account with one session.
+// fakeSessions stands for auth.Service: one account with one session,
+// "sess-1" unless id says otherwise.
 type fakeSessions struct {
 	mu       sync.Mutex
 	none     bool
+	id       string
 	checkErr error
 	tokens   map[string]string // tid → token
 	revoked  []string
@@ -45,6 +47,9 @@ func (f *fakeSessions) CurrentSession(*http.Request) (auth.Session, error) {
 	defer f.mu.Unlock()
 	if f.none {
 		return auth.Session{}, access.ErrUnauthenticated
+	}
+	if f.id != "" {
+		return auth.Session{ID: f.id, AccountID: "acc-1"}, nil
 	}
 	return auth.Session{ID: "sess-1", AccountID: "acc-1"}, nil
 }
@@ -765,6 +770,14 @@ func TestCoreSockHandler(t *testing.T) {
 		{"CLI sign-in", "POST", CoreHost, "/api/v1/auth/cli/login", nil, 404},
 		{"sign-in API root", "GET", CoreHost, "/api/v1/auth", nil, 404},
 		{"another terminal", "GET", CoreHost, Path, nil, 404},
+		{"state of a confirmation", "GET", CoreHost, ConfirmPath + strings.Repeat("ab", 16), nil, 200},
+		{"cancel a confirmation", "DELETE", CoreHost, ConfirmPath + strings.Repeat("ab", 16), nil, 200},
+		{"confirm from the shell", "POST", CoreHost, ConfirmPath + strings.Repeat("ab", 16), nil, 404},
+		{"change a confirmation", "PUT", CoreHost, ConfirmPath + strings.Repeat("ab", 16), nil, 404},
+		{"confirmation, short ID", "GET", CoreHost, ConfirmPath + "abc", nil, 404},
+		{"confirmation, upper case", "GET", CoreHost, ConfirmPath + strings.Repeat("AB", 16), nil, 404},
+		{"confirmations", "GET", CoreHost, ConfirmPath, nil, 404},
+		{"terminal check", "GET", CoreHost, CheckPath, nil, 404},
 		{"OIDC", "GET", CoreHost, "/oidc/authorize", nil, 404},
 		{"web UI", "GET", CoreHost, "/", nil, 404},
 		{"health", "GET", CoreHost, "/vos/health", nil, 404},
@@ -945,8 +958,8 @@ func TestNoGoroutinesAfterWait(t *testing.T) {
 			// The output reaches the browser once pump runs.
 			write(t, c, websocket.MessageBinary, "x")
 			readOutput(t, c, "x")
-			if n := e.m.pumping.Load(); n != 3 {
-				t.Fatalf("%d goroutines of pump while it runs, want 3", n)
+			if n := e.m.pumping.Load(); n != 4 {
+				t.Fatalf("%d goroutines of pump while it runs, want 4", n)
 			}
 			tc.end(e, a, c)
 			e.ended()

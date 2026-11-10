@@ -1,0 +1,494 @@
+package terminal
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/termframe"
+	"codeberg.org/oerm/vereinos/core/internal/terminal/terminaltest"
+)
+
+// switchAuthz is an authorizer the test changes between requests: the
+// account acc-1 with core.terminal.use, core.modules.manage unless
+// noManage, fresh unless stale.
+type switchAuthz struct {
+	mu              sync.Mutex
+	stale, noManage bool
+}
+
+func (a *switchAuthz) set(stale, noManage bool) {
+	a.mu.Lock()
+	a.stale, a.noManage = stale, noManage
+	a.mu.Unlock()
+}
+
+func (a *switchAuthz) Authorize(_ *http.Request, right access.Right) (access.Principal, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch {
+	case right == access.ModulesManage && a.noManage:
+		return access.Principal{}, access.ErrForbidden
+	case right != access.TerminalUse && right != access.ModulesManage:
+		return access.Principal{}, access.ErrForbidden
+	}
+	return access.Principal{ID: "acc-1", Fresh: !a.stale}, nil
+}
+
+// fakeClock is the clock of the confirmations.
+type fakeClock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *fakeClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *fakeClock) add(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	c.mu.Unlock()
+}
+
+// runs records what the runner was asked to run.
+type runs struct {
+	mu      sync.Mutex
+	calls   []Action
+	session []string
+	who     []string
+	code    string
+	// block, if set, holds every run until it is closed.
+	block chan struct{}
+}
+
+func (r *runs) run(_ context.Context, p access.Principal, session string, a Action) (string, any, int, string) {
+	if r.block != nil {
+		<-r.block
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, a)
+	r.session = append(r.session, session)
+	r.who = append(r.who, p.ID)
+	if r.code != "" {
+		return "", nil, http.StatusConflict, r.code
+	}
+	return "job-1", map[string]string{"id": "job-1"}, 0, ""
+}
+
+func (r *runs) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.calls)
+}
+
+// confirmEnv is a running terminal whose shell can ask for actions.
+type confirmEnv struct {
+	*testEnv
+	authz *switchAuthz
+	clock *fakeClock
+	runs  *runs
+	ws    *websocket.Conn
+	agent *terminaltest.Agent
+}
+
+func newConfirmEnv(t *testing.T) *confirmEnv {
+	t.Helper()
+	ce := &confirmEnv{authz: &switchAuthz{}, clock: &fakeClock{at: time.Date(2026, 11, 10, 14, 30, 0, 0, time.UTC)}, runs: &runs{}}
+	ce.testEnv = newTestEnv(t, func(o *Options) {
+		o.Authorizer = ce.authz
+		o.Now = ce.clock.now
+	})
+	ce.m.SetRunner(ce.runs.run)
+	// The shell reaches the confirmations on core.sock.
+	ce.m.SetCoreHandler(ce.m)
+	ce.ws = ce.mustDial()
+	ce.agent = ce.sup.Agent(1)
+	ce.agent.WaitConnected(t)
+	return ce
+}
+
+var stopImkerei = Action{Action: "stop", Module: "imkerei"}
+
+// request asks for a as the shell would and checks the confirm message.
+func (ce *confirmEnv) request(t *testing.T, a Action) Confirmation {
+	t.Helper()
+	c, err := ce.m.Request(context.Background(), ce.agent.TID, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := readText(t, ce.ws)
+	var got struct {
+		Type, ID, Action, Module string
+		ExpiresAt                string `json:"expires_at"`
+		All                      bool
+	}
+	if err := json.Unmarshal(msg, &got); err != nil || got.Type != "confirm" || got.ID != c.ID || got.Action != a.Action || got.Module != a.Module ||
+		got.All != a.All || got.ExpiresAt != c.ExpiresAt.UTC().Format(time.RFC3339) {
+		t.Fatalf("confirm message %s for %+v", msg, c)
+	}
+	return c
+}
+
+// readText reads the next text message, skipping output.
+func readText(t *testing.T, c *websocket.Conn) []byte {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for {
+		typ, p, err := c.Read(ctx)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if typ == websocket.MessageText {
+			return p
+		}
+	}
+}
+
+// expectClosed reads the confirm_closed message of id with state.
+func expectClosed(t *testing.T, c *websocket.Conn, id, state string) {
+	t.Helper()
+	msg := readText(t, c)
+	var got map[string]any
+	if err := json.Unmarshal(msg, &got); err != nil || got["type"] != "confirm_closed" || got["id"] != id || got["state"] != state || len(got) != 3 {
+		t.Fatalf("message %s, want confirm_closed %s", msg, state)
+	}
+}
+
+// browser sends method to the confirmation id as the browser.
+func (ce *confirmEnv) browser(t *testing.T, method, id, body string, mods ...func(*http.Request)) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, ce.srv.URL+ConfirmPath+id, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", testOrigin)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	for _, m := range mods {
+		m(req)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(out)
+}
+
+const stopBody = `{"action":"stop","module":"imkerei","all":false}`
+
+func errorOf(body string) string {
+	var e errorJSON
+	_ = json.Unmarshal([]byte(body), &e)
+	return e.Error
+}
+
+func (ce *confirmEnv) state(t *testing.T) *confirmation {
+	t.Helper()
+	ce.m.mu.Lock()
+	defer ce.m.mu.Unlock()
+	for _, s := range ce.m.active {
+		if s.confirm != nil {
+			c := *s.confirm
+			return &c
+		}
+	}
+	t.Fatal("no confirmation")
+	return nil
+}
+
+// Each refusal of the order: none runs the action, the confirmation stays
+// open.
+func TestConfirmRefusals(t *testing.T) {
+	cases := []struct {
+		name   string
+		setup  func(ce *confirmEnv)
+		mod    func(*http.Request)
+		body   string
+		status int
+		code   string
+	}{
+		{"wrong origin", nil, func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") }, stopBody, http.StatusForbidden, "origin_mismatch"},
+		{"cross-site", nil, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }, stopBody, http.StatusForbidden, "origin_mismatch"},
+		{"not signed in", func(ce *confirmEnv) { ce.sessions.mu.Lock(); ce.sessions.none = true; ce.sessions.mu.Unlock() }, nil, stopBody, http.StatusUnauthorized, "unauthenticated"},
+		{"without core.modules.manage", func(ce *confirmEnv) { ce.authz.set(false, true) }, nil, stopBody, http.StatusForbidden, "forbidden"},
+		{"another session of the account", func(ce *confirmEnv) { ce.sessions.mu.Lock(); ce.sessions.id = "sess-2"; ce.sessions.mu.Unlock() }, nil, stopBody, http.StatusNotFound, "not_found"},
+		{"not fresh", func(ce *confirmEnv) { ce.authz.set(true, false) }, nil, stopBody, http.StatusForbidden, "reauth_required"},
+		{"another module", nil, nil, `{"action":"stop","module":"kasse","all":false}`, http.StatusConflict, "confirmation_mismatch"},
+		{"another action", nil, nil, `{"action":"start","module":"imkerei","all":false}`, http.StatusConflict, "confirmation_mismatch"},
+		{"all", nil, nil, `{"action":"stop","module":"imkerei","all":true}`, http.StatusConflict, "confirmation_mismatch"},
+		{"field missing", nil, nil, `{"action":"stop","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"unknown field", nil, nil, `{"action":"stop","module":"imkerei","all":false,"purge":true}`, http.StatusBadRequest, "invalid_request"},
+		{"expired", func(ce *confirmEnv) { ce.clock.add(confirmTTL) }, nil, stopBody, http.StatusGone, "confirmation_expired"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ce := newConfirmEnv(t)
+			c := ce.request(t, stopImkerei)
+			if tc.setup != nil {
+				tc.setup(ce)
+			}
+			var mods []func(*http.Request)
+			if tc.mod != nil {
+				mods = append(mods, tc.mod)
+			}
+			status, body := ce.browser(t, http.MethodPost, c.ID, tc.body, mods...)
+			if status != tc.status || errorOf(body) != tc.code {
+				t.Fatalf("%d %s, want %d %s", status, body, tc.status, tc.code)
+			}
+			if ce.runs.count() != 0 {
+				t.Fatal("the action ran")
+			}
+			want := ConfirmPending
+			if tc.code == "confirmation_expired" {
+				want = ConfirmExpired
+				expectClosed(t, ce.ws, c.ID, ConfirmExpired)
+			}
+			if st := ce.state(t); st.state != want {
+				t.Fatalf("state %s, want %s", st.state, want)
+			}
+		})
+	}
+}
+
+// The confirmation runs the stored action once, as the confirming
+// session, for the session of the terminal.
+func TestConfirmRuns(t *testing.T) {
+	ce := newConfirmEnv(t)
+	c := ce.request(t, stopImkerei)
+	if !c.ExpiresAt.Equal(ce.clock.now().Add(2 * time.Minute)) {
+		t.Fatalf("expires %v", c.ExpiresAt)
+	}
+	// A second request while one is open.
+	if _, err := ce.m.Request(context.Background(), ce.agent.TID, stopImkerei); !errors.Is(err, ErrConfirmationPending) {
+		t.Fatalf("second request: %v", err)
+	}
+	status, body := ce.browser(t, http.MethodPost, c.ID, stopBody)
+	if status != http.StatusAccepted || strings.TrimSpace(body) != `{"job":{"id":"job-1"}}` {
+		t.Fatalf("%d %s", status, body)
+	}
+	expectClosed(t, ce.ws, c.ID, ConfirmConfirmed)
+	started := ce.audit.list()[0].Target.ID
+	if ce.runs.count() != 1 || ce.runs.calls[0] != stopImkerei || ce.runs.session[0] != started || ce.runs.who[0] != "acc-1" {
+		t.Fatalf("runs %+v %v %v, session %s", ce.runs.calls, ce.runs.session, ce.runs.who, started)
+	}
+	if st := ce.state(t); st.state != ConfirmConfirmed || st.job != "job-1" {
+		t.Fatalf("state %+v", st)
+	}
+	// Once only.
+	if status, body := ce.browser(t, http.MethodPost, c.ID, stopBody); status != http.StatusConflict || errorOf(body) != "confirmation_closed" {
+		t.Fatalf("again: %d %s", status, body)
+	}
+	// A closed one is replaced by the next request.
+	next := ce.request(t, Action{Action: "backup", All: true})
+	if next.ID == c.ID {
+		t.Fatal("same ID")
+	}
+	if strings.Contains(ce.logs.String(), "tok-") {
+		t.Fatalf("log holds the token:\n%s", ce.logs.String())
+	}
+}
+
+// Of two POSTs at once exactly one runs the action.
+func TestConfirmTwice(t *testing.T) {
+	ce := newConfirmEnv(t)
+	c := ce.request(t, stopImkerei)
+	type answer struct {
+		status int
+		body   string
+	}
+	answers := make(chan answer, 2)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			status, body := ce.browser(t, http.MethodPost, c.ID, stopBody)
+			answers <- answer{status, body}
+		})
+	}
+	wg.Wait()
+	close(answers)
+	var codes []int
+	for a := range answers {
+		codes = append(codes, a.status)
+		if a.status == http.StatusConflict && errorOf(a.body) != "confirmation_closed" {
+			t.Fatalf("second: %s", a.body)
+		}
+	}
+	if ce.runs.count() != 1 || !(codes[0] == http.StatusAccepted && codes[1] == http.StatusConflict || codes[1] == http.StatusAccepted && codes[0] == http.StatusConflict) {
+		t.Fatalf("runs %d, answers %v", ce.runs.count(), codes)
+	}
+}
+
+// The browser rejects with DELETE: same checks except the fresh one; a
+// POST after it is refused.
+func TestConfirmReject(t *testing.T) {
+	ce := newConfirmEnv(t)
+	c := ce.request(t, stopImkerei)
+	ce.authz.set(true, false)
+	if status, body := ce.browser(t, http.MethodDelete, c.ID, "", func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") }); status != http.StatusForbidden {
+		t.Fatalf("wrong origin: %d %s", status, body)
+	}
+	if status, body := ce.browser(t, http.MethodDelete, c.ID, ""); status != http.StatusNoContent {
+		t.Fatalf("reject: %d %s", status, body)
+	}
+	expectClosed(t, ce.ws, c.ID, ConfirmRejected)
+	ce.authz.set(false, false)
+	if status, body := ce.browser(t, http.MethodPost, c.ID, stopBody); status != http.StatusConflict || errorOf(body) != "confirmation_closed" {
+		t.Fatalf("POST after DELETE: %d %s", status, body)
+	}
+	if ce.runs.count() != 0 {
+		t.Fatal("the action ran")
+	}
+	// A GET from the browser finds nothing.
+	if status, _ := ce.browser(t, http.MethodGet, c.ID, ""); status != http.StatusNotFound {
+		t.Fatalf("GET from the browser: %d", status)
+	}
+}
+
+// A refusal of the supervisor fails the confirmation with its code.
+func TestConfirmFailed(t *testing.T) {
+	ce := newConfirmEnv(t)
+	ce.runs.code = "busy"
+	c := ce.request(t, stopImkerei)
+	if status, body := ce.browser(t, http.MethodPost, c.ID, stopBody); status != http.StatusConflict || errorOf(body) != "busy" {
+		t.Fatalf("%d %s", status, body)
+	}
+	expectClosed(t, ce.ws, c.ID, ConfirmFailed)
+	if st := ce.state(t); st.state != ConfirmFailed || st.code != "busy" {
+		t.Fatalf("state %+v", st)
+	}
+}
+
+// When the terminal ends, its confirmation is cancelled and nothing runs.
+func TestConfirmEndsWithTheTerminal(t *testing.T) {
+	ce := newConfirmEnv(t)
+	c := ce.request(t, stopImkerei)
+	ce.m.mu.Lock()
+	var s *session
+	for _, a := range ce.m.active {
+		s = a
+	}
+	conf := s.confirm
+	ce.m.mu.Unlock()
+	ce.agent.Exit(t, 0)
+	ce.ended()
+	ce.m.mu.Lock()
+	state := conf.state
+	ce.m.mu.Unlock()
+	if state != ConfirmCancelled {
+		t.Fatalf("state %s", state)
+	}
+	// 409 while the session cleans up, 404 once it is gone.
+	if status, _ := ce.browser(t, http.MethodPost, c.ID, stopBody); status != http.StatusNotFound && status != http.StatusConflict {
+		t.Fatalf("POST after the end: %d", status)
+	}
+	if _, err := ce.m.Request(context.Background(), ce.agent.TID, stopImkerei); !errors.Is(err, ErrNoTerminal) {
+		t.Fatalf("request after the end: %v", err)
+	}
+	if ce.runs.count() != 0 {
+		t.Fatal("the action ran")
+	}
+}
+
+// The shell reads and cancels its confirmation on core.sock, only GET and
+// DELETE and only of its own terminal.
+func TestConfirmFromTheShell(t *testing.T) {
+	ce := newConfirmEnv(t)
+	c := ce.request(t, stopImkerei)
+	core := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(ce.agent.Dir, coreSocketName))
+	}}}
+	shell := func(method, id string) (int, map[string]any) {
+		t.Helper()
+		req, err := http.NewRequest(method, "http://"+CoreHost+ConfirmPath+id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer tok-"+ce.agent.TID)
+		resp, err := core.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	status, got := shell(http.MethodGet, c.ID)
+	if status != http.StatusOK || got["state"] != ConfirmPending || got["action"] != "stop" || got["module"] != "imkerei" || got["expires_at"] != "2026-11-10T14:32:00Z" {
+		t.Fatalf("GET: %d %v", status, got)
+	}
+	if status, _ := shell(http.MethodPost, c.ID); status != http.StatusNotFound {
+		t.Fatalf("POST on core.sock: %d", status)
+	}
+	if status, _ := shell(http.MethodGet, strings.Repeat("0", 32)); status != http.StatusNotFound {
+		t.Fatalf("unknown ID: %d", status)
+	}
+	// The confirmation of another terminal is not found.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, ConfirmPath+c.ID, nil)
+	ce.m.ServeHTTP(rec, req.WithContext(auth.WithTerminal(req.Context(), "fedcba9876543210")))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("another terminal: %d %s", rec.Code, rec.Body)
+	}
+	if status, got := shell(http.MethodDelete, c.ID); status != http.StatusOK || got["state"] != ConfirmCancelled {
+		t.Fatalf("DELETE: %d %v", status, got)
+	}
+	expectClosed(t, ce.ws, c.ID, ConfirmCancelled)
+	if status, _ := ce.browser(t, http.MethodPost, c.ID, stopBody); status != http.StatusConflict {
+		t.Fatalf("POST after cancel: %d", status)
+	}
+	// A closed one stays for GET for a while, then it is gone.
+	if status, got := shell(http.MethodGet, c.ID); status != http.StatusOK || got["state"] != ConfirmCancelled {
+		t.Fatalf("GET after cancel: %d %v", status, got)
+	}
+	ce.clock.add(confirmKeep + time.Second)
+	if status, _ := shell(http.MethodGet, c.ID); status != http.StatusNotFound {
+		t.Fatalf("GET later: %d", status)
+	}
+}
+
+// Output and the messages of the confirmations go to the browser side by
+// side (go test -race): every message arrives, in order.
+func TestConfirmNextToOutput(t *testing.T) {
+	ce := newConfirmEnv(t)
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			ce.agent.Send(t, termframe.Output, []byte(strings.Repeat("x", 512)))
+		}
+	})
+	for range 5 {
+		c := ce.request(t, stopImkerei)
+		if status, body := ce.browser(t, http.MethodDelete, c.ID, ""); status != http.StatusNoContent {
+			t.Fatalf("%d %s", status, body)
+		}
+		expectClosed(t, ce.ws, c.ID, ConfirmRejected)
+	}
+	close(stop)
+	wg.Wait()
+}

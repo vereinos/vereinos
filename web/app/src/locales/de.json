@@ -1173,6 +1173,35 @@
       "openLink": "Diesen Link in einem neuen Tab öffnen?\n\n{{url}}",
       "alreadyOpen": "Du hast schon ein Terminal offen, vielleicht in einem anderen Tab oder auf einem anderen Gerät. Schließ es dort und verbinde dann neu.",
       "error": "Das Terminal konnte nicht starten, oder die Verbindung ist abgebrochen. Prüf die Verbindung und versuche es erneut.",
+      "confirm": {
+        "title": "Im Terminal angefordert",
+        "action": {
+          "start": "Modul {{module}} starten",
+          "stop": "Modul {{module}} anhalten",
+          "backup": "Modul {{module}} sichern",
+          "backupAll": "Alle Module sichern"
+        },
+        "intro": "Diese Aktion wurde im Terminal auf dieser Seite eingegeben. Bestätige sie nur, wenn du sie selbst eingegeben hast.",
+        "until": "Gültig bis {{time}}.",
+        "confirm": "Bestätigen",
+        "reject": "Ablehnen",
+        "reauth": "Bevor die Aktion läuft, bestätige, dass du es bist.",
+        "working": "Wird gesendet …",
+        "problem": {
+          "expired": "Die Anfrage ist abgelaufen. Gib den Befehl im Terminal noch einmal ein.",
+          "closed": "Die Anfrage ist schon beantwortet oder wurde im Terminal zurückgezogen.",
+          "busy": "Der Supervisor erledigt gerade einen anderen Auftrag. Gib den Befehl gleich noch einmal ein.",
+          "unavailable": "Der Supervisor ist gerade nicht erreichbar. Versuche es später noch einmal.",
+          "failed": "Das hat nicht geklappt. Prüf die Verbindung und versuche es erneut."
+        },
+        "outcome": {
+          "confirmed": "Bestätigt. Das Ergebnis erscheint im Terminal.",
+          "rejected": "Abgelehnt. Es ist nichts passiert.",
+          "expired": "Die Anfrage ist abgelaufen. Es ist nichts passiert.",
+          "cancelled": "Die Anfrage wurde im Terminal zurückgezogen.",
+          "failed": "Die Aktion konnte nicht starten. Den Grund zeigt das Terminal."
+        }
+      },
       "end": {
         "idle": "Das Terminal wurde nach 15 Minuten ohne Eingabe beendet.",
         "max_duration": "Das Terminal wurde nach 60 Minuten beendet. Länger läuft keines.",
@@ -1599,6 +1628,18 @@
       "removedData": "{{name}} und seine Daten sind entfernt.",
       "installFailed": "{{name}} ließ sich nicht installieren. {{reason}}",
       "removeFailed": "{{name}} ließ sich nicht entfernen. {{reason}}",
+      "start": "{{name}} wird gestartet …",
+      "stop": "{{name}} wird angehalten …",
+      "backup": "{{name}} wird gesichert …",
+      "backupAll": "Alle Module werden gesichert …",
+      "started": "{{name}} läuft.",
+      "stopped": "{{name}} ist angehalten.",
+      "backedUp": "{{name}} ist gesichert.",
+      "backedUpAll": "Alle Module sind gesichert.",
+      "startFailed": "{{name}} ließ sich nicht starten. {{reason}}",
+      "stopFailed": "{{name}} ließ sich nicht anhalten. {{reason}}",
+      "backupFailed": "{{name}} ließ sich nicht sichern. {{reason}}",
+      "backupAllFailed": "Nicht alle Module ließen sich sichern. {{reason}}",
       "dismiss": "Ausblenden"
     },
     "jobCodes": {
@@ -1613,6 +1654,7 @@
       "foreign_object": "Auf dem Server gibt es schon ein Netz oder einen Datenspeicher mit dem Namen des Moduls, der nicht vom Supervisor stammt.",
       "start_timeout": "Das Modul ist nicht rechtzeitig gestartet.",
       "not_installed": "Das Modul ist nicht installiert.",
+      "updating": "Ein Update des Moduls ist nicht abgeschlossen. Die Person, die den Server betreut, muss es zuerst beenden.",
       "interrupted": "Der Supervisor wurde beendet, bevor er fertig war. Versuche es noch einmal, er macht dort weiter.",
       "failed": "Auf dem Server ist ein Fehler aufgetreten. Genaueres steht im Log des Supervisors."
     },

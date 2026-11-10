@@ -36,7 +36,9 @@ func WithTerminal(ctx context.Context, tid string) context.Context {
 	return context.WithValue(ctx, terminalKey{}, tid)
 }
 
-func terminalOf(ctx context.Context) (string, bool) {
+// TerminalOf returns the terminal ID WithTerminal set on ctx: whether the
+// request came in on core.sock of a terminal.
+func TerminalOf(ctx context.Context) (string, bool) {
 	tid, ok := ctx.Value(terminalKey{}).(string)
 	return tid, ok
 }

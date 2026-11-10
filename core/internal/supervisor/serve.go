@@ -135,14 +135,14 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 			}{mods})
 		},
 	}
-	runner := &jobRunner{base: ctx, timeout: jobTimeout, now: env.Now, log: log, finished: status.invalidate}
+	runner := &jobRunner{base: ctx, now: env.Now, log: log, finished: status.invalidate}
 	// Jobs write nothing to the terminal of serve and never ask.
 	jobEnv := env
 	jobEnv.Stdout, jobEnv.Stdin, jobEnv.Interactive = io.Discard, nil, false
 	api := &serveAPI{
 		status: status,
 		jobs: &jobsHandler{runner: runner, catalog: catalog, dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
-			allowRootful: o.allowRootful, devRelayPorts: o.devRelayPorts, env: jobEnv, log: log},
+			allowRootful: o.allowRootful, devRelayPorts: o.devRelayPorts, recipients: backup.DefaultRecipients, env: jobEnv, log: log},
 		backups: &backupsHandler{dir: backupsDir, log: log},
 		peers:   peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
 		log:     log,

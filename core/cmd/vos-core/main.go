@@ -1022,10 +1022,6 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	modulesAPI, err := newModulesAPI(c, authz)
-	if err != nil {
-		return nil, nil, err
-	}
 	clubExportAPIs, err := wireClubExport(c, authz)
 	if err != nil {
 		return nil, nil, err
@@ -1053,6 +1049,13 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if c.terminal, err = newTerminal(c, authz); err != nil {
 		return nil, nil, err
 	}
+	modulesAPI, err := newModulesAPI(c, authz)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The shell asks for start, stop and backup; the browser confirms them
+	// and the modules API runs them.
+	c.terminal.SetRunner(modulesAPI.RunConfirmed)
 	moduleTilesAPI := newTiles(c, deskAPI)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,

@@ -83,7 +83,8 @@ a member, exports and imports need a confirmation from the last 10 minutes;
 vos asks for a code of the authenticator app when the core wants one.
 
 In the web terminal, vos-supervisor list, status <id> and backup list show
-the modules and their backups, read only (vos-supervisor help).
+the modules and their backups; start, stop and backup create ask for a
+confirmation in the browser next to the terminal (vos-supervisor help).
 
 Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage;
 vos stand diff as above.

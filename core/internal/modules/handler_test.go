@@ -111,7 +111,7 @@ func (f *fakeSup) StartJob(_ context.Context, in JobRequest) (Job, error) {
 	if f.startErr != nil {
 		return Job{}, f.startErr
 	}
-	j := Job{ID: fmt.Sprintf("%032x", len(f.started)), Action: in.Action, Module: in.Module, Purge: in.Purge, State: JobRunning,
+	j := Job{ID: fmt.Sprintf("%032x", len(f.started)), Action: in.Action, Module: in.Module, All: in.All, Purge: in.Purge, State: JobRunning,
 		StartedAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)}
 	f.jobs = append([]Job{j}, f.jobs...)
 	return j, nil
@@ -171,7 +171,7 @@ func registered(context.Context) ([]Registered, error) {
 	}, nil
 }
 
-func newTestHandler(t *testing.T, opts Options) http.Handler {
+func newTestHandler(t *testing.T, opts Options) *Handler {
 	t.Helper()
 	if opts.Registered == nil {
 		opts.Registered = registered

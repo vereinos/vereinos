@@ -35,32 +35,39 @@ const supervisorUsage = `vos-supervisor – the modules, from the web terminal
                                         disturbance, memory and CPU
   vos-supervisor backup list [<id>] [--json]
                                         the module backups, newest first
+  vos-supervisor start <id>             start a stopped module
+  vos-supervisor stop <id>              stop a module until start
+  vos-supervisor backup create <id>|--all
+                                        back up a module, or every module
+                                        with a database of its own, with
+                                        the defaults of the server
   vos-supervisor help                   show this help (also -h, --help)
 
-They only read and go to the core with the rights of your account
-(core.system.read or core.modules.manage), never to the supervisor itself.
+They go to the core with the rights of your account, never to the
+supervisor itself. list, status and backup list only read
+(core.system.read or core.modules.manage). start, stop and backup create
+need core.modules.manage and a confirmation in the browser next to the
+terminal, with a fresh second factor; the command waits for it (until the
+time it shows) and then for the end of the job. Ctrl-C before the
+confirmation withdraws the request, after it the job continues.
 
-start, stop and backup create are not available in the web terminal yet;
-use the module overview in the browser. install, update, remove,
-backup restore, backup verify, logs, serve, relay and terminal-agent are
-not available in the web terminal; use the browser or SSH on the server.
+install, update, remove, backup restore, backup verify, logs, serve,
+relay and terminal-agent are not available in the web terminal; use the
+browser or SSH on the server.
 
 Every command takes --url (or VOS_URL) and uses the session of vos login.
-Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage.
+Exit codes: 0 success, 1 error from the core or the network, a rejected,
+expired or failed request or job, 2 wrong usage, 130 interrupted (Ctrl-C).
 `
 
-// Commands of the real vos-supervisor that the web terminal does not
-// offer: notYet need a fresh confirmation the terminal cannot give yet
-// (part 21e), blocked stay with the browser or SSH.
-var (
-	supervisorNotYet  = []string{"start", "stop", "backup create"}
-	supervisorBlocked = []string{"install", "update", "remove", "backup restore", "backup verify", "logs", "serve", "relay", "terminal-agent"}
-)
+// supervisorBlocked are the commands of the real vos-supervisor that the
+// web terminal does not offer; they stay with the browser or SSH.
+var supervisorBlocked = []string{"install", "update", "remove", "backup restore", "backup verify", "logs", "serve", "relay", "terminal-agent"}
 
 // runSupervisor runs `vos-supervisor <args>` in the web terminal: a fixed
-// list of commands that only read, through the API of the core. The core
-// decides what the account may see; this list is for the user only.
-// Nothing outside it sends a request.
+// list of commands, through the API of the core. The core decides what
+// the account may see and do; this list is for the user only. Nothing
+// outside it sends a request.
 func runSupervisor(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
 	c := &cli{ctx: ctx, in: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: env}
 	if len(args) == 0 {
@@ -71,7 +78,13 @@ func runSupervisor(ctx context.Context, args []string, stdin io.Reader, stdout, 
 		fmt.Fprint(stdout, supervisorUsage)
 		return 0
 	}
-	return exitCode(c.supervisor(args), supervisorName, supervisorUsage, stderr)
+	err := c.supervisor(args)
+	var ie *interruptedError
+	if errors.As(err, &ie) {
+		fmt.Fprintf(stderr, "%s: %s\n", supervisorName, ie.msg)
+		return 130
+	}
+	return exitCode(err, supervisorName, supervisorUsage, stderr)
 }
 
 func (c *cli) supervisor(args []string) error {
@@ -80,8 +93,6 @@ func (c *cli) supervisor(args []string) error {
 		cmd += " " + args[1]
 	}
 	switch {
-	case slices.Contains(supervisorNotYet, cmd):
-		return usagef("%s is not available in the web terminal yet; use the module overview in the browser", cmd)
 	case slices.Contains(supervisorBlocked, cmd):
 		return usagef("%s is not available in the web terminal; use the browser or SSH on the server", cmd)
 	case cmd == "list":
@@ -90,6 +101,10 @@ func (c *cli) supervisor(args []string) error {
 		return c.supervisorStatus(args[1:])
 	case cmd == "backup list":
 		return c.supervisorBackups(args[2:])
+	case cmd == "start", cmd == "stop":
+		return c.supervisorAction(cmd, args[1:])
+	case cmd == "backup create":
+		return c.supervisorBackupCreate(args[2:])
 	case cmd == "backup":
 		return &usageError{msg: `missing subcommand for "backup"`, withUsage: true}
 	case strings.HasPrefix(cmd, "-"):

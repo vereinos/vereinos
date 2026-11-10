@@ -132,6 +132,8 @@ type Options struct {
 	// limits of vos-core.
 	NewServer func(h http.Handler) *http.Server
 	Limits    Limits
+	// Now nil means time.Now; tests set the clock of the confirmations.
+	Now func() time.Time
 	// Logger nil means slog.Default().
 	Logger *slog.Logger
 }
@@ -148,6 +150,7 @@ type Manager struct {
 
 	mu      sync.Mutex
 	active  map[string]*session // by account
+	run     RunFunc
 	stopped bool
 	down    chan struct{}
 	wg      sync.WaitGroup
@@ -276,7 +279,7 @@ func (m *Manager) reserve(accountID string) (*session, string) {
 	if _, ok := m.active[accountID]; ok {
 		return nil, "terminal_open"
 	}
-	s := &session{m: m, id: newID(), account: accountID}
+	s := &session{m: m, id: newID(), account: accountID, notes: make(chan []byte, noteQueue)}
 	m.active[accountID] = s
 	m.wg.Add(1)
 	return s, ""
@@ -291,12 +294,16 @@ func (m *Manager) release(s *session) {
 	m.wg.Done()
 }
 
-// ServeHTTP answers GET /api/v1/terminal and GET /api/v1/terminal/check.
-// The checks of the WebSocket run in this order, errors as JSON before the
-// upgrade: origin, session, right, fresh confirmation, one session per
-// account, supervisor.
+// ServeHTTP answers GET /api/v1/terminal, GET /api/v1/terminal/check and
+// the confirmations (confirm.go). The checks of the WebSocket run in this
+// order, errors as JSON before the upgrade: origin, session, right, fresh
+// confirmation, one session per account, supervisor.
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if strings.HasPrefix(r.URL.Path, ConfirmPath) {
+		m.serveConfirmation(w, r)
+		return
+	}
 	if r.URL.Path != Path && r.URL.Path != CheckPath {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
