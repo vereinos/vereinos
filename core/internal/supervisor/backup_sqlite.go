@@ -590,8 +590,10 @@ func checkModuleEntry(id, kind string) func(string, int64, io.Reader) error {
 
 // restoreVolume restores the data volume of the sqlite module st from the
 // backup at path, after a backup of the current data (not rotated). The
-// caller holds the lock and checked the version.
-func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State, path string, ids []age.Identity, m backup.Manifest) error {
+// caller holds the lock and checked the version. mk is the mark of a rolled
+// back update awaiting this restore, or nil; with it a failure never starts
+// the module.
+func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State, path string, ids []age.Identity, m backup.Manifest, mk *updateMarker) error {
 	id := st.ID
 	log.Info("checking backup", "module", id, "file", filepath.Base(path))
 	_, sums, err := backup.ReadFile(path, ids, backup.Handler{Entry: checkModuleEntry(id, "sqlite")})
@@ -622,6 +624,10 @@ func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarge
 	}
 	if err != nil {
 		err = fmt.Errorf("restore of module %s failed; its data is unchanged: %w", id, err)
+		if mk != nil {
+			// The unchanged data may be of the rolled back version.
+			return fmt.Errorf("%w. The module stays stopped until the backup from before the update is restored: %s", err, mk.restoreCommand())
+		}
 		if !wasRunning {
 			return fmt.Errorf("%w; the module was stopped before and stays stopped", err)
 		}
@@ -630,6 +636,12 @@ func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarge
 	if err := replaceVolume(ctx, env, t.dir, st, path, ids, want); err != nil {
 		// %v, not %w: whatever the cause, the module now needs a restore
 		// (exit 1), even if the backup turned out damaged on this pass.
+		if mk != nil {
+			// The data from before this restore is of the rolled back
+			// version; only the backup from before the update fits.
+			return fmt.Errorf("restore of module %s failed after its data volume was removed (%v). The module stays stopped until the backup from before the update is restored: %s",
+				id, err, mk.restoreCommand())
+		}
 		return fmt.Errorf("restore of module %s failed after its data volume was removed (%v). The module stays stopped, so it does not start with empty data. Running the same restore again is safe; to go back to the data from before instead: vos-supervisor backup restore %s --identity <file>",
 			id, err, before.Path)
 	}

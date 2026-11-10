@@ -878,6 +878,75 @@ func TestUpdateRestorePending(t *testing.T) {
 	}
 }
 
+// TestRestorePendingFails: a failed restore of the backup from before a
+// rolled back update never starts the module, keeps the mark and names the
+// restore command; the old version must not run on data the new one may
+// have migrated.
+func TestRestorePendingFails(t *testing.T) {
+	cases := []struct {
+		name      string
+		installed func(t *testing.T) []byte
+		state     string
+		// stopMark leaves the mark of a module stopped by a backup, which
+		// starts it again after an ordinary failed restore.
+		stopMark bool
+		fail     func(d *fakeDocker)
+		want     string
+	}{
+		{"postgres pg_restore", imkereiPG, "exited", false, func(d *fakeDocker) {
+			d.exec = func(_ string, stdin io.Reader, _ io.Writer, args []string) error {
+				if args[0] == "pg_restore" {
+					_, _ = io.Copy(io.Discard, stdin)
+					return errors.New("exit status 1")
+				}
+				return nil
+			}
+		}, "its database is unchanged"},
+		{"sqlite compose down", imkerei, "restarting", true, func(d *fakeDocker) {
+			d.downErr = errors.New("docker compose down: no answer")
+		}, "its data is unchanged"},
+		{"sqlite volume", imkerei, "restarting", true, func(d *fakeDocker) {
+			d.volumeErr = errors.New("docker volume rm: in use")
+		}, "after its data volume was removed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := tc.installed(t)
+			e := newUpdateEnv(t, raw)
+			e.offer(t, withVersion(raw, newVersion), otherDigest)
+			e.d.imageStates = map[string]string{newRef: tc.state}
+			if r := e.update(t); r.code != 1 {
+				t.Fatalf("update: %d %s", r.code, r.stderr)
+			}
+			before := ageBackups(t, e.out)[0]
+			assertRestorePending(t, e, before)
+			e.d.imageStates = nil
+			if tc.stopMark {
+				if err := markStopped(e.dir, "imkerei", time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tc.fail(e.d)
+			e.d.seq, e.d.execs = nil, nil
+
+			r := runMain(t, e.d, "backup", "restore", before, "--yes", "--dir", e.dir, "--identity", e.identity, "--recipients", e.recipients, "--out-dir", privateDir(t))
+			hint := "vos-supervisor backup restore " + before + " --identity - --yes"
+			if r.code != 1 || !strings.Contains(r.stderr, tc.want) || !strings.Contains(r.stderr, "stays stopped until the backup from before the update is restored") || !strings.Contains(r.stderr, hint) {
+				t.Fatalf("exit %d, %s", r.code, r.stderr)
+			}
+			if slices.Contains(e.d.seq, "up") || slices.Contains(e.d.seq, "up imkerei") {
+				t.Fatalf("module started: %q", e.d.seq)
+			}
+			assertRestorePending(t, e, before)
+			if tc.name == "postgres pg_restore" && !slices.ContainsFunc(e.d.execs, func(s string) bool {
+				return strings.Contains(s, `DROP DATABASE IF EXISTS "imkerei_restore"`)
+			}) {
+				t.Fatalf("half restored database not dropped: %q", e.d.execs)
+			}
+		})
+	}
+}
+
 // TestRestoreWhileUpdateInterrupted: backup restore refuses a module whose
 // update was cut off; it needs update --rollback first.
 func TestRestoreWhileUpdateInterrupted(t *testing.T) {

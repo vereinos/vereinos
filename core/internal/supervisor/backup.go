@@ -551,7 +551,7 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 		log.Warn("the backup is of an older version of the module; the module migrates its data forward when it starts", "module", id, "backup_version", m.Version, "installed_version", st.Version)
 	}
 	if kind == "sqlite" {
-		if err := restoreVolume(ctx, env, log, t, st, path, ids, m); err != nil {
+		if err := restoreVolume(ctx, env, log, t, st, path, ids, m, mk); err != nil {
 			return err
 		}
 		return clearPendingRestore(dir, id, mk)
@@ -591,7 +591,13 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 		if cleanup != nil {
 			cleanup = fmt.Errorf("drop the half restored database %s_restore: %w", name, cleanup)
 		}
-		return errors.Join(fmt.Errorf("restore of module %s failed; its database is unchanged: %w", id, err), cleanup, startModule(cctx, env, dir, st))
+		failed := fmt.Errorf("restore of module %s failed; its database is unchanged: %w", id, err)
+		if mk != nil {
+			// The unchanged database may hold data of the rolled back
+			// version: the old one must not run on it.
+			return errors.Join(fmt.Errorf("%w. The module stays stopped until the backup from before the update is restored: %s", failed, mk.restoreCommand()), cleanup)
+		}
+		return errors.Join(failed, cleanup, startModule(cctx, env, dir, st))
 	}
 	if err := startModule(ctx, env, dir, st); err != nil {
 		return fmt.Errorf("the database of module %s is restored, but the module did not start: %w", id, err)
