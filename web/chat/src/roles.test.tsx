@@ -283,7 +283,8 @@ describe('group info', () => {
     await click(button(r.container, 'Gruppeninfo'));
     expect(r.container.querySelector('[data-group-info]')).not.toBeNull();
     expect(r.container.querySelector('[data-role-note]')).toBeNull();
-    expect([...r.container.querySelectorAll('[data-member]')].map((e) => e.textContent)).toEqual(['DuLeitung', 'Zoë']);
+    // The lead may remove the others (groups.test.tsx).
+    expect([...r.container.querySelectorAll('[data-member]')].map((e) => e.textContent)).toEqual(['DuLeitung', 'ZoëEntfernen']);
 
     const direct = await renderApp({ path: '/c/1' });
     expect(await menuEntries(direct)).toEqual(['Stummschalten']);

@@ -216,6 +216,18 @@ export const api = {
       '/api/v1/conversations/groups',
       description === '' ? { role, name } : { role, name, description },
     ),
+  /** A group by hand; the person creating it leads it, members are the others. */
+  createGroup: (name: string, description: string, members: string[]) =>
+    request<ConversationCore>('POST', '/api/v1/conversations/groups', { name, description, members }),
+  /** Name and description of a group (lead only); 400 nothing_to_change without either. */
+  updateGroup: (id: number, change: { name?: string; description?: string }) =>
+    request<ConversationCore>('PATCH', `/api/v1/conversations/${id}`, change),
+  /** Adds subject to group id (lead only); new members see the whole history. */
+  addMember: (id: number, subject: string) =>
+    request<ConversationCore>('POST', `/api/v1/conversations/${id}/members`, { subject }),
+  /** Removes subject from group id: the lead removes others, anyone may leave. */
+  removeMember: (id: number, subject: string) =>
+    request<void>('DELETE', `/api/v1/conversations/${id}/members/${encodeURIComponent(subject)}`),
   mute: (id: number, muted: boolean) => request<MuteState>('PUT', `/api/v1/conversations/${id}/mute`, { muted }),
   logout: () => request<void>('POST', '/logout'),
 };
