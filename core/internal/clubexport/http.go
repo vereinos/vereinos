@@ -6,8 +6,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
@@ -28,13 +30,25 @@ var (
 // Handler serves the API under Prefix. A download and its check need every
 // right of their kind and a freshly confirmed session (403
 // reauth_required); the list of kinds a session; the wizard state needs
-// one of WizardRights. No answer is cached.
+// one of WizardRights. The kinds of modules are under Prefix/<module>.<kind>.
+// No answer is cached.
 type Handler struct {
 	s     *Service
 	id    access.Identifier
 	authz access.Authorizer
 	mux   *http.ServeMux
+	// writeStep and writeMax are ModuleWriteStep and ModuleWriteMax.
+	writeStep, writeMax time.Duration
 }
+
+// The write deadline of the download of a module kind: each page the
+// module delivers moves it to ModuleWriteStep from then, but never past
+// ModuleWriteMax from the start. The server's WriteTimeout alone would end
+// a large export after its 30 seconds.
+const (
+	ModuleWriteStep = 30 * time.Second
+	ModuleWriteMax  = 10 * time.Minute
+)
 
 // NewHandler builds the API on s, which needs a calendar source.
 func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Handler, error) {
@@ -44,11 +58,14 @@ func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Han
 	if s.calendar == nil {
 		return nil, errors.New("clubexport: the service has no calendar source")
 	}
-	h := &Handler{s: s, id: id, authz: authz, mux: http.NewServeMux()}
+	h := &Handler{s: s, id: id, authz: authz, mux: http.NewServeMux(), writeStep: ModuleWriteStep, writeMax: ModuleWriteMax}
 	for _, k := range Kinds {
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path, h.fresh(k, h.download))
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path+"/check", h.fresh(k, h.check))
 	}
+	// The fixed paths above are more specific, so {key} only gets the rest.
+	h.mux.HandleFunc("GET "+Prefix+"/{key}", h.module(h.download))
+	h.mux.HandleFunc("GET "+Prefix+"/{key}/check", h.module(h.check))
 	h.mux.HandleFunc("GET "+Prefix+"/kinds", h.kinds)
 	h.mux.HandleFunc("GET "+Prefix+"/wizard", h.anyRight(h.wizard))
 	h.mux.HandleFunc("PUT "+Prefix+"/wizard", h.anyRight(h.saveWizard))
@@ -82,6 +99,33 @@ func (h *Handler) fresh(k Kind, next kindAction) http.HandlerFunc {
 	}
 }
 
+// module runs fresh(k, next) for the module kind k named by the path; an
+// unknown kind, or one whose module is gone, is 404 not_found.
+func (h *Handler) module(next kindAction) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, err := h.id.Identify(r); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		key := r.PathValue("key")
+		if !isModuleKey(key) {
+			writeError(w, http.StatusNotFound, "not_found", nil)
+			return
+		}
+		resolve, err := h.s.resolver(r.Context())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		k, ok := resolve(key)
+		if !ok {
+			writeError(w, http.StatusNotFound, "not_found", nil)
+			return
+		}
+		h.fresh(k, next)(w, r)
+	}
+}
+
 // allowed returns the principal of r if it holds every right of k.
 func (h *Handler) allowed(r *http.Request, k Kind) (access.Principal, error) {
 	if len(k.Rights) == 0 {
@@ -108,15 +152,35 @@ type kindJSON struct {
 	Lang        bool     `json:"lang"`
 }
 
-// kinds lists the kinds the account may download, in the order of Kinds.
+// moduleKindJSON is a module kind: with its module, the names of the kind
+// and of its columns from the manifest, and the columns with personal
+// data.
+type moduleKindJSON struct {
+	kindJSON
+	Module      string                       `json:"module"`
+	Name        map[string]string            `json:"name"`
+	ColumnNames map[string]map[string]string `json:"column_names"`
+	Personal    []string                     `json:"personal"`
+}
+
+// kinds lists the kinds the account may download: those of the core in
+// the order of Kinds, then those of the active modules (Service.moduleKinds).
 // It needs no fresh session: it holds no data.
 func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.id.Identify(r); err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	out := []kindJSON{}
-	for _, k := range Kinds {
+	mods, err := h.s.moduleKinds(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := []any{}
+	for _, k := range append(slices.Clone(Kinds), mods...) {
+		if k.Module != "" && k.upstream == "" {
+			continue
+		}
 		if _, err := h.allowed(r, k); err != nil {
 			if errors.Is(err, access.ErrForbidden) {
 				continue
@@ -124,7 +188,19 @@ func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, r, err)
 			return
 		}
-		out = append(out, kindJSON{Key: k.Key, Path: k.Path, Columns: k.Columns, Preselected: k.Preselected, Formats: k.Formats, Status: k.Status, Lang: k.Lang})
+		kj := kindJSON{Key: k.Key, Path: k.Path, Columns: k.Columns, Preselected: k.Preselected, Formats: k.Formats, Status: k.Status, Lang: k.Lang}
+		if k.Module == "" {
+			out = append(out, kj)
+			continue
+		}
+		mk := moduleKindJSON{kindJSON: kj, Module: k.Module, Name: k.export.Name, ColumnNames: map[string]map[string]string{}, Personal: []string{}}
+		for _, c := range k.export.Columns {
+			mk.ColumnNames[c.Key] = c.Name
+			if c.Personal {
+				mk.Personal = append(mk.Personal, c.Key)
+			}
+		}
+		out = append(out, mk)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"kinds": out})
 }
@@ -159,7 +235,8 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request, k Kind, _ access
 
 // download records the export in the audit log before the first byte
 // leaves: without an entry no export. The count is the number of rows at
-// that moment.
+// that moment; for a module kind the total of its first page, which
+// bounds the rows that follow.
 func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p access.Principal) {
 	req, err := ParseRequest(k, r.URL.RawQuery)
 	if err != nil {
@@ -168,8 +245,23 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p acc
 	}
 	req.Account = p.ID
 	ctx := r.Context()
-	count, err := h.s.count(ctx, &req)
-	if err != nil {
+	var count int
+	if k.Module != "" {
+		// The first page comes before the audit entry: a module that does
+		// not answer gets no entry, and its total is the count.
+		req.subject = h.s.subjects.Subject(k.Module, p.ID)
+		req.onPage = h.extendWrite(w)
+		if req.first, err = h.s.fetchPage(ctx, req, ""); err == nil {
+			err = checkFirst(req.first)
+		}
+		if err != nil {
+			h.s.log.WarnContext(ctx, "clubexport: module not available", "module", k.Module, "kind", k.export.Kind, "reason", reasonOf(err), "canceled", ctx.Err() != nil)
+			writeError(w, http.StatusBadGateway, "module_unavailable", nil)
+			return
+		}
+		req.onPage()
+		count = req.first.Total
+	} else if count, err = h.s.count(ctx, &req); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -180,6 +272,9 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p acc
 	}
 	if k.Status {
 		details["status"] = string(req.Status)
+	}
+	if k.Module != "" {
+		details["module"], details["kind"] = k.Module, k.export.Kind
 	}
 	if _, err := h.s.audit.Append(ctx, audit.Entry{
 		Actor:   audit.Actor{Type: audit.ActorUser, ID: p.ID},
@@ -198,10 +293,29 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p acc
 	w.WriteHeader(http.StatusOK)
 	if _, stage, err := h.s.write(ctx, w, req, now); err != nil {
 		// Not the error itself: it may name a person.
-		h.s.log.WarnContext(ctx, "clubexport: download incomplete", "kind", k.Key, "format", string(req.Format), "stage", stage, "canceled", ctx.Err() != nil)
+		attrs := []any{"kind", k.Key, "format", string(req.Format), "stage", stage, "canceled", ctx.Err() != nil}
+		if k.Module != "" {
+			attrs = append(attrs, "reason", reasonOf(err))
+		}
+		h.s.log.WarnContext(ctx, "clubexport: download incomplete", attrs...)
 		// Breaks the connection, so the browser sees a failed download
 		// instead of a list that only looks complete.
 		panic(http.ErrAbortHandler)
+	}
+}
+
+// extendWrite returns a func that moves the write deadline of w to
+// writeStep from now, at most writeMax after extendWrite was called. A
+// writer without deadlines (a test recorder) is left as it is.
+func (h *Handler) extendWrite(w http.ResponseWriter) func() {
+	rc := http.NewResponseController(w)
+	limit := time.Now().Add(h.writeMax)
+	return func() {
+		d := time.Now().Add(h.writeStep)
+		if d.After(limit) {
+			d = limit
+		}
+		_ = rc.SetWriteDeadline(d)
 	}
 }
 

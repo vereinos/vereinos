@@ -236,7 +236,7 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		opts := installOptions{manifest: entry.path, noPull: h.noPull, allowRootful: h.allowRootful, dir: h.dir,
-			ingressDir: h.ingressDir, signIn: signIn}
+			ingressDir: h.ingressDir, signIn: signIn, fromCatalog: true, imagePin: entry.pin}
 		if in.RelayPort != nil {
 			opts.relayPort = *in.RelayPort
 		}

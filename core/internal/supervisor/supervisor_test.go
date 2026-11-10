@@ -104,8 +104,8 @@ type fakeDocker struct {
 	pullStarted chan struct{}
 	pullRelease chan struct{}
 
-	// seq records the calls that change something, in order: "stop
-	// <service>", "up", "up <service>", "create", "down", "volume rm
+	// seq records the calls that change something, in order: "stop"
+	// (the whole project), "stop <service>", "up", "up <service>", "create", "down", "volume rm
 	// <name>", "cp from <container> <path>" and "cp to <container> <path>".
 	seq []string
 	// stopped are services ComposeStopService stopped; ComposePS reports
@@ -123,6 +123,13 @@ type fakeDocker struct {
 	createErr error
 	// afterUp, if set, runs at the end of ComposeUp and ComposeUpService.
 	afterUp func()
+	// imageStates overrides the state of a module's container by the
+	// image its compose file names, e.g. a new version that does not start.
+	imageStates map[string]string
+	// restarts answers RestartCount, one value per call in order; the last
+	// one stays. Empty means 0. restartCalls counts the calls.
+	restarts     []int
+	restartCalls int
 }
 
 // fakeDump is what pg_dump of the fake writes.
@@ -218,7 +225,11 @@ func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Conta
 	if f.psErr != nil {
 		return nil, f.psErr
 	}
-	var cf struct{ Services map[string]json.RawMessage }
+	var cf struct {
+		Services map[string]struct {
+			Image string `json:"image"`
+		}
+	}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, fmt.Errorf("fake ps: %w", err)
@@ -230,6 +241,9 @@ func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Conta
 	for s := range cf.Services {
 		c := Container{Name: project + "-" + s + "-1", Service: s, State: f.psState}
 		if st, ok := f.serviceStates[s]; ok {
+			c.State = st
+		}
+		if st, ok := f.imageStates[cf.Services[s].Image]; ok && s != dbService && s != relayService {
 			c.State = st
 		}
 		if f.stopped[s] {
@@ -245,10 +259,25 @@ func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Conta
 	return cs, nil
 }
 
+func (f *fakeDocker) RestartCount(context.Context, string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.restartCalls++
+	if len(f.restarts) == 0 {
+		return 0, nil
+	}
+	n := f.restarts[0]
+	if len(f.restarts) > 1 {
+		f.restarts = f.restarts[1:]
+	}
+	return n, nil
+}
+
 func (f *fakeDocker) ComposeStop(_ context.Context, project, file string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "stop "+project+" "+file)
+	f.seq = append(f.seq, "stop")
 	return f.stopErr
 }
 
@@ -440,6 +469,7 @@ func runMainWithInput(t *testing.T, d Docker, stdin string, interactive bool, ar
 		Now:          func() time.Time { return time.Date(2026, 10, 23, 12, 0, 0, 0, time.FixedZone("CEST", 2*3600)) },
 		WaitTimeout:  200 * time.Millisecond,
 		PollInterval: 10 * time.Millisecond,
+		SettleTime:   20 * time.Millisecond,
 		Executable:   fakeExecutable(t),
 	})
 	return result{code, stdout.String(), stderr.String()}
@@ -648,7 +678,7 @@ func TestInstallTwice(t *testing.T) {
 	}
 
 	r = runMain(t, d, "install", "--manifest", writeManifest(t, withVersion(imkerei(t), "2026.11.0")), "--dir", dir)
-	if r.code != 2 || d.ups != 2 || !strings.Contains(r.stderr, "updating modules is not supported yet (planned in #20)") {
+	if r.code != 2 || d.ups != 2 || !strings.Contains(r.stderr, "would be an update, which install does not do: vos-supervisor update imkerei") {
 		t.Fatalf("other version: exit %d, ups %d, %s", r.code, d.ups, r.stderr)
 	}
 	after, _ = os.ReadFile(statePath)

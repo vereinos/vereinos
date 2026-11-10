@@ -27,6 +27,9 @@ type Docker interface {
 	ImageImport(ctx context.Context, r io.Reader, ref string, changes []string) error
 	ComposeUp(ctx context.Context, project, file string) error
 	ComposePS(ctx context.Context, project, file string) ([]Container, error)
+	// RestartCount is how often Docker restarted the container (restart
+	// policy) since it was created.
+	RestartCount(ctx context.Context, container string) (int, error)
 	ComposeStop(ctx context.Context, project, file string) error
 	// ComposeDown removes all containers of project (by label, also those
 	// file does not name) and the networks file uses. file is required.
@@ -239,6 +242,18 @@ func (c *CLI) ComposePS(ctx context.Context, project, file string) ([]Container,
 		return nil, fmt.Errorf("docker compose ps: unexpected output: %w", err)
 	}
 	return cs, nil
+}
+
+func (c *CLI) RestartCount(ctx context.Context, container string) (int, error) {
+	out, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), "container", "inspect", "--format", "{{.RestartCount}}", "--", container)
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("docker container inspect: unexpected restart count %q", strings.TrimSpace(string(out)))
+	}
+	return n, nil
 }
 
 func (c *CLI) ComposeStop(ctx context.Context, project, file string) error {

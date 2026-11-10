@@ -125,6 +125,8 @@ type env struct {
 	s       *Service
 	auth    testAuth
 	h       *Handler
+	// modules are those of withHives.
+	modules *[]Module
 }
 
 // newEnv builds a service on a migrated store with the accounts admin

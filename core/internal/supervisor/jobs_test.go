@@ -104,7 +104,7 @@ func (s served) catalog(t *testing.T) []CatalogModule {
 func serveWithCatalog(t *testing.T, d *fakeDocker, extra ...string) (served, string) {
 	t.Helper()
 	dir := filepath.Join(privateDir(t), "state")
-	args := append([]string{"--catalog", catalogDir(t, imkerei(t))}, extra...)
+	args := append([]string{"--catalog", pinnedCatalogDir(t, imkerei(t))}, extra...)
 	return startServe(t, d, dir, newClock().now, args...), dir
 }
 
@@ -346,7 +346,7 @@ func TestServeJobCodesHideErrors(t *testing.T) {
 			// A short wait: "not running" ends after the 30 s of install otherwise.
 			dir := filepath.Join(privateDir(t), "state")
 			s := startServeEnv(t, d, dir, Env{WaitTimeout: 100 * time.Millisecond, PollInterval: 10 * time.Millisecond},
-				"--catalog", catalogDir(t, imkerei(t)))
+				"--catalog", pinnedCatalogDir(t, imkerei(t)))
 			j := s.startJob(t, tc.body)
 			got, raw := s.waitJob(t, j.ID)
 			if got.State != JobFailed || got.Code != tc.code {
@@ -369,7 +369,7 @@ func TestServeJobCodesHideErrors(t *testing.T) {
 func TestServeJobPostgresPullStaysPullFailed(t *testing.T) {
 	d := newFake()
 	d.pullErrs = map[string]error{postgresPullRef: errors.New("Error response from daemon: manifest unknown: manifest unknown")}
-	s := startServe(t, d, filepath.Join(privateDir(t), "state"), newClock().now, "--catalog", catalogDir(t, imkereiPG(t)))
+	s := startServe(t, d, filepath.Join(privateDir(t), "state"), newClock().now, "--catalog", pinnedCatalogDir(t, imkereiPG(t)))
 	j := s.startJob(t, `{"action":"install","module":"imkerei"}`)
 	got, raw := s.waitJob(t, j.ID)
 	if got.State != JobFailed || got.Code != CodePullFailed || strings.Contains(raw, "manifest") {

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -100,7 +101,7 @@ func TestExportUsage(t *testing.T) {
 		calls []string
 	}{
 		{[]string{"export"}, "want 1 argument", nil},
-		{[]string{"export", "events"}, `unknown kind "events"`, nil},
+		{[]string{"export", "events"}, `unknown kind "events" or not allowed: want members, roles, role-assignments, calendar`, []string{kindsRoute}},
 		{[]string{"export", "members", "--format", "pdf"}, `unknown format "pdf"`, nil},
 		{[]string{"export", "members", "--status", "gone"}, `unknown status "gone"`, nil},
 		{[]string{"export", "calendar", "--lang", "fr"}, `unknown language "fr"`, nil},
@@ -254,7 +255,6 @@ func TestExportErrors(t *testing.T) {
 		args  []string
 		msg   string
 	}{
-		{"not allowed", testKinds[3:], nil, []string{"export", "members"}, "not allowed"},
 		{"invalid", testKinds, reply(http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"columns": "required"}}),
 			[]string{"export", "calendar", "--format", "ics", "--columns", "start,end"}, "invalid input (columns: required)"},
 		{"failed", testKinds, reply(http.StatusInternalServerError, map[string]string{"error": "internal"}), []string{"export", "calendar"}, "the core failed"},
@@ -275,6 +275,69 @@ func TestExportErrors(t *testing.T) {
 			}
 			if _, err := os.Stat(out); !os.IsNotExist(err) {
 				t.Fatalf("file created: %v", err)
+			}
+		})
+	}
+}
+
+// hivesKind is a kind of a module as the core lists it.
+var hivesKind = exportKind{Key: "imkerei.hives", Path: "imkerei.hives", Module: "imkerei", Columns: []string{"apiary", "name", "status", "notes"},
+	Preselected: []string{"apiary", "name", "status"}, Formats: []string{"xlsx", "csv", "json"}}
+
+// A kind of a module comes from the list of the core like the others.
+func TestExportModuleKind(t *testing.T) {
+	configDir(t)
+	const download = "GET /api/v1/club-export/imkerei.hives"
+	var query string
+	f := newExportCore(t, append(slices.Clone(testKinds), hivesKind), "", map[string]http.HandlerFunc{
+		download: func(w http.ResponseWriter, r *http.Request) {
+			query = r.URL.RawQuery
+			_, _ = io.WriteString(w, "apiary;notes\r\nWiese;'=1+1\r\n")
+		},
+	})
+	env := signIn(t, f.fakeCore)
+	out := filepath.Join(t.TempDir(), "hives.csv")
+	r := runCLI(t, env, "", "export", "imkerei.hives", "--format", "csv", "--sep", ";", "--columns", "apiary,notes", "--out", out)
+	if r.code != 0 || !strings.Contains(r.stderr, "Saved to") {
+		t.Fatalf("result = %+v", r)
+	}
+	if data, _ := os.ReadFile(out); string(data) != "apiary;notes\r\nWiese;'=1+1\r\n" {
+		t.Fatalf("file = %q", data)
+	}
+	if want := "columns=apiary%2Cnotes&format=csv&sep=%3B"; query != want {
+		t.Fatalf("query = %s, want %s", query, want)
+	}
+	if got, want := f.callList(), []string{kindsRoute, download}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls = %v, want %v", got, want)
+	}
+
+	cases := []struct {
+		kinds []exportKind
+		args  []string
+		msg   string
+	}{
+		{append(slices.Clone(testKinds[3:]), hivesKind), []string{"export", "imkerei.treatments"}, `unknown kind "imkerei.treatments" or not allowed: want calendar, imkerei.hives`},
+		{testKinds[3:], []string{"export", "members"}, `unknown kind "members" or not allowed: want calendar`},
+		{nil, []string{"export", "imkerei.hives"}, `this account may export none`},
+		{[]exportKind{hivesKind}, []string{"export", "imkerei.hives", "--format", "vcard"}, "imkerei.hives offers the formats xlsx, csv, json"},
+		{[]exportKind{hivesKind}, []string{"export", "imkerei.hives", "--status", "all"}, "--status is for members only"},
+		{[]exportKind{hivesKind}, []string{"export", "imkerei.hives", "--columns", "apiary,owner"}, `unknown column "owner" for imkerei.hives`},
+	}
+	for _, tc := range cases {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			configDir(t)
+			kinds := tc.kinds
+			if kinds == nil {
+				kinds = []exportKind{}
+			}
+			f := newExportCore(t, kinds, "x", nil)
+			env := signIn(t, f.fakeCore)
+			r := runCLI(t, env, "", tc.args...)
+			if r.code != 2 || !strings.Contains(r.stderr, tc.msg) || r.stdout != "" {
+				t.Fatalf("result = %+v, want exit 2 with %q", r, tc.msg)
+			}
+			if got := f.callList(); !reflect.DeepEqual(got, []string{kindsRoute}) {
+				t.Fatalf("calls = %v", got)
 			}
 		})
 	}

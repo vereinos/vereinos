@@ -139,6 +139,57 @@ type Provides struct {
 	// Counters are the counters of the top bar the module reports, one of
 	// CounterKeys each; the core refuses any other (sdk/counters.md).
 	Counters []string `json:"counters,omitempty"`
+	// Exports are the kinds of data the export wizard of the core offers
+	// from the module (GET /vos/club-export/{kind}, docs/export.md).
+	Exports []ExportKind `json:"exports,omitempty"`
+}
+
+// ExportKind is one kind of data in provides.exports: its columns in their
+// usual order, the right a download needs and the columns chosen at first.
+type ExportKind struct {
+	Kind        string            `json:"kind"`
+	Name        map[string]string `json:"name"`
+	Right       string            `json:"right"`
+	Columns     []ExportColumn    `json:"columns"`
+	Preselected []string          `json:"preselected"`
+}
+
+// ExportColumn is a column of an export kind. Personal marks a column
+// with personal data; the wizard points it out.
+type ExportColumn struct {
+	Key      string            `json:"key"`
+	Name     map[string]string `json:"name"`
+	Personal bool              `json:"personal"`
+}
+
+// Limits of provides.exports.
+const (
+	MaxExportKinds   = 10
+	MaxExportColumns = 40
+	// maxExportNameLen is the length limit of the name of a kind or column
+	// per language, in characters.
+	maxExportNameLen = 60
+)
+
+// ExportKeyPattern is the pattern of an export kind and of a column key.
+var ExportKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+
+// ExportKind returns the kind of provides.exports named kind.
+func (m *Manifest) ExportKind(kind string) (ExportKind, bool) {
+	i := slices.IndexFunc(m.Provides.Exports, func(k ExportKind) bool { return k.Kind == kind })
+	if i < 0 {
+		return ExportKind{}, false
+	}
+	return m.Provides.Exports[i], true
+}
+
+// ColumnKeys are the keys of the columns of k in their order.
+func (k ExportKind) ColumnKeys() []string {
+	out := make([]string, len(k.Columns))
+	for i, c := range k.Columns {
+		out[i] = c.Key
+	}
+	return out
 }
 
 // CalendarSource is how the calendar of the core names a module.
@@ -268,6 +319,7 @@ func (m *Manifest) Validate() error {
 	m.validateCalendar(fail)
 	m.validateTiles(fail)
 	m.validateCounters(fail)
+	m.validateExports(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:
@@ -360,6 +412,80 @@ func (m *Manifest) validateCounters(fail func(format string, args ...any)) {
 			fail("provides.counters: %q is listed twice", k)
 		}
 		seen[k] = true
+	}
+}
+
+// validateExports checks provides.exports: 1–MaxExportKinds kinds, each
+// once, with a right of provides.rights, names in de and en and
+// 1–MaxExportColumns columns with unique keys, of which preselected names
+// at least one.
+func (m *Manifest) validateExports(fail func(format string, args ...any)) {
+	kinds := m.Provides.Exports
+	if kinds == nil {
+		return
+	}
+	if len(kinds) == 0 || len(kinds) > MaxExportKinds {
+		fail("provides.exports: 1–%d kinds, got %d", MaxExportKinds, len(kinds))
+	}
+	seen := make(map[string]bool, len(kinds))
+	for _, k := range kinds {
+		switch {
+		case !ExportKeyPattern.MatchString(k.Kind):
+			fail("provides.exports: kind %q: 1–32 characters, lowercase letters, digits and underscores, starting with a letter", k.Kind)
+		case seen[k.Kind]:
+			fail("provides.exports: kind %q is listed twice", k.Kind)
+		}
+		seen[k.Kind] = true
+		at := fmt.Sprintf("provides.exports: kind %q", k.Kind)
+		validateExportName(fail, at, k.Name)
+		if !slices.Contains(m.Provides.Rights, k.Right) {
+			fail("%s: right %q is not in provides.rights", at, k.Right)
+		}
+		if len(k.Columns) == 0 || len(k.Columns) > MaxExportColumns {
+			fail("%s: 1–%d columns, got %d", at, MaxExportColumns, len(k.Columns))
+		}
+		keys := make(map[string]bool, len(k.Columns))
+		for _, c := range k.Columns {
+			switch {
+			case !ExportKeyPattern.MatchString(c.Key):
+				fail("%s: column %q: 1–32 characters, lowercase letters, digits and underscores, starting with a letter", at, c.Key)
+			case keys[c.Key]:
+				fail("%s: column %q is listed twice", at, c.Key)
+			}
+			keys[c.Key] = true
+			validateExportName(fail, fmt.Sprintf("%s: column %q", at, c.Key), c.Name)
+		}
+		if len(k.Preselected) == 0 {
+			fail("%s: preselected needs at least one column", at)
+		}
+		chosen := make(map[string]bool, len(k.Preselected))
+		for _, p := range k.Preselected {
+			switch {
+			case !keys[p]:
+				fail("%s: preselected column %q is not in columns", at, p)
+			case chosen[p]:
+				fail("%s: preselected column %q is listed twice", at, p)
+			}
+			chosen[p] = true
+		}
+	}
+}
+
+// validateExportName wants a name in de and en of 1–maxExportNameLen
+// characters each and no other language.
+func validateExportName(fail func(format string, args ...any), at string, name map[string]string) {
+	for _, lang := range []string{"de", "en"} {
+		if name[lang] == "" {
+			fail("%s: a name in %q is required", at, lang)
+		}
+	}
+	for lang, n := range name {
+		switch {
+		case lang != "de" && lang != "en":
+			fail("%s: name in %q: only de and en", at, lang)
+		case n != "" && !validName(n, maxExportNameLen):
+			fail("%s: the name in %q must have at most %d characters and no control characters", at, lang, maxExportNameLen)
+		}
 	}
 }
 

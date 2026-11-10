@@ -158,6 +158,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Chat Teil 3d-i: Gruppen aus Rollen – 9baeb82 – Zugang (neuer Rückweg-Endpunkt /api/v1/module/roles mit core.roles.read), Nutzerdaten (Rollenbindung, Abgleich entfernt Mitgliedschaften), Chat-Migration 0005
 - [ ] Ingress: Leerlauf statt 30 s, lange Event-Streams – 5a89840 – Deployment/Betrieb (Ingress-Zeitlimits 10/30 min, Grenzen 512/2048 Anfragen und 256/1024 Streams, Close beim Herunterfahren)
 - [ ] Chat 3d-ii: Rollengruppen in der Oberfläche – 69e743d – Nutzerdaten (Auskunft /vos/export mit group_role)
+- [ ] Modul-Updates #20a – f469ff4 – Deployment (Supervisor: Katalog-Pin per Digest, vos-supervisor update/--rollback, Zustand restore_pending sperrt start/install/update/backup create; packaging/write-catalog im build-deb; neue Fehlercodes not_pinned/digest_mismatch)
+- [ ] Export Moduldaten #28 c-i – eabe12b – Nutzerdaten und Zugang (Kern ruft /vos/club-export der Module mit Aufruf-Token und paarweisem Subject, Recht aus provides.exports, Prüfprotokoll export.module; neuer Manifest-Teil provides.exports und Vertrag vos-club-export.v1)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -286,7 +288,10 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Kleinkram Stand-Datei: Usage-Zeile core/cmd/vos/main.go:65 umbrechen (105 Zeichen); 403-Meldung könnte nötige Rechte nennen (job sammeljob-kern-folgen-171f)
 - [ ] Kern: Später aus sammeljob-kern-folgen-171f – Drosselung der Ingress-Warnungen mit monotoner Uhr (Rücksprung der Systemuhr unterdrückt Warnungen); 403-Antworten des Kerns nennen das fehlende Recht (dann CLI allgemein statt je Befehl)
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)
-- [~] Betrieb: Updates von Kern und Modulen mit signierten Images (#20) (job signierte-updates-aa56)
+- [x] Betrieb: Updates von Kern und Modulen mit signierten Images (#20) (job signierte-updates-aa56)
+- [ ] Release (Mensch): Digests der veröffentlichten Modul-Images in packaging/module-images.json eintragen – bis dahin endet jede Katalog-Installation ohne --no-pull mit not_pinned
+- [ ] Betrieb #20 Teil b: Update über Socket und Oberfläche mit Zustimmung der Administration bei geänderten Rechten/egress/ingress/database/provides; signierter Katalog – offene Entscheidungen: Signaturverfahren für Modul-Images (Empfehlung eigener Katalog mit ssh-keygen -Y, Prüfung über x/crypto/ssh, kein cosign) und Module Dritter (Empfehlung je Anbieter eine Zeile in allowed_signers)
+- [ ] Betrieb #20 Teil c/d: automatischer Rückweg mit Daten über lokale Schnappschüsse; Vorher-Backup im preinst des .deb, allowed_signers im Paket; aus signierte-updates-aa56: backupVolume startet bei ausstehendem Restore nie wieder (Schalter), Härtungsänderungen eines neueren Supervisors auch für bestehende compose.json
 - [ ] Oberfläche: Web-Terminal (xterm) in eine BusyBox-Admin-Shell, nur Admins mit zweitem Faktor, protokolliert (#21)
 - [x] Installation: Debian-Paket und Installationsskript für Debian 13, Test- und Produktionsinstanz; Release-Build baut vorher die Oberfläche (pnpm build), sonst enthält das Binary nur die Hinweisseite; erstes Release erst nach #36 (TOTP und Wiederherstellung) (#22) (job debian-paket-ad94)
 - [ ] Installation: Abnahme auf einer echten Debian-13-VM (Akzeptanzkriterium 11 aus debian-paket-ad94) – `install.sh` von Anfang bis Ende, Modul aus dem Katalog installieren, Backup erstellen; Ergebnis in `docs/installation.md`
@@ -331,13 +336,14 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] KI/Import: Später aus ki-import-anbindung-3a52 – Ratenbegrenzung pro Konto für KI-Aufrufe; members.NamesIn ohne Volllesen aller Mitglieder; Unicode-Normalisierung (NFC) der Namen beim Ersetzen (bräuchte x/text oder eigene Lösung); XLSX-Leser und CLI für den Import; eigenes Recht „KI nutzen“ erwägen; HelpLink-Klickfläche < 48 px (gemeinsame Komponente)
 - [x] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
 - [x] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4) (job import-xlsx-cli-8880)
-- [ ] Import-Assistent Teil c (#27): vorhandene Mitglieder aktualisieren statt überspringen; Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten
+- [~] Import-Assistent Teil c (#27): vorhandene Mitglieder aktualisieren statt überspringen; Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten (job import-aktualisieren-e179)
 - [x] DSGVO: **Entscheidung Maintainer** – Sperre gegen Wiederanlage auf Antrag gelöschter Personen beim Import (z. B. Hash aus Name+Eintritt mit Frist; ist selbst eine Verarbeitung personenbezogener Daten, Art. 17 Abs. 3/Art. 6 abwägen) (aus import-assistent-66f4) – erledigt durch Entscheidung 2026-11-09: keine Sperre, Entscheidung beim Import
 - [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
 - [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
 - [x] Export-Assistent Teil b-ii (#28): Kalender als Datenart, CLI `vos export members|roles` (Reauth wie bei vos heute), eigenes Recht `core.data.export` erwägen; dazu Kleinkram aus export-xlsx-rollen-6066: Rollenliste beim Zählen nicht doppelt lesen, Kommentar zur Duplikat-Abkürzung in `checkColumns` (job export-kalender-cli-f592)
 - [ ] Export-Assistent: Später aus export-kalender-cli-f592 – Zeitraumfilter für Termine, Rollentermine für Konten mit core.roles.read, Oberfläche liest Arten aus /kinds, Moduldaten (Teil c)
-- [ ] Export-Assistent Teil c (#28): Moduldaten über einen SDK-Vertrag (aus export-assistent-26b3)
+- [x] Export-Assistent Teil c (#28): Moduldaten über einen SDK-Vertrag (aus export-assistent-26b3) (job export-moduldaten-09b1)
+- [ ] Export-Assistent Teil c-ii (#28): Imkerei-Art hives (Völkerliste, Recht imkerei.staende.lesen, notes personenbezogen), Assistent in der Oberfläche mit Modularten und Hinweis bei personenbezogenen Spalten, browsercheck; danach Bestandsbuch als zweite Art; aus export-moduldaten-09b1: Circuit-Breaker für Modulaufrufe des Kerns (/vos/*) als eigenes Thema, Fehler von SetWriteDeadline loggen, eigenes Admin-Recht für vereinsweite Modulexporte
 - [ ] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29)
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)
 
