@@ -53,6 +53,9 @@ type Handler struct {
 	// Directory is the cached member directory (*directory.Directory);
 	// erase drops it so no erased name stays in memory. nil: none.
 	Directory interface{ Invalidate() }
+	// Roles is the cached role directory (*roles.Directory); an erasure
+	// drops it, so a stale list brings nobody back into a role group.
+	Roles interface{ Invalidate() }
 }
 
 // moduleID is the id of the manifest.
@@ -250,6 +253,9 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 		h.Hub.Forget()
 		if h.Directory != nil {
 			h.Directory.Invalidate()
+		}
+		if h.Roles != nil {
+			h.Roles.Invalidate()
 		}
 		for _, m := range er.Messages {
 			h.Hub.Publish(events.MessageDeleted, m, er.Recipients[m.ConversationID])

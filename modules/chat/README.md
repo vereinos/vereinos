@@ -2,7 +2,9 @@
 
 Kurz Bescheid sagen im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in Gruppen zwischen Konten des Vereins. Grundlage ist das [Konzept](../../docs/konzept-chat.md), der Datenschutz steht im [Verarbeitungsverzeichnis](../../docs/datenschutz/chat.md).
 
-**Stand: Teil 3c.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, Dateien an Nachrichten (bis zu 10 je Nachricht, Bilder mit Vorschau), Benachrichtigungen über den Kern ohne Nachrichtentext und Stummschalten je Gespräch (siehe [Benachrichtigungen](#benachrichtigungen)), **die Summe der ungelesenen Nachrichten als Abzeichen in der oberen Leiste** (siehe [Zähler in der Leiste](#zähler-in-der-leiste)), **die Suche in den eigenen Gesprächen mit Sprung zur Nachricht** (siehe [Suche](#suche)), die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b; Gruppen aus Rollen später.
+**Stand: Teil 3d-i.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, Dateien an Nachrichten (bis zu 10 je Nachricht, Bilder mit Vorschau), Benachrichtigungen über den Kern ohne Nachrichtentext und Stummschalten je Gespräch (siehe [Benachrichtigungen](#benachrichtigungen)), **die Summe der ungelesenen Nachrichten als Abzeichen in der oberen Leiste** (siehe [Zähler in der Leiste](#zähler-in-der-leiste)), **die Suche in den eigenen Gesprächen mit Sprung zur Nachricht** (siehe [Suche](#suche)), **Gruppen aus Rollen des Kerns und der Abgleich bei Austritt und Sperre** (Server, siehe [Rollengruppen und Abgleich](#rollengruppen-und-abgleich); die Oberfläche dazu folgt mit Teil 3d-ii), die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b.
+
+> **Nach dem Update auf 2026.11.2:** Für Rollengruppen braucht das Modul die Berechtigung `core.roles.read` („Rollen und ihre Vergabe sehen“); sie gilt erst nach Entfernen und neu Installieren. Bis dahin lehnt der Kern das Rollenverzeichnis ab (`403`): Rollengruppen lassen sich nicht anlegen (`503 roles_unavailable`), alles andere läuft unverändert, auch der Abgleich bei Austritt und Sperre.
 
 > **Nach dem Update auf 2026.10.4:** Entfernen und neu installieren, dabei „Zähler der oberen Leiste melden“ bestätigen. Das Modul braucht dafür die Berechtigung `core.counters.write` und meldet den Schlüssel `chat` an (`provides.counters`). Bis dahin lehnt der Kern die Meldungen ab (`403`); der Chat pausiert das Melden dann jeweils eine Stunde und meldet das einmal im Log, sonst läuft er unverändert. Die Leiste zeigt den Knopf „Chat“ erst nach der neuen Registrierung.
 
@@ -21,6 +23,8 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 | `internal/login` | Anmeldung (OIDC Code-Flow mit PKCE), Sitzungen, Abmelden; Prüfung der ID-Tokens, JWKS-Cache, Issuer aus dem Discovery-Dokument und Code-Flow kommen aus [`sdk/vosauth`](../../sdk/vosauth) |
 | `internal/subject` | Regel für das Subject eines Kontos (1–255 druckbare ASCII-Zeichen) |
 | `internal/directory` | Mitgliederverzeichnis des Kerns (Anzeigenamen), nur im Arbeitsspeicher |
+| `internal/roles` | Rollenverzeichnis des Kerns (Rollen und ihre aktiven Inhaber), nur im Arbeitsspeicher |
+| `internal/reconcile` | Abgleich der Gruppen mit Mitglieder- und Rollenverzeichnis |
 | `internal/webui` | eingebettete Oberfläche aus `static/` (Build von `web/chat`) |
 | `internal/store` | SQLite mit Migrationen (`migrations/NNNN_*.sql`) |
 | `internal/files` | Ablage der Dateien im Volume, Typprüfung, Auslieferung, Aufräumen |
@@ -35,7 +39,7 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 ## Bauen
 
 ```sh
-docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.11.1 .
+docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.11.2 .
 ```
 
 Build-Kontext ist die Wurzel des Repositorys; `Dockerfile.dockerignore` lässt nur durch, was der Bau braucht (`go.mod`, `go.sum`, `modules/chat`, die Workspace-Dateien unter `web/`, `web/*/package.json`, `web/ui/src`, `web/chat`, ohne `node_modules` und Tests). Zwei Bau-Stufen, beide per Digest gepinnt: `node:22-alpine` installiert mit Corepack und `pnpm install --frozen-lockfile --filter @vereinos/chat...` nur, was die Oberfläche braucht, und baut sie; `golang:1.27` übersetzt das Programm mit der eingebetteten Oberfläche. Das Image ist `scratch` mit einem statischen Programm (etwa 5,5 MB), läuft als `65532:65532` und hat `GOMEMLIMIT=64MiB`. `/data` gehört 65532; ein neues Volume übernimmt das.
@@ -128,12 +132,14 @@ JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufru
 | --- | --- |
 | `GET /me` | `{"subject":"…","name":"…","core_url":"…","files":{"max_bytes":…,"chunk_bytes":…}}`: `name` aus dem Mitgliederverzeichnis, `null` ohne Treffer; `core_url` ist `VOS_OIDC_ISSUER` (für die obere Leiste); `files` die größte Datei und die Stückgröße der Uploads |
 | `GET /people` | `{"people":[{"subject","name"}]}`: alle aktiven Konten des Vereins mit Anzeigenamen, sortiert nach Kennung; `503 {"error":"directory_unavailable"}`, wenn das Verzeichnis nicht verfügbar ist |
-| `GET /conversations` | `{"conversations":[…]}`: je Gespräch `id`, `kind` (`direct`, `group`), `name`, `description`, `members` (`subject`, `role`), `last_message` (`id`, `created_at`) oder `null`, `last_read_message_id`, `unread`, `muted` |
+| `GET /conversations` | `{"conversations":[…]}`: je Gespräch `id`, `kind` (`direct`, `group`), `name`, `description`, `members` (`subject`, `role`), `last_message` (`id`, `created_at`) oder `null`, `last_read_message_id`, `unread`, `muted`, `role` (Kennung der Rolle einer Rollengruppe, sonst `null`; steht auch in Antworten und Ereignissen mit einem Gespräch) |
+| `GET /roles` | `{"roles":[{"id","name","conversation"}]}`: die Rollen der angemeldeten Person (ohne `admin`), sortiert nach `id`; `conversation` die schon an die Rolle gebundene Gruppe, sonst `null`. `503 roles_unavailable` ohne Rollenverzeichnis |
 | `POST /conversations/direct {subject}` | Gespräch zu zweit: `201` neu, `200` vorhanden (höchstens eines je Paar; wer es verlassen hatte, ist wieder drin). Wen man hinzufügen darf, siehe unten (sonst `400 unknown_subject`), nicht sich selbst (`400 self`) |
 | `POST /conversations/groups {name, description?, members?}` | Gruppe, `name` 1–80 Zeichen, `description` bis 500, `members` bis 1000 Kennungen; wer anlegt, ist Leitung. `201` |
-| `PATCH /conversations/{id} {name?, description?}` | nur Leitung |
-| `POST /conversations/{id}/members {subject}` | nur Leitung; neue Mitglieder sehen den ganzen Verlauf |
-| `DELETE /conversations/{id}/members/{subject}` | Leitung entfernt, jede Person kann sich selbst entfernen (Verlassen). Geht die letzte Leitung, wird das am längsten anwesende Mitglied Leitung; ohne Mitglieder verschwindet das Gespräch. `204` |
+| `POST /conversations/groups {name, description?, role}` | Rollengruppe (ohne `members`, sonst `400 members_with_role`): Mitglieder sind alle aktiven Inhaber der Rolle, ohne Obergrenze; wer anlegt, muss die Rolle haben (`403 not_in_role`) und ist Leitung. Unbekannte oder falsch geformte Rolle `400 invalid_role`; schon gebunden `409 {"error":"role_taken","conversation":<id>}` (die Kennung nur für Mitglieder dieser Gruppe); Rollenverzeichnis nicht verfügbar `503 roles_unavailable`. `201` |
+| `PATCH /conversations/{id} {name?, description?}` | nur Leitung, auch in Rollengruppen |
+| `POST /conversations/{id}/members {subject}` | nur Leitung; neue Mitglieder sehen den ganzen Verlauf. In Rollengruppen `409 role_bound` |
+| `DELETE /conversations/{id}/members/{subject}` | Leitung entfernt, jede Person kann sich selbst entfernen (Verlassen). Geht die letzte Leitung, wird das am längsten anwesende Mitglied Leitung; ohne Mitglieder verschwindet das Gespräch. `204`. In Rollengruppen `409 role_bound`, auch beim Verlassen (Stummschalten geht) |
 | `GET /conversations/{id}/messages?before=&after=&limit=` | `{"messages":[…]}`, älteste zuerst. Ohne `before`/`after` die neuesten; `after=0` von Anfang an; `limit` Standard 50, höchstens 200 |
 | `POST /conversations/{id}/messages {body, reply_to?, attachments?}` | `body` 1–4000 Zeichen, gültiges UTF-8, keine Steuerzeichen außer Zeilenumbruch und Tab, nicht nur Leerraum; mit Anhängen darf er leer sein. `reply_to` aus demselben Gespräch. `attachments`: höchstens 10 Upload-IDs (`400 too_many_attachments`), jede eigen, fertig, nicht gesendet, aus diesem Gespräch und nur einmal (sonst `400 invalid_attachments`). `201` |
 | `PATCH /messages/{id} {body}` | nur eigene, nicht gelöschte (`409 message_deleted`) |
@@ -153,6 +159,17 @@ JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufru
 ### Mitgliederverzeichnis
 
 Mit der Berechtigung `core.members.read` holt der Chat `GET <VOS_CORE_URL>/api/v1/module/members` (Basic Auth mit Client-ID und Secret, siehe [Den Kern erreichen](../../sdk/kern-erreichen.md#mitgliederverzeichnis)): nur bei Bedarf (`/me`, `/people`, Hinzufügen) und höchstens alle 5 Minuten, mit `If-None-Match`; `304` behält die Daten. Eine Kennung, die beim Hinzufügen fehlt, erzwingt höchstens alle 30 Sekunden einen neuen Abruf (das Konto kann ganz neu sein). Gleichzeitige Abrufe werden zusammengefasst, jeder hat 5 Sekunden Zeit und höchstens 4 MiB. Die Namen liegen **nur im Arbeitsspeicher**; ist der letzte erfolgreiche Abruf älter als 15 Minuten, gilt das Verzeichnis als nicht verfügbar und die Namen werden verworfen. `/vos/erase` verwirft die Namen sofort; der nächste Zugriff holt das Verzeichnis einmal neu (ohne `If-None-Match`, auch vor Ablauf der 5 Minuten), danach gilt die Drosselung wie zuvor. Ohne Berechtigung (`403` vom Kern) läuft der Chat wie in Teil 1.
+
+### Rollengruppen und Abgleich
+
+Mit der Berechtigung `core.roles.read` holt der Chat `GET <VOS_CORE_URL>/api/v1/module/roles` ([Den Kern erreichen](../../sdk/kern-erreichen.md#rollenverzeichnis)) wie das Mitgliederverzeichnis: bei Bedarf und höchstens alle 5 Minuten mit `If-None-Match`, eine fehlende Rolle oder Inhaberschaft beim Anlegen erzwingt höchstens alle 30 Sekunden einen neuen Abruf, 5 Sekunden und 4 MiB je Abruf, nach 15 Minuten ohne Erfolg nicht verfügbar. Rollennamen und Inhaber liegen **nur im Arbeitsspeicher**; gespeichert wird nur die Kennung der Rolle an der Gruppe (`conversations.role_id`, Migration `0005`, höchstens eine Gruppe je Rolle). `/vos/erase` verwirft auch die Rollen. Ein dauerhafter Fehler (etwa `403` ohne Berechtigung) steht einmal im Log.
+
+Der **Abgleich** (`internal/reconcile`) läuft 30 Sekunden nach dem Start und dann alle 5 Minuten:
+
+- **Austritt und Sperre:** Eine Kennung, die in einer Gruppe steht, aber im Mitgliederverzeichnis fehlt, verlässt alle Gruppen nach den Regeln des Verlassens (die Leitung geht an das am längsten anwesende Mitglied, leere Gruppen verschwinden mit ihren Nachrichten). Gespräche zu zweit bleiben („Ehemaliges Mitglied“). Taucht die Kennung wieder auf, kommt sie in Rollengruppen zurück, in normale Gruppen nicht.
+- **Rollengruppen:** Mitglieder sind die aktiven Inhaber der Rolle. Neue Inhaber kommen sofort dazu und sehen den ganzen Verlauf (Entscheidung 2026-10-26), wer die Rolle nicht mehr hat, geht. Dazukommen setzt voraus, dass das Mitgliederverzeichnis verfügbar ist und die Kennung enthält, damit eine veraltete Rollenliste niemanden zurückholt, der gelöscht wurde. Löscht der Verein die Rolle, bleibt die Gruppe mit allen Mitgliedern und Nachrichten als normale Gruppe (`role` wird `null`).
+- **Schutz vor Fehlabgleich:** Entfernt wird erst, wenn eine Kennung (bzw. eine Rolle) in zwei erfolgreichen Abrufen fehlte, die mindestens 10 Minuten auseinander liegen, und zwischendurch nicht wieder da war. Ein leeres Mitgliederverzeichnis, eine leere Rollenliste, Fehler, Zeitüberschreitung oder `403` entfernen niemanden. Die Merkliste („fehlt seit Abruf …“) liegt nur im Arbeitsspeicher; nach einem Neustart beginnt sie von vorn.
+- **Folgen** wie bei Änderungen von Hand: `conversation.removed` an wen es betrifft, `conversation.updated` an die übrigen Mitglieder, der Zähler der Leiste wird neu gemeldet. Kein Systemtext im Verlauf. Das Log nennt nur Anzahlen.
 
 Eine Nachricht hat `id`, `conversation_id`, `author` (Kennung, `null` nach einer Löschung der Person), `body`, `reply_to`, `edited_at`, `deleted_at`, `created_at` und `attachments` (je Datei `id`, `name`, `type`, `size`, `image`, `thumbnail` und mit Vorschaubild dessen Größe `thumbnail_width`, `thumbnail_height` in Pixeln; `[]` ohne Dateien). `unread` zählt fremde, nicht gelöschte Nachrichten hinter dem Lesezeiger.
 
@@ -274,7 +291,8 @@ und den Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten (siehe [Supervis
 - Die Oberfläche kann noch keine Gruppen anlegen oder verwalten und eigene Nachrichten nicht bearbeiten oder löschen (die API kann es; Teil 2b).
 - Jedes angemeldete Konto sieht die Namen aller aktiven Konten (`/people`); das folgt aus „Gespräche zu zweit mit allen Konten“ (Entscheidung 2026-10-26).
 - Ohne `core.members.read` keine Namen und Gespräche zu zweit nur mit Konten, die sich schon einmal am Chat angemeldet haben.
-- Wer im Kern austritt, bleibt bis zum Abgleich (Teil 3) in seinen Gruppen eingetragen, kommt aber nach höchstens einer Stunde nicht mehr hinein.
+- Wer im Kern austritt oder gesperrt wird, kommt nach höchstens einer Stunde nicht mehr hinein (Sitzung); aus den Mitgliederlisten der Gruppen räumt ihn der Abgleich nach 10 bis etwa 20 Minuten.
+- Rollengruppen: eine Rolle je Gruppe, keine Ausnahmen („Trainer ohne Person X“), kein Verlassen; der Kern meldet Änderungen nicht von selbst, der Chat fragt alle 5 Minuten. Die Oberfläche dazu kommt mit Teil 3d-ii.
 - Keine Ende-zu-Ende-Verschlüsselung (siehe Konzept), auch keine Verschlüsselung der Dateien im Ruhezustand.
 - Benachrichtigungen: kein Stummschalten auf Zeit, keine Hinweise bei Erwähnungen mit @, keine E-Mail-Hinweise; die Ungelesen-Summe in der oberen Leiste kommt mit Teil 3b-ii. Ein offener, sichtbarer Tab gilt als anwesend, auch wenn niemand davor sitzt.
 - Fotos behalten ihre EXIF-Daten (Ort, Gerät); der Server verkleinert nichts und sucht nicht nach Viren. Keine Vorschau vor dem Senden, kein Drag & Drop oder Einfügen, keine Galerie.

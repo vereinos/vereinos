@@ -53,6 +53,7 @@ func (f *fakeDirectory) calls() int {
 type env struct {
 	t     *testing.T
 	dir   *fakeDirectory
+	roles *fakeDirectory
 	core  *fakecore.Core
 	st    *store.Store
 	hub   *events.Hub
@@ -63,7 +64,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, core: fakecore.New(t, "https://verein.example", "chat", "secret"), dir: &fakeDirectory{}}
+	e := &env{t: t, core: fakecore.New(t, "https://verein.example", "chat", "secret"), dir: &fakeDirectory{}, roles: &fakeDirectory{}}
 	e.db = filepath.Join(t.TempDir(), store.FileName)
 	st, err := store.Open(context.Background(), e.db)
 	if err != nil {
@@ -79,7 +80,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e.files = dir
-	h := &Handler{Store: st, Hub: e.hub, Now: now, RetentionDays: 365, Files: dir, Directory: e.dir, ModuleID: "chat"}
+	h := &Handler{Store: st, Hub: e.hub, Now: now, RetentionDays: 365, Files: dir, Directory: e.dir, Roles: e.roles, ModuleID: "chat"}
 	h.Keys, h.Issuer = keysOf(e.core, now)
 	mux := http.NewServeMux()
 	h.Register(mux)
@@ -222,13 +223,14 @@ func TestCallTokenRequired(t *testing.T) {
 	for id, want := range map[string][]string{
 		"messages": {"internal", "core"}, "members": {"internal", "core"}, "attachments": {"internal"}, "directory": {"internal"},
 		"attachments.unsent": {}, "accounts": {}, "presence": {}, "sessions": {}, "messages.search": {"internal"},
+		"conversations.role": {"internal"}, "roles": {"internal"},
 	} {
 		if r := byID[id]; !slices.Equal(r.RecipientCategories, want) || r.ThirdCountryTransfers == nil || len(r.ThirdCountryTransfers) != 0 {
 			t.Errorf("record %s: categories %v, transfers %v", id, r.RecipientCategories, r.ThirdCountryTransfers)
 		}
 	}
 	for id, storage := range map[string]string{"attachments": "attachments", "attachments.unsent": "attachments", "accounts": "accounts",
-		"directory": "memory", "presence": "memory", "sessions": "sessions"} {
+		"directory": "memory", "presence": "memory", "sessions": "sessions", "conversations.role": "conversations", "roles": "memory"} {
 		if r, ok := byID[id]; !ok || r.Storage != storage || r.Purpose.De == "" || r.LegalBasis.En == "" {
 			t.Errorf("record %s: %+v", id, r)
 		}
@@ -360,8 +362,8 @@ func TestExportAndErase(t *testing.T) {
 	if first.status != 200 {
 		t.Fatalf("erase: %d %s", first.status, first.body)
 	}
-	if n := e.dir.calls(); n != 1 {
-		t.Fatalf("directory invalidated %d times, want 1", n)
+	if n, r := e.dir.calls(), e.roles.calls(); n != 1 || r != 1 {
+		t.Fatalf("directory invalidated %d times, roles %d times, want 1", n, r)
 	}
 	var files []byte
 	for _, f := range []string{e.db, e.db + "-wal"} {

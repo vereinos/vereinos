@@ -1,7 +1,7 @@
 // Package fakecore is a stand-in for the VereinOS core in tests: an
 // httptest server with its own ES256 keys (sdk/vosauth/vosauthtest) that
 // serves the JWKS, the discovery document, the token endpoint, the member
-// directory, the notification and the counter endpoint, and signs ID and
+// and the role directory, the notification and the counter endpoint, and signs ID and
 // call tokens like the core does.
 // Only tests import it; sdk/vosauth/vosauthtest/guard_test.go keeps it
 // out of every program.
@@ -49,6 +49,11 @@ type Core struct {
 	membersFetches int
 	membersDelay   time.Duration
 	ifNoneMatch    []string // If-None-Match of each directory request
+
+	roles        []Role // the role directory, nil: 403 (no permission)
+	rolesStatus  int    // if set, the role directory answers with this status
+	rolesFetches int
+	rolesDelay   time.Duration
 
 	notifications []Notification // every call to the notification endpoint
 	notifyStatus  []int          // statuses for the next calls, then 202
@@ -120,6 +125,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	})
 	mux.HandleFunc("POST /oidc/token", c.token)
 	mux.HandleFunc("GET /api/v1/module/members", c.membersHandler)
+	mux.HandleFunc("GET /api/v1/module/roles", c.rolesHandler)
 	mux.HandleFunc("POST /api/v1/module/notifications", c.notify)
 	mux.HandleFunc("POST /api/v1/module/counters", c.counterReport)
 	c.Server = httptest.NewServer(mux)
@@ -294,6 +300,97 @@ func (c *Core) membersHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, err := json.Marshal(map[string]any{"members": members})
+	if err != nil {
+		panic(err)
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + b64.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
+}
+
+// Role is one entry of the role directory.
+type Role struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Members []string `json:"members"`
+}
+
+// SetRoles sets the role directory; with no roles it answers an empty
+// list. RemoveRoles makes it answer 403 again, like a core where the
+// module lacks core.roles.read (the start state).
+func (c *Core) SetRoles(roles ...Role) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]Role, 0, len(roles))
+	for _, r := range roles {
+		if r.Members == nil {
+			r.Members = []string{}
+		}
+		out = append(out, r)
+	}
+	c.roles = out
+}
+
+// RemoveRoles makes the role directory answer 403.
+func (c *Core) RemoveRoles() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.roles = nil
+}
+
+// SetRolesStatus makes the role directory answer status (0: normal).
+func (c *Core) SetRolesStatus(status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rolesStatus = status
+}
+
+// SetRolesDelay delays every answer of the role directory.
+func (c *Core) SetRolesDelay(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rolesDelay = d
+}
+
+// RolesFetches counts the requests to the role directory.
+func (c *Core) RolesFetches() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.rolesFetches
+}
+
+func (c *Core) rolesHandler(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	c.rolesFetches++
+	roles, status, delay := c.roles, c.rolesStatus, c.rolesDelay
+	c.mu.Unlock()
+	select {
+	case <-time.After(delay):
+	case <-r.Context().Done():
+		return
+	}
+	id, secret, ok := r.BasicAuth()
+	if !ok || id != c.ModuleID || secret != c.Secret {
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	if status != 0 {
+		writeJSON(w, status, map[string]string{"error": "server_error"})
+		return
+	}
+	if roles == nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+		return
+	}
+	body, err := json.Marshal(map[string]any{"roles": roles})
 	if err != nil {
 		panic(err)
 	}

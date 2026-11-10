@@ -40,7 +40,10 @@ type Conversation struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	CreatedAt   time.Time `json:"created_at"`
-	Members     []Member  `json:"members"`
+	// Role is the ID of the core role whose holders are the members of
+	// this group; nil for a normal group or a direct conversation.
+	Role    *string  `json:"role"`
+	Members []Member `json:"members"`
 }
 
 // Subjects returns the subjects of the members.
@@ -146,8 +149,9 @@ func accountExists(ctx context.Context, q querier, subject string) (bool, error)
 func loadConversation(ctx context.Context, q querier, id int64) (Conversation, error) {
 	var c Conversation
 	var created string
-	err := q.QueryRowContext(ctx, `SELECT id, kind, name, description, created_at FROM conversations WHERE id = ?`, id).
-		Scan(&c.ID, &c.Kind, &c.Name, &c.Description, &created)
+	var role sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT id, kind, name, description, created_at, role_id FROM conversations WHERE id = ?`, id).
+		Scan(&c.ID, &c.Kind, &c.Name, &c.Description, &created, &role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Conversation{}, ErrNotFound
 	}
@@ -157,6 +161,7 @@ func loadConversation(ctx context.Context, q querier, id int64) (Conversation, e
 	if c.CreatedAt, err = ParseTime(created); err != nil {
 		return Conversation{}, fmt.Errorf("store: conversation: %w", err)
 	}
+	c.Role = nullString(role)
 	rows, err := q.QueryContext(ctx, `SELECT subject, role FROM members WHERE conversation_id = ? ORDER BY joined_at, rowid`, id)
 	if err != nil {
 		return Conversation{}, fmt.Errorf("store: members: %w", err)
@@ -324,12 +329,16 @@ func mayLead(ctx context.Context, q querier, id int64, actor string) error {
 	return nil
 }
 
-// AddMember adds subject to group id; only a lead may. added is false if
+// AddMember adds subject to group id; only a lead may, and not in a role
+// group (ErrRoleBound). added is false if
 // subject was a member already; mode decides about a subject without
 // account.
 func (s *Store) AddMember(ctx context.Context, actor string, id int64, subject string, now time.Time, mode Accounts) (c Conversation, added bool, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if err := mayLead(ctx, tx, id, actor); err != nil {
+			return err
+		}
+		if err := notRoleBound(ctx, tx, id); err != nil {
 			return err
 		}
 		if err := ensureAccount(ctx, tx, subject, mode, now); err != nil {
@@ -356,7 +365,8 @@ type Removal struct {
 }
 
 // RemoveMember removes subject from conversation id: a lead may remove
-// anyone from a group, everyone may leave.
+// anyone from a group, everyone may leave; not in a role group, whose
+// members follow the role (ErrRoleBound).
 func (s *Store) RemoveMember(ctx context.Context, actor string, id int64, subject string) (Removal, error) {
 	var out Removal
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -366,6 +376,9 @@ func (s *Store) RemoveMember(ctx context.Context, actor string, id int64, subjec
 			}
 		}
 		if _, _, err := membership(ctx, tx, id, subject); err != nil {
+			return err
+		}
+		if err := notRoleBound(ctx, tx, id); err != nil {
 			return err
 		}
 		before, err := recipients(ctx, tx, id)
@@ -393,7 +406,7 @@ func (s *Store) Conversations(ctx context.Context, subject string) ([]Summary, e
 		return nil, fmt.Errorf("store: conversations: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.name, c.description, c.created_at, me.last_read_message_id, me.muted,
+	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.name, c.description, c.created_at, c.role_id, me.last_read_message_id, me.muted,
 			lm.id, lm.created_at,
 			(SELECT COUNT(*) FROM messages u WHERE u.conversation_id = c.id AND u.id > me.last_read_message_id
 				AND u.deleted_at IS NULL AND u.author_subject IS NOT me.subject)
@@ -412,10 +425,11 @@ func (s *Store) Conversations(ctx context.Context, subject string) ([]Summary, e
 		var sm Summary
 		var created string
 		var lastID sql.NullInt64
-		var lastAt sql.NullString
-		if err := rows.Scan(&sm.ID, &sm.Kind, &sm.Name, &sm.Description, &created, &sm.LastReadMessageID, &sm.Muted, &lastID, &lastAt, &sm.Unread); err != nil {
+		var lastAt, role sql.NullString
+		if err := rows.Scan(&sm.ID, &sm.Kind, &sm.Name, &sm.Description, &created, &role, &sm.LastReadMessageID, &sm.Muted, &lastID, &lastAt, &sm.Unread); err != nil {
 			return nil, fmt.Errorf("store: conversations: %w", err)
 		}
+		sm.Role = nullString(role)
 		if sm.CreatedAt, err = ParseTime(created); err != nil {
 			return nil, fmt.Errorf("store: conversations: %w", err)
 		}

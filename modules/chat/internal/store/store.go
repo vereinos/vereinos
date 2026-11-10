@@ -7,7 +7,7 @@
 // milliseconds, so they compare as text), and an applied migration is
 // never edited (Open fails with ErrMigrationChanged). 0002 adds files,
 // 0003 muting and the time of the last notification, 0004 the search
-// index (search.go); role binding comes later as a further migration.
+// index (search.go), 0005 the binding of a group to a role (roles.go).
 //
 // Writes go through a single connection, so writers queue in Go instead
 // of meeting SQLITE_BUSY; reads use a small pool of their own (WAL).
