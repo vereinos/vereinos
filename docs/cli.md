@@ -65,8 +65,8 @@ Im [Web-Terminal](supervisor.md#terminal) liegt `/usr/bin/vos-supervisor` als Sy
 
 | Befehl | Wirkung |
 | --- | --- |
-| `vos-supervisor list [--json]` | die Module mit Version und Zustand (`GET /api/v1/modules`); läuft der Kern ohne Supervisor oder erreicht ihn nicht, steht ein Hinweis auf stderr |
-| `vos-supervisor status <id> [--json]` | ein Modul: Name, Version, Zustand, installiert seit, URL, Anmeldung, Störung, Speicher und CPU; ein unbekanntes Modul ergibt Exit-Code 1 |
+| `vos-supervisor list [--json]` | die Module mit Version und Zustand (`GET /api/v1/modules`); läuft der Kern ohne Supervisor oder erreicht ihn nicht (`supervisor: off\|unavailable`), steht ein Hinweis auf stderr; ist kein Modul installiert, steht nach der Kopfzeile „no modules installed.“ auf stderr (nicht mit `--json`) |
+| `vos-supervisor status <id> [--json]` | ein Modul: Name, Version, Zustand, installiert seit, URL, Anmeldung, Störung, Speicher und CPU; ein unbekanntes Modul ergibt Exit-Code 1; läuft der Kern ohne Supervisor oder erreicht ihn nicht (`supervisor: off\|unavailable`), steht wie bei `list` ein Hinweis auf stderr |
 | `vos-supervisor backup list [<id>] [--json]` | die Modul-Backups, neueste zuerst, mit Datei, Größe und Zeit in UTC (`GET /api/v1/modules/backups`) |
 | `vos-supervisor start <id>` | ein angehaltenes Modul starten |
 | `vos-supervisor stop <id>` | ein Modul bis `start` anhalten |
