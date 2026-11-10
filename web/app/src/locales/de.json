@@ -1168,7 +1168,8 @@
       "stop": "Beenden",
       "reconnect": "Neu verbinden",
       "toAdmin": "Zur Verwaltung",
-      "unavailable": "Auf diesem Server ist das Terminal nicht eingerichtet. Wer den Server betreut, kann es mit vos-supervisor einschalten.",
+      "unavailable": "Der Dienst für das Terminal läuft auf diesem Server nicht. Die Person, die den Server betreut, kann ihn einschalten.",
+      "openLink": "Diesen Link in einem neuen Tab öffnen?\n\n{{url}}",
       "alreadyOpen": "Du hast schon ein Terminal offen, vielleicht in einem anderen Tab oder auf einem anderen Gerät. Schließ es dort und verbinde dann neu.",
       "error": "Das Terminal konnte nicht starten, oder die Verbindung ist abgebrochen. Prüf die Verbindung und versuche es erneut.",
       "end": {

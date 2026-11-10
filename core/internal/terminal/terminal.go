@@ -346,10 +346,12 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveCheck answers GET /api/v1/terminal/check with 204 if a start could
-// succeed now. It has no effect and never calls the supervisor. The fresh
-// confirmation comes last, so the browser asks for one only when a start
-// is possible at all; without the right it tells nothing about the
-// supervisor.
+// succeed now. It has no effect and never calls the supervisor. Order:
+// 401 unauthenticated, 403 forbidden, 503 supervisor_off, 503
+// terminal_unavailable (shutting down), 409 terminal_open, 403
+// reauth_required, 204. The fresh confirmation comes last, so the browser
+// asks for one only when a start is possible at all; without the right it
+// tells nothing about the supervisor.
 func (m *Manager) serveCheck(w http.ResponseWriter, r *http.Request) {
 	sess, p, ok := m.principal(w, r)
 	if !ok {

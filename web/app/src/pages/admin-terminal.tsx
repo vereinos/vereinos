@@ -260,6 +260,7 @@ export function AdminTerminalPage() {
             describedBy={keysHint}
             inputLabel={t('admin.terminal.inputLabel')}
             tooMuchOutput={t('admin.terminal.tooMuchOutput')}
+            linkQuestion={(url) => t('admin.terminal.openLink', { url })}
             screenReader={screenReader}
             disabled={!live}
             onInput={(data) => {

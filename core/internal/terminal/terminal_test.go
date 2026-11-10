@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -957,7 +958,32 @@ func TestNoGoroutinesAfterWait(t *testing.T) {
 			if n := e.m.pumping.Load(); n != 0 {
 				t.Fatalf("%d goroutines of pump after Wait", n)
 			}
+			// pumping is kept by goPump itself, so it misses a goroutine
+			// started some other way; the stacks of all goroutines do not.
+			if left := sessionGoroutines(time.Second); left != "" {
+				t.Fatalf("goroutines of the session after Wait:\n%s", left)
+			}
 		})
+	}
+}
+
+// sessionGoroutines waits up to d for every goroutine with a frame in a
+// method of session to end and returns the stacks of those still left.
+func sessionGoroutines(d time.Duration) string {
+	deadline := time.Now().Add(d)
+	for {
+		buf := make([]byte, 1<<20)
+		buf = buf[:runtime.Stack(buf, true)]
+		var left []string
+		for g := range strings.SplitSeq(string(buf), "\n\n") {
+			if strings.Contains(g, "terminal.(*session).") {
+				left = append(left, g)
+			}
+		}
+		if len(left) == 0 || time.Now().After(deadline) {
+			return strings.Join(left, "\n\n")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

@@ -1168,7 +1168,8 @@
       "stop": "End",
       "reconnect": "Reconnect",
       "toAdmin": "To the administration",
-      "unavailable": "The terminal is not set up on this server. Whoever runs the server can switch it on with vos-supervisor.",
+      "unavailable": "The service for the terminal is not running on this server. The person who looks after the server can switch it on.",
+      "openLink": "Open this link in a new tab?\n\n{{url}}",
       "alreadyOpen": "You already have a terminal open, perhaps in another tab or on another device. Close it there, then reconnect.",
       "error": "The terminal could not start, or the connection broke off. Check the connection and try again.",
       "end": {

@@ -3,6 +3,7 @@ import './terminal.css';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { createLeaveHandler, type LeaveDirection } from './keys';
+import { createLinkHandler } from './links';
 import { debounce, fitSize, measureCell, type Size } from './size';
 import { installStyleShim } from './styles';
 import { themeFromTokens, watchTheme } from './theme';
@@ -27,6 +28,8 @@ export interface TerminalViewProps {
   inputLabel: string;
   /** What xterm announces in screen reader mode when output is too long to read. */
   tooMuchOutput: string;
+  /** The question asked before a link from the output opens, for its URL. */
+  linkQuestion: (url: string) => string;
   screenReader: boolean;
   /** No input any more, after the end; the output stays readable. */
   disabled: boolean;
@@ -47,6 +50,7 @@ export function TerminalView({
   describedBy,
   inputLabel,
   tooMuchOutput,
+  linkQuestion,
   screenReader,
   disabled,
   onInput,
@@ -58,8 +62,8 @@ export function TerminalView({
   // Output written before xterm is open: the handle exists a moment earlier.
   const early = useRef<Uint8Array[]>([]);
   // The callbacks change with every render; xterm keeps the first ones.
-  const handlers = useRef({ onInput, onResize, onLeave });
-  handlers.current = { onInput, onResize, onLeave };
+  const handlers = useRef({ onInput, onResize, onLeave, linkQuestion });
+  handlers.current = { onInput, onResize, onLeave, linkQuestion };
 
   // Static and shared by every terminal; set before the textarea exists.
   Terminal.strings.promptLabel = inputLabel;
@@ -74,6 +78,7 @@ export function TerminalView({
       fontSize: FONT_SIZE,
       theme: themeFromTokens(),
       scrollback: 5000,
+      linkHandler: createLinkHandler((url) => window.confirm(handlers.current.linkQuestion(url))),
     });
     t.attachCustomKeyEventHandler(createLeaveHandler((d) => handlers.current.onLeave(d)));
     const data = t.onData((d) => handlers.current.onInput(d));

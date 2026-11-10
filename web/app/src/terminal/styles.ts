@@ -52,6 +52,12 @@ export function installStyleShim(scope: Element): () => void {
     return el;
   } as Document['createElement'];
 
+  // The patch is global for as long as the terminal is open, but it is safe:
+  // only <style> elements from the patched createElement that go into scope
+  // are diverted, every other appendChild calls the original unchanged.
+  // Each shim restores what it found, which is right as long as shims do not
+  // overlap; the page shows at most one terminal (one per account, and the
+  // old TerminalView unmounts before a reconnect mounts the next).
   win.Node.prototype.appendChild = function <T extends Node>(this: Node, node: T): T {
     if (created.has(node) && scope.contains(this)) {
       adopt(node);
