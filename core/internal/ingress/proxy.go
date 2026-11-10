@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -26,12 +27,23 @@ const (
 	MaxBody               = 10 << 20
 	DialTimeout           = 2 * time.Second
 	ResponseHeaderTimeout = 15 * time.Second
-	// TotalTimeout matches the WriteTimeout of the core's server: after it
-	// the answer could not reach the browser anyway.
-	TotalTimeout   = 30 * time.Second
-	idleTimeout    = 90 * time.Second
-	maxIdlePerHost = 8
-	retryAfter     = "30"
+	// IdleTimeout ends a request when no byte flows for so long, neither
+	// body from the browser nor answer from the module; MaxDuration ends
+	// it in any case (10 MiB need about 140 kbit/s).
+	IdleTimeout = 30 * time.Second
+	MaxDuration = 10 * time.Minute
+	// From the response headers on, answers with Content-Type
+	// text/event-stream have these limits instead.
+	StreamIdleTimeout = 60 * time.Second
+	StreamMaxDuration = 30 * time.Minute
+	// Open event streams, per module and in all.
+	MaxStreamsPerModule = 256
+	MaxStreams          = 1024
+
+	idleConnTimeout  = 90 * time.Second
+	maxIdlePerHost   = 8
+	retryAfter       = "30"
+	streamRetryAfter = "5"
 )
 
 // defaultCSP applies to module answers without a CSP of their own. Scripts
@@ -59,7 +71,12 @@ type Options struct {
 
 	DialTimeout           time.Duration
 	ResponseHeaderTimeout time.Duration
-	TotalTimeout          time.Duration
+	IdleTimeout           time.Duration
+	MaxDuration           time.Duration
+	StreamIdleTimeout     time.Duration
+	StreamMaxDuration     time.Duration
+	MaxStreamsPerModule   int
+	MaxStreams            int
 }
 
 // Proxy serves the surfaces of the modules, each under its own subdomain
@@ -73,9 +90,11 @@ type Proxy struct {
 	port        string
 	defaultPort string
 	scheme      string
-	total       time.Duration
+	normal      limits
+	stream      limits
 	dial        time.Duration
 	header      time.Duration
+	streams     *streamCount
 	// home is the start page of the core, the way back on error pages.
 	home    string
 	now     func() time.Time
@@ -99,6 +118,15 @@ type module struct {
 	tr       *http.Transport
 	br       *breaker
 	log      *slog.Logger
+	// stream holds the limits of event streams; streamCount and streams
+	// count them in all and for this module.
+	stream      limits
+	streamCount *streamCount
+	streams     atomic.Int64
+
+	mu      sync.Mutex
+	active  map[*watch]struct{}
+	retired bool
 }
 
 // New builds the proxy for mods (see Load).
@@ -115,9 +143,12 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 	if now == nil {
 		now = time.Now
 	}
-	p := &Proxy{port: core.port, defaultPort: core.defaultPort, scheme: core.scheme, total: orDefault(opts.TotalTimeout, TotalTimeout),
-		dial: orDefault(opts.DialTimeout, DialTimeout), header: orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout),
-		home: core.home, now: now, log: logger}
+	p := &Proxy{port: core.port, defaultPort: core.defaultPort, scheme: core.scheme,
+		normal: limits{idle: orDefault(opts.IdleTimeout, IdleTimeout), max: orDefault(opts.MaxDuration, MaxDuration)},
+		stream: limits{idle: orDefault(opts.StreamIdleTimeout, StreamIdleTimeout), max: orDefault(opts.StreamMaxDuration, StreamMaxDuration)},
+		dial:   orDefault(opts.DialTimeout, DialTimeout), header: orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout),
+		streams: &streamCount{max: int64(orDefault(opts.MaxStreams, MaxStreams)), perModule: int64(orDefault(opts.MaxStreamsPerModule, MaxStreamsPerModule))},
+		home:    core.home, now: now, log: logger}
 	if !core.ip {
 		p.host = core.host
 	}
@@ -170,6 +201,9 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 			tr:       newTransport(up, p.dial, p.header),
 			br:       &breaker{module: md.ID, now: p.now, log: p.log},
 			log:      p.log,
+			stream:   p.stream,
+
+			streamCount: p.streams,
 		}
 		scheme := p.scheme
 		m.proxy = &httputil.ReverseProxy{
@@ -193,20 +227,22 @@ func (r *Routes) module(label string) *module {
 	return r.byLabel[label]
 }
 
-// Retire closes the idle connections of the modules of r that next does
-// not serve any more; requests still running finish.
+// Retire ends the running requests of the modules of r that next does not
+// serve any more, event streams included, and closes their idle
+// connections.
 func (r *Routes) Retire(next *Routes) {
 	if r == nil {
 		return
 	}
 	for label, m := range r.byLabel {
 		if next.module(label) != m {
+			m.retire()
 			m.tr.CloseIdleConnections()
 		}
 	}
 }
 
-func orDefault(d, def time.Duration) time.Duration {
+func orDefault[T time.Duration | int](d, def T) T {
 	if d > 0 {
 		return d
 	}
@@ -233,7 +269,7 @@ func newTransport(up Upstream, dial, header time.Duration) *http.Transport {
 			return d.DialContext(ctx, network, addr)
 		},
 		ResponseHeaderTimeout:  header,
-		IdleConnTimeout:        idleTimeout,
+		IdleConnTimeout:        idleConnTimeout,
 		MaxIdleConns:           maxIdlePerHost,
 		MaxIdleConnsPerHost:    maxIdlePerHost,
 		MaxResponseHeaderBytes: 64 << 10,
@@ -243,9 +279,13 @@ func newTransport(up Upstream, dial, header time.Duration) *http.Transport {
 	}
 }
 
-// Close closes idle connections to the modules.
+// Close ends all running event streams, refuses new ones and closes idle
+// connections to the modules. vos-core calls it when the server shuts
+// down (RegisterOnShutdown), so Shutdown does not wait for streams.
 func (p *Proxy) Close() {
+	p.streams.closed.Store(true)
 	for _, m := range p.routes().byLabel {
+		m.endStreams()
 		m.tr.CloseIdleConnections()
 	}
 }
@@ -331,16 +371,35 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request, m *module) {
 		writePage(w, r, http.StatusServiceUnavailable, pageOpen, p.home)
 		return
 	}
-	st := &reqState{path: clean, host: strings.ToLower(r.Host), inbound: r.Context(), outcome: outcomeNeutral}
-	defer func() { m.br.done(st.outcome) }()
-	ctx, cancel := context.WithTimeout(r.Context(), p.total)
+	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	wt := newWatch(http.NewResponseController(w), cancel, p.normal)
+	st := &reqState{path: clean, host: strings.ToLower(r.Host), inbound: r.Context(), outcome: outcomeNeutral, watch: wt}
+	// Runs also when the reverse proxy aborts the handler with a panic
+	// (http.ErrAbortHandler) because the copy of the answer failed.
+	defer func() {
+		wt.done()
+		m.untrack(wt)
+		if st.stream {
+			m.closeStream()
+		}
+		if reason, _ := wt.result(); reason != "" && st.status != 0 {
+			// The module had answered; the browser, the line or the
+			// operator ended the request, not the module.
+			st.outcome = outcomeNeutral
+			m.log.Info("ingress: request to a module ended early", "module", m.id, "reason", reason, "status", st.status)
+		}
+		m.br.done(st.outcome)
+	}()
+	if !m.track(wt) {
+		wt.stop(reasonRetired)
+	}
 	out := r.WithContext(context.WithValue(ctx, stateKey{}, st))
 	if r.Body != nil && r.Body != http.NoBody {
-		st.body = &limitedBody{rc: r.Body, left: MaxBody}
+		st.body = &limitedBody{rc: r.Body, left: MaxBody, w: wt}
 		out.Body = st.body
 	}
-	m.proxy.ServeHTTP(w, out)
+	m.proxy.ServeHTTP(&progressWriter{ResponseWriter: w, w: wt}, out)
 }
 
 // cleanPath cleans p like path.Clean, with backslashes read as slashes
@@ -465,13 +524,17 @@ type reqState struct {
 	host    string
 	inbound context.Context
 	body    *limitedBody
+	watch   *watch
 	outcome outcome
+	// status is the status code of the module, 0 before its headers.
+	status int
+	stream bool
 }
 
 func stateOf(ctx context.Context) *reqState {
 	st, _ := ctx.Value(stateKey{}).(*reqState)
 	if st == nil {
-		return &reqState{inbound: context.Background()}
+		return &reqState{inbound: context.Background(), watch: &watch{stopped: true}}
 	}
 	return st
 }
@@ -560,6 +623,14 @@ func (m *module) modifyResponse(resp *http.Response) error {
 	if st.body != nil && st.body.exceeded.Load() {
 		return errTooLarge
 	}
+	if isEventStream(resp.Header.Get("Content-Type")) {
+		if !m.openStream() {
+			return errStreamLimit
+		}
+		st.stream = true
+		st.watch.toStream(m.stream)
+	}
+	st.status = resp.StatusCode
 	switch resp.StatusCode {
 	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		st.outcome = outcomeFailure
@@ -592,12 +663,36 @@ func (m *module) modifyResponse(resp *http.Response) error {
 
 func (m *module) errorHandler(w http.ResponseWriter, r *http.Request, err error) {
 	st := stateOf(r.Context())
+	reason, stall := st.watch.result()
+	if reason != "" {
+		st.watch.grace()
+	}
 	switch {
 	case errors.Is(err, errTooLarge) || (st.body != nil && st.body.exceeded.Load()):
 		st.outcome = outcomeNeutral
 		writePage(w, r, http.StatusRequestEntityTooLarge, pageTooLarge, m.home)
 		return
-	case st.inbound.Err() != nil:
+	case errors.Is(err, errStreamLimit):
+		st.outcome = outcomeNeutral
+		m.log.Warn("ingress: request to a module refused", "module", m.id, "reason", reasonStreamLimit, "status", http.StatusServiceUnavailable)
+		// No page: event streams are opened by scripts (EventSource), which
+		// only look at the status and try again later.
+		w.Header().Set("Retry-After", streamRetryAfter)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	case stall || (reason == "" && st.body != nil && st.body.failed.Load()):
+		// The browser held back the body (slowloris or a broken line).
+		st.outcome = outcomeNeutral
+		m.log.Info("ingress: request to a module ended early", "module", m.id, "reason", reasonIdle, "status", http.StatusRequestTimeout)
+		w.Header().Set("Connection", "close")
+		w.WriteHeader(http.StatusRequestTimeout)
+		return
+	case reason == reasonRetired || reason == reasonShutdown:
+		st.outcome = outcomeNeutral
+		m.log.Info("ingress: request to a module ended early", "module", m.id, "reason", reason, "status", http.StatusBadGateway)
+		writePage(w, r, http.StatusBadGateway, pageUnreachable, m.home)
+		return
+	case reason == "" && st.inbound.Err() != nil:
 		// The browser went away; that says nothing about the module.
 		st.outcome = outcomeNeutral
 		w.WriteHeader(http.StatusBadGateway)
@@ -605,7 +700,7 @@ func (m *module) errorHandler(w http.ResponseWriter, r *http.Request, err error)
 	}
 	st.outcome = outcomeFailure
 	status, page := http.StatusBadGateway, pageUnreachable
-	if isTimeout(err) {
+	if reason != "" || isTimeout(err) {
 		status, page = http.StatusGatewayTimeout, pageTimeout
 	}
 	// Only module and status: err holds the URL with path and query.
@@ -628,16 +723,19 @@ func isTimeout(err error) bool {
 }
 
 var (
-	errTooLarge  = errors.New("ingress: request body too large")
-	errNotSocket = errors.New("ingress: the upstream is not a socket")
+	errTooLarge    = errors.New("ingress: request body too large")
+	errNotSocket   = errors.New("ingress: the upstream is not a socket")
+	errStreamLimit = errors.New("ingress: too many open event streams")
 )
 
-// limitedBody passes at most left bytes of a request body and remembers
-// when the body was longer.
+// limitedBody passes at most left bytes of a request body, remembers when
+// the body was longer or reading it failed, and reports progress to w.
 type limitedBody struct {
 	rc       io.ReadCloser
 	left     int64
+	w        *watch
 	exceeded atomic.Bool
+	failed   atomic.Bool
 }
 
 func (b *limitedBody) Read(p []byte) (int, error) {
@@ -647,7 +745,15 @@ func (b *limitedBody) Read(p []byte) (int, error) {
 	if int64(len(p)) > b.left+1 {
 		p = p[:b.left+1]
 	}
+	b.w.setReading(true)
 	n, err := b.rc.Read(p)
+	b.w.setReading(false)
+	if n > 0 {
+		b.w.touch()
+	}
+	if err != nil && err != io.EOF {
+		b.failed.Store(true)
+	}
 	if int64(n) <= b.left {
 		b.left -= int64(n)
 		return n, err

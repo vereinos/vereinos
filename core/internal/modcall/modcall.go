@@ -23,11 +23,13 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 )
 
-// Limits, the same as for the ingress proxy (docs/ingress.md).
+// Limits; dial and header limits are those of the ingress proxy
+// (docs/ingress.md). Calls of the core have a fixed total limit: their
+// answers are small, unlike the downloads and streams of the browser.
 const (
 	DialTimeout           = ingress.DialTimeout
 	ResponseHeaderTimeout = ingress.ResponseHeaderTimeout
-	TotalTimeout          = ingress.TotalTimeout
+	TotalTimeout          = 30 * time.Second
 	// MaxHealthBody is the largest answer to GET /vos/health.
 	MaxHealthBody = 1 << 20
 	// HealthPath is the health endpoint of a module.

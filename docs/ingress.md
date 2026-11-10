@@ -89,6 +89,8 @@ Nach `vos-core ingress remove imkerei` und einem Neustart antwortet der Modul-Ho
 | Zertifikatsfehler im Browser | Für den Modul-Host gibt es noch kein Zertifikat (beim Kern mit `"tls": "acme"` oder beim vorgelagerten Proxy) | Siehe [Zertifikate](#zertifikate) |
 | `502` „Modul nicht erreichbar“ | Das Modul oder sein Relay läuft nicht, oder der Upstream ist falsch | `vos-supervisor list` zeigt, ob das Modul läuft (`docker compose … ps` auch `vos_relay`); Upstream mit `vos-core ingress list` prüfen. Über die Oberfläche: auf der Karte „Einrichten“ |
 | `504` „Modul antwortet nicht“ | Das Modul braucht länger als 15 Sekunden für die Antwort | Logs des Moduls prüfen |
+| Download oder Event-Stream bricht ab, im Log `ingress: request to a module ended early` mit `reason=idle` oder `max_duration` | 30 Sekunden (Event-Stream: 60) floss nichts, oder die Obergrenze von 10 Minuten (Event-Stream: 30) war erreicht | Modul schickt regelmäßig Daten bzw. Kommentarzeilen und teilt große Dateien in Stücke, siehe [Event-Streams](#event-streams) |
+| `503` mit `Retry-After: 5` bei einem Event-Stream | Zu viele offene Streams (256 je Modul, 1024 insgesamt) | Prüfen, ob das Modul Streams offen lässt; der Browser versucht es selbst wieder |
 | `503` „Modul gestört“ | Nach 5 Fehlern in Folge fragt der Kern das Modul 30 Sekunden lang nicht (siehe [Störungen](#zeitlimits-und-störungen)) | Ursache wie bei `502`/`504` beheben; im Log des Kerns stehen `ingress: request to a module failed` und der Zustand `open` |
 | Anmeldung am Modul scheitert mit „redirect_uri“ | Die Redirect-URI aus Schritt 1 liegt nicht auf dem Modul-Host | `oidc-client set … --redirect-uri /callback` wiederholen und dem Modul das neue `client_secret` geben |
 | `oidc-client set` endet mit Exit-Code 2 und „the module opens under …“ | Die Redirect-URI liegt auf einer anderen Subdomain des Kern-Hosts, etwa der alten Adresse `imkerei.verein.example` | Nur den Pfad angeben: `--redirect-uri /callback` |
@@ -111,6 +113,7 @@ Welche Hosts das sind, zeigt `vos-core ingress list` in der Spalte `URL`, dazu k
 - **Keine WebSockets:** Anfragen mit `Connection: Upgrade` ergeben `501`.
 - **Kein Login vor dem Modul:** Jede Seite eines Moduls ist von außen erreichbar. Die Module prüfen selbst über OIDC, wer angemeldet ist.
 - **Größe:** Eine Anfrage an ein Modul darf höchstens 10 MiB groß sein (10.485.760 Byte, etwa 10 Megabyte, zum Beispiel ein Datei-Upload), sonst `413`.
+- **Dauer:** Eine Anfrage endet nach 30 Sekunden ohne Fortschritt, spätestens nach 10 Minuten; Event-Streams nach 60 Sekunden ohne Fortschritt, spätestens nach 30 Minuten (siehe [Zeitlimits](#zeitlimits-und-störungen)).
 
 ## Kommandozeile
 
@@ -180,14 +183,32 @@ Module sollten ihre Cookies, vor allem das Sitzungs-Cookie, mit dem Präfix `__H
 
 ### Zeitlimits und Störungen
 
-- Verbindungsaufbau höchstens 2 Sekunden, Antwort-Header nach höchstens 15 Sekunden, die ganze Anfrage höchstens 30 Sekunden (wie `WriteTimeout` des Kerns). Leerlauf-Verbindungen bleiben höchstens 90 Sekunden offen, je Modul höchstens 8.
-- Ist das Modul nicht erreichbar, antwortet der Proxy mit `502`, antwortet es zu langsam, mit `504`.
+- Verbindungsaufbau höchstens 2 Sekunden, Antwort-Header nach höchstens 15 Sekunden. Leerlauf-Verbindungen zum Modul bleiben höchstens 90 Sekunden offen, je Modul höchstens 8.
+- **Leerlauf statt Gesamtzeit** (wie `client_body_timeout`, `send_timeout` und `proxy_read_timeout` bei nginx): Der Proxy bricht eine Anfrage ab, wenn 30 Sekunden lang kein Byte fließt, weder Body vom Browser noch Antwort vom Modul. Solange Daten fließen, läuft sie weiter, höchstens aber 10 Minuten (harte Obergrenze; für 10 MiB reichen etwa 140 kbit/s). So schaffen auch langsame Leitungen große Downloads und Uploads in Stücken.
+- Nur Fortschritt verlängert die Frist, nie die bloße Verbindung. Die Fristen der Verbindung zum Browser (`ReadTimeout`/`WriteTimeout` des Kerns, 30 Sekunden) rücken mit jedem Fortschritt nach, höchstens bis zur harten Obergrenze. Für die Seiten des Kerns selbst bleibt es bei 30 Sekunden.
+- Ist das Modul nicht erreichbar, antwortet der Proxy mit `502`; schickt es keine Antwort-Header, nach 15 Sekunden mit `504`.
+- Schickt der Browser den Body nicht weiter (etwa Slowloris, ein Angriff mit absichtlich langsamen Anfragen), endet die Anfrage nach 30 Sekunden mit `408` und geschlossener Verbindung. Liest der Browser die Antwort nicht, endet sie nach 30 Sekunden ohne Fortschritt.
 - **Circuit-Breaker je Modul** (eine Sicherung, die ein gestörtes Modul eine Weile nicht mehr fragt; nur im Arbeitsspeicher):
-  - Verbindungsfehler, Zeitüberschreitungen und die Statuscodes `502`, `503` und `504` zählen als Fehler.
+  - Verbindungsfehler, Zeitüberschreitungen vor den Antwort-Headern und die Statuscodes `502`, `503` und `504` des Moduls zählen als Fehler.
+  - Nicht als Fehler zählen Abbrüche wegen Leerlauf oder Obergrenze, nachdem das Modul seine Header geschickt hat, ein Browser, der seinen Body nicht schickt, ein zu großer Body und abgewiesene Event-Streams: Dann liegt es am Browser oder an der Leitung, nicht am Modul.
   - Nach 5 Fehlern in Folge antwortet der Proxy 30 Sekunden lang sofort mit `503` und `Retry-After: 30`, ohne das Modul zu fragen.
   - Danach lässt er eine einzelne Anfrage als Probe durch. Gelingt sie, ist alles wieder normal, sonst folgen weitere 30 Sekunden.
 - Jedes Modul hat seine eigenen Verbindungen. Ein hängendes Modul bremst weder andere Module noch den Kern.
-- Ins Log kommen nur Modul-ID, Statuscode und Zustand des Breakers (`open`, `half-open`, `closed`), nie Pfade, Querys, Cookies oder Adressen.
+- Ins Log kommen nur Modul-ID, Statuscode, Zustand des Breakers (`open`, `half-open`, `closed`) und der Grund eines Abbruchs (`idle`, `max_duration`, `stream_limit`, `retired`, `shutdown`), nie Pfade, Querys, Cookies oder Adressen.
+
+### Event-Streams
+
+Antworten mit `Content-Type: text/event-stream` (Server-Sent Events, etwa für neue Chat-Nachrichten) reicht der Proxy ohne Puffern sofort an den Browser weiter. Ab den Antwort-Headern gelten für sie andere Grenzen:
+
+- **Leerlauf 60 Sekunden** statt 30, **höchstens 30 Minuten** statt 10 (gezählt ab dem Eingang der Anfrage).
+- **Höchstens 256 offene Streams je Modul und 1024 insgesamt** (gezählt nur im Arbeitsspeicher). Ist die Grenze erreicht, antwortet der Proxy mit `503` und `Retry-After: 5`, ohne Fehlerseite; das zählt nicht als Fehler des Moduls. Endet ein Stream, ist sein Platz sofort wieder frei.
+- **Ende:** Wird ein Modul entfernt oder neu eingetragen (Neuladen über die Oberfläche), beendet der Kern seine laufenden Anfragen samt Streams. Beim Herunterfahren beendet er alle Streams, damit er nicht auf sie wartet. Ein `EventSource` im Browser verbindet sich danach von selbst neu.
+
+**Empfehlung für Module:**
+
+- Höchstens alle 30 Sekunden etwas schicken, notfalls eine Kommentarzeile (`:` und Zeilenende). Das hält auch Proxys und Router dazwischen wach.
+- Den Stream nach höchstens 25 Minuten selbst beenden; der Browser verbindet sich neu (bei `EventSource` von selbst, mit `retry:` steuerbar).
+- Große Dateien in Stücken von höchstens 4 MiB hoch- und herunterladen, wie der Chat. Der Body einer Anfrage darf ohnehin höchstens 10 MiB groß sein.
 
 ### Fehlerseiten
 

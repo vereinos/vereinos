@@ -327,6 +327,10 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 		servers = []listener{{srv: srv, ln: ln}}
 		slog.Info("vos-core listening", "addr", cfg.Addr, "version", version.Version)
 	}
+	// Event streams of modules would hold Shutdown up to its limit.
+	for _, s := range servers {
+		s.srv.RegisterOnShutdown(c.ingress.Close)
+	}
 	err = serveAll(ctx, cancel, servers)
 	// No request can fail a sign-in any more: write the open counts.
 	flush, cancelFlush := context.WithTimeout(context.Background(), 5*time.Second)
