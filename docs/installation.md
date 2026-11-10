@@ -169,7 +169,7 @@ Das Update startet `vos-core` und `vos-supervisor` neu (`try-restart`: nur was l
 
 Aktualisiert Debian Docker selbst (`docker.io`, `rootlesskit`), läuft `vos-docker` bis zum nächsten Neustart mit den alten Programmen weiter (`needrestart` zeigt das an). Dann `sudo systemctl restart vos-docker`; die Module starten danach von selbst wieder.
 
-Ein automatisches Backup vor dem Update kommt mit einem eigenen Job (#20); bis dahin vor dem Update sichern: `sudo systemctl start vos-core-backup vos-supervisor-backup`.
+Ein automatisches Backup vor dem Update des Pakets gibt es noch nicht; vor dem Update sichern: `sudo systemctl start vos-core-backup vos-supervisor-backup`. Die Module aktualisiert das Paket nicht selbst: Es bringt nur den neuen Katalog mit, auf Digests festgelegte Images inklusive. Ein Modul kommt danach mit `sudo -u vereinos-supervisor vos-supervisor update <id>` auf die neue Version, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern ([Supervisor, Update](supervisor.md#update)).
 
 ## Entfernen und purge
 

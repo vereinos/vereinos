@@ -1,0 +1,606 @@
+package supervisor
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+)
+
+const (
+	// updateMarkerName is modules/<id>/update.json: it exists from the
+	// moment an update changes the module until it succeeded or was rolled
+	// back, so a killed run is never mistaken for a finished one. A module
+	// with a database keeps it after the rollback (phaseRestorePending)
+	// until the backup from before the update is restored.
+	updateMarkerName = "update.json"
+	// phaseRestorePending marks a module with a database that is back at
+	// its old version but still needs the backup from before the update:
+	// the new version may have migrated its data.
+	phaseRestorePending = "restore_pending"
+	// previousName is modules/<id>/previous/, the files of the version
+	// before the last update; it stays until the next update.
+	previousName = "previous"
+
+	defaultSettle = 10 * time.Second
+)
+
+// previousFiles are the files of the old version an update keeps, state.json
+// last: a rollback that is cut off never leaves the old state.json next to
+// the new compose.json.
+var previousFiles = []string{manifestName, composeName, stateFile}
+
+func updateMarkerPath(dir, id string) string {
+	return filepath.Join(moduleDir(dir, id), updateMarkerName)
+}
+func previousDir(dir, id string) string { return filepath.Join(moduleDir(dir, id), previousName) }
+
+// updateMarker is the content of update.json. It holds versions, digests
+// and the path of the backup, nothing of the module's data.
+type updateMarker struct {
+	ID         string `json:"id"`
+	From       string `json:"from"`
+	To         string `json:"to"`
+	FromDigest string `json:"from_digest"`
+	ToDigest   string `json:"to_digest"`
+	// Database is the module's database: "postgres", "sqlite" or "".
+	Database string `json:"database"`
+	// Backup is the backup made before the update, "" without database.
+	Backup    string    `json:"backup"`
+	StartedAt time.Time `json:"started_at"`
+	// Phase is "" while the update runs (or was cut off) and
+	// phaseRestorePending once it is rolled back but awaits the restore.
+	Phase string `json:"phase,omitempty"`
+}
+
+func (mk *updateMarker) restorePending() bool { return mk.Phase == phaseRestorePending }
+
+// restoreCommand is the command that restores the backup from before the
+// update, the identity pasted on stdin.
+func (mk *updateMarker) restoreCommand() string {
+	return fmt.Sprintf("vos-supervisor backup restore %s --identity - --yes", mk.Backup)
+}
+
+// updateInterrupted reports whether update.json of module id exists.
+func updateInterrupted(dir, id string) (bool, error) {
+	_, err := os.Lstat(updateMarkerPath(dir, id))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("update mark: %w", err)
+	}
+	return true, nil
+}
+
+// refuseWhileUpdating refuses (exit 2) to touch module id while an update
+// of it is unfinished or its backup from before the update is not
+// restored yet.
+func refuseWhileUpdating(dir, id string) error {
+	mk, err := readUpdateMarker(dir, id)
+	switch {
+	case err != nil:
+		return err
+	case mk == nil:
+		return nil
+	case mk.restorePending():
+		return usagef("module %s: an update of it was rolled back, and the new version may have changed its data already; first restore the backup from before the update: %s", id, mk.restoreCommand())
+	}
+	return usagef("module %s: an update of it was interrupted, so it may be half updated; first run vos-supervisor update %s --rollback", id, id)
+}
+
+func readUpdateMarker(dir, id string) (*updateMarker, error) {
+	data, err := os.ReadFile(updateMarkerPath(dir, id))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("update mark: %w", err)
+	}
+	var mk updateMarker
+	if err := json.Unmarshal(data, &mk); err != nil || mk.ID != id {
+		return nil, fmt.Errorf("update mark %s is damaged; check modules/%s/previous/ and restore by hand", updateMarkerPath(dir, id), id)
+	}
+	return &mk, nil
+}
+
+func writeUpdateMarker(dir string, mk updateMarker) error {
+	data, err := json.MarshalIndent(mk, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(updateMarkerPath(dir, mk.ID), append(data, '\n'))
+}
+
+// updateOptions are the flags of update.
+type updateOptions struct {
+	catalog, recipients, outDir string
+	noPull, allowRootful        bool
+	rollback                    bool
+}
+
+// update brings an installed module to the version of the catalog: an
+// encrypted backup first (modules with a database), the files of the old
+// version into previous/, then the new version; if it does not keep
+// running, back to the old files (docs/supervisor.md, "Update").
+func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
+	var o updateOptions
+	fs := newFlags("update")
+	fs.StringVar(&o.catalog, "catalog", DefaultCatalog, "directory of the module catalog")
+	fs.BoolVar(&o.noPull, "no-pull", false, "use the local image, do not pull (development only)")
+	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
+	fs.StringVar(&o.recipients, "recipients", backup.DefaultRecipients, "recipients file of the backup before the update")
+	fs.StringVar(&o.outDir, "out-dir", "", "directory of the backup before the update")
+	fs.BoolVar(&o.rollback, "rollback", false, "go back to the version before an interrupted update")
+	dirFlag := fs.String("dir", "", "state directory")
+	id, err := parseWithID(fs, args)
+	if err != nil {
+		return err
+	}
+	dir, err := stateDir(*dirFlag, env)
+	if err != nil {
+		return err
+	}
+	catalog, err := absDir("--catalog", o.catalog)
+	if err != nil {
+		return err
+	}
+	exists, unlock, err := lockModule(dir, id)
+	if err != nil {
+		return err
+	}
+	defer releaseLock(unlock, &err)
+	var st *State
+	if exists {
+		if st, err = readState(moduleDir(dir, id)); err != nil {
+			return err
+		}
+	}
+	var mk *updateMarker
+	if exists {
+		if mk, err = readUpdateMarker(dir, id); err != nil {
+			return err
+		}
+	}
+	if o.rollback {
+		if mk == nil {
+			return usagef("update --rollback: module %s has no interrupted update", id)
+		}
+		return rollbackUpdate(context.WithoutCancel(ctx), env, log, dir, mk)
+	}
+	if st == nil {
+		return usagef("module %s is not installed (installed modules: vos-supervisor list); install it with vos-supervisor install --catalog-id %s", id, id)
+	}
+	if mk != nil {
+		return refuseWhileUpdating(dir, id)
+	}
+	return updateModule(ctx, env, log, dir, catalog, st, o)
+}
+
+// updateModule runs the steps of update for the installed module st; the
+// caller holds the lock.
+func updateModule(ctx context.Context, env Env, log *slog.Logger, dir, catalog string, st *State, o updateOptions) error {
+	id := st.ID
+	entry, ok := findCatalog(readCatalog(catalog, log), id)
+	if !ok {
+		return usagef("update: module %s is not in the catalog %s (or its entry was left out, see the log)", id, catalog)
+	}
+	nm := entry.m
+	if entry.pin == nil && !o.noPull {
+		return withCode(CodeNotPinned, usagef("module %s: the catalog has no image.json for it, so its image is not pinned to a digest and is not pulled. Only for development with a locally built image: --no-pull", id))
+	}
+	c, err := compareVersions(st.Version, nm.Version)
+	if err != nil {
+		return usagef("update: %v", err)
+	}
+	upToDate := func() error {
+		log.Info("module up to date", "module", id, "version", st.Version, "digest", st.Digest)
+		fmt.Fprintf(env.Stdout, "Module %s %s is up to date.\n", id, st.Version)
+		return nil
+	}
+	sameVersion := func(digest string) error {
+		return usagef("module %s %s is installed with image %s, but the catalog has the same version with image %s; an update needs a new version", id, st.Version, st.Digest, digest)
+	}
+	switch {
+	case c > 0:
+		return usagef("module %s %s is installed; the catalog has the older version %s, and update never goes back to an older version", id, st.Version, nm.Version)
+	case c == 0 && entry.pin != nil && entry.pin.Digest == st.Digest:
+		return upToDate()
+	case c == 0 && entry.pin != nil:
+		return sameVersion(entry.pin.Digest)
+	}
+	oldRaw, err := os.ReadFile(manifestPath(dir, id))
+	if err != nil {
+		return fmt.Errorf("module %s: the stored module.json is unreadable: %w", id, err)
+	}
+	old, err := manifest.Parse(oldRaw)
+	if err != nil {
+		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
+	}
+	if changed := consentChanges(old, nm); len(changed) > 0 {
+		return usagef("module %s %s changes %s compared to %s. Such an update needs the approval of the administration in the web interface, which is not available yet; until then version %s stays as it is (an update may change only name and resources)", id, nm.Version, strings.Join(changed, ", "), st.Version, st.Version)
+	}
+	kind := old.Database
+	var t backupTarget
+	if kind != "" {
+		// Before Docker: without recipients there is no update at all.
+		if t, err = newBackupTarget(dir, o.outDir, o.recipients, env); err != nil {
+			return err
+		}
+	}
+	oldCompose, err := os.ReadFile(composePath(dir, id))
+	if err != nil {
+		return fmt.Errorf("module %s: %w", id, err)
+	}
+
+	info, err := env.Docker.Info(ctx)
+	if err != nil {
+		return withCode(CodeDockerUnavailable, fmt.Errorf("%w\nIs Docker installed and running? DOCKER_HOST selects the daemon, e.g. the rootless socket (docs/supervisor.md)", err))
+	}
+	if !info.Rootless() {
+		if !o.allowRootful {
+			return withCode(CodeRootful, usagef("the Docker daemon runs as root; the supervisor needs rootless Docker (docs/supervisor.md). For development only: --allow-rootful"))
+		}
+		log.Warn("Docker daemon runs as root; allowed by --allow-rootful, use this only for development")
+	}
+	want := ""
+	if entry.pin != nil {
+		want = entry.pin.Digest
+	}
+	ref, digest, err := fetchImage(ctx, env, log, nm, want, want != "", o.noPull)
+	if err != nil {
+		return err
+	}
+	if c == 0 {
+		// Only without image.json (development): the digest is known now.
+		if digest == st.Digest {
+			return upToDate()
+		}
+		return sameVersion(digest)
+	}
+	newCompose, err := updatedCompose(oldCompose, nm, ref)
+	if err != nil {
+		return fmt.Errorf("module %s: %w", id, err)
+	}
+
+	mk := updateMarker{ID: id, From: st.Version, To: nm.Version, FromDigest: st.Digest, ToDigest: digest,
+		Database: kind, StartedAt: env.Now().UTC().Truncate(time.Second)}
+	log.Info("updating module", "module", id, "from", st.Version, "to", nm.Version, "digest", digest)
+	start := time.Now()
+	if kind != "" {
+		if mk.Backup, err = backupBeforeUpdate(ctx, env, log, t, st, kind); err != nil {
+			return fmt.Errorf("module %s: the backup before the update failed; nothing was changed: %w", id, err)
+		}
+	}
+	if err := keepPrevious(dir, id); err == nil {
+		err = writeUpdateMarker(dir, mk)
+	}
+	if err != nil {
+		// A sqlite module the backup stopped runs again in its old version.
+		return errors.Join(fmt.Errorf("module %s: preparing the update failed; nothing was changed: %w", id, err),
+			restartIfLeftStopped(context.WithoutCancel(ctx), env, log, dir, id))
+	}
+	// From here on the mark of the update stands for the stopped module.
+	if err := clearStopMark(dir, id); err != nil {
+		log.Warn("the mark of the stopped module stays", "module", id, "err", err)
+	}
+
+	if err := applyUpdate(ctx, env, dir, st, nm, entry.raw, newCompose); err != nil {
+		log.Error("update failed; rolling back", "module", id, "from", st.Version, "to", nm.Version, "err", err)
+		// Even after SIGTERM: the module must not stay half updated.
+		rerr := rollbackUpdate(context.WithoutCancel(ctx), env, log, dir, &mk)
+		// Exit 1 in any case, so not wrapped: a usage error inside must not make it 2.
+		msg := fmt.Sprintf("update of module %s to %s failed: %v", id, nm.Version, err)
+		if rerr != nil {
+			return errors.Join(errors.New(msg), rerr)
+		}
+		return errors.New(msg)
+	}
+	next := *st
+	next.Version, next.Image, next.Digest, next.UpdatedAt = nm.Version, ref, digest, env.Now().UTC().Truncate(time.Second)
+	if err := writeState(moduleDir(dir, id), next); err != nil {
+		return err
+	}
+	if err := os.Remove(updateMarkerPath(dir, id)); err != nil {
+		return fmt.Errorf("module %s is updated, but its update mark stays: %w", id, err)
+	}
+	log.Info("module updated", "module", id, "from", st.Version, "to", nm.Version, "digest", digest,
+		"duration", time.Since(start).Round(time.Millisecond).String())
+	fmt.Fprintf(env.Stdout, "Module %s updated from %s to %s.\n", id, st.Version, nm.Version)
+	return nil
+}
+
+// consentChanges lists what the new manifest nm changes compared to old
+// beyond version, name and resources: such a change needs the consent of
+// the administration in the core, which update cannot ask for.
+func consentChanges(old, nm *manifest.Manifest) []string {
+	var out []string
+	if old.Image != nm.Image {
+		out = append(out, "image")
+	}
+	if (old.Ingress == nil) != (nm.Ingress == nil) || old.Ingress != nil && *old.Ingress != *nm.Ingress {
+		out = append(out, "ingress")
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(old.Permissions)), slices.Sorted(slices.Values(nm.Permissions))) {
+		out = append(out, "permissions")
+	}
+	if !sameProvides(old.Provides, nm.Provides) {
+		out = append(out, "provides")
+	}
+	if old.Database != nm.Database {
+		out = append(out, "database")
+	}
+	if old.Egress != nm.Egress {
+		out = append(out, "egress")
+	}
+	return out
+}
+
+// sameProvides compares provides, an empty list like a missing one.
+func sameProvides(a, b manifest.Provides) bool {
+	norm := func(p manifest.Provides) []byte {
+		if len(p.Rights) == 0 {
+			p.Rights = nil
+		}
+		data, _ := json.Marshal(p)
+		return data
+	}
+	return bytes.Equal(norm(a), norm(b))
+}
+
+// updatedCompose returns the Compose file raw of the installed version
+// with the image, limits and version of nm. Everything else stays: the
+// database, relay and sign-in of a module do not change with an update.
+func updatedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, error) {
+	if !pinned(image) {
+		return nil, fmt.Errorf("image %q is not pinned to a digest", image)
+	}
+	var f composeFile
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return nil, fmt.Errorf("its compose.json cannot be read for the update: %w", err)
+	}
+	svc, ok := f.Services[nm.ID]
+	if !ok {
+		return nil, errors.New("its compose.json has no service of the module")
+	}
+	mem := int64(nm.Resources.MemoryMB) * 1024 * 1024
+	svc.Image, svc.MemLimit, svc.MemswapLimit, svc.CPUs = image, mem, mem, nm.Resources.CPU
+	f.Services[nm.ID] = svc
+	for name, s := range f.Services {
+		if _, ok := s.Labels["org.vereinos.version"]; ok {
+			s.Labels["org.vereinos.version"] = nm.Version
+		}
+		if _, ok := s.Environment["VOS_MODULE_VERSION"]; ok {
+			s.Environment["VOS_MODULE_VERSION"] = nm.Version
+		}
+		f.Services[name] = s
+	}
+	out, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
+// backupBeforeUpdate writes the backup of module st (database kind) and
+// returns its path; nothing is rotated. A sqlite module stays stopped and
+// marked after it, so no change after the backup is lost.
+func backupBeforeUpdate(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State, kind string) (string, error) {
+	if err := removeStaleDumps(t.dir); err != nil {
+		return "", err
+	}
+	var res backup.Result
+	var err error
+	if kind == "sqlite" {
+		res, err = backupVolume(ctx, env, log, t, st, false)
+	} else {
+		res, err = dumpDatabase(ctx, env, log, t, st)
+	}
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprintf(env.Stdout, "Backup before the update: %s\n", res.Path)
+	return res.Path, nil
+}
+
+// keepPrevious copies the files of the installed version into previous/.
+func keepPrevious(dir, id string) error {
+	prev := previousDir(dir, id)
+	if err := ensurePrivateDir(prev); err != nil {
+		return err
+	}
+	for _, name := range previousFiles {
+		data, err := os.ReadFile(filepath.Join(moduleDir(dir, id), name))
+		if err != nil {
+			return err
+		}
+		if err := writeFileAtomic(filepath.Join(prev, name), data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyUpdate writes the files of the new version nm, starts it and waits
+// like install; then it must keep running for SettleTime without a
+// restart.
+func applyUpdate(ctx context.Context, env Env, dir string, st *State, nm *manifest.Manifest, raw, compose []byte) error {
+	id := st.ID
+	if err := writeFileAtomic(manifestPath(dir, id), raw); err != nil {
+		return err
+	}
+	file := composePath(dir, id)
+	if err := writeFileAtomic(file, compose); err != nil {
+		return err
+	}
+	if st.Ingress {
+		if err := ensureRelayDir(dir, id); err != nil {
+			return err
+		}
+	}
+	project := Project(id)
+	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
+		return err
+	}
+	if err := waitRunning(ctx, env, project, file, id, st.Database == "postgres", st.Ingress); err != nil {
+		return err
+	}
+	return checkSettled(ctx, env, project, file, id)
+}
+
+// checkSettled watches the running container of module id for
+// SettleTime: a module that crashes right after its start is restarted by
+// Docker and may look running at a single glance.
+func checkSettled(ctx context.Context, env Env, project, file, id string) error {
+	cs, err := env.Docker.ComposePS(ctx, project, file)
+	if err != nil {
+		return err
+	}
+	c := serviceState(cs, id)
+	if c.Name == "" {
+		return fmt.Errorf("module %s: docker compose names no container for it", id)
+	}
+	before, err := env.Docker.RestartCount(ctx, c.Name)
+	if err != nil {
+		return err
+	}
+	settle := orDefault(env.SettleTime, defaultSettle)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(settle):
+	}
+	if cs, err = env.Docker.ComposePS(ctx, project, file); err != nil {
+		return err
+	}
+	if c = serviceState(cs, id); c.State != "running" {
+		return fmt.Errorf("the module did not keep running for %s (state: %s)", settle, c.State)
+	}
+	after, err := env.Docker.RestartCount(ctx, c.Name)
+	if err != nil {
+		return err
+	}
+	if after > before {
+		return fmt.Errorf("the module restarted %d times within %s after its start", after-before, settle)
+	}
+	return nil
+}
+
+// rollbackUpdate stops the module of the unfinished update mk and puts the
+// files of the old version back. Without a database the old version
+// starts again (its image is still there, pinned by digest). With one the
+// module stays off: the new version may have migrated the data, so it
+// needs the backup first, which only the administration can decrypt. The
+// mark goes once the files are back, with a database it turns into
+// phaseRestorePending, which backup restore clears; on an error it stays
+// for the next update --rollback. Run again while the restore is pending,
+// it starts the database (postgres) and repeats the restore command.
+func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, mk *updateMarker) error {
+	id := mk.ID
+	project, file := Project(id), composePath(dir, id)
+	if mk.restorePending() {
+		startDBForRestore(ctx, env, log, dir, mk)
+		writeRestoreHint(env.Stdout, mk)
+		return nil
+	}
+	retry := fmt.Sprintf("run vos-supervisor update %s --rollback again", id)
+	log.Warn("rolling back the update", "module", id, "from", mk.To, "to", mk.From)
+	if err := env.Docker.ComposeStop(ctx, project, file); err != nil {
+		return fmt.Errorf("roll back module %s: stopping it failed, nothing was restored; once Docker works, %s: %w", id, retry, err)
+	}
+	for _, name := range previousFiles {
+		data, err := os.ReadFile(filepath.Join(previousDir(dir, id), name))
+		if err == nil {
+			err = writeFileAtomic(filepath.Join(moduleDir(dir, id), name), data)
+		}
+		if err != nil {
+			return fmt.Errorf("roll back module %s: putting back %s of version %s failed; %s: %w", id, name, mk.From, retry, err)
+		}
+	}
+	st, err := readState(moduleDir(dir, id))
+	if err == nil && st == nil {
+		err = errors.New("state.json is missing")
+	}
+	if err != nil {
+		return fmt.Errorf("roll back module %s: %w", id, err)
+	}
+	if mk.Database == "" {
+		if err := startModule(ctx, env, dir, st); err != nil {
+			return fmt.Errorf("roll back module %s: the files of version %s are back, but it did not start; %s: %w", id, mk.From, retry, err)
+		}
+		if err := os.Remove(updateMarkerPath(dir, id)); err != nil {
+			return fmt.Errorf("module %s is rolled back to %s, but its update mark stays: %w", id, mk.From, err)
+		}
+		log.Info("update rolled back", "module", id, "version", mk.From)
+		fmt.Fprintf(env.Stdout, "Module %s rolled back to %s; it is running.\n", id, mk.From)
+		return nil
+	}
+	pending := *mk
+	pending.Phase = phaseRestorePending
+	if err := writeUpdateMarker(dir, pending); err != nil {
+		return fmt.Errorf("module %s is back at version %s, but its update mark could not record that the restore is pending; %s: %w", id, mk.From, retry, err)
+	}
+	startDBForRestore(ctx, env, log, dir, &pending)
+	log.Warn("update rolled back; the module stays stopped until its backup is restored", "module", id, "version", mk.From, "backup", filepath.Base(mk.Backup))
+	writeRestoreHint(env.Stdout, &pending)
+	return nil
+}
+
+// startDBForRestore starts the database of a postgres module, which
+// backup restore needs; the module itself stays off.
+func startDBForRestore(ctx context.Context, env Env, log *slog.Logger, dir string, mk *updateMarker) {
+	if mk.Database != "postgres" {
+		return
+	}
+	if err := env.Docker.ComposeUpService(ctx, Project(mk.ID), composePath(dir, mk.ID), dbService); err != nil {
+		log.Warn("the database of the module did not start; start it before the restore", "module", mk.ID, "err", err)
+	}
+}
+
+func writeRestoreHint(w io.Writer, mk *updateMarker) {
+	fmt.Fprintf(w, "Module %s is back at version %s, but stopped: version %s may have changed its data already.\n", mk.ID, mk.From, mk.To)
+	fmt.Fprintf(w, "Until the backup made before the update is restored, start, update and backup create refuse the module.\n")
+	fmt.Fprintf(w, "Restore it (paste the identity on stdin); the restore starts the module again:\n")
+	fmt.Fprintf(w, "  %s\n", mk.restoreCommand())
+}
+
+// checkPendingRestore refuses (exit 2) to restore module mk.ID from the
+// backup at path, created at created, while the backup from before the
+// rolled back update is pending: only that one, or an older one, holds
+// data the old version can read for sure.
+func checkPendingRestore(mk *updateMarker, path string, created time.Time) error {
+	if created.Before(mk.StartedAt) {
+		return nil
+	}
+	a, aerr := os.Stat(path)
+	b, berr := os.Stat(mk.Backup)
+	if aerr == nil && berr == nil && os.SameFile(a, b) {
+		return nil
+	}
+	return usagef("module %s: this backup was made after its update to %s began and may hold data of that version; restore the backup from before the update: %s", mk.ID, mk.To, mk.restoreCommand())
+}
+
+// clearPendingRestore removes the mark of module id after its backup was
+// restored.
+func clearPendingRestore(dir, id string, mk *updateMarker) error {
+	if mk == nil {
+		return nil
+	}
+	if err := os.Remove(updateMarkerPath(dir, id)); err != nil {
+		return fmt.Errorf("module %s is restored, but the mark of the rolled back update stays, so start and update still refuse it; delete %s by hand: %w", id, updateMarkerPath(dir, id), err)
+	}
+	return nil
+}

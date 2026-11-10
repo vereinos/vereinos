@@ -14,6 +14,8 @@ const (
 	CodeRootful            = "rootful"
 	CodePullFailed         = "pull_failed"
 	CodeImageNotFound      = "image_not_found"
+	CodeNotPinned          = "not_pinned"
+	CodeDigestMismatch     = "digest_mismatch"
 	CodeUpdateNotSupported = "update_not_supported"
 	CodeForeignObject      = "foreign_object"
 	CodeStartTimeout       = "start_timeout"
@@ -24,8 +26,8 @@ const (
 
 // JobCodes lists every code a failed job can have.
 var JobCodes = []string{
-	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound,
-	CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeInterrupted, CodeFailed,
+	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound, CodeNotPinned,
+	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeInterrupted, CodeFailed,
 }
 
 // imageMissing are parts of the messages a registry answers with when the

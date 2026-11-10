@@ -22,6 +22,8 @@ type State struct {
 	Image       string    `json:"image"`
 	Digest      string    `json:"digest"`
 	InstalledAt time.Time `json:"installed_at"`
+	// UpdatedAt is the time of the last update (vos-supervisor update).
+	UpdatedAt time.Time `json:"updated_at,omitzero"`
 	// Database is "postgres" if the module has a db service; empty otherwise.
 	Database string `json:"database,omitempty"`
 	// Ingress is true if the module has the relay service vos_relay.
@@ -95,14 +97,27 @@ func existingPrivateDir(path string) (bool, error) {
 // state.json first: removeModuleDir deletes them in this order, so an
 // interrupted run never leaves a module that looks installed without its
 // compose file.
-var moduleFiles = []string{stateFile, composeName, manifestName, initScriptName}
+var moduleFiles = []string{stateFile, composeName, manifestName, initScriptName, updateMarkerName}
 
 // secretFiles are the files the supervisor writes into secrets/<id>.
 var secretFiles = []string{adminPasswordName, passwordName}
 
 // removeModuleDir deletes the files the supervisor writes into a module
-// directory, then the directory.
-func removeModuleDir(mdir string) error { return removeOwnDir(mdir, moduleFiles) }
+// directory, the copy of the previous version an update keeps, then the
+// directory.
+func removeModuleDir(mdir string) error {
+	prev := filepath.Join(mdir, previousName)
+	exists, err := existingPrivateDir(prev)
+	if err != nil {
+		return err
+	}
+	if exists {
+		if err := removeOwnDir(prev, previousFiles); err != nil {
+			return err
+		}
+	}
+	return removeOwnDir(mdir, moduleFiles)
+}
 
 // removeOwnDir deletes the files named in known, their temporary files and
 // then the directory. Files it does not know are left alone: the directory

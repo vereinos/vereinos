@@ -42,11 +42,25 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
                          [--no-pull] [--allow-rootful] [--ingress-dir <dir>]
                          [--dev-relay-port <port>] [--relay-binary <file>]
                          [--dir <dir>]
+  vos-supervisor install --catalog-id <id> [--catalog <dir>] [--no-pull] …
       Pulls the module's image, pins it to its digest, writes a hardened
       Compose file and starts the container. A module with database
       "postgres" also gets its own PostgreSQL container and credentials. A
       module with a surface (ingress) also gets its relay, which makes it
-      reachable at <ingress-dir>/<id>/http.sock.
+      reachable at <ingress-dir>/<id>/http.sock. With --catalog-id the
+      manifest comes from the catalog and the image is pulled by the
+      digest in its image.json, never by the tag.
+  vos-supervisor update <id> [--catalog <dir>] [--no-pull] [--allow-rootful]
+                        [--recipients <file>] [--out-dir <dir>] [--dir <dir>]
+  vos-supervisor update <id> --rollback [--dir <dir>]
+      Brings the module to the version of the catalog: pulls its image by
+      digest, backs up its database (encrypted, like backup create), keeps
+      the old files in modules/<id>/previous/, starts the new version and
+      checks that it keeps running. If not, the old version comes back; a
+      module with a database stays stopped, and start, update and backup
+      create refuse it until backup restore restored the backup named.
+      Only name and resources may change; new permissions, ingress, egress
+      or database are refused. --rollback finishes an interrupted update.
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
   vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
@@ -89,6 +103,7 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
 
 Flags:
   --manifest <file>  the module manifest (module.json) to install
+  --catalog-id <id>  install: the module of the catalog to install
   --digest sha256:…  refuse the image unless it has exactly this digest
   --no-pull          use the image already present locally, do not pull
                      (serve: for every job)
@@ -96,20 +111,23 @@ Flags:
                      only; serve: for every job)
   --purge            remove: also delete the module's data, irrevocably
   --yes              remove --purge, backup restore: do not ask for confirmation
-  --out-dir <dir>    backup: directory of the backups (or VOS_BACKUP_DIR),
+  --out-dir <dir>    backup, update: directory of the backups (or VOS_BACKUP_DIR),
                      default /var/backups/vereinos/modules; mode 0700
   --all              backup create: every installed module with database
                      "postgres" instead of one <id>
   --keep-days N      backup create: delete backups older than N days
-  --recipients <f>   backup create: public keys, default
+  --recipients <f>   backup create, update: public keys, default
                      /etc/vereinos/backup-recipients.txt
   --identity <f>|-   backup verify, restore: private key file, - for stdin
   --socket <path>    serve: absolute path of the socket; its directory must
                      belong to you and not be writable by group or others
   --socket-group <g> serve: group of the socket (mode 0660), e.g. the group
                      vos-core runs as; a name or the numeric group ID
-  --catalog <dir>    serve: the module catalog, <dir>/<id>/module.json,
-                     default /usr/share/vereinos/catalog
+  --catalog <dir>    serve, install --catalog-id, update: the module catalog,
+                     <dir>/<id>/module.json and image.json, default
+                     /usr/share/vereinos/catalog
+  --rollback         update: go back to the version before an interrupted
+                     update
   --ingress-dir <d>  install, remove: directory of the relay sockets, default
                      /run/vereinos-supervisor/ingress (serve: next to its
                      socket); its parent must exist
@@ -154,6 +172,9 @@ type Env struct {
 	// Executable returns the path of the own binary, which install imports
 	// as the relay image; nil means os.Executable.
 	Executable func() (string, error)
+	// SettleTime is how long update watches the new version after it runs
+	// before it counts as started; zero means 10 seconds.
+	SettleTime time.Duration
 }
 
 // usageError marks a wrong call, an invalid manifest or configuration (exit 2).
@@ -166,7 +187,7 @@ func usagef(format string, args ...any) error {
 }
 
 // commands are the subcommands of vos-supervisor.
-var commands = []string{"install", "list", "serve", "stop", "start", "remove", "backup", "relay"}
+var commands = []string{"install", "update", "list", "serve", "stop", "start", "remove", "backup", "relay"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -192,6 +213,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = flag.ErrHelp
 	case len(args) >= 1 && args[0] == "install":
 		err = install(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "update":
+		err = update(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "list":
 		err = list(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "serve":
@@ -281,12 +304,18 @@ type installOptions struct {
 	// relayPort is h of the relay over TCP (development), 0 for the
 	// sockets in ingressDir.
 	relayPort int
+	// fromCatalog: the manifest comes from the catalog (serve, install
+	// --catalog-id), whose image.json is imagePin; nil without one.
+	fromCatalog bool
+	imagePin    *imagePin
 }
 
 func install(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	var o installOptions
 	fs := newFlags("install")
 	fs.StringVar(&o.manifest, "manifest", "", "path of the module manifest (module.json)")
+	catalogID := fs.String("catalog-id", "", "install this module of the catalog")
+	catalogDir := fs.String("catalog", DefaultCatalog, "directory of the module catalog (with --catalog-id)")
 	fs.StringVar(&o.digest, "digest", "", "expected image digest (sha256:…)")
 	fs.BoolVar(&o.noPull, "no-pull", false, "use the local image, do not pull")
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
@@ -297,8 +326,15 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
-	if o.manifest == "" {
-		return usagef("install: --manifest is required")
+	switch {
+	case o.manifest == "" && *catalogID == "":
+		return usagef("install: --manifest <module.json> or --catalog-id <id> is required")
+	case o.manifest != "" && *catalogID != "":
+		return usagef("install: either --manifest or --catalog-id, not both")
+	case *catalogID != "" && o.digest != "":
+		return usagef("install: --digest is for --manifest; a module of the catalog is pinned by its image.json")
+	case *catalogID != "" && !manifest.ValidID(*catalogID):
+		return usagef("install: --catalog-id %q is not a module ID", *catalogID)
 	}
 	if (o.relayPort != 0 || *relayBinary != "") && !o.allowRootful {
 		return usagef("install: --dev-relay-port and --relay-binary are for development only and need --allow-rootful")
@@ -325,6 +361,18 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 	if o.ingressDir, err = absDir("--ingress-dir", o.ingressDir); err != nil {
 		return err
 	}
+	if *catalogID != "" {
+		catalog, err := absDir("--catalog", *catalogDir)
+		if err != nil {
+			return err
+		}
+		entry, ok := findCatalog(readCatalog(catalog, log), *catalogID)
+		if !ok {
+			return usagef("install: module %s is not in the catalog %s (or its entry was left out, see the log)", *catalogID, catalog)
+		}
+		o.manifest, o.fromCatalog, o.imagePin = entry.path, true, entry.pin
+		return installFromManifest(ctx, env, log, entry.raw, o)
+	}
 	raw, err := os.ReadFile(o.manifest)
 	if err != nil {
 		return usagef("manifest %s: %v", o.manifest, err)
@@ -344,6 +392,9 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	// Checked here, before the lock and Docker, and again in Compose.
 	if err := checkDatabase(m); err != nil {
 		return err
+	}
+	if o.fromCatalog && o.imagePin == nil && !o.noPull {
+		return withCode(CodeNotPinned, usagef("module %s: the catalog has no image.json for it, so its image is not pinned to a digest and is not pulled. Only for development with a locally built image: --no-pull", m.ID))
 	}
 	var relayBin relayBinary
 	switch {
@@ -398,8 +449,11 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if err != nil {
 		return err
 	}
+	if err := refuseWhileUpdating(dir, m.ID); err != nil {
+		return err
+	}
 	if prev != nil && prev.Version != m.Version {
-		return withCode(CodeUpdateNotSupported, usagef("module %s: version %s is installed; installing %s would be an update, and updating modules is not supported yet (planned in #20)", m.ID, prev.Version, m.Version))
+		return withCode(CodeUpdateNotSupported, usagef("module %s: version %s is installed; installing %s would be an update, which install does not do: vos-supervisor update %s", m.ID, prev.Version, m.Version, m.ID))
 	}
 
 	info, err := env.Docker.Info(ctx)
@@ -413,26 +467,16 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 		log.Warn("Docker daemon runs as root; allowed by --allow-rootful, use this only for development")
 	}
 
-	ref := m.Image + ":" + m.Version
-	if !o.noPull {
-		log.Info("pulling image", "image", ref)
-		if err := env.Docker.Pull(ctx, ref); err != nil {
-			return withCode(pullCode(err), err)
-		}
+	want, byDigest := o.digest, false
+	if o.imagePin != nil {
+		want, byDigest = o.imagePin.Digest, true
 	}
-	img, err := env.Docker.ImageInspect(ctx, ref)
-	if err != nil {
-		return withCode(CodePullFailed, err)
-	}
-	pinnedRef, digest, err := pin(m.Image, img)
+	pinnedRef, digest, err := fetchImage(ctx, env, log, m, want, byDigest, o.noPull)
 	if err != nil {
 		return err
 	}
-	if o.digest != "" && o.digest != digest {
-		return usagef("image %s has digest %s, expected %s", ref, digest, o.digest)
-	}
 	if prev != nil && prev.Digest != digest {
-		return withCode(CodeUpdateNotSupported, usagef("module %s %s is installed with image %s, but %s now has digest %s; a changed image is an update, and updating modules is not supported yet (planned in #20)", m.ID, m.Version, prev.Digest, ref, digest))
+		return withCode(CodeUpdateNotSupported, usagef("module %s %s is installed with image %s, but the image now has digest %s; a changed image is an update, which install does not do: vos-supervisor update %s", m.ID, m.Version, prev.Digest, digest, m.ID))
 	}
 
 	existing, err := checkOwnership(ctx, env.Docker, m, o.relayPort != 0)
@@ -530,6 +574,50 @@ func absDir(name, dir string) (string, error) {
 		return "", usagef("%s %q: %v", name, dir, err)
 	}
 	return abs, nil
+}
+
+// fetchImage pulls the image of module m (unless noPull) and returns the
+// reference to start and its digest. With want (sha256:…) it refuses an
+// image that does not have this digest (digest_mismatch); byDigest pulls
+// <image>@<want> instead of the tag, so a moved tag changes nothing.
+func fetchImage(ctx context.Context, env Env, log *slog.Logger, m *manifest.Manifest, want string, byDigest, noPull bool) (ref, digest string, err error) {
+	src := m.Image + ":" + m.Version
+	if byDigest {
+		src = m.Image + "@" + want
+	}
+	if !noPull {
+		log.Info("pulling image", "image", src)
+		if err := env.Docker.Pull(ctx, src); err != nil {
+			return "", "", withCode(pullCode(err), err)
+		}
+	}
+	img, err := env.Docker.ImageInspect(ctx, src)
+	if err != nil {
+		return "", "", withCode(CodePullFailed, err)
+	}
+	if want != "" && hasRepoDigest(m.Image, img, want) {
+		return m.Image + "@" + want, want, nil
+	}
+	ref, digest, err = pin(m.Image, img)
+	if err != nil {
+		return "", "", err
+	}
+	if want != "" && digest != want {
+		return "", "", withCode(CodeDigestMismatch, usagef("image %s has digest %s, expected %s; it was not started", src, digest, want))
+	}
+	return ref, digest, nil
+}
+
+// hasRepoDigest reports whether img is known as repo@digest.
+func hasRepoDigest(repo string, img Image, digest string) bool {
+	want := normalizeRepo(repo)
+	for _, rd := range img.RepoDigests {
+		name, d, ok := strings.Cut(rd, "@")
+		if ok && d == digest && normalizeRepo(name) == want {
+			return true
+		}
+	}
+	return false
 }
 
 // pin returns the reference to start (repo@sha256:… or, for an image built
@@ -728,7 +816,16 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	fmt.Fprintln(tw, "ID\tVERSION\tDIGEST\tSTATE")
 	for _, m := range mods {
 		state := m.State
-		if m.Database == "postgres" && m.State != stateUnknown {
+		mk, err := readUpdateMarker(dir, m.ID)
+		if err != nil {
+			log.Warn("the update mark of the module is unreadable; it counts as an unfinished update", "module", m.ID, "err", err)
+		}
+		if mk != nil && mk.restorePending() {
+			state = "restore pending"
+		} else if err != nil || mk != nil {
+			// The containers may be of either version until update --rollback.
+			state = "updating"
+		} else if m.Database == "postgres" && m.State != stateUnknown {
 			// A running db is shown only while it is not healthy (yet).
 			db := Container{State: m.DBState, Health: m.DBHealth}
 			switch {
@@ -854,6 +951,9 @@ func installedModule(name string, args []string, env Env) (dir string, st *State
 	}
 	if err == nil && st == nil {
 		err = usagef("module %s is not installed (installed modules: vos-supervisor list)", id)
+	}
+	if err == nil && name == "start" {
+		err = refuseWhileUpdating(dir, id)
 	}
 	if err != nil {
 		releaseLock(unlock, &err)

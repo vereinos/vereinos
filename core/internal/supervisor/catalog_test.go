@@ -22,6 +22,23 @@ func catalogDir(t *testing.T, manifests ...[]byte) string {
 	return dir
 }
 
+// pinnedCatalogDir is catalogDir with an image.json per entry, pinned to
+// the digest the fake reports for its image: testDigest for imkerei, the
+// image ID otherwise (the fake has no repo digest for other images).
+func pinnedCatalogDir(t *testing.T, manifests ...[]byte) string {
+	t.Helper()
+	dir := catalogDir(t, manifests...)
+	for _, raw := range manifests {
+		m := parseManifest(t, raw)
+		digest := otherDigest
+		if m.Image == "codeberg.org/oerm/vereinos-imkerei" {
+			digest = testDigest
+		}
+		addPin(t, dir, m.ID, pinJSON(m.Version, digest))
+	}
+	return dir
+}
+
 func mkdir(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Mkdir(path, 0o755); err != nil {

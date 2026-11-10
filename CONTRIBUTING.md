@@ -196,6 +196,22 @@ docker image inspect golang:1-alpine --format '{{index .RepoDigests 0}}'
 
 Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-alpine@' scripts modules core web/e2e .forgejo`; die CI nutzt `golang:1.27-alpine` mit demselben Digest) und das Datum im Kommentar daneben anpassen. Bei `scripts/release` gehören `BUILDINFO` und ein Probelauf dazu, beim Playwright-Image die Version in `web/e2e/package.json` (siehe `docs/browserpruefung.md`).
 
+### Modul-Image festlegen
+
+Die Images der Module im Katalog zieht der Supervisor nur per Digest (`docs/supervisor.md`, Katalog). Ist das Image einer neuen Modul-Version veröffentlicht, den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request:
+
+```sh
+docker buildx imagetools inspect codeberg.org/oerm/vereinos-imkerei:2026.10.1 --format '{{json .Manifest.Digest}}'
+```
+
+```json
+{
+  "imkerei": {"version": "2026.10.1", "digest": "sha256:<64 hex>"}
+}
+```
+
+Ein Modul je Zeile, nach ID sortiert, genau in dieser Form: `packaging/write-catalog` liest die Datei beim Bau des Pakets ohne JSON-Parser. `packaging/pins_test.go` (läuft in `./scripts/check`) prüft Form, Modul-ID, Version gegen `modules/<id>/module.json` und das Digest-Format. Wer die `version` in `module.json` erhöht, muss den Eintrag mitziehen oder bis zur Veröffentlichung entfernen; solange ein Image fehlt, fehlt auch sein Eintrag.
+
 ## Lizenzhinweise der Fremdteile
 
 `packaging/notices` (Go, nur Standardbibliothek, wird nicht ausgeliefert) schreibt `LICENSE-3RD-PARTY`: je Go-Modul und npm-Paket die Dateien im Wurzelverzeichnis, deren Name mit `LICENSE`, `LICENCE`, `COPYING`, `NOTICE` oder `PATENTS` beginnt, dazu die Lizenz der Go-Standardbibliothek. Die Texte kommen aus dem Modul-Cache und `node_modules`, nicht aus einer gepflegten Liste.
