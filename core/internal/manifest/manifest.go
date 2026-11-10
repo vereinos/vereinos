@@ -18,7 +18,7 @@ import (
 var CorePermissions = map[string]bool{
 	MembersRead:             true,
 	"core.members.write":    true,
-	"core.roles.read":       true,
+	RolesRead:               true,
 	"core.events.publish":   true,
 	"core.events.subscribe": true,
 	"core.ai.use":           true,
@@ -33,6 +33,10 @@ var CorePermissions = map[string]bool{
 // MembersRead lets a module read the member directory over the back
 // channel (GET /api/v1/module/members, sdk/kern-erreichen.md).
 const MembersRead = "core.members.read"
+
+// RolesRead lets a module read the role directory over the back channel
+// (GET /api/v1/module/roles, sdk/kern-erreichen.md).
+const RolesRead = "core.roles.read"
 
 // CalendarWrite lets a module report events to the calendar of the core
 // (PUT /api/v1/module/calendar/events/{key}, docs/kalender.md).

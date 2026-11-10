@@ -22,6 +22,7 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `/api/v1/module/calendar/…` | [Termine](calendar.md) |
 | `/api/v1/module/inbox/…` | [Postfach](inbox.md) |
 | `GET /api/v1/module/members` | [Mitgliederverzeichnis](#mitgliederverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
+| `GET /api/v1/module/roles` | [Rollenverzeichnis](#rollenverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 
 Alles andere ergibt `404` mit `{"error":"not_found"}`: `/oidc/authorize` (dorthin geht der Browser über die öffentliche Adresse), die Verwaltung, die übrige API des Kerns und `/vos/*`.
 
@@ -62,6 +63,31 @@ Authorization: Basic <client_id:client_secret>
 | `405` | andere Methode als `GET` oder `HEAD` (mit `Allow: GET, HEAD`) |
 
 Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Mitglieder lesen“); das Prüfprotokoll hält sie als `oidc.client_set` mit dem Detail `permissions` (alle Kern-Berechtigungen des Moduls, sortiert, mit Komma getrennt) fest. Einzelne Abrufe kommen nicht ins Prüfprotokoll. Datenschutz: [Verarbeitungsverzeichnis Mitgliederverzeichnis](../docs/datenschutz/mitgliederverzeichnis.md).
+
+## Rollenverzeichnis
+
+Ein Modul, das Gruppen an Rollen des Vereins binden will (etwa eine Chat-Gruppe „Alle Trainer“, deren Mitglieder mit der Rolle kommen und gehen), holt mit der Berechtigung `core.roles.read` im Manifest die Rollen und ihre aktiven Inhaber:
+
+```
+GET http://core:8080/api/v1/module/roles
+Authorization: Basic <client_id:client_secret>
+```
+
+```json
+{"roles":[{"id":"jugendwart","name":"Jugendwart","members":[]},{"id":"trainer","name":"Trainer","members":["3q2-…","Zk9…"]}]}
+```
+
+- **`id`** ist die feste Kennung der Rolle (`^[a-z][a-z0-9-]{1,31}$`), sie ändert sich nie. Daran bindet das Modul.
+- **`name`** ist der Anzeigename, den der Verein gewählt hat; er kann sich ändern. Das Modul zeigt ihn an und speichert ihn nicht.
+- **`members`** sind die `sub` der Inhaber, dieselben pseudonymen Kennungen wie im ID-Token und im [Mitgliederverzeichnis](#mitgliederverzeichnis), sortiert. Nur aktive Konten: Gesperrte, ausgetretene und gelöschte fehlen, Personen ohne Konto ebenso.
+- **Welche Rollen:** alle, die der Verein angelegt hat, sortiert nach `id`, auch ohne Inhaber (dann `"members":[]`). Eingebaute Rollen (`admin`) fehlen: Wer die Installation verwaltet, erfährt kein Modul. Rechte der Rollen gibt es hier nicht.
+- **Vollständig:** ohne Seiten, Suche oder `since`. Jeder Query-Parameter ergibt `400 invalid_request`.
+
+**ETag, Häufigkeit und Fehler** wie beim Mitgliederverzeichnis: starkes `ETag`, `Cache-Control: private, no-cache`, `304` auf `If-None-Match`, höchstens alle 5 Minuten oder bei Bedarf; `401 invalid_client`, `403 forbidden` ohne `core.roles.read` im gespeicherten Manifest, `400 invalid_request`, `405` mit `Allow: GET, HEAD`. Ein Modul, das ohne die Berechtigung installiert wurde, bekommt `403` und läuft ohne Rollen weiter.
+
+**Abgleich.** Fehlt ein `sub` in `members`, hat die Person die Rolle nicht mehr (entzogen, Konto gesperrt, ausgetreten oder gelöscht); fehlt eine Rolle ganz, hat der Verein sie gelöscht. Das Modul erfährt nicht, warum. Es speichert höchstens die Rollen-`id` an seinen eigenen Daten, nicht Namen oder Inhaber.
+
+Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Rollen und ihre Vergabe sehen“); das Prüfprotokoll hält sie wie beim Mitgliederverzeichnis in `oidc.client_set` fest, einzelne Abrufe nicht. Datenschutz: [Verarbeitungsverzeichnis Rollenverzeichnis](../docs/datenschutz/rollenverzeichnis.md).
 
 ## Anmeldung mit Discovery
 
