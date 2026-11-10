@@ -213,6 +213,10 @@
         "title": "Nicht unterstützt",
         "text": "Module können noch keine dauerhaften Verbindungen (WebSockets) nutzen. Funktioniert das Modul deshalb nicht, informiere die Administration deines Vereins."
       },
+      "busy": {
+        "title": "Modul ausgelastet",
+        "text": "Das Modul bearbeitet gerade sehr viele Anfragen. Lade die Seite in ein paar Sekunden neu."
+      },
       "home": "Zur Startseite des Vereins"
     }
   }

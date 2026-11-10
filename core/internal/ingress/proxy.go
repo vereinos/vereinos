@@ -39,11 +39,17 @@ const (
 	// Open event streams, per module and in all.
 	MaxStreamsPerModule = 256
 	MaxStreams          = 1024
+	// Running requests, event streams included, per module and in all.
+	// Each holds a goroutine, two connections and some 50 KiB of buffers
+	// in the core, so MaxActive costs at most about 100 MiB. Per module it
+	// is also the limit of connections to the module.
+	MaxActivePerModule = 512
+	MaxActive          = 2048
 
-	idleConnTimeout  = 90 * time.Second
-	maxIdlePerHost   = 8
-	retryAfter       = "30"
-	streamRetryAfter = "5"
+	idleConnTimeout = 90 * time.Second
+	maxIdlePerHost  = 8
+	retryAfter      = "30"
+	busyRetryAfter  = "5"
 )
 
 // defaultCSP applies to module answers without a CSP of their own. Scripts
@@ -77,6 +83,8 @@ type Options struct {
 	StreamMaxDuration     time.Duration
 	MaxStreamsPerModule   int
 	MaxStreams            int
+	MaxActivePerModule    int
+	MaxActive             int
 }
 
 // Proxy serves the surfaces of the modules, each under its own subdomain
@@ -95,6 +103,7 @@ type Proxy struct {
 	dial        time.Duration
 	header      time.Duration
 	streams     *streamCount
+	requests    *slots
 	// home is the start page of the core, the way back on error pages.
 	home    string
 	now     func() time.Time
@@ -123,6 +132,12 @@ type module struct {
 	stream      limits
 	streamCount *streamCount
 	streams     atomic.Int64
+	// requestSlots and requests count the running requests in all and for
+	// this module.
+	requestSlots *slots
+	requests     atomic.Int64
+	// opened runs after a stream took its place; tests use it.
+	opened func()
 
 	mu      sync.Mutex
 	active  map[*watch]struct{}
@@ -147,8 +162,9 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 		normal: limits{idle: orDefault(opts.IdleTimeout, IdleTimeout), max: orDefault(opts.MaxDuration, MaxDuration)},
 		stream: limits{idle: orDefault(opts.StreamIdleTimeout, StreamIdleTimeout), max: orDefault(opts.StreamMaxDuration, StreamMaxDuration)},
 		dial:   orDefault(opts.DialTimeout, DialTimeout), header: orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout),
-		streams: &streamCount{max: int64(orDefault(opts.MaxStreams, MaxStreams)), perModule: int64(orDefault(opts.MaxStreamsPerModule, MaxStreamsPerModule))},
-		home:    core.home, now: now, log: logger}
+		streams:  &streamCount{slots: slots{max: int64(orDefault(opts.MaxStreams, MaxStreams)), perModule: int64(orDefault(opts.MaxStreamsPerModule, MaxStreamsPerModule))}},
+		requests: &slots{max: int64(orDefault(opts.MaxActive, MaxActive)), perModule: int64(orDefault(opts.MaxActivePerModule, MaxActivePerModule))},
+		home:     core.home, now: now, log: logger}
 	if !core.ip {
 		p.host = core.host
 	}
@@ -198,12 +214,13 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 			upstream: md.Upstream,
 			home:     p.home,
 			csp:      defaultCSP(strings.TrimSuffix(p.home, "/")),
-			tr:       newTransport(up, p.dial, p.header),
+			tr:       newTransport(up, p.dial, p.header, int(p.requests.perModule)),
 			br:       &breaker{module: md.ID, now: p.now, log: p.log},
 			log:      p.log,
 			stream:   p.stream,
 
-			streamCount: p.streams,
+			streamCount:  p.streams,
+			requestSlots: p.requests,
 		}
 		scheme := p.scheme
 		m.proxy = &httputil.ReverseProxy{
@@ -249,7 +266,7 @@ func orDefault[T time.Duration | int](d, def T) T {
 	return def
 }
 
-func newTransport(up Upstream, dial, header time.Duration) *http.Transport {
+func newTransport(up Upstream, dial, header time.Duration, maxConns int) *http.Transport {
 	d := &net.Dialer{Timeout: dial}
 	return &http.Transport{
 		// Never an HTTP proxy from the environment: modules are internal.
@@ -272,6 +289,7 @@ func newTransport(up Upstream, dial, header time.Duration) *http.Transport {
 		IdleConnTimeout:        idleConnTimeout,
 		MaxIdleConns:           maxIdlePerHost,
 		MaxIdleConnsPerHost:    maxIdlePerHost,
+		MaxConnsPerHost:        maxConns,
 		MaxResponseHeaderBytes: 64 << 10,
 		ExpectContinueTimeout:  time.Second,
 		// The browser negotiates compression with the module.
@@ -366,6 +384,14 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request, m *module) {
 		writePage(w, r, http.StatusRequestEntityTooLarge, pageTooLarge, p.home)
 		return
 	}
+	// Before the breaker: a full module says nothing about its health.
+	if !m.requestSlots.take(&m.requests) {
+		m.log.Warn("ingress: request to a module refused", "module", m.id, "reason", reasonActiveLimit, "status", http.StatusServiceUnavailable)
+		w.Header().Set("Retry-After", busyRetryAfter)
+		writePage(w, r, http.StatusServiceUnavailable, pageBusy, p.home)
+		return
+	}
+	defer m.requestSlots.give(&m.requests)
 	if !m.br.allow() {
 		w.Header().Set("Retry-After", retryAfter)
 		writePage(w, r, http.StatusServiceUnavailable, pageOpen, p.home)
@@ -628,7 +654,15 @@ func (m *module) modifyResponse(resp *http.Response) error {
 			return errStreamLimit
 		}
 		st.stream = true
+		if m.opened != nil {
+			m.opened()
+		}
 		st.watch.toStream(m.stream)
+		// Close may have run between openStream and toStream and then
+		// missed this stream; it is refused like one after Close.
+		if m.streamCount.closed.Load() {
+			return errStreamLimit
+		}
 	}
 	st.status = resp.StatusCode
 	switch resp.StatusCode {
@@ -676,8 +710,9 @@ func (m *module) errorHandler(w http.ResponseWriter, r *http.Request, err error)
 		st.outcome = outcomeNeutral
 		m.log.Warn("ingress: request to a module refused", "module", m.id, "reason", reasonStreamLimit, "status", http.StatusServiceUnavailable)
 		// No page: event streams are opened by scripts (EventSource), which
-		// only look at the status and try again later.
-		w.Header().Set("Retry-After", streamRetryAfter)
+		// only look at the status and try again later. st.status stays 0:
+		// the headers of the module never reach the browser.
+		w.Header().Set("Retry-After", busyRetryAfter)
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	case stall || (reason == "" && st.body != nil && st.body.failed.Load()):

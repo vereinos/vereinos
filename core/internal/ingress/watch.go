@@ -14,6 +14,7 @@ const (
 	reasonIdle        = "idle"
 	reasonMaxDuration = "max_duration"
 	reasonStreamLimit = "stream_limit"
+	reasonActiveLimit = "active_limit"
 	reasonRetired     = "retired"
 	reasonShutdown    = "shutdown"
 )
@@ -202,11 +203,37 @@ func (p *progressWriter) Flush() { _ = p.FlushError() }
 
 func (p *progressWriter) Unwrap() http.ResponseWriter { return p.ResponseWriter }
 
-// streamCount counts the open event streams of all modules (in memory).
-type streamCount struct {
+// slots limits how many requests of one kind run at once, per module and
+// in all; it counts in memory only.
+type slots struct {
 	max, perModule int64
 	open           atomic.Int64
-	closed         atomic.Bool
+}
+
+// take takes a place, counted in mine for the module, if there is one.
+func (s *slots) take(mine *atomic.Int64) bool {
+	if mine.Add(1) > s.perModule {
+		mine.Add(-1)
+		return false
+	}
+	if s.open.Add(1) > s.max {
+		s.open.Add(-1)
+		mine.Add(-1)
+		return false
+	}
+	return true
+}
+
+func (s *slots) give(mine *atomic.Int64) {
+	mine.Add(-1)
+	s.open.Add(-1)
+}
+
+// streamCount counts the open event streams of all modules; Close sets
+// closed, so no new stream starts while the server shuts down.
+type streamCount struct {
+	slots
+	closed atomic.Bool
 }
 
 func isEventStream(contentType string) bool {
@@ -216,26 +243,10 @@ func isEventStream(contentType string) bool {
 
 // openStream takes a place for an event stream of m, if there is one.
 func (m *module) openStream() bool {
-	c := m.streamCount
-	if c.closed.Load() {
-		return false
-	}
-	if m.streams.Add(1) > c.perModule {
-		m.streams.Add(-1)
-		return false
-	}
-	if c.open.Add(1) > c.max {
-		c.open.Add(-1)
-		m.streams.Add(-1)
-		return false
-	}
-	return true
+	return !m.streamCount.closed.Load() && m.streamCount.take(&m.streams)
 }
 
-func (m *module) closeStream() {
-	m.streams.Add(-1)
-	m.streamCount.open.Add(-1)
-}
+func (m *module) closeStream() { m.streamCount.give(&m.streams) }
 
 // track registers a running request; false means the module is retired.
 func (m *module) track(w *watch) bool {

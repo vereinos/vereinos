@@ -421,6 +421,99 @@ func TestStreamLimits(t *testing.T) {
 	}
 }
 
+// holdRequest answers at once and keeps the request running until the
+// browser goes away; entered reports each request that arrived.
+func holdRequest(entered chan<- struct{}) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(http.StatusOK)
+		_ = http.NewResponseController(w).Flush()
+		entered <- struct{}{}
+		<-r.Context().Done()
+	}
+}
+
+// Running requests are limited per module and in all, like event streams
+// (AK 6); a refused request gets 503 with Retry-After and a page, does not
+// reach the module and does not count against it.
+func TestActiveLimits(t *testing.T) {
+	entered := make(chan struct{}, 16)
+	mods := []Module{
+		{ID: "aaa", Label: "aaa-aaaaaaaa", Upstream: upstream(t, holdRequest(entered)), Path: "/"},
+		{ID: "bbb", Label: "bbb-bbbbbbbb", Upstream: upstream(t, holdRequest(entered)), Path: "/"},
+	}
+	open := func(t *testing.T, base, label string) (*http.Response, context.CancelFunc) {
+		t.Helper()
+		resp, end := openStream(t, base, label)
+		if resp.StatusCode == http.StatusOK {
+			<-entered
+		}
+		return resp, end
+	}
+	for _, tc := range []struct {
+		name               string
+		perModule, total   int
+		thirdTo, wantThird string
+	}{
+		{"per module", 2, 10, "aaa-aaaaaaaa", "bbb-bbbbbbbb"},
+		{"in all", 5, 2, "bbb-bbbbbbbb", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newProxy(t, mods, Options{MaxActivePerModule: tc.perModule, MaxActive: tc.total})
+			a := p.routes().module("aaa-aaaaaaaa")
+			if a.tr.MaxConnsPerHost != tc.perModule {
+				t.Fatalf("MaxConnsPerHost %d, want %d", a.tr.MaxConnsPerHost, tc.perModule)
+			}
+			_, base := liveCore(t, p, 5*time.Second)
+			_, end := open(t, base, "aaa-aaaaaaaa")
+			if resp, _ := open(t, base, "aaa-aaaaaaaa"); resp.StatusCode != http.StatusOK {
+				t.Fatalf("second request: %d", resp.StatusCode)
+			}
+			resp, _ := open(t, base, tc.thirdTo)
+			body, _ := io.ReadAll(resp.Body)
+			if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") != "5" || !bytes.Contains(body, []byte(pageBusy.TitleDe)) {
+				t.Fatalf("third request: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+			}
+			if tc.wantThird != "" {
+				if resp, _ := open(t, base, tc.wantThird); resp.StatusCode != http.StatusOK {
+					t.Fatalf("request to another module: %d", resp.StatusCode)
+				}
+			}
+			// A request that ends frees its place.
+			end()
+			waitFor(t, func() bool { return a.requests.Load() == 1 })
+			if resp, _ := open(t, base, tc.thirdTo); resp.StatusCode != http.StatusOK {
+				t.Fatalf("after the end of a request: %d", resp.StatusCode)
+			}
+			for _, id := range []string{"aaa", "bbb"} {
+				if p.Disturbed(id) {
+					t.Fatalf("%s disturbed", id)
+				}
+			}
+			if f := failures(a); f != 0 {
+				t.Fatalf("breaker counted %d failures", f)
+			}
+		})
+	}
+}
+
+// A stream that took its place just before Close, but switched to stream
+// limits only after Close looked for streams, is refused all the same.
+func TestCloseWhileStreamOpens(t *testing.T) {
+	p := newProxy(t, imkerei(upstream(t, holdStream)), Options{})
+	m := p.routes().module(testLabel)
+	m.opened = p.Close
+	_, base := liveCore(t, p, 5*time.Second)
+	resp, _ := openStream(t, base, testLabel)
+	if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") != "5" {
+		t.Fatalf("stream opened during Close: %d", resp.StatusCode)
+	}
+	waitFor(t, func() bool { return m.streams.Load() == 0 && p.streams.open.Load() == 0 })
+	if p.Disturbed("imkerei") || failures(m) != 0 {
+		t.Fatal("refused stream counted as failure")
+	}
+}
+
 // endsWithin reports whether the body of resp ends within d.
 func endsWithin(resp *http.Response, d time.Duration) bool {
 	done := make(chan struct{})
@@ -531,7 +624,9 @@ func TestHeaderTimeoutLive(t *testing.T) {
 func TestWatch(t *testing.T) {
 	rc := http.NewResponseController(nil)
 	ctx, cancel := context.WithCancel(context.Background())
-	w := newWatch(rc, cancel, limits{idle: 100 * time.Millisecond, max: time.Hour})
+	// Touches a fifth of the idle time apart: one may come late by four
+	// fifths without the watch firing.
+	w := newWatch(rc, cancel, limits{idle: 250 * time.Millisecond, max: time.Hour})
 	for range 5 {
 		time.Sleep(50 * time.Millisecond)
 		w.touch()

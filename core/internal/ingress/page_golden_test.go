@@ -38,6 +38,7 @@ func TestPageGolden(t *testing.T) {
 		{"open", pageOpen},
 		{"too_large", pageTooLarge},
 		{"upgrade", pageUpgrade},
+		{"busy", pageBusy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -78,7 +79,7 @@ func TestPageGolden(t *testing.T) {
 // placeholder.
 func TestPageTextsExist(t *testing.T) {
 	keys := []string{"ingress.page.home", "ingress.page.no_module.admin"}
-	for _, name := range []string{"no_module", "not_found", "bad_request", "unreachable", "timeout", "open", "too_large", "upgrade"} {
+	for _, name := range []string{"no_module", "not_found", "bad_request", "unreachable", "timeout", "open", "too_large", "upgrade", "busy"} {
 		keys = append(keys, "ingress.page."+name+".title", "ingress.page."+name+".text")
 	}
 	for _, key := range keys {
@@ -89,7 +90,7 @@ func TestPageTextsExist(t *testing.T) {
 		}
 	}
 	texts := []string{pageHomeDe, pageHomeEn, pageNoModule.AdminDe, pageNoModule.AdminEn}
-	for _, p := range []pageText{pageNoModule, pageNotFound, pageBadRequest, pageUnreachable, pageTimeout, pageOpen, pageTooLarge, pageUpgrade} {
+	for _, p := range []pageText{pageNoModule, pageNotFound, pageBadRequest, pageUnreachable, pageTimeout, pageOpen, pageTooLarge, pageUpgrade, pageBusy} {
 		texts = append(texts, p.TitleDe, p.De, p.TitleEn, p.En)
 	}
 	for _, s := range texts {
