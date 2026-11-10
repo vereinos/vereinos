@@ -280,3 +280,22 @@ func TestTerminalEndsFromOutside(t *testing.T) {
 		})
 	}
 }
+
+// At shutdown the core waits longer than one terminal takes to clean up.
+func TestTerminalStopWait(t *testing.T) {
+	tc := newTerminalCore(t)
+	if got, budget := terminalStopWait(tc.c.terminal), tc.c.terminal.CleanupBudget(); got <= budget {
+		t.Fatalf("terminalStopWait %v, cleanup takes up to %v", got, budget)
+	}
+}
+
+// The check through the real handler: the administrator just set up the
+// core with a passkey, so the session is fresh and a start is possible.
+func TestTerminalCheckWiring(t *testing.T) {
+	tc := newTerminalCore(t)
+	r := tc.admin.do("GET", terminal.CheckPath, nil)
+	tc.admin.want(r, http.StatusNoContent)
+	if tc.sup.Requests() != 0 {
+		t.Fatalf("%d calls to the supervisor", tc.sup.Requests())
+	}
+}

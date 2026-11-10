@@ -1,4 +1,6 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { AppShell } from '@/components/app-shell';
 import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
 import { RequireRight } from '@/components/require-right';
@@ -22,6 +24,7 @@ import { MEMBERS_PATH } from '@/lib/members';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RECORDS_PATH } from '@/lib/records';
+import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminAiPage } from '@/pages/admin-ai';
@@ -56,6 +59,25 @@ import { RolesPage } from '@/pages/roles';
 import { SECURITY_PATH, SecurityPage } from '@/pages/security';
 import { SetupPage } from '@/pages/setup';
 import { SignInPage } from '@/pages/sign-in';
+
+// xterm is large and only for a few accounts: the terminal page and xterm
+// come in a chunk of their own, loaded when the page opens.
+const AdminTerminalPage = lazy(() => import('@/pages/admin-terminal').then((m) => ({ default: m.AdminTerminalPage })));
+
+function LazyTerminal() {
+  const { t } = useTranslation();
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="text-body-large">
+          {t('admin.loading')}
+        </p>
+      }
+    >
+      <AdminTerminalPage />
+    </Suspense>
+  );
+}
 
 /**
  * The core sends back to /sicherheit after linking a provider; the page
@@ -164,7 +186,10 @@ export function App() {
                 <Route path={DELIVER_PATH} element={<AdminInboxDeliverPage />} />
                 <Route path={`${INBOX_ADMIN_PATH}/:id`} element={<AdminInboxProtocolPage />} />
               </Route>
-              {/* Later in the administration: operations, web terminal. */}
+              <Route element={<RequireRight anyOf={[RIGHT_TERMINAL_USE]} />}>
+                <Route path={TERMINAL_PATH} element={<LazyTerminal />} />
+              </Route>
+              {/* Later in the administration: operations. */}
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -36,6 +37,9 @@ const (
 	dialTimeout = 5 * time.Second
 	// auditTimeout bounds terminal.ended, written after the request.
 	auditTimeout = 5 * time.Second
+	// startSlack is added to createTimeout for the deadlines of the
+	// connection during the start: the steps after POST and the answer.
+	startSlack = 10 * time.Second
 )
 
 // session is one terminal of one account.
@@ -54,6 +58,8 @@ type session struct {
 	pty      net.Conn
 	ptyW     *termframe.Writer
 	ws       *websocket.Conn
+	// pumps are the goroutines of pump; finish waits for them.
+	pumps sync.WaitGroup
 
 	in, out atomic.Int64
 }
@@ -73,6 +79,15 @@ func (s *session) run(w http.ResponseWriter, r *http.Request) {
 	m := s.m
 	s.started = time.Now()
 	ctx := r.Context()
+	// The first start after an update imports the image (up to a minute),
+	// longer than ReadTimeout and WriteTimeout of the server: without this
+	// the connection breaks and the error answer never arrives. The read
+	// deadline also bounds the background read of net/http, which would
+	// cancel ctx.
+	rc := http.NewResponseController(w)
+	startDeadline := time.Now().Add(createTimeout + startSlack)
+	_ = rc.SetReadDeadline(startDeadline)
+	_ = rc.SetWriteDeadline(startDeadline)
 	if _, err := m.opts.Audit.Append(ctx, audit.Entry{
 		Actor:  audit.Actor{Type: audit.ActorUser, ID: s.account},
 		Action: ActionStarted,
@@ -93,7 +108,6 @@ func (s *session) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A WebSocket outlives ReadTimeout and WriteTimeout of the server.
-	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{})
 	_ = rc.SetWriteDeadline(time.Time{})
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
@@ -197,7 +211,7 @@ func (s *session) pump() string {
 	}
 	input := make(chan struct{}, 1)
 
-	go func() {
+	s.goPump(func() {
 		for {
 			// Without a deadline: a cancelled context would close the
 			// WebSocket before the end message. finish closes it.
@@ -236,8 +250,8 @@ func (s *session) pump() string {
 				}
 			}
 		}
-	}()
-	go func() {
+	})
+	s.goPump(func() {
 		for {
 			typ, p, err := termframe.Read(s.pty)
 			if err != nil {
@@ -266,10 +280,10 @@ func (s *session) pump() string {
 				return
 			}
 		}
-	}()
+	})
 	pingDone := make(chan struct{})
 	defer close(pingDone)
-	go func() {
+	s.goPump(func() {
 		t := time.NewTicker(lim.Ping)
 		defer t.Stop()
 		for {
@@ -286,7 +300,7 @@ func (s *session) pump() string {
 				return
 			}
 		}
-	}()
+	})
 
 	idle := time.NewTimer(lim.Idle)
 	defer idle.Stop()
@@ -312,6 +326,17 @@ func (s *session) pump() string {
 			return EndShutdown
 		}
 	}
+}
+
+// goPump runs f as a goroutine of the session; finish waits for it.
+func (s *session) goPump(f func()) {
+	s.pumps.Add(1)
+	s.m.pumping.Add(1)
+	go func() {
+		defer s.pumps.Done()
+		defer s.m.pumping.Add(-1)
+		f()
+	}()
 }
 
 // check looks at the session that opened the terminal, the account and
@@ -343,7 +368,9 @@ func (s *session) check() string {
 
 // finish ends the session, always in this order: revoke the token, close
 // and remove core.sock, DELETE the terminal, write terminal.ended. The
-// end message goes to the browser meanwhile.
+// end message goes to the browser meanwhile. Once pty.sock and the
+// WebSocket are closed, it waits for the goroutines of pump, so a session
+// that Manager.Wait counts as ended leaves none behind.
 func (s *session) finish(reason string) {
 	m := s.m
 	if s.tid != "" {
@@ -404,6 +431,7 @@ func (s *session) finish(reason string) {
 		m.log.Error("terminal: writing terminal.ended failed", "session", s.id, "err", err)
 	}
 	<-wsDone
+	s.pumps.Wait()
 	m.log.Info("terminal: ended", "session", s.id, "terminal", s.tid, "reason", reason,
 		"duration_s", int64(duration/time.Second), "bytes_in", s.in.Load(), "bytes_out", s.out.Load())
 }

@@ -1,4 +1,4 @@
-import { Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, SquareTerminal, Users, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { RIGHT_AI_MANAGE } from '@/lib/ai';
@@ -15,6 +15,7 @@ import { MEMBERS_PATH } from '@/lib/members';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RECORDS_PATH } from '@/lib/records';
+import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 
 export interface Destination {
@@ -40,9 +41,9 @@ export const MEMBER_DESTINATIONS: Destination[] = [
 
 /**
  * The administration area under /verwaltung. At most five: the M3
- * navigation bar below 600px holds no more. Room for later (operations,
- * terminal) is planned, but they are no destinations yet; modules are a
- * tile (ADMIN_TILES).
+ * navigation bar below 600px holds no more. Room for later (operations)
+ * is planned, but it is no destination yet; modules and the terminal are
+ * tiles (ADMIN_TILES).
  */
 export const ADMIN_DESTINATIONS: Destination[] = [
   { to: ADMIN_PATH, label: 'nav.overview', icon: LayoutGrid },
@@ -70,4 +71,5 @@ export const ADMIN_TILES: Destination[] = [
   { to: RECORDS_PATH, label: 'nav.records', icon: ScrollText, anyOf: [RIGHT_PRIVACY_MANAGE], hint: 'admin.home.records' },
   { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, anyOf: EXPORT_RIGHTS, hint: 'admin.home.export' },
   { to: IMPORT_PATH, label: 'nav.import', icon: FileUp, anyOf: [RIGHT_MEMBERS_WRITE], hint: 'admin.home.import' },
+  { to: TERMINAL_PATH, label: 'nav.terminal', icon: SquareTerminal, anyOf: [RIGHT_TERMINAL_USE], hint: 'admin.terminal.hint' },
 ];

@@ -21,5 +21,8 @@ Object.defineProperty(window, 'matchMedia', {
     media: query,
     addEventListener: (_: string, l: () => void) => listeners.add(l),
     removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+    // The old API, which xterm still uses for the device pixel ratio.
+    addListener: () => {},
+    removeListener: () => {},
   }),
 });

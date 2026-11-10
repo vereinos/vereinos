@@ -1,0 +1,84 @@
+import type { WebSocketRoute } from '@playwright/test';
+import { expect, test } from '../../src/check.ts';
+import { startsWith, texts } from '../../src/i18n.ts';
+
+// The web terminal (/verwaltung/terminal). The core of --core runs without
+// vos-supervisor, so the real way ends at "not available" (503
+// supervisor_off of the check). The second part plays the core: page.route
+// answers the check with 204 and page.routeWebSocket takes the WebSocket,
+// sends output, takes input and a size and ends with idle. The real CSP of
+// the core page applies throughout; xterm must not break it (style shim).
+const t = texts('app');
+/** The lazy chunk of the terminal page (script and stylesheet). */
+const CHUNK = /\/assets\/admin-terminal-[^/]+\.(js|css)$/;
+
+test('Terminal', async ({ page, vos }) => {
+  const chunks: string[] = [];
+  page.on('request', (r) => {
+    if (CHUNK.test(new URL(r.url()).pathname)) chunks.push(r.url());
+  });
+
+  await page.goto('/verwaltung');
+  const tile = page.getByRole('link', { name: startsWith(t('nav.terminal')) });
+  await expect(tile).toBeVisible();
+  expect(chunks, 'xterm loads on another page').toEqual([]);
+  await tile.click();
+  await expect(page).toHaveURL(/\/verwaltung\/terminal$/);
+  await expect(page.getByRole('heading', { level: 1, name: t('admin.terminal.title') })).toBeVisible();
+  await expect(page.getByText(t('admin.terminal.warning'))).toBeVisible();
+  expect(chunks.length, 'the terminal chunk').toBeGreaterThan(0);
+  await vos.check('Einstieg');
+
+  // The real core has no supervisor: 503 supervisor_off is the answer
+  // this step wants.
+  vos.expectAnswer('/api/v1/terminal/check', 503);
+  await page.getByRole('button', { name: t('admin.terminal.open') }).click();
+  await expect(page.getByRole('status').filter({ hasText: t('admin.terminal.unavailable') })).toBeVisible();
+  await expect(page.getByRole('link', { name: t('admin.terminal.toAdmin') })).toBeVisible();
+  await vos.check('Nicht verfügbar');
+
+  // From here on the test plays the core.
+  await page.route('**/api/v1/terminal/check', (route) => route.fulfill({ status: 204, headers: { 'Cache-Control': 'no-store' } }));
+  const input: string[] = [];
+  const sizes: { rows: number; cols: number }[] = [];
+  let server: WebSocketRoute | undefined;
+  await page.routeWebSocket('**/api/v1/terminal', (ws) => {
+    server = ws;
+    ws.onMessage((m) => {
+      if (typeof m === 'string') sizes.push(JSON.parse(m) as { rows: number; cols: number });
+      else input.push(m.toString('utf8'));
+    });
+    ws.send(Buffer.from('Willkommen im Testterminal\r\n$ '));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: t('admin.terminal.open') }).click();
+  const terminal = page.getByRole('group', { name: t('admin.terminal.label') });
+  await expect(terminal.locator('.xterm-rows')).toContainText('Willkommen im Testterminal');
+  await expect.poll(() => sizes.length).toBeGreaterThan(0);
+  const size = sizes.at(-1)!;
+  expect(size.rows).toBeGreaterThan(0);
+  expect(size.cols).toBeGreaterThan(0);
+
+  await page.keyboard.type('ls');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => input.join('')).toBe('ls\t');
+  server!.send(Buffer.from('ls\r\nmitglieder.csv\r\n$ '));
+  await expect(terminal.locator('.xterm-rows')).toContainText('mitglieder.csv');
+  await vos.check('Verbunden');
+
+  // Esc goes to the shell, the Tab right after it leaves the terminal.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: t('admin.terminal.stop') })).toBeFocused();
+  await expect.poll(() => input.join('')).toBe('ls\t\x1b');
+
+  await page.getByRole('checkbox', { name: t('admin.terminal.screenReader') }).check();
+  await expect(terminal.locator('.xterm-accessibility')).toBeAttached();
+  await vos.check('Bildschirmleser-Modus');
+
+  server!.send(JSON.stringify({ type: 'end', reason: 'idle' }));
+  await server!.close({ code: 1000 });
+  await expect(page.getByRole('status').filter({ hasText: t('admin.terminal.end.idle') })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('admin.terminal.reconnect') })).toBeVisible();
+  await vos.check('Beendet');
+});

@@ -326,6 +326,7 @@ func TestServeHTTPChecks(t *testing.T) {
 		{"HTTP/2", nil, nil, []func(*http.Request){func(r *http.Request) { r.ProtoMajor, r.ProtoMinor = 2, 0 }}, 426, "upgrade_required", 0},
 		{"POST", nil, nil, []func(*http.Request){func(r *http.Request) { r.Method = http.MethodPost }}, 405, "method_not_allowed", 0},
 		{"other path", nil, nil, []func(*http.Request){func(r *http.Request) { r.URL.Path = Path + "/x" }}, 404, "not_found", 0},
+		{"check with POST", nil, nil, []func(*http.Request){func(r *http.Request) { r.URL.Path = CheckPath; r.Method = http.MethodPost }}, 405, "method_not_allowed", 0},
 		{"no supervisor", []envOption{func(o *Options) { o.Supervisor = nil }}, nil, nil, 503, "supervisor_off", 0},
 		{"terminal limit", nil, func(e *testEnv) { e.sup.FailCreate(409, "terminal_limit") }, nil, 409, "terminal_limit", 1},
 		{"terminal unavailable", nil, func(e *testEnv) { e.sup.FailCreate(503, "terminal_unavailable") }, nil, 503, "terminal_unavailable", 1},
@@ -824,5 +825,149 @@ func TestNewManagerNeedsAll(t *testing.T) {
 		if _, err := NewManager(o); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// GET /api/v1/terminal/check answers in its order without any call to the
+// supervisor: session, right, supervisor, open terminal, fresh confirmation.
+func TestCheck(t *testing.T) {
+	notFresh := func(o *Options) { o.Authorizer = fakeAuthz{} }
+	noRight := func(o *Options) { o.Authorizer = fakeAuthz{err: access.ErrForbidden} }
+	noSupervisor := func(o *Options) { o.Supervisor = nil }
+	open := func(e *testEnv) {
+		s, code := e.m.reserve("acc-1")
+		if s == nil {
+			e.t.Fatal(code)
+		}
+		e.t.Cleanup(func() { e.m.release(s) })
+	}
+	cases := []struct {
+		name   string
+		opts   []envOption
+		prep   func(e *testEnv)
+		method string
+		status int
+		code   string
+	}{
+		{"ready", nil, nil, "GET", 204, ""},
+		{"no session", nil, func(e *testEnv) { e.sessions.none = true }, "GET", 401, "unauthenticated"},
+		{"no right", []envOption{noRight}, nil, "GET", 403, "forbidden"},
+		{"no right tells nothing about the supervisor", []envOption{noRight, noSupervisor}, nil, "GET", 403, "forbidden"},
+		{"no supervisor", []envOption{noSupervisor}, nil, "GET", 503, "supervisor_off"},
+		{"no supervisor before the confirmation", []envOption{noSupervisor, notFresh}, nil, "GET", 503, "supervisor_off"},
+		{"terminal open", nil, open, "GET", 409, "terminal_open"},
+		{"terminal open before the confirmation", []envOption{notFresh}, open, "GET", 409, "terminal_open"},
+		{"not fresh", []envOption{notFresh}, nil, "GET", 403, "reauth_required"},
+		{"shutting down", nil, func(e *testEnv) { e.m.Shutdown() }, "GET", 503, "terminal_unavailable"},
+		{"POST", nil, nil, "POST", 405, "method_not_allowed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestEnv(t, tc.opts...)
+			if tc.prep != nil {
+				tc.prep(e)
+			}
+			// Neither Origin nor an upgrade: a plain fetch of the page.
+			r := httptest.NewRequest(tc.method, CheckPath, nil)
+			rec := httptest.NewRecorder()
+			e.m.ServeHTTP(rec, r)
+			var body struct{ Error string }
+			_ = json.Unmarshal(rec.Body.Bytes(), &body)
+			if rec.Code != tc.status || body.Error != tc.code {
+				t.Fatalf("%d %s, want %d %s", rec.Code, rec.Body, tc.status, tc.code)
+			}
+			if rec.Header().Get("Cache-Control") != "no-store" {
+				t.Error("no Cache-Control: no-store")
+			}
+			if n := e.sup.Requests(); n != 0 {
+				t.Fatalf("%d calls to the supervisor", n)
+			}
+			if n := len(e.audit.list()); n != 0 {
+				t.Fatalf("%d audit entries", n)
+			}
+		})
+	}
+}
+
+// The first start after an update takes longer than ReadTimeout and
+// WriteTimeout of the server: the upgrade still works, and so does the
+// error answer of a slow failed start.
+func TestStartOutlastsServerTimeouts(t *testing.T) {
+	slow := func(t *testing.T) *testEnv {
+		e := newTestEnv(t)
+		e.sup.CreateDelay = 2 * time.Second
+		e.srv.Close()
+		e.srv = httptest.NewUnstartedServer(e.m)
+		e.srv.Config.ReadTimeout = time.Second
+		e.srv.Config.WriteTimeout = time.Second
+		e.srv.Start()
+		return e
+	}
+	t.Run("upgrade", func(t *testing.T) {
+		e := slow(t)
+		c := e.mustDial()
+		e.sup.Agent(1).WaitConnected(t)
+		write(t, c, websocket.MessageBinary, "still here\n")
+		readOutput(t, c, "still here\n")
+	})
+	t.Run("error answer", func(t *testing.T) {
+		e := slow(t)
+		e.sup.FailCreate(503, "terminal_unavailable")
+		_, resp, err := e.dial()
+		if err == nil || resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("dial: %v %v", err, resp)
+		}
+		var body struct{ Error string }
+		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || body.Error != "terminal_unavailable" {
+			t.Fatalf("answer %+v %v", body, err)
+		}
+	})
+}
+
+// Once Manager.Wait returns, no goroutine of pump runs any more, whatever
+// ended the session.
+func TestNoGoroutinesAfterWait(t *testing.T) {
+	cases := []struct {
+		name string
+		end  func(e *testEnv, a *terminaltest.Agent, c *websocket.Conn)
+	}{
+		{"shell exits", func(_ *testEnv, a *terminaltest.Agent, _ *websocket.Conn) { a.Exit(t, 0) }},
+		{"browser closes", func(_ *testEnv, _ *terminaltest.Agent, c *websocket.Conn) { _ = c.CloseNow() }},
+		{"shutdown", func(e *testEnv, _ *terminaltest.Agent, _ *websocket.Conn) { e.m.Shutdown() }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			c := e.mustDial()
+			a := e.sup.Agent(1)
+			a.WaitConnected(t)
+			// The output reaches the browser once pump runs.
+			write(t, c, websocket.MessageBinary, "x")
+			readOutput(t, c, "x")
+			if n := e.m.pumping.Load(); n != 3 {
+				t.Fatalf("%d goroutines of pump while it runs, want 3", n)
+			}
+			tc.end(e, a, c)
+			e.ended()
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if err := e.m.Wait(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if n := e.m.pumping.Load(); n != 0 {
+				t.Fatalf("%d goroutines of pump after Wait", n)
+			}
+		})
+	}
+}
+
+func TestCleanupBudget(t *testing.T) {
+	m, err := NewManager(Options{Origin: testOrigin, Authorizer: fakeAuthz{}, Sessions: &fakeSessions{}, Rights: &fakeRights{},
+		Audit: &fakeAudit{}, Limits: Limits{Write: 7 * time.Second}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := m.CleanupBudget(), deleteBudget+auditTimeout+7*time.Second; got != want {
+		t.Fatalf("%v, want %v", got, want)
 	}
 }
