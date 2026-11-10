@@ -264,6 +264,7 @@ func TestTerminalTar(t *testing.T) {
 	}
 	files := map[string]string{}
 	var links []string
+	vosLink := false
 	tr := tar.NewReader(&a)
 	for {
 		h, err := tr.Next()
@@ -284,6 +285,10 @@ func TestTerminalTar(t *testing.T) {
 				t.Errorf("%s: mode %o", h.Name, h.Mode)
 			}
 		case tar.TypeSymlink:
+			if h.Name == "usr/bin/vos-supervisor" && h.Linkname == "vos" {
+				vosLink = true
+				continue
+			}
 			if !strings.HasPrefix(h.Name, "bin/") || h.Linkname != "busybox" {
 				t.Errorf("symlink %s -> %s", h.Name, h.Linkname)
 			}
@@ -304,6 +309,9 @@ func TestTerminalTar(t *testing.T) {
 	}
 	if !slices.Equal(links, terminalApplets) {
 		t.Errorf("applets %v", links)
+	}
+	if !vosLink {
+		t.Error("no symlink usr/bin/vos-supervisor -> vos")
 	}
 }
 

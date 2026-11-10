@@ -2,7 +2,7 @@
 
 Mit `vos` pflegt die Administration Mitglieder und Rollen auch im Terminal, gleichwertig zur Oberfläche. `vos` nutzt dieselbe HTTP-API des Kerns wie die Oberfläche (siehe [Architektur](architektur.md), Abschnitt 3); die Rechte prüft allein der Kern. Die CLI braucht nur die Go-Standardbibliothek und nutzt aus dem Kern nur die Pakete `version`, `manifest` und `stand` (Format und Vergleich der [Stand-Datei](stand.md)); alle drei importieren keine weiteren Kern-Pakete.
 
-Module installieren und starten gehört nicht zu `vos`, sondern zum eigenen Programm `vos-supervisor`, dem einzigen mit Zugriff auf Docker: siehe [Supervisor](supervisor.md).
+Module installieren und starten gehört nicht zu `vos`, sondern zum eigenen Programm `vos-supervisor`, dem einzigen mit Zugriff auf Docker: siehe [Supervisor](supervisor.md). Im Web-Terminal heißt `vos` auch `vos-supervisor` und zeigt dort Module und Backups an (siehe [unten](#vos-supervisor-im-web-terminal)).
 
 ## Adresse
 
@@ -58,6 +58,19 @@ Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur
 - `POST /api/v1/auth/cli/code` `{}`: braucht eine Sitzung (`401`) mit frischer Bestätigung (`403 reauth_required`); Antwort `201 {"code", "expires_at"}`. Der Code (32 Byte Zufall, base64url) liegt nur als SHA-256 im Arbeitsspeicher des Kerns; Prüfprotokoll `auth.cli_code_issued`.
 - `POST /api/v1/auth/cli/login` `{"code"}`: Antwort `200 {"token", "expires_at", "account": {"id", "display_name"}}` ohne Cookie. Ein falscher, abgelaufener, benutzter oder ersetzter Code, ein Code, dessen ausstellende Sitzung beendet ist, und ein gesperrtes Konto ergeben `401 invalid_token`. Prüfprotokoll `auth.login` mit `via=cli_code`, Fehlschläge `auth.login_failed` mit `reason=cli_code` bzw. `account_disabled`, je Grund und Minute zusammengefasst: der erste sofort mit `count=1`, die weiteren nach Ablauf der Minute als ein Sammeleintrag mit `count` und `minute`. Es gilt das Rate-Limit aller Anmeldeanfragen.
 - Jede Anfrage an den Kern darf statt des Cookies `Authorization: Bearer <token>` senden. Ist der Header da, gilt nur er. Die Prüfung des `Origin` bleibt davor; Browser senden den Header nicht von selbst.
+
+## `vos-supervisor` im Web-Terminal
+
+Im [Web-Terminal](supervisor.md#terminal) liegt `/usr/bin/vos-supervisor` als Symlink auf `vos`. Unter diesem Namen bietet `vos` nur Befehle an, die lesen. Sie gehen mit derselben Sitzung und Adresse wie `vos` an den Kern, mit den Rechten des Kontos (`core.system.read` oder `core.modules.manage`), und nie direkt an den Supervisor:
+
+| Befehl | Wirkung |
+| --- | --- |
+| `vos-supervisor list [--json]` | die Module mit Version und Zustand (`GET /api/v1/modules`); läuft der Kern ohne Supervisor oder erreicht ihn nicht, steht ein Hinweis auf stderr |
+| `vos-supervisor status <id> [--json]` | ein Modul: Name, Version, Zustand, installiert seit, URL, Anmeldung, Störung, Speicher und CPU; ein unbekanntes Modul ergibt Exit-Code 1 |
+| `vos-supervisor backup list [<id>] [--json]` | die Modul-Backups, neueste zuerst, mit Datei, Größe und Zeit in UTC (`GET /api/v1/modules/backups`) |
+| `vos-supervisor help` | Hilfe (auch `-h`, `--help`) |
+
+`start`, `stop` und `backup create` ändern etwas und brauchen eine frische Bestätigung; im Terminal gibt es sie noch nicht (Exit-Code 2 mit Verweis auf die Modulübersicht im Browser). `install`, `update`, `remove`, `backup restore`, `backup verify`, `logs`, `serve`, `relay` und `terminal-agent` sind im Terminal gesperrt (Exit-Code 2 mit Verweis auf den Browser oder SSH). Jede andere Option wie `--dir` ist ein Bedienfehler (Exit-Code 2). In all diesen Fällen schickt `vos-supervisor` keine Anfrage. Die Liste dient der Bedienung; die Grenze ist der Kern (siehe [Supervisor-Befehle in der Shell](supervisor.md#supervisor-befehle-in-der-shell)). Exit-Codes und Meldungen wie bei `vos`.
 
 ## Server-Programm `vos-supervisor`
 

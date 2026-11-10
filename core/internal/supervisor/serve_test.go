@@ -86,7 +86,10 @@ func startServeEnv(t *testing.T, d Docker, dir string, env Env, extra ...string)
 	var stdout, stderr lockedBuffer
 	done := make(chan int, 1)
 	args := append([]string{"serve", "--socket", socket, "--dir", dir}, extra...)
-	env.Docker, env.Stdout, env.Stderr, env.Getenv = d, &stdout, &stderr, func(string) string { return "" }
+	env.Docker, env.Stdout, env.Stderr = d, &stdout, &stderr
+	if env.Getenv == nil {
+		env.Getenv = func(string) string { return "" }
+	}
 	if env.Executable == nil {
 		env.Executable = fakeExecutable(t)
 	}
@@ -267,6 +270,10 @@ func TestServeRefusesOtherRequests(t *testing.T) {
 		{http.MethodGet, JobsPath + "/", http.StatusNotFound},
 		{http.MethodPost, "/v1/x/../jobs", http.StatusNotFound},
 		{http.MethodPost, "/v1/%6aobs", http.StatusNotFound},
+		{http.MethodPost, BackupsPath, http.StatusMethodNotAllowed},
+		{http.MethodDelete, BackupsPath, http.StatusMethodNotAllowed},
+		{http.MethodGet, BackupsPath + "/", http.StatusNotFound},
+		{http.MethodGet, "/v1/x/../backups", http.StatusNotFound},
 	} {
 		code, h, body := s.do(t, tc.method, tc.path)
 		if code != tc.status {

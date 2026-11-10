@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,14 +113,29 @@ func TestIntegrationBackupSQLite(t *testing.T) {
 	sh("echo kept > /data/kept && chmod 4755 /data/kept && echo old > /data/changed && echo old > /data/deleted && " +
 		"mkdir -p /data/files/deep && echo attachment > /data/files/deep/" + personalName + " && ln -s /etc/passwd /data/link && rm /data/seed")
 
-	code, stdout, stderr := run("backup", "create", id, "--out-dir", out, "--recipients", recipients)
+	// The backups of the module in out, oldest first: the names end with
+	// the time. Not from stdout, whose lines may change.
+	backups := func() []string {
+		t.Helper()
+		files, err := filepath.Glob(filepath.Join(out, "vereinos-module-"+id+"-*.tar.age"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(files)
+		return files
+	}
+	code, _, stderr := run("backup", "create", id, "--out-dir", out, "--recipients", recipients)
 	if code != 0 {
 		t.Fatal("backup create failed")
 	}
 	if !strings.Contains(stderr, "skipped=1") {
 		t.Errorf("the symlink was not reported as skipped:\n%s", stderr)
 	}
-	archive := strings.TrimSpace(stdout)
+	created := backups()
+	if len(created) != 1 {
+		t.Fatalf("backups in %s after create: %v", out, created)
+	}
+	archive := created[0]
 	container("after backup create")
 	if code, _, _ := run("backup", "verify", archive, "--identity", idFile); code != 0 {
 		t.Fatal("backup verify failed")
@@ -128,7 +144,7 @@ func TestIntegrationBackupSQLite(t *testing.T) {
 	sh("echo new > /data/changed && rm /data/deleted && echo later > /data/added")
 	// One second later, so the backup of the data before gets its own name.
 	time.Sleep(1100 * time.Millisecond)
-	code, stdout, _ = run("backup", "restore", archive, "--identity", idFile, "--yes", "--out-dir", out, "--recipients", recipients)
+	code, _, _ = run("backup", "restore", archive, "--identity", idFile, "--yes", "--out-dir", out, "--recipients", recipients)
 	if code != 0 {
 		t.Fatal("backup restore failed")
 	}
@@ -148,16 +164,12 @@ func TestIntegrationBackupSQLite(t *testing.T) {
 	// The module can write again: /data itself belongs to it.
 	sh("echo after > /data/after")
 
-	if backups, _ := filepath.Glob(filepath.Join(out, "vereinos-module-"+id+"-*.tar.age")); len(backups) != 2 {
-		t.Fatalf("backups in %s: %v, want the backup and the one of the data before", out, backups)
+	all := backups()
+	if len(all) != 2 || all[0] != archive {
+		t.Fatalf("backups in %s: %v, want the backup and the one of the data before", out, all)
 	}
-	before := ""
-	for _, line := range strings.Split(stdout, "\n") {
-		if p, ok := strings.CutPrefix(line, "The data from before the restore is in "); ok {
-			before, _, _ = strings.Cut(p, ";")
-		}
-	}
-	if code, _, _ := run("backup", "verify", before, "--identity", idFile); before == "" || code != 0 {
+	before := all[1]
+	if code, _, _ := run("backup", "verify", before, "--identity", idFile); code != 0 {
 		t.Fatalf("backup of the data before %q not intact", before)
 	}
 

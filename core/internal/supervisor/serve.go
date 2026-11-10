@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 )
 
 // ModulesPath is the endpoint with the state of the installed modules.
@@ -45,7 +47,7 @@ type serveOptions struct {
 }
 
 // serve answers on a unix socket until ctx ends, never on TCP: the state
-// of the modules, the catalog, and jobs that install a module of the
+// of the modules, the list of their backups, the catalog, and jobs that install a module of the
 // catalog or remove one (docs/supervisor.md, "Schnittstelle für den Kern").
 func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
 	var o serveOptions
@@ -97,6 +99,11 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	if _, err := existingPrivateDir(modulesDir(dir)); err != nil {
 		return err
 	}
+	// The directory backup create uses without --out-dir.
+	backupsDir, err := backup.OutDir("", env.Getenv, backup.DefaultModulesDir)
+	if err != nil {
+		return fromBackup(err)
+	}
 	gid, err := socketGroup(o.group)
 	if err != nil {
 		return err
@@ -136,8 +143,9 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 		status: status,
 		jobs: &jobsHandler{runner: runner, catalog: catalog, dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
 			allowRootful: o.allowRootful, devRelayPorts: o.devRelayPorts, env: jobEnv, log: log},
-		peers: peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
-		log:   log,
+		backups: &backupsHandler{dir: backupsDir, log: log},
+		peers:   peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
+		log:     log,
 	}
 	var terms *terminalManager
 	if d, ok := env.Docker.(terminalDocker); ok {
@@ -239,6 +247,7 @@ type serveAPI struct {
 	status    *statusHandler
 	jobs      *jobsHandler
 	terminals *terminalsHandler
+	backups   *backupsHandler
 	peers     peerPolicy
 	log       *slog.Logger
 }
@@ -279,6 +288,10 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case ModulesPath:
 		if allowMethods(w, r, http.MethodGet) {
 			a.status.ServeHTTP(w, r)
+		}
+	case BackupsPath:
+		if allowMethods(w, r, http.MethodGet) {
+			a.backups.list(w, r)
 		}
 	case CatalogPath:
 		if allowMethods(w, r, http.MethodGet) {

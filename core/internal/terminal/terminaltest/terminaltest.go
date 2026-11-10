@@ -1,8 +1,8 @@
 // Package terminaltest has fakes of vos-supervisor serve and of the agent
 // in a terminal container, for tests of the web terminal in the core. The
-// fake supervisor answers /v1/terminals on a real unix socket; each POST
-// starts an Agent on <dir>/terminal/<id>/pty.sock that speaks the frames
-// of package termframe.
+// fake supervisor answers /v1/terminals and /v1/backups on a real unix
+// socket; each POST starts an Agent on <dir>/terminal/<id>/pty.sock that
+// speaks the frames of package termframe.
 package terminaltest
 
 import (
@@ -24,7 +24,8 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/termframe"
 )
 
-// Supervisor is a fake of /v1/terminals of vos-supervisor serve.
+// Supervisor is a fake of /v1/terminals of vos-supervisor serve; GET
+// /v1/backups lists one backup of imkerei.
 type Supervisor struct {
 	// Socket is the path of the socket, Dir its directory.
 	Socket, Dir string
@@ -176,6 +177,8 @@ func (s *Supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{"terminals": list})
+	case r.URL.Path == "/v1/backups" && r.Method == http.MethodGet:
+		_, _ = w.Write([]byte(`{"backups":[{"module":"imkerei","file":"vereinos-module-imkerei-20261110T031500Z.tar.age","size":1024,"created_at":"2026-11-10T03:15:00Z"}]}`))
 	case strings.HasPrefix(r.URL.Path, prefix+"/") && r.Method == http.MethodDelete:
 		tid := strings.TrimPrefix(r.URL.Path, prefix+"/")
 		s.mu.Lock()

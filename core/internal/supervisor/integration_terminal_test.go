@@ -170,7 +170,6 @@ func TestIntegrationTerminal(t *testing.T) {
 		"touch /x",
 		"echo x > /x",
 		"echo x > /run/vos-terminal/x",
-		"command -v vos-supervisor",
 		// BusyBox of busybox-static runs every applet it has by name
 		// (FEATURE_SH_STANDALONE), linked or not. Acceptance criterion 3
 		// (maintainer, 2026-11-10): wget and nc fail for want of a network
@@ -196,6 +195,20 @@ func TestIntegrationTerminal(t *testing.T) {
 	slices.Sort(names)
 	if code != 0 || !slices.Equal(names, want) {
 		t.Errorf("/bin: %q", names)
+	}
+	// /usr/bin/vos-supervisor is vos; the agent /vos-supervisor stays
+	// outside PATH.
+	if got, code := sh("command -v vos-supervisor"); code != 0 || !strings.Contains(got, "\r\n/usr/bin/vos-supervisor\r\n") {
+		t.Errorf("command -v vos-supervisor: %d %q", code, got)
+	}
+	if got, code := sh("ls -l /usr/bin"); code != 0 || !regexp.MustCompile(`vos-supervisor -> vos\r\n`).MatchString(got) {
+		t.Errorf("/usr/bin: %q", got)
+	}
+	if got, code := sh("vos-supervisor install x"); code != 2 || !strings.Contains(got, "not available in the web terminal") {
+		t.Errorf("vos-supervisor install x: %d %q", code, got)
+	}
+	if got, code := sh(`case ":$PATH:" in *::*|*:/:*|*:.:*) false;; esac`); code != 0 {
+		t.Errorf("/ in PATH: %q", got)
 	}
 	if got, code := sh("cat /proc/net/dev"); code != 0 || !regexp.MustCompile(`\n\s*lo:`).MatchString(got) || len(regexp.MustCompile(`\n\s*[a-z0-9]+:`).FindAllString(got, -1)) != 1 {
 		t.Errorf("network devices: %q", got)
