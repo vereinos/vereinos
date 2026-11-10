@@ -4,6 +4,7 @@ import { ApiError } from './auth';
 import {
   assignRole,
   effectiveGrants,
+  hasRight,
   listRights,
   listRoles,
   mayManage,
@@ -60,6 +61,20 @@ describe('ownGrants', () => {
   it('passes a 401 on', async () => {
     stubFetch(() => jsonResponse({ error: 'unauthenticated' }, 401));
     await expect(ownGrants()).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('hasRight', () => {
+  it.each([
+    { name: 'admin, core right', grants: { admin: true, rights: [] }, right: 'core.members.read', want: true },
+    { name: 'admin, module right', grants: { admin: true, rights: [] }, right: 'imkerei.lesen', want: true },
+    // core.mcp.use comes only through a role that lists it, also for admin.
+    { name: 'admin, explicit right', grants: { admin: true, rights: [] }, right: 'core.mcp.use', want: false },
+    { name: 'admin with the explicit right', grants: { admin: true, rights: ['core.mcp.use'] }, right: 'core.mcp.use', want: true },
+    { name: 'role with the explicit right', grants: { admin: false, rights: ['core.mcp.use'] }, right: 'core.mcp.use', want: true },
+    { name: 'no right', grants: { admin: false, rights: ['core.mcp.use'] }, right: 'core.members.read', want: false },
+  ])('$name', ({ grants, right, want }) => {
+    expect(hasRight({ admin: grants.admin, rights: new Set(grants.rights) }, right)).toBe(want);
   });
 });
 

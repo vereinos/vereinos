@@ -9,10 +9,10 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/i18n"
 )
 
-// authorizeError answers an authorize request that cannot go back to the
-// module (client or redirect URI unknown). A browser gets a short page in
+// AuthorizeError answers an authorize request that cannot go back to the
+// module or AI application (client or redirect URI unknown). A browser gets a short page in
 // German and English, everything else the OAuth error as JSON.
-func authorizeError(w http.ResponseWriter, r *http.Request, status int, code string) {
+func AuthorizeError(w http.ResponseWriter, r *http.Request, status int, code string) {
 	if !wantsHTML(r) {
 		writeJSON(w, status, oauthError{Error: code})
 		return
@@ -57,6 +57,9 @@ var errorKeys = map[string]string{
 	"invalid_client":       "oidc.error.not_set_up",
 	"invalid_redirect_uri": "oidc.error.not_set_up",
 	"server_error":         "oidc.error.server_error",
+	// The MCP gateway: the metadata document of an AI application could
+	// not be fetched or does not fit the request.
+	"invalid_client_metadata": "oidc.error.client_unverified",
 }
 
 var errorTexts = func() map[string]errorText {

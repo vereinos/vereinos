@@ -15,6 +15,7 @@ var sectionRecords = map[string][]string{
 	"calendar":      {"calendar_events", "calendar_feeds"},
 	"desk":          {"desk_tiles", "module_tiles", "export_wizard", "import_wizard"},
 	"counters":      {"module_counters"},
+	"mcp":           {"mcp_connections"},
 	mailSection:     {"mail"},
 }
 

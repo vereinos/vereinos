@@ -612,7 +612,8 @@
       "core_modules_manage": "Install and remove modules, with their data if asked",
       "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities and maintain the details of the controller",
       "core_ai_manage": "Set up the AI: choose provider, model, allowed tasks and place of processing, test the connection and remove the setup",
-      "core_terminal_use": "Open the web terminal: a shell with vos and the rights of your own account; changes that need a fresh confirmation are not possible in it"
+      "core_terminal_use": "Open the web terminal: a shell with vos and the rights of your own account; changes that need a fresh confirmation are not possible in it",
+      "core_mcp_use": "Connect AI applications: connect Claude, ChatGPT or an IDE to your own account and let it read with your own rights; administration does not hold it by itself"
     },
     "account": {
       "label": "Roles",
@@ -631,7 +632,7 @@
     "assign": {
       "title": "Give role",
       "intro": "Which role should {{name}} get?",
-      "adminHint": "Whoever holds administration gets every right, including those of modules installed later, and can give roles themselves. Give it only to people your association fully trusts.",
+      "adminHint": "Whoever holds administration gets every right except “Connect AI applications”, including those of modules installed later, and can give roles themselves. Give it only to people your association fully trusts.",
       "required": "Please choose a role.",
       "confirm": "Give"
     },
@@ -2331,6 +2332,50 @@
         "too_large": "The answer of the service was too large.",
         "busy": "Requests to the AI are already running. Try again in a moment."
       }
+    }
+  },
+  "mcp": {
+    "connect": {
+      "title": "Connect an AI application",
+      "loading": "Loading the request …",
+      "missing": "This request no longer exists. It lasts 10 minutes and only for your account. Start the connection in the AI application again.",
+      "loadError": "The request could not be loaded.",
+      "toDesk": "Go to the desk",
+      "wants": "“{{name}}” wants to connect to your account.",
+      "wantsUnnamed": "An AI application wants to connect to your account.",
+      "host": "Address of the application",
+      "hostHint": "Rely on this address, not on the name: the application chooses its name itself.",
+      "toolsTitle": "Then it may read this with your rights",
+      "readOnly": "It cannot change anything. VereinOS checks what it may read again on every call.",
+      "thirdCountry": "What the application reads goes to it and to its provider, possibly to a country outside the EU and without a contract with the club. You can disconnect it at any time under “Security”.",
+      "redirect": "Afterwards you go back to {{uri}}",
+      "allow": "Allow",
+      "deny": "Refuse",
+      "leaving": "Sending you back to the application …",
+      "reauthDetail": "You are connecting the AI application {{host}} to your account.",
+      "notAllowedTitle": "Your account may not connect AI applications",
+      "notAllowed": "That needs the right “Connect AI applications”. Ask someone on the board who assigns the roles. You can close this window. Once you have the right, start the connection again in the AI application."
+    },
+    "tools": {
+      "club_info": "Name of the club and version of VereinOS",
+      "whoami": "Your display name and your rights",
+      "member_statistics": "Number of members (active, left) – numbers only, no names"
+    },
+    "connections": {
+      "title": "Connected AI applications",
+      "intro": "These applications may read in the club with your rights. If you disconnect one, it loses access at once.",
+      "loading": "Loading the connections …",
+      "loadError": "The connections could not be loaded.",
+      "none": "No AI application connected yet.",
+      "help": "How to connect an AI application",
+      "since": "Connected since {{date}}",
+      "lastUsed": "last used on {{date}}",
+      "neverUsed": "not used yet",
+      "disconnect": "Disconnect",
+      "disconnectLabel": "Disconnect {{name}}",
+      "disconnectTitle": "Disconnect the AI application?",
+      "disconnectText": "“{{name}}” ({{host}}) loses access at once. To use it again, connect it anew in the application.",
+      "disconnected": "“{{name}}” is disconnected."
     }
   }
 }

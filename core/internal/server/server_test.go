@@ -128,6 +128,8 @@ func TestWithAPIRejectsBadMount(t *testing.T) {
 		{"/api/v1/things", nil},
 		{"/oidc/", ok},
 		{"/oidcx", ok},
+		{"/mcp/", ok},
+		{"/mcpx", ok},
 		{"/.well-known/", ok},
 		{"/anmelden", ok},
 	} {
@@ -139,5 +141,27 @@ func TestWithAPIRejectsBadMount(t *testing.T) {
 			}()
 			WithAPI(tc.prefix, tc.h)
 		})
+	}
+}
+
+// The MCP gateway lives at /mcp and below; the UI fallback never sees it.
+func TestWithAPIMCP(t *testing.T) {
+	api := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	h := NewHandler("v-test", WithAPI("/mcp", api))
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodPost, "/mcp", http.StatusTeapot},
+		{http.MethodGet, "/mcp", http.StatusTeapot},
+		{http.MethodGet, "/mcp/oauth/authorize", http.StatusTeapot},
+		{http.MethodPost, "/mcp/oauth/token", http.StatusTeapot},
+		{http.MethodPost, "/mcpx", http.StatusMethodNotAllowed},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		if rec.Code != tc.want {
+			t.Errorf("%s %s: status %d, want %d", tc.method, tc.path, rec.Code, tc.want)
+		}
 	}
 }

@@ -666,6 +666,33 @@ var Core = &Doc{
 			RecipientCategories:   []string{},
 			ThirdCountryTransfers: []Transfer{},
 		},
+		{
+			// The person picks the AI application, as with the calendar
+			// subscription: third party without a transfer of the club.
+			ID:      "mcp_connections",
+			Storage: "mcp_grants",
+			Purpose: Text{
+				De: "KI-Anwendungen (z. B. Claude, ChatGPT), die eine Person selbst mit ihrem Konto verbindet, lesende Werkzeuge des Kerns mit den Rechten des Kontos nutzen lassen; Verbindungen anzeigen und trennen.",
+				En: "Letting AI applications (e.g. Claude, ChatGPT) that a person connects with their account themselves use reading tools of the core with the rights of the account; showing and ending connections.",
+			},
+			DataCategories: Text{
+				De: "Konto, Adresse (client_id) und Name der KI-Anwendung, Zeitpunkt der Zustimmung und der letzten Nutzung, Zahl der Aufrufe; Token nur als Prüfwert, sie fehlen in dieser Auskunft. Die Antworten der Werkzeuge (Vereinsname, eigener Name und eigene Rechte, Mitgliederzahlen) speichert der Kern nicht.",
+				En: "Account, address (client_id) and name of the AI application, time of the consent and of the last use, number of calls; tokens only as a check value, they are left out of this report. The core does not store the answers of the tools (club name, own name and rights, member numbers).",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS, die eine KI-Anwendung verbinden.", En: "Persons with an account in VereinOS who connect an AI application."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. a DSGVO (Zustimmung auf der Seite „Verbinden“), widerrufbar durch Trennen.", En: "Art. 6(1)(a) GDPR (consent on the page \"Connect\"), revocable by disconnecting."},
+			Retention: Text{
+				De: "Bis die Person die Verbindung trennt, sonst 30 Tage nach der letzten Nutzung; sofort mit dem Konto. Die Aufrufe stehen nach dessen Frist im Prüfprotokoll.",
+				En: "Until the person ends the connection, otherwise 30 days after the last use; at once with the account. The calls stay in the audit log for its period.",
+			},
+			RetentionDays: days(30),
+			Recipients: Text{
+				De: "Die KI-Anwendung, die die Person selbst wählt, und deren Anbieter, möglicherweise in einem Drittland und ohne Vertrag mit dem Verein.",
+				En: "The AI application the person chooses themselves and its provider, possibly in a third country and without a contract with the club.",
+			},
+			RecipientCategories:   []string{CategoryThirdParty},
+			ThirdCountryTransfers: []Transfer{},
+		},
 	},
 }
 

@@ -125,7 +125,7 @@ func TestTokenRejects(t *testing.T) {
 			return "imkerei", e.secrets["imkerei"]
 		}, 400, "invalid_grant"},
 		{"verifier sent as plain challenge", func(e *env, f url.Values) (string, string) {
-			f.Set("code_verifier", s256(verifier))
+			f.Set("code_verifier", S256(verifier))
 			return "imkerei", e.secrets["imkerei"]
 		}, 400, "invalid_grant"},
 		{"code redeemed twice", func(e *env, f url.Values) (string, string) {
@@ -147,7 +147,7 @@ func TestTokenRejects(t *testing.T) {
 			return "imkerei", e.secrets["imkerei"]
 		}, 400, "invalid_grant"},
 		{"unknown code", func(e *env, f url.Values) (string, string) {
-			f.Set("code", newSecret())
+			f.Set("code", NewSecret())
 			return "imkerei", e.secrets["imkerei"]
 		}, 400, "invalid_grant"},
 		{"wrong secret", func(e *env, f url.Values) (string, string) {
@@ -155,7 +155,7 @@ func TestTokenRejects(t *testing.T) {
 		}, 401, "invalid_client"},
 		{"wrong secret per post", func(e *env, f url.Values) (string, string) {
 			f.Set("client_id", "imkerei")
-			f.Set("client_secret", newSecret())
+			f.Set("client_secret", NewSecret())
 			return "", ""
 		}, 401, "invalid_client"},
 		{"unknown client", func(e *env, f url.Values) (string, string) {
@@ -339,7 +339,7 @@ func TestUserInfoRejects(t *testing.T) {
 		{"no token", func() *http.Request { return httptest.NewRequest("GET", UserInfoPath, nil) }},
 		{"unknown token", func() *http.Request {
 			r := httptest.NewRequest("GET", UserInfoPath, nil)
-			r.Header.Set("Authorization", "Bearer "+newSecret())
+			r.Header.Set("Authorization", "Bearer "+NewSecret())
 			return r
 		}},
 		{"other scheme", func() *http.Request {

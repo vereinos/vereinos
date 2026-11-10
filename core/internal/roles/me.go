@@ -16,8 +16,9 @@ import (
 const MeRightsPath = "/api/v1/me/rights"
 
 // CoreGrants returns whether principalID holds the role admin and the core
-// rights it holds, sorted. Admin holds every core right. Module rights are
-// never part of the answer.
+// rights it holds, sorted. Admin holds every core right except the
+// explicit ones (access.Explicit), which only a role that lists them
+// gives. Module rights are never part of the answer.
 func (s *Service) CoreGrants(ctx context.Context, principalID string) (admin bool, rights []access.Right, err error) {
 	rs, err := s.RolesOf(ctx, principalID)
 	if err != nil {
@@ -35,7 +36,7 @@ func (s *Service) CoreGrants(ctx context.Context, principalID string) (admin boo
 	}
 	rights = []access.Right{}
 	for _, right := range core {
-		if admin || held[right] {
+		if (admin && !access.Explicit(right)) || held[right] {
 			rights = append(rights, right)
 		}
 	}

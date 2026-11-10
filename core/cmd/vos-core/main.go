@@ -73,6 +73,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/mcp"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
@@ -298,7 +299,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() {
-		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), clubExportPurgeJob(c), clubImportPurgeJob(c)))
+		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp)))
 	})
 	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
@@ -630,6 +631,8 @@ type core struct {
 	cfg config.Config
 	// terminal serves the web terminal; newHandler sets it.
 	terminal *terminal.Manager
+	// mcp is the MCP gateway for AI applications (mcp_wiring.go).
+	mcp *mcp.Service
 	// terminalLimits are the time limits of terminals; zero values take
 	// the defaults (tests shorten them).
 	terminalLimits terminal.Limits
@@ -787,9 +790,13 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+	c := &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
-		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}, nil
+		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
+	if c.mcp, err = newMCP(c); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // topbarModules returns the app grid entries of the modules the ingress
@@ -1078,7 +1085,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
 		server.WithAPI(terminal.Path, c.terminal),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, wireStand(c, authz))...)...)))
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, wireStand(c, authz), mcpAPIs(c.mcp))...)...)))
 	c.terminal.SetCoreHandler(h)
 	return h, back, nil
 }

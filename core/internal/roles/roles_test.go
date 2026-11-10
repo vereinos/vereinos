@@ -287,6 +287,10 @@ func TestHasRight(t *testing.T) {
 	f.setup()
 	f.must(f.svc.AssignAs(f.ctx, root, acct("leser"), "lesen"))
 	f.must(f.svc.AssignAs(f.ctx, root, acct("beekeeper"), "imker"))
+	f.create("ki", access.MCPUse)
+	f.must(f.svc.AssignAs(f.ctx, root, acct("p2"), "ki"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("root2"), AdminRole))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("root2"), "ki"))
 
 	tests := []struct {
 		principal string
@@ -294,6 +298,12 @@ func TestHasRight(t *testing.T) {
 		want      bool
 	}{
 		{"nobody", access.MembersRead, false},
+		// The explicit right: only through a role that lists it.
+		{acct("root"), access.MCPUse, false},
+		{acct("p2"), access.MCPUse, true},
+		{acct("p2"), access.MembersRead, false},
+		{acct("root2"), access.MCPUse, true},
+		{acct("leser"), access.MCPUse, false},
 		{acct("leser"), access.MembersRead, true},
 		{acct("leser"), access.MembersWrite, false},
 		{acct("leser"), rStaendeLesen, false},

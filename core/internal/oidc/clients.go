@@ -145,7 +145,7 @@ var errInvalidClient = errors.New("oidc: invalid client")
 
 // NewClientSecret returns a new client secret: 32 random bytes, base64url
 // without padding (43 characters).
-func NewClientSecret() string { return newSecret() }
+func NewClientSecret() string { return NewSecret() }
 
 // SetClientTx is SetClient in the transaction tx with a secret the caller
 // made with NewClientSecret, so it can hand the secret on before the
@@ -382,9 +382,9 @@ func scanClient(sc interface{ Scan(dest ...any) error }) (Client, error) {
 	return c, nil
 }
 
-// newSecret returns 32 random bytes as base64url; codes, tokens and client
+// NewSecret returns 32 random bytes as base64url; codes, tokens and client
 // secrets all use it.
-func newSecret() string {
+func NewSecret() string {
 	var b [32]byte
 	_, _ = rand.Read(b[:]) // never fails; crashes the program if the OS has no randomness
 	return b64.EncodeToString(b[:])

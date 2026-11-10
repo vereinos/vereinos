@@ -63,6 +63,9 @@ func TestHandler(t *testing.T) {
 		{"core api is not the ui", http.MethodGet, "/vos/nope", builtFS(), 404, "", "", ""},
 		{"core api root", http.MethodGet, "/vos", builtFS(), 404, "", "", ""},
 		{"module api is not the ui", http.MethodGet, "/api/x", builtFS(), 404, "", "", ""},
+		{"mcp endpoint is not the ui", http.MethodGet, "/mcp", builtFS(), 404, "", "", ""},
+		{"mcp oauth is not the ui", http.MethodGet, "/mcp/oauth/authorize", builtFS(), 404, "", "", ""},
+		{"mcpx is a spa route", http.MethodGet, "/mcpx", builtFS(), 200, "text/html", "no-store", `<div id="root">`},
 		// Module surfaces live on subdomains (package ingress); /m is no
 		// longer reserved.
 		{"spa route m", http.MethodGet, "/m/x", builtFS(), 200, "text/html", "no-store", `<div id="root">`},

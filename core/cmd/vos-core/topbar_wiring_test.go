@@ -130,7 +130,10 @@ func TestTopbarWiring(t *testing.T) {
 	if rs, _ := me.body["rights"].([]any); me.body["admin"] != false || len(rs) != 1 || rs[0] != "core.members.read" || me.header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("own rights with core.members.read: %v %v", me.body, me.header)
 	}
-	if me := admin.want(admin.do("GET", roles.MeRightsPath, nil), http.StatusOK); me.body["admin"] != true || len(me.body["rights"].([]any)) != len(access.CoreRights()) {
+	// Admin holds every core right except core.mcp.use, which only a role
+	// that lists it gives.
+	if me := admin.want(admin.do("GET", roles.MeRightsPath, nil), http.StatusOK); me.body["admin"] != true || len(me.body["rights"].([]any)) != len(access.CoreRights())-1 ||
+		slices.Contains(me.body["rights"].([]any), any(string(access.MCPUse))) {
 		t.Fatalf("own rights of admin: %v", me.body)
 	}
 	anon.want(anon.do("GET", roles.MeRightsPath, nil), http.StatusUnauthorized)

@@ -76,7 +76,7 @@ func newHandler(files fs.FS) http.Handler {
 
 // reserved reports paths that belong to APIs and must never fall back to the UI.
 func reserved(urlPath string) bool {
-	for _, prefix := range []string{"/vos", "/api"} {
+	for _, prefix := range []string{"/vos", "/api", "/mcp"} {
 		if urlPath == prefix || strings.HasPrefix(urlPath, prefix+"/") {
 			return true
 		}
