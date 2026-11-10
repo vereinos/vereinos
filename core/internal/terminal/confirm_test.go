@@ -297,7 +297,11 @@ func TestConfirmRuns(t *testing.T) {
 	if status, body := ce.browser(t, http.MethodPost, c.ID, stopBody); status != http.StatusConflict || errorOf(body) != "confirmation_closed" {
 		t.Fatalf("again: %d %s", status, body)
 	}
-	// A closed one is replaced by the next request.
+	// A closed one is replaced by the next request, but not at once.
+	if _, err := ce.m.Request(context.Background(), ce.agent.TID, stopImkerei); !errors.Is(err, ErrTooSoon) {
+		t.Fatalf("request right after: %v", err)
+	}
+	ce.clock.add(confirmGap)
 	next := ce.request(t, Action{Action: "backup", All: true})
 	if next.ID == c.ID {
 		t.Fatal("same ID")
@@ -413,25 +417,7 @@ func TestConfirmEndsWithTheTerminal(t *testing.T) {
 func TestConfirmFromTheShell(t *testing.T) {
 	ce := newConfirmEnv(t)
 	c := ce.request(t, stopImkerei)
-	core := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(ce.agent.Dir, coreSocketName))
-	}}}
-	shell := func(method, id string) (int, map[string]any) {
-		t.Helper()
-		req, err := http.NewRequest(method, "http://"+CoreHost+ConfirmPath+id, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Authorization", "Bearer tok-"+ce.agent.TID)
-		resp, err := core.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		var out map[string]any
-		_ = json.NewDecoder(resp.Body).Decode(&out)
-		return resp.StatusCode, out
-	}
+	shell := ce.shellClient(t)
 	status, got := shell(http.MethodGet, c.ID)
 	if status != http.StatusOK || got["state"] != ConfirmPending || got["action"] != "stop" || got["module"] != "imkerei" || got["expires_at"] != "2026-11-10T14:32:00Z" {
 		t.Fatalf("GET: %d %v", status, got)
@@ -466,6 +452,72 @@ func TestConfirmFromTheShell(t *testing.T) {
 	}
 }
 
+// shellClient talks to core.sock of the terminal of ce as its shell.
+func (ce *confirmEnv) shellClient(t *testing.T) func(method, id string) (int, map[string]any) {
+	core := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(ce.agent.Dir, coreSocketName))
+	}}}
+	return func(method, id string) (int, map[string]any) {
+		t.Helper()
+		req, err := http.NewRequest(method, "http://"+CoreHost+ConfirmPath+id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer tok-"+ce.agent.TID)
+		resp, err := core.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+}
+
+// While the supervisor starts a confirmed action, the shell sees it as
+// confirmed without a job, long after the keep time of a closed one; a
+// DELETE changes nothing and a new request waits.
+func TestConfirmWhileStarting(t *testing.T) {
+	ce := newConfirmEnv(t)
+	ce.runs.block = make(chan struct{})
+	c := ce.request(t, stopImkerei)
+	shell := ce.shellClient(t)
+	posted := make(chan int, 1)
+	go func() {
+		status, _ := ce.browser(t, http.MethodPost, c.ID, stopBody)
+		posted <- status
+	}()
+	// Wait until the confirmation is confirmed and the run blocks.
+	for deadline := time.Now().Add(10 * time.Second); ce.state(t).state != ConfirmConfirmed; {
+		if time.Now().After(deadline) {
+			t.Fatal("not confirmed")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	ce.clock.add(confirmKeep + time.Minute)
+	if status, got := shell(http.MethodGet, c.ID); status != http.StatusOK || got["state"] != ConfirmConfirmed || got["job"] != nil {
+		t.Fatalf("GET while starting: %d %v", status, got)
+	}
+	if status, got := shell(http.MethodDelete, c.ID); status != http.StatusConflict || got["error"] != "confirmation_closed" {
+		t.Fatalf("DELETE while starting: %d %v", status, got)
+	}
+	if _, err := ce.m.Request(context.Background(), ce.agent.TID, stopImkerei); !errors.Is(err, ErrConfirmationPending) {
+		t.Fatalf("request while starting: %v", err)
+	}
+	close(ce.runs.block)
+	if status := <-posted; status != http.StatusAccepted {
+		t.Fatalf("POST: %d", status)
+	}
+	expectClosed(t, ce.ws, c.ID, ConfirmConfirmed)
+	if ce.runs.count() != 1 {
+		t.Fatalf("runs %d", ce.runs.count())
+	}
+	if status, got := shell(http.MethodGet, c.ID); status != http.StatusOK || got["state"] != ConfirmConfirmed || got["job"] != "job-1" {
+		t.Fatalf("GET after the start: %d %v", status, got)
+	}
+}
+
 // Output and the messages of the confirmations go to the browser side by
 // side (go test -race): every message arrives, in order.
 func TestConfirmNextToOutput(t *testing.T) {
@@ -483,6 +535,7 @@ func TestConfirmNextToOutput(t *testing.T) {
 		}
 	})
 	for range 5 {
+		ce.clock.add(confirmGap)
 		c := ce.request(t, stopImkerei)
 		if status, body := ce.browser(t, http.MethodDelete, c.ID, ""); status != http.StatusNoContent {
 			t.Fatalf("%d %s", status, body)

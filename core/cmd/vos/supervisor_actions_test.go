@@ -94,6 +94,9 @@ func TestSupervisorActions(t *testing.T) {
 		{"one open already", []string{"stop", "imkerei"}, "POST /api/v1/modules/imkerei/stop", map[string]http.HandlerFunc{
 			"POST /api/v1/modules/imkerei/stop": reply(http.StatusConflict, map[string]string{"error": "confirmation_pending"}),
 		}, 1, "", "a request waits for its confirmation in the browser already", nil},
+		{"too fast", []string{"stop", "imkerei"}, "POST /api/v1/modules/imkerei/stop", map[string]http.HandlerFunc{
+			"POST /api/v1/modules/imkerei/stop": reply(http.StatusTooManyRequests, map[string]string{"error": "too_many_requests"}),
+		}, 1, "", "requests come too fast", nil},
 		{"not installed", []string{"stop", "imkerei"}, "POST /api/v1/modules/imkerei/stop", map[string]http.HandlerFunc{
 			"POST /api/v1/modules/imkerei/stop": reply(http.StatusNotFound, map[string]string{"error": "not_installed"}),
 		}, 1, "", "module imkerei is not installed", nil},

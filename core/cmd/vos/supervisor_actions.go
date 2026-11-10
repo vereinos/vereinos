@@ -242,6 +242,8 @@ func actionAPIError(err error, a actionTarget) error {
 		return fmt.Errorf("module %s is not installed (vos-supervisor list shows the modules)", a.module)
 	case isAPIError(err, http.StatusConflict, "confirmation_pending"):
 		return errors.New("a request waits for its confirmation in the browser already; confirm or reject it there, or wait 2 minutes")
+	case isAPIError(err, http.StatusTooManyRequests, "too_many_requests"):
+		return errors.New("requests come too fast; wait a moment and run the command again")
 	case isAPIError(err, http.StatusForbidden, "reauth_required"), isAPIError(err, http.StatusNotFound, "not_found"),
 		isAPIError(err, http.StatusServiceUnavailable, "terminal_unavailable"):
 		return errors.New("start, stop and backup create work only in the web terminal, with a confirmation in the browser next to it")

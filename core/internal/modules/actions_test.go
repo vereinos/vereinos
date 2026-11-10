@@ -23,6 +23,8 @@ type fakeConfirmations struct {
 	mu        sync.Mutex
 	requested []terminal.Action
 	tids      []string
+	// err, if set, is the answer to every request.
+	err error
 }
 
 func (f *fakeConfirmations) Request(_ context.Context, tid string, a terminal.Action) (terminal.Confirmation, error) {
@@ -30,6 +32,9 @@ func (f *fakeConfirmations) Request(_ context.Context, tid string, a terminal.Ac
 	defer f.mu.Unlock()
 	if tid != "t1" {
 		return terminal.Confirmation{}, terminal.ErrNoTerminal
+	}
+	if f.err != nil {
+		return terminal.Confirmation{}, f.err
 	}
 	if len(f.requested) > 0 {
 		return terminal.Confirmation{}, terminal.ErrConfirmationPending
@@ -202,6 +207,11 @@ func TestActionsFromTheTerminalRefused(t *testing.T) {
 			}
 		})
 	}
+	conf.err = terminal.ErrTooSoon
+	if rec := doVia(h, "t1", "admin", http.MethodPost, Prefix+"/imkerei/stop", ""); rec.Code != http.StatusTooManyRequests || errorCode(t, rec) != "too_many_requests" {
+		t.Fatalf("too soon: %d %s", rec.Code, rec.Body)
+	}
+	conf.err = nil
 	sup.err = ErrUnreachable
 	if rec := doVia(h, "t1", "admin", http.MethodPost, Prefix+"/imkerei/stop", ""); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("supervisor unreachable: %d %s", rec.Code, rec.Body)

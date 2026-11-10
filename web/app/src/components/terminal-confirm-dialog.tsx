@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -10,6 +10,15 @@ import { ReauthCancelled, useReauth } from './reauth-dialog';
 
 /** Why the dialog closed, as the page announces it. */
 export type ConfirmOutcome = 'confirmed' | 'rejected' | 'expired' | 'cancelled' | 'failed';
+
+/**
+ * How long "Bestätigen" stays locked after the dialog opens or its content
+ * changes: the shell can swap its request for another one, and a click
+ * meant for the first must not confirm the second.
+ */
+export const CONFIRM_HOLD_MS = 1000;
+
+const keyOf = (req: ConfirmRequest | null) => (req ? JSON.stringify([req.id, req.action, req.module, req.all]) : null);
 
 type Problem = 'expired' | 'closed' | 'busy' | 'unavailable' | 'failed';
 
@@ -56,9 +65,21 @@ export function TerminalConfirmDialog({
   // The state above reaches the handlers only after a render; a quick
   // double click must not send a second request in between.
   const inFlight = useRef(false);
+  // The content "Bestätigen" was released for; any other content is held.
+  const [released, setReleased] = useState<string | null>(null);
+  const key = keyOf(request);
+  const held = key !== null && key !== released;
+  useEffect(() => {
+    if (key === null) {
+      setReleased(null);
+      return;
+    }
+    const timer = setTimeout(() => setReleased(key), CONFIRM_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [key]);
 
   async function run(confirm: boolean) {
-    if (!request || inFlight.current) return;
+    if (!request || inFlight.current || (confirm && held)) return;
     const req = request;
     inFlight.current = true;
     setBusy(true);
@@ -113,7 +134,12 @@ export function TerminalConfirmDialog({
             {t('admin.terminal.confirm.reject')}
           </Button>
           {/* aria-disabled instead of disabled: the button keeps the focus while it waits. */}
-          <Button className={cn(busy && 'opacity-38')} aria-disabled={busy || undefined} onClick={() => void run(true)}>
+          <Button
+            className={cn((busy || held) && 'opacity-38')}
+            aria-disabled={busy || held || undefined}
+            data-confirm-held={held || undefined}
+            onClick={() => void run(true)}
+          >
             {busy ? <Checking /> : t('admin.terminal.confirm.confirm')}
           </Button>
         </div>

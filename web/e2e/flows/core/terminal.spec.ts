@@ -94,7 +94,10 @@ test('Terminal', async ({ page, vos }) => {
   await expect(dialog.getByRole('button', { name: t('admin.terminal.confirm.reject') })).toBeFocused();
   await vos.check('Bestätigung');
 
-  await dialog.getByRole('button', { name: t('admin.terminal.confirm.confirm') }).click();
+  // "Bestätigen" is held for a moment after the dialog opens.
+  const confirmButton = dialog.getByRole('button', { name: t('admin.terminal.confirm.confirm') });
+  await expect(confirmButton).not.toHaveAttribute('aria-disabled', 'true');
+  await confirmButton.click();
   await expect.poll(() => confirmed).toEqual([{ method: 'POST', body: { action: 'stop', module: 'imkerei', all: false } }]);
   server!.send(JSON.stringify({ type: 'confirm_closed', id, state: 'confirmed' }));
   await expect(dialog).toBeHidden();

@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { CONFIRM_HOLD_MS } from '@/components/terminal-confirm-dialog';
 import { stubWebAuthn } from '@/test/webauthn';
 import de from '@/locales/de.json';
 import {
@@ -354,6 +355,8 @@ const confirmDialog = () => document.querySelector<HTMLDialogElement>('dialog[op
 const inDialog = (name: string) =>
   [...(confirmDialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent === name) ?? null;
 const outcome = (app: Rendered) => app.container.querySelector('[data-terminal-confirm-outcome]')?.textContent ?? '';
+/** Waits until "Bestätigen" is released after the dialog opened or changed. */
+const passHold = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, CONFIRM_HOLD_MS + 20)));
 const terminalFocused = () => document.activeElement?.classList.contains('xterm-helper-textarea') === true;
 
 describe('a request of the shell', () => {
@@ -388,6 +391,7 @@ describe('a request of the shell', () => {
       },
     });
     await ws.text(request());
+    await passHold();
     const confirm = inDialog(C.confirm)!;
     await click(confirm);
     expect(bodies).toEqual([{ action: 'stop', module: 'imkerei', all: false }]);
@@ -413,6 +417,7 @@ describe('a request of the shell', () => {
       'POST /api/v1/auth/reauth/finish': () => jsonResponse({}),
     });
     await ws.text(request());
+    await passHold();
     await click(inDialog(C.confirm));
     await flush();
     const reauth = [...document.querySelectorAll('dialog[open]')].find((d) => d.getAttribute('role') !== 'alertdialog');
@@ -452,6 +457,7 @@ describe('a request of the shell', () => {
   ])('explains %i %s', async (status, code, text) => {
     const { app, ws } = await connect({ [CONFIRM]: () => jsonResponse({ error: code }, status) });
     await ws.text(request());
+    await passHold();
     await click(inDialog(C.confirm));
     await flush();
     if (status === 410) {
@@ -460,6 +466,30 @@ describe('a request of the shell', () => {
     } else {
       expect(confirmDialog()?.querySelector('[data-confirm-problem]')?.textContent).toBe(text);
     }
+  });
+
+  it('holds "Bestätigen" for a moment after it opens and after its content changes', async () => {
+    const { mock, ws } = await connect({ [CONFIRM]: () => jsonResponse({ job: { id: 'j' } }, 202) });
+    await ws.text(request({ action: 'backup' }));
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await click(inDialog(C.confirm));
+    expect(calls(mock)).not.toContain(CONFIRM);
+    await passHold();
+    expect(inDialog(C.confirm)?.hasAttribute('aria-disabled')).toBe(false);
+    // The shell swaps its request: the button is held again, without the dialog closing.
+    await ws.text(request({ action: 'stop' }));
+    expect(confirmDialog()?.querySelector('[data-confirm-action]')?.textContent).toBe('Modul imkerei anhalten');
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await click(inDialog(C.confirm));
+    expect(calls(mock)).not.toContain(CONFIRM);
+    // Closed and opened again: held as well.
+    await ws.text({ type: 'confirm_closed', id: ID, state: 'cancelled' });
+    await flush();
+    await ws.text(request({ id: 'e'.repeat(32), action: 'stop' }));
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await passHold();
+    await click(inDialog(C.confirm));
+    expect(calls(mock)).toContain(`POST /api/v1/terminal/confirmations/${'e'.repeat(32)}`);
   });
 
   it('closes on confirm_closed of the shell, e.g. Ctrl-C, and ignores one of another request', async () => {

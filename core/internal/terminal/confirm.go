@@ -37,6 +37,10 @@ const (
 	confirmTTL = 2 * time.Minute
 	// confirmKeep is how long a closed confirmation stays for GET.
 	confirmKeep = 2 * time.Minute
+	// confirmGap is the least time between two requests of a terminal; it
+	// bounds a loop of requests and cancels that floods the browser with
+	// dialogs.
+	confirmGap = 2 * time.Second
 	// maxConfirmBody bounds the body of a POST.
 	maxConfirmBody = 1 << 10
 	// noteQueue is how many messages for the browser wait at most.
@@ -46,6 +50,8 @@ const (
 var (
 	// ErrConfirmationPending: the terminal has an open confirmation.
 	ErrConfirmationPending = errors.New("terminal: a confirmation is pending")
+	// ErrTooSoon: the terminal asked for a confirmation a moment ago.
+	ErrTooSoon = errors.New("terminal: confirmations asked for too fast")
 	// ErrNoTerminal: no session of this core holds the terminal.
 	ErrNoTerminal = errors.New("terminal: no such terminal")
 )
@@ -75,12 +81,15 @@ type RunFunc func(ctx context.Context, p access.Principal, session string, a Act
 type confirmation struct {
 	id      string
 	action  Action
+	asked   time.Time
 	expires time.Time
 	state   string
 	// job is the ID of the job once it started; code why it failed.
 	job, code string
-	closed    time.Time
-	timer     *time.Timer
+	// closed is zero while the confirmation is pending or its confirmed
+	// action is being started.
+	closed time.Time
+	timer  *time.Timer
 }
 
 // SetRunner sets what runs a confirmed action; until then every
@@ -99,7 +108,8 @@ func (m *Manager) now() time.Time {
 }
 
 // Request opens a confirmation of a for terminal tid and shows it in the
-// browser that opened the terminal. A closed one is replaced.
+// browser that opened the terminal. A closed one is replaced; one that is
+// pending or whose confirmed action is being started is not.
 func (m *Manager) Request(_ context.Context, tid string, a Action) (Confirmation, error) {
 	id, err := newConfirmID()
 	if err != nil {
@@ -118,7 +128,15 @@ func (m *Manager) Request(_ context.Context, tid string, a Action) (Confirmation
 		}
 		m.closeLocked(s, c, ConfirmExpired)
 	}
-	c := &confirmation{id: id, action: a, expires: now.Add(confirmTTL), state: ConfirmPending}
+	if c := s.confirm; c != nil {
+		if c.closed.IsZero() {
+			return Confirmation{}, ErrConfirmationPending
+		}
+		if now.Before(c.asked.Add(confirmGap)) {
+			return Confirmation{}, ErrTooSoon
+		}
+	}
+	c := &confirmation{id: id, action: a, asked: now, expires: now.Add(confirmTTL), state: ConfirmPending}
 	c.timer = time.AfterFunc(confirmTTL, func() { m.expire(s, c) })
 	s.confirm = c
 	s.note(struct {
@@ -255,7 +273,9 @@ func (m *Manager) serveShell(w http.ResponseWriter, r *http.Request, tid, id str
 	}
 	c := s.confirm
 	m.expireLocked(s, c)
-	if c.state != ConfirmPending && m.now().After(c.closed.Add(confirmKeep)) {
+	// A confirmed action that is being started has no closed time yet: the
+	// shell sees it as confirmed without a job and keeps waiting.
+	if !c.closed.IsZero() && m.now().After(c.closed.Add(confirmKeep)) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}

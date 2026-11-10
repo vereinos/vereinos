@@ -135,6 +135,9 @@ func (h *Handler) request(w http.ResponseWriter, r *http.Request, p access.Princ
 	case errors.Is(err, terminal.ErrConfirmationPending):
 		writeError(w, http.StatusConflict, "confirmation_pending")
 		return
+	case errors.Is(err, terminal.ErrTooSoon):
+		writeError(w, http.StatusTooManyRequests, "too_many_requests")
+		return
 	case errors.Is(err, terminal.ErrNoTerminal):
 		writeError(w, http.StatusNotFound, "not_found")
 		return
