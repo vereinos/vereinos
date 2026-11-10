@@ -125,12 +125,14 @@ core=$run-core
 mod=$run-$module
 runner=$run-runner
 net=$run-net
+vol=""
 secrets=""
 logpids=""
 setup_code=""
 logs="build.log, testcore.log, module.log"
 if [ "$core_mode" = 1 ]; then
 	image_core=$tag/core:$checkout
+	vol=$run-data
 	mod=""
 	logs="build.log, core.log"
 fi
@@ -142,6 +144,7 @@ cleanup() {
 	[ "$core_mode" = 0 ] || core_log
 	docker rm -f "$runner" ${mod:+"$mod"} "$core" >/dev/null 2>&1 || true
 	docker network rm "$net" >/dev/null 2>&1 || true
+	[ -z "$vol" ] || docker volume rm "$vol" >/dev/null 2>&1 || true
 	[ -z "$secrets" ] || rm -rf "$secrets"
 }
 
@@ -225,48 +228,77 @@ if [ "$core_mode" = 1 ]; then
 	secrets=$(mktemp -d "${TMPDIR:-/tmp}/vos-browsercheck.XXXXXX")
 	manifesthost=$(hostpath "modules/$route_module")/module.json
 
-	echo "→ vos-core starten"
 	# The real core as in a fresh installation, but without supervisor and
 	# Docker socket: listening on 127.0.0.1 in an internal network (no
 	# egress), read-only, with memory and CPU capped like a module (more
-	# headroom, it serves every page), the data in a tmpfs, so every run
+	# headroom, it serves every page). Its data is a new volume of the run
+	# (owner and mode from the image), removed at the end, so every run
 	# starts empty.
+	docker volume create "$vol" >/dev/null 2>>"$out/build.log" ||
+		setup_failed "Das Datenvolume für vos-core ließ sich nicht anlegen (siehe build.log)."
 	docker network create --internal "$net" >/dev/null 2>>"$out/build.log" ||
 		setup_failed "Das interne Docker-Netz ließ sich nicht anlegen (siehe build.log)."
-	docker run -d --rm --name "$core" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
-		--pids-limit 256 --memory 512m --memory-swap 512m --cpus 2 --tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700 \
-		-e VOS_ADDR=127.0.0.1:8300 -e VOS_PUBLIC_URL=http://localhost:8300 \
-		-v "$manifesthost:/module.json:ro" \
-		"$image_core" >/dev/null 2>>"$out/build.log" ||
-		setup_failed "vos-core ließ sich nicht starten (siehe build.log)."
-	docker logs -f "$core" >"$secrets/core.raw" 2>&1 &
-	logpids="$logpids $!"
+	start_core() {
+		docker run -d --rm --name "$core" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
+			--pids-limit 256 --memory 512m --memory-swap 512m --cpus 2 -v "$vol:/data" \
+			-e VOS_ADDR=127.0.0.1:8300 -e VOS_PUBLIC_URL=http://localhost:8300 \
+			"$image_core" >/dev/null 2>>"$out/build.log" ||
+			setup_failed "vos-core ließ sich nicht starten (siehe build.log)."
+		# Both starts go to the raw log; the first code is void after the second.
+		docker logs -f "$core" >>"$secrets/core.raw" 2>&1 &
+		logpids="$logpids $!"
+	}
+	# wait_core waits until the core listens and leaves its log so far in
+	# started_log.
+	wait_core() {
+		ready=0
+		i=0
+		while [ $i -lt 60 ]; do
+			started_log=$(docker logs "$core" 2>&1 || true)
+			case $started_log in *"vos-core listening"*) ready=1; break ;; esac
+			[ -n "$(docker ps -q --filter "name=^$core\$")" ] || setup_failed "vos-core hat sich beendet (siehe core.log)."
+			i=$((i + 1))
+			sleep 1
+		done
+		[ "$ready" = 1 ] || setup_failed "vos-core ist nach 60 s nicht bereit (siehe core.log)."
+	}
 
-	echo "→ warten auf vos-core (höchstens 60 s)"
-	ready=0
+	# A module route without a module, set with the commands of an operator
+	# (docs/ingress.md) between a first start, which creates the database,
+	# and the real one: the core reads routes and the rights of modules at
+	# start. An open erasure then has a part at the module that cannot be
+	# done and stays open, and the export lists its kinds (the module is
+	# never reached). The client secret goes to /dev/null.
+	echo "→ vos-core einrichten (Datenbank, Route für $route_module)"
+	start_core
+	wait_core
+	started_log=""
+	docker stop "$core" >/dev/null 2>>"$out/build.log" || setup_failed "vos-core ließ sich nicht anhalten (siehe build.log)."
+	# --rm removes the container a moment after it stopped; its name is free then.
 	i=0
-	while [ $i -lt 60 ]; do
-		started_log=$(docker logs "$core" 2>&1 || true)
-		case $started_log in *"vos-core listening"*) ready=1; break ;; esac
-		[ -n "$(docker ps -q --filter "name=^$core\$")" ] || setup_failed "vos-core hat sich beendet (siehe core.log)."
+	while [ -n "$(docker ps -aq --filter "name=^$core\$")" ] && [ $i -lt 20 ]; do
 		i=$((i + 1))
-		sleep 1
+		sleep 0.5
 	done
-	[ "$ready" = 1 ] || setup_failed "vos-core ist nach 60 s nicht bereit (siehe core.log)."
-	# The core logs the code before it listens, once, while no account exists.
+	operator() {
+		docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+			-v "$vol:/data" -v "$manifesthost:/module.json:ro" "$image_core" "$@"
+	}
+	operator oidc-client set --manifest /module.json --redirect-uri /callback >/dev/null 2>>"$out/build.log" ||
+		setup_failed "Die Anmeldung für $route_module ließ sich im Kern nicht anlegen (vos-core oidc-client set, siehe build.log)."
+	operator ingress set "$route_module" --upstream http://127.0.0.1:9 >>"$out/build.log" 2>&1 ||
+		setup_failed "Die Route für $route_module ließ sich im Kern nicht anlegen (vos-core ingress set, siehe build.log)."
+
+	echo "→ vos-core starten"
+	start_core
+	echo "→ warten auf vos-core (höchstens 60 s)"
+	wait_core
+	# The core logs a new code before it listens, at every start while no
+	# account exists.
 	setup_code=$(printf '%s\n' "$started_log" | sed -n 's/.*[ ]code=\([A-Z2-7]\{5\}\(-[A-Z2-7]\{5\}\)\{3\}\).*/\1/p' | head -n 1)
 	started_log=""
 	[ -n "$setup_code" ] || setup_failed "Der Einmal-Code steht nicht im Log von vos-core (Zeile mit code=, siehe core.log)."
 
-	# An open erasure needs a module that may hold data of the erased
-	# account: a module route without a module, set with the commands of
-	# an operator (docs/ingress.md). The core reads routes at start, so
-	# no page shows the module; only the erasure has a part for it that
-	# cannot be done and stays open. The client secret goes to /dev/null.
-	docker exec "$core" /vos-core oidc-client set --manifest /module.json --redirect-uri /callback >/dev/null 2>>"$out/build.log" ||
-		setup_failed "Die Anmeldung für $route_module ließ sich im Kern nicht anlegen (vos-core oidc-client set, siehe build.log)."
-	docker exec "$core" /vos-core ingress set "$route_module" --upstream http://127.0.0.1:9 >>"$out/build.log" 2>&1 ||
-		setup_failed "Die Route für $route_module ließ sich im Kern nicht anlegen (vos-core ingress set, siehe build.log)."
 	# The runner takes the code from the environment, not from the command line.
 	export VOS_E2E_SETUP_CODE="$setup_code"
 	set -- -e VOS_E2E_CORE_URL=http://localhost:8300 -e VOS_E2E_SETUP_CODE

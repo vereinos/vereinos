@@ -34,6 +34,8 @@ var moduleFormats = []Format{FormatXLSX, FormatCSV, FormatJSON}
 // Module is a registered module as the export knows it.
 type Module struct {
 	ID string
+	// Name is the name of the module by language from its manifest.
+	Name map[string]string
 	// Upstream is where the core reaches the module, "" while it is not
 	// active.
 	Upstream string
@@ -65,9 +67,10 @@ func moduleKind(m Module, e manifest.ExportKind) Kind {
 		Rights:      []access.Right{access.Right(e.Right)},
 		Action:      ActionModule,
 		JSONFormat:  "vereinos.module-export.v1", JSONKey: "rows",
-		Module:   m.ID,
-		export:   e,
-		upstream: m.Upstream,
+		Module:     m.ID,
+		moduleName: m.Name,
+		export:     e,
+		upstream:   m.Upstream,
 	}
 }
 

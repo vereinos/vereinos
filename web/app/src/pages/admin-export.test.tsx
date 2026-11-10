@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  allowedKinds,
   defaultChoice,
   downloadUrl,
   EXPORT_PATH,
   exportLang,
   exportQuery,
+  localName,
   parseChoice,
   withKind,
   withRequiredColumns,
   type ExportChoice,
+  type KindSpec,
 } from '@/lib/club-export';
 import { goTo } from '@/lib/reload';
 import { deskBody } from '@/test/desk';
@@ -21,6 +22,108 @@ vi.mock('@/lib/reload', () => ({ reloadPage: vi.fn(), goTo: vi.fn() }));
 const API = '/api/v1/club-export';
 const WIZARD = `${API}/wizard`;
 const CARD = 'article[data-source="core.export"]';
+
+const HIVES_RIGHT = 'imkerei.staende.lesen';
+
+/** GET /kinds of the core for an account with every right, with the right each needs. */
+const LISTED: { right: string[]; kind: Record<string, unknown> }[] = [
+  {
+    right: ['core.members.read'],
+    kind: {
+      key: 'members',
+      path: 'members',
+      columns: ['given_name', 'family_name', 'joined_on', 'left_on', 'status', 'id'],
+      preselected: ['given_name', 'family_name', 'status'],
+      formats: ['xlsx', 'csv', 'json', 'vcard'],
+      status: true,
+      lang: false,
+    },
+  },
+  {
+    right: ['core.roles.read'],
+    kind: {
+      key: 'roles',
+      path: 'roles',
+      columns: ['id', 'name', 'builtin', 'rights'],
+      preselected: ['name', 'rights'],
+      formats: ['xlsx', 'csv', 'json'],
+      status: false,
+      lang: false,
+    },
+  },
+  {
+    right: ['core.roles.read', 'core.members.read'],
+    kind: {
+      key: 'role_assignments',
+      path: 'role-assignments',
+      columns: ['role_id', 'role_name', 'given_name', 'family_name', 'member_id', 'account_id'],
+      preselected: ['role_name', 'given_name', 'family_name'],
+      formats: ['xlsx', 'csv', 'json'],
+      status: false,
+      lang: false,
+    },
+  },
+  {
+    right: [],
+    kind: {
+      key: 'calendar',
+      path: 'calendar',
+      columns: ['start', 'end', 'all_day', 'title', 'location', 'description', 'url', 'source'],
+      preselected: ['start', 'end', 'title', 'location'],
+      formats: ['xlsx', 'csv', 'json', 'ics'],
+      status: false,
+      lang: true,
+    },
+  },
+  {
+    right: [HIVES_RIGHT],
+    kind: {
+      key: 'imkerei.hives',
+      path: 'imkerei.hives',
+      columns: ['apiary', 'name', 'status', 'installation_date', 'notes'],
+      preselected: ['apiary', 'name', 'status'],
+      formats: ['xlsx', 'csv', 'json'],
+      status: false,
+      lang: false,
+      module: 'imkerei',
+      module_name: { de: 'Imkerei', en: 'Beekeeping' },
+      name: { de: 'Völkerliste', en: 'Hive list' },
+      column_names: {
+        apiary: { de: 'Stand', en: 'Apiary' },
+        name: { de: 'Volk', en: 'Colony' },
+        status: { de: 'Status', en: 'Status' },
+        installation_date: { de: 'Einweiselung', en: 'Installation date' },
+        notes: { de: 'Notizen', en: 'Notes' },
+      },
+      personal: ['notes'],
+    },
+  },
+];
+
+/** The kinds as the page reads them, by key. */
+function spec(key: string): KindSpec {
+  const k = LISTED.find((l) => l.kind.key === key)!.kind;
+  const s: KindSpec = {
+    key,
+    path: k.path as string,
+    columns: k.columns as string[],
+    preselected: k.preselected as string[],
+    formats: k.formats as KindSpec['formats'],
+    status: k.status as boolean,
+    lang: k.lang as boolean,
+  };
+  if (k.module) {
+    s.module = {
+      id: k.module as string,
+      name: k.module_name as Record<string, string>,
+      kindName: k.name as Record<string, string>,
+      columnNames: k.column_names as Record<string, Record<string, string>>,
+      personal: k.personal as string[],
+    };
+  }
+  return s;
+}
+const ALL = LISTED.map((l) => spec(l.kind.key as string));
 
 /** The desk entry of the source core.export, as the core builds it (clubexport/desk.go). */
 function exportEntry(c: ExportChoice) {
@@ -95,14 +198,20 @@ const formats = (c: HTMLElement) => [...c.querySelectorAll<HTMLInputElement>('in
 const kinds = (c: HTMLElement) => [...c.querySelectorAll<HTMLInputElement>('input[name="vos-export-kind"]')].map((i) => i.value);
 const openDialog = () => document.querySelector('dialog[open]') as HTMLDialogElement;
 
-/** Stubs fetch with the export API; the check of a download goes through checkRoute. */
-function stub(api: ReturnType<typeof exportApi>, rights = rightsOnly('core.members.read')) {
+/**
+ * Stubs fetch with the export API for an account with rights: GET /kinds
+ * lists what they allow, like the core; the check of a download goes
+ * through checkRoute. listed replaces the answer of GET /kinds.
+ */
+function stub(api: ReturnType<typeof exportApi>, rights = ['core.members.read'], listed?: () => Response) {
   const check = checkRoute(api);
-  const mock = stubApi({ rights, routes: api.routes });
+  const kinds = () =>
+    jsonResponse({ kinds: LISTED.filter((l) => l.right.every((r) => rights.includes(r))).map((l) => l.kind) });
+  const mock = stubApi({ rights: rightsOnly(...rights), routes: { ...api.routes, [`GET ${API}/kinds`]: listed ?? kinds } });
   const inner = mock.getMockImplementation()!;
   mock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (/^\/api\/v1\/club-export\/[a-z-]+\/check\?/.test(url)) return check(url);
+    if (/^\/api\/v1\/club-export\/[a-z.-]+\/check\?/.test(url)) return check(url);
     return inner(input, init);
   });
   return mock;
@@ -148,12 +257,12 @@ describe('export wizard', () => {
   });
 
   it('chooses "," in English', async () => {
-    expect(defaultChoice('en').sep).toBe(',');
-    expect(defaultChoice('de-AT').sep).toBe(';');
+    expect(defaultChoice('en', spec('members')).sep).toBe(',');
+    expect(defaultChoice('de-AT', spec('members')).sep).toBe(';');
   });
 
   it('needs at least one column', async () => {
-    const api = exportApi({ ...defaultChoice('de'), step: 1, columns: ['given_name'] });
+    const api = exportApi({ ...defaultChoice('de', spec('members')), step: 1, columns: ['given_name'] });
     stub(api);
     const app = await renderApp({ path: EXPORT_PATH });
     await flush();
@@ -206,7 +315,7 @@ describe('export wizard', () => {
   });
 
   it('"Not now" on the desk deletes the state, hides the card and says where the export is', async () => {
-    const api = exportApi({ ...defaultChoice('de'), step: 2 });
+    const api = exportApi({ ...defaultChoice('de', spec('members')), step: 2 });
     const mock = stub(api);
     const app = await renderApp();
     await flush();
@@ -228,8 +337,8 @@ describe('export wizard', () => {
   });
 
   it('"Not now" in the wizard deletes the state and goes to the administration', async () => {
-    const api = exportApi({ ...defaultChoice('de'), step: 1 });
-    stub(api, rightsOnly('core.members.read'));
+    const api = exportApi({ ...defaultChoice('de', spec('members')), step: 1 });
+    stub(api, ['core.members.read']);
     const app = await renderApp({ path: EXPORT_PATH });
     await flush();
     await click(button(app.container, 'Jetzt nicht'));
@@ -294,9 +403,12 @@ describe('export wizard', () => {
 
   it('builds the query and reads only known states', () => {
     const c: ExportChoice = { kind: 'members', step: 0, columns: ['id', 'given_name'], status: 'all', format: 'vcard', sep: ';' };
-    expect(exportQuery(c, 'de')).toBe('format=vcard&columns=given_name%2Cid&status=all');
-    expect(downloadUrl({ ...c, format: 'csv' }, 'de')).toBe(`${API}/members?format=csv&columns=given_name%2Cid&status=all&sep=%3B`);
-    expect(parseChoice({ ...c })).toEqual(c);
+    const members = spec('members');
+    expect(exportQuery(c, members, 'de')).toBe('format=vcard&columns=given_name%2Cid&status=all');
+    expect(downloadUrl({ ...c, format: 'csv' }, members, 'de')).toBe(`${API}/members?format=csv&columns=given_name%2Cid&status=all&sep=%3B`);
+    expect(parseChoice({ ...c }, ALL)).toEqual(c);
+    // A kind the core no longer lists starts afresh.
+    expect(parseChoice({ ...c }, [spec('calendar')])).toBeNull();
     for (const bad of [
       null,
       [],
@@ -308,32 +420,47 @@ describe('export wizard', () => {
       { ...c, kind: 'roles', columns: ['name'], format: 'vcard' },
       { ...c, kind: 'role_assignments', columns: ['rights'] },
       { ...c, sep: '|' },
+      { ...c, kind: 'imkerei.list' },
+      { ...c, kind: 'imkerei.hives', columns: ['given_name'], format: 'xlsx' },
     ]) {
-      expect(parseChoice(bad)).toBeNull();
+      expect(parseChoice(bad, ALL)).toBeNull();
     }
   });
 
-  it('offers in step 1 only the kinds the account may export', async () => {
+  it('offers in step 1 the kinds the core lists for the account', async () => {
     const cases: [string[], string[]][] = [
       [['core.members.read'], ['members', 'calendar']],
       [['core.roles.read'], ['roles', 'calendar']],
       [['core.members.read', 'core.roles.read'], ['members', 'roles', 'role_assignments', 'calendar']],
+      [['core.members.read', HIVES_RIGHT], ['members', 'calendar', 'imkerei.hives']],
     ];
     for (const [rights, want] of cases) {
-      stub(exportApi(), rightsOnly(...rights));
+      const mock = stub(exportApi(), rights);
       const app = await renderApp({ path: EXPORT_PATH });
       await flush();
+      expect(calls(mock)).toContain(`GET ${API}/kinds`);
       expect(kinds(app.container)).toEqual(want);
       expect(checked(app.container, 'vos-export-kind')).toEqual([want[0]]);
     }
-    expect(allowedKinds({ admin: true, rights: new Set() })).toEqual(['members', 'roles', 'role_assignments', 'calendar']);
-    // The club events need no right of their own.
-    expect(allowedKinds({ admin: false, rights: new Set() })).toEqual(['calendar']);
+  });
+
+  it('shows the error with "Try again" when the kinds do not load', async () => {
+    let fail = true;
+    stub(exportApi(), ['core.members.read'], () =>
+      fail ? jsonResponse({ error: 'internal' }, 500) : jsonResponse({ kinds: [LISTED[0]!.kind] }),
+    );
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    expect(app.container.querySelector('[role="alert"]')?.textContent).toBe('Der Export lässt sich gerade nicht laden.');
+    fail = false;
+    await click(button(app.container, 'Erneut versuchen'));
+    await flush();
+    expect(kinds(app.container)).toEqual(['members']);
   });
 
   it('starts afresh when the stored kind is no longer allowed', async () => {
-    const stored = { ...withKind(defaultChoice('de'), 'role_assignments'), step: 2 };
-    stub(exportApi(stored), rightsOnly('core.roles.read'));
+    const stored = { ...withKind(defaultChoice('de', spec('members')), spec('role_assignments')), step: 2 };
+    stub(exportApi(stored), ['core.roles.read']);
     const app = await renderApp({ path: EXPORT_PATH });
     await flush();
     expect(heading(app.container)).toBe('Was möchtest du exportieren?');
@@ -344,7 +471,7 @@ describe('export wizard', () => {
     stubWebAuthn();
     vi.mocked(goTo).mockClear();
     const api = exportApi();
-    stub(api, rightsOnly('core.members.read', 'core.roles.read'));
+    stub(api, ['core.members.read', 'core.roles.read']);
     const app = await renderApp({ path: EXPORT_PATH });
     await flush();
     await click(input(app.container, 'vos-export-kind', 'role_assignments')!);
@@ -379,8 +506,8 @@ describe('export wizard', () => {
   });
 
   it('switching the kind takes its preselection and leaves vCard for XLSX', async () => {
-    const api = exportApi({ ...defaultChoice('de'), format: 'vcard' });
-    stub(api, rightsOnly('core.members.read', 'core.roles.read'));
+    const api = exportApi({ ...defaultChoice('de', spec('members')), format: 'vcard' });
+    stub(api, ['core.members.read', 'core.roles.read']);
     const app = await renderApp({ path: EXPORT_PATH });
     await flush();
     await click(input(app.container, 'vos-export-kind', 'roles')!);
@@ -398,18 +525,19 @@ describe('export wizard', () => {
   });
 
   it('builds the queries of roles and role assignments', () => {
-    const roles = { ...withKind(defaultChoice('de'), 'roles'), columns: ['rights', 'id'], format: 'csv' as const };
-    expect(downloadUrl(roles, 'de')).toBe(`${API}/roles?format=csv&columns=id%2Crights&sep=%3B`);
-    const ra = withKind(defaultChoice('en'), 'role_assignments');
-    expect(exportQuery(ra, 'en')).toBe('format=xlsx&columns=role_name%2Cgiven_name%2Cfamily_name');
-    expect(parseChoice({ ...ra })).toEqual(ra);
-    expect(withKind({ ...defaultChoice('de'), format: 'json' }, 'roles').format).toBe('json');
+    const members = spec('members');
+    const roles = { ...withKind(defaultChoice('de', members), spec('roles')), columns: ['rights', 'id'], format: 'csv' as const };
+    expect(downloadUrl(roles, spec('roles'), 'de')).toBe(`${API}/roles?format=csv&columns=id%2Crights&sep=%3B`);
+    const ra = withKind(defaultChoice('en', members), spec('role_assignments'));
+    expect(exportQuery(ra, spec('role_assignments'), 'en')).toBe('format=xlsx&columns=role_name%2Cgiven_name%2Cfamily_name');
+    expect(parseChoice({ ...ra }, ALL)).toEqual(ra);
+    expect(withKind({ ...defaultChoice('de', members), format: 'json' }, spec('roles')).format).toBe('json');
   });
   it('exports club events: offered without further rights, iCalendar only there, texts in the language of the interface', async () => {
     stubWebAuthn();
     vi.mocked(goTo).mockClear();
     const api = exportApi();
-    stub(api, rightsOnly('core.members.read'));
+    stub(api, ['core.members.read']);
     const app = await renderApp({ path: EXPORT_PATH });
     await flush();
     expect(kinds(app.container)).toEqual(['members', 'calendar']);
@@ -444,8 +572,8 @@ describe('export wizard', () => {
   });
 
   it('keeps vCard for members and iCalendar for club events', async () => {
-    const api = exportApi({ ...withKind(defaultChoice('de'), 'calendar'), format: 'ics' });
-    stub(api, rightsOnly('core.members.read'));
+    const api = exportApi({ ...withKind(defaultChoice('de', spec('members')), spec('calendar')), format: 'ics' });
+    stub(api, ['core.members.read']);
     const app = await renderApp({ path: EXPORT_PATH });
     await flush();
     await click(input(app.container, 'vos-export-kind', 'members')!);
@@ -456,15 +584,169 @@ describe('export wizard', () => {
   });
 
   it('builds the query of club events', () => {
-    const cal = withKind(defaultChoice('de'), 'calendar');
-    expect(exportQuery(cal, 'de')).toBe('format=xlsx&columns=start%2Cend%2Ctitle%2Clocation&lang=de');
-    expect(exportQuery({ ...cal, format: 'csv' }, 'en-GB')).toBe('format=csv&columns=start%2Cend%2Ctitle%2Clocation&lang=en&sep=%3B');
+    const calendar = spec('calendar');
+    const cal = withKind(defaultChoice('de', spec('members')), calendar);
+    expect(exportQuery(cal, calendar, 'de')).toBe('format=xlsx&columns=start%2Cend%2Ctitle%2Clocation&lang=de');
+    expect(exportQuery({ ...cal, format: 'csv' }, calendar, 'en-GB')).toBe(
+      'format=csv&columns=start%2Cend%2Ctitle%2Clocation&lang=en&sep=%3B',
+    );
     expect(exportLang('fr')).toBe('en');
     expect(exportLang('de-AT')).toBe('de');
-    expect(withRequiredColumns({ ...cal, columns: ['location'], format: 'ics' }).columns).toEqual(['start', 'end', 'title', 'location']);
-    expect(withRequiredColumns({ ...cal, columns: ['location'], format: 'csv' }).columns).toEqual(['location']);
-    expect(parseChoice({ ...cal, format: 'ics' })).toEqual({ ...cal, format: 'ics' });
-    expect(parseChoice({ ...cal, format: 'vcard' })).toBeNull();
-    expect(parseChoice({ ...defaultChoice('de'), format: 'ics' })).toBeNull();
+    expect(withRequiredColumns({ ...cal, columns: ['location'], format: 'ics' }, calendar).columns).toEqual([
+      'start',
+      'end',
+      'title',
+      'location',
+    ]);
+    expect(withRequiredColumns({ ...cal, columns: ['location'], format: 'csv' }, calendar).columns).toEqual(['location']);
+    expect(parseChoice({ ...cal, format: 'ics' }, ALL)).toEqual({ ...cal, format: 'ics' });
+    expect(parseChoice({ ...cal, format: 'vcard' }, ALL)).toBeNull();
+    expect(parseChoice({ ...defaultChoice('de', spec('members')), format: 'ics' }, ALL)).toBeNull();
+  });
+  it('offers the hive list of the beekeeping module with names and columns of its manifest', async () => {
+    stubWebAuthn();
+    vi.mocked(goTo).mockClear();
+    const api = exportApi();
+    stub(api, ['core.members.read', HIVES_RIGHT]);
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    await click(input(app.container, 'vos-export-kind', 'imkerei.hives')!);
+    const option = input(app.container, 'vos-export-kind', 'imkerei.hives')!.closest('label')!;
+    expect(option.textContent).toBe('VölkerlisteAus dem Modul Imkerei');
+
+    await click(button(app.container, 'Weiter'));
+    const labels = [...app.container.querySelectorAll<HTMLInputElement>('input[name="vos-export-column"]')].map((i) => [
+      i.value,
+      i.closest('label')!.textContent,
+    ]);
+    expect(labels).toEqual([
+      ['apiary', 'Stand'],
+      ['name', 'Volk'],
+      ['status', 'Status'],
+      ['installation_date', 'Einweiselung'],
+      ['notes', 'Notizenpersonenbezogen'],
+    ]);
+    expect(app.container.querySelectorAll('[data-export-personal]')).toHaveLength(1);
+    expect(checked(app.container, 'vos-export-column')).toEqual(['apiary', 'name', 'status']);
+    expect(app.text()).toContain('Es kommen nur die Einträge, die du im Modul Imkerei auch siehst.');
+    expect(app.container.querySelector('input[name="vos-export-status"]')).toBeNull();
+    const hint = () => app.container.querySelector('[data-export-personal-hint]')?.textContent;
+    expect(hint()).toBe('');
+    await click(input(app.container, 'vos-export-column', 'notes')!);
+    expect(hint()).toBe('Die Spalte „Notizen“ kann Angaben zu Personen enthalten. Nimm sie nur, wenn du sie brauchst.');
+    await click(input(app.container, 'vos-export-column', 'notes')!);
+    expect(hint()).toBe('');
+    await click(input(app.container, 'vos-export-column', 'notes')!);
+
+    await click(button(app.container, 'Weiter'));
+    expect(formats(app.container)).toEqual(['xlsx', 'csv', 'json']);
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Stand, Volk, Status und Notizen. Format XLSX');
+    await click(input(app.container, 'vos-export-format', 'csv')!);
+    await click(button(app.container, 'Herunterladen'));
+    await flush();
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    const url = `${API}/imkerei.hives?format=csv&columns=apiary%2Cname%2Cstatus%2Cnotes&sep=%3B`;
+    expect(api.state.checks.at(-1)).toBe(url.replace('?', '/check?'));
+    expect(goTo).toHaveBeenCalledWith(url);
+  });
+
+  it('names a module kind in English, else German, else by its key', async () => {
+    const hives = LISTED.at(-1)!.kind;
+    const halfNamed = {
+      ...hives,
+      key: 'imkerei.half',
+      path: 'imkerei.half',
+      module_name: { de: 'Imkerei' },
+      name: { de: 'Bestandsbuch' },
+      column_names: { apiary: { de: 'Stand' }, name: {} },
+      columns: ['apiary', 'name'],
+      preselected: ['apiary'],
+      personal: [],
+    };
+    stub(exportApi(), ['core.members.read', HIVES_RIGHT], () => jsonResponse({ kinds: [hives, halfNamed] }));
+    const app = await renderApp({ path: EXPORT_PATH, settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    const option = (k: string) => input(app.container, 'vos-export-kind', k)!.closest('label')!.textContent;
+    expect(option('imkerei.hives')).toBe('Hive listFrom the module Beekeeping');
+    expect(option('imkerei.half')).toBe('BestandsbuchFrom the module Imkerei');
+    await click(button(app.container, 'Next'));
+    const labels = () =>
+      [...app.container.querySelectorAll<HTMLInputElement>('input[name="vos-export-column"]')].map((i) => i.closest('label')!.textContent);
+    expect(labels()).toEqual(['Apiary', 'Colony', 'Status', 'Installation date', 'Notespersonal data']);
+    await click(input(app.container, 'vos-export-column', 'notes')!);
+    expect(app.container.querySelector('[data-export-personal-hint]')?.textContent).toBe(
+      'The column “Notes” may contain details about people. Only include it if you need it.',
+    );
+    await click(button(app.container, 'Back'));
+    await click(input(app.container, 'vos-export-kind', 'imkerei.half')!);
+    await click(button(app.container, 'Next'));
+    expect(labels()).toEqual(['Stand', 'name']);
+    expect(app.container.querySelector('[data-export-personal-hint]')).toBeNull();
+
+    expect(localName({ de: 'Stand', en: 'Apiary' }, 'fr', 'k')).toBe('Apiary');
+    expect(localName({ de: 'Stand', en: 'Apiary' }, 'de-AT', 'k')).toBe('Stand');
+    expect(localName({ de: 'Stand' }, 'en', 'k')).toBe('Stand');
+    expect(localName({}, 'de', 'k')).toBe('k');
+  });
+
+  it('restores a stored state with the hive list, and starts afresh when its kind is gone', async () => {
+    const stored: ExportChoice = {
+      kind: 'imkerei.hives',
+      step: 1,
+      columns: ['name', 'notes'],
+      status: 'active',
+      format: 'json',
+      sep: ';',
+    };
+    stub(exportApi(stored), ['core.members.read', HIVES_RIGHT]);
+    let app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    expect(heading(app.container)).toBe('Spalten und Filter wählen');
+    expect(checked(app.container, 'vos-export-column')).toEqual(['name', 'notes']);
+    expect(app.container.querySelector('[data-export-personal-hint]')?.textContent).toContain('„Notizen“');
+
+    // Without the right of the module the core no longer lists the kind.
+    stub(exportApi(stored), ['core.members.read']);
+    app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    expect(heading(app.container)).toBe('Was möchtest du exportieren?');
+    expect(kinds(app.container)).toEqual(['members', 'calendar']);
+    expect(checked(app.container, 'vos-export-kind')).toEqual(['members']);
+  });
+
+  it('"Later" stores a module kind like a kind of the core', async () => {
+    const api = exportApi();
+    stub(api, ['core.members.read', HIVES_RIGHT]);
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    expect(kinds(app.container)).toEqual(['members', 'calendar', 'imkerei.hives']);
+    await click(input(app.container, 'vos-export-kind', 'imkerei.hives')!);
+    await click(button(app.container, 'Weiter'));
+    await click(input(app.container, 'vos-export-column', 'installation_date')!);
+    await click(button(app.container, 'Später'));
+    await flush();
+    expect(api.state.puts).toEqual([
+      { kind: 'imkerei.hives', step: 1, columns: ['apiary', 'name', 'status', 'installation_date'], status: 'active', format: 'xlsx', sep: ';' },
+    ]);
+  });
+
+  it('says when the module cannot be reached', async () => {
+    const api = exportApi({ kind: 'imkerei.hives', step: 2, columns: ['name'], status: 'active', format: 'xlsx', sep: ';' });
+    const mock = stub(api, ['core.members.read', HIVES_RIGHT]);
+    const inner = mock.getMockImplementation()!;
+    mock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes('/check?') ? jsonResponse({ error: 'module_unavailable' }, 502) : inner(input, init),
+    );
+    vi.mocked(goTo).mockClear();
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    await click(button(app.container, 'Herunterladen'));
+    await flush();
+    expect(app.container.querySelector('[data-export-message]')?.textContent).toBe(
+      'Das Modul ist gerade nicht erreichbar. Versuche es später noch einmal.',
+    );
+    expect(goTo).not.toHaveBeenCalled();
   });
 });

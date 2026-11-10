@@ -184,7 +184,7 @@ conformtest.Run(t, call, conformtest.Options{
 
 Imkerei und Chat bestehen den Lauf in ihren Tests, beide mit `vos-records.v2` und `Raw`.
 
-Module mit `provides.exports` rufen je Art zusätzlich `conformtest.ClubExport(t, call, conformtest.ClubExportOptions{ModuleID, Kind, Columns, Subject, UnknownSubject, Raw})` auf: alle Seiten des Subjects mit allen Spalten bis `next` `null` (Zahl der Zeilen = `total`, kein Cursor zweimal, höchstens 200 Seiten), dieselben Zeilen mit umgekehrter Spaltenfolge und mit einer Spalte, keine Zeilen für das unbekannte Subject, `400 invalid` für eine unbekannte und eine doppelte Spalte, `404 not_found` für eine unbekannte Art, `400 subject_required` ohne Subject, `405` für `POST` und mit `Raw` `401` ohne Token. Der Lauf ändert keine Daten.
+Module mit `provides.exports` rufen je Art zusätzlich `conformtest.ClubExport(t, call, conformtest.ClubExportOptions{ModuleID, Kind, Columns, Subject, UnknownSubject, Raw})` auf: alle Seiten des Subjects mit allen Spalten bis `next` `null` (Zahl der Zeilen = `total`, kein Cursor zweimal, höchstens 200 Seiten), dieselben Zeilen mit umgekehrter Spaltenfolge und mit einer Spalte, keine Zeilen für das unbekannte Subject, `400 invalid` für eine unbekannte und eine doppelte Spalte, `404 not_found` für eine unbekannte Art, `400 subject_required` ohne Subject, `405` für `POST` und mit `Raw` `401` ohne Token. Der Lauf ändert keine Daten. Die Imkerei besteht ihn mit der Völkerliste (`TestVosClubExportConformance`).
 
 ## Ausprobieren
 

@@ -11,16 +11,16 @@ import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import {
-  allowedKinds,
   checkDownload,
   defaultChoice,
   deleteWizard,
   downloadUrl,
   fileColumns,
+  getKinds,
   getWizard,
-  KIND_SPECS,
-  KINDS,
+  localName,
   ordered,
+  parseChoice,
   saveWizard,
   SEPARATORS,
   STATUSES,
@@ -29,9 +29,8 @@ import {
   withRequiredColumns,
   type ExportChoice,
   type Format,
-  type Kind,
+  type KindSpec,
 } from '@/lib/club-export';
-import { useGrants } from '@/lib/grants-context';
 import { goTo } from '@/lib/reload';
 import { useApiError } from '@/lib/use-api-error';
 
@@ -46,9 +45,10 @@ type View = 'loading' | 'ready' | 'forbidden' | 'error';
 
 /**
  * The export wizard (/verwaltung/export): 1. kind of data (member list,
- * roles, role assignments, club events; only those the account may
- * export), 2. columns
- * and, for members, the status filter, 3. format and download.
+ * roles, role assignments, club events, then the kinds of modules; only
+ * those the core lists for the account), 2. columns and, for members, the
+ * status filter, 3. format and download. Module kinds take their names
+ * from the manifest and mark the columns with personal data.
  * Every step has Back/Next, "Later" (stores the choice, the desk reminds)
  * and "Not now" (forgets it; Verwaltung → Export starts it again). The
  * download asks the core first and confirms the session if it must; a
@@ -62,10 +62,7 @@ export function AdminExportPage() {
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp);
-  const grants = useGrants();
-  // Without known rights every kind shows; the core checks each download.
-  const kinds: readonly Kind[] = grants.state === 'ready' ? allowedKinds(grants.grants) : KINDS;
-  const firstKind = kinds[0] ?? 'members';
+  const [kinds, setKinds] = useState<KindSpec[]>([]);
   const [view, setView] = useState<View>('loading');
   const [attempt, setAttempt] = useState(0);
   const [choice, setChoice] = useState<ExportChoice>(() => defaultChoice(i18n.language));
@@ -80,11 +77,16 @@ export function AdminExportPage() {
   useEffect(() => {
     const controller = new AbortController();
     setView('loading');
-    getWizard(controller.signal).then(
-      (stored) => {
+    Promise.all([getKinds(controller.signal), getWizard(controller.signal)]).then(
+      ([listed, stored]) => {
         if (controller.signal.aborted) return;
-        // A stored kind the account may no longer export starts afresh.
-        setChoice(stored && kinds.includes(stored.kind) ? stored : defaultChoice(i18n.language, firstKind));
+        if (listed.length === 0) {
+          setView('forbidden');
+          return;
+        }
+        setKinds(listed);
+        // A stored kind the account may no longer export, or whose module is gone, starts afresh.
+        setChoice(parseChoice(stored, listed) ?? defaultChoice(i18n.language, listed[0]));
         setView('ready');
       },
       (err: unknown) => {
@@ -94,13 +96,24 @@ export function AdminExportPage() {
       },
     );
     return () => controller.abort();
-    // Only on opening and on retry, not on kinds: a later change of the
-    // rights must not reset the choice.
+    // Only on opening and on retry: a change of the language must not
+    // reset the choice.
   }, [attempt, onError]);
 
   const step = choice.step;
-  const spec = KIND_SPECS[choice.kind];
+  const spec = kinds.find((k) => k.key === choice.kind) ?? kinds[0];
   const vcard = choice.format === 'vcard';
+  const lang = i18n.language;
+
+  const kindName = (k: KindSpec) => (k.module ? localName(k.module.kindName, lang, k.key) : t(`clubExport.kind.${k.key}`));
+  const kindHint = (k: KindSpec) =>
+    k.module
+      ? t('clubExport.kind.moduleHint', { module: localName(k.module.name, lang, k.module.id) })
+      : t(`clubExport.kind.${k.key}Hint`);
+  const columnName = (k: KindSpec, c: string) =>
+    k.module ? localName(k.module.columnNames[c], lang, c) : t(`clubExport.column.${k.key}.${c}`);
+  const columnShort = (k: KindSpec, c: string) =>
+    k.module ? localName(k.module.columnNames[c], lang, c) : t(`clubExport.columnShort.${k.key}.${c}`);
 
   function update(next: Partial<ExportChoice>) {
     setChoice((c) => ({ ...c, ...next }));
@@ -111,23 +124,25 @@ export function AdminExportPage() {
     setMessage('');
     setStatus('');
     // Columns dropped in step 2 that iCalendar needs come back on the way to the format.
-    setChoice((c) => ({ ...(next === LAST_STEP ? withRequiredColumns(c) : c), step: next }));
+    setChoice((c) => ({ ...(next === LAST_STEP && spec ? withRequiredColumns(c, spec) : c), step: next }));
   }
 
-  function chooseKind(kind: Kind) {
-    setChoice((c) => withKind(c, kind));
+  function chooseKind(k: KindSpec) {
+    setChoice((c) => withKind(c, k));
     setColumnsError(false);
     setStatus('');
   }
 
   function chooseFormat(format: Format) {
-    setChoice((c) => withRequiredColumns({ ...c, format }));
+    if (!spec) return;
+    setChoice((c) => withRequiredColumns({ ...c, format }, spec));
     setStatus('');
   }
 
   function toggle(column: string) {
+    if (!spec) return;
     const columns = choice.columns.includes(column) ? choice.columns.filter((c) => c !== column) : [...choice.columns, column];
-    update({ columns: ordered(choice.kind, columns) });
+    update({ columns: ordered(spec, columns) });
     if (columns.length > 0) setColumnsError(false);
   }
 
@@ -148,15 +163,18 @@ export function AdminExportPage() {
   function failed(err: unknown) {
     if (err instanceof ReauthCancelled) return;
     if (onError(err) === 'unauthenticated') return;
-    if (err instanceof ApiError && err.status === 403 && err.code === 'forbidden') setMessage(t(`clubExport.error.forbidden.${choice.kind}`));
-    else if (err instanceof ApiError && err.status === 400) setMessage(t('clubExport.error.invalid'));
+    if (err instanceof ApiError && err.status === 403 && err.code === 'forbidden') {
+      setMessage(spec?.module ? t('clubExport.error.forbidden.module') : t(`clubExport.error.forbidden.${choice.kind}`));
+    } else if (err instanceof ApiError && err.status === 502 && err.code === 'module_unavailable') {
+      setMessage(t('clubExport.error.moduleUnavailable'));
+    } else if (err instanceof ApiError && err.status === 400) setMessage(t('clubExport.error.invalid'));
     else setMessage(t('clubExport.error.generic'));
   }
 
   const later = () =>
     run(async () => {
       try {
-        await saveWizard(choice);
+        await saveWizard(choice, spec!);
         navigate('/');
       } catch (err) {
         failed(err);
@@ -175,13 +193,14 @@ export function AdminExportPage() {
 
   const download = () =>
     run(async () => {
+      if (!spec) return;
       try {
-        await withReauth(() => checkDownload(choice, i18n.language));
+        await withReauth(() => checkDownload(choice, spec, lang));
       } catch (err) {
         failed(err);
         return;
       }
-      goTo(downloadUrl(choice, i18n.language));
+      goTo(downloadUrl(choice, spec, lang));
       setStatus(t('clubExport.started'));
       // Done: the reminder on the desk has no more reason. A failure only
       // leaves the reminder; it ends after 90 days anyway.
@@ -222,12 +241,22 @@ export function AdminExportPage() {
     );
   }
 
+  if (!spec) return <Forbidden />;
+
   const key = STEP_KEYS[step]!;
   const formatName = t(`clubExport.format.${choice.format}.label`);
   const statusName = t(`clubExport.statusShort.${choice.status}`);
-  const columnNames = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
-    fileColumns(choice).map((c) => t(`clubExport.columnShort.${choice.kind}.${c}`)),
-  );
+  const list = new Intl.ListFormat(lang, { type: 'conjunction' });
+  const columnNames = list.format(fileColumns(choice, spec).map((c) => columnShort(spec, c)));
+  const personal = spec.module?.personal ?? [];
+  const personalChosen = ordered(spec, choice.columns).filter((c) => personal.includes(c));
+  const personalHint =
+    personalChosen.length > 0
+      ? t('clubExport.columns.personalHint', {
+          count: personalChosen.length,
+          columns: list.format(personalChosen.map((c) => t('clubExport.columns.quoted', { name: columnName(spec, c) }))),
+        })
+      : '';
   const summary = vcard
     ? t('clubExport.summaryVcard', { status: statusName, format: formatName })
     : spec.status
@@ -250,18 +279,18 @@ export function AdminExportPage() {
           <fieldset className="flex flex-col">
             <legend className={legendClass}>{t('clubExport.kind.label')}</legend>
             {kinds.map((k) => (
-              <label key={k} className={optionClass}>
+              <label key={k.key} className={optionClass}>
                 <input
                   type="radio"
                   name="vos-export-kind"
-                  value={k}
-                  checked={choice.kind === k}
+                  value={k.key}
+                  checked={choice.kind === k.key}
                   onChange={() => chooseKind(k)}
                   className="size-5 shrink-0 accent-primary"
                 />
-                <span className="flex flex-col py-2">
-                  <span>{t(`clubExport.kind.${k}`)}</span>
-                  <span className="text-body-medium text-on-surface-variant">{t(`clubExport.kind.${k}Hint`)}</span>
+                <span className="flex min-w-0 flex-col py-2 break-words">
+                  <span>{kindName(k)}</span>
+                  <span className="text-body-medium text-on-surface-variant">{kindHint(k)}</span>
                 </span>
               </label>
             ))}
@@ -276,7 +305,9 @@ export function AdminExportPage() {
             >
               <legend className={legendClass}>{t('clubExport.columns.label')}</legend>
               <p id={columnsHint} className="mb-2 text-body-medium text-on-surface-variant">
-                {t(`clubExport.columns.hint.${choice.kind}`)}
+                {spec.module
+                  ? t('clubExport.columns.hint.module', { module: localName(spec.module.name, lang, spec.module.id) })
+                  : t(`clubExport.columns.hint.${choice.kind}`)}
               </p>
               {spec.columns.map((column) => (
                 <label key={column} className={optionClass}>
@@ -288,7 +319,14 @@ export function AdminExportPage() {
                     onChange={() => toggle(column)}
                     className="size-5 shrink-0 accent-primary"
                   />
-                  {t(`clubExport.column.${choice.kind}.${column}`)}
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 break-words">
+                    <span>{columnName(spec, column)}</span>
+                    {personal.includes(column) && (
+                      <span className="text-body-medium text-on-surface-variant" data-export-personal="">
+                        {t('clubExport.columns.personal')}
+                      </span>
+                    )}
+                  </span>
                 </label>
               ))}
               {columnsError && (
@@ -297,6 +335,16 @@ export function AdminExportPage() {
                 </p>
               )}
             </fieldset>
+            {personal.length > 0 && (
+              <p
+                aria-live="polite"
+                aria-atomic="true"
+                className="text-body-medium text-on-surface-variant empty:hidden"
+                data-export-personal-hint=""
+              >
+                {personalHint}
+              </p>
+            )}
             {spec.status && (
               <fieldset className="flex flex-col">
                 <legend className={legendClass}>{t('clubExport.status.label')}</legend>
