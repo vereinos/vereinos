@@ -31,8 +31,12 @@ import (
 
 const testIssuer = "https://verein.test"
 
-// hivesRight is the right of the module kind imkerei.hives.
-const hivesRight access.Right = "imkerei.staende.lesen"
+// hivesRight is the right of the module kind imkerei.hives,
+// recordsRight that of imkerei.medicine_records.
+const (
+	hivesRight   access.Right = "imkerei.staende.lesen"
+	recordsRight access.Right = "imkerei.nachweise.drucken"
+)
 
 // testSigner issues call tokens like oidc.CallSigner.
 type testSigner struct{ priv *ecdsa.PrivateKey }
@@ -93,6 +97,15 @@ var hiveExport = manifest.ExportKind{
 		{Key: "notes", Name: map[string]string{"de": "Notizen", "en": "Notes"}, Personal: true},
 	},
 	Preselected: []string{"apiary", "name"},
+}
+
+var recordsExport = manifest.ExportKind{
+	Kind: "medicine_records", Name: map[string]string{"de": "Bestandsbuch", "en": "Medicine record"}, Right: string(recordsRight),
+	Columns: []manifest.ExportColumn{
+		{Key: "date", Name: map[string]string{"de": "Datum", "en": "Date"}},
+		{Key: "administered_by", Name: map[string]string{"de": "Angewendet von", "en": "Administered by"}, Personal: true},
+	},
+	Preselected: []string{"date"},
 }
 
 func (m *hiveModule) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -182,7 +195,7 @@ func (e *env) withHives(n, pageSize int) *hiveModule {
 	}
 	mods := []Module{
 		{ID: "zzz", Exports: []manifest.ExportKind{other("zzz")}},
-		{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Upstream: m.srv.URL, Exports: []manifest.ExportKind{hiveExport}},
+		{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Upstream: m.srv.URL, Exports: []manifest.ExportKind{hiveExport, recordsExport}},
 		{ID: "aaa", Upstream: "http://127.0.0.1:9", Exports: []manifest.ExportKind{other("aaa")}},
 	}
 	e.modules = &mods
@@ -270,6 +283,74 @@ func TestModuleKindsList(t *testing.T) {
 	// Without the right of the module: only what reader had before.
 	if got, want := keys(reader), []string{"members", "calendar"}; !slices.Equal(got, want) {
 		t.Fatalf("reader kinds = %v, want %v", got, want)
+	}
+}
+
+// kindsOf returns the keys of GET /kinds of account and its "wizard".
+func (e *env) kindsOf(account string) ([]string, bool) {
+	e.t.Helper()
+	var out struct {
+		Kinds []struct {
+			Key string `json:"key"`
+		} `json:"kinds"`
+		Wizard *bool `json:"wizard"`
+	}
+	rec := e.do(account, false, "GET", Prefix+"/kinds", "")
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Wizard == nil {
+		e.t.Fatalf("kinds: %d %s", rec.Code, rec.Body)
+	}
+	var keys []string
+	for _, k := range out.Kinds {
+		keys = append(keys, k.Key)
+	}
+	return keys, *out.Wizard
+}
+
+// The wizard opens for every right of a kind with rights, also a module
+// right alone of an active module; the club events alone do not open it.
+func TestWizardAccessByKinds(t *testing.T) {
+	e := newEnv(t, 0)
+	e.withHives(1, 10)
+	e.auth.rights[other] = []access.Right{recordsRight}
+	state := `{"kind":"imkerei.medicine_records","step":1,"columns":["date"],"status":"active","format":"csv","sep":","}`
+	check := func(name, account string, wantKeys []string, want bool) {
+		t.Helper()
+		keys, wizard := e.kindsOf(account)
+		if !slices.Equal(keys, wantKeys) || wizard != want {
+			t.Errorf("%s: kinds %v wizard %v, want %v %v", name, keys, wizard, wantKeys, want)
+		}
+		status := 403
+		if want {
+			status = 200
+		}
+		if rec := e.do(account, false, "GET", Prefix+"/wizard", ""); rec.Code != status {
+			t.Errorf("%s: GET wizard %d %s, want %d", name, rec.Code, rec.Body, status)
+		}
+	}
+	check("module right only", other, []string{"calendar", "imkerei.medicine_records"}, true)
+	if rec := e.do(other, false, "PUT", Prefix+"/wizard", state); rec.Code != 200 {
+		t.Fatalf("PUT wizard with module right: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.do(other, false, "DELETE", Prefix+"/wizard", ""); rec.Code != 204 {
+		t.Fatalf("DELETE wizard with module right: %d %s", rec.Code, rec.Body)
+	}
+	check("core right", reader, []string{"members", "calendar"}, true)
+	check("roles right", roler, []string{"roles", "calendar"}, true)
+
+	e.auth.rights[other] = nil
+	check("no right", other, []string{"calendar"}, false)
+	for _, m := range []string{"PUT", "DELETE"} {
+		if rec := e.do(other, false, m, Prefix+"/wizard", state); rec.Code != 403 {
+			t.Errorf("%s wizard without right: %d %s", m, rec.Code, rec.Body)
+		}
+	}
+
+	// The right of an inactive module does not count.
+	e.auth.rights[other] = []access.Right{recordsRight}
+	(*e.modules)[1].Upstream = ""
+	check("inactive module", other, []string{"calendar"}, false)
+	if rec := e.do("", false, "GET", Prefix+"/kinds", ""); rec.Code != 401 {
+		t.Errorf("kinds without session: %d", rec.Code)
 	}
 }
 

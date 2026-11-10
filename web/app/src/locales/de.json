@@ -1136,7 +1136,7 @@
       "modules": "Welche Module laufen, mit Speicher und Rechenzeit.",
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
-      "export": "Mitgliederliste, Rollen, Rollenzuordnungen und Vereinstermine als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
+      "export": "Mitgliederliste, Rollen, Vereinstermine und Listen aus Modulen als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
       "import": "Mitgliederliste aus einer CSV- oder Excel-Datei (XLSX) übernehmen, mit Vorschau und Fehlerliste."
     },
     "club": {

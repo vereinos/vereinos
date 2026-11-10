@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_DESTINATIONS, ADMIN_TILES, type Destination } from '@/components/destinations';
+import { useExportAccess } from '@/components/export-access';
 import { allowedDestinations } from '@/components/navigation';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -30,9 +31,10 @@ export function AdminHomePage() {
   const grants = useGrants();
   const reload = useReloadGrants();
   const { wizard } = useClubWizard();
+  const exportAccess = useExportAccess() === true;
   const areas = [
     ...allowedDestinations(ADMIN_DESTINATIONS, grants).filter((d) => d.hint),
-    ...allowedDestinations(ADMIN_TILES, grants),
+    ...allowedDestinations(ADMIN_TILES, grants, exportAccess),
   ];
   const printOpen = usePrintOpen(grantsHave(grants, RIGHT_INBOX_MANAGE));
   const remind =
