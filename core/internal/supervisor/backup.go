@@ -247,6 +247,10 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	if err != nil {
 		return err
 	}
+	// The containers may be of either version until update --rollback.
+	if err := refuseWhileUpdating(t.dir, id); err != nil {
+		return err
+	}
 	if kind == "sqlite" {
 		// A failed start does not hold up the backup; the run still fails.
 		rerr := restartIfLeftStopped(ctx, env, log, t.dir, id)
@@ -256,21 +260,32 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 		}
 		return errors.Join(rerr, err, rotate(env, log, t, id, res))
 	}
-	name, err := dbName(id)
+	res, err := dumpDatabase(ctx, env, log, t, st)
 	if err != nil {
 		return err
 	}
+	return rotate(env, log, t, id, res)
+}
+
+// dumpDatabase writes a backup of the PostgreSQL database of module st
+// into t.outDir; its db must run. The caller holds the lock and rotates.
+func dumpDatabase(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State) (res backup.Result, err error) {
+	id := st.ID
+	name, err := dbName(id)
+	if err != nil {
+		return backup.Result{}, err
+	}
 	if err := dbReady(ctx, env, t.dir, id); err != nil {
-		return err
+		return backup.Result{}, err
 	}
 
 	tmp := backupTmpDir(t.dir)
 	if err := ensurePrivateDir(tmp); err != nil {
-		return err
+		return backup.Result{}, err
 	}
 	f, err := os.CreateTemp(tmp, "dump-*")
 	if err != nil {
-		return fmt.Errorf("backup: %w", err)
+		return backup.Result{}, fmt.Errorf("backup: %w", err)
 	}
 	defer func() {
 		_ = f.Close()
@@ -285,20 +300,20 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	// Peer authentication at the socket inside the container: docker exec
 	// runs as the postgres user of the image, no password is needed.
 	if err := env.Docker.Exec(ctx, DBContainer(id), nil, nil, f, dumpTimeout, "pg_dump", "--format=custom", "-U", "postgres", "-d", name); err != nil {
-		return withStderr(fmt.Errorf("module %s: pg_dump failed: %w", id, err), err)
+		return backup.Result{}, withStderr(fmt.Errorf("module %s: pg_dump failed: %w", id, err), err)
 	}
 	if err := f.Close(); err != nil {
-		return fmt.Errorf("backup: %w", err)
+		return backup.Result{}, fmt.Errorf("backup: %w", err)
 	}
 	m := backup.Manifest{Kind: backup.ModuleKind(id), CreatedAt: createdAt, Program: version.Version,
 		ID: id, Version: st.Version, Digest: st.Digest, PostgresDigest: postgresDigest}
-	res, err := backup.Create(t.outDir, t.recipients, m, []backup.Entry{{Name: dumpEntry, Path: f.Name()}})
+	res, err = backup.Create(t.outDir, t.recipients, m, []backup.Entry{{Name: dumpEntry, Path: f.Name()}})
 	if err != nil {
-		return fromBackup(err)
+		return backup.Result{}, fromBackup(err)
 	}
 	log.Info("backup written", "module", id, "file", filepath.Base(res.Path), "size", res.Size,
 		"duration", time.Since(start).Round(time.Millisecond).String())
-	return rotate(env, log, t, id, res)
+	return res, nil
 }
 
 // rotate prints the path of the new backup res of module id and deletes

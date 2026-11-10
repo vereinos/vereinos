@@ -210,9 +210,17 @@ func restartLeftStopped(ctx context.Context, env Env, dir string, log *slog.Logg
 			continue
 		}
 		st, err := readState(moduleDir(dir, id))
-		if err == nil && st == nil {
+		var updating bool
+		if err == nil {
+			updating, err = updateInterrupted(dir, id)
+		}
+		switch {
+		case err != nil:
+		case st == nil:
 			err = clearStopMark(dir, id)
-		} else if err == nil {
+		case updating:
+			log.Warn("an interrupted update left the module stopped; it stays stopped until vos-supervisor update <id> --rollback", "module", id)
+		default:
 			err = restartIfLeftStopped(ctx, env, log, dir, id)
 		}
 		if err != nil {

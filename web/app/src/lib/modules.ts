@@ -155,6 +155,8 @@ export const JOB_CODES = [
   'rootful',
   'pull_failed',
   'image_not_found',
+  'not_pinned',
+  'digest_mismatch',
   'update_not_supported',
   'foreign_object',
   'start_timeout',

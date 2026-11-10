@@ -2,13 +2,16 @@
 
 Der Supervisor betreibt Module als Container. Er ist ein eigenes Programm neben dem Kern und das einzige in VereinOS, das mit Docker spricht (siehe [Architektur](architektur.md), Abschnitt 2). Der Kern kennt Docker nicht und läuft auch ohne Supervisor.
 
-In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten** und seine Oberfläche über ein [Relay](#relay) an einem Unix-Socket erreichbar machen, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Deren Datenbank, bei `database: "sqlite"` das Datenvolume, kann der Supervisor verschlüsselt **sichern und wiederherstellen** (siehe [Backup](#backup)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
+In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten** und seine Oberfläche über ein [Relay](#relay) an einem Unix-Socket erreichbar machen, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Deren Datenbank, bei `database: "sqlite"` das Datenvolume, kann der Supervisor verschlüsselt **sichern und wiederherstellen** (siehe [Backup](#backup)). Ein installiertes Modul bringt `update` auf die Version des Katalogs, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern (siehe [Update](#update)); die Images der Katalog-Module sind dabei auf einen Digest aus dem signierten Paket festgelegt. Updates über die Oberfläche und Signaturen an den Images selbst folgen.
 
 ## Befehle
 
 ```sh
 vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful]
                        [--ingress-dir <ordner>] [--dev-relay-port <port>] [--relay-binary <datei>] [--dir <ordner>]
+vos-supervisor install --catalog-id <id> [--catalog <ordner>] [--no-pull] [--allow-rootful] [--ingress-dir <ordner>] [--dir <ordner>]
+vos-supervisor update <id> [--catalog <ordner>] [--no-pull] [--allow-rootful] [--recipients <datei>] [--out-dir <ordner>] [--dir <ordner>]
+vos-supervisor update <id> --rollback [--dir <ordner>]
 vos-supervisor list [--dir <ordner>]
 vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>] [--catalog <ordner>]
                      [--no-pull] [--allow-rootful] [--allow-unverified-peer]
@@ -27,16 +30,18 @@ vos-supervisor relay --listen <socket>|--listen-tcp <adresse> --to <host>:<port>
 
 | Option | Wirkung |
 | --- | --- |
-| `--manifest` | Pfad des Manifests, Pflicht. Es wird wie bei `vos module validate` geprüft. |
-| `--digest sha256:…` | erwarteter Image-Digest. Weicht das gezogene Image ab, bricht `install` ab. |
+| `--manifest` | Pfad des Manifests; bei `install` Pflicht, außer mit `--catalog-id`. Es wird wie bei `vos module validate` geprüft. |
+| `--catalog-id <id>` | nur `install`, statt `--manifest`: das Modul `<id>` aus dem [Katalog](#katalog), gezogen über den Digest aus seiner `image.json` (sonst `not_pinned`, außer mit `--no-pull`). Mit `--digest` Exit-Code 2. |
+| `--digest sha256:…` | nur `install --manifest`: erwarteter Image-Digest. Weicht das gezogene Image ab, bricht `install` ab (`digest_mismatch`). |
 | `--no-pull` | kein `docker pull`; das Image `<image>:<version>` muss lokal vorhanden sein (Entwicklung). Bei `serve` gilt es für jeden Auftrag. |
 | `--allow-rootful` | erlaubt einen Docker-Daemon, der als root läuft, mit Warnung. **Nur für die Entwicklung**, etwa mit Docker Desktop. Bei `serve` gilt es für jeden Auftrag. |
 | `--purge` | nur `remove`: auch die Daten des Moduls löschen, unwiederbringlich. |
 | `--yes` | nur `remove --purge` und `backup restore`: ohne Sicherheitsabfrage. |
-| `--out-dir`, `--keep-days`, `--recipients`, `--identity`, `--all` | nur `backup`, siehe [Backup](#backup). |
+| `--out-dir`, `--keep-days`, `--recipients`, `--identity`, `--all` | nur `backup`, siehe [Backup](#backup); `--out-dir` und `--recipients` auch bei `update` für das Vorher-Backup. |
+| `--rollback` | nur `update`: ein abgebrochenes Update zurücknehmen, siehe [Update](#update). |
 | `--socket` | nur `serve`: absoluter Pfad des Unix-Sockets, höchstens 103 Byte. |
 | `--socket-group` | nur `serve`: Gruppe des Sockets, in der Regel die Gruppe, unter der `vos-core` läuft; Name oder numerische Gruppen-ID. |
-| `--catalog` | nur `serve`: Ordner des [Katalogs](#katalog), Standard `/usr/share/vereinos/catalog`; in der Entwicklung `--catalog modules`. |
+| `--catalog` | `serve`, `install --catalog-id` und `update`: Ordner des [Katalogs](#katalog), Standard `/usr/share/vereinos/catalog`; in der Entwicklung `--catalog modules` (dort gibt es keine `image.json`, also nur mit `--no-pull` und lokal gebauten Images). |
 | `--allow-unverified-peer` | nur `serve` und nur außerhalb von Linux: nimmt Aufträge an, obwohl das System den verbundenen Prozess nicht nennt (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)). **Nur für die Entwicklung**, mit Warnung; unter Linux Exit-Code 2. |
 | `--ingress-dir` | nur `install` und `remove`: Ordner der Relay-Sockets (`<ingress_dir>`, siehe [Relay](#relay)), Standard `/run/vereinos-supervisor/ingress`. Sein Elternordner muss existieren. Bei `serve` liegt er immer neben dem Socket. |
 | `--dev-relay-ports <basis>` | nur `serve`, nur mit `--allow-rootful`, **nur für die Entwicklung** mit Docker Desktop: Die Relays sprechen TCP statt Unix-Sockets; der Kern vergibt je Modul `<basis>+2k` (`k` < 100). `<basis>` von 1024 bis 65336, sonst Exit-Code 2. Siehe [Relay über TCP](#module-mit-oberfläche-relay-über-tcp). |
@@ -48,9 +53,9 @@ vos-supervisor relay --listen <socket>|--listen-tcp <adresse> --to <host>:<port>
 
 1. Manifest prüfen. Bei `database: "postgres"` muss die Modul-ID einen brauchbaren Namen für Rolle und Datenbank ergeben (siehe unten) und darf nicht `db` sein (so heißt schon der Datenbankdienst), sonst Exit-Code 2. `image` muss ein Repository-Name nach der Docker-Grammatik sein (z. B. `codeberg.org/oerm/vereinos-imkerei`, klein geschrieben, ohne Tag und Digest; der Tag ist immer die `version`). Das prüft schon `vos module validate`. Der Supervisor übergibt den Namen außerdem hinter `--` an `docker pull` und `docker image inspect`. Hat das Modul eine Oberfläche (`ingress`), muss das eigene Programm statisch gebunden sein (ELF ohne `PT_INTERP`), denn es läuft auch als [Relay](#relay); sonst Exit-Code 2 mit dem Hinweis `CGO_ENABLED=0`.
 2. Zustandsordner prüfen (siehe unten, bei `postgres` und mit Anmeldung auch `secrets/` und `secrets/<id>`) und Sperrdatei `<dir>/lock` anlegen. Bei `ingress` `<ingress_dir>` und `<ingress_dir>/<id>` anlegen bzw. prüfen (siehe [Relay](#relay)); mit `--dev-relay-port` nicht, das Relay über TCP braucht keinen Ordner.
-3. Ist das Modul schon installiert, muss die Version gleich sein; dann wird es einfach erneut gestartet. Eine andere Version wäre ein Update; Updates kann der Supervisor noch nicht (geplant in #20), darum Abbruch mit Exit-Code 2.
+3. Ist das Modul schon installiert, muss die Version gleich sein; dann wird es einfach erneut gestartet. Eine andere Version wäre ein Update, das `install` nicht macht: Abbruch mit Exit-Code 2 (`update_not_supported`) und dem Hinweis auf `vos-supervisor update <id>`. Steht ein Update noch aus (`modules/<id>/update.json`), Exit-Code 2 mit dem Hinweis auf `update <id> --rollback`.
 4. `docker info`: Der Daemon muss rootless laufen, sonst Abbruch (außer mit `--allow-rootful`). Fehlt `docker` oder antwortet der Daemon nicht, endet `install` mit Exit-Code 1 und dem Hinweis, Docker und `DOCKER_HOST` zu prüfen.
-5. `docker pull <image>:<version>` (außer mit `--no-pull`), dann `docker image inspect`: Der Repo-Digest legt das Image fest. Hat das Image keinen Repo-Digest (nur lokal gebaut), gilt die Image-ID. Mit `--digest` muss er übereinstimmen. Bei einer erneuten Installation muss er dem gespeicherten Digest entsprechen: Ein verschobener Tag gilt als Update und wird abgelehnt.
+5. `docker pull <image>:<version>` (außer mit `--no-pull`), dann `docker image inspect`: Der Repo-Digest legt das Image fest. Hat das Image keinen Repo-Digest (nur lokal gebaut), gilt die Image-ID. Mit `--digest` muss er übereinstimmen, sonst Exit-Code 2 (`digest_mismatch`). Ein Modul aus dem Katalog (`--catalog-id`, Auftrag von `serve`) mit `image.json` wird nie über den Tag gezogen, sondern als `docker pull <image>@<digest>`; danach muss `docker image inspect` genau diesen Repo-Digest nennen, sonst `digest_mismatch`, und Compose startet nicht. Ohne `image.json` endet ein Katalog-Install mit `not_pinned` (Exit-Code 2), außer mit `--no-pull`. Bei einer erneuten Installation muss der Digest dem gespeicherten entsprechen: Ein verschobener Tag gilt als Update und wird abgelehnt.
 6. Netze und Volumes prüfen, die `compose.json` nennt (siehe [Namen](#namen), über TCP auch `vos-relay-<id>`): Gibt es eines davon schon, muss es das Label `com.docker.compose.project=vos-<id>` tragen, also von Compose für genau dieses Modul angelegt sein. Sonst endet `install` mit Exit-Code 2, ohne etwas zu schreiben oder zu starten, und nennt das Objekt. Compose selbst würde ein fremdes Netz nur mit einer Warnung übernehmen.
 7. Nur bei `postgres`: das gepinnte PostgreSQL-Image per Digest ziehen (mit `--no-pull` muss es lokal vorhanden sein), die Zugangsdaten beim ersten Mal erzeugen und das Init-Skript schreiben (siehe [PostgreSQL je Modul](#postgresql-je-modul)).
 8. Nur bei `ingress`: das Relay-Image `vos-relay:<12 Hex-Zeichen des SHA-256>` aus dem eigenen Programm importieren, falls es fehlt (siehe [Relay](#relay)). Kommt der Auftrag mit Anmeldung vom Kern, das Client-Secret nach `secrets/<id>/oidc_client_secret` schreiben (`0644` im `0700`-Ordner wie `db_password`); ohne Anmeldung (Kommandozeile) ein altes Secret löschen.
@@ -68,7 +73,31 @@ vos-supervisor relay --listen <socket>|--listen-tcp <adresse> --to <host>:<port>
 
 Bei einem Modul mit `postgres` gelten `stop` und `start` für beide Dienste, Modul und `db`; `start` wartet auch, bis `db` `healthy` ist (Compose startet das Modul ohnehin erst danach).
 
-Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „module <id> is not installed (installed modules: vos-supervisor list)“.
+Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „module <id> is not installed (installed modules: vos-supervisor list)“. Solange ein Update aussteht (`modules/<id>/update.json`), lehnt `start` mit Exit-Code 2 ab und nennt `vos-supervisor update <id> --rollback`.
+
+### Update
+
+`update <id>` bringt ein installiertes Modul auf die Version, die der [Katalog](#katalog) mitbringt. Vorbild ist `app upgrade` von YunoHost: erst ein Backup, dann die neue Version, bei einem Fehler zurück und ein klarer Hinweis. Das Backup spielt der Supervisor aber nie selbst ein, denn die Identität liegt nie auf dem Server.
+
+1. Sperrdatei nehmen. Das Modul muss installiert sein und im Katalog stehen, sonst Exit-Code 2. Ohne `image.json` im Katalog endet `update` mit `not_pinned` (Exit-Code 2), außer mit `--no-pull` (Entwicklung).
+2. Versionen numerisch vergleichen (`YYYY.M.N`). Gleiche Version und gleicher Digest: `Module <id> <version> is up to date.`, Exit-Code 0. Gleiche Version mit anderem Digest oder eine ältere Version: Exit-Code 2.
+3. Das neue Manifest darf nur `name` und `resources` ändern. Andere `permissions` (Reihenfolge egal), `ingress` (Port, Pfad), `egress`, `database`, `provides` oder `image` ergeben Exit-Code 2 mit „needs consent, not supported yet“: Neue Rechte brauchen die Zustimmung der Administration im Kern, und die gibt es erst mit dem Update über die Oberfläche.
+4. Bei `postgres` und `sqlite` die Empfängerdatei lesen (`--recipients`, Standard `/etc/vereinos/backup-recipients.txt`) und den Zielordner prüfen (`--out-dir`, sonst `VOS_BACKUP_DIR`, sonst `/var/backups/vereinos/modules`); fehlt die Datei, Exit-Code 2 mit dem Hinweis auf `vos-core backup keygen`. Ein Update ohne Backup gibt es nicht. Bis hierher hat `update` weder Docker gefragt noch etwas geändert.
+5. `docker info` muss rootless melden (sonst Exit-Code 2, außer mit `--allow-rootful`). Dann `docker pull <image>@<digest>` und der Digest-Vergleich wie bei `install` (`digest_mismatch`), bevor das Modul angefasst wird.
+6. **Vorher-Backup** wie `backup create`, aber ohne Rotation: bei `postgres` `pg_dump` im laufenden `db`, bei `sqlite` das Datenvolume; ein `sqlite`-Modul bleibt danach aus, damit nach dem Backup nichts mehr verloren geht. Die Datei liegt im normalen Zielordner und läuft dort mit der nächtlichen Rotation aus (14 Tage, die 3 neuesten bleiben). Ausgabe `Backup before the update: <datei>`. Module ohne Datenbank brauchen kein Backup. Schlägt das Backup fehl, ist nichts geändert, und ein angehaltenes Modul läuft wieder.
+7. `module.json`, `compose.json` und `state.json` der alten Version nach `modules/<id>/previous/` (`0700`) kopieren, dann die Markierung `modules/<id>/update.json` (`0600`) schreiben: alte und neue Version, beide Digests, Art der Datenbank und Backup-Datei, keine Daten des Moduls und keine Geheimnisse (die bleiben in `secrets/<id>` und werden nicht kopiert).
+8. Neue `module.json` und `compose.json` schreiben. Die `compose.json` ist die alte mit neuem Image (`<image>@<digest>`), neuen Grenzen aus `resources` und neuer Version in Label und `VOS_MODULE_VERSION`; Datenbank, Relay und Anmeldung bleiben, wie sie sind. Dann `compose up -d --no-build` und warten wie bei `install` (30 Sekunden, `db` `healthy`, Relay). Danach muss der Container weitere 10 Sekunden laufen, ohne `restarting` zu sein und ohne dass sein `RestartCount` steigt.
+9. **Erfolg:** `state.json` neu schreiben (`installed_at` bleibt, dazu `updated_at`), Markierung löschen. `previous/` bleibt bis zum nächsten Update (`remove` löscht es mit). Ausgabe `Module <id> updated from <alt> to <neu>.`
+10. **Fehler** in Schritt 8, auch nach SIGTERM: `compose stop`, die Dateien aus `previous/` zurückschreiben, Markierung löschen. Ohne Datenbank startet die alte Version wieder (ihr Image ist per Digest noch lokal vorhanden): `Module <id> rolled back to <alt>; it is running.`, Exit-Code 1. Mit Datenbank bleibt das Modul aus, weil die neue Version die Daten schon migriert haben kann (bei `postgres` startet nur `db`, damit das Einspielen geht). Die Ausgabe nennt die Backup-Datei und die beiden Befehle, Exit-Code 1:
+
+```sh
+vos-supervisor backup restore <datei> --identity - --yes   # Identität auf stdin einfügen
+vos-supervisor start <id>
+```
+
+Wird `update` hart abgebrochen (SIGKILL, Stromausfall), bleibt `update.json` stehen. Solange sie besteht, lehnen `start`, `install`, `update` und `backup create` mit Exit-Code 2 ab und nennen `vos-supervisor update <id> --rollback`; `list` zeigt `updating`, und `serve` startet das Modul nicht. `update <id> --rollback` macht dann Schritt 10 (Exit-Code 0, wenn der Rückweg gelang). Schlägt schon `compose stop` fehl, bleibt alles, wie es ist, und ein zweites `--rollback` setzt fort.
+
+Ins Log kommen nur Modul-ID, Versionen, Digests, Dauer und Fehlerart, keine Ausgabe von `pg_dump` oder `docker cp`. Ein `update` auf der Kommandozeile steht nicht im Prüfprotokoll des Kerns.
 
 ### Entfernen
 
@@ -90,7 +119,7 @@ Ins Log schreibt der Supervisor nur Modul-ID, Aktion und `purge=true/false`, kei
 
 Meldungen gehen über `log/slog` nach stderr, die Tabelle von `list` nach stdout. Die Texte sind englisch.
 
-**Exit-Codes** wie beim Kern: `0` Erfolg, `1` Laufzeitfehler (Docker, Zeitüberschreitung, Dateien, Sperrdatei), `2` falscher Aufruf, ungültiges Manifest oder Konfiguration (rootful ohne `--allow-rootful`, abweichender Digest, Modul-ID ohne brauchbaren Datenbanknamen, Symlink oder fremde Rechte an `secrets/<id>`, Versionswechsel, ungültige Modul-ID, Modul nicht installiert, Sicherheitsabfrage nicht bestätigt, bei `backup` auch Empfängerdatei, Zielordner, Identität oder Version), `3` beschädigtes Backup.
+**Exit-Codes** wie beim Kern: `0` Erfolg, `1` Laufzeitfehler (Docker, Zeitüberschreitung, Dateien, Sperrdatei), `2` falscher Aufruf, ungültiges Manifest oder Konfiguration (rootful ohne `--allow-rootful`, abweichender Digest, fehlende `image.json`, ausstehendes Update, Update mit neuen Rechten oder auf eine ältere Version, Modul-ID ohne brauchbaren Datenbanknamen, Symlink oder fremde Rechte an `secrets/<id>`, Versionswechsel, ungültige Modul-ID, Modul nicht installiert, Sicherheitsabfrage nicht bestätigt, bei `backup` auch Empfängerdatei, Zielordner, Identität oder Version), `3` beschädigtes Backup.
 
 ## Docker-Zugriff
 
@@ -177,7 +206,9 @@ Der Katalog liegt unter `/usr/share/vereinos/catalog/<id>/module.json` (Ordner `
 - die Datei höchstens 64 KiB groß ist; der Katalog zählt höchstens 200 Einträge (nach Namen sortiert, der Rest fällt weg),
 - das Manifest gültig ist wie bei `vos module validate`, der Ordnername gleich `id` ist und die Datenbank-Prüfung von `install` besteht.
 
-Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige Modul-ID) und Art des Problems ins Log, nie mit Inhalt. Fehlt der Katalog, ist er leer. Signaturen und Digest-Pins folgen mit #30 und #20; bis dahin gilt wie bei `install` `<image>:<version>`, festgelegt auf den gezogenen Digest.
+Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige Modul-ID) und Art des Problems ins Log, nie mit Inhalt. Fehlt der Katalog, ist er leer.
+
+**Pin:** Neben `module.json` liegt `image.json` mit `{"version": "YYYY.M.N", "digest": "sha256:<64 hex>"}`, dem Digest des Multi-Arch-Index des Images. Der Supervisor zieht dann nur `<image>@<digest>`, nie den Tag: Wer den Tag in der Registry verschiebt, bestimmt nicht, welcher Code beim Verein startet. Die Datei kommt aus `packaging/module-images.json` im Repository (von Hand per Pull Request eingetragen, sobald das Image veröffentlicht ist, siehe [CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)); `build-deb` schreibt sie über `packaging/write-catalog` je eingetragenem Modul ins Paket, dessen `SHA256SUMS` signiert ist. Der Pin kommt nur aus dieser root-eigenen Datei, nie vom Kern und nie über den Socket: Ein übernommener Kern kann weder Version noch Digest wählen. `image.json` wird geprüft wie `module.json` (kein Symlink, Eigentümer, Rechte, höchstens 4 KiB), dazu genau diese beiden Felder, der Digest im Format `sha256:` und 64 kleine Hex-Zeichen und dieselbe Version wie `module.json`. Sonst fällt der ganze Eintrag weg (Log mit `problem`, etwa `image.json is for another version`). Fehlt `image.json`, bleibt der Eintrag sichtbar, lässt sich aber nur mit `--no-pull` installieren (Entwicklung mit `--catalog modules` und lokal gebauten Images); sonst endet der Auftrag mit `not_pinned`. Signaturen an den Images selbst (cosign) gibt es noch nicht.
 
 `GET /v1/catalog` liefert je Eintrag, nie Image oder Pfade:
 
@@ -220,9 +251,11 @@ Ein Auftrag läuft im Hintergrund wie `install` bzw. `remove` auf der Kommandoze
   "code": "pull_failed", "started_at": "2026-10-26T09:00:00Z", "finished_at": "2026-10-26T09:01:12Z"}]}
 ```
 
-`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `interrupted`, `failed`, sonst `""`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
+`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `interrupted`, `failed`, sonst `""`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
 
 `image_not_found` heißt: Die Registry kennt das Image des Moduls in dieser Version nicht. Der Supervisor erkennt das am Fehlertext des Pulls (ohne Rücksicht auf Groß- und Kleinschreibung: `manifest unknown`, `name unknown`, `not found: manifest`, `pull access denied`, `repository does not exist`, nach den OCI-Fehlercodes `MANIFEST_UNKNOWN`, `NAME_UNKNOWN` und `DENIED`). Das gilt nur für den Pull des Modul-Images; jeder andere Fehler dort, `ImageInspect` danach, `--no-pull` und der Pull von PostgreSQL bleiben `pull_failed`. Die Oberfläche sagt dann nicht, dass die Internetverbindung schuld sei, sondern dass es die Version (noch) nicht gibt.
+
+`not_pinned` heißt: Der Katalog hat für das Modul keine `image.json` (siehe [Katalog](#katalog)), und `serve` läuft ohne `--no-pull`. `digest_mismatch` heißt: Das gezogene Image hat nicht den Digest aus `image.json`; das Modul wurde nicht gestartet. `update_not_supported` heißt: Eine andere Version oder ein anderes Image des Moduls ist installiert; ein Update geht bisher nur auf der Kommandozeile mit `vos-supervisor update <id>`.
 
 ### Wer den Socket nutzen darf
 
@@ -497,12 +530,14 @@ Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben 
 ## Zustandsordner
 
 ```
-<dir>/lock                          Sperrdatei während install, stop, start, remove, backup create und restore
+<dir>/lock                          Sperrdatei während install, update, stop, start, remove, backup create und restore
 <dir>/backup-tmp/                   unverschlüsselter Abzug (dump-*) oder Volume-Kopie (volume-*), nur während backup create und des Vorher-Backups von restore (0700); stopped-<id>, solange ein Backup das Modul angehalten hat
 <dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests
 <dir>/modules/<id>/compose.json     erzeugte Compose-Datei
-<dir>/modules/<id>/state.json       {id, version, image, digest, installed_at, database, ingress}; database nur bei postgres, ingress nur mit Relay
+<dir>/modules/<id>/state.json       {id, version, image, digest, installed_at, updated_at, database, ingress}; updated_at nur nach einem Update, database nur bei postgres, ingress nur mit Relay
+<dir>/modules/<id>/update.json      Markierung, solange ein Update läuft oder abgebrochen ist: Versionen, Digests, Datenbank, Backup-Datei
+<dir>/modules/<id>/previous/        module.json, compose.json, state.json der Version vor dem letzten Update (0700)
 <dir>/modules/<id>/initdb.sql       Init-Skript der Datenbank, nur bei postgres (0644)
 <dir>/secrets/<id>/db_admin_password  Passwort des Superusers postgres, nur bei postgres (0644)
 <dir>/secrets/<id>/db_password      Passwort der Modulrolle, nur bei postgres (0644)
@@ -515,7 +550,7 @@ Ordner haben Rechte `0700`, Dateien `0600` (Ausnahmen bei `postgres`, siehe [Zug
 
 Der Zustand liegt bewusst beim Supervisor und nicht in der Kerndatenbank: Supervisor und Kern laufen unter verschiedenen Benutzern, der Supervisor öffnet die Kerndatenbank nicht, und der Kern soll ohne Wissen über Docker laufen.
 
-**Sperrdatei:** `install`, `stop`, `start` und `remove` (auch als Auftrag von `serve`) sowie `backup create` und `backup restore` legen `<dir>/lock` exklusiv an und löschen sie am Ende. Gibt es sie schon, enden sie mit Exit-Code 1 und nennen den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
+**Sperrdatei:** `install`, `update`, `stop`, `start` und `remove` (auch als Auftrag von `serve`) sowie `backup create` und `backup restore` legen `<dir>/lock` exklusiv an und löschen sie am Ende. Gibt es sie schon, enden sie mit Exit-Code 1 und nennen den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
 
 ## Betrieb mit rootless Docker (Debian 13)
 

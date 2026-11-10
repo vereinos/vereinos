@@ -461,7 +461,7 @@ func TestRemoveIngress(t *testing.T) {
 func TestServeJobSignIn(t *testing.T) {
 	d := newFake()
 	state := filepath.Join(privateDir(t), "state")
-	s := startServeEnv(t, d, state, Env{Now: newClock().now}, "--catalog", catalogDir(t, imkereiIngress(t), withID(t, "kasse")))
+	s := startServeEnv(t, d, state, Env{Now: newClock().now}, "--catalog", pinnedCatalogDir(t, imkereiIngress(t), withID(t, "kasse")))
 	body := func(module string, fields map[string]any) string {
 		req := map[string]any{"action": "install", "module": module, "module_url": testModuleURL, "issuer": testIssuer, "client_secret": testSecret}
 		for k, v := range fields {

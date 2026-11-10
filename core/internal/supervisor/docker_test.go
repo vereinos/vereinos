@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 	case "echo":
 		args := os.Args[1:]
 		// An image reference must follow "--", so it is never read as an option.
-		if len(args) > 0 && (args[0] == "pull" || args[0] == "image" || args[0] == "volume" || args[0] == "network") && (len(args) < 2 || args[len(args)-2] != "--") {
+		if len(args) > 0 && (args[0] == "pull" || args[0] == "image" || args[0] == "volume" || args[0] == "network" || args[0] == "container") && (len(args) < 2 || args[len(args)-2] != "--") {
 			fmt.Fprintln(os.Stderr, "image reference without --:", strings.Join(args, " "))
 			os.Exit(1)
 		}
@@ -35,6 +35,8 @@ func TestMain(m *testing.M) {
 			fmt.Println(`["name=seccomp,profile=builtin","name=rootless"]`)
 		case len(args) > 1 && (args[0] == "volume" || args[0] == "network") && args[1] == "inspect":
 			fmt.Println(`{"com.docker.compose.project":"vos-a","com.docker.compose.network":"x"}`)
+		case len(args) > 1 && args[0] == "container" && args[1] == "inspect":
+			fmt.Println("2")
 		case len(args) > 1 && args[0] == "image":
 			fmt.Println(`{"Id":"sha256:1","RepoDigests":["a@sha256:2"],"Size":1}`)
 		case len(args) > 0 && args[0] == "stats":
@@ -108,6 +110,9 @@ func TestCLIParsesOutput(t *testing.T) {
 	}
 	if err := c.Pull(ctx, "a:1"); err != nil {
 		t.Fatal(err)
+	}
+	if n, err := c.RestartCount(ctx, "vos-a-a-1"); err != nil || n != 2 {
+		t.Fatalf("restart count: %d %v", n, err)
 	}
 }
 
