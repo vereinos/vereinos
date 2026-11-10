@@ -468,6 +468,66 @@ func TestModuleToolRefused(t *testing.T) {
 	}
 }
 
+// A confirmed manifest update may change the right of a tool after the
+// server of a request was built; the call checks the right of the current
+// manifest, never the one the tool was listed with.
+func TestModuleToolRightChanged(t *testing.T) {
+	me := newModuleEnv(t)
+	tr := me.connect(accA)
+	me.rights.set(accA, access.MCPUse, itemsRead)
+	if got := names(me.list(tr.AccessToken)); !slices.Contains(got, countItems) {
+		t.Fatalf("listed %v", got)
+	}
+
+	// Between the list and the call: the tool now needs notesRead.
+	me.mu.Lock()
+	me.tools = slices.Clone(me.tools)
+	me.tools[0].Right = string(notesRead)
+	me.mu.Unlock()
+	if res, body := me.call(tr.AccessToken, countItems, `{"status":"open"}`); !res.Result.IsError || !strings.Contains(body, "permission denied") {
+		t.Fatalf("old right only: %s", body)
+	}
+
+	// Within one request: the server was built with the old right, the
+	// handler sees the new one.
+	me.mu.Lock()
+	me.tools[0].Right = string(itemsRead)
+	me.mu.Unlock()
+	modules := me.s.opts.Modules
+	var n int
+	me.s.opts.Modules = func(ctx context.Context) ([]Module, error) {
+		mods, err := modules(ctx)
+		if n++; n > 1 {
+			for i := range mods {
+				mods[i].Tools = slices.Clone(mods[i].Tools)
+				mods[i].Tools[0].Right = string(notesRead)
+			}
+		}
+		return mods, err
+	}
+	if res, body := me.call(tr.AccessToken, countItems, `{"status":"open"}`); !res.Result.IsError || !strings.Contains(body, "permission denied") {
+		t.Fatalf("right changed during the request: %s", body)
+	}
+	last := me.entries()[len(me.entries())-1]
+	if last.Details["outcome"] != OutcomeDenied || last.Details["module"] != "testmod" {
+		t.Fatalf("entry %+v", last)
+	}
+
+	// The new right is enough on its own.
+	n = 0
+	me.rights.set(accA, access.MCPUse, notesRead)
+	me.s.opts.Modules = modules
+	me.mu.Lock()
+	me.tools[0].Right = string(notesRead)
+	me.mu.Unlock()
+	if res, body := me.call(tr.AccessToken, countItems, `{"status":"open"}`); res.Result.IsError || res.Error != nil {
+		t.Fatalf("new right: %s", body)
+	}
+	if calls, _, _, _ := me.mod.seen(); calls != 1 {
+		t.Fatalf("the module was called %d times", calls)
+	}
+}
+
 // A module that is slow, gone or answers wrongly gives a generic error;
 // neither the log nor the audit log hold subject, input or result.
 func TestModuleToolFailures(t *testing.T) {

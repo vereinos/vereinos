@@ -108,16 +108,16 @@ var errUnavailable = errors.New("module unavailable; please try again later")
 
 // addModuleTool registers mt: title and description in English from the
 // manifest, the input schema of the manifest and the annotations of the
-// core, never of the module. The handler checks the rights again, then
-// that the module is still active, then the input, before it asks the
-// module.
+// core, never of the module. The handler looks the tool up again, so that
+// right, schema and upstream come from the same, current manifest, then
+// checks the rights and the input before it asks the module.
 func (s *Service) addModuleTool(srv *sdk.Server, c *caller, mt moduleTool) {
 	schema, err := mt.tool.Input.Schema()
 	if err != nil {
 		s.logger.Error("mcp: module tool schema", "tool", mt.name(), "err", err)
 		return
 	}
-	name, right := mt.name(), access.Right(mt.tool.Right)
+	name := mt.name()
 	srv.AddTool(&sdk.Tool{
 		Name:        name,
 		Title:       mt.tool.Title["en"],
@@ -126,7 +126,13 @@ func (s *Service) addModuleTool(srv *sdk.Server, c *caller, mt moduleTool) {
 		Annotations: &sdk.ToolAnnotations{Title: mt.tool.Title["en"], ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		module := mt.module.ID
-		ok, err := s.mayCall(ctx, c.account, right)
+		now, active, err := s.activeModuleTool(ctx, name)
+		if err != nil || !active {
+			s.logger.ErrorContext(ctx, "mcp: module tool", "tool", name, "module", module, "reason", "inactive", "err", err)
+			s.recordCall(ctx, c, name, module, OutcomeError)
+			return errorResult(errUnavailable), nil
+		}
+		ok, err := s.mayCall(ctx, c.account, access.Right(now.tool.Right))
 		if err != nil {
 			s.logger.ErrorContext(ctx, "mcp: tool: rights", "tool", name, "err", err)
 			s.recordCall(ctx, c, name, module, OutcomeError)
@@ -135,12 +141,6 @@ func (s *Service) addModuleTool(srv *sdk.Server, c *caller, mt moduleTool) {
 		if !ok {
 			s.recordCall(ctx, c, name, module, OutcomeDenied)
 			return errorResult(errDenied), nil
-		}
-		now, active, err := s.activeModuleTool(ctx, name)
-		if err != nil || !active {
-			s.logger.ErrorContext(ctx, "mcp: module tool", "tool", name, "module", module, "reason", "inactive", "err", err)
-			s.recordCall(ctx, c, name, module, OutcomeError)
-			return errorResult(errUnavailable), nil
 		}
 		var args json.RawMessage
 		if req != nil && req.Params != nil {
@@ -255,20 +255,14 @@ func checkInput(in manifest.ToolInput, args json.RawMessage) ([]byte, error) {
 		}
 		return nil, fmt.Errorf("%w: %s", errInvalidInput, strings.ToValidUTF8(msg, ""))
 	}
-	for name, p := range in.Properties {
-		val, ok := obj[name]
-		if !ok {
-			continue
+	// The schema allows no other keys, so each one has a property.
+	for name, val := range obj {
+		p := in.Properties[name]
+		if f, ok := val.(float64); ok && p.Type == "integer" && (f > maxSafeInt || f < -maxSafeInt) {
+			return nil, fmt.Errorf("%w: %s: integer out of range", errInvalidInput, name)
 		}
-		switch p.Type {
-		case "integer":
-			if f, _ := val.(float64); f > maxSafeInt || f < -maxSafeInt {
-				return nil, fmt.Errorf("%w: %s: integer out of range", errInvalidInput, name)
-			}
-		case "string":
-			if s, _ := val.(string); p.Format == "date" && !isDate(s) {
-				return nil, fmt.Errorf("%w: %s: a date YYYY-MM-DD is required", errInvalidInput, name)
-			}
+		if s, ok := val.(string); ok && p.Format == "date" && !isDate(s) {
+			return nil, fmt.Errorf("%w: %s: a date YYYY-MM-DD is required", errInvalidInput, name)
 		}
 	}
 	var buf bytes.Buffer

@@ -8,7 +8,7 @@ import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError, errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
-import { approveRequest, denyRequest, getRequest, localText, REQUEST_PARAM, type ConnectRequest } from '@/lib/mcp';
+import { approveRequest, denyRequest, getRequest, localText, REQUEST_PARAM, type ConnectRequest, type ModuleTexts } from '@/lib/mcp';
 import { goTo } from '@/lib/reload';
 
 type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error' } | { state: 'ready'; request: ConnectRequest };
@@ -123,6 +123,12 @@ function Decision({
 }) {
   const { t, i18n } = useTranslation();
   const { client } = request;
+  // Without a name in the manifest the ID would be all there is; it says
+  // nothing to a member.
+  const moduleHeading = (names: ModuleTexts) => {
+    const name = localText(names, i18n.language, '');
+    return name ? t('mcp.connect.moduleGroup', { name }) : t('mcp.connect.moduleGroupUnnamed');
+  };
   return (
     <>
       <p className="text-body-large">
@@ -148,7 +154,7 @@ function Decision({
         {request.moduleTools.map((group) => (
           <section key={group.module} aria-labelledby={`connect-module-${group.module}`} className="flex flex-col gap-1" data-module-tools={group.module}>
             <h3 id={`connect-module-${group.module}`} className="text-title-small">
-              {t('mcp.connect.moduleGroup', { name: localText(group.moduleName, i18n.language, group.module) })}
+              {moduleHeading(group.moduleName)}
             </h3>
             <ul className="flex list-disc flex-col gap-1 pl-6 text-body-medium">
               {group.tools.map((tool) => (

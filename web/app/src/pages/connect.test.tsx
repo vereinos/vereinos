@@ -157,7 +157,7 @@ describe('consent page', () => {
     // The tools of the core stay first and apart.
     const firstList = container.querySelector('#connect-tools ~ ul');
     expect(firstList?.querySelectorAll('li')).toHaveLength(3);
-    expect(text()).toContain('Aktiviert die Administration später weitere Module oder bekommst du neue Rechte');
+    expect(text()).toContain('Bekommst du später weitere Rechte oder aktiviert die Administration neue Module');
   });
 
   it('shows the tools of modules in English, else in German', async () => {
@@ -175,7 +175,15 @@ describe('consent page', () => {
       },
       { module: 'chat', heading: 'From the module “Chat”', tools: [{ text: 'Räume zählen', personal: null }] },
     ]);
-    expect(text()).toContain('the application can use further reading tools');
+    expect(text()).toContain('the application may read that too');
+  });
+
+  it('names a module without a name in plain words, not by its ID', async () => {
+    const unnamed = { ...REQUEST, module_tools: [{ name: 'imk2__count_hives', module: 'imk2', title: { de: 'Völker zählen' }, personal: false }] };
+    stubApi({ rights: rightsOnly('core.mcp.use'), routes: { 'GET /api/v1/mcp/requests/abc': () => jsonResponse(unnamed) } });
+    const { container } = await renderApp({ path: PATH });
+    await flush();
+    expect(groups(container)).toEqual([{ module: 'imk2', heading: 'Aus einem weiteren Modul', tools: [{ text: 'Völker zählen', personal: null }] }]);
   });
 
   it('shows no module section without module tools', async () => {

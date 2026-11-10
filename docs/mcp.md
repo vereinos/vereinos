@@ -35,8 +35,8 @@ Ein Modul meldet lesende Werkzeuge im Manifest unter `provides.tools` an (1–10
 
 **Ablauf eines Aufrufs.**
 
-1. Konto aktiv, `core.mcp.use` und das Recht des Werkzeugs – live geprüft (sonst Fehlerergebnis ohne Daten, Prüfprotokoll `denied`).
-2. Das Modul ist noch aktiv und hat das Werkzeug noch.
+1. Das Modul ist noch aktiv und hat das Werkzeug noch. Recht, Schema und Upstream kommen ab hier aus diesem aktuellen Manifest, nicht aus dem Stand beim Auflisten.
+2. Konto aktiv, `core.mcp.use` und das aktuelle Recht des Werkzeugs – live geprüft (sonst Fehlerergebnis ohne Daten, Prüfprotokoll `denied`).
 3. Der Kern prüft die Eingabe gegen das Schema aus dem Manifest (`jsonschema-go`, dazu `format: date` und ganze Zahlen bis ±2^53 − 1) und bildet kanonisches JSON von höchstens 1 KiB. Ungültig ⇒ Fehlerergebnis mit dem Grund, **ohne** Modulaufruf (Prüfprotokoll `error`).
 4. `GET /vos/mcp-tool/{name}?subject=…&input=…` beim Modul mit Aufruf-Token (`modcall`) und dem paarweisen Subject des Kontos für dieses Modul, höchstens 8 Sekunden (innerhalb der 10 Sekunden von `/mcp`).
 5. Der Kern prüft die Antwort (`vosconform.ValidateMCPTool`: Vertrag, `module`, `tool`, Objekt, höchstens 64 KiB). Das Ergebnis geht als `structuredContent` und als JSON-Text in `content` an die Anwendung; `is_error` des Moduls wird `isError` mit der Meldung (Prüfprotokoll `ok`, der Aufruf selbst hat ja geklappt).
