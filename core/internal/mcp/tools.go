@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"slices"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -9,11 +10,14 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/members"
 )
 
-// tool is a tool of the core. Beside core.mcp.use it may need right.
+// tool is a tool of the core or of a module. Beside core.mcp.use it may
+// need right.
 type tool struct {
 	name  string
 	right access.Right
 	add   func(s *Service, srv *sdk.Server, c *caller)
+	// module is set for a tool of a module.
+	module *moduleTool
 }
 
 // catalog are all tools of the core, in the order of tools/list.
@@ -23,10 +27,20 @@ var catalog = []tool{
 	{name: "member_statistics", right: access.MembersRead, add: addMemberStatistics},
 }
 
-// allowedTools returns the tools accountID may use now.
+// allowedTools returns the tools accountID may use now: those of the
+// core, then those of the active modules whose right the account holds.
 func (s *Service) allowedTools(ctx context.Context, accountID string) ([]tool, error) {
-	out := make([]tool, 0, len(catalog))
-	for _, t := range catalog {
+	mods, err := s.moduleTools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all := slices.Clone(catalog)
+	for _, mt := range mods {
+		all = append(all, tool{name: mt.name(), right: access.Right(mt.tool.Right), module: &mt,
+			add: func(s *Service, srv *sdk.Server, c *caller) { s.addModuleTool(srv, c, mt) }})
+	}
+	out := make([]tool, 0, len(all))
+	for _, t := range all {
 		if t.right != "" {
 			ok, err := s.opts.Rights.HasRight(ctx, accountID, t.right)
 			if err != nil {
@@ -68,20 +82,20 @@ func addTool[In, Out any](s *Service, srv *sdk.Server, c *caller, t *sdk.Tool, r
 		ok, err := s.mayCall(ctx, c.account, right)
 		if err != nil {
 			s.logger.ErrorContext(ctx, "mcp: tool: rights", "tool", t.Name, "err", err)
-			s.recordCall(ctx, c, t.Name, OutcomeError)
+			s.recordCall(ctx, c, t.Name, "", OutcomeError)
 			return nil, zero, errFailed
 		}
 		if !ok {
-			s.recordCall(ctx, c, t.Name, OutcomeDenied)
+			s.recordCall(ctx, c, t.Name, "", OutcomeDenied)
 			return nil, zero, errDenied
 		}
 		out, err := run(ctx, c, in)
 		if err != nil {
 			s.logger.ErrorContext(ctx, "mcp: tool failed", "tool", t.Name, "err", err)
-			s.recordCall(ctx, c, t.Name, OutcomeError)
+			s.recordCall(ctx, c, t.Name, "", OutcomeError)
 			return nil, zero, errFailed
 		}
-		s.recordCall(ctx, c, t.Name, OutcomeOK)
+		s.recordCall(ctx, c, t.Name, "", OutcomeOK)
 		return nil, out, nil
 	})
 }

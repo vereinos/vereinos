@@ -18,8 +18,12 @@ import (
 type requestJSON struct {
 	Client      clientJSON `json:"client"`
 	RedirectURI string     `json:"redirect_uri"`
-	// Tools are the names of the tools the account may use now.
+	// Tools are the names of the tools of the core the account may use
+	// now.
 	Tools []string `json:"tools"`
+	// ModuleTools are the tools of active modules the account may use now,
+	// in the order of tools/list.
+	ModuleTools []moduleToolJSON `json:"module_tools"`
 	// Allowed is false without core.mcp.use: the page explains instead of
 	// offering the buttons.
 	Allowed bool `json:"allowed"`
@@ -94,13 +98,19 @@ func (s *Service) getRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names := make([]string, 0, len(tools))
+	modTools := make([]moduleToolJSON, 0)
 	for _, t := range tools {
+		if mt := t.module; mt != nil {
+			modTools = append(modTools, moduleToolJSON{Name: t.name, Module: mt.module.ID, ModuleName: mt.module.Name, Title: mt.tool.Title, Personal: mt.tool.Personal})
+			continue
+		}
 		names = append(names, t.name)
 	}
 	writeJSON(w, http.StatusOK, requestJSON{
 		Client:      clientJSON{ID: req.clientID, Name: req.clientName, Host: clientHost(req.clientID)},
 		RedirectURI: req.redirectURI,
 		Tools:       names,
+		ModuleTools: modTools,
 		Allowed:     allowed,
 	})
 }

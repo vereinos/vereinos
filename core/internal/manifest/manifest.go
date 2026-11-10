@@ -142,6 +142,10 @@ type Provides struct {
 	// Exports are the kinds of data the export wizard of the core offers
 	// from the module (GET /vos/club-export/{kind}, docs/export.md).
 	Exports []ExportKind `json:"exports,omitempty"`
+	// Tools are the reading tools for AI applications the MCP gateway of
+	// the core offers from the module (GET /vos/mcp-tool/{name},
+	// docs/mcp.md).
+	Tools []Tool `json:"tools,omitempty"`
 }
 
 // ExportKind is one kind of data in provides.exports: its columns in their
@@ -320,6 +324,7 @@ func (m *Manifest) Validate() error {
 	m.validateTiles(fail)
 	m.validateCounters(fail)
 	m.validateExports(fail)
+	m.validateTools(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:

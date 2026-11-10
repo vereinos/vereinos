@@ -1,6 +1,7 @@
 // Package mcp is the MCP gateway of the core (docs/mcp.md): AI
 // applications (Claude, ChatGPT, IDEs) connect with an account over OAuth
-// and call a few reading tools of the core under /mcp.
+// and call a few reading tools of the core and the reading tools active
+// modules declare in provides.tools under /mcp.
 //
 // Protocol and transport come from the official MCP Go SDK, stateless and
 // with JSON answers. The package itself is the authorization server with
@@ -13,7 +14,9 @@
 //
 // The package reaches sign-in and rights only through access.Identifier,
 // Accounts and Rights, which vos-core wires to auth and roles. Its tables
-// belong to it alone; modules see nothing of MCP.
+// belong to it alone; modules see nothing of MCP: a module tool is an
+// ordinary call of /vos/mcp-tool/{name} with a call token and the
+// pairwise subject of the account.
 package mcp
 
 import (
@@ -88,8 +91,9 @@ const (
 	// ActionDisconnect: a connection ended; target the client, details
 	// reason (user, revoked, refresh_reuse).
 	ActionDisconnect = "mcp.disconnect"
-	// ActionToolCall: a tool was called; target the tool, details only the
-	// outcome (ok, denied, error), never arguments or results.
+	// ActionToolCall: a tool was called; target the tool, details the
+	// outcome (ok, denied, error) and, for a module tool, the module, never
+	// arguments, results or the subject.
 	ActionToolCall = "mcp.tool_call"
 
 	TargetClient = "mcp_client"
@@ -148,8 +152,14 @@ type Options struct {
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger receives errors; nil means slog.Default(). It never gets
-	// tokens, arguments or results.
+	// tokens, arguments, results or subjects.
 	Logger *slog.Logger
+	// Modules lists the registered modules, also inactive ones, for their
+	// tools (provides.tools); nil means no module tools. Module tools also
+	// need Caller and Subjects.
+	Modules  func(ctx context.Context) ([]Module, error)
+	Caller   Caller
+	Subjects Subjects
 }
 
 // Service is the gateway. It is safe for concurrent use.
@@ -172,6 +182,8 @@ type Service struct {
 	anon, calls, oauth, refreshes *limiter
 	schemas                       *sdk.SchemaCache
 	transport                     http.Handler
+	// moduleTimeout bounds a call of a module tool; tests shorten it.
+	moduleTimeout time.Duration
 }
 
 // New returns a Service.
@@ -181,6 +193,9 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 	}
 	if opts.Sessions == nil || opts.Accounts == nil || opts.Rights == nil || opts.Members == nil || opts.ClubName == nil {
 		return nil, errors.New("mcp: sessions, accounts, rights, members and club name are required")
+	}
+	if opts.Modules != nil && (opts.Caller == nil || opts.Subjects == nil) {
+		return nil, errors.New("mcp: module tools need a caller and subjects")
 	}
 	u, err := config.ParsePublicURL(opts.PublicURL)
 	if err != nil {
@@ -197,6 +212,8 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		signIn:  opts.SignInPath,
 		fetch:   newFetcher(),
 		schemas: sdk.NewSchemaCache(),
+
+		moduleTimeout: moduleCallTimeout,
 	}
 	s.resource = s.origin + Path
 	s.issuer = s.origin + OAuthPrefix

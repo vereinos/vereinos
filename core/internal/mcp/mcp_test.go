@@ -132,7 +132,7 @@ func TestFullFlowWithSDKClient(t *testing.T) {
 		t.Fatalf("request: %d %s", rec.Code, rec.Body)
 	}
 	want := requestJSON{Client: clientJSON{ID: e.clientID(), Name: "TestClient", Host: "127.0.0.1"}, RedirectURI: redirectURI,
-		Tools: []string{"club_info", "whoami", "member_statistics"}, Allowed: true}
+		Tools: []string{"club_info", "whoami", "member_statistics"}, ModuleTools: []moduleToolJSON{}, Allowed: true}
 	if !reflectEqual(req, want) {
 		t.Fatalf("request = %+v, want %+v", req, want)
 	}

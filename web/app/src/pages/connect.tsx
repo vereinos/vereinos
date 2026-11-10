@@ -8,7 +8,7 @@ import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError, errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
-import { approveRequest, denyRequest, getRequest, REQUEST_PARAM, type ConnectRequest } from '@/lib/mcp';
+import { approveRequest, denyRequest, getRequest, localText, REQUEST_PARAM, type ConnectRequest, type ModuleTexts } from '@/lib/mcp';
 import { goTo } from '@/lib/reload';
 
 type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error' } | { state: 'ready'; request: ConnectRequest };
@@ -121,8 +121,14 @@ function Decision({
   onAllow: () => void;
   onDeny: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { client } = request;
+  // Without a name in the manifest the ID would be all there is; it says
+  // nothing to a member.
+  const moduleHeading = (names: ModuleTexts) => {
+    const name = localText(names, i18n.language, '');
+    return name ? t('mcp.connect.moduleGroup', { name }) : t('mcp.connect.moduleGroupUnnamed');
+  };
   return (
     <>
       <p className="text-body-large">
@@ -145,7 +151,27 @@ function Decision({
             <li key={name}>{t(`mcp.tools.${name}`)}</li>
           ))}
         </ul>
+        {request.moduleTools.map((group) => (
+          <section key={group.module} aria-labelledby={`connect-module-${group.module}`} className="flex flex-col gap-1" data-module-tools={group.module}>
+            <h3 id={`connect-module-${group.module}`} className="text-title-small">
+              {moduleHeading(group.moduleName)}
+            </h3>
+            <ul className="flex list-disc flex-col gap-1 pl-6 text-body-medium">
+              {group.tools.map((tool) => (
+                <li key={tool.name}>
+                  {localText(tool.title, i18n.language, tool.name)}
+                  {tool.personal && (
+                    <span className="block text-body-small text-on-surface-variant" data-personal="">
+                      {t('mcp.connect.personal')}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
         <p className="text-body-small text-on-surface-variant">{t('mcp.connect.readOnly')}</p>
+        <p className="text-body-small text-on-surface-variant">{t('mcp.connect.moreLater')}</p>
       </section>
       <p role="note" className="flex gap-2 rounded-large bg-tertiary-container p-4 text-body-medium text-on-tertiary-container">
         <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />

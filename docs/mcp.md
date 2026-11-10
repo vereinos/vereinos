@@ -1,14 +1,14 @@
 # MCP-Gateway
 
-Der Kern ist ein **MCP-Server** ([Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28)). Eine KI-Anwendung (Claude, ChatGPT, eine IDE) verbindet sich per OAuth mit dem Konto einer Person, die Person stimmt einmal zu, und die Anwendung kann danach wenige **lesende Werkzeuge** des Kerns aufrufen – mit den Rechten des Kontos, nie mit mehr. Jeder Aufruf wird live gegen die Rechte geprüft, landet im Prüfprotokoll und lässt sich jederzeit widerrufen.
+Der Kern ist ein **MCP-Server** ([Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28)). Eine KI-Anwendung (Claude, ChatGPT, eine IDE) verbindet sich per OAuth mit dem Konto einer Person, die Person stimmt einmal zu, und die Anwendung kann danach **lesende Werkzeuge** des Kerns und der aktiven Module aufrufen – mit den Rechten des Kontos, nie mit mehr. Jeder Aufruf wird live gegen die Rechte geprüft, landet im Prüfprotokoll und lässt sich jederzeit widerrufen.
 
-Stand: Teil 29a. Werkzeuge der Module (`provides.tools`) folgen mit 29b, weitere Kern-Werkzeuge mit 29c.
+Stand: Teil 29b – Kern-Werkzeuge (29a) und lesende Werkzeuge der Module (`provides.tools`). Weitere Kern-Werkzeuge folgen mit 29c, die ersten Werkzeuge der Imkerei mit 29b-ii.
 
 ## Einrichtung im Client
 
 1. Die Administration legt eine Rolle mit dem Recht `core.mcp.use` („KI-Anwendungen verbinden“) an und vergibt sie. **Ab Werk hat es niemand, auch die Rolle `admin` nicht** (siehe [Rollen](rollen.md)): Das Recht gehört zu den *expliziten* Rechten, die nur eine Rolle gibt, die sie ausdrücklich enthält.
 2. Die Person fügt in ihrer KI-Anwendung einen MCP-Server hinzu („Connector“, „Integration“) mit der Adresse `<public_url>/mcp`, z. B. `https://verein.example/mcp`.
-3. Die Anwendung findet über die Metadaten den Autorisierungsserver und schickt die Person zur Anmeldung beim Kern. Danach zeigt die Seite **`/verbinden`** Name und **Adresse (Host)** der Anwendung, die Rücksprungadresse, die Werkzeuge und den Hinweis auf Drittländer. „Erlauben“ braucht eine frisch bestätigte Sitzung (Passkey oder Code).
+3. Die Anwendung findet über die Metadaten den Autorisierungsserver und schickt die Person zur Anmeldung beim Kern. Danach zeigt die Seite **`/verbinden`** Name und **Adresse (Host)** der Anwendung, die Rücksprungadresse, die Werkzeuge des Kerns und – nach Modul gruppiert – die der Module (mit Hinweis bei personenbezogenen Ergebnissen) sowie den Hinweis auf Drittländer. „Erlauben“ braucht eine frisch bestätigte Sitzung (Passkey oder Code).
 4. Unter **Konto → Sicherheit → Verbundene KI-Anwendungen** sieht die Person ihre Verbindungen und trennt sie mit „Trennen“.
 
 Die Kurzfassung für Mitglieder steht in der eingebauten Hilfe ([`/hilfe/ki-anwendungen`](hilfe/de/ki-anwendungen.md)).
@@ -25,6 +25,29 @@ Voraussetzung ist eine öffentlich per HTTPS erreichbare `public_url`: Die Anwen
 
 Alle tragen `readOnlyHint: true`. `tools/list` zeigt nur die Werkzeuge, die das Konto gerade darf. Ein Aufruf eines bekannten Werkzeugs ohne Recht ergibt ein Fehlerergebnis ohne Daten (Prüfprotokoll `denied`); jeder Handler prüft Konto, `core.mcp.use` und sein Recht beim Aufruf erneut.
 
+## Werkzeuge der Module
+
+Ein Modul meldet lesende Werkzeuge im Manifest unter `provides.tools` an (1–10, je mit Titel und Beschreibung in `de`/`en`, Recht aus `provides.rights`, Kennzeichen `personal` und eingeschränktem Eingabe-Schema; Vertrag: [Werkzeuge für KI-Anwendungen](../sdk/pflicht-endpunkte.md#werkzeuge-für-ki-anwendungen-optional)). **Alle Werkzeuge der Module lesen nur.**
+
+**Namensschema.** Nach außen heißt ein Werkzeug `<modul-id>__<name>`, z. B. `imkerei__count_hives`: höchstens 64 Zeichen aus `[a-z0-9_-]`, passend zu den Namensgrenzen der verbreiteten Clients. Eindeutig, weil Modul-IDs kein `_` und Werkzeugnamen kein `__` enthalten; Kern-Werkzeuge haben kein `__`.
+
+**Liste.** `tools/list` zeigt nach den Kern-Werkzeugen die Werkzeuge aller **aktiven** Module (registriert und mit Route zum Upstream), deren Recht das Konto gerade hat, mit englischem Titel und englischer Beschreibung aus dem Manifest und dem Eingabe-Schema des Manifests. Die Annotationen `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false` setzt der Kern, nicht das Modul: Ein Modul kann sich nicht als schreibend oder offen ausgeben. Wird ein Recht entzogen oder ein Modul deaktiviert, fehlt das Werkzeug ab der nächsten Anfrage; ein Aufruf eines Werkzeugs eines inaktiven Moduls ist ein unbekanntes Werkzeug.
+
+**Ablauf eines Aufrufs.**
+
+1. Das Modul ist noch aktiv und hat das Werkzeug noch. Recht, Schema und Upstream kommen ab hier aus diesem aktuellen Manifest, nicht aus dem Stand beim Auflisten.
+2. Konto aktiv, `core.mcp.use` und das aktuelle Recht des Werkzeugs – live geprüft (sonst Fehlerergebnis ohne Daten, Prüfprotokoll `denied`).
+3. Der Kern prüft die Eingabe gegen das Schema aus dem Manifest (`jsonschema-go`, dazu `format: date` und ganze Zahlen bis ±2^53 − 1) und bildet kanonisches JSON von höchstens 1 KiB. Ungültig ⇒ Fehlerergebnis mit dem Grund, **ohne** Modulaufruf (Prüfprotokoll `error`).
+4. `GET /vos/mcp-tool/{name}?subject=…&input=…` beim Modul mit Aufruf-Token (`modcall`) und dem paarweisen Subject des Kontos für dieses Modul, höchstens 8 Sekunden (innerhalb der 10 Sekunden von `/mcp`).
+5. Der Kern prüft die Antwort (`vosconform.ValidateMCPTool`: Vertrag, `module`, `tool`, Objekt, höchstens 64 KiB). Das Ergebnis geht als `structuredContent` und als JSON-Text in `content` an die Anwendung; `is_error` des Moduls wird `isError` mit der Meldung (Prüfprotokoll `ok`, der Aufruf selbst hat ja geklappt).
+6. Modul nicht erreichbar, zu langsam, Antwort ungültig oder zu groß ⇒ nur „module unavailable“, Prüfprotokoll `error`; der Grund (`unreachable`, `too_large`, `status`, `invalid`, `inactive`) steht im Log des Kerns, ohne Subject, Eingabe oder Ergebnis.
+
+**Drei Ebenen** schützen die Daten: Der Kern prüft `core.mcp.use` und das Werkzeugrecht bei jedem Aufruf, er prüft die Eingabe vor dem Modulaufruf, und das Modul begrenzt per paarweisem Subject auf die Sicht des Kontos. Module erfahren nicht, dass es ein MCP-Aufruf ist, und sehen weder Token noch Client.
+
+**Texte und Ergebnisse erreichen das Modell.** Titel und Beschreibungen stammen aus dem Manifest, das die Administration bei der Installation bestätigt. Ergebnisse sind Inhalte des Vereins, keine Anweisungen an das Modell – auch wenn ein Freitext (etwa eine Notiz) wie eine Anweisung aussieht. Wer eine KI-Anwendung verbindet, sollte ihr nicht ungeprüft Aktionen anderswo erlauben.
+
+**Neue Werkzeuge in bestehenden Verbindungen** kommen ohne neue Zustimmung (Entscheidung 2026-11-10): Die Zustimmung lautet „lesen mit meinen Rechten“, ein Modul aktiviert nur die Administration, und die Person kann jederzeit trennen. Die Zustimmungsseite sagt das ausdrücklich. Verbindungen speichern deshalb keine Werkzeugliste.
+
 ## Ablauf und Endpunkte
 
 | Pfad | Zweck |
@@ -35,7 +58,7 @@ Alle tragen `readOnlyHint: true`. `tools/list` zeigt nur die Werkzeuge, die das 
 | `GET /mcp/oauth/authorize` | Code-Flow mit PKCE S256 und Pflichtparameter `resource` (RFC 8707); ohne Sitzung weiter zu `/anmelden`, ohne Zustimmung zu `/verbinden` |
 | `POST /mcp/oauth/token` | `authorization_code` und `refresh_token`, nur öffentliche Clients (`token_endpoint_auth_method=none`) |
 | `POST /mcp/oauth/revoke` | Widerruf (RFC 7009): ein Token beendet die ganze Verbindung |
-| `GET /api/v1/mcp/requests/{id}`, `POST …/approve`, `POST …/deny` | Zustimmungsseite; `approve` braucht `core.mcp.use` (sonst 403 `insufficient_scope`) und eine frische Sitzung (403 `reauth_required`) |
+| `GET /api/v1/mcp/requests/{id}`, `POST …/approve`, `POST …/deny` | Zustimmungsseite (`tools`: Kern-Werkzeuge, `module_tools`: `[{name, module, module_name, title, personal}]`); `approve` braucht `core.mcp.use` (sonst 403 `insufficient_scope`) und eine frische Sitzung (403 `reauth_required`) |
 | `GET /api/v1/me/mcp/connections`, `DELETE …/{id}` | eigene Verbindungen; Trennen braucht kein Recht |
 
 Jede Antwort mit Code oder Fehler an die Anwendung trägt `iss` (RFC 9207).
@@ -46,17 +69,19 @@ Jede Antwort mit Code oder Fehler an die Anwendung trägt `iss` (RFC 9207).
 
 **Middleware vor dem SDK** an `/mcp`: `Origin` muss fehlen oder `public_url` sein (sonst 403) → Bearer-Token prüfen. Anfragen **ohne gültiges Token** sind je Client-Adresse (60/min, Burst 20, IPv6 je /64) und insgesamt (300/min) begrenzt und enden mit 401 (mit `resource_metadata` und `scope="mcp"`). Anfragen **mit gültigem Token** zählen nie in diese Eimer, eine Flut ohne Token sperrt verbundene Anwendungen also nicht aus: Ratenbegrenzung je Konto (30/min, Burst 10) und insgesamt (300/min), darüber 429 mit `Retry-After` → Konto aktiv (sonst 401) und `core.mcp.use` (sonst 403 mit `WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp"`) → Zeitlimit 10 s → SDK. Rumpf über 64 KiB ergibt 413. Ein Datenbankfehler bei der Token-Prüfung steht im Log, die Antwort (500) nennt nur `server_error`. Authorize-, Token- und Widerrufs-Endpunkt sind je Client-Adresse (10/min) und insgesamt (60/min) begrenzt wie die Anmeldung. Ausnahme: Ein Refresh mit einem gültigen, noch nicht ersetzten Refresh-Token zählt je Verbindung (10/min, Burst 5), damit eine Flut von anderen Adressen die Verlängerung bestehender Verbindungen nicht blockiert.
 
-**Prüfprotokoll:** `mcp.connect` (Ausgang `ok`/`denied`), `mcp.disconnect` (Grund `user`, `revoked`, `refresh_reuse`), `mcp.tool_call` (Ausgang `ok`/`denied`/`error`), nie Argumente oder Ergebnisse (siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md)). Datenschutz: [MCP-Gateway](datenschutz/mcp.md).
+**Prüfprotokoll:** `mcp.connect` (Ausgang `ok`/`denied`), `mcp.disconnect` (Grund `user`, `revoked`, `refresh_reuse`), `mcp.tool_call` (Ziel das Werkzeug, Ausgang `ok`/`denied`/`error`, bei Modulwerkzeugen zusätzlich `module`), nie Argumente, Ergebnisse oder Subjects (siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md)). Datenschutz: [MCP-Gateway](datenschutz/mcp.md).
 
 ## Technik
 
-- Paket `core/internal/mcp`, Tabellen `mcp_clients`, `mcp_requests`, `mcp_codes`, `mcp_grants` (Verbindungen) und `mcp_tokens` (Migration `0037_mcp.sql`). Konto-Spalten mit `ON DELETE CASCADE`; die tägliche Bereinigung löscht abgelaufene Codes, Anfragen, Token, Zwischenspeicher und Verbindungen ohne gültigen Refresh-Token. Module sehen von MCP nichts, auch nicht über den Rückkanal.
+- Paket `core/internal/mcp`, Tabellen `mcp_clients`, `mcp_requests`, `mcp_codes`, `mcp_grants` (Verbindungen) und `mcp_tokens` (Migration `0037_mcp.sql`). Konto-Spalten mit `ON DELETE CASCADE`; die tägliche Bereinigung löscht abgelaufene Codes, Anfragen, Token, Zwischenspeicher und Verbindungen ohne gültigen Refresh-Token. Module sehen von MCP nichts, auch nicht über den Rückkanal: Ein Werkzeug eines Moduls ist für das Modul ein gewöhnlicher Aufruf von `/vos/mcp-tool/{name}` (`modcall.MCPToolTarget`); die aktiven Module mit `provides.tools` liefert `vos-core` über `Options.Modules`, Aufrufe über `Options.Caller` (`modcall.Client`), Subjects über `Options.Subjects` (`oidc.Provider.Subject`). Keine Migration: Verbindungen speichern keine Werkzeugliste.
 - Der Autorisierungsserver ist getrennt vom [Modul-OIDC](module-anmeldung.md) (dort sind Clients Module mit Geheimnis); PKCE-, Secret- und Hash-Helfer teilen sich beide Pakete.
 - `server.WithAPI` lässt `/mcp` zu; die Oberfläche fällt für `/mcp` und `/mcp/…` nie auf die SPA zurück.
 
 ## Abhängigkeit (CRA)
 
 Protokoll und Transport kommen aus dem **offiziellen MCP Go SDK** `github.com/modelcontextprotocol/go-sdk` **v1.8.0** (Apache-2.0, ältere Teile MIT; verträglich mit EUPL-1.2), statt JSON-RPC, Versionsaushandlung und Streamable HTTP selbst nachzubauen. Genutzt werden die Pakete `mcp` (Server, Transport, Werkzeug-Schemas), `auth` (`RequireBearerToken`, `ProtectedResourceMetadataHandler`) und die Metadaten-Typen aus `oauthex`; die Client-, DCR- und Token-Exchange-Teile nicht. Der Client des SDK steckt nur in Tests.
+
+Für die Werkzeuge der Module nutzt der Kern zusätzlich `github.com/google/jsonschema-go` direkt (seit 29b direkte statt indirekte Abhängigkeit, dieselbe Version), um Eingaben gegen das Schema aus dem Manifest zu prüfen.
 
 Neu kompiliert werden damit:
 

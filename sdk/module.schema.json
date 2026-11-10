@@ -169,6 +169,59 @@
               }
             }
           }
+        },
+        "tools": {
+          "type": "array",
+          "description": "Reading tools for AI applications the MCP gateway of the core offers from the module as <id>__<name> (GET /vos/mcp-tool/{name}, sdk/pflicht-endpunkte.md, docs/mcp.md). Every module tool only reads. Names must be unique, right must be listed in provides.rights, required must name properties and the input schema must have at most 4 KiB as JSON; the core checks that (vos module validate).",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "title", "description", "right", "input"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 30, "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$", "description": "Lowercase letters, digits and single underscores; outside <id>__<name>." },
+              "title": { "type": "object", "additionalProperties": false, "required": ["de", "en"], "properties": { "de": { "type": "string", "minLength": 1, "maxLength": 60 }, "en": { "type": "string", "minLength": 1, "maxLength": 60 } } },
+              "description": { "type": "object", "additionalProperties": false, "required": ["de", "en"], "properties": { "de": { "type": "string", "minLength": 1, "maxLength": 1024 }, "en": { "type": "string", "minLength": 1, "maxLength": 1024 } } },
+              "right": { "type": "string", "description": "A right of provides.rights; the core checks it at every call." },
+              "personal": { "type": "boolean", "description": "The result holds personal data; the consent page points it out." },
+              "input": {
+                "type": "object",
+                "description": "Restricted JSON Schema of a flat object: no $ref, no nesting.",
+                "additionalProperties": false,
+                "required": ["type", "additionalProperties"],
+                "properties": {
+                  "type": { "const": "object" },
+                  "additionalProperties": { "const": false },
+                  "properties": {
+                    "type": "object",
+                    "maxProperties": 8,
+                    "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["type", "description"],
+                      "properties": {
+                        "type": { "enum": ["string", "integer", "boolean"] },
+                        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+                        "maxLength": { "type": "integer", "minimum": 1, "maximum": 200 },
+                        "enum": { "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+                        "format": { "const": "date" },
+                        "minimum": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        "maximum": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                      },
+                      "allOf": [
+                        { "if": { "properties": { "type": { "const": "string" } } }, "then": { "required": ["maxLength"], "not": { "required": ["enum", "format"] } } },
+                        { "if": { "properties": { "type": { "enum": ["integer", "boolean"] } } }, "then": { "allOf": [{ "not": { "required": ["maxLength"] } }, { "not": { "required": ["enum"] } }, { "not": { "required": ["format"] } }] } },
+                        { "if": { "properties": { "type": { "enum": ["string", "boolean"] } } }, "then": { "allOf": [{ "not": { "required": ["minimum"] } }, { "not": { "required": ["maximum"] } }] } }
+                      ]
+                    }
+                  },
+                  "required": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+                }
+              }
+            }
+          }
         }
       }
     },
