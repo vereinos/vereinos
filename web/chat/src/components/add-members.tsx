@@ -9,7 +9,8 @@ import { PeopleSearchField, usePeopleSearch } from './people';
 
 /**
  * Adds people to a plain group, for its lead: the search of "Neues
- * Gespräch" without the members; a click adds and a live region says so.
+ * Gespräch" without the members; a click adds, and a line under the
+ * search, also a live region, says so until the next action.
  */
 export function AddMembers({ id }: { id: number }) {
   const { t } = useTranslation();
@@ -47,6 +48,7 @@ export function AddMembers({ id }: { id: number }) {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setAnnounce('');
     const failed = await store.addMember(id, subject);
     setBusy(false);
     if (failed === null) {
@@ -75,14 +77,26 @@ export function AddMembers({ id }: { id: number }) {
         <p className="text-body-medium text-on-surface-variant" data-history-hint>
           {t('newGroup.hint')}
         </p>
-        <p role="status" className="sr-only" data-announce>
-          {announce}
-        </p>
         {error && (
           <p role="alert" className="text-error text-body-medium" data-add-members-error>
             {t(infoErrorKey(error))}
           </p>
         )}
+        {lead && state.people.status === 'ok' && others.length > 0 && (
+          <PeopleSearchField
+            value={query}
+            onChange={(q) => {
+              setQuery(q);
+              setAnnounce('');
+            }}
+            label={t('newConversation.search')}
+            inputRef={search}
+          />
+        )}
+        {/* Always there, so screen readers hear the change; empty until something was added. */}
+        <p role="status" className="text-body-medium text-primary break-words" data-announce>
+          {announce}
+        </p>
         {!lead ? (
           <p className="text-body-large">{t('addMembers.notLead')}</p>
         ) : state.people.status === 'loading' ? (
@@ -93,32 +107,27 @@ export function AddMembers({ id }: { id: number }) {
           <p className="text-body-large">{t('newConversation.unavailable')}</p>
         ) : others.length === 0 ? (
           <p className="text-body-medium text-on-surface-variant">{t('addMembers.nobody')}</p>
+        ) : list.length === 0 ? (
+          <p role="status" className="text-body-medium text-on-surface-variant">
+            {t('newConversation.none')}
+          </p>
         ) : (
-          <>
-            <PeopleSearchField value={query} onChange={setQuery} label={t('newConversation.search')} inputRef={search} />
-            {list.length === 0 ? (
-              <p role="status" className="text-body-medium text-on-surface-variant">
-                {t('newConversation.none')}
-              </p>
-            ) : (
-              <ul className="flex flex-col" data-people>
-                {list.map((p) => (
-                  <li key={p.subject}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label={t('addMembers.add', { name: p.name })}
-                      onClick={() => void add(p.subject, p.name)}
-                      className="text-body-large hover:bg-on-surface/8 flex min-h-12 w-full items-center gap-3 rounded-full px-4 text-start outline-offset-2 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring disabled:opacity-38"
-                    >
-                      <span className="min-w-0 flex-1 break-words">{p.name}</span>
-                      <UserPlus aria-hidden="true" className="text-on-surface-variant size-5 shrink-0" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <ul className="flex flex-col" data-people>
+            {list.map((p) => (
+              <li key={p.subject}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={t('addMembers.add', { name: p.name })}
+                  onClick={() => void add(p.subject, p.name)}
+                  className="text-body-large hover:bg-on-surface/8 flex min-h-12 w-full items-center gap-3 rounded-full px-4 text-start outline-offset-2 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring disabled:opacity-38"
+                >
+                  <span className="min-w-0 flex-1 break-words">{p.name}</span>
+                  <UserPlus aria-hidden="true" className="text-on-surface-variant size-5 shrink-0" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
         <div className="pt-2">
           <Button type="button" variant="outline" onClick={() => navigate(`/c/${id}/info`)}>

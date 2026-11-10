@@ -127,6 +127,7 @@ describe('events', () => {
 
   it('503 from the chat or the core: CLOSED, then GET /me and a new stream after 2 s', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.spyOn(Math, 'random').mockReturnValue(1);
     const mock = stubApi();
     await renderApp();
     const me = () => calls(mock).filter((c) => c === 'GET /api/v1/me').length;
@@ -143,40 +144,33 @@ describe('events', () => {
     expect(goTo).not.toHaveBeenCalled();
   });
 
-  it('CLOSED with /me 200 reconnects after 2 s, then 4 s, at most 60 s', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    stubApi();
-    await renderApp();
-    expect(FakeEventSource.instances).toHaveLength(1);
-    await FakeEventSource.latest().fail();
-    expect(FakeEventSource.instances[0]?.closed).toBe(true);
-    await advance(1999);
-    expect(FakeEventSource.instances).toHaveLength(1);
-    await advance(1);
-    expect(FakeEventSource.instances).toHaveLength(2);
+  // The wait is 50 to 100 % of 2 s, 4 s … 60 s: Math.random 0 gives half,
+  // 1 the whole.
+  for (const { random, waits } of [
+    { random: 1, waits: [2000, 4000, 8000, 16_000, 32_000, 60_000, 60_000] },
+    { random: 0, waits: [1000, 2000, 4000, 8000, 16_000, 30_000, 30_000] },
+  ]) {
+    it(`CLOSED with /me 200 reconnects with jitter (Math.random ${random}): ${waits.join(', ')} ms`, async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      vi.spyOn(Math, 'random').mockReturnValue(random);
+      stubApi();
+      await renderApp();
+      expect(FakeEventSource.instances).toHaveLength(1);
+      for (const [i, wait] of waits.entries()) {
+        await FakeEventSource.latest().fail();
+        expect(FakeEventSource.instances[i]?.closed).toBe(true);
+        await advance(wait - 1);
+        expect(FakeEventSource.instances).toHaveLength(i + 1);
+        await advance(1);
+        expect(FakeEventSource.instances).toHaveLength(i + 2);
+      }
 
-    await FakeEventSource.latest().fail();
-    await advance(3999);
-    expect(FakeEventSource.instances).toHaveLength(2);
-    await advance(1);
-    expect(FakeEventSource.instances).toHaveLength(3);
-
-    for (let i = 0; i < 6; i++) {
+      // An open stream starts the backoff anew.
+      await FakeEventSource.latest().open();
       await FakeEventSource.latest().fail();
-      await advance(60_000);
-    }
-    expect(FakeEventSource.instances).toHaveLength(9);
-    await FakeEventSource.latest().fail();
-    await advance(59_999);
-    expect(FakeEventSource.instances).toHaveLength(9);
-    await advance(1);
-    expect(FakeEventSource.instances).toHaveLength(10);
-
-    // An open stream starts the backoff anew.
-    await FakeEventSource.latest().open();
-    await FakeEventSource.latest().fail();
-    await advance(2000);
-    expect(FakeEventSource.instances).toHaveLength(11);
-    expect(goTo).not.toHaveBeenCalled();
-  });
+      await advance(waits[0]!);
+      expect(FakeEventSource.instances).toHaveLength(waits.length + 2);
+      expect(goTo).not.toHaveBeenCalled();
+    });
+  }
 });

@@ -5,7 +5,9 @@
 //     longer in the member directory (account locked, member left or
 //     erased) leaves every group, with the rules of leaving by hand (the
 //     lead goes to the member present longest, an empty group is
-//     deleted). Direct conversations stay as they are.
+//     deleted). Direct conversations stay as they are. A subject with a
+//     valid session that is missing from the directory loses its
+//     sessions, and its event streams end.
 //   - Role groups: their members are the active holders of the role. New
 //     holders join at once and see the whole history; who no longer holds
 //     the role leaves. A role deleted in the core turns its group back
@@ -111,6 +113,8 @@ type Result struct {
 	Joined  int // memberships begun
 	Unbound int // role groups turned into normal groups
 	Deleted int // groups deleted because their last member left
+	// SignedOut counts the subjects whose sessions were deleted.
+	SignedOut int
 }
 
 // Once reconciles one time.
@@ -121,7 +125,8 @@ func (r *Reconciler) Once(ctx context.Context) Result {
 		slog.ErrorContext(ctx, "reconcile failed", "err", err)
 	}
 	if res != (Result{}) {
-		slog.InfoContext(ctx, "reconcile changed", "left", res.Left, "joined", res.Joined, "unbound", res.Unbound, "deleted", res.Deleted)
+		slog.InfoContext(ctx, "reconcile changed", "left", res.Left, "joined", res.Joined, "unbound", res.Unbound,
+			"deleted", res.Deleted, "signed_out", res.SignedOut)
 	}
 	if res.Deleted > 0 && r.opts.Files != nil {
 		if _, err := r.opts.Files.Collect(ctx, r.opts.Store); err != nil {
@@ -170,31 +175,62 @@ func due[K comparable](seen map[K]time.Time, key K, at time.Time) bool {
 	return at.Sub(first) >= MinGap
 }
 
-// leaving ends the group memberships of subjects missing from the member
-// directory fetched at at.
+// leaving ends the group memberships and the sessions of subjects missing
+// from the member directory fetched at at.
 func (r *Reconciler) leaving(ctx context.Context, active map[string]bool, at time.Time, res *Result) error {
 	subjects, err := r.opts.Store.GroupSubjects(ctx)
 	if err != nil {
 		return err
 	}
+	signedIn, err := r.opts.Store.SessionSubjects(ctx, r.opts.Now())
+	if err != nil {
+		return err
+	}
+	sessions := make(map[string]bool, len(signedIn))
+	for _, s := range signedIn {
+		sessions[s] = true
+	}
+	known := slices.Sorted(maps.Keys(subjects))
+	for _, s := range signedIn {
+		if _, ok := subjects[s]; !ok {
+			known = append(known, s)
+		}
+	}
+	slices.Sort(known)
 	seen := make(map[string]time.Time, len(r.gone))
-	for s := range subjects {
+	for _, s := range known {
 		if t, ok := r.gone[s]; ok && !active[s] {
 			seen[s] = t
 		}
 	}
 	r.gone = seen
 	var errs []error
-	for _, s := range slices.Sorted(maps.Keys(subjects)) {
+	for _, s := range known {
 		if active[s] || !due(r.gone, s, at) {
 			continue
 		}
 		for _, id := range subjects[s] {
 			errs = append(errs, r.leave(ctx, id, s, res))
 		}
+		if sessions[s] {
+			errs = append(errs, r.signOut(ctx, s, res))
+		}
 		delete(r.gone, s)
 	}
 	return errors.Join(errs...)
+}
+
+// signOut deletes the sessions of subject and ends its event streams.
+func (r *Reconciler) signOut(ctx context.Context, subject string, res *Result) error {
+	n, err := r.opts.Store.DeleteSessions(ctx, subject)
+	if err != nil {
+		return err
+	}
+	r.opts.Hub.Disconnect(subject)
+	if n > 0 {
+		res.SignedOut++
+	}
+	return nil
 }
 
 // roleGroups brings the role groups in line with the roles fetched at at.

@@ -110,7 +110,9 @@ func TestNoticeGroup(t *testing.T) {
 	if rs := recipients(e.sent(&seen)); !slices.Equal(rs, []string{"b", "c"}) {
 		t.Fatalf("10:00 later: %v", rs)
 	}
-	// An answer of b tells a (never told yet), not c (told just now).
+	// An answer of b a minute later tells a (never told yet, and no longer
+	// present after writing), not c (told just now).
+	e.setNow(first.CreatedAt.Add(11*time.Minute + time.Second))
 	e.post("b", g.ID, "ja")
 	if rs := recipients(e.sent(&seen)); !slices.Equal(rs, []string{"a"}) {
 		t.Fatalf("answer of b: %v", rs)
@@ -141,31 +143,35 @@ func TestNoticeDirect(t *testing.T) {
 	}
 }
 
-// TestNoticePresence: an open stream, or one that ended at most 30 s ago,
-// means present.
+// TestNoticePresence: only a sign of life of at most 60 s counts as
+// present; an open stream alone does not.
 func TestNoticePresence(t *testing.T) {
-	e := newNoticeEnv(t, events.Options{StreamDuration: 500 * time.Millisecond}, notify.Options{})
-	e.account("a", "b")
-	g := e.group("a", "b")
+	e := newNoticeEnv(t, events.Options{}, notify.Options{})
+	e.account("a", "b", "c")
+	g := e.group("a", "b", "c")
 	var seen int
-	wait := e.listen("b", "")
-	e.waitStreams(1)
+	waitB, waitC := e.listen("b", ""), e.listen("c", "")
+	e.waitStreams(2)
 	e.post("a", g.ID, "eins")
 	if got := e.sent(&seen); len(got) != 0 {
-		t.Fatalf("with open stream: %d notices", len(got))
+		t.Fatalf("with fresh streams: %d notices", len(got))
 	}
-	wait() // the stream ends at t0
-	e.waitStreams(0)
-	e.setNow(t0.Add(30 * time.Second))
+	e.setNow(t0.Add(51 * time.Second))
+	if r := e.call("c", "POST", "/api/v1/presence", map[string]any{}); r.status != 204 {
+		t.Fatalf("presence: %d %s", r.status, r.body)
+	}
+	e.setNow(t0.Add(61 * time.Second))
 	e.post("a", g.ID, "zwei")
-	if got := e.sent(&seen); len(got) != 0 {
-		t.Fatalf("30 s after the stream: %d notices", len(got))
-	}
-	e.setNow(t0.Add(31 * time.Second))
-	e.post("a", g.ID, "drei")
 	if rs := recipients(e.sent(&seen)); !slices.Equal(rs, []string{"b"}) {
-		t.Fatalf("31 s after the stream: %v", rs)
+		t.Fatalf("61 s after the stream opened: %v", rs)
 	}
+	if e.hub.Streams() != 2 {
+		t.Fatal("streams ended")
+	}
+	e.hub.Disconnect("b")
+	e.hub.Disconnect("c")
+	waitB()
+	waitC()
 }
 
 // TestNoticeMuted: muted hears nothing and keeps notified_at; unmuted
@@ -229,15 +235,9 @@ func TestNoticeConcurrent(t *testing.T) {
 	wg.Wait()
 	var seen int
 	rs := recipients(e.sent(&seen))
-	// a and b write both, so each may hear of the other; c and d once.
-	count := map[string]int{}
-	for _, s := range rs {
-		count[s]++
-	}
-	for _, s := range []string{"a", "b", "c", "d"} {
-		if count[s] != 1 {
-			t.Fatalf("%s told %d times: %v", s, count[s], rs)
-		}
+	// a and b write, which makes them present; c and d hear once.
+	if !slices.Equal(rs, []string{"c", "d"}) {
+		t.Fatalf("told %v", rs)
 	}
 }
 

@@ -338,7 +338,7 @@ func TestLockedLeaves(t *testing.T) {
 		t.Fatalf("after 5 minutes bob is in %v", got)
 	}
 	res := e.run()
-	if res != (Result{Left: 3, Deleted: 1}) {
+	if res != (Result{Left: 3, Deleted: 1, SignedOut: 1}) {
 		t.Fatalf("run %+v", res)
 	}
 	got := e.conversations(bob)
@@ -415,6 +415,9 @@ func TestUnavailableRemovesNobody(t *testing.T) {
 			if got := e.conversations(cem); got[g.ID] == "" {
 				t.Errorf("cem left the group: %v", got)
 			}
+			if got := e.signedIn(); len(got) != 4 {
+				t.Errorf("signed in %v", got)
+			}
 			e.noPersonalData()
 		})
 	}
@@ -467,6 +470,55 @@ func TestErasedStaysOut(t *testing.T) {
 	if got := e.members(g.ID); !slices.Equal(got, []string{ada}) {
 		t.Fatalf("members %v", got)
 	}
+}
+
+func (e *env) signedIn() []string {
+	e.t.Helper()
+	got, err := e.st.SessionSubjects(e.ctx, e.clk.Now())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return got
+}
+
+// Acceptance 5: a signed-in subject missing from the directory, in no
+// group, loses its sessions after two fetches at least 10 minutes apart,
+// and its streams end; after one fetch nothing happens.
+func TestMissingSignedOut(t *testing.T) {
+	e := newEnv(t)
+	e.core.SetMembers(fakecore.Member{Sub: ada, Name: "Ada"}, fakecore.Member{Sub: bob, Name: "Bob"}, fakecore.Member{Sub: cem, Name: "Cem"})
+	e.listen(dora)
+	for i := range 2 {
+		if res := e.run(); res != (Result{}) {
+			t.Fatalf("run %d: %+v", i+1, res)
+		}
+		if got := e.signedIn(); !slices.Contains(got, dora) || e.hub.Streams() != 1 {
+			t.Fatalf("run %d: signed in %v, %d streams", i+1, got, e.hub.Streams())
+		}
+	}
+	if res := e.run(); res != (Result{SignedOut: 1}) {
+		t.Fatalf("third run %+v", res)
+	}
+	if got := e.signedIn(); slices.Contains(got, dora) || len(got) != 3 {
+		t.Fatalf("signed in %v", got)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for e.hub.Streams() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("stream of dora still open")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if e.hub.Present(dora) {
+		t.Fatal("dora still present")
+	}
+	if res := e.run(); res != (Result{}) {
+		t.Fatalf("later run %+v", res)
+	}
+	if !strings.Contains(e.logs.String(), `"signed_out":1`) {
+		t.Errorf("log without count:\n%s", e.logs.String())
+	}
+	e.noPersonalData()
 }
 
 func TestRunStops(t *testing.T) {

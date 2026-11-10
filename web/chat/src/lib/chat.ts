@@ -127,13 +127,20 @@ export type Name =
 export const READ_INTERVAL = 1000;
 /** Least time between two loads of the directory for an unknown subject. */
 export const PEOPLE_INTERVAL = 60_000;
-/** Reconnect delays of the event stream after it was closed. */
+/**
+ * Reconnect delays of the event stream after it was closed: doubling from
+ * BACKOFF_FIRST up to BACKOFF_MAX, each waited for 50 to 100 % at random.
+ */
 export const BACKOFF_FIRST = 2000;
 export const BACKOFF_MAX = 60_000;
 /**
- * A tab hidden this long closes its event stream: the server counts it as
- * away, so the person gets notifications. Visible again, it reconnects and
- * loads anew.
+ * A visible tab reports a sign of life this often; the server counts the
+ * person present for 60 s after the last one.
+ */
+export const PRESENCE_INTERVAL = 25_000;
+/**
+ * A tab hidden this long closes its event stream, to spare connections.
+ * Visible again, it reconnects and loads anew.
  */
 export const HIDDEN_CLOSE = 60_000;
 
@@ -202,6 +209,8 @@ export class ChatStore {
   private hiddenTimer: ReturnType<typeof setTimeout> | undefined;
   /** The stream was closed because the tab is hidden. */
   private asleep = false;
+  /** Sends POST /presence every PRESENCE_INTERVAL while the tab is visible. */
+  private presenceTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: ChatOptions = {}) {
     this.now = options.now ?? (() => Date.now());
@@ -273,6 +282,7 @@ export class ChatStore {
     for (const t of this.readTimers.values()) clearTimeout(t);
     this.readTimers.clear();
     clearTimeout(this.hiddenTimer);
+    this.stopPresence();
     window.removeEventListener('storage', this.onStorage);
     document.removeEventListener('visibilitychange', this.onVisibility);
     if (this.waitForVisible) document.removeEventListener('visibilitychange', this.waitForVisible);
@@ -585,6 +595,18 @@ export class ChatStore {
     }
   }
 
+  /** Makes subject the lead of group id; null on success or the error code. */
+  async transferLead(id: number, subject: string): Promise<string | null> {
+    try {
+      this.upsert(await api.transferLead(id, subject));
+      return null;
+    } catch (e) {
+      // The member left meanwhile: the list says who is still there.
+      if (e instanceof ApiError && e.code === 'not_member') void this.loadConversations();
+      return this.groupError(e, id);
+    }
+  }
+
   /**
    * Takes subject out of group id; null on success or the error code. Is
    * it the person herself (leaving), the group leaves this tab at once.
@@ -879,10 +901,12 @@ export class ChatStore {
       if (this.isUnauthorized(e)) return;
     }
     this.backoff = this.backoff === 0 ? BACKOFF_FIRST : Math.min(this.backoff * 2, BACKOFF_MAX);
+    // Jitter, so tabs that lost the server together do not come back together.
+    const wait = this.backoff * (0.5 + 0.5 * Math.random());
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
       this.connect();
-    }, this.backoff);
+    }, wait);
   }
 
   private onEvent(type: (typeof EVENT_TYPES)[number], data: unknown) {
@@ -1002,16 +1026,17 @@ export class ChatStore {
   }
 
   /**
-   * Hidden for HIDDEN_CLOSE: the stream closes, so a forgotten background
-   * tab does not keep the person "present" and without notifications.
-   * Visible again: a new stream, the list loads anew and the open history
-   * catches up in place (events in between may be missed), see wake.
+   * Visible: signs of life go out now and every PRESENCE_INTERVAL. Hidden:
+   * they stop, and after HIDDEN_CLOSE the stream closes. Visible again: a
+   * new stream, the list loads anew and the open history catches up in
+   * place (events in between may be missed), see wake.
    */
   private onVisibility = () => {
     if (this.disposed) return;
     if (document.visibilityState === 'visible') {
       clearTimeout(this.hiddenTimer);
       this.hiddenTimer = undefined;
+      this.startPresence();
       if (!this.asleep) return;
       this.asleep = false;
       if (this.state.phase !== 'ready') return;
@@ -1019,6 +1044,7 @@ export class ChatStore {
       this.connect();
       return;
     }
+    this.stopPresence();
     if (this.hiddenTimer !== undefined || this.asleep) return;
     this.hiddenTimer = setTimeout(() => {
       this.hiddenTimer = undefined;
@@ -1028,6 +1054,29 @@ export class ChatStore {
       this.closeStream();
     }, HIDDEN_CLOSE);
   };
+
+  // --- presence ---
+
+  private startPresence() {
+    if (this.presenceTimer !== undefined || this.state.phase !== 'ready') return;
+    void this.sendPresence();
+    this.presenceTimer = setInterval(() => void this.sendPresence(), PRESENCE_INTERVAL);
+  }
+
+  private stopPresence() {
+    clearInterval(this.presenceTimer);
+    this.presenceTimer = undefined;
+  }
+
+  /** POST /presence; a failure shows nothing, 401 renews the session. */
+  private async sendPresence() {
+    if (this.state.phase !== 'ready' || document.visibilityState !== 'visible') return;
+    try {
+      await api.presence();
+    } catch (e) {
+      this.isUnauthorized(e);
+    }
+  }
 
   // --- session ---
 
@@ -1047,6 +1096,7 @@ export class ChatStore {
    */
   unauthorized() {
     this.closeStream();
+    this.stopPresence();
     if (this.renewing || this.disposed) return;
     if (renew.isSignedOut()) {
       this.set({ phase: 'signed-out' });
@@ -1083,6 +1133,7 @@ export class ChatStore {
   /** Signs out of the chat (not of the club): no silent renewal in any tab until the next sign-in. */
   async logout() {
     this.closeStream();
+    this.stopPresence();
     // Before the request, so no other tab renews in between.
     renew.setSignedOut();
     const ok = await this.sendLogout();
@@ -1106,6 +1157,7 @@ export class ChatStore {
 
   private signedOut(logoutFailed = false) {
     this.closeStream();
+    this.stopPresence();
     this.stopUploads();
     this.drafts.clear();
     this.rolesAsked = false;

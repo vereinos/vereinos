@@ -21,7 +21,7 @@ const NoticeInterval = 10 * time.Minute
 const NoticeKind = "message"
 
 // notice tells the members of m's conversation who are not present (no
-// event stream now or within the last 30 seconds) of the new message. The
+// sign of life of a device within the last 60 seconds) of the new message. The
 // core gets the group's name or "direct message" and the link, never the
 // text, the author or a name of a direct conversation. Sending happens in
 // the background, so the answer to the author does not wait for it.
