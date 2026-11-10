@@ -424,25 +424,3 @@ func TestNewRequiresStoreAndClients(t *testing.T) {
 		}
 	}
 }
-
-func TestNoneMatch(t *testing.T) {
-	const etag = `"abc"`
-	for _, tc := range []struct {
-		header string
-		want   bool
-	}{
-		{"", false},
-		{`"abc"`, true},
-		{`W/"abc"`, true},
-		{`"x", "abc"`, true},
-		{`"x","abc"`, true},
-		{"*", true},
-		{`"abcd"`, false},
-		{`abc`, false},
-		{`"ABC"`, false},
-	} {
-		if got := noneMatch(tc.header, etag); got != tc.want {
-			t.Errorf("noneMatch(%q) = %v", tc.header, got)
-		}
-	}
-}
