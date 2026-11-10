@@ -10,6 +10,7 @@ import { dayKey, dayLabel, messageTime } from '@/lib/format';
 import { Attachments } from './attachments';
 import { Composer } from './composer';
 import { useTitle } from './conversation-list';
+import { useRoleName } from './group-info';
 import { Menu } from './menu';
 import { MessageText } from './message-text';
 import { NamesBanner } from './names-banner';
@@ -19,8 +20,6 @@ import { useNameText } from './names';
 const BOTTOM_SLACK = 48;
 /** Distance from the top at which older messages are loaded. */
 const TOP_SLACK = 64;
-/** How long a message jumped to from the search stays highlighted. */
-export const HIGHLIGHT_MS = 2500;
 
 function subscribeVisibility(notify: () => void) {
   document.addEventListener('visibilitychange', notify);
@@ -39,6 +38,7 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
   const name = useNameText();
   const visible = useVisible();
   const conv = state.conversations.find((c) => c.id === id);
+  const roleName = useRoleName(conv?.role ?? null);
   const history = state.histories.get(id);
   const messages = history?.messages;
   const me = state.me?.subject;
@@ -58,8 +58,10 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
   /** The location (key) whose jump was asked of the store, and the one that is done. */
   const asked = useRef<string | null>(null);
   const jumped = useRef<string | null>(null);
-  /** The message highlighted after a jump. */
+  /** The message highlighted after a jump, until it loses the focus. */
   const [highlight, setHighlight] = useState<number | null>(null);
+  /** The location (key) whose jump found no message. */
+  const [missing, setMissing] = useState<string | null>(null);
   /** Newer messages were asked for by scrolling down: the view stays where it is. */
   const appending = useRef(false);
 
@@ -73,7 +75,10 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
     if (history?.loaded && history.messages.some((m) => m.id === jump)) return;
     if (asked.current === location.key) {
       // Loaded, but the message is gone (deleted by the retention): stay where the history is.
-      if (history?.loaded && !store.historyBusy(id)) jumped.current = location.key;
+      if (history?.loaded && !store.historyBusy(id)) {
+        jumped.current = location.key;
+        setMissing(location.key);
+      }
       return;
     }
     asked.current = location.key;
@@ -81,16 +86,15 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
   }, [store, id, conv, history, jump, location.key]);
 
   useEffect(() => {
-    if (highlight === null) return;
-    const timer = setTimeout(() => setHighlight(null), HIGHLIGHT_MS);
-    return () => clearTimeout(timer);
-  }, [highlight]);
-
-  useEffect(() => {
     atBottom.current = true;
     seen.current = { fromBottom: 0 };
     setMuteFailed(null);
     setAnnounce(null);
+  }, [id]);
+
+  // Before the jump below, which may highlight a message of the new conversation.
+  useLayoutEffect(() => {
+    setHighlight(null);
   }, [id]);
 
   // Keeps the view in place when older messages come in above, and follows
@@ -115,7 +119,7 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
     s.fromBottom = el.scrollHeight - el.scrollTop;
   }, [messages, me]);
 
-  // After a jump: the message in the middle of the view, focused and highlighted for a moment.
+  // After a jump: the message in the middle of the view, focused and highlighted while it has the focus.
   useLayoutEffect(() => {
     if (jump === null || jumped.current === location.key || !messages) return;
     const el = log.current?.querySelector<HTMLElement>(`[data-message="${jump}"]`);
@@ -187,16 +191,26 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
             <ArrowLeft aria-hidden="true" />
           </Button>
         )}
-        <h2 id="conversation-title" className="text-title-large min-w-0 truncate ps-2">
-          {title(conv)}
-        </h2>
+        <div className="flex min-w-0 flex-col ps-2">
+          <h2 id="conversation-title" className="text-title-large truncate">
+            {title(conv)}
+          </h2>
+          {conv.role && (
+            <p className="text-body-small text-on-surface-variant truncate" data-role-line>
+              {roleName === null ? t('history.roleGroup') : t('history.role', { role: roleName })}
+            </p>
+          )}
+        </div>
         {conv.muted && (
           <BellOff role="img" aria-label={t('list.muted')} className="text-on-surface-variant size-5 shrink-0" data-muted />
         )}
         <span className="ms-auto" />
         <Menu
           label={t('history.menu')}
-          items={[{ label: t(conv.muted ? 'history.unmute' : 'history.mute'), onSelect: () => void toggleMute() }]}
+          items={[
+            ...(conv.kind === 'group' ? [{ label: t('history.info'), onSelect: () => navigate(`/c/${id}/info`) }] : []),
+            { label: t(conv.muted ? 'history.unmute' : 'history.mute'), onSelect: () => void toggleMute() },
+          ]}
         />
       </header>
       <p role="status" className="sr-only" data-mute-status>
@@ -208,6 +222,13 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
         </p>
       )}
       <NamesBanner />
+      <div role="status" data-jump-status>
+        {missing === location.key && (
+          <p className="bg-surface-container-high text-on-surface text-body-medium px-4 py-2" data-jump-missing>
+            {t('history.jumpMissing')}
+          </p>
+        )}
+      </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={log}
@@ -251,6 +272,7 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
                     data-own={own || undefined}
                     data-highlight={m.id === highlight || undefined}
                     tabIndex={m.id === jump ? -1 : undefined}
+                    onBlur={m.id === highlight ? () => setHighlight(null) : undefined}
                   >
                     <div
                       className={cn(

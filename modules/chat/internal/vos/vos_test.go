@@ -286,6 +286,10 @@ func TestExportAndErase(t *testing.T) {
 	e.hub.Publish(events.ConversationUpdated, g, g.Subjects())
 	d, _, _, _ := e.st.CreateDirect(ctx, bob, ada, t0, store.KnownOnly)
 	e.hub.Publish(events.ConversationUpdated, d, d.Subjects())
+	rg, err := e.st.CreateRoleGroup(ctx, bob, "Alle Trainer", "", "trainer", []string{ada, bob}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, w := range []struct {
 		author string
 		conv   int64
@@ -323,9 +327,15 @@ func TestExportAndErase(t *testing.T) {
 	if err := json.Unmarshal([]byte(a.body), &ex); err != nil || a.status != 200 {
 		t.Fatalf("export: %d %s", a.status, a.body)
 	}
-	if len(ex.Data.Messages) != 2 || len(ex.Data.Memberships) != 2 || ex.Data.Account == nil ||
+	if len(ex.Data.Messages) != 2 || len(ex.Data.Memberships) != 3 || ex.Data.Account == nil ||
 		ex.Data.Memberships[0].Name != "Vorstand" || ex.Data.Memberships[0].Role != "lead" || ex.Data.Memberships[1].Kind != "direct" {
 		t.Fatalf("export %+v", ex.Data)
+	}
+	// The role a group is bound to; null for other groups and direct conversations.
+	if ms := ex.Data.Memberships; ms[0].GroupRole != nil || ms[1].GroupRole != nil || ms[2].ConversationID != rg.ID ||
+		ms[2].GroupRole == nil || *ms[2].GroupRole != "trainer" || ms[2].Role != "member" ||
+		strings.Count(a.body, `"group_role":null`) != 2 || !strings.Contains(a.body, `"group_role":"trainer"`) {
+		t.Fatalf("group roles %s", a.body)
 	}
 	if ex.Data.Memberships[0].LastReadMessageID != 3 || ex.Data.Memberships[1].LastReadMessageID != 0 ||
 		!strings.Contains(a.body, `"last_read_message_id":3`) {

@@ -488,6 +488,69 @@ func TestDirectory(t *testing.T) {
 	}
 }
 
+func TestRoleDirectory(t *testing.T) {
+	const path = "http://127.0.0.1:8399/api/v1/module/roles"
+	for _, tc := range []struct {
+		name, user, secret string
+		status             int
+	}{
+		{"right secret", "imkerei", testSecret, 200},
+		{"wrong secret", "imkerei", "wrong", 401},
+		{"other client", "chat", testSecret, 401},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			core := newCore(t, newFakeModule(t), "")
+			h := core.Handler()
+			resp := do(t, h, http.MethodGet, path, nil, func(r *http.Request) { r.SetBasicAuth(tc.user, tc.secret) })
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status %d, want %d", resp.StatusCode, tc.status)
+			}
+			// The status tells about the member directory only.
+			if got := core.members.Load(); got != membersPending {
+				t.Fatalf("members status %v, want %s", got, membersPending)
+			}
+			if tc.status != 200 {
+				if resp.Header.Get("WWW-Authenticate") == "" {
+					t.Fatal("401 without WWW-Authenticate")
+				}
+				return
+			}
+			if cc := resp.Header.Get("Cache-Control"); cc != "private, no-cache" {
+				t.Fatalf("Cache-Control %q", cc)
+			}
+			var body struct{ Roles []Role }
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			want := []Role{{"kasse", "Kasse", []string{clara.Sub}}, {"trainer", "Trainer", []string{anna.Sub, bernd.Sub}}}
+			if !slices.EqualFunc(body.Roles, want, func(a, b Role) bool {
+				return a.ID == b.ID && a.Name == b.Name && slices.Equal(a.Members, b.Members)
+			}) {
+				t.Fatalf("roles %+v", body.Roles)
+			}
+			if !slices.IsSortedFunc(body.Roles, func(a, b Role) int { return strings.Compare(a.ID, b.ID) }) {
+				t.Fatal("not sorted by id")
+			}
+			for _, r := range body.Roles {
+				if !slices.IsSorted(r.Members) {
+					t.Fatalf("holders of %s not sorted", r.ID)
+				}
+			}
+			etag := resp.Header.Get("ETag")
+			if !strings.HasPrefix(etag, `"`) {
+				t.Fatalf("no strong ETag: %q", etag)
+			}
+			again := do(t, h, http.MethodGet, path, nil, func(r *http.Request) {
+				r.SetBasicAuth(tc.user, tc.secret)
+				r.Header.Set("If-None-Match", etag)
+			})
+			if again.StatusCode != http.StatusNotModified {
+				t.Fatalf("with ETag: status %d", again.StatusCode)
+			}
+		})
+	}
+}
+
 func TestStatusExitCode(t *testing.T) {
 	for _, tc := range []struct {
 		st       Status

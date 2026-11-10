@@ -1,7 +1,7 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Users } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useChat } from '@/lib/context';
 import { NamesBanner } from './names-banner';
@@ -13,10 +13,14 @@ function fold(text: string, lang: string): string {
 
 const ERRORS = new Set(['unknown_subject', 'network', 'not_signed_in', 'rate_limited']);
 
-/** Choose a person; a click opens the direct conversation with them. */
+/**
+ * Choose a person; a click opens the direct conversation with them. Above
+ * the search, for a person with at least one role, the way to the group of
+ * a role.
+ */
 export function NewConversation({ compact }: { compact: boolean }) {
   const { t, i18n } = useTranslation();
-  const [{ people, me }, store] = useChat();
+  const [{ people, me, roles }, store] = useChat();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,6 +29,7 @@ export function NewConversation({ compact }: { compact: boolean }) {
 
   useEffect(() => {
     void store.loadPeople();
+    void store.loadRoles();
   }, [store]);
 
   const list = useMemo(() => {
@@ -61,6 +66,17 @@ export function NewConversation({ compact }: { compact: boolean }) {
         </h2>
       </header>
       <NamesBanner />
+      {roles.status === 'ok' && roles.list.length > 0 && (
+        <Link
+          to="/neu/rolle"
+          data-role-group
+          className="text-body-large hover:bg-on-surface/8 mx-2 mt-2 flex min-h-14 items-center gap-4 rounded-full px-4 outline-offset-2 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+        >
+          <Users aria-hidden="true" className="text-on-surface-variant size-6 shrink-0" />
+          <span className="min-w-0 flex-1">{t('newConversation.roleGroup')}</span>
+          <ChevronRight aria-hidden="true" className="text-on-surface-variant size-5 shrink-0" />
+        </Link>
+      )}
       {people.status === 'loading' && (
         <p role="status" className="text-body-medium text-on-surface-variant p-4">
           {t('app.loading')}

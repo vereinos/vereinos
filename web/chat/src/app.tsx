@@ -5,22 +5,36 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ConversationList } from './components/conversation-list';
 import { ConversationView } from './components/conversation-view';
+import { GroupInfo } from './components/group-info';
 import { NewConversation } from './components/new-conversation';
+import { NewRoleGroup } from './components/new-role-group';
 import { SearchPanel } from './components/search';
 import { SessionPage } from './components/session-page';
 import { TopBar } from './components/top-bar';
 import { useChat } from './lib/context';
 import { EXPANDED, useMedia } from './lib/media';
 
-type Detail = { kind: 'none' } | { kind: 'conversation'; id: number } | { kind: 'new' } | { kind: 'search' };
+type Detail =
+  | { kind: 'none' }
+  | { kind: 'conversation'; id: number }
+  | { kind: 'info'; id: number }
+  | { kind: 'new' }
+  | { kind: 'newRole' }
+  | { kind: 'search' };
 
 function detailOf(pathname: string): Detail | null {
   if (pathname === '/') return { kind: 'none' };
   if (pathname === '/neu') return { kind: 'new' };
+  if (pathname === '/neu/rolle') return { kind: 'newRole' };
   if (pathname === '/suche') return { kind: 'search' };
-  const m = matchPath('/c/:id', pathname);
-  const id = Number(m?.params.id);
-  if (m && Number.isSafeInteger(id) && id > 0) return { kind: 'conversation', id };
+  for (const [pattern, kind] of [
+    ['/c/:id', 'conversation'],
+    ['/c/:id/info', 'info'],
+  ] as const) {
+    const m = matchPath(pattern, pathname);
+    const id = Number(m?.params.id);
+    if (m && Number.isSafeInteger(id) && id > 0) return { kind, id };
+  }
   return null;
 }
 
@@ -33,8 +47,9 @@ function typing(target: EventTarget | null): boolean {
 }
 
 /**
- * Routes: / list, /c/:id history (?m= jumps to a message), /neu choose a
- * person, /suche search (?q=). From 840 px on (M3 "expanded") list and
+ * Routes: / list, /c/:id history (?m= jumps to a message), /c/:id/info
+ * group info, /neu choose a person, /neu/rolle create the group of a role,
+ * /suche search (?q=). From 840 px on (M3 "expanded") list and
  * detail side by side, below that one of them; the search takes the place
  * of the list. "/" outside fields and Ctrl/Cmd+K open the search.
  */
@@ -115,13 +130,19 @@ export function App() {
               className={cn('flex min-h-0 flex-col', expanded ? 'border-outline-variant w-90 shrink-0 border-e' : 'flex-1')}
               data-pane="list"
             >
-              {search ? <SearchPanel /> : <ConversationList selected={detail.kind === 'conversation' ? detail.id : null} />}
+              {search ? (
+                <SearchPanel />
+              ) : (
+                <ConversationList selected={detail.kind === 'conversation' || detail.kind === 'info' ? detail.id : null} />
+              )}
             </aside>
           )}
           {showDetail && (
             <main className="flex min-h-0 min-w-0 flex-1 flex-col" data-pane="detail">
               {detail.kind === 'conversation' && <ConversationView id={detail.id} compact={!expanded} />}
+              {detail.kind === 'info' && <GroupInfo id={detail.id} />}
               {detail.kind === 'new' && <NewConversation compact={!expanded} />}
+              {detail.kind === 'newRole' && <NewRoleGroup compact={!expanded} />}
               {(detail.kind === 'none' || search) && (
                 <p className="text-body-large text-on-surface-variant m-auto p-4">
                   {t(search ? 'search.choose' : 'list.choose')}

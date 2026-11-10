@@ -259,6 +259,26 @@ describe('search by keyboard', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('arrow up in the field goes to the last hit; without hits it does nothing', async () => {
+    three();
+    const r = await renderApp({ path: '/suche?q=arbeit' });
+    const input = field(r.container);
+    input.focus();
+    await key(input, 'ArrowUp');
+    expect(document.activeElement).toBe(hits(r.container).at(-1));
+    await key(document.activeElement, 'ArrowUp');
+    expect(document.activeElement).toBe(hits(r.container).at(-2));
+  });
+
+  it('arrow up without hits leaves the focus in the field', async () => {
+    stub(() => json({ hits: [], next_before: null }));
+    const r = await renderApp({ path: '/suche?q=arbeit' });
+    const input = field(r.container);
+    input.focus();
+    await key(input, 'ArrowUp');
+    expect(document.activeElement).toBe(input);
+  });
+
   it('on the phone the search takes the whole screen; on the desktop the detail asks for a hit', async () => {
     stub(() => json({ hits: [], next_before: null }));
     const desktop = await renderApp({ path: '/suche' });
@@ -297,7 +317,7 @@ describe('jump to a message', () => {
     });
   }
 
-  it('loads 25 on each side, highlights and focuses the message for a moment', async () => {
+  it('loads 25 on each side, highlights and focuses the message while it has the focus', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const mock = history();
     const r = await renderApp({ path: '/c/1?m=30' });
@@ -313,8 +333,34 @@ describe('jump to a message', () => {
     expect(target.hasAttribute('data-highlight')).toBe(true);
     expect(document.activeElement).toBe(target);
     expect(r.container.querySelectorAll('[data-highlight]')).toHaveLength(1);
-    await advance(2500);
+    // No timer ends it: it stays while the message has the focus.
+    await advance(5000);
+    expect(target.hasAttribute('data-highlight')).toBe(true);
+    expect(r.container.querySelector('[data-jump-missing]')).toBeNull();
+    await act(async () => (target as HTMLElement).blur());
     expect(target.hasAttribute('data-highlight')).toBe(false);
+  });
+
+  it('a message that is gone shows a notice until the route changes', async () => {
+    const mock = history();
+    const routes = mock.getMockImplementation()!;
+    // Message 30 was deleted by the retention: the pages around it lack it.
+    mock.mockImplementation(async (input, init) => {
+      const res = await routes(input, init);
+      if (!String(input).includes('/messages')) return res;
+      const { messages } = (await res.json()) as { messages: { id: number }[] };
+      return json({ messages: messages.filter((m) => m.id !== 30) });
+    });
+    const r = await renderApp({ path: '/c/1?m=30' });
+    const notice = r.container.querySelector('[data-jump-missing]');
+    expect(notice?.textContent).toBe(
+      'Diese Nachricht gibt es nicht mehr. Sie wurde gelöscht oder ihre Aufbewahrungsfrist ist abgelaufen.',
+    );
+    expect(notice?.closest('[role="status"]')).not.toBeNull();
+    expect(r.container.querySelector('[data-highlight]')).toBeNull();
+    // A jump to a message that is there takes the notice away.
+    await click(r.container.querySelector('[data-latest]'));
+    expect(r.container.querySelector('[data-jump-missing]')).toBeNull();
   });
 
   it('adds live messages only once the history reaches the newest; "Zu den neuesten" loads it', async () => {

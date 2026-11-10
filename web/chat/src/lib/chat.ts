@@ -11,6 +11,7 @@ import {
   PAGE,
   type Person,
   type ReadState,
+  type Role,
   MAX_ATTACHMENTS,
 } from './api';
 import { goTo } from './navigate';
@@ -29,6 +30,16 @@ export type People =
   | { status: 'loading' }
   | { status: 'ok'; list: Person[]; names: ReadonlyMap<string, string> }
   | { status: 'unavailable' };
+
+/**
+ * The roles of the person, loaded when a page needs them. "unavailable"
+ * without the role directory of the core (503 roles_unavailable) or on
+ * another failure: the pages then leave role groups out, without an error.
+ */
+export type Roles = { status: 'loading' } | { status: 'ok'; list: Role[] } | { status: 'unavailable' };
+
+/** What createRoleGroup did: the group's ID, or the error with the group bound already. */
+export type RoleGroupResult = { id: number } | { error: string; conversation?: number };
 
 export interface History {
   messages: Message[];
@@ -98,6 +109,7 @@ export interface ChatState {
   conversationsLoaded: boolean;
   histories: ReadonlyMap<number, History>;
   people: People;
+  roles: Roles;
   /** Files picked per conversation, until the message is sent. */
   uploads: ReadonlyMap<number, PendingFile[]>;
   /** POST /logout failed: the session cookie may stay valid up to an hour. */
@@ -145,6 +157,7 @@ const initialState: ChatState = {
   conversationsLoaded: false,
   histories: new Map(),
   people: { status: 'loading' },
+  roles: { status: 'loading' },
   uploads: new Map(),
   logoutFailed: false,
 };
@@ -170,6 +183,8 @@ export class ChatStore {
   private readonly readTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private peopleAt = 0;
   private peopleLoading: Promise<void> | null = null;
+  private rolesLoading: Promise<void> | null = null;
+  private rolesAsked = false;
 
   /** Unsent texts per conversation, in memory only. */
   private readonly drafts = new Map<number, string>();
@@ -304,6 +319,31 @@ export class ChatStore {
       }
     })();
     return this.peopleLoading;
+  }
+
+  /**
+   * Loads the roles of the person anew (one load at a time). The list
+   * shown stays while it loads; it is held in memory only.
+   */
+  loadRoles(): Promise<void> {
+    this.rolesAsked = true;
+    this.rolesLoading ??= (async () => {
+      try {
+        const { roles } = await api.roles();
+        this.set({ roles: { status: 'ok', list: roles } });
+      } catch (e) {
+        if (this.isUnauthorized(e)) return;
+        this.set({ roles: { status: 'unavailable' } });
+      } finally {
+        this.rolesLoading = null;
+      }
+    })();
+    return this.rolesLoading;
+  }
+
+  /** Loads the roles once, for pages that only show their names. */
+  ensureRoles() {
+    if (!this.rolesAsked) void this.loadRoles();
   }
 
   private loadPeopleForUnknown(subjects: string[]) {
@@ -490,6 +530,32 @@ export class ChatStore {
       if (this.isUnauthorized(e)) return { error: 'not_signed_in' };
       return { error: e instanceof ApiError ? e.code : 'internal' };
     }
+  }
+
+  /**
+   * Creates the group of role (or finds that it is bound already) and
+   * takes it into the list and the roles.
+   */
+  async createRoleGroup(role: string, name: string, description: string): Promise<RoleGroupResult> {
+    try {
+      const c = await api.createRoleGroup(role, name, description);
+      this.upsert(c);
+      this.bindRole(role, c.id);
+      return { id: c.id };
+    } catch (e) {
+      if (this.isUnauthorized(e)) return { error: 'not_signed_in' };
+      if (!(e instanceof ApiError)) return { error: 'internal' };
+      if (e.code === 'role_taken' && e.conversation !== undefined) this.bindRole(role, e.conversation);
+      return { error: e.code, conversation: e.conversation };
+    }
+  }
+
+  private bindRole(role: string, conversation: number) {
+    const { roles } = this.state;
+    if (roles.status !== 'ok') return;
+    this.set({
+      roles: { status: 'ok', list: roles.list.map((r) => (r.id === role ? { ...r, conversation } : r)) },
+    });
   }
 
   // --- files ---
@@ -972,11 +1038,13 @@ export class ChatStore {
     this.closeStream();
     this.stopUploads();
     this.drafts.clear();
+    this.rolesAsked = false;
     this.set({
       phase: 'signed-out',
       conversations: [],
       histories: new Map(),
       people: { status: 'loading' },
+      roles: { status: 'loading' },
       uploads: new Map(),
       logoutFailed,
     });

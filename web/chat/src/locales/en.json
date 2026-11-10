@@ -40,7 +40,11 @@
     "mutedOn": "No more notifications for this conversation",
     "mutedOff": "Notifications for this conversation are on again",
     "loadingNewer": "Loading newer messages …",
-    "latest": "Jump to latest"
+    "latest": "Jump to latest",
+    "info": "Group info",
+    "role": "Role: {{role}}",
+    "roleGroup": "Role group",
+    "jumpMissing": "This message no longer exists. It was deleted or its retention period has ended."
   },
   "search": {
     "open": "Search messages",
@@ -103,7 +107,34 @@
     "none": "Nobody found.",
     "nobody": "There is nobody you can write to yet.",
     "unavailable": "The list of members is not available right now. Please try again later.",
-    "start": "Start a conversation with {{name}}"
+    "start": "Start a conversation with {{name}}",
+    "roleGroup": "Group for a role"
+  },
+  "roleGroup": {
+    "title": "Group for a role",
+    "back": "Back to “New conversation”",
+    "roles": "Your roles",
+    "open": "Open group",
+    "openNamed": "Open group: {{role}}",
+    "name": "Group name",
+    "nameEmpty": "Enter a name.",
+    "nameTooLong": "{{max}} characters at most.",
+    "description": "Description (optional)",
+    "descriptionTooLong": "{{max}} characters at most.",
+    "hint": "Everyone with the role “{{role}}” is a member, including future holders. Whoever loses the role leaves the group. New members see the whole history.",
+    "create": "Create group",
+    "cancel": "Cancel",
+    "none": "You currently hold no role in the club that you could create a group for.",
+    "unavailable": "Roles are not available right now. Please try again later."
+  },
+  "groupInfo": {
+    "title": "Group info",
+    "back": "Back to the conversation",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "lead": "Lead",
+    "roleNote": "Members from the role “{{role}}” – they come and go with the role. Adding, removing and leaving are not possible here.",
+    "roleNoteUnnamed": "Members from a role – they come and go with the role. Adding, removing and leaving are not possible here."
   },
   "errors": {
     "invalid_body": "The message was not accepted. Empty messages and control characters are not allowed.",
@@ -117,7 +148,15 @@
     "too_many_files_other": "{{max}} files per message at most: {{count}} files were not attached.",
     "too_many_attachments": "{{max}} files per message at most. Remove a file and send again.",
     "invalid_attachments": "A file is no longer there. Remove it and attach it again.",
-    "generic": "That did not work. Please try again."
+    "generic": "That did not work. Please try again.",
+    "roleGroup": {
+      "role_taken": "There is already a group for this role.",
+      "not_in_role": "You no longer hold this role. The list of your roles is now up to date.",
+      "invalid_role": "This role no longer exists. The list of your roles is now up to date.",
+      "roles_unavailable": "Roles are not available right now. Please try again later.",
+      "rate_limited": "Too many attempts at once. Wait a moment and try again.",
+      "network": "No connection. Try again once you are back online."
+    }
   },
   "session": {
     "expiredTitle": "Session expired",
