@@ -72,7 +72,8 @@ type Options struct {
 	// surfaces live under <label>.<its host>, with the same scheme and port.
 	PublicURL string
 	Logger    *slog.Logger
-	// Now is the clock of the circuit breakers; nil means time.Now.
+	// Now is the clock of the circuit breakers and of the refusal logs;
+	// nil means time.Now.
 	Now func() time.Time
 
 	DialTimeout           time.Duration
@@ -138,6 +139,11 @@ type module struct {
 	requests     atomic.Int64
 	// opened runs after a stream took its place; tests use it.
 	opened func()
+	// now is the clock of the refusal logs, which throttle the warnings
+	// for refused requests.
+	now            func() time.Time
+	activeRefusals refusalLog
+	streamRefusals refusalLog
 
 	mu      sync.Mutex
 	active  map[*watch]struct{}
@@ -217,6 +223,7 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 			tr:       newTransport(up, p.dial, p.header, int(p.requests.perModule)),
 			br:       &breaker{module: md.ID, now: p.now, log: p.log},
 			log:      p.log,
+			now:      p.now,
 			stream:   p.stream,
 
 			streamCount:  p.streams,
@@ -386,7 +393,7 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request, m *module) {
 	}
 	// Before the breaker: a full module says nothing about its health.
 	if !m.requestSlots.take(&m.requests) {
-		m.log.Warn("ingress: request to a module refused", "module", m.id, "reason", reasonActiveLimit, "status", http.StatusServiceUnavailable)
+		m.refused(&m.activeRefusals, reasonActiveLimit)
 		w.Header().Set("Retry-After", busyRetryAfter)
 		writePage(w, r, http.StatusServiceUnavailable, pageBusy, p.home)
 		return
@@ -708,7 +715,7 @@ func (m *module) errorHandler(w http.ResponseWriter, r *http.Request, err error)
 		return
 	case errors.Is(err, errStreamLimit):
 		st.outcome = outcomeNeutral
-		m.log.Warn("ingress: request to a module refused", "module", m.id, "reason", reasonStreamLimit, "status", http.StatusServiceUnavailable)
+		m.refused(&m.streamRefusals, reasonStreamLimit)
 		// No page: event streams are opened by scripts (EventSource), which
 		// only look at the status and try again later. st.status stays 0:
 		// the headers of the module never reach the browser.
