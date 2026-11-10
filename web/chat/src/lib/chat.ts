@@ -550,6 +550,76 @@ export class ChatStore {
     }
   }
 
+  /** Creates a group by hand with the chosen members and takes it into the list. */
+  async createGroup(name: string, description: string, members: string[]): Promise<{ id: number } | { error: string }> {
+    try {
+      const c = await api.createGroup(name, description, members);
+      this.upsert(c);
+      return { id: c.id };
+    } catch (e) {
+      return { error: this.groupError(e) };
+    }
+  }
+
+  /**
+   * Changes name or description of group id; null on success. Nothing to
+   * change counts as success: the group is as asked.
+   */
+  async updateGroup(id: number, change: { name?: string; description?: string }): Promise<string | null> {
+    try {
+      this.upsert(await api.updateGroup(id, change));
+      return null;
+    } catch (e) {
+      const code = this.groupError(e, id);
+      return code === 'nothing_to_change' ? null : code;
+    }
+  }
+
+  /** Adds subject to group id; null on success or the error code. */
+  async addMember(id: number, subject: string): Promise<string | null> {
+    try {
+      this.upsert(await api.addMember(id, subject));
+      return null;
+    } catch (e) {
+      return this.groupError(e, id);
+    }
+  }
+
+  /**
+   * Takes subject out of group id; null on success or the error code. Is
+   * it the person herself (leaving), the group leaves this tab at once.
+   */
+  async removeMember(id: number, subject: string): Promise<string | null> {
+    const self = subject === this.state.me?.subject;
+    try {
+      await api.removeMember(id, subject);
+    } catch (e) {
+      // 404 for another person: she or the person herself is gone already;
+      // the list says which.
+      if (!self && e instanceof ApiError && e.status === 404) {
+        void this.loadConversations();
+        return null;
+      }
+      return this.groupError(e, id);
+    }
+    if (self) this.forget(id);
+    else this.setConversation(id, (c) => ({ ...c, members: c.members.filter((m) => m.subject !== subject) }));
+    return null;
+  }
+
+  /**
+   * The code of a failed group call. 403 forbidden (the lead went
+   * meanwhile) loads the list anew, so the page shows the rights as they
+   * are; 404 means the person is no longer in the group.
+   */
+  private groupError(e: unknown, id?: number): string {
+    if (this.isUnauthorized(e)) return 'not_signed_in';
+    if (!(e instanceof ApiError)) return 'internal';
+    if (e.code === 'forbidden') void this.loadConversations();
+    if (e.status === 404 && id !== undefined) this.forget(id);
+    return e.code;
+  }
+
   private bindRole(role: string, conversation: number) {
     const { roles } = this.state;
     if (roles.status !== 'ok') return;

@@ -1,4 +1,4 @@
-import { BellOff, Search, SquarePen, Users } from 'lucide-react';
+import { BadgeCheck, BellOff, Search, SquarePen, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
@@ -64,7 +64,17 @@ export function ConversationList({ selected }: { selected: number | null }) {
                   c.id === selected ? 'bg-secondary-container text-on-secondary-container' : 'hover:bg-on-surface/8',
                 )}
               >
-                {c.kind === 'group' && <Users aria-hidden="true" className="text-on-surface-variant size-5 shrink-0" />}
+                {c.kind === 'group' &&
+                  (c.role === null ? (
+                    <Users role="img" aria-label={t('list.group')} className="text-on-surface-variant size-5 shrink-0" data-kind="group" />
+                  ) : (
+                    <BadgeCheck
+                      role="img"
+                      aria-label={t('list.roleGroup')}
+                      className="text-on-surface-variant size-5 shrink-0"
+                      data-kind="role-group"
+                    />
+                  ))}
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className={cn('text-title-medium truncate', c.unread > 0 && !c.muted && 'font-bold')}>{title(c)}</span>
                   <span className="text-body-small text-on-surface-variant">
