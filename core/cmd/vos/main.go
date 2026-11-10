@@ -30,7 +30,8 @@ const usage = `vos – VereinOS administration
   vos logout                        sign out and delete the saved session
 
   vos members list [--status active|left|all] [--json]
-  vos members add --given-name <name> --family-name <name> --joined-on YYYY-MM-DD
+  vos members add --given-name <name> --family-name <name>
+        --joined-on YYYY-MM-DD
   vos members leave <id> --on YYYY-MM-DD
   vos members erase <id> --yes      erase a member at once, on request, with
                                     its account and its data in the modules

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
@@ -536,6 +537,15 @@ func TestVersionAndModules(t *testing.T) {
 	for _, arg := range []string{"help", "-h", "--help"} {
 		if r := runCLI(t, nil, "", arg); r.code != 0 || r.stdout != usage || r.stderr != "" {
 			t.Errorf("%s = %+v, want the usage on stdout", arg, r)
+		}
+	}
+}
+
+// The help fits an 80-column terminal.
+func TestUsageWidth(t *testing.T) {
+	for i, line := range strings.Split(usage, "\n") {
+		if n := utf8.RuneCountInString(line); n > 80 {
+			t.Errorf("usage line %d has %d characters: %q", i+1, n, line)
 		}
 	}
 }
