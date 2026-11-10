@@ -120,6 +120,7 @@ Feste, kleine Verträge statt vieler Schnittstellen – und KI dort, wo sie Arbe
 - **Datensparsam:** Vor dem Versand werden Namen, E-Mail, Adressen und IBAN pseudonymisiert; Antworten werden zurückgemappt. Nichts wird ohne Bestätigung gespeichert.
 - **Einsatz:** Import-/Export-Assistent (Spalten erkennen, Dubletten, Plausibilität), Einrichtungs- und Prozessassistenten, Diktat, Übersetzungsvorschläge, Zuordnungen (Abschnitt 5).
 - **MCP:** Der Kern ist MCP-Server (OAuth über den Kern). Module melden Werkzeuge im Manifest an; der Kern prüft bei jedem Aufruf die Rechte des Benutzers.
+- **Ist-Stand MCP (29a):** Kern-Paket `core/internal/mcp` mit dem offiziellen MCP Go SDK (zustandslos, JSON) unter `/mcp` und einem eigenen Autorisierungsserver (`/mcp/oauth`, Clients nur über CIMD mit SSRF-Schutz, PKCE und `resource`, Refresh-Token mit Rotation). Drei lesende Kern-Werkzeuge (`club_info`, `whoami`, `member_statistics`), Zustimmung auf `/verbinden`, Trennen unter *Sicherheit*. Recht `core.mcp.use` ab Werk bei niemandem, auch nicht bei `admin`. Werkzeuge der Module folgen (29b). Details: [MCP-Gateway](mcp.md).
 - **AI Act:** KI-Ausgaben sind in der Oberfläche als solche gekennzeichnet.
 
 ## 7. Bedienung

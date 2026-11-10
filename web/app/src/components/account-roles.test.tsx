@@ -170,7 +170,7 @@ describe('roles on the accounts page', () => {
     await click(button(row('Sabine'), 'Rolle an Sabine vergeben'));
     const dialog = openDialog();
     await choose(dialog, 'Administration');
-    expect(dialog.querySelector('[role="note"]')?.textContent).toContain('alle Rechte, auch die künftig installierter Module');
+    expect(dialog.querySelector('[role="note"]')?.textContent).toContain('alle Rechte außer „KI-Anwendungen verbinden“, auch die künftig installierter Module');
     await submitDialog(dialog);
     expect(roleRequests(mock)).toEqual(['PUT /api/v1/roles/admin/principals/acc-3']);
     expect(chips(row('Sabine'))).toEqual(['Administration']);

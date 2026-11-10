@@ -19,6 +19,7 @@ import { GrantsProvider } from '@/lib/grants-context';
 import { HELP_PATH } from '@/lib/help';
 import { INBOX_PATH } from '@/lib/inbox';
 import { MAIL_PATH } from '@/lib/mail';
+import { CONNECT_PATH } from '@/lib/mcp';
 import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { MEMBERS_PATH } from '@/lib/members';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
@@ -42,6 +43,7 @@ import { AdminPrintListPage } from '@/pages/admin-print-list';
 import { AdminRecordsPage } from '@/pages/admin-records';
 import { CalendarPage } from '@/pages/calendar';
 import { ClubWizardPage } from '@/pages/club-wizard';
+import { ConnectPage } from '@/pages/connect';
 import { DomainPage } from '@/pages/domain';
 import { HelpPage } from '@/pages/help';
 import { HomePage } from '@/pages/home';
@@ -127,6 +129,8 @@ export function App() {
           <Route element={<AuthGate />}>
             <Route path={SETUP_PATH} element={<SetupPage />} />
             <Route path={SIGN_IN_PATH} element={<SignInPage />} />
+            {/* A decision page for an AI application, without the shell: allow or refuse. */}
+            <Route path={CONNECT_PATH} element={<ConnectPage />} />
             <Route element={<AppShell />}>
               {/* Members' area: every signed-in account. */}
               <Route index element={<HomePage />} />

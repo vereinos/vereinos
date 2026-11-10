@@ -29,7 +29,7 @@ func TestErrorPageGolden(t *testing.T) {
 			r := httptest.NewRequest("GET", AuthorizePath, nil)
 			r.Header.Set("Accept", "text/html")
 			rec := httptest.NewRecorder()
-			authorizeError(rec, r, http.StatusBadRequest, tc.code)
+			AuthorizeError(rec, r, http.StatusBadRequest, tc.code)
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("status = %d", rec.Code)
 			}

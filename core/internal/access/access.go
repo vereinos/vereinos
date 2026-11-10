@@ -59,12 +59,23 @@ const (
 	// rights of the account, never fresh (docs/supervisor.md, "Terminal").
 	// Starting it needs a freshly confirmed session.
 	TerminalUse Right = "core.terminal.use"
+	// MCPUse lets an AI application the account connects over MCP call
+	// the core tools with the account's rights (docs/mcp.md). Approving a
+	// connection needs a freshly confirmed session. It is explicit: the
+	// role admin does not hold it implicitly, so nobody has it until it is
+	// given through a role.
+	MCPUse Right = "core.mcp.use"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse}
 }
+
+// Explicit reports whether right is held only through a role that lists
+// it: the role admin, which holds every other right of the catalog, does
+// not hold it implicitly.
+func Explicit(right Right) bool { return right == MCPUse }
 
 // AdminRights returns the rights that open the administration area of the
 // core UI (/verwaltung), in a new slice. Holding any one of them is enough;

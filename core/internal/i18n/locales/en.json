@@ -77,7 +77,8 @@
       "calendar": "Core: calendar",
       "desk": "Core: desk and tiles",
       "counters": "Core: counters of the top bar",
-      "email": "Core: e-mail"
+      "email": "Core: e-mail",
+      "mcp": "Core: connected AI applications"
     },
     "sstatus": {
       "ok": "complete",
@@ -97,7 +98,8 @@
       "feeds": "subscription links",
       "desk_tiles": "tiles of the desk",
       "module_tiles": "tile data from modules",
-      "counters": "counters"
+      "counters": "counters",
+      "mcp_connections": "connections to AI applications"
     },
     "noMailLog": "The core keeps no sending log per person: it stores no e-mails to you and no recipient addresses. So there is no file for it. Changes to the setup of the club's mailbox are in the audit log (entries mail.*) in core/person.json."
   },
@@ -175,7 +177,8 @@
     "error": {
       "invalid_request": "The sign-in request of the module is invalid. Please go back to the module and try again.",
       "not_set_up": "This module is not set up correctly. Please tell the administrators of your club.",
-      "server_error": "Something went wrong. Please try again later."
+      "server_error": "Something went wrong. Please try again later.",
+      "client_unverified": "The AI application could not be verified. Please connect it again or contact its provider."
     }
   },
   "ingress": {

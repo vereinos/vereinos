@@ -14,6 +14,7 @@ Wer im Verein ein Konto hat, fordert unter *Konto → Meine Daten* (`/konto/mein
      - **Kalender** (`core/calendar.json`): nur Termine für dieses Konto allein (alle Felder außer der zufälligen ID) und ob ein Abo-Link besteht, mit Zeitpunkt, nie der Prüfwert des Tokens. Termine für Rollen oder alle sind keine Daten über die Person und fehlen.
      - **Schreibtisch und Kacheln** (`core/desk.json`): die Anordnung des Schreibtischs (Kachel, Position, ausgeblendet), die Kachel-Daten der Module (Modul, Art, Inhalt, letzter Aufruf, Ablauf), auch abgelaufene, die noch nicht bereinigt sind, unter `export_wizard` der gespeicherte Stand des [Export-Assistenten](export.md) und unter `import_wizard` der des [Import-Assistenten](import.md), je mit Zeitpunkt (`null` ohne Stand).
      - **Zähler** (`core/counters.json`): Modul, Zähler, Zahl, letzte Meldung, Ablauf.
+     - **Verbundene KI-Anwendungen** (`core/mcp.json`): je Verbindung Adresse, Name und Host der Anwendung, Zeitpunkt der Zustimmung und der letzten Nutzung, Zahl der Aufrufe; nie Token oder Prüfwerte (siehe [MCP-Gateway](mcp.md)).
      - **E-Mail:** Der Kern führt kein Versandprotokoll je Person (die Einrichtung des Vereinspostfachs betrifft den Verein, Test-Empfänger werden nicht gespeichert). Es gibt deshalb keine Datei; `core/records.json` und der Bericht sagen das ausdrücklich. Änderungen an der Einrichtung (`mail.*`) stehen im Prüfprotokoll-Teil.
 
      Ohne Konto entfallen alle Bereiche außer dem Postfach. Scheitert ein Bereich, steht er mit eigenem Status im Bericht und in `manifest.json`, und der Auftrag wird trotzdem `ready`; der Teil `core` der API bekommt den schlechtesten Status seiner Bereiche. Nur wenn die Kerndaten (Mitglied, Konto, Rollen, Prüfprotokoll) nicht lesbar sind, endet der Auftrag mit `failed`.
@@ -63,6 +64,7 @@ Liefert ein Modul kein gültiges Verarbeitungsverzeichnis, nimmt der Kern die Da
 | `core/calendar.json` | Termine nur für das Konto, Abo-Link (nur ob und seit wann) |
 | `core/desk.json` | Anordnung des Schreibtischs, Kachel-Daten der Module und Stand des Export- und des Import-Assistenten |
 | `core/counters.json` | Zähler der oberen Leiste |
+| `core/mcp.json` | Verbindungen zu KI-Anwendungen (MCP-Gateway), ohne Token |
 | `modules/<id>/export.json` | Antwort des Moduls, byteweise unverändert |
 | `modules/<id>/records.json` | Verarbeitungsverzeichnis des Moduls |
 | `modules/<id>/files/<datei-id>` | Dateien des Moduls |

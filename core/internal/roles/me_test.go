@@ -23,6 +23,9 @@ func newMeAPI(t *testing.T) (*fixture, http.Handler) {
 	f.must(f.svc.AssignAs(f.ctx, root, acct("beekeeper"), "imker"))
 	f.create("gemischt", access.MembersRead, rStaendeLesen)
 	f.must(f.svc.AssignAs(f.ctx, root, acct("leser2"), "gemischt"))
+	f.create("ki", access.MCPUse)
+	f.must(f.svc.AssignAs(f.ctx, root, acct("root2"), AdminRole))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("root2"), "ki"))
 	h, err := NewMeHandler(f.svc, fakeIdentifier{})
 	if err != nil {
 		t.Fatal(err)
@@ -30,8 +33,15 @@ func newMeAPI(t *testing.T) (*fixture, http.Handler) {
 	return f, h
 }
 
-func coreRightStrings() []string {
-	out := rightStrings(access.CoreRights())
+// coreRightStrings are the core rights, sorted; without the explicit ones
+// unless explicit is set.
+func coreRightStrings(explicit bool) []string {
+	var out []string
+	for _, r := range access.CoreRights() {
+		if explicit || !access.Explicit(r) {
+			out = append(out, string(r))
+		}
+	}
 	slices.Sort(out)
 	return out
 }
@@ -51,7 +61,8 @@ func TestMeRights(t *testing.T) {
 		{"members read", acct("leser"), nil, false, []string{"core.members.read"}},
 		{"module right left out", acct("leser2"), nil, false, []string{"core.members.read"}},
 		{"several roles, sorted", acct("kw"), nil, false, []string{"core.members.read", "core.members.write", "core.roles.read", "core.roles.write"}},
-		{"admin holds every core right", acct("root"), nil, true, coreRightStrings()},
+		{"admin holds every core right but the explicit ones", acct("root"), nil, true, coreRightStrings(false)},
+		{"admin with a role for the explicit right", acct("root2"), nil, true, coreRightStrings(true)},
 		{"from a module origin", acct("leser"), []func(*http.Request){fromModule}, false, []string{"core.members.read"}},
 	}
 	for _, tt := range tests {

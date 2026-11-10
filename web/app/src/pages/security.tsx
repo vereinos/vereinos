@@ -7,6 +7,7 @@ import { AddPasskeyDialog } from '@/components/add-passkey-dialog';
 import { CLICodeDialog } from '@/components/cli-code-dialog';
 import { Dialog } from '@/components/dialog';
 import { ExternalButtons } from '@/components/external-buttons';
+import { McpConnections } from '@/components/mcp-connections';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextField } from '@/components/text-field';
@@ -407,6 +408,8 @@ export function SecurityPage() {
           {t('auth.security.cli.create')}
         </Button>
       </section>
+
+      <McpConnections className={cardClass} />
 
       <AddPasskeyDialog
         open={open.kind === 'add'}

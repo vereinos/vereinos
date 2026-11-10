@@ -77,7 +77,8 @@
       "calendar": "Kern: Kalender",
       "desk": "Kern: Schreibtisch und Kacheln",
       "counters": "Kern: Zähler der oberen Leiste",
-      "email": "Kern: E-Mail"
+      "email": "Kern: E-Mail",
+      "mcp": "Kern: Verbundene KI-Anwendungen"
     },
     "sstatus": {
       "ok": "vollständig",
@@ -97,7 +98,8 @@
       "feeds": "Abo-Links",
       "desk_tiles": "Kacheln des Schreibtischs",
       "module_tiles": "Kachel-Daten aus Modulen",
-      "counters": "Zähler"
+      "counters": "Zähler",
+      "mcp_connections": "Verbindungen zu KI-Anwendungen"
     },
     "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine E-Mails an Sie und keine Empfängeradressen. Deshalb gibt es hierzu keine Datei. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
   },
@@ -175,7 +177,8 @@
     "error": {
       "invalid_request": "Die Anmeldung beim Modul ist fehlerhaft. Bitte geh zurück zum Modul und versuche es noch einmal.",
       "not_set_up": "Dieses Modul ist nicht richtig eingerichtet. Bitte informiere die Administration deines Vereins.",
-      "server_error": "Etwas ist schiefgegangen. Bitte versuche es später noch einmal."
+      "server_error": "Etwas ist schiefgegangen. Bitte versuche es später noch einmal.",
+      "client_unverified": "Die KI-Anwendung ließ sich nicht prüfen. Bitte verbinde sie noch einmal oder wende dich an ihren Anbieter."
     }
   },
   "ingress": {
