@@ -1,12 +1,13 @@
 // Command sbom writes a CycloneDX 1.6 SBOM (JSON) of one program: the Go
-// modules in its binaries (from `go version -m`) and the npm packages of
-// its user interface (from `pnpm list` and the lockfile). A build tool,
-// never shipped.
+// modules in its binaries (from `go version -m`), the npm packages of its
+// user interface (from `pnpm list` and the lockfile) and the Debian
+// packages it copies files of at run time (such as busybox-static). A
+// build tool, never shipped.
 //
 // Usage:
 //
 //	go run ./packaging/sbom -name <program> -version <v> -time <unix> \
-//		[go <binary>...] [npm <pnpm-list.json>... -lock <pnpm-lock.yaml>]
+//		[go <binary>...] [npm <pnpm-list.json>... -lock <pnpm-lock.yaml>] [deb <package>...]
 //
 // The output is the same bytes for the same inputs: no serial number,
 // timestamp from -time (SOURCE_DATE_EPOCH in a release), components sorted
@@ -37,7 +38,7 @@ func main() {
 type usageError string
 
 func (u usageError) Error() string {
-	return string(u) + "\nusage: sbom -name <program> -version <v> -time <unix> [go <binary>...] [npm <pnpm-list.json>... -lock <pnpm-lock.yaml>]"
+	return string(u) + "\nusage: sbom -name <program> -version <v> -time <unix> [go <binary>...] [npm <pnpm-list.json>... -lock <pnpm-lock.yaml>] [deb <package>...]"
 }
 
 // buildInfo returns the output of `go version -m` for a binary.
@@ -71,7 +72,7 @@ func run(args []string, w io.Writer, info buildInfo) error {
 		return usageError("-time " + *unix + " is not a number of seconds")
 	}
 
-	var binaries, npmFiles []string
+	var binaries, npmFiles, debs []string
 	var section *[]string
 	rest := fs.Args()
 	for i := 0; i < len(rest); i++ {
@@ -80,6 +81,8 @@ func run(args []string, w io.Writer, info buildInfo) error {
 			section = &binaries
 		case a == "npm":
 			section = &npmFiles
+		case a == "deb":
+			section = &debs
 		case a == "-lock":
 			if i+1 >= len(rest) {
 				return usageError("-lock needs a file")
@@ -87,13 +90,18 @@ func run(args []string, w io.Writer, info buildInfo) error {
 			i++
 			*lock = rest[i]
 		case section == nil:
-			return usageError("expected go or npm before " + a)
+			return usageError("expected go, npm or deb before " + a)
 		default:
 			*section = append(*section, a)
 		}
 	}
-	if len(binaries) == 0 && len(npmFiles) == 0 {
+	if len(binaries) == 0 && len(npmFiles) == 0 && len(debs) == 0 {
 		return usageError("nothing to do")
+	}
+	for _, d := range debs {
+		if !debName.MatchString(d) {
+			return usageError("deb " + d + " is not a Debian package name")
+		}
 	}
 	if len(npmFiles) > 0 && *lock == "" {
 		return usageError("npm needs -lock <pnpm-lock.yaml>")
@@ -133,6 +141,9 @@ func run(args []string, w io.Writer, info buildInfo) error {
 			}
 			comps = append(comps, c...)
 		}
+	}
+	for _, d := range debs {
+		comps = append(comps, debComponent(d))
 	}
 	return write(w, newBOM(*name, *version, secs, comps))
 }

@@ -24,6 +24,7 @@ vos-supervisor backup verify <datei> [--identity <datei>|-]
 vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--out-dir <ordner>] [--recipients <datei>] [--dir <ordner>]
 vos-supervisor relay --listen <socket>|--listen-tcp <adresse> --to <host>:<port>
                      [--core-listen <adresse> --core-to <socket>|--core-to-tcp <host>:<port>]   # intern: läuft im Relay-Container
+vos-supervisor terminal-agent                                                                   # intern: läuft im Terminal-Container
 ```
 
 `vos-supervisor version` (oder `--version`) gibt die Version aus, Exit-Code 0.
@@ -149,9 +150,9 @@ SIGTERM (oder Strg+C) beendet `serve` sauber (höchstens 5 Sekunden für laufend
 
 Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Datei: den Supervisor-Benutzer und die Gruppe des Kerns. Module erreichen ihn nicht: Der Socket liegt außerhalb jedes Compose-Mounts, und Container haben kein Host-Netz. Zusätzlich prüft `serve` jeden verbundenen Prozess (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)).
 
-**Was ein übernommener Kern tun kann** (Restrisiko): Zustand und Verbrauch lesen, Module aus dem Katalog installieren (root-eigene Dateien aus dem Paket), Module entfernen und dabei ihre Daten löschen. Images, Manifeste, Pfade, Compose-Optionen, `--allow-rootful` oder `--no-pull` kann er nicht vorgeben. Gegen das Löschen der Daten hilft erst das Backup (#17).
+**Was ein übernommener Kern tun kann** (Restrisiko): Zustand und Verbrauch lesen, Module aus dem Katalog installieren (root-eigene Dateien aus dem Paket), Module entfernen und dabei ihre Daten löschen, höchstens zwei [Terminals](#terminal) starten (ohne Netz und ohne Daten des Hosts). Images, Manifeste, Pfade, Compose-Optionen, `--allow-rootful` oder `--no-pull` kann er nicht vorgeben. Gegen das Löschen der Daten hilft erst das Backup (#17).
 
-**Endpunkte.** `GET /v1/modules` (Zustand, unten), `GET /v1/catalog` und `GET /v1/catalog/{id}` (siehe [Katalog](#katalog)), `GET` und `POST /v1/jobs` (siehe [Aufträge](#aufträge-installieren-und-entfernen)). Pfade müssen genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow` (`GET` bzw. `GET, POST`). Fehler sind JSON (`{"error":"not_found"}`). Jede Antwort hat `Cache-Control: no-store`. `GET /v1/modules`:
+**Endpunkte.** `GET /v1/modules` (Zustand, unten), `GET /v1/catalog` und `GET /v1/catalog/{id}` (siehe [Katalog](#katalog)), `GET` und `POST /v1/jobs` (siehe [Aufträge](#aufträge-installieren-und-entfernen)), `GET` und `POST /v1/terminals` und `DELETE /v1/terminals/{id}` (siehe [Terminal](#terminal)). Pfade müssen genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow` (`GET` bzw. `GET, POST`). Fehler sind JSON (`{"error":"not_found"}`). Jede Antwort hat `Cache-Control: no-store`. `GET /v1/modules`:
 
 ```json
 {"modules": [{
@@ -390,6 +391,89 @@ Dasselbe gilt in der Gegenrichtung: Das Relay löst `<id>` aus `--to <id>:<port>
 Suchdomänen aus und `ndots` gesetzt reicht; eine feste Adresse für das Relay (`extra_hosts`) bräuchte feste Subnetze je Modulnetz. Module mit `egress: false` betrifft das ohnehin nicht, ihr Netz ist `internal`, und Docker fragt dort keinen Server außerhalb.
 
 **Grenzen:** Unter Docker Desktop (macOS, Windows) gehen Unix-Sockets nicht über die Grenze der VM: Weder Oberfläche noch Rückweg funktionieren dort mit Sockets; für die Entwicklung gibt es dort das [Relay über TCP](#module-mit-oberfläche-relay-über-tcp). Unter Linux gehen die Sockets auch mit rootful Docker und `--allow-rootful`. Den Rückweg bekommt ein Modul mit seiner `compose.json`: Ein vor dieser Version installiertes Modul bekommt ihn erst nach Entfernen und erneuter Installation (vor dem ersten Release gibt es keine Bestandsanlagen).
+
+## Terminal
+
+Admins sollen `vos`-Befehle ausführen können, ohne SSH auf dem Server zu haben (#21). Das Terminal ist der heikelste Zugang im System, deshalb steht zuerst die Grenze (Teil 21a): Je Sitzung startet `serve` einen **Wegwerf-Container** mit einer BusyBox-Shell und `vos`. Er hat kein Netz, keinen Docker-Socket, keinen Supervisor-Socket und keine Daten des Hosts. Der einzige Weg hinaus ist `core.sock`; dort entscheidet der Kern mit dem Sitzungstoken des Kontos. Endpunkt im Kern und WebSocket (21b), die Seite mit xterm.js (21c) und die Befehle `vos-supervisor` in der Shell (21d) folgen und setzen auf genau diese Schnittstelle auf. Vorbilder: Cockpit (eigene schmale Brücke statt SSH), das Add-on „Terminal & SSH“ von Home Assistant (eigener Container, `ha`-Befehle über die Supervisor-API mit Token), `kubectl debug` (Wegwerf-Shell).
+
+**Entscheidungen des Maintainers (2026-11-10):**
+
+1. Die Shell bekommt BusyBox **ohne Netz** (die Applet-Liste füllt nur `/bin` und ist keine Grenze, siehe [Restrisiken](#restrisiken)), `vos` mit den API-Rechten des Kontos und später (21d) eine feste Liste von `vos-supervisor`-Befehlen, die über den Kern laufen. Ergänzt am 2026-11-10: `busybox-static` bleibt, obwohl es jedes Applet über seinen Namen ausführt. Eine eigene BusyBox ohne diesen Modus kostete die Sicherheitsupdates über Debian und brächte eine eigene Pflegepflicht nach CRA. Geprüft wird deshalb: `wget` und `nc` scheitern, weil es außer dem Kern kein Netz gibt.
+2. Befehle und Eingaben kommen nie ins Prüfprotokoll und in kein Log. Protokolliert werden nur Start, Ende, Dauer, Grund und Byte-Zahlen.
+3. `@xterm/xterm` und `github.com/coder/websocket` sind für 21b/21c erlaubt. 21a bringt keine neue Go-Abhängigkeit, nur das Debian-Paket `busybox-static`.
+
+### Image
+
+`vos-terminal:<12 Hex-Zeichen des SHA-256 über das Archiv>` entsteht wie das Relay-Image per `docker import` aus einem im Speicher gebauten tar, ohne Pull:
+
+| Pfad | Herkunft |
+| --- | --- |
+| `/bin/busybox` | `/bin/busybox` des Hosts aus dem Debian-Paket `busybox-static` (Abhängigkeit des Pakets; Sicherheitsupdates kommen über Debian, das nächste `POST` baut dann ein neues Image) |
+| `/bin/<applet>` | Symlinks auf `busybox` (Bequemlichkeit, keine Grenze), nur für die feste Liste in [`terminal_applets.go`](../core/internal/supervisor/terminal_applets.go): `sh ls cat less more grep sed awk head tail wc sort uniq cut tr env date clear printf echo test [ true false mkdir rm cp mv vi find xargs basename dirname id pwd sleep stty reset` |
+| `/usr/bin/vos` | `vos` neben dem eigenen Programm (`/usr/bin/vos`) |
+| `/vos-supervisor` | das eigene Programm, nur als Einstiegspunkt (`ENTRYPOINT ["/vos-supervisor", "terminal-agent"]`), nicht im `PATH` |
+
+Dazu leere Ordner für die Mounts. Alle Dateien gehören root, die Zeit ist fest, gleiche Programme ergeben also dasselbe Image. Alle drei Programme müssen statisch gebundene Linux-Programme sein. Fehlt eines (etwa `/bin/busybox` ohne `busybox-static`), antwortet `POST` mit `503 terminal_unavailable`; `serve` läuft weiter. Ein Test prüft, dass die Applet-Liste nichts aus einer Sperrliste nach `/bin` legt (Netz: `wget`, `nc`, `telnet`, `ftp*`, `ping`, `ip`, `ifconfig`, `httpd`, ssh-artige; `su`, `mount`, `chroot`, Laden von Kernel-Modulen). `serve` baut das Image schon beim Start im Hintergrund, damit das erste `POST` nicht darauf wartet.
+
+### Container
+
+`docker run --rm -d` ohne Compose, Name `vos-term-<tid>` (`<tid>`: 16 zufällige Hex-Zeichen), Image über seine ID:
+
+| Einstellung | Wert |
+| --- | --- |
+| Netz | `--network none` (nur `lo`) |
+| Benutzer, Dateisystem | `--user 65532:65532`, `--read-only` |
+| Rechte | `--cap-drop ALL`, `--security-opt no-new-privileges:true`, `--init` |
+| Grenzen | `--pids-limit 64`, `--memory 64m --memory-swap 64m`, `--cpus 0.5` |
+| tmpfs | `/tmp` 16 MiB und `/home` 8 MiB (Eigentümer 65532), beide `noexec,nosuid,nodev` |
+| Log | `--log-driver none` |
+| Mount | genau einer: `<run>/terminal/<tid>` nach `/run/vos-terminal` |
+| Labels | `org.vereinos.role=terminal`, `org.vereinos.terminal=<tid>` |
+
+`<run>` ist der Ordner des Sockets von `serve`, im Paket `/run/vereinos-supervisor`. `<run>/terminal` bekommt `0750` wie `ingress/`, `<tid>/` zuerst `01733` wie die Ingress-Ordner: Der Agent (UID 65532, unter rootless Docker eine Sub-UID, also „andere“) legt darin `pty.sock` an. Sobald der Socket da ist, nimmt `serve` „anderen“ das Schreibrecht (`01731`). Die Shell kann so weder Dateien in `/run` des Hosts schreiben (ein tmpfs im Arbeitsspeicher) noch Sockets ersetzen; der Kern (Gruppe) legt `core.sock` weiterhin an. Zugriff auf `pty.sock` hat nur die Gruppe `vereinos` über den Elternordner (2750), wie bei den Relays.
+
+### Agent und Rahmenformat
+
+Der interne Befehl `vos-supervisor terminal-agent` ist der Einstiegspunkt im Container (nur Standardbibliothek und `syscall`, PTY über `/dev/ptmx`). Er nimmt keine Optionen. Er:
+
+- lauscht auf `/run/vos-terminal/pty.sock` (`0666`; gibt es die Datei schon, endet er: ein Agent, eine Sitzung) und nimmt **genau eine** Verbindung an; danach schließt er den Listener;
+- leitet `127.0.0.1:8300` im Container an `/run/vos-terminal/core.sock` weiter (Code des Relays, höchstens 16 Verbindungen). Den Socket legt der Kern an (21b). So erreicht `vos` den Kern über seine Standardadresse, ohne Änderung;
+- schreibt nach dem Init-Rahmen `~/.config/vereinos/session.json` (`0600`) für `http://127.0.0.1:8300` mit dem Token, gültig bis zur Höchstdauer der Sitzung, und startet erst danach `/bin/sh -l` (ash) in einer PTY als Leiter einer eigenen Sitzung, in `/home` mit nur `HOME=/home`, `PATH=/bin:/usr/bin` und `TERM=xterm-256color`. Das Token sieht der Supervisor nie.
+
+Rahmen auf `pty.sock`: 1 Byte Typ, 4 Byte Länge (big-endian), dann höchstens 32 KiB Nutzdaten.
+
+| Typ | Richtung | Nutzdaten |
+| --- | --- | --- |
+| `0x01` Eingabe | Kern → Agent | Bytes für die PTY |
+| `0x02` Ausgabe | Agent → Kern | Bytes aus der PTY |
+| `0x03` Größe | Kern → Agent | Zeilen und Spalten, je `uint16` (big-endian), 1–500 |
+| `0x04` Init | Kern → Agent | nur als erster Rahmen und nur einmal: JSON `{"token":"…"}`, höchstens 1 KiB, Token aus sichtbaren ASCII-Zeichen |
+| `0x05` Ende | Agent → Kern | Exit-Code der Shell als `int32` (big-endian); nach einem Signal 128 + Signal, ohne Shell `-1` |
+
+Die Sitzung endet, wenn die Shell sich beendet, die Verbindung schließt, ein Rahmen ungültig ist (unbekannter Typ, Länge über 32 KiB, Init nicht zuerst oder doppelt, Größe 0 oder über 500), 15 Minuten keine Eingabe kommt (Größen zählen nicht) oder 60 Minuten vergangen sind. Kommt der Init-Rahmen nicht binnen 30 Sekunden nach der Verbindung, endet sie ebenfalls. Dann schickt der Agent SIGHUP an die Prozessgruppe der Shell und nach höchstens 2 Sekunden SIGKILL, sendet danach den Rahmen `0x05` und beendet sich; `--rm` entfernt den Container. Ins Log (das ohnehin nirgends landet, `--log-driver none`) kommen nur Grund, Exit-Code, Dauer und Byte-Zahlen, nie Eingabe, Ausgabe oder Token.
+
+### Endpunkte
+
+Gleiche Regeln wie bei `/v1/jobs`: Peer-Prüfung, Host `supervisor`, genaue Pfade, `POST` und `DELETE` ohne `SO_PEERCRED` nur mit `--allow-unverified-peer`. `serve` nimmt keine Optionen aus der Anfrage an: Image, Applets, Grenzen und Mounts liegen fest.
+
+- `POST /v1/terminals` mit leerem Body (sonst `400 invalid_request`) → `201 {"id":"<tid>","socket":"terminal/<tid>/pty.sock"}`. `socket` ist relativ zum Ordner des Sockets von `serve`; der Kern leitet den Pfad selbst ab, wie beim Relay. Höchstens **2** Terminals zugleich, sonst `409 terminal_limit`. `serve` wartet höchstens 10 Sekunden auf `pty.sock`; kommt er nicht, entfernt es Container und Ordner und antwortet `503 terminal_start_timeout`. Fehlt ein Programm des Images: `503 terminal_unavailable`. Das erste `POST` nach einem Update kann das Image importieren; dafür hat es bis zu 60 Sekunden statt des `WriteTimeout`.
+- `GET /v1/terminals` → `{"terminals":[{"id":"<tid>","started_at":"2026-11-10T12:00:00Z"}]}`, älteste zuerst.
+- `DELETE /v1/terminals/{id}` → `docker rm --force`, Ordner löschen, `204`. Ein unbekannter Eintrag ergibt `404 not_found`.
+
+Ins Log von `serve` kommen nur die ID des Terminals und der Grund des Endes.
+
+### Aufräumen
+
+`serve` merkt sich die Terminals nur im Speicher. Beim Start entfernt es alle Container mit `org.vereinos.role=terminal` (also auch jeden ohne Ordner) und alle Ordner unter `<run>/terminal`: Ein Neustart des Supervisors beendet alle Terminals. Antwortet Docker beim Start noch nicht, holt `serve` das jede Minute nach, bis es gelingt. Danach jede Minute: Container, die älter als 61 Minuten sind, und Ordner ohne Container. Endet eine Sitzung von selbst (der Agent beendet sich, `--rm` entfernt den Container), vergisst `serve` das Terminal beim nächsten `GET`, `POST` oder Durchlauf und löscht seinen Ordner.
+
+### Restrisiken
+
+- **Ausbruch aus dem Container:** Wer über eine Lücke im Kernel aus rootless Docker ausbricht, landet als Sub-UID von `vereinos-supervisor`, nicht als root. Den Supervisor-Benutzer und damit Docker schützt das nicht vollständig.
+- **Applets:** BusyBox aus `busybox-static` ist als „standalone shell“ gebaut (`FEATURE_SH_STANDALONE`): `ash` führt jedes eingebaute Applet über seinen Namen aus, auch ohne Symlink (`wget`, `nc`, `dd`, `setsid`, `nsenter`, …), ebenso `busybox <applet>`. **Die Applet-Liste füllt nur `/bin` und ist keine Grenze.** Die Grenze bilden der Container und Docker: kein Netz außer dem Kern (`wget` und `nc` melden „Network is unreachable“, erreichbar ist nur `127.0.0.1:8300`, also der Kern mit dem Token der Sitzung), keine Capabilities und `no-new-privileges` (`su`, `mount`, `chroot`, `insmod`, `nsenter` scheitern; `unshare` sperrt das Seccomp-Profil von Docker), schreibgeschütztes Dateisystem, alle beschreibbaren Mounts `noexec`, rootless Docker. Selbst beliebiger Code in der Shell hätte nicht mehr als ein Modul-Container, sogar weniger: kein Netz. So hat es der Maintainer am 2026-11-10 entschieden; Akzeptanzkriterium 3 heißt seitdem „`wget` und `nc` scheitern ohne Netz“, und so prüft es der Integrationstest.
+- **Shell gegen Agent:** Shell und Agent laufen unter derselben UID 65532. Die Shell kann den Agenten deshalb mit `kill -STOP $PPID` anhalten oder mit `kill -9 $PPID` beenden. Dann setzt er Leerlauf, Höchstdauer, SIGHUP/SIGKILL und den Rahmen `0x05` nicht mehr durch, und mit `setsid` gestartete Prozesse laufen weiter. Mehr Rechte gewinnt die Shell nicht: Die Weiterleitung zum Kern steht dann ebenfalls still, und `session.json` enthält nur das Token, das sie ohnehin hat. Der Container belegt aber einen der zwei Plätze, bis `serve` ihn beim Aufräumen entfernt (älter als 61 Minuten, also nach spätestens etwa 62 Minuten). Eine andere UID für die Shell ginge nur mit `CAP_SETUID` im Container; die bekommt er bewusst nicht. Die Grenzen des Agenten gelten gegen die eigene Shell daher nur nach bestem Bemühen. **Verbindlich für 21b:** Der Kern setzt Leerlauf und Höchstdauer selbst durch, widerruft das Sitzungstoken, sobald WebSocket oder `pty.sock` enden, und ruft danach immer `DELETE /v1/terminals/{id}` auf. Er verlässt sich nicht auf den Rahmen `0x05`. Was dann noch bleibt, beendet das Aufräumen von `serve`.
+- **`pty.sock`:** Wer ihn öffnen darf, steuert die Shell. Zugriff hat nur die Gruppe `vereinos`; der Agent nimmt nur die erste Verbindung an.
+- **`/vos-supervisor` im Image** kann ohne Docker und Netz nichts verwalten; ruft die Shell es auf, ist das harmlos (ein zweiter Agent startet nicht, weil `pty.sock` schon da ist).
+- **Personenbezogene Daten** liegen nur im tmpfs der Sitzung (etwa die Ausgabe von `vos member list`) und verschwinden mit dem Container. Es gibt keine Logs und nichts auf der Platte, also auch keine Löschfrist. Eingaben werden nirgends gespeichert.
 
 ## PostgreSQL je Modul
 

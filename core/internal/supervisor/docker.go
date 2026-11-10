@@ -227,6 +227,56 @@ func (c *CLI) ImageImport(ctx context.Context, r io.Reader, ref string, changes 
 	return err
 }
 
+// RunContainer runs `docker run` with args; it is for containers outside
+// Compose, such as the terminals.
+func (c *CLI) RunContainer(ctx context.Context, args []string) error {
+	_, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), append([]string{"run"}, args...)...)
+	return err
+}
+
+// RemoveContainer removes a container, running or not; docker rm --force
+// reports success for a container that does not exist.
+func (c *CLI) RemoveContainer(ctx context.Context, name string) error {
+	_, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), "rm", "--force", "--", name)
+	return err
+}
+
+// terminalCreatedLayout is the format of CreatedAt in `docker ps`.
+const terminalCreatedLayout = "2006-01-02 15:04:05 -0700 MST"
+
+func (c *CLI) TerminalContainers(ctx context.Context, filters []string) ([]TerminalContainer, error) {
+	args := []string{"ps", "--all", "--no-trunc"}
+	for _, f := range filters {
+		args = append(args, "--filter", "label="+f)
+	}
+	args = append(args, "--format", `{{.Names}}\t{{.Label "`+labelTerminal+`"}}\t{{.CreatedAt}}`)
+	out, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), args...)
+	if err != nil {
+		return nil, err
+	}
+	return parseTerminalPS(out)
+}
+
+// parseTerminalPS reads the lines of TerminalContainers.
+func parseTerminalPS(out []byte) ([]TerminalContainer, error) {
+	var cs []TerminalContainer
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if line == "" {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 3 {
+			return nil, fmt.Errorf("docker ps: unexpected line %q", line)
+		}
+		at, err := time.Parse(terminalCreatedLayout, f[2])
+		if err != nil {
+			return nil, fmt.Errorf("docker ps: unexpected time %q", f[2])
+		}
+		cs = append(cs, TerminalContainer{Name: f[0], ID: f[1], Created: at})
+	}
+	return cs, nil
+}
+
 func (c *CLI) ComposeUp(ctx context.Context, project, file string) error {
 	_, err := c.run(ctx, orDefault(c.UpTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "up", "-d", "--no-build")
 	return err

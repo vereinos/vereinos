@@ -69,9 +69,11 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
                        [--relay-binary <file>]
       Answers vos-core on a unix socket (never TCP): the state and resource
       usage of the installed modules, the module catalog, and jobs that
-      install a module of the catalog or remove one, one at a time. Only
-      the own user and the --socket-group may connect (SO_PEERCRED on
-      Linux). Stops on SIGTERM, cancels a running job, removes the socket.
+      install a module of the catalog or remove one, one at a time, and
+      at most 2 terminals: throwaway containers with a shell and vos,
+      without network (/bin/busybox from busybox-static). Only the own
+      user and the --socket-group may connect (SO_PEERCRED on Linux).
+      Stops on SIGTERM, cancels a running job, removes the socket.
   vos-supervisor stop <id> [--dir <dir>]
       Stops the module's container; it stays stopped until start.
   vos-supervisor start <id> [--dir <dir>]
@@ -100,6 +102,9 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       Internal: what the relay container of a module runs. Passes the
       connections of the socket on to the module, and those of the module
       to the core.
+  vos-supervisor terminal-agent
+      Internal: what the container of a terminal runs. Serves one session
+      of a shell on /run/vos-terminal/pty.sock.
 
 Flags:
   --manifest <file>  the module manifest (module.json) to install
@@ -187,7 +192,7 @@ func usagef(format string, args ...any) error {
 }
 
 // commands are the subcommands of vos-supervisor.
-var commands = []string{"install", "update", "list", "serve", "stop", "start", "remove", "backup", "relay"}
+var commands = []string{"install", "update", "list", "serve", "stop", "start", "remove", "backup", "relay", "terminal-agent"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -229,6 +234,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = backupCmd(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "relay":
 		err = relay(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "terminal-agent":
+		err = terminalAgent(ctx, args[1:], env, log)
 	case len(args) == 0:
 		fmt.Fprint(env.Stderr, usage)
 		return exitUsage

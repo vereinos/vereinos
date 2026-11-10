@@ -111,6 +111,8 @@ docker run --rm $user -v "$src:/src" -w /src -v "$cache:/cache" \
 			set -- go
 			for arch in $ARCHES; do set -- "$@" ".bin/$arch/$p"; done
 			[ "$p" != vos-core ] || set -- "$@" npm /src/.npm-list.json -lock web/pnpm-lock.yaml
+			# The terminal of vos-supervisor copies /bin/busybox of busybox-static.
+			[ "$p" != vos-supervisor ] || set -- "$@" deb busybox-static
 			/tmp/sbom -name "$p" -version "$VERSION" -time "$SOURCE_DATE_EPOCH" "$@" >"/src/.sbom/$p.cdx.json"
 		done
 		go version >/src/.go-version'
