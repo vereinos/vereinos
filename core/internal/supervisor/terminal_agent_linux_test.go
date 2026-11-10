@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/termframe"
 )
 
 // agentRun is an agent of a test with its log and its client connection.
@@ -74,18 +76,18 @@ func startAgent(t *testing.T, token string, change func(*agentConfig)) *agentRun
 	if fi, err := os.Lstat(sock); err != nil || fi.Mode().Perm() != 0o666 {
 		t.Errorf("pty.sock: %v %v", fi, err)
 	}
-	a.send(t, frameInit, []byte(`{"token":"`+token+`"}`))
+	a.send(t, termframe.Init, []byte(`{"token":"`+token+`"}`))
 	return a
 }
 
 func (a *agentRun) send(t *testing.T, typ byte, p []byte) {
 	t.Helper()
-	if _, err := a.conn.Write(appendFrame(nil, typ, p)); err != nil {
+	if _, err := a.conn.Write(termframe.Append(nil, typ, p)); err != nil {
 		t.Fatalf("send %#x: %v", typ, err)
 	}
 }
 
-func (a *agentRun) input(t *testing.T, s string) { t.Helper(); a.send(t, frameInput, []byte(s)) }
+func (a *agentRun) input(t *testing.T, s string) { t.Helper(); a.send(t, termframe.Input, []byte(s)) }
 
 // printed reports whether the shell printed line: the terminal echoes the
 // command as well, so it appears twice (echo <line>, then <line>).
@@ -100,14 +102,14 @@ func (a *agentRun) until(t *testing.T, timeout time.Duration, cond func(out stri
 	deadline := time.Now().Add(timeout)
 	for !cond(a.out.String()) && a.code == nil {
 		_ = a.conn.SetReadDeadline(deadline)
-		typ, p, err := readFrame(a.conn)
+		typ, p, err := termframe.Read(a.conn)
 		if err != nil {
 			t.Fatalf("read: %v; output so far %q", err, a.out.String())
 		}
 		switch typ {
-		case frameOutput:
+		case termframe.Output:
 			a.out.Write(p)
-		case frameEnd:
+		case termframe.End:
 			if len(p) != 4 {
 				t.Fatalf("end frame with %d bytes", len(p))
 			}
@@ -137,7 +139,7 @@ func (a *agentRun) end(t *testing.T, timeout time.Duration) int {
 
 func TestAgentEchoAndExit(t *testing.T) {
 	a := startAgent(t, "SECRET-TEST", nil)
-	a.send(t, frameResize, size(30, 100))
+	a.send(t, termframe.Resize, termframe.ResizePayload(30, 100))
 	a.input(t, "echo hi\n")
 	a.until(t, 10*time.Second, printed("hi"))
 	a.input(t, "stty size\n")
@@ -242,7 +244,7 @@ func TestAgentEnds(t *testing.T) {
 		{"maximum duration despite input", func(c *agentConfig) { c.maxLife = 1500 * time.Millisecond }, func(t *testing.T, a *agentRun) {
 			go func() {
 				for range 40 {
-					if _, err := a.conn.Write(appendFrame(nil, frameInput, []byte(":\n"))); err != nil {
+					if _, err := a.conn.Write(termframe.Append(nil, termframe.Input, []byte(":\n"))); err != nil {
 						return
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -250,8 +252,8 @@ func TestAgentEnds(t *testing.T) {
 			}()
 		}, endMaxLife},
 		{"invalid frame", nil, func(t *testing.T, a *agentRun) { a.send(t, 0x09, nil) }, endInvalid},
-		{"second init", nil, func(t *testing.T, a *agentRun) { a.send(t, frameInit, []byte(`{"token":"x"}`)) }, endInvalid},
-		{"size 0", nil, func(t *testing.T, a *agentRun) { a.send(t, frameResize, size(0, 80)) }, endInvalid},
+		{"second init", nil, func(t *testing.T, a *agentRun) { a.send(t, termframe.Init, []byte(`{"token":"x"}`)) }, endInvalid},
+		{"size 0", nil, func(t *testing.T, a *agentRun) { a.send(t, termframe.Resize, termframe.ResizePayload(0, 80)) }, endInvalid},
 		{"shell ignores SIGHUP", nil, func(t *testing.T, a *agentRun) {
 			a.input(t, "trap '' HUP\n")
 			a.send(t, 0x09, nil)
@@ -281,8 +283,8 @@ func TestAgentRefusesBadStart(t *testing.T) {
 		name  string
 		first []byte
 	}{
-		{"input first", appendFrame(nil, frameInput, []byte("id\n"))},
-		{"broken init", appendFrame(nil, frameInit, []byte(`{"token":1}`))},
+		{"input first", termframe.Append(nil, termframe.Input, []byte("id\n"))},
+		{"broken init", termframe.Append(nil, termframe.Init, []byte(`{"token":1}`))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := socketDir(t)
@@ -306,8 +308,8 @@ func TestAgentRefusesBadStart(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
-			typ, p, err := readFrame(c)
-			if err != nil || typ != frameEnd || int32(binary.BigEndian.Uint32(p)) != -1 {
+			typ, p, err := termframe.Read(c)
+			if err != nil || typ != termframe.End || int32(binary.BigEndian.Uint32(p)) != -1 {
 				t.Fatalf("answer %#x %v %v", typ, p, err)
 			}
 			if err := <-done; err != nil {

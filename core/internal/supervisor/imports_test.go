@@ -14,6 +14,8 @@ import (
 func TestNoCoreImports(t *testing.T) {
 	const internal = "codeberg.org/oerm/vereinos/core/internal/"
 	allowed := map[string]bool{internal + "manifest": true, internal + "supervisor": true,
+		// Frames on pty.sock, shared with the core; standard library only.
+		internal + "termframe": true,
 		// Format and keys of backups; it imports neither store nor auth.
 		internal + "backup": true, internal + "version": true}
 	for _, pattern := range []string{"*.go", "../../cmd/vos-supervisor/*.go"} {

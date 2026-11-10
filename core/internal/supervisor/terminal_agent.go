@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/termframe"
 )
 
 // The terminal agent is the entry point of a terminal container: it waits
@@ -177,22 +179,22 @@ type agentSession struct {
 // session ends; then it stops the shell and sends the end frame. It
 // returns the reason and the exit code it sent (-1 without a shell).
 func (s *agentSession) run(ctx context.Context) (string, int) {
-	w := &frameWriter{w: s.conn, timeout: terminalWriteTimeout}
-	dec := &frameDecoder{r: s.conn}
+	w := &termframe.Writer{W: s.conn, Timeout: terminalWriteTimeout}
+	dec := &termframe.Decoder{R: s.conn}
 	_ = s.conn.SetReadDeadline(time.Now().Add(s.cfg.initTimeout))
-	first, err := dec.next()
+	first, err := dec.Next()
 	if err != nil {
-		_ = w.write(frameEnd, endPayload(-1))
+		_ = w.Write(termframe.End, termframe.EndPayload(-1))
 		return readEndReason(err), -1
 	}
 	_ = s.conn.SetReadDeadline(time.Time{})
-	if err := writeSessionFile(s.cfg.home, s.coreURL, first.token, s.deadline); err != nil {
-		_ = w.write(frameEnd, endPayload(-1))
+	if err := writeSessionFile(s.cfg.home, s.coreURL, first.Token, s.deadline); err != nil {
+		_ = w.Write(termframe.End, termframe.EndPayload(-1))
 		return endFailed, -1
 	}
 	sh, err := startShell(s.cfg)
 	if err != nil {
-		_ = w.write(frameEnd, endPayload(-1))
+		_ = w.Write(termframe.End, termframe.EndPayload(-1))
 		return endFailed, -1
 	}
 
@@ -200,15 +202,15 @@ func (s *agentSession) run(ctx context.Context) (string, int) {
 	inputSeen := make(chan struct{}, 1)
 	go func() {
 		for {
-			f, err := dec.next()
+			f, err := dec.Next()
 			if err != nil {
 				readErr <- err
 				return
 			}
-			switch f.typ {
-			case frameInput:
-				s.in.Add(int64(len(f.input)))
-				if _, err := sh.Write(f.input); err != nil {
+			switch f.Type {
+			case termframe.Input:
+				s.in.Add(int64(len(f.Input)))
+				if _, err := sh.Write(f.Input); err != nil {
 					readErr <- err
 					return
 				}
@@ -216,8 +218,8 @@ func (s *agentSession) run(ctx context.Context) (string, int) {
 				case inputSeen <- struct{}{}:
 				default:
 				}
-			case frameResize:
-				_ = sh.resize(f.rows, f.cols)
+			case termframe.Resize:
+				_ = sh.resize(f.Rows, f.Cols)
 			}
 		}
 	}()
@@ -225,12 +227,12 @@ func (s *agentSession) run(ctx context.Context) (string, int) {
 	// core does not take it.
 	outDone := make(chan error, 1)
 	go func() {
-		buf := make([]byte, maxFramePayload)
+		buf := make([]byte, termframe.MaxPayload)
 		for {
 			n, err := sh.Read(buf)
 			if n > 0 {
 				s.out.Add(int64(n))
-				if werr := w.write(frameOutput, buf[:n]); werr != nil {
+				if werr := w.Write(termframe.Output, buf[:n]); werr != nil {
 					outDone <- werr
 					return
 				}
@@ -279,7 +281,7 @@ func (s *agentSession) run(ctx context.Context) (string, int) {
 	_ = sh.closeTTY()
 	code := sh.exitCode()
 	if connOK {
-		_ = w.write(frameEnd, endPayload(code))
+		_ = w.Write(termframe.End, termframe.EndPayload(code))
 	}
 	_ = s.conn.Close()
 	return reason, code
@@ -287,7 +289,7 @@ func (s *agentSession) run(ctx context.Context) (string, int) {
 
 // readEndReason is the reason a failed read of a frame ends the session.
 func readEndReason(err error) string {
-	if errors.Is(err, errFrame) {
+	if errors.Is(err, termframe.ErrInvalid) {
 		return endInvalid
 	}
 	var ne net.Error
