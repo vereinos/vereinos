@@ -194,8 +194,8 @@ func (s *Service) server(r *http.Request) *sdk.Server {
 }
 
 // refuseHidden answers a call of a known tool the account may not use
-// with an error result and records it as denied; unknown tools stay the
-// SDK's error.
+// with an error result and records it as denied; unknown tools, and those
+// of a module that is not active, stay the SDK's error.
 func (s *Service) refuseHidden(c *caller) sdk.Middleware {
 	return func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
@@ -203,10 +203,21 @@ func (s *Service) refuseHidden(c *caller) sdk.Middleware {
 				return next(ctx, method, req)
 			}
 			p, ok := req.GetParams().(*sdk.CallToolParamsRaw)
-			if !ok || c.allows(p.Name) || !slices.ContainsFunc(catalog, func(t tool) bool { return t.name == p.Name }) {
+			if !ok || c.allows(p.Name) {
 				return next(ctx, method, req)
 			}
-			s.recordCall(ctx, c, p.Name, OutcomeDenied)
+			module := ""
+			if !slices.ContainsFunc(catalog, func(t tool) bool { return t.name == p.Name }) {
+				mt, known, err := s.activeModuleTool(ctx, p.Name)
+				if err != nil {
+					s.logger.ErrorContext(ctx, "mcp: tool: modules", "err", err)
+				}
+				if !known {
+					return next(ctx, method, req)
+				}
+				module = mt.module.ID
+			}
+			s.recordCall(ctx, c, p.Name, module, OutcomeDenied)
 			res := &sdk.CallToolResult{}
 			res.SetError(errDenied)
 			return res, nil
@@ -222,11 +233,16 @@ var errDenied = errors.New("permission denied: this account may not use this too
 // log of the core only.
 var errFailed = errors.New("the tool failed; please try again later")
 
-// recordCall writes mcp.tool_call and counts the call on the connection.
-// A failure is logged, the answer stays as it is.
-func (s *Service) recordCall(ctx context.Context, c *caller, toolName, outcome string) {
+// recordCall writes mcp.tool_call and counts the call on the connection:
+// the tool, for a module tool its module, and the outcome, never input,
+// result or subject. A failure is logged, the answer stays as it is.
+func (s *Service) recordCall(ctx context.Context, c *caller, toolName, module, outcome string) {
 	// The call's own deadline may be over; the record must still land.
 	ctx = context.WithoutCancel(ctx)
+	details := map[string]string{"outcome": outcome}
+	if module != "" {
+		details["module"] = module
+	}
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE mcp_grants SET calls = calls + 1, last_used_at = ? WHERE id = ?`, formatTime(s.now()), c.grant); err != nil {
 			return err
@@ -235,7 +251,7 @@ func (s *Service) recordCall(ctx context.Context, c *caller, toolName, outcome s
 			Actor:   audit.Actor{Type: audit.ActorUser, ID: c.account},
 			Action:  ActionToolCall,
 			Target:  audit.Target{Type: TargetTool, ID: toolName},
-			Details: map[string]string{"outcome": outcome},
+			Details: details,
 		})
 		return err
 	})

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-mcp-tool.v1.json",
+  "title": "VereinOS answer of a reading tool of a module for AI applications (vos-mcp-tool.v1)",
+  "description": "Answer 200 of GET <module>/vos/mcp-tool/{name}?subject=…&input=<base64url without padding of the input as JSON object> (sdk/pflicht-endpunkte.md): the result of a tool of provides.tools for the account behind subject, which only reads. An unknown subject gets an empty result, no error. is_error true is an error of the matter (such as an apiary not found); result is then {\"message\": …} with at most 500 characters. At most 64 KiB; the core also checks module, tool and the message (vosconform.ValidateMCPTool).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "module", "tool", "result", "is_error"],
+  "properties": {
+    "contract": { "const": "vos-mcp-tool.v1" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The id of the module from its manifest." },
+    "tool": { "type": "string", "maxLength": 30, "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$", "description": "The name of the tool of provides.tools that was called, without the module." },
+    "result": { "type": "object", "description": "The result as a JSON object; the AI application gets it as structuredContent and as text." },
+    "is_error": { "type": "boolean" }
+  }
+}

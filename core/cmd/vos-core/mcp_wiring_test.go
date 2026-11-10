@@ -14,6 +14,8 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/mcp"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
@@ -111,5 +113,42 @@ func TestMCPWiring(t *testing.T) {
 	}
 	if err := mcpPurgeJob(c.mcp).run(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The gateway learns the tools of the registered modules with
+// provides.tools; a module without a route has no upstream, so its tools
+// stay hidden.
+func TestMCPModulesWiring(t *testing.T) {
+	ctx := context.Background()
+	c, _, _ := newWiredCore(t, storetest.New(t))
+	if mods, err := mcpModules(ctx, c.st); err != nil || len(mods) != 0 {
+		t.Fatalf("no module: %v, %v", mods, err)
+	}
+	m := surfaceManifest()
+	if _, err := oidc.SetClient(ctx, c.st, c.audit, cliActor, m, []string{redirectOf("imkerei")}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if mods, err := mcpModules(ctx, c.st); err != nil || len(mods) != 0 {
+		t.Fatalf("module without tools: %v, %v", mods, err)
+	}
+	m.Provides.Tools = []manifest.Tool{{
+		Name: "count_hives", Title: map[string]string{"de": "Völker zählen", "en": "Count hives"},
+		Description: map[string]string{"de": "Zahl der Völker.", "en": "Number of hives."},
+		Right:       "imkerei.staende.lesen", Input: manifest.ToolInput{Type: "object", AdditionalProperties: new(false)},
+	}}
+	if _, err := oidc.SetClient(ctx, c.st, c.audit, cliActor, m, []string{redirectOf("imkerei")}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	mods, err := mcpModules(ctx, c.st)
+	if err != nil || len(mods) != 1 || mods[0].ID != "imkerei" || mods[0].Upstream != "" || mods[0].Name["en"] != "Beekeeping" ||
+		len(mods[0].Tools) != 1 || mods[0].Tools[0].Name != "count_hives" {
+		t.Fatalf("module without route: %+v, %v", mods, err)
+	}
+	if _, err := ingress.Set(ctx, c.st, c.audit, cliActor, "imkerei", "http://127.0.0.1:9", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if mods, err := mcpModules(ctx, c.st); err != nil || len(mods) != 1 || mods[0].Upstream != "http://127.0.0.1:9" {
+		t.Fatalf("active module: %+v, %v", mods, err)
 	}
 }

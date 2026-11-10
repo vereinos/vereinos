@@ -6,9 +6,12 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/club"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/mcp"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/server"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
 
@@ -22,7 +25,35 @@ func newMCP(c *core) (*mcp.Service, error) {
 		Members:   c.members,
 		ClubName:  clubName(c.club),
 		Version:   version.Version,
+		Modules:   func(ctx context.Context) ([]mcp.Module, error) { return mcpModules(ctx, c.st) },
+		Caller:    c.moduleCalls,
+		Subjects:  c.oidc,
 	})
+}
+
+// mcpModules are the registered modules with provides.tools in their
+// manifest; one without a route to its upstream is not active.
+func mcpModules(ctx context.Context, st *store.Store) ([]mcp.Module, error) {
+	clients, err := oidc.ListClients(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	routes, err := ingress.List(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	up := map[string]string{}
+	for _, r := range routes {
+		up[r.ModuleID] = r.Upstream
+	}
+	var out []mcp.Module
+	for _, c := range clients {
+		if c.Manifest == nil || len(c.Manifest.Provides.Tools) == 0 {
+			continue
+		}
+		out = append(out, mcp.Module{ID: c.ID, Name: c.Manifest.Name, Upstream: up[c.ID], Tools: c.Manifest.Provides.Tools})
+	}
+	return out, nil
 }
 
 func clubName(svc *club.Service) func(ctx context.Context) (string, error) {

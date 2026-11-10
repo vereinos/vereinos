@@ -118,6 +118,73 @@ describe('consent page', () => {
     expect(text()).toContain('KI-Anwendungen verbinden');
   });
 
+  const WITH_MODULES = {
+    ...REQUEST,
+    module_tools: [
+      { name: 'imkerei__count_hives', module: 'imkerei', module_name: { de: 'Imkerei', en: 'Beekeeping' }, title: { de: 'Völker zählen', en: 'Count hives' }, personal: false },
+      { name: 'imkerei__list_hives', module: 'imkerei', module_name: { de: 'Imkerei', en: 'Beekeeping' }, title: { de: 'Völker auflisten', en: 'List hives' }, personal: true },
+      { name: 'chat__count_rooms', module: 'chat', module_name: { de: 'Chat' }, title: { de: 'Räume zählen' }, personal: false },
+      { name: 'broken', module: 'x', title: 'no texts', personal: false },
+    ],
+  };
+
+  function groups(container: HTMLElement) {
+    return [...container.querySelectorAll<HTMLElement>('[data-module-tools]')].map((g) => ({
+      module: g.dataset.moduleTools,
+      heading: g.querySelector('h3')?.textContent,
+      tools: [...g.querySelectorAll('li')].map((li) => ({
+        text: li.firstChild?.textContent,
+        personal: li.querySelector('[data-personal]')?.textContent ?? null,
+      })),
+    }));
+  }
+
+  it('shows the tools of modules by module with the personal data hint', async () => {
+    stubApi({ rights: rightsOnly('core.mcp.use'), routes: { 'GET /api/v1/mcp/requests/abc': () => jsonResponse(WITH_MODULES) } });
+    const { container, text } = await renderApp({ path: PATH });
+    await flush();
+    expect(groups(container)).toEqual([
+      {
+        module: 'imkerei',
+        heading: 'Aus dem Modul „Imkerei“',
+        tools: [
+          { text: 'Völker zählen', personal: null },
+          { text: 'Völker auflisten', personal: 'Gibt personenbezogene Daten an die Anwendung weiter.' },
+        ],
+      },
+      { module: 'chat', heading: 'Aus dem Modul „Chat“', tools: [{ text: 'Räume zählen', personal: null }] },
+    ]);
+    // The tools of the core stay first and apart.
+    const firstList = container.querySelector('#connect-tools ~ ul');
+    expect(firstList?.querySelectorAll('li')).toHaveLength(3);
+    expect(text()).toContain('Aktiviert die Administration später weitere Module oder bekommst du neue Rechte');
+  });
+
+  it('shows the tools of modules in English, else in German', async () => {
+    stubApi({ rights: rightsOnly('core.mcp.use'), routes: { 'GET /api/v1/mcp/requests/abc': () => jsonResponse(WITH_MODULES) } });
+    const { container, text } = await renderApp({ path: PATH, settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    expect(groups(container)).toEqual([
+      {
+        module: 'imkerei',
+        heading: 'From the module “Beekeeping”',
+        tools: [
+          { text: 'Count hives', personal: null },
+          { text: 'List hives', personal: 'Passes personal data to the application.' },
+        ],
+      },
+      { module: 'chat', heading: 'From the module “Chat”', tools: [{ text: 'Räume zählen', personal: null }] },
+    ]);
+    expect(text()).toContain('the application can use further reading tools');
+  });
+
+  it('shows no module section without module tools', async () => {
+    stubApi({ rights: rightsOnly('core.mcp.use'), routes: { 'GET /api/v1/mcp/requests/abc': () => jsonResponse(REQUEST) } });
+    const { container } = await renderApp({ path: PATH });
+    await flush();
+    expect(container.querySelector('[data-module-tools]')).toBeNull();
+  });
+
   it('names no client when the document has no name', async () => {
     stubApi({ routes: { 'GET /api/v1/mcp/requests/abc': () => jsonResponse({ ...REQUEST, client: { ...REQUEST.client, name: '' } }) } });
     const { text } = await renderApp({ path: PATH });

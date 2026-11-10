@@ -16,11 +16,34 @@ export const RIGHT_MCP_USE = 'core.mcp.use';
 /** The tools of the core; each has a text under mcp.tools.<name>. */
 export const MCP_TOOLS = ['club_info', 'whoami', 'member_statistics'] as const;
 
+/** Texts of a module by language from its manifest. */
+export type ModuleTexts = { de?: string; en?: string };
+
+/** A reading tool of an active module the account may use now. */
+export interface ModuleTool {
+  /** Name outside, <module>__<name>. */
+  name: string;
+  module: string;
+  moduleName: ModuleTexts;
+  title: ModuleTexts;
+  /** The result holds personal data. */
+  personal: boolean;
+}
+
+/** The tools of one module, in the order the core lists them. */
+export interface ModuleToolGroup {
+  module: string;
+  moduleName: ModuleTexts;
+  tools: ModuleTool[];
+}
+
 export interface ConnectRequest {
   client: { id: string; name: string; host: string };
   redirectUri: string;
   /** Known tools the account may use now, in the order of MCP_TOOLS. */
   tools: string[];
+  /** Tools of active modules, grouped by module. */
+  moduleTools: ModuleToolGroup[];
   /** False without core.mcp.use: no buttons, an explanation instead. */
   allowed: boolean;
 }
@@ -45,6 +68,41 @@ function toDate(v: unknown): Date | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
+function toTexts(v: unknown): ModuleTexts | undefined {
+  if (!isRecord(v)) return undefined;
+  const out: ModuleTexts = {};
+  if (isString(v.de) && v.de) out.de = v.de;
+  if (isString(v.en) && v.en) out.en = v.en;
+  return out.de || out.en ? out : undefined;
+}
+
+function toModuleTool(v: unknown): ModuleTool | undefined {
+  if (!isRecord(v) || !isString(v.name) || !isString(v.module) || typeof v.personal !== 'boolean') return undefined;
+  const title = toTexts(v.title);
+  if (!title) return undefined;
+  return { name: v.name, module: v.module, moduleName: toTexts(v.module_name) ?? {}, title, personal: v.personal };
+}
+
+/** Groups tools by module, keeping the order of the modules and their tools. */
+export function groupByModule(tools: ModuleTool[]): ModuleToolGroup[] {
+  const groups: ModuleToolGroup[] = [];
+  for (const tool of tools) {
+    let g = groups.find((x) => x.module === tool.module);
+    if (!g) {
+      g = { module: tool.module, moduleName: tool.moduleName, tools: [] };
+      groups.push(g);
+    }
+    g.tools.push(tool);
+  }
+  return groups;
+}
+
+/** The text in the language of the interface, else English, else German, else fallback. */
+export function localText(texts: ModuleTexts, language: string, fallback: string): string {
+  const lang = language.split('-')[0] === 'de' ? 'de' : 'en';
+  return texts[lang] ?? texts.en ?? texts.de ?? fallback;
+}
+
 function toRequest(body: unknown): ConnectRequest {
   if (!isRecord(body) || !isRecord(body.client)) throw new ApiError(200, 'invalid_response');
   const { client } = body;
@@ -60,10 +118,12 @@ function toRequest(body: unknown): ConnectRequest {
     throw new ApiError(200, 'invalid_response');
   }
   const tools = body.tools as string[];
+  const moduleTools = Array.isArray(body.module_tools) ? body.module_tools.map(toModuleTool).filter((m): m is ModuleTool => m !== undefined) : [];
   return {
     client: { id: client.id, name: client.name, host: client.host },
     redirectUri: body.redirect_uri,
     tools: MCP_TOOLS.filter((name) => tools.includes(name)),
+    moduleTools: groupByModule(moduleTools),
     allowed: body.allowed,
   };
 }

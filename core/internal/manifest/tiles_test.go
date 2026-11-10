@@ -182,6 +182,14 @@ func validateSchema(s map[string]any, doc any, path string) []string {
 	}
 	if obj, ok := doc.(map[string]any); ok {
 		props, _ := s["properties"].(map[string]any)
+		if v, ok := s["maxProperties"].(float64); ok && float64(len(obj)) > v {
+			fail("maxProperties")
+		}
+		if names, ok := s["propertyNames"].(map[string]any); ok {
+			for k := range obj {
+				out = append(out, validateSchema(names, k, path+"/"+k)...)
+			}
+		}
 		for _, r := range anySlice(s["required"]) {
 			if _, ok := obj[r.(string)]; !ok {
 				fail("required " + r.(string))

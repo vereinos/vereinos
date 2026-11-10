@@ -90,6 +90,7 @@ Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, version
 | `GET /vos/records` (empfohlen) | `{"contract":"vos-records.v2","module":"<id>","toms":[…],"records":[…]}` | [`vos-records.v2.json`](contracts/vos-records.v2.json) |
 | `GET /vos/records` (älter, weiter gültig) | `{"contract":"vos-records.v1","module":"<id>","records":[…]}` | [`vos-records.v1.json`](contracts/vos-records.v1.json) |
 | `GET /vos/club-export/{kind}?subject=…&columns=a,b[&cursor=…]` (optional, nur mit `provides.exports`) | `{"contract":"vos-club-export.v1","module":"<id>","kind":"<kind>","total":…,"rows":[[…]],"next":…}` | [`vos-club-export.v1.json`](contracts/vos-club-export.v1.json) |
+| `GET /vos/mcp-tool/{name}?subject=…&input=…` (optional, nur mit `provides.tools`) | `{"contract":"vos-mcp-tool.v1","module":"<id>","tool":"<name>","result":{…},"is_error":false}` | [`vos-mcp-tool.v1.json`](contracts/vos-mcp-tool.v1.json) |
 | jeder Fehler (außer `401`) | `{"error":"<code>"}` | [`vos-error.v1.json`](contracts/vos-error.v1.json) |
 
 `module` ist die ID aus dem Manifest. Die Hüllen lassen keine weiteren Felder zu.
@@ -136,6 +137,47 @@ Der Kern holt die Zeilen mit `GET /vos/club-export/{kind}?subject=…&columns=a,
 
 Der Endpunkt ist kein Weg für die Auskunft: Die Daten einer Person liefert weiter `/vos/export`.
 
+### Werkzeuge für KI-Anwendungen (optional)
+
+Ein Modul kann lesende Werkzeuge für KI-Anwendungen anbieten, die eine Person über das [MCP-Gateway](../docs/mcp.md#werkzeuge-der-module) mit ihrem Konto verbunden hat. Es meldet sie im Manifest unter `provides.tools` an (1–10 Werkzeuge). **Alle Werkzeuge der Module lesen nur**; ein Feld für Schreibzugriff gibt es nicht.
+
+- `name`: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, 1–30 Zeichen, eindeutig (also kein `__` und kein `_` am Rand). Nach außen heißt das Werkzeug `<modul-id>__<name>`, z. B. `imkerei__count_hives`: höchstens 64 Zeichen aus `[a-z0-9_-]`, eindeutig, weil Modul-IDs kein `_` enthalten.
+- `title` und `description` mit `de` und `en` (je 1–60 bzw. 1–1024 Zeichen, keine Steuerzeichen). Die KI-Anwendung sieht die englischen Texte, die Zustimmungsseite den Titel in der Sprache der Oberfläche. Beides erreicht das Sprachmodell: Es beschreibt nur, was das Werkzeug liefert, und enthält keine Anweisungen.
+- `right`: ein Recht aus `provides.rights`; nur Konten mit diesem Recht sehen und nutzen das Werkzeug.
+- `personal`: `true`, wenn das Ergebnis personenbezogene Daten enthält; die Zustimmungsseite weist darauf hin.
+- `input`: eingeschränktes JSON Schema, höchstens 4 KiB als JSON: `"type": "object"`, `"additionalProperties": false`, `properties` (0–8, Namen wie Spalten `^[a-z][a-z0-9_]{0,31}$`) und `required` (nur Namen aus `properties`). Jede Eigenschaft hat `type` (`string`, `integer` oder `boolean`) und `description` (1–200 Zeichen); ein String braucht `maxLength` (1–200) und kann `enum` (1–20 Werte) **oder** `"format": "date"` (`JJJJ-MM-TT`) haben, eine ganze Zahl `minimum` und `maximum` (höchstens ±2^53 − 1). Sonst nichts: kein `$ref`, keine Verschachtelung, keine Arrays.
+
+```json
+"provides": {
+  "rights": ["imkerei.staende.lesen"],
+  "tools": [{
+    "name": "count_hives",
+    "title": { "de": "Völker zählen", "en": "Count hives" },
+    "description": { "de": "Zahl der Völker je Status auf den eigenen und geteilten Ständen.", "en": "Number of hives by status on own and shared apiaries." },
+    "right": "imkerei.staende.lesen",
+    "personal": false,
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "type": "string", "description": "Only hives with this status.", "maxLength": 20, "enum": ["active", "dissolved"] }
+      }
+    }
+  }]
+}
+```
+
+`vos module validate` prüft auch, dass `right` in `provides.rights` steht, Namen eindeutig sind, `required` nur Eigenschaften nennt und das Schema höchstens 4 KiB hat – das kann das Schema nicht.
+
+Der Kern ruft das Werkzeug mit `GET /vos/mcp-tool/{name}?subject=…&input=…` auf, mit eigenem Aufruf-Token je Aufruf:
+
+- `name` ist der Name aus dem Manifest, ohne Modul-ID. **GET statt POST**, weil der Kern keinen Rumpf sendet und das Aufruf-Token über `vos_path` den ganzen Pfad samt Query bindet – damit auch die Eingabe.
+- `input` ist die Eingabe als JSON-Objekt (kanonisch: Schlüssel sortiert, ohne Leerraum), base64url ohne Padding; höchstens 1 KiB JSON, damit das Token unter 4096 Zeichen bleibt. Ohne Argumente kommt `{}` (`e30`). Der Kern hat die Eingabe schon gegen `input` geprüft; das Modul prüft trotzdem selbst.
+- `subject` ist das paarweise Subject des **aufrufenden** Kontos für dieses Modul. Das Modul liefert nur, was dieses Konto in seiner Oberfläche sehen darf, und **ändert nichts**. Ein unbekanntes Subject bekommt ein leeres Ergebnis (`is_error` `false`), keinen Fehler. Das Modul erfährt nicht, dass es ein Aufruf einer KI-Anwendung ist, und sieht weder deren Token noch Namen.
+- Antwort `200`: `result` ist ein JSON-Objekt; die Anwendung bekommt es als `structuredContent` und als JSON-Text. `is_error` `true` heißt ein fachlicher Fehler (etwa „Stand nicht gefunden“), `result` ist dann genau `{"message": "…"}` mit 1–500 Zeichen. Höchstens 64 KiB.
+- Fehler: kaputtes `input` (kein base64url, kein JSON-Objekt) oder eine Eingabe, die nicht zum Schema passt, `400 {"error":"invalid"}`; ein unbekanntes Werkzeug `404 not_found`; eine andere Methode `405`; die Prüfung des Tokens kommt wie immer zuerst (`401`).
+- Der Kern prüft jede Antwort (`vosconform.ValidateMCPTool`: Vertrag, `module`, `tool`, Objekt, Meldung, Größe) und wartet höchstens 8 Sekunden. Ist das Modul nicht erreichbar, zu langsam oder die Antwort ungültig, bekommt die Anwendung nur „module unavailable“.
+
 ### Methoden, Subject und Fehler
 
 Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ablehnung](#ablehnung) mit `401`, auch für falsche Methoden und unbekannte Pfade. Mit gültigem Token:
@@ -146,6 +188,7 @@ Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ab
 | unbekannter Pfad unter `/vos/` | `404 {"error":"not_found"}` |
 | `subject` fehlt, ist leer, länger als 256 Zeichen oder mehrfach da | `400 {"error":"subject_required"}` |
 | `/vos/club-export/{kind}`: Spalte unbekannt oder doppelt | `400 {"error":"invalid"}` |
+| `/vos/mcp-tool/{name}`: `input` kaputt oder passt nicht zum Schema | `400 {"error":"invalid"}` |
 | unbekanntes oder unmöglich geformtes Subject | `200` mit derselben Form wie bei einem bekannten (kein Rückschluss auf die Existenz) |
 | Fehler im Modul | `500 {"error":"internal"}` |
 | Modul vorübergehend nicht bereit | `503 {"error":"unavailable"}` |
@@ -168,6 +211,7 @@ Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar)
 
 - `vosconform.Validate(contract, body)` prüft eine Antwort gegen das eingebettete Schema (die von den Verträgen genutzte Teilmenge von JSON Schema; ein Schema mit anderen Schlüsselwörtern lehnt es ab, statt es ungeprüft durchzulassen) und bei `vos-records` die Eindeutigkeit der IDs. Fehler nennen Stelle und Regel, nie Werte. Die Konstanten `vosconform.Records` und `vosconform.RecordsV2` nennen die beiden Verträge des Verzeichnisses; `vosconform.RecordsContract(body)` liest `contract` einer Antwort von `/vos/records` und gibt `vos-records.v1` oder `vos-records.v2` zurück, für alles andere einen Fehler.
 - `vosconform.ValidateClubExport(body, module, kind, columns)` prüft eine Seite von `/vos/club-export/{kind}`: höchstens 4 MiB, Schema `vos-club-export.v1`, `module` und `kind` wie verlangt und `columns` Zellen je Zeile.
+- `vosconform.ValidateMCPTool(body, module, tool)` prüft eine Antwort von `/vos/mcp-tool/{name}`: höchstens 64 KiB, Schema `vos-mcp-tool.v1`, `module` und `tool` wie verlangt und bei `is_error` nur eine Meldung von 1–500 Zeichen.
 - `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Mit `Raw` (schickt Methode und Ziel mit genau dem übergebenen `Authorization`-Header, leer: keiner) prüft es vorher `GET /vos/health`, `/vos/records`, `/vos/export?subject=…` und `POST /vos/erase?subject=…` ohne Token und mit einem gefälschten: jeweils `401`, `WWW-Authenticate: Bearer` und genau `vosauth.RejectBody`; danach hat der Export des Subjects noch Daten, die abgelehnte Löschung hat also nichts gelöscht. Nennt `opts` dazu `Issuer` und `Kid` des Test-Kerns, unterscheidet sich das gefälschte Token nur in der Signatur. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
 
 ```go
@@ -185,6 +229,8 @@ conformtest.Run(t, call, conformtest.Options{
 Imkerei und Chat bestehen den Lauf in ihren Tests, beide mit `vos-records.v2` und `Raw`.
 
 Module mit `provides.exports` rufen je Art zusätzlich `conformtest.ClubExport(t, call, conformtest.ClubExportOptions{ModuleID, Kind, Columns, Subject, UnknownSubject, Raw})` auf: alle Seiten des Subjects mit allen Spalten bis `next` `null` (Zahl der Zeilen = `total`, kein Cursor zweimal, höchstens 200 Seiten), dieselben Zeilen mit umgekehrter Spaltenfolge und mit einer Spalte, keine Zeilen für das unbekannte Subject, `400 invalid` für eine unbekannte und eine doppelte Spalte, `404 not_found` für eine unbekannte Art, `400 subject_required` ohne Subject, `405` für `POST` und mit `Raw` `401` ohne Token. Der Lauf ändert keine Daten. Die Imkerei besteht ihn mit der Völkerliste (`TestVosClubExportConformance`).
+
+Module mit `provides.tools` rufen je Werkzeug `conformtest.MCPTool(t, call, conformtest.MCPToolOptions{ModuleID, Tool, Input, Subject, UnknownSubject, Raw})` auf: eine gültige Antwort für das Subject mit `Input`, eine gültige Antwort ohne `is_error` für das unbekannte Subject, `400 invalid` für `input` ohne base64url, ohne JSON und ohne Objekt, `404 not_found` für ein unbekanntes Werkzeug, `400 subject_required` ohne Subject, `405` für `POST` und mit `Raw` `401` ohne Token. `conformtest.MCPToolTarget(name, subject, input)` baut das Ziel so, wie der Kern es schickt. Der Lauf ändert keine Daten.
 
 ## Ausprobieren
 
