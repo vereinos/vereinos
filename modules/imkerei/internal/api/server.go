@@ -298,6 +298,7 @@ func New(cfg Config) http.Handler {
 	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
 	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
 	vos.HandleFunc("/vos/club-export/{kind}", vosMethod(http.MethodGet, s.clubExport))
+	vos.HandleFunc("/vos/mcp-tool/{name}", vosMethod(http.MethodGet, s.mcpTool))
 	vos.HandleFunc("/vos/", func(w http.ResponseWriter, r *http.Request) {
 		vosError(w, http.StatusNotFound, "not_found")
 	})

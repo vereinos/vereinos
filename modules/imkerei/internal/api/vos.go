@@ -596,18 +596,26 @@ var (
 		De: "Die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer (Vereinsmitglieder); Auskunft über den Kern (/vos/export)",
 		En: "The keeper and the helpers the keeper shared the apiary with (members of the club); access requests through the core (/vos/export)",
 	}
-	processing = []record{
+	// keeperHelpersAndAI adds the reading tools of the MCP gateway
+	// (mcptool.go): the AI application the person connects themselves is a
+	// third party; the club transfers nothing to a third country.
+	keeperHelpersAndAI = i18n{
+		De: keeperAndHelpers.De + "; Auszüge (Namen, Rolle, Status, Zahl der Völker, Datum, Stärke und Bewertung der letzten Durchsicht, ohne Notizen, Orte und Personen) auf Abruf des Kontos über den Kern an eine KI-Anwendung, die die Person selbst verbunden hat – Dritte in eigener Verantwortung",
+		En: keeperAndHelpers.En + "; extracts (names, role, status, number of hives, date, strength and score of the last inspection, without notes, places and persons) on request of the account through the core to an AI application the person connected themselves – third parties under their own responsibility",
+	}
+	internalAndAI = []string{"internal", "third_party"}
+	processing    = []record{
 		{
-			ID: "apiaries", Storage: "apiaries", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperAndHelpers,
-			RecipientCategories: internalOnly,
+			ID: "apiaries", Storage: "apiaries", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperHelpersAndAI,
+			RecipientCategories: internalAndAI,
 			Categories: i18n{
 				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Name und Ort des Stands, Koordinaten (oft der Wohnort), Einstellungen, Zeitstempel",
 				En: "Pseudonymous identifier of the keeper (per module), name and place of the apiary, coordinates (often the home address), settings, timestamps",
 			},
 		},
 		{
-			ID: "hives", Storage: "hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperAndHelpers,
-			RecipientCategories: internalOnly,
+			ID: "hives", Storage: "hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperHelpersAndAI,
+			RecipientCategories: internalAndAI,
 			Categories: i18n{
 				De: "Völker eines Stands: Name, Notizen (Freitext), Aufstellungsdatum, Status, Position, Einstellungen, Zeitstempel",
 				En: "Hives of an apiary: name, notes (free text), installation date, status, position, settings, timestamps",
@@ -622,8 +630,8 @@ var (
 			},
 		},
 		{
-			ID: "inspections", Storage: "inspections", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperAndHelpers,
-			RecipientCategories: internalOnly,
+			ID: "inspections", Storage: "inspections", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperHelpersAndAI,
+			RecipientCategories: internalAndAI,
 			Categories: i18n{
 				De: "Durchsichten eines Volks (Stockkarte): Datum, Status, Temperatur, Wetter, Notizen (Freitext, kann Personenbezug enthalten), Bewertung (nur von Hand gesetzte Werte), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die die Durchsicht angelegt hat, kein Name",
 				En: "Inspections of a hive (hive record): date, status, temperature, weather, notes (free text, may hold personal data), scores (only those set by hand), timestamps; pseudonymous identifier (per module) of the person who created the inspection, no name",
@@ -652,8 +660,8 @@ var (
 		},
 		{
 			ID: "inspection_observations", Storage: "inspection_observations", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			RecipientCategories: internalOnly,
-			Retention:           untilDeleted, Recipients: keeperAndHelpers,
+			RecipientCategories: internalAndAI,
+			Retention:           untilDeleted, Recipients: keeperHelpersAndAI,
 			Categories: i18n{
 				De: "Beobachtungen einer Durchsicht als Typ und Wert: Stärke, Brut, Futter, Pollen, Weiselzellen, Rähmchenzahlen, Brutbild, Merkmale und Erinnerungen",
 				En: "Observations of an inspection as type and value: strength, brood, stores, pollen, queen cells, frame counts, brood pattern, badges and reminders",
