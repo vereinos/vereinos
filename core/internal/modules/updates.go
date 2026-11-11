@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -25,6 +26,9 @@ const updateRetention = 7 * 24 * time.Hour
 // started whose manifest it applies once the update succeeded.
 type pendingUpdate struct {
 	module, version, sha string
+	// fromVersion is the version installed when the update started, ""
+	// if the supervisor did not list the module.
+	fromVersion string
 	// manifest are the bytes the core checked against sha.
 	manifest []byte
 	// changes are what the administration agreed to, sorted and joined
@@ -51,7 +55,7 @@ func (h *Handler) loadUpdate(ctx context.Context, module string) (*pendingUpdate
 }
 
 func (h *Handler) queryUpdates(ctx context.Context, where string, args ...any) ([]pendingUpdate, error) {
-	rows, err := h.opts.Store.DB().QueryContext(ctx, `SELECT module_id, version, manifest_sha256, manifest, changes, account_id, job_id, created_at
+	rows, err := h.opts.Store.DB().QueryContext(ctx, `SELECT module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at
 		FROM module_update_consents `+where+` ORDER BY module_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("modules: read pending updates: %w", err)
@@ -61,7 +65,7 @@ func (h *Handler) queryUpdates(ctx context.Context, where string, args ...any) (
 	for rows.Next() {
 		var u pendingUpdate
 		var created string
-		if err := rows.Scan(&u.module, &u.version, &u.sha, &u.manifest, &u.changes, &u.accountID, &u.jobID, &created); err != nil {
+		if err := rows.Scan(&u.module, &u.version, &u.fromVersion, &u.sha, &u.manifest, &u.changes, &u.accountID, &u.jobID, &created); err != nil {
 			return nil, fmt.Errorf("modules: read pending updates: %w", err)
 		}
 		if u.createdAt, err = time.Parse(time.RFC3339, created); err != nil {
@@ -77,8 +81,8 @@ func (h *Handler) queryUpdates(ctx context.Context, where string, args ...any) (
 
 func (h *Handler) insertUpdate(ctx context.Context, u pendingUpdate) error {
 	_, err := h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_update_consents
-		(module_id, version, manifest_sha256, manifest, changes, account_id, job_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.module, u.version, u.sha, u.manifest, u.changes, u.accountID, u.jobID, u.createdAt.UTC().Format(time.RFC3339))
+		(module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.module, u.version, u.fromVersion, u.sha, u.manifest, u.changes, u.accountID, u.jobID, u.createdAt.UTC().Format(time.RFC3339))
 	if err != nil {
 		return fmt.Errorf("modules: store pending update: %w", err)
 	}
@@ -100,11 +104,12 @@ func (h *Handler) deleteUpdate(ctx context.Context, module string) error {
 }
 
 // reserveUpdate stores the row of the update request in, with raw the
-// manifest bytes checked against it, for the requester rq, and records
-// the consent if there is any. A row the module still has is settled first; if it stays, the
-// update answers 409 busy. On failure it returns status and code; then
-// nothing is stored. The caller holds h.updates.
-func (h *Handler) reserveUpdate(ctx context.Context, rq requester, in JobRequest, raw []byte) (int, string) {
+// manifest bytes checked against it and from the installed version, for
+// the requester rq, and records the consent if there is any. A row the
+// module still has is settled first; if it stays, the update answers 409
+// busy. On failure it returns status and code; then nothing is stored.
+// The caller holds h.updates.
+func (h *Handler) reserveUpdate(ctx context.Context, rq requester, in JobRequest, raw []byte, from string) (int, string) {
 	old, err := h.loadUpdate(ctx, in.Module)
 	if err == nil && old != nil {
 		h.settleLocked(ctx, nil)
@@ -119,7 +124,7 @@ func (h *Handler) reserveUpdate(ctx context.Context, rq requester, in JobRequest
 			"version", old.version, "job", old.jobID)
 		return http.StatusConflict, "busy"
 	}
-	u := pendingUpdate{module: in.Module, version: in.Version, sha: in.ManifestSHA256, manifest: raw, changes: consentChanges(in.Consent),
+	u := pendingUpdate{module: in.Module, version: in.Version, fromVersion: from, sha: in.ManifestSHA256, manifest: raw, changes: consentChanges(in.Consent),
 		accountID: rq.p.ID, createdAt: h.opts.Now()}
 	if err := h.insertUpdate(ctx, u); err != nil {
 		h.log.ErrorContext(ctx, "modules api: storing the pending update failed; the update was not started", "module", in.Module, "err", err)
@@ -139,8 +144,9 @@ func (h *Handler) reserveUpdate(ctx context.Context, rq requester, in JobRequest
 }
 
 // dropUpdate deletes the row of module, logging a failure: the row then
-// waits for the next settling.
+// waits for the next settling. The caller holds h.updates.
 func (h *Handler) dropUpdate(ctx context.Context, module string) {
+	delete(h.applyFailed, module)
 	if err := h.deleteUpdate(context.WithoutCancel(ctx), module); err != nil {
 		h.log.ErrorContext(ctx, "modules api: deleting a pending update failed; the next settling deletes it", "module", module, "err", err)
 	}
@@ -162,9 +168,10 @@ func (h *Handler) settleUpdates(ctx context.Context, jobs []Job) {
 }
 
 // settleLocked applies or drops each pending update (docs/supervisor.md,
-// "Update mit Zustimmung"): its job succeeded, or the module runs its
-// version without an unfinished update: the core takes over the
-// manifest. Its job failed, or it is older than updateRetention: the row
+// "Update mit Zustimmung"): its job succeeded, or the supervisor does not
+// know the job and the module runs the version of the row, which is not
+// the one it had before, without an unfinished update: the core takes
+// over the manifest. Its job failed, or it is older than updateRetention: the row
 // goes, the rights stay. Otherwise it waits. jobs nil means it asks the
 // supervisor; without an answer only the age counts. The caller holds
 // h.updates.
@@ -215,7 +222,7 @@ func (h *Handler) settleLocked(ctx context.Context, jobs []Job) {
 			h.dropUpdate(ctx, u.module)
 			continue
 		case job == nil:
-			if s, ok := installed(u.module); ok && s.Version == u.version && s.Update == "" {
+			if s, ok := installed(u.module); ok && s.Version == u.version && u.fromVersion != u.version && s.Update == "" {
 				h.applyUpdate(ctx, u)
 				continue
 			}
@@ -239,7 +246,14 @@ func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
 		err = h.opts.Provisioner.UpdateManifest(ctx, audit.Actor{Type: audit.ActorUser, ID: u.accountID}, m)
 	}
 	if err != nil {
-		h.log.ErrorContext(ctx, "modules api: taking over the manifest of an updated module failed; trying again with the next settling", "module", u.module,
+		// Settling runs with every poll of the jobs: an error that stays
+		// is logged once per row, the retries below that.
+		level := slog.LevelError
+		if h.applyFailed[u.module] == u.sha {
+			level = slog.LevelDebug
+		}
+		h.applyFailed[u.module] = u.sha
+		h.log.Log(ctx, level, "modules api: taking over the manifest of an updated module failed; trying again with the next settling", "module", u.module,
 			"version", u.version, "manifest_sha256", u.sha, "err", err)
 		return
 	}

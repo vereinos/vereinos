@@ -1670,7 +1670,7 @@
       "interrupted": "The supervisor was stopped before it was done. Try again; it continues where it stopped.",
       "failed": "An error occurred on the server. The log of the supervisor has the details.",
       "catalog_differs": "The catalog changed after the module was shown. Nothing was changed. Reload the page and check the new version.",
-      "consent_required": "The new version needs other rights, internet access or another database and so your consent. That is not possible here yet; the installed version stays as it is.",
+      "consent_required": "The new version needs other rights or internet access and so your consent. That is not possible here yet; the installed version stays as it is.",
       "update_unsupported": "The new version needs another database, or it adds or removes its own interface. An update cannot do that; the installed version stays as it is."
     },
     "errors": {

@@ -56,6 +56,9 @@ func TestUpdateConsent(t *testing.T) {
 		code    string
 		// check looks at the files after a succeeded update.
 		check func(t *testing.T, e *updateEnv)
+		// recreated: the network changes its internet access, so the
+		// update takes the module down before it starts the new version.
+		recreated bool
 	}{
 		{name: "permissions with consent", installed: noDatabase, offered: perms, consent: []string{"permissions"}},
 		{name: "permissions without consent", installed: noDatabase, offered: perms, code: CodeConsentRequired},
@@ -69,7 +72,7 @@ func TestUpdateConsent(t *testing.T) {
 		}, consent: []string{"image"}, code: CodeConsentRequired},
 		{name: "egress and permissions in any order", installed: noDatabase, offered: func(t *testing.T, raw []byte) []byte {
 			return replaceIn(t, perms(t, raw), `"egress": true`, `"egress": false`)
-		}, consent: []string{"permissions", "egress"}, check: func(t *testing.T, e *updateEnv) {
+		}, consent: []string{"permissions", "egress"}, recreated: true, check: func(t *testing.T, e *updateEnv) {
 			if !networkInternal(t, e.dir) {
 				t.Fatal("the network of the module still reaches the internet")
 			}
@@ -123,8 +126,22 @@ func TestUpdateConsent(t *testing.T) {
 			if tc.check != nil {
 				tc.check(t, e)
 			}
+			want := []string{"up"}
+			if tc.recreated {
+				want = []string{"down", "up"}
+			}
+			if got := e.d.downUp(); !slices.Equal(got, want) {
+				t.Fatalf("docker %q, want %q", got, want)
+			}
 		})
 	}
+}
+
+// downUp lists the compose down and up calls of d in order.
+func (f *fakeDocker) downUp() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(f.seq), func(s string) bool { return s != "down" && s != "up" })
 }
 
 // Acceptance 2: an update with consent that does not keep running goes
@@ -146,6 +163,42 @@ func TestUpdateConsentRollsBackCompose(t *testing.T) {
 	}
 	if !networkInternal(t, e.dir) || relayTarget(t, e.dir) != "imkerei:3000" {
 		t.Fatal("network or relay not rolled back")
+	}
+	// The network is recreated for the update and again for the rollback,
+	// each time with the compose.json of the old version in place (the
+	// module has a database, so it stays stopped after the rollback).
+	if got := e.d.downUp(); !slices.Equal(got, []string{"down", "up", "down"}) {
+		t.Fatalf("docker %q", got)
+	}
+	e.d.mu.Lock()
+	downs := slices.Clone(e.d.downFiles)
+	e.d.mu.Unlock()
+	for i, f := range downs {
+		if internal, err := composeInternal([]byte(f), "imkerei"); err != nil || !internal {
+			t.Fatalf("down %d with internal %v (%v):\n%s", i, internal, err, f)
+		}
+	}
+	if len(downs) != 2 {
+		t.Fatalf("%d downs", len(downs))
+	}
+}
+
+// A failed down stops the update before anything is written; the module
+// goes back to the old version.
+func TestUpdateConsentNetworkDownFails(t *testing.T) {
+	installed := noDatabase(t)
+	e := newUpdateEnv(t, installed)
+	offered := replaceIn(t, withVersion(installed, newVersion), `"egress": true`, `"egress": false`)
+	e.offer(t, offered, otherDigest)
+	before := moduleFileContents(t, e.dir)
+	e.d.downErr = fmt.Errorf("network in use")
+	err := updateWithConsent(t, e, []string{"egress"})
+	if err == nil || !strings.Contains(err.Error(), "recreating the network of module imkerei failed") {
+		t.Fatalf("err %v", err)
+	}
+	after := moduleFileContents(t, e.dir)
+	if !bytes.Equal(before[composeName], after[composeName]) || !bytes.Equal(before[manifestName], after[manifestName]) {
+		t.Fatalf("not rolled back:\n%s", after[composeName])
 	}
 }
 
@@ -291,5 +344,44 @@ func TestUpdatedComposeEgressAndPort(t *testing.T) {
 	broken := bytes.Replace(old, []byte(`"--to"`), []byte(`"--from"`), 1)
 	if _, err := updatedCompose(broken, oldM, newRef); err == nil {
 		t.Fatal("relay without --to accepted")
+	}
+}
+
+// An update job to the version installed succeeds only as "up to date"
+// with the very module.json installed: the core takes over the manifest
+// of a succeeded job, so the same version must not succeed with another
+// one, consent or not. Neither case pulls or touches Docker.
+func TestUpdateConsentSameVersion(t *testing.T) {
+	perms := func(t *testing.T, raw []byte) []byte { return replaceIn(t, raw, `"core.ai.use"`, `"core.mail.send"`) }
+	for _, tc := range []struct {
+		name    string
+		offered func(t *testing.T, raw []byte) []byte
+		digest  string
+		consent []string
+		code    string
+	}{
+		{name: "same manifest", offered: func(_ *testing.T, raw []byte) []byte { return raw }, digest: testDigest},
+		{name: "permissions with consent", offered: perms, digest: testDigest, consent: []string{"permissions"}, code: CodeNotNewer},
+		{name: "resources only", offered: withMemory, digest: testDigest, code: CodeNotNewer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			installed := noDatabase(t)
+			e := newUpdateEnv(t, installed)
+			e.offer(t, tc.offered(t, installed), tc.digest)
+			before := moduleFileContents(t, e.dir)
+			err := updateWithConsent(t, e, tc.consent)
+			if tc.code == "" && err != nil {
+				t.Fatal(err)
+			}
+			if code := jobCode(context.Background(), err); tc.code != "" && code != tc.code {
+				t.Fatalf("code %q, want %q: %v", code, tc.code, err)
+			}
+			e.assertUnchanged(t, before)
+			e.d.mu.Lock()
+			defer e.d.mu.Unlock()
+			if len(e.d.pulls) != 0 || len(e.d.seq) != 0 {
+				t.Fatalf("pulls %q, docker %q", e.d.pulls, e.d.seq)
+			}
+		})
 	}
 }

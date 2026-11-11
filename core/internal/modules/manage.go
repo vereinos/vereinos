@@ -531,10 +531,15 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 			return startedJob{}, http.StatusConflict, "catalog_differs"
 		}
 		if in.Action == ActionUpdate {
-			// Held until the job ID is stored: no settling in between.
+			from, status, code := h.installedVersion(ctx, in)
+			if code != "" {
+				return startedJob{}, status, code
+			}
+			// Unlocked right after the job ID is stored below: no settling
+			// between the row and its job.
 			h.updates.Lock()
-			defer h.updates.Unlock()
-			if status, code := h.reserveUpdate(ctx, rq, in, raw); code != "" {
+			if status, code := h.reserveUpdate(ctx, rq, in, raw, from); code != "" {
+				h.updates.Unlock()
 				return startedJob{}, status, code
 			}
 		}
@@ -554,13 +559,21 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	if err != nil && in.SignIn != nil {
 		h.abort(ctx, in.Module)
 	}
-	if in.Action == ActionUpdate {
+	switch {
+	case in.Action == ActionUpdate:
 		if err != nil {
 			h.dropUpdate(dctx, in.Module)
 		} else if err := h.setUpdateJob(dctx, in.Module, j.ID); err != nil {
 			// The row stays; the version of the module settles it.
 			h.log.ErrorContext(dctx, "modules api: storing the job of an update failed", "job", j.ID, "module", in.Module, "err", err)
 		}
+		h.updates.Unlock()
+	case err == nil && (in.Action == ActionInstall || in.Action == ActionRemove):
+		// An update of the module before must not overwrite the manifest
+		// of the module installed now with the one agreed to back then.
+		h.updates.Lock()
+		h.dropUpdate(dctx, in.Module)
+		h.updates.Unlock()
 	}
 	switch {
 	case errors.Is(err, ErrBusy):
@@ -602,6 +615,29 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		rekeyed: in.SignIn != nil && !signInFailed, added: time.Now()})
 	h.log.InfoContext(ctx, "modules api: job started", "job", j.ID, "module", in.Module, "all", in.All, "action", in.Action, "purge", in.Purge, "via", rq.via)
 	return startedJob{Job: toJobJSON(j), SignInFailed: signInFailed}, 0, ""
+}
+
+// installedVersion returns the version of the module of the update in,
+// "" if the supervisor does not list it (the job then fails with
+// not_installed). An update to the version already installed answers 409
+// not_newer: the core takes over the manifest of an update whose job it
+// no longer knows by the version the module runs, which must therefore
+// change.
+func (h *Handler) installedVersion(ctx context.Context, in JobRequest) (string, int, string) {
+	mods, err := h.opts.Supervisor.Modules(ctx)
+	if err != nil {
+		_, status, code := h.unavailableJob(ctx, "reading the installed modules", err)
+		return "", status, code
+	}
+	i := slices.IndexFunc(mods, func(s Status) bool { return s.ID == in.Module })
+	if i < 0 {
+		return "", 0, ""
+	}
+	if mods[i].Version == in.Version {
+		h.log.WarnContext(ctx, "modules api: the module already runs the version of the update; the job was not started", "module", in.Module, "version", in.Version)
+		return "", http.StatusConflict, "not_newer"
+	}
+	return mods[i].Version, 0, ""
 }
 
 func (h *Handler) unavailableJob(ctx context.Context, what string, err error) (startedJob, int, string) {

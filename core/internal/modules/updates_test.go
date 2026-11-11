@@ -210,7 +210,7 @@ func TestUpdateConsentStarts(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 	u := rows[0]
-	if u.module != "imkerei" || u.version != "2026.11.0" || u.sha != sha || string(u.manifest) != updatedManifest || u.changes != "permissions,provides" ||
+	if u.module != "imkerei" || u.version != "2026.11.0" || u.fromVersion != "2026.10.0" || u.sha != sha || string(u.manifest) != updatedManifest || u.changes != "permissions,provides" ||
 		u.accountID != "a" || u.jobID != res.Job.ID || !u.createdAt.Equal(e.clock.now()) {
 		t.Fatalf("row %+v", u)
 	}
@@ -219,11 +219,13 @@ func TestUpdateConsentStarts(t *testing.T) {
 	}
 	// An update without consent stores a row too, records no consent.
 	e = newUpdateEnv(t)
-	e.sup.manifests = map[string]string{"imkerei": testManifest}
-	if rec := do(t, e.h, "admin", http.MethodPost, updatePath, installBody); rec.Code != http.StatusAccepted {
+	plain := strings.Replace(testManifest, `"version":"2026.10.0"`, `"version":"2026.11.0"`, 1)
+	e.sup.manifests = map[string]string{"imkerei": plain}
+	body := `{"version":"2026.11.0","manifest_sha256":"` + ManifestSHA256([]byte(plain)) + `"}`
+	if rec := do(t, e.h, "admin", http.MethodPost, updatePath, body); rec.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	if rows := e.rows(t); len(rows) != 1 || rows[0].changes != "" || rows[0].version != "2026.10.0" {
+	if rows := e.rows(t); len(rows) != 1 || rows[0].changes != "" || rows[0].version != "2026.11.0" {
 		t.Fatalf("rows %+v", rows)
 	}
 	for _, en := range e.aud.all() {
@@ -382,5 +384,139 @@ func TestUpdateBusyWhilePending(t *testing.T) {
 	}
 	if rows := e.rows(t); len(rows) != 1 || rows[0].jobID == id || len(e.updates()) != 0 {
 		t.Fatalf("rows %+v, updates %v", rows, e.updates())
+	}
+}
+
+// An update to the version the module already runs is refused before
+// anything is stored: the version it runs settles an unknown job, so an
+// update must change it.
+func TestUpdateSameVersion(t *testing.T) {
+	e := newUpdateEnv(t)
+	e.sup.mods[0].Version = "2026.11.0"
+	rec := do(t, e.h, "admin", http.MethodPost, updatePath, updateBody(`["permissions"]`))
+	if rec.Code != http.StatusConflict || errorCode(t, rec) != "not_newer" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if len(e.sup.started) != 0 || len(e.rows(t)) != 0 {
+		t.Fatalf("jobs %+v, rows %+v", e.sup.started, e.rows(t))
+	}
+	if es := e.aud.all(); len(es) != 1 || es[0].Action != ActionUpdateRequested {
+		t.Fatalf("audit %+v", es)
+	}
+	// Without the list of modules nothing starts either.
+	e = newUpdateEnv(t)
+	e.sup.err = errors.New("socket gone")
+	rec = do(t, e.h, "admin", http.MethodPost, updatePath, updateBody(`["permissions"]`))
+	if rec.Code != http.StatusServiceUnavailable || len(e.sup.started) != 0 || len(e.rows(t)) != 0 {
+		t.Fatalf("%d %s, jobs %+v, rows %+v", rec.Code, rec.Body, e.sup.started, e.rows(t))
+	}
+}
+
+// A job the supervisor no longer knows counts as succeeded only if the
+// module runs the version of the row and ran another before: a failed
+// update, rolled back or never begun, applies nothing.
+func TestSettleUnknownJob(t *testing.T) {
+	sha := ManifestSHA256([]byte(updatedManifest))
+	for _, tc := range []struct {
+		name, from, running, job string
+		applied                  bool
+	}{
+		{"updated", "2026.10.0", "2026.11.0", strings.Repeat("0f", 16), true},
+		{"updated, job ID never stored", "2026.10.0", "2026.11.0", "", true},
+		{"failed and rolled back", "2026.10.0", "2026.10.0", strings.Repeat("0f", 16), false},
+		{"failed, job ID never stored", "2026.10.0", "2026.10.0", "", false},
+		{"same version before", "2026.11.0", "2026.11.0", strings.Repeat("0f", 16), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newUpdateEnv(t)
+			e.sup.mods[0].Version = tc.running
+			u := pendingUpdate{module: "imkerei", version: "2026.11.0", fromVersion: tc.from, sha: sha, manifest: []byte(updatedManifest),
+				changes: "permissions", accountID: "a", jobID: tc.job, createdAt: e.clock.now()}
+			if err := e.h.insertUpdate(context.Background(), u); err != nil {
+				t.Fatal(err)
+			}
+			e.h.SettleUpdates(context.Background())
+			do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+			if applied := len(e.updates()) == 1; applied != tc.applied || (len(e.rows(t)) == 0) != applied {
+				t.Fatalf("updates %v, rows %+v", e.updates(), e.rows(t))
+			}
+		})
+	}
+}
+
+// A failed job the supervisor still knows applies nothing, even when the
+// module runs the version of the row.
+func TestSettleFailedSameVersion(t *testing.T) {
+	e := newUpdateEnv(t)
+	id := e.start(t)
+	e.sup.finish(id, JobFailed, "start_timeout")
+	e.sup.mods[0].Version = "2026.11.0"
+	do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+	if len(e.updates()) != 0 || len(e.rows(t)) != 0 {
+		t.Fatalf("updates %v, rows %+v", e.updates(), e.rows(t))
+	}
+}
+
+// Removing or installing the module drops a row still waiting: the
+// manifest agreed to back then must not overwrite the one of the module
+// installed now.
+func TestInstallRemoveDropUpdate(t *testing.T) {
+	for _, tc := range []struct{ action, body string }{
+		{"remove", `{"purge":false}`},
+		{"install", installBody},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			e := newUpdateEnv(t)
+			e.start(t)
+			e.sup.manifests = map[string]string{"imkerei": testManifest}
+			rec := do(t, e.h, "admin", http.MethodPost, Prefix+"/imkerei/"+tc.action, tc.body)
+			if rec.Code != http.StatusAccepted || len(e.rows(t)) != 0 {
+				t.Fatalf("%d %s, rows %+v", rec.Code, rec.Body, e.rows(t))
+			}
+			// A job the supervisor refuses leaves the row alone.
+			e = newUpdateEnv(t)
+			e.start(t)
+			e.sup.manifests = map[string]string{"imkerei": testManifest}
+			e.sup.startErr = ErrBusy
+			if rec := do(t, e.h, "admin", http.MethodPost, Prefix+"/imkerei/"+tc.action, tc.body); rec.Code != http.StatusConflict || len(e.rows(t)) != 1 {
+				t.Fatalf("%d %s, rows %+v", rec.Code, rec.Body, e.rows(t))
+			}
+		})
+	}
+}
+
+// An UpdateManifest that keeps failing is logged as an error once per
+// row, not with every poll of the jobs.
+func TestSettleLogsFailureOnce(t *testing.T) {
+	e := newUpdateEnv(t)
+	logger, logs := newLogger()
+	e.h.log = logger
+	id := e.start(t)
+	e.sup.finish(id, JobSucceeded, "")
+	e.prov.updateErr = errors.New("counter taken")
+	for range 3 {
+		do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+	}
+	const msg = "taking over the manifest of an updated module failed"
+	if n := strings.Count(logs.String(), msg); n != 1 || !strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("logged %d times:\n%s", n, logs)
+	}
+	if len(e.updates()) != 3 || len(e.rows(t)) != 1 {
+		t.Fatalf("updates %v, rows %+v", e.updates(), e.rows(t))
+	}
+	// Once the row is gone, a new update that fails is logged again.
+	e.prov.mu.Lock()
+	e.prov.updateErr = nil
+	e.prov.mu.Unlock()
+	do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+	e.sup.mods[0].Version = "2026.10.0"
+	id = e.start(t)
+	e.sup.finish(id, JobSucceeded, "")
+	e.prov.mu.Lock()
+	e.prov.updateErr = errors.New("counter taken")
+	e.prov.mu.Unlock()
+	do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+	if n := strings.Count(logs.String(), msg); n != 2 {
+		t.Fatalf("logged %d times:\n%s", n, logs)
 	}
 }

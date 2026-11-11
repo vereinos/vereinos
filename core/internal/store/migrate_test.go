@@ -1288,20 +1288,24 @@ func TestMigration0038ModuleUpdateConsents(t *testing.T) {
 		t.Fatalf("migrate from 0037: %v", err)
 	}
 	sha := strings.Repeat("ab", 32)
-	insert := `INSERT INTO module_update_consents (module_id, version, manifest_sha256, manifest, changes, account_id, job_id, created_at)
-		VALUES (?, '2026.11.0', ?, ?, 'permissions', 'acc', ?, '2026-11-11T09:00:00Z')`
-	if _, err := db.Exec(insert, "imkerei", sha, []byte(`{"id":"imkerei"}`), ""); err != nil {
+	insert := `INSERT INTO module_update_consents (module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at)
+		VALUES (?, '2026.11.0', ?, ?, ?, 'permissions', 'acc', ?, '2026-11-11T09:00:00Z')`
+	if _, err := db.Exec(insert, "imkerei", "2026.10.0", sha, []byte(`{"id":"imkerei"}`), ""); err != nil {
 		t.Fatalf("valid row: %v", err)
+	}
+	if _, err := db.Exec(insert, "kasse", "", sha, []byte(`{"id":"kasse"}`), ""); err != nil {
+		t.Fatalf("row without installed version: %v", err)
 	}
 	if _, err := db.Exec(`UPDATE module_update_consents SET job_id = ? WHERE module_id = 'imkerei'`, strings.Repeat("0f", 16)); err != nil {
 		t.Fatalf("job ID: %v", err)
 	}
 	for name, args := range map[string][]any{
-		"same module": {"imkerei", sha, []byte("{}"), ""},
-		"short hash":  {"kasse", "abc", []byte("{}"), ""},
-		"upper hash":  {"kasse", strings.ToUpper(sha), []byte("{}"), ""},
-		"no manifest": {"kasse", sha, []byte{}, ""},
-		"bad job ID":  {"kasse", sha, []byte("{}"), "job"},
+		"same module":      {"imkerei", "2026.10.0", sha, []byte("{}"), ""},
+		"short hash":       {"verein", "2026.10.0", "abc", []byte("{}"), ""},
+		"upper hash":       {"verein", "2026.10.0", strings.ToUpper(sha), []byte("{}"), ""},
+		"no manifest":      {"verein", "2026.10.0", sha, []byte{}, ""},
+		"bad job ID":       {"verein", "2026.10.0", sha, []byte("{}"), "job"},
+		"bad from version": {"verein", "1.0", sha, []byte("{}"), ""},
 	} {
 		if _, err := db.Exec(insert, args...); err == nil {
 			t.Errorf("%s accepted", name)

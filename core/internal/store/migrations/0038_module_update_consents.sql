@@ -12,6 +12,10 @@ CREATE TABLE module_update_consents (
 	-- module.update_requested.
 	version         TEXT NOT NULL CHECK (length(version) BETWEEN 5 AND 32),
 	manifest_sha256 TEXT NOT NULL CHECK (length(manifest_sha256) = 64 AND manifest_sha256 NOT GLOB '*[^0-9a-f]*'),
+	-- The version installed when the core started the update ('' if the
+	-- supervisor did not list the module): an unknown job counts as
+	-- succeeded only if the module runs version now and this is another.
+	from_version    TEXT NOT NULL CHECK (from_version = '' OR length(from_version) BETWEEN 5 AND 32),
 	-- The manifest bytes the core checked against manifest_sha256; only
 	-- these are applied.
 	manifest        BLOB NOT NULL CHECK (length(manifest) BETWEEN 1 AND 65536),

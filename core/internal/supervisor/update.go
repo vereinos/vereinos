@@ -242,7 +242,10 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
 	}
 	// Before "up to date": the core applies the manifest of a succeeded
-	// job, so even the same version must not bring rights nobody agreed to.
+	// job, so the same version must not succeed with another manifest.
+	if c == 0 && !bytes.Equal(oldRaw, entry.raw) {
+		return withCode(CodeNotNewer, usagef("module %s %s is installed with another module.json than the catalog has for the same version; an update needs a new version, nothing was changed", id, st.Version))
+	}
 	if err := checkChanges(old, nm, st.Version, o.consent); err != nil {
 		return err
 	}
@@ -317,7 +320,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		log.Warn("the mark of the stopped module stays", "module", id, "err", err)
 	}
 
-	if err := applyUpdate(ctx, env, dir, st, nm, entry.raw, newCompose); err != nil {
+	if err := applyUpdate(ctx, env, dir, st, nm, entry.raw, oldCompose, newCompose); err != nil {
 		log.Error("update failed; rolling back", "module", id, "from", st.Version, "to", nm.Version, "err", err)
 		// Even after SIGTERM: the module must not stay half updated.
 		rerr := rollbackUpdate(context.WithoutCancel(ctx), env, log, dir, &mk)
@@ -517,9 +520,12 @@ func keepPrevious(dir, id string) error {
 
 // applyUpdate writes the files of the new version nm, starts it and waits
 // like install; then it must keep running for SettleTime without a
-// restart.
-func applyUpdate(ctx context.Context, env Env, dir string, st *State, nm *manifest.Manifest, raw, compose []byte) error {
+// restart. oldCompose is the Compose file of the installed version.
+func applyUpdate(ctx context.Context, env Env, dir string, st *State, nm *manifest.Manifest, raw, oldCompose, compose []byte) error {
 	id := st.ID
+	if err := recreateNetworkIfChanged(ctx, env, dir, id, oldCompose, compose); err != nil {
+		return err
+	}
 	if err := writeFileAtomic(manifestPath(dir, id), raw); err != nil {
 		return err
 	}
@@ -540,6 +546,41 @@ func applyUpdate(ctx context.Context, env Env, dir string, st *State, nm *manife
 		return err
 	}
 	return checkSettled(ctx, env, project, file, id)
+}
+
+// recreateNetworkIfChanged removes the containers and the network of
+// module id in dir (compose down with its compose.json, which names the
+// same network before and after) when the internet access of the network
+// differs between the Compose files before and after, or before cannot
+// be read. Compose versions differ in whether up recreates a network
+// whose internal flag changed; an older one would keep the network, and
+// a module that lost egress would still reach the internet. Volumes stay.
+func recreateNetworkIfChanged(ctx context.Context, env Env, dir, id string, before, after []byte) error {
+	now, err := composeInternal(after, id)
+	if err != nil {
+		return err
+	}
+	if was, err := composeInternal(before, id); err == nil && was == now {
+		return nil
+	}
+	if err := env.Docker.ComposeDown(ctx, Project(id), composePath(dir, id)); err != nil {
+		return fmt.Errorf("recreating the network of module %s failed: %w", id, err)
+	}
+	return nil
+}
+
+// composeInternal reports whether the network of module id in the
+// Compose file raw has no internet access.
+func composeInternal(raw []byte, id string) (bool, error) {
+	var f composeFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return false, fmt.Errorf("module %s: its compose.json cannot be read: %w", id, err)
+	}
+	net, ok := f.Networks[Network(id)]
+	if !ok {
+		return false, fmt.Errorf("module %s: its compose.json has no network of the module", id)
+	}
+	return net.Internal, nil
 }
 
 // checkSettled watches the running container of module id for
@@ -602,6 +643,8 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 	if err := env.Docker.ComposeStop(ctx, project, file); err != nil {
 		return fmt.Errorf("roll back module %s: stopping it failed, nothing was restored; once Docker works, %s: %w", id, retry, err)
 	}
+	// nil if unreadable: then the network is recreated below.
+	updated, _ := os.ReadFile(file)
 	for _, name := range previousFiles {
 		data, err := os.ReadFile(filepath.Join(previousDir(dir, id), name))
 		if err == nil {
@@ -610,6 +653,13 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 		if err != nil {
 			return fmt.Errorf("roll back module %s: putting back %s of version %s failed; %s: %w", id, name, mk.From, retry, err)
 		}
+	}
+	previous, err := os.ReadFile(file)
+	if err == nil {
+		err = recreateNetworkIfChanged(ctx, env, dir, id, updated, previous)
+	}
+	if err != nil {
+		return fmt.Errorf("roll back module %s: the files of version %s are back, but its network was not recreated; %s: %w", id, mk.From, retry, err)
 	}
 	st, err := readState(moduleDir(dir, id))
 	if err == nil && st == nil {

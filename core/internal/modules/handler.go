@@ -136,6 +136,11 @@ type Handler struct {
 	// updates serializes the settling of updates with the start of one,
 	// so a row is never settled between its insert and its job ID.
 	updates sync.Mutex
+	// applyFailed holds, per module, the manifest_sha256 of the pending
+	// update whose manifest could not be taken over and was logged as an
+	// error: settling every poll of the jobs logs it only once. Guarded
+	// by updates.
+	applyFailed map[string]string
 }
 
 // NewHandler serves GET Prefix and GET BackupsPath for access.SystemRead
@@ -160,7 +165,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	if opts.URLs == nil {
 		opts.URLs = func() map[string]string { return nil }
 	}
-	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
+	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux(), applyFailed: map[string]string{}}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("GET "+BackupsPath, h.backups)
 	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))

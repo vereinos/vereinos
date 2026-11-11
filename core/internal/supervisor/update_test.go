@@ -344,6 +344,7 @@ func TestUpdateRefused(t *testing.T) {
 		{name: "up to date", offered: func(t *testing.T, raw []byte) []byte { return raw }, digest: testDigest, code: 0, want: "Module imkerei 2026.10.0 is up to date."},
 		{name: "older version", offered: func(t *testing.T, raw []byte) []byte { return withVersion(raw, "2026.9.3") }, digest: otherDigest, code: 2, want: "never goes back"},
 		{name: "same version, other digest", offered: func(t *testing.T, raw []byte) []byte { return raw }, digest: otherDigest, code: 2, want: "needs a new version"},
+		{name: "same version and digest, other manifest", offered: func(t *testing.T, raw []byte) []byte { return withMemory(t, raw) }, digest: testDigest, code: 2, want: "another module.json than the catalog has for the same version"},
 		{name: "not pinned", offered: newer, code: 2, want: "no image.json"},
 		{name: "permissions", offered: replace(`"core.ai.use"`, `"core.mail.send"`), digest: otherDigest, code: 2, want: "changes permissions compared to 2026.10.0. Such an update needs the consent of the administration"},
 		{name: "more permissions", offered: replace(`"core.ai.use"`, `"core.ai.use", "core.mail.send"`), digest: otherDigest, code: 2, want: "changes permissions"},
