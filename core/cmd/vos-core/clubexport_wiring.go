@@ -17,8 +17,8 @@ import (
 // newClubExport builds the export of members, roles, role assignments,
 // club events and the kinds of data of the modules (docs/export.md).
 // It keeps no state besides the store, so the API, the desk and the purge
-// each build their own. The desk is built before the calendar and needs
-// none.
+// each build their own. Without a calendar (tests) the club events are
+// left out.
 func newClubExport(c *core) (*clubexport.Service, error) {
 	opts := clubexport.Options{Store: c.st, Members: c.members, Roles: c.roles, Audit: c.audit, Logger: slog.Default(),
 		Modules: func(ctx context.Context) ([]clubexport.Module, error) { return clubExportModules(ctx, c.st) },

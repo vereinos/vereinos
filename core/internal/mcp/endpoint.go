@@ -207,7 +207,7 @@ func (s *Service) refuseHidden(c *caller) sdk.Middleware {
 				return next(ctx, method, req)
 			}
 			module := ""
-			if !slices.ContainsFunc(catalog, func(t tool) bool { return t.name == p.Name }) {
+			if !slices.ContainsFunc(s.coreTools(), func(t tool) bool { return t.name == p.Name }) {
 				mt, known, err := s.activeModuleTool(ctx, p.Name)
 				if err != nil {
 					s.logger.ErrorContext(ctx, "mcp: tool: modules", "err", err)

@@ -14,7 +14,7 @@ export const REQUEST_PARAM = 'anfrage';
 export const RIGHT_MCP_USE = 'core.mcp.use';
 
 /** The tools of the core; each has a text under mcp.tools.<name>. */
-export const MCP_TOOLS = ['club_info', 'whoami', 'member_statistics'] as const;
+export const MCP_TOOLS = ['club_info', 'whoami', 'member_statistics', 'my_events', 'my_unread'] as const;
 
 /** Texts of a module by language from its manifest. */
 export type ModuleTexts = { de?: string; en?: string };
@@ -42,6 +42,8 @@ export interface ConnectRequest {
   redirectUri: string;
   /** Known tools the account may use now, in the order of MCP_TOOLS. */
   tools: string[];
+  /** Those of tools whose result may hold personal data. */
+  personalTools: string[];
   /** Tools of active modules, grouped by module. */
   moduleTools: ModuleToolGroup[];
   /** False without core.mcp.use: no buttons, an explanation instead. */
@@ -118,11 +120,14 @@ function toRequest(body: unknown): ConnectRequest {
     throw new ApiError(200, 'invalid_response');
   }
   const tools = body.tools as string[];
+  // An older core sends no personal_tools.
+  const personal = Array.isArray(body.personal_tools) ? body.personal_tools.filter(isString) : [];
   const moduleTools = Array.isArray(body.module_tools) ? body.module_tools.map(toModuleTool).filter((m): m is ModuleTool => m !== undefined) : [];
   return {
     client: { id: client.id, name: client.name, host: client.host },
     redirectUri: body.redirect_uri,
     tools: MCP_TOOLS.filter((name) => tools.includes(name)),
+    personalTools: MCP_TOOLS.filter((name) => tools.includes(name) && personal.includes(name)),
     moduleTools: groupByModule(moduleTools),
     allowed: body.allowed,
   };

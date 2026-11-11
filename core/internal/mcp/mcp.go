@@ -160,6 +160,10 @@ type Options struct {
 	Modules  func(ctx context.Context) ([]Module, error)
 	Caller   Caller
 	Subjects Subjects
+	// Calendar serves the tool my_events, Unread the tool my_unread; nil
+	// leaves the tool out.
+	Calendar Calendar
+	Unread   Unread
 }
 
 // Service is the gateway. It is safe for concurrent use.

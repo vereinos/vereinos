@@ -5,9 +5,12 @@ import (
 	"errors"
 
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/club"
+	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/mcp"
+	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/server"
@@ -15,9 +18,10 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
 
-// newMCP builds the MCP gateway (docs/mcp.md) on the services of c.
+// newMCP builds the MCP gateway (docs/mcp.md) on the services of c; a
+// service c lacks leaves its tool out.
 func newMCP(c *core) (*mcp.Service, error) {
-	return mcp.New(c.st, c.audit, mcp.Options{
+	opts := mcp.Options{
 		PublicURL: c.publicURL,
 		Sessions:  c.auth,
 		Accounts:  mcpAccounts{c.auth},
@@ -28,7 +32,14 @@ func newMCP(c *core) (*mcp.Service, error) {
 		Modules:   func(ctx context.Context) ([]mcp.Module, error) { return mcpModules(ctx, c.st) },
 		Caller:    c.moduleCalls,
 		Subjects:  c.oidc,
-	})
+	}
+	if c.calendar != nil {
+		opts.Calendar = c.calendar
+	}
+	if c.notify != nil && c.inbox != nil {
+		opts.Unread = mcpUnread{c.notify, c.inbox}
+	}
+	return mcp.New(c.st, c.audit, opts)
 }
 
 // mcpModules are the registered modules with provides.tools in their
@@ -98,6 +109,26 @@ func (m mcpAccounts) Account(ctx context.Context, id string) (mcp.Account, error
 	}
 	return mcp.Account{Name: acc.DisplayName, Active: !acc.Disabled()}, nil
 }
+
+// mcpUnread counts the unread notifications and unopened documents of an
+// account for the tool my_unread.
+type mcpUnread struct {
+	n *notify.Service
+	i *inbox.Service
+}
+
+var _ mcp.Unread = mcpUnread{}
+
+func (m mcpUnread) UnreadNotifications(ctx context.Context, accountID string) (int, error) {
+	return m.n.UnreadCount(ctx, accountID)
+}
+
+func (m mcpUnread) UnopenedDocuments(ctx context.Context, accountID string) (int, error) {
+	return m.i.UnopenedCount(ctx, accountID)
+}
+
+// The calendar tells the gateway the events of an account.
+var _ mcp.Calendar = (*calendar.Service)(nil)
 
 // The roles service tells the gateway the rights of an account.
 var _ mcp.Rights = (*roles.Service)(nil)

@@ -29,6 +29,22 @@ function openDialog(): HTMLDialogElement {
 describe('consent page', () => {
   beforeEach(() => vi.mocked(goTo).mockClear());
 
+  it('marks the tools of the core that give personal data', async () => {
+    const withEvents = { ...REQUEST, tools: ['club_info', 'my_events', 'my_unread'], personal_tools: ['my_events'] };
+    stubApi({ rights: rightsOnly('core.mcp.use'), routes: { 'GET /api/v1/mcp/requests/abc': () => jsonResponse(withEvents) } });
+    const { container } = await renderApp({ path: PATH });
+    await flush();
+    const tools = [...container.querySelectorAll('#connect-tools ~ ul li')].map((li) => ({
+      text: li.firstChild?.textContent,
+      personal: li.querySelector('[data-personal]')?.textContent ?? null,
+    }));
+    expect(tools).toEqual([
+      { text: 'Name des Vereins und Version von VereinOS', personal: null },
+      { text: 'Deine Termine aus dem Kalender (Titel, Ort, Zeit), höchstens 31 Tage auf einmal', personal: 'Gibt personenbezogene Daten an die Anwendung weiter.' },
+      { text: 'Anzahl deiner ungelesenen Benachrichtigungen und ungeöffneten Dokumente – nur Zahlen', personal: null },
+    ]);
+  });
+
   it('shows client, host, tools and the notice, and allows', async () => {
     const fetchMock = stubApi({
       rights: rightsOnly('core.mcp.use'),
