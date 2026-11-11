@@ -104,7 +104,7 @@ func (h *Handler) manage(fresh bool, next func(http.ResponseWriter, *http.Reques
 		switch {
 		case err == nil:
 		case errors.Is(err, access.ErrForbidden):
-			writeError(w, http.StatusForbidden, "forbidden")
+			access.WriteForbidden(w, err)
 			return
 		case errors.Is(err, access.ErrUnauthenticated):
 			writeError(w, http.StatusUnauthorized, "unauthenticated")

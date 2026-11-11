@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -71,6 +72,15 @@ func TestAuthorizer(t *testing.T) {
 			p, err := auth.Authorize(req, tt.right)
 			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			// The error names exactly the checked right, and only after login.
+			var fe *access.ForbiddenError
+			isFE := errors.As(err, &fe)
+			if isFE != (tt.wantErr == access.ErrForbidden) {
+				t.Fatalf("err = %#v, *access.ForbiddenError expected: %v", err, tt.wantErr == access.ErrForbidden)
+			}
+			if isFE && (!slices.Equal(fe.Rights, []access.Right{tt.right}) || fe.Any) {
+				t.Fatalf("missing = %+v, want [%s]", fe, tt.right)
 			}
 			want := access.Principal{}
 			if tt.wantErr == nil {

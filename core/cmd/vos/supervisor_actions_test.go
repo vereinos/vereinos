@@ -104,8 +104,8 @@ func TestSupervisorActions(t *testing.T) {
 			"POST /api/v1/modules/imkerei/stop": reply(http.StatusForbidden, map[string]string{"error": "reauth_required"}),
 		}, 1, "", "work only in the web terminal", nil},
 		{"without the right", []string{"stop", "imkerei"}, "POST /api/v1/modules/imkerei/stop", map[string]http.HandlerFunc{
-			"POST /api/v1/modules/imkerei/stop": reply(http.StatusForbidden, map[string]string{"error": "forbidden"}),
-		}, 1, "", "core.modules.manage", nil},
+			"POST /api/v1/modules/imkerei/stop": reply(http.StatusForbidden, map[string]any{"error": "forbidden", "rights": []string{"core.modules.manage"}}),
+		}, 1, "", "not allowed: this needs the right core.modules.manage; ask an administrator", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

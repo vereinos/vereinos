@@ -78,7 +78,7 @@ Beispiele für die anderen Arten:
 | `400` | `{"error":"invalid","fields":{"tile.type":"unknown"}}` | ungültige Felder: `to` (`required`), `to.subject` (`required`, `invalid`), `tile` (`required`, `too_large`: über 8 KiB gespeicherte Daten), `ttl`, `tile.type` (`required`, `invalid`, `unknown`: nicht angemeldet), `tile.title` (`required`, `invalid`), `tile.count`, `tile.rows`, `tile.rows.<n>.title`, `tile.rows.<n>.url`, `tile.at`, `tile.url` |
 | `400` | `{"error":"invalid_body"}` | kein JSON, unbekanntes Feld oder mehr als ein JSON-Wert |
 | `401` | `{"error":"invalid_client"}` | unbekannter Client, falsches Secret oder keine Basic-Anmeldung; mit `WWW-Authenticate: Basic` |
-| `403` | `{"error":"forbidden"}` | das gespeicherte Manifest hat `core.tiles.write` nicht |
+| `403` | `{"error":"forbidden","rights":["core.tiles.write"]}` | das gespeicherte Manifest hat `core.tiles.write` nicht |
 | `413` | `{"error":"too_large"}` | Body über 16 KiB |
 | `415` | `{"error":"unsupported_media_type"}` | kein `Content-Type: application/json` |
 

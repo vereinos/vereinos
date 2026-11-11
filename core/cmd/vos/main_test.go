@@ -404,6 +404,46 @@ func TestRolesAssignReauth(t *testing.T) {
 	}
 }
 
+// A 403 forbidden names the missing rights; describe turns them into one
+// message for every command. Without rights the general message stays.
+func TestForbiddenNamesRights(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"one right", `{"error":"forbidden","rights":["core.roles.read"]}`,
+			"vos: not allowed: this needs the right core.roles.read; ask an administrator\n"},
+		{"one of two", `{"error":"forbidden","rights":["core.modules.manage","core.system.read"],"any":true}`,
+			"vos: not allowed: this needs one of the rights core.modules.manage or core.system.read; ask an administrator\n"},
+		{"both", `{"error":"forbidden","rights":["core.roles.read","core.system.read"]}`,
+			"vos: not allowed: this needs the rights core.roles.read and core.system.read; ask an administrator\n"},
+		{"three", `{"error":"forbidden","rights":["a.b.c","d.e.f","g.h.i"]}`,
+			"vos: not allowed: this needs the rights a.b.c, d.e.f and g.h.i; ask an administrator\n"},
+		{"any with one right", `{"error":"forbidden","rights":["core.roles.read"],"any":true}`,
+			"vos: not allowed: this needs the right core.roles.read; ask an administrator\n"},
+		{"without rights", `{"error":"forbidden"}`,
+			"vos: not allowed: your roles do not permit this; ask an administrator for the right\n"},
+		{"empty rights", `{"error":"forbidden","rights":[]}`,
+			"vos: not allowed: your roles do not permit this; ask an administrator for the right\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configDir(t)
+			f := newFakeCore(t, map[string]http.HandlerFunc{
+				"GET /api/v1/roles": func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = w.Write([]byte(tc.body))
+				},
+			})
+			r := runCLI(t, signIn(t, f), "", "roles", "list")
+			if r.code != 1 || r.stdout != "" || r.stderr != tc.want {
+				t.Fatalf("got %+v, want exit 1 with %q", r, tc.want)
+			}
+		})
+	}
+}
+
 func TestUnassignAndErrors(t *testing.T) {
 	configDir(t)
 	f := newFakeCore(t, map[string]http.HandlerFunc{
@@ -420,6 +460,7 @@ func TestUnassignAndErrors(t *testing.T) {
 		// The core asks no confirmation for members; vos must not try one.
 		"POST /api/v1/members/m-1/leave": reply(http.StatusForbidden, map[string]string{"error": "reauth_required"}),
 		"POST /api/v1/members/m-2/leave": reply(http.StatusForbidden, map[string]string{"error": "forbidden"}),
+		"POST /api/v1/members/m-3/leave": reply(http.StatusForbidden, map[string]any{"error": "forbidden", "rights": []string{"core.members.write"}}),
 		"PUT /api/v1/roles/kasse/principals/acc-2": func(w http.ResponseWriter, _ *http.Request) {
 			writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"principal": "member_leaving"}})
 		},
@@ -436,7 +477,8 @@ func TestUnassignAndErrors(t *testing.T) {
 		{[]string{"roles", "rights"}, 1, "try again in 42 seconds"},
 		{[]string{"roles", "list"}, 1, "not allowed: your roles do not permit this; ask an administrator"},
 		{[]string{"members", "leave", "m-1", "--on", "2026-10-01"}, 1, "needs a fresh confirmation"},
-		{[]string{"members", "leave", "m-2", "--on", "2026-10-01"}, 1, "vos: not allowed: you may be missing the right to edit members, or this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving\n"},
+		{[]string{"members", "leave", "m-2", "--on", "2026-10-01"}, 1, "vos: not allowed: this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving\n"},
+		{[]string{"members", "leave", "m-3", "--on", "2026-10-01"}, 1, "vos: not allowed: this needs the right core.members.write; ask an administrator\n"},
 		{[]string{"roles", "assign", "kasse", "acc-2"}, 1, "vos: not assigned: this person has a leaving date; their account gets no new role, because its roles end on that day\n"},
 		{[]string{"roles", "assign", "kasse"}, 2, "want 2 argument(s)"},
 		{[]string{"roles", "create", "x"}, 2, "unknown command"},
@@ -624,6 +666,7 @@ func TestMembersErase(t *testing.T) {
 		},
 		"POST /api/v1/members/m-2/erase": reply(http.StatusConflict, map[string]string{"error": "self"}),
 		"POST /api/v1/members/m-3/erase": reply(http.StatusForbidden, map[string]string{"error": "forbidden"}),
+		"POST /api/v1/members/m-4/erase": reply(http.StatusForbidden, map[string]any{"error": "forbidden", "rights": []string{"core.privacy.manage"}}),
 	})
 	env := signIn(t, f)
 
@@ -649,8 +692,11 @@ func TestMembersErase(t *testing.T) {
 	if r := runCLI(t, env, "", "members", "erase", "m-2", "--yes"); r.code != 1 || !strings.Contains(r.stderr, "your own member") {
 		t.Fatalf("own member = %+v", r)
 	}
-	if r := runCLI(t, env, "", "members", "erase", "m-3", "--yes"); r.code != 1 || !strings.Contains(r.stderr, "data protection requests") {
+	if r := runCLI(t, env, "", "members", "erase", "m-3", "--yes"); r.code != 1 || !strings.Contains(r.stderr, "roles you may not withdraw") {
 		t.Fatalf("forbidden = %+v", r)
+	}
+	if r := runCLI(t, env, "", "members", "erase", "m-4", "--yes"); r.code != 1 || r.stderr != "vos: not allowed: this needs the right core.privacy.manage; ask an administrator\n" {
+		t.Fatalf("forbidden with right = %+v", r)
 	}
 	if r := runCLI(t, env, "", "members", "erase", "--yes"); r.code != 2 {
 		t.Fatalf("without id = %+v", r)

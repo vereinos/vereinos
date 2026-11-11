@@ -426,7 +426,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, err)
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", nil)
 	case errors.Is(err, ErrNoMember):

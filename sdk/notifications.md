@@ -62,7 +62,7 @@ Das Modul sendet immer unter seiner eigenen ID: die Quelle kommt aus der Anmeldu
 | `400` | `{"error":"invalid_body"}` | kein JSON, unbekanntes Feld oder mehr als ein JSON-Wert |
 | `400` | `{"error":"too_many_recipients"}` | die Rolle hat mehr als 2 000 Konten, die das Modul sehen dürfen; nichts gespeichert |
 | `401` | `{"error":"invalid_client"}` | unbekannter Client, falsches Secret oder keine Basic-Anmeldung; mit `WWW-Authenticate: Basic` |
-| `403` | `{"error":"forbidden"}` | das gespeicherte Manifest hat `core.notifications.send` nicht |
+| `403` | `{"error":"forbidden","rights":["core.notifications.send"]}` | das gespeicherte Manifest hat `core.notifications.send` nicht |
 | `413` | `{"error":"too_large"}` | Body über 16 KiB |
 | `415` | `{"error":"unsupported_media_type"}` | kein `Content-Type: application/json` |
 

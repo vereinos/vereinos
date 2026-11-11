@@ -406,7 +406,7 @@ func (m *Manager) principal(w http.ResponseWriter, r *http.Request) (auth.Sessio
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 		return auth.Session{}, access.Principal{}, false
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden")
+		access.WriteForbidden(w, err)
 		return auth.Session{}, access.Principal{}, false
 	case err != nil:
 		m.log.ErrorContext(r.Context(), "terminal: authorization failed", "err", err)

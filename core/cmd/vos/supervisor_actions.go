@@ -247,8 +247,6 @@ func actionAPIError(err error, a actionTarget) error {
 	case isAPIError(err, http.StatusForbidden, "reauth_required"), isAPIError(err, http.StatusNotFound, "not_found"),
 		isAPIError(err, http.StatusServiceUnavailable, "terminal_unavailable"):
 		return errors.New("start, stop and backup create work only in the web terminal, with a confirmation in the browser next to it")
-	case isAPIError(err, http.StatusForbidden, "forbidden"):
-		return errors.New("not allowed: this needs the right core.modules.manage; ask an administrator")
 	}
 	return supervisorAPIError(err)
 }

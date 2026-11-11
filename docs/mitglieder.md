@@ -126,7 +126,8 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | 400 | `{"error":"invalid","fields":{"<feld>":"<code>"}}` | Eingabe ungültig, Codes siehe unten |
 | 400 | `{"error":"invalid_body"}` | kein gültiges JSON-Objekt, unbekanntes Feld oder falscher Typ |
 | 401 | `{"error":"unauthenticated"}` | nicht angemeldet |
-| 403 | `{"error":"forbidden"}` | angemeldet, aber ohne das nötige Recht; beim Austritt und beim Löschen auf Antrag auch, wenn das Konto des Mitglieds Rollen hat, die man nicht entziehen darf |
+| 403 | `{"error":"forbidden","rights":[…]}` | angemeldet, aber ohne das nötige Recht; `rights` nennt es ([Antwort bei fehlendem Recht](rollen.md#antwort-bei-fehlendem-recht)) |
+| 403 | `{"error":"forbidden"}` | beim Austritt und beim Löschen auf Antrag: Das Konto des Mitglieds hat Rollen, die man nicht entziehen darf (ohne `rights`) |
 | 403 | `{"error":"reauth_required"}` | Löschen auf Antrag: die Sitzung ist nicht frisch bestätigt |
 | 404 | `{"error":"not_found"}` | kein Mitglied mit dieser `id` |
 | 409 | `{"error":"member_left"}` | Austritt zurücknehmen: der Austrittstag ist erreicht, der Austritt ist wirksam |

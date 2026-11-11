@@ -51,6 +51,10 @@ func TestModuleEndpointAccess(t *testing.T) {
 			if r.status != tc.status || r.body["error"] != tc.code || r.header.Get("Cache-Control") != "no-store" {
 				t.Fatalf("%d %s", r.status, r.raw)
 			}
+			// A 403 names the permission from the module's manifest, nothing else.
+			if tc.status == 403 && strings.TrimSpace(r.raw) != `{"error":"forbidden","rights":["core.counters.write"]}` {
+				t.Fatalf("403 body %s", r.raw)
+			}
 			if tc.status == 401 && r.header.Get("WWW-Authenticate") != `Basic realm="vereinos"` {
 				t.Fatal("401 without WWW-Authenticate")
 			}

@@ -349,9 +349,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	case errors.Is(err, access.ErrForbidden):
-		// Also the leave guard of an import: the same code as a missing
-		// right, so nobody learns that a member's account holds roles.
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		// Also the leave guard of an import, with the bare ErrForbidden: no
+		// right named, so nobody learns that a member's account holds roles.
+		access.WriteForbidden(w, err)
 	case errors.Is(err, errUnsupportedMediaType):
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", nil)
 	case errors.Is(err, errInvalidBody):

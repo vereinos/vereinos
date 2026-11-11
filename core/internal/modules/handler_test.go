@@ -228,7 +228,7 @@ func TestHandlerRights(t *testing.T) {
 		code   string
 	}{
 		{"", http.StatusUnauthorized, `"unauthenticated"`},
-		{"member", http.StatusForbidden, `"forbidden"`},
+		{"member", http.StatusForbidden, `{"error":"forbidden","rights":["core.modules.manage","core.system.read"],"any":true}`},
 		{"broken", http.StatusInternalServerError, `"internal"`},
 	} {
 		rec, _ := get(t, h, tc.who)

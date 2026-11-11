@@ -185,7 +185,7 @@ func (c *cli) importMembers(args []string) error {
 		Skipped int `json:"skipped"`
 	}
 	if err := c.withReauth(cl, func() error { return cl.upload(c.ctx, importPath, fields, upload, &res) }); err != nil {
-		if isAPIError(err, http.StatusForbidden, "forbidden") {
+		if isBareForbidden(err) {
 			return errImportLeaveForbidden
 		}
 		return importError(err)
@@ -194,9 +194,9 @@ func (c *cli) importMembers(args []string) error {
 	return nil
 }
 
-// errImportLeaveForbidden explains a 403 of the import, which the preview
-// with the same right passed: a leaving date in the file is for a member
-// whose account holds roles the actor may not withdraw (errLeaveForbidden).
+// errImportLeaveForbidden explains a 403 of the import that names no
+// right: a leaving date in the file is for a member whose account holds
+// roles the actor may not withdraw (errLeaveForbidden).
 var errImportLeaveForbidden = errors.New("not allowed: a leaving date in the file is for a member whose account holds roles you may not withdraw (such as administration); nothing was imported, ask an administrator to record that leaving")
 
 // readImportFile reads at most one byte more than the core takes, so a
