@@ -2,7 +2,7 @@
 
 Der Kern ist ein **MCP-Server** ([Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28)). Eine KI-Anwendung (Claude, ChatGPT, eine IDE) verbindet sich per OAuth mit dem Konto einer Person, die Person stimmt einmal zu, und die Anwendung kann danach **lesende Werkzeuge** des Kerns und der aktiven Module aufrufen – mit den Rechten des Kontos, nie mit mehr. Jeder Aufruf wird live gegen die Rechte geprüft, landet im Prüfprotokoll und lässt sich jederzeit widerrufen.
 
-Stand: Teil 29c – Kern-Werkzeuge (29a, eigene Termine und Ungelesenes mit 29c), lesende Werkzeuge der Module (`provides.tools`, 29b) und die ersten Werkzeuge der Imkerei (29b-ii).
+Stand: Teil 29c – Kern-Werkzeuge (29a, eigene Termine und Ungelesenes mit 29c), lesende Werkzeuge der Module (`provides.tools`, 29b) und die Werkzeuge der Imkerei (29b-ii, `hive_summary`).
 
 ## Einrichtung im Client
 
@@ -54,6 +54,7 @@ Ein Modul meldet lesende Werkzeuge im Manifest unter `provides.tools` an (1–10
 | --- | --- | --- |
 | `imkerei__list_apiaries` | eigene und geteilte Stände: Name, Rolle, geteilt, Zahl der Völker; ohne Ort und Halterin oder Halter | `imkerei.staende.lesen` |
 | `imkerei__list_hives` | Völker, optional je Stand (`apiary_id`) oder Status: Name, Stand, Status, Tag, Stärke und Bewertung der letzten Durchsicht; ohne Notizen | `imkerei.staende.lesen` |
+| `imkerei__hive_summary` | ein Volk (`hive_id`): die letzten höchstens 5 abgeschlossenen Durchsichten mit Tag, Bewertungen, Warnungen und Beobachtungen als Zahlen, Flags und Codes; ohne Notizen, Wetter, Maßnahmen und Verfasser | `imkerei.staende.lesen` |
 
 **Drei Ebenen** schützen die Daten: Der Kern prüft `core.mcp.use` und das Werkzeugrecht bei jedem Aufruf, er prüft die Eingabe vor dem Modulaufruf, und das Modul begrenzt per paarweisem Subject auf die Sicht des Kontos. Module erfahren nicht, dass es ein MCP-Aufruf ist, und sehen weder Token noch Client.
 

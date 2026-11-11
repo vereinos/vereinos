@@ -1,6 +1,6 @@
 {
   "id": "imkerei",
-  "version": "2026.11.2",
+  "version": "2026.11.3",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
@@ -68,6 +68,23 @@
           "apiary_id": { "type": "string", "description": "Identifier of an apiary; only hives of this apiary.", "maxLength": 64 },
           "status": { "type": "string", "description": "Only hives with this status; without it, all but ARCHIVED.", "maxLength": 20, "enum": ["ACTIVE", "INACTIVE", "DEAD", "SOLD", "UNKNOWN", "ARCHIVED"] }
         }
+      }
+    }, {
+      "name": "hive_summary",
+      "title": { "de": "Volk zusammenfassen", "en": "Summarize hive" },
+      "description": {
+        "de": "Die letzten abgeschlossenen Durchsichten eines Bienenvolks, das das Konto sieht, neueste zuerst. hive_id ist die Kennung eines Volks aus list_hives. hive enthält Kennung, Name, Kennung und Name des Stands und Status des Volks. Je Durchsicht der Tag (JJJJ-MM-TT), Gesamt-, Volks-, Futter- und Königinnenbewertung (0 bis 10), Warnungen (Codes wie swarm_preparation) und die Beobachtungen: Stärke, Brut, Futter, Pollen, Weiselzellen, Schwarm- und Nachschaffungszellen, Königin gesehen, Wabenzahlen, Brutbild sowie weitere Beobachtungen und Erinnerungen als Codes; nicht Beobachtetes ist null. Ohne Notizen, Wetter, Maßnahmen, Verfasser. Höchstens 5 Durchsichten; truncated ist true, wenn es mehr gibt. Ein Volk, das das Konto nicht sieht, ergibt hive null und keine Durchsichten.",
+        "en": "The last completed inspections of a hive the account sees, newest first. hive_id is the identifier of a hive from list_hives. hive holds identifier, name, identifier and name of the apiary and status of the hive. For each inspection the day (YYYY-MM-DD), overall, population, stores and queen score (0 to 10), warnings (codes such as swarm_preparation) and the observations: strength, brood, stores, pollen, queen cells, swarm and supersedure cells, queen seen, frame counts, brood pattern and further observations and reminders as codes; what was not observed is null. Without notes, weather, actions, authors. At most 5 inspections; truncated is true if there are more. A hive the account does not see gives hive null and no inspections."
+      },
+      "right": "imkerei.staende.lesen",
+      "personal": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hive_id": { "type": "string", "description": "Identifier of a hive from list_hives.", "maxLength": 64 }
+        },
+        "required": ["hive_id"]
       }
     }]
   },
