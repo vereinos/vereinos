@@ -180,6 +180,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] a7e5d06P 29b-ii – a7e5d06 – Nutzerdaten (Imkerei-Stände/Völker an KI-Anwendungen, /vos/records-Empfänger)
 - [ ] Modul-Knöpfe – 68db703 – Deployment (Supervisor-Status mit Feld update, Code no_recipients), Zugang (Browser-Weg start/stop/backups)
 - [ ] 1f83e21P 29c – 1f83e21 – Nutzerdaten (my_events: Termintitel/Ort an KI-Anwendungen, personal; Verzeichnis calendar_events)
+- [ ] 403 mit fehlendem Recht – f5319d2 – Zugang (access.ForbiddenError, ~27 Stellen umgestellt, Rechteausweitung bleibt nackt)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -308,7 +309,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod` (#18) (job stand-datei-6943)
 - [x] Kleinkram Stand-Datei: Usage-Zeile core/cmd/vos/main.go:65 umbrechen (105 Zeichen); 403-Meldung könnte nötige Rechte nennen (job sammeljob-kern-folgen-171f)
 - [x] Kern: Später aus sammeljob-kern-folgen-171f – Drosselung der Ingress-Warnungen mit monotoner Uhr (Rücksprung der Systemuhr unterdrückt Warnungen); 403-Antworten des Kerns nennen das fehlende Recht (dann CLI allgemein statt je Befehl) (job sammeljob-kern-2-cb32)
-- [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)
+- [~] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19) (job transport-62a2)
 - [x] Betrieb: Updates von Kern und Modulen mit signierten Images (#20) (job signierte-updates-aa56)
 - [ ] Release (Mensch): Digests der veröffentlichten Modul-Images in packaging/module-images.json eintragen – bis dahin endet jede Katalog-Installation ohne --no-pull mit not_pinned
 - [ ] Betrieb #20 Teil b: Update über Socket und Oberfläche mit Zustimmung der Administration bei geänderten Rechten/egress/ingress/database/provides; signierter Katalog – offene Entscheidungen: Signaturverfahren für Modul-Images (Empfehlung eigener Katalog mit ssh-keygen -Y, Prüfung über x/crypto/ssh, kein cosign) und Module Dritter (Empfehlung je Anbieter eine Zeile in allowed_signers)
@@ -320,7 +321,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Web-Terminal: Später aus web-terminal-ui-1a91 – Übernahme einer zweiten Sitzung; CLI vos terminal; Hilfeseite zum Terminal; Style-Shim entfernen, sobald xterm konstruierte Stylesheets nutzt; Web-Links-Addon nur mit demselben Link-Handler
 - [x] Web-Terminal Teil 21d (#21): lesende Supervisor-Befehle im Terminal über den Kern – list, status, backup list (backup create, start, stop folgen in 21e) (Entscheidung 2026-11-10); vos-supervisor im Container als Symlink auf vos; aus web-terminal-048c: Doku docs/supervisor.md zur zweiten UID genauer (UID 0 unter rootless = Supervisor-Benutzer), spec-Fassung AK 3 nachziehen; bestehender Fehler TestIntegrationBackupSQLite mit lokalem Go/Docker (liest Pfad aus geänderter Ausgabezeile) (job web-terminal-supervisor-c68b)
 - [x] Kleinkram aus web-terminal-supervisor-c68b: CLI-Text „is no module ID“ → „is not a module ID“; docs/cli.md nennt den stderr-Hinweis auch bei status; Hinweis bei leerer list-Tabelle (job sammeljob-kern-2-cb32)
-- [ ] Kern: 403-Antworten nennen das fehlende Recht (API-weit ~34 Stellen, neues Fehlerformat, Abwägung was die Antwort preisgibt; dann CLI describe() allgemein statt je Befehl) – eigener Job
+- [x] Kern: 403-Antworten nennen das fehlende Recht (API-weit ~34 Stellen, neues Fehlerformat, Abwägung was die Antwort preisgibt; dann CLI describe() allgemein statt je Befehl) – eigener Job (job fehlendes-recht-da4f)
+- [ ] Kern: Später aus fehlendes-recht-da4f – Oberfläche „Kein Zugriff“ nennt das Recht übersetzt; Format auch für Modulpfade /vos/* (vos-error.v1 erweitern); SDK-Doku calendar/inbox gleich formatieren wie counters/notifications/tiles
 - [x] Web-Terminal Teil 21e (#21): ändernde Supervisor-Befehle start, stop, backup create im Terminal (Entscheidung 2026-11-10) mit Bestätigung je Aktion im Browser neben dem Terminal (Empfehlung aus web-terminal-supervisor-c68b: offene Bestätigung im Kern, 2 min, Dialog über den WebSocket, POST /api/v1/terminal/confirmations/{id} nur aus der öffnenden Browser-Sitzung mit frischer Bestätigung; Terminal-Token wird nie frisch); neue Auftragsarten start/stop/backup in serve /v1/jobs (job web-terminal-aktionen-1931)
 - [x] Web-Terminal: Später aus web-terminal-aktionen-1931 – Knöpfe start/stop/Backup in der Modulübersicht (Browser-Weg der Endpunkte existiert); aria-live der Dialog- und Terminalmeldungen zusammenführen (job modul-knoepfe-9ef3)
 - [ ] Modulübersicht: Später aus modul-knoepfe-9ef3 – Rückmeldung im kurzen pending-Zustand der Knopfzeile; Fehlerort Dialog vs. Knopfzeile vereinheitlichen; Hilfeabschnitt Starten/Anhalten als Liste, falls Hilfeseiten-Grenze steigt; aria-live der Terminal-Dialog-Meldungen; admin-terminal.test.tsx unter Last robuster (passHold-Puffer)
