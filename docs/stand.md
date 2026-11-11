@@ -120,8 +120,8 @@ test.json -> prod.json
 1. backup: back up the core and all modules
    sudo -u vereinos vos-core backup create
    sudo -u vereinos-supervisor vos-supervisor backup create --all
-2. core_update: core 2026.10.3 -> 2026.11.1; the package brings the module catalog. Download vereinos_2026.11.1_<arch>.deb (<arch>: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:
-   sudo apt-get install ./vereinos_2026.11.1_<arch>.deb
+2. core_update: core 2026.10.3 -> 2026.11.1; the package brings the module catalog. Download vereinos_2026.11.1_ARCH.deb (ARCH: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:
+   sudo apt-get install ./vereinos_2026.11.1_ARCH.deb
 3. module_update: imkerei 2026.10.0 -> 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor update imkerei
 4. module_install: chat 2026.11.0
@@ -138,7 +138,7 @@ Die Schritte stehen immer in dieser Reihenfolge, unter jedem die Befehle aus [Ba
 | Schritt | Wann | Rückweg |
 | --- | --- | --- |
 | `backup` | immer, sobald es einen weiteren Schritt gibt: Kern und alle Module mit eigener Datenbank | – |
-| `core_update` | Kern-Version im Ziel neuer; vor den Modulen, denn erst das Paket bringt den Katalog mit den neuen Modul-Versionen. Ein APT-Repository gibt es noch nicht: Das signierte Paket der Ziel-Version laden und prüfen wie unter [Update](installation.md#update) (`ssh-keygen -Y verify`, `sha256sum -c`), dann `sudo apt-get install ./vereinos_<version>_<arch>.deb`. Die Architektur (`amd64` oder `arm64`) kennt der Stand nicht, darum steht im Befehl `<arch>` | Kern-Backup aus Schritt 1 ([Backup](backup.md)) und das alte Paket |
+| `core_update` | Kern-Version im Ziel neuer; vor den Modulen, denn erst das Paket bringt den Katalog mit den neuen Modul-Versionen. Ein APT-Repository gibt es noch nicht: Das signierte Paket der Ziel-Version laden und prüfen wie unter [Update](installation.md#update) (`ssh-keygen -Y verify`, `sha256sum -c`), dann `sudo apt-get install ./vereinos_<version>_ARCH.deb`. Die Architektur (`amd64` oder `arm64`) kennt der Stand nicht, darum steht im Befehl `ARCH` | Kern-Backup aus Schritt 1 ([Backup](backup.md)) und das alte Paket |
 | `module_update` | je Modul in beiden Ständen mit neuerer Version im Ziel, nach ID sortiert | `vos-supervisor update` rollt bei einem Fehler selbst zurück; mit Datenbank bleibt das Modul in „Restore ausstehend“ (`restore_pending`) bis zum Restore des Vorher-Backups ([Update](supervisor.md#update)) |
 | `module_install` | je Modul nur im Ziel, nach ID sortiert | von Hand `vos-supervisor remove <id>`; der Plan selbst gibt nie `remove` aus |
 | `verify` | zuletzt drei Handlungen: 1. Stand der Produktion in eine neue Datei holen (`vos stand show --out …`), 2. `vos stand plan` mit dieser Datei als Ist erneut aufrufen; er muss „nothing to transport“ melden, 3. `vos-supervisor list` muss alle Module als `running` zeigen. Nur der letzte Befehl steht fertig in der Ausgabe, denn den Dateinamen wählt die Administration | – |

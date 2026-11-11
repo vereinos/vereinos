@@ -228,8 +228,8 @@ func stepLines(s stand.Step) ([]string, error) {
 	case stand.StepBackup:
 		return []string{"backup: back up the core and all modules", cmdCoreBackup, cmdModulesBackup}, nil
 	case stand.StepCoreUpdate:
-		deb := "vereinos_" + s.To + "_<arch>.deb"
-		return []string{fmt.Sprintf("core_update: core %s -> %s; the package brings the module catalog. Download %s (<arch>: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:", s.From, s.To, deb),
+		deb := "vereinos_" + s.To + "_ARCH.deb"
+		return []string{fmt.Sprintf("core_update: core %s -> %s; the package brings the module catalog. Download %s (ARCH: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:", s.From, s.To, deb),
 			"sudo apt-get install ./" + deb}, nil
 	case stand.StepModuleUpdate:
 		return []string{fmt.Sprintf("module_update: %s %s -> %s", s.Module, s.From, s.To),
