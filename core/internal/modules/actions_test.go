@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -166,7 +167,7 @@ func TestActionsFromTheTerminal(t *testing.T) {
 					c["all"] != tc.want.All || c["expires_at"] != "2026-11-10T14:32:00Z" || len(c) != 5 {
 					t.Fatalf("confirmation: %s", rec.Body)
 				}
-				if len(conf.requested) != 1 || conf.requested[0] != (terminal.Action{Action: tc.want.Action, Module: tc.want.Module, All: tc.want.All}) || conf.tids[len(conf.tids)-1] != "t1" {
+				if len(conf.requested) != 1 || !reflect.DeepEqual(conf.requested[0], terminal.Action{Action: tc.want.Action, Module: tc.want.Module, All: tc.want.All}) || conf.tids[len(conf.tids)-1] != "t1" {
 					t.Fatalf("requested %+v", conf.requested)
 				}
 			}

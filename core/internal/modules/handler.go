@@ -142,7 +142,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("GET "+BackupsPath, h.backups)
 	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))
-	h.mux.HandleFunc("GET "+JobsPath, h.manage(false, h.jobs))
+	h.mux.HandleFunc("GET "+JobsPath, h.readJobs)
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/install", h.manage(true, h.install))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/remove", h.manage(true, h.remove))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/start", h.manage(false, h.moduleJob(ActionStart)))
@@ -186,6 +186,31 @@ type moduleJSON struct {
 type listJSON struct {
 	Supervisor string       `json:"supervisor"`
 	Modules    []moduleJSON `json:"modules"`
+}
+
+// readJobs answers GET JobsPath for access.ModulesManage or
+// access.TransportApply: who applies a transport follows its job here.
+func (h *Handler) readJobs(w http.ResponseWriter, r *http.Request) {
+	p, err := h.auth.Authorize(r, access.ModulesManage)
+	if errors.Is(err, access.ErrForbidden) {
+		p, err = h.auth.Authorize(r, access.TransportApply)
+		if errors.Is(err, access.ErrForbidden) {
+			err = access.ForbiddenAny(access.ModulesManage, access.TransportApply)
+		}
+	}
+	switch {
+	case errors.Is(err, access.ErrForbidden):
+		access.WriteForbidden(w, err)
+		return
+	case errors.Is(err, access.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		return
+	case err != nil:
+		h.log.ErrorContext(r.Context(), "modules api: authorization failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	h.jobs(w, r, p)
 }
 
 // mayRead reports whether the principal of r may see the modules: with

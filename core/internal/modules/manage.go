@@ -182,11 +182,16 @@ type jobJSON struct {
 	Code       string  `json:"code"`
 	StartedAt  string  `json:"started_at"`
 	FinishedAt *string `json:"finished_at"`
+	// Steps are those of a transport, without for any other job.
+	Steps []JobStep `json:"steps,omitempty"`
 }
+
+// ToJobJSON is the answer for job j, as GET JobsPath lists it.
+func ToJobJSON(j Job) any { return toJobJSON(j) }
 
 func toJobJSON(j Job) jobJSON {
 	out := jobJSON{ID: j.ID, Action: j.Action, Module: j.Module, All: j.All, Purge: j.Purge, State: j.State, Code: j.Code,
-		StartedAt: j.StartedAt.UTC().Format(time.RFC3339)}
+		StartedAt: j.StartedAt.UTC().Format(time.RFC3339), Steps: j.Steps}
 	if j.FinishedAt != nil {
 		f := j.FinishedAt.UTC().Format(time.RFC3339)
 		out.FinishedAt = &f

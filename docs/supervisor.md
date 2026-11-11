@@ -244,7 +244,7 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 
 ### Aufträge: Installieren und Entfernen
 
-`POST /v1/jobs` nimmt höchstens 2 KiB JSON an, unbekannte Felder ergeben `400`:
+`POST /v1/jobs` nimmt höchstens 2 KiB JSON an (`transport` 8 KiB), unbekannte Felder ergeben `400`:
 
 ```json
 {"action": "install", "module": "imkerei"}
@@ -255,6 +255,7 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 {"action": "stop", "module": "imkerei"}
 {"action": "backup", "module": "imkerei"}
 {"action": "backup", "all": true}
+{"action": "transport", "updates": [{"module": "imkerei", "version": "2026.11.0"}]}
 ```
 
 Mit `--dev-relay-ports` (nur Entwicklung) kommt bei `install` eines Moduls mit `ingress` `"relay_port": <h>` dazu.
@@ -263,11 +264,12 @@ Mit `--dev-relay-ports` (nur Entwicklung) kommt bei `install` eines Moduls mit `
 - `relay_port` (Zahl) gibt es nur bei `install`, nur wenn `serve` mit `--dev-relay-ports <B>` läuft und nur für Module mit `ingress`; dort ist es Pflicht und muss `B+2k` mit `0 ≤ k < 100` sein. Sonst `400 invalid_request`. Ein übernommener Kern kann so keine Ports außerhalb des Bereichs veröffentlichen lassen.
 - `purge` und `confirm` gibt es nur bei `remove` (sonst `400 invalid_request`). Bei `remove` ist `purge` Pflicht (sonst `400 invalid_request`), damit ein fehlendes Feld nie still „Daten behalten“ heißt. Mit `"purge": true` muss `confirm` gleich `module` sein, sonst `400 confirm_mismatch`, und Docker wird nicht gefragt.
 - `start`, `stop` und `backup` (Teil 21e) nehmen nur `module`, `backup` stattdessen auch `"all": true`, nie beides und nie `"all": false`. `purge`, `confirm`, die Anmeldedaten und `relay_port` ergeben bei ihnen `400 invalid_request`, ebenso `all` bei jeder anderen Aktion. `backup` läuft immer mit den Standardwerten von `backup create` (Backup-Ordner aus `VOS_BACKUP_DIR` bzw. `/var/backups/vereinos/modules`, Empfängerdatei `/etc/vereinos/backup-recipients.txt`, 14 Tage); Optionen gibt es über den Socket keine.
+- `transport` nimmt nur `updates` (siehe [Auftrag `transport`](#auftrag-transport)), jede andere Aktion nie `updates`.
 - `install` nur für Katalog-IDs (sonst `404 not_in_catalog`). Das Manifest kommt ausschließlich aus dem Katalog. `--no-pull` und `--allow-rootful` gelten so, wie der Betreiber `serve` gestartet hat.
 - Ein zu großer Body ergibt `413 too_large`, eine ungültige Aktion `400 invalid_action`, eine ungültige Modul-ID `400 invalid_module`.
 - Antwort `202 {"job": {…}}`. Läuft schon ein Auftrag: `409 busy`. Gegen eine gleichzeitige Kommandozeile (auch `backup create` und `backup restore`) schützt die Sperrdatei; ein solcher Auftrag endet mit `locked`.
 
-Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop` bzw. `backup create` auf der Kommandozeile (dieselben Funktionen, ohne Ausgabe auf stdout), höchstens 15 Minuten, `backup` mit `all` höchstens 60 Minuten. SIGTERM bricht ihn ab (`interrupted`) und gibt die Sperrdatei frei; weil beide wiederholbar sind, setzt ein neuer Auftrag fort. Danach verwirft `serve` den Zwischenspeicher von `GET /v1/modules`.
+Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop` bzw. `backup create` auf der Kommandozeile (dieselben Funktionen, ohne Ausgabe auf stdout), höchstens 15 Minuten, `backup` mit `all` höchstens 60 Minuten, `transport` höchstens 60 Minuten und 15 je Update. SIGTERM bricht ihn ab (`interrupted`) und gibt die Sperrdatei frei; weil beide wiederholbar sind, setzt ein neuer Auftrag fort. Danach verwirft `serve` den Zwischenspeicher von `GET /v1/modules`.
 
 `GET /v1/jobs` liefert die letzten höchstens 10 Aufträge, neueste zuerst, nur aus dem Arbeitsspeicher (nach einem Neustart leer):
 
@@ -276,11 +278,36 @@ Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop` bzw. 
   "code": "pull_failed", "started_at": "2026-10-26T09:00:00Z", "finished_at": "2026-10-26T09:01:12Z"}]}
 ```
 
-`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `updating`, `no_recipients`, `interrupted`, `failed`, sonst `""`. Ein Backup aller Module hat `"all": true` und `"module": ""`. `updating` heißt: Ein Update des Moduls ist unterbrochen oder wartet auf die Wiederherstellung seines Backups (siehe [Update](#update)); `start` und `backup` lehnen es dann ab. `no_recipients` heißt: Für ein Backup fehlt die Empfängerdatei, oder sie enthält keinen Schlüssel (`backup.ErrNoRecipients`); `backup create` auf der Kommandozeile endet dann weiter mit Exit-Code 2 und dem Hinweis auf `vos-core backup keygen`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
+`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `updating`, `no_recipients`, `interrupted`, `failed`, `catalog_differs`, `not_newer`, `consent_required`, sonst `""`. Ein Auftrag `transport` hat zusätzlich `steps` (siehe unten). Ein Backup aller Module hat `"all": true` und `"module": ""`. `updating` heißt: Ein Update des Moduls ist unterbrochen oder wartet auf die Wiederherstellung seines Backups (siehe [Update](#update)); `start` und `backup` lehnen es dann ab. `no_recipients` heißt: Für ein Backup fehlt die Empfängerdatei, oder sie enthält keinen Schlüssel (`backup.ErrNoRecipients`); `backup create` auf der Kommandozeile endet dann weiter mit Exit-Code 2 und dem Hinweis auf `vos-core backup keygen`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
 
 `image_not_found` heißt: Die Registry kennt das Image des Moduls in dieser Version nicht. Der Supervisor erkennt das am Fehlertext des Pulls (ohne Rücksicht auf Groß- und Kleinschreibung: `manifest unknown`, `name unknown`, `not found: manifest`, `pull access denied`, `repository does not exist`, nach den OCI-Fehlercodes `MANIFEST_UNKNOWN`, `NAME_UNKNOWN` und `DENIED`). Das gilt nur für den Pull des Modul-Images; jeder andere Fehler dort, `ImageInspect` danach, `--no-pull` und der Pull von PostgreSQL bleiben `pull_failed`. Die Oberfläche sagt dann nicht, dass die Internetverbindung schuld sei, sondern dass es die Version (noch) nicht gibt.
 
 `not_pinned` heißt: Der Katalog hat für das Modul keine `image.json` (siehe [Katalog](#katalog)), und `serve` läuft ohne `--no-pull`. `digest_mismatch` heißt: Das gezogene Image hat nicht den Digest aus `image.json`; das Modul wurde nicht gestartet. `update_not_supported` heißt: Eine andere Version oder ein anderes Image des Moduls ist installiert; ein Update geht bisher nur auf der Kommandozeile mit `vos-supervisor update <id>`. Die Oberfläche sagt dazu, dass die Administration das auf dem Server erledigt und Updates über die Oberfläche später kommen.
+
+### Auftrag `transport`
+
+Ein Transport ([Stand – Transport anwenden](stand.md#transport-anwenden)) spielt mehrere Modul-Updates als **ein** Auftrag ein; er schließt wie jeder Auftrag alle anderen aus (`409 busy`).
+
+```json
+{"action": "transport", "updates": [{"module": "imkerei", "version": "2026.11.0"}, {"module": "kasse", "version": "2026.11.0"}]}
+```
+
+`updates` hat 1 bis 32 Einträge mit genau `module` (Modul-ID) und `version` (Kalenderversion `YYYY.M.N` eines Releases), jedes Modul höchstens einmal; sonst `400 invalid_request`, `400 invalid_module` bzw. `400 invalid_version`. Weitere Felder (`module`, `all`, `purge`, …) ergeben `400 invalid_request`. Der Ablauf:
+
+1. **Vorprüfung ohne Änderung**, je Eintrag unter der Sperrdatei: Das Modul ist installiert (sonst `not_installed`) und hat kein `update.json`, auch nicht in „Restore ausstehend“ (`updating`). Der Katalog hat genau die verlangte Version (`catalog_differs`, auch wenn das Modul im Katalog fehlt) und legt sie mit `image.json` auf einen Digest fest (`not_pinned`, auch mit `--no-pull`). Die Version ist neuer als die installierte (`not_newer`). Das neue Manifest ändert nichts, was eine Zustimmung braucht (Image, Ingress, Rechte, `provides`, Datenbank, `egress`; sonst `consent_required`).
+2. **Backup aller Module** wie `backup create --all` mit den Standardwerten. Scheitert es, endet der Auftrag, und kein Modul wurde geändert.
+3. **Updates** in der Reihenfolge der Anfrage, jedes wie `vos-supervisor update` unter der Sperrdatei: noch einmal geprüft wie in 1., mit eigenem Backup bei Modulen mit Datenbank, und erst fertig, wenn das Modul danach läuft und nicht neu startet. Beim ersten Fehler rollt das Update dieses Modul selbst zurück (siehe [Update](#update)); ein Modul mit Datenbank bleibt dann in „Restore ausstehend“. Alle weiteren Schritte werden übersprungen, schon erledigte bleiben auf der neuen Version.
+
+`GET /v1/jobs` zeigt für `transport` `"module": ""` und die Schritte, ohne Meldungstexte und Pfade:
+
+```json
+{"id": "<32 hex>", "action": "transport", "module": "", "all": false, "purge": false, "state": "failed", "code": "start_timeout",
+ "started_at": "…", "finished_at": "…",
+ "steps": [{"module": "imkerei", "from": "2026.10.0", "to": "2026.11.0", "state": "failed", "code": "start_timeout"},
+           {"module": "kasse", "from": "2026.10.1", "to": "2026.11.0", "state": "skipped", "code": ""}]}
+```
+
+`state` eines Schritts ist `pending`, `running`, `succeeded`, `failed` oder `skipped`, `code` nur bei `failed` gesetzt (dieselben Codes wie beim Auftrag); `from` ist `""`, bis die Vorprüfung die installierte Version gelesen hat. Scheitert das Backup, sind alle Schritte `skipped`, und der Code steht nur am Auftrag. Der Auftrag dauert höchstens `60 min + 15 min × Zahl der Updates`. Das Log des Supervisors nennt je Schritt Modul, Version und Code, nie Konfigurationswerte.
 
 ### Wer den Socket nutzen darf
 
@@ -293,7 +320,7 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 | Endpunkt | Wirkung |
 | --- | --- |
 | `GET /api/v1/modules/catalog` | Katalog des Supervisors |
-| `GET /api/v1/modules/jobs` | letzte Aufträge |
+| `GET /api/v1/modules/jobs` | letzte Aufträge, mit `steps` bei `transport`; auch mit `core.transport.apply` allein, damit `vos stand apply` den Transport verfolgen kann |
 | `POST /api/v1/modules/{id}/install` | Auftrag `install`, leerer Body |
 | `POST /api/v1/modules/{id}/remove` | Auftrag `remove`, Body `{"purge": false}` oder `{"purge": true, "confirm": "<id>"}` |
 | `POST /api/v1/modules/{id}/start` | Auftrag `start`, leerer Body (21e) |
@@ -617,7 +644,9 @@ Teil 21d und 21e. Admins sehen in der Shell, welche Module laufen und welche Bac
 
 1. Der Befehl schickt die Anfrage über `core.sock`. Der Kern prüft `core.modules.manage` (Token), ohne Supervisor kommt `503 supervisor_off`, für ein Modul, das der Supervisor nicht führt, `404 not_installed` (bei `--all` entfällt das). Sonst legt er eine Bestätigung an und antwortet `202 {"confirmation":{"id","action","module","all","expires_at"}}`. Ist schon eine offen oder startet ihr bestätigter Auftrag gerade: `409 confirmation_pending`. Liegt die letzte Anfrage des Terminals keine 2 Sekunden zurück: `429 too_many_requests`.
 2. Über den WebSocket des Terminals geht `{"type":"confirm","id","action","module","all","expires_at"}` an den Browser. Die Seite zeigt einen Dialog („Im Terminal angefordert“, etwa „Modul imkerei anhalten“, gültig bis 14:32). „Bestätigen“ ist nach jedem Öffnen und jedem Wechsel des Inhalts 1 Sekunde lang gesperrt, damit ein Prozess in der Shell den Dialog nicht kurz vor dem Klick gegen eine andere Aktion tauschen kann. Der Befehl schreibt „Please confirm in the browser next to the terminal (until HH:MM UTC) …“ auf stderr und fragt jede Sekunde `GET /api/v1/terminal/confirmations/<id>` ab.
-3. „Bestätigen“ schickt `POST /api/v1/terminal/confirmations/<id>` mit `{"action","module","all"}`, „Ablehnen“ (oder Escape) `DELETE`. Der Kern prüft in dieser Reihenfolge: Origin und `Sec-Fetch-Site` wie beim WebSocket (`403 origin_mismatch`), Sitzung (`401`), `core.terminal.use` und `core.modules.manage` (`403 forbidden`), die Bestätigung gehört zu einem Terminal, das genau diese Sitzung geöffnet hat (`404 not_found`), frische Bestätigung (`403 reauth_required`, nur `POST`), Body gleich der gespeicherten Aktion (`409 confirmation_mismatch`, nur `POST`), abgelaufen (`410 confirmation_expired`), nicht mehr offen (`409 confirmation_closed`). Erst dann wechselt die Bestätigung atomar auf `confirmed`, und der Kern startet genau die gespeicherte Aktion als Konto der Sitzung: `202 {"job":{…}}`. Lehnt der Supervisor ab, wird sie `failed` mit Code (`409 busy`, `503 supervisor_unavailable`). `DELETE` setzt `rejected` und antwortet `204`.
+3. „Bestätigen“ schickt `POST /api/v1/terminal/confirmations/<id>` mit `{"action","module","all"}`, „Ablehnen“ (oder Escape) `DELETE`. Der Kern prüft in dieser Reihenfolge: Origin und `Sec-Fetch-Site` wie beim WebSocket (`403 origin_mismatch`), Sitzung und `core.terminal.use` (`401` bzw. `403`), die Bestätigung gehört zu einem Terminal, das genau diese Sitzung geöffnet hat (`404 not_found`), `core.modules.manage`, bei einem Transport `core.transport.apply` (`403 forbidden`), frische Bestätigung (`403 reauth_required`, nur `POST`), Body gleich der gespeicherten Aktion (`409 confirmation_mismatch`, nur `POST`), abgelaufen (`410 confirmation_expired`), nicht mehr offen (`409 confirmation_closed`). Erst dann wechselt die Bestätigung atomar auf `confirmed`, und der Kern startet genau die gespeicherte Aktion als Konto der Sitzung: `202 {"job":{…}}`. Lehnt der Supervisor ab, wird sie `failed` mit Code (`409 busy`, `503 supervisor_unavailable`). `DELETE` setzt `rejected` und antwortet `204`.
+**Transport** ([Stand – Transport anwenden](stand.md#transport-anwenden)): `vos stand apply` fragt über `POST /api/v1/transport/apply` an (Recht `core.transport.apply`). Die Nachricht an den Browser hat dann `"action":"transport"`, `"module":""` und zusätzlich `"plan_id"` und `"steps"` (höchstens 32 Einträge `{"module","from","to"}`); der Dialog zeigt die Liste „Modul X: von → nach“ und den Hinweis, dass der Supervisor vorher alle Module sichert. „Bestätigen“ schickt `{"action","module","all","plan_id"}`; eine andere `plan_id` ergibt `409 confirmation_mismatch`, eine fehlende `400`. Die Zieldatei selbst geht nie an den Browser. Beim Bestätigen rechnet der Kern den Plan gegen seinen dann aktuellen Stand neu; hat er sich geändert, wird die Bestätigung `failed` mit `plan_changed`, und nichts startet.
+
 4. Danach geht `{"type":"confirm_closed","id","state"}` an den Browser, und der Dialog schließt sich. Der Befehl wartet auf das Ende des Auftrags über `GET /api/v1/modules/jobs`, höchstens das Zeitlimit des Auftrags plus eine Minute, und meldet das Ergebnis: Exit-Code 0 bei Erfolg, 1 bei `rejected`, `expired`, `failed` oder einem fehlgeschlagenen Auftrag, mit einer Meldung je Code.
 
 **Zustände:** `pending`, `confirmed` (mit `job`; ohne `job`, solange der Kern den Auftrag beim Supervisor startet), `rejected`, `expired` (nach 2 Minuten), `cancelled` oder `failed` (mit `code`). Je Terminal gibt es höchstens eine Bestätigung, nur im Arbeitsspeicher des Kerns. Ist sie abgeschlossen, bleibt sie danach 2 Minuten für `GET` stehen; `DELETE` auf eine bestätigte ergibt `409 confirmation_closed` und ändert nichts; eine neue Anfrage ersetzt sie. Endet das Terminal, wird eine offene `cancelled`. `GET` und `DELETE` (`cancelled`) erreicht nur die Shell über `core.sock` und nur für ihr eigenes Terminal; der Pfadfilter von `core.sock` lässt unter `/api/v1/terminal` genau diese zwei Methoden auf `/api/v1/terminal/confirmations/<32 hex>` durch. Aus dem Browser gibt es nur `POST` und `DELETE`.
@@ -628,7 +657,7 @@ Teil 21d und 21e. Admins sehen in der Shell, welche Module laufen und welche Bac
 
 Jede andere Option (`--dir`, `--out-dir`, `--recipients`, …) und jeder unbekannte Befehl sind ein Bedienfehler mit Exit-Code 2. Keiner dieser Fälle schickt eine Anfrage. Exit-Codes und Fehlermeldungen sind die von `vos` (siehe [Kommandozeile](cli.md#vos-supervisor-im-web-terminal)).
 
-**Grenze ist der Kern, nicht `vos`.** Die Positivliste dient nur der Bedienung: Wer in der Shell sitzt, kann über `core.sock` jede Anfrage selbst schicken. Der Container bekommt keinen neuen Kanal. Es gelten Terminal-Token, Pfadfilter und „nie frisch“ aus 21b unverändert. Lesen braucht `core.system.read` oder `core.modules.manage`, anfragen `core.modules.manage`, bestätigen `core.terminal.use` und `core.modules.manage` in der Browser-Sitzung. Weil die Bestätigung an ID, Aktion, Modul, Terminal und Sitzung gebunden ist, lässt sie sich nicht gegen eine andere Aktion tauschen; sie gilt einmal und 2 Minuten. Weil je Terminal nur eine offen sein kann und höchstens eine Anfrage alle 2 Sekunden, lässt sich der Browser nicht mit Dialogen fluten. Nichts geht direkt an den Supervisor. Vorbild: die `ha`-CLI im Add-on „Terminal & SSH“ von Home Assistant, die mit Token über die Supervisor-API geht und nicht mit Docker spricht.
+**Grenze ist der Kern, nicht `vos`.** Die Positivliste dient nur der Bedienung: Wer in der Shell sitzt, kann über `core.sock` jede Anfrage selbst schicken. Der Container bekommt keinen neuen Kanal. Es gelten Terminal-Token, Pfadfilter und „nie frisch“ aus 21b unverändert. Lesen braucht `core.system.read` oder `core.modules.manage`, anfragen `core.modules.manage` (Transport: `core.transport.apply`), bestätigen `core.terminal.use` und dasselbe Recht in der Browser-Sitzung. Weil die Bestätigung an ID, Aktion, Modul, Terminal und Sitzung gebunden ist, lässt sie sich nicht gegen eine andere Aktion tauschen; sie gilt einmal und 2 Minuten. Weil je Terminal nur eine offen sein kann und höchstens eine Anfrage alle 2 Sekunden, lässt sich der Browser nicht mit Dialogen fluten. Nichts geht direkt an den Supervisor. Vorbild: die `ha`-CLI im Add-on „Terminal & SSH“ von Home Assistant, die mit Token über die Supervisor-API geht und nicht mit Docker spricht.
 
 **Datenschutz:** Backup-Dateinamen enthalten nur Modul-ID und Zeit. Befehlszeilen kommen in kein Log und kein Protokoll (Entscheidung 2). Ins Prüfprotokoll kommt nur der Auftrag (`*_requested` mit `via` und der ID der Terminal-Sitzung); abgelehnte oder abgelaufene Anfragen nicht, denn dann ist nichts passiert. Logs enthalten nur IDs, Aktionen und Codes. Bestätigungen liegen nur im Arbeitsspeicher, höchstens 4 Minuten; ein Neustart des Kerns löscht sie. Personenbezogene Daten kommen nicht hinzu.
 

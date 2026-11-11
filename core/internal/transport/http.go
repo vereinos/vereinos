@@ -1,0 +1,416 @@
+package transport
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"codeberg.org/oerm/vereinos/core/internal/terminal"
+)
+
+type stepJSON struct {
+	Kind   string `json:"kind"`
+	Module string `json:"module"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+}
+
+type blockerJSON struct {
+	Code   string `json:"code"`
+	Module string `json:"module"`
+	Side   string `json:"side"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+}
+
+type noteJSON struct {
+	Code string `json:"code"`
+	Path string `json:"path"`
+}
+
+type planJSON struct {
+	PlanID     string        `json:"plan_id"`
+	Applicable bool          `json:"applicable"`
+	Refusal    string        `json:"refusal"`
+	Steps      []stepJSON    `json:"steps"`
+	Blockers   []blockerJSON `json:"blockers"`
+	Notes      []noteJSON    `json:"notes"`
+}
+
+func toPlanJSON(p Plan) planJSON {
+	out := planJSON{PlanID: p.ID, Applicable: p.Refusal == "", Refusal: p.Refusal,
+		Steps: []stepJSON{}, Blockers: []blockerJSON{}, Notes: []noteJSON{}}
+	for _, s := range p.Steps {
+		out.Steps = append(out.Steps, stepJSON(s))
+	}
+	for _, b := range p.Blockers {
+		out.Blockers = append(out.Blockers, blockerJSON(b))
+	}
+	for _, n := range p.Notes {
+		out.Notes = append(out.Notes, noteJSON(n))
+	}
+	return out
+}
+
+// authorize answers unless the request has access.TransportApply.
+func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
+	p, err := h.auth.Authorize(r, access.TransportApply)
+	switch {
+	case err == nil:
+		return p, true
+	case errors.Is(err, access.ErrForbidden):
+		access.WriteForbidden(w, err)
+	case errors.Is(err, access.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated")
+	default:
+		h.log.ErrorContext(r.Context(), "transport: authorization failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+	}
+	return access.Principal{}, false
+}
+
+// readBody reads at most limit bytes; it answers 413 for more.
+func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large")
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid_request")
+		}
+		return nil, false
+	}
+	return body, true
+}
+
+// current plans target against the own stand; it answers on failure.
+func (h *Handler) current(w http.ResponseWriter, r *http.Request, target stand.Stand) (Plan, bool) {
+	cur, err := h.opts.Current(r.Context())
+	switch {
+	case errors.Is(err, ErrSupervisor):
+		h.log.WarnContext(r.Context(), "transport: the own stand is not known", "err", err)
+		writeError(w, http.StatusServiceUnavailable, "supervisor_unavailable")
+		return Plan{}, false
+	case err != nil:
+		h.log.ErrorContext(r.Context(), "transport: building the own stand failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return Plan{}, false
+	}
+	return Compute(target, cur), true
+}
+
+// plan answers POST PlanPath: the body is the target stand, the answer
+// its plan against the own stand. It changes nothing.
+func (h *Handler) plan(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.authorize(w, r); !ok {
+		return
+	}
+	body, ok := readBody(w, r, stand.MaxSize)
+	if !ok {
+		return
+	}
+	target, err := stand.Decode(body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_stand")
+		return
+	}
+	p, ok := h.current(w, r, target)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, toPlanJSON(p))
+}
+
+// apply answers POST ApplyPath with {"stand":{…},"plan_id":"…"}. A
+// browser needs a fresh session and starts the job at once; a web
+// terminal is never fresh and only asks for a confirmation in the
+// browser that opened it, which runs RunConfirmed.
+func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.authorize(w, r)
+	if !ok {
+		return
+	}
+	tid, viaTerminal := auth.TerminalOf(r.Context())
+	if !viaTerminal && !p.Fresh {
+		writeError(w, http.StatusForbidden, "reauth_required")
+		return
+	}
+	if h.opts.Supervisor == nil {
+		writeError(w, http.StatusServiceUnavailable, "supervisor_off")
+		return
+	}
+	body, ok := readBody(w, r, maxApplyBody)
+	if !ok {
+		return
+	}
+	var in struct {
+		Stand  json.RawMessage `json:"stand"`
+		PlanID *string         `json:"plan_id"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || in.PlanID == nil || !planIDPattern.MatchString(*in.PlanID) {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	target, err := stand.Decode(in.Stand)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_stand")
+		return
+	}
+	plan, ok := h.current(w, r, target)
+	if !ok {
+		return
+	}
+	if status, code := check(plan, *in.PlanID); code != "" {
+		writeError(w, status, code)
+		return
+	}
+	if !viaTerminal {
+		job, status, code := h.start(r.Context(), requester{p: p, via: ViaWeb}, target, plan)
+		if code != "" {
+			writeError(w, status, code)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, struct {
+			Job any `json:"job"`
+		}{modules.ToJobJSON(job)})
+		return
+	}
+	h.ask(w, r, tid, target, plan)
+}
+
+// check refuses plan unless it is the plan with ID id and can be applied.
+func check(plan Plan, id string) (int, string) {
+	switch {
+	case plan.ID != id:
+		return http.StatusConflict, "plan_changed"
+	case plan.Refusal != "":
+		return http.StatusConflict, plan.Refusal
+	case len(plan.updates()) > modules.MaxSteps:
+		return http.StatusConflict, "too_many_updates"
+	}
+	return 0, ""
+}
+
+// ask opens the confirmation of plan in the browser next to terminal tid.
+func (h *Handler) ask(w http.ResponseWriter, r *http.Request, tid string, target stand.Stand, plan Plan) {
+	if h.opts.Confirmations == nil {
+		writeError(w, http.StatusServiceUnavailable, "terminal_unavailable")
+		return
+	}
+	a := terminal.Action{Action: terminal.ActionTransport, PlanID: plan.ID, Steps: plan.terminalSteps(), Target: stand.Encode(target)}
+	c, err := h.opts.Confirmations.Request(r.Context(), tid, a)
+	switch {
+	case errors.Is(err, terminal.ErrConfirmationPending):
+		writeError(w, http.StatusConflict, "confirmation_pending")
+		return
+	case errors.Is(err, terminal.ErrTooSoon):
+		writeError(w, http.StatusTooManyRequests, "too_many_requests")
+		return
+	case errors.Is(err, terminal.ErrNoTerminal):
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	case err != nil:
+		h.log.ErrorContext(r.Context(), "transport: asking for a confirmation failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	h.log.InfoContext(r.Context(), "transport: confirmation asked for in a terminal", "confirmation", c.ID, "plan", plan.ID, "updates", len(a.Steps))
+	writeJSON(w, http.StatusAccepted, struct {
+		Confirmation any `json:"confirmation"`
+	}{struct {
+		ID        string `json:"id"`
+		Action    string `json:"action"`
+		Module    string `json:"module"`
+		All       bool   `json:"all"`
+		PlanID    string `json:"plan_id"`
+		ExpiresAt string `json:"expires_at"`
+	}{c.ID, a.Action, "", false, plan.ID, c.ExpiresAt.UTC().Format(time.RFC3339)}})
+}
+
+// RunConfirmed applies the transport a person confirmed in the browser
+// for terminal session session, as p (terminal.RunFunc for
+// terminal.ActionTransport). The core plans once more: if its own stand
+// changed since the request, the plan ID differs and nothing starts.
+func (h *Handler) RunConfirmed(ctx context.Context, p access.Principal, session string, a terminal.Action) (string, any, int, string) {
+	if h.opts.Supervisor == nil {
+		return "", nil, http.StatusServiceUnavailable, "supervisor_off"
+	}
+	target, err := stand.Decode(a.Target)
+	if err != nil {
+		h.log.ErrorContext(ctx, "transport: the confirmed target is not a stand", "err", err)
+		return "", nil, http.StatusInternalServerError, "internal"
+	}
+	cur, err := h.opts.Current(ctx)
+	switch {
+	case errors.Is(err, ErrSupervisor):
+		h.log.WarnContext(ctx, "transport: the own stand is not known", "err", err)
+		return "", nil, http.StatusServiceUnavailable, "supervisor_unavailable"
+	case err != nil:
+		h.log.ErrorContext(ctx, "transport: building the own stand failed", "err", err)
+		return "", nil, http.StatusInternalServerError, "internal"
+	}
+	plan := Compute(target, cur)
+	if status, code := check(plan, a.PlanID); code != "" {
+		return "", nil, status, code
+	}
+	job, status, code := h.start(ctx, requester{p: p, via: ViaTerminal, terminal: session}, target, plan)
+	if code != "" {
+		return "", nil, status, code
+	}
+	return job.ID, modules.ToJobJSON(job), 0, ""
+}
+
+// requester is who released a transport and how; terminal is the ID of
+// the terminal session for ViaTerminal.
+type requester struct {
+	p             access.Principal
+	via, terminal string
+}
+
+// start records the release, starts the job and a watcher for its end.
+// Without the entry in the audit log the supervisor is not called.
+func (h *Handler) start(ctx context.Context, rq requester, target stand.Stand, plan Plan) (modules.Job, int, string) {
+	actor := audit.Actor{Type: audit.ActorUser, ID: rq.p.ID}
+	tgt := audit.Target{Type: "transport", ID: plan.ID}
+	details := map[string]string{"plan_id": plan.ID, "via": rq.via, "target_core": target.Core.Version,
+		"updates": strconv.Itoa(len(plan.updates()))}
+	if rq.via == ViaTerminal {
+		details["terminal"] = rq.terminal
+	}
+	split(details, "steps", stepList(plan))
+	if _, err := h.opts.Audit.Append(ctx, audit.Entry{Actor: actor, Action: ActionApply, Target: tgt, Details: details}); err != nil {
+		h.log.ErrorContext(ctx, "transport: recording the release failed; nothing was started", "plan", plan.ID, "err", err)
+		return modules.Job{}, http.StatusInternalServerError, "internal"
+	}
+	dctx := context.WithoutCancel(ctx)
+	job, err := h.opts.Supervisor.StartJob(dctx, modules.JobRequest{Action: modules.ActionTransport, Updates: plan.updates()})
+	switch {
+	case errors.Is(err, modules.ErrBusy):
+		return modules.Job{}, http.StatusConflict, "busy"
+	case err != nil:
+		h.log.WarnContext(ctx, "transport: starting the job failed", "plan", plan.ID, "err", err)
+		return modules.Job{}, http.StatusServiceUnavailable, "supervisor_unavailable"
+	}
+	h.log.InfoContext(ctx, "transport: job started", "job", job.ID, "plan", plan.ID, "updates", len(job.Steps), "via", rq.via)
+	h.watch(job, watched{actor: actor, target: target, plan: plan})
+	return job, 0, ""
+}
+
+// watched is what the watcher of a job needs to record its end.
+type watched struct {
+	actor  audit.Actor
+	target stand.Stand
+	plan   Plan
+}
+
+// watch asks for job every Poll until it ends, at most its time limit and
+// a minute, and then records transport.finished. If the core stops
+// first, the entry is missing; the log of the supervisor has the result.
+func (h *Handler) watch(job modules.Job, w watched) {
+	h.watchers.Add(1)
+	go func() {
+		defer h.watchers.Done()
+		base := h.opts.Base
+		deadline := time.Now().Add(timeout(len(job.Steps)) + time.Minute)
+		t := time.NewTicker(h.opts.Poll)
+		defer t.Stop()
+		for {
+			select {
+			case <-base.Done():
+				h.log.Warn("transport: the core stops before the job ended; transport.finished is not recorded", "job", job.ID)
+				return
+			case <-t.C:
+			}
+			if time.Now().After(deadline) {
+				h.log.Warn("transport: the job did not end in time; transport.finished is not recorded", "job", job.ID)
+				return
+			}
+			jobs, err := h.opts.Supervisor.Jobs(base)
+			if err != nil {
+				h.log.Warn("transport: asking for the job failed; trying again", "job", job.ID, "err", err)
+				continue
+			}
+			i := indexOf(jobs, job.ID)
+			switch {
+			case i < 0:
+				h.log.Warn("transport: the supervisor no longer knows the job; transport.finished is not recorded", "job", job.ID)
+				return
+			case jobs[i].State == modules.JobRunning:
+				continue
+			}
+			h.finish(base, jobs[i], w)
+			return
+		}
+	}()
+}
+
+func indexOf(jobs []modules.Job, id string) int {
+	for i, j := range jobs {
+		if j.ID == id && j.Action == modules.ActionTransport {
+			return i
+		}
+	}
+	return -1
+}
+
+// finish records the end of job: after success the core plans the target
+// against its new stand, and an empty plan means the transport is
+// verified.
+func (h *Handler) finish(ctx context.Context, job modules.Job, w watched) {
+	verified := false
+	if job.State == modules.JobSucceeded {
+		cur, err := h.opts.Current(ctx)
+		if err != nil {
+			h.log.Warn("transport: the stand after the job is not known; not verified", "job", job.ID, "err", err)
+		} else {
+			verified = Compute(w.target, cur).Refusal == RefusalNothing
+		}
+	}
+	details := map[string]string{"plan_id": w.plan.ID, "job": job.ID, "result": job.State, "code": job.Code,
+		"verified": strconv.FormatBool(verified), "reported_by": audit.ActorSystem}
+	states := make([]string, 0, len(job.Steps))
+	for _, s := range job.Steps {
+		st := s.Module + "=" + s.State
+		if s.Code != "" {
+			st += ":" + s.Code
+		}
+		states = append(states, st)
+	}
+	split(details, "steps", states)
+	if _, err := h.opts.Audit.Append(ctx, audit.Entry{Actor: w.actor, Action: ActionFinished,
+		Target: audit.Target{Type: "transport", ID: w.plan.ID}, Details: details}); err != nil {
+		h.log.Error("transport: recording the end of the job failed", "job", job.ID, "err", err)
+	}
+	h.log.Info("transport: job ended", "job", job.ID, "result", job.State, "code", job.Code, "verified", verified)
+}
+
+type errorJSON struct {
+	Error string `json:"error"`
+}
+
+func writeError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, errorJSON{Error: code})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

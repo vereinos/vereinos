@@ -1,0 +1,218 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/stand"
+)
+
+var testPlanID = strings.Repeat("ab", 32)
+
+func planAnswer(refusal string, steps ...map[string]string) map[string]any {
+	s := []any{}
+	for _, st := range steps {
+		s = append(s, st)
+	}
+	return map[string]any{"plan_id": testPlanID, "applicable": refusal == "", "refusal": refusal, "steps": s,
+		"blockers": []any{}, "notes": []any{map[string]string{"code": "config", "path": "config.log_level"}}}
+}
+
+func step(kind, module, from, to string) map[string]string {
+	return map[string]string{"kind": kind, "module": module, "from": from, "to": to}
+}
+
+var (
+	updatePlan = planAnswer("", step("backup", "", "", ""), step("module_update", "imkerei", "2026.10.0", "2026.11.0"),
+		step("module_update", "kasse", "2026.10.1", "2026.11.0"), step("verify", "", "", ""))
+	emptyPlan = planAnswer("nothing_to_transport")
+)
+
+func transportJobs(state, code string, steps ...[2]string) map[string]any {
+	s := []any{}
+	mods := []string{"imkerei", "kasse"}
+	from := []string{"2026.10.0", "2026.10.1"}
+	for i, st := range steps {
+		s = append(s, map[string]any{"module": mods[i], "from": from[i], "to": "2026.11.0", "state": st[0], "code": st[1]})
+	}
+	return map[string]any{"jobs": []any{map[string]any{"id": confirmID, "action": "transport", "module": "", "all": false, "purge": false,
+		"state": state, "code": code, "started_at": "2026-11-10T14:31:00Z", "finished_at": nil, "steps": s}}}
+}
+
+var transportRequested = reply(http.StatusAccepted, map[string]any{"confirmation": map[string]any{"id": confirmID, "action": "transport", "module": "", "all": false,
+	"plan_id": testPlanID, "expires_at": "2026-11-10T14:32:00Z"}})
+
+// targetFile is the target stand of every test; the fake core answers
+// with its own plan anyway.
+var targetFile = filepath.Join("testdata", "stand-test.json")
+
+func TestStandApply(t *testing.T) {
+	statePath := "GET " + confirmationPath + confirmID
+	confirmed := sequence(map[string]any{"id": confirmID, "state": "pending", "expires_at": "2026-11-10T14:32:00Z"},
+		map[string]any{"id": confirmID, "state": "confirmed", "job": confirmID, "expires_at": "2026-11-10T14:32:00Z"})
+	cases := []struct {
+		name    string
+		routes  map[string]http.HandlerFunc
+		code    int
+		stdout  []string
+		without []string
+		stderr  string
+	}{
+		{"applied and verified", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  sequence(updatePlan, emptyPlan),
+			"POST " + transportApplyPath: transportRequested,
+			statePath:                    confirmed,
+			"GET " + modulesJobsPath: sequence(transportJobs("running", "", [2]string{"running", ""}, [2]string{"pending", ""}),
+				transportJobs("succeeded", "", [2]string{"succeeded", ""}, [2]string{"succeeded", ""})),
+		}, 0, []string{"1. backup: the supervisor backs up every module first\n", "2. module_update: imkerei 2026.10.0 -> 2026.11.0\n",
+			"note: config.log_level: differs", "imkerei 2026.10.0 -> 2026.11.0: updated\n", "kasse 2026.10.1 -> 2026.11.0: updated\n",
+			"Transport done.\n", "verified: production has the versions of the target\n"}, nil, "Please confirm the plan in the browser"},
+		{"started at once in a fresh browser session", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  sequence(updatePlan, emptyPlan),
+			"POST " + transportApplyPath: reply(http.StatusAccepted, map[string]any{"job": transportJobs("running", "", [2]string{"pending", ""}, [2]string{"pending", ""})["jobs"].([]any)[0]}),
+			"GET " + modulesJobsPath:     sequence(transportJobs("succeeded", "", [2]string{"succeeded", ""}, [2]string{"succeeded", ""})),
+		}, 0, []string{"Transport done.\n", "verified: production"}, []string{"Please confirm"}, ""},
+		{"nothing to do", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, emptyPlan),
+		}, 0, []string{"nothing to transport\n"}, []string{"1. "}, ""},
+		{"job failed", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, updatePlan),
+			"POST " + transportApplyPath: transportRequested,
+			statePath:                    confirmed,
+			"GET " + modulesJobsPath:     sequence(transportJobs("failed", "start_timeout", [2]string{"failed", "start_timeout"}, [2]string{"skipped", ""})),
+		}, 1, []string{"imkerei 2026.10.0 -> 2026.11.0: failed (start_timeout); the supervisor rolled it back\n", "kasse -> 2026.11.0: skipped\n"},
+			[]string{"Transport done.", "verified"}, "failed (start_timeout); updates before it stay"},
+		{"not verified", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  sequence(updatePlan, updatePlan),
+			"POST " + transportApplyPath: transportRequested,
+			statePath:                    confirmed,
+			"GET " + modulesJobsPath:     sequence(transportJobs("succeeded", "", [2]string{"succeeded", ""}, [2]string{"succeeded", ""})),
+		}, 1, []string{"Transport done.\n"}, []string{"verified:"}, "the plan of the core is not empty yet"},
+		{"core update first", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("core_update_required", step("backup", "", "", ""),
+				step("core_update", "", "2026.11.1", "2026.11.2"), step("verify", "", "", ""))),
+		}, 3, []string{"2. core_update: core 2026.11.1 -> 2026.11.2, by hand (docs/installation.md#update)\n", "refused: the core must be updated first", "Then run vos stand apply again."}, nil, ""},
+		{"install by hand", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("install_by_hand", step("backup", "", "", ""),
+				step("module_install", "chat", "", "2026.11.0"), step("verify", "", "", ""))),
+		}, 3, []string{"module_install: chat 2026.11.0, by hand", "refused: a module is new"}, nil, ""},
+		{"blocked", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, map[string]any{"plan_id": testPlanID, "applicable": false, "refusal": "blocked", "steps": []any{}, "notes": []any{},
+				"blockers": []any{map[string]string{"code": "downgrade", "module": "imkerei", "side": "", "from": "2026.11.0", "to": "2026.10.9"}}}),
+		}, 3, []string{"blocked: downgrade: module imkerei: the target 2026.10.9 is older than the current 2026.11.0\n", "refused: the plan is blocked"}, nil, ""},
+		{"refused at release", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, updatePlan),
+			"POST " + transportApplyPath: reply(http.StatusConflict, map[string]string{"error": "install_by_hand"}),
+		}, 3, []string{"refused: a module is new"}, nil, ""},
+		{"plan changed", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, updatePlan),
+			"POST " + transportApplyPath: reply(http.StatusConflict, map[string]string{"error": "plan_changed"}),
+		}, 1, nil, nil, "the stand of production changed while the plan was shown"},
+		{"plan changed before the confirmation", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, updatePlan),
+			"POST " + transportApplyPath: transportRequested,
+			statePath:                    sequence(map[string]any{"id": confirmID, "state": "failed", "code": "plan_changed"}),
+		}, 1, nil, nil, "changed since the plan was shown; nothing was done"},
+		{"outside the web terminal", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, updatePlan),
+			"POST " + transportApplyPath: reply(http.StatusForbidden, map[string]string{"error": "reauth_required"}),
+		}, 1, nil, nil, "works only in the web terminal"},
+		{"without the right", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusForbidden, map[string]any{"error": "forbidden", "rights": []string{"core.transport.apply"}}),
+		}, 1, nil, nil, "this needs the right core.transport.apply"},
+		{"supervisor down", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusServiceUnavailable, map[string]string{"error": "supervisor_unavailable"}),
+		}, 1, nil, nil, "cannot reach the supervisor"},
+		{"control characters from the core", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("", step("module_update", "imkerei\x1b[2J", "2026.10.0", "2026.11.0"))),
+		}, 1, nil, []string{"\x1b"}, "unexpected answer from the core"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			configDir(t)
+			fastPoll(t)
+			f := newFakeCore(t, tc.routes)
+			r := runCLI(t, signIn(t, f), "", "stand", "apply", targetFile)
+			if r.code != tc.code || !strings.Contains(r.stderr, tc.stderr) {
+				t.Fatalf("exit %d, want %d\nstdout %q\nstderr %q", r.code, tc.code, r.stdout, r.stderr)
+			}
+			for _, s := range tc.stdout {
+				if !strings.Contains(r.stdout, s) {
+					t.Errorf("stdout %q lacks %q", r.stdout, s)
+				}
+			}
+			for _, s := range tc.without {
+				if strings.Contains(r.stdout+r.stderr, s) {
+					t.Errorf("output has %q", s)
+				}
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			// The core gets the target only, and the plan it showed.
+			for _, b := range f.bodies["POST "+transportApplyPath] {
+				if len(b) != 2 || b["plan_id"] != testPlanID || b["stand"] == nil {
+					t.Fatalf("apply body %v", b)
+				}
+			}
+			for _, b := range f.bodies["POST "+transportPlanPath] {
+				if b["format"] != stand.Format {
+					t.Fatalf("plan body %v", b)
+				}
+			}
+		})
+	}
+}
+
+func TestStandApplyUsage(t *testing.T) {
+	dir := t.TempDir()
+	invalid := filepath.Join(dir, "x.json")
+	if err := os.WriteFile(invalid, []byte(`{"format":"other"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args   []string
+		stderr string
+	}{
+		{nil, "want 1 argument(s), got 0"},
+		{[]string{"a.json", "b.json"}, "want 1 argument(s), got 2"},
+		{[]string{filepath.Join(dir, "none.json")}, "stand apply: "},
+		{[]string{invalid}, "not a vereinos-stand/1 file"},
+	} {
+		r := runCLI(t, nil, "", append([]string{"stand", "apply"}, tc.args...)...)
+		if r.code != 2 || !strings.Contains(r.stderr, tc.stderr) || r.stdout != "" {
+			t.Fatalf("%v: %+v", tc.args, r)
+		}
+	}
+}
+
+// Ctrl-C after the release only stops the waiting: exit 130, the
+// transport continues.
+func TestStandApplyInterrupted(t *testing.T) {
+	configDir(t)
+	fastPoll(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var once sync.Once
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		"POST " + transportPlanPath:              reply(http.StatusOK, updatePlan),
+		"POST " + transportApplyPath:             transportRequested,
+		"GET " + confirmationPath + confirmID:    reply(http.StatusOK, map[string]any{"id": confirmID, "state": "confirmed", "job": confirmID}),
+		"DELETE " + confirmationPath + confirmID: reply(http.StatusConflict, map[string]string{"error": "confirmation_closed"}),
+		"GET " + modulesJobsPath: func(w http.ResponseWriter, _ *http.Request) {
+			once.Do(cancel)
+			writeJSONResponse(w, http.StatusOK, transportJobs("running", "", [2]string{"running", ""}, [2]string{"pending", ""}))
+		},
+	})
+	env := signIn(t, f)
+	var out, errOut bytes.Buffer
+	code := runContext(ctx, []string{"stand", "apply", targetFile}, strings.NewReader(""), &out, &errOut, func(k string) string { return env[k] })
+	if code != 130 || !strings.Contains(errOut.String(), "the transport continues on the server") {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+}

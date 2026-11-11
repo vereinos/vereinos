@@ -27,6 +27,9 @@ const (
 	ActionStart   = "start"
 	ActionStop    = "stop"
 	ActionBackup  = "backup"
+	// ActionTransport updates modules after a backup of every module
+	// (package transport).
+	ActionTransport = "transport"
 
 	JobRunning   = "running"
 	JobSucceeded = "succeeded"
@@ -34,12 +37,14 @@ const (
 )
 
 var (
-	jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true}
+	jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true, ActionTransport: true}
 	jobStates  = map[string]bool{JobRunning: true, JobSucceeded: true, JobFailed: true}
+	stepStates = map[string]bool{StepPending: true, StepRunning: true, StepSucceeded: true, StepFailed: true, StepSkipped: true}
 	// jobCodes are the codes of a failed job (docs/supervisor.md).
 	jobCodes = map[string]bool{
 		"locked": true, "docker_unavailable": true, "rootful": true, "pull_failed": true, "image_not_found": true, "not_pinned": true,
 		"digest_mismatch": true, "update_not_supported": true, "foreign_object": true, "start_timeout": true, "not_installed": true, "updating": true, "no_recipients": true, "interrupted": true, "failed": true,
+		"catalog_differs": true, "not_newer": true, "consent_required": true,
 	}
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// permissionRe is the shape of a right or permission ("core.members.read").
@@ -50,6 +55,17 @@ var (
 const (
 	maxPermissions = 32
 	maxJobs        = 50
+	// MaxSteps is the most updates one transport job has.
+	MaxSteps = 32
+)
+
+// States of a step of a transport job.
+const (
+	StepPending   = "pending"
+	StepRunning   = "running"
+	StepSucceeded = "succeeded"
+	StepFailed    = "failed"
+	StepSkipped   = "skipped"
 )
 
 // Errors of StartJob; the messages hold nothing from the answer.
@@ -73,8 +89,9 @@ type CatalogModule struct {
 	Installed   bool
 }
 
-// Job is an install, remove, start, stop or backup the supervisor runs,
-// checked. A backup of every module has All and no Module.
+// Job is an install, remove, start, stop, backup or transport the
+// supervisor runs, checked. A backup of every module has All and no
+// Module; a transport has no Module and its updates in Steps.
 type Job struct {
 	ID     string
 	Action string
@@ -86,12 +103,32 @@ type Job struct {
 	Code       string
 	StartedAt  time.Time
 	FinishedAt *time.Time
+	Steps      []JobStep
+}
+
+// JobStep is one module update of a transport job, checked: From is ""
+// until the supervisor read the installed version, Code is set only for
+// a failed step.
+type JobStep struct {
+	Module string `json:"module"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	State  string `json:"state"`
+	Code   string `json:"code"`
+}
+
+// Update is one module update of a transport: module Module to version
+// Version of the catalog.
+type Update struct {
+	Module  string `json:"module"`
+	Version string `json:"version"`
 }
 
 // JobRequest asks the supervisor to install, remove, start, stop or back
 // up a module. Confirm must be the module ID when Purge is set. SignIn,
 // only for install, is what the module gets to sign members in. All, only
-// for backup, means every module instead of Module.
+// for backup, means every module instead of Module. Updates, only for
+// transport, are the module updates in their order, without Module.
 type JobRequest struct {
 	Action  string
 	Module  string
@@ -99,6 +136,7 @@ type JobRequest struct {
 	Purge   bool
 	Confirm string
 	SignIn  *SignIn
+	Updates []Update
 }
 
 // SignIn is what the supervisor hands a module so that it can sign
@@ -228,8 +266,11 @@ func validPermissions(ps []string) bool {
 // ErrNotInCatalog or ErrConfirmMismatch for those answers.
 func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 	req := map[string]any{"action": in.Action, "module": in.Module}
-	if in.All {
+	switch {
+	case in.All:
 		req = map[string]any{"action": in.Action, "all": true}
+	case in.Action == ActionTransport:
+		req = map[string]any{"action": in.Action, "updates": in.Updates}
 	}
 	if in.Action == ActionRemove {
 		req["purge"] = in.Purge
@@ -278,7 +319,7 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 		return Job{}, ErrInvalid
 	}
 	j, problem := res.Job.check()
-	if problem != "" || j.Action != in.Action || j.Module != in.Module || j.All != in.All {
+	if problem != "" || j.Action != in.Action || j.Module != in.Module || j.All != in.All || !sameUpdates(j.Steps, in.Updates) {
 		return Job{}, ErrInvalid
 	}
 	return j, nil
@@ -371,9 +412,11 @@ type wireJob struct {
 	Code       string     `json:"code"`
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
+	Steps      []JobStep  `json:"steps"`
 }
 
 func (w wireJob) check() (Job, string) {
+	transport := w.Action == ActionTransport
 	switch {
 	case !jobIDRe.MatchString(w.ID):
 		return Job{}, "id"
@@ -381,8 +424,12 @@ func (w wireJob) check() (Job, string) {
 		return Job{}, "action"
 	case w.All && (w.Action != ActionBackup || w.Module != ""):
 		return Job{}, "all"
-	case !w.All && !manifest.ValidID(w.Module):
+	case transport && (w.Module != "" || w.All):
 		return Job{}, "module"
+	case !transport && !w.All && !manifest.ValidID(w.Module):
+		return Job{}, "module"
+	case transport != (len(w.Steps) > 0), len(w.Steps) > MaxSteps, !validSteps(w.Steps):
+		return Job{}, "steps"
 	case w.Purge && w.Action != ActionRemove:
 		return Job{}, "purge"
 	case !jobStates[w.State]:
@@ -393,6 +440,40 @@ func (w wireJob) check() (Job, string) {
 		return Job{}, "time"
 	}
 	return Job(w), ""
+}
+
+// validSteps checks the steps of a transport: module IDs, each once,
+// calendar versions (From "" until it is read), known states and codes.
+func validSteps(steps []JobStep) bool {
+	seen := map[string]bool{}
+	for _, s := range steps {
+		switch {
+		case !manifest.ValidID(s.Module), seen[s.Module]:
+			return false
+		case s.From != "" && !versionRe.MatchString(s.From), !versionRe.MatchString(s.To):
+			return false
+		case !stepStates[s.State]:
+			return false
+		case s.State == StepFailed && !jobCodes[s.Code], s.State != StepFailed && s.Code != "":
+			return false
+		}
+		seen[s.Module] = true
+	}
+	return true
+}
+
+// sameUpdates reports whether the steps of a new job are the updates
+// asked for, in order.
+func sameUpdates(steps []JobStep, updates []Update) bool {
+	if len(steps) != len(updates) {
+		return false
+	}
+	for i, u := range updates {
+		if steps[i].Module != u.Module || steps[i].To != u.Version {
+			return false
+		}
+	}
+	return true
 }
 
 // idOf returns the "id" of a raw entry, for the log only.

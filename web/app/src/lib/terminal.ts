@@ -60,24 +60,39 @@ export function resizeMessage(rows: number, cols: number): string {
 }
 
 // Confirmations (docs/supervisor.md, "Supervisor-Befehle in der Shell"):
-// the shell asks for start, stop or backup, the browser that opened the
-// terminal confirms each one.
+// the shell asks for start, stop, backup or a transport (docs/stand.md),
+// the browser that opened the terminal confirms each one.
 
 const CONFIRM_PATH = `${SOCKET_PATH}/confirmations`;
 
-export const CONFIRM_ACTIONS = ['start', 'stop', 'backup'] as const;
+export const CONFIRM_ACTIONS = ['start', 'stop', 'backup', 'transport'] as const;
 export type ConfirmAction = (typeof CONFIRM_ACTIONS)[number];
 
 export const CONFIRM_STATES = ['confirmed', 'rejected', 'expired', 'cancelled', 'failed'] as const;
 export type ConfirmState = (typeof CONFIRM_STATES)[number];
 
-/** An action the shell asked for; module is '' for a backup of all modules. */
+/** One module update of a transport. */
+export interface TransportStep {
+  module: string;
+  from: string;
+  to: string;
+}
+
+/** The most module updates one transport has. */
+export const MAX_TRANSPORT_STEPS = 32;
+
+/**
+ * An action the shell asked for; module is '' for a backup of all modules
+ * and for a transport, which has planId and steps instead.
+ */
 export interface ConfirmRequest {
   id: string;
   action: ConfirmAction;
   module: string;
   all: boolean;
   expiresAt: Date;
+  planId?: string;
+  steps?: TransportStep[];
 }
 
 export interface ConfirmClosed {
@@ -86,38 +101,72 @@ export interface ConfirmClosed {
 }
 
 const CONFIRM_ID = /^[0-9a-f]{32}$/;
+const PLAN_ID = /^[0-9a-f]{64}$/;
 // The module ID of the manifest: 2–32 lowercase letters, digits and dashes.
 const MODULE_ID = /^[a-z][a-z0-9-]{1,31}$/;
+// A calendar version YYYY.M.N of a release.
+const RELEASE = /^20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]{0,8})$/;
+
+/** v as an object with exactly these keys, else null. */
+function exactly(v: unknown, keys: readonly string[]): Record<string, unknown> | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const got = Object.keys(v).sort();
+  const want = [...keys].sort();
+  if (got.length !== want.length || got.some((k, i) => k !== want[i])) return null;
+  return v as Record<string, unknown>;
+}
 
 /** The object of a text message with exactly these keys, else null. */
 function message(text: string, keys: readonly string[]): Record<string, unknown> | null {
-  let msg: unknown;
   try {
-    msg = JSON.parse(text);
+    return exactly(JSON.parse(text), keys);
   } catch {
     return null;
   }
-  if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return null;
-  const got = Object.keys(msg).sort();
-  const want = [...keys].sort();
-  if (got.length !== want.length || got.some((k, i) => k !== want[i])) return null;
-  return msg as Record<string, unknown>;
 }
+
+/** The steps of a transport: 1 to 32, each module once, releases only. */
+function transportSteps(v: unknown): TransportStep[] | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > MAX_TRANSPORT_STEPS) return null;
+  const out: TransportStep[] = [];
+  for (const item of v) {
+    const s = exactly(item, ['module', 'from', 'to']);
+    if (!s || typeof s.module !== 'string' || typeof s.from !== 'string' || typeof s.to !== 'string') return null;
+    if (!MODULE_ID.test(s.module) || s.module === 'core' || !RELEASE.test(s.from) || !RELEASE.test(s.to)) return null;
+    if (out.some((o) => o.module === s.module)) return null;
+    out.push({ module: s.module, from: s.from, to: s.to });
+  }
+  return out;
+}
+
+const CONFIRM_KEYS = ['type', 'id', 'action', 'module', 'all', 'expires_at'];
 
 /**
  * Reads {"type":"confirm","id","action","module","all","expires_at"},
  * strictly: exactly these fields, a known action, a module ID or all for
- * a backup; null for anything else.
+ * a backup; a transport has no module but "plan_id" and "steps" as well.
+ * Null for anything else.
  */
 export function parseConfirm(text: string): ConfirmRequest | null {
-  const m = message(text, ['type', 'id', 'action', 'module', 'all', 'expires_at']);
+  const m = message(text, CONFIRM_KEYS) ?? message(text, [...CONFIRM_KEYS, 'plan_id', 'steps']);
   if (!m || m.type !== 'confirm' || typeof m.id !== 'string' || !CONFIRM_ID.test(m.id)) return null;
   if (!(CONFIRM_ACTIONS as readonly unknown[]).includes(m.action) || typeof m.all !== 'boolean' || typeof m.module !== 'string') return null;
-  if (m.all ? m.action !== 'backup' || m.module !== '' : !MODULE_ID.test(m.module) || m.module === 'core') return null;
+  const transport = m.action === 'transport';
+  if (transport !== 'plan_id' in m) return null;
+  let steps: TransportStep[] | null = null;
+  if (transport) {
+    if (m.all || m.module !== '' || typeof m.plan_id !== 'string' || !PLAN_ID.test(m.plan_id)) return null;
+    if (!(steps = transportSteps(m.steps))) return null;
+  } else if (m.all ? m.action !== 'backup' || m.module !== '' : !MODULE_ID.test(m.module) || m.module === 'core') return null;
   if (typeof m.expires_at !== 'string') return null;
   const expiresAt = new Date(m.expires_at);
   if (Number.isNaN(expiresAt.getTime())) return null;
-  return { id: m.id, action: m.action as ConfirmAction, module: m.module, all: m.all, expiresAt };
+  const req: ConfirmRequest = { id: m.id, action: m.action as ConfirmAction, module: m.module, all: m.all, expiresAt };
+  if (steps) {
+    req.planId = m.plan_id as string;
+    req.steps = steps;
+  }
+  return req;
 }
 
 /** Reads {"type":"confirm_closed","id","state"}, strictly; null for anything else. */
@@ -134,7 +183,10 @@ export function parseConfirmClosed(text: string): ConfirmClosed | null {
  * or busy, 503).
  */
 export async function confirmRequest(req: ConfirmRequest): Promise<void> {
-  await apiCall('POST', `${CONFIRM_PATH}/${req.id}`, { action: req.action, module: req.module, all: req.all });
+  const body: Record<string, unknown> = { action: req.action, module: req.module, all: req.all };
+  // A transport is bound to the plan the dialog showed.
+  if (req.action === 'transport') body.plan_id = req.planId;
+  await apiCall('POST', `${CONFIRM_PATH}/${req.id}`, body);
 }
 
 /** Rejects the request; nothing runs. */

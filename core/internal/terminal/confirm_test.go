@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -24,10 +25,10 @@ import (
 
 // switchAuthz is an authorizer the test changes between requests: the
 // account acc-1 with core.terminal.use, core.modules.manage unless
-// noManage, fresh unless stale.
+// noManage, core.transport.apply unless noTransport, fresh unless stale.
 type switchAuthz struct {
-	mu              sync.Mutex
-	stale, noManage bool
+	mu                           sync.Mutex
+	stale, noManage, noTransport bool
 }
 
 func (a *switchAuthz) set(stale, noManage bool) {
@@ -40,9 +41,9 @@ func (a *switchAuthz) Authorize(_ *http.Request, right access.Right) (access.Pri
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
-	case right == access.ModulesManage && a.noManage:
+	case right == access.ModulesManage && a.noManage, right == access.TransportApply && a.noTransport:
 		return access.Principal{}, access.ErrForbidden
-	case right != access.TerminalUse && right != access.ModulesManage:
+	case right != access.TerminalUse && right != access.ModulesManage && right != access.TransportApply:
 		return access.Principal{}, access.ErrForbidden
 	}
 	return access.Principal{ID: "acc-1", Fresh: !a.stale}, nil
@@ -237,6 +238,7 @@ func TestConfirmRefusals(t *testing.T) {
 		{"all", nil, nil, `{"action":"stop","module":"imkerei","all":true}`, http.StatusConflict, "confirmation_mismatch"},
 		{"field missing", nil, nil, `{"action":"stop","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
 		{"unknown field", nil, nil, `{"action":"stop","module":"imkerei","all":false,"purge":true}`, http.StatusBadRequest, "invalid_request"},
+		{"plan of a transport", nil, nil, `{"action":"stop","module":"imkerei","all":false,"plan_id":""}`, http.StatusBadRequest, "invalid_request"},
 		{"expired", func(ce *confirmEnv) { ce.clock.add(confirmTTL) }, nil, stopBody, http.StatusGone, "confirmation_expired"},
 	}
 	for _, tc := range cases {
@@ -287,7 +289,7 @@ func TestConfirmRuns(t *testing.T) {
 	}
 	expectClosed(t, ce.ws, c.ID, ConfirmConfirmed)
 	started := ce.audit.list()[0].Target.ID
-	if ce.runs.count() != 1 || ce.runs.calls[0] != stopImkerei || ce.runs.session[0] != started || ce.runs.who[0] != "acc-1" {
+	if ce.runs.count() != 1 || !reflect.DeepEqual(ce.runs.calls[0], stopImkerei) || ce.runs.session[0] != started || ce.runs.who[0] != "acc-1" {
 		t.Fatalf("runs %+v %v %v, session %s", ce.runs.calls, ce.runs.session, ce.runs.who, started)
 	}
 	if st := ce.state(t); st.state != ConfirmConfirmed || st.job != "job-1" {
@@ -544,4 +546,60 @@ func TestConfirmNextToOutput(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+var transportAction = Action{Action: ActionTransport, PlanID: strings.Repeat("ab", 32),
+	Steps:  []Step{{Module: "imkerei", From: "2026.10.0", To: "2026.11.0"}, {Module: "kasse", From: "2026.10.1", To: "2026.11.0"}},
+	Target: []byte(`{"format":"vereinos-stand/1"}`)}
+
+// A transport shows its steps and plan in the browser, never its target;
+// confirming it needs core.transport.apply and exactly its plan.
+func TestConfirmTransport(t *testing.T) {
+	body := `{"action":"transport","module":"","all":false,"plan_id":"` + transportAction.PlanID + `"}`
+	other := `{"action":"transport","module":"","all":false,"plan_id":"` + strings.Repeat("cd", 32) + `"}`
+	for _, tc := range []struct {
+		name                  string
+		noManage, noTransport bool
+		body                  string
+		status                int
+		code                  string
+	}{
+		{"without core.modules.manage", true, false, body, http.StatusAccepted, ""},
+		{"without core.transport.apply", false, true, body, http.StatusForbidden, "forbidden"},
+		{"another plan", false, false, other, http.StatusConflict, "confirmation_mismatch"},
+		{"without plan", false, false, `{"action":"transport","module":"","all":false}`, http.StatusBadRequest, "invalid_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ce := newConfirmEnv(t)
+			c, err := ce.m.Request(context.Background(), ce.agent.TID, transportAction)
+			if err != nil {
+				t.Fatal(err)
+			}
+			msg := readText(t, ce.ws)
+			var got map[string]any
+			if err := json.Unmarshal(msg, &got); err != nil || got["type"] != "confirm" || got["action"] != ActionTransport || got["plan_id"] != transportAction.PlanID || len(got) != 8 {
+				t.Fatalf("message %s", msg)
+			}
+			if !strings.Contains(string(msg), `"steps":[{"module":"imkerei","from":"2026.10.0","to":"2026.11.0"},{"module":"kasse","from":"2026.10.1","to":"2026.11.0"}]`) ||
+				strings.Contains(string(msg), "vereinos-stand") {
+				t.Fatalf("message %s", msg)
+			}
+			ce.authz.mu.Lock()
+			ce.authz.noManage, ce.authz.noTransport = tc.noManage, tc.noTransport
+			ce.authz.mu.Unlock()
+			status, out := ce.browser(t, http.MethodPost, c.ID, tc.body)
+			if status != tc.status || errorOf(out) != tc.code {
+				t.Fatalf("%d %s, want %d %s", status, out, tc.status, tc.code)
+			}
+			if tc.code != "" {
+				if ce.runs.count() != 0 {
+					t.Fatal("the action ran")
+				}
+				return
+			}
+			if ce.runs.count() != 1 || !reflect.DeepEqual(ce.runs.calls[0], transportAction) {
+				t.Fatalf("runs %+v", ce.runs.calls)
+			}
+		})
+	}
 }

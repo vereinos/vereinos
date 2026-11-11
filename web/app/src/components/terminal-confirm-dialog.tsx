@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
-import { confirmRequest, rejectRequest, type ConfirmRequest } from '@/lib/terminal';
+import { confirmRequest, rejectRequest, type ConfirmRequest, type TransportStep } from '@/lib/terminal';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { ReauthCancelled, useReauth } from './reauth-dialog';
@@ -18,14 +18,18 @@ export type ConfirmOutcome = 'confirmed' | 'rejected' | 'expired' | 'cancelled' 
  */
 export const CONFIRM_HOLD_MS = 1000;
 
-const keyOf = (req: ConfirmRequest | null) => (req ? JSON.stringify([req.id, req.action, req.module, req.all]) : null);
+const keyOf = (req: ConfirmRequest | null) => (req ? JSON.stringify([req.id, req.action, req.module, req.all, req.planId ?? '']) : null);
 
-type Problem = 'closed' | 'busy' | 'unavailable' | 'failed';
+type Problem = 'closed' | 'busy' | 'planChanged' | 'unavailable' | 'failed';
 
 function problemOf(e: unknown): Problem | 'expired' {
   if (!(e instanceof ApiError)) return 'failed';
   if (e.status === 410) return 'expired';
-  if (e.status === 409) return e.code === 'busy' ? 'busy' : e.code === 'confirmation_closed' ? 'closed' : 'failed';
+  if (e.status === 409) {
+    if (e.code === 'busy') return 'busy';
+    if (e.code === 'plan_changed') return 'planChanged';
+    return e.code === 'confirmation_closed' ? 'closed' : 'failed';
+  }
   if (e.status === 503) return 'unavailable';
   return 'failed';
 }
@@ -37,9 +41,24 @@ export function useActionText() {
     req.all ? t('admin.terminal.confirm.action.backupAll') : t(`admin.terminal.confirm.action.${req.action}`, { module: req.module });
 }
 
+/** The module updates of a transport and the backup before them. */
+function TransportSteps({ steps }: { steps: readonly TransportStep[] }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <ul className="list-disc ps-6 text-body-medium" data-confirm-steps="">
+        {steps.map((s) => (
+          <li key={s.module}>{t('admin.terminal.confirm.transport.step', { module: s.module, from: s.from, to: s.to })}</li>
+        ))}
+      </ul>
+      <p className="text-body-medium">{t('admin.terminal.confirm.transport.backup')}</p>
+    </>
+  );
+}
+
 /**
  * The confirmation of an action the shell of the web terminal asked for
- * (start, stop, backup). It is no assistant but a question: "Bestätigen"
+ * (start, stop, backup, transport with its list of module updates). It is no assistant but a question: "Bestätigen"
  * and "Ablehnen", the focus first on "Ablehnen", Escape rejects.
  * "Bestätigen" asks for a fresh second factor if the core wants one and
  * then tries once more. onClosed tells the page why it closed; the core's
@@ -121,6 +140,7 @@ export function TerminalConfirmDialog({
             <p className="text-title-medium" data-confirm-action="">
               {actionText(request)}
             </p>
+            {request.steps && <TransportSteps steps={request.steps} />}
             <p className="text-body-medium">{t('admin.terminal.confirm.intro')}</p>
             <p className="text-body-medium text-on-surface-variant">{t('admin.terminal.confirm.until', { time: until })}</p>
           </>

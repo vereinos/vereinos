@@ -57,6 +57,15 @@ const usage = `vos – VereinOS administration
                                     the commands; exit 0 nothing to do, 1 a
                                     plan, 2 wrong usage or an invalid file,
                                     3 blocked (no plan)
+  vos stand apply <target.json>     show the plan of the core from its own
+                                    stand to the target and apply its module
+                                    updates: a backup of every module, then
+                                    one update after the other; needs
+                                    core.transport.apply and a confirmation
+                                    in the browser next to the web terminal;
+                                    exit 0 done or nothing to do, 1 failed,
+                                    2 wrong usage or an invalid file,
+                                    3 refused, 130 Ctrl-C (it continues)
 
   vos export members|roles|role-assignments|calendar|<module>.<kind>
         [--format xlsx|csv|json|vcard|ics] [--columns a,b] [--out <file>]
@@ -94,7 +103,7 @@ the modules and their backups; start, stop and backup create ask for a
 confirmation in the browser next to the terminal (vos-supervisor help).
 
 Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage;
-vos stand diff and vos stand plan as above.
+vos stand diff, plan and apply as above.
 `
 
 func main() {
@@ -192,9 +201,13 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 func exitCode(err error, prog, usage string, stderr io.Writer) int {
 	var ue *usageError
 	var es exitStatus
+	var ie *interruptedError
 	switch {
 	case err == nil:
 		return 0
+	case errors.As(err, &ie):
+		fmt.Fprintf(stderr, "%s: %s\n", prog, ie.msg)
+		return 130
 	case errors.Is(err, errDifferent):
 		return 1
 	case errors.As(err, &es):
