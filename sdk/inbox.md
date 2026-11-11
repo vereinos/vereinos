@@ -56,20 +56,21 @@ Schema von `meta`: [contracts/inbox-document.v1.json](contracts/inbox-document.v
 
 Antwort **`202 {"id": "<uuid>"}`**, ohne Zahlen über Empfänger, Wege oder Öffnungen – auch wenn ein `subject` niemanden trifft.
 
-## Fehler
+## Antworten
 
-| Status | `error` | Wann |
+| Status | Body | Bedeutung |
 | --- | --- | --- |
-| 400 | `invalid` mit `fields` | z. B. `{"to": "required"}`, `{"to.members": "invalid"}`, `{"key": "invalid"}`, `{"retain_years": "invalid"}` |
-| 400 | `invalid_body` | kein Multipart, `meta` fehlt oder steht nicht zuerst, kein JSON, unbekannte Felder, `file` fehlt |
-| 400 | `not_pdf` | die Datei beginnt nicht mit `%PDF-` |
-| 401 | `invalid_client` | Client-ID oder Secret falsch; mit `WWW-Authenticate: Basic` |
-| 403 | `forbidden` | Manifest ohne `core.inbox.deliver` (`"rights":["core.inbox.deliver"]`) |
-| 405 | `method_not_allowed` | anderes Verfahren als `POST` |
-| 409 | `key_conflict` | der Schlüssel gehört schon zu einer anderen Datei |
-| 413 | `too_large` | Datei über 10 MiB oder `meta` über 8 KiB |
-| 415 | `unsupported_media_type` | `Content-Type` nicht `multipart/form-data` |
-| 507 | `quota_exceeded` | alle PDFs zusammen über `inbox_quota_mb`; die Administration muss das Kontingent erhöhen |
+| `202` | `{"id":"<uuid>"}` | angenommen. Ohne Zahlen über Empfänger, Wege oder Öffnungen, auch wenn ein `subject` niemanden trifft. |
+| `400` | `{"error":"invalid","fields":{"to":"required"}}` | ungültige Felder, z. B. `{"to": "required"}`, `{"to.members": "invalid"}`, `{"key": "invalid"}`, `{"retain_years": "invalid"}` |
+| `400` | `{"error":"invalid_body"}` | kein Multipart, `meta` fehlt oder steht nicht zuerst (dann mit `"fields":{"meta":"required"}`), kein JSON, unbekannte Felder, `file` fehlt |
+| `400` | `{"error":"not_pdf"}` | die Datei beginnt nicht mit `%PDF-` |
+| `401` | `{"error":"invalid_client"}` | Client-ID oder Secret falsch; mit `WWW-Authenticate: Basic` |
+| `403` | `{"error":"forbidden","rights":["core.inbox.deliver"]}` | Manifest ohne `core.inbox.deliver` |
+| `405` | `{"error":"method_not_allowed"}` | anderes Verfahren als `POST` |
+| `409` | `{"error":"key_conflict"}` | der Schlüssel gehört schon zu einer anderen Datei |
+| `413` | `{"error":"too_large"}` | Datei über 10 MiB oder `meta` über 8 KiB |
+| `415` | `{"error":"unsupported_media_type"}` | `Content-Type` nicht `multipart/form-data` |
+| `507` | `{"error":"quota_exceeded"}` | alle PDFs zusammen über `inbox_quota_mb`; die Administration muss das Kontingent erhöhen |
 
 Gründe in `fields`: `required`, `invalid`. Nach einem Fehler bleibt keine Datei liegen. Bei `500` oder einem Netzfehler einfach mit demselben `key` wiederholen.
 

@@ -77,10 +77,15 @@ export async function warmUp(path: string, rights: unknown = RIGHTS_ADMIN) {
   vi.unstubAllGlobals();
 }
 
-/** Lets pending promises (e.g. the health request) settle inside act(). */
+/**
+ * Lets pending promises (e.g. the health request) settle inside act(). Under
+ * fake timers a real setTimeout(0) would never fire, so it runs the due fake
+ * timers instead.
+ */
 export async function flush() {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+    else await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
 
