@@ -77,6 +77,26 @@ type Status struct {
 	// relative to one CPU core.
 	MemoryUsedBytes *int64
 	CPUPercent      *float64
+	// Update is the phase of an unfinished update: "", "updating" or
+	// "restore_pending". An unknown phase counts as "updating".
+	Update string
+}
+
+// Phases of an unfinished update (Status.Update).
+const (
+	UpdateNone           = ""
+	UpdateRunning        = "updating"
+	UpdateRestorePending = "restore_pending"
+)
+
+// updatePhase returns the phase the core shows for the supervisor's u:
+// one it does not know blocks like an unfinished update.
+func updatePhase(u string) string {
+	switch u {
+	case UpdateNone, UpdateRestorePending:
+		return u
+	}
+	return UpdateRunning
 }
 
 // Client asks vos-supervisor serve over its unix socket.
@@ -168,6 +188,7 @@ type wireModule struct {
 		MemoryUsedBytes *int64   `json:"memory_used_bytes"`
 		CPUPercent      *float64 `json:"cpu_percent"`
 	} `json:"resources"`
+	Update string `json:"update"`
 }
 
 func (c *Client) parse(body []byte) ([]Status, error) {
@@ -202,6 +223,7 @@ func (c *Client) parse(body []byte) ([]Status, error) {
 			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, InstalledAt: w.InstalledAt, Database: w.Database,
 			State: w.State, Health: w.Health, DBState: w.DBState, DBHealth: w.DBHealth,
 			MemoryLimitMB: r.MemoryLimitMB, CPULimit: r.CPULimit, MemoryUsedBytes: r.MemoryUsedBytes, CPUPercent: r.CPUPercent,
+			Update: updatePhase(w.Update),
 		})
 	}
 	return out, nil

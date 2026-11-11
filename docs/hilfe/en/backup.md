@@ -24,7 +24,7 @@ The core is backed up every night between 3 and 4 am, the modules between 3:30 a
 
 ## Back up now {#jetzt-sichern}
 
-Before a bigger change, for example before you remove a module with its data:
+You back up a single module or all modules under **Administration → Modules** with **Back up** or **Back up all modules**, see [Start, stop and back up](/hilfe/module#starten-anhalten). The core itself and everything together you back up in the terminal of the server, for example before a bigger change:
 
 ```
 sudo systemctl start vos-core-backup vos-supervisor-backup

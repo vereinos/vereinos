@@ -1,0 +1,73 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { jsonResponse } from '@/test/render';
+import { backupAllModules, backupModule, JOB_CODES, startModule, stopModule, toJob, toModule } from './modules';
+
+const JOB = {
+  id: '0123456789abcdef0123456789abcdef',
+  action: 'start',
+  module: 'imkerei',
+  purge: false,
+  state: 'running',
+  code: '',
+  started_at: '2026-11-11T09:00:00Z',
+  finished_at: null,
+};
+
+const MODULE = {
+  id: 'imkerei',
+  name: { de: 'Imkerei' },
+  version: '2026.10.0',
+  managed: true,
+  installed_at: '2026-10-23T10:00:00Z',
+  state: 'running',
+  sign_in: true,
+  disturbed: false,
+  resources: null,
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('module actions', () => {
+  it.each([
+    ['start', () => startModule('imkerei'), 'POST', '/api/v1/modules/imkerei/start', undefined],
+    ['stop', () => stopModule('imkerei'), 'POST', '/api/v1/modules/imkerei/stop', undefined],
+    ['backup', () => backupModule('imkerei'), 'POST', '/api/v1/modules/backups', { module: 'imkerei' }],
+    ['backup all', () => backupAllModules(), 'POST', '/api/v1/modules/backups', { all: true }],
+  ] as const)('%s sends method, path and body exactly', async (_, call, method, path, body) => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB }, 202));
+    vi.stubGlobal('fetch', fetchMock);
+    const job = await call();
+    expect(job).toMatchObject({ id: JOB.id, state: 'running' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [input, init] = fetchMock.mock.calls[0]!;
+    expect(String(input)).toBe(path);
+    expect(init?.method).toBe(method);
+    expect(init?.body === undefined ? undefined : JSON.parse(String(init.body))).toEqual(body);
+  });
+
+  it('refuses an answer without a job', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({}, 202)));
+    await expect(startModule('imkerei')).rejects.toThrow();
+  });
+});
+
+describe('toModule', () => {
+  it.each([
+    ['missing', undefined, ''],
+    ['none', '', ''],
+    ['interrupted', 'updating', 'updating'],
+    ['restore pending', 'restore_pending', 'restore_pending'],
+    ['unknown phase', 'migrating', 'updating'],
+    ['not a string', 1, 'updating'],
+  ])('reads update %s', (_, update, want) => {
+    expect(toModule(update === undefined ? MODULE : { ...MODULE, update }).update).toBe(want);
+  });
+});
+
+describe('toJob', () => {
+  it('knows no_recipients', () => {
+    expect(JOB_CODES).toContain('no_recipients');
+    const failed = { ...JOB, action: 'backup', state: 'failed', code: 'no_recipients', finished_at: '2026-11-11T09:01:00Z' };
+    expect(toJob(failed).code).toBe('no_recipients');
+  });
+});

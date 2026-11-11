@@ -22,15 +22,18 @@ const (
 	CodeNotInstalled       = "not_installed"
 	// CodeUpdating: an update of the module is unfinished or waits for
 	// its backup to be restored.
-	CodeUpdating    = "updating"
-	CodeInterrupted = "interrupted"
-	CodeFailed      = "failed"
+	CodeUpdating = "updating"
+	// CodeNoRecipients: a backup needs the recipients file, which is
+	// missing or holds no key (vos-core backup keygen).
+	CodeNoRecipients = "no_recipients"
+	CodeInterrupted  = "interrupted"
+	CodeFailed       = "failed"
 )
 
 // JobCodes lists every code a failed job can have.
 var JobCodes = []string{
 	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound, CodeNotPinned,
-	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeInterrupted, CodeFailed,
+	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeNoRecipients, CodeInterrupted, CodeFailed,
 }
 
 // imageMissing are parts of the messages a registry answers with when the

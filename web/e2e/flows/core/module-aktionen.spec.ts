@@ -1,0 +1,134 @@
+import { expect, test } from '../../src/check.ts';
+import { texts } from '../../src/i18n.ts';
+
+// Start, stop and back up in the module overview (/verwaltung/module).
+// The core of --core runs without vos-supervisor, so the test plays the
+// core like terminal.spec.ts: page.route answers the overview (supervisor
+// connected, a running SQLite module and one locked by an unfinished
+// update), the catalog, the jobs and the POSTs. The real CSP of the core
+// page applies throughout.
+const t = texts('app');
+
+const JOB_ID = '0123456789abcdef0123456789abcdef';
+const resources = { memory_limit_mb: 384, cpu_limit: 1, memory_used_bytes: 120 * 1024 * 1024, cpu_percent: 3.2 };
+const imkerei = (state: string) => ({
+  id: 'imkerei',
+  name: { de: 'Imkerei', en: 'Beekeeping' },
+  version: '2026.10.0',
+  managed: true,
+  installed_at: '2026-10-23T10:00:00Z',
+  state,
+  sign_in: true,
+  disturbed: false,
+  resources: state === 'running' ? resources : { ...resources, memory_used_bytes: 0, cpu_percent: 0 },
+  update: '',
+});
+const kasse = {
+  id: 'kasse',
+  name: { de: 'Vereinskasse', en: 'Till' },
+  version: '2026.10.1',
+  managed: true,
+  installed_at: '2026-10-26T09:01:00Z',
+  state: 'stopped',
+  sign_in: true,
+  disturbed: false,
+  resources: { memory_limit_mb: 256, cpu_limit: 0.5, memory_used_bytes: 0, cpu_percent: 0 },
+  update: 'restore_pending',
+};
+const catalogEntry = (id: string, name: Record<string, string>, database: string) => ({
+  id,
+  name,
+  version: '2026.10.0',
+  database,
+  egress: false,
+  ingress: false,
+  resources: { memory_mb: 256, cpu: 0.5 },
+  permissions: [],
+  installed: true,
+});
+const stopJob = (state: 'running' | 'succeeded') => ({
+  id: JOB_ID,
+  action: 'stop',
+  module: 'imkerei',
+  purge: false,
+  state,
+  code: '',
+  started_at: '2026-11-11T09:00:00Z',
+  finished_at: state === 'running' ? null : '2026-11-11T09:00:20Z',
+});
+
+test('Module starten, anhalten und sichern', async ({ page, vos }) => {
+  let stopped = false;
+  let finished = false;
+  const posts: string[] = [];
+  await page.route('**/api/v1/modules', (route) =>
+    route.fulfill({ json: { supervisor: 'ok', modules: [imkerei(finished ? 'stopped' : 'running'), kasse] } }),
+  );
+  await page.route('**/api/v1/modules/catalog', (route) =>
+    route.fulfill({
+      json: {
+        modules: [
+          catalogEntry('imkerei', { de: 'Imkerei', en: 'Beekeeping' }, 'sqlite'),
+          catalogEntry('kasse', { de: 'Vereinskasse', en: 'Till' }, 'postgres'),
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/modules/jobs', (route) =>
+    route.fulfill({ json: { jobs: stopped ? [stopJob(finished ? 'succeeded' : 'running')] : [] } }),
+  );
+  await page.route('**/api/v1/modules/*/start', (route) => {
+    posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+    return route.fulfill({ status: 409, json: { error: 'busy' } });
+  });
+  await page.route('**/api/v1/modules/imkerei/stop', (route) => {
+    posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+    stopped = true;
+    return route.fulfill({ status: 202, json: { job: stopJob('running') } });
+  });
+
+  await page.goto('/verwaltung/module');
+  await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
+  const imkereiCard = page.getByRole('article', { name: 'Imkerei' });
+  const kasseCard = page.getByRole('article', { name: 'Vereinskasse' });
+  const stop = imkereiCard.getByRole('button', { name: t('modules.actions.stop') });
+  await expect(stop).toBeVisible();
+  await expect(imkereiCard.getByRole('button', { name: t('modules.actions.backup') })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('modules.actions.backupAll') })).toBeVisible();
+  // The module waits for its backup to be restored: start and back up are locked, with the reason.
+  const start = kasseCard.getByRole('button', { name: t('modules.actions.start') });
+  await expect(start).toHaveAttribute('aria-disabled', 'true');
+  await expect(kasseCard.getByText(t('modules.locked.restorePending'))).toBeVisible();
+  await expect(start).toHaveAccessibleDescription(t('modules.locked.restorePending'));
+  // Playwright waits for aria-disabled buttons to be enabled; the click must reach it anyway.
+  await start.click({ force: true });
+  expect(posts, 'a locked button sends nothing').toEqual([]);
+  await vos.check('Übersicht');
+
+  await stop.click();
+  const dialog = page.getByRole('dialog', { name: t('modules.stopDialog.title', { name: 'Imkerei' }) });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(t('modules.stopDialog.text', { name: 'Imkerei' }))).toBeVisible();
+  await vos.check('Rückfrage');
+
+  await dialog.getByRole('button', { name: t('auth.cancel') }).click();
+  await expect(dialog).toBeHidden();
+  await expect(stop).toBeFocused();
+  expect(posts).toEqual([]);
+
+  await stop.click();
+  await dialog.getByRole('button', { name: t('modules.stopDialog.confirm') }).click();
+  await expect(dialog).toBeHidden();
+  expect(posts).toEqual(['POST /api/v1/modules/imkerei/stop']);
+  const progress = page.getByRole('region', { name: t('modules.job.stop', { name: 'Imkerei' }) });
+  await expect(progress).toBeVisible();
+  await expect(progress).toBeFocused();
+  await expect(stop).toHaveAttribute('aria-disabled', 'true');
+  await expect(imkereiCard.getByText(t('modules.locked.job'))).toBeVisible();
+  await vos.check('Fortschritt');
+
+  finished = true;
+  await expect(page.getByText(t('modules.job.stopped', { name: 'Imkerei' }))).toBeVisible();
+  await expect(imkereiCard.getByRole('button', { name: t('modules.actions.start') })).toBeVisible();
+  await vos.check('Ergebnis');
+});

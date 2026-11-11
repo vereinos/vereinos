@@ -126,6 +126,33 @@ func TestClientReadsModules(t *testing.T) {
 	}
 }
 
+// The phase of an unfinished update passes through; one the core does not
+// know blocks like an unfinished update.
+func TestClientReadsUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{"missing", nil, UpdateNone},
+		{"none", "", UpdateNone},
+		{"interrupted", "updating", UpdateRunning},
+		{"restore pending", "restore_pending", UpdateRestorePending},
+		{"unknown phase", "migrating", UpdateRunning},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := fakeSupervisor(t, answer(`{"modules":[`+entry(map[string]any{"update": tc.value})+`]}`))
+			got, err := NewClient(path, nil).Modules(context.Background())
+			if err != nil || len(got) != 1 {
+				t.Fatalf("%+v, %v", got, err)
+			}
+			if got[0].Update != tc.want {
+				t.Fatalf("update %q, want %q", got[0].Update, tc.want)
+			}
+		})
+	}
+}
+
 func TestClientDropsInvalidEntries(t *testing.T) {
 	cases := []struct {
 		name    string

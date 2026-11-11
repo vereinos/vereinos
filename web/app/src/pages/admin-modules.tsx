@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CircleCheck,
   CircleHelp,
   CirclePause,
+  DatabaseBackup,
   ExternalLink,
   Hourglass,
   Info,
   KeyRound,
+  Play,
   Plus,
   RefreshCw,
+  Square,
   TriangleAlert,
   X,
   type LucideIcon,
@@ -18,7 +21,14 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
-import { AddModuleDialog, ModuleMenu, RemoveModuleDialog, useManageErrorText } from '@/components/module-dialogs';
+import {
+  AddModuleDialog,
+  ModuleActionDialog,
+  ModuleMenu,
+  RemoveModuleDialog,
+  useManageErrorText,
+  type ModuleQuestion,
+} from '@/components/module-dialogs';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -26,6 +36,8 @@ import { useAuth } from '@/lib/auth-context';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import {
+  backupAllModules,
+  backupModule,
   getCatalog,
   getJobs,
   getModules,
@@ -34,6 +46,8 @@ import {
   moduleName,
   removeModule,
   RIGHT_MODULES_MANAGE,
+  startModule,
+  stopModule,
   type CatalogModule,
   type ModuleInfo,
   type ModuleJob,
@@ -69,15 +83,21 @@ const STATE_CLASSES: Record<ModuleState, string> = {
 /** A job this page follows, with the name to show for its module. */
 type Tracked = { job: ModuleJob; name: Record<string, string> };
 
+/** A question before a module action, with the module it is about. */
+type Asking = { kind: 'stop' | 'backup'; module: ModuleInfo } | { kind: 'backupAll' };
+
+/** States in which a module offers "Start"; in the others it offers "Stop". */
+const STARTABLE: readonly ModuleState[] = ['stopped', 'failing', 'unknown'];
+
 /**
  * Verwaltung → Module: every module with version, state and its use of
  * memory and CPU against its limits, and a link to open it. The state
  * comes from vos-supervisor through the core and is loaded on opening and
  * on "Refresh". With core.modules.manage the page also installs modules of
- * the catalog, sets up the sign-in of an installed module again and
- * removes modules; while such a job runs, it asks for its state every two
- * seconds and loads the list again when it is done, so "Open" appears
- * without a restart of the core.
+ * the catalog, sets up the sign-in of an installed module again, starts,
+ * stops, backs up and removes modules; while such a job runs, it asks for
+ * its state every two seconds and loads the list again when it is done, so
+ * "Open" appears without a restart of the core.
  */
 export function AdminModulesPage() {
   const { t, i18n } = useTranslation();
@@ -94,6 +114,10 @@ export function AdminModulesPage() {
   const [removing, setRemoving] = useState<ModuleInfo | null>(null);
   const [running, setRunning] = useState<Tracked | null>(null);
   const [outcome, setOutcome] = useState<Tracked | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const progressRef = useRef<HTMLElement>(null);
+  // Set when this page started the job: the focus moves to its progress.
+  const focusProgress = useRef(false);
   // The manifests the core installs with; null until known.
   const [catalog, setCatalog] = useState<CatalogModule[] | null>(null);
   const looked = useRef(false);
@@ -225,6 +249,42 @@ export function AdminModulesPage() {
     [withReauth],
   );
 
+  // A started job: its progress takes the place and, after a dialog, the focus.
+  const track = useCallback((job: ModuleJob, name: Record<string, string>) => {
+    focusProgress.current = true;
+    setOutcome(null);
+    setRunning({ job, name });
+  }, []);
+
+  useEffect(() => {
+    if (!running || !focusProgress.current) return;
+    focusProgress.current = false;
+    progressRef.current?.focus();
+  }, [running]);
+
+  const start = useCallback(
+    async (m: ModuleInfo) => track(await withReauth(() => startModule(m.id)), m.name),
+    [track, withReauth],
+  );
+
+  const backUp = useCallback(
+    async (m: ModuleInfo) => track(await withReauth(() => backupModule(m.id)), m.name),
+    [track, withReauth],
+  );
+
+  const confirmAsked = useCallback(async () => {
+    if (!asking) return;
+    const target = asking;
+    if (target.kind === 'backupAll') {
+      track(await withReauth(backupAllModules), {});
+    } else if (target.kind === 'stop') {
+      track(await withReauth(() => stopModule(target.module.id)), target.module.name);
+    } else {
+      await backUp(target.module);
+    }
+    setAsking(null);
+  }, [asking, backUp, track, withReauth]);
+
   const remove = useCallback(
     async (purge: boolean, confirm: string) => {
       if (!removing) return;
@@ -250,6 +310,13 @@ export function AdminModulesPage() {
     const known = modules.find((m) => m.id === tracked.job.module);
     return moduleName({ id: tracked.job.module, name: known && Object.keys(known.name).length > 0 ? known.name : tracked.name }, lang);
   };
+  const anyManaged = modules.some((m) => m.managed);
+  const question: ModuleQuestion | null =
+    asking === null
+      ? null
+      : asking.kind === 'backupAll'
+        ? asking
+        : { kind: asking.kind, name: moduleName(asking.module, lang) };
 
   return (
     <div className="flex flex-col gap-6">
@@ -301,14 +368,21 @@ export function AdminModulesPage() {
 
           <SupervisorBanner state={load.data.supervisor} />
 
-          {canManage && !running && (
-            <Button className={cn('self-start', wrapButtonClass)} onClick={() => setAdding(true)} data-add="">
-              <Plus aria-hidden="true" />
-              {t('modules.add')}
-            </Button>
+          {canManage && (!running || anyManaged) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {!running && (
+                <Button className={wrapButtonClass} onClick={() => setAdding(true)} data-add="">
+                  <Plus aria-hidden="true" />
+                  {t('modules.add')}
+                </Button>
+              )}
+              {anyManaged && (
+                <BackupAllButton locked={running !== null} onClick={() => setAsking({ kind: 'backupAll' })} />
+              )}
+            </div>
           )}
 
-          {running && <JobProgress job={running.job} name={nameOf(running)} />}
+          {running && <JobProgress ref={progressRef} job={running.job} name={nameOf(running)} />}
 
           {/* Always there while the list is, so the end of a job is announced where its progress was. */}
           <div aria-live="polite" aria-atomic="true" className="empty:hidden">
@@ -323,7 +397,8 @@ export function AdminModulesPage() {
           ) : (
             <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
               {modules.map((m) => {
-                const ingress = catalog?.find((c) => c.id === m.id)?.ingress;
+                const entry = catalog?.find((c) => c.id === m.id);
+                const ingress = entry?.ingress;
                 return (
                   <li key={m.id} className="flex flex-col">
                     <ModuleCard
@@ -332,6 +407,19 @@ export function AdminModulesPage() {
                       noSurface={ingress === false}
                       onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
                       onSetUp={canManage && m.managed && !running && ingress === true ? () => setUp(m) : undefined}
+                      actions={
+                        canManage && m.managed ? (
+                          <ModuleActions
+                            module={m}
+                            jobRunning={running !== null}
+                            // Without the catalog "Back up" stays; the core says if it cannot.
+                            canBackUp={entry?.database !== ''}
+                            onStart={() => start(m)}
+                            onStop={() => setAsking({ kind: 'stop', module: m })}
+                            onBackUp={entry?.database === 'sqlite' ? () => setAsking({ kind: 'backup', module: m }) : () => backUp(m)}
+                          />
+                        ) : undefined
+                      }
                     />
                   </li>
                 );
@@ -346,17 +434,24 @@ export function AdminModulesPage() {
 
       <AddModuleDialog open={adding} onClose={() => setAdding(false)} onInstall={install} />
       <RemoveModuleDialog module={removing} onClose={() => setRemoving(null)} onRemove={remove} />
+      <ModuleActionDialog question={question} onClose={() => setAsking(null)} onConfirm={confirmAsked} />
       {reauthDialog}
     </div>
   );
 }
 
 /** A running job: what happens, with an indeterminate progress bar. */
-function JobProgress({ job, name }: { job: ModuleJob; name: string }) {
+function JobProgress({ job, name, ref }: { job: ModuleJob; name: string; ref?: Ref<HTMLElement> }) {
   const { t } = useTranslation();
   const text = t(`modules.job.${job.all ? 'backupAll' : job.action}`, { name });
   return (
-    <section className="flex flex-col gap-2 rounded-medium bg-surface-container-high p-4 text-on-surface" data-job={job.state}>
+    <section
+      ref={ref}
+      tabIndex={-1}
+      aria-label={text}
+      className="flex flex-col gap-2 rounded-medium bg-surface-container-high p-4 text-on-surface focus:outline-hidden focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+      data-job={job.state}
+    >
       <p className="text-title-medium">{text}</p>
       <div
         role="progressbar"
@@ -404,7 +499,12 @@ function JobOutcome({ job, name, onDismiss }: { job: ModuleJob; name: string; on
       data-outcome={job.state}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
-      <p className="min-w-0 grow text-body-large">{text}</p>
+      <div className="flex min-w-0 grow flex-col items-start gap-2">
+        <p className="text-body-large">{text}</p>
+        {failed && job.code === 'no_recipients' && (
+          <HelpLink href={helpHref('backup', 'schluessel')}>{t('modules.actions.keyHelp')}</HelpLink>
+        )}
+      </div>
       <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
         <X aria-hidden="true" />
       </Button>
@@ -441,6 +541,7 @@ function ModuleCard({
   noSurface,
   onRemove,
   onSetUp,
+  actions,
 }: {
   module: ModuleInfo;
   supervisor: ModuleOverview['supervisor'];
@@ -450,6 +551,8 @@ function ModuleCard({
   onRemove?: () => void;
   /** Set when the account may set up the sign-in of the module now. */
   onSetUp?: () => Promise<void>;
+  /** Start, stop and back up; set when the account may manage the module. */
+  actions?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -495,6 +598,8 @@ function ModuleCard({
 
       {!m.signIn && <SignInMissing titleId={titleId} noSurface={noSurface} onSetUp={onSetUp} />}
 
+      {actions}
+
       {m.url && (
         <Button asChild variant="outline" className={cn('self-start', wrapButtonClass)}>
           <a href={m.url} target="_blank" rel="noopener noreferrer" aria-describedby={titleId}>
@@ -505,6 +610,145 @@ function ModuleCard({
         </Button>
       )}
     </article>
+  );
+}
+
+/** "Back up all modules": locked with a reason while a job runs. */
+function BackupAllButton({ locked, onClick }: { locked: boolean; onClick: () => void }) {
+  const { t } = useTranslation();
+  const reasonId = useId();
+  return (
+    <>
+      <Button
+        variant="outline"
+        className={cn(wrapButtonClass, locked && 'opacity-38')}
+        aria-disabled={locked || undefined}
+        aria-describedby={locked ? reasonId : undefined}
+        onClick={() => {
+          if (!locked) onClick();
+        }}
+        data-backup-all=""
+      >
+        <DatabaseBackup aria-hidden="true" />
+        {t('modules.actions.backupAll')}
+      </Button>
+      {locked && (
+        <p id={reasonId} className="text-body-medium text-on-surface-variant" data-locked="job">
+          {t('modules.locked.job')}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * Start or stop by the state of the module, and back up. While a job runs
+ * every button is locked; amid an update start and back up are, but the
+ * module can still be stopped. Locked buttons stay focusable and say why.
+ */
+function ModuleActions({
+  module: m,
+  jobRunning,
+  canBackUp,
+  onStart,
+  onStop,
+  onBackUp,
+}: {
+  module: ModuleInfo;
+  jobRunning: boolean;
+  /** false when the module has no data of its own (catalog). */
+  canBackUp: boolean;
+  onStart: () => Promise<void>;
+  onStop: () => void;
+  /** Starts the backup, or asks first. */
+  onBackUp: () => Promise<void> | void;
+}) {
+  const { t, i18n } = useTranslation();
+  const errorText = useManageErrorText();
+  const reasonId = useId();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  const updateLock = m.update === '' ? null : m.update === 'restore_pending' ? 'restorePending' : 'updating';
+  const reason = jobRunning ? 'job' : updateLock;
+  // Start and back up wait for the update; stop waits only for a job.
+  const startLocked = jobRunning || updateLock !== null || pending;
+  const stopLocked = jobRunning || pending;
+  const name = moduleName(m, i18n.language);
+
+  async function run(action: () => Promise<void> | void, locked: boolean) {
+    if (locked) return;
+    setPending(true);
+    setError('');
+    try {
+      await action();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const describedBy = (locked: boolean) => (locked && reason ? reasonId : undefined);
+  const lockedClass = (locked: boolean) => cn(wrapButtonClass, locked && reason && 'opacity-38');
+  const startable = STARTABLE.includes(m.state);
+
+  return (
+    <div className="flex flex-col items-start gap-2" data-actions="">
+      <div role="group" aria-label={t('modules.actions.label', { name })} className="flex flex-wrap gap-2">
+        {startable ? (
+          <Button
+            variant="outline"
+            className={lockedClass(startLocked)}
+            aria-disabled={startLocked || undefined}
+            aria-describedby={describedBy(startLocked)}
+            onClick={() => void run(onStart, startLocked)}
+            data-action="start"
+          >
+            <Play aria-hidden="true" />
+            {t('modules.actions.start')}
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            className={lockedClass(stopLocked)}
+            aria-disabled={stopLocked || undefined}
+            aria-describedby={describedBy(stopLocked)}
+            onClick={() => void run(onStop, stopLocked)}
+            data-action="stop"
+          >
+            <Square aria-hidden="true" />
+            {t('modules.actions.stop')}
+          </Button>
+        )}
+        {canBackUp && (
+          <Button
+            variant="outline"
+            className={lockedClass(startLocked)}
+            aria-disabled={startLocked || undefined}
+            aria-describedby={describedBy(startLocked)}
+            onClick={() => void run(onBackUp, startLocked)}
+            data-action="backup"
+          >
+            <DatabaseBackup aria-hidden="true" />
+            {t('modules.actions.backup')}
+          </Button>
+        )}
+      </div>
+      {reason && (
+        <div className="flex flex-col items-start gap-1" data-locked={reason}>
+          <p id={reasonId} className="text-body-medium text-on-surface-variant">
+            {t(`modules.locked.${reason}`)}
+          </p>
+          {reason !== 'job' && (
+            <HelpLink href={helpHref('module', 'starten-anhalten')}>{t('modules.actions.help')}</HelpLink>
+          )}
+        </div>
+      )}
+      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="">
+        {error}
+      </div>
+    </div>
   );
 }
 

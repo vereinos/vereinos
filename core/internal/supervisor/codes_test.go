@@ -29,8 +29,10 @@ func TestPullCode(t *testing.T) {
 	}
 }
 
-func TestJobCodesListImageNotFound(t *testing.T) {
-	if !slices.Contains(JobCodes, CodeImageNotFound) {
-		t.Fatalf("JobCodes %v", JobCodes)
+func TestJobCodesList(t *testing.T) {
+	for _, c := range []string{CodeImageNotFound, CodeNoRecipients} {
+		if !slices.Contains(JobCodes, c) {
+			t.Fatalf("JobCodes %v lack %s", JobCodes, c)
+		}
 	}
 }

@@ -290,7 +290,7 @@ func TestHandlerMerges(t *testing.T) {
 		{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Version: "2026.10.0", Database: "postgres",
 			InstalledAt: time.Date(2026, 10, 23, 12, 0, 0, 0, time.FixedZone("CEST", 2*3600)),
 			State:       "running", DBState: "running", DBHealth: "healthy",
-			MemoryLimitMB: 640, CPULimit: 1.5, MemoryUsedBytes: ptr(int64(125829120)), CPUPercent: ptr(3.25)},
+			MemoryLimitMB: 640, CPULimit: 1.5, MemoryUsedBytes: ptr(int64(125829120)), CPUPercent: ptr(3.25), Update: UpdateRestorePending},
 		{ID: "kasse", Version: "2026.10.2", State: "exited", MemoryLimitMB: 128, CPULimit: 0.25, MemoryUsedBytes: ptr(int64(0)), CPUPercent: ptr(0.0)},
 	}}
 	disturbed := map[string]bool{"imkerei": true}
@@ -310,14 +310,15 @@ func TestHandlerMerges(t *testing.T) {
 	res := m["resources"].(map[string]any)
 	if m["managed"] != true || m["sign_in"] != true || m["url"] != "https://imkerei-k7m2qx9a.verein.example/" || m["disturbed"] != true ||
 		m["state"] != StateRunning || name["de"] != "Imkerei" || m["installed_at"] != "2026-10-23T10:00:00Z" ||
-		res["memory_limit_mb"] != 640.0 || res["cpu_limit"] != 1.5 || res["memory_used_bytes"] != 125829120.0 || res["cpu_percent"] != 3.25 {
+		res["memory_limit_mb"] != 640.0 || res["cpu_limit"] != 1.5 || res["memory_used_bytes"] != 125829120.0 || res["cpu_percent"] != 3.25 ||
+		m["update"] != UpdateRestorePending {
 		t.Fatalf("imkerei: %v", m)
 	}
 	k := byID(t, out, "kasse")
-	if k["managed"] != true || k["sign_in"] != false || k["url"] != nil || k["disturbed"] != false || k["state"] != StateStopped || k["version"] != "2026.10.2" {
+	if k["managed"] != true || k["sign_in"] != false || k["url"] != nil || k["disturbed"] != false || k["state"] != StateStopped || k["version"] != "2026.10.2" || k["update"] != "" {
 		t.Fatalf("kasse: %v", k)
 	}
-	if tm := byID(t, out, "termine"); tm["managed"] != false || tm["state"] != StateUnknown {
+	if tm := byID(t, out, "termine"); tm["managed"] != false || tm["state"] != StateUnknown || tm["update"] != "" {
 		t.Fatalf("termine: %v", tm)
 	}
 	if strings.Contains(rec.Body.String(), "digest") || strings.Contains(rec.Body.String(), "db_state") {

@@ -1,6 +1,6 @@
 # Modules
 
-Modules extend VereinOS, for example with beekeeping. Under **Administration → Modules** you see which modules run and how much memory and computing time they use. With the right “Install and remove modules” you also add and remove modules there.
+Modules extend VereinOS, for example with beekeeping. Under **Administration → Modules** you see which modules run and how much memory and computing time they use. With the right “Install and remove modules” you also add, start, stop, back up and remove modules there.
 
 ## Connect the supervisor {#verbinden}
 
@@ -26,7 +26,7 @@ The second command runs until you end it; type the last two in a second terminal
 
 - **running:** The module works normally.
 - **starting:** It is being started. That usually takes only seconds.
-- **stopped:** Someone stopped it, for example with `vos-supervisor stop`. It then uses no memory.
+- **stopped:** Someone stopped it, for example with **Stop**. It then uses no memory.
 - **disturbed:** It keeps crashing, its database is not running, or its surface did not answer several times. The other modules keep running.
 - **unknown:** VereinOS does not know right now, for example because the supervisor is not connected.
 
@@ -46,14 +46,14 @@ VereinOS sets up the module's address and sign-in by itself. As soon as the job 
 
 ## Set up sign-in {#anmeldung}
 
-If the card says “Sign-in not set up”, the button **Set up** is enough, see [After installing](/hilfe/module#nach-dem-installieren); VereinOS does not need a restart for that. You only need the terminal for a module without its own surface, if the address of VereinOS is an IP address, or if you work without the administration surface:
+If the card says “Sign-in not set up”, the button **Set up** is enough, see [After installing](/hilfe/module#nach-dem-installieren); VereinOS does not need a restart for that. You only need the terminal for a module without its own surface, if the address of VereinOS is an IP address, or if you work without the administration surface: `sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback`. `<id>` is the short name of the module. Give the module the `client_secret` it prints, then restart VereinOS, see [Restarting](/hilfe/konfiguration#neustart).
 
-```
-sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
-```
+## Start, stop and back up {#starten-anhalten}
 
-`<id>` is the short name of the module. Give the module the `client_secret` it prints, then restart VereinOS, see [Restarting](/hilfe/konfiguration#neustart).
+The card of a module shows **Start** when it is stopped, disturbed or unknown, otherwise **Stop**, and **Back up**. Before the first task you confirm with your passkey. The page shows progress and result at the top, as when installing; you may leave it meanwhile. **Stop** asks first: members cannot reach the module afterwards until you start it again. **Back up** creates an encrypted backup of the module, in the backup folder of the server and with its retention (see [Back up now](/hilfe/backup#jetzt-sichern)). The supervisor stops a module with an SQLite database for a short time for that, up to about a minute depending on the amount of data; that is why the page asks first. A module with PostgreSQL keeps running. A module without data of its own has no **Back up** button. **Back up all modules** backs up every module with data of its own, one after the other. The supervisor skips stopped modules with PostgreSQL; their last backups stay.
+
+Only one task runs at a time. While one runs, all buttons are locked, and the card says why. If an update of a module is unfinished or waits for its backup to be restored, start and back up do not work; stop still does. The person who runs the server finishes the update in the terminal of the server; `vos-supervisor start <id>` names the command needed for that. If it says after a backup that the key is missing, see [Create the key](/hilfe/backup#schluessel).
 
 ## Remove a module {#entfernen}
 
-In the menu of the card (⋮) choose **Remove**. With **Keep the data** the module finds its data again if you install it later. **Delete the data irrevocably** also removes all data of the module, including details about members; for that you type the module ID. Back up the data first with `sudo systemctl start vos-supervisor-backup`, see [Back up now](/hilfe/backup#jetzt-sichern). VereinOS deletes the module's sign-in and address by itself; if you install it again later, it gets a new address. Every task is recorded in the audit log.
+In the menu of the card (⋮) choose **Remove**. With **Keep the data** the module finds its data again if you install it later. **Delete the data irrevocably** also removes all data of the module, including details about members; for that you type the module ID. Back up the data first with **Back up** on the card, see [Start, stop and back up](/hilfe/module#starten-anhalten). VereinOS deletes the module's sign-in and address by itself; if you install it again later, it gets a new address. Every task is recorded in the audit log.

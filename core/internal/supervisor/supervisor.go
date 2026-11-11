@@ -824,13 +824,9 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	fmt.Fprintln(tw, "ID\tVERSION\tDIGEST\tSTATE")
 	for _, m := range mods {
 		state := m.State
-		mk, err := readUpdateMarker(dir, m.ID)
-		if err != nil {
-			log.Warn("the update mark of the module is unreadable; it counts as an unfinished update", "module", m.ID, "err", err)
-		}
-		if mk != nil && mk.restorePending() {
+		if m.Update == updateRestorePending {
 			state = "restore pending"
-		} else if err != nil || mk != nil {
+		} else if m.Update != updateNone {
 			// The containers may be of either version until update --rollback.
 			state = "updating"
 		} else if m.Database == "postgres" && m.State != stateUnknown {

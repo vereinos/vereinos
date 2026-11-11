@@ -13,6 +13,12 @@ export const MODULES_PATH = `${ADMIN_PATH}/module`;
 export const MODULE_STATES = ['running', 'starting', 'stopped', 'failing', 'unknown'] as const;
 export type ModuleState = (typeof MODULE_STATES)[number];
 
+/**
+ * Phase of an unfinished update: "updating" while it is interrupted,
+ * "restore_pending" while the backup from before it waits to be restored.
+ */
+export type ModuleUpdate = '' | 'updating' | 'restore_pending';
+
 /** "off": no supervisor_socket; "unavailable": the supervisor did not answer. */
 export type SupervisorState = 'ok' | 'off' | 'unavailable';
 
@@ -43,6 +49,8 @@ export interface ModuleInfo {
   disturbed: boolean;
   /** null for modules the supervisor does not run. */
   resources: ModuleResources | null;
+  /** '' unless an update of the module is unfinished. */
+  update: ModuleUpdate;
 }
 
 export interface ModuleOverview {
@@ -87,7 +95,13 @@ function toURL(v: unknown): string | null {
   }
 }
 
-function toModule(v: unknown): ModuleInfo {
+/** A missing phase is none (older core); one this UI does not know blocks like "updating". */
+function toUpdate(v: unknown): ModuleUpdate {
+  if (v === undefined || v === '') return '';
+  return v === 'restore_pending' ? v : 'updating';
+}
+
+export function toModule(v: unknown): ModuleInfo {
   const m = (v ?? {}) as Record<string, unknown>;
   const name = (m.name ?? {}) as Record<string, unknown>;
   if (
@@ -115,6 +129,7 @@ function toModule(v: unknown): ModuleInfo {
     url: toURL(m.url),
     disturbed: m.disturbed,
     resources: toResources(m.resources),
+    update: toUpdate(m.update),
   };
 }
 
@@ -136,9 +151,9 @@ export function moduleName(m: Pick<ModuleInfo, 'id' | 'name'>, language: string)
   return m.name[language] || m.name.en || m.id;
 }
 
-// Installing and removing (part 2): the catalog of vos-supervisor and its
-// jobs. Every call needs core.modules.manage; install and remove also a
-// freshly confirmed session (403 reauth_required).
+// Installing, removing, starting, stopping and backing up: the catalog of
+// vos-supervisor and its jobs. Every call needs core.modules.manage; every
+// POST also a freshly confirmed session (403 reauth_required).
 
 export const RIGHT_MODULES_MANAGE = 'core.modules.manage';
 
@@ -162,6 +177,7 @@ export const JOB_CODES = [
   'start_timeout',
   'not_installed',
   'updating',
+  'no_recipients',
   'interrupted',
   'failed',
 ] as const;
@@ -326,4 +342,24 @@ export async function installModule(id: string): Promise<ModuleJob> {
 export async function removeModule(id: string, purge: boolean, confirm = ''): Promise<ModuleJob> {
   const body = purge ? { purge, confirm } : { purge };
   return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/remove`, body));
+}
+
+/** Starts module id; 409 busy. */
+export async function startModule(id: string): Promise<ModuleJob> {
+  return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/start`));
+}
+
+/** Stops module id; 409 busy. */
+export async function stopModule(id: string): Promise<ModuleJob> {
+  return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/stop`));
+}
+
+/** Backs up module id with the defaults of the server; 409 busy. */
+export async function backupModule(id: string): Promise<ModuleJob> {
+  return jobOf(await apiCall('POST', `${BASE}/backups`, { module: id }));
+}
+
+/** Backs up every module with data of its own; 409 busy. */
+export async function backupAllModules(): Promise<ModuleJob> {
+  return jobOf(await apiCall('POST', `${BASE}/backups`, { all: true }));
 }
