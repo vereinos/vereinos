@@ -73,17 +73,38 @@ func decodeBody[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 type errBody struct {
 	Error  string            `json:"error"`
 	Fields map[string]string `json:"fields"`
+	Rights []string          `json:"rights"`
+	Any    bool              `json:"any"`
 }
 
+// wantError checks an error answer that names no rights, as every 403 of
+// the rules against privilege escalation must.
 func (a *apiTest) wantError(rec *httptest.ResponseRecorder, status int, code string, fields map[string]string) {
 	a.t.Helper()
 	if rec.Code != status {
 		a.t.Fatalf("status = %d, want %d (body %s)", rec.Code, status, rec.Body)
 	}
 	got := decodeBody[errBody](a.t, rec)
-	if got.Error != code || !reflect.DeepEqual(got.Fields, fields) {
-		a.t.Fatalf("body = %+v, want error %q fields %v", got, code, fields)
+	if got.Error != code || !reflect.DeepEqual(got.Fields, fields) || got.Rights != nil || got.Any {
+		a.t.Fatalf("body = %+v, want error %q fields %v and no rights", got, code, fields)
 	}
+}
+
+// wantMissing checks a 403 that names the missing right, byte for byte.
+func (a *apiTest) wantMissing(rec *httptest.ResponseRecorder, right access.Right) {
+	a.t.Helper()
+	want := `{"error":"forbidden","rights":["` + string(right) + `"]}` + "\n"
+	if rec.Code != http.StatusForbidden || rec.Body.String() != want {
+		a.t.Fatalf("got %d %s, want 403 %s", rec.Code, rec.Body, want)
+	}
+}
+
+// missingRight is the right the role API checks first for method.
+func missingRight(method string) access.Right {
+	if method == "GET" {
+		return access.RolesRead
+	}
+	return access.RolesWrite
 }
 
 var routes = []struct{ method, path, body string }{
@@ -129,10 +150,10 @@ func TestAPIAuthorization(t *testing.T) {
 				}
 				return
 			}
-			a.wantError(rec, http.StatusForbidden, "forbidden", nil)
+			a.wantMissing(rec, access.RolesWrite)
 		})
 		t.Run("no roles "+rt.method+" "+rt.path, func(t *testing.T) {
-			a.wantError(a.do("nobody", rt.method, rt.path, rt.body), http.StatusForbidden, "forbidden", nil)
+			a.wantMissing(a.do("nobody", rt.method, rt.path, rt.body), missingRight(rt.method))
 		})
 	}
 	if n := len(a.entries()); n != before {
@@ -262,7 +283,6 @@ func TestAPIErrors(t *testing.T) {
 		{"no account, well-formed", acct("root"), "PUT", Prefix + "/lesen/principals/p1", "", 400, "invalid", map[string]string{"principal": "unknown_account"}},
 		{"no account, escalate to admin", acct("kw"), "PUT", Prefix + "/admin/principals/" + acct("nobody"), "", 403, "forbidden", nil},
 		{"no account, foreign right", acct("kw"), "PUT", Prefix + "/imker/principals/" + acct("nobody"), "", 403, "forbidden", nil},
-		{"no account, without roles.write", acct("reader"), "PUT", Prefix + "/leer/principals/" + acct("nobody"), "", 403, "forbidden", nil},
 		{"grant foreign right", acct("kw"), "PUT", Prefix + "/lesen/rights", `{"rights":["imkerei.staende.lesen"]}`, 403, "forbidden", nil},
 		{"unknown field", acct("root"), "POST", Prefix, `{"id":"neu","name":"x","builtin":true}`, 400, "invalid_body", nil},
 		{"two objects", acct("root"), "PATCH", Prefix + "/lesen", `{"name":"x"}{}`, 400, "invalid_body", nil},
@@ -273,6 +293,9 @@ func TestAPIErrors(t *testing.T) {
 			a.wantError(a.do(tt.principal, tt.method, tt.path, tt.body), tt.status, tt.code, tt.fields)
 		})
 	}
+	t.Run("no account, without roles.write", func(t *testing.T) {
+		a.wantMissing(a.do(acct("reader"), "PUT", Prefix+"/leer/principals/"+acct("nobody"), ""), access.RolesWrite)
+	})
 	t.Run("content type", func(t *testing.T) {
 		req := httptest.NewRequest("POST", Prefix, strings.NewReader(`{"id":"neu","name":"x"}`))
 		req.Header.Set("Content-Type", "text/plain")
@@ -450,8 +473,8 @@ func TestAPIWriteNeedsFreshSession(t *testing.T) {
 				}
 			}
 			// Without the right it stays forbidden, without a login 401.
-			a.wantError(a.doStale(acct("reader"), w.method, w.path, w.body), http.StatusForbidden, "forbidden", nil)
-			a.wantError(a.doStale("nobody", w.method, w.path, w.body), http.StatusForbidden, "forbidden", nil)
+			a.wantMissing(a.doStale(acct("reader"), w.method, w.path, w.body), access.RolesWrite)
+			a.wantMissing(a.doStale("nobody", w.method, w.path, w.body), access.RolesWrite)
 			a.wantError(a.doStale("", w.method, w.path, w.body), http.StatusUnauthorized, "unauthenticated", nil)
 		})
 	}

@@ -322,15 +322,13 @@ func (c *cli) supervisorBackups(args []string) error {
 }
 
 // supervisorAPIError explains the answers of the core about the
-// supervisor and a missing right; others stay for describe.
+// supervisor; others, also a missing right, stay for describe.
 func supervisorAPIError(err error) error {
 	switch {
 	case isAPIError(err, 503, "supervisor_off"):
 		return errors.New("the core runs without the supervisor (supervisor_socket is not set), so it knows no module backups")
 	case isAPIError(err, 503, "supervisor_unavailable"):
 		return errors.New("the core cannot reach the supervisor right now; try again later")
-	case isAPIError(err, 403, "forbidden"):
-		return errors.New("not allowed: this needs the right core.system.read or core.modules.manage; ask an administrator")
 	}
 	return err
 }

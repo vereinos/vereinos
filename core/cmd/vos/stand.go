@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"strings"
 
@@ -19,10 +18,6 @@ const standPath = "/api/v1/stand"
 // errDifferent ends vos stand diff with exit code 1, like diff(1), when
 // the stands differ; the changes are printed already.
 var errDifferent = errors.New("the stands differ")
-
-// errStandForbidden names the rights vos stand show needs, because the
-// core answers a 403 without them.
-var errStandForbidden = errors.New("not allowed: vos stand show needs the rights core.system.read and core.roles.read; ask an administrator for the missing one")
 
 // stand runs `vos stand <sub>` (docs/stand.md).
 func (c *cli) stand(sub string, args []string) error {
@@ -62,9 +57,6 @@ func (c *cli) standShow(args []string) error {
 	if err := cl.do(c.ctx, "GET", standPath, nil, &raw); err != nil {
 		if isAPIError(err, 503, "supervisor_unavailable") {
 			return errors.New("the core cannot reach vos-supervisor, so it does not know the modules; try again when the supervisor runs")
-		}
-		if isAPIError(err, http.StatusForbidden, "forbidden") {
-			return errStandForbidden
 		}
 		return err
 	}

@@ -58,7 +58,7 @@ Für alle, die **nicht** die Rolle `admin` haben:
 3. Sie können eine Rolle nur anlegen, umbenennen, löschen, zuweisen oder entziehen, wenn sie **alle** Rechte dieser Rolle selbst haben.
 4. Sie können einer Rolle nur Rechte geben oder nehmen, die sie selbst haben, auch ihrer eigenen.
 
-Jeder Verstoß ergibt `403 forbidden`; es ändert sich nichts und es entsteht kein Protokolleintrag. Nur Personen haben Rollen; Module und andere Systemaufrufe erhalten über diese Wege keine Rechte.
+Jeder Verstoß ergibt `403 forbidden` ohne `rights` (siehe [Antwort bei fehlendem Recht](#antwort-bei-fehlendem-recht)); es ändert sich nichts und es entsteht kein Protokolleintrag. Nur Personen haben Rollen; Module und andere Systemaufrufe erhalten über diese Wege keine Rechte.
 
 **Frische Bestätigung.** Jede schreibende Anfrage der Rollen-API (anlegen, umbenennen, Rechte setzen, löschen, zuweisen, entziehen) braucht zusätzlich zu `core.roles.write` eine Anmeldung oder Bestätigung mit Passkey oder Code aus den letzten 10 Minuten, auch für `admin`, wie bei Einladungen und Sperren. Sonst kommt `403 reauth_required`, noch bevor Pfad und Inhalt gelesen werden; es ändert sich nichts und es entsteht kein Protokolleintrag. So kann niemand an einem unbeaufsichtigten, noch angemeldeten Rechner Rollen verteilen. Lesen braucht keine Bestätigung. Aufrufe des Kerns selbst (Ersteinrichtung, `recover`, Austritt) laufen ohne Sitzung und damit ohne Bestätigung; Sperren, Entsperren und Löschen prüfen sie selbst.
 
@@ -69,6 +69,22 @@ Beim Sperren und beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle R
 **Gemerkte Rollen.** Sperrt die Administration ein Konto, merkt sich der Kern vorher dessen Rollen (Tabelle `account_locked_roles`, nur Konto- und Rollen-Kennung), damit sie beim Entsperren niemand aus dem Gedächtnis oder dem Prüfprotokoll zusammensuchen muss. Die Regeln fürs Entziehen werden vor dem Merken geprüft, ohne etwas zu ändern: Eine abgelehnte Sperre (`403`, `409 last_admin`) merkt nichts. `GET /api/v1/accounts` zeigt sie als `locked_roles`, bei aktiven Konten immer `[]`; `POST /api/v1/accounts/{id}/unlock {"restore_roles": [...]}` vergibt die gewählten wieder, als die entsperrende Person und nach den Regeln oben (`role.assign` je Rolle). Danach ist die Liste leer. Hat das Mitglied ein künftiges Austrittsdatum, gibt es keine Rollen zurück: Eine nicht leere Auswahl ergibt nach der Rechteprüfung `400` mit `fields.restore_roles = member_leaving`, das Konto bleibt gesperrt und die Liste bleibt; ohne Auswahl lässt es sich entsperren (siehe „Keine neue Rolle nach eingetragenem Austritt“). Wird eine Rolle gelöscht, fällt sie aus der Liste. Beim Austritt wird nichts gemerkt: Mit dem Austritt enden die Rollen endgültig.
 
 **Letzte Administration.** Die Rolle `admin` kann dem letzten **Konto**, das sie hat, nicht entzogen werden, auch nicht von der Person selbst und auch nicht beim Löschen ihres Kontos (`409 last_admin`). Erst muss ein zweites Konto `admin` erhalten. Zuweisungen ohne Konto (Altbestand) zählen dabei nicht mit, denn mit ihnen kann sich niemand anmelden. Eine solche Zuweisung lässt sich entziehen, solange ein Konto `admin` behält. Zusätzlich bleibt wie bisher die allerletzte `admin`-Zuweisung überhaupt bestehen. Strenger gilt außerdem: Es bleibt immer eine **wirksame** Administration, siehe [Immer ein Admin](#immer-ein-admin).
+
+## Antwort bei fehlendem Recht
+
+Fehlt einer angemeldeten Person ein Recht, nennt der Kern es in der Antwort, damit Oberfläche und `vos` sagen können, worum man die Administration bitten muss. Das gilt für die Kern-API unter `/api/v1/*` und die übrigen Pfade des Kerns, nicht für den Fehlervertrag der Module (`/vos/*`, `sdk/contracts/vos-error.v1.json`):
+
+```json
+403 {"error": "forbidden", "rights": ["core.modules.manage", "core.system.read"], "any": true}
+```
+
+- `rights` sind nur die **fehlenden** Rechte, sortiert und ohne Doppelte, nie die vorhandenen.
+- `"any": true` heißt, dass eines davon genügt (etwa die Modulliste: `core.system.read` oder `core.modules.manage`). Fehlt `any`, braucht es alle (etwa der [Stand](stand.md): `core.system.read` und `core.roles.read`; fehlen beide, stehen beide da).
+- An den Pfaden für Module (`/api/v1/module/*`) steht dort die fehlende Berechtigung aus dem Manifest, etwa `core.counters.write`.
+
+**Wann die Antwort nackt bleibt.** `{"error": "forbidden"}` ohne `rights` kommt bei den Regeln gegen Rechteausweitung (oben: Rollen vergeben und entziehen, Sperren, Entsperren und Löschen von Konten, Austritt, Löschen auf Antrag und Import mit Austrittsdatum bei einem Konto mit Rollen, die man nicht entziehen darf) und beim Assistenten des Exports, den irgendein Recht einer Datenart öffnet. Sonst verriete die Antwort etwas über das Zielkonto, etwa dass es `admin` hat.
+
+**Was preisgegeben wird.** Nur Namen von Rechten, die der Kern fest im Code prüft, also die Rechte oben oder Berechtigungen aus dem bestätigten Manifest eines Moduls; sie stehen ohnehin in dieser Dokumentation. Nie Werte aus der Anfrage, Rollen, Konten, Objekte oder personenbezogene Daten. Die Reihenfolge der Prüfungen bleibt: Anmeldung (`401`, nie mit Rechten) → Recht (`403` mit `rights`) → Objekt. Wer das Recht nicht hat, erfährt also nichts über das Objekt; für fremde oder unbekannte Objekte bleibt es bei `404`. Logs und Prüfprotokoll nennen die fehlenden Rechte nicht.
 
 ## Immer ein Admin
 
@@ -158,7 +174,7 @@ Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur b
 | 400 | `invalid` | ungültige Eingabe; `fields` nennt je Feld einen Code, siehe unten |
 | 400 | `invalid_body` | kein gültiges JSON-Objekt, unbekanntes Feld, falscher Typ oder Daten nach dem Objekt |
 | 401 | `unauthenticated` | nicht angemeldet |
-| 403 | `forbidden` | angemeldet, aber ohne das nötige Recht, oder Rechteausweitung (siehe oben) |
+| 403 | `forbidden` | angemeldet, aber ohne das nötige Recht (`rights` nennt es), oder Rechteausweitung (ohne `rights`, siehe [Antwort bei fehlendem Recht](#antwort-bei-fehlendem-recht)) |
 | 403 | `reauth_required` | schreibender Aufruf ohne Bestätigung mit Passkey oder Code in den letzten 10 Minuten |
 | 404 | `not_found` | Rolle gibt es nicht (auch bei einer Kennung im Pfad, die nicht dem Format entspricht) |
 | 409 | `exists` | Kennung schon vergeben |

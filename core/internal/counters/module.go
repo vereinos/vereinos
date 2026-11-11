@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 )
@@ -81,7 +82,7 @@ func (h moduleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.CountersWrite) {
 		s.log.WarnContext(ctx, "counters: module: report refused", "module", c.ID, "reason", "no_permission")
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, access.Forbidden(access.Right(manifest.CountersWrite)))
 		return
 	}
 	var body request

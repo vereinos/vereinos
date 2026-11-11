@@ -150,7 +150,7 @@ func (h *handler) authorized(next func(http.ResponseWriter, *http.Request, acces
 		case err == nil:
 			next(w, r, p)
 		case errors.Is(err, access.ErrForbidden):
-			writeError(w, http.StatusForbidden, "forbidden")
+			access.WriteForbidden(w, err)
 		case errors.Is(err, access.ErrUnauthenticated):
 			writeError(w, http.StatusUnauthorized, "unauthenticated")
 		default:

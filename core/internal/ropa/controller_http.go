@@ -48,7 +48,7 @@ func (h *controllerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		h.mux.ServeHTTP(w, r.WithContext(withPrincipal(r.Context(), p)))
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden")
+		access.WriteForbidden(w, err)
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 	default:

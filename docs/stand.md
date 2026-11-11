@@ -64,9 +64,9 @@ vos login --url https://test.verein.example
 vos stand show --out test.json
 ```
 
-`vos stand show` braucht die Rechte `core.system.read` **und** `core.roles.read` (der Stand enthält alle Rollen-Definitionen, die `core.system.read` allein nicht zeigt) und dieselbe Anmeldung wie `vos members`. Ohne `--out` geht der Stand nach stdout. `--out` legt die Datei neu an (Rechte `0600`) und überschreibt nie; eine vorhandene Datei ergibt Exit-Code 1, ohne den Kern zu fragen. Fehlt ein Recht, nennt die Meldung (Exit-Code 1) beide Rechte `core.system.read` und `core.roles.read`, denn die `403`-Antwort des Kerns sagt nicht, welches fehlt.
+`vos stand show` braucht die Rechte `core.system.read` **und** `core.roles.read` (der Stand enthält alle Rollen-Definitionen, die `core.system.read` allein nicht zeigt) und dieselbe Anmeldung wie `vos members`. Ohne `--out` geht der Stand nach stdout. `--out` legt die Datei neu an (Rechte `0600`) und überschreibt nie; eine vorhandene Datei ergibt Exit-Code 1, ohne den Kern zu fragen. Fehlt ein Recht, nennt die Meldung (Exit-Code 1) die fehlenden Rechte aus der `403`-Antwort des Kerns, also `core.roles.read`, `core.system.read` oder beide.
 
-Die API dahinter ist `GET /api/v1/stand`: ohne Anmeldung `401`, ohne eines der beiden Rechte `403`, sonst `200` mit `application/json` und `Cache-Control: no-store`. Ist `supervisor_socket` gesetzt und der Supervisor antwortet nicht (oder nicht wie erwartet), antwortet der Kern `503 {"error": "supervisor_unavailable"}`: Ein Stand ohne Module sähe aus, als liefe keines. Die API ändert nichts, und der Kern loggt den Inhalt nicht.
+Die API dahinter ist `GET /api/v1/stand`: ohne Anmeldung `401`, ohne eines der beiden Rechte `403` mit allen fehlenden in `rights` ([Antwort bei fehlendem Recht](rollen.md#antwort-bei-fehlendem-recht)), sonst `200` mit `application/json` und `Cache-Control: no-store`. Ist `supervisor_socket` gesetzt und der Supervisor antwortet nicht (oder nicht wie erwartet), antwortet der Kern `503 {"error": "supervisor_unavailable"}`: Ein Stand ohne Module sähe aus, als liefe keines. Die API ändert nichts, und der Kern loggt den Inhalt nicht.
 
 ## Test und Produktion vergleichen
 

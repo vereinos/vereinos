@@ -127,19 +127,13 @@ func (h *Handler) module(next kindAction) http.HandlerFunc {
 	}
 }
 
-// allowed returns the principal of r if it holds every right of k.
+// allowed returns the principal of r if it holds every right of k;
+// otherwise the error names all the missing ones.
 func (h *Handler) allowed(r *http.Request, k Kind) (access.Principal, error) {
 	if len(k.Rights) == 0 {
 		return h.id.Identify(r)
 	}
-	var p access.Principal
-	for _, right := range k.Rights {
-		var err error
-		if p, err = h.authz.Authorize(r, right); err != nil {
-			return access.Principal{}, err
-		}
-	}
-	return p, nil
+	return access.AuthorizeAll(h.authz, r, k.Rights...)
 }
 
 // kindJSON is a kind as GET Prefix/kinds lists it.
@@ -396,7 +390,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, err)
 	case errors.As(err, &verr):
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
 	case errors.Is(err, ErrTooLarge):

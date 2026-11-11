@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 	"text/tabwriter"
@@ -139,7 +138,7 @@ func (c *cli) membersLeave(args []string) error {
 	body := map[string]string{"left_on": *on}
 	path := membersPath + "/" + url.PathEscape(pos[0]) + "/leave"
 	if err := cl.do(c.ctx, "POST", path, body, &m); err != nil {
-		if isAPIError(err, http.StatusForbidden, "forbidden") {
+		if isBareForbidden(err) {
 			return errLeaveForbidden
 		}
 		return err
@@ -148,10 +147,11 @@ func (c *cli) membersLeave(args []string) error {
 	return nil
 }
 
-// errLeaveForbidden explains a 403 of leaving in the words of the web
-// interface: besides the right, the core asks that the actor may withdraw
-// every role of the member's account.
-var errLeaveForbidden = errors.New("not allowed: you may be missing the right to edit members, or this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving")
+// errLeaveForbidden explains a 403 of leaving that names no right, in the
+// words of the web interface: besides the right, the core asks that the
+// actor may withdraw every role of the member's account. A missing right
+// comes named and goes to describe.
+var errLeaveForbidden = errors.New("not allowed: this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving")
 
 // membersErase erases a member at once, on request (Art. 17 GDPR). It is
 // final, so it runs only with --yes; without it the command says what
@@ -173,7 +173,7 @@ func (c *cli) membersErase(args []string) error {
 	}
 	path := membersPath + "/" + url.PathEscape(pos[0]) + "/erase"
 	if err := c.withReauth(cl, func() error { return cl.do(c.ctx, "POST", path, nil, nil) }); err != nil {
-		if isAPIError(err, http.StatusForbidden, "forbidden") {
+		if isBareForbidden(err) {
 			return errEraseForbidden
 		}
 		return err
@@ -182,8 +182,9 @@ func (c *cli) membersErase(args []string) error {
 	return nil
 }
 
-// errEraseForbidden explains a 403 of erasing, as errLeaveForbidden.
-var errEraseForbidden = errors.New("not allowed: you may be missing the right to handle data protection requests, or this person's account holds roles you may not withdraw (such as administration); ask an administrator to erase the member")
+// errEraseForbidden explains a 403 of erasing that names no right, as
+// errLeaveForbidden.
+var errEraseForbidden = errors.New("not allowed: this person's account holds roles you may not withdraw (such as administration); ask an administrator to erase the member")
 
 func checkDate(flag, v string) error {
 	if _, err := time.Parse(time.DateOnly, v); err != nil {

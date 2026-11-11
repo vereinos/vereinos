@@ -95,7 +95,7 @@ func (h *handler) require(right access.Right, next http.HandlerFunc) http.Handle
 func (h *handler) denied(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, err)
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	default:
@@ -302,9 +302,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, id string, err er
 	case errors.Is(err, ErrLastAdmin):
 		writeError(w, http.StatusConflict, "last_admin", nil)
 	case errors.Is(err, access.ErrForbidden):
-		// Leave guard and erasure: the same code as a missing right, so
-		// nobody learns that the member's account holds roles.
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		// Leave guard and erasure refuse with the bare ErrForbidden: no
+		// right named, so nobody learns that the member's account holds roles.
+		access.WriteForbidden(w, err)
 	default:
 		slog.ErrorContext(r.Context(), "members api: request failed", "method", r.Method, "id", id, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", nil)

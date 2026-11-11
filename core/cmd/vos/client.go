@@ -76,6 +76,10 @@ type apiError struct {
 	code       string
 	fields     map[string]string
 	retryAfter string
+	// rights are the missing rights of a 403 forbidden; with any, one of
+	// them is enough. An answer without them leaves rights empty.
+	rights []string
+	any    bool
 }
 
 func (e *apiError) Error() string { return fmt.Sprintf("core answered %d %s", e.status, e.code) }
@@ -83,6 +87,14 @@ func (e *apiError) Error() string { return fmt.Sprintf("core answered %d %s", e.
 func isAPIError(err error, status int, code string) bool {
 	var ae *apiError
 	return errors.As(err, &ae) && ae.status == status && (code == "" || ae.code == code)
+}
+
+// isBareForbidden reports a 403 forbidden that names no missing right:
+// the core refuses that way only for the rules against privilege
+// escalation (docs/rollen.md), so a command can explain that case.
+func isBareForbidden(err error) bool {
+	var ae *apiError
+	return isAPIError(err, http.StatusForbidden, "forbidden") && errors.As(err, &ae) && len(ae.rights) == 0
 }
 
 // client talks to the core's HTTP API, with the session token as Bearer
@@ -189,9 +201,11 @@ func statusError(resp *http.Response, data []byte) error {
 		var e struct {
 			Error  string            `json:"error"`
 			Fields map[string]string `json:"fields"`
+			Rights []string          `json:"rights"`
+			Any    bool              `json:"any"`
 		}
 		if json.Unmarshal(data, &e) == nil {
-			ae.code, ae.fields = e.Error, e.Fields
+			ae.code, ae.fields, ae.rights, ae.any = e.Error, e.Fields, e.Rights, e.Any
 		}
 		return ae
 	}
@@ -302,6 +316,12 @@ func describe(err error) string {
 		return "this command needs a fresh confirmation"
 	case ae.status == http.StatusForbidden && ae.code == "forbidden_origin":
 		return "the core refused the request's origin"
+	case ae.status == http.StatusForbidden && ae.code == "forbidden" && len(ae.rights) == 1:
+		return "not allowed: this needs the right " + ae.rights[0] + "; ask an administrator"
+	case ae.status == http.StatusForbidden && ae.code == "forbidden" && len(ae.rights) > 1 && ae.any:
+		return "not allowed: this needs one of the rights " + listRights(ae.rights, "or") + "; ask an administrator"
+	case ae.status == http.StatusForbidden && ae.code == "forbidden" && len(ae.rights) > 1:
+		return "not allowed: this needs the rights " + listRights(ae.rights, "and") + "; ask an administrator"
 	case ae.status == http.StatusForbidden:
 		return "not allowed: your roles do not permit this; ask an administrator for the right"
 	case ae.status == http.StatusNotFound:
@@ -339,4 +359,12 @@ func describe(err error) string {
 		return fmt.Sprintf("the core refused the request (%d %s)", ae.status, ae.code)
 	}
 	return fmt.Sprintf("the core refused the request (%d)", ae.status)
+}
+
+// listRights joins rights for a message: "a or b", "a, b and c".
+func listRights(rights []string, conj string) string {
+	if len(rights) == 1 {
+		return rights[0]
+	}
+	return strings.Join(rights[:len(rights)-1], ", ") + " " + conj + " " + rights[len(rights)-1]
 }

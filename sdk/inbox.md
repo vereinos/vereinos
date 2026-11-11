@@ -64,7 +64,7 @@ Antwort **`202 {"id": "<uuid>"}`**, ohne Zahlen über Empfänger, Wege oder Öff
 | 400 | `invalid_body` | kein Multipart, `meta` fehlt oder steht nicht zuerst, kein JSON, unbekannte Felder, `file` fehlt |
 | 400 | `not_pdf` | die Datei beginnt nicht mit `%PDF-` |
 | 401 | `invalid_client` | Client-ID oder Secret falsch; mit `WWW-Authenticate: Basic` |
-| 403 | `forbidden` | Manifest ohne `core.inbox.deliver` |
+| 403 | `forbidden` | Manifest ohne `core.inbox.deliver` (`"rights":["core.inbox.deliver"]`) |
 | 405 | `method_not_allowed` | anderes Verfahren als `POST` |
 | 409 | `key_conflict` | der Schlüssel gehört schon zu einer anderen Datei |
 | 413 | `too_large` | Datei über 10 MiB oder `meta` über 8 KiB |
