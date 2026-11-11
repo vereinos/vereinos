@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -134,6 +136,13 @@ func armorSSHSig(blob []byte) []byte {
 // Ed25519 key priv.
 func signSSHSig(t *testing.T, priv ed25519.PrivateKey, namespace, hashAlg string, msg []byte) []byte {
 	t.Helper()
+	return signSSHSigRaw(t, priv, namespace, hashAlg, "", nil, msg)
+}
+
+// signSSHSigRaw is signSSHSig with the reserved field signed and stored,
+// and rest appended to the signature, both of which OpenSSH refuses.
+func signSSHSigRaw(t *testing.T, priv ed25519.PrivateKey, namespace, hashAlg, reserved string, rest []byte, msg []byte) []byte {
+	t.Helper()
 	signer, err := ssh.NewSignerFromKey(priv)
 	if err != nil {
 		t.Fatal(err)
@@ -146,13 +155,14 @@ func signSSHSig(t *testing.T, priv ed25519.PrivateKey, namespace, hashAlg string
 		h := sha512.Sum512(msg)
 		hash = h[:]
 	}
-	signed := append([]byte(sshsigMagic), ssh.Marshal(sshsigSigned{Namespace: namespace, HashAlgorithm: hashAlg, Hash: hash})...)
+	signed := append([]byte(sshsigMagic), ssh.Marshal(sshsigSigned{Namespace: namespace, Reserved: reserved, HashAlgorithm: hashAlg, Hash: hash})...)
 	sig, err := signer.Sign(rand.Reader, signed)
 	if err != nil {
 		t.Fatal(err)
 	}
+	sig.Rest = rest
 	return armorSSHSig(append([]byte(sshsigMagic), ssh.Marshal(sshsigBlob{Version: sshsigVersion,
-		PublicKey: signer.PublicKey().Marshal(), Namespace: namespace, HashAlgorithm: hashAlg, Signature: ssh.Marshal(sig)})...))
+		PublicKey: signer.PublicKey().Marshal(), Namespace: namespace, Reserved: reserved, HashAlgorithm: hashAlg, Signature: ssh.Marshal(sig)})...))
 }
 
 // newSigningKey returns an Ed25519 key and its line for allowed_signers
@@ -243,6 +253,40 @@ func mustDearmor(t *testing.T, sig []byte) []byte {
 
 func TestVerifySSHSig(t *testing.T) {
 	checkSSHSigCases(t, sshsigFixtures)
+}
+
+// TestVerifySSHSigStrict checks the fields OpenSSH requires empty: a
+// signature over a non-empty reserved field and one with bytes after the
+// signature are refused although the key made them.
+func TestVerifySSHSigStrict(t *testing.T) {
+	priv, line := newSigningKey(t)
+	signers, _ := parseAllowedSigners([]byte(line))
+	msg := []byte("catalog\n")
+	cases := []struct {
+		name     string
+		reserved string
+		rest     []byte
+		problem  string
+	}{
+		{name: "plain"},
+		{name: "reserved not empty", reserved: "x", problem: "malformed signature"},
+		{name: "bytes after the signature", rest: []byte{0, 0, 0, 1, 'x'}, problem: "malformed signature"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sig := signSSHSigRaw(t, priv, catalogNamespace, "sha512", tc.reserved, tc.rest, msg)
+			_, err := verifySSHSig(signers, catalogPrincipal, catalogNamespace, msg, sig)
+			if tc.problem == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if !errors.Is(err, errSignature) || !strings.HasSuffix(err.Error(), ": "+tc.problem) {
+				t.Fatalf("err %v, want %q", err, tc.problem)
+			}
+		})
+	}
 }
 
 // TestVerifySSHSigOpenSSH makes the fixtures anew with the ssh-keygen of
@@ -388,7 +432,11 @@ func TestCatalogSign(t *testing.T) {
 				return
 			}
 			dir := privateDir(t)
-			r := runMain(t, newFake(), "catalog", "import", out, "--signers", tc.signers, "--dir", dir)
+			// The script sets issued to the time of now, after the clock of runMain.
+			var outBuf, errBuf bytes.Buffer
+			code = Main(context.Background(), []string{"catalog", "import", out, "--signers", tc.signers, "--dir", dir},
+				Env{Docker: newFake(), Stdout: &outBuf, Stderr: &errBuf, Getenv: func(string) string { return "" }, Now: time.Now})
+			r := result{code, outBuf.String(), errBuf.String()}
 			if r.code != 0 || !strings.Contains(r.stdout, "  imkerei "+version+"\n") {
 				t.Fatalf("import: %d %s %s", r.code, r.stdout, r.stderr)
 			}

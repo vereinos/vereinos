@@ -199,6 +199,10 @@ func verifySSHSig(signers []allowedSigner, principal, namespace string, message,
 	if b.Namespace != namespace {
 		return "", signatureError("wrong namespace")
 	}
+	// OpenSSH verifies against an empty reserved field.
+	if b.Reserved != "" {
+		return "", signatureError("malformed signature")
+	}
 	var hash []byte
 	switch b.HashAlgorithm {
 	case "sha512":
@@ -221,14 +225,14 @@ func verifySSHSig(signers []allowedSigner, principal, namespace string, message,
 		return "", signatureError("key not allowed")
 	}
 	var s ssh.Signature
-	if err := ssh.Unmarshal(b.Signature, &s); err != nil {
+	if err := ssh.Unmarshal(b.Signature, &s); err != nil || len(s.Rest) != 0 {
 		return "", signatureError("malformed signature")
 	}
 	if s.Format != key.Type() {
 		return "", signatureError("signature does not match the key type")
 	}
 	signed := append([]byte(sshsigMagic), ssh.Marshal(sshsigSigned{
-		Namespace: b.Namespace, Reserved: b.Reserved, HashAlgorithm: b.HashAlgorithm, Hash: hash})...)
+		Namespace: b.Namespace, HashAlgorithm: b.HashAlgorithm, Hash: hash})...)
 	if err := key.Verify(signed, &s); err != nil {
 		return "", signatureError("signature does not match")
 	}

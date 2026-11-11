@@ -267,9 +267,16 @@ sudo -u vereinos-supervisor vos-supervisor catalog import /tmp/vereinos-catalog.
 sudo -u vereinos-supervisor vos-supervisor catalog show
 ```
 
-`catalog import` prüft Signatur und Inhalt und legt beide Dateien dann unter `<dir>/catalog/` ab (Ordner `0700`, Dateien `0600`, je über eine temporäre Datei, die Signatur zuletzt). Ausgabe: Herausgeber, `issued`, Fingerabdruck des Schlüssels und je Modul ID und Version. Ein Katalog, dessen `issued` nicht nach dem schon importierten liegt, wird abgelehnt (Schutz gegen Zurückspielen). Besteht der schon importierte die Prüfung selbst nicht mehr (geändert, Schlüssel gewechselt), ersetzt ihn der neue, mit Warnung im Log. Exit-Code 2 und keine Änderung bei ungültiger oder fehlender Signatur, ungültigem Inhalt oder nicht neuerem Katalog, 1 bei Laufzeitfehlern. `catalog show` prüft den eingespielten Katalog erneut und zeigt ihn; ohne Katalog sagt es das (Exit-Code 0), ist er ungültig, Exit-Code 2. Einen Socket-Endpunkt zum Einspielen gibt es nicht.
+`catalog import` prüft Signatur und Inhalt und legt beide Dateien dann in einem neuen Ordner `<dir>/catalog/pair-<zahl>/` ab (Ordner `0700`, Dateien `0600`). Erst danach nennt `<dir>/catalog/current.json` (`{"pair": "pair-<zahl>", "issued": "…"}`, über eine temporäre Datei ersetzt) den neuen Ordner: Leser sehen so immer das alte oder das neue Paar, nie eine Mischung, auch nach einem Absturz. Den vorigen Ordner lässt der Import für Leser stehen, die ihn gerade lesen, ältere und Reste abgebrochener Importe entfernt er. Ausgabe: Herausgeber, `issued`, Fingerabdruck des Schlüssels und je Modul ID und Version. Ein Katalog, dessen `issued` nicht nach dem in `current.json` liegt, wird abgelehnt (Schutz gegen Zurückspielen); das gilt auch, wenn der schon importierte die Prüfung selbst nicht mehr besteht (geändert, Schlüssel gewechselt). Einen neueren nimmt der Import dann an, mit Warnung im Log. Ebenso abgelehnt wird ein `issued` mehr als 24 Stunden nach der Uhr des Systems: Ein Katalog, der mit falscher Uhr signiert wurde, würde sonst jeden späteren Import sperren. Exit-Code 2 und keine Änderung bei ungültiger oder fehlender Signatur, ungültigem Inhalt, nicht neuerem Katalog oder `issued` zu weit in der Zukunft, 1 bei Laufzeitfehlern und bei einem unlesbaren `current.json`.
 
-**Vorrang.** Bei jeder Anfrage liest der Supervisor beide Kataloge neu und **prüft die Signatur jedes Mal**. Ist sie ungültig (etwa weil jemand die Datei danach geändert hat), zählt nur der Paket-Katalog; das Log nennt die Art des Problems, nie den Inhalt. Je ID gilt:
+**Neu anfangen.** Ist doch ein Katalog mit `issued` weit in der Zukunft eingespielt (etwa weil die Uhr des Systems falsch ging), oder ist `current.json` unlesbar, lehnt `catalog import` jeden Katalog ab, der nicht noch später ausgestellt ist. Dann den eingespielten Katalog von Hand löschen und den richtigen neu einspielen; bis dahin zählt nur der Paket-Katalog:
+
+```sh
+sudo rm -r /var/lib/vereinos-supervisor/catalog   # Zustandsordner des Pakets; sonst <dir>/catalog
+sudo -u vereinos-supervisor vos-supervisor catalog import /tmp/vereinos-catalog.json
+``` `catalog show` prüft den eingespielten Katalog erneut und zeigt ihn; ohne Katalog sagt es das (Exit-Code 0), ist er ungültig, Exit-Code 2. Einen Socket-Endpunkt zum Einspielen gibt es nicht.
+
+**Vorrang.** Bei jeder Anfrage liest der Supervisor beide Kataloge neu und **prüft die Signatur jedes Mal**. Ist sie ungültig (etwa weil jemand die Datei danach geändert hat), zählt nur der Paket-Katalog; das Log nennt die Art des Problems, nie den Inhalt. Damit das Log nicht bei jeder Anfrage wächst, meldet der Supervisor ein Problem (ungültiger Katalog, weggelassene Zeile in `allowed_signers`, Konflikt einer ID mit dem Paket) nur einmal und erst wieder, wenn sich die Dateien dahinter ändern (Inhalt bzw. Größe und Änderungszeit) oder ein neuer Katalog eingespielt ist. Je ID gilt:
 
 - Ist die Version im signierten Katalog neuer, gilt sein Eintrag: Manifest und Pin (`<image>@<digest>`).
 - Bei gleicher Version müssen Manifest (als JSON-Wert, Reihenfolge der Schlüssel egal) und Digest gleich sein; sonst gilt der Paket-Eintrag, und das Log nennt die ID. Hat der Paket-Eintrag keine `image.json`, übernimmt er bei gleichem Manifest den Pin des signierten Katalogs.
@@ -278,7 +285,7 @@ sudo -u vereinos-supervisor vos-supervisor catalog show
 
 Ein Modul aus dem signierten Katalog bekommt keine Rechte ohne Zustimmung: Neue Module zeigen ihre Rechte wie bisher vor der Installation, und ein `update` mit anderen Rechten, `egress`, `ingress`, `database` oder `provides` endet weiter mit Exit-Code 2 bzw. `consent_required`, ohne `docker pull`. Das Log von `update` nennt die Quelle (`source=package` oder `signed`).
 
-**Restrisiko.** Wer den Zustandsordner beschreiben kann, kann ohne Schlüssel keinen Katalog fälschen, wohl aber einen älteren, echt signierten zurücklegen (oder den Katalog löschen). Der verbirgt dann einen neueren; Versionen unter dem Paket-Katalog kann er nicht durchsetzen, und `update` geht nie auf eine ältere Version zurück. Die Prüfung über `issued` greift nur beim Import.
+**Restrisiko.** Wer den Zustandsordner beschreiben kann, kann ohne Schlüssel keinen Katalog fälschen, wohl aber einen älteren, echt signierten zurücklegen (oder den Katalog löschen). Der verbirgt dann einen neueren; Versionen unter dem Paket-Katalog kann er nicht durchsetzen, und `update` geht nie auf eine ältere Version zurück. Die Prüfung über `issued` greift nur beim Import; wer den Ordner beschreiben kann, kann auch `current.json` zurücksetzen.
 
 ### Aufträge: Installieren und Entfernen
 
@@ -856,7 +863,8 @@ Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben 
 
 ```
 <dir>/lock                          Sperrdatei während install, update, stop, start, remove, backup create und restore
-<dir>/catalog/vereinos-catalog.json  eingespielter signierter Katalog mit vereinos-catalog.json.sig (Ordner 0700, Dateien 0600; lock während catalog import), siehe Signierter Katalog
+<dir>/catalog/current.json          gültiges Paar und höchstes eingespieltes issued des signierten Katalogs (0600; lock während catalog import), siehe Signierter Katalog
+<dir>/catalog/pair-<zahl>/          vereinos-catalog.json und vereinos-catalog.json.sig eines Imports (Ordner 0700, Dateien 0600); der vorige bleibt stehen
 <dir>/backup-tmp/                   unverschlüsselter Abzug (dump-*) oder Volume-Kopie (volume-*), nur während backup create und des Vorher-Backups von restore (0700); stopped-<id>, solange ein Backup das Modul angehalten hat
 <dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests

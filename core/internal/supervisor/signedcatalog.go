@@ -2,17 +2,22 @@ package supervisor
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -33,12 +38,31 @@ const (
 	signedCatalogSigName = signedCatalogName + ".sig"
 	maxSignedCatalog     = 1 << 20
 
+	// signedStateName names the pair directory that counts and the
+	// highest issued imported; replacing it switches both files at once.
+	signedStateName = "current.json"
+	maxSignedState  = 4 << 10
+	pairPrefix      = "pair-"
+
+	// maxIssuedAhead is how far issued may lie after the clock: a catalog
+	// signed with a wrong clock would otherwise block every later import.
+	maxIssuedAhead = 24 * time.Hour
+
 	sourcePackage = "package"
 	sourceSigned  = "signed"
 )
 
 // signedCatalogDir is where catalog import keeps the signed catalog.
 func signedCatalogDir(dir string) string { return filepath.Join(dir, "catalog") }
+
+// pairPattern matches the names os.MkdirTemp gives pair directories.
+var pairPattern = regexp.MustCompile(`^pair-[0-9]{1,20}$`)
+
+// signedCatalogState is current.json in the signed catalog directory.
+type signedCatalogState struct {
+	Pair   string `json:"pair"`
+	Issued string `json:"issued"`
+}
 
 // catalogSource names everything readCatalog reads: the catalog of the
 // package, the directory of the imported signed catalog and the
@@ -72,12 +96,14 @@ type signedCatalogModule struct {
 	Manifest json.RawMessage `json:"manifest"`
 }
 
-// signedCatalog is a signed catalog that passed every check.
+// signedCatalog is a signed catalog that passed every check. dir is
+// the directory it was read from, "" for one not imported yet.
 type signedCatalog struct {
 	publisher, issued string
 	issuedAt          time.Time
 	fingerprint       string
 	entries           []catalogEntry
+	dir               string
 }
 
 // errCatalogContent marks a signed catalog whose content is invalid; the
@@ -110,9 +136,9 @@ func parseSignedCatalog(raw []byte) (*signedCatalog, error) {
 	case len(f.Modules) > maxCatalogEntries:
 		return nil, catalogContentError("more than %d modules", maxCatalogEntries)
 	}
-	issued, err := time.Parse(time.RFC3339, f.Issued)
-	if err != nil || !strings.HasSuffix(f.Issued, "Z") {
-		return nil, catalogContentError("issued is not RFC 3339 in UTC")
+	issued, err := parseIssued(f.Issued)
+	if err != nil {
+		return nil, err
 	}
 	c := &signedCatalog{publisher: f.Publisher, issued: f.Issued, issuedAt: issued}
 	seen := map[string]bool{}
@@ -148,16 +174,83 @@ func parseSignedCatalog(raw []byte) (*signedCatalog, error) {
 	return c, nil
 }
 
+// parseIssued reads issued: RFC 3339 in UTC.
+func parseIssued(issued string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, issued)
+	if err != nil || !strings.HasSuffix(issued, "Z") {
+		return time.Time{}, catalogContentError("issued is not RFC 3339 in UTC")
+	}
+	return t, nil
+}
+
+// logOnce remembers per subject the stamp a problem was last logged for.
+// readCatalog runs on every request, so the same problem is logged again
+// only after the files behind it change.
+type logOnce struct {
+	mu   sync.Mutex
+	last map[string]string
+}
+
+// changed records stamp for key and reports whether it differs from the
+// one recorded before.
+func (o *logOnce) changed(key, stamp string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if v, ok := o.last[key]; ok && v == stamp {
+		return false
+	}
+	o.last[key] = stamp
+	return true
+}
+
+var catalogLogs = &logOnce{last: map[string]string{}}
+
+// stampOf describes the content of raw for logOnce.
+func stampOf(raw ...[]byte) string {
+	h := sha256.New()
+	for _, r := range raw {
+		fmt.Fprintf(h, "%d:", len(r))
+		h.Write(r)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// filesStamp describes the files at paths (directories with what is in
+// them, except the lock and temporary files) by name, size and time of
+// change for logOnce.
+func filesStamp(paths ...string) string {
+	var b strings.Builder
+	for _, root := range paths {
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				fmt.Fprintf(&b, "%s missing\n", path)
+				return nil
+			}
+			if path != root && (d.Name() == "lock" || strings.HasPrefix(d.Name(), ".")) {
+				return nil
+			}
+			if fi, err := d.Info(); err == nil {
+				fmt.Fprintf(&b, "%s %v %d %d\n", path, fi.Mode(), fi.Size(), fi.ModTime().UnixNano())
+			}
+			return nil
+		})
+	}
+	return b.String()
+}
+
 // readSigners reads the trust anchor like a file of the package catalog
-// (no symlink, owner, mode) and logs the lines it leaves out.
+// (no symlink, owner, mode) and logs the lines it leaves out, once per
+// content of the file.
 func readSigners(path string, log *slog.Logger) ([]allowedSigner, error) {
 	raw, problem := readCatalogFile(path, maxSignersFile)
 	if problem != "" {
 		return nil, fmt.Errorf("%w: allowed_signers: %s", errSignature, problem)
 	}
 	signers, problems := parseAllowedSigners(raw)
-	for _, p := range problems {
-		log.Warn("allowed_signers: line left out", "file", path, "line", p.line, "reason", p.reason)
+	if catalogLogs.changed("signers "+path, stampOf(raw)) {
+		for _, p := range problems {
+			log.Warn("allowed_signers: line left out", "file", path, "line", p.line, "reason", p.reason)
+		}
 	}
 	return signers, nil
 }
@@ -181,42 +274,86 @@ func verifySignedCatalog(signers string, raw, sig []byte, log *slog.Logger) (*si
 	return c, nil
 }
 
-// loadSignedCatalog reads the imported signed catalog in dir and checks
-// it again; nil without one.
-func loadSignedCatalog(dir, signers string, log *slog.Logger) (*signedCatalog, error) {
-	path := filepath.Join(dir, signedCatalogName)
+// readSignedState reads current.json in dir: nil without one.
+func readSignedState(dir string) (*signedCatalogState, time.Time, error) {
+	path := filepath.Join(dir, signedStateName)
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, time.Time{}, nil
 	}
 	fi, err := os.Lstat(dir)
 	if err != nil {
-		return nil, fmt.Errorf("%w: directory unreadable", errCatalogContent)
+		return nil, time.Time{}, fmt.Errorf("%w: directory unreadable", errCatalogContent)
 	}
 	if problem := catalogProblem(fi, true); problem != "" {
-		return nil, fmt.Errorf("%w: directory: %s", errCatalogContent, problem)
+		return nil, time.Time{}, fmt.Errorf("%w: directory: %s", errCatalogContent, problem)
 	}
-	raw, problem := readCatalogFile(path, maxSignedCatalog)
+	raw, problem := readCatalogFile(path, maxSignedState)
+	if problem != "" {
+		return nil, time.Time{}, fmt.Errorf("%w: %s", errCatalogContent, problem)
+	}
+	var st signedCatalogState
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&st); err != nil || !pairPattern.MatchString(st.Pair) {
+		return nil, time.Time{}, fmt.Errorf("%w: %s is not of the expected form", errCatalogContent, signedStateName)
+	}
+	issued, err := parseIssued(st.Issued)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("%w: %s is not of the expected form", errCatalogContent, signedStateName)
+	}
+	return &st, issued, nil
+}
+
+// loadSignedCatalog reads the imported signed catalog in dir, the pair
+// current.json names, and checks it again; nil without one.
+func loadSignedCatalog(dir, signers string, log *slog.Logger) (*signedCatalog, error) {
+	st, _, err := readSignedState(dir)
+	if err != nil || st == nil {
+		return nil, err
+	}
+	pair := filepath.Join(dir, st.Pair)
+	fi, err := os.Lstat(pair)
+	if err != nil {
+		return nil, fmt.Errorf("%w: no %s", errCatalogContent, st.Pair)
+	}
+	if problem := catalogProblem(fi, true); problem != "" {
+		return nil, fmt.Errorf("%w: %s: %s", errCatalogContent, st.Pair, problem)
+	}
+	raw, problem := readCatalogFile(filepath.Join(pair, signedCatalogName), maxSignedCatalog)
 	if problem != "" {
 		return nil, fmt.Errorf("%w: %s", errCatalogContent, problem)
 	}
-	sig, problem := readCatalogFile(filepath.Join(dir, signedCatalogSigName), maxSignatureFile)
+	sig, problem := readCatalogFile(filepath.Join(pair, signedCatalogSigName), maxSignatureFile)
 	if problem != "" {
 		return nil, fmt.Errorf("%w: %s", errSignature, problem)
 	}
-	return verifySignedCatalog(signers, raw, sig, log)
+	c, err := verifySignedCatalog(signers, raw, sig, log)
+	if err != nil {
+		return nil, err
+	}
+	if c.issued != st.Issued {
+		return nil, fmt.Errorf("%w: issued differs from %s", errCatalogContent, signedStateName)
+	}
+	c.dir = dir
+	return c, nil
 }
 
 // readSignedCatalog is the signed catalog of src for readCatalog: nil
-// without one, and nil (logged without content) when it does not verify.
+// without one, and nil (logged without content, once per state of the
+// files) when it does not verify.
 func readSignedCatalog(src catalogSource, log *slog.Logger) *signedCatalog {
 	if src.signed == "" {
 		return nil
 	}
 	c, err := loadSignedCatalog(src.signed, src.signers, log)
+	key := "catalog " + src.signed
 	if err != nil {
-		log.Error("signed module catalog ignored; only the catalog of the package counts", "problem", err.Error())
+		if catalogLogs.changed(key, err.Error()+"\n"+filesStamp(src.signers, src.signed)) {
+			log.Error("signed module catalog ignored; only the catalog of the package counts", "problem", err.Error())
+		}
 		return nil
 	}
+	catalogLogs.changed(key, "")
 	return c
 }
 
@@ -240,19 +377,35 @@ func mergeCatalogs(pkg []catalogEntry, signed *signedCatalog, log *slog.Logger) 
 		c, err := compareVersions(p.m.Version, s.m.Version)
 		switch {
 		case err != nil:
-			log.Warn("signed module catalog: entry left out", "module", s.m.ID, "problem", "version not comparable")
+			if mergeChanged(signed, p, s) {
+				log.Warn("signed module catalog: entry left out", "module", s.m.ID, "problem", "version not comparable")
+			}
 		case c < 0:
 			out[i] = s
 		case c > 0:
 			// The package is newer: it counts.
 		case !sameManifest(p.raw, s.raw) || (p.pin != nil && p.pin.Digest != s.pin.Digest):
-			log.Warn("signed module catalog: same version as the package with another manifest or digest; the package counts", "module", s.m.ID)
+			if mergeChanged(signed, p, s) {
+				log.Warn("signed module catalog: same version as the package with another manifest or digest; the package counts", "module", s.m.ID)
+			}
 		case p.pin == nil:
 			out[i] = s
 		}
 	}
 	slices.SortFunc(out, func(a, b catalogEntry) int { return strings.Compare(a.m.ID, b.m.ID) })
 	return out
+}
+
+// mergeChanged reports whether the conflict between the package entry p
+// and the signed entry s is new, so it is logged once per change of the
+// package entry or of the imported catalog.
+func mergeChanged(signed *signedCatalog, p, s catalogEntry) bool {
+	digest := ""
+	if p.pin != nil {
+		digest = p.pin.Digest
+	}
+	return catalogLogs.changed("merge "+signed.dir+" "+s.m.ID,
+		signed.issued+" "+signed.fingerprint+" "+digest+" "+stampOf(p.raw))
 }
 
 // sameManifest compares two manifests as JSON values: order of keys and
@@ -319,6 +472,9 @@ func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 	if err != nil {
 		return usagef("catalog import: %v; nothing was changed", err)
 	}
+	if now := env.Now().UTC(); c.issuedAt.After(now.Add(maxIssuedAhead)) {
+		return usagef("catalog import: the catalog was issued %s, more than a day after the clock of this system (%s); nothing was changed", c.issued, now.Format(time.RFC3339))
+	}
 
 	if err := ensurePrivateDir(dir); err != nil {
 		return err
@@ -332,24 +488,66 @@ func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 		return err
 	}
 	defer releaseLock(unlock, &err)
-	old, oerr := loadSignedCatalog(sdir, *signers, log)
-	if oerr != nil {
-		log.Warn("the signed catalog imported before does not verify; it is replaced", "problem", oerr.Error())
+	// current.json keeps the highest issued even when the catalog it
+	// names no longer verifies, so that never lets an older one in.
+	prev, prevIssued, err := readSignedState(sdir)
+	if err != nil {
+		return fmt.Errorf("catalog import: %w; remove %s to start over; nothing was changed", err, sdir)
 	}
-	if old != nil && !c.issuedAt.After(old.issuedAt) {
-		return withCode(CodeNotNewer, usagef("catalog import: the catalog was issued %s, not after the one imported before (%s); nothing was changed", c.issued, old.issued))
+	if prev != nil {
+		if !c.issuedAt.After(prevIssued) {
+			return withCode(CodeNotNewer, usagef("catalog import: the catalog was issued %s, not after the one imported before (%s); nothing was changed", c.issued, prev.Issued))
+		}
+		if _, oerr := loadSignedCatalog(sdir, *signers, log); oerr != nil {
+			log.Warn("the signed catalog imported before does not verify; it is replaced", "problem", oerr.Error())
+		}
 	}
-	// The signature last: until both are in place, the pair does not
-	// verify and only the catalog of the package counts.
-	if err := writeFileAtomic(filepath.Join(sdir, signedCatalogName), raw); err != nil {
-		return fmt.Errorf("catalog import: %w", err)
-	}
-	if err := writeFileAtomic(filepath.Join(sdir, signedCatalogSigName), sig); err != nil {
+	if err := storeSignedCatalog(sdir, prev, c, raw, sig); err != nil {
 		return fmt.Errorf("catalog import: %w", err)
 	}
 	log.Info("signed module catalog imported", "publisher", c.publisher, "issued", c.issued, "key", c.fingerprint, "modules", len(c.entries))
 	fmt.Fprintln(env.Stdout, "Imported the signed module catalog:")
 	printSignedCatalog(env.Stdout, c)
+	return nil
+}
+
+// storeSignedCatalog writes raw and sig into a new pair directory and
+// then names it in current.json, so readers see the old pair or the new
+// one, never a mix. It keeps the pair of prev for readers that are still
+// on it and removes older ones.
+func storeSignedCatalog(sdir string, prev *signedCatalogState, c *signedCatalog, raw, sig []byte) (err error) {
+	pair, err := os.MkdirTemp(sdir, pairPrefix)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(pair)
+		}
+	}()
+	if err := writeFileAtomic(filepath.Join(pair, signedCatalogName), raw); err != nil {
+		return err
+	}
+	if err := writeFileAtomic(filepath.Join(pair, signedCatalogSigName), sig); err != nil {
+		return err
+	}
+	st, err := json.Marshal(signedCatalogState{Pair: filepath.Base(pair), Issued: c.issued})
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(filepath.Join(sdir, signedStateName), append(st, '\n')); err != nil {
+		return err
+	}
+	entries, rerr := os.ReadDir(sdir)
+	if rerr != nil {
+		return nil
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, pairPrefix) && name != filepath.Base(pair) && (prev == nil || name != prev.Pair) {
+			_ = os.RemoveAll(filepath.Join(sdir, name))
+		}
+	}
 	return nil
 }
 

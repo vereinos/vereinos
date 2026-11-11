@@ -18,8 +18,10 @@ import (
 )
 
 const (
-	issued1 = "2026-11-11T10:00:00Z"
-	issued2 = "2026-11-12T10:00:00Z"
+	// runMain sets the clock to 2026-10-23T10:00:00Z.
+	issued1 = "2026-10-22T10:00:00Z"
+	issued2 = "2026-10-23T10:00:00Z"
+	issued3 = "2026-10-24T09:00:00Z"
 )
 
 // catalogKey is a throwaway signing key and an allowed_signers file with
@@ -81,23 +83,59 @@ func (k catalogKey) importCatalog(t *testing.T, dir string, content []byte) resu
 	return runMain(t, newFake(), "catalog", "import", writeSigned(t, content, k.sign(t, content)), "--signers", k.signers, "--dir", dir)
 }
 
-// signedFiles returns the contents of <dir>/catalog, nil without it.
+// signedFiles returns current.json and the files of the pair it names,
+// nil without current.json.
 func signedFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
-	entries, err := os.ReadDir(signedCatalogDir(dir))
+	state, err := os.ReadFile(filepath.Join(signedCatalogDir(dir), signedStateName))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]string{}
+	out := map[string]string{signedStateName: string(state)}
+	pair := currentPair(t, dir)
+	entries, err := os.ReadDir(pair)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, e := range entries {
-		data, err := os.ReadFile(filepath.Join(signedCatalogDir(dir), e.Name()))
+		data, err := os.ReadFile(filepath.Join(pair, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
 		out[e.Name()] = string(data)
+	}
+	return out
+}
+
+// currentPair is the pair directory current.json names.
+func currentPair(t *testing.T, dir string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(signedCatalogDir(dir), signedStateName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st signedCatalogState
+	if err := json.Unmarshal(data, &st); err != nil || !pairPattern.MatchString(st.Pair) {
+		t.Fatalf("current.json %q: %v", data, err)
+	}
+	return filepath.Join(signedCatalogDir(dir), st.Pair)
+}
+
+// pairDirs lists the pair directories in <dir>/catalog.
+func pairDirs(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(signedCatalogDir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), pairPrefix) {
+			out = append(out, e.Name())
+		}
 	}
 	return out
 }
@@ -117,12 +155,19 @@ func TestCatalogImport(t *testing.T) {
 		}
 	}
 	files := signedFiles(t, dir)
-	if files[signedCatalogName] != string(good) || !strings.HasPrefix(files[signedCatalogSigName], sshsigArmorBegin) || len(files) != 2 {
+	if files[signedCatalogName] != string(good) || !strings.HasPrefix(files[signedCatalogSigName], sshsigArmorBegin) ||
+		files[signedStateName] != `{"pair":"`+filepath.Base(currentPair(t, dir))+`","issued":"`+issued1+`"}`+"\n" || len(files) != 3 {
 		t.Fatalf("files %v", files)
 	}
 	if runtime.GOOS != "windows" {
-		for path, mode := range map[string]os.FileMode{signedCatalogDir(dir): 0o700 | os.ModeDir,
-			filepath.Join(signedCatalogDir(dir), signedCatalogName): 0o600, filepath.Join(signedCatalogDir(dir), signedCatalogSigName): 0o600} {
+		pair := currentPair(t, dir)
+		for path, mode := range map[string]os.FileMode{
+			signedCatalogDir(dir): 0o700 | os.ModeDir,
+			pair:                  0o700 | os.ModeDir,
+			filepath.Join(signedCatalogDir(dir), signedStateName): 0o600,
+			filepath.Join(pair, signedCatalogName):                0o600,
+			filepath.Join(pair, signedCatalogSigName):             0o600,
+		} {
 			if fi, err := os.Lstat(path); err != nil || fi.Mode() != mode {
 				t.Fatalf("%s: %v %v", path, fi.Mode(), err)
 			}
@@ -176,11 +221,12 @@ func TestCatalogImportRefused(t *testing.T) {
 		{name: "not a module ID", content: catalogJSON(t, issued2, with(func(m *signedCatalogModule) { m.ID = "../x" })), want: "module 1: id is not a module ID"},
 		{name: "publisher", content: edit(`"publisher":"vereinos"`, `"publisher":"acme"`), want: "publisher is not vereinos"},
 		{name: "format", content: edit(`"format":1`, `"format":2`), want: "format is not 1"},
-		{name: "issued not UTC", content: edit(issued2, "2026-11-12T11:00:00+01:00"), want: "issued is not RFC 3339 in UTC"},
+		{name: "issued not UTC", content: edit(issued2, "2026-10-23T11:00:00+01:00"), want: "issued is not RFC 3339 in UTC"},
 		{name: "no modules", content: edit(`"modules":[`, `"modulez":[`), want: "not JSON of the expected form"},
 		{name: "two values", content: append(catalogJSON(t, issued2, mod), catalogJSON(t, issued2, mod)...), want: "more than one JSON value"},
 		{name: "issued the same", before: catalogJSON(t, issued1, mod), content: catalogJSON(t, issued1), want: "not after the one imported before"},
 		{name: "issued before", before: catalogJSON(t, issued2, mod), content: catalogJSON(t, issued1, mod), want: "not after the one imported before"},
+		{name: "issued more than a day ahead", content: catalogJSON(t, "2026-10-24T10:00:01Z", mod), want: "more than a day after the clock of this system"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -209,6 +255,136 @@ func TestCatalogImportRefused(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestCatalogImportPairs checks that each import writes a new pair
+// directory, switches to it through current.json, keeps the one before
+// for readers still on it and removes older ones and leftovers.
+func TestCatalogImportPairs(t *testing.T) {
+	k := newCatalogKey(t)
+	dir := privateDir(t)
+	mod := signedModule(t, imkerei(t), testDigest)
+	if r := k.importCatalog(t, dir, catalogJSON(t, issued1, mod)); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	first := filepath.Base(currentPair(t, dir))
+	// A leftover of an import that stopped before current.json.
+	leftover := filepath.Join(signedCatalogDir(dir), "pair-1")
+	if err := os.Mkdir(leftover, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(leftover, signedCatalogName), []byte("{}"))
+	if r := runMain(t, newFake(), "catalog", "show", "--signers", k.signers, "--dir", dir); r.code != 0 || !strings.Contains(r.stdout, issued1) {
+		t.Fatalf("show with leftover: %d %s", r.code, r.stderr)
+	}
+	if r := k.importCatalog(t, dir, catalogJSON(t, issued2, mod)); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	second := filepath.Base(currentPair(t, dir))
+	if got := pairDirs(t, dir); !slices.Equal(got, slices.Sorted(slices.Values([]string{first, second}))) {
+		t.Fatalf("pairs %v, want %s and %s", got, first, second)
+	}
+	if r := k.importCatalog(t, dir, catalogJSON(t, issued3, mod)); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	third := filepath.Base(currentPair(t, dir))
+	if got := pairDirs(t, dir); !slices.Equal(got, slices.Sorted(slices.Values([]string{second, third}))) {
+		t.Fatalf("pairs %v, want %s and %s", got, second, third)
+	}
+}
+
+// TestCatalogImportRollbackInvalid checks that the highest issued counts
+// even when the catalog imported before no longer verifies.
+func TestCatalogImportRollbackInvalid(t *testing.T) {
+	k := newCatalogKey(t)
+	dir := privateDir(t)
+	mod := signedModule(t, imkerei(t), testDigest)
+	if r := k.importCatalog(t, dir, catalogJSON(t, issued2, mod)); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	if err := os.Remove(filepath.Join(currentPair(t, dir), signedCatalogSigName)); err != nil {
+		t.Fatal(err)
+	}
+	r := k.importCatalog(t, dir, catalogJSON(t, issued1, mod))
+	if r.code != 2 || !strings.Contains(r.stderr, "not after the one imported before ("+issued2+")") {
+		t.Fatalf("older: exit %d: %s", r.code, r.stderr)
+	}
+	r = k.importCatalog(t, dir, catalogJSON(t, issued3, mod))
+	if r.code != 0 || !strings.Contains(r.stderr, "does not verify; it is replaced") {
+		t.Fatalf("newer: exit %d: %s", r.code, r.stderr)
+	}
+	// A garbled current.json is never taken as "nothing imported".
+	writeTestFile(t, filepath.Join(signedCatalogDir(dir), signedStateName), []byte(`{"pair":"../x","issued":"`+issued3+`"}`))
+	if err := os.Chmod(filepath.Join(signedCatalogDir(dir), signedStateName), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = k.importCatalog(t, dir, catalogJSON(t, issued1, mod))
+	if r.code != 1 || !strings.Contains(r.stderr, "current.json is not of the expected form") || !strings.Contains(r.stderr, "to start over") {
+		t.Fatalf("garbled: exit %d: %s", r.code, r.stderr)
+	}
+}
+
+// TestSignedCatalogLogsOnce checks that the same problem is logged once,
+// not on every request, and again after the files change.
+func TestSignedCatalogLogsOnce(t *testing.T) {
+	e := newMergeEnv(t, true, signedModule(t, withID(t, "kasse"), otherDigest))
+	sig := filepath.Join(currentPair(t, e.dir), signedCatalogSigName)
+	if err := os.Rename(sig, sig+".off"); err != nil {
+		t.Fatal(err)
+	}
+	// A line the parser leaves out.
+	f, err := os.OpenFile(e.k.signers, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("release@vereinos ssh-ed25519 AAAA\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	count := func(s string) int { return strings.Count(e.logs.String(), s) }
+	for range 3 {
+		e.read()
+	}
+	if count("signed module catalog ignored") != 1 {
+		t.Fatalf("logged %d times:\n%s", count("signed module catalog ignored"), e.logs.String())
+	}
+	if err := os.Rename(sig+".off", sig); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		e.read()
+	}
+	if count("signed module catalog ignored") != 1 || count("allowed_signers: line left out") != 1 {
+		t.Fatalf("log:\n%s", e.logs.String())
+	}
+	// The same problem again after it was gone is logged again.
+	if err := os.Remove(sig); err != nil {
+		t.Fatal(err)
+	}
+	e.read()
+	e.read()
+	if count("signed module catalog ignored") != 2 {
+		t.Fatalf("log:\n%s", e.logs.String())
+	}
+}
+
+func TestSignedCatalogMergeLogsOnce(t *testing.T) {
+	e := newMergeEnv(t, true, signedModule(t, imkerei(t), otherDigest))
+	for range 3 {
+		e.read()
+	}
+	if n := strings.Count(e.logs.String(), "the package counts"); n != 1 {
+		t.Fatalf("logged %d times:\n%s", n, e.logs.String())
+	}
+	if r := e.k.importCatalog(t, e.dir, catalogJSON(t, issued2, signedModule(t, imkerei(t), otherDigest))); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	e.read()
+	if n := strings.Count(e.logs.String(), "the package counts"); n != 2 {
+		t.Fatalf("after a new import logged %d times:\n%s", n, e.logs.String())
 	}
 }
 
@@ -246,7 +422,7 @@ func TestCatalogShowRefusesChangedCatalog(t *testing.T) {
 	if r := k.importCatalog(t, dir, catalogJSON(t, issued1, signedModule(t, imkerei(t), testDigest))); r.code != 0 {
 		t.Fatal(r.stderr)
 	}
-	path := filepath.Join(signedCatalogDir(dir), signedCatalogName)
+	path := filepath.Join(currentPair(t, dir), signedCatalogName)
 	data, _ := os.ReadFile(path)
 	if err := os.WriteFile(path, bytes.Replace(data, []byte("2026.10.0"), []byte("2026.10.9"), 1), 0o600); err != nil {
 		t.Fatal(err)
@@ -342,7 +518,7 @@ func TestReadCatalogMerges(t *testing.T) {
 		{name: "changed after the import", signed: func(t *testing.T) []signedCatalogModule {
 			return []signedCatalogModule{signedModule(t, withVersion(imkerei(t), "2026.11.0"), otherDigest), signedModule(t, withID(t, "kasse"), otherDigest)}
 		}, tamper: func(t *testing.T, e *mergeEnv) {
-			path := filepath.Join(signedCatalogDir(e.dir), signedCatalogName)
+			path := filepath.Join(currentPair(t, e.dir), signedCatalogName)
 			data, _ := os.ReadFile(path)
 			if err := os.WriteFile(path, bytes.Replace(data, []byte("2026.11.0"), []byte("2026.11.9"), 2), 0o600); err != nil {
 				t.Fatal(err)
@@ -351,7 +527,7 @@ func TestReadCatalogMerges(t *testing.T) {
 		{name: "signature removed", signed: func(t *testing.T) []signedCatalogModule {
 			return []signedCatalogModule{signedModule(t, withID(t, "kasse"), otherDigest)}
 		}, tamper: func(t *testing.T, e *mergeEnv) {
-			if err := os.Remove(filepath.Join(signedCatalogDir(e.dir), signedCatalogSigName)); err != nil {
+			if err := os.Remove(filepath.Join(currentPair(t, e.dir), signedCatalogSigName)); err != nil {
 				t.Fatal(err)
 			}
 		}, want: map[string]entryWant{"imkerei": pkgEntry}, log: "invalid signature: no vereinos-catalog.json.sig"},
