@@ -184,6 +184,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] 1f83e21P 29c – 1f83e21 – Nutzerdaten (my_events: Termintitel/Ort an KI-Anwendungen, personal; Verzeichnis calendar_events)
 - [ ] 403 mit fehlendem Recht – f5319d2 – Zugang (access.ForbiddenError, ~27 Stellen umgestellt, Rechteausweitung bleibt nackt)
 - [ ] f7c50f9P hive_summary – f7c50f9 – Nutzerdaten (Durchsicht-Kennzahlen an KI-Anwendungen)
+- [ ] - [ ] Transport #19b-i: Modul-Updates aus Plan anwenden – 33943ce – Zugang und Rechte (neues Recht core.transport.apply für admin, GET /api/v1/modules/jobs auch mit diesem Recht, Terminal-Bestätigung 404 vor 403), Deployment (Supervisor-Auftragsart transport: Backup aller Module, Updates nacheinander mit Rollback, catalog_differs); **Handprüfung offen:** auf der Test-VM ein Modul-Update per vos stand apply im Web-Terminal bis verified true
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -313,7 +314,11 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Kleinkram Stand-Datei: Usage-Zeile core/cmd/vos/main.go:65 umbrechen (105 Zeichen); 403-Meldung könnte nötige Rechte nennen (job sammeljob-kern-folgen-171f)
 - [x] Kern: Später aus sammeljob-kern-folgen-171f – Drosselung der Ingress-Warnungen mit monotoner Uhr (Rücksprung der Systemuhr unterdrückt Warnungen); 403-Antworten des Kerns nennen das fehlende Recht (dann CLI allgemein statt je Befehl) (job sammeljob-kern-2-cb32)
 - [x] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19) (job transport-62a2)
-- [ ] Betrieb #19 Teil b–d: 19b Freigabe und Anwenden (Supervisor-Auftrag, Prüfprotokoll, Oberfläche), 19c Kern-Update mit Rollback, 19d Transport von Rollen und Konfiguration (Positivliste) (Entscheidung 2026-11-11); aus transport-62a2: core_update-Zeile kürzen, verify-Hinweis in der CLI-Zeile
+- [x] Betrieb #19 Teil b–d: 19b Freigabe und Anwenden (Supervisor-Auftrag, Prüfprotokoll, Oberfläche), 19c Kern-Update mit Rollback, 19d Transport von Rollen und Konfiguration (Positivliste) (Entscheidung 2026-11-11); aus transport-62a2: core_update-Zeile kürzen, verify-Hinweis in der CLI-Zeile (job transport-anwenden-779b)
+- [ ] Betrieb #19b-ii: Oberfläche Verwaltung → System für Transport (Assistent mit „Später“/„Jetzt nicht“, Plan anzeigen, Ziel-Stand hochladen, Freigabe mit frischer Bestätigung, Fortschritt je Schritt), Hilfe docs/hilfe/{de,en}/transport.md, browsercheck (aus transport-anwenden-779b)
+- [ ] Betrieb #19c: Kern-Update mit Rollback (Kern-Backup vor Transport, Paket-Rückstufung) – nach #20b (Entscheidung 2026-11-11)
+- [ ] Betrieb #19d: Transport von Rollen-Definitionen und Konfiguration über Positivliste (Entscheidung 2026-11-11)
+- [ ] Transport: Später aus transport-anwenden-779b – module_install im Plan mit Zustimmungsdialog; laufenden Transport-Auftrag abbrechen; Image-Digest im Stand/Plan mitbinden; Dialog bei 32 Schritten: nur Schrittliste scrollen, Knöpfe sichtbar (gemeinsame Dialog-Komponente)
 - [x] Doku: docs/architektur.md:139 erwähnt apt install vereinos aus einem Projekt-Repository, das es noch nicht gibt (Update über geprüftes .deb, docs/installation.md#update) (job sammeljob-3-355e)
 - [x] Betrieb: Updates von Kern und Modulen mit signierten Images (#20) (job signierte-updates-aa56)
 - [ ] Release (Mensch): Digests der veröffentlichten Modul-Images in packaging/module-images.json eintragen – bis dahin endet jede Katalog-Installation ohne --no-pull mit not_pinned
