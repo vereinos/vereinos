@@ -55,18 +55,20 @@ Authorization: Basic base64(client_id:client_secret)
 
 Löscht den Termin. Immer **`204`**, auch für einen unbekannten Schlüssel. Ein Modul löscht und ersetzt nur seine eigenen Termine, auch wenn ein anderes Modul denselben Schlüssel verwendet.
 
-## Fehler
+## Antworten
 
-| Status | `error` | Wann |
+| Status | Body | Bedeutung |
 | --- | --- | --- |
-| 400 | `invalid` mit `fields` | z. B. `{"end": "before_start"}`, `{"start": "too_late"}`, `{"endDate": "too_long"}`, `{"key": "invalid"}`, `{"to": "invalid"}` |
-| 400 | `invalid_body` | kein JSON oder unbekannte Felder |
-| 401 | `invalid_client` | Client-ID oder Secret falsch; mit `WWW-Authenticate: Basic` |
-| 403 | `forbidden` | Manifest ohne `core.calendar.write` (`"rights":["core.calendar.write"]`) |
-| 405 | `method_not_allowed` | anderes Verfahren als `PUT`/`DELETE` |
-| 409 | `too_many` | das Modul hat schon 5 000 Termine (das gilt auch, wenn `to.subject` niemanden erreicht: Der Kern antwortet dann genauso); Ersetzen und Entfernen bestehender Schlüssel gehen weiter |
-| 413 | `too_large` | Body über 16 KiB |
-| 415 | `unsupported_media_type` | `Content-Type` nicht `application/json` |
+| `200` | `{}` | angelegt oder ersetzt (`PUT`). Immer gleich, ob die Zielgruppe jemanden trifft. |
+| `204` | – | abgesagt (`DELETE`), auch für einen unbekannten Schlüssel |
+| `400` | `{"error":"invalid","fields":{"end":"before_start"}}` | ungültige Felder, z. B. `{"end": "before_start"}`, `{"start": "too_late"}`, `{"endDate": "too_long"}`, `{"key": "invalid"}`, `{"to": "invalid"}` |
+| `400` | `{"error":"invalid_body"}` | kein JSON oder unbekannte Felder |
+| `401` | `{"error":"invalid_client"}` | Client-ID oder Secret falsch; mit `WWW-Authenticate: Basic` |
+| `403` | `{"error":"forbidden","rights":["core.calendar.write"]}` | Manifest ohne `core.calendar.write` |
+| `405` | `{"error":"method_not_allowed"}` | anderes Verfahren als `PUT`/`DELETE` |
+| `409` | `{"error":"too_many"}` | das Modul hat schon 5 000 Termine (das gilt auch, wenn `to.subject` niemanden erreicht: Der Kern antwortet dann genauso); Ersetzen und Entfernen bestehender Schlüssel gehen weiter |
+| `413` | `{"error":"too_large"}` | Body über 16 KiB |
+| `415` | `{"error":"unsupported_media_type"}` | `Content-Type` nicht `application/json` |
 
 Gründe in `fields`: `required`, `invalid`, `not_allowed` (z. B. `start` bei `allDay`), `before_start`, `too_long`, `too_late`.
 

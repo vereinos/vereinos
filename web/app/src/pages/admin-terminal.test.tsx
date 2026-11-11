@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIRM_HOLD_MS } from '@/components/terminal-confirm-dialog';
 import { stubWebAuthn } from '@/test/webauthn';
 import de from '@/locales/de.json';
@@ -355,11 +355,20 @@ const confirmDialog = () => document.querySelector<HTMLDialogElement>('dialog[op
 const inDialog = (name: string) =>
   [...(confirmDialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent === name) ?? null;
 const outcome = (app: Rendered) => app.container.querySelector('[data-terminal-confirm-outcome]')?.textContent ?? '';
-/** Waits until "Bestätigen" is released after the dialog opened or changed. */
-const passHold = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, CONFIRM_HOLD_MS + 20)));
+/** Lets ms of fake time pass, by default until "Bestätigen" is released after the dialog opened or changed. */
+const passHold = (ms = CONFIRM_HOLD_MS) => act(() => vi.advanceTimersByTimeAsync(ms));
 const terminalFocused = () => document.activeElement?.classList.contains('xterm-helper-textarea') === true;
 
 describe('a request of the shell', () => {
+  // Fake time for the hold of "Bestätigen": waiting for it for real made the
+  // block take seconds and run into the test timeout under load.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('shows the action and the module, with the focus on "Ablehnen"', async () => {
     const { ws } = await connect();
     await ws.text(request());
@@ -471,10 +480,16 @@ describe('a request of the shell', () => {
   it('holds "Bestätigen" for a moment after it opens and after its content changes', async () => {
     const { mock, ws } = await connect({ [CONFIRM]: () => jsonResponse({ job: { id: 'j' } }, 202) });
     await ws.text(request({ action: 'backup' }));
+    await flush();
     expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
     await click(inDialog(C.confirm));
     expect(calls(mock)).not.toContain(CONFIRM);
-    await passHold();
+    // Held up to the last millisecond, released right after.
+    await passHold(CONFIRM_HOLD_MS - 1);
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await click(inDialog(C.confirm));
+    expect(calls(mock)).not.toContain(CONFIRM);
+    await passHold(1);
     expect(inDialog(C.confirm)?.hasAttribute('aria-disabled')).toBe(false);
     // The shell swaps its request: the button is held again, without the dialog closing.
     await ws.text(request({ action: 'stop' }));
@@ -482,6 +497,9 @@ describe('a request of the shell', () => {
     expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
     await click(inDialog(C.confirm));
     expect(calls(mock)).not.toContain(CONFIRM);
+    // The hold starts anew with the swap.
+    await passHold(CONFIRM_HOLD_MS - 1);
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
     // Closed and opened again: held as well.
     await ws.text({ type: 'confirm_closed', id: ID, state: 'cancelled' });
     await flush();

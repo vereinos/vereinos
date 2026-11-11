@@ -136,7 +136,7 @@ Feste, kleine Verträge statt vieler Schnittstellen – und KI dort, wo sie Arbe
 
 ## 8. Installation und Betrieb
 
-- **Debian 13** (amd64, arm64). Installation: `apt install vereinos` aus dem Projekt-Repository, danach Einrichtungsassistent im Browser.
+- **Debian 13** (amd64, arm64). Installation: `.deb` und `install.sh` aus dem Codeberg-Release laden, Signatur von `SHA256SUMS` und Prüfsummen prüfen, `install.sh` starten, danach Einrichtungsassistent im Browser ([Installation](installation.md)); Updates genauso über ein geprüftes `.deb` ([Update](installation.md#update)). Ein eigenes apt-Repository gibt es noch nicht.
 - **Test und Produktion** als zwei getrennte Instanzen (eigene Daten, Zugänge, Adressen; Test rot markiert), auf einem oder zwei Servern.
 - **Stand = Versionen + Konfiguration.** Ein Stand ist eine deklarative Datei (Kern-Version, Module mit Versionen, Einstellungen, Rollen). Änderungen werden im Test gemacht, dort geprüft und als Stand in die Produktion **transportiert**: Freigabe → Backup → Einspielen → Gesundheitsprüfung → bei Fehler automatischer Rollback. Vorbild ist der Transportweg von Stockkarte (`ops/transport`). Ist-Stand: Jeder Kern liefert seinen Stand als Datei (`GET /api/v1/stand`, `vos stand show`), `vos stand diff` vergleicht zwei davon offline, `vos stand plan` macht daraus offline einen geordneten Transportplan (Backup → Kern-Paket → Modul-Updates → Modul-Installationen → Prüfung) oder nennt die Hindernisse, etwa eine Rückstufung ([Stand](stand.md#transport-planen)); Ausführen mit Freigabe und Rollback folgen.
 - **Rollback** setzt Programm und Konfiguration zurück; Daten über das Backup vor jedem Transport.
