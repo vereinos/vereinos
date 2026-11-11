@@ -88,6 +88,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 	"codeberg.org/oerm/vereinos/core/internal/tiles"
 	"codeberg.org/oerm/vereinos/core/internal/topbar"
+	"codeberg.org/oerm/vereinos/core/internal/transport"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 	"codeberg.org/oerm/vereinos/docs/hilfe"
 )
@@ -281,6 +282,8 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	if err != nil {
 		return err
 	}
+	// Before the store closes: a watcher may still record a job's end.
+	defer c.stopTransport()
 	// No ZIP of an access report outlives a restart.
 	if err := c.exports.Prepare(); err != nil {
 		return err
@@ -636,6 +639,9 @@ type core struct {
 	// terminalLimits are the time limits of terminals; zero values take
 	// the defaults (tests shorten them).
 	terminalLimits terminal.Limits
+	// stopTransport ends the watchers of transport jobs and waits for
+	// them; newHandler sets it.
+	stopTransport func()
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -1057,9 +1063,13 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	// The shell asks for start, stop and backup; the browser confirms them
-	// and the modules API runs them.
-	c.terminal.SetRunner(modulesAPI.RunConfirmed)
+	transportAPI, err := newTransportAPI(c, authz)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The shell asks for start, stop, backup and a transport; the browser
+	// confirms them and the modules or the transport API runs them.
+	c.terminal.SetRunner(confirmedRunner(modulesAPI, transportAPI))
 	moduleTilesAPI := newTiles(c, deskAPI)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
@@ -1078,6 +1088,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(ai.Prefix, aiAPI),
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(modules.Prefix, modulesAPI),
+		server.WithAPI(transport.Prefix, transportAPI),
 		server.WithAPI(dataexport.Prefix, exportsAPI),
 		server.WithAPI(erasure.Prefix, erasuresAPI),
 		server.WithAPI(ropa.Prefix, recordsAPI),

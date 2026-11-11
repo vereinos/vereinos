@@ -175,8 +175,11 @@ func TestStandUsage(t *testing.T) {
 	if r := runCLI(t, nil, "", "stand"); r.code != 2 || !strings.Contains(r.stderr, `missing subcommand for "stand"`) {
 		t.Fatalf("stand: %+v", r)
 	}
-	if r := runCLI(t, nil, "", "stand", "apply"); r.code != 2 || !strings.Contains(r.stderr, `unknown command "stand apply"`) {
+	if r := runCLI(t, nil, "", "stand", "apply"); r.code != 2 || !strings.Contains(r.stderr, "want 1 argument(s), got 0") {
 		t.Fatalf("stand apply: %+v", r)
+	}
+	if r := runCLI(t, nil, "", "stand", "undo"); r.code != 2 || !strings.Contains(r.stderr, `unknown command "stand undo"`) {
+		t.Fatalf("stand undo: %+v", r)
 	}
 	if r := runCLI(t, nil, "", "stand", "--help"); r.code != 0 || !strings.Contains(r.stderr, "vos stand diff <a.json> <b.json>") {
 		t.Fatalf("stand --help: %+v", r)
@@ -214,6 +217,15 @@ func TestStandPlanGolden(t *testing.T) {
 			// There is no APT repository yet; the core comes as a checked .deb.
 			if strings.Contains(r.stdout, "apt install vereinos=") {
 				t.Fatal("a plan must not install the core from a repository")
+			}
+			// No path of the call in a step or command: only the head line names the files.
+			if body := strings.SplitN(r.stdout, "\n", 2)[1]; strings.Contains(body, "testdata") || strings.Contains(body, ".json") && !strings.Contains(body, "NEW.json") {
+				t.Fatalf("a path of the call in the plan:\n%s", body)
+			}
+			for _, line := range strings.Split(r.stdout, "\n") {
+				if len(line) > 100 {
+					t.Errorf("long line: %s", line)
+				}
 			}
 		})
 	}

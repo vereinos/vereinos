@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -75,6 +76,17 @@ func TestManageRights(t *testing.T) {
 	}
 	if len(sup.started) != 0 {
 		t.Fatalf("jobs started without right or confirmation: %+v", sup.started)
+	}
+	// Who applies a transport follows its job, and nothing else.
+	for _, req := range manageRequests {
+		rec := do(t, h, "transporter", req.method, req.path, req.body)
+		if want := req.path == JobsPath; (rec.Code == http.StatusOK) != want {
+			t.Errorf("%s %s as transporter: %d %s", req.method, req.path, rec.Code, rec.Body)
+		}
+	}
+	rec := do(t, h, "member", http.MethodGet, JobsPath, "")
+	if body := rec.Body.String(); !strings.Contains(body, `"core.modules.manage"`) || !strings.Contains(body, `"core.transport.apply"`) || !strings.Contains(body, `"any":true`) {
+		t.Errorf("forbidden jobs: %s", body)
 	}
 	// Other methods on the new paths.
 	for _, tc := range []struct{ method, path string }{
@@ -172,7 +184,7 @@ func TestManageInstallAndRemove(t *testing.T) {
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
 	}
-	if got := sup.started[1]; got != (JobRequest{Action: ActionRemove, Module: "imkerei", Purge: true, Confirm: "imkerei"}) {
+	if got := sup.started[1]; !reflect.DeepEqual(got, JobRequest{Action: ActionRemove, Module: "imkerei", Purge: true, Confirm: "imkerei"}) {
 		t.Fatalf("request: %+v", got)
 	}
 	e = a.all()

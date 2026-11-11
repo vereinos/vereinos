@@ -20,11 +20,12 @@ import (
 // fakeAuth lets the request through by its header X-Test: "admin" has
 // core.system.read and core.modules.manage with a fresh session, "stale"
 // both without a fresh session, "viewer" only core.system.read, "manager"
-// only core.modules.manage, "member" none, anything else is not signed in.
+// only core.modules.manage, "transporter" only core.transport.apply,
+// "member" none, anything else is not signed in.
 type fakeAuth struct{}
 
 func (fakeAuth) Authorize(r *http.Request, right access.Right) (access.Principal, error) {
-	if right != access.SystemRead && right != access.ModulesManage {
+	if right != access.SystemRead && right != access.ModulesManage && right != access.TransportApply {
 		return access.Principal{}, errors.New("unexpected right " + string(right))
 	}
 	switch who := r.Header.Get("X-Test"); who {
@@ -33,6 +34,11 @@ func (fakeAuth) Authorize(r *http.Request, right access.Right) (access.Principal
 	case "viewer":
 		if right == access.SystemRead {
 			return access.Principal{ID: "v", Fresh: true}, nil
+		}
+		return access.Principal{}, access.ErrForbidden
+	case "transporter":
+		if right == access.TransportApply {
+			return access.Principal{ID: "t", Fresh: true}, nil
 		}
 		return access.Principal{}, access.ErrForbidden
 	case "manager":

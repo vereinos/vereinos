@@ -62,6 +62,45 @@ describe('terminal', () => {
     expect(parseConfirm(text)).toBeNull();
   });
 
+  const PLAN = 'ab'.repeat(32);
+  const steps = [
+    { module: 'imkerei', from: '2026.10.0', to: '2026.11.0' },
+    { module: 'kasse', from: '2026.10.1', to: '2026.11.0' },
+  ];
+  const transport = (over: Record<string, unknown> = {}) => confirm({ action: 'transport', module: '', plan_id: PLAN, steps, ...over });
+
+  it('reads a transport with its plan and steps', () => {
+    expect(parseConfirm(transport())).toEqual({
+      id: ID,
+      action: 'transport',
+      module: '',
+      all: false,
+      expiresAt: new Date('2026-11-10T14:32:00Z'),
+      planId: PLAN,
+      steps,
+    });
+    // Other actions never carry a plan.
+    expect(parseConfirm(confirm())).not.toHaveProperty('steps');
+  });
+
+  it.each([
+    ['without plan', confirm({ action: 'transport', module: '' })],
+    ['a plan for stop', confirm({ plan_id: PLAN, steps })],
+    ['a module', transport({ module: 'imkerei' })],
+    ['all', transport({ all: true })],
+    ['a short plan ID', transport({ plan_id: 'abc' })],
+    ['no steps', transport({ steps: [] })],
+    ['33 steps', transport({ steps: Array.from({ length: 33 }, (_, i) => ({ module: `m${i}x`, from: '2026.10.0', to: '2026.11.0' })) })],
+    ['a module twice', transport({ steps: [steps[0], steps[0]] })],
+    ['the core', transport({ steps: [{ module: 'core', from: '2026.10.0', to: '2026.11.0' }] })],
+    ['a version with shell characters', transport({ steps: [{ module: 'imkerei', from: '2026.10.0', to: '2026.11.0; rm -rf /' }] })],
+    ['a development version', transport({ steps: [{ module: 'imkerei', from: 'dev+abc', to: '2026.11.0' }] })],
+    ['an extra field of a step', transport({ steps: [{ ...steps[0], image: 'evil' }] })],
+    ['steps as text', transport({ steps: 'imkerei' })],
+  ])('refuses a transport with %s', (_, text) => {
+    expect(parseConfirm(text)).toBeNull();
+  });
+
   it.each([
     [JSON.stringify({ type: 'confirm_closed', id: ID, state: 'confirmed' }), { id: ID, state: 'confirmed' }],
     [JSON.stringify({ type: 'confirm_closed', id: ID, state: 'expired' }), { id: ID, state: 'expired' }],

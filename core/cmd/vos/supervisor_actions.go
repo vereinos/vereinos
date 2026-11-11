@@ -260,6 +260,10 @@ func refusedMessage(code string) string {
 		return "confirmed, but the core cannot reach the supervisor right now; nothing was done, try again later"
 	case "supervisor_off":
 		return "confirmed, but the core runs without the supervisor; nothing was done"
+	case "plan_changed":
+		return "confirmed, but the stand of production changed since the plan was shown; nothing was done, run the command again"
+	case "blocked", "core_update_required", "install_by_hand", "nothing_to_transport", "too_many_updates":
+		return "confirmed, but the plan can no longer be applied: " + refusalLines(code)
 	}
 	return fmt.Sprintf("confirmed, but the core could not start the job (%s); nothing was done", printable(code))
 }

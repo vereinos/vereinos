@@ -273,3 +273,78 @@ func TestClientJobsAll(t *testing.T) {
 		t.Fatalf("log: %s", logs.String())
 	}
 }
+
+// A transport goes with its updates and no module; the job must come back
+// with exactly these updates as steps.
+func TestClientTransport(t *testing.T) {
+	var got []string
+	answer := `{"job":{"id":"0123456789abcdef0123456789abcdef","action":"transport","module":"","all":false,"purge":false,"state":"running","code":"",` +
+		`"started_at":"2026-10-26T09:00:00Z","finished_at":null,"steps":%s}}`
+	steps := `[{"module":"imkerei","from":"","to":"2026.11.0","state":"pending","code":""},{"module":"kasse","from":"","to":"2026.11.1","state":"pending","code":""}]`
+	reply := fmt.Sprintf(answer, steps)
+	logger, _ := newLogger()
+	c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"POST /v1/jobs": func(body []byte) (int, string) {
+		got = append(got, string(body))
+		return 202, reply
+	}})), logger)
+	in := JobRequest{Action: ActionTransport, Updates: []Update{{Module: "imkerei", Version: "2026.11.0"}, {Module: "kasse", Version: "2026.11.1"}}}
+	j, err := c.StartJob(context.Background(), in)
+	if err != nil || j.Action != ActionTransport || len(j.Steps) != 2 || j.Steps[1] != (JobStep{Module: "kasse", To: "2026.11.1", State: StepPending}) {
+		t.Fatalf("%+v %v", j, err)
+	}
+	if want := `{"action":"transport","updates":[{"module":"imkerei","version":"2026.11.0"},{"module":"kasse","version":"2026.11.1"}]}`; got[0] != want {
+		t.Fatalf("request %s", got[0])
+	}
+	// Other steps than asked for: the answer is not the job.
+	for _, other := range []string{
+		`[{"module":"imkerei","from":"","to":"2026.11.0","state":"pending","code":""}]`,
+		`[{"module":"kasse","from":"","to":"2026.11.1","state":"pending","code":""},{"module":"imkerei","from":"","to":"2026.11.0","state":"pending","code":""}]`,
+		`[{"module":"imkerei","from":"","to":"2026.11.0","state":"pending","code":""},{"module":"kasse","from":"","to":"2026.11.2","state":"pending","code":""}]`,
+	} {
+		reply = fmt.Sprintf(answer, other)
+		if _, err := c.StartJob(context.Background(), in); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%s: %v", other, err)
+		}
+	}
+}
+
+func TestClientJobsTransportSteps(t *testing.T) {
+	job := func(module, state, code, steps string) string {
+		return fmt.Sprintf(`{"id":"0123456789abcdef0123456789abcdef","action":"transport","module":%q,"all":false,"purge":false,"state":%q,"code":%q,"started_at":"2026-10-26T09:00:00Z","finished_at":"2026-10-26T09:01:00Z","steps":%s}`,
+			module, state, code, steps)
+	}
+	step := func(module, from, to, state, code string) string {
+		return fmt.Sprintf(`{"module":%q,"from":%q,"to":%q,"state":%q,"code":%q}`, module, from, to, state, code)
+	}
+	ok := "[" + step("imkerei", "2026.10.0", "2026.11.0", "failed", "start_timeout") + "," + step("kasse", "", "2026.11.0", "skipped", "") + "]"
+	body := `{"jobs":[` + strings.Join([]string{
+		job("", "failed", "start_timeout", ok),
+		job("imkerei", "failed", "start_timeout", ok),
+		job("", "succeeded", "", "[]"),
+		job("", "succeeded", "", "["+step("../x", "", "2026.11.0", "succeeded", "")+"]"),
+		job("", "succeeded", "", "["+step("imkerei", "latest", "2026.11.0", "succeeded", "")+"]"),
+		job("", "succeeded", "", "["+step("imkerei", "", "2026.11.0", "done", "")+"]"),
+		job("", "failed", "failed", "["+step("imkerei", "", "2026.11.0", "failed", "open /etc/x: denied")+"]"),
+		job("", "failed", "failed", "["+step("imkerei", "", "2026.11.0", "skipped", "failed")+"]"),
+		job("", "succeeded", "", "["+step("imkerei", "", "2026.11.0", "succeeded", "")+","+step("imkerei", "", "2026.11.0", "succeeded", "")+"]"),
+		strings.Replace(job("imkerei", "succeeded", "", "["+step("imkerei", "", "2026.11.0", "succeeded", "")+"]"), `"transport"`, `"start"`, 1),
+	}, ",") + `]}`
+	logger, logs := newLogger()
+	c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/jobs": fixed(200, body)})), logger)
+	jobs, err := c.Jobs(context.Background())
+	if err != nil || len(jobs) != 1 || len(jobs[0].Steps) != 2 || jobs[0].Steps[0].Code != "start_timeout" || jobs[0].Steps[1].State != StepSkipped {
+		t.Fatalf("%+v %v", jobs, err)
+	}
+	if strings.Count(logs.String(), `problem="job steps"`) != 8 || strings.Contains(logs.String(), "/etc/x") {
+		t.Fatalf("log: %s", logs.String())
+	}
+	// Steps reach the answer of GET JobsPath; another job has none.
+	b, _ := json.Marshal(ToJobJSON(jobs[0]))
+	if !strings.Contains(string(b), `"steps":[{"module":"imkerei","from":"2026.10.0","to":"2026.11.0","state":"failed","code":"start_timeout"}`) {
+		t.Fatalf("json %s", b)
+	}
+	b, _ = json.Marshal(ToJobJSON(Job{ID: "x", Action: ActionStart, Module: "imkerei"}))
+	if strings.Contains(string(b), "steps") {
+		t.Fatalf("json %s", b)
+	}
+}

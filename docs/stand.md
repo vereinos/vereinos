@@ -109,7 +109,7 @@ Exit-Code wie bei `diff`: `0` gleich (Ausgabe „no differences“), `1` verschi
 
 **Transport** heißt: Die Produktion kommt auf die Programm-Versionen der Test-Installation, also auf dieselbe Version des Kern-Pakets und dieselben Modul-Versionen. Modul-Versionen kommen nur aus dem [Katalog](supervisor.md#katalog) des installierten Pakets, festgelegt auf Digests; gleiche Paketversion heißt gleicher Katalog. Konfiguration und Rollen transportiert `vos` noch nicht, sie erscheinen nur als Hinweis (Instanz-Werte wie `public_url` müssen sich ohnehin unterscheiden).
 
-`vos stand plan` macht aus dem Stand der Test-Installation (Ziel) und dem der Produktion (Ist) einen Plan. Es arbeitet offline wie `vos stand diff`, ohne Anmeldung und ohne `--url`, liest dieselben Dateien mit derselben Prüfung und ändert nichts. Es ist ein Trockenlauf; Ausführen mit Freigabe folgt später.
+`vos stand plan` macht aus dem Stand der Test-Installation (Ziel) und dem der Produktion (Ist) einen Plan. Es arbeitet offline wie `vos stand diff`, ohne Anmeldung und ohne `--url`, liest dieselben Dateien mit derselben Prüfung und ändert nichts. Es ist ein Trockenlauf; die Modul-Updates eines Plans spielt `vos stand apply` ein (siehe [Transport anwenden](#transport-anwenden)).
 
 ```sh
 vos stand plan test.json prod.json
@@ -120,13 +120,18 @@ test.json -> prod.json
 1. backup: back up the core and all modules
    sudo -u vereinos vos-core backup create
    sudo -u vereinos-supervisor vos-supervisor backup create --all
-2. core_update: core 2026.10.3 -> 2026.11.1; the package brings the module catalog. Download vereinos_2026.11.1_ARCH.deb (ARCH: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:
+2. core_update: core 2026.10.3 -> 2026.11.1, by hand (docs/installation.md#update)
+   1) download vereinos_2026.11.1_ARCH.deb (ARCH: amd64 or arm64), SHA256SUMS and SHA256SUMS.sig
+   2) check them with ssh-keygen -Y verify and sha256sum -c
+   3) install the package; it brings the module catalog:
    sudo apt-get install ./vereinos_2026.11.1_ARCH.deb
 3. module_update: imkerei 2026.10.0 -> 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor update imkerei
 4. module_install: chat 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor install --catalog-id chat
-5. verify: 1) save the stand of production to a new file with vos stand show --out; 2) run vos stand plan again with that file as the current stand: it must report "nothing to transport"; 3) this list must show every module running:
+5. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
+   vos stand show --out NEW.json
+   vos stand plan TARGET.json NEW.json
    sudo -u vereinos-supervisor vos-supervisor list
 note: config.log_level: differs; configuration is not transported yet
 note: modules.kasse: only in the current stand; a transport never removes modules
@@ -141,7 +146,7 @@ Die Schritte stehen immer in dieser Reihenfolge, unter jedem die Befehle aus [Ba
 | `core_update` | Kern-Version im Ziel neuer; vor den Modulen, denn erst das Paket bringt den Katalog mit den neuen Modul-Versionen. Ein APT-Repository gibt es noch nicht: Das signierte Paket der Ziel-Version laden und prüfen wie unter [Update](installation.md#update) (`ssh-keygen -Y verify`, `sha256sum -c`), dann `sudo apt-get install ./vereinos_<version>_ARCH.deb`. Die Architektur (`amd64` oder `arm64`) kennt der Stand nicht, darum steht im Befehl `ARCH` | Kern-Backup aus Schritt 1 ([Backup](backup.md)) und das alte Paket |
 | `module_update` | je Modul in beiden Ständen mit neuerer Version im Ziel, nach ID sortiert | `vos-supervisor update` rollt bei einem Fehler selbst zurück; mit Datenbank bleibt das Modul in „Restore ausstehend“ (`restore_pending`) bis zum Restore des Vorher-Backups ([Update](supervisor.md#update)) |
 | `module_install` | je Modul nur im Ziel, nach ID sortiert | von Hand `vos-supervisor remove <id>`; der Plan selbst gibt nie `remove` aus |
-| `verify` | zuletzt drei Handlungen: 1. Stand der Produktion in eine neue Datei holen (`vos stand show --out …`), 2. `vos stand plan` mit dieser Datei als Ist erneut aufrufen; er muss „nothing to transport“ melden, 3. `vos-supervisor list` muss alle Module als `running` zeigen. Nur der letzte Befehl steht fertig in der Ausgabe, denn den Dateinamen wählt die Administration | – |
+| `verify` | zuletzt drei Befehle: den Stand der Produktion in eine neue Datei holen, `vos stand plan` mit dieser Datei als Ist erneut aufrufen (er muss „nothing to transport“ melden), und `vos-supervisor list` muss alle Module als `running` zeigen. Die Dateinamen sind feste Platzhalter (`NEW.json`, `TARGET.json`), nie die Pfade aus dem Aufruf: Die Administration ersetzt sie selbst | – |
 
 Module, die nur in der Produktion stehen, entfernt ein Transport nie; dafür gibt es nur einen Hinweis (`note:`), nie einen `remove`-Befehl. Unterschiede in `config.*` und `roles.*` erscheinen als `note:` mit dem Pfad wie bei `diff`, aber ohne Werte.
 
@@ -158,12 +163,63 @@ Module, die nur in der Produktion stehen, entfernt ein Transport nie; dafür gib
 
 Exit-Codes wie bei `terraform plan -detailed-exitcode`, damit ein Skript sie auswerten kann: `0` nichts zu transportieren („nothing to transport“, auch wenn es Hinweise gibt), `1` Plan mit Schritten, `2` falscher Aufruf oder ungültige Datei, `3` Hindernisse.
 
-Die Ausgabe ist zum Kopieren gedacht. Darum stehen in Befehlen nur Modul-IDs, die das Muster für IDs erfüllen, und Versionen, die `vos` als `YYYY.M.N` gelesen hat. Eine Version mit anderen Zeichen (`2026.11.0; rm -rf /`) ist `not_a_release` und erscheint gar nicht; Rollennamen und Werte der Konfiguration erscheinen nie, nur ihre Pfade. Die Kopfzeile nennt die beiden Dateinamen so, wie sie übergeben wurden.
+Die Ausgabe ist zum Kopieren gedacht. Darum stehen in Befehlen nur Modul-IDs, die das Muster für IDs erfüllen, Versionen, die `vos` als `YYYY.M.N` gelesen hat, und feste Platzhalter. Eine Version mit anderen Zeichen (`2026.11.0; rm -rf /`) ist `not_a_release` und erscheint gar nicht; Rollennamen und Werte der Konfiguration erscheinen nie, nur ihre Pfade. Nur die Kopfzeile nennt die beiden Dateinamen so, wie sie übergeben wurden; in keinem Befehl steht ein Pfad aus dem Aufruf.
+
+## Transport anwenden
+
+`vos stand apply` spielt die **Modul-Updates** eines Plans in die Produktion ein, ohne dass jemand auf dem Server `vos-supervisor update` aufruft. Der Kern rechnet den Plan selbst gegen seinen eigenen Stand; vom Aufruf kommt nur das Ziel. Freigeben darf ihn, wer das Recht `core.transport.apply` hat ([Rollen](rollen.md); die Rolle `admin` hat es), und zwar mit frischer Bestätigung im Browser.
+
+```sh
+vos login --url https://test.verein.example
+vos stand show --out test.json
+vos login --url https://verein.example      # im Web-Terminal der Produktion schon angemeldet
+vos stand apply test.json
+```
+
+```text
+test.json -> production (plan of the core)
+1. backup: the supervisor backs up every module first
+2. module_update: imkerei 2026.10.0 -> 2026.11.0
+3. verify: the core plans again with its new stand; the plan must be empty
+note: config.log_level: differs; configuration is not transported yet
+Please confirm the plan in the browser next to the terminal (until 14:32 UTC) …
+Released; the supervisor backs up every module, then updates them one after the other …
+imkerei 2026.10.0 -> 2026.11.0: updated
+Transport done.
+verified: production has the versions of the target
+```
+
+**Ablauf:**
+
+1. `vos` liest die Datei wie `vos stand plan` (Exit-Code 2 bei einer ungültigen Datei) und schickt sie an `POST /api/v1/transport/plan`. Der Kern rechnet `stand.Plan(Ziel, eigener Stand)` und antwortet mit `steps`, `blockers`, `notes`, `applicable`, `refusal` und `plan_id`, dem SHA-256 über die Schritte (Art, Modul, von, nach). Dieser Aufruf ändert nichts.
+2. Kann der Kern den Plan nicht anwenden, nennt `vos` den Grund und den nächsten Schritt und endet mit Exit-Code 3 (siehe unten). Ist nichts zu tun, endet es mit 0.
+3. Sonst schickt `vos` `POST /api/v1/transport/apply` mit `{"stand": …, "plan_id": …}`. Der Kern rechnet den Plan erneut; weicht die `plan_id` ab, weil sich der Stand der Produktion inzwischen geändert hat, antwortet er `409 plan_changed`, und nichts startet. Im Web-Terminal startet er nichts, sondern öffnet im Browser daneben die Bestätigung mit der Liste „Modul X: von → nach“ und dem Hinweis, dass vorher alle Module gesichert werden. Erst „Bestätigen“ mit frischer Anmeldung startet den Auftrag; auch dabei rechnet der Kern den Plan noch einmal und vergleicht die `plan_id`. Aus einem Browser mit frischer Sitzung startet `apply` den Auftrag direkt (`202 {"job": …}`), ohne frische Sitzung kommt `403 reauth_required`.
+4. Der Supervisor arbeitet den Plan als **einen Auftrag** `transport` ab ([Supervisor](supervisor.md#auftrag-transport)): erst prüft er alle Updates, ohne etwas zu ändern, dann sichert er alle Module (`backup create --all`), dann aktualisiert er ein Modul nach dem anderen wie `vos-supervisor update`, jeweils mit der Prüfung, dass das Modul danach läuft. Beim ersten Fehler bricht er ab.
+5. `vos` verfolgt den Auftrag über `GET /api/v1/modules/jobs` und schreibt eine Zeile je Schritt. Danach fragt es den Plan noch einmal ab: Ist er leer, ist der Transport bestätigt („verified“). Dasselbe prüft der Kern selbst und schreibt es ins Prüfprotokoll.
+
+**Ablehnungen** (Exit-Code 3, `409` mit diesem Code bei `apply`):
+
+| Code | Bedeutung, nächster Schritt |
+| --- | --- |
+| `blocked` | der Plan hat Hindernisse wie bei `vos stand plan`; sie stehen in der Ausgabe |
+| `core_update_required` | der Plan braucht ein Kern-Update. Das Paket des Kerns bringt den Katalog mit den Modul-Versionen mit; erst den Kern von Hand aktualisieren ([Update](installation.md#update)), dann `vos stand apply` erneut |
+| `install_by_hand` | ein Modul ist neu. Eine Installation braucht die Zustimmung zu seinen Rechten und Anmeldedaten im Kern: unter **Verwaltung → Module** installieren, dann erneut |
+| `too_many_updates` | mehr als 32 Modul-Updates; einige von Hand mit `vos-supervisor update` einspielen, dann erneut |
+
+`nothing_to_transport` ist keine Ablehnung, sondern Exit-Code 0. Kern-Updates, Kern-Backup, Installieren und Entfernen von Modulen sowie Rollen und Konfiguration gehören noch nicht zum Transport.
+
+**Rückweg:** Schlägt ein Update fehl, rollt der Supervisor dieses Modul selbst zurück wie bei `vos-supervisor update` ([Update](supervisor.md#update)); ein Modul mit eigener Datenbank bleibt bis zum Restore des Vorher-Backups in „Restore ausstehend“ (`restore_pending`). Die weiteren Schritte werden übersprungen (`skipped`), schon erfolgreiche Updates bleiben auf der neuen Version. Das Backup aller Module vom Anfang des Auftrags liegt im Backup-Verzeichnis der Module (verschlüsselt mit age, Standard-Aufbewahrung). Scheitert schon die Vorprüfung oder das Backup, ändert der Auftrag nichts.
+
+**Exit-Codes:** `0` erfolgreich und bestätigt, oder nichts zu tun; `1` der Auftrag ist fehlgeschlagen, der Stand hat sich geändert (`plan_changed`) oder der Plan ist danach nicht leer; `2` falscher Aufruf oder ungültige Datei; `3` abgelehnt; `130` Strg-C. Nach der Freigabe beendet Strg-C nur das Warten: Der Auftrag läuft auf dem Server weiter, `vos-supervisor list` zeigt die Module.
+
+**Prüfprotokoll:** `transport.apply` beim Start (Person, `plan_id`, Schritte `id von→nach`, Ziel-Kernversion, Weg `web` oder `terminal`) und `transport.finished` mit Zustand, Code, Zuständen der Schritte und `verified` ([Prüfprotokoll](datenschutz/pruefprotokoll.md)). Den Auftrag verfolgt ein Beobachter im Kern (alle 5 Sekunden, höchstens bis zum Zeitlimit des Auftrags und eine Minute). Endet der Kern vorher, fehlt `transport.finished`; das Ergebnis steht dann nur im Log des Supervisors.
+
+**Datenschutz:** Stand-Dateien, Plan und Protokolleinträge enthalten nur IDs, Kalenderversionen, Codes und die `plan_id`, keine personenbezogenen Daten. In den Supervisor gelangen nur geprüfte Modul-IDs und Kalenderversionen; Images kommen nur über den Katalog, festgelegt auf einen Digest.
 
 ## Später
 
 - Benannte Instanzen: `vos stand diff test prod` direkt gegen zwei Kerne.
 - Ansicht und Download unter *Verwaltung → System*, Vergleich grafisch.
 - Weitere Einstellungen ohne Geheimnisse und Kontaktdaten (Verein, KI-Anbieter, externe Anmeldung, Adressen der Module, OIDC-Clients).
-- Den Plan anwenden, mit Freigabe und Prüfprotokoll; Kern-Update mit Rückweg; Transport ausgewählter Konfigurationsschlüssel und Rollen-Definitionen; Plan als JSON.
+- Den Transport in *Verwaltung → System* mit Assistent; Installation neuer Module mit Zustimmung zu ihren Rechten; Kern-Backup vor dem Transport und Kern-Update mit Rückweg; Abbrechen eines laufenden Auftrags; Transport ausgewählter Konfigurationsschlüssel und Rollen-Definitionen.
 - Der Host-Teil vom Supervisor (eigene Version, Katalog) und Updates mit signierten Images.

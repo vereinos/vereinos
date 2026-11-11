@@ -65,11 +65,16 @@ const (
 	// role admin does not hold it implicitly, so nobody has it until it is
 	// given through a role.
 	MCPUse Right = "core.mcp.use"
+	// TransportApply applies the module updates of a transport plan
+	// through vos-supervisor, after a backup of every module (docs/stand.md,
+	// "Transport anwenden"). It needs a freshly confirmed session; from
+	// the web terminal it only asks for a confirmation in the browser.
+	TransportApply Right = "core.transport.apply"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply}
 }
 
 // Explicit reports whether right is held only through a role that lists
@@ -84,7 +89,7 @@ func Explicit(right Right) bool { return right == MCPUse }
 // (clubexport, GET /api/v1/club-export/kinds "wizard"), nothing else. The UI
 // only follows this list: every API still checks its own right.
 func AdminRights() []Right {
-	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse}
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply}
 }
 
 // Principal is who made the request. The audit log will need it for "who".

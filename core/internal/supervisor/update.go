@@ -128,6 +128,9 @@ type updateOptions struct {
 	catalog, recipients, outDir string
 	noPull, allowRootful        bool
 	rollback                    bool
+	// version, if set, is the version the caller checked in the catalog;
+	// a catalog that offers another one by now refuses the update.
+	version string
 }
 
 // update brings an installed module to the version of the catalog: an
@@ -197,6 +200,9 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir, catalog s
 		return usagef("update: module %s is not in the catalog %s (or its entry was left out, see the log)", id, catalog)
 	}
 	nm := entry.m
+	if o.version != "" && nm.Version != o.version {
+		return withCode(CodeCatalogDiffers, usagef("module %s: the catalog offers version %s now instead of %s; nothing was changed", id, nm.Version, o.version))
+	}
 	if entry.pin == nil && !o.noPull {
 		return withCode(CodeNotPinned, usagef("module %s: the catalog has no image.json for it, so its image is not pinned to a digest and is not pulled. Only for development with a locally built image: --no-pull", id))
 	}

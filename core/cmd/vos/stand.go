@@ -28,6 +28,8 @@ func (c *cli) stand(sub string, args []string) error {
 		return c.standDiff(args)
 	case "plan":
 		return c.standPlan(args)
+	case "apply":
+		return c.standApply(args)
 	}
 	return unknownCommand("stand " + sub)
 }
@@ -155,6 +157,8 @@ const (
 	cmdCoreBackup    = "sudo -u vereinos vos-core backup create"
 	cmdModulesBackup = "sudo -u vereinos-supervisor vos-supervisor backup create --all"
 	cmdSupervisor    = "sudo -u vereinos-supervisor vos-supervisor "
+	cmdStandShow     = "vos stand show --out NEW.json"
+	cmdStandPlan     = "vos stand plan TARGET.json NEW.json"
 )
 
 // standPlan prints the transport plan from the target stand (test) to
@@ -221,7 +225,10 @@ func stepLines(s stand.Step) ([]string, error) {
 		return []string{"backup: back up the core and all modules", cmdCoreBackup, cmdModulesBackup}, nil
 	case stand.StepCoreUpdate:
 		deb := "vereinos_" + s.To + "_ARCH.deb"
-		return []string{fmt.Sprintf("core_update: core %s -> %s; the package brings the module catalog. Download %s (ARCH: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:", s.From, s.To, deb),
+		return []string{fmt.Sprintf("core_update: core %s -> %s, by hand (docs/installation.md#update)", s.From, s.To),
+			fmt.Sprintf("1) download %s (ARCH: amd64 or arm64), SHA256SUMS and SHA256SUMS.sig", deb),
+			"2) check them with ssh-keygen -Y verify and sha256sum -c",
+			"3) install the package; it brings the module catalog:",
 			"sudo apt-get install ./" + deb}, nil
 	case stand.StepModuleUpdate:
 		return []string{fmt.Sprintf("module_update: %s %s -> %s", s.Module, s.From, s.To),
@@ -230,8 +237,9 @@ func stepLines(s stand.Step) ([]string, error) {
 		return []string{fmt.Sprintf("module_install: %s %s", s.Module, s.To),
 			cmdSupervisor + "install --catalog-id " + s.Module}, nil
 	case stand.StepVerify:
-		return []string{`verify: 1) save the stand of production to a new file with vos stand show --out; 2) run vos stand plan again with that file as the current stand: it must report "nothing to transport"; 3) this list must show every module running:`,
-			cmdSupervisor + "list"}, nil
+		// Fixed placeholders: a path of the call never goes into a command.
+		return []string{`verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running`,
+			cmdStandShow, cmdStandPlan, cmdSupervisor + "list"}, nil
 	}
 	return nil, fmt.Errorf("stand plan: unknown step %s", s.Kind)
 }

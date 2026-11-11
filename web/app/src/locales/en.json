@@ -613,7 +613,8 @@
       "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities and maintain the details of the controller",
       "core_ai_manage": "Set up the AI: choose provider, model, allowed tasks and place of processing, test the connection and remove the setup",
       "core_terminal_use": "Open the web terminal: a shell with vos and the rights of your own account; changes that need a fresh confirmation are not possible in it",
-      "core_mcp_use": "Connect AI applications: connect Claude, ChatGPT or an IDE to your own account and let it read with your own rights; administration does not hold it by itself"
+      "core_mcp_use": "Connect AI applications: connect Claude, ChatGPT or an IDE to your own account and let it read with your own rights; administration does not hold it by itself",
+      "core_transport_apply": "Apply a transport: install the module updates of a plan, after a backup of every module and with a fresh confirmation"
     },
     "account": {
       "label": "Roles",
@@ -1179,7 +1180,12 @@
           "start": "Start module {{module}}",
           "stop": "Stop module {{module}}",
           "backup": "Back up module {{module}}",
-          "backupAll": "Back up all modules"
+          "backupAll": "Back up all modules",
+          "transport": "Apply the module updates of the transport plan"
+        },
+        "transport": {
+          "step": "Module {{module}}: {{from}} → {{to}}",
+          "backup": "Before that, the supervisor backs up all modules."
         },
         "intro": "This action was typed into the terminal on this page. Confirm it only if you typed it yourself.",
         "until": "Valid until {{time}}.",
@@ -1191,7 +1197,8 @@
           "closed": "The request was answered already or withdrawn in the terminal.",
           "busy": "The supervisor is busy with another task. Type the command again in a moment.",
           "unavailable": "The supervisor cannot be reached right now. Try again later.",
-          "failed": "That did not work. Check the connection and try again."
+          "failed": "That did not work. Check the connection and try again.",
+          "planChanged": "The state of this installation has changed since the plan. Nothing happened; type the command in the terminal again."
         },
         "outcome": {
           "confirmed": "Confirmed. The result appears in the terminal.",

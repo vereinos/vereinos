@@ -613,7 +613,8 @@
       "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen",
       "core_ai_manage": "KI einrichten: Anbieter, Modell, Freigaben und Verarbeitungsort festlegen, die Verbindung testen und die Einrichtung entfernen",
       "core_terminal_use": "Web-Terminal öffnen: eine Shell mit vos und den Rechten des eigenen Kontos; Änderungen, die eine frische Bestätigung brauchen, gehen darin nicht",
-      "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Konto verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst"
+      "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Konto verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst",
+      "core_transport_apply": "Transport anwenden: Modul-Updates aus einem Plan einspielen, nach einem Backup aller Module und mit frischer Bestätigung"
     },
     "account": {
       "label": "Rollen",
@@ -1179,7 +1180,12 @@
           "start": "Modul {{module}} starten",
           "stop": "Modul {{module}} anhalten",
           "backup": "Modul {{module}} sichern",
-          "backupAll": "Alle Module sichern"
+          "backupAll": "Alle Module sichern",
+          "transport": "Modul-Updates aus dem Transport-Plan einspielen"
+        },
+        "transport": {
+          "step": "Modul {{module}}: {{from}} → {{to}}",
+          "backup": "Vorher sichert der Supervisor alle Module (Backup)."
         },
         "intro": "Diese Aktion wurde im Terminal auf dieser Seite eingegeben. Bestätige sie nur, wenn du sie selbst eingegeben hast.",
         "until": "Gültig bis {{time}}.",
@@ -1191,7 +1197,8 @@
           "closed": "Die Anfrage ist schon beantwortet oder wurde im Terminal zurückgezogen.",
           "busy": "Der Supervisor erledigt gerade einen anderen Auftrag. Gib den Befehl gleich noch einmal ein.",
           "unavailable": "Der Supervisor ist gerade nicht erreichbar. Versuche es später noch einmal.",
-          "failed": "Das hat nicht geklappt. Prüf die Verbindung und versuche es erneut."
+          "failed": "Das hat nicht geklappt. Prüf die Verbindung und versuche es erneut.",
+          "planChanged": "Der Stand dieser Installation hat sich seit dem Plan geändert. Es ist nichts passiert; gib den Befehl im Terminal noch einmal ein."
         },
         "outcome": {
           "confirmed": "Bestätigt. Das Ergebnis erscheint im Terminal.",

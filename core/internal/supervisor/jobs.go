@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -30,6 +31,9 @@ const (
 	ActionStart   = "start"
 	ActionStop    = "stop"
 	ActionBackup  = "backup"
+	// ActionTransport updates modules one after the other, after a backup
+	// of every module (transport.go).
+	ActionTransport = "transport"
 
 	JobRunning   = "running"
 	JobSucceeded = "succeeded"
@@ -43,13 +47,16 @@ const (
 	backupAllTimeout = 60 * time.Minute
 	// maxJobs is how many jobs GET /v1/jobs lists, the newest.
 	maxJobs = 10
-	// maxJobBody is the largest body POST /v1/jobs reads.
-	maxJobBody = 2 << 10
+	// maxJobBody is the largest body POST /v1/jobs takes; maxTransportBody
+	// that of a transport, with its list of updates.
+	maxJobBody       = 2 << 10
+	maxTransportBody = 8 << 10
 )
 
-// Job is one install, remove, start, stop or backup started through
-// POST /v1/jobs. It holds no error message and no path: Code tells the
-// kind of failure. A backup of every module has All and no Module.
+// Job is one install, remove, start, stop, backup or transport started
+// through POST /v1/jobs. It holds no error message and no path: Code
+// tells the kind of failure. A backup of every module has All and no
+// Module; a transport has no Module and one entry in Steps per update.
 type Job struct {
 	ID     string `json:"id"`
 	Action string `json:"action"`
@@ -61,7 +68,11 @@ type Job struct {
 	Code       string     `json:"code"`
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
+	Steps      []JobStep  `json:"steps,omitempty"`
 }
+
+// jobWork is the work of job id; it runs under ctx.
+type jobWork func(ctx context.Context, id string) error
 
 // jobRunner runs one job at a time and remembers the last maxJobs, in
 // memory only.
@@ -84,7 +95,7 @@ type jobRunner struct {
 var errBusy = errors.New("another job is running")
 
 // start runs work for j in its own goroutine unless a job is running.
-func (jr *jobRunner) start(j Job, work func(ctx context.Context) error) (Job, error) {
+func (jr *jobRunner) start(j Job, work jobWork) (Job, error) {
 	id, err := newJobID()
 	if err != nil {
 		return Job{}, err
@@ -96,7 +107,9 @@ func (jr *jobRunner) start(j Job, work func(ctx context.Context) error) (Job, er
 	}
 	j.ID, j.State, j.Code, j.StartedAt, j.FinishedAt = id, JobRunning, "", jr.now().UTC().Truncate(time.Second), nil
 	jr.running = true
-	jr.jobs = append([]Job{j}, jr.jobs...)
+	stored := j
+	stored.Steps = slices.Clone(j.Steps)
+	jr.jobs = append([]Job{stored}, jr.jobs...)
 	if len(jr.jobs) > maxJobs {
 		jr.jobs = jr.jobs[:maxJobs]
 	}
@@ -105,7 +118,18 @@ func (jr *jobRunner) start(j Job, work func(ctx context.Context) error) (Job, er
 	return j, nil
 }
 
-func (jr *jobRunner) run(j Job, work func(ctx context.Context) error) {
+// setSteps replaces the steps of job id with a copy of steps.
+func (jr *jobRunner) setSteps(id string, steps []JobStep) {
+	jr.mu.Lock()
+	defer jr.mu.Unlock()
+	for i := range jr.jobs {
+		if jr.jobs[i].ID == id {
+			jr.jobs[i].Steps = slices.Clone(steps)
+		}
+	}
+}
+
+func (jr *jobRunner) run(j Job, work jobWork) {
 	defer jr.wg.Done()
 	timeout := jr.timeout
 	if timeout == 0 {
@@ -114,7 +138,7 @@ func (jr *jobRunner) run(j Job, work func(ctx context.Context) error) {
 	ctx, cancel := context.WithTimeout(jr.base, timeout)
 	defer cancel()
 	jr.log.Info("job started", "job", j.ID, "action", j.Action, "module", j.Module, "all", j.All, "purge", j.Purge)
-	err := work(ctx)
+	err := work(ctx, j.ID)
 	state, code := JobSucceeded, ""
 	if err != nil {
 		state, code = JobFailed, jobCode(ctx, err)
@@ -138,9 +162,12 @@ func (jr *jobRunner) run(j Job, work func(ctx context.Context) error) {
 }
 
 // timeoutOf bounds job j: a backup of every module runs one module after
-// the other.
+// the other, a transport such a backup and then one update per step.
 func timeoutOf(j Job) time.Duration {
-	if j.Action == ActionBackup && j.All {
+	switch {
+	case j.Action == ActionTransport:
+		return backupAllTimeout + time.Duration(len(j.Steps))*jobTimeout
+	case j.Action == ActionBackup && j.All:
 		return backupAllTimeout
 	}
 	return jobTimeout
@@ -152,6 +179,9 @@ func (jr *jobRunner) list() []Job {
 	defer jr.mu.Unlock()
 	out := make([]Job, len(jr.jobs))
 	copy(out, jr.jobs)
+	for i := range out {
+		out[i].Steps = slices.Clone(out[i].Steps)
+	}
 	return out
 }
 
@@ -170,7 +200,8 @@ func newJobID() (string, error) {
 // jobRequest is the body of POST /v1/jobs. Purge and Confirm are pointers
 // to tell a missing field from false or "". ModuleURL, Issuer and
 // ClientSecret come together or not at all, only for install. All is only
-// for backup, instead of Module.
+// for backup, instead of Module. Updates is only for transport, without
+// Module.
 type jobRequest struct {
 	Action       string  `json:"action"`
 	Module       string  `json:"module"`
@@ -181,7 +212,8 @@ type jobRequest struct {
 	Issuer       *string `json:"issuer"`
 	ClientSecret *string `json:"client_secret"`
 	// RelayPort is h of the relay over TCP, only with --dev-relay-ports.
-	RelayPort *int `json:"relay_port"`
+	RelayPort *int               `json:"relay_port"`
+	Updates   *[]TransportUpdate `json:"updates"`
 }
 
 // signIn returns the sign-in of an install request, nil without one.
@@ -247,7 +279,7 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j := Job{Action: in.Action, Module: in.Module, All: in.All != nil && *in.All}
-	var work func(ctx context.Context) error
+	var work jobWork
 	switch in.Action {
 	case ActionInstall:
 		entry, ok := findCatalog(readCatalog(h.catalog, h.log), in.Module)
@@ -267,27 +299,36 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		if in.RelayPort != nil {
 			opts.relayPort = *in.RelayPort
 		}
-		work = func(ctx context.Context) error { return installFromManifest(ctx, h.env, h.log, entry.raw, opts) }
+		work = func(ctx context.Context, _ string) error {
+			return installFromManifest(ctx, h.env, h.log, entry.raw, opts)
+		}
 	case ActionRemove:
 		j.Purge = *in.Purge
 		id, purge := in.Module, j.Purge
-		work = func(ctx context.Context) error {
+		work = func(ctx context.Context, _ string) error {
 			return removeModule(ctx, h.env, h.log, h.dir, h.ingressDir, id, purge)
 		}
 	case ActionStart:
 		id := in.Module
-		work = func(ctx context.Context) error {
+		work = func(ctx context.Context, _ string) error {
 			_, err := startInstalled(ctx, h.env, h.log, h.dir, id)
 			return err
 		}
 	case ActionStop:
 		id := in.Module
-		work = func(ctx context.Context) error { return stopInstalled(ctx, h.env, h.log, h.dir, id) }
+		work = func(ctx context.Context, _ string) error { return stopInstalled(ctx, h.env, h.log, h.dir, id) }
 	case ActionBackup:
 		id, all := in.Module, j.All
 		// The defaults of backup create; a job has no options.
-		work = func(ctx context.Context) error {
+		work = func(ctx context.Context, _ string) error {
 			return createBackups(ctx, h.env, h.log, h.dir, id, all, backupOptions{keepDays: backup.DefaultKeepDays, recipients: h.recipients})
+		}
+	case ActionTransport:
+		t := &transport{env: h.env, log: h.log, dir: h.dir, catalog: h.catalog, recipients: h.recipients,
+			noPull: h.noPull, allowRootful: h.allowRootful, updates: *in.Updates}
+		j.Steps = t.initialSteps()
+		work = func(ctx context.Context, id string) error {
+			return t.run(ctx, func(steps []JobStep) { h.runner.setSteps(id, steps) })
 		}
 	}
 	started, err := h.runner.start(j, work)
@@ -309,13 +350,22 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 // when it is fine.
 func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, string) {
 	var in jobRequest
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJobBody))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxTransportBody))
 	if err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
 			return in, http.StatusRequestEntityTooLarge, "too_large"
 		}
 		return in, http.StatusBadRequest, "invalid_request"
+	}
+	// Only a transport, with its list of updates, may be larger.
+	if len(body) > maxJobBody {
+		var head struct {
+			Action string `json:"action"`
+		}
+		if json.Unmarshal(body, &head) != nil || head.Action != ActionTransport {
+			return in, http.StatusRequestEntityTooLarge, "too_large"
+		}
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
@@ -327,6 +377,12 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 	}
 	if !jobActions[in.Action] {
 		return in, http.StatusBadRequest, "invalid_action"
+	}
+	if in.Action == ActionTransport {
+		return in, http.StatusBadRequest, checkTransport(in)
+	}
+	if in.Updates != nil {
+		return in, http.StatusBadRequest, "invalid_request"
 	}
 	if in.Action == ActionStart || in.Action == ActionStop || in.Action == ActionBackup {
 		status, code := checkModuleAction(in)
@@ -362,7 +418,7 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 }
 
 // jobActions are the actions of POST /v1/jobs.
-var jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true}
+var jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true, ActionTransport: true}
 
 // checkModuleAction checks a start, stop or backup request; they take a
 // module, or for backup "all":true instead, and nothing else. It returns

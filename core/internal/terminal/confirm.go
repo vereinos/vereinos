@@ -56,12 +56,45 @@ var (
 	ErrNoTerminal = errors.New("terminal: no such terminal")
 )
 
+// ActionTransport is the action of a transport (package transport): the
+// module updates in Steps, bound to their plan by PlanID.
+const ActionTransport = "transport"
+
+// MaxSteps is the most steps a transport confirmation shows.
+const MaxSteps = 32
+
 // Action is what a confirmation stands for: start, stop or backup of
-// Module, or with All a backup of every module.
+// Module, with All a backup of every module, or a transport with PlanID
+// and Steps (no Module). Target is the target stand of a transport: it
+// never goes to the browser, the runner plans with it once more.
 type Action struct {
 	Action string `json:"action"`
 	Module string `json:"module"`
 	All    bool   `json:"all"`
+	PlanID string `json:"plan_id,omitempty"`
+	Steps  []Step `json:"steps,omitempty"`
+	Target []byte `json:"-"`
+}
+
+// Step is one module update of a transport as the browser shows it.
+type Step struct {
+	Module string `json:"module"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+}
+
+// matches reports whether the browser confirmed exactly a: action,
+// module, all and the plan of a transport.
+func (a Action) matches(b Action) bool {
+	return a.Action == b.Action && a.Module == b.Module && a.All == b.All && a.PlanID == b.PlanID
+}
+
+// right is what confirming a needs besides access.TerminalUse.
+func (a Action) right() access.Right {
+	if a.Action == ActionTransport {
+		return access.TransportApply
+	}
+	return access.ModulesManage
 }
 
 // Confirmation is an open confirmation as Request returns it.
@@ -139,14 +172,28 @@ func (m *Manager) Request(_ context.Context, tid string, a Action) (Confirmation
 	c := &confirmation{id: id, action: a, asked: now, expires: now.Add(confirmTTL), state: ConfirmPending}
 	c.timer = time.AfterFunc(confirmTTL, func() { m.expire(s, c) })
 	s.confirm = c
-	s.note(struct {
-		Type      string `json:"type"`
-		ID        string `json:"id"`
-		Action    string `json:"action"`
-		Module    string `json:"module"`
-		All       bool   `json:"all"`
-		ExpiresAt string `json:"expires_at"`
-	}{"confirm", c.id, a.Action, a.Module, a.All, c.expires.UTC().Format(time.RFC3339)})
+	expires := c.expires.UTC().Format(time.RFC3339)
+	if a.Action == ActionTransport {
+		s.note(struct {
+			Type      string `json:"type"`
+			ID        string `json:"id"`
+			Action    string `json:"action"`
+			Module    string `json:"module"`
+			All       bool   `json:"all"`
+			ExpiresAt string `json:"expires_at"`
+			PlanID    string `json:"plan_id"`
+			Steps     []Step `json:"steps"`
+		}{"confirm", c.id, a.Action, a.Module, a.All, expires, a.PlanID, a.Steps})
+	} else {
+		s.note(struct {
+			Type      string `json:"type"`
+			ID        string `json:"id"`
+			Action    string `json:"action"`
+			Module    string `json:"module"`
+			All       bool   `json:"all"`
+			ExpiresAt string `json:"expires_at"`
+		}{"confirm", c.id, a.Action, a.Module, a.All, expires})
+	}
 	m.log.Info("terminal: confirmation asked for", "session", s.id, "confirmation", c.id, "action", a.Action, "module", a.Module, "all", a.All)
 	return Confirmation{ID: c.id, Action: a, ExpiresAt: c.expires}, nil
 }
@@ -290,8 +337,9 @@ func (m *Manager) serveShell(w http.ResponseWriter, r *http.Request, tid, id str
 }
 
 // serveBrowser confirms (POST) or rejects (DELETE) confirmation id. The
-// checks run in this order: origin, session, rights, the terminal of
-// this session, fresh confirmation (POST), body (POST), state.
+// checks run in this order: origin, session, the terminal of this
+// session, rights (core.modules.manage, for a transport
+// core.transport.apply), fresh confirmation (POST), body (POST), state.
 func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string) {
 	if !m.sameOrigin(r) {
 		writeError(w, http.StatusForbidden, "origin_mismatch")
@@ -301,7 +349,19 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 	if !ok {
 		return
 	}
-	switch _, err := m.opts.Authorizer.Authorize(r, access.ModulesManage); {
+	m.mu.Lock()
+	s, c := m.byConfirmation(id)
+	owned := s != nil && s.parent == sess.ID && s.account == sess.AccountID
+	var right access.Right
+	if owned {
+		right = c.action.right()
+	}
+	m.mu.Unlock()
+	if !owned {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	switch _, err := m.opts.Authorizer.Authorize(r, right); {
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 		return
@@ -311,14 +371,6 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 	case err != nil:
 		m.log.ErrorContext(r.Context(), "terminal: authorization failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
-		return
-	}
-	m.mu.Lock()
-	s, c := m.byConfirmation(id)
-	owned := s != nil && s.parent == sess.ID && s.account == sess.AccountID
-	m.mu.Unlock()
-	if !owned {
-		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
 	confirm := r.Method == http.MethodPost
@@ -331,7 +383,7 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 		if !ok {
 			return
 		}
-		if a != c.action {
+		if !c.action.matches(a) {
 			writeError(w, http.StatusConflict, "confirmation_mismatch")
 			return
 		}
@@ -386,7 +438,8 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 	}{job})
 }
 
-// readAction reads the body of a POST: exactly {"action","module","all"}.
+// readAction reads the body of a POST: exactly {"action","module","all"},
+// for a transport with "plan_id".
 func readAction(w http.ResponseWriter, r *http.Request) (Action, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxConfirmBody))
 	if err != nil {
@@ -397,10 +450,12 @@ func readAction(w http.ResponseWriter, r *http.Request) (Action, bool) {
 		Action *string `json:"action"`
 		Module *string `json:"module"`
 		All    *bool   `json:"all"`
+		PlanID *string `json:"plan_id"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil || in.Action == nil || in.Module == nil || in.All == nil {
+	if err := dec.Decode(&in); err != nil || in.Action == nil || in.Module == nil || in.All == nil ||
+		(in.PlanID != nil) != (*in.Action == ActionTransport) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return Action{}, false
 	}
@@ -408,7 +463,11 @@ func readAction(w http.ResponseWriter, r *http.Request) (Action, bool) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return Action{}, false
 	}
-	return Action{Action: *in.Action, Module: *in.Module, All: *in.All}, true
+	a := Action{Action: *in.Action, Module: *in.Module, All: *in.All}
+	if in.PlanID != nil {
+		a.PlanID = *in.PlanID
+	}
+	return a, true
 }
 
 // note queues msg for the browser; the pump sends the messages in order.

@@ -631,7 +631,7 @@ func TestJobTimeouts(t *testing.T) {
 		jr := &jobRunner{base: context.Background(), now: time.Now, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 		var left time.Duration
 		start := time.Now()
-		if _, err := jr.start(tc.job, func(ctx context.Context) error {
+		if _, err := jr.start(tc.job, func(ctx context.Context, _ string) error {
 			deadline, _ := ctx.Deadline()
 			left = deadline.Sub(start)
 			return nil

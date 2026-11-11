@@ -390,6 +390,40 @@ describe('a request of the shell', () => {
     expect(confirmDialog()?.querySelector('[data-confirm-action]')?.textContent).toBe(text);
   });
 
+  it('lists the module updates of a transport and confirms exactly its plan', async () => {
+    const PLAN = 'ab'.repeat(32);
+    const bodies: unknown[] = [];
+    const { ws } = await connect({
+      [CONFIRM]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ job: { id: 'j' } }, 202);
+      },
+    });
+    await ws.text(
+      request({
+        action: 'transport',
+        module: '',
+        plan_id: PLAN,
+        steps: [
+          { module: 'imkerei', from: '2026.10.0', to: '2026.11.0' },
+          { module: 'kasse', from: '2026.10.1', to: '2026.11.0' },
+        ],
+      }),
+    );
+    const dialog = confirmDialog();
+    expect(dialog?.querySelector('[data-confirm-action]')?.textContent).toBe(C.action.transport);
+    const items = [...(dialog?.querySelectorAll('[data-confirm-steps] li') ?? [])].map((li) => li.textContent);
+    expect(items).toEqual(['Modul imkerei: 2026.10.0 → 2026.11.0', 'Modul kasse: 2026.10.1 → 2026.11.0']);
+    const list = dialog?.querySelector('[data-confirm-steps]');
+    const label = list?.getAttribute('aria-labelledby');
+    expect(label && document.getElementById(label)?.textContent).toBe(C.action.transport);
+    expect(dialog?.textContent).toContain(C.transport.backup);
+    expect(document.activeElement).toBe(inDialog(C.reject));
+    await passHold();
+    await click(inDialog(C.confirm));
+    expect(bodies).toEqual([{ action: 'transport', module: '', all: false, plan_id: PLAN }]);
+  });
+
   it('confirms with the stored action; confirm_closed closes it and the focus goes back to the terminal', async () => {
     let answer: (r: Response) => void = () => {};
     const bodies: unknown[] = [];
@@ -462,6 +496,7 @@ describe('a request of the shell', () => {
   it.each([
     [409, 'confirmation_closed', C.problem.closed],
     [409, 'busy', C.problem.busy],
+    [409, 'plan_changed', C.problem.planChanged],
   ])('explains %i %s in the dialog only', async (status, code, text) => {
     const { app, ws } = await connect({ [CONFIRM]: () => jsonResponse({ error: code }, status) });
     await ws.text(request());
