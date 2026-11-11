@@ -402,7 +402,7 @@ func TestServeTransportBusy(t *testing.T) {
 	d := newFake()
 	d.pullStarted, d.pullRelease = make(chan struct{}, 1), make(chan struct{})
 	s, _ := serveWithCatalog(t, d)
-	j := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	j := s.startJob(t, s.bind(t, `{"action":"install","module":"imkerei"}`))
 	<-d.pullStarted
 	code, out := s.post(t, JobsPath, `{"action":"transport","updates":[{"module":"imkerei","version":"2026.11.0"}]}`)
 	close(d.pullRelease)

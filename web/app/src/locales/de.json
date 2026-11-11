@@ -1648,6 +1648,9 @@
       "stopFailed": "{{name}} ließ sich nicht anhalten. {{reason}}",
       "backupFailed": "{{name}} ließ sich nicht sichern. {{reason}}",
       "backupAllFailed": "Nicht alle Module ließen sich sichern. {{reason}}",
+      "update": "{{name}} wird aktualisiert …",
+      "updated": "{{name}} ist aktualisiert.",
+      "updateFailed": "{{name}} ließ sich nicht aktualisieren. {{reason}}",
       "dismiss": "Ausblenden"
     },
     "jobCodes": {
@@ -1665,7 +1668,9 @@
       "updating": "Ein Update des Moduls ist nicht abgeschlossen. Die Person, die den Server betreut, muss es zuerst beenden.",
       "no_recipients": "Für Backups fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig mit „sudo vos-core backup keygen“ an.",
       "interrupted": "Der Supervisor wurde beendet, bevor er fertig war. Versuche es noch einmal, er macht dort weiter.",
-      "failed": "Auf dem Server ist ein Fehler aufgetreten. Genaueres steht im Log des Supervisors."
+      "failed": "Auf dem Server ist ein Fehler aufgetreten. Genaueres steht im Log des Supervisors.",
+      "catalog_differs": "Der Katalog hat sich geändert, nachdem das Modul angezeigt wurde. Es wurde nichts geändert. Lade die Seite neu und prüfe die neue Version.",
+      "consent_required": "Die neue Version braucht andere Rechte, Internetzugang oder eine andere Datenbank und damit deine Zustimmung. Das geht hier noch nicht; die installierte Version bleibt, wie sie ist."
     },
     "errors": {
       "busy": "Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.",
@@ -1673,6 +1678,7 @@
       "supervisor_off": "Der Supervisor ist nicht verbunden.",
       "supervisor_unavailable": "Der Supervisor antwortet gerade nicht. Versuche es gleich noch einmal.",
       "confirm_mismatch": "Die Modul-ID stimmt nicht.",
+      "catalog_differs": "Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.",
       "forbidden": "Dafür fehlt dir die Berechtigung.",
       "generic": "Das hat nicht geklappt. Versuche es noch einmal."
     },

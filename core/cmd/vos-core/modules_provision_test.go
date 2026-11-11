@@ -62,7 +62,7 @@ func (f *provisionFixture) rebuild() {
 
 func (f *provisionFixture) install() reply {
 	f.t.Helper()
-	return f.admin.do("POST", modules.Prefix+"/imkerei/install", nil)
+	return f.admin.do("POST", modules.Prefix+"/imkerei/install", imkereiBinding(f.t))
 }
 
 // socketPath is where the core expects the relay of imkerei.

@@ -19,6 +19,10 @@ const testManifest = `{"id":"imkerei","version":"2026.10.0","name":{"en":"Beekee
 	"ingress":{"port":3000,"path":"/"},"permissions":[],"provides":{"rights":[]},"database":"sqlite",
 	"resources":{"memory_mb":64,"cpu":0.5},"egress":false}`
 
+// installBody is the body of an install or update of imkerei as the
+// catalog of fakeSup shows it.
+var installBody = `{"version":"2026.10.0","manifest_sha256":"` + ManifestSHA256([]byte(testManifest)) + `"}`
+
 func TestClientCatalogManifest(t *testing.T) {
 	logger, _ := newLogger()
 	for name, tc := range map[string]struct {
@@ -37,14 +41,18 @@ func TestClientCatalogManifest(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/catalog/imkerei": fixed(tc.status, tc.body)})), logger)
-			m, err := c.CatalogManifest(context.Background(), "imkerei")
+			m, sha, err := c.CatalogManifest(context.Background(), "imkerei")
 			if !errors.Is(err, tc.want) || (tc.want == nil && (m == nil || m.ID != "imkerei" || m.Ingress == nil)) {
 				t.Fatalf("%+v %v, want %v", m, err, tc.want)
+			}
+			// The hash is over the bytes as they came, not reformatted.
+			if want := ManifestSHA256([]byte(testManifest)); tc.want == nil && sha != want {
+				t.Fatalf("sha %s, want %s", sha, want)
 			}
 		})
 	}
 	c := NewClient(fakeSupervisor(t, route(nil)), logger)
-	if _, err := c.CatalogManifest(context.Background(), "../etc"); !errors.Is(err, ErrNotInCatalog) {
+	if _, _, err := c.CatalogManifest(context.Background(), "../etc"); !errors.Is(err, ErrNotInCatalog) {
 		t.Fatalf("invalid ID: %v", err)
 	}
 }
@@ -128,11 +136,7 @@ func (p *fakeProvisioner) list() string {
 }
 
 func provisionSetup(t *testing.T) (*fakeSup, *fakeProvisioner, *fakeAudit, http.Handler) {
-	m, err := manifest.Parse([]byte(testManifest))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sup := &fakeSup{manifests: map[string]*manifest.Manifest{"imkerei": m}}
+	sup := &fakeSup{manifests: map[string]string{"imkerei": testManifest}}
 	prov := &fakeProvisioner{signIn: &SignIn{ModuleURL: "https://imkerei-k7m2qx9a.verein.example", Issuer: "https://verein.example",
 		ClientSecret: strings.Repeat("s", 43)}}
 	aud := &fakeAudit{}
@@ -141,7 +145,7 @@ func provisionSetup(t *testing.T) (*fakeSup, *fakeProvisioner, *fakeAudit, http.
 
 func TestManageInstallProvisions(t *testing.T) {
 	sup, prov, aud, h := provisionSetup(t)
-	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody)
 	if rec.Code != http.StatusAccepted || strings.Contains(rec.Body.String(), "sign_in_failed") || strings.Contains(rec.Body.String(), "sss") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -177,7 +181,7 @@ func TestManageInstallProvisionFailures(t *testing.T) {
 			"prepare imkerei; abort imkerei", 1},
 		"supervisor gone": {func(s *fakeSup, _ *fakeProvisioner) { s.startErr = ErrUnreachable }, http.StatusServiceUnavailable, "supervisor_unavailable",
 			"prepare imkerei; abort imkerei", 1},
-		"not in catalog": {func(s *fakeSup, _ *fakeProvisioner) { s.manifests = nil }, http.StatusNotFound, "not_in_catalog", "", 0},
+		"not in catalog": {func(s *fakeSup, _ *fakeProvisioner) { s.manifests = map[string]string{} }, http.StatusNotFound, "not_in_catalog", "", 0},
 		"manifest unreadable": {func(s *fakeSup, _ *fakeProvisioner) { s.manifestErr = ErrInvalid }, http.StatusServiceUnavailable,
 			"supervisor_unavailable", "", 0},
 		"prepare fails": {func(_ *fakeSup, p *fakeProvisioner) { p.prepErr = errors.New("database locked") }, http.StatusInternalServerError,
@@ -186,7 +190,7 @@ func TestManageInstallProvisionFailures(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sup, prov, _, h := provisionSetup(t)
 			tc.setup(sup, prov)
-			rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+			rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody)
 			if rec.Code != tc.status || errorCode(t, rec) != tc.code {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -198,7 +202,7 @@ func TestManageInstallProvisionFailures(t *testing.T) {
 	t.Run("no sign-in", func(t *testing.T) {
 		sup, prov, _, h := provisionSetup(t)
 		prov.signIn = nil
-		if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", ""); rec.Code != http.StatusAccepted {
+		if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody); rec.Code != http.StatusAccepted {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
 		if got := prov.list(); got != "prepare imkerei" || sup.started[0].SignIn != nil {
@@ -208,7 +212,7 @@ func TestManageInstallProvisionFailures(t *testing.T) {
 	t.Run("register fails", func(t *testing.T) {
 		_, prov, _, h := provisionSetup(t)
 		prov.regErr = errors.New("database locked")
-		rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+		rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody)
 		var res struct {
 			Job          map[string]any
 			SignInFailed bool `json:"sign_in_failed"`
@@ -246,7 +250,7 @@ func TestManageFailedInstallCleansUp(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sup, prov, aud, h := provisionSetup(t)
 			tc.setup(sup, prov)
-			do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+			do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody)
 			code := ""
 			if tc.state == JobFailed {
 				code = "pull_failed"
@@ -289,7 +293,7 @@ func TestManageNewerJobSupersedesCleanUp(t *testing.T) {
 		cleanUp bool
 	}{
 		"same module": {func(t *testing.T, h http.Handler) {
-			if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", ""); rec.Code != http.StatusAccepted {
+			if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody); rec.Code != http.StatusAccepted {
 				t.Fatalf("job 2: %d %s", rec.Code, rec.Body)
 			}
 		}, false},
@@ -301,7 +305,7 @@ func TestManageNewerJobSupersedesCleanUp(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			sup, prov, aud, h := provisionSetup(t)
-			if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", ""); rec.Code != http.StatusAccepted {
+			if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody); rec.Code != http.StatusAccepted {
 				t.Fatalf("job 1: %d %s", rec.Code, rec.Body)
 			}
 			first := sup.jobs[0].ID

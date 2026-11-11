@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/render';
-import { backupAllModules, backupModule, getJobs, JOB_CODES, startModule, stopModule, toJob, toModule } from './modules';
+import { backupAllModules, backupModule, getJobs, installModule, JOB_CODES, startModule, stopModule, toJob, toModule } from './modules';
 
 const JOB = {
   id: '0123456789abcdef0123456789abcdef',
@@ -33,6 +33,13 @@ describe('module actions', () => {
     ['stop', () => stopModule('imkerei'), 'POST', '/api/v1/modules/imkerei/stop', undefined],
     ['backup', () => backupModule('imkerei'), 'POST', '/api/v1/modules/backups', { module: 'imkerei' }],
     ['backup all', () => backupAllModules(), 'POST', '/api/v1/modules/backups', { all: true }],
+    [
+      'install',
+      () => installModule('imkerei', '2026.10.0', 'f'.repeat(64)),
+      'POST',
+      '/api/v1/modules/imkerei/install',
+      { version: '2026.10.0', manifest_sha256: 'f'.repeat(64) },
+    ],
   ] as const)('%s sends method, path and body exactly', async (_, call, method, path, body) => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB }, 202));
     vi.stubGlobal('fetch', fetchMock);

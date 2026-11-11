@@ -1648,6 +1648,9 @@
       "stopFailed": "{{name}} could not be stopped. {{reason}}",
       "backupFailed": "{{name}} could not be backed up. {{reason}}",
       "backupAllFailed": "Not all modules could be backed up. {{reason}}",
+      "update": "Updating {{name}} …",
+      "updated": "{{name}} is updated.",
+      "updateFailed": "{{name}} could not be updated. {{reason}}",
       "dismiss": "Dismiss"
     },
     "jobCodes": {
@@ -1665,7 +1668,9 @@
       "updating": "An update of the module is unfinished. The person who runs the server must finish it first.",
       "no_recipients": "The key for backups is missing. The person who runs the server creates it once with “sudo vos-core backup keygen”.",
       "interrupted": "The supervisor was stopped before it was done. Try again; it continues where it stopped.",
-      "failed": "An error occurred on the server. The log of the supervisor has the details."
+      "failed": "An error occurred on the server. The log of the supervisor has the details.",
+      "catalog_differs": "The catalog changed after the module was shown. Nothing was changed. Reload the page and check the new version.",
+      "consent_required": "The new version needs other rights, internet access or another database and so your consent. That is not possible here yet; the installed version stays as it is."
     },
     "errors": {
       "busy": "The supervisor is busy with another module. Wait until it is done.",
@@ -1673,6 +1678,7 @@
       "supervisor_off": "The supervisor is not connected.",
       "supervisor_unavailable": "The supervisor is not answering right now. Try again in a moment.",
       "confirm_mismatch": "The module ID does not match.",
+      "catalog_differs": "The catalog has changed in the meantime. The details are loaded again. Check them and try again.",
       "forbidden": "You lack the permission for this.",
       "generic": "That did not work. Try again."
     },

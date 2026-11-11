@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
@@ -139,6 +141,29 @@ func TestModulesWiring(t *testing.T) {
 	}
 }
 
+// catalogManifest is the catalog manifest of imkerei the fake serves,
+// without the whitespace around it, as vos-supervisor serves it.
+func catalogManifest(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("../../internal/supervisor/testdata/imkerei-postgres.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bytes.TrimSpace(raw)
+}
+
+// imkereiBinding is the body of an install or update of imkerei as the
+// catalog of the fake shows it.
+func imkereiBinding(t *testing.T) map[string]any {
+	t.Helper()
+	raw := catalogManifest(t)
+	m, err := manifest.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]any{"version": m.Version, "manifest_sha256": modules.ManifestSHA256(raw)}
+}
+
 // fakeJobSupervisor answers the catalog, jobs and modules of
 // vos-supervisor serve: POST /v1/jobs starts a running job (or answers 409
 // while busy), done ends it as failed. installed are the modules
@@ -191,9 +216,7 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 	f.dir = dir
 	manifestJSON := f.manifest
 	if manifestJSON == nil {
-		if manifestJSON, err = os.ReadFile("../../internal/supervisor/testdata/imkerei-postgres.json"); err != nil {
-			t.Fatal(err)
-		}
+		manifestJSON = catalogManifest(t)
 	}
 	path := filepath.Join(dir, "s.sock")
 	ln, err := net.Listen("unix", path)
@@ -206,10 +229,11 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/catalog":
-			fmt.Fprint(w, `{"modules":[{"id":"imkerei","name":{"en":"Beekeeping"},"version":"2026.10.0","database":"sqlite","egress":false,
-				"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":false}]}`)
+			fmt.Fprintf(w, `{"modules":[{"id":"imkerei","name":{"en":"Beekeeping"},"version":"2026.10.0","database":"sqlite","egress":false,
+				"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":false,
+				"manifest_sha256":%q,"installed_version":"","update_available":false,"consent":[]}]}`, modules.ManifestSHA256(manifestJSON))
 		case "GET /v1/catalog/imkerei":
-			_ = json.NewEncoder(w).Encode(map[string]any{"manifest": json.RawMessage(manifestJSON)})
+			fmt.Fprintf(w, `{"manifest":%s}`, manifestJSON)
 		case "GET /v1/jobs":
 			_ = json.NewEncoder(w).Encode(map[string]any{"jobs": f.jobs})
 		case "GET /v1/modules":
@@ -255,7 +279,7 @@ func TestModulesManageWiring(t *testing.T) {
 	adminID := admin.setup(code)
 
 	// Without supervisor_socket.
-	if r := admin.do("POST", modules.Prefix+"/imkerei/install", nil); r.status != http.StatusServiceUnavailable || r.str("error") != "supervisor_off" {
+	if r := admin.do("POST", modules.Prefix+"/imkerei/install", imkereiBinding(t)); r.status != http.StatusServiceUnavailable || r.str("error") != "supervisor_off" {
 		t.Fatalf("supervisor off: %d %v", r.status, r.body)
 	}
 
@@ -280,7 +304,7 @@ func TestModulesManageWiring(t *testing.T) {
 	for _, path := range []string{modules.CatalogPath, modules.JobsPath} {
 		viewer.want(viewer.do("GET", path, nil), http.StatusForbidden)
 	}
-	viewer.want(viewer.do("POST", modules.Prefix+"/imkerei/install", nil), http.StatusForbidden)
+	viewer.want(viewer.do("POST", modules.Prefix+"/imkerei/install", imkereiBinding(t)), http.StatusForbidden)
 
 	r := admin.want(admin.do("GET", modules.CatalogPath, nil), http.StatusOK)
 	if mods, _ := r.body["modules"].([]any); len(mods) != 1 {
@@ -292,11 +316,11 @@ func TestModulesManageWiring(t *testing.T) {
 		time.Now().Add(-auth.ReauthWindow-time.Minute).UTC().Format(time.RFC3339), adminID); err != nil {
 		t.Fatal(err)
 	}
-	if r := admin.do("POST", modules.Prefix+"/imkerei/install", nil); r.status != http.StatusForbidden || r.str("error") != "reauth_required" {
+	if r := admin.do("POST", modules.Prefix+"/imkerei/install", imkereiBinding(t)); r.status != http.StatusForbidden || r.str("error") != "reauth_required" {
 		t.Fatalf("stale: %d %v", r.status, r.body)
 	}
 	admin.want(admin.ceremony("reauth", nil), http.StatusOK)
-	r = admin.want(admin.do("POST", modules.Prefix+"/imkerei/install", nil), http.StatusAccepted)
+	r = admin.want(admin.do("POST", modules.Prefix+"/imkerei/install", imkereiBinding(t)), http.StatusAccepted)
 	job, _ := r.body["job"].(map[string]any)
 	jobID, _ := job["id"].(string)
 

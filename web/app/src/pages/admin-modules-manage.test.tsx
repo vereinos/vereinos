@@ -34,6 +34,9 @@ const KASSE_NEW = {
   resources: { memory_limit_mb: 256, cpu_limit: 0.5, memory_used_bytes: null, cpu_percent: null },
 };
 const KASSE_READY = { ...KASSE_NEW, sign_in: true, url: 'https://kasse-abcdefgh.verein.example/' };
+const KASSE_SHA = 'a'.repeat(64);
+/** What install sends for kasse as CATALOG_BODY shows it. */
+const KASSE_BINDING = { version: '2026.10.1', manifest_sha256: KASSE_SHA };
 const CATALOG_BODY = {
   modules: [
     {
@@ -46,6 +49,10 @@ const CATALOG_BODY = {
       resources: { memory_mb: 256, cpu: 0.5 },
       permissions: ['core.members.read', 'core.mail.send', 'kasse.unknown'],
       installed: false,
+      manifest_sha256: KASSE_SHA,
+      installed_version: '',
+      update_available: false,
+      consent: [],
     },
     {
       id: 'imkerei',
@@ -57,6 +64,10 @@ const CATALOG_BODY = {
       resources: { memory_mb: 384, cpu: 1 },
       permissions: [],
       installed: true,
+      manifest_sha256: 'b'.repeat(64),
+      installed_version: '2026.10.0',
+      update_available: false,
+      consent: [],
     },
   ],
 };
@@ -189,7 +200,8 @@ describe('installing a module', () => {
 
     await click(button(entry, 'Installieren')!);
     await flush();
-    expect(posted?.body).toBeUndefined();
+    // The version and manifest shown, so the job runs with exactly those.
+    expect(JSON.parse(String(posted?.body))).toEqual(KASSE_BINDING);
     expect(openDialog()).toBeUndefined();
     const progress = main().querySelector('[data-job="running"]')!;
     expect(progress.textContent).toContain('Vereinskasse wird installiert …');
@@ -262,6 +274,86 @@ describe('installing a module', () => {
     await click(button(openDialog()!, 'Installieren')!);
     await flush();
     expect(openDialog()?.querySelector('[data-install-error]')?.textContent).toBe('Dieses Modul steht nicht mehr im Katalog.');
+  });
+
+  it('loads the catalog again when it changed meanwhile, keeps the list and focus, and installs what it shows then', async () => {
+    const NEWER_SHA = 'd'.repeat(64);
+    const newer = { modules: [{ ...CATALOG_BODY.modules[0], version: '2026.10.2', manifest_sha256: NEWER_SHA }, CATALOG_BODY.modules[1]] };
+    const bodies: unknown[] = [];
+    let answerNewer: () => void = () => {};
+    const mock = setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      // The page reads the catalog, then the dialog, then the dialog again (held back).
+      [CATALOG]: [
+        () => jsonResponse(CATALOG_BODY),
+        () => jsonResponse(CATALOG_BODY),
+        () => new Promise<Response>((resolve) => (answerNewer = () => resolve(jsonResponse(newer)))),
+      ],
+      'POST /api/v1/modules/kasse/install': [
+        (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ error: 'catalog_differs' }, 409);
+        },
+        (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ job: job() }, 202);
+        },
+      ],
+    });
+    await open();
+    await click(main().querySelector('[data-add]'));
+    await flush();
+    const dialog = openDialog()!;
+    expect(norm(dialog.querySelector('[data-catalog="kasse"]')?.textContent)).toContain('Version 2026.10.1');
+    const installButton = button(dialog, 'Installieren')!;
+    installButton.focus();
+    await click(installButton);
+    await flush();
+    const error = dialog.querySelector<HTMLElement>('[data-install-error]')!;
+    expect(error.textContent).toBe(
+      'Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.',
+    );
+    // While the catalog is read again, the list stays and its button waits.
+    expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(3);
+    expect(dialog.querySelector('[data-catalog="kasse"]')).not.toBeNull();
+    expect(dialog.textContent).not.toContain('Katalog wird geladen');
+    expect(norm(installButton.textContent)).toBe('Wird geprüft …');
+    expect(installButton.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(installButton);
+    await click(installButton);
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/install')).toHaveLength(1);
+
+    await act(async () => answerNewer());
+    await flush();
+    expect(norm(dialog.querySelector('[data-catalog="kasse"]')?.textContent)).toContain('Version 2026.10.2');
+    expect(document.activeElement).toBe(installButton);
+    expect(installButton.getAttribute('aria-disabled')).toBeNull();
+    expect(installButton.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+    await click(installButton);
+    await flush();
+    expect(bodies).toEqual([KASSE_BINDING, { version: '2026.10.2', manifest_sha256: NEWER_SHA }]);
+    expect(main().querySelector('[data-job="running"]')).not.toBeNull();
+  });
+
+  it('moves the focus to the error when the entry left the catalog meanwhile', async () => {
+    const gone = { modules: [CATALOG_BODY.modules[1]] };
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => jsonResponse(CATALOG_BODY), () => jsonResponse(gone)],
+      'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'catalog_differs' }, 409)],
+    });
+    await open();
+    await click(main().querySelector('[data-add]'));
+    await flush();
+    const dialog = openDialog()!;
+    const installButton = button(dialog, 'Installieren')!;
+    installButton.focus();
+    await click(installButton);
+    await flush();
+    expect(dialog.querySelector('[data-catalog="kasse"]')).toBeNull();
+    expect(document.activeElement).toBe(dialog.querySelector('[data-install-error]'));
   });
 
   it('shows a job that runs already after a reload, and its failure in everyday words', async () => {
@@ -400,6 +492,7 @@ describe('removing a module', () => {
   it('sets up the sign-in of a module with "Set up", after a confirmation', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     let n = 0;
+    const bodies: unknown[] = [];
     const mock = setup({
       [OVERVIEW]: [
         () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] }),
@@ -408,8 +501,9 @@ describe('removing a module', () => {
       [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [done()] })],
       [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
       'POST /api/v1/modules/kasse/install': [
-        () => {
+        (init) => {
           n++;
+          bodies.push(JSON.parse(String(init?.body)));
           if (n === 1) return jsonResponse({ error: 'reauth_required' }, 403);
           if (n === 2) return jsonResponse({ error: 'busy' }, 409);
           return jsonResponse({ job: job() }, 202);
@@ -448,6 +542,75 @@ describe('removing a module', () => {
     expect(card('kasse')?.querySelector('[data-sign-in-missing]')).toBeNull();
     expect(card('kasse')?.querySelector('a[href="https://kasse-abcdefgh.verein.example/"]')).not.toBeNull();
     expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/install')).toHaveLength(3);
+    // "Set up" installs the catalog entry the page knows.
+    expect(bodies.at(-1)).toEqual(KASSE_BINDING);
+  });
+
+  it('reads the catalog again when "Set up" finds it changed, and then sets up what it shows', async () => {
+    const NEWER_SHA = 'e'.repeat(64);
+    const newer = { modules: [{ ...CATALOG_BODY.modules[0], version: '2026.10.2', manifest_sha256: NEWER_SHA }, CATALOG_BODY.modules[1]] };
+    const bodies: unknown[] = [];
+    let answerNewer: () => void = () => {};
+    const mock = setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [
+        () => jsonResponse(CATALOG_BODY),
+        () => new Promise<Response>((resolve) => (answerNewer = () => resolve(jsonResponse(newer)))),
+      ],
+      'POST /api/v1/modules/kasse/install': [
+        (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ error: 'catalog_differs' }, 409);
+        },
+        (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ job: job() }, 202);
+        },
+      ],
+    });
+    await open();
+    const setUp = () => card('kasse')!.querySelector<HTMLButtonElement>('[data-set-up]')!;
+    await click(setUp());
+    await flush();
+    // While the catalog is read again, "Set up" waits and a second click sends nothing.
+    expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(2);
+    expect(setUp().getAttribute('aria-disabled')).toBe('true');
+    expect(norm(setUp().textContent)).toBe('Wird geprüft …');
+    await click(setUp());
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/install')).toHaveLength(1);
+    await act(async () => answerNewer());
+    await flush();
+    const error = card('kasse')!.querySelector<HTMLElement>('[data-set-up-error]')!;
+    expect(error.textContent).toBe(
+      'Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.',
+    );
+    expect(setUp().getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+    await click(setUp());
+    await flush();
+    expect(bodies).toEqual([KASSE_BINDING, { version: '2026.10.2', manifest_sha256: NEWER_SHA }]);
+    expect(main().querySelector('[data-job="running"]')).not.toBeNull();
+  });
+
+  it('keeps the error of "Set up" and moves the focus to it when the entry left the catalog meanwhile', async () => {
+    const gone = { modules: [CATALOG_BODY.modules[1]] };
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => jsonResponse(gone)],
+      'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'catalog_differs' }, 409)],
+    });
+    await open();
+    const setUp = card('kasse')!.querySelector<HTMLButtonElement>('[data-set-up]')!;
+    setUp.focus();
+    await click(setUp);
+    await flush();
+    expect(card('kasse')!.querySelector('[data-set-up]')).toBeNull();
+    const error = card('kasse')!.querySelector<HTMLElement>('[data-set-up-error]')!;
+    expect(error.textContent).toBe(
+      'Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.',
+    );
+    expect(document.activeElement).toBe(error);
   });
 
   it('closes the menu with Escape and gives the focus back', async () => {
@@ -878,7 +1041,13 @@ describe('module job answers', () => {
     expect(toJob(job()).code).toBeNull();
     expect(toJobs({ jobs: [job()] })).toHaveLength(1);
     expect(() => toJobs({ jobs: {} })).toThrow();
-    expect(() => toJob(job({ action: 'update' }))).toThrow();
+    expect(() => toJob(job({ action: 'migrate' }))).toThrow();
+    // An update (core API, ii-c offers it here) is read like any job.
+    expect(toJob(job({ action: 'update', state: 'failed', code: 'consent_required', finished_at: '2026-10-26T09:01:00Z' }))).toMatchObject({
+      action: 'update',
+      code: 'consent_required',
+    });
+    expect(toJobs({ jobs: [job({ action: 'update' })] })).toHaveLength(1);
     expect(() => toJob(job({ all: 'yes' }))).toThrow();
     // Jobs started in the web terminal (start, stop, backup) show too.
     expect(toJob(job({ action: 'backup', module: '', all: true }))).toMatchObject({ action: 'backup', module: '', all: true });
@@ -887,6 +1056,16 @@ describe('module job answers', () => {
     expect(toCatalog(CATALOG_BODY)[0]).toMatchObject({ id: 'kasse', memoryMB: 256, cpu: 0.5, egress: true, database: 'postgres' });
     expect(() => toCatalog({ modules: [{ ...CATALOG_BODY.modules[0], database: 'mysql' }] })).toThrow();
     expect(() => toCatalog({ modules: [{ ...CATALOG_BODY.modules[0], permissions: 'core.members.read' }] })).toThrow();
+    expect(toCatalog(CATALOG_BODY)[1]).toMatchObject({
+      manifestSha256: 'b'.repeat(64),
+      installedVersion: '2026.10.0',
+      updateAvailable: false,
+      consent: [],
+    });
+    expect(() => toCatalog({ modules: [{ ...CATALOG_BODY.modules[0], manifest_sha256: undefined }] })).toThrow();
+    expect(() => toCatalog({ modules: [{ ...CATALOG_BODY.modules[0], manifest_sha256: 'A'.repeat(64) }] })).toThrow();
+    expect(() => toCatalog({ modules: [{ ...CATALOG_BODY.modules[0], update_available: 'yes' }] })).toThrow();
+    expect(() => toCatalog({ modules: [{ ...CATALOG_BODY.modules[0], consent: 'permissions' }] })).toThrow();
   });
 });
 
@@ -921,6 +1100,8 @@ describe.each(['de', 'en'] as const)('module management translations in %s', (la
     { name: 'started', end: done({ action: 'start' }) },
     { name: 'stopped', end: done({ action: 'stop' }) },
     { name: 'backed up', end: done({ action: 'backup' }) },
+    { name: 'updated', end: done({ action: 'update' }) },
+    { name: 'update failed', end: job({ action: 'update', state: 'failed', code: 'consent_required', finished_at: '2026-10-26T09:01:00Z' }) },
     { name: 'all backed up', end: done({ action: 'backup', module: '', all: true }) },
     ...['start', 'stop', 'backup'].map((action) => ({
       name: `${action} failed`,

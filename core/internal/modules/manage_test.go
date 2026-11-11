@@ -36,7 +36,8 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 var manageRequests = []struct{ method, path, body string }{
 	{http.MethodGet, CatalogPath, ""},
 	{http.MethodGet, JobsPath, ""},
-	{http.MethodPost, Prefix + "/imkerei/install", ""},
+	{http.MethodPost, Prefix + "/imkerei/install", installBody},
+	{http.MethodPost, Prefix + "/imkerei/update", installBody},
 	{http.MethodPost, Prefix + "/imkerei/remove", `{"purge":false}`},
 	{http.MethodPost, Prefix + "/imkerei/start", ""},
 	{http.MethodPost, Prefix + "/imkerei/stop", ""},
@@ -114,10 +115,11 @@ func TestManageWithoutSupervisor(t *testing.T) {
 
 func TestManageCatalog(t *testing.T) {
 	sup := &fakeSup{catalog: []CatalogModule{{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Version: "2026.10.0",
-		Database: "postgres", Egress: true, Ingress: true, MemoryMB: 384, CPU: 1, Permissions: []string{"core.members.read"}}}}
+		Database: "postgres", Egress: true, Ingress: true, MemoryMB: 384, CPU: 1, Permissions: []string{"core.members.read"}, Installed: true,
+		ManifestSHA256: testSHA, InstalledVersion: "2026.9.0", UpdateAvailable: true, Consent: []string{"permissions"}}}}
 	h := newTestHandler(t, Options{Supervisor: sup})
 	rec := do(t, h, "admin", http.MethodGet, CatalogPath, "")
-	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":false}]}`
+	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":true,"manifest_sha256":"` + testSHA + `","installed_version":"2026.9.0","update_available":true,"consent":["permissions"]}]}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -132,7 +134,7 @@ func TestManageInstallAndRemove(t *testing.T) {
 	a := &fakeAudit{}
 	h := newTestHandler(t, Options{Supervisor: sup, Audit: a})
 
-	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("install: %d %s", rec.Code, rec.Body)
 	}
@@ -148,7 +150,7 @@ func TestManageInstallAndRemove(t *testing.T) {
 	target := audit.Target{Type: "module", ID: "imkerei"}
 	e := a.all()
 	if len(e) != 2 || e[0].Action != ActionInstallRequested || e[0].Actor != admin || e[0].Target != target ||
-		len(e[0].Details) != 2 || e[0].Details["purge"] != "false" || e[0].Details["via"] != ViaWeb {
+		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "purge": "false", "version": "2026.10.0", "manifest_sha256": ManifestSHA256([]byte(testManifest))}) {
 		t.Fatalf("requested: %+v", e)
 	}
 	if e[1].Action != ActionJobStarted || e[1].Actor != admin || e[1].Target != target || e[1].Details["job"] != installJob ||
@@ -162,6 +164,15 @@ func TestManageInstallAndRemove(t *testing.T) {
 		code             string
 	}{
 		{"install with a body", Prefix + "/imkerei/install", `{"manifest":{}}`, http.StatusBadRequest, "invalid_request"},
+		{"install without a body", Prefix + "/imkerei/install", "", http.StatusBadRequest, "invalid_request"},
+		{"install without hash", Prefix + "/imkerei/install", `{"version":"2026.10.0"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with a tag", Prefix + "/imkerei/install", `{"version":"latest","manifest_sha256":"` + testSHA + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with a short hash", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"0123"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with an unknown field", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","image":"x"}`, http.StatusBadRequest, "invalid_request"},
+		{"update without a body", Prefix + "/imkerei/update", "", http.StatusBadRequest, "invalid_request"},
+		{"update with two objects", Prefix + "/imkerei/update", installBody + "{}", http.StatusBadRequest, "invalid_request"},
+		{"update with an unknown field", Prefix + "/imkerei/update", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","purge":true}`, http.StatusBadRequest, "invalid_request"},
+		{"update of an invalid ID", Prefix + "/core/update", installBody, http.StatusBadRequest, "invalid_module"},
 		{"invalid ID", Prefix + "/Imkerei/install", "", http.StatusBadRequest, "invalid_module"},
 		{"reserved ID", Prefix + "/core/remove", `{"purge":false}`, http.StatusBadRequest, "invalid_module"},
 		{"wrong confirmation", Prefix + "/imkerei/remove", `{"purge":true,"confirm":"imkere"}`, http.StatusBadRequest, "confirm_mismatch"},
@@ -197,7 +208,8 @@ func TestManageInstallAndRemove(t *testing.T) {
 // Without the request entry no job is started: nothing runs unrecorded.
 func TestManageAuditFailsBeforeJob(t *testing.T) {
 	for _, req := range []struct{ path, body string }{
-		{Prefix + "/imkerei/install", ""},
+		{Prefix + "/imkerei/install", installBody},
+		{Prefix + "/imkerei/update", installBody},
 		{Prefix + "/imkerei/remove", `{"purge":false}`},
 		{Prefix + "/imkerei/remove", `{"purge":true,"confirm":"imkerei"}`},
 	} {
@@ -243,13 +255,14 @@ func TestManagePassesSupervisorErrors(t *testing.T) {
 		{ErrBusy, http.StatusConflict, "busy"},
 		{ErrNotInCatalog, http.StatusNotFound, "not_in_catalog"},
 		{ErrConfirmMismatch, http.StatusBadRequest, "confirm_mismatch"},
+		{ErrCatalogDiffers, http.StatusConflict, "catalog_differs"},
 		{ErrUnreachable, http.StatusServiceUnavailable, "supervisor_unavailable"},
 		{ErrTooLarge, http.StatusServiceUnavailable, "supervisor_unavailable"},
 		{ErrInvalid, http.StatusServiceUnavailable, "supervisor_unavailable"},
 	} {
 		a := &fakeAudit{}
 		h := newTestHandler(t, Options{Supervisor: &fakeSup{startErr: tc.err}, Audit: a})
-		rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+		rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody)
 		if rec.Code != tc.status || errorCode(t, rec) != tc.code {
 			t.Errorf("%v: %d %s", tc.err, rec.Code, rec.Body)
 		}
@@ -265,7 +278,7 @@ func TestManageRecordsJobEndOnce(t *testing.T) {
 		StartedAt: fixedTime(), FinishedAt: ptr(fixedTime())}}}
 	a := &fakeAudit{}
 	h := newTestHandler(t, Options{Supervisor: sup, Audit: a})
-	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", installBody)
 	var res struct{ Job struct{ ID string } }
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -363,7 +376,7 @@ func TestManageStartOutlivesRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sup.cancel = cancel
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, Prefix+"/imkerei/install", strings.NewReader(""))
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, Prefix+"/imkerei/install", strings.NewReader(installBody))
 	req.Header.Set("X-Test", "admin")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -463,5 +476,72 @@ func TestManagePurged(t *testing.T) {
 				t.Fatalf("Purged at %v, want the time the job was taken (after %v)", got[0], taken)
 			}
 		})
+	}
+}
+
+// A body that names another manifest or version than the catalog has now
+// gives 409 catalog_differs before Prepare and before the supervisor.
+func TestManageBindsToCatalog(t *testing.T) {
+	other := `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `"}`
+	newer := `{"version":"2026.11.0","manifest_sha256":"` + ManifestSHA256([]byte(testManifest)) + `"}`
+	for _, path := range []string{Prefix + "/imkerei/install", Prefix + "/imkerei/update"} {
+		for _, body := range []string{other, newer} {
+			sup, prov, aud, h := provisionSetup(t)
+			rec := do(t, h, "admin", http.MethodPost, path, body)
+			if rec.Code != http.StatusConflict || errorCode(t, rec) != "catalog_differs" {
+				t.Fatalf("%s %s: %d %s", path, body, rec.Code, rec.Body)
+			}
+			if prov.list() != "" || len(sup.started) != 0 {
+				t.Fatalf("%s: calls %q, jobs %+v", path, prov.list(), sup.started)
+			}
+			if es := aud.all(); len(es) != 1 || !strings.HasSuffix(es[0].Action, "_requested") {
+				t.Fatalf("audit %+v", es)
+			}
+		}
+	}
+	// Not in the catalog any more.
+	sup, _, _, h := provisionSetup(t)
+	sup.manifests = map[string]string{}
+	if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/update", installBody); rec.Code != http.StatusNotFound || errorCode(t, rec) != "not_in_catalog" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// An update asks the supervisor for exactly the version and manifest of
+// the request, records who asked, and its end; the core sets up nothing.
+func TestManageUpdate(t *testing.T) {
+	sup, prov, aud, h := provisionSetup(t)
+	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/update", installBody)
+	var res struct{ Job map[string]any }
+	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &res) != nil || res.Job["action"] != ActionUpdate {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	sha := ManifestSHA256([]byte(testManifest))
+	if got := sup.started[0]; !reflect.DeepEqual(got, JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: sha}) {
+		t.Fatalf("request: %+v", got)
+	}
+	if prov.list() != "" {
+		t.Fatalf("provisioner: %s", prov.list())
+	}
+	admin := audit.Actor{Type: audit.ActorUser, ID: "a"}
+	target := audit.Target{Type: "module", ID: "imkerei"}
+	e := aud.all()
+	if len(e) != 2 || e[0].Action != ActionUpdateRequested || e[0].Actor != admin || e[0].Target != target ||
+		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "version": "2026.10.0", "manifest_sha256": sha}) {
+		t.Fatalf("requested: %+v", e)
+	}
+	if e[1].Action != ActionJobStarted || e[1].Details["action"] != ActionUpdate || e[1].Details["job"] != res.Job["id"] || e[1].Details["request"] != "1" {
+		t.Fatalf("started: %+v", e)
+	}
+	sup.finish(sup.jobs[0].ID, JobFailed, "consent_required")
+	do(t, h, "admin", http.MethodGet, JobsPath, "")
+	e = aud.all()
+	if len(e) != 3 || e[2].Action != ActionJobFinished || e[2].Actor != admin || e[2].Details["code"] != "consent_required" ||
+		e[2].Details["result"] != JobFailed || e[2].Details["action"] != ActionUpdate {
+		t.Fatalf("finished: %+v", e)
+	}
+	// A failed update leaves sign-in and address alone.
+	if prov.list() != "" {
+		t.Fatalf("provisioner: %s", prov.list())
 	}
 }

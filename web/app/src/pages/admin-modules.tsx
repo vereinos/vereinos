@@ -33,6 +33,7 @@ import {
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
@@ -250,7 +251,7 @@ export function AdminModulesPage() {
 
   const install = useCallback(
     async (m: CatalogModule) => {
-      const job = await withReauth(() => installModule(m.id));
+      const job = await withReauth(() => installModule(m.id, m.version, m.manifestSha256));
       setOutcome(null);
       setRunning({ job, name: m.name });
       setAdding(false);
@@ -258,13 +259,24 @@ export function AdminModulesPage() {
     [withReauth],
   );
 
-  // Installing again in the same version restarts the module with a new
-  // sign-in; the core sets up address and client with the job.
+  // Installing again restarts the module with a new sign-in; the core sets
+  // up address and client with the job. It installs the catalog entry the
+  // page knows; if the catalog has changed since, it is read again before
+  // the card says so (the error comes from useManageErrorText), and "Set
+  // up" waits until then, so a second click does not send the old entry.
   const setUp = useCallback(
-    async (m: ModuleInfo) => {
-      const job = await withReauth(() => installModule(m.id));
-      setOutcome(null);
-      setRunning({ job, name: m.name });
+    async (m: ModuleInfo, entry: CatalogModule) => {
+      try {
+        const job = await withReauth(() => installModule(m.id, entry.version, entry.manifestSha256));
+        setOutcome(null);
+        setRunning({ job, name: m.name });
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'catalog_differs') {
+          // Without an answer the card keeps the entry it has; the error says to try again.
+          await getCatalog().then(setCatalog, () => undefined);
+        }
+        throw err;
+      }
     },
     [withReauth],
   );
@@ -451,7 +463,7 @@ export function AdminModulesPage() {
                       supervisor={load.data.supervisor}
                       noSurface={ingress === false}
                       onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
-                      onSetUp={canManage && m.managed && !running && ingress === true ? () => setUp(m) : undefined}
+                      onSetUp={canManage && m.managed && !running && entry?.ingress === true ? () => setUp(m, entry) : undefined}
                       actions={
                         canManage && m.managed ? (
                           <ModuleActions
@@ -521,6 +533,7 @@ const DONE: Record<ModuleJob['action'], string> = {
   start: 'started',
   stop: 'stopped',
   backup: 'backedUp',
+  update: 'updated',
 };
 
 /** How a job ended, in everyday words; for a failure with icon and text. */
@@ -831,6 +844,15 @@ function SignInMissing({
   const errorText = useManageErrorText();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const errorId = useId();
+  const errorRef = useRef<HTMLDivElement>(null);
+  const canSetUp = onSetUp !== undefined;
+
+  // Reading the catalog again can take "Set up" away (the entry left it or
+  // lost its surface) before the error arrives; the error then takes the focus.
+  useEffect(() => {
+    if (error && !canSetUp) errorRef.current?.focus();
+  }, [error, canSetUp]);
 
   async function setUp() {
     if (!onSetUp || pending) return;
@@ -859,21 +881,35 @@ function SignInMissing({
             className={wrapButtonClass}
             onClick={setUp}
             aria-disabled={pending || undefined}
-            aria-describedby={titleId}
+            aria-describedby={error ? `${titleId} ${errorId}` : titleId}
             data-set-up=""
           >
-            <KeyRound aria-hidden="true" />
-            {t('modules.setUp')}
+            {pending ? (
+              <Checking />
+            ) : (
+              <>
+                <KeyRound aria-hidden="true" />
+                {t('modules.setUp')}
+              </>
+            )}
           </Button>
-          <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-set-up-error="">
-            {error}
-          </div>
         </>
       ) : noSurface ? (
         <HelpLink href={helpHref('module', 'anmeldung')}>{t('modules.signInHelp')}</HelpLink>
       ) : (
         <HelpLink href={helpHref('module', 'nach-dem-installieren')}>{t('modules.setUpHelp')}</HelpLink>
       )}
+      <div
+        ref={errorRef}
+        id={errorId}
+        tabIndex={-1}
+        aria-live="assertive"
+        aria-atomic="true"
+        className="text-body-medium text-error empty:hidden"
+        data-set-up-error=""
+      >
+        {error}
+      </div>
     </div>
   );
 }
