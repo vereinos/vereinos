@@ -45,6 +45,15 @@ describe('help page', () => {
     expect(calls(fetchMock)).toContain('GET /api/v1/hilfe/domain?lang=de');
   });
 
+  it('lets the keyboard reach code blocks, which may scroll sideways', async () => {
+    const withCode = { ...page('de'), html: `${page('de').html}<pre><code>sudo vos-core config get supervisor_socket\n</code></pre>\n` };
+    stubApi({ status: SIGNED_OUT, routes: { 'GET /api/v1/hilfe/domain?lang=de': () => jsonResponse(withCode) } });
+    const app = await renderApp({ path: helpHref('domain') });
+    await flush();
+    const pre = app.container.querySelector('article pre');
+    expect(pre?.getAttribute('tabindex')).toBe('0');
+  });
+
   it('without a section focuses the title', async () => {
     stubApi({ status: SIGNED_OUT, routes: { 'GET /api/v1/hilfe/domain?lang=de': () => jsonResponse(page('de')) } });
     const app = await renderApp({ path: helpHref('domain') });

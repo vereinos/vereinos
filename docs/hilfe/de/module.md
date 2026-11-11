@@ -11,7 +11,7 @@ systemctl status vos-supervisor
 sudo vos-core config get supervisor_socket
 ```
 
-Der erste Befehl soll „active (running)“ zeigen (sonst `sudo systemctl start vos-supervisor`), der zweite `/run/vereinos-supervisor/supervisor.sock`. Nur wenn VereinOS nicht aus dem Paket kommt, startest du den Supervisor selbst und trägst den Socket ein. `vereinos-supervisor` und `vereinos` sind die Benutzer von Supervisor und VereinOS; heißen sie bei dir anders, nimm diese Namen:
+Der erste Befehl soll „active (running)“ zeigen (sonst `sudo systemctl start vos-supervisor`), der zweite `/run/vereinos-supervisor/supervisor.sock`. Nur wenn VereinOS nicht aus dem Paket kommt, startest du den Supervisor selbst und trägst den Socket ein. `vereinos-supervisor` und `vereinos` sind die Benutzer von Supervisor und VereinOS; heißen sie bei dir anders, nimm diese Namen. Lade die Seite danach neu; steht dort „Zustand gerade nicht abrufbar“, läuft der Supervisor nicht, oder VereinOS darf den Socket nicht öffnen. Der zweite Befehl läuft, bis du ihn beendest; die letzten beiden tippst du in einem zweiten Terminal:
 
 ```
 sudo install -d -m 0750 -o vereinos-supervisor -g vereinos /run/vereinos-supervisor
@@ -20,17 +20,14 @@ sudo vos-core config set supervisor_socket /run/vereinos-supervisor/supervisor.s
 sudo systemctl restart vereinos
 ```
 
-Der zweite Befehl läuft, bis du ihn beendest; die letzten beiden tippst du in einem zweiten Terminal. Lade die Seite danach neu. Steht dort „Zustand gerade nicht abrufbar“, läuft der Supervisor nicht, oder VereinOS darf den Socket nicht öffnen.
-
 ## Was die Zustände bedeuten {#zustaende}
 
+Der Supervisor fragt höchstens alle 10 Sekunden nach. Nach einer Änderung kann es also kurz dauern, bis „Aktualisieren“ den neuen Zustand zeigt.
 - **läuft:** Das Modul arbeitet normal.
 - **startet:** Es wird gerade gestartet. Das dauert meist nur Sekunden.
 - **angehalten:** Jemand hat es angehalten, etwa mit **Anhalten**. Es braucht dann keinen Speicher.
 - **gestört:** Es stürzt immer wieder ab, seine Datenbank läuft nicht, oder seine Oberfläche hat mehrmals nicht geantwortet. Die anderen Module laufen weiter.
 - **unbekannt:** VereinOS weiß es gerade nicht, etwa weil der Supervisor nicht verbunden ist.
-
-Der Supervisor fragt höchstens alle 10 Sekunden nach. Nach einer Änderung kann es also kurz dauern, bis „Aktualisieren“ den neuen Zustand zeigt.
 
 ## Speicher und Rechenzeit {#verbrauch}
 
@@ -50,9 +47,12 @@ Steht auf der Karte „Anmeldung nicht eingerichtet“, genügt der Knopf **Einr
 
 ## Starten, anhalten und sichern {#starten-anhalten}
 
-Auf der Karte eines Moduls steht **Starten**, wenn es angehalten, gestört oder unbekannt ist, sonst **Anhalten**, dazu **Sichern**. Vor dem ersten Auftrag bestätigst du mit deinem Passkey. Fortschritt und Ergebnis zeigt die Seite oben, wie beim Installieren; du kannst sie währenddessen verlassen. **Anhalten** fragt vorher nach: Mitglieder erreichen das Modul danach nicht mehr, bis du es wieder startest. **Sichern** legt ein verschlüsseltes Backup des Moduls an, im Backup-Ordner des Servers und mit dessen Aufbewahrung (siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern)). Ein Modul mit SQLite-Datenbank hält der Supervisor dafür kurz an, je nach Datenmenge bis etwa eine Minute; darum fragt die Seite vorher. Ein Modul mit PostgreSQL läuft weiter. Ein Modul ohne eigene Daten hat keinen Knopf **Sichern**. **Alle Module sichern** sichert jedes Modul mit eigenen Daten nacheinander. Angehaltene Module mit PostgreSQL überspringt der Supervisor; ihre letzten Backups bleiben.
-
-Es läuft immer nur ein Auftrag. Solange einer läuft, sind alle Knöpfe gesperrt, und die Karte sagt, warum. Ist ein Update eines Moduls nicht abgeschlossen oder wartet es auf die Wiederherstellung seines Backups, gehen Starten und Sichern nicht; Anhalten geht weiter. Das Update beendet die Person, die den Server betreut, im Terminal des Servers; welcher Befehl dafür nötig ist, nennt `vos-supervisor start <id>`. Heißt es nach dem Sichern, der Schlüssel fehle, siehe [Schlüssel anlegen](/hilfe/backup#schluessel).
+Vor dem ersten Auftrag bestätigst du mit deinem Passkey. Fortschritt und Ergebnis zeigt die Seite oben, wie beim Installieren; du kannst sie währenddessen verlassen.
+- **Starten / Anhalten:** Auf der Karte steht **Starten**, wenn das Modul angehalten, gestört oder unbekannt ist, sonst **Anhalten**. **Anhalten** fragt vorher nach: Mitglieder erreichen das Modul danach nicht mehr, bis du es wieder startest.
+- **Sichern:** legt ein verschlüsseltes Backup des Moduls an, im Backup-Ordner des Servers und mit dessen Aufbewahrung (siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern)). Ein Modul mit SQLite-Datenbank hält der Supervisor dafür kurz an, je nach Datenmenge bis etwa eine Minute; darum fragt die Seite vorher. Ein Modul mit PostgreSQL läuft weiter. Ein Modul ohne eigene Daten hat keinen Knopf **Sichern**.
+- **Alle Module sichern:** sichert jedes Modul mit eigenen Daten nacheinander. Angehaltene Module mit PostgreSQL überspringt der Supervisor; ihre letzten Backups bleiben.
+- **Gesperrt:** Es läuft immer nur ein Auftrag. Solange einer läuft, sind alle Knöpfe gesperrt, und die Karte sagt, warum. Ist ein Update eines Moduls nicht abgeschlossen oder wartet es auf die Wiederherstellung seines Backups, gehen Starten und Sichern nicht; Anhalten geht weiter. Das Update beendet die Person, die den Server betreut, im Terminal des Servers; welcher Befehl dafür nötig ist, nennt `vos-supervisor start <id>`.
+- **Fehler:** Lässt sich ein Auftrag nicht starten, steht der Grund unter den Knöpfen der Karte, bei **Alle Module sichern** unter diesem Knopf. Scheitert er später, steht es im Ergebnis oben. Heißt es nach dem Sichern, der Schlüssel fehle, siehe [Schlüssel anlegen](/hilfe/backup#schluessel).
 
 ## Modul entfernen {#entfernen}
 

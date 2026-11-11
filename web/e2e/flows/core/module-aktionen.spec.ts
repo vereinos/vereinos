@@ -1,12 +1,12 @@
 import { expect, test } from '../../src/check.ts';
-import { texts } from '../../src/i18n.ts';
+import { startsWith, texts } from '../../src/i18n.ts';
 
 // Start, stop and back up in the module overview (/verwaltung/module).
 // The core of --core runs without vos-supervisor, so the test plays the
 // core like terminal.spec.ts: page.route answers the overview (supervisor
 // connected, a running SQLite module and one locked by an unfinished
 // update), the catalog, the jobs and the POSTs. The real CSP of the core
-// page applies throughout.
+// page applies throughout. The 409 answers are wanted (vos.expectAnswer).
 const t = texts('app');
 
 const JOB_ID = '0123456789abcdef0123456789abcdef';
@@ -58,9 +58,14 @@ const stopJob = (state: 'running' | 'succeeded') => ({
 });
 
 test('Module starten, anhalten und sichern', async ({ page, vos }) => {
+  let stopBusy = true;
   let stopped = false;
   let finished = false;
+  // Holds the answer to "Start" until the flow has seen the button wait.
+  let releaseStart: (() => void) | undefined;
   const posts: string[] = [];
+  vos.expectAnswer('/api/v1/modules/imkerei/stop', 409);
+  vos.expectAnswer('/api/v1/modules/imkerei/start', 409);
   await page.route('**/api/v1/modules', (route) =>
     route.fulfill({ json: { supervisor: 'ok', modules: [imkerei(finished ? 'stopped' : 'running'), kasse] } }),
   );
@@ -77,12 +82,14 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await page.route('**/api/v1/modules/jobs', (route) =>
     route.fulfill({ json: { jobs: stopped ? [stopJob(finished ? 'succeeded' : 'running')] : [] } }),
   );
-  await page.route('**/api/v1/modules/*/start', (route) => {
+  await page.route('**/api/v1/modules/*/start', async (route) => {
     posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+    await new Promise<void>((resolve) => (releaseStart = resolve));
     return route.fulfill({ status: 409, json: { error: 'busy' } });
   });
   await page.route('**/api/v1/modules/imkerei/stop', (route) => {
     posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+    if (stopBusy) return route.fulfill({ status: 409, json: { error: 'busy' } });
     stopped = true;
     return route.fulfill({ status: 202, json: { job: stopJob('running') } });
   });
@@ -116,10 +123,22 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await expect(stop).toBeFocused();
   expect(posts).toEqual([]);
 
+  // The supervisor is busy: the question closes, the error stands below the
+  // buttons of the card, and the focus is back on "Stop".
   await stop.click();
   await dialog.getByRole('button', { name: t('modules.stopDialog.confirm') }).click();
   await expect(dialog).toBeHidden();
-  expect(posts).toEqual(['POST /api/v1/modules/imkerei/stop']);
+  const error = imkereiCard.locator('[data-action-error]');
+  await expect(error).toHaveText(t('modules.errors.busy'));
+  await expect(stop).toBeFocused();
+  await vos.check('Fehler nach Rückfrage');
+
+  stopBusy = false;
+  await stop.click();
+  await expect(error).toBeEmpty();
+  await dialog.getByRole('button', { name: t('modules.stopDialog.confirm') }).click();
+  await expect(dialog).toBeHidden();
+  expect(posts).toEqual(['POST /api/v1/modules/imkerei/stop', 'POST /api/v1/modules/imkerei/stop']);
   const progress = page.getByRole('region', { name: t('modules.job.stop', { name: 'Imkerei' }) });
   await expect(progress).toBeVisible();
   await expect(progress).toBeFocused();
@@ -129,6 +148,32 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
 
   finished = true;
   await expect(page.getByText(t('modules.job.stopped', { name: 'Imkerei' }))).toBeVisible();
-  await expect(imkereiCard.getByRole('button', { name: t('modules.actions.start') })).toBeVisible();
+  const startImkerei = imkereiCard.locator('[data-action="start"]');
+  await expect(startImkerei).toHaveText(t('modules.actions.start'));
   await vos.check('Ergebnis');
+
+  // Between the click and the answer the button shows that it checks, and
+  // the row waits. No vos.check here: it waits for the network to be idle.
+  await startImkerei.click();
+  await expect(startImkerei).toHaveText(t('auth.security.checking'));
+  for (const b of await imkereiCard.getByRole('group').getByRole('button').all()) {
+    await expect(b).toHaveAttribute('aria-disabled', 'true');
+  }
+  await startImkerei.click({ force: true });
+  await expect.poll(() => releaseStart !== undefined).toBe(true);
+  expect(posts.filter((p) => p.endsWith('/start')), 'a waiting button sends nothing').toEqual(['POST /api/v1/modules/imkerei/start']);
+  releaseStart!();
+  await expect(error).toHaveText(t('modules.errors.busy'));
+  await expect(startImkerei).toHaveText(t('modules.actions.start'));
+  await vos.check('Wartet: Fehler unter der Karte');
+
+  // The help of a locked card leads to the section, which is a list.
+  const help = kasseCard.getByRole('link', { name: startsWith(t('modules.actions.help')) });
+  await expect(help).toHaveAttribute('href', '/hilfe/module#starten-anhalten');
+  await page.goto('/hilfe/module#starten-anhalten');
+  await expect(page.locator('h2#starten-anhalten')).toBeVisible();
+  const list = page.locator('h2#starten-anhalten + p + ul');
+  await expect(list).toBeVisible();
+  expect(await list.locator('> li').count()).toBeGreaterThanOrEqual(4);
+  await vos.check('Hilfe');
 });

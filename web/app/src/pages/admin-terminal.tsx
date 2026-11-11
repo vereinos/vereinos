@@ -74,7 +74,9 @@ export function AdminTerminalPage() {
   const [screenReader, setScreenReader] = useState(false);
   // The action the shell asked for, until it is answered or closed.
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  const [outcome, setOutcome] = useState<ConfirmOutcome | null>(null);
+  // Set when the dialog closes, shown one render later: by then the dialog
+  // has closed and the page is no longer inert, so the status is read out.
+  const [outcome, setOutcome] = useState<{ value: ConfirmOutcome; shown: boolean } | null>(null);
   const confirmID = useRef<string | null>(null);
 
   const alive = useRef(true);
@@ -100,6 +102,11 @@ export function AdminTerminalPage() {
   const setPhase = useCallback((phase: Phase, reason?: EndReason) => {
     if (alive.current) setView((v) => ({ ...v, phase, reason }));
   }, []);
+
+  // Runs after the effect of the dialog that closed it (children first).
+  useEffect(() => {
+    if (outcome && !outcome.shown) setOutcome({ ...outcome, shown: true });
+  }, [outcome]);
 
   // Into the terminal once it runs; it may mount after the socket opened.
   useEffect(() => {
@@ -131,7 +138,7 @@ export function AdminTerminalPage() {
         } else if (closed) {
           if (closed.id === confirmID.current && alive.current) {
             confirmID.current = null;
-            setOutcome(closed.state);
+            setOutcome({ value: closed.state, shown: false });
             setConfirm(null);
           }
         } else {
@@ -316,15 +323,16 @@ export function AdminTerminalPage() {
           )}
         </section>
       )}
-      <div aria-live="polite" aria-atomic="true" className="text-body-large empty:hidden" data-terminal-confirm-outcome="">
-        {outcome && t(`admin.terminal.confirm.outcome.${outcome}`)}
+      {/* Speaks only once the dialog closed; while it is open, the dialog does. */}
+      <div role="status" aria-atomic="true" className="text-body-large empty:hidden" data-terminal-confirm-outcome="">
+        {outcome?.shown && t(`admin.terminal.confirm.outcome.${outcome.value}`)}
       </div>
       <TerminalConfirmDialog
         request={confirm}
         totp={totp}
         onClosed={(o) => {
           confirmID.current = null;
-          setOutcome(o);
+          setOutcome({ value: o, shown: false });
           setConfirm(null);
         }}
         returnFocus={() => terminal.current?.focus()}

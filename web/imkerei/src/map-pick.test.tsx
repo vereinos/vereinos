@@ -3,8 +3,8 @@
 // what it draws; the browser check web/e2e/flows/imkerei/karte.spec.ts
 // clicks the real map).
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resetGeocoder } from './lib/geocoder';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { GAP_MS, resetGeocoder } from './lib/geocoder';
 import { apiary, FakeServer } from './test/fake-server';
 import { button, click, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
@@ -512,12 +512,17 @@ describe('address search online', () => {
     expect(placeCalls(s)).toEqual([]);
     expect(geocoded).not.toHaveBeenCalled();
 
+    // The second between two searches (a timer and Date.now()) passes in fake time.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     await type(q, 'Waldweg');
     await click(button(app.container, 'Adresse online suchen'));
     expect(onlineStatus(app.container)).toBe('1 Adresse gefunden.');
 
     geocoded.mockResolvedValueOnce(new Response('{"error":"Too many requests"}', { status: 429 }));
-    await act(async () => new Promise((r) => setTimeout(r, 1000)));
+    await act(() => vi.advanceTimersByTimeAsync(GAP_MS));
     await type(q, 'Feldweg');
     await click(button(app.container, 'Adresse online suchen'));
     expect(geocoded).toHaveBeenCalledTimes(2);

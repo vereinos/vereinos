@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Checking } from '@/components/checking';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import {
@@ -86,6 +87,12 @@ type Tracked = { job: ModuleJob; name: Record<string, string> };
 /** A question before a module action, with the module it is about. */
 type Asking = { kind: 'stop' | 'backup'; module: ModuleInfo } | { kind: 'backupAll' };
 
+/**
+ * The error of the last module action, below the buttons it came from: a
+ * module card, or "Back up all modules" (all). Cleared by the next click.
+ */
+type ActionError = { target: string | 'all'; text: string };
+
 /** States in which a module offers "Start"; in the others it offers "Stop". */
 const STARTABLE: readonly ModuleState[] = ['stopped', 'failing', 'unknown'];
 
@@ -115,6 +122,8 @@ export function AdminModulesPage() {
   const [running, setRunning] = useState<Tracked | null>(null);
   const [outcome, setOutcome] = useState<Tracked | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
+  const [actionError, setActionError] = useState<ActionError | null>(null);
+  const errorText = useManageErrorText();
   const progressRef = useRef<HTMLElement>(null);
   // Set when this page started the job: the focus moves to its progress.
   const focusProgress = useRef(false);
@@ -148,8 +157,19 @@ export function AdminModulesPage() {
   }, [attempt, onError]);
 
   const refresh = useCallback(() => {
+    setActionError(null);
     if (!busy) setAttempt((n) => n + 1);
   }, [busy]);
+
+  // Shows err below the buttons of target; nothing when the confirmation was cancelled.
+  const fail = useCallback(
+    (target: ActionError['target'], err: unknown) => {
+      const text = errorText(err);
+      setActionError(text ? { target, text } : null);
+      return text !== '';
+    },
+    [errorText],
+  );
 
   const supervisorOK = load.state === 'ready' && load.data.supervisor === 'ok';
   const canManage = grantsHave(grants, RIGHT_MODULES_MANAGE) && supervisorOK;
@@ -272,18 +292,25 @@ export function AdminModulesPage() {
     [track, withReauth],
   );
 
+  // A failed job closes the question; its error shows below the buttons that
+  // asked, where the dialog gives the focus back. A cancelled confirmation
+  // keeps the question open.
   const confirmAsked = useCallback(async () => {
     if (!asking) return;
     const target = asking;
-    if (target.kind === 'backupAll') {
-      track(await withReauth(backupAllModules), {});
-    } else if (target.kind === 'stop') {
-      track(await withReauth(() => stopModule(target.module.id)), target.module.name);
-    } else {
-      await backUp(target.module);
+    try {
+      if (target.kind === 'backupAll') {
+        track(await withReauth(backupAllModules), {});
+      } else if (target.kind === 'stop') {
+        track(await withReauth(() => stopModule(target.module.id)), target.module.name);
+      } else {
+        await backUp(target.module);
+      }
+    } catch (err) {
+      if (!fail(target.kind === 'backupAll' ? 'all' : target.module.id, err)) return;
     }
     setAsking(null);
-  }, [asking, backUp, track, withReauth]);
+  }, [asking, backUp, fail, track, withReauth]);
 
   const remove = useCallback(
     async (purge: boolean, confirm: string) => {
@@ -371,14 +398,32 @@ export function AdminModulesPage() {
           {canManage && (!running || anyManaged) && (
             <div className="flex flex-wrap items-center gap-2">
               {!running && (
-                <Button className={wrapButtonClass} onClick={() => setAdding(true)} data-add="">
+                <Button
+                  className={wrapButtonClass}
+                  onClick={() => {
+                    setActionError(null);
+                    setAdding(true);
+                  }}
+                  data-add=""
+                >
                   <Plus aria-hidden="true" />
                   {t('modules.add')}
                 </Button>
               )}
               {anyManaged && (
-                <BackupAllButton locked={running !== null} onClick={() => setAsking({ kind: 'backupAll' })} />
+                <BackupAllButton
+                  locked={running !== null}
+                  onClick={() => {
+                    setActionError(null);
+                    setAsking({ kind: 'backupAll' });
+                  }}
+                />
               )}
+            </div>
+          )}
+          {canManage && anyManaged && (
+            <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="all">
+              {actionError?.target === 'all' && actionError.text}
             </div>
           )}
 
@@ -414,6 +459,9 @@ export function AdminModulesPage() {
                             jobRunning={running !== null}
                             // Without the catalog "Back up" stays; the core says if it cannot.
                             canBackUp={entry?.database !== ''}
+                            error={actionError?.target === m.id ? actionError.text : ''}
+                            onClick={() => setActionError(null)}
+                            onFail={(err) => fail(m.id, err)}
                             onStart={() => start(m)}
                             onStop={() => setAsking({ kind: 'stop', module: m })}
                             onBackUp={entry?.database === 'sqlite' ? () => setAsking({ kind: 'backup', module: m }) : () => backUp(m)}
@@ -641,15 +689,22 @@ function BackupAllButton({ locked, onClick }: { locked: boolean; onClick: () => 
   );
 }
 
+type Action = 'start' | 'stop' | 'backup';
+
 /**
  * Start or stop by the state of the module, and back up. While a job runs
  * every button is locked; amid an update start and back up are, but the
  * module can still be stopped. Locked buttons stay focusable and say why.
+ * Between a click and the answer the clicked button shows that it checks
+ * and every button waits, without being dimmed.
  */
 function ModuleActions({
   module: m,
   jobRunning,
   canBackUp,
+  error,
+  onClick,
+  onFail,
   onStart,
   onStop,
   onBackUp,
@@ -658,80 +713,86 @@ function ModuleActions({
   jobRunning: boolean;
   /** false when the module has no data of its own (catalog). */
   canBackUp: boolean;
+  /** The error of the last action of this module, below the buttons. */
+  error: string;
+  /** Any click of a button that is not locked. */
+  onClick: () => void;
+  onFail: (err: unknown) => void;
   onStart: () => Promise<void>;
   onStop: () => void;
   /** Starts the backup, or asks first. */
   onBackUp: () => Promise<void> | void;
 }) {
   const { t, i18n } = useTranslation();
-  const errorText = useManageErrorText();
   const reasonId = useId();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [pending, setPending] = useState<Action | null>(null);
 
   const updateLock = m.update === '' ? null : m.update === 'restore_pending' ? 'restorePending' : 'updating';
   const reason = jobRunning ? 'job' : updateLock;
   // Start and back up wait for the update; stop waits only for a job.
-  const startLocked = jobRunning || updateLock !== null || pending;
-  const stopLocked = jobRunning || pending;
+  const startLocked = jobRunning || updateLock !== null;
+  const stopLocked = jobRunning;
   const name = moduleName(m, i18n.language);
 
-  async function run(action: () => Promise<void> | void, locked: boolean) {
-    if (locked) return;
-    setPending(true);
-    setError('');
+  async function run(kind: Action, action: () => Promise<void> | void, locked: boolean) {
+    if (locked || pending) return;
+    onClick();
+    setPending(kind);
     try {
       await action();
     } catch (err) {
-      setError(errorText(err));
+      onFail(err);
     } finally {
-      setPending(false);
+      setPending(null);
     }
   }
 
-  const describedBy = (locked: boolean) => (locked && reason ? reasonId : undefined);
-  const lockedClass = (locked: boolean) => cn(wrapButtonClass, locked && reason && 'opacity-38');
+  const props = (kind: Action, locked: boolean, action: () => Promise<void> | void) => ({
+    variant: 'outline' as const,
+    className: cn(wrapButtonClass, locked && 'opacity-38'),
+    'aria-disabled': locked || pending !== null || undefined,
+    'aria-describedby': locked && reason ? reasonId : undefined,
+    onClick: () => void run(kind, action, locked),
+    'data-action': kind,
+  });
   const startable = STARTABLE.includes(m.state);
 
   return (
     <div className="flex flex-col items-start gap-2" data-actions="">
       <div role="group" aria-label={t('modules.actions.label', { name })} className="flex flex-wrap gap-2">
         {startable ? (
-          <Button
-            variant="outline"
-            className={lockedClass(startLocked)}
-            aria-disabled={startLocked || undefined}
-            aria-describedby={describedBy(startLocked)}
-            onClick={() => void run(onStart, startLocked)}
-            data-action="start"
-          >
-            <Play aria-hidden="true" />
-            {t('modules.actions.start')}
+          <Button {...props('start', startLocked, onStart)}>
+            {pending === 'start' ? (
+              <Checking />
+            ) : (
+              <>
+                <Play aria-hidden="true" />
+                {t('modules.actions.start')}
+              </>
+            )}
           </Button>
         ) : (
-          <Button
-            variant="outline"
-            className={lockedClass(stopLocked)}
-            aria-disabled={stopLocked || undefined}
-            aria-describedby={describedBy(stopLocked)}
-            onClick={() => void run(onStop, stopLocked)}
-            data-action="stop"
-          >
-            <Square aria-hidden="true" />
-            {t('modules.actions.stop')}
+          <Button {...props('stop', stopLocked, onStop)}>
+            {pending === 'stop' ? (
+              <Checking />
+            ) : (
+              <>
+                <Square aria-hidden="true" />
+                {t('modules.actions.stop')}
+              </>
+            )}
           </Button>
         )}
         {canBackUp && (
-          <Button
-            variant="outline"
-            className={lockedClass(startLocked)}
-            aria-disabled={startLocked || undefined}
-            aria-describedby={describedBy(startLocked)}
-            onClick={() => void run(onBackUp, startLocked)}
-            data-action="backup"
-          >
-            <DatabaseBackup aria-hidden="true" />
-            {t('modules.actions.backup')}
+          <Button {...props('backup', startLocked, onBackUp)}>
+            {pending === 'backup' ? (
+              <Checking />
+            ) : (
+              <>
+                <DatabaseBackup aria-hidden="true" />
+                {t('modules.actions.backup')}
+              </>
+            )}
           </Button>
         )}
       </div>

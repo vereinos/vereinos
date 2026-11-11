@@ -20,9 +20,9 @@ export const CONFIRM_HOLD_MS = 1000;
 
 const keyOf = (req: ConfirmRequest | null) => (req ? JSON.stringify([req.id, req.action, req.module, req.all]) : null);
 
-type Problem = 'expired' | 'closed' | 'busy' | 'unavailable' | 'failed';
+type Problem = 'closed' | 'busy' | 'unavailable' | 'failed';
 
-function problemOf(e: unknown): Problem {
+function problemOf(e: unknown): Problem | 'expired' {
   if (!(e instanceof ApiError)) return 'failed';
   if (e.status === 410) return 'expired';
   if (e.status === 409) return e.code === 'busy' ? 'busy' : e.code === 'confirmation_closed' ? 'closed' : 'failed';
@@ -43,7 +43,8 @@ export function useActionText() {
  * and "Ablehnen", the focus first on "Ablehnen", Escape rejects.
  * "Bestätigen" asks for a fresh second factor if the core wants one and
  * then tries once more. onClosed tells the page why it closed; the core's
- * confirm_closed closes it too (request null).
+ * confirm_closed closes it too (request null). While it is open, only the
+ * dialog speaks: problems assertive, "working" polite.
  */
 export function TerminalConfirmDialog({
   request,
@@ -91,8 +92,9 @@ export function TerminalConfirmDialog({
     } catch (e) {
       if (!(e instanceof ReauthCancelled)) {
         const kind = problemOf(e);
-        setProblem({ id: req.id, kind });
+        // It closes on expired: the page says so, the dialog does not.
         if (kind === 'expired') onClosed('expired');
+        else setProblem({ id: req.id, kind });
       }
     } finally {
       inFlight.current = false;

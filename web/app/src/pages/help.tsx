@@ -26,6 +26,7 @@ const articleClass = [
   '[&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mt-1 [&_li]:marker:text-on-surface-variant',
   '[&_strong]:font-semibold [&_em]:italic',
   '[&_code]:font-mono [&_code]:text-body-medium [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-small [&_pre]:bg-surface-container-low [&_pre]:px-3 [&_pre]:py-2',
+  '[&_pre]:focus-visible:outline-3 [&_pre]:focus-visible:outline-solid [&_pre]:focus-visible:outline-ring',
   '[&_a]:rounded-small [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4',
   '[&_a]:focus-visible:outline-3 [&_a]:focus-visible:outline-solid [&_a]:focus-visible:outline-offset-2 [&_a]:focus-visible:outline-ring',
 ].join(' ');
@@ -75,6 +76,12 @@ export function HelpPage() {
   useEffect(() => {
     document.title = `${title} – ${t('app.name')}`;
   }, [title, t]);
+
+  // A code block may scroll sideways (at 360 px most do): keyboard users
+  // scroll it once it has the focus.
+  useEffect(() => {
+    for (const pre of body.current?.querySelectorAll('pre') ?? []) pre.tabIndex = 0;
+  }, [load]);
 
   // Focus on the section of the link, else on the title, once the content is there.
   useEffect(() => {

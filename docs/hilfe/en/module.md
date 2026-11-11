@@ -11,7 +11,7 @@ systemctl status vos-supervisor
 sudo vos-core config get supervisor_socket
 ```
 
-The first command should show “active (running)” (otherwise `sudo systemctl start vos-supervisor`), the second `/run/vereinos-supervisor/supervisor.sock`. Only if VereinOS does not come from the package, you start the supervisor yourself and register the socket. `vereinos-supervisor` and `vereinos` are the users of the supervisor and of VereinOS; if they have other names on your server, use those:
+The first command should show “active (running)” (otherwise `sudo systemctl start vos-supervisor`), the second `/run/vereinos-supervisor/supervisor.sock`. Only if VereinOS does not come from the package, you start the supervisor yourself and register the socket. `vereinos-supervisor` and `vereinos` are the users of the supervisor and of VereinOS; if they have other names on your server, use those. Reload the page afterwards; if it says “State not available right now”, the supervisor is not running, or VereinOS may not open the socket. The second command runs until you end it; type the last two in a second terminal:
 
 ```
 sudo install -d -m 0750 -o vereinos-supervisor -g vereinos /run/vereinos-supervisor
@@ -20,17 +20,14 @@ sudo vos-core config set supervisor_socket /run/vereinos-supervisor/supervisor.s
 sudo systemctl restart vereinos
 ```
 
-The second command runs until you end it; type the last two in a second terminal. Then reload the page. If it says “State not available right now”, the supervisor is not running, or VereinOS may not open the socket.
-
 ## What the states mean {#zustaende}
 
+The supervisor checks at most every 10 seconds. After a change it can take a moment until “Refresh” shows the new state.
 - **running:** The module works normally.
 - **starting:** It is being started. That usually takes only seconds.
 - **stopped:** Someone stopped it, for example with **Stop**. It then uses no memory.
 - **disturbed:** It keeps crashing, its database is not running, or its surface did not answer several times. The other modules keep running.
 - **unknown:** VereinOS does not know right now, for example because the supervisor is not connected.
-
-The supervisor checks at most every 10 seconds. After a change it can take a moment until “Refresh” shows the new state.
 
 ## Memory and computing time {#verbrauch}
 
@@ -50,9 +47,12 @@ If the card says “Sign-in not set up”, the button **Set up** is enough, see 
 
 ## Start, stop and back up {#starten-anhalten}
 
-The card of a module shows **Start** when it is stopped, disturbed or unknown, otherwise **Stop**, and **Back up**. Before the first task you confirm with your passkey. The page shows progress and result at the top, as when installing; you may leave it meanwhile. **Stop** asks first: members cannot reach the module afterwards until you start it again. **Back up** creates an encrypted backup of the module, in the backup folder of the server and with its retention (see [Back up now](/hilfe/backup#jetzt-sichern)). The supervisor stops a module with an SQLite database for a short time for that, up to about a minute depending on the amount of data; that is why the page asks first. A module with PostgreSQL keeps running. A module without data of its own has no **Back up** button. **Back up all modules** backs up every module with data of its own, one after the other. The supervisor skips stopped modules with PostgreSQL; their last backups stay.
-
-Only one task runs at a time. While one runs, all buttons are locked, and the card says why. If an update of a module is unfinished or waits for its backup to be restored, start and back up do not work; stop still does. The person who runs the server finishes the update in the terminal of the server; `vos-supervisor start <id>` names the command needed for that. If it says after a backup that the key is missing, see [Create the key](/hilfe/backup#schluessel).
+Before the first task you confirm with your passkey. The page shows progress and result at the top, as when installing; you may leave it meanwhile.
+- **Start / Stop:** The card shows **Start** when the module is stopped, disturbed or unknown, otherwise **Stop**. **Stop** asks first: members cannot reach the module afterwards until you start it again.
+- **Back up:** creates an encrypted backup of the module, in the backup folder of the server and with its retention (see [Back up now](/hilfe/backup#jetzt-sichern)). The supervisor stops a module with an SQLite database for a short time for that, up to about a minute depending on the amount of data; that is why the page asks first. A module with PostgreSQL keeps running. A module without data of its own has no **Back up** button.
+- **Back up all modules:** backs up every module with data of its own, one after the other. The supervisor skips stopped modules with PostgreSQL; their last backups stay.
+- **Locked:** Only one task runs at a time. While one runs, all buttons are locked, and the card says why. If an update of a module is unfinished or waits for its backup to be restored, start and back up do not work; stop still does. The person who runs the server finishes the update in the terminal of the server; `vos-supervisor start <id>` names the command needed for that.
+- **Errors:** If a task cannot start, the reason shows below the buttons of the card, for **Back up all modules** below that button. If it fails later, the result at the top says so. If it says after a backup that the key is missing, see [Create the key](/hilfe/backup#schluessel).
 
 ## Remove a module {#entfernen}
 

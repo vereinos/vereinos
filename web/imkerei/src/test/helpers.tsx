@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, type NavigateFunction, useLocation, useNavigate } from 'react-router';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { createQueryClient } from '@/api/hooks';
 import { App } from '@/app';
 import { createI18n, type Language } from '@/i18n';
@@ -103,11 +103,18 @@ function splitPath(path: string): { pathname: string; search: string } {
   return at < 0 ? { pathname: path, search: '' } : { pathname: path.slice(0, at), search: path.slice(at) };
 }
 
-/** Lets pending promises and renders settle. */
+const realSetTimeout = globalThis.setTimeout;
+
+/**
+ * Lets pending promises and renders settle. Under a fake setTimeout a real
+ * setTimeout(0) would never fire, so it runs the due fake timers instead
+ * (many tests fake only Date; for them it waits as before).
+ */
 export async function flush() {
   for (let i = 0; i < 6; i++) {
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (vi.isFakeTimers() && globalThis.setTimeout !== realSetTimeout) await vi.advanceTimersByTimeAsync(0);
+      else await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
 }

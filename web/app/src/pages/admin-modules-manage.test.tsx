@@ -81,7 +81,7 @@ const openDialog = () => [...document.querySelectorAll('dialog')].filter((d) => 
 const button = (root: ParentNode, text: string) =>
   [...root.querySelectorAll('button')].find((b) => norm(b.textContent) === text);
 
-type Answer = (init?: RequestInit) => Response;
+type Answer = (init?: RequestInit) => Response | Promise<Response>;
 
 /** Routes with a sequence of answers each; the last one repeats. */
 function setup(routes: Record<string, Answer[]>, rights?: unknown) {
@@ -742,16 +742,90 @@ describe('starting, stopping and backing up', () => {
     expect(action('kasse', 'start')?.hasAttribute('aria-disabled')).toBe(false);
   });
 
-  it('shows a busy supervisor in the question and keeps it open', async () => {
-    setup(routes({ 'POST /api/v1/modules/imkerei/stop': [() => jsonResponse({ error: 'busy' }, 409)] }));
+  it.each([
+    ['start', 'kasse', 'POST /api/v1/modules/kasse/start', 'Starten'],
+    ['backup', 'kasse', 'POST /api/v1/modules/backups', 'Sichern'],
+  ])('shows that "%s" checks while the answer is open, and sends one click only', async (name, id, route, label) => {
+    let answer: (r: Response) => void = () => {};
+    const mock = setup(routes({ [route]: [() => new Promise<Response>((resolve) => (answer = resolve))] }));
     await open();
-    await click(action('imkerei', 'stop'));
+    const clicked = action(id, name)!;
+    await click(clicked);
+    expect(norm(clicked.textContent)).toBe('Wird geprüft …');
+    const row = [...card(id)!.querySelectorAll('[data-actions] [role="group"] button')];
+    expect(row.length).toBeGreaterThan(1);
+    for (const b of row) {
+      expect(b.getAttribute('aria-disabled')).toBe('true');
+      expect(b.classList.contains('opacity-38')).toBe(false);
+    }
+    for (const b of row) await click(b);
+    expect(posts(mock)).toEqual([route]);
+    await act(async () => answer(jsonResponse({ error: 'busy' }, 409)));
+    await flush();
+    expect(norm(action(id, name)?.textContent)).toBe(label);
+    expect(action(id, name)?.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('closes the question when the job fails and shows the error below the buttons that asked', async () => {
+    setup(routes({ 'POST /api/v1/modules/backups': [() => jsonResponse({ error: 'busy' }, 409)] }));
+    await open();
+    const backup = action('imkerei', 'backup')!;
+    backup.focus();
+    await click(backup);
+    await flush();
+    const dialog = openDialog()!;
+    expect(dialog.querySelector('[data-question="backup"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-action-error]')).toBeNull();
+    await click(dialog.querySelector('[data-action-submit]'));
+    await flush();
+    expect(openDialog()).toBeUndefined();
+    const error = card('imkerei')!.querySelector('[data-actions] [data-action-error]')!;
+    expect(error.textContent).toBe('Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.');
+    expect(error.getAttribute('aria-live')).toBe('assertive');
+    expect(document.activeElement).toBe(backup);
+    expect(card('kasse')!.querySelector('[data-action-error]')?.textContent).toBe('');
+    expect(main().querySelector('[data-action-error="all"]')?.textContent).toBe('');
+  });
+
+  it('shows the error of "Back up all modules" below it, and clears it with the next click', async () => {
+    setup(routes({ 'POST /api/v1/modules/backups': [() => jsonResponse({ error: 'supervisor_unavailable' }, 503)] }));
+    await open();
+    const all = main().querySelector<HTMLElement>('[data-backup-all]')!;
+    all.focus();
+    await click(all);
     await flush();
     await click(openDialog()!.querySelector('[data-action-submit]'));
     await flush();
-    expect(openDialog()?.querySelector('[data-action-error]')?.textContent).toBe(
-      'Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.',
-    );
+    expect(openDialog()).toBeUndefined();
+    const error = main().querySelector('[data-action-error="all"]')!;
+    expect(error.textContent).toBe('Der Supervisor antwortet gerade nicht. Versuche es gleich noch einmal.');
+    expect(error.getAttribute('aria-live')).toBe('assertive');
+    expect(document.activeElement).toBe(all);
+    for (const c of main().querySelectorAll('article [data-action-error]')) expect(c.textContent).toBe('');
+    // Any new click clears it, here "Stop" of a module.
+    await click(action('imkerei', 'stop'));
+    await flush();
+    expect(error.textContent).toBe('');
+  });
+
+  it('keeps the question open without an error when the confirmation is cancelled', async () => {
+    stubWebAuthn();
+    const mock = setup(routes({ 'POST /api/v1/modules/imkerei/stop': [() => jsonResponse({ error: 'reauth_required' }, 403)] }));
+    await open();
+    await click(action('imkerei', 'stop'));
+    await flush();
+    const question = openDialog()!;
+    await click(question.querySelector('[data-action-submit]'));
+    await flush();
+    const reauth = openDialog()!;
+    expect(reauth).not.toBe(question);
+    await click(button(reauth, 'Abbrechen')!);
+    await flush();
+    expect(openDialog()).toBe(question);
+    expect(question.querySelector('[data-question="stop"]')).not.toBeNull();
+    expect(norm(question.querySelector('[data-action-submit]')?.textContent)).toBe('Anhalten');
+    for (const e of document.querySelectorAll('[data-action-error]')) expect(e.textContent).toBe('');
+    expect(posts(mock)).toEqual(['POST /api/v1/modules/imkerei/stop']);
   });
 
   it('explains a backup without key and links to the help', async () => {

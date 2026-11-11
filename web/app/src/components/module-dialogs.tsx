@@ -338,7 +338,8 @@ export type ModuleQuestion = { kind: 'stop' | 'backup'; name: string } | { kind:
 /**
  * Asks before stopping a module, backing up one that pauses for it
  * (SQLite) or backing up all modules: says what members notice. onConfirm
- * starts the job; the page then shows its progress.
+ * starts the job and does not throw: the page shows its progress, or closes
+ * the dialog and shows the error below the button that asked.
  */
 export function ModuleActionDialog({
   question: q,
@@ -350,26 +351,18 @@ export function ModuleActionDialog({
   onConfirm: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const errorText = useManageErrorText();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const inFlight = useRef(false);
 
   const kind = q?.kind ?? '';
   const name = q && q.kind !== 'backupAll' ? q.name : '';
-  useEffect(() => {
-    setError('');
-  }, [kind, name]);
 
   async function submit() {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    setError('');
     try {
       await onConfirm();
-    } catch (err) {
-      setError(errorText(err));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -382,9 +375,6 @@ export function ModuleActionDialog({
       <p className="text-body-medium" data-question={kind}>
         {t(`${key}.text`, { name })}
       </p>
-      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="">
-        {error}
-      </div>
       <HelpLink href={helpHref('module', 'starten-anhalten')}>{t('modules.actions.help')}</HelpLink>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
