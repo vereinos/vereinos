@@ -592,6 +592,27 @@ describe('removing a module', () => {
     expect(main().querySelector('[data-job="running"]')).not.toBeNull();
   });
 
+  it('keeps the error of "Set up" and moves the focus to it when the entry left the catalog meanwhile', async () => {
+    const gone = { modules: [CATALOG_BODY.modules[1]] };
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => jsonResponse(gone)],
+      'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'catalog_differs' }, 409)],
+    });
+    await open();
+    const setUp = card('kasse')!.querySelector<HTMLButtonElement>('[data-set-up]')!;
+    setUp.focus();
+    await click(setUp);
+    await flush();
+    expect(card('kasse')!.querySelector('[data-set-up]')).toBeNull();
+    const error = card('kasse')!.querySelector<HTMLElement>('[data-set-up-error]')!;
+    expect(error.textContent).toBe(
+      'Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.',
+    );
+    expect(document.activeElement).toBe(error);
+  });
+
   it('closes the menu with Escape and gives the focus back', async () => {
     setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })], [JOBS]: [() => jsonResponse({ jobs: [] })] });
     await open();

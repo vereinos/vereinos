@@ -845,6 +845,14 @@ function SignInMissing({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const errorId = useId();
+  const errorRef = useRef<HTMLDivElement>(null);
+  const canSetUp = onSetUp !== undefined;
+
+  // Reading the catalog again can take "Set up" away (the entry left it or
+  // lost its surface) before the error arrives; the error then takes the focus.
+  useEffect(() => {
+    if (error && !canSetUp) errorRef.current?.focus();
+  }, [error, canSetUp]);
 
   async function setUp() {
     if (!onSetUp || pending) return;
@@ -885,21 +893,23 @@ function SignInMissing({
               </>
             )}
           </Button>
-          <div
-            id={errorId}
-            aria-live="assertive"
-            aria-atomic="true"
-            className="text-body-medium text-error empty:hidden"
-            data-set-up-error=""
-          >
-            {error}
-          </div>
         </>
       ) : noSurface ? (
         <HelpLink href={helpHref('module', 'anmeldung')}>{t('modules.signInHelp')}</HelpLink>
       ) : (
         <HelpLink href={helpHref('module', 'nach-dem-installieren')}>{t('modules.setUpHelp')}</HelpLink>
       )}
+      <div
+        ref={errorRef}
+        id={errorId}
+        tabIndex={-1}
+        aria-live="assertive"
+        aria-atomic="true"
+        className="text-body-medium text-error empty:hidden"
+        data-set-up-error=""
+      >
+        {error}
+      </div>
     </div>
   );
 }
