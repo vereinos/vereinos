@@ -179,6 +179,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] e617b7aP 29b – e617b7a – Zugang und Nutzerdaten (Modul-Werkzeuge über provides.tools und vos-mcp-tool.v1, personal-Werkzeuge an KI-Anbieter, neue Werkzeuge ohne neue Zustimmung), jsonschema-go direkt
 - [ ] a7e5d06P 29b-ii – a7e5d06 – Nutzerdaten (Imkerei-Stände/Völker an KI-Anwendungen, /vos/records-Empfänger)
 - [ ] Modul-Knöpfe – 68db703 – Deployment (Supervisor-Status mit Feld update, Code no_recipients), Zugang (Browser-Weg start/stop/backups)
+- [ ] 1f83e21P 29c – 1f83e21 – Nutzerdaten (my_events: Termintitel/Ort an KI-Anwendungen, personal; Verzeichnis calendar_events)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -380,7 +381,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29) (job mcp-gateway-b5e0)
 - [x] MCP-Gateway Teil 29b (#29): Werkzeuge der Module über provides.tools im Manifest (Aufruf über modcall mit paarweisem Subject, Recht je Werkzeug, Prüfprotokoll ohne Inhalte); 29c weitere Kern-Werkzeuge; aus mcp-gateway-b5e0: Flut von vielen Adressen kann 401-Erkennung neuer Clients und Code-Tausch verzögern; DB-Fehler in verifyToken zählt in den Eimer ohne Token (job mcp-modul-werkzeuge-d4b3)
 - [x] MCP-Gateway Teil 29b-ii (#29): erste Imkerei-Werkzeuge (z. B. eigene Völker zählen/auflisten; Notizen = personal); 29c weitere Kern-Werkzeuge; Ratenbegrenzungs-Folgen aus mcp-gateway-b5e0 (job mcp-imkerei-7fb4)
-- [~] MCP: Später aus mcp-imkerei-7fb4 – hive_summary (letzte Durchsicht/Bewertung je Volk) als drittes Imkerei-Werkzeug; 29c weitere Kern-Werkzeuge (job mcp-kern-werkzeuge-dcc5)
+- [x] MCP: Später aus mcp-imkerei-7fb4 – hive_summary (letzte Durchsicht/Bewertung je Volk) als drittes Imkerei-Werkzeug; 29c weitere Kern-Werkzeuge (job mcp-kern-werkzeuge-dcc5)
+- [ ] MCP: Später aus mcp-kern-werkzeuge-dcc5 – Imkerei hive_summary; Termin-Text als eigenes personal-Werkzeug; Zeitzone des Vereins statt Europe/Berlin; Titel ungelesener Benachrichtigungen
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)
 
 ## Modul Imkerei (aus Stockkarte)
