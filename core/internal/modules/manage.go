@@ -225,6 +225,9 @@ func (h *Handler) jobs(w http.ResponseWriter, r *http.Request, _ access.Principa
 		}
 		out = append(out, toJobJSON(j))
 	}
+	// After recordEnd: an update that ended, or one whose end the core
+	// missed (a restart), gives its module the rights agreed to now.
+	h.settleUpdates(r.Context(), jobs)
 	writeJSON(w, http.StatusOK, struct {
 		Jobs []jobJSON `json:"jobs"`
 	}{out})
@@ -316,7 +319,10 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, p access.Princi
 }
 
 // boundJob starts an install or update of module {id} with the body
-// {"version","manifest_sha256"}: the catalog entry the page showed.
+// {"version","manifest_sha256"}: the catalog entry the page showed. An
+// update may add "consent": what the administration agreed it changes
+// (ConsentKinds, each once); consent to another database is refused with
+// 409 update_unsupported, since no update can change it.
 func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Principal, action string) {
 	id := r.PathValue("id")
 	if !manifest.ValidID(id) {
@@ -328,12 +334,14 @@ func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Prin
 		return
 	}
 	var in struct {
-		Version        string `json:"version"`
-		ManifestSHA256 string `json:"manifest_sha256"`
+		Version        string    `json:"version"`
+		ManifestSHA256 string    `json:"manifest_sha256"`
+		Consent        *[]string `json:"consent"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil || !versionRe.MatchString(in.Version) || !manifestHashRe.MatchString(in.ManifestSHA256) {
+	if err := dec.Decode(&in); err != nil || !versionRe.MatchString(in.Version) || !manifestHashRe.MatchString(in.ManifestSHA256) ||
+		(in.Consent != nil && action != ActionUpdate) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
@@ -341,7 +349,38 @@ func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Prin
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	h.start(w, r, p, JobRequest{Action: action, Module: id, Version: in.Version, ManifestSHA256: in.ManifestSHA256})
+	var consent []string
+	if in.Consent != nil {
+		consent = *in.Consent
+	}
+	if status, code := checkConsent(consent); code != "" {
+		writeError(w, status, code)
+		return
+	}
+	h.start(w, r, p, JobRequest{Action: action, Module: id, Version: in.Version, ManifestSHA256: in.ManifestSHA256, Consent: consent})
+}
+
+// checkConsent checks the consent of an update request: ConsentKinds,
+// each once. "database" is no mistake of the page but an update the
+// supervisor cannot run (update_unsupported).
+func checkConsent(consent []string) (int, string) {
+	seen := map[string]bool{}
+	unsupported := false
+	for _, c := range consent {
+		switch {
+		case seen[c]:
+			return http.StatusBadRequest, "invalid_request"
+		case c == "database":
+			unsupported = true
+		case !slices.Contains(ConsentKinds, c):
+			return http.StatusBadRequest, "invalid_request"
+		}
+		seen[c] = true
+	}
+	if unsupported {
+		return http.StatusConflict, "update_unsupported"
+	}
+	return 0, ""
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -464,6 +503,7 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		details["all"] = strconv.FormatBool(in.All)
 	case ActionUpdate:
 		details["version"], details["manifest_sha256"] = in.Version, in.ManifestSHA256
+		details["consent"] = consentChanges(in.Consent)
 	}
 	if rq.via == ViaTerminal {
 		details["terminal"] = rq.terminal
@@ -477,17 +517,26 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	var m *manifest.Manifest
 	if in.Action == ActionInstall || in.Action == ActionUpdate {
 		// The manifest the page showed, and no other: what Prepare and
-		// Register set up follows its rights.
-		var sha string
-		if m, sha, err = sup.CatalogManifest(ctx, in.Module); errors.Is(err, ErrNotInCatalog) {
+		// Register set up, and an update applies once it succeeded,
+		// follows its rights.
+		var raw []byte
+		if m, raw, err = sup.CatalogManifest(ctx, in.Module); errors.Is(err, ErrNotInCatalog) {
 			return startedJob{}, http.StatusNotFound, "not_in_catalog"
 		} else if err != nil {
 			return h.unavailableJob(ctx, "reading the manifest of the module", err)
 		}
-		if m.Version != in.Version || sha != in.ManifestSHA256 {
+		if m.Version != in.Version || ManifestSHA256(raw) != in.ManifestSHA256 {
 			h.log.WarnContext(ctx, "modules api: the catalog differs from the request; the job was not started", "module", in.Module,
 				"action", in.Action, "version", in.Version, "manifest_sha256", in.ManifestSHA256)
 			return startedJob{}, http.StatusConflict, "catalog_differs"
+		}
+		if in.Action == ActionUpdate {
+			// Held until the job ID is stored: no settling in between.
+			h.updates.Lock()
+			defer h.updates.Unlock()
+			if status, code := h.reserveUpdate(ctx, rq, in, raw); code != "" {
+				return startedJob{}, status, code
+			}
 		}
 	}
 	if in.Action == ActionInstall && prov != nil {
@@ -504,6 +553,14 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	j, err := sup.StartJob(dctx, in)
 	if err != nil && in.SignIn != nil {
 		h.abort(ctx, in.Module)
+	}
+	if in.Action == ActionUpdate {
+		if err != nil {
+			h.dropUpdate(dctx, in.Module)
+		} else if err := h.setUpdateJob(dctx, in.Module, j.ID); err != nil {
+			// The row stays; the version of the module settles it.
+			h.log.ErrorContext(dctx, "modules api: storing the job of an update failed", "job", j.ID, "module", in.Module, "err", err)
+		}
 	}
 	switch {
 	case errors.Is(err, ErrBusy):

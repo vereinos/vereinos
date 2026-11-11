@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
 // Prefix is where the API is mounted.
@@ -40,9 +42,9 @@ type Supervisor interface {
 	Modules(ctx context.Context) ([]Status, error)
 	Catalog(ctx context.Context) ([]CatalogModule, error)
 	// CatalogManifest returns the manifest of module id in the catalog,
-	// checked, and ManifestSHA256 of its bytes; ErrNotInCatalog if it
-	// has none.
-	CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, string, error)
+	// checked, and its bytes (ManifestSHA256 is over them);
+	// ErrNotInCatalog if it has none.
+	CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, []byte, error)
 	StartJob(ctx context.Context, in JobRequest) (Job, error)
 	Jobs(ctx context.Context) ([]Job, error)
 	// Backups returns the module backups, checked.
@@ -68,6 +70,11 @@ type Provisioner interface {
 	// details, and reloads the modules of the core. A module without
 	// client is no error.
 	Unregister(ctx context.Context, by audit.Actor, id string, details map[string]string) error
+	// UpdateManifest replaces the stored manifest of the client of m.ID
+	// with m after a succeeded update, recorded as by, and reloads the
+	// modules of the core; secret and redirect URIs stay. A module
+	// without client is no error.
+	UpdateManifest(ctx context.Context, by audit.Actor, m *manifest.Manifest) error
 }
 
 // Auditor records an entry in the audit log; *audit.Log is one.
@@ -110,6 +117,11 @@ type Options struct {
 	// and backup asked for in a web terminal; nil means none can be asked
 	// for there.
 	Confirmations Confirmations
+	// Store keeps the updates the core started until they are settled
+	// (updates.go); required.
+	Store *store.Store
+	// Now nil means time.Now; tests set a fake clock.
+	Now func() time.Time
 	// Logger nil means slog.Default().
 	Logger *slog.Logger
 }
@@ -121,6 +133,9 @@ type Handler struct {
 	log     *slog.Logger
 	mux     *http.ServeMux
 	pending pendingJobs
+	// updates serializes the settling of updates with the start of one,
+	// so a row is never settled between its insert and its job ID.
+	updates sync.Mutex
 }
 
 // NewHandler serves GET Prefix and GET BackupsPath for access.SystemRead
@@ -135,6 +150,12 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	}
 	if opts.Audit == nil {
 		return nil, errors.New("modules: handler needs the audit log")
+	}
+	if opts.Store == nil {
+		return nil, errors.New("modules: handler needs the store")
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
 	}
 	if opts.URLs == nil {
 		opts.URLs = func() map[string]string { return nil }

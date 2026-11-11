@@ -151,13 +151,24 @@ func TestClientStartJob(t *testing.T) {
 	if j, err := c.StartJob(context.Background(), JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.11.0", ManifestSHA256: testSHA}); err != nil || j.Action != ActionUpdate {
 		t.Fatalf("update: %+v %v", j, err)
 	}
+	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.11.0", ManifestSHA256: testSHA,
+		Consent: []string{"permissions", "egress"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionInstall, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: testSHA,
+		Consent: []string{"permissions"}}); err != nil {
+		t.Fatal(err)
+	}
 	// install never sends purge or confirm; confirm only goes with purge;
-	// version and hash only go with install and update.
+	// version and hash only go with install and update, consent only with
+	// update.
 	want := []string{
 		`{"action":"install","manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.10.0"}`,
 		`{"action":"remove","confirm":"imkerei","module":"imkerei","purge":true}`,
 		`{"action":"remove","module":"imkerei","purge":false}`,
 		`{"action":"update","manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.11.0"}`,
+		`{"action":"update","consent":["permissions","egress"],"manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.11.0"}`,
+		`{"action":"install","manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.10.0"}`,
 	}
 	for i, w := range want {
 		b, _ := json.Marshal(got[i])

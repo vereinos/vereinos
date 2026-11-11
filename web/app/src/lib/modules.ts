@@ -182,6 +182,7 @@ export const JOB_CODES = [
   'failed',
   'catalog_differs',
   'consent_required',
+  'update_unsupported',
 ] as const;
 export type JobCode = (typeof JOB_CODES)[number];
 

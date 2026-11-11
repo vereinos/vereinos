@@ -527,7 +527,7 @@ func TestManageUpdate(t *testing.T) {
 	target := audit.Target{Type: "module", ID: "imkerei"}
 	e := aud.all()
 	if len(e) != 2 || e[0].Action != ActionUpdateRequested || e[0].Actor != admin || e[0].Target != target ||
-		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "version": "2026.10.0", "manifest_sha256": sha}) {
+		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "version": "2026.10.0", "manifest_sha256": sha, "consent": ""}) {
 		t.Fatalf("requested: %+v", e)
 	}
 	if e[1].Action != ActionJobStarted || e[1].Details["action"] != ActionUpdate || e[1].Details["job"] != res.Job["id"] || e[1].Details["request"] != "1" {

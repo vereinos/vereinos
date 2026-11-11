@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -133,6 +134,10 @@ type updateOptions struct {
 	// a catalog that offers another one by now refuses the update. So
 	// does manifestSHA256, if set, for another manifest (manifestSHA256).
 	version, manifestSHA256 string
+	// consent is what the administration agreed the update may change
+	// (consentKinds), only from the core over the socket; it must be
+	// exactly what the update changes.
+	consent []string
 }
 
 // update brings an installed module to the version of the catalog: an
@@ -225,13 +230,8 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	sameVersion := func(digest string) error {
 		return usagef("module %s %s is installed with image %s, but the catalog has the same version with image %s; an update needs a new version", id, st.Version, st.Digest, digest)
 	}
-	switch {
-	case c > 0:
+	if c > 0 {
 		return usagef("module %s %s is installed; the catalog has the older version %s, and update never goes back to an older version", id, st.Version, nm.Version)
-	case c == 0 && entry.pin != nil && entry.pin.Digest == st.Digest:
-		return upToDate()
-	case c == 0 && entry.pin != nil:
-		return sameVersion(entry.pin.Digest)
 	}
 	oldRaw, err := os.ReadFile(manifestPath(dir, id))
 	if err != nil {
@@ -241,8 +241,16 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	if err != nil {
 		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
 	}
-	if changed := consentChanges(old, nm); len(changed) > 0 {
-		return withCode(CodeConsentRequired, usagef("module %s %s changes %s compared to %s. Such an update needs the approval of the administration in the web interface, which is not available yet; until then version %s stays as it is (an update may change only name and resources)", id, nm.Version, strings.Join(changed, ", "), st.Version, st.Version))
+	// Before "up to date": the core applies the manifest of a succeeded
+	// job, so even the same version must not bring rights nobody agreed to.
+	if err := checkChanges(old, nm, st.Version, o.consent); err != nil {
+		return err
+	}
+	switch {
+	case c == 0 && entry.pin != nil && entry.pin.Digest == st.Digest:
+		return upToDate()
+	case c == 0 && entry.pin != nil:
+		return sameVersion(entry.pin.Digest)
 	}
 	kind := old.Database
 	var t backupTarget
@@ -334,6 +342,46 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	return nil
 }
 
+// checkChanges refuses an update from old (version from) to nm that
+// changes what no update can (unsupportedChanges, CodeUpdateUnsupported),
+// or whose consentChanges are not exactly consent (CodeConsentRequired):
+// consent to something that does not change is refused as well.
+func checkChanges(old, nm *manifest.Manifest, from string, consent []string) error {
+	if bad := unsupportedChanges(old, nm); len(bad) > 0 {
+		return withCode(CodeUpdateUnsupported, usagef("module %s %s changes %s compared to %s, which no update can do; version %s stays as it is", nm.ID, nm.Version, strings.Join(bad, ", "), from, from))
+	}
+	changed := consentChanges(old, nm)
+	if slices.Equal(slices.Sorted(slices.Values(changed)), slices.Sorted(slices.Values(consent))) {
+		return nil
+	}
+	if len(consent) == 0 {
+		return withCode(CodeConsentRequired, usagef("module %s %s changes %s compared to %s. Such an update needs the consent of the administration, which only the core asks for; until then version %s stays as it is (vos-supervisor update may change only name and resources)", nm.ID, nm.Version, strings.Join(changed, ", "), from, from))
+	}
+	return withCode(CodeConsentRequired, usagef("module %s %s changes %s compared to %s, but the administration agreed to %s; version %s stays as it is", nm.ID, nm.Version, orNothing(changed), from, orNothing(consent), from))
+}
+
+func orNothing(s []string) string {
+	if len(s) == 0 {
+		return "nothing"
+	}
+	return strings.Join(s, ", ")
+}
+
+// unsupportedChanges lists what nm changes compared to old that an update
+// cannot do even with consent: another database would need a migration
+// of the data, a surface that comes or goes a new client (Prepare) or its
+// removal.
+func unsupportedChanges(old, nm *manifest.Manifest) []string {
+	var out []string
+	if old.Database != nm.Database {
+		out = append(out, "database")
+	}
+	if (old.Ingress == nil) != (nm.Ingress == nil) {
+		out = append(out, "ingress")
+	}
+	return out
+}
+
 // consentChanges lists what the new manifest nm changes compared to old
 // beyond version, name and resources: such a change needs the consent of
 // the administration in the core, which update cannot ask for.
@@ -373,8 +421,10 @@ func sameProvides(a, b manifest.Provides) bool {
 }
 
 // updatedCompose returns the Compose file raw of the installed version
-// with the image, limits and version of nm. Everything else stays: the
-// database, relay and sign-in of a module do not change with an update.
+// with the image, limits and version of nm, the internet access of its
+// network (egress) and the port of the module its relay forwards to
+// (ingress.port). Everything else stays: the database, the relay itself
+// and sign-in of a module do not change with an update.
 func updatedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, error) {
 	if !pinned(image) {
 		return nil, fmt.Errorf("image %q is not pinned to a digest", image)
@@ -392,6 +442,24 @@ func updatedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, er
 	mem := int64(nm.Resources.MemoryMB) * 1024 * 1024
 	svc.Image, svc.MemLimit, svc.MemswapLimit, svc.CPUs = image, mem, mem, nm.Resources.CPU
 	f.Services[nm.ID] = svc
+	net, ok := f.Networks[Network(nm.ID)]
+	if !ok {
+		return nil, errors.New("its compose.json has no network of the module")
+	}
+	net.Internal = !nm.Egress
+	f.Networks[Network(nm.ID)] = net
+	if rel, ok := f.Services[relayService]; ok {
+		if nm.Ingress == nil {
+			return nil, errors.New("its compose.json has a relay, the new version no surface")
+		}
+		i := slices.Index(rel.Command, "--to")
+		if i < 0 || i+1 >= len(rel.Command) {
+			return nil, errors.New("its compose.json has a relay without --to")
+		}
+		rel.Command = slices.Clone(rel.Command)
+		rel.Command[i+1] = nm.ID + ":" + strconv.Itoa(nm.Ingress.Port)
+		f.Services[relayService] = rel
+	}
 	for name, s := range f.Services {
 		if _, ok := s.Labels["org.vereinos.version"]; ok {
 			s.Labels["org.vereinos.version"] = nm.Version

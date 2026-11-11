@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -464,5 +466,63 @@ func TestReloadModules(t *testing.T) {
 	}
 	if get(label) != http.StatusNotFound || c.roles.Catalog().Has("imkerei.staende.lesen") || get(kasseLabel) != http.StatusOK || !c.roles.Catalog().Has("kasse.buchen") {
 		t.Fatal("reload with a broken entry")
+	}
+}
+
+// An update with consent through the real handler: the client keeps its
+// secret and redirect URIs and gets the new manifest only once the job
+// succeeded, recorded as the account that asked.
+func TestModulesUpdateWithConsent(t *testing.T) {
+	ctx := context.Background()
+	f := newProvisionFixture(t)
+	f.admin.want(f.install(), http.StatusAccepted)
+	f.sup.succeed()
+	f.admin.want(f.admin.do("GET", modules.JobsPath, nil), http.StatusOK)
+	before, err := oidc.ListClients(ctx, f.c.st)
+	if err != nil || len(before) != 1 {
+		t.Fatalf("clients: %+v %v", before, err)
+	}
+
+	updated := bytes.Replace(bytes.Replace(catalogManifest(t), []byte(`"2026.10.0"`), []byte(`"2026.11.0"`), 1),
+		[]byte(`"core.ai.use"`), []byte(`"core.mail.send"`), 1)
+	f.sup.set(func(s *fakeJobSupervisor) { s.manifest = updated })
+	body := map[string]any{"version": "2026.11.0", "manifest_sha256": modules.ManifestSHA256(updated), "consent": []string{"permissions"}}
+	f.admin.want(f.admin.do("POST", modules.Prefix+"/imkerei/update", body), http.StatusAccepted)
+	if got := f.sup.lastBody()["consent"]; !reflect.DeepEqual(got, []any{"permissions"}) {
+		t.Fatalf("job body: %v", f.sup.lastBody())
+	}
+	if es := f.entries(modules.ActionUpdateConsented); len(es) != 1 || es[0].Actor.ID != f.adminID || es[0].Details["changes"] != "permissions" {
+		t.Fatalf("consented: %+v", es)
+	}
+	// Running: the client keeps the old manifest.
+	f.admin.want(f.admin.do("GET", modules.JobsPath, nil), http.StatusOK)
+	if cs, _ := oidc.ListClients(ctx, f.c.st); cs[0].Manifest.Version != "2026.10.0" {
+		t.Fatalf("applied while running: %+v", cs[0].Manifest)
+	}
+	f.sup.succeed()
+	f.admin.want(f.admin.do("GET", modules.JobsPath, nil), http.StatusOK)
+	after, err := oidc.ListClients(ctx, f.c.st)
+	if err != nil || len(after) != 1 {
+		t.Fatalf("clients: %+v %v", after, err)
+	}
+	c := after[0]
+	if c.Manifest.Version != "2026.11.0" || !slices.Contains(c.Manifest.Permissions, "core.mail.send") ||
+		!slices.Equal(c.RedirectURIs, before[0].RedirectURIs) {
+		t.Fatalf("client after the update: %+v", c)
+	}
+	sets := f.entries(oidc.ActionClientSet)
+	if len(sets) != 2 || sets[1].Actor.ID != f.adminID || !strings.Contains(sets[1].Details["permissions"], "core.mail.send") {
+		t.Fatalf("client_set: %+v", sets)
+	}
+	var n int
+	if err := f.c.st.DB().QueryRow(`SELECT COUNT(*) FROM module_update_consents`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rows %d %v", n, err)
+	}
+	// A module without client: nothing to take over, no error.
+	p := provisioner{c: f.c, ingressDir: ingressDirOf(f.c.supervisorSocket)}
+	m := c.Manifest
+	m.ID, m.Provides.Rights = "ohne", nil
+	if err := p.UpdateManifest(ctx, audit.Actor{Type: audit.ActorUser, ID: f.adminID}, m); err != nil {
+		t.Fatal(err)
 	}
 }

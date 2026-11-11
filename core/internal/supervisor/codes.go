@@ -35,13 +35,17 @@ const (
 	CodeCatalogDiffers  = "catalog_differs"
 	CodeNotNewer        = "not_newer"
 	CodeConsentRequired = "consent_required"
+	// CodeUpdateUnsupported: the update changes what no update can,
+	// consent or not: the database, or a surface (ingress) that comes or
+	// goes.
+	CodeUpdateUnsupported = "update_unsupported"
 )
 
 // JobCodes lists every code a failed job can have.
 var JobCodes = []string{
 	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound, CodeNotPinned,
 	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeNoRecipients, CodeInterrupted, CodeFailed,
-	CodeCatalogDiffers, CodeNotNewer, CodeConsentRequired,
+	CodeCatalogDiffers, CodeNotNewer, CodeConsentRequired, CodeUpdateUnsupported,
 }
 
 // imageMissing are parts of the messages a registry answers with when the

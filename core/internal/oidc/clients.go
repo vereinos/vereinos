@@ -200,6 +200,50 @@ func SetClientTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor
 	return err
 }
 
+// SetManifestTx replaces the stored manifest of the client m.ID with m in
+// the transaction tx, after an update of the module: its secret and
+// redirect URIs stay. It checks m like SetClientTx and records
+// oidc.client_set with the same details. ErrUnknownClient if there is no
+// such client.
+func SetManifestTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor, m *manifest.Manifest, now time.Time) error {
+	if m == nil {
+		return fmt.Errorf("%w: manifest is nil", errInvalidClient)
+	}
+	if err := m.Validate(); err != nil {
+		return fmt.Errorf("%w: manifest: %w", errInvalidClient, err)
+	}
+	var rawURIs string
+	err := tx.QueryRowContext(ctx, `SELECT redirect_uris FROM oidc_clients WHERE id = ?`, m.ID).Scan(&rawURIs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrUnknownClient
+	}
+	if err != nil {
+		return fmt.Errorf("oidc: client: %w", err)
+	}
+	var uris []string
+	if err := json.Unmarshal([]byte(rawURIs), &uris); err != nil {
+		return fmt.Errorf("oidc: client %s: redirect_uris: %w", m.ID, err)
+	}
+	if err := checkCountersFree(ctx, tx, m); err != nil {
+		return err
+	}
+	manifestJSON, err := json.Marshal(m)
+	if err != nil {
+		return fmt.Errorf("oidc: encode manifest: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE oidc_clients SET manifest = ?, updated_at = ? WHERE id = ?`,
+		string(manifestJSON), formatTime(now), m.ID); err != nil {
+		return err
+	}
+	_, err = log.AppendTx(ctx, tx, audit.Entry{
+		Actor:   by,
+		Action:  ActionClientSet,
+		Target:  audit.Target{Type: TargetClient, ID: m.ID},
+		Details: clientSetDetails(m, len(uris)),
+	})
+	return err
+}
+
 // checkCountersFree returns ErrCounterTaken if another client than m
 // provides one of the counters of m (sdk/counters.md: one module per
 // key). It reads the stored manifests as JSON only: a stored manifest

@@ -15,6 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
 // fakeAuth lets the request through by its header X-Test: "admin" has
@@ -96,12 +97,12 @@ func (f *fakeSup) Catalog(context.Context) ([]CatalogModule, error) {
 	return f.catalog, f.catalogErr
 }
 
-func (f *fakeSup) CatalogManifest(_ context.Context, id string) (*manifest.Manifest, string, error) {
+func (f *fakeSup) CatalogManifest(_ context.Context, id string) (*manifest.Manifest, []byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	if f.manifestErr != nil {
-		return nil, "", f.manifestErr
+		return nil, nil, f.manifestErr
 	}
 	manifests := f.manifests
 	if manifests == nil {
@@ -109,13 +110,13 @@ func (f *fakeSup) CatalogManifest(_ context.Context, id string) (*manifest.Manif
 	}
 	raw, ok := manifests[id]
 	if !ok {
-		return nil, "", ErrNotInCatalog
+		return nil, nil, ErrNotInCatalog
 	}
 	m, err := manifest.Parse([]byte(raw))
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
-	return m, ManifestSHA256([]byte(raw)), nil
+	return m, []byte(raw), nil
 }
 
 func (f *fakeSup) StartJob(_ context.Context, in JobRequest) (Job, error) {
@@ -193,6 +194,9 @@ func newTestHandler(t *testing.T, opts Options) *Handler {
 	}
 	if opts.Audit == nil {
 		opts.Audit = &fakeAudit{}
+	}
+	if opts.Store == nil {
+		opts.Store = storetest.New(t)
 	}
 	logger, _ := newLogger()
 	opts.Logger = logger
@@ -357,6 +361,9 @@ func TestNewHandlerNeedsDependencies(t *testing.T) {
 	}
 	if _, err := NewHandler(Options{Registered: registered}, fakeAuth{}); err == nil {
 		t.Error("no audit log accepted")
+	}
+	if _, err := NewHandler(Options{Registered: registered, Audit: &fakeAudit{}}, fakeAuth{}); err == nil {
+		t.Error("no store accepted")
 	}
 }
 

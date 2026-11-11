@@ -361,3 +361,79 @@ func TestSetClientCounterTaken(t *testing.T) {
 		t.Fatalf("rows after remove: %d (%v), want 0", n, err)
 	}
 }
+
+// Acceptance 6: SetManifestTx swaps the manifest only; secret and
+// redirect URIs stay, oidc.client_set is written. A counter another
+// client provides refuses it, and nothing changes.
+func TestSetManifestTx(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	updater := audit.Actor{Type: audit.ActorUser, ID: "update-asker"}
+	secret := NewClientSecret()
+	uris := []string{imkereiRedirect, "https://imkerei.verein.example/other"}
+	if err := e.st.Tx(ctx, func(tx *sql.Tx) error {
+		return SetClientTx(ctx, tx, e.log, cliActor, testManifest("neu"), uris, secret, e.now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	updated := testManifest("neu")
+	updated.Version = "2026.11.0"
+	updated.Permissions = []string{manifest.MembersRead}
+	later := e.now.Add(time.Hour)
+	if err := e.st.Tx(ctx, func(tx *sql.Tx) error {
+		return SetManifestTx(ctx, tx, e.log, updater, updated, later)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := getClient(ctx, e.st.DB(), "neu")
+	sum := sha256.Sum256([]byte(secret))
+	if err != nil || !bytes.Equal(c.secretHash, sum[:]) || !slices.Equal(c.RedirectURIs, slices.Sorted(slices.Values(uris))) {
+		t.Fatalf("client: %+v %v", c, err)
+	}
+	if c.Manifest.Version != "2026.11.0" || !slices.Equal(c.Manifest.Permissions, []string{manifest.MembersRead}) || !c.UpdatedAt.Equal(later) {
+		t.Fatalf("manifest %+v, updated %v", c.Manifest, c.UpdatedAt)
+	}
+	recs, err := e.log.List(ctx, audit.Filter{TargetID: "neu", Action: ActionClientSet})
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("audit: %+v %v", recs, err)
+	}
+	want := map[string]string{"redirect_uris": "2", "rights": "0", "permissions": manifest.MembersRead}
+	if got := recs[0].Details; !maps.Equal(got, want) || recs[0].Actor != updater {
+		t.Fatalf("details %v by %+v, want %v", got, recs[0].Actor, want)
+	}
+
+	// Without a client: ErrUnknownClient, nothing stored.
+	if err := e.st.Tx(ctx, func(tx *sql.Tx) error {
+		return SetManifestTx(ctx, tx, e.log, updater, testManifest("fremd"), later)
+	}); !errors.Is(err, ErrUnknownClient) {
+		t.Fatalf("unknown client: %v", err)
+	}
+
+	// A counter of another client.
+	chat := testManifest("chat")
+	chat.Permissions = []string{manifest.CountersWrite}
+	chat.Provides.Counters = []string{"chat"}
+	if _, err := SetClient(ctx, e.st, e.log, cliActor, chat, []string{imkereiRedirect}, e.now); err != nil {
+		t.Fatal(err)
+	}
+	taken := testManifest("neu")
+	taken.Version = "2026.12.0"
+	taken.Permissions = []string{manifest.CountersWrite}
+	taken.Provides.Counters = []string{"chat"}
+	err = e.st.Tx(ctx, func(tx *sql.Tx) error { return SetManifestTx(ctx, tx, e.log, updater, taken, later) })
+	if !errors.Is(err, ErrCounterTaken) {
+		t.Fatalf("counter taken: %v", err)
+	}
+	if c, err := getClient(ctx, e.st.DB(), "neu"); err != nil || c.Manifest.Version != "2026.11.0" {
+		t.Fatalf("changed after refusal: %+v %v", c.Manifest, err)
+	}
+	if recs, _ := e.log.List(ctx, audit.Filter{TargetID: "neu", Action: ActionClientSet}); len(recs) != 2 {
+		t.Fatalf("audit after refusal: %d entries", len(recs))
+	}
+	// An invalid manifest is refused as well.
+	bad := testManifest("neu")
+	bad.Version = "x"
+	if err := e.st.Tx(ctx, func(tx *sql.Tx) error { return SetManifestTx(ctx, tx, e.log, updater, bad, later) }); err == nil {
+		t.Fatal("invalid manifest accepted")
+	}
+}

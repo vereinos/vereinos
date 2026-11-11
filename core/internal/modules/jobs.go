@@ -49,14 +49,18 @@ var (
 	jobCodes = map[string]bool{
 		"locked": true, "docker_unavailable": true, "rootful": true, "pull_failed": true, "image_not_found": true, "not_pinned": true,
 		"digest_mismatch": true, "update_not_supported": true, "foreign_object": true, "start_timeout": true, "not_installed": true, "updating": true, "no_recipients": true, "interrupted": true, "failed": true,
-		"catalog_differs": true, "not_newer": true, "consent_required": true,
+		"catalog_differs": true, "not_newer": true, "consent_required": true, "update_unsupported": true,
 	}
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// manifestHashRe is the shape of ManifestSHA256.
 	manifestHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// consentKinds are what an update may change that needs the consent
-	// of the administration.
+	// of the administration, as the catalog names them.
 	consentKinds = map[string]bool{"image": true, "ingress": true, "permissions": true, "provides": true, "database": true, "egress": true}
+	// ConsentKinds are the changes an update request may agree to:
+	// consentKinds without the database, which no update changes
+	// (update_unsupported).
+	ConsentKinds = []string{"egress", "image", "ingress", "permissions", "provides"}
 	// permissionRe is the shape of a right or permission ("core.members.read").
 	permissionRe = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_-]*){1,4}$`)
 )
@@ -161,7 +165,10 @@ type Update struct {
 // All, only for backup, means every module instead of Module. Updates,
 // only for transport, are the module updates in their order, without
 // Module. Version and ManifestSHA256, only and required for install and
-// update, name the catalog entry the administration saw.
+// update, name the catalog entry the administration saw. Consent, only
+// for update, is what the administration agreed the update may change
+// (ConsentKinds); the supervisor runs it only if that is exactly what it
+// changes.
 type JobRequest struct {
 	Action         string
 	Module         string
@@ -172,6 +179,7 @@ type JobRequest struct {
 	Updates        []Update
 	Version        string
 	ManifestSHA256 string
+	Consent        []string
 }
 
 // SignIn is what the supervisor hands a module so that it can sign
@@ -340,6 +348,9 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 	if in.Action == ActionInstall || in.Action == ActionUpdate {
 		req["version"], req["manifest_sha256"] = in.Version, in.ManifestSHA256
 	}
+	if in.Action == ActionUpdate && len(in.Consent) > 0 {
+		req["consent"] = in.Consent
+	}
 	if in.Action == ActionRemove {
 		req["purge"] = in.Purge
 		if in.Purge {
@@ -401,15 +412,15 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 const maxManifest = 64 << 10
 
 // CatalogManifest returns the manifest of module id in the catalog,
-// checked like any answer: it must validate and name id. sha is
-// ManifestSHA256 of its bytes as the supervisor sent them.
-func (c *Client) CatalogManifest(ctx context.Context, id string) (m *manifest.Manifest, sha string, err error) {
+// checked like any answer: it must validate and name id. raw are its
+// bytes as the supervisor sent them, which ManifestSHA256 is over.
+func (c *Client) CatalogManifest(ctx context.Context, id string) (m *manifest.Manifest, raw []byte, err error) {
 	if !manifest.ValidID(id) {
-		return nil, "", ErrNotInCatalog
+		return nil, nil, ErrNotInCatalog
 	}
 	status, body, err := c.call(ctx, http.MethodGet, catalogURL+"/"+id, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	switch status {
 	case http.StatusOK:
@@ -418,11 +429,11 @@ func (c *Client) CatalogManifest(ctx context.Context, id string) (m *manifest.Ma
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(body, &e) == nil && e.Error == "not_in_catalog" {
-			return nil, "", ErrNotInCatalog
+			return nil, nil, ErrNotInCatalog
 		}
-		return nil, "", fmt.Errorf("%w %d", ErrStatus, status)
+		return nil, nil, fmt.Errorf("%w %d", ErrStatus, status)
 	default:
-		return nil, "", fmt.Errorf("%w %d", ErrStatus, status)
+		return nil, nil, fmt.Errorf("%w %d", ErrStatus, status)
 	}
 	// RawMessage keeps the bytes of the manifest as they came, which the
 	// hash is over.
@@ -430,14 +441,14 @@ func (c *Client) CatalogManifest(ctx context.Context, id string) (m *manifest.Ma
 		Manifest json.RawMessage `json:"manifest"`
 	}
 	if err := json.Unmarshal(body, &res); err != nil || len(res.Manifest) == 0 || len(res.Manifest) > maxManifest {
-		return nil, "", ErrInvalid
+		return nil, nil, ErrInvalid
 	}
 	m, err = manifest.Parse(res.Manifest)
 	if err != nil || m.ID != id {
 		c.drop(id, "catalog manifest")
-		return nil, "", ErrInvalid
+		return nil, nil, ErrInvalid
 	}
-	return m, ManifestSHA256(res.Manifest), nil
+	return m, res.Manifest, nil
 }
 
 // Jobs returns the last jobs of the supervisor, newest first. Entries that

@@ -41,13 +41,13 @@ func TestClientCatalogManifest(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/catalog/imkerei": fixed(tc.status, tc.body)})), logger)
-			m, sha, err := c.CatalogManifest(context.Background(), "imkerei")
+			m, raw, err := c.CatalogManifest(context.Background(), "imkerei")
 			if !errors.Is(err, tc.want) || (tc.want == nil && (m == nil || m.ID != "imkerei" || m.Ingress == nil)) {
 				t.Fatalf("%+v %v, want %v", m, err, tc.want)
 			}
-			// The hash is over the bytes as they came, not reformatted.
-			if want := ManifestSHA256([]byte(testManifest)); tc.want == nil && sha != want {
-				t.Fatalf("sha %s, want %s", sha, want)
+			// The bytes as they came, not reformatted.
+			if tc.want == nil && string(raw) != testManifest {
+				t.Fatalf("raw %s", raw)
 			}
 		})
 	}
@@ -94,6 +94,8 @@ type fakeProvisioner struct {
 	byActors  []audit.Actor
 	details   []map[string]string
 	unregErrs error
+	updated   []*manifest.Manifest
+	updateErr error
 }
 
 func (p *fakeProvisioner) add(call string) {
@@ -127,6 +129,15 @@ func (p *fakeProvisioner) Unregister(_ context.Context, by audit.Actor, id strin
 	p.details = append(p.details, details)
 	p.mu.Unlock()
 	return p.unregErrs
+}
+
+func (p *fakeProvisioner) UpdateManifest(_ context.Context, by audit.Actor, m *manifest.Manifest) error {
+	p.add("update " + m.ID + " " + m.Version)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.byActors = append(p.byActors, by)
+	p.updated = append(p.updated, m)
+	return p.updateErr
 }
 
 func (p *fakeProvisioner) list() string {

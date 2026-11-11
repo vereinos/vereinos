@@ -345,7 +345,7 @@ func TestUpdateRefused(t *testing.T) {
 		{name: "older version", offered: func(t *testing.T, raw []byte) []byte { return withVersion(raw, "2026.9.3") }, digest: otherDigest, code: 2, want: "never goes back"},
 		{name: "same version, other digest", offered: func(t *testing.T, raw []byte) []byte { return raw }, digest: otherDigest, code: 2, want: "needs a new version"},
 		{name: "not pinned", offered: newer, code: 2, want: "no image.json"},
-		{name: "permissions", offered: replace(`"core.ai.use"`, `"core.mail.send"`), digest: otherDigest, code: 2, want: "changes permissions compared to 2026.10.0. Such an update needs the approval of the administration"},
+		{name: "permissions", offered: replace(`"core.ai.use"`, `"core.mail.send"`), digest: otherDigest, code: 2, want: "changes permissions compared to 2026.10.0. Such an update needs the consent of the administration"},
 		{name: "more permissions", offered: replace(`"core.ai.use"`, `"core.ai.use", "core.mail.send"`), digest: otherDigest, code: 2, want: "changes permissions"},
 		{name: "egress", offered: replace(`"egress": false`, `"egress": true`), digest: otherDigest, code: 2, want: "changes egress"},
 		{name: "ingress added", offered: replace(`"database"`, `"ingress": { "port": 3000, "path": "/" }, "database"`), digest: otherDigest, code: 2, want: "changes ingress"},
