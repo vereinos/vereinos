@@ -237,11 +237,9 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request, tid string, target
 	}{struct {
 		ID        string `json:"id"`
 		Action    string `json:"action"`
-		Module    string `json:"module"`
-		All       bool   `json:"all"`
 		PlanID    string `json:"plan_id"`
 		ExpiresAt string `json:"expires_at"`
-	}{c.ID, a.Action, "", false, plan.ID, c.ExpiresAt.UTC().Format(time.RFC3339)}})
+	}{c.ID, a.Action, plan.ID, c.ExpiresAt.UTC().Format(time.RFC3339)}})
 }
 
 // RunConfirmed applies the transport a person confirmed in the browser

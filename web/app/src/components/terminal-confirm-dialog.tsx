@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -42,11 +42,11 @@ export function useActionText() {
 }
 
 /** The module updates of a transport and the backup before them. */
-function TransportSteps({ steps }: { steps: readonly TransportStep[] }) {
+function TransportSteps({ steps, labelledBy }: { steps: readonly TransportStep[]; labelledBy: string }) {
   const { t } = useTranslation();
   return (
     <>
-      <ul className="list-disc ps-6 text-body-medium" data-confirm-steps="">
+      <ul className="list-disc ps-6 text-body-medium" aria-labelledby={labelledBy} data-confirm-steps="">
         {steps.map((s) => (
           <li key={s.module}>{t('admin.terminal.confirm.transport.step', { module: s.module, from: s.from, to: s.to })}</li>
         ))}
@@ -58,8 +58,8 @@ function TransportSteps({ steps }: { steps: readonly TransportStep[] }) {
 
 /**
  * The confirmation of an action the shell of the web terminal asked for
- * (start, stop, backup, transport with its list of module updates). It is no assistant but a question: "Bestätigen"
- * and "Ablehnen", the focus first on "Ablehnen", Escape rejects.
+ * (start, stop, backup, transport with its list of module updates). It
+ * is no assistant but a question: "Bestätigen" and "Ablehnen", the focus first on "Ablehnen", Escape rejects.
  * "Bestätigen" asks for a fresh second factor if the core wants one and
  * then tries once more. onClosed tells the page why it closed; the core's
  * confirm_closed closes it too (request null). While it is open, only the
@@ -121,6 +121,7 @@ export function TerminalConfirmDialog({
     }
   }
 
+  const actionId = useId();
   const open = request !== null;
   const until = request ? new Intl.DateTimeFormat(i18n.language, { timeStyle: 'short' }).format(request.expiresAt) : '';
   const shown = problem && request && problem.id === request.id ? problem.kind : null;
@@ -137,10 +138,10 @@ export function TerminalConfirmDialog({
       >
         {request && (
           <>
-            <p className="text-title-medium" data-confirm-action="">
+            <p id={actionId} className="text-title-medium" data-confirm-action="">
               {actionText(request)}
             </p>
-            {request.steps && <TransportSteps steps={request.steps} />}
+            {request.steps && <TransportSteps steps={request.steps} labelledBy={actionId} />}
             <p className="text-body-medium">{t('admin.terminal.confirm.intro')}</p>
             <p className="text-body-medium text-on-surface-variant">{t('admin.terminal.confirm.until', { time: until })}</p>
           </>

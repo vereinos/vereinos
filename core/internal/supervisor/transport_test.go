@@ -291,6 +291,27 @@ func TestTransportJobRefusedBeforeAnyChange(t *testing.T) {
 	}
 }
 
+// The catalog may change between the check of a transport step and its
+// update: updateModule then refuses instead of installing another version.
+func TestUpdateModuleCatalogChanged(t *testing.T) {
+	e := newTransportEnv(t, noDatabase(t))
+	st, err := readState(moduleDir(e.dir, "imkerei"))
+	if err != nil || st == nil {
+		t.Fatalf("state %+v %v", st, err)
+	}
+	o := updateOptions{catalog: e.catalog, recipients: e.recipients, version: "2026.11.1"}
+	err = updateModule(context.Background(), e.h.env, e.h.log, e.dir, e.catalog, st, o)
+	if code := jobCode(context.Background(), err); code != CodeCatalogDiffers {
+		t.Fatalf("code %q, err %v", code, err)
+	}
+	if len(e.d.seq) != 0 || len(e.d.pulls) != 0 || e.version(t, "imkerei") != "2026.10.0" {
+		t.Fatalf("changed: seq %q pulls %q", e.d.seq, e.d.pulls)
+	}
+	if _, err := os.Lstat(previousDir(e.dir, "imkerei")); err == nil {
+		t.Fatal("imkerei has previous/")
+	}
+}
+
 func TestTransportJobBackupFails(t *testing.T) {
 	e := newTransportEnv(t, noDatabase(t))
 	e.h.recipients = filepath.Join(t.TempDir(), "missing.txt")

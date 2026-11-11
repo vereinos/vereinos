@@ -166,7 +166,7 @@ func (t *transport) update(ctx context.Context, u TransportUpdate) (err error) {
 		return err
 	}
 	return updateModule(ctx, t.env, t.log, t.dir, t.catalog, st,
-		updateOptions{catalog: t.catalog, recipients: t.recipients, noPull: t.noPull, allowRootful: t.allowRootful})
+		updateOptions{catalog: t.catalog, recipients: t.recipients, noPull: t.noPull, allowRootful: t.allowRootful, version: u.Version})
 }
 
 // checkUpdatable checks that the installed module st can go to u.Version

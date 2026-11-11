@@ -129,7 +129,7 @@ test.json -> prod.json
    sudo -u vereinos-supervisor vos-supervisor update imkerei
 4. module_install: chat 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor install --catalog-id chat
-5. verify: the new plan must report "nothing to transport" and the list every module running
+5. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
    vos stand show --out NEW.json
    vos stand plan TARGET.json NEW.json
    sudo -u vereinos-supervisor vos-supervisor list

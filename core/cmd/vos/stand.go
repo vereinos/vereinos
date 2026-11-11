@@ -238,7 +238,7 @@ func stepLines(s stand.Step) ([]string, error) {
 			cmdSupervisor + "install --catalog-id " + s.Module}, nil
 	case stand.StepVerify:
 		// Fixed placeholders: a path of the call never goes into a command.
-		return []string{`verify: the new plan must report "nothing to transport" and the list every module running`,
+		return []string{`verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running`,
 			cmdStandShow, cmdStandPlan, cmdSupervisor + "list"}, nil
 	}
 	return nil, fmt.Errorf("stand plan: unknown step %s", s.Kind)
