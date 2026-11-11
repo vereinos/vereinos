@@ -178,6 +178,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Web-Terminal 21e – d13bbe0 – Zugang und Deployment (Bestätigung je Aktion, neue Modul-Endpunkte start/stop/backups mit core.modules.manage, serve-Aufträge start/stop/backup, Prüfprotokoll via web/terminal)
 - [ ] e617b7aP 29b – e617b7a – Zugang und Nutzerdaten (Modul-Werkzeuge über provides.tools und vos-mcp-tool.v1, personal-Werkzeuge an KI-Anbieter, neue Werkzeuge ohne neue Zustimmung), jsonschema-go direkt
 - [ ] a7e5d06P 29b-ii – a7e5d06 – Nutzerdaten (Imkerei-Stände/Völker an KI-Anwendungen, /vos/records-Empfänger)
+- [ ] Modul-Knöpfe – 68db703 – Deployment (Supervisor-Status mit Feld update, Code no_recipients), Zugang (Browser-Weg start/stop/backups)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -320,7 +321,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Kleinkram aus web-terminal-supervisor-c68b: CLI-Text „is no module ID“ → „is not a module ID“; docs/cli.md nennt den stderr-Hinweis auch bei status; Hinweis bei leerer list-Tabelle (job sammeljob-kern-2-cb32)
 - [ ] Kern: 403-Antworten nennen das fehlende Recht (API-weit ~34 Stellen, neues Fehlerformat, Abwägung was die Antwort preisgibt; dann CLI describe() allgemein statt je Befehl) – eigener Job
 - [x] Web-Terminal Teil 21e (#21): ändernde Supervisor-Befehle start, stop, backup create im Terminal (Entscheidung 2026-11-10) mit Bestätigung je Aktion im Browser neben dem Terminal (Empfehlung aus web-terminal-supervisor-c68b: offene Bestätigung im Kern, 2 min, Dialog über den WebSocket, POST /api/v1/terminal/confirmations/{id} nur aus der öffnenden Browser-Sitzung mit frischer Bestätigung; Terminal-Token wird nie frisch); neue Auftragsarten start/stop/backup in serve /v1/jobs (job web-terminal-aktionen-1931)
-- [ ] Web-Terminal: Später aus web-terminal-aktionen-1931 – Knöpfe start/stop/Backup in der Modulübersicht (Browser-Weg der Endpunkte existiert); aria-live der Dialog- und Terminalmeldungen zusammenführen
+- [x] Web-Terminal: Später aus web-terminal-aktionen-1931 – Knöpfe start/stop/Backup in der Modulübersicht (Browser-Weg der Endpunkte existiert); aria-live der Dialog- und Terminalmeldungen zusammenführen (job modul-knoepfe-9ef3)
+- [ ] Modulübersicht: Später aus modul-knoepfe-9ef3 – Rückmeldung im kurzen pending-Zustand der Knopfzeile; Fehlerort Dialog vs. Knopfzeile vereinheitlichen; Hilfeabschnitt Starten/Anhalten als Liste, falls Hilfeseiten-Grenze steigt; aria-live der Terminal-Dialog-Meldungen; admin-terminal.test.tsx unter Last robuster (passHold-Puffer)
 - [x] Installation: Debian-Paket und Installationsskript für Debian 13, Test- und Produktionsinstanz; Release-Build baut vorher die Oberfläche (pnpm build), sonst enthält das Binary nur die Hinweisseite; erstes Release erst nach #36 (TOTP und Wiederherstellung) (#22) (job debian-paket-ad94)
 - [ ] Installation: Abnahme auf einer echten Debian-13-VM (Akzeptanzkriterium 11 aus debian-paket-ad94) – `install.sh` von Anfang bis Ende, Modul aus dem Katalog installieren, Backup erstellen; Ergebnis in `docs/installation.md`
 - [x] Installation: Nacharbeiten aus debian-paket-ad94 – postinst weist auf den systemweiten Docker-Dienst hin, wenn er läuft (`systemctl disable --now docker.socket docker.service`); `install.sh` prüft die Prüfsumme vor `dpkg-deb --field`; eingebaute Hilfe `docs/hilfe/{de,en}/module.md` auf Benutzer `vereinos-supervisor` und Paket-Einrichtung umstellen; veralteten Satz in `docs/backup.md` („Das Debian-Paket legt sie künftig an“) korrigieren; Kommentar in `core/internal/version/version.go` ohne führendes `v` (job backup-timer-paket-e715)
@@ -378,7 +380,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29) (job mcp-gateway-b5e0)
 - [x] MCP-Gateway Teil 29b (#29): Werkzeuge der Module über provides.tools im Manifest (Aufruf über modcall mit paarweisem Subject, Recht je Werkzeug, Prüfprotokoll ohne Inhalte); 29c weitere Kern-Werkzeuge; aus mcp-gateway-b5e0: Flut von vielen Adressen kann 401-Erkennung neuer Clients und Code-Tausch verzögern; DB-Fehler in verifyToken zählt in den Eimer ohne Token (job mcp-modul-werkzeuge-d4b3)
 - [x] MCP-Gateway Teil 29b-ii (#29): erste Imkerei-Werkzeuge (z. B. eigene Völker zählen/auflisten; Notizen = personal); 29c weitere Kern-Werkzeuge; Ratenbegrenzungs-Folgen aus mcp-gateway-b5e0 (job mcp-imkerei-7fb4)
-- [ ] MCP: Später aus mcp-imkerei-7fb4 – hive_summary (letzte Durchsicht/Bewertung je Volk) als drittes Imkerei-Werkzeug; 29c weitere Kern-Werkzeuge
+- [~] MCP: Später aus mcp-imkerei-7fb4 – hive_summary (letzte Durchsicht/Bewertung je Volk) als drittes Imkerei-Werkzeug; 29c weitere Kern-Werkzeuge (job mcp-kern-werkzeuge-dcc5)
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)
 
 ## Modul Imkerei (aus Stockkarte)
