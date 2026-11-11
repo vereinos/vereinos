@@ -24,7 +24,8 @@
     "records": "Record of processing",
     "export": "Export",
     "import": "Import",
-    "terminal": "Terminal"
+    "terminal": "Terminal",
+    "transport": "Transport"
   },
   "settings": {
     "title": "Settings",
@@ -1138,7 +1139,8 @@
       "erasures": "Erasures across the core and the modules: what is still open and what happened.",
       "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
       "export": "Download the member list, roles, club events and lists of modules as XLSX, CSV, JSON or iCalendar, with as few columns as possible.",
-      "import": "Take over a member list from a CSV or Excel file (XLSX), with preview and list of errors."
+      "import": "Take over a member list from a CSV or Excel file (XLSX), with preview and list of errors.",
+      "transport": "System: bring the module versions of the test installation here, with a backup first."
     },
     "club": {
       "title": "Club",
@@ -2460,6 +2462,127 @@
       "disconnectTitle": "Disconnect the AI application?",
       "disconnectText": "“{{name}}” ({{host}}) loses access at once. To use it again, connect it anew in the application.",
       "disconnected": "“{{name}}” is disconnected."
+    }
+  },
+  "transport": {
+    "loading": "Loading the transport …",
+    "stepOf": "Step {{step}} of {{total}}",
+    "back": "Back",
+    "next": "Next",
+    "later": "Later",
+    "notNow": "Not now",
+    "toAdmin": "To administration",
+    "skipHint": "“Later” remembers the chosen file until you close this browser tab. “Not now” forgets it; you find the transport any time under “Administration → Transport”.",
+    "help": "Help on the transport",
+    "file": {
+      "title": "Choose the target stand",
+      "intro": "A transport brings the modules of this installation to the versions of another one, usually the test installation. For that you need its stand as a file.",
+      "label": "Stand file (JSON)",
+      "hint": "At most 1 MiB. The file goes only to this installation, which stores nothing of it.",
+      "chosen": "Chosen: {{name}}",
+      "required": "Choose the stand file of the other installation.",
+      "too_large": "The file is larger than 1 MiB. A stand file is much smaller; is it the right file?",
+      "invalid_stand": "This is not a valid stand file. Download the stand on the other installation under “Administration → Transport”.",
+      "resumeText": "Earlier you chose the file {{name}}.",
+      "resume": "Continue with the chosen file",
+      "ownTitle": "Stand of this installation",
+      "ownText": "Are you on the test installation right now? Then download its stand here and choose the file on production afterwards.",
+      "download": "Download the stand of this installation",
+      "downloadUnavailable": "The supervisor does not answer right now; without it the stand lacks the modules. Try again in a moment."
+    },
+    "plan": {
+      "title": "Review the plan",
+      "intro": "This is how this installation would get to the versions of the file. Nothing changes yet.",
+      "updatesTitle_one": "{{count}} module update",
+      "updatesTitle_other": "{{count}} module updates",
+      "update": "{{module}}: {{from}} → {{to}}",
+      "updateTo": "{{module}}: → {{to}}",
+      "install": "{{module}}: new, version {{to}}",
+      "backup": "All modules are backed up first.",
+      "coreUpdate": "Core: {{from}} → {{to}}. The person looking after the server updates the core by hand; the transport does not.",
+      "coreHelp": "How to update the core",
+      "blockersTitle": "Obstacles",
+      "notesTitle": "Notes",
+      "nothing": "This installation has these versions already. There is nothing to transport."
+    },
+    "refusal": {
+      "blocked": "VereinOS cannot apply this plan. The reasons are listed under “Obstacles”.",
+      "core_update_required": "The core must be updated first: only the new package brings the module versions. Then choose the file here again.",
+      "install_by_hand": "A module is new. Install it first under “Administration → Modules”, where you consent to its rights. Then choose the file here again.",
+      "toModules": "To the modules",
+      "too_many_updates": "The plan has more than {{max}} module updates. The person looking after the server must apply some of them by hand first.",
+      "nothing_to_transport": "This installation has these versions already. There is nothing to transport.",
+      "unknown": "VereinOS cannot apply this plan."
+    },
+    "blocker": {
+      "core": "Core",
+      "inFile": "in the file",
+      "here": "on this installation",
+      "somewhere": "in one of the two stands",
+      "downgrade": "{{subject}}: the file has an older version ({{to}}) than this installation ({{from}}). The transport cannot downgrade.",
+      "digest_differs": "{{subject}}: same version {{to}}, but another image. Both installations must have the same package.",
+      "schema_differs": "{{subject}}: same version, but another structure of the database.",
+      "not_a_release": "{{subject}}: the version {{where}} is not a published one, for example a development build.",
+      "modules_unknown": "The modules {{where}} are not known: the core runs there without a supervisor.",
+      "invalid_id": "An identifier {{where}} is not valid.",
+      "unknown": "An obstacle this version of the interface does not know."
+    },
+    "note": {
+      "only_current": "only on this installation; a transport never removes modules",
+      "config": "set differently; VereinOS does not transport settings yet",
+      "roles": "defined differently; VereinOS does not transport roles yet",
+      "unknown": "differs"
+    },
+    "release": {
+      "title": "Release the transport",
+      "intro": "Check the list. After “Start transport” you confirm that it is you. Then the supervisor backs up all modules and applies the updates one after the other.",
+      "summary_one": "Release: {{count}} module update",
+      "summary_other": "Release: {{count}} module updates",
+      "runsOn": "The transport continues on the server even if you close the page. It can take a few minutes per module.",
+      "start": "Start transport",
+      "confirmDetail_one": "This transport: {{count}} module update.",
+      "confirmDetail_other": "This transport: {{count}} module updates.",
+      "planChanged": "This installation has changed in the meantime. Here is the new plan; review it once more."
+    },
+    "error": {
+      "busy": "The supervisor is running another task on the server right now. Try again in a few minutes.",
+      "supervisor_off": "No supervisor is set up on this server. Without it nothing can be transported.",
+      "supervisor_unavailable": "The supervisor does not answer right now. Try again in a moment.",
+      "too_large": "The file is larger than 1 MiB.",
+      "invalid_stand": "This is not a valid stand file.",
+      "forbidden": "You lack a right for this. Ask someone on the board who assigns the roles.",
+      "storage": "This browser does not let the page remember the file. Choose it again later.",
+      "generic": "That did not work. Check the connection and try again."
+    },
+    "progress": {
+      "title": "Progress",
+      "intro": "First the supervisor backs up all modules, then it applies the updates one after the other.",
+      "running": "The transport is running …",
+      "listTitle": "Modules",
+      "state": {
+        "pending": "waiting",
+        "running": "updating …",
+        "succeeded": "updated",
+        "failed": "failed",
+        "skipped": "skipped"
+      },
+      "change": "{{module}}: {{state}}.",
+      "verifying": "Done. VereinOS checks the new stand …",
+      "verified": "Transport verified: this installation now has the versions of the file.",
+      "notVerified": "Not verified: the new plan is not empty. This is still open:",
+      "verifyFailed": "The transport is done, but the new stand could not be checked. Choose the file again later; if there is nothing to transport then, everything is there.",
+      "doneNoFile": "The transport is done. To check it, choose the file again; if there is nothing to transport then, everything is there.",
+      "failed": "The transport failed. Updates before stay, the others did not run.",
+      "failHelp": "What to do now",
+      "restoreHelp": "How to go on with the module",
+      "gone": "The supervisor no longer knows the task, for example after a restart. “Administration → Modules” shows how the modules are doing.",
+      "keepsRunning": "The task continues in the core even if you leave the page."
+    },
+    "codes": {
+      "catalog_differs": "The installed VereinOS package does not offer a version of the plan. Nothing was updated.",
+      "not_newer": "A module has this or a newer version already. Nothing was updated.",
+      "consent_required": "The new version of a module needs other rights or internet access and so your consent. The person looking after the server applies it by hand.",
+      "restore_pending": "The module waits for its backup from before the update to be restored."
     }
   }
 }

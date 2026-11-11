@@ -24,7 +24,8 @@
     "records": "Verarbeitungsverzeichnis",
     "export": "Export",
     "import": "Import",
-    "terminal": "Terminal"
+    "terminal": "Terminal",
+    "transport": "Transport"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1138,7 +1139,8 @@
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
       "export": "Mitgliederliste, Rollen, Vereinstermine und Listen aus Modulen als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
-      "import": "Mitgliederliste aus einer CSV- oder Excel-Datei (XLSX) übernehmen, mit Vorschau und Fehlerliste."
+      "import": "Mitgliederliste aus einer CSV- oder Excel-Datei (XLSX) übernehmen, mit Vorschau und Fehlerliste.",
+      "transport": "System: die Modul-Versionen der Test-Installation hierher übernehmen, mit Backup vorher."
     },
     "club": {
       "title": "Verein",
@@ -2460,6 +2462,127 @@
       "disconnectTitle": "KI-Anwendung trennen?",
       "disconnectText": "„{{name}}“ ({{host}}) verliert sofort den Zugang. Um sie wieder zu nutzen, verbindest du sie in der Anwendung neu.",
       "disconnected": "„{{name}}“ ist getrennt."
+    }
+  },
+  "transport": {
+    "loading": "Der Transport wird geladen …",
+    "stepOf": "Schritt {{step}} von {{total}}",
+    "back": "Zurück",
+    "next": "Weiter",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "toAdmin": "Zur Verwaltung",
+    "skipHint": "„Später“ merkt sich die gewählte Datei, bis du diesen Browser-Tab schließt. „Jetzt nicht“ vergisst sie; den Transport findest du jederzeit unter „Verwaltung → Transport“.",
+    "help": "Hilfe zum Transport",
+    "file": {
+      "title": "Ziel-Stand wählen",
+      "intro": "Ein Transport bringt die Module dieser Installation auf die Versionen einer anderen, meist der Test-Installation. Dafür brauchst du deren Stand als Datei.",
+      "label": "Stand-Datei (JSON)",
+      "hint": "Höchstens 1 MiB. Die Datei geht nur an diese Installation, die nichts davon speichert.",
+      "chosen": "Gewählt: {{name}}",
+      "required": "Wähle die Stand-Datei der anderen Installation.",
+      "too_large": "Die Datei ist größer als 1 MiB. Eine Stand-Datei ist viel kleiner; ist es die richtige Datei?",
+      "invalid_stand": "Das ist keine gültige Stand-Datei. Lade den Stand auf der anderen Installation unter „Verwaltung → Transport“ herunter.",
+      "resumeText": "Du hast vorhin die Datei {{name}} gewählt.",
+      "resume": "Mit der gewählten Datei weitermachen",
+      "ownTitle": "Stand dieser Installation",
+      "ownText": "Bist du gerade auf der Test-Installation? Dann lade hier ihren Stand herunter und wähle die Datei danach auf der Produktion aus.",
+      "download": "Stand dieser Installation herunterladen",
+      "downloadUnavailable": "Der Supervisor antwortet gerade nicht; ohne ihn fehlen im Stand die Module. Versuche es gleich noch einmal."
+    },
+    "plan": {
+      "title": "Plan ansehen",
+      "intro": "So käme diese Installation auf die Versionen der Datei. Noch ändert sich nichts.",
+      "updatesTitle_one": "{{count}} Modul-Update",
+      "updatesTitle_other": "{{count}} Modul-Updates",
+      "update": "{{module}}: {{from}} → {{to}}",
+      "updateTo": "{{module}}: → {{to}}",
+      "install": "{{module}}: neu, Version {{to}}",
+      "backup": "Vorher werden alle Module gesichert.",
+      "coreUpdate": "Kern: {{from}} → {{to}}. Den Kern aktualisiert die Person, die den Server betreut, von Hand; der Transport macht das nicht.",
+      "coreHelp": "So geht das Kern-Update",
+      "blockersTitle": "Hindernisse",
+      "notesTitle": "Hinweise",
+      "nothing": "Diese Installation hat schon diese Versionen. Es gibt nichts zu transportieren."
+    },
+    "refusal": {
+      "blocked": "Diesen Plan kann VereinOS nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
+      "core_update_required": "Zuerst muss der Kern aktualisiert werden: Erst das neue Paket bringt die Modul-Versionen mit. Danach wähle die Datei hier noch einmal.",
+      "install_by_hand": "Ein Modul ist neu. Installiere es zuerst unter „Verwaltung → Module“, wo du seinen Rechten zustimmst. Danach wähle die Datei hier noch einmal.",
+      "toModules": "Zu den Modulen",
+      "too_many_updates": "Der Plan hat mehr als {{max}} Modul-Updates. Einige muss die Person, die den Server betreut, vorher von Hand einspielen.",
+      "nothing_to_transport": "Diese Installation hat schon diese Versionen. Es gibt nichts zu transportieren.",
+      "unknown": "Diesen Plan kann VereinOS nicht anwenden."
+    },
+    "blocker": {
+      "core": "Kern",
+      "inFile": "in der Datei",
+      "here": "auf dieser Installation",
+      "somewhere": "in einem der beiden Stände",
+      "downgrade": "{{subject}}: Die Datei hat eine ältere Version ({{to}}) als diese Installation ({{from}}). Zurückstufen kann der Transport nicht.",
+      "digest_differs": "{{subject}}: gleiche Version {{to}}, aber ein anderes Image. Beide Installationen müssen dasselbe Paket haben.",
+      "schema_differs": "{{subject}}: gleiche Version, aber eine andere Struktur der Datenbank.",
+      "not_a_release": "{{subject}}: Die Version {{where}} ist keine veröffentlichte, etwa ein Entwicklungsstand.",
+      "modules_unknown": "Die Module sind {{where}} nicht bekannt: Der Kern läuft dort ohne Supervisor.",
+      "invalid_id": "Eine Kennung {{where}} ist ungültig.",
+      "unknown": "Ein Hindernis, das diese Version der Oberfläche nicht kennt."
+    },
+    "note": {
+      "only_current": "nur auf dieser Installation; ein Transport entfernt nie Module",
+      "config": "anders eingestellt; Einstellungen transportiert VereinOS noch nicht",
+      "roles": "anders festgelegt; Rollen transportiert VereinOS noch nicht",
+      "unknown": "unterscheidet sich"
+    },
+    "release": {
+      "title": "Transport freigeben",
+      "intro": "Prüfe die Liste. Nach „Transport starten“ bestätigst du, dass du es bist. Dann sichert der Supervisor alle Module und spielt die Updates nacheinander ein.",
+      "summary_one": "Freigeben: {{count}} Modul-Update",
+      "summary_other": "Freigeben: {{count}} Modul-Updates",
+      "runsOn": "Der Transport läuft auf dem Server weiter, auch wenn du die Seite schließt. Er kann je Modul einige Minuten dauern.",
+      "start": "Transport starten",
+      "confirmDetail_one": "Dieser Transport: {{count}} Modul-Update.",
+      "confirmDetail_other": "Dieser Transport: {{count}} Modul-Updates.",
+      "planChanged": "Diese Installation hat sich inzwischen geändert. Hier ist der neue Plan; prüfe ihn noch einmal."
+    },
+    "error": {
+      "busy": "Auf dem Server läuft gerade ein anderer Vorgang des Supervisors. Versuche es in ein paar Minuten noch einmal.",
+      "supervisor_off": "Auf diesem Server ist kein Supervisor eingerichtet. Ohne ihn lässt sich nichts transportieren.",
+      "supervisor_unavailable": "Der Supervisor antwortet gerade nicht. Versuche es gleich noch einmal.",
+      "too_large": "Die Datei ist größer als 1 MiB.",
+      "invalid_stand": "Das ist keine gültige Stand-Datei.",
+      "forbidden": "Dafür fehlt dir ein Recht. Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
+      "storage": "Dieser Browser lässt die Datei nicht merken. Wähle sie später noch einmal aus.",
+      "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
+    },
+    "progress": {
+      "title": "Fortschritt",
+      "intro": "Zuerst sichert der Supervisor alle Module, dann spielt er die Updates nacheinander ein.",
+      "running": "Der Transport läuft …",
+      "listTitle": "Module",
+      "state": {
+        "pending": "wartet",
+        "running": "wird aktualisiert …",
+        "succeeded": "aktualisiert",
+        "failed": "fehlgeschlagen",
+        "skipped": "übersprungen"
+      },
+      "change": "{{module}}: {{state}}.",
+      "verifying": "Fertig. VereinOS prüft den neuen Stand …",
+      "verified": "Transport bestätigt: Diese Installation hat jetzt die Versionen der Datei.",
+      "notVerified": "Nicht bestätigt: Der neue Plan ist nicht leer. Das ist noch offen:",
+      "verifyFailed": "Der Transport ist fertig, aber der neue Stand ließ sich nicht prüfen. Wähle die Datei später noch einmal; gibt es dann nichts zu transportieren, ist alles da.",
+      "doneNoFile": "Der Transport ist fertig. Zum Prüfen wähle die Datei noch einmal; gibt es dann nichts zu transportieren, ist alles da.",
+      "failed": "Der Transport ist fehlgeschlagen. Updates davor bleiben, die weiteren liefen nicht.",
+      "failHelp": "Was jetzt zu tun ist",
+      "restoreHelp": "So geht es mit dem Modul weiter",
+      "gone": "Der Supervisor kennt den Auftrag nicht mehr, etwa nach einem Neustart. Unter „Verwaltung → Module“ siehst du, wie es den Modulen geht.",
+      "keepsRunning": "Der Auftrag läuft im Kern weiter, auch wenn du die Seite verlässt."
+    },
+    "codes": {
+      "catalog_differs": "Das installierte VereinOS-Paket bietet eine Version des Plans nicht an. Es wurde nichts aktualisiert.",
+      "not_newer": "Ein Modul hat schon diese oder eine neuere Version. Es wurde nichts aktualisiert.",
+      "consent_required": "Die neue Version eines Moduls braucht andere Rechte oder Internetzugang und damit deine Zustimmung. Die Person, die den Server betreut, spielt sie von Hand ein.",
+      "restore_pending": "Das Modul wartet darauf, dass sein Backup von vor dem Update wiederhergestellt wird."
     }
   }
 }
