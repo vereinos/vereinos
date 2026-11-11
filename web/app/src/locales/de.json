@@ -1188,7 +1188,6 @@
         "reauth": "Bevor die Aktion läuft, bestätige, dass du es bist.",
         "working": "Wird gesendet …",
         "problem": {
-          "expired": "Die Anfrage ist abgelaufen. Gib den Befehl im Terminal noch einmal ein.",
           "closed": "Die Anfrage ist schon beantwortet oder wurde im Terminal zurückgezogen.",
           "busy": "Der Supervisor erledigt gerade einen anderen Auftrag. Gib den Befehl gleich noch einmal ein.",
           "unavailable": "Der Supervisor ist gerade nicht erreichbar. Versuche es später noch einmal.",

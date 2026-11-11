@@ -1188,7 +1188,6 @@
         "reauth": "Before the action runs, confirm that it is you.",
         "working": "Sending …",
         "problem": {
-          "expired": "The request has expired. Type the command into the terminal again.",
           "closed": "The request was answered already or withdrawn in the terminal.",
           "busy": "The supervisor is busy with another task. Type the command again in a moment.",
           "unavailable": "The supervisor cannot be reached right now. Try again later.",

@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
 import { CLUB_PATH } from '@/lib/admin';
@@ -276,6 +276,11 @@ describe('setup step "Domain"', () => {
   });
 
   it('a 429 says "Bitte kurz warten" and locks the button until Retry-After', async () => {
+    // Fake time for the lock of Retry-After: 1 s, without waiting for it.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     let posts = 0;
     const check = () => {
       posts++;
@@ -298,9 +303,10 @@ describe('setup step "Domain"', () => {
     await click(b);
     await flush();
     expect(posts).toBe(1);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-    });
+    // Still locked halfway through the second (Date.now() is real, so not to the millisecond).
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    await act(() => vi.advanceTimersByTimeAsync(600));
     expect(b.getAttribute('aria-disabled')).toBeNull();
     expect(b.className.split(' ')).not.toContain('opacity-38');
     expect(politeTexts(app.container).join(' ')).toContain('Du kannst jetzt wieder prüfen.');

@@ -103,6 +103,25 @@ test('Terminal', async ({ page, vos }) => {
   await expect(dialog).toBeHidden();
   await expect(page.getByText(t('admin.terminal.confirm.outcome.confirmed'))).toBeVisible();
 
+  // A second request, rejected: the status of the page is emptied when it
+  // opens and says the outcome once the dialog is closed.
+  const id2 = 'fedcba9876543210fedcba9876543210';
+  const rejected: string[] = [];
+  await page.route(`**/api/v1/terminal/confirmations/${id2}`, (route) => {
+    rejected.push(route.request().method());
+    return route.fulfill({ status: 204 });
+  });
+  server!.send(JSON.stringify({ type: 'confirm', id: id2, action: 'backup', module: '', all: true, expires_at: expires }));
+  await expect(dialog).toBeVisible();
+  const outcome = page.locator('[data-terminal-confirm-outcome]');
+  await expect(outcome).toHaveAttribute('role', 'status');
+  await expect(outcome).toBeEmpty();
+  await dialog.getByRole('button', { name: t('admin.terminal.confirm.reject') }).click();
+  await expect(dialog).toBeHidden();
+  expect(rejected).toEqual(['DELETE']);
+  await expect(page.getByRole('status').filter({ hasText: t('admin.terminal.confirm.outcome.rejected') })).toBeVisible();
+  await vos.check('Ergebnis');
+
   server!.send(JSON.stringify({ type: 'end', reason: 'idle' }));
   await server!.close({ code: 1000 });
   await expect(page.getByRole('status').filter({ hasText: t('admin.terminal.end.idle') })).toBeVisible();

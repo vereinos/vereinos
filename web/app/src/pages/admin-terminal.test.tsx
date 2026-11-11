@@ -460,21 +460,54 @@ describe('a request of the shell', () => {
   });
 
   it.each([
-    [410, 'confirmation_expired', C.problem.expired],
     [409, 'confirmation_closed', C.problem.closed],
     [409, 'busy', C.problem.busy],
-  ])('explains %i %s', async (status, code, text) => {
+  ])('explains %i %s in the dialog only', async (status, code, text) => {
     const { app, ws } = await connect({ [CONFIRM]: () => jsonResponse({ error: code }, status) });
     await ws.text(request());
     await passHold();
     await click(inDialog(C.confirm));
     await flush();
-    if (status === 410) {
-      expect(confirmDialog()).toBeNull();
-      expect(outcome(app)).toBe(C.outcome.expired);
-    } else {
-      expect(confirmDialog()?.querySelector('[data-confirm-problem]')?.textContent).toBe(text);
-    }
+    expect(confirmDialog()?.querySelector('[data-confirm-problem]')?.textContent).toBe(text);
+    expect(outcome(app)).toBe('');
+    expect(document.body.textContent?.split(text)).toHaveLength(2);
+  });
+
+  it('closes on 410 and says "expired" once, in the status of the page after the dialog closed', async () => {
+    const { app, ws } = await connect({ [CONFIRM]: () => jsonResponse({ error: 'confirmation_expired' }, 410) });
+    await ws.text(request());
+    await passHold();
+    const region = app.container.querySelector<HTMLElement>('[data-terminal-confirm-outcome]')!;
+    expect(region.getAttribute('role')).toBe('status');
+    // Filled only after the modal dialog closed, which makes the page inert while open.
+    const atClose: string[] = [];
+    const close = HTMLDialogElement.prototype.close;
+    vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function (this: HTMLDialogElement) {
+      atClose.push(region.textContent ?? '');
+      close.call(this);
+    });
+    await click(inDialog(C.confirm));
+    await flush();
+    expect(atClose).toEqual(['']);
+    expect(confirmDialog()).toBeNull();
+    expect(region.closest('[inert]')).toBeNull();
+    expect(outcome(app)).toBe(C.outcome.expired);
+    expect(document.body.textContent?.match(/abgelaufen/g)).toHaveLength(1);
+  });
+
+  it('empties the status when the next request opens, so the same outcome is read out again', async () => {
+    const { app, ws } = await connect({ [REJECT]: () => new Response(null, { status: 204 }) });
+    await ws.text(request());
+    await click(inDialog(C.reject));
+    await flush();
+    expect(outcome(app)).toBe(C.outcome.rejected);
+    await ws.text(request());
+    expect(confirmDialog()).not.toBeNull();
+    expect(outcome(app)).toBe('');
+    await click(inDialog(C.reject));
+    await flush();
+    expect(confirmDialog()).toBeNull();
+    expect(outcome(app)).toBe(C.outcome.rejected);
   });
 
   it('holds "Bestätigen" for a moment after it opens and after its content changes', async () => {
