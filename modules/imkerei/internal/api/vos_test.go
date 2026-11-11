@@ -76,6 +76,9 @@ func (f failingStore) Inspections(context.Context, store.Actor, store.Inspection
 func (f failingStore) Inspection(context.Context, store.Actor, string) (store.Inspection, error) {
 	return store.Inspection{}, f.touched()
 }
+func (f failingStore) CompletedInspections(context.Context, store.Actor, string, int) ([]store.Inspection, error) {
+	return nil, f.touched()
+}
 func (f failingStore) CreateInspection(context.Context, store.Actor, store.Inspection) (store.Inspection, error) {
 	return store.Inspection{}, f.touched()
 }
