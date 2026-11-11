@@ -1,0 +1,209 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { jsonResponse } from '@/test/render';
+import { ApiError } from './auth';
+import {
+  applyTransport,
+  downloadOwnStand,
+  forgetStored,
+  loadStored,
+  planTransport,
+  refusalOf,
+  standFile,
+  standFileName,
+  storeTransport,
+  toPlan,
+  toTransportJobs,
+} from './transport';
+
+const PLAN_ID = 'a'.repeat(64);
+const update = (module: string) => ({ kind: 'module_update', module, from: '2026.10.0', to: '2026.11.0' });
+const PLAN = {
+  plan_id: PLAN_ID,
+  applicable: true,
+  refusal: '',
+  steps: [{ kind: 'backup', module: '', from: '', to: '' }, update('imkerei'), { kind: 'verify', module: '', from: '', to: '' }],
+  blockers: [],
+  notes: [{ code: 'config', path: 'config.log_level' }],
+};
+const STAND = { format: 'vereinos-stand/1', core: { version: '2026.11.0', schema: 39 }, config: {}, modules: [], roles: [] };
+const JOB = {
+  id: '0123456789abcdef0123456789abcdef',
+  action: 'transport',
+  module: '',
+  all: false,
+  purge: false,
+  state: 'running',
+  code: '',
+  started_at: '2026-11-11T09:00:00Z',
+  finished_at: null,
+  steps: [{ module: 'imkerei', from: '2026.10.0', to: '2026.11.0', state: 'running', code: '' }],
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.sessionStorage.clear();
+});
+
+describe('toPlan', () => {
+  it('reads a plan', () => {
+    const p = toPlan(PLAN);
+    expect(p.planId).toBe(PLAN_ID);
+    expect(p.steps[1]).toEqual(update('imkerei'));
+    expect(p.notes).toEqual([{ code: 'config', path: 'config.log_level' }]);
+  });
+
+  it.each([
+    ['a short plan ID', { ...PLAN, plan_id: 'abc' }],
+    ['no applicable', { ...PLAN, applicable: 'yes' }],
+    ['no steps', { ...PLAN, steps: null }],
+    ['a step without to', { ...PLAN, steps: [{ kind: 'module_update', module: 'imkerei', from: '2026.10.0' }] }],
+    ['a blocker with a number', { ...PLAN, blockers: [{ code: 'downgrade', module: 'imkerei', side: '', from: 1, to: '' }] }],
+    ['a note without path', { ...PLAN, notes: [{ code: 'config' }] }],
+    ['no object', []],
+  ])('refuses %s', (_, body) => {
+    expect(() => toPlan(body)).toThrow(ApiError);
+  });
+});
+
+describe('refusalOf', () => {
+  it.each([
+    ['nothing', PLAN, ''],
+    ['the refusal of the core', { ...PLAN, applicable: false, refusal: 'core_update_required' }, 'core_update_required'],
+    ['not applicable without a refusal', { ...PLAN, applicable: false }, 'blocked'],
+    ['33 updates', { ...PLAN, steps: Array.from({ length: 33 }, (_, i) => update(`m${i}`)) }, 'too_many_updates'],
+    ['32 updates', { ...PLAN, steps: Array.from({ length: 32 }, (_, i) => update(`m${i}`)) }, ''],
+  ])('%s', (_, body, want) => {
+    expect(refusalOf(toPlan(body))).toBe(want);
+  });
+});
+
+describe('toTransportJobs', () => {
+  it('reads only transport jobs, with their steps', () => {
+    const start = { ...JOB, id: '1'.repeat(32), action: 'start', module: 'imkerei', steps: undefined };
+    const failed = {
+      ...JOB,
+      id: '2'.repeat(32),
+      state: 'failed',
+      code: 'something_new',
+      steps: [
+        { module: 'imkerei', from: '2026.10.0', to: '2026.11.0', state: 'failed', code: 'catalog_differs' },
+        { module: 'kasse', from: '', to: '2026.11.0', state: 'skipped', code: '' },
+      ],
+    };
+    const jobs = toTransportJobs({ jobs: [start, JOB, failed] });
+    expect(jobs.map((j) => j.id)).toEqual([JOB.id, failed.id]);
+    expect(jobs[0]).toEqual({ id: JOB.id, state: 'running', code: null, steps: [{ module: 'imkerei', from: '2026.10.0', to: '2026.11.0', state: 'running', code: null }] });
+    // A code a newer core knows reads as "failed".
+    expect(jobs[1]!.code).toBe('failed');
+    expect(jobs[1]!.steps.map((s) => [s.state, s.code])).toEqual([
+      ['failed', 'catalog_differs'],
+      ['skipped', null],
+    ]);
+  });
+
+  it.each([
+    ['no list', {}],
+    ['an unknown state of a step', { jobs: [{ ...JOB, steps: [{ ...JOB.steps[0], state: 'paused' }] }] }],
+    ['an unknown state of the job', { jobs: [{ ...JOB, state: 'paused' }] }],
+    ['steps that are no list', { jobs: [{ ...JOB, steps: {} }] }],
+  ])('refuses %s', (_, body) => {
+    expect(() => toTransportJobs(body)).toThrow(ApiError);
+  });
+});
+
+describe('requests', () => {
+  it('plans the stand of the file', async () => {
+    const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse(PLAN));
+    vi.stubGlobal('fetch', mock);
+    const p = await planTransport(JSON.stringify(STAND, null, 2));
+    expect(p.planId).toBe(PLAN_ID);
+    const [input, init] = mock.mock.calls[0]!;
+    expect(`${init?.method} ${String(input)}`).toBe('POST /api/v1/transport/plan');
+    expect(JSON.parse(String(init?.body))).toEqual(STAND);
+  });
+
+  it.each([
+    ['no JSON', 'format: vereinos-stand/1'],
+    ['a list', '[]'],
+  ])('sends nothing for %s', async (_, text) => {
+    const mock = vi.fn();
+    vi.stubGlobal('fetch', mock);
+    await expect(planTransport(text)).rejects.toMatchObject({ status: 400, code: 'invalid_stand' });
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  it('applies exactly the plan', async () => {
+    const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB }, 202));
+    vi.stubGlobal('fetch', mock);
+    const job = await applyTransport(JSON.stringify(STAND), PLAN_ID);
+    expect(job.id).toBe(JOB.id);
+    const [input, init] = mock.mock.calls[0]!;
+    expect(`${init?.method} ${String(input)}`).toBe('POST /api/v1/transport/apply');
+    expect(JSON.parse(String(init?.body))).toEqual({ stand: STAND, plan_id: PLAN_ID });
+  });
+
+  it('downloads the own stand as a file', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ ...STAND, roles: [{ id: 'x', name: 'A\u202eB', builtin: false, rights: [] }] })));
+    const created: Blob[] = [];
+    const createObjectURL = vi.fn((b: Blob) => {
+      created.push(b);
+      return 'blob:stand';
+    });
+    const revokeObjectURL = vi.fn();
+    // jsdom has neither function.
+    const before = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    let clicked: HTMLAnchorElement | null = null;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked = this;
+    });
+    try {
+      await downloadOwnStand();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      click.mockRestore();
+      Object.assign(URL, before);
+    }
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:stand');
+    expect(clicked!.download).toBe('stand-localhost.json');
+    expect(clicked!.href).toBe('blob:stand');
+    const text = await created[0]!.text();
+    expect(text).toContain('"name": "A\\u202eB"');
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(document.querySelector('a[download]')).toBeNull();
+  });
+});
+
+describe('stand file', () => {
+  it('escapes control and format characters from U+007F on, like the core', () => {
+    const text = standFile({ name: 'Kassenprüfung\u0085\u200f\u{e0001}\t' });
+    expect(text).toBe('{\n  "name": "Kassenprüfung\\u0085\\u200f\\udb40\\udc01\\t"\n}\n');
+    expect(JSON.parse(text)).toEqual({ name: 'Kassenprüfung\u0085\u200f\u{e0001}\t' });
+  });
+
+  it.each([
+    ['test.verein.example', 'stand-test.verein.example.json'],
+    ['Verein.Example', 'stand-verein.example.json'],
+    ['[::1]', 'stand-1.json'],
+    ['', 'stand-verein.json'],
+  ])('names the file of %j', (host, want) => {
+    expect(standFileName(host)).toBe(want);
+  });
+});
+
+describe('stored file', () => {
+  it('keeps the file for this tab and forgets it', () => {
+    expect(loadStored()).toBeNull();
+    expect(storeTransport({ name: 'test.json', text: '{}', step: 1 })).toBe(true);
+    expect(loadStored()).toEqual({ name: 'test.json', text: '{}', step: 1 });
+    forgetStored();
+    expect(loadStored()).toBeNull();
+  });
+
+  it('ignores something else under its key', () => {
+    window.sessionStorage.setItem('vos-transport', '{"name":1}');
+    expect(loadStored()).toBeNull();
+    window.sessionStorage.setItem('vos-transport', 'no json');
+    expect(loadStored()).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
 import { clearLater, forgetAllDevices, forgetThisDevice } from './push';
 import { clearNotice } from './second-factor-notice';
+import { forgetStored as forgetTransport } from './transport';
 
 export type AuthState =
   | { state: 'loading' }
@@ -27,8 +28,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const status = await fetchStatus();
-      // A new sign-in: "Later" in the push hint is over.
-      if (status.authenticated && !signedIn.current) clearLater();
+      // A new sign-in: "Later" in the push hint and in the transport is over.
+      if (status.authenticated && !signedIn.current) {
+        clearLater();
+        forgetTransport();
+      }
       setAuth({ state: 'ready', status });
     } catch {
       setAuth({ state: 'error' });
@@ -53,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await forgetThisDevice();
     await apiSignOut(everywhere);
     clearNotice();
+    forgetTransport();
     setAuth({ state: 'ready', status: { setupRequired: false, authenticated: false } });
   }, []);
 
