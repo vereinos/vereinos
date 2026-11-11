@@ -3,6 +3,8 @@ package modules
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +32,8 @@ const (
 	// ActionTransport updates modules after a backup of every module
 	// (package transport).
 	ActionTransport = "transport"
+	// ActionUpdate updates one module to the version of the catalog.
+	ActionUpdate = "update"
 
 	JobRunning   = "running"
 	JobSucceeded = "succeeded"
@@ -37,7 +41,8 @@ const (
 )
 
 var (
-	jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true, ActionTransport: true}
+	jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true,
+		ActionTransport: true, ActionUpdate: true}
 	jobStates  = map[string]bool{JobRunning: true, JobSucceeded: true, JobFailed: true}
 	stepStates = map[string]bool{StepPending: true, StepRunning: true, StepSucceeded: true, StepFailed: true, StepSkipped: true}
 	// jobCodes are the codes of a failed job (docs/supervisor.md).
@@ -47,6 +52,11 @@ var (
 		"catalog_differs": true, "not_newer": true, "consent_required": true,
 	}
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	// manifestHashRe is the shape of ManifestSHA256.
+	manifestHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// consentKinds are what an update may change that needs the consent
+	// of the administration.
+	consentKinds = map[string]bool{"image": true, "ingress": true, "permissions": true, "provides": true, "database": true, "egress": true}
 	// permissionRe is the shape of a right or permission ("core.members.read").
 	permissionRe = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_-]*){1,4}$`)
 )
@@ -73,7 +83,18 @@ var (
 	ErrBusy            = errors.New("modules: the supervisor is running another job")
 	ErrNotInCatalog    = errors.New("modules: the module is not in the catalog")
 	ErrConfirmMismatch = errors.New("modules: the confirmation does not match the module")
+	// ErrCatalogDiffers: the catalog no longer has the version and
+	// manifest the request names.
+	ErrCatalogDiffers = errors.New("modules: the catalog differs from the request")
 )
+
+// ManifestSHA256 is the SHA-256 (lowercase hex) of the manifest bytes raw
+// as the catalog of the supervisor returns them; install and update name
+// it, so they run with exactly the manifest shown.
+func ManifestSHA256(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
 
 // CatalogModule is a module of the supervisor's catalog, checked.
 type CatalogModule struct {
@@ -87,6 +108,16 @@ type CatalogModule struct {
 	CPU         float64
 	Permissions []string
 	Installed   bool
+	// ManifestSHA256 binds install and update to this entry.
+	ManifestSHA256 string
+	// InstalledVersion is "" unless Installed.
+	InstalledVersion string
+	// UpdateAvailable: installed, and the catalog has a newer version
+	// the supervisor can pull.
+	UpdateAvailable bool
+	// Consent lists what that version changes that needs the consent of
+	// the administration; empty unless installed.
+	Consent []string
 }
 
 // Job is an install, remove, start, stop, backup or transport the
@@ -124,19 +155,23 @@ type Update struct {
 	Version string `json:"version"`
 }
 
-// JobRequest asks the supervisor to install, remove, start, stop or back
-// up a module. Confirm must be the module ID when Purge is set. SignIn,
-// only for install, is what the module gets to sign members in. All, only
-// for backup, means every module instead of Module. Updates, only for
-// transport, are the module updates in their order, without Module.
+// JobRequest asks the supervisor to install, remove, start, stop, back
+// up or update a module. Confirm must be the module ID when Purge is set.
+// SignIn, only for install, is what the module gets to sign members in.
+// All, only for backup, means every module instead of Module. Updates,
+// only for transport, are the module updates in their order, without
+// Module. Version and ManifestSHA256, only and required for install and
+// update, name the catalog entry the administration saw.
 type JobRequest struct {
-	Action  string
-	Module  string
-	All     bool
-	Purge   bool
-	Confirm string
-	SignIn  *SignIn
-	Updates []Update
+	Action         string
+	Module         string
+	All            bool
+	Purge          bool
+	Confirm        string
+	SignIn         *SignIn
+	Updates        []Update
+	Version        string
+	ManifestSHA256 string
 }
 
 // SignIn is what the supervisor hands a module so that it can sign
@@ -211,8 +246,12 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 				MemoryMB int     `json:"memory_mb"`
 				CPU      float64 `json:"cpu"`
 			} `json:"resources"`
-			Permissions []string `json:"permissions"`
-			Installed   bool     `json:"installed"`
+			Permissions      []string `json:"permissions"`
+			Installed        bool     `json:"installed"`
+			ManifestSHA256   string   `json:"manifest_sha256"`
+			InstalledVersion string   `json:"installed_version"`
+			UpdateAvailable  bool     `json:"update_available"`
+			Consent          []string `json:"consent"`
 		}
 		if err := json.Unmarshal(raw, &w); err != nil {
 			c.drop(idOf(raw), "malformed")
@@ -233,6 +272,13 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			problem = "resources"
 		case !validPermissions(w.Permissions):
 			problem = "permissions"
+		case !manifestHashRe.MatchString(w.ManifestSHA256):
+			problem = "manifest_sha256"
+		case w.Installed != (w.InstalledVersion != ""), w.InstalledVersion != "" && !versionRe.MatchString(w.InstalledVersion),
+			w.UpdateAvailable && !w.Installed:
+			problem = "installed_version"
+		case !validConsent(w.Consent, w.Installed):
+			problem = "consent"
 		case seen[w.ID]:
 			problem = "duplicate"
 		}
@@ -245,9 +291,27 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 		out = append(out, CatalogModule{
 			ID: w.ID, Name: w.Name, Version: w.Version, Database: w.Database, Egress: w.Egress, Ingress: w.Ingress,
 			MemoryMB: w.Resources.MemoryMB, CPU: w.Resources.CPU, Permissions: perms, Installed: w.Installed,
+			ManifestSHA256: w.ManifestSHA256, InstalledVersion: w.InstalledVersion, UpdateAvailable: w.UpdateAvailable,
+			Consent: append([]string{}, w.Consent...),
 		})
 	}
 	return out, nil
+}
+
+// validConsent checks the consent list of a catalog entry: known kinds,
+// each once, none for a module that is not installed.
+func validConsent(cs []string, installed bool) bool {
+	if !installed && len(cs) > 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, c := range cs {
+		if !consentKinds[c] || seen[c] {
+			return false
+		}
+		seen[c] = true
+	}
+	return true
 }
 
 func validPermissions(ps []string) bool {
@@ -263,7 +327,8 @@ func validPermissions(ps []string) bool {
 }
 
 // StartJob asks the supervisor to start a job. It returns ErrBusy,
-// ErrNotInCatalog or ErrConfirmMismatch for those answers.
+// ErrNotInCatalog, ErrConfirmMismatch or ErrCatalogDiffers for those
+// answers.
 func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 	req := map[string]any{"action": in.Action, "module": in.Module}
 	switch {
@@ -271,6 +336,9 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 		req = map[string]any{"action": in.Action, "all": true}
 	case in.Action == ActionTransport:
 		req = map[string]any{"action": in.Action, "updates": in.Updates}
+	}
+	if in.Action == ActionInstall || in.Action == ActionUpdate {
+		req["version"], req["manifest_sha256"] = in.Version, in.ManifestSHA256
 	}
 	if in.Action == ActionRemove {
 		req["purge"] = in.Purge
@@ -298,6 +366,9 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 	switch status {
 	case http.StatusAccepted:
 	case http.StatusConflict:
+		if json.Unmarshal(out, &e) == nil && e.Error == "catalog_differs" {
+			return Job{}, ErrCatalogDiffers
+		}
 		return Job{}, ErrBusy
 	case http.StatusNotFound:
 		if json.Unmarshal(out, &e) == nil && e.Error == "not_in_catalog" {
@@ -330,14 +401,15 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 const maxManifest = 64 << 10
 
 // CatalogManifest returns the manifest of module id in the catalog,
-// checked like any answer: it must validate and name id.
-func (c *Client) CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, error) {
+// checked like any answer: it must validate and name id. sha is
+// ManifestSHA256 of its bytes as the supervisor sent them.
+func (c *Client) CatalogManifest(ctx context.Context, id string) (m *manifest.Manifest, sha string, err error) {
 	if !manifest.ValidID(id) {
-		return nil, ErrNotInCatalog
+		return nil, "", ErrNotInCatalog
 	}
 	status, body, err := c.call(ctx, http.MethodGet, catalogURL+"/"+id, nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	switch status {
 	case http.StatusOK:
@@ -346,24 +418,26 @@ func (c *Client) CatalogManifest(ctx context.Context, id string) (*manifest.Mani
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(body, &e) == nil && e.Error == "not_in_catalog" {
-			return nil, ErrNotInCatalog
+			return nil, "", ErrNotInCatalog
 		}
-		return nil, fmt.Errorf("%w %d", ErrStatus, status)
+		return nil, "", fmt.Errorf("%w %d", ErrStatus, status)
 	default:
-		return nil, fmt.Errorf("%w %d", ErrStatus, status)
+		return nil, "", fmt.Errorf("%w %d", ErrStatus, status)
 	}
+	// RawMessage keeps the bytes of the manifest as they came, which the
+	// hash is over.
 	var res struct {
 		Manifest json.RawMessage `json:"manifest"`
 	}
 	if err := json.Unmarshal(body, &res); err != nil || len(res.Manifest) == 0 || len(res.Manifest) > maxManifest {
-		return nil, ErrInvalid
+		return nil, "", ErrInvalid
 	}
-	m, err := manifest.Parse(res.Manifest)
+	m, err = manifest.Parse(res.Manifest)
 	if err != nil || m.ID != id {
 		c.drop(id, "catalog manifest")
-		return nil, ErrInvalid
+		return nil, "", ErrInvalid
 	}
-	return m, nil
+	return m, ManifestSHA256(res.Manifest), nil
 }
 
 // Jobs returns the last jobs of the supervisor, newest first. Entries that

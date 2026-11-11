@@ -2,6 +2,8 @@ package supervisor
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -60,6 +62,18 @@ type CatalogModule struct {
 	Resources   CatalogResources  `json:"resources"`
 	Permissions []string          `json:"permissions"`
 	Installed   bool              `json:"installed"`
+	// ManifestSHA256 is manifestSHA256 of the entry: install and update
+	// name it, so they run with exactly the manifest shown.
+	ManifestSHA256 string `json:"manifest_sha256"`
+	// InstalledVersion is "" without installation.
+	InstalledVersion string `json:"installed_version"`
+	// UpdateAvailable: installed, the catalog has a newer version, and
+	// its image is pinned (or serve runs with --no-pull).
+	UpdateAvailable bool `json:"update_available"`
+	// Consent lists what the catalog version changes that needs the
+	// consent of the administration (consentChanges); [] without
+	// installation.
+	Consent []string `json:"consent"`
 }
 
 // CatalogResources are the limits from the manifest.
@@ -239,9 +253,25 @@ func findCatalog(entries []catalogEntry, id string) (catalogEntry, bool) {
 	return catalogEntry{}, false
 }
 
+// servedManifest is what GET /v1/catalog/{id} returns as "manifest" for
+// the manifest bytes raw of a catalog entry: raw without the whitespace
+// around it, which a JSON decoder of the answer would drop.
+func servedManifest(raw []byte) []byte { return bytes.TrimSpace(raw) }
+
+// manifestSHA256 is the SHA-256 (lowercase hex) of the manifest bytes raw
+// of a catalog entry, exactly as GET /v1/catalog/{id} returns them. It
+// binds a job to the manifest the administration saw; it is no trust
+// anchor (that is the package or the signature of the catalog).
+func manifestSHA256(raw []byte) string {
+	sum := sha256.Sum256(servedManifest(raw))
+	return hex.EncodeToString(sum[:])
+}
+
 // catalogModules describes the entries for GET /v1/catalog; installed
 // says whether the state directory dir has a state.json for the module.
-func catalogModules(entries []catalogEntry, dir string, log *slog.Logger) []CatalogModule {
+// noPull is that of serve: without it an entry without image.json offers
+// no update.
+func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.Logger) []CatalogModule {
 	out := make([]CatalogModule, 0, len(entries))
 	for _, e := range entries {
 		m := e.m
@@ -253,11 +283,37 @@ func catalogModules(entries []catalogEntry, dir string, log *slog.Logger) []Cata
 		if err != nil {
 			log.Warn("module catalog: installed state unknown", "module", m.ID, "err", err)
 		}
-		out = append(out, CatalogModule{
+		cm := CatalogModule{
 			ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress, Ingress: m.Ingress != nil,
 			Resources:   CatalogResources{MemoryMB: m.Resources.MemoryMB, CPU: m.Resources.CPU},
-			Permissions: perms, Installed: st != nil,
-		})
+			Permissions: perms, Installed: st != nil, ManifestSHA256: manifestSHA256(e.raw), Consent: []string{},
+		}
+		if st != nil {
+			cm.InstalledVersion = st.Version
+			cm.UpdateAvailable, cm.Consent = updateOffer(e, dir, st, noPull, log)
+		}
+		out = append(out, cm)
 	}
 	return out
+}
+
+// updateOffer tells whether entry e is an update of the installed module
+// st and what of it needs consent. A stored manifest that cannot be read
+// offers no update.
+func updateOffer(e catalogEntry, dir string, st *State, noPull bool, log *slog.Logger) (bool, []string) {
+	oldRaw, err := os.ReadFile(manifestPath(dir, st.ID))
+	var old *manifest.Manifest
+	if err == nil {
+		old, err = manifest.Parse(oldRaw)
+	}
+	if err != nil {
+		log.Warn("module catalog: the stored module.json is unreadable; no update offered", "module", st.ID)
+		return false, []string{}
+	}
+	consent := consentChanges(old, e.m)
+	if consent == nil {
+		consent = []string{}
+	}
+	c, err := compareVersions(st.Version, e.m.Version)
+	return err == nil && c < 0 && (e.pin != nil || noPull), consent
 }

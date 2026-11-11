@@ -268,14 +268,14 @@ func TestServeJobRelayPort(t *testing.T) {
 	d := newFake()
 	s, dir := serveTCP(t, d, "--dev-relay-ports", "18400")
 	for name, body := range map[string]string{
-		"missing":         installBody("imkerei", nil),
-		"odd":             installBody("imkerei", 18401),
-		"too large":       installBody("imkerei", 18600),
-		"too small":       installBody("imkerei", 18398),
-		"negative":        installBody("imkerei", -18400),
-		"not a number":    installBody("imkerei", "18400"),
+		"missing":         s.bind(t, installBody("imkerei", nil)),
+		"odd":             s.bind(t, installBody("imkerei", 18401)),
+		"too large":       s.bind(t, installBody("imkerei", 18600)),
+		"too small":       s.bind(t, installBody("imkerei", 18398)),
+		"negative":        s.bind(t, installBody("imkerei", -18400)),
+		"not a number":    s.bind(t, installBody("imkerei", "18400")),
 		"fraction":        `{"action":"install","module":"imkerei","relay_port":18400.5}`,
-		"without surface": installBody("kasse", 18400),
+		"without surface": s.bind(t, installBody("kasse", 18400)),
 		"remove":          `{"action":"remove","module":"imkerei","purge":false,"relay_port":18400}`,
 	} {
 		if code, out := s.post(t, JobsPath, body); code != http.StatusBadRequest || !strings.Contains(string(out), "invalid_request") {
@@ -286,10 +286,10 @@ func TestServeJobRelayPort(t *testing.T) {
 		t.Fatalf("refused requests started work: ups %d, pulls %v", d.ups, d.pulls)
 	}
 	// Without surface the module needs no port.
-	if j, _ := s.waitJob(t, s.startJob(t, installBody("kasse", nil)).ID); j.State != JobSucceeded {
+	if j, _ := s.waitJob(t, s.startJob(t, s.bind(t, installBody("kasse", nil))).ID); j.State != JobSucceeded {
 		t.Fatalf("kasse: %+v", j)
 	}
-	j := s.startJob(t, installBody("imkerei", 18598))
+	j := s.startJob(t, s.bind(t, installBody("imkerei", 18598)))
 	if done, _ := s.waitJob(t, j.ID); done.State != JobSucceeded {
 		t.Fatalf("imkerei: %+v", done)
 	}
@@ -314,7 +314,7 @@ func TestServeJobRelayPort(t *testing.T) {
 
 	// Without --dev-relay-ports a relay_port is refused.
 	s, _ = serveTCP(t, newFake())
-	if code, out := s.post(t, JobsPath, installBody("imkerei", 18400)); code != http.StatusBadRequest {
+	if code, out := s.post(t, JobsPath, s.bind(t, installBody("imkerei", 18400))); code != http.StatusBadRequest {
 		t.Fatalf("without the flag: %d %s", code, out)
 	}
 }

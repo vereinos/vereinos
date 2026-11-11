@@ -34,8 +34,11 @@ func fixed(status int, body string) func([]byte) (int, string) {
 	return func([]byte) (int, string) { return status, body }
 }
 
+const testSHA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
 const catalogEntry = `{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres",
-	"egress":false,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read","core.ai.use"],"installed":false}`
+	"egress":false,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read","core.ai.use"],"installed":false,
+	"manifest_sha256":"` + testSHA + `","installed_version":"","update_available":false,"consent":[]}`
 
 func TestClientCatalog(t *testing.T) {
 	bad := func(field, value string) string {
@@ -47,9 +50,14 @@ func TestClientCatalog(t *testing.T) {
 		b, _ := json.Marshal(m)
 		return string(b)
 	}
+	installed := func(fields string) string {
+		return strings.Replace(strings.Replace(strings.Replace(catalogEntry, `"imkerei"`, `"chat"`, 1), `"installed":false`, `"installed":true`, 1),
+			`"installed_version":"","update_available":false,"consent":[]`, fields, 1)
+	}
 	body := `{"modules":[` + strings.Join([]string{
 		catalogEntry,
 		strings.Replace(catalogEntry, `"imkerei"`, `"kasse"`, 1),
+		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["permissions","egress"]`),
 		catalogEntry, // duplicate
 		bad("id", `"../etc"`),
 		bad("version", `"latest"`),
@@ -59,6 +67,14 @@ func TestClientCatalog(t *testing.T) {
 		bad("resources", `null`),
 		bad("permissions", `["core.members.read; rm -rf"]`),
 		bad("permissions", `"core.members.read"`),
+		bad("manifest_sha256", `""`),
+		bad("manifest_sha256", `"`+strings.ToUpper(testSHA)+`"`),
+		bad("installed_version", `"2026.9.0"`),
+		bad("update_available", `true`),
+		bad("consent", `["permissions"]`),
+		installed(`"installed_version":"","update_available":false,"consent":[]`),
+		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["rights"]`),
+		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["egress","egress"]`),
 		`null`, `7`, `{"id":"x"}`,
 	}, ",") + `]}`
 	logger, logs := newLogger()
@@ -67,15 +83,19 @@ func TestClientCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(mods) != 2 || mods[0].ID != "imkerei" || mods[1].ID != "kasse" {
+	if len(mods) != 3 || mods[0].ID != "imkerei" || mods[1].ID != "kasse" || mods[2].ID != "chat" {
 		t.Fatalf("catalog: %+v", mods)
 	}
 	m := mods[0]
 	if m.Name["en"] != "Beekeeping" || m.Database != "postgres" || !m.Ingress || m.Egress || m.MemoryMB != 384 || m.CPU != 1 ||
-		strings.Join(m.Permissions, ",") != "core.members.read,core.ai.use" || m.Installed {
+		strings.Join(m.Permissions, ",") != "core.members.read,core.ai.use" || m.Installed || m.ManifestSHA256 != testSHA ||
+		m.InstalledVersion != "" || m.UpdateAvailable || m.Consent == nil || len(m.Consent) != 0 {
 		t.Fatalf("entry: %+v", m)
 	}
-	for _, problem := range []string{"duplicate", "id", "version", "name", "database", "resources", "permissions", "malformed"} {
+	if u := mods[2]; !u.Installed || u.InstalledVersion != "2026.9.0" || !u.UpdateAvailable || strings.Join(u.Consent, ",") != "permissions,egress" {
+		t.Fatalf("installed entry: %+v", u)
+	}
+	for _, problem := range []string{"duplicate", "id", "version", "name", "database", "resources", "permissions", "manifest_sha256", "installed_version", "consent", "malformed"} {
 		if !strings.Contains(logs.String(), "problem="+problem) {
 			t.Errorf("log lacks %s: %s", problem, logs.String())
 		}
@@ -118,18 +138,27 @@ func TestClientStartJob(t *testing.T) {
 		purge, _ := m["purge"].(bool)
 		return 202, `{"job":` + fmt.Sprintf(runningJob, m["action"], m["module"], purge) + `}`
 	}})), logger)
-	j, err := c.StartJob(context.Background(), JobRequest{Action: ActionInstall, Module: "imkerei", Confirm: "ignored"})
+	j, err := c.StartJob(context.Background(), JobRequest{Action: ActionInstall, Module: "imkerei", Confirm: "ignored", Version: "2026.10.0", ManifestSHA256: testSHA})
 	if err != nil || j.ID != "0123456789abcdef0123456789abcdef" || j.State != JobRunning || j.FinishedAt != nil || !j.StartedAt.Equal(fixedTime()) {
 		t.Fatalf("install: %+v %v", j, err)
 	}
 	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionRemove, Module: "imkerei", Purge: true, Confirm: "imkerei"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionRemove, Module: "imkerei"}); err != nil {
+	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionRemove, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: testSHA}); err != nil {
 		t.Fatal(err)
 	}
-	// install never sends purge or confirm; confirm only goes with purge.
-	want := []string{`{"action":"install","module":"imkerei"}`, `{"action":"remove","confirm":"imkerei","module":"imkerei","purge":true}`, `{"action":"remove","module":"imkerei","purge":false}`}
+	if j, err := c.StartJob(context.Background(), JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.11.0", ManifestSHA256: testSHA}); err != nil || j.Action != ActionUpdate {
+		t.Fatalf("update: %+v %v", j, err)
+	}
+	// install never sends purge or confirm; confirm only goes with purge;
+	// version and hash only go with install and update.
+	want := []string{
+		`{"action":"install","manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.10.0"}`,
+		`{"action":"remove","confirm":"imkerei","module":"imkerei","purge":true}`,
+		`{"action":"remove","module":"imkerei","purge":false}`,
+		`{"action":"update","manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.11.0"}`,
+	}
 	for i, w := range want {
 		b, _ := json.Marshal(got[i])
 		if string(b) != w {
@@ -145,6 +174,7 @@ func TestClientStartJobAnswers(t *testing.T) {
 		want   error
 	}{
 		"busy":             {409, `{"error":"busy"}`, ErrBusy},
+		"catalog differs":  {409, `{"error":"catalog_differs"}`, ErrCatalogDiffers},
 		"not in catalog":   {404, `{"error":"not_in_catalog"}`, ErrNotInCatalog},
 		"other 404":        {404, `{"error":"not_found"}`, ErrStatus},
 		"confirm":          {400, `{"error":"confirm_mismatch"}`, ErrConfirmMismatch},

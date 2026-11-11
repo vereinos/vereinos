@@ -472,7 +472,7 @@ func TestServeJobSignIn(t *testing.T) {
 			}
 		}
 		out, _ := json.Marshal(req)
-		return string(out)
+		return s.bind(t, string(out))
 	}
 	for _, tc := range []struct {
 		name, body string

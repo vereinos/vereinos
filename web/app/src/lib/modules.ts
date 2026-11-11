@@ -180,6 +180,8 @@ export const JOB_CODES = [
   'no_recipients',
   'interrupted',
   'failed',
+  'catalog_differs',
+  'consent_required',
 ] as const;
 export type JobCode = (typeof JOB_CODES)[number];
 
@@ -218,9 +220,17 @@ export interface CatalogModule {
   cpu: number;
   permissions: string[];
   installed: boolean;
+  /** Install and update send it back with version: the job runs with exactly this manifest. */
+  manifestSha256: string;
+  /** '' unless installed. */
+  installedVersion: string;
+  /** Installed, and the catalog has a newer version. */
+  updateAvailable: boolean;
+  /** What that version changes that needs consent ("permissions", "egress", …); empty unless installed. */
+  consent: string[];
 }
 
-export const JOB_ACTIONS = ['install', 'remove', 'start', 'stop', 'backup'] as const;
+export const JOB_ACTIONS = ['install', 'remove', 'start', 'stop', 'backup', 'update'] as const;
 export type JobAction = (typeof JOB_ACTIONS)[number];
 export type JobState = 'running' | 'succeeded' | 'failed';
 
@@ -255,7 +265,13 @@ function toCatalogModule(v: unknown): CatalogModule {
     !isCount(r.cpu) ||
     !Array.isArray(m.permissions) ||
     !m.permissions.every(isString) ||
-    typeof m.installed !== 'boolean'
+    typeof m.installed !== 'boolean' ||
+    !isString(m.manifest_sha256) ||
+    !/^[0-9a-f]{64}$/.test(m.manifest_sha256) ||
+    !isString(m.installed_version) ||
+    typeof m.update_available !== 'boolean' ||
+    !Array.isArray(m.consent) ||
+    !m.consent.every(isString)
   ) {
     invalid();
   }
@@ -270,6 +286,10 @@ function toCatalogModule(v: unknown): CatalogModule {
     cpu: r.cpu,
     permissions: m.permissions as string[],
     installed: m.installed,
+    manifestSha256: m.manifest_sha256,
+    installedVersion: m.installed_version,
+    updateAvailable: m.update_available,
+    consent: m.consent as string[],
   };
 }
 
@@ -331,9 +351,15 @@ export async function getJobs(signal?: AbortSignal): Promise<ModuleJob[]> {
   return toJobs(await apiCall('GET', JOBS, undefined, signal));
 }
 
-/** Starts installing a module of the catalog; 409 busy, 404 not_in_catalog. */
-export async function installModule(id: string): Promise<ModuleJob> {
-  return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/install`));
+/**
+ * Starts installing a module of the catalog in the version and with the
+ * manifest the page showed; 409 busy, 404 not_in_catalog, 409
+ * catalog_differs when the catalog has changed since.
+ */
+export async function installModule(id: string, version: string, manifestSha256: string): Promise<ModuleJob> {
+  return jobOf(
+    await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/install`, { version, manifest_sha256: manifestSha256 }),
+  );
 }
 
 /**

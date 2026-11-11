@@ -105,6 +105,30 @@ func (s served) catalog(t *testing.T) []CatalogModule {
 	return res.Modules
 }
 
+// bind adds version and manifest_sha256 of the module's catalog entry, as
+// GET /v1/catalog tells them, to an install or update request; other
+// requests and modules the catalog lacks stay as they are.
+func (s served) bind(t *testing.T, body string) string {
+	t.Helper()
+	var req map[string]any
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Fatalf("bind %s: %v", body, err)
+	}
+	if req["action"] != ActionInstall && req["action"] != ActionUpdate {
+		return body
+	}
+	for _, m := range s.catalog(t) {
+		if m.ID == req["module"] {
+			req["version"], req["manifest_sha256"] = m.Version, m.ManifestSHA256
+		}
+	}
+	out, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
 // serveWithCatalog runs serve on an empty state directory with a catalog
 // holding the imkerei module (sqlite).
 func serveWithCatalog(t *testing.T, d *fakeDocker, extra ...string) (served, string) {
@@ -124,7 +148,7 @@ func TestServeJobInstallAndRemove(t *testing.T) {
 		t.Fatalf("catalog: %+v", c)
 	}
 
-	j := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	j := s.startJob(t, s.bind(t, `{"action":"install","module":"imkerei"}`))
 	if j.Action != ActionInstall || j.Module != "imkerei" || j.Purge {
 		t.Fatalf("job: %+v", j)
 	}
@@ -191,21 +215,46 @@ func TestServeJobInstallAndRemove(t *testing.T) {
 func TestServeJobRefused(t *testing.T) {
 	d := newFake()
 	s, _ := serveWithCatalog(t, d)
+	c := s.catalog(t)[0]
+	hash, otherHash := c.ManifestSHA256, strings.Repeat("0", 64)
+	bound := func(action, module, version, sha string) string {
+		return `{"action":"` + action + `","module":"` + module + `","version":"` + version + `","manifest_sha256":"` + sha + `"}`
+	}
 	for _, tc := range []struct {
 		name, body string
 		status     int
 		code       string
 	}{
-		{"not in catalog", `{"action":"install","module":"kasse"}`, http.StatusNotFound, "not_in_catalog"},
-		{"manifest in the body", `{"action":"install","module":"imkerei","manifest":{"image":"evil"}}`, http.StatusBadRequest, "invalid_request"},
-		{"image in the body", `{"action":"install","module":"imkerei","image":"evil/x"}`, http.StatusBadRequest, "invalid_request"},
-		{"purge for install", `{"action":"install","module":"imkerei","purge":false}`, http.StatusBadRequest, "invalid_request"},
-		{"confirm for install", `{"action":"install","module":"imkerei","confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"not in catalog", bound("install", "kasse", c.Version, hash), http.StatusNotFound, "not_in_catalog"},
+		{"manifest in the body", s.bind(t, `{"action":"install","module":"imkerei","manifest":{"image":"evil"}}`), http.StatusBadRequest, "invalid_request"},
+		{"image in the body", s.bind(t, `{"action":"install","module":"imkerei","image":"evil/x"}`), http.StatusBadRequest, "invalid_request"},
+		{"purge for install", s.bind(t, `{"action":"install","module":"imkerei","purge":false}`), http.StatusBadRequest, "invalid_request"},
+		{"confirm for install", s.bind(t, `{"action":"install","module":"imkerei","confirm":"imkerei"}`), http.StatusBadRequest, "invalid_request"},
+		// Install and update name the catalog entry they were shown.
+		{"install without version and hash", `{"action":"install","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"install without hash", `{"action":"install","module":"imkerei","version":"` + c.Version + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"install without version", `{"action":"install","module":"imkerei","manifest_sha256":"` + hash + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with a hash in capitals", bound("install", "imkerei", c.Version, strings.ToUpper(hash)), http.StatusBadRequest, "invalid_request"},
+		{"install with a tag as version", bound("install", "imkerei", "latest", hash), http.StatusBadRequest, "invalid_request"},
+		{"install with another hash", bound("install", "imkerei", c.Version, otherHash), http.StatusConflict, "catalog_differs"},
+		{"install with another version", bound("install", "imkerei", "2026.9.0", hash), http.StatusConflict, "catalog_differs"},
+		{"update without version and hash", `{"action":"update","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"update without hash", `{"action":"update","module":"imkerei","version":"` + c.Version + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"update with another hash", bound("update", "imkerei", c.Version, otherHash), http.StatusConflict, "catalog_differs"},
+		{"update with another version", bound("update", "imkerei", "2026.11.0", hash), http.StatusConflict, "catalog_differs"},
+		{"update not in catalog", bound("update", "kasse", c.Version, hash), http.StatusNotFound, "not_in_catalog"},
+		{"update of an invalid module", bound("update", "../etc", c.Version, hash), http.StatusBadRequest, "invalid_module"},
+		{"update with purge", s.bind(t, `{"action":"update","module":"imkerei","purge":false}`), http.StatusBadRequest, "invalid_request"},
+		{"update with sign-in", s.bind(t, `{"action":"update","module":"imkerei","module_url":"https://x","issuer":"https://y","client_secret":"z"}`), http.StatusBadRequest, "invalid_request"},
+		{"update with a relay port", s.bind(t, `{"action":"update","module":"imkerei","relay_port":20000}`), http.StatusBadRequest, "invalid_request"},
+		{"version for remove", `{"action":"remove","module":"imkerei","purge":false,"version":"` + c.Version + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"hash for start", `{"action":"start","module":"imkerei","manifest_sha256":"` + hash + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"version for transport", `{"action":"transport","updates":[{"module":"imkerei","version":"2026.11.0"}],"version":"2026.11.0"}`, http.StatusBadRequest, "invalid_request"},
 		{"purge with wrong confirm", `{"action":"remove","module":"imkerei","purge":true,"confirm":"imkere"}`, http.StatusBadRequest, "confirm_mismatch"},
 		{"purge without confirm", `{"action":"remove","module":"imkerei","purge":true}`, http.StatusBadRequest, "confirm_mismatch"},
 		{"purge missing", `{"action":"remove","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
 		{"confirm without purge", `{"action":"remove","module":"imkerei","confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
-		{"unknown action", `{"action":"update","module":"imkerei"}`, http.StatusBadRequest, "invalid_action"},
+		{"unknown action", `{"action":"upgrade","module":"imkerei"}`, http.StatusBadRequest, "invalid_action"},
 		{"backup of a module and all", `{"action":"backup","module":"imkerei","all":true}`, http.StatusBadRequest, "invalid_request"},
 		{"backup of nothing", `{"action":"backup"}`, http.StatusBadRequest, "invalid_request"},
 		{"backup, all false", `{"action":"backup","all":false}`, http.StatusBadRequest, "invalid_request"},
@@ -298,7 +347,7 @@ func TestServeOneJobAtATime(t *testing.T) {
 	d := newFake()
 	d.pullStarted, d.pullRelease = make(chan struct{}, 1), make(chan struct{})
 	s, dir := serveWithCatalog(t, d)
-	first := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	first := s.startJob(t, s.bind(t, `{"action":"install","module":"imkerei"}`))
 	<-d.pullStarted
 	if code, body := s.post(t, JobsPath, `{"action":"remove","module":"imkerei","purge":false}`); code != http.StatusConflict || !strings.Contains(string(body), `"busy"`) {
 		t.Fatalf("second job: %d %s", code, body)
@@ -318,7 +367,7 @@ func TestServeOneJobAtATime(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "lock"), []byte("1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	j = s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	j = s.startJob(t, s.bind(t, `{"action":"install","module":"imkerei"}`))
 	if j, _ = s.waitJob(t, j.ID); j.State != JobFailed || j.Code != CodeLocked {
 		t.Fatalf("locked: %+v", j)
 	}
@@ -364,7 +413,7 @@ func TestServeJobCodesHideErrors(t *testing.T) {
 			dir := filepath.Join(privateDir(t), "state")
 			s := startServeEnv(t, d, dir, Env{WaitTimeout: 100 * time.Millisecond, PollInterval: 10 * time.Millisecond},
 				"--catalog", pinnedCatalogDir(t, imkerei(t)))
-			j := s.startJob(t, tc.body)
+			j := s.startJob(t, s.bind(t, tc.body))
 			got, raw := s.waitJob(t, j.ID)
 			if got.State != JobFailed || got.Code != tc.code {
 				t.Fatalf("job %+v, want code %s", got, tc.code)
@@ -387,7 +436,7 @@ func TestServeJobPostgresPullStaysPullFailed(t *testing.T) {
 	d := newFake()
 	d.pullErrs = map[string]error{postgresPullRef: errors.New("Error response from daemon: manifest unknown: manifest unknown")}
 	s := startServe(t, d, filepath.Join(privateDir(t), "state"), newClock().now, "--catalog", pinnedCatalogDir(t, imkereiPG(t)))
-	j := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	j := s.startJob(t, s.bind(t, `{"action":"install","module":"imkerei"}`))
 	got, raw := s.waitJob(t, j.ID)
 	if got.State != JobFailed || got.Code != CodePullFailed || strings.Contains(raw, "manifest") {
 		t.Fatalf("job %+v: %s", got, raw)
@@ -403,7 +452,7 @@ func TestServeJobInterrupted(t *testing.T) {
 	d := newFake()
 	d.pullStarted, d.pullRelease = make(chan struct{}, 1), make(chan struct{})
 	s, dir := serveWithCatalog(t, d)
-	s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	s.startJob(t, s.bind(t, `{"action":"install","module":"imkerei"}`))
 	<-d.pullStarted
 	res := s.stop()
 	if res.code != 0 || !strings.Contains(res.stderr, "code="+CodeInterrupted) {
@@ -449,7 +498,7 @@ func TestServeAllowUnverifiedPeerOnlyWithoutPeerCheck(t *testing.T) {
 func TestServeModuleJobs(t *testing.T) {
 	d := newFake()
 	s, dir := serveWithCatalog(t, d)
-	j := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	j := s.startJob(t, s.bind(t, `{"action":"install","module":"imkerei"}`))
 	if done, _ := s.waitJob(t, j.ID); done.State != JobSucceeded {
 		t.Fatalf("install: %+v", done)
 	}
@@ -627,6 +676,7 @@ func TestJobTimeouts(t *testing.T) {
 		{Job{Action: ActionStop, Module: "imkerei"}, 15 * time.Minute},
 		{Job{Action: ActionInstall, Module: "imkerei"}, 15 * time.Minute},
 		{Job{Action: ActionRemove, Module: "imkerei"}, 15 * time.Minute},
+		{Job{Action: ActionUpdate, Module: "imkerei"}, 60 * time.Minute},
 	} {
 		jr := &jobRunner{base: context.Background(), now: time.Now, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 		var left time.Duration

@@ -147,7 +147,7 @@ func TestReadCatalog(t *testing.T) {
 	if err := writeState(mdir, State{ID: "kasse", Version: "2026.10.0"}); err != nil {
 		t.Fatal(err)
 	}
-	mods := catalogModules(entries, state, log)
+	mods := catalogModules(entries, state, false, log)
 	if len(mods) != 2 || mods[0].Installed || !mods[1].Installed {
 		t.Fatalf("installed: %+v", mods)
 	}

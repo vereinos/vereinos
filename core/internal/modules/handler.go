@@ -40,8 +40,9 @@ type Supervisor interface {
 	Modules(ctx context.Context) ([]Status, error)
 	Catalog(ctx context.Context) ([]CatalogModule, error)
 	// CatalogManifest returns the manifest of module id in the catalog,
-	// checked; ErrNotInCatalog if it has none.
-	CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, error)
+	// checked, and ManifestSHA256 of its bytes; ErrNotInCatalog if it
+	// has none.
+	CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, string, error)
 	StartJob(ctx context.Context, in JobRequest) (Job, error)
 	Jobs(ctx context.Context) ([]Job, error)
 	// Backups returns the module backups, checked.
@@ -144,6 +145,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))
 	h.mux.HandleFunc("GET "+JobsPath, h.readJobs)
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/install", h.manage(true, h.install))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/update", h.manage(true, h.update))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/remove", h.manage(true, h.remove))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/start", h.manage(false, h.moduleJob(ActionStart)))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/stop", h.manage(false, h.moduleJob(ActionStop)))

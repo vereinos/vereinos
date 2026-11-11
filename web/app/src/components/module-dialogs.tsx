@@ -19,7 +19,7 @@ import { ReauthCancelled } from './reauth-dialog';
 import { TextField } from './text-field';
 
 /** Error codes of the module API that have a text of their own. */
-const MANAGE_ERRORS = ['busy', 'not_in_catalog', 'supervisor_off', 'supervisor_unavailable', 'confirm_mismatch'];
+const MANAGE_ERRORS = ['busy', 'not_in_catalog', 'catalog_differs', 'supervisor_off', 'supervisor_unavailable', 'confirm_mismatch'];
 
 /**
  * The text for a failed install or remove request, "" when the person
@@ -59,19 +59,24 @@ export function AddModuleDialog({
   const [load, setLoad] = useState<CatalogLoad>({ state: 'loading' });
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState('');
+  // Counts up to read the catalog again (after catalog_differs).
+  const [attempt, setAttempt] = useState(0);
   const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (open) setError('');
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     setLoad({ state: 'loading' });
-    setError('');
     getCatalog(controller.signal).then(
       (modules) => !controller.signal.aborted && setLoad({ state: 'ready', modules }),
       () => !controller.signal.aborted && setLoad({ state: 'error' }),
     );
     return () => controller.abort();
-  }, [open]);
+  }, [open, attempt]);
 
   async function install(m: CatalogModule) {
     if (inFlight.current) return;
@@ -82,6 +87,8 @@ export function AddModuleDialog({
       await onInstall(m);
     } catch (err) {
       setError(errorText(err));
+      // The entry shown is no longer the catalog's: show the current one.
+      if (err instanceof ApiError && err.code === 'catalog_differs') setAttempt((n) => n + 1);
     } finally {
       inFlight.current = false;
       setPending(null);

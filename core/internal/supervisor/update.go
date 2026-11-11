@@ -130,8 +130,9 @@ type updateOptions struct {
 	noPull, allowRootful bool
 	rollback             bool
 	// version, if set, is the version the caller checked in the catalog;
-	// a catalog that offers another one by now refuses the update.
-	version string
+	// a catalog that offers another one by now refuses the update. So
+	// does manifestSHA256, if set, for another manifest (manifestSHA256).
+	version, manifestSHA256 string
 }
 
 // update brings an installed module to the version of the catalog: an
@@ -206,6 +207,9 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	if o.version != "" && nm.Version != o.version {
 		return withCode(CodeCatalogDiffers, usagef("module %s: the catalog offers version %s now instead of %s; nothing was changed", id, nm.Version, o.version))
 	}
+	if o.manifestSHA256 != "" && manifestSHA256(entry.raw) != o.manifestSHA256 {
+		return withCode(CodeCatalogDiffers, usagef("module %s: the manifest of version %s in the catalog changed since it was shown; nothing was changed", id, nm.Version))
+	}
 	if entry.pin == nil && !o.noPull {
 		return withCode(CodeNotPinned, usagef("module %s: the catalog has no image.json for it, so its image is not pinned to a digest and is not pulled. Only for development with a locally built image: --no-pull", id))
 	}
@@ -238,7 +242,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
 	}
 	if changed := consentChanges(old, nm); len(changed) > 0 {
-		return usagef("module %s %s changes %s compared to %s. Such an update needs the approval of the administration in the web interface, which is not available yet; until then version %s stays as it is (an update may change only name and resources)", id, nm.Version, strings.Join(changed, ", "), st.Version, st.Version)
+		return withCode(CodeConsentRequired, usagef("module %s %s changes %s compared to %s. Such an update needs the approval of the administration in the web interface, which is not available yet; until then version %s stays as it is (an update may change only name and resources)", id, nm.Version, strings.Join(changed, ", "), st.Version, st.Version))
 	}
 	kind := old.Database
 	var t backupTarget

@@ -33,6 +33,7 @@ import {
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
@@ -131,6 +132,8 @@ export function AdminModulesPage() {
   const [catalog, setCatalog] = useState<CatalogModule[] | null>(null);
   const looked = useRef(false);
   const catalogAsked = useRef(false);
+  // Counts up to read the catalog again (after catalog_differs).
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -213,7 +216,7 @@ export function AdminModulesPage() {
       // Asked again if the answer did not come (e.g. a second mount).
       if (!settled) catalogAsked.current = false;
     };
-  }, [canManage]);
+  }, [canManage, catalogAttempt]);
 
   const runningID = running?.job.id;
   useEffect(() => {
@@ -250,7 +253,7 @@ export function AdminModulesPage() {
 
   const install = useCallback(
     async (m: CatalogModule) => {
-      const job = await withReauth(() => installModule(m.id));
+      const job = await withReauth(() => installModule(m.id, m.version, m.manifestSha256));
       setOutcome(null);
       setRunning({ job, name: m.name });
       setAdding(false);
@@ -258,13 +261,23 @@ export function AdminModulesPage() {
     [withReauth],
   );
 
-  // Installing again in the same version restarts the module with a new
-  // sign-in; the core sets up address and client with the job.
+  // Installing again restarts the module with a new sign-in; the core sets
+  // up address and client with the job. It installs the catalog entry the
+  // page knows; if the catalog has changed since, it is read again and the
+  // card says so (the error comes from useManageErrorText).
   const setUp = useCallback(
-    async (m: ModuleInfo) => {
-      const job = await withReauth(() => installModule(m.id));
-      setOutcome(null);
-      setRunning({ job, name: m.name });
+    async (m: ModuleInfo, entry: CatalogModule) => {
+      try {
+        const job = await withReauth(() => installModule(m.id, entry.version, entry.manifestSha256));
+        setOutcome(null);
+        setRunning({ job, name: m.name });
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'catalog_differs') {
+          catalogAsked.current = false;
+          setCatalogAttempt((n) => n + 1);
+        }
+        throw err;
+      }
     },
     [withReauth],
   );
@@ -451,7 +464,7 @@ export function AdminModulesPage() {
                       supervisor={load.data.supervisor}
                       noSurface={ingress === false}
                       onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
-                      onSetUp={canManage && m.managed && !running && ingress === true ? () => setUp(m) : undefined}
+                      onSetUp={canManage && m.managed && !running && entry?.ingress === true ? () => setUp(m, entry) : undefined}
                       actions={
                         canManage && m.managed ? (
                           <ModuleActions
@@ -521,6 +534,7 @@ const DONE: Record<ModuleJob['action'], string> = {
   start: 'started',
   stop: 'stopped',
   backup: 'backedUp',
+  update: 'updated',
 };
 
 /** How a job ended, in everyday words; for a failure with icon and text. */

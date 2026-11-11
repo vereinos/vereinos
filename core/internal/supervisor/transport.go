@@ -52,7 +52,7 @@ type JobStep struct {
 // no other field. It returns the error code, "" if fine.
 func checkTransport(in jobRequest) string {
 	if in.Module != "" || in.All != nil || in.Purge != nil || in.Confirm != nil || in.ModuleURL != nil || in.Issuer != nil ||
-		in.ClientSecret != nil || in.RelayPort != nil || in.Updates == nil {
+		in.ClientSecret != nil || in.RelayPort != nil || in.Updates == nil || in.bound() {
 		return "invalid_request"
 	}
 	ups := *in.Updates

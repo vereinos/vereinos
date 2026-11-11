@@ -67,8 +67,9 @@ type fakeSup struct {
 	startErr   error
 	// started records the job requests.
 	started []JobRequest
-	// manifests answer CatalogManifest; manifestErr fails it.
-	manifests   map[string]*manifest.Manifest
+	// manifests (raw JSON by ID) answer CatalogManifest; nil means
+	// imkerei with testManifest. manifestErr fails it.
+	manifests   map[string]string
 	manifestErr error
 	backups     []Backup
 	backupsErr  error
@@ -95,18 +96,26 @@ func (f *fakeSup) Catalog(context.Context) ([]CatalogModule, error) {
 	return f.catalog, f.catalogErr
 }
 
-func (f *fakeSup) CatalogManifest(_ context.Context, id string) (*manifest.Manifest, error) {
+func (f *fakeSup) CatalogManifest(_ context.Context, id string) (*manifest.Manifest, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	if f.manifestErr != nil {
-		return nil, f.manifestErr
+		return nil, "", f.manifestErr
 	}
-	m, ok := f.manifests[id]
+	manifests := f.manifests
+	if manifests == nil {
+		manifests = map[string]string{"imkerei": testManifest}
+	}
+	raw, ok := manifests[id]
 	if !ok {
-		return nil, ErrNotInCatalog
+		return nil, "", ErrNotInCatalog
 	}
-	return m, nil
+	m, err := manifest.Parse([]byte(raw))
+	if err != nil {
+		return nil, "", err
+	}
+	return m, ManifestSHA256([]byte(raw)), nil
 }
 
 func (f *fakeSup) StartJob(_ context.Context, in JobRequest) (Job, error) {

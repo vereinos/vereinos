@@ -45,6 +45,10 @@ const catalogEntry = (id: string, name: Record<string, string>, database: string
   resources: { memory_mb: 256, cpu: 0.5 },
   permissions: [],
   installed: true,
+  manifest_sha256: '0'.repeat(64),
+  installed_version: '2026.10.0',
+  update_available: false,
+  consent: [],
 });
 const stopJob = (state: 'running' | 'succeeded') => ({
   id: JOB_ID,

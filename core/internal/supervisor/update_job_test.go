@@ -1,0 +1,397 @@
+package supervisor
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// withPermissions returns raw with core.ai.use replaced by core.mail.send.
+func withPermissions(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	out := bytes.Replace(raw, []byte(`"core.ai.use"`), []byte(`"core.mail.send"`), 1)
+	if bytes.Equal(out, raw) {
+		t.Fatal("no core.ai.use in the manifest")
+	}
+	return out
+}
+
+// withMemory returns raw with 512 MB instead of 384.
+func withMemory(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	out := bytes.Replace(raw, []byte(`"memory_mb": 384`), []byte(`"memory_mb": 512`), 1)
+	if bytes.Equal(out, raw) {
+		t.Fatal("no memory_mb 384 in the manifest")
+	}
+	return out
+}
+
+// getCatalog answers GET /v1/catalog with h, strictly decoded.
+func getCatalog(t *testing.T, h *jobsHandler) []CatalogModule {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.catalogList(rec, httptest.NewRequest(http.MethodGet, CatalogPath, nil))
+	var res struct{ Modules []CatalogModule }
+	dec := json.NewDecoder(rec.Body)
+	dec.DisallowUnknownFields()
+	if rec.Code != http.StatusOK || dec.Decode(&res) != nil {
+		t.Fatalf("GET %s: %d", CatalogPath, rec.Code)
+	}
+	return res.Modules
+}
+
+func catalogModule(t *testing.T, mods []CatalogModule, id string) CatalogModule {
+	t.Helper()
+	for _, m := range mods {
+		if m.ID == id {
+			return m
+		}
+	}
+	t.Fatalf("%s not in the catalog %+v", id, mods)
+	return CatalogModule{}
+}
+
+// boundRequest is the body of an install or update of m as the catalog shows it.
+func boundRequest(action string, m CatalogModule) string {
+	return fmt.Sprintf(`{"action":%q,"module":%q,"version":%q,"manifest_sha256":%q}`, action, m.ID, m.Version, m.ManifestSHA256)
+}
+
+// post runs POST /v1/jobs with h.
+func post(h *jobsHandler, body string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.create(rec, httptest.NewRequest(http.MethodPost, JobsPath, strings.NewReader(body)))
+	return rec
+}
+
+func errorOf(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var e struct{ Error string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	return e.Error
+}
+
+// Acceptance 1: what GET /v1/catalog tells about updates, and that
+// manifest_sha256 is over the manifest GET /v1/catalog/{id} returns.
+func TestCatalogUpdateFields(t *testing.T) {
+	installed := noDatabase(t)
+	cases := []struct {
+		name string
+		// entry is the catalog entry; pinned gives it an image.json.
+		entry   []byte
+		pinned  bool
+		noPull  bool
+		tamper  func(t *testing.T, dir string)
+		id      string
+		want    CatalogModule
+		wantLog string
+	}{
+		{name: "installed and older", entry: withVersion(installed, newVersion), pinned: true, id: "imkerei",
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", UpdateAvailable: true, Consent: []string{}}},
+		{name: "installed and the same", entry: installed, pinned: true, id: "imkerei",
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Consent: []string{}}},
+		{name: "not installed", entry: withID(t, "kasse"), pinned: true, id: "kasse",
+			want: CatalogModule{Consent: []string{}}},
+		{name: "newer with other permissions", entry: withPermissions(t, withVersion(installed, newVersion)), pinned: true, id: "imkerei",
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", UpdateAvailable: true, Consent: []string{"permissions"}}},
+		{name: "newer, not pinned", entry: withVersion(installed, newVersion), id: "imkerei",
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Consent: []string{}}},
+		{name: "newer, not pinned, --no-pull", entry: withVersion(installed, newVersion), noPull: true, id: "imkerei",
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", UpdateAvailable: true, Consent: []string{}}},
+		{name: "older in the catalog", entry: withVersion(installed, "2026.9.0"), pinned: true, id: "imkerei",
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Consent: []string{}}},
+		{name: "stored manifest unreadable", entry: withVersion(installed, newVersion), pinned: true, id: "imkerei",
+			tamper: func(t *testing.T, dir string) {
+				if err := os.WriteFile(manifestPath(dir, "imkerei"), []byte("{"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want:    CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Consent: []string{}},
+			wantLog: "module=imkerei"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := privateDir(t)
+			if r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, installed), "--dir", dir); r.code != 0 {
+				t.Fatalf("install: %s", r.stderr)
+			}
+			if tc.tamper != nil {
+				tc.tamper(t, dir)
+			}
+			digest := ""
+			if tc.pinned {
+				digest = otherDigest
+			}
+			var logs bytes.Buffer
+			h := &jobsHandler{catalog: catalogSource{dir: pinnedCatalog(t, tc.entry, digest)}, dir: dir, noPull: tc.noPull,
+				log: slog.New(slog.NewTextHandler(&logs, nil))}
+			got := catalogModule(t, getCatalog(t, h), tc.id)
+			if got.Installed != tc.want.Installed || got.InstalledVersion != tc.want.InstalledVersion ||
+				got.UpdateAvailable != tc.want.UpdateAvailable || !slices.Equal(got.Consent, tc.want.Consent) || got.Consent == nil {
+				t.Fatalf("got %+v, want %+v; log:\n%s", got, tc.want, logs.String())
+			}
+			if tc.wantLog != "" && !strings.Contains(logs.String(), "stored module.json is unreadable") ||
+				tc.wantLog != "" && !strings.Contains(logs.String(), tc.wantLog) {
+				t.Fatalf("log:\n%s", logs.String())
+			}
+
+			rec := httptest.NewRecorder()
+			h.catalogEntry(rec, tc.id)
+			var res struct{ Manifest json.RawMessage }
+			if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &res) != nil {
+				t.Fatalf("GET catalog entry: %d %s", rec.Code, rec.Body)
+			}
+			sum := sha256.Sum256(res.Manifest)
+			if got.ManifestSHA256 != hex.EncodeToString(sum[:]) {
+				t.Fatalf("manifest_sha256 %s is not over the manifest served", got.ManifestSHA256)
+			}
+			// The manifest goes out as the catalog holds it, not reformatted.
+			if !bytes.Equal(res.Manifest, bytes.TrimSpace(tc.entry)) {
+				t.Fatalf("served manifest differs from the catalog:\n%s", res.Manifest)
+			}
+		})
+	}
+}
+
+// Acceptance 3: a signed catalog imported between the catalog the
+// administration saw and the job makes install and update refuse.
+func TestJobRefusesCatalogImportedMeanwhile(t *testing.T) {
+	e := newMergeEnv(t, true)
+	d := newFake()
+	var logs lockedBuffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	h := &jobsHandler{runner: &jobRunner{base: context.Background(), now: time.Now, log: log}, catalog: e.source(), dir: e.dir,
+		env: Env{Docker: d, Stdout: io.Discard, Stderr: io.Discard, Now: time.Now}, log: log}
+
+	shown := catalogModule(t, getCatalog(t, h), "imkerei")
+	newer := withPermissions(t, withVersion(imkerei(t), newVersion))
+	if r := e.k.importCatalog(t, e.dir, catalogJSON(t, issued1, signedModule(t, newer, otherDigest))); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	if rec := post(h, boundRequest(ActionInstall, shown)); rec.Code != http.StatusConflict || errorOf(t, rec) != "catalog_differs" {
+		t.Fatalf("install: %d %s", rec.Code, rec.Body)
+	}
+	if jobs := h.runner.list(); len(jobs) != 0 || len(d.calls) != 0 || len(d.pulls) != 0 {
+		t.Fatalf("jobs %+v, calls %v, pulls %v", jobs, d.calls, d.pulls)
+	}
+	// The log names module, version and hash, nothing of the manifest.
+	if l := logs.String(); !strings.Contains(l, "module=imkerei") || !strings.Contains(l, shown.ManifestSHA256) || strings.Contains(l, "core.mail.send") {
+		t.Fatalf("log:\n%s", l)
+	}
+
+	// Installed in 2026.10.0, the update to the signed version is shown;
+	// then a newer catalog comes.
+	if r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", e.dir); r.code != 0 {
+		t.Fatalf("install: %s", r.stderr)
+	}
+	shown = catalogModule(t, getCatalog(t, h), "imkerei")
+	if shown.Version != newVersion || !shown.UpdateAvailable || !slices.Equal(shown.Consent, []string{"permissions"}) {
+		t.Fatalf("catalog: %+v", shown)
+	}
+	newest := withPermissions(t, withVersion(imkerei(t), "2026.11.1"))
+	if r := e.k.importCatalog(t, e.dir, catalogJSON(t, issued2, signedModule(t, newest, otherDigest))); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	if rec := post(h, boundRequest(ActionUpdate, shown)); rec.Code != http.StatusConflict || errorOf(t, rec) != "catalog_differs" {
+		t.Fatalf("update: %d %s", rec.Code, rec.Body)
+	}
+	if jobs := h.runner.list(); len(jobs) != 0 {
+		t.Fatalf("jobs %+v", jobs)
+	}
+
+	// The import comes after the job was accepted: the job checks again
+	// under the lock and ends with the code.
+	shown = catalogModule(t, getCatalog(t, h), "imkerei")
+	if r := e.k.importCatalog(t, e.dir, catalogJSON(t, issued3, signedModule(t, withVersion(imkerei(t), "2026.11.2"), otherDigest))); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	o := updateOptions{catalog: h.catalog, version: shown.Version, manifestSHA256: shown.ManifestSHA256}
+	err := updateJob(context.Background(), h.env, log, e.dir, "imkerei", o)
+	if code := jobCode(context.Background(), err); code != CodeCatalogDiffers {
+		t.Fatalf("code %q: %v", code, err)
+	}
+	assertNoLock(t, e.dir)
+	if st, _ := readState(moduleDir(e.dir, "imkerei")); st == nil || st.Version != "2026.10.0" {
+		t.Fatalf("state %+v", st)
+	}
+}
+
+// The same version with another manifest (the package changed under the
+// job) is refused too: the hash binds, not only the version.
+func TestUpdateJobManifestChanged(t *testing.T) {
+	e := newTransportEnv(t, noDatabase(t))
+	shown := catalogModule(t, getCatalog(t, e.h), "imkerei")
+	path := filepath.Join(e.catalog, "imkerei", "module.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, withMemory(t, raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := updateOptions{catalog: e.h.catalog, recipients: e.recipients, version: shown.Version, manifestSHA256: shown.ManifestSHA256}
+	err = updateJob(context.Background(), e.h.env, e.h.log, e.dir, "imkerei", o)
+	if code := jobCode(context.Background(), err); code != CodeCatalogDiffers {
+		t.Fatalf("code %q: %v", code, err)
+	}
+	if len(e.d.pulls) != 0 || len(e.d.seq) != 0 || e.version(t, "imkerei") != "2026.10.0" {
+		t.Fatalf("changed: pulls %q seq %q", e.d.pulls, e.d.seq)
+	}
+	// Synchronously the same.
+	if rec := post(e.h, boundRequest(ActionUpdate, shown)); rec.Code != http.StatusConflict || errorOf(t, rec) != "catalog_differs" {
+		t.Fatalf("update: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// runUpdate posts an update of module id as the catalog shows it and
+// waits for the job.
+func (e *transportEnv) runUpdate(t *testing.T, id string) Job {
+	t.Helper()
+	rec := post(e.h, boundRequest(ActionUpdate, catalogModule(t, getCatalog(t, e.h), id)))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("update %s: %d %s", id, rec.Code, rec.Body)
+	}
+	var res struct{ Job Job }
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Job.Action != ActionUpdate || res.Job.Module != id || res.Job.State != JobRunning || res.Job.All || res.Job.Purge || len(res.Job.Steps) != 0 {
+		t.Fatalf("new job: %+v", res.Job)
+	}
+	e.h.runner.wait()
+	jobs := e.h.runner.list()
+	if jobs[0].ID != res.Job.ID {
+		t.Fatalf("jobs %+v", jobs)
+	}
+	assertNoLock(t, e.dir)
+	return jobs[0]
+}
+
+// Acceptance 4: an update job over the socket.
+func TestUpdateJob(t *testing.T) {
+	t.Run("resources only, without database", func(t *testing.T) {
+		e := newTransportEnv(t, noDatabase(t))
+		path := filepath.Join(e.catalog, "imkerei", "module.json")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, withMemory(t, raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		j := e.runUpdate(t, "imkerei")
+		if j.State != JobSucceeded || j.Code != "" {
+			t.Fatalf("job %+v\n%s", j, e.logs.String())
+		}
+		st, err := readState(moduleDir(e.dir, "imkerei"))
+		if err != nil || st.Version != newVersion || st.Image != imkereiRepo+"@"+otherDigest {
+			t.Fatalf("state %+v %v", st, err)
+		}
+		if got := e.ev.list(); !slices.Equal(got, []string{"up imkerei"}) {
+			t.Fatalf("events %q", got)
+		}
+		compose, _ := os.ReadFile(composePath(e.dir, "imkerei"))
+		if !bytes.Contains(compose, []byte(fmt.Sprint(512*1024*1024))) {
+			t.Fatalf("compose.json without the new limit:\n%s", compose)
+		}
+		if n := len(ageBackups(t, e.out)); n != 0 {
+			t.Fatalf("%d backups", n)
+		}
+		if v := e.version(t, "kasse"); v != "2026.10.0" {
+			t.Fatalf("kasse at %s", v)
+		}
+	})
+	t.Run("with database", func(t *testing.T) {
+		e := newTransportEnv(t, noDatabase(t))
+		j := e.runUpdate(t, "kasse")
+		if j.State != JobSucceeded || j.Code != "" {
+			t.Fatalf("job %+v\n%s", j, e.logs.String())
+		}
+		st, err := readState(moduleDir(e.dir, "kasse"))
+		if err != nil || st.Version != newVersion || st.Image != kasseRepo+"@"+otherDigest {
+			t.Fatalf("state %+v %v", st, err)
+		}
+		if got := e.ev.list(); !slices.Equal(got, []string{"backup", "up kasse"}) {
+			t.Fatalf("events %q", got)
+		}
+		if n := len(ageBackups(t, e.out)); n != 1 {
+			t.Fatalf("%d backups", n)
+		}
+	})
+
+	refused := []struct {
+		name  string
+		setup func(t *testing.T, e *transportEnv)
+		code  string
+	}{
+		{"other permissions", func(t *testing.T, e *transportEnv) {
+			path := filepath.Join(e.catalog, "kasse", "module.json")
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, withPermissions(t, raw), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, CodeConsentRequired},
+		{"update.json", func(t *testing.T, e *transportEnv) {
+			if err := writeUpdateMarker(e.dir, updateMarker{ID: "kasse", From: "2026.10.0", To: newVersion, StartedAt: time.Now()}); err != nil {
+				t.Fatal(err)
+			}
+		}, CodeUpdating},
+		{"restore pending", func(t *testing.T, e *transportEnv) {
+			if err := writeUpdateMarker(e.dir, updateMarker{ID: "kasse", From: "2026.10.0", To: newVersion, Phase: phaseRestorePending, StartedAt: time.Now()}); err != nil {
+				t.Fatal(err)
+			}
+		}, CodeUpdating},
+		{"not installed", func(t *testing.T, e *transportEnv) {
+			if err := os.RemoveAll(moduleDir(e.dir, "kasse")); err != nil {
+				t.Fatal(err)
+			}
+		}, CodeNotInstalled},
+	}
+	for _, tc := range refused {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTransportEnv(t, noDatabase(t))
+			tc.setup(t, e)
+			j := e.runUpdate(t, "kasse")
+			if j.State != JobFailed || j.Code != tc.code {
+				t.Fatalf("job %+v, want %s\n%s", j, tc.code, e.logs.String())
+			}
+			if len(e.d.pulls) != 0 || len(e.d.seq) != 0 || len(e.d.execs) != 0 || len(ageBackups(t, e.out)) != 0 {
+				t.Fatalf("changed: pulls %q seq %q execs %q", e.d.pulls, e.d.seq, e.d.execs)
+			}
+			if _, err := os.Lstat(previousDir(e.dir, "kasse")); err == nil {
+				t.Fatal("kasse has previous/")
+			}
+		})
+	}
+}
+
+func TestServeUpdateBusy(t *testing.T) {
+	d := newFake()
+	d.pullStarted, d.pullRelease = make(chan struct{}, 1), make(chan struct{})
+	s, _ := serveWithCatalog(t, d)
+	j := s.startJob(t, s.bind(t, `{"action":"install","module":"imkerei"}`))
+	<-d.pullStarted
+	code, out := s.post(t, JobsPath, s.bind(t, `{"action":"update","module":"imkerei"}`))
+	close(d.pullRelease)
+	if code != http.StatusConflict || !strings.Contains(string(out), `"busy"`) {
+		t.Fatalf("%d %s", code, out)
+	}
+	s.waitJob(t, j.ID)
+}

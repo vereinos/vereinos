@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -34,6 +35,9 @@ const (
 	// ActionTransport updates modules one after the other, after a backup
 	// of every module (transport.go).
 	ActionTransport = "transport"
+	// ActionUpdate updates one module to the version of the catalog the
+	// request names, like vos-supervisor update.
+	ActionUpdate = "update"
 
 	JobRunning   = "running"
 	JobSucceeded = "succeeded"
@@ -53,7 +57,7 @@ const (
 	maxTransportBody = 8 << 10
 )
 
-// Job is one install, remove, start, stop, backup or transport started
+// Job is one install, remove, start, stop, backup, transport or update started
 // through POST /v1/jobs. It holds no error message and no path: Code
 // tells the kind of failure. A backup of every module has All and no
 // Module; a transport has no Module and one entry in Steps per update.
@@ -162,12 +166,14 @@ func (jr *jobRunner) run(j Job, work jobWork) {
 }
 
 // timeoutOf bounds job j: a backup of every module runs one module after
-// the other, a transport such a backup and then one update per step.
+// the other, a transport such a backup and then one update per step. An
+// update backs up and pulls one module; that takes no longer than a
+// backup of every module.
 func timeoutOf(j Job) time.Duration {
 	switch {
 	case j.Action == ActionTransport:
 		return backupAllTimeout + time.Duration(len(j.Steps))*jobTimeout
-	case j.Action == ActionBackup && j.All:
+	case j.Action == ActionBackup && j.All, j.Action == ActionUpdate:
 		return backupAllTimeout
 	}
 	return jobTimeout
@@ -201,7 +207,8 @@ func newJobID() (string, error) {
 // to tell a missing field from false or "". ModuleURL, Issuer and
 // ClientSecret come together or not at all, only for install. All is only
 // for backup, instead of Module. Updates is only for transport, without
-// Module.
+// Module. Version and ManifestSHA256 are required for install and update
+// and only there: the catalog entry the administration saw.
 type jobRequest struct {
 	Action       string  `json:"action"`
 	Module       string  `json:"module"`
@@ -212,8 +219,18 @@ type jobRequest struct {
 	Issuer       *string `json:"issuer"`
 	ClientSecret *string `json:"client_secret"`
 	// RelayPort is h of the relay over TCP, only with --dev-relay-ports.
-	RelayPort *int               `json:"relay_port"`
-	Updates   *[]TransportUpdate `json:"updates"`
+	RelayPort      *int               `json:"relay_port"`
+	Updates        *[]TransportUpdate `json:"updates"`
+	Version        *string            `json:"version"`
+	ManifestSHA256 *string            `json:"manifest_sha256"`
+}
+
+// bound reports whether the request names a version and manifest hash.
+func (in jobRequest) bound() bool { return in.Version != nil || in.ManifestSHA256 != nil }
+
+// matches reports whether catalog entry e is the one the request names.
+func (in jobRequest) matches(e catalogEntry) bool {
+	return e.m.Version == *in.Version && manifestSHA256(e.raw) == *in.ManifestSHA256
 }
 
 // signIn returns the sign-in of an install request, nil without one.
@@ -244,7 +261,7 @@ type jobsHandler struct {
 }
 
 func (h *jobsHandler) catalogList(w http.ResponseWriter, _ *http.Request) {
-	mods := catalogModules(readCatalog(h.catalog, h.log), h.dir, h.log)
+	mods := catalogModules(readCatalog(h.catalog, h.log), h.dir, h.noPull, h.log)
 	writeStatusJSON(w, http.StatusOK, struct {
 		Modules []CatalogModule `json:"modules"`
 	}{mods})
@@ -262,9 +279,13 @@ func (h *jobsHandler) catalogEntry(w http.ResponseWriter, id string) {
 		writeStatusError(w, http.StatusNotFound, "not_in_catalog")
 		return
 	}
-	writeStatusJSON(w, http.StatusOK, struct {
-		Manifest json.RawMessage `json:"manifest"`
-	}{json.RawMessage(entry.raw)})
+	// Written by hand: an encoder would compact the manifest, and
+	// manifest_sha256 is over the bytes the core reads here.
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	body := append([]byte(`{"manifest":`), servedManifest(entry.raw)...)
+	_, _ = w.Write(append(body, "}\n"...))
 }
 
 func (h *jobsHandler) list(w http.ResponseWriter, _ *http.Request) {
@@ -283,9 +304,8 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 	var work jobWork
 	switch in.Action {
 	case ActionInstall:
-		entry, ok := findCatalog(readCatalog(h.catalog, h.log), in.Module)
+		entry, ok := h.boundEntry(w, in)
 		if !ok {
-			writeStatusError(w, http.StatusNotFound, "not_in_catalog")
 			return
 		}
 		signIn := in.signIn()
@@ -324,6 +344,14 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		work = func(ctx context.Context, _ string) error {
 			return createBackups(ctx, h.env, h.log, h.dir, id, all, backupOptions{keepDays: backup.DefaultKeepDays, recipients: h.recipients})
 		}
+	case ActionUpdate:
+		if _, ok := h.boundEntry(w, in); !ok {
+			return
+		}
+		o := updateOptions{catalog: h.catalog, recipients: h.recipients, noPull: h.noPull, allowRootful: h.allowRootful,
+			version: *in.Version, manifestSHA256: *in.ManifestSHA256}
+		id := in.Module
+		work = func(ctx context.Context, _ string) error { return updateJob(ctx, h.env, h.log, h.dir, id, o) }
 	case ActionTransport:
 		t := &transport{env: h.env, log: h.log, dir: h.dir, catalog: h.catalog, recipients: h.recipients,
 			noPull: h.noPull, allowRootful: h.allowRootful, updates: *in.Updates}
@@ -345,6 +373,35 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 	writeStatusJSON(w, http.StatusAccepted, struct {
 		Job Job `json:"job"`
 	}{started})
+}
+
+// boundEntry returns the catalog entry of an install or update request
+// if it is still the version and manifest the request names; otherwise
+// it answers 404 not_in_catalog or 409 catalog_differs.
+func (h *jobsHandler) boundEntry(w http.ResponseWriter, in jobRequest) (catalogEntry, bool) {
+	entry, ok := findCatalog(readCatalog(h.catalog, h.log), in.Module)
+	switch {
+	case !ok:
+		writeStatusError(w, http.StatusNotFound, "not_in_catalog")
+		return catalogEntry{}, false
+	case !in.matches(entry):
+		h.log.Warn("job refused: the catalog differs from the request", "module", in.Module, "action", in.Action,
+			"version", *in.Version, "manifest_sha256", *in.ManifestSHA256)
+		writeStatusError(w, http.StatusConflict, "catalog_differs")
+		return catalogEntry{}, false
+	}
+	return entry, true
+}
+
+// updateJob is the work of an update job: like vos-supervisor update
+// without flags, for the version and manifest of the request.
+func updateJob(ctx context.Context, env Env, log *slog.Logger, dir, id string, o updateOptions) (err error) {
+	st, unlock, err := lockInstalled(dir, id, true)
+	if err != nil {
+		return err
+	}
+	defer releaseLock(unlock, &err)
+	return updateModule(ctx, env, log, dir, o.catalog, st, o)
 }
 
 // decodeJobRequest reads and checks the body of POST /v1/jobs; code is ""
@@ -389,6 +446,15 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 		status, code := checkModuleAction(in)
 		return in, status, code
 	}
+	if in.Action == ActionUpdate {
+		return in, http.StatusBadRequest, checkUpdate(in)
+	}
+	switch {
+	case in.Action == ActionInstall && !validBinding(in):
+		return in, http.StatusBadRequest, "invalid_request"
+	case in.Action != ActionInstall && in.bound():
+		return in, http.StatusBadRequest, "invalid_request"
+	}
 	switch {
 	case !manifest.ValidID(in.Module):
 		return in, http.StatusBadRequest, "invalid_module"
@@ -419,13 +485,41 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 }
 
 // jobActions are the actions of POST /v1/jobs.
-var jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true, ActionTransport: true}
+var jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true,
+	ActionTransport: true, ActionUpdate: true}
+
+// manifestHashPattern is the shape of manifestSHA256.
+var manifestHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// validBinding reports whether the request has a version YYYY.M.N and a
+// manifest hash of the right shape.
+func validBinding(in jobRequest) bool {
+	if in.Version == nil || in.ManifestSHA256 == nil || len(*in.Version) > 32 {
+		return false
+	}
+	_, err := parseVersion(*in.Version)
+	return err == nil && manifestHashPattern.MatchString(*in.ManifestSHA256)
+}
+
+// checkUpdate checks an update request: a module, its version and
+// manifest hash, nothing else. It returns the error code, "" if fine.
+func checkUpdate(in jobRequest) string {
+	switch {
+	case in.All != nil || in.Purge != nil || in.Confirm != nil || in.ModuleURL != nil || in.Issuer != nil || in.ClientSecret != nil || in.RelayPort != nil:
+		return "invalid_request"
+	case !manifest.ValidID(in.Module):
+		return "invalid_module"
+	case !validBinding(in):
+		return "invalid_request"
+	}
+	return ""
+}
 
 // checkModuleAction checks a start, stop or backup request; they take a
 // module, or for backup "all":true instead, and nothing else. It returns
 // the status of the error answer, 0 if fine.
 func checkModuleAction(in jobRequest) (int, string) {
-	if in.Purge != nil || in.Confirm != nil || in.ModuleURL != nil || in.Issuer != nil || in.ClientSecret != nil || in.RelayPort != nil {
+	if in.Purge != nil || in.Confirm != nil || in.ModuleURL != nil || in.Issuer != nil || in.ClientSecret != nil || in.RelayPort != nil || in.bound() {
 		return http.StatusBadRequest, "invalid_request"
 	}
 	if in.All != nil {

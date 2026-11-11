@@ -238,12 +238,16 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 ```json
 {"modules": [{"id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0",
   "database": "postgres", "egress": false, "ingress": true, "resources": {"memory_mb": 384, "cpu": 1},
-  "permissions": ["core.members.read", "core.roles.read"], "installed": false}]}
+  "permissions": ["core.members.read", "core.roles.read"], "installed": true,
+  "manifest_sha256": "<64 hex>", "installed_version": "2026.9.0", "update_available": true, "consent": ["permissions"]}]}
 ```
 
-`installed` heißt: Im Zustandsordner gibt es `modules/<id>/state.json`.
+- `installed` heißt: Im Zustandsordner gibt es `modules/<id>/state.json`. `installed_version` ist dann die Version aus `state.json`, sonst `""`.
+- `manifest_sha256` ist der SHA-256 (64 kleine Hex-Zeichen) genau der Bytes, die `GET /v1/catalog/{id}` als `manifest` liefert. `install` und `update` nennen ihn, damit der Auftrag nur mit dem Manifest läuft, das die Administration gesehen hat (siehe [Aufträge](#aufträge-installieren-und-entfernen)). Er bindet nur, er ist kein Vertrauensanker: Die Echtheit sichern weiter Paket bzw. Signatur.
+- `update_available` heißt: installiert, die Katalogversion ist nach `YYYY.M.N` neuer, und der Eintrag hat `image.json` (oder `serve` läuft mit `--no-pull`). Ist die gespeicherte `module.json` unlesbar, ist es `false`, und das Log nennt die Modul-ID.
+- `consent` listet, was der Katalogeintrag gegenüber der installierten `module.json` ändert und eine Zustimmung braucht: `image`, `ingress`, `permissions`, `provides`, `database`, `egress` (wie Schritt 3 von [Update](#update)). Ohne Installation `[]`. Ein Update mit Einträgen hier endet bis zur Zustimmung über die Oberfläche (später) mit `consent_required`.
 
-`GET /v1/catalog/{id}` liefert das Manifest eines Eintrags so, wie es im Katalog steht (höchstens 64 KiB, ohne Pfad), als `{"manifest": {…}}`; gibt es den Eintrag nicht, `404 not_in_catalog`. Der Kern braucht es, um vor dem Auftrag Adresse und Anmeldung vorzubereiten, und prüft es wie jede Antwort (`manifest.Parse`, gleiche `id`).
+`GET /v1/catalog/{id}` liefert das Manifest eines Eintrags so, wie es im Katalog steht, ohne Leerraum davor und dahinter (höchstens 64 KiB, ohne Pfad), als `{"manifest": {…}}`; der Supervisor schreibt die Bytes unverändert in die Antwort, damit der Kern `manifest_sha256` nachrechnen kann. Gibt es den Eintrag nicht, `404 not_in_catalog`. Der Kern braucht es, um vor dem Auftrag Version und Hash zu prüfen und Adresse und Anmeldung vorzubereiten, und prüft es wie jede Antwort (`manifest.Parse`, gleiche `id`).
 
 ### Signierter Katalog
 
@@ -292,9 +296,10 @@ Ein Modul aus dem signierten Katalog bekommt keine Rechte ohne Zustimmung: Neue 
 `POST /v1/jobs` nimmt höchstens 2 KiB JSON an (`transport` 8 KiB), unbekannte Felder ergeben `400`:
 
 ```json
-{"action": "install", "module": "imkerei"}
-{"action": "install", "module": "imkerei", "module_url": "https://imkerei-k7m2qx9a.verein.example",
- "issuer": "https://verein.example", "client_secret": "<43 Zeichen base64url>"}
+{"action": "install", "module": "imkerei", "version": "2026.10.0", "manifest_sha256": "<64 hex>"}
+{"action": "install", "module": "imkerei", "version": "2026.10.0", "manifest_sha256": "<64 hex>",
+ "module_url": "https://imkerei-k7m2qx9a.verein.example", "issuer": "https://verein.example", "client_secret": "<43 Zeichen base64url>"}
+{"action": "update", "module": "imkerei", "version": "2026.11.0", "manifest_sha256": "<64 hex>"}
 {"action": "remove", "module": "imkerei", "purge": true, "confirm": "imkerei"}
 {"action": "start", "module": "imkerei"}
 {"action": "stop", "module": "imkerei"}
@@ -311,10 +316,12 @@ Mit `--dev-relay-ports` (nur Entwicklung) kommt bei `install` eines Moduls mit `
 - `start`, `stop` und `backup` (Teil 21e) nehmen nur `module`, `backup` stattdessen auch `"all": true`, nie beides und nie `"all": false`. `purge`, `confirm`, die Anmeldedaten und `relay_port` ergeben bei ihnen `400 invalid_request`, ebenso `all` bei jeder anderen Aktion. `backup` läuft immer mit den Standardwerten von `backup create` (Backup-Ordner aus `VOS_BACKUP_DIR` bzw. `/var/backups/vereinos/modules`, Empfängerdatei `/etc/vereinos/backup-recipients.txt`, 14 Tage); Optionen gibt es über den Socket keine.
 - `transport` nimmt nur `updates` (siehe [Auftrag `transport`](#auftrag-transport)), jede andere Aktion nie `updates`.
 - `install` nur für Katalog-IDs (sonst `404 not_in_catalog`). Das Manifest kommt ausschließlich aus dem Katalog. `--no-pull` und `--allow-rootful` gelten so, wie der Betreiber `serve` gestartet hat.
+- **Bindung:** `install` und `update` verlangen `version` (`YYYY.M.N`) und `manifest_sha256` (64 kleine Hex-Zeichen) aus `GET /v1/catalog`, sonst `400 invalid_request`; jede andere Aktion nimmt beide nie. Der Supervisor liest den Katalog neu und vergleicht beides mit dem Eintrag. Weicht eines ab, etwa weil dazwischen ein neuer signierter Katalog eingespielt wurde, antwortet er sofort `409 catalog_differs` und startet keinen Auftrag; das Log nennt Modul, Aktion, Version und Hash. `install` installiert genau die eben geprüften Manifest-Bytes.
+- `update` nimmt nur `module`, `version` und `manifest_sha256`. Der Auftrag läuft wie `vos-supervisor update <id>` ohne Optionen (Empfängerdatei und Backup-Ordner wie bei `backup`, `--no-pull` und `--allow-rootful` wie bei `serve`): Sperrdatei, das Modul muss installiert sein (`not_installed`) und darf kein `update.json` haben (`updating`). Unter der Sperrdatei prüft er Version **und** Hash erneut; kam ein neuer Katalog erst nach der Annahme, endet der Auftrag mit `catalog_differs`, nie mit einer anderen Version. Ändert die neue Version Rechte, `egress`, `ingress`, `database`, `provides` oder `image`, endet er vor dem Pull mit `consent_required` (die Zustimmung kommt mit einer späteren Stufe). Sonst folgen Backup (bei Datenbank), Pull `<image>@<digest>`, Wechsel und Rückweg wie in [Update](#update). `transport` bindet weiter nur an `version`.
 - Ein zu großer Body ergibt `413 too_large`, eine ungültige Aktion `400 invalid_action`, eine ungültige Modul-ID `400 invalid_module`.
 - Antwort `202 {"job": {…}}`. Läuft schon ein Auftrag: `409 busy`. Gegen eine gleichzeitige Kommandozeile (auch `backup create` und `backup restore`) schützt die Sperrdatei; ein solcher Auftrag endet mit `locked`.
 
-Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop` bzw. `backup create` auf der Kommandozeile (dieselben Funktionen, ohne Ausgabe auf stdout), höchstens 15 Minuten, `backup` mit `all` höchstens 60 Minuten, `transport` höchstens 60 Minuten und 15 je Update. SIGTERM bricht ihn ab (`interrupted`) und gibt die Sperrdatei frei; weil beide wiederholbar sind, setzt ein neuer Auftrag fort. Danach verwirft `serve` den Zwischenspeicher von `GET /v1/modules`.
+Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop`, `backup create` bzw. `update` auf der Kommandozeile (dieselben Funktionen, ohne Ausgabe auf stdout), höchstens 15 Minuten, `backup` mit `all` und `update` höchstens 60 Minuten (Annahme: Backup und Pull eines Moduls dauern nicht länger als ein Backup aller Module), `transport` höchstens 60 Minuten und 15 je Update. SIGTERM bricht ihn ab (`interrupted`) und gibt die Sperrdatei frei; weil beide wiederholbar sind, setzt ein neuer Auftrag fort. Danach verwirft `serve` den Zwischenspeicher von `GET /v1/modules`.
 
 `GET /v1/jobs` liefert die letzten höchstens 10 Aufträge, neueste zuerst, nur aus dem Arbeitsspeicher (nach einem Neustart leer):
 
@@ -366,7 +373,8 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 | --- | --- |
 | `GET /api/v1/modules/catalog` | Katalog des Supervisors |
 | `GET /api/v1/modules/jobs` | letzte Aufträge, mit `steps` bei `transport`; auch mit `core.transport.apply` allein, damit `vos stand apply` den Transport verfolgen kann |
-| `POST /api/v1/modules/{id}/install` | Auftrag `install`, leerer Body |
+| `POST /api/v1/modules/{id}/install` | Auftrag `install`, Body `{"version": "<YYYY.M.N>", "manifest_sha256": "<64 hex>"}` aus dem Katalog |
+| `POST /api/v1/modules/{id}/update` | Auftrag `update`, Body wie bei `install` (noch ohne Knopf in der Oberfläche) |
 | `POST /api/v1/modules/{id}/remove` | Auftrag `remove`, Body `{"purge": false}` oder `{"purge": true, "confirm": "<id>"}` |
 | `POST /api/v1/modules/{id}/start` | Auftrag `start`, leerer Body (21e) |
 | `POST /api/v1/modules/{id}/stop` | Auftrag `stop`, leerer Body (21e) |
@@ -376,23 +384,23 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 
 **Backups:** `GET /api/v1/modules/backups[?module=<id>]` listet die Modul-Backups des Supervisors, mit denselben Rechten wie `GET /api/v1/modules` (`core.system.read` oder `core.modules.manage`, ohne frische Bestätigung). Antwort wie bei `GET /v1/backups`. Den Filter auf ein Modul setzt der Kern; eine ungültige ID ergibt `400 invalid_request`. Die Antwort des Supervisors prüft der Kern: Jeder Dateiname muss nach `backup.ParseFileName` ein Backup genau des genannten Moduls sein, die Größe ist mindestens 0, es gibt höchstens 200 Einträge. Sonst verwirft er die ganze Antwort (`503 supervisor_unavailable`). Andere Felder, etwa ein Pfad, gibt er nie weiter. Ohne `supervisor_socket` kommt `503 supervisor_off`. Weil der Endpunkt nur liest, schreibt er keinen Eintrag ins Prüfprotokoll, wie `GET /api/v1/modules`. Personenbezogene Daten kommen nicht vor: Die Dateinamen enthalten nur Modul-ID und Zeit.
 
-Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`), dann prüft der Kern ID und `confirm` (`400 invalid_module`, `400 confirm_mismatch`). Die Antwort auf `install` hat zusätzlich `"sign_in_failed": true`, wenn der Kern die Anmeldung nicht speichern konnte (siehe unten). Ohne `supervisor_socket` antworten alle vier mit `503 supervisor_off`, antwortet der Supervisor nicht oder falsch, mit `503 supervisor_unavailable`; `409 busy` und `404 not_in_catalog` reicht der Kern durch. Antworten des Supervisors prüft er wie oben: höchstens 256 KiB und 3 Sekunden, IDs als Modul-IDs, Rechte nach Muster, Zustände und Codes aus festen Listen.
+Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`), dann prüft der Kern ID und `confirm` (`400 invalid_module`, `400 confirm_mismatch`). Bei `install` und `update` ist der Body streng: genau `version` und `manifest_sha256`, unbekannte Felder oder ein anderes Format ergeben `400 invalid_request`. Vor `Prepare` und `Register` (also bevor ein OIDC-Client entsteht) holt der Kern das Manifest über `GET /v1/catalog/{id}`, rechnet den SHA-256 über genau diese Bytes und vergleicht Version und Hash mit dem Body; weicht eines ab, antwortet er `409 catalog_differs` und fragt den Supervisor nicht nach einem Auftrag. Der Client bekommt so nur die Rechte des Manifests, das die Administration gesehen hat. Der Supervisor prüft beim Anlegen und beim Update unter der Sperrdatei noch einmal. Die Antwort auf `install` hat zusätzlich `"sign_in_failed": true`, wenn der Kern die Anmeldung nicht speichern konnte (siehe unten). Ohne `supervisor_socket` antworten alle vier mit `503 supervisor_off`, antwortet der Supervisor nicht oder falsch, mit `503 supervisor_unavailable`; `409 busy`, `409 catalog_differs` und `404 not_in_catalog` reicht der Kern durch. Antworten des Supervisors prüft er wie oben: höchstens 256 KiB und 3 Sekunden, IDs als Modul-IDs, Rechte nach Muster, Zustände und Codes aus festen Listen.
 
 **Prüfprotokoll:** Der Kern schreibt drei Einträge je Auftrag, alle mit Ziel `module/<id>`, ein Backup aller Module mit Ziel `modules/all`:
 
-1. `module.install_requested`, `module.remove_requested`, `module.start_requested`, `module.stop_requested` bzw. `module.backup_requested` (Akteur das Konto, Detail `via` = `web` oder `terminal`, bei `install` und `remove` `purge`, bei `backup` `all`, über das Terminal `terminal` = ID der Sitzung aus `terminal.started`; nie die Befehlszeile), **bevor** er den Supervisor fragt. Lässt sich der Eintrag nicht schreiben, antwortet er `500 internal` und ruft den Supervisor gar nicht auf: Kein Auftrag läuft ohne Eintrag mit Akteur.
+1. `module.install_requested`, `module.remove_requested`, `module.start_requested`, `module.stop_requested`, `module.backup_requested` bzw. `module.update_requested` (Akteur das Konto, Detail `via` = `web` oder `terminal`, bei `install` und `remove` `purge`, bei `backup` `all`, bei `update` `version` und `manifest_sha256`, über das Terminal `terminal` = ID der Sitzung aus `terminal.started`; nie die Befehlszeile), **bevor** er den Supervisor fragt. Lässt sich der Eintrag nicht schreiben, antwortet er `500 internal` und ruft den Supervisor gar nicht auf: Kein Auftrag läuft ohne Eintrag mit Akteur.
 2. `module.job_started` (Akteur das Konto, Details `job`, `action`, bei `install` und `remove` `purge`, und `request` = Nummer des Eintrags aus 1.), sobald der Supervisor mit `202` angenommen hat. Scheitert nur dieser Eintrag, bleibt die Antwort `202` (der Auftrag läuft schon), der Fehler steht im Log.
 3. `module.job_finished` (Akteur das Konto aus 1., Details `job`, `action`, bei `install` und `remove` `purge`, bei `backup` `all`, `result`, `code` und `reported_by` = `system`), sobald `GET /api/v1/modules/jobs` das Ergebnis zum ersten Mal sieht, genau einmal. Weil das Konto Akteur ist, findet die Auskunft nach Art. 15 DSGVO (`ListBySubject`) auch das Ende seines Auftrags; `reported_by` sagt, dass der Kern den Eintrag geschrieben hat und nicht das Konto.
 
 Ist ein `remove` mit `purge` erfolgreich beendet, schließt der Kern danach die offenen Löschungen dieses Moduls als `removed`, denn seine Daten sind weg. Ohne `purge` warten sie, bis das Modul wieder installiert ist (siehe [Löschung über Kern und Module](datenschutz/loeschung.md#ablauf)).
 
-Steht ein `*_requested` ohne `module.job_started` im Protokoll, hat der Supervisor abgelehnt (`busy`, `not_in_catalog`, `confirm_mismatch`) oder nicht rechtzeitig geantwortet (`supervisor_unavailable`). Im zweiten Fall kann er den Auftrag trotzdem angenommen haben; ob er lief, zeigen `GET /v1/jobs` und das Log des Supervisors, ein `job_finished` schreibt der Kern dafür nicht. Welche Aufträge offen sind, hält der Kern nur im Arbeitsspeicher; nach einem Neustart des Kerns fehlt also nur `module.job_finished`.
+Steht ein `*_requested` ohne `module.job_started` im Protokoll, haben Kern oder Supervisor abgelehnt (`busy`, `not_in_catalog`, `catalog_differs`, `confirm_mismatch`) oder nicht rechtzeitig geantwortet (`supervisor_unavailable`). Im zweiten Fall kann er den Auftrag trotzdem angenommen haben; ob er lief, zeigen `GET /v1/jobs` und das Log des Supervisors, ein `job_finished` schreibt der Kern dafür nicht. Welche Aufträge offen sind, hält der Kern nur im Arbeitsspeicher; nach einem Neustart des Kerns fehlt also nur `module.job_finished`.
 
 Ab dem Aufruf des Supervisors hängt nichts mehr an der Anfrage des Browsers: Schließt jemand den Tab, während der Supervisor den Auftrag annimmt, schreibt der Kern trotzdem `module.job_started`, speichert bzw. löscht Anmeldung und Adresse und merkt sich den Auftrag für `module.job_finished`. Die Grenze von 3 Sekunden für die Antwort des Supervisors bleibt.
 
 **Adresse, Anmeldung und Upstream.** Für ein Modul mit `ingress` (und einen Hostnamen in `public_url`) richtet der Kern bei `install` alles selbst ein, ohne Neustart:
 
-1. Nach `module.install_requested` holt er das Manifest über `GET /v1/catalog/{id}` und prüft es.
+1. Nach `module.install_requested` holt er das Manifest über `GET /v1/catalog/{id}`, prüft es und vergleicht Version und `manifest_sha256` mit dem Body (sonst `409 catalog_differs`, ohne Adresse und Client).
 2. Er legt die Adresse `<id>-<zufall>` an, falls es noch keine gibt, und erzeugt ein neues Client-Secret.
 3. Er startet den Auftrag mit `module_url`, `issuer` (= `public_url`) und `client_secret`.
 4. Erst nach `202` speichert er in **einer** Transaktion den OIDC-Client mit diesem Secret (Redirect-URI `<module_url>/callback`) und den Upstream `unix:<Ordner von supervisor_socket>/ingress/<id>/http.sock` (Einträge `oidc.client_set` und `ingress.set`, Akteur das Konto) und lädt dann Ingress, Rechte-Katalog und Übersicht neu. So bekommt ein Client nie ein neues Secret, ohne dass das laufende Modul es auch bekommt. Bei `busy` und jedem anderen Fehler vor `202` löscht er die eben angelegte Adresse wieder, ein vorhandenes Secret bleibt.

@@ -31,11 +31,12 @@ const (
 	ActionStartRequested   = "module.start_requested"
 	ActionStopRequested    = "module.stop_requested"
 	ActionBackupRequested  = "module.backup_requested"
+	ActionUpdateRequested  = "module.update_requested"
 	ActionJobStarted       = "module.job_started"
 	ActionJobFinished      = "module.job_finished"
 )
 
-// maxManageBody limits the body of install and remove.
+// maxManageBody limits the body of install, update and remove.
 const maxManageBody = 1 << 10
 
 // maxPending bounds the jobs the core waits for; older ones are dropped.
@@ -145,6 +146,11 @@ type catalogJSON struct {
 	Resources   catalogResources  `json:"resources"`
 	Permissions []string          `json:"permissions"`
 	Installed   bool              `json:"installed"`
+	// ManifestSHA256 and Version go back with install and update.
+	ManifestSHA256   string   `json:"manifest_sha256"`
+	InstalledVersion string   `json:"installed_version"`
+	UpdateAvailable  bool     `json:"update_available"`
+	Consent          []string `json:"consent"`
 }
 
 type catalogResources struct {
@@ -165,7 +171,8 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, _ access.Princ
 	out := make([]catalogJSON, 0, len(mods))
 	for _, m := range mods {
 		out = append(out, catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
-			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed})
+			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed,
+			ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent)})
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Modules []catalogJSON `json:"modules"`
@@ -292,7 +299,25 @@ func (h *Handler) cleanUpFailedInstall(ctx context.Context, j Job, p pendingJob)
 // its job.
 func (p pendingJob) actor() audit.Actor { return audit.Actor{Type: audit.ActorUser, ID: p.requestedBy} }
 
+// nonNil returns s, or an empty list for nil.
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
 func (h *Handler) install(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	h.boundJob(w, r, p, ActionInstall)
+}
+
+func (h *Handler) update(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	h.boundJob(w, r, p, ActionUpdate)
+}
+
+// boundJob starts an install or update of module {id} with the body
+// {"version","manifest_sha256"}: the catalog entry the page showed.
+func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Principal, action string) {
 	id := r.PathValue("id")
 	if !manifest.ValidID(id) {
 		writeError(w, http.StatusBadRequest, "invalid_module")
@@ -302,11 +327,21 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request, p access.Princ
 	if !ok {
 		return
 	}
-	if len(bytes.TrimSpace(body)) != 0 {
+	var in struct {
+		Version        string `json:"version"`
+		ManifestSHA256 string `json:"manifest_sha256"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || !versionRe.MatchString(in.Version) || !manifestHashRe.MatchString(in.ManifestSHA256) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	h.start(w, r, p, JobRequest{Action: ActionInstall, Module: id})
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	h.start(w, r, p, JobRequest{Action: action, Module: id, Version: in.Version, ManifestSHA256: in.ManifestSHA256})
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -373,7 +408,7 @@ type requester struct {
 // requestedActions are the audit actions of the job requests.
 var requestedActions = map[string]string{
 	ActionInstall: ActionInstallRequested, ActionRemove: ActionRemoveRequested, ActionStart: ActionStartRequested,
-	ActionStop: ActionStopRequested, ActionBackup: ActionBackupRequested,
+	ActionStop: ActionStopRequested, ActionBackup: ActionBackupRequested, ActionUpdate: ActionUpdateRequested,
 }
 
 // jobTarget is the audit target of a job: module/<id>, or modules/all
@@ -423,6 +458,8 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		details["purge"] = purge
 	case ActionBackup:
 		details["all"] = strconv.FormatBool(in.All)
+	case ActionUpdate:
+		details["version"], details["manifest_sha256"] = in.Version, in.ManifestSHA256
 	}
 	if rq.via == ViaTerminal {
 		details["terminal"] = rq.terminal
@@ -434,12 +471,22 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	}
 	prov := h.opts.Provisioner
 	var m *manifest.Manifest
-	if in.Action == ActionInstall && prov != nil {
-		if m, err = sup.CatalogManifest(ctx, in.Module); errors.Is(err, ErrNotInCatalog) {
+	if in.Action == ActionInstall || in.Action == ActionUpdate {
+		// The manifest the page showed, and no other: what Prepare and
+		// Register set up follows its rights.
+		var sha string
+		if m, sha, err = sup.CatalogManifest(ctx, in.Module); errors.Is(err, ErrNotInCatalog) {
 			return startedJob{}, http.StatusNotFound, "not_in_catalog"
 		} else if err != nil {
 			return h.unavailableJob(ctx, "reading the manifest of the module", err)
 		}
+		if m.Version != in.Version || sha != in.ManifestSHA256 {
+			h.log.WarnContext(ctx, "modules api: the catalog differs from the request; the job was not started", "module", in.Module,
+				"action", in.Action, "version", in.Version, "manifest_sha256", in.ManifestSHA256)
+			return startedJob{}, http.StatusConflict, "catalog_differs"
+		}
+	}
+	if in.Action == ActionInstall && prov != nil {
 		if in.SignIn, err = prov.Prepare(ctx, m); err != nil {
 			h.log.ErrorContext(ctx, "modules api: preparing the address of a module failed; the job was not started", "module", in.Module, "err", err)
 			h.abort(ctx, in.Module)
@@ -461,6 +508,8 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		return startedJob{}, http.StatusNotFound, "not_in_catalog"
 	case errors.Is(err, ErrConfirmMismatch):
 		return startedJob{}, http.StatusBadRequest, "confirm_mismatch"
+	case errors.Is(err, ErrCatalogDiffers):
+		return startedJob{}, http.StatusConflict, "catalog_differs"
 	case err != nil:
 		return h.unavailableJob(ctx, "starting a job", err)
 	}
