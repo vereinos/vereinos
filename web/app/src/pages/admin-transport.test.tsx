@@ -3,7 +3,21 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import de from '@/locales/de.json';
 import { ADMIN_PATH } from '@/lib/admin';
 import { TRANSPORT_PATH } from '@/lib/transport';
-import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp, type Rendered } from '@/test/render';
+import {
+  calls,
+  click,
+  expectForbidden,
+  flush,
+  jsonResponse,
+  renderApp,
+  rightsOnly,
+  settingsButton,
+  SIGNED_IN,
+  SIGNED_OUT,
+  stubApi,
+  warmUp,
+  type Rendered,
+} from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const T = de.transport;
@@ -235,7 +249,7 @@ describe('step 2: the plan', () => {
   it.each([
     ['blocked', refused('blocked', { blockers: [blocker('downgrade', 'imkerei', '', '2026.11.0', '2026.10.0')] }), T.refusal.blocked],
     ['core_update_required', refused('core_update_required'), T.refusal.core_update_required],
-    ['install_by_hand', refused('install_by_hand', { steps: [step('backup'), step('module_install', 'chat', '', '2026.11.0'), step('verify')] }), T.refusal.install_by_hand],
+    ['install_by_hand', refused('install_by_hand'), T.refusal.install_by_hand],
     ['too_many_updates', plan({ steps: Array.from({ length: 33 }, (_, i) => update(`m${i}`)) }), T.refusal.too_many_updates.replace('{{max}}', '32')],
     ['an unknown refusal', refused('something_new'), T.refusal.unknown],
   ])('refuses %s with its own text and no way on', async (_, body, text) => {
@@ -247,10 +261,10 @@ describe('step 2: the plan', () => {
   });
 
   it('links to the modules for a new module', async () => {
-    stub({ [PLAN]: answer(refused('install_by_hand', { steps: [step('backup'), step('module_install', 'chat', '', '2026.11.0'), step('verify')] })) });
+    stub({ [PLAN]: answer(refused('install_by_hand')) });
     const app = await toPlan();
     expect(button(app.container, T.refusal.toModules).getAttribute('href')).toBe('/verwaltung/module');
-    expect(items(app, '[data-transport-updates]')).toEqual(['chat: neu, Version 2026.11.0']);
+    expect(app.container.querySelector('[data-transport-updates]')).toBeNull();
   });
 
   it('has nothing to transport when production has the versions', async () => {
@@ -460,6 +474,32 @@ describe('step 4: the progress', () => {
     expect(failed.querySelector('a')).toBeNull();
   });
 
+  const RUNNING = answer({ jobs: [job('running', [jobStep('imkerei', 'running'), jobStep('kasse', 'pending')])] });
+  const jobCalls = (mock: ReturnType<typeof stubApi>) => mock.mock.calls.filter(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}` === JOBS);
+
+  it('stops polling when the page is left during a running transport', async () => {
+    const { app, mock } = await started(sequence(answer({ jobs: [] }), RUNNING));
+    await tick();
+    expect(state(app, 'imkerei')).toBe('running');
+    const polls = jobCalls(mock).length;
+    app.root.unmount();
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(jobCalls(mock)).toHaveLength(polls);
+  });
+
+  it('cancels a poll still waiting when the page is left', async () => {
+    const hanging = () => new Promise<Response>(() => {}) as unknown as Response;
+    const { app, mock } = await started(sequence(answer({ jobs: [] }), RUNNING, hanging));
+    await tick();
+    await tick();
+    const signal = jobCalls(mock).at(-1)?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    app.root.unmount();
+    expect(signal?.aborted).toBe(true);
+  });
+
   it('says when the supervisor no longer knows the job', async () => {
     const { app } = await started(sequence(answer({ jobs: [] }), answer({ jobs: [START] })));
     await tick();
@@ -503,6 +543,7 @@ describe('Later and Not now', () => {
     app = await open();
     expect(heading(app)).toBe(T.file.title);
     expect(app.container.querySelector('[data-transport-resume]')?.textContent).toContain('Du hast vorhin die Datei test.json gewählt.');
+    expect(app.container.querySelector('[data-transport-resume]')?.textContent).toContain(T.file.resumeReplace);
     await click(button(app.container, T.file.resume));
     await flush();
     expect(heading(app)).toBe(T.plan.title);
@@ -518,6 +559,37 @@ describe('Later and Not now', () => {
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe(de.admin.home.title);
     expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('forgets the file when signing out', async () => {
+    window.sessionStorage.setItem('vos-transport', JSON.stringify({ name: 'test.json', text: STAND_TEXT, step: 1 }));
+    stub({ 'POST /api/v1/auth/logout': answer({}) });
+    const app = await open();
+    expect(app.container.querySelector('[data-transport-resume]')).not.toBeNull();
+    await click(settingsButton(app.container));
+    await click(button(app.container, 'Abmelden'));
+    await flush();
+    expect(window.sessionStorage.getItem('vos-transport')).toBeNull();
+  });
+
+  it('forgets the file of an earlier session on a new sign-in', async () => {
+    stubWebAuthn();
+    window.sessionStorage.setItem('vos-transport', JSON.stringify({ name: 'test.json', text: STAND_TEXT, step: 1 }));
+    let status: unknown = SIGNED_OUT;
+    stub({
+      'GET /api/v1/auth/status': () => jsonResponse(status),
+      'POST /api/v1/auth/login/begin': answer({ ceremony: 'c1', options: { challenge: 'x' } }),
+      'POST /api/v1/auth/login/finish': () => {
+        status = SIGNED_IN;
+        return jsonResponse({ account: { id: 'acc-2', display_name: 'Erika' } });
+      },
+    });
+    const app = await open();
+    expect(window.sessionStorage.getItem('vos-transport')).not.toBeNull();
+    await click(button(app.container, 'Mit Passkey anmelden'));
+    await flush();
+    await flush();
+    expect(window.sessionStorage.getItem('vos-transport')).toBeNull();
   });
 
   it('forgets the file when the transport starts', async () => {

@@ -387,6 +387,7 @@ export function AdminTransportPage() {
             {stored && !file && (
               <section className={boxClass} data-transport-resume="">
                 <p className="text-body-large wrap-anywhere">{t('transport.file.resumeText', { name: stored.name })}</p>
+                <p className="text-body-medium text-on-surface-variant">{t('transport.file.resumeReplace')}</p>
                 <div className="flex max-w-full flex-wrap gap-2">
                   <Button
                     type="button"
@@ -526,7 +527,6 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
   const refusal = refusalOf(plan);
   const updates = updatesOf(plan);
   const core = plan.steps.find((s) => s.kind === 'core_update');
-  const installs = plan.steps.filter((s) => s.kind === 'module_install');
 
   return (
     <>
@@ -549,7 +549,7 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
           )}
         </section>
       )}
-      {(updates.length > 0 || installs.length > 0) && (
+      {updates.length > 0 && (
         <section aria-labelledby={ids.updates} className="flex flex-col gap-2">
           <h2 id={ids.updates} className="text-title-medium">
             {t(compact ? 'transport.release.summary' : 'transport.plan.updatesTitle', { count: updates.length })}
@@ -560,13 +560,8 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
                 {stepLine(t, s)}
               </li>
             ))}
-            {installs.map((s) => (
-              <li key={s.module} className="wrap-anywhere" data-transport-install="">
-                {t('transport.plan.install', { module: s.module, to: s.to })}
-              </li>
-            ))}
           </ol>
-          {updates.length > 0 && <p className="text-body-medium text-on-surface-variant">{t('transport.plan.backup')}</p>}
+          <p className="text-body-medium text-on-surface-variant">{t('transport.plan.backup')}</p>
         </section>
       )}
       {!compact && core && (

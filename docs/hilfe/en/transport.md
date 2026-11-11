@@ -26,7 +26,7 @@ If a module is new, install it first under **Administration → Modules**, see [
 
 ## Progress {#fortschritt}
 
-The page shows per module whether it waits, is being updated, is done, failed or was skipped. You may close it: the transport continues on the server, and when you open **Administration → Transport** again, you see it. At the end the page asks for the plan once more. If there is nothing left to transport, it says **Transport verified**. Every release and its result are in the audit log.
+The page shows per module whether it waits, is being updated, is done, failed or was skipped. You may close it: the transport continues on the server, and when you open **Administration → Transport** again, you see it. At the end the page asks for the plan once more. If there is nothing left to transport, it says **Transport verified**. Every release and its result are in the audit log. There VereinOS records who started which administrative action and when, without names or contents. So you can show later who released the transport.
 
 ## When something goes wrong {#fehler}
 

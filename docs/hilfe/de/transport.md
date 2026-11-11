@@ -26,7 +26,7 @@ Unter **Transport freigeben** steht noch einmal die Liste. **Transport starten**
 
 ## Fortschritt {#fortschritt}
 
-Die Seite zeigt je Modul, ob es wartet, aktualisiert wird, fertig ist, fehlschlug oder übersprungen wurde. Du kannst sie schließen: Der Transport läuft auf dem Server weiter, und öffnest du **Verwaltung → Transport** wieder, siehst du ihn. Am Ende fragt die Seite den Plan noch einmal ab. Gibt es nichts mehr zu transportieren, steht dort **Transport bestätigt**. Jede Freigabe und ihr Ergebnis stehen im Prüfprotokoll.
+Die Seite zeigt je Modul, ob es wartet, aktualisiert wird, fertig ist, fehlschlug oder übersprungen wurde. Du kannst sie schließen: Der Transport läuft auf dem Server weiter, und öffnest du **Verwaltung → Transport** wieder, siehst du ihn. Am Ende fragt die Seite den Plan noch einmal ab. Gibt es nichts mehr zu transportieren, steht dort **Transport bestätigt**. Jede Freigabe und ihr Ergebnis stehen im Prüfprotokoll. Darin hält VereinOS fest, wer wann eine Aktion in der Verwaltung ausgelöst hat, ohne Namen oder Inhalte. So lässt sich später nachweisen, wer den Transport freigegeben hat.
 
 ## Wenn etwas schiefgeht {#fehler}
 
