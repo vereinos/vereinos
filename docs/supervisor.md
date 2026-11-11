@@ -227,7 +227,7 @@ Der Katalog liegt unter `/usr/share/vereinos/catalog/<id>/module.json` (Ordner `
 - Katalogordner, Unterordner und `module.json` echte Verzeichnisse bzw. eine reguläre Datei sind, keine Symlinks (die Datei wird ohne Symlink geöffnet und mit dem geprüften Eintrag verglichen),
 - sie root oder dem Supervisor-Benutzer gehören und weder Gruppe noch andere schreiben dürfen (unter Windows entfällt das),
 - die Datei höchstens 64 KiB groß ist; der Katalog zählt höchstens 200 Einträge (nach Namen sortiert, der Rest fällt weg),
-- das Manifest gültig ist wie bei `vos module validate`, der Ordnername gleich `id` ist und die Datenbank-Prüfung von `install` besteht.
+- die Datei genau einen JSON-Wert enthält (nach ihm nur Leerraum; sie wird wörtlich als `manifest` ausgeliefert), das Manifest gültig ist wie bei `vos module validate`, der Ordnername gleich `id` ist und die Datenbank-Prüfung von `install` besteht.
 
 Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige Modul-ID) und Art des Problems ins Log, nie mit Inhalt. Fehlt der Katalog, ist er leer.
 
@@ -388,7 +388,7 @@ Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`)
 
 **Prüfprotokoll:** Der Kern schreibt drei Einträge je Auftrag, alle mit Ziel `module/<id>`, ein Backup aller Module mit Ziel `modules/all`:
 
-1. `module.install_requested`, `module.remove_requested`, `module.start_requested`, `module.stop_requested`, `module.backup_requested` bzw. `module.update_requested` (Akteur das Konto, Detail `via` = `web` oder `terminal`, bei `install` und `remove` `purge`, bei `backup` `all`, bei `update` `version` und `manifest_sha256`, über das Terminal `terminal` = ID der Sitzung aus `terminal.started`; nie die Befehlszeile), **bevor** er den Supervisor fragt. Lässt sich der Eintrag nicht schreiben, antwortet er `500 internal` und ruft den Supervisor gar nicht auf: Kein Auftrag läuft ohne Eintrag mit Akteur.
+1. `module.install_requested`, `module.remove_requested`, `module.start_requested`, `module.stop_requested`, `module.backup_requested` bzw. `module.update_requested` (Akteur das Konto, Detail `via` = `web` oder `terminal`, bei `install` und `remove` `purge`, bei `backup` `all`, bei `install` und `update` `version` und `manifest_sha256`, über das Terminal `terminal` = ID der Sitzung aus `terminal.started`; nie die Befehlszeile), **bevor** er den Supervisor fragt. Lässt sich der Eintrag nicht schreiben, antwortet er `500 internal` und ruft den Supervisor gar nicht auf: Kein Auftrag läuft ohne Eintrag mit Akteur.
 2. `module.job_started` (Akteur das Konto, Details `job`, `action`, bei `install` und `remove` `purge`, und `request` = Nummer des Eintrags aus 1.), sobald der Supervisor mit `202` angenommen hat. Scheitert nur dieser Eintrag, bleibt die Antwort `202` (der Auftrag läuft schon), der Fehler steht im Log.
 3. `module.job_finished` (Akteur das Konto aus 1., Details `job`, `action`, bei `install` und `remove` `purge`, bei `backup` `all`, `result`, `code` und `reported_by` = `system`), sobald `GET /api/v1/modules/jobs` das Ergebnis zum ersten Mal sieht, genau einmal. Weil das Konto Akteur ist, findet die Auskunft nach Art. 15 DSGVO (`ListBySubject`) auch das Ende seines Auftrags; `reported_by` sagt, dass der Kern den Eintrag geschrieben hat und nicht das Konto.
 

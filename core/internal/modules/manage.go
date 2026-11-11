@@ -454,7 +454,11 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	purge := strconv.FormatBool(in.Purge)
 	details := map[string]string{"via": rq.via}
 	switch in.Action {
-	case ActionInstall, ActionRemove:
+	case ActionInstall:
+		// Which manifest's rights the person agreed to.
+		details["purge"] = purge
+		details["version"], details["manifest_sha256"] = in.Version, in.ManifestSHA256
+	case ActionRemove:
 		details["purge"] = purge
 	case ActionBackup:
 		details["all"] = strconv.FormatBool(in.All)

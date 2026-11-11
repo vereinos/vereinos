@@ -70,6 +70,35 @@ func withID(t *testing.T, id string) []byte {
 	return []byte(strings.ReplaceAll(string(imkerei(t)), "imkerei", id))
 }
 
+func TestReadCatalogEntryRefusesTrailingData(t *testing.T) {
+	valid := withID(t, "kasse")
+	tests := []struct {
+		name    string
+		content []byte
+		want    string
+	}{
+		{name: "valid", content: valid},
+		{name: "valid with trailing space", content: append(append([]byte{}, valid...), " \n"...)},
+		{name: "second manifest key", content: append(append([]byte{}, bytes.TrimRight(valid, " \n")...), `, "manifest": {"id": "kasse"}`...), want: "not a single JSON value"},
+		{name: "second value", content: append(append([]byte{}, valid...), `{"id": "kasse"}`...), want: "not a single JSON value"},
+		{name: "trailing garbage", content: append(append([]byte{}, valid...), "x"...), want: "not a single JSON value"},
+		{name: "not JSON", content: []byte("id: kasse"), want: "not a single JSON value"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			addCatalogEntry(t, dir, "kasse", tt.content)
+			e, problem := readCatalogEntry(dir, "kasse")
+			if problem != tt.want {
+				t.Fatalf("problem %q, want %q", problem, tt.want)
+			}
+			if tt.want == "" && e.m.ID != "kasse" {
+				t.Fatalf("entry %+v", e)
+			}
+		})
+	}
+}
+
 func TestReadCatalog(t *testing.T) {
 	dir := catalogDir(t, imkereiIngress(t))
 	addCatalogEntry(t, dir, "kasse", withID(t, "kasse"))

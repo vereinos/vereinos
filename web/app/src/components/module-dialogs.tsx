@@ -59,40 +59,65 @@ export function AddModuleDialog({
   const [load, setLoad] = useState<CatalogLoad>({ state: 'loading' });
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState('');
-  // Counts up to read the catalog again (after catalog_differs).
-  const [attempt, setAttempt] = useState(0);
+  // The entry whose install failed: its button is described by the error.
+  const [errorFor, setErrorFor] = useState<string | null>(null);
+  const errorId = useId();
+  const errorRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
-
-  useEffect(() => {
-    if (open) setError('');
-  }, [open]);
+  // Aborts a reading of the catalog after catalog_differs when the dialog closes.
+  const reload = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setError('');
+    setErrorFor(null);
     const controller = new AbortController();
     setLoad({ state: 'loading' });
     getCatalog(controller.signal).then(
       (modules) => !controller.signal.aborted && setLoad({ state: 'ready', modules }),
       () => !controller.signal.aborted && setLoad({ state: 'error' }),
     );
-    return () => controller.abort();
-  }, [open, attempt]);
+    return () => {
+      controller.abort();
+      reload.current?.abort();
+    };
+  }, [open]);
 
   async function install(m: CatalogModule) {
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(m.id);
     setError('');
+    setErrorFor(null);
     try {
       await onInstall(m);
     } catch (err) {
       setError(errorText(err));
-      // The entry shown is no longer the catalog's: show the current one.
-      if (err instanceof ApiError && err.code === 'catalog_differs') setAttempt((n) => n + 1);
+      setErrorFor(m.id);
+      // The entry shown is no longer the catalog's: read the current one
+      // while the list stays and its buttons wait, so nobody installs the
+      // old entry twice and the focus stays on the button.
+      if (err instanceof ApiError && err.code === 'catalog_differs') await reloadCatalog(m.id);
     } finally {
       inFlight.current = false;
       setPending(null);
     }
+  }
+
+  async function reloadCatalog(id: string) {
+    const controller = new AbortController();
+    reload.current = controller;
+    let modules: CatalogModule[];
+    try {
+      modules = await getCatalog(controller.signal);
+    } catch {
+      if (!controller.signal.aborted) setLoad({ state: 'error' });
+      return;
+    }
+    if (controller.signal.aborted) return;
+    setLoad({ state: 'ready', modules });
+    // Its button goes away with the entry: the focus goes to the error.
+    if (!modules.some((c) => c.id === id && !c.installed)) errorRef.current?.focus();
   }
 
   const lang = i18n.language;
@@ -129,13 +154,22 @@ export function AddModuleDialog({
                 module={m}
                 busy={pending !== null}
                 checking={pending === m.id}
+                errorId={errorFor === m.id ? errorId : undefined}
                 onInstall={() => void install(m)}
               />
             </li>
           ))}
         </ul>
       )}
-      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-install-error="">
+      <div
+        ref={errorRef}
+        id={errorId}
+        tabIndex={-1}
+        aria-live="assertive"
+        aria-atomic="true"
+        className="text-body-medium text-error empty:hidden"
+        data-install-error=""
+      >
         {error}
       </div>
       <HelpLink href={helpHref('module', 'installieren')}>{t('modules.addDialog.help')}</HelpLink>
@@ -152,11 +186,14 @@ function CatalogEntry({
   module: m,
   busy,
   checking,
+  errorId,
   onInstall,
 }: {
   module: CatalogModule;
   busy: boolean;
   checking: boolean;
+  /** The element with the error of this entry's last install. */
+  errorId?: string;
   onInstall: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -202,7 +239,7 @@ function CatalogEntry({
       <Button
         className={cn('self-start', busy && !checking && 'opacity-38')}
         aria-disabled={busy || undefined}
-        aria-describedby={titleId}
+        aria-describedby={errorId ? `${titleId} ${errorId}` : titleId}
         onClick={onInstall}
       >
         {checking ? <Checking /> : t('modules.addDialog.install')}

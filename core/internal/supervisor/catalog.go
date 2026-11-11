@@ -148,6 +148,11 @@ func readCatalogEntry(dir, name string) (catalogEntry, string) {
 	if problem != "" {
 		return catalogEntry{}, problem
 	}
+	// The served manifest is these bytes inside {"manifest": …}: data after
+	// the first value would add keys of its own there.
+	if !json.Valid(raw) {
+		return catalogEntry{}, "not a single JSON value"
+	}
 	m, err := manifest.Parse(raw)
 	switch {
 	case err != nil:

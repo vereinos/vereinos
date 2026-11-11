@@ -276,15 +276,20 @@ describe('installing a module', () => {
     expect(openDialog()?.querySelector('[data-install-error]')?.textContent).toBe('Dieses Modul steht nicht mehr im Katalog.');
   });
 
-  it('loads the catalog again when it changed meanwhile, says so, and installs what it shows then', async () => {
+  it('loads the catalog again when it changed meanwhile, keeps the list and focus, and installs what it shows then', async () => {
     const NEWER_SHA = 'd'.repeat(64);
     const newer = { modules: [{ ...CATALOG_BODY.modules[0], version: '2026.10.2', manifest_sha256: NEWER_SHA }, CATALOG_BODY.modules[1]] };
     const bodies: unknown[] = [];
+    let answerNewer: () => void = () => {};
     const mock = setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
       [JOBS]: [() => jsonResponse({ jobs: [] })],
-      // The page reads the catalog, then the dialog, then the dialog again.
-      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => jsonResponse(CATALOG_BODY), () => jsonResponse(newer)],
+      // The page reads the catalog, then the dialog, then the dialog again (held back).
+      [CATALOG]: [
+        () => jsonResponse(CATALOG_BODY),
+        () => jsonResponse(CATALOG_BODY),
+        () => new Promise<Response>((resolve) => (answerNewer = () => resolve(jsonResponse(newer)))),
+      ],
       'POST /api/v1/modules/kasse/install': [
         (init) => {
           bodies.push(JSON.parse(String(init?.body)));
@@ -299,19 +304,56 @@ describe('installing a module', () => {
     await open();
     await click(main().querySelector('[data-add]'));
     await flush();
-    expect(norm(openDialog()!.querySelector('[data-catalog="kasse"]')?.textContent)).toContain('Version 2026.10.1');
-    await click(button(openDialog()!, 'Installieren')!);
-    await flush();
     const dialog = openDialog()!;
-    expect(dialog.querySelector('[data-install-error]')?.textContent).toBe(
+    expect(norm(dialog.querySelector('[data-catalog="kasse"]')?.textContent)).toContain('Version 2026.10.1');
+    const installButton = button(dialog, 'Installieren')!;
+    installButton.focus();
+    await click(installButton);
+    await flush();
+    const error = dialog.querySelector<HTMLElement>('[data-install-error]')!;
+    expect(error.textContent).toBe(
       'Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.',
     );
+    // While the catalog is read again, the list stays and its button waits.
     expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(3);
+    expect(dialog.querySelector('[data-catalog="kasse"]')).not.toBeNull();
+    expect(dialog.textContent).not.toContain('Katalog wird geladen');
+    expect(norm(installButton.textContent)).toBe('Wird geprüft …');
+    expect(installButton.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(installButton);
+    await click(installButton);
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/install')).toHaveLength(1);
+
+    await act(async () => answerNewer());
+    await flush();
     expect(norm(dialog.querySelector('[data-catalog="kasse"]')?.textContent)).toContain('Version 2026.10.2');
-    await click(button(dialog, 'Installieren')!);
+    expect(document.activeElement).toBe(installButton);
+    expect(installButton.getAttribute('aria-disabled')).toBeNull();
+    expect(installButton.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+    await click(installButton);
     await flush();
     expect(bodies).toEqual([KASSE_BINDING, { version: '2026.10.2', manifest_sha256: NEWER_SHA }]);
     expect(main().querySelector('[data-job="running"]')).not.toBeNull();
+  });
+
+  it('moves the focus to the error when the entry left the catalog meanwhile', async () => {
+    const gone = { modules: [CATALOG_BODY.modules[1]] };
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => jsonResponse(CATALOG_BODY), () => jsonResponse(gone)],
+      'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'catalog_differs' }, 409)],
+    });
+    await open();
+    await click(main().querySelector('[data-add]'));
+    await flush();
+    const dialog = openDialog()!;
+    const installButton = button(dialog, 'Installieren')!;
+    installButton.focus();
+    await click(installButton);
+    await flush();
+    expect(dialog.querySelector('[data-catalog="kasse"]')).toBeNull();
+    expect(document.activeElement).toBe(dialog.querySelector('[data-install-error]'));
   });
 
   it('shows a job that runs already after a reload, and its failure in everyday words', async () => {
@@ -508,10 +550,14 @@ describe('removing a module', () => {
     const NEWER_SHA = 'e'.repeat(64);
     const newer = { modules: [{ ...CATALOG_BODY.modules[0], version: '2026.10.2', manifest_sha256: NEWER_SHA }, CATALOG_BODY.modules[1]] };
     const bodies: unknown[] = [];
+    let answerNewer: () => void = () => {};
     const mock = setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
       [JOBS]: [() => jsonResponse({ jobs: [] })],
-      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => jsonResponse(newer)],
+      [CATALOG]: [
+        () => jsonResponse(CATALOG_BODY),
+        () => new Promise<Response>((resolve) => (answerNewer = () => resolve(jsonResponse(newer)))),
+      ],
       'POST /api/v1/modules/kasse/install': [
         (init) => {
           bodies.push(JSON.parse(String(init?.body)));
@@ -527,10 +573,19 @@ describe('removing a module', () => {
     const setUp = () => card('kasse')!.querySelector<HTMLButtonElement>('[data-set-up]')!;
     await click(setUp());
     await flush();
-    expect(card('kasse')!.querySelector('[data-set-up-error]')?.textContent).toBe(
+    // While the catalog is read again, "Set up" waits and a second click sends nothing.
+    expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(2);
+    expect(setUp().getAttribute('aria-disabled')).toBe('true');
+    expect(norm(setUp().textContent)).toBe('Wird geprüft …');
+    await click(setUp());
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/install')).toHaveLength(1);
+    await act(async () => answerNewer());
+    await flush();
+    const error = card('kasse')!.querySelector<HTMLElement>('[data-set-up-error]')!;
+    expect(error.textContent).toBe(
       'Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.',
     );
-    expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(2);
+    expect(setUp().getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
     await click(setUp());
     await flush();
     expect(bodies).toEqual([KASSE_BINDING, { version: '2026.10.2', manifest_sha256: NEWER_SHA }]);

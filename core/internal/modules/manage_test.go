@@ -150,7 +150,7 @@ func TestManageInstallAndRemove(t *testing.T) {
 	target := audit.Target{Type: "module", ID: "imkerei"}
 	e := a.all()
 	if len(e) != 2 || e[0].Action != ActionInstallRequested || e[0].Actor != admin || e[0].Target != target ||
-		len(e[0].Details) != 2 || e[0].Details["purge"] != "false" || e[0].Details["via"] != ViaWeb {
+		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "purge": "false", "version": "2026.10.0", "manifest_sha256": ManifestSHA256([]byte(testManifest))}) {
 		t.Fatalf("requested: %+v", e)
 	}
 	if e[1].Action != ActionJobStarted || e[1].Actor != admin || e[1].Target != target || e[1].Details["job"] != installJob ||

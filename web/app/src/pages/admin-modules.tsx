@@ -132,8 +132,6 @@ export function AdminModulesPage() {
   const [catalog, setCatalog] = useState<CatalogModule[] | null>(null);
   const looked = useRef(false);
   const catalogAsked = useRef(false);
-  // Counts up to read the catalog again (after catalog_differs).
-  const [catalogAttempt, setCatalogAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -216,7 +214,7 @@ export function AdminModulesPage() {
       // Asked again if the answer did not come (e.g. a second mount).
       if (!settled) catalogAsked.current = false;
     };
-  }, [canManage, catalogAttempt]);
+  }, [canManage]);
 
   const runningID = running?.job.id;
   useEffect(() => {
@@ -263,8 +261,9 @@ export function AdminModulesPage() {
 
   // Installing again restarts the module with a new sign-in; the core sets
   // up address and client with the job. It installs the catalog entry the
-  // page knows; if the catalog has changed since, it is read again and the
-  // card says so (the error comes from useManageErrorText).
+  // page knows; if the catalog has changed since, it is read again before
+  // the card says so (the error comes from useManageErrorText), and "Set
+  // up" waits until then, so a second click does not send the old entry.
   const setUp = useCallback(
     async (m: ModuleInfo, entry: CatalogModule) => {
       try {
@@ -273,8 +272,8 @@ export function AdminModulesPage() {
         setRunning({ job, name: m.name });
       } catch (err) {
         if (err instanceof ApiError && err.code === 'catalog_differs') {
-          catalogAsked.current = false;
-          setCatalogAttempt((n) => n + 1);
+          // Without an answer the card keeps the entry it has; the error says to try again.
+          await getCatalog().then(setCatalog, () => undefined);
         }
         throw err;
       }
@@ -845,6 +844,7 @@ function SignInMissing({
   const errorText = useManageErrorText();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const errorId = useId();
 
   async function setUp() {
     if (!onSetUp || pending) return;
@@ -873,13 +873,25 @@ function SignInMissing({
             className={wrapButtonClass}
             onClick={setUp}
             aria-disabled={pending || undefined}
-            aria-describedby={titleId}
+            aria-describedby={error ? `${titleId} ${errorId}` : titleId}
             data-set-up=""
           >
-            <KeyRound aria-hidden="true" />
-            {t('modules.setUp')}
+            {pending ? (
+              <Checking />
+            ) : (
+              <>
+                <KeyRound aria-hidden="true" />
+                {t('modules.setUp')}
+              </>
+            )}
           </Button>
-          <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-set-up-error="">
+          <div
+            id={errorId}
+            aria-live="assertive"
+            aria-atomic="true"
+            className="text-body-medium text-error empty:hidden"
+            data-set-up-error=""
+          >
             {error}
           </div>
         </>
