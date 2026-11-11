@@ -26,8 +26,8 @@ const updateRetention = 7 * 24 * time.Hour
 // started whose manifest it applies once the update succeeded.
 type pendingUpdate struct {
 	module, version, sha string
-	// fromVersion is the version installed when the update started, ""
-	// if the supervisor did not list the module.
+	// fromVersion is the version installed when the update started; ""
+	// only in rows of older cores, which the version never settles.
 	fromVersion string
 	// manifest are the bytes the core checked against sha.
 	manifest []byte
@@ -222,7 +222,7 @@ func (h *Handler) settleLocked(ctx context.Context, jobs []Job) {
 			h.dropUpdate(ctx, u.module)
 			continue
 		case job == nil:
-			if s, ok := installed(u.module); ok && s.Version == u.version && u.fromVersion != u.version && s.Update == "" {
+			if s, ok := installed(u.module); ok && s.Version == u.version && u.fromVersion != "" && u.fromVersion != u.version && s.Update == "" {
 				h.applyUpdate(ctx, u)
 				continue
 			}

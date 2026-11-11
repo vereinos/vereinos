@@ -617,12 +617,11 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	return startedJob{Job: toJobJSON(j), SignInFailed: signInFailed}, 0, ""
 }
 
-// installedVersion returns the version of the module of the update in,
-// "" if the supervisor does not list it (the job then fails with
-// not_installed). An update to the version already installed answers 409
-// not_newer: the core takes over the manifest of an update whose job it
-// no longer knows by the version the module runs, which must therefore
-// change.
+// installedVersion returns the version of the module of the update in.
+// A module the supervisor does not list answers 409 not_installed, and an
+// update to the version already installed 409 not_newer: the core takes
+// over the manifest of an update whose job it no longer knows by the
+// version the module runs, which must therefore change from a known one.
 func (h *Handler) installedVersion(ctx context.Context, in JobRequest) (string, int, string) {
 	mods, err := h.opts.Supervisor.Modules(ctx)
 	if err != nil {
@@ -631,7 +630,8 @@ func (h *Handler) installedVersion(ctx context.Context, in JobRequest) (string, 
 	}
 	i := slices.IndexFunc(mods, func(s Status) bool { return s.ID == in.Module })
 	if i < 0 {
-		return "", 0, ""
+		h.log.WarnContext(ctx, "modules api: the module of the update is not installed; the job was not started", "module", in.Module)
+		return "", http.StatusConflict, "not_installed"
 	}
 	if mods[i].Version == in.Version {
 		h.log.WarnContext(ctx, "modules api: the module already runs the version of the update; the job was not started", "module", in.Module, "version", in.Version)

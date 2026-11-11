@@ -511,6 +511,7 @@ func TestManageBindsToCatalog(t *testing.T) {
 // the request, records who asked, and its end; the core sets up nothing.
 func TestManageUpdate(t *testing.T) {
 	sup, prov, aud, h := provisionSetup(t)
+	sup.mods = []Status{{ID: "imkerei", Version: "2026.9.0", State: StateRunning}}
 	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/update", installBody)
 	var res struct{ Job map[string]any }
 	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &res) != nil || res.Job["action"] != ActionUpdate {

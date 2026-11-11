@@ -643,8 +643,6 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 	if err := env.Docker.ComposeStop(ctx, project, file); err != nil {
 		return fmt.Errorf("roll back module %s: stopping it failed, nothing was restored; once Docker works, %s: %w", id, retry, err)
 	}
-	// nil if unreadable: then the network is recreated below.
-	updated, _ := os.ReadFile(file)
 	for _, name := range previousFiles {
 		data, err := os.ReadFile(filepath.Join(previousDir(dir, id), name))
 		if err == nil {
@@ -654,11 +652,10 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 			return fmt.Errorf("roll back module %s: putting back %s of version %s failed; %s: %w", id, name, mk.From, retry, err)
 		}
 	}
-	previous, err := os.ReadFile(file)
-	if err == nil {
-		err = recreateNetworkIfChanged(ctx, env, dir, id, updated, previous)
-	}
-	if err != nil {
+	// Always down, not only when egress changed: after a failed down the
+	// files are already back, and a second rollback could no longer tell
+	// that the network was made by the new version. Volumes stay.
+	if err := env.Docker.ComposeDown(ctx, project, file); err != nil {
 		return fmt.Errorf("roll back module %s: the files of version %s are back, but its network was not recreated; %s: %w", id, mk.From, retry, err)
 	}
 	st, err := readState(moduleDir(dir, id))

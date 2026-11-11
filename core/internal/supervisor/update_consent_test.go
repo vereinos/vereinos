@@ -183,6 +183,45 @@ func TestUpdateConsentRollsBackCompose(t *testing.T) {
 	}
 }
 
+// When the down of a rollback fails, the files are already back; the
+// second rollback still recreates the network the new version made,
+// although the compose.json in place no longer differs.
+func TestUpdateConsentRollbackDownFails(t *testing.T) {
+	installed := replaceIn(t, noDatabase(t), `"egress": true`, `"egress": false`)
+	e := newUpdateEnv(t, installed)
+	e.offer(t, replaceIn(t, withVersion(installed, newVersion), `"egress": false`, `"egress": true`), otherDigest)
+	before := moduleFileContents(t, e.dir)
+	e.d.imageStates = map[string]string{newRef: "restarting"}
+	downs := 0
+	e.d.afterDown = func(string) {
+		if downs++; downs == 2 {
+			e.d.downErr = fmt.Errorf("docker compose down: no answer")
+		}
+	}
+	err := updateWithConsent(t, e, []string{"egress"})
+	if err == nil || !strings.Contains(err.Error(), "its network was not recreated") {
+		t.Fatalf("err %v", err)
+	}
+	if after := moduleFileContents(t, e.dir); !bytes.Equal(before[composeName], after[composeName]) {
+		t.Fatalf("not rolled back:\n%s", after[composeName])
+	}
+	if mk, err := readUpdateMarker(e.dir, "imkerei"); err != nil || mk == nil {
+		t.Fatalf("mark %+v, %v", mk, err)
+	}
+	e.d.mu.Lock()
+	e.d.afterDown, e.d.downErr, e.d.imageStates, e.d.seq, e.d.downFiles = nil, nil, nil, nil, nil
+	e.d.mu.Unlock()
+	if r := runMain(t, e.d, "update", "imkerei", "--rollback", "--dir", e.dir); r.code != 0 {
+		t.Fatalf("rollback: %d %s", r.code, r.stderr)
+	}
+	if got := e.d.downUp(); !slices.Equal(got, []string{"down", "up"}) {
+		t.Fatalf("docker %q", got)
+	}
+	if internal, err := composeInternal([]byte(e.d.downFiles[0]), "imkerei"); err != nil || !internal {
+		t.Fatalf("down with internal %v (%v)", internal, err)
+	}
+}
+
 // A failed down stops the update before anything is written; the module
 // goes back to the old version.
 func TestUpdateConsentNetworkDownFails(t *testing.T) {

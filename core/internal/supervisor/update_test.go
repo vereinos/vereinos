@@ -635,7 +635,7 @@ func assertRolledBack(t *testing.T, e *updateEnv, db, stdout string) {
 	}
 	after := seq[stop+1:]
 	if db == "" {
-		if !slices.Equal(after, []string{"up"}) || !strings.Contains(stdout, "Module imkerei rolled back to 2026.10.0; it is running.") {
+		if !slices.Equal(after, []string{"down", "up"}) || !strings.Contains(stdout, "Module imkerei rolled back to 2026.10.0; it is running.") {
 			t.Fatalf("after the stop %q, stdout %q", after, stdout)
 		}
 		if e.d.upFiles[len(e.d.upFiles)-1] != "vos-imkerei "+composePath(e.dir, "imkerei") {
@@ -646,9 +646,9 @@ func assertRolledBack(t *testing.T, e *updateEnv, db, stdout string) {
 		}
 		return
 	}
-	want := []string{}
+	want := []string{"down"}
 	if db == "postgres" {
-		want = []string{"up db"}
+		want = []string{"down", "up db"}
 	}
 	if !slices.Equal(after, want) {
 		t.Fatalf("after the stop %q, want %q", after, want)
@@ -766,7 +766,7 @@ func TestUpdateInterrupted(t *testing.T) {
 			if _, err := os.Lstat(updateMarkerPath(e.dir, "imkerei")); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("mark stays: %v", err)
 			}
-			if !strings.Contains(r.stdout, "rolled back to 2026.10.0") || !slices.Equal(e.d.seq, []string{"stop", "up"}) {
+			if !strings.Contains(r.stdout, "rolled back to 2026.10.0") || !slices.Equal(e.d.seq, []string{"stop", "down", "up"}) {
 				t.Fatalf("stdout %q, seq %q", r.stdout, e.d.seq)
 			}
 			// Now start works again.

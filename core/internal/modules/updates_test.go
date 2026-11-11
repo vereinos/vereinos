@@ -403,6 +403,13 @@ func TestUpdateSameVersion(t *testing.T) {
 	if es := e.aud.all(); len(es) != 1 || es[0].Action != ActionUpdateRequested {
 		t.Fatalf("audit %+v", es)
 	}
+	// Nor for a module the supervisor does not list.
+	e = newUpdateEnv(t)
+	e.sup.mods = nil
+	rec = do(t, e.h, "admin", http.MethodPost, updatePath, updateBody(`["permissions"]`))
+	if rec.Code != http.StatusConflict || errorCode(t, rec) != "not_installed" || len(e.sup.started) != 0 || len(e.rows(t)) != 0 {
+		t.Fatalf("%d %s, jobs %+v, rows %+v", rec.Code, rec.Body, e.sup.started, e.rows(t))
+	}
 	// Without the list of modules nothing starts either.
 	e = newUpdateEnv(t)
 	e.sup.err = errors.New("socket gone")
@@ -426,6 +433,8 @@ func TestSettleUnknownJob(t *testing.T) {
 		{"failed and rolled back", "2026.10.0", "2026.10.0", strings.Repeat("0f", 16), false},
 		{"failed, job ID never stored", "2026.10.0", "2026.10.0", "", false},
 		{"same version before", "2026.11.0", "2026.11.0", strings.Repeat("0f", 16), false},
+		{"no version before", "", "2026.11.0", strings.Repeat("0f", 16), false},
+		{"no version before, job ID never stored", "", "2026.11.0", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newUpdateEnv(t)

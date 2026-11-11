@@ -485,7 +485,7 @@ func TestModulesUpdateWithConsent(t *testing.T) {
 
 	updated := bytes.Replace(bytes.Replace(catalogManifest(t), []byte(`"2026.10.0"`), []byte(`"2026.11.0"`), 1),
 		[]byte(`"core.ai.use"`), []byte(`"core.mail.send"`), 1)
-	f.sup.set(func(s *fakeJobSupervisor) { s.manifest = updated })
+	f.sup.set(func(s *fakeJobSupervisor) { s.manifest, s.installed = updated, []string{"imkerei"} })
 	body := map[string]any{"version": "2026.11.0", "manifest_sha256": modules.ManifestSHA256(updated), "consent": []string{"permissions"}}
 	f.admin.want(f.admin.do("POST", modules.Prefix+"/imkerei/update", body), http.StatusAccepted)
 	if got := f.sup.lastBody()["consent"]; !reflect.DeepEqual(got, []any{"permissions"}) {
