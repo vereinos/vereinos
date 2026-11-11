@@ -1,0 +1,10 @@
+testdata/stand-prod.json -> testdata/stand-test.json
+blocked: downgrade: core: the target 2026.10.3 is older than the current 2026.11.1
+blocked: downgrade: module imkerei: the target 2026.10.0 is older than the current 2026.11.0
+note: config.log_level: differs; configuration is not transported yet
+note: config.public_url: differs; configuration is not transported yet
+note: config.trusted_proxies: differs; configuration is not transported yet
+note: modules.chat: only in the current stand; a transport never removes modules
+note: roles.jugend: differs; roles are not transported yet
+note: roles.kasse.name: differs; roles are not transported yet
+note: roles.kasse.rights: differs; roles are not transported yet
