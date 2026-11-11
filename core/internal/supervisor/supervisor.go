@@ -6,6 +6,7 @@ package supervisor
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -42,7 +43,8 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
                          [--no-pull] [--allow-rootful] [--ingress-dir <dir>]
                          [--dev-relay-port <port>] [--relay-binary <file>]
                          [--dir <dir>]
-  vos-supervisor install --catalog-id <id> [--catalog <dir>] [--no-pull] …
+  vos-supervisor install --catalog-id <id> [--catalog <dir>] [--signers <file>]
+                         [--no-pull] …
       Pulls the module's image, pins it to its digest, writes a hardened
       Compose file and starts the container. A module with database
       "postgres" also gets its own PostgreSQL container and credentials. A
@@ -50,7 +52,7 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       reachable at <ingress-dir>/<id>/http.sock. With --catalog-id the
       manifest comes from the catalog and the image is pulled by the
       digest in its image.json, never by the tag.
-  vos-supervisor update <id> [--catalog <dir>] [--no-pull] [--allow-rootful]
+  vos-supervisor update <id> [--catalog <dir>] [--signers <file>] [--no-pull] [--allow-rootful]
                         [--recipients <file>] [--out-dir <dir>] [--dir <dir>]
   vos-supervisor update <id> --rollback [--dir <dir>]
       Brings the module to the version of the catalog: pulls its image by
@@ -64,7 +66,7 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
   vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
-                       [--catalog <dir>] [--no-pull] [--allow-rootful]
+                       [--catalog <dir>] [--signers <file>] [--no-pull] [--allow-rootful]
                        [--allow-unverified-peer] [--dev-relay-ports <base>]
                        [--relay-binary <file>]
       Answers vos-core on a unix socket (never TCP): the state and resource
@@ -84,6 +86,14 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       relay and its client secret. Its data volume (or database and
       credentials) is kept, so installing the module again finds the data,
       unless --purge deletes it too.
+  vos-supervisor catalog import <file> [--signers <file>] [--dir <dir>]
+      Checks the signed module catalog <file> and its signature <file>.sig
+      against allowed_signers (principal release@vereinos, namespace
+      vereinos-catalog) and keeps both in <dir>/catalog/. A catalog not
+      issued after the one imported before is refused. Its modules count
+      next to those of the package: a newer version wins.
+  vos-supervisor catalog show [--signers <file>] [--dir <dir>]
+      Checks the imported signed catalog again and shows its modules.
   vos-supervisor backup create <id>|--all [--out-dir <dir>] [--keep-days N]
                         [--recipients <file>] [--dir <dir>]
       Dumps the PostgreSQL database of the module (pg_dump in its db
@@ -132,6 +142,9 @@ Flags:
   --catalog <dir>    serve, install --catalog-id, update: the module catalog,
                      <dir>/<id>/module.json and image.json, default
                      /usr/share/vereinos/catalog
+  --signers <file>   serve, install --catalog-id, update, catalog: the trust
+                     anchor of the signed catalog, default
+                     /usr/share/vereinos/allowed_signers
   --rollback         update: go back to the version before an interrupted
                      update
   --ingress-dir <d>  install, remove: directory of the relay sockets, default
@@ -157,7 +170,8 @@ Docker is called through the docker CLI; DOCKER_HOST selects the daemon
 (e.g. the rootless socket). See docs/supervisor.md.
 
 Exit codes: 0 success, 1 Docker or runtime error, 2 wrong usage, invalid
-manifest or configuration, no matching identity, 3 damaged backup.
+manifest or configuration, no matching identity, invalid or older signed
+catalog, 3 damaged backup.
 `
 
 // Env is what a command needs from its surroundings.
@@ -193,7 +207,7 @@ func usagef(format string, args ...any) error {
 }
 
 // commands are the subcommands of vos-supervisor.
-var commands = []string{"install", "update", "list", "serve", "stop", "start", "remove", "backup", "relay", "terminal-agent"}
+var commands = []string{"install", "update", "list", "serve", "stop", "start", "remove", "catalog", "backup", "relay", "terminal-agent"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -231,6 +245,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = start(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "remove":
 		err = remove(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "catalog":
+		err = catalogCmd(args[1:], env, log)
 	case len(args) >= 1 && args[0] == "backup":
 		err = backupCmd(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "relay":
@@ -324,6 +340,7 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 	fs.StringVar(&o.manifest, "manifest", "", "path of the module manifest (module.json)")
 	catalogID := fs.String("catalog-id", "", "install this module of the catalog")
 	catalogDir := fs.String("catalog", DefaultCatalog, "directory of the module catalog (with --catalog-id)")
+	signers := fs.String("signers", DefaultSigners, "allowed_signers file of the signed catalog (with --catalog-id)")
 	fs.StringVar(&o.digest, "digest", "", "expected image digest (sha256:…)")
 	fs.BoolVar(&o.noPull, "no-pull", false, "use the local image, do not pull")
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
@@ -374,7 +391,7 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 		if err != nil {
 			return err
 		}
-		entry, ok := findCatalog(readCatalog(catalog, log), *catalogID)
+		entry, ok := findCatalog(readCatalog(newCatalogSource(catalog, dir, *signers), log), *catalogID)
 		if !ok {
 			return usagef("install: module %s is not in the catalog %s (or its entry was left out, see the log)", *catalogID, catalog)
 		}
@@ -549,7 +566,7 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 			upstream = "http://127.0.0.1:" + strconv.Itoa(ing.Port)
 		}
 		log.Info("next step: register the module for sign-in and make its surface reachable in the core",
-			"command", "vos-core oidc-client set --manifest "+o.manifest+" --redirect-uri /callback",
+			"command", "vos-core oidc-client set --manifest "+cmp.Or(o.manifest, manifestPath(dir, m.ID))+" --redirect-uri /callback",
 			"then", "vos-core ingress set "+m.ID+" --upstream "+upstream)
 	}
 	return nil

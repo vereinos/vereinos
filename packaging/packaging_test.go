@@ -238,6 +238,20 @@ func TestUnitsInPackage(t *testing.T) {
 	}
 }
 
+// build-deb puts allowed_signers where vos-supervisor looks for the trust
+// anchor of the signed module catalog (DefaultSigners), mode 0644; dpkg-deb
+// --root-owner-group makes it root's.
+func TestAllowedSignersInPackage(t *testing.T) {
+	const path = "/usr/share/vereinos/allowed_signers"
+	line := regexp.MustCompile(`(?m)^install -D -m 0644 "\$here/allowed_signers" "\$pkg` + regexp.QuoteMeta(path) + `"$`)
+	if !line.MatchString(read(t, "build-deb")) {
+		t.Errorf("build-deb does not install allowed_signers as %s with mode 0644", path)
+	}
+	if !strings.Contains(read(t, "../core/internal/supervisor/signedcatalog.go"), `DefaultSigners = "`+path+`"`) {
+		t.Errorf("vos-supervisor does not read %s by default", path)
+	}
+}
+
 // install.sh looks into the package (dpkg-deb) only after the checksum
 // matched, and tells postinst that it handles the system-wide Docker.
 func TestInstallShOrder(t *testing.T) {

@@ -1,0 +1,128 @@
+#!/bin/sh
+# Builds the signed module catalog vereinos-catalog.json from the modules
+# pinned in packaging/module-images.json (id, version, digest and the whole
+# modules/<id>/module.json each), signs it with the maintainer's release key
+# and OpenSSH (ssh-keygen -Y, namespace vereinos-catalog) and verifies the
+# signature against packaging/allowed_signers right away. Writes <output>
+# and <output>.sig; vos-supervisor catalog import takes both
+# (docs/supervisor.md, "Signierter Katalog").
+#
+# Usage: scripts/catalog-sign <output> [key]
+#   key  private key file, default ~/.ssh/vereinos-release; a .pub file
+#        signs with the matching key in the ssh-agent.
+# ssh-keygen asks for the passphrase itself; this script never reads the
+# private key. For tests, VOS_CATALOG_ROOT replaces the repository (its
+# modules/ and packaging/module-images.json) and VOS_ALLOWED_SIGNERS
+# replaces packaging/allowed_signers.
+#
+# Exit codes: 0 signed and verified, 1 signing or verifying failed, the key
+# is not in allowed_signers or a pin does not fit its module, 2 wrong usage
+# or nothing to sign.
+set -eu
+
+NAMESPACE=vereinos-catalog
+PRINCIPAL=release@vereinos
+
+die() {
+	echo "catalog-sign: $*" >&2
+	exit 1
+}
+usage() {
+	echo "catalog-sign: $*" >&2
+	echo "usage: scripts/catalog-sign <output> [key], e.g. scripts/catalog-sign dist/vereinos-catalog.json" >&2
+	exit 2
+}
+
+[ $# -ge 1 ] && [ $# -le 2 ] || usage "wrong number of arguments"
+out=$1
+key=${2:-$HOME/.ssh/vereinos-release}
+repo=$(cd "$(dirname "$0")/.." && pwd)
+root=${VOS_CATALOG_ROOT:-$repo}
+signers=${VOS_ALLOWED_SIGNERS:-$repo/packaging/allowed_signers}
+pins=$root/packaging/module-images.json
+
+[ -f "$pins" ] || usage "$pins does not exist"
+[ -d "$(dirname "$out")" ] || usage "the directory of $out does not exist"
+[ -f "$signers" ] || die "$signers does not exist"
+command -v ssh-keygen >/dev/null 2>&1 || die "ssh-keygen is needed (OpenSSH 8.1 or newer)"
+# Before 8.1 ssh-keygen has no -Y and getopt complains about the option.
+if ssh-keygen -Y _ 2>&1 | grep -Eq '(unknown|illegal|invalid) option'; then
+	die "OpenSSH 8.1 or newer needed (ssh-keygen -Y)"
+fi
+
+case $key in
+	*.pub) pub=$key ;;
+	*) pub=$key.pub ;;
+esac
+[ -f "$pub" ] || die "public key $pub not found"
+# The public key is "<type> <base64> [comment]"; allowed_signers lists it as
+# "<principal> <options> <type> <base64> [comment]".
+read -r type blob _ <"$pub" || true
+[ -n "${blob:-}" ] || die "$pub is not a public key"
+if ! grep -v '^[[:space:]]*#' "$signers" |
+	awk -v p="$PRINCIPAL" -v n="$NAMESPACE" -v t="$type" -v b="$blob" '
+		$1 == p && index($2, n) { for (i = 3; i < NF; i++) if ($i == t && $(i + 1) == b) found = 1 }
+		END { exit !found }'; then
+	fp=$(ssh-keygen -lf "$pub") || fp="(no fingerprint: $pub is not a public key)"
+	cat >&2 <<EOF
+catalog-sign: the key $pub is not in $signers for the namespace $NAMESPACE.
+  Fingerprint: $fp
+  If this is the release key, its line in packaging/allowed_signers needs
+  the namespace by pull request (reviewed, merged and released in a package
+  before servers accept the catalog):
+    $PRINCIPAL namespaces="vereinos-release,$NAMESPACE" $type $blob
+EOF
+	exit 1
+fi
+
+# The version of a module.json: its single top-level line "version": "…",
+# (the form packaging/write-catalog reads, too).
+manifest_version() {
+	v=$(sed -n 's/^  "version": "\([0-9.]*\)",$/\1/p' "$1")
+	[ -n "$v" ] && [ "$(printf '%s\n' "$v" | wc -l)" -eq 1 ] || die "$1: no single line \"version\": \"YYYY.M.N\","
+	printf '%s\n' "$v"
+}
+
+tmp=$(mktemp "$out.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+entry_re='^  "\([a-z][a-z0-9-]*\)": {"version": "\([0-9.]*\)", "digest": "\(sha256:[0-9a-f]\{64\}\)"},\{0,1\}$'
+count=0
+{
+	printf '{"format":1,"publisher":"vereinos","issued":"%s","modules":[' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	while IFS= read -r line || [ -n "$line" ]; do
+		case $line in
+		'{' | '}' | '{}') continue ;;
+		esac
+		entry=$(printf '%s\n' "$line" | sed -n "s/$entry_re/\1 \2 \3/p")
+		[ -n "$entry" ] || die "$pins: a line is not of the form   \"<id>\": {\"version\": \"…\", \"digest\": \"sha256:…\"},"
+		id=${entry%% *}
+		rest=${entry#* }
+		version=${rest%% *}
+		digest=${rest#* }
+		manifest=$root/modules/$id/module.json
+		[ -f "$manifest" ] || die "$pins: $id is not a module under modules/"
+		want=$(manifest_version "$manifest")
+		[ "$version" = "$want" ] || die "$pins: $id is pinned for version $version, but modules/$id/module.json has $want"
+		[ "$count" -eq 0 ] || printf ','
+		printf '{"id":"%s","version":"%s","digest":"%s","manifest":' "$id" "$version" "$digest"
+		cat "$manifest"
+		printf '}'
+		count=$((count + 1))
+	done <"$pins"
+	printf ']}\n'
+} >"$tmp"
+[ "$count" -gt 0 ] || usage "$pins pins no module; nothing to sign"
+
+sig=$out.sig
+rm -f "$sig"
+chmod 0644 "$tmp"
+mv "$tmp" "$out"
+ssh-keygen -Y sign -f "$key" -n "$NAMESPACE" "$out" || {
+	rm -f "$sig"
+	die "signing failed (wrong passphrase, or the key is not in the ssh-agent?)"
+}
+if ! ssh-keygen -Y verify -f "$signers" -I "$PRINCIPAL" -n "$NAMESPACE" -s "$sig" <"$out"; then
+	rm -f "$sig"
+	die "the new signature does not verify against $signers; removed it"
+fi
+echo "✓ $out and $sig signed and verified; import them with vos-supervisor catalog import $(basename "$out")"

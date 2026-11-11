@@ -227,9 +227,10 @@ func (in jobRequest) signIn() *SignIn {
 // jobsHandler answers GET and POST /v1/jobs and GET /v1/catalog.
 type jobsHandler struct {
 	runner *jobRunner
-	// catalog is the catalog directory; dir the state directory and
+	// catalog is the module catalog; dir the state directory and
 	// ingressDir <ingress_dir> (both absolute).
-	catalog, dir, ingressDir string
+	catalog         catalogSource
+	dir, ingressDir string
 	// noPull and allowRootful are what the operator gave serve; a request
 	// never sets them.
 	noPull, allowRootful bool

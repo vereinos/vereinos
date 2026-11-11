@@ -212,6 +212,23 @@ docker buildx imagetools inspect codeberg.org/oerm/vereinos-imkerei:2026.10.1 --
 
 Ein Modul je Zeile, nach ID sortiert, genau in dieser Form: `packaging/write-catalog` liest die Datei beim Bau des Pakets ohne JSON-Parser. `packaging/pins_test.go` (läuft in `./scripts/check`) prüft Form, Modul-ID, Version gegen `modules/<id>/module.json` und das Digest-Format. Wer die `version` in `module.json` erhöht, muss den Eintrag mitziehen oder bis zur Veröffentlichung entfernen; solange ein Image fehlt, fehlt auch sein Eintrag.
 
+### Katalog signieren
+
+Neue Modul-Versionen kommen auch ohne neues Paket auf die Server, als signierter Katalog (`docs/supervisor.md`, Signierter Katalog). Der Maintainer baut und signiert ihn auf seinem Rechner aus `modules/*/module.json` und `packaging/module-images.json`, nur aus eingetragenen Pins:
+
+```sh
+./scripts/catalog-sign dist/vereinos-catalog.json                               # Schlüssel ~/.ssh/vereinos-release
+./scripts/catalog-sign dist/vereinos-catalog.json ~/.ssh/vereinos-release.pub   # Schlüssel im ssh-agent
+```
+
+Das Skript braucht OpenSSH 8.1 oder neuer, ist gebaut wie `scripts/release-sign` und
+
+- prüft, dass der öffentliche Schlüssel in `packaging/allowed_signers` mit dem Namensraum `vereinos-catalog` steht (sonst Exit-Code 1 mit Fingerabdruck und fertiger Zeile; die Zeile wirkt auf einem Server erst mit einem Paket, das sie enthält);
+- schreibt `{"format":1,"publisher":"vereinos","issued":"<jetzt, UTC>","modules":[…]}` mit je Pin ID, Version, Digest und dem ganzen `module.json`; eine Pin-Version, die nicht zu `module.json` passt, gibt Exit-Code 1, eine leere `module-images.json` Exit-Code 2;
+- signiert mit `ssh-keygen -Y sign -n vereinos-catalog` (Passphrase fragt `ssh-keygen`, das Skript liest den privaten Schlüssel nie) und prüft sofort mit `ssh-keygen -Y verify`; scheitert das, löscht es die `.sig`.
+
+Herausgegeben werden `vereinos-catalog.json` und `vereinos-catalog.json.sig` zusammen. Jeder neue Katalog braucht ein späteres `issued` als der vorige, sonst lehnen ihn die Server ab; das Skript setzt die aktuelle Zeit. Für Tests ersetzen `VOS_CATALOG_ROOT` das Repository und `VOS_ALLOWED_SIGNERS` die `allowed_signers`; `TestCatalogSign` in `core/internal/supervisor` nutzt eigens erzeugte Schlüssel und läuft in `./scripts/check` mit dem `ssh-keygen` des Systems.
+
 ## Lizenzhinweise der Fremdteile
 
 `packaging/notices` (Go, nur Standardbibliothek, wird nicht ausgeliefert) schreibt `LICENSE-3RD-PARTY`: je Go-Modul und npm-Paket die Dateien im Wurzelverzeichnis, deren Name mit `LICENSE`, `LICENCE`, `COPYING`, `NOTICE` oder `PATENTS` beginnt, dazu die Lizenz der Go-Standardbibliothek. Die Texte kommen aus dem Modul-Cache und `node_modules`, nicht aus einer gepflegten Liste.

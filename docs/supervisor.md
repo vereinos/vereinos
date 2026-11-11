@@ -2,23 +2,25 @@
 
 Der Supervisor betreibt Module als Container. Er ist ein eigenes Programm neben dem Kern und das einzige in VereinOS, das mit Docker spricht (siehe [Architektur](architektur.md), Abschnitt 2). Der Kern kennt Docker nicht und läuft auch ohne Supervisor.
 
-In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten** und seine Oberfläche über ein [Relay](#relay) an einem Unix-Socket erreichbar machen, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Deren Datenbank, bei `database: "sqlite"` das Datenvolume, kann der Supervisor verschlüsselt **sichern und wiederherstellen** (siehe [Backup](#backup)). Ein installiertes Modul bringt `update` auf die Version des Katalogs, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern (siehe [Update](#update)); die Images der Katalog-Module sind dabei auf einen Digest aus dem signierten Paket festgelegt. Updates über die Oberfläche und Signaturen an den Images selbst folgen.
+In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten** und seine Oberfläche über ein [Relay](#relay) an einem Unix-Socket erreichbar machen, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Deren Datenbank, bei `database: "sqlite"` das Datenvolume, kann der Supervisor verschlüsselt **sichern und wiederherstellen** (siehe [Backup](#backup)). Ein installiertes Modul bringt `update` auf die Version des Katalogs, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern (siehe [Update](#update)); die Images der Katalog-Module sind dabei auf einen Digest aus dem signierten Paket festgelegt. Neue Modul-Versionen kommen auch ohne neues Paket, über einen [signierten Katalog](#signierter-katalog) des Maintainers. Updates über die Oberfläche und Signaturen an den Images selbst folgen.
 
 ## Befehle
 
 ```sh
 vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful]
                        [--ingress-dir <ordner>] [--dev-relay-port <port>] [--relay-binary <datei>] [--dir <ordner>]
-vos-supervisor install --catalog-id <id> [--catalog <ordner>] [--no-pull] [--allow-rootful] [--ingress-dir <ordner>] [--dir <ordner>]
-vos-supervisor update <id> [--catalog <ordner>] [--no-pull] [--allow-rootful] [--recipients <datei>] [--out-dir <ordner>] [--dir <ordner>]
+vos-supervisor install --catalog-id <id> [--catalog <ordner>] [--signers <datei>] [--no-pull] [--allow-rootful] [--ingress-dir <ordner>] [--dir <ordner>]
+vos-supervisor update <id> [--catalog <ordner>] [--signers <datei>] [--no-pull] [--allow-rootful] [--recipients <datei>] [--out-dir <ordner>] [--dir <ordner>]
 vos-supervisor update <id> --rollback [--dir <ordner>]
 vos-supervisor list [--dir <ordner>]
-vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>] [--catalog <ordner>]
+vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>] [--catalog <ordner>] [--signers <datei>]
                      [--no-pull] [--allow-rootful] [--allow-unverified-peer]
                      [--dev-relay-ports <basis>] [--relay-binary <datei>]
 vos-supervisor stop <id> [--dir <ordner>]
 vos-supervisor start <id> [--dir <ordner>]
 vos-supervisor remove <id> [--purge] [--yes] [--ingress-dir <ordner>] [--dir <ordner>]
+vos-supervisor catalog import <datei> [--signers <datei>] [--dir <ordner>]
+vos-supervisor catalog show [--signers <datei>] [--dir <ordner>]
 vos-supervisor backup create <id>|--all [--out-dir <ordner>] [--keep-days N] [--recipients <datei>] [--dir <ordner>]
 vos-supervisor backup verify <datei> [--identity <datei>|-]
 vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--out-dir <ordner>] [--recipients <datei>] [--dir <ordner>]
@@ -43,6 +45,7 @@ vos-supervisor terminal-agent                                                   
 | `--socket` | nur `serve`: absoluter Pfad des Unix-Sockets, höchstens 103 Byte. |
 | `--socket-group` | nur `serve`: Gruppe des Sockets, in der Regel die Gruppe, unter der `vos-core` läuft; Name oder numerische Gruppen-ID. |
 | `--catalog` | `serve`, `install --catalog-id` und `update`: Ordner des [Katalogs](#katalog), Standard `/usr/share/vereinos/catalog`; in der Entwicklung `--catalog modules` (dort gibt es keine `image.json`, also nur mit `--no-pull` und lokal gebauten Images). |
+| `--signers <datei>` | `serve`, `install --catalog-id`, `update` und `catalog`: Vertrauensanker des [signierten Katalogs](#signierter-katalog), Standard `/usr/share/vereinos/allowed_signers` aus dem Paket; für Tests und Entwicklung. |
 | `--allow-unverified-peer` | nur `serve` und nur außerhalb von Linux: nimmt Aufträge an, obwohl das System den verbundenen Prozess nicht nennt (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)). **Nur für die Entwicklung**, mit Warnung; unter Linux Exit-Code 2. |
 | `--ingress-dir` | nur `install` und `remove`: Ordner der Relay-Sockets (`<ingress_dir>`, siehe [Relay](#relay)), Standard `/run/vereinos-supervisor/ingress`. Sein Elternordner muss existieren. Bei `serve` liegt er immer neben dem Socket. |
 | `--dev-relay-ports <basis>` | nur `serve`, nur mit `--allow-rootful`, **nur für die Entwicklung** mit Docker Desktop: Die Relays sprechen TCP statt Unix-Sockets; der Kern vergibt je Modul `<basis>+2k` (`k` < 100). `<basis>` von 1024 bis 65336, sonst Exit-Code 2. Siehe [Relay über TCP](#module-mit-oberfläche-relay-über-tcp). |
@@ -228,7 +231,7 @@ Der Katalog liegt unter `/usr/share/vereinos/catalog/<id>/module.json` (Ordner `
 
 Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige Modul-ID) und Art des Problems ins Log, nie mit Inhalt. Fehlt der Katalog, ist er leer.
 
-**Pin:** Neben `module.json` liegt `image.json` mit `{"version": "YYYY.M.N", "digest": "sha256:<64 hex>"}`, dem Digest des Multi-Arch-Index des Images. Der Supervisor zieht dann nur `<image>@<digest>`, nie den Tag: Wer den Tag in der Registry verschiebt, bestimmt nicht, welcher Code beim Verein startet. Die Datei kommt aus `packaging/module-images.json` im Repository (von Hand per Pull Request eingetragen, sobald das Image veröffentlicht ist, siehe [CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)); `build-deb` schreibt sie über `packaging/write-catalog` je eingetragenem Modul ins Paket, dessen `SHA256SUMS` signiert ist. Der Pin kommt nur aus dieser root-eigenen Datei, nie vom Kern und nie über den Socket: Ein übernommener Kern kann weder Version noch Digest wählen. `image.json` wird geprüft wie `module.json` (kein Symlink, Eigentümer, Rechte, höchstens 4 KiB), dazu genau diese beiden Felder, der Digest im Format `sha256:` und 64 kleine Hex-Zeichen und dieselbe Version wie `module.json`. Sonst fällt der ganze Eintrag weg (Log mit `problem`, etwa `image.json is for another version`). Fehlt `image.json`, bleibt der Eintrag sichtbar, lässt sich aber nur mit `--no-pull` installieren (Entwicklung mit `--catalog modules` und lokal gebauten Images); sonst endet der Auftrag mit `not_pinned`. Signaturen an den Images selbst (cosign) gibt es noch nicht.
+**Pin:** Neben `module.json` liegt `image.json` mit `{"version": "YYYY.M.N", "digest": "sha256:<64 hex>"}`, dem Digest des Multi-Arch-Index des Images. Der Supervisor zieht dann nur `<image>@<digest>`, nie den Tag: Wer den Tag in der Registry verschiebt, bestimmt nicht, welcher Code beim Verein startet. Die Datei kommt aus `packaging/module-images.json` im Repository (von Hand per Pull Request eingetragen, sobald das Image veröffentlicht ist, siehe [CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)); `build-deb` schreibt sie über `packaging/write-catalog` je eingetragenem Modul ins Paket, dessen `SHA256SUMS` signiert ist. Der Pin kommt nur aus dieser root-eigenen Datei oder aus einem Katalog, den der Release-Schlüssel signiert hat (siehe [Signierter Katalog](#signierter-katalog)), nie vom Kern und nie über den Socket: Ein übernommener Kern kann weder Version noch Digest wählen. `image.json` wird geprüft wie `module.json` (kein Symlink, Eigentümer, Rechte, höchstens 4 KiB), dazu genau diese beiden Felder, der Digest im Format `sha256:` und 64 kleine Hex-Zeichen und dieselbe Version wie `module.json`. Sonst fällt der ganze Eintrag weg (Log mit `problem`, etwa `image.json is for another version`). Fehlt `image.json`, bleibt der Eintrag sichtbar, lässt sich aber nur mit `--no-pull` installieren (Entwicklung mit `--catalog modules` und lokal gebauten Images); sonst endet der Auftrag mit `not_pinned`. Signaturen an den Images selbst (cosign) gibt es noch nicht.
 
 `GET /v1/catalog` liefert je Eintrag, nie Image oder Pfade:
 
@@ -241,6 +244,41 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 `installed` heißt: Im Zustandsordner gibt es `modules/<id>/state.json`.
 
 `GET /v1/catalog/{id}` liefert das Manifest eines Eintrags so, wie es im Katalog steht (höchstens 64 KiB, ohne Pfad), als `{"manifest": {…}}`; gibt es den Eintrag nicht, `404 not_in_catalog`. Der Kern braucht es, um vor dem Auftrag Adresse und Anmeldung vorzubereiten, und prüft es wie jede Antwort (`manifest.Parse`, gleiche `id`).
+
+### Signierter Katalog
+
+Mit dem Paket kommen neue Modul-Versionen nur zusammen mit einem neuen `.deb`. Der Maintainer kann deshalb zusätzlich einen eigenen, signierten Katalog herausgeben (Vorbild: der Add-on-Store von Home Assistant mit Versionsliste und Images per Digest, aber ohne Netzabruf). Die Administration spielt ihn von Hand ein; der Supervisor bietet dessen Module dann für `install`, `update`, den Auftrag `transport` und `GET /v1/catalog` an, ohne neues Paket.
+
+**Format.** `vereinos-catalog.json` (höchstens 1 MiB) und daneben `vereinos-catalog.json.sig`, eine Signatur von `ssh-keygen -Y sign` (Armor `SSH SIGNATURE`):
+
+```json
+{"format": 1, "publisher": "vereinos", "issued": "2026-11-11T10:00:00Z",
+ "modules": [{"id": "imkerei", "version": "2026.11.4", "digest": "sha256:<64 hex>", "manifest": {…module.json…}}]}
+```
+
+Das Manifest steht mit drin: Ohne es könnte der Supervisor weder Rechte vergleichen noch Compose bauen, und so deckt dieselbe Signatur auch das Manifest. Der Supervisor liest die Datei strikt: Unbekannte Felder, ein `format` ≠ 1, ein `publisher` ≠ `vereinos`, ein `issued` nicht in RFC 3339 mit `Z`, mehr als 200 Einträge, eine ID doppelt, ein Digest nicht im Format `sha256:` und 64 kleine Hex-Zeichen oder ein Manifest, das `manifest.Parse` (wie `vos module validate`) oder die Datenbank-Prüfung von `install` nicht besteht oder eine andere `id`/`version` hat als sein Eintrag: Dann ist der **ganze** Katalog ungültig.
+
+**Signatur.** Der Supervisor prüft sie selbst in Go (SSHSIG wie `ssh-keygen -Y verify`, mit `golang.org/x/crypto/ssh`), aber enger: Hauptperson genau `release@vereinos` (keine Muster), Namensraum `vereinos-catalog`, Schlüssel `ssh-ed25519`, Hash `sha512` oder `sha256`. Vertrauensanker ist `/usr/share/vereinos/allowed_signers` aus dem Paket (root, `0644`, geprüft wie die Katalogdateien: kein Symlink, Eigentümer, Rechte), nie eine Datei aus dem Import. Er nimmt nur Zeilen der Form `<hauptperson>[,…] namespaces="…" ssh-ed25519 <schlüssel> [kommentar]`. Zeilen ohne `namespaces=`, mit einer anderen Option (`cert-authority`, `valid-before`, `valid-after`, …) oder mit einem anderen Schlüsseltyp fallen weg und kommen mit Zeilennummer und Grund ins Log.
+
+**Einspielen** als Benutzer des Supervisors:
+
+```sh
+sudo -u vereinos-supervisor vos-supervisor catalog import /tmp/vereinos-catalog.json   # .sig daneben
+sudo -u vereinos-supervisor vos-supervisor catalog show
+```
+
+`catalog import` prüft Signatur und Inhalt und legt beide Dateien dann unter `<dir>/catalog/` ab (Ordner `0700`, Dateien `0600`, je über eine temporäre Datei, die Signatur zuletzt). Ausgabe: Herausgeber, `issued`, Fingerabdruck des Schlüssels und je Modul ID und Version. Ein Katalog, dessen `issued` nicht nach dem schon importierten liegt, wird abgelehnt (Schutz gegen Zurückspielen). Besteht der schon importierte die Prüfung selbst nicht mehr (geändert, Schlüssel gewechselt), ersetzt ihn der neue, mit Warnung im Log. Exit-Code 2 und keine Änderung bei ungültiger oder fehlender Signatur, ungültigem Inhalt oder nicht neuerem Katalog, 1 bei Laufzeitfehlern. `catalog show` prüft den eingespielten Katalog erneut und zeigt ihn; ohne Katalog sagt es das (Exit-Code 0), ist er ungültig, Exit-Code 2. Einen Socket-Endpunkt zum Einspielen gibt es nicht.
+
+**Vorrang.** Bei jeder Anfrage liest der Supervisor beide Kataloge neu und **prüft die Signatur jedes Mal**. Ist sie ungültig (etwa weil jemand die Datei danach geändert hat), zählt nur der Paket-Katalog; das Log nennt die Art des Problems, nie den Inhalt. Je ID gilt:
+
+- Ist die Version im signierten Katalog neuer, gilt sein Eintrag: Manifest und Pin (`<image>@<digest>`).
+- Bei gleicher Version müssen Manifest (als JSON-Wert, Reihenfolge der Schlüssel egal) und Digest gleich sein; sonst gilt der Paket-Eintrag, und das Log nennt die ID. Hat der Paket-Eintrag keine `image.json`, übernimmt er bei gleichem Manifest den Pin des signierten Katalogs.
+- Ist sie älter, gilt der Paket-Eintrag.
+- IDs, die nur im signierten Katalog stehen, sind ganz normal installierbar.
+
+Ein Modul aus dem signierten Katalog bekommt keine Rechte ohne Zustimmung: Neue Module zeigen ihre Rechte wie bisher vor der Installation, und ein `update` mit anderen Rechten, `egress`, `ingress`, `database` oder `provides` endet weiter mit Exit-Code 2 bzw. `consent_required`, ohne `docker pull`. Das Log von `update` nennt die Quelle (`source=package` oder `signed`).
+
+**Restrisiko.** Wer den Zustandsordner beschreiben kann, kann ohne Schlüssel keinen Katalog fälschen, wohl aber einen älteren, echt signierten zurücklegen (oder den Katalog löschen). Der verbirgt dann einen neueren; Versionen unter dem Paket-Katalog kann er nicht durchsetzen, und `update` geht nie auf eine ältere Version zurück. Die Prüfung über `issued` greift nur beim Import.
 
 ### Aufträge: Installieren und Entfernen
 
@@ -818,6 +856,7 @@ Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben 
 
 ```
 <dir>/lock                          Sperrdatei während install, update, stop, start, remove, backup create und restore
+<dir>/catalog/vereinos-catalog.json  eingespielter signierter Katalog mit vereinos-catalog.json.sig (Ordner 0700, Dateien 0600; lock während catalog import), siehe Signierter Katalog
 <dir>/backup-tmp/                   unverschlüsselter Abzug (dump-*) oder Volume-Kopie (volume-*), nur während backup create und des Vorher-Backups von restore (0700); stopped-<id>, solange ein Backup das Modul angehalten hat
 <dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests

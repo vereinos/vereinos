@@ -45,6 +45,8 @@ done
 
 # module.json of every module, image.json (version, digest) of the pinned ones.
 sh "$here/write-catalog" "$root" "$pkg$catalog"
+# The trust anchor of the signed module catalog (vos-supervisor --signers).
+install -D -m 0644 "$here/allowed_signers" "$pkg/usr/share/vereinos/allowed_signers"
 
 install -d -m 0755 "$pkg/usr/lib/systemd/system" "$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d"
 for unit in vos-core.service vos-supervisor.service vos-docker.service \

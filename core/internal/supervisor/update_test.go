@@ -106,7 +106,7 @@ func TestReadCatalogPin(t *testing.T) {
 				t.Skip("no mode bits")
 			}
 			var logs bytes.Buffer
-			entries := readCatalog(dir, slog.New(slog.NewTextHandler(&logs, nil)))
+			entries := readPackageCatalog(dir, slog.New(slog.NewTextHandler(&logs, nil)))
 			if tc.problem != "" {
 				if len(entries) != 0 || !strings.Contains(logs.String(), `problem="`+tc.problem+`"`) {
 					t.Fatalf("entries %d, log:\n%s", len(entries), logs.String())
@@ -178,7 +178,7 @@ func TestInstallFromCatalogPulls(t *testing.T) {
 					t.Fatalf("compose up %d, state %+v", d.ups, st)
 				}
 				// The same through the code of a job of serve.
-				entry, _ := findCatalog(readCatalog(catalog, slog.New(slog.NewTextHandler(io.Discard, nil))), "imkerei")
+				entry, _ := findCatalog(readPackageCatalog(catalog, slog.New(slog.NewTextHandler(io.Discard, nil))), "imkerei")
 				ctx := context.Background()
 				err := installFromManifest(ctx, Env{Docker: d, Stdout: io.Discard, Stderr: io.Discard, Now: time.Now, Getenv: func(string) string { return "" }},
 					slog.New(slog.NewTextHandler(io.Discard, nil)), entry.raw,
