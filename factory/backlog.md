@@ -184,7 +184,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] 1f83e21P 29c – 1f83e21 – Nutzerdaten (my_events: Termintitel/Ort an KI-Anwendungen, personal; Verzeichnis calendar_events)
 - [ ] 403 mit fehlendem Recht – f5319d2 – Zugang (access.ForbiddenError, ~27 Stellen umgestellt, Rechteausweitung bleibt nackt)
 - [ ] f7c50f9P hive_summary – f7c50f9 – Nutzerdaten (Durchsicht-Kennzahlen an KI-Anwendungen)
-- [ ] - [ ] Transport #19b-i: Modul-Updates aus Plan anwenden – 33943ce – Zugang und Rechte (neues Recht core.transport.apply für admin, GET /api/v1/modules/jobs auch mit diesem Recht, Terminal-Bestätigung 404 vor 403), Deployment (Supervisor-Auftragsart transport: Backup aller Module, Updates nacheinander mit Rollback, catalog_differs); **Handprüfung offen:** auf der Test-VM ein Modul-Update per vos stand apply im Web-Terminal bis verified true
+- [ ] Transport #19b-i: Modul-Updates aus Plan anwenden – 33943ce – Zugang und Rechte (neues Recht core.transport.apply für admin, GET /api/v1/modules/jobs auch mit diesem Recht, Terminal-Bestätigung 404 vor 403), Deployment (Supervisor-Auftragsart transport: Backup aller Module, Updates nacheinander mit Rollback, catalog_differs); **Handprüfung offen:** auf der Test-VM ein Modul-Update per vos stand apply im Web-Terminal bis verified true
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
