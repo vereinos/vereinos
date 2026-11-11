@@ -332,6 +332,72 @@ export function RemoveModuleDialog({
   );
 }
 
+/** What a module action asks before it runs; name is the module's name. */
+export type ModuleQuestion = { kind: 'stop' | 'backup'; name: string } | { kind: 'backupAll' };
+
+/**
+ * Asks before stopping a module, backing up one that pauses for it
+ * (SQLite) or backing up all modules: says what members notice. onConfirm
+ * starts the job; the page then shows its progress.
+ */
+export function ModuleActionDialog({
+  question: q,
+  onClose,
+  onConfirm,
+}: {
+  question: ModuleQuestion | null;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const errorText = useManageErrorText();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const inFlight = useRef(false);
+
+  const kind = q?.kind ?? '';
+  const name = q && q.kind !== 'backupAll' ? q.name : '';
+  useEffect(() => {
+    setError('');
+  }, [kind, name]);
+
+  async function submit() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  const key = `modules.${kind || 'stop'}Dialog`;
+  return (
+    <Dialog open={q !== null} title={t(`${key}.title`, { name })} onClose={onClose}>
+      <p className="text-body-medium" data-question={kind}>
+        {t(`${key}.text`, { name })}
+      </p>
+      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="">
+        {error}
+      </div>
+      <HelpLink href={helpHref('module', 'starten-anhalten')}>{t('modules.actions.help')}</HelpLink>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>
+          {t('auth.cancel')}
+        </Button>
+        <Button aria-disabled={busy || undefined} onClick={() => void submit()} data-action-submit="">
+          {busy ? <Checking /> : t(`${key}.confirm`)}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
 /** The menu of a module card; for now with "Remove" only. */
 export function ModuleMenu({ name, onRemove }: { name: string; onRemove: () => void }) {
   const { t } = useTranslation();

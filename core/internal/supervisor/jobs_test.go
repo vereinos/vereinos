@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 )
 
 func (s served) post(t *testing.T, path, body string) (int, []byte) {
@@ -571,6 +573,46 @@ func TestJobBackup(t *testing.T) {
 	}
 	if stdout.String() != "" {
 		t.Fatalf("a job wrote to stdout: %q", stdout.String())
+	}
+}
+
+// A backup without a key pair fails as a job with no_recipients; the CLI
+// keeps exit 2 and its keygen hint.
+func TestBackupNoRecipients(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		missing, all  bool
+	}{
+		{"missing file", "", true, false},
+		{"empty file", "", false, false},
+		{"only comments", "# board\n\n", false, false},
+		{"missing file, all modules", "", true, true},
+		{"empty file, all modules", "", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newBackupEnv(t, imkerei(t))
+			recipients := filepath.Join(t.TempDir(), "recipients.txt")
+			if !tc.missing {
+				if err := os.WriteFile(recipients, []byte(tc.content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			log := slog.New(slog.NewTextHandler(io.Discard, nil))
+			env := Env{Docker: e.d, Stdout: io.Discard, Stderr: io.Discard, Now: time.Now, Getenv: func(string) string { return "" }}
+			ctx := context.Background()
+			err := createBackups(ctx, env, log, e.dir, "imkerei", tc.all, backupOptions{outDir: e.out, keepDays: backup.DefaultKeepDays, recipients: recipients})
+			if code := jobCode(ctx, err); code != CodeNoRecipients {
+				t.Fatalf("code %s, want %s: %v", code, CodeNoRecipients, err)
+			}
+			args := []string{"backup", "create", "imkerei"}
+			if tc.all {
+				args = []string{"backup", "create", "--all"}
+			}
+			r := runMain(t, e.d, append(args, "--dir", e.dir, "--out-dir", e.out, "--recipients", recipients)...)
+			if r.code != exitUsage || !strings.Contains(r.stderr, "vos-core backup keygen") {
+				t.Fatalf("exit %d, want %d with keygen hint: %s", r.code, exitUsage, r.stderr)
+			}
+		})
 	}
 }
 

@@ -134,9 +134,13 @@ type backupTarget struct {
 }
 
 // newBackupTarget reads the recipients file and checks the backup
-// directory (exit 2 if either is wrong).
+// directory (exit 2 if either is wrong; a job without a key pair fails
+// with no_recipients).
 func newBackupTarget(dir, outFlag, recipients string, env Env) (backupTarget, error) {
 	rs, err := backup.ReadRecipients(recipients)
+	if errors.Is(err, backup.ErrNoRecipients) {
+		return backupTarget{}, withCode(CodeNoRecipients, fromBackup(err))
+	}
 	if err != nil {
 		return backupTarget{}, fromBackup(err)
 	}

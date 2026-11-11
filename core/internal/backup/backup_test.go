@@ -604,6 +604,11 @@ func TestRecipients(t *testing.T) {
 				if !errors.Is(err, ErrUsage) {
 					t.Fatalf("err %v, want ErrUsage", err)
 				}
+				// Only a missing file or one without a key means no key pair yet.
+				noKey := tc.name == "missing" || tc.name == "empty" || tc.name == "only comments"
+				if errors.Is(err, ErrNoRecipients) != noKey {
+					t.Fatalf("err %v: ErrNoRecipients %v, want %v", err, errors.Is(err, ErrNoRecipients), noKey)
+				}
 				if err != nil && strings.Contains(err.Error(), "AGE-SECRET-KEY") {
 					t.Fatal("private key in the error")
 				}

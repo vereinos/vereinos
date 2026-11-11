@@ -39,6 +39,34 @@ type ModuleStatus struct {
 	DBState   string    `json:"db_state"`
 	DBHealth  string    `json:"db_health"`
 	Resources Resources `json:"resources"`
+	// Update is the phase of an unfinished update: "" for none,
+	// "updating" while it is interrupted (or its mark is unreadable),
+	// "restore_pending" while the backup from before it waits to be
+	// restored. Versions and paths of the mark stay out.
+	Update string `json:"update"`
+}
+
+// Phases of ModuleStatus.Update.
+const (
+	updateNone           = ""
+	updateRunning        = "updating"
+	updateRestorePending = "restore_pending"
+)
+
+// updatePhase returns the phase of an unfinished update of module id. An
+// unreadable mark counts as an unfinished update, the safe case.
+func updatePhase(dir, id string, log *slog.Logger) string {
+	mk, err := readUpdateMarker(dir, id)
+	switch {
+	case err != nil:
+		log.Warn("the update mark of the module is unreadable; it counts as an unfinished update", "module", id, "err", err)
+		return updateRunning
+	case mk == nil:
+		return updateNone
+	case mk.restorePending():
+		return updateRestorePending
+	}
+	return updateRunning
 }
 
 // Resources are the limits from the stored compose.json and the usage of
@@ -77,7 +105,7 @@ func collect(ctx context.Context, d Docker, dir string, withStats bool, log *slo
 			continue
 		}
 		m := ModuleStatus{ID: s.ID, Version: s.Version, Digest: s.Digest, InstalledAt: s.InstalledAt, Database: s.Database,
-			Name: storedName(dir, s.ID, log), Resources: limits(dir, s.ID, log)}
+			Name: storedName(dir, s.ID, log), Resources: limits(dir, s.ID, log), Update: updatePhase(dir, s.ID, log)}
 		cs, err := d.ComposePS(ctx, Project(s.ID), composePath(dir, s.ID))
 		if err != nil {
 			log.Error("container state unknown", "module", s.ID, "err", err)

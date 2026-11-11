@@ -178,6 +178,9 @@ type moduleJSON struct {
 	URL         string         `json:"url,omitempty"`
 	Disturbed   bool           `json:"disturbed"`
 	Resources   *resourcesJSON `json:"resources"`
+	// Update is the phase of an unfinished update ("", "updating",
+	// "restore_pending"); always "" for a module the supervisor does not run.
+	Update string `json:"update"`
 }
 
 type listJSON struct {
@@ -256,6 +259,7 @@ func (h *Handler) merge(installed []Status, registered []Registered, urls map[st
 			m.InstalledAt = &t
 		}
 		m.Resources = &resourcesJSON{MemoryLimitMB: s.MemoryLimitMB, CPULimit: s.CPULimit, MemoryUsedBytes: s.MemoryUsedBytes, CPUPercent: s.CPUPercent}
+		m.Update = s.Update
 		out = append(out, m)
 	}
 	for _, r := range registered {

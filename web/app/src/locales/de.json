@@ -1655,6 +1655,7 @@
       "start_timeout": "Das Modul ist nicht rechtzeitig gestartet.",
       "not_installed": "Das Modul ist nicht installiert.",
       "updating": "Ein Update des Moduls ist nicht abgeschlossen. Die Person, die den Server betreut, muss es zuerst beenden.",
+      "no_recipients": "Für Backups fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig mit „sudo vos-core backup keygen“ an.",
       "interrupted": "Der Supervisor wurde beendet, bevor er fertig war. Versuche es noch einmal, er macht dort weiter.",
       "failed": "Auf dem Server ist ein Fehler aufgetreten. Genaueres steht im Log des Supervisors."
     },
@@ -1666,6 +1667,35 @@
       "confirm_mismatch": "Die Modul-ID stimmt nicht.",
       "forbidden": "Dafür fehlt dir die Berechtigung.",
       "generic": "Das hat nicht geklappt. Versuche es noch einmal."
+    },
+    "actions": {
+      "label": "Aktionen für {{name}}",
+      "start": "Starten",
+      "stop": "Anhalten",
+      "backup": "Sichern",
+      "backupAll": "Alle Module sichern",
+      "help": "Mehr zu Starten, Anhalten und Sichern",
+      "keyHelp": "So wird der Schlüssel angelegt"
+    },
+    "stopDialog": {
+      "title": "{{name}} anhalten?",
+      "text": "{{name}} ist danach für Mitglieder nicht erreichbar, bis du es wieder startest.",
+      "confirm": "Anhalten"
+    },
+    "backupDialog": {
+      "title": "{{name}} sichern?",
+      "text": "{{name}} ist während der Sicherung kurz nicht erreichbar, je nach Datenmenge bis etwa eine Minute.",
+      "confirm": "Sichern"
+    },
+    "backupAllDialog": {
+      "title": "Alle Module sichern?",
+      "text": "Module mit SQLite-Datenbank sind während ihrer Sicherung kurz nicht erreichbar, je nach Datenmenge bis etwa eine Minute. Angehaltene Module mit PostgreSQL-Datenbank werden übersprungen; ihre letzten Backups bleiben.",
+      "confirm": "Alle sichern"
+    },
+    "locked": {
+      "job": "Der Supervisor arbeitet gerade an einem Auftrag.",
+      "updating": "Ein Update ist nicht abgeschlossen. Starten und Sichern gehen erst wieder, wenn die Person, die den Server betreut, es beendet hat.",
+      "restorePending": "Das Modul wartet auf die Wiederherstellung seines Backups von vor dem Update. Bis dahin gehen Starten und Sichern nicht."
     },
     "permissions": {
       "core_members_read": "Mitglieder lesen",
