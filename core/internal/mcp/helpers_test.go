@@ -21,6 +21,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
@@ -111,6 +112,46 @@ func (m memberCounts) Count(_ context.Context, s members.Status) (int, error) {
 	return n, nil
 }
 
+// fakeCalendar serves events and counts the queries.
+type fakeCalendar struct {
+	mu       sync.Mutex
+	calls    int
+	from, to time.Time
+	events   []calendar.Event
+	sources  []calendar.Source
+	more     bool
+}
+
+var berlin = func() *time.Location {
+	loc, err := time.LoadLocation(calendar.DefaultZone)
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}()
+
+func (f *fakeCalendar) Events(_ context.Context, _ string, from, to time.Time, _ *time.Location, _ string) ([]calendar.Event, bool, []calendar.Source, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.from, f.to = from, to
+	return slices.Clone(f.events), f.more, f.sources, nil
+}
+
+func (*fakeCalendar) Location(string) *time.Location { return berlin }
+
+func (f *fakeCalendar) queries() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+// unread counts per account: notifications, documents.
+type unread map[string][2]int
+
+func (u unread) UnreadNotifications(_ context.Context, id string) (int, error) { return u[id][0], nil }
+func (u unread) UnopenedDocuments(_ context.Context, id string) (int, error)   { return u[id][1], nil }
+
 // clock is a settable time, based on the real time: the SDK checks the
 // expiry of a token against time.Now.
 type clock struct {
@@ -138,6 +179,7 @@ type env struct {
 	accounts *accounts
 	rights   *rights
 	clock    *clock
+	calendar *fakeCalendar
 	cimd     *httptest.Server
 	// doc is the metadata document the CIMD server serves.
 	doc     func() any
@@ -170,6 +212,7 @@ func newEnv(t *testing.T) *env {
 		accounts: &accounts{locked: map[string]bool{}},
 		rights:   &rights{held: map[string][]access.Right{accA: {access.MCPUse, access.MembersRead}}},
 		clock:    &clock{t: time.Now().UTC().Truncate(time.Second)},
+		calendar: &fakeCalendar{},
 	}
 	e.cimd = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.docMu.Lock()
@@ -195,6 +238,8 @@ func newEnv(t *testing.T) *env {
 		ClubName:  func(context.Context) (string, error) { return "Imkerverein", nil },
 		Version:   "2026.11.0",
 		Now:       e.clock.now,
+		Calendar:  e.calendar,
+		Unread:    unread{accA: {2, 1}},
 	})
 	if err != nil {
 		t.Fatal(err)

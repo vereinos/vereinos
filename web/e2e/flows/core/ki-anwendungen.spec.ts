@@ -6,14 +6,16 @@ import { texts } from '../../src/i18n.ts';
 // the metadata document of a client on the internet, so the request and
 // the right core.mcp.use are answered in the browser. Without a request
 // ID the page asks nothing (an unknown ID would be a 404 in the console).
-// The request carries tools of a module, one of them with personal data.
+// The request carries my_events of the core and tools of a module, one
+// of each with personal data.
 // The flow changes nothing in the core.
 const t = texts('app');
 
 const REQUEST = {
   client: { id: 'https://claude.ai/oauth/mcp-oauth-client-metadata', name: 'Claude', host: 'claude.ai' },
   redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
-  tools: ['club_info', 'whoami', 'member_statistics'],
+  tools: ['club_info', 'whoami', 'member_statistics', 'my_events', 'my_unread'],
+  personal_tools: ['my_events'],
   module_tools: [
     {
       name: 'imkerei__count_hives',
@@ -54,7 +56,9 @@ test('KI-Anwendungen', async ({ page, vos }) => {
   await expect(page.getByText(t('mcp.connect.wants', { name: 'Claude' }))).toBeVisible();
   await expect(page.getByText(t('mcp.tools.member_statistics'))).toBeVisible();
   await expect(page.getByRole('heading', { level: 3, name: t('mcp.connect.moduleGroup', { name: 'Imkerei' }) })).toBeVisible();
-  await expect(page.getByText(t('mcp.connect.personal'))).toBeVisible();
+  await expect(page.getByText(t('mcp.tools.my_events'))).toBeVisible();
+  // Under my_events of the core and under the module tool with personal data.
+  await expect(page.getByText(t('mcp.connect.personal'))).toHaveCount(2);
   await expect(page.getByText(t('mcp.connect.moreLater'))).toBeVisible();
   await expect(page.getByRole('button', { name: t('mcp.connect.allow') })).toBeVisible();
   await vos.check('Zustimmung');

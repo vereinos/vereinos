@@ -2435,7 +2435,9 @@
     "tools": {
       "club_info": "Name of the club and version of VereinOS",
       "whoami": "Your display name and your rights",
-      "member_statistics": "Number of members (active, left) – numbers only, no names"
+      "member_statistics": "Number of members (active, left) – numbers only, no names",
+      "my_events": "Your events from the calendar (title, place, time), at most 31 days at a time",
+      "my_unread": "Number of your unread notifications and unopened documents – numbers only"
     },
     "connections": {
       "title": "Connected AI applications",

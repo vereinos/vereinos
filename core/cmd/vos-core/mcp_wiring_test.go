@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +16,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/mcp"
@@ -150,5 +153,61 @@ func TestMCPModulesWiring(t *testing.T) {
 	}
 	if mods, err := mcpModules(ctx, c.st); err != nil || len(mods) != 1 || mods[0].Upstream != "http://127.0.0.1:9" {
 		t.Fatalf("active module: %+v, %v", mods, err)
+	}
+}
+
+// The gateway gets the calendar and counts unread notifications and
+// unopened documents of the own account only: read and opened ones do not
+// count, an account without a member has no documents.
+func TestMCPUnreadWiring(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	c, h, code := newWiredCore(t, st)
+	t.Cleanup(c.ingress.Close)
+	if c.calendar == nil {
+		t.Fatal("no calendar for the gateway")
+	}
+	admin := newBrowser(t, h)
+	admin.setup(code)
+	klaus, klausID, _ := invited(t, h, admin, "Klaus")
+	klaus.want(klaus.do("PUT", inbox.ConsentPath, map[string]any{"given": true}), http.StatusOK)
+	c.inbox = mustInbox(t, c)
+	u := mcpUnread{c.notify, c.inbox}
+
+	notes, err := u.UnreadNotifications(ctx, klausID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, readAt := range []any{nil, "2026-11-02T08:00:00Z"} {
+		if _, err := st.DB().Exec(`INSERT INTO notifications (id, account_id, source, kind, importance, title, url, created_at, read_at)
+			VALUES (?, ?, 'core.test', 'test', 'normal', '{"de":"Geheim"}', '', '2026-11-01T08:00:00Z', ?)`,
+			fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1), klausID, readAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range []string{"k1", "k2"} {
+		if _, err := c.inbox.Deliver(ctx, inbox.Input{Source: "core.test", Kind: "invitation", Title: map[string]string{"de": "Einladung"},
+			Filename: "e.pdf", Key: key, AllActive: true}, bytes.NewReader(testPDF(key))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.DB().Exec(`UPDATE inbox_deliveries SET opened_at = '2026-11-02T08:00:00Z'
+		WHERE id = (SELECT d.id FROM inbox_deliveries d JOIN inbox_documents x ON x.id = d.document_id WHERE x.sha256 = ?)`,
+		fmt.Sprintf("%x", sha256.Sum256(testPDF("k1")))); err != nil {
+		t.Fatal(err)
+	}
+	n, err := u.UnreadNotifications(ctx, klausID)
+	if err != nil || n != notes+1 {
+		t.Fatalf("notifications = %d, %v; want %d", n, err, notes+1)
+	}
+	if d, err := u.UnopenedDocuments(ctx, klausID); err != nil || d != 1 {
+		t.Fatalf("documents = %d, %v", d, err)
+	}
+	const lone = "00000000-0000-4000-8000-0000000000ff"
+	if _, err := st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, 'Ohne Mitglied', '2026-01-01T00:00:00Z')`, lone); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := u.UnopenedDocuments(ctx, lone); err != nil || d != 0 {
+		t.Fatalf("documents without member = %d, %v", d, err)
 	}
 }

@@ -228,12 +228,12 @@ type toolResult struct {
 	Error *struct{ Message string }
 }
 
-func (me *moduleEnv) call(token, name, args string) (toolResult, string) {
-	me.t.Helper()
-	rec := me.rpc(token, callWith(name, args))
+func (e *env) call(token, name, args string) (toolResult, string) {
+	e.t.Helper()
+	rec := e.rpc(token, callWith(name, args))
 	var res toolResult
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &res) != nil {
-		me.t.Fatalf("tools/call %s: %d %s", name, rec.Code, rec.Body)
+		e.t.Fatalf("tools/call %s: %d %s", name, rec.Code, rec.Body)
 	}
 	return res, rec.Body.String()
 }
@@ -252,16 +252,16 @@ type listedTool struct {
 	} `json:"annotations"`
 }
 
-func (me *moduleEnv) list(token string) []listedTool {
-	me.t.Helper()
-	rec := me.rpc(token, toolsList)
+func (e *env) list(token string) []listedTool {
+	e.t.Helper()
+	rec := e.rpc(token, toolsList)
 	var res struct {
 		Result struct {
 			Tools []listedTool `json:"tools"`
 		}
 	}
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &res) != nil {
-		me.t.Fatalf("tools/list: %d %s", rec.Code, rec.Body)
+		e.t.Fatalf("tools/list: %d %s", rec.Code, rec.Body)
 	}
 	return res.Result.Tools
 }
@@ -284,7 +284,7 @@ func sorted(s ...string) []string { return slices.Sorted(slices.Values(s)) }
 func TestModuleToolsList(t *testing.T) {
 	me := newModuleEnv(t)
 	tr := me.connect(accA)
-	core := []string{"club_info", "whoami", "member_statistics"}
+	core := []string{"club_info", "whoami", "member_statistics", "my_events", "my_unread"}
 	if got := names(me.list(tr.AccessToken)); !slices.Equal(got, sorted(core...)) {
 		t.Fatalf("without the right of the module: %v", got)
 	}

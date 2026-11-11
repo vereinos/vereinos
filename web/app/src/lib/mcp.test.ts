@@ -22,7 +22,14 @@ describe('getRequest', () => {
   it('reads the request, tools in the fixed order', async () => {
     const mock = stubFetch(() => jsonResponse(REQUEST));
     const r = await getRequest('a/b');
-    expect(r).toEqual({ client: REQUEST.client, redirectUri: 'https://claude.ai/cb', tools: ['club_info', 'whoami'], moduleTools: [], allowed: true });
+    expect(r).toEqual({
+      client: REQUEST.client,
+      redirectUri: 'https://claude.ai/cb',
+      tools: ['club_info', 'whoami'],
+      personalTools: [],
+      moduleTools: [],
+      allowed: true,
+    });
     expect(mock.mock.calls[0]?.[0]).toBe('/api/v1/mcp/requests/a%2Fb');
   });
 
@@ -52,6 +59,24 @@ describe('getRequest', () => {
       ['imkerei', { de: 'IMKEREI', en: 'imkerei' }, [['imkerei__a', 'a en', false], ['imkerei__c', 'c en', true]]],
       ['chat', { de: 'CHAT', en: 'chat' }, [['chat__b', 'b en', true]]],
     ]);
+  });
+
+  it('reads which tools of the core give personal data', async () => {
+    stubFetch(() =>
+      jsonResponse({
+        ...REQUEST,
+        tools: ['my_unread', 'my_events', 'club_info'],
+        personal_tools: ['my_events', 'whoami', 'unknown_tool', 3],
+      }),
+    );
+    const r = await getRequest('a');
+    expect(r.tools).toEqual(['club_info', 'my_events', 'my_unread']);
+    expect(r.personalTools).toEqual(['my_events']);
+  });
+
+  it.each([undefined, null, 'my_events'])('takes personal_tools %j as none', async (personal) => {
+    stubFetch(() => jsonResponse({ ...REQUEST, tools: ['my_events'], personal_tools: personal }));
+    expect((await getRequest('a')).personalTools).toEqual([]);
   });
 
   it('takes no module tools from a core that sends none', async () => {

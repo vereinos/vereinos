@@ -2435,7 +2435,9 @@
     "tools": {
       "club_info": "Name des Vereins und Version von VereinOS",
       "whoami": "Dein Anzeigename und deine Rechte",
-      "member_statistics": "Anzahl der Mitglieder (aktiv, ausgetreten) – nur Zahlen, keine Namen"
+      "member_statistics": "Anzahl der Mitglieder (aktiv, ausgetreten) – nur Zahlen, keine Namen",
+      "my_events": "Deine Termine aus dem Kalender (Titel, Ort, Zeit), höchstens 31 Tage auf einmal",
+      "my_unread": "Anzahl deiner ungelesenen Benachrichtigungen und ungeöffneten Dokumente – nur Zahlen"
     },
     "connections": {
       "title": "Verbundene KI-Anwendungen",

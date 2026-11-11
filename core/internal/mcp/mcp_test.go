@@ -132,7 +132,8 @@ func TestFullFlowWithSDKClient(t *testing.T) {
 		t.Fatalf("request: %d %s", rec.Code, rec.Body)
 	}
 	want := requestJSON{Client: clientJSON{ID: e.clientID(), Name: "TestClient", Host: "127.0.0.1"}, RedirectURI: redirectURI,
-		Tools: []string{"club_info", "whoami", "member_statistics"}, ModuleTools: []moduleToolJSON{}, Allowed: true}
+		Tools: []string{"club_info", "whoami", "member_statistics", "my_events", "my_unread"}, PersonalTools: []string{"my_events"},
+		ModuleTools: []moduleToolJSON{}, Allowed: true}
 	if !reflectEqual(req, want) {
 		t.Fatalf("request = %+v, want %+v", req, want)
 	}
@@ -165,11 +166,11 @@ func TestFullFlowWithSDKClient(t *testing.T) {
 	var names []string
 	for _, tl := range list.Tools {
 		names = append(names, tl.Name)
-		if tl.Annotations == nil || !tl.Annotations.ReadOnlyHint || tl.Description == "" {
+		if a := tl.Annotations; a == nil || !a.ReadOnlyHint || !a.IdempotentHint || a.OpenWorldHint == nil || *a.OpenWorldHint || tl.Description == "" {
 			t.Errorf("tool %s: annotations %+v, description %q", tl.Name, tl.Annotations, tl.Description)
 		}
 	}
-	if !slices.Equal(names, []string{"club_info", "member_statistics", "whoami"}) {
+	if !slices.Equal(names, []string{"club_info", "member_statistics", "my_events", "my_unread", "whoami"}) {
 		t.Fatalf("tools = %v", names)
 	}
 	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "club_info", Arguments: map[string]any{}})
@@ -190,9 +191,14 @@ func TestFullFlowWithSDKClient(t *testing.T) {
 	if err != nil || res.IsError || string(got) != `{"active":41,"left":3,"total":44}` {
 		t.Fatalf("member_statistics = %v, %s", err, got)
 	}
+	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "my_unread", Arguments: map[string]any{}})
+	got, _ = json.Marshal(res.StructuredContent)
+	if err != nil || res.IsError || string(got) != `{"documents":1,"notifications":2}` {
+		t.Fatalf("my_unread = %v, %s", err, got)
+	}
 
 	conns, err := Connections(ctx, e.s.db, accA)
-	if err != nil || len(conns) != 1 || conns[0].Calls != 3 || conns[0].LastUsedAt == nil || conns[0].ClientHost != "127.0.0.1" {
+	if err != nil || len(conns) != 1 || conns[0].Calls != 4 || conns[0].LastUsedAt == nil || conns[0].ClientHost != "127.0.0.1" {
 		t.Fatalf("connections = %+v, %v", conns, err)
 	}
 	// A second authorize with the connection in place needs no consent.

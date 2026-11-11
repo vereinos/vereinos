@@ -21,6 +21,9 @@ type requestJSON struct {
 	// Tools are the names of the tools of the core the account may use
 	// now.
 	Tools []string `json:"tools"`
+	// PersonalTools are those of Tools whose result may hold personal
+	// data.
+	PersonalTools []string `json:"personal_tools"`
 	// ModuleTools are the tools of active modules the account may use now,
 	// in the order of tools/list.
 	ModuleTools []moduleToolJSON `json:"module_tools"`
@@ -98,6 +101,7 @@ func (s *Service) getRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names := make([]string, 0, len(tools))
+	personal := make([]string, 0)
 	modTools := make([]moduleToolJSON, 0)
 	for _, t := range tools {
 		if mt := t.module; mt != nil {
@@ -105,13 +109,17 @@ func (s *Service) getRequest(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		names = append(names, t.name)
+		if t.personal {
+			personal = append(personal, t.name)
+		}
 	}
 	writeJSON(w, http.StatusOK, requestJSON{
-		Client:      clientJSON{ID: req.clientID, Name: req.clientName, Host: clientHost(req.clientID)},
-		RedirectURI: req.redirectURI,
-		Tools:       names,
-		ModuleTools: modTools,
-		Allowed:     allowed,
+		Client:        clientJSON{ID: req.clientID, Name: req.clientName, Host: clientHost(req.clientID)},
+		RedirectURI:   req.redirectURI,
+		Tools:         names,
+		PersonalTools: personal,
+		ModuleTools:   modTools,
+		Allowed:       allowed,
 	})
 }
 

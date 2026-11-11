@@ -148,7 +148,14 @@ function Decision({
         </h2>
         <ul className="flex list-disc flex-col gap-1 pl-6 text-body-medium">
           {request.tools.map((name) => (
-            <li key={name}>{t(`mcp.tools.${name}`)}</li>
+            <li key={name}>
+              {t(`mcp.tools.${name}`)}
+              {request.personalTools.includes(name) && (
+                <span className="block text-body-small text-on-surface-variant" data-personal="">
+                  {t('mcp.connect.personal')}
+                </span>
+              )}
+            </li>
           ))}
         </ul>
         {request.moduleTools.map((group) => (
