@@ -170,6 +170,22 @@ func scanInspection(row scanner) (Inspection, error) {
 // queryInspections runs q and loads the observations and actions of the
 // result.
 func queryInspections(ctx context.Context, db querier, q string, args ...any) ([]Inspection, error) {
+	list, err := scanInspections(ctx, db, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	if err := loadObservations(ctx, db, list); err != nil {
+		return nil, err
+	}
+	if err := loadActions(ctx, db, list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// scanInspections runs q and returns the inspections without observations
+// and actions.
+func scanInspections(ctx context.Context, db querier, q string, args ...any) ([]Inspection, error) {
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: inspections: %w", err)
@@ -187,12 +203,6 @@ func queryInspections(ctx context.Context, db querier, q string, args ...any) ([
 	rows.Close()
 	if err != nil {
 		return nil, fmt.Errorf("store: inspections: %w", err)
-	}
-	if err := loadObservations(ctx, db, list); err != nil {
-		return nil, err
-	}
-	if err := loadActions(ctx, db, list); err != nil {
-		return nil, err
 	}
 	return list, nil
 }
@@ -358,6 +368,23 @@ func (s *Store) Inspections(ctx context.Context, actor Actor, f InspectionFilter
 		q += ` ORDER BY i.date DESC, i.id DESC`
 	}
 	return queryInspections(ctx, s.db, q, args...)
+}
+
+// CompletedInspections returns at most limit COMPLETED inspections of hive
+// hiveID, newest first, with their observations but without actions; an
+// empty list if actor does not reach the hive. Unlike Inspections it only
+// reads: overdue inspections stay as they are.
+func (s *Store) CompletedInspections(ctx context.Context, actor Actor, hiveID string, limit int) ([]Inspection, error) {
+	list, err := scanInspections(ctx, s.db, accessCTE+`SELECT `+inspectionColumns+inspectionsFrom+
+		`WHERE i.hive_id = :hive AND i.status = 'COMPLETED' ORDER BY i.date DESC, i.id DESC LIMIT :limit`,
+		actor.args(sql.Named("hive", hiveID), sql.Named("limit", limit))...)
+	if err != nil {
+		return nil, err
+	}
+	if err := loadObservations(ctx, s.db, list); err != nil {
+		return nil, err
+	}
+	return list, nil
 }
 
 // Inspection returns inspection id with its observations if actor reaches

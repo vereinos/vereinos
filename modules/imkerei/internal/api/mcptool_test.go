@@ -41,7 +41,7 @@ type manifestTool struct {
 	} `json:"input"`
 }
 
-// TestManifestTools: the manifest announces the two reading tools with
+// TestManifestTools: the manifest announces the three reading tools with
 // the read right, not personal, and the input the endpoint checks.
 func TestManifestTools(t *testing.T) {
 	b, err := os.ReadFile("../../module.json")
@@ -57,16 +57,30 @@ func TestManifestTools(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != "2026.11.2" || len(m.Provides.Tools) != 2 {
+	if m.Version != "2026.11.3" || len(m.Provides.Tools) != 3 {
 		t.Fatalf("version %q, tools %+v", m.Version, m.Provides.Tools)
 	}
-	apiaries, hives := m.Provides.Tools[0], m.Provides.Tools[1]
-	if apiaries.Name != "list_apiaries" || hives.Name != "list_hives" {
-		t.Fatalf("tools %q, %q", apiaries.Name, hives.Name)
+	apiaries, hives, summary := m.Provides.Tools[0], m.Provides.Tools[1], m.Provides.Tools[2]
+	if apiaries.Name != "list_apiaries" || hives.Name != "list_hives" || summary.Name != "hive_summary" {
+		t.Fatalf("tools %q, %q, %q", apiaries.Name, hives.Name, summary.Name)
 	}
 	for _, tool := range m.Provides.Tools {
-		if tool.Right != api.RightRead || tool.Personal || len(tool.Input.Required) != 0 {
+		required := []string{}
+		if tool.Name == "hive_summary" {
+			required = []string{"hive_id"}
+		}
+		if tool.Right != api.RightRead || tool.Personal || !slices.Equal(tool.Input.Required, required) {
 			t.Errorf("%s: right %q, personal %v, required %v", tool.Name, tool.Right, tool.Personal, tool.Input.Required)
+		}
+	}
+	if p := summary.Input.Properties; len(p) != 1 || p["hive_id"].Type != "string" || p["hive_id"].MaxLength != 64 || p["hive_id"].Enum != nil {
+		t.Errorf("hive_summary: properties %+v", p)
+	}
+	for lang, d := range summary.Description {
+		for _, word := range []string{"hive_id", "list_hives", "5", "truncated"} {
+			if !strings.Contains(d, word) {
+				t.Errorf("hive_summary: description (%s) does not name %s", lang, word)
+			}
 		}
 	}
 	if len(apiaries.Input.Properties) != 0 {
@@ -188,7 +202,7 @@ func newToolEnv(t *testing.T) *toolEnv {
 	return s
 }
 
-// TestMCPToolConformance puts both tools through the checks of
+// TestMCPToolConformance puts every tool through the checks of
 // vos-mcp-tool.v1.
 func TestMCPToolConformance(t *testing.T) {
 	s := newToolEnv(t)
@@ -199,6 +213,7 @@ func TestMCPToolConformance(t *testing.T) {
 	}{
 		{"list_apiaries", map[string]any{}},
 		{"list_hives", map[string]any{"status": "ACTIVE"}},
+		{"hive_summary", map[string]any{"hive_id": s.h.ID}},
 	} {
 		t.Run(tc.tool, func(t *testing.T) {
 			conformtest.MCPTool(t, s.conformCall(), conformtest.MCPToolOptions{
@@ -432,6 +447,14 @@ func TestMCPToolInputErrors(t *testing.T) {
 		{"unknown tool", toolTarget(t, "count_hives", "x", map[string]any{}), http.StatusNotFound, `{"error":"not_found"}`},
 		{"no tool", "/vos/mcp-tool/?subject=x&input=e30", http.StatusNotFound, `{"error":"not_found"}`},
 		{"tool with the module", toolTarget(t, "imkerei__list_hives", "x", map[string]any{}), http.StatusNotFound, `{"error":"not_found"}`},
+		{"hive_id missing", toolTarget(t, "hive_summary", "x", map[string]any{}), http.StatusBadRequest, `{"error":"invalid"}`},
+		{"hive_id a number", toolTarget(t, "hive_summary", "x", map[string]any{"hive_id": 5}), http.StatusBadRequest, `{"error":"invalid"}`},
+		{"hive_id null", toolTarget(t, "hive_summary", "x", map[string]any{"hive_id": nil}), http.StatusBadRequest, `{"error":"invalid"}`},
+		{"hive_id a list", toolTarget(t, "hive_summary", "x", map[string]any{"hive_id": []string{"a"}}), http.StatusBadRequest, `{"error":"invalid"}`},
+		{"hive_id too long", toolTarget(t, "hive_summary", "x", map[string]any{"hive_id": strings.Repeat("a", 65)}), http.StatusBadRequest, `{"error":"invalid"}`},
+		{"unknown key of the summary", toolTarget(t, "hive_summary", "x", map[string]any{"hive_id": "a", "limit": "9"}), http.StatusBadRequest, `{"error":"invalid"}`},
+		{"other key only", toolTarget(t, "hive_summary", "x", map[string]any{"apiary_id": "a"}), http.StatusBadRequest, `{"error":"invalid"}`},
+		{"hive_id at list_hives", toolTarget(t, "list_hives", "x", map[string]any{"hive_id": "a"}), http.StatusBadRequest, `{"error":"invalid"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := e.vosCall("GET", tc.target)
@@ -451,6 +474,7 @@ func TestMCPToolInputErrors(t *testing.T) {
 	} {
 		e.tool("list_hives", "x", input, nil)
 	}
+	e.tool("hive_summary", "x", map[string]any{"hive_id": strings.Repeat("ä", 64)}, nil)
 
 	_ = e.st.Close()
 	if w := e.vosCall("GET", toolTarget(t, "list_apiaries", "sub-secret", map[string]any{})); w.Code != http.StatusInternalServerError || w.Body.String() != `{"error":"internal"}`+"\n" {
@@ -459,7 +483,10 @@ func TestMCPToolInputErrors(t *testing.T) {
 	if w := e.vosCall("GET", toolTarget(t, "list_hives", "sub-secret", map[string]any{"status": "SOLD"})); w.Code != http.StatusInternalServerError {
 		t.Errorf("closed store: %d %s", w.Code, w.Body.String())
 	}
-	for _, word := range []string{"sub-secret", "subject=", "input=", "SOLD"} {
+	if w := e.vosCall("GET", toolTarget(t, "hive_summary", "sub-secret", map[string]any{"hive_id": "hive-secret"})); w.Code != http.StatusInternalServerError {
+		t.Errorf("closed store: %d %s", w.Code, w.Body.String())
+	}
+	for _, word := range []string{"sub-secret", "hive-secret", "subject=", "input=", "SOLD"} {
 		if strings.Contains(e.logs.String(), word) {
 			t.Errorf("%q in the log:\n%s", word, e.logs.String())
 		}
@@ -596,8 +623,9 @@ func (e *env) dump() string {
 	return b.String()
 }
 
-// TestMCPToolReadOnly: a call changes nothing, not even an overdue
-// inspection that a list of inspections would mark.
+// TestMCPToolReadOnly: a call of any tool changes nothing, not even an
+// overdue inspection of the hive summed up that a list of inspections
+// would mark.
 func TestMCPToolReadOnly(t *testing.T) {
 	s := newToolEnv(t)
 	w := s.call(s.anna, "POST", "/api/inspections", map[string]any{"hiveId": s.heideHive.ID, "date": "2026-10-28T10:00:00.000Z", "status": "SCHEDULED"})
@@ -614,9 +642,17 @@ func TestMCPToolReadOnly(t *testing.T) {
 		{"list_hives", map[string]any{"status": "ARCHIVED"}},
 		{"list_hives", map[string]any{"apiary_id": s.heide.ID}},
 		{"list_hives", map[string]any{"apiary_id": s.b.ID}},
+		{"hive_summary", map[string]any{"hive_id": s.heideHive.ID}},
+		{"hive_summary", map[string]any{"hive_id": s.h.ID}},
+		{"hive_summary", map[string]any{"hive_id": s.hb.ID}},
 	}
 	// The first call fetches the directory, which may reconcile shares.
 	s.tool("list_apiaries", anna.sub, map[string]any{}, nil)
+	var sum toolSummary
+	s.tool("hive_summary", anna.sub, map[string]any{"hive_id": s.heideHive.ID}, &sum)
+	if sum.Hive == nil || sum.Hive.Name != "Heidevolk" || len(sum.Inspections) != 0 {
+		t.Fatalf("summary of the planned hive %+v", sum)
+	}
 	before := s.dump()
 	for _, sub := range []string{anna.sub, bernd.sub, dieter.sub} {
 		for _, c := range calls {

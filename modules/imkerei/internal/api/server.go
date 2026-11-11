@@ -76,6 +76,7 @@ type Store interface {
 	UndoSplit(ctx context.Context, actor store.Actor, id, split string, force bool) error
 	Inspections(ctx context.Context, actor store.Actor, f store.InspectionFilter) ([]store.Inspection, error)
 	Inspection(ctx context.Context, actor store.Actor, id string) (store.Inspection, error)
+	CompletedInspections(ctx context.Context, actor store.Actor, hiveID string, limit int) ([]store.Inspection, error)
 	CreateInspection(ctx context.Context, actor store.Actor, in store.Inspection) (store.Inspection, error)
 	UpdateInspection(ctx context.Context, actor store.Actor, id string, change func(*store.Inspection) error) (store.Inspection, error)
 	DeleteInspection(ctx context.Context, actor store.Actor, id string, o store.DeleteOptions) error
