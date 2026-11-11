@@ -71,7 +71,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, err)
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	default:
@@ -256,7 +256,7 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &verr):
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, err)
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", nil)
 	case errors.Is(err, ErrExists):

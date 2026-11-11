@@ -148,6 +148,23 @@ func TestLeaveOfAdminNeedsAdmin(t *testing.T) {
 		refused(vera, on, "")
 	}
 
+	// Without core.members.write the answer names that right, and comes
+	// before the member is read: an admin's member and an unknown one look
+	// the same, so nothing tells that the account holds admin.
+	e.role("leser", access.MembersRead)
+	reader, _, _ := e.account("Lea", "leser")
+	for _, id := range []string{annaMember, "00000000-0000-4000-8000-0000000000aa"} {
+		r := e.leave(reader, id, day(0))
+		rights, _ := r.body["rights"].([]any)
+		if r.status != http.StatusForbidden || r.str("error") != "forbidden" || len(r.body) != 2 ||
+			len(rights) != 1 || rights[0] != string(access.MembersWrite) {
+			t.Fatalf("leave of %s without core.members.write = %d %v, want 403 naming core.members.write", id, r.status, r.body)
+		}
+	}
+	if got := e.leftOn(annaMember); got != "" {
+		t.Fatalf("left_on after the leave without the right = %q", got)
+	}
+
 	// A date set by an admin cannot be replaced either.
 	future := day(60)
 	e.admin.want(e.leave(e.admin, annaMember, future), http.StatusOK)

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -97,7 +98,7 @@ func (h moduleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.TilesWrite) {
 		s.log.WarnContext(ctx, "tiles: module: tile refused", "module", c.ID, "reason", "no_permission")
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, access.Forbidden(access.Right(manifest.TilesWrite)))
 		return
 	}
 	var body request

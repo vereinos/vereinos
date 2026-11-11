@@ -125,8 +125,10 @@ func TestStandWiring(t *testing.T) {
 	if err := c.roles.AssignAs(ctx, by, accountID, "vorstand"); err != nil {
 		t.Fatal(err)
 	}
-	if status, _, _ := standGet(t, h, member); status != http.StatusForbidden {
-		t.Fatalf("without core.system.read: %d", status)
+	// Both rights are missing, and the answer names both.
+	if status, body, header := standGet(t, h, member); status != http.StatusForbidden ||
+		body != `{"error":"forbidden","rights":["core.roles.read","core.system.read"]}`+"\n" || header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("without core.system.read: %d %v %s", status, header, body)
 	}
 	// The stand shows every role definition: system.read alone is not enough.
 	technik, technikID, _ := invited(t, h, admin, "Technik")
@@ -136,7 +138,7 @@ func TestStandWiring(t *testing.T) {
 	if err := c.roles.AssignAs(ctx, by, technikID, "technik"); err != nil {
 		t.Fatal(err)
 	}
-	if status, body, _ := standGet(t, h, technik); status != http.StatusForbidden || strings.Contains(body, "vorstand") {
+	if status, body, _ := standGet(t, h, technik); status != http.StatusForbidden || body != `{"error":"forbidden","rights":["core.roles.read"]}`+"\n" {
 		t.Fatalf("with core.system.read only: %d %s", status, body)
 	}
 

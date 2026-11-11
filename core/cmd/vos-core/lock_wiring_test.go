@@ -146,7 +146,8 @@ func TestAccountLockRules(t *testing.T) {
 	admin.want(admin.do("PUT", roles.Prefix+"/admin/principals/"+otherID, nil), http.StatusNoContent)
 
 	// A role the manager may not withdraw: 403, nothing changes.
-	if r := mgr.do("POST", auth.AccountsPrefix+"/"+otherID+"/lock", nil); r.status != http.StatusForbidden || r.str("error") != "forbidden" {
+	// The answer names no right: it must not tell that the account holds admin.
+	if r := mgr.do("POST", auth.AccountsPrefix+"/"+otherID+"/lock", nil); r.status != http.StatusForbidden || r.str("error") != "forbidden" || len(r.body) != 1 {
 		t.Fatalf("lock of an admin by a non-admin = %d %v", r.status, r.body)
 	}
 	if held, _ := c.roles.RolesOf(ctx, otherID); len(held) != 1 {

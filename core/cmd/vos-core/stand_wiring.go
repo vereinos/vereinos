@@ -131,16 +131,13 @@ func wireStand(c *core, authz access.Authorizer) []server.Option {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+standPath, func(w http.ResponseWriter, r *http.Request) {
-		_, err := authz.Authorize(r, access.SystemRead)
-		if err == nil {
-			_, err = authz.Authorize(r, access.RolesRead)
-		}
+		_, err := access.AuthorizeAll(authz, r, access.SystemRead, access.RolesRead)
 		switch {
 		case errors.Is(err, access.ErrUnauthenticated):
 			writeStandError(w, http.StatusUnauthorized, "unauthenticated")
 			return
 		case errors.Is(err, access.ErrForbidden):
-			writeStandError(w, http.StatusForbidden, "forbidden")
+			access.WriteForbidden(w, err)
 			return
 		case err != nil:
 			slog.ErrorContext(r.Context(), "stand: authorization failed", "err", err)

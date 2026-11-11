@@ -58,7 +58,7 @@ Je Konto, Modul und Schlüssel gibt es **eine** Zahl. Ein neuer Aufruf ersetzt s
 | `400` | `{"error":"invalid","fields":{"counts.3.unread":"invalid"}}` | ungültige Felder: `counter` (`required`, `unknown`: nicht in `provides.counters`), `counts` (`required`, `invalid`: keine oder mehr als 500 Einträge), `counts.<n>.subject` (`required`, `invalid`, `duplicate`), `counts.<n>.unread` (`required`, `invalid`) |
 | `400` | `{"error":"invalid_body"}` | kein JSON, unbekanntes Feld, falscher Typ oder mehr als ein JSON-Wert |
 | `401` | `{"error":"invalid_client"}` | unbekannter Client, falsches Secret oder keine Basic-Anmeldung; mit `WWW-Authenticate: Basic` |
-| `403` | `{"error":"forbidden"}` | das gespeicherte Manifest hat `core.counters.write` nicht |
+| `403` | `{"error":"forbidden","rights":["core.counters.write"]}` | das gespeicherte Manifest hat `core.counters.write` nicht |
 | `413` | `{"error":"too_large"}` | Body über 64 KiB |
 | `415` | `{"error":"unsupported_media_type"}` | kein `Content-Type: application/json` |
 

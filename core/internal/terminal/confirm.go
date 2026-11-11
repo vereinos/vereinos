@@ -306,7 +306,7 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 		return
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden")
+		access.WriteForbidden(w, err)
 		return
 	case err != nil:
 		m.log.ErrorContext(r.Context(), "terminal: authorization failed", "err", err)

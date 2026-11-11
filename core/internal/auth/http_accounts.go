@@ -56,7 +56,7 @@ func (h *accountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, err)
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	default:
@@ -230,7 +230,7 @@ func (h *accountsHandler) failAccount(w http.ResponseWriter, r *http.Request, er
 	case errors.Is(err, ErrSelf):
 		writeError(w, http.StatusConflict, "self", nil)
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, err)
 	case errors.Is(err, ErrLastAdmin):
 		writeError(w, http.StatusConflict, "last_admin", nil)
 	case errors.Is(err, ErrMemberLeft):

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/pace"
@@ -104,7 +105,7 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.NotificationsSend) {
 		h.log.WarnContext(ctx, "notify: module: notification refused", "source", c.ID, "reason", "no_permission")
-		writeError(w, http.StatusForbidden, "forbidden", nil)
+		access.WriteForbidden(w, access.Forbidden(access.Right(manifest.NotificationsSend)))
 		return
 	}
 	var body moduleRequest

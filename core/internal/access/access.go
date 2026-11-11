@@ -112,7 +112,8 @@ type Identifier interface {
 }
 
 // Authorizer checks a request for one right. It returns ErrUnauthenticated,
-// ErrForbidden (possibly wrapped) or another error when the check itself failed.
+// ErrForbidden (possibly wrapped; Forbidden(right) names the right for
+// WriteForbidden) or another error when the check itself failed.
 type Authorizer interface {
 	Authorize(r *http.Request, right Right) (Principal, error)
 }

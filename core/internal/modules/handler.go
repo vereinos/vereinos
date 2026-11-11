@@ -195,10 +195,13 @@ func (h *Handler) mayRead(w http.ResponseWriter, r *http.Request) bool {
 	if errors.Is(err, access.ErrForbidden) {
 		// Who manages the modules may see them.
 		_, err = h.auth.Authorize(r, access.ModulesManage)
+		if errors.Is(err, access.ErrForbidden) {
+			err = access.ForbiddenAny(access.SystemRead, access.ModulesManage)
+		}
 	}
 	switch {
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "forbidden")
+		access.WriteForbidden(w, err)
 		return false
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")

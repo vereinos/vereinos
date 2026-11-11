@@ -140,7 +140,9 @@ func TestStandShowRefusals(t *testing.T) {
 		body   string
 		stderr string
 	}{
-		{"not allowed", http.StatusForbidden, `{"error":"forbidden"}`, "not allowed: vos stand show needs the rights core.system.read and core.roles.read"},
+		{"one right missing", http.StatusForbidden, `{"error":"forbidden","rights":["core.roles.read"]}`, "vos: not allowed: this needs the right core.roles.read; ask an administrator\n"},
+		{"both rights missing", http.StatusForbidden, `{"error":"forbidden","rights":["core.roles.read","core.system.read"]}`, "vos: not allowed: this needs the rights core.roles.read and core.system.read; ask an administrator\n"},
+		{"not allowed without rights", http.StatusForbidden, `{"error":"forbidden"}`, "not allowed: your roles do not permit this"},
 		{"reauth required", http.StatusForbidden, `{"error":"reauth_required"}`, "this command needs a fresh confirmation"},
 		{"foreign origin", http.StatusForbidden, `{"error":"forbidden_origin"}`, "the core refused the request's origin"},
 		{"supervisor down", http.StatusServiceUnavailable, `{"error":"supervisor_unavailable"}`, "cannot reach vos-supervisor"},
