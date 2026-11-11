@@ -102,6 +102,7 @@ Exit-Codes: `0` fertig, `1` ein Schritt ist fehlgeschlagen (`apt-get`, `systemct
 | Programme | `/usr/bin/vos-core`, `/usr/bin/vos`, `/usr/bin/vos-supervisor` |
 | Abhängigkeiten (`Depends`) | aus Debian: `docker.io`, `docker-cli`, `docker-compose`, `rootlesskit`, `uidmap`, `slirp4netns`, `dbus-user-session` (rootless Docker), `busybox-static` (`/bin/busybox` für das [Terminal](supervisor.md#terminal)), dazu `systemd`, `init-system-helpers`, `ca-certificates` |
 | Modulkatalog | `/usr/share/vereinos/catalog/<id>/module.json` (die Manifeste aus `modules/`) |
+| Vertrauensanker | `/usr/share/vereinos/allowed_signers` (root, 0644): der Release-Schlüssel, gegen den der Supervisor einen [signierten Modul-Katalog](supervisor.md#signierter-katalog) prüft |
 | Dienste | `vos-core.service` (Alias `vereinos.service`), `vos-supervisor.service`, `vos-docker.service` in `/usr/lib/systemd/system/` |
 | Backups | `vos-core-backup.service` mit `vos-core-backup.timer` (jede Nacht ab 3:00) und `vos-supervisor-backup.service` mit `vos-supervisor-backup.timer` (ab 3:30), ebenda; die Timer sind eingeschaltet, die Dienste laufen nur über sie oder von Hand |
 | Benutzer | `vereinos` (Kern) und `vereinos-supervisor` (Supervisor und Docker), aus `/usr/lib/sysusers.d/vereinos.conf`; ohne Login-Shell, in keiner weiteren Gruppe, auch nicht in `docker` |
@@ -174,6 +175,18 @@ Aktualisiert Debian Docker selbst (`docker.io`, `rootlesskit`), läuft `vos-dock
 
 Ein automatisches Backup vor dem Update des Pakets gibt es noch nicht; vor dem Update sichern: `sudo systemctl start vos-core-backup vos-supervisor-backup`. Die Module aktualisiert das Paket nicht selbst: Es bringt nur den neuen Katalog mit, auf Digests festgelegte Images inklusive. Ein Modul kommt danach mit `sudo -u vereinos-supervisor vos-supervisor update <id>` auf die neue Version, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern ([Supervisor, Update](supervisor.md#update)).
 
+### Neue Modul-Versionen ohne neues Paket
+
+Zwischen zwei Paketen kann der Maintainer neue Modul-Versionen als signierten Katalog herausgeben: `vereinos-catalog.json` und `vereinos-catalog.json.sig`. Beide herunterladen, nebeneinander ablegen und einspielen:
+
+```sh
+sudo install -m 0644 vereinos-catalog.json vereinos-catalog.json.sig /tmp/
+sudo -u vereinos-supervisor vos-supervisor catalog import /tmp/vereinos-catalog.json
+sudo -u vereinos-supervisor vos-supervisor update <id>
+```
+
+Der Supervisor prüft die Signatur selbst gegen `/usr/share/vereinos/allowed_signers` aus dem Paket, ein eigenes `ssh-keygen -Y verify` braucht es nicht. Er lehnt einen Katalog ab, der nicht neuer ist als der schon eingespielte (Exit-Code 2). `catalog show` zeigt den eingespielten Stand. Wie der Supervisor Paket-Katalog und signierten Katalog zusammenführt: [Supervisor, Signierter Katalog](supervisor.md#signierter-katalog).
+
 ## Entfernen und purge
 
 ```sh
@@ -240,7 +253,7 @@ Braucht nur Docker (und Git). Das Skript
 
 Alle Zeitstempel kommen aus `SOURCE_DATE_EPOCH` = Zeit des Commits, die Bilder sind per Digest im Skript gepinnt (wie alle Images in Skripten und Dockerfiles, ein Test in `packaging/digest_test.go` wacht darüber). Zwei Läufe auf demselben Commit ergeben byte-gleiche Pakete, eine byte-gleiche `LICENSE-3RD-PARTY` und byte-gleiche SBOMs; prüfen mit einem zweiten Lauf und `diff` der beiden `SHA256SUMS`. Neue Bilder (etwa für ein Go-Update) trägt man bewusst mit neuem Digest im Skript ein ([CONTRIBUTING.md](../CONTRIBUTING.md#images-per-digest)).
 
-Noch nicht enthalten: APT-Repository, Upload auf Codeberg, signierte Modul-Images und `allowed_signers` im Paket (damit Updates gegen den installierten Schlüssel geprüft werden können).
+Das Paket bringt `allowed_signers` als `/usr/share/vereinos/allowed_signers` mit; dagegen prüft der Supervisor den [signierten Modul-Katalog](supervisor.md#signierter-katalog), den der Maintainer mit `scripts/catalog-sign` signiert ([CONTRIBUTING.md](../CONTRIBUTING.md#katalog-signieren)). Noch nicht enthalten: APT-Repository, Upload auf Codeberg, signierte Modul-Images (cosign) und eine Prüfung des Pakets selbst gegen den installierten Schlüssel (das Paket-Update bleibt Handarbeit mit `ssh-keygen -Y verify` wie oben).
 
 ### Signieren
 
@@ -259,7 +272,7 @@ Das Skript braucht OpenSSH 8.1 oder neuer und
 
 `SHA256SUMS` ändert sich dabei nicht, die Reproduzierbarkeit bleibt. Hochgeladen werden alle Dateien aus `dist/<version>/` und `SHA256SUMS.sig`.
 
-Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur für Releases (`ssh-keygen -t ed25519 -f ~/.ssh/vereinos-release -C "VereinOS release signing"`); der private Teil verlässt den Rechner des Maintainers nie. Der Namensraum `vereinos-release` sorgt dafür, dass eine Git- oder Login-Signatur mit demselben Schlüssel nicht als Release-Signatur durchgeht, und `allowed_signers` erlaubt den Schlüssel nur für diesen Namensraum. Aktueller Schlüssel: `SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE`. Ein Schlüsselwechsel ist ein Pull Request auf `allowed_signers` (alte Zeile raus, neue rein) mit Hinweis in den Release-Notizen und in `SECURITY.md`. Ist ein Schlüssel kompromittiert, steht er in [`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf) als widerrufen, und die unterstützten Releases werden neu signiert, denn die `allowed_signers` alter Tags erlauben ihn weiter.
+Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur für Releases (`ssh-keygen -t ed25519 -f ~/.ssh/vereinos-release -C "VereinOS release signing"`); der private Teil verlässt den Rechner des Maintainers nie. Der Namensraum `vereinos-release` sorgt dafür, dass eine Git- oder Login-Signatur mit demselben Schlüssel nicht als Release-Signatur durchgeht, und `allowed_signers` erlaubt den Schlüssel nur für diesen Namensraum und `vereinos-catalog` (den [signierten Modul-Katalog](supervisor.md#signierter-katalog)). Aktueller Schlüssel: `SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE`. Ein Schlüsselwechsel ist ein Pull Request auf `allowed_signers` (alte Zeile raus, neue rein) mit Hinweis in den Release-Notizen und in `SECURITY.md`. Ist ein Schlüssel kompromittiert, steht er in [`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf) als widerrufen, und die unterstützten Releases werden neu signiert, denn die `allowed_signers` alter Tags erlauben ihn weiter.
 
 ## Abnahme
 

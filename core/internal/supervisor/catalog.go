@@ -44,6 +44,8 @@ type catalogEntry struct {
 	// pin is the image.json of the entry; nil without one (only
 	// installable with --no-pull).
 	pin *imagePin
+	// source is sourcePackage or sourceSigned (path is "" then).
+	source string
 }
 
 // CatalogModule is what GET /v1/catalog tells about a module of the
@@ -66,11 +68,17 @@ type CatalogResources struct {
 	CPU      float64 `json:"cpu"`
 }
 
-// readCatalog reads the catalog in dir anew, sorted by ID. Entries that
-// fail a check are left out and logged with their name (if it is a module
-// ID) and the kind of problem, never with content. A catalog directory
-// that is missing or fails the checks gives an empty catalog.
-func readCatalog(dir string, log *slog.Logger) []catalogEntry {
+// readCatalog reads the catalog of the package and the signed catalog of
+// src anew, checks the signature again and merges both (mergeCatalogs).
+func readCatalog(src catalogSource, log *slog.Logger) []catalogEntry {
+	return mergeCatalogs(readPackageCatalog(src.dir, log), readSignedCatalog(src, log), log)
+}
+
+// readPackageCatalog reads the catalog in dir anew, sorted by ID. Entries
+// that fail a check are left out and logged with their name (if it is a
+// module ID) and the kind of problem, never with content. A catalog
+// directory that is missing or fails the checks gives an empty catalog.
+func readPackageCatalog(dir string, log *slog.Logger) []catalogEntry {
 	fi, err := os.Lstat(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -139,7 +147,7 @@ func readCatalogEntry(dir, name string) (catalogEntry, string) {
 	if problem != "" {
 		return catalogEntry{}, problem
 	}
-	return catalogEntry{m: m, raw: raw, path: path, pin: pin}, ""
+	return catalogEntry{m: m, raw: raw, path: path, pin: pin, source: sourcePackage}, ""
 }
 
 // readPin reads and checks the image.json at path for a module of

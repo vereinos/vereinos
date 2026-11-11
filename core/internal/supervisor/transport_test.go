@@ -81,7 +81,7 @@ func newTransportEnv(t *testing.T, imkereiRaw []byte) *transportEnv {
 			return ""
 		}}
 	log := slog.New(slog.NewTextHandler(e.logs, nil))
-	e.h = &jobsHandler{runner: &jobRunner{base: context.Background(), now: time.Now, log: log}, dir: e.dir, catalog: e.catalog,
+	e.h = &jobsHandler{runner: &jobRunner{base: context.Background(), now: time.Now, log: log}, dir: e.dir, catalog: catalogSource{dir: e.catalog},
 		recipients: e.recipients, env: env, log: log}
 	return e
 }
@@ -299,8 +299,8 @@ func TestUpdateModuleCatalogChanged(t *testing.T) {
 	if err != nil || st == nil {
 		t.Fatalf("state %+v %v", st, err)
 	}
-	o := updateOptions{catalog: e.catalog, recipients: e.recipients, version: "2026.11.1"}
-	err = updateModule(context.Background(), e.h.env, e.h.log, e.dir, e.catalog, st, o)
+	o := updateOptions{catalog: catalogSource{dir: e.catalog}, recipients: e.recipients, version: "2026.11.1"}
+	err = updateModule(context.Background(), e.h.env, e.h.log, e.dir, o.catalog, st, o)
 	if code := jobCode(context.Background(), err); code != CodeCatalogDiffers {
 		t.Fatalf("code %q, err %v", code, err)
 	}

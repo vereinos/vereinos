@@ -107,7 +107,7 @@ func TestReadCatalog(t *testing.T) {
 
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, nil))
-	entries := readCatalog(dir, log)
+	entries := readPackageCatalog(dir, log)
 	var ids []string
 	for _, e := range entries {
 		ids = append(ids, e.m.ID)
@@ -161,7 +161,7 @@ func TestReadCatalog(t *testing.T) {
 func TestReadCatalogRefusesDirectory(t *testing.T) {
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, nil))
-	if got := readCatalog(filepath.Join(t.TempDir(), "gibtsnicht"), log); len(got) != 0 || !strings.Contains(logs.String(), "catalog missing") {
+	if got := readPackageCatalog(filepath.Join(t.TempDir(), "gibtsnicht"), log); len(got) != 0 || !strings.Contains(logs.String(), "catalog missing") {
 		t.Fatalf("missing catalog: %v %s", got, logs.String())
 	}
 	if runtime.GOOS == "windows" {
@@ -172,7 +172,7 @@ func TestReadCatalogRefusesDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	logs.Reset()
-	if got := readCatalog(dir, log); len(got) != 0 || !strings.Contains(logs.String(), "catalog refused") {
+	if got := readPackageCatalog(dir, log); len(got) != 0 || !strings.Contains(logs.String(), "catalog refused") {
 		t.Fatalf("writable catalog: %v %s", got, logs.String())
 	}
 }
@@ -184,7 +184,7 @@ func TestReadCatalogLimit(t *testing.T) {
 		addCatalogEntry(t, dir, id, withID(t, id))
 	}
 	var logs bytes.Buffer
-	if got := readCatalog(dir, slog.New(slog.NewTextHandler(&logs, nil))); len(got) != maxCatalogEntries || !strings.Contains(logs.String(), "too large") {
+	if got := readPackageCatalog(dir, slog.New(slog.NewTextHandler(&logs, nil))); len(got) != maxCatalogEntries || !strings.Contains(logs.String(), "too large") {
 		t.Fatalf("%d entries: %s", len(got), logs.String())
 	}
 }

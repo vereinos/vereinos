@@ -12,20 +12,23 @@ echo "→ test";   $run go test ./...
 # Minimizing is cut short: with the default of 60 s per new input a short run fuzzes hardly at all.
 echo "→ fuzz";   $run go test -run '^$' -fuzz '^FuzzReadXLSX$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
 $run go test -run '^$' -fuzz '^FuzzFrameDecoder$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/termframe
-# TestReleaseSign and TestInstallGuide need ssh-keygen, which the Go image lacks: without local
-# Go, build the test binary in the image and run it here (Linux only).
+# TestReleaseSign, TestInstallGuide, TestVerifySSHSigOpenSSH and TestCatalogSign need ssh-keygen,
+# which the Go image lacks: without local Go, build the test binaries in the image and run them
+# here (Linux only).
 if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
-  echo "→ test release-sign (ssh-keygen of this system)"
+  echo "→ test release-sign, catalog-sign (ssh-keygen of this system)"
   mkdir -p .cache
   $run go test -c -o .cache/packaging.test ./packaging
   (cd packaging && VOS_TEST_RELEASE_SIGN=1 ../.cache/packaging.test -test.run '^(TestReleaseSign|TestInstallGuide)$')
+  $run go test -c -o .cache/supervisor.test ./core/internal/supervisor
+  (cd core/internal/supervisor && VOS_TEST_RELEASE_SIGN=1 ../../../.cache/supervisor.test -test.run '^(TestVerifySSHSigOpenSSH|TestCatalogSign)$')
 fi
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
 echo "→ i18n"
 $run go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/topbar/src/locales core/internal/i18n/locales
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.
-scripts="scripts/check scripts/go-run scripts/release scripts/release-sign scripts/browsercheck scripts/flaky-repeat packaging/build-deb packaging/write-catalog packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+scripts="scripts/check scripts/go-run scripts/release scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/flaky-repeat packaging/build-deb packaging/write-catalog packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 if command -v shellcheck >/dev/null 2>&1; then
   echo "→ shellcheck"
   # shellcheck disable=SC2086

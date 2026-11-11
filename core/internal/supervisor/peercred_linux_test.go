@@ -75,7 +75,7 @@ func TestServeRefusesForeignPeer(t *testing.T) {
 			runner := &jobRunner{base: ctx, timeout: time.Minute, now: time.Now, log: log}
 			api := &serveAPI{
 				status: &statusHandler{ttl: time.Second, now: time.Now, log: log, load: func(context.Context) ([]byte, error) { return []byte(`{"modules":[]}`), nil }},
-				jobs:   &jobsHandler{runner: runner, catalog: catalogDir(t, imkerei(t)), dir: privateDir(t), env: Env{Docker: d, Stdout: io.Discard, Now: time.Now}, log: log},
+				jobs:   &jobsHandler{runner: runner, catalog: catalogSource{dir: catalogDir(t, imkerei(t))}, dir: privateDir(t), env: Env{Docker: d, Stdout: io.Discard, Now: time.Now}, log: log},
 				peers:  peerPolicy{verify: true, ownUID: tc.ownUID, socketGID: tc.socketGID},
 				log:    log,
 			}

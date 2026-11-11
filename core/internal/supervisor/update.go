@@ -125,9 +125,10 @@ func writeUpdateMarker(dir string, mk updateMarker) error {
 
 // updateOptions are the flags of update.
 type updateOptions struct {
-	catalog, recipients, outDir string
-	noPull, allowRootful        bool
-	rollback                    bool
+	catalog              catalogSource
+	recipients, outDir   string
+	noPull, allowRootful bool
+	rollback             bool
 	// version, if set, is the version the caller checked in the catalog;
 	// a catalog that offers another one by now refuses the update.
 	version string
@@ -140,7 +141,8 @@ type updateOptions struct {
 func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
 	var o updateOptions
 	fs := newFlags("update")
-	fs.StringVar(&o.catalog, "catalog", DefaultCatalog, "directory of the module catalog")
+	catalogFlag := fs.String("catalog", DefaultCatalog, "directory of the module catalog")
+	signers := fs.String("signers", DefaultSigners, "allowed_signers file of the signed catalog")
 	fs.BoolVar(&o.noPull, "no-pull", false, "use the local image, do not pull (development only)")
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
 	fs.StringVar(&o.recipients, "recipients", backup.DefaultRecipients, "recipients file of the backup before the update")
@@ -155,10 +157,11 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	if err != nil {
 		return err
 	}
-	catalog, err := absDir("--catalog", o.catalog)
+	pkg, err := absDir("--catalog", *catalogFlag)
 	if err != nil {
 		return err
 	}
+	o.catalog = newCatalogSource(pkg, dir, *signers)
 	exists, unlock, err := lockModule(dir, id)
 	if err != nil {
 		return err
@@ -188,12 +191,12 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	if mk != nil {
 		return refuseWhileUpdating(dir, id)
 	}
-	return updateModule(ctx, env, log, dir, catalog, st, o)
+	return updateModule(ctx, env, log, dir, o.catalog, st, o)
 }
 
 // updateModule runs the steps of update for the installed module st; the
 // caller holds the lock.
-func updateModule(ctx context.Context, env Env, log *slog.Logger, dir, catalog string, st *State, o updateOptions) error {
+func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, catalog catalogSource, st *State, o updateOptions) error {
 	id := st.ID
 	entry, ok := findCatalog(readCatalog(catalog, log), id)
 	if !ok {
@@ -282,7 +285,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir, catalog s
 
 	mk := updateMarker{ID: id, From: st.Version, To: nm.Version, FromDigest: st.Digest, ToDigest: digest,
 		Database: kind, StartedAt: env.Now().UTC().Truncate(time.Second)}
-	log.Info("updating module", "module", id, "from", st.Version, "to", nm.Version, "digest", digest)
+	log.Info("updating module", "module", id, "from", st.Version, "to", nm.Version, "digest", digest, "source", entry.source)
 	start := time.Now()
 	if kind != "" {
 		if mk.Backup, err = backupBeforeUpdate(ctx, env, log, t, st, kind); err != nil {

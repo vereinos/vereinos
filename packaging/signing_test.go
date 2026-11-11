@@ -49,16 +49,17 @@ func checkAllowedSigners(data []byte) error {
 	return sc.Err()
 }
 
-// checkSignerOptions wants namespaces="vereinos-release" and allows an
-// expiry (valid-before, valid-after; SECURITY.md), nothing else.
+// checkSignerOptions wants namespaces="vereinos-release", optionally
+// with vereinos-catalog (the signed module catalog), and allows an expiry
+// (valid-before, valid-after; SECURITY.md), nothing else.
 func checkSignerOptions(opts string) error {
 	namespace := false
-	for _, o := range strings.Split(opts, ",") {
+	for _, o := range splitOptions(opts) {
 		name, value, _ := strings.Cut(o, "=")
 		switch name {
 		case "namespaces":
-			if value != `"vereinos-release"` {
-				return fmt.Errorf("namespaces=%s, want \"vereinos-release\"", value)
+			if value != `"vereinos-release"` && value != `"vereinos-release,vereinos-catalog"` {
+				return fmt.Errorf("namespaces=%s, want \"vereinos-release\" or \"vereinos-release,vereinos-catalog\"", value)
 			}
 			namespace = true
 		case "valid-before", "valid-after":
@@ -73,6 +74,22 @@ func checkSignerOptions(opts string) error {
 		return fmt.Errorf("options %q, want namespaces=\"vereinos-release\"", opts)
 	}
 	return nil
+}
+
+// splitOptions splits the options of a line at the commas outside quotes.
+func splitOptions(opts string) []string {
+	var out []string
+	quoted, start := false, 0
+	for i, r := range opts {
+		switch {
+		case r == '"':
+			quoted = !quoted
+		case r == ',' && !quoted:
+			out = append(out, opts[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, opts[start:])
 }
 
 var signerTime = regexp.MustCompile(`^"[0-9]{8}([0-9]{4}([0-9]{2})?)?Z?"$`)
@@ -125,6 +142,9 @@ func TestAllowedSigners(t *testing.T) {
 		{"bad expiry", `release@vereinos namespaces="vereinos-release",valid-before="31.12.2028" ssh-ed25519 ` + key + "\n", false},
 		{"other option", `release@vereinos namespaces="vereinos-release",cert-authority ssh-ed25519 ` + key + "\n", false},
 		{"two namespaces", `release@vereinos namespaces="vereinos-release,git" ssh-ed25519 ` + key + "\n", false},
+		{"release and catalog", `release@vereinos namespaces="vereinos-release,vereinos-catalog" ssh-ed25519 ` + key + "\n", true},
+		{"catalog and expiry", `release@vereinos namespaces="vereinos-release,vereinos-catalog",valid-before="20281231" ssh-ed25519 ` + key + "\n", true},
+		{"catalog only", `release@vereinos namespaces="vereinos-catalog" ssh-ed25519 ` + key + "\n", false},
 		{"rsa", `release@vereinos namespaces="vereinos-release" ssh-rsa ` + key + "\n", false},
 		{"not base64", `release@vereinos namespaces="vereinos-release" ssh-ed25519 AAAA!!` + "\n", false},
 		{"wrong blob", `release@vereinos namespaces="vereinos-release" ssh-ed25519 ` + rsa + "\n", false},

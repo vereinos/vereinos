@@ -81,7 +81,8 @@ func checkTransport(in jobRequest) string {
 type transport struct {
 	env                  Env
 	log                  *slog.Logger
-	dir, catalog         string
+	dir                  string
+	catalog              catalogSource
 	recipients           string
 	noPull, allowRootful bool
 	updates              []TransportUpdate
