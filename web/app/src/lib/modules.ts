@@ -313,7 +313,8 @@ export function toJob(v: unknown): ModuleJob {
 export function toJobs(body: unknown): ModuleJob[] {
   const b = (body ?? {}) as Record<string, unknown>;
   if (!Array.isArray(b.jobs)) invalid();
-  return b.jobs.map(toJob);
+  // A transport (lib/transport.ts) or an action of a newer core is not a job of this page.
+  return b.jobs.filter((j) => (JOB_ACTIONS as readonly unknown[]).includes(((j ?? {}) as Record<string, unknown>).action)).map(toJob);
 }
 
 function jobOf(body: unknown): ModuleJob {

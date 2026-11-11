@@ -27,6 +27,7 @@ import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
+import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminAiPage } from '@/pages/admin-ai';
@@ -42,6 +43,7 @@ import { AdminMailPage } from '@/pages/admin-mail';
 import { AdminModulesPage } from '@/pages/admin-modules';
 import { AdminPrintListPage } from '@/pages/admin-print-list';
 import { AdminRecordsPage } from '@/pages/admin-records';
+import { AdminTransportPage } from '@/pages/admin-transport';
 import { CalendarPage } from '@/pages/calendar';
 import { ClubWizardPage } from '@/pages/club-wizard';
 import { ConnectPage } from '@/pages/connect';
@@ -193,6 +195,9 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_TERMINAL_USE]} />}>
                 <Route path={TERMINAL_PATH} element={<LazyTerminal />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_TRANSPORT_APPLY]} />}>
+                <Route path={TRANSPORT_PATH} element={<AdminTransportPage />} />
               </Route>
               {/* Later in the administration: operations. */}
               <Route path="*" element={<NotFoundPage />} />

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/render';
-import { backupAllModules, backupModule, JOB_CODES, startModule, stopModule, toJob, toModule } from './modules';
+import { backupAllModules, backupModule, getJobs, JOB_CODES, startModule, stopModule, toJob, toModule } from './modules';
 
 const JOB = {
   id: '0123456789abcdef0123456789abcdef',
@@ -69,5 +69,27 @@ describe('toJob', () => {
     expect(JOB_CODES).toContain('no_recipients');
     const failed = { ...JOB, action: 'backup', state: 'failed', code: 'no_recipients', finished_at: '2026-11-11T09:01:00Z' };
     expect(toJob(failed).code).toBe('no_recipients');
+  });
+});
+
+describe('getJobs', () => {
+  it('leaves out a transport and an action of a newer core', async () => {
+    const transport = {
+      ...JOB,
+      id: 'fedcba9876543210fedcba9876543210',
+      action: 'transport',
+      module: '',
+      all: false,
+      steps: [{ module: 'imkerei', from: '2026.10.0', to: '2026.11.0', state: 'running', code: '' }],
+    };
+    const newer = { ...JOB, id: '11111111111111111111111111111111', action: 'migrate' };
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ jobs: [transport, newer, JOB] })));
+    const jobs = await getJobs();
+    expect(jobs.map((j) => j.id)).toEqual([JOB.id]);
+  });
+
+  it('still refuses an invalid job of a known action', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ jobs: [{ ...JOB, state: 'done' }] })));
+    await expect(getJobs()).rejects.toThrow();
   });
 });

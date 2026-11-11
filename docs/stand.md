@@ -189,6 +189,15 @@ Transport done.
 verified: production has the versions of the target
 ```
 
+**In der Oberfläche:** Dasselbe geht ohne Kommandozeile unter **Verwaltung → Transport** (`/verwaltung/transport`, Kachel „Transport“ mit dem Untertitel „System“, nur mit `core.transport.apply`; Hilfe: [Transport](hilfe/de/transport.md)). Ein Assistent in vier Schritten:
+
+1. *Ziel-Stand:* Datei wählen (`.json`, höchstens 1 MiB; eine größere oder eine, die kein JSON-Objekt ist, lehnt die Seite ab, ohne den Kern zu fragen). Wer `core.system.read` und `core.roles.read` hat, lädt darunter den Stand der eigenen Installation herunter (`GET /api/v1/stand`, Datei `stand-<host>.json`, eingerückt wie `vos stand show`, Steuer- und Formatzeichen ab U+007F als `\uXXXX`); so kommt die Datei der Test-Installation ohne CLI zustande.
+2. *Plan:* `POST /api/v1/transport/plan` mit dem Inhalt der Datei; die Seite zeigt „Modul: von → nach“ mit dem Hinweis auf das Backup aller Module, ein Kern-Update nur als Hinweis mit Hilfe-Link, Hindernisse und Hinweise (nur Pfade) mit einem Text je Code. Bei einer Ablehnung (auch mehr als 32 Updates, die der Kern erst bei `apply` ablehnt) gibt es kein Weiter; `install_by_hand` verlinkt **Verwaltung → Module**, `nothing_to_transport` ist eine Erfolgsmeldung.
+3. *Freigeben:* „Transport starten“ schickt `apply` mit der `plan_id` des angezeigten Plans; ohne frische Sitzung (`403 reauth_required`) fragt die Seite nach Passkey oder TOTP-Code und wiederholt `apply` genau einmal. `409 plan_changed` führt mit dem neu berechneten Plan und einer Meldung zurück zu Schritt 2; `409 busy`, `503 supervisor_off`/`supervisor_unavailable` und Ablehnungen stehen als Meldung im Schritt.
+4. *Fortschritt:* alle 2 Sekunden `GET /api/v1/modules/jobs`, je Modul `pending`, `running`, `succeeded`, `failed` (mit Text zum Code, bei `restore_pending` mit Link auf die Hilfe der Module) oder `skipped`; eine Live-Region sagt nur Zustandswechsel an. Nach Erfolg fragt die Seite den Plan mit derselben Datei erneut ab: leer heißt „Transport bestätigt“, sonst „Nicht bestätigt“ mit dem Rest-Plan.
+
+Läuft beim Öffnen der Seite schon ein Transport, zeigt sie direkt Schritt 4 (ohne die Bestätigung am Ende, wenn die Datei nicht mehr da ist). „Später“ legt Datei und Schritt nur in `sessionStorage` dieses Browser-Tabs ab („Mit der gewählten Datei weitermachen“ rechnet den Plan immer neu); „Jetzt nicht“ und der Start des Transports löschen beides. Der Kern speichert davon nichts, und es gibt keine Karte auf dem Schreibtisch. *Verwaltung → Module* überspringt Aufträge `transport` in seiner Liste.
+
 **Ablauf:**
 
 1. `vos` liest die Datei wie `vos stand plan` (Exit-Code 2 bei einer ungültigen Datei) und schickt sie an `POST /api/v1/transport/plan`. Der Kern rechnet `stand.Plan(Ziel, eigener Stand)` und antwortet mit `steps`, `blockers`, `notes`, `applicable`, `refusal` und `plan_id`, dem SHA-256 über die Schritte (Art, Modul, von, nach). Dieser Aufruf ändert nichts.
@@ -219,7 +228,7 @@ verified: production has the versions of the target
 ## Später
 
 - Benannte Instanzen: `vos stand diff test prod` direkt gegen zwei Kerne.
-- Ansicht und Download unter *Verwaltung → System*, Vergleich grafisch.
+- Ansicht unter *Verwaltung → System*, Vergleich grafisch (herunterladen lässt sich der Stand schon unter *Verwaltung → Transport*).
 - Weitere Einstellungen ohne Geheimnisse und Kontaktdaten (Verein, KI-Anbieter, externe Anmeldung, Adressen der Module, OIDC-Clients).
-- Den Transport in *Verwaltung → System* mit Assistent; Installation neuer Module mit Zustimmung zu ihren Rechten; Kern-Backup vor dem Transport und Kern-Update mit Rückweg; Abbrechen eines laufenden Auftrags; Transport ausgewählter Konfigurationsschlüssel und Rollen-Definitionen.
+- Eine Seite *Verwaltung → System* mit dem Transport als Unterpunkt, eine Karte für einen angefangenen Transport auf dem Schreibtisch und der laufende Transport in *Verwaltung → Module*; Installation neuer Module mit Zustimmung zu ihren Rechten; Kern-Backup vor dem Transport und Kern-Update mit Rückweg; Abbrechen eines laufenden Auftrags; Transport ausgewählter Konfigurationsschlüssel und Rollen-Definitionen.
 - Der Host-Teil vom Supervisor (eigene Version, Katalog) und Updates mit signierten Images.

@@ -1,4 +1,4 @@
-import { Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, SquareTerminal, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, SquareTerminal, Users, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { RIGHT_AI_MANAGE } from '@/lib/ai';
@@ -16,6 +16,7 @@ import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
+import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 
 export interface Destination {
@@ -74,4 +75,6 @@ export const ADMIN_TILES: Destination[] = [
   { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, exportAccess: true, hint: 'admin.home.export' },
   { to: IMPORT_PATH, label: 'nav.import', icon: FileUp, anyOf: [RIGHT_MEMBERS_WRITE], hint: 'admin.home.import' },
   { to: TERMINAL_PATH, label: 'nav.terminal', icon: SquareTerminal, anyOf: [RIGHT_TERMINAL_USE], hint: 'admin.terminal.hint' },
+  // Until there is a page Administration → System, the transport is a tile of its own.
+  { to: TRANSPORT_PATH, label: 'nav.transport', icon: ArrowRightLeft, anyOf: [RIGHT_TRANSPORT_APPLY], hint: 'admin.home.transport' },
 ];

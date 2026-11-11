@@ -227,8 +227,8 @@ describe('while the rights load or fail', () => {
     await click([...app.container.querySelectorAll('main button')].find((b) => b.textContent === 'Erneut versuchen') ?? null);
     await flush();
     expect(app.container.querySelector('main [role="alert"]')).toBeNull();
-    // Four areas of the navigation and the tiles inbox, modules, erasures, record of processing, export, import and terminal.
-    expect(app.container.querySelectorAll('main ul a')).toHaveLength(11);
+    // Four areas of the navigation and the tiles inbox, modules, erasures, record of processing, export, import, terminal and transport.
+    expect(app.container.querySelectorAll('main ul a')).toHaveLength(12);
     expect(navLabels(app.container)).toHaveLength(5);
   });
 
