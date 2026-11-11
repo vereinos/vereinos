@@ -1,14 +1,18 @@
 # Keys that may sign VereinOS releases (SHA256SUMS of dist/<version>/), for
-# ssh-keygen -Y verify; see docs/installation.md ("Signatur prüfen").
+# ssh-keygen -Y verify; see docs/installation.md ("Signatur prüfen"). The
+# package installs this file as /usr/share/vereinos/allowed_signers, the
+# trust anchor of the signed module catalog (docs/supervisor.md,
+# "Signierter Katalog").
 #
 # One key per line:
-#   release@vereinos namespaces="vereinos-release" ssh-ed25519 AAAA… [comment]
-# The principal is always release@vereinos; the namespace restricts the key
-# to release signatures, so a Git or login signature made with the same key
-# does not pass as one. A maintainer adds their line by pull request; the
+#   release@vereinos namespaces="vereinos-release,vereinos-catalog" ssh-ed25519 AAAA… [comment]
+# The principal is always release@vereinos; the namespaces restrict the key
+# to release and catalog signatures, so a Git or login signature made with
+# the same key does not pass as one. vos-supervisor takes only lines with
+# namespaces= and no other option (no valid-before, valid-after). A maintainer adds their line by pull request; the
 # line comes from their public key (~/.ssh/vereinos-release.pub), which
 # scripts/release-sign prints when it is missing here.
 #
 # Fingerprint of the key below (ssh-keygen -lf):
 #   SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE
-release@vereinos namespaces="vereinos-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHoyDcxvmjFvr/ldeXiZ10wYhwgCMVBw0gG9B+c+JFsD VereinOS release signing
+release@vereinos namespaces="vereinos-release,vereinos-catalog" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHoyDcxvmjFvr/ldeXiZ10wYhwgCMVBw0gG9B+c+JFsD VereinOS release signing
