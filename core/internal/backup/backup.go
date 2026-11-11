@@ -125,20 +125,37 @@ var (
 	// ErrUsage marks a wrong call or configuration: missing or empty
 	// recipients file, a directory with wrong rights (exit code 2).
 	ErrUsage = errors.New("usage")
+	// ErrNoRecipients means the recipients file is missing or holds no
+	// key: backups need a key pair first (vos-core backup keygen). Errors
+	// wrapping it also wrap ErrUsage.
+	ErrNoRecipients = errors.New("no backup recipients")
 )
 
 func corruptf(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrCorrupt}, args...)...)
 }
 
-// usageError is an error that wraps ErrUsage but prints only its message.
-type usageError struct{ msg string }
+// usageError is an error that wraps ErrUsage, and kind if set, but
+// prints only its message.
+type usageError struct {
+	msg  string
+	kind error
+}
 
 func (e *usageError) Error() string { return e.msg }
-func (e *usageError) Unwrap() error { return ErrUsage }
+func (e *usageError) Unwrap() []error {
+	if e.kind == nil {
+		return []error{ErrUsage}
+	}
+	return []error{ErrUsage, e.kind}
+}
 
 func usagef(format string, args ...any) error {
 	return &usageError{msg: fmt.Sprintf(format, args...)}
+}
+
+func noRecipientsf(format string, args ...any) error {
+	return &usageError{msg: fmt.Sprintf(format, args...), kind: ErrNoRecipients}
 }
 
 // ErrLocked means another process holds the lock of TryLock.

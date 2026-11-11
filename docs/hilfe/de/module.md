@@ -1,6 +1,6 @@
 # Module
 
-Module erweitern VereinOS, etwa um die Imkerei. Unter **Verwaltung → Module** siehst du, welche Module laufen und wie viel Speicher und Rechenzeit sie brauchen. Mit dem Recht „Module installieren und entfernen“ fügst du dort auch Module hinzu und entfernst sie.
+Module erweitern VereinOS, etwa um die Imkerei. Unter **Verwaltung → Module** siehst du, welche Module laufen und wie viel Speicher und Rechenzeit sie brauchen. Mit dem Recht „Module installieren und entfernen“ fügst du dort auch Module hinzu, startest, hältst an, sicherst und entfernst sie.
 
 ## Supervisor verbinden {#verbinden}
 
@@ -26,7 +26,7 @@ Der zweite Befehl läuft, bis du ihn beendest; die letzten beiden tippst du in e
 
 - **läuft:** Das Modul arbeitet normal.
 - **startet:** Es wird gerade gestartet. Das dauert meist nur Sekunden.
-- **angehalten:** Jemand hat es angehalten, etwa mit `vos-supervisor stop`. Es braucht dann keinen Speicher.
+- **angehalten:** Jemand hat es angehalten, etwa mit **Anhalten**. Es braucht dann keinen Speicher.
 - **gestört:** Es stürzt immer wieder ab, seine Datenbank läuft nicht, oder seine Oberfläche hat mehrmals nicht geantwortet. Die anderen Module laufen weiter.
 - **unbekannt:** VereinOS weiß es gerade nicht, etwa weil der Supervisor nicht verbunden ist.
 
@@ -46,14 +46,14 @@ VereinOS richtet Adresse und Anmeldung des Moduls selbst ein. Sobald der Vorgang
 
 ## Anmeldung einrichten {#anmeldung}
 
-Steht auf der Karte „Anmeldung nicht eingerichtet“, genügt der Knopf **Einrichten**, siehe [Nach dem Installieren](/hilfe/module#nach-dem-installieren); VereinOS muss dafür nicht neu starten. Das Terminal brauchst du nur für ein Modul ohne eigene Oberfläche, wenn die Adresse von VereinOS eine IP-Adresse ist oder wenn du ohne die Verwaltungsoberfläche arbeitest:
+Steht auf der Karte „Anmeldung nicht eingerichtet“, genügt der Knopf **Einrichten**, siehe [Nach dem Installieren](/hilfe/module#nach-dem-installieren); VereinOS muss dafür nicht neu starten. Das Terminal brauchst du nur für ein Modul ohne eigene Oberfläche, wenn die Adresse von VereinOS eine IP-Adresse ist oder wenn du ohne die Verwaltungsoberfläche arbeitest: `sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback`. `<id>` ist der Kurzname des Moduls. Gib dem Modul das ausgegebene `client_secret` und starte VereinOS danach neu, siehe [Neu starten](/hilfe/konfiguration#neustart).
 
-```
-sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
-```
+## Starten, anhalten und sichern {#starten-anhalten}
 
-`<id>` ist der Kurzname des Moduls. Gib dem Modul das ausgegebene `client_secret` und starte VereinOS danach neu, siehe [Neu starten](/hilfe/konfiguration#neustart).
+Auf der Karte eines Moduls steht **Starten**, wenn es angehalten, gestört oder unbekannt ist, sonst **Anhalten**, dazu **Sichern**. Vor dem ersten Auftrag bestätigst du mit deinem Passkey. Fortschritt und Ergebnis zeigt die Seite oben, wie beim Installieren; du kannst sie währenddessen verlassen. **Anhalten** fragt vorher nach: Mitglieder erreichen das Modul danach nicht mehr, bis du es wieder startest. **Sichern** legt ein verschlüsseltes Backup des Moduls an, im Backup-Ordner des Servers und mit dessen Aufbewahrung (siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern)). Ein Modul mit SQLite-Datenbank hält der Supervisor dafür kurz an, je nach Datenmenge bis etwa eine Minute; darum fragt die Seite vorher. Ein Modul mit PostgreSQL läuft weiter. Ein Modul ohne eigene Daten hat keinen Knopf **Sichern**. **Alle Module sichern** sichert jedes Modul mit eigenen Daten nacheinander. Angehaltene Module mit PostgreSQL überspringt der Supervisor; ihre letzten Backups bleiben.
+
+Es läuft immer nur ein Auftrag. Solange einer läuft, sind alle Knöpfe gesperrt, und die Karte sagt, warum. Ist ein Update eines Moduls nicht abgeschlossen oder wartet es auf die Wiederherstellung seines Backups, gehen Starten und Sichern nicht; Anhalten geht weiter. Das Update beendet die Person, die den Server betreut, im Terminal des Servers; welcher Befehl dafür nötig ist, nennt `vos-supervisor start <id>`. Heißt es nach dem Sichern, der Schlüssel fehle, siehe [Schlüssel anlegen](/hilfe/backup#schluessel).
 
 ## Modul entfernen {#entfernen}
 
-Im Menü der Karte (⋮) wählst du **Entfernen**. Mit **Daten behalten** findet das Modul seine Daten wieder, wenn du es später neu installierst. **Daten unwiderruflich löschen** entfernt auch alle Daten des Moduls, darunter Angaben über Mitglieder; dafür tippst du die Modul-ID ein. Sichere die Daten vorher mit `sudo systemctl start vos-supervisor-backup`, siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern). Anmeldung und Adresse des Moduls löscht VereinOS dabei selbst; installierst du es später neu, bekommt es eine neue Adresse. Jeder Vorgang steht im Prüfprotokoll.
+Im Menü der Karte (⋮) wählst du **Entfernen**. Mit **Daten behalten** findet das Modul seine Daten wieder, wenn du es später neu installierst. **Daten unwiderruflich löschen** entfernt auch alle Daten des Moduls, darunter Angaben über Mitglieder; dafür tippst du die Modul-ID ein. Sichere die Daten vorher mit **Sichern** auf der Karte, siehe [Starten, anhalten und sichern](/hilfe/module#starten-anhalten). Anmeldung und Adresse des Moduls löscht VereinOS dabei selbst; installierst du es später neu, bekommt es eine neue Adresse. Jeder Vorgang steht im Prüfprotokoll.

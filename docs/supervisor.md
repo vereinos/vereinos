@@ -159,7 +159,8 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
   "id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0",
   "digest": "sha256:…", "installed_at": "2026-10-23T10:00:00Z", "database": "postgres",
   "state": "running", "health": "", "db_state": "running", "db_health": "healthy",
-  "resources": {"memory_limit_mb": 640, "cpu_limit": 1.5, "memory_used_bytes": 125829120, "cpu_percent": 3.25}
+  "resources": {"memory_limit_mb": 640, "cpu_limit": 1.5, "memory_used_bytes": 125829120, "cpu_percent": 3.25},
+  "update": ""
 }]}
 ```
 
@@ -171,6 +172,7 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 | `db_state`, `db_health` | dasselbe für den Dienst `db`, sonst `""` |
 | `memory_limit_mb`, `cpu_limit` | gespeicherte `compose.json`: `mem_limit` (in MiB) und `cpus` von Modul und `db` addiert (ohne `vos_relay`) |
 | `memory_used_bytes`, `cpu_percent` | `docker stats`, Modul und `db` addiert (ohne `vos_relay`); `cpu_percent` bezogen auf einen Kern wie bei Docker. Ein angehaltener Container zählt `0`. `null`, wenn ein Wert fehlt oder Docker nicht antwortet |
+| `update` | `update.json` (siehe [Update](#update)): `""` ohne Markierung, `restore_pending` nach einem Rückweg, der auf die Wiederherstellung des Backups wartet, sonst `updating` (unterbrochenes Update). Eine unlesbare oder beschädigte Markierung zählt als `updating`, wie bei `list`. Nur die Phase, keine Versionen, Digests oder Backup-Pfade |
 
 Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei gibt `serve` nie heraus.
 
@@ -182,12 +184,12 @@ Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei g
 {"supervisor": "ok", "modules": [{
   "id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0", "managed": true,
   "installed_at": "2026-10-23T10:00:00Z", "state": "running", "sign_in": true,
-  "url": "https://imkerei-k7m2qx9a.verein.example/", "disturbed": false,
+  "url": "https://imkerei-k7m2qx9a.verein.example/", "disturbed": false, "update": "",
   "resources": {"memory_limit_mb": 640, "cpu_limit": 1.5, "memory_used_bytes": 125829120, "cpu_percent": 3.25}
 }]}
 ```
 
-`supervisor` ist `ok`, `off` (kein `supervisor_socket`) oder `unavailable`. Der Kern ergänzt je Modul `sign_in` (es gibt einen OIDC-Client), `url` (nur, wenn der Ingress das Modul gerade bedient) und `disturbed` (Circuit-Breaker des Ingress offen oder halb offen). Module, die nur im Kern als OIDC-Client eingetragen sind, erscheinen mit `managed: false`, Zustand `unknown` und `resources: null`. Den Zustand fasst der Kern so zusammen:
+`supervisor` ist `ok`, `off` (kein `supervisor_socket`) oder `unavailable`. Der Kern ergänzt je Modul `sign_in` (es gibt einen OIDC-Client), `url` (nur, wenn der Ingress das Modul gerade bedient) und `disturbed` (Circuit-Breaker des Ingress offen oder halb offen). `update` reicht er vom Supervisor durch (`""`, `updating`, `restore_pending`); einen anderen Wert zeigt er als `updating`, für nicht verwaltete Module ist es `""`. Die Oberfläche sperrt damit Starten und Sichern. Module, die nur im Kern als OIDC-Client eingetragen sind, erscheinen mit `managed: false`, Zustand `unknown` und `resources: null`. Den Zustand fasst der Kern so zusammen:
 
 | `state` | Container |
 | --- | --- |
@@ -274,7 +276,7 @@ Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop` bzw. 
   "code": "pull_failed", "started_at": "2026-10-26T09:00:00Z", "finished_at": "2026-10-26T09:01:12Z"}]}
 ```
 
-`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `updating`, `interrupted`, `failed`, sonst `""`. Ein Backup aller Module hat `"all": true` und `"module": ""`. `updating` heißt: Ein Update des Moduls ist unterbrochen oder wartet auf die Wiederherstellung seines Backups (siehe [Update](#update)); `start` und `backup` lehnen es dann ab. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
+`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `updating`, `no_recipients`, `interrupted`, `failed`, sonst `""`. Ein Backup aller Module hat `"all": true` und `"module": ""`. `updating` heißt: Ein Update des Moduls ist unterbrochen oder wartet auf die Wiederherstellung seines Backups (siehe [Update](#update)); `start` und `backup` lehnen es dann ab. `no_recipients` heißt: Für ein Backup fehlt die Empfängerdatei, oder sie enthält keinen Schlüssel (`backup.ErrNoRecipients`); `backup create` auf der Kommandozeile endet dann weiter mit Exit-Code 2 und dem Hinweis auf `vos-core backup keygen`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
 
 `image_not_found` heißt: Die Registry kennt das Image des Moduls in dieser Version nicht. Der Supervisor erkennt das am Fehlertext des Pulls (ohne Rücksicht auf Groß- und Kleinschreibung: `manifest unknown`, `name unknown`, `not found: manifest`, `pull access denied`, `repository does not exist`, nach den OCI-Fehlercodes `MANIFEST_UNKNOWN`, `NAME_UNKNOWN` und `DENIED`). Das gilt nur für den Pull des Modul-Images; jeder andere Fehler dort, `ImageInspect` danach, `--no-pull` und der Pull von PostgreSQL bleiben `pull_failed`. Die Oberfläche sagt dann nicht, dass die Internetverbindung schuld sei, sondern dass es die Version (noch) nicht gibt.
 
@@ -298,7 +300,7 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 | `POST /api/v1/modules/{id}/stop` | Auftrag `stop`, leerer Body (21e) |
 | `POST /api/v1/modules/backups` | Auftrag `backup`, Body `{"module": "<id>"}` oder `{"all": true}` (21e) |
 
-`start`, `stop` und `backup` verhalten sich je nach Weg verschieden. Aus dem Browser gilt dasselbe wie bei `install` und `remove`: ohne frische Bestätigung `403 reauth_required`, sonst startet der Auftrag sofort. Die Knöpfe dafür in der Modulübersicht kommen später. Über `core.sock` eines Web-Terminals startet nie ein Auftrag: Der Kern legt eine Bestätigung an, die der Browser neben dem Terminal zeigt (siehe [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell)).
+`start`, `stop` und `backup` verhalten sich je nach Weg verschieden. Aus dem Browser gilt dasselbe wie bei `install` und `remove`: ohne frische Bestätigung `403 reauth_required`, sonst startet der Auftrag sofort. Die Modulübersicht zeigt dafür je verwaltetem Modul **Starten** oder **Anhalten** und **Sichern** sowie **Alle Module sichern** (siehe [Hilfe](hilfe/de/module.md#starten-anhalten)). Über `core.sock` eines Web-Terminals startet nie ein Auftrag: Der Kern legt eine Bestätigung an, die der Browser neben dem Terminal zeigt (siehe [Supervisor-Befehle in der Shell](#supervisor-befehle-in-der-shell)).
 
 **Backups:** `GET /api/v1/modules/backups[?module=<id>]` listet die Modul-Backups des Supervisors, mit denselben Rechten wie `GET /api/v1/modules` (`core.system.read` oder `core.modules.manage`, ohne frische Bestätigung). Antwort wie bei `GET /v1/backups`. Den Filter auf ein Modul setzt der Kern; eine ungültige ID ergibt `400 invalid_request`. Die Antwort des Supervisors prüft der Kern: Jeder Dateiname muss nach `backup.ParseFileName` ein Backup genau des genannten Moduls sein, die Größe ist mindestens 0, es gibt höchstens 200 Einträge. Sonst verwirft er die ganze Antwort (`503 supervisor_unavailable`). Andere Felder, etwa ein Pfad, gibt er nie weiter. Ohne `supervisor_socket` kommt `503 supervisor_off`. Weil der Endpunkt nur liest, schreibt er keinen Eintrag ins Prüfprotokoll, wie `GET /api/v1/modules`. Personenbezogene Daten kommen nicht vor: Die Dateinamen enthalten nur Modul-ID und Zeit.
 

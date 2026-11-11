@@ -1655,6 +1655,7 @@
       "start_timeout": "The module did not start in time.",
       "not_installed": "The module is not installed.",
       "updating": "An update of the module is unfinished. The person who runs the server must finish it first.",
+      "no_recipients": "The key for backups is missing. The person who runs the server creates it once with “sudo vos-core backup keygen”.",
       "interrupted": "The supervisor was stopped before it was done. Try again; it continues where it stopped.",
       "failed": "An error occurred on the server. The log of the supervisor has the details."
     },
@@ -1666,6 +1667,35 @@
       "confirm_mismatch": "The module ID does not match.",
       "forbidden": "You lack the permission for this.",
       "generic": "That did not work. Try again."
+    },
+    "actions": {
+      "label": "Actions for {{name}}",
+      "start": "Start",
+      "stop": "Stop",
+      "backup": "Back up",
+      "backupAll": "Back up all modules",
+      "help": "More on starting, stopping and backing up",
+      "keyHelp": "How the key is created"
+    },
+    "stopDialog": {
+      "title": "Stop {{name}}?",
+      "text": "Members cannot reach {{name}} afterwards until you start it again.",
+      "confirm": "Stop"
+    },
+    "backupDialog": {
+      "title": "Back up {{name}}?",
+      "text": "Members cannot reach {{name}} for a short time during the backup, up to about a minute depending on the amount of data.",
+      "confirm": "Back up"
+    },
+    "backupAllDialog": {
+      "title": "Back up all modules?",
+      "text": "Modules with an SQLite database cannot be reached for a short time during their backup, up to about a minute depending on the amount of data. Stopped modules with a PostgreSQL database are skipped; their last backups stay.",
+      "confirm": "Back up all"
+    },
+    "locked": {
+      "job": "The supervisor is working on a task right now.",
+      "updating": "An update is unfinished. Start and back up work again once the person who runs the server has finished it.",
+      "restorePending": "The module waits for its backup from before the update to be restored. Until then, start and back up do not work."
     },
     "permissions": {
       "core_members_read": "Read members",

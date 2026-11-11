@@ -2,6 +2,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll } from '@/test/render';
 import { type } from '@/test/members';
+import { stubWebAuthn } from '@/test/webauthn';
 import { JOB_CODES, removeModule, toCatalog, toJob, toJobs } from '@/lib/modules';
 
 const PATH = '/verwaltung/module';
@@ -470,6 +471,313 @@ describe('removing a module', () => {
   });
 });
 
+describe('starting, stopping and backing up', () => {
+  // imkerei runs (SQLite), kasse is stopped (PostgreSQL), leer has no data of its own.
+  const KASSE_STOPPED = { ...KASSE_READY, state: 'stopped', resources: { ...KASSE_READY.resources, memory_used_bytes: 0, cpu_percent: 0 } };
+  const LEER = { ...IMKEREI, id: 'leer', name: { de: 'Leer', en: 'Empty' }, url: undefined };
+  const TERMINE = { id: 'termine', name: {}, version: '', managed: false, installed_at: null, state: 'unknown', sign_in: true, disturbed: false, resources: null };
+  const ACTIONS_CATALOG = {
+    modules: [
+      { ...CATALOG_BODY.modules[0], installed: true },
+      CATALOG_BODY.modules[1],
+      { ...CATALOG_BODY.modules[1], id: 'leer', name: { de: 'Leer', en: 'Empty' }, database: '' },
+    ],
+  };
+  const MODULES = [IMKEREI, KASSE_STOPPED, LEER, TERMINE];
+  const action = (id: string, name: string) => card(id)?.querySelector<HTMLButtonElement>(`[data-action="${name}"]`) ?? null;
+  const posts = (mock: ReturnType<typeof setup>) => calls(mock).filter((c) => c.startsWith('POST /api/v1/modules'));
+  const ok = (over: Record<string, unknown>) => () => jsonResponse({ job: job(over) }, 202);
+
+  function routes(over: Record<string, Answer[]> = {}, modules: unknown[] = MODULES) {
+    return {
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(ACTIONS_CATALOG)],
+      ...over,
+    };
+  }
+
+  it('offers the action the state allows, and only with the right and a connected supervisor', async () => {
+    setup(routes());
+    await open();
+    expect(action('imkerei', 'stop')?.textContent).toBe('Anhalten');
+    expect(action('imkerei', 'backup')?.textContent).toBe('Sichern');
+    expect(action('imkerei', 'start')).toBeNull();
+    expect(action('kasse', 'start')?.textContent).toBe('Starten');
+    expect(action('kasse', 'stop')).toBeNull();
+    expect(action('kasse', 'backup')).not.toBeNull();
+    // No data of its own: nothing to back up.
+    expect(action('leer', 'stop')).not.toBeNull();
+    expect(action('leer', 'backup')).toBeNull();
+    // Not run by the supervisor: no buttons.
+    expect(card('termine')?.querySelector('[data-actions]')).toBeNull();
+    expect(card('imkerei')?.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Aktionen für Imkerei');
+    expect(main().querySelector('[data-backup-all]')?.textContent).toBe('Alle Module sichern');
+    expect(main().querySelector('[data-backup-all]')?.hasAttribute('aria-disabled')).toBe(false);
+
+    unmountAll();
+    setup(routes(), rightsOnly('core.system.read'));
+    await open();
+    expect(main().querySelector('[data-actions]')).toBeNull();
+    expect(main().querySelector('[data-backup-all]')).toBeNull();
+
+    unmountAll();
+    setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'off', modules: MODULES })] });
+    await open();
+    expect(main().querySelector('[data-actions]')).toBeNull();
+    expect(main().querySelector('[data-backup-all]')).toBeNull();
+
+    unmountAll();
+    // Only modules the supervisor does not run: no "Back up all modules".
+    setup(routes({}, [TERMINE]));
+    await open();
+    expect(main().querySelector('[data-add]')).not.toBeNull();
+    expect(main().querySelector('[data-backup-all]')).toBeNull();
+  });
+
+  it('keeps "Back up" without the catalog and then asks nothing', async () => {
+    const mock = setup(routes({ [CATALOG]: [() => jsonResponse({ error: 'supervisor_unavailable' }, 503)], 'POST /api/v1/modules/backups': [ok({ action: 'backup', module: 'imkerei' })] }));
+    await open();
+    expect(action('leer', 'backup')).not.toBeNull();
+    await click(action('imkerei', 'backup'));
+    await flush();
+    expect(openDialog()).toBeUndefined();
+    expect(posts(mock)).toEqual(['POST /api/v1/modules/backups']);
+  });
+
+  it('asks before stopping, stops and shows progress and outcome', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const stopJob = { action: 'stop', module: 'imkerei' };
+    const mock = setup(
+      routes({
+        [OVERVIEW]: [
+          () => jsonResponse({ supervisor: 'ok', modules: MODULES }),
+          () => jsonResponse({ supervisor: 'ok', modules: [{ ...IMKEREI, state: 'stopped' }, KASSE_STOPPED, LEER, TERMINE] }),
+        ],
+        [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [done(stopJob)] })],
+        'POST /api/v1/modules/imkerei/stop': [ok(stopJob)],
+      }),
+    );
+    await open();
+    const stop = action('imkerei', 'stop')!;
+    stop.focus();
+    await click(stop);
+    await flush();
+    let dialog = openDialog()!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Imkerei anhalten?');
+    expect(dialog.textContent).toContain('Imkerei ist danach für Mitglieder nicht erreichbar, bis du es wieder startest.');
+    expect(dialog.querySelector('a[href="/hilfe/module#starten-anhalten"]')).not.toBeNull();
+    await click(button(dialog, 'Abbrechen')!);
+    await flush();
+    expect(openDialog()).toBeUndefined();
+    expect(posts(mock)).toEqual([]);
+    expect(document.activeElement).toBe(stop);
+
+    await click(stop);
+    await flush();
+    dialog = openDialog()!;
+    await click(dialog.querySelector('[data-action-submit]'));
+    await flush();
+    expect(posts(mock)).toEqual(['POST /api/v1/modules/imkerei/stop']);
+    expect(openDialog()).toBeUndefined();
+    const progress = main().querySelector<HTMLElement>('[data-job="running"]')!;
+    expect(progress.textContent).toContain('Imkerei wird angehalten …');
+    expect(document.activeElement).toBe(progress);
+    await tick();
+    expect(main().querySelector('[data-outcome="succeeded"]')?.textContent).toContain('Imkerei ist angehalten.');
+    expect(calls(mock).filter((c) => c === OVERVIEW)).toHaveLength(2);
+    expect(action('imkerei', 'start')).not.toBeNull();
+  });
+
+  it('starts and backs up a PostgreSQL module at once, asks for SQLite and for all modules', async () => {
+    let backupBodies: unknown[] = [];
+    const mock = setup(
+      routes({
+        'POST /api/v1/modules/kasse/start': [ok({ action: 'start', module: 'kasse' })],
+        'POST /api/v1/modules/backups': [
+          (init) => {
+            const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            backupBodies.push(body);
+            return body.all ? jsonResponse({ job: job({ action: 'backup', module: '', all: true }) }, 202) : ok({ action: 'backup', module: String(body.module) })();
+          },
+        ],
+      }),
+    );
+    await open();
+    await click(action('kasse', 'start'));
+    await flush();
+    expect(openDialog()).toBeUndefined();
+    expect(posts(mock)).toEqual(['POST /api/v1/modules/kasse/start']);
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Vereinskasse wird gestartet …');
+
+    unmountAll();
+    backupBodies = [];
+    setup(routes({ 'POST /api/v1/modules/backups': [(init) => (backupBodies.push(JSON.parse(String(init?.body))), ok({ action: 'backup', module: 'kasse' })())] }));
+    await open();
+    await click(action('kasse', 'backup'));
+    await flush();
+    expect(openDialog()).toBeUndefined();
+    expect(backupBodies).toEqual([{ module: 'kasse' }]);
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Vereinskasse wird gesichert …');
+
+    unmountAll();
+    backupBodies = [];
+    setup(routes({ 'POST /api/v1/modules/backups': [(init) => (backupBodies.push(JSON.parse(String(init?.body))), ok({ action: 'backup', module: 'imkerei' })())] }));
+    await open();
+    await click(action('imkerei', 'backup'));
+    await flush();
+    const dialog = openDialog()!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Imkerei sichern?');
+    expect(dialog.textContent).toContain('während der Sicherung kurz nicht erreichbar');
+    expect(backupBodies).toEqual([]);
+    await click(dialog.querySelector('[data-action-submit]'));
+    await flush();
+    expect(backupBodies).toEqual([{ module: 'imkerei' }]);
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Imkerei wird gesichert …');
+
+    unmountAll();
+    backupBodies = [];
+    setup(
+      routes({
+        'POST /api/v1/modules/backups': [
+          (init) => (backupBodies.push(JSON.parse(String(init?.body))), jsonResponse({ job: job({ action: 'backup', module: '', all: true }) }, 202)),
+        ],
+      }),
+    );
+    await open();
+    await click(main().querySelector('[data-backup-all]'));
+    await flush();
+    const all = openDialog()!;
+    expect(all.querySelector('h2')?.textContent).toBe('Alle Module sichern?');
+    expect(all.textContent).toContain('PostgreSQL');
+    await click(all.querySelector('[data-action-submit]'));
+    await flush();
+    expect(backupBodies).toEqual([{ all: true }]);
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Alle Module werden gesichert …');
+  });
+
+  it('asks for a confirmation when the core wants a fresh one and then repeats the call once', async () => {
+    stubWebAuthn();
+    let n = 0;
+    const mock = setup(
+      routes({
+        'POST /api/v1/modules/kasse/start': [
+          () => (n++ === 0 ? jsonResponse({ error: 'reauth_required' }, 403) : jsonResponse({ job: job({ action: 'start', module: 'kasse' }) }, 202)),
+        ],
+        'POST /api/v1/auth/reauth/begin': [() => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } })],
+        'POST /api/v1/auth/reauth/finish': [() => jsonResponse({})],
+      }),
+    );
+    await open();
+    await click(action('kasse', 'start'));
+    await flush();
+    const reauth = openDialog()!;
+    expect(reauth.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    await click(button(reauth, 'Mit Passkey bestätigen')!);
+    await flush();
+    await flush();
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/start')).toHaveLength(2);
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Vereinskasse wird gestartet …');
+  });
+
+  it('locks start and back up amid an update, with the reason, but lets the module be stopped', async () => {
+    const mock = setup(
+      routes(
+        { 'POST /api/v1/modules/imkerei/stop': [ok({ action: 'stop', module: 'imkerei' })] },
+        [{ ...IMKEREI, update: 'restore_pending' }, { ...KASSE_STOPPED, update: 'updating' }],
+      ),
+    );
+    await open();
+    const reason = card('imkerei')!.querySelector('[data-locked="restorePending"] p')!;
+    expect(reason.textContent).toContain('wartet auf die Wiederherstellung seines Backups');
+    expect(card('imkerei')!.querySelector('[data-locked] a[href="/hilfe/module#starten-anhalten"]')).not.toBeNull();
+    const backup = action('imkerei', 'backup')!;
+    expect(backup.getAttribute('aria-disabled')).toBe('true');
+    expect(backup.hasAttribute('disabled')).toBe(false);
+    expect(backup.getAttribute('aria-describedby')?.split(' ')).toContain(reason.id);
+    const start = action('kasse', 'start')!;
+    expect(start.getAttribute('aria-disabled')).toBe('true');
+    expect(card('kasse')!.querySelector('[data-locked="updating"]')?.textContent).toContain('Ein Update ist nicht abgeschlossen');
+    await click(backup);
+    await click(start);
+    await flush();
+    expect(openDialog()).toBeUndefined();
+    expect(posts(mock)).toEqual([]);
+
+    const stop = action('imkerei', 'stop')!;
+    expect(stop.hasAttribute('aria-disabled')).toBe(false);
+    expect(stop.hasAttribute('aria-describedby')).toBe(false);
+    await click(stop);
+    await flush();
+    await click(openDialog()!.querySelector('[data-action-submit]'));
+    await flush();
+    expect(posts(mock)).toEqual(['POST /api/v1/modules/imkerei/stop']);
+
+    // While a job runs, every button is locked with the job as reason.
+    for (const b of [action('imkerei', 'stop')!, action('imkerei', 'backup')!, action('kasse', 'start')!]) {
+      expect(b.getAttribute('aria-disabled')).toBe('true');
+      const ids = b.getAttribute('aria-describedby')?.split(' ') ?? [];
+      expect(ids.map((id) => document.getElementById(id)?.textContent)).toContain('Der Supervisor arbeitet gerade an einem Auftrag.');
+    }
+    const all = main().querySelector<HTMLElement>('[data-backup-all]')!;
+    expect(all.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(all.getAttribute('aria-describedby')!)?.textContent).toBe('Der Supervisor arbeitet gerade an einem Auftrag.');
+    await click(all);
+    await click(action('imkerei', 'stop'));
+    await flush();
+    expect(openDialog()).toBeUndefined();
+    expect(posts(mock)).toHaveLength(1);
+  });
+
+  it('says a busy supervisor below the buttons and keeps the list', async () => {
+    setup(routes({ 'POST /api/v1/modules/kasse/start': [() => jsonResponse({ error: 'busy' }, 409)] }));
+    await open();
+    await click(action('kasse', 'start'));
+    await flush();
+    const error = card('kasse')!.querySelector('[data-actions] [data-action-error]')!;
+    expect(error.textContent).toBe('Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.');
+    expect(error.getAttribute('aria-live')).toBe('assertive');
+    expect(main().querySelector('[data-job]')).toBeNull();
+    expect(card('imkerei')).not.toBeNull();
+    expect(action('kasse', 'start')?.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('shows a busy supervisor in the question and keeps it open', async () => {
+    setup(routes({ 'POST /api/v1/modules/imkerei/stop': [() => jsonResponse({ error: 'busy' }, 409)] }));
+    await open();
+    await click(action('imkerei', 'stop'));
+    await flush();
+    await click(openDialog()!.querySelector('[data-action-submit]'));
+    await flush();
+    expect(openDialog()?.querySelector('[data-action-error]')?.textContent).toBe(
+      'Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.',
+    );
+  });
+
+  it('explains a backup without key and links to the help', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const backupJob = { action: 'backup', module: 'kasse' };
+    setup(
+      routes({
+        [JOBS]: [
+          () => jsonResponse({ jobs: [] }),
+          () => jsonResponse({ jobs: [job({ ...backupJob, state: 'failed', code: 'no_recipients', finished_at: '2026-10-26T09:01:00Z' })] }),
+        ],
+        'POST /api/v1/modules/backups': [ok(backupJob)],
+      }),
+    );
+    await open();
+    await click(action('kasse', 'backup'));
+    await flush();
+    await tick();
+    const outcome = main().querySelector('[data-outcome="failed"]')!;
+    expect(norm(outcome.textContent)).toContain(
+      'Vereinskasse ließ sich nicht sichern. Für Backups fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig mit „sudo vos-core backup keygen“ an.',
+    );
+    expect(outcome.querySelector('a[href="/hilfe/backup#schluessel"]')?.textContent).toContain('So wird der Schlüssel angelegt');
+  });
+});
+
 describe('removeModule', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -560,6 +868,40 @@ describe.each(['de', 'en'] as const)('module management translations in %s', (la
     await flush();
     await tick();
     expect(app.container.querySelector('[data-outcome]')).not.toBeNull();
+    expect(missing).toEqual([]);
+  });
+
+  it('renders the module actions, their questions and locks without missing keys', async () => {
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [{ ...IMKEREI, update: 'restore_pending' }, { ...KASSE_NEW, state: 'stopped', update: 'updating' }] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
+    });
+    const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
+    await flush();
+    expect(app.container.querySelectorAll('[data-locked]')).toHaveLength(2);
+    await click(app.container.querySelector('[data-action="stop"]'));
+    await flush();
+    expect(openDialog()?.querySelector('[data-question="stop"]')).not.toBeNull();
+    await click(button(openDialog()!, language === 'de' ? 'Abbrechen' : 'Cancel')!);
+    await click(app.container.querySelector('[data-backup-all]'));
+    await flush();
+    expect(openDialog()?.querySelector('[data-question="backupAll"]')).not.toBeNull();
+    await click(button(openDialog()!, language === 'de' ? 'Abbrechen' : 'Cancel')!);
+    expect(missing).toEqual([]);
+  });
+
+  it('renders the question before backing up an SQLite module without missing keys', async () => {
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
+    });
+    const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
+    await flush();
+    await click(app.container.querySelector('[data-action="backup"]'));
+    await flush();
+    expect(openDialog()?.querySelector('[data-question="backup"]')).not.toBeNull();
     expect(missing).toEqual([]);
   });
 

@@ -24,7 +24,8 @@ const maxKeyFile = 1 << 20
 // post-quantum (age1pq1…) and X25519 (age1…) keys are accepted, but not
 // mixed: age refuses to encrypt to both. A missing or empty file, a file
 // others may change, a file of another user than root or this one and an
-// invalid line give an error wrapping ErrUsage.
+// invalid line give an error wrapping ErrUsage; a missing file and one
+// without a key line also wrap ErrNoRecipients.
 func ReadRecipients(path string) ([]age.Recipient, error) {
 	return readRecipients(path, os.Geteuid())
 }
@@ -33,7 +34,7 @@ func readRecipients(path string, euid int) ([]age.Recipient, error) {
 	hint := fmt.Sprintf("create it with: sudo vos-core backup keygen --recipients %s (see docs/backup.md)", path)
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, usagef("there is no recipients file %s; %s", path, hint)
+		return nil, noRecipientsf("there is no recipients file %s; %s", path, hint)
 	}
 	if err != nil {
 		return nil, usagef("recipients file: %v", err)
@@ -52,7 +53,7 @@ func readRecipients(path string, euid int) ([]age.Recipient, error) {
 		return nil, usagef("recipients file: %v", err)
 	}
 	if !hasKeyLine(data) {
-		return nil, usagef("the recipients file %s holds no key; %s", path, hint)
+		return nil, noRecipientsf("the recipients file %s holds no key; %s", path, hint)
 	}
 	rs, err := age.ParseRecipients(bytes.NewReader(data))
 	if err != nil {
