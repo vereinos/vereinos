@@ -50,6 +50,13 @@ const usage = `vos – VereinOS administration
   vos stand diff <a.json> <b.json>  compare two stand files offline; exit 0
                                     same, 1 different, 2 wrong usage or an
                                     invalid file
+  vos stand plan <target.json> <current.json>
+                                    plan the transport from test (target) to
+                                    production (current) offline: backup,
+                                    updates, installs, verification, with
+                                    the commands; exit 0 nothing to do, 1 a
+                                    plan, 2 wrong usage or an invalid file,
+                                    3 blocked (no plan)
 
   vos export members|roles|role-assignments|calendar|<module>.<kind>
         [--format xlsx|csv|json|vcard|ics] [--columns a,b] [--out <file>]
@@ -75,9 +82,9 @@ const usage = `vos – VereinOS administration
                                     suggestion, field= removes it; --dry-run
                                     stops after the preview
 
-Every command except version, module and stand diff takes --url (or
-VOS_URL), default http://127.0.0.1:8300. http:// works only for loopback
-addresses. The session is saved in the user's config directory
+Every command except version, module, stand diff and stand plan takes
+--url (or VOS_URL), default http://127.0.0.1:8300. http:// works only for
+loopback addresses. The session is saved in the user's config directory
 (vereinos/session.json) and lasts at most 12 hours. Changes to roles, erasing
 a member, exports and imports need a confirmation from the last 10 minutes;
 vos asks for a code of the authenticator app when the core wants one.
@@ -87,7 +94,7 @@ the modules and their backups; start, stop and backup create ask for a
 confirmation in the browser next to the terminal (vos-supervisor help).
 
 Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage;
-vos stand diff as above.
+vos stand diff and vos stand plan as above.
 `
 
 func main() {
@@ -184,11 +191,14 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 // network, 2 wrong usage.
 func exitCode(err error, prog, usage string, stderr io.Writer) int {
 	var ue *usageError
+	var es exitStatus
 	switch {
 	case err == nil:
 		return 0
 	case errors.Is(err, errDifferent):
 		return 1
+	case errors.As(err, &es):
+		return int(es)
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(stderr, usage)
 		return 0

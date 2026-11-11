@@ -53,7 +53,7 @@ Neue Konfigurationsschlüssel muss der Kern bewusst aufnehmen oder weglassen: Di
 
 (Gekürzt: `config` enthält alle Schlüssel der Positivliste.)
 
-Die Datei ist deterministisch: Module und Rollen nach `id` sortiert, Rechte sortiert, Schlüssel der Konfiguration sortiert, zwei Leerzeichen Einrückung, Zeilenumbruch am Ende. Sie enthält keinen Zeitstempel und keinen Rechnernamen; gleicher Zustand ergibt dieselben Bytes. Beim Lesen (`vos stand diff`) lehnt `vos` Dateien ab, die ein anderes `format` haben, unbekannte Felder enthalten, größer als 1 MiB sind, eine ID doppelt oder ungültig enthalten oder nach dem JSON-Objekt weitergehen (Exit-Code 2); die Meldung nennt den ungültigen Schlüssel oder die ungültige ID.
+Die Datei ist deterministisch: Module und Rollen nach `id` sortiert, Rechte sortiert, Schlüssel der Konfiguration sortiert, zwei Leerzeichen Einrückung, Zeilenumbruch am Ende. Sie enthält keinen Zeitstempel und keinen Rechnernamen; gleicher Zustand ergibt dieselben Bytes. Beim Lesen (`vos stand diff`, `vos stand plan`) lehnt `vos` Dateien ab, die ein anderes `format` haben, unbekannte Felder enthalten, größer als 1 MiB sind, eine ID doppelt oder ungültig enthalten oder nach dem JSON-Objekt weitergehen (Exit-Code 2); die Meldung nennt den ungültigen Schlüssel oder die ungültige ID.
 
 Steuer- und Formatzeichen ab U+007F (Unicode-Kategorien Cc und Cf, etwa C1-Steuerzeichen wie U+009B, `DEL` und Bidi-Zeichen wie U+202E) stehen in der Datei und in der Ausgabe von `vos stand diff` immer als `\uXXXX`. `encoding/json` maskiert nur U+0000 bis U+001F; ohne diesen Schritt könnte ein Rollenname aus einer fremden Datei im Terminal Zeilen ausblenden oder umdrehen und so eine Rechteerweiterung verbergen.
 
@@ -105,9 +105,65 @@ Pfade sind `core.version`, `core.schema`, `config.<schlüssel>`, `modules.<id>` 
 
 Exit-Code wie bei `diff`: `0` gleich (Ausgabe „no differences“), `1` verschieden, `2` falscher Aufruf oder ungültige Datei.
 
+## Transport planen
+
+**Transport** heißt: Die Produktion kommt auf die Programm-Versionen der Test-Installation, also auf dieselbe Version des Kern-Pakets und dieselben Modul-Versionen. Modul-Versionen kommen nur aus dem [Katalog](supervisor.md#katalog) des installierten Pakets, festgelegt auf Digests; gleiche Paketversion heißt gleicher Katalog. Konfiguration und Rollen transportiert `vos` noch nicht, sie erscheinen nur als Hinweis (Instanz-Werte wie `public_url` müssen sich ohnehin unterscheiden).
+
+`vos stand plan` macht aus dem Stand der Test-Installation (Ziel) und dem der Produktion (Ist) einen Plan. Es arbeitet offline wie `vos stand diff`, ohne Anmeldung und ohne `--url`, liest dieselben Dateien mit derselben Prüfung und ändert nichts. Es ist ein Trockenlauf; Ausführen mit Freigabe folgt später.
+
+```sh
+vos stand plan test.json prod.json
+```
+
+```text
+test.json -> prod.json
+1. backup: back up the core and all modules
+   sudo -u vereinos vos-core backup create
+   sudo -u vereinos-supervisor vos-supervisor backup create --all
+2. core_update: core 2026.10.3 -> 2026.11.1; the package brings the module catalog. Download vereinos_2026.11.1_ARCH.deb (ARCH: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:
+   sudo apt-get install ./vereinos_2026.11.1_ARCH.deb
+3. module_update: imkerei 2026.10.0 -> 2026.11.0
+   sudo -u vereinos-supervisor vos-supervisor update imkerei
+4. module_install: chat 2026.11.0
+   sudo -u vereinos-supervisor vos-supervisor install --catalog-id chat
+5. verify: 1) save the stand of production to a new file with vos stand show --out; 2) run vos stand plan again with that file as the current stand: it must report "nothing to transport"; 3) this list must show every module running:
+   sudo -u vereinos-supervisor vos-supervisor list
+note: config.log_level: differs; configuration is not transported yet
+note: modules.kasse: only in the current stand; a transport never removes modules
+note: roles.kasse.rights: differs; roles are not transported yet
+```
+
+Die Schritte stehen immer in dieser Reihenfolge, unter jedem die Befehle aus [Backup](backup.md) und [Supervisor](supervisor.md):
+
+| Schritt | Wann | Rückweg |
+| --- | --- | --- |
+| `backup` | immer, sobald es einen weiteren Schritt gibt: Kern und alle Module mit eigener Datenbank | – |
+| `core_update` | Kern-Version im Ziel neuer; vor den Modulen, denn erst das Paket bringt den Katalog mit den neuen Modul-Versionen. Ein APT-Repository gibt es noch nicht: Das signierte Paket der Ziel-Version laden und prüfen wie unter [Update](installation.md#update) (`ssh-keygen -Y verify`, `sha256sum -c`), dann `sudo apt-get install ./vereinos_<version>_ARCH.deb`. Die Architektur (`amd64` oder `arm64`) kennt der Stand nicht, darum steht im Befehl `ARCH` | Kern-Backup aus Schritt 1 ([Backup](backup.md)) und das alte Paket |
+| `module_update` | je Modul in beiden Ständen mit neuerer Version im Ziel, nach ID sortiert | `vos-supervisor update` rollt bei einem Fehler selbst zurück; mit Datenbank bleibt das Modul in „Restore ausstehend“ (`restore_pending`) bis zum Restore des Vorher-Backups ([Update](supervisor.md#update)) |
+| `module_install` | je Modul nur im Ziel, nach ID sortiert | von Hand `vos-supervisor remove <id>`; der Plan selbst gibt nie `remove` aus |
+| `verify` | zuletzt drei Handlungen: 1. Stand der Produktion in eine neue Datei holen (`vos stand show --out …`), 2. `vos stand plan` mit dieser Datei als Ist erneut aufrufen; er muss „nothing to transport“ melden, 3. `vos-supervisor list` muss alle Module als `running` zeigen. Nur der letzte Befehl steht fertig in der Ausgabe, denn den Dateinamen wählt die Administration | – |
+
+Module, die nur in der Produktion stehen, entfernt ein Transport nie; dafür gibt es nur einen Hinweis (`note:`), nie einen `remove`-Befehl. Unterschiede in `config.*` und `roles.*` erscheinen als `note:` mit dem Pfad wie bei `diff`, aber ohne Werte.
+
+**Hindernisse:** Manches lässt sich nicht als Plan transportieren. Dann gibt `vos stand plan` keine Schritte aus, sondern je Grund eine Zeile `blocked: <grund>: <kern oder modul>: …`, danach die Hinweise:
+
+| Grund | Bedeutung |
+| --- | --- |
+| `downgrade` | Kern- oder Modul-Version im Ziel ist älter als in der Produktion; eine Rückstufung macht der Transport nicht |
+| `digest_differs` | gleiche Modul-Version, aber beide Stände kennen den Digest des Images, und er ist verschieden |
+| `schema_differs` | gleiche Kern-Version, aber anderes Schema der Datenbank |
+| `not_a_release` | eine Version ist keine Kalenderversion `YYYY.M.N` (Jahr, Monat 1–12, Nummer, ohne führende Nullen), etwa ein Entwicklungsstand `dev+abc` |
+| `modules_unknown` | ein Stand hat `"modules": null`; sein Kern lief ohne Supervisor und kennt die Module nicht |
+| `invalid_id` | eine Modul- oder Rollen-ID oder ein Konfigurationsschlüssel ist ungültig; kommt aus gelesenen Dateien nicht vor, weil `vos` sie schon beim Lesen ablehnt |
+
+Exit-Codes wie bei `terraform plan -detailed-exitcode`, damit ein Skript sie auswerten kann: `0` nichts zu transportieren („nothing to transport“, auch wenn es Hinweise gibt), `1` Plan mit Schritten, `2` falscher Aufruf oder ungültige Datei, `3` Hindernisse.
+
+Die Ausgabe ist zum Kopieren gedacht. Darum stehen in Befehlen nur Modul-IDs, die das Muster für IDs erfüllen, und Versionen, die `vos` als `YYYY.M.N` gelesen hat. Eine Version mit anderen Zeichen (`2026.11.0; rm -rf /`) ist `not_a_release` und erscheint gar nicht; Rollennamen und Werte der Konfiguration erscheinen nie, nur ihre Pfade. Die Kopfzeile nennt die beiden Dateinamen so, wie sie übergeben wurden.
+
 ## Später
 
 - Benannte Instanzen: `vos stand diff test prod` direkt gegen zwei Kerne.
 - Ansicht und Download unter *Verwaltung → System*, Vergleich grafisch.
 - Weitere Einstellungen ohne Geheimnisse und Kontaktdaten (Verein, KI-Anbieter, externe Anmeldung, Adressen der Module, OIDC-Clients).
-- Der Host-Teil vom Supervisor (eigene Version, Katalog) und der Stand als Eingabe für Transport, Freigabe und Rollback sowie Updates mit signierten Images.
+- Den Plan anwenden, mit Freigabe und Prüfprotokoll; Kern-Update mit Rückweg; Transport ausgewählter Konfigurationsschlüssel und Rollen-Definitionen; Plan als JSON.
+- Der Host-Teil vom Supervisor (eigene Version, Katalog) und Updates mit signierten Images.

@@ -182,3 +182,147 @@ func TestStandUsage(t *testing.T) {
 		t.Fatalf("stand --help: %+v", r)
 	}
 }
+
+func TestStandPlanGolden(t *testing.T) {
+	cases := []struct {
+		golden string
+		args   []string
+		code   int
+	}{
+		{"stand-plan.golden", []string{"testdata/stand-test.json", "testdata/stand-prod.json"}, 1},
+		{"stand-plan-blocked.golden", []string{"testdata/stand-prod.json", "testdata/stand-test.json"}, 3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.golden, func(t *testing.T) {
+			r := runCLI(t, nil, "", append([]string{"stand", "plan"}, tc.args...)...)
+			golden := filepath.Join("testdata", tc.golden)
+			if *update {
+				if err := os.WriteFile(golden, []byte(r.stdout), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want, err := os.ReadFile(golden)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.code != tc.code || r.stderr != "" || r.stdout != string(want) {
+				t.Fatalf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
+			}
+			if strings.Contains(r.stdout, "vos-supervisor remove") {
+				t.Fatal("a plan never removes modules")
+			}
+			// There is no APT repository yet; the core comes as a checked .deb.
+			if strings.Contains(r.stdout, "apt install vereinos=") {
+				t.Fatal("a plan must not install the core from a repository")
+			}
+		})
+	}
+}
+
+func TestStandPlanExitCodes(t *testing.T) {
+	dir := t.TempDir()
+	test := filepath.Join("testdata", "stand-test.json")
+	data, err := os.ReadFile(test)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// write saves the test stand with each pair of replace applied once.
+	write := func(name string, replace ...string) string {
+		content := string(data)
+		for i := 0; i < len(replace); i += 2 {
+			if !strings.Contains(content, replace[i]) {
+				t.Fatalf("%s: %q not in the test stand", name, replace[i])
+			}
+			content = strings.Replace(content, replace[i], replace[i+1], 1)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	imkerei := `"id": "imkerei",
+      "version": "2026.11.0"`
+	config := write("config.json", `"log_level": "debug"`, `"log_level": "info"`, `"name": "Kasse"`, `"name": "Kasse‮\u001b[2J; rm -rf /"`)
+	moduleUpdate := write("module.json", imkerei, `"id": "imkerei",
+      "version": "2026.11.5"`)
+	coreDown := write("core-down.json", `"version": "2026.11.1"`, `"version": "2026.11.0"`)
+	moduleDown := write("module-down.json", imkerei, `"id": "imkerei",
+      "version": "2026.10.9"`)
+	digest := write("digest.json", imkerei, `"id": "imkerei",
+      "version": "2026.11.5"`, "sha256:2222", "sha256:4444")
+	schema := write("schema.json", `"schema": 37`, `"schema": 38`)
+	dev := write("dev.json", `"version": "2026.11.1"`, `"version": "dev+abc"`)
+	shell := write("shell.json", imkerei, `"id": "imkerei",
+      "version": "2026.11.5; curl x | sh"`)
+	null := write("null.json", `"modules": [
+    {
+      "id": "chat",
+      "version": "2026.11.0",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "imkerei",
+      "version": "2026.11.0",
+      "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ]`, `"modules": null`)
+	invalid := write("invalid.json", `"format": "vereinos-stand/1"`, `"format": "vereinos-stand/9"`)
+
+	cases := []struct {
+		name    string
+		args    []string
+		code    int
+		stdout  []string
+		without []string
+		stderr  string
+	}{
+		{"same", []string{test, test}, 0, []string{"nothing to transport\n"}, []string{"blocked:", "note:", "1. "}, ""},
+		{"config and roles only", []string{config, test}, 0,
+			[]string{"nothing to transport\n", "note: config.log_level: differs; configuration is not transported yet\n", "note: roles.kasse.name: differs; roles are not transported yet\n"},
+			[]string{"rm -rf", "‮", "\x1b", "Kasse", "debug"}, ""},
+		{"module update without core", []string{moduleUpdate, test}, 1,
+			[]string{"1. backup:", "2. module_update: imkerei 2026.11.0 -> 2026.11.5\n   sudo -u vereinos-supervisor vos-supervisor update imkerei\n", "3. verify:"},
+			[]string{"core_update", "apt-get", "vereinos_"}, ""},
+		{"core downgrade", []string{coreDown, test}, 3, []string{"blocked: downgrade: core: the target 2026.11.0 is older than the current 2026.11.1\n"}, []string{"1. ", "sudo"}, ""},
+		{"module downgrade", []string{moduleDown, test}, 3, []string{"blocked: downgrade: module imkerei: the target 2026.10.9 is older than the current 2026.11.0\n"}, []string{"1. ", "sudo"}, ""},
+		{"digest differs", []string{digest, moduleUpdate}, 3, []string{"blocked: digest_differs: module imkerei: same version 2026.11.5, other image\n"}, []string{"1. ", "sudo"}, ""},
+		{"schema differs", []string{schema, test}, 3, []string{"blocked: schema_differs: core: same version 2026.11.1, other database schema\n"}, []string{"1. ", "sudo"}, ""},
+		{"not a release", []string{dev, test}, 3, []string{"blocked: not_a_release: core: the target version is not a release YYYY.M.N\n"}, []string{"1. ", "sudo", "dev+abc"}, ""},
+		{"shell characters in a version", []string{shell, test}, 3, []string{"blocked: not_a_release: module imkerei: the target version is not a release YYYY.M.N\n"}, []string{"1. ", "sudo", "curl", "2026.11.5"}, ""},
+		{"modules unknown", []string{test, null}, 3, []string{"blocked: modules_unknown: the current stand does not know its modules (core without supervisor)\n"}, []string{"1. ", "sudo"}, ""},
+		{"one file", []string{test}, 2, nil, nil, "want 2 argument(s), got 1"},
+		{"three files", []string{test, test, test}, 2, nil, nil, "want 2 argument(s), got 3"},
+		{"missing file", []string{test, filepath.Join(dir, "none.json")}, 2, nil, nil, "stand plan: "},
+		{"invalid file", []string{invalid, test}, 2, nil, nil, "stand plan: " + invalid + ": not a vereinos-stand/1 file"},
+		{"unknown flag", []string{"--url", "https://x.example", test, test}, 2, nil, nil, "flag provided but not defined"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runCLI(t, nil, "", append([]string{"stand", "plan"}, tc.args...)...)
+			if r.code != tc.code || !strings.Contains(r.stderr, tc.stderr) || (tc.stderr == "" && r.stderr != "") {
+				t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+			}
+			if tc.code == 2 {
+				if r.stdout != "" {
+					t.Fatalf("stdout %q", r.stdout)
+				}
+				return
+			}
+			if head := tc.args[0] + " -> " + tc.args[1] + "\n"; !strings.HasPrefix(r.stdout, head) {
+				t.Fatalf("stdout %q, want the head line %q", r.stdout, head)
+			}
+			for _, s := range tc.stdout {
+				if !strings.Contains(r.stdout, s) {
+					t.Errorf("stdout %q lacks %q", r.stdout, s)
+				}
+			}
+			body := strings.SplitN(r.stdout, "\n", 2)[1]
+			for _, s := range append(tc.without, "vos-supervisor remove") {
+				if strings.Contains(body, s) {
+					t.Errorf("stdout %q has %q", r.stdout, s)
+				}
+			}
+		})
+	}
+}
