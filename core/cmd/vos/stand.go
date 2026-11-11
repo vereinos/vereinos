@@ -228,8 +228,9 @@ func stepLines(s stand.Step) ([]string, error) {
 	case stand.StepBackup:
 		return []string{"backup: back up the core and all modules", cmdCoreBackup, cmdModulesBackup}, nil
 	case stand.StepCoreUpdate:
-		return []string{fmt.Sprintf("core_update: core %s -> %s; the package brings the module catalog", s.From, s.To),
-			"sudo apt install vereinos=" + s.To}, nil
+		deb := "vereinos_" + s.To + "_<arch>.deb"
+		return []string{fmt.Sprintf("core_update: core %s -> %s; the package brings the module catalog. Download %s (<arch>: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:", s.From, s.To, deb),
+			"sudo apt-get install ./" + deb}, nil
 	case stand.StepModuleUpdate:
 		return []string{fmt.Sprintf("module_update: %s %s -> %s", s.Module, s.From, s.To),
 			cmdSupervisor + "update " + s.Module}, nil
@@ -237,7 +238,7 @@ func stepLines(s stand.Step) ([]string, error) {
 		return []string{fmt.Sprintf("module_install: %s %s", s.Module, s.To),
 			cmdSupervisor + "install --catalog-id " + s.Module}, nil
 	case stand.StepVerify:
-		return []string{`verify: save the stand of production to a new file (vos stand show --out); vos stand plan with it must report "nothing to transport", and vos-supervisor list must show every module running`,
+		return []string{`verify: 1) save the stand of production to a new file with vos stand show --out; 2) run vos stand plan again with that file as the current stand: it must report "nothing to transport"; 3) this list must show every module running:`,
 			cmdSupervisor + "list"}, nil
 	}
 	return nil, fmt.Errorf("stand plan: unknown step %s", s.Kind)

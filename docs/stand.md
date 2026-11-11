@@ -120,13 +120,13 @@ test.json -> prod.json
 1. backup: back up the core and all modules
    sudo -u vereinos vos-core backup create
    sudo -u vereinos-supervisor vos-supervisor backup create --all
-2. core_update: core 2026.10.3 -> 2026.11.1; the package brings the module catalog
-   sudo apt install vereinos=2026.11.1
+2. core_update: core 2026.10.3 -> 2026.11.1; the package brings the module catalog. Download vereinos_2026.11.1_<arch>.deb (<arch>: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:
+   sudo apt-get install ./vereinos_2026.11.1_<arch>.deb
 3. module_update: imkerei 2026.10.0 -> 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor update imkerei
 4. module_install: chat 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor install --catalog-id chat
-5. verify: save the stand of production to a new file (vos stand show --out); vos stand plan with it must report "nothing to transport", and vos-supervisor list must show every module running
+5. verify: 1) save the stand of production to a new file with vos stand show --out; 2) run vos stand plan again with that file as the current stand: it must report "nothing to transport"; 3) this list must show every module running:
    sudo -u vereinos-supervisor vos-supervisor list
 note: config.log_level: differs; configuration is not transported yet
 note: modules.kasse: only in the current stand; a transport never removes modules
@@ -138,10 +138,10 @@ Die Schritte stehen immer in dieser Reihenfolge, unter jedem die Befehle aus [Ba
 | Schritt | Wann | Rückweg |
 | --- | --- | --- |
 | `backup` | immer, sobald es einen weiteren Schritt gibt: Kern und alle Module mit eigener Datenbank | – |
-| `core_update` | Kern-Version im Ziel neuer; vor den Modulen, denn erst das Paket bringt den Katalog mit den neuen Modul-Versionen | Kern-Backup aus Schritt 1 ([Backup](backup.md)) und das alte Paket |
+| `core_update` | Kern-Version im Ziel neuer; vor den Modulen, denn erst das Paket bringt den Katalog mit den neuen Modul-Versionen. Ein APT-Repository gibt es noch nicht: Das signierte Paket der Ziel-Version laden und prüfen wie unter [Update](installation.md#update) (`ssh-keygen -Y verify`, `sha256sum -c`), dann `sudo apt-get install ./vereinos_<version>_<arch>.deb`. Die Architektur (`amd64` oder `arm64`) kennt der Stand nicht, darum steht im Befehl `<arch>` | Kern-Backup aus Schritt 1 ([Backup](backup.md)) und das alte Paket |
 | `module_update` | je Modul in beiden Ständen mit neuerer Version im Ziel, nach ID sortiert | `vos-supervisor update` rollt bei einem Fehler selbst zurück; mit Datenbank bleibt das Modul in „Restore ausstehend“ (`restore_pending`) bis zum Restore des Vorher-Backups ([Update](supervisor.md#update)) |
-| `module_install` | je Modul nur im Ziel, nach ID sortiert | `vos-supervisor remove <id>` |
-| `verify` | zuletzt: Stand der Produktion neu holen (`vos stand show --out …`); `vos stand plan` mit ihm muss „nothing to transport“ melden, `vos-supervisor list` alle Module als `running` zeigen | – |
+| `module_install` | je Modul nur im Ziel, nach ID sortiert | von Hand `vos-supervisor remove <id>`; der Plan selbst gibt nie `remove` aus |
+| `verify` | zuletzt drei Handlungen: 1. Stand der Produktion in eine neue Datei holen (`vos stand show --out …`), 2. `vos stand plan` mit dieser Datei als Ist erneut aufrufen; er muss „nothing to transport“ melden, 3. `vos-supervisor list` muss alle Module als `running` zeigen. Nur der letzte Befehl steht fertig in der Ausgabe, denn den Dateinamen wählt die Administration | – |
 
 Module, die nur in der Produktion stehen, entfernt ein Transport nie; dafür gibt es nur einen Hinweis (`note:`), nie einen `remove`-Befehl. Unterschiede in `config.*` und `roles.*` erscheinen als `note:` mit dem Pfad wie bei `diff`, aber ohne Werte.
 

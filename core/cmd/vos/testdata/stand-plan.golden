@@ -2,13 +2,13 @@ testdata/stand-test.json -> testdata/stand-prod.json
 1. backup: back up the core and all modules
    sudo -u vereinos vos-core backup create
    sudo -u vereinos-supervisor vos-supervisor backup create --all
-2. core_update: core 2026.10.3 -> 2026.11.1; the package brings the module catalog
-   sudo apt install vereinos=2026.11.1
+2. core_update: core 2026.10.3 -> 2026.11.1; the package brings the module catalog. Download vereinos_2026.11.1_<arch>.deb (<arch>: amd64 or arm64) with SHA256SUMS and SHA256SUMS.sig, check them with ssh-keygen -Y verify and sha256sum -c as in docs/installation.md#update, then install it:
+   sudo apt-get install ./vereinos_2026.11.1_<arch>.deb
 3. module_update: imkerei 2026.10.0 -> 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor update imkerei
 4. module_install: chat 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor install --catalog-id chat
-5. verify: save the stand of production to a new file (vos stand show --out); vos stand plan with it must report "nothing to transport", and vos-supervisor list must show every module running
+5. verify: 1) save the stand of production to a new file with vos stand show --out; 2) run vos stand plan again with that file as the current stand: it must report "nothing to transport"; 3) this list must show every module running:
    sudo -u vereinos-supervisor vos-supervisor list
 note: config.log_level: differs; configuration is not transported yet
 note: config.public_url: differs; configuration is not transported yet

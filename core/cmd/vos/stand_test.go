@@ -209,6 +209,10 @@ func TestStandPlanGolden(t *testing.T) {
 			if strings.Contains(r.stdout, "vos-supervisor remove") {
 				t.Fatal("a plan never removes modules")
 			}
+			// There is no APT repository yet; the core comes as a checked .deb.
+			if strings.Contains(r.stdout, "apt install vereinos=") {
+				t.Fatal("a plan must not install the core from a repository")
+			}
 		})
 	}
 }
@@ -277,7 +281,7 @@ func TestStandPlanExitCodes(t *testing.T) {
 			[]string{"rm -rf", "‮", "\x1b", "Kasse", "debug"}, ""},
 		{"module update without core", []string{moduleUpdate, test}, 1,
 			[]string{"1. backup:", "2. module_update: imkerei 2026.11.0 -> 2026.11.5\n   sudo -u vereinos-supervisor vos-supervisor update imkerei\n", "3. verify:"},
-			[]string{"core_update", "apt install"}, ""},
+			[]string{"core_update", "apt-get", "vereinos_"}, ""},
 		{"core downgrade", []string{coreDown, test}, 3, []string{"blocked: downgrade: core: the target 2026.11.0 is older than the current 2026.11.1\n"}, []string{"1. ", "sudo"}, ""},
 		{"module downgrade", []string{moduleDown, test}, 3, []string{"blocked: downgrade: module imkerei: the target 2026.10.9 is older than the current 2026.11.0\n"}, []string{"1. ", "sudo"}, ""},
 		{"digest differs", []string{digest, moduleUpdate}, 3, []string{"blocked: digest_differs: module imkerei: same version 2026.11.5, other image\n"}, []string{"1. ", "sudo"}, ""},
