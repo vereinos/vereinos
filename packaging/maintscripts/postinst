@@ -82,6 +82,15 @@ if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigur
 	fi
 fi
 
+if [ "$1" = configure ] && [ -n "$2" ]; then
+	cat <<'REFRESH'
+vereinos: modules keep their container settings (hardening) until their next
+update. To give every module those of this version now, each changed one
+restarting briefly:
+  sudo -u vereinos-supervisor vos-supervisor compose refresh --all
+REFRESH
+fi
+
 if [ "$1" = configure ] && [ -z "$2" ]; then
 	cat <<'NEXT'
 
