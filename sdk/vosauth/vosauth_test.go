@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -178,6 +179,45 @@ func TestVerifyIDToken(t *testing.T) {
 			}
 		})
 	}
+	// locale is optional: taken when well-formed, otherwise "" with the token still valid.
+	for _, tc := range []struct {
+		name string
+		v    any
+		want string
+	}{
+		{"missing", nil, ""},
+		{"de", vosauthtest.WithLocale(valid(), "de")["locale"], "de"},
+		{"zh-Hans", "zh-Hans", "zh-Hans"},
+		{"region", "pt-BR", "pt-BR"},
+		{"35 characters", "de-" + strings.Repeat("abcdefgh-", 3) + "abcde", "de-" + strings.Repeat("abcdefgh-", 3) + "abcde"},
+		{"36 characters", "de-" + strings.Repeat("abcdefgh-", 3) + "abcdef", ""},
+		{"too long", strings.Repeat("a", 100), ""},
+		{"upper case language", "DE", ""},
+		{"underscore", "de_DE", ""},
+		{"subtag too long", "de-abcdefghi", ""},
+		{"empty", "", ""},
+		{"markup", "<b>de</b>", ""},
+		{"not a string", 1, ""},
+		{"list", []string{"de"}, ""},
+	} {
+		t.Run("locale "+tc.name, func(t *testing.T) {
+			claims := valid()
+			if tc.v != nil {
+				claims["locale"] = tc.v
+			}
+			id, err := vosauth.VerifyIDToken(context.Background(), k.Sign(t, header, claims), vosauth.IDTokenCheck{
+				Keys: keys, Issuer: issuer, ClientID: client, Nonce: nonce, Now: now,
+			})
+			if err != nil || id.Locale != tc.want || id.Sub != "sub-a" {
+				t.Fatalf("identity = %+v, err %v, want locale %q", id, err, tc.want)
+			}
+		})
+	}
+
+	if _, ok := vosauthtest.WithLocale(vosauthtest.WithLocale(valid(), "de"), "")["locale"]; ok {
+		t.Error(`WithLocale("") left the claim`)
+	}
+
 	// A call token is never an ID token, even with the same key and aud.
 	call := k.CallToken(t, issuer, client, "GET", "/vos/health", now)
 	if _, err := vosauth.VerifyIDToken(context.Background(), call, vosauth.IDTokenCheck{Keys: keys, Issuer: issuer, ClientID: client, Nonce: nonce, Now: now}); err == nil {

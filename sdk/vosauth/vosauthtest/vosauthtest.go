@@ -110,3 +110,14 @@ func IDClaims(issuer, clientID, sub, name, nonce string, rights []string, now ti
 		"nonce": nonce, "sub": sub, "name": name, "vos_rights": rights,
 	}
 }
+
+// WithLocale sets the claim "locale" of claims (from IDClaims) to locale,
+// as the core does for an account that chose a language; "" removes it.
+func WithLocale(claims map[string]any, locale string) map[string]any {
+	if locale == "" {
+		delete(claims, "locale")
+	} else {
+		claims["locale"] = locale
+	}
+	return claims
+}

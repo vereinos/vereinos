@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/jws"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -223,7 +224,7 @@ func (tc *TestCore) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/module/roles", tc.roleDirectory)
 	mux.HandleFunc("POST /api/v1/module/notifications", tc.discard)
 	mux.HandleFunc("POST /api/v1/module/counters", tc.discard)
-	mux.Handle(topbar.Prefix, tc.topbar)
+	mux.Handle(topbar.Prefix, withLanguage(tc.topbar))
 	mux.HandleFunc("GET /sdk/topbar.v1.js", script(tc.topbarJS))
 	mux.HandleFunc("GET /sdk/nav.v1.js", script(tc.navJS))
 	mux.HandleFunc("GET "+StatusPath, tc.status)
@@ -256,11 +257,41 @@ func (person) Identify(*http.Request) (access.Principal, error) {
 	return access.Principal{ID: anna.Sub, Fresh: true}, nil
 }
 
-func (person) Account(_ context.Context, id string) (topbar.Account, error) {
+func (person) Account(ctx context.Context, id string) (topbar.Account, error) {
 	if id != anna.Sub {
 		return topbar.Account{}, access.ErrUnauthenticated
 	}
-	return topbar.Account{DisplayName: anna.Name}, nil
+	lang, _ := ctx.Value(languageKey{}).(string)
+	return topbar.Account{DisplayName: anna.Name, Language: lang}, nil
+}
+
+// LanguageCookie holds the account language of the test person for one
+// browser context: a flow sets it to see a module follow the account
+// language. Only the test core knows it, never vos-core. Each of the
+// parallel workers has its own browser context, so the flows do not share
+// a language.
+const LanguageCookie = "vos-testcore-language"
+
+type languageKey struct{}
+
+// cookieLanguage is the value of LanguageCookie if it is one of
+// i18n.Codes, otherwise "" (no language chosen).
+func cookieLanguage(r *http.Request) string {
+	c, err := r.Cookie(LanguageCookie)
+	if err != nil || !i18n.Valid(c.Value) {
+		return ""
+	}
+	return c.Value
+}
+
+// withLanguage hands the language of the request to person.Account.
+func withLanguage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if lang := cookieLanguage(r); lang != "" {
+			r = r.WithContext(context.WithValue(r.Context(), languageKey{}, lang))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type personRights []string

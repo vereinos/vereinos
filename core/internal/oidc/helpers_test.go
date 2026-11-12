@@ -57,12 +57,12 @@ func (sessions) Identify(r *http.Request) (access.Principal, error) {
 	return access.Principal{ID: id, SignedInAt: signedIn}, nil
 }
 
-// dbAccounts reads display name and lock state from the accounts table.
+// dbAccounts reads display name, language and lock state from the accounts table.
 type dbAccounts struct{ st *store.Store }
 
 func (a dbAccounts) Account(ctx context.Context, id string) (Account, error) {
 	var acc Account
-	err := a.st.DB().QueryRowContext(ctx, `SELECT display_name, disabled_at IS NULL FROM accounts WHERE id = ?`, id).Scan(&acc.Name, &acc.Active)
+	err := a.st.DB().QueryRowContext(ctx, `SELECT display_name, COALESCE(language, ''), disabled_at IS NULL FROM accounts WHERE id = ?`, id).Scan(&acc.Name, &acc.Language, &acc.Active)
 	if err != nil {
 		return Account{}, fmt.Errorf("%w: %v", ErrNoAccount, err)
 	}

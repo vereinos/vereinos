@@ -391,6 +391,32 @@ func TestPairwiseSubject(t *testing.T) {
 	}
 }
 
+// The account language goes out as locale in ID token and UserInfo, and
+// only when the account chose one.
+func TestLocaleClaim(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.st.DB().Exec(`UPDATE accounts SET language = 'en' WHERE id = ?`, accMember); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		account string
+		locale  any
+	}{{accMember, "en"}, {accNone, nil}} {
+		rec := e.postToken(tokenForm("imkerei", e.code(tc.account, "imkerei")), "imkerei", e.secrets["imkerei"])
+		var tr tokenResponse
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &tr) != nil {
+			t.Fatalf("token: %d %s", rec.Code, rec.Body)
+		}
+		_, idt := e.verifyIDToken(tr.IDToken)
+		ui := decodeJSON(t, e.userinfo("GET", tr.AccessToken).Body)
+		for where, m := range map[string]map[string]any{"id_token": idt, "userinfo": ui} {
+			if got, ok := m["locale"]; got != tc.locale || (tc.locale == nil && ok) {
+				t.Errorf("%s: %s locale = %v (present %v), want %v", tc.account, where, got, ok, tc.locale)
+			}
+		}
+	}
+}
+
 func TestDiscovery(t *testing.T) {
 	e := newEnv(t)
 	rec := e.serve(httptest.NewRequest("GET", DiscoveryPath, nil))
@@ -410,6 +436,7 @@ func TestDiscovery(t *testing.T) {
 		"response_types_supported":              "[code]",
 		"grant_types_supported":                 "[authorization_code]",
 		"token_endpoint_auth_methods_supported": "[client_secret_basic client_secret_post]",
+		"claims_supported":                      "[iss sub aud exp iat auth_time nonce name locale vos_rights]",
 	} {
 		if got := fmt.Sprint(d[k]); got != want {
 			t.Errorf("%s = %s, want %s", k, got, want)

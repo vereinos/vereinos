@@ -5,17 +5,18 @@ type Tree = { [key: string]: string | Tree };
 export type T = (key: string, vars?: Record<string, string | number>) => string;
 
 /**
- * The German texts of a web package (a module surface or the top bar),
- * read from web/<package>/src/locales/de.json, so the flows never copy
- * texts. The only thing taken from those packages.
+ * The texts of a web package (a module surface or the top bar) in lang,
+ * German by default, read from web/<package>/src/locales/<lang>.json, so
+ * the flows never copy texts. The only thing taken from those packages.
  */
-export function texts(pkg: string): T {
-  const file = new URL(`../../${pkg}/src/locales/de.json`, import.meta.url);
+export function texts(pkg: string, lang = 'de'): T {
+  if (!/^[a-z]{2,3}(-[A-Za-z]+)?$/.test(lang)) throw new Error(`not a language code: ${lang}`);
+  const file = new URL(`../../${pkg}/src/locales/${lang}.json`, import.meta.url);
   const tree = JSON.parse(readFileSync(file, 'utf8')) as Tree;
   return (key, vars = {}) => {
     let node: string | Tree | undefined = tree;
     for (const part of key.split('.')) node = typeof node === 'object' ? node[part] : undefined;
-    if (typeof node !== 'string') throw new Error(`de.json of ${pkg} has no text ${key}`);
+    if (typeof node !== 'string') throw new Error(`${lang}.json of ${pkg} has no text ${key}`);
     return node.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => {
       const v = vars[name];
       if (v === undefined) throw new Error(`text ${key} needs ${name}`);

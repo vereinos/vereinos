@@ -2,9 +2,11 @@ package main
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 	"codeberg.org/oerm/vereinos/docs/hilfe"
 )
@@ -23,6 +25,11 @@ func TestHelpThroughHandler(t *testing.T) {
 	}
 	anon.want(anon.do("GET", hilfe.Prefix+"?lang=en", nil), http.StatusOK)
 
+	// A language without the page gets the English one.
+	if r := anon.want(anon.do("GET", hilfe.Prefix+"/domain?lang=fr", nil), http.StatusOK); r.str("lang") != "en" {
+		t.Errorf("fr: %v", r.body)
+	}
+
 	for _, tc := range []struct {
 		method, path string
 		status       int
@@ -30,7 +37,7 @@ func TestHelpThroughHandler(t *testing.T) {
 		{"GET", hilfe.Prefix + "/domain", http.StatusOK},
 		{"GET", hilfe.Prefix + "/gibtsnicht", http.StatusNotFound},
 		{"GET", hilfe.Prefix + "/..%2Fx", http.StatusNotFound},
-		{"GET", hilfe.Prefix + "/domain?lang=fr", http.StatusBadRequest},
+		{"GET", hilfe.Prefix + "/domain?lang=xx", http.StatusBadRequest},
 		{"POST", hilfe.Prefix + "/domain", http.StatusMethodNotAllowed},
 	} {
 		r := anon.do(tc.method, tc.path, nil)
@@ -43,5 +50,12 @@ func TestHelpThroughHandler(t *testing.T) {
 		if r.header.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s %s: security headers missing", tc.method, tc.path)
 		}
+	}
+}
+
+// docs/hilfe may not import core/internal, so it keeps its own copy.
+func TestHelpLanguagesMatchCodes(t *testing.T) {
+	if !slices.Equal(hilfe.Languages, i18n.Codes) {
+		t.Errorf("hilfe.Languages = %v, want i18n.Codes %v", hilfe.Languages, i18n.Codes)
 	}
 }
