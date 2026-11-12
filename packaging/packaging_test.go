@@ -218,16 +218,20 @@ func TestCoreUnitPaths(t *testing.T) {
 }
 
 // Every unit in systemd/ goes into the package and into the maintainer
-// scripts.
+// scripts; the service of the core update only into prerm (on remove), as
+// its path unit starts it.
 func TestUnitsInPackage(t *testing.T) {
 	files, err := filepath.Glob("systemd/*")
-	if err != nil || len(files) != 7 {
+	if err != nil || len(files) != 9 {
 		t.Fatalf("units: %v %v", files, err)
 	}
 	buildDeb, postinst, prerm, postrm := read(t, "build-deb"), read(t, "maintscripts/postinst"), read(t, "maintscripts/prerm"), read(t, "maintscripts/postrm")
 	for _, f := range files {
 		name := filepath.Base(f)
 		for script, content := range map[string]string{"build-deb": buildDeb, "postinst": postinst, "prerm": prerm, "postrm": postrm} {
+			if name == upgradeService && (script == "postinst" || script == "postrm") {
+				continue
+			}
 			if !strings.Contains(content, name) {
 				t.Errorf("%s does not name %s", script, name)
 			}
@@ -505,6 +509,8 @@ var unitPrograms = map[string]string{
 	"/bin/kill":               "procps",
 	"/usr/bin/vos-core":       "vereinos",
 	"/usr/bin/vos-supervisor": "vereinos",
+	// The root service of the core update.
+	"/usr/lib/vereinos/vos-upgrade": "vereinos",
 }
 
 // Every program a unit runs comes from an Essential package, from this
@@ -576,7 +582,7 @@ func TestNoDevelopmentFlags(t *testing.T) {
 // in without asking; it is never built by scripts/release nor packed by
 // build-deb (docs/browserpruefung.md).
 func TestTestCoreNotReleased(t *testing.T) {
-	want := []string{"vos", "vos-core", "vos-supervisor"}
+	want := []string{"vos", "vos-core", "vos-supervisor", "vos-upgrade"}
 	for _, tc := range []struct {
 		file    string
 		pattern *regexp.Regexp
@@ -627,5 +633,80 @@ func TestBrowsercheckCoreImageNotReleased(t *testing.T) {
 		if usesBrowsercheckImage(read(t, f)) {
 			t.Errorf("%s uses the browser check image of the core (Dockerfile.browsercheck)", f)
 		}
+	}
+}
+
+// upgradeService is the root service of the core update.
+const upgradeService = "vos-core-upgrade.service"
+
+// vos-core-upgrade.path starts the service on a request of vos-core and on
+// an interrupted update; the service runs vos-upgrade as root, oneshot,
+// with the sandbox that apt and dpkg allow.
+func TestUpgradeUnits(t *testing.T) {
+	p := unit(t, "vos-core-upgrade.path")
+	if got := p["Path.PathExists"]; !slices.Equal(got, []string{"/var/lib/vereinos/core-update/request.json", "/var/lib/vos-core-upgrade/inflight"}) {
+		t.Errorf("PathExists=%q", got)
+	}
+	if !slices.Equal(p["Path.Unit"], []string{upgradeService}) || !slices.Equal(p["Install.WantedBy"], []string{"multi-user.target"}) {
+		t.Errorf("Unit=%q WantedBy=%q", p["Path.Unit"], p["Install.WantedBy"])
+	}
+	u := unit(t, upgradeService)
+	for k, v := range map[string]string{
+		"Service.Type": "oneshot", "Service.ExecStart": "/usr/lib/vereinos/vos-upgrade run", "Service.TimeoutStartSec": "3h",
+		"Service.StateDirectory": "vos-core-upgrade", "Service.StateDirectoryMode": "0750",
+		"Service.PrivateNetwork": "yes", "Service.IPAddressDeny": "any", "Service.RestrictAddressFamilies": "AF_UNIX",
+		"Service.ProtectHome": "yes", "Service.PrivateTmp": "yes", "Service.ProtectKernelTunables": "yes",
+		"Service.ProtectKernelModules": "yes", "Service.ProtectKernelLogs": "yes", "Service.ProtectClock": "yes",
+		"Service.ProtectHostname": "yes", "Service.RestrictRealtime": "yes", "Service.LockPersonality": "yes",
+		"Service.SystemCallArchitectures": "native",
+	} {
+		if !slices.Equal(u[k], []string{v}) {
+			t.Errorf("%s=%q, want %s", k, u[k], v)
+		}
+	}
+	// root without User= or Group=: systemd then keeps the group vereinos
+	// of the StateDirectory (tmpfiles.conf).
+	for _, k := range []string{"Service.User", "Service.Group", "Service.ProtectSystem", "Install.WantedBy"} {
+		if len(u[k]) > 0 {
+			t.Errorf("%s=%q", k, u[k])
+		}
+	}
+	if !strings.Contains(read(t, "tmpfiles.conf"), "d /var/lib/vos-core-upgrade     0750 root                vereinos            -") {
+		t.Error("tmpfiles.conf: /var/lib/vos-core-upgrade is not 0750 root:vereinos")
+	}
+}
+
+// No maintainer script stops, starts or restarts the service of the core
+// update but prerm on remove: during an update the running one finishes
+// the update and, if needed, the rollback.
+func TestUpgradeServiceOnlyOnRemove(t *testing.T) {
+	for _, name := range maintainerScripts {
+		inRemove := false
+		for i, line := range strings.Split(read(t, filepath.Join("maintscripts", name)), "\n") {
+			code := shellComment.ReplaceAllString(line, "")
+			switch {
+			case strings.HasPrefix(code, `if [ "$1" = remove ]`):
+				inRemove = true
+			case code == "fi":
+				inRemove = false
+			}
+			if strings.Contains(code, upgradeService) && !(name == "prerm" && inRemove) {
+				t.Errorf("%s:%d names %s: %s", name, i+1, upgradeService, strings.TrimSpace(line))
+			}
+		}
+	}
+	if !strings.Contains(read(t, "maintscripts/prerm"), upgradeService) {
+		t.Error("prerm does not stop the service of the core update on remove")
+	}
+}
+
+// build-deb installs vos-upgrade outside PATH with mode 0755.
+func TestUpgradeProgramInPackage(t *testing.T) {
+	line := regexp.MustCompile(`(?m)^install -D -m 0755 "\$bindir/vos-upgrade" "\$pkg/usr/lib/vereinos/vos-upgrade"$`)
+	if !line.MatchString(read(t, "build-deb")) {
+		t.Error("build-deb does not install /usr/lib/vereinos/vos-upgrade with mode 0755")
+	}
+	if !strings.Contains(read(t, "../core/internal/updateproto/updateproto.go"), `Updater = "/usr/lib/vereinos/vos-upgrade"`) {
+		t.Error("the core looks for vos-upgrade elsewhere")
 	}
 }

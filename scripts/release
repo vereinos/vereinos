@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds a release from the current commit, reproducibly and with Docker as
-# the only tool: the web UI (node), vos-core, vos and vos-supervisor for
+# the only tool: the web UI (node), vos-core, vos, vos-supervisor and vos-upgrade for
 # amd64 and arm64 (go), one .deb per architecture plus lintian (debian).
 # Two runs on the same commit give the same bytes.
 #
@@ -17,7 +17,7 @@ NODE_IMAGE=docker.io/library/node:22@sha256:63538dfe497cc29dfafdda25ada09b46db68
 GO_IMAGE=docker.io/library/golang:1.27@sha256:f20d83a83e18dbd2a4714b8ffd4b30b287b6243962dd75608e86abcc63ba4efc
 DEBIAN_IMAGE=docker.io/library/debian:13@sha256:4c25275446ca371766b8b093c696782eabce06263fccacb8d5d813b3dc44b308
 ARCHES="amd64 arm64"
-PROGRAMS="vos-core vos vos-supervisor"
+PROGRAMS="vos-core vos vos-supervisor vos-upgrade"
 
 die() {
 	echo "release: $*" >&2
