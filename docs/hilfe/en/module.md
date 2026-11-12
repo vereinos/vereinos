@@ -5,14 +5,11 @@ Modules extend VereinOS, for example with beekeeping. Under **Administration →
 ## Connect the supervisor {#verbinden}
 
 The **supervisor** is the program that starts and stops the modules on the server. VereinOS asks it through a file on the server, a so-called socket. While it is not connected, the page only shows the modules registered for sign-in, with the state “unknown”. With the Debian package it runs as the service `vos-supervisor` under the user `vereinos-supervisor`, and the socket is registered already. You check this in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)):
-
 ```
 systemctl status vos-supervisor
 sudo vos-core config get supervisor_socket
 ```
-
 The first command should show “active (running)” (otherwise `sudo systemctl start vos-supervisor`), the second `/run/vereinos-supervisor/supervisor.sock`. Only if VereinOS does not come from the package, you start the supervisor yourself and register the socket. `vereinos-supervisor` and `vereinos` are the users of the supervisor and of VereinOS; if they have other names on your server, use those. Reload the page afterwards; if it says “State not available right now”, the supervisor is not running, or VereinOS may not open the socket. The second command runs until you end it; type the last two in a second terminal:
-
 ```
 sudo install -d -m 0750 -o vereinos-supervisor -g vereinos /run/vereinos-supervisor
 sudo -u vereinos-supervisor vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-group vereinos
@@ -51,8 +48,12 @@ Before the first task you confirm with your passkey. The page shows progress and
 - **Start / Stop:** The card shows **Start** when the module is stopped, disturbed or unknown, otherwise **Stop**. **Stop** asks first: members cannot reach the module afterwards until you start it again.
 - **Back up:** creates an encrypted backup of the module, in the backup folder of the server and with its retention (see [Back up now](/hilfe/backup#jetzt-sichern)). The supervisor stops a module with an SQLite database for a short time for that, up to about a minute depending on the amount of data; that is why the page asks first. A module with PostgreSQL keeps running. A module without data of its own has no **Back up** button.
 - **Back up all modules:** backs up every module with data of its own, one after the other. The supervisor skips stopped modules with PostgreSQL; their last backups stay.
-- **Locked:** Only one task runs at a time. While one runs, all buttons are locked, and the card says why. If an update of a module is unfinished or waits for its backup to be restored, start and back up do not work; stop still does. The person who runs the server finishes the update in the terminal of the server; `vos-supervisor start <id>` names the command needed for that.
+- **Locked:** Only one task runs at a time. While one runs, all buttons are locked, **Update to …** too, and the card says why. If an update of a module is unfinished or waits for its backup to be restored, start, back up and update do not work; stop still does. The person who runs the server finishes the update in the terminal of the server; `vos-supervisor start <id>` names the command needed for that.
 - **Errors:** If a task cannot start, the reason shows below the buttons of the card, for **Back up all modules** below that button. If it fails later, the result at the top says so. If it says after a backup that the key is missing, see [Create the key](/hilfe/backup#schluessel).
+
+## Update a module {#aktualisieren}
+
+If the catalog offers a newer version, the card says “Version … available” and shows the button **Update to …** (**Refresh** at the top only reloads the page). It opens a comparison of the installed and the new version: which rights in VereinOS the module gets or loses, whether it may connect to the internet from now on or no longer, whether the address of its interface changes, whether it offers VereinOS something else (rights of its own, notifications, tiles, counters, exports) and whether the program comes from another source (name of the image); otherwise it says “Rights and internet access stay the same.” You confirm **Agree and update** (without such changes **Update now**) with your passkey; the consent applies to exactly the version shown. The supervisor first backs up a module with data of its own, encrypted. Then the new version starts, the module is unreachable for a short time, and new rights apply only once it runs; if that does not work, the previous version comes back. The page shows progress and result at the top, and every update is recorded in the audit log. If the catalog changed in the meantime, or it says the new version changes other things than you agreed to, open the comparison again and check it. **Later** closes the comparison; hint and button stay. **Not now** hides the hint for this version on this device; the button then sits in the menu of the card (⋮), and an even newer version shows the hint again. If the new version needs another database, or adds its own interface or no longer has one, an update cannot do that: the comparison explains it and only offers **Close**, and the installed version keeps running. The person who runs the server installs such versions.
 
 ## Remove a module {#entfernen}
 

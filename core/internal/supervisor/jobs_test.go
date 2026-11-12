@@ -93,8 +93,9 @@ func (s served) catalog(t *testing.T) []CatalogModule {
 	if code != http.StatusOK {
 		t.Fatalf("GET catalog: %d %s", code, body)
 	}
-	if bytes.Contains(body, []byte("image")) || bytes.Contains(body, []byte("codeberg.org")) || bytes.Contains(body, []byte("module.json")) {
-		t.Fatalf("catalog shows image or path: %s", body)
+	// The image only by name: never a digest or a path.
+	if bytes.Contains(body, []byte("sha256:")) || bytes.Contains(body, []byte("@")) || bytes.Contains(body, []byte("module.json")) {
+		t.Fatalf("catalog shows a digest or path: %s", body)
 	}
 	var res struct{ Modules []CatalogModule }
 	dec := json.NewDecoder(bytes.NewReader(body))

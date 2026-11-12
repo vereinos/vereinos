@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,11 @@ const testSHA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde
 
 const catalogEntry = `{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres",
 	"egress":false,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read","core.ai.use"],"installed":false,
-	"manifest_sha256":"` + testSHA + `","installed_version":"","update_available":false,"consent":[]}`
+	"manifest_sha256":"` + testSHA + `","installed_version":"","update_available":false,"consent":[],
+	"image":"codeberg.org/oerm/vereinos-imkerei","ingress_path":"/","unsupported":[],"previous":null}`
+
+// previousOf is the "previous" of an installed catalog entry in 2026.9.0.
+const previousOf = `"previous":{"version":"2026.9.0","image":"codeberg.org/oerm/vereinos-imkerei","egress":true,"ingress_path":"/old","permissions":["core.members.read"]}`
 
 func TestClientCatalog(t *testing.T) {
 	bad := func(field, value string) string {
@@ -51,13 +56,20 @@ func TestClientCatalog(t *testing.T) {
 		return string(b)
 	}
 	installed := func(fields string) string {
-		return strings.Replace(strings.Replace(strings.Replace(catalogEntry, `"imkerei"`, `"chat"`, 1), `"installed":false`, `"installed":true`, 1),
-			`"installed_version":"","update_available":false,"consent":[]`, fields, 1)
+		return strings.Replace(strings.Replace(strings.Replace(strings.Replace(catalogEntry, `"imkerei"`, `"chat"`, 1), `"installed":false`, `"installed":true`, 1),
+			`"installed_version":"","update_available":false,"consent":[]`, fields, 1), `"unsupported":[],"previous":null`, `"unsupported":[]`, 1)
+	}
+	valid := `"installed_version":"2026.9.0","update_available":true,"consent":["permissions","egress"],` + previousOf
+	withPrevious := func(change string) string {
+		return `"installed_version":"2026.9.0","update_available":true,"consent":[],` +
+			strings.Replace(previousOf, `"egress":true`, change, 1)
 	}
 	body := `{"modules":[` + strings.Join([]string{
 		catalogEntry,
 		strings.Replace(catalogEntry, `"imkerei"`, `"kasse"`, 1),
-		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["permissions","egress"]`),
+		installed(valid),
+		strings.Replace(strings.Replace(installed(`"installed_version":"2026.9.0","update_available":true,"consent":["database","ingress"],`+previousOf),
+			`"chat"`, `"funk"`, 1), `"unsupported":[]`, `"unsupported":["database","ingress"]`, 1),
 		catalogEntry, // duplicate
 		bad("id", `"../etc"`),
 		bad("version", `"latest"`),
@@ -72,9 +84,24 @@ func TestClientCatalog(t *testing.T) {
 		bad("installed_version", `"2026.9.0"`),
 		bad("update_available", `true`),
 		bad("consent", `["permissions"]`),
-		installed(`"installed_version":"","update_available":false,"consent":[]`),
-		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["rights"]`),
-		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["egress","egress"]`),
+		installed(`"installed_version":"","update_available":false,"consent":[],` + previousOf),
+		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["rights"],` + previousOf),
+		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["egress","egress"],` + previousOf),
+		bad("image", `""`),
+		bad("image", `"codeberg.org/oerm/vereinos-imkerei@sha256:`+testSHA+`"`),
+		bad("ingress_path", `""`),
+		bad("ingress_path", `"//evil.example"`),
+		strings.Replace(bad("ingress", `false`), `"ingress_path":"/"`, `"ingress_path":"/x"`, 1),
+		bad("unsupported", `["database"]`),
+		bad("previous", `{"version":"2026.10.0","image":"","egress":false,"ingress_path":"","permissions":[]}`),
+		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["database"],"previous":null`),
+		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["database"]`),
+		strings.Replace(installed(valid), `"unsupported":[]`, `"unsupported":["egress"]`, 1),
+		strings.Replace(installed(valid), `"unsupported":[]`, `"unsupported":["database","database"]`, 1),
+		installed(withPrevious(`"version":"2026.8.0","egress":true`)),
+		installed(withPrevious(`"egress":true,"image":"Bad Image"`)),
+		installed(withPrevious(`"egress":true,"ingress_path":"//x"`)),
+		installed(withPrevious(`"egress":true,"permissions":["bad perm"]`)),
 		`null`, `7`, `{"id":"x"}`,
 	}, ",") + `]}`
 	logger, logs := newLogger()
@@ -83,7 +110,7 @@ func TestClientCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(mods) != 3 || mods[0].ID != "imkerei" || mods[1].ID != "kasse" || mods[2].ID != "chat" {
+	if len(mods) != 4 || mods[0].ID != "imkerei" || mods[1].ID != "kasse" || mods[2].ID != "chat" || mods[3].ID != "funk" {
 		t.Fatalf("catalog: %+v", mods)
 	}
 	m := mods[0]
@@ -92,10 +119,20 @@ func TestClientCatalog(t *testing.T) {
 		m.InstalledVersion != "" || m.UpdateAvailable || m.Consent == nil || len(m.Consent) != 0 {
 		t.Fatalf("entry: %+v", m)
 	}
-	if u := mods[2]; !u.Installed || u.InstalledVersion != "2026.9.0" || !u.UpdateAvailable || strings.Join(u.Consent, ",") != "permissions,egress" {
-		t.Fatalf("installed entry: %+v", u)
+	if m.Image != "codeberg.org/oerm/vereinos-imkerei" || m.IngressPath != "/" || m.Unsupported == nil || len(m.Unsupported) != 0 || m.Previous != nil {
+		t.Fatalf("entry: %+v", m)
 	}
-	for _, problem := range []string{"duplicate", "id", "version", "name", "database", "resources", "permissions", "manifest_sha256", "installed_version", "consent", "malformed"} {
+	u := mods[2]
+	if !u.Installed || u.InstalledVersion != "2026.9.0" || !u.UpdateAvailable || strings.Join(u.Consent, ",") != "permissions,egress" ||
+		!reflect.DeepEqual(u.Previous, &CatalogPrevious{Version: "2026.9.0", Image: "codeberg.org/oerm/vereinos-imkerei", Egress: true,
+			IngressPath: "/old", Permissions: []string{"core.members.read"}}) {
+		t.Fatalf("installed entry: %+v (previous %+v)", u, u.Previous)
+	}
+	if f := mods[3]; strings.Join(f.Unsupported, ",") != "database,ingress" || f.Previous == nil {
+		t.Fatalf("entry with unsupported changes: %+v", f)
+	}
+	for _, problem := range []string{"duplicate", "id", "version", "name", "database", "resources", "permissions", "manifest_sha256", "installed_version",
+		"consent", "image", "ingress_path", "unsupported", "previous", "malformed"} {
 		if !strings.Contains(logs.String(), "problem="+problem) {
 			t.Errorf("log lacks %s: %s", problem, logs.String())
 		}

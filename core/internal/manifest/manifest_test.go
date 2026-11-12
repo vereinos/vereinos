@@ -91,13 +91,13 @@ func TestImage(t *testing.T) {
 	}
 	for _, img := range ok {
 		m := Manifest{Image: img}
-		if err := m.Validate(); err != nil && strings.Contains(err.Error(), "image") {
+		if err := m.Validate(); err != nil && strings.Contains(err.Error(), "image") || !ValidImage(img) {
 			t.Errorf("%q: unexpected %v", img, err)
 		}
 	}
 	for _, img := range bad {
 		m := Manifest{Image: img}
-		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "image ") {
+		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "image ") || ValidImage(img) {
 			t.Errorf("%q: want image error, got %v", img, err)
 		}
 	}

@@ -116,10 +116,16 @@ func TestManageWithoutSupervisor(t *testing.T) {
 func TestManageCatalog(t *testing.T) {
 	sup := &fakeSup{catalog: []CatalogModule{{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Version: "2026.10.0",
 		Database: "postgres", Egress: true, Ingress: true, MemoryMB: 384, CPU: 1, Permissions: []string{"core.members.read"}, Installed: true,
-		ManifestSHA256: testSHA, InstalledVersion: "2026.9.0", UpdateAvailable: true, Consent: []string{"permissions"}}}}
+		ManifestSHA256: testSHA, InstalledVersion: "2026.9.0", UpdateAvailable: true, Consent: []string{"permissions"},
+		Image: "codeberg.org/oerm/vereinos-imkerei", IngressPath: "/app",
+		Previous: &CatalogPrevious{Version: "2026.9.0", Image: "codeberg.org/oerm/vereinos-imkerei", IngressPath: "/"}},
+		{ID: "kasse", Name: map[string]string{"en": "Till"}, Version: "2026.10.0", MemoryMB: 128, CPU: 0.5, Image: "codeberg.org/oerm/vereinos-kasse"}}}
 	h := newTestHandler(t, Options{Supervisor: sup})
 	rec := do(t, h, "admin", http.MethodGet, CatalogPath, "")
-	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":true,"manifest_sha256":"` + testSHA + `","installed_version":"2026.9.0","update_available":true,"consent":["permissions"]}]}`
+	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":true,"manifest_sha256":"` + testSHA + `","installed_version":"2026.9.0","update_available":true,"consent":["permissions"],` +
+		`"image":"codeberg.org/oerm/vereinos-imkerei","ingress_path":"/app","unsupported":[],"previous":{"version":"2026.9.0","image":"codeberg.org/oerm/vereinos-imkerei","egress":false,"ingress_path":"/","permissions":[]}},` +
+		`{"id":"kasse","name":{"en":"Till"},"version":"2026.10.0","database":"","egress":false,"ingress":false,"resources":{"memory_mb":128,"cpu":0.5},"permissions":null,"installed":false,"manifest_sha256":"","installed_version":"","update_available":false,"consent":[],` +
+		`"image":"codeberg.org/oerm/vereinos-kasse","ingress_path":"","unsupported":[],"previous":null}]}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

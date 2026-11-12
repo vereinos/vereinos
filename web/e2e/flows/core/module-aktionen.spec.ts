@@ -49,6 +49,10 @@ const catalogEntry = (id: string, name: Record<string, string>, database: string
   installed_version: '2026.10.0',
   update_available: false,
   consent: [],
+  image: `codeberg.org/oerm/vereinos-${id}`,
+  ingress_path: '',
+  unsupported: [],
+  previous: { version: '2026.10.0', image: `codeberg.org/oerm/vereinos-${id}`, egress: false, ingress_path: '', permissions: [] },
 });
 const stopJob = (state: 'running' | 'succeeded') => ({
   id: JOB_ID,

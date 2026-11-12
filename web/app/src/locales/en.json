@@ -1661,7 +1661,7 @@
       "image_not_found": "This version of the module is not available for download (yet). The internet connection of the server is not the problem. Try again after the next update of VereinOS.",
       "not_pinned": "The installed VereinOS package lacks the verified version of this module's image. It can be installed only after an update of VereinOS.",
       "digest_mismatch": "The downloaded module does not match the verified version. It was not started. Please report this to the VereinOS project.",
-      "update_not_supported": "Another version of the module is installed already. So far only the person who runs the server can install updates. Updates through this interface come later; until then the installed version stays as it is.",
+      "update_not_supported": "Another version of the module is installed already. You install new versions with the button “Update to …” on the card of the module; until then the installed version stays as it is.",
       "foreign_object": "The server already has a network or data store with the module's name that the supervisor did not create.",
       "start_timeout": "The module did not start in time.",
       "not_installed": "The module is not installed.",
@@ -1670,8 +1670,9 @@
       "interrupted": "The supervisor was stopped before it was done. Try again; it continues where it stopped.",
       "failed": "An error occurred on the server. The log of the supervisor has the details.",
       "catalog_differs": "The catalog changed after the module was shown. Nothing was changed. Reload the page and check the new version.",
-      "consent_required": "The new version needs other rights or internet access and so your consent. That is not possible here yet; the installed version stays as it is.",
-      "update_unsupported": "The new version needs another database, or it adds or removes its own interface. An update cannot do that; the installed version stays as it is."
+      "consent_required": "The new version now changes other things than you agreed to. Nothing was changed; the installed version stays as it is. Open “Update to …” on the card again and check what changes.",
+      "update_unsupported": "The new version needs another database, or it adds or removes its own interface. An update cannot do that; the installed version stays as it is.",
+      "not_newer": "This version is installed already; an update needs a newer one. Nothing was changed."
     },
     "errors": {
       "busy": "The supervisor is busy with another module. Wait until it is done.",
@@ -1681,7 +1682,10 @@
       "confirm_mismatch": "The module ID does not match.",
       "catalog_differs": "The catalog has changed in the meantime. The details are loaded again. Check them and try again.",
       "forbidden": "You lack the permission for this.",
-      "generic": "That did not work. Try again."
+      "generic": "That did not work. Try again.",
+      "not_newer": "This version is installed already. Reload the page to see the current state.",
+      "not_installed": "The module is no longer installed. Reload the page.",
+      "update_unsupported": "The new version needs another database. An update cannot do that; the installed version stays as it is."
     },
     "actions": {
       "label": "Actions for {{name}}",
@@ -1709,8 +1713,8 @@
     },
     "locked": {
       "job": "The supervisor is working on a task right now.",
-      "updating": "An update is unfinished. Start and back up work again once the person who runs the server has finished it.",
-      "restorePending": "The module waits for its backup from before the update to be restored. Until then, start and back up do not work."
+      "updating": "An update is unfinished. Start, back up and update work again once the person who runs the server has finished it.",
+      "restorePending": "The module waits for its backup from before the update to be restored. Until then, start, back up and update do not work."
     },
     "permissions": {
       "core_members_read": "Read members",
@@ -1724,6 +1728,36 @@
       "core_calendar_write": "Add dates to the calendar",
       "core_tiles_write": "Show tiles on the desk",
       "core_inbox_deliver": "Deliver documents to the inbox"
+    },
+    "update": {
+      "available": "Version {{version}} available",
+      "action": "Update to {{version}}",
+      "title": "Update {{name}}",
+      "versions": "Version {{from}} → {{to}}",
+      "restart": "{{name}} restarts briefly during the update. If it has data of its own, VereinOS backs it up first. If the update does not work, the previous version comes back.",
+      "changes": "What changes",
+      "gains": "Gets in VereinOS:",
+      "loses": "Loses in VereinOS:",
+      "egressOn": "May connect to the internet from now on.",
+      "egressOff": "May no longer connect to the internet.",
+      "ingressPath": "Address of its own interface:",
+      "ingressInternal": "The internal connection to its own interface changes.",
+      "provides": "Changes what it offers VereinOS (rights of its own, notifications, tiles, counters, exports).",
+      "image": "The program comes from another source:",
+      "nothing": "Rights and internet access stay the same.",
+      "unsupportedTitle": "This update is not possible here",
+      "unsupported": {
+        "database": "The new version needs another database. Its data would have to move, and an update cannot do that.",
+        "ingress": "The new version adds its own interface or no longer has one. An update cannot do that."
+      },
+      "unsupportedKeep": "The installed version keeps running as before.",
+      "gone": "The catalog offers no newer version of this module right now.",
+      "submit": "Update now",
+      "submitConsent": "Agree and update",
+      "later": "Later",
+      "notNow": "Not now",
+      "close": "Close",
+      "help": "More about updating"
     }
   },
   "dataExport": {

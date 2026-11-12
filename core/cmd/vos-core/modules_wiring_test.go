@@ -240,7 +240,8 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 		case "GET /v1/catalog":
 			fmt.Fprintf(w, `{"modules":[{"id":"imkerei","name":{"en":"Beekeeping"},"version":"2026.10.0","database":"sqlite","egress":false,
 				"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":false,
-				"manifest_sha256":%q,"installed_version":"","update_available":false,"consent":[]}]}`, modules.ManifestSHA256(manifestJSON))
+				"manifest_sha256":%q,"installed_version":"","update_available":false,"consent":[],
+				"image":"codeberg.org/oerm/vereinos-imkerei","ingress_path":"/","unsupported":[],"previous":null}]}`, modules.ManifestSHA256(manifestJSON))
 		case "GET /v1/catalog/imkerei":
 			fmt.Fprintf(w, `{"manifest":%s}`, manifestJSON)
 		case "GET /v1/jobs":

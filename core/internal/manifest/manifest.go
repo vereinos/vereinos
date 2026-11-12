@@ -91,6 +91,10 @@ const CoreURL = "http://core:8080"
 // names from an ID given on the command line check it with this first.
 func ValidID(id string) bool { return idPattern.MatchString(id) && !ReservedIDs[id] }
 
+// ValidImage reports whether img can be the image of a manifest: a
+// repository name without tag or digest.
+func ValidImage(img string) bool { return len(img) <= maxImageLen && imagePattern.MatchString(img) }
+
 // ValidIngressPath reports whether p can be ingress.path: a path on the
 // module host that starts with one "/". "//x" and "/\x" would make the
 // redirect of GET / point to another host; control characters have no
@@ -293,7 +297,7 @@ func (m *Manifest) Validate() error {
 	switch {
 	case m.Image == "":
 		fail("image: required")
-	case len(m.Image) > maxImageLen || !imagePattern.MatchString(m.Image):
+	case !ValidImage(m.Image):
 		fail("image %q: repository name like codeberg.org/oerm/vereinos-imkerei expected (lowercase, no tag or digest; the version is the tag)", m.Image)
 	}
 	if m.Ingress != nil {

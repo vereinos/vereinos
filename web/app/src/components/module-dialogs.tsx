@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EllipsisVertical, Globe, Trash2, TriangleAlert } from 'lucide-react';
+import { CircleArrowUp, EllipsisVertical, Globe, Trash2, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
@@ -19,10 +19,20 @@ import { ReauthCancelled } from './reauth-dialog';
 import { TextField } from './text-field';
 
 /** Error codes of the module API that have a text of their own. */
-const MANAGE_ERRORS = ['busy', 'not_in_catalog', 'catalog_differs', 'supervisor_off', 'supervisor_unavailable', 'confirm_mismatch'];
+const MANAGE_ERRORS = [
+  'busy',
+  'not_in_catalog',
+  'catalog_differs',
+  'supervisor_off',
+  'supervisor_unavailable',
+  'confirm_mismatch',
+  'not_newer',
+  'not_installed',
+  'update_unsupported',
+];
 
 /**
- * The text for a failed install or remove request, "" when the person
+ * The text for a failed job request, "" when the person
  * cancelled the confirmation. A 401 reads the session again.
  */
 export function useManageErrorText(): (err: unknown) => string {
@@ -432,8 +442,19 @@ export function ModuleActionDialog({
   );
 }
 
-/** The menu of a module card; for now with "Remove" only. */
-export function ModuleMenu({ name, onRemove }: { name: string; onRemove: () => void }) {
+const menuItemClass =
+  'flex min-h-12 w-full items-center gap-3 px-3 text-start text-body-large hover:bg-on-surface/8 focus-visible:bg-on-surface/12 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring';
+
+/** The menu of a module card: "Remove", and an update put aside with "Not now". */
+export function ModuleMenu({
+  name,
+  onRemove,
+  update,
+}: {
+  name: string;
+  onRemove: () => void;
+  update?: { version: string; onClick: () => void };
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -465,6 +486,13 @@ export function ModuleMenu({ name, onRemove }: { name: string; onRemove: () => v
         if (e.key === 'Escape' && open) {
           e.stopPropagation();
           close();
+        } else if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          // Arrow keys move between the items of the menu, around the ends.
+          e.preventDefault();
+          const items = [...(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+          const i = items.indexOf(document.activeElement as HTMLElement);
+          const step = e.key === 'ArrowDown' ? 1 : -1;
+          items[(i + step + items.length) % items.length]?.focus();
         }
       }}
       onBlur={(e) => {
@@ -491,11 +519,27 @@ export function ModuleMenu({ name, onRemove }: { name: string; onRemove: () => v
           aria-label={t('modules.menu', { name })}
           className="absolute end-0 top-full z-10 mt-1 min-w-48 rounded-extra-small bg-surface-container py-2 text-on-surface shadow-md shadow-shadow/30"
         >
+          {update && (
+            <button
+              ref={first}
+              type="button"
+              role="menuitem"
+              className={menuItemClass}
+              onClick={() => {
+                close();
+                update.onClick();
+              }}
+              data-menu-update=""
+            >
+              <CircleArrowUp aria-hidden="true" className="size-5 shrink-0" />
+              {t('modules.update.action', { version: update.version })}
+            </button>
+          )}
           <button
-            ref={first}
+            ref={update ? undefined : first}
             type="button"
             role="menuitem"
-            className="flex min-h-12 w-full items-center gap-3 px-3 text-start text-body-large hover:bg-on-surface/8 focus-visible:bg-on-surface/12 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring"
+            className={menuItemClass}
             onClick={() => {
               close();
               onRemove();

@@ -151,6 +151,20 @@ type catalogJSON struct {
 	InstalledVersion string   `json:"installed_version"`
 	UpdateAvailable  bool     `json:"update_available"`
 	Consent          []string `json:"consent"`
+	// Image, IngressPath, Unsupported and Previous let the administration
+	// compare the installed version with the offered one.
+	Image       string               `json:"image"`
+	IngressPath string               `json:"ingress_path"`
+	Unsupported []string             `json:"unsupported"`
+	Previous    *catalogPreviousJSON `json:"previous"`
+}
+
+type catalogPreviousJSON struct {
+	Version     string   `json:"version"`
+	Image       string   `json:"image"`
+	Egress      bool     `json:"egress"`
+	IngressPath string   `json:"ingress_path"`
+	Permissions []string `json:"permissions"`
 }
 
 type catalogResources struct {
@@ -170,9 +184,15 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, _ access.Princ
 	}
 	out := make([]catalogJSON, 0, len(mods))
 	for _, m := range mods {
-		out = append(out, catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
+		c := catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
 			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed,
-			ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent)})
+			ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
+			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported)}
+		if p := m.Previous; p != nil {
+			c.Previous = &catalogPreviousJSON{Version: p.Version, Image: p.Image, Egress: p.Egress, IngressPath: p.IngressPath,
+				Permissions: nonNil(p.Permissions)}
+		}
+		out = append(out, c)
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Modules []catalogJSON `json:"modules"`

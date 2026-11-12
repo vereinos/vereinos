@@ -1661,7 +1661,7 @@
       "image_not_found": "Diese Version des Moduls gibt es (noch) nicht zum Herunterladen. An der Internetverbindung des Servers liegt es nicht. Versuche es nach dem nächsten Update von VereinOS noch einmal.",
       "not_pinned": "Für dieses Modul fehlt im installierten VereinOS-Paket die geprüfte Version des Images. Es lässt sich erst nach einem Update von VereinOS installieren.",
       "digest_mismatch": "Das heruntergeladene Modul stimmt nicht mit der geprüften Version überein. Es wurde nicht gestartet. Melde das bitte dem VereinOS-Projekt.",
-      "update_not_supported": "Eine andere Version des Moduls ist schon installiert. Updates kann bisher nur die Person einspielen, die den Server betreut. Updates über diese Oberfläche kommen später; bis dahin bleibt die installierte Version, wie sie ist.",
+      "update_not_supported": "Eine andere Version des Moduls ist schon installiert. Neue Versionen spielst du mit dem Knopf „Auf … aktualisieren“ auf der Karte des Moduls ein; die installierte Version bleibt bis dahin, wie sie ist.",
       "foreign_object": "Auf dem Server gibt es schon ein Netz oder einen Datenspeicher mit dem Namen des Moduls, der nicht vom Supervisor stammt.",
       "start_timeout": "Das Modul ist nicht rechtzeitig gestartet.",
       "not_installed": "Das Modul ist nicht installiert.",
@@ -1670,8 +1670,9 @@
       "interrupted": "Der Supervisor wurde beendet, bevor er fertig war. Versuche es noch einmal, er macht dort weiter.",
       "failed": "Auf dem Server ist ein Fehler aufgetreten. Genaueres steht im Log des Supervisors.",
       "catalog_differs": "Der Katalog hat sich geändert, nachdem das Modul angezeigt wurde. Es wurde nichts geändert. Lade die Seite neu und prüfe die neue Version.",
-      "consent_required": "Die neue Version braucht andere Rechte oder Internetzugang und damit deine Zustimmung. Das geht hier noch nicht; die installierte Version bleibt, wie sie ist.",
-      "update_unsupported": "Die neue Version braucht eine andere Datenbank oder bringt eine Oberfläche mit bzw. entfernt sie. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist."
+      "consent_required": "Die neue Version ändert inzwischen anderes, als du zugestimmt hast. Es wurde nichts geändert; die installierte Version bleibt, wie sie ist. Öffne „Auf … aktualisieren“ auf der Karte noch einmal und prüfe, was sich ändert.",
+      "update_unsupported": "Die neue Version braucht eine andere Datenbank oder bringt eine eigene Oberfläche mit bzw. entfernt sie. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.",
+      "not_newer": "Diese Version ist schon installiert, ein Update braucht eine neuere. Es wurde nichts geändert."
     },
     "errors": {
       "busy": "Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.",
@@ -1681,7 +1682,10 @@
       "confirm_mismatch": "Die Modul-ID stimmt nicht.",
       "catalog_differs": "Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.",
       "forbidden": "Dafür fehlt dir die Berechtigung.",
-      "generic": "Das hat nicht geklappt. Versuche es noch einmal."
+      "generic": "Das hat nicht geklappt. Versuche es noch einmal.",
+      "not_newer": "Diese Version ist schon installiert. Lade die Seite neu, um den aktuellen Stand zu sehen.",
+      "not_installed": "Das Modul ist nicht mehr installiert. Lade die Seite neu.",
+      "update_unsupported": "Die neue Version braucht eine andere Datenbank. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist."
     },
     "actions": {
       "label": "Aktionen für {{name}}",
@@ -1709,8 +1713,8 @@
     },
     "locked": {
       "job": "Der Supervisor arbeitet gerade an einem Auftrag.",
-      "updating": "Ein Update ist nicht abgeschlossen. Starten und Sichern gehen erst wieder, wenn die Person, die den Server betreut, es beendet hat.",
-      "restorePending": "Das Modul wartet auf die Wiederherstellung seines Backups von vor dem Update. Bis dahin gehen Starten und Sichern nicht."
+      "updating": "Ein Update ist nicht abgeschlossen. Starten, Sichern und Aktualisieren gehen erst wieder, wenn die Person, die den Server betreut, es beendet hat.",
+      "restorePending": "Das Modul wartet auf die Wiederherstellung seines Backups von vor dem Update. Bis dahin gehen Starten, Sichern und Aktualisieren nicht."
     },
     "permissions": {
       "core_members_read": "Mitglieder lesen",
@@ -1724,6 +1728,36 @@
       "core_calendar_write": "Termine in den Kalender eintragen",
       "core_tiles_write": "Kacheln auf dem Schreibtisch zeigen",
       "core_inbox_deliver": "Dokumente ins Postfach zustellen"
+    },
+    "update": {
+      "available": "Version {{version}} verfügbar",
+      "action": "Auf {{version}} aktualisieren",
+      "title": "{{name}} aktualisieren",
+      "versions": "Version {{from}} → {{to}}",
+      "restart": "Während des Updates startet {{name}} kurz neu. Hat es eigene Daten, sichert VereinOS sie vorher. Klappt das Update nicht, kommt die bisherige Version zurück.",
+      "changes": "Was sich ändert",
+      "gains": "Bekommt neu in VereinOS:",
+      "loses": "Verliert in VereinOS:",
+      "egressOn": "Darf künftig ins Internet.",
+      "egressOff": "Darf nicht mehr ins Internet.",
+      "ingressPath": "Adresse der eigenen Oberfläche:",
+      "ingressInternal": "Die interne Verbindung zur eigenen Oberfläche ändert sich.",
+      "provides": "Ändert, was es VereinOS anbietet (eigene Rechte, Benachrichtigungen, Kacheln, Zähler, Exporte).",
+      "image": "Das Programm kommt aus einer anderen Quelle:",
+      "nothing": "Rechte und Internetzugang bleiben gleich.",
+      "unsupportedTitle": "Dieses Update geht hier nicht",
+      "unsupported": {
+        "database": "Die neue Version braucht eine andere Datenbank. Dafür müssten die Daten umziehen, und das kann ein Update nicht.",
+        "ingress": "Die neue Version bringt eine eigene Oberfläche mit oder hat keine mehr. Das kann ein Update nicht."
+      },
+      "unsupportedKeep": "Die installierte Version läuft weiter wie bisher.",
+      "gone": "Der Katalog bietet für dieses Modul gerade keine neuere Version an.",
+      "submit": "Jetzt aktualisieren",
+      "submitConsent": "Zustimmen und aktualisieren",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "close": "Schließen",
+      "help": "Mehr zum Aktualisieren"
     }
   },
   "dataExport": {

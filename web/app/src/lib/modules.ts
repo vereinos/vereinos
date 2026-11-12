@@ -183,6 +183,7 @@ export const JOB_CODES = [
   'catalog_differs',
   'consent_required',
   'update_unsupported',
+  'not_newer',
 ] as const;
 export type JobCode = (typeof JOB_CODES)[number];
 
@@ -229,6 +230,24 @@ export interface CatalogModule {
   updateAvailable: boolean;
   /** What that version changes that needs consent ("permissions", "egress", …); empty unless installed. */
   consent: string[];
+  /** Image name of the catalog version, without tag or digest; shown as text only. */
+  image: string;
+  /** Path of the module's own surface; '' without one. */
+  ingressPath: string;
+  /** What that version changes that no update can ("database", "ingress"); empty unless installed. */
+  unsupported: string[];
+  /** The installed version to compare with; null exactly unless installed. */
+  previous: CatalogPrevious | null;
+}
+
+/** The installed version of a catalog module, as the supervisor stored it. */
+export interface CatalogPrevious {
+  version: string;
+  /** '' when the supervisor could not read the stored manifest (then no update is offered). */
+  image: string;
+  egress: boolean;
+  ingressPath: string;
+  permissions: string[];
 }
 
 export const JOB_ACTIONS = ['install', 'remove', 'start', 'stop', 'backup', 'update'] as const;
@@ -252,9 +271,27 @@ export interface ModuleJob {
 const isNames = (v: unknown): v is Record<string, string> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(isString);
 
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString);
+
+function toPrevious(v: unknown): CatalogPrevious | null {
+  if (v === null) return null;
+  const p = (v ?? {}) as Record<string, unknown>;
+  if (
+    !isString(p.version) ||
+    !isString(p.image) ||
+    typeof p.egress !== 'boolean' ||
+    !isString(p.ingress_path) ||
+    !isStrings(p.permissions)
+  ) {
+    invalid();
+  }
+  return { version: p.version, image: p.image, egress: p.egress, ingressPath: p.ingress_path, permissions: p.permissions };
+}
+
 function toCatalogModule(v: unknown): CatalogModule {
   const m = (v ?? {}) as Record<string, unknown>;
   const r = (m.resources ?? {}) as Record<string, unknown>;
+  const previous = toPrevious(m.previous);
   if (
     !isString(m.id) ||
     !isNames(m.name) ||
@@ -271,8 +308,13 @@ function toCatalogModule(v: unknown): CatalogModule {
     !/^[0-9a-f]{64}$/.test(m.manifest_sha256) ||
     !isString(m.installed_version) ||
     typeof m.update_available !== 'boolean' ||
-    !Array.isArray(m.consent) ||
-    !m.consent.every(isString)
+    !isStrings(m.consent) ||
+    !isString(m.image) ||
+    m.image === '' ||
+    !isString(m.ingress_path) ||
+    !isStrings(m.unsupported) ||
+    !m.unsupported.every((u) => u === 'database' || u === 'ingress') ||
+    (previous === null) === m.installed
   ) {
     invalid();
   }
@@ -290,7 +332,11 @@ function toCatalogModule(v: unknown): CatalogModule {
     manifestSha256: m.manifest_sha256,
     installedVersion: m.installed_version,
     updateAvailable: m.update_available,
-    consent: m.consent as string[],
+    consent: m.consent,
+    image: m.image,
+    ingressPath: m.ingress_path,
+    unsupported: m.unsupported,
+    previous,
   };
 }
 
@@ -361,6 +407,58 @@ export async function installModule(id: string, version: string, manifestSha256:
   return jobOf(
     await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/install`, { version, manifest_sha256: manifestSha256 }),
   );
+}
+
+/**
+ * Starts updating module id to the catalog version the page showed.
+ * consent is exactly what the page showed as changing, without
+ * "database" (no update changes it). 409 busy, catalog_differs, not_newer,
+ * not_installed or update_unsupported; the supervisor ends the job with
+ * consent_required if the consent no longer matches.
+ */
+export async function updateModule(
+  id: string,
+  version: string,
+  manifestSha256: string,
+  consent: readonly string[],
+): Promise<ModuleJob> {
+  return jobOf(
+    await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/update`, {
+      version,
+      manifest_sha256: manifestSha256,
+      consent: consent.filter((c) => c !== 'database'),
+    }),
+  );
+}
+
+// "Not now" in the update dialog, kept in this browser per module: only
+// the module ID (in the key) and the version the person put aside.
+const DISMISSED_PREFIX = 'vos.moduleUpdate.dismissed.';
+
+function storage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined; // blocked, e.g. by privacy settings
+  }
+}
+
+/** The version of module id whose update the person put aside here, or null. */
+export function dismissedUpdate(id: string): string | null {
+  try {
+    return storage()?.getItem(DISMISSED_PREFIX + id) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Puts the update of module id to version aside in this browser. */
+export function dismissUpdate(id: string, version: string): void {
+  try {
+    storage()?.setItem(DISMISSED_PREFIX + id, version);
+  } catch {
+    // full or blocked: the hint simply stays
+  }
 }
 
 /**
