@@ -30,6 +30,10 @@ const usage = `vos – VereinOS administration
                                     (Security → Command line), read from stdin
   vos logout                        sign out and delete the saved session
 
+  vos account language [<code>|--clear] [--json]
+                                    show (none without a choice), set or
+                                    remove the language of your account
+
   vos members list [--status active|left|all] [--json]
   vos members add --given-name <name> --family-name <name>
         --joined-on YYYY-MM-DD
@@ -125,10 +129,10 @@ type cli struct {
 
 // commands are the first words vos knows; after one of them, -h or --help
 // as the only further argument shows the usage like the flag -h does.
-var commands = []string{"version", "module", "login", "logout", "members", "roles", "stand", "export", "import"}
+var commands = []string{"version", "module", "login", "logout", "account", "members", "roles", "stand", "export", "import"}
 
 // withSubcommand are the commands that need a subcommand.
-var withSubcommand = []string{"module", "members", "roles", "stand"}
+var withSubcommand = []string{"module", "account", "members", "roles", "stand"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -176,6 +180,8 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		err = c.login(args[1:])
 	case len(args) >= 1 && args[0] == "logout":
 		err = c.logout(args[1:])
+	case len(args) >= 2 && args[0] == "account":
+		err = c.account(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "members":
 		err = c.members(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "roles":
