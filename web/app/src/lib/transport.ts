@@ -1,8 +1,9 @@
 // Transport from a test installation to this one (docs/stand.md,
 // "Transport anwenden"): the core plans the target stand against its own,
 // a person with core.transport.apply releases exactly that plan with a
-// fresh confirmation, and the supervisor runs it as one job. The stand
-// file goes only to the own core, which stores nothing of it.
+// fresh confirmation, the core applies the role steps at once and the
+// supervisor runs the module updates as one job. The stand file goes
+// only to the own core, which stores nothing of it.
 import { ADMIN_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
@@ -20,14 +21,24 @@ const STAND = '/api/v1/stand';
 export const MAX_STAND_SIZE = 1 << 20;
 /** The most module updates one transport has (modules.MaxSteps). */
 export const MAX_UPDATES = 32;
+/** The most role steps one transport has (transport.MaxRoleSteps). */
+export const MAX_ROLE_STEPS = 64;
 export const STAND_ACCEPT = '.json,application/json';
 
 /** Refusals of a plan, each with a text under transport.refusal.<code>. */
-export const REFUSALS = ['blocked', 'core_update_required', 'install_by_hand', 'too_many_updates', 'nothing_to_transport'] as const;
+export const REFUSALS = [
+  'blocked',
+  'core_update_required',
+  'install_by_hand',
+  'unknown_right',
+  'too_many_updates',
+  'too_many_roles',
+  'nothing_to_transport',
+] as const;
 /** Codes of a blocker, each with a text under transport.blocker.<code>. */
 export const BLOCKER_CODES = ['downgrade', 'digest_differs', 'schema_differs', 'not_a_release', 'modules_unknown', 'invalid_id'] as const;
 /** Codes of a note, each with a text under transport.note.<code>. */
-export const NOTE_CODES = ['only_current', 'config', 'roles'] as const;
+export const NOTE_CODES = ['only_current', 'config', 'role_only_current', 'role_builtin'] as const;
 
 /** Codes of a transport job or step that modules.jobCodes does not explain; texts under transport.codes.<code>. */
 export const TRANSPORT_ONLY_CODES = ['catalog_differs', 'not_newer', 'consent_required', 'restore_pending'] as const;
@@ -36,10 +47,19 @@ export type TransportCode = (typeof TRANSPORT_CODES)[number];
 
 export interface PlanStep {
   kind: string;
-  /** '' for the core, the backup and the verification. */
+  /** '' for the core, the backup, the verification and the role steps. */
   module: string;
   from: string;
   to: string;
+  /** The role of a role step, '' otherwise. */
+  role: string;
+  /** The name of a new role or the new name of a role; '' if it stays. From the file: show it with roleName. */
+  name: string;
+  /** Rights the role gains and loses, sorted. */
+  add: string[];
+  remove: string[];
+  /** For a role that loses rights: how many accounts hold it here; null otherwise. */
+  holders: number | null;
 }
 
 export interface PlanBlocker {
@@ -107,6 +127,18 @@ function list<T>(v: unknown, item: (v: unknown) => T): T[] {
   return v.map(item);
 }
 
+function stringList(v: unknown): string[] {
+  return list(v, (s) => (isString(s) ? s : invalid()));
+}
+
+function toPlanStep(v: unknown): PlanStep {
+  const s = strings(v, ['kind', 'module', 'from', 'to', 'role', 'name'] as const);
+  const o = v as Record<string, unknown>;
+  const holders = o.holders ?? null;
+  if (holders !== null && !(typeof holders === 'number' && Number.isInteger(holders) && holders >= 0)) invalid();
+  return { ...s, add: stringList(o.add), remove: stringList(o.remove), holders };
+}
+
 export function toPlan(body: unknown): Plan {
   if (!isObject(body) || !isString(body.plan_id) || !PLAN_ID.test(body.plan_id) || typeof body.applicable !== 'boolean' || !isString(body.refusal)) {
     invalid();
@@ -115,7 +147,7 @@ export function toPlan(body: unknown): Plan {
     planId: body.plan_id,
     applicable: body.applicable,
     refusal: body.refusal,
-    steps: list(body.steps, (s) => strings(s, ['kind', 'module', 'from', 'to'] as const)),
+    steps: list(body.steps, toPlanStep),
     blockers: list(body.blockers, (b) => strings(b, ['code', 'module', 'side', 'from', 'to'] as const)),
     notes: list(body.notes, (n) => strings(n, ['code', 'path'] as const)),
   };
@@ -124,6 +156,11 @@ export function toPlan(body: unknown): Plan {
 /** The module updates of a plan. */
 export function updatesOf(p: Plan): PlanStep[] {
   return p.steps.filter((s) => s.kind === 'module_update');
+}
+
+/** The role steps of a plan: new roles first, then changed ones. */
+export function roleStepsOf(p: Plan): PlanStep[] {
+  return p.steps.filter((s) => s.kind === 'role_create' || s.kind === 'role_update');
 }
 
 /**
@@ -181,16 +218,45 @@ export async function planTransport(text: string, signal?: AbortSignal): Promise
   return toPlan(await apiCall('POST', PLAN, stand, signal));
 }
 
+/** What a release did. */
+export interface Applied {
+  /** The job of the module updates; null without module updates or when it did not start. */
+  job: TransportJob | null;
+  /** The role steps were applied (or there were none to apply: false). */
+  rolesApplied: boolean;
+  /** A plan of role steps only: the core found the new plan empty. */
+  verified: boolean;
+  /** The roles were applied, but the job did not start: busy or supervisor_unavailable. */
+  jobError: string;
+}
+
 /**
- * Releases the plan planId of the stand in text and returns its job. 403
- * reauth_required without a fresh session, 409 plan_changed, busy or a
- * refusal, 503 supervisor_off or supervisor_unavailable.
+ * Releases the plan planId of the stand in text: the core applies the
+ * role steps and starts the job of the module updates. 403
+ * reauth_required without a fresh session or roles_forbidden, 409
+ * plan_changed, busy or a refusal, 503 supervisor_off or
+ * supervisor_unavailable; all of them changed nothing. A job that did
+ * not start after the roles were applied is no error but jobError.
  */
-export async function applyTransport(text: string, planId: string): Promise<TransportJob> {
+export async function applyTransport(text: string, planId: string): Promise<Applied> {
   const stand = parseStand(text);
   if (!stand) throw new ApiError(400, 'invalid_stand');
-  const body = await apiCall('POST', APPLY, { stand, plan_id: planId });
-  return toTransportJob(isObject(body) ? body.job : undefined);
+  let body: unknown;
+  try {
+    body = await apiCall('POST', APPLY, { stand, plan_id: planId });
+  } catch (e) {
+    if (e instanceof ApiError && isObject(e.body) && e.body.roles_applied === true) {
+      return { job: null, rolesApplied: true, verified: false, jobError: e.code };
+    }
+    throw e;
+  }
+  if (!isObject(body) || (body.roles_applied !== undefined && typeof body.roles_applied !== 'boolean')) invalid();
+  const rolesApplied = body.roles_applied === true;
+  if (body.job === undefined) {
+    if (!rolesApplied || typeof body.verified !== 'boolean') invalid();
+    return { job: null, rolesApplied, verified: body.verified, jobError: '' };
+  }
+  return { job: toTransportJob(body.job), rolesApplied, verified: false, jobError: '' };
 }
 
 /** The transport jobs of the supervisor, newest first. */
@@ -203,11 +269,22 @@ export async function getTransportJobs(signal?: AbortSignal): Promise<TransportJ
 // hide or turn around lines in a terminal.
 const HIDDEN = /(?![\x00-\x7e])[\p{Cc}\p{Cf}]/gu;
 
-function escapeHidden(s: string): string {
+function escapeHidden(s: string, hidden = HIDDEN): string {
   // A character above U+FFFF becomes its two UTF-16 halves, as in JSON.
-  return s.replace(HIDDEN, (c) =>
+  return s.replace(hidden, (c) =>
     Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join(''),
   );
+}
+
+const CONTROL = /[\p{Cc}\p{Cf}]/gu;
+
+/**
+ * A role name from a stand file as the page shows it: every control and
+ * format character as \uXXXX, as `vos stand plan` prints it, so a
+ * name cannot turn around or hide the text around it.
+ */
+export function roleName(name: string): string {
+  return escapeHidden(name, CONTROL);
 }
 
 /** The file content of a stand as the core answers it, indented like `vos stand show`. */

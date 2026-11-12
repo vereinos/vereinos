@@ -418,6 +418,7 @@ describe('a request of the shell', () => {
           { module: 'imkerei', from: '2026.10.0', to: '2026.11.0' },
           { module: 'kasse', from: '2026.10.1', to: '2026.11.0' },
         ],
+        roles: [],
       }),
     );
     const dialog = confirmDialog();
@@ -432,6 +433,41 @@ describe('a request of the shell', () => {
     await passHold();
     await click(inDialog(C.confirm));
     expect(bodies).toEqual([{ action: 'transport', module: '', all: false, plan_id: PLAN }]);
+  });
+
+  it('lists the role steps of a transport with the rights that go and the number of accounts', async () => {
+    const { ws } = await connect();
+    await ws.text(
+      request({
+        action: 'transport',
+        module: '',
+        plan_id: 'ab'.repeat(32),
+        steps: [],
+        roles: [
+          { kind: 'role_create', role: 'kasse', name: 'Kasse\u202e', add: ['core.members.read'], remove: [] },
+          { kind: 'role_update', role: 'imker', name: '', add: [], remove: ['imkerei.staende.schreiben'], holders: 2 },
+        ],
+      }),
+    );
+    const dialog = confirmDialog()!;
+    const roles = [...dialog.querySelectorAll('[data-transport-roles] > li')];
+    expect(roles.map((li) => li.getAttribute('data-role'))).toEqual(['kasse', 'imker']);
+    expect(roles[0]!.textContent).toContain('„Kasse\\u202e“');
+    expect(roles[0]!.textContent).not.toContain('\u202e');
+    const lost = roles[1]!.querySelector('[data-role-remove]');
+    expect(lost?.textContent).toContain('imkerei.staende.schreiben');
+    expect(lost?.textContent).toContain('(2 Konten)');
+    expect(dialog.querySelector('[data-confirm-steps]')).toBeNull();
+  });
+
+  it('says when the roles were applied but the module updates did not start', async () => {
+    const { ws } = await connect({ [CONFIRM]: () => jsonResponse({ error: 'roles_applied_only' }, 409) });
+    await ws.text(request({ action: 'transport', module: '', plan_id: 'ab'.repeat(32), steps: [], roles: [
+      { kind: 'role_create', role: 'kasse', name: 'Kasse', add: [], remove: [] },
+    ] }));
+    await passHold();
+    await click(inDialog(C.confirm));
+    expect(confirmDialog()?.querySelector('[data-confirm-problem]')?.textContent).toBe(C.problem.rolesAppliedOnly);
   });
 
   it('confirms with the stored action; confirm_closed closes it and the focus goes back to the terminal', async () => {

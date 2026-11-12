@@ -67,7 +67,16 @@ describe('terminal', () => {
     { module: 'imkerei', from: '2026.10.0', to: '2026.11.0' },
     { module: 'kasse', from: '2026.10.1', to: '2026.11.0' },
   ];
-  const transport = (over: Record<string, unknown> = {}) => confirm({ action: 'transport', module: '', plan_id: PLAN, steps, ...over });
+  const transport = (over: Record<string, unknown> = {}) => confirm({ action: 'transport', module: '', plan_id: PLAN, steps, roles: [], ...over });
+  const roleCreate = { kind: 'role_create', role: 'kasse', name: 'Kasse\u202e', add: ['core.members.read'], remove: [] };
+  const roleUpdate = { kind: 'role_update', role: 'imker', name: '', add: [], remove: ['imkerei.staende.schreiben'], holders: 2 };
+
+  it('reads a transport with its role steps', () => {
+    expect(parseConfirm(transport({ steps: [], roles: [roleCreate, roleUpdate] }))?.roles).toEqual([
+      { ...roleCreate, holders: null },
+      roleUpdate,
+    ]);
+  });
 
   it('reads a transport with its plan and steps', () => {
     expect(parseConfirm(transport())).toEqual({
@@ -78,6 +87,7 @@ describe('terminal', () => {
       expiresAt: new Date('2026-11-10T14:32:00Z'),
       planId: PLAN,
       steps,
+      roles: [],
     });
     // Other actions never carry a plan.
     expect(parseConfirm(confirm())).not.toHaveProperty('steps');
@@ -90,6 +100,13 @@ describe('terminal', () => {
     ['all', transport({ all: true })],
     ['a short plan ID', transport({ plan_id: 'abc' })],
     ['no steps', transport({ steps: [] })],
+    ['no roles', transport({ roles: undefined })],
+    ['65 roles', transport({ roles: Array.from({ length: 65 }, (_, i) => ({ ...roleCreate, role: `r${i}` })) })],
+    ['a role twice', transport({ roles: [roleCreate, roleCreate] })],
+    ['an unknown kind of role step', transport({ roles: [{ ...roleCreate, kind: 'role_delete' }] })],
+    ['a right with shell characters', transport({ roles: [{ ...roleCreate, add: ['a.b; rm -rf /'] }] })],
+    ['negative holders', transport({ roles: [{ ...roleUpdate, holders: -1 }] })],
+    ['an extra field of a role step', transport({ roles: [{ ...roleCreate, accounts: ['x'] }] })],
     ['33 steps', transport({ steps: Array.from({ length: 33 }, (_, i) => ({ module: `m${i}x`, from: '2026.10.0', to: '2026.11.0' })) })],
     ['a module twice', transport({ steps: [steps[0], steps[0]] })],
     ['the core', transport({ steps: [{ module: 'core', from: '2026.10.0', to: '2026.11.0' }] })],

@@ -1,6 +1,6 @@
 # Transport
 
-Whoever runs a test installation and a production tries new module versions in the test first. A **transport** then brings the modules of production to exactly these versions, with a backup of all modules first. You need the right “Apply a transport” (`core.transport.apply`) for it; the role `admin` has it. You find the wizard under **Administration → Transport**.
+Whoever runs a test installation and a production tries new module versions and roles in the test first. A **transport** then brings the modules of production to exactly these versions, with a backup of all modules first, and takes over the club's own roles. You need the right “Apply a transport” (`core.transport.apply`) for it; the role `admin` has it. You find the wizard under **Administration → Transport**.
 
 ## Prepare the stand {#vorbereiten}
 
@@ -16,21 +16,22 @@ Production compares the file with its own stand and shows the plan. Nothing chan
 - **Module updates:** “from → to” per module. Before the updates the supervisor backs up all modules.
 - **Core:** If the plan needs a newer core, this is only a note, see [Core update](#kern-update).
 - **Obstacles:** for example an older version in the file (no downgrade), a development build instead of a published version, or a stand without modules because no supervisor runs there.
-- **Notes:** settings and roles that differ, and modules that run only in production. The transport does not change them and never removes a module.
+- **Roles:** new roles and changed roles, each with the rights they gain. Rights that go are listed apart and highlighted, together with the number of accounts holding the role: they lose these rights unless another role gives them. The transport never changes who holds which role.
+- **Notes:** settings that differ, roles only in production (the transport never deletes a role), built-in roles such as `admin` (they come with the version of VereinOS) and modules that run only in production. The transport does not change them and never removes a module.
 
-If a module is new, install it first under **Administration → Modules**, see [Install a module](/hilfe/module#installieren). If it says there is nothing to transport, production has these versions already.
+If a module is new, install it first under **Administration → Modules**, see [Install a module](/hilfe/module#installieren). If a role would get a right production does not know, the module for it is missing there or older: update the module first. If it says there is nothing to transport, production has these versions and roles already.
 
 ## Release {#freigeben}
 
-**Release the transport** shows the list once more. **Start transport** asks for your passkey (or the code of your authenticator app). If production changed since the plan, for example because someone updated a module, the page shows the new plan and you review it once more. The supervisor runs one task at a time; if one runs already, try again a few minutes later.
+**Release the transport** shows the list once more. **Start transport** asks for your passkey (or the code of your authenticator app). First VereinOS adjusts the roles, all of them at once or none. You can only grant or take away rights you hold yourself; otherwise nothing changes, and the page tells you. If production changed since the plan, for example because someone updated a module or changed a role, the page shows the new plan and you review it once more. The supervisor runs one task at a time; if one runs already, try again a few minutes later. If the module updates do not start, the roles stay adjusted, and the new plan has only the modules left.
 
 ## Progress {#fortschritt}
 
-The page shows per module whether it waits, is being updated, is done, failed or was skipped. You may close it: the transport continues on the server, and when you open **Administration → Transport** again, you see it. At the end the page asks for the plan once more. If there is nothing left to transport, it says **Transport verified**. Every release and its result are in the audit log. There VereinOS records who started which administrative action and when, without names or contents. So you can show later who released the transport.
+The page shows **Roles adjusted** first, then per module whether it waits, is being updated, is done, failed or was skipped. You may close it: the transport continues on the server, and when you open **Administration → Transport** again, you see it. At the end the page asks for the plan once more. If there is nothing left to transport, it says **Transport verified**. Every release and its result are in the audit log. There VereinOS records who started which administrative action and when, without names or contents. So you can show later who released the transport.
 
 ## When something goes wrong {#fehler}
 
-At the first error the supervisor stops. It sets the module concerned back to the old version itself; the further modules stay as they were, modules updated already keep the new version. A module with a database of its own then waits for its backup from before the update to be restored, see [Start, stop and back up](/hilfe/module#starten-anhalten). If already the backup at the beginning fails, for example because the key is missing ([Create the key](/hilfe/backup#schluessel)), nothing changes. The backup of all modules is in the backup folder of the server.
+At the first error the supervisor stops. It sets the module concerned back to the old version itself; the further modules stay as they were, modules updated already keep the new version. A module with a database of its own then waits for its backup from before the update to be restored, see [Start, stop and back up](/hilfe/module#starten-anhalten). If already the backup at the beginning fails, for example because the key is missing ([Create the key](/hilfe/backup#schluessel)), nothing changes. The backup of all modules is in the backup folder of the server. The transport does not back up roles first: what changed on a role is in the audit log, and you can set it back under **Administration → Roles**.
 
 ## Core update {#kern-update}
 

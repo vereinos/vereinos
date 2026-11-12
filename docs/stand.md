@@ -107,7 +107,7 @@ Exit-Code wie bei `diff`: `0` gleich (Ausgabe „no differences“), `1` verschi
 
 ## Transport planen
 
-**Transport** heißt: Die Produktion kommt auf die Programm-Versionen der Test-Installation, also auf dieselbe Version des Kern-Pakets und dieselben Modul-Versionen. Modul-Versionen kommen nur aus dem [Katalog](supervisor.md#katalog) des installierten Pakets, festgelegt auf Digests; gleiche Paketversion heißt gleicher Katalog. Konfiguration und Rollen transportiert `vos` noch nicht, sie erscheinen nur als Hinweis (Instanz-Werte wie `public_url` müssen sich ohnehin unterscheiden).
+**Transport** heißt: Die Produktion kommt auf die Programm-Versionen der Test-Installation, also auf dieselbe Version des Kern-Pakets und dieselben Modul-Versionen, und auf dieselben **eigenen Rollen** (Definitionen, nicht Zuweisungen). Modul-Versionen kommen nur aus dem [Katalog](supervisor.md#katalog) des installierten Pakets, festgelegt auf Digests; gleiche Paketversion heißt gleicher Katalog. Eigene Rollen, die nur im Ziel stehen, legt der Transport an; bei eigenen Rollen auf beiden Seiten gleicht er Name und Rechte an. Rollen nur in der Produktion löscht er nie, eingebaute Rollen (`admin`) ändert er nie, und wer welche Rolle hat, bleibt, wie es ist. Die Konfiguration transportiert `vos` noch nicht, sie erscheint nur als Hinweis (Instanz-Werte wie `public_url` müssen sich ohnehin unterscheiden).
 
 `vos stand plan` macht aus dem Stand der Test-Installation (Ziel) und dem der Produktion (Ist) einen Plan. Es arbeitet offline wie `vos stand diff`, ohne Anmeldung und ohne `--url`, liest dieselben Dateien mit derselben Prüfung und ändert nichts. Es ist ein Trockenlauf; die Modul-Updates eines Plans spielt `vos stand apply` ein (siehe [Transport anwenden](#transport-anwenden)).
 
@@ -129,26 +129,39 @@ test.json -> prod.json
    sudo -u vereinos-supervisor vos-supervisor update imkerei
 4. module_install: chat 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor install --catalog-id chat
-5. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
+5. role_create: jugend: name "Jugendwart"; rights +core.members.read
+   no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps
+6. role_update: kasse: name "Kasse" -> "Kassenwart"; rights -kasse.bookings.write +kasse.bookings.read
+   no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps
+7. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
    vos stand show --out NEW.json
    vos stand plan TARGET.json NEW.json
    sudo -u vereinos-supervisor vos-supervisor list
 note: config.log_level: differs; configuration is not transported yet
 note: modules.kasse: only in the current stand; a transport never removes modules
-note: roles.kasse.rights: differs; roles are not transported yet
+note: roles.vorstand: only in the current stand; a transport never deletes roles
 ```
 
 Die Schritte stehen immer in dieser Reihenfolge, unter jedem die Befehle aus [Backup](backup.md) und [Supervisor](supervisor.md):
 
 | Schritt | Wann | Rückweg |
 | --- | --- | --- |
-| `backup` | immer, sobald es einen weiteren Schritt gibt: Kern und alle Module mit eigener Datenbank | – |
+| `backup` | sobald es einen Schritt für Kern oder Module gibt: Kern und alle Module mit eigener Datenbank. Ein Plan nur mit Rollen-Schritten hat kein `backup` | – |
 | `core_update` | Kern-Version im Ziel neuer; vor den Modulen, denn erst das Paket bringt den Katalog mit den neuen Modul-Versionen. Ein APT-Repository gibt es noch nicht: Das signierte Paket der Ziel-Version laden und prüfen wie unter [Update](installation.md#update) (`ssh-keygen -Y verify`, `sha256sum -c`), dann `sudo apt-get install ./vereinos_<version>_ARCH.deb`. Die Architektur (`amd64` oder `arm64`) kennt der Stand nicht, darum steht im Befehl `ARCH` | Kern-Backup aus Schritt 1 ([Backup](backup.md)) und das alte Paket |
 | `module_update` | je Modul in beiden Ständen mit neuerer Version im Ziel, nach ID sortiert | `vos-supervisor update` rollt bei einem Fehler selbst zurück; mit Datenbank bleibt das Modul in „Restore ausstehend“ (`restore_pending`) bis zum Restore des Vorher-Backups ([Update](supervisor.md#update)) |
 | `module_install` | je Modul nur im Ziel, nach ID sortiert | von Hand `vos-supervisor remove <id>`; der Plan selbst gibt nie `remove` aus |
+| `role_create` | je eigene Rolle (`builtin: false`) nur im Ziel, nach ID sortiert: Name und alle Rechte (`+recht`). Kein Befehl von Hand: `vos stand apply` wendet Rollen-Schritte an | die Rolle unter **Verwaltung → Rollen** löschen; das Prüfprotokoll (`role.create`, `role.right_grant`) nennt, was dazukam |
+| `role_update` | je eigene Rolle auf beiden Seiten mit anderem Namen oder anderen Rechten, nach ID sortiert: der neue Name (`name "alt" -> "neu"`) und die Rechte, die wegfallen (`-recht`, zuerst) und dazukommen (`+recht`) | Name und Rechte unter **Verwaltung → Rollen** zurücksetzen; das Prüfprotokoll nennt jedes Recht, das dazukam oder wegfiel (`role.right_grant`, `role.right_revoke`), den alten Namen nicht (`role.rename` ohne Namen) |
 | `verify` | zuletzt drei Befehle: den Stand der Produktion in eine neue Datei holen, `vos stand plan` mit dieser Datei als Ist erneut aufrufen (er muss „nothing to transport“ melden), und `vos-supervisor list` muss alle Module als `running` zeigen. Die Dateinamen sind feste Platzhalter (`NEW.json`, `TARGET.json`), nie die Pfade aus dem Aufruf: Die Administration ersetzt sie selbst | – |
 
-Module, die nur in der Produktion stehen, entfernt ein Transport nie; dafür gibt es nur einen Hinweis (`note:`), nie einen `remove`-Befehl. Unterschiede in `config.*` und `roles.*` erscheinen als `note:` mit dem Pfad wie bei `diff`, aber ohne Werte.
+Module, die nur in der Produktion stehen, entfernt ein Transport nie; dafür gibt es nur einen Hinweis (`note:`), nie einen `remove`-Befehl. Hinweise ohne Schritt, je mit dem Pfad wie bei `diff`, aber ohne Werte:
+
+| Hinweis | Bedeutung |
+| --- | --- |
+| `only_current` | ein Modul steht nur in der Produktion; ein Transport entfernt nie Module |
+| `config` | ein Konfigurationsschlüssel ist anders; Konfiguration transportiert `vos` noch nicht |
+| `role_only_current` | eine Rolle steht nur in der Produktion; ein Transport löscht nie Rollen |
+| `role_builtin` | eine eingebaute Rolle (auch `admin`) ist anders, oder eine Rolle ist auf einer Seite eingebaut und auf der anderen nicht; eingebaute Rollen kommen mit der Version des Kerns |
 
 **Hindernisse:** Manches lässt sich nicht als Plan transportieren. Dann gibt `vos stand plan` keine Schritte aus, sondern je Grund eine Zeile `blocked: <grund>: <kern oder modul>: …`, danach die Hinweise:
 
@@ -159,15 +172,15 @@ Module, die nur in der Produktion stehen, entfernt ein Transport nie; dafür gib
 | `schema_differs` | gleiche Kern-Version, aber anderes Schema der Datenbank |
 | `not_a_release` | eine Version ist keine Kalenderversion `YYYY.M.N` (Jahr, Monat 1–12, Nummer, ohne führende Nullen), etwa ein Entwicklungsstand `dev+abc` |
 | `modules_unknown` | ein Stand hat `"modules": null`; sein Kern lief ohne Supervisor und kennt die Module nicht |
-| `invalid_id` | eine Modul- oder Rollen-ID oder ein Konfigurationsschlüssel ist ungültig; kommt aus gelesenen Dateien nicht vor, weil `vos` sie schon beim Lesen ablehnt |
+| `invalid_id` | eine Modul- oder Rollen-ID oder ein Konfigurationsschlüssel ist ungültig (kommt aus gelesenen Dateien nicht vor, weil `vos` sie schon beim Lesen ablehnt), ein Recht eines Rollen-Schritts sieht nicht wie ein Recht aus (`bereich.wort`, Kleinbuchstaben), oder die ID einer neuen Rolle ist keine, die der Kern annimmt (2–32 Zeichen, Buchstabe zuerst, nicht `rights`) |
 
 Exit-Codes wie bei `terraform plan -detailed-exitcode`, damit ein Skript sie auswerten kann: `0` nichts zu transportieren („nothing to transport“, auch wenn es Hinweise gibt), `1` Plan mit Schritten, `2` falscher Aufruf oder ungültige Datei, `3` Hindernisse.
 
-Die Ausgabe ist zum Kopieren gedacht. Darum stehen in Befehlen nur Modul-IDs, die das Muster für IDs erfüllen, Versionen, die `vos` als `YYYY.M.N` gelesen hat, und feste Platzhalter. Eine Version mit anderen Zeichen (`2026.11.0; rm -rf /`) ist `not_a_release` und erscheint gar nicht; Rollennamen und Werte der Konfiguration erscheinen nie, nur ihre Pfade. Nur die Kopfzeile nennt die beiden Dateinamen so, wie sie übergeben wurden; in keinem Befehl steht ein Pfad aus dem Aufruf.
+Die Ausgabe ist zum Kopieren gedacht. Darum stehen in Befehlen nur Modul-IDs, die das Muster für IDs erfüllen, Versionen, die `vos` als `YYYY.M.N` gelesen hat, und feste Platzhalter. Eine Version mit anderen Zeichen (`2026.11.0; rm -rf /`) ist `not_a_release` und erscheint gar nicht; Werte der Konfiguration erscheinen nie, nur ihre Pfade. Rollennamen stehen nur in der Beschreibung eines Rollen-Schritts, immer als JSON-Zeichenkette mit derselben Maskierung wie bei `diff` (Steuer- und Formatzeichen als `\uXXXX`, etwa `"Kasse\u202e"`), und nie in einer Befehlszeile; für Rollen-Schritte gibt es keinen Befehl von Hand, nur den Verweis auf `vos stand apply`. Nur die Kopfzeile nennt die beiden Dateinamen so, wie sie übergeben wurden; in keinem Befehl steht ein Pfad aus dem Aufruf.
 
 ## Transport anwenden
 
-`vos stand apply` spielt die **Modul-Updates** eines Plans in die Produktion ein, ohne dass jemand auf dem Server `vos-supervisor update` aufruft. Der Kern rechnet den Plan selbst gegen seinen eigenen Stand; vom Aufruf kommt nur das Ziel. Freigeben darf ihn, wer das Recht `core.transport.apply` hat ([Rollen](rollen.md); die Rolle `admin` hat es), und zwar mit frischer Bestätigung im Browser.
+`vos stand apply` spielt die **Modul-Updates** und **Rollen-Schritte** eines Plans in die Produktion ein, ohne dass jemand auf dem Server `vos-supervisor update` aufruft oder Rollen von Hand nachbaut. Der Kern rechnet den Plan selbst gegen seinen eigenen Stand; vom Aufruf kommt nur das Ziel. Freigeben darf ihn, wer das Recht `core.transport.apply` hat ([Rollen](rollen.md); die Rolle `admin` hat es), und zwar mit frischer Bestätigung im Browser. Rollen-Schritte laufen zusätzlich durch die [Regeln gegen Rechteausweitung](rollen.md#transport): Über einen Transport bekommt niemand mehr Rechte, als die freigebende Person selbst vergeben dürfte.
 
 ```sh
 vos login --url https://test.verein.example
@@ -180,31 +193,37 @@ vos stand apply test.json
 test.json -> production (plan of the core)
 1. backup: the supervisor backs up every module first
 2. module_update: imkerei 2026.10.0 -> 2026.11.0
-3. verify: the core plans again with its new stand; the plan must be empty
+3. role_update: kasse: name -> "Kassenwart"; rights -kasse.bookings.write +kasse.bookings.read (2 accounts hold this role; they lose the rights marked - unless another role gives them)
+4. verify: the core plans again with its new stand; the plan must be empty
 note: config.log_level: differs; configuration is not transported yet
 Please confirm the plan in the browser next to the terminal (until 14:32 UTC) …
-Released; the supervisor backs up every module, then updates them one after the other …
+Released; the role steps are applied, the supervisor backs up every module, then updates them one after the other …
 imkerei 2026.10.0 -> 2026.11.0: updated
 Transport done.
-verified: production has the versions of the target
+verified: production has the versions and roles of the target
 ```
+
+Ein Plan nur mit Rollen-Schritten endet nach der Bestätigung mit „Role steps applied.“ und der Prüfung; einen Auftrag des Supervisors gibt es dann nicht.
 
 **In der Oberfläche:** Dasselbe geht ohne Kommandozeile unter **Verwaltung → Transport** (`/verwaltung/transport`, Kachel „Transport“ mit dem Untertitel „System“, nur mit `core.transport.apply`; Hilfe: [Transport](hilfe/de/transport.md)). Ein Assistent in vier Schritten:
 
 1. *Ziel-Stand:* Datei wählen (`.json`, höchstens 1 MiB; eine größere oder eine, die kein JSON-Objekt ist, lehnt die Seite ab, ohne den Kern zu fragen). Wer `core.system.read` und `core.roles.read` hat, lädt darunter den Stand der eigenen Installation herunter (`GET /api/v1/stand`, Datei `stand-<host>.json`, eingerückt wie `vos stand show`, Steuer- und Formatzeichen ab U+007F als `\uXXXX`); so kommt die Datei der Test-Installation ohne CLI zustande.
-2. *Plan:* `POST /api/v1/transport/plan` mit dem Inhalt der Datei; die Seite zeigt „Modul: von → nach“ mit dem Hinweis auf das Backup aller Module, ein Kern-Update nur als Hinweis mit Hilfe-Link, Hindernisse und Hinweise (nur Pfade) mit einem Text je Code. Bei einer Ablehnung (auch mehr als 32 Updates, die der Kern erst bei `apply` ablehnt) gibt es kein Weiter; `install_by_hand` verlinkt **Verwaltung → Module**, `nothing_to_transport` ist eine Erfolgsmeldung.
-3. *Freigeben:* „Transport starten“ schickt `apply` mit der `plan_id` des angezeigten Plans; ohne frische Sitzung (`403 reauth_required`) fragt die Seite nach Passkey oder TOTP-Code und wiederholt `apply` genau einmal. `409 plan_changed` führt mit dem neu berechneten Plan und einer Meldung zurück zu Schritt 2; `409 busy`, `503 supervisor_off`/`supervisor_unavailable` und Ablehnungen stehen als Meldung im Schritt.
-4. *Fortschritt:* alle 2 Sekunden `GET /api/v1/modules/jobs`, je Modul `pending`, `running`, `succeeded`, `failed` (mit Text zum Code, bei `restore_pending` mit Link auf die Hilfe der Module) oder `skipped`; eine Live-Region sagt nur Zustandswechsel an. Nach Erfolg fragt die Seite den Plan mit derselben Datei erneut ab: leer heißt „Transport bestätigt“, sonst „Nicht bestätigt“ mit dem Rest-Plan.
+2. *Plan:* `POST /api/v1/transport/plan` mit dem Inhalt der Datei; die Seite zeigt „Modul: von → nach“ mit dem Hinweis auf das Backup aller Module, einen Abschnitt „Rollen“ (neue und geänderte Rollen, je mit den Rechten, die dazukommen, und getrennt davon in Warnfarbe den Rechten, die wegfallen, samt „Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt (N Konten)“; Namen mit Steuer- und Formatzeichen als `\uXXXX`), ein Kern-Update nur als Hinweis mit Hilfe-Link, Hindernisse und Hinweise (nur Pfade) mit einem Text je Code. Bei einer Ablehnung (auch mehr als 32 Updates, die der Kern erst bei `apply` ablehnt) gibt es kein Weiter; `install_by_hand` und `unknown_right` verlinken **Verwaltung → Module**, `nothing_to_transport` ist eine Erfolgsmeldung.
+3. *Freigeben:* „Transport starten“ schickt `apply` mit der `plan_id` des angezeigten Plans; ohne frische Sitzung (`403 reauth_required`) fragt die Seite nach Passkey oder TOTP-Code und wiederholt `apply` genau einmal. `409 plan_changed` führt mit dem neu berechneten Plan und einer Meldung zurück zu Schritt 2, ebenso eine Antwort mit `roles_applied: true` (Rollen angepasst, Auftrag nicht gestartet; der neue Plan hat nur noch die Module); `409 busy`, `403 roles_forbidden`, `503 supervisor_off`/`supervisor_unavailable` und Ablehnungen stehen als Meldung im Schritt.
+4. *Fortschritt:* „Rollen angepasst“ als eigener Schritt, dann alle 2 Sekunden `GET /api/v1/modules/jobs`, je Modul `pending`, `running`, `succeeded`, `failed` (mit Text zum Code, bei `restore_pending` mit Link auf die Hilfe der Module) oder `skipped`; eine Live-Region sagt nur Zustandswechsel an. Nach Erfolg (bei einem Plan nur mit Rollen sofort) fragt die Seite den Plan mit derselben Datei erneut ab: leer heißt „Transport bestätigt“, sonst „Nicht bestätigt“ mit dem Rest-Plan.
 
 Läuft beim Öffnen der Seite schon ein Transport, zeigt sie direkt Schritt 4 (ohne die Bestätigung am Ende, wenn die Datei nicht mehr da ist). „Später“ legt Datei und Schritt nur in `sessionStorage` dieses Browser-Tabs ab („Mit der gewählten Datei weitermachen“ rechnet den Plan immer neu); „Jetzt nicht“ und der Start des Transports löschen beides. Der Kern speichert davon nichts, und es gibt keine Karte auf dem Schreibtisch. *Verwaltung → Module* überspringt Aufträge `transport` in seiner Liste.
 
 **Ablauf:**
 
-1. `vos` liest die Datei wie `vos stand plan` (Exit-Code 2 bei einer ungültigen Datei) und schickt sie an `POST /api/v1/transport/plan`. Der Kern rechnet `stand.Plan(Ziel, eigener Stand)` und antwortet mit `steps`, `blockers`, `notes`, `applicable`, `refusal` und `plan_id`, dem SHA-256 über die Schritte (Art, Modul, von, nach). Dieser Aufruf ändert nichts.
+1. `vos` liest die Datei wie `vos stand plan` (Exit-Code 2 bei einer ungültigen Datei) und schickt sie an `POST /api/v1/transport/plan`. Der Kern rechnet `stand.Plan(Ziel, eigener Stand)` und antwortet mit `steps`, `blockers`, `notes`, `applicable`, `refusal` und `plan_id`, dem SHA-256 über die Schritte (Art, Modul, von, nach, Rolle, Name, Rechte dazu und weg). Jeder Schritt hat `kind`, `module`, `from`, `to`, `role`, `name`, `add` und `remove`; ein `role_update` mit `remove` hat zusätzlich `holders`, die Zahl der Kennungen mit dieser Rolle in der Produktion – nur die Zahl, keine Konten. Dieser Aufruf ändert nichts.
 2. Kann der Kern den Plan nicht anwenden, nennt `vos` den Grund und den nächsten Schritt und endet mit Exit-Code 3 (siehe unten). Ist nichts zu tun, endet es mit 0.
-3. Sonst schickt `vos` `POST /api/v1/transport/apply` mit `{"stand": …, "plan_id": …}`. Der Kern rechnet den Plan erneut; weicht die `plan_id` ab, weil sich der Stand der Produktion inzwischen geändert hat, antwortet er `409 plan_changed`, und nichts startet. Im Web-Terminal startet er nichts, sondern öffnet im Browser daneben die Bestätigung mit der Liste „Modul X: von → nach“ und dem Hinweis, dass vorher alle Module gesichert werden. Erst „Bestätigen“ mit frischer Anmeldung startet den Auftrag; auch dabei rechnet der Kern den Plan noch einmal und vergleicht die `plan_id`. Aus einem Browser mit frischer Sitzung startet `apply` den Auftrag direkt (`202 {"job": …}`), ohne frische Sitzung kommt `403 reauth_required`.
-4. Der Supervisor arbeitet den Plan als **einen Auftrag** `transport` ab ([Supervisor](supervisor.md#auftrag-transport)): erst prüft er alle Updates, ohne etwas zu ändern, dann sichert er alle Module (`backup create --all`), dann aktualisiert er ein Modul nach dem anderen wie `vos-supervisor update`, jeweils mit der Prüfung, dass das Modul danach läuft. Beim ersten Fehler bricht er ab.
-5. `vos` verfolgt den Auftrag über `GET /api/v1/modules/jobs` und schreibt eine Zeile je Schritt. Danach fragt es den Plan noch einmal ab: Ist er leer, ist der Transport bestätigt („verified“). Dasselbe prüft der Kern selbst und schreibt es ins Prüfprotokoll.
+3. Sonst schickt `vos` `POST /api/v1/transport/apply` mit `{"stand": …, "plan_id": …}`. Der Kern rechnet den Plan erneut; weicht die `plan_id` ab, weil sich der Stand der Produktion inzwischen geändert hat, antwortet er `409 plan_changed`, und nichts startet. Im Web-Terminal startet er nichts, sondern öffnet im Browser daneben die Bestätigung mit den Rollen-Schritten (wie im Assistenten, mit `holders`), der Liste „Modul X: von → nach“ und dem Hinweis, dass vorher alle Module gesichert werden. Erst „Bestätigen“ mit frischer Anmeldung wendet den Plan an; auch dabei rechnet der Kern den Plan noch einmal und vergleicht die `plan_id`. Aus einem Browser mit frischer Sitzung wendet `apply` ihn direkt an, ohne frische Sitzung kommt `403 reauth_required`.
+4. Hat der Plan Modul-Updates, fragt der Kern zuerst den Supervisor: Antwortet er nicht, kommt `503 supervisor_unavailable`, läuft schon ein Auftrag, `409 busy` – beides, ohne etwas zu ändern. Ein Plan nur mit Rollen braucht keinen Supervisor.
+5. Der Kern schreibt `transport.apply` ins Prüfprotokoll und wendet dann **alle Rollen-Schritte in einer Transaktion** an (`roles.Service.ApplyDefinitions`): dieselben Prüfungen wie beim Anlegen, Umbenennen und Ändern der Rechte unter *Verwaltung → Rollen* (Rechte aus dem Katalog, Regeln gegen Rechteausweitung mit der freigebenden Person als Handelnder, keine eingebaute Rolle) und dieselben Einträge `role.*` im Prüfprotokoll. Ist ein Schritt unzulässig, ändert sich keine Rolle: `403 roles_forbidden` (Rechteausweitung), `409 plan_changed` (eine Rolle wurde seit dem Plan angelegt, gelöscht, geändert oder ist jetzt eingebaut), `409 unknown_right` (ein Recht hat den Katalog inzwischen verlassen). Zuweisungen von Rollen an Konten fasst der Transport nie an; die Rolle `admin` und die Sicht `effective_admins` bleiben unverändert.
+6. Ein Plan nur mit Rollen ist damit fertig: Der Kern rechnet den Plan gegen seinen neuen Stand und antwortet `200 {"roles_applied": true, "verified": …}`. Mit Modul-Updates startet er danach den Auftrag (`202 {"job": …, "roles_applied": …}`). Scheitert der Start (`409 busy`, `503 supervisor_unavailable`), bleiben die Rollen angewandt; die Antwort sagt das mit `"roles_applied": true` (im Web-Terminal mit dem Code `roles_applied_only`), und ein neuer Plan enthält nur noch die Modul-Updates.
+7. Der Supervisor arbeitet den Plan als **einen Auftrag** `transport` ab ([Supervisor](supervisor.md#auftrag-transport)): erst prüft er alle Updates, ohne etwas zu ändern, dann sichert er alle Module (`backup create --all`), dann aktualisiert er ein Modul nach dem anderen wie `vos-supervisor update`, jeweils mit der Prüfung, dass das Modul danach läuft. Beim ersten Fehler bricht er ab.
+8. `vos` verfolgt den Auftrag über `GET /api/v1/modules/jobs` und schreibt eine Zeile je Schritt. Danach fragt es den Plan noch einmal ab: Ist er leer, ist der Transport bestätigt („verified“). Dasselbe prüft der Kern selbst und schreibt es ins Prüfprotokoll.
 
 **Ablehnungen** (Exit-Code 3, `409` mit diesem Code bei `apply`):
 
@@ -213,22 +232,24 @@ Läuft beim Öffnen der Seite schon ein Transport, zeigt sie direkt Schritt 4 (o
 | `blocked` | der Plan hat Hindernisse wie bei `vos stand plan`; sie stehen in der Ausgabe |
 | `core_update_required` | der Plan braucht ein Kern-Update. Das Paket des Kerns bringt den Katalog mit den Modul-Versionen mit; erst den Kern von Hand aktualisieren ([Update](installation.md#update)), dann `vos stand apply` erneut |
 | `install_by_hand` | ein Modul ist neu. Eine Installation braucht die Zustimmung zu seinen Rechten und Anmeldedaten im Kern: unter **Verwaltung → Module** installieren, dann erneut |
+| `unknown_right` | eine Rolle bekäme ein Recht, das nicht im Rechte-Katalog der Produktion steht, etwa weil das Modul dort fehlt oder älter ist. Erst das Modul aktualisieren (**Verwaltung → Module**), dann erneut |
 | `too_many_updates` | mehr als 32 Modul-Updates; einige von Hand mit `vos-supervisor update` einspielen, dann erneut |
+| `too_many_roles` | mehr als 64 Rollen-Schritte; einige Rollen unter **Verwaltung → Rollen** von Hand anpassen, dann erneut |
 
-`nothing_to_transport` ist keine Ablehnung, sondern Exit-Code 0. Kern-Updates, Kern-Backup, Installieren und Entfernen von Modulen sowie Rollen und Konfiguration gehören noch nicht zum Transport.
+`nothing_to_transport` ist keine Ablehnung, sondern Exit-Code 0. Kern-Updates, Kern-Backup, Installieren und Entfernen von Modulen, das Löschen von Rollen, Rollen-Zuweisungen, eingebaute Rollen und die Konfiguration gehören nicht zum Transport.
 
-**Rückweg:** Schlägt ein Update fehl, rollt der Supervisor dieses Modul selbst zurück wie bei `vos-supervisor update` ([Update](supervisor.md#update)); ein Modul mit eigener Datenbank bleibt bis zum Restore des Vorher-Backups in „Restore ausstehend“ (`restore_pending`). Die weiteren Schritte werden übersprungen (`skipped`), schon erfolgreiche Updates bleiben auf der neuen Version. Das Backup aller Module vom Anfang des Auftrags liegt im Backup-Verzeichnis der Module (verschlüsselt mit age, Standard-Aufbewahrung). Scheitert schon die Vorprüfung oder das Backup, ändert der Auftrag nichts.
+**Rückweg:** Vor Rollen-Schritten sichert der Kern nichts. Welche Rolle angelegt wurde und welche Rechte jede Rolle bekam oder verlor, steht im Prüfprotokoll (`role.create`, `role.right_grant`, `role.right_revoke`, `role.rename` ohne Namen); zurück geht es von Hand unter **Verwaltung → Rollen**. Den vollständigen Vorher-Stand mit den alten Namen hält fest, wer vorher den Stand der Produktion herunterlädt (`vos stand show --out vorher.json`). Schlägt ein Update fehl, rollt der Supervisor dieses Modul selbst zurück wie bei `vos-supervisor update` ([Update](supervisor.md#update)); ein Modul mit eigener Datenbank bleibt bis zum Restore des Vorher-Backups in „Restore ausstehend“ (`restore_pending`). Die weiteren Schritte werden übersprungen (`skipped`), schon erfolgreiche Updates bleiben auf der neuen Version. Das Backup aller Module vom Anfang des Auftrags liegt im Backup-Verzeichnis der Module (verschlüsselt mit age, Standard-Aufbewahrung). Scheitert schon die Vorprüfung oder das Backup, ändert der Auftrag nichts.
 
 **Exit-Codes:** `0` erfolgreich und bestätigt, oder nichts zu tun; `1` der Auftrag ist fehlgeschlagen, der Stand hat sich geändert (`plan_changed`) oder der Plan ist danach nicht leer; `2` falscher Aufruf oder ungültige Datei; `3` abgelehnt; `130` Strg-C. Nach der Freigabe beendet Strg-C nur das Warten: Der Auftrag läuft auf dem Server weiter, `vos-supervisor list` zeigt die Module.
 
-**Prüfprotokoll:** `transport.apply` beim Start (Person, `plan_id`, Schritte `id von→nach`, Ziel-Kernversion, Weg `web` oder `terminal`) und `transport.finished` mit Zustand, Code, Zuständen der Schritte und `verified` ([Prüfprotokoll](datenschutz/pruefprotokoll.md)). Den Auftrag verfolgt ein Beobachter im Kern (alle 5 Sekunden, höchstens bis zum Zeitlimit des Auftrags und eine Minute). Endet der Kern vorher, fehlt `transport.finished`; das Ergebnis steht dann nur im Log des Supervisors.
+**Prüfprotokoll:** `transport.apply` beim Start (Person, `plan_id`, Schritte `id von→nach` und `role id`, Anzahl `updates` und `roles`, Ziel-Kernversion, Weg `web` oder `terminal`), dazwischen die Einträge `role.*` des Rollendienstes mit der Person, und `transport.finished` mit Zustand, Code, Zuständen der Schritte, `roles_applied` und `verified` ([Prüfprotokoll](datenschutz/pruefprotokoll.md)). Ein Plan nur mit Rollen, eine abgelehnte Rollen-Änderung und ein Auftrag, der nicht startet, bekommen `transport.finished` sofort. Den Auftrag verfolgt ein Beobachter im Kern (alle 5 Sekunden, höchstens bis zum Zeitlimit des Auftrags und eine Minute). Endet der Kern vorher, fehlt `transport.finished`; das Ergebnis steht dann nur im Log des Supervisors.
 
-**Datenschutz:** Stand-Dateien, Plan und Protokolleinträge enthalten nur IDs, Kalenderversionen, Codes und die `plan_id`, keine personenbezogenen Daten. In den Supervisor gelangen nur geprüfte Modul-IDs und Kalenderversionen; Images kommen nur über den Katalog, festgelegt auf einen Digest.
+**Datenschutz:** Stand-Dateien, Plan und Protokolleinträge enthalten nur IDs, Kalenderversionen, Codes, die `plan_id`, Rollennamen, Rechte-IDs und die Zahl der Inhaber einer Rolle, keine Konten und keine anderen personenbezogenen Daten. Rollennamen stehen in keinem Log; die Protokolleinträge `transport.*` nennen nur Rollen-IDs. In den Supervisor gelangen nur geprüfte Modul-IDs und Kalenderversionen; Images kommen nur über den Katalog, festgelegt auf einen Digest.
 
 ## Später
 
 - Benannte Instanzen: `vos stand diff test prod` direkt gegen zwei Kerne.
 - Ansicht unter *Verwaltung → System*, Vergleich grafisch (herunterladen lässt sich der Stand schon unter *Verwaltung → Transport*).
 - Weitere Einstellungen ohne Geheimnisse und Kontaktdaten (Verein, KI-Anbieter, externe Anmeldung, Adressen der Module, OIDC-Clients).
-- Eine Seite *Verwaltung → System* mit dem Transport als Unterpunkt, eine Karte für einen angefangenen Transport auf dem Schreibtisch und der laufende Transport in *Verwaltung → Module*; Installation neuer Module mit Zustimmung zu ihren Rechten; Kern-Backup vor dem Transport und Kern-Update mit Rückweg; Abbrechen eines laufenden Auftrags; Transport ausgewählter Konfigurationsschlüssel und Rollen-Definitionen.
+- Eine Seite *Verwaltung → System* mit dem Transport als Unterpunkt, eine Karte für einen angefangenen Transport auf dem Schreibtisch und der laufende Transport in *Verwaltung → Module*; Installation neuer Module mit Zustimmung zu ihren Rechten; Kern-Backup vor dem Transport und Kern-Update mit Rückweg; Abbrechen eines laufenden Auftrags; Transport ausgewählter Konfigurationsschlüssel (19d-ii, als Handschritt `config_set`); Rollen löschen mit eigener Bestätigung und ein Kern-Backup vor Rollen-Schritten.
 - Der Host-Teil vom Supervisor (eigene Version, Katalog) und Updates mit signierten Images.

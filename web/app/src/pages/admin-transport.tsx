@@ -9,6 +9,7 @@ import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
+import { TransportRoles } from '@/components/transport-roles';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
@@ -25,6 +26,7 @@ import {
   forgetStored,
   getTransportJobs,
   loadStored,
+  MAX_ROLE_STEPS,
   MAX_STAND_SIZE,
   MAX_UPDATES,
   NOTE_CODES,
@@ -32,6 +34,7 @@ import {
   planTransport,
   REFUSALS,
   refusalOf,
+  roleStepsOf,
   STAND_ACCEPT,
   storeTransport,
   TRANSPORT_ONLY_CODES,
@@ -55,7 +58,15 @@ const STEP_HELP = [
 ];
 
 /** Errors of plan and apply that have a text of their own under transport.error. */
-const ERRORS = ['busy', 'supervisor_off', 'supervisor_unavailable', 'too_large', 'invalid_stand'];
+const ERRORS = ['busy', 'supervisor_off', 'supervisor_unavailable', 'too_large', 'invalid_stand', 'roles_forbidden'];
+
+/** Refusals that are solved under Verwaltung → Module. */
+const TO_MODULES = ['install_by_hand', 'unknown_right'];
+
+function refusalText(t: TFunction, refusal: string): string {
+  if (!(REFUSALS as readonly string[]).includes(refusal)) return t('transport.refusal.unknown');
+  return t(`transport.refusal.${refusal}`, { max: refusal === 'too_many_roles' ? MAX_ROLE_STEPS : MAX_UPDATES });
+}
 
 const boxClass = 'flex flex-col gap-2 rounded-large bg-surface-container-low p-4';
 const listClass = 'flex list-decimal flex-col gap-1 ps-6 text-body-large';
@@ -91,10 +102,11 @@ function blockerText(t: TFunction, b: PlanBlocker): string {
 /**
  * The transport wizard (/verwaltung/transport): 1. the stand of the other
  * installation as a file (and the own stand to download), 2. the plan of
- * the core, 3. the release with a fresh confirmation, 4. the progress of
- * the job per module and, after success, the plan once more: empty means
- * verified. A running transport opens at step 4. "Later" keeps file and
- * step in sessionStorage of this tab; "Not now" and the start forget them.
+ * the core with module updates and role steps, 3. the release with a
+ * fresh confirmation, 4. the progress: roles adjusted, the job per module
+ * and, after success, the plan once more: empty means verified. A running
+ * transport opens at step 4. "Later" keeps file and step in
+ * sessionStorage of this tab; "Not now" and the start forget them.
  */
 export function AdminTransportPage() {
   const { t } = useTranslation();
@@ -113,6 +125,9 @@ export function AdminTransportPage() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [job, setJob] = useState<TransportJob | null>(null);
+  // The core applied the role steps of the release; rolesDone: and there was no job.
+  const [rolesApplied, setRolesApplied] = useState(false);
+  const [rolesDone, setRolesDone] = useState(false);
   const [gone, setGone] = useState(false);
   const [verify, setVerify] = useState<Verify>({ state: 'none' });
   const [announce, setAnnounce] = useState('');
@@ -122,7 +137,8 @@ export function AdminTransportPage() {
   const jobRef = useRef<TransportJob | null>(null);
   jobRef.current = job;
   const updates = plan ? updatesOf(plan) : [];
-  const { withReauth, dialog } = useReauth(totp, plan ? t('transport.release.confirmDetail', { count: updates.length }) : undefined);
+  const roleSteps = plan ? roleStepsOf(plan) : [];
+  const { withReauth, dialog } = useReauth(totp, plan ? confirmDetail(t, updates.length, roleSteps.length) : undefined);
   const ids = { file: useId(), fileHint: useId(), fileError: useId(), own: useId(), steps: useId() };
   const canDownload = grantsHave(grants, RIGHT_SYSTEM_READ) && grantsHave(grants, RIGHT_ROLES_READ);
 
@@ -190,7 +206,7 @@ export function AdminTransportPage() {
   }, [jobID, t]);
 
   // After success the core plans the same file once more: empty means verified.
-  const succeededID = job?.state === 'succeeded' ? job.id : undefined;
+  const succeededID = job?.state === 'succeeded' ? job.id : rolesDone ? 'roles' : undefined;
   useEffect(() => {
     if (!succeededID) return;
     forgetStored();
@@ -247,7 +263,7 @@ export function AdminTransportPage() {
     if (onError(err) === 'unauthenticated') return '';
     if (!(err instanceof ApiError)) return t('transport.error.generic');
     if (ERRORS.includes(err.code)) return t(`transport.error.${err.code}`);
-    if ((REFUSALS as readonly string[]).includes(err.code)) return t(`transport.refusal.${err.code}`, { max: MAX_UPDATES });
+    if ((REFUSALS as readonly string[]).includes(err.code)) return refusalText(t, err.code);
     if (err.status === 403) return t('transport.error.forbidden');
     return t('transport.error.generic');
   }
@@ -304,13 +320,22 @@ export function AdminTransportPage() {
     run(async () => {
       if (!file || !plan) return;
       try {
-        const started = await withReauth(() => applyTransport(file.text, plan.planId));
+        const applied = await withReauth(() => applyTransport(file.text, plan.planId));
+        if (applied.jobError) {
+          // The roles are in place; the new plan has only the module updates.
+          const reason = errorText(new ApiError(0, applied.jobError));
+          if (await loadPlan(file)) goToStep(1);
+          setMessage(`${t('transport.release.rolesAppliedJobFailed')} ${reason}`);
+          return;
+        }
         forgetStored();
         setStored(null);
-        setJob(started);
+        setJob(applied.job);
+        setRolesApplied(applied.rolesApplied);
+        setRolesDone(applied.job === null);
         setGone(false);
         setVerify({ state: 'none' });
-        setAnnounce('');
+        setAnnounce(applied.rolesApplied ? t('transport.progress.rolesApplied') : '');
         goToStep(3);
       } catch (err) {
         if (err instanceof ApiError && err.code === 'plan_changed') {
@@ -448,11 +473,13 @@ export function AdminTransportPage() {
 
         {step === 2 && (
           <p className="text-body-medium text-on-surface-variant" data-transport-runs-on="">
-            {t('transport.release.runsOn')}
+            {t(updates.length > 0 ? 'transport.release.runsOn' : 'transport.release.rolesAtOnce')}
           </p>
         )}
 
-        {step === 3 && job && <Progress job={job} gone={gone} verify={verify} hasFile={file !== null} labelId={ids.steps} />}
+        {step === 3 && (job || rolesApplied) && (
+          <Progress job={job} rolesApplied={rolesApplied} gone={gone} verify={verify} hasFile={file !== null} labelId={ids.steps} />
+        )}
 
         {/* Only changes of state: the list itself is not read out on every poll. */}
         <p aria-live="polite" aria-atomic="true" className="sr-only" data-transport-announce="">
@@ -516,16 +543,25 @@ export function AdminTransportPage() {
   );
 }
 
+/** The text of the reauth dialog: what the release does. */
+function confirmDetail(t: TFunction, updates: number, roles: number): string {
+  if (roles === 0) return t('transport.release.confirmDetail', { count: updates });
+  if (updates === 0) return t('transport.release.confirmDetailRoles', { count: roles });
+  return t('transport.release.confirmDetailBoth', { updates, roles });
+}
+
 /**
  * What a plan does and why it cannot be released: the module updates with
- * the backup before them, the core update as a hint, blockers and notes.
- * compact (the release) shows only the updates.
+ * the backup before them, the role steps with the rights that come and
+ * go, the core update as a hint, blockers and notes. compact (the
+ * release) shows only updates and role steps.
  */
 function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean }) {
   const { t } = useTranslation();
-  const ids = { updates: useId(), blockers: useId(), notes: useId() };
+  const ids = { updates: useId(), roles: useId(), blockers: useId(), notes: useId() };
   const refusal = refusalOf(plan);
   const updates = updatesOf(plan);
+  const roleSteps = roleStepsOf(plan);
   const core = plan.steps.find((s) => s.kind === 'core_update');
 
   return (
@@ -537,10 +573,8 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
       )}
       {refusal !== '' && refusal !== 'nothing_to_transport' && (
         <section className={boxClass} data-transport-refusal={refusal}>
-          <p className="text-body-large">
-            {(REFUSALS as readonly string[]).includes(refusal) ? t(`transport.refusal.${refusal}`, { max: MAX_UPDATES }) : t('transport.refusal.unknown')}
-          </p>
-          {refusal === 'install_by_hand' && (
+          <p className="text-body-large">{refusalText(t, refusal)}</p>
+          {TO_MODULES.includes(refusal) && (
             <p className="text-body-large">
               <Link to={MODULES_PATH} className={linkClass}>
                 {t('transport.refusal.toModules')}
@@ -562,6 +596,15 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
             ))}
           </ol>
           <p className="text-body-medium text-on-surface-variant">{t('transport.plan.backup')}</p>
+        </section>
+      )}
+      {roleSteps.length > 0 && (
+        <section aria-labelledby={ids.roles} className="flex flex-col gap-2">
+          <h2 id={ids.roles} className="text-title-medium">
+            {t('transport.plan.rolesTitle', { count: roleSteps.length })}
+          </h2>
+          <p className="text-body-medium text-on-surface-variant">{t('transport.plan.rolesIntro')}</p>
+          <TransportRoles steps={roleSteps} labelledBy={ids.roles} />
         </section>
       )}
       {!compact && core && (
@@ -602,20 +645,40 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
   );
 }
 
-/** The job per module, its result and, after success, the check against the new stand. */
-function Progress({ job, gone, verify, hasFile, labelId }: { job: TransportJob; gone: boolean; verify: Verify; hasFile: boolean; labelId: string }) {
+/**
+ * The roles adjusted, the job per module, its result and, after success,
+ * the check against the new stand. job is null for a plan of role steps
+ * only.
+ */
+function Progress({
+  job,
+  rolesApplied,
+  gone,
+  verify,
+  hasFile,
+  labelId,
+}: {
+  job: TransportJob | null;
+  rolesApplied: boolean;
+  gone: boolean;
+  verify: Verify;
+  hasFile: boolean;
+  labelId: string;
+}) {
   const { t } = useTranslation();
+  const state = job?.state ?? 'succeeded';
+  const steps = job?.steps ?? [];
   return (
     <>
-      <section className={boxClass} data-transport-result={gone ? 'gone' : job.state}>
+      <section className={boxClass} data-transport-result={gone ? 'gone' : state}>
         {gone ? (
           <p className="text-body-large">{t('transport.progress.gone')}</p>
-        ) : job.state === 'running' ? (
+        ) : state === 'running' ? (
           <p className="text-body-large">{t('transport.progress.running')}</p>
-        ) : job.state === 'failed' ? (
+        ) : state === 'failed' ? (
           <>
-            <p className="text-body-large">{t('transport.progress.failed')}</p>
-            {job.code && <p className="text-body-medium">{codeText(t, job.code)}</p>}
+            <p className="text-body-large">{t(rolesApplied ? 'transport.progress.failedRolesApplied' : 'transport.progress.failed')}</p>
+            {job?.code && <p className="text-body-medium">{codeText(t, job.code)}</p>}
             <HelpLink href={helpHref('transport', 'fehler')}>{t('transport.progress.failHelp')}</HelpLink>
           </>
         ) : !hasFile ? (
@@ -634,13 +697,18 @@ function Progress({ job, gone, verify, hasFile, labelId }: { job: TransportJob; 
           <p className="text-body-large">{t('transport.progress.verifying')}</p>
         )}
       </section>
-      {job.steps.length > 0 && (
+      {(rolesApplied || steps.length > 0) && (
         <section aria-labelledby={labelId} className="flex flex-col gap-2">
           <h2 id={labelId} className="text-title-medium">
             {t('transport.progress.listTitle')}
           </h2>
           <ol aria-labelledby={labelId} className={listClass} data-transport-steps="">
-            {job.steps.map((s) => (
+            {rolesApplied && (
+              <li className="wrap-anywhere" data-roles-applied="" data-state="succeeded">
+                {t('transport.progress.rolesApplied')}
+              </li>
+            )}
+            {steps.map((s) => (
               <StepItem key={s.module} step={s} />
             ))}
           </ol>

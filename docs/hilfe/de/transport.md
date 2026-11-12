@@ -1,6 +1,6 @@
 # Transport
 
-Wer eine Test-Installation und eine Produktion betreibt, probiert neue Modul-Versionen erst im Test aus. Ein **Transport** bringt die Module der Produktion danach auf genau diese Versionen, mit einem Backup aller Module vorher. Du brauchst dafür das Recht „Transport anwenden“ (`core.transport.apply`); die Rolle `admin` hat es. Den Assistenten findest du unter **Verwaltung → Transport**.
+Wer eine Test-Installation und eine Produktion betreibt, probiert neue Modul-Versionen und Rollen erst im Test aus. Ein **Transport** bringt die Module der Produktion danach auf genau diese Versionen, mit einem Backup aller Module vorher, und übernimmt die eigenen Rollen des Vereins. Du brauchst dafür das Recht „Transport anwenden“ (`core.transport.apply`); die Rolle `admin` hat es. Den Assistenten findest du unter **Verwaltung → Transport**.
 
 ## Stand vorbereiten {#vorbereiten}
 
@@ -16,21 +16,22 @@ Die Produktion vergleicht die Datei mit ihrem eigenen Stand und zeigt den Plan. 
 - **Modul-Updates:** je Modul „von → nach“. Vor den Updates sichert der Supervisor alle Module.
 - **Kern:** Braucht der Plan einen neueren Kern, steht das nur als Hinweis da, siehe [Kern-Update](#kern-update).
 - **Hindernisse:** etwa eine ältere Version in der Datei (Zurückstufen geht nicht), ein Entwicklungsstand statt einer veröffentlichten Version oder ein Stand ohne Module, weil dort kein Supervisor läuft.
-- **Hinweise:** Einstellungen und Rollen, die sich unterscheiden, und Module, die nur in der Produktion laufen. Der Transport ändert sie nicht und entfernt nie ein Modul.
+- **Rollen:** neue Rollen und geänderte Rollen, je mit den Rechten, die dazukommen. Rechte, die wegfallen, stehen getrennt und farbig hervorgehoben, zusammen mit der Zahl der Konten, die diese Rolle haben: Sie verlieren diese Rechte, wenn keine andere Rolle sie ihnen gibt. Wer welche Rolle hat, ändert der Transport nie.
+- **Hinweise:** Einstellungen, die sich unterscheiden, Rollen, die nur in der Produktion stehen (der Transport löscht nie eine Rolle), eingebaute Rollen wie `admin` (sie kommen mit der Version von VereinOS) und Module, die nur in der Produktion laufen. Der Transport ändert sie nicht und entfernt nie ein Modul.
 
-Ist ein Modul neu, installiere es zuerst unter **Verwaltung → Module**, siehe [Modul installieren](/hilfe/module#installieren). Steht da, es gebe nichts zu transportieren, hat die Produktion schon diese Versionen.
+Ist ein Modul neu, installiere es zuerst unter **Verwaltung → Module**, siehe [Modul installieren](/hilfe/module#installieren). Bekäme eine Rolle ein Recht, das die Produktion nicht kennt, fehlt dort das Modul dazu oder es ist älter: Aktualisiere zuerst das Modul. Steht da, es gebe nichts zu transportieren, hat die Produktion schon diese Versionen und Rollen.
 
 ## Freigeben {#freigeben}
 
-Unter **Transport freigeben** steht noch einmal die Liste. **Transport starten** fragt nach deinem Passkey (oder dem Code deiner Authenticator-App). Hat sich die Produktion seit dem Plan geändert, etwa weil jemand ein Modul aktualisiert hat, zeigt die Seite den neuen Plan, und du prüfst ihn noch einmal. Es läuft immer nur ein Vorgang des Supervisors; läuft schon einer, versuche es ein paar Minuten später.
+Unter **Transport freigeben** steht noch einmal die Liste. **Transport starten** fragt nach deinem Passkey (oder dem Code deiner Authenticator-App). Zuerst passt VereinOS die Rollen an, alle auf einmal oder keine. Du kannst dabei nur Rechte vergeben oder wegnehmen, die du selbst hast; sonst ändert sich nichts, und die Seite sagt es dir. Hat sich die Produktion seit dem Plan geändert, etwa weil jemand ein Modul aktualisiert oder eine Rolle geändert hat, zeigt die Seite den neuen Plan, und du prüfst ihn noch einmal. Es läuft immer nur ein Vorgang des Supervisors; läuft schon einer, versuche es ein paar Minuten später. Starten die Modul-Updates nicht, bleiben die Rollen angepasst, und der neue Plan enthält nur noch die Module.
 
 ## Fortschritt {#fortschritt}
 
-Die Seite zeigt je Modul, ob es wartet, aktualisiert wird, fertig ist, fehlschlug oder übersprungen wurde. Du kannst sie schließen: Der Transport läuft auf dem Server weiter, und öffnest du **Verwaltung → Transport** wieder, siehst du ihn. Am Ende fragt die Seite den Plan noch einmal ab. Gibt es nichts mehr zu transportieren, steht dort **Transport bestätigt**. Jede Freigabe und ihr Ergebnis stehen im Prüfprotokoll. Darin hält VereinOS fest, wer wann eine Aktion in der Verwaltung ausgelöst hat, ohne Namen oder Inhalte. So lässt sich später nachweisen, wer den Transport freigegeben hat.
+Die Seite zeigt zuerst **Rollen angepasst**, dann je Modul, ob es wartet, aktualisiert wird, fertig ist, fehlschlug oder übersprungen wurde. Du kannst sie schließen: Der Transport läuft auf dem Server weiter, und öffnest du **Verwaltung → Transport** wieder, siehst du ihn. Am Ende fragt die Seite den Plan noch einmal ab. Gibt es nichts mehr zu transportieren, steht dort **Transport bestätigt**. Jede Freigabe und ihr Ergebnis stehen im Prüfprotokoll. Darin hält VereinOS fest, wer wann eine Aktion in der Verwaltung ausgelöst hat, ohne Namen oder Inhalte. So lässt sich später nachweisen, wer den Transport freigegeben hat.
 
 ## Wenn etwas schiefgeht {#fehler}
 
-Beim ersten Fehler hört der Supervisor auf. Das betroffene Modul setzt er selbst auf die alte Version zurück; die weiteren Module bleiben, wie sie waren, schon aktualisierte behalten die neue Version. Ein Modul mit eigener Datenbank wartet danach auf die Wiederherstellung seines Backups von vor dem Update, siehe [Starten, anhalten und sichern](/hilfe/module#starten-anhalten). Scheitert schon das Backup am Anfang, etwa weil der Schlüssel fehlt ([Schlüssel anlegen](/hilfe/backup#schluessel)), ändert sich nichts. Das Backup aller Module liegt im Backup-Ordner des Servers.
+Beim ersten Fehler hört der Supervisor auf. Das betroffene Modul setzt er selbst auf die alte Version zurück; die weiteren Module bleiben, wie sie waren, schon aktualisierte behalten die neue Version. Ein Modul mit eigener Datenbank wartet danach auf die Wiederherstellung seines Backups von vor dem Update, siehe [Starten, anhalten und sichern](/hilfe/module#starten-anhalten). Scheitert schon das Backup am Anfang, etwa weil der Schlüssel fehlt ([Schlüssel anlegen](/hilfe/backup#schluessel)), ändert sich nichts. Das Backup aller Module liegt im Backup-Ordner des Servers. Rollen sichert der Transport nicht vorher: Was sich an einer Rolle geändert hat, zeigt das Prüfprotokoll, zurücksetzen kannst du es unter **Verwaltung → Rollen**.
 
 ## Kern-Update {#kern-update}
 

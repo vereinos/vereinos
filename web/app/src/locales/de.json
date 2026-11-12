@@ -1183,7 +1183,7 @@
           "stop": "Modul {{module}} anhalten",
           "backup": "Modul {{module}} sichern",
           "backupAll": "Alle Module sichern",
-          "transport": "Modul-Updates aus dem Transport-Plan einspielen"
+          "transport": "Transport-Plan anwenden"
         },
         "transport": {
           "step": "Modul {{module}}: {{from}} → {{to}}",
@@ -1200,7 +1200,9 @@
           "busy": "Der Supervisor erledigt gerade einen anderen Auftrag. Gib den Befehl gleich noch einmal ein.",
           "unavailable": "Der Supervisor ist gerade nicht erreichbar. Versuche es später noch einmal.",
           "failed": "Das hat nicht geklappt. Prüf die Verbindung und versuche es erneut.",
-          "planChanged": "Der Stand dieser Installation hat sich seit dem Plan geändert. Es ist nichts passiert; gib den Befehl im Terminal noch einmal ein."
+          "planChanged": "Der Stand dieser Installation hat sich seit dem Plan geändert. Es ist nichts passiert; gib den Befehl im Terminal noch einmal ein.",
+          "rolesForbidden": "Diese Rollen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es ist nichts passiert.",
+          "rolesAppliedOnly": "Die Rollen sind angepasst, aber der Supervisor hat die Modul-Updates nicht gestartet. Gib den Befehl später noch einmal ein."
         },
         "outcome": {
           "confirmed": "Bestätigt. Das Ergebnis erscheint im Terminal.",
@@ -2517,7 +2519,7 @@
     "help": "Hilfe zum Transport",
     "file": {
       "title": "Ziel-Stand wählen",
-      "intro": "Ein Transport bringt die Module dieser Installation auf die Versionen einer anderen, meist der Test-Installation. Dafür brauchst du deren Stand als Datei.",
+      "intro": "Ein Transport bringt die Module und die eigenen Rollen dieser Installation auf den Stand einer anderen, meist der Test-Installation. Dafür brauchst du deren Stand als Datei.",
       "label": "Stand-Datei (JSON)",
       "hint": "Höchstens 1 MiB. Die Datei geht nur an diese Installation, die nichts davon speichert.",
       "chosen": "Gewählt: {{name}}",
@@ -2534,25 +2536,39 @@
     },
     "plan": {
       "title": "Plan ansehen",
-      "intro": "So käme diese Installation auf die Versionen der Datei. Noch ändert sich nichts.",
+      "intro": "So käme diese Installation auf die Versionen und Rollen der Datei. Noch ändert sich nichts.",
       "updatesTitle_one": "{{count}} Modul-Update",
       "updatesTitle_other": "{{count}} Modul-Updates",
       "update": "{{module}}: {{from}} → {{to}}",
       "updateTo": "{{module}}: → {{to}}",
       "backup": "Vorher werden alle Module gesichert.",
+      "rolesTitle_one": "{{count}} Rolle",
+      "rolesTitle_other": "{{count}} Rollen",
+      "rolesIntro": "Neue Rollen legt der Transport an, geänderte bekommen Name und Rechte der Datei. Wer welche Rolle hat, ändert sich nicht.",
       "coreUpdate": "Kern: {{from}} → {{to}}. Den Kern aktualisiert die Person, die den Server betreut, von Hand; der Transport macht das nicht.",
       "coreHelp": "So geht das Kern-Update",
       "blockersTitle": "Hindernisse",
       "notesTitle": "Hinweise",
-      "nothing": "Diese Installation hat schon diese Versionen. Es gibt nichts zu transportieren."
+      "nothing": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren."
+    },
+    "roles": {
+      "create": "Neue Rolle „{{name}}“ ({{role}})",
+      "rename": "Rolle {{role}} heißt künftig „{{name}}“",
+      "update": "Rolle {{role}}",
+      "addTitle": "Kommen dazu:",
+      "removeTitle": "Fallen weg:",
+      "lost_one": "Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt ({{count}} Konto)",
+      "lost_other": "Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt ({{count}} Konten)"
     },
     "refusal": {
       "blocked": "Diesen Plan kann VereinOS nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
       "core_update_required": "Zuerst muss der Kern aktualisiert werden: Erst das neue Paket bringt die Modul-Versionen mit. Danach wähle die Datei hier noch einmal.",
       "install_by_hand": "Ein Modul ist neu. Installiere es zuerst unter „Verwaltung → Module“, wo du seinen Rechten zustimmst. Danach wähle die Datei hier noch einmal.",
+      "unknown_right": "Eine Rolle bekommt ein Recht, das diese Installation nicht kennt: Das Modul dazu fehlt hier oder ist älter. Aktualisiere zuerst das Modul unter „Verwaltung → Module“. Danach wähle die Datei hier noch einmal.",
       "toModules": "Zu den Modulen",
       "too_many_updates": "Der Plan hat mehr als {{max}} Modul-Updates. Einige muss die Person, die den Server betreut, vorher von Hand einspielen.",
-      "nothing_to_transport": "Diese Installation hat schon diese Versionen. Es gibt nichts zu transportieren.",
+      "too_many_roles": "Der Plan ändert mehr als {{max}} Rollen. Passe einige vorher unter „Verwaltung → Rollen“ von Hand an.",
+      "nothing_to_transport": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren.",
       "unknown": "Diesen Plan kann VereinOS nicht anwenden."
     },
     "blocker": {
@@ -2571,19 +2587,25 @@
     "note": {
       "only_current": "nur auf dieser Installation; ein Transport entfernt nie Module",
       "config": "anders eingestellt; Einstellungen transportiert VereinOS noch nicht",
-      "roles": "anders festgelegt; Rollen transportiert VereinOS noch nicht",
+      "role_only_current": "nur auf dieser Installation; ein Transport löscht nie Rollen",
+      "role_builtin": "eingebaute Rolle; sie kommt mit der Version des Kerns",
       "unknown": "unterscheidet sich"
     },
     "release": {
       "title": "Transport freigeben",
-      "intro": "Prüfe die Liste. Nach „Transport starten“ bestätigst du, dass du es bist. Dann sichert der Supervisor alle Module und spielt die Updates nacheinander ein.",
+      "intro": "Prüfe die Liste. Nach „Transport starten“ bestätigst du, dass du es bist. Dann passt VereinOS die Rollen an, der Supervisor sichert alle Module und spielt die Updates nacheinander ein.",
       "summary_one": "Freigeben: {{count}} Modul-Update",
       "summary_other": "Freigeben: {{count}} Modul-Updates",
       "runsOn": "Der Transport läuft auf dem Server weiter, auch wenn du die Seite schließt. Er kann je Modul einige Minuten dauern.",
+      "rolesAtOnce": "VereinOS passt die Rollen sofort an, in einem Schritt: alle oder keine.",
       "start": "Transport starten",
       "confirmDetail_one": "Dieser Transport: {{count}} Modul-Update.",
       "confirmDetail_other": "Dieser Transport: {{count}} Modul-Updates.",
-      "planChanged": "Diese Installation hat sich inzwischen geändert. Hier ist der neue Plan; prüfe ihn noch einmal."
+      "confirmDetailRoles_one": "Dieser Transport: {{count}} Rolle.",
+      "confirmDetailRoles_other": "Dieser Transport: {{count}} Rollen.",
+      "confirmDetailBoth": "Dieser Transport: Modul-Updates ({{updates}}) und Rollen ({{roles}}).",
+      "planChanged": "Diese Installation hat sich inzwischen geändert. Hier ist der neue Plan; prüfe ihn noch einmal.",
+      "rolesAppliedJobFailed": "Die Rollen sind angepasst, die Modul-Updates aber nicht gestartet. Der Plan unten enthält nur noch die Module."
     },
     "error": {
       "busy": "Auf dem Server läuft gerade ein anderer Vorgang des Supervisors. Versuche es in ein paar Minuten noch einmal.",
@@ -2592,6 +2614,7 @@
       "too_large": "Die Datei ist größer als 1 MiB.",
       "invalid_stand": "Das ist keine gültige Stand-Datei.",
       "forbidden": "Dafür fehlt dir ein Recht. Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
+      "roles_forbidden": "Diese Rollen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es hat sich nichts geändert.",
       "storage": "Dieser Browser lässt die Datei nicht merken. Wähle sie später noch einmal aus.",
       "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
     },
@@ -2599,7 +2622,8 @@
       "title": "Fortschritt",
       "intro": "Zuerst sichert der Supervisor alle Module, dann spielt er die Updates nacheinander ein.",
       "running": "Der Transport läuft …",
-      "listTitle": "Module",
+      "rolesApplied": "Rollen angepasst.",
+      "listTitle": "Schritte",
       "state": {
         "pending": "wartet",
         "running": "wird aktualisiert …",
@@ -2609,11 +2633,12 @@
       },
       "change": "{{module}}: {{state}}.",
       "verifying": "Fertig. VereinOS prüft den neuen Stand …",
-      "verified": "Transport bestätigt: Diese Installation hat jetzt die Versionen der Datei.",
+      "verified": "Transport bestätigt: Diese Installation hat jetzt die Versionen und Rollen der Datei.",
       "notVerified": "Nicht bestätigt: Der neue Plan ist nicht leer. Das ist noch offen:",
       "verifyFailed": "Der Transport ist fertig, aber der neue Stand ließ sich nicht prüfen. Wähle die Datei später noch einmal; gibt es dann nichts zu transportieren, ist alles da.",
       "doneNoFile": "Der Transport ist fertig. Zum Prüfen wähle die Datei noch einmal; gibt es dann nichts zu transportieren, ist alles da.",
       "failed": "Der Transport ist fehlgeschlagen. Updates davor bleiben, die weiteren liefen nicht.",
+      "failedRolesApplied": "Die Rollen sind angepasst, aber die Modul-Updates sind fehlgeschlagen. Updates davor bleiben, die weiteren liefen nicht.",
       "failHelp": "Was jetzt zu tun ist",
       "restoreHelp": "So geht es mit dem Modul weiter",
       "gone": "Der Supervisor kennt den Auftrag nicht mehr, etwa nach einem Neustart. Unter „Verwaltung → Module“ siehst du, wie es den Modulen geht.",
