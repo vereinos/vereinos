@@ -1596,7 +1596,7 @@
     "add": "Add module",
     "addDialog": {
       "title": "Add module",
-      "intro": "These modules belong to VereinOS. The supervisor installs them on the server; this mostly takes one or two minutes.",
+      "intro": "The supervisor installs these modules on the server; this mostly takes one or two minutes. Each module says who publishes it.",
       "loading": "Loading the catalog …",
       "error": "The catalog cannot be loaded right now.",
       "empty": "All modules of the catalog are installed already.",
@@ -1613,6 +1613,16 @@
       "permissions": "May in VereinOS:",
       "noPermissions": "Needs no rights in VereinOS.",
       "help": "Help: Install a module"
+    },
+    "publisher": {
+      "label": "Publisher: {{name}}",
+      "vereinos": "VereinOS",
+      "third": "Not from VereinOS",
+      "warning": "This module does not come from VereinOS but from {{name}}. VereinOS has not checked it. It runs sealed off like every module, but with the rights below it can do anything {{name}} has programmed. Install it only if your club trusts {{name}}.",
+      "warningUpdate": "This module does not come from VereinOS but from {{name}}. VereinOS has not checked this version either.",
+      "help": "What does “not from VereinOS” mean?",
+      "switchHelp": "Changing the publisher",
+      "unknown": "Publisher: not in the module catalog"
     },
     "menu": "More actions for {{name}}",
     "remove": {
@@ -1674,7 +1684,8 @@
       "catalog_differs": "The catalog changed after the module was shown. Nothing was changed. Reload the page and check the new version.",
       "consent_required": "The new version now changes other things than you agreed to. Nothing was changed; the installed version stays as it is. Open “Update to …” on the card again and check what changes.",
       "update_unsupported": "The new version needs another database, or it adds or removes its own interface. An update cannot do that; the installed version stays as it is.",
-      "not_newer": "This version is installed already; an update needs a newer one. Nothing was changed."
+      "not_newer": "This version is installed already; an update needs a newer one. Nothing was changed.",
+      "publisher_differs": "The module or its kept data belong to another publisher than the one in the catalog. Nothing was changed; no job changes the publisher of a module on its own."
     },
     "errors": {
       "busy": "The supervisor is busy with another module. Wait until it is done.",

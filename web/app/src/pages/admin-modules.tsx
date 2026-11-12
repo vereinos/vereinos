@@ -31,6 +31,7 @@ import {
   useManageErrorText,
   type ModuleQuestion,
 } from '@/components/module-dialogs';
+import { PublisherInfo } from '@/components/module-publisher';
 import { ModuleUpdateDialog } from '@/components/module-update-dialog';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
@@ -263,7 +264,7 @@ export function AdminModulesPage() {
 
   const install = useCallback(
     async (m: CatalogModule) => {
-      const job = await withReauth(() => installModule(m.id, m.version, m.manifestSha256));
+      const job = await withReauth(() => installModule(m));
       setOutcome(null);
       setRunning({ job, name: m.name });
       setAdding(false);
@@ -279,7 +280,7 @@ export function AdminModulesPage() {
   const setUp = useCallback(
     async (m: ModuleInfo, entry: CatalogModule) => {
       try {
-        const job = await withReauth(() => installModule(m.id, entry.version, entry.manifestSha256));
+        const job = await withReauth(() => installModule(entry));
         setOutcome(null);
         setRunning({ job, name: m.name });
       } catch (err) {
@@ -343,7 +344,7 @@ export function AdminModulesPage() {
     async (m: ModuleInfo, entry: CatalogModule) => {
       let job: ModuleJob;
       try {
-        job = await withReauth(() => updateModule(m.id, entry.version, entry.manifestSha256, entry.consent));
+        job = await withReauth(() => updateModule(entry, entry.consent));
       } catch (err) {
         if (err instanceof ApiError && err.code === 'catalog_differs') {
           await getCatalog().then(setCatalog, () => undefined);
@@ -499,6 +500,8 @@ export function AdminModulesPage() {
                     <ModuleCard
                       module={m}
                       supervisor={load.data.supervisor}
+                      // null: the catalog is known but has no entry for the module.
+                      publisher={entry ? entry.publisher : catalog && m.managed ? null : undefined}
                       noSurface={ingress === false}
                       onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
                       // Put aside with "Not now": the update waits in the menu.
@@ -625,6 +628,11 @@ function JobOutcome({ job, name, onDismiss }: { job: ModuleJob; name: string; on
         {failed && job.code === 'no_recipients' && (
           <HelpLink href={helpHref('backup', 'schluessel')}>{t('modules.actions.keyHelp')}</HelpLink>
         )}
+        {failed && job.code === 'publisher_differs' && (
+          <HelpLink href={helpHref('module-anbieter', 'wechsel')} className="text-on-error-container">
+            {t('modules.publisher.switchHelp')}
+          </HelpLink>
+        )}
       </div>
       <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
         <X aria-hidden="true" />
@@ -659,6 +667,7 @@ function SupervisorBanner({ state }: { state: ModuleOverview['supervisor'] }) {
 function ModuleCard({
   module: m,
   supervisor,
+  publisher,
   noSurface,
   onRemove,
   menuUpdate,
@@ -667,6 +676,8 @@ function ModuleCard({
 }: {
   module: ModuleInfo;
   supervisor: ModuleOverview['supervisor'];
+  /** Who publishes the module, from its catalog entry; null when the catalog has none, undefined without the catalog. */
+  publisher?: string | null;
   /** The catalog says the module has no surface of its own: "Set up" would do nothing. */
   noSurface: boolean;
   /** Set when the account may remove the module now. */
@@ -712,6 +723,12 @@ function ModuleCard({
         </div>
       </div>
       {details.length > 0 && <p className="text-body-medium text-on-surface-variant">{details.join(' · ')}</p>}
+      {publisher && <PublisherInfo publisher={publisher} />}
+      {publisher === null && (
+        <p className="text-body-medium text-on-surface-variant" data-publisher="">
+          {t('modules.publisher.unknown')}
+        </p>
+      )}
       {m.disturbed && <p className="text-body-medium">{t('modules.disturbed')}</p>}
 
       {m.resources && <Usage resources={m.resources} />}

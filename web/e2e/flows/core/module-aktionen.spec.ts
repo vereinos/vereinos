@@ -35,7 +35,7 @@ const kasse = {
   resources: { memory_limit_mb: 256, cpu_limit: 0.5, memory_used_bytes: 0, cpu_percent: 0 },
   update: 'restore_pending',
 };
-const catalogEntry = (id: string, name: Record<string, string>, database: string) => ({
+const catalogEntry = (id: string, name: Record<string, string>, database: string, publisher = 'vereinos') => ({
   id,
   name,
   version: '2026.10.0',
@@ -45,6 +45,7 @@ const catalogEntry = (id: string, name: Record<string, string>, database: string
   resources: { memory_mb: 256, cpu: 0.5 },
   permissions: [],
   installed: true,
+  publisher,
   manifest_sha256: '0'.repeat(64),
   installed_version: '2026.10.0',
   update_available: false,
@@ -82,7 +83,15 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
       json: {
         modules: [
           catalogEntry('imkerei', { de: 'Imkerei', en: 'Beekeeping' }, 'sqlite'),
-          catalogEntry('kasse', { de: 'Vereinskasse', en: 'Till' }, 'postgres'),
+          catalogEntry('kasse', { de: 'Vereinskasse', en: 'Till' }, 'postgres', 'acme'),
+          // Not installed, from another publisher: "Add module" warns before its rights.
+          {
+            ...catalogEntry('mitfahren', { de: 'Mitfahrbörse', en: 'Ride sharing' }, 'sqlite', 'acme'),
+            permissions: ['core.members.read'],
+            installed: false,
+            installed_version: '',
+            previous: null,
+          },
         ],
       },
     }),
@@ -114,6 +123,9 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   const start = kasseCard.getByRole('button', { name: t('modules.actions.start') });
   await expect(start).toHaveAttribute('aria-disabled', 'true');
   await expect(kasseCard.getByText(t('modules.locked.restorePending'))).toBeVisible();
+  // Who publishes each module; one not from VereinOS is marked with text and icon.
+  await expect(imkereiCard.locator('[data-publisher]')).toHaveText(t('modules.publisher.label', { name: t('modules.publisher.vereinos') }));
+  await expect(kasseCard.locator('[data-third-party]')).toHaveText(t('modules.publisher.third'));
   await expect(start).toHaveAccessibleDescription(t('modules.locked.restorePending'));
   // Playwright waits for aria-disabled buttons to be enabled; the click must reach it anyway.
   await start.click({ force: true });
@@ -175,6 +187,21 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await expect(startImkerei).toHaveText(t('modules.actions.start'));
   await vos.check('Wartet: Fehler unter der Karte');
 
+  // "Add module": the module of acme carries the warning above its rights; Cancel sends nothing.
+  await page.getByRole('button', { name: t('modules.add') }).click();
+  const add = page.getByRole('dialog', { name: t('modules.addDialog.title') });
+  const entry = add.getByRole('article', { name: 'Mitfahrbörse' });
+  const warning = entry.locator('[data-third-party-warning]');
+  await expect(warning).toContainText(t('modules.publisher.warning', { name: 'acme' }));
+  await expect(warning.getByRole('link', { name: startsWith(t('modules.publisher.help')) })).toHaveAttribute(
+    'href',
+    '/hilfe/module-anbieter#nicht-von-vereinos',
+  );
+  await vos.check('Modul eines anderen Anbieters');
+  await add.getByRole('button', { name: t('auth.cancel') }).click();
+  await expect(add).toBeHidden();
+  expect(posts.filter((p) => p.endsWith('/install')), 'cancel installs nothing').toEqual([]);
+
   // The help of a locked card leads to the section, which is a list.
   const help = kasseCard.getByRole('link', { name: startsWith(t('modules.actions.help')) });
   await expect(help).toHaveAttribute('href', '/hilfe/module#starten-anhalten');
@@ -184,4 +211,8 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await expect(list).toBeVisible();
   expect(await list.locator('> li').count()).toBeGreaterThanOrEqual(4);
   await vos.check('Hilfe');
+
+  await page.goto('/hilfe/module-anbieter#nicht-von-vereinos');
+  await expect(page.locator('h2#nicht-von-vereinos')).toBeVisible();
+  await vos.check('Hilfe: Module anderer Anbieter');
 });

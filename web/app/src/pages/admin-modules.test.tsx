@@ -61,6 +61,7 @@ const entry = (id: string, ingress: boolean) => ({
   resources: { memory_mb: 256, cpu: 0.5 },
   permissions: [],
   installed: true,
+  publisher: 'vereinos',
   manifest_sha256: 'c'.repeat(64),
   installed_version: '2026.10.1',
   update_available: false,

@@ -39,7 +39,7 @@ const testSHA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde
 
 const catalogEntry = `{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres",
 	"egress":false,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read","core.ai.use"],"installed":false,
-	"manifest_sha256":"` + testSHA + `","installed_version":"","update_available":false,"consent":[],
+	"publisher":"vereinos","manifest_sha256":"` + testSHA + `","installed_version":"","update_available":false,"consent":[],
 	"image":"codeberg.org/oerm/vereinos-imkerei","ingress_path":"/","unsupported":[],"previous":null}`
 
 // previousOf is the "previous" of an installed catalog entry in 2026.9.0.
@@ -79,6 +79,12 @@ func TestClientCatalog(t *testing.T) {
 		bad("resources", `null`),
 		bad("permissions", `["core.members.read; rm -rf"]`),
 		bad("permissions", `"core.members.read"`),
+		bad("publisher", `""`),
+		bad("publisher", `"Acme"`),
+		bad("publisher", `"vereinos-x"`),
+		bad("publisher", `"../acme"`),
+		bad("publisher", `null`),
+		strings.Replace(strings.Replace(catalogEntry, `"imkerei"`, `"foo"`, 1), `"publisher":"vereinos"`, `"publisher":"acme"`, 1),
 		bad("manifest_sha256", `""`),
 		bad("manifest_sha256", `"`+strings.ToUpper(testSHA)+`"`),
 		bad("installed_version", `"2026.9.0"`),
@@ -110,8 +116,11 @@ func TestClientCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(mods) != 4 || mods[0].ID != "imkerei" || mods[1].ID != "kasse" || mods[2].ID != "chat" || mods[3].ID != "funk" {
+	if len(mods) != 5 || mods[0].ID != "imkerei" || mods[1].ID != "kasse" || mods[2].ID != "chat" || mods[3].ID != "funk" || mods[4].ID != "foo" {
 		t.Fatalf("catalog: %+v", mods)
+	}
+	if mods[0].Publisher != PublisherVereinOS || mods[4].Publisher != "acme" {
+		t.Fatalf("publishers: %q %q", mods[0].Publisher, mods[4].Publisher)
 	}
 	m := mods[0]
 	if m.Name["en"] != "Beekeeping" || m.Database != "postgres" || !m.Ingress || m.Egress || m.MemoryMB != 384 || m.CPU != 1 ||
@@ -131,7 +140,7 @@ func TestClientCatalog(t *testing.T) {
 	if f := mods[3]; strings.Join(f.Unsupported, ",") != "database,ingress" || f.Previous == nil {
 		t.Fatalf("entry with unsupported changes: %+v", f)
 	}
-	for _, problem := range []string{"duplicate", "id", "version", "name", "database", "resources", "permissions", "manifest_sha256", "installed_version",
+	for _, problem := range []string{"duplicate", "id", "version", "name", "database", "resources", "permissions", "publisher", "manifest_sha256", "installed_version",
 		"consent", "image", "ingress_path", "unsupported", "previous", "malformed"} {
 		if !strings.Contains(logs.String(), "problem="+problem) {
 			t.Errorf("log lacks %s: %s", problem, logs.String())
@@ -175,37 +184,37 @@ func TestClientStartJob(t *testing.T) {
 		purge, _ := m["purge"].(bool)
 		return 202, `{"job":` + fmt.Sprintf(runningJob, m["action"], m["module"], purge) + `}`
 	}})), logger)
-	j, err := c.StartJob(context.Background(), JobRequest{Action: ActionInstall, Module: "imkerei", Confirm: "ignored", Version: "2026.10.0", ManifestSHA256: testSHA})
+	j, err := c.StartJob(context.Background(), JobRequest{Action: ActionInstall, Module: "imkerei", Confirm: "ignored", Version: "2026.10.0", ManifestSHA256: testSHA, Publisher: "acme"})
 	if err != nil || j.ID != "0123456789abcdef0123456789abcdef" || j.State != JobRunning || j.FinishedAt != nil || !j.StartedAt.Equal(fixedTime()) {
 		t.Fatalf("install: %+v %v", j, err)
 	}
 	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionRemove, Module: "imkerei", Purge: true, Confirm: "imkerei"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionRemove, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: testSHA}); err != nil {
+	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionRemove, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: testSHA, Publisher: "acme"}); err != nil {
 		t.Fatal(err)
 	}
-	if j, err := c.StartJob(context.Background(), JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.11.0", ManifestSHA256: testSHA}); err != nil || j.Action != ActionUpdate {
+	if j, err := c.StartJob(context.Background(), JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.11.0", ManifestSHA256: testSHA, Publisher: "vereinos"}); err != nil || j.Action != ActionUpdate {
 		t.Fatalf("update: %+v %v", j, err)
 	}
-	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.11.0", ManifestSHA256: testSHA,
+	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.11.0", ManifestSHA256: testSHA, Publisher: "vereinos",
 		Consent: []string{"permissions", "egress"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionInstall, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: testSHA,
+	if _, err := c.StartJob(context.Background(), JobRequest{Action: ActionInstall, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: testSHA, Publisher: "vereinos",
 		Consent: []string{"permissions"}}); err != nil {
 		t.Fatal(err)
 	}
 	// install never sends purge or confirm; confirm only goes with purge;
-	// version and hash only go with install and update, consent only with
-	// update.
+	// version, hash and publisher only go with install and update, consent
+	// only with update.
 	want := []string{
-		`{"action":"install","manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.10.0"}`,
+		`{"action":"install","manifest_sha256":"` + testSHA + `","module":"imkerei","publisher":"acme","version":"2026.10.0"}`,
 		`{"action":"remove","confirm":"imkerei","module":"imkerei","purge":true}`,
 		`{"action":"remove","module":"imkerei","purge":false}`,
-		`{"action":"update","manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.11.0"}`,
-		`{"action":"update","consent":["permissions","egress"],"manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.11.0"}`,
-		`{"action":"install","manifest_sha256":"` + testSHA + `","module":"imkerei","version":"2026.10.0"}`,
+		`{"action":"update","manifest_sha256":"` + testSHA + `","module":"imkerei","publisher":"vereinos","version":"2026.11.0"}`,
+		`{"action":"update","consent":["permissions","egress"],"manifest_sha256":"` + testSHA + `","module":"imkerei","publisher":"vereinos","version":"2026.11.0"}`,
+		`{"action":"install","manifest_sha256":"` + testSHA + `","module":"imkerei","publisher":"vereinos","version":"2026.10.0"}`,
 	}
 	for i, w := range want {
 		b, _ := json.Marshal(got[i])
@@ -253,6 +262,7 @@ func TestClientJobs(t *testing.T) {
 		job("failed", "pull_failed", `"2026-10-26T09:01:00Z"`),
 		job("failed", "image_not_found", `"2026-10-26T09:01:00Z"`),
 		job("failed", "no_recipients", `"2026-10-26T09:01:00Z"`),
+		job("failed", "publisher_differs", `"2026-10-26T09:01:00Z"`),
 		job("succeeded", "", `"2026-10-26T09:01:00Z"`),
 		job("failed", "open /var/lib/x: permission denied", `"2026-10-26T09:01:00Z"`),
 		job("failed", "manifest_unknown", `"2026-10-26T09:01:00Z"`),
@@ -270,8 +280,9 @@ func TestClientJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(jobs) != 5 || jobs[0].State != JobRunning || jobs[1].Code != "pull_failed" || jobs[1].FinishedAt == nil ||
-		jobs[2].Code != "image_not_found" || jobs[3].Code != "no_recipients" || jobs[4].State != JobSucceeded || !jobs[4].Purge {
+	if len(jobs) != 6 || jobs[0].State != JobRunning || jobs[1].Code != "pull_failed" || jobs[1].FinishedAt == nil ||
+		jobs[2].Code != "image_not_found" || jobs[3].Code != "no_recipients" || jobs[4].Code != "publisher_differs" ||
+		jobs[5].State != JobSucceeded || !jobs[5].Purge {
 		t.Fatalf("jobs: %+v", jobs)
 	}
 	if strings.Contains(logs.String(), "permission denied") || strings.Contains(logs.String(), "/var/lib") {

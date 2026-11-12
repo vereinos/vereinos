@@ -26,6 +26,7 @@ var required = map[string][]string{
 	"ki-anwendungen":           {"einrichten", "werkzeuge", "trennen"},
 	"konfiguration":            {"config-set", "public-url", "umgebung", "neustart"},
 	"module":                   {"verbinden", "zustaende", "verbrauch", "anmeldung", "installieren", "nach-dem-installieren", "entfernen"},
+	"module-anbieter":          {"herausgeber", "nicht-von-vereinos", "vertrauen", "wechsel"},
 	"transport":                {"vorbereiten", "plan", "freigeben", "fortschritt", "fehler", "kern-update"},
 	"verarbeitungsverzeichnis": {"inhalt", "fehlende-module", "verantwortlicher", "herunterladen", "ergaenzen"},
 }
@@ -90,7 +91,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"module", "Modules"}, {"transport", "Transport"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
+	want := []Summary{{"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"transport", "Transport"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}

@@ -21,7 +21,7 @@ const testManifest = `{"id":"imkerei","version":"2026.10.0","name":{"en":"Beekee
 
 // installBody is the body of an install or update of imkerei as the
 // catalog of fakeSup shows it.
-var installBody = `{"version":"2026.10.0","manifest_sha256":"` + ManifestSHA256([]byte(testManifest)) + `"}`
+var installBody = `{"version":"2026.10.0","manifest_sha256":"` + ManifestSHA256([]byte(testManifest)) + `","publisher":"vereinos"}`
 
 func TestClientCatalogManifest(t *testing.T) {
 	logger, _ := newLogger()

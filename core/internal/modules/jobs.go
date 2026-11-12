@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -49,9 +50,14 @@ var (
 	jobCodes = map[string]bool{
 		"locked": true, "docker_unavailable": true, "rootful": true, "pull_failed": true, "image_not_found": true, "not_pinned": true,
 		"digest_mismatch": true, "update_not_supported": true, "foreign_object": true, "start_timeout": true, "not_installed": true, "updating": true, "no_recipients": true, "interrupted": true, "failed": true,
-		"catalog_differs": true, "not_newer": true, "consent_required": true, "update_unsupported": true,
+		"catalog_differs": true, "not_newer": true, "consent_required": true, "update_unsupported": true, "publisher_differs": true,
 	}
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	// publisherRe is the shape of the name of a publisher other than
+	// PublisherVereinOS, as the supervisor checks it (validPublisher).
+	// Keep it the same as there and in web/app/src/lib/modules.ts
+	// (TestPublisherPatternCopies in the supervisor).
+	publisherRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
 	// manifestHashRe is the shape of ManifestSHA256.
 	manifestHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// consentKinds are what an update may change that needs the consent
@@ -84,6 +90,19 @@ const (
 	StepSkipped   = "skipped"
 )
 
+// PublisherVereinOS publishes the modules of the VereinOS package and of
+// its signed catalog; other publishers are those the administration
+// trusts in /etc/vereinos/allowed_signers on the supervisor's host.
+const PublisherVereinOS = "vereinos"
+
+// validPublisher reports whether p is PublisherVereinOS or the name of
+// another publisher: the shape of publisherRe, and nothing that starts
+// like vereinos. A copy of the rule of the supervisor, whose packages the
+// core does not import.
+func validPublisher(p string) bool {
+	return p == PublisherVereinOS || (publisherRe.MatchString(p) && !strings.HasPrefix(p, PublisherVereinOS))
+}
+
 // Errors of StartJob; the messages hold nothing from the answer.
 var (
 	ErrBusy            = errors.New("modules: the supervisor is running another job")
@@ -114,6 +133,9 @@ type CatalogModule struct {
 	CPU         float64
 	Permissions []string
 	Installed   bool
+	// Publisher is PublisherVereinOS or the publisher of the signed
+	// catalog the entry comes from.
+	Publisher string
 	// ManifestSHA256 binds install and update to this entry.
 	ManifestSHA256 string
 	// InstalledVersion is "" unless Installed.
@@ -186,8 +208,9 @@ type Update struct {
 // SignIn, only for install, is what the module gets to sign members in.
 // All, only for backup, means every module instead of Module. Updates,
 // only for transport, are the module updates in their order, without
-// Module. Version and ManifestSHA256, only and required for install and
-// update, name the catalog entry the administration saw. Consent, only
+// Module. Version, ManifestSHA256 and Publisher, only and required for
+// install and update, name the catalog entry the administration saw and
+// who publishes it; the supervisor checks all three. Consent, only
 // for update, is what the administration agreed the update may change
 // (ConsentKinds); the supervisor runs it only if that is exactly what it
 // changes.
@@ -201,6 +224,7 @@ type JobRequest struct {
 	Updates        []Update
 	Version        string
 	ManifestSHA256 string
+	Publisher      string
 	Consent        []string
 }
 
@@ -278,6 +302,7 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			} `json:"resources"`
 			Permissions      []string `json:"permissions"`
 			Installed        bool     `json:"installed"`
+			Publisher        string   `json:"publisher"`
 			ManifestSHA256   string   `json:"manifest_sha256"`
 			InstalledVersion string   `json:"installed_version"`
 			UpdateAvailable  bool     `json:"update_available"`
@@ -312,6 +337,8 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			problem = "resources"
 		case !validPermissions(w.Permissions):
 			problem = "permissions"
+		case !validPublisher(w.Publisher):
+			problem = "publisher"
 		case !manifestHashRe.MatchString(w.ManifestSHA256):
 			problem = "manifest_sha256"
 		case w.Installed != (w.InstalledVersion != ""), w.InstalledVersion != "" && !versionRe.MatchString(w.InstalledVersion),
@@ -343,7 +370,7 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 		perms := append([]string{}, w.Permissions...)
 		out = append(out, CatalogModule{
 			ID: w.ID, Name: w.Name, Version: w.Version, Database: w.Database, Egress: w.Egress, Ingress: w.Ingress,
-			MemoryMB: w.Resources.MemoryMB, CPU: w.Resources.CPU, Permissions: perms, Installed: w.Installed,
+			MemoryMB: w.Resources.MemoryMB, CPU: w.Resources.CPU, Permissions: perms, Installed: w.Installed, Publisher: w.Publisher,
 			ManifestSHA256: w.ManifestSHA256, InstalledVersion: w.InstalledVersion, UpdateAvailable: w.UpdateAvailable,
 			Consent: append([]string{}, w.Consent...), Image: w.Image, IngressPath: w.IngressPath,
 			Unsupported: append([]string{}, w.Unsupported...),
@@ -400,7 +427,7 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 		req = map[string]any{"action": in.Action, "updates": in.Updates}
 	}
 	if in.Action == ActionInstall || in.Action == ActionUpdate {
-		req["version"], req["manifest_sha256"] = in.Version, in.ManifestSHA256
+		req["version"], req["manifest_sha256"], req["publisher"] = in.Version, in.ManifestSHA256, in.Publisher
 	}
 	if in.Action == ActionUpdate && len(in.Consent) > 0 {
 		req["consent"] = in.Consent

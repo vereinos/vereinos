@@ -75,11 +75,13 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
                        [--no-pull] [--allow-rootful] [--allow-unverified-peer] [--dev-relay-ports <base>]
                        [--relay-binary <file>]
       Answers vos-core on a unix socket (never TCP): the state and resource
-      usage of the installed modules, the module catalog, and jobs that
-      install a module of the catalog, remove, start, stop or back up one
-      (backup also all, with the defaults of backup create), one at a
-      time, and at most 2 terminals: throwaway containers with a shell and vos,
-      without network (/bin/busybox from busybox-static). Only the own
+      usage of the installed modules, the module catalog (with the modules
+      of other publishers in --publisher-signers), and jobs, one at a
+      time: install a module of the catalog, bound to version, manifest
+      and publisher; remove, start, stop or back up one (backup also all,
+      with the defaults of backup create). At most 2 terminals: throwaway
+      containers with a shell and vos, without network (/bin/busybox from
+      busybox-static). Only the own
       user and the --socket-group may connect (SO_PEERCRED on Linux).
       Stops on SIGTERM, cancels a running job, removes the socket.
   vos-supervisor stop <id> [--dir <dir>]
@@ -525,18 +527,21 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	}
 	want := cmp.Or(o.publisher, catalogPublisher)
 	if prev != nil && prev.publisherName() != want {
-		return usagef("module %s is installed from publisher %s; installing it from %s would change the publisher, which needs vos-supervisor remove %s --purge first (this deletes the module's data)",
-			m.ID, prev.publisherName(), want, m.ID)
+		return withCode(CodePublisherDiffers, usagef("module %s is installed from publisher %s; installing it from %s would change the publisher, which needs vos-supervisor remove %s --purge first (this deletes the module's data)",
+			m.ID, prev.publisherName(), want, m.ID))
 	}
+	// unmarked: a third party installs a module that has neither state.json
+	// nor a publisher mark; data kept without a mark is checked below.
+	unmarked := false
 	if prev == nil {
 		kept, err := readPublisherMark(dir, m.ID)
 		if err != nil {
 			return err
 		}
 		if kept != "" && kept != want {
-			return usagef("the kept data of module %s belongs to publisher %s; installing it from %s would hand that data over. To delete the data first: vos-supervisor remove %s --purge. Nothing was installed",
-				m.ID, kept, want, m.ID)
+			return keptDataDiffers(m.ID, kept, want)
 		}
+		unmarked = kept == "" && want != catalogPublisher
 	}
 	if prev != nil && prev.Version != m.Version {
 		return withCode(CodeUpdateNotSupported, usagef("module %s: version %s is installed; installing %s would be an update, which install does not do: vos-supervisor update %s", m.ID, prev.Version, m.Version, m.ID))
@@ -551,6 +556,18 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 			return withCode(CodeRootful, usagef("the Docker daemon runs as root; the supervisor needs rootless Docker (docs/supervisor.md). For development only: --allow-rootful"))
 		}
 		log.Warn("Docker daemon runs as root; allowed by --allow-rootful, use this only for development")
+	}
+
+	if unmarked {
+		legacy, err := hasUnmarkedData(ctx, env.Docker, dir, m.ID)
+		if err != nil {
+			return err
+		}
+		// Before 20b-iii-a only vereinos installed modules, and remove did
+		// not mark the data it kept.
+		if legacy {
+			return keptDataDiffers(m.ID, catalogPublisher, want)
+		}
 	}
 
 	want, byDigest := o.digest, false
@@ -568,6 +585,13 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	existing, err := checkOwnership(ctx, env.Docker, m, o.relayPort != 0)
 	if err != nil {
 		return err
+	}
+	if unmarked {
+		// Data this attempt creates stays with the publisher if it fails;
+		// a successful install removes the mark again.
+		if err := writePublisherMark(dir, m.ID, cmp.Or(o.publisher, catalogPublisher)); err != nil {
+			return err
+		}
 	}
 	var db DBFiles
 	if pg {
@@ -759,6 +783,28 @@ func moduleObjects(m *manifest.Manifest, tcp bool) []dockerObject {
 		objs = append(objs, dockerObject{kindNetwork, DBNetwork(m.ID)}, dockerObject{kindVolume, DBVolume(m.ID)})
 	}
 	return objs
+}
+
+// keptDataDiffers refuses to hand data kept for publisher kept to want.
+func keptDataDiffers(id, kept, want string) error {
+	return withCode(CodePublisherDiffers, usagef("the kept data of module %s belongs to publisher %s; installing it from %s would hand that data over. To delete the data first: vos-supervisor remove %s --purge. Nothing was installed",
+		id, kept, want, id))
+}
+
+// hasUnmarkedData reports whether module id has kept data without a
+// publisher mark: database credentials in secrets/<id>, or its data or
+// database volume.
+func hasUnmarkedData(ctx context.Context, d Docker, dir, id string) (bool, error) {
+	if creds, err := hasDBCredentials(dir, id); err != nil || creds {
+		return creds, err
+	}
+	for _, name := range []string{Volume(id), DBVolume(id)} {
+		_, exists, err := d.ComposeProject(ctx, kindVolume, name)
+		if err != nil || exists {
+			return exists, err
+		}
+	}
+	return false, nil
 }
 
 // checkOwnership refuses (exit 2) a network or volume of module m that

@@ -134,6 +134,25 @@ func TestValidPublisher(t *testing.T) {
 	}
 }
 
+// The core (core/internal/modules) and the surface (web/app) keep copies
+// of publisherPattern, as they cannot import this package; all three must
+// stay the same.
+func TestPublisherPatternCopies(t *testing.T) {
+	want := strings.Trim(publisherPattern.String(), "^$")
+	for file, quoted := range map[string]string{
+		"../modules/jobs.go":                  "regexp.MustCompile(`^" + want + "$`)",
+		"../../../web/app/src/lib/modules.ts": "/^" + want + "$/",
+	} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), quoted) {
+			t.Errorf("%s has no %s; keep the publisher pattern the same as in sshsig.go", file, quoted)
+		}
+	}
+}
+
 // Acceptance 2: which trust anchor, principal and namespace a catalog
 // needs.
 func TestVerifyPublisherCatalog(t *testing.T) {
@@ -361,7 +380,7 @@ func TestReadCatalogPublishers(t *testing.T) {
 		{name: "imkerei from the package and acme", acme: one(newerImkerei),
 			want: map[string]string{"imkerei": "vereinos"}, served: map[string]string{"imkerei": "vereinos"}, log: "reason=\"offered by vereinos\""},
 		{name: "only acme has foo", acme: one(foo),
-			want: map[string]string{"imkerei": "vereinos", "foo": "acme"}, served: map[string]string{"imkerei": "vereinos"}},
+			want: map[string]string{"imkerei": "vereinos", "foo": "acme"}, served: map[string]string{"imkerei": "vereinos", "foo": "acme"}},
 		{name: "foo at acme and beta", acme: one(foo), beta: one(foo),
 			want: map[string]string{"imkerei": "vereinos"}, served: map[string]string{"imkerei": "vereinos"}, log: "reason=ambiguous"},
 		{name: "foo installed from acme, vereinos offers foo later", pkg: func(t *testing.T) [][]byte { return [][]byte{withVersion(withID(t, "foo"), "2026.12.0")} },
@@ -479,26 +498,13 @@ func (e *publisherEnv) state(t *testing.T) *State {
 	return st
 }
 
-// Acceptance 5 and 7: install only with --publisher, update only from the
-// catalog of the same publisher.
+// Acceptance 5 and 7: install on the command line only with --publisher,
+// update only from the catalog of the same publisher.
 func TestInstallAndUpdateFromPublisher(t *testing.T) {
 	e := newPublisherEnv(t)
 	e.offer(t, issued1, "2026.10.0", testDigest)
-
-	// Over the socket: not offered, not installable.
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := &jobsHandler{catalog: newCatalogSource(e.pkg, e.dir, e.vk.signers, e.pk.signers), dir: e.dir, log: log}
-	if mods := getCatalog(t, h); len(mods) != 0 {
-		t.Fatalf("GET /v1/catalog: %+v", mods)
-	}
-	entry, ok := findCatalog(readCatalog(h.catalog, log), "foo")
-	if !ok {
-		t.Fatal("foo not in the catalog")
-	}
-	body := boundRequest(ActionInstall, CatalogModule{ID: "foo", Version: entry.m.Version, ManifestSHA256: manifestSHA256(entry.raw)})
-	if rec := post(h, body); rec.Code != http.StatusNotFound || errorOf(t, rec) != "not_in_catalog" {
-		t.Fatalf("install job: %d %s", rec.Code, rec.Body)
-	}
 
 	for _, tc := range []struct {
 		args []string
@@ -557,6 +563,103 @@ func TestInstallAndUpdateFromPublisher(t *testing.T) {
 	r = e.run(t, "update", "foo", "--out-dir", e.out, "--recipients", e.recip)
 	if r.code != 2 || !strings.Contains(r.stderr, "module foo is not in the catalog") || len(e.d.pulls) != 0 || e.state(t).Version != "2026.11.0" {
 		t.Fatalf("update without acme: %d %s %q", r.code, r.stderr, e.d.pulls)
+	}
+}
+
+// socketJob posts body to h and waits for the job it starts.
+func socketJob(t *testing.T, h *jobsHandler, body string) Job {
+	t.Helper()
+	rec := post(h, body)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("job: %d %s", rec.Code, rec.Body)
+	}
+	h.runner.wait()
+	return h.runner.list()[0]
+}
+
+// Acceptance 20b-iii-b 2 to 4: a module of acme over the socket, bound to
+// the publisher the administration saw.
+func TestSocketInstallFromPublisher(t *testing.T) {
+	e := newPublisherEnv(t)
+	e.offer(t, issued1, "2026.10.0", testDigest)
+	var logs lockedBuffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	h := &jobsHandler{runner: &jobRunner{base: context.Background(), now: time.Now, log: log},
+		catalog: newCatalogSource(e.pkg, e.dir, e.vk.signers, e.pk.signers), dir: e.dir,
+		env: Env{Docker: e.d, Stdout: io.Discard, Stderr: io.Discard, Getenv: func(string) string { return "" }, Now: time.Now}, log: log}
+
+	shown := catalogModule(t, getCatalog(t, h), "foo")
+	if shown.Publisher != "acme" || shown.Installed {
+		t.Fatalf("GET /v1/catalog: %+v", shown)
+	}
+	rec := httptest.NewRecorder()
+	h.catalogEntry(rec, "foo")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/catalog/foo: %d", rec.Code)
+	}
+
+	// Another publisher than the one of the entry: refused, nothing pulled.
+	for _, p := range []string{"vereinos", "beta"} {
+		other := shown
+		other.Publisher = p
+		if rec := post(h, boundRequest(ActionInstall, other)); rec.Code != http.StatusConflict || errorOf(t, rec) != "catalog_differs" {
+			t.Fatalf("install as %s: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	if jobs := h.runner.list(); len(jobs) != 0 || len(e.d.pulls) != 0 {
+		t.Fatalf("jobs %+v, pulls %q", jobs, e.d.pulls)
+	}
+	if l := logs.String(); !strings.Contains(l, "publisher=beta") || !strings.Contains(l, "module=foo") {
+		t.Fatalf("log:\n%s", l)
+	}
+
+	// Data kept for beta: the job fails with publisher_differs.
+	if err := writePublisherMark(e.dir, "foo", "beta"); err != nil {
+		t.Fatal(err)
+	}
+	if j := socketJob(t, h, boundRequest(ActionInstall, shown)); j.State != JobFailed || j.Code != CodePublisherDiffers || len(e.d.pulls) != 0 {
+		t.Fatalf("install over data of beta: %+v, pulls %q", j, e.d.pulls)
+	}
+	if st, err := readState(moduleDir(e.dir, "foo")); st != nil || err != nil {
+		t.Fatalf("state %+v %v", st, err)
+	}
+
+	// Without the mark it installs, bound to acme.
+	if err := removeSecretFile(e.dir, "foo", publisherMarkName); err != nil {
+		t.Fatal(err)
+	}
+	if j := socketJob(t, h, boundRequest(ActionInstall, shown)); j.State != JobSucceeded {
+		t.Fatalf("install: %+v\n%s", j, logs.String())
+	}
+	if !slices.Equal(e.d.pulls, []string{fooRepo + "@" + testDigest}) || e.state(t).Publisher != "acme" {
+		t.Fatalf("pulls %q, state %+v", e.d.pulls, e.state(t))
+	}
+	if m := catalogModule(t, getCatalog(t, h), "foo"); m.Publisher != "acme" || !m.Installed {
+		t.Fatalf("GET /v1/catalog after install: %+v", m)
+	}
+}
+
+// A state.json that cannot be read keeps remove from deleting
+// modules/<id> without --purge (the publisher mark could not be written);
+// --purge deletes it.
+func TestRemoveWithBrokenState(t *testing.T) {
+	d := newFake()
+	dir := privateDir(t)
+	if r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir); r.code != 0 {
+		t.Fatalf("install: %d %s", r.code, r.stderr)
+	}
+	mdir := moduleDir(dir, "imkerei")
+	if err := os.WriteFile(statePath(mdir), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runMain(t, d, "remove", "imkerei", "--dir", dir); r.code == 0 || !exists(mdir) {
+		t.Fatalf("remove: %d %s, modules/imkerei kept: %v", r.code, r.stderr, exists(mdir))
+	}
+	if _, err := os.Lstat(filepath.Join(moduleSecretsDir(dir, "imkerei"), publisherMarkName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("mark: %v", err)
+	}
+	if r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir); r.code != 0 || exists(mdir) {
+		t.Fatalf("remove --purge: %d %s", r.code, r.stderr)
 	}
 }
 
@@ -656,5 +759,67 @@ func TestKeptDataStaysWithPublisher(t *testing.T) {
 	}
 	if r := install("--publisher", "beta"); r.code != 0 || e.state(t).Publisher != "beta" {
 		t.Fatalf("install from beta after --purge: %d %s", r.code, r.stderr)
+	}
+}
+
+// Data kept before remove marked it (before 20b-iii-a) came from vereinos:
+// a third party gets publisher_differs. A failed attempt of a third party
+// binds what it created to that publisher.
+func TestUnmarkedKeptData(t *testing.T) {
+	const refused = "the kept data of module foo belongs to publisher vereinos; installing it from acme would hand that data over"
+	mark := func(e *publisherEnv) string { return filepath.Join(moduleSecretsDir(e.dir, "foo"), publisherMarkName) }
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, e *publisherEnv)
+	}{
+		{"data volume", func(_ *testing.T, e *publisherEnv) { e.d.volumes[Volume("foo")] = true }},
+		{"database volume", func(_ *testing.T, e *publisherEnv) { e.d.volumes[DBVolume("foo")] = true }},
+		{"credentials", func(t *testing.T, e *publisherEnv) {
+			for _, d := range []string{secretsDir(e.dir), moduleSecretsDir(e.dir, "foo")} {
+				if err := ensurePrivateDir(d); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(moduleSecretsDir(e.dir, "foo"), passwordName), []byte("x\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPublisherEnv(t)
+			e.offer(t, issued1, "2026.10.0", testDigest)
+			e.d.mu.Lock()
+			if e.d.volumes == nil {
+				e.d.volumes = map[string]bool{}
+			}
+			e.d.mu.Unlock()
+			tc.setup(t, e)
+			r := e.run(t, "install", "--catalog-id", "foo", "--publisher", "acme")
+			if r.code != 2 || !strings.Contains(r.stderr, refused) || len(e.d.pulls) != 0 {
+				t.Fatalf("install: %d %s %q", r.code, r.stderr, e.d.pulls)
+			}
+			if _, err := os.Lstat(mark(e)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("mark: %v", err)
+			}
+		})
+	}
+
+	// Without kept data a failed attempt leaves the mark of acme; the next
+	// attempt of acme succeeds and removes it.
+	e := newPublisherEnv(t)
+	e.offer(t, issued1, "2026.10.0", testDigest)
+	e.d.upErr = errors.New("compose up failed")
+	if r := e.run(t, "install", "--catalog-id", "foo", "--publisher", "acme"); r.code == 0 {
+		t.Fatalf("install with failing compose up: %d %s", r.code, r.stderr)
+	}
+	if data, err := os.ReadFile(mark(e)); err != nil || string(data) != "acme\n" {
+		t.Fatalf("mark after failed install: %q %v", data, err)
+	}
+	e.d.upErr = nil
+	if r := e.run(t, "install", "--catalog-id", "foo", "--publisher", "acme"); r.code != 0 || e.state(t).Publisher != "acme" {
+		t.Fatalf("install: %d %s", r.code, r.stderr)
+	}
+	if _, err := os.Lstat(mark(e)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("mark after install: %v", err)
 	}
 }
