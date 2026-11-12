@@ -315,6 +315,8 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	// Erasures left open before a stop go on with the first run.
 	wg.Go(func() { c.erasure.Run(ctx) })
 	wg.Go(func() { c.exports.Run(ctx) })
+	// Updates whose end the core missed while it was down.
+	wg.Go(func() { c.modulesAPI.SettleUpdates(ctx) })
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
@@ -642,6 +644,8 @@ type core struct {
 	// stopTransport ends the watchers of transport jobs and waits for
 	// them; newHandler sets it.
 	stopTransport func()
+	// modulesAPI is /api/v1/modules; newHandler sets it.
+	modulesAPI *modules.Handler
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -1063,6 +1067,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	c.modulesAPI = modulesAPI
 	transportAPI, err := newTransportAPI(c, authz)
 	if err != nil {
 		return nil, nil, err

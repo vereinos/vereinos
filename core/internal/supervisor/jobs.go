@@ -208,7 +208,8 @@ func newJobID() (string, error) {
 // ClientSecret come together or not at all, only for install. All is only
 // for backup, instead of Module. Updates is only for transport, without
 // Module. Version and ManifestSHA256 are required for install and update
-// and only there: the catalog entry the administration saw.
+// and only there: the catalog entry the administration saw. Consent is
+// only for update: what the administration agreed the update may change.
 type jobRequest struct {
 	Action       string  `json:"action"`
 	Module       string  `json:"module"`
@@ -223,6 +224,7 @@ type jobRequest struct {
 	Updates        *[]TransportUpdate `json:"updates"`
 	Version        *string            `json:"version"`
 	ManifestSHA256 *string            `json:"manifest_sha256"`
+	Consent        *[]string          `json:"consent"`
 }
 
 // bound reports whether the request names a version and manifest hash.
@@ -350,6 +352,9 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		}
 		o := updateOptions{catalog: h.catalog, recipients: h.recipients, noPull: h.noPull, allowRootful: h.allowRootful,
 			version: *in.Version, manifestSHA256: *in.ManifestSHA256}
+		if in.Consent != nil {
+			o.consent = slices.Clone(*in.Consent)
+		}
 		id := in.Module
 		work = func(ctx context.Context, _ string) error { return updateJob(ctx, h.env, h.log, h.dir, id, o) }
 	case ActionTransport:
@@ -436,6 +441,9 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 	if !jobActions[in.Action] {
 		return in, http.StatusBadRequest, "invalid_action"
 	}
+	if in.Consent != nil && in.Action != ActionUpdate {
+		return in, http.StatusBadRequest, "invalid_request"
+	}
 	if in.Action == ActionTransport {
 		return in, http.StatusBadRequest, checkTransport(in)
 	}
@@ -502,17 +510,34 @@ func validBinding(in jobRequest) bool {
 }
 
 // checkUpdate checks an update request: a module, its version and
-// manifest hash, nothing else. It returns the error code, "" if fine.
+// manifest hash, the consent if any, nothing else. It returns the error code, "" if fine.
 func checkUpdate(in jobRequest) string {
 	switch {
 	case in.All != nil || in.Purge != nil || in.Confirm != nil || in.ModuleURL != nil || in.Issuer != nil || in.ClientSecret != nil || in.RelayPort != nil:
 		return "invalid_request"
 	case !manifest.ValidID(in.Module):
 		return "invalid_module"
-	case !validBinding(in):
+	case !validBinding(in), in.Consent != nil && !validConsent(*in.Consent):
 		return "invalid_request"
 	}
 	return ""
+}
+
+// consentKinds are what an update may change with the consent of the
+// administration (consentChanges without the database, which no update
+// changes).
+var consentKinds = []string{"egress", "image", "ingress", "permissions", "provides"}
+
+// validConsent reports whether cs holds only consentKinds, each once.
+func validConsent(cs []string) bool {
+	seen := map[string]bool{}
+	for _, c := range cs {
+		if !slices.Contains(consentKinds, c) || seen[c] {
+			return false
+		}
+		seen[c] = true
+	}
+	return true
 }
 
 // checkModuleAction checks a start, stop or backup request; they take a

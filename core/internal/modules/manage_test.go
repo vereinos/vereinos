@@ -511,6 +511,7 @@ func TestManageBindsToCatalog(t *testing.T) {
 // the request, records who asked, and its end; the core sets up nothing.
 func TestManageUpdate(t *testing.T) {
 	sup, prov, aud, h := provisionSetup(t)
+	sup.mods = []Status{{ID: "imkerei", Version: "2026.9.0", State: StateRunning}}
 	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/update", installBody)
 	var res struct{ Job map[string]any }
 	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &res) != nil || res.Job["action"] != ActionUpdate {
@@ -527,7 +528,7 @@ func TestManageUpdate(t *testing.T) {
 	target := audit.Target{Type: "module", ID: "imkerei"}
 	e := aud.all()
 	if len(e) != 2 || e[0].Action != ActionUpdateRequested || e[0].Actor != admin || e[0].Target != target ||
-		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "version": "2026.10.0", "manifest_sha256": sha}) {
+		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "version": "2026.10.0", "manifest_sha256": sha, "consent": ""}) {
 		t.Fatalf("requested: %+v", e)
 	}
 	if e[1].Action != ActionJobStarted || e[1].Details["action"] != ActionUpdate || e[1].Details["job"] != res.Job["id"] || e[1].Details["request"] != "1" {

@@ -640,7 +640,7 @@ func TestUpdateFromSignedCatalog(t *testing.T) {
 			want: "Module imkerei updated from 2026.10.0 to 2026.11.0.", pulls: []string{newRef}},
 		{name: "other rights", offered: func(t *testing.T) []byte {
 			return []byte(strings.Replace(string(withVersion(imkerei(t), newVersion)), `"core.ai.use"`, `"core.mail.send"`, 1))
-		}, code: 2, want: "changes permissions compared to 2026.10.0. Such an update needs the approval of the administration"},
+		}, code: 2, want: "changes permissions compared to 2026.10.0. Such an update needs the consent of the administration"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

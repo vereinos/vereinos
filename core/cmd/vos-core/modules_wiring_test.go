@@ -174,7 +174,8 @@ type fakeJobSupervisor struct {
 	bodies    []map[string]any
 	installed []string
 	busy      bool
-	// manifest is the catalog entry of imkerei, nil for the real one.
+	// manifest is the catalog entry of imkerei, nil for the real one; it
+	// may change while the fake serves.
 	manifest []byte
 	// dir is the directory of the socket; ingress/ is next to it.
 	dir string
@@ -184,6 +185,13 @@ func (f *fakeJobSupervisor) done(code string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.jobs[0]["state"], f.jobs[0]["code"], f.jobs[0]["finished_at"] = "failed", code, "2026-10-26T09:01:00Z"
+}
+
+// succeed ends the newest job as succeeded.
+func (f *fakeJobSupervisor) succeed() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.jobs[0]["state"], f.jobs[0]["finished_at"] = "succeeded", "2026-10-26T09:01:00Z"
 }
 
 func (f *fakeJobSupervisor) set(fn func(f *fakeJobSupervisor)) {
@@ -214,10 +222,7 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	f.dir = dir
-	manifestJSON := f.manifest
-	if manifestJSON == nil {
-		manifestJSON = catalogManifest(t)
-	}
+	real := catalogManifest(t)
 	path := filepath.Join(dir, "s.sock")
 	ln, err := net.Listen("unix", path)
 	if err != nil {
@@ -227,6 +232,10 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		manifestJSON := f.manifest
+		if manifestJSON == nil {
+			manifestJSON = real
+		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/catalog":
 			fmt.Fprintf(w, `{"modules":[{"id":"imkerei","name":{"en":"Beekeeping"},"version":"2026.10.0","database":"sqlite","egress":false,

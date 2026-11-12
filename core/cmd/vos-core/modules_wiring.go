@@ -34,6 +34,7 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 		Audit:      c.audit,
 		// The erasures waiting for a removed module end with its data.
 		Purged: c.erasure.ModulePurged,
+		Store:  c.st,
 	}
 	if c.supervisorSocket != "" {
 		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())
@@ -182,6 +183,22 @@ func (p provisioner) Unregister(ctx context.Context, by audit.Actor, id string, 
 	}
 	if err := ingress.DropUnusedAddress(ctx, p.c.st, id); err != nil {
 		return err
+	}
+	p.reload(ctx)
+	return nil
+}
+
+// UpdateManifest takes over the manifest of an updated module for its
+// client; the upstream stays, ingress.path counts through the manifest.
+func (p provisioner) UpdateManifest(ctx context.Context, by audit.Actor, m *manifest.Manifest) error {
+	err := p.c.st.Tx(ctx, func(tx *sql.Tx) error {
+		return oidc.SetManifestTx(ctx, tx, p.c.audit, by, m, time.Now())
+	})
+	if errors.Is(err, oidc.ErrUnknownClient) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("modules: update the manifest of %s: %w", m.ID, err)
 	}
 	p.reload(ctx)
 	return nil

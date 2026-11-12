@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -133,6 +134,10 @@ type updateOptions struct {
 	// a catalog that offers another one by now refuses the update. So
 	// does manifestSHA256, if set, for another manifest (manifestSHA256).
 	version, manifestSHA256 string
+	// consent is what the administration agreed the update may change
+	// (consentKinds), only from the core over the socket; it must be
+	// exactly what the update changes.
+	consent []string
 }
 
 // update brings an installed module to the version of the catalog: an
@@ -225,13 +230,8 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	sameVersion := func(digest string) error {
 		return usagef("module %s %s is installed with image %s, but the catalog has the same version with image %s; an update needs a new version", id, st.Version, st.Digest, digest)
 	}
-	switch {
-	case c > 0:
+	if c > 0 {
 		return usagef("module %s %s is installed; the catalog has the older version %s, and update never goes back to an older version", id, st.Version, nm.Version)
-	case c == 0 && entry.pin != nil && entry.pin.Digest == st.Digest:
-		return upToDate()
-	case c == 0 && entry.pin != nil:
-		return sameVersion(entry.pin.Digest)
 	}
 	oldRaw, err := os.ReadFile(manifestPath(dir, id))
 	if err != nil {
@@ -241,8 +241,19 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	if err != nil {
 		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
 	}
-	if changed := consentChanges(old, nm); len(changed) > 0 {
-		return withCode(CodeConsentRequired, usagef("module %s %s changes %s compared to %s. Such an update needs the approval of the administration in the web interface, which is not available yet; until then version %s stays as it is (an update may change only name and resources)", id, nm.Version, strings.Join(changed, ", "), st.Version, st.Version))
+	// Before "up to date": the core applies the manifest of a succeeded
+	// job, so the same version must not succeed with another manifest.
+	if c == 0 && !bytes.Equal(oldRaw, entry.raw) {
+		return withCode(CodeNotNewer, usagef("module %s %s is installed with another module.json than the catalog has for the same version; an update needs a new version, nothing was changed", id, st.Version))
+	}
+	if err := checkChanges(old, nm, st.Version, o.consent); err != nil {
+		return err
+	}
+	switch {
+	case c == 0 && entry.pin != nil && entry.pin.Digest == st.Digest:
+		return upToDate()
+	case c == 0 && entry.pin != nil:
+		return sameVersion(entry.pin.Digest)
 	}
 	kind := old.Database
 	var t backupTarget
@@ -309,7 +320,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		log.Warn("the mark of the stopped module stays", "module", id, "err", err)
 	}
 
-	if err := applyUpdate(ctx, env, dir, st, nm, entry.raw, newCompose); err != nil {
+	if err := applyUpdate(ctx, env, dir, st, nm, entry.raw, oldCompose, newCompose); err != nil {
 		log.Error("update failed; rolling back", "module", id, "from", st.Version, "to", nm.Version, "err", err)
 		// Even after SIGTERM: the module must not stay half updated.
 		rerr := rollbackUpdate(context.WithoutCancel(ctx), env, log, dir, &mk)
@@ -332,6 +343,46 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		"duration", time.Since(start).Round(time.Millisecond).String())
 	fmt.Fprintf(env.Stdout, "Module %s updated from %s to %s.\n", id, st.Version, nm.Version)
 	return nil
+}
+
+// checkChanges refuses an update from old (version from) to nm that
+// changes what no update can (unsupportedChanges, CodeUpdateUnsupported),
+// or whose consentChanges are not exactly consent (CodeConsentRequired):
+// consent to something that does not change is refused as well.
+func checkChanges(old, nm *manifest.Manifest, from string, consent []string) error {
+	if bad := unsupportedChanges(old, nm); len(bad) > 0 {
+		return withCode(CodeUpdateUnsupported, usagef("module %s %s changes %s compared to %s, which no update can do; version %s stays as it is", nm.ID, nm.Version, strings.Join(bad, ", "), from, from))
+	}
+	changed := consentChanges(old, nm)
+	if slices.Equal(slices.Sorted(slices.Values(changed)), slices.Sorted(slices.Values(consent))) {
+		return nil
+	}
+	if len(consent) == 0 {
+		return withCode(CodeConsentRequired, usagef("module %s %s changes %s compared to %s. Such an update needs the consent of the administration, which only the core asks for; until then version %s stays as it is (vos-supervisor update may change only name and resources)", nm.ID, nm.Version, strings.Join(changed, ", "), from, from))
+	}
+	return withCode(CodeConsentRequired, usagef("module %s %s changes %s compared to %s, but the administration agreed to %s; version %s stays as it is", nm.ID, nm.Version, orNothing(changed), from, orNothing(consent), from))
+}
+
+func orNothing(s []string) string {
+	if len(s) == 0 {
+		return "nothing"
+	}
+	return strings.Join(s, ", ")
+}
+
+// unsupportedChanges lists what nm changes compared to old that an update
+// cannot do even with consent: another database would need a migration
+// of the data, a surface that comes or goes a new client (Prepare) or its
+// removal.
+func unsupportedChanges(old, nm *manifest.Manifest) []string {
+	var out []string
+	if old.Database != nm.Database {
+		out = append(out, "database")
+	}
+	if (old.Ingress == nil) != (nm.Ingress == nil) {
+		out = append(out, "ingress")
+	}
+	return out
 }
 
 // consentChanges lists what the new manifest nm changes compared to old
@@ -373,8 +424,10 @@ func sameProvides(a, b manifest.Provides) bool {
 }
 
 // updatedCompose returns the Compose file raw of the installed version
-// with the image, limits and version of nm. Everything else stays: the
-// database, relay and sign-in of a module do not change with an update.
+// with the image, limits and version of nm, the internet access of its
+// network (egress) and the port of the module its relay forwards to
+// (ingress.port). Everything else stays: the database, the relay itself
+// and sign-in of a module do not change with an update.
 func updatedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, error) {
 	if !pinned(image) {
 		return nil, fmt.Errorf("image %q is not pinned to a digest", image)
@@ -392,6 +445,24 @@ func updatedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, er
 	mem := int64(nm.Resources.MemoryMB) * 1024 * 1024
 	svc.Image, svc.MemLimit, svc.MemswapLimit, svc.CPUs = image, mem, mem, nm.Resources.CPU
 	f.Services[nm.ID] = svc
+	net, ok := f.Networks[Network(nm.ID)]
+	if !ok {
+		return nil, errors.New("its compose.json has no network of the module")
+	}
+	net.Internal = !nm.Egress
+	f.Networks[Network(nm.ID)] = net
+	if rel, ok := f.Services[relayService]; ok {
+		if nm.Ingress == nil {
+			return nil, errors.New("its compose.json has a relay, the new version no surface")
+		}
+		i := slices.Index(rel.Command, "--to")
+		if i < 0 || i+1 >= len(rel.Command) {
+			return nil, errors.New("its compose.json has a relay without --to")
+		}
+		rel.Command = slices.Clone(rel.Command)
+		rel.Command[i+1] = nm.ID + ":" + strconv.Itoa(nm.Ingress.Port)
+		f.Services[relayService] = rel
+	}
 	for name, s := range f.Services {
 		if _, ok := s.Labels["org.vereinos.version"]; ok {
 			s.Labels["org.vereinos.version"] = nm.Version
@@ -449,9 +520,12 @@ func keepPrevious(dir, id string) error {
 
 // applyUpdate writes the files of the new version nm, starts it and waits
 // like install; then it must keep running for SettleTime without a
-// restart.
-func applyUpdate(ctx context.Context, env Env, dir string, st *State, nm *manifest.Manifest, raw, compose []byte) error {
+// restart. oldCompose is the Compose file of the installed version.
+func applyUpdate(ctx context.Context, env Env, dir string, st *State, nm *manifest.Manifest, raw, oldCompose, compose []byte) error {
 	id := st.ID
+	if err := recreateNetworkIfChanged(ctx, env, dir, id, oldCompose, compose); err != nil {
+		return err
+	}
 	if err := writeFileAtomic(manifestPath(dir, id), raw); err != nil {
 		return err
 	}
@@ -472,6 +546,41 @@ func applyUpdate(ctx context.Context, env Env, dir string, st *State, nm *manife
 		return err
 	}
 	return checkSettled(ctx, env, project, file, id)
+}
+
+// recreateNetworkIfChanged removes the containers and the network of
+// module id in dir (compose down with its compose.json, which names the
+// same network before and after) when the internet access of the network
+// differs between the Compose files before and after, or before cannot
+// be read. Compose versions differ in whether up recreates a network
+// whose internal flag changed; an older one would keep the network, and
+// a module that lost egress would still reach the internet. Volumes stay.
+func recreateNetworkIfChanged(ctx context.Context, env Env, dir, id string, before, after []byte) error {
+	now, err := composeInternal(after, id)
+	if err != nil {
+		return err
+	}
+	if was, err := composeInternal(before, id); err == nil && was == now {
+		return nil
+	}
+	if err := env.Docker.ComposeDown(ctx, Project(id), composePath(dir, id)); err != nil {
+		return fmt.Errorf("recreating the network of module %s failed: %w", id, err)
+	}
+	return nil
+}
+
+// composeInternal reports whether the network of module id in the
+// Compose file raw has no internet access.
+func composeInternal(raw []byte, id string) (bool, error) {
+	var f composeFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return false, fmt.Errorf("module %s: its compose.json cannot be read: %w", id, err)
+	}
+	net, ok := f.Networks[Network(id)]
+	if !ok {
+		return false, fmt.Errorf("module %s: its compose.json has no network of the module", id)
+	}
+	return net.Internal, nil
 }
 
 // checkSettled watches the running container of module id for
@@ -542,6 +651,12 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 		if err != nil {
 			return fmt.Errorf("roll back module %s: putting back %s of version %s failed; %s: %w", id, name, mk.From, retry, err)
 		}
+	}
+	// Always down, not only when egress changed: after a failed down the
+	// files are already back, and a second rollback could no longer tell
+	// that the network was made by the new version. Volumes stay.
+	if err := env.Docker.ComposeDown(ctx, project, file); err != nil {
+		return fmt.Errorf("roll back module %s: the files of version %s are back, but its network was not recreated; %s: %w", id, mk.From, retry, err)
 	}
 	st, err := readState(moduleDir(dir, id))
 	if err == nil && st == nil {

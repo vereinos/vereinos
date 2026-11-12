@@ -696,6 +696,33 @@ var Core = &Doc{
 			RecipientCategories:   []string{CategoryThirdParty},
 			ThirdCountryTransfers: []Transfer{},
 		},
+		{
+			// Not part of the access report: the audit log, which the
+			// report shows, names the same account for the same update.
+			ID:      "module_update_consents",
+			Storage: "module_update_consents",
+			Purpose: Text{
+				De: "Neue Rechte eines Moduls erst nach einem erfolgreichen Update übernehmen, mit der Person, die zugestimmt hat, als Auslöserin im Prüfprotokoll.",
+				En: "Taking over new rights of a module only after a successful update, with the person who agreed as the actor in the audit log.",
+			},
+			DataCategories: Text{
+				De: "Konto, das das Update angefordert hat; Modul, Version, Manifest und die Änderungen, denen es zugestimmt hat; Auftrag und Zeitpunkt.",
+				En: "Account that asked for the update; module, version, manifest and the changes it agreed to; job and time.",
+			},
+			DataSubjects: Text{De: "Personen mit dem Recht, Module zu installieren und zu entfernen (core.modules.manage), die ein Modul aktualisieren.", En: "Persons with the right to install and remove modules (core.modules.manage) who update a module."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Nachvollziehbarkeit von Änderungen an Rechten).", En: "Art. 6(1)(f) GDPR (traceability of changes to rights)."},
+			Retention: Text{
+				De: "Bis das Update abgeschlossen oder gescheitert ist und der Kern das bemerkt hat, höchstens 7 Tage.",
+				En: "Until the update has succeeded or failed and the core has noticed, 7 days at most.",
+			},
+			RetentionDays: days(7),
+			Recipients: Text{
+				De: "Keine. Module und Supervisor sehen das Konto nicht.",
+				En: "None. Modules and the supervisor do not see the account.",
+			},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
 	},
 }
 
