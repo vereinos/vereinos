@@ -121,6 +121,8 @@ type fakeDocker struct {
 	copyTo func(ctx context.Context, r io.Reader) error
 	// createErr fails ComposeCreate.
 	createErr error
+	// afterVolumeRemove, if set, runs at the end of VolumeRemove.
+	afterVolumeRemove func()
 	// afterUp, if set, runs at the end of ComposeUp and ComposeUpService.
 	afterUp func()
 	// imageStates overrides the state of a module's container by the
@@ -306,6 +308,9 @@ func (f *fakeDocker) VolumeRemove(_ context.Context, name string) error {
 		return err
 	}
 	delete(f.volumes, name)
+	if f.afterVolumeRemove != nil {
+		f.afterVolumeRemove()
+	}
 	return nil
 }
 

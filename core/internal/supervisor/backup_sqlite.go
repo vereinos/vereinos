@@ -229,27 +229,42 @@ func restartLeftStopped(ctx context.Context, env Env, dir string, log *slog.Logg
 	}
 }
 
+// afterCopy says what backupVolume does with a module it stopped for the copy.
+type afterCopy int
+
+const (
+	// startAfterCopy starts it again right after the copy, before the
+	// encryption (backup create).
+	startAfterCopy afterCopy = iota
+	// keepStopped leaves it stopped and marked (stopMarkPrefix) once the
+	// backup is written, since the caller changes it next (update,
+	// restore); after a failure it starts again.
+	keepStopped
+	// neverStart neither marks nor starts it, not even after a failure: a
+	// module whose rolled back update awaits its restore must not run.
+	neverStart
+)
+
 // backupVolume writes a backup of the data volume of the sqlite module st
-// into t.outDir. A running module is stopped for the copy. With restart it
-// starts again right after the copy, before the encryption; without, it
-// stays stopped and marked (stopMarkPrefix) if the backup is written
-// (restore replaces the volume next). After any failure a module that was
-// running starts again. If
-// only that start fails, the backup is written: res is set and err says
-// "did not start". The caller holds the lock and rotates.
-func backupVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State, restart bool) (res backup.Result, err error) {
+// into t.outDir. A running module is stopped for the copy; after deals
+// with it then. If only the start of startAfterCopy fails, the backup is
+// written: res is set and err says "did not start". With snapshot set the
+// plain copy is not deleted but moved there, and sum is its SHA-256; if
+// only that move fails, res is set and the module stays stopped and
+// marked. The caller holds the lock and rotates.
+func backupVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State, after afterCopy, snapshot string) (res backup.Result, sum string, err error) {
 	id := st.ID
 	c, err := moduleContainer(ctx, env, t.dir, st)
 	if err != nil {
-		return backup.Result{}, err
+		return backup.Result{}, "", err
 	}
 	tmp := backupTmpDir(t.dir)
 	if err := ensurePrivateDir(tmp); err != nil {
-		return backup.Result{}, err
+		return backup.Result{}, "", err
 	}
 	f, err := os.CreateTemp(tmp, volumeTmpPattern)
 	if err != nil {
-		return backup.Result{}, fmt.Errorf("backup: %w", err)
+		return backup.Result{}, "", fmt.Errorf("backup: %w", err)
 	}
 	defer func() {
 		_ = f.Close()
@@ -291,26 +306,33 @@ func backupVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	start := time.Now()
 	createdAt := env.Now()
 	if running {
-		if err := markStopped(t.dir, id, createdAt); err != nil {
-			return backup.Result{}, err
+		if after != neverStart {
+			if err := markStopped(t.dir, id, createdAt); err != nil {
+				return backup.Result{}, "", err
+			}
+			started = false
 		}
-		started = false
 		log.Info("stopping module for the backup", "module", id)
 		down = time.Now()
 		if err := stopService(ctx, env, t.dir, id); err != nil {
-			return backup.Result{}, err
+			return backup.Result{}, "", err
 		}
 	}
-	skipped, err := copyVolume(ctx, env.Docker, c.Name, f)
+	var w io.Writer = f
+	h := sha256.New()
+	if snapshot != "" {
+		w = io.MultiWriter(f, h)
+	}
+	skipped, err := copyVolume(ctx, env.Docker, c.Name, w)
 	if err == nil {
 		err = f.Close()
 	}
 	var startErr error
-	if restart {
+	if after == startAfterCopy {
 		startErr = startAgain()
 	}
 	if err != nil {
-		return backup.Result{}, fmt.Errorf("module %s: copying its data volume failed: %w", id, err)
+		return backup.Result{}, "", fmt.Errorf("module %s: copying its data volume failed: %w", id, err)
 	}
 	if skipped > 0 {
 		log.Warn("left out entries of the data volume that are neither directories nor regular files (symlinks, devices)", "module", id, "skipped", skipped)
@@ -319,14 +341,22 @@ func backupVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 		ID: id, Version: st.Version, Digest: st.Digest}
 	res, err = backup.Create(t.outDir, t.recipients, m, []backup.Entry{{Name: volumeEntry, Path: f.Name()}})
 	if err != nil {
-		return backup.Result{}, fromBackup(err)
+		return backup.Result{}, "", fromBackup(err)
 	}
 	log.Info("backup written", "module", id, "file", filepath.Base(res.Path), "size", res.Size,
 		"duration", time.Since(start).Round(time.Millisecond).String())
 	if startErr != nil {
-		return res, fmt.Errorf("the backup of module %s is written, but the module did not start: %w", id, startErr)
+		return res, "", fmt.Errorf("the backup of module %s is written, but the module did not start: %w", id, startErr)
 	}
-	return res, nil
+	if snapshot != "" {
+		size, err := keepVolumeSnapshot(f.Name(), snapshot)
+		if err != nil {
+			return res, "", fmt.Errorf("module %s: keeping the snapshot of its data volume failed: %w", id, err)
+		}
+		log.Info("snapshot taken", "module", id, "kind", snapshotVolume, "size", size)
+		return res, hex.EncodeToString(h.Sum(nil)), nil
+	}
+	return res, "", nil
 }
 
 // copyVolume writes the data volume of container to w as a tar that
@@ -607,7 +637,11 @@ func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarge
 
 	log.Info("backing up the current data before the restore", "module", id)
 	start := time.Now()
-	before, err := backupVolume(ctx, env, log, t, st, false)
+	after := keepStopped
+	if mk != nil {
+		after = neverStart
+	}
+	before, _, err := backupVolume(ctx, env, log, t, st, after, "")
 	if err != nil {
 		return fmt.Errorf("restore of module %s stopped before any change: backing up its current data failed: %w", id, err)
 	}
@@ -633,7 +667,9 @@ func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarge
 		}
 		return errors.Join(err, startModule(context.WithoutCancel(ctx), env, t.dir, st))
 	}
-	if err := replaceVolume(ctx, env, t.dir, st, path, ids, want); err != nil {
+	if err := replaceVolume(ctx, env, t.dir, st, func(container string) error {
+		return unpackBackup(ctx, env, container, path, ids, want)
+	}); err != nil {
 		// %v, not %w: whatever the cause, the module now needs a restore
 		// (exit 1), even if the backup turned out damaged on this pass.
 		if mk != nil {
@@ -661,9 +697,9 @@ func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarge
 }
 
 // replaceVolume removes the data volume of module st, lets Compose create
-// it again (filled from the image like at install) and unpacks volume.tar
-// of the backup into it, straight from the decrypted stream.
-func replaceVolume(ctx context.Context, env Env, dir string, st *State, path string, ids []age.Identity, want string) error {
+// it again (filled from the image like at install) and has fill unpack
+// the data into the new container.
+func replaceVolume(ctx context.Context, env Env, dir string, st *State, fill func(container string) error) error {
 	if err := env.Docker.VolumeRemove(ctx, Volume(st.ID)); err != nil {
 		return err
 	}
@@ -671,12 +707,19 @@ func replaceVolume(ctx context.Context, env Env, dir string, st *State, path str
 	if err != nil {
 		return err
 	}
-	_, _, err = backup.ReadFile(path, ids, backup.Handler{Entry: func(n string, _ int64, r io.Reader) error {
+	return fill(c.Name)
+}
+
+// unpackBackup unpacks volume.tar of the backup at path into the data
+// volume of container, straight from the decrypted stream; want is its
+// SHA-256 from the first, checking pass.
+func unpackBackup(ctx context.Context, env Env, container, path string, ids []age.Identity, want string) error {
+	_, _, err := backup.ReadFile(path, ids, backup.Handler{Entry: func(n string, _ int64, r io.Reader) error {
 		if n != volumeEntry {
 			return errors.New("the backup changed while it was restored")
 		}
 		h := sha256.New()
-		if err := copyIntoVolume(ctx, env.Docker, c.Name, io.TeeReader(r, h)); err != nil {
+		if err := copyIntoVolume(ctx, env.Docker, container, io.TeeReader(r, h)); err != nil {
 			return err
 		}
 		if _, err := io.Copy(h, r); err != nil {

@@ -58,8 +58,14 @@ type updateMarker struct {
 	// Database is the module's database: "postgres", "sqlite" or "".
 	Database string `json:"database"`
 	// Backup is the backup made before the update, "" without database.
-	Backup    string    `json:"backup"`
-	StartedAt time.Time `json:"started_at"`
+	Backup string `json:"backup"`
+	// Snapshot is the kind of the local copy of the data from before the
+	// update (snapshot.go): snapshotVolume, snapshotDatabase or "". A mark
+	// of an older supervisor has none; its rollback awaits the restore.
+	Snapshot string `json:"snapshot"`
+	// SnapshotSHA256 is the checksum of snapshot/volume.tar.
+	SnapshotSHA256 string    `json:"snapshot_sha256,omitempty"`
+	StartedAt      time.Time `json:"started_at"`
 	// Phase is "" while the update runs (or was cut off) and
 	// phaseRestorePending once it is rolled back but awaits the restore.
 	Phase string `json:"phase,omitempty"`
@@ -266,6 +272,11 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 			return err
 		}
 	}
+	if kind == "postgres" {
+		if _, _, _, err := snapshotNames(id); err != nil {
+			return err
+		}
+	}
 	oldCompose, err := os.ReadFile(composePath(dir, id))
 	if err != nil {
 		return fmt.Errorf("module %s: %w", id, err)
@@ -296,27 +307,35 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		}
 		return sameVersion(digest)
 	}
-	newCompose, err := updatedCompose(oldCompose, nm, ref)
+	newCompose, stale, err := updatedCompose(oldCompose, nm, ref)
 	if err != nil {
 		return fmt.Errorf("module %s: %w", id, err)
+	}
+	if stale != nil {
+		log.Warn("hardening not refreshed: the module keeps the container settings of its compose.json", "module", id,
+			"code", codeHardeningNotRefreshed, "err", stale)
+		fmt.Fprintf(env.Stdout, "The container settings (hardening) of module %s are not refreshed by this update, it keeps those of version %s: %v\n", id, st.Version, stale)
 	}
 
 	mk := updateMarker{ID: id, From: st.Version, To: nm.Version, FromDigest: st.Digest, ToDigest: digest,
 		Database: kind, StartedAt: env.Now().UTC().Truncate(time.Second)}
 	log.Info("updating module", "module", id, "from", st.Version, "to", nm.Version, "digest", digest, "source", entry.source, "publisher", entry.publisherName())
 	start := time.Now()
+	removeOrphanSnapshot(ctx, env, log, dir, st)
 	if kind != "" {
-		if mk.Backup, err = backupBeforeUpdate(ctx, env, log, t, st, kind); err != nil {
-			return fmt.Errorf("module %s: the backup before the update failed; nothing was changed: %w", id, err)
+		if err := backupBeforeUpdate(ctx, env, log, t, st, kind, &mk); err != nil {
+			return err
 		}
 	}
 	if err := keepPrevious(dir, id); err == nil {
 		err = writeUpdateMarker(dir, mk)
 	}
 	if err != nil {
-		// A sqlite module the backup stopped runs again in its old version.
+		// The module the backup or snapshot stopped runs again in its old version.
+		cctx := context.WithoutCancel(ctx)
+		discardSnapshot(cctx, env, log, dir, id, mk.Snapshot != "", kind)
 		return errors.Join(fmt.Errorf("module %s: preparing the update failed; nothing was changed: %w", id, err),
-			restartIfLeftStopped(context.WithoutCancel(ctx), env, log, dir, id))
+			restartIfLeftStopped(cctx, env, log, dir, id))
 	}
 	// From here on the mark of the update stands for the stopped module.
 	if err := clearStopMark(dir, id); err != nil {
@@ -338,6 +357,11 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	next.Version, next.Image, next.Digest, next.UpdatedAt = nm.Version, ref, digest, env.Now().UTC().Truncate(time.Second)
 	if err := writeState(moduleDir(dir, id), next); err != nil {
 		return err
+	}
+	if mk.Snapshot != "" {
+		if _, err := dropSnapshot(context.WithoutCancel(ctx), env, dir, id, kind); err != nil {
+			log.Warn("the snapshot from before the update stays; the next update or backup run deletes it", "module", id, "err", err)
+		}
 	}
 	if err := os.Remove(updateMarkerPath(dir, id)); err != nil {
 		return fmt.Errorf("module %s is updated, but its update mark stays: %w", id, err)
@@ -433,15 +457,117 @@ func sameProvides(a, b manifest.Provides) bool {
 	return bytes.Equal(norm(a), norm(b))
 }
 
-// updatedCompose returns the Compose file raw of the installed version
+// codeHardeningNotRefreshed is the code in the log when an update keeps
+// the container settings of the installed version (updatedCompose).
+const codeHardeningNotRefreshed = "hardening_not_refreshed"
+
+// updatedCompose returns the Compose file of version nm with image, as
+// Compose writes it: an update also brings the hardening of this
+// supervisor to a module installed by an older one. Database files, relay
+// and sign-in come from raw, the file of the installed version
+// (composeInputs); so does the image of db, so an update never changes
+// PostgreSQL. If raw does not give them, stale says why, and the file is
+// derived from raw as before (derivedCompose).
+func updatedCompose(raw []byte, nm *manifest.Manifest, image string) (out []byte, stale, err error) {
+	if !pinned(image) {
+		return nil, nil, fmt.Errorf("image %q is not pinned to a digest", image)
+	}
+	if out, stale = refreshedCompose(raw, nm, image); stale == nil {
+		return out, nil, nil
+	}
+	out, err = derivedCompose(raw, nm, image)
+	return out, stale, err
+}
+
+// refreshedCompose is the file of Compose for nm with the inputs from raw.
+func refreshedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, error) {
+	db, ing, err := composeInputs(raw, nm.ID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := Compose(nm, image, db, ing)
+	if err != nil {
+		return nil, err
+	}
+	var old composeFile
+	if err := json.Unmarshal(raw, &old); err != nil {
+		return nil, err
+	}
+	was, ok := old.Services[dbService]
+	if !ok || was.Image == PostgresImage {
+		return out, nil
+	}
+	var f composeFile
+	if err := json.Unmarshal(out, &f); err != nil {
+		return nil, err
+	}
+	svc := f.Services[dbService]
+	svc.Image = was.Image
+	f.Services[dbService] = svc
+	if out, err = json.MarshalIndent(f, "", "  "); err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
+// composeInputs reads from the Compose file raw of module id what Compose
+// needs besides manifest and image: the files of the database, and the
+// relay (image, socket directory or port) with the sign-in (secret file,
+// URLs, revision).
+func composeInputs(raw []byte, id string) (DBFiles, *Ingress, error) {
+	var f composeFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return DBFiles{}, nil, fmt.Errorf("its compose.json cannot be read: %w", err)
+	}
+	svc, ok := f.Services[id]
+	if !ok {
+		return DBFiles{}, nil, errors.New("its compose.json has no service of the module")
+	}
+	var db DBFiles
+	if _, ok := f.Services[dbService]; ok {
+		db = DBFiles{AdminPassword: plainPath(f.Secrets[adminPasswordName].File), Password: plainPath(f.Secrets[passwordName].File),
+			InitScript: plainPath(f.Configs["initdb"].File)}
+		if db.AdminPassword == "" || db.Password == "" || db.InitScript == "" {
+			return DBFiles{}, nil, errors.New("its compose.json lacks a file of the database")
+		}
+	}
+	rel, ok := f.Services[relayService]
+	if !ok {
+		return db, nil, nil
+	}
+	ing := &Ingress{RelayImage: rel.Image}
+	if len(rel.Ports) > 0 {
+		p, err := strconv.Atoi(rel.Ports[0].Published)
+		if err != nil {
+			return DBFiles{}, nil, errors.New("its compose.json has a relay port that is no number")
+		}
+		ing.Port = p
+	} else {
+		i := slices.IndexFunc(rel.Volumes, func(v composeMount) bool { return v.Type == "bind" && v.Target == relayMount })
+		if i < 0 {
+			return DBFiles{}, nil, errors.New("its compose.json has a relay without its socket directory")
+		}
+		ing.Dir = plainPath(rel.Volumes[i].Source)
+	}
+	if s, ok := f.Secrets[oidcSecretName]; ok {
+		ing.SignIn = &SignInFiles{ModuleURL: svc.Environment["VOS_MODULE_URL"], Issuer: svc.Environment["VOS_OIDC_ISSUER"],
+			SecretFile: plainPath(s.File), Rev: svc.Labels["org.vereinos.sign-in"]}
+		if ing.SignIn.ModuleURL == "" || ing.SignIn.Issuer == "" || ing.SignIn.Rev == "" {
+			return DBFiles{}, nil, errors.New("its compose.json has an incomplete sign-in")
+		}
+	}
+	return db, ing, nil
+}
+
+// plainPath undoes composeLiteral.
+func plainPath(s string) string { return strings.ReplaceAll(s, "$$", "$") }
+
+// derivedCompose returns the Compose file raw of the installed version
 // with the image, limits and version of nm, the internet access of its
 // network (egress) and the port of the module its relay forwards to
-// (ingress.port). Everything else stays: the database, the relay itself
-// and sign-in of a module do not change with an update.
-func updatedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, error) {
-	if !pinned(image) {
-		return nil, fmt.Errorf("image %q is not pinned to a digest", image)
-	}
+// (ingress.port). Everything else stays as it was, the container
+// settings included.
+func derivedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, error) {
 	var f composeFile
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -489,25 +615,57 @@ func updatedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, er
 	return append(out, '\n'), nil
 }
 
-// backupBeforeUpdate writes the backup of module st (database kind) and
-// returns its path; nothing is rotated. A sqlite module stays stopped and
-// marked after it, so no change after the backup is lost.
-func backupBeforeUpdate(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State, kind string) (string, error) {
+// backupBeforeUpdate writes the backup of module st (database kind),
+// nothing rotated, and takes the snapshot of its data; it records both in
+// mk. The module stays stopped and marked after it, so no change after the
+// snapshot is lost. On an error nothing is changed, a snapshot taken is
+// gone and the module runs again.
+func backupBeforeUpdate(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State, kind string, mk *updateMarker) error {
+	id := st.ID
+	// A module stopped by this run or by an earlier one cut off runs again.
+	failed := func(what string, err error) error {
+		return errors.Join(fmt.Errorf("module %s: the %s before the update failed; nothing was changed: %w", id, what, err),
+			restartIfLeftStopped(context.WithoutCancel(ctx), env, log, t.dir, id))
+	}
 	if err := removeStaleDumps(t.dir); err != nil {
-		return "", err
+		return failed("backup", err)
 	}
-	var res backup.Result
-	var err error
 	if kind == "sqlite" {
-		res, err = backupVolume(ctx, env, log, t, st, false)
-	} else {
-		res, err = dumpDatabase(ctx, env, log, t, st)
+		res, sum, err := backupVolume(ctx, env, log, t, st, keepStopped, snapshotFile(t.dir, id))
+		if res.Path == "" {
+			return failed("backup", err)
+		}
+		fmt.Fprintf(env.Stdout, "Backup before the update: %s\n", res.Path)
+		mk.Backup = res.Path
+		if err != nil {
+			discardSnapshot(context.WithoutCancel(ctx), env, log, t.dir, id, true, kind)
+			return failed("snapshot", err)
+		}
+		mk.Snapshot, mk.SnapshotSHA256 = snapshotVolume, sum
+		return nil
 	}
+	res, err := dumpDatabase(ctx, env, log, t, st)
 	if err != nil {
-		return "", err
+		return failed("backup", err)
 	}
 	fmt.Fprintf(env.Stdout, "Backup before the update: %s\n", res.Path)
-	return res.Path, nil
+	mk.Backup = res.Path
+	if err := takeDatabaseSnapshot(ctx, env, log, t.dir, st); err != nil {
+		return failed("snapshot", err)
+	}
+	mk.Snapshot = snapshotDatabase
+	return nil
+}
+
+// discardSnapshot deletes the snapshot of an update that did not begin;
+// a failure goes to the log, removeOrphanSnapshot tries again.
+func discardSnapshot(ctx context.Context, env Env, log *slog.Logger, dir, id string, taken bool, kind string) {
+	if !taken {
+		return
+	}
+	if _, err := dropSnapshot(ctx, env, dir, id, kind); err != nil {
+		log.Warn("the snapshot of the update that did not begin stays; the next update or backup run deletes it", "module", id, "err", err)
+	}
 }
 
 // keepPrevious copies the files of the installed version into previous/.
@@ -633,10 +791,14 @@ func checkSettled(ctx context.Context, env Env, project, file, id string) error 
 
 // rollbackUpdate stops the module of the unfinished update mk and puts the
 // files of the old version back. Without a database the old version
-// starts again (its image is still there, pinned by digest). With one the
-// module stays off: the new version may have migrated the data, so it
-// needs the backup first, which only the administration can decrypt. The
-// mark goes once the files are back, with a database it turns into
+// starts again (its image is still there, pinned by digest). With one it
+// puts the snapshot from before the update back and starts the old
+// version on it (rollbackWithData); if that fails while the snapshot may
+// be intact, snapshot and mark stay for update --rollback. Without a
+// usable snapshot (missing or damaged) the module
+// stays off: the new version may have migrated the data, so it needs the
+// backup first, which only the administration can decrypt. The mark goes
+// once the module runs again, otherwise it turns into
 // phaseRestorePending, which backup restore clears; on an error it stays
 // for the next update --rollback. Run again while the restore is pending,
 // it starts the database (postgres) and repeats the restore command.
@@ -686,14 +848,58 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 		fmt.Fprintf(env.Stdout, "Module %s rolled back to %s; it is running.\n", id, mk.From)
 		return nil
 	}
+	if mk.Snapshot != "" {
+		err := restoreSnapshot(ctx, env, dir, st, mk)
+		if err == nil {
+			return rollbackWithData(ctx, env, log, dir, st, mk, retry)
+		}
+		if !snapshotUnusable(err) {
+			// Docker or db failed, the snapshot may well be intact: it
+			// stays, and so does the mark without restore_pending.
+			log.Warn("restoring the snapshot from before the update failed; it stays for the next rollback", "module", id, "snapshot", mk.Snapshot, "err", err)
+			return fmt.Errorf("roll back module %s: the files of version %s are back, but putting back its data from the snapshot failed; the snapshot stays and the module stays stopped; %s: %w", id, mk.From, retry, err)
+		}
+		log.Warn("the snapshot from before the update could not be restored; the module needs the backup from before the update", "module", id, "snapshot", mk.Snapshot, "err", err)
+		fmt.Fprintf(env.Stdout, "Module %s: the snapshot of its data from before the update could not be restored (%v).\n", id, err)
+		if _, err := dropSnapshot(ctx, env, dir, id, mk.Database); err != nil {
+			log.Warn("the snapshot from before the update stays; the next backup run after the restore deletes it", "module", id, "err", err)
+		}
+	}
 	pending := *mk
-	pending.Phase = phaseRestorePending
+	// The snapshot is gone or of no use any more.
+	pending.Phase, pending.Snapshot, pending.SnapshotSHA256 = phaseRestorePending, "", ""
 	if err := writeUpdateMarker(dir, pending); err != nil {
 		return fmt.Errorf("module %s is back at version %s, but its update mark could not record that the restore is pending; %s: %w", id, mk.From, retry, err)
 	}
 	startDBForRestore(ctx, env, log, dir, &pending)
 	log.Warn("update rolled back; the module stays stopped until its backup is restored", "module", id, "version", mk.From, "backup", filepath.Base(mk.Backup))
 	writeRestoreHint(env.Stdout, &pending)
+	return nil
+}
+
+// rollbackWithData finishes the rollback of mk once the data of the
+// module st is back from the snapshot: the old version starts, then the
+// mark goes, then the snapshot. In this order a run cut off anywhere
+// still has the mark with the snapshot, or the module is back and only
+// an orphaned snapshot is left (removeOrphanSnapshot).
+func rollbackWithData(ctx context.Context, env Env, log *slog.Logger, dir string, st *State, mk *updateMarker, retry string) error {
+	id := mk.ID
+	if err := startModule(ctx, env, dir, st); err != nil {
+		return fmt.Errorf("roll back module %s: the files and data of version %s are back, but it did not start; %s: %w", id, mk.From, retry, err)
+	}
+	if err := os.Remove(updateMarkerPath(dir, id)); err != nil {
+		return fmt.Errorf("module %s is rolled back to %s with its data, but its update mark stays: %w", id, mk.From, err)
+	}
+	if _, err := dropSnapshot(ctx, env, dir, id, mk.Database); err != nil {
+		log.Warn("the snapshot from before the update stays; the next update or backup run deletes it", "module", id, "err", err)
+	}
+	// The new version may have run since the update began, also long
+	// after a run cut off, and done erasures the snapshot undoes.
+	started := mk.StartedAt.UTC().Format(time.RFC3339)
+	log.Info("update rolled back with the data from before it", "module", id, "version", mk.From, "snapshot", mk.Snapshot)
+	log.Warn("erasures done in the module since the update began are undone; do them again", "module", id, "since", started)
+	fmt.Fprintf(env.Stdout, "Module %s rolled back to %s with its data from before the update; it is running. The changes made by version %s are lost.\n", id, mk.From, mk.To)
+	fmt.Fprintf(env.Stdout, "Everything changed or deleted in the module after %s is missing. Delete again what was deleted since then (docs/backup.md).\n", started)
 	return nil
 }
 

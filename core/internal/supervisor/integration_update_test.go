@@ -15,9 +15,9 @@ import (
 
 // TestIntegrationUpdate updates a busybox module with database "sqlite"
 // with the real docker CLI from one locally built version to the next,
-// then to a third one that does not start: that one is rolled back, the
-// module stays stopped, and restoring the backup made before the update
-// brings back the data of the second version. It needs a reachable Docker
+// then to a third one that writes into /data and does not start: that one
+// is rolled back with the snapshot, and the second version runs with its
+// data again; the backup made before the update brings back the same. It needs a reachable Docker
 // daemon and is skipped with -short. It touches only the containers,
 // networks, volumes and images of its own random module ID.
 func TestIntegrationUpdate(t *testing.T) {
@@ -159,38 +159,38 @@ func TestIntegrationUpdate(t *testing.T) {
 	// One second later, so the backup gets its own name.
 	time.Sleep(1100 * time.Millisecond)
 	code, stdout, _ = update(versions[2])
-	if code != 1 || !strings.Contains(stdout, "but stopped") {
-		t.Fatal("the update to the third version was not rolled back")
+	if code != 1 || !strings.Contains(stdout, "rolled back to 2026.1.1 with its data from before the update; it is running") {
+		t.Fatal("the update to the third version was not rolled back with its data")
 	}
-	if cid := running(); cid != "" {
-		t.Fatalf("module runs after the rollback with data: %s", cid)
+	if !strings.Contains(stdout, "Delete again what was deleted since then") {
+		t.Fatal("no request to erase again")
+	}
+	// Version 3 wrote "3" before it exited; the snapshot brought back
+	// what version 2 left.
+	if got := sh("cat /data/kept /data/version"); got != "second\n2" {
+		t.Fatalf("data after the rollback: %q", got)
 	}
 	if st := state(); st.Version != versions[1] || st.Digest != second.Digest {
 		t.Fatalf("state after the rollback: %+v", st)
 	}
-	if mk, err := readUpdateMarker(dir, id); err != nil || mk == nil || !mk.restorePending() {
-		t.Fatalf("update mark after the rollback: %+v, %v", mk, err)
+	for _, p := range []string{updateMarkerPath(dir, id), snapshotDir(dir, id)} {
+		if _, err := os.Lstat(p); err == nil {
+			t.Fatalf("%s stays after the rollback", p)
+		}
 	}
-	if code, _, _ := run("start", id); code != 2 {
-		t.Fatal("start before the restore was not refused")
-	}
+	// The backup from before the update is still there and fits.
 	var archive string
 	for _, line := range strings.Split(stdout, "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "vos-supervisor backup restore "); ok {
-			archive, _, _ = strings.Cut(rest, " ")
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Backup before the update: "); ok {
+			archive = rest
 		}
 	}
 	if archive == "" {
 		t.Fatalf("no backup named:\n%s", stdout)
 	}
+	sh("echo third > /data/kept")
 	if code, _, _ := run("backup", "restore", archive, "--identity", idFile, "--yes", "--out-dir", out, "--recipients", recipients); code != 0 {
 		t.Fatal("restore of the backup before the update failed")
-	}
-	if _, err := os.Lstat(updateMarkerPath(dir, id)); err == nil {
-		t.Fatal("update mark stays after the restore")
-	}
-	if code, _, _ := run("start", id); code != 0 {
-		t.Fatal("start after the restore failed")
 	}
 	if got := sh("cat /data/kept /data/version"); got != "second\n2" {
 		t.Fatalf("data after the restore: %q", got)

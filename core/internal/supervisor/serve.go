@@ -163,6 +163,7 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 		defer close(restored)
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
+		removeOrphanVolumeSnapshots(dir, log)
 		// First the modules, so that restoreRelays sees them running.
 		restartLeftStopped(rctx, env, dir, log)
 		restoreRelays(rctx, env, dir, log)

@@ -160,15 +160,21 @@ func TestTransportJobStepFails(t *testing.T) {
 		imkerei func(t *testing.T) []byte
 		// restorePending: imkerei has a database and waits for its restore.
 		restorePending bool
+		// loseSnapshot leaves the rollback no snapshot to put back.
+		loseSnapshot bool
 	}{
-		{"without database", noDatabase, false},
-		{"sqlite", imkerei, true},
+		{"without database", noDatabase, false, false},
+		{"sqlite, back with its data", imkerei, false, false},
+		{"sqlite without snapshot", imkerei, true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newTransportEnv(t, tc.imkerei(t))
 			kasseBefore, _ := os.ReadFile(composePath(e.dir, "kasse"))
 			e.d.imageStates = map[string]string{imkereiRepo + "@" + otherDigest: "restarting"}
+			if tc.loseSnapshot {
+				loseSnapshot(e.d, e.dir)
+			}
 			j := e.run(t, bothUpdates)
 			if j.State != JobFailed || j.Code != CodeFailed {
 				t.Fatalf("job %+v", j)
