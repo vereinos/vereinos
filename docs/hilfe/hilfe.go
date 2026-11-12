@@ -7,7 +7,7 @@
 // language falls back to English, then German, page by page.
 //
 // The pages are rendered once with goldmark: heading attributes
-// ({#id}) on, raw HTML off (no html.WithUnsafe), no extensions. Every
+// ({#id}; every attribute but id is dropped) on, raw HTML off (no html.WithUnsafe), no extensions. Every
 // "##" heading carries a fixed ID that is the same in all languages, so
 // the UI links to a section independent of the language.
 package hilfe
@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path"
 	"regexp"
@@ -137,15 +138,13 @@ func (l library) list(lang string) []Summary {
 	if !slices.Contains(Languages, lang) {
 		return nil
 	}
-	var ids []string
+	seen := map[string]bool{}
 	for _, c := range chain(lang) {
 		for id := range l[c] {
-			if !slices.Contains(ids, id) {
-				ids = append(ids, id)
-			}
+			seen[id] = true
 		}
 	}
-	slices.Sort(ids)
+	ids := slices.Sorted(maps.Keys(seen))
 	out := make([]Summary, 0, len(ids))
 	for _, id := range ids {
 		p, _ := l.get(lang, id)
@@ -214,6 +213,12 @@ func render(src []byte) rendered {
 		}
 		n = next
 	}
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if h, ok := n.(*ast.Heading); ok && entering {
+			keepOnlyID(h)
+		}
+		return ast.WalkContinue, nil
+	})
 	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, doc); err != nil {
 		// Rendering into a bytes.Buffer does not fail.
@@ -221,6 +226,17 @@ func render(src []byte) rendered {
 	}
 	r.html = buf.String()
 	return r
+}
+
+// keepOnlyID drops every heading attribute but id. Translations are
+// foreign content: class, hidden or contenteditable could cover or hide
+// parts of the help page. The test of the translations rejects them too.
+func keepOnlyID(h *ast.Heading) {
+	id, ok := h.AttributeString("id")
+	h.RemoveAttributes()
+	if ok {
+		h.SetAttributeString("id", id)
+	}
 }
 
 // plainText is the text of n without markup.

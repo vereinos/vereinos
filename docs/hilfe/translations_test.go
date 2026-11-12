@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 // checkTranslations checks every folder of fsys against the template en/:
@@ -74,6 +75,17 @@ func checkTranslation(fsys fs.FS, f string) []string {
 			bad = append(bad, fmt.Sprintf("%s: raw HTML", f))
 		case *ast.Image:
 			bad = append(bad, fmt.Sprintf("%s: image %q", f, n.Destination))
+		}
+		return ast.WalkContinue, nil
+	})
+	// render drops these; parse again to see them.
+	_ = ast.Walk(md.Parser().Parse(text.NewReader(src)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if h, ok := n.(*ast.Heading); ok && entering {
+			for _, a := range h.Attributes() {
+				if string(a.Name) != "id" {
+					bad = append(bad, fmt.Sprintf("%s: heading attribute %q", f, a.Name))
+				}
+			}
 		}
 		return ast.WalkContinue, nil
 	})
@@ -149,6 +161,14 @@ func TestCheckTranslations(t *testing.T) {
 			[]string{`fr/domain.md: link target "https://evil.example/" not in en/domain.md`}},
 		{"autolink", "fr/domain.md", good + "\n<https://evil.example/>\n",
 			[]string{`fr/domain.md: link target "https://evil.example/" not in en/domain.md`}},
+		{"heading class", "fr/domain.md", strings.Replace(good, "{#dns}", "{#dns .fixed .inset-0}", 1),
+			[]string{`fr/domain.md: heading attribute "class"`}},
+		{"heading style", "fr/domain.md", strings.Replace(good, "{#dns}", `{#dns style="position:fixed"}`, 1),
+			[]string{`fr/domain.md: heading attribute "style"`}},
+		{"heading hidden", "fr/domain.md", strings.Replace(good, "{#warten}", "{#warten hidden=true}", 1),
+			[]string{`fr/domain.md: heading attribute "hidden"`}},
+		{"heading contenteditable", "fr/domain.md", good + "\n### Plus {contenteditable=true}\n",
+			[]string{`fr/domain.md: heading attribute "contenteditable"`}},
 		{"unknown folder", "xx/domain.md", good, []string{"xx/: unknown language folder"}},
 		{"region folder", "fr-FR/domain.md", good, []string{"fr-FR/: unknown language folder"}},
 		{"no template", "fr/gibtsnicht.md", good, []string{"fr/gibtsnicht.md: no en/gibtsnicht.md"}},
@@ -241,12 +261,18 @@ func TestFallbackWithTranslation(t *testing.T) {
 	}
 }
 
-// A language without domain.md gets the embedded English page (today fr).
+// A language without domain.md gets the embedded English page.
 func TestEmbeddedFallsBackToEnglish(t *testing.T) {
-	lang := "fr"
-	for i := 0; embedded()[lang]["domain"].ID != ""; i++ {
-		lang = Languages[i] // fr was translated: take the first language without the page
+	// The first language without a translation of domain.md, so the test
+	// keeps working as translations arrive.
+	i := slices.IndexFunc(Languages, func(l string) bool {
+		_, ok := embedded()[l]["domain"]
+		return !ok
+	})
+	if i < 0 {
+		return // translated everywhere; TestFallback covers the fallback
 	}
+	lang := Languages[i]
 	w := get(t, Handler(), http.MethodGet, Prefix+"/domain?lang="+lang)
 	var p Page
 	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || w.Code != http.StatusOK || p.Lang != "en" || p.Title != "Domain and certificates" {

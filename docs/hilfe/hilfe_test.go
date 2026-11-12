@@ -157,6 +157,26 @@ func TestRenderIsSafe(t *testing.T) {
 	}
 }
 
+// Headings keep only their id, at every level and also inside a list.
+func TestRenderDropsHeadingAttributes(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"class", "## A {#a .fixed .inset-0}\n", `<h2 id="a">A</h2>`},
+		{"style", "## A {#a style=\"position:fixed;top:0\"}\n", `<h2 id="a">A</h2>`},
+		{"hidden", "## A {#a hidden=true}\n", `<h2 id="a">A</h2>`},
+		{"contenteditable", "### A {contenteditable=true #a}\n", `<h3 id="a">A</h3>`},
+		{"without id", "### A {.x hidden=true}\n", `<h3>A</h3>`},
+		{"setext", "A {#a .x}\n---\n", `<h2 id="a">A</h2>`},
+		{"in a list", "- ## A {#a .x}\n", `<h2 id="a">A</h2>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := render([]byte("# T\n\n" + tc.src))
+			if !strings.Contains(r.html, tc.want) {
+				t.Errorf("got %s, want %s", r.html, tc.want)
+			}
+		})
+	}
+}
+
 var internalLink = regexp.MustCompile(`^/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?$`)
 var sectionLink = regexp.MustCompile(`^#([a-z0-9-]+)$`)
 
