@@ -2180,13 +2180,13 @@
     "file": {
       "title": "Datei wählen",
       "intro": "Übernimm deine Mitgliederliste aus Excel, LibreOffice, OpenJVerein oder einem Export von VereinOS. Die erste Zeile der Datei muss die Spaltenüberschriften enthalten.",
-      "label": "CSV- oder Excel-Datei (XLSX)",
-      "hint": "Höchstens 2 MiB, 5000 Zeilen und 50 Spalten. Aus einer XLSX-Datei wird das erste Tabellenblatt gelesen. Die Datei bleibt in deinem Browser; der Kern prüft sie nur und speichert sie nicht.",
+      "label": "CSV-Datei, Excel-Arbeitsmappe (XLSX) oder LibreOffice-Tabelle (ODS)",
+      "hint": "Höchstens 2 MiB, 5000 Zeilen und 50 Spalten. ODS und XLSX: Hat die Datei mehrere Tabellenblätter, wählst du das Blatt im nächsten Schritt. Die Datei bleibt in deinem Browser; der Kern prüft sie nur und speichert sie nicht.",
       "chosen": "Gewählt: {{name}}",
       "erased": "Hast du jemanden auf Antrag gelöscht, nimm ihn vorher aus der Datei. Sonst legt der Import ihn wieder an, etwa aus einer alten Liste.",
-      "again": "Wähle die Datei noch einmal. Trennzeichen und Zuordnung sind gespeichert, die Datei nicht.",
-      "required": "Wähle eine CSV- oder XLSX-Datei.",
-      "type": "Nur CSV- und XLSX-Dateien (.csv, .xlsx) lassen sich importieren. Speichere andere Formate wie .xls oder .ods vorher als Excel-Arbeitsmappe (.xlsx).",
+      "again": "Wähle die Datei noch einmal. Trennzeichen, Tabellenblatt und Zuordnung sind gespeichert, die Datei nicht.",
+      "required": "Wähle eine CSV-, XLSX- oder ODS-Datei.",
+      "type": "Nur CSV-, XLSX- und ODS-Dateien (.csv, .xlsx, .ods) lassen sich importieren. Speichere andere Formate wie .xls vorher als Excel-Arbeitsmappe (.xlsx) oder LibreOffice-Tabelle (.ods).",
       "empty": "Die Datei ist leer.",
       "size": "Die Datei ist größer als 2 MiB. Teile sie auf mehrere Dateien auf."
     },
@@ -2196,6 +2196,12 @@
       "semicolon": "Semikolon (;)",
       "comma": "Komma (,)",
       "tab": "Tabulator"
+    },
+    "sheet": {
+      "label": "Tabellenblatt",
+      "unnamed": "Blatt {{number}}",
+      "hint": "Die Datei hat mehrere Tabellenblätter. Wählst du ein anderes, schlägt VereinOS die Zuordnung für dessen Spalten neu vor.",
+      "readFailed": "Hat die Datei mehrere Tabellenblätter, liegt der Fehler vielleicht nur im gelesenen Blatt. Dann schiebe das gewünschte Blatt im Tabellenprogramm nach vorn oder importiere es mit „vos import members --file … --sheet N“."
     },
     "mapping": {
       "title": "Spalten zuordnen",
@@ -2301,8 +2307,11 @@
       "too_many_columns": "Die Datei hat mehr als 50 Spalten. Lösche Spalten, die du nicht brauchst.",
       "invalid_csv": "Die Datei lässt sich nicht als CSV lesen. Prüfe Anführungszeichen und Trennzeichen.",
       "invalid_csvLine": "Die Datei lässt sich ab Zeile {{line}} nicht als CSV lesen. Prüfe Anführungszeichen und Trennzeichen.",
-      "invalid_xlsx": "Die Datei lässt sich nicht als XLSX lesen. Ist sie beschädigt, mit Passwort geschützt oder eine alte .xls-Datei? Speichere sie neu als .xlsx oder CSV.",
+      "invalid_xlsx": "Die Datei lässt sich nicht als XLSX lesen. Ist sie beschädigt, mit Passwort geschützt oder eine alte .xls-Datei? Speichere sie neu als .xlsx, .ods oder CSV.",
       "xlsx_too_large": "Die XLSX-Datei enthält mehr Daten, als der Import liest. Lösche andere Tabellenblätter oder speichere die Liste als CSV.",
+      "invalid_ods": "Die Datei lässt sich nicht als ODS lesen. Ist sie beschädigt oder mit Passwort geschützt? Speichere sie neu als .ods, .xlsx oder CSV.",
+      "ods_too_large": "Die ODS-Datei enthält mehr Daten, als der Import liest. Lösche andere Tabellenblätter oder Inhalte, die du nicht brauchst, oder speichere die Liste als CSV.",
+      "invalid_sheet": "Dieses Tabellenblatt gibt es in der Datei nicht. Wähle die Datei noch einmal.",
       "empty_file": "Die Datei ist leer.",
       "header_too_long": "Eine Spaltenüberschrift ist länger als 100 Zeichen.",
       "duplicate_header": "Zwei Spalten haben dieselbe Überschrift. Benenne eine davon um.",

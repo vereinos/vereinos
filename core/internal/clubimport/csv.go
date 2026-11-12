@@ -10,10 +10,18 @@ import (
 	"unicode/utf8"
 )
 
-// Table is a read CSV file: the header and the data rows, without empty
+// Table is a read file: the header and the data rows, without empty
 // rows.
 type Table struct {
-	Sep    rune
+	// Format is FormatCSV, FormatXLSX or FormatODS.
+	Format string
+	// Sep is the separator of a CSV file, 0 for XLSX and ODS.
+	Sep rune
+	// Sheets are the names of the sheets of an XLSX or ODS file as
+	// sheetName gives them (empty for CSV); Sheet is the index of the one
+	// read.
+	Sheets []string
+	Sheet  int
 	Header []string
 	Rows   []Row
 }
@@ -78,7 +86,7 @@ func ReadCSV(data []byte, sep rune) (*Table, error) {
 	r := csv.NewReader(bytes.NewReader(data))
 	r.Comma = sep
 	r.FieldsPerRecord = -1
-	t := &Table{Sep: sep}
+	t := &Table{Format: FormatCSV, Sep: sep, Sheets: []string{}}
 	for {
 		rec, err := r.Read()
 		if errors.Is(err, io.EOF) {

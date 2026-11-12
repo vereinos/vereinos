@@ -374,7 +374,7 @@ func TestAuditAndLogsHoldNoPersonalData(t *testing.T) {
 	if len(recs) != 1 {
 		t.Fatalf("%d entries", len(recs))
 	}
-	want := map[string]string{"count_created": "2", "count_updated": "0", "count_skipped": "1", "columns": "given_name,family_name,joined_on,left_on", "rows": "3"}
+	want := map[string]string{"count_created": "2", "count_updated": "0", "count_skipped": "1", "columns": "given_name,family_name,joined_on,left_on", "rows": "3", "format": "csv", "sheet": "0"}
 	if r := recs[0]; r.Actor != (audit.Actor{Type: audit.ActorUser, ID: admin}) || r.Target.Type != "" || fmt.Sprint(r.Details) != fmt.Sprint(want) {
 		t.Fatalf("entry = %+v", r)
 	}
@@ -435,15 +435,16 @@ func TestWizard(t *testing.T) {
 	if rec := e.json(admin, "GET", path, ""); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "null" {
 		t.Fatalf("without state: %d %s", rec.Code, rec.Body)
 	}
-	state := `{"step":1,"sep":"\t","mapping":{"given_name":"Vorname","joined_on":"Mitglied seit"}}`
+	state := `{"step":1,"sep":"\t","sheet":2,"mapping":{"given_name":"Vorname","joined_on":"Mitglied seit"}}`
 	rec := e.json(admin, "PUT", path, state)
-	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"step":1,"sep":"\t","mapping":{"given_name":"Vorname","joined_on":"Mitglied seit"}}` {
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != state {
 		t.Fatalf("save: %d %s", rec.Code, rec.Body)
 	}
-	if rec := e.json(admin, "GET", path, ""); strings.TrimSpace(rec.Body.String()) != `{"step":1,"sep":"\t","mapping":{"given_name":"Vorname","joined_on":"Mitglied seit"}}` {
+	if rec := e.json(admin, "GET", path, ""); strings.TrimSpace(rec.Body.String()) != state {
 		t.Fatalf("read: %s", rec.Body)
 	}
-	if rec := e.json(admin, "PUT", path, `{"step":0,"sep":"","mapping":null}`); strings.TrimSpace(rec.Body.String()) != `{"step":0,"sep":"","mapping":{}}` {
+	// A state saved before the sheet existed reads as the first sheet.
+	if rec := e.json(admin, "PUT", path, `{"step":0,"sep":"","mapping":null}`); strings.TrimSpace(rec.Body.String()) != `{"step":0,"sep":"","sheet":0,"mapping":{}}` {
 		t.Fatalf("empty mapping: %s", rec.Body)
 	}
 	for _, tt := range []struct {
@@ -452,6 +453,9 @@ func TestWizard(t *testing.T) {
 		want   string
 	}{
 		{`{"step":3,"sep":"|","mapping":{}}`, 400, `{"error":"invalid","fields":{"sep":"unknown","step":"unknown"}}`},
+		{`{"step":0,"sep":"","sheet":64,"mapping":{}}`, 400, `{"error":"invalid","fields":{"sheet":"unknown"}}`},
+		{`{"step":0,"sep":"","sheet":-1,"mapping":{}}`, 400, `{"error":"invalid","fields":{"sheet":"unknown"}}`},
+		{`{"step":0,"sep":"","sheet":"Aktive","mapping":{}}`, 400, `{"error":"invalid_body"}`},
 		{`{"step":0,"sep":"","mapping":{"email":"E-Mail"}}`, 400, `{"error":"invalid","fields":{"mapping.mapping":"unknown"}}`},
 		{`{"step":0,"sep":"","mapping":{"given_name":"A","family_name":"A"}}`, 400, `{"error":"invalid","fields":{"mapping.family_name":"repeated","mapping.given_name":"repeated"}}`},
 		{`{"step":0,"sep":"","mapping":{"given_name":"` + strings.Repeat("a", MaxHeader+1) + `"}}`, 400, `{"error":"invalid","fields":{"mapping.given_name":"invalid"}}`},
@@ -494,7 +498,7 @@ func TestWizard(t *testing.T) {
 	// Old and unreadable states are gone; the access report reads without
 	// deleting.
 	e.json(admin, "PUT", path, state)
-	if x, err := ExportOf(context.Background(), e.st, admin); err != nil || x == nil || string(x.State) != `{"step":1,"sep":"\t","mapping":{"given_name":"Vorname","joined_on":"Mitglied seit"}}` {
+	if x, err := ExportOf(context.Background(), e.st, admin); err != nil || x == nil || string(x.State) != state {
 		t.Fatalf("export: %+v %v", x, err)
 	}
 	e.now = e.now.Add(WizardTTL + time.Hour)

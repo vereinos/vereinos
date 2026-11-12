@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -19,16 +20,23 @@ import (
 const importPath = "/api/v1/club-import/members"
 
 // importFields are the target fields of the member import in the order of
-// the core (clubimport.Fields); maxImportFile is clubimport.MaxFileSize.
+// the core (clubimport.Fields); maxImportFile is clubimport.MaxFileSize,
+// maxImportSheets clubimport.MaxSheets.
 var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status", "id"}
 
-const maxImportFile = 2 << 20
+const (
+	maxImportFile   = 2 << 20
+	maxImportSheets = 64
+)
 
 // importPreview is what vos reads of a preview. The cells of faulty rows,
-// the sample rows and the old and new values of changes are not decoded:
-// vos never shows cell contents, so they cannot end up in the terminal's
-// history.
+// the sample rows, the old and new values of changes and the names of the
+// sheets are not decoded: vos never shows cell contents or sheet names, so
+// they cannot end up in the terminal's history. Of the sheets it counts
+// the entries only.
 type importPreview struct {
+	Sheets    []json.RawMessage `json:"sheets"`
+	Sheet     int               `json:"sheet"`
 	Mapping   map[string]string `json:"mapping"`
 	Missing   []string          `json:"missing"`
 	Rows      int               `json:"rows"`
@@ -65,8 +73,9 @@ func (m *mapFlags) Set(v string) error { *m = append(*m, v); return nil }
 // confirmation the core asks for.
 func (c *cli) importMembers(args []string) error {
 	set, flagURL := flags("import")
-	file := set.String("file", "", "CSV or XLSX file")
+	file := set.String("file", "", "CSV, XLSX or ODS file")
 	sep := set.String("sep", "", "CSV only: , ; or tab")
+	sheet := set.Int("sheet", 1, "XLSX and ODS only: the number of the sheet, from 1")
 	var mapArgs mapFlags
 	set.Var(&mapArgs, "map", "field=Column, repeatable")
 	dryRun := set.Bool("dry-run", false, "stop after the preview")
@@ -83,6 +92,8 @@ func (c *cli) importMembers(args []string) error {
 		return usagef("import: --file is required")
 	case given["sep"] && exportSeps[*sep] == "":
 		return usagef(`import: unknown separator %q: want ",", ";" or tab`, *sep)
+	case given["sheet"] && (*sheet < 1 || *sheet > maxImportSheets):
+		return usagef("import: --sheet %d: want a number from 1 to %d", *sheet, maxImportSheets)
 	}
 	overrides := map[string]string{}
 	for _, m := range mapArgs {
@@ -104,6 +115,10 @@ func (c *cli) importMembers(args []string) error {
 	if err != nil {
 		return err
 	}
+	// The core reads a zip archive as XLSX or ODS, anything else as CSV.
+	if given["sheet"] && !bytes.HasPrefix(data, []byte("PK\x03\x04")) {
+		return usagef("import: --sheet is for XLSX and ODS files only; %s is read as CSV", *file)
+	}
 	cl, err := c.signedIn(*flagURL)
 	if err != nil {
 		return err
@@ -113,6 +128,9 @@ func (c *cli) importMembers(args []string) error {
 		var fields [][2]string
 		if given["sep"] {
 			fields = append(fields, [2]string{"sep", exportSeps[*sep]})
+		}
+		if given["sheet"] {
+			fields = append(fields, [2]string{"sheet", strconv.Itoa(*sheet - 1)})
 		}
 		if mapping != nil {
 			b, err := json.Marshal(mapping)
@@ -159,8 +177,7 @@ func (c *cli) importMembers(args []string) error {
 			return err
 		}
 	}
-	// The core reads a file as XLSX by the same start.
-	c.printPreview(p, bytes.HasPrefix(data, []byte("PK\x03\x04")))
+	c.printPreview(p)
 
 	problems := len(p.Missing) > 0 || p.Invalid > 0
 	switch {
@@ -217,12 +234,13 @@ func readImportFile(path string) ([]byte, error) {
 	return data, nil
 }
 
-// printPreview writes the preview to stderr: the mapping, the required
-// fields without a column, the summary and the errors without contents.
-func (c *cli) printPreview(p *importPreview, xlsx bool) {
+// printPreview writes the preview to stderr: the sheet read by number,
+// the mapping, the required fields without a column, the summary and the
+// errors without contents.
+func (c *cli) printPreview(p *importPreview) {
 	w := c.stderr
-	if xlsx {
-		fmt.Fprintln(w, "XLSX: only the first sheet is read.")
+	if len(p.Sheets) > 1 {
+		fmt.Fprintf(w, "Sheet %d of %d read; --sheet chooses another.\n", p.Sheet+1, len(p.Sheets))
 	}
 	fmt.Fprintln(w, "Columns:")
 	for _, f := range importFields {
@@ -300,8 +318,11 @@ func printable(s string) string {
 
 // importFileErrors are the messages for a file the core refuses.
 var importFileErrors = map[string]string{
-	"invalid_xlsx":       "the file cannot be read as XLSX; is it damaged, protected with a password or an old .xls file? Save it again as .xlsx or CSV",
+	"invalid_xlsx":       "the file cannot be read as XLSX; is it damaged, protected with a password or an old .xls file? Save it again as .xlsx, .ods or CSV",
 	"xlsx_too_large":     "the XLSX file holds more data than the import reads; delete other sheets or save the list as CSV",
+	"invalid_ods":        "the file cannot be read as ODS; is it damaged or protected with a password? Save it again as .ods, .xlsx or CSV",
+	"ods_too_large":      "the ODS file holds more data than the import reads; delete repeated or other content or save the list as CSV",
+	"invalid_sheet":      "the file has no such sheet (--sheet counts from 1)",
 	"empty_file":         "the file is empty",
 	"too_many_rows":      "the file has more than 5000 rows; split it into several files",
 	"too_many_columns":   "the file has more than 50 columns; delete columns you do not need",

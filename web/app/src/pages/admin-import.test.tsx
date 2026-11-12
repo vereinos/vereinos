@@ -26,6 +26,7 @@ function importEntry(c: ImportChoice) {
 
 interface Sent {
   sep: string | null;
+  sheet: string | null;
   mapping: unknown;
   digest: string | null;
   file: string;
@@ -37,6 +38,7 @@ async function sent(init?: RequestInit): Promise<Sent> {
   const file = form.get('file') as File;
   return {
     sep: form.get('sep') as string | null,
+    sheet: form.get('sheet') as string | null,
     mapping: typeof mapping === 'string' ? JSON.parse(mapping) : null,
     digest: form.get('digest') as string | null,
     file: file.name,
@@ -72,6 +74,9 @@ function importApi(stored: ImportChoice | null = null, errors: unknown[] = []) {
         return jsonResponse({ error: 'invalid', fields: { given_name: 'unknown' } }, 400);
       }
       return jsonResponse({
+        format: 'csv',
+        sheets: [],
+        sheet: 0,
         sep: ';',
         header: HEADER,
         mapping,
@@ -170,7 +175,7 @@ describe('import wizard', () => {
     expect(app.container.querySelector('[data-import-file]')?.textContent).toBe('');
     expect(app.text()).toContain('speichert sie nicht');
     expect(app.container.querySelector<HTMLInputElement>('input[type="file"]')?.accept).toBe(
-      '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      '.csv,.xlsx,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet',
     );
     expect(app.container.querySelector<HTMLInputElement>('input[name="vos-import-sep"]:checked')?.value).toBe('auto');
     for (const label of ['Weiter', 'Später', 'Jetzt nicht']) expect(button(app.container, label)).toBeTruthy();
@@ -179,7 +184,8 @@ describe('import wizard', () => {
     expect(app.container.querySelector('[data-import-file]')?.textContent).toBe('Gewählt: mitglieder.csv');
     await click(button(app.container, 'Weiter'));
     await flush();
-    expect(api.state.previews).toEqual([{ sep: null, mapping: null, digest: null, file: 'mitglieder.csv' }]);
+    expect(api.state.previews).toEqual([{ sep: null, sheet: null, mapping: null, digest: null, file: 'mitglieder.csv' }]);
+    expect(app.container.querySelector('[data-import-sheet]')).toBeNull();
     expect(heading(app.container)).toBe('Spalten zuordnen');
     expect(document.activeElement?.tagName).toBe('H1');
     const value = (f: string) => app.container.querySelector<HTMLSelectElement>(`select[name="vos-import-map-${f}"]`)?.value;
@@ -211,7 +217,7 @@ describe('import wizard', () => {
   });
 
   it('takes an XLSX file without a separator', async () => {
-    const api = importApi({ step: 1, sep: ',', mapping: SUGGESTED });
+    const api = importApi({ step: 1, sep: ',', sheet: 0, mapping: SUGGESTED });
     stub(api);
     const app = await renderApp({ path: IMPORT_PATH });
     await flush();
@@ -225,22 +231,24 @@ describe('import wizard', () => {
     await click(button(app.container, 'Weiter'));
     await flush();
     expect(heading(app.container)).toBe('Spalten zuordnen');
-    expect(api.state.previews).toEqual([{ sep: null, mapping: SUGGESTED, digest: null, file: 'mitglieder.xlsx' }]);
+    expect(api.state.previews).toEqual([{ sep: null, sheet: '0', mapping: SUGGESTED, digest: null, file: 'mitglieder.xlsx' }]);
+    // One sheet: nothing to choose.
+    expect(app.container.querySelector('[data-import-sheet]')).toBeNull();
 
     await click(button(app.container, 'Zurück'));
     await chooseFile(app.container, csv());
     expect(app.container.querySelectorAll('input[name="vos-import-sep"]')).toHaveLength(4);
   });
 
-  it('needs a CSV or XLSX file', async () => {
+  it('needs a CSV, XLSX or ODS file', async () => {
     const api = importApi();
     stub(api);
     const app = await renderApp({ path: IMPORT_PATH });
     await flush();
     await click(button(app.container, 'Weiter'));
-    expect(app.text()).toContain('Wähle eine CSV- oder XLSX-Datei.');
-    await chooseFile(app.container, new File(['x'], 'mitglieder.ods'));
-    expect(app.text()).toContain('Nur CSV- und XLSX-Dateien (.csv, .xlsx) lassen sich importieren.');
+    expect(app.text()).toContain('Wähle eine CSV-, XLSX- oder ODS-Datei.');
+    await chooseFile(app.container, new File(['x'], 'mitglieder.xls'));
+    expect(app.text()).toContain('Nur CSV-, XLSX- und ODS-Dateien (.csv, .xlsx, .ods) lassen sich importieren.');
     const input = app.container.querySelector('input[type="file"]')!;
     expect(input.getAttribute('aria-invalid')).toBe('true');
     await click(button(app.container, 'Weiter'));
@@ -317,7 +325,7 @@ describe('import wizard', () => {
     await click(button(openDialog(), 'Mit Passkey bestätigen'));
     await flush();
     await flush();
-    expect(api.state.imports).toEqual([{ sep: null, mapping: SUGGESTED, digest: `d-${JSON.stringify(SUGGESTED).length}`, file: 'mitglieder.csv' }]);
+    expect(api.state.imports).toEqual([{ sep: null, sheet: null, mapping: SUGGESTED, digest: `d-${JSON.stringify(SUGGESTED).length}`, file: 'mitglieder.csv' }]);
     expect(heading(app.container)).toBe('Import abgeschlossen');
     expect(app.container.querySelector('[data-import-result] [role="status"]')?.textContent).toBe(
       '2 Mitglieder angelegt. 1 bereits vorhandenes oder unverändertes übersprungen.',
@@ -348,6 +356,52 @@ describe('import wizard', () => {
     await click(button(app.container, 'Weiter'));
     await flush();
     expect(message(app.container)).toContain('Die Datei lässt sich nicht als XLSX lesen.');
+    for (const [code, text] of [
+      ['invalid_ods', 'Die Datei lässt sich nicht als ODS lesen.'],
+      ['ods_too_large', 'Die ODS-Datei enthält mehr Daten, als der Import liest.'],
+    ]) {
+      api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: code }, 422);
+      stub(api);
+      await click(button(app.container, 'Weiter'));
+      await flush();
+      expect(message(app.container)).toContain(text);
+    }
+  });
+
+  it('names the ways around a sheet the core refuses', async () => {
+    const api = importApi();
+    stub(api);
+    const app = await renderApp({ path: IMPORT_PATH });
+    await flush();
+    const hint =
+      'Hat die Datei mehrere Tabellenblätter, liegt der Fehler vielleicht nur im gelesenen Blatt. Dann schiebe das gewünschte Blatt im Tabellenprogramm nach vorn oder importiere es mit „vos import members --file … --sheet N“.';
+    await chooseFile(app.container, new File(['PK\x03\x04'], 'mitglieder.ods', { type: 'application/vnd.oasis.opendocument.spreadsheet' }));
+    for (const [code, text] of [
+      ['invalid_ods', 'Die Datei lässt sich nicht als ODS lesen.'],
+      ['too_many_rows', 'Die Datei hat mehr als 5000 Zeilen.'],
+      ['empty_file', ''],
+    ]) {
+      api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: code }, 422);
+      stub(api);
+      await click(button(app.container, 'Weiter'));
+      await flush();
+      expect(heading(app.container)).toBe('Datei wählen');
+      expect(message(app.container)).toContain(text);
+      expect(message(app.container)?.endsWith(` ${hint}`)).toBe(true);
+    }
+    // Not about the sheet read: no hint.
+    api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: 'too_large' }, 413);
+    stub(api);
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(message(app.container)).not.toContain(hint);
+    // A CSV file has no sheets.
+    await chooseFile(app.container, csv());
+    api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: 'too_many_rows' }, 422);
+    stub(api);
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(message(app.container)).not.toContain(hint);
   });
 
   it('"Later" stores separator and mapping without the file; "Continue" asks for the file again and keeps the mapping', async () => {
@@ -356,7 +410,7 @@ describe('import wizard', () => {
     await select(app.container, 'left_on', 'Bemerkung');
     await click(button(app.container, 'Später'));
     await flush();
-    const stored = { step: 1, sep: '', mapping: { ...SUGGESTED, left_on: 'Bemerkung' } };
+    const stored = { step: 1, sep: '', sheet: 0, mapping: { ...SUGGESTED, left_on: 'Bemerkung' } };
     expect(api.state.puts).toEqual([stored]);
     expect(JSON.stringify(api.state.puts)).not.toContain('mitglieder.csv');
 
@@ -368,7 +422,7 @@ describe('import wizard', () => {
     await click(resume);
     await flush();
     expect(heading(app.container)).toBe('Datei wählen');
-    expect(app.text()).toContain('Wähle die Datei noch einmal. Trennzeichen und Zuordnung sind gespeichert, die Datei nicht.');
+    expect(app.text()).toContain('Wähle die Datei noch einmal. Trennzeichen, Tabellenblatt und Zuordnung sind gespeichert, die Datei nicht.');
     await chooseFile(app.container, csv());
     await click(button(app.container, 'Weiter'));
     await flush();
@@ -377,7 +431,7 @@ describe('import wizard', () => {
   });
 
   it('falls back to the suggestion when the stored mapping does not fit the new file', async () => {
-    const api = importApi({ step: 2, sep: ';', mapping: { given_name: 'First name' } });
+    const api = importApi({ step: 2, sep: ';', sheet: 0, mapping: { given_name: 'First name' } });
     stub(api);
     const app = await renderApp({ path: IMPORT_PATH });
     await flush();
@@ -392,7 +446,7 @@ describe('import wizard', () => {
   });
 
   it('"Not now" on the desk deletes the state, hides the card and says where the import is', async () => {
-    const api = importApi({ step: 1, sep: '', mapping: SUGGESTED });
+    const api = importApi({ step: 1, sep: '', sheet: 0, mapping: SUGGESTED });
     const mock = stub(api);
     const app = await renderApp();
     await flush();
@@ -406,7 +460,7 @@ describe('import wizard', () => {
   });
 
   it('"Not now" in the wizard deletes the state and goes to the administration with the import tile', async () => {
-    const api = importApi({ step: 0, sep: '', mapping: {} });
+    const api = importApi({ step: 0, sep: '', sheet: 0, mapping: {} });
     stub(api);
     const app = await renderApp({ path: IMPORT_PATH });
     await flush();
@@ -427,14 +481,21 @@ describe('import wizard', () => {
   });
 
   it('reads only known states', () => {
-    const c: ImportChoice = { step: 1, sep: '\t', mapping: { given_name: 'Vorname' } };
+    const c: ImportChoice = { step: 1, sep: '\t', sheet: 0, mapping: { given_name: 'Vorname' } };
     expect(parseChoice(c)).toEqual(c);
     expect(parseChoice({ ...c, mapping: { id: 'id' } })).toEqual({ ...c, mapping: { id: 'id' } });
+    expect(parseChoice({ ...c, sheet: 63 })).toEqual({ ...c, sheet: 63 });
+    // Saved before there was a sheet: the first.
+    expect(parseChoice({ step: 1, sep: '\t', mapping: { given_name: 'Vorname' } })).toEqual(c);
     for (const bad of [
       null,
       [],
       { ...c, step: 3 },
       { ...c, sep: '|' },
+      { ...c, sheet: 64 },
+      { ...c, sheet: -1 },
+      { ...c, sheet: 1.5 },
+      { ...c, sheet: 'Aktive' },
       { ...c, mapping: null },
       { ...c, mapping: { email: 'E-Mail' } },
       { ...c, mapping: { given_name: '' } },
@@ -444,6 +505,170 @@ describe('import wizard', () => {
     }
   });
 });
+
+const SHEETS = ['Aktive', '', 'Ausgetreten'];
+const SHEET_HEADERS = [HEADER, ['A'], ['Name', 'Vorname', 'Seit']];
+
+/** The import API for an ODS file with three sheets; the header and the suggestion follow the sheet. */
+function sheetApi(stored: ImportChoice | null = null) {
+  const api = importApi(stored, []);
+  const plain = api.routes[`POST ${API}/members/preview`]!;
+  api.routes[`POST ${API}/members/preview`] = async (init?: RequestInit) => {
+    const sheet = Number((init?.body as FormData).get('sheet') ?? 0);
+    if (sheet >= SHEETS.length) {
+      const s = await sent(init);
+      api.state.previews.push(s);
+      return jsonResponse({ error: 'invalid_sheet', fields: { sheet: 'unknown' } }, 422);
+    }
+    if (sheet !== 2) {
+      const body = (await (await plain(init)).json()) as Record<string, unknown>;
+      return jsonResponse({ ...body, format: 'ods', sheets: SHEETS, sheet, sep: '' });
+    }
+    const s = await sent(init);
+    api.state.previews.push(s);
+    const mapping = (s.mapping as Record<string, string> | null) ?? { given_name: 'Vorname', family_name: 'Name', joined_on: 'Seit' };
+    return jsonResponse({
+      format: 'ods',
+      sheets: SHEETS,
+      sheet,
+      sep: '',
+      header: SHEET_HEADERS[2],
+      mapping,
+      missing: [],
+      rows: 1,
+      new: 1,
+      existing: 0,
+      invalid: 0,
+      errors: [],
+      sample: [['Muster', 'Erika', '2020-02-01']],
+      digest: 'd-sheet-2',
+    });
+  };
+  return api;
+}
+
+const ods = () => new File(['PK\x03\x04'], 'mitglieder.ods', { type: 'application/vnd.oasis.opendocument.spreadsheet' });
+const sheetSelect = (c: HTMLElement) => c.querySelector<HTMLSelectElement>('select[data-import-sheet]');
+
+async function chooseSheet(root: HTMLElement, index: number) {
+  const el = sheetSelect(root)!;
+  await act(async () => {
+    el.value = String(index);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await flush();
+}
+
+describe('sheets in the import wizard', () => {
+  it('takes an ODS file without a separator and offers its sheets above the mapping', async () => {
+    const api = sheetApi();
+    stub(api);
+    const app = await renderApp({ path: IMPORT_PATH });
+    await flush();
+    expect(app.text()).toContain('ODS und XLSX: Hat die Datei mehrere Tabellenblätter, wählst du das Blatt im nächsten Schritt.');
+    await chooseFile(app.container, ods());
+    expect(app.container.querySelectorAll('input[name="vos-import-sep"]')).toHaveLength(0);
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(heading(app.container)).toBe('Spalten zuordnen');
+    expect(api.state.previews).toEqual([{ sep: null, sheet: '0', mapping: null, digest: null, file: 'mitglieder.ods' }]);
+    const sel = sheetSelect(app.container)!;
+    expect(sel.labels?.[0]?.textContent).toBe('Tabellenblatt');
+    expect([...sel.options].map((o) => o.textContent)).toEqual(['Aktive', 'Blatt 2', 'Ausgetreten']);
+    expect(sel.value).toBe('0');
+    expect(document.getElementById(sel.getAttribute('aria-describedby')!)?.textContent).toContain('schlägt VereinOS die Zuordnung');
+    // The choice comes first in the step.
+    const fields = app.container.querySelector('select[name="vos-import-map-given_name"]')!;
+    expect(sel.compareDocumentPosition(fields) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('reads another sheet with a new suggestion and checks, imports and stores that sheet', async () => {
+    const api = sheetApi();
+    stub(api);
+    const app = await renderApp({ path: IMPORT_PATH });
+    await flush();
+    await chooseFile(app.container, ods());
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    await select(app.container, 'left_on', 'Bemerkung');
+
+    await chooseSheet(app.container, 2);
+    expect(api.state.previews.at(-1)).toEqual({ sep: null, sheet: '2', mapping: null, digest: null, file: 'mitglieder.ods' });
+    expect(sheetSelect(app.container)?.value).toBe('2');
+    expect(allMapped(app.container)).toEqual(['Vorname', 'Name', 'Seit', '', '']);
+    expect([...app.container.querySelectorAll('[data-import-sample] th')].map((th) => th.textContent)).toEqual(SHEET_HEADERS[2]);
+
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(api.state.previews.at(-1)?.sheet).toBe('2');
+
+    await click(button(app.container, 'Später'));
+    await flush();
+    expect(api.state.puts).toEqual([{ step: 2, sep: '', sheet: 2, mapping: { given_name: 'Vorname', family_name: 'Name', joined_on: 'Seit' } }]);
+    for (const name of SHEETS.filter(Boolean)) expect(JSON.stringify(api.state.puts)).not.toContain(name);
+  });
+
+  it('keeps the sheet when the other one cannot be read', async () => {
+    const api = sheetApi();
+    const app = await toMappingWith(api, ods());
+    api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: 'empty_file' }, 422);
+    stub(api);
+    await chooseSheet(app.container, 1);
+    expect(message(app.container)).toBe('Die Datei ist leer.');
+    expect(sheetSelect(app.container)?.value).toBe('0');
+    expect(allMapped(app.container)).toEqual(['Vorname', 'Nachname', 'Eintritt', '', '']);
+  });
+
+  it('continues with the stored sheet, or with the first if the new file has fewer', async () => {
+    for (const [stored, want] of [
+      [2, ['2']],
+      [5, ['5', '0']],
+    ] as const) {
+      const api = sheetApi({ step: 1, sep: '', sheet: stored, mapping: {} });
+      stub(api);
+      const app = await renderApp({ path: IMPORT_PATH });
+      await flush();
+      await chooseFile(app.container, ods());
+      await click(button(app.container, 'Weiter'));
+      await flush();
+      expect(api.state.previews.map((p) => p.sheet)).toEqual(want);
+      expect(heading(app.container)).toBe('Spalten zuordnen');
+      expect(sheetSelect(app.container)?.value).toBe(want.at(-1));
+      unmountAll();
+    }
+  });
+
+  it('asks for the header confirmation again on another sheet and sends the sheet to the AI', async () => {
+    const api = sheetApi();
+    const requests: FormData[] = [];
+    api.routes[STATUS] = () => jsonResponse(AVAILABLE);
+    api.routes[SUGGEST] = async (init?: RequestInit) => {
+      requests.push(init?.body as FormData);
+      return jsonResponse({ mapping: {} });
+    };
+    const app = await toMappingWith(api, ods());
+    const box = () => aiSection(app.container)!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await click(box());
+    expect(box().checked).toBe(true);
+    await chooseSheet(app.container, 2);
+    expect(box().checked).toBe(false);
+    await click(button(app.container, 'Vorschlag holen'));
+    await flush();
+    expect(requests[0]?.get('sheet')).toBe('2');
+    expect(requests[0]?.get('header_confirmed')).toBeNull();
+  });
+});
+
+/** Opens the wizard and goes to the mapping with file. */
+async function toMappingWith(api: ReturnType<typeof importApi>, file: File) {
+  stub(api);
+  const app = await renderApp({ path: IMPORT_PATH });
+  await flush();
+  await chooseFile(app.container, file);
+  await click(button(app.container, 'Weiter'));
+  await flush();
+  return app;
+}
 
 /** A preview of an exported file with ids: one unknown id, changes and no errors. */
 const UPDATE_PREVIEW = {

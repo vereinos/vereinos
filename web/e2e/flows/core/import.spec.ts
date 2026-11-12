@@ -1,10 +1,13 @@
 import { expect, test } from '../../src/check.ts';
 import { MEMBERS, api } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
+import { ODS_MEDIA_TYPE, ods } from '../../src/ods.ts';
 
 // The import wizard through its three steps up to the preview, with a
 // look at the first step for an XLSX file, then the preview of a file
-// with the id of a member, which lists its changes. The flow
+// with the id of a member, which lists its changes, and last an ODS file
+// with two sheets: the choice of the sheet and the preview of the second.
+// The flow
 // neither imports (other flows count the members) nor stores the wizard
 // ("Later" would put a card on the desk of the other views); the preview
 // stores nothing. The core of the run has no AI set up, so the AI status
@@ -85,4 +88,43 @@ test('Import', async ({ page, vos }) => {
   await expect(page.getByRole('cell', { name: 'Annabell' })).toBeVisible();
   await expect(page.getByRole('button', { name: t('clubImport.import'), exact: true })).toBeVisible();
   await vos.check('Vorschau Änderungen');
+
+  // An ODS file of LibreOffice with two sheets. The first has the columns
+  // of the mapping so far, so it applies; the second is suggested anew.
+  await page.getByRole('button', { name: t('clubImport.back') }).click();
+  await page.getByRole('button', { name: t('clubImport.back') }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('clubImport.file.title') })).toBeVisible();
+  const workbook = ods({
+    Aktive: [
+      ['Vorname', 'Nachname', 'Eintritt', 'Austritt', 'ID'],
+      ['Jola', 'Probe', '2022-05-06', '', ''],
+    ],
+    Ausgetreten: [
+      ['Rufname', 'Zuname', 'Beitritt', 'Austritt'],
+      ['Kai', 'Probe', '2019-01-02', '2024-12-31'],
+      ['Lene', 'Probe', '2020-03-04', '2025-06-30'],
+    ],
+  });
+  await page.getByLabel(t('clubImport.file.label')).setInputFiles({ name: 'mitglieder.ods', mimeType: ODS_MEDIA_TYPE, buffer: workbook });
+  await expect(page.getByRole('radio', { name: t('clubImport.sep.auto') })).toHaveCount(0);
+  await page.getByRole('button', { name: t('clubImport.next'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('clubImport.mapping.title') })).toBeVisible();
+  const sheet = page.getByRole('combobox', { name: t('clubImport.sheet.label') });
+  await expect(sheet).toHaveValue('0');
+  await expect(sheet.getByRole('option')).toHaveText(['Aktive', 'Ausgetreten']);
+  await expect(page.getByRole('cell', { name: 'Jola' })).toBeVisible();
+  await vos.check('Zuordnung ODS');
+
+  await sheet.selectOption({ label: 'Ausgetreten' });
+  await expect(page.getByRole('cell', { name: 'Lene' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: new RegExp(`^${t('clubImport.field.given_name')}`) })).toHaveValue('Rufname');
+  await expect(page.getByRole('combobox', { name: new RegExp(`^${t('clubImport.field.joined_on')}`) })).toHaveValue('Beitritt');
+  await expect(page.getByRole('checkbox', { name: t('clubImport.ai.headerConfirmed') })).not.toBeChecked();
+  await vos.check('Zuordnung ODS Blatt 2');
+  await page.getByRole('button', { name: t('clubImport.next'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('clubImport.preview.title') })).toBeVisible();
+  await expect(page.locator('[data-import-summary]')).toContainText(
+    t('clubImport.preview.summary_other', { count: 2, parts: t('clubImport.preview.part.new', { count: 2 }) }),
+  );
+  await vos.check('Vorschau ODS');
 });

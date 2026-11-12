@@ -264,7 +264,7 @@ func TestReadXLSXRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := ReadFile(tt.data, ';')
+			_, err := ReadFile(tt.data, ';', 0)
 			var ferr *FileError
 			if !errors.As(err, &ferr) || ferr.Code != tt.code || ferr.Line != tt.line {
 				t.Fatalf("err = %v, want %s in line %d", err, tt.code, tt.line)
@@ -316,7 +316,7 @@ func TestReadXLSXSharedStringAmplification(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := tt.b.bytes(t)
 			start := time.Now()
-			_, err := ReadFile(data, 0)
+			_, err := ReadFile(data, 0, 0)
 			var ferr *FileError
 			if !errors.As(err, &ferr) || ferr.Code != CodeXLSXTooLarge {
 				t.Fatalf("err = %v, want %s", err, CodeXLSXTooLarge)
@@ -340,7 +340,7 @@ func TestReadXLSXSharedStringAmplification(t *testing.T) {
 // one byte after it.
 func TestReadXLSXReadsNoMoreThanTheLimit(t *testing.T) {
 	b := sheetBook(strings.Repeat(" ", 3*MaxXLSXPart))
-	_, n, err := readXLSX(b.bytes(t))
+	_, n, err := readXLSX(b.bytes(t), 0)
 	var ferr *FileError
 	if !errors.As(err, &ferr) || ferr.Code != CodeXLSXTooLarge {
 		t.Fatalf("err = %v", err)
@@ -353,20 +353,20 @@ func TestReadXLSXReadsNoMoreThanTheLimit(t *testing.T) {
 // Not a zip file: the CSV reader takes it. An .xls or encrypted file is
 // refused.
 func TestReadFile(t *testing.T) {
-	tab, err := ReadFile([]byte("Vorname,Nachname\nErika,Muster\n"), 0)
+	tab, err := ReadFile([]byte("Vorname,Nachname\nErika,Muster\n"), 0, 0)
 	if err != nil || tab.Sep != ',' || len(tab.Rows) != 1 {
 		t.Fatalf("csv: %+v %v", tab, err)
 	}
-	tab, err = ReadFile([]byte("P;K\n1;2\n"), ',')
+	tab, err = ReadFile([]byte("P;K\n1;2\n"), ',', 0)
 	if err != nil || tab.Sep != ',' || fmt.Sprint(tab.Header) != "[P;K]" {
 		t.Fatalf("csv with sep: %+v %v", tab, err)
 	}
 	b := sheetBook(`<row r="1"><c t="inlineStr"><is><t>a</t></is></c></row>`)
-	if tab, err := ReadFile(b.bytes(t), ','); err != nil || tab.Sep != 0 || fmt.Sprint(tab.Header) != "[a]" {
+	if tab, err := ReadFile(b.bytes(t), ',', 0); err != nil || tab.Sep != 0 || fmt.Sprint(tab.Header) != "[a]" {
 		t.Fatalf("xlsx: %+v %v", tab, err)
 	}
 	var ferr *FileError
-	if _, err := ReadFile(append(slices.Clone(cfbMagic), make([]byte, 512)...), 0); !errors.As(err, &ferr) || ferr.Code != CodeInvalidXLSX {
+	if _, err := ReadFile(append(slices.Clone(cfbMagic), make([]byte, 512)...), 0, 0); !errors.As(err, &ferr) || ferr.Code != CodeInvalidXLSX {
 		t.Fatalf("xls: %v", err)
 	}
 }
@@ -404,24 +404,29 @@ func FuzzReadXLSX(f *testing.F) {
 	full := sheetBook(`<row r="1"><c t="s"><v>0</v></c><c r="C1" s="1"><v>45658</v></c></row><row r="2"><c t="inlineStr"><is><t>a</t></is></c></row>`)
 	full.styles = testStyles
 	full.shared = `<sst ` + nsMain + `><si><r><t>Vor</t></r><r><t>name</t></r></si></sst>`
-	f.Add(full.bytes(f))
-	f.Add(sheetBook(`<row><c><v>1</v></c></row>`).bytes(f))
+	f.Add(full.bytes(f), uint8(0))
+	f.Add(sheetBook(`<row><c><v>1</v></c></row>`).bytes(f), uint8(1))
+	f.Add(threeSheets().bytes(f), uint8(2))
 	if data, err := os.ReadFile("testdata/mitglieder-libreoffice.xlsx"); err == nil {
-		f.Add(data)
+		f.Add(data, uint8(0))
 	}
-	f.Fuzz(func(t *testing.T, data []byte) {
-		tab, n, err := readXLSX(data)
+	f.Fuzz(func(t *testing.T, data []byte, sheet uint8) {
+		// Up to MaxSheets+1, so unknown indices are fuzzed as well.
+		index := int(sheet) % (MaxSheets + 2)
+		tab, n, err := readXLSX(data, index)
 		if n > MaxXLSXTotal+1 {
 			t.Fatalf("read %d bytes", n)
 		}
 		if err != nil {
-			var ferr *FileError
-			if !errors.As(err, &ferr) {
+			if !errors.As(err, new(*FileError)) && !errors.As(err, new(*SheetError)) {
 				t.Fatalf("error without code: %v", err)
 			}
 			return
 		}
-		if len(tab.Header) > MaxColumns || len(tab.Rows) > MaxRows {
+		if tab.Sheet != index || index >= len(tab.Sheets) {
+			t.Fatalf("read sheet %d of %d, want %d", tab.Sheet, len(tab.Sheets), index)
+		}
+		if len(tab.Header) > MaxColumns || len(tab.Rows) > MaxRows || len(tab.Sheets) > MaxSheets {
 			t.Fatalf("table over the limits: %d columns, %d rows", len(tab.Header), len(tab.Rows))
 		}
 		size := 0
