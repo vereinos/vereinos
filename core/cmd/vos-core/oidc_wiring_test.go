@@ -41,6 +41,14 @@ func signInModule(t *testing.T, h http.Handler, b *browser, secret string) map[s
 // signInModuleAt is signInModule with another redirect URI.
 func signInModuleAt(t *testing.T, h http.Handler, b *browser, secret, wiredRedirect string) map[string]any {
 	t.Helper()
+	claims, _ := signInModuleTokens(t, h, b, secret, wiredRedirect)
+	return claims
+}
+
+// signInModuleTokens is signInModuleAt that also returns the payload of
+// the ID token (not verified; oidc tests do that).
+func signInModuleTokens(t *testing.T, h http.Handler, b *browser, secret, wiredRedirect string) (userinfo, idToken map[string]any) {
+	t.Helper()
 	verifier := strings.Repeat("v", 43)
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{
@@ -63,19 +71,27 @@ func signInModuleAt(t *testing.T, h http.Handler, b *browser, secret, wiredRedir
 	h.ServeHTTP(rec, req)
 	var tr struct {
 		AccessToken string `json:"access_token"`
+		IDToken     string `json:"id_token"`
 	}
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &tr) != nil {
 		t.Fatalf("token: %d %s", rec.Code, rec.Body)
+	}
+	parts := strings.Split(tr.IDToken, ".")
+	if len(parts) != 3 {
+		t.Fatalf("id_token %q", tr.IDToken)
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || json.Unmarshal(payload, &idToken) != nil {
+		t.Fatalf("id_token payload: %v %s", err, payload)
 	}
 	req = httptest.NewRequest("GET", oidc.UserInfoPath, nil)
 	req.Header.Set("Authorization", "Bearer "+tr.AccessToken)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	var claims map[string]any
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &claims) != nil {
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &userinfo) != nil {
 		t.Fatalf("userinfo: %d %s", rec.Code, rec.Body)
 	}
-	return claims
+	return userinfo, idToken
 }
 
 // With the real auth and roles: the rights of a registered module enter
@@ -103,6 +119,9 @@ func TestOIDCWiring(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Security-Policy") == "" {
 			t.Fatalf("GET %s: %d", path, rec.Code)
 		}
+		if path == oidc.DiscoveryPath && !strings.Contains(rec.Body.String(), `"locale"`) {
+			t.Errorf("discovery does not name locale: %s", rec.Body)
+		}
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", oidc.AuthorizePath+"?client_id=imkerei&redirect_uri="+url.QueryEscape(wiredRedirect)+"&response_type=code&scope=openid&code_challenge="+strings.Repeat("a", 43)+"&code_challenge_method=S256", nil))
@@ -121,17 +140,28 @@ func TestOIDCWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The account language goes to the module as locale; without one the claim is left out.
+	if err := c.auth.SetLanguage(ctx, adminID, "en"); err != nil {
+		t.Fatal(err)
+	}
+
 	for _, tc := range []struct {
 		b      *browser
 		name   string
 		rights string
+		locale any
 	}{
-		{admin, "Vorstand", "[imkerei.staende.lesen imkerei.staende.schreiben]"},
-		{klaus, "Klaus", "[imkerei.staende.lesen]"},
+		{admin, "Vorstand", "[imkerei.staende.lesen imkerei.staende.schreiben]", "en"},
+		{klaus, "Klaus", "[imkerei.staende.lesen]", nil},
 	} {
-		claims := signInModule(t, h, tc.b, secret)
+		claims, idt := signInModuleTokens(t, h, tc.b, secret, wiredRedirect)
 		if claims["name"] != tc.name || fmt.Sprint(claims["vos_rights"]) != tc.rights {
 			t.Fatalf("claims = %v, want name %s and rights %s", claims, tc.name, tc.rights)
+		}
+		for where, m := range map[string]map[string]any{"userinfo": claims, "id_token": idt} {
+			if got, ok := m["locale"]; got != tc.locale || (tc.locale == nil && ok) {
+				t.Errorf("%s locale = %v (present %v), want %v", where, got, ok, tc.locale)
+			}
 		}
 		if s, _ := claims["sub"].(string); s == "" || s == adminID || s == klausID {
 			t.Fatalf("sub = %v", claims["sub"])

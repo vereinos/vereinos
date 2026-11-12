@@ -32,9 +32,12 @@ Passen Client oder `redirect_uri` nicht (Schritt 2), bekommt ein Browser (`Accep
 | `sub` | Pseudonyme Kennung, je Modul verschieden (pairwise, OIDC Core §8.1): base64url(HMAC-SHA256(k, client_id ‖ 0x00 ‖ Konto-ID)), k per HKDF aus `core.key` („vereinos oidc pairwise v1“). Für dasselbe Modul immer gleich, auch nach Neustarts. Sie wird nicht gespeichert, weil sie sich jederzeit neu berechnen lässt. |
 | `name` | Anzeigename des Kontos (selbst gewählt, darf ein Pseudonym sein) |
 | `vos_rights` | Die Rechte aus `provides.rights` des Moduls, die das Konto über seine Rollen hat. `admin` hat alle. Nie Kern-Rechte und nie Rechte anderer Module. |
+| `locale` | Die Sprache, die die Person an ihrem Konto gewählt hat (BCP 47 aus der festen Liste, z. B. `fr` oder `zh-Hans`). Nur, wenn sie eine gewählt hat. |
 | nur im ID-Token: `iss`, `aud` (= Modul-ID), `exp`, `iat`, `auth_time` (Anmeldung der Kern-Sitzung), `nonce` | Prüfung des Tokens durch das Modul |
 
 Keine E-Mail-Adresse: Der Kern speichert keine. Konto- und Mitglieds-ID verlassen den Kern nie.
+
+`locale` fehlt, solange die Person keine Sprache am Konto gewählt hat (Einstellungen, Einrichtungsassistent oder `vos account language`). Wie `name` geht sie ohne eigenen Scope mit. Ein Modul nimmt dann die Sprache des Browsers (`Accept-Language`) und, wenn es diese nicht anbietet, Englisch. Eine gewählte Sprache, die das Modul nicht anbietet, behandelt es genauso. `vosauth.VerifyIDToken` liefert sie als `Identity.Locale`; ein fehlerhafter Wert ergibt `""` und macht das Token nicht ungültig. Module mit der oberen Leiste brauchen `locale` nicht: Die Leiste meldet die Kontosprache selbst (`vos-topbar-language`, siehe [obere Leiste](../sdk/topbar.md)). Die Sprache gilt ab der nächsten Anmeldung am Modul.
 
 ## Was ein Modul bekommt
 

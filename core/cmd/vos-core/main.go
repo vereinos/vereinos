@@ -861,7 +861,7 @@ func (o oidcAccounts) Account(ctx context.Context, id string) (oidc.Account, err
 	if err != nil {
 		return oidc.Account{}, err
 	}
-	return oidc.Account{Name: acc.DisplayName, Active: !acc.Disabled()}, nil
+	return oidc.Account{Name: acc.DisplayName, Language: acc.Language, Active: !acc.Disabled()}, nil
 }
 
 // The roles service tells the OIDC provider the module rights of an account.
