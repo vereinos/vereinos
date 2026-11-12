@@ -173,7 +173,7 @@ Das Update startet `vos-core` und `vos-supervisor` neu (`try-restart`: nur was l
 
 Aktualisiert Debian Docker selbst (`docker.io`, `rootlesskit`), läuft `vos-docker` bis zum nächsten Neustart mit den alten Programmen weiter (`needrestart` zeigt das an). Dann `sudo systemctl restart vos-docker`; die Module starten danach von selbst wieder.
 
-**Backup vor dem Update.** Bevor `apt-get` etwas austauscht, sichert das Paket (`preinst`) Kern und Module verschlüsselt, mit denselben Units wie das [nächtliche Backup](backup.md#zeitplan): erst `vos-core-backup`, dann `vos-supervisor-backup`. Die Ausgabe zeigt dazu `vereinos: backing up before the update …`; je nach Datenmenge dauert das einige Minuten. Läuft gerade der nächtliche Lauf, wartet das Update auf ihn. Die Backups landen im üblichen Ziel und unterliegen der üblichen Rotation.
+**Backup vor dem Update.** Bevor `apt-get` etwas austauscht, sichert das Paket (`preinst`) Kern und Module verschlüsselt, mit denselben Units wie das [nächtliche Backup](backup.md#zeitplan): erst `vos-core-backup`, dann `vos-supervisor-backup`. Sobald die erste Backup-Unit startet, zeigt die Ausgabe `vereinos: backing up before the update …`; je nach Datenmenge dauert das einige Minuten. Läuft gerade der nächtliche Lauf, wartet das Update auf ihn. Die Backups landen im üblichen Ziel und unterliegen der üblichen Rotation.
 
 Scheitert ein Backup, bricht das Update ab: `apt-get` meldet einen Fehler, die alte Version bleibt installiert und läuft weiter, angehalten wurde nichts. Die Meldung nennt die Unit und `sudo journalctl -u <unit>`. Erst die Ursache beheben, dann das Update wiederholen. Nur wer bewusst ohne Backup aktualisieren will, setzt die Übersteuerung für genau diesen Aufruf:
 
@@ -186,7 +186,7 @@ Ohne Abbruch, aber mit Warnung (im Protokoll `/var/log/apt/term.log`) läuft das
 - noch kein Schlüssel eingerichtet ist (`/etc/vereinos/backup-recipients.txt` fehlt oder ist leer; einrichten mit `sudo vos-core backup keygen`),
 - `VOS_UPGRADE_WITHOUT_BACKUP=1` gesetzt ist,
 - systemd nicht läuft (chroot, Container),
-- `/usr/sbin/policy-rc.d` den Start verbietet (Exit-Code 101, wie bei `deb-systemd-invoke`; dann nur diese Unit),
+- `/usr/sbin/policy-rc.d` den Start verbietet (Exit-Code 101, wie bei `deb-systemd-invoke`; dann nur diese Unit; startet so keine der beiden, warnt `preinst` zusätzlich „no backup unit was started“),
 - `vos-docker` nicht läuft: Dann sichert es nur den Kern („modules not backed up: vos-docker is not running“).
 
 Die Backup-Dienste startet `preinst` mit `systemctl start`, nicht mit `deb-systemd-invoke`: Sie sind statisch (ohne `[Install]`), und `deb-systemd-invoke` startet statische Units nicht.

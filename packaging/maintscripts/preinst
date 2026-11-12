@@ -27,6 +27,16 @@ allowed() {
 	return 0
 }
 
+# announce says once, before the first backup unit starts, that the update
+# waits for a backup.
+started=
+announce() {
+	if [ -z "$started" ]; then
+		echo "vereinos: backing up before the update …"
+		started=1
+	fi
+}
+
 # failed stops the update after the backup unit $1 failed.
 failed() {
 	cat >&2 <<FAILED
@@ -47,19 +57,23 @@ if [ "$1" = upgrade ]; then
 	elif [ ! -s "$RECIPIENTS" ]; then
 		warn "updating without a backup: no recipients in $RECIPIENTS; set them up with: sudo vos-core backup keygen (docs/backup.md)"
 	else
-		echo "vereinos: backing up before the update …"
 		# Type=oneshot: start returns when the backup is done; if the
 		# nightly run is busy, it waits for that one.
 		if allowed vos-core-backup.service; then
+			announce
 			systemctl start vos-core-backup.service || failed vos-core-backup.service
 		fi
 		if allowed vos-supervisor-backup.service; then
 			# Requisite=vos-docker.service: without it the unit would fail.
 			if systemctl -q is-active vos-docker.service; then
+				announce
 				systemctl start vos-supervisor-backup.service || failed vos-supervisor-backup.service
 			else
 				warn "modules not backed up: vos-docker is not running"
 			fi
+		fi
+		if [ -z "$started" ]; then
+			warn "no backup unit was started; updating without a backup"
 		fi
 	fi
 fi

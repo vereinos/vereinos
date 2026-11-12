@@ -323,6 +323,11 @@ func systemctlCalls(line string) []string {
 // redirection, never another argument such as a second unit.
 var callEnd = regexp.MustCompile("^(?:[ \t]*$|[ \t]*[;&|)`]|[ \t]*[0-9]*[<>])")
 
+// startEnd is what may follow an allowed systemctl start: as callEnd, but
+// neither & (in the background a failed backup would not stop the update)
+// nor a pipe (it would hide the exit code).
+var startEnd = regexp.MustCompile("^(?:[ \t]*$|[ \t]*(?:&&|\\|\\||[;)`])|[ \t]*[0-9]*[<>])")
+
 // forbiddenSystemctl returns the systemctl calls in a line of the
 // maintainer script named script that are not one of allowedSystemctl, nor
 // in preinst one of preinstSystemctl.
@@ -335,6 +340,9 @@ func forbiddenSystemctl(script, line string) []string {
 	for _, call := range systemctlCalls(line) {
 		if !slices.ContainsFunc(allowed, func(a string) bool {
 			rest, ok := strings.CutPrefix(call, a)
+			if strings.HasPrefix(a, "systemctl start ") {
+				return ok && startEnd.MatchString(rest)
+			}
 			return ok && callEnd.MatchString(rest)
 		}) {
 			bad = append(bad, call)
@@ -410,6 +418,11 @@ func TestForbiddenSystemctl(t *testing.T) {
 		{"preinst", "systemctl start vos-core-backup.service.d", 1},
 		{"preinst", "systemctl start vos-core-backup.service vos-core.service", 1},
 		{"preinst", "systemctl start vos-supervisor-backup.service 2>/dev/null", 0},
+		{"preinst", "systemctl start vos-supervisor-backup.service >/dev/null 2>&1 || failed x", 0},
+		{"preinst", "systemctl start vos-core-backup.service && echo done", 0},
+		{"preinst", "systemctl start vos-core-backup.service &", 1},
+		{"preinst", "systemctl start vos-core-backup.service & wait", 1},
+		{"preinst", "systemctl start vos-supervisor-backup.service | cat", 1},
 		{"", "systemctl --system daemon-reload vos-core.service", 1},
 		{"preinst", "systemctl start vos-core-backup.timer", 1},
 		{"preinst", "systemctl restart vos-core-backup.service", 1},

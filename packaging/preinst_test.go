@@ -63,7 +63,8 @@ func TestPreinst(t *testing.T) {
 		{name: "with recipients", args: []string{"upgrade", "2026.10.0"}, recipients: key, policy: -1,
 			calls: []string{core, active, sup}, stdout: []string{"vereinos: backing up before the update …"}},
 		{name: "vos-docker not running", args: []string{"upgrade", "2026.10.0"}, recipients: key, policy: -1, env: []string{"DOCKER_RC=3"},
-			calls: []string{core, active}, stderr: []string{"modules not backed up: vos-docker is not running"}},
+			calls: []string{core, active}, stdout: []string{"vereinos: backing up before the update …"},
+			stderr: []string{"modules not backed up: vos-docker is not running"}},
 		{name: "core backup fails", args: []string{"upgrade", "2026.10.0"}, recipients: key, policy: -1, env: []string{"CORE_RC=1"},
 			code: 1, calls: []string{core}, stderr: []string{"journalctl -u vos-core-backup.service", override}},
 		{name: "module backup fails", args: []string{"upgrade", "2026.10.0"}, recipients: key, policy: -1, env: []string{"SUP_RC=1"},
@@ -73,7 +74,8 @@ func TestPreinst(t *testing.T) {
 		{name: "override needs 1", args: []string{"upgrade", "2026.10.0"}, recipients: key, policy: -1, env: []string{"VOS_UPGRADE_WITHOUT_BACKUP=yes"},
 			calls: []string{core, active, sup}},
 		{name: "policy-rc.d forbids", args: []string{"upgrade", "2026.10.0"}, recipients: key, policy: 101,
-			stderr: []string{"policy-rc.d does not allow starting vos-core-backup.service", "policy-rc.d does not allow starting vos-supervisor-backup.service"}},
+			stderr: []string{"policy-rc.d does not allow starting vos-core-backup.service", "policy-rc.d does not allow starting vos-supervisor-backup.service",
+				"no backup unit was started; updating without a backup"}},
 		{name: "policy-rc.d allows", args: []string{"upgrade", "2026.10.0"}, recipients: key, policy: 0,
 			calls: []string{core, active, sup}},
 		{name: "no systemd", args: []string{"upgrade", "2026.10.0"}, recipients: key, noSystemd: true, policy: -1,
@@ -151,7 +153,7 @@ func TestPreinst(t *testing.T) {
 					t.Errorf("stderr lacks %q:\n%s", want, stderr.String())
 				}
 			}
-			if len(tc.calls) == 0 && tc.policy != 101 && stdout.Len() > 0 {
+			if !slices.ContainsFunc(tc.calls, func(c string) bool { return strings.HasPrefix(c, "start ") }) && stdout.Len() > 0 {
 				t.Errorf("stdout without a backup: %s", stdout.String())
 			}
 			if tc.args[0] != "upgrade" && stderr.Len() > 0 {
