@@ -25,7 +25,10 @@ const (
 // grant is a code handed out by authorize.
 type grant struct {
 	challenge, nonce, redirectURI string
-	authTime, expires             time.Time
+	// language is the account language from the browser's cookie at
+	// authorize; the token request comes from the module without it.
+	language          string
+	authTime, expires time.Time
 }
 
 func (tc *TestCore) redirectURI() string { return tc.moduleURL + "/callback" }
@@ -51,7 +54,7 @@ func (tc *TestCore) discovery(w http.ResponseWriter, r *http.Request) {
 		"id_token_signing_alg_values_supported":          []string{"ES256"},
 		"token_endpoint_auth_methods_supported":          []string{"client_secret_basic"},
 		"code_challenge_methods_supported":               []string{"S256"},
-		"claims_supported":                               []string{"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "name", "vos_rights"},
+		"claims_supported":                               []string{"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "name", "locale", "vos_rights"},
 		"authorization_response_iss_parameter_supported": true,
 	})
 }
@@ -122,7 +125,7 @@ func (tc *TestCore) authorize(w http.ResponseWriter, r *http.Request) {
 			delete(tc.codes, c)
 		}
 	}
-	tc.codes[code] = grant{challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirectURI: redirect, authTime: now, expires: now.Add(codeTTL)}
+	tc.codes[code] = grant{challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirectURI: redirect, language: cookieLanguage(r), authTime: now, expires: now.Add(codeTTL)}
 	tc.mu.Unlock()
 	back(url.Values{"code": {code}})
 }
@@ -170,11 +173,15 @@ func (tc *TestCore) token(w http.ResponseWriter, r *http.Request) {
 		tokenError(w, http.StatusBadRequest, "invalid_grant")
 		return
 	}
-	idToken, err := tc.sign("JWT", map[string]any{
+	claims := map[string]any{
 		"iss": PublicURL, "sub": anna.Sub, "aud": tc.moduleID,
 		"exp": now.Add(idTokenTTL).Unix(), "iat": now.Unix(), "auth_time": g.authTime.Unix(),
 		"nonce": g.nonce, "name": anna.Name, "vos_rights": tc.rights,
-	})
+	}
+	if g.language != "" {
+		claims["locale"] = g.language
+	}
+	idToken, err := tc.sign("JWT", claims)
 	if err != nil {
 		tokenError(w, http.StatusInternalServerError, "server_error")
 		return

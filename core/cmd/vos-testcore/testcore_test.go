@@ -864,3 +864,63 @@ func TestGeocoder(t *testing.T) {
 		t.Errorf("the module got %d geocoder requests", n)
 	}
 }
+
+// The account language of the test person comes from LanguageCookie of
+// the browser, only as one of i18n.Codes, into the top bar and the ID token.
+func TestLanguageCookie(t *testing.T) {
+	const verifier = "language-verifier-of-the-test-0123456789-abcdef"
+	h := newCore(t, newFakeModule(t), "").Handler()
+	for _, tc := range []struct {
+		name, cookie string
+		want         any
+	}{
+		{"en", "en", "en"},
+		{"zh-Hans", "zh-Hans", "zh-Hans"},
+		{"unknown", "xx", nil},
+		{"wrong case", "EN", nil},
+		{"markup", "<b>", nil},
+		{"without cookie", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withCookie := func(r *http.Request) {
+				if tc.cookie != "" {
+					r.AddCookie(&http.Cookie{Name: LanguageCookie, Value: tc.cookie})
+				}
+			}
+			resp := do(t, h, http.MethodGet, "http://localhost:8399/api/v1/topbar", nil, func(r *http.Request) {
+				r.Header.Set("Origin", moduleURL)
+				withCookie(r)
+			})
+			var bar struct{ Account map[string]any }
+			if err := json.NewDecoder(resp.Body).Decode(&bar); err != nil || resp.StatusCode != http.StatusOK {
+				t.Fatalf("topbar: %d %v", resp.StatusCode, err)
+			}
+			if got, ok := bar.Account["language"]; got != tc.want || (tc.want == nil && ok) {
+				t.Errorf("topbar account.language = %v (present %v), want %v", got, ok, tc.want)
+			}
+
+			code := codeFrom(t, do(t, h, http.MethodGet, authorizeURL(s256(verifier), "nonce-42", moduleURL+"/callback"), nil, withCookie))
+			// The module redeems the code over the back channel, without the cookie.
+			tr := redeem(t, h, code, verifier, moduleURL+"/callback", testSecret)
+			var out struct {
+				IDToken string `json:"id_token"`
+			}
+			if err := json.NewDecoder(tr.Body).Decode(&out); err != nil {
+				t.Fatal(err)
+			}
+			parts := strings.Split(out.IDToken, ".")
+			payload, _ := base64.RawURLEncoding.DecodeString(parts[1])
+			var c map[string]any
+			if err := json.Unmarshal(payload, &c); err != nil {
+				t.Fatal(err)
+			}
+			if got, ok := c["locale"]; got != tc.want || (tc.want == nil && ok) {
+				t.Errorf("id token locale = %v (present %v), want %v", got, ok, tc.want)
+			}
+		})
+	}
+	disc := do(t, h, http.MethodGet, "http://localhost:8399/.well-known/openid-configuration", nil, nil)
+	if body, _ := io.ReadAll(disc.Body); !strings.Contains(string(body), `"locale"`) {
+		t.Errorf("discovery does not name locale: %s", body)
+	}
+}
