@@ -97,6 +97,8 @@ var (
 	// ErrLastAdmin means the change would leave no account with AdminRole
 	// or no effective administrator (view effective_admins).
 	ErrLastAdmin = errors.New("roles: would remove the last administrator")
+	// ErrChanged means a role is no longer as ApplyDefinitions expected it.
+	ErrChanged = errors.New("roles: the role changed in the meantime")
 )
 
 // systemActor is recorded for Assign, which runs without rights check.
@@ -396,6 +398,151 @@ func (s *Service) SetRights(ctx context.Context, by audit.Actor, id string, righ
 		return Role{}, fmt.Errorf("roles: set rights: %w", err)
 	}
 	return role, nil
+}
+
+// Change is one role definition ApplyDefinitions brings about. Create
+// adds the role ID with Name and Rights; otherwise the role ID must still
+// be named FromName with the rights FromRights, and gets Name and Rights.
+type Change struct {
+	ID     string
+	Create bool
+	Name   string
+	Rights []access.Right
+	// FromName and FromRights are what the caller saw of an existing role.
+	FromName   string
+	FromRights []access.Right
+}
+
+// ApplyDefinitions applies all changes in one transaction, or none. Each
+// passes the checks of CreateRole, RenameRole and SetRights: valid id and
+// name, rights from the catalog (rights of an existing role outside the
+// catalog may stay), and the escalation rules with by as actor. A name
+// must not have spaces around it, so the stored name is the given one.
+// A role to create that exists already, a role to change that is gone,
+// built in or not as expected fails with ErrChanged; built-in roles and
+// assignments are never touched. The audit entries are those of the
+// single methods.
+func (s *Service) ApplyDefinitions(ctx context.Context, by audit.Actor, changes []Change) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	cat := s.Catalog()
+	next := make([]Change, len(changes))
+	for i, c := range changes {
+		fields := map[string]string{}
+		if c.Create {
+			checkRoleID(fields, c.ID)
+		}
+		if name := checkName(fields, c.Name); name != c.Name && fields["name"] == "" {
+			fields["name"] = CodeInvalidChars
+		}
+		c.Rights, c.FromRights = normRights(c.Rights), normRights(c.FromRights)
+		for _, r := range c.Rights {
+			if !cat.Has(r) && (c.Create || !slices.Contains(c.FromRights, r)) {
+				fields["rights"] = CodeUnknownRight
+			}
+		}
+		if len(fields) > 0 {
+			return &ValidationError{Fields: fields}
+		}
+		next[i] = c
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		g, err := s.grantsOf(ctx, tx, by)
+		if err != nil {
+			return err
+		}
+		for _, c := range next {
+			if c.Create {
+				err = s.createIn(ctx, tx, by, g, c)
+			} else {
+				err = s.updateIn(ctx, tx, by, g, c)
+			}
+			if err != nil {
+				return fmt.Errorf("%s: %w", c.ID, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("roles: apply definitions: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) createIn(ctx context.Context, tx *sql.Tx, by audit.Actor, g grants, c Change) error {
+	if !g.mayManage(Role{ID: c.ID, Rights: c.Rights}) {
+		return access.ErrForbidden
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM roles WHERE id = ?)`, c.ID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return ErrChanged
+	}
+	ts := s.timestamp()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES (?, ?, 0, ?, ?)`, c.ID, c.Name, ts, ts); err != nil {
+		return err
+	}
+	if err := s.record(ctx, tx, by, ActionCreate, roleTarget(c.ID), nil); err != nil {
+		return err
+	}
+	return s.changeRights(ctx, tx, by, c.ID, c.Rights, nil)
+}
+
+func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, g grants, c Change) error {
+	role, err := getRole(ctx, tx, c.ID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return ErrChanged
+	case err != nil:
+		return err
+	case role.Builtin || role.Name != c.FromName || !slices.Equal(role.Rights, c.FromRights):
+		return ErrChanged
+	case !g.mayManage(role) || !g.mayManage(Role{ID: c.ID, Rights: c.Rights}):
+		return access.ErrForbidden
+	}
+	if role.Name == c.Name && slices.Equal(role.Rights, c.Rights) {
+		return nil
+	}
+	if role.Name != c.Name {
+		if _, err := tx.ExecContext(ctx, `UPDATE roles SET name = ? WHERE id = ?`, c.Name, c.ID); err != nil {
+			return err
+		}
+		if err := s.record(ctx, tx, by, ActionRename, roleTarget(c.ID), nil); err != nil {
+			return err
+		}
+	}
+	if err := s.changeRights(ctx, tx, by, c.ID, c.Rights, role.Rights); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE roles SET updated_at = ? WHERE id = ?`, s.timestamp(), c.ID)
+	return err
+}
+
+// HolderCounts returns for every role with at least one holder the number
+// of principals holding it; never who they are.
+func (s *Service) HolderCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := s.st.DB().QueryContext(ctx, `SELECT role_id, COUNT(*) FROM role_assignments GROUP BY role_id`)
+	if err != nil {
+		return nil, fmt.Errorf("roles: holder counts: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("roles: holder counts: %w", err)
+		}
+		out[id] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("roles: holder counts: %w", err)
+	}
+	return out, nil
 }
 
 // DeleteRole deletes a role together with its rights and assignments and

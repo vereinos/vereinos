@@ -18,19 +18,19 @@ const (
 	transportApplyPath = "/api/v1/transport/apply"
 	// maxTransportSteps is the most module updates one transport has.
 	maxTransportSteps = 32
+	// maxRoleSteps is the most role steps one transport has.
+	maxRoleSteps = 64
 )
 
 var planIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // corePlan is the answer of POST transportPlanPath.
 type corePlan struct {
-	PlanID     string `json:"plan_id"`
-	Applicable bool   `json:"applicable"`
-	Refusal    string `json:"refusal"`
-	Steps      []struct {
-		Kind, Module, From, To string
-	} `json:"steps"`
-	Blockers []struct {
+	PlanID     string     `json:"plan_id"`
+	Applicable bool       `json:"applicable"`
+	Refusal    string     `json:"refusal"`
+	Steps      []planStep `json:"steps"`
+	Blockers   []struct {
 		Code, Module, Side, From, To string
 	} `json:"blockers"`
 	Notes []struct {
@@ -38,15 +38,27 @@ type corePlan struct {
 	} `json:"notes"`
 }
 
+// planStep is a step of the core's plan; role steps have role, name, add
+// and remove, and holders when the role loses rights.
+type planStep struct {
+	Kind, Module, From, To, Role, Name string
+	Add, Remove                        []string
+	Holders                            *int
+}
+
+func (s planStep) step() stand.Step {
+	return stand.Step{Kind: s.Kind, Module: s.Module, From: s.From, To: s.To, Role: s.Role, Name: s.Name, Add: s.Add, Remove: s.Remove}
+}
+
 // check refuses an answer whose ids or versions do not look like ones: a
 // line of the plan must never carry anything else to the terminal.
 func (p corePlan) check() error {
 	ok := planIDPattern.MatchString(p.PlanID) && p.Applicable == (p.Refusal == "")
+	for _, s := range p.Steps {
+		ok = ok && validStep(s.step()) && (s.Holders == nil || *s.Holders >= 0)
+	}
 	valid := func(module, from, to string) bool {
 		return (module == "" || stand.IsID(module)) && (from == "" || stand.IsRelease(from)) && (to == "" || stand.IsRelease(to))
-	}
-	for _, s := range p.Steps {
-		ok = ok && valid(s.Module, s.From, s.To)
 	}
 	for _, b := range p.Blockers {
 		ok = ok && valid(b.Module, b.From, b.To) && stand.IsID(b.Code) && (b.Side == "" || b.Side == stand.SideTarget || b.Side == stand.SideCurrent)
@@ -71,9 +83,31 @@ func (p corePlan) updates() int {
 	return n
 }
 
+// roles counts the role steps of p.
+func (p corePlan) roles() int {
+	n := 0
+	for _, s := range p.Steps {
+		if s.Kind == stand.StepRoleCreate || s.Kind == stand.StepRoleUpdate {
+			n++
+		}
+	}
+	return n
+}
+
+// releasedLine tells what happens after the release of a plan with a job.
+func releasedLine(roles bool) string {
+	if roles {
+		return "Released; the role steps are applied, the supervisor backs up every module, then updates them one after the other …"
+	}
+	return "Released; the supervisor backs up every module, then updates them one after the other …"
+}
+
 // applyStepLine describes step s of the core's plan in one line.
-func applyStepLine(kind, module, from, to string) string {
+func applyStepLine(s planStep) string {
+	kind, module, from, to := s.Kind, s.Module, s.From, s.To
 	switch kind {
+	case stand.StepRoleCreate, stand.StepRoleUpdate:
+		return roleLine(s.step(), "", s.Holders)
 	case stand.StepBackup:
 		return "backup: the supervisor backs up every module first"
 	case stand.StepCoreUpdate:
@@ -100,6 +134,10 @@ func refusalLines(code string) string {
 		return "refused: a module is new; install it in the web interface under Administration → Modules, where you consent to its rights.\nThen run vos stand apply again."
 	case "too_many_updates":
 		return fmt.Sprintf("refused: the plan has more than %d module updates; update some by hand (vos-supervisor update <id>) and run vos stand apply again", maxTransportSteps)
+	case "unknown_right":
+		return "refused: a role gets a right this installation does not know, as its module is missing or older.\nUpdate the module first in the web interface under Administration → Modules, then run vos stand apply again."
+	case "too_many_roles":
+		return fmt.Sprintf("refused: the plan has more than %d role steps; change some roles by hand in Administration → Roles and run vos stand apply again", maxRoleSteps)
 	}
 	return fmt.Sprintf("refused (%s); nothing was done", printable(code))
 }
@@ -144,7 +182,7 @@ func (c *cli) standApply(args []string) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s -> production (plan of the core)\n", pos[0])
 	for i, s := range p.Steps {
-		fmt.Fprintf(&b, "%d. %s\n", i+1, applyStepLine(s.Kind, s.Module, s.From, s.To))
+		fmt.Fprintf(&b, "%d. %s\n", i+1, applyStepLine(s))
 	}
 	for _, bl := range p.Blockers {
 		fmt.Fprintf(&b, "blocked: %s\n", blockerLine(stand.Blocker{Code: bl.Code, Module: bl.Module, Side: bl.Side, From: bl.From, To: bl.To}))
@@ -172,6 +210,7 @@ func (c *cli) standApply(args []string) error {
 	var ans struct {
 		Confirmation *confirmationInfo `json:"confirmation"`
 		Job          *transportJob     `json:"job"`
+		RolesApplied bool              `json:"roles_applied"`
 	}
 	in := struct {
 		Stand  json.RawMessage `json:"stand"`
@@ -193,12 +232,20 @@ func (c *cli) standApply(args []string) error {
 		}
 	case ans.Job != nil && validHex(ans.Job.ID):
 		jobID = ans.Job.ID
+	case ans.RolesApplied:
 	default:
 		return errors.New("unexpected answer from the core")
 	}
-	fmt.Fprintln(c.stderr, "Released; the supervisor backs up every module, then updates them one after the other …")
-	if err := c.waitTransport(cl, jobID, p.updates()); err != nil {
-		return err
+	switch {
+	case jobID != "":
+		fmt.Fprintln(c.stderr, releasedLine(p.roles() > 0))
+		if err := c.waitTransport(cl, jobID, p.updates()); err != nil {
+			return err
+		}
+	case p.updates() > 0:
+		return errors.New("unexpected answer from the core")
+	default:
+		fmt.Fprintln(c.stdout, "Role steps applied.")
 	}
 	// The core checks the same in its audit log entry; this tells it here.
 	var after corePlan
@@ -208,14 +255,14 @@ func (c *cli) standApply(args []string) error {
 	if after.Refusal != "nothing_to_transport" {
 		return fmt.Errorf("the transport is done, but the plan of the core is not empty yet (%s); run vos stand apply %s again to see it", printable(after.Refusal), printable(pos[0]))
 	}
-	fmt.Fprintln(c.stdout, "verified: production has the versions of the target")
+	fmt.Fprintln(c.stdout, "verified: production has the versions and roles of the target")
 	return nil
 }
 
 // applyRefused explains a refused release; a refusal of the plan ends
 // with exit 3.
 func (c *cli) applyRefused(err error) error {
-	for _, code := range []string{"blocked", "core_update_required", "install_by_hand", "nothing_to_transport", "too_many_updates"} {
+	for _, code := range []string{"blocked", "core_update_required", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "too_many_roles"} {
 		if isAPIError(err, http.StatusConflict, code) {
 			fmt.Fprintln(c.stdout, refusalLines(code))
 			return exitBlocked

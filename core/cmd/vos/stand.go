@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/stand"
@@ -159,7 +160,56 @@ const (
 	cmdSupervisor    = "sudo -u vereinos-supervisor vos-supervisor "
 	cmdStandShow     = "vos stand show --out NEW.json"
 	cmdStandPlan     = "vos stand plan TARGET.json NEW.json"
+	cmdRoles         = "no command by hand: vos stand apply TARGET.json, confirmed in the browser"
 )
+
+// validStep reports whether every id, version and right of s looks like
+// one.
+func validStep(s stand.Step) bool {
+	ok := (s.Module == "" || stand.IsID(s.Module)) && (s.From == "" || stand.IsRelease(s.From)) &&
+		(s.To == "" || stand.IsRelease(s.To)) && (s.Role == "" || stand.IsID(s.Role))
+	for _, r := range append(slices.Clone(s.Add), s.Remove...) {
+		ok = ok && stand.IsRight(r)
+	}
+	return ok
+}
+
+// roleLine describes a role step: the name only as a JSON string, the
+// rights to lose before those to gain, as in
+//
+//	role_update: kasse: name "Kasse" -> "Kassenwart"; rights -kasse.write +kasse.read
+//
+// old is the current name of the role, "" if unknown; holders is the
+// number of accounts holding a role that loses rights, nil if unknown.
+func roleLine(s stand.Step, old string, holders *int) string {
+	var parts []string
+	switch {
+	case s.Kind == stand.StepRoleCreate:
+		parts = append(parts, "name "+stand.Quote(s.Name))
+	case s.Name != "" && old != "":
+		parts = append(parts, "name "+stand.Quote(old)+" -> "+stand.Quote(s.Name))
+	case s.Name != "":
+		parts = append(parts, "name -> "+stand.Quote(s.Name))
+	}
+	var rights []string
+	for _, r := range s.Remove {
+		rights = append(rights, "-"+r)
+	}
+	for _, r := range s.Add {
+		rights = append(rights, "+"+r)
+	}
+	switch {
+	case len(rights) > 0:
+		parts = append(parts, "rights "+strings.Join(rights, " "))
+	case s.Kind == stand.StepRoleCreate:
+		parts = append(parts, "no rights")
+	}
+	line := s.Kind + ": " + s.Role + ": " + strings.Join(parts, "; ")
+	if holders != nil {
+		line += fmt.Sprintf(" (%d accounts hold this role; they lose the rights marked - unless another role gives them)", *holders)
+	}
+	return line
+}
 
 // standPlan prints the transport plan from the target stand (test) to
 // the current stand (production) offline: exit 0 nothing to do, 1 a plan,
@@ -183,7 +233,7 @@ func (c *cli) standPlan(args []string) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s -> %s\n", pos[0], pos[1])
 	for i, s := range res.Steps {
-		lines, err := stepLines(s)
+		lines, err := stepLines(s, current)
 		if err != nil {
 			return err
 		}
@@ -213,12 +263,14 @@ func (c *cli) standPlan(args []string) error {
 	return nil
 }
 
-// stepLines are the description of s and its commands. Plan validates
-// ids and versions; the check here keeps anything else out of a command
-// line even if that changes.
-func stepLines(s stand.Step) ([]string, error) {
-	if (s.Module != "" && !stand.IsID(s.Module)) || (s.From != "" && !stand.IsRelease(s.From)) || (s.To != "" && !stand.IsRelease(s.To)) {
-		return nil, fmt.Errorf("stand plan: step %s has an invalid id or version", s.Kind)
+// stepLines are the description of s and its commands; current is the
+// stand the plan starts from, for the old name of a role. Plan validates
+// ids, versions and rights; the check here keeps anything else out of a
+// command line even if that changes. A role step has no command: names
+// from the file never go into one.
+func stepLines(s stand.Step, current stand.Stand) ([]string, error) {
+	if !validStep(s) {
+		return nil, fmt.Errorf("stand plan: step %s has an invalid id, version or right", s.Kind)
 	}
 	switch s.Kind {
 	case stand.StepBackup:
@@ -236,6 +288,14 @@ func stepLines(s stand.Step) ([]string, error) {
 	case stand.StepModuleInstall:
 		return []string{fmt.Sprintf("module_install: %s %s", s.Module, s.To),
 			cmdSupervisor + "install --catalog-id " + s.Module}, nil
+	case stand.StepRoleCreate, stand.StepRoleUpdate:
+		old := ""
+		for _, r := range current.Roles {
+			if r.ID == s.Role {
+				old = r.Name
+			}
+		}
+		return []string{roleLine(s, old, nil), cmdRoles}, nil
 	case stand.StepVerify:
 		// Fixed placeholders: a path of the call never goes into a command.
 		return []string{`verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running`,
@@ -263,9 +323,9 @@ func blockerLine(b stand.Blocker) string {
 		return fmt.Sprintf("%s: the %s stand does not know its modules (core without supervisor)", b.Code, b.Side)
 	case stand.BlockInvalidID:
 		if b.Side != "" {
-			return fmt.Sprintf("%s: the %s stand has an invalid module id", b.Code, b.Side)
+			return fmt.Sprintf("%s: the %s stand has an invalid module id or id of a new role", b.Code, b.Side)
 		}
-		return b.Code + ": a stand has an invalid configuration key or role id"
+		return b.Code + ": a stand has an invalid configuration key, role id or right"
 	}
 	return b.Code
 }
@@ -276,8 +336,10 @@ func noteLine(n stand.Note) string {
 		return n.Path + ": only in the current stand; a transport never removes modules"
 	case stand.NoteConfig:
 		return n.Path + ": differs; configuration is not transported yet"
-	case stand.NoteRoles:
-		return n.Path + ": differs; roles are not transported yet"
+	case stand.NoteRoleOnlyCurrent:
+		return n.Path + ": only in the current stand; a transport never deletes roles"
+	case stand.NoteRoleBuiltin:
+		return n.Path + ": a built-in role differs; built-in roles come with the core version"
 	}
 	return n.Path
 }

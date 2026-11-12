@@ -2,6 +2,7 @@ package stand
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -46,12 +47,96 @@ func TestPlan(t *testing.T) {
 				s.Roles = append(s.Roles, Role{ID: "kasse", Name: "Kasse"})
 			},
 			curr: same,
+			steps: []Step{
+				{Kind: StepRoleCreate, Role: "kasse", Name: "Kasse"},
+				{Kind: StepVerify},
+			},
 			notes: []Note{
 				{NoteConfig, "config.log_level"},
 				{NoteConfig, "config.public_url"},
-				{NoteRoles, "roles.admin.rights"},
-				{NoteRoles, "roles.kasse"},
+				{NoteRoleBuiltin, "roles.admin.rights"},
 			},
+		},
+		{
+			name: "role only in the target",
+			target: func(s *Stand) {
+				s.Roles = append(s.Roles, Role{ID: "kasse", Name: "Kasse", Rights: []string{"kasse.write", "core.members.read"}})
+			},
+			curr: same,
+			steps: []Step{
+				{Kind: StepRoleCreate, Role: "kasse", Name: "Kasse", Add: []string{"core.members.read", "kasse.write"}},
+				{Kind: StepVerify},
+			},
+		},
+		{
+			name: "role name and rights differ",
+			target: func(s *Stand) {
+				s.Roles = append(s.Roles,
+					Role{ID: "kasse", Name: "Kassenwart", Rights: []string{"kasse.read", "core.members.read", "b.b"}},
+					Role{ID: "jugend", Name: "Jugend", Rights: []string{"a.a"}},
+					Role{ID: "same", Name: "Gleich", Rights: []string{"a.a"}})
+			},
+			curr: func(s *Stand) {
+				s.Roles = append(s.Roles,
+					Role{ID: "kasse", Name: "Kasse", Rights: []string{"kasse.write", "core.members.read", "a.a"}},
+					Role{ID: "jugend", Name: "Jugendwart", Rights: []string{"a.a"}},
+					Role{ID: "same", Name: "Gleich", Rights: []string{"a.a"}})
+			},
+			steps: []Step{
+				{Kind: StepRoleUpdate, Role: "jugend", Name: "Jugend"},
+				{Kind: StepRoleUpdate, Role: "kasse", Name: "Kassenwart", Add: []string{"b.b", "kasse.read"}, Remove: []string{"a.a", "kasse.write"}},
+				{Kind: StepVerify},
+			},
+		},
+		{
+			name:   "role only in production",
+			target: same,
+			curr: func(s *Stand) {
+				s.Roles = append(s.Roles, Role{ID: "kasse", Name: "Kasse", Rights: []string{"a.a"}})
+			},
+			notes: []Note{{NoteRoleOnlyCurrent, "roles.kasse"}},
+		},
+		{
+			name: "built-in roles only notes",
+			target: func(s *Stand) {
+				s.Roles[0].Name, s.Roles[0].Rights = "Admin", []string{"x.y"}
+				s.Roles = append(s.Roles, Role{ID: "neu", Name: "Neu", Builtin: true}, Role{ID: "flag", Name: "Flag", Builtin: true}, Role{ID: "own", Name: "Own"})
+			},
+			curr: func(s *Stand) {
+				s.Roles = append(s.Roles, Role{ID: "flag", Name: "Flag"}, Role{ID: "own", Name: "Own", Builtin: true, Rights: []string{"a.a"}})
+			},
+			notes: []Note{
+				{NoteRoleBuiltin, "roles.admin.name"},
+				{NoteRoleBuiltin, "roles.admin.rights"},
+				{NoteRoleBuiltin, "roles.flag.builtin"},
+				{NoteRoleBuiltin, "roles.neu"},
+				{NoteRoleBuiltin, "roles.own.builtin"},
+				{NoteRoleBuiltin, "roles.own.rights"},
+			},
+		},
+		{
+			name: "programs and roles",
+			target: func(s *Stand) {
+				s.Modules[1].Version = "2026.11.0"
+				s.Roles = append(s.Roles, Role{ID: "b-role", Name: "B"}, Role{ID: "a-role", Name: "A"}, Role{ID: "upd", Name: "U2"})
+			},
+			curr: func(s *Stand) { s.Roles = append(s.Roles, Role{ID: "upd", Name: "U"}) },
+			steps: []Step{
+				{Kind: StepBackup},
+				{Kind: StepModuleUpdate, Module: "kasse", From: "2026.10.1", To: "2026.11.0"},
+				{Kind: StepRoleCreate, Role: "a-role", Name: "A"},
+				{Kind: StepRoleCreate, Role: "b-role", Name: "B"},
+				{Kind: StepRoleUpdate, Role: "upd", Name: "U2"},
+				{Kind: StepVerify},
+			},
+		},
+		{
+			name: "invalid rights or new role ids",
+			target: func(s *Stand) {
+				s.Roles = append(s.Roles, Role{ID: "kasse", Name: "K", Rights: []string{"x y; rm"}}, Role{ID: "9neu", Name: "N"}, Role{ID: "rights", Name: "R"})
+			},
+			curr:     same,
+			blockers: []Blocker{{Code: BlockInvalidID, Side: SideTarget}, {Code: BlockInvalidID}, {Code: BlockInvalidID, Side: SideTarget}},
 		},
 		{
 			name: "full order",
@@ -181,7 +266,7 @@ func TestPlan(t *testing.T) {
 				{Kind: StepCoreUpdate, From: "2026.10.3", To: "2026.11.0"},
 				{Kind: StepVerify},
 			},
-			notes: []Note{{NoteRoles, "roles.admin.name"}},
+			notes: []Note{{NoteRoleBuiltin, "roles.admin.name"}},
 		},
 		{
 			name:     "modules unknown in target",
@@ -251,8 +336,13 @@ func TestPlan(t *testing.T) {
 						t.Errorf("step %+v: version %q", s, v)
 					}
 				}
-				if s.Module != "" && !IsID(s.Module) {
+				if (s.Module != "" && !IsID(s.Module)) || (s.Role != "" && !IsID(s.Role)) {
 					t.Errorf("step %+v: id", s)
+				}
+				for _, r := range append(slices.Clone(s.Add), s.Remove...) {
+					if !IsRight(r) {
+						t.Errorf("step %+v: right %q", s, r)
+					}
 				}
 			}
 			for _, n := range got.Notes {

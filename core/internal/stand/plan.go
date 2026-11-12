@@ -14,6 +14,8 @@ const (
 	StepCoreUpdate    = "core_update"
 	StepModuleUpdate  = "module_update"
 	StepModuleInstall = "module_install"
+	StepRoleCreate    = "role_create"
+	StepRoleUpdate    = "role_update"
 	StepVerify        = "verify"
 )
 
@@ -33,9 +35,10 @@ const (
 	// BlockModulesUnknown: a stand has "modules": null; its core had no
 	// supervisor and does not know the modules.
 	BlockModulesUnknown = "modules_unknown"
-	// BlockInvalidID: a module id, role id or configuration key does not
-	// look like one. Decode refuses such files, so only a Stand built
-	// elsewhere has it.
+	// BlockInvalidID: a module id, role id, right or configuration key
+	// does not look like one. Decode refuses invalid ids and keys, so
+	// mostly a Stand built elsewhere has it; a right of a role step or the
+	// id of a new role is checked only here.
 	BlockInvalidID = "invalid_id"
 )
 
@@ -46,8 +49,12 @@ const (
 	NoteOnlyCurrent = "only_current"
 	// NoteConfig: a configuration key differs; not transported yet.
 	NoteConfig = "config"
-	// NoteRoles: a role definition differs; not transported yet.
-	NoteRoles = "roles"
+	// NoteRoleOnlyCurrent: a role exists only in the current stand. A
+	// transport never deletes roles.
+	NoteRoleOnlyCurrent = "role_only_current"
+	// NoteRoleBuiltin: a built-in role differs, or the builtin flag; they
+	// come with the core version.
+	NoteRoleBuiltin = "role_builtin"
 )
 
 // Sides of a Blocker.
@@ -56,13 +63,21 @@ const (
 	SideCurrent = "current"
 )
 
-// Step is one step of a transport. Module is "" for the core, the backup
-// and the verification. From and To are calendar versions Plan has parsed;
-// From is "" for an install.
+// Step is one step of a transport. Module is "" for the core, the backup,
+// the verification and the role steps. From and To are calendar versions
+// Plan has parsed; From is "" for an install.
+//
+// A role step names the role in Role. Name is the name of a new role or
+// the new name of a changed one, "" if the name stays; it comes from the
+// file and may hold any character, so it is shown only as a JSON string.
+// Add and Remove are the rights the role gains and loses, sorted, nil if
+// none.
 type Step struct {
-	Kind     string
-	Module   string
-	From, To string
+	Kind        string
+	Module      string
+	From, To    string
+	Role, Name  string
+	Add, Remove []string
 }
 
 // Blocker is a reason why there is no plan. Module is "" for the core and
@@ -92,12 +107,15 @@ type Result struct {
 	Notes    []Note
 }
 
-// Plan returns the steps that bring the programs of current (production)
-// to the versions of target (test): backup, core_update, module_update
-// and module_install (each sorted by module id), verify. Configuration
-// and roles are only notes. Every id and version in the result matches
-// namePattern or is a parsed calendar version, so the CLI may put it into
-// a command line. Plan is deterministic and changes neither stand.
+// Plan returns the steps that bring the programs and the own roles of
+// current (production) to those of target (test): backup, core_update,
+// module_update and module_install (each sorted by module id), role_create
+// and role_update (each sorted by role id), verify. Only a plan with a
+// program step has the backup. Configuration, roles only in production
+// and built-in roles are notes. Every id and version in the result
+// matches namePattern or is a parsed calendar version, so the CLI may put
+// it into a command line; rights match rightPattern; role names never
+// go into one. Plan is deterministic and changes neither stand.
 func Plan(target, current Stand) Result {
 	target, current = normalize(target), normalize(current)
 	var r Result
@@ -153,23 +171,98 @@ func Plan(target, current Stand) Result {
 		}
 	}
 
-	r.Notes = append(r.Notes, settingNotes(target, current, block)...)
-	slices.SortFunc(r.Notes, func(a, b Note) int { return cmp.Compare(a.Path, b.Path) })
+	notes, valid := settingNotes(target, current, block)
+	r.Notes = append(r.Notes, notes...)
+	var creates, changes []Step
+	if valid {
+		creates, changes = roleSteps(target, current, block)
+	}
+	slices.SortFunc(r.Notes, func(a, b Note) int { return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Code, b.Code)) })
 	r.Blockers = slices.CompactFunc(r.Blockers, func(a, b Blocker) bool { return a == b })
 	if len(r.Blockers) > 0 {
 		return r
 	}
-	if coreStep == nil && len(updates) == 0 && len(installs) == 0 {
+	programs := coreStep != nil || len(updates) > 0 || len(installs) > 0
+	if !programs && len(creates) == 0 && len(changes) == 0 {
 		return r
 	}
-	r.Steps = append(r.Steps, Step{Kind: StepBackup})
+	if programs {
+		r.Steps = append(r.Steps, Step{Kind: StepBackup})
+	}
 	if coreStep != nil {
 		r.Steps = append(r.Steps, *coreStep)
 	}
 	r.Steps = append(r.Steps, updates...)
 	r.Steps = append(r.Steps, installs...)
+	r.Steps = append(r.Steps, creates...)
+	r.Steps = append(r.Steps, changes...)
 	r.Steps = append(r.Steps, Step{Kind: StepVerify})
 	return r
+}
+
+// roleSteps returns role_create for every own role (not built in) only in
+// target and role_update for every own role on both sides whose name or
+// rights differ, each sorted by id. A new role id must match
+// newRolePattern, every right of a step rightPattern; else it blocks.
+func roleSteps(target, current Stand, block func(Blocker)) (creates, changes []Step) {
+	have := byID(current.Roles, roleID)
+	for _, t := range target.Roles {
+		if t.Builtin {
+			continue
+		}
+		cur, ok := have[t.ID]
+		var step Step
+		switch {
+		case !ok:
+			if !newRolePattern.MatchString(t.ID) || t.ID == reservedRoleID {
+				block(Blocker{Code: BlockInvalidID, Side: SideTarget})
+				continue
+			}
+			step = Step{Kind: StepRoleCreate, Role: t.ID, Name: t.Name, Add: listOrNil(t.Rights)}
+		case cur.Builtin:
+			continue
+		default:
+			add, remove := difference(t.Rights, cur.Rights), difference(cur.Rights, t.Rights)
+			name := ""
+			if t.Name != cur.Name {
+				name = t.Name
+			}
+			if name == "" && add == nil && remove == nil {
+				continue
+			}
+			step = Step{Kind: StepRoleUpdate, Role: t.ID, Name: name, Add: add, Remove: remove}
+		}
+		if slices.ContainsFunc(step.Add, notRight) || slices.ContainsFunc(step.Remove, notRight) {
+			block(Blocker{Code: BlockInvalidID})
+			continue
+		}
+		if step.Kind == StepRoleCreate {
+			creates = append(creates, step)
+		} else {
+			changes = append(changes, step)
+		}
+	}
+	return creates, changes
+}
+
+// difference returns the rights of a that b lacks, sorted (a is), nil if
+// none.
+func difference(a, b []string) []string {
+	in := set(b)
+	var out []string
+	for _, r := range a {
+		if !in[r] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func listOrNil(list []string) []string {
+	if len(list) == 0 {
+		return nil
+	}
+	return slices.Clone(list)
 }
 
 // compare checks one version pair of the core (module "") or of a
@@ -201,10 +294,12 @@ func compare(module, target, current string, block func(Blocker)) (step *Step, o
 	return nil, true
 }
 
-// settingNotes are the paths of config.* and roles.* that differ, each
-// once and sorted, without values.
-func settingNotes(target, current Stand, block func(Blocker)) []Note {
-	valid := true
+// settingNotes are the paths of config.* and of the roles Plan does not
+// transport that differ, each once and sorted, without values: roles
+// only in current (NoteRoleOnlyCurrent) and roles built in on either
+// side (NoteRoleBuiltin). valid is false when it reported a blocker.
+func settingNotes(target, current Stand, block func(Blocker)) (notes []Note, valid bool) {
+	valid = true
 	for k := range target.Config {
 		valid = valid && namePattern.MatchString(k)
 	}
@@ -218,23 +313,34 @@ func settingNotes(target, current Stand, block func(Blocker)) []Note {
 	}
 	if !valid {
 		block(Blocker{Code: BlockInvalidID})
-		return nil
+		return nil, false
 	}
-	var notes []Note
+	want, have := byID(target.Roles, roleID), byID(current.Roles, roleID)
 	for _, c := range Diff(target, current) {
 		code := ""
 		switch {
 		case strings.HasPrefix(c.Path, "config."):
 			code = NoteConfig
 		case strings.HasPrefix(c.Path, "roles."):
-			code = NoteRoles
+			id, _, _ := strings.Cut(strings.TrimPrefix(c.Path, "roles."), ".")
+			t, inTarget := want[id]
+			cur, inCurrent := have[id]
+			switch {
+			case !inTarget:
+				code = NoteRoleOnlyCurrent
+			case t.Builtin || (inCurrent && cur.Builtin):
+				code = NoteRoleBuiltin
+			default:
+				// An own role in target: a role step.
+				continue
+			}
 		default:
 			continue
 		}
 		notes = append(notes, Note{Code: code, Path: c.Path})
 	}
 	// Diff sorts by path; a role with several changed rights has one note.
-	return slices.Compact(notes)
+	return slices.Compact(notes), true
 }
 
 // releasePattern is a calendar version YYYY.M.N as scripts/release takes
@@ -264,3 +370,23 @@ func IsRelease(v string) bool {
 // IsID reports whether id is a valid module id, role id or configuration
 // key.
 func IsID(id string) bool { return namePattern.MatchString(id) }
+
+var (
+	// rightPattern is what a right looks like: dotted lower-case words,
+	// as the core rights and the rights of module manifests are, at most
+	// 128 characters as the roles catalog takes them.
+	rightPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$`)
+	// newRolePattern is the id of a role the roles service accepts for a
+	// new role: 2 to 32 characters, a letter first.
+	newRolePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+)
+
+// reservedRoleID is no role id: it would collide with the path
+// /api/v1/roles/rights.
+const reservedRoleID = "rights"
+
+func notRight(r string) bool { return !IsRight(r) }
+
+// IsRight reports whether r looks like a right; it is then safe in a
+// command line.
+func IsRight(r string) bool { return len(r) <= 128 && rightPattern.MatchString(r) }

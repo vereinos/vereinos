@@ -76,6 +76,8 @@ type runs struct {
 	code    string
 	// block, if set, holds every run until it is closed.
 	block chan struct{}
+	// noJob: a run ends without a job, as a transport of roles only.
+	noJob bool
 }
 
 func (r *runs) run(_ context.Context, p access.Principal, session string, a Action) (string, any, int, string) {
@@ -89,6 +91,9 @@ func (r *runs) run(_ context.Context, p access.Principal, session string, a Acti
 	r.who = append(r.who, p.ID)
 	if r.code != "" {
 		return "", nil, http.StatusConflict, r.code
+	}
+	if r.noJob {
+		return "", map[string]bool{"roles_applied": true}, 0, ""
 	}
 	return "job-1", map[string]string{"id": "job-1"}, 0, ""
 }
@@ -577,10 +582,10 @@ func TestConfirmTransport(t *testing.T) {
 			}
 			msg := readText(t, ce.ws)
 			var got map[string]any
-			if err := json.Unmarshal(msg, &got); err != nil || got["type"] != "confirm" || got["action"] != ActionTransport || got["plan_id"] != transportAction.PlanID || len(got) != 8 {
+			if err := json.Unmarshal(msg, &got); err != nil || got["type"] != "confirm" || got["action"] != ActionTransport || got["plan_id"] != transportAction.PlanID || len(got) != 9 {
 				t.Fatalf("message %s", msg)
 			}
-			if !strings.Contains(string(msg), `"steps":[{"module":"imkerei","from":"2026.10.0","to":"2026.11.0"},{"module":"kasse","from":"2026.10.1","to":"2026.11.0"}]`) ||
+			if !strings.Contains(string(msg), `"steps":[{"module":"imkerei","from":"2026.10.0","to":"2026.11.0"},{"module":"kasse","from":"2026.10.1","to":"2026.11.0"}],"roles":[]}`) ||
 				strings.Contains(string(msg), "vereinos-stand") {
 				t.Fatalf("message %s", msg)
 			}
@@ -601,5 +606,38 @@ func TestConfirmTransport(t *testing.T) {
 				t.Fatalf("runs %+v", ce.runs.calls)
 			}
 		})
+	}
+}
+
+// The role steps of a transport go to the browser with the number of
+// holders; a transport without a job is done for the shell once it ran.
+func TestConfirmTransportRoles(t *testing.T) {
+	ce := newConfirmEnv(t)
+	ce.runs.noJob = true
+	two := 2
+	a := Action{Action: ActionTransport, PlanID: strings.Repeat("ab", 32), Target: []byte(`{}`), Roles: []RoleStep{
+		{Kind: "role_create", Role: "kasse", Name: "Kasse", Add: []string{"core.members.read"}},
+		{Kind: "role_update", Role: "imker", Name: "", Remove: []string{"imkerei.staende.schreiben"}, Holders: &two},
+	}}
+	c, err := ce.m.Request(context.Background(), ce.agent.TID, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := string(readText(t, ce.ws))
+	want := `"steps":[],"roles":[{"kind":"role_create","role":"kasse","name":"Kasse","add":["core.members.read"],"remove":[]},` +
+		`{"kind":"role_update","role":"imker","name":"","add":[],"remove":["imkerei.staende.schreiben"],"holders":2}]}`
+	if !strings.HasSuffix(msg, want) {
+		t.Fatalf("message %s", msg)
+	}
+	shell := ce.shellClient(t)
+	if _, st := shell(http.MethodGet, c.ID); st["done"] != nil {
+		t.Fatalf("pending %v", st)
+	}
+	body := `{"action":"transport","module":"","all":false,"plan_id":"` + a.PlanID + `"}`
+	if status, out := ce.browser(t, http.MethodPost, c.ID, body); status != http.StatusAccepted || !strings.Contains(out, `"roles_applied":true`) {
+		t.Fatalf("%d %s", status, out)
+	}
+	if _, st := shell(http.MethodGet, c.ID); st["state"] != ConfirmConfirmed || st["done"] != true || st["job"] != nil {
+		t.Fatalf("state %v", st)
 	}
 }

@@ -102,6 +102,9 @@ type confirmationInfo struct {
 	State     string `json:"state"`
 	Job       string `json:"job"`
 	Code      string `json:"code"`
+	// Done: confirmed and run without a job (a transport of role steps
+	// only).
+	Done bool `json:"done"`
 }
 
 type jobInfo struct {
@@ -176,7 +179,7 @@ func (c *cli) waitConfirmation(cl *client, id string) (string, error) {
 		switch st.State {
 		case "pending":
 		case "confirmed":
-			if st.Job != "" {
+			if st.Job != "" || st.Done {
 				return st.Job, nil
 			}
 		case "rejected":
@@ -262,8 +265,14 @@ func refusedMessage(code string) string {
 		return "confirmed, but the core runs without the supervisor; nothing was done"
 	case "plan_changed":
 		return "confirmed, but the stand of production changed since the plan was shown; nothing was done, run the command again"
-	case "blocked", "core_update_required", "install_by_hand", "nothing_to_transport", "too_many_updates":
+	case "blocked", "core_update_required", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "too_many_roles":
 		return "confirmed, but the plan can no longer be applied: " + refusalLines(code)
+	case "roles_forbidden":
+		return "confirmed, but you may not grant or change rights you do not hold yourself (docs/rollen.md); nothing was done"
+	case "roles_applied_only":
+		return "confirmed; the role steps were applied, but the supervisor is busy or does not answer, so no module was updated; run vos stand apply again later"
+	case "invalid_stand":
+		return "confirmed, but the core does not accept a role of the stand file, so nothing was done; check the role names and rights in the stand file and try again"
 	}
 	return fmt.Sprintf("confirmed, but the core could not start the job (%s); nothing was done", printable(code))
 }

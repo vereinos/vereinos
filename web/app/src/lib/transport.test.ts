@@ -8,6 +8,8 @@ import {
   loadStored,
   planTransport,
   refusalOf,
+  roleName,
+  roleStepsOf,
   standFile,
   standFileName,
   storeTransport,
@@ -16,12 +18,13 @@ import {
 } from './transport';
 
 const PLAN_ID = 'a'.repeat(64);
-const update = (module: string) => ({ kind: 'module_update', module, from: '2026.10.0', to: '2026.11.0' });
+const step = (kind: string, more: Record<string, unknown> = {}) => ({ kind, module: '', from: '', to: '', role: '', name: '', add: [], remove: [], ...more });
+const update = (module: string) => step('module_update', { module, from: '2026.10.0', to: '2026.11.0' });
 const PLAN = {
   plan_id: PLAN_ID,
   applicable: true,
   refusal: '',
-  steps: [{ kind: 'backup', module: '', from: '', to: '' }, update('imkerei'), { kind: 'verify', module: '', from: '', to: '' }],
+  steps: [step('backup'), update('imkerei'), step('verify')],
   blockers: [],
   notes: [{ code: 'config', path: 'config.log_level' }],
 };
@@ -48,8 +51,18 @@ describe('toPlan', () => {
   it('reads a plan', () => {
     const p = toPlan(PLAN);
     expect(p.planId).toBe(PLAN_ID);
-    expect(p.steps[1]).toEqual(update('imkerei'));
+    expect(p.steps[1]).toEqual({ ...update('imkerei'), holders: null });
     expect(p.notes).toEqual([{ code: 'config', path: 'config.log_level' }]);
+  });
+
+  it('reads role steps with the number of holders', () => {
+    const create = step('role_create', { role: 'kasse', name: 'Kasse', add: ['core.members.read'] });
+    const change = step('role_update', { role: 'imker', name: '', add: [], remove: ['imkerei.staende.schreiben'], holders: 3 });
+    const p = toPlan({ ...PLAN, steps: [create, change, step('verify')] });
+    expect(roleStepsOf(p)).toEqual([
+      { ...create, holders: null },
+      { ...change, holders: 3 },
+    ]);
   });
 
   it.each([
@@ -57,6 +70,9 @@ describe('toPlan', () => {
     ['no applicable', { ...PLAN, applicable: 'yes' }],
     ['no steps', { ...PLAN, steps: null }],
     ['a step without to', { ...PLAN, steps: [{ kind: 'module_update', module: 'imkerei', from: '2026.10.0' }] }],
+    ['a step without rights', { ...PLAN, steps: [{ ...step('role_create'), add: undefined }] }],
+    ['a right that is no string', { ...PLAN, steps: [step('role_create', { add: [1] })] }],
+    ['negative holders', { ...PLAN, steps: [step('role_update', { remove: ['a.b'], holders: -1 })] }],
     ['a blocker with a number', { ...PLAN, blockers: [{ code: 'downgrade', module: 'imkerei', side: '', from: 1, to: '' }] }],
     ['a note without path', { ...PLAN, notes: [{ code: 'config' }] }],
     ['no object', []],
@@ -133,13 +149,26 @@ describe('requests', () => {
   });
 
   it('applies exactly the plan', async () => {
-    const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB }, 202));
+    const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB, roles_applied: true }, 202));
     vi.stubGlobal('fetch', mock);
-    const job = await applyTransport(JSON.stringify(STAND), PLAN_ID);
-    expect(job.id).toBe(JOB.id);
+    const applied = await applyTransport(JSON.stringify(STAND), PLAN_ID);
+    expect(applied.job?.id).toBe(JOB.id);
+    expect(applied.rolesApplied).toBe(true);
     const [input, init] = mock.mock.calls[0]!;
     expect(`${init?.method} ${String(input)}`).toBe('POST /api/v1/transport/apply');
     expect(JSON.parse(String(init?.body))).toEqual({ stand: STAND, plan_id: PLAN_ID });
+  });
+
+  it('applies a plan of roles only', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ roles_applied: true, verified: true })));
+    expect(await applyTransport(JSON.stringify(STAND), PLAN_ID)).toEqual({ job: null, rolesApplied: true, verified: true, jobError: '' });
+  });
+
+  it('tells when the roles were applied but the job did not start', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'busy', roles_applied: true }, 409)));
+    expect(await applyTransport(JSON.stringify(STAND), PLAN_ID)).toEqual({ job: null, rolesApplied: true, verified: false, jobError: 'busy' });
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'busy' }, 409)));
+    await expect(applyTransport(JSON.stringify(STAND), PLAN_ID)).rejects.toMatchObject({ status: 409, code: 'busy' });
   });
 
   it('downloads the own stand as a file', async () => {
@@ -205,5 +234,17 @@ describe('stored file', () => {
     expect(loadStored()).toBeNull();
     window.sessionStorage.setItem('vos-transport', 'no json');
     expect(loadStored()).toBeNull();
+  });
+});
+
+describe('roleName', () => {
+  it.each([
+    ['Kasse', 'Kasse'],
+    ['A\u202eB', 'A\\u202eB'],
+    ['A\nB', 'A\\u000aB'],
+    ['A\u200bB', 'A\\u200bB'],
+    ['A\u2028B\u2029C', 'A\\u2028B\\u2029C'],
+  ])('%j', (name, want) => {
+    expect(roleName(name)).toBe(want);
   });
 });

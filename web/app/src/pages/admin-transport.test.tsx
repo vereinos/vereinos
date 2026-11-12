@@ -30,7 +30,7 @@ const JOB_ID = '0123456789abcdef0123456789abcdef';
 const STAND = { format: 'vereinos-stand/1', core: { version: '2026.11.0', schema: 39 }, config: {}, modules: [], roles: [] };
 const STAND_TEXT = JSON.stringify(STAND, null, 2);
 
-const step = (kind: string, module = '', from = '', to = '') => ({ kind, module, from, to });
+const step = (kind: string, module = '', from = '', to = '') => ({ kind, module, from, to, role: '', name: '', add: [] as string[], remove: [] as string[] });
 const update = (module: string, from = '2026.10.0', to = '2026.11.0') => step('module_update', module, from, to);
 const plan = (over: Record<string, unknown> = {}) => ({
   plan_id: PLAN_ID,
@@ -92,6 +92,7 @@ function button(root: ParentNode, text: string): HTMLElement {
 }
 const hasButton = (root: ParentNode, text: string) => [...root.querySelectorAll('button, a')].some((e) => e.textContent?.trim() === text);
 const heading = (app: Rendered) => app.container.querySelector('h1')?.textContent;
+const intro = (app: Rendered) => app.container.querySelector('header h1 + p')?.textContent;
 const counter = (app: Rendered) => app.container.querySelector('header [aria-live="polite"]')?.textContent;
 const message = (app: Rendered) => app.container.querySelector('[data-transport-message]')?.textContent;
 const fileError = (app: Rendered) => app.container.querySelector('[data-transport-file-error]')?.textContent ?? '';
@@ -404,6 +405,7 @@ describe('step 4: the progress', () => {
       ),
     );
     expect(heading(app)).toBe(T.progress.title);
+    expect(intro(app)).toBe(T.progress.intro);
     expect(app.container.querySelector('[data-transport-result]')?.textContent).toBe(T.progress.running);
     expect(state(app, 'imkerei')).toBe('pending');
     expect(app.text()).toContain(T.progress.keepsRunning);
@@ -604,5 +606,107 @@ describe('Later and Not now', () => {
     await flush();
     expect(heading(app)).toBe(T.progress.title);
     expect(window.sessionStorage.length).toBe(0);
+  });
+});
+
+describe('role steps', () => {
+  const roleCreate = { ...step('role_create'), role: 'kasse', name: 'Kasse‮', add: ['core.members.read'] };
+  const roleUpdate = { ...step('role_update'), role: 'imker', name: 'Imkerei', add: ['imkerei.nachweise.drucken'], remove: ['imkerei.staende.schreiben'], holders: 3 };
+  const rolesPlan = (over: Record<string, unknown> = {}) =>
+    plan({
+      steps: [roleCreate, roleUpdate, step('verify')],
+      notes: [
+        { code: 'role_only_current', path: 'roles.jugend' },
+        { code: 'role_builtin', path: 'roles.admin.rights' },
+      ],
+      ...over,
+    });
+  const roleItems = (app: Rendered) => [...app.container.querySelectorAll('[data-transport-roles] > li')];
+
+  it('lists new and changed roles, the rights that go apart and how many accounts hold the role', async () => {
+    stub({ [PLAN]: answer(rolesPlan()) });
+    const app = await toPlan();
+    const section = app.container.querySelector('[data-transport-roles]')!;
+    expect(document.getElementById(section.getAttribute('aria-labelledby')!)?.textContent).toBe('2 Rollen');
+    const [create, change] = roleItems(app);
+    // The name from the file with its hidden character escaped.
+    expect(create!.textContent).toContain('Neue Rolle „Kasse\\u202e“ (kasse)');
+    expect(create!.textContent).not.toContain('‮');
+    expect(create!.querySelector('[data-role-remove]')).toBeNull();
+    expect(change!.textContent).toContain('Rolle imker heißt künftig „Imkerei“');
+    expect([...change!.querySelectorAll('[data-role-add] > li')].map((li) => li.textContent)).toEqual(['imkerei.nachweise.drucken']);
+    const lost = change!.querySelector('[data-role-remove]')!;
+    expect(lost.className).toContain('bg-error-container');
+    expect(document.getElementById(lost.querySelector('ul')!.getAttribute('aria-labelledby')!)?.textContent).toBe(T.roles.removeTitle);
+    expect(lost.textContent).toContain('imkerei.staende.schreiben');
+    expect(lost.textContent).toContain('Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt (3 Konten)');
+    const notes = app.container.querySelector('[data-transport-notes]')!.textContent;
+    expect(notes).toContain(T.note.role_only_current);
+    expect(notes).toContain(T.note.role_builtin);
+    expect(hasButton(app.container, T.next)).toBe(true);
+  });
+
+  it('links to the modules for a right production does not know', async () => {
+    stub({ [PLAN]: answer(refused('unknown_right', { steps: [roleCreate, step('verify')] })) });
+    const app = await toPlan();
+    const box = app.container.querySelector('[data-transport-refusal="unknown_right"]')!;
+    expect(box.textContent).toContain(T.refusal.unknown_right);
+    expect(box.querySelector('a')?.textContent).toBe(T.refusal.toModules);
+    expect(hasButton(app.container, T.next)).toBe(false);
+  });
+
+  it('applies a plan of roles only without a job and verifies it', async () => {
+    const mock = stub({ [PLAN]: sequence(answer(rolesPlan()), answer(NOTHING)), [APPLY]: answer({ roles_applied: true, verified: true }) });
+    const app = await toPlan();
+    await click(button(app.container, T.next));
+    expect(app.text()).toContain(T.release.rolesAtOnce);
+    expect(roleItems(app)).toHaveLength(2);
+    await click(button(app.container, T.release.start));
+    await flush();
+    await flush();
+    expect(heading(app)).toBe(T.progress.title);
+    expect(intro(app)).toBe(T.progress.introRolesOnly);
+    expect(app.container.querySelector('[data-roles-applied]')?.textContent).toBe(T.progress.rolesApplied);
+    expect(app.container.querySelector('[data-transport-verified]')?.textContent).toBe(T.progress.verified);
+    expect(calls(mock).filter((c) => c === JOBS)).toHaveLength(1);
+  });
+
+  it('names the role step in the intro of the progress for a mixed plan', async () => {
+    const mixed = rolesPlan({ steps: [step('backup'), update('imkerei'), roleCreate, step('verify')] });
+    stub({
+      [PLAN]: answer(mixed),
+      [APPLY]: answer({ job: job('running', [jobStep('imkerei', 'pending')]), roles_applied: true }, 202),
+      [JOBS]: sequence(answer({ jobs: [] }), answer({ jobs: [job('running', [jobStep('imkerei', 'running')])] })),
+    });
+    const app = await toPlan();
+    await click(button(app.container, T.next));
+    await click(button(app.container, T.release.start));
+    await flush();
+    expect(heading(app)).toBe(T.progress.title);
+    expect(intro(app)).toBe(T.progress.introRoles);
+    expect(app.container.querySelector('[data-roles-applied]')?.textContent).toBe(T.progress.rolesApplied);
+  });
+
+  it('shows the new plan when the roles were applied but the job did not start', async () => {
+    const mixed = rolesPlan({ steps: [step('backup'), update('imkerei'), roleCreate, step('verify')] });
+    const modulesOnly = plan({ plan_id: NEW_PLAN_ID, steps: [step('backup'), update('imkerei'), step('verify')] });
+    stub({ [PLAN]: sequence(answer(mixed), answer(modulesOnly)), [APPLY]: answer({ error: 'busy', roles_applied: true }, 409) });
+    const app = await toPlan();
+    await click(button(app.container, T.next));
+    await click(button(app.container, T.release.start));
+    await flush();
+    expect(heading(app)).toBe(T.plan.title);
+    expect(message(app)).toBe(`${T.release.rolesAppliedJobFailed} ${T.error.busy}`);
+    expect(roleItems(app)).toHaveLength(0);
+  });
+
+  it('explains when the person may not change these rights', async () => {
+    stub({ [PLAN]: answer(rolesPlan()), [APPLY]: answer({ error: 'roles_forbidden' }, 403) });
+    const app = await toPlan();
+    await click(button(app.container, T.next));
+    await click(button(app.container, T.release.start));
+    await flush();
+    expect(heading(app)).toBe(T.release.title);
+    expect(message(app)).toBe(T.error.roles_forbidden);
   });
 });

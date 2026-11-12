@@ -44,6 +44,8 @@ export class ApiError extends Error {
     readonly fields: Record<string, string> = {},
     /** Seconds from the Retry-After header, when the core sent one. */
     readonly retryAfter?: number,
+    /** The whole JSON answer of the error, for answers with more than a code. */
+    readonly body?: unknown,
   ) {
     super(`auth api: ${status} ${code}`);
     this.name = 'ApiError';

@@ -6,22 +6,34 @@ import { texts } from '../../src/i18n.ts';
 // core of the run, which has no supervisor: its own stand has no modules,
 // so a file with one module plans to the blocker modules_unknown (a real
 // answer of POST /api/v1/transport/plan). Then the flow plays the core
-// with page.route: a plan with two updates, the release (202) and the job,
-// running and then succeeded, up to "Transport verified". Nothing is
-// applied. The core answers GET /api/v1/modules/jobs with 503
+// with page.route: a plan with two updates and two role steps (one of
+// them loses a right, held by 3 accounts), the release (202, roles
+// applied) and the job, running and then succeeded, up to "Transport
+// verified". Nothing is applied. The core answers GET /api/v1/modules/jobs with 503
 // supervisor_off on opening (vos.expectAnswer).
 const t = texts('app');
 
 const PLAN_ID = 'a'.repeat(64);
 const JOB_ID = '0123456789abcdef0123456789abcdef';
-const update = (module: string, from: string) => ({ kind: 'module_update', module, from, to: '2026.11.0' });
+const step0 = { kind: '', module: '', from: '', to: '', role: '', name: '', add: [] as string[], remove: [] as string[] };
+const update = (module: string, from: string) => ({ ...step0, kind: 'module_update', module, from, to: '2026.11.0' });
 const plan = {
   plan_id: PLAN_ID,
   applicable: true,
   refusal: '',
-  steps: [{ kind: 'backup', module: '', from: '', to: '' }, update('imkerei', '2026.10.0'), update('kasse', '2026.10.1'), { kind: 'verify', module: '', from: '', to: '' }],
+  steps: [
+    { ...step0, kind: 'backup' },
+    update('imkerei', '2026.10.0'),
+    update('kasse', '2026.10.1'),
+    { ...step0, kind: 'role_create', role: 'jugend', name: 'Jugendwart', add: ['core.members.read'] },
+    { ...step0, kind: 'role_update', role: 'kasse', name: 'Kassenwart', add: ['kasse.bookings.read'], remove: ['kasse.bookings.write', 'core.members.write'], holders: 3 },
+    { ...step0, kind: 'verify' },
+  ],
   blockers: [],
-  notes: [{ code: 'config', path: 'config.log_level' }],
+  notes: [
+    { code: 'config', path: 'config.log_level' },
+    { code: 'role_only_current', path: 'roles.vorstand' },
+  ],
 };
 const nothing = { ...plan, applicable: false, refusal: 'nothing_to_transport', steps: [], notes: [] };
 const step = (module: string, from: string, state: string) => ({ module, from, to: '2026.11.0', state, code: '' });
@@ -67,7 +79,7 @@ test('Transport', async ({ page, vos }) => {
   await page.route('**/api/v1/transport/plan', (route) => route.fulfill({ json: applied ? nothing : plan }));
   await page.route('**/api/v1/transport/apply', (route) => {
     applied = true;
-    return route.fulfill({ status: 202, json: { job: job('running') } });
+    return route.fulfill({ status: 202, json: { job: job('running'), roles_applied: true } });
   });
   await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: applied ? [job(done ? 'succeeded' : 'running')] : [] } }));
 
@@ -78,6 +90,12 @@ test('Transport', async ({ page, vos }) => {
   const updates = page.getByRole('list', { name: t('transport.plan.updatesTitle_other', { count: 2 }) });
   await expect(updates.getByRole('listitem')).toHaveText(['imkerei: 2026.10.0 → 2026.11.0', 'kasse: 2026.10.1 → 2026.11.0']);
   await expect(page.getByText(t('transport.plan.backup'))).toBeVisible();
+  const roles = page.getByRole('list', { name: t('transport.plan.rolesTitle_other', { count: 2 }) });
+  await expect(roles.getByText(t('transport.roles.create', { role: 'jugend', name: 'Jugendwart' }))).toBeVisible();
+  await expect(roles.getByText(t('transport.roles.rename', { role: 'kasse', name: 'Kassenwart' }))).toBeVisible();
+  const lost = page.getByRole('list', { name: t('transport.roles.removeTitle') });
+  await expect(lost.getByRole('listitem')).toHaveText(['kasse.bookings.write', 'core.members.write']);
+  await expect(page.getByText(t('transport.roles.lost_other', { count: 3 }))).toBeVisible();
   await vos.check('Plan');
 
   await page.getByRole('button', { name: t('transport.next'), exact: true }).click();
@@ -89,6 +107,7 @@ test('Transport', async ({ page, vos }) => {
   await expect(page.getByRole('heading', { level: 1, name: t('transport.progress.title') })).toBeVisible();
   const modules = page.getByRole('list', { name: t('transport.progress.listTitle') });
   await expect(modules.getByRole('listitem')).toHaveText([
+    t('transport.progress.rolesApplied'),
     `imkerei: 2026.10.0 → 2026.11.0: ${t('transport.progress.state.succeeded')}`,
     `kasse: 2026.10.1 → 2026.11.0: ${t('transport.progress.state.running')}`,
   ]);

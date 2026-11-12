@@ -1,7 +1,9 @@
-// Package transport applies the module updates of a transport plan
-// (docs/stand.md, "Transport anwenden"): the core plans the target stand
-// against its own, a person with access.TransportApply releases exactly
-// that plan, and vos-supervisor runs it as one job, a backup of every
+// Package transport applies the module updates and role definitions of a
+// transport plan (docs/stand.md, "Transport anwenden"): the core plans
+// the target stand against its own, a person with access.TransportApply
+// releases exactly that plan, the core applies the role steps in one
+// transaction under the escalation rules of the roles service, and
+// vos-supervisor runs the module updates as one job, a backup of every
 // module first. The core records the release and the result in the
 // audit log.
 package transport
@@ -17,7 +19,9 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -25,6 +29,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 )
@@ -46,9 +51,19 @@ const (
 	// RefusalInstall: a module is new; installing needs the consent to its
 	// rights in Verwaltung → Module.
 	RefusalInstall = "install_by_hand"
-	// RefusalNothing: production has the versions of the target already.
+	// RefusalNothing: production has the versions and roles of the
+	// target already.
 	RefusalNothing = "nothing_to_transport"
+	// RefusalUnknownRight: a role step adds a right the catalog of
+	// production does not have, as its module is missing or older; the
+	// module is updated first.
+	RefusalUnknownRight = "unknown_right"
+	// RefusalTooManyRoles: more than MaxRoleSteps role steps.
+	RefusalTooManyRoles = "too_many_roles"
 )
+
+// MaxRoleSteps is the most role steps one transport has.
+const MaxRoleSteps = 64
 
 // Audit actions; the target is "transport/<plan_id>".
 const (
@@ -95,6 +110,14 @@ type Auditor interface {
 	Append(ctx context.Context, e audit.Entry) (int64, error)
 }
 
+// Roles applies role definitions and counts holders; *roles.Service is
+// one.
+type Roles interface {
+	Catalog() roles.Catalog
+	ApplyDefinitions(ctx context.Context, by audit.Actor, changes []roles.Change) error
+	HolderCounts(ctx context.Context) (map[string]int, error)
+}
+
 // Confirmations opens a confirmation in the browser next to a web
 // terminal; *terminal.Manager is one.
 type Confirmations interface {
@@ -112,6 +135,8 @@ type Options struct {
 	Current func(ctx context.Context) (stand.Stand, error)
 	// Audit records release and result; required.
 	Audit Auditor
+	// Roles applies the role steps; required.
+	Roles Roles
 	// Confirmations opens the confirmation for apply from a web terminal;
 	// nil means none can be asked for there.
 	Confirmations Confirmations
@@ -143,6 +168,8 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 		return nil, errors.New("transport: handler needs the own stand")
 	case opts.Audit == nil:
 		return nil, errors.New("transport: handler needs the audit log")
+	case opts.Roles == nil:
+		return nil, errors.New("transport: handler needs the roles service")
 	}
 	if opts.Base == nil {
 		opts.Base = context.Background()
@@ -168,13 +195,18 @@ type Plan struct {
 	ID      string
 	Refusal string
 	stand.Result
+	// changes are the role steps as the roles service applies them.
+	changes []roles.Change
 }
 
 // Compute plans target against current (stand.Plan) and decides whether
-// the plan can be applied: only module updates can.
-func Compute(target, current stand.Stand) Plan {
+// the plan can be applied: module updates and role steps can. known
+// reports whether a right is in the catalog of production; nil skips
+// that check.
+func Compute(target, current stand.Stand, known func(right string) bool) Plan {
 	p := Plan{Result: stand.Plan(target, current)}
 	p.ID = planID(p.Steps)
+	p.changes = changesOf(p.Steps, target, current)
 	switch {
 	case len(p.Blockers) > 0:
 		p.Refusal = RefusalBlocked
@@ -184,6 +216,12 @@ func Compute(target, current stand.Stand) Plan {
 		p.Refusal = RefusalInstall
 	case len(p.Steps) == 0:
 		p.Refusal = RefusalNothing
+	case len(p.changes) > MaxRoleSteps:
+		p.Refusal = RefusalTooManyRoles
+	case known != nil && slices.ContainsFunc(p.Steps, func(s stand.Step) bool {
+		return slices.ContainsFunc(s.Add, func(r string) bool { return !known(r) })
+	}):
+		p.Refusal = RefusalUnknownRight
 	}
 	return p
 }
@@ -197,13 +235,56 @@ func hasStep(steps []stand.Step, kind string) bool {
 	return false
 }
 
-// planID is SHA-256 over the steps, each as kind, module, from and to.
-// The plan of an empty list has an ID too.
+func isRoleStep(s stand.Step) bool {
+	return s.Kind == stand.StepRoleCreate || s.Kind == stand.StepRoleUpdate
+}
+
+// changesOf are the role steps of steps as the roles service applies
+// them: the whole definition of the target and, for an update, the one
+// of current the plan saw.
+func changesOf(steps []stand.Step, target, current stand.Stand) []roles.Change {
+	want, have := rolesByID(target), rolesByID(current)
+	var out []roles.Change
+	for _, s := range steps {
+		if !isRoleStep(s) {
+			continue
+		}
+		t := want[s.Role]
+		c := roles.Change{ID: s.Role, Create: s.Kind == stand.StepRoleCreate, Name: t.Name, Rights: toRights(t.Rights)}
+		if cur, ok := have[s.Role]; ok && !c.Create {
+			c.FromName, c.FromRights = cur.Name, toRights(cur.Rights)
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func rolesByID(s stand.Stand) map[string]stand.Role {
+	m := make(map[string]stand.Role, len(s.Roles))
+	for _, r := range s.Roles {
+		m[r.ID] = r
+	}
+	return m
+}
+
+func toRights(list []string) []access.Right {
+	out := make([]access.Right, 0, len(list))
+	for _, r := range list {
+		out = append(out, access.Right(r))
+	}
+	return out
+}
+
+// planID is SHA-256 over the steps, each as kind, module, from, to, role,
+// the quoted name and the rights to add and to remove. The plan of an
+// empty list has an ID too.
 func planID(steps []stand.Step) string {
 	h := sha256.New()
 	for _, s := range steps {
-		// Plan validates ids and versions: none has a NUL or a newline.
-		_, _ = h.Write([]byte(s.Kind + "\x00" + s.Module + "\x00" + s.From + "\x00" + s.To + "\n"))
+		// Plan validates ids, versions and rights: none has a NUL, a comma
+		// or a newline. The name may have anything; quoted it has neither.
+		_, _ = h.Write([]byte(s.Kind + "\x00" + s.Module + "\x00" + s.From + "\x00" + s.To + "\x00" + s.Role + "\x00" +
+			strconv.Quote(s.Name) + "\x00" + strings.Join(s.Add, ",") + "\x00" + strings.Join(s.Remove, ",") + "\n"))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -230,15 +311,42 @@ func (p Plan) terminalSteps() []terminal.Step {
 	return out
 }
 
+// terminalRoles are the role steps of p as a confirmation shows them,
+// with the number of holders of every role that loses rights.
+func (p Plan) terminalRoles(holders map[string]int) []terminal.RoleStep {
+	var out []terminal.RoleStep
+	for _, s := range p.Steps {
+		if isRoleStep(s) {
+			out = append(out, terminal.RoleStep{Kind: s.Kind, Role: s.Role, Name: s.Name, Add: s.Add, Remove: s.Remove, Holders: holdersOf(s, holders)})
+		}
+	}
+	return out
+}
+
+// holdersOf is the number of holders shown for s: only a role_update
+// that removes rights has one, nil otherwise.
+func holdersOf(s stand.Step, holders map[string]int) *int {
+	if s.Kind != stand.StepRoleUpdate || len(s.Remove) == 0 {
+		return nil
+	}
+	n := holders[s.Role]
+	return &n
+}
+
 // timeout is the time limit of the supervisor's job for n updates.
 func timeout(n int) time.Duration { return backupAllTimeout + time.Duration(n)*jobTimeout }
 
-// stepList joins the module updates of p for the audit log, without
-// anything but IDs and versions.
+// stepList joins the module updates and the role steps of p for the
+// audit log, without anything but IDs and versions: "kasse
+// 2026.10.1→2026.11.0", "role kassenwart". Role names and rights are in
+// the entries role.* of the roles service.
 func stepList(p Plan) []string {
 	var out []string
 	for _, u := range p.terminalSteps() {
 		out = append(out, u.Module+" "+u.From+"→"+u.To)
+	}
+	for _, c := range p.changes {
+		out = append(out, "role "+c.ID)
 	}
 	return out
 }

@@ -1183,7 +1183,7 @@
           "stop": "Stop module {{module}}",
           "backup": "Back up module {{module}}",
           "backupAll": "Back up all modules",
-          "transport": "Apply the module updates of the transport plan"
+          "transport": "Apply the transport plan"
         },
         "transport": {
           "step": "Module {{module}}: {{from}} → {{to}}",
@@ -1200,7 +1200,9 @@
           "busy": "The supervisor is busy with another task. Type the command again in a moment.",
           "unavailable": "The supervisor cannot be reached right now. Try again later.",
           "failed": "That did not work. Check the connection and try again.",
-          "planChanged": "The state of this installation has changed since the plan. Nothing happened; type the command in the terminal again."
+          "planChanged": "The state of this installation has changed since the plan. Nothing happened; type the command in the terminal again.",
+          "rolesForbidden": "You may not change these roles like this: you can only grant or take away rights you hold yourself. Nothing happened.",
+          "rolesAppliedOnly": "The roles are adjusted, but the supervisor did not start the module updates. Type the command again later."
         },
         "outcome": {
           "confirmed": "Confirmed. The result appears in the terminal.",
@@ -2526,7 +2528,7 @@
     "help": "Help on the transport",
     "file": {
       "title": "Choose the target stand",
-      "intro": "A transport brings the modules of this installation to the versions of another one, usually the test installation. For that you need its stand as a file.",
+      "intro": "A transport brings the modules and the own roles of this installation to the stand of another one, usually the test installation. For that you need its stand as a file.",
       "label": "Stand file (JSON)",
       "hint": "At most 1 MiB. The file goes only to this installation, which stores nothing of it.",
       "chosen": "Chosen: {{name}}",
@@ -2543,25 +2545,39 @@
     },
     "plan": {
       "title": "Review the plan",
-      "intro": "This is how this installation would get to the versions of the file. Nothing changes yet.",
+      "intro": "This is how this installation would get to the versions and roles of the file. Nothing changes yet.",
       "updatesTitle_one": "{{count}} module update",
       "updatesTitle_other": "{{count}} module updates",
       "update": "{{module}}: {{from}} → {{to}}",
       "updateTo": "{{module}}: → {{to}}",
       "backup": "All modules are backed up first.",
+      "rolesTitle_one": "{{count}} role",
+      "rolesTitle_other": "{{count}} roles",
+      "rolesIntro": "The transport creates new roles and gives changed ones the name and rights of the file. Who holds which role does not change.",
       "coreUpdate": "Core: {{from}} → {{to}}. The person looking after the server updates the core by hand; the transport does not.",
       "coreHelp": "How to update the core",
       "blockersTitle": "Obstacles",
       "notesTitle": "Notes",
-      "nothing": "This installation has these versions already. There is nothing to transport."
+      "nothing": "This installation has these versions and roles already. There is nothing to transport."
+    },
+    "roles": {
+      "create": "New role “{{name}}” ({{role}})",
+      "rename": "Role {{role}} will be called “{{name}}”",
+      "update": "Role {{role}}",
+      "addTitle": "Added:",
+      "removeTitle": "Removed:",
+      "lost_one": "Accounts with this role lose these rights unless another role gives them ({{count}} account)",
+      "lost_other": "Accounts with this role lose these rights unless another role gives them ({{count}} accounts)"
     },
     "refusal": {
       "blocked": "VereinOS cannot apply this plan. The reasons are listed under “Obstacles”.",
       "core_update_required": "The core must be updated first: only the new package brings the module versions. Then choose the file here again.",
       "install_by_hand": "A module is new. Install it first under “Administration → Modules”, where you consent to its rights. Then choose the file here again.",
+      "unknown_right": "A role gets a right this installation does not know: its module is missing here or older. Update the module first under “Administration → Modules”. Then choose the file here again.",
       "toModules": "To the modules",
       "too_many_updates": "The plan has more than {{max}} module updates. The person looking after the server must apply some of them by hand first.",
-      "nothing_to_transport": "This installation has these versions already. There is nothing to transport.",
+      "too_many_roles": "The plan changes more than {{max}} roles. Adjust some of them by hand under “Administration → Roles” first.",
+      "nothing_to_transport": "This installation has these versions and roles already. There is nothing to transport.",
       "unknown": "VereinOS cannot apply this plan."
     },
     "blocker": {
@@ -2580,19 +2596,25 @@
     "note": {
       "only_current": "only on this installation; a transport never removes modules",
       "config": "set differently; VereinOS does not transport settings yet",
-      "roles": "defined differently; VereinOS does not transport roles yet",
+      "role_only_current": "only on this installation; a transport never deletes roles",
+      "role_builtin": "built-in role; it comes with the version of the core",
       "unknown": "differs"
     },
     "release": {
       "title": "Release the transport",
-      "intro": "Check the list. After “Start transport” you confirm that it is you. Then the supervisor backs up all modules and applies the updates one after the other.",
+      "intro": "Check the list. After “Start transport” you confirm that it is you. Then VereinOS adjusts the roles, and the supervisor backs up all modules and applies the updates one after the other.",
       "summary_one": "Release: {{count}} module update",
       "summary_other": "Release: {{count}} module updates",
       "runsOn": "The transport continues on the server even if you close the page. It can take a few minutes per module.",
+      "rolesAtOnce": "VereinOS adjusts the roles at once, in one step: all of them or none.",
       "start": "Start transport",
       "confirmDetail_one": "This transport: {{count}} module update.",
       "confirmDetail_other": "This transport: {{count}} module updates.",
-      "planChanged": "This installation has changed in the meantime. Here is the new plan; review it once more."
+      "confirmDetailRoles_one": "This transport: {{count}} role.",
+      "confirmDetailRoles_other": "This transport: {{count}} roles.",
+      "confirmDetailBoth": "This transport: module updates ({{updates}}) and roles ({{roles}}).",
+      "planChanged": "This installation has changed in the meantime. Here is the new plan; review it once more.",
+      "rolesAppliedJobFailed": "The roles are adjusted, but the module updates did not start. The plan below has only the modules left."
     },
     "error": {
       "busy": "The supervisor is running another task on the server right now. Try again in a few minutes.",
@@ -2601,14 +2623,18 @@
       "too_large": "The file is larger than 1 MiB.",
       "invalid_stand": "This is not a valid stand file.",
       "forbidden": "You lack a right for this. Ask someone on the board who assigns the roles.",
+      "roles_forbidden": "You may not change these roles like this: you can only grant or take away rights you hold yourself. Nothing has changed.",
       "storage": "This browser does not let the page remember the file. Choose it again later.",
       "generic": "That did not work. Check the connection and try again."
     },
     "progress": {
       "title": "Progress",
       "intro": "First the supervisor backs up all modules, then it applies the updates one after the other.",
+      "introRoles": "First VereinOS adjusts the roles, then the supervisor backs up all modules and applies the updates one after the other.",
+      "introRolesOnly": "VereinOS adjusts the roles. No module changes.",
       "running": "The transport is running …",
-      "listTitle": "Modules",
+      "rolesApplied": "Roles adjusted.",
+      "listTitle": "Steps",
       "state": {
         "pending": "waiting",
         "running": "updating …",
@@ -2618,11 +2644,12 @@
       },
       "change": "{{module}}: {{state}}.",
       "verifying": "Done. VereinOS checks the new stand …",
-      "verified": "Transport verified: this installation now has the versions of the file.",
+      "verified": "Transport verified: this installation now has the versions and roles of the file.",
       "notVerified": "Not verified: the new plan is not empty. This is still open:",
       "verifyFailed": "The transport is done, but the new stand could not be checked. Choose the file again later; if there is nothing to transport then, everything is there.",
       "doneNoFile": "The transport is done. To check it, choose the file again; if there is nothing to transport then, everything is there.",
       "failed": "The transport failed. Updates before stay, the others did not run.",
+      "failedRolesApplied": "The roles are adjusted, but the module updates failed. Updates before stay, the others did not run.",
       "failHelp": "What to do now",
       "restoreHelp": "How to go on with the module",
       "gone": "The supervisor no longer knows the task, for example after a restart. “Administration → Modules” shows how the modules are doing.",

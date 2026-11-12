@@ -75,6 +75,7 @@ async function send(
         typeof err.error === 'string' ? err.error : 'http',
         typeof err.fields === 'object' && err.fields !== null ? (err.fields as Record<string, string>) : {},
         parseRetryAfter(res.headers?.get('Retry-After')),
+        data ?? undefined,
       );
     }
     if (data === null && !(nullable && parsed)) throw new ApiError(res.status, 'invalid_response');

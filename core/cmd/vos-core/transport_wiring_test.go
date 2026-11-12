@@ -12,7 +12,8 @@ import (
 
 // The transport API plans against the stand of this core and is only for
 // core.transport.apply, which the role admin holds; without a supervisor
-// the core knows no modules and applies nothing.
+// the core knows no modules, so every plan is blocked and nothing is
+// applied.
 func TestTransportWiring(t *testing.T) {
 	c, h, code := newWiredCore(t, storetest.New(t))
 	t.Cleanup(c.ingress.Close)
@@ -41,8 +42,11 @@ func TestTransportWiring(t *testing.T) {
 	if !codes[stand.BlockModulesUnknown] {
 		t.Fatalf("blockers %v", blockers)
 	}
-	admin.want(admin.do("POST", transport.ApplyPath, map[string]any{"stand": json.RawMessage(stand.Encode(own)), "plan_id": r.str("plan_id")}),
-		http.StatusServiceUnavailable)
+	r = admin.want(admin.do("POST", transport.ApplyPath, map[string]any{"stand": json.RawMessage(stand.Encode(own)), "plan_id": r.str("plan_id")}),
+		http.StatusConflict)
+	if r.body["error"] != transport.RefusalBlocked {
+		t.Fatalf("apply: %v", r.body)
+	}
 
 	member, _, _ := invited(t, h, admin, "Klausdieter")
 	r = member.want(member.do("POST", transport.PlanPath, json.RawMessage(stand.Encode(own))), http.StatusForbidden)
