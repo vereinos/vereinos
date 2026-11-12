@@ -276,7 +276,7 @@ func (h *jobsHandler) catalogEntry(w http.ResponseWriter, id string) {
 		writeStatusError(w, http.StatusNotFound, "not_in_catalog")
 		return
 	}
-	entry, ok := findCatalog(readCatalog(h.catalog, h.log), id)
+	entry, ok := h.servedEntry(id)
 	if !ok {
 		writeStatusError(w, http.StatusNotFound, "not_in_catalog")
 		return
@@ -380,13 +380,28 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 	}{started})
 }
 
+// servedEntry is the catalog entry of module id as serve offers it
+// (servedOnSocket).
+func (h *jobsHandler) servedEntry(id string) (catalogEntry, bool) {
+	entry, ok := findCatalog(readCatalog(h.catalog, h.log), id)
+	if !ok || entry.publisherName() == catalogPublisher {
+		return entry, ok
+	}
+	st, err := readState(moduleDir(h.dir, id))
+	if err != nil || !servedOnSocket(entry, st) {
+		return catalogEntry{}, false
+	}
+	return entry, true
+}
+
 // boundEntry returns the catalog entry of an install or update request
 // if it is still the version and manifest the request names; otherwise
-// it answers 404 not_in_catalog or 409 catalog_differs.
+// it answers 404 not_in_catalog or 409 catalog_differs. A module of
+// another publisher is never installed over the socket.
 func (h *jobsHandler) boundEntry(w http.ResponseWriter, in jobRequest) (catalogEntry, bool) {
-	entry, ok := findCatalog(readCatalog(h.catalog, h.log), in.Module)
+	entry, ok := h.servedEntry(in.Module)
 	switch {
-	case !ok:
+	case !ok, in.Action == ActionInstall && entry.publisherName() != catalogPublisher:
 		writeStatusError(w, http.StatusNotFound, "not_in_catalog")
 		return catalogEntry{}, false
 	case !in.matches(entry):

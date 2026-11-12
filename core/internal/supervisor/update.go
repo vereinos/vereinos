@@ -148,7 +148,7 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	var o updateOptions
 	fs := newFlags("update")
 	catalogFlag := fs.String("catalog", DefaultCatalog, "directory of the module catalog")
-	signers := fs.String("signers", DefaultSigners, "allowed_signers file of the signed catalog")
+	signers := signerFlags(fs)
 	fs.BoolVar(&o.noPull, "no-pull", false, "use the local image, do not pull (development only)")
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
 	fs.StringVar(&o.recipients, "recipients", backup.DefaultRecipients, "recipients file of the backup before the update")
@@ -167,7 +167,7 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	if err != nil {
 		return err
 	}
-	o.catalog = newCatalogSource(pkg, dir, *signers)
+	o.catalog = newCatalogSource(pkg, dir, signers.vereinos, signers.publishers)
 	exists, unlock, err := lockModule(dir, id)
 	if err != nil {
 		return err
@@ -207,6 +207,9 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	entry, ok := findCatalog(readCatalog(catalog, log), id)
 	if !ok {
 		return usagef("update: module %s is not in the catalog %s (or its entry was left out, see the log)", id, catalog)
+	}
+	if entry.publisherName() != st.publisherName() {
+		return publisherDiffers(st, entry)
 	}
 	nm := entry.m
 	if o.version != "" && nm.Version != o.version {
@@ -300,7 +303,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 
 	mk := updateMarker{ID: id, From: st.Version, To: nm.Version, FromDigest: st.Digest, ToDigest: digest,
 		Database: kind, StartedAt: env.Now().UTC().Truncate(time.Second)}
-	log.Info("updating module", "module", id, "from", st.Version, "to", nm.Version, "digest", digest, "source", entry.source)
+	log.Info("updating module", "module", id, "from", st.Version, "to", nm.Version, "digest", digest, "source", entry.source, "publisher", entry.publisherName())
 	start := time.Now()
 	if kind != "" {
 		if mk.Backup, err = backupBeforeUpdate(ctx, env, log, t, st, kind); err != nil {
@@ -343,6 +346,13 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		"duration", time.Since(start).Round(time.Millisecond).String())
 	fmt.Fprintf(env.Stdout, "Module %s updated from %s to %s.\n", id, st.Version, nm.Version)
 	return nil
+}
+
+// publisherDiffers refuses entry of the catalog for the installed module
+// st: it comes from another publisher than the one st is bound to.
+func publisherDiffers(st *State, entry catalogEntry) error {
+	return withCode(CodePublisherDiffers, usagef("module %s is installed from publisher %s, but the catalog offers it from %s; an update never changes the publisher, nothing was changed",
+		st.ID, st.publisherName(), entry.publisherName()))
 }
 
 // checkChanges refuses an update from old (version from) to nm that

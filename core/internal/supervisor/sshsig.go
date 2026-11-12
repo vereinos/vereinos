@@ -39,6 +39,7 @@ func signatureError(reason string) error { return fmt.Errorf("%w: %s", errSignat
 // allowedSigner is a usable line of allowed_signers: principals,
 // namespaces from namespaces="…" and an Ed25519 key.
 type allowedSigner struct {
+	line       int
 	principals []string
 	namespaces []string
 	key        ssh.PublicKey
@@ -78,6 +79,7 @@ func parseAllowedSigners(data []byte) ([]allowedSigner, []signerProblem) {
 			problems = append(problems, signerProblem{line: n, reason: reason})
 			continue
 		}
+		s.line = n
 		signers = append(signers, s)
 	}
 	if sc.Err() != nil {
@@ -133,6 +135,54 @@ func parseSignerLine(line string) (allowedSigner, string) {
 	}
 	s.key = key
 	return s, ""
+}
+
+// publisherPattern is the form of the name of a publisher other than
+// vereinos (validPublisher).
+var publisherPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
+
+// validPublisher reports whether p may name a publisher other than
+// vereinos: the form of publisherPattern, and nothing that starts like
+// vereinos, so no line of /etc can speak for it.
+func validPublisher(p string) bool {
+	return publisherPattern.MatchString(p) && !strings.HasPrefix(p, catalogPublisher)
+}
+
+// publisherNamespace is the namespace the catalogs of publisher p are
+// signed for.
+func publisherNamespace(p string) string { return catalogNamespace + "-" + p }
+
+// parsePublisherSigners reads the allowed_signers of the administration
+// (/etc/vereinos/allowed_signers): like parseAllowedSigners, but a line
+// counts only with exactly one principal that is a publisher name and
+// exactly its namespace vereinos-catalog-<principal>. So a key there never
+// signs for vereinos or for another publisher.
+func parsePublisherSigners(data []byte) ([]allowedSigner, []signerProblem) {
+	parsed, problems := parseAllowedSigners(data)
+	var signers []allowedSigner
+	for _, s := range parsed {
+		if reason := publisherSignerProblem(s); reason != "" {
+			problems = append(problems, signerProblem{line: s.line, reason: reason})
+			continue
+		}
+		signers = append(signers, s)
+	}
+	slices.SortStableFunc(problems, func(a, b signerProblem) int { return a.line - b.line })
+	return signers, problems
+}
+
+func publisherSignerProblem(s allowedSigner) string {
+	switch {
+	case len(s.principals) != 1:
+		return "more than one principal"
+	case !validPublisher(s.principals[0]):
+		return "principal is not a publisher name"
+	case len(s.namespaces) != 1:
+		return "more than one namespace"
+	case s.namespaces[0] != publisherNamespace(s.principals[0]):
+		return "namespace is not vereinos-catalog-<principal>"
+	}
+	return ""
 }
 
 // splitUnquoted splits s at the runes sep says, but not inside double
