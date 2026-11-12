@@ -2579,7 +2579,7 @@
       "change": "{{from}} → {{to}}",
       "shorter": "Die kürzere Frist löscht beim Neustart sofort alle Mitglieder, deren Frist dann abgelaufen ist. Vorher sichern.",
       "copy": "Befehle kopieren",
-      "copyLabel": "Befehle für {{key}} kopieren",
+      "copyLabel": "Befehle kopieren ({{key}})",
       "copied": "Befehle für {{key}} kopiert.",
       "copyFailed": "Kopieren ging nicht. Bitte markiere die Befehle und kopiere sie selbst.",
       "help": "So ändert man die Konfiguration"

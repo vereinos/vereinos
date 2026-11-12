@@ -2579,7 +2579,7 @@
       "change": "{{from}} → {{to}}",
       "shorter": "At the restart the shorter period erases at once all members whose period has then ended. Back up first.",
       "copy": "Copy commands",
-      "copyLabel": "Copy the commands for {{key}}",
+      "copyLabel": "Copy commands ({{key}})",
       "copied": "Commands for {{key}} copied.",
       "copyFailed": "Copying did not work. Please select the commands and copy them yourself.",
       "help": "How to change the configuration"
