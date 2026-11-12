@@ -75,8 +75,10 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
                        [--no-pull] [--allow-rootful] [--allow-unverified-peer] [--dev-relay-ports <base>]
                        [--relay-binary <file>]
       Answers vos-core on a unix socket (never TCP): the state and resource
-      usage of the installed modules, the module catalog, and jobs that
-      install a module of the catalog, remove, start, stop or back up one
+      usage of the installed modules, the module catalog (with the modules
+      of other publishers in --publisher-signers), and jobs that install
+      a module of the catalog, bound to version, manifest and publisher,
+      remove, start, stop or back up one
       (backup also all, with the defaults of backup create), one at a
       time, and at most 2 terminals: throwaway containers with a shell and vos,
       without network (/bin/busybox from busybox-static). Only the own
@@ -525,8 +527,8 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	}
 	want := cmp.Or(o.publisher, catalogPublisher)
 	if prev != nil && prev.publisherName() != want {
-		return usagef("module %s is installed from publisher %s; installing it from %s would change the publisher, which needs vos-supervisor remove %s --purge first (this deletes the module's data)",
-			m.ID, prev.publisherName(), want, m.ID)
+		return withCode(CodePublisherDiffers, usagef("module %s is installed from publisher %s; installing it from %s would change the publisher, which needs vos-supervisor remove %s --purge first (this deletes the module's data)",
+			m.ID, prev.publisherName(), want, m.ID))
 	}
 	if prev == nil {
 		kept, err := readPublisherMark(dir, m.ID)
@@ -534,8 +536,8 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 			return err
 		}
 		if kept != "" && kept != want {
-			return usagef("the kept data of module %s belongs to publisher %s; installing it from %s would hand that data over. To delete the data first: vos-supervisor remove %s --purge. Nothing was installed",
-				m.ID, kept, want, m.ID)
+			return withCode(CodePublisherDiffers, usagef("the kept data of module %s belongs to publisher %s; installing it from %s would hand that data over. To delete the data first: vos-supervisor remove %s --purge. Nothing was installed",
+				m.ID, kept, want, m.ID))
 		}
 	}
 	if prev != nil && prev.Version != m.Version {

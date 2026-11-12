@@ -52,6 +52,8 @@ const imkereiOffer = (updateAvailable: boolean) => ({
   resources: { memory_mb: 384, cpu: 1 },
   permissions: ['core.members.read', 'core.mail.send'],
   installed: true,
+  // From another publisher: the dialog names it and warns briefly.
+  publisher: 'acme',
   manifest_sha256: SHA,
   installed_version: updateAvailable ? '2026.10.0' : '2026.11.0',
   update_available: updateAvailable,
@@ -78,6 +80,7 @@ const kasseOffer = {
   resources: { memory_mb: 256, cpu: 0.5 },
   permissions: [],
   installed: true,
+  publisher: 'vereinos',
   manifest_sha256: 'c'.repeat(64),
   installed_version: '2026.10.1',
   update_available: true,
@@ -173,6 +176,7 @@ test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
   await expect(dialog.getByRole('heading', { name: t('modules.update.title', { name: 'Imkerei' }) })).toBeFocused();
   await expect(dialog.getByText(t('modules.update.versions', { from: '2026.10.0', to: '2026.11.0' }))).toBeVisible();
   await expect(dialog.getByText(t('modules.update.restart', { name: 'Imkerei' }))).toBeVisible();
+  await expect(dialog.locator('[data-third-party-warning]')).toContainText(t('modules.publisher.warningUpdate', { name: 'acme' }));
   await expect(dialog.locator('[data-permissions="gains"]')).toHaveText(t('modules.permissions.core_mail_send'));
   await expect(dialog.locator('[data-permissions="losses"]')).toHaveText(t('modules.permissions.core_ai_use'));
   await expect(dialog.getByText(t('modules.update.egressOn'))).toBeVisible();
@@ -194,7 +198,7 @@ test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
   busy = false;
   await submit.click();
   await expect(dialog).toBeHidden();
-  expect(core.bodies.at(-1)).toEqual({ version: '2026.11.0', manifest_sha256: SHA, consent: ['permissions', 'egress', 'image'] });
+  expect(core.bodies.at(-1)).toEqual({ version: '2026.11.0', manifest_sha256: SHA, publisher: 'acme', consent: ['permissions', 'egress', 'image'] });
   const progress = page.getByRole('region', { name: t('modules.job.update', { name: 'Imkerei' }) });
   await expect(progress).toBeVisible();
   await expect(progress).toBeFocused();
@@ -261,7 +265,7 @@ test('Später, Jetzt nicht und nicht mögliches Update', async ({ page, vos }) =
   await expect(kasseCard.getByRole('button', { name: t('modules.menu', { name: 'Vereinskasse' }) })).toBeFocused();
 });
 
-for (const code of ['consent_required', 'not_newer'] as const) {
+for (const code of ['consent_required', 'not_newer', 'publisher_differs'] as const) {
   test(`Update scheitert mit ${code}`, async ({ page, vos }) => {
     const core = await playCore(page, { state: 'failed', code }, () => ({ status: 202 }));
     await page.goto('/verwaltung/module');
@@ -270,9 +274,13 @@ for (const code of ['consent_required', 'not_newer'] as const) {
     await expect(page.getByRole('region', { name: t('modules.job.update', { name: 'Imkerei' }) })).toBeVisible();
     core.finished = true;
     const text = t('modules.job.updateFailed', { name: 'Imkerei', reason: t(`modules.jobCodes.${code}`) });
-    await expect(page.locator('[data-outcome="failed"]')).toHaveText(text);
+    // The first paragraph: publisher_differs adds a link to the help below it.
+    await expect(page.locator('[data-outcome="failed"] p').first()).toHaveText(text);
     // The installed version stays and the update is offered again.
     await expect(updateButton(page)).toBeVisible();
+    // At the scroll position after the job the fixed bar covers the menu of
+    // the card (axe target-size), an artefact of scrolling, not of the page.
+    await page.evaluate(() => window.scrollTo(0, 0));
     await vos.check(`Fehlgeschlagen ${code}`);
   });
 }

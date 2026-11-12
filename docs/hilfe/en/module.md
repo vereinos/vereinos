@@ -33,7 +33,7 @@ Every module comes with fixed limits. The bar shows how much memory it uses righ
 
 ## Install a module {#installieren}
 
-**Add module** shows the modules that come with VereinOS, with their limits, their database and the rights they get in VereinOS. “Needs the internet” means the module may connect to the outside. After **Install** you confirm with your passkey. The supervisor then downloads the module and starts it; this mostly takes one or two minutes. You may leave the page meanwhile. Only one task runs at a time. If it then says the module could not be downloaded, check the internet connection of the server. If it says this version is not available (yet), the connection is not the problem: try again after the next update of VereinOS.
+**Add module** shows the modules that come with VereinOS and those of [other publishers](/hilfe/module-anbieter), each with its publisher, its limits, its database and the rights it gets in VereinOS. “Needs the internet” means the module may connect to the outside. After **Install** you confirm with your passkey. The supervisor then downloads the module and starts it; this mostly takes one or two minutes. You may leave the page meanwhile. Only one task runs at a time. If it then says the module could not be downloaded, check the internet connection of the server. If it says this version is not available (yet), the connection is not the problem: try again after the next update of VereinOS.
 
 ## After installing {#nach-dem-installieren}
 

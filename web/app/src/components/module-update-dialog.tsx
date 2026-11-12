@@ -8,11 +8,13 @@ import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { useManageErrorText } from './module-dialogs';
+import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { wrapButtonClass } from './wrap-button';
 
 /**
- * "Update to …": what the catalog version changes compared to the
- * installed one, in everyday words, and the fresh confirmation. An update
+ * "Update to …": who publishes the module, what the catalog version
+ * changes compared to the installed one, in everyday words, and the fresh
+ * confirmation. An update
  * no update can do (another database, a surface that comes or goes) is
  * explained instead, without a button to start it; "Not now" still puts
  * that version aside. onUpdate starts the job
@@ -90,6 +92,8 @@ export function ModuleUpdateDialog({
           <p className="text-title-medium" data-versions="">
             {t('modules.update.versions', { from: offered.previous?.version ?? offered.installedVersion, to: offered.version })}
           </p>
+          <PublisherInfo publisher={offered.publisher} />
+          <ThirdPartyWarning publisher={offered.publisher} short />
           <p className="text-body-medium">{t('modules.update.restart', { name })}</p>
           {unsupported.length > 0 ? (
             <section

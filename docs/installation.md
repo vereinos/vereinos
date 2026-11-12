@@ -187,7 +187,7 @@ sudo -u vereinos-supervisor vos-supervisor update <id>
 
 Der Supervisor prüft die Signatur selbst gegen `/usr/share/vereinos/allowed_signers` aus dem Paket, ein eigenes `ssh-keygen -Y verify` braucht es nicht. Er lehnt einen Katalog ab, der nicht neuer ist als der schon eingespielte (Exit-Code 2). `catalog show` zeigt den eingespielten Stand. Wie der Supervisor Paket-Katalog und signierten Katalog zusammenführt: [Supervisor, Signierter Katalog](supervisor.md#signierter-katalog).
 
-Module eines anderen Anbieters kommen über dessen eigenen signierten Katalog. Dafür trägt die Administration den Schlüssel des Anbieters in `/etc/vereinos/allowed_signers` ein (root, `0644`; das Paket liefert die Datei nicht aus), spielt den Katalog ebenso mit `catalog import` ein und installiert seine Module bewusst mit `vos-supervisor install --catalog-id <id> --publisher <anbieter>`. Module von VereinOS kann kein Anbieter überschreiben. Ablauf, Vorrang und Widerruf: [Supervisor, Kataloge Dritter](supervisor.md#kataloge-dritter).
+Module eines anderen Anbieters kommen über dessen eigenen signierten Katalog. Dafür trägt die Administration den Schlüssel des Anbieters in `/etc/vereinos/allowed_signers` ein (root, `0644`; das Paket liefert die Datei nicht aus), spielt den Katalog ebenso mit `catalog import` ein und installiert seine Module bewusst, in der Oberfläche unter **Verwaltung → Module → Modul hinzufügen** (mit dem Hinweis „Nicht von VereinOS“) oder mit `vos-supervisor install --catalog-id <id> --publisher <anbieter>`. Module von VereinOS kann kein Anbieter überschreiben. Ablauf, Vorrang und Widerruf: [Supervisor, Kataloge Dritter](supervisor.md#kataloge-dritter).
 
 ## Entfernen und purge
 

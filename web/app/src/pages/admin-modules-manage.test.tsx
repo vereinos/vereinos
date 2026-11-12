@@ -36,7 +36,7 @@ const KASSE_NEW = {
 const KASSE_READY = { ...KASSE_NEW, sign_in: true, url: 'https://kasse-abcdefgh.verein.example/' };
 const KASSE_SHA = 'a'.repeat(64);
 /** What install sends for kasse as CATALOG_BODY shows it. */
-const KASSE_BINDING = { version: '2026.10.1', manifest_sha256: KASSE_SHA };
+const KASSE_BINDING = { version: '2026.10.1', manifest_sha256: KASSE_SHA, publisher: 'acme' };
 const CATALOG_BODY = {
   modules: [
     {
@@ -49,6 +49,7 @@ const CATALOG_BODY = {
       resources: { memory_mb: 256, cpu: 0.5 },
       permissions: ['core.members.read', 'core.mail.send', 'kasse.unknown'],
       installed: false,
+      publisher: 'acme',
       manifest_sha256: KASSE_SHA,
       installed_version: '',
       update_available: false,
@@ -68,6 +69,7 @@ const CATALOG_BODY = {
       resources: { memory_mb: 384, cpu: 1 },
       permissions: [],
       installed: true,
+      publisher: 'vereinos',
       manifest_sha256: 'b'.repeat(64),
       installed_version: '2026.10.0',
       update_available: false,
@@ -340,7 +342,7 @@ describe('installing a module', () => {
     expect(installButton.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
     await click(installButton);
     await flush();
-    expect(bodies).toEqual([KASSE_BINDING, { version: '2026.10.2', manifest_sha256: NEWER_SHA }]);
+    expect(bodies).toEqual([KASSE_BINDING, { version: '2026.10.2', manifest_sha256: NEWER_SHA, publisher: 'acme' }]);
     expect(main().querySelector('[data-job="running"]')).not.toBeNull();
   });
 
@@ -402,6 +404,107 @@ describe('installing a module', () => {
     const text = norm(main().querySelector('[data-outcome="failed"]')?.textContent);
     expect(text).toContain('kasse ließ sich nicht installieren. Diese Version des Moduls gibt es (noch) nicht zum Herunterladen.');
     expect(text).not.toContain('Prüfe die Internetverbindung');
+  });
+});
+
+describe('publisher of a module', () => {
+  // kasse comes from acme, leer from VereinOS; both are not installed.
+  const LEER_ENTRY = { ...CATALOG_BODY.modules[0], id: 'leer', name: { de: 'Leer', en: 'Empty' }, publisher: 'vereinos' };
+
+  async function openAdd(language: 'de' | 'en' = 'de') {
+    let posted: RequestInit | undefined;
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse({ modules: [...CATALOG_BODY.modules, LEER_ENTRY] })],
+      'POST /api/v1/modules/kasse/install': [
+        (init) => {
+          posted = init;
+          return jsonResponse({ job: job() }, 202);
+        },
+      ],
+    });
+    await open(language);
+    await click(main().querySelector('[data-add]'));
+    await flush();
+    return { dialog: openDialog()!, posted: () => posted };
+  }
+
+  it('names the publisher in the catalog and warns before the rights of a module not from VereinOS', async () => {
+    const { dialog, posted } = await openAdd();
+    const kasse = dialog.querySelector<HTMLElement>('[data-catalog="kasse"]')!;
+    const leer = dialog.querySelector<HTMLElement>('[data-catalog="leer"]')!;
+    expect(norm(kasse.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: acme Nicht von VereinOS');
+    expect(norm(leer.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: VereinOS');
+    expect(leer.querySelector('[data-third-party]')).toBeNull();
+    expect(leer.querySelector('[data-third-party-warning]')).toBeNull();
+
+    const warning = kasse.querySelector<HTMLElement>('[data-third-party-warning]')!;
+    expect(norm(warning.textContent)).toContain('Nicht von VereinOS');
+    expect(norm(warning.textContent)).toContain('Dieses Modul stammt nicht von VereinOS, sondern von acme. VereinOS hat es nicht geprüft.');
+    // Text and icon, not only a colour; no button to dismiss it.
+    expect(warning.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(warning.querySelector('button')).toBeNull();
+    expect(warning.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module-anbieter#nicht-von-vereinos');
+    // Above the rights.
+    const rights = kasse.querySelector('[data-permissions]')!;
+    expect(warning.compareDocumentPosition(rights) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await click(button(kasse, 'Installieren')!);
+    await flush();
+    expect(JSON.parse(String(posted()?.body))).toEqual({ version: '2026.10.1', manifest_sha256: KASSE_SHA, publisher: 'acme' });
+  });
+
+  it('warns in English too', async () => {
+    const { dialog } = await openAdd('en');
+    const warning = dialog.querySelector('[data-catalog="kasse"] [data-third-party-warning]');
+    expect(norm(warning?.textContent)).toContain('This module does not come from VereinOS but from acme.');
+    expect(norm(dialog.querySelector('[data-catalog="leer"] [data-publisher]')?.textContent)).toBe('Publisher: VereinOS');
+  });
+
+  it('names the publisher on the card of an installed module', async () => {
+    const catalog = { modules: [{ ...CATALOG_BODY.modules[0], installed: true, installed_version: '2026.10.1',
+      previous: { ...CATALOG_BODY.modules[1]!.previous, version: '2026.10.1' } }, CATALOG_BODY.modules[1]] };
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_READY] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(catalog)],
+    });
+    await open();
+    expect(norm(card('kasse')?.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: acme Nicht von VereinOS');
+    expect(norm(card('imkerei')?.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: VereinOS');
+    expect(card('imkerei')?.querySelector('[data-third-party]')).toBeNull();
+    // Installed cards have no warning; that belongs to installing and updating.
+    expect(main().querySelector('[data-third-party-warning]')).toBeNull();
+  });
+
+  it('explains publisher_differs in both languages, with the help', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const failed = job({ state: 'failed', code: 'publisher_differs', finished_at: '2026-10-26T09:01:00Z' });
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [JOBS]: [() => jsonResponse({ jobs: [job()] }), () => jsonResponse({ jobs: [failed] })],
+    });
+    await open();
+    await flush();
+    await tick();
+    const outcome = main().querySelector('[data-outcome="failed"]');
+    expect(norm(outcome?.textContent)).toContain('Das Modul oder seine behaltenen Daten gehören zu einem anderen Herausgeber als dem im Katalog.');
+    expect(outcome?.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module-anbieter#wechsel');
+    vi.useRealTimers();
+
+    unmountAll();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [JOBS]: [() => jsonResponse({ jobs: [job()] }), () => jsonResponse({ jobs: [failed] })],
+    });
+    await open('en');
+    await flush();
+    await tick();
+    expect(norm(main().querySelector('[data-outcome="failed"]')?.textContent)).toContain(
+      'The module or its kept data belong to another publisher than the one in the catalog.',
+    );
   });
 });
 
@@ -596,7 +699,7 @@ describe('removing a module', () => {
     expect(setUp().getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
     await click(setUp());
     await flush();
-    expect(bodies).toEqual([KASSE_BINDING, { version: '2026.10.2', manifest_sha256: NEWER_SHA }]);
+    expect(bodies).toEqual([KASSE_BINDING, { version: '2026.10.2', manifest_sha256: NEWER_SHA, publisher: 'acme' }]);
     expect(main().querySelector('[data-job="running"]')).not.toBeNull();
   });
 

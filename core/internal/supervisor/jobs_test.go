@@ -106,7 +106,7 @@ func (s served) catalog(t *testing.T) []CatalogModule {
 	return res.Modules
 }
 
-// bind adds version and manifest_sha256 of the module's catalog entry, as
+// bind adds version, manifest_sha256 and publisher of the module's catalog entry, as
 // GET /v1/catalog tells them, to an install or update request; other
 // requests and modules the catalog lacks stay as they are.
 func (s served) bind(t *testing.T, body string) string {
@@ -120,7 +120,7 @@ func (s served) bind(t *testing.T, body string) string {
 	}
 	for _, m := range s.catalog(t) {
 		if m.ID == req["module"] {
-			req["version"], req["manifest_sha256"] = m.Version, m.ManifestSHA256
+			req["version"], req["manifest_sha256"], req["publisher"] = m.Version, m.ManifestSHA256, m.Publisher
 		}
 	}
 	out, err := json.Marshal(req)
@@ -219,7 +219,11 @@ func TestServeJobRefused(t *testing.T) {
 	c := s.catalog(t)[0]
 	hash, otherHash := c.ManifestSHA256, strings.Repeat("0", 64)
 	bound := func(action, module, version, sha string) string {
-		return `{"action":"` + action + `","module":"` + module + `","version":"` + version + `","manifest_sha256":"` + sha + `"}`
+		return `{"action":"` + action + `","module":"` + module + `","version":"` + version + `","manifest_sha256":"` + sha + `","publisher":"vereinos"}`
+	}
+	// withPublisher replaces the publisher of a bound body.
+	withPublisher := func(body, p string) string {
+		return strings.Replace(body, `"publisher":"vereinos"`, p, 1)
 	}
 	for _, tc := range []struct {
 		name, body string
@@ -233,12 +237,25 @@ func TestServeJobRefused(t *testing.T) {
 		{"confirm for install", s.bind(t, `{"action":"install","module":"imkerei","confirm":"imkerei"}`), http.StatusBadRequest, "invalid_request"},
 		// Install and update name the catalog entry they were shown.
 		{"install without version and hash", `{"action":"install","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
-		{"install without hash", `{"action":"install","module":"imkerei","version":"` + c.Version + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"install without hash", `{"action":"install","module":"imkerei","version":"` + c.Version + `","publisher":"vereinos"}`, http.StatusBadRequest, "invalid_request"},
 		{"install without version", `{"action":"install","module":"imkerei","manifest_sha256":"` + hash + `"}`, http.StatusBadRequest, "invalid_request"},
 		{"install with a hash in capitals", bound("install", "imkerei", c.Version, strings.ToUpper(hash)), http.StatusBadRequest, "invalid_request"},
 		{"install with a tag as version", bound("install", "imkerei", "latest", hash), http.StatusBadRequest, "invalid_request"},
 		{"install with another hash", bound("install", "imkerei", c.Version, otherHash), http.StatusConflict, "catalog_differs"},
 		{"install with another version", bound("install", "imkerei", "2026.9.0", hash), http.StatusConflict, "catalog_differs"},
+		{"install without publisher", `{"action":"install","module":"imkerei","version":"` + c.Version + `","manifest_sha256":"` + hash + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with publisher null", withPublisher(bound("install", "imkerei", c.Version, hash), `"publisher":null`), http.StatusBadRequest, "invalid_request"},
+		{"install with an invalid publisher", withPublisher(bound("install", "imkerei", c.Version, hash), `"publisher":"Acme"`), http.StatusBadRequest, "invalid_request"},
+		{"install with publisher vereinos-x", withPublisher(bound("install", "imkerei", c.Version, hash), `"publisher":"vereinos-x"`), http.StatusBadRequest, "invalid_request"},
+		{"install with a path as publisher", withPublisher(bound("install", "imkerei", c.Version, hash), `"publisher":"../acme"`), http.StatusBadRequest, "invalid_request"},
+		{"install with another publisher", withPublisher(bound("install", "imkerei", c.Version, hash), `"publisher":"acme"`), http.StatusConflict, "catalog_differs"},
+		{"update without publisher", `{"action":"update","module":"imkerei","version":"` + c.Version + `","manifest_sha256":"` + hash + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"update with an invalid publisher", withPublisher(bound("update", "imkerei", c.Version, hash), `"publisher":""`), http.StatusBadRequest, "invalid_request"},
+		{"update with another publisher", withPublisher(bound("update", "imkerei", c.Version, hash), `"publisher":"acme"`), http.StatusConflict, "catalog_differs"},
+		{"publisher for start", `{"action":"start","module":"imkerei","publisher":"vereinos"}`, http.StatusBadRequest, "invalid_request"},
+		{"publisher for remove", `{"action":"remove","module":"imkerei","purge":false,"publisher":"vereinos"}`, http.StatusBadRequest, "invalid_request"},
+		{"publisher for backup", `{"action":"backup","module":"imkerei","publisher":"vereinos"}`, http.StatusBadRequest, "invalid_request"},
+		{"publisher for transport", `{"action":"transport","updates":[{"module":"imkerei","version":"2026.11.0"}],"publisher":"vereinos"}`, http.StatusBadRequest, "invalid_request"},
 		{"update without version and hash", `{"action":"update","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
 		{"update without hash", `{"action":"update","module":"imkerei","version":"` + c.Version + `"}`, http.StatusBadRequest, "invalid_request"},
 		{"update with another hash", bound("update", "imkerei", c.Version, otherHash), http.StatusConflict, "catalog_differs"},
