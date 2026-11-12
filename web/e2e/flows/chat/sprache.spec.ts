@@ -13,20 +13,20 @@ const LANGUAGE_COOKIE = 'vos-testcore-language';
 const tEn = texts('chat', 'en');
 const barEn = texts('topbar', 'en');
 
-/** The test core: the module host without its first label (chat-test2345.localhost → localhost). */
-function coreURL(page: Page): string {
-  const u = new URL(page.url());
-  u.hostname = u.hostname.split('.').slice(1).join('.');
-  return u.origin;
+/** The host of the test core: the module host without its first label (chat-test2345.localhost → localhost). */
+function coreHost(page: Page): string {
+  return new URL(page.url()).hostname.split('.').slice(1).join('.');
 }
 
 /**
  * Sets the account language for this browser context. The bar asks the
- * core from the module host, a request of another site: so SameSite=None,
- * which needs Secure (localhost counts as secure).
+ * core from the module host, a request of another site, so the cookie
+ * needs SameSite=None and with it Secure; Chromium sends it to
+ * http://localhost all the same. Given by domain, not by http:// URL:
+ * with the URL Chromium drops a Secure cookie.
  */
-async function accountLanguage(context: BrowserContext, url: string, language: string): Promise<void> {
-  await context.addCookies([{ name: LANGUAGE_COOKIE, value: language, url, sameSite: 'None', secure: true }]);
+async function accountLanguage(context: BrowserContext, domain: string, language: string): Promise<void> {
+  await context.addCookies([{ name: LANGUAGE_COOKIE, value: language, domain, path: '/', sameSite: 'None', secure: true }]);
 }
 
 /** Opens the app grid of the bar and checks the tile of the core in its language. */
@@ -45,7 +45,7 @@ test('Sprache', async ({ page, context, vos }) => {
   await expectBar(page, bar('apps'), bar('core'));
 
   // Account language English: the chat and the bar switch after loading.
-  await accountLanguage(context, coreURL(page), 'en');
+  await accountLanguage(context, coreHost(page), 'en');
   await page.goto('/login');
   await expect(page.getByRole('heading', { level: 1, name: tEn('list.title') })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
