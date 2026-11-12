@@ -255,9 +255,11 @@ Exit-Code 1 bei kaputter Eingabe (Binary ohne Build-Info, kaputtes JSON), 2 bei 
 
 ## Übersetzen
 
-Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `web/chat`, die Imkerei `web/imkerei`, die Topbar `web/topbar` und die ersten Go-Texte des Kerns (`core/internal/i18n/locales`: Test-Mail, Auskunftsbericht, Verarbeitungsverzeichnis); Module ohne TypeScript-Oberfläche, die übrigen Go-Texte des Kerns und die der Module folgen.
+Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `web/chat`, die Imkerei `web/imkerei`, die Topbar `web/topbar`, die ersten Go-Texte des Kerns (`core/internal/i18n/locales`: Test-Mail, Auskunftsbericht, Verarbeitungsverzeichnis) und die eingebaute Hilfe (`docs/hilfe`); Module ohne TypeScript-Oberfläche, die übrigen Go-Texte des Kerns und die der Module folgen.
 
 **Dateien:** `web/<paket>/src/locales/<code>.json` (`app`, `chat`, `imkerei`, `topbar`) und `core/internal/i18n/locales/<code>.json` (Kern, in Go eingebettet) im Format i18next JSON v4, verschachtelt. Es gibt in jedem Paket eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/ui/src/lib/languages.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel; der Kern (`i18n.T`) fällt auf Englisch, dann Deutsch zurück. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
+
+**Hilfe:** `docs/hilfe/<code>/<seite>.md`, Markdown, in Go eingebettet. Quelle sind `de/` und `en/`; weitere Sprachen haben keine Platzhalterdateien, Weblate legt eine Seite aus der Vorlage `en/` an, sobald jemand sie übersetzt. Fehlt eine Seite in einer Sprache, liefert der Kern sie auf Englisch, dann auf Deutsch, Seite für Seite; `lang` in der Antwort nennt die gelieferte Sprache. Überschriften `## Titel {#id}` behalten ihre `{#id}`: Die Oberfläche verlinkt darauf.
 
 **Prüfung:** `./scripts/check` ruft `go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/topbar/src/locales core/internal/i18n/locales` auf und bricht ab bei
 
@@ -283,19 +285,24 @@ Einmalig durch einen Menschen mit Admin-Rechten am Codeberg-Repository:
    | `web-topbar` | `web/topbar/src/locales/*.json` | `web/topbar/src/locales/en.json` |
    | `core` | `core/internal/i18n/locales/*.json` | `core/internal/i18n/locales/en.json` |
 
-   Für alle gleich:
+   Für alle JSON-Komponenten gleich:
    - Dateiformat: **i18next JSON file v4**
    - Quellsprache Englisch; neue Sprachen nur auf Anfrage, denn der Code muss in der festen Liste stehen
    - Sprachcode-Stil: **BCP 47** (ergibt z. B. `pt`, `zh-Hans`)
    - Sprachfilter: `^(?!de$).*$`, damit Deutsch nicht in Weblate bearbeitet wird
    - Lizenz der Übersetzungen: die Projektlizenz **EUPL-1.2**; Beitragende stimmen ihr in Weblate zu
-3. Schreiben nur über Pull Requests: Push-URL auf einen Fork oder einen eigenen Branch **`weblate`** setzen und unter „Versionskontrolle“ die Pull-Request-Integration für Gitea/Forgejo wählen. Weblate bekommt keinen Schreibzugriff auf `main` (Lieferkette, CRA).
-4. Im Codeberg-Repository unter Einstellungen → Webhooks einen Gitea-Webhook auf `https://translate.codeberg.org/hooks/gitea/` anlegen (Ereignis Push), damit Weblate neue Texte aus `main` sofort holt.
-5. Den Pull Request von `weblate` prüft ein Mensch; `./scripts/check` muss grün sein.
+3. Für die Hilfe eine Komponente je Seite im Format **Markdown file** (`markdown`, ab Weblate 5.0). Sie entstehen über das Add-on **Component discovery** an der ersten Komponente:
+   - Dateimaske: `docs/hilfe/(?P<language>[^/]+)/(?P<component>[^/]+)\.md`
+   - Monolinguale Basisdatei und Vorlage für neue Übersetzungen: `docs/hilfe/en/{{ component }}.md`
+   - Name der Komponente: `hilfe-{{ component }}`; Dateiformat Markdown file
+   - Quellsprache, Sprachcode-Stil, Sprachfilter `^(?!de$).*$` und Lizenz wie oben
+4. Schreiben nur über Pull Requests: Push-URL auf einen Fork oder einen eigenen Branch **`weblate`** setzen und unter „Versionskontrolle“ die Pull-Request-Integration für Gitea/Forgejo wählen. Weblate bekommt keinen Schreibzugriff auf `main` (Lieferkette, CRA).
+5. Im Codeberg-Repository unter Einstellungen → Webhooks einen Gitea-Webhook auf `https://translate.codeberg.org/hooks/gitea/` anlegen (Ereignis Push), damit Weblate neue Texte aus `main` sofort holt.
+6. Den Pull Request von `weblate` prüft ein Mensch; `./scripts/check` muss grün sein.
 
 ### Regeln
 
-- `de.json` und `en.json` ändern wir nur per Pull Request im Code, nie in Weblate.
+- `de.json` und `en.json` sowie `docs/hilfe/de/` und `docs/hilfe/en/` ändern wir nur per Pull Request im Code, nie in Weblate.
 - Maschinelle Übersetzung (z. B. DeepL in Weblate) nur als Vorschlag, den ein Mensch prüft. Nie automatisch übernehmen, keine maschinellen Übersetzungen ins Repository.
 - Jedes Paket hat eine eigene Liste `OFFERED` (`web/app/src/i18n.ts`, `web/chat/src/i18n.ts`, `web/imkerei/src/i18n.ts`, `web/topbar/src/i18n.ts`). Nur diese Sprachen wählt die Oberfläche aus der Browser-Sprache, in der Hauptoberfläche stehen nur sie zur Auswahl (Einstellungen, Einrichtungsassistent); sonst gilt Englisch. Eine Sprache kommt in einem Paket dazu, wenn `scripts/i18ncheck` für sie mindestens **90 %** meldet; das trägt ein Mensch von Hand ein, ebenso das Entfernen, wenn sie dauerhaft darunter fällt.
-- Übersetzungen sind fremder Inhalt: Sie werden nie als HTML gerendert, und die Prüfung lässt nur Text zu.
+- Übersetzungen sind fremder Inhalt: Sie werden nie als HTML gerendert, und die Prüfung lässt nur Text zu. Hilfe-Markdown rendert der Kern ohne Raw-HTML; ein Go-Test in `docs/hilfe` (läuft in `./scripts/check`) lehnt eine übersetzte Seite ab, deren Ordner kein Sprachcode ist, die es in `en/` nicht gibt, deren `##`-IDs nach Menge oder Reihenfolge von `en` abweichen, die Raw-HTML oder Bilder enthält oder ein Linkziel, das nicht auch in der `en`-Seite steht.

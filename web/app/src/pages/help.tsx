@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
-import { OFFERED, sourceLanguage } from '@/i18n';
+import { OFFERED } from '@/i18n';
 import { ApiError } from '@/lib/auth';
 import { getHelpPage, HELP_PATH, listHelp, type HelpPage as Page, type HelpSummary } from '@/lib/help';
 import { useSettings } from '@/lib/settings-context';
@@ -43,8 +43,8 @@ const SECTION = /^#([a-z0-9-]+)$/;
 export function HelpPage() {
   const { id } = useParams();
   const { t, i18n } = useTranslation();
-  // The core writes help only in German and English.
-  const lang = sourceLanguage(i18n.language);
+  // The core falls back to English per page; the article takes its lang from the answer.
+  const lang = i18n.language;
   const { hash } = useLocation();
   const navigate = useNavigate();
   const { update } = useSettings();
