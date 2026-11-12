@@ -191,7 +191,7 @@ func TestImportDryRun(t *testing.T) {
 			t.Fatalf("stderr lacks %q:\n%s", want, r.stderr)
 		}
 	}
-	if strings.Contains(r.stderr, "XLSX") {
+	if strings.Contains(r.stderr, "Sheet") {
 		t.Fatalf("sheet hint for a CSV file:\n%s", r.stderr)
 	}
 	noContents(t, r)
@@ -267,8 +267,7 @@ func TestImportWithMap(t *testing.T) {
 	if r.code != 0 || r.stdout != "Imported: 3 created, 0 updated, 1 skipped (already in the register or unchanged).\n" {
 		t.Fatalf("result = %+v", r)
 	}
-	if !strings.Contains(r.stderr, "  family_name  Name\n") || !strings.Contains(r.stderr, "  status       (none)\n") ||
-		!strings.HasPrefix(r.stderr, "XLSX: only the first sheet is read.\n") {
+	if !strings.Contains(r.stderr, "  family_name  Name\n") || !strings.Contains(r.stderr, "  status       (none)\n") || strings.Contains(r.stderr, "Sheet") {
 		t.Fatalf("stderr = %s", r.stderr)
 	}
 	noContents(t, r)
@@ -333,6 +332,9 @@ func TestImportUsage(t *testing.T) {
 		{[]string{"import", "members", "--file", "x", "--map", "family_name"}, `--map "family_name": want field=Column`},
 		{[]string{"import", "members", "--file", "x", "--map", "email=E-Mail"}, `unknown field "email" in --map`},
 		{[]string{"import", "members", "--file", "x", "--map", "status=A", "--map", "status=B"}, "--map names status twice"},
+		{[]string{"import", "members", "--file", "x", "--sheet", "0"}, "--sheet 0: want a number from 1 to 64"},
+		{[]string{"import", "members", "--file", "x", "--sheet", "65"}, "--sheet 65: want a number from 1 to 64"},
+		{[]string{"import", "members", "--file", "x", "--sheet", "Aktive"}, `invalid value "Aktive" for flag -sheet`},
 	}
 	for _, tc := range cases {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
@@ -367,6 +369,15 @@ func TestImportErrors(t *testing.T) {
 			return 422, map[string]any{"error": "invalid_csv", "fields": map[string]string{"line": "4"}}
 		}, nil, nil, "cannot be read as CSV; check quotes and the separator (--sep) (line 4)"},
 		{"too large", func(map[string]string) (int, any) { return 413, map[string]string{"error": "too_large"} }, nil, nil, "larger than 2 MiB"},
+		{"broken ods", func(map[string]string) (int, any) {
+			return 422, map[string]string{"error": "invalid_ods"}
+		}, nil, nil, "cannot be read as ODS"},
+		{"ods too large", func(map[string]string) (int, any) {
+			return 422, map[string]string{"error": "ods_too_large"}
+		}, nil, nil, "ODS file holds more data"},
+		{"no such sheet", func(map[string]string) (int, any) {
+			return 422, map[string]any{"error": "invalid_sheet", "fields": map[string]string{"sheet": "unknown"}}
+		}, nil, nil, "no such sheet (--sheet counts from 1)"},
 		{"no such column", func(m map[string]string) (int, any) {
 			if m == nil {
 				return 200, previewOf(nil, 0)
@@ -460,6 +471,60 @@ func TestImportUpdates(t *testing.T) {
 	r = runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV))
 	if r.code != 0 || !strings.Contains(r.stdout, "no new or changed members") || len(ic.callList()) != 3 {
 		t.Fatalf("result = %+v, calls %v", r, ic.callList())
+	}
+}
+
+// --sheet sends the index from 0; the preview names the sheet read by
+// number, never by name, and only if there are several (acceptance 6).
+func TestImportSheet(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["format"], p["sheets"], p["sheet"] = "ods", []string{"Aktive Mitglieder", "Erika Musterfrau"}, 1
+		return http.StatusOK, p
+	}
+	path := importFile(t, "liste.ods", "PK\x03\x04ods")
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--sheet", "2", "--dry-run")
+	if r.code != 0 || !strings.HasPrefix(r.stderr, "Sheet 2 of 2 read; --sheet chooses another.\n") {
+		t.Fatalf("result = %+v", r)
+	}
+	noContents(t, r)
+	if strings.Contains(r.stderr, "Aktive") {
+		t.Fatalf("stderr names a sheet:\n%s", r.stderr)
+	}
+	if req := ic.reqs[previewRoute][0]; !maps.Equal(req.fields, map[string]string{"sheet": "1"}) || req.file != "PK\x03\x04ods" {
+		t.Fatalf("request = %+v", req)
+	}
+
+	// Without --sheet the core reads the first; the hint says so.
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["sheets"], p["sheet"] = []string{"Aktive Mitglieder", "Erika Musterfrau", "x"}, 0
+		return http.StatusOK, p
+	}
+	r = runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--dry-run")
+	if r.code != 0 || !strings.HasPrefix(r.stderr, "Sheet 1 of 3 read; --sheet chooses another.\n") {
+		t.Fatalf("result = %+v", r)
+	}
+	if req := ic.reqs[previewRoute][1]; len(req.fields) != 0 {
+		t.Fatalf("request = %+v", req)
+	}
+	// One sheet: no hint.
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["sheets"] = []string{"Aktive Mitglieder"}
+		return http.StatusOK, p
+	}
+	if r = runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--dry-run"); r.code != 0 || strings.Contains(r.stderr, "Sheet") {
+		t.Fatalf("result = %+v", r)
+	}
+
+	// A CSV file has no sheets: refused before anything is sent.
+	before := len(ic.callList())
+	r = runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV), "--sheet", "1")
+	if r.code != 2 || !strings.Contains(r.stderr, "--sheet is for XLSX and ODS files only") || len(ic.callList()) != before {
+		t.Fatalf("csv: %+v, calls %v", r, ic.callList())
 	}
 }
 

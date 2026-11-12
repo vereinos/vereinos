@@ -23,7 +23,7 @@ import {
   getSuggestStatus,
   getWizard,
   hasRepeated,
-  isXLSX,
+  isWorkbook,
   missingFields,
   previewImport,
   REQUIRED,
@@ -87,6 +87,9 @@ const FILE_CODES = [
   'invalid_csv',
   'invalid_xlsx',
   'xlsx_too_large',
+  'invalid_ods',
+  'ods_too_large',
+  'invalid_sheet',
   'empty_file',
   'header_too_long',
   'duplicate_header',
@@ -131,12 +134,13 @@ function withoutTrailingEmpty(cells: string[]): string[] {
 
 /**
  * The import wizard (/verwaltung/import): 1. a CSV file and its separator,
- *    or an XLSX file (its first sheet, no separator),
- * 2. a column per field (suggested by the core) with the first rows; with
- *    the AI set up, a button asks it for a suggestion that only prefills,
+ *    or an XLSX or ODS file (no separator),
+ * 2. the sheet of a workbook with more than one, a column per field
+ *    (suggested by the core) with the first rows; with the AI set up, a
+ *    button asks it for a suggestion that only prefills,
  * 3. the preview with every error; "Import" only without errors, after a
  * fresh confirmation. Every step has Back/Next, "Later" (stores step,
- * separator and mapping; the file must be chosen again) and "Not now"
+ * separator, sheet index and mapping; the file must be chosen again) and "Not now"
  * (forgets them). The file never leaves the browser except to the core,
  * which stores nothing of it.
  */
@@ -179,6 +183,8 @@ export function AdminImportPage() {
     errors: useId(),
     changes: useId(),
     sample: useId(),
+    sheet: useId(),
+    sheetHint: useId(),
     ai: useId(),
     aiConfirmHint: useId(),
   };
@@ -289,16 +295,39 @@ export function AdminImportPage() {
       try {
         let p: Preview;
         try {
-          p = await previewImport(file, choice.sep, stored);
+          p = await previewImport(file, choice.sep, choice.sheet, stored);
         } catch (err) {
-          if (!(stored && err instanceof ApiError && err.status === 400 && err.code === 'invalid')) throw err;
-          p = await previewImport(file, choice.sep, null);
+          if (!(err instanceof ApiError)) throw err;
+          if (choice.sheet > 0 && err.code === 'invalid_sheet') {
+            // A stored sheet the new file does not have: its first sheet with the suggestion.
+            p = await previewImport(file, choice.sep, 0, null);
+          } else if (stored && err.status === 400 && err.code === 'invalid') {
+            p = await previewImport(file, choice.sep, choice.sheet, null);
+          } else {
+            throw err;
+          }
         }
         await aiStatusLoaded.current;
         setPreview(p);
         setMappingError('');
         setAiFields(new Set());
-        setChoice((c) => ({ ...c, step: 1, mapping: p.mapping }));
+        setChoice((c) => ({ ...c, step: 1, sheet: p.sheet, mapping: p.mapping }));
+      } catch (err) {
+        failed(err);
+      }
+    });
+
+  /** Another sheet: its header needs a new suggestion, and the AI a new confirmation of it. */
+  const chooseSheet = (sheet: number) =>
+    run(async () => {
+      if (!file || sheet === choice.sheet) return;
+      try {
+        const p = await previewImport(file, choice.sep, sheet, null);
+        setPreview(p);
+        setMappingError('');
+        setAiFields(new Set());
+        setHeaderConfirmed(false);
+        setChoice((c) => ({ ...c, sheet: p.sheet, mapping: p.mapping }));
       } catch (err) {
         failed(err);
       }
@@ -315,7 +344,7 @@ export function AdminImportPage() {
         return;
       }
       try {
-        const p = await previewImport(file, choice.sep, choice.mapping);
+        const p = await previewImport(file, choice.sep, choice.sheet, choice.mapping);
         setPreview(p);
         goToStep(2);
       } catch (err) {
@@ -327,14 +356,14 @@ export function AdminImportPage() {
     run(async () => {
       if (!file || !preview) return;
       try {
-        const r = await withReauth(() => runImport(file, choice.sep, choice.mapping, preview.digest));
+        const r = await withReauth(() => runImport(file, choice.sep, choice.sheet, choice.mapping, preview.digest));
         setResult(r);
       } catch (err) {
         failed(err);
         // The file or the register changed: show what holds now.
         if (err instanceof ApiError && (err.code === 'digest_mismatch' || err.code === 'invalid_rows')) {
           try {
-            setPreview(await previewImport(file, choice.sep, choice.mapping));
+            setPreview(await previewImport(file, choice.sep, choice.sheet, choice.mapping));
           } catch {
             // The message above stays.
           }
@@ -348,7 +377,7 @@ export function AdminImportPage() {
       if (!file || !preview) return;
       setSuggesting(true);
       try {
-        const m = await suggestMapping(file, choice.sep, headerConfirmed, preview.header.filter((h) => h !== ''));
+        const m = await suggestMapping(file, choice.sep, choice.sheet, headerConfirmed, preview.header.filter((h) => h !== ''));
         const fields = FIELDS.filter((f) => m[f]);
         setMappingError('');
         setChoice((c) => ({ ...c, mapping: { ...c.mapping, ...m } }));
@@ -495,7 +524,7 @@ export function AdminImportPage() {
                 </p>
               )}
             </div>
-            {!(file && isXLSX(file)) && (
+            {!(file && isWorkbook(file)) && (
               <fieldset className="flex flex-col">
                 <legend className={legendClass}>{t('clubImport.sep.label')}</legend>
                 {SEPARATORS.map((s) => (
@@ -521,6 +550,32 @@ export function AdminImportPage() {
 
         {step === 1 && preview && (
           <>
+            {preview.sheets.length > 1 && (
+              <div className="flex flex-col gap-1">
+                <label htmlFor={ids.sheet} className="text-body-large">
+                  {t('clubImport.sheet.label')}
+                </label>
+                <select
+                  id={ids.sheet}
+                  name="vos-import-sheet"
+                  value={choice.sheet}
+                  onChange={(e) => void chooseSheet(Number(e.target.value))}
+                  aria-describedby={ids.sheetHint}
+                  aria-disabled={busy || undefined}
+                  className={selectClass}
+                  data-import-sheet=""
+                >
+                  {preview.sheets.map((name, i) => (
+                    <option key={i} value={i}>
+                      {name || t('clubImport.sheet.unnamed', { number: i + 1 })}
+                    </option>
+                  ))}
+                </select>
+                <p id={ids.sheetHint} className="text-body-small text-on-surface-variant">
+                  {t('clubImport.sheet.hint')}
+                </p>
+              </div>
+            )}
             {aiStatus?.available && (
               <section aria-labelledby={ids.ai} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4" data-import-ai="">
                 <h2 id={ids.ai} className="text-title-medium">

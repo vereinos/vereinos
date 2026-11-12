@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
@@ -80,12 +81,14 @@ type upload struct {
 	sep             rune
 	digest          string
 	headerConfirmed bool
+	// sheet is the index of the sheet of an XLSX or ODS file, 0 by default.
+	sheet int
 }
 
 // Optional form fields of preview and import, and of the suggestion.
 var (
-	tableFields   = []string{"mapping", "sep", "digest"}
-	suggestFields = []string{"sep", "header_confirmed"}
+	tableFields   = []string{"mapping", "sep", "sheet", "digest"}
+	suggestFields = []string{"sep", "sheet", "header_confirmed"}
 )
 
 // errUploadTooLarge means the body or the file is over its limit.
@@ -94,8 +97,8 @@ var errUploadTooLarge = errors.New("clubimport: upload too large")
 // readUpload reads the multipart body part by part with MultipartReader,
 // so nothing goes to a temporary file as with ParseMultipartForm. Fields:
 // file (required) and those named in allowed, out of mapping (JSON object
-// field → header), sep, digest and header_confirmed ("true" or ""); each
-// at most once.
+// field → header), sep, sheet (index from 0 as a decimal number), digest
+// and header_confirmed ("true" or ""); each at most once.
 func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (upload, error) {
 	var up upload
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "multipart/form-data" {
@@ -152,6 +155,10 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 			if len(data) > 0 {
 				up.sep = rune(data[0])
 			}
+		case "sheet":
+			if up.sheet, err = parseSheet(string(data)); err != nil {
+				return up, err
+			}
 		case "digest":
 			up.digest = string(data)
 		case "header_confirmed":
@@ -170,6 +177,16 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 		return up, &ValidationError{Fields: map[string]string{"file": CodeRequired}}
 	}
 	return up, nil
+}
+
+// parseSheet reads the index of a sheet: decimal digits only, so no sign,
+// space or exponent. Whether the file has the sheet is for its reader.
+func parseSheet(v string) (int, error) {
+	if v == "" || len(v) > 3 || strings.Trim(v, "0123456789") != "" {
+		return 0, &SheetError{Code: CodeInvalid}
+	}
+	n, _ := strconv.Atoi(v)
+	return n, nil
 }
 
 // decodeMapping reads a JSON object of strings; empty headers mean no
@@ -202,13 +219,13 @@ func tooLargeOr(err error) error {
 }
 
 // readTable reads the request with the fields of allowed and its file,
-// as XLSX or CSV.
+// as CSV, XLSX or ODS.
 func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *Table, error) {
 	up, err := readUpload(w, r, allowed)
 	if err != nil {
 		return up, nil, err
 	}
-	t, err := ReadFile(up.file, up.sep)
+	t, err := ReadFile(up.file, up.sep, up.sheet)
 	return up, t, err
 }
 
@@ -242,7 +259,7 @@ func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access
 		h.fail(w, r, err)
 		return
 	}
-	h.s.log.InfoContext(ctx, "clubimport: members imported", "created", res.Created, "updated", res.Updated, "skipped", res.Skipped, "rows", len(t.Rows))
+	h.s.log.InfoContext(ctx, "clubimport: members imported", "created", res.Created, "updated", res.Updated, "skipped", res.Skipped, "rows", len(t.Rows), "format", t.Format, "sheet", t.Sheet)
 	if err := h.s.DeleteWizard(ctx, p.ID); err != nil {
 		// The import is done; the reminder ends after 90 days anyway.
 		h.s.log.WarnContext(ctx, "clubimport: wizard state not deleted after the import", "err", err)
@@ -343,6 +360,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var (
 		verr *ValidationError
 		ferr *FileError
+		serr *SheetError
 		merr *members.ValidationError
 	)
 	switch {
@@ -362,6 +380,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
 	case errors.Is(err, ErrTooLarge):
 		writeError(w, http.StatusBadRequest, "too_large", nil)
+	case errors.As(err, &serr):
+		writeError(w, http.StatusUnprocessableEntity, CodeInvalidSheet, map[string]string{"sheet": serr.Code})
 	case errors.As(err, &ferr):
 		var fields map[string]string
 		if ferr.Line > 0 {

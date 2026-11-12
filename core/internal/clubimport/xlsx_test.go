@@ -264,7 +264,7 @@ func TestReadXLSXRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := ReadFile(tt.data, ';')
+			_, err := ReadFile(tt.data, ';', 0)
 			var ferr *FileError
 			if !errors.As(err, &ferr) || ferr.Code != tt.code || ferr.Line != tt.line {
 				t.Fatalf("err = %v, want %s in line %d", err, tt.code, tt.line)
@@ -316,7 +316,7 @@ func TestReadXLSXSharedStringAmplification(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := tt.b.bytes(t)
 			start := time.Now()
-			_, err := ReadFile(data, 0)
+			_, err := ReadFile(data, 0, 0)
 			var ferr *FileError
 			if !errors.As(err, &ferr) || ferr.Code != CodeXLSXTooLarge {
 				t.Fatalf("err = %v, want %s", err, CodeXLSXTooLarge)
@@ -340,7 +340,7 @@ func TestReadXLSXSharedStringAmplification(t *testing.T) {
 // one byte after it.
 func TestReadXLSXReadsNoMoreThanTheLimit(t *testing.T) {
 	b := sheetBook(strings.Repeat(" ", 3*MaxXLSXPart))
-	_, n, err := readXLSX(b.bytes(t))
+	_, n, err := readXLSX(b.bytes(t), 0)
 	var ferr *FileError
 	if !errors.As(err, &ferr) || ferr.Code != CodeXLSXTooLarge {
 		t.Fatalf("err = %v", err)
@@ -353,20 +353,20 @@ func TestReadXLSXReadsNoMoreThanTheLimit(t *testing.T) {
 // Not a zip file: the CSV reader takes it. An .xls or encrypted file is
 // refused.
 func TestReadFile(t *testing.T) {
-	tab, err := ReadFile([]byte("Vorname,Nachname\nErika,Muster\n"), 0)
+	tab, err := ReadFile([]byte("Vorname,Nachname\nErika,Muster\n"), 0, 0)
 	if err != nil || tab.Sep != ',' || len(tab.Rows) != 1 {
 		t.Fatalf("csv: %+v %v", tab, err)
 	}
-	tab, err = ReadFile([]byte("P;K\n1;2\n"), ',')
+	tab, err = ReadFile([]byte("P;K\n1;2\n"), ',', 0)
 	if err != nil || tab.Sep != ',' || fmt.Sprint(tab.Header) != "[P;K]" {
 		t.Fatalf("csv with sep: %+v %v", tab, err)
 	}
 	b := sheetBook(`<row r="1"><c t="inlineStr"><is><t>a</t></is></c></row>`)
-	if tab, err := ReadFile(b.bytes(t), ','); err != nil || tab.Sep != 0 || fmt.Sprint(tab.Header) != "[a]" {
+	if tab, err := ReadFile(b.bytes(t), ',', 0); err != nil || tab.Sep != 0 || fmt.Sprint(tab.Header) != "[a]" {
 		t.Fatalf("xlsx: %+v %v", tab, err)
 	}
 	var ferr *FileError
-	if _, err := ReadFile(append(slices.Clone(cfbMagic), make([]byte, 512)...), 0); !errors.As(err, &ferr) || ferr.Code != CodeInvalidXLSX {
+	if _, err := ReadFile(append(slices.Clone(cfbMagic), make([]byte, 512)...), 0, 0); !errors.As(err, &ferr) || ferr.Code != CodeInvalidXLSX {
 		t.Fatalf("xls: %v", err)
 	}
 }
@@ -410,7 +410,7 @@ func FuzzReadXLSX(f *testing.F) {
 		f.Add(data)
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		tab, n, err := readXLSX(data)
+		tab, n, err := readXLSX(data, 0)
 		if n > MaxXLSXTotal+1 {
 			t.Fatalf("read %d bytes", n)
 		}
