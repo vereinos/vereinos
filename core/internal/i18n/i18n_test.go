@@ -1,6 +1,8 @@
 package i18n
 
 import (
+	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -61,5 +63,29 @@ func TestValid(t *testing.T) {
 		if got := Valid(tc.code); got != tc.want {
 			t.Errorf("Valid(%q) = %v, want %v", tc.code, got, tc.want)
 		}
+	}
+}
+
+func TestNamesMatchWeb(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "src", "locales", "en.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var web struct {
+		Language map[string]string `json:"language"`
+	}
+	if err := json.Unmarshal(raw, &web); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(names, web.Language) {
+		t.Errorf("names = %v, web language = %v", names, web.Language)
+	}
+	for _, c := range Codes {
+		if Name(c) == "" {
+			t.Errorf("Name(%q) is empty", c)
+		}
+	}
+	if got := Name("xx"); got != "" {
+		t.Errorf("Name(xx) = %q", got)
 	}
 }

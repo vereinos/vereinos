@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"regexp"
 	"time"
 )
 
@@ -14,7 +15,12 @@ const (
 	maxRights     = 256
 	maxRightLen   = 128
 	maxIDTokenLen = 16 << 10
+	maxLocaleLen  = 35
 )
+
+// localePattern is the shape of a BCP 47 tag as the core sends it ("de",
+// "zh-Hans"); stricter than BCP 47 would be is fine, the core sends less.
+var localePattern = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$`)
 
 // Identity is what an ID token says about the signed-in account.
 type Identity struct {
@@ -22,6 +28,10 @@ type Identity struct {
 	Sub    string
 	Name   string
 	Rights []string
+	// Locale is the language the account chose in the core (claim
+	// "locale", e.g. "fr" or "zh-Hans"); "" if it chose none or the value
+	// is malformed. Then fall back to the browser language, else English.
+	Locale string
 }
 
 // IDTokenCheck holds what an ID token must match.
@@ -35,7 +45,7 @@ type IDTokenCheck struct {
 
 // VerifyIDToken checks an ID token of the core (OIDC Core §3.1.3.7): ES256
 // with a key of the JWKS, typ JWT or none (a call token is refused by its
-// typ), iss, aud, nonce and time, and returns sub, name and vos_rights.
+// typ), iss, aud, nonce and time, and returns sub, name, vos_rights and locale.
 func VerifyIDToken(ctx context.Context, token string, c IDTokenCheck) (Identity, error) {
 	if token == "" || len(token) > maxIDTokenLen {
 		return Identity{}, invalid("empty or too long")
@@ -94,5 +104,15 @@ func VerifyIDToken(ctx context.Context, token string, c IDTokenCheck) (Identity,
 			return Identity{}, invalid("right out of range")
 		}
 	}
-	return Identity{Sub: sub, Name: name, Rights: rights}, nil
+	return Identity{Sub: sub, Name: name, Rights: rights, Locale: locale(t.claims)}, nil
+}
+
+// locale returns the claim "locale" if it is a well-formed tag. It is
+// optional: a missing or malformed value gives "" and leaves the token valid.
+func locale(claims map[string]json.RawMessage) string {
+	s, ok := stringMember(claims, "locale")
+	if !ok || len(s) > maxLocaleLen || !localePattern.MatchString(s) {
+		return ""
+	}
+	return s
 }

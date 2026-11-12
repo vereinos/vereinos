@@ -87,6 +87,18 @@ describe('help page', () => {
     expect(calls(fetchMock)).toContain('GET /api/v1/hilfe/domain?lang=en');
   });
 
+  it('asks in the interface language and takes lang from the answer when the core falls back', async () => {
+    const fetchMock = stubApi({
+      status: SIGNED_OUT,
+      routes: { 'GET /api/v1/hilfe/domain?lang=fr': () => jsonResponse(page('en')) },
+    });
+    const app = await renderApp({ path: helpHref('domain'), settings: { scheme: 'system', language: 'fr' } });
+    await flush();
+    expect(calls(fetchMock)).toContain('GET /api/v1/hilfe/domain?lang=fr');
+    expect(app.container.querySelector('article')?.getAttribute('lang')).toBe('en');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Domain and certificates');
+  });
+
   it('says so when the core does not answer, and loads again on request', async () => {
     let fail = true;
     stubApi({

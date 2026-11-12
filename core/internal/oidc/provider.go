@@ -55,6 +55,9 @@ var ErrNoAccount = errors.New("oidc: no such account")
 type Account struct {
 	// Name is the display name, the claim "name".
 	Name string
+	// Language is the language the account chose (accounts.language), the
+	// claim "locale"; "" for none, and then the claim is left out.
+	Language string
 	// Active is false for a locked account; it gets no code, token or claims.
 	Active bool
 }
@@ -176,6 +179,7 @@ func (p *Provider) PurgeExpired(ctx context.Context) (int, error) {
 type claims struct {
 	Sub    string   `json:"sub"`
 	Name   string   `json:"name"`
+	Locale string   `json:"locale,omitempty"`
 	Rights []string `json:"vos_rights"`
 }
 
@@ -202,7 +206,7 @@ func (p *Provider) userClaims(ctx context.Context, c Client, accountID string) (
 			rights = append(rights, r)
 		}
 	}
-	return claims{Sub: pairwise(p.subKey, c.ID, accountID), Name: acc.Name, Rights: rights}, nil
+	return claims{Sub: pairwise(p.subKey, c.ID, accountID), Name: acc.Name, Locale: acc.Language, Rights: rights}, nil
 }
 
 // HashSecret is the SHA-256 under which codes, tokens and secrets are

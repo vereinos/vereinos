@@ -1,11 +1,12 @@
 // The built-in help pages of the core (/api/v1/hilfe, package docs/hilfe):
 // readable without sign-in, rendered to HTML by the core from the
 // embedded Markdown. Section IDs are the same in every language, so a
-// link like helpHref('domain', 'dns') works in de and en. A Go test
+// link like helpHref('domain', 'dns') works in every language. A Go test
 // (docs/hilfe) checks every such link in the sources against the pages.
+// The core takes every language code and falls back per page to English,
+// then German; HelpPage.lang names the language it delivered.
 import { apiCall } from './api';
 import { ApiError } from './auth';
-import type { SourceLanguage } from '@/i18n';
 
 const BASE = '/api/v1/hilfe';
 
@@ -65,12 +66,12 @@ export function toHelpList(body: unknown): HelpSummary[] {
 }
 
 /** One page; 404 for an unknown page. */
-export async function getHelpPage(id: string, lang: SourceLanguage, signal?: AbortSignal): Promise<HelpPage> {
-  const url = `${BASE}/${encodeURIComponent(id)}?lang=${lang}`;
+export async function getHelpPage(id: string, lang: string, signal?: AbortSignal): Promise<HelpPage> {
+  const url = `${BASE}/${encodeURIComponent(id)}?lang=${encodeURIComponent(lang)}`;
   return toHelpPage(await apiCall('GET', url, undefined, signal));
 }
 
 /** All pages with their titles. */
-export async function listHelp(lang: SourceLanguage, signal?: AbortSignal): Promise<HelpSummary[]> {
-  return toHelpList(await apiCall('GET', `${BASE}?lang=${lang}`, undefined, signal));
+export async function listHelp(lang: string, signal?: AbortSignal): Promise<HelpSummary[]> {
+  return toHelpList(await apiCall('GET', `${BASE}?lang=${encodeURIComponent(lang)}`, undefined, signal));
 }

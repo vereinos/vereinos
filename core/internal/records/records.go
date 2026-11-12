@@ -177,8 +177,8 @@ var Core = &Doc{
 			},
 			Retention: Text{De: "Bis zur Löschung des Kontos; Sitzungen enden spätestens nach 12 Stunden.", En: "Until the account is deleted; sessions end after 12 hours at the latest."},
 			Recipients: Text{
-				De: "Module, an denen sich die Person anmeldet, erhalten eine je Modul verschiedene pseudonyme Kennung, den Anzeigenamen und ihre Rechte im Modul.",
-				En: "Modules the person signs in to receive a pseudonymous identifier that differs per module, the display name and the person's rights in the module.",
+				De: "Module, an denen sich die Person anmeldet, erhalten eine je Modul verschiedene pseudonyme Kennung, den Anzeigenamen, ihre Rechte im Modul und, falls gewählt, die Kontosprache.",
+				En: "Modules the person signs in to receive a pseudonymous identifier that differs per module, the display name, the person's rights in the module and, if chosen, the account language.",
 			},
 			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},

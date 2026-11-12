@@ -1,9 +1,13 @@
-// Package hilfe holds the built-in help pages (de/*.md, en/*.md) and serves
+// Package hilfe holds the built-in help pages (<lang>/*.md) and serves
 // them as HTML under /api/v1/hilfe. The package lives next to the content
 // because go:embed only reaches its own directory.
 //
+// de/ and en/ are the sources; other languages come from Codeberg
+// Translate with en/ as the template (CONTRIBUTING.md). A page missing in a
+// language falls back to English, then German, page by page.
+//
 // The pages are rendered once with goldmark: heading attributes
-// ({#id}) on, raw HTML off (no html.WithUnsafe), no extensions. Every
+// ({#id}; every attribute but id is dropped) on, raw HTML off (no html.WithUnsafe), no extensions. Every
 // "##" heading carries a fixed ID that is the same in all languages, so
 // the UI links to a section independent of the language.
 package hilfe
@@ -14,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path"
 	"regexp"
@@ -31,10 +36,22 @@ import (
 // Prefix is where Handler is mounted.
 const Prefix = "/api/v1/hilfe"
 
-// Languages are the languages every page exists in; the first is the default.
-var Languages = []string{"de", "en"}
+// Languages are the languages a page may be asked for, in the order of
+// i18n.Codes (this package may not import core/internal; a test in
+// core/cmd/vos-core compares the lists). Without lang the handler uses de.
+var Languages = []string{
+	"bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "ga", "hr", "hu",
+	"it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "zh-Hans",
+}
 
-//go:embed de/*.md en/*.md
+// defaultLang is the language without ?lang=.
+const defaultLang = "de"
+
+// fallback is tried in this order when a page is missing in the asked
+// language. Both are sources: every page exists in them.
+var fallback = []string{"en", "de"}
+
+//go:embed */*.md
 var content embed.FS
 
 // Heading is a "##" section of a page.
@@ -43,7 +60,8 @@ type Heading struct {
 	Title string `json:"title"`
 }
 
-// Page is one rendered help page. HTML holds the body without the title.
+// Page is one rendered help page. HTML holds the body without the title;
+// Lang is the language actually delivered.
 type Page struct {
 	ID       string    `json:"id"`
 	Lang     string    `json:"lang"`
@@ -60,52 +78,101 @@ type Summary struct {
 
 var validID = regexp.MustCompile(`^[a-z0-9-]+$`)
 
-var (
-	loadOnce sync.Once
-	pages    map[string]map[string]Page // lang → id → page
-)
+// library holds the rendered pages: lang → id → page.
+type library map[string]map[string]Page
 
-func load() {
-	pages = make(map[string]map[string]Page, len(Languages))
-	for _, lang := range Languages {
-		pages[lang] = map[string]Page{}
-		files, err := fs.Glob(content, lang+"/*.md")
-		if err != nil {
-			panic(fmt.Sprintf("hilfe: %v", err)) // the pattern is constant
+// newLibrary renders every <lang>/<id>.md in fsys. Folders that are not
+// in Languages are left out.
+func newLibrary(fsys fs.FS) (library, error) {
+	files, err := fs.Glob(fsys, "*/*.md")
+	if err != nil {
+		return nil, fmt.Errorf("hilfe: %w", err)
+	}
+	lib := library{}
+	for _, f := range files {
+		lang := path.Dir(f)
+		if !slices.Contains(Languages, lang) {
+			continue
 		}
-		for _, f := range files {
-			src, err := content.ReadFile(f)
-			if err != nil {
-				panic(fmt.Sprintf("hilfe: read embedded %s: %v", f, err))
-			}
-			id := strings.TrimSuffix(path.Base(f), ".md")
-			r := render(src)
-			pages[lang][id] = Page{ID: id, Lang: lang, Title: r.title, HTML: r.html, Headings: r.headings}
+		src, err := fs.ReadFile(fsys, f)
+		if err != nil {
+			return nil, fmt.Errorf("hilfe: read %s: %w", f, err)
+		}
+		id := strings.TrimSuffix(path.Base(f), ".md")
+		if lib[lang] == nil {
+			lib[lang] = map[string]Page{}
+		}
+		r := render(src)
+		lib[lang][id] = Page{ID: id, Lang: lang, Title: r.title, HTML: r.html, Headings: r.headings}
+	}
+	return lib, nil
+}
+
+// chain is lang followed by the fallback languages.
+func chain(lang string) []string {
+	out := []string{lang}
+	for _, f := range fallback {
+		if f != lang {
+			out = append(out, f)
 		}
 	}
+	return out
 }
 
-// Get returns the page id in lang. (The spec calls it Page; Go does not
-// allow a function and a type of the same name in one package.)
-func Get(lang, id string) (Page, bool) {
-	loadOnce.Do(load)
-	p, ok := pages[lang][id]
-	return p, ok
+// get returns page id in lang or its fallback; false for an unknown language.
+func (l library) get(lang, id string) (Page, bool) {
+	if !slices.Contains(Languages, lang) {
+		return Page{}, false
+	}
+	for _, c := range chain(lang) {
+		if p, ok := l[c][id]; ok {
+			return p, true
+		}
+	}
+	return Page{}, false
 }
 
-// List returns the pages in lang, sorted by ID; nil for an unknown language.
-func List(lang string) []Summary {
-	loadOnce.Do(load)
-	byID, ok := pages[lang]
-	if !ok {
+// list returns every page in lang or its fallback, sorted by ID; nil for
+// an unknown language.
+func (l library) list(lang string) []Summary {
+	if !slices.Contains(Languages, lang) {
 		return nil
 	}
-	out := make([]Summary, 0, len(byID))
-	for _, p := range byID {
+	seen := map[string]bool{}
+	for _, c := range chain(lang) {
+		for id := range l[c] {
+			seen[id] = true
+		}
+	}
+	ids := slices.Sorted(maps.Keys(seen))
+	out := make([]Summary, 0, len(ids))
+	for _, id := range ids {
+		p, _ := l.get(lang, id)
 		out = append(out, Summary{ID: p.ID, Title: p.Title})
 	}
-	slices.SortFunc(out, func(a, b Summary) int { return strings.Compare(a.ID, b.ID) })
 	return out
+}
+
+var embedded = sync.OnceValue(func() library {
+	lib, err := newLibrary(content)
+	if err != nil {
+		panic(err) // the content is embedded; a test reads all of it
+	}
+	return lib
+})
+
+// Get returns the page id in lang, or in English or German when lang has
+// no such page. Page.Lang names the language delivered. (The spec calls
+// it Page; Go does not allow a function and a type of the same name in
+// one package.)
+func Get(lang, id string) (Page, bool) {
+	return embedded().get(lang, id)
+}
+
+// List returns the pages in lang, each falling back like Get, sorted by
+// ID; nil for an unknown language.
+func List(lang string) []Summary {
+	return embedded().list(lang)
 }
 
 type rendered struct {
@@ -146,6 +213,12 @@ func render(src []byte) rendered {
 		}
 		n = next
 	}
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if h, ok := n.(*ast.Heading); ok && entering {
+			keepOnlyID(h)
+		}
+		return ast.WalkContinue, nil
+	})
 	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, doc); err != nil {
 		// Rendering into a bytes.Buffer does not fail.
@@ -153,6 +226,17 @@ func render(src []byte) rendered {
 	}
 	r.html = buf.String()
 	return r
+}
+
+// keepOnlyID drops every heading attribute but id. Translations are
+// foreign content: class, hidden or contenteditable could cover or hide
+// parts of the help page. The test of the translations rejects them too.
+func keepOnlyID(h *ast.Heading) {
+	id, ok := h.AttributeString("id")
+	h.RemoveAttributes()
+	if ok {
+		h.SetAttributeString("id", id)
+	}
 }
 
 // plainText is the text of n without markup.
@@ -197,10 +281,14 @@ func (externalLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Contex
 // GET /api/v1/hilfe/{id}?lang= (one page). It needs no sign-in: the pages
 // are general, public and the same for every instance and request.
 func Handler() http.Handler {
-	return http.HandlerFunc(serve)
+	return handler(embedded())
 }
 
-func serve(w http.ResponseWriter, r *http.Request) {
+func handler(lib library) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { serve(lib, w, r) })
+}
+
+func serve(lib library, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
@@ -208,7 +296,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := r.URL.Query().Get("lang")
 	if lang == "" {
-		lang = Languages[0]
+		lang = defaultLang
 	}
 	if !slices.Contains(Languages, lang) {
 		writeError(w, http.StatusBadRequest, "invalid_lang")
@@ -222,7 +310,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	if rest == "" || rest == "/" {
 		writeJSON(w, http.StatusOK, struct {
 			Pages []Summary `json:"pages"`
-		}{List(lang)})
+		}{lib.list(lang)})
 		return
 	}
 	id := strings.TrimPrefix(rest, "/")
@@ -230,7 +318,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	p, ok := Get(lang, id)
+	p, ok := lib.get(lang, id)
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found")
 		return

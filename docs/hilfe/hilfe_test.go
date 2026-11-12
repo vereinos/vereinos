@@ -45,9 +45,12 @@ func get(t *testing.T, h http.Handler, method, target string) *httptest.Response
 	return w
 }
 
+// sources are the languages every page is written in.
+var sources = []string{"de", "en"}
+
 func TestPageAPI(t *testing.T) {
 	h := Handler()
-	for _, lang := range Languages {
+	for _, lang := range sources {
 		t.Run(lang, func(t *testing.T) {
 			w := get(t, h, http.MethodGet, Prefix+"/domain?lang="+lang)
 			if w.Code != http.StatusOK {
@@ -108,8 +111,10 @@ func TestPageAPIErrors(t *testing.T) {
 		{"upper case", http.MethodGet, Prefix + "/Domain", http.StatusNotFound},
 		{"nested", http.MethodGet, Prefix + "/domain/dns", http.StatusNotFound},
 		{"file name", http.MethodGet, Prefix + "/domain.md", http.StatusNotFound},
-		{"other language", http.MethodGet, Prefix + "/domain?lang=fr", http.StatusBadRequest},
-		{"other language list", http.MethodGet, Prefix + "?lang=fr", http.StatusBadRequest},
+		{"unknown language", http.MethodGet, Prefix + "/domain?lang=xx", http.StatusBadRequest},
+		{"unknown language list", http.MethodGet, Prefix + "?lang=xx", http.StatusBadRequest},
+		{"language not as in the codes", http.MethodGet, Prefix + "/domain?lang=zh-hans", http.StatusBadRequest},
+		{"region", http.MethodGet, Prefix + "/domain?lang=de-DE", http.StatusBadRequest},
 		{"post", http.MethodPost, Prefix + "/domain", http.StatusMethodNotAllowed},
 		{"delete list", http.MethodDelete, Prefix, http.StatusMethodNotAllowed},
 		{"head", http.MethodHead, Prefix + "/domain", http.StatusOK},
@@ -152,10 +157,30 @@ func TestRenderIsSafe(t *testing.T) {
 	}
 }
 
+// Headings keep only their id, at every level and also inside a list.
+func TestRenderDropsHeadingAttributes(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"class", "## A {#a .fixed .inset-0}\n", `<h2 id="a">A</h2>`},
+		{"style", "## A {#a style=\"position:fixed;top:0\"}\n", `<h2 id="a">A</h2>`},
+		{"hidden", "## A {#a hidden=true}\n", `<h2 id="a">A</h2>`},
+		{"contenteditable", "### A {contenteditable=true #a}\n", `<h3 id="a">A</h3>`},
+		{"without id", "### A {.x hidden=true}\n", `<h3>A</h3>`},
+		{"setext", "A {#a .x}\n---\n", `<h2 id="a">A</h2>`},
+		{"in a list", "- ## A {#a .x}\n", `<h2 id="a">A</h2>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := render([]byte("# T\n\n" + tc.src))
+			if !strings.Contains(r.html, tc.want) {
+				t.Errorf("got %s, want %s", r.html, tc.want)
+			}
+		})
+	}
+}
+
 var internalLink = regexp.MustCompile(`^/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?$`)
 var sectionLink = regexp.MustCompile(`^#([a-z0-9-]+)$`)
 
-// TestContent checks every embedded page: in all languages with the same
+// TestContent checks every source page: in de and en with the same
 // sections, one title, no raw HTML, no images, only allowed link targets.
 func TestContent(t *testing.T) {
 	type src struct {
@@ -163,7 +188,7 @@ func TestContent(t *testing.T) {
 		r        rendered
 	}
 	var all []src
-	for _, lang := range Languages {
+	for _, lang := range sources {
 		files, err := fs.Glob(content, lang+"/*.md")
 		if err != nil {
 			t.Fatal(err)
@@ -190,7 +215,7 @@ func TestContent(t *testing.T) {
 		if _, ok := sections[id]; !ok {
 			t.Errorf("page %q missing", id)
 		}
-		for _, lang := range Languages {
+		for _, lang := range sources {
 			for _, s := range want {
 				if !slices.Contains(sections[id][lang], s) {
 					t.Errorf("%s/%s: section %q missing", lang, id, s)
@@ -199,8 +224,8 @@ func TestContent(t *testing.T) {
 		}
 	}
 	for id, byLang := range sections {
-		de := slices.Sorted(slices.Values(byLang[Languages[0]]))
-		for _, lang := range Languages {
+		de := slices.Sorted(slices.Values(byLang["de"]))
+		for _, lang := range sources {
 			got, ok := byLang[lang]
 			if !ok {
 				t.Errorf("%s/%s missing", lang, id)
@@ -213,7 +238,7 @@ func TestContent(t *testing.T) {
 	}
 
 	exists := func(page, section string) bool {
-		for _, lang := range Languages {
+		for _, lang := range sources {
 			got, ok := sections[page][lang]
 			if !ok || (section != "" && !slices.Contains(got, section)) {
 				return false
@@ -319,8 +344,8 @@ func uiLinks(src fs.FS) (map[string][2]string, error) {
 func brokenLinks(links map[string][2]string) []string {
 	var bad []string
 	for where, l := range links {
-		for _, lang := range Languages {
-			p, ok := Get(lang, l[0])
+		for _, lang := range sources {
+			p, ok := embedded()[lang][l[0]]
 			if !ok || (l[1] != "" && !slices.Contains(ids(p.Headings), l[1])) {
 				bad = append(bad, fmt.Sprintf("%s (missing in %s)", where, lang))
 			}
