@@ -2,6 +2,8 @@ package supervisor
 
 import (
 	"bytes"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/sshsig"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -20,8 +22,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
 // DefaultSigners is the trust anchor of the signed catalog: the
@@ -266,15 +266,15 @@ func filesStamp(paths ...string) string {
 // readSigners reads a trust anchor like a file of the package catalog
 // (no symlink, owner, mode) with parse and logs the lines it leaves out,
 // once per content of the file.
-func readSigners(path string, parse func([]byte) ([]allowedSigner, []signerProblem), log *slog.Logger) ([]allowedSigner, error) {
-	raw, problem := readCatalogFile(path, maxSignersFile)
+func readSigners(path string, parse func([]byte) ([]sshsig.Signer, []sshsig.Problem), log *slog.Logger) ([]sshsig.Signer, error) {
+	raw, problem := readCatalogFile(path, sshsig.MaxSignersFile)
 	if problem != "" {
-		return nil, fmt.Errorf("%w: allowed_signers: %s", errSignature, problem)
+		return nil, fmt.Errorf("%w: allowed_signers: %s", sshsig.ErrSignature, problem)
 	}
 	signers, problems := parse(raw)
 	if catalogLogs.changed("signers "+path, stampOf(raw)) {
 		for _, p := range problems {
-			log.Warn("allowed_signers: line left out", "file", path, "line", p.line, "reason", p.reason)
+			log.Warn("allowed_signers: line left out", "file", path, "line", p.Line, "reason", p.Reason)
 		}
 	}
 	return signers, nil
@@ -308,7 +308,7 @@ func verifySignedCatalog(files signerFiles, raw, sig []byte, log *slog.Logger) (
 	if err != nil {
 		return nil, err
 	}
-	path, parse, principal, namespace := files.vereinos, parseAllowedSigners, catalogPrincipal, catalogNamespace
+	path, parse, principal, namespace := files.vereinos, sshsig.ParseAllowedSigners, catalogPrincipal, catalogNamespace
 	if p != catalogPublisher {
 		path, parse, principal, namespace = files.publishers, parsePublisherSigners, p, publisherNamespace(p)
 	}
@@ -316,7 +316,7 @@ func verifySignedCatalog(files signerFiles, raw, sig []byte, log *slog.Logger) (
 	if err != nil {
 		return nil, err
 	}
-	fp, err := verifySSHSig(allowed, principal, namespace, raw, sig)
+	fp, err := sshsig.Verify(allowed, principal, namespace, raw, sig)
 	if err != nil {
 		return nil, err
 	}
@@ -377,9 +377,9 @@ func loadSignedCatalog(dir, publisher string, files signerFiles, log *slog.Logge
 	if problem != "" {
 		return nil, fmt.Errorf("%w: %s", errCatalogContent, problem)
 	}
-	sig, problem := readCatalogFile(filepath.Join(pair, signedCatalogSigName), maxSignatureFile)
+	sig, problem := readCatalogFile(filepath.Join(pair, signedCatalogSigName), sshsig.MaxSignatureFile)
 	if problem != "" {
-		return nil, fmt.Errorf("%w: %s", errSignature, problem)
+		return nil, fmt.Errorf("%w: %s", sshsig.ErrSignature, problem)
 	}
 	c, err := verifySignedCatalog(files, raw, sig, log)
 	if err != nil {
@@ -664,7 +664,7 @@ func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 	if err != nil {
 		return usagef("catalog import: %v; nothing was changed", err)
 	}
-	sig, err := readLimited(file+".sig", maxSignatureFile)
+	sig, err := readLimited(file+".sig", sshsig.MaxSignatureFile)
 	if err != nil {
 		return usagef("catalog import: the signature %s.sig is missing or unreadable (%v); nothing was changed", file, err)
 	}
