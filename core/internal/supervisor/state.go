@@ -111,17 +111,22 @@ var moduleFiles = []string{stateFile, composeName, manifestName, initScriptName,
 var secretFiles = []string{adminPasswordName, passwordName}
 
 // removeModuleDir deletes the files the supervisor writes into a module
-// directory, the copy of the previous version an update keeps, then the
-// directory.
+// directory, the copy of the previous version an update keeps and the
+// snapshot of an update, then the directory.
 func removeModuleDir(mdir string) error {
-	prev := filepath.Join(mdir, previousName)
-	exists, err := existingPrivateDir(prev)
-	if err != nil {
-		return err
-	}
-	if exists {
-		if err := removeOwnDir(prev, previousFiles); err != nil {
+	for _, sub := range []struct {
+		name  string
+		files []string
+	}{{snapshotName, []string{volumeEntry}}, {previousName, previousFiles}} {
+		path := filepath.Join(mdir, sub.name)
+		exists, err := existingPrivateDir(path)
+		if err != nil {
 			return err
+		}
+		if exists {
+			if err := removeOwnDir(path, sub.files); err != nil {
+				return err
+			}
 		}
 	}
 	return removeOwnDir(mdir, moduleFiles)

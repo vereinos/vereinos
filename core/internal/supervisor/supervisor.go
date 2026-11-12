@@ -59,11 +59,13 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
                         [--recipients <file>] [--out-dir <dir>] [--dir <dir>]
   vos-supervisor update <id> --rollback [--dir <dir>]
       Brings the module to the version of the catalog: pulls its image by
-      digest, backs up its database (encrypted, like backup create), keeps
-      the old files in modules/<id>/previous/, starts the new version and
-      checks that it keeps running. If not, the old version comes back; a
-      module with a database stays stopped, and start, update and backup
-      create refuse it until backup restore restored the backup named.
+      digest, backs up its database (encrypted, like backup create) and
+      keeps a local snapshot of it, keeps the old files in
+      modules/<id>/previous/, starts the new version and checks that it
+      keeps running. If not, the old version comes back with the data of
+      the snapshot. Without a usable snapshot a module with a database
+      stays stopped, and start, update and backup create refuse it until
+      backup restore restored the backup named.
       Only name and resources may change; new permissions, ingress, egress
       or database are refused. Only the catalog of the publisher the
       module was installed from may update it (else publisher_differs).
@@ -1197,6 +1199,12 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, ingressDi
 	}
 
 	mdir := moduleDir(dir, id)
+	if exists {
+		// While db still runs; a snapshot/ goes with the module directory.
+		if st, err := readState(mdir); err == nil && st != nil && st.Database == "postgres" {
+			removeOrphanSnapshot(ctx, env, log, dir, st)
+		}
+	}
 	file := composePath(dir, id)
 	if _, lerr := os.Lstat(file); lerr != nil {
 		if !errors.Is(lerr, os.ErrNotExist) {

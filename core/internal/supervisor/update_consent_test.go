@@ -165,9 +165,9 @@ func TestUpdateConsentRollsBackCompose(t *testing.T) {
 		t.Fatal("network or relay not rolled back")
 	}
 	// The network is recreated for the update and again for the rollback,
-	// each time with the compose.json of the old version in place (the
-	// module has a database, so it stays stopped after the rollback).
-	if got := e.d.downUp(); !slices.Equal(got, []string{"down", "up", "down"}) {
+	// each time with the compose.json of the old version in place; then
+	// the old version starts with the data of its snapshot.
+	if got := e.d.downUp(); !slices.Equal(got, []string{"down", "up", "down", "up"}) {
 		t.Fatalf("docker %q", got)
 	}
 	e.d.mu.Lock()
@@ -353,9 +353,9 @@ func TestUpdatedComposeEgressAndPort(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				got, err := updatedCompose(old, newM, newRef)
-				if err != nil || !bytes.Equal(got, want) {
-					t.Fatalf("updated: %v\n%s\nwant\n%s", err, got, want)
+				got, stale, err := updatedCompose(old, newM, newRef)
+				if err != nil || stale != nil || !bytes.Equal(got, want) {
+					t.Fatalf("updated: %v %v\n%s\nwant\n%s", err, stale, got, want)
 				}
 				var f composeFile
 				if err := json.Unmarshal(got, &f); err != nil {
@@ -377,12 +377,16 @@ func TestUpdatedComposeEgressAndPort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := updatedCompose(old, parseManifest(t, imkerei(t)), newRef); err == nil {
+	if _, _, err := updatedCompose(old, parseManifest(t, imkerei(t)), newRef); err == nil {
 		t.Fatal("relay without surface accepted")
 	}
+	// The derivation needs --to; the file Compose writes has it anyway.
 	broken := bytes.Replace(old, []byte(`"--to"`), []byte(`"--from"`), 1)
-	if _, err := updatedCompose(broken, oldM, newRef); err == nil {
+	if _, err := derivedCompose(broken, oldM, newRef); err == nil {
 		t.Fatal("relay without --to accepted")
+	}
+	if got, stale, err := updatedCompose(broken, oldM, newRef); err != nil || stale != nil || !bytes.Contains(got, []byte(`"--to"`)) {
+		t.Fatalf("relay without --to not refreshed: %v %v", err, stale)
 	}
 }
 

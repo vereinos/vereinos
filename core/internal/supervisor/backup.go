@@ -28,7 +28,8 @@ const (
 	exitCorrupt = 3
 
 	// backupTmpName is the private directory for the plain dump or volume
-	// copy while it is encrypted; neither ever stays.
+	// copy while it is encrypted; neither stays, but update moves the
+	// volume copy to its snapshot.
 	backupTmpName = "backup-tmp"
 	// dumpEntry is the name of the pg_dump file in a module backup.
 	dumpEntry = "database.pgdump"
@@ -274,10 +275,11 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	if err := refuseWhileUpdating(t.dir, id); err != nil {
 		return err
 	}
+	// A failed start does not hold up the backup; the run still fails.
+	rerr := restartIfLeftStopped(ctx, env, log, t.dir, id)
+	removeOrphanSnapshot(ctx, env, log, t.dir, st)
 	if kind == "sqlite" {
-		// A failed start does not hold up the backup; the run still fails.
-		rerr := restartIfLeftStopped(ctx, env, log, t.dir, id)
-		res, err := backupVolume(ctx, env, log, t, st, true)
+		res, _, err := backupVolume(ctx, env, log, t, st, startAfterCopy, "")
 		if res.Path == "" {
 			return errors.Join(rerr, err)
 		}
@@ -285,9 +287,9 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	}
 	res, err := dumpDatabase(ctx, env, log, t, st)
 	if err != nil {
-		return err
+		return errors.Join(rerr, err)
 	}
-	return rotate(env, log, t, id, res)
+	return errors.Join(rerr, rotate(env, log, t, id, res))
 }
 
 // dumpDatabase writes a backup of the PostgreSQL database of module st

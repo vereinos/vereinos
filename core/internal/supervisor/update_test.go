@@ -590,7 +590,11 @@ func TestUpdateFails(t *testing.T) {
 		}, wantErr: "did not keep running"},
 		{name: "no database, SIGTERM", installed: noDatabase, cancel: true, wantErr: "context canceled"},
 		{name: "sqlite", installed: imkerei, setup: func(d *fakeDocker) { d.imageStates = map[string]string{newRef: "restarting"} }, wantErr: "not running"},
-		{name: "postgres", installed: imkereiPG, setup: func(d *fakeDocker) { d.imageStates = map[string]string{newRef: "exited"} }, wantErr: "not running"},
+		{name: "postgres", installed: imkereiPG, setup: func(d *fakeDocker) {
+			newFakePG(d)
+			d.imageStates = map[string]string{newRef: "exited"}
+		}, wantErr: "not running"},
+		{name: "postgres, SIGTERM", installed: imkereiPG, setup: func(d *fakeDocker) { newFakePG(d) }, cancel: true, wantErr: "context canceled"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -624,8 +628,8 @@ func TestUpdateFails(t *testing.T) {
 }
 
 // assertRolledBack checks what a rollback did after the update was cut
-// off: without database the old version runs again, with one the module
-// stays stopped and the output names the backup and the commands.
+// off: the old version runs again, with a database on the data of the
+// snapshot from before the update.
 func assertRolledBack(t *testing.T, e *updateEnv, db, stdout string) {
 	t.Helper()
 	seq := e.d.seq
@@ -634,6 +638,21 @@ func assertRolledBack(t *testing.T, e *updateEnv, db, stdout string) {
 		t.Fatalf("no compose stop: %q", seq)
 	}
 	after := seq[stop+1:]
+	if db != "" {
+		want := map[string][]string{
+			"sqlite":   {"down", "volume rm " + Volume("imkerei"), "create", "cp to vos-imkerei-imkerei-1 /data", "up"},
+			"postgres": {"down", "up db", "up"},
+		}[db]
+		if !slices.Equal(after, want) || !strings.Contains(stdout, "Module imkerei rolled back to 2026.10.0 with its data from before the update; it is running.") {
+			t.Fatalf("after the stop %q, want %q; stdout %q", after, want, stdout)
+		}
+		for _, p := range []string{updateMarkerPath(e.dir, "imkerei"), snapshotDir(e.dir, "imkerei")} {
+			if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%s stays: %v", p, err)
+			}
+		}
+		return
+	}
 	if db == "" {
 		if !slices.Equal(after, []string{"down", "up"}) || !strings.Contains(stdout, "Module imkerei rolled back to 2026.10.0; it is running.") {
 			t.Fatalf("after the stop %q, stdout %q", after, stdout)
@@ -646,9 +665,24 @@ func assertRolledBack(t *testing.T, e *updateEnv, db, stdout string) {
 		}
 		return
 	}
+	t.Fatalf("database %q", db)
+}
+
+// assertRestorePendingAfter checks what a rollback did when it had no
+// snapshot to put back: the module stays stopped and the output names
+// the backup and the commands.
+func assertRestorePendingAfter(t *testing.T, e *updateEnv, db, stdout string) {
+	t.Helper()
+	seq := e.d.seq
+	stop := slices.Index(seq, "stop")
+	if stop < 0 {
+		t.Fatalf("no compose stop: %q", seq)
+	}
+	after := seq[stop+1:]
 	want := []string{"down"}
 	if db == "postgres" {
-		want = []string{"down", "up db"}
+		// Once for the snapshot, once for the restore.
+		want = []string{"down", "up db", "up db"}
 	}
 	if !slices.Equal(after, want) {
 		t.Fatalf("after the stop %q, want %q", after, want)
@@ -694,7 +728,7 @@ func interrupt(t *testing.T, e *updateEnv, installed []byte, backupPath string) 
 	}
 	newRaw := withVersion(installed, newVersion)
 	old, _ := os.ReadFile(composePath(e.dir, "imkerei"))
-	compose, err := updatedCompose(old, parseManifest(t, newRaw), newRef)
+	compose, _, err := updatedCompose(old, parseManifest(t, newRaw), newRef)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -799,9 +833,13 @@ func TestUpdateRestorePending(t *testing.T) {
 			e := newUpdateEnv(t, raw)
 			e.offer(t, withVersion(raw, newVersion), otherDigest)
 			e.d.imageStates = map[string]string{newRef: tc.state}
-			if r := e.update(t); r.code != 1 {
-				t.Fatalf("update: %d %s", r.code, r.stderr)
+			loseSnapshot(e.d, e.dir)
+			r := e.update(t)
+			if r.code != 1 || !strings.Contains(r.stdout, "the snapshot of its data from before the update could not be restored") {
+				t.Fatalf("update: %d %s %s", r.code, r.stdout, r.stderr)
 			}
+			assertRestorePendingAfter(t, e, parseManifest(t, raw).Database, r.stdout)
+			e.d.afterUp = nil
 			backups := ageBackups(t, e.out)
 			if len(backups) != 1 {
 				t.Fatalf("backups %v", backups)
@@ -832,7 +870,7 @@ func TestUpdateRestorePending(t *testing.T) {
 			}
 
 			// --rollback again repeats the command (and starts db again).
-			r := runMain(t, e.d, "update", "imkerei", "--rollback", "--dir", e.dir)
+			r = runMain(t, e.d, "update", "imkerei", "--rollback", "--dir", e.dir)
 			if r.code != 0 || !strings.Contains(r.stdout, hint) {
 				t.Fatalf("rollback again: %d %s %s", r.code, r.stdout, r.stderr)
 			}
@@ -916,9 +954,11 @@ func TestRestorePendingFails(t *testing.T) {
 			e := newUpdateEnv(t, raw)
 			e.offer(t, withVersion(raw, newVersion), otherDigest)
 			e.d.imageStates = map[string]string{newRef: tc.state}
+			loseSnapshot(e.d, e.dir)
 			if r := e.update(t); r.code != 1 {
 				t.Fatalf("update: %d %s", r.code, r.stderr)
 			}
+			e.d.afterUp = nil
 			before := ageBackups(t, e.out)[0]
 			assertRestorePending(t, e, before)
 			e.d.imageStates = nil
@@ -1041,17 +1081,42 @@ func TestConsentChanges(t *testing.T) {
 // again loses nothing of the relay, sign-in and database.
 func TestUpdatedCompose(t *testing.T) {
 	signIn := &SignInFiles{ModuleURL: "https://imkerei-abcdefgh.verein.example", Issuer: "https://verein.example", SecretFile: "/state/secrets/imkerei/oidc", Rev: "r1"}
+	// dropHardening makes old the file of an older supervisor without
+	// pids_limit and security_opt.
+	dropHardening := func(t *testing.T, old []byte) []byte {
+		t.Helper()
+		var f map[string]any
+		if err := json.Unmarshal(old, &f); err != nil {
+			t.Fatal(err)
+		}
+		for _, svc := range f["services"].(map[string]any) {
+			delete(svc.(map[string]any), "pids_limit")
+			delete(svc.(map[string]any), "security_opt")
+		}
+		out, err := json.MarshalIndent(f, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
 	cases := []struct {
 		name string
 		raw  []byte
 		db   DBFiles
 		ing  *Ingress
+		// old turns the file install wrote into the installed one.
+		old func(t *testing.T, old []byte) []byte
 	}{
-		{"sqlite", imkerei(t), DBFiles{}, nil},
-		{"postgres", imkereiPG(t), testDBFiles(t), nil},
-		{"none", noDatabase(t), DBFiles{}, nil},
-		{"sqlite with surface and sign-in", imkereiIngress(t), DBFiles{}, &Ingress{RelayImage: otherDigest, Dir: "/run/ingress/imkerei", SignIn: signIn}},
-		{"postgres with relay over TCP", imkereiPGIngress(t), testDBFiles(t), &Ingress{RelayImage: otherDigest, Port: 20000}},
+		{name: "sqlite", raw: imkerei(t)},
+		{name: "postgres", raw: imkereiPG(t), db: testDBFiles(t)},
+		{name: "none", raw: noDatabase(t)},
+		{name: "sqlite with surface and sign-in", raw: imkereiIngress(t), ing: &Ingress{RelayImage: otherDigest, Dir: "/run/ingress/imkerei", SignIn: signIn}},
+		{name: "postgres with relay over TCP", raw: imkereiPGIngress(t), db: testDBFiles(t), ing: &Ingress{RelayImage: otherDigest, Port: 20000}},
+		{name: "paths with $", raw: imkereiPGIngress(t), db: DBFiles{AdminPassword: "/st$te/a", Password: "/st$te/p", InitScript: "/st$te/i.sql"},
+			ing: &Ingress{RelayImage: otherDigest, Dir: "/run/in$gress/imkerei", SignIn: &SignInFiles{ModuleURL: signIn.ModuleURL, Issuer: signIn.Issuer, SecretFile: "/st$te/oidc", Rev: "r2"}}},
+		{name: "older hardening, sqlite", raw: imkerei(t), old: dropHardening},
+		{name: "older hardening, postgres with surface", raw: imkereiPGIngress(t), db: testDBFiles(t),
+			ing: &Ingress{RelayImage: otherDigest, Dir: "/run/ingress/imkerei", SignIn: signIn}, old: dropHardening},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1060,9 +1125,13 @@ func TestUpdatedCompose(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			same, err := updatedCompose(old, oldM, imkereiRepo+"@"+testDigest)
-			if err != nil || !bytes.Equal(same, old) {
-				t.Fatalf("round trip: %v\n%s\n%s", err, old, same)
+			if tc.old == nil {
+				same, stale, err := updatedCompose(old, oldM, imkereiRepo+"@"+testDigest)
+				if err != nil || stale != nil || !bytes.Equal(same, old) {
+					t.Fatalf("round trip: %v %v\n%s\n%s", err, stale, old, same)
+				}
+			} else {
+				old = tc.old(t, old)
 			}
 			newRaw := []byte(strings.Replace(string(withVersion(tc.raw, newVersion)), `"memory_mb": 384, "cpu": 1`, `"memory_mb": 128, "cpu": 0.25`, 1))
 			newM := parseManifest(t, newRaw)
@@ -1070,19 +1139,58 @@ func TestUpdatedCompose(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := updatedCompose(old, newM, newRef)
-			if err != nil || !bytes.Equal(got, want) {
-				t.Fatalf("updated: %v\n%s\nwant\n%s", err, got, want)
+			got, stale, err := updatedCompose(old, newM, newRef)
+			if err != nil || stale != nil || !bytes.Equal(got, want) {
+				t.Fatalf("updated: %v %v\n%s\nwant\n%s", err, stale, got, want)
 			}
 		})
 	}
-	if _, err := updatedCompose([]byte(`{"name": "x", "services": {}, "extra": 1}`), parseManifest(t, imkerei(t)), newRef); err == nil {
+	t.Run("db image stays", func(t *testing.T) {
+		oldM := parseManifest(t, imkereiPG(t))
+		old, err := Compose(oldM, imkereiRepo+"@"+testDigest, testDBFiles(t), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const olderPG = postgresRepo + ":18-alpine@" + otherDigest
+		old = bytes.Replace(old, []byte(PostgresImage), []byte(olderPG), 1)
+		got, stale, err := updatedCompose(old, parseManifest(t, withVersion(imkereiPG(t), newVersion)), newRef)
+		var f composeFile
+		if err == nil {
+			err = json.Unmarshal(got, &f)
+		}
+		if err != nil || stale != nil || f.Services[dbService].Image != olderPG || f.Services["imkerei"].PidsLimit != 256 {
+			t.Fatalf("%v %v %+v", err, stale, f.Services[dbService])
+		}
+	})
+	// What composeInputs cannot read falls back to the derivation of the
+	// old file, which keeps its settings, and says why.
+	t.Run("inputs unreadable", func(t *testing.T) {
+		oldM := parseManifest(t, imkereiPG(t))
+		old, err := Compose(oldM, imkereiRepo+"@"+testDigest, testDBFiles(t), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var f map[string]any
+		if err := json.Unmarshal(old, &f); err != nil {
+			t.Fatal(err)
+		}
+		delete(f, "configs")
+		delete(f["services"].(map[string]any)["imkerei"].(map[string]any), "pids_limit")
+		old, _ = json.MarshalIndent(f, "", "  ")
+		newM := parseManifest(t, withVersion(imkereiPG(t), newVersion))
+		got, stale, err := updatedCompose(old, newM, newRef)
+		want, derr := derivedCompose(old, newM, newRef)
+		if err != nil || derr != nil || stale == nil || !strings.Contains(stale.Error(), "lacks a file of the database") || !bytes.Equal(got, want) {
+			t.Fatalf("%v %v %v\n%s", err, derr, stale, got)
+		}
+	})
+	if _, _, err := updatedCompose([]byte(`{"name": "x", "services": {}, "extra": 1}`), parseManifest(t, imkerei(t)), newRef); err == nil {
 		t.Fatal("unknown field accepted")
 	}
-	if _, err := updatedCompose([]byte(`{"name": "x", "services": {}}`), parseManifest(t, imkerei(t)), newRef); err == nil {
+	if _, _, err := updatedCompose([]byte(`{"name": "x", "services": {}}`), parseManifest(t, imkerei(t)), newRef); err == nil {
 		t.Fatal("compose without the module accepted")
 	}
-	if _, err := updatedCompose([]byte(`{}`), parseManifest(t, imkerei(t)), imkereiRepo+":"+newVersion); err == nil {
+	if _, _, err := updatedCompose([]byte(`{}`), parseManifest(t, imkerei(t)), imkereiRepo+":"+newVersion); err == nil {
 		t.Fatal("tag accepted")
 	}
 }
