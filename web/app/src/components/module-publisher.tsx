@@ -13,7 +13,9 @@ export function usePublisherName(): (p: string) => string {
 
 /**
  * "Publisher: …" of a module; for one not from VereinOS also the mark
- * "Not from VereinOS", with an icon, not only a colour.
+ * "Not from VereinOS", with an icon, not only a colour. The mark is
+ * tertiary on purpose: it labels a module that is already trusted, while
+ * ThirdPartyWarning (error) asks for a decision before installing.
  */
 export function PublisherInfo({ publisher, className }: { publisher: string; className?: string }) {
   const { t } = useTranslation();
