@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -26,6 +27,11 @@ import (
 // DefaultSigners is the trust anchor of the signed catalog: the
 // allowed_signers file of the package, owned by root.
 const DefaultSigners = "/usr/share/vereinos/allowed_signers"
+
+// DefaultPublisherSigners is the trust anchor of the catalogs of other
+// publishers: an allowed_signers file the administration keeps, owned by
+// root; the package does not ship it. Without it there are none.
+const DefaultPublisherSigners = "/etc/vereinos/allowed_signers"
 
 // The signed module catalog (docs/supervisor.md, "Signierter Katalog").
 const (
@@ -52,8 +58,20 @@ const (
 	sourceSigned  = "signed"
 )
 
-// signedCatalogDir is where catalog import keeps the signed catalog.
+// signedCatalogDir is where catalog import keeps the signed catalog of
+// vereinos.
 func signedCatalogDir(dir string) string { return filepath.Join(dir, "catalog") }
+
+// publisherCatalogsDir holds one directory per other publisher.
+func publisherCatalogsDir(dir string) string { return filepath.Join(dir, "catalogs") }
+
+// catalogDirOf is where catalog import keeps the catalog of publisher p.
+func catalogDirOf(dir, p string) string {
+	if p == catalogPublisher {
+		return signedCatalogDir(dir)
+	}
+	return filepath.Join(publisherCatalogsDir(dir), p)
+}
 
 // pairPattern matches the names os.MkdirTemp gives pair directories.
 var pairPattern = regexp.MustCompile(`^pair-[0-9]{1,20}$`)
@@ -65,17 +83,24 @@ type signedCatalogState struct {
 }
 
 // catalogSource names everything readCatalog reads: the catalog of the
-// package, the directory of the imported signed catalog and the
-// allowed_signers file that must have signed it. signed "" means no
-// signed catalog.
+// package, the state directory with the imported signed catalogs and the
+// installed modules, and the allowed_signers files that must have signed
+// them. state "" means no signed catalogs.
 type catalogSource struct {
-	dir, signed, signers string
+	dir, state string
+	signers    signerFiles
+}
+
+// signerFiles are the two trust anchors: that of the package for
+// vereinos and that of the administration for other publishers.
+type signerFiles struct {
+	vereinos, publishers string
 }
 
 // newCatalogSource is the source for the package catalog pkg and the
 // state directory state (both absolute).
-func newCatalogSource(pkg, state, signers string) catalogSource {
-	return catalogSource{dir: pkg, signed: signedCatalogDir(state), signers: signers}
+func newCatalogSource(pkg, state, signers, publisherSigners string) catalogSource {
+	return catalogSource{dir: pkg, state: state, signers: signerFiles{vereinos: signers, publishers: publisherSigners}}
 }
 
 // String names the catalog of the package in messages.
@@ -114,9 +139,9 @@ func catalogContentError(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", errCatalogContent, fmt.Sprintf(format, args...))
 }
 
-// parseSignedCatalog checks the content of a signed catalog. One invalid
-// entry makes the whole catalog invalid.
-func parseSignedCatalog(raw []byte) (*signedCatalog, error) {
+// parseSignedCatalog checks the content of a signed catalog of publisher.
+// One invalid entry makes the whole catalog invalid.
+func parseSignedCatalog(raw []byte, publisher string) (*signedCatalog, error) {
 	var f signedCatalogFile
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -129,8 +154,8 @@ func parseSignedCatalog(raw []byte) (*signedCatalog, error) {
 	switch {
 	case f.Format != catalogFormat:
 		return nil, catalogContentError("format is not %d", catalogFormat)
-	case f.Publisher != catalogPublisher:
-		return nil, catalogContentError("publisher is not %s", catalogPublisher)
+	case f.Publisher != publisher:
+		return nil, catalogContentError("publisher is not %s", publisher)
 	case f.Modules == nil:
 		return nil, catalogContentError("no modules list")
 	case len(f.Modules) > maxCatalogEntries:
@@ -168,7 +193,7 @@ func parseSignedCatalog(raw []byte) (*signedCatalog, error) {
 			return nil, catalogContentError("%s: unusable database name", name)
 		}
 		c.entries = append(c.entries, catalogEntry{m: m, raw: slices.Clone([]byte(e.Manifest)),
-			pin: &imagePin{Version: e.Version, Digest: e.Digest}, source: sourceSigned})
+			pin: &imagePin{Version: e.Version, Digest: e.Digest}, source: sourceSigned, publisher: publisher})
 	}
 	slices.SortFunc(c.entries, func(a, b catalogEntry) int { return strings.Compare(a.m.ID, b.m.ID) })
 	return c, nil
@@ -238,15 +263,15 @@ func filesStamp(paths ...string) string {
 	return b.String()
 }
 
-// readSigners reads the trust anchor like a file of the package catalog
-// (no symlink, owner, mode) and logs the lines it leaves out, once per
-// content of the file.
-func readSigners(path string, log *slog.Logger) ([]allowedSigner, error) {
+// readSigners reads a trust anchor like a file of the package catalog
+// (no symlink, owner, mode) with parse and logs the lines it leaves out,
+// once per content of the file.
+func readSigners(path string, parse func([]byte) ([]allowedSigner, []signerProblem), log *slog.Logger) ([]allowedSigner, error) {
 	raw, problem := readCatalogFile(path, maxSignersFile)
 	if problem != "" {
 		return nil, fmt.Errorf("%w: allowed_signers: %s", errSignature, problem)
 	}
-	signers, problems := parseAllowedSigners(raw)
+	signers, problems := parse(raw)
 	if catalogLogs.changed("signers "+path, stampOf(raw)) {
 		for _, p := range problems {
 			log.Warn("allowed_signers: line left out", "file", path, "line", p.line, "reason", p.reason)
@@ -255,18 +280,47 @@ func readSigners(path string, log *slog.Logger) ([]allowedSigner, error) {
 	return signers, nil
 }
 
-// verifySignedCatalog checks signature and content of a signed catalog
-// against the trust anchor signers.
-func verifySignedCatalog(signers string, raw, sig []byte, log *slog.Logger) (*signedCatalog, error) {
-	allowed, err := readSigners(signers, log)
+// peekPublisher reads only publisher from a catalog whose signature is not
+// checked yet: it says which trust anchor, principal and namespace the
+// signature must have. parseSignedCatalog reads the file strictly after
+// the signature checked out.
+func peekPublisher(raw []byte) (string, error) {
+	var head struct {
+		Publisher string `json:"publisher"`
+	}
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&head); err != nil {
+		return "", catalogContentError("not JSON of the expected form")
+	}
+	if head.Publisher != catalogPublisher && !validPublisher(head.Publisher) {
+		return "", catalogContentError("publisher is not %s or the name of a publisher", catalogPublisher)
+	}
+	return head.Publisher, nil
+}
+
+// verifySignedCatalog checks signature and content of a signed catalog:
+// one of vereinos against the allowed_signers of the package (principal
+// release@vereinos, namespace vereinos-catalog), one of another publisher
+// p against that of the administration (principal p, namespace
+// vereinos-catalog-<p>). The signature covers the whole file, publisher
+// included.
+func verifySignedCatalog(files signerFiles, raw, sig []byte, log *slog.Logger) (*signedCatalog, error) {
+	p, err := peekPublisher(raw)
 	if err != nil {
 		return nil, err
 	}
-	fp, err := verifySSHSig(allowed, catalogPrincipal, catalogNamespace, raw, sig)
+	path, parse, principal, namespace := files.vereinos, parseAllowedSigners, catalogPrincipal, catalogNamespace
+	if p != catalogPublisher {
+		path, parse, principal, namespace = files.publishers, parsePublisherSigners, p, publisherNamespace(p)
+	}
+	allowed, err := readSigners(path, parse, log)
 	if err != nil {
 		return nil, err
 	}
-	c, err := parseSignedCatalog(raw)
+	fp, err := verifySSHSig(allowed, principal, namespace, raw, sig)
+	if err != nil {
+		return nil, err
+	}
+	c, err := parseSignedCatalog(raw, p)
 	if err != nil {
 		return nil, err
 	}
@@ -304,9 +358,9 @@ func readSignedState(dir string) (*signedCatalogState, time.Time, error) {
 	return &st, issued, nil
 }
 
-// loadSignedCatalog reads the imported signed catalog in dir, the pair
-// current.json names, and checks it again; nil without one.
-func loadSignedCatalog(dir, signers string, log *slog.Logger) (*signedCatalog, error) {
+// loadSignedCatalog reads the imported signed catalog of publisher in dir,
+// the pair current.json names, and checks it again; nil without one.
+func loadSignedCatalog(dir, publisher string, files signerFiles, log *slog.Logger) (*signedCatalog, error) {
 	st, _, err := readSignedState(dir)
 	if err != nil || st == nil {
 		return nil, err
@@ -327,9 +381,13 @@ func loadSignedCatalog(dir, signers string, log *slog.Logger) (*signedCatalog, e
 	if problem != "" {
 		return nil, fmt.Errorf("%w: %s", errSignature, problem)
 	}
-	c, err := verifySignedCatalog(signers, raw, sig, log)
+	c, err := verifySignedCatalog(files, raw, sig, log)
 	if err != nil {
 		return nil, err
+	}
+	if c.publisher != publisher {
+		// A valid catalog of another publisher put into this directory.
+		return nil, fmt.Errorf("%w: publisher is not %s", errCatalogContent, publisher)
 	}
 	if c.issued != st.Issued {
 		return nil, fmt.Errorf("%w: issued differs from %s", errCatalogContent, signedStateName)
@@ -338,18 +396,71 @@ func loadSignedCatalog(dir, signers string, log *slog.Logger) (*signedCatalog, e
 	return c, nil
 }
 
-// readSignedCatalog is the signed catalog of src for readCatalog: nil
-// without one, and nil (logged without content, once per state of the
-// files) when it does not verify.
+// readSignedCatalog is the signed catalog of vereinos in src for
+// readCatalog: nil without one, and nil (logged without content, once per
+// state of the files) when it does not verify.
 func readSignedCatalog(src catalogSource, log *slog.Logger) *signedCatalog {
-	if src.signed == "" {
+	if src.state == "" {
 		return nil
 	}
-	c, err := loadSignedCatalog(src.signed, src.signers, log)
-	key := "catalog " + src.signed
+	return loadLogged(src, catalogPublisher, src.signers.vereinos, log,
+		"signed module catalog ignored; only the catalog of the package counts")
+}
+
+// readPublisherCatalogs are the signed catalogs of other publishers in
+// src, sorted by publisher; one that does not verify is left out and
+// logged like readSignedCatalog does.
+func readPublisherCatalogs(src catalogSource, log *slog.Logger) []*signedCatalog {
+	if src.state == "" {
+		return nil
+	}
+	root := publisherCatalogsDir(src.state)
+	fi, err := os.Lstat(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	problem := "unreadable"
+	if err == nil {
+		problem = catalogProblem(fi, true)
+	}
+	var entries []os.DirEntry
+	if problem == "" {
+		if entries, err = os.ReadDir(root); err != nil {
+			problem = "unreadable"
+		}
+	}
+	if catalogLogs.changed("catalogs "+root, problem) && problem != "" {
+		log.Error("signed module catalogs of other publishers ignored", "problem", "directory catalogs: "+problem)
+	}
+	if problem != "" {
+		return nil
+	}
+	var out []*signedCatalog
+	for _, e := range entries {
+		p := e.Name()
+		if !validPublisher(p) {
+			if catalogLogs.changed("catalogs entry "+filepath.Join(root, p), "invalid") {
+				log.Warn("signed module catalogs: directory left out", "problem", "name is not a publisher")
+			}
+			continue
+		}
+		if c := loadLogged(src, p, src.signers.publishers, log,
+			"signed module catalog of a publisher ignored; its installed modules get no updates"); c != nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// loadLogged loads the catalog of publisher p in src; a problem is logged
+// with msg once per state of the files signers and the directory.
+func loadLogged(src catalogSource, p, signers string, log *slog.Logger, msg string) *signedCatalog {
+	dir := catalogDirOf(src.state, p)
+	c, err := loadSignedCatalog(dir, p, src.signers, log)
+	key := "catalog " + dir
 	if err != nil {
-		if catalogLogs.changed(key, err.Error()+"\n"+filesStamp(src.signers, src.signed)) {
-			log.Error("signed module catalog ignored; only the catalog of the package counts", "problem", err.Error())
+		if catalogLogs.changed(key, err.Error()+"\n"+filesStamp(signers, dir)) {
+			log.Error(msg, "publisher", p, "problem", err.Error())
 		}
 		return nil
 	}
@@ -390,6 +501,91 @@ func mergeCatalogs(pkg []catalogEntry, signed *signedCatalog, log *slog.Logger) 
 			}
 		case p.pin == nil:
 			out[i] = s
+		}
+	}
+	slices.SortFunc(out, func(a, b catalogEntry) int { return strings.Compare(a.m.ID, b.m.ID) })
+	return out
+}
+
+// installedFrom tells about module id whether it is installed and from
+// which publisher (installedPublisher).
+type installedFrom func(id string) (publisher string, installed bool, err error)
+
+// installedPublisher reads state.json of module id in the state directory
+// dir; without dir nothing is installed.
+func installedPublisher(dir string) installedFrom {
+	return func(id string) (string, bool, error) {
+		if dir == "" {
+			return "", false, nil
+		}
+		st, err := readState(moduleDir(dir, id))
+		if err != nil || st == nil {
+			return "", false, err
+		}
+		return st.publisherName(), true, nil
+	}
+}
+
+// publisherOffer is an entry of the catalog of another publisher.
+type publisherOffer struct {
+	e catalogEntry
+	c *signedCatalog
+}
+
+// mergePublishers adds the entries of the catalogs of other publishers to
+// those of vereinos (package and signed catalog, after mergeCatalogs). An
+// installed module counts only with the entry of the publisher in its
+// state.json, so no publisher replaces a module of another. An ID not
+// installed goes to vereinos if it offers it, and to nobody if only
+// several other publishers do.
+func mergePublishers(entries []catalogEntry, others []*signedCatalog, installed installedFrom, log *slog.Logger) []catalogEntry {
+	out := make([]catalogEntry, 0, len(entries))
+	ours := map[string]bool{}
+	for _, e := range entries {
+		ours[e.m.ID] = true
+		if p, ok, err := installed(e.m.ID); err == nil && ok && p != catalogPublisher {
+			continue
+		}
+		out = append(out, e)
+	}
+	offers := map[string][]publisherOffer{}
+	for _, c := range others {
+		for _, e := range c.entries {
+			offers[e.m.ID] = append(offers[e.m.ID], publisherOffer{e, c})
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(offers)) {
+		list := offers[id]
+		p, ok, err := installed(id)
+		var keep *catalogEntry
+		reason := ""
+		switch {
+		case err != nil:
+			reason = "installed state unknown"
+		case ok:
+			reason = "installed from another publisher"
+			for _, o := range list {
+				if o.e.publisher == p {
+					keep = &o.e
+				}
+			}
+		case ours[id]:
+			reason = "offered by vereinos"
+		case len(list) > 1:
+			reason = "ambiguous"
+		default:
+			keep = &list[0].e
+		}
+		if keep != nil {
+			out = append(out, *keep)
+		}
+		for _, o := range list {
+			if keep != nil && o.e.publisher == keep.publisher {
+				continue
+			}
+			if catalogLogs.changed("publisher entry "+o.c.publisher+" "+id, reason+" "+o.c.issued+" "+o.c.fingerprint) {
+				log.Warn("module catalog of a publisher: entry left out", "module", id, "publisher", o.c.publisher, "reason", reason)
+			}
 		}
 	}
 	slices.SortFunc(out, func(a, b catalogEntry) int { return strings.Compare(a.m.ID, b.m.ID) })
@@ -442,20 +638,21 @@ func catalogCmd(args []string, env Env, log *slog.Logger) error {
 	return usagef("catalog: unknown command %q; import or show expected", args[0])
 }
 
-// catalogImport checks a signed catalog and keeps it in <dir>/catalog,
-// unless it is not newer than the one there.
+// catalogImport checks a signed catalog and keeps it in <dir>/catalog
+// (vereinos) or <dir>/catalogs/<publisher>, unless it is not newer than
+// the one of the same publisher there.
 func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 	fs := newFlags("catalog import")
-	signers := fs.String("signers", DefaultSigners, "allowed_signers file")
+	files := signerFlags(fs)
 	dirFlag := fs.String("dir", "", "state directory")
-	files, err := parseArgs(fs, args)
+	paths, err := parseArgs(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(files) != 1 {
+	if len(paths) != 1 {
 		return usagef("catalog import: exactly one file expected, e.g. vos-supervisor catalog import vereinos-catalog.json (with vereinos-catalog.json.sig next to it)")
 	}
-	file := files[0]
+	file := paths[0]
 	dir, err := stateDir(*dirFlag, env)
 	if err != nil {
 		return err
@@ -468,7 +665,7 @@ func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 	if err != nil {
 		return usagef("catalog import: the signature %s.sig is missing or unreadable (%v); nothing was changed", file, err)
 	}
-	c, err := verifySignedCatalog(*signers, raw, sig, log)
+	c, err := verifySignedCatalog(*files, raw, sig, log)
 	if err != nil {
 		return usagef("catalog import: %v; nothing was changed", err)
 	}
@@ -476,12 +673,15 @@ func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 		return usagef("catalog import: the catalog was issued %s, more than a day after the clock of this system (%s); nothing was changed", c.issued, now.Format(time.RFC3339))
 	}
 
-	if err := ensurePrivateDir(dir); err != nil {
-		return err
+	sdir := catalogDirOf(dir, c.publisher)
+	dirs := []string{dir, sdir}
+	if c.publisher != catalogPublisher {
+		dirs = []string{dir, publisherCatalogsDir(dir), sdir}
 	}
-	sdir := signedCatalogDir(dir)
-	if err := ensurePrivateDir(sdir); err != nil {
-		return err
+	for _, d := range dirs {
+		if err := ensurePrivateDir(d); err != nil {
+			return err
+		}
 	}
 	unlock, err := lock(sdir)
 	if err != nil {
@@ -498,7 +698,7 @@ func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 		if !c.issuedAt.After(prevIssued) {
 			return withCode(CodeNotNewer, usagef("catalog import: the catalog was issued %s, not after the one imported before (%s); nothing was changed", c.issued, prev.Issued))
 		}
-		if _, oerr := loadSignedCatalog(sdir, *signers, log); oerr != nil {
+		if _, oerr := loadSignedCatalog(sdir, c.publisher, *files, log); oerr != nil {
 			log.Warn("the signed catalog imported before does not verify; it is replaced", "problem", oerr.Error())
 		}
 	}
@@ -509,6 +709,14 @@ func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 	fmt.Fprintln(env.Stdout, "Imported the signed module catalog:")
 	printSignedCatalog(env.Stdout, c)
 	return nil
+}
+
+// signerFlags adds --signers and --publisher-signers to fs.
+func signerFlags(fs *flag.FlagSet) *signerFiles {
+	var f signerFiles
+	fs.StringVar(&f.vereinos, "signers", DefaultSigners, "allowed_signers file of the signed catalog of vereinos")
+	fs.StringVar(&f.publishers, "publisher-signers", DefaultPublisherSigners, "allowed_signers file of the catalogs of other publishers")
+	return &f
 }
 
 // storeSignedCatalog writes raw and sig into a new pair directory and
@@ -551,32 +759,70 @@ func storeSignedCatalog(sdir string, prev *signedCatalogState, c *signedCatalog,
 	return nil
 }
 
-// catalogShow prints the imported signed catalog after checking it again.
+// catalogShow prints the imported signed catalogs, or only that of the
+// publisher named, after checking them again.
 func catalogShow(args []string, env Env, log *slog.Logger) error {
 	fs := newFlags("catalog show")
-	signers := fs.String("signers", DefaultSigners, "allowed_signers file")
+	files := signerFlags(fs)
 	dirFlag := fs.String("dir", "", "state directory")
-	if err := parseFlags(fs, args); err != nil {
+	rest, err := parseArgs(fs, args)
+	if err != nil {
 		return err
+	}
+	if len(rest) > 1 {
+		return usagef("catalog show: at most one publisher expected, e.g. vos-supervisor catalog show acme")
 	}
 	dir, err := stateDir(*dirFlag, env)
 	if err != nil {
 		return err
 	}
-	c, err := loadSignedCatalog(signedCatalogDir(dir), *signers, log)
-	if err != nil {
-		return usagef("catalog show: %v; only the catalog of the package counts", err)
+	publishers := []string{catalogPublisher}
+	if len(rest) == 1 {
+		if p := rest[0]; p != catalogPublisher && !validPublisher(p) {
+			return usagef("catalog show: %q is not vereinos or the name of a publisher", p)
+		}
+		publishers = rest
+	} else if entries, err := os.ReadDir(publisherCatalogsDir(dir)); err == nil {
+		for _, e := range entries {
+			if validPublisher(e.Name()) {
+				publishers = append(publishers, e.Name())
+			}
+		}
 	}
-	if c == nil {
-		fmt.Fprintln(env.Stdout, "No signed module catalog imported; only the catalog of the package counts.")
-		return nil
+	var problems []string
+	printed := false
+	for _, p := range publishers {
+		c, err := loadSignedCatalog(catalogDirOf(dir, p), p, *files, log)
+		if err != nil {
+			reason := "only the catalog of the package counts"
+			if p != catalogPublisher {
+				reason = "it is ignored, its installed modules get no updates"
+			}
+			problems = append(problems, fmt.Sprintf("the catalog of %s: %v; %s", p, err, reason))
+			continue
+		}
+		if printed {
+			fmt.Fprintln(env.Stdout)
+		}
+		printed = true
+		switch {
+		case c == nil && p == catalogPublisher:
+			fmt.Fprintln(env.Stdout, "No signed module catalog of vereinos imported; only the catalog of the package counts.")
+		case c == nil:
+			fmt.Fprintf(env.Stdout, "No signed module catalog of %s imported.\n", p)
+		default:
+			printSignedCatalog(env.Stdout, c)
+		}
 	}
-	printSignedCatalog(env.Stdout, c)
+	if problems != nil {
+		return usagef("catalog show: %s", strings.Join(problems, "; "))
+	}
 	return nil
 }
 
 func printSignedCatalog(w io.Writer, c *signedCatalog) {
-	fmt.Fprintf(w, "Publisher: %s\nIssued:    %s\nKey:       %s\n", c.publisher, c.issued, c.fingerprint)
+	fmt.Fprintf(w, "Publisher: %s\n", publisherLabel(c.publisher))
+	fmt.Fprintf(w, "Issued:    %s\nKey:       %s\n", c.issued, c.fingerprint)
 	if len(c.entries) == 0 {
 		fmt.Fprintln(w, "Modules:   none")
 		return

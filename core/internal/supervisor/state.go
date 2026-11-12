@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -28,7 +29,14 @@ type State struct {
 	Database string `json:"database,omitempty"`
 	// Ingress is true if the module has the relay service vos_relay.
 	Ingress bool `json:"ingress,omitempty"`
+	// Publisher is the publisher of the catalog the module was installed
+	// from, only for one other than vereinos; "" counts as vereinos. Only
+	// its catalog may update the module.
+	Publisher string `json:"publisher,omitempty"`
 }
+
+// publisherName is the publisher the module is bound to.
+func (s *State) publisherName() string { return cmp.Or(s.Publisher, catalogPublisher) }
 
 const (
 	stateFile    = "state.json"

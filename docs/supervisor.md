@@ -9,18 +9,20 @@ In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`
 ```sh
 vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful]
                        [--ingress-dir <ordner>] [--dev-relay-port <port>] [--relay-binary <datei>] [--dir <ordner>]
-vos-supervisor install --catalog-id <id> [--catalog <ordner>] [--signers <datei>] [--no-pull] [--allow-rootful] [--ingress-dir <ordner>] [--dir <ordner>]
-vos-supervisor update <id> [--catalog <ordner>] [--signers <datei>] [--no-pull] [--allow-rootful] [--recipients <datei>] [--out-dir <ordner>] [--dir <ordner>]
+vos-supervisor install --catalog-id <id> [--publisher <name>] [--catalog <ordner>] [--signers <datei>] [--publisher-signers <datei>]
+                       [--no-pull] [--allow-rootful] [--ingress-dir <ordner>] [--dir <ordner>]
+vos-supervisor update <id> [--catalog <ordner>] [--signers <datei>] [--publisher-signers <datei>] [--no-pull] [--allow-rootful]
+                      [--recipients <datei>] [--out-dir <ordner>] [--dir <ordner>]
 vos-supervisor update <id> --rollback [--dir <ordner>]
 vos-supervisor list [--dir <ordner>]
 vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>] [--catalog <ordner>] [--signers <datei>]
-                     [--no-pull] [--allow-rootful] [--allow-unverified-peer]
+                     [--publisher-signers <datei>] [--no-pull] [--allow-rootful] [--allow-unverified-peer]
                      [--dev-relay-ports <basis>] [--relay-binary <datei>]
 vos-supervisor stop <id> [--dir <ordner>]
 vos-supervisor start <id> [--dir <ordner>]
 vos-supervisor remove <id> [--purge] [--yes] [--ingress-dir <ordner>] [--dir <ordner>]
-vos-supervisor catalog import <datei> [--signers <datei>] [--dir <ordner>]
-vos-supervisor catalog show [--signers <datei>] [--dir <ordner>]
+vos-supervisor catalog import <datei> [--signers <datei>] [--publisher-signers <datei>] [--dir <ordner>]
+vos-supervisor catalog show [<herausgeber>] [--signers <datei>] [--publisher-signers <datei>] [--dir <ordner>]
 vos-supervisor backup create <id>|--all [--out-dir <ordner>] [--keep-days N] [--recipients <datei>] [--dir <ordner>]
 vos-supervisor backup verify <datei> [--identity <datei>|-]
 vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--out-dir <ordner>] [--recipients <datei>] [--dir <ordner>]
@@ -35,6 +37,7 @@ vos-supervisor terminal-agent                                                   
 | --- | --- |
 | `--manifest` | Pfad des Manifests; bei `install` Pflicht, außer mit `--catalog-id`. Es wird wie bei `vos module validate` geprüft. |
 | `--catalog-id <id>` | nur `install`, statt `--manifest`: das Modul `<id>` aus dem [Katalog](#katalog), gezogen über den Digest aus seiner `image.json` (sonst `not_pinned`, außer mit `--no-pull`). Mit `--digest` Exit-Code 2. |
+| `--publisher <name>` | nur `install --catalog-id`: Herausgeber des Moduls. Pflicht für ein Modul aus dem [Katalog eines Dritten](#kataloge-dritter); fehlt die Option dort oder nennt sie einen anderen Herausgeber, Exit-Code 2 mit dem Herausgeber des Eintrags. |
 | `--digest sha256:…` | nur `install --manifest`: erwarteter Image-Digest. Weicht das gezogene Image ab, bricht `install` ab (`digest_mismatch`). |
 | `--no-pull` | kein `docker pull`; das Image `<image>:<version>` muss lokal vorhanden sein (Entwicklung). Bei `serve` gilt es für jeden Auftrag. |
 | `--allow-rootful` | erlaubt einen Docker-Daemon, der als root läuft, mit Warnung. **Nur für die Entwicklung**, etwa mit Docker Desktop. Bei `serve` gilt es für jeden Auftrag. |
@@ -46,6 +49,7 @@ vos-supervisor terminal-agent                                                   
 | `--socket-group` | nur `serve`: Gruppe des Sockets, in der Regel die Gruppe, unter der `vos-core` läuft; Name oder numerische Gruppen-ID. |
 | `--catalog` | `serve`, `install --catalog-id` und `update`: Ordner des [Katalogs](#katalog), Standard `/usr/share/vereinos/catalog`; in der Entwicklung `--catalog modules` (dort gibt es keine `image.json`, also nur mit `--no-pull` und lokal gebauten Images). |
 | `--signers <datei>` | `serve`, `install --catalog-id`, `update` und `catalog`: Vertrauensanker des [signierten Katalogs](#signierter-katalog), Standard `/usr/share/vereinos/allowed_signers` aus dem Paket; für Tests und Entwicklung. |
+| `--publisher-signers <datei>` | `serve`, `install --catalog-id`, `update` und `catalog`: Vertrauensanker der [Kataloge Dritter](#kataloge-dritter), Standard `/etc/vereinos/allowed_signers`; für Tests und Entwicklung. Der Auftrag `transport` nutzt den von `serve`. |
 | `--allow-unverified-peer` | nur `serve` und nur außerhalb von Linux: nimmt Aufträge an, obwohl das System den verbundenen Prozess nicht nennt (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)). **Nur für die Entwicklung**, mit Warnung; unter Linux Exit-Code 2. |
 | `--ingress-dir` | nur `install` und `remove`: Ordner der Relay-Sockets (`<ingress_dir>`, siehe [Relay](#relay)), Standard `/run/vereinos-supervisor/ingress`. Sein Elternordner muss existieren. Bei `serve` liegt er immer neben dem Socket. |
 | `--dev-relay-ports <basis>` | nur `serve`, nur mit `--allow-rootful`, **nur für die Entwicklung** mit Docker Desktop: Die Relays sprechen TCP statt Unix-Sockets; der Kern vergibt je Modul `<basis>+2k` (`k` < 100). `<basis>` von 1024 bis 65336, sonst Exit-Code 2. Siehe [Relay über TCP](#module-mit-oberfläche-relay-über-tcp). |
@@ -231,7 +235,7 @@ Der Katalog liegt unter `/usr/share/vereinos/catalog/<id>/module.json` (Ordner `
 
 Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige Modul-ID) und Art des Problems ins Log, nie mit Inhalt. Fehlt der Katalog, ist er leer.
 
-**Pin:** Neben `module.json` liegt `image.json` mit `{"version": "YYYY.M.N", "digest": "sha256:<64 hex>"}`, dem Digest des Multi-Arch-Index des Images. Der Supervisor zieht dann nur `<image>@<digest>`, nie den Tag: Wer den Tag in der Registry verschiebt, bestimmt nicht, welcher Code beim Verein startet. Die Datei kommt aus `packaging/module-images.json` im Repository (von Hand per Pull Request eingetragen, sobald das Image veröffentlicht ist, siehe [CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)); `build-deb` schreibt sie über `packaging/write-catalog` je eingetragenem Modul ins Paket, dessen `SHA256SUMS` signiert ist. Der Pin kommt nur aus dieser root-eigenen Datei oder aus einem Katalog, den der Release-Schlüssel signiert hat (siehe [Signierter Katalog](#signierter-katalog)), nie vom Kern und nie über den Socket: Ein übernommener Kern kann weder Version noch Digest wählen. `image.json` wird geprüft wie `module.json` (kein Symlink, Eigentümer, Rechte, höchstens 4 KiB), dazu genau diese beiden Felder, der Digest im Format `sha256:` und 64 kleine Hex-Zeichen und dieselbe Version wie `module.json`. Sonst fällt der ganze Eintrag weg (Log mit `problem`, etwa `image.json is for another version`). Fehlt `image.json`, bleibt der Eintrag sichtbar, lässt sich aber nur mit `--no-pull` installieren (Entwicklung mit `--catalog modules` und lokal gebauten Images); sonst endet der Auftrag mit `not_pinned`. Signaturen an den Images selbst (cosign) gibt es noch nicht.
+**Pin:** Neben `module.json` liegt `image.json` mit `{"version": "YYYY.M.N", "digest": "sha256:<64 hex>"}`, dem Digest des Multi-Arch-Index des Images. Der Supervisor zieht dann nur `<image>@<digest>`, nie den Tag: Wer den Tag in der Registry verschiebt, bestimmt nicht, welcher Code beim Verein startet. Die Datei kommt aus `packaging/module-images.json` im Repository (von Hand per Pull Request eingetragen, sobald das Image veröffentlicht ist, siehe [CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)); `build-deb` schreibt sie über `packaging/write-catalog` je eingetragenem Modul ins Paket, dessen `SHA256SUMS` signiert ist. Der Pin kommt nur aus dieser root-eigenen Datei oder aus einem Katalog, den der Release-Schlüssel (siehe [Signierter Katalog](#signierter-katalog)) oder ein von der Administration eingetragener Herausgeber (siehe [Kataloge Dritter](#kataloge-dritter)) signiert hat, nie vom Kern und nie über den Socket: Ein übernommener Kern kann weder Version noch Digest wählen. `image.json` wird geprüft wie `module.json` (kein Symlink, Eigentümer, Rechte, höchstens 4 KiB), dazu genau diese beiden Felder, der Digest im Format `sha256:` und 64 kleine Hex-Zeichen und dieselbe Version wie `module.json`. Sonst fällt der ganze Eintrag weg (Log mit `problem`, etwa `image.json is for another version`). Fehlt `image.json`, bleibt der Eintrag sichtbar, lässt sich aber nur mit `--no-pull` installieren (Entwicklung mit `--catalog modules` und lokal gebauten Images); sonst endet der Auftrag mit `not_pinned`. Signaturen an den Images selbst (cosign) gibt es noch nicht.
 
 `GET /v1/catalog` liefert je Eintrag, das Image nur mit Namen (nie Tag, Digest oder Pfade):
 
@@ -240,7 +244,7 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
   "database": "postgres", "egress": false, "ingress": true,
   "image": "codeberg.org/oerm/vereinos-imkerei", "ingress_path": "/",
   "resources": {"memory_mb": 384, "cpu": 1},
-  "permissions": ["core.members.read", "core.roles.read"], "installed": true,
+  "permissions": ["core.members.read", "core.roles.read"], "installed": true, "publisher": "vereinos",
   "manifest_sha256": "<64 hex>", "installed_version": "2026.9.0", "update_available": true, "consent": ["permissions"],
   "unsupported": [],
   "previous": {"version": "2026.9.0", "image": "codeberg.org/oerm/vereinos-imkerei", "egress": false,
@@ -248,6 +252,7 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 ```
 
 - `installed` heißt: Im Zustandsordner gibt es `modules/<id>/state.json`. `installed_version` ist dann die Version aus `state.json`, sonst `""`.
+- `publisher` ist `vereinos` (Paket und signierter Katalog von VereinOS) oder der Herausgeber eines [Katalogs Dritter](#kataloge-dritter). Einträge Dritter stehen hier nur, wenn das Modul von genau diesem Herausgeber installiert ist, damit Update und `transport` über die Oberfläche gehen; installiert werden sie nur auf der Kommandozeile. Ein Auftrag `install` für eine solche ID endet mit `404 not_in_catalog`, ebenso `GET /v1/catalog/{id}` für einen nicht installierten Eintrag eines Dritten.
 - `manifest_sha256` ist der SHA-256 (64 kleine Hex-Zeichen) genau der Bytes, die `GET /v1/catalog/{id}` als `manifest` liefert. `install` und `update` nennen ihn, damit der Auftrag nur mit dem Manifest läuft, das die Administration gesehen hat (siehe [Aufträge](#aufträge-installieren-und-entfernen)). Er bindet nur, er ist kein Vertrauensanker: Die Echtheit sichern weiter Paket bzw. Signatur.
 - `update_available` heißt: installiert, die Katalogversion ist nach `YYYY.M.N` neuer, und der Eintrag hat `image.json` (oder `serve` läuft mit `--no-pull`). Ist die gespeicherte `module.json` unlesbar, ist es `false`, und das Log nennt die Modul-ID.
 - `consent` listet, was der Katalogeintrag gegenüber der installierten `module.json` ändert und eine Zustimmung braucht: `image`, `ingress`, `permissions`, `provides`, `database`, `egress` (wie Schritt 3 von [Update](#update)). Ohne Installation `[]`. Ein Update mit Einträgen hier braucht die Zustimmung über die Oberfläche (Knopf „Auf … aktualisieren“ in der Modulübersicht), sonst endet es mit `consent_required`.
@@ -268,7 +273,7 @@ Mit dem Paket kommen neue Modul-Versionen nur zusammen mit einem neuen `.deb`. D
  "modules": [{"id": "imkerei", "version": "2026.11.4", "digest": "sha256:<64 hex>", "manifest": {…module.json…}}]}
 ```
 
-Das Manifest steht mit drin: Ohne es könnte der Supervisor weder Rechte vergleichen noch Compose bauen, und so deckt dieselbe Signatur auch das Manifest. Der Supervisor liest die Datei strikt: Unbekannte Felder, ein `format` ≠ 1, ein `publisher` ≠ `vereinos`, ein `issued` nicht in RFC 3339 mit `Z`, mehr als 200 Einträge, eine ID doppelt, ein Digest nicht im Format `sha256:` und 64 kleine Hex-Zeichen oder ein Manifest, das `manifest.Parse` (wie `vos module validate`) oder die Datenbank-Prüfung von `install` nicht besteht oder eine andere `id`/`version` hat als sein Eintrag: Dann ist der **ganze** Katalog ungültig.
+Das Manifest steht mit drin: Ohne es könnte der Supervisor weder Rechte vergleichen noch Compose bauen, und so deckt dieselbe Signatur auch das Manifest. Der Supervisor liest die Datei strikt: Unbekannte Felder, ein `format` ≠ 1, ein `publisher`, der nicht der ist, für den die Signatur gilt (`vereinos` oder ein [Herausgeber](#kataloge-dritter)), ein `issued` nicht in RFC 3339 mit `Z`, mehr als 200 Einträge, eine ID doppelt, ein Digest nicht im Format `sha256:` und 64 kleine Hex-Zeichen oder ein Manifest, das `manifest.Parse` (wie `vos module validate`) oder die Datenbank-Prüfung von `install` nicht besteht oder eine andere `id`/`version` hat als sein Eintrag: Dann ist der **ganze** Katalog ungültig.
 
 **Signatur.** Der Supervisor prüft sie selbst in Go (SSHSIG wie `ssh-keygen -Y verify`, mit `golang.org/x/crypto/ssh`), aber enger: Hauptperson genau `release@vereinos` (keine Muster), Namensraum `vereinos-catalog`, Schlüssel `ssh-ed25519`, Hash `sha512` oder `sha256`. Vertrauensanker ist `/usr/share/vereinos/allowed_signers` aus dem Paket (root, `0644`, geprüft wie die Katalogdateien: kein Symlink, Eigentümer, Rechte), nie eine Datei aus dem Import. Er nimmt nur Zeilen der Form `<hauptperson>[,…] namespaces="…" ssh-ed25519 <schlüssel> [kommentar]`. Zeilen ohne `namespaces=`, mit einer anderen Option (`cert-authority`, `valid-before`, `valid-after`, …) oder mit einem anderen Schlüsseltyp fallen weg und kommen mit Zeilennummer und Grund ins Log. Das Paket erlaubt den Release-Schlüssel für `vereinos-release` und `vereinos-catalog`; es ist derselbe Schlüssel wie für die [Release-Signatur](installation.md#signieren).
 
@@ -298,6 +303,49 @@ sudo -u vereinos-supervisor vos-supervisor catalog import /tmp/vereinos-catalog.
 Ein Modul aus dem signierten Katalog bekommt keine Rechte ohne Zustimmung: Neue Module zeigen ihre Rechte wie bisher vor der Installation, und ein `update` mit anderen Rechten, `egress`, `ingress` oder `provides` endet ohne passende Zustimmung des Kerns mit Exit-Code 2 bzw. `consent_required`, eine andere `database` mit `update_unsupported`, beides ohne `docker pull`. Das Log von `update` nennt die Quelle (`source=package` oder `signed`).
 
 **Restrisiko.** Wer den Zustandsordner beschreiben kann, kann ohne Schlüssel keinen Katalog fälschen, wohl aber einen älteren, echt signierten zurücklegen (oder den Katalog löschen). Der verbirgt dann einen neueren; Versionen unter dem Paket-Katalog kann er nicht durchsetzen, und `update` geht nie auf eine ältere Version zurück. Die Prüfung über `issued` greift nur beim Import; wer den Ordner beschreiben kann, kann auch `current.json` zurücksetzen.
+
+#### Kataloge Dritter
+
+Ein Verein kann auch Module eines anderen Anbieters nutzen, mit dessen eigenem Schlüssel und Namensraum (Vorbild: zusätzliche Add-on-Repositories in Home Assistant, die die Administration selbst einträgt, und `signed-by` je Quelle bei APT, aber ohne Netzabruf). Der Anbieter heißt hier **Herausgeber** `<p>`: 3 bis 32 Zeichen, `^[a-z][a-z0-9-]{1,30}[a-z0-9]$`, nicht `vereinos` und nicht mit `vereinos` am Anfang.
+
+**Herausgeber eintragen.** Vertrauensanker ist `/etc/vereinos/allowed_signers`. Ihn pflegt die Administration, das Paket liefert ihn nicht aus; fehlt er, gibt es keine Dritten. Er wird geprüft wie die Datei des Pakets (kein Symlink, Eigentümer root bzw. der Supervisor, nicht für Gruppe oder andere beschreibbar). Je Herausgeber eine Zeile, deren öffentlichen Schlüssel der Anbieter auf einem zweiten Weg bestätigt (Fingerabdruck vergleichen):
+
+```sh
+echo 'acme namespaces="vereinos-catalog-acme" ssh-ed25519 AAAA… acme release' > /tmp/allowed_signers
+sudo install -m 0644 -o root -g root /tmp/allowed_signers /etc/vereinos/allowed_signers
+```
+
+Eine Zeile gilt nur genau in dieser Form: eine Hauptperson `<p>` (keine Muster, keine Liste) und genau ein Namensraum `vereinos-catalog-<p>`. Alle anderen Zeilen fallen weg und kommen mit Zeilennummer und Grund einmal ins Log, auch `release@vereinos` und die Namensräume `vereinos-catalog` und `vereinos-release`: Ein Schlüssel aus `/etc` kann nie für VereinOS sprechen. Umgekehrt zählt aus der Paketdatei nur `release@vereinos` mit `vereinos-catalog`.
+
+**Signieren (Anbieter).** Der Anbieter schreibt eine Datei im [Format oben](#signierter-katalog) mit `"publisher": "<p>"` und signiert sie mit seinem eigenen Ed25519-Schlüssel für seinen Namensraum:
+
+```sh
+ssh-keygen -Y sign -f ~/.ssh/acme-catalog -n vereinos-catalog-acme vereinos-catalog.json   # schreibt vereinos-catalog.json.sig
+```
+
+**Prüfen.** Aus der noch ungeprüften Datei liest der Supervisor zuerst nur `publisher`. Bei `vereinos` läuft alles wie oben. Bei einem gültigen `<p>` prüft er die Signatur gegen `/etc/vereinos/allowed_signers` mit Hauptperson genau `<p>` und Namensraum `vereinos-catalog-<p>`, danach den Inhalt so streng wie oben, wobei `publisher` `<p>` sein muss. Weil die Signatur den ganzen Inhalt deckt, kann kein Anbieter einen Katalog unter fremdem Namen ausstellen, auch nicht mit einem Schlüssel, den die Administration zwei Herausgebern eingetragen hat. Ein anderer `publisher` ergibt Exit-Code 2.
+
+**Einspielen** wie oben mit `catalog import`; der Herausgeber kommt aus der Datei. Der Katalog landet in `<dir>/catalogs/<p>/` mit denselben Paar-Ordnern, `current.json`, Rechten, Sperre und Aufräumen wie `<dir>/catalog/`. Der Schutz gegen Zurückspielen gilt je Herausgeber: `issued` muss nach dem zuletzt eingespielten `issued` **dieses** Herausgebers liegen und höchstens 24 Stunden nach der Uhr des Systems; der Stand von `vereinos` und anderer Herausgeber bleibt unberührt. Ein gültiger Katalog, der im Ordner eines anderen Herausgebers liegt, zählt nicht. `catalog show` zeigt alle eingespielten Kataloge mit Herausgeber, `issued`, Fingerabdruck und Modulen (Dritte mit „not published by VereinOS“), `catalog show <p>` nur den von `<p>`. Ist einer davon ungültig, nennt `show` ihn am Ende, Exit-Code 2.
+
+**Vorrang.** Paket und signierter Katalog von VereinOS werden wie oben zusammengeführt. Für Einträge Dritter gilt je ID:
+
+1. Ist die ID installiert, zählt nur der Eintrag des Herausgebers aus `state.json` (Feld `publisher`; fehlt es, gilt `vereinos`), auch wenn VereinOS dieselbe ID später anbietet. Bietet dieser Herausgeber sie nicht (mehr) an, gibt es für das Modul keinen Eintrag und kein Update, auch keines von VereinOS.
+2. Ist sie nicht installiert, hat VereinOS (Paket oder signierter Katalog) Vorrang; der Eintrag des Dritten fällt weg (Log mit ID, Herausgeber und `reason="offered by vereinos"`). Bieten mehrere Dritte dieselbe ID an und VereinOS nicht, fallen alle weg (`reason=ambiguous`).
+3. Ein Eintrag eines Dritten für eine ID, die von VereinOS installiert ist, fällt immer weg. Eingebaute oder installierte IDs (etwa `imkerei`) kann so kein Anbieter überschreiben.
+
+**Installieren** nur auf der Kommandozeile und als bewusster Schritt:
+
+```sh
+sudo -u vereinos-supervisor vos-supervisor install --catalog-id foo --publisher acme
+```
+
+Fehlt `--publisher` bei einem Eintrag eines Dritten oder nennt es einen anderen Herausgeber, endet der Befehl mit Exit-Code 2 und nennt den Herausgeber des Eintrags. Die Ausgabe nennt den Herausgeber, bei Dritten mit „not published by VereinOS“. `state.json` bekommt dann `"publisher": "acme"` (nur bei Dritten), `update`, Backup und Wiederherstellung übernehmen es unverändert. Eine erneute Installation derselben ID mit einem anderen Herausgeber (auch mit `--manifest`) lehnt `install` ab; den Herausgeber wechselt nur `remove` und ein neues `install`. Über den Socket installiert der Kern Module Dritter in dieser Stufe nicht.
+
+**Update.** Direkt nach dem Nachschlagen im Katalog, vor allen anderen Prüfungen und vor dem Pull, muss der Herausgeber des Eintrags dem aus `state.json` entsprechen, sonst Exit-Code 2 bzw. Code `publisher_differs`, und nichts ändert sich. Das gilt auch für den Auftrag `transport`. Gegen ältere Versionen schützen wie bisher `not_newer` und „never goes back“. Die Rechte prüft das Update wie bei jedem Modul (`consent_required`, `update_unsupported`).
+
+**Widerruf.** Die Zeile des Herausgebers aus `/etc/vereinos/allowed_signers` löschen. Ab der nächsten Anfrage gilt sein Katalog als ungültig und wird ignoriert (einmal im Log mit Herausgeber und Art des Problems); seine installierten Module laufen weiter, bekommen aber keine Updates mehr, auch nicht von VereinOS. Wer sie loswerden will, entfernt sie mit `remove`. Den Ordner `<dir>/catalogs/<p>/` kann die Administration danach löschen; `catalog remove` gibt es noch nicht.
+
+**Restrisiken.** Ein Anbieter, dem der Verein vertraut, kann beliebigen Code als Modul ausliefern, aber nur mit den Rechten, die sein Manifest nennt und die der Verein bei der Installation bzw. einem Update bestätigt hat. Er läuft im selben gehärteten Container wie jedes Modul. Wer den Zustandsordner beschreiben kann, kann ältere Kataloge des Anbieters zurücklegen, wie bei VereinOS. Einen Anbieter hinzufügen kann er nicht: Vertrauen kommt nur aus der root-eigenen Datei unter `/etc`, nie vom Kern oder aus dem Zustandsordner.
 
 ### Aufträge: Installieren und Entfernen
 
@@ -338,7 +386,7 @@ Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop`, `bac
   "code": "pull_failed", "started_at": "2026-10-26T09:00:00Z", "finished_at": "2026-10-26T09:01:12Z"}]}
 ```
 
-`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `updating`, `no_recipients`, `interrupted`, `failed`, `catalog_differs`, `not_newer`, `consent_required`, `update_unsupported`, sonst `""`. Ein Auftrag `transport` hat zusätzlich `steps` (siehe unten). Ein Backup aller Module hat `"all": true` und `"module": ""`. `updating` heißt: Ein Update des Moduls ist unterbrochen oder wartet auf die Wiederherstellung seines Backups (siehe [Update](#update)); `start` und `backup` lehnen es dann ab. `no_recipients` heißt: Für ein Backup fehlt die Empfängerdatei, oder sie enthält keinen Schlüssel (`backup.ErrNoRecipients`); `backup create` auf der Kommandozeile endet dann weiter mit Exit-Code 2 und dem Hinweis auf `vos-core backup keygen`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
+`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `image_not_found`, `not_pinned`, `digest_mismatch`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `updating`, `no_recipients`, `interrupted`, `failed`, `catalog_differs`, `not_newer`, `consent_required`, `update_unsupported`, `publisher_differs`, sonst `""`. `publisher_differs` heißt: Der Katalog bietet ein installiertes Modul von einem anderen Herausgeber an als dem in `state.json` (siehe [Kataloge Dritter](#kataloge-dritter)); der Kern kennt diesen Code erst mit Stufe 20b-iii-b. Ein Auftrag `transport` hat zusätzlich `steps` (siehe unten). Ein Backup aller Module hat `"all": true` und `"module": ""`. `updating` heißt: Ein Update des Moduls ist unterbrochen oder wartet auf die Wiederherstellung seines Backups (siehe [Update](#update)); `start` und `backup` lehnen es dann ab. `no_recipients` heißt: Für ein Backup fehlt die Empfängerdatei, oder sie enthält keinen Schlüssel (`backup.ErrNoRecipients`); `backup create` auf der Kommandozeile endet dann weiter mit Exit-Code 2 und dem Hinweis auf `vos-core backup keygen`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
 
 `image_not_found` heißt: Die Registry kennt das Image des Moduls in dieser Version nicht. Der Supervisor erkennt das am Fehlertext des Pulls (ohne Rücksicht auf Groß- und Kleinschreibung: `manifest unknown`, `name unknown`, `not found: manifest`, `pull access denied`, `repository does not exist`, nach den OCI-Fehlercodes `MANIFEST_UNKNOWN`, `NAME_UNKNOWN` und `DENIED`). Das gilt nur für den Pull des Modul-Images; jeder andere Fehler dort, `ImageInspect` danach, `--no-pull` und der Pull von PostgreSQL bleiben `pull_failed`. Die Oberfläche sagt dann nicht, dass die Internetverbindung schuld sei, sondern dass es die Version (noch) nicht gibt.
 
@@ -909,11 +957,12 @@ Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben 
 <dir>/lock                          Sperrdatei während install, update, stop, start, remove, backup create und restore
 <dir>/catalog/current.json          gültiges Paar und höchstes eingespieltes issued des signierten Katalogs (0600; lock während catalog import), siehe Signierter Katalog
 <dir>/catalog/pair-<zahl>/          vereinos-catalog.json und vereinos-catalog.json.sig eines Imports (Ordner 0700, Dateien 0600); der vorige bleibt stehen
+<dir>/catalogs/<p>/                 dasselbe für den Katalog des Herausgebers <p> (Kataloge Dritter), mit eigenem current.json und lock
 <dir>/backup-tmp/                   unverschlüsselter Abzug (dump-*) oder Volume-Kopie (volume-*), nur während backup create und des Vorher-Backups von restore (0700); stopped-<id>, solange ein Backup das Modul angehalten hat
 <dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests
 <dir>/modules/<id>/compose.json     erzeugte Compose-Datei
-<dir>/modules/<id>/state.json       {id, version, image, digest, installed_at, updated_at, database, ingress}; updated_at nur nach einem Update, database nur bei postgres, ingress nur mit Relay
+<dir>/modules/<id>/state.json       {id, version, image, digest, installed_at, updated_at, database, ingress, publisher}; updated_at nur nach einem Update, database nur bei postgres, ingress nur mit Relay, publisher nur für Module Dritter
 <dir>/modules/<id>/update.json      Markierung, solange ein Update läuft, abgebrochen ist oder sein Restore aussteht (phase): Versionen, Digests, Datenbank, Backup-Datei
 <dir>/modules/<id>/previous/        module.json, compose.json, state.json der Version vor dem letzten Update (0700)
 <dir>/modules/<id>/initdb.sql       Init-Skript der Datenbank, nur bei postgres (0644)

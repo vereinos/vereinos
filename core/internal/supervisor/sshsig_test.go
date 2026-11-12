@@ -440,7 +440,7 @@ func TestCatalogSign(t *testing.T) {
 			if r.code != 0 || !strings.Contains(r.stdout, "  imkerei "+version+"\n") {
 				t.Fatalf("import: %d %s %s", r.code, r.stdout, r.stderr)
 			}
-			entries := readCatalog(newCatalogSource(filepath.Join(t.TempDir(), "none"), dir, tc.signers), slog.New(slog.NewTextHandler(io.Discard, nil)))
+			entries := readCatalog(newCatalogSource(filepath.Join(t.TempDir(), "none"), dir, tc.signers, noPublisherSigners), slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if len(entries) != 1 || entries[0].pin.Digest != otherDigest || !sameManifest(entries[0].raw, manifest) {
 				t.Fatalf("entries %+v", entries)
 			}

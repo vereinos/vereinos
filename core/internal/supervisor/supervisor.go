@@ -43,7 +43,8 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
                          [--no-pull] [--allow-rootful] [--ingress-dir <dir>]
                          [--dev-relay-port <port>] [--relay-binary <file>]
                          [--dir <dir>]
-  vos-supervisor install --catalog-id <id> [--catalog <dir>] [--signers <file>]
+  vos-supervisor install --catalog-id <id> [--publisher <name>] [--catalog <dir>]
+                         [--signers <file>] [--publisher-signers <file>]
                          [--no-pull] …
       Pulls the module's image, pins it to its digest, writes a hardened
       Compose file and starts the container. A module with database
@@ -51,8 +52,10 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       module with a surface (ingress) also gets its relay, which makes it
       reachable at <ingress-dir>/<id>/http.sock. With --catalog-id the
       manifest comes from the catalog and the image is pulled by the
-      digest in its image.json, never by the tag.
-  vos-supervisor update <id> [--catalog <dir>] [--signers <file>] [--no-pull] [--allow-rootful]
+      digest in its image.json, never by the tag. A module of another
+      publisher than VereinOS installs only with --publisher <name>.
+  vos-supervisor update <id> [--catalog <dir>] [--signers <file>] [--publisher-signers <file>]
+                        [--no-pull] [--allow-rootful]
                         [--recipients <file>] [--out-dir <dir>] [--dir <dir>]
   vos-supervisor update <id> --rollback [--dir <dir>]
       Brings the module to the version of the catalog: pulls its image by
@@ -62,12 +65,14 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       module with a database stays stopped, and start, update and backup
       create refuse it until backup restore restored the backup named.
       Only name and resources may change; new permissions, ingress, egress
-      or database are refused. --rollback finishes an interrupted update.
+      or database are refused. Only the catalog of the publisher the
+      module was installed from may update it (else publisher_differs).
+      --rollback finishes an interrupted update.
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
   vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
-                       [--catalog <dir>] [--signers <file>] [--no-pull] [--allow-rootful]
-                       [--allow-unverified-peer] [--dev-relay-ports <base>]
+                       [--catalog <dir>] [--signers <file>] [--publisher-signers <file>]
+                       [--no-pull] [--allow-rootful] [--allow-unverified-peer] [--dev-relay-ports <base>]
                        [--relay-binary <file>]
       Answers vos-core on a unix socket (never TCP): the state and resource
       usage of the installed modules, the module catalog, and jobs that
@@ -86,14 +91,18 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       relay and its client secret. Its data volume (or database and
       credentials) is kept, so installing the module again finds the data,
       unless --purge deletes it too.
-  vos-supervisor catalog import <file> [--signers <file>] [--dir <dir>]
-      Checks the signed module catalog <file> and its signature <file>.sig
-      against allowed_signers (principal release@vereinos, namespace
-      vereinos-catalog) and keeps both in <dir>/catalog/. A catalog not
-      issued after the one imported before is refused. Its modules count
-      next to those of the package: a newer version wins.
-  vos-supervisor catalog show [--signers <file>] [--dir <dir>]
-      Checks the imported signed catalog again and shows its modules.
+  vos-supervisor catalog import <file> [--signers <file>] [--publisher-signers <file>] [--dir <dir>]
+      Checks the signed module catalog <file> and its signature <file>.sig.
+      A catalog of vereinos is checked against --signers (principal
+      release@vereinos, namespace vereinos-catalog) and kept in
+      <dir>/catalog/, one of another publisher <p> against
+      --publisher-signers (principal <p>, namespace vereinos-catalog-<p>)
+      and kept in <dir>/catalogs/<p>/. A catalog not issued after the one
+      of the same publisher imported before is refused. Its modules count
+      next to those of the package: a newer version wins; vereinos goes
+      before other publishers.
+  vos-supervisor catalog show [<publisher>] [--signers <file>] [--publisher-signers <file>] [--dir <dir>]
+      Checks the imported signed catalogs again and shows their modules.
   vos-supervisor backup create <id>|--all [--out-dir <dir>] [--keep-days N]
                         [--recipients <file>] [--dir <dir>]
       Dumps the PostgreSQL database of the module (pg_dump in its db
@@ -120,6 +129,8 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
 Flags:
   --manifest <file>  the module manifest (module.json) to install
   --catalog-id <id>  install: the module of the catalog to install
+  --publisher <name> install --catalog-id: the publisher of the module, needed
+                     for one not published by VereinOS
   --digest sha256:…  refuse the image unless it has exactly this digest
   --no-pull          use the image already present locally, do not pull
                      (serve: for every job)
@@ -145,6 +156,10 @@ Flags:
   --signers <file>   serve, install --catalog-id, update, catalog: the trust
                      anchor of the signed catalog, default
                      /usr/share/vereinos/allowed_signers
+  --publisher-signers <file>
+                     serve, install --catalog-id, update, catalog: the trust
+                     anchor of the catalogs of other publishers, default
+                     /etc/vereinos/allowed_signers (without it there are none)
   --rollback         update: go back to the version before an interrupted
                      update
   --ingress-dir <d>  install, remove: directory of the relay sockets, default
@@ -332,6 +347,9 @@ type installOptions struct {
 	// --catalog-id), whose image.json is imagePin; nil without one.
 	fromCatalog bool
 	imagePin    *imagePin
+	// publisher is the publisher of the catalog entry; "" for vereinos
+	// and for --manifest.
+	publisher string
 }
 
 func install(ctx context.Context, args []string, env Env, log *slog.Logger) error {
@@ -340,7 +358,8 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 	fs.StringVar(&o.manifest, "manifest", "", "path of the module manifest (module.json)")
 	catalogID := fs.String("catalog-id", "", "install this module of the catalog")
 	catalogDir := fs.String("catalog", DefaultCatalog, "directory of the module catalog (with --catalog-id)")
-	signers := fs.String("signers", DefaultSigners, "allowed_signers file of the signed catalog (with --catalog-id)")
+	signers := signerFlags(fs)
+	publisher := fs.String("publisher", "", "with --catalog-id: the publisher of the module, if not vereinos")
 	fs.StringVar(&o.digest, "digest", "", "expected image digest (sha256:…)")
 	fs.BoolVar(&o.noPull, "no-pull", false, "use the local image, do not pull")
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
@@ -360,6 +379,10 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 		return usagef("install: --digest is for --manifest; a module of the catalog is pinned by its image.json")
 	case *catalogID != "" && !manifest.ValidID(*catalogID):
 		return usagef("install: --catalog-id %q is not a module ID", *catalogID)
+	case *publisher != "" && *catalogID == "":
+		return usagef("install: --publisher is for --catalog-id")
+	case *publisher != "" && *publisher != catalogPublisher && !validPublisher(*publisher):
+		return usagef("install: --publisher %q is not vereinos or the name of a publisher", *publisher)
 	}
 	if (o.relayPort != 0 || *relayBinary != "") && !o.allowRootful {
 		return usagef("install: --dev-relay-port and --relay-binary are for development only and need --allow-rootful")
@@ -391,11 +414,18 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 		if err != nil {
 			return err
 		}
-		entry, ok := findCatalog(readCatalog(newCatalogSource(catalog, dir, *signers), log), *catalogID)
+		entry, ok := findCatalog(readCatalog(newCatalogSource(catalog, dir, signers.vereinos, signers.publishers), log), *catalogID)
 		if !ok {
 			return usagef("install: module %s is not in the catalog %s (or its entry was left out, see the log)", *catalogID, catalog)
 		}
+		if err := checkPublisher(entry, *publisher); err != nil {
+			return err
+		}
+		fmt.Fprintf(env.Stdout, "Module %s %s, publisher %s.\n", entry.m.ID, entry.m.Version, publisherLabel(entry.publisherName()))
 		o.manifest, o.fromCatalog, o.imagePin = entry.path, true, entry.pin
+		if p := entry.publisherName(); p != catalogPublisher {
+			o.publisher = p
+		}
 		return installFromManifest(ctx, env, log, entry.raw, o)
 	}
 	raw, err := os.ReadFile(o.manifest)
@@ -403,6 +433,22 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 		return usagef("manifest %s: %v", o.manifest, err)
 	}
 	return installFromManifest(ctx, env, log, raw, o)
+}
+
+// checkPublisher checks that --publisher (flag, "" for none) names the
+// publisher of the catalog entry: a module of another publisher installs
+// only as a deliberate step.
+func checkPublisher(entry catalogEntry, flag string) error {
+	p := entry.publisherName()
+	switch {
+	case p == cmp.Or(flag, catalogPublisher):
+		return nil
+	case p == catalogPublisher:
+		return usagef("install: module %s of the catalog is published by vereinos, not by %s; leave out --publisher. Nothing was installed", entry.m.ID, flag)
+	case flag == "":
+		return usagef("install: module %s of the catalog is published by %s, not by VereinOS. To install it anyway: --publisher %s. Nothing was installed", entry.m.ID, p, p)
+	}
+	return usagef("install: module %s of the catalog is published by %s, not by %s. Nothing was installed", entry.m.ID, p, flag)
 }
 
 // installFromManifest installs the module of the manifest raw into the
@@ -477,6 +523,10 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if err := refuseWhileUpdating(dir, m.ID); err != nil {
 		return err
 	}
+	if prev != nil && prev.publisherName() != cmp.Or(o.publisher, catalogPublisher) {
+		return usagef("module %s is installed from publisher %s; installing it from %s would change the publisher, which needs vos-supervisor remove %s first",
+			m.ID, prev.publisherName(), cmp.Or(o.publisher, catalogPublisher), m.ID)
+	}
 	if prev != nil && prev.Version != m.Version {
 		return withCode(CodeUpdateNotSupported, usagef("module %s: version %s is installed; installing %s would be an update, which install does not do: vos-supervisor update %s", m.ID, prev.Version, m.Version, m.ID))
 	}
@@ -548,7 +598,8 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 		return withCode(CodeStartTimeout, fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file))
 	}
 
-	st := State{ID: m.ID, Version: m.Version, Image: pinnedRef, Digest: digest, InstalledAt: env.Now().UTC().Truncate(time.Second), Ingress: ing != nil}
+	st := State{ID: m.ID, Version: m.Version, Image: pinnedRef, Digest: digest, InstalledAt: env.Now().UTC().Truncate(time.Second), Ingress: ing != nil,
+		Publisher: o.publisher}
 	if pg {
 		st.Database = m.Database
 	}
@@ -558,7 +609,7 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if err := writeState(mdir, st); err != nil {
 		return err
 	}
-	log.Info("module running", "module", m.ID, "version", m.Version, "digest", digest)
+	log.Info("module running", "module", m.ID, "version", m.Version, "digest", digest, "publisher", st.publisherName())
 	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", m.ID, m.Version)
 	if m.Ingress != nil && o.signIn == nil {
 		upstream := "unix:" + filepath.Join(ing.Dir, RelaySocketName)

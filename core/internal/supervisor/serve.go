@@ -38,7 +38,7 @@ const (
 // serveOptions are the flags of serve.
 type serveOptions struct {
 	socket, group, dir, catalog string
-	signers                     string
+	signers, publisherSigners   string
 	noPull, allowRootful        bool
 	allowUnverifiedPeer         bool
 	// devRelayPorts is the base of the ports of the relays over TCP
@@ -57,7 +57,8 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	fs.StringVar(&o.group, "socket-group", "", "group that may connect (the group of vos-core)")
 	fs.StringVar(&o.dir, "dir", "", "state directory")
 	fs.StringVar(&o.catalog, "catalog", DefaultCatalog, "directory of the module catalog")
-	fs.StringVar(&o.signers, "signers", DefaultSigners, "allowed_signers file of the signed catalog")
+	fs.StringVar(&o.signers, "signers", DefaultSigners, "allowed_signers file of the signed catalog of vereinos")
+	fs.StringVar(&o.publisherSigners, "publisher-signers", DefaultPublisherSigners, "allowed_signers file of the catalogs of other publishers")
 	fs.BoolVar(&o.noPull, "no-pull", false, "jobs use the local image, do not pull (development only)")
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "jobs accept a Docker daemon running as root (development only)")
 	fs.BoolVar(&o.allowUnverifiedPeer, "allow-unverified-peer", false, "accept jobs without knowing the peer (only without SO_PEERCRED, development only)")
@@ -143,7 +144,7 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	jobEnv.Stdout, jobEnv.Stdin, jobEnv.Interactive = io.Discard, nil, false
 	api := &serveAPI{
 		status: status,
-		jobs: &jobsHandler{runner: runner, catalog: newCatalogSource(catalog, dir, o.signers), dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
+		jobs: &jobsHandler{runner: runner, catalog: newCatalogSource(catalog, dir, o.signers, o.publisherSigners), dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
 			allowRootful: o.allowRootful, devRelayPorts: o.devRelayPorts, recipients: backup.DefaultRecipients, env: jobEnv, log: log},
 		backups: &backupsHandler{dir: backupsDir, log: log},
 		peers:   peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},

@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -48,6 +49,21 @@ type catalogEntry struct {
 	pin *imagePin
 	// source is sourcePackage or sourceSigned (path is "" then).
 	source string
+	// publisher is vereinos for the package and its signed catalog, else
+	// the publisher of the signed catalog; "" counts as vereinos.
+	publisher string
+}
+
+// publisherName is the publisher of e.
+func (e catalogEntry) publisherName() string { return cmp.Or(e.publisher, catalogPublisher) }
+
+// publisherLabel names publisher p for people, saying so when it is not
+// VereinOS.
+func publisherLabel(p string) string {
+	if p == catalogPublisher {
+		return p
+	}
+	return p + " (not published by VereinOS)"
 }
 
 // CatalogModule is what GET /v1/catalog tells about a module of the
@@ -66,6 +82,10 @@ type CatalogModule struct {
 	Resources   CatalogResources `json:"resources"`
 	Permissions []string         `json:"permissions"`
 	Installed   bool             `json:"installed"`
+	// Publisher is vereinos or the publisher of the signed catalog the
+	// entry comes from; entries of other publishers are listed only when
+	// installed from them.
+	Publisher string `json:"publisher"`
 	// ManifestSHA256 is manifestSHA256 of the entry: install and update
 	// name it, so they run with exactly the manifest shown.
 	ManifestSHA256 string `json:"manifest_sha256"`
@@ -104,10 +124,12 @@ type CatalogResources struct {
 	CPU      float64 `json:"cpu"`
 }
 
-// readCatalog reads the catalog of the package and the signed catalog of
-// src anew, checks the signature again and merges both (mergeCatalogs).
+// readCatalog reads the catalog of the package and the signed catalogs of
+// src anew, checks the signatures again and merges them (mergeCatalogs,
+// mergePublishers).
 func readCatalog(src catalogSource, log *slog.Logger) []catalogEntry {
-	return mergeCatalogs(readPackageCatalog(src.dir, log), readSignedCatalog(src, log), log)
+	ours := mergeCatalogs(readPackageCatalog(src.dir, log), readSignedCatalog(src, log), log)
+	return mergePublishers(ours, readPublisherCatalogs(src, log), installedPublisher(src.state), log)
 }
 
 // readPackageCatalog reads the catalog in dir anew, sorted by ID. Entries
@@ -188,7 +210,7 @@ func readCatalogEntry(dir, name string) (catalogEntry, string) {
 	if problem != "" {
 		return catalogEntry{}, problem
 	}
-	return catalogEntry{m: m, raw: raw, path: path, pin: pin, source: sourcePackage}, ""
+	return catalogEntry{m: m, raw: raw, path: path, pin: pin, source: sourcePackage, publisher: catalogPublisher}, ""
 }
 
 // readPin reads and checks the image.json at path for a module of
@@ -297,7 +319,8 @@ func manifestSHA256(raw []byte) string {
 // catalogModules describes the entries for GET /v1/catalog; installed
 // says whether the state directory dir has a state.json for the module.
 // noPull is that of serve: without it an entry without image.json offers
-// no update.
+// no update. An entry of another publisher is left out unless the module
+// is installed from it.
 func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.Logger) []CatalogModule {
 	out := make([]CatalogModule, 0, len(entries))
 	for _, e := range entries {
@@ -306,7 +329,10 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 		if err != nil {
 			log.Warn("module catalog: installed state unknown", "module", m.ID, "err", err)
 		}
-		cm := CatalogModule{
+		if !servedOnSocket(e, st) {
+			continue
+		}
+		cm := CatalogModule{Publisher: e.publisherName(),
 			ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress, Ingress: m.Ingress != nil,
 			Image: m.Image, IngressPath: ingressPath(m),
 			Resources:   CatalogResources{MemoryMB: m.Resources.MemoryMB, CPU: m.Resources.CPU},
@@ -320,6 +346,15 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 		out = append(out, cm)
 	}
 	return out
+}
+
+// servedOnSocket reports whether serve offers entry e, whose module has
+// the state st (nil without installation): an entry of vereinos always,
+// one of another publisher only to update the module installed from it.
+// Installing a module of another publisher takes the command line
+// (install --catalog-id --publisher).
+func servedOnSocket(e catalogEntry, st *State) bool {
+	return e.publisherName() == catalogPublisher || (st != nil && st.publisherName() == e.publisherName())
 }
 
 // updateOffer fills in what cm, the entry e of an installed module st,

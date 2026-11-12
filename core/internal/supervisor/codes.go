@@ -39,13 +39,16 @@ const (
 	// consent or not: the database, or a surface (ingress) that comes or
 	// goes.
 	CodeUpdateUnsupported = "update_unsupported"
+	// CodePublisherDiffers: the catalog offers an installed module from
+	// another publisher than the one in its state.json.
+	CodePublisherDiffers = "publisher_differs"
 )
 
 // JobCodes lists every code a failed job can have.
 var JobCodes = []string{
 	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound, CodeNotPinned,
 	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeNoRecipients, CodeInterrupted, CodeFailed,
-	CodeCatalogDiffers, CodeNotNewer, CodeConsentRequired, CodeUpdateUnsupported,
+	CodeCatalogDiffers, CodeNotNewer, CodeConsentRequired, CodeUpdateUnsupported, CodePublisherDiffers,
 }
 
 // imageMissing are parts of the messages a registry answers with when the
