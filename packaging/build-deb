@@ -29,7 +29,8 @@ catalog=/usr/share/vereinos/catalog
 maintainer="VereinOS <oerm@noreply.codeberg.org>"
 # busybox-static: the supervisor copies /bin/busybox into the image of the
 # terminal (docs/supervisor.md, "Terminal"), so its updates come from Debian.
-depends="systemd, init-system-helpers (>= 1.66), ca-certificates, docker.io (>= 26.1), docker-cli, docker-compose (>= 2.26), rootlesskit, uidmap, slirp4netns, dbus-user-session, busybox-static"
+# procps: /bin/kill for ExecReload of vos-docker.service (not Essential).
+depends="systemd, init-system-helpers (>= 1.66), ca-certificates, docker.io (>= 26.1), docker-cli, docker-compose (>= 2.26), rootlesskit, uidmap, slirp4netns, dbus-user-session, busybox-static, procps"
 
 umask 022
 export LC_ALL=C.UTF-8 TZ=UTC

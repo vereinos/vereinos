@@ -4,12 +4,7 @@ Modules extend VereinOS, for example with beekeeping. Under **Administration →
 
 ## Connect the supervisor {#verbinden}
 
-The **supervisor** is the program that starts and stops the modules on the server. VereinOS asks it through a file on the server, a so-called socket. While it is not connected, the page only shows the modules registered for sign-in, with the state “unknown”. With the Debian package it runs as the service `vos-supervisor` under the user `vereinos-supervisor`, and the socket is registered already. You check this in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)):
-```
-systemctl status vos-supervisor
-sudo vos-core config get supervisor_socket
-```
-The first command should show “active (running)” (otherwise `sudo systemctl start vos-supervisor`), the second `/run/vereinos-supervisor/supervisor.sock`. Only if VereinOS does not come from the package, you start the supervisor yourself and register the socket. `vereinos-supervisor` and `vereinos` are the users of the supervisor and of VereinOS; if they have other names on your server, use those. Reload the page afterwards; if it says “State not available right now”, the supervisor is not running, or VereinOS may not open the socket. The second command runs until you end it; type the last two in a second terminal:
+The **supervisor** is the program that starts and stops the modules on the server. VereinOS asks it through a file on the server, a so-called socket. While it is not connected, the page only shows the modules registered for sign-in, with the state “unknown”. With the Debian package it runs as the service `vos-supervisor` under the user `vereinos-supervisor`, and the socket is registered already. You check this in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)): `systemctl status vos-supervisor` should show “active (running)” (otherwise `sudo systemctl start vos-supervisor`), `sudo vos-core config get supervisor_socket` the path `/run/vereinos-supervisor/supervisor.sock`. Reload the page afterwards; if it says “State not available right now”, the supervisor is not running, or VereinOS may not open the socket. Only without the package do you start the supervisor yourself and register the socket (`vereinos-supervisor` and `vereinos` are the users of the supervisor and of VereinOS; if they have other names on your server, use those). In the block below, the second command runs until you end it; type the last two in a second terminal:
 ```
 sudo install -d -m 0750 -o vereinos-supervisor -g vereinos /run/vereinos-supervisor
 sudo -u vereinos-supervisor vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-group vereinos
@@ -40,7 +35,7 @@ VereinOS sets up the module's address and sign-in by itself. As soon as the job 
 
 ## Set up sign-in {#anmeldung}
 
-If the card says “Sign-in not set up”, the button **Set up** is enough, see [After installing](/hilfe/module#nach-dem-installieren); VereinOS does not need a restart for that. You only need the terminal for a module without its own surface, if the address of VereinOS is an IP address, or if you work without the administration surface: `sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback`. `<id>` is the short name of the module. Give the module the `client_secret` it prints, then restart VereinOS, see [Restarting](/hilfe/konfiguration#neustart).
+If the card says “Sign-in not set up”, **Set up** is enough, see [After installing](/hilfe/module#nach-dem-installieren). You only need the terminal for a module without its own surface, if the address of VereinOS is an IP address, or if you work without the administration surface: `sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback`. `<id>` is the short name of the module. Give the module the `client_secret` it prints, then restart VereinOS, see [Restarting](/hilfe/konfiguration#neustart).
 
 ## Start, stop and back up {#starten-anhalten}
 

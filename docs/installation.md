@@ -100,7 +100,7 @@ Exit-Codes: `0` fertig, `1` ein Schritt ist fehlgeschlagen (`apt-get`, `systemct
 | Was | Wo |
 | --- | --- |
 | Programme | `/usr/bin/vos-core`, `/usr/bin/vos`, `/usr/bin/vos-supervisor` |
-| Abhängigkeiten (`Depends`) | aus Debian: `docker.io`, `docker-cli`, `docker-compose`, `rootlesskit`, `uidmap`, `slirp4netns`, `dbus-user-session` (rootless Docker), `busybox-static` (`/bin/busybox` für das [Terminal](supervisor.md#terminal)), dazu `systemd`, `init-system-helpers`, `ca-certificates` |
+| Abhängigkeiten (`Depends`) | aus Debian: `docker.io`, `docker-cli`, `docker-compose`, `rootlesskit`, `uidmap`, `slirp4netns`, `dbus-user-session` (rootless Docker), `busybox-static` (`/bin/busybox` für das [Terminal](supervisor.md#terminal)), `procps` (`/bin/kill` für `vos-docker.service`), dazu `systemd`, `init-system-helpers`, `ca-certificates` |
 | Modulkatalog | `/usr/share/vereinos/catalog/<id>/module.json` (die Manifeste aus `modules/`) |
 | Vertrauensanker | `/usr/share/vereinos/allowed_signers` (root, 0644): der Release-Schlüssel, gegen den der Supervisor einen [signierten Modul-Katalog](supervisor.md#signierter-katalog) prüft |
 | Dienste | `vos-core.service` (Alias `vereinos.service`), `vos-supervisor.service`, `vos-docker.service` in `/usr/lib/systemd/system/` |
