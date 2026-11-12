@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,10 +23,12 @@ import (
 
 // fakePG answers the docker exec calls of the fake for the db of module
 // imkerei like PostgreSQL would: it knows which databases exist and a
-// label for what each holds ("v1" for the data of the old version).
+// label for what each holds ("v1" for the data of the old version), and
+// their owners.
 type fakePG struct {
-	mu  sync.Mutex
-	dbs map[string]string
+	mu     sync.Mutex
+	dbs    map[string]string
+	owners map[string]string
 	// stmts are the statements psql ran, in order.
 	stmts []string
 	// fail, if set, fails each statement it returns an error for, before
@@ -37,7 +40,10 @@ type fakePG struct {
 }
 
 func newFakePG(d *fakeDocker) *fakePG {
-	p := &fakePG{dbs: map[string]string{"postgres": "", "imkerei": "v1"}}
+	p := &fakePG{
+		dbs:    map[string]string{"postgres": "", "imkerei": "v1"},
+		owners: map[string]string{"postgres": "postgres", "imkerei": "imkerei"},
+	}
 	d.mu.Lock()
 	d.exec = p.exec
 	d.mu.Unlock()
@@ -47,8 +53,9 @@ func newFakePG(d *fakeDocker) *fakePG {
 var (
 	pgSelect = regexp.MustCompile(`^SELECT datname FROM pg_database WHERE datname IN \((.*)\)$`)
 	pgDrop   = regexp.MustCompile(`^DROP DATABASE (IF EXISTS )?"(\w+)"( WITH \(FORCE\))?$`)
-	pgCreate = regexp.MustCompile(`^CREATE DATABASE "(\w+)"(?: TEMPLATE "(\w+)")? OWNER "\w+"$`)
+	pgCreate = regexp.MustCompile(`^CREATE DATABASE "(\w+)"(?: TEMPLATE "(\w+)")? OWNER "(\w+)"$`)
 	pgRename = regexp.MustCompile(`^ALTER DATABASE "(\w+)" RENAME TO "(\w+)"$`)
+	pgOwner  = regexp.MustCompile(`^ALTER DATABASE "(\w+)" OWNER TO "(\w+)"$`)
 )
 
 func (p *fakePG) exec(_ string, stdin io.Reader, stdout io.Writer, args []string) error {
@@ -86,10 +93,7 @@ func (p *fakePG) exec(_ string, stdin io.Reader, stdout io.Writer, args []string
 
 func (p *fakePG) run(stmts []string, stdout io.Writer) error {
 	p.mu.Lock()
-	backup := make(map[string]string, len(p.dbs))
-	for k, v := range p.dbs {
-		backup[k] = v
-	}
+	backup, owners := maps.Clone(p.dbs), maps.Clone(p.owners)
 	var ran []string
 	err := func() error {
 		for _, stmt := range stmts {
@@ -107,7 +111,7 @@ func (p *fakePG) run(stmts []string, stdout io.Writer) error {
 		return nil
 	}()
 	if err != nil {
-		p.dbs = backup
+		p.dbs, p.owners = backup, owners
 	}
 	after := p.after
 	p.mu.Unlock()
@@ -137,6 +141,7 @@ func (p *fakePG) apply(stmt string, stdout io.Writer) error {
 			return fmt.Errorf("database %q does not exist", m[2])
 		}
 		delete(p.dbs, m[2])
+		delete(p.owners, m[2])
 		return nil
 	}
 	if m := pgCreate.FindStringSubmatch(stmt); m != nil {
@@ -150,15 +155,23 @@ func (p *fakePG) apply(stmt string, stdout io.Writer) error {
 			}
 			content = p.dbs[m[2]]
 		}
-		p.dbs[m[1]] = content
+		p.dbs[m[1]], p.owners[m[1]] = content, m[3]
 		return nil
 	}
 	if m := pgRename.FindStringSubmatch(stmt); m != nil {
 		if !p.has(m[1]) || p.has(m[2]) {
 			return fmt.Errorf("cannot rename %q to %q", m[1], m[2])
 		}
-		p.dbs[m[2]] = p.dbs[m[1]]
+		p.dbs[m[2]], p.owners[m[2]] = p.dbs[m[1]], p.owners[m[1]]
 		delete(p.dbs, m[1])
+		delete(p.owners, m[1])
+		return nil
+	}
+	if m := pgOwner.FindStringSubmatch(stmt); m != nil {
+		if !p.has(m[1]) {
+			return fmt.Errorf("database %q does not exist", m[1])
+		}
+		p.owners[m[1]] = m[2]
 		return nil
 	}
 	return nil
@@ -177,6 +190,12 @@ func (p *fakePG) databases() map[string]string {
 		}
 	}
 	return out
+}
+
+func (p *fakePG) owner(name string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.owners[name]
 }
 
 func (p *fakePG) statements() []string {
@@ -276,9 +295,13 @@ func TestUpdateSnapshotTaken(t *testing.T) {
 					}
 				} else {
 					stmts := pg.statements()
-					create := slices.Index(stmts, `CREATE DATABASE "imkerei_preupdate" TEMPLATE "imkerei" OWNER "imkerei"`)
+					create := slices.Index(stmts, `CREATE DATABASE "imkerei_preupdate" TEMPLATE "imkerei" OWNER "postgres"`)
 					if create < 0 || slices.Index(stmts, `REVOKE CONNECT ON DATABASE "imkerei_preupdate" FROM PUBLIC`) < create || mk.SnapshotSHA256 != "" {
 						t.Errorf("statements before compose up %q, mark %+v", stmts, mk)
+					}
+					// Not the module's: its role can neither change nor drop it.
+					if o := pg.owners["imkerei_preupdate"]; o != "postgres" {
+						t.Errorf("owner of the snapshot %q", o)
 					}
 					// The service stopped for the snapshot, and nothing started it since.
 					stop := slices.Index(e.d.seq, "stop imkerei")
@@ -358,6 +381,7 @@ func TestUpdateRollbackWithData(t *testing.T) {
 				t.Fatalf("exit %d, stdout %q, stderr %s", r.code, r.stdout, r.stderr)
 			}
 			assertRolledBack(t, e, db, r.stdout)
+			assertEraseAgain(t, r)
 			if st, err := readState(moduleDir(e.dir, "imkerei")); err != nil || st.Version != "2026.10.0" {
 				t.Fatalf("state %+v %v", st, err)
 			}
@@ -368,15 +392,120 @@ func TestUpdateRollbackWithData(t *testing.T) {
 				stmts := pg.statements()
 				toFailed := slices.Index(stmts, `ALTER DATABASE "imkerei" RENAME TO "imkerei_failed"`)
 				back := slices.Index(stmts, `ALTER DATABASE "imkerei_preupdate" RENAME TO "imkerei"`)
+				owner := slices.Index(stmts, `ALTER DATABASE "imkerei" OWNER TO "imkerei"`)
 				drop := slices.Index(stmts, `DROP DATABASE IF EXISTS "imkerei_failed" WITH (FORCE)`)
-				if toFailed < 0 || back < toFailed || drop < back {
-					t.Fatalf("statements %q", stmts)
+				if toFailed < 0 || back < toFailed || owner < back || drop < owner || pg.owner("imkerei") != "imkerei" {
+					t.Fatalf("statements %q, owner %q", stmts, pg.owner("imkerei"))
 				}
 			} else if len(snapshot) == 0 || !bytes.Equal(e.d.copied, snapshot) {
 				t.Fatalf("volume filled with %d bytes, snapshot %d", len(e.d.copied), len(snapshot))
 			}
 			if strings.Contains(r.stdout+r.stderr, personalName) || strings.Contains(r.stdout+r.stderr, fakeDump) {
 				t.Fatalf("data in the output:\n%s\n%s", r.stdout, r.stderr)
+			}
+		})
+	}
+}
+
+var eraseAgain = regexp.MustCompile(`Everything changed or deleted in the module after (\S+) is missing\. Delete again what was deleted since then \(docs/backup\.md\)\.`)
+
+// assertEraseAgain checks that a rollback with data asks on stdout and in
+// the log to do the erasures since the update began again.
+func assertEraseAgain(t *testing.T, r result) {
+	t.Helper()
+	m := eraseAgain.FindStringSubmatch(r.stdout)
+	if m == nil {
+		t.Fatalf("no request to erase again: %q", r.stdout)
+	}
+	if _, err := time.Parse(time.RFC3339, m[1]); err != nil {
+		t.Fatalf("time %q: %v", m[1], err)
+	}
+	if !strings.Contains(r.stderr, "erasures done in the module since the update began are undone") || !strings.Contains(r.stderr, "since="+m[1]) {
+		t.Fatalf("log %s", r.stderr)
+	}
+}
+
+// TestUpdateRollbackSnapshotKept: if putting an intact snapshot back
+// fails for a passing reason (Docker, db), the rollback ends with an
+// error and leaves snapshot and mark for update --rollback, which then
+// brings the old version back with its data.
+func TestUpdateRollbackSnapshotKept(t *testing.T) {
+	cases := []struct {
+		name      string
+		installed func(t *testing.T) []byte
+		// fail arms the fake to fail once the rollback puts data back.
+		fail func(e *updateEnv, pg *fakePG)
+	}{
+		{"sqlite, docker cp fails", imkerei, func(e *updateEnv, _ *fakePG) {
+			e.d.copyTo = func(context.Context, io.Reader) error { return errors.New("docker cp: connection reset") }
+		}},
+		{"postgres, renaming <name> fails", imkereiPG, func(_ *updateEnv, pg *fakePG) {
+			pg.fail = func(stmt string) error {
+				if stmt == `ALTER DATABASE "imkerei" RENAME TO "imkerei_failed"` {
+					return errors.New("canceling statement due to lock timeout")
+				}
+				return nil
+			}
+		}},
+		{"postgres, renaming the snapshot fails", imkereiPG, func(_ *updateEnv, pg *fakePG) {
+			pg.fail = func(stmt string) error {
+				if stmt == `ALTER DATABASE "imkerei_preupdate" RENAME TO "imkerei"` {
+					return errors.New("canceling statement due to lock timeout")
+				}
+				return nil
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := tc.installed(t)
+			db := parseManifest(t, raw).Database
+			e := newUpdateEnv(t, raw)
+			e.offer(t, withVersion(raw, newVersion), otherDigest)
+			e.d.imageStates = map[string]string{newRef: "restarting"}
+			pg := newFakePG(e.d)
+			ups := 0
+			e.d.afterUp = func() {
+				if ups++; ups == 1 {
+					pg.set("imkerei", "v2")
+				}
+			}
+			tc.fail(e, pg)
+			r := e.update(t)
+			if r.code != 1 || !strings.Contains(r.stderr, "the snapshot stays and the module stays stopped; run vos-supervisor update imkerei --rollback again") {
+				t.Fatalf("exit %d, stdout %q, stderr %s", r.code, r.stdout, r.stderr)
+			}
+			mk, err := readUpdateMarker(e.dir, "imkerei")
+			if err != nil || mk == nil || mk.restorePending() || mk.Snapshot == "" {
+				t.Fatalf("mark %+v %v", mk, err)
+			}
+			var snapshot []byte
+			if db == "sqlite" {
+				if snapshot, err = os.ReadFile(snapshotFile(e.dir, "imkerei")); err != nil || fileSHA256(t, snapshotFile(e.dir, "imkerei")) != mk.SnapshotSHA256 {
+					t.Fatalf("snapshot changed: %v", err)
+				}
+			}
+			if db == "postgres" && pg.databases()["imkerei_preupdate"] != "v1" {
+				t.Fatalf("databases %v", pg.databases())
+			}
+			if stop := slices.Index(e.d.seq, "stop"); stop < 0 || slices.Contains(e.d.seq[stop:], "up") {
+				t.Fatalf("started after the stop: %q", e.d.seq)
+			}
+
+			e.d.copyTo, pg.fail, e.d.imageStates = nil, nil, nil
+			e.d.seq, e.d.copied = nil, nil
+			r = runMain(t, e.d, "update", "imkerei", "--rollback", "--dir", e.dir)
+			if r.code != 0 {
+				t.Fatalf("rollback: %d %s %s", r.code, r.stdout, r.stderr)
+			}
+			assertRolledBack(t, e, db, r.stdout)
+			assertEraseAgain(t, r)
+			if db == "postgres" {
+				if got := pg.databases(); len(got) != 1 || got["imkerei"] != "v1" || pg.owner("imkerei") != "imkerei" {
+					t.Fatalf("databases %v, owner %q", got, pg.owner("imkerei"))
+				}
+			} else if !bytes.Equal(e.d.copied, snapshot) {
+				t.Fatalf("volume filled with %d bytes, snapshot %d", len(e.d.copied), len(snapshot))
 			}
 		})
 	}
@@ -594,9 +723,10 @@ func TestUpdateSnapshotKilled(t *testing.T) {
 				if len(snapshot) == 0 || !bytes.Equal(e.d.copied, snapshot) {
 					t.Fatalf("volume filled with %d bytes, snapshot %d", len(e.d.copied), len(snapshot))
 				}
-			} else if got := pg.databases(); len(got) != 1 || got["imkerei"] != "v1" {
-				t.Fatalf("databases %v", got)
+			} else if got := pg.databases(); len(got) != 1 || got["imkerei"] != "v1" || pg.owner("imkerei") != "imkerei" {
+				t.Fatalf("databases %v, owner %q", got, pg.owner("imkerei"))
 			}
+			assertEraseAgain(t, r)
 			if !slices.Contains(e.d.seq, "up") {
 				t.Fatalf("not started: %q", e.d.seq)
 			}

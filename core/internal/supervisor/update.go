@@ -793,7 +793,9 @@ func checkSettled(ctx context.Context, env Env, project, file, id string) error 
 // files of the old version back. Without a database the old version
 // starts again (its image is still there, pinned by digest). With one it
 // puts the snapshot from before the update back and starts the old
-// version on it (rollbackWithData). Without a usable snapshot the module
+// version on it (rollbackWithData); if that fails while the snapshot may
+// be intact, snapshot and mark stay for update --rollback. Without a
+// usable snapshot (missing or damaged) the module
 // stays off: the new version may have migrated the data, so it needs the
 // backup first, which only the administration can decrypt. The mark goes
 // once the module runs again, otherwise it turns into
@@ -851,6 +853,12 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 		if err == nil {
 			return rollbackWithData(ctx, env, log, dir, st, mk, retry)
 		}
+		if !snapshotUnusable(err) {
+			// Docker or db failed, the snapshot may well be intact: it
+			// stays, and so does the mark without restore_pending.
+			log.Warn("restoring the snapshot from before the update failed; it stays for the next rollback", "module", id, "snapshot", mk.Snapshot, "err", err)
+			return fmt.Errorf("roll back module %s: the files of version %s are back, but putting back its data from the snapshot failed; the snapshot stays and the module stays stopped; %s: %w", id, mk.From, retry, err)
+		}
 		log.Warn("the snapshot from before the update could not be restored; the module needs the backup from before the update", "module", id, "snapshot", mk.Snapshot, "err", err)
 		fmt.Fprintf(env.Stdout, "Module %s: the snapshot of its data from before the update could not be restored (%v).\n", id, err)
 		if _, err := dropSnapshot(ctx, env, dir, id, mk.Database); err != nil {
@@ -885,8 +893,13 @@ func rollbackWithData(ctx context.Context, env Env, log *slog.Logger, dir string
 	if _, err := dropSnapshot(ctx, env, dir, id, mk.Database); err != nil {
 		log.Warn("the snapshot from before the update stays; the next update or backup run deletes it", "module", id, "err", err)
 	}
+	// The new version may have run since the update began, also long
+	// after a run cut off, and done erasures the snapshot undoes.
+	started := mk.StartedAt.UTC().Format(time.RFC3339)
 	log.Info("update rolled back with the data from before it", "module", id, "version", mk.From, "snapshot", mk.Snapshot)
+	log.Warn("erasures done in the module since the update began are undone; do them again", "module", id, "since", started)
 	fmt.Fprintf(env.Stdout, "Module %s rolled back to %s with its data from before the update; it is running. The changes made by version %s are lost.\n", id, mk.From, mk.To)
+	fmt.Fprintf(env.Stdout, "Everything changed or deleted in the module after %s is missing. Delete again what was deleted since then (docs/backup.md).\n", started)
 	return nil
 }
 

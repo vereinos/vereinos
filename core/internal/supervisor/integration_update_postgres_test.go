@@ -3,6 +3,7 @@ package supervisor
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,8 +16,10 @@ import (
 
 // TestIntegrationUpdatePostgres updates a module with database "postgres"
 // with the real docker CLI to a version that writes into its database and
-// then does not start: the rollback puts the snapshot <name>_preupdate
-// back, and the old version runs with exactly the data from before. It
+// then does not start; it also tries to drop the snapshot
+// <name>_preupdate, which its role does not own. The rollback puts the
+// snapshot back, and the old version runs with exactly the data from
+// before, its database owned by its role again. It
 // needs a reachable Docker daemon and is skipped with -short.
 func TestIntegrationUpdatePostgres(t *testing.T) {
 	docker := dockerRun
@@ -31,11 +34,17 @@ func TestIntegrationUpdatePostgres(t *testing.T) {
 	}
 	image := "vos-test-" + id
 	versions := []string{"2026.1.0", "2026.1.1"}
+	// Writes into the database of the module and tries to drop the
+	// snapshot, then exits: Docker restarts it again and again.
+	failing, err := json.Marshal([]string{"sh", "-c", `export PGPASSWORD="$(cat "$VOS_DB_PASSWORD_FILE")"; ` +
+		`psql -h "$VOS_DB_HOST" -U "$VOS_DB_USER" -d "$VOS_DB_NAME" -c 'INSERT INTO t VALUES (2)'; ` +
+		`psql -h "$VOS_DB_HOST" -U "$VOS_DB_USER" -d "$VOS_DB_NAME" -c "DROP DATABASE ${VOS_DB_NAME}_preupdate"; exit 1`})
+	if err != nil {
+		t.Fatal(err)
+	}
 	dockerfiles := []string{
 		"FROM busybox\nCMD [\"sleep\", \"3600\"]\n",
-		// Writes into the database of the module, then exits: Docker
-		// restarts it again and again.
-		"FROM " + postgresPullRef + "\nENTRYPOINT []\nCMD [\"sh\", \"-c\", \"PGPASSWORD=\\\"$(cat \\\"$VOS_DB_PASSWORD_FILE\\\")\\\" psql -h \\\"$VOS_DB_HOST\\\" -U \\\"$VOS_DB_USER\\\" -d \\\"$VOS_DB_NAME\\\" -c 'INSERT INTO t VALUES (2)'; exit 1\"]\n",
+		"FROM " + postgresPullRef + "\nENTRYPOINT []\nCMD " + string(failing) + "\n",
 	}
 	for i, v := range versions {
 		if _, err := docker(ctx, dockerfiles[i], "build", "-q", "-t", image+":"+v, "-"); err != nil {
@@ -114,6 +123,12 @@ func TestIntegrationUpdatePostgres(t *testing.T) {
 	code, stdout := run("update", id, "--catalog", catalog, "--no-pull", "--allow-rootful", "--out-dir", out, "--recipients", recipients)
 	if code != 1 || !strings.Contains(stdout, "rolled back to 2026.1.0 with its data from before the update; it is running") {
 		t.Fatal("the update was not rolled back with its data")
+	}
+	if !strings.Contains(stdout, "Delete again what was deleted since then") {
+		t.Fatal("no request to erase again")
+	}
+	if got := sql(false, "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '"+name+"'"); got != name {
+		t.Fatalf("owner of the database after the rollback: %q", got)
 	}
 	if got := sql(true, "SELECT string_agg(v::text, ',' ORDER BY v) FROM t"); got != "1" {
 		t.Fatalf("data after the rollback: %q", got)

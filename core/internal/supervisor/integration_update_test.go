@@ -162,6 +162,9 @@ func TestIntegrationUpdate(t *testing.T) {
 	if code != 1 || !strings.Contains(stdout, "rolled back to 2026.1.1 with its data from before the update; it is running") {
 		t.Fatal("the update to the third version was not rolled back with its data")
 	}
+	if !strings.Contains(stdout, "Delete again what was deleted since then") {
+		t.Fatal("no request to erase again")
+	}
 	// Version 3 wrote "3" before it exited; the snapshot brought back
 	// what version 2 left.
 	if got := sh("cat /data/kept /data/version"); got != "second\n2" {

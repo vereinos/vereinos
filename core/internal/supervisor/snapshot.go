@@ -44,8 +44,18 @@ const (
 	maxDBName = 63
 )
 
-// errSnapshotMissing means update.json names a snapshot that is not there.
-var errSnapshotMissing = errors.New("the snapshot from before the update is missing")
+// errSnapshotMissing means update.json names a snapshot that is not there;
+// errSnapshotDamaged one that is of no use. Only these two make a
+// rollback give the snapshot up; any other error leaves it for the next
+// update --rollback (snapshotUnusable).
+var (
+	errSnapshotMissing = errors.New("the snapshot from before the update is missing")
+	errSnapshotDamaged = errors.New("the snapshot from before the update is damaged")
+)
+
+func snapshotUnusable(err error) bool {
+	return errors.Is(err, errSnapshotMissing) || errors.Is(err, errSnapshotDamaged)
+}
 
 func snapshotDir(dir, id string) string  { return filepath.Join(moduleDir(dir, id), snapshotName) }
 func snapshotFile(dir, id string) string { return filepath.Join(snapshotDir(dir, id), volumeEntry) }
@@ -102,7 +112,9 @@ func removeVolumeSnapshot(dir, id string) (bool, error) {
 }
 
 // takeDatabaseSnapshot copies the database of the postgres module st to
-// <name>_preupdate in its own db. Before, the service of the module
+// <name>_preupdate in its own db, owned by postgres: the role of the
+// module, which owns <name>, can neither connect to it nor drop it.
+// Before, the service of the module
 // stops (db keeps running), marked like for a backup, so that a run cut
 // off here leaves it to restartLeftStopped; it stays stopped for the
 // update. On an error the partial copy goes again; the caller starts the
@@ -132,7 +144,7 @@ func takeDatabaseSnapshot(ctx context.Context, env Env, log *slog.Logger, dir st
 	start := time.Now()
 	// CREATE DATABASE … TEMPLATE needs the template without connections.
 	err = psql(ctx, env, id, terminateSQL(name), dropDatabaseSQL(pre),
-		`CREATE DATABASE "`+pre+`" TEMPLATE "`+name+`" OWNER "`+name+`"`,
+		`CREATE DATABASE "`+pre+`" TEMPLATE "`+name+`" OWNER "postgres"`,
 		`REVOKE CONNECT ON DATABASE "`+pre+`" FROM PUBLIC`)
 	if err != nil {
 		if derr := psql(context.WithoutCancel(ctx), env, id, dropDatabaseSQL(pre)); derr != nil {
@@ -156,6 +168,12 @@ func dropDatabaseSQL(name string) string {
 
 func renameDatabaseSQL(from, to string) string {
 	return `ALTER DATABASE "` + from + `" RENAME TO "` + to + `"`
+}
+
+// ownModuleDatabaseSQL gives database name back to the role of the
+// module, which has the same name; the objects in it it owns anyway.
+func ownModuleDatabaseSQL(name string) string {
+	return `ALTER DATABASE "` + name + `" OWNER TO "` + name + `"`
 }
 
 // pgDatabases reports which of names exist in the db of module id. The
@@ -220,7 +238,7 @@ func restoreSnapshot(ctx context.Context, env Env, dir string, st *State, mk *up
 	case mk.Snapshot == snapshotDatabase && mk.Database == "postgres":
 		return restoreDatabaseSnapshot(ctx, env, dir, st.ID)
 	}
-	return fmt.Errorf("update.json names a snapshot of kind %q for a module with database %q", mk.Snapshot, mk.Database)
+	return fmt.Errorf("%w: update.json names a snapshot of kind %q for a module with database %q", errSnapshotDamaged, mk.Snapshot, mk.Database)
 }
 
 // restoreVolumeSnapshot checks snapshot/volume.tar of module st against
@@ -245,7 +263,7 @@ func restoreVolumeSnapshot(ctx context.Context, env Env, dir string, st *State, 
 			return err
 		}
 		if hex.EncodeToString(h.Sum(nil)) != want {
-			return errors.New("the snapshot changed while it was restored")
+			return fmt.Errorf("%w: it changed while it was restored", errSnapshotDamaged)
 		}
 		return nil
 	})
@@ -254,7 +272,7 @@ func restoreVolumeSnapshot(ctx context.Context, env Env, dir string, st *State, 
 // checkSnapshotSum compares the SHA-256 of the regular file path with want.
 func checkSnapshotSum(path, want string) error {
 	if want == "" {
-		return errors.New("update.json holds no checksum of the snapshot")
+		return fmt.Errorf("%w: update.json holds no checksum of it", errSnapshotDamaged)
 	}
 	fi, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -264,7 +282,7 @@ func checkSnapshotSum(path, want string) error {
 		return err
 	}
 	if !fi.Mode().IsRegular() {
-		return errors.New("the snapshot from before the update is not a regular file")
+		return fmt.Errorf("%w: it is not a regular file", errSnapshotDamaged)
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -276,14 +294,15 @@ func checkSnapshotSum(path, want string) error {
 		return err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != want {
-		return errors.New("the snapshot from before the update is damaged: its checksum differs from the one in update.json")
+		return fmt.Errorf("%w: its checksum differs from the one in update.json", errSnapshotDamaged)
 	}
 	return nil
 }
 
 // restoreDatabaseSnapshot starts the db of module id and makes
 // <name>_preupdate its database again: <name> becomes <name>_failed,
-// then <name>_preupdate becomes <name>. Before each step it looks which
+// then <name>_preupdate becomes <name> and goes back to the role of the
+// module (takeDatabaseSnapshot gave it to postgres). Before each step it looks which
 // databases exist, so update --rollback continues a run cut off anywhere.
 // <name>_failed stays until the module runs (dropSnapshot): until then
 // <name>_preupdate missing is no sign of a lost snapshot.
@@ -304,8 +323,8 @@ func restoreDatabaseSnapshot(ctx context.Context, env Env, dir, id string) error
 	}
 	switch {
 	case !have[pre] && have[name] && have[failed]:
-		// An earlier run swapped them already.
-		return nil
+		// An earlier run swapped them already, maybe cut off before the owner.
+		return psql(ctx, env, id, ownModuleDatabaseSQL(name))
 	case !have[pre]:
 		return errSnapshotMissing
 	}
@@ -326,7 +345,7 @@ func restoreDatabaseSnapshot(ctx context.Context, env Env, dir, id string) error
 	if have[name] || !have[pre] {
 		return fmt.Errorf("the databases %s and %s are not as the rollback expects them", name, pre)
 	}
-	return psql(ctx, env, id, terminateSQL(pre), renameDatabaseSQL(pre, name))
+	return psql(ctx, env, id, terminateSQL(pre), renameDatabaseSQL(pre, name), ownModuleDatabaseSQL(name))
 }
 
 // dropSnapshot deletes the snapshot of module id with database kind: the
