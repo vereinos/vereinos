@@ -6,6 +6,8 @@
 set -e
 
 RECIPIENTS=/etc/vereinos/backup-recipients.txt
+# The fixed path of policy-rc.d (invoke-rc.d, deb-systemd-invoke), not PATH.
+POLICY=/usr/sbin/policy-rc.d
 
 warn() {
 	echo "vereinos: warning: $*" >&2
@@ -14,9 +16,9 @@ warn() {
 # allowed reports whether policy-rc.d lets unit $1 start; 101 means no,
 # as deb-systemd-invoke reads it.
 allowed() {
-	if [ -x /usr/sbin/policy-rc.d ]; then
+	if [ -x "$POLICY" ]; then
 		rc=0
-		/usr/sbin/policy-rc.d "$1" start >/dev/null 2>&1 || rc=$?
+		"$POLICY" "$1" start >/dev/null 2>&1 || rc=$?
 		if [ "$rc" -eq 101 ]; then
 			warn "policy-rc.d does not allow starting $1; that backup is skipped"
 			return 1
