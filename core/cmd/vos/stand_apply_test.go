@@ -136,8 +136,8 @@ func TestStandApply(t *testing.T) {
 				configStep("member_retention_years", "3", "2"), step("module_update", "imkerei", "2026.10.0", "2026.11.0"), step("verify", "", "", "")),
 				"retention_shorter", "config.member_retention_years")),
 		}, 3, []string{"2. config_set: member_retention_years 3 -> 2, by hand; the core reads the file only at start\n" +
-			"   sudo -u vereinos vos-core backup create\n" +
-			"   sudo vos-core config set member_retention_years 2\n   sudo systemctl restart vos-core\n" +
+			"   sudo -u vereinos vos-core backup create &&\n" +
+			"   sudo vos-core config set member_retention_years 2 &&\n   sudo systemctl restart vos-core\n" +
 			"   warning: after the restart the core at once erases members whose shorter period has ended\n   warning: back up the core first with sudo -u vereinos vos-core backup create\n3. module_update:",
 			"refused: the plan changes settings of the configuration file", "then run vos stand apply again.\n"},
 			[]string{"note: config.member_retention_years"}, ""},
@@ -145,13 +145,13 @@ func TestStandApply(t *testing.T) {
 			"POST " + transportPlanPath: reply(http.StatusOK, withNote(planAnswer("config_by_hand", step("backup", "", "", ""),
 				configStep("member_retention_years", "3", "0"), step("verify", "", "", "")),
 				"retention_shorter", "config.member_retention_years")),
-		}, 3, []string{"   sudo -u vereinos vos-core backup create\n   sudo vos-core config set member_retention_years 0\n",
+		}, 3, []string{"   sudo -u vereinos vos-core backup create &&\n   sudo vos-core config set member_retention_years 0 &&\n",
 			"   warning: after the restart the core at once erases all members who have left\n   warning: back up the core first with sudo -u vereinos vos-core backup create\n"},
 			[]string{"shorter period"}, ""},
 		{"longer retention needs no core backup", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("config_by_hand", step("backup", "", "", ""),
 				configStep("member_retention_years", "2", "4"), step("verify", "", "", ""))),
-		}, 3, []string{"2. config_set: member_retention_years 2 -> 4, by hand; the core reads the file only at start\n   sudo vos-core config set member_retention_years 4\n"},
+		}, 3, []string{"2. config_set: member_retention_years 2 -> 4, by hand; the core reads the file only at start\n   sudo vos-core config set member_retention_years 4 &&\n"},
 			[]string{"backup create", "warning"}, ""},
 		{"configuration refused at release", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  reply(http.StatusOK, updatePlan),

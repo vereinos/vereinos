@@ -339,10 +339,16 @@ func configLine(s stand.Step) string {
 // took: only a key of stand.TransportableConfig and a parsed number. A
 // shorter retention erases for good at the restart, so the core backup
 // comes first: the backup step of the plan does not run for config_set.
+// The lines form one chain with && that stops at the first error, also
+// when pasted as a block: no restart after a failed backup, and sudo
+// cannot read the next line as its password.
 func configCommands(s stand.Step, shorter bool) []string {
 	cmds := []string{cmdConfigSet + s.Key + " " + s.To, cmdRestartCore}
 	if shorter && retentionStep(s) {
 		cmds = append([]string{cmdCoreBackup}, cmds...)
+	}
+	for i := range cmds[:len(cmds)-1] {
+		cmds[i] += " &&"
 	}
 	return cmds
 }

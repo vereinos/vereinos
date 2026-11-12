@@ -80,12 +80,12 @@ describe('toPlan', () => {
       ['member_retention_years', '3', '0'],
     ]);
     const [quota, retention] = configStepsOf(p) as [PlanStep, PlanStep];
-    expect(configCommands(retention, false)).toBe('sudo vos-core config set member_retention_years 0\nsudo systemctl restart vos-core');
+    expect(configCommands(retention, false)).toBe('sudo vos-core config set member_retention_years 0 &&\nsudo systemctl restart vos-core');
     // A shorter retention erases at the restart: the core backup comes first.
     expect(configCommands(retention, true)).toBe(
-      'sudo -u vereinos vos-core backup create\nsudo vos-core config set member_retention_years 0\nsudo systemctl restart vos-core',
+      'sudo -u vereinos vos-core backup create &&\nsudo vos-core config set member_retention_years 0 &&\nsudo systemctl restart vos-core',
     );
-    expect(configCommands(quota, true)).toBe('sudo vos-core config set inbox_quota_mb 4096\nsudo systemctl restart vos-core');
+    expect(configCommands(quota, true)).toBe('sudo vos-core config set inbox_quota_mb 4096 &&\nsudo systemctl restart vos-core');
     expect(p.blockers[0]!.key).toBe('member_retention_years');
     // A core without configuration steps sends no key.
     const { key: _, ...old } = update('imkerei');

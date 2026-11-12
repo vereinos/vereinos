@@ -288,10 +288,10 @@ describe('step 2: the plan', () => {
     expect(document.getElementById(list.getAttribute('aria-labelledby')!)?.textContent).toBe(T.config.title);
     const [quota, retention] = [...list.querySelectorAll(':scope > li')];
     expect(quota!.textContent).toContain(`${T.config.keys.inbox_quota_mb} (inbox_quota_mb): 2048 → 4096`);
-    expect(quota!.querySelector('pre')?.textContent).toBe('sudo vos-core config set inbox_quota_mb 4096\nsudo systemctl restart vos-core');
+    expect(quota!.querySelector('pre')?.textContent).toBe('sudo vos-core config set inbox_quota_mb 4096 &&\nsudo systemctl restart vos-core');
     expect(quota!.querySelector('[data-transport-shorter]')).toBeNull();
     expect(retention!.querySelector('pre')?.textContent).toBe(
-      'sudo -u vereinos vos-core backup create\nsudo vos-core config set member_retention_years 2\nsudo systemctl restart vos-core',
+      'sudo -u vereinos vos-core backup create &&\nsudo vos-core config set member_retention_years 2 &&\nsudo systemctl restart vos-core',
     );
     const warning = retention!.querySelector('[data-transport-shorter]')!;
     expect(warning.textContent).toBe(T.config.shorter.replace('{{command}}', 'sudo -u vereinos vos-core backup create'));
@@ -306,7 +306,7 @@ describe('step 2: the plan', () => {
     await flush();
     // The copied text starts with the core backup, as the plan's backup step does not run.
     expect(writeText).toHaveBeenCalledWith(
-      'sudo -u vereinos vos-core backup create\nsudo vos-core config set member_retention_years 2\nsudo systemctl restart vos-core',
+      'sudo -u vereinos vos-core backup create &&\nsudo vos-core config set member_retention_years 2 &&\nsudo systemctl restart vos-core',
     );
     expect(app.container.querySelector('[data-transport-config] + [role="status"]')?.textContent).toBe(
       T.config.copied.replace('{{key}}', 'member_retention_years'),
@@ -346,7 +346,7 @@ describe('step 2: the plan', () => {
       T.config.shorterZero.replace('{{command}}', 'sudo -u vereinos vos-core backup create'),
     );
     expect(retention.querySelector('pre')?.textContent).toBe(
-      'sudo -u vereinos vos-core backup create\nsudo vos-core config set member_retention_years 0\nsudo systemctl restart vos-core',
+      'sudo -u vereinos vos-core backup create &&\nsudo vos-core config set member_retention_years 0 &&\nsudo systemctl restart vos-core',
     );
   });
 

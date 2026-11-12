@@ -212,12 +212,14 @@ export function shortensRetention(s: PlanStep, shorter: boolean): boolean {
  * The commands of a config_set step: set the value, then restart the core.
  * A shorter retention erases for good at the restart, and the backup step
  * of the plan never runs for config_set (config_by_hand): the core backup
- * comes first.
+ * comes first. One chain with && that stops at the first error, also when
+ * pasted as a block: no restart after a failed backup, and sudo cannot read
+ * the next line as its password.
  */
 export function configCommands(s: PlanStep, shorter: boolean): string {
   const cmds = [`sudo vos-core config set ${s.key} ${s.to}`, RESTART_COMMAND];
   if (shortensRetention(s, shorter)) cmds.unshift(CORE_BACKUP_COMMAND);
-  return cmds.join('\n');
+  return cmds.join(' &&\n');
 }
 
 /** The role steps of a plan: new roles first, then changed ones. */

@@ -2577,8 +2577,8 @@
         "inbox_quota_mb": "Storage of the inbox in MB"
       },
       "change": "{{from}} → {{to}}",
-      "shorter": "At the restart the shorter period erases at once and for good all members whose period has then ended. So the first command backs up the core ({{command}}); run the others only when it ends without an error.",
-        "shorterZero": "With 0 years the core erases at once and for good all members who have left at the restart. So the first command backs up the core ({{command}}); run the others only when it ends without an error.",
+      "shorter": "At the restart the shorter period erases at once and for good all members whose period has then ended. So the first command backs up the core ({{command}}); if it fails, the others do not run.",
+      "shorterZero": "With 0 years the core erases at once and for good all members who have left at the restart. So the first command backs up the core ({{command}}); if it fails, the others do not run.",
       "copy": "Copy commands",
       "copyLabel": "Copy commands ({{key}})",
       "copied": "Commands for {{key}} copied.",

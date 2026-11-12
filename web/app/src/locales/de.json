@@ -2577,8 +2577,8 @@
         "inbox_quota_mb": "Speicherplatz des Postfachs in MB"
       },
       "change": "{{from}} → {{to}}",
-      "shorter": "Die kürzere Frist löscht beim Neustart sofort und endgültig alle Mitglieder, deren Frist dann abgelaufen ist. Darum sichert der erste Befehl den Kern ({{command}}); erst wenn er ohne Fehler endet, die übrigen ausführen.",
-        "shorterZero": "Mit 0 Jahren löscht der Kern beim Neustart sofort und endgültig alle ausgetretenen Mitglieder. Darum sichert der erste Befehl den Kern ({{command}}); erst wenn er ohne Fehler endet, die übrigen ausführen.",
+      "shorter": "Die kürzere Frist löscht beim Neustart sofort und endgültig alle Mitglieder, deren Frist dann abgelaufen ist. Darum sichert der erste Befehl den Kern ({{command}}); endet er mit Fehler, laufen die übrigen nicht.",
+      "shorterZero": "Mit 0 Jahren löscht der Kern beim Neustart sofort und endgültig alle ausgetretenen Mitglieder. Darum sichert der erste Befehl den Kern ({{command}}); endet er mit Fehler, laufen die übrigen nicht.",
       "copy": "Befehle kopieren",
       "copyLabel": "Befehle kopieren ({{key}})",
       "copied": "Befehle für {{key}} kopiert.",
