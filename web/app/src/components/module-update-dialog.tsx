@@ -8,12 +8,14 @@ import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { useManageErrorText } from './module-dialogs';
+import { wrapButtonClass } from './wrap-button';
 
 /**
  * "Update to …": what the catalog version changes compared to the
  * installed one, in everyday words, and the fresh confirmation. An update
  * no update can do (another database, a surface that comes or goes) is
- * explained instead, without a button to start it. onUpdate starts the job
+ * explained instead, without a button to start it; "Not now" still puts
+ * that version aside. onUpdate starts the job
  * (with the confirmation of the session) and throws on failure; the dialog
  * then shows the error below its buttons. A cancelled confirmation keeps
  * the dialog open without an error.
@@ -118,36 +120,40 @@ export function ModuleUpdateDialog({
       )}
       <HelpLink href={helpHref('module', 'aktualisieren')}>{t('modules.update.help')}</HelpLink>
       <div className="flex flex-wrap justify-end gap-2">
+        {offered && unsupported.length === 0 && (
+          <Button variant="ghost" className={wrapButtonClass} onClick={onLater} data-later="">
+            {t('modules.update.later')}
+          </Button>
+        )}
+        {offered && (
+          <Button
+            variant="ghost"
+            className={wrapButtonClass}
+            onClick={() => {
+              setNotNow(true);
+              onNotNow();
+            }}
+            data-not-now=""
+          >
+            {t('modules.update.notNow')}
+          </Button>
+        )}
         {offered && unsupported.length === 0 ? (
-          <>
-            <Button variant="ghost" onClick={onLater} data-later="">
-              {t('modules.update.later')}
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setNotNow(true);
-                onNotNow();
-              }}
-              data-not-now=""
-            >
-              {t('modules.update.notNow')}
-            </Button>
-            <Button
-              aria-disabled={busy || undefined}
-              aria-describedby={error ? errorId : undefined}
-              onClick={() => void submit()}
-              data-update-submit=""
-            >
-              {busy ? (
-                <Checking />
-              ) : (
-                t(offered.consent.length > 0 ? 'modules.update.submitConsent' : 'modules.update.submit')
-              )}
-            </Button>
-          </>
+          <Button
+            className={wrapButtonClass}
+            aria-disabled={busy || undefined}
+            aria-describedby={error ? errorId : undefined}
+            onClick={() => void submit()}
+            data-update-submit=""
+          >
+            {busy ? (
+              <Checking />
+            ) : (
+              t(offered.consent.length > 0 ? 'modules.update.submitConsent' : 'modules.update.submit')
+            )}
+          </Button>
         ) : (
-          <Button variant="ghost" onClick={onLater} data-close="">
+          <Button variant="ghost" className={wrapButtonClass} onClick={onLater} data-close="">
             {t('modules.update.close')}
           </Button>
         )}

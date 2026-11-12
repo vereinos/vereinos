@@ -129,6 +129,31 @@ const imkereiCard = (page: Page) => page.getByRole('article', { name: 'Imkerei' 
 const updateButton = (page: Page) => imkereiCard(page).getByRole('button', { name: t('modules.update.action', { version: '2026.11.0' }) });
 const dialogOf = (page: Page, name: string) => page.getByRole('dialog', { name: t('modules.update.title', { name }) });
 
+/**
+ * At 360 px a much longer label (a long translation) wraps inside its
+ * button: every button of the dialog stays within the dialog and nothing
+ * runs out of it. The labels are put back afterwards.
+ */
+async function buttonsWrapAt360(page: Page, dialog: ReturnType<typeof dialogOf>, count: number) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 640 });
+  const buttons = dialog.locator('button[data-later], button[data-not-now], button[data-update-submit], button[data-close]');
+  await expect(buttons).toHaveCount(count);
+  const box = (await dialog.boundingBox())!;
+  const fits = await buttons.evaluateAll((list, box) => {
+    return list.map((b) => {
+      const label = b.textContent;
+      b.textContent = 'Sehr lange Übersetzung eines Knopfes, die nicht in eine Zeile passt';
+      const r = b.getBoundingClientRect();
+      const ok = r.left >= box.x && r.right <= box.x + box.width && b.scrollWidth <= b.clientWidth;
+      b.textContent = label;
+      return ok;
+    });
+  }, box);
+  expect(fits).toEqual(Array(count).fill(true));
+  if (size) await page.setViewportSize(size);
+}
+
 test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
   let busy = true;
   vos.expectAnswer('/api/v1/modules/imkerei/update', 409);
@@ -208,6 +233,7 @@ test('Später, Jetzt nicht und nicht mögliches Update', async ({ page, vos }) =
   await vos.check('Update im Menü');
   await item.click();
   await expect(dialog).toBeVisible();
+  await buttonsWrapAt360(page, dialog, 3);
   await dialog.getByRole('button', { name: t('modules.update.later') }).click();
   await expect(dialog).toBeHidden();
 
@@ -219,9 +245,20 @@ test('Später, Jetzt nicht und nicht mögliches Update', async ({ page, vos }) =
   await expect(kasseDialog.getByText(t('modules.update.unsupported.database'))).toBeVisible();
   await expect(kasseDialog.getByRole('button', { name: t('modules.update.submit') })).toHaveCount(0);
   await expect(kasseDialog.getByRole('button', { name: t('modules.update.submitConsent') })).toHaveCount(0);
+  await expect(kasseDialog.getByRole('button', { name: t('modules.update.notNow') })).toBeVisible();
   await vos.check('Update nicht möglich');
+  await buttonsWrapAt360(page, kasseDialog, 2);
   await kasseDialog.getByRole('button', { name: t('modules.update.close') }).click();
   await expect(kasseDialog).toBeHidden();
+  const kasseUpdate = kasseCard.getByRole('button', { name: t('modules.update.action', { version: '2026.11.0' }) });
+  await expect(kasseUpdate).toBeVisible();
+
+  // "Not now" puts that version aside as well: the hint leaves the card.
+  await kasseUpdate.click();
+  await kasseDialog.getByRole('button', { name: t('modules.update.notNow') }).click();
+  await expect(kasseDialog).toBeHidden();
+  await expect(kasseUpdate).toHaveCount(0);
+  await expect(kasseCard.getByRole('button', { name: t('modules.menu', { name: 'Vereinskasse' }) })).toBeFocused();
 });
 
 for (const code of ['consent_required', 'not_newer'] as const) {

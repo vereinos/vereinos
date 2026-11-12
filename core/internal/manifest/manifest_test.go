@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,6 +44,7 @@ func TestParseRejects(t *testing.T) {
 		{"bad version", `"2026.10.0"`, `"1.0"`, "calendar version"},
 		{"missing english name", `"en": "Beekeeping"`, `"fr": "Apiculture"`, "English name"},
 		{"unknown permission", `"core.members.read"`, `"core.docker"`, "unknown core permission"},
+		{"duplicate permission", `"core.members.read"`, `"core.members.read", "core.members.read"`, "permissions: \"core.members.read\" is listed twice"},
 		{"foreign right", `"imkerei.voelker.lesen"`, `"core.members.write"`, "must be lowercase and start with \"imkerei.\""},
 		{"bad database", `"postgres"`, `"mysql"`, "database \"mysql\""},
 		{"too much memory", `"memory_mb": 256`, `"memory_mb": 8192`, "memory_mb 8192"},
@@ -56,6 +59,36 @@ func TestParseRejects(t *testing.T) {
 			_, err := Parse([]byte(strings.Replace(valid, tc.from, tc.to, 1)))
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("want error containing %q, got %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
+// The editor schema refuses a permission listed twice, like the core.
+func TestSchemaRefusesDuplicatePermission(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "sdk", "module.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, perms string
+		ok          bool
+	}{
+		{"once", `"core.members.read"`, true},
+		{"twice", `"core.members.read", "core.members.read"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var doc any
+			if err := json.Unmarshal([]byte(strings.Replace(valid, `"core.members.read"`, tc.perms, 1)), &doc); err != nil {
+				t.Fatal(err)
+			}
+			problems := validateSchema(schema, doc, "")
+			if ok := len(problems) == 0; ok != tc.ok {
+				t.Fatalf("schema ok = %v, want %v: %v", ok, tc.ok, problems)
 			}
 		})
 	}

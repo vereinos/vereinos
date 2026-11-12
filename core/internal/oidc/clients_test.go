@@ -156,6 +156,11 @@ func TestSetClientRejects(t *testing.T) {
 	if _, err := SetClient(ctx, e.st, e.log, cliActor, bad, []string{imkereiRedirect}, e.now); err == nil {
 		t.Fatal("SetClient accepted a manifest with a foreign right")
 	}
+	twice := testManifest("neu")
+	twice.Permissions = []string{manifest.MembersRead, manifest.MembersRead}
+	if _, err := SetClient(ctx, e.st, e.log, cliActor, twice, []string{imkereiRedirect}, e.now); err == nil {
+		t.Fatal("SetClient accepted a manifest with a permission listed twice")
+	}
 	if n := e.count("oidc_clients"); n != 2 {
 		t.Fatalf("%d clients, want the two of the fixture", n)
 	}
@@ -265,7 +270,7 @@ func TestClientSetPermissions(t *testing.T) {
 	}{
 		{"none", nil, nil},
 		{"members", []string{manifest.MembersRead}, []string{manifest.MembersRead}},
-		{"sorted without repeats", []string{manifest.TilesWrite, manifest.MembersRead, manifest.TilesWrite}, []string{manifest.MembersRead, manifest.TilesWrite}},
+		{"sorted", []string{manifest.TilesWrite, manifest.MembersRead}, []string{manifest.MembersRead, manifest.TilesWrite}},
 		{"all", all, all},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

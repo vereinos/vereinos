@@ -239,12 +239,48 @@ describe('the update dialog', () => {
     expect(dialog.textContent).toContain('andere Datenbank');
     expect(dialog.querySelector('[data-update-submit]')).toBeNull();
     expect(button(dialog, 'Später')).toBeUndefined();
-    expect(button(dialog, 'Jetzt nicht')).toBeUndefined();
+    expect(button(dialog, 'Jetzt nicht')).not.toBeUndefined();
     expect(dialog.querySelector('a[href="/hilfe/module#aktualisieren"]')).not.toBeNull();
     await click(button(dialog, 'Schließen')!);
     await flush();
     expect(openDialog()).toBeUndefined();
+    expect(card().querySelector('[data-update-offer]')).not.toBeNull();
     expect(calls(mock)).not.toContain(UPDATE);
+  });
+
+  it('"Not now" also puts aside an update that is not possible', async () => {
+    const mock = setup(
+      routes({
+        [CATALOG]: [() => jsonResponse({ modules: [plain({ consent: ['database'], unsupported: ['database'] })] })],
+      }),
+    );
+    await open();
+    const dialog = await openUpdate();
+    await click(button(dialog, 'Jetzt nicht')!);
+    await flush();
+    expect(openDialog()).toBeUndefined();
+    expect(card().querySelector('[data-update-offer]')).toBeNull();
+    expect(window.localStorage.getItem('vos.moduleUpdate.dismissed.imkerei')).toBe('2026.11.0');
+    expect(document.activeElement).toBe(card().querySelector('[data-menu]'));
+    expect(calls(mock)).not.toContain(UPDATE);
+  });
+
+  it('lets every button of the dialog wrap its label on a narrow screen', async () => {
+    setup(routes());
+    await open();
+    let dialog = await openUpdate();
+    for (const b of dialog.querySelectorAll('button[data-later], button[data-not-now], button[data-update-submit]')) {
+      expect(b.className).toContain('whitespace-normal');
+    }
+    await click(button(dialog, 'Später')!);
+    await flush();
+    unmountAll();
+    setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [plain({ consent: ['database'], unsupported: ['database'] })] })] }));
+    await open();
+    dialog = await openUpdate();
+    const buttons = dialog.querySelectorAll('button[data-not-now], button[data-close]');
+    expect(buttons).toHaveLength(2);
+    for (const b of buttons) expect(b.className).toContain('whitespace-normal');
   });
 
   it('"Later" keeps the hint, "Not now" hides it for this version and the menu starts the dialog again', async () => {
@@ -321,7 +357,7 @@ describe('the update dialog', () => {
         ],
         [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [job({ state: 'succeeded', finished_at: '2026-11-12T09:01:00Z' })] })],
         [CATALOG]: [
-          () => jsonResponse({ modules: [offer({ consent: ['permissions', 'egress', 'database'], unsupported: [] })] }),
+          () => jsonResponse({ modules: [offer({ consent: ['permissions', 'egress'] })] }),
           () => jsonResponse({ modules: [plain({ version: '2026.11.0', installed_version: '2026.11.0', update_available: false })] }),
         ],
         [UPDATE]: [

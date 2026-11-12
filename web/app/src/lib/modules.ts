@@ -411,8 +411,8 @@ export async function installModule(id: string, version: string, manifestSha256:
 
 /**
  * Starts updating module id to the catalog version the page showed.
- * consent is exactly what the page showed as changing, without
- * "database" (no update changes it). 409 busy, catalog_differs, not_newer,
+ * consent is exactly what the page showed as changing; the supervisor
+ * compares it with its own list. 409 busy, catalog_differs, not_newer,
  * not_installed or update_unsupported; the supervisor ends the job with
  * consent_required if the consent no longer matches.
  */
@@ -426,7 +426,7 @@ export async function updateModule(
     await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/update`, {
       version,
       manifest_sha256: manifestSha256,
-      consent: consent.filter((c) => c !== 'database'),
+      consent,
     }),
   );
 }

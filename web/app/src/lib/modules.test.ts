@@ -68,13 +68,6 @@ describe('module actions', () => {
       '/api/v1/modules/imkerei/update',
       { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), consent: [] },
     ],
-    [
-      'update leaves out the database',
-      () => updateModule('imkerei', '2026.11.0', 'f'.repeat(64), ['database', 'egress']),
-      'POST',
-      '/api/v1/modules/imkerei/update',
-      { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), consent: ['egress'] },
-    ],
   ] as const)('%s sends method, path and body exactly', async (_, call, method, path, body) => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB }, 202));
     vi.stubGlobal('fetch', fetchMock);

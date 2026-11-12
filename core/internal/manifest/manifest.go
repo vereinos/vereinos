@@ -308,7 +308,12 @@ func (m *Manifest) Validate() error {
 			fail("ingress.path %q: must start with a single / (not // or /\\) and contain no control characters", m.Ingress.Path)
 		}
 	}
+	granted := make(map[string]bool, len(m.Permissions))
 	for _, p := range m.Permissions {
+		if granted[p] {
+			fail("permissions: %q is listed twice", p)
+		}
+		granted[p] = true
 		if !CorePermissions[p] {
 			fail("permissions: unknown core permission %q", p)
 		}

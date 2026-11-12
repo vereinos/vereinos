@@ -770,7 +770,8 @@ type Action = 'start' | 'stop' | 'backup';
 /**
  * Start or stop by the state of the module, back up, and the update the
  * catalog offers. While a job runs every button is locked; amid an update
- * start, back up and update are, but the module can still be stopped. Locked buttons stay focusable and say why.
+ * start, back up and update are, but the module can still be stopped.
+ * Locked buttons stay focusable and say why.
  * Between a click and the answer the clicked button shows that it checks
  * and every button waits, without being dimmed.
  */
