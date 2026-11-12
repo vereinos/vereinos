@@ -276,12 +276,12 @@ function escapeHidden(s: string, hidden = HIDDEN): string {
   );
 }
 
-const CONTROL = /[\p{Cc}\p{Cf}]/gu;
+const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /**
- * A role name from a stand file as the page shows it: every control and
- * format character as \uXXXX, as `vos stand plan` prints it, so a
- * name cannot turn around or hide the text around it.
+ * A role name from a stand file as the page shows it: every control,
+ * format, line and paragraph separator as \uXXXX, as `vos stand plan`
+ * prints it, so a name cannot turn around or hide the text around it.
  */
 export function roleName(name: string): string {
   return escapeHidden(name, CONTROL);

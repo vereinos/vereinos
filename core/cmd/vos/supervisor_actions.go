@@ -272,7 +272,7 @@ func refusedMessage(code string) string {
 	case "roles_applied_only":
 		return "confirmed; the role steps were applied, but the supervisor is busy or does not answer, so no module was updated; run vos stand apply again later"
 	case "invalid_stand":
-		return "confirmed, but the core does not accept a role of the stand file; nothing was done"
+		return "confirmed, but the core does not accept a role of the stand file, so nothing was done; check the role names and rights in the stand file and try again"
 	}
 	return fmt.Sprintf("confirmed, but the core could not start the job (%s); nothing was done", printable(code))
 }

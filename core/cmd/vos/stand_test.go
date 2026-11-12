@@ -299,7 +299,7 @@ func TestStandPlanExitCodes(t *testing.T) {
 			[]string{"nothing to transport\n", "note: config.log_level: differs; configuration is not transported yet\n"},
 			[]string{"debug", "role"}, ""},
 		{"role name with control characters", []string{roleName, test}, 1,
-			[]string{`1. role_update: kasse: name "Kasse" -> "Kasse\u202e\u001b[2J\n; rm -rf /"` + "\n   no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps\n",
+			[]string{`1. role_update: kasse: name "Kasse" -> "Kasse\u202e\u001b[2J\n; rm -rf /"` + "\n   no command by hand: vos stand apply TARGET.json, confirmed in the browser\n",
 				"2. verify:"},
 			[]string{"‮", "\x1b", "\n; rm", "backup", "sudo -u vereinos vos-core"}, ""},
 		{"module update without core", []string{moduleUpdate, test}, 1,

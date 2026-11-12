@@ -89,7 +89,16 @@ func TestStandApply(t *testing.T) {
 			"POST " + transportPlanPath:  sequence(updatePlan, emptyPlan),
 			"POST " + transportApplyPath: reply(http.StatusAccepted, map[string]any{"job": transportJobs("running", "", [2]string{"pending", ""}, [2]string{"pending", ""})["jobs"].([]any)[0]}),
 			"GET " + modulesJobsPath:     sequence(transportJobs("succeeded", "", [2]string{"succeeded", ""}, [2]string{"succeeded", ""})),
-		}, 0, []string{"Transport done.\n", "verified: production"}, []string{"Please confirm"}, ""},
+		}, 0, []string{"Transport done.\n", "verified: production"}, []string{"Please confirm", "role steps"},
+			"Released; the supervisor backs up every module, then updates them one after the other"},
+		{"modules and roles", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: sequence(planAnswer("", step("backup", "", "", ""), step("module_update", "imkerei", "2026.10.0", "2026.11.0"),
+				roleStep("role_create", "jugend", "Jugendwart", []string{"core.members.read"}, []string{}, -1), step("verify", "", "", "")), emptyPlan),
+			"POST " + transportApplyPath: reply(http.StatusAccepted, map[string]any{"roles_applied": true,
+				"job": transportJobs("running", "", [2]string{"pending", ""})["jobs"].([]any)[0]}),
+			"GET " + modulesJobsPath: sequence(transportJobs("succeeded", "", [2]string{"succeeded", ""})),
+		}, 0, []string{"Transport done.\n", "verified: production"}, nil,
+			"Released; the role steps are applied, the supervisor backs up every module, then updates them one after the other"},
 		{"nothing to do", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath: reply(http.StatusOK, emptyPlan),
 		}, 0, []string{"nothing to transport\n"}, []string{"1. "}, ""},

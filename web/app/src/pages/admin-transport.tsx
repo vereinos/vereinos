@@ -404,7 +404,7 @@ export function AdminTransportPage() {
           </p>
           {/* A new heading per step takes the focus, so screen readers announce the step. */}
           <PageHeading key={key}>{t(`transport.${key}.title`)}</PageHeading>
-          <p className="text-body-large text-on-surface-variant">{t(`transport.${key}.intro`)}</p>
+          <p className="text-body-large text-on-surface-variant">{t(introKey(key, rolesApplied, job !== null))}</p>
         </header>
 
         {step === 0 && (
@@ -643,6 +643,12 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
       )}
     </>
   );
+}
+
+/** The intro of a step; the progress names the role step when there was one. */
+function introKey(key: (typeof STEP_KEYS)[number], rolesApplied: boolean, hasJob: boolean): string {
+  if (key !== 'progress' || !rolesApplied) return `transport.${key}.intro`;
+  return hasJob ? 'transport.progress.introRoles' : 'transport.progress.introRolesOnly';
 }
 
 /**

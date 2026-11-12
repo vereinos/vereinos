@@ -130,9 +130,9 @@ test.json -> prod.json
 4. module_install: chat 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor install --catalog-id chat
 5. role_create: jugend: name "Jugendwart"; rights +core.members.read
-   no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
 6. role_update: kasse: name "Kasse" -> "Kassenwart"; rights -kasse.bookings.write +kasse.bookings.read
-   no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
 7. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
    vos stand show --out NEW.json
    vos stand plan TARGET.json NEW.json

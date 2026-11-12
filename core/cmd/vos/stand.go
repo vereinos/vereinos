@@ -160,7 +160,7 @@ const (
 	cmdSupervisor    = "sudo -u vereinos-supervisor vos-supervisor "
 	cmdStandShow     = "vos stand show --out NEW.json"
 	cmdStandPlan     = "vos stand plan TARGET.json NEW.json"
-	cmdRoles         = "no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps"
+	cmdRoles         = "no command by hand: vos stand apply TARGET.json, confirmed in the browser"
 )
 
 // validStep reports whether every id, version and right of s looks like

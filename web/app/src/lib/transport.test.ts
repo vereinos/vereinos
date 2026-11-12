@@ -243,6 +243,7 @@ describe('roleName', () => {
     ['A\u202eB', 'A\\u202eB'],
     ['A\nB', 'A\\u000aB'],
     ['A\u200bB', 'A\\u200bB'],
+    ['A\u2028B\u2029C', 'A\\u2028B\\u2029C'],
   ])('%j', (name, want) => {
     expect(roleName(name)).toBe(want);
   });

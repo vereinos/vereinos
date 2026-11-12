@@ -2621,6 +2621,8 @@
     "progress": {
       "title": "Progress",
       "intro": "First the supervisor backs up all modules, then it applies the updates one after the other.",
+      "introRoles": "First VereinOS adjusts the roles, then the supervisor backs up all modules and applies the updates one after the other.",
+      "introRolesOnly": "VereinOS adjusts the roles. No module changes.",
       "running": "The transport is running …",
       "rolesApplied": "Roles adjusted.",
       "listTitle": "Steps",

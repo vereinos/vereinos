@@ -92,6 +92,7 @@ function button(root: ParentNode, text: string): HTMLElement {
 }
 const hasButton = (root: ParentNode, text: string) => [...root.querySelectorAll('button, a')].some((e) => e.textContent?.trim() === text);
 const heading = (app: Rendered) => app.container.querySelector('h1')?.textContent;
+const intro = (app: Rendered) => app.container.querySelector('header h1 + p')?.textContent;
 const counter = (app: Rendered) => app.container.querySelector('header [aria-live="polite"]')?.textContent;
 const message = (app: Rendered) => app.container.querySelector('[data-transport-message]')?.textContent;
 const fileError = (app: Rendered) => app.container.querySelector('[data-transport-file-error]')?.textContent ?? '';
@@ -404,6 +405,7 @@ describe('step 4: the progress', () => {
       ),
     );
     expect(heading(app)).toBe(T.progress.title);
+    expect(intro(app)).toBe(T.progress.intro);
     expect(app.container.querySelector('[data-transport-result]')?.textContent).toBe(T.progress.running);
     expect(state(app, 'imkerei')).toBe('pending');
     expect(app.text()).toContain(T.progress.keepsRunning);
@@ -663,9 +665,26 @@ describe('role steps', () => {
     await flush();
     await flush();
     expect(heading(app)).toBe(T.progress.title);
+    expect(intro(app)).toBe(T.progress.introRolesOnly);
     expect(app.container.querySelector('[data-roles-applied]')?.textContent).toBe(T.progress.rolesApplied);
     expect(app.container.querySelector('[data-transport-verified]')?.textContent).toBe(T.progress.verified);
     expect(calls(mock).filter((c) => c === JOBS)).toHaveLength(1);
+  });
+
+  it('names the role step in the intro of the progress for a mixed plan', async () => {
+    const mixed = rolesPlan({ steps: [step('backup'), update('imkerei'), roleCreate, step('verify')] });
+    stub({
+      [PLAN]: answer(mixed),
+      [APPLY]: answer({ job: job('running', [jobStep('imkerei', 'pending')]), roles_applied: true }, 202),
+      [JOBS]: sequence(answer({ jobs: [] }), answer({ jobs: [job('running', [jobStep('imkerei', 'running')])] })),
+    });
+    const app = await toPlan();
+    await click(button(app.container, T.next));
+    await click(button(app.container, T.release.start));
+    await flush();
+    expect(heading(app)).toBe(T.progress.title);
+    expect(intro(app)).toBe(T.progress.introRoles);
+    expect(app.container.querySelector('[data-roles-applied]')?.textContent).toBe(T.progress.rolesApplied);
   });
 
   it('shows the new plan when the roles were applied but the job did not start', async () => {

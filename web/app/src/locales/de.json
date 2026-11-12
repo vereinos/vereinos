@@ -2621,6 +2621,8 @@
     "progress": {
       "title": "Fortschritt",
       "intro": "Zuerst sichert der Supervisor alle Module, dann spielt er die Updates nacheinander ein.",
+      "introRoles": "Zuerst passt VereinOS die Rollen an, dann sichert der Supervisor alle Module und spielt die Updates nacheinander ein.",
+      "introRolesOnly": "VereinOS passt die Rollen an. Module ändern sich nicht.",
       "running": "Der Transport läuft …",
       "rolesApplied": "Rollen angepasst.",
       "listTitle": "Schritte",

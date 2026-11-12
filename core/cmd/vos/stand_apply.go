@@ -83,6 +83,25 @@ func (p corePlan) updates() int {
 	return n
 }
 
+// roles counts the role steps of p.
+func (p corePlan) roles() int {
+	n := 0
+	for _, s := range p.Steps {
+		if s.Kind == stand.StepRoleCreate || s.Kind == stand.StepRoleUpdate {
+			n++
+		}
+	}
+	return n
+}
+
+// releasedLine tells what happens after the release of a plan with a job.
+func releasedLine(roles bool) string {
+	if roles {
+		return "Released; the role steps are applied, the supervisor backs up every module, then updates them one after the other …"
+	}
+	return "Released; the supervisor backs up every module, then updates them one after the other …"
+}
+
 // applyStepLine describes step s of the core's plan in one line.
 func applyStepLine(s planStep) string {
 	kind, module, from, to := s.Kind, s.Module, s.From, s.To
@@ -219,7 +238,7 @@ func (c *cli) standApply(args []string) error {
 	}
 	switch {
 	case jobID != "":
-		fmt.Fprintln(c.stderr, "Released; the role steps are applied, the supervisor backs up every module, then updates them one after the other …")
+		fmt.Fprintln(c.stderr, releasedLine(p.roles() > 0))
 		if err := c.waitTransport(cl, jobID, p.updates()); err != nil {
 			return err
 		}
