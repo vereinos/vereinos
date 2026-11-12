@@ -8,9 +8,10 @@
 # virtual authenticator of Chromium.
 #
 # Usage: see help below (scripts/browsercheck --help).
-# Exit: 0 green, 1 findings, 2 the check could not run (Docker, build, start,
-# health, time limit). Result: <out>/report.json, report.md, screenshots/,
-# traces/ (default .cache/browsercheck/<time>/).
+# Exit: 0 green, 1 findings, a failed or skipped test, 2 the check could not
+# run (Docker, build, start, health, time limit) or was cut short.
+# Result: <out>/report.json, report.md, screenshots/, traces/ (default
+# .cache/browsercheck/<time>/).
 set -eu
 
 module=imkerei
@@ -33,11 +34,14 @@ Aufruf: scripts/browsercheck [--module imkerei|chat] [--flow <ablauf>] [--out <o
   --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung, chat/grundablauf oder core/mitglieder
   --out <ordner>   Ergebnisordner (sonst .cache/browsercheck/<zeit>/)
   --selftest       nur der Selbsttest; richtig ist Exit 1 mit csp, console, axe, overflow
+                   und dem absichtlich gescheiterten Test
   --break-secret   Modul mit falschem Secret; richtig ist Exit 2 (nicht mit --module chat)
   -h, --help       diese Hilfe
 
 Jeder Ablauf läuft in 4 Projekten: mobile-hell, mobile-dunkel, desktop-hell, desktop-dunkel.
-Exit 0 grün, 1 Befunde (report.md lesen), 2 Prüfung lief nicht (Docker, Bau, Start, Zeitlimit).
+Jeder Test zählt: ein gescheiterter oder übersprungener Test macht seinen Ablauf nicht grün.
+Exit 0 grün, 1 Befunde oder gescheiterte/übersprungene Tests (report.md lesen),
+2 Prüfung lief nicht oder brach ab (Docker, Bau, Start, Zeitlimit, abgebrochene Tests).
 Ein warmer Lauf dauert 2-3 min, der erste deutlich länger: im Hintergrund starten.
 EOF
 }

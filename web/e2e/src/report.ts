@@ -1,24 +1,106 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { FullResult, Reporter, TestCase, TestResult } from '@playwright/test/reporter';
-import { CORE_DIR } from './core.ts';
+import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult } from '@playwright/test/reporter';
 import { flowOf } from './flow.ts';
 import { env, type Mode } from './env.ts';
-import { FINDINGS, SELFTEST_KINDS, plain, type Finding, type RunData } from './findings.ts';
-import { passkeySecrets, redact } from './redact.ts';
+import { FINDINGS, FINDINGS_ERROR, SELFTEST_FAILING, SELFTEST_KINDS, plain, type Finding, type RunData } from './findings.ts';
+import { clean, redact, runSecrets } from './redact.ts';
 
-/** One flow in one project. */
+/**
+ * Status of a test or a run, as Playwright reports it; timedOut counts as
+ * failed. A run takes the worst status of its tests.
+ */
+export type Status = 'passed' | 'failed' | 'interrupted' | 'skipped';
+
+const RANK: Record<Status, number> = { passed: 0, skipped: 1, interrupted: 2, failed: 3 };
+
+/** The status of a run for the status Playwright gave a test. */
+export function statusOf(s: TestResult['status']): Status {
+  return s === 'timedOut' ? 'failed' : s;
+}
+
+/** One test of a run. */
+export interface TestOutcome {
+  title: string;
+  status: Status;
+  /** The error of Playwright, shortened. */
+  error?: string;
+}
+
+/** One flow in one project: all tests of its file there. */
 export interface Run {
   flow: string;
   project: string;
-  status: 'passed' | 'failed';
+  status: Status;
+  tests: TestOutcome[];
   findings: Finding[];
   hints: Finding[];
   /** Known findings left out by web/e2e/allow.ts. */
   allowed: Finding[];
   screenshots: string[];
+  /** Trace of the first red test, relative to the output directory. */
   trace?: string;
   csp?: string;
+}
+
+/** One test in one project as the reporter saw it, the input of mergeRuns. */
+export interface TestRun {
+  flow: string;
+  project: string;
+  title: string;
+  /** Status of the last attempt. */
+  status: TestResult['status'];
+  /** What the test attached (attachment FINDINGS), if it got that far. */
+  data?: RunData;
+  error?: string;
+  /** Trace file of Playwright. */
+  trace?: string;
+}
+
+/** Same finding in two tests of a flow: one, but every failed step stays. */
+function findingKey(f: Finding): string {
+  return f.kind === 'step' ? `step|${f.step}|${f.detail}` : `${f.kind}|${f.detail}`;
+}
+
+function addUnique(list: Finding[], more: Finding[] | undefined): void {
+  for (const f of more ?? []) {
+    if (!list.some((x) => findingKey(x) === findingKey(f))) list.push(f);
+  }
+}
+
+/**
+ * Merges the tests into one run per flow and project (pure, for the tests).
+ * A run is only passed if all its tests passed; findings, hints, known
+ * findings and screenshots of all tests are merged; trace is the one of the
+ * first red test (tests in the order given). A failed test without a step
+ * finding gets one from its error, so a red run never has 0 findings.
+ */
+export function mergeRuns(tests: TestRun[]): Run[] {
+  const runs = new Map<string, Run>();
+  for (const t of tests) {
+    const key = `${t.flow}\n${t.project}`;
+    let r = runs.get(key);
+    if (!r) {
+      r = { flow: t.flow, project: t.project, status: 'passed', tests: [], findings: [], hints: [], allowed: [], screenshots: [] };
+      runs.set(key, r);
+    }
+    const status = statusOf(t.status);
+    const error = t.error ? plain(t.error) : undefined;
+    r.tests.push(error ? { title: t.title, status, error } : { title: t.title, status });
+    if (RANK[status] > RANK[r.status]) r.status = status;
+    const findings = [...(t.data?.findings ?? [])];
+    const onlyFindings = !!error?.includes(FINDINGS_ERROR) && findings.length > 0;
+    if (status === 'failed' && !onlyFindings && !findings.some((f) => f.kind === 'step')) {
+      findings.push({ kind: 'step', page: '', step: t.title, detail: error ?? t.status });
+    }
+    addUnique(r.findings, findings);
+    addUnique(r.hints, t.data?.hints);
+    addUnique(r.allowed, t.data?.allowed);
+    for (const shot of t.data?.screenshots ?? []) if (!r.screenshots.includes(shot)) r.screenshots.push(shot);
+    if (!r.csp && t.data?.csp) r.csp = t.data.csp;
+    if (!r.trace && t.trace && (status === 'failed' || status === 'interrupted')) r.trace = t.trace;
+  }
+  return [...runs.values()].sort((a, b) => a.flow.localeCompare(b.flow) || a.project.localeCompare(b.project));
 }
 
 type Result = 'ok' | 'findings' | 'setup_failed';
@@ -50,12 +132,26 @@ export interface Report {
   error?: string;
   /** Content-Security-Policy of the module, or of the core with --core. */
   csp: { module?: string };
-  selftest?: { ok: boolean; expected: string[]; found: string[]; findings: Finding[] };
+  selftest?: { ok: boolean; expected: string[]; found: string[]; failed_test_detected: boolean; tests: TestOutcome[]; findings: Finding[] };
   runs: Run[];
 }
 
 /** The test file of the set-up of the core pages (project core-setup). */
 export const CORE_SETUP = 'core/setup';
+
+/** What went wrong outside the runs of the flows. */
+export interface Outside {
+  /** Errors outside of tests (Reporter.onError), shortened. */
+  errors?: string[];
+  /** Tests Playwright announced (onBegin) that never ended. */
+  notRun?: number;
+}
+
+const ABORTED = 'Prüfung abgebrochen, nicht alle Abläufe liefen.';
+
+function tests(n: number): string {
+  return n === 1 ? '1 Test' : `${n} Tests`;
+}
 
 /**
  * Decides the result from the runs (pure, for the tests of the runner).
@@ -70,37 +166,48 @@ export function summarize(
   duration: number,
   status: FullResult['status'] = 'passed',
   setup?: Run,
+  outside: Outside = {},
 ): Report {
   const report: Report = { result: 'ok', duration_s: duration, module: env.module, csp: {}, runs };
+  const fail = (error: string): Report => {
+    report.result = 'setup_failed';
+    report.error = error;
+    return report;
+  };
   if (status === 'timedout') {
-    report.result = 'setup_failed';
-    report.error = `Die Prüfung hat ihr Zeitlimit von ${GLOBAL_TIMEOUT_S} s überschritten und wurde abgebrochen. Nicht alle Abläufe liefen.`;
-    return report;
+    return fail(`Die Prüfung hat ihr Zeitlimit von ${GLOBAL_TIMEOUT_S} s überschritten und wurde abgebrochen. Nicht alle Abläufe liefen.`);
   }
-  if (mode === 'core') {
-    if (!setup || setup.status !== 'passed') {
-      const why = setup?.findings.map((f) => f.detail).join(' ') || 'lief nicht';
-      report.result = 'setup_failed';
-      report.error = `Die Einrichtung des Kerns (flows/core/setup.ts) ist gescheitert: ${plain(why, 240)}`;
-      return report;
-    }
-    return flowsResult(report, runs);
+  if (status === 'interrupted') return fail(`Playwright wurde unterbrochen. ${ABORTED}`);
+  if (mode === 'core' && (!setup || setup.status !== 'passed')) {
+    const why = setup?.findings.map((f) => f.detail).join(' ') || 'lief nicht';
+    return fail(`Die Einrichtung des Kerns (flows/core/setup.ts) ist gescheitert: ${plain(why, 240)}`);
   }
-  if (!selftest) {
-    report.result = 'setup_failed';
-    report.error = 'Der Selbsttest lief nicht.';
-    return report;
-  }
-  const found = [...new Set(selftest.findings.map((f) => f.kind))].sort();
+  const errors = outside.errors ?? [];
+  if (errors.length > 0) return fail(`Fehler außerhalb der Tests: ${plain(errors.join(' · '), 240)} ${ABORTED}`);
+  const interrupted = [...runs, ...(selftest ? [selftest] : [])].flatMap((r) => r.tests).filter((t) => t.status === 'interrupted');
+  if (interrupted.length > 0) return fail(`${tests(interrupted.length)} abgebrochen. ${ABORTED}`);
+  if ((outside.notRun ?? 0) > 0) return fail(`${tests(outside.notRun ?? 0)} gemeldet, aber nie beendet. ${ABORTED}`);
+  if (mode === 'core') return flowsResult(report, runs);
+  if (!selftest) return fail('Der Selbsttest lief nicht.');
+  // The step finding of the test that fails on purpose is not one of the kinds.
+  const kinds = selftest.findings.filter((f) => f.kind !== 'step');
+  const found = [...new Set(kinds.map((f) => f.kind))].sort();
   const expected = [...SELFTEST_KINDS].sort();
-  const ok =
-    found.join() === expected.join() && selftest.findings.every((f) => !!f.screenshot) && selftest.status === 'passed';
-  report.selftest = { ok, expected, found, findings: selftest.findings };
-  if (!ok) {
-    report.result = 'setup_failed';
-    report.error = `Selbsttest: erwartet ${expected.join(', ')}, gefunden ${found.join(', ') || 'nichts'}. Die Prüfung selbst ist kaputt.`;
-    return report;
+  const kindsOK = found.join() === expected.join() && kinds.every((f) => !!f.screenshot);
+  const others = selftest.tests.filter((t) => t.title !== SELFTEST_FAILING);
+  const othersOK = others.length > 0 && others.every((t) => t.status === 'passed');
+  const detected =
+    selftest.status === 'failed' && selftest.tests.filter((t) => t.title === SELFTEST_FAILING && t.status === 'failed').length === 1;
+  const ok = kindsOK && othersOK && detected;
+  report.selftest = { ok, expected, found, failed_test_detected: detected, tests: selftest.tests, findings: selftest.findings };
+  if (!kindsOK) {
+    return fail(`Selbsttest: erwartet ${expected.join(', ')}, gefunden ${found.join(', ') || 'nichts'}. Die Prüfung selbst ist kaputt.`);
   }
+  if (!othersOK) {
+    const red = others.filter((t) => t.status !== 'passed').map((t) => `„${t.title}“`);
+    return fail(`Selbsttest: ${red.join(', ') || 'kein Test'} nicht bestanden. Die Prüfung selbst ist kaputt.`);
+  }
+  if (!detected) return fail('Selbsttest: gescheiterter Test nicht erkannt. Die Prüfung selbst ist kaputt.');
   if (mode === 'selftest') {
     report.result = 'findings';
     return report;
@@ -116,7 +223,8 @@ function flowsResult(report: Report, runs: Run[]): Report {
     return report;
   }
   report.csp.module = runs.map((r) => r.csp).find(Boolean);
-  if (runs.some((r) => r.status === 'failed' || r.findings.length > 0)) report.result = 'findings';
+  // A skipped test is a test that checked nothing: no flow skips on purpose.
+  if (runs.some((r) => r.status !== 'passed' || r.findings.length > 0)) report.result = 'findings';
   return report;
 }
 
@@ -162,7 +270,8 @@ export interface FlowTable {
 
 /**
  * Builds the table: one row per flow, one column per project (both sorted),
- * cells "grün", "rot (n)" or "–" when the flow did not run in that project.
+ * cells "grün", "rot (n)" (n findings), "abgebrochen", "übersprungen" or "–"
+ * when the flow did not run in that project.
  */
 export function flowTable(runs: Run[]): FlowTable {
   const flows = runs.filter((x) => x.flow !== 'selftest');
@@ -186,7 +295,8 @@ export function flowTable(runs: Run[]): FlowTable {
         return 'grün';
       }
       green = false;
-      return `rot (${x.findings.length})`;
+      if (x.status === 'failed' || x.findings.length > 0) return `rot (${x.findings.length})`;
+      return x.status === 'interrupted' ? 'abgebrochen' : 'übersprungen';
     });
     return { flow, line: `| ${flow} | ${cells.join(' | ')} |`, green };
   });
@@ -203,6 +313,20 @@ export function flowTable(runs: Run[]): FlowTable {
 /** Findings keep at least this many lines (with "… und N weitere") next to the table. */
 const MIN_FINDING_LINES = 5;
 
+/** "Tests: 3 bestanden, 1 gescheitert": tests by status, zeros left out but "bestanden". */
+export function testLine(all: TestOutcome[]): string {
+  const n = (s: Status) => all.filter((t) => t.status === s).length;
+  const parts = [`${n('passed')} bestanden`];
+  for (const [s, word] of [
+    ['failed', 'gescheitert'],
+    ['interrupted', 'abgebrochen'],
+    ['skipped', 'übersprungen'],
+  ] as const) {
+    if (n(s) > 0) parts.push(`${n(s)} ${word}`);
+  }
+  return `Tests: ${parts.join(', ')}`;
+}
+
 /** report.md: German, findings first, at most MAX_LINES lines. */
 export function markdown(r: Report): string {
   const head: Record<Result, string> = {
@@ -215,11 +339,14 @@ export function markdown(r: Report): string {
 
   const tail: string[] = [''];
   const flows = r.runs.filter((x) => x.flow !== 'selftest');
+  // With --selftest alone the line counts the tests of the self-test.
+  tail.push(testLine(flows.length === 0 && r.selftest ? r.selftest.tests : flows.flatMap((x) => x.tests)));
   if (r.selftest) {
+    const missed = r.selftest.failed_test_detected ? '' : '; gescheiterter Test nicht erkannt';
     tail.push(
       r.selftest.ok
-        ? `Selbsttest: erkannt ${r.selftest.found.join(', ')}.`
-        : `Selbsttest: kaputt, erwartet ${r.selftest.expected.join(', ')}, gefunden ${r.selftest.found.join(', ') || 'nichts'}.`,
+        ? `Selbsttest: erkannt ${r.selftest.found.join(', ')} und der absichtlich gescheiterte Test.`
+        : `Selbsttest: kaputt, erwartet ${r.selftest.expected.join(', ')}, gefunden ${r.selftest.found.join(', ') || 'nichts'}${missed}.`,
     );
   }
   if (r.module === 'core') tail.push('Selbsttest: läuft nur ohne --core (seine Prüfseite gehört zum Testkern).');
@@ -269,18 +396,29 @@ export function markdown(r: Report): string {
     return ['## Befunde', ...shown, ...more];
   };
 
-  // Rows with a red or missing cell come before the green ones; if the whole
-  // table does not fit next to the findings, the flows green in every project
-  // shrink to one line below it, so every flow that ran is still named.
+  // If the whole table does not fit next to the findings, the flows green in
+  // every project shrink to one line below it, so every flow that ran is
+  // still named. Only if even the other rows do not fit, the last of them
+  // give way to a line with their number (all of them are in report.json).
   const table: string[] = [];
   if (flows.length > 0) {
     const t = flowTable(flows);
     const full = ['', ...t.head, ...t.rows.map((x) => x.line), t.sum];
     const green = t.rows.filter((x) => x.green).map((x) => x.flow);
-    const compact = ['', ...t.head, ...t.rows.filter((x) => !x.green).map((x) => x.line), t.sum];
-    if (green.length > 0) compact.push('', `Grün in allen Projekten (${green.length}): ${green.join(', ')}`);
-    const needed = join(top, findings(MIN_FINDING_LINES), full, tail).length;
-    table.push(...(needed <= MAX_LINES ? full : compact));
+    const other = t.rows.filter((x) => !x.green).map((x) => x.line);
+    const compact = (rows: string[]): string[] => {
+      const c = ['', ...t.head, ...rows, t.sum];
+      const more = other.length - rows.length;
+      if (more > 0) c.push('', `… und ${more} weitere nicht grüne Abläufe, siehe report.json`);
+      if (green.length > 0) c.push('', `Grün in allen Projekten (${green.length}): ${green.join(', ')}`);
+      return c;
+    };
+    const size = (lines: string[]) => join(top, findings(MIN_FINDING_LINES), lines, tail).length;
+    if (size(full) <= MAX_LINES) table.push(...full);
+    else {
+      const over = size(compact(other)) - MAX_LINES;
+      table.push(...compact(over > 0 ? other.slice(0, Math.max(0, other.length - over - 2)) : other));
+    }
   }
   // Lines left for the findings: measure the report with only their heading
   // in place, so join() collapses blank lines exactly as in the final report.
@@ -295,67 +433,63 @@ function join(...parts: string[][]): string[] {
   return parts.flat().filter((l, i, a) => l !== '' || a[i - 1] !== '');
 }
 
-/**
- * The secrets of this run, blacked out of everything the reporter writes:
- * the one-time code of the core and the private keys of the passkeys the
- * set-up left in /tmp of the runner.
- */
-export function runSecrets(): string[] {
-  return [env.setupCode, ...passkeySecrets(CORE_DIR)].filter(Boolean);
+/** The key of a test in a project; the last attempt of a test counts. */
+function testKey(test: TestCase): string {
+  return `${test.parent.project()?.name ?? ''}\n${test.id}`;
 }
 
 /** Writes report.json and report.md to the output directory. */
 export default class VosReporter implements Reporter {
-  private runs: Run[] = [];
-  private selftest: Run | undefined;
-  private setup: Run | undefined;
+  /** Index of each announced test, in the order of the test files. */
+  private announced = new Map<string, number>();
+  private tests = new Map<string, TestRun>();
+  private errors: string[] = [];
+
+  onBegin(_config: FullConfig, suite: Suite): void {
+    suite.allTests().forEach((t, i) => this.announced.set(testKey(t), i));
+  }
+
+  onError(error: TestError): void {
+    this.errors.push(clean(error.message ?? error.value ?? 'unbekannter Fehler', runSecrets(), 240));
+  }
 
   onTestEnd(test: TestCase, result: TestResult): void {
-    const flow = flowOf(test.location.file);
-    const project = test.parent.project()?.name ?? '';
     const att = result.attachments.find((a) => a.name === FINDINGS);
-    let data: RunData | undefined;
-    if (att?.body) data = JSON.parse(att.body.toString('utf8')) as RunData;
-    const run: Run = {
-      flow,
-      project,
-      status: result.status === 'passed' ? 'passed' : 'failed',
-      findings: data?.findings ?? [],
-      hints: data?.hints ?? [],
-      allowed: data?.allowed ?? [],
-      screenshots: data?.screenshots ?? [],
-      csp: data?.csp,
-    };
-    if (!data && result.status !== 'passed') {
-      run.findings.push({ kind: 'step', page: '', step: test.title, detail: plain(result.error?.message ?? result.status) });
-    }
     const trace = result.attachments.find((a) => a.name === 'trace' && a.path);
-    if (trace?.path && run.status === 'failed') {
-      const rel = path.posix.join('traces', flow, project, 'trace.zip');
-      mkdirSync(path.join(env.out, path.dirname(rel)), { recursive: true });
-      copyFileSync(trace.path, path.join(env.out, rel));
-      run.trace = rel;
-    }
-    // The last attempt counts (retries are off, but stay safe).
-    if (data?.selftest || flow === 'selftest') {
-      this.selftest = run;
-    } else if (flow === CORE_SETUP) {
-      this.setup = run;
-    } else if (result.status === 'skipped' && env.mode === 'core' && this.setup?.status !== 'passed') {
-      // A flow skipped after the set-up failed: the report names the set-up.
-    } else {
-      this.runs = this.runs.filter((r) => !(r.flow === flow && r.project === project));
-      this.runs.push(run);
-    }
+    // Black out before anything cuts a text: a cut secret is no longer found.
+    const secrets = runSecrets();
+    const message = result.error?.message ?? result.error?.value;
+    this.tests.set(testKey(test), {
+      flow: flowOf(test.location.file),
+      project: test.parent.project()?.name ?? '',
+      title: test.title,
+      status: result.status,
+      data: att?.body ? (JSON.parse(redact(att.body.toString('utf8'), secrets)) as RunData) : undefined,
+      error: message === undefined ? undefined : clean(message, secrets),
+      trace: trace?.path,
+    });
   }
 
   onEnd(result: FullResult): void {
     const duration = Math.max(0, Math.round(Date.now() / 1000 - env.started));
-    this.runs.sort((a, b) => a.flow.localeCompare(b.flow) || a.project.localeCompare(b.project));
-    const report = summarize(this.runs, this.selftest, env.mode, duration, result.status, this.setup);
-    const firstTrace = this.runs.find((r) => r.trace)?.trace;
-    if (firstTrace) copyFileSync(path.join(env.out, firstTrace), path.join(env.out, 'trace.zip'));
+    const at = (k: string) => this.announced.get(k) ?? Number.MAX_SAFE_INTEGER;
+    const ended = [...this.tests.keys()].sort((a, b) => at(a) - at(b));
+    const notRun = [...this.announced.keys()].filter((k) => !this.tests.has(k)).length;
+    const merged = mergeRuns(ended.map((k) => this.tests.get(k) as TestRun));
     mkdirSync(env.out, { recursive: true });
+    for (const run of merged) {
+      if (!run.trace) continue;
+      const rel = path.posix.join('traces', run.flow, run.project, 'trace.zip');
+      mkdirSync(path.join(env.out, path.dirname(rel)), { recursive: true });
+      copyFileSync(run.trace, path.join(env.out, rel));
+      run.trace = rel;
+    }
+    const selftest = merged.find((r) => r.flow === 'selftest');
+    const setup = merged.find((r) => r.flow === CORE_SETUP);
+    const runs = merged.filter((r) => r !== selftest && r !== setup);
+    const report = summarize(runs, selftest, env.mode, duration, result.status, setup, { errors: this.errors, notRun });
+    const firstTrace = runs.find((r) => r.trace)?.trace;
+    if (firstTrace) copyFileSync(path.join(env.out, firstTrace), path.join(env.out, 'trace.zip'));
     const secrets = runSecrets();
     writeFileSync(path.join(env.out, 'report.json'), redact(JSON.stringify(report, null, 2) + '\n', secrets));
     writeFileSync(path.join(env.out, 'report.md'), redact(markdown(report), secrets));

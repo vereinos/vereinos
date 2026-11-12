@@ -1,5 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { CORE_DIR } from './core.ts';
+import { env } from './env.ts';
+import { plain, strip } from './findings.ts';
 
 /** What stands in the output instead of a secret. */
 export const BLACKED_OUT = '<geschwärzt>';
@@ -48,4 +51,18 @@ export function passkeySecrets(dir: string): string[] {
     }
   }
   return out;
+}
+
+/**
+ * The secrets of this run, blacked out of everything the reporter writes:
+ * the one-time code of the core and the private keys of the passkeys the
+ * set-up left in /tmp of the runner.
+ */
+export function runSecrets(): string[] {
+  return [env.setupCode, ...passkeySecrets(CORE_DIR)].filter(Boolean);
+}
+
+/** A message for the report: stripped, blacked out and only then cut to max. */
+export function clean(text: string, secrets: readonly string[], max = 300): string {
+  return plain(redact(strip(text), secrets), max);
 }

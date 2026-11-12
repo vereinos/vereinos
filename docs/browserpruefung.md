@@ -10,7 +10,7 @@
 ./scripts/browsercheck --flow sdk/nav           # nur das Modul-Menü <vos-nav> auf der Prüfseite des Testkerns
 ./scripts/browsercheck --module chat            # Chat: Selbsttest + alle Abläufe unter flows/chat/ + sdk/nav (auch --flow chat/gruppe)
 ./scripts/browsercheck --out /tmp/bc            # eigener Ergebnisordner
-./scripts/browsercheck --selftest               # nur der Selbsttest: Exit 1 mit genau csp, console, axe, overflow
+./scripts/browsercheck --selftest               # nur der Selbsttest: Exit 1 mit genau csp, console, axe, overflow und dem absichtlich gescheiterten Test
 ./scripts/browsercheck --break-secret           # Modul mit falschem Secret: prüft, dass der Aufbau mit Exit 2 scheitert (nur Imkerei, siehe unten)
 ./scripts/browsercheck --core                   # Kern-Seiten am echten vos-core: Einrichtung + alle Abläufe unter flows/core/
 ./scripts/browsercheck --core --flow core/mitglieder  # Einrichtung und nur dieser Ablauf (auch --flow mitglieder)
@@ -27,18 +27,20 @@ Läuft unter Linux und unter Windows (Git Bash mit Docker Desktop), wie `scripts
 
 | Exit | Bedeutung |
 | --- | --- |
-| `0` | grün: alle Abläufe in allen Projekten ohne Befund (bekannte Befunde aus `allow.ts` ausgenommen, siehe unten) |
-| `1` | Befunde: die Oberfläche hat Fehler (oder ein Schritt ging nicht) |
-| `2` | Die Prüfung lief nicht: Docker aus, Build, Start, `/vos/health`, falsches Secret, Zeitlimit, ein kaputter Selbsttest oder ein falscher Aufruf |
+| `0` | grün: alle Tests aller Abläufe in allen Projekten bestanden, ohne Befund (bekannte Befunde aus `allow.ts` ausgenommen, siehe unten) |
+| `1` | Befunde: die Oberfläche hat Fehler, ein Test ist gescheitert (auch Zeitlimit des Tests) oder ein Test wurde übersprungen (kein Ablauf überspringt planmäßig, also blieb etwas ungeprüft) |
+| `2` | Die Prüfung lief nicht oder nicht ganz: Docker aus, Build, Start, `/vos/health`, falsches Secret, Zeitlimit, ein kaputter Selbsttest, ein falscher Aufruf, ein abgebrochener Test, ein gemeldeter, aber nie beendeter Test oder ein Fehler außerhalb von Tests (etwa eine Spec-Datei, die nicht lädt) |
+
+**Jeder Test zählt.** Eine Spec-Datei ist ein Ablauf, sie kann mehrere Tests haben. Der Reporter sammelt das Ergebnis je Test und Projekt (bei einer Wiederholung zählt der letzte Versuch) und fasst erst am Ende je Ablauf und Projekt zusammen: grün nur, wenn alle Tests bestanden haben und es keinen Befund gibt. Der Status eines Ablaufs ist der schlechteste seiner Tests (gescheitert vor abgebrochen vor übersprungen vor bestanden). Ein gescheiterter Test ohne Befund `step` (etwa ein Fehler nach dem Anhängen der Prüfdaten) bekommt einen aus seiner Fehlermeldung, eine rote Zelle zeigt also nie `rot (0)`. Mit `--core` und gescheiterter Einrichtung bleibt es bei Exit 2 mit der Meldung zur Einrichtung, auch wenn die Abläufe danach übersprungen wurden.
 
 So können Agenten „Oberfläche kaputt“ (1) von „Prüfung lief nicht“ (2) unterscheiden. Was bei 1 und 2 zu tun ist, steht unter [Fehler verstehen](#fehler-verstehen).
 
 **Ergebnis** im Ausgabeordner:
 
-- `report.md`: höchstens 40 Zeilen, deutsch, zuerst die Befunde. Derselbe Befund in mehreren Läufen ist eine Zeile, mit den betroffenen Projekten („in 2 Läufen: desktop-dunkel, mobile-dunkel“ oder „alle 4 Projekte“). Darunter eine Tabelle Ablauf × Projekt mit `grün`, `rot (n)` (n Befunde) oder `–` (lief dort nicht) und einer Summenzeile; reicht der Platz nicht, stehen die in allen Projekten grünen Abläufe gesammelt in einer Zeile „Grün in allen Projekten“, so bleibt jeder gelaufene Ablauf genannt. Danach die Zahl der Hinweise und der ausgenommenen bekannten Befunde und die Zeile `Ordner:` mit dem Ausgabeordner; die Pfade der Screenshots sind relativ dazu.
-- `report.json`: `result` (`ok`, `findings`, `setup_failed`), `duration_s`, `csp.module` (der CSP-Header, den die Modul-Seite wirklich bekam), `selftest`, und je Ablauf und Projekt `status`, `findings[]` (`kind`, `page`, `step`, `detail`, `screenshot`), `hints[]`, `allowed[]` (ausgenommene bekannte Befunde) und `screenshots[]`.
+- `report.md`: höchstens 40 Zeilen, deutsch, zuerst die Befunde. Derselbe Befund in mehreren Läufen ist eine Zeile, mit den betroffenen Projekten („in 2 Läufen: desktop-dunkel, mobile-dunkel“ oder „alle 4 Projekte“). Darunter eine Tabelle Ablauf × Projekt mit `grün`, `rot (n)` (ein Test gescheitert oder n Befunde), `abgebrochen`, `übersprungen` oder `–` (lief dort nicht) und einer Summenzeile (Ablauf × Projekt); reicht der Platz nicht, stehen die in allen Projekten grünen Abläufe gesammelt in einer Zeile „Grün in allen Projekten“, so bleibt jeder gelaufene Ablauf genannt. Reicht er selbst dann nicht, nennt eine Zeile „… und N weitere nicht grüne Abläufe“ den Rest (alle stehen in `report.json`). Danach immer die Zeile `Tests: X bestanden, Y gescheitert, Z abgebrochen, W übersprungen` (Nullen fehlen, außer bei „bestanden“; mit `--selftest` die Tests des Selbsttests, sonst die der Abläufe), die Zahl der Hinweise und der ausgenommenen bekannten Befunde und die Zeile `Ordner:` mit dem Ausgabeordner; die Pfade der Screenshots sind relativ dazu.
+- `report.json`: `result` (`ok`, `findings`, `setup_failed`), `duration_s`, `csp.module` (der CSP-Header, den die Modul-Seite wirklich bekam), `selftest` (mit `failed_test_detected` und `tests[]`), und je Ablauf und Projekt `status` (`passed`, `failed`, `interrupted`, `skipped`; `timedOut` von Playwright zählt als `failed`), `tests[]` (`title`, `status`, bei einem Fehler `error`, gekürzt und wie alles geschwärzt), `findings[]` (`kind`, `page`, `step`, `detail`, `screenshot`), `hints[]`, `allowed[]` (ausgenommene bekannte Befunde) und `screenshots[]`.
 - `screenshots/<ablauf>/<projekt>/NN-<schritt>.png`, ein Bild je Prüfschritt, nach einem Fehler zusätzlich `NN-fehler.png`.
-- `traces/<ablauf>/<projekt>/trace.zip` je rotem Lauf und `trace.zip` (der erste davon). Ansehen ohne Installation: die Datei auf <https://trace.playwright.dev> ziehen (der Viewer läuft im Browser, die Datei verlässt den Rechner nicht). Oder mit dem Runner-Image, dann unter <http://localhost:9323>:
+- `traces/<ablauf>/<projekt>/trace.zip` je rotem Lauf (der Trace des ersten roten Tests der Datei) und `trace.zip` (der erste davon). Ansehen ohne Installation: die Datei auf <https://trace.playwright.dev> ziehen (der Viewer läuft im Browser, die Datei verlässt den Rechner nicht). Oder mit dem Runner-Image, dann unter <http://localhost:9323>:
   ```sh
   MSYS_NO_PATHCONV=1 docker run --rm -p 127.0.0.1:9323:9323 -v "$(pwd -W 2>/dev/null || pwd)/<ordner>:/out:ro" \
     --entrypoint /src/web/e2e/node_modules/.bin/playwright "vereinos-browsercheck/runner:$(cat <ordner>/image-tag)" \
@@ -151,7 +153,7 @@ Die ganze Zeit gesammelt und dem nächsten Schritt zugeordnet:
 
 Gleiche Befunde (Art und Text) zählen in einem Lauf einmal, auch wenn sie auf mehreren Seiten auftreten (die Leiste ist auf jeder Seite). Ein Befund, der zusätzlich auf einer weiteren Seite steckt, taucht erst nach seiner Behebung auf der ersten Seite auf.
 
-**Selbsttest.** Vor jedem Lauf öffnet der Runner eine Prüfseite des Testkerns, die wie ein Modul hinter dem Ingress liegt. Sie hat absichtlich ein Inline-Skript, ein `console.error`, ein Feld ohne Label und ein 500 px breites Element. Kommen dabei nicht genau die Befunde csp, console, axe und overflow heraus, je mit Screenshot, ist die Prüfung selbst kaputt, und der Lauf endet mit Exit 2.
+**Selbsttest.** Vor jedem Lauf öffnet der Runner eine Prüfseite des Testkerns, die wie ein Modul hinter dem Ingress liegt. Sie hat absichtlich ein Inline-Skript, ein `console.error`, ein Feld ohne Label und ein 500 px breites Element. Kommen dabei nicht genau die Befunde csp, console, axe und overflow heraus, je mit Screenshot, ist die Prüfung selbst kaputt, und der Lauf endet mit Exit 2. In derselben Datei stehen zwei weitere Tests: „Selbsttest: absichtlich gescheitert“ prüft die Seite und scheitert danach an einem `expect`, „Selbsttest: danach grün“ besteht. Nur wenn die Datei zusammengefasst als gescheitert gilt und der absichtliche Test genau einmal als gescheitert zählt (der grüne Test darf ihn nicht überdecken), ist der Selbsttest in Ordnung (`failed_test_detected` in `report.json`); sonst Exit 2 mit „Selbsttest: gescheiterter Test nicht erkannt“. Der Schritt-Befund des absichtlichen Tests zählt nicht zu den vier Befundarten, und Modulläufe färbt er nicht rot.
 
 ## Bekannte Befunde und `allow.ts`
 
@@ -167,6 +169,8 @@ Derzeit ist kein Befund eingetragen.
 2. Den Screenshot ansehen, bei `step` (ein Schritt ging nicht) auch `NN-fehler.png` und, wenn nötig, `trace.zip` (siehe oben).
 3. Den Fehler in der Oberfläche beheben, nicht in der Prüfung. `allow.ts` ist dafür tabu (siehe oben).
 4. Mit `--flow <ablauf>` gezielt neu starten, zum Schluss einmal ohne `--flow`.
+
+Eine Zelle `übersprungen` hat keinen Befund: Welcher Test übersprungen wurde, steht in `report.json` unter `tests[]` des Ablaufs. Ein Ablauf überspringt nie planmäßig, also das `test.skip` (oder den Grund dafür) entfernen.
 
 Liegt der Befund in fremdem Code (etwa der Leiste) und nicht im eigenen Job, wird er als Folgejob gemeldet, nicht still übergangen.
 
@@ -184,7 +188,9 @@ Liegt der Befund in fremdem Code (etwa der Leiste) und nicht im eigenen Job, wir
 | „Das Modul … ist nach 60 s nicht bereit“ | `/vos/health` antwortet nicht. Die letzte Zeile von `probe.txt` steht in der Meldung, dazu `module.log` lesen. |
 | „Der Runner hat keinen Bericht geschrieben“ | Playwright brach vor dem Bericht ab, meist ein Syntax- oder Typfehler in `web/e2e` oder `allow.ts`. Die Ausgabe des Runners steht über `report.md` im Terminal. Vorher `pnpm --filter @vereinos/e2e typecheck`. |
 | „Die Prüfung hat ihr Zeitlimit von 600 s überschritten“ / „Der Runner lief länger als 900 s …“ | Ein Ablauf oder der Browser hängt. Einzeln mit `--flow` laufen lassen, im Trace nachsehen. |
-| „Selbsttest: erwartet …, gefunden …“ | Die Prüfung selbst ist kaputt (etwa `check.ts` geändert). Erst das beheben, vorher sind grüne Läufe nichts wert. |
+| „Selbsttest: erwartet …, gefunden …“ / „Selbsttest: gescheiterter Test nicht erkannt“ / „Selbsttest: „…“ nicht bestanden“ | Die Prüfung selbst ist kaputt (etwa `check.ts` oder `report.ts` geändert, ein gescheiterter Test wird nicht mehr gezählt). Erst das beheben, vorher sind grüne Läufe nichts wert. |
+| „N Tests abgebrochen“ / „Playwright wurde unterbrochen“ / „N Tests gemeldet, aber nie beendet“ (jeweils „Prüfung abgebrochen, nicht alle Abläufe liefen“) | Der Lauf wurde von außen beendet (Strg+C, Container gestoppt) oder Playwright hat aufgehört, bevor alle Tests liefen. Neu starten; passiert es wieder, die Ausgabe des Runners im Terminal und den Trace lesen. |
+| „Fehler außerhalb der Tests: …“ | Etwas außerhalb eines Tests ging schief, meist eine Spec-Datei, die nicht lädt (Syntax-, Import- oder Typfehler). `pnpm --filter @vereinos/e2e typecheck` und die genannte Datei prüfen. |
 | „Unbekannte Option …“ / „… braucht einen Wert“ | Falscher Aufruf, `--help` zeigt die Optionen. |
 
 ## Was nicht geprüft wird
