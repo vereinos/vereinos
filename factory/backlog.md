@@ -336,7 +336,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Betrieb #19c: Kern-Update mit Rollback (Kern-Backup vor Transport, Paket-Rückstufung) – nach #20b (Entscheidung 2026-11-11)
 - [x] Betrieb #19d: Transport von Rollen-Definitionen und Konfiguration über Positivliste (Entscheidung 2026-11-11) (job transport-rollen-konfig-45b5)
 - [x] Betrieb #19d-ii: Konfiguration im Transport als Handschritt – Plan-Schritt config_set mit sudo vos-core config set und Neustart, Ablehnung config_by_hand; Positivliste member_retention_years (kürzere Frist als Warnung) und inbox_quota_mb; übrige Schlüssel nur Hinweis (aus transport-rollen-konfig-45b5) (job transport-konfig-handschritt-f190)
-- [ ] Doku: restart vereinos → vos-core in docs/ingress.md, docs/installation.md, docs/tls.md, docs/abnahme-debian-vm.md (aus transport-konfig-handschritt-f190)
+- [x] Doku: restart vereinos → vos-core in docs/ingress.md, docs/installation.md, docs/tls.md, docs/abnahme-debian-vm.md (aus transport-konfig-handschritt-f190)
 - [ ] Transport: Später aus transport-rollen-konfig-45b5 – Kern-Backup vor Rollen-Schritten (mit 19c); Einleitungstext mit Rollen auch nach Neuladen während eines laufenden Transports
 - [ ] Transport: Später aus transport-anwenden-779b – module_install im Plan mit Zustimmungsdialog; laufenden Transport-Auftrag abbrechen; Image-Digest im Stand/Plan mitbinden; Dialog bei 32 Schritten: nur Schrittliste scrollen, Knöpfe sichtbar (gemeinsame Dialog-Komponente)
 - [x] Doku: docs/architektur.md:139 erwähnt apt install vereinos aus einem Projekt-Repository, das es noch nicht gibt (Update über geprüftes .deb, docs/installation.md#update) (job sammeljob-3-355e)
