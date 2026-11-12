@@ -61,6 +61,8 @@ var (
 	// consentKinds without the database, which no update changes
 	// (update_unsupported).
 	ConsentKinds = []string{"egress", "image", "ingress", "permissions", "provides"}
+	// unsupportedKinds are what no update can change, even with consent.
+	unsupportedKinds = map[string]bool{"database": true, "ingress": true}
 	// permissionRe is the shape of a right or permission ("core.members.read").
 	permissionRe = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_-]*){1,4}$`)
 )
@@ -122,6 +124,26 @@ type CatalogModule struct {
 	// Consent lists what that version changes that needs the consent of
 	// the administration; empty unless installed.
 	Consent []string
+	// Image is the image name of the catalog version (no tag or digest).
+	Image string
+	// IngressPath is the path of its surface; "" without one.
+	IngressPath string
+	// Unsupported lists what that version changes that no update can do
+	// (unsupportedKinds); empty unless installed.
+	Unsupported []string
+	// Previous is the installed version; nil exactly unless installed.
+	Previous *CatalogPrevious
+}
+
+// CatalogPrevious is the installed version of a catalog module, to
+// compare with the catalog version. Image is "" if the supervisor could
+// not read the stored manifest (then it offers no update).
+type CatalogPrevious struct {
+	Version     string
+	Image       string
+	Egress      bool
+	IngressPath string
+	Permissions []string
 }
 
 // Job is an install, remove, start, stop, backup or transport the
@@ -260,6 +282,16 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			InstalledVersion string   `json:"installed_version"`
 			UpdateAvailable  bool     `json:"update_available"`
 			Consent          []string `json:"consent"`
+			Image            string   `json:"image"`
+			IngressPath      string   `json:"ingress_path"`
+			Unsupported      []string `json:"unsupported"`
+			Previous         *struct {
+				Version     string   `json:"version"`
+				Image       string   `json:"image"`
+				Egress      bool     `json:"egress"`
+				IngressPath string   `json:"ingress_path"`
+				Permissions []string `json:"permissions"`
+			} `json:"previous"`
 		}
 		if err := json.Unmarshal(raw, &w); err != nil {
 			c.drop(idOf(raw), "malformed")
@@ -287,6 +319,19 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			problem = "installed_version"
 		case !validConsent(w.Consent, w.Installed):
 			problem = "consent"
+		case !manifest.ValidImage(w.Image):
+			problem = "image"
+		case w.Ingress != (w.IngressPath != ""), w.IngressPath != "" && !manifest.ValidIngressPath(w.IngressPath):
+			problem = "ingress_path"
+		case !validKinds(w.Unsupported, unsupportedKinds, w.Installed):
+			problem = "unsupported"
+		case w.Installed != (w.Previous != nil):
+			problem = "previous"
+		case w.Previous != nil && (w.Previous.Version != w.InstalledVersion ||
+			w.Previous.Image != "" && !manifest.ValidImage(w.Previous.Image) ||
+			w.Previous.IngressPath != "" && !manifest.ValidIngressPath(w.Previous.IngressPath) ||
+			!validPermissions(w.Previous.Permissions)):
+			problem = "previous"
 		case seen[w.ID]:
 			problem = "duplicate"
 		}
@@ -300,21 +345,30 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			ID: w.ID, Name: w.Name, Version: w.Version, Database: w.Database, Egress: w.Egress, Ingress: w.Ingress,
 			MemoryMB: w.Resources.MemoryMB, CPU: w.Resources.CPU, Permissions: perms, Installed: w.Installed,
 			ManifestSHA256: w.ManifestSHA256, InstalledVersion: w.InstalledVersion, UpdateAvailable: w.UpdateAvailable,
-			Consent: append([]string{}, w.Consent...),
+			Consent: append([]string{}, w.Consent...), Image: w.Image, IngressPath: w.IngressPath,
+			Unsupported: append([]string{}, w.Unsupported...),
 		})
+		if p := w.Previous; p != nil {
+			out[len(out)-1].Previous = &CatalogPrevious{Version: p.Version, Image: p.Image, Egress: p.Egress,
+				IngressPath: p.IngressPath, Permissions: append([]string{}, p.Permissions...)}
+		}
 	}
 	return out, nil
 }
 
 // validConsent checks the consent list of a catalog entry: known kinds,
 // each once, none for a module that is not installed.
-func validConsent(cs []string, installed bool) bool {
+func validConsent(cs []string, installed bool) bool { return validKinds(cs, consentKinds, installed) }
+
+// validKinds checks a list of kinds of change of a catalog entry: known
+// kinds, each once, none for a module that is not installed.
+func validKinds(cs []string, known map[string]bool, installed bool) bool {
 	if !installed && len(cs) > 0 {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, c := range cs {
-		if !consentKinds[c] || seen[c] {
+		if !known[c] || seen[c] {
 			return false
 		}
 		seen[c] = true

@@ -1,6 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/render';
-import { backupAllModules, backupModule, getJobs, installModule, JOB_CODES, startModule, stopModule, toJob, toModule } from './modules';
+import {
+  backupAllModules,
+  backupModule,
+  dismissedUpdate,
+  dismissUpdate,
+  getJobs,
+  installModule,
+  JOB_CODES,
+  startModule,
+  stopModule,
+  toCatalog,
+  toJob,
+  toModule,
+  updateModule,
+} from './modules';
 
 const JOB = {
   id: '0123456789abcdef0123456789abcdef',
@@ -39,6 +53,20 @@ describe('module actions', () => {
       'POST',
       '/api/v1/modules/imkerei/install',
       { version: '2026.10.0', manifest_sha256: 'f'.repeat(64) },
+    ],
+    [
+      'update',
+      () => updateModule('imkerei', '2026.11.0', 'f'.repeat(64), ['permissions', 'egress']),
+      'POST',
+      '/api/v1/modules/imkerei/update',
+      { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), consent: ['permissions', 'egress'] },
+    ],
+    [
+      'update without consent',
+      () => updateModule('imkerei', '2026.11.0', 'f'.repeat(64), []),
+      'POST',
+      '/api/v1/modules/imkerei/update',
+      { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), consent: [] },
     ],
   ] as const)('%s sends method, path and body exactly', async (_, call, method, path, body) => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB }, 202));
@@ -98,5 +126,100 @@ describe('getJobs', () => {
   it('still refuses an invalid job of a known action', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ jobs: [{ ...JOB, state: 'done' }] })));
     await expect(getJobs()).rejects.toThrow();
+  });
+});
+
+const ENTRY = {
+  id: 'imkerei',
+  name: { de: 'Imkerei' },
+  version: '2026.11.0',
+  database: 'sqlite',
+  egress: true,
+  ingress: true,
+  image: 'codeberg.org/oerm/vereinos-imkerei',
+  ingress_path: '/app',
+  resources: { memory_mb: 384, cpu: 1 },
+  permissions: ['core.members.read'],
+  installed: true,
+  manifest_sha256: 'b'.repeat(64),
+  installed_version: '2026.10.0',
+  update_available: true,
+  consent: ['egress', 'ingress'],
+  unsupported: [],
+  previous: {
+    version: '2026.10.0',
+    image: 'codeberg.org/oerm/vereinos-imkerei',
+    egress: false,
+    ingress_path: '/',
+    permissions: ['core.members.read', 'core.ai.use'],
+  },
+};
+
+describe('toCatalog', () => {
+  it('reads the fields of an update', () => {
+    expect(toCatalog({ modules: [ENTRY] })[0]).toMatchObject({
+      image: 'codeberg.org/oerm/vereinos-imkerei',
+      ingressPath: '/app',
+      unsupported: [],
+      previous: {
+        version: '2026.10.0',
+        image: 'codeberg.org/oerm/vereinos-imkerei',
+        egress: false,
+        ingressPath: '/',
+        permissions: ['core.members.read', 'core.ai.use'],
+      },
+    });
+    const fresh = { ...ENTRY, installed: false, installed_version: '', update_available: false, consent: [], previous: null };
+    expect(toCatalog({ modules: [fresh] })[0]?.previous).toBeNull();
+    expect(toCatalog({ modules: [{ ...ENTRY, unsupported: ['database', 'ingress'] }] })[0]?.unsupported).toEqual(['database', 'ingress']);
+  });
+
+  it.each([
+    ['no image', { image: undefined }],
+    ['an empty image', { image: '' }],
+    ['no ingress_path', { ingress_path: null }],
+    ['an unknown unsupported change', { unsupported: ['egress'] }],
+    ['unsupported not a list', { unsupported: 'database' }],
+    ['no previous although installed', { previous: null }],
+    ['previous although not installed', { installed: false, installed_version: '', update_available: false, consent: [] }],
+    ['previous without version', { previous: { ...ENTRY.previous, version: 1 } }],
+    ['previous with broken permissions', { previous: { ...ENTRY.previous, permissions: 'core.ai.use' } }],
+    ['previous with egress as text', { previous: { ...ENTRY.previous, egress: 'yes' } }],
+  ])('refuses an entry with %s', (_, over) => {
+    expect(() => toCatalog({ modules: [{ ...ENTRY, ...over }] })).toThrow();
+  });
+});
+
+describe('not_newer', () => {
+  it('is read as the code of a failed job', () => {
+    expect(JOB_CODES).toContain('not_newer');
+    expect(toJob({ ...JOB, action: 'update', state: 'failed', code: 'not_newer', finished_at: '2026-11-11T09:01:00Z' }).code).toBe(
+      'not_newer',
+    );
+  });
+});
+
+describe('dismissed updates', () => {
+  afterEach(() => window.localStorage.clear());
+
+  it('keeps the version per module in this browser', () => {
+    expect(dismissedUpdate('imkerei')).toBeNull();
+    dismissUpdate('imkerei', '2026.11.0');
+    expect(window.localStorage.getItem('vos.moduleUpdate.dismissed.imkerei')).toBe('2026.11.0');
+    expect(dismissedUpdate('imkerei')).toBe('2026.11.0');
+    expect(dismissedUpdate('kasse')).toBeNull();
+  });
+
+  it('works without storage', () => {
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(dismissedUpdate('imkerei')).toBeNull();
+    expect(() => dismissUpdate('imkerei', '2026.11.0')).not.toThrow();
+    spy.mockRestore();
+    set.mockRestore();
   });
 });

@@ -2,7 +2,7 @@
 
 Der Supervisor betreibt Module als Container. Er ist ein eigenes Programm neben dem Kern und das einzige in VereinOS, das mit Docker spricht (siehe [Architektur](architektur.md), Abschnitt 2). Der Kern kennt Docker nicht und läuft auch ohne Supervisor.
 
-In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten** und seine Oberfläche über ein [Relay](#relay) an einem Unix-Socket erreichbar machen, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Deren Datenbank, bei `database: "sqlite"` das Datenvolume, kann der Supervisor verschlüsselt **sichern und wiederherstellen** (siehe [Backup](#backup)). Ein installiertes Modul bringt `update` auf die Version des Katalogs, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern (siehe [Update](#update)); die Images der Katalog-Module sind dabei auf einen Digest aus dem signierten Paket festgelegt. Neue Modul-Versionen kommen auch ohne neues Paket, über einen [signierten Katalog](#signierter-katalog) des Maintainers. Updates über die Oberfläche und Signaturen an den Images selbst folgen.
+In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten** und seine Oberfläche über ein [Relay](#relay) an einem Unix-Socket erreichbar machen, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Deren Datenbank, bei `database: "sqlite"` das Datenvolume, kann der Supervisor verschlüsselt **sichern und wiederherstellen** (siehe [Backup](#backup)). Ein installiertes Modul bringt `update` auf die Version des Katalogs, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern (siehe [Update](#update)); die Images der Katalog-Module sind dabei auf einen Digest aus dem signierten Paket festgelegt. Neue Modul-Versionen kommen auch ohne neues Paket, über einen [signierten Katalog](#signierter-katalog) des Maintainers. Die Administration startet Updates auch in der Oberfläche (Modulübersicht, Knopf „Auf … aktualisieren“, mit Vergleich alt → neu und Zustimmung); Signaturen an den Images selbst folgen.
 
 ## Befehle
 
@@ -233,19 +233,27 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 
 **Pin:** Neben `module.json` liegt `image.json` mit `{"version": "YYYY.M.N", "digest": "sha256:<64 hex>"}`, dem Digest des Multi-Arch-Index des Images. Der Supervisor zieht dann nur `<image>@<digest>`, nie den Tag: Wer den Tag in der Registry verschiebt, bestimmt nicht, welcher Code beim Verein startet. Die Datei kommt aus `packaging/module-images.json` im Repository (von Hand per Pull Request eingetragen, sobald das Image veröffentlicht ist, siehe [CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)); `build-deb` schreibt sie über `packaging/write-catalog` je eingetragenem Modul ins Paket, dessen `SHA256SUMS` signiert ist. Der Pin kommt nur aus dieser root-eigenen Datei oder aus einem Katalog, den der Release-Schlüssel signiert hat (siehe [Signierter Katalog](#signierter-katalog)), nie vom Kern und nie über den Socket: Ein übernommener Kern kann weder Version noch Digest wählen. `image.json` wird geprüft wie `module.json` (kein Symlink, Eigentümer, Rechte, höchstens 4 KiB), dazu genau diese beiden Felder, der Digest im Format `sha256:` und 64 kleine Hex-Zeichen und dieselbe Version wie `module.json`. Sonst fällt der ganze Eintrag weg (Log mit `problem`, etwa `image.json is for another version`). Fehlt `image.json`, bleibt der Eintrag sichtbar, lässt sich aber nur mit `--no-pull` installieren (Entwicklung mit `--catalog modules` und lokal gebauten Images); sonst endet der Auftrag mit `not_pinned`. Signaturen an den Images selbst (cosign) gibt es noch nicht.
 
-`GET /v1/catalog` liefert je Eintrag, nie Image oder Pfade:
+`GET /v1/catalog` liefert je Eintrag, das Image nur mit Namen (nie Tag, Digest oder Pfade):
 
 ```json
 {"modules": [{"id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0",
-  "database": "postgres", "egress": false, "ingress": true, "resources": {"memory_mb": 384, "cpu": 1},
+  "database": "postgres", "egress": false, "ingress": true,
+  "image": "codeberg.org/oerm/vereinos-imkerei", "ingress_path": "/",
+  "resources": {"memory_mb": 384, "cpu": 1},
   "permissions": ["core.members.read", "core.roles.read"], "installed": true,
-  "manifest_sha256": "<64 hex>", "installed_version": "2026.9.0", "update_available": true, "consent": ["permissions"]}]}
+  "manifest_sha256": "<64 hex>", "installed_version": "2026.9.0", "update_available": true, "consent": ["permissions"],
+  "unsupported": [],
+  "previous": {"version": "2026.9.0", "image": "codeberg.org/oerm/vereinos-imkerei", "egress": false,
+    "ingress_path": "/", "permissions": ["core.members.read"]}}]}
 ```
 
 - `installed` heißt: Im Zustandsordner gibt es `modules/<id>/state.json`. `installed_version` ist dann die Version aus `state.json`, sonst `""`.
 - `manifest_sha256` ist der SHA-256 (64 kleine Hex-Zeichen) genau der Bytes, die `GET /v1/catalog/{id}` als `manifest` liefert. `install` und `update` nennen ihn, damit der Auftrag nur mit dem Manifest läuft, das die Administration gesehen hat (siehe [Aufträge](#aufträge-installieren-und-entfernen)). Er bindet nur, er ist kein Vertrauensanker: Die Echtheit sichern weiter Paket bzw. Signatur.
 - `update_available` heißt: installiert, die Katalogversion ist nach `YYYY.M.N` neuer, und der Eintrag hat `image.json` (oder `serve` läuft mit `--no-pull`). Ist die gespeicherte `module.json` unlesbar, ist es `false`, und das Log nennt die Modul-ID.
-- `consent` listet, was der Katalogeintrag gegenüber der installierten `module.json` ändert und eine Zustimmung braucht: `image`, `ingress`, `permissions`, `provides`, `database`, `egress` (wie Schritt 3 von [Update](#update)). Ohne Installation `[]`. Ein Update mit Einträgen hier endet bis zur Zustimmung über die Oberfläche (später) mit `consent_required`.
+- `consent` listet, was der Katalogeintrag gegenüber der installierten `module.json` ändert und eine Zustimmung braucht: `image`, `ingress`, `permissions`, `provides`, `database`, `egress` (wie Schritt 3 von [Update](#update)). Ohne Installation `[]`. Ein Update mit Einträgen hier braucht die Zustimmung über die Oberfläche (Knopf „Auf … aktualisieren“ in der Modulübersicht), sonst endet es mit `consent_required`.
+- `image` ist der Image-Name aus `module.json` (ohne Tag und Digest), `ingress_path` der Pfad der Oberfläche (`ingress.path`), ohne Oberfläche `""`.
+- `unsupported` listet, was kein Update ändern kann, auch nicht mit Zustimmung: `database` und `ingress` (Oberfläche kommt oder geht), wie Schritt 3 von [Update](#update). Ohne Installation `[]`. Die Oberfläche erklärt solche Updates, statt sie zu starten.
+- `previous` beschreibt die installierte Version aus der gespeicherten `module.json` (`version`, `image`, `egress`, `ingress_path`, `permissions`), damit die Oberfläche „alt → neu“ zeigen kann; ohne Installation `null`. Ist die gespeicherte `module.json` unlesbar, steht nur `version` (aus `state.json`) darin, der Rest leer, und `update_available` ist `false`. `provides` hat keinen Vergleich im Detail, nur den Eintrag in `consent`. Der Kern prüft die Felder (`previous` genau bei `installed`, `unsupported` nur `database`/`ingress`, Image- und Pfadformat) und lässt ungültige Einträge weg.
 
 `GET /v1/catalog/{id}` liefert das Manifest eines Eintrags so, wie es im Katalog steht, ohne Leerraum davor und dahinter (höchstens 64 KiB, ohne Pfad), als `{"manifest": {…}}`; der Supervisor schreibt die Bytes unverändert in die Antwort, damit der Kern `manifest_sha256` nachrechnen kann. Gibt es den Eintrag nicht, `404 not_in_catalog`. Der Kern braucht es, um vor dem Auftrag Version und Hash zu prüfen und Adresse und Anmeldung vorzubereiten, und prüft es wie jede Antwort (`manifest.Parse`, gleiche `id`).
 
@@ -334,7 +342,7 @@ Ein Auftrag läuft im Hintergrund wie `install`, `remove`, `start`, `stop`, `bac
 
 `image_not_found` heißt: Die Registry kennt das Image des Moduls in dieser Version nicht. Der Supervisor erkennt das am Fehlertext des Pulls (ohne Rücksicht auf Groß- und Kleinschreibung: `manifest unknown`, `name unknown`, `not found: manifest`, `pull access denied`, `repository does not exist`, nach den OCI-Fehlercodes `MANIFEST_UNKNOWN`, `NAME_UNKNOWN` und `DENIED`). Das gilt nur für den Pull des Modul-Images; jeder andere Fehler dort, `ImageInspect` danach, `--no-pull` und der Pull von PostgreSQL bleiben `pull_failed`. Die Oberfläche sagt dann nicht, dass die Internetverbindung schuld sei, sondern dass es die Version (noch) nicht gibt.
 
-`not_pinned` heißt: Der Katalog hat für das Modul keine `image.json` (siehe [Katalog](#katalog)), und `serve` läuft ohne `--no-pull`. `digest_mismatch` heißt: Das gezogene Image hat nicht den Digest aus `image.json`; das Modul wurde nicht gestartet. `update_not_supported` heißt: Eine andere Version oder ein anderes Image des Moduls ist installiert; ein Update geht bisher nur auf der Kommandozeile mit `vos-supervisor update <id>`. Die Oberfläche sagt dazu, dass die Administration das auf dem Server erledigt und Updates über die Oberfläche später kommen.
+`not_pinned` heißt: Der Katalog hat für das Modul keine `image.json` (siehe [Katalog](#katalog)), und `serve` läuft ohne `--no-pull`. `digest_mismatch` heißt: Das gezogene Image hat nicht den Digest aus `image.json`; das Modul wurde nicht gestartet. `update_not_supported` heißt: Eine andere Version oder ein anderes Image des Moduls ist installiert; `install` aktualisiert nie. Die Oberfläche verweist dazu auf den Knopf „Auf … aktualisieren“ auf der Karte des Moduls (Auftrag `update`); auf der Kommandozeile geht es mit `vos-supervisor update <id>`.
 
 ### Auftrag `transport`
 
@@ -371,10 +379,10 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 
 | Endpunkt | Wirkung |
 | --- | --- |
-| `GET /api/v1/modules/catalog` | Katalog des Supervisors |
+| `GET /api/v1/modules/catalog` | Katalog des Supervisors, nach Prüfung mit denselben Feldern wie `GET /v1/catalog` (siehe [Katalog](#katalog)) |
 | `GET /api/v1/modules/jobs` | letzte Aufträge, mit `steps` bei `transport`; auch mit `core.transport.apply` allein, damit `vos stand apply` den Transport verfolgen kann |
 | `POST /api/v1/modules/{id}/install` | Auftrag `install`, Body `{"version": "<YYYY.M.N>", "manifest_sha256": "<64 hex>"}` aus dem Katalog |
-| `POST /api/v1/modules/{id}/update` | Auftrag `update`, Body wie bei `install`, dazu optional `"consent": [...]` (siehe [Update mit Zustimmung](#update-mit-zustimmung); noch ohne Knopf in der Oberfläche) |
+| `POST /api/v1/modules/{id}/update` | Auftrag `update`, Body wie bei `install`, dazu optional `"consent": [...]` (siehe [Update mit Zustimmung](#update-mit-zustimmung); in der Oberfläche der Knopf „Auf … aktualisieren“ der Modulübersicht) |
 | `POST /api/v1/modules/{id}/remove` | Auftrag `remove`, Body `{"purge": false}` oder `{"purge": true, "confirm": "<id>"}` |
 | `POST /api/v1/modules/{id}/start` | Auftrag `start`, leerer Body (21e) |
 | `POST /api/v1/modules/{id}/stop` | Auftrag `stop`, leerer Body (21e) |

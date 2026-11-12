@@ -51,17 +51,21 @@ type catalogEntry struct {
 }
 
 // CatalogModule is what GET /v1/catalog tells about a module of the
-// catalog: never its image or a path.
+// catalog: its image only by name (never a digest), never a path.
 type CatalogModule struct {
-	ID          string            `json:"id"`
-	Name        map[string]string `json:"name"`
-	Version     string            `json:"version"`
-	Database    string            `json:"database"`
-	Egress      bool              `json:"egress"`
-	Ingress     bool              `json:"ingress"`
-	Resources   CatalogResources  `json:"resources"`
-	Permissions []string          `json:"permissions"`
-	Installed   bool              `json:"installed"`
+	ID       string            `json:"id"`
+	Name     map[string]string `json:"name"`
+	Version  string            `json:"version"`
+	Database string            `json:"database"`
+	Egress   bool              `json:"egress"`
+	Ingress  bool              `json:"ingress"`
+	// Image is the image name of the manifest, without tag or digest.
+	Image string `json:"image"`
+	// IngressPath is ingress.path of the manifest; "" without surface.
+	IngressPath string           `json:"ingress_path"`
+	Resources   CatalogResources `json:"resources"`
+	Permissions []string         `json:"permissions"`
+	Installed   bool             `json:"installed"`
 	// ManifestSHA256 is manifestSHA256 of the entry: install and update
 	// name it, so they run with exactly the manifest shown.
 	ManifestSHA256 string `json:"manifest_sha256"`
@@ -74,6 +78,24 @@ type CatalogModule struct {
 	// consent of the administration (consentChanges); [] without
 	// installation.
 	Consent []string `json:"consent"`
+	// Unsupported lists what the catalog version changes that no update
+	// can do (unsupportedChanges); [] without installation.
+	Unsupported []string `json:"unsupported"`
+	// Previous describes the installed version from its stored
+	// module.json; nil exactly without installation.
+	Previous *CatalogPrevious `json:"previous"`
+}
+
+// CatalogPrevious is the installed version of a module as GET
+// /v1/catalog shows it next to the catalog version. If the stored
+// module.json cannot be read, only Version is known (from state.json)
+// and no update is offered.
+type CatalogPrevious struct {
+	Version     string   `json:"version"`
+	Image       string   `json:"image"`
+	Egress      bool     `json:"egress"`
+	IngressPath string   `json:"ingress_path"`
+	Permissions []string `json:"permissions"`
 }
 
 // CatalogResources are the limits from the manifest.
@@ -280,32 +302,32 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 	out := make([]CatalogModule, 0, len(entries))
 	for _, e := range entries {
 		m := e.m
-		perms := m.Permissions
-		if perms == nil {
-			perms = []string{}
-		}
 		st, err := readState(moduleDir(dir, m.ID))
 		if err != nil {
 			log.Warn("module catalog: installed state unknown", "module", m.ID, "err", err)
 		}
 		cm := CatalogModule{
 			ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress, Ingress: m.Ingress != nil,
+			Image: m.Image, IngressPath: ingressPath(m),
 			Resources:   CatalogResources{MemoryMB: m.Resources.MemoryMB, CPU: m.Resources.CPU},
-			Permissions: perms, Installed: st != nil, ManifestSHA256: manifestSHA256(e.raw), Consent: []string{},
+			Permissions: nonNil(m.Permissions), Installed: st != nil, ManifestSHA256: manifestSHA256(e.raw),
+			Consent: []string{}, Unsupported: []string{},
 		}
 		if st != nil {
 			cm.InstalledVersion = st.Version
-			cm.UpdateAvailable, cm.Consent = updateOffer(e, dir, st, noPull, log)
+			updateOffer(&cm, e, dir, st, noPull, log)
 		}
 		out = append(out, cm)
 	}
 	return out
 }
 
-// updateOffer tells whether entry e is an update of the installed module
-// st and what of it needs consent. A stored manifest that cannot be read
-// offers no update.
-func updateOffer(e catalogEntry, dir string, st *State, noPull bool, log *slog.Logger) (bool, []string) {
+// updateOffer fills in what cm, the entry e of an installed module st,
+// tells about an update: whether it is one, what of it needs consent or
+// cannot be done, and the installed version. A stored manifest that
+// cannot be read offers no update.
+func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPull bool, log *slog.Logger) {
+	cm.Previous = &CatalogPrevious{Version: st.Version, Permissions: []string{}}
 	oldRaw, err := os.ReadFile(manifestPath(dir, st.ID))
 	var old *manifest.Manifest
 	if err == nil {
@@ -313,12 +335,26 @@ func updateOffer(e catalogEntry, dir string, st *State, noPull bool, log *slog.L
 	}
 	if err != nil {
 		log.Warn("module catalog: the stored module.json is unreadable; no update offered", "module", st.ID)
-		return false, []string{}
+		return
 	}
-	consent := consentChanges(old, e.m)
-	if consent == nil {
-		consent = []string{}
-	}
+	cm.Previous = &CatalogPrevious{Version: old.Version, Image: old.Image, Egress: old.Egress, IngressPath: ingressPath(old), Permissions: nonNil(old.Permissions)}
+	cm.Consent = nonNil(consentChanges(old, e.m))
+	cm.Unsupported = nonNil(unsupportedChanges(old, e.m))
 	c, err := compareVersions(st.Version, e.m.Version)
-	return err == nil && c < 0 && (e.pin != nil || noPull), consent
+	cm.UpdateAvailable = err == nil && c < 0 && (e.pin != nil || noPull)
+}
+
+// ingressPath is ingress.path of m, "" without surface.
+func ingressPath(m *manifest.Manifest) string {
+	if m.Ingress == nil {
+		return ""
+	}
+	return m.Ingress.Path
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

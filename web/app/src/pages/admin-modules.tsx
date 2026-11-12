@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  CircleArrowUp,
   CircleCheck,
   CircleHelp,
   CirclePause,
@@ -30,6 +31,7 @@ import {
   useManageErrorText,
   type ModuleQuestion,
 } from '@/components/module-dialogs';
+import { ModuleUpdateDialog } from '@/components/module-update-dialog';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -40,6 +42,8 @@ import { helpHref } from '@/lib/help';
 import {
   backupAllModules,
   backupModule,
+  dismissedUpdate,
+  dismissUpdate,
   getCatalog,
   getJobs,
   getModules,
@@ -50,6 +54,7 @@ import {
   RIGHT_MODULES_MANAGE,
   startModule,
   stopModule,
+  updateModule,
   type CatalogModule,
   type ModuleInfo,
   type ModuleJob,
@@ -103,7 +108,7 @@ const STARTABLE: readonly ModuleState[] = ['stopped', 'failing', 'unknown'];
  * comes from vos-supervisor through the core and is loaded on opening and
  * on "Refresh". With core.modules.manage the page also installs modules of
  * the catalog, sets up the sign-in of an installed module again, starts,
- * stops, backs up and removes modules; while such a job runs, it asks for
+ * stops, backs up, updates and removes modules; while such a job runs, it asks for
  * its state every two seconds and loads the list again when it is done, so
  * "Open" appears without a restart of the core.
  */
@@ -123,6 +128,11 @@ export function AdminModulesPage() {
   const [running, setRunning] = useState<Tracked | null>(null);
   const [outcome, setOutcome] = useState<Tracked | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
+  // The module whose update dialog is open.
+  const [updating, setUpdating] = useState<ModuleInfo | null>(null);
+  // Bumped by "Not now", which this browser keeps (dismissedUpdate).
+  const [, setDismissals] = useState(0);
+  const putAsideID = useRef<string | null>(null);
   const [actionError, setActionError] = useState<ActionError | null>(null);
   const errorText = useManageErrorText();
   const progressRef = useRef<HTMLElement>(null);
@@ -236,6 +246,8 @@ export function AdminModulesPage() {
             return null;
           });
           setAttempt((n) => n + 1);
+          // An update changes what the catalog offers the module.
+          if (job?.action === 'update') void getCatalog().then(setCatalog, () => undefined);
         },
         () => {
           // A failed poll is tried again with the next tick.
@@ -323,6 +335,26 @@ export function AdminModulesPage() {
     }
     setAsking(null);
   }, [asking, backUp, fail, track, withReauth]);
+
+  // The update the dialog showed, with exactly its consent. If the catalog
+  // has changed since, it is read again before the dialog says so, and the
+  // dialog then shows the new details.
+  const update = useCallback(
+    async (m: ModuleInfo, entry: CatalogModule) => {
+      let job: ModuleJob;
+      try {
+        job = await withReauth(() => updateModule(m.id, entry.version, entry.manifestSha256, entry.consent));
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'catalog_differs') {
+          await getCatalog().then(setCatalog, () => undefined);
+        }
+        throw err;
+      }
+      setUpdating(null);
+      track(job, m.name);
+    },
+    [track, withReauth],
+  );
 
   const remove = useCallback(
     async (purge: boolean, confirm: string) => {
@@ -456,6 +488,12 @@ export function AdminModulesPage() {
               {modules.map((m) => {
                 const entry = catalog?.find((c) => c.id === m.id);
                 const ingress = entry?.ingress;
+                const offer = canManage && m.managed && entry?.updateAvailable ? entry.version : null;
+                const putAside = offer !== null && dismissedUpdate(m.id) === offer;
+                const openUpdate = () => {
+                  setActionError(null);
+                  setUpdating(m);
+                };
                 return (
                   <li key={m.id} className="flex flex-col">
                     <ModuleCard
@@ -463,6 +501,8 @@ export function AdminModulesPage() {
                       supervisor={load.data.supervisor}
                       noSurface={ingress === false}
                       onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
+                      // Put aside with "Not now": the update waits in the menu.
+                      menuUpdate={putAside && !running && m.update === '' ? { version: offer, onClick: openUpdate } : undefined}
                       onSetUp={canManage && m.managed && !running && entry?.ingress === true ? () => setUp(m, entry) : undefined}
                       actions={
                         canManage && m.managed ? (
@@ -477,6 +517,8 @@ export function AdminModulesPage() {
                             onStart={() => start(m)}
                             onStop={() => setAsking({ kind: 'stop', module: m })}
                             onBackUp={entry?.database === 'sqlite' ? () => setAsking({ kind: 'backup', module: m }) : () => backUp(m)}
+                            updateVersion={putAside ? null : offer}
+                            onUpdate={openUpdate}
                           />
                         ) : undefined
                       }
@@ -495,6 +537,24 @@ export function AdminModulesPage() {
       <AddModuleDialog open={adding} onClose={() => setAdding(false)} onInstall={install} />
       <RemoveModuleDialog module={removing} onClose={() => setRemoving(null)} onRemove={remove} />
       <ModuleActionDialog question={question} onClose={() => setAsking(null)} onConfirm={confirmAsked} />
+      <ModuleUpdateDialog
+        module={updating}
+        entry={updating ? catalog?.find((c) => c.id === updating.id) : undefined}
+        onLater={() => setUpdating(null)}
+        onNotNow={() => {
+          const entry = updating && catalog?.find((c) => c.id === updating.id);
+          if (entry) dismissUpdate(entry.id, entry.version);
+          putAsideID.current = updating?.id ?? null;
+          setDismissals((n) => n + 1);
+          setUpdating(null);
+        }}
+        onUpdate={(entry) => (updating ? update(updating, entry) : Promise.resolve())}
+        // The button left the card for its menu: the focus goes there.
+        returnFocus={() => {
+          const id = putAsideID.current;
+          if (id) document.querySelector<HTMLElement>(`article[data-module="${CSS.escape(id)}"] [data-menu]`)?.focus();
+        }}
+      />
       {reauthDialog}
     </div>
   );
@@ -601,6 +661,7 @@ function ModuleCard({
   supervisor,
   noSurface,
   onRemove,
+  menuUpdate,
   onSetUp,
   actions,
 }: {
@@ -610,6 +671,8 @@ function ModuleCard({
   noSurface: boolean;
   /** Set when the account may remove the module now. */
   onRemove?: () => void;
+  /** An update put aside with "Not now", offered in the menu (only with onRemove). */
+  menuUpdate?: { version: string; onClick: () => void };
   /** Set when the account may set up the sign-in of the module now. */
   onSetUp?: () => Promise<void>;
   /** Start, stop and back up; set when the account may manage the module. */
@@ -645,7 +708,7 @@ function ModuleCard({
             <Icon aria-hidden="true" className="size-4" />
             {t(`modules.states.${state}`)}
           </span>
-          {onRemove && <ModuleMenu name={moduleName(m, lang)} onRemove={onRemove} />}
+          {onRemove && <ModuleMenu name={moduleName(m, lang)} onRemove={onRemove} update={menuUpdate} />}
         </div>
       </div>
       {details.length > 0 && <p className="text-body-medium text-on-surface-variant">{details.join(' · ')}</p>}
@@ -705,9 +768,10 @@ function BackupAllButton({ locked, onClick }: { locked: boolean; onClick: () => 
 type Action = 'start' | 'stop' | 'backup';
 
 /**
- * Start or stop by the state of the module, and back up. While a job runs
- * every button is locked; amid an update start and back up are, but the
- * module can still be stopped. Locked buttons stay focusable and say why.
+ * Start or stop by the state of the module, back up, and the update the
+ * catalog offers. While a job runs every button is locked; amid an update
+ * start, back up and update are, but the module can still be stopped.
+ * Locked buttons stay focusable and say why.
  * Between a click and the answer the clicked button shows that it checks
  * and every button waits, without being dimmed.
  */
@@ -721,6 +785,8 @@ function ModuleActions({
   onStart,
   onStop,
   onBackUp,
+  updateVersion,
+  onUpdate,
 }: {
   module: ModuleInfo;
   jobRunning: boolean;
@@ -735,6 +801,10 @@ function ModuleActions({
   onStop: () => void;
   /** Starts the backup, or asks first. */
   onBackUp: () => Promise<void> | void;
+  /** The version the catalog offers as an update, unless put aside; null without one. */
+  updateVersion: string | null;
+  /** Opens the update dialog. */
+  onUpdate: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const reasonId = useId();
@@ -772,6 +842,27 @@ function ModuleActions({
 
   return (
     <div className="flex flex-col items-start gap-2" data-actions="">
+      {updateVersion !== null && (
+        <div className="flex flex-col items-start gap-2" data-update-offer={updateVersion}>
+          <p className="flex items-center gap-2 text-body-medium">
+            <CircleArrowUp aria-hidden="true" className="size-5 shrink-0 text-primary" />
+            {t('modules.update.available', { version: updateVersion })}
+          </p>
+          <Button
+            className={cn(wrapButtonClass, startLocked && 'opacity-38')}
+            aria-disabled={startLocked || pending !== null || undefined}
+            aria-describedby={startLocked && reason ? reasonId : undefined}
+            onClick={() => {
+              if (startLocked || pending) return;
+              onClick();
+              onUpdate();
+            }}
+            data-update=""
+          >
+            {t('modules.update.action', { version: updateVersion })}
+          </Button>
+        </div>
+      )}
       <div role="group" aria-label={t('modules.actions.label', { name })} className="flex flex-wrap gap-2">
         {startable ? (
           <Button {...props('start', startLocked, onStart)}>

@@ -51,6 +51,7 @@
     },
     "permissions": {
       "type": "array",
+      "uniqueItems": true,
       "items": {
         "enum": [
           "core.members.read",

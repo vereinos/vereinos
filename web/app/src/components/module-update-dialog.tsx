@@ -1,0 +1,273 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Globe, TriangleAlert } from 'lucide-react';
+import { Button } from '@vereinos/ui/components/button';
+import { helpHref } from '@/lib/help';
+import { moduleName, permissionLabelKey, type CatalogModule } from '@/lib/modules';
+import { Checking } from './checking';
+import { Dialog } from './dialog';
+import { HelpLink } from './help-link';
+import { useManageErrorText } from './module-dialogs';
+import { wrapButtonClass } from './wrap-button';
+
+/**
+ * "Update to …": what the catalog version changes compared to the
+ * installed one, in everyday words, and the fresh confirmation. An update
+ * no update can do (another database, a surface that comes or goes) is
+ * explained instead, without a button to start it; "Not now" still puts
+ * that version aside. onUpdate starts the job
+ * (with the confirmation of the session) and throws on failure; the dialog
+ * then shows the error below its buttons. A cancelled confirmation keeps
+ * the dialog open without an error.
+ */
+export function ModuleUpdateDialog({
+  module: m,
+  entry,
+  onLater,
+  onNotNow,
+  onUpdate,
+  returnFocus,
+}: {
+  /** The module to update; null closes the dialog. */
+  module: { id: string; name: Record<string, string> } | null;
+  /** Its catalog entry as the page knows it now; undefined if the catalog no longer has it. */
+  entry: CatalogModule | undefined;
+  /** Closes the dialog; the hint on the card stays. */
+  onLater: () => void;
+  /** Closes the dialog and puts this version aside on this device. */
+  onNotNow: () => void;
+  onUpdate: (entry: CatalogModule) => Promise<void>;
+  /** Where the focus goes after "Not now", whose button leaves the card. */
+  returnFocus?: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const errorText = useManageErrorText();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notNow, setNotNow] = useState(false);
+  const inFlight = useRef(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const errorId = useId();
+
+  const id = m?.id ?? '';
+  useEffect(() => {
+    setError('');
+    setNotNow(false);
+  }, [id]);
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+
+  const name = m ? moduleName(m, i18n.language) : '';
+  const offered = entry?.updateAvailable === true ? entry : undefined;
+  const unsupported = offered?.unsupported ?? [];
+
+  async function submit() {
+    if (!offered || unsupported.length > 0 || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await onUpdate(offered);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={m !== null}
+      title={t('modules.update.title', { name })}
+      onClose={onLater}
+      returnFocus={notNow ? returnFocus : undefined}
+    >
+      {offered ? (
+        <>
+          <p className="text-title-medium" data-versions="">
+            {t('modules.update.versions', { from: offered.previous?.version ?? offered.installedVersion, to: offered.version })}
+          </p>
+          <p className="text-body-medium">{t('modules.update.restart', { name })}</p>
+          {unsupported.length > 0 ? (
+            <section
+              className="flex flex-col gap-2 rounded-medium bg-error-container p-4 text-on-error-container"
+              data-unsupported=""
+            >
+              <h3 className="flex items-start gap-2 text-title-small">
+                <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />
+                {t('modules.update.unsupportedTitle')}
+              </h3>
+              <ul className="flex flex-col gap-1 text-body-medium">
+                {unsupported.map((u) => (
+                  <li key={u} data-unsupported-kind={u}>
+                    {t(`modules.update.unsupported.${u}`)}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-body-medium">{t('modules.update.unsupportedKeep')}</p>
+            </section>
+          ) : (
+            <Changes entry={offered} />
+          )}
+        </>
+      ) : (
+        <p className="text-body-medium" data-update-gone="">
+          {t('modules.update.gone')}
+        </p>
+      )}
+      <HelpLink href={helpHref('module', 'aktualisieren')}>{t('modules.update.help')}</HelpLink>
+      <div className="flex flex-wrap justify-end gap-2">
+        {offered && unsupported.length === 0 && (
+          <Button variant="ghost" className={wrapButtonClass} onClick={onLater} data-later="">
+            {t('modules.update.later')}
+          </Button>
+        )}
+        {offered && (
+          <Button
+            variant="ghost"
+            className={wrapButtonClass}
+            onClick={() => {
+              setNotNow(true);
+              onNotNow();
+            }}
+            data-not-now=""
+          >
+            {t('modules.update.notNow')}
+          </Button>
+        )}
+        {offered && unsupported.length === 0 ? (
+          <Button
+            className={wrapButtonClass}
+            aria-disabled={busy || undefined}
+            aria-describedby={error ? errorId : undefined}
+            onClick={() => void submit()}
+            data-update-submit=""
+          >
+            {busy ? (
+              <Checking />
+            ) : (
+              t(offered.consent.length > 0 ? 'modules.update.submitConsent' : 'modules.update.submit')
+            )}
+          </Button>
+        ) : (
+          <Button variant="ghost" className={wrapButtonClass} onClick={onLater} data-close="">
+            {t('modules.update.close')}
+          </Button>
+        )}
+      </div>
+      <div
+        ref={errorRef}
+        id={errorId}
+        tabIndex={-1}
+        aria-live="assertive"
+        aria-atomic="true"
+        className="text-body-medium text-error empty:hidden focus:outline-hidden"
+        data-update-error=""
+      >
+        {error}
+      </div>
+    </Dialog>
+  );
+}
+
+/** What the update changes that needs consent, one entry per kind. */
+function Changes({ entry: e }: { entry: CatalogModule }) {
+  const { t } = useTranslation();
+  const before = e.previous;
+  if (e.consent.length === 0 || !before) {
+    return (
+      <p className="text-body-medium" data-changes="none">
+        {t('modules.update.nothing')}
+      </p>
+    );
+  }
+  const gains = e.permissions.filter((p) => !before.permissions.includes(p));
+  const losses = before.permissions.filter((p) => !e.permissions.includes(p));
+  const items: { kind: string; node: ReactNode }[] = [];
+  for (const kind of e.consent) {
+    switch (kind) {
+      case 'permissions':
+        items.push({
+          kind,
+          node: (
+            <div className="flex flex-col gap-2">
+              {gains.length > 0 && <Permissions label={t('modules.update.gains')} list={gains} data="gains" />}
+              {losses.length > 0 && <Permissions label={t('modules.update.loses')} list={losses} data="losses" />}
+            </div>
+          ),
+        });
+        break;
+      case 'egress':
+        items.push({
+          kind,
+          node: (
+            <span className="flex items-start gap-2">
+              <Globe aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {t(e.egress ? 'modules.update.egressOn' : 'modules.update.egressOff')}
+            </span>
+          ),
+        });
+        break;
+      case 'ingress':
+        items.push({
+          kind,
+          node:
+            before.ingressPath !== e.ingressPath ? (
+              <span>
+                {t('modules.update.ingressPath')} <code className="wrap-anywhere">{before.ingressPath}</code> →{' '}
+                <code className="wrap-anywhere">{e.ingressPath}</code>
+              </span>
+            ) : (
+              t('modules.update.ingressInternal')
+            ),
+        });
+        break;
+      case 'provides':
+        items.push({ kind, node: t('modules.update.provides') });
+        break;
+      case 'image':
+        items.push({
+          kind,
+          node: (
+            <span className="flex flex-col gap-1">
+              {t('modules.update.image')}
+              <span>
+                <code className="wrap-anywhere">{before.image}</code> → <code className="wrap-anywhere">{e.image}</code>
+              </span>
+            </span>
+          ),
+        });
+        break;
+    }
+  }
+  return (
+    <section className="flex flex-col gap-2" data-changes="">
+      <h3 className="text-title-small text-on-surface-variant">{t('modules.update.changes')}</h3>
+      <ul className="flex flex-col gap-3 text-body-medium">
+        {items.map((i) => (
+          <li key={i.kind} data-change={i.kind}>
+            {i.node}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Permissions({ label, list, data }: { label: string; list: string[]; data: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-label-large">{label}</p>
+      <ul className="list-disc ps-5" data-permissions={data}>
+        {list.map((p) => {
+          const key = permissionLabelKey(p);
+          return <li key={p}>{key ? t(key) : <code className="wrap-anywhere">{p}</code>}</li>;
+        })}
+      </ul>
+    </div>
+  );
+}

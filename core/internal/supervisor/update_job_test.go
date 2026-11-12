@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -89,6 +90,20 @@ func errorOf(t *testing.T, rec *httptest.ResponseRecorder) string {
 // manifest_sha256 is over the manifest GET /v1/catalog/{id} returns.
 func TestCatalogUpdateFields(t *testing.T) {
 	installed := noDatabase(t)
+	const image = "codeberg.org/oerm/vereinos-imkerei"
+	prev := func(change func(p *CatalogPrevious)) *CatalogPrevious {
+		p := &CatalogPrevious{Version: "2026.10.0", Image: image, Egress: true,
+			Permissions: []string{"core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"}}
+		if change != nil {
+			change(p)
+		}
+		return p
+	}
+	upd := func(consent, unsupported []string) CatalogModule {
+		return CatalogModule{Installed: true, InstalledVersion: "2026.10.0", UpdateAvailable: true, Image: image,
+			Consent: consent, Unsupported: unsupported, Previous: prev(nil)}
+	}
+	none := []string{}
 	cases := []struct {
 		name string
 		// entry is the catalog entry; pinned gives it an image.json.
@@ -100,27 +115,36 @@ func TestCatalogUpdateFields(t *testing.T) {
 		want    CatalogModule
 		wantLog string
 	}{
-		{name: "installed and older", entry: withVersion(installed, newVersion), pinned: true, id: "imkerei",
-			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", UpdateAvailable: true, Consent: []string{}}},
+		{name: "installed and older", entry: withVersion(installed, newVersion), pinned: true, id: "imkerei", want: upd(none, none)},
 		{name: "installed and the same", entry: installed, pinned: true, id: "imkerei",
-			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Consent: []string{}}},
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Image: image, Consent: none, Unsupported: none, Previous: prev(nil)}},
 		{name: "not installed", entry: withID(t, "kasse"), pinned: true, id: "kasse",
-			want: CatalogModule{Consent: []string{}}},
+			want: CatalogModule{Image: "codeberg.org/oerm/vereinos-kasse", Consent: none, Unsupported: none}},
 		{name: "newer with other permissions", entry: withPermissions(t, withVersion(installed, newVersion)), pinned: true, id: "imkerei",
-			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", UpdateAvailable: true, Consent: []string{"permissions"}}},
+			want: upd([]string{"permissions"}, none)},
+		{name: "newer without internet", entry: replaceIn(t, withVersion(installed, newVersion), `"egress": true`, `"egress": false`), pinned: true, id: "imkerei",
+			want: upd([]string{"egress"}, none)},
+		{name: "newer from another image", entry: replaceIn(t, withVersion(installed, newVersion), image, image+"-neu"), pinned: true, id: "imkerei",
+			want: func() CatalogModule {
+				m := upd([]string{"image"}, none)
+				m.Image = image + "-neu"
+				return m
+			}()},
+		{name: "newer with a database", entry: replaceIn(t, withVersion(installed, newVersion), `"database": ""`, `"database": "sqlite"`), pinned: true, id: "imkerei",
+			want: upd([]string{"database"}, []string{"database"})},
 		{name: "newer, not pinned", entry: withVersion(installed, newVersion), id: "imkerei",
-			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Consent: []string{}}},
-		{name: "newer, not pinned, --no-pull", entry: withVersion(installed, newVersion), noPull: true, id: "imkerei",
-			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", UpdateAvailable: true, Consent: []string{}}},
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Image: image, Consent: none, Unsupported: none, Previous: prev(nil)}},
+		{name: "newer, not pinned, --no-pull", entry: withVersion(installed, newVersion), noPull: true, id: "imkerei", want: upd(none, none)},
 		{name: "older in the catalog", entry: withVersion(installed, "2026.9.0"), pinned: true, id: "imkerei",
-			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Consent: []string{}}},
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Image: image, Consent: none, Unsupported: none, Previous: prev(nil)}},
 		{name: "stored manifest unreadable", entry: withVersion(installed, newVersion), pinned: true, id: "imkerei",
 			tamper: func(t *testing.T, dir string) {
 				if err := os.WriteFile(manifestPath(dir, "imkerei"), []byte("{"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			},
-			want:    CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Consent: []string{}},
+			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Image: image, Consent: none, Unsupported: none,
+				Previous: &CatalogPrevious{Version: "2026.10.0", Permissions: none}},
 			wantLog: "module=imkerei"},
 	}
 	for _, tc := range cases {
@@ -140,9 +164,12 @@ func TestCatalogUpdateFields(t *testing.T) {
 			h := &jobsHandler{catalog: catalogSource{dir: pinnedCatalog(t, tc.entry, digest)}, dir: dir, noPull: tc.noPull,
 				log: slog.New(slog.NewTextHandler(&logs, nil))}
 			got := catalogModule(t, getCatalog(t, h), tc.id)
-			if got.Installed != tc.want.Installed || got.InstalledVersion != tc.want.InstalledVersion ||
-				got.UpdateAvailable != tc.want.UpdateAvailable || !slices.Equal(got.Consent, tc.want.Consent) || got.Consent == nil {
-				t.Fatalf("got %+v, want %+v; log:\n%s", got, tc.want, logs.String())
+			// Only the fields of updates and the comparison count here.
+			cmp := got
+			cmp.ID, cmp.Name, cmp.Version, cmp.Database, cmp.Egress, cmp.Ingress = "", nil, "", "", false, false
+			cmp.Resources, cmp.Permissions, cmp.ManifestSHA256 = CatalogResources{}, nil, ""
+			if !reflect.DeepEqual(cmp, tc.want) {
+				t.Fatalf("got %+v (previous %+v), want %+v (previous %+v); log:\n%s", got, got.Previous, tc.want, tc.want.Previous, logs.String())
 			}
 			if tc.wantLog != "" && !strings.Contains(logs.String(), "stored module.json is unreadable") ||
 				tc.wantLog != "" && !strings.Contains(logs.String(), tc.wantLog) {

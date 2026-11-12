@@ -53,6 +53,10 @@ const CATALOG_BODY = {
       installed_version: '',
       update_available: false,
       consent: [],
+      image: 'codeberg.org/oerm/vereinos-kasse',
+      ingress_path: '/',
+      unsupported: [],
+      previous: null,
     },
     {
       id: 'imkerei',
@@ -68,6 +72,10 @@ const CATALOG_BODY = {
       installed_version: '2026.10.0',
       update_available: false,
       consent: [],
+      image: 'codeberg.org/oerm/vereinos-imkerei',
+      ingress_path: '/',
+      unsupported: [],
+      previous: { version: '2026.10.0', image: 'codeberg.org/oerm/vereinos-imkerei', egress: false, ingress_path: '/', permissions: [] },
     },
   ],
 };
@@ -641,7 +649,12 @@ describe('starting, stopping and backing up', () => {
   const TERMINE = { id: 'termine', name: {}, version: '', managed: false, installed_at: null, state: 'unknown', sign_in: true, disturbed: false, resources: null };
   const ACTIONS_CATALOG = {
     modules: [
-      { ...CATALOG_BODY.modules[0], installed: true },
+      {
+        ...CATALOG_BODY.modules[0],
+        installed: true,
+        installed_version: '2026.10.1',
+        previous: { ...CATALOG_BODY.modules[1]!.previous, version: '2026.10.1', image: 'codeberg.org/oerm/vereinos-kasse' },
+      },
       CATALOG_BODY.modules[1],
       { ...CATALOG_BODY.modules[1], id: 'leer', name: { de: 'Leer', en: 'Empty' }, database: '' },
     ],
@@ -1042,7 +1055,7 @@ describe('module job answers', () => {
     expect(toJobs({ jobs: [job()] })).toHaveLength(1);
     expect(() => toJobs({ jobs: {} })).toThrow();
     expect(() => toJob(job({ action: 'migrate' }))).toThrow();
-    // An update (core API, ii-c offers it here) is read like any job.
+    // An update is read like any job.
     expect(toJob(job({ action: 'update', state: 'failed', code: 'consent_required', finished_at: '2026-10-26T09:01:00Z' }))).toMatchObject({
       action: 'update',
       code: 'consent_required',

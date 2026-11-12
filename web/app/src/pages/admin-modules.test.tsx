@@ -65,6 +65,10 @@ const entry = (id: string, ingress: boolean) => ({
   installed_version: '2026.10.1',
   update_available: false,
   consent: [],
+  image: `codeberg.org/oerm/vereinos-${id}`,
+  ingress_path: ingress ? '/' : '',
+  unsupported: [],
+  previous: { version: '2026.10.1', image: `codeberg.org/oerm/vereinos-${id}`, egress: false, ingress_path: ingress ? '/' : '', permissions: [] },
 });
 const CATALOG_BODY = { modules: [entry('kasse', true), entry('imkerei', true)] };
 
