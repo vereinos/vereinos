@@ -290,9 +290,11 @@ describe('step 2: the plan', () => {
     expect(quota!.textContent).toContain(`${T.config.keys.inbox_quota_mb} (inbox_quota_mb): 2048 → 4096`);
     expect(quota!.querySelector('pre')?.textContent).toBe('sudo vos-core config set inbox_quota_mb 4096\nsudo systemctl restart vos-core');
     expect(quota!.querySelector('[data-transport-shorter]')).toBeNull();
-    expect(retention!.querySelector('pre')?.textContent).toBe('sudo vos-core config set member_retention_years 2\nsudo systemctl restart vos-core');
+    expect(retention!.querySelector('pre')?.textContent).toBe(
+      'sudo -u vereinos vos-core backup create\nsudo vos-core config set member_retention_years 2\nsudo systemctl restart vos-core',
+    );
     const warning = retention!.querySelector('[data-transport-shorter]')!;
-    expect(warning.textContent).toBe(T.config.shorter);
+    expect(warning.textContent).toBe(T.config.shorter.replace('{{command}}', 'sudo -u vereinos vos-core backup create'));
     expect(warning.className).toContain('bg-error-container');
     // The warning stands at the step, not once more among the notes.
     expect(items(app, '[data-transport-notes]')).toEqual([`config.log_level: ${T.note.config}`]);
@@ -302,7 +304,10 @@ describe('step 2: the plan', () => {
     expect(copy.getAttribute('aria-describedby')).toBe(warning.id);
     await click(copy);
     await flush();
-    expect(writeText).toHaveBeenCalledWith('sudo vos-core config set member_retention_years 2\nsudo systemctl restart vos-core');
+    // The copied text starts with the core backup, as the plan's backup step does not run.
+    expect(writeText).toHaveBeenCalledWith(
+      'sudo -u vereinos vos-core backup create\nsudo vos-core config set member_retention_years 2\nsudo systemctl restart vos-core',
+    );
     expect(app.container.querySelector('[data-transport-config] + [role="status"]')?.textContent).toBe(
       T.config.copied.replace('{{key}}', 'member_retention_years'),
     );
@@ -320,7 +325,29 @@ describe('step 2: the plan', () => {
     const app = await toPlan();
     expect(app.container.querySelector('[data-transport-config]')).toBeNull();
     expect(items(app, '[data-transport-blockers]')).toEqual([T.blocker.invalid_config_value.replace('{{key}}', 'inbox_quota_mb').replace('{{where}}', T.blocker.inFile)]);
-    expect(items(app, '[data-transport-notes]')).toEqual([`config.member_retention_years: ${T.note.retention_shorter}`]);
+    expect(items(app, '[data-transport-notes]')).toEqual([
+      `config.member_retention_years: ${T.note.retention_shorter.replace('{{command}}', 'sudo -u vereinos vos-core backup create')}`,
+    ]);
+  });
+
+  it('warns that zero years erase all members who have left', async () => {
+    const configSet = (key: string, from: string, to: string) => ({ ...step('config_set', '', from, to), key });
+    stub({
+      [PLAN]: answer(
+        refused('config_by_hand', {
+          steps: [step('backup'), configSet('member_retention_years', '3', '0'), step('verify')],
+          notes: [{ code: 'retention_shorter', path: 'config.member_retention_years' }],
+        }),
+      ),
+    });
+    const app = await toPlan();
+    const retention = app.container.querySelector('[data-transport-config] > li')!;
+    expect(retention.querySelector('[data-transport-shorter]')?.textContent).toBe(
+      T.config.shorterZero.replace('{{command}}', 'sudo -u vereinos vos-core backup create'),
+    );
+    expect(retention.querySelector('pre')?.textContent).toBe(
+      'sudo -u vereinos vos-core backup create\nsudo vos-core config set member_retention_years 0\nsudo systemctl restart vos-core',
+    );
   });
 
   it('links to the modules for a new module', async () => {

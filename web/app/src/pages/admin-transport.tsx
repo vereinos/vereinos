@@ -23,6 +23,7 @@ import { RIGHT_ROLES_READ } from '@/lib/roles';
 import {
   applyTransport,
   BLOCKER_CODES,
+  CORE_BACKUP_COMMAND,
   configStepsOf,
   downloadOwnStand,
   forgetStored,
@@ -652,7 +653,7 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
           <ul aria-labelledby={ids.notes} className="flex list-disc flex-col gap-1 ps-6 text-body-medium" data-transport-notes="">
             {notes.map((n) => (
               <li key={`${n.code} ${n.path}`} className="wrap-anywhere" data-code={n.code}>
-                <code className="font-mono">{n.path}</code>: {t(`transport.note.${(NOTE_CODES as readonly string[]).includes(n.code) ? n.code : 'unknown'}`)}
+                <code className="font-mono">{n.path}</code>: {t(`transport.note.${(NOTE_CODES as readonly string[]).includes(n.code) ? n.code : 'unknown'}`, { command: CORE_BACKUP_COMMAND })}
               </li>
             ))}
           </ul>

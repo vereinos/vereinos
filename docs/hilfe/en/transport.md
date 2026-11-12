@@ -39,10 +39,10 @@ At the first error the supervisor stops. It sets the module concerned back to th
 A transport takes two settings along: the **retention period of members** (`member_retention_years`, 0 to 10 years) and the **storage of the inbox** (`inbox_quota_mb`). All others belong to this installation and stay as they are. The settings are in a file on the server that VereinOS does not change itself and reads only at start. That is why the plan says “The administration changes these settings on the server”, and there is no “Start transport”.
 
 How to go on:
-1. The person looking after the server runs the commands of the plan, for example `sudo vos-core config set member_retention_years 2` and then `sudo systemctl restart vos-core`. **Copy commands** puts both on the clipboard.
+1. The person looking after the server runs the commands of the plan in order, for example `sudo vos-core config set member_retention_years 2` and then `sudo systemctl restart vos-core`. **Copy commands** puts all of them on the clipboard.
 2. Then choose the file here again. The new plan no longer has these settings and can be released if there are still modules or roles to transport.
 
-**Shorter period:** If the retention period in the file is shorter, the plan shows a warning. After the restart VereinOS at once erases all members who left and whose shorter period has ended, for good, see [Members](https://codeberg.org/oerm/vereinos/src/branch/main/docs/mitglieder.md#löschfrist). Back up first: `sudo systemctl start vos-core-backup`. Only this backup brings erased members back.
+**Shorter period:** If the retention period in the file is shorter, the plan shows a warning. After the restart VereinOS at once erases all members who left and whose shorter period has ended, for good, see [Members](https://codeberg.org/oerm/vereinos/src/branch/main/docs/mitglieder.md#löschfrist). With a period of 0 these are all members who left. That is why the first command is then `sudo -u vereinos vos-core backup create`: it backs up the core with the members. The backup before the transport covers only the modules, and with a setting by hand it does not run at all. Run the other commands only when the backup ends without an error; if the key for backups is missing, the command says so ([Create the key](/hilfe/backup#schluessel)). Only this backup brings erased members back.
 
 ## Core update {#kern-update}
 

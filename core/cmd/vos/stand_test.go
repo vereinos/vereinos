@@ -290,6 +290,7 @@ func TestStandPlanExitCodes(t *testing.T) {
 	shellValue := write("shell-value.json", retention, `"member_retention_years": "2; rm -rf /"`)
 	leadingZero := write("leading-zero.json", retention, `"member_retention_years": "02"`)
 	shorterBlocked := write("shorter-blocked.json", retention, `"member_retention_years": "1"`, `"version": "2026.11.1"`, `"version": "dev+abc"`)
+	zero := write("zero.json", retention, `"member_retention_years": "0"`)
 
 	cases := []struct {
 		name    string
@@ -308,8 +309,13 @@ func TestStandPlanExitCodes(t *testing.T) {
 				"   sudo vos-core config set member_retention_years 4\n   sudo systemctl restart vos-core\n3. verify:"},
 			[]string{"warning", "core_update"}, ""},
 		{"shorter retention, blocked", []string{shorterBlocked, test}, 3,
-			[]string{"blocked: not_a_release: core:", "\nwarning: after the restart the core at once erases members whose shorter period has ended\n"},
-			[]string{"1. ", "sudo", "note: config.member_retention_years"}, ""},
+			[]string{"blocked: not_a_release: core:", "\nwarning: after the restart the core at once erases members whose shorter period has ended\nwarning: back up the core first with sudo -u vereinos vos-core backup create\n"},
+			[]string{"1. ", "config set", "note: config.member_retention_years"}, ""},
+		{"retention of zero years", []string{zero, test}, 1,
+			[]string{"2. config_set: member_retention_years 2 -> 0, by hand; the core reads the file only at start\n" +
+				"   sudo -u vereinos vos-core backup create\n   sudo vos-core config set member_retention_years 0\n   sudo systemctl restart vos-core\n" +
+				"   warning: after the restart the core at once erases all members who have left\n   warning: back up the core first with sudo -u vereinos vos-core backup create\n3. verify:"},
+			[]string{"shorter period"}, ""},
 		{"shell characters in a value", []string{shellValue, test}, 3,
 			[]string{"blocked: invalid_config_value: member_retention_years: the target value is not a whole number from 0 to 10\n"},
 			[]string{"1. ", "sudo", "rm -rf"}, ""},

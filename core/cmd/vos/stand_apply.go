@@ -200,11 +200,13 @@ func (c *cli) standApply(args []string) error {
 	for i, s := range p.Steps {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, applyStepLine(s))
 		if s.Kind == stand.StepConfigSet {
-			for _, l := range configCommands(s.step()) {
+			for _, l := range configCommands(s.step(), shorter) {
 				fmt.Fprintf(&b, "   %s\n", l)
 			}
 			if retentionStep(s.step()) && shorter {
-				fmt.Fprintf(&b, "   %s\n", warnRetention)
+				for _, l := range retentionWarning(s.To) {
+					fmt.Fprintf(&b, "   %s\n", l)
+				}
 			}
 		}
 	}

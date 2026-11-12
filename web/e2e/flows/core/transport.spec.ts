@@ -110,7 +110,11 @@ test('Transport', async ({ page, vos }) => {
   const config = page.getByRole('list', { name: t('transport.config.title') });
   await expect(config.getByRole('listitem')).toHaveCount(2);
   await expect(config.getByText('sudo vos-core config set member_retention_years 2')).toBeVisible();
-  await expect(config.getByText(t('transport.config.shorter'))).toBeVisible();
+  // The core backup comes first: the plan's backup step does not run for config_set.
+  await expect(config.locator('pre').filter({ hasText: 'member_retention_years' })).toHaveText(
+    'sudo -u vereinos vos-core backup create\nsudo vos-core config set member_retention_years 2\nsudo systemctl restart vos-core',
+  );
+  await expect(config.getByText(t('transport.config.shorter', { command: 'sudo -u vereinos vos-core backup create' }))).toBeVisible();
   await expect(page.getByRole('button', { name: t('transport.config.copyLabel', { key: 'member_retention_years' }) })).toBeVisible();
   await expect(page.getByRole('link', { name: t('transport.config.help') })).toHaveAttribute('href', '/hilfe/transport#konfiguration');
   await expect(page.getByRole('button', { name: t('transport.next'), exact: true })).toHaveCount(0);

@@ -2577,7 +2577,8 @@
         "inbox_quota_mb": "Storage of the inbox in MB"
       },
       "change": "{{from}} → {{to}}",
-      "shorter": "At the restart the shorter period erases at once all members whose period has then ended. Back up first.",
+      "shorter": "At the restart the shorter period erases at once and for good all members whose period has then ended. So the first command backs up the core ({{command}}); run the others only when it ends without an error.",
+        "shorterZero": "With 0 years the core erases at once and for good all members who have left at the restart. So the first command backs up the core ({{command}}); run the others only when it ends without an error.",
       "copy": "Copy commands",
       "copyLabel": "Copy commands ({{key}})",
       "copied": "Commands for {{key}} copied.",
@@ -2616,7 +2617,7 @@
       "role_only_current": "only on this installation; a transport never deletes roles",
       "role_builtin": "built-in role; it comes with the version of the core",
       "unknown": "differs",
-      "retention_shorter": "At the restart the shorter period erases at once all members whose period has then ended. Back up first."
+      "retention_shorter": "At the restart the shorter period erases at once and for good all members whose period has then ended. Back up the core first: {{command}}"
     },
     "release": {
       "title": "Release the transport",

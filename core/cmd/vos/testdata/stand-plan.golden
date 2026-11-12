@@ -8,9 +8,11 @@ testdata/stand-test.json -> testdata/stand-prod.json
    3) install the package; it brings the module catalog:
    sudo apt-get install ./vereinos_2026.11.1_ARCH.deb
 3. config_set: member_retention_years 3 -> 2, by hand; the core reads the file only at start
+   sudo -u vereinos vos-core backup create
    sudo vos-core config set member_retention_years 2
    sudo systemctl restart vos-core
    warning: after the restart the core at once erases members whose shorter period has ended
+   warning: back up the core first with sudo -u vereinos vos-core backup create
 4. module_update: imkerei 2026.10.0 -> 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor update imkerei
 5. module_install: chat 2026.11.0

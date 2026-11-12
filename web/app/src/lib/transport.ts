@@ -55,7 +55,6 @@ export const CONFIG_KEYS = ['inbox_quota_mb', 'member_retention_years'] as const
 /** A value of a config_set step: a whole number without sign or leading zeros, as the core checks it. */
 const CONFIG_VALUE = /^(0|[1-9][0-9]{0,8})$/;
 
-
 /** Codes of a transport job or step that modules.jobCodes does not explain; texts under transport.codes.<code>. */
 export const TRANSPORT_ONLY_CODES = ['catalog_differs', 'not_newer', 'consent_required', 'restore_pending'] as const;
 export const TRANSPORT_CODES = [...JOB_CODES, ...TRANSPORT_ONLY_CODES] as const;
@@ -201,9 +200,24 @@ export function configStepsOf(p: Plan): PlanStep[] {
   return p.steps.filter((s) => s.kind === 'config_set');
 }
 
-/** The commands of a config_set step: set the value, then restart the core. */
-export function configCommands(s: PlanStep): string {
-  return `sudo vos-core config set ${s.key} ${s.to}\n${RESTART_COMMAND}`;
+/** Backs up the core now (docs/backup.md); fails visibly without the key pair of the backups. */
+export const CORE_BACKUP_COMMAND = 'sudo -u vereinos vos-core backup create';
+
+/** Whether s shortens member_retention_years, given the note retention_shorter of its plan. */
+export function shortensRetention(s: PlanStep, shorter: boolean): boolean {
+  return shorter && s.kind === 'config_set' && s.key === 'member_retention_years';
+}
+
+/**
+ * The commands of a config_set step: set the value, then restart the core.
+ * A shorter retention erases for good at the restart, and the backup step
+ * of the plan never runs for config_set (config_by_hand): the core backup
+ * comes first.
+ */
+export function configCommands(s: PlanStep, shorter: boolean): string {
+  const cmds = [`sudo vos-core config set ${s.key} ${s.to}`, RESTART_COMMAND];
+  if (shortensRetention(s, shorter)) cmds.unshift(CORE_BACKUP_COMMAND);
+  return cmds.join('\n');
 }
 
 /** The role steps of a plan: new roles first, then changed ones. */

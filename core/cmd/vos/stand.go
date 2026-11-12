@@ -166,9 +166,18 @@ const (
 	cmdRestartCore = "sudo systemctl restart vos-core"
 )
 
-// warnRetention is the line after a config_set that shortens
-// member_retention_years (stand.NoteRetentionShorter).
-const warnRetention = "warning: after the restart the core at once erases members whose shorter period has ended"
+// retentionWarning are the lines after a config_set that shortens
+// member_retention_years to "to" (stand.NoteRetentionShorter); "" when no
+// step carries the new value. The backup step of a plan with config_set
+// never runs (config_by_hand), so the warning names the core backup.
+func retentionWarning(to string) []string {
+	what := "erases members whose shorter period has ended"
+	if to == "0" {
+		what = "erases all members who have left"
+	}
+	return []string{"warning: after the restart the core at once " + what,
+		"warning: back up the core first with " + cmdCoreBackup}
+}
 
 // validStep reports whether every id, version, key, value and right of s
 // looks like one: a config_set has a key of stand.TransportableConfig and
@@ -247,12 +256,12 @@ func (c *cli) standPlan(args []string) error {
 	fmt.Fprintf(&b, "%s -> %s\n", pos[0], pos[1])
 	shorter := hasNote(res.Notes, stand.NoteRetentionShorter)
 	for i, s := range res.Steps {
-		lines, err := stepLines(s, current)
+		lines, err := stepLines(s, current, shorter)
 		if err != nil {
 			return err
 		}
 		if retentionStep(s) && shorter {
-			lines = append(lines, warnRetention)
+			lines = append(lines, retentionWarning(s.To)...)
 		}
 		fmt.Fprintf(&b, "%d. %s\n", i+1, lines[0])
 		for _, l := range lines[1:] {
@@ -283,7 +292,7 @@ func (c *cli) standPlan(args []string) error {
 // ids, versions and rights; the check here keeps anything else out of a
 // command line even if that changes. A role step has no command: names
 // from the file never go into one.
-func stepLines(s stand.Step, current stand.Stand) ([]string, error) {
+func stepLines(s stand.Step, current stand.Stand, shorter bool) ([]string, error) {
 	if !validStep(s) {
 		return nil, fmt.Errorf("stand plan: step %s has an invalid id, version or right", s.Kind)
 	}
@@ -298,7 +307,7 @@ func stepLines(s stand.Step, current stand.Stand) ([]string, error) {
 			"3) install the package; it brings the module catalog:",
 			"sudo apt-get install ./" + deb}, nil
 	case stand.StepConfigSet:
-		return append([]string{configLine(s) + "; the core reads the file only at start"}, configCommands(s)...), nil
+		return append([]string{configLine(s)}, configCommands(s, shorter)...), nil
 	case stand.StepModuleUpdate:
 		return []string{fmt.Sprintf("module_update: %s %s -> %s", s.Module, s.From, s.To),
 			cmdSupervisor + "update " + s.Module}, nil
@@ -323,13 +332,19 @@ func stepLines(s stand.Step, current stand.Stand) ([]string, error) {
 
 // configLine describes a config_set step s that validStep took.
 func configLine(s stand.Step) string {
-	return fmt.Sprintf("config_set: %s %s -> %s, by hand", s.Key, s.From, s.To)
+	return fmt.Sprintf("config_set: %s %s -> %s, by hand; the core reads the file only at start", s.Key, s.From, s.To)
 }
 
 // configCommands are the commands of a config_set step s that validStep
-// took: only a key of stand.TransportableConfig and a parsed number.
-func configCommands(s stand.Step) []string {
-	return []string{cmdConfigSet + s.Key + " " + s.To, cmdRestartCore}
+// took: only a key of stand.TransportableConfig and a parsed number. A
+// shorter retention erases for good at the restart, so the core backup
+// comes first: the backup step of the plan does not run for config_set.
+func configCommands(s stand.Step, shorter bool) []string {
+	cmds := []string{cmdConfigSet + s.Key + " " + s.To, cmdRestartCore}
+	if shorter && retentionStep(s) {
+		cmds = append([]string{cmdCoreBackup}, cmds...)
+	}
+	return cmds
 }
 
 func retentionStep(s stand.Step) bool {
@@ -348,7 +363,7 @@ func writeNotes(b *strings.Builder, notes []stand.Note, steps bool) {
 		case n.Code != stand.NoteRetentionShorter:
 			fmt.Fprintf(b, "note: %s\n", noteLine(n))
 		case !steps:
-			b.WriteString(warnRetention + "\n")
+			b.WriteString(strings.Join(retentionWarning(""), "\n") + "\n")
 		}
 	}
 }
