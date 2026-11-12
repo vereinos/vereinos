@@ -447,9 +447,14 @@ func TestRemoveIngress(t *testing.T) {
 			if got := exists(filepath.Join(sdir, "db_password")); got != tc.keepDB {
 				t.Fatalf("db_password kept: %v, want %v", got, tc.keepDB)
 			}
-			// secrets/<id> held only the client secret for sqlite.
-			if !tc.keepDB && exists(sdir) {
-				t.Fatal("empty secrets directory left")
+			// Without --purge only the publisher mark stays next to the kept
+			// data; with it, secrets/<id> goes.
+			purged := len(tc.args) > 0
+			if got := exists(filepath.Join(sdir, publisherMarkName)); got == purged {
+				t.Fatalf("publisher mark kept: %v", got)
+			}
+			if purged && exists(sdir) {
+				t.Fatal("secrets directory left after --purge")
 			}
 			if tc.name == "sqlite" && !strings.Contains(r.stdout, "its data was kept (volume vos-mod-imkerei-data)") {
 				t.Fatalf("stdout: %s", r.stdout)

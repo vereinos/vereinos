@@ -168,6 +168,10 @@ func TestCatalogUpdateFields(t *testing.T) {
 			cmp := got
 			cmp.ID, cmp.Name, cmp.Version, cmp.Database, cmp.Egress, cmp.Ingress = "", nil, "", "", false, false
 			cmp.Resources, cmp.Permissions, cmp.ManifestSHA256 = CatalogResources{}, nil, ""
+			if cmp.Publisher != catalogPublisher {
+				t.Fatalf("publisher %q", cmp.Publisher)
+			}
+			cmp.Publisher = ""
 			if !reflect.DeepEqual(cmp, tc.want) {
 				t.Fatalf("got %+v (previous %+v), want %+v (previous %+v); log:\n%s", got, got.Previous, tc.want, tc.want.Previous, logs.String())
 			}

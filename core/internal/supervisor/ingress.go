@@ -352,22 +352,7 @@ func checkModuleIngressDir(path string, fi os.FileInfo) error {
 // removeSignInSecret deletes secrets/<id>/oidc_client_secret and then
 // secrets/<id> if nothing else is left in it.
 func removeSignInSecret(dir, id string) error {
-	exists, err := existingSecretsDir(dir, id)
-	if err != nil || !exists {
-		return err
-	}
-	sdir := moduleSecretsDir(dir, id)
-	if err := removeFile(filepath.Join(sdir, oidcSecretName)); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(sdir)
-	if err != nil {
-		return err
-	}
-	if len(entries) == 0 {
-		return os.Remove(sdir)
-	}
-	return nil
+	return removeSecretFile(dir, id, oidcSecretName)
 }
 
 // relayDirOf returns <ingress_dir>/<id> as the stored compose.json of

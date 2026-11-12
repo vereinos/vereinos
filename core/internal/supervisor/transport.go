@@ -177,6 +177,9 @@ func (t *transport) update(ctx context.Context, u TransportUpdate) (err error) {
 func checkUpdatable(dir string, entries []catalogEntry, st *State, u TransportUpdate) error {
 	id := st.ID
 	entry, ok := findCatalog(entries, id)
+	if ok && entry.publisherName() != st.publisherName() {
+		return publisherDiffers(st, entry)
+	}
 	if !ok || entry.m.Version != u.Version {
 		return withCode(CodeCatalogDiffers, usagef("module %s: the catalog does not offer version %s (vos-supervisor list and the catalog of the installed package tell the versions)", id, u.Version))
 	}
