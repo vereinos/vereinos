@@ -14,7 +14,7 @@ The first command should show “active (running)” (otherwise `sudo systemctl 
 sudo install -d -m 0750 -o vereinos-supervisor -g vereinos /run/vereinos-supervisor
 sudo -u vereinos-supervisor vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-group vereinos
 sudo vos-core config set supervisor_socket /run/vereinos-supervisor/supervisor.sock
-sudo systemctl restart vereinos
+sudo systemctl restart vos-core
 ```
 
 ## What the states mean {#zustaende}

@@ -17,7 +17,7 @@ func prodStand() Stand {
 	return Stand{
 		Format: Format,
 		Core:   Core{Version: "2026.10.3", Schema: 36},
-		Config: map[string]string{"log_level": "info", "public_url": "https://verein.example"},
+		Config: map[string]string{"log_level": "info", "public_url": "https://verein.example", "member_retention_years": "3", "inbox_quota_mb": "1024"},
 		Modules: []Module{
 			{ID: "kasse", Version: "2026.10.1", Digest: ""},
 			{ID: "imkerei", Version: "2026.10.0", Digest: digestA},
@@ -301,6 +301,104 @@ func TestPlan(t *testing.T) {
 			notes:    []Note{{NoteConfig, "config.log_level"}, {NoteOnlyCurrent, "modules.chat"}},
 		},
 		{
+			name: "transportable configuration",
+			target: func(s *Stand) {
+				s.Config["member_retention_years"] = "10"
+				s.Config["inbox_quota_mb"] = "1048576"
+				s.Modules[1].Version = "2026.11.0"
+				s.Core.Version = "2026.11.0"
+			},
+			curr: same,
+			steps: []Step{
+				{Kind: StepBackup},
+				{Kind: StepCoreUpdate, From: "2026.10.3", To: "2026.11.0"},
+				{Kind: StepConfigSet, Key: "inbox_quota_mb", From: "1024", To: "1048576"},
+				{Kind: StepConfigSet, Key: "member_retention_years", From: "3", To: "10"},
+				{Kind: StepModuleUpdate, Module: "kasse", From: "2026.10.1", To: "2026.11.0"},
+				{Kind: StepVerify},
+			},
+		},
+		{
+			name:   "shorter retention",
+			target: func(s *Stand) { s.Config["member_retention_years"] = "0" },
+			curr:   same,
+			steps: []Step{
+				{Kind: StepBackup},
+				{Kind: StepConfigSet, Key: "member_retention_years", From: "3", To: "0"},
+				{Kind: StepVerify},
+			},
+			notes: []Note{{NoteRetentionShorter, "config.member_retention_years"}},
+		},
+		{
+			name: "smaller quota and roles",
+			target: func(s *Stand) {
+				s.Config["inbox_quota_mb"] = "1"
+				s.Roles = append(s.Roles, Role{ID: "kasse", Name: "Kasse"})
+			},
+			curr: same,
+			steps: []Step{
+				{Kind: StepBackup},
+				{Kind: StepConfigSet, Key: "inbox_quota_mb", From: "1024", To: "1"},
+				{Kind: StepRoleCreate, Role: "kasse", Name: "Kasse"},
+				{Kind: StepVerify},
+			},
+		},
+		{
+			name: "instance values stay notes",
+			target: func(s *Stand) {
+				s.Config["log_level"] = "debug"
+				s.Config["public_url"] = "https://test.verein.example"
+			},
+			curr:  same,
+			notes: []Note{{NoteConfig, "config.log_level"}, {NoteConfig, "config.public_url"}},
+		},
+		{
+			name: "invalid configuration values",
+			target: func(s *Stand) {
+				s.Config["member_retention_years"] = "011"
+				s.Config["inbox_quota_mb"] = "0"
+			},
+			curr: same,
+			blockers: []Blocker{
+				{Code: BlockInvalidConfigValue, Side: SideTarget, Key: "inbox_quota_mb"},
+				{Code: BlockInvalidConfigValue, Side: SideTarget, Key: "member_retention_years"},
+			},
+		},
+		{
+			name:     "retention out of range",
+			target:   func(s *Stand) { s.Config["member_retention_years"] = "11" },
+			curr:     same,
+			blockers: []Blocker{{Code: BlockInvalidConfigValue, Side: SideTarget, Key: "member_retention_years"}},
+		},
+		{
+			name:     "not a number in production",
+			target:   same,
+			curr:     func(s *Stand) { s.Config["member_retention_years"] = "abc" },
+			blockers: []Blocker{{Code: BlockInvalidConfigValue, Side: SideCurrent, Key: "member_retention_years"}},
+		},
+		{
+			name:     "shell characters in a value",
+			target:   func(s *Stand) { s.Config["member_retention_years"] = "2; rm -rf /" },
+			curr:     same,
+			blockers: []Blocker{{Code: BlockInvalidConfigValue, Side: SideTarget, Key: "member_retention_years"}},
+		},
+		{
+			name:     "key missing on one side",
+			target:   func(s *Stand) { delete(s.Config, "inbox_quota_mb") },
+			curr:     same,
+			blockers: []Blocker{{Code: BlockInvalidConfigValue, Side: SideTarget, Key: "inbox_quota_mb"}},
+		},
+		{
+			name: "blocked plan keeps the warning",
+			target: func(s *Stand) {
+				s.Config["member_retention_years"] = "1"
+				s.Modules[0].Version = "2026.9.0"
+			},
+			curr:     same,
+			blockers: []Blocker{{Code: BlockDowngrade, Module: "imkerei", From: "2026.10.0", To: "2026.9.0"}},
+			notes:    []Note{{NoteRetentionShorter, "config.member_retention_years"}},
+		},
+		{
 			name: "invalid ids from elsewhere than Decode",
 			target: func(s *Stand) {
 				s.Modules = append(s.Modules, Module{ID: "x; rm -rf /", Version: "2026.11.0"})
@@ -332,7 +430,11 @@ func TestPlan(t *testing.T) {
 			}
 			for _, s := range got.Steps {
 				for _, v := range []string{s.From, s.To} {
-					if v != "" && !IsRelease(v) {
+					if s.Kind == StepConfigSet {
+						if _, ok := ConfigValue(s.Key, v); !ok {
+							t.Errorf("step %+v: value %q", s, v)
+						}
+					} else if v != "" && !IsRelease(v) {
 						t.Errorf("step %+v: version %q", s, v)
 					}
 				}
@@ -351,6 +453,44 @@ func TestPlan(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestConfigValue(t *testing.T) {
+	cases := []struct {
+		key, v string
+		n      int
+		ok     bool
+	}{
+		{"member_retention_years", "0", 0, true},
+		{"member_retention_years", "10", 10, true},
+		{"member_retention_years", "11", 0, false},
+		{"member_retention_years", "011", 0, false},
+		{"member_retention_years", "-1", 0, false},
+		{"member_retention_years", "+2", 0, false},
+		{"member_retention_years", " 2", 0, false},
+		{"member_retention_years", "2.0", 0, false},
+		{"member_retention_years", "abc", 0, false},
+		{"member_retention_years", "", 0, false},
+		{"inbox_quota_mb", "0", 0, false},
+		{"inbox_quota_mb", "1", 1, true},
+		{"inbox_quota_mb", "1048576", 1 << 20, true},
+		{"inbox_quota_mb", "1048577", 0, false},
+		{"inbox_quota_mb", "99999999999", 0, false},
+		{"log_level", "1", 0, false},
+	}
+	for _, tc := range cases {
+		if n, ok := ConfigValue(tc.key, tc.v); n != tc.n || ok != tc.ok {
+			t.Errorf("ConfigValue(%q, %q) = %d, %v", tc.key, tc.v, n, ok)
+		}
+	}
+	keys := TransportableConfig()
+	if len(keys) != 2 || keys[0].Key != "inbox_quota_mb" || keys[1].Key != "member_retention_years" {
+		t.Fatalf("TransportableConfig = %+v", keys)
+	}
+	keys[0].Max = 0
+	if TransportableConfig()[0].Max != MaxInboxQuotaMB {
+		t.Fatal("TransportableConfig shares its list")
 	}
 }
 

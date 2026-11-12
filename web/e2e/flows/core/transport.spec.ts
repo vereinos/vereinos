@@ -6,7 +6,9 @@ import { texts } from '../../src/i18n.ts';
 // core of the run, which has no supervisor: its own stand has no modules,
 // so a file with one module plans to the blocker modules_unknown (a real
 // answer of POST /api/v1/transport/plan). Then the flow plays the core
-// with page.route: a plan with two updates and two role steps (one of
+// with page.route: first a plan the core refuses as config_by_hand (a
+// shorter retention and a larger inbox, with their commands), then a
+// plan with two updates and two role steps (one of
 // them loses a right, held by 3 accounts), the release (202, roles
 // applied) and the job, running and then succeeded, up to "Transport
 // verified". Nothing is applied. The core answers GET /api/v1/modules/jobs with 503
@@ -15,7 +17,7 @@ const t = texts('app');
 
 const PLAN_ID = 'a'.repeat(64);
 const JOB_ID = '0123456789abcdef0123456789abcdef';
-const step0 = { kind: '', module: '', from: '', to: '', role: '', name: '', add: [] as string[], remove: [] as string[] };
+const step0 = { kind: '', module: '', from: '', to: '', role: '', name: '', add: [] as string[], remove: [] as string[], key: '' };
 const update = (module: string, from: string) => ({ ...step0, kind: 'module_update', module, from, to: '2026.11.0' });
 const plan = {
   plan_id: PLAN_ID,
@@ -33,6 +35,17 @@ const plan = {
   notes: [
     { code: 'config', path: 'config.log_level' },
     { code: 'role_only_current', path: 'roles.vorstand' },
+  ],
+};
+const configSet = (key: string, from: string, to: string) => ({ ...step0, kind: 'config_set', key, from, to });
+const configPlan = {
+  ...plan,
+  applicable: false,
+  refusal: 'config_by_hand',
+  steps: [{ ...step0, kind: 'backup' }, configSet('inbox_quota_mb', '2048', '4096'), configSet('member_retention_years', '3', '2'), update('imkerei', '2026.10.0'), { ...step0, kind: 'verify' }],
+  notes: [
+    { code: 'config', path: 'config.log_level' },
+    { code: 'retention_shorter', path: 'config.member_retention_years' },
   ],
 };
 const nothing = { ...plan, applicable: false, refusal: 'nothing_to_transport', steps: [], notes: [] };
@@ -76,17 +89,36 @@ test('Transport', async ({ page, vos }) => {
   // From here the flow plays the core.
   let applied = false;
   let done = false;
-  await page.route('**/api/v1/transport/plan', (route) => route.fulfill({ json: applied ? nothing : plan }));
+  let byHand = true;
+  await page.route('**/api/v1/transport/plan', (route) => route.fulfill({ json: applied ? nothing : byHand ? configPlan : plan }));
   await page.route('**/api/v1/transport/apply', (route) => {
     applied = true;
     return route.fulfill({ status: 202, json: { job: job('running'), roles_applied: true } });
   });
   await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: applied ? [job(done ? 'succeeded' : 'running')] : [] } }));
 
-  await page.getByRole('button', { name: t('transport.back') }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('transport.file.title') })).toBeVisible();
-  await page.getByRole('button', { name: t('transport.next'), exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('transport.plan.title') })).toBeVisible();
+  const replan = async () => {
+    await page.getByRole('button', { name: t('transport.back') }).click();
+    await expect(page.getByRole('heading', { level: 1, name: t('transport.file.title') })).toBeVisible();
+    await page.getByRole('button', { name: t('transport.next'), exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: t('transport.plan.title') })).toBeVisible();
+  };
+
+  // Settings the core does not write: commands for the server, no release.
+  await replan();
+  await expect(page.getByText(t('transport.refusal.config_by_hand'))).toBeVisible();
+  const config = page.getByRole('list', { name: t('transport.config.title') });
+  await expect(config.getByRole('listitem')).toHaveCount(2);
+  await expect(config.getByText('sudo vos-core config set member_retention_years 2')).toBeVisible();
+  await expect(config.getByText(t('transport.config.shorter'))).toBeVisible();
+  await expect(page.getByRole('button', { name: t('transport.config.copyLabel', { key: 'member_retention_years' }) })).toBeVisible();
+  await expect(page.getByRole('link', { name: t('transport.config.help') })).toHaveAttribute('href', '/hilfe/transport#konfiguration');
+  await expect(page.getByRole('button', { name: t('transport.next'), exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: t('transport.release.start') })).toHaveCount(0);
+  await vos.check('Konfiguration von Hand');
+
+  byHand = false;
+  await replan();
   const updates = page.getByRole('list', { name: t('transport.plan.updatesTitle_other', { count: 2 }) });
   await expect(updates.getByRole('listitem')).toHaveText(['imkerei: 2026.10.0 → 2026.11.0', 'kasse: 2026.10.1 → 2026.11.0']);
   await expect(page.getByText(t('transport.plan.backup'))).toBeVisible();

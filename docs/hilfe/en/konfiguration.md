@@ -41,7 +41,7 @@ This mostly concerns servers that someone else has set up. Some servers also set
 A changed setting only takes effect after a restart:
 
 ```
-sudo systemctl restart vereinos
+sudo systemctl restart vos-core
 ```
 
-If the service has another name on your server, use that name. If VereinOS does not start afterwards, the log (the messages VereinOS writes when it starts, shown with `sudo journalctl -u vereinos`) names every invalid setting. You can fix it right away with `config set` or `config unset`.
+If the service has another name on your server, use that name. If VereinOS does not start afterwards, the log (the messages VereinOS writes when it starts, shown with `sudo journalctl -u vos-core`) names every invalid setting. You can fix it right away with `config set` or `config unset`.

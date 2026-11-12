@@ -285,6 +285,11 @@ func TestStandPlanExitCodes(t *testing.T) {
     }
   ]`, `"modules": null`)
 	invalid := write("invalid.json", `"format": "vereinos-stand/1"`, `"format": "vereinos-stand/9"`)
+	retention := `"member_retention_years": "2"`
+	longer := write("longer.json", retention, `"member_retention_years": "4"`)
+	shellValue := write("shell-value.json", retention, `"member_retention_years": "2; rm -rf /"`)
+	leadingZero := write("leading-zero.json", retention, `"member_retention_years": "02"`)
+	shorterBlocked := write("shorter-blocked.json", retention, `"member_retention_years": "1"`, `"version": "2026.11.1"`, `"version": "dev+abc"`)
 
 	cases := []struct {
 		name    string
@@ -296,8 +301,21 @@ func TestStandPlanExitCodes(t *testing.T) {
 	}{
 		{"same", []string{test, test}, 0, []string{"nothing to transport\n"}, []string{"blocked:", "note:", "1. "}, ""},
 		{"config only", []string{config, test}, 0,
-			[]string{"nothing to transport\n", "note: config.log_level: differs; configuration is not transported yet\n"},
+			[]string{"nothing to transport\n", "note: config.log_level: instance value; not transported\n"},
 			[]string{"debug", "role"}, ""},
+		{"longer retention", []string{longer, test}, 1,
+			[]string{"1. backup:", "2. config_set: member_retention_years 2 -> 4, by hand; the core reads the file only at start\n" +
+				"   sudo vos-core config set member_retention_years 4\n   sudo systemctl restart vos-core\n3. verify:"},
+			[]string{"warning", "core_update"}, ""},
+		{"shorter retention, blocked", []string{shorterBlocked, test}, 3,
+			[]string{"blocked: not_a_release: core:", "\nwarning: after the restart the core at once erases members whose shorter period has ended\n"},
+			[]string{"1. ", "sudo", "note: config.member_retention_years"}, ""},
+		{"shell characters in a value", []string{shellValue, test}, 3,
+			[]string{"blocked: invalid_config_value: member_retention_years: the target value is not a whole number from 0 to 10\n"},
+			[]string{"1. ", "sudo", "rm -rf"}, ""},
+		{"leading zero", []string{leadingZero, test}, 3,
+			[]string{"blocked: invalid_config_value: member_retention_years: the target value is not a whole number from 0 to 10\n"},
+			[]string{"1. ", "sudo"}, ""},
 		{"role name with control characters", []string{roleName, test}, 1,
 			[]string{`1. role_update: kasse: name "Kasse" -> "Kasse\u202e\u001b[2J\n; rm -rf /"` + "\n   no command by hand: vos stand apply TARGET.json, confirmed in the browser\n",
 				"2. verify:"},

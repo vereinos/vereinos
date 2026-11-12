@@ -161,12 +161,25 @@ const (
 	cmdStandShow     = "vos stand show --out NEW.json"
 	cmdStandPlan     = "vos stand plan TARGET.json NEW.json"
 	cmdRoles         = "no command by hand: vos stand apply TARGET.json, confirmed in the browser"
+	// The unit of the Debian package is vos-core.service.
+	cmdConfigSet   = "sudo vos-core config set "
+	cmdRestartCore = "sudo systemctl restart vos-core"
 )
 
-// validStep reports whether every id, version and right of s looks like
-// one.
+// warnRetention is the line after a config_set that shortens
+// member_retention_years (stand.NoteRetentionShorter).
+const warnRetention = "warning: after the restart the core at once erases members whose shorter period has ended"
+
+// validStep reports whether every id, version, key, value and right of s
+// looks like one: a config_set has a key of stand.TransportableConfig and
+// two values stand.ConfigValue takes, every other step no key.
 func validStep(s stand.Step) bool {
-	ok := (s.Module == "" || stand.IsID(s.Module)) && (s.From == "" || stand.IsRelease(s.From)) &&
+	if s.Kind == stand.StepConfigSet {
+		_, okFrom := stand.ConfigValue(s.Key, s.From)
+		_, okTo := stand.ConfigValue(s.Key, s.To)
+		return okFrom && okTo && s.Module == "" && s.Role == "" && s.Name == "" && len(s.Add) == 0 && len(s.Remove) == 0
+	}
+	ok := s.Key == "" && (s.Module == "" || stand.IsID(s.Module)) && (s.From == "" || stand.IsRelease(s.From)) &&
 		(s.To == "" || stand.IsRelease(s.To)) && (s.Role == "" || stand.IsID(s.Role))
 	for _, r := range append(slices.Clone(s.Add), s.Remove...) {
 		ok = ok && stand.IsRight(r)
@@ -232,10 +245,14 @@ func (c *cli) standPlan(args []string) error {
 	res := stand.Plan(target, current)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s -> %s\n", pos[0], pos[1])
+	shorter := hasNote(res.Notes, stand.NoteRetentionShorter)
 	for i, s := range res.Steps {
 		lines, err := stepLines(s, current)
 		if err != nil {
 			return err
+		}
+		if retentionStep(s) && shorter {
+			lines = append(lines, warnRetention)
 		}
 		fmt.Fprintf(&b, "%d. %s\n", i+1, lines[0])
 		for _, l := range lines[1:] {
@@ -248,9 +265,7 @@ func (c *cli) standPlan(args []string) error {
 	for _, bl := range res.Blockers {
 		fmt.Fprintf(&b, "blocked: %s\n", blockerLine(bl))
 	}
-	for _, n := range res.Notes {
-		fmt.Fprintf(&b, "note: %s\n", noteLine(n))
-	}
+	writeNotes(&b, res.Notes, len(res.Steps) > 0)
 	if _, err := io.WriteString(c.stdout, b.String()); err != nil {
 		return err
 	}
@@ -282,6 +297,8 @@ func stepLines(s stand.Step, current stand.Stand) ([]string, error) {
 			"2) check them with ssh-keygen -Y verify and sha256sum -c",
 			"3) install the package; it brings the module catalog:",
 			"sudo apt-get install ./" + deb}, nil
+	case stand.StepConfigSet:
+		return append([]string{configLine(s) + "; the core reads the file only at start"}, configCommands(s)...), nil
 	case stand.StepModuleUpdate:
 		return []string{fmt.Sprintf("module_update: %s %s -> %s", s.Module, s.From, s.To),
 			cmdSupervisor + "update " + s.Module}, nil
@@ -302,6 +319,38 @@ func stepLines(s stand.Step, current stand.Stand) ([]string, error) {
 			cmdStandShow, cmdStandPlan, cmdSupervisor + "list"}, nil
 	}
 	return nil, fmt.Errorf("stand plan: unknown step %s", s.Kind)
+}
+
+// configLine describes a config_set step s that validStep took.
+func configLine(s stand.Step) string {
+	return fmt.Sprintf("config_set: %s %s -> %s, by hand", s.Key, s.From, s.To)
+}
+
+// configCommands are the commands of a config_set step s that validStep
+// took: only a key of stand.TransportableConfig and a parsed number.
+func configCommands(s stand.Step) []string {
+	return []string{cmdConfigSet + s.Key + " " + s.To, cmdRestartCore}
+}
+
+func retentionStep(s stand.Step) bool {
+	return s.Kind == stand.StepConfigSet && s.Key == "member_retention_years"
+}
+
+func hasNote(notes []stand.Note, code string) bool {
+	return slices.ContainsFunc(notes, func(n stand.Note) bool { return n.Code == code })
+}
+
+// writeNotes writes a line per note. A shorter retention is a warning;
+// with steps it stands under its config_set already.
+func writeNotes(b *strings.Builder, notes []stand.Note, steps bool) {
+	for _, n := range notes {
+		switch {
+		case n.Code != stand.NoteRetentionShorter:
+			fmt.Fprintf(b, "note: %s\n", noteLine(n))
+		case !steps:
+			b.WriteString(warnRetention + "\n")
+		}
+	}
 }
 
 // blockerLine explains b; versions only appear when Plan parsed them.
@@ -326,6 +375,13 @@ func blockerLine(b stand.Blocker) string {
 			return fmt.Sprintf("%s: the %s stand has an invalid module id or id of a new role", b.Code, b.Side)
 		}
 		return b.Code + ": a stand has an invalid configuration key, role id or right"
+	case stand.BlockInvalidConfigValue:
+		for _, r := range stand.TransportableConfig() {
+			if r.Key == b.Key {
+				return fmt.Sprintf("%s: %s: the %s value is not a whole number from %d to %d", b.Code, b.Key, b.Side, r.Min, r.Max)
+			}
+		}
+		return b.Code
 	}
 	return b.Code
 }
@@ -335,7 +391,7 @@ func noteLine(n stand.Note) string {
 	case stand.NoteOnlyCurrent:
 		return n.Path + ": only in the current stand; a transport never removes modules"
 	case stand.NoteConfig:
-		return n.Path + ": differs; configuration is not transported yet"
+		return n.Path + ": instance value; not transported"
 	case stand.NoteRoleOnlyCurrent:
 		return n.Path + ": only in the current stand; a transport never deletes roles"
 	case stand.NoteRoleBuiltin:

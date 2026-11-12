@@ -17,7 +17,8 @@ Production compares the file with its own stand and shows the plan. Nothing chan
 - **Core:** If the plan needs a newer core, this is only a note, see [Core update](#kern-update).
 - **Obstacles:** for example an older version in the file (no downgrade), a development build instead of a published version, or a stand without modules because no supervisor runs there.
 - **Roles:** new roles and changed roles, each with the rights they gain. Rights that go are listed apart and highlighted, together with the number of accounts holding the role: they lose these rights unless another role gives them. The transport never changes who holds which role.
-- **Notes:** settings that differ, roles only in production (the transport never deletes a role), built-in roles such as `admin` (they come with the version of VereinOS) and modules that run only in production. The transport does not change them and never removes a module.
+- **Configuration (by hand):** the retention period of members and the storage of the inbox, if they differ, each with “old → new” and the commands for the server, see [Configuration by hand](#konfiguration).
+- **Notes:** other settings that differ (values of this installation such as the address, which a transport never carries over), roles only in production (the transport never deletes a role), built-in roles such as `admin` (they come with the version of VereinOS) and modules that run only in production. The transport does not change them and never removes a module.
 
 If a module is new, install it first under **Administration → Modules**, see [Install a module](/hilfe/module#installieren). If a role would get a right production does not know, the module for it is missing there or older: update the module first. If it says there is nothing to transport, production has these versions and roles already.
 
@@ -32,6 +33,16 @@ The page shows **Roles adjusted** first, then per module whether it waits, is be
 ## When something goes wrong {#fehler}
 
 At the first error the supervisor stops. It sets the module concerned back to the old version itself; the further modules stay as they were, modules updated already keep the new version. A module with a database of its own then waits for its backup from before the update to be restored, see [Start, stop and back up](/hilfe/module#starten-anhalten). If already the backup at the beginning fails, for example because the key is missing ([Create the key](/hilfe/backup#schluessel)), nothing changes. The backup of all modules is in the backup folder of the server. The transport does not back up roles first: what changed on a role is in the audit log, and you can set it back under **Administration → Roles**.
+
+## Configuration by hand {#konfiguration}
+
+A transport takes two settings along: the **retention period of members** (`member_retention_years`, 0 to 10 years) and the **storage of the inbox** (`inbox_quota_mb`). All others belong to this installation and stay as they are. The settings are in a file on the server that VereinOS does not change itself and reads only at start. That is why the plan says “The administration changes these settings on the server”, and there is no “Start transport”.
+
+How to go on:
+1. The person looking after the server runs the commands of the plan, for example `sudo vos-core config set member_retention_years 2` and then `sudo systemctl restart vos-core`. **Copy commands** puts both on the clipboard.
+2. Then choose the file here again. The new plan no longer has these settings and can be released if there are still modules or roles to transport.
+
+**Shorter period:** If the retention period in the file is shorter, the plan shows a warning. After the restart VereinOS at once erases all members who left and whose shorter period has ended, for good, see [Members](https://codeberg.org/oerm/vereinos/src/branch/main/docs/mitglieder.md#löschfrist). Back up first: `sudo systemctl start vos-core-backup`. Only this backup brings erased members back.
 
 ## Core update {#kern-update}
 

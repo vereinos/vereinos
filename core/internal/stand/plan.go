@@ -12,6 +12,7 @@ import (
 const (
 	StepBackup        = "backup"
 	StepCoreUpdate    = "core_update"
+	StepConfigSet     = "config_set"
 	StepModuleUpdate  = "module_update"
 	StepModuleInstall = "module_install"
 	StepRoleCreate    = "role_create"
@@ -40,6 +41,10 @@ const (
 	// mostly a Stand built elsewhere has it; a right of a role step or the
 	// id of a new role is checked only here.
 	BlockInvalidID = "invalid_id"
+	// BlockInvalidConfigValue: a key of TransportableConfig differs, but
+	// the value of Side is no whole number in its range, without leading
+	// zeros; Key names the key.
+	BlockInvalidConfigValue = "invalid_config_value"
 )
 
 // Codes of a Note.
@@ -47,8 +52,13 @@ const (
 	// NoteOnlyCurrent: a module is installed only in the current stand.
 	// A transport never removes modules.
 	NoteOnlyCurrent = "only_current"
-	// NoteConfig: a configuration key differs; not transported yet.
+	// NoteConfig: a configuration key outside TransportableConfig
+	// differs: an instance value, never transported.
 	NoteConfig = "config"
+	// NoteRetentionShorter: the plan shortens member_retention_years;
+	// after the restart the core erases at once the members whose shorter
+	// period has ended.
+	NoteRetentionShorter = "retention_shorter"
 	// NoteRoleOnlyCurrent: a role exists only in the current stand. A
 	// transport never deletes roles.
 	NoteRoleOnlyCurrent = "role_only_current"
@@ -64,8 +74,12 @@ const (
 )
 
 // Step is one step of a transport. Module is "" for the core, the backup,
-// the verification and the role steps. From and To are calendar versions
-// Plan has parsed; From is "" for an install.
+// the verification and the role and configuration steps. From and To are
+// calendar versions Plan has parsed; From is "" for an install.
+//
+// A config_set step names a key of TransportableConfig in Key; From and
+// To are then its current and its target value, whole numbers in the
+// range of the key without leading zeros (ConfigValue).
 //
 // A role step names the role in Role. Name is the name of a new role or
 // the new name of a changed one, "" if the name stays; it comes from the
@@ -78,17 +92,21 @@ type Step struct {
 	From, To    string
 	Role, Name  string
 	Add, Remove []string
+	Key         string
 }
 
 // Blocker is a reason why there is no plan. Module is "" for the core and
-// for BlockModulesUnknown. Side names the stand of BlockNotARelease and
-// BlockModulesUnknown, "" otherwise. From and To are the current and the
-// target version when both are calendar versions, "" otherwise.
+// for BlockModulesUnknown. Side names the stand of BlockNotARelease,
+// BlockModulesUnknown and BlockInvalidConfigValue, "" otherwise. From and
+// To are the current and the target version when both are calendar
+// versions, "" otherwise. Key is the key of BlockInvalidConfigValue, ""
+// otherwise; it is always one of TransportableConfig.
 type Blocker struct {
 	Code     string
 	Module   string
 	Side     string
 	From, To string
+	Key      string
 }
 
 // Note is a difference the plan does not transport. Path is a path as in
@@ -107,15 +125,19 @@ type Result struct {
 	Notes    []Note
 }
 
-// Plan returns the steps that bring the programs and the own roles of
-// current (production) to those of target (test): backup, core_update,
+// Plan returns the steps that bring the programs, the keys of
+// TransportableConfig and the own roles of current (production) to those
+// of target (test): backup, core_update, config_set (sorted by key),
 // module_update and module_install (each sorted by module id), role_create
 // and role_update (each sorted by role id), verify. Only a plan with a
-// program step has the backup. Configuration, roles only in production
+// program or configuration step has the backup: a shorter retention
+// erases for good. Other configuration keys, roles only in production
 // and built-in roles are notes. Every id and version in the result
-// matches namePattern or is a parsed calendar version, so the CLI may put
-// it into a command line; rights match rightPattern; role names never
-// go into one. Plan is deterministic and changes neither stand.
+// matches namePattern or is a parsed calendar version, every key of a
+// step is on TransportableConfig and its values pass ConfigValue, so the
+// CLI may put them into a command line; rights match rightPattern; role
+// names never go into one. Plan is deterministic and changes neither
+// stand.
 func Plan(target, current Stand) Result {
 	target, current = normalize(target), normalize(current)
 	var r Result
@@ -171,7 +193,7 @@ func Plan(target, current Stand) Result {
 		}
 	}
 
-	notes, valid := settingNotes(target, current, block)
+	notes, configs, valid := settingNotes(target, current, block)
 	r.Notes = append(r.Notes, notes...)
 	var creates, changes []Step
 	if valid {
@@ -182,16 +204,17 @@ func Plan(target, current Stand) Result {
 	if len(r.Blockers) > 0 {
 		return r
 	}
-	programs := coreStep != nil || len(updates) > 0 || len(installs) > 0
-	if !programs && len(creates) == 0 && len(changes) == 0 {
+	backup := coreStep != nil || len(configs) > 0 || len(updates) > 0 || len(installs) > 0
+	if !backup && len(creates) == 0 && len(changes) == 0 {
 		return r
 	}
-	if programs {
+	if backup {
 		r.Steps = append(r.Steps, Step{Kind: StepBackup})
 	}
 	if coreStep != nil {
 		r.Steps = append(r.Steps, *coreStep)
 	}
+	r.Steps = append(r.Steps, configs...)
 	r.Steps = append(r.Steps, updates...)
 	r.Steps = append(r.Steps, installs...)
 	r.Steps = append(r.Steps, creates...)
@@ -295,10 +318,14 @@ func compare(module, target, current string, block func(Blocker)) (step *Step, o
 }
 
 // settingNotes are the paths of config.* and of the roles Plan does not
-// transport that differ, each once and sorted, without values: roles
-// only in current (NoteRoleOnlyCurrent) and roles built in on either
-// side (NoteRoleBuiltin). valid is false when it reported a blocker.
-func settingNotes(target, current Stand, block func(Blocker)) (notes []Note, valid bool) {
+// transport that differ, each once and sorted, without values: keys
+// outside TransportableConfig (NoteConfig), roles only in current
+// (NoteRoleOnlyCurrent) and roles built in on either side
+// (NoteRoleBuiltin). configs are the config_set steps of the keys of
+// TransportableConfig that differ, sorted by key; a shorter retention
+// adds NoteRetentionShorter. valid is false when it
+// reported an invalid id or key.
+func settingNotes(target, current Stand, block func(Blocker)) (notes []Note, configs []Step, valid bool) {
 	valid = true
 	for k := range target.Config {
 		valid = valid && namePattern.MatchString(k)
@@ -313,14 +340,28 @@ func settingNotes(target, current Stand, block func(Blocker)) (notes []Note, val
 	}
 	if !valid {
 		block(Blocker{Code: BlockInvalidID})
-		return nil, false
+		return nil, nil, false
 	}
 	want, have := byID(target.Roles, roleID), byID(current.Roles, roleID)
 	for _, c := range Diff(target, current) {
 		code := ""
 		switch {
 		case strings.HasPrefix(c.Path, "config."):
-			code = NoteConfig
+			key := strings.TrimPrefix(c.Path, "config.")
+			if _, ok := transportable[key]; !ok {
+				code = NoteConfig
+				break
+			}
+			step, shorter, ok := configStep(key, target.Config, current.Config, block)
+			if !ok {
+				continue
+			}
+			configs = append(configs, step)
+			if key == keyRetention && shorter {
+				code = NoteRetentionShorter
+				break
+			}
+			continue
 		case strings.HasPrefix(c.Path, "roles."):
 			id, _, _ := strings.Cut(strings.TrimPrefix(c.Path, "roles."), ".")
 			t, inTarget := want[id]
@@ -340,7 +381,25 @@ func settingNotes(target, current Stand, block func(Blocker)) (notes []Note, val
 		notes = append(notes, Note{Code: code, Path: c.Path})
 	}
 	// Diff sorts by path; a role with several changed rights has one note.
-	return slices.Compact(notes), true
+	return slices.Compact(notes), configs, true
+}
+
+// configStep is the config_set step of key, whose values differ; shorter
+// is true when the target value is the smaller one. ok is false when it
+// reported that a value is missing or invalid.
+func configStep(key string, target, current map[string]string, block func(Blocker)) (step Step, shorter, ok bool) {
+	to, okT := ConfigValue(key, target[key])
+	from, okC := ConfigValue(key, current[key])
+	if !okT {
+		block(Blocker{Code: BlockInvalidConfigValue, Side: SideTarget, Key: key})
+	}
+	if !okC {
+		block(Blocker{Code: BlockInvalidConfigValue, Side: SideCurrent, Key: key})
+	}
+	if !okT || !okC {
+		return Step{}, false, false
+	}
+	return Step{Kind: StepConfigSet, Key: key, From: strconv.Itoa(from), To: strconv.Itoa(to)}, to < from, true
 }
 
 // releasePattern is a calendar version YYYY.M.N as scripts/release takes

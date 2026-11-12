@@ -171,7 +171,7 @@ type env struct {
 
 // prod has the roles of newEnv's database before any change.
 func prod() stand.Stand {
-	return stand.Stand{Core: stand.Core{Version: "2026.11.1", Schema: 37}, Config: map[string]string{"log_level": "info"},
+	return stand.Stand{Core: stand.Core{Version: "2026.11.1", Schema: 37}, Config: map[string]string{"log_level": "info", "member_retention_years": "3"},
 		Modules: []stand.Module{{ID: "imkerei", Version: "2026.10.0", Digest: "sha256:" + strings.Repeat("1", 64)}, {ID: "kasse", Version: "2026.10.1"}},
 		Roles: []stand.Role{
 			{ID: roles.AdminRole, Name: "Administration", Builtin: true, Rights: []string{}},
@@ -183,7 +183,7 @@ func prod() stand.Stand {
 // test is prod with both modules in 2026.11.0 and another log level.
 func test() stand.Stand {
 	s := prod()
-	s.Config = map[string]string{"log_level": "debug"}
+	s.Config = map[string]string{"log_level": "debug", "member_retention_years": "3"}
 	s.Modules = []stand.Module{{ID: "imkerei", Version: "2026.11.0"}, {ID: "kasse", Version: "2026.11.0"}}
 	return s
 }
@@ -382,6 +382,40 @@ func TestPlanRefused(t *testing.T) {
 	}
 }
 
+// withConfig is test with a shorter retention and a role: the core sets
+// no configuration, so it refuses the whole plan.
+func withConfig() stand.Stand {
+	s := test()
+	s.Config["member_retention_years"] = "2"
+	s.Roles = append(s.Roles, stand.Role{ID: "kasse", Name: "Kasse"})
+	return s
+}
+
+func TestPlanConfig(t *testing.T) {
+	e := newEnv(t)
+	p := planOf(t, e, withConfig())
+	want := steps(stepJSON{Kind: "backup"}, stepJSON{Kind: "config_set", Key: "member_retention_years", From: "3", To: "2"},
+		stepJSON{Kind: "module_update", Module: "imkerei", From: "2026.10.0", To: "2026.11.0"},
+		stepJSON{Kind: "module_update", Module: "kasse", From: "2026.10.1", To: "2026.11.0"},
+		stepJSON{Kind: "role_create", Role: "kasse", Name: "Kasse"}, stepJSON{Kind: "verify"})
+	if p.Applicable || p.Refusal != RefusalConfig || !reflect.DeepEqual(p.Steps, want) ||
+		!reflect.DeepEqual(p.Notes, []noteJSON{{Code: "config", Path: "config.log_level"}, {Code: "retention_shorter", Path: "config.member_retention_years"}}) {
+		t.Fatalf("plan %+v", p)
+	}
+	// A core update comes first: its refusal wins.
+	core := withConfig()
+	core.Core.Version = "2026.11.2"
+	if p := planOf(t, e, core); p.Refusal != RefusalCoreUpdate {
+		t.Fatalf("with core update %+v", p.Refusal)
+	}
+	invalid := test()
+	invalid.Config["member_retention_years"] = "2; rm -rf /"
+	if p := planOf(t, e, invalid); p.Refusal != RefusalBlocked ||
+		!reflect.DeepEqual(p.Blockers, []blockerJSON{{Code: "invalid_config_value", Side: "target", Key: "member_retention_years"}}) {
+		t.Fatalf("invalid value %+v", p)
+	}
+}
+
 func TestApplyRefused(t *testing.T) {
 	coreUpdate := test()
 	coreUpdate.Core.Version = "2026.11.2"
@@ -416,6 +450,7 @@ func TestApplyRefused(t *testing.T) {
 		{"own stand changed", "admin", applyBody(test(), id(test())), &coreUpdate, false, http.StatusConflict, "plan_changed"},
 		{"core update", "admin", applyBody(coreUpdate, id(coreUpdate)), nil, false, http.StatusConflict, RefusalCoreUpdate},
 		{"module install", "admin", applyBody(install, id(install)), nil, false, http.StatusConflict, RefusalInstall},
+		{"configuration", "admin", applyBody(withConfig(), id(withConfig())), nil, false, http.StatusConflict, RefusalConfig},
 		{"blocked", "admin", applyBody(blocked, id(blocked)), nil, false, http.StatusConflict, RefusalBlocked},
 		{"nothing to do", "admin", applyBody(nothing, id(nothing)), nil, false, http.StatusConflict, RefusalNothing},
 		{"too many updates", "admin", applyBody(tooMany, Compute(tooMany, current, nil).ID), &current, false, http.StatusConflict, "too_many_updates"},

@@ -132,6 +132,24 @@ func TestPlanIDCoversRoles(t *testing.T) {
 	}
 }
 
+func TestPlanIDCoversConfig(t *testing.T) {
+	base := stand.Step{Kind: stand.StepConfigSet, Key: "member_retention_years", From: "3", To: "2"}
+	id := planID([]stand.Step{base})
+	for name, change := range map[string]func(*stand.Step){
+		"key":     func(s *stand.Step) { s.Key = "inbox_quota_mb" },
+		"to":      func(s *stand.Step) { s.To = "1" },
+		"from":    func(s *stand.Step) { s.From = "4" },
+		"swapped": func(s *stand.Step) { s.From, s.To = s.To, s.From },
+		"no key":  func(s *stand.Step) { s.Key = "" },
+	} {
+		s := base
+		change(&s)
+		if planID([]stand.Step{s}) == id {
+			t.Errorf("%s: same plan ID", name)
+		}
+	}
+}
+
 // A plan of role steps only needs no supervisor: the roles are as in the
 // target afterwards, assignments and administrators stay, the new plan
 // is empty and the audit log has the whole story.

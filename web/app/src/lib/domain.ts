@@ -50,8 +50,8 @@ export const PROVIDER_GUIDES = [
 export const setPublicURLCommand = (host: string) => `sudo vos-core config set public_url https://${host}`;
 export const SET_TLS_COMMAND = 'sudo vos-core config set tls acme';
 export const UNSET_ADDR_COMMAND = 'sudo vos-core config unset addr';
-// The unit comes with the Debian package; the steps say to use another name if it differs.
-export const RESTART_COMMAND = 'sudo systemctl restart vereinos';
+// The Debian package names the unit vos-core.service; the steps say to use another name if it differs.
+export const RESTART_COMMAND = 'sudo systemctl restart vos-core';
 export const retryCommand = (host: string) => `sudo -u vereinos vos-core tls retry ${host}`;
 
 export interface DnsRecord {

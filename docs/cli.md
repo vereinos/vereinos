@@ -171,7 +171,7 @@ sudo -u vereinos vos-core ingress remove imkerei
 - Nur für Module, die als OIDC-Client registriert sind und im Manifest `ingress` angeben.
 - Modul-ID: 2–32 Zeichen, Kleinbuchstaben, Ziffern und `-`, beginnt mit einem Buchstaben und endet nicht auf `-` (sie wird Teil des Hostnamens).
 - `public_url` braucht einen Hostnamen: Mit einer IP-Adresse gibt es keine Subdomains, `set` endet dann mit Exit-Code 2.
-- Der Kern liest die Einträge beim Start: Nach `set` und `remove` `vos-core` neu starten, etwa mit `sudo systemctl restart <dienst>`.
+- Der Kern liest die Einträge beim Start: Nach `set` und `remove` `vos-core` neu starten, etwa mit `sudo systemctl restart vos-core`.
 - `set` ohne Argumente oder mit `--help` zeigt Aufruf und Beispiel.
 - `set` und `remove` schreiben ins Prüfprotokoll (`ingress.set`, `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`) und brauchen die vorhandene `core.key`, `list` nicht.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, unbekannter Client, Manifest ohne `ingress`, ungültiger Upstream, ungültige Modul-ID, `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.
@@ -200,7 +200,7 @@ sudo vos-core config set public_url https://verein.example   # prüft den Wert w
 sudo vos-core config set tls acme
 sudo vos-core config unset addr                              # Schlüssel entfernen, Standard gilt
 vos-core config get public_url                               # Wert aus der Datei oder Standard
-sudo systemctl restart vereinos                              # erst der Neustart übernimmt die Änderung
+sudo systemctl restart vos-core                              # erst der Neustart übernimmt die Änderung
 ```
 
 - Erlaubt sind alle Schlüssel aus [Einstellungen](konfiguration.md#einstellungen). Ein ungültiges Ergebnis (auch die Regeln für `"tls": "acme"`) ändert nichts und nennt jeden Fehler.

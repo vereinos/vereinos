@@ -10,9 +10,9 @@ import (
 )
 
 // configRestartHint is printed after a change: the core reads its configuration
-// only at start. The unit name comes with the Debian package.
+// only at start. The Debian package names the unit vos-core.service.
 const configRestartHint = `Restart VereinOS so that the change takes effect:
-  sudo systemctl restart vereinos
+  sudo systemctl restart vos-core
 (If the service has another name on this server, use that name.)
 `
 

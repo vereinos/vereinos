@@ -7,6 +7,7 @@
 import { ADMIN_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
+import { RESTART_COMMAND } from './domain';
 import { JOB_CODES } from './modules';
 
 export const TRANSPORT_PATH = `${ADMIN_PATH}/transport`;
@@ -29,6 +30,7 @@ export const STAND_ACCEPT = '.json,application/json';
 export const REFUSALS = [
   'blocked',
   'core_update_required',
+  'config_by_hand',
   'install_by_hand',
   'unknown_right',
   'too_many_updates',
@@ -36,9 +38,23 @@ export const REFUSALS = [
   'nothing_to_transport',
 ] as const;
 /** Codes of a blocker, each with a text under transport.blocker.<code>. */
-export const BLOCKER_CODES = ['downgrade', 'digest_differs', 'schema_differs', 'not_a_release', 'modules_unknown', 'invalid_id'] as const;
+export const BLOCKER_CODES = [
+  'downgrade',
+  'digest_differs',
+  'schema_differs',
+  'not_a_release',
+  'modules_unknown',
+  'invalid_id',
+  'invalid_config_value',
+] as const;
 /** Codes of a note, each with a text under transport.note.<code>. */
-export const NOTE_CODES = ['only_current', 'config', 'role_only_current', 'role_builtin'] as const;
+export const NOTE_CODES = ['only_current', 'config', 'role_only_current', 'role_builtin', 'retention_shorter'] as const;
+
+/** The configuration keys a transport carries as config_set (stand.TransportableConfig). */
+export const CONFIG_KEYS = ['inbox_quota_mb', 'member_retention_years'] as const;
+/** A value of a config_set step: a whole number without sign or leading zeros, as the core checks it. */
+const CONFIG_VALUE = /^(0|[1-9][0-9]{0,8})$/;
+
 
 /** Codes of a transport job or step that modules.jobCodes does not explain; texts under transport.codes.<code>. */
 export const TRANSPORT_ONLY_CODES = ['catalog_differs', 'not_newer', 'consent_required', 'restore_pending'] as const;
@@ -60,6 +76,8 @@ export interface PlanStep {
   remove: string[];
   /** For a role that loses rights: how many accounts hold it here; null otherwise. */
   holders: number | null;
+  /** The key of a config_set, one of CONFIG_KEYS, with from and to as whole numbers; '' otherwise. */
+  key: string;
 }
 
 export interface PlanBlocker {
@@ -69,6 +87,8 @@ export interface PlanBlocker {
   side: string;
   from: string;
   to: string;
+  /** The configuration key of invalid_config_value, '' otherwise. */
+  key: string;
 }
 
 export interface PlanNote {
@@ -131,12 +151,30 @@ function stringList(v: unknown): string[] {
   return list(v, (s) => (isString(s) ? s : invalid()));
 }
 
+const isConfigKey = (k: string) => (CONFIG_KEYS as readonly string[]).includes(k);
+
+/** The key of a step or blocker; a core without config_set sends none. */
+function keyOf(o: Record<string, unknown>): string {
+  const key = o.key ?? '';
+  return isString(key) ? key : invalid();
+}
+
 function toPlanStep(v: unknown): PlanStep {
   const s = strings(v, ['kind', 'module', 'from', 'to', 'role', 'name'] as const);
   const o = v as Record<string, unknown>;
   const holders = o.holders ?? null;
   if (holders !== null && !(typeof holders === 'number' && Number.isInteger(holders) && holders >= 0)) invalid();
-  return { ...s, add: stringList(o.add), remove: stringList(o.remove), holders };
+  const key = keyOf(o);
+  // A config_set becomes a command to copy: only a known key and numbers.
+  if (s.kind === 'config_set' ? !isConfigKey(key) || !CONFIG_VALUE.test(s.from) || !CONFIG_VALUE.test(s.to) : key !== '') invalid();
+  return { ...s, add: stringList(o.add), remove: stringList(o.remove), holders, key };
+}
+
+function toBlocker(v: unknown): PlanBlocker {
+  const b = strings(v, ['code', 'module', 'side', 'from', 'to'] as const);
+  const key = keyOf(v as Record<string, unknown>);
+  if (key !== '' && !isConfigKey(key)) invalid();
+  return { ...b, key };
 }
 
 export function toPlan(body: unknown): Plan {
@@ -148,7 +186,7 @@ export function toPlan(body: unknown): Plan {
     applicable: body.applicable,
     refusal: body.refusal,
     steps: list(body.steps, toPlanStep),
-    blockers: list(body.blockers, (b) => strings(b, ['code', 'module', 'side', 'from', 'to'] as const)),
+    blockers: list(body.blockers, toBlocker),
     notes: list(body.notes, (n) => strings(n, ['code', 'path'] as const)),
   };
 }
@@ -156,6 +194,16 @@ export function toPlan(body: unknown): Plan {
 /** The module updates of a plan. */
 export function updatesOf(p: Plan): PlanStep[] {
   return p.steps.filter((s) => s.kind === 'module_update');
+}
+
+/** The config_set steps of a plan, sorted by key. */
+export function configStepsOf(p: Plan): PlanStep[] {
+  return p.steps.filter((s) => s.kind === 'config_set');
+}
+
+/** The commands of a config_set step: set the value, then restart the core. */
+export function configCommands(s: PlanStep): string {
+  return `sudo vos-core config set ${s.key} ${s.to}\n${RESTART_COMMAND}`;
 }
 
 /** The role steps of a plan: new roles first, then changed ones. */
