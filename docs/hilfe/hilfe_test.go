@@ -160,7 +160,7 @@ func TestRenderIsSafe(t *testing.T) {
 var internalLink = regexp.MustCompile(`^/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?$`)
 var sectionLink = regexp.MustCompile(`^#([a-z0-9-]+)$`)
 
-// TestContent checks every embedded page: in all languages with the same
+// TestContent checks every source page: in de and en with the same
 // sections, one title, no raw HTML, no images, only allowed link targets.
 func TestContent(t *testing.T) {
 	type src struct {

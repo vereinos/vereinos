@@ -119,6 +119,7 @@ func walkLinks(r rendered, fn func(dest string)) {
 	})
 }
 
+// Every folder but en, de included: the German source keeps to the same rules.
 func TestTranslationsOfTheRepository(t *testing.T) {
 	for _, b := range checkTranslations(content) {
 		t.Error(b)
