@@ -66,7 +66,7 @@ Ohne Oberfläche, etwa für ein Modul, das nicht der Supervisor betreibt. Die Be
      Für `*.verein.example` braucht Caddy ein Zertifikat je Host oder ein Wildcard-Zertifikat, siehe [Zertifikate](#zertifikate).
    - nginx: `server_name verein.example *.verein.example;` und im `location`-Block `proxy_set_header Host $host;` (ohne diese Zeile schickt nginx den Host aus `proxy_pass`).
 
-5. **Kern neu starten.** Änderungen über die Kommandozeile liest der Kern nur beim Start. Läuft er als systemd-Dienst: `sudo systemctl restart vereinos` (so heißt der Dienst im Debian-Paket, siehe [Installation](installation.md)). In der Entwicklung `vos-core` mit Strg+C beenden und wieder starten (`./scripts/go-run go run ./core/cmd/vos-core`).
+5. **Kern neu starten.** Änderungen über die Kommandozeile liest der Kern nur beim Start. Läuft er als systemd-Dienst: `sudo systemctl restart vos-core` (so heißt der Dienst im Debian-Paket, siehe [Installation](installation.md)). In der Entwicklung `vos-core` mit Strg+C beenden und wieder starten (`./scripts/go-run go run ./core/cmd/vos-core`).
 
 6. **Testen.**
    - `sudo -u vereinos vos-core ingress list` zeigt je Modul die Adresse im Browser (Spalte `URL`).

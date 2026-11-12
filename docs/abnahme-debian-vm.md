@@ -78,7 +78,7 @@ systemd-analyze security vos-core vos-supervisor --no-pager | tail -2
 3. **Optional zuerst Staging** (schont die Limits, Zertifikat ist im Browser „nicht vertrauenswürdig“):
    ```sh
    sudo vos-core config set acme_directory_url https://acme-staging-v02.api.letsencrypt.org/directory
-   sudo systemctl restart vereinos
+   sudo systemctl restart vos-core
    ```
    Klappt es, mit `sudo vos-core config unset acme_directory_url` und Neustart auf die Produktion umstellen.
 4. `https://test.verein.example/einrichten` im Browser öffnen. Erwartet: gültiges Zertifikat (Schloss), Einrichtungsseite.

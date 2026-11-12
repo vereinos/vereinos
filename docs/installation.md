@@ -84,7 +84,7 @@ Warnungen (ohne Abbruch) gibt es bei weniger als 2 GB Arbeitsspeicher und bei ni
 
 - die DNS-Einträge: `<domain>` und `*.<domain>` je öffentlicher Adresse der eigenen Netzwerkschnittstellen (A für IPv4, AAAA für IPv6). Steht keine öffentliche Adresse auf den Schnittstellen (NAT), nimmt man die Adresse aus dem Kundenmenü des Anbieters. Den genauen Abgleich macht der Schritt „Domain“ der Einrichtung (siehe [TLS](tls.md#in-der-oberfläche)).
 - die Adresse der Einrichtung (`https://<domain>/einrichten`),
-- den Einmal-Code aus dem Journal von `vos-core` (es wartet darauf höchstens 30 Sekunden). Der Code steht nur auf dem Terminal und im Journal, in keiner Datei; das Skript schreibt kein eigenes Protokoll. Er gilt 60 Minuten und einmal; nach Ablauf gibt ein `sudo systemctl restart vereinos` einen neuen, solange es noch keine Administration gibt.
+- den Einmal-Code aus dem Journal von `vos-core` (es wartet darauf höchstens 30 Sekunden). Der Code steht nur auf dem Terminal und im Journal, in keiner Datei; das Skript schreibt kein eigenes Protokoll. Er gilt 60 Minuten und einmal; nach Ablauf gibt ein `sudo systemctl restart vos-core` einen neuen, solange es noch keine Administration gibt.
 - den Schritt für die Backups: `sudo vos-core backup keygen` und die Identität außerhalb des Servers aufbewahren (siehe [Backup](backup.md#einmalig-schlüssel-einrichten)).
 
 Ein zweiter Lauf ändert nichts, was schon eingerichtet ist, und zeigt die Angaben erneut.
@@ -140,7 +140,7 @@ Nützliche Befehle:
 ```sh
 systemctl status vereinos vos-supervisor vos-docker
 sudo journalctl -u vos-core -f            # Meldungen des Kerns, auch der Einmal-Code
-sudo systemctl restart vereinos           # nach einer Änderung an core.json
+sudo systemctl restart vos-core           # nach einer Änderung an core.json
 systemctl list-timers 'vos-*'             # nächstes und letztes Backup
 ```
 
@@ -223,7 +223,7 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `vereinos: warning: the system-wide Docker daemon …` | Beim `apt-get install` ohne `install.sh` läuft noch der Docker-Daemon von `docker.io` als root. Ist `/var/lib/docker/containers` leer: `sudo systemctl disable --now docker.socket docker.service`. |
 | `backups are off: no recipients …` im Journal | Es gibt noch keinen Backup-Schlüssel: `sudo vos-core backup keygen` (siehe [Backup](backup.md#einmalig-schlüssel-einrichten)). |
 | `vos-supervisor-backup` fehlgeschlagen | `sudo journalctl -u vos-supervisor-backup`: Die letzte Zeile nennt `failed: <ids>`, die Zeilen davor den Grund je Modul. Läuft `vos-docker` nicht, scheitert der Lauf sofort. |
-| Kein Einmal-Code | `sudo journalctl -u vos-core`. Gibt es schon ein Administrationskonto, gibt es keinen Code; sonst `sudo systemctl restart vereinos` für einen neuen. |
+| Kein Einmal-Code | `sudo journalctl -u vos-core`. Gibt es schon ein Administrationskonto, gibt es keinen Code; sonst `sudo systemctl restart vos-core` für einen neuen. |
 | `vos-core` startet nicht, Exit-Code 2 | Konfiguration falsch, die Meldung nennt Schlüssel und Wert (siehe [Konfiguration](konfiguration.md#fehlermeldungen-und-exit-codes)). |
 | Welche Version läuft? | `vos-core --version` (ebenso `vos-supervisor --version`, `vos --version`). |
 | Zertifikat kommt nicht | Siehe [TLS, Fehlersuche](tls.md#fehlersuche); meist DNS oder die Firewall beim Anbieter. |
@@ -304,7 +304,7 @@ Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur f�
 - Vorab: `cgroup2fs`, `max_user_namespaces` 15589, Zeit synchronisiert, 80/443 frei.
 - `install.sh --deb … --yes` (ohne Domain): Exit-Code 0, Einmal-Code im Journal. Ohne `--yes` Exit-Code 2 „docker.service will be switched off“, nichts geändert.
 - `vereinos`, `vos-supervisor`, `vos-docker` aktiv; `docker info`: `name=rootless`, `overlay2`, `systemd`. Beide Benutzer ohne Zusatzgruppen; `systemd-analyze security`: `vos-core` 1.5 OK, `vos-supervisor` 1.1 OK.
-- Einrichtung im Browser über SSH-Tunnel (`public_url` `http://localhost:8301`): Einmal-Code (nach Ablauf neuer Code per `systemctl restart vereinos`), Admin mit Passkey und TOTP, Anmeldung. `/verwaltung/module` ohne Banner „Supervisor aus“; Imkerei installieren endet wie erwartet mit `pull_failed` („manifest unknown“, Image gibt es noch nicht).
+- Einrichtung im Browser über SSH-Tunnel (`public_url` `http://localhost:8301`): Einmal-Code (nach Ablauf neuer Code per `systemctl restart vos-core`), Admin mit Passkey und TOTP, Anmeldung. `/verwaltung/module` ohne Banner „Supervisor aus“; Imkerei installieren endet wie erwartet mit `pull_failed` („manifest unknown“, Image gibt es noch nicht).
 - Backup: `keygen`, `create` (0600 `vereinos`), `verify` mit und ohne Identität intakt; `restore --replace` bei gestopptem Kern, danach `audit verify` intakt und Anmeldung wie vorher.
 - `reboot`: alle drei Dienste laufen wieder. Update auf 2026.10.1 mit `apt-get install`: `vos-docker` läuft weiter (gleiche PID), Daten und Prüfprotokoll intakt, Anmeldung gelingt.
 - `apt-get purge vereinos`: Ordner, `core.json` und Benutzer bleiben und werden genannt; erneutes `install` startet mit den alten Daten.
