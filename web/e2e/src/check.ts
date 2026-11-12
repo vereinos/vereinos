@@ -5,7 +5,7 @@ import { test as base, type BrowserContext, type Page, type TestInfo } from '@pl
 import { allow } from '../allow.ts';
 import { baseURL, env } from './env.ts';
 import { flowOf } from './flow.ts';
-import { FINDINGS, allowance, plain, type Finding, type Kind, type RunData } from './findings.ts';
+import { FINDINGS, FINDINGS_ERROR, allowance, plain, type Finding, type Kind, type RunData } from './findings.ts';
 
 /** WCAG 2.2 AA as in the manual checks of the module jobs. */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -312,7 +312,7 @@ export class Vos {
     await this.info.attach(FINDINGS, { body: JSON.stringify(this.data), contentType: 'application/json' });
     const findings = this.data.findings.filter((f) => f.kind !== 'step');
     if (!this.data.selftest && !failed && findings.length > 0) {
-      throw new Error(`${findings.length} Befund(e), siehe report.md`);
+      throw new Error(`${findings.length} ${FINDINGS_ERROR}`);
     }
   }
 }

@@ -5,9 +5,21 @@ import { test } from 'node:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Finding, Kind } from './findings.ts';
+import { FINDINGS_ERROR, SELFTEST_FAILING, type Finding, type Kind, type RunData } from './findings.ts';
 import { BLACKED_OUT, passkeySecrets, redact } from './redact.ts';
-import { EXIT, MAX_LINES, flowTable, markdown, sameKey, summarize, where, type Run } from './report.ts';
+import {
+  EXIT,
+  MAX_LINES,
+  flowTable,
+  markdown,
+  mergeRuns,
+  sameKey,
+  summarize,
+  where,
+  type Run,
+  type TestOutcome,
+  type TestRun,
+} from './report.ts';
 
 const shot = 'screenshots/x/01-a.png';
 const finding = (kind: Kind, detail = `${kind} detail`): Finding => ({ kind, page: '/', step: 'Schritt', detail, screenshot: shot });
@@ -15,14 +27,27 @@ const run = (flow: string, project: string, findings: Finding[] = [], status: Ru
   flow,
   project,
   status: findings.length > 0 ? 'failed' : status,
+  tests: [{ title: 'Ablauf', status: findings.length > 0 ? 'failed' : status }],
   findings,
   hints: [],
   allowed: [],
   screenshots: [shot],
   csp: "default-src 'self'",
 });
-const selftestOK = run('selftest', 'selftest', ['axe', 'console', 'csp', 'overflow'].map((k) => finding(k as Kind)));
-selftestOK.status = 'passed';
+const SELFTEST_TESTS: TestOutcome[] = [
+  { title: 'Selbsttest', status: 'passed' },
+  { title: SELFTEST_FAILING, status: 'failed', error: 'expect(received).toBe(expected)' },
+  { title: 'Selbsttest: danach grün', status: 'passed' },
+];
+/** The merged self-test: the four kinds, the failed step of the test that fails on purpose. */
+const selftestRun = (kinds: string[], tests: TestOutcome[] = SELFTEST_TESTS): Run => {
+  const st = run('selftest', 'selftest', kinds.map((k) => finding(k as Kind)));
+  st.findings.push({ ...finding('step', 'expect(received).toBe(expected)'), step: 'nach „Prüfseite“' });
+  st.tests = tests;
+  st.status = tests.some((t) => t.status === 'failed') ? 'failed' : 'passed';
+  return st;
+};
+const selftestOK = selftestRun(['axe', 'console', 'csp', 'overflow']);
 
 test('green flows and a working self-test give exit 0', () => {
   const r = summarize([run('imkerei/a', 'mobile-hell'), run('imkerei/a', 'desktop-hell')], selftestOK, 'flows', 12);
@@ -39,14 +64,13 @@ test('a finding or a failed step gives exit 1', () => {
 
 test('a self-test that misses or adds a kind breaks the check: exit 2', () => {
   for (const kinds of [['axe', 'console', 'csp'], ['axe', 'console', 'csp', 'overflow', 'http']]) {
-    const st = run('selftest', 'selftest', kinds.map((k) => finding(k as Kind)));
-    st.status = 'passed';
+    const st = selftestRun(kinds);
     const r = summarize([run('imkerei/a', 'm')], st, 'flows', 1);
     assert.equal(r.result, 'setup_failed', kinds.join());
     assert.match(r.error ?? '', /Selbsttest/);
   }
-  const noShot = run('selftest', 'selftest', ['axe', 'console', 'csp', 'overflow'].map((k) => ({ ...finding(k as Kind), screenshot: undefined })));
-  noShot.status = 'passed';
+  const noShot = selftestRun(['axe', 'console', 'csp', 'overflow']);
+  noShot.findings = noShot.findings.map((f) => ({ ...f, screenshot: undefined }));
   assert.equal(summarize([], noShot, 'selftest', 1).result, 'setup_failed');
   assert.equal(summarize([], undefined, 'flows', 1).result, 'setup_failed');
 });
@@ -207,14 +231,15 @@ test('flowTable: a flow that did not run in a project gets "–" and is not coun
 });
 
 test('flowTable: flows sorted although runs are not, a failed step is red, no selftest', () => {
-  const runs = [run('sdk/nav', 'mobile-hell'), selftestOK, run('imkerei/b', 'desktop-hell', [], 'failed'), run('imkerei/a', 'mobile-hell')];
+  const failed = mergeRuns([{ flow: 'imkerei/b', project: 'desktop-hell', title: 'b', status: 'failed', error: 'Timeout' }])[0] as Run;
+  const runs = [run('sdk/nav', 'mobile-hell'), selftestOK, failed, run('imkerei/a', 'mobile-hell')];
   const t = flowTable(runs);
   assert.deepEqual(t.head, ['| Ablauf | desktop-hell | mobile-hell |', '| --- | --- | --- |']);
   assert.deepEqual(
     t.rows.map((x) => x.flow),
     ['imkerei/a', 'imkerei/b', 'sdk/nav'],
   );
-  assert.equal(t.rows[1]?.line, '| imkerei/b | rot (0) | – |');
+  assert.equal(t.rows[1]?.line, '| imkerei/b | rot (1) | – |');
   assert.equal(t.sum, '| **Summe** 2/3 grün | 0/1 | 2/2 |');
 });
 
@@ -292,4 +317,186 @@ test('report.md and report.json carry no secret from a finding', () => {
     assert.ok(out.includes(BLACKED_OUT));
     assert.ok(!out.includes(CODE) && !out.includes(KEY));
   }
+});
+
+// Tests of one flow, as the reporter sees them in onTestEnd.
+const data = (findings: Finding[] = []): RunData => ({ findings, hints: [], allowed: [], screenshots: [shot], selftest: false });
+const testRun = (title: string, status: TestRun['status'], more: Partial<TestRun> = {}): TestRun => ({
+  flow: 'core/module-update',
+  project: 'mobile-hell',
+  title,
+  status,
+  data: data(),
+  ...more,
+});
+const coreSetup = run('core/setup', 'core-setup');
+const flowsOf = (tests: TestRun[]) => summarize(mergeRuns(tests), selftestOK, 'flows', 1);
+
+test('a failed test is not hidden by a green test of the same flow that ends later, nor earlier', () => {
+  const failed = testRun('erst rot', 'failed', {
+    error: 'expect(received).toBe(expected)',
+    data: data([{ kind: 'step', page: '/', step: 'nach „Start“', detail: 'expect(received).toBe(expected)' }]),
+  });
+  const passed = testRun('dann grün', 'passed');
+  for (const order of [
+    [failed, passed],
+    [passed, failed],
+  ]) {
+    const runs = mergeRuns(order);
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0]?.status, 'failed');
+    assert.equal(runs[0]?.tests.length, 2);
+    const r = summarize(runs, undefined, 'core', 1, 'passed', coreSetup);
+    assert.equal(r.result, 'findings');
+    assert.equal(EXIT[r.result], 1);
+    const t = flowTable(runs);
+    assert.equal(t.rows[0]?.line, '| core/module-update | rot (1) |');
+    assert.equal(t.sum, '| **Summe** 0/1 grün | 0/1 |');
+  }
+});
+
+test('mergeRuns merges findings, hints and screenshots, the trace of the first red test, the last attempt counts', () => {
+  const a = testRun('a', 'passed', { data: { ...data([finding('axe')]), hints: [finding('target')], screenshots: ['a.png'], csp: 'x' } });
+  const b = testRun('b', 'failed', { error: 'boom', trace: '/tmp/b.zip', data: { ...data([finding('axe'), finding('console')]), screenshots: ['b.png'] } });
+  const c = testRun('c', 'timedOut', { error: 'Test timeout', trace: '/tmp/c.zip' });
+  const [r] = mergeRuns([a, b, c]);
+  assert.deepEqual(
+    r?.findings.map((f) => f.kind),
+    ['axe', 'console', 'step', 'step'],
+  );
+  assert.deepEqual(r?.screenshots, ['a.png', 'b.png', shot]);
+  assert.equal(r?.hints.length, 1);
+  assert.equal(r?.trace, '/tmp/b.zip');
+  assert.equal(r?.csp, 'x');
+  assert.deepEqual(
+    r?.tests.map((t) => t.status),
+    ['passed', 'failed', 'failed'],
+  );
+});
+
+test('a timed-out test counts as failed, a failed test without step finding gets one from its error', () => {
+  const runs = mergeRuns([testRun('hängt', 'timedOut', { data: undefined, error: 'Test timeout of 120000ms exceeded.' })]);
+  assert.equal(runs[0]?.status, 'failed');
+  assert.deepEqual(runs[0]?.findings, [{ kind: 'step', page: '', step: 'hängt', detail: 'Test timeout of 120000ms exceeded.' }]);
+  assert.equal(EXIT[flowsOf([testRun('hängt', 'timedOut', { data: undefined })]).result], 1);
+  // An error after the data was attached: the findings are there, but no step.
+  const late = mergeRuns([testRun('spät', 'failed', { data: data([finding('axe')]), error: 'afterEach: kaputt' })]);
+  assert.deepEqual(
+    late[0]?.findings.map((f) => f.kind),
+    ['axe', 'step'],
+  );
+  // The findings themselves failed the test: no extra step finding.
+  const own = mergeRuns([testRun('befund', 'failed', { data: data([finding('axe')]), error: `1 ${FINDINGS_ERROR}` })]);
+  assert.deepEqual(
+    own[0]?.findings.map((f) => f.kind),
+    ['axe'],
+  );
+});
+
+test('a skipped test is exit 1 with the cell "übersprungen", in flows and in --core after a green set-up', () => {
+  const tests = [testRun('a', 'passed'), testRun('b', 'skipped', { data: undefined })];
+  const runs = mergeRuns(tests);
+  assert.equal(runs[0]?.status, 'skipped');
+  assert.equal(flowTable(runs).rows[0]?.line, '| core/module-update | übersprungen |');
+  assert.equal(EXIT[flowsOf(tests).result], 1);
+  assert.equal(EXIT[summarize(runs, undefined, 'core', 1, 'passed', coreSetup).result], 1);
+  assert.match(markdown(flowsOf(tests)), /^Tests: 1 bestanden, 1 übersprungen$/m);
+});
+
+test('--core: skipped flows after a failed set-up stay exit 2 and name the set-up', () => {
+  const failedSetup = mergeRuns([{ flow: 'core/setup', project: 'core-setup', title: 'Einrichtung', status: 'failed', error: 'reauth: HTTP 401' }])[0];
+  const runs = mergeRuns([testRun('a', 'skipped', { data: undefined })]);
+  const r = summarize(runs, undefined, 'core', 1, 'passed', failedSetup);
+  assert.equal(EXIT[r.result], 2);
+  assert.match(r.error ?? '', /Einrichtung des Kerns .*reauth: HTTP 401/);
+});
+
+test('an interrupted test, an interrupted run, a test that never ended and an error outside tests give exit 2', () => {
+  const green = mergeRuns([testRun('a', 'passed')]);
+  const cases: [string, Run[], Parameters<typeof summarize>[4], Parameters<typeof summarize>[6], RegExp][] = [
+    ['interrupted test', mergeRuns([testRun('a', 'interrupted', { data: undefined })]), 'passed', {}, /1 Test abgebrochen\. Prüfung abgebrochen/],
+    ['interrupted run', green, 'interrupted', {}, /Playwright wurde unterbrochen\. Prüfung abgebrochen, nicht alle Abläufe liefen/],
+    ['never ended', green, 'passed', { notRun: 3 }, /3 Tests gemeldet, aber nie beendet\. Prüfung abgebrochen/],
+    ['onError', green, 'failed', { errors: ['SyntaxError: Unexpected token in flows/x.spec.ts'] }, /Fehler außerhalb der Tests: SyntaxError: Unexpected token/],
+  ];
+  for (const [what, runs, status, outside, message] of cases) {
+    const r = summarize(runs, selftestOK, 'flows', 1, status, undefined, outside);
+    assert.equal(EXIT[r.result], 2, what);
+    const md = markdown(r);
+    assert.match(md, /Exit 2/, what);
+    assert.match(md, message, what);
+  }
+  assert.equal(flowTable(mergeRuns([testRun('a', 'interrupted')])).rows[0]?.line, '| core/module-update | abgebrochen |');
+});
+
+test('report.md counts the tests: "Tests: … bestanden, … gescheitert …"', () => {
+  const tests = [
+    testRun('a', 'passed'),
+    testRun('b', 'passed'),
+    testRun('c', 'failed', { error: 'x' }),
+    testRun('d', 'timedOut', { error: 'y' }),
+    testRun('e', 'skipped'),
+    { ...testRun('a', 'passed'), project: 'desktop-hell' },
+  ];
+  const md = markdown(flowsOf(tests));
+  assert.match(md, /^Tests: 3 bestanden, 2 gescheitert, 1 übersprungen$/m);
+  assert.match(markdown(flowsOf([testRun('a', 'passed')])), /^Tests: 1 bestanden$/m);
+});
+
+test('report.md stays at 40 lines for 100 flows × 4 projects with mixed status, and keeps the test line', () => {
+  const statuses: TestRun['status'][] = ['passed', 'failed', 'timedOut', 'skipped', 'passed'];
+  const tests: TestRun[] = [];
+  for (let i = 0; i < 100; i++) {
+    for (const [j, p] of PROJECTS.entries()) {
+      const status = statuses[(i + j) % statuses.length] as TestRun['status'];
+      tests.push({ ...testRun('t', status, { error: status === 'passed' ? undefined : `fehler ${i}` }), flow: `imkerei/f-${i}`, project: p });
+    }
+  }
+  const r = flowsOf(tests);
+  assert.equal(EXIT[r.result], 1);
+  const md = markdown(r).trimEnd().split('\n');
+  assert.ok(md.length <= MAX_LINES, `${md.length} lines`);
+  assert.ok(md.includes('Tests: 160 bestanden, 160 gescheitert, 80 übersprungen'), md.join('\n'));
+  assert.ok(md.some((l) => l.startsWith('| **Summe** ')));
+  assert.ok(md.some((l) => /^… und \d+ weitere nicht grüne Abläufe, siehe report\.json$/.test(l)));
+  assert.ok(md.some((l) => l.startsWith('Dauer:')));
+});
+
+test('a self-test whose failed test is missing or passed breaks the check: exit 2', () => {
+  const kinds = ['axe', 'console', 'csp', 'overflow'];
+  const missing = selftestRun(kinds, SELFTEST_TESTS.filter((t) => t.title !== SELFTEST_FAILING));
+  const passed = selftestRun(
+    kinds,
+    SELFTEST_TESTS.map((t) => ({ title: t.title, status: 'passed' as const })),
+  );
+  for (const st of [missing, passed]) {
+    const r = summarize([run('imkerei/a', 'm')], st, 'flows', 1);
+    assert.equal(EXIT[r.result], 2);
+    assert.equal(r.error, 'Selbsttest: gescheiterter Test nicht erkannt. Die Prüfung selbst ist kaputt.');
+    assert.equal(r.selftest?.failed_test_detected, false);
+    assert.match(markdown(r), /Selbsttest: gescheiterter Test nicht erkannt/);
+  }
+  const ok = summarize([run('imkerei/a', 'm')], selftestOK, 'flows', 1);
+  assert.equal(ok.result, 'ok');
+  assert.equal(ok.selftest?.failed_test_detected, true);
+  assert.match(markdown(ok), /Selbsttest: erkannt axe, console, csp, overflow und der absichtlich gescheiterte Test\./);
+  // The flows count, not the self-test with its failed test.
+  assert.match(markdown(ok), /^Tests: 1 bestanden$/m);
+  // The main test of the self-test must pass.
+  const broken = selftestRun(kinds, [{ title: 'Selbsttest', status: 'failed' }, ...SELFTEST_TESTS.slice(1)]);
+  assert.match(summarize([run('imkerei/a', 'm')], broken, 'flows', 1).error ?? '', /„Selbsttest“ nicht bestanden/);
+});
+
+test('--selftest alone names the failed test and counts the tests of the self-test', () => {
+  const md = markdown(summarize([], selftestOK, 'selftest', 1));
+  assert.match(md, /Befunde \(Exit 1\)/);
+  assert.match(md, /\*\*Schritt\*\* selftest/);
+  assert.match(md, /^Tests: 2 bestanden, 1 gescheitert$/m);
+});
+
+test('the error of a test in report.json is shortened and blacked out like a finding', () => {
+  const runs = mergeRuns([testRun('a', 'failed', { data: undefined, error: `fill("${CODE}") ${'x'.repeat(500)}` })]);
+  assert.ok((runs[0]?.tests[0]?.error ?? '').length <= 300);
+  const out = redact(JSON.stringify(summarize(runs, undefined, 'core', 1, 'passed', coreSetup)), [CODE]);
+  assert.ok(!out.includes(CODE));
 });

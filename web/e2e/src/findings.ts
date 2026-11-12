@@ -38,6 +38,12 @@ export const FINDINGS = 'vos-findings';
 /** The kinds the self-test page must yield, no more and no fewer. */
 export const SELFTEST_KINDS: Kind[] = ['axe', 'console', 'csp', 'overflow'];
 
+/** The test of the self-test that fails on purpose (flows/selftest.spec.ts). */
+export const SELFTEST_FAILING = 'Selbsttest: absichtlich gescheitert';
+
+/** End of the error a flow fails with when it only has findings (check.ts). */
+export const FINDINGS_ERROR = 'Befund(e), siehe report.md';
+
 /** Removes ANSI colours and cuts a message to its first lines. */
 export function plain(text: string, max = 300): string {
   // eslint-disable-next-line no-control-regex
