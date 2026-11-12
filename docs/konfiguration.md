@@ -324,7 +324,7 @@ sudo vos-core config set public_url https://verein.example
 sudo vos-core config set tls acme
 sudo vos-core config unset addr          # Schlüssel entfernen, dann gilt der Standard
 vos-core config get tls                  # Wert aus der Datei, sonst der Standard (Hinweis auf stderr)
-sudo systemctl restart vereinos          # der Kern liest die Datei nur beim Start
+sudo systemctl restart vos-core          # der Kern liest die Datei nur beim Start
 ```
 
 - **Datei:** dieselbe wie beim Start, also `VOS_CONFIG`, sonst `/etc/vereinos/core.json`. Fehlt sie, legt `set` sie an (samt Ordner, Modus `0644`, Besitzer ist der aufrufende Benutzer, mit `sudo` also `root` wie empfohlen).
@@ -338,7 +338,7 @@ sudo systemctl restart vereinos          # der Kern liest die Datei nur beim Sta
   ```
   Behebung: den Befehl hinter `fix:` ausführen (ein Pfad mit Leerzeichen steht dort schon in Anführungszeichen), oder die Datei in einen solchen Ordner legen. Legt `set` den Ordner selbst neu an, bekommt er unabhängig von der umask den Modus `0755`; vorhandene Ordner ändert der Befehl nie. `get` liest nur und prüft den Ordner nicht; ohne `root` gilt die Regel nicht.
 - **Umgebung:** Die Prüfung nutzt nur die Datei. Setzt die Umgebung des aufrufenden Befehls den Schlüssel (etwa `VOS_PUBLIC_URL`, `VOS_TLS`), warnt `vos-core config` deutlich: Die Variable hat [Vorrang](#vorrang), der Wert in der Datei wirkt nicht, solange sie gesetzt ist. Variablen aus `Environment=` der systemd-Unit sieht der Befehl nicht; dort selbst nachsehen.
-- **Ausgabe:** neuer Wert und Datei, danach der Hinweis auf den Neustart mit `sudo systemctl restart vereinos` (heißt der Dienst anders, dessen Name). Ist der Wert schon gesetzt, ändert sich nichts und es folgt kein Neustart-Hinweis.
+- **Ausgabe:** neuer Wert und Datei, danach der Hinweis auf den Neustart mit `sudo systemctl restart vos-core` (die Unit des Pakets heißt `vos-core.service`; heißt der Dienst anders, dessen Name). Ist der Wert schon gesetzt, ändert sich nichts und es folgt kein Neustart-Hinweis.
 - **Exit-Codes:** `0` Erfolg (auch ohne Änderung), `2` bei jedem Fehler (falscher Aufruf, unbekannter Schlüssel, ungültiger Wert, kaputte oder für alle schreibbare Datei, unsicherer Ordner unter `root`, fehlendes Schreibrecht). Dann bleibt die Datei unverändert.
 
 ## Vorrang

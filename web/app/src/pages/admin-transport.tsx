@@ -9,6 +9,7 @@ import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
+import { TransportConfig } from '@/components/transport-config';
 import { TransportRoles } from '@/components/transport-roles';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ADMIN_PATH } from '@/lib/admin';
@@ -22,6 +23,8 @@ import { RIGHT_ROLES_READ } from '@/lib/roles';
 import {
   applyTransport,
   BLOCKER_CODES,
+  CORE_BACKUP_COMMAND,
+  configStepsOf,
   downloadOwnStand,
   forgetStored,
   getTransportJobs,
@@ -96,7 +99,7 @@ function stepLine(t: TFunction, s: { module: string; from: string; to: string })
 function blockerText(t: TFunction, b: PlanBlocker): string {
   if (!(BLOCKER_CODES as readonly string[]).includes(b.code)) return t('transport.blocker.unknown');
   const where = t(b.side === 'target' ? 'transport.blocker.inFile' : b.side === 'current' ? 'transport.blocker.here' : 'transport.blocker.somewhere');
-  return t(`transport.blocker.${b.code}`, { subject: b.module || t('transport.blocker.core'), from: b.from, to: b.to, where });
+  return t(`transport.blocker.${b.code}`, { subject: b.module || t('transport.blocker.core'), from: b.from, to: b.to, where, key: b.key });
 }
 
 /**
@@ -553,16 +556,21 @@ function confirmDetail(t: TFunction, updates: number, roles: number): string {
 /**
  * What a plan does and why it cannot be released: the module updates with
  * the backup before them, the role steps with the rights that come and
- * go, the core update as a hint, blockers and notes. compact (the
- * release) shows only updates and role steps.
+ * go, the core update as a hint, the configuration by hand with its
+ * commands, blockers and notes. compact (the release) shows only updates
+ * and role steps.
  */
 function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean }) {
   const { t } = useTranslation();
-  const ids = { updates: useId(), roles: useId(), blockers: useId(), notes: useId() };
+  const ids = { updates: useId(), roles: useId(), config: useId(), blockers: useId(), notes: useId() };
   const refusal = refusalOf(plan);
   const updates = updatesOf(plan);
   const roleSteps = roleStepsOf(plan);
+  const configSteps = configStepsOf(plan);
   const core = plan.steps.find((s) => s.kind === 'core_update');
+  const shorter = plan.notes.some((n) => n.code === 'retention_shorter');
+  // With its step, the shorter retention is a warning in the configuration section.
+  const notes = configSteps.length > 0 ? plan.notes.filter((n) => n.code !== 'retention_shorter') : plan.notes;
 
   return (
     <>
@@ -581,6 +589,7 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
               </Link>
             </p>
           )}
+          {refusal === 'config_by_hand' && <HelpLink href={helpHref('transport', 'konfiguration')}>{t('transport.config.help')}</HelpLink>}
         </section>
       )}
       {updates.length > 0 && (
@@ -613,6 +622,15 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
           <HelpLink href={helpHref('transport', 'kern-update')}>{t('transport.plan.coreHelp')}</HelpLink>
         </section>
       )}
+      {!compact && configSteps.length > 0 && (
+        <section aria-labelledby={ids.config} className="flex flex-col gap-2">
+          <h2 id={ids.config} className="text-title-medium">
+            {t('transport.config.title')}
+          </h2>
+          <p className="text-body-medium text-on-surface-variant">{t('transport.config.intro')}</p>
+          <TransportConfig steps={configSteps} shorter={shorter} labelledBy={ids.config} />
+        </section>
+      )}
       {!compact && plan.blockers.length > 0 && (
         <section aria-labelledby={ids.blockers} className="flex flex-col gap-2">
           <h2 id={ids.blockers} className="text-title-medium">
@@ -627,15 +645,15 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
           </ul>
         </section>
       )}
-      {!compact && plan.notes.length > 0 && (
+      {!compact && notes.length > 0 && (
         <section aria-labelledby={ids.notes} className="flex flex-col gap-2">
           <h2 id={ids.notes} className="text-title-medium">
             {t('transport.plan.notesTitle')}
           </h2>
           <ul aria-labelledby={ids.notes} className="flex list-disc flex-col gap-1 ps-6 text-body-medium" data-transport-notes="">
-            {plan.notes.map((n) => (
+            {notes.map((n) => (
               <li key={`${n.code} ${n.path}`} className="wrap-anywhere" data-code={n.code}>
-                <code className="font-mono">{n.path}</code>: {t(`transport.note.${(NOTE_CODES as readonly string[]).includes(n.code) ? n.code : 'unknown'}`)}
+                <code className="font-mono">{n.path}</code>: {t(`transport.note.${(NOTE_CODES as readonly string[]).includes(n.code) ? n.code : 'unknown'}`, { command: CORE_BACKUP_COMMAND })}
               </li>
             ))}
           </ul>

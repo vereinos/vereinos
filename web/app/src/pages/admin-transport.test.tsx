@@ -251,6 +251,7 @@ describe('step 2: the plan', () => {
     ['blocked', refused('blocked', { blockers: [blocker('downgrade', 'imkerei', '', '2026.11.0', '2026.10.0')] }), T.refusal.blocked],
     ['core_update_required', refused('core_update_required'), T.refusal.core_update_required],
     ['install_by_hand', refused('install_by_hand'), T.refusal.install_by_hand],
+    ['config_by_hand', refused('config_by_hand'), T.refusal.config_by_hand],
     ['too_many_updates', plan({ steps: Array.from({ length: 33 }, (_, i) => update(`m${i}`)) }), T.refusal.too_many_updates.replace('{{max}}', '32')],
     ['an unknown refusal', refused('something_new'), T.refusal.unknown],
   ])('refuses %s with its own text and no way on', async (_, body, text) => {
@@ -259,6 +260,94 @@ describe('step 2: the plan', () => {
     expect(app.container.querySelector('[data-transport-refusal]')?.textContent).toContain(text);
     expect(hasButton(app.container, T.next)).toBe(false);
     expect(hasButton(app.container, T.back)).toBe(true);
+  });
+
+  it('shows the configuration by hand with its commands and no way on', async () => {
+    const configSet = (key: string, from: string, to: string) => ({ ...step('config_set', '', from, to), key });
+    stub({
+      [PLAN]: answer(
+        refused('config_by_hand', {
+          steps: [step('backup'), configSet('inbox_quota_mb', '2048', '4096'), configSet('member_retention_years', '3', '2'), update('imkerei'), step('verify')],
+          notes: [
+            { code: 'config', path: 'config.log_level' },
+            { code: 'retention_shorter', path: 'config.member_retention_years' },
+          ],
+        }),
+      ),
+    });
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const app = await toPlan();
+    const refusal = app.container.querySelector('[data-transport-refusal="config_by_hand"]')!;
+    expect(refusal.textContent).toContain(T.refusal.config_by_hand);
+    expect(refusal.querySelector('a')?.getAttribute('href')).toBe('/hilfe/transport#konfiguration');
+    expect(hasButton(app.container, T.next)).toBe(false);
+    expect(hasButton(app.container, T.release.start)).toBe(false);
+
+    const list = app.container.querySelector('ul[data-transport-config]')!;
+    expect(document.getElementById(list.getAttribute('aria-labelledby')!)?.textContent).toBe(T.config.title);
+    const [quota, retention] = [...list.querySelectorAll(':scope > li')];
+    expect(quota!.textContent).toContain(`${T.config.keys.inbox_quota_mb} (inbox_quota_mb): 2048 → 4096`);
+    expect(quota!.querySelector('pre')?.textContent).toBe('sudo vos-core config set inbox_quota_mb 4096 &&\nsudo systemctl restart vos-core');
+    expect(quota!.querySelector('[data-transport-shorter]')).toBeNull();
+    expect(retention!.querySelector('pre')?.textContent).toBe(
+      'sudo -u vereinos vos-core backup create &&\nsudo vos-core config set member_retention_years 2 &&\nsudo systemctl restart vos-core',
+    );
+    const warning = retention!.querySelector('[data-transport-shorter]')!;
+    expect(warning.textContent).toBe(T.config.shorter.replace('{{command}}', 'sudo -u vereinos vos-core backup create'));
+    expect(warning.className).toContain('bg-error-container');
+    // The warning stands at the step, not once more among the notes.
+    expect(items(app, '[data-transport-notes]')).toEqual([`config.log_level: ${T.note.config}`]);
+
+    const copy = retention!.querySelector('button')!;
+    expect(copy.getAttribute('aria-label')).toBe(T.config.copyLabel.replace('{{key}}', 'member_retention_years'));
+    expect(copy.getAttribute('aria-describedby')).toBe(warning.id);
+    await click(copy);
+    await flush();
+    // The copied text starts with the core backup, as the plan's backup step does not run.
+    expect(writeText).toHaveBeenCalledWith(
+      'sudo -u vereinos vos-core backup create &&\nsudo vos-core config set member_retention_years 2 &&\nsudo systemctl restart vos-core',
+    );
+    expect(app.container.querySelector('[data-transport-config] + [role="status"]')?.textContent).toBe(
+      T.config.copied.replace('{{key}}', 'member_retention_years'),
+    );
+  });
+
+  it('keeps the warning of a shorter retention in a blocked plan', async () => {
+    stub({
+      [PLAN]: answer(
+        refused('blocked', {
+          blockers: [{ code: 'invalid_config_value', module: '', side: 'target', from: '', to: '', key: 'inbox_quota_mb' }],
+          notes: [{ code: 'retention_shorter', path: 'config.member_retention_years' }],
+        }),
+      ),
+    });
+    const app = await toPlan();
+    expect(app.container.querySelector('[data-transport-config]')).toBeNull();
+    expect(items(app, '[data-transport-blockers]')).toEqual([T.blocker.invalid_config_value.replace('{{key}}', 'inbox_quota_mb').replace('{{where}}', T.blocker.inFile)]);
+    expect(items(app, '[data-transport-notes]')).toEqual([
+      `config.member_retention_years: ${T.note.retention_shorter.replace('{{command}}', 'sudo -u vereinos vos-core backup create')}`,
+    ]);
+  });
+
+  it('warns that zero years erase all members who have left', async () => {
+    const configSet = (key: string, from: string, to: string) => ({ ...step('config_set', '', from, to), key });
+    stub({
+      [PLAN]: answer(
+        refused('config_by_hand', {
+          steps: [step('backup'), configSet('member_retention_years', '3', '0'), step('verify')],
+          notes: [{ code: 'retention_shorter', path: 'config.member_retention_years' }],
+        }),
+      ),
+    });
+    const app = await toPlan();
+    const retention = app.container.querySelector('[data-transport-config] > li')!;
+    expect(retention.querySelector('[data-transport-shorter]')?.textContent).toBe(
+      T.config.shorterZero.replace('{{command}}', 'sudo -u vereinos vos-core backup create'),
+    );
+    expect(retention.querySelector('pre')?.textContent).toBe(
+      'sudo -u vereinos vos-core backup create &&\nsudo vos-core config set member_retention_years 0 &&\nsudo systemctl restart vos-core',
+    );
   });
 
   it('links to the modules for a new module', async () => {

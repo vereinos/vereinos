@@ -436,7 +436,7 @@ describe('setup step "Domain"', () => {
     expect(steps[3]).toContain(IP_COMMAND);
     expect(steps[3]).toContain('Ersetze dafür im Befehl <deine-domain> durch deine Domain');
     expect(steps[3]).toContain('Beim Tippen erscheint nichts');
-    expect(steps[4]).toContain('sudo systemctl restart vereinos');
+    expect(steps[4]).toContain('sudo systemctl restart vos-core');
     expect(steps[4]).toContain('Heißt der Dienst bei dir anders');
     expect(steps[5]).toContain('https://<deine-domain>');
     expect(app.text()).not.toMatch(/nano|"public_url":|core\.json/);

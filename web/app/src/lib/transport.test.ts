@@ -3,6 +3,8 @@ import { jsonResponse } from '@/test/render';
 import { ApiError } from './auth';
 import {
   applyTransport,
+  configCommands,
+  configStepsOf,
   downloadOwnStand,
   forgetStored,
   loadStored,
@@ -15,10 +17,12 @@ import {
   storeTransport,
   toPlan,
   toTransportJobs,
+  type PlanStep,
 } from './transport';
 
 const PLAN_ID = 'a'.repeat(64);
-const step = (kind: string, more: Record<string, unknown> = {}) => ({ kind, module: '', from: '', to: '', role: '', name: '', add: [], remove: [], ...more });
+const step = (kind: string, more: Record<string, unknown> = {}) => ({ kind, module: '', from: '', to: '', role: '', name: '', add: [], remove: [], key: '', ...more });
+const configSet = (key: string, from: string, to: string) => step('config_set', { key, from, to });
 const update = (module: string) => step('module_update', { module, from: '2026.10.0', to: '2026.11.0' });
 const PLAN = {
   plan_id: PLAN_ID,
@@ -65,8 +69,37 @@ describe('toPlan', () => {
     ]);
   });
 
+  it('reads configuration steps and their commands', () => {
+    const p = toPlan({
+      ...PLAN,
+      steps: [step('backup'), configSet('inbox_quota_mb', '2048', '4096'), configSet('member_retention_years', '3', '0'), step('verify')],
+      blockers: [{ code: 'invalid_config_value', module: '', side: 'target', from: '', to: '', key: 'member_retention_years' }],
+    });
+    expect(configStepsOf(p).map((s) => [s.key, s.from, s.to])).toEqual([
+      ['inbox_quota_mb', '2048', '4096'],
+      ['member_retention_years', '3', '0'],
+    ]);
+    const [quota, retention] = configStepsOf(p) as [PlanStep, PlanStep];
+    expect(configCommands(retention, false)).toBe('sudo vos-core config set member_retention_years 0 &&\nsudo systemctl restart vos-core');
+    // A shorter retention erases at the restart: the core backup comes first.
+    expect(configCommands(retention, true)).toBe(
+      'sudo -u vereinos vos-core backup create &&\nsudo vos-core config set member_retention_years 0 &&\nsudo systemctl restart vos-core',
+    );
+    expect(configCommands(quota, true)).toBe('sudo vos-core config set inbox_quota_mb 4096 &&\nsudo systemctl restart vos-core');
+    expect(p.blockers[0]!.key).toBe('member_retention_years');
+    // A core without configuration steps sends no key.
+    const { key: _, ...old } = update('imkerei');
+    expect(toPlan({ ...PLAN, steps: [old] }).steps[0]!.key).toBe('');
+  });
+
   it.each([
     ['a short plan ID', { ...PLAN, plan_id: 'abc' }],
+    ['a value with shell characters', { ...PLAN, steps: [configSet('member_retention_years', '3', '2; rm -rf /')] }],
+    ['a value with a leading zero', { ...PLAN, steps: [configSet('member_retention_years', '03', '2')] }],
+    ['a key off the list', { ...PLAN, steps: [configSet('log_level', '1', '2')] }],
+    ['a key on another step', { ...PLAN, steps: [step('backup', { key: 'inbox_quota_mb' })] }],
+    ['a key that is no string', { ...PLAN, steps: [step('config_set', { key: 1, from: '1', to: '2' })] }],
+    ['a blocker with an unknown key', { ...PLAN, blockers: [{ code: 'invalid_config_value', module: '', side: 'target', from: '', to: '', key: 'x; y' }] }],
     ['no applicable', { ...PLAN, applicable: 'yes' }],
     ['no steps', { ...PLAN, steps: null }],
     ['a step without to', { ...PLAN, steps: [{ kind: 'module_update', module: 'imkerei', from: '2026.10.0' }] }],
@@ -85,6 +118,7 @@ describe('refusalOf', () => {
   it.each([
     ['nothing', PLAN, ''],
     ['the refusal of the core', { ...PLAN, applicable: false, refusal: 'core_update_required' }, 'core_update_required'],
+    ['configuration by hand', { ...PLAN, applicable: false, refusal: 'config_by_hand' }, 'config_by_hand'],
     ['not applicable without a refusal', { ...PLAN, applicable: false }, 'blocked'],
     ['33 updates', { ...PLAN, steps: Array.from({ length: 33 }, (_, i) => update(`m${i}`)) }, 'too_many_updates'],
     ['32 updates', { ...PLAN, steps: Array.from({ length: 32 }, (_, i) => update(`m${i}`)) }, ''],

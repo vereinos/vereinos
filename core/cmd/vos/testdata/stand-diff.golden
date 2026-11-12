@@ -1,5 +1,6 @@
 testdata/stand-test.json -> testdata/stand-prod.json
 ~ config.log_level: "debug" -> "info"
+~ config.member_retention_years: "2" -> "3"
 ~ config.public_url: "https://test.verein.example" -> "https://verein.example"
 + config.trusted_proxies: "10.0.0.1"
 ~ core.schema: 37 -> 36

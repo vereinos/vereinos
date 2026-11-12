@@ -77,6 +77,50 @@ func TestStandConfigURLs(t *testing.T) {
 	}
 }
 
+// The way of a config_set step: the plan names the command, a person runs
+// it (vos-core config set) and restarts the core; the stand the core then
+// reads from the file plans to nothing.
+func TestStandConfigSetFlow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "core.json")
+	env := []string{"VOS_CONFIG=" + path}
+	if code, _, stderr := runConfigCmd(env, "set", "member_retention_years", "3"); code != 0 {
+		t.Fatalf("set: %d %s", code, stderr)
+	}
+	standOf := func() stand.Stand {
+		t.Helper()
+		cfg, err := config.Load(env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values, err := standConfig(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stand.Stand{Format: stand.Format, Core: stand.Core{Version: "2026.11.1", Schema: 40}, Config: values, Modules: []stand.Module{}, Roles: []stand.Role{}}
+	}
+	current := standOf()
+	target := standOf()
+	target.Config["member_retention_years"] = "2"
+	target.Config["inbox_quota_mb"] = "4096"
+	target.Config["log_level"] = "debug"
+
+	res := stand.Plan(target, current)
+	if len(res.Blockers) != 0 || len(res.Steps) != 4 || res.Steps[1].Kind != stand.StepConfigSet || res.Steps[2].Kind != stand.StepConfigSet {
+		t.Fatalf("plan %+v", res)
+	}
+	for _, s := range res.Steps[1:3] {
+		code, out, stderr := runConfigCmd(env, "set", s.Key, s.To)
+		if code != 0 || !strings.Contains(out, "sudo systemctl restart vos-core") {
+			t.Fatalf("set %s %s: %d %q %q", s.Key, s.To, code, out, stderr)
+		}
+	}
+	// The restart: the core reads the file again.
+	after := stand.Plan(target, standOf())
+	if len(after.Steps) != 0 || len(after.Blockers) != 0 || !slices.Equal(after.Notes, []stand.Note{{Code: stand.NoteConfig, Path: "config.log_level"}}) {
+		t.Fatalf("plan after the restart %+v", after)
+	}
+}
+
 // standGet asks for the stand as b and returns status and body.
 func standGet(t *testing.T, h http.Handler, b *browser) (int, string, http.Header) {
 	t.Helper()

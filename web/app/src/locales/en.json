@@ -2569,6 +2569,22 @@
       "lost_one": "Accounts with this role lose these rights unless another role gives them ({{count}} account)",
       "lost_other": "Accounts with this role lose these rights unless another role gives them ({{count}} accounts)"
     },
+    "config": {
+      "title": "Configuration (by hand)",
+      "intro": "These settings are in the configuration file of the server. VereinOS does not change them itself and reads them only at start: the person who runs the server runs the commands there.",
+      "keys": {
+        "member_retention_years": "Retention period of members in years",
+        "inbox_quota_mb": "Storage of the inbox in MB"
+      },
+      "change": "{{from}} → {{to}}",
+      "shorter": "At the restart the shorter period erases at once and for good all members whose period has then ended. So the first command backs up the core ({{command}}); if it fails, the others do not run.",
+      "shorterZero": "With 0 years the core erases at once and for good all members who have left at the restart. So the first command backs up the core ({{command}}); if it fails, the others do not run.",
+      "copy": "Copy commands",
+      "copyLabel": "Copy commands ({{key}})",
+      "copied": "Commands for {{key}} copied.",
+      "copyFailed": "Copying did not work. Please select the commands and copy them yourself.",
+      "help": "How to change the configuration"
+    },
     "refusal": {
       "blocked": "VereinOS cannot apply this plan. The reasons are listed under “Obstacles”.",
       "core_update_required": "The core must be updated first: only the new package brings the module versions. Then choose the file here again.",
@@ -2578,7 +2594,8 @@
       "too_many_updates": "The plan has more than {{max}} module updates. The person looking after the server must apply some of them by hand first.",
       "too_many_roles": "The plan changes more than {{max}} roles. Adjust some of them by hand under “Administration → Roles” first.",
       "nothing_to_transport": "This installation has these versions and roles already. There is nothing to transport.",
-      "unknown": "VereinOS cannot apply this plan."
+      "unknown": "VereinOS cannot apply this plan.",
+      "config_by_hand": "The administration changes these settings on the server; then plan the transport again."
     },
     "blocker": {
       "core": "Core",
@@ -2591,14 +2608,16 @@
       "not_a_release": "{{subject}}: the version {{where}} is not a published one, for example a development build.",
       "modules_unknown": "The modules {{where}} are not known: the core runs there without a supervisor.",
       "invalid_id": "An identifier {{where}} is not valid.",
-      "unknown": "An obstacle this version of the interface does not know."
+      "unknown": "An obstacle this version of the interface does not know.",
+      "invalid_config_value": "{{key}}: the value {{where}} is not a whole number in the allowed range."
     },
     "note": {
       "only_current": "only on this installation; a transport never removes modules",
-      "config": "set differently; VereinOS does not transport settings yet",
+      "config": "value of this installation; not transported",
       "role_only_current": "only on this installation; a transport never deletes roles",
       "role_builtin": "built-in role; it comes with the version of the core",
-      "unknown": "differs"
+      "unknown": "differs",
+      "retention_shorter": "At the restart the shorter period erases at once and for good all members whose period has then ended. Back up the core first: {{command}}"
     },
     "release": {
       "title": "Release the transport",

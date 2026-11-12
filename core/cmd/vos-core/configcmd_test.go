@@ -24,7 +24,7 @@ func TestConfigCmd(t *testing.T) {
 	// The steps of the setup wizard: domain first, then TLS.
 	code, out, stderr := runConfigCmd(env, "set", "public_url", "https://verein.example")
 	if code != 0 || !strings.Contains(out, `public_url is now "https://verein.example" in `+path) ||
-		!strings.Contains(out, "sudo systemctl restart vereinos") || stderr != "" {
+		!strings.Contains(out, "sudo systemctl restart vos-core\n") || stderr != "" {
 		t.Fatalf("set public_url: exit %d, out %q, stderr %q", code, out, stderr)
 	}
 	code, out, _ = runConfigCmd(env, "set", "tls", "acme")

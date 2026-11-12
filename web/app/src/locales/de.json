@@ -2569,6 +2569,22 @@
       "lost_one": "Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt ({{count}} Konto)",
       "lost_other": "Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt ({{count}} Konten)"
     },
+    "config": {
+      "title": "Konfiguration (von Hand)",
+      "intro": "Diese Einstellungen liegen in der Konfigurationsdatei des Servers. VereinOS ändert sie nicht selbst und liest sie nur beim Start: Die Person, die den Server betreut, führt dort die Befehle aus.",
+      "keys": {
+        "member_retention_years": "Aufbewahrungsfrist der Mitglieder in Jahren",
+        "inbox_quota_mb": "Speicherplatz des Postfachs in MB"
+      },
+      "change": "{{from}} → {{to}}",
+      "shorter": "Die kürzere Frist löscht beim Neustart sofort und endgültig alle Mitglieder, deren Frist dann abgelaufen ist. Darum sichert der erste Befehl den Kern ({{command}}); endet er mit Fehler, laufen die übrigen nicht.",
+      "shorterZero": "Mit 0 Jahren löscht der Kern beim Neustart sofort und endgültig alle ausgetretenen Mitglieder. Darum sichert der erste Befehl den Kern ({{command}}); endet er mit Fehler, laufen die übrigen nicht.",
+      "copy": "Befehle kopieren",
+      "copyLabel": "Befehle kopieren ({{key}})",
+      "copied": "Befehle für {{key}} kopiert.",
+      "copyFailed": "Kopieren ging nicht. Bitte markiere die Befehle und kopiere sie selbst.",
+      "help": "So ändert man die Konfiguration"
+    },
     "refusal": {
       "blocked": "Diesen Plan kann VereinOS nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
       "core_update_required": "Zuerst muss der Kern aktualisiert werden: Erst das neue Paket bringt die Modul-Versionen mit. Danach wähle die Datei hier noch einmal.",
@@ -2578,7 +2594,8 @@
       "too_many_updates": "Der Plan hat mehr als {{max}} Modul-Updates. Einige muss die Person, die den Server betreut, vorher von Hand einspielen.",
       "too_many_roles": "Der Plan ändert mehr als {{max}} Rollen. Passe einige vorher unter „Verwaltung → Rollen“ von Hand an.",
       "nothing_to_transport": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren.",
-      "unknown": "Diesen Plan kann VereinOS nicht anwenden."
+      "unknown": "Diesen Plan kann VereinOS nicht anwenden.",
+      "config_by_hand": "Diese Einstellungen ändert die Administration auf dem Server; danach den Transport erneut planen."
     },
     "blocker": {
       "core": "Kern",
@@ -2591,14 +2608,16 @@
       "not_a_release": "{{subject}}: Die Version {{where}} ist keine veröffentlichte, etwa ein Entwicklungsstand.",
       "modules_unknown": "Die Module sind {{where}} nicht bekannt: Der Kern läuft dort ohne Supervisor.",
       "invalid_id": "Eine Kennung {{where}} ist ungültig.",
-      "unknown": "Ein Hindernis, das diese Version der Oberfläche nicht kennt."
+      "unknown": "Ein Hindernis, das diese Version der Oberfläche nicht kennt.",
+      "invalid_config_value": "{{key}}: Der Wert {{where}} ist keine ganze Zahl im erlaubten Bereich."
     },
     "note": {
       "only_current": "nur auf dieser Installation; ein Transport entfernt nie Module",
-      "config": "anders eingestellt; Einstellungen transportiert VereinOS noch nicht",
+      "config": "Wert dieser Installation; wird nicht transportiert",
       "role_only_current": "nur auf dieser Installation; ein Transport löscht nie Rollen",
       "role_builtin": "eingebaute Rolle; sie kommt mit der Version des Kerns",
-      "unknown": "unterscheidet sich"
+      "unknown": "unterscheidet sich",
+      "retention_shorter": "Die kürzere Frist löscht beim Neustart sofort und endgültig alle Mitglieder, deren Frist dann abgelaufen ist. Vorher den Kern sichern: {{command}}"
     },
     "release": {
       "title": "Transport freigeben",

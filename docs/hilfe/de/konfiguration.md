@@ -41,7 +41,7 @@ Das betrifft meist nur Server, die jemand anderes eingerichtet hat. Manche Serve
 Eine geänderte Einstellung gilt erst nach einem Neustart:
 
 ```
-sudo systemctl restart vereinos
+sudo systemctl restart vos-core
 ```
 
-Heißt der Dienst auf deinem Server anders, nimm diesen Namen. Startet VereinOS danach nicht, nennt das Protokoll (die Meldungen, die VereinOS beim Start schreibt, zu sehen mit `sudo journalctl -u vereinos`) jede ungültige Einstellung mit Namen. Mit `config set` oder `config unset` lässt sie sich gleich korrigieren.
+Heißt der Dienst auf deinem Server anders, nimm diesen Namen. Startet VereinOS danach nicht, nennt das Protokoll (die Meldungen, die VereinOS beim Start schreibt, zu sehen mit `sudo journalctl -u vos-core`) jede ungültige Einstellung mit Namen. Mit `config set` oder `config unset` lässt sie sich gleich korrigieren.

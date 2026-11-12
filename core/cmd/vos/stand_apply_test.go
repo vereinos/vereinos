@@ -28,6 +28,18 @@ func step(kind, module, from, to string) map[string]any {
 	return map[string]any{"kind": kind, "module": module, "from": from, "to": to, "role": "", "name": "", "add": []string{}, "remove": []string{}}
 }
 
+func configStep(key, from, to string) map[string]any {
+	s := step("config_set", "", from, to)
+	s["key"] = key
+	return s
+}
+
+// withNote adds a note to the answer plan.
+func withNote(plan map[string]any, code, path string) map[string]any {
+	plan["notes"] = append(plan["notes"].([]any), map[string]string{"code": code, "path": path})
+	return plan
+}
+
 // roleStep is a role step; holders < 0 leaves them out.
 func roleStep(kind, role, name string, add, remove []string, holders int) map[string]any {
 	s := map[string]any{"kind": kind, "module": "", "from": "", "to": "", "role": role, "name": name, "add": add, "remove": remove}
@@ -83,7 +95,7 @@ func TestStandApply(t *testing.T) {
 			"GET " + modulesJobsPath: sequence(transportJobs("running", "", [2]string{"running", ""}, [2]string{"pending", ""}),
 				transportJobs("succeeded", "", [2]string{"succeeded", ""}, [2]string{"succeeded", ""})),
 		}, 0, []string{"1. backup: the supervisor backs up every module first\n", "2. module_update: imkerei 2026.10.0 -> 2026.11.0\n",
-			"note: config.log_level: differs", "imkerei 2026.10.0 -> 2026.11.0: updated\n", "kasse 2026.10.1 -> 2026.11.0: updated\n",
+			"note: config.log_level: instance value; not transported\n", "imkerei 2026.10.0 -> 2026.11.0: updated\n", "kasse 2026.10.1 -> 2026.11.0: updated\n",
 			"Transport done.\n", "verified: production has the versions and roles of the target\n"}, nil, "Please confirm the plan in the browser"},
 		{"started at once in a fresh browser session", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  sequence(updatePlan, emptyPlan),
@@ -119,6 +131,38 @@ func TestStandApply(t *testing.T) {
 			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("core_update_required", step("backup", "", "", ""),
 				step("core_update", "", "2026.11.1", "2026.11.2"), step("verify", "", "", ""))),
 		}, 3, []string{"2. core_update: core 2026.11.1 -> 2026.11.2, by hand (docs/installation.md#update)\n", "refused: the core must be updated first", "Then run vos stand apply again."}, nil, ""},
+		{"configuration by hand", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, withNote(planAnswer("config_by_hand", step("backup", "", "", ""),
+				configStep("member_retention_years", "3", "2"), step("module_update", "imkerei", "2026.10.0", "2026.11.0"), step("verify", "", "", "")),
+				"retention_shorter", "config.member_retention_years")),
+		}, 3, []string{"2. config_set: member_retention_years 3 -> 2, by hand; the core reads the file only at start\n" +
+			"   sudo -u vereinos vos-core backup create &&\n" +
+			"   sudo vos-core config set member_retention_years 2 &&\n   sudo systemctl restart vos-core\n" +
+			"   warning: after the restart the core at once erases members whose shorter period has ended\n   warning: back up the core first with sudo -u vereinos vos-core backup create\n3. module_update:",
+			"refused: the plan changes settings of the configuration file", "then run vos stand apply again.\n"},
+			[]string{"note: config.member_retention_years"}, ""},
+		{"zero years", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, withNote(planAnswer("config_by_hand", step("backup", "", "", ""),
+				configStep("member_retention_years", "3", "0"), step("verify", "", "", "")),
+				"retention_shorter", "config.member_retention_years")),
+		}, 3, []string{"   sudo -u vereinos vos-core backup create &&\n   sudo vos-core config set member_retention_years 0 &&\n",
+			"   warning: after the restart the core at once erases all members who have left\n   warning: back up the core first with sudo -u vereinos vos-core backup create\n"},
+			[]string{"shorter period"}, ""},
+		{"longer retention needs no core backup", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("config_by_hand", step("backup", "", "", ""),
+				configStep("member_retention_years", "2", "4"), step("verify", "", "", ""))),
+		}, 3, []string{"2. config_set: member_retention_years 2 -> 4, by hand; the core reads the file only at start\n   sudo vos-core config set member_retention_years 4 &&\n"},
+			[]string{"backup create", "warning"}, ""},
+		{"configuration refused at release", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, updatePlan),
+			"POST " + transportApplyPath: reply(http.StatusConflict, map[string]string{"error": "config_by_hand"}),
+		}, 3, []string{"refused: the plan changes settings of the configuration file"}, nil, ""},
+		{"invalid value from the core", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("config_by_hand", configStep("member_retention_years", "3", "2; rm -rf /"))),
+		}, 1, nil, []string{"rm -rf", "sudo"}, "unexpected answer from the core"},
+		{"other key from the core", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("config_by_hand", configStep("log_level", "1", "2"))),
+		}, 1, nil, []string{"log_level", "sudo"}, "unexpected answer from the core"},
 		{"install by hand", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("install_by_hand", step("backup", "", "", ""),
 				step("module_install", "chat", "", "2026.11.0"), step("verify", "", "", ""))),

@@ -22,7 +22,7 @@ import (
 
 // stepJSON is a step of the plan. Role steps have role, name, add and
 // remove, and a role_update that removes rights the number of holders of
-// the role in production.
+// the role in production; a config_set has key, from and to.
 type stepJSON struct {
 	Kind    string   `json:"kind"`
 	Module  string   `json:"module"`
@@ -33,6 +33,7 @@ type stepJSON struct {
 	Add     []string `json:"add"`
 	Remove  []string `json:"remove"`
 	Holders *int     `json:"holders,omitempty"`
+	Key     string   `json:"key"`
 }
 
 type blockerJSON struct {
@@ -41,6 +42,7 @@ type blockerJSON struct {
 	Side   string `json:"side"`
 	From   string `json:"from"`
 	To     string `json:"to"`
+	Key    string `json:"key"`
 }
 
 type noteJSON struct {
@@ -62,7 +64,7 @@ func toPlanJSON(p Plan, holders map[string]int) planJSON {
 		Steps: []stepJSON{}, Blockers: []blockerJSON{}, Notes: []noteJSON{}}
 	for _, s := range p.Steps {
 		out.Steps = append(out.Steps, stepJSON{Kind: s.Kind, Module: s.Module, From: s.From, To: s.To, Role: s.Role, Name: s.Name,
-			Add: orEmpty(s.Add), Remove: orEmpty(s.Remove), Holders: holdersOf(s, holders)})
+			Add: orEmpty(s.Add), Remove: orEmpty(s.Remove), Holders: holdersOf(s, holders), Key: s.Key})
 	}
 	for _, b := range p.Blockers {
 		out.Blockers = append(out.Blockers, blockerJSON(b))

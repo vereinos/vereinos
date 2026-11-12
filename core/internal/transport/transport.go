@@ -48,6 +48,11 @@ const (
 	// RefusalCoreUpdate: the core must be updated by hand first; its
 	// package brings the catalog with the module versions.
 	RefusalCoreUpdate = "core_update_required"
+	// RefusalConfig: the plan changes keys of the configuration file. The
+	// core never writes /etc/vereinos/core.json (ProtectSystem=strict) and
+	// reads it only at start: a person sets them with sudo and restarts
+	// the core.
+	RefusalConfig = "config_by_hand"
 	// RefusalInstall: a module is new; installing needs the consent to its
 	// rights in Verwaltung → Module.
 	RefusalInstall = "install_by_hand"
@@ -212,6 +217,8 @@ func Compute(target, current stand.Stand, known func(right string) bool) Plan {
 		p.Refusal = RefusalBlocked
 	case hasStep(p.Steps, stand.StepCoreUpdate):
 		p.Refusal = RefusalCoreUpdate
+	case hasStep(p.Steps, stand.StepConfigSet):
+		p.Refusal = RefusalConfig
 	case hasStep(p.Steps, stand.StepModuleInstall):
 		p.Refusal = RefusalInstall
 	case len(p.Steps) == 0:
@@ -276,15 +283,16 @@ func toRights(list []string) []access.Right {
 }
 
 // planID is SHA-256 over the steps, each as kind, module, from, to, role,
-// the quoted name and the rights to add and to remove. The plan of an
-// empty list has an ID too.
+// the quoted name, the rights to add and to remove and the key. The plan
+// of an empty list has an ID too.
 func planID(steps []stand.Step) string {
 	h := sha256.New()
 	for _, s := range steps {
-		// Plan validates ids, versions and rights: none has a NUL, a comma
-		// or a newline. The name may have anything; quoted it has neither.
+		// Plan validates ids, keys, versions, values and rights: none has a
+		// NUL, a comma or a newline. The name may have anything; quoted it
+		// has neither.
 		_, _ = h.Write([]byte(s.Kind + "\x00" + s.Module + "\x00" + s.From + "\x00" + s.To + "\x00" + s.Role + "\x00" +
-			strconv.Quote(s.Name) + "\x00" + strings.Join(s.Add, ",") + "\x00" + strings.Join(s.Remove, ",") + "\n"))
+			strconv.Quote(s.Name) + "\x00" + strings.Join(s.Add, ",") + "\x00" + strings.Join(s.Remove, ",") + "\x00" + s.Key + "\n"))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

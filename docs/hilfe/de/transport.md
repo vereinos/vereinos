@@ -17,7 +17,8 @@ Die Produktion vergleicht die Datei mit ihrem eigenen Stand und zeigt den Plan. 
 - **Kern:** Braucht der Plan einen neueren Kern, steht das nur als Hinweis da, siehe [Kern-Update](#kern-update).
 - **Hindernisse:** etwa eine ältere Version in der Datei (Zurückstufen geht nicht), ein Entwicklungsstand statt einer veröffentlichten Version oder ein Stand ohne Module, weil dort kein Supervisor läuft.
 - **Rollen:** neue Rollen und geänderte Rollen, je mit den Rechten, die dazukommen. Rechte, die wegfallen, stehen getrennt und farbig hervorgehoben, zusammen mit der Zahl der Konten, die diese Rolle haben: Sie verlieren diese Rechte, wenn keine andere Rolle sie ihnen gibt. Wer welche Rolle hat, ändert der Transport nie.
-- **Hinweise:** Einstellungen, die sich unterscheiden, Rollen, die nur in der Produktion stehen (der Transport löscht nie eine Rolle), eingebaute Rollen wie `admin` (sie kommen mit der Version von VereinOS) und Module, die nur in der Produktion laufen. Der Transport ändert sie nicht und entfernt nie ein Modul.
+- **Konfiguration (von Hand):** die Aufbewahrungsfrist der Mitglieder und der Speicherplatz des Postfachs, wenn sie sich unterscheiden, je mit „alt → neu“ und den Befehlen für den Server, siehe [Konfiguration von Hand](#konfiguration).
+- **Hinweise:** andere Einstellungen, die sich unterscheiden (Werte dieser Installation wie die Adresse, die ein Transport nie überträgt), Rollen, die nur in der Produktion stehen (der Transport löscht nie eine Rolle), eingebaute Rollen wie `admin` (sie kommen mit der Version von VereinOS) und Module, die nur in der Produktion laufen. Der Transport ändert sie nicht und entfernt nie ein Modul.
 
 Ist ein Modul neu, installiere es zuerst unter **Verwaltung → Module**, siehe [Modul installieren](/hilfe/module#installieren). Bekäme eine Rolle ein Recht, das die Produktion nicht kennt, fehlt dort das Modul dazu oder es ist älter: Aktualisiere zuerst das Modul. Steht da, es gebe nichts zu transportieren, hat die Produktion schon diese Versionen und Rollen.
 
@@ -32,6 +33,16 @@ Die Seite zeigt zuerst **Rollen angepasst**, dann je Modul, ob es wartet, aktual
 ## Wenn etwas schiefgeht {#fehler}
 
 Beim ersten Fehler hört der Supervisor auf. Das betroffene Modul setzt er selbst auf die alte Version zurück; die weiteren Module bleiben, wie sie waren, schon aktualisierte behalten die neue Version. Ein Modul mit eigener Datenbank wartet danach auf die Wiederherstellung seines Backups von vor dem Update, siehe [Starten, anhalten und sichern](/hilfe/module#starten-anhalten). Scheitert schon das Backup am Anfang, etwa weil der Schlüssel fehlt ([Schlüssel anlegen](/hilfe/backup#schluessel)), ändert sich nichts. Das Backup aller Module liegt im Backup-Ordner des Servers. Rollen sichert der Transport nicht vorher: Was sich an einer Rolle geändert hat, zeigt das Prüfprotokoll, zurücksetzen kannst du es unter **Verwaltung → Rollen**.
+
+## Konfiguration von Hand {#konfiguration}
+
+Zwei Einstellungen nimmt ein Transport mit: die **Aufbewahrungsfrist der Mitglieder** (`member_retention_years`, 0 bis 10 Jahre) und den **Speicherplatz des Postfachs** (`inbox_quota_mb`). Alle anderen gehören zu dieser Installation und bleiben, wie sie sind. Die Einstellungen stehen in einer Datei auf dem Server, die VereinOS selbst nicht ändert und nur beim Start liest. Darum steht im Plan „Diese Einstellungen ändert die Administration auf dem Server“, und es gibt kein „Transport starten“.
+
+So geht es weiter:
+1. Die Person, die den Server betreut, führt die Befehle aus dem Plan der Reihe nach aus, etwa `sudo vos-core config set member_retention_years 2 &&` und danach `sudo systemctl restart vos-core`. **Befehle kopieren** legt alle in die Zwischenablage. Das `&&` am Zeilenende verkettet sie: Eingefügt laufen sie als ein Befehl, und schlägt einer fehl, laufen die folgenden nicht.
+2. Danach wählst du die Datei hier noch einmal. Der neue Plan hat diese Einstellungen nicht mehr und lässt sich freigeben, wenn es noch Module oder Rollen zu transportieren gibt.
+
+**Kürzere Frist:** Ist die Aufbewahrungsfrist in der Datei kürzer, steht im Plan eine Warnung. Nach dem Neustart löscht VereinOS sofort alle ausgetretenen Mitglieder, deren kürzere Frist abgelaufen ist, und zwar endgültig, siehe [Mitglieder](https://codeberg.org/oerm/vereinos/src/branch/main/docs/mitglieder.md#löschfrist). Bei der Frist 0 sind das alle ausgetretenen Mitglieder. Darum ist der erste Befehl dann `sudo -u vereinos vos-core backup create`: Er sichert den Kern mit den Mitgliedern. Das Backup vor dem Transport sichert nur die Module, und bei einer Einstellung von Hand läuft es gar nicht. Endet das Backup mit Fehler, laufen die übrigen Befehle dank `&&` nicht; fehlt der Schlüssel für Backups, meldet der Befehl das ([Schlüssel anlegen](/hilfe/backup#schluessel)). Nur aus diesem Backup kommen gelöschte Mitglieder zurück.
 
 ## Kern-Update {#kern-update}
 

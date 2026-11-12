@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,7 +32,7 @@ type corePlan struct {
 	Refusal    string     `json:"refusal"`
 	Steps      []planStep `json:"steps"`
 	Blockers   []struct {
-		Code, Module, Side, From, To string
+		Code, Module, Side, From, To, Key string
 	} `json:"blockers"`
 	Notes []struct {
 		Code, Path string
@@ -39,15 +40,16 @@ type corePlan struct {
 }
 
 // planStep is a step of the core's plan; role steps have role, name, add
-// and remove, and holders when the role loses rights.
+// and remove, and holders when the role loses rights; a config_set has
+// key, from and to.
 type planStep struct {
-	Kind, Module, From, To, Role, Name string
-	Add, Remove                        []string
-	Holders                            *int
+	Kind, Module, From, To, Role, Name, Key string
+	Add, Remove                             []string
+	Holders                                 *int
 }
 
 func (s planStep) step() stand.Step {
-	return stand.Step{Kind: s.Kind, Module: s.Module, From: s.From, To: s.To, Role: s.Role, Name: s.Name, Add: s.Add, Remove: s.Remove}
+	return stand.Step{Kind: s.Kind, Module: s.Module, From: s.From, To: s.To, Role: s.Role, Name: s.Name, Add: s.Add, Remove: s.Remove, Key: s.Key}
 }
 
 // check refuses an answer whose ids or versions do not look like ones: a
@@ -61,7 +63,8 @@ func (p corePlan) check() error {
 		return (module == "" || stand.IsID(module)) && (from == "" || stand.IsRelease(from)) && (to == "" || stand.IsRelease(to))
 	}
 	for _, b := range p.Blockers {
-		ok = ok && valid(b.Module, b.From, b.To) && stand.IsID(b.Code) && (b.Side == "" || b.Side == stand.SideTarget || b.Side == stand.SideCurrent)
+		ok = ok && valid(b.Module, b.From, b.To) && stand.IsID(b.Code) && (b.Side == "" || b.Side == stand.SideTarget || b.Side == stand.SideCurrent) &&
+			(b.Key == "" || transportableKey(b.Key))
 	}
 	for _, n := range p.Notes {
 		ok = ok && stand.IsID(n.Code) && n.Path == printable(n.Path)
@@ -70,6 +73,10 @@ func (p corePlan) check() error {
 		return errors.New("unexpected answer from the core")
 	}
 	return nil
+}
+
+func transportableKey(key string) bool {
+	return slices.ContainsFunc(stand.TransportableConfig(), func(r stand.ConfigRange) bool { return r.Key == key })
 }
 
 // updates counts the module updates of p.
@@ -112,6 +119,8 @@ func applyStepLine(s planStep) string {
 		return "backup: the supervisor backs up every module first"
 	case stand.StepCoreUpdate:
 		return fmt.Sprintf("core_update: core %s -> %s, by hand (docs/installation.md#update)", from, to)
+	case stand.StepConfigSet:
+		return configLine(s.step())
 	case stand.StepModuleUpdate:
 		return fmt.Sprintf("module_update: %s %s -> %s", module, from, to)
 	case stand.StepModuleInstall:
@@ -130,6 +139,8 @@ func refusalLines(code string) string {
 		return "refused: the plan is blocked (lines above); nothing was done"
 	case "core_update_required":
 		return "refused: the core must be updated first, by hand (docs/installation.md#update): its package brings the module catalog.\nThen run vos stand apply again."
+	case "config_by_hand":
+		return "refused: the plan changes settings of the configuration file; the core never writes it and reads it only at start.\nRun the commands of the config_set steps on the server, then run vos stand apply again."
 	case "install_by_hand":
 		return "refused: a module is new; install it in the web interface under Administration → Modules, where you consent to its rights.\nThen run vos stand apply again."
 	case "too_many_updates":
@@ -181,15 +192,28 @@ func (c *cli) standApply(args []string) error {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s -> production (plan of the core)\n", pos[0])
+	notes := make([]stand.Note, 0, len(p.Notes))
+	for _, n := range p.Notes {
+		notes = append(notes, stand.Note{Code: n.Code, Path: n.Path})
+	}
+	shorter := hasNote(notes, stand.NoteRetentionShorter)
 	for i, s := range p.Steps {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, applyStepLine(s))
+		if s.Kind == stand.StepConfigSet {
+			for _, l := range configCommands(s.step(), shorter) {
+				fmt.Fprintf(&b, "   %s\n", l)
+			}
+			if retentionStep(s.step()) && shorter {
+				for _, l := range retentionWarning(s.To) {
+					fmt.Fprintf(&b, "   %s\n", l)
+				}
+			}
+		}
 	}
 	for _, bl := range p.Blockers {
-		fmt.Fprintf(&b, "blocked: %s\n", blockerLine(stand.Blocker{Code: bl.Code, Module: bl.Module, Side: bl.Side, From: bl.From, To: bl.To}))
+		fmt.Fprintf(&b, "blocked: %s\n", blockerLine(stand.Blocker{Code: bl.Code, Module: bl.Module, Side: bl.Side, From: bl.From, To: bl.To, Key: bl.Key}))
 	}
-	for _, n := range p.Notes {
-		fmt.Fprintf(&b, "note: %s\n", noteLine(stand.Note{Code: n.Code, Path: n.Path}))
-	}
+	writeNotes(&b, notes, len(p.Steps) > 0)
 	switch {
 	case p.Refusal == "nothing_to_transport":
 		b.WriteString("nothing to transport\n")
@@ -262,7 +286,7 @@ func (c *cli) standApply(args []string) error {
 // applyRefused explains a refused release; a refusal of the plan ends
 // with exit 3.
 func (c *cli) applyRefused(err error) error {
-	for _, code := range []string{"blocked", "core_update_required", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "too_many_roles"} {
+	for _, code := range []string{"blocked", "core_update_required", "config_by_hand", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "too_many_roles"} {
 		if isAPIError(err, http.StatusConflict, code) {
 			fmt.Fprintln(c.stdout, refusalLines(code))
 			return exitBlocked
