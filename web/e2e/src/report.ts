@@ -5,6 +5,7 @@ import { flowOf } from './flow.ts';
 import { env, type Mode } from './env.ts';
 import { FINDINGS, FINDINGS_ERROR, SELFTEST_FAILING, SELFTEST_KINDS, plain, type Finding, type RunData } from './findings.ts';
 import { clean, redact, runSecrets } from './redact.ts';
+import { SHOT_FOLDERS, folderMap } from './shots.ts';
 
 /**
  * Status of a test or a run, as Playwright reports it; timedOut counts as
@@ -447,6 +448,11 @@ export default class VosReporter implements Reporter {
 
   onBegin(_config: FullConfig, suite: Suite): void {
     suite.allTests().forEach((t, i) => this.announced.set(testKey(t), i));
+    // The tests read their screenshot folder from here (src/check.ts): only
+    // the reporter sees all tests of a file, in the order of the file.
+    const files = suite.suites.flatMap((project) => project.suites.map((file) => file.allTests()));
+    mkdirSync(env.out, { recursive: true });
+    writeFileSync(path.join(env.out, SHOT_FOLDERS), JSON.stringify(folderMap(files)));
   }
 
   onError(error: TestError): void {
