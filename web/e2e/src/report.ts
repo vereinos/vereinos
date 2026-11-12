@@ -1,11 +1,10 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult } from '@playwright/test/reporter';
-import { CORE_DIR } from './core.ts';
 import { flowOf } from './flow.ts';
 import { env, type Mode } from './env.ts';
 import { FINDINGS, FINDINGS_ERROR, SELFTEST_FAILING, SELFTEST_KINDS, plain, type Finding, type RunData } from './findings.ts';
-import { passkeySecrets, redact } from './redact.ts';
+import { clean, redact, runSecrets } from './redact.ts';
 
 /**
  * Status of a test or a run, as Playwright reports it; timedOut counts as
@@ -434,15 +433,6 @@ function join(...parts: string[][]): string[] {
   return parts.flat().filter((l, i, a) => l !== '' || a[i - 1] !== '');
 }
 
-/**
- * The secrets of this run, blacked out of everything the reporter writes:
- * the one-time code of the core and the private keys of the passkeys the
- * set-up left in /tmp of the runner.
- */
-export function runSecrets(): string[] {
-  return [env.setupCode, ...passkeySecrets(CORE_DIR)].filter(Boolean);
-}
-
 /** The key of a test in a project; the last attempt of a test counts. */
 function testKey(test: TestCase): string {
   return `${test.parent.project()?.name ?? ''}\n${test.id}`;
@@ -460,19 +450,22 @@ export default class VosReporter implements Reporter {
   }
 
   onError(error: TestError): void {
-    this.errors.push(plain(error.message ?? error.value ?? 'unbekannter Fehler', 240));
+    this.errors.push(clean(error.message ?? error.value ?? 'unbekannter Fehler', runSecrets(), 240));
   }
 
   onTestEnd(test: TestCase, result: TestResult): void {
     const att = result.attachments.find((a) => a.name === FINDINGS);
     const trace = result.attachments.find((a) => a.name === 'trace' && a.path);
+    // Black out before anything cuts a text: a cut secret is no longer found.
+    const secrets = runSecrets();
+    const message = result.error?.message ?? result.error?.value;
     this.tests.set(testKey(test), {
       flow: flowOf(test.location.file),
       project: test.parent.project()?.name ?? '',
       title: test.title,
       status: result.status,
-      data: att?.body ? (JSON.parse(att.body.toString('utf8')) as RunData) : undefined,
-      error: result.error?.message ?? result.error?.value,
+      data: att?.body ? (JSON.parse(redact(att.body.toString('utf8'), secrets)) as RunData) : undefined,
+      error: message === undefined ? undefined : clean(message, secrets),
       trace: trace?.path,
     });
   }

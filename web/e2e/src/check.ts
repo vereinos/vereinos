@@ -5,7 +5,8 @@ import { test as base, type BrowserContext, type Page, type TestInfo } from '@pl
 import { allow } from '../allow.ts';
 import { baseURL, env } from './env.ts';
 import { flowOf } from './flow.ts';
-import { FINDINGS, FINDINGS_ERROR, allowance, plain, type Finding, type Kind, type RunData } from './findings.ts';
+import { clean, runSecrets } from './redact.ts';
+import { FINDINGS, FINDINGS_ERROR, allowance, type Finding, type Kind, type RunData } from './findings.ts';
 
 /** WCAG 2.2 AA as in the manual checks of the module jobs. */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -194,9 +195,9 @@ export class Vos {
       const loc = msg.location();
       if (this.expectedLoad(msg.text(), loc.url)) return;
       const where = loc.url ? ` (${pathOf(loc.url)}:${loc.lineNumber})` : '';
-      this.note('console', page.url(), plain(msg.text()) + where);
+      this.note('console', page.url(), clean(msg.text(), runSecrets()) + where);
     });
-    page.on('pageerror', (err) => this.note('pageerror', page.url(), plain(err.stack ?? err.message)));
+    page.on('pageerror', (err) => this.note('pageerror', page.url(), clean(err.stack ?? err.message, runSecrets())));
     page.on('response', (resp) => {
       const req = resp.request();
       if (resp.status() >= 500 && !this.isExpected(resp.url(), resp.status())) {
@@ -305,7 +306,7 @@ export class Vos {
         kind: 'step',
         page: this.page.isClosed() ? '' : pathOf(this.page.url()),
         step: `nach „${this.lastStep}“`,
-        detail: plain(msg),
+        detail: clean(msg, runSecrets()),
         screenshot: shot,
       });
     }

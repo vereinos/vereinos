@@ -9,8 +9,9 @@
 #
 # Usage: see help below (scripts/browsercheck --help).
 # Exit: 0 green, 1 findings, a failed or skipped test, 2 the check could not
-# run (Docker, build, start, health, time limit) or was cut short. Result: <out>/report.json, report.md, screenshots/,
-# traces/ (default .cache/browsercheck/<time>/).
+# run (Docker, build, start, health, time limit) or was cut short.
+# Result: <out>/report.json, report.md, screenshots/, traces/ (default
+# .cache/browsercheck/<time>/).
 set -eu
 
 module=imkerei

@@ -44,10 +44,28 @@ export const SELFTEST_FAILING = 'Selbsttest: absichtlich gescheitert';
 /** End of the error a flow fails with when it only has findings (check.ts). */
 export const FINDINGS_ERROR = 'Befund(e), siehe report.md';
 
-/** Removes ANSI colours and cuts a message to its first lines. */
+/**
+ * Removes terminal escape sequences (CSI such as colours, OSC such as
+ * titles or links, and the short ESC forms) and every control character
+ * but newline and tab, so a message from a page cannot steer the terminal
+ * that shows report.md.
+ */
+export function strip(text: string): string {
+  return (
+    text
+      // eslint-disable-next-line no-control-regex
+      .replace(/\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|\u001b[ -/]*[0-~]?/g, '')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+  );
+}
+
+/**
+ * strip, then cuts a message to max characters. Black out secrets before
+ * (redact.ts, clean): a secret across the cut would keep its start.
+ */
 export function plain(text: string, max = 300): string {
-  // eslint-disable-next-line no-control-regex
-  const s = text.replace(/\u001b\[[0-9;]*m/g, '').trim();
+  const s = strip(text).trim();
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 

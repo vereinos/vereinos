@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { FINDINGS_ERROR, SELFTEST_FAILING, type Finding, type Kind, type RunData } from './findings.ts';
-import { BLACKED_OUT, passkeySecrets, redact } from './redact.ts';
+import { FINDINGS_ERROR, SELFTEST_FAILING, plain, strip, type Finding, type Kind, type RunData } from './findings.ts';
+import { BLACKED_OUT, clean, passkeySecrets, redact } from './redact.ts';
 import {
   EXIT,
   MAX_LINES,
@@ -499,4 +499,36 @@ test('the error of a test in report.json is shortened and blacked out like a fin
   assert.ok((runs[0]?.tests[0]?.error ?? '').length <= 300);
   const out = redact(JSON.stringify(summarize(runs, undefined, 'core', 1, 'passed', coreSetup)), [CODE]);
   assert.ok(!out.includes(CODE));
+});
+
+test('clean blacks out a secret across the cut before it cuts', () => {
+  const cases = [
+    { name: 'setup code across 300', text: `${'x'.repeat(285)}fill("${CODE}")`, max: 300, start: CODE.slice(0, 5) },
+    { name: 'setup code without hyphens across 240', text: `${'x'.repeat(230)}${CODE.replace(/-/g, '')}`, max: 240, start: 'ABCDE' },
+    { name: 'passkey key across 160', text: `${'x'.repeat(150)}${KEY}`, max: 160, start: KEY.slice(0, 8) },
+  ];
+  for (const c of cases) {
+    // Cutting first leaves the start of the secret, which redact no longer finds.
+    assert.ok(redact(plain(c.text, c.max), [CODE, KEY]).includes(c.start), c.name);
+    const out = clean(c.text, [CODE, KEY], c.max);
+    assert.ok(!out.includes(c.start), `${c.name}: ${out}`);
+    assert.ok(out.length <= c.max, c.name);
+  }
+  // In report.md, too: the detail of a finding is cut at 160 there.
+  const r = summarize([run('core/anmelden', 'mobile-hell', [finding('step', clean(`${'y'.repeat(150)}${KEY}`, [KEY]))])], undefined, 'core', 1, 'passed', run('core/setup', 'core-setup'));
+  assert.ok(!markdown(r).includes(KEY.slice(0, 8)));
+});
+
+test('strip removes escape sequences and control characters but newline and tab', () => {
+  const cases = [
+    { name: 'colour', in: '\u001b[31mrot\u001b[0m', out: 'rot' },
+    { name: 'clear screen and cursor', in: 'a\u001b[2J\u001b[1;1Hb\u001b[?25l', out: 'ab' },
+    { name: 'OSC title with BEL', in: 'a\u001b]0;Titel\u0007b', out: 'ab' },
+    { name: 'OSC link with ST', in: '\u001b]8;;https://x.test\u001b\\Link\u001b]8;;\u001b\\', out: 'Link' },
+    { name: 'short ESC forms', in: 'a\u001bc\u001b(Bb', out: 'ab' },
+    { name: 'bell, backspace, CR, DEL, C1 CSI', in: 'a\u0007\b\r\u007f\u009b31mb', out: 'a31mb' },
+    { name: 'newline and tab stay', in: 'a\n\tb', out: 'a\n\tb' },
+  ];
+  for (const c of cases) assert.equal(strip(c.in), c.out, c.name);
+  assert.equal(plain('\u001b]0;x\u0007 ok '), 'ok');
 });
