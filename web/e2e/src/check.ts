@@ -7,7 +7,7 @@ import { baseURL, env } from './env.ts';
 import { flowOf } from './flow.ts';
 import { clean, runSecrets } from './redact.ts';
 import { FINDINGS, FINDINGS_ERROR, allowance, type Finding, type Kind, type RunData } from './findings.ts';
-import { SHOT_FOLDERS, Shots, slug } from './shots.ts';
+import { SHOT_FOLDERS, Shots, folderFor, isBelow } from './shots.ts';
 
 /** WCAG 2.2 AA as in the manual checks of the module jobs. */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -91,22 +91,23 @@ function pathOf(url: string): string {
   }
 }
 
-let folders: Record<string, string> | undefined;
+let folders: unknown;
 
 /**
  * The screenshot folder of the test, as the reporter laid them out for all
  * tests at the start (src/shots.ts); without it (another reporter) the slug
- * of its title.
+ * of its title. Only a file that could be read is kept, so a failed read is
+ * tried again at the next test.
  */
 function folderOf(info: TestInfo): string {
-  if (!folders) {
+  if (folders === undefined) {
     try {
-      folders = JSON.parse(readFileSync(path.join(env.out, SHOT_FOLDERS), 'utf8')) as Record<string, string>;
+      folders = JSON.parse(readFileSync(path.join(env.out, SHOT_FOLDERS), 'utf8')) as unknown;
     } catch {
-      folders = {};
+      // Not cached: the next test reads the file again.
     }
   }
-  return folders[info.testId] ?? slug(info.title);
+  return folderFor(folders, info.testId, info.title);
 }
 
 /**
@@ -135,6 +136,7 @@ export class Vos {
     this.shots = new Shots(flowOf(info.file), info.project.name, folderOf(info));
     // Only the last attempt counts: a retry starts from an empty folder.
     const dir = path.join(env.out, this.shots.dir);
+    if (!isBelow(path.join(env.out, 'screenshots'), dir)) throw new Error(`screenshot folder outside the output: ${dir}`);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
   }

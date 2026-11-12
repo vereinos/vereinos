@@ -52,6 +52,24 @@ export function folderMap(files: readonly (readonly { id: string; title: string 
   return map;
 }
 
+const FOLDER = /^[a-z0-9-]+$/;
+
+/**
+ * The folder of one test from the parsed shot-folders.json: the entry for
+ * its id if it is a plain slug, else the slug of its title. The file lies in
+ * the output directory, so a stale or edited one must not lead out of it.
+ */
+export function folderFor(folders: unknown, id: string, title: string): string {
+  const name = typeof folders === 'object' && folders !== null ? (folders as Record<string, unknown>)[id] : undefined;
+  return typeof name === 'string' && FOLDER.test(name) ? name : slug(title);
+}
+
+/** Whether dir lies strictly below root (both resolved). */
+export function isBelow(root: string, dir: string): boolean {
+  const rel = path.relative(path.resolve(root), path.resolve(dir));
+  return rel !== '' && !path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..';
+}
+
 /**
  * The screenshot paths of one test, relative to the output directory:
  * screenshots/<flow>/<project>/<test folder>/NN-<step>.png, numbered per

@@ -130,9 +130,9 @@ async function connect(routes: Routes = {}) {
 
 // The page is a lazy chunk with xterm (app.tsx). Load it once before the
 // first test: until() counts ticks, and a cold import under load takes
-// more of them, so the first test saw only the loading text.
+// more of them, so the first test saw only the loading text. warmUp waits
+// until the page is there, which loads the chunk.
 beforeAll(async () => {
-  await import('@/pages/admin-terminal');
   await warmUp('/verwaltung/terminal', undefined, (page) => phaseOf(page) === 'intro');
 });
 

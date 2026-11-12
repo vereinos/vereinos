@@ -2,7 +2,8 @@
 // `pnpm --filter @vereinos/e2e unit`, run by scripts/check.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Shots, folderMap, slug, testFolders } from './shots.ts';
+import path from 'node:path';
+import { Shots, folderFor, folderMap, isBelow, slug, testFolders } from './shots.ts';
 
 const SELFTEST = ['Selbsttest', 'Selbsttest: absichtlich gescheitert', 'Selbsttest: danach grün'];
 
@@ -55,4 +56,32 @@ test('umlauts and ß become ASCII', () => {
   assert.equal(slug('../../etc'), 'etc');
   assert.equal(slug('…'), 'schritt');
   assert.match(slug('x'.repeat(80)), /^x{48}$/);
+});
+
+test('folderFor takes only plain slugs from shot-folders.json', () => {
+  const folders = { a: 'lager-2', b: '../../..', c: 'Lager', d: '', e: 7, f: 'x/y' };
+  const cases: [string, string][] = [
+    ['a', 'lager-2'],
+    ['b', 'lager'],
+    ['c', 'lager'],
+    ['d', 'lager'],
+    ['e', 'lager'],
+    ['f', 'lager'],
+    ['missing', 'lager'],
+  ];
+  for (const [id, want] of cases) assert.equal(folderFor(folders, id, 'Lager'), want, id);
+  for (const broken of [undefined, null, 'text', 3]) assert.equal(folderFor(broken, 'a', 'Lager'), 'lager');
+});
+
+test('isBelow accepts only folders strictly under the root', () => {
+  const root = path.join('out', 'screenshots');
+  const cases: [string, boolean][] = [
+    [path.join(root, 'selftest', 'selftest', 'lager'), true],
+    [root, false],
+    [path.join(root, '..'), false],
+    [path.join(root, '..', 'screenshots-x'), false],
+    [path.join(root, 'a', '..', '..', '..', 'etc'), false],
+    [path.resolve('/etc'), false],
+  ];
+  for (const [dir, want] of cases) assert.equal(isBelow(root, dir), want, dir);
 });
