@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIRM_HOLD_MS } from '@/components/terminal-confirm-dialog';
 import { stubWebAuthn } from '@/test/webauthn';
 import de from '@/locales/de.json';
@@ -14,6 +14,7 @@ import {
   SIGNED_OUT,
   stubApi,
   type Rendered,
+  warmUp,
 } from '@/test/render';
 
 const CHECK = 'GET /api/v1/terminal/check';
@@ -102,7 +103,8 @@ async function until(app: Rendered, cond: () => boolean, what: string) {
   if (!cond()) throw new Error(`${what}; page: ${app.text()}`);
 }
 
-const phase = (app: Rendered) => app.container.querySelector('[data-terminal-page]')?.getAttribute('data-terminal-page');
+const phaseOf = (page: HTMLElement) => page.querySelector('[data-terminal-page]')?.getAttribute('data-terminal-page');
+const phase = (app: Rendered) => phaseOf(app.container);
 const status = (app: Rendered) => app.container.querySelector('[data-terminal-status]')?.textContent ?? '';
 const button = (app: Rendered, name: string) =>
   [...app.container.querySelectorAll<HTMLElement>('button, a')].find((b) => b.textContent === name) ?? null;
@@ -125,6 +127,14 @@ async function connect(routes: Routes = {}) {
   await ws.open();
   return { app, mock, ws };
 }
+
+// The page is a lazy chunk with xterm (app.tsx). Load it once before the
+// first test: until() counts ticks, and a cold import under load takes
+// more of them, so the first test saw only the loading text.
+beforeAll(async () => {
+  await import('@/pages/admin-terminal');
+  await warmUp('/verwaltung/terminal', undefined, (page) => phaseOf(page) === 'intro');
+});
 
 describe('the terminal page', () => {
   it('runs intro → checking → connecting → connected → ended', async () => {
