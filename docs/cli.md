@@ -34,7 +34,7 @@ Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus de
 
 | Befehl | Wirkung |
 | --- | --- |
-| `vos account language [<code>\|--clear] [--json]` | zeigt die Sprache des eigenen Kontos (`none` ohne Wahl; mit `--json` die Antwort des Kerns), setzt sie (`vos account language fr`) oder entfernt die Wahl (`--clear`), dann gilt wieder die Browser-Sprache. Ein Code außerhalb der festen Liste (`de`, `en`, `zh-Hans` usw.) endet mit Exit-Code 2 und der Liste, ohne den Kern aufzurufen. Persönliche Einstellung wie im Browser: kein Recht, keine frische Bestätigung (`GET`/`PUT /api/v1/me/language`) |
+| `vos account language [<code>\|--clear] [--json]` | zeigt die Sprache des eigenen Kontos mit Code und Namen in der Sprache selbst (`fr (Français)`, `none` ohne Wahl; mit `--json` die Antwort des Kerns), setzt sie (`vos account language fr`) oder entfernt die Wahl (`--clear`), dann gilt wieder die Browser-Sprache. Ein Code außerhalb der festen Liste (`de`, `en`, `zh-Hans` usw.) endet mit Exit-Code 2 und der Liste, ohne den Kern aufzurufen. Persönliche Einstellung wie im Browser: kein Recht, keine frische Bestätigung (`GET`/`PUT /api/v1/me/language`) |
 | `vos members list [--status active\|left\|all] [--json]` | alle Mitglieder (blättert in Seiten zu 500); Tabelle mit ID, Nachname, Vorname, Eintritt, Status, Austritt |
 | `vos members add --given-name … --family-name … --joined-on JJJJ-MM-TT` | legt ein Mitglied an und gibt seine ID aus |
 | `vos members leave <id> --on JJJJ-MM-TT` | trägt den Austritt ein |

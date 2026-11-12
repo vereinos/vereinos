@@ -36,17 +36,23 @@ func TestAccountLanguage(t *testing.T) {
 	}
 
 	setLanguage("en")
-	if r := runCLI(t, env, "", "account", "language"); r.code != 0 || r.stdout != "en\n" {
+	if r := runCLI(t, env, "", "account", "language"); r.code != 0 || r.stdout != "en (English)\n" {
 		t.Fatalf("with en = %+v", r)
 	}
 	if r := runCLI(t, env, "", "account", "language", "--json"); r.code != 0 || strings.Join(strings.Fields(r.stdout), "") != `{"language":"en"}` {
 		t.Fatalf("--json with en = %+v", r)
 	}
 
-	if r := runCLI(t, env, "", "account", "language", "fr"); r.code != 0 || !strings.Contains(r.stdout, "fr") {
+	// A code the CLI does not know yet (a newer core) is shown as it is.
+	setLanguage("xx")
+	if r := runCLI(t, env, "", "account", "language"); r.code != 0 || r.stdout != "xx\n" {
+		t.Fatalf("with xx = %+v", r)
+	}
+
+	if r := runCLI(t, env, "", "account", "language", "fr"); r.code != 0 || r.stdout != "Account language set to Français (fr).\n" {
 		t.Fatalf("set fr = %+v", r)
 	}
-	if r := runCLI(t, env, "", "account", "language", "zh-Hans"); r.code != 0 {
+	if r := runCLI(t, env, "", "account", "language", "zh-Hans"); r.code != 0 || r.stdout != "Account language set to 简体中文 (zh-Hans).\n" {
 		t.Fatalf("set zh-Hans = %+v", r)
 	}
 	if r := runCLI(t, env, "", "account", "language", "--clear"); r.code != 0 || current() != nil {

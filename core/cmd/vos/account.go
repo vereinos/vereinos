@@ -52,7 +52,7 @@ func (c *cli) accountLanguage(args []string) error {
 		if err := cl.do(c.ctx, "PUT", languagePath, map[string]string{"language": pos[0]}, nil); err != nil {
 			return err
 		}
-		fmt.Fprintf(c.stdout, "Account language set to %s.\n", pos[0])
+		fmt.Fprintf(c.stdout, "Account language set to %s (%s).\n", i18n.Name(pos[0]), pos[0])
 		return nil
 	}
 	var raw json.RawMessage
@@ -70,6 +70,10 @@ func (c *cli) accountLanguage(args []string) error {
 	}
 	if out.Language == nil {
 		fmt.Fprintln(c.stdout, "none")
+		return nil
+	}
+	if name := i18n.Name(*out.Language); name != "" {
+		fmt.Fprintf(c.stdout, "%s (%s)\n", *out.Language, name)
 		return nil
 	}
 	fmt.Fprintln(c.stdout, *out.Language)

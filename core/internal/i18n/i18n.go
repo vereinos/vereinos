@@ -16,3 +16,22 @@ var Codes = []string{
 func Valid(code string) bool {
 	return slices.Contains(Codes, code)
 }
+
+// names are the languages in their own language, as language.<code> in
+// web/app/src/locales; a test compares them.
+var names = map[string]string{
+	"bg": "Български", "cs": "Čeština", "da": "Dansk", "de": "Deutsch",
+	"el": "Ελληνικά", "en": "English", "es": "Español", "et": "Eesti",
+	"fi": "Suomi", "fr": "Français", "ga": "Gaeilge", "hr": "Hrvatski",
+	"hu": "Magyar", "it": "Italiano", "lt": "Lietuvių", "lv": "Latviešu",
+	"mt": "Malti", "nl": "Nederlands", "pl": "Polski", "pt": "Português",
+	"ro": "Română", "sk": "Slovenčina", "sl": "Slovenščina", "sv": "Svenska",
+	"zh-Hans": "简体中文",
+}
+
+// Name is the language code in its own language ("Français" for fr), so
+// it reads the same whatever language the reader has; "" for an unknown
+// code.
+func Name(code string) string {
+	return names[code]
+}
