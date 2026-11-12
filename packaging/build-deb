@@ -103,7 +103,7 @@ gzip -9nc "$work/changelog" >"$doc/changelog.gz"
 chmod 0644 "$doc/changelog.gz"
 
 install -d -m 0755 "$pkg/DEBIAN"
-for script in postinst prerm postrm; do
+for script in preinst postinst prerm postrm; do
 	install -m 0755 "$here/maintscripts/$script" "$pkg/DEBIAN/$script"
 done
 

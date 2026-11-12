@@ -294,6 +294,16 @@ var allowedSystemctl = []string{
 	"systemctl -q is-active docker.service docker.socket",
 }
 
+// preinstSystemctl are allowed in preinst only: the backup before an update
+// starts the two static backup services, which deb-systemd-invoke does not
+// start ("is a disabled or a static unit"), and the one of the modules
+// only while vos-docker runs (Requisite=).
+var preinstSystemctl = []string{
+	"systemctl start vos-core-backup.service",
+	"systemctl start vos-supervisor-backup.service",
+	"systemctl -q is-active vos-docker.service",
+}
+
 // shellComment is a comment: # at the start of a line or after a blank.
 var shellComment = regexp.MustCompile(`(^|\s)#.*`)
 
@@ -309,14 +319,31 @@ func systemctlCalls(line string) []string {
 	return calls
 }
 
-// forbiddenSystemctl returns the systemctl calls in a line that are not
-// one of allowedSystemctl.
-func forbiddenSystemctl(line string) []string {
+// callEnd is what may follow an allowed call: nothing, an operator or a
+// redirection, never another argument such as a second unit.
+var callEnd = regexp.MustCompile("^(?:[ \t]*$|[ \t]*[;&|)`]|[ \t]*[0-9]*[<>])")
+
+// startEnd is what may follow an allowed systemctl start: as callEnd, but
+// neither & (in the background a failed backup would not stop the update)
+// nor a pipe (it would hide the exit code).
+var startEnd = regexp.MustCompile("^(?:[ \t]*$|[ \t]*(?:&&|\\|\\||[;)`])|[ \t]*[0-9]*[<>])")
+
+// forbiddenSystemctl returns the systemctl calls in a line of the
+// maintainer script named script that are not one of allowedSystemctl, nor
+// in preinst one of preinstSystemctl.
+func forbiddenSystemctl(script, line string) []string {
+	allowed := allowedSystemctl
+	if script == "preinst" {
+		allowed = slices.Concat(allowedSystemctl, preinstSystemctl)
+	}
 	var bad []string
 	for _, call := range systemctlCalls(line) {
-		if !slices.ContainsFunc(allowedSystemctl, func(a string) bool {
+		if !slices.ContainsFunc(allowed, func(a string) bool {
 			rest, ok := strings.CutPrefix(call, a)
-			return ok && (rest == "" || strings.ContainsRune(" \t;&|)`>", rune(rest[0])))
+			if strings.HasPrefix(a, "systemctl start ") {
+				return ok && startEnd.MatchString(rest)
+			}
+			return ok && callEnd.MatchString(rest)
 		}) {
 			bad = append(bad, call)
 		}
@@ -370,31 +397,100 @@ func TestCallsSystemctl(t *testing.T) {
 
 func TestForbiddenSystemctl(t *testing.T) {
 	for _, tc := range []struct {
-		line string
-		want int
+		script, line string
+		want         int
 	}{
-		{"\t\tsystemctl --system daemon-reload >/dev/null || true", 0},
-		{"\tif [ -S /var/run/docker.sock ] ||\n\t\tsystemctl -q is-active docker.service docker.socket 2>/dev/null; then", 0},
-		{"systemctl --system daemon-reload", 0},
-		{"/bin/systemctl --system daemon-reload; true", 0},
-		{"systemctl --system daemon-reload && systemctl restart vos-core.service", 1},
-		{"systemctl restart vos-core.service; systemctl --system daemon-reload", 1},
-		{"systemctl --system daemon-reloaded", 1},
-		{"systemctl start foo && systemctl stop bar", 2},
-		{"abort-upgrade) systemctl start vos-core ;;", 1},
-		{"env -u X systemctl start vos-core", 1},
-		{"command systemctl start vos-core", 1},
+		{"", "\t\tsystemctl --system daemon-reload >/dev/null || true", 0},
+		{"", "\tif [ -S /var/run/docker.sock ] ||\n\t\tsystemctl -q is-active docker.service docker.socket 2>/dev/null; then", 0},
+		{"", "systemctl --system daemon-reload", 0},
+		{"", "/bin/systemctl --system daemon-reload; true", 0},
+		{"", "systemctl --system daemon-reload && systemctl restart vos-core.service", 1},
+		{"", "systemctl restart vos-core.service; systemctl --system daemon-reload", 1},
+		{"", "systemctl --system daemon-reloaded", 1},
+		{"", "systemctl start foo && systemctl stop bar", 2},
+		{"", "abort-upgrade) systemctl start vos-core ;;", 1},
+		{"", "env -u X systemctl start vos-core", 1},
+		{"", "command systemctl start vos-core", 1},
+		{"preinst", "\t\t\tsystemctl start vos-core-backup.service || failed vos-core-backup.service", 0},
+		{"preinst", "\t\t\t\tsystemctl start vos-supervisor-backup.service || failed vos-supervisor-backup.service", 0},
+		{"preinst", "\t\t\tif systemctl -q is-active vos-docker.service; then", 0},
+		{"preinst", "systemctl start vos-core-backup.service; systemctl start vos-core.service", 1},
+		{"preinst", "systemctl start vos-core-backup.service.d", 1},
+		{"preinst", "systemctl start vos-core-backup.service vos-core.service", 1},
+		{"preinst", "systemctl start vos-supervisor-backup.service 2>/dev/null", 0},
+		{"preinst", "systemctl start vos-supervisor-backup.service >/dev/null 2>&1 || failed x", 0},
+		{"preinst", "systemctl start vos-core-backup.service && echo done", 0},
+		{"preinst", "systemctl start vos-core-backup.service &", 1},
+		{"preinst", "systemctl start vos-core-backup.service & wait", 1},
+		{"preinst", "systemctl start vos-supervisor-backup.service | cat", 1},
+		{"", "systemctl --system daemon-reload vos-core.service", 1},
+		{"preinst", "systemctl start vos-core-backup.timer", 1},
+		{"preinst", "systemctl restart vos-core-backup.service", 1},
+		{"preinst", "systemctl start vos-docker.service", 1},
+		{"postinst", "systemctl start vos-core-backup.service", 1},
+		{"postinst", "\tsystemctl start vos-supervisor-backup.service || true", 1},
+		{"postinst", "if systemctl -q is-active vos-docker.service; then", 1},
+		{"prerm", "systemctl start vos-core-backup.service", 1},
+		{"postrm", "systemctl start vos-supervisor-backup.service", 1},
 	} {
-		if got := forbiddenSystemctl(tc.line); len(got) != tc.want {
-			t.Errorf("forbiddenSystemctl(%q) = %q, want %d calls", tc.line, got, tc.want)
+		if got := forbiddenSystemctl(tc.script, tc.line); len(got) != tc.want {
+			t.Errorf("forbiddenSystemctl(%q, %q) = %q, want %d calls", tc.script, tc.line, got, tc.want)
 		}
 	}
 }
 
+// maintainerScripts are the scripts in maintscripts/, in the order dpkg runs
+// them on an update.
+var maintainerScripts = []string{"preinst", "postinst", "prerm", "postrm"}
+
+// build-deb installs every maintainer script with mode 0755, and there is
+// none in maintscripts/ it leaves out.
+func TestMaintainerScriptsInPackage(t *testing.T) {
+	files, err := filepath.Glob("maintscripts/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range files {
+		names = append(names, filepath.Base(f))
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(names)), slices.Sorted(slices.Values(maintainerScripts))) {
+		t.Fatalf("maintscripts/ holds %q, want %q", names, maintainerScripts)
+	}
+	buildDeb := read(t, "build-deb")
+	m := regexp.MustCompile(`(?m)^for script in ([a-z ]+); do\n\tinstall -m 0755 "\$here/maintscripts/\$script" "\$pkg/DEBIAN/\$script"\ndone$`).FindStringSubmatch(buildDeb)
+	if m == nil || !slices.Equal(strings.Fields(m[1]), maintainerScripts) {
+		t.Fatalf("build-deb does not install %q with mode 0755", maintainerScripts)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	for _, f := range files {
+		if fi, err := os.Stat(f); err != nil || fi.Mode().Perm()&0o111 == 0 {
+			t.Errorf("%s is not executable: %v %v", f, fi.Mode(), err)
+		}
+	}
+}
+
+// postrm of the new version gets abort-upgrade when its preinst stopped
+// the update (failed backup): it does nothing, so the old version stays as
+// it was.
+func TestPostrmAbortUpgrade(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	var stdout, stderr bytes.Buffer
+	cmd := exec.Command("sh", "maintscripts/postrm", "abort-upgrade", "2026.10.0")
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil || stdout.Len() > 0 || stderr.Len() > 0 {
+		t.Fatalf("postrm abort-upgrade: %v, stdout %q, stderr %q", err, stdout.String(), stderr.String())
+	}
+}
+
 func TestMaintainerScriptsSystemctl(t *testing.T) {
-	for _, name := range []string{"postinst", "prerm", "postrm"} {
+	for _, name := range maintainerScripts {
 		for i, line := range strings.Split(read(t, filepath.Join("maintscripts", name)), "\n") {
-			for _, call := range forbiddenSystemctl(line) {
+			for _, call := range forbiddenSystemctl(name, line) {
 				t.Errorf("%s:%d: %s", name, i+1, strings.TrimSpace(call))
 			}
 		}
@@ -465,7 +561,7 @@ func TestNoDevelopmentFlags(t *testing.T) {
 	if err != nil || len(units) == 0 {
 		t.Fatalf("units: %v %v", units, err)
 	}
-	files := append(units, "maintscripts/postinst", "maintscripts/prerm", "maintscripts/postrm", "build-deb", "install.sh", "tmpfiles.conf")
+	files := append(units, "maintscripts/preinst", "maintscripts/postinst", "maintscripts/prerm", "maintscripts/postrm", "build-deb", "install.sh", "tmpfiles.conf")
 	for _, f := range files {
 		content := read(t, f)
 		for _, flag := range []string{"--allow-rootful", "--allow-unverified-peer", "--dev-relay-", "--relay-binary", "dev_relay_ports", "VOS_DEV_RELAY_PORTS"} {

@@ -1,0 +1,81 @@
+#!/bin/sh
+# preinst of vereinos: before an update, an encrypted backup of the core and
+# of the modules through the units of the nightly backup (same user, same
+# sandbox, same ExecCondition). If a backup fails, the update stops and the
+# installed version keeps running: preinst stops nothing.
+set -e
+
+RECIPIENTS=/etc/vereinos/backup-recipients.txt
+# The fixed path of policy-rc.d (invoke-rc.d, deb-systemd-invoke), not PATH.
+POLICY=/usr/sbin/policy-rc.d
+
+warn() {
+	echo "vereinos: warning: $*" >&2
+}
+
+# allowed reports whether policy-rc.d lets unit $1 start; 101 means no,
+# as deb-systemd-invoke reads it.
+allowed() {
+	if [ -x "$POLICY" ]; then
+		rc=0
+		"$POLICY" "$1" start >/dev/null 2>&1 || rc=$?
+		if [ "$rc" -eq 101 ]; then
+			warn "policy-rc.d does not allow starting $1; that backup is skipped"
+			return 1
+		fi
+	fi
+	return 0
+}
+
+# announce says once, before the first backup unit starts, that the update
+# waits for a backup.
+started=
+announce() {
+	if [ -z "$started" ]; then
+		echo "vereinos: backing up before the update …"
+		started=1
+	fi
+}
+
+# failed stops the update after the backup unit $1 failed.
+failed() {
+	cat >&2 <<FAILED
+vereinos: the backup before the update failed ($1), so the update stops.
+The installed version stays and keeps running. What went wrong:
+  sudo journalctl -u $1
+To update without a backup anyway (only for this call):
+  sudo VOS_UPGRADE_WITHOUT_BACKUP=1 apt-get install ./<deb>
+FAILED
+	exit 1
+}
+
+if [ "$1" = upgrade ]; then
+	if [ ! -d /run/systemd/system ]; then
+		warn "systemd is not running (chroot or container); updating without a backup"
+	elif [ "${VOS_UPGRADE_WITHOUT_BACKUP:-}" = 1 ]; then
+		warn "VOS_UPGRADE_WITHOUT_BACKUP=1: updating without a backup"
+	elif [ ! -s "$RECIPIENTS" ]; then
+		warn "updating without a backup: no recipients in $RECIPIENTS; set them up with: sudo vos-core backup keygen (docs/backup.md)"
+	else
+		# Type=oneshot: start returns when the backup is done; if the
+		# nightly run is busy, it waits for that one.
+		if allowed vos-core-backup.service; then
+			announce
+			systemctl start vos-core-backup.service || failed vos-core-backup.service
+		fi
+		if allowed vos-supervisor-backup.service; then
+			# Requisite=vos-docker.service: without it the unit would fail.
+			if systemctl -q is-active vos-docker.service; then
+				announce
+				systemctl start vos-supervisor-backup.service || failed vos-supervisor-backup.service
+			else
+				warn "modules not backed up: vos-docker is not running"
+			fi
+		fi
+		if [ -z "$started" ]; then
+			warn "no backup unit was started; updating without a backup"
+		fi
+	fi
+fi
+
+exit 0

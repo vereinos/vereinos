@@ -121,6 +121,15 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor backup restore <file> --identity <file>|- [--yes] [--dir <dir>]
       Replaces the module's database with the backup. The module must be
       installed, in the version of the backup or a newer one.
+  vos-supervisor compose refresh <id>|--all [--dir <dir>]
+      Writes the module's Compose file anew as this version writes it, so
+      it gets the current container settings (hardening) without an
+      update; image, data and secrets stay. A running module is brought
+      to it with compose up, which recreates only changed containers, and
+      must keep running, else the previous file comes back. A stopped one
+      gets it at its next start. Refused while an update of the module is
+      unfinished. --all does this for every installed module, one after
+      the other; a failure does not stop the others.
   vos-supervisor relay --listen <socket>|--listen-tcp <addr> --to <host>:<port>
                        [--core-listen <addr> --core-to <socket>|--core-to-tcp <addr>]
       Internal: what the relay container of a module runs. Passes the
@@ -145,7 +154,8 @@ Flags:
   --out-dir <dir>    backup, update: directory of the backups (or VOS_BACKUP_DIR),
                      default /var/backups/vereinos/modules; mode 0700
   --all              backup create: every installed module with database
-                     "postgres" instead of one <id>
+                     "postgres" instead of one <id>; compose refresh:
+                     every installed module
   --keep-days N      backup create: delete backups older than N days
   --recipients <f>   backup create, update: public keys, default
                      /etc/vereinos/backup-recipients.txt
@@ -226,7 +236,7 @@ func usagef(format string, args ...any) error {
 }
 
 // commands are the subcommands of vos-supervisor.
-var commands = []string{"install", "update", "list", "serve", "stop", "start", "remove", "catalog", "backup", "relay", "terminal-agent"}
+var commands = []string{"install", "update", "list", "serve", "stop", "start", "remove", "catalog", "backup", "compose", "relay", "terminal-agent"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -268,6 +278,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = catalogCmd(args[1:], env, log)
 	case len(args) >= 1 && args[0] == "backup":
 		err = backupCmd(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "compose":
+		err = composeCmd(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "relay":
 		err = relay(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "terminal-agent":

@@ -173,7 +173,35 @@ Das Update startet `vos-core` und `vos-supervisor` neu (`try-restart`: nur was l
 
 Aktualisiert Debian Docker selbst (`docker.io`, `rootlesskit`), läuft `vos-docker` bis zum nächsten Neustart mit den alten Programmen weiter (`needrestart` zeigt das an). Dann `sudo systemctl restart vos-docker`; die Module starten danach von selbst wieder.
 
-Ein automatisches Backup vor dem Update des Pakets gibt es noch nicht; vor dem Update sichern: `sudo systemctl start vos-core-backup vos-supervisor-backup`. Die Module aktualisiert das Paket nicht selbst: Es bringt nur den neuen Katalog mit, auf Digests festgelegte Images inklusive. Ein Modul kommt danach mit `sudo -u vereinos-supervisor vos-supervisor update <id>` auf die neue Version, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern ([Supervisor, Update](supervisor.md#update)).
+**Backup vor dem Update.** Bevor `apt-get` etwas austauscht, sichert das Paket (`preinst`) Kern und Module verschlüsselt, mit denselben Units wie das [nächtliche Backup](backup.md#zeitplan): erst `vos-core-backup`, dann `vos-supervisor-backup`. Sobald die erste Backup-Unit startet, zeigt die Ausgabe `vereinos: backing up before the update …`; je nach Datenmenge dauert das einige Minuten. Läuft gerade der nächtliche Lauf, wartet das Update auf ihn. Die Backups landen im üblichen Ziel und unterliegen der üblichen Rotation.
+
+Scheitert ein Backup, bricht das Update ab: `apt-get` meldet einen Fehler, die alte Version bleibt installiert und läuft weiter, angehalten wurde nichts. Die Meldung nennt die Unit und `sudo journalctl -u <unit>`. Erst die Ursache beheben, dann das Update wiederholen. Nur wer bewusst ohne Backup aktualisieren will, setzt die Übersteuerung für genau diesen Aufruf:
+
+```sh
+sudo VOS_UPGRADE_WITHOUT_BACKUP=1 apt-get install ./$deb
+```
+
+Ohne Abbruch, aber mit Warnung (im Protokoll `/var/log/apt/term.log`) läuft das Update ohne Backup weiter, wenn
+
+- noch kein Schlüssel eingerichtet ist (`/etc/vereinos/backup-recipients.txt` fehlt oder ist leer; einrichten mit `sudo vos-core backup keygen`),
+- `VOS_UPGRADE_WITHOUT_BACKUP=1` gesetzt ist,
+- systemd nicht läuft (chroot, Container),
+- `/usr/sbin/policy-rc.d` den Start verbietet (Exit-Code 101, wie bei `deb-systemd-invoke`; dann nur diese Unit; startet so keine der beiden, warnt `preinst` zusätzlich „no backup unit was started“),
+- `vos-docker` nicht läuft: Dann sichert es nur den Kern („modules not backed up: vos-docker is not running“).
+
+Die Backup-Dienste startet `preinst` mit `systemctl start`, nicht mit `deb-systemd-invoke`: Sie sind statisch (ohne `[Install]`), und `deb-systemd-invoke` startet statische Units nicht.
+
+**Härtung der Module nachziehen.** Die Module laufen beim Update weiter, mit den Container-Einstellungen ihrer letzten Installation bzw. ihres letzten Updates. Bringt die neue Version eine strengere [Härtung](supervisor.md#härtung) mit, weist das Update darauf hin. Übernehmen, wenn es passt (jedes geänderte Modul startet dabei kurz neu, die Daten bleiben):
+
+```sh
+sudo -u vereinos-supervisor vos-supervisor compose refresh --all
+```
+
+Ein Modul, das so nicht startet, behält seine alten Einstellungen (Exit-Code 1); ein angehaltenes bekommt die neuen bei seinem nächsten Start. Einzelheiten: [Supervisor, Härtung nachziehen](supervisor.md#härtung-nachziehen).
+
+Automatisch geprüft sind `preinst` (mit nachgestelltem `systemctl`, `packaging/preinst_test.go`) und `compose refresh` (mit Docker im Integrationstest). **Noch von Hand auf der Test-VM zu prüfen:** ein Paket-Update mit Backup (beide Dateien im Ziel, `verify` intakt), ohne Schlüssel (Warnung, Update läuft), mit scheiterndem Backup (etwa Empfängerdatei `0666`: Abbruch, alte Version läuft weiter, danach mit `VOS_UPGRADE_WITHOUT_BACKUP=1`) und `compose refresh --all` auf einer Anlage mit Modulen eines älteren Supervisors.
+
+Die Module aktualisiert das Paket nicht selbst: Es bringt nur den neuen Katalog mit, auf Digests festgelegte Images inklusive. Ein Modul kommt danach mit `sudo -u vereinos-supervisor vos-supervisor update <id>` auf die neue Version, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern ([Supervisor, Update](supervisor.md#update)).
 
 ### Neue Modul-Versionen ohne neues Paket
 

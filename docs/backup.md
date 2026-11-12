@@ -118,6 +118,8 @@ sudo journalctl -u vos-core-backup -u vos-supervisor-backup  # Dateien, Überspr
 sudo systemctl disable --now vos-supervisor-backup.timer     # Zeitplan abschalten; bleibt auch nach Updates aus
 ```
 
+**Vor dem Paket-Update** startet das Paket selbst beide Dienste nacheinander, bevor es etwas austauscht (`preinst`, nur bei einem Update, nicht bei der Erstinstallation). Es nutzt dieselben gehärteten Units wie der Zeitplan, also dieselben Benutzer, dieselbe Sandbox, dasselbe Ziel und dieselbe Rotation (`VOS_BACKUP_KEEP_DAYS`); es entstehen keine anderen Daten als nachts. Läuft der nächtliche Lauf gerade, wartet das Update auf ihn. Scheitert ein Backup, bricht das Update ab, und die installierte Version läuft weiter. Ohne Schlüssel, ohne laufenden `vos-docker` (dann nur der Kern) oder mit `VOS_UPGRADE_WITHOUT_BACKUP=1` läuft das Update mit einer Warnung ohne (dieses) Backup weiter. Einzelheiten: [Installation, Update](installation.md#update).
+
 **Aufbewahrung ändern** (Standard 14 Tage) mit einem Drop-in, ohne die Unit neu zu schreiben:
 
 ```sh
