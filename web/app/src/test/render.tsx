@@ -67,11 +67,20 @@ export function renderApp({
  * first render in a test file is several times slower than the next ones
  * (cold JIT, first run of i18n and the components); under load that alone
  * can exceed the timeout of whichever test comes first.
+ *
+ * With ready, it renders until ready holds: for a lazy page, whose first
+ * render waits for a dynamic import, so that no test depends on how long
+ * that takes. The bound only stops a page that never gets ready; it is far
+ * above what a slow import needs.
  */
-export async function warmUp(path: string, rights: unknown = RIGHTS_ADMIN) {
+export async function warmUp(path: string, rights: unknown = RIGHTS_ADMIN, ready?: (page: HTMLElement) => boolean) {
   stubApi({ rights });
-  await renderApp({ path });
+  const app = await renderApp({ path });
   await flush();
+  for (let i = 0; ready && !ready(app.container); i++) {
+    if (i === 10_000) throw new Error(`warm-up of ${path} never got ready; page: ${app.text()}`);
+    await flush();
+  }
   unmountAll();
   // Drop the warm-up fetch stub so each test starts from its own stubApi().
   vi.unstubAllGlobals();

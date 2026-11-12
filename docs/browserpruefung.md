@@ -39,7 +39,7 @@ So können Agenten „Oberfläche kaputt“ (1) von „Prüfung lief nicht“ (2
 
 - `report.md`: höchstens 40 Zeilen, deutsch, zuerst die Befunde. Derselbe Befund in mehreren Läufen ist eine Zeile, mit den betroffenen Projekten („in 2 Läufen: desktop-dunkel, mobile-dunkel“ oder „alle 4 Projekte“). Darunter eine Tabelle Ablauf × Projekt mit `grün`, `rot (n)` (ein Test gescheitert oder n Befunde), `abgebrochen`, `übersprungen` oder `–` (lief dort nicht) und einer Summenzeile (Ablauf × Projekt); reicht der Platz nicht, stehen die in allen Projekten grünen Abläufe gesammelt in einer Zeile „Grün in allen Projekten“, so bleibt jeder gelaufene Ablauf genannt. Reicht er selbst dann nicht, nennt eine Zeile „… und N weitere nicht grüne Abläufe“ den Rest (alle stehen in `report.json`). Danach immer die Zeile `Tests: X bestanden, Y gescheitert, Z abgebrochen, W übersprungen` (Nullen fehlen, außer bei „bestanden“; mit `--selftest` die Tests des Selbsttests, sonst die der Abläufe), die Zahl der Hinweise und der ausgenommenen bekannten Befunde und die Zeile `Ordner:` mit dem Ausgabeordner; die Pfade der Screenshots sind relativ dazu.
 - `report.json`: `result` (`ok`, `findings`, `setup_failed`), `duration_s`, `csp.module` (der CSP-Header, den die Modul-Seite wirklich bekam), `selftest` (mit `failed_test_detected` und `tests[]`), und je Ablauf und Projekt `status` (`passed`, `failed`, `interrupted`, `skipped`; `timedOut` von Playwright zählt als `failed`), `tests[]` (`title`, `status`, bei einem Fehler `error`, gekürzt und wie alles geschwärzt), `findings[]` (`kind`, `page`, `step`, `detail`, `screenshot`), `hints[]`, `allowed[]` (ausgenommene bekannte Befunde) und `screenshots[]`.
-- `screenshots/<ablauf>/<projekt>/NN-<schritt>.png`, ein Bild je Prüfschritt, nach einem Fehler zusätzlich `NN-fehler.png`.
+- `screenshots/<ablauf>/<projekt>/<test>/NN-<schritt>.png`, ein Bild je Prüfschritt, nach einem Fehler zusätzlich `NN-fehler.png` im selben Ordner. `<test>` ist der Testtitel in Kleinbuchstaben, nur `a-z`, `0-9` und `-` (Akzente fallen weg, `ß` wird `ss`), auch wenn die Datei nur einen Test hat. Ergeben zwei Tests einer Datei denselben Ordnernamen, bekommen der zweite, dritte … in der Reihenfolge der Datei `-2`, `-3` …. Jeder Test zählt seine Bilder ab `01`. Wird ein Test wiederholt, leert er seinen Ordner zu Beginn; es gilt nur der letzte Versuch. Die Ordnernamen legt der Reporter vor dem ersten Test für alle Tests fest (`shot-folders.json`, nur für die Tests selbst), weil nur er alle Tests einer Datei in ihrer Reihenfolge kennt.
 - `traces/<ablauf>/<projekt>/trace.zip` je rotem Lauf (der Trace des ersten roten Tests der Datei) und `trace.zip` (der erste davon). Ansehen ohne Installation: die Datei auf <https://trace.playwright.dev> ziehen (der Viewer läuft im Browser, die Datei verlässt den Rechner nicht). Oder mit dem Runner-Image, dann unter <http://localhost:9323>:
   ```sh
   MSYS_NO_PATHCONV=1 docker run --rm -p 127.0.0.1:9323:9323 -v "$(pwd -W 2>/dev/null || pwd)/<ordner>:/out:ro" \
@@ -141,7 +141,7 @@ Nach jedem Schritt und bei jedem offenen Dialog ruft ein Ablauf `vos.check(name)
 - **axe** mit den Tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`: `serious` und `critical` sind Befunde, `moderate` und `minor` nur Hinweise (in `report.json` unter `hints`). Was axe nicht entscheiden kann (`incomplete`, etwa Kontrast über einem Bild oder Verlauf), ist ebenfalls ein Hinweis mit `(ungeprüft)` im Text: Ein Mensch sieht sich dann den Screenshot an, besonders im Dunkelmodus.
 - **Waagrechtes Scrollen:** `scrollWidth` größer als die Breite des Viewports ist ein Befund.
 - **Ziele unter 48 px** (nur in den Mobil-Projekten): Jedes sichtbare Bedienelement (`button`, `a[href]`, Eingabefelder, `select`, `summary` und die Rollen button, tab, menuitem, checkbox, switch, radio, link), auch im Shadow-DOM der Leiste, wird mit seiner Box gemessen. Breite oder Höhe unter 48 px ist ein **Hinweis** (`kind: target`), noch kein Befund. Links im Fließtext zählen nicht (WCAG 2.5.8 nimmt sie aus), bei optisch versteckten Eingaben (Checkbox im Label) zählt das Label. Sobald die bestehenden Oberflächen die 48 px einhalten, soll daraus ein Befund werden (Folgejob).
-- **Screenshot** `NN-<name>.png` der ganzen Seite.
+- **Screenshot** der ganzen Seite als `screenshots/<ablauf>/<projekt>/<test>/NN-<name>.png` (siehe „Ergebnis“ unter [Aufruf](#aufruf)).
 
 Die ganze Zeit gesammelt und dem nächsten Schritt zugeordnet:
 
@@ -166,7 +166,7 @@ Derzeit ist kein Befund eingetragen.
 **Exit 1 (Befunde), Vorgehen für Agenten:**
 
 1. `report.md` im Ausgabeordner lesen. Jede Zeile nennt Art, Ablauf und Projekte, Seite, Schritt und den Screenshot.
-2. Den Screenshot ansehen, bei `step` (ein Schritt ging nicht) auch `NN-fehler.png` und, wenn nötig, `trace.zip` (siehe oben).
+2. Den Screenshot ansehen, den die Zeile nennt. Er liegt im Ordner des Tests, `screenshots/<ablauf>/<projekt>/<test>/`; dort stehen auch die übrigen Bilder dieses Tests in ihrer Reihenfolge. Bei `step` (ein Schritt ging nicht) liegt im selben Ordner `NN-fehler.png`; wenn nötig, `trace.zip` dazunehmen (siehe oben).
 3. Den Fehler in der Oberfläche beheben, nicht in der Prüfung. `allow.ts` ist dafür tabu (siehe oben).
 4. Mit `--flow <ablauf>` gezielt neu starten, zum Schluss einmal ohne `--flow`.
 

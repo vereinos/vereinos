@@ -21,7 +21,7 @@ import {
   type TestRun,
 } from './report.ts';
 
-const shot = 'screenshots/x/01-a.png';
+const shot = 'screenshots/x/desktop-hell/ablauf/01-a.png';
 const finding = (kind: Kind, detail = `${kind} detail`): Finding => ({ kind, page: '/', step: 'Schritt', detail, screenshot: shot });
 const run = (flow: string, project: string, findings: Finding[] = [], status: Run['status'] = 'passed'): Run => ({
   flow,
@@ -355,16 +355,19 @@ test('a failed test is not hidden by a green test of the same flow that ends lat
   }
 });
 
+const A_SHOT = 'screenshots/core/module-update/mobile-hell/a/01-a.png';
+const B_SHOT = 'screenshots/core/module-update/mobile-hell/b/01-b.png';
+
 test('mergeRuns merges findings, hints and screenshots, the trace of the first red test, the last attempt counts', () => {
-  const a = testRun('a', 'passed', { data: { ...data([finding('axe')]), hints: [finding('target')], screenshots: ['a.png'], csp: 'x' } });
-  const b = testRun('b', 'failed', { error: 'boom', trace: '/tmp/b.zip', data: { ...data([finding('axe'), finding('console')]), screenshots: ['b.png'] } });
+  const a = testRun('a', 'passed', { data: { ...data([finding('axe')]), hints: [finding('target')], screenshots: [A_SHOT], csp: 'x' } });
+  const b = testRun('b', 'failed', { error: 'boom', trace: '/tmp/b.zip', data: { ...data([finding('axe'), finding('console')]), screenshots: [B_SHOT] } });
   const c = testRun('c', 'timedOut', { error: 'Test timeout', trace: '/tmp/c.zip' });
   const [r] = mergeRuns([a, b, c]);
   assert.deepEqual(
     r?.findings.map((f) => f.kind),
     ['axe', 'console', 'step', 'step'],
   );
-  assert.deepEqual(r?.screenshots, ['a.png', 'b.png', shot]);
+  assert.deepEqual(r?.screenshots, [A_SHOT, B_SHOT, shot]);
   assert.equal(r?.hints.length, 1);
   assert.equal(r?.trace, '/tmp/b.zip');
   assert.equal(r?.csp, 'x');

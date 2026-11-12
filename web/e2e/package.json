@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test",
-    "unit": "node --experimental-strip-types --no-warnings --test src/report.test.ts src/allow.test.ts src/core.test.ts",
+    "unit": "node --experimental-strip-types --no-warnings --test src/report.test.ts src/allow.test.ts src/core.test.ts src/shots.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {

@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test as base, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
@@ -7,6 +7,7 @@ import { baseURL, env } from './env.ts';
 import { flowOf } from './flow.ts';
 import { clean, runSecrets } from './redact.ts';
 import { FINDINGS, FINDINGS_ERROR, allowance, type Finding, type Kind, type RunData } from './findings.ts';
+import { SHOT_FOLDERS, Shots, folderFor, isBelow } from './shots.ts';
 
 /** WCAG 2.2 AA as in the manual checks of the module jobs. */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -90,17 +91,23 @@ function pathOf(url: string): string {
   }
 }
 
-function slug(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
-      .replace(/ß/g, 'ss')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 48) || 'schritt'
-  );
+let folders: unknown;
+
+/**
+ * The screenshot folder of the test, as the reporter laid them out for all
+ * tests at the start (src/shots.ts); without it (another reporter) the slug
+ * of its title. Only a file that could be read is kept, so a failed read is
+ * tried again at the next test.
+ */
+function folderOf(info: TestInfo): string {
+  if (folders === undefined) {
+    try {
+      folders = JSON.parse(readFileSync(path.join(env.out, SHOT_FOLDERS), 'utf8')) as unknown;
+    } catch {
+      // Not cached: the next test reads the file again.
+    }
+  }
+  return folderFor(folders, info.testId, info.title);
 }
 
 /**
@@ -112,11 +119,9 @@ function slug(name: string): string {
 export class Vos {
   readonly data: RunData;
   private pending: Pending[] = [];
-  private n = 0;
   private lastStep = 'Start';
   private lastShot: string | undefined;
-  private readonly dir: string;
-  private readonly rel: string;
+  private readonly shots: Shots;
   private seen = new Set<string>();
   /** The flow switched the network off on purpose (offline()). */
   private wentOffline = false;
@@ -128,9 +133,12 @@ export class Vos {
     private readonly info: TestInfo,
   ) {
     this.data = { findings: [], hints: [], allowed: [], screenshots: [], selftest: false };
-    this.rel = path.posix.join('screenshots', flowOf(info.file), info.project.name);
-    this.dir = path.join(env.out, this.rel);
-    mkdirSync(this.dir, { recursive: true });
+    this.shots = new Shots(flowOf(info.file), info.project.name, folderOf(info));
+    // Only the last attempt counts: a retry starts from an empty folder.
+    const dir = path.join(env.out, this.shots.dir);
+    if (!isBelow(path.join(env.out, 'screenshots'), dir)) throw new Error(`screenshot folder outside the output: ${dir}`);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
   }
 
   /**
@@ -240,16 +248,14 @@ export class Vos {
 
   /** Checks the page as it is now; name names the step in the report. */
   async check(name: string): Promise<void> {
-    this.n++;
     this.lastStep = name;
-    const file = `${String(this.n).padStart(2, '0')}-${slug(name)}.png`;
-    const shot = path.posix.join(this.rel, file);
+    const shot = this.shots.next(name);
     // Let a click settle: pending fetches, then a frame.
     await this.page.waitForLoadState('networkidle').catch(() => {});
     await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
     const where = pathOf(this.page.url());
 
-    await this.page.screenshot({ path: path.join(this.dir, file), fullPage: true });
+    await this.page.screenshot({ path: path.join(env.out, shot), fullPage: true });
     this.data.screenshots.push(shot);
     this.lastShot = shot;
 
@@ -293,10 +299,9 @@ export class Vos {
     const failed = this.info.status !== this.info.expectedStatus;
     let shot = this.lastShot;
     if (failed && !this.page.isClosed()) {
-      this.n++;
-      const file = `${String(this.n).padStart(2, '0')}-fehler.png`;
-      shot = path.posix.join(this.rel, file);
-      await this.page.screenshot({ path: path.join(this.dir, file), fullPage: true }).catch(() => (shot = undefined));
+      const file = this.shots.failure();
+      shot = file;
+      await this.page.screenshot({ path: path.join(env.out, file), fullPage: true }).catch(() => (shot = undefined));
       if (shot) this.data.screenshots.push(shot);
     }
     this.flush(this.lastStep, shot);
