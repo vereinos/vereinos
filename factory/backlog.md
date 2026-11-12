@@ -194,6 +194,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Module #20b-ii-c: Knopf Aktualisieren – f810664 – Zugang (Update-Assistent mit Zustimmung und Reauth, neue Katalogfelder previous/image/ingress_path/unsupported nur mit core.modules.manage), Nutzerdaten keine; manifest.Validate und SDK-Schema lehnen doppelte permissions ab (installiertes Modul mit doppeltem Recht wäre gesperrt – keins bekannt); **Handprüfung offen:** Update eines Moduls über die Oberfläche auf der Test-VM, mit und ohne geänderte Rechte
 - [ ] browsercheck: gescheiterte Tests werten – 8c21641 – Deployment/Werkzeug (scripts/browsercheck: Zählung je Test, Exit 1 bei failed/skipped, Exit 2 bei interrupted/onError; Fehlertexte erst geschwärzt, dann gekürzt; Steuerzeichen entfernt)
 - [ ] i18n #12 c-iii – 33f8aae – Nutzerdaten (OIDC-Claim locale an Module ohne eigenen Scope, Verzeichnis accounts ergänzt), Zugang (vos account language ändert nur eigenes Konto), Hilfe-Auslieferung je Sprache mit Attributfilter; **Handprüfung offen:** Weblate-Komponenten für docs/hilfe einrichten (Component discovery, Markdown file)
+- [ ] Import #27 c-ii – 298cfe7 – Nutzerdaten (Import aus ODS und gewähltem XLSX-Blatt, Digest bindet Format+Blatt, Prüfprotokoll mit format/sheet, Blattnamen nie in Logs/KI)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -406,7 +407,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
 - [x] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4) (job import-xlsx-cli-8880)
 - [x] Import-Assistent Teil c (#27): vorhandene Mitglieder aktualisieren statt überspringen; Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten (job import-aktualisieren-e179)
-- [~] Import-Assistent Teil c-ii (#27): Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten; Abgleich über eine Vereins-Mitgliedsnummer (neues Feld, Migration) (job import-ods-mitgliedsnummer-48b0)
+- [x] Import-Assistent Teil c-ii (#27): Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten; Abgleich über eine Vereins-Mitgliedsnummer (neues Feld, Migration) (job import-ods-mitgliedsnummer-48b0)
+- [ ] Import: Später aus import-ods-mitgliedsnummer-48b0 – Vereins-Mitgliedsnummer als neues Feld (Migration, Register, Export, Auskunft) und Abgleich darüber; vos import --suggest und gespeicherte Zuordnungen als Datei; Blattauswahl auch wenn das erste Blatt kaputt ist
+- [ ] Import: weitere Datenarten (eigenes Issue anlegen – je Datenart Zweck, Löschfrist, Zielmodell)
 - [x] DSGVO: **Entscheidung Maintainer** – Sperre gegen Wiederanlage auf Antrag gelöschter Personen beim Import (z. B. Hash aus Name+Eintritt mit Frist; ist selbst eine Verarbeitung personenbezogener Daten, Art. 17 Abs. 3/Art. 6 abwägen) (aus import-assistent-66f4) – erledigt durch Entscheidung 2026-11-09: keine Sperre, Entscheidung beim Import
 - [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
 - [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
