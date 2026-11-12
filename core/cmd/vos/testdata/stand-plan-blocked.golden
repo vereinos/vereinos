@@ -5,6 +5,4 @@ note: config.log_level: differs; configuration is not transported yet
 note: config.public_url: differs; configuration is not transported yet
 note: config.trusted_proxies: differs; configuration is not transported yet
 note: modules.chat: only in the current stand; a transport never removes modules
-note: roles.jugend: differs; roles are not transported yet
-note: roles.kasse.name: differs; roles are not transported yet
-note: roles.kasse.rights: differs; roles are not transported yet
+note: roles.jugend: only in the current stand; a transport never deletes roles

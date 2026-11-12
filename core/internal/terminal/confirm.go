@@ -57,23 +57,22 @@ var (
 )
 
 // ActionTransport is the action of a transport (package transport): the
-// module updates in Steps, bound to their plan by PlanID.
+// module updates in Steps and the role steps in Roles, bound to their
+// plan by PlanID.
 const ActionTransport = "transport"
 
-// MaxSteps is the most steps a transport confirmation shows.
-const MaxSteps = 32
-
 // Action is what a confirmation stands for: start, stop or backup of
-// Module, with All a backup of every module, or a transport with PlanID
-// and Steps (no Module). Target is the target stand of a transport: it
-// never goes to the browser, the runner plans with it once more.
+// Module, with All a backup of every module, or a transport with PlanID,
+// Steps and Roles (no Module). Target is the target stand of a transport:
+// it never goes to the browser, the runner plans with it once more.
 type Action struct {
-	Action string `json:"action"`
-	Module string `json:"module"`
-	All    bool   `json:"all"`
-	PlanID string `json:"plan_id,omitempty"`
-	Steps  []Step `json:"steps,omitempty"`
-	Target []byte `json:"-"`
+	Action string     `json:"action"`
+	Module string     `json:"module"`
+	All    bool       `json:"all"`
+	PlanID string     `json:"plan_id,omitempty"`
+	Steps  []Step     `json:"steps,omitempty"`
+	Roles  []RoleStep `json:"roles,omitempty"`
+	Target []byte     `json:"-"`
 }
 
 // Step is one module update of a transport as the browser shows it.
@@ -81,6 +80,19 @@ type Step struct {
 	Module string `json:"module"`
 	From   string `json:"from"`
 	To     string `json:"to"`
+}
+
+// RoleStep is one role step of a transport as the browser shows it: Kind
+// "role_create" or "role_update", Name the new name ("" if it stays),
+// the rights the role gains and loses, and for a role that loses rights
+// the number of its holders, never who they are.
+type RoleStep struct {
+	Kind    string   `json:"kind"`
+	Role    string   `json:"role"`
+	Name    string   `json:"name"`
+	Add     []string `json:"add"`
+	Remove  []string `json:"remove"`
+	Holders *int     `json:"holders,omitempty"`
 }
 
 // matches reports whether the browser confirmed exactly a: action,
@@ -104,9 +116,27 @@ type Confirmation struct {
 	ExpiresAt time.Time
 }
 
+func nonNil[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
+}
+
+// roleSteps is list with [] for no rights, as the browser expects them.
+func roleSteps(list []RoleStep) []RoleStep {
+	out := make([]RoleStep, 0, len(list))
+	for _, r := range list {
+		r.Add, r.Remove = nonNil(r.Add), nonNil(r.Remove)
+		out = append(out, r)
+	}
+	return out
+}
+
 // RunFunc runs action a, confirmed by p in the browser, for the terminal
 // session with audit ID session. It returns the ID and the answer of the
-// job, or the status and code of the refusal.
+// job, or the status and code of the refusal. jobID is "" for an action
+// that ended without a job, as a transport of role steps only.
 type RunFunc func(ctx context.Context, p access.Principal, session string, a Action) (jobID string, job any, status int, code string)
 
 // confirmation is the one confirmation of a session; its fields change
@@ -175,15 +205,16 @@ func (m *Manager) Request(_ context.Context, tid string, a Action) (Confirmation
 	expires := c.expires.UTC().Format(time.RFC3339)
 	if a.Action == ActionTransport {
 		s.note(struct {
-			Type      string `json:"type"`
-			ID        string `json:"id"`
-			Action    string `json:"action"`
-			Module    string `json:"module"`
-			All       bool   `json:"all"`
-			ExpiresAt string `json:"expires_at"`
-			PlanID    string `json:"plan_id"`
-			Steps     []Step `json:"steps"`
-		}{"confirm", c.id, a.Action, a.Module, a.All, expires, a.PlanID, a.Steps})
+			Type      string     `json:"type"`
+			ID        string     `json:"id"`
+			Action    string     `json:"action"`
+			Module    string     `json:"module"`
+			All       bool       `json:"all"`
+			ExpiresAt string     `json:"expires_at"`
+			PlanID    string     `json:"plan_id"`
+			Steps     []Step     `json:"steps"`
+			Roles     []RoleStep `json:"roles"`
+		}{"confirm", c.id, a.Action, a.Module, a.All, expires, a.PlanID, nonNil(a.Steps), roleSteps(a.Roles)})
 	} else {
 		s.note(struct {
 			Type      string `json:"type"`
@@ -292,11 +323,15 @@ type confirmStateJSON struct {
 	State     string `json:"state"`
 	Job       string `json:"job,omitempty"`
 	Code      string `json:"code,omitempty"`
+	// Done: confirmed and run to its end without a job, as a transport
+	// of role steps only.
+	Done bool `json:"done,omitempty"`
 }
 
 func stateOf(c *confirmation) confirmStateJSON {
 	return confirmStateJSON{ID: c.id, Action: c.action.Action, Module: c.action.Module, All: c.action.All,
-		ExpiresAt: c.expires.UTC().Format(time.RFC3339), State: c.state, Job: c.job, Code: c.code}
+		ExpiresAt: c.expires.UTC().Format(time.RFC3339), State: c.state, Job: c.job, Code: c.code,
+		Done: c.state == ConfirmConfirmed && c.job == "" && !c.closed.IsZero()}
 }
 
 // serveShell answers GET (the state) and DELETE (cancel) of the shell of

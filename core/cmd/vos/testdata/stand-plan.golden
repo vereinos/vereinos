@@ -11,7 +11,11 @@ testdata/stand-test.json -> testdata/stand-prod.json
    sudo -u vereinos-supervisor vos-supervisor update imkerei
 4. module_install: chat 2026.11.0
    sudo -u vereinos-supervisor vos-supervisor install --catalog-id chat
-5. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
+5. role_create: jugend: name "Jugendwart"; rights +core.members.read
+   no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps
+6. role_update: kasse: name "Kassenwart" -> "Kasse"; rights -kasse.bookings.read +kasse.bookings.write
+   no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps
+7. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
    vos stand show --out NEW.json
    vos stand plan TARGET.json NEW.json
    sudo -u vereinos-supervisor vos-supervisor list
@@ -19,6 +23,3 @@ note: config.log_level: differs; configuration is not transported yet
 note: config.public_url: differs; configuration is not transported yet
 note: config.trusted_proxies: differs; configuration is not transported yet
 note: modules.kasse: only in the current stand; a transport never removes modules
-note: roles.jugend: differs; roles are not transported yet
-note: roles.kasse.name: differs; roles are not transported yet
-note: roles.kasse.rights: differs; roles are not transported yet

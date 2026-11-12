@@ -15,7 +15,7 @@ import (
 
 var testPlanID = strings.Repeat("ab", 32)
 
-func planAnswer(refusal string, steps ...map[string]string) map[string]any {
+func planAnswer(refusal string, steps ...map[string]any) map[string]any {
 	s := []any{}
 	for _, st := range steps {
 		s = append(s, st)
@@ -24,9 +24,21 @@ func planAnswer(refusal string, steps ...map[string]string) map[string]any {
 		"blockers": []any{}, "notes": []any{map[string]string{"code": "config", "path": "config.log_level"}}}
 }
 
-func step(kind, module, from, to string) map[string]string {
-	return map[string]string{"kind": kind, "module": module, "from": from, "to": to}
+func step(kind, module, from, to string) map[string]any {
+	return map[string]any{"kind": kind, "module": module, "from": from, "to": to, "role": "", "name": "", "add": []string{}, "remove": []string{}}
 }
+
+// roleStep is a role step; holders < 0 leaves them out.
+func roleStep(kind, role, name string, add, remove []string, holders int) map[string]any {
+	s := map[string]any{"kind": kind, "module": "", "from": "", "to": "", "role": role, "name": name, "add": add, "remove": remove}
+	if holders >= 0 {
+		s["holders"] = holders
+	}
+	return s
+}
+
+var rolesPlan = planAnswer("", roleStep("role_create", "jugend", "Jugendwart", []string{"core.members.read"}, []string{}, -1),
+	roleStep("role_update", "kasse", "Kasse\u202e", []string{"kasse.bookings.write"}, []string{"kasse.bookings.read"}, 3), step("verify", "", "", ""))
 
 var (
 	updatePlan = planAnswer("", step("backup", "", "", ""), step("module_update", "imkerei", "2026.10.0", "2026.11.0"),
@@ -72,7 +84,7 @@ func TestStandApply(t *testing.T) {
 				transportJobs("succeeded", "", [2]string{"succeeded", ""}, [2]string{"succeeded", ""})),
 		}, 0, []string{"1. backup: the supervisor backs up every module first\n", "2. module_update: imkerei 2026.10.0 -> 2026.11.0\n",
 			"note: config.log_level: differs", "imkerei 2026.10.0 -> 2026.11.0: updated\n", "kasse 2026.10.1 -> 2026.11.0: updated\n",
-			"Transport done.\n", "verified: production has the versions of the target\n"}, nil, "Please confirm the plan in the browser"},
+			"Transport done.\n", "verified: production has the versions and roles of the target\n"}, nil, "Please confirm the plan in the browser"},
 		{"started at once in a fresh browser session", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  sequence(updatePlan, emptyPlan),
 			"POST " + transportApplyPath: reply(http.StatusAccepted, map[string]any{"job": transportJobs("running", "", [2]string{"pending", ""}, [2]string{"pending", ""})["jobs"].([]any)[0]}),
@@ -129,6 +141,31 @@ func TestStandApply(t *testing.T) {
 		{"supervisor down", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath: reply(http.StatusServiceUnavailable, map[string]string{"error": "supervisor_unavailable"}),
 		}, 1, nil, nil, "cannot reach the supervisor"},
+		{"roles only", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  sequence(rolesPlan, emptyPlan),
+			"POST " + transportApplyPath: transportRequested,
+			statePath: sequence(map[string]any{"id": confirmID, "state": "pending", "expires_at": "2026-11-10T14:32:00Z"},
+				map[string]any{"id": confirmID, "state": "confirmed", "done": true, "expires_at": "2026-11-10T14:32:00Z"}),
+		}, 0, []string{`1. role_create: jugend: name "Jugendwart"; rights +core.members.read` + "\n",
+			`2. role_update: kasse: name -> "Kasse\u202e"; rights -kasse.bookings.read +kasse.bookings.write (3 accounts hold this role;`,
+			"Role steps applied.\n", "verified: production has the versions and roles of the target\n"}, []string{"\u202e", "Transport done."}, "Please confirm"},
+		{"roles applied, job not started", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, rolesPlan),
+			"POST " + transportApplyPath: transportRequested,
+			statePath:                    sequence(map[string]any{"id": confirmID, "state": "failed", "code": "roles_applied_only"}),
+		}, 1, nil, nil, "the role steps were applied, but the supervisor is busy"},
+		{"unknown right", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("unknown_right",
+				roleStep("role_create", "kasse", "Kasse", []string{"kasse.bookings.write"}, []string{}, -1), step("verify", "", "", ""))),
+		}, 3, []string{"refused: a role gets a right this installation does not know", "Administration → Modules"}, nil, ""},
+		{"escalation", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, rolesPlan),
+			"POST " + transportApplyPath: transportRequested,
+			statePath:                    sequence(map[string]any{"id": confirmID, "state": "failed", "code": "roles_forbidden"}),
+		}, 1, nil, nil, "rights you do not hold yourself"},
+		{"invalid right from the core", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("", roleStep("role_create", "kasse", "Kasse", []string{"x;\x1b[2J"}, []string{}, -1))),
+		}, 1, nil, []string{"\x1b"}, "unexpected answer from the core"},
 		{"control characters from the core", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("", step("module_update", "imkerei\x1b[2J", "2026.10.0", "2026.11.0"))),
 		}, 1, nil, []string{"\x1b"}, "unexpected answer from the core"},

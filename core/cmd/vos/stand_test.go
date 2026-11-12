@@ -223,8 +223,12 @@ func TestStandPlanGolden(t *testing.T) {
 				t.Fatalf("a path of the call in the plan:\n%s", body)
 			}
 			for _, line := range strings.Split(r.stdout, "\n") {
-				if len(line) > 100 {
+				if len(line) > 100 && !strings.Contains(line, ". role_") {
 					t.Errorf("long line: %s", line)
+				}
+				// Role names from the file never go into a command.
+				if strings.HasPrefix(line, "   ") && (strings.Contains(line, "Kasse") || strings.Contains(line, "Jugend")) {
+					t.Errorf("a role name in a command: %s", line)
 				}
 			}
 		})
@@ -255,7 +259,8 @@ func TestStandPlanExitCodes(t *testing.T) {
 	}
 	imkerei := `"id": "imkerei",
       "version": "2026.11.0"`
-	config := write("config.json", `"log_level": "debug"`, `"log_level": "info"`, `"name": "Kasse"`, `"name": "Kasse‮\u001b[2J; rm -rf /"`)
+	config := write("config.json", `"log_level": "debug"`, `"log_level": "info"`)
+	roleName := write("role-name.json", `"name": "Kasse"`, `"name": "Kasse‮\u001b[2J\n; rm -rf /"`)
 	moduleUpdate := write("module.json", imkerei, `"id": "imkerei",
       "version": "2026.11.5"`)
 	coreDown := write("core-down.json", `"version": "2026.11.1"`, `"version": "2026.11.0"`)
@@ -290,9 +295,13 @@ func TestStandPlanExitCodes(t *testing.T) {
 		stderr  string
 	}{
 		{"same", []string{test, test}, 0, []string{"nothing to transport\n"}, []string{"blocked:", "note:", "1. "}, ""},
-		{"config and roles only", []string{config, test}, 0,
-			[]string{"nothing to transport\n", "note: config.log_level: differs; configuration is not transported yet\n", "note: roles.kasse.name: differs; roles are not transported yet\n"},
-			[]string{"rm -rf", "‮", "\x1b", "Kasse", "debug"}, ""},
+		{"config only", []string{config, test}, 0,
+			[]string{"nothing to transport\n", "note: config.log_level: differs; configuration is not transported yet\n"},
+			[]string{"debug", "role"}, ""},
+		{"role name with control characters", []string{roleName, test}, 1,
+			[]string{`1. role_update: kasse: name "Kasse" -> "Kasse\u202e\u001b[2J\n; rm -rf /"` + "\n   no command by hand: vos stand apply TARGET.json in the web terminal applies the role steps\n",
+				"2. verify:"},
+			[]string{"‮", "\x1b", "\n; rm", "backup", "sudo -u vereinos vos-core"}, ""},
 		{"module update without core", []string{moduleUpdate, test}, 1,
 			[]string{"1. backup:", "2. module_update: imkerei 2026.11.0 -> 2026.11.5\n   sudo -u vereinos-supervisor vos-supervisor update imkerei\n", "3. verify:"},
 			[]string{"core_update", "apt-get", "vereinos_"}, ""},

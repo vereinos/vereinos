@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -20,16 +21,28 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 )
 
 const jobID = "0123456789abcdef0123456789abcdef"
 
+// Account IDs are UUIDs of 36 characters.
+const (
+	acc1 = "acc-1-------------------------------"
+	acc2 = "acc-2-------------------------------"
+	acc3 = "acc-3-------------------------------"
+)
+
 // fakeAuth lets the request through by its header X-Test: "admin" has
 // core.transport.apply with a fresh session, "stale" without one,
-// "member" not at all, "broken" fails, anything else is not signed in.
+// "limited" (account acc-2, not admin) with a fresh session, "member"
+// not at all, "broken" fails, anything else is not signed in.
 type fakeAuth struct{}
 
 func (fakeAuth) Authorize(r *http.Request, right access.Right) (access.Principal, error) {
@@ -38,7 +51,9 @@ func (fakeAuth) Authorize(r *http.Request, right access.Right) (access.Principal
 	}
 	switch who := r.Header.Get("X-Test"); who {
 	case "admin", "stale":
-		return access.Principal{ID: "acc-1", Fresh: who == "admin"}, nil
+		return access.Principal{ID: acc1, Fresh: who == "admin"}, nil
+	case "limited":
+		return access.Principal{ID: acc2, Fresh: true}, nil
 	case "member":
 		return access.Principal{}, access.ErrForbidden
 	case "broken":
@@ -51,10 +66,16 @@ type fakeSup struct {
 	mu       sync.Mutex
 	started  []modules.JobRequest
 	startErr error
+	jobsErr  error
 	jobs     []modules.Job
+	// onStart runs when StartJob is called, before it answers.
+	onStart func()
 }
 
 func (f *fakeSup) StartJob(_ context.Context, in modules.JobRequest) (modules.Job, error) {
+	if f.onStart != nil {
+		f.onStart()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.startErr != nil {
@@ -72,7 +93,7 @@ func (f *fakeSup) StartJob(_ context.Context, in modules.JobRequest) (modules.Jo
 func (f *fakeSup) Jobs(context.Context) ([]modules.Job, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]modules.Job{}, f.jobs...), nil
+	return append([]modules.Job{}, f.jobs...), f.jobsErr
 }
 
 // end lets the job end with state and code; steps get their states.
@@ -127,22 +148,36 @@ func (f *fakeConfirmations) Request(_ context.Context, tid string, a terminal.Ac
 }
 
 // env is a handler with production as current stand: core 2026.11.1,
-// imkerei 2026.10.0 and kasse 2026.10.1.
+// imkerei 2026.10.0 and kasse 2026.10.1, and the roles of a real roles
+// service, whose entries go to the audit log log. Account acc-1 holds
+// admin, acc-2 the role "transport" (transport, roles write, members
+// read).
 type env struct {
 	h     *Handler
 	sup   *fakeSup
 	audit *fakeAudit
 	conf  *fakeConfirmations
+	roles *roles.Service
+	log   *audit.Log
+	st    *store.Store
 
 	mu      sync.Mutex
 	current stand.Stand
 	curErr  error
+	// staleRoles, if set, are the roles the own stand reports instead of
+	// those of the database: as if the database changed after the plan.
+	staleRoles []stand.Role
 }
 
+// prod has the roles of newEnv's database before any change.
 func prod() stand.Stand {
 	return stand.Stand{Core: stand.Core{Version: "2026.11.1", Schema: 37}, Config: map[string]string{"log_level": "info"},
 		Modules: []stand.Module{{ID: "imkerei", Version: "2026.10.0", Digest: "sha256:" + strings.Repeat("1", 64)}, {ID: "kasse", Version: "2026.10.1"}},
-		Roles:   []stand.Role{}}
+		Roles: []stand.Role{
+			{ID: roles.AdminRole, Name: "Administration", Builtin: true, Rights: []string{}},
+			{ID: "imker", Name: "Imker", Rights: []string{"imkerei.staende.lesen", "imkerei.staende.schreiben"}},
+			{ID: "transport", Name: "Transport", Rights: []string{"core.members.read", "core.roles.write", "core.transport.apply"}},
+		}}
 }
 
 // test is prod with both modules in 2026.11.0 and another log level.
@@ -156,13 +191,20 @@ func test() stand.Stand {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{sup: &fakeSup{}, audit: &fakeAudit{}, conf: &fakeConfirmations{}, current: prod()}
+	e.newRoles(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	h, err := NewHandler(Options{Supervisor: e.sup, Audit: e.audit, Confirmations: e.conf, Base: ctx, Poll: 5 * time.Millisecond,
+	h, err := NewHandler(Options{Supervisor: e.sup, Audit: e.audit, Roles: e.roles, Confirmations: e.conf, Base: ctx, Poll: 5 * time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Current: func(context.Context) (stand.Stand, error) {
+		Current: func(ctx context.Context) (stand.Stand, error) {
 			e.mu.Lock()
-			defer e.mu.Unlock()
-			return e.current, e.curErr
+			s, err, stale := e.current, e.curErr, e.staleRoles
+			e.mu.Unlock()
+			if err != nil || stale != nil {
+				s.Roles = stale
+				return s, err
+			}
+			s.Roles, err = e.standRoles(ctx)
+			return s, err
 		}}, fakeAuth{})
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +212,66 @@ func newEnv(t *testing.T) *env {
 	e.h = h
 	t.Cleanup(func() { cancel(); h.watchers.Wait() })
 	return e
+}
+
+// newRoles sets up the roles service as env describes it.
+func (e *env) newRoles(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	e.st = storetest.New(t)
+	log, err := audit.New(e.st, audit.Options{Key: make([]byte, audit.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := roles.NewCatalog(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.roles, err = roles.New(e.st, log, cat); err != nil {
+		t.Fatal(err)
+	}
+	e.log = log
+	for _, id := range []string{acc1, acc2, acc3} {
+		if _, err := e.st.DB().ExecContext(ctx, `INSERT INTO accounts (id, display_name, created_at) VALUES (?, 'Test', '2026-11-10T09:00:00Z')`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := audit.Actor{Type: audit.ActorUser, ID: acc1}
+	for _, err := range []error{
+		e.roles.Assign(ctx, acc1, roles.AdminRole),
+		e.roles.ApplyDefinitions(ctx, root, []roles.Change{
+			{ID: "imker", Create: true, Name: "Imker", Rights: []access.Right{"imkerei.staende.lesen", "imkerei.staende.schreiben"}},
+			{ID: "transport", Create: true, Name: "Transport", Rights: []access.Right{access.MembersRead, access.RolesWrite, access.TransportApply}},
+		}),
+		e.roles.AssignAs(ctx, root, acc2, "transport"),
+		e.roles.AssignAs(ctx, root, acc2, "imker"),
+		e.roles.AssignAs(ctx, root, acc3, "imker"),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// standRoles are the roles of the database as a stand has them.
+func (e *env) standRoles(ctx context.Context) ([]stand.Role, error) {
+	rs, err := e.roles.ListRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []stand.Role{}
+	for _, r := range rs {
+		rights := []string{}
+		for _, right := range r.Rights {
+			rights = append(rights, string(right))
+		}
+		out = append(out, stand.Role{ID: r.ID, Name: r.Name, Builtin: r.Builtin, Rights: rights})
+	}
+	return out, nil
 }
 
 func (e *env) setCurrent(s stand.Stand) {
@@ -212,11 +314,19 @@ func planOf(t *testing.T, e *env, target stand.Stand) planJSON {
 	return p
 }
 
+// steps are list as the plan has them: add and remove are never null.
+func steps(list ...stepJSON) []stepJSON {
+	for i := range list {
+		list[i].Add, list[i].Remove = orEmpty(list[i].Add), orEmpty(list[i].Remove)
+	}
+	return list
+}
+
 func TestPlan(t *testing.T) {
 	e := newEnv(t)
 	p := planOf(t, e, test())
-	want := []stepJSON{{Kind: "backup"}, {Kind: "module_update", Module: "imkerei", From: "2026.10.0", To: "2026.11.0"},
-		{Kind: "module_update", Module: "kasse", From: "2026.10.1", To: "2026.11.0"}, {Kind: "verify"}}
+	want := steps(stepJSON{Kind: "backup"}, stepJSON{Kind: "module_update", Module: "imkerei", From: "2026.10.0", To: "2026.11.0"},
+		stepJSON{Kind: "module_update", Module: "kasse", From: "2026.10.1", To: "2026.11.0"}, stepJSON{Kind: "verify"})
 	if !p.Applicable || p.Refusal != "" || !reflect.DeepEqual(p.Steps, want) || len(p.Blockers) != 0 ||
 		!reflect.DeepEqual(p.Notes, []noteJSON{{Code: "config", Path: "config.log_level"}}) || !planIDPattern.MatchString(p.PlanID) {
 		t.Fatalf("plan %+v", p)
@@ -290,7 +400,7 @@ func TestApplyRefused(t *testing.T) {
 	for _, m := range many {
 		current.Modules = append(current.Modules, stand.Module{ID: m.ID, Version: "2026.10.0"})
 	}
-	id := func(s stand.Stand) string { return Compute(s, prod()).ID }
+	id := func(s stand.Stand) string { return Compute(s, prod(), nil).ID }
 	for _, tc := range []struct {
 		name, who, body string
 		current         *stand.Stand
@@ -308,7 +418,7 @@ func TestApplyRefused(t *testing.T) {
 		{"module install", "admin", applyBody(install, id(install)), nil, false, http.StatusConflict, RefusalInstall},
 		{"blocked", "admin", applyBody(blocked, id(blocked)), nil, false, http.StatusConflict, RefusalBlocked},
 		{"nothing to do", "admin", applyBody(nothing, id(nothing)), nil, false, http.StatusConflict, RefusalNothing},
-		{"too many updates", "admin", applyBody(tooMany, Compute(tooMany, current).ID), &current, false, http.StatusConflict, "too_many_updates"},
+		{"too many updates", "admin", applyBody(tooMany, Compute(tooMany, current, nil).ID), &current, false, http.StatusConflict, "too_many_updates"},
 		{"plan ID missing", "admin", `{"stand":` + string(stand.Encode(test())) + `}`, nil, false, http.StatusBadRequest, "invalid_request"},
 		{"plan ID upper case", "admin", applyBody(test(), strings.ToUpper(id(test()))), nil, false, http.StatusBadRequest, "invalid_request"},
 		{"unknown field", "admin", `{"stand":` + string(stand.Encode(test())) + `,"plan_id":"` + id(test()) + `","force":true}`, nil, false, http.StatusBadRequest, "invalid_request"},
@@ -391,7 +501,7 @@ func TestApplyWeb(t *testing.T) {
 			}
 			entries := waitEntries(t, e.audit, 1)
 			a := entries[0]
-			if a.Action != ActionApply || a.Actor != (audit.Actor{Type: audit.ActorUser, ID: "acc-1"}) || a.Target != (audit.Target{Type: "transport", ID: p.PlanID}) ||
+			if a.Action != ActionApply || a.Actor != (audit.Actor{Type: audit.ActorUser, ID: acc1}) || a.Target != (audit.Target{Type: "transport", ID: p.PlanID}) ||
 				a.Details["plan_id"] != p.PlanID || a.Details["via"] != ViaWeb || a.Details["target_core"] != "2026.11.1" || a.Details["updates"] != "2" ||
 				a.Details["steps"] != "imkerei 2026.10.0→2026.11.0,kasse 2026.10.1→2026.11.0" {
 				t.Fatalf("apply entry %+v", a)
@@ -453,7 +563,7 @@ func TestApplyTerminal(t *testing.T) {
 	changed.Modules[1].Version = "2026.10.2"
 	e.setCurrent(changed)
 	ctx := context.Background()
-	if _, _, status, code := e.h.RunConfirmed(ctx, access.Principal{ID: "acc-1", Fresh: true}, "sess-t", a); status != http.StatusConflict || code != "plan_changed" {
+	if _, _, status, code := e.h.RunConfirmed(ctx, access.Principal{ID: acc1, Fresh: true}, "sess-t", a); status != http.StatusConflict || code != "plan_changed" {
 		t.Fatalf("changed: %d %s", status, code)
 	}
 	if e.sup.count() != 0 || len(e.audit.all()) != 0 {
@@ -461,7 +571,7 @@ func TestApplyTerminal(t *testing.T) {
 	}
 
 	e.setCurrent(prod())
-	id, job, status, code := e.h.RunConfirmed(ctx, access.Principal{ID: "acc-1", Fresh: true}, "sess-t", a)
+	id, job, status, code := e.h.RunConfirmed(ctx, access.Principal{ID: acc1, Fresh: true}, "sess-t", a)
 	if id != jobID || job == nil || status != 0 || code != "" || e.sup.count() != 1 {
 		t.Fatalf("confirmed: %s %v %d %s", id, job, status, code)
 	}

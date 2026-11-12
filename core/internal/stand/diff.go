@@ -161,3 +161,8 @@ func js(v any) string {
 	}
 	return strings.TrimSuffix(string(escapeControls(buf.Bytes())), "\n")
 }
+
+// Quote returns s as a JSON string with every control and format
+// character escaped, as Diff shows values: safe to print to a terminal,
+// for a role name from a file.
+func Quote(s string) string { return js(s) }
