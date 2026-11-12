@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -373,9 +374,9 @@ func TestReadCatalogPublishers(t *testing.T) {
 			beta: one(foo), installed: map[string]string{"foo": "acme"},
 			want: map[string]string{"imkerei": "vereinos"}, served: map[string]string{"imkerei": "vereinos"}},
 		{name: "state.json without publisher", acme: one(newerImkerei), installed: map[string]string{"imkerei": ""},
-			want: map[string]string{"imkerei": "vereinos"}, served: map[string]string{"imkerei": "vereinos"}, log: "reason=\"installed from another publisher\""},
+			want: map[string]string{"imkerei": "vereinos"}, served: map[string]string{"imkerei": "vereinos"}, log: "reason=\"installed from vereinos\""},
 		{name: "foo installed from vereinos", acme: one(foo), installed: map[string]string{"foo": ""},
-			want: map[string]string{"imkerei": "vereinos"}, served: map[string]string{"imkerei": "vereinos"}},
+			want: map[string]string{"imkerei": "vereinos"}, served: map[string]string{"imkerei": "vereinos"}, log: "reason=\"installed from vereinos\""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -589,5 +590,71 @@ func TestUpdatePublisherDiffers(t *testing.T) {
 	err = checkUpdatable(e.dir, entries, st, TransportUpdate{Module: "imkerei", Version: newVersion})
 	if code := jobCode(t.Context(), err); code != CodePublisherDiffers {
 		t.Fatalf("transport: code %q, err %v", code, err)
+	}
+}
+
+// remove without --purge keeps the data bound to its publisher: another
+// publisher, or a manifest, cannot take it over; --purge lifts the binding.
+func TestKeptDataStaysWithPublisher(t *testing.T) {
+	e := newPublisherEnv(t)
+	e.offer(t, issued1, "2026.10.0", testDigest)
+	mark := filepath.Join(moduleSecretsDir(e.dir, "foo"), publisherMarkName)
+	remove := func(args ...string) {
+		t.Helper()
+		if r := runMain(t, e.d, append([]string{"remove", "foo", "--dir", e.dir}, args...)...); r.code != 0 {
+			t.Fatalf("remove %v: %d %s", args, r.code, r.stderr)
+		}
+	}
+	install := func(args ...string) result {
+		t.Helper()
+		e.d.pulls = nil
+		return e.run(t, append([]string{"install", "--catalog-id", "foo"}, args...)...)
+	}
+
+	if r := install("--publisher", "acme"); r.code != 0 {
+		t.Fatalf("install: %d %s", r.code, r.stderr)
+	}
+	remove()
+	if data, err := os.ReadFile(mark); err != nil || string(data) != "acme\n" {
+		t.Fatalf("mark: %q %v", data, err)
+	}
+	// The same publisher finds its data again; state.json binds it then.
+	if r := install("--publisher", "acme"); r.code != 0 {
+		t.Fatalf("reinstall: %d %s", r.code, r.stderr)
+	}
+	if _, err := os.Lstat(mark); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("mark after reinstall: %v", err)
+	}
+	remove()
+
+	// acme withdraws foo, beta offers it.
+	if err := os.RemoveAll(catalogDirOf(e.dir, "acme")); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.pk.importAs(t, e.vk, e.dir, "beta", publisherCatalogJSON(t, "beta", issued1, signedModule(t, withVersion(withID(t, "foo"), "2026.10.0"), testDigest))); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	const refused = "the kept data of module foo belongs to publisher acme; installing it from %s would hand that data over. To delete the data first: vos-supervisor remove foo --purge"
+	if r := install("--publisher", "beta"); r.code != 2 || !strings.Contains(r.stderr, fmt.Sprintf(refused, "beta")) || len(e.d.pulls) != 0 {
+		t.Fatalf("install from beta: %d %s %q", r.code, r.stderr, e.d.pulls)
+	}
+	if r := runMain(t, e.d, "install", "--manifest", writeManifest(t, withID(t, "foo")), "--dir", e.dir); r.code != 2 || !strings.Contains(r.stderr, fmt.Sprintf(refused, "vereinos")) {
+		t.Fatalf("install --manifest: %d %s", r.code, r.stderr)
+	}
+
+	// A mark that names no publisher is refused, not ignored.
+	if err := os.WriteFile(mark, []byte("Acme\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := install("--publisher", "beta"); r.code != 2 || !strings.Contains(r.stderr, "names no valid publisher") {
+		t.Fatalf("broken mark: %d %s", r.code, r.stderr)
+	}
+
+	remove("--purge", "--yes")
+	if _, err := os.Lstat(mark); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("mark after --purge: %v", err)
+	}
+	if r := install("--publisher", "beta"); r.code != 0 || e.state(t).Publisher != "beta" {
+		t.Fatalf("install from beta after --purge: %d %s", r.code, r.stderr)
 	}
 }

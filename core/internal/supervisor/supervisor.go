@@ -523,9 +523,20 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if err := refuseWhileUpdating(dir, m.ID); err != nil {
 		return err
 	}
-	if prev != nil && prev.publisherName() != cmp.Or(o.publisher, catalogPublisher) {
-		return usagef("module %s is installed from publisher %s; installing it from %s would change the publisher, which needs vos-supervisor remove %s first",
-			m.ID, prev.publisherName(), cmp.Or(o.publisher, catalogPublisher), m.ID)
+	want := cmp.Or(o.publisher, catalogPublisher)
+	if prev != nil && prev.publisherName() != want {
+		return usagef("module %s is installed from publisher %s; installing it from %s would change the publisher, which needs vos-supervisor remove %s --purge first (this deletes the module's data)",
+			m.ID, prev.publisherName(), want, m.ID)
+	}
+	if prev == nil {
+		kept, err := readPublisherMark(dir, m.ID)
+		if err != nil {
+			return err
+		}
+		if kept != "" && kept != want {
+			return usagef("the kept data of module %s belongs to publisher %s; installing it from %s would hand that data over. To delete the data first: vos-supervisor remove %s --purge. Nothing was installed",
+				m.ID, kept, want, m.ID)
+		}
 	}
 	if prev != nil && prev.Version != m.Version {
 		return withCode(CodeUpdateNotSupported, usagef("module %s: version %s is installed; installing %s would be an update, which install does not do: vos-supervisor update %s", m.ID, prev.Version, m.Version, m.ID))
@@ -607,6 +618,10 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 		st.InstalledAt = prev.InstalledAt
 	}
 	if err := writeState(mdir, st); err != nil {
+		return err
+	}
+	// state.json binds the module to its publisher again.
+	if err := removeSecretFile(dir, m.ID, publisherMarkName); err != nil {
 		return err
 	}
 	log.Info("module running", "module", m.ID, "version", m.Version, "digest", digest, "publisher", st.publisherName())
@@ -1225,6 +1240,11 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, ingressDi
 		}
 	}
 	if exists {
+		if !purge {
+			if err := keepPublisher(dir, mdir, id); err != nil {
+				return err
+			}
+		}
 		if err := removeModuleDir(mdir); err != nil {
 			return err
 		}
@@ -1240,6 +1260,17 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, ingressDi
 	}
 	log.Info("module removed", "module", id, "purge", purge)
 	return nil
+}
+
+// keepPublisher writes the publisher mark for the data that remove keeps,
+// so a later install from another publisher cannot take it over. Without
+// state.json (interrupted install) there is no publisher to keep.
+func keepPublisher(dir, mdir, id string) error {
+	st, err := readState(mdir)
+	if err != nil || st == nil {
+		return err
+	}
+	return writePublisherMark(dir, id, st.publisherName())
 }
 
 // confirmPurge asks for the module ID on stdin before data is deleted.

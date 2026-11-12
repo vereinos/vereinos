@@ -564,6 +564,9 @@ func mergePublishers(entries []catalogEntry, others []*signedCatalog, installed 
 			reason = "installed state unknown"
 		case ok:
 			reason = "installed from another publisher"
+			if p == catalogPublisher {
+				reason = "installed from vereinos"
+			}
 			for _, o := range list {
 				if o.e.publisher == p {
 					keep = &o.e
