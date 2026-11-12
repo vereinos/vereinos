@@ -279,18 +279,179 @@ func TestInstallShOrder(t *testing.T) {
 // Maintainer scripts start, stop and enable units only through
 // deb-systemd-helper and deb-systemd-invoke (policy-rc.d, disabled units).
 // systemctl is allowed for daemon-reload and the read-only query of the
-// system-wide Docker; lintian-overrides relies on this.
-var systemctlCall = regexp.MustCompile(`(^|[;&|!]|\bif|\bthen)\s*systemctl\s`)
+// system-wide Docker; lintian-overrides relies on this. A call is systemctl
+// as a command: at the start of a line, after an operator, in $(…) or
+// backticks, after a case pattern, a shell keyword or exec, behind command
+// or env (with options and VAR=value), also as /bin/systemctl and the like.
+// Text after echo or in a heredoc is not run and does not count.
+var systemctlCall = regexp.MustCompile("(?:^|[;&|!(){`]|\\b(?:if|then|elif|else|do|while|until|exec))\\s*" +
+	"(?:(?:command(?:\\s+-p)?|env(?:\\s+[^\\s;&|()`]+)*?)\\s+)?" +
+	"(?:(?:/usr)?/s?bin/)?(?P<cmd>systemctl)\\s")
+
+// allowedSystemctl are the only systemctl calls maintainer scripts may make.
+var allowedSystemctl = []string{
+	"systemctl --system daemon-reload",
+	"systemctl -q is-active docker.service docker.socket",
+}
+
+// shellComment is a comment: # at the start of a line or after a blank.
+var shellComment = regexp.MustCompile(`(^|\s)#.*`)
+
+// systemctlCalls returns each systemctl call in a line of a maintainer
+// script, from the word systemctl to the end of the line.
+func systemctlCalls(line string) []string {
+	code := shellComment.ReplaceAllString(line, "")
+	cmd := 2 * systemctlCall.SubexpIndex("cmd")
+	var calls []string
+	for _, m := range systemctlCall.FindAllStringSubmatchIndex(code, -1) {
+		calls = append(calls, code[m[cmd]:])
+	}
+	return calls
+}
+
+// forbiddenSystemctl returns the systemctl calls in a line that are not
+// one of allowedSystemctl.
+func forbiddenSystemctl(line string) []string {
+	var bad []string
+	for _, call := range systemctlCalls(line) {
+		if !slices.ContainsFunc(allowedSystemctl, func(a string) bool {
+			rest, ok := strings.CutPrefix(call, a)
+			return ok && (rest == "" || strings.ContainsRune(" \t;&|)`>", rune(rest[0])))
+		}) {
+			bad = append(bad, call)
+		}
+	}
+	return bad
+}
+
+func TestCallsSystemctl(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want bool
+	}{
+		{"systemctl --system daemon-reload >/dev/null || true", true},
+		{"\t\tsystemctl -q is-active docker.service docker.socket 2>/dev/null; then", true},
+		{"x=$(systemctl is-enabled foo)", true},
+		{`x="$(systemctl is-enabled foo)"`, true},
+		{"x=`systemctl start foo`", true},
+		{"/bin/systemctl start foo", true},
+		{"/usr/bin/systemctl stop foo", true},
+		{"/sbin/systemctl stop foo", true},
+		{"/usr/sbin/systemctl restart foo", true},
+		{"if systemctl is-active foo; then", true},
+		{"if ! /bin/systemctl is-active foo; then", true},
+		{"true && systemctl start foo", true},
+		{"false || systemctl start foo", true},
+		{"elif systemctl is-active foo; then", true},
+		{"exec systemctl start foo", true},
+		{"{ systemctl start foo; }", true},
+		{"abort-upgrade) systemctl start vos-core ;;", true},
+		{"\tabort-upgrade | abort-remove)systemctl start vos-core ;;", true},
+		{"env -u X systemctl start vos-core", true},
+		{"env FOO=1 /bin/systemctl start vos-core", true},
+		{"command systemctl start vos-core", true},
+		{"command -p systemctl start vos-core", true},
+		{`echo "vereinos: a service did not start; see: systemctl status vos-docker vos-supervisor vos-core" >&2`, false},
+		{"  sudo systemctl disable --now docker.socket docker.service", false},
+		{"# systemctl start foo", false},
+		{"\t# then systemctl start foo", false},
+		{"deb-systemd-invoke start vos-core.service # not systemctl start", false},
+		{"deb-systemd-helper enable vos-core.service", false},
+		{"mysystemctl start foo", false},
+		{"env FOO=1 mysystemctl start foo", false},
+		{"command -v systemctl >/dev/null", false},
+		{"systemctl", false},
+	} {
+		if got := len(systemctlCalls(tc.line)) > 0; got != tc.want {
+			t.Errorf("systemctlCalls(%q) found a call = %v, want %v", tc.line, got, tc.want)
+		}
+	}
+}
+
+func TestForbiddenSystemctl(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want int
+	}{
+		{"\t\tsystemctl --system daemon-reload >/dev/null || true", 0},
+		{"\tif [ -S /var/run/docker.sock ] ||\n\t\tsystemctl -q is-active docker.service docker.socket 2>/dev/null; then", 0},
+		{"systemctl --system daemon-reload", 0},
+		{"/bin/systemctl --system daemon-reload; true", 0},
+		{"systemctl --system daemon-reload && systemctl restart vos-core.service", 1},
+		{"systemctl restart vos-core.service; systemctl --system daemon-reload", 1},
+		{"systemctl --system daemon-reloaded", 1},
+		{"systemctl start foo && systemctl stop bar", 2},
+		{"abort-upgrade) systemctl start vos-core ;;", 1},
+		{"env -u X systemctl start vos-core", 1},
+		{"command systemctl start vos-core", 1},
+	} {
+		if got := forbiddenSystemctl(tc.line); len(got) != tc.want {
+			t.Errorf("forbiddenSystemctl(%q) = %q, want %d calls", tc.line, got, tc.want)
+		}
+	}
+}
 
 func TestMaintainerScriptsSystemctl(t *testing.T) {
 	for _, name := range []string{"postinst", "prerm", "postrm"} {
 		for i, line := range strings.Split(read(t, filepath.Join("maintscripts", name)), "\n") {
-			code, _, _ := strings.Cut(line, "#")
-			if !systemctlCall.MatchString(code) {
+			for _, call := range forbiddenSystemctl(line) {
+				t.Errorf("%s:%d: %s", name, i+1, strings.TrimSpace(call))
+			}
+		}
+	}
+}
+
+// unitPrograms maps every program the units run in Exec*= to the Debian
+// package that ships it. "" is an Essential package (no Depends needed),
+// "vereinos" this package itself.
+var unitPrograms = map[string]string{
+	"/bin/sh":                 "", // dash, Essential
+	"/bin/kill":               "procps",
+	"/usr/bin/vos-core":       "vereinos",
+	"/usr/bin/vos-supervisor": "vereinos",
+}
+
+// Every program a unit runs comes from an Essential package, from this
+// package or from a package in Depends of build-deb. Programs behind
+// /bin/sh -c are not resolved.
+func TestUnitProgramsInDepends(t *testing.T) {
+	m := regexp.MustCompile(`(?m)^depends="([^"]*)"$`).FindStringSubmatch(read(t, "build-deb"))
+	if m == nil {
+		t.Fatal("build-deb: no depends")
+	}
+	var depends []string
+	for _, d := range strings.Split(m[1], ",") {
+		if f := strings.Fields(d); len(f) > 0 {
+			depends = append(depends, f[0])
+		}
+	}
+	files, err := filepath.Glob("systemd/*")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("units: %v %v", files, err)
+	}
+	for _, f := range files {
+		name := filepath.Base(f)
+		for k, values := range unit(t, name) {
+			_, key, _ := strings.Cut(k, ".")
+			if !strings.HasPrefix(key, "Exec") {
 				continue
 			}
-			if !strings.Contains(code, "systemctl --system daemon-reload") && !strings.Contains(code, "systemctl -q is-active docker.service docker.socket") {
-				t.Errorf("%s:%d: %s", name, i+1, strings.TrimSpace(line))
+			for _, v := range values {
+				fields := strings.Fields(strings.TrimLeft(v, "+-@!:"))
+				if len(fields) == 0 {
+					t.Errorf("%s: %s= without program", name, key)
+					continue
+				}
+				prog := fields[0]
+				pkg, ok := unitPrograms[prog]
+				switch {
+				case !strings.HasPrefix(prog, "/"):
+					t.Errorf("%s: %s=%s: program is not an absolute path", name, key, prog)
+				case !ok:
+					t.Errorf("%s: %s=%s: add the program and its Debian package to unitPrograms", name, key, prog)
+				case pkg != "" && pkg != "vereinos" && !slices.Contains(depends, pkg):
+					t.Errorf("%s: %s=%s: package %s is not in depends of build-deb", name, key, prog, pkg)
+				}
 			}
 		}
 	}

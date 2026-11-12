@@ -80,7 +80,7 @@ func writeSigned(t *testing.T, content, sig []byte) string {
 
 func (k catalogKey) importCatalog(t *testing.T, dir string, content []byte) result {
 	t.Helper()
-	return runMain(t, newFake(), "catalog", "import", writeSigned(t, content, k.sign(t, content)), "--signers", k.signers, "--dir", dir)
+	return runMain(t, newFake(), "catalog", "import", writeSigned(t, content, k.sign(t, content)), "--signers", k.signers, "--publisher-signers", noPublisherSigners, "--dir", dir)
 }
 
 // signedFiles returns current.json and the files of the pair it names,
@@ -219,7 +219,9 @@ func TestCatalogImportRefused(t *testing.T) {
 		})), want: "module imkerei: invalid manifest"},
 		{name: "digest format", content: catalogJSON(t, issued2, with(func(m *signedCatalogModule) { m.Digest = strings.ToUpper(otherDigest) })), want: "digest is not sha256"},
 		{name: "not a module ID", content: catalogJSON(t, issued2, with(func(m *signedCatalogModule) { m.ID = "../x" })), want: "module 1: id is not a module ID"},
-		{name: "publisher", content: edit(`"publisher":"vereinos"`, `"publisher":"acme"`), want: "publisher is not vereinos"},
+		{name: "publisher of another", content: edit(`"publisher":"vereinos"`, `"publisher":"acme"`), want: "invalid signature: allowed_signers: no allowed_signers"},
+		{name: "publisher not a name", content: edit(`"publisher":"vereinos"`, `"publisher":"Acme"`), want: "publisher is not vereinos or the name of a publisher"},
+		{name: "publisher like vereinos", content: edit(`"publisher":"vereinos"`, `"publisher":"vereinos-beta"`), want: "publisher is not vereinos or the name of a publisher"},
 		{name: "format", content: edit(`"format":1`, `"format":2`), want: "format is not 1"},
 		{name: "issued not UTC", content: edit(issued2, "2026-10-23T11:00:00+01:00"), want: "issued is not RFC 3339 in UTC"},
 		{name: "no modules", content: edit(`"modules":[`, `"modulez":[`), want: "not JSON of the expected form"},
@@ -241,7 +243,7 @@ func TestCatalogImportRefused(t *testing.T) {
 			if tc.sig != nil {
 				sig = tc.sig(tc.content)
 			}
-			r := runMain(t, newFake(), "catalog", "import", writeSigned(t, tc.content, sig), "--signers", k.signers, "--dir", dir)
+			r := runMain(t, newFake(), "catalog", "import", writeSigned(t, tc.content, sig), "--signers", k.signers, "--publisher-signers", noPublisherSigners, "--dir", dir)
 			if r.code != 2 || !strings.Contains(r.stderr, tc.want) || !strings.Contains(r.stderr, "nothing was changed") {
 				t.Fatalf("exit %d, stderr %s, want %q", r.code, r.stderr, tc.want)
 			}
@@ -402,7 +404,7 @@ func TestCatalogCommandUsage(t *testing.T) {
 		{args: []string{"catalog", "import", "/nonexistent/catalog.json", "--dir", dir, "--signers", k.signers}, code: 2, want: "no such file"},
 		{args: []string{"catalog", "import", writeSigned(t, catalogJSON(t, issued1), nil), "--dir", dir, "--signers", "/nonexistent/allowed_signers"}, code: 2, want: ".sig is missing"},
 		{args: []string{"catalog", "import", writeSigned(t, catalogJSON(t, issued1), k.sign(t, catalogJSON(t, issued1))), "--dir", dir, "--signers", "/nonexistent/allowed_signers"}, code: 2, want: "allowed_signers: no allowed_signers"},
-		{args: []string{"catalog", "show", "--dir", dir, "--signers", k.signers}, code: 0, want: "No signed module catalog imported"},
+		{args: []string{"catalog", "show", "--dir", dir, "--signers", k.signers}, code: 0, want: "No signed module catalog of vereinos imported"},
 		{args: []string{"catalog", "--help"}, code: 0, want: "vos-supervisor catalog import"},
 		{args: []string{"catalog", "import", "--help"}, code: 0, want: "vos-supervisor catalog import"},
 	}
@@ -438,12 +440,19 @@ func TestCatalogShowRefusesChangedCatalog(t *testing.T) {
 type mergeEnv struct {
 	k        catalogKey
 	pkg, dir string
-	logs     bytes.Buffer
+	// publisherSigners is the allowed_signers of other publishers;
+	// noPublisherSigners unless a test sets it.
+	publisherSigners string
+	logs             bytes.Buffer
 }
+
+// noPublisherSigners is a trust anchor of other publishers that does not
+// exist, so tests never read /etc/vereinos/allowed_signers.
+const noPublisherSigners = "/nonexistent/vereinos/allowed_signers"
 
 func newMergeEnv(t *testing.T, pinned bool, signed ...signedCatalogModule) *mergeEnv {
 	t.Helper()
-	e := &mergeEnv{k: newCatalogKey(t), dir: privateDir(t)}
+	e := &mergeEnv{k: newCatalogKey(t), dir: privateDir(t), publisherSigners: noPublisherSigners}
 	digest := testDigest
 	if !pinned {
 		digest = ""
@@ -457,7 +466,9 @@ func newMergeEnv(t *testing.T, pinned bool, signed ...signedCatalogModule) *merg
 	return e
 }
 
-func (e *mergeEnv) source() catalogSource { return newCatalogSource(e.pkg, e.dir, e.k.signers) }
+func (e *mergeEnv) source() catalogSource {
+	return newCatalogSource(e.pkg, e.dir, e.k.signers, e.publisherSigners)
+}
 
 func (e *mergeEnv) read() []catalogEntry {
 	return readCatalog(e.source(), slog.New(slog.NewTextHandler(&e.logs, nil)))
@@ -682,7 +693,7 @@ func TestTransportSignedConsent(t *testing.T) {
 	if r := k.importCatalog(t, e.dir, catalogJSON(t, issued1, signedModule(t, offered, otherDigest))); r.code != 0 {
 		t.Fatalf("import: %s", r.stderr)
 	}
-	entries := readCatalog(newCatalogSource(e.catalog, e.dir, k.signers), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	entries := readCatalog(newCatalogSource(e.catalog, e.dir, k.signers, noPublisherSigners), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	st, err := readState(moduleDir(e.dir, "imkerei"))
 	if err != nil {
 		t.Fatal(err)

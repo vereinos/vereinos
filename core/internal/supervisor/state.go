@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -28,7 +29,14 @@ type State struct {
 	Database string `json:"database,omitempty"`
 	// Ingress is true if the module has the relay service vos_relay.
 	Ingress bool `json:"ingress,omitempty"`
+	// Publisher is the publisher of the catalog the module was installed
+	// from, only for one other than vereinos; "" counts as vereinos. Only
+	// its catalog may update the module.
+	Publisher string `json:"publisher,omitempty"`
 }
+
+// publisherName is the publisher the module is bound to.
+func (s *State) publisherName() string { return cmp.Or(s.Publisher, catalogPublisher) }
 
 const (
 	stateFile    = "state.json"
@@ -169,15 +177,83 @@ func existingSecretsDir(dir, id string) (bool, error) {
 	return existingPrivateDir(moduleSecretsDir(dir, id))
 }
 
-// removeSecretsDir deletes secrets/<id> with the credentials and the
-// client secret in it; a directory that is already gone is no error.
+// removeSecretsDir deletes secrets/<id> with the credentials, the client
+// secret and the publisher mark in it; a directory that is already gone
+// is no error.
 func removeSecretsDir(dir, id string) error {
 	path := moduleSecretsDir(dir, id)
 	exists, err := existingPrivateDir(path)
 	if err != nil || !exists {
 		return err
 	}
-	return removeOwnDir(path, append(slices.Clone(secretFiles), oidcSecretName))
+	return removeOwnDir(path, append(slices.Clone(secretFiles), oidcSecretName, publisherMarkName))
+}
+
+// publisherMarkName is the file in secrets/<id> that remove without
+// --purge writes: state.json goes, so the kept data stays bound to its
+// publisher only through this file.
+const publisherMarkName = "publisher"
+
+// writePublisherMark records publisher p next to the kept data of module id.
+func writePublisherMark(dir, id, p string) error {
+	for _, d := range []string{secretsDir(dir), moduleSecretsDir(dir, id)} {
+		if err := ensurePrivateDir(d); err != nil {
+			return err
+		}
+	}
+	return writeFileAtomic(filepath.Join(moduleSecretsDir(dir, id), publisherMarkName), []byte(p+"\n"))
+}
+
+// readPublisherMark returns the publisher the kept data of module id
+// belongs to, "" if there is no mark. A mark that is no regular file or
+// names no valid publisher is an error (exit 2): the data would otherwise
+// lose its binding.
+func readPublisherMark(dir, id string) (string, error) {
+	exists, err := existingSecretsDir(dir, id)
+	if err != nil || !exists {
+		return "", err
+	}
+	path := filepath.Join(moduleSecretsDir(dir, id), publisherMarkName)
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > 64 {
+		return "", usagef("%s must be a small regular file; check it or delete the module's data with vos-supervisor remove %s --purge", path, id)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	p := strings.TrimSuffix(string(data), "\n")
+	if p != catalogPublisher && !validPublisher(p) {
+		return "", usagef("%s names no valid publisher; check it or delete the module's data with vos-supervisor remove %s --purge", path, id)
+	}
+	return p, nil
+}
+
+// removeSecretFile deletes secrets/<id>/<name> and then secrets/<id> if
+// nothing else is left in it.
+func removeSecretFile(dir, id, name string) error {
+	exists, err := existingSecretsDir(dir, id)
+	if err != nil || !exists {
+		return err
+	}
+	sdir := moduleSecretsDir(dir, id)
+	if err := removeFile(filepath.Join(sdir, name)); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(sdir)
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		return os.Remove(sdir)
+	}
+	return nil
 }
 
 // hasDBCredentials reports whether secrets/<id> holds credentials of a
