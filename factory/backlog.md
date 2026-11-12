@@ -54,6 +54,7 @@ Entscheidung 2026-11-10 (Maintainer, MCP 29b): Neue lesende Modul-Werkzeuge steh
 Entscheidung 2026-11-11 (Maintainer, Transport #19 b–d): Eine zweite Installation (Test → Produktion) wird unterstützt, ist aber optional. Freigeben und Anwenden darf, wer `core.transport.apply` hat, mit frischer Bestätigung. Transportiert werden in dieser Reihenfolge: Modulversionen (19b), Kern-Update mit Rollback (19c), Rollen und Konfiguration nur über eine Positivliste (19d). Kern-Updates per apt bleiben bis #20b Handarbeit des Admins.
 Entscheidung 2026-11-11 (Maintainer, signierte Module #20b): Modul-Images werden über einen eigenen signierten Katalog (Liste aus Modul-ID, Version, Image-Digest) abgesichert, signiert mit `ssh-keygen -Y sign`, geprüft im Kern/Supervisor mit `golang.org/x/crypto/ssh` (Abhängigkeit erlaubt); kein cosign/Sigstore. Module Dritter: je Anbieter eine Zeile in `allowed_signers` mit Namensraum des Anbieters.
 Entscheidung 2026-11-11 (Maintainer, Katalog-Schlüssel): Der Release-Schlüssel (SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE) signiert auch den Modulkatalog; die Zeile in `packaging/allowed_signers` hat `namespaces="vereinos-release,vereinos-catalog"`. Der signierte Katalog enthält je Modul auch das vollständige Manifest.
+Entscheidung 2026-11-12 (Maintainer, Issues): #26 geschlossen (Restpunkte im Backlog). #27 und #12 werden mit den Merges von import-ods-mitgliedsnummer-48b0 bzw. i18n-hilfe-cli-oidc-21e5 geschlossen (Closes #27 / Closes #12); Restpunkte bleiben im Backlog.
 Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Nachträglich prüfen“ wird gebündelt nach Thema mit Empfehlung abgearbeitet; (2) kleine Befunde „niedrig“ (Texte, toter Code, Kommentare, Benennung, Doku) behebt der builder in derselben Runde statt Folge-Einträge anzulegen; (3) nach je 3–4 Feature-Jobs ein Sammeljob für die offenen Folgen eines Moduls. Die Kategorien für die Nachprüfung bleiben vorerst unverändert (Punkt 4 zurückgestellt). Regeln in .claude/skills/factory/SKILL.md und .claude/agents/builder.md.
 
 ## Nachträglich prüfen
@@ -245,7 +246,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] i18n: Später aus i18n-ropa-41fb – sobald Verzeichnis/Bericht in weiteren Sprachen erscheinen: Test über alle Sprachen, der Markdown-Steuerzeichen in `ropa.*` ablehnt, oder Beschriftungen escapen
 - [x] i18n Teil c-ii-c (#12): Texte in records.go, oidc/errorpage.go, ingress/page.go; Teil c-ii-d: Mails und Auskunftsbericht in der Kontosprache (accounts.language) (aus i18n-go-texte-30d6) (job i18n-fehlerseiten-7262)
 - [ ] i18n: Später aus i18n-fehlerseiten-7262 – c-ii-c2: Fehlerseiten nach Accept-Language, sobald Sprachen übersetzt sind; c-ii-d: Test-Mail und Auskunftsbericht in accounts.language; records.Text (Rechtstexte) nur mit eigener Weblate-Komponente und Prüfpflicht
-- [ ] i18n Teil c-iii (#12): docs/hilfe übersetzbar; CLI-Befehl für die Sprache; OIDC-Angabe `locale` für Module ohne Leiste; Browserprüfung mit Kontosprache im Testkern (aus i18n-kern-5048)
+- [~] i18n Teil c-iii (#12): docs/hilfe übersetzbar; CLI-Befehl für die Sprache; OIDC-Angabe `locale` für Module ohne Leiste; Browserprüfung mit Kontosprache im Testkern (aus i18n-kern-5048) (job i18n-hilfe-cli-oidc-21e5)
 
 ## Kern 2 – Module und Betrieb
 
@@ -326,7 +327,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Transport: Später aus transport-oberflaeche-3444 – Seite „Verwaltung → System“ (Transport dort einordnen), Schreibtisch-Karte für einen pausierten Transport, Hostname/Installation sichtbar anzeigen (Test oder Produktion), browsercheck mit echtem Supervisor
 - [x] Test: admin-terminal.test.tsx „runs intro → … → ended“ unter Last einmal rot (transport-oberflaeche-3444) – weitere Wartezeiten auf Fake-Timer umstellen (job sammeljob-4-6600)
 - [ ] Betrieb #19c: Kern-Update mit Rollback (Kern-Backup vor Transport, Paket-Rückstufung) – nach #20b (Entscheidung 2026-11-11)
-- [ ] Betrieb #19d: Transport von Rollen-Definitionen und Konfiguration über Positivliste (Entscheidung 2026-11-11)
+- [~] Betrieb #19d: Transport von Rollen-Definitionen und Konfiguration über Positivliste (Entscheidung 2026-11-11) (job transport-rollen-konfig-45b5)
 - [ ] Transport: Später aus transport-anwenden-779b – module_install im Plan mit Zustimmungsdialog; laufenden Transport-Auftrag abbrechen; Image-Digest im Stand/Plan mitbinden; Dialog bei 32 Schritten: nur Schrittliste scrollen, Knöpfe sichtbar (gemeinsame Dialog-Komponente)
 - [x] Doku: docs/architektur.md:139 erwähnt apt install vereinos aus einem Projekt-Repository, das es noch nicht gibt (Update über geprüftes .deb, docs/installation.md#update) (job sammeljob-3-355e)
 - [x] Betrieb: Updates von Kern und Modulen mit signierten Images (#20) (job signierte-updates-aa56)
@@ -403,7 +404,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
 - [x] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4) (job import-xlsx-cli-8880)
 - [x] Import-Assistent Teil c (#27): vorhandene Mitglieder aktualisieren statt überspringen; Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten (job import-aktualisieren-e179)
-- [ ] Import-Assistent Teil c-ii (#27): Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten; Abgleich über eine Vereins-Mitgliedsnummer (neues Feld, Migration)
+- [~] Import-Assistent Teil c-ii (#27): Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten; Abgleich über eine Vereins-Mitgliedsnummer (neues Feld, Migration) (job import-ods-mitgliedsnummer-48b0)
 - [x] DSGVO: **Entscheidung Maintainer** – Sperre gegen Wiederanlage auf Antrag gelöschter Personen beim Import (z. B. Hash aus Name+Eintritt mit Frist; ist selbst eine Verarbeitung personenbezogener Daten, Art. 17 Abs. 3/Art. 6 abwägen) (aus import-assistent-66f4) – erledigt durch Entscheidung 2026-11-09: keine Sperre, Entscheidung beim Import
 - [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
 - [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
