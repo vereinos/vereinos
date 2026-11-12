@@ -2200,7 +2200,8 @@
     "sheet": {
       "label": "Sheet",
       "unnamed": "Sheet {{number}}",
-      "hint": "The file has several sheets. If you choose another, VereinOS suggests the mapping for its columns anew."
+      "hint": "The file has several sheets. If you choose another, VereinOS suggests the mapping for its columns anew.",
+      "readFailed": "If the file has several sheets, the error may concern only the sheet read. Then move the sheet you want to the front in your spreadsheet program or import it with “vos import members --file … --sheet N”."
     },
     "mapping": {
       "title": "Map the columns",

@@ -404,24 +404,29 @@ func FuzzReadXLSX(f *testing.F) {
 	full := sheetBook(`<row r="1"><c t="s"><v>0</v></c><c r="C1" s="1"><v>45658</v></c></row><row r="2"><c t="inlineStr"><is><t>a</t></is></c></row>`)
 	full.styles = testStyles
 	full.shared = `<sst ` + nsMain + `><si><r><t>Vor</t></r><r><t>name</t></r></si></sst>`
-	f.Add(full.bytes(f))
-	f.Add(sheetBook(`<row><c><v>1</v></c></row>`).bytes(f))
+	f.Add(full.bytes(f), uint8(0))
+	f.Add(sheetBook(`<row><c><v>1</v></c></row>`).bytes(f), uint8(1))
+	f.Add(threeSheets().bytes(f), uint8(2))
 	if data, err := os.ReadFile("testdata/mitglieder-libreoffice.xlsx"); err == nil {
-		f.Add(data)
+		f.Add(data, uint8(0))
 	}
-	f.Fuzz(func(t *testing.T, data []byte) {
-		tab, n, err := readXLSX(data, 0)
+	f.Fuzz(func(t *testing.T, data []byte, sheet uint8) {
+		// Up to MaxSheets+1, so unknown indices are fuzzed as well.
+		index := int(sheet) % (MaxSheets + 2)
+		tab, n, err := readXLSX(data, index)
 		if n > MaxXLSXTotal+1 {
 			t.Fatalf("read %d bytes", n)
 		}
 		if err != nil {
-			var ferr *FileError
-			if !errors.As(err, &ferr) {
+			if !errors.As(err, new(*FileError)) && !errors.As(err, new(*SheetError)) {
 				t.Fatalf("error without code: %v", err)
 			}
 			return
 		}
-		if len(tab.Header) > MaxColumns || len(tab.Rows) > MaxRows {
+		if tab.Sheet != index || index >= len(tab.Sheets) {
+			t.Fatalf("read sheet %d of %d, want %d", tab.Sheet, len(tab.Sheets), index)
+		}
+		if len(tab.Header) > MaxColumns || len(tab.Rows) > MaxRows || len(tab.Sheets) > MaxSheets {
 			t.Fatalf("table over the limits: %d columns, %d rows", len(tab.Header), len(tab.Rows))
 		}
 		size := 0

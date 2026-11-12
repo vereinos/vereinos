@@ -2200,7 +2200,8 @@
     "sheet": {
       "label": "Tabellenblatt",
       "unnamed": "Blatt {{number}}",
-      "hint": "Die Datei hat mehrere Tabellenblätter. Wählst du ein anderes, schlägt VereinOS die Zuordnung für dessen Spalten neu vor."
+      "hint": "Die Datei hat mehrere Tabellenblätter. Wählst du ein anderes, schlägt VereinOS die Zuordnung für dessen Spalten neu vor.",
+      "readFailed": "Hat die Datei mehrere Tabellenblätter, liegt der Fehler vielleicht nur im gelesenen Blatt. Dann schiebe das gewünschte Blatt im Tabellenprogramm nach vorn oder importiere es mit „vos import members --file … --sheet N“."
     },
     "mapping": {
       "title": "Spalten zuordnen",

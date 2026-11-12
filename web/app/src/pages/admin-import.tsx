@@ -98,6 +98,19 @@ const FILE_CODES = [
   'last_admin',
 ];
 
+/** Codes of a refused workbook that may concern only the sheet read. */
+const SHEET_CODES = [
+  'too_many_rows',
+  'too_many_columns',
+  'invalid_xlsx',
+  'xlsx_too_large',
+  'invalid_ods',
+  'ods_too_large',
+  'empty_file',
+  'header_too_long',
+  'duplicate_header',
+];
+
 type View = 'loading' | 'ready' | 'forbidden' | 'error';
 
 /** The country of the provider in the language of the page; 'local' is the club's own network. */
@@ -314,6 +327,10 @@ export function AdminImportPage() {
         setChoice((c) => ({ ...c, step: 1, sheet: p.sheet, mapping: p.mapping }));
       } catch (err) {
         failed(err);
+        // Without a preview there is no sheet choice; name the ways around a broken sheet.
+        if (isWorkbook(file) && err instanceof ApiError && SHEET_CODES.includes(err.code)) {
+          setMessage((m) => `${m} ${t('clubImport.sheet.readFailed')}`);
+        }
       }
     });
 

@@ -368,6 +368,42 @@ describe('import wizard', () => {
     }
   });
 
+  it('names the ways around a sheet the core refuses', async () => {
+    const api = importApi();
+    stub(api);
+    const app = await renderApp({ path: IMPORT_PATH });
+    await flush();
+    const hint =
+      'Hat die Datei mehrere Tabellenblätter, liegt der Fehler vielleicht nur im gelesenen Blatt. Dann schiebe das gewünschte Blatt im Tabellenprogramm nach vorn oder importiere es mit „vos import members --file … --sheet N“.';
+    await chooseFile(app.container, new File(['PK\x03\x04'], 'mitglieder.ods', { type: 'application/vnd.oasis.opendocument.spreadsheet' }));
+    for (const [code, text] of [
+      ['invalid_ods', 'Die Datei lässt sich nicht als ODS lesen.'],
+      ['too_many_rows', 'Die Datei hat mehr als 5000 Zeilen.'],
+      ['empty_file', ''],
+    ]) {
+      api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: code }, 422);
+      stub(api);
+      await click(button(app.container, 'Weiter'));
+      await flush();
+      expect(heading(app.container)).toBe('Datei wählen');
+      expect(message(app.container)).toContain(text);
+      expect(message(app.container)?.endsWith(` ${hint}`)).toBe(true);
+    }
+    // Not about the sheet read: no hint.
+    api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: 'too_large' }, 413);
+    stub(api);
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(message(app.container)).not.toContain(hint);
+    // A CSV file has no sheets.
+    await chooseFile(app.container, csv());
+    api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: 'too_many_rows' }, 422);
+    stub(api);
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(message(app.container)).not.toContain(hint);
+  });
+
   it('"Later" stores separator and mapping without the file; "Continue" asks for the file again and keeps the mapping', async () => {
     const api = importApi();
     const app = await toMapping(api);

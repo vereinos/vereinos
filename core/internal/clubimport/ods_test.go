@@ -364,13 +364,16 @@ func TestReadFileSheet(t *testing.T) {
 
 func FuzzReadODS(f *testing.F) {
 	f.Add(odsOf(odsTable("M", odsRow(odsStr("Vorname"), `<table:table-cell office:value-type="date" office:date-value="2025-01-01"/>`),
-		`<table:table-row table:number-rows-repeated="2">`+odsStr("a<text:s/>b")+`<table:table-cell table:number-columns-repeated="3"/></table:table-row>`)).bytes(f))
-	f.Add(threeTables().bytes(f))
+		`<table:table-row table:number-rows-repeated="2">`+odsStr("a<text:s/>b")+`<table:table-cell table:number-columns-repeated="3"/></table:table-row>`)).bytes(f), uint8(0))
+	f.Add(threeTables().bytes(f), uint8(1))
+	f.Add(threeTables().bytes(f), uint8(3))
 	if data, err := os.ReadFile("testdata/mitglieder-libreoffice.ods"); err == nil {
-		f.Add(data)
+		f.Add(data, uint8(0))
 	}
-	f.Fuzz(func(t *testing.T, data []byte) {
-		tab, n, err := readODS(data, 0)
+	f.Fuzz(func(t *testing.T, data []byte, sheet uint8) {
+		// Up to MaxSheets+1, so unknown indices are fuzzed as well.
+		index := int(sheet) % (MaxSheets + 2)
+		tab, n, err := readODS(data, index)
 		if n > MaxXLSXTotal+1 {
 			t.Fatalf("read %d bytes", n)
 		}
@@ -379,6 +382,9 @@ func FuzzReadODS(f *testing.F) {
 				t.Fatalf("error without code: %v", err)
 			}
 			return
+		}
+		if tab.Sheet != index || index >= len(tab.Sheets) {
+			t.Fatalf("read sheet %d of %d, want %d", tab.Sheet, len(tab.Sheets), index)
 		}
 		if len(tab.Header) > MaxColumns || len(tab.Rows) > MaxRows || len(tab.Sheets) > MaxSheets {
 			t.Fatalf("table over the limits: %d columns, %d rows, %d sheets", len(tab.Header), len(tab.Rows), len(tab.Sheets))
