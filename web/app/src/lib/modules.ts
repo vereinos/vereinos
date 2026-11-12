@@ -213,7 +213,8 @@ export type ModuleDatabase = '' | 'sqlite' | 'postgres';
 /** The publisher of the modules of VereinOS itself. */
 export const PUBLISHER_VEREINOS = 'vereinos';
 
-// The name of another publisher, as core and supervisor check it.
+// The name of another publisher, as core and supervisor check it; keep it
+// the same as there (TestPublisherPatternCopies in the supervisor).
 const PUBLISHER_RE = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 
 /** Whether p is vereinos or the name of another publisher (nothing that starts like vereinos). */

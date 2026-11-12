@@ -55,6 +55,8 @@ var (
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// publisherRe is the shape of the name of a publisher other than
 	// PublisherVereinOS, as the supervisor checks it (validPublisher).
+	// Keep it the same as there and in web/app/src/lib/modules.ts
+	// (TestPublisherPatternCopies in the supervisor).
 	publisherRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
 	// manifestHashRe is the shape of ManifestSHA256.
 	manifestHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)

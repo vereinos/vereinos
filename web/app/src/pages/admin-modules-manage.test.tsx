@@ -478,6 +478,17 @@ describe('publisher of a module', () => {
     expect(main().querySelector('[data-third-party-warning]')).toBeNull();
   });
 
+  it('says so when the catalog has no entry for an installed module', async () => {
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse({ modules: [CATALOG_BODY.modules[0]] })],
+    });
+    await open();
+    expect(norm(card('imkerei')?.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: steht nicht im Modulkatalog');
+    expect(card('imkerei')?.querySelector('[data-third-party]')).toBeNull();
+  });
+
   it('explains publisher_differs in both languages, with the help', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const failed = job({ state: 'failed', code: 'publisher_differs', finished_at: '2026-10-26T09:01:00Z' });

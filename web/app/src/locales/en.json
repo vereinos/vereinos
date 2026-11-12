@@ -1621,7 +1621,8 @@
       "warning": "This module does not come from VereinOS but from {{name}}. VereinOS has not checked it. It runs sealed off like every module, but with the rights below it can do anything {{name}} has programmed. Install it only if your club trusts {{name}}.",
       "warningUpdate": "This module does not come from VereinOS but from {{name}}. VereinOS has not checked this version either.",
       "help": "What does “not from VereinOS” mean?",
-      "switchHelp": "Changing the publisher"
+      "switchHelp": "Changing the publisher",
+      "unknown": "Publisher: not in the module catalog"
     },
     "menu": "More actions for {{name}}",
     "remove": {

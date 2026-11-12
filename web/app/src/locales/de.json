@@ -1621,7 +1621,8 @@
       "warning": "Dieses Modul stammt nicht von VereinOS, sondern von {{name}}. VereinOS hat es nicht geprüft. Es läuft abgeschottet wie jedes Modul, kann mit den Rechten unten aber alles tun, was {{name}} programmiert hat. Installiere es nur, wenn euer Verein {{name}} vertraut.",
       "warningUpdate": "Dieses Modul stammt nicht von VereinOS, sondern von {{name}}. VereinOS hat auch diese Version nicht geprüft.",
       "help": "Was heißt „nicht von VereinOS“?",
-      "switchHelp": "Herausgeber wechseln"
+      "switchHelp": "Herausgeber wechseln",
+      "unknown": "Herausgeber: steht nicht im Modulkatalog"
     },
     "menu": "Weitere Aktionen für {{name}}",
     "remove": {

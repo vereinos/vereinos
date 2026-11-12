@@ -134,6 +134,25 @@ func TestValidPublisher(t *testing.T) {
 	}
 }
 
+// The core (core/internal/modules) and the surface (web/app) keep copies
+// of publisherPattern, as they cannot import this package; all three must
+// stay the same.
+func TestPublisherPatternCopies(t *testing.T) {
+	want := strings.Trim(publisherPattern.String(), "^$")
+	for file, quoted := range map[string]string{
+		"../modules/jobs.go":                  "regexp.MustCompile(`^" + want + "$`)",
+		"../../../web/app/src/lib/modules.ts": "/^" + want + "$/",
+	} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), quoted) {
+			t.Errorf("%s has no %s; keep the publisher pattern the same as in sshsig.go", file, quoted)
+		}
+	}
+}
+
 // Acceptance 2: which trust anchor, principal and namespace a catalog
 // needs.
 func TestVerifyPublisherCatalog(t *testing.T) {
@@ -740,5 +759,67 @@ func TestKeptDataStaysWithPublisher(t *testing.T) {
 	}
 	if r := install("--publisher", "beta"); r.code != 0 || e.state(t).Publisher != "beta" {
 		t.Fatalf("install from beta after --purge: %d %s", r.code, r.stderr)
+	}
+}
+
+// Data kept before remove marked it (before 20b-iii-a) came from vereinos:
+// a third party gets publisher_differs. A failed attempt of a third party
+// binds what it created to that publisher.
+func TestUnmarkedKeptData(t *testing.T) {
+	const refused = "the kept data of module foo belongs to publisher vereinos; installing it from acme would hand that data over"
+	mark := func(e *publisherEnv) string { return filepath.Join(moduleSecretsDir(e.dir, "foo"), publisherMarkName) }
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, e *publisherEnv)
+	}{
+		{"data volume", func(_ *testing.T, e *publisherEnv) { e.d.volumes[Volume("foo")] = true }},
+		{"database volume", func(_ *testing.T, e *publisherEnv) { e.d.volumes[DBVolume("foo")] = true }},
+		{"credentials", func(t *testing.T, e *publisherEnv) {
+			for _, d := range []string{secretsDir(e.dir), moduleSecretsDir(e.dir, "foo")} {
+				if err := ensurePrivateDir(d); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(moduleSecretsDir(e.dir, "foo"), passwordName), []byte("x\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPublisherEnv(t)
+			e.offer(t, issued1, "2026.10.0", testDigest)
+			e.d.mu.Lock()
+			if e.d.volumes == nil {
+				e.d.volumes = map[string]bool{}
+			}
+			e.d.mu.Unlock()
+			tc.setup(t, e)
+			r := e.run(t, "install", "--catalog-id", "foo", "--publisher", "acme")
+			if r.code != 2 || !strings.Contains(r.stderr, refused) || len(e.d.pulls) != 0 {
+				t.Fatalf("install: %d %s %q", r.code, r.stderr, e.d.pulls)
+			}
+			if _, err := os.Lstat(mark(e)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("mark: %v", err)
+			}
+		})
+	}
+
+	// Without kept data a failed attempt leaves the mark of acme; the next
+	// attempt of acme succeeds and removes it.
+	e := newPublisherEnv(t)
+	e.offer(t, issued1, "2026.10.0", testDigest)
+	e.d.upErr = errors.New("compose up failed")
+	if r := e.run(t, "install", "--catalog-id", "foo", "--publisher", "acme"); r.code == 0 {
+		t.Fatalf("install with failing compose up: %d %s", r.code, r.stderr)
+	}
+	if data, err := os.ReadFile(mark(e)); err != nil || string(data) != "acme\n" {
+		t.Fatalf("mark after failed install: %q %v", data, err)
+	}
+	e.d.upErr = nil
+	if r := e.run(t, "install", "--catalog-id", "foo", "--publisher", "acme"); r.code != 0 || e.state(t).Publisher != "acme" {
+		t.Fatalf("install: %d %s", r.code, r.stderr)
+	}
+	if _, err := os.Lstat(mark(e)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("mark after install: %v", err)
 	}
 }

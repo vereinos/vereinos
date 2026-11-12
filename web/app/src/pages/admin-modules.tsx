@@ -500,7 +500,8 @@ export function AdminModulesPage() {
                     <ModuleCard
                       module={m}
                       supervisor={load.data.supervisor}
-                      publisher={entry?.publisher}
+                      // null: the catalog is known but has no entry for the module.
+                      publisher={entry ? entry.publisher : catalog && m.managed ? null : undefined}
                       noSurface={ingress === false}
                       onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
                       // Put aside with "Not now": the update waits in the menu.
@@ -675,8 +676,8 @@ function ModuleCard({
 }: {
   module: ModuleInfo;
   supervisor: ModuleOverview['supervisor'];
-  /** Who publishes the module, from its catalog entry; undefined without one. */
-  publisher?: string;
+  /** Who publishes the module, from its catalog entry; null when the catalog has none, undefined without the catalog. */
+  publisher?: string | null;
   /** The catalog says the module has no surface of its own: "Set up" would do nothing. */
   noSurface: boolean;
   /** Set when the account may remove the module now. */
@@ -723,6 +724,11 @@ function ModuleCard({
       </div>
       {details.length > 0 && <p className="text-body-medium text-on-surface-variant">{details.join(' · ')}</p>}
       {publisher && <PublisherInfo publisher={publisher} />}
+      {publisher === null && (
+        <p className="text-body-medium text-on-surface-variant" data-publisher="">
+          {t('modules.publisher.unknown')}
+        </p>
+      )}
       {m.disturbed && <p className="text-body-medium">{t('modules.disturbed')}</p>}
 
       {m.resources && <Usage resources={m.resources} />}
