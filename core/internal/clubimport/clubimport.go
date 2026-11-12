@@ -1,4 +1,4 @@
-// Package clubimport imports a member list from a CSV or XLSX file into the
+// Package clubimport imports a member list from a CSV, XLSX or ODS file into the
 // member register (docs/import.md) and keeps the state of the import
 // wizard per account, so "Later" can offer to continue on the desk.
 //
@@ -295,7 +295,13 @@ type Change struct {
 
 // Preview is what an import of a file with a mapping would do.
 type Preview struct {
-	// Sep is the separator of a CSV file, "" for XLSX.
+	// Format is csv, xlsx or ods.
+	Format string `json:"format"`
+	// Sheets are the names of the sheets of an XLSX or ODS file, empty for
+	// CSV; Sheet is the index of the one read.
+	Sheets []string `json:"sheets"`
+	Sheet  int      `json:"sheet"`
+	// Sep is the separator of a CSV file, "" for XLSX and ODS.
 	Sep     string   `json:"sep"`
 	Header  []string `json:"header"`
 	Mapping Mapping  `json:"mapping"`
@@ -364,7 +370,11 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 	if t.Sep != 0 {
 		sep = string(t.Sep)
 	}
-	p := &Preview{Sep: sep, Header: t.Header, Mapping: m, Missing: m.Missing(), Rows: len(t.Rows),
+	sheets := t.Sheets
+	if sheets == nil {
+		sheets = []string{}
+	}
+	p := &Preview{Format: t.Format, Sheets: sheets, Sheet: t.Sheet, Sep: sep, Header: t.Header, Mapping: m, Missing: m.Missing(), Rows: len(t.Rows),
 		Errors: []RowError{}, Changes: []Change{}, Sample: [][]string{}}
 	if p.Missing == nil {
 		p.Missing = []string{}
@@ -379,13 +389,16 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 	mapped := m.mapped()
 	digest := sha256.New()
 	// Mapping and values are length-prefixed by JSON, so no two inputs
-	// write the same bytes.
+	// write the same bytes. Format and sheet bind an import to the sheet
+	// of the preview.
 	enc := json.NewEncoder(digest)
 	_ = enc.Encode(struct {
 		V       int
+		Format  string
+		Sheet   int
 		Fields  []string
 		Headers []string
-	}{2, mapped, mappedHeaders(m)})
+	}{3, t.Format, t.Sheet, mapped, mappedHeaders(m)})
 
 	if len(p.Missing) > 0 {
 		p.Digest = hex.EncodeToString(digest.Sum(nil))
@@ -749,6 +762,8 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, m Mappin
 				"count_skipped": strconv.Itoa(r.Skipped + p.Unchanged),
 				"columns":       columns,
 				"rows":          strconv.Itoa(rows),
+				"format":        t.Format,
+				"sheet":         strconv.Itoa(t.Sheet),
 			},
 		}
 	})

@@ -1,10 +1,10 @@
 // The import of the member list (/api/v1/club-import, docs/import.md): a
-// wizard takes a CSV or XLSX file, maps its columns to the fields of the register,
+// wizard takes a CSV, XLSX or ODS file (one sheet of it), maps its columns to the fields of the register,
 // shows a preview with every error and every change of a member recognized by
 // its id, and imports after a fresh confirmation.
-// The file stays in the browser; "Later" keeps only step, separator and
-// mapping per account, so the desk can offer to continue (source
-// core.import).
+// The file stays in the browser; "Later" keeps only step, separator, the
+// index of the sheet and mapping per account, so the desk can offer to
+// continue (source core.import).
 import { ADMIN_PATH } from './admin';
 import { apiCall, apiGetOrNull } from './api';
 import { ApiError, parseRetryAfter } from './auth';
@@ -23,24 +23,27 @@ export const REQUIRED: readonly Field[] = ['given_name', 'family_name', 'joined_
 export const SEPARATORS = ['', ';', ',', '\t'] as const;
 export type Separator = (typeof SEPARATORS)[number];
 
-/** Limits of the core (clubimport.MaxFileSize, MaxHeader). */
+/** Limits of the core (clubimport.MaxFileSize, MaxHeader, MaxSheets). */
 export const MAX_FILE_SIZE = 2 * 1024 * 1024;
 export const MAX_HEADER = 100;
+export const MAX_SHEETS = 64;
 
 /** File, mapping, preview. */
 export const STEPS = 3;
 
 export type Mapping = Partial<Record<Field, string>>;
 
-/** What "Later" stores: never the file. */
+/** What "Later" stores: never the file, never the name of a sheet. */
 export interface ImportChoice {
   step: number;
   sep: Separator;
+  /** Index of the sheet of an XLSX or ODS file, from 0. */
+  sheet: number;
   mapping: Mapping;
 }
 
 export function defaultChoice(): ImportChoice {
-  return { step: 0, sep: '', mapping: {} };
+  return { step: 0, sep: '', sheet: 0, mapping: {} };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -51,29 +54,32 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 export function parseChoice(v: unknown): ImportChoice | null {
   if (!isRecord(v)) return null;
   const { step, sep, mapping } = v;
+  // A state saved before there was a sheet reads as the first.
+  const sheet = v.sheet ?? 0;
   if (typeof step !== 'number' || !Number.isInteger(step) || step < 0 || step >= STEPS) return null;
   if (!SEPARATORS.includes(sep as Separator)) return null;
+  if (typeof sheet !== 'number' || !Number.isInteger(sheet) || sheet < 0 || sheet >= MAX_SHEETS) return null;
   if (!isRecord(mapping)) return null;
   const out: Mapping = {};
   for (const [field, header] of Object.entries(mapping)) {
     if (!FIELDS.includes(field as Field) || typeof header !== 'string' || header === '' || header.length > MAX_HEADER) return null;
     out[field as Field] = header;
   }
-  return { step, sep: sep as Separator, mapping: out };
+  return { step, sep: sep as Separator, sheet, mapping: out };
 }
 
-/** What the file input offers: CSV and XLSX by extension and media type. */
+/** What the file input offers: CSV, XLSX and ODS by extension and media type. */
 export const FILE_ACCEPT =
-  '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  '.csv,.xlsx,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet';
 
-/** Whether a file is XLSX; the core reads it without a separator. */
-export function isXLSX(file: File): boolean {
-  return /\.xlsx$/i.test(file.name);
+/** Whether a file is a workbook (XLSX or ODS): the core reads one sheet of it, without a separator. */
+export function isWorkbook(file: File): boolean {
+  return /\.(xlsx|ods)$/i.test(file.name);
 }
 
 /** Why a file cannot be imported, before it is sent; undefined if it can. */
 export function fileProblem(file: File): 'type' | 'empty' | 'size' | undefined {
-  if (!/\.(csv|xlsx)$/i.test(file.name)) return 'type';
+  if (!/\.(csv|xlsx|ods)$/i.test(file.name)) return 'type';
   if (file.size === 0) return 'empty';
   if (file.size > MAX_FILE_SIZE) return 'size';
   return undefined;
@@ -107,6 +113,11 @@ export interface Change {
 }
 
 export interface Preview {
+  format: 'csv' | 'xlsx' | 'ods';
+  /** The names of the sheets of a workbook, "" for a sheet without one; empty for CSV. */
+  sheets: string[];
+  /** The index of the sheet read. */
+  sheet: number;
   sep: string;
   header: string[];
   mapping: Mapping;
@@ -147,6 +158,9 @@ export function parsePreview(v: unknown): Preview {
     }
   }
   return {
+    format: v.format === 'xlsx' || v.format === 'ods' ? v.format : 'csv',
+    sheets: strings(v.sheets),
+    sheet: count(v.sheet),
     sep: typeof v.sep === 'string' ? v.sep : '',
     header: strings(v.header),
     mapping,
@@ -222,18 +236,30 @@ async function send(path: string, form: FormData, signal?: AbortSignal, timeoutM
   }
 }
 
-function uploadForm(file: File, sep: Separator, mapping: Mapping | null, digest?: string): FormData {
+/** The fields that say how to read the file: the separator of a CSV file, the sheet of a workbook. */
+function readFields(form: FormData, file: File, sep: Separator, sheet: number) {
+  if (isWorkbook(file)) form.append('sheet', String(sheet));
+  else if (sep !== '') form.append('sep', sep);
+}
+
+function uploadForm(file: File, sep: Separator, sheet: number, mapping: Mapping | null, digest?: string): FormData {
   const form = new FormData();
-  if (sep !== '' && !isXLSX(file)) form.append('sep', sep);
+  readFields(form, file, sep, sheet);
   if (mapping) form.append('mapping', JSON.stringify(mapping));
   if (digest) form.append('digest', digest);
   form.append('file', file, file.name);
   return form;
 }
 
-/** Checks the file; without mapping the core suggests one. */
-export async function previewImport(file: File, sep: Separator, mapping: Mapping | null, signal?: AbortSignal): Promise<Preview> {
-  return parsePreview(await send('/members/preview', uploadForm(file, sep, mapping), signal));
+/** Checks sheet (of a workbook) of the file; without mapping the core suggests one. */
+export async function previewImport(
+  file: File,
+  sep: Separator,
+  sheet: number,
+  mapping: Mapping | null,
+  signal?: AbortSignal,
+): Promise<Preview> {
+  return parsePreview(await send('/members/preview', uploadForm(file, sep, sheet, mapping), signal));
 }
 
 export interface ImportResult {
@@ -249,8 +275,8 @@ export function canImport(p: Preview): boolean {
 }
 
 /** Imports what the preview with digest showed; 403 reauth_required without a fresh confirmation. */
-export async function runImport(file: File, sep: Separator, mapping: Mapping, digest: string): Promise<ImportResult> {
-  const data = await send('/members', uploadForm(file, sep, mapping, digest));
+export async function runImport(file: File, sep: Separator, sheet: number, mapping: Mapping, digest: string): Promise<ImportResult> {
+  const data = await send('/members', uploadForm(file, sep, sheet, mapping, digest));
   if (!isRecord(data)) throw new ApiError(200, 'invalid_response');
   return { created: count(data.created), updated: count(data.updated), skipped: count(data.skipped) };
 }
@@ -289,9 +315,15 @@ export async function getSuggestStatus(signal?: AbortSignal): Promise<SuggestSta
  * headerConfirmed every header the core does not know goes out as a
  * placeholder. Only fields with a header of the file come back.
  */
-export async function suggestMapping(file: File, sep: Separator, headerConfirmed: boolean, header: string[]): Promise<Mapping> {
+export async function suggestMapping(
+  file: File,
+  sep: Separator,
+  sheet: number,
+  headerConfirmed: boolean,
+  header: string[],
+): Promise<Mapping> {
   const form = new FormData();
-  if (sep !== '' && !isXLSX(file)) form.append('sep', sep);
+  readFields(form, file, sep, sheet);
   if (headerConfirmed) form.append('header_confirmed', 'true');
   form.append('file', file, file.name);
   const data = await send('/members/suggestion', form, undefined, SUGGEST_TIMEOUT_MS);

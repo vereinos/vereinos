@@ -624,8 +624,8 @@ var Core = &Doc{
 			Storage: "import_wizard",
 			Purpose: Text{De: "Den Import-Assistenten dort fortsetzen, wo das Konto „Später“ gewählt hat.", En: "Continuing the import wizard where the account chose \"Later\"."},
 			DataCategories: Text{
-				De: "Schritt, Trennzeichen und Zuordnung der Zielfelder zu Spaltenüberschriften (keine Datei, keine Namen oder Kennungen von Mitgliedern) und Zeitpunkt der letzten Speicherung.",
-				En: "Step, separator and mapping of target fields to column headers (no file, no names or identifiers of members) and time of the last save.",
+				De: "Schritt, Trennzeichen, Nummer des Tabellenblatts und Zuordnung der Zielfelder zu Spaltenüberschriften (keine Datei, keine Namen von Tabellenblättern, keine Namen oder Kennungen von Mitgliedern) und Zeitpunkt der letzten Speicherung.",
+				En: "Step, separator, number of the sheet and mapping of target fields to column headers (no file, no names of sheets, no names or identifiers of members) and time of the last save.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto und dem Recht „Mitglieder ändern“.", En: "Persons with an account and the right \"change members\"."},
 			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},

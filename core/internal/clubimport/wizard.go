@@ -23,11 +23,14 @@ const (
 )
 
 // WizardState is what "Later" remembers: the step, the separator ("" for
-// automatic) and the mapping of target fields to column headers. Never
-// the file: after "Later" it must be chosen again.
+// automatic), the index of the sheet (0 for a state saved before there
+// was one) and the mapping of target fields to column headers. Never the
+// file and never the name of a sheet: after "Later" the file must be
+// chosen again.
 type WizardState struct {
 	Step    int     `json:"step"`
 	Sep     string  `json:"sep"`
+	Sheet   int     `json:"sheet"`
 	Mapping Mapping `json:"mapping"`
 }
 
@@ -41,6 +44,9 @@ func (w WizardState) Validate() error {
 	}
 	if !slices.Contains(Separators, w.Sep) {
 		fields["sep"] = CodeUnknown
+	}
+	if w.Sheet < 0 || w.Sheet >= MaxSheets {
+		fields["sheet"] = CodeUnknown
 	}
 	for f, code := range w.Mapping.check(nil) {
 		fields["mapping."+f] = code

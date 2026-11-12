@@ -2182,13 +2182,13 @@
     "file": {
       "title": "Choose a file",
       "intro": "Take over your member list from Excel, LibreOffice, OpenJVerein or an export of VereinOS. The first row of the file must hold the column headers.",
-      "label": "CSV or Excel file (XLSX)",
-      "hint": "At most 2 MiB, 5000 rows and 50 columns. Of an XLSX file the first sheet is read. The file stays in your browser; the core only checks it and does not store it.",
+      "label": "CSV file, Excel workbook (XLSX) or LibreOffice spreadsheet (ODS)",
+      "hint": "At most 2 MiB, 5000 rows and 50 columns. ODS and XLSX: if the file has several sheets, you choose the sheet in the next step. The file stays in your browser; the core only checks it and does not store it.",
       "chosen": "Chosen: {{name}}",
       "erased": "If you erased someone on request, remove them from the file first. Otherwise the import creates them again, for example from an old list.",
-      "again": "Choose the file once more. Separator and mapping are saved, the file is not.",
-      "required": "Choose a CSV or XLSX file.",
-      "type": "Only CSV and XLSX files (.csv, .xlsx) can be imported. Save other formats such as .xls or .ods as an Excel workbook (.xlsx) first.",
+      "again": "Choose the file once more. Separator, sheet and mapping are saved, the file is not.",
+      "required": "Choose a CSV, XLSX or ODS file.",
+      "type": "Only CSV, XLSX and ODS files (.csv, .xlsx, .ods) can be imported. Save other formats such as .xls as an Excel workbook (.xlsx) or LibreOffice spreadsheet (.ods) first.",
       "empty": "The file is empty.",
       "size": "The file is larger than 2 MiB. Split it into several files."
     },
@@ -2198,6 +2198,12 @@
       "semicolon": "Semicolon (;)",
       "comma": "Comma (,)",
       "tab": "Tab"
+    },
+    "sheet": {
+      "label": "Sheet",
+      "unnamed": "Sheet {{number}}",
+      "hint": "The file has several sheets. If you choose another, VereinOS suggests the mapping for its columns anew.",
+      "readFailed": "If the file has several sheets, the error may concern only the sheet read. Then move the sheet you want to the front in your spreadsheet program or import it with “vos import members --file … --sheet N”."
     },
     "mapping": {
       "title": "Map the columns",
@@ -2303,8 +2309,11 @@
       "too_many_columns": "The file has more than 50 columns. Delete columns you do not need.",
       "invalid_csv": "The file cannot be read as CSV. Check quotes and separators.",
       "invalid_csvLine": "The file cannot be read as CSV from row {{line}} on. Check quotes and separators.",
-      "invalid_xlsx": "The file cannot be read as XLSX. Is it damaged, protected with a password or an old .xls file? Save it again as .xlsx or CSV.",
+      "invalid_xlsx": "The file cannot be read as XLSX. Is it damaged, protected with a password or an old .xls file? Save it again as .xlsx, .ods or CSV.",
       "xlsx_too_large": "The XLSX file holds more data than the import reads. Delete other sheets or save the list as CSV.",
+      "invalid_ods": "The file cannot be read as ODS. Is it damaged or protected with a password? Save it again as .ods, .xlsx or CSV.",
+      "ods_too_large": "The ODS file holds more data than the import reads. Delete other sheets or content you do not need, or save the list as CSV.",
+      "invalid_sheet": "The file has no such sheet. Choose the file once more.",
       "empty_file": "The file is empty.",
       "header_too_long": "A column header is longer than 100 characters.",
       "duplicate_header": "Two columns have the same header. Rename one of them.",

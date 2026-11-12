@@ -81,10 +81,12 @@ const usage = `vos – VereinOS administration
                                     --out never overwrites and makes the file
                                     readable for its owner only
 
-  vos import members --file <file> [--sep ','|';'|tab] [--map field=Column]...
-        [--dry-run]                 import a member list (CSV, or the first
-                                    sheet of an XLSX file) like the
-                                    import in the browser: shows the mapping,
+  vos import members --file <file> [--sep ','|';'|tab] [--sheet N]
+        [--map field=Column]... [--dry-run]
+                                    import a member list (CSV, or sheet N
+                                    of an XLSX or ODS file, the first
+                                    without --sheet) like the import in the
+                                    browser: shows the mapping,
                                     a summary, the changed fields and the
                                     errors by line (never cell contents) on
                                     stderr, then imports if there are none;
