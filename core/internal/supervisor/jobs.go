@@ -208,8 +208,9 @@ func newJobID() (string, error) {
 // ClientSecret come together or not at all, only for install. All is only
 // for backup, instead of Module. Updates is only for transport, without
 // Module. Version and ManifestSHA256 are required for install and update
-// and only there: the catalog entry the administration saw. Consent is
-// only for update: what the administration agreed the update may change.
+// and only there, like Publisher: the catalog entry the administration
+// saw and who publishes it. Consent is only for update: what the
+// administration agreed the update may change.
 type jobRequest struct {
 	Action       string  `json:"action"`
 	Module       string  `json:"module"`
@@ -224,15 +225,19 @@ type jobRequest struct {
 	Updates        *[]TransportUpdate `json:"updates"`
 	Version        *string            `json:"version"`
 	ManifestSHA256 *string            `json:"manifest_sha256"`
+	Publisher      *string            `json:"publisher"`
 	Consent        *[]string          `json:"consent"`
 }
 
-// bound reports whether the request names a version and manifest hash.
-func (in jobRequest) bound() bool { return in.Version != nil || in.ManifestSHA256 != nil }
+// bound reports whether the request names a version, manifest hash or
+// publisher.
+func (in jobRequest) bound() bool {
+	return in.Version != nil || in.ManifestSHA256 != nil || in.Publisher != nil
+}
 
 // matches reports whether catalog entry e is the one the request names.
 func (in jobRequest) matches(e catalogEntry) bool {
-	return e.m.Version == *in.Version && manifestSHA256(e.raw) == *in.ManifestSHA256
+	return e.m.Version == *in.Version && manifestSHA256(e.raw) == *in.ManifestSHA256 && e.publisherName() == *in.Publisher
 }
 
 // signIn returns the sign-in of an install request, nil without one.
@@ -319,6 +324,9 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		}
 		opts := installOptions{manifest: entry.path, noPull: h.noPull, allowRootful: h.allowRootful, dir: h.dir,
 			ingressDir: h.ingressDir, signIn: signIn, fromCatalog: true, imagePin: entry.pin}
+		if p := entry.publisherName(); p != catalogPublisher {
+			opts.publisher = p
+		}
 		if in.RelayPort != nil {
 			opts.relayPort = *in.RelayPort
 		}
@@ -381,32 +389,35 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 // servedEntry is the catalog entry of module id as serve offers it
-// (servedOnSocket).
+// (servedOnSocket). With a state.json that cannot be read, only an entry
+// of vereinos is offered, as readCatalog does.
 func (h *jobsHandler) servedEntry(id string) (catalogEntry, bool) {
 	entry, ok := findCatalog(readCatalog(h.catalog, h.log), id)
-	if !ok || entry.publisherName() == catalogPublisher {
-		return entry, ok
+	if !ok {
+		return catalogEntry{}, false
 	}
 	st, err := readState(moduleDir(h.dir, id))
-	if err != nil || !servedOnSocket(entry, st) {
+	if err != nil {
+		return entry, entry.publisherName() == catalogPublisher
+	}
+	if !servedOnSocket(entry, st) {
 		return catalogEntry{}, false
 	}
 	return entry, true
 }
 
 // boundEntry returns the catalog entry of an install or update request
-// if it is still the version and manifest the request names; otherwise
-// it answers 404 not_in_catalog or 409 catalog_differs. A module of
-// another publisher is never installed over the socket.
+// if it is still the version, manifest and publisher the request names;
+// otherwise it answers 404 not_in_catalog or 409 catalog_differs.
 func (h *jobsHandler) boundEntry(w http.ResponseWriter, in jobRequest) (catalogEntry, bool) {
 	entry, ok := h.servedEntry(in.Module)
 	switch {
-	case !ok, in.Action == ActionInstall && entry.publisherName() != catalogPublisher:
+	case !ok:
 		writeStatusError(w, http.StatusNotFound, "not_in_catalog")
 		return catalogEntry{}, false
 	case !in.matches(entry):
 		h.log.Warn("job refused: the catalog differs from the request", "module", in.Module, "action", in.Action,
-			"version", *in.Version, "manifest_sha256", *in.ManifestSHA256)
+			"version", *in.Version, "manifest_sha256", *in.ManifestSHA256, "publisher", *in.Publisher)
 		writeStatusError(w, http.StatusConflict, "catalog_differs")
 		return catalogEntry{}, false
 	}
@@ -514,18 +525,21 @@ var jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, Action
 // manifestHashPattern is the shape of manifestSHA256.
 var manifestHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// validBinding reports whether the request has a version YYYY.M.N and a
-// manifest hash of the right shape.
+// validBinding reports whether the request has a version YYYY.M.N, a
+// manifest hash of the right shape and vereinos or a publisher name.
 func validBinding(in jobRequest) bool {
-	if in.Version == nil || in.ManifestSHA256 == nil || len(*in.Version) > 32 {
+	if in.Version == nil || in.ManifestSHA256 == nil || in.Publisher == nil || len(*in.Version) > 32 {
+		return false
+	}
+	if p := *in.Publisher; p != catalogPublisher && !validPublisher(p) {
 		return false
 	}
 	_, err := parseVersion(*in.Version)
 	return err == nil && manifestHashPattern.MatchString(*in.ManifestSHA256)
 }
 
-// checkUpdate checks an update request: a module, its version and
-// manifest hash, the consent if any, nothing else. It returns the error code, "" if fine.
+// checkUpdate checks an update request: a module, its version, manifest
+// hash and publisher, the consent if any, nothing else. It returns the error code, "" if fine.
 func checkUpdate(in jobRequest) string {
 	switch {
 	case in.All != nil || in.Purge != nil || in.Confirm != nil || in.ModuleURL != nil || in.Issuer != nil || in.ClientSecret != nil || in.RelayPort != nil:

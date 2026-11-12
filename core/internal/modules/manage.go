@@ -146,7 +146,9 @@ type catalogJSON struct {
 	Resources   catalogResources  `json:"resources"`
 	Permissions []string          `json:"permissions"`
 	Installed   bool              `json:"installed"`
-	// ManifestSHA256 and Version go back with install and update.
+	// Publisher, ManifestSHA256 and Version go back with install and
+	// update.
+	Publisher        string   `json:"publisher"`
 	ManifestSHA256   string   `json:"manifest_sha256"`
 	InstalledVersion string   `json:"installed_version"`
 	UpdateAvailable  bool     `json:"update_available"`
@@ -186,7 +188,7 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, _ access.Princ
 	for _, m := range mods {
 		c := catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
 			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed,
-			ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
+			Publisher: m.Publisher, ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
 			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported)}
 		if p := m.Previous; p != nil {
 			c.Previous = &catalogPreviousJSON{Version: p.Version, Image: p.Image, Egress: p.Egress, IngressPath: p.IngressPath,
@@ -339,7 +341,8 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, p access.Princi
 }
 
 // boundJob starts an install or update of module {id} with the body
-// {"version","manifest_sha256"}: the catalog entry the page showed. An
+// {"version","manifest_sha256","publisher"}: the catalog entry the page
+// showed and the publisher the person saw. An
 // update may add "consent": what the administration agreed it changes
 // (ConsentKinds, each once); consent to another database is refused with
 // 409 update_unsupported, since no update can change it.
@@ -356,12 +359,13 @@ func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Prin
 	var in struct {
 		Version        string    `json:"version"`
 		ManifestSHA256 string    `json:"manifest_sha256"`
+		Publisher      string    `json:"publisher"`
 		Consent        *[]string `json:"consent"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil || !versionRe.MatchString(in.Version) || !manifestHashRe.MatchString(in.ManifestSHA256) ||
-		(in.Consent != nil && action != ActionUpdate) {
+		!validPublisher(in.Publisher) || (in.Consent != nil && action != ActionUpdate) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
@@ -377,7 +381,8 @@ func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Prin
 		writeError(w, status, code)
 		return
 	}
-	h.start(w, r, p, JobRequest{Action: action, Module: id, Version: in.Version, ManifestSHA256: in.ManifestSHA256, Consent: consent})
+	h.start(w, r, p, JobRequest{Action: action, Module: id, Version: in.Version, ManifestSHA256: in.ManifestSHA256,
+		Publisher: in.Publisher, Consent: consent})
 }
 
 // checkConsent checks the consent of an update request: ConsentKinds,
@@ -514,15 +519,15 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	details := map[string]string{"via": rq.via}
 	switch in.Action {
 	case ActionInstall:
-		// Which manifest's rights the person agreed to.
+		// Which manifest's rights the person agreed to, and from whom.
 		details["purge"] = purge
-		details["version"], details["manifest_sha256"] = in.Version, in.ManifestSHA256
+		details["version"], details["manifest_sha256"], details["publisher"] = in.Version, in.ManifestSHA256, in.Publisher
 	case ActionRemove:
 		details["purge"] = purge
 	case ActionBackup:
 		details["all"] = strconv.FormatBool(in.All)
 	case ActionUpdate:
-		details["version"], details["manifest_sha256"] = in.Version, in.ManifestSHA256
+		details["version"], details["manifest_sha256"], details["publisher"] = in.Version, in.ManifestSHA256, in.Publisher
 		details["consent"] = consentChanges(in.Consent)
 	}
 	if rq.via == ViaTerminal {

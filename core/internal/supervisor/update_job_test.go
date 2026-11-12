@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -66,8 +67,10 @@ func catalogModule(t *testing.T, mods []CatalogModule, id string) CatalogModule 
 }
 
 // boundRequest is the body of an install or update of m as the catalog shows it.
+// Without Publisher it names vereinos.
 func boundRequest(action string, m CatalogModule) string {
-	return fmt.Sprintf(`{"action":%q,"module":%q,"version":%q,"manifest_sha256":%q}`, action, m.ID, m.Version, m.ManifestSHA256)
+	return fmt.Sprintf(`{"action":%q,"module":%q,"version":%q,"manifest_sha256":%q,"publisher":%q}`,
+		action, m.ID, m.Version, m.ManifestSHA256, cmp.Or(m.Publisher, catalogPublisher))
 }
 
 // post runs POST /v1/jobs with h.

@@ -15,6 +15,7 @@ import { useApiError } from '@/lib/use-api-error';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { ReauthCancelled } from './reauth-dialog';
 import { TextField } from './text-field';
 
@@ -52,7 +53,8 @@ type CatalogLoad = { state: 'loading' } | { state: 'error' } | { state: 'ready';
 
 /**
  * "Add module": the modules of the catalog that are not installed, with
- * what each needs, and "Install". onInstall starts the job (with the
+ * who publishes each, what each needs, and "Install". A module not from
+ * VereinOS has a warning above its rights. onInstall starts the job (with the
  * confirmation dialog); the page then shows its progress.
  */
 export function AddModuleDialog({
@@ -220,6 +222,8 @@ function CatalogEntry({
       <h3 id={titleId} className="text-title-medium wrap-anywhere">
         {moduleName(m, lang)}
       </h3>
+      <PublisherInfo publisher={m.publisher} />
+      <ThirdPartyWarning publisher={m.publisher} />
       <ul className="flex flex-col gap-1 text-body-medium text-on-surface-variant">
         <li>{t('modules.version', { version: m.version })}</li>
         <li data-limits="">

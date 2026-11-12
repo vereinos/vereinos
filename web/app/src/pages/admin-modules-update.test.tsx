@@ -37,6 +37,7 @@ const offer = (over: Record<string, unknown> = {}) => ({
   resources: { memory_mb: 384, cpu: 1 },
   permissions: ['core.members.read', 'core.mail.send', 'imkerei.unbekannt'],
   installed: true,
+  publisher: 'vereinos',
   manifest_sha256: SHA,
   installed_version: '2026.10.0',
   update_available: true,
@@ -203,6 +204,39 @@ describe('the update dialog', () => {
     expect(norm(dialog.querySelector('[data-update-submit]')?.textContent)).toBe('Zustimmen und aktualisieren');
     expect(button(dialog, 'Später')).toBeDefined();
     expect(button(dialog, 'Jetzt nicht')).toBeDefined();
+  });
+
+  it('names the publisher, and for one not from VereinOS warns briefly and sends it with the update', async () => {
+    let posted: RequestInit | undefined;
+    setup(routes());
+    await open();
+    let dialog = await openUpdate();
+    expect(norm(dialog.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: VereinOS');
+    expect(dialog.querySelector('[data-third-party-warning]')).toBeNull();
+
+    unmountAll();
+    setup(
+      routes({
+        [CATALOG]: [() => jsonResponse({ modules: [offer({ publisher: 'acme' })] })],
+        'POST /api/v1/modules/imkerei/update': [
+          (init) => {
+            posted = init;
+            return jsonResponse({ job: job() }, 202);
+          },
+        ],
+      }),
+    );
+    await open();
+    dialog = await openUpdate();
+    expect(norm(dialog.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: acme Nicht von VereinOS');
+    const warning = dialog.querySelector('[data-third-party-warning]');
+    expect(norm(warning?.textContent)).toContain(
+      'Dieses Modul stammt nicht von VereinOS, sondern von acme. VereinOS hat auch diese Version nicht geprüft.',
+    );
+    expect(warning?.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module-anbieter#nicht-von-vereinos');
+    await click(dialog.querySelector('[data-update-submit]'));
+    await flush();
+    expect(JSON.parse(String(posted?.body))).toMatchObject({ version: '2026.11.0', manifest_sha256: SHA, publisher: 'acme' });
   });
 
   it('says when nothing that needs consent changes, and names a lost internet access and an internal change of the surface', async () => {
@@ -372,7 +406,7 @@ describe('the update dialog', () => {
     const dialog = await openUpdate();
     await click(dialog.querySelector('[data-update-submit]'));
     await flush();
-    expect(bodies).toEqual([{ version: '2026.11.0', manifest_sha256: SHA, consent: ['permissions', 'egress'] }]);
+    expect(bodies).toEqual([{ version: '2026.11.0', manifest_sha256: SHA, publisher: 'vereinos', consent: ['permissions', 'egress'] }]);
     expect(openDialog()).toBeUndefined();
     const progress = main().querySelector<HTMLElement>('[data-job="running"]')!;
     expect(progress.textContent).toContain('Imkerei wird aktualisiert …');
@@ -453,7 +487,7 @@ describe('the update dialog', () => {
 
     await click(dialog.querySelector('[data-update-submit]'));
     await flush();
-    expect(bodies.at(-1)).toEqual({ version: '2026.11.1', manifest_sha256: 'e'.repeat(64), consent: ['permissions'] });
+    expect(bodies.at(-1)).toEqual({ version: '2026.11.1', manifest_sha256: 'e'.repeat(64), publisher: 'vereinos', consent: ['permissions'] });
   });
 
   it('says so when the catalog no longer offers the update', async () => {

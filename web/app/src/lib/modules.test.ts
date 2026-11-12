@@ -39,6 +39,8 @@ const MODULE = {
   resources: null,
 };
 
+const BINDING = { id: 'imkerei', version: '2026.11.0', manifestSha256: 'f'.repeat(64), publisher: 'vereinos' };
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('module actions', () => {
@@ -49,24 +51,24 @@ describe('module actions', () => {
     ['backup all', () => backupAllModules(), 'POST', '/api/v1/modules/backups', { all: true }],
     [
       'install',
-      () => installModule('imkerei', '2026.10.0', 'f'.repeat(64)),
+      () => installModule({ id: 'imkerei', version: '2026.10.0', manifestSha256: 'f'.repeat(64), publisher: 'acme' }),
       'POST',
       '/api/v1/modules/imkerei/install',
-      { version: '2026.10.0', manifest_sha256: 'f'.repeat(64) },
+      { version: '2026.10.0', manifest_sha256: 'f'.repeat(64), publisher: 'acme' },
     ],
     [
       'update',
-      () => updateModule('imkerei', '2026.11.0', 'f'.repeat(64), ['permissions', 'egress']),
+      () => updateModule(BINDING, ['permissions', 'egress']),
       'POST',
       '/api/v1/modules/imkerei/update',
-      { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), consent: ['permissions', 'egress'] },
+      { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), publisher: 'vereinos', consent: ['permissions', 'egress'] },
     ],
     [
       'update without consent',
-      () => updateModule('imkerei', '2026.11.0', 'f'.repeat(64), []),
+      () => updateModule(BINDING, []),
       'POST',
       '/api/v1/modules/imkerei/update',
-      { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), consent: [] },
+      { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), publisher: 'vereinos', consent: [] },
     ],
   ] as const)('%s sends method, path and body exactly', async (_, call, method, path, body) => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB }, 202));
@@ -141,6 +143,7 @@ const ENTRY = {
   resources: { memory_mb: 384, cpu: 1 },
   permissions: ['core.members.read'],
   installed: true,
+  publisher: 'vereinos',
   manifest_sha256: 'b'.repeat(64),
   installed_version: '2026.10.0',
   update_available: true,
@@ -185,8 +188,26 @@ describe('toCatalog', () => {
     ['previous without version', { previous: { ...ENTRY.previous, version: 1 } }],
     ['previous with broken permissions', { previous: { ...ENTRY.previous, permissions: 'core.ai.use' } }],
     ['previous with egress as text', { previous: { ...ENTRY.previous, egress: 'yes' } }],
+    ['no publisher', { publisher: undefined }],
+    ['an empty publisher', { publisher: '' }],
+    ['a publisher in capitals', { publisher: 'Acme' }],
+    ['a publisher that starts like vereinos', { publisher: 'vereinos-x' }],
+    ['a path as publisher', { publisher: '../acme' }],
   ])('refuses an entry with %s', (_, over) => {
     expect(() => toCatalog({ modules: [{ ...ENTRY, ...over }] })).toThrow();
+  });
+});
+
+describe('publisher', () => {
+  it('reads vereinos and the name of another publisher', () => {
+    expect(toCatalog({ modules: [ENTRY] })[0]?.publisher).toBe('vereinos');
+    expect(toCatalog({ modules: [{ ...ENTRY, publisher: 'acme' }] })[0]?.publisher).toBe('acme');
+  });
+
+  it('knows publisher_differs as the code of a failed job', () => {
+    expect(JOB_CODES).toContain('publisher_differs');
+    const failed = { ...JOB, action: 'install', state: 'failed', code: 'publisher_differs', finished_at: '2026-11-11T09:01:00Z' };
+    expect(toJob(failed).code).toBe('publisher_differs');
   });
 });
 

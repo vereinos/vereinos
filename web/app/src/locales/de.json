@@ -1596,7 +1596,7 @@
     "add": "Modul hinzufügen",
     "addDialog": {
       "title": "Modul hinzufügen",
-      "intro": "Diese Module gehören zu VereinOS. Der Supervisor installiert sie auf dem Server; das dauert meist ein bis zwei Minuten.",
+      "intro": "Der Supervisor installiert diese Module auf dem Server; das dauert meist ein bis zwei Minuten. Bei jedem Modul steht, wer es herausgibt.",
       "loading": "Katalog wird geladen …",
       "error": "Der Katalog lässt sich gerade nicht laden.",
       "empty": "Alle Module aus dem Katalog sind schon installiert.",
@@ -1613,6 +1613,16 @@
       "permissions": "Darf in VereinOS:",
       "noPermissions": "Braucht keine Rechte in VereinOS.",
       "help": "Hilfe: Modul installieren"
+    },
+    "publisher": {
+      "label": "Herausgeber: {{name}}",
+      "vereinos": "VereinOS",
+      "third": "Nicht von VereinOS",
+      "warning": "Dieses Modul stammt nicht von VereinOS, sondern von {{name}}. VereinOS hat es nicht geprüft. Es läuft abgeschottet wie jedes Modul, kann mit den Rechten unten aber alles tun, was {{name}} programmiert hat. Installiere es nur, wenn euer Verein {{name}} vertraut.",
+      "warningUpdate": "Dieses Modul stammt nicht von VereinOS, sondern von {{name}}. VereinOS hat auch diese Version nicht geprüft.",
+      "help": "Was heißt „nicht von VereinOS“?",
+      "switchHelp": "Herausgeber wechseln",
+      "unknown": "Herausgeber: steht nicht im Modulkatalog"
     },
     "menu": "Weitere Aktionen für {{name}}",
     "remove": {
@@ -1674,7 +1684,8 @@
       "catalog_differs": "Der Katalog hat sich geändert, nachdem das Modul angezeigt wurde. Es wurde nichts geändert. Lade die Seite neu und prüfe die neue Version.",
       "consent_required": "Die neue Version ändert inzwischen anderes, als du zugestimmt hast. Es wurde nichts geändert; die installierte Version bleibt, wie sie ist. Öffne „Auf … aktualisieren“ auf der Karte noch einmal und prüfe, was sich ändert.",
       "update_unsupported": "Die neue Version braucht eine andere Datenbank oder bringt eine eigene Oberfläche mit bzw. entfernt sie. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.",
-      "not_newer": "Diese Version ist schon installiert, ein Update braucht eine neuere. Es wurde nichts geändert."
+      "not_newer": "Diese Version ist schon installiert, ein Update braucht eine neuere. Es wurde nichts geändert.",
+      "publisher_differs": "Das Modul oder seine behaltenen Daten gehören zu einem anderen Herausgeber als dem im Katalog. Es wurde nichts geändert; den Herausgeber eines Moduls wechselt kein Auftrag von selbst."
     },
     "errors": {
       "busy": "Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.",

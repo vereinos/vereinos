@@ -138,7 +138,8 @@ func parseSignerLine(line string) (allowedSigner, string) {
 }
 
 // publisherPattern is the form of the name of a publisher other than
-// vereinos (validPublisher).
+// vereinos (validPublisher). The core and the surface keep copies; keep
+// them the same (TestPublisherPatternCopies).
 var publisherPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
 
 // validPublisher reports whether p may name a publisher other than

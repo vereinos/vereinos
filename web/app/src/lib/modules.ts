@@ -184,6 +184,7 @@ export const JOB_CODES = [
   'consent_required',
   'update_unsupported',
   'not_newer',
+  'publisher_differs',
 ] as const;
 export type JobCode = (typeof JOB_CODES)[number];
 
@@ -209,6 +210,20 @@ export function permissionLabelKey(p: string): string | null {
 
 export type ModuleDatabase = '' | 'sqlite' | 'postgres';
 
+/** The publisher of the modules of VereinOS itself. */
+export const PUBLISHER_VEREINOS = 'vereinos';
+
+// The name of another publisher, as core and supervisor check it; keep it
+// the same as there (TestPublisherPatternCopies in the supervisor).
+const PUBLISHER_RE = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
+
+/** Whether p is vereinos or the name of another publisher (nothing that starts like vereinos). */
+export function isPublisher(p: unknown): p is string {
+  return (
+    p === PUBLISHER_VEREINOS || (isString(p) && PUBLISHER_RE.test(p) && !p.startsWith(PUBLISHER_VEREINOS))
+  );
+}
+
 export interface CatalogModule {
   id: string;
   name: Record<string, string>;
@@ -222,6 +237,12 @@ export interface CatalogModule {
   cpu: number;
   permissions: string[];
   installed: boolean;
+  /**
+   * PUBLISHER_VEREINOS, or the publisher of the signed catalog the entry
+   * comes from. Install and update send it back: the supervisor runs the
+   * job only with the publisher the person saw.
+   */
+  publisher: string;
   /** Install and update send it back with version: the job runs with exactly this manifest. */
   manifestSha256: string;
   /** '' unless installed. */
@@ -304,6 +325,7 @@ function toCatalogModule(v: unknown): CatalogModule {
     !Array.isArray(m.permissions) ||
     !m.permissions.every(isString) ||
     typeof m.installed !== 'boolean' ||
+    !isPublisher(m.publisher) ||
     !isString(m.manifest_sha256) ||
     !/^[0-9a-f]{64}$/.test(m.manifest_sha256) ||
     !isString(m.installed_version) ||
@@ -329,6 +351,7 @@ function toCatalogModule(v: unknown): CatalogModule {
     cpu: r.cpu,
     permissions: m.permissions as string[],
     installed: m.installed,
+    publisher: m.publisher as string,
     manifestSha256: m.manifest_sha256,
     installedVersion: m.installed_version,
     updateAvailable: m.update_available,
@@ -398,15 +421,22 @@ export async function getJobs(signal?: AbortSignal): Promise<ModuleJob[]> {
   return toJobs(await apiCall('GET', JOBS, undefined, signal));
 }
 
+/** What binds install and update to the catalog entry the page showed. */
+export type CatalogBinding = Pick<CatalogModule, 'id' | 'version' | 'manifestSha256' | 'publisher'>;
+
+const bindingOf = (e: CatalogBinding) => ({
+  version: e.version,
+  manifest_sha256: e.manifestSha256,
+  publisher: e.publisher,
+});
+
 /**
- * Starts installing a module of the catalog in the version and with the
- * manifest the page showed; 409 busy, 404 not_in_catalog, 409
- * catalog_differs when the catalog has changed since.
+ * Starts installing a module of the catalog in the version, with the
+ * manifest and from the publisher the page showed; 409 busy, 404
+ * not_in_catalog, 409 catalog_differs when the catalog has changed since.
  */
-export async function installModule(id: string, version: string, manifestSha256: string): Promise<ModuleJob> {
-  return jobOf(
-    await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/install`, { version, manifest_sha256: manifestSha256 }),
-  );
+export async function installModule(entry: CatalogBinding): Promise<ModuleJob> {
+  return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/install`, bindingOf(entry)));
 }
 
 /**
@@ -416,18 +446,9 @@ export async function installModule(id: string, version: string, manifestSha256:
  * not_installed or update_unsupported; the supervisor ends the job with
  * consent_required if the consent no longer matches.
  */
-export async function updateModule(
-  id: string,
-  version: string,
-  manifestSha256: string,
-  consent: readonly string[],
-): Promise<ModuleJob> {
+export async function updateModule(entry: CatalogBinding, consent: readonly string[]): Promise<ModuleJob> {
   return jobOf(
-    await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/update`, {
-      version,
-      manifest_sha256: manifestSha256,
-      consent,
-    }),
+    await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/update`, { ...bindingOf(entry), consent }),
   );
 }
 

@@ -33,7 +33,7 @@ Jedes Modul bringt feste Grenzen mit. Der Balken zeigt, wie viel Speicher es ger
 
 ## Modul installieren {#installieren}
 
-**Modul hinzufügen** zeigt die Module, die mit VereinOS ausgeliefert werden, mit ihren Grenzen, ihrer Datenbank und den Rechten, die sie in VereinOS bekommen. „Braucht Internet“ heißt: Das Modul darf Verbindungen nach außen aufbauen. Nach **Installieren** bestätigst du mit deinem Passkey. Der Supervisor lädt das Modul dann herunter und startet es; das dauert meist ein bis zwei Minuten. Du kannst die Seite währenddessen verlassen. Es läuft immer nur ein Vorgang. Heißt es danach, das Modul ließ sich nicht herunterladen, prüfe die Internetverbindung des Servers. Heißt es, diese Version gebe es (noch) nicht, liegt es nicht an der Verbindung: Versuche es nach dem nächsten Update von VereinOS noch einmal.
+**Modul hinzufügen** zeigt die Module, die mit VereinOS ausgeliefert werden, und die [anderer Anbieter](/hilfe/module-anbieter), jeweils mit Herausgeber, ihren Grenzen, ihrer Datenbank und den Rechten, die sie in VereinOS bekommen. „Braucht Internet“ heißt: Das Modul darf Verbindungen nach außen aufbauen. Nach **Installieren** bestätigst du mit deinem Passkey. Der Supervisor lädt das Modul dann herunter und startet es; das dauert meist ein bis zwei Minuten. Du kannst die Seite währenddessen verlassen. Es läuft immer nur ein Vorgang. Heißt es danach, das Modul ließ sich nicht herunterladen, prüfe die Internetverbindung des Servers. Heißt es, diese Version gebe es (noch) nicht, liegt es nicht an der Verbindung: Versuche es nach dem nächsten Update von VereinOS noch einmal.
 
 ## Nach dem Installieren {#nach-dem-installieren}
 

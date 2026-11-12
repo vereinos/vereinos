@@ -24,7 +24,7 @@ var updatedManifest = strings.Replace(strings.Replace(testManifest, `"version":"
 // updateBody is the body of an update to updatedManifest with consent
 // (JSON, "" for none).
 func updateBody(consent string) string {
-	body := `{"version":"2026.11.0","manifest_sha256":"` + ManifestSHA256([]byte(updatedManifest)) + `"`
+	body := `{"version":"2026.11.0","manifest_sha256":"` + ManifestSHA256([]byte(updatedManifest)) + `","publisher":"vereinos"`
 	if consent != "" {
 		body += `,"consent":` + consent
 	}
@@ -221,7 +221,7 @@ func TestUpdateConsentStarts(t *testing.T) {
 	e = newUpdateEnv(t)
 	plain := strings.Replace(testManifest, `"version":"2026.10.0"`, `"version":"2026.11.0"`, 1)
 	e.sup.manifests = map[string]string{"imkerei": plain}
-	body := `{"version":"2026.11.0","manifest_sha256":"` + ManifestSHA256([]byte(plain)) + `"}`
+	body := `{"version":"2026.11.0","manifest_sha256":"` + ManifestSHA256([]byte(plain)) + `","publisher":"vereinos"}`
 	if rec := do(t, e.h, "admin", http.MethodPost, updatePath, body); rec.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

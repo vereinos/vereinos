@@ -116,15 +116,15 @@ func TestManageWithoutSupervisor(t *testing.T) {
 func TestManageCatalog(t *testing.T) {
 	sup := &fakeSup{catalog: []CatalogModule{{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Version: "2026.10.0",
 		Database: "postgres", Egress: true, Ingress: true, MemoryMB: 384, CPU: 1, Permissions: []string{"core.members.read"}, Installed: true,
-		ManifestSHA256: testSHA, InstalledVersion: "2026.9.0", UpdateAvailable: true, Consent: []string{"permissions"},
+		Publisher: "acme", ManifestSHA256: testSHA, InstalledVersion: "2026.9.0", UpdateAvailable: true, Consent: []string{"permissions"},
 		Image: "codeberg.org/oerm/vereinos-imkerei", IngressPath: "/app",
 		Previous: &CatalogPrevious{Version: "2026.9.0", Image: "codeberg.org/oerm/vereinos-imkerei", IngressPath: "/"}},
 		{ID: "kasse", Name: map[string]string{"en": "Till"}, Version: "2026.10.0", MemoryMB: 128, CPU: 0.5, Image: "codeberg.org/oerm/vereinos-kasse"}}}
 	h := newTestHandler(t, Options{Supervisor: sup})
 	rec := do(t, h, "admin", http.MethodGet, CatalogPath, "")
-	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":true,"manifest_sha256":"` + testSHA + `","installed_version":"2026.9.0","update_available":true,"consent":["permissions"],` +
+	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":true,"publisher":"acme","manifest_sha256":"` + testSHA + `","installed_version":"2026.9.0","update_available":true,"consent":["permissions"],` +
 		`"image":"codeberg.org/oerm/vereinos-imkerei","ingress_path":"/app","unsupported":[],"previous":{"version":"2026.9.0","image":"codeberg.org/oerm/vereinos-imkerei","egress":false,"ingress_path":"/","permissions":[]}},` +
-		`{"id":"kasse","name":{"en":"Till"},"version":"2026.10.0","database":"","egress":false,"ingress":false,"resources":{"memory_mb":128,"cpu":0.5},"permissions":null,"installed":false,"manifest_sha256":"","installed_version":"","update_available":false,"consent":[],` +
+		`{"id":"kasse","name":{"en":"Till"},"version":"2026.10.0","database":"","egress":false,"ingress":false,"resources":{"memory_mb":128,"cpu":0.5},"permissions":null,"installed":false,"publisher":"","manifest_sha256":"","installed_version":"","update_available":false,"consent":[],` +
 		`"image":"codeberg.org/oerm/vereinos-kasse","ingress_path":"","unsupported":[],"previous":null}]}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -156,8 +156,12 @@ func TestManageInstallAndRemove(t *testing.T) {
 	target := audit.Target{Type: "module", ID: "imkerei"}
 	e := a.all()
 	if len(e) != 2 || e[0].Action != ActionInstallRequested || e[0].Actor != admin || e[0].Target != target ||
-		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "purge": "false", "version": "2026.10.0", "manifest_sha256": ManifestSHA256([]byte(testManifest))}) {
+		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "purge": "false", "version": "2026.10.0",
+			"manifest_sha256": ManifestSHA256([]byte(testManifest)), "publisher": "vereinos"}) {
 		t.Fatalf("requested: %+v", e)
+	}
+	if got := sup.started[0]; got.Publisher != "vereinos" {
+		t.Fatalf("request: %+v", got)
 	}
 	if e[1].Action != ActionJobStarted || e[1].Actor != admin || e[1].Target != target || e[1].Details["job"] != installJob ||
 		e[1].Details["action"] != ActionInstall || e[1].Details["purge"] != "false" || e[1].Details["request"] != "1" {
@@ -172,7 +176,14 @@ func TestManageInstallAndRemove(t *testing.T) {
 		{"install with a body", Prefix + "/imkerei/install", `{"manifest":{}}`, http.StatusBadRequest, "invalid_request"},
 		{"install without a body", Prefix + "/imkerei/install", "", http.StatusBadRequest, "invalid_request"},
 		{"install without hash", Prefix + "/imkerei/install", `{"version":"2026.10.0"}`, http.StatusBadRequest, "invalid_request"},
-		{"install with a tag", Prefix + "/imkerei/install", `{"version":"latest","manifest_sha256":"` + testSHA + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with a tag", Prefix + "/imkerei/install", `{"version":"latest","manifest_sha256":"` + testSHA + `","publisher":"vereinos"}`, http.StatusBadRequest, "invalid_request"},
+		{"install without publisher", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with publisher null", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","publisher":null}`, http.StatusBadRequest, "invalid_request"},
+		{"install with an invalid publisher", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","publisher":"Acme"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with publisher vereinos-x", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","publisher":"vereinos-x"}`, http.StatusBadRequest, "invalid_request"},
+		{"install with a path as publisher", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","publisher":"../x"}`, http.StatusBadRequest, "invalid_request"},
+		{"update without publisher", Prefix + "/imkerei/update", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"update with a number as publisher", Prefix + "/imkerei/update", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","publisher":1}`, http.StatusBadRequest, "invalid_request"},
 		{"install with a short hash", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"0123"}`, http.StatusBadRequest, "invalid_request"},
 		{"install with an unknown field", Prefix + "/imkerei/install", `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","image":"x"}`, http.StatusBadRequest, "invalid_request"},
 		{"update without a body", Prefix + "/imkerei/update", "", http.StatusBadRequest, "invalid_request"},
@@ -488,8 +499,8 @@ func TestManagePurged(t *testing.T) {
 // A body that names another manifest or version than the catalog has now
 // gives 409 catalog_differs before Prepare and before the supervisor.
 func TestManageBindsToCatalog(t *testing.T) {
-	other := `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `"}`
-	newer := `{"version":"2026.11.0","manifest_sha256":"` + ManifestSHA256([]byte(testManifest)) + `"}`
+	other := `{"version":"2026.10.0","manifest_sha256":"` + testSHA + `","publisher":"vereinos"}`
+	newer := `{"version":"2026.11.0","manifest_sha256":"` + ManifestSHA256([]byte(testManifest)) + `","publisher":"vereinos"}`
 	for _, path := range []string{Prefix + "/imkerei/install", Prefix + "/imkerei/update"} {
 		for _, body := range []string{other, newer} {
 			sup, prov, aud, h := provisionSetup(t)
@@ -518,13 +529,16 @@ func TestManageBindsToCatalog(t *testing.T) {
 func TestManageUpdate(t *testing.T) {
 	sup, prov, aud, h := provisionSetup(t)
 	sup.mods = []Status{{ID: "imkerei", Version: "2026.9.0", State: StateRunning}}
-	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/update", installBody)
+	// The publisher the page showed goes on to the supervisor, which
+	// checks it; the core only checks its shape.
+	body := strings.Replace(installBody, `"publisher":"vereinos"`, `"publisher":"acme"`, 1)
+	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/update", body)
 	var res struct{ Job map[string]any }
 	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &res) != nil || res.Job["action"] != ActionUpdate {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	sha := ManifestSHA256([]byte(testManifest))
-	if got := sup.started[0]; !reflect.DeepEqual(got, JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: sha}) {
+	if got := sup.started[0]; !reflect.DeepEqual(got, JobRequest{Action: ActionUpdate, Module: "imkerei", Version: "2026.10.0", ManifestSHA256: sha, Publisher: "acme"}) {
 		t.Fatalf("request: %+v", got)
 	}
 	if prov.list() != "" {
@@ -534,7 +548,7 @@ func TestManageUpdate(t *testing.T) {
 	target := audit.Target{Type: "module", ID: "imkerei"}
 	e := aud.all()
 	if len(e) != 2 || e[0].Action != ActionUpdateRequested || e[0].Actor != admin || e[0].Target != target ||
-		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "version": "2026.10.0", "manifest_sha256": sha, "consent": ""}) {
+		!reflect.DeepEqual(e[0].Details, map[string]string{"via": ViaWeb, "version": "2026.10.0", "manifest_sha256": sha, "publisher": "acme", "consent": ""}) {
 		t.Fatalf("requested: %+v", e)
 	}
 	if e[1].Action != ActionJobStarted || e[1].Details["action"] != ActionUpdate || e[1].Details["job"] != res.Job["id"] || e[1].Details["request"] != "1" {

@@ -39,8 +39,9 @@ const (
 	// consent or not: the database, or a surface (ingress) that comes or
 	// goes.
 	CodeUpdateUnsupported = "update_unsupported"
-	// CodePublisherDiffers: the catalog offers an installed module from
-	// another publisher than the one in its state.json.
+	// CodePublisherDiffers: the catalog offers a module from another
+	// publisher than the one in its state.json, or than the one its kept
+	// data belongs to (secrets/<id>/publisher).
 	CodePublisherDiffers = "publisher_differs"
 )
 

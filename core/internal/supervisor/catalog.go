@@ -83,8 +83,7 @@ type CatalogModule struct {
 	Permissions []string         `json:"permissions"`
 	Installed   bool             `json:"installed"`
 	// Publisher is vereinos or the publisher of the signed catalog the
-	// entry comes from; entries of other publishers are listed only when
-	// installed from them.
+	// entry comes from (mergePublishers decides which one counts).
 	Publisher string `json:"publisher"`
 	// ManifestSHA256 is manifestSHA256 of the entry: install and update
 	// name it, so they run with exactly the manifest shown.
@@ -319,8 +318,8 @@ func manifestSHA256(raw []byte) string {
 // catalogModules describes the entries for GET /v1/catalog; installed
 // says whether the state directory dir has a state.json for the module.
 // noPull is that of serve: without it an entry without image.json offers
-// no update. An entry of another publisher is left out unless the module
-// is installed from it.
+// no update. An entry is left out when the module is installed from
+// another publisher (servedOnSocket).
 func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.Logger) []CatalogModule {
 	out := make([]CatalogModule, 0, len(entries))
 	for _, e := range entries {
@@ -349,12 +348,12 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 }
 
 // servedOnSocket reports whether serve offers entry e, whose module has
-// the state st (nil without installation): an entry of vereinos always,
-// one of another publisher only to update the module installed from it.
-// Installing a module of another publisher takes the command line
-// (install --catalog-id --publisher).
+// the state st (nil without installation): to install the module, or to
+// update it when it is installed from the same publisher. Which entry an
+// ID gets, vereinos first, decides mergePublishers already; this only
+// keeps an entry of another publisher away from an installed module.
 func servedOnSocket(e catalogEntry, st *State) bool {
-	return e.publisherName() == catalogPublisher || (st != nil && st.publisherName() == e.publisherName())
+	return st == nil || st.publisherName() == e.publisherName()
 }
 
 // updateOffer fills in what cm, the entry e of an installed module st,
