@@ -195,6 +195,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] browsercheck: gescheiterte Tests werten – 8c21641 – Deployment/Werkzeug (scripts/browsercheck: Zählung je Test, Exit 1 bei failed/skipped, Exit 2 bei interrupted/onError; Fehlertexte erst geschwärzt, dann gekürzt; Steuerzeichen entfernt)
 - [ ] i18n #12 c-iii – 33f8aae – Nutzerdaten (OIDC-Claim locale an Module ohne eigenen Scope, Verzeichnis accounts ergänzt), Zugang (vos account language ändert nur eigenes Konto), Hilfe-Auslieferung je Sprache mit Attributfilter; **Handprüfung offen:** Weblate-Komponenten für docs/hilfe einrichten (Component discovery, Markdown file)
 - [ ] Import #27 c-ii – 298cfe7 – Nutzerdaten (Import aus ODS und gewähltem XLSX-Blatt, Digest bindet Format+Blatt, Prüfprotokoll mit format/sheet, Blattnamen nie in Logs/KI)
+- [ ] Transport #19d-i: Rollen-Definitionen – 72853d8 – Zugang und Rechte (Rollen-Definitionen per Transport, roles.Service.ApplyDefinitions in einer Transaktion mit Eskalationsregeln, eingebaute Rollen und Zuweisungen unberührt, unknown_right, roles_forbidden; supervisor_off erst nach dem Plan); **Handprüfung offen:** Transport mit geänderter Rolle auf der Test-VM (zwei Installationen), wegfallende Rechte im Assistenten
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -330,7 +331,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Transport: Später aus transport-oberflaeche-3444 – Seite „Verwaltung → System“ (Transport dort einordnen), Schreibtisch-Karte für einen pausierten Transport, Hostname/Installation sichtbar anzeigen (Test oder Produktion), browsercheck mit echtem Supervisor
 - [x] Test: admin-terminal.test.tsx „runs intro → … → ended“ unter Last einmal rot (transport-oberflaeche-3444) – weitere Wartezeiten auf Fake-Timer umstellen (job sammeljob-4-6600)
 - [ ] Betrieb #19c: Kern-Update mit Rollback (Kern-Backup vor Transport, Paket-Rückstufung) – nach #20b (Entscheidung 2026-11-11)
-- [~] Betrieb #19d: Transport von Rollen-Definitionen und Konfiguration über Positivliste (Entscheidung 2026-11-11) (job transport-rollen-konfig-45b5)
+- [x] Betrieb #19d: Transport von Rollen-Definitionen und Konfiguration über Positivliste (Entscheidung 2026-11-11) (job transport-rollen-konfig-45b5)
+- [ ] Betrieb #19d-ii: Konfiguration im Transport als Handschritt – Plan-Schritt config_set mit sudo vos-core config set und Neustart, Ablehnung config_by_hand; Positivliste member_retention_years (kürzere Frist als Warnung) und inbox_quota_mb; übrige Schlüssel nur Hinweis (aus transport-rollen-konfig-45b5)
+- [ ] Transport: Später aus transport-rollen-konfig-45b5 – Kern-Backup vor Rollen-Schritten (mit 19c); Einleitungstext mit Rollen auch nach Neuladen während eines laufenden Transports
 - [ ] Transport: Später aus transport-anwenden-779b – module_install im Plan mit Zustimmungsdialog; laufenden Transport-Auftrag abbrechen; Image-Digest im Stand/Plan mitbinden; Dialog bei 32 Schritten: nur Schrittliste scrollen, Knöpfe sichtbar (gemeinsame Dialog-Komponente)
 - [x] Doku: docs/architektur.md:139 erwähnt apt install vereinos aus einem Projekt-Repository, das es noch nicht gibt (Update über geprüftes .deb, docs/installation.md#update) (job sammeljob-3-355e)
 - [x] Betrieb: Updates von Kern und Modulen mit signierten Images (#20) (job signierte-updates-aa56)
