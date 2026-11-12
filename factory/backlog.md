@@ -193,6 +193,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Module #20b-ii-b: Zustimmung beim Update – 9ec4db5 – Migration (0038 module_update_consents mit from_version, Frist 7 Tage, account_id ohne FK), Zugang und Rechte (consent im Update-Aufruf mit core.modules.manage + frischer Bestätigung; OIDC-Manifest erst nach erfolgreichem Update über oidc.SetManifestTx; not_newer/not_installed vor dem Anlegen), Deployment (Supervisor: Änderungen vor Pull und vor up-to-date geprüft, egress-Wechsel per compose down/up, Rollback immer down; update_unsupported für database/Oberfläche); **Handprüfung offen:** Update mit geänderten Rechten und egress auf der Test-VM, danach Rollback
 - [ ] Module #20b-ii-c: Knopf Aktualisieren – f810664 – Zugang (Update-Assistent mit Zustimmung und Reauth, neue Katalogfelder previous/image/ingress_path/unsupported nur mit core.modules.manage), Nutzerdaten keine; manifest.Validate und SDK-Schema lehnen doppelte permissions ab (installiertes Modul mit doppeltem Recht wäre gesperrt – keins bekannt); **Handprüfung offen:** Update eines Moduls über die Oberfläche auf der Test-VM, mit und ohne geänderte Rechte
 - [ ] browsercheck: gescheiterte Tests werten – 8c21641 – Deployment/Werkzeug (scripts/browsercheck: Zählung je Test, Exit 1 bei failed/skipped, Exit 2 bei interrupted/onError; Fehlertexte erst geschwärzt, dann gekürzt; Steuerzeichen entfernt)
+- [ ] i18n #12 c-iii – 33f8aae – Nutzerdaten (OIDC-Claim locale an Module ohne eigenen Scope, Verzeichnis accounts ergänzt), Zugang (vos account language ändert nur eigenes Konto), Hilfe-Auslieferung je Sprache mit Attributfilter; **Handprüfung offen:** Weblate-Komponenten für docs/hilfe einrichten (Component discovery, Markdown file)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -246,7 +247,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] i18n: Später aus i18n-ropa-41fb – sobald Verzeichnis/Bericht in weiteren Sprachen erscheinen: Test über alle Sprachen, der Markdown-Steuerzeichen in `ropa.*` ablehnt, oder Beschriftungen escapen
 - [x] i18n Teil c-ii-c (#12): Texte in records.go, oidc/errorpage.go, ingress/page.go; Teil c-ii-d: Mails und Auskunftsbericht in der Kontosprache (accounts.language) (aus i18n-go-texte-30d6) (job i18n-fehlerseiten-7262)
 - [ ] i18n: Später aus i18n-fehlerseiten-7262 – c-ii-c2: Fehlerseiten nach Accept-Language, sobald Sprachen übersetzt sind; c-ii-d: Test-Mail und Auskunftsbericht in accounts.language; records.Text (Rechtstexte) nur mit eigener Weblate-Komponente und Prüfpflicht
-- [~] i18n Teil c-iii (#12): docs/hilfe übersetzbar; CLI-Befehl für die Sprache; OIDC-Angabe `locale` für Module ohne Leiste; Browserprüfung mit Kontosprache im Testkern (aus i18n-kern-5048) (job i18n-hilfe-cli-oidc-21e5)
+- [x] i18n Teil c-iii (#12): docs/hilfe übersetzbar; CLI-Befehl für die Sprache; OIDC-Angabe `locale` für Module ohne Leiste; Browserprüfung mit Kontosprache im Testkern (aus i18n-kern-5048) (job i18n-hilfe-cli-oidc-21e5)
+- [ ] i18n: Später aus i18n-hilfe-cli-oidc-21e5 – Modulnamen im Manifest in allen Sprachen; Hinweis „noch nicht übersetzt“ in der Hilfe; Hilfe in i18ncheck; locale in einem Modul ohne Leiste auswerten; CLI zeigt Name/Code einheitlich und kennzeichnet unbekannte Codes; Weblate einrichten und erste Sprache in OFFERED (Mensch)
 
 ## Kern 2 – Module und Betrieb
 
