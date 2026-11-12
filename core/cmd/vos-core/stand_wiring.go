@@ -33,6 +33,7 @@ var standConfigKeys = map[string]bool{
 	"log_level":              true,
 	"member_retention_years": true,
 	"public_url":             true,
+	"release_url":            true,
 	"supervisor_socket":      true,
 	"tls":                    true,
 	"tls_http_addr":          true,
@@ -41,9 +42,10 @@ var standConfigKeys = map[string]bool{
 }
 
 // standURLKeys are the keys with a URL. The configuration checks
-// acme_directory_url only with tls "acme", so either may carry user
-// information or a token in the query; the stand keeps neither.
-var standURLKeys = map[string]bool{"acme_directory_url": true, "public_url": true}
+// acme_directory_url only with tls "acme", so it and public_url may carry
+// user information or a token in the query; the stand keeps neither, for
+// release_url as well.
+var standURLKeys = map[string]bool{"acme_directory_url": true, "public_url": true, "release_url": true}
 
 // standConfig returns the values of the keys standConfigKeys lets in.
 func standConfig(cfg config.Config) (map[string]string, error) {

@@ -473,6 +473,39 @@ var Core = &Doc{
 			ThirdCountryTransfers: []Transfer{},
 		},
 		{
+			// Not part of the access report: a copy of the database for
+			// the time of an update of the core, like a backup.
+			ID:      "core_update_snapshots",
+			Storage: "update_snapshots",
+			Purpose: Text{
+				De: "Rückweg nach einem missglückten Update des Kerns: Vor dem Update kopiert der Kern seine Datenbank; startet die neue Version nicht, setzt der Server die Kopie wieder ein (Art. 32 Abs. 1 lit. b und c DSGVO). Die Kopien werden zu keinem anderen Zweck gelesen.",
+				En: "Going back after a failed update of the core: before the update the core copies its database; if the new version does not start, the server puts the copy back (Art. 32(1)(b) and (c) GDPR). The copies are read for no other purpose.",
+			},
+			DataCategories: Text{
+				De: "Vollständige Kopie der Kern-Datenbank (alle übrigen Datenarten des Kerns) während des Updates; nach einem Rückweg die Datenbank der neueren Version mit den Änderungen seit der Kopie.",
+				En: "A full copy of the core database (every other data category of the core) during the update; after a rollback the database of the newer version with the changes since the copy.",
+			},
+			DataSubjects: Text{
+				De: "Alle, deren Daten im Kern liegen.",
+				En: "Everyone whose data lies in the core.",
+			},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 lit. c DSGVO (Art. 32) und lit. f (die Unterlagen des Vereins bei einem Update nicht verlieren); für die Daten selbst die Rechtsgrundlage ihrer ursprünglichen Verarbeitung.",
+				En: "Art. 6(1)(c) GDPR (Art. 32) and (f) (not losing the club's records in an update); for the data themselves the legal basis of their original processing.",
+			},
+			Retention: Text{
+				De: "Die Kopie nur während des Updates (Minuten), danach gelöscht. Nach einem Rückweg bleibt die Datenbank der neueren Version 7 Tage (before-rollback-<Zeit>), dann löscht der Kern sie; Löschungen von Mitgliedern und Konten seit der Kopie führt er nach dem Rückweg erneut aus.",
+				En: "The copy only during the update (minutes), deleted afterwards. After a rollback the database of the newer version stays 7 days (before-rollback-<time>), then the core deletes it; erasures of members and accounts since the copy are carried out again after the rollback.",
+			},
+			RetentionDays: days(7),
+			Recipients: Text{
+				De: "Keine. Die Kopien liegen im Datenverzeichnis des Kerns, das nur der Dienst des Kerns lesen kann.",
+				En: "None. The copies lie in the data directory of the core, which only the service of the core can read.",
+			},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
 			ID:      "member_directory",
 			Storage: "memory",
 			Purpose: Text{

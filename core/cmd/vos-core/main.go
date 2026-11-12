@@ -31,6 +31,10 @@
 //
 // `vos-core backup keygen|create|verify|restore` backs up and restores the
 // core data, encrypted (see backup.go).
+//
+// `vos-core update snapshot|restore-snapshot` copies core.db before an
+// update of the core and puts it back after a failed one; vos-upgrade
+// runs them (see update.go).
 package main
 
 import (
@@ -65,6 +69,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/coreupdate"
 	"codeberg.org/oerm/vereinos/core/internal/counters"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
@@ -163,6 +168,9 @@ const coreUsage = `vos-core – VereinOS core
   vos-core config set|unset|get     change one key of the configuration file
   vos-core backup keygen|create|verify|restore
                                     back up and restore the core data, encrypted
+  vos-core update snapshot|restore-snapshot
+                                    copy of core.db for an update of the core
+                                    (run by vos-upgrade)
 
 Settings of the server come from the environment and the configuration file
 (docs/konfiguration.md), not from flags.
@@ -215,6 +223,8 @@ func dispatch(args []string, env recoverEnv) (code int, serve bool) {
 		return runConfig(args[1:], env), false
 	case "backup":
 		return runBackupMain(args[1:], env), false
+	case "update":
+		return runUpdate(ctx, args[1:], env), false
 	}
 	switch {
 	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
@@ -284,6 +294,11 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	}
 	// Before the store closes: a watcher may still record a job's end.
 	defer c.stopTransport()
+	defer c.coreUpdate.Close()
+	// The result of an update of the core that ended while it was down.
+	if err := c.coreUpdate.Ingest(ctx); err != nil {
+		slog.ErrorContext(ctx, "vos-core: taking over the result of the core update failed", "err", err)
+	}
 	// No ZIP of an access report outlives a restart.
 	if err := c.exports.Prepare(); err != nil {
 		return err
@@ -302,7 +317,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() {
-		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp)))
+		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp), coreUpdatePurgeJob(c.coreUpdate)))
 	})
 	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
@@ -341,6 +356,10 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 		s.srv.RegisterOnShutdown(c.terminal.Shutdown)
 	}
 	wg.Go(func() { c.terminal.RemoveOrphans(ctx) })
+	// Migrated and listening: vos-upgrade waits for this after an update.
+	if err := c.coreUpdate.WriteStarted(version.Version); err != nil {
+		slog.ErrorContext(ctx, "vos-core: writing started.json failed; an update of the core counts as failed", "err", err)
+	}
 	err = serveAll(ctx, cancel, servers)
 	stopTerminals(c.terminal)
 	// No request can fail a sign-in any more: write the open counts.
@@ -646,6 +665,9 @@ type core struct {
 	stopTransport func()
 	// modulesAPI is /api/v1/modules; newHandler sets it.
 	modulesAPI *modules.Handler
+	// coreUpdate asks vos-upgrade for updates of the core
+	// (coreupdate_wiring.go).
+	coreUpdate *coreupdate.Manager
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -808,6 +830,9 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	if c.mcp, err = newMCP(c); err != nil {
+		return nil, err
+	}
+	if c.coreUpdate, err = newCoreUpdate(c); err != nil {
 		return nil, err
 	}
 	return c, nil
