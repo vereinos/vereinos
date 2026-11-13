@@ -664,8 +664,8 @@ func TestUpgradeUnits(t *testing.T) {
 			t.Errorf("%s=%q, want %s", k, u[k], v)
 		}
 	}
-	// root without User= or Group=: systemd then keeps the group vereinos
-	// of the StateDirectory (tmpfiles.conf).
+	// root without User= or Group=: with Group=vereinos, dpkg and apt
+	// would create their files with the group of the core.
 	for _, k := range []string{"Service.User", "Service.Group", "Service.ProtectSystem", "Install.WantedBy"} {
 		if len(u[k]) > 0 {
 			t.Errorf("%s=%q", k, u[k])

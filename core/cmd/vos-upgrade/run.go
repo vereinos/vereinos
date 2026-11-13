@@ -153,8 +153,10 @@ func (j *job) deb(version string) string {
 	return filepath.Join(j.workDir(), version, updateproto.DebName(version, j.st.Arch))
 }
 
-// prepareStateDir makes the state directory 0750 root:vereinos, as the
-// unit and tmpfiles do, so the core can read state, result and log.
+// prepareStateDir makes the state directory 0750 root:vereinos, as
+// tmpfiles does, so the core can read state, result and log. systemd gives
+// the StateDirectory and everything in it to root:root at every start of
+// the service; the group goes back here, for the files the core reads.
 func (s *system) prepareStateDir(gid int) error {
 	if err := os.MkdirAll(s.stateDir, 0o750); err != nil {
 		return err
@@ -162,7 +164,26 @@ func (s *system) prepareStateDir(gid int) error {
 	if err := os.Chmod(s.stateDir, 0o750); err != nil {
 		return err
 	}
-	return s.chown(s.stateDir, 0, gid)
+	if err := s.chown(s.stateDir, 0, gid); err != nil {
+		return err
+	}
+	shared := []string{updateproto.ResultFile, updateproto.StateFile, updateproto.InflightFile, updateproto.LogDir}
+	if entries, err := os.ReadDir(filepath.Join(s.stateDir, updateproto.LogDir)); err == nil {
+		for _, e := range entries {
+			shared = append(shared, filepath.Join(updateproto.LogDir, e.Name()))
+		}
+	}
+	for _, name := range shared {
+		p := filepath.Join(s.stateDir, name)
+		fi, err := os.Lstat(p)
+		if err != nil || !(fi.Mode().IsRegular() || fi.IsDir()) {
+			continue
+		}
+		if err := s.chown(p, 0, gid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // takeRequest reads request.json: a regular file of at most
@@ -285,7 +306,7 @@ func (j *job) update() {
 	if err := j.s.writeShared(j.s.statePath(updateproto.InflightFile), nil, j.gid); err != nil {
 		j.log.linef(stepInstall, "writing inflight failed: %v", err)
 	}
-	inst := j.run(stepInstall, command{prog: progAptGet, args: []string{"install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", j.deb(j.st.To)}, env: baseEnv}, true)
+	inst := j.run(stepInstall, command{prog: progAptGet, args: aptInstall(j.deb(j.st.To)), env: baseEnv}, true)
 	if !inst.ok() {
 		if j.unchanged() && preinstFailed(inst) {
 			j.log.linef(stepInstall, "the backup before the update failed (preinst); nothing was changed")
@@ -311,6 +332,15 @@ func (j *job) update() {
 	_ = os.Remove(j.s.statePath(updateproto.InflightFile))
 	j.log.linef(stepDone, "vos-core %s runs", j.st.To)
 	j.finish(updateproto.OutcomeUpdated, "", stepDone, -1)
+}
+
+// aptInstall are the arguments of apt-get to install the package deb.
+// Not --no-download: apt then looks for a local package in its archive
+// directory and stops ("Pathname to install is not absolute"). The
+// service has no network, so a missing new dependency fails the download
+// before dpkg changes anything (install_failed); no retries.
+func aptInstall(deb string, extra ...string) []string {
+	return append(append([]string{"install", "-y"}, extra...), "-o", "Acquire::Retries=0", "-o", "Dpkg::Options::=--force-confold", deb)
 }
 
 // run runs c in step and logs it, with its output if output.
@@ -564,6 +594,7 @@ func preinstFailed(o outcome) bool {
 // startOld starts the core again after a refusal that stopped it.
 func (j *job) startOld() {
 	_ = removeBelow(j.s.dataDir, updateproto.RequestDir, updateproto.StartedFile)
+	j.run(stepStart, command{prog: progSystemctl, args: []string{"reset-failed", coreUnit}, env: baseEnv}, false)
 	j.run(stepStart, command{prog: progSystemctl, args: []string{"start", coreUnit}, env: baseEnv}, false)
 }
 
@@ -574,6 +605,9 @@ func (j *job) startAndCheck(version string) (string, string) {
 	if err := removeBelow(j.s.dataDir, updateproto.RequestDir, updateproto.StartedFile); err != nil {
 		j.log.linef(stepStart, "removing started.json failed: %v", err)
 	}
+	// A core that failed is held by the start limit of systemd; after a
+	// rollback the old one must start at once.
+	j.run(stepStart, command{prog: progSystemctl, args: []string{"reset-failed", coreUnit}, env: baseEnv}, false)
 	j.run(stepStart, command{prog: progSystemctl, args: []string{"start", coreUnit}, env: baseEnv}, false)
 	if err := j.setPhase(updateproto.PhaseHealth); err != nil {
 		j.log.linef(stepHealth, "writing the state failed: %v", err)
@@ -660,7 +694,7 @@ func (j *job) rollback(code, step string) {
 	}
 	if !j.unchanged() {
 		env := append(baseEnv[:len(baseEnv):len(baseEnv)], withoutBackup)
-		c := command{prog: progAptGet, args: []string{"install", "-y", "--no-download", "--allow-downgrades", "-o", "Dpkg::Options::=--force-confold", j.deb(j.st.From)}, env: env}
+		c := command{prog: progAptGet, args: aptInstall(j.deb(j.st.From), "--allow-downgrades"), env: env}
 		if !j.run(stepRollback, c, true).ok() || !j.unchanged() {
 			failed("install")
 			return

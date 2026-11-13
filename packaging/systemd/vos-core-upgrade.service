@@ -14,9 +14,9 @@ Type=oneshot
 ExecStart=/usr/lib/vereinos/vos-upgrade run
 # Download, backup (preinst), install, health check and rollback.
 TimeoutStartSec=3h
-# 0750 root:vereinos (tmpfiles.conf sets the group): vos-core reads
-# state, result and log, never writes there. Without User=, systemd keeps
-# the group.
+# 0750 root:vereinos (tmpfiles.conf): vos-core reads state, result and log,
+# never writes there. systemd gives the directory to root:root at every
+# start; vos-upgrade gives the group back before anything else.
 StateDirectory=vos-core-upgrade
 StateDirectoryMode=0750
 UMask=0027

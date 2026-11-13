@@ -62,6 +62,10 @@ type fakeHost struct {
 	fields map[string]string
 	free   uint64
 
+	// failed is a unit in state failed, resetFailed whether reset-failed
+	// ran since.
+	failed, resetFailed bool
+
 	now      time.Time
 	calls    []command
 	running  bool
@@ -143,7 +147,16 @@ func (h *fakeHost) exec(_ context.Context, c command) outcome {
 	case c.prog == progSystemctl && args == "stop vos-core":
 		h.running = false
 		return outcome{}
+	case c.prog == progSystemctl && args == "reset-failed vos-core":
+		h.resetFailed = true
+		return outcome{}
 	case c.prog == progSystemctl && args == "start vos-core":
+		// Like systemd: a unit that failed starts again only after
+		// reset-failed (start limit).
+		if h.failed && !h.resetFailed {
+			return outcome{code: 1}
+		}
+		h.failed, h.resetFailed = false, false
 		h.running, h.activeAt = true, h.now
 		switch h.core(h.installed) {
 		case coreHealthy, coreRestarts:
@@ -157,7 +170,7 @@ func (h *fakeHost) exec(_ context.Context, c command) outcome {
 		if h.running {
 			state = "active"
 			if h.core(h.installed) == coreFails {
-				state = "failed"
+				state, h.failed = "failed", true
 			}
 			if h.core(h.installed) == coreRestarts && h.now.Sub(h.activeAt) > 5*time.Second {
 				h.restarts++
@@ -285,7 +298,7 @@ func (h *fakeHost) run() {
 func (h *fakeHost) changing() []string {
 	var out []string
 	for _, c := range h.calls {
-		if c.prog == progAptGet || c.prog == progRunuser || (c.prog == progSystemctl && c.args[0] != "show") {
+		if c.prog == progAptGet || c.prog == progRunuser || (c.prog == progSystemctl && c.args[0] != "show" && c.args[0] != "reset-failed") {
 			out = append(out, c.prog+" "+strings.Join(c.args, " "))
 		}
 	}
@@ -447,7 +460,7 @@ func TestUpdated(t *testing.T) {
 	want := []string{
 		progSystemctl + " stop vos-core",
 		progRunuser + " -u vereinos -- " + progVosCore + " update snapshot --id " + testID,
-		progAptGet + " install -y --no-download -o Dpkg::Options::=--force-confold " + filepath.Join(h.s.stateDir, "work", testID, newVersion, updateproto.DebName(newVersion, testArch)),
+		progAptGet + " install -y -o Acquire::Retries=0 -o Dpkg::Options::=--force-confold " + filepath.Join(h.s.stateDir, "work", testID, newVersion, updateproto.DebName(newVersion, testArch)),
 		progSystemctl + " start vos-core",
 	}
 	if got := h.changing(); !slices.Equal(got, want) {
@@ -719,6 +732,25 @@ func TestNothingToDo(t *testing.T) {
 	h.run()
 	if len(h.calls) != 0 || exists(filepath.Join(h.s.stateDir, updateproto.StateFile)) || exists(filepath.Join(h.s.stateDir, updateproto.ResultFile)) {
 		t.Fatalf("calls %q", h.changing())
+	}
+}
+
+// systemd gives the state directory to root:root at every start; the
+// files the core reads get the group back.
+func TestStateDirGroup(t *testing.T) {
+	h := newFakeHost(t)
+	for _, name := range []string{updateproto.ResultFile, filepath.Join(updateproto.LogDir, testID+".log")} {
+		writeFile(t, filepath.Join(h.s.stateDir, name), []byte("{}"))
+	}
+	symlink(t, "/etc/shadow", filepath.Join(h.s.stateDir, updateproto.StateFile))
+	h.run()
+	for _, name := range []string{"", updateproto.ResultFile, updateproto.LogDir, filepath.Join(updateproto.LogDir, testID+".log")} {
+		if h.chowns[filepath.Join(h.s.stateDir, name)] != testGID {
+			t.Errorf("%s keeps its group: %v", name, h.chowns)
+		}
+	}
+	if _, ok := h.chowns[filepath.Join(h.s.stateDir, updateproto.StateFile)]; ok {
+		t.Error("a symbolic link was changed")
 	}
 }
 

@@ -63,6 +63,6 @@ for line in PrivateNetwork=yes IPAddressDeny=any RestrictAddressFamilies=AF_UNIX
 	StateDirectoryMode=0750 TimeoutStartSec=3h 'ExecStart=/usr/lib/vereinos/vos-upgrade run'; do
 	grep -qx "$line" "$upgrade" || die "vos-core-upgrade.service lacks $line"
 done
-grep -q '^User=' "$upgrade" && die "vos-core-upgrade.service must run as root without User= (systemd would change the group of its StateDirectory)"
+grep -q '^User=\|^Group=' "$upgrade" && die "vos-core-upgrade.service must run as root, without User= or Group= (dpkg and apt would create files with that group)"
 grep -qx 'Unit=vos-core-upgrade.service' "$dir/vos-core-upgrade.path" || die "vos-core-upgrade.path does not start vos-core-upgrade.service"
 echo "systemd-analyze security: vos-core-upgrade.service $(exposure vos-core-upgrade.service) (root, without ProtectSystem; sandbox: ok)"
