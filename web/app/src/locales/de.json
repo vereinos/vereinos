@@ -1140,7 +1140,9 @@
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
       "export": "Mitgliederliste, Rollen, Vereinstermine und Listen aus Modulen als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
       "import": "Mitgliederliste aus einer CSV- oder Excel-Datei (XLSX) übernehmen, mit Vorschau und Fehlerliste.",
-      "transport": "System: die Modul-Versionen der Test-Installation hierher übernehmen, mit Backup vorher."
+      "transport": "System: die Modul-Versionen der Test-Installation hierher übernehmen, mit Backup vorher.",
+      "coreUpdateText": "Das Kern-Update von {{from}} auf {{to}} hat nicht geklappt. Grund und Protokoll stehen auf der Seite Transport.",
+      "coreUpdateShow": "Ansehen"
     },
     "club": {
       "title": "Verein",
@@ -2567,8 +2569,6 @@
       "rolesTitle_one": "{{count}} Rolle",
       "rolesTitle_other": "{{count}} Rollen",
       "rolesIntro": "Neue Rollen legt der Transport an, geänderte bekommen Name und Rechte der Datei. Wer welche Rolle hat, ändert sich nicht.",
-      "coreUpdate": "Kern: {{from}} → {{to}}. Den Kern aktualisiert die Person, die den Server betreut, von Hand; der Transport macht das nicht.",
-      "coreHelp": "So geht das Kern-Update",
       "blockersTitle": "Hindernisse",
       "notesTitle": "Hinweise",
       "nothing": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren."
@@ -2600,7 +2600,7 @@
     },
     "refusal": {
       "blocked": "Diesen Plan kann VereinOS nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
-      "core_update_required": "Zuerst muss der Kern aktualisiert werden: Erst das neue Paket bringt die Modul-Versionen mit. Danach wähle die Datei hier noch einmal.",
+      "core_update_required": "Zuerst kommt das Kern-Update: Erst das neue Paket bringt die Modul-Versionen mit. Danach transportierst du die Module.",
       "install_by_hand": "Ein Modul ist neu. Installiere es zuerst unter „Verwaltung → Module“, wo du seinen Rechten zustimmst. Danach wähle die Datei hier noch einmal.",
       "unknown_right": "Eine Rolle bekommt ein Recht, das diese Installation nicht kennt: Das Modul dazu fehlt hier oder ist älter. Aktualisiere zuerst das Modul unter „Verwaltung → Module“. Danach wähle die Datei hier noch einmal.",
       "toModules": "Zu den Modulen",
@@ -2692,6 +2692,105 @@
       "not_newer": "Ein Modul hat schon diese oder eine neuere Version. Es wurde nichts aktualisiert.",
       "consent_required": "Die neue Version eines Moduls braucht andere Rechte oder Internetzugang und damit deine Zustimmung. Die Person, die den Server betreut, spielt sie von Hand ein.",
       "restore_pending": "Das Modul wartet darauf, dass sein Backup von vor dem Update wiederhergestellt wird."
+    },
+    "core": {
+      "title": "Kern-Update",
+      "versions": "Kern: {{from}} → {{to}}",
+      "source": "Quelle:",
+      "downtime": "Der Kern ist dabei einige Minuten nicht erreichbar. Diese Seite wartet auf ihn.",
+      "backup": "Vorher legt der Server ein Backup an.",
+      "noBackup": "Für Backups fehlt der Schlüssel: Das Update läuft ohne Backup vorher. Den automatischen Rückweg gibt es trotzdem.",
+      "noBackupHelp": "Schlüssel für Backups anlegen",
+      "rollback": "Startet der neue Kern nicht richtig, kehrt der Server von selbst zu {{from}} zurück, mit den Daten von vor dem Update.",
+      "modulesAfter": "Die Module transportierst du danach in einem zweiten Lauf.",
+      "unavailable": "Diese Installation kann ihren Kern nicht selbst aktualisieren, etwa weil sie nicht aus dem Debian-Paket stammt. Die Person, die den Server betreut, spielt das Paket von Hand ein.",
+      "help": "So geht das Kern-Update",
+      "start": "Kern aktualisieren",
+      "confirmDetail": "Kern-Update: {{from}} → {{to}}. Der Kern ist dabei einige Minuten nicht erreichbar.",
+      "intro": "Der Server lädt und prüft das neue Paket, sichert den Kern, spielt das Paket ein und startet den Kern neu.",
+      "running": "Das Kern-Update läuft …",
+      "restarting": "Kern startet neu … Die Seite fragt weiter nach.",
+      "rollingBack": "Der neue Kern ist nicht gesund. Der Server kehrt zur alten Version zurück …",
+      "lost": "Der Kern antwortet seit 10 Minuten nicht. Die Seite fragt jetzt nur noch alle 30 Sekunden nach. Die Person, die den Server betreut, sieht dort mit „sudo vos-upgrade status“ nach, was los ist – vos-upgrade ist das Programm auf dem Server, das den Kern aktualisiert.",
+      "retry": "Erneut prüfen",
+      "keepsRunning": "Du kannst die Seite schließen: Das Update läuft auf dem Server weiter.",
+      "steps": {
+        "download": "Download",
+        "check": "Prüfung",
+        "backup": "Sicherung",
+        "install": "Installation",
+        "restart": "Neustart",
+        "health": "Gesundheitsprüfung"
+      },
+      "stepState": {
+        "done": "erledigt",
+        "current": "läuft …",
+        "pending": "wartet"
+      },
+      "updatedTitle": "Kern aktualisiert",
+      "updated": "Der Kern läuft jetzt mit Version {{to}}. Jetzt kommen die Module.",
+      "continue": "Weiter zum Transport der Module",
+      "outcome": {
+        "refused": {
+          "title": "Kern-Update abgelehnt, nichts geändert",
+          "text": "Der Server hat das Update von {{from}} auf {{to}} abgelehnt. Es hat sich nichts geändert, der Kern läuft weiter mit {{from}}."
+        },
+        "rolled_back": {
+          "title": "Kern-Update zurückgenommen",
+          "text": "Der neue Kern {{to}} wurde nicht gesund. Der Server ist von selbst zu {{from}} zurückgekehrt, mit den Daten von vor dem Update."
+        },
+        "rollback_failed": {
+          "title": "Kern-Update und Rückweg gescheitert",
+          "text": "Das Update auf {{to}} ist gescheitert, und auch der Rückweg zu {{from}} gelang nicht. Die Person, die den Server betreut, muss von Hand eingreifen; die Befehle stehen im Protokoll."
+        }
+      },
+      "reason": "Grund: {{reason}}",
+      "atStep": "(bei: {{step}})",
+      "code": {
+        "bad_request": "Der Auftrag an den Server war ungültig.",
+        "version_mismatch": "Auf dem Server ist eine andere Version installiert als erwartet.",
+        "not_newer": "Die Zielversion ist nicht neuer als die installierte.",
+        "files_missing": "Dateien des Release fehlen.",
+        "signature_invalid": "Die Signatur des Release passt zu keinem bekannten Schlüssel.",
+        "checksum_mismatch": "Eine Datei des Release ist nicht die signierte.",
+        "package_mismatch": "Das Paket passt nicht zu Version oder Architektur.",
+        "no_space": "Auf dem Server ist nicht genug Platz frei.",
+        "snapshot_failed": "Die Kopie der Datenbank vor dem Update ist gescheitert.",
+        "backup_failed": "Das Backup vor dem Update ist gescheitert.",
+        "install_failed": "Das Paket ließ sich nicht installieren.",
+        "core_failed": "Der neue Kern hat sich beendet oder wurde neu gestartet.",
+        "health_timeout": "Der neue Kern hat sich nicht innerhalb von 2 Minuten gemeldet.",
+        "interrupted": "Das Update wurde unterbrochen, etwa durch einen Neustart des Servers.",
+        "release_unavailable": "Eine Datei des Release ließ sich nicht herunterladen.",
+        "rollback": "Der Schritt „{{step}}“ des Rückwegs ist gescheitert.",
+        "rollbackOther": "Ein Schritt des Rückwegs ist gescheitert.",
+        "unknown": "Der Server nennt einen Grund, den diese Seite nicht kennt. Er steht im Protokoll."
+      },
+      "rollbackSteps": {
+        "stop": "Kern anhalten",
+        "install": "altes Paket installieren",
+        "restore": "Datenbank zurückspielen",
+        "start": "Kern starten"
+      },
+      "replays_one": "{{count}} Löschung eines Mitglieds oder Kontos seit der Sicherung führt VereinOS erneut aus.",
+      "replays_other": "{{count}} Löschungen von Mitgliedern und Konten seit der Sicherung führt VereinOS erneut aus.",
+      "noReplays": "Seit der Sicherung wurden keine Mitglieder oder Konten gelöscht.",
+      "toErasures": "Zu Verwaltung → Löschungen",
+      "documents": "Dokumente, die seit dem Update gelöscht wurden, lösche bitte noch einmal von Hand.",
+      "logShow": "Protokoll anzeigen",
+      "logLabel": "Protokoll des Kern-Updates",
+      "logDownload": "Protokoll herunterladen",
+      "noLog": "Für dieses Update gibt es kein Protokoll.",
+      "resultHelp": "Was jetzt zu tun ist",
+      "ack": "Verstanden",
+      "error": {
+        "updater_missing": "Diese Installation kann ihren Kern nicht selbst aktualisieren. Die Person, die den Server betreut, spielt das Paket von Hand ein.",
+        "release_unavailable": "Das Release ließ sich nicht herunterladen. Prüfe die Verbindung des Servers und versuche es später noch einmal. Nichts wurde geändert.",
+        "signature_invalid": "Das Release ist nicht mit einem bekannten Schlüssel signiert. Nichts wurde geändert.",
+        "no_core_update": "Dieser Plan braucht kein Kern-Update mehr. Wähle die Datei noch einmal.",
+        "blocked": "VereinOS kann diesen Plan nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
+        "core_update_running": "Es läuft schon ein Kern-Update. Versuche es in ein paar Minuten noch einmal."
+      }
     }
   }
 }

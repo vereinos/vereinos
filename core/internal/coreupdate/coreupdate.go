@@ -38,6 +38,8 @@ import (
 const (
 	ActionRequest  = "core_update.request"
 	ActionFinished = "core_update.finished"
+	// ActionAck: a person confirmed the result (Ack).
+	ActionAck = "core_update.ack"
 	// ActionRolledBack is recorded by vos-core update restore-snapshot.
 	ActionRolledBack = "core_update.rolled_back"
 	TargetType       = "core_update"
@@ -447,6 +449,8 @@ type Status struct {
 	NoBackupRecipients bool
 	// Available is false without vos-upgrade.
 	Available bool
+	// Source is release_url: the releases come from <Source>/v<version>/.
+	Source string
 }
 
 // Busy reports whether an update is under way.
@@ -459,7 +463,7 @@ func (s Status) Busy() bool {
 // lost (a restart of the core during the download, vos-upgrade killed
 // before it changed anything) as refused, interrupted.
 func (m *Manager) Status(ctx context.Context) (Status, error) {
-	st := Status{Available: m.Available(), NoBackupRecipients: !hasContent(m.opts.Recipients)}
+	st := Status{Available: m.Available(), NoBackupRecipients: !hasContent(m.opts.Recipients), Source: m.opts.ReleaseURL}
 	if err := m.Ingest(ctx); err != nil {
 		m.log.WarnContext(ctx, "core update: taking over result.json failed", "err", err)
 	}
@@ -625,25 +629,34 @@ func (m *Manager) latest(ctx context.Context) (*Update, error) {
 	return &u, nil
 }
 
-// Ack marks the finished update id as seen: the start page of the
-// administration stops showing it.
-func (m *Manager) Ack(ctx context.Context, id string) error {
+// Ack marks the finished update id as seen by by: the start page of the
+// administration stops showing it. The first confirmation goes to the
+// audit log; a second one changes nothing.
+func (m *Manager) Ack(ctx context.Context, by audit.Actor, id string) error {
 	if !updateproto.ValidID(id) {
 		return ErrNotFound
 	}
-	res, err := m.opts.Store.DB().ExecContext(ctx, `UPDATE core_updates SET acknowledged_at = ? WHERE id = ? AND outcome <> '' AND acknowledged_at = ''`,
-		m.opts.Now().UTC().Format(time.RFC3339), id)
-	if err != nil {
-		return fmt.Errorf("coreupdate: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		var outcome string
-		err := m.opts.Store.DB().QueryRowContext(ctx, `SELECT outcome FROM core_updates WHERE id = ?`, id).Scan(&outcome)
-		if err != nil || outcome == "" {
+	now := m.opts.Now().UTC().Format(time.RFC3339)
+	err := m.opts.Store.Tx(ctx, func(tx *sql.Tx) error {
+		var outcome, acked string
+		err := tx.QueryRowContext(ctx, `SELECT outcome, acknowledged_at FROM core_updates WHERE id = ?`, id).Scan(&outcome, &acked)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && outcome == "") {
 			return ErrNotFound
 		}
+		if err != nil || acked != "" {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE core_updates SET acknowledged_at = ? WHERE id = ?`, now, id); err != nil {
+			return err
+		}
+		_, err = m.opts.Audit.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionAck,
+			Target: audit.Target{Type: TargetType, ID: id}, Details: map[string]string{"outcome": outcome}})
+		return err
+	})
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("coreupdate: confirm %s: %w", id, err)
 	}
-	return nil
+	return err
 }
 
 // readLog returns the log of vos-upgrade for update id, or "".

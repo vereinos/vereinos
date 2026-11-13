@@ -10,11 +10,25 @@ import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TransportConfig } from '@/components/transport-config';
+import { CoreUpdateProgress, CoreUpdateResult, CoreUpdateSection } from '@/components/transport-core-update';
 import { TransportRoles } from '@/components/transport-roles';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import {
+  ackCoreUpdate,
+  CORE_LOST_POLL_MS,
+  CORE_REQUEST_ERRORS,
+  CORE_RESTART_MS,
+  CORE_STEPS,
+  coreBusy,
+  coreStepOf,
+  coreUnseen,
+  getCoreUpdate,
+  requestCoreUpdate,
+  type CoreStatus,
+} from '@/lib/core-update';
 import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
@@ -134,6 +148,16 @@ export function AdminTransportPage() {
   const [gone, setGone] = useState(false);
   const [verify, setVerify] = useState<Verify>({ state: 'none' });
   const [announce, setAnnounce] = useState('');
+  // The update of the core: its last state, whether step 4 shows it, since
+  // when the core does not answer (it restarts) and whether that is too long.
+  const [core, setCore] = useState<CoreStatus | null>(null);
+  const [coreMode, setCoreMode] = useState(false);
+  const [coreDown, setCoreDown] = useState<number | null>(null);
+  const [coreLost, setCoreLost] = useState(false);
+  const coreRef = useRef<CoreStatus | null>(null);
+  coreRef.current = core;
+  // Asks for the core update at once ("Check again"); set while it is polled.
+  const corePollNow = useRef<(() => void) | null>(null);
   // The file for the check after the job; a ref, so the poll sees the current one.
   const fileRef = useRef<ChosenFile | null>(null);
   fileRef.current = file;
@@ -141,7 +165,11 @@ export function AdminTransportPage() {
   jobRef.current = job;
   const updates = plan ? updatesOf(plan) : [];
   const roleSteps = plan ? roleStepsOf(plan) : [];
-  const { withReauth, dialog } = useReauth(totp, plan ? confirmDetail(t, updates.length, roleSteps.length) : undefined);
+  const coreStep = plan?.steps.find((s) => s.kind === 'core_update');
+  const { withReauth, dialog } = useReauth(
+    totp,
+    coreStep ? t('transport.core.confirmDetail', { from: coreStep.from, to: coreStep.to }) : plan ? confirmDetail(t, updates.length, roleSteps.length) : undefined,
+  );
   const ids = { file: useId(), fileHint: useId(), fileError: useId(), own: useId(), steps: useId() };
   const canDownload = grantsHave(grants, RIGHT_SYSTEM_READ) && grantsHave(grants, RIGHT_ROLES_READ);
 
@@ -149,19 +177,41 @@ export function AdminTransportPage() {
     const controller = new AbortController();
     const kept = loadStored();
     setStored(kept);
+    // Without an answer about the core update the page works as before.
+    const core = getCoreUpdate(controller.signal).catch(() => null);
     getTransportJobs(controller.signal).then(
-      (jobs) => {
+      async (jobs) => {
+        const c = await core;
         if (controller.signal.aborted) return;
         const newest = jobs[0];
-        if (newest?.state === 'running') {
+        if (c && (coreBusy(c) || coreUnseen(c))) {
+          // A running or unconfirmed update of the core comes first.
+          if (kept) setFile({ name: kept.name, text: kept.text });
+          setCore(c);
+          setCoreMode(true);
+          setStep(3);
+        } else if (newest?.state === 'running') {
           if (kept) setFile({ name: kept.name, text: kept.text });
           setJob(newest);
           setStep(3);
+        } else {
+          setCore(c);
         }
         setView('ready');
       },
-      (err: unknown) => {
+      async (err: unknown) => {
+        const c = await core;
         if (controller.signal.aborted) return;
+        if (c && (coreBusy(c) || coreUnseen(c))) {
+          // Without the supervisor the core may well update itself.
+          if (kept) setFile({ name: kept.name, text: kept.text });
+          setCore(c);
+          setCoreMode(true);
+          setStep(3);
+          setView('ready');
+          return;
+        }
+        setCore(c);
         // Without the supervisor the plan says what is missing.
         const problem = onError(err);
         if (problem === 'unauthenticated') return;
@@ -241,6 +291,70 @@ export function AdminTransportPage() {
     if (failedJob) setAnnounce(t('transport.progress.failed'));
   }, [failedJob, t]);
 
+  // While the core updates itself: ask again and again, also while it
+  // restarts and does not answer; only after CORE_RESTART_MS is that an
+  // error, and from then on the page asks every CORE_LOST_POLL_MS only.
+  const corePolling = coreMode && coreBusy(core);
+  useEffect(() => {
+    if (!corePolling) return;
+    let inFlight = false;
+    let downSince: number | null = null;
+    let lost = false;
+    let asked = 0;
+    const controller = new AbortController();
+    const poll = (now: boolean) => {
+      if (inFlight || (!now && lost && Date.now() - asked < CORE_LOST_POLL_MS)) return;
+      inFlight = true;
+      asked = Date.now();
+      getCoreUpdate(controller.signal).then(
+        (next) => {
+          inFlight = false;
+          if (controller.signal.aborted) return;
+          downSince = null;
+          lost = false;
+          setCoreDown(null);
+          setCoreLost(false);
+          const prev = coreRef.current;
+          if (prev && coreBusy(next) && coreStepOf(prev) !== coreStepOf(next)) {
+            setAnnounce(t(`transport.core.steps.${CORE_STEPS[coreStepOf(next)]}`));
+          }
+          setCore(next);
+        },
+        (err: unknown) => {
+          inFlight = false;
+          if (controller.signal.aborted) return;
+          if (err instanceof ApiError && err.status === 401) {
+            onError(err);
+            return;
+          }
+          // The core is down for the update: no error until it is too long.
+          const now = Date.now();
+          if (downSince === null) {
+            downSince = now;
+            setCoreDown(now);
+            setAnnounce(t('transport.core.restarting'));
+          } else if (now - downSince >= CORE_RESTART_MS && !lost) {
+            lost = true;
+            setCoreLost(true);
+            setAnnounce(t('transport.core.lost'));
+          }
+        },
+      );
+    };
+    corePollNow.current = () => poll(true);
+    const timer = setInterval(() => poll(false), JOB_POLL_MS);
+    return () => {
+      corePollNow.current = null;
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [corePolling, onError, t]);
+
+  const coreFinished = coreMode && core?.phase === 'finished' ? core.update?.outcome : undefined;
+  useEffect(() => {
+    if (coreFinished) setAnnounce(t(coreFinished === 'updated' ? 'transport.core.updatedTitle' : `transport.core.outcome.${coreFinished}.title`));
+  }, [coreFinished, t]);
+
   function goToStep(next: number) {
     setMessage('');
     setStep(next);
@@ -266,6 +380,7 @@ export function AdminTransportPage() {
     if (onError(err) === 'unauthenticated') return '';
     if (!(err instanceof ApiError)) return t('transport.error.generic');
     if (ERRORS.includes(err.code)) return t(`transport.error.${err.code}`);
+    if ((CORE_REQUEST_ERRORS as readonly string[]).includes(err.code)) return t(`transport.core.error.${err.code}`);
     if ((REFUSALS as readonly string[]).includes(err.code)) return refusalText(t, err.code);
     if (err.status === 403) return t('transport.error.forbidden');
     return t('transport.error.generic');
@@ -353,6 +468,87 @@ export function AdminTransportPage() {
       }
     });
 
+  /** Releases the core update of the plan; step 4 follows it over the restart. */
+  const startCore = () =>
+    run(async () => {
+      if (!file || !plan) return;
+      try {
+        const id = await withReauth(() => requestCoreUpdate(file.text, plan.planId));
+        storeTransport({ name: file.name, text: file.text, step: 0 });
+        setCore((prev) => ({
+          phase: 'downloading',
+          step: '',
+          available: true,
+          noBackupRecipients: prev?.noBackupRecipients ?? false,
+          source: prev?.source ?? '',
+          log: '',
+          update: { id, from: coreStep?.from ?? '', to: coreStep?.to ?? '', outcome: '', code: '', step: '', replays: -1, acknowledgedAt: '' },
+        }));
+        setCoreMode(true);
+        setCoreDown(null);
+        setCoreLost(false);
+        setAnnounce(t('transport.core.steps.download'));
+        goToStep(3);
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'plan_changed') {
+          if (await loadPlan(file)) {
+            goToStep(1);
+            setMessage(t('transport.release.planChanged'));
+          }
+          return;
+        }
+        if (err instanceof ApiError && err.code === 'core_update_running') {
+          // Someone else released it meanwhile: follow that one.
+          const c = await getCoreUpdate().catch(() => null);
+          if (c && coreBusy(c)) {
+            setCore(c);
+            setCoreMode(true);
+            goToStep(3);
+            return;
+          }
+          setMessage(t('transport.core.error.core_update_running'));
+          return;
+        }
+        setMessage(errorText(err));
+      }
+    });
+
+  /**
+   * After the result of a core update: confirms it and plans the file
+   * again (the modules come now, or the core update once more); without
+   * the file back to step 1.
+   */
+  const afterCore = () =>
+    run(async () => {
+      const id = core?.update?.id;
+      if (id) {
+        try {
+          await ackCoreUpdate(id);
+        } catch (err) {
+          // Not found means confirmed already; other errors keep the card.
+          if (!(err instanceof ApiError && err.status === 404)) {
+            setMessage(errorText(err));
+            return;
+          }
+        }
+      }
+      setCoreMode(false);
+      setCore((prev) => (prev ? { ...prev, phase: '', update: null, log: '' } : prev));
+      setJob(null);
+      setRolesApplied(false);
+      setRolesDone(false);
+      setVerify({ state: 'none' });
+      const chosen = file;
+      if (chosen && (await loadPlan(chosen))) {
+        forgetStored();
+        setStored(null);
+        goToStep(1);
+        return;
+      }
+      setStored(loadStored());
+      goToStep(0);
+    });
+
   const download = () =>
     run(async () => {
       try {
@@ -407,7 +603,7 @@ export function AdminTransportPage() {
           </p>
           {/* A new heading per step takes the focus, so screen readers announce the step. */}
           <PageHeading key={key}>{t(`transport.${key}.title`)}</PageHeading>
-          <p className="text-body-large text-on-surface-variant">{t(introKey(key, rolesApplied, job !== null))}</p>
+          <p className="text-body-large text-on-surface-variant">{t(coreMode && key === 'progress' ? 'transport.core.intro' : introKey(key, rolesApplied, job !== null))}</p>
         </header>
 
         {step === 0 && (
@@ -472,7 +668,9 @@ export function AdminTransportPage() {
           </>
         )}
 
-        {(step === 1 || step === 2) && plan && <PlanDetails plan={plan} compact={step === 2} />}
+        {(step === 1 || step === 2) && plan && (
+          <PlanDetails plan={plan} compact={step === 2} core={{ status: core, busy, onUpdate: () => void startCore() }} />
+        )}
 
         {step === 2 && (
           <p className="text-body-medium text-on-surface-variant" data-transport-runs-on="">
@@ -480,7 +678,14 @@ export function AdminTransportPage() {
           </p>
         )}
 
-        {step === 3 && (job || rolesApplied) && (
+        {step === 3 && coreMode && core && coreBusy(core) && (
+          <CoreUpdateProgress status={core} unreachable={coreDown !== null} lost={coreLost} onRetry={() => corePollNow.current?.()} />
+        )}
+        {step === 3 && coreMode && core?.update && core.phase === 'finished' && (
+          <CoreUpdateResult update={core.update} log={core.log} busy={busy} onContinue={() => void afterCore()} onAck={() => void afterCore()} />
+        )}
+
+        {step === 3 && !coreMode && (job || rolesApplied) && (
           <Progress job={job} rolesApplied={rolesApplied} gone={gone} verify={verify} hasFile={file !== null} labelId={ids.steps} />
         )}
 
@@ -493,7 +698,7 @@ export function AdminTransportPage() {
           {message}
         </div>
 
-        <HelpLink href={STEP_HELP[step]!}>{t('transport.help')}</HelpLink>
+        <HelpLink href={coreMode && step === 3 ? helpHref('transport', 'kern-update') : STEP_HELP[step]!}>{t('transport.help')}</HelpLink>
 
         {step === 3 ? (
           <div className="flex flex-col gap-3">
@@ -560,7 +765,16 @@ function confirmDetail(t: TFunction, updates: number, roles: number): string {
  * commands, blockers and notes. compact (the release) shows only updates
  * and role steps.
  */
-function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean }) {
+function PlanDetails({
+  plan,
+  compact = false,
+  core: coreProps,
+}: {
+  plan: Plan;
+  compact?: boolean;
+  /** The state of the core update and how to release it; without, the section has no button. */
+  core?: { status: CoreStatus | null; busy: boolean; onUpdate: () => void };
+}) {
   const { t } = useTranslation();
   const ids = { updates: useId(), roles: useId(), config: useId(), blockers: useId(), notes: useId() };
   const refusal = refusalOf(plan);
@@ -592,6 +806,17 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
           {refusal === 'config_by_hand' && <HelpLink href={helpHref('transport', 'konfiguration')}>{t('transport.config.help')}</HelpLink>}
         </section>
       )}
+      {/* The core comes first: its package brings the module versions. */}
+      {!compact && core && (
+        <CoreUpdateSection
+          from={core.from}
+          to={core.to}
+          status={coreProps?.status ?? null}
+          busy={coreProps?.busy ?? false}
+          // Only a plan the core refuses for the core update alone can release it.
+          onUpdate={refusal === 'core_update_required' ? coreProps?.onUpdate : undefined}
+        />
+      )}
       {updates.length > 0 && (
         <section aria-labelledby={ids.updates} className="flex flex-col gap-2">
           <h2 id={ids.updates} className="text-title-medium">
@@ -614,12 +839,6 @@ function PlanDetails({ plan, compact = false }: { plan: Plan; compact?: boolean 
           </h2>
           <p className="text-body-medium text-on-surface-variant">{t('transport.plan.rolesIntro')}</p>
           <TransportRoles steps={roleSteps} labelledBy={ids.roles} />
-        </section>
-      )}
-      {!compact && core && (
-        <section className={boxClass} data-transport-core="">
-          <p className="text-body-large wrap-anywhere">{t('transport.plan.coreUpdate', { from: core.from, to: core.to })}</p>
-          <HelpLink href={helpHref('transport', 'kern-update')}>{t('transport.plan.coreHelp')}</HelpLink>
         </section>
       )}
       {!compact && configSteps.length > 0 && (

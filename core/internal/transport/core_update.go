@@ -19,7 +19,7 @@ import (
 type CoreUpdater interface {
 	Request(ctx context.Context, by audit.Actor, from, to string) (string, error)
 	Status(ctx context.Context) (coreupdate.Status, error)
-	Ack(ctx context.Context, id string) error
+	Ack(ctx context.Context, by audit.Actor, id string) error
 }
 
 // Codes of the answers about an update of the core.
@@ -118,12 +118,14 @@ func (h *Handler) coreUpdate(w http.ResponseWriter, r *http.Request) {
 type coreUpdateJSON struct {
 	// Phase is "", downloading, requested, running or finished; Step the
 	// phase of vos-upgrade while it runs.
-	Phase              string             `json:"phase"`
-	Step               string             `json:"step"`
-	Available          bool               `json:"available"`
-	NoBackupRecipients bool               `json:"no_backup_recipients"`
-	Update             *coreupdate.Update `json:"update"`
-	Log                string             `json:"log"`
+	Phase              string `json:"phase"`
+	Step               string `json:"step"`
+	Available          bool   `json:"available"`
+	NoBackupRecipients bool   `json:"no_backup_recipients"`
+	// Source is release_url; the releases come from <source>/v<version>/.
+	Source string             `json:"source"`
+	Update *coreupdate.Update `json:"update"`
+	Log    string             `json:"log"`
 }
 
 // coreUpdateStatus answers GET CoreUpdatePath: the last update of the
@@ -143,13 +145,14 @@ func (h *Handler) coreUpdateStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, coreUpdateJSON{Phase: st.Phase, Step: st.Step, Available: st.Available,
-		NoBackupRecipients: st.NoBackupRecipients, Update: st.Update, Log: st.Log})
+		NoBackupRecipients: st.NoBackupRecipients, Source: st.Source, Update: st.Update, Log: st.Log})
 }
 
 // coreUpdateAck answers POST CoreUpdateAckPath with {"id":"…"}: the
 // person saw the result of that update.
 func (h *Handler) coreUpdateAck(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.authorize(w, r); !ok {
+	p, ok := h.authorize(w, r)
+	if !ok {
 		return
 	}
 	body, ok := readBody(w, r, 1<<10)
@@ -169,7 +172,7 @@ func (h *Handler) coreUpdateAck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	switch err := h.opts.CoreUpdate.Ack(r.Context(), in.ID); {
+	switch err := h.opts.CoreUpdate.Ack(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, in.ID); {
 	case errors.Is(err, coreupdate.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
 	case err != nil:
