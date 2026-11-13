@@ -1,0 +1,14 @@
+[Unit]
+Description=VereinOS core update: waits for a request of vos-core or an interrupted update
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md#update
+
+[Path]
+# vos-core writes request.json after a person released the update; inflight
+# stays while an update changes the package, so after a restart of the
+# server vos-upgrade goes back to the previous version.
+PathExists=/var/lib/vereinos/core-update/request.json
+PathExists=/var/lib/vos-core-upgrade/inflight
+Unit=vos-core-upgrade.service
+
+[Install]
+WantedBy=multi-user.target

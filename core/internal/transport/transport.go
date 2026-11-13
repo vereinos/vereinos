@@ -34,19 +34,24 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 )
 
-// Endpoints, both for access.TransportApply.
+// Endpoints, all for access.TransportApply.
 const (
 	Prefix    = "/api/v1/transport"
 	PlanPath  = Prefix + "/plan"
 	ApplyPath = Prefix + "/apply"
+	// CoreUpdatePath starts (POST) and shows (GET) the update of the core
+	// a plan with core_update needs; CoreUpdateAckPath confirms its result.
+	CoreUpdatePath    = Prefix + "/core-update"
+	CoreUpdateAckPath = CoreUpdatePath + "/ack"
 )
 
 // Refusals of a plan: why it cannot be applied here. "" means it can.
 const (
 	// RefusalBlocked: the plan has blockers.
 	RefusalBlocked = "blocked"
-	// RefusalCoreUpdate: the core must be updated by hand first; its
-	// package brings the catalog with the module versions.
+	// RefusalCoreUpdate: the core must be updated first, through
+	// CoreUpdatePath; its package brings the catalog with the module
+	// versions.
 	RefusalCoreUpdate = "core_update_required"
 	// RefusalConfig: the plan changes keys of the configuration file. The
 	// core never writes /etc/vereinos/core.json (ProtectSystem=strict) and
@@ -145,6 +150,9 @@ type Options struct {
 	// Confirmations opens the confirmation for apply from a web terminal;
 	// nil means none can be asked for there.
 	Confirmations Confirmations
+	// CoreUpdate asks for an update of the core; nil answers
+	// updater_missing.
+	CoreUpdate CoreUpdater
 	// Base ends the watchers of running jobs when the core stops; nil
 	// means context.Background.
 	Base context.Context
@@ -154,7 +162,7 @@ type Options struct {
 	Logger *slog.Logger
 }
 
-// Handler serves PlanPath and ApplyPath (NewHandler).
+// Handler serves PlanPath, ApplyPath and CoreUpdatePath (NewHandler).
 type Handler struct {
 	opts Options
 	auth access.Authorizer
@@ -164,7 +172,7 @@ type Handler struct {
 	watchers sync.WaitGroup
 }
 
-// NewHandler serves POST PlanPath and POST ApplyPath.
+// NewHandler serves POST PlanPath, POST ApplyPath and CoreUpdatePath.
 func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	switch {
 	case auth == nil:
@@ -183,6 +191,9 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
 	h.mux.HandleFunc("POST "+PlanPath, h.plan)
 	h.mux.HandleFunc("POST "+ApplyPath, h.apply)
+	h.mux.HandleFunc("POST "+CoreUpdatePath, h.coreUpdate)
+	h.mux.HandleFunc("GET "+CoreUpdatePath, h.coreUpdateStatus)
+	h.mux.HandleFunc("POST "+CoreUpdateAckPath, h.coreUpdateAck)
 	return h, nil
 }
 

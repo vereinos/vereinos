@@ -49,6 +49,7 @@ var editKeys = map[string]editKey{
 	"inbox_quota_mb":         {envQuota, kindInt, func(c Config) string { return strconv.Itoa(c.InboxQuotaMB) }},
 	"supervisor_socket":      {envSocket, kindString, func(c Config) string { return c.SupervisorSocket }},
 	"dev_relay_ports":        {envDevRelay, kindInt, func(c Config) string { return strconv.Itoa(c.DevRelayPorts) }},
+	"release_url":            {envRelease, kindString, func(c Config) string { return c.ReleaseURL }},
 }
 
 // Keys returns the keys of the configuration file, sorted.

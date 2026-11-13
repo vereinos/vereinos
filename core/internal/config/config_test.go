@@ -765,3 +765,33 @@ func TestSupervisorSocket(t *testing.T) {
 	_, err = Load([]string{"VOS_CONFIG=" + path, "VOS_SUPERVISOR_SOCKET=run/s.sock"})
 	wantErrContaining(t, err, `supervisor_socket: "run/s.sock" is not an absolute`, "(from VOS_SUPERVISOR_SOCKET)")
 }
+
+func TestReleaseURL(t *testing.T) {
+	if Defaults().ReleaseURL != DefaultReleaseURL || !strings.HasPrefix(DefaultReleaseURL, "https://") {
+		t.Fatalf("default %q", Defaults().ReleaseURL)
+	}
+	noDefaultFile(t)
+	path := writeFile(t, `{"release_url": "https://mirror.example/vereinos"}`)
+	cfg, err := Load([]string{"VOS_CONFIG=" + path})
+	if err != nil || cfg.ReleaseURL != "https://mirror.example/vereinos" {
+		t.Fatalf("from file: %q, %v", cfg.ReleaseURL, err)
+	}
+	if cfg, err = Load([]string{"VOS_CONFIG=" + path, "VOS_RELEASE_URL=https://other.example/r"}); err != nil || cfg.ReleaseURL != "https://other.example/r" || len(cfg.UnknownEnv) != 0 {
+		t.Fatalf("env over file: %+v, %v", cfg, err)
+	}
+	for v, ok := range map[string]bool{
+		"https://codeberg.org/oerm/vereinos/releases/download": true,
+		"http://codeberg.org/oerm/vereinos/releases/download":  false,
+		"https://":                       false,
+		"https://x.example/r?token=1":    false,
+		"https://x.example/r#a":          false,
+		"file:///var/lib/vereinos/rel":   false,
+		"https://user@x.example/release": false,
+	} {
+		c := Defaults()
+		c.ReleaseURL = v
+		if err := c.Validate(); (err == nil) != ok || err != nil && !strings.Contains(err.Error(), "release_url") {
+			t.Errorf("%s: %v", v, err)
+		}
+	}
+}

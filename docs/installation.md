@@ -99,14 +99,15 @@ Exit-Codes: `0` fertig, `1` ein Schritt ist fehlgeschlagen (`apt-get`, `systemct
 
 | Was | Wo |
 | --- | --- |
-| Programme | `/usr/bin/vos-core`, `/usr/bin/vos`, `/usr/bin/vos-supervisor` |
+| Programme | `/usr/bin/vos-core`, `/usr/bin/vos`, `/usr/bin/vos-supervisor`; `/usr/lib/vereinos/vos-upgrade` (0755, nicht im `PATH`) für das [Kern-Update mit Rückweg](#automatisch-mit-rückweg) |
 | Abhängigkeiten (`Depends`) | aus Debian: `docker.io`, `docker-cli`, `docker-compose`, `rootlesskit`, `uidmap`, `slirp4netns`, `dbus-user-session` (rootless Docker), `busybox-static` (`/bin/busybox` für das [Terminal](supervisor.md#terminal)), `procps` (`/bin/kill` für `vos-docker.service`), dazu `systemd`, `init-system-helpers`, `ca-certificates` |
 | Modulkatalog | `/usr/share/vereinos/catalog/<id>/module.json` (die Manifeste aus `modules/`) |
-| Vertrauensanker | `/usr/share/vereinos/allowed_signers` (root, 0644): der Release-Schlüssel, gegen den der Supervisor einen [signierten Modul-Katalog](supervisor.md#signierter-katalog) prüft |
+| Vertrauensanker | `/usr/share/vereinos/allowed_signers` (root, 0644): der Release-Schlüssel, gegen den der Supervisor einen [signierten Modul-Katalog](supervisor.md#signierter-katalog) und `vos-upgrade` die Pakete eines [Kern-Updates](#automatisch-mit-rückweg) prüfen |
 | Dienste | `vos-core.service` (Alias `vereinos.service`), `vos-supervisor.service`, `vos-docker.service` in `/usr/lib/systemd/system/` |
+| Kern-Update | `vos-core-upgrade.path` (eingeschaltet) startet `vos-core-upgrade.service` (root, `oneshot`), ebenda |
 | Backups | `vos-core-backup.service` mit `vos-core-backup.timer` (jede Nacht ab 3:00) und `vos-supervisor-backup.service` mit `vos-supervisor-backup.timer` (ab 3:30), ebenda; die Timer sind eingeschaltet, die Dienste laufen nur über sie oder von Hand |
 | Benutzer | `vereinos` (Kern) und `vereinos-supervisor` (Supervisor und Docker), aus `/usr/lib/sysusers.d/vereinos.conf`; ohne Login-Shell, in keiner weiteren Gruppe, auch nicht in `docker` |
-| Ordner | aus `/usr/lib/tmpfiles.d/vereinos.conf`: `/run/vereinos-supervisor` (2750, `vereinos-supervisor:vereinos`), `/var/backups/vereinos` (0755 root), darin `core` (0700 `vereinos`) und `modules` (0700 `vereinos-supervisor`); von systemd: `/var/lib/vereinos`, `/var/lib/vereinos-supervisor`, `/var/cache/vereinos-supervisor` (je 0700) und `/var/lib/vereinos-docker` (0700, Docker selbst setzt 0710) |
+| Ordner | aus `/usr/lib/tmpfiles.d/vereinos.conf`: `/run/vereinos-supervisor` (2750, `vereinos-supervisor:vereinos`), `/var/backups/vereinos` (0755 root), darin `core` (0700 `vereinos`) und `modules` (0700 `vereinos-supervisor`), `/var/lib/vos-core-upgrade` (0750 `root:vereinos`); von systemd: `/var/lib/vereinos`, `/var/lib/vereinos-supervisor`, `/var/cache/vereinos-supervisor` (je 0700) und `/var/lib/vereinos-docker` (0700, Docker selbst setzt 0710) |
 | Konfiguration | `/etc/vereinos/core.json` (root, 0644), nur wenn sie fehlt, und dann nur mit `supervisor_socket` |
 | Untergeordnete IDs | je 65536 in `/etc/subuid` und `/etc/subgid` für `vereinos-supervisor` (für rootless Docker), hinter dem höchsten belegten Bereich, nur wenn noch kein Eintrag da ist |
 
@@ -123,6 +124,8 @@ Docker kommt aus Debian (`docker.io`, `docker-cli`, `docker-compose`, `rootlessk
 - **`vos-docker`** ist rootless Docker als Systemdienst unter `vereinos-supervisor`, Socket `/run/vereinos-docker/docker.sock` in einem Ordner mit 0700: Der Kern kommt nicht an Docker, und `/run/docker.sock` des systemweiten Daemons nutzt niemand. Details in [Supervisor](supervisor.md#betrieb-mit-rootless-docker-debian-13).
 - **`vos-core-backup`** (`Type=oneshot`) ruft als `vereinos` `vos-core backup create --keep-days ${VOS_BACKUP_KEEP_DAYS}` auf, ohne Docker, höchstens 1 Stunde. **`vos-supervisor-backup`** ruft als `vereinos-supervisor` `vos-supervisor backup create --all …` auf, mit demselben `DOCKER_HOST` wie `vos-supervisor`, höchstens 3 Stunden; es braucht einen laufenden `vos-docker` (`Requisite=`), startet ihn aber nie selbst. Fehlt `/etc/vereinos/backup-recipients.txt` oder ist sie leer, gilt ein Lauf als übersprungen, nicht als fehlgeschlagen, und das Journal sagt warum. Beide laufen ohne Netz (`PrivateNetwork=yes`, `IPAddressDeny=any`, nur `AF_UNIX`), ohne Capabilities, mit `PrivateUsers=yes`, und geben nach (`Nice=10`, `IOSchedulingClass=idle`, `CPUWeight=20`). Schreiben dürfen sie nur: der Kern-Lauf in `/var/lib/vereinos` und `/var/backups/vereinos/core`, der Supervisor-Lauf in `/var/lib/vereinos-supervisor`, `/var/cache/vereinos-supervisor` und `/var/backups/vereinos/modules`; fehlt einer dieser Ordner, scheitert der Lauf. Zeitplan, Aufbewahrung und Drop-ins: [Backup](backup.md#zeitplan).
 
+- **`vos-core-upgrade`** (`Type=oneshot`, höchstens 3 Stunden) führt als root genau `/usr/lib/vereinos/vos-upgrade run` aus, gestartet von `vos-core-upgrade.path`, sobald der Kern `/var/lib/vereinos/core-update/request.json` anlegt oder `/var/lib/vos-core-upgrade/inflight` nach einem unterbrochenen Update noch da ist. Ohne Netz (`PrivateNetwork=yes`, `IPAddressDeny=any`, nur `AF_UNIX` für `systemctl`), mit `ProtectHome`, `PrivateTmp`, `ProtectKernelTunables`/`-Modules`/`-Logs`, `ProtectClock`, `ProtectHostname`, `RestrictRealtime`, `LockPersonality` und `SystemCallArchitectures=native`. `ProtectSystem=` geht nicht, weil `dpkg` nach `/usr` und `/etc` schreibt; `NoNewPrivileges=` und `RestrictSUIDSGID=` gehen nicht, weil Maintainer-Skripte und `runuser` sie brauchen. Ablauf: [Automatisch mit Rückweg](#automatisch-mit-rückweg).
+
 Bewertung mit `systemd-analyze security --offline=true` (Debian 13, systemd 257):
 
 | Unit | Wert |
@@ -132,8 +135,9 @@ Bewertung mit `systemd-analyze security --offline=true` (Debian 13, systemd 257)
 | `vos-docker.service` | 9,2 UNSAFE |
 | `vos-core-backup.service` | 0,2 SAFE |
 | `vos-supervisor-backup.service` | 0,2 SAFE |
+| `vos-core-upgrade.service` | 6,3 MEDIUM |
 
-Der hohe Wert von `vos-docker` ist erwartet: rootless Docker muss Namespaces anlegen und die setuid-Programme `newuidmap`/`newgidmap` aufrufen, verträgt also kaum eine der Sperren. Der Daemon läuft trotzdem als `vereinos-supervisor`, nicht als root.
+Der Wert von `vos-core-upgrade` ist erwartet hoch: Der Dienst muss als root Pakete einspielen. Dafür führt er nur ein Programm aus, ohne Netz, und installiert nur signierte Pakete. Der hohe Wert von `vos-docker` ist erwartet: rootless Docker muss Namespaces anlegen und die setuid-Programme `newuidmap`/`newgidmap` aufrufen, verträgt also kaum eine der Sperren. Der Daemon läuft trotzdem als `vereinos-supervisor`, nicht als root.
 
 Nützliche Befehle:
 
@@ -146,7 +150,7 @@ systemctl list-timers 'vos-*'             # nächstes und letztes Backup
 
 ## Update
 
-Wie bei der Installation, in einem frischen Ordner je Version und nur nach Signatur und Prüfsumme; statt `install.sh` spielt `apt-get` das Paket ein:
+Ist eine Version mit `/usr/lib/vereinos/vos-upgrade` installiert, aktualisiert sich der Server auf Wunsch selbst, mit automatischem Rückweg: [Automatisch mit Rückweg](#automatisch-mit-rückweg). Von Hand geht es so, wie bei der Installation, in einem frischen Ordner je Version und nur nach Signatur und Prüfsumme; statt `install.sh` spielt `apt-get` das Paket ein:
 
 ```sh
 v=<neue version>
@@ -202,6 +206,35 @@ Ein Modul, das so nicht startet, behält seine alten Einstellungen (Exit-Code 1)
 Automatisch geprüft sind `preinst` (mit nachgestelltem `systemctl`, `packaging/preinst_test.go`) und `compose refresh` (mit Docker im Integrationstest). **Noch von Hand auf der Test-VM zu prüfen:** ein Paket-Update mit Backup (beide Dateien im Ziel, `verify` intakt), ohne Schlüssel (Warnung, Update läuft), mit scheiterndem Backup (etwa Empfängerdatei `0666`: Abbruch, alte Version läuft weiter, danach mit `VOS_UPGRADE_WITHOUT_BACKUP=1`) und `compose refresh --all` auf einer Anlage mit Modulen eines älteren Supervisors.
 
 Die Module aktualisiert das Paket nicht selbst: Es bringt nur den neuen Katalog mit, auf Digests festgelegte Images inklusive. Ein Modul kommt danach mit `sudo -u vereinos-supervisor vos-supervisor update <id>` auf die neue Version, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern ([Supervisor, Update](supervisor.md#update)).
+
+### Automatisch mit Rückweg
+
+Braucht ein [Transport](stand.md#kern-update) einen neueren Kern, gibt eine Person mit `core.transport.apply` das Kern-Update frei (`vos stand apply` mit frischem `vos login`). Der Kern lädt dann ohne besondere Rechte die Release-Dateien der Zielversion und der installierten Version von `release_url` nach `/var/lib/vereinos/core-update/<version>/` und legt `request.json` an. `vos-core-upgrade.path` startet daraufhin den root-Dienst `vos-core-upgrade.service` (`/usr/lib/vereinos/vos-upgrade run`). Er läuft unter einer Sperre (`flock` auf `/run/vos-core-upgrade.lock`), ruft Programme nur mit absolutem Pfad und fester Umgebung (`PATH`, `LANG=C`, `DEBIAN_FRONTEND=noninteractive`) und ohne Shell auf und nimmt vom Kern nur `id`, zwei streng geprüfte Versionen (`^20\d\d\.(1[0-2]|[1-9])\.(0|[1-9]\d{0,2})$`) und `arch` an:
+
+1. `request.json` lesen (nur eine reguläre Datei bis 4 KiB, kein Link, JSON ohne unbekannte Felder) und sofort löschen; was keine solche Datei ist (auch ein Ordner), löscht der Dienst ebenso und lehnt ab (`bad_request`). `state.json` mit der Phase entsteht schon hier, **bevor** `request.json` verschwindet: So sieht der Kern immer eine der beiden Dateien und kann eine laufende Prüfung von einem verlorenen Auftrag unterscheiden (im Protokoll steht dann die Phase `checking`). Die Zielversion muss neuer sein, die Ausgangsversion die installierte (`dpkg-query`, Status `install ok installed`), `arch` die von `dpkg --print-architecture`.
+2. Je Version `SHA256SUMS` (bis 64 KiB), `SHA256SUMS.sig` (bis 16 KiB) und das Paket (bis 256 MiB) in das root-eigene `work/<id>/` (`0700`) kopieren. **Vor** dem Kopieren prüft der Dienst den freien Platz aus den Größen der Dateien: in `/var/lib/vos-core-upgrade` für die Kopien, in `/var/lib/vereinos` zweimal `core.db` (Kopie, migrierte Datenbank) und zweimal das größere der beiden Pakete (zum Entpacken, das alte im Rückweg); liegen beide Ordner auf einem Dateisystem, muss alles zusammen passen. Jeden Ordner und jede Datei unterhalb von `/var/lib/vereinos` öffnet er ohne symbolische Links (`openat` mit `O_NOFOLLOW`). Geprüft wird **nur die Kopie**: die Signatur gegen das installierte `/usr/share/vereinos/allowed_signers` (Namensraum `vereinos-release`), genau eine Zeile `  vereinos_<version>_<arch>.deb`, der SHA-256 und mit `dpkg-deb -f` `Package`, `Version` und `Architecture`. Bis hier ändert sich nichts; jede Ablehnung hat einen Code (siehe [Kern-Update](stand.md#kern-update)).
+3. `systemctl stop vos-core`, dann als `vereinos` `vos-core update snapshot` ([Kopie vor einem Kern-Update](backup.md#kopie-vor-einem-kern-update)). Erst jetzt entsteht `inflight`, und `state.json` merkt sich den SHA-256 der Kopie. Lässt sich eine der beiden Dateien nicht schreiben, bricht der Dienst ab, bevor sich etwas ändert (`refused`/`snapshot_failed`): Ohne `inflight` führte ein Neustart des Servers nicht zurück.
+4. `apt-get install -y -o Acquire::Retries=0 -o Dpkg::Options::=--force-confold <work>/vereinos_<neu>_<arch>.deb`: Dabei läuft das [Backup vor dem Update](#update) durch `preinst`, und `postinst` startet den Supervisor neu. Fehlende neue Abhängigkeiten kann `apt` nicht laden (der Dienst hat kein Netz); der Download scheitert, bevor `dpkg` etwas ändert, und das endet als `install_failed`. (`--no-download` geht nicht: Damit sucht `apt` ein lokales Paket in seinem Archiv-Ordner und bricht ab.) Scheitert nur das Vorher-Backup (`preinst`), hat sich nichts geändert: Der alte Kern startet wieder, Ergebnis `refused`/`backup_failed`.
+5. `systemctl start vos-core`. Gesund heißt: Innerhalb von 120 Sekunden ist die Unit `active` und `/var/lib/vereinos/core-update/started.json` nennt die neue Version (der Kern schreibt die Datei nach den Migrationen, sobald er lauscht), danach 30 Sekunden ohne Neustart (`NRestarts` unverändert). Dann löscht der Dienst Kopie, `work/<id>` und `inflight`: `updated`.
+6. **Rückweg** bei einem Fehler ab Schritt 4 oder wenn `inflight` nach einem Neustart des Servers noch da ist (`interrupted`): `systemctl stop vos-core`, das alte Paket mit `apt-get install --allow-downgrades` und `VOS_UPGRADE_WITHOUT_BACKUP=1` (damit `preinst` nicht den kaputten Stand sichert oder den Rückweg abbricht), dann mit dem **alten** Programm `vos-core update restore-snapshot --sha256 <hash>`, `vos-core` starten und wie in Schritt 5 auf die alte Version warten: `rolled_back`. Scheitert ein Schritt des Rückwegs, bleibt `vos-core` gestoppt, die Kopie bleibt liegen (der Kern löscht sie nach 7 Tagen, siehe [Kopie vor einem Kern-Update](backup.md#kopie-vor-einem-kern-update)), und das Ergebnis `rollback_failed` nennt im Protokoll die Befehle für die Handarbeit.
+
+Kein Maintainer-Skript stoppt oder startet `vos-core-upgrade.service` bei einem Update (nur `prerm remove` stoppt ihn): Das laufende, alte Programm führt das Update zu Ende und notfalls zurück.
+
+**Ergebnis und Protokoll:** `/var/lib/vos-core-upgrade/result.json` (`0640 root:vereinos`) mit `id`, `from`, `to`, `outcome` (`updated`, `refused`, `rolled_back`, `rollback_failed`), `code`, `step`, Zeiten und `replays`; dazu `log/<id>.log` (`0640`, die letzten 10 bleiben) mit Zeit, Schritt, Programm, Exit-Code und der Ausgabe von `apt`/`dpkg`, höchstens 64 KiB, nur druckbares ASCII. Was der Kern ins Journal schreibt, steht dort nie, nur der Verweis `journalctl -u vos-core`. Der Kern übernimmt das Ergebnis in die Tabelle `core_updates` und zeigt es in `vos stand core-update status`; auf dem Server zeigt es `sudo /usr/lib/vereinos/vos-upgrade status`.
+
+**Von Hand nach `rollback_failed`** (die Befehle stehen auch im Protokoll):
+
+```sh
+sudo /usr/lib/vereinos/vos-upgrade status          # Ergebnis und Pfad des Protokolls
+sudo dpkg --configure -a                            # nur wenn dpkg einen unterbrochenen Lauf meldet
+sudo VOS_UPGRADE_WITHOUT_BACKUP=1 apt-get install -y --allow-downgrades /var/lib/vos-core-upgrade/work/<id>/<alt>/vereinos_<alt>_<arch>.deb
+sudo runuser -u vereinos -- vos-core update restore-snapshot --sha256 <hash>
+sudo systemctl start vos-core
+```
+
+**Schlüsselwechsel:** `vos-upgrade` prüft gegen das **installierte** `allowed_signers`, also das des alten Pakets. Ein neuer Release-Schlüssel muss deshalb schon in einer Zeile des alten Pakets stehen, bevor ein mit ihm signiertes Release automatisch eingespielt werden kann: erst ein Release mit beiden Zeilen (signiert mit dem alten Schlüssel), dann Releases mit dem neuen. Wer das überspringt, aktualisiert einmal von Hand. Ein übernommener Kern kann so höchstens ein **neueres, signiertes** Release auslösen – genau das darf `core.transport.apply` ohnehin; ein Downgrade gibt es nur im Rückweg und nur auf die geprüfte vorherige Version.
+
+Ein APT-Repository gibt es nicht: Es bräuchte eine eigene Signier-Infrastruktur, und `apt upgrade` würde am Rückweg vorbei aktualisieren. Ein Update, das `apt` von Hand eingespielt hat, rollt `vos-upgrade` nicht zurück.
 
 ### Neue Modul-Versionen ohne neues Paket
 
@@ -302,7 +335,7 @@ Das Skript braucht OpenSSH 8.1 oder neuer und
 
 `SHA256SUMS` ändert sich dabei nicht, die Reproduzierbarkeit bleibt. Hochgeladen werden alle Dateien aus `dist/<version>/` und `SHA256SUMS.sig`.
 
-Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur für Releases (`ssh-keygen -t ed25519 -f ~/.ssh/vereinos-release -C "VereinOS release signing"`); der private Teil verlässt den Rechner des Maintainers nie. Der Namensraum `vereinos-release` sorgt dafür, dass eine Git- oder Login-Signatur mit demselben Schlüssel nicht als Release-Signatur durchgeht, und `allowed_signers` erlaubt den Schlüssel nur für diesen Namensraum und `vereinos-catalog` (den [signierten Modul-Katalog](supervisor.md#signierter-katalog)). Aktueller Schlüssel: `SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE`. Ein Schlüsselwechsel ist ein Pull Request auf `allowed_signers` (alte Zeile raus, neue rein) mit Hinweis in den Release-Notizen und in `SECURITY.md`. Ist ein Schlüssel kompromittiert, steht er in [`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf) als widerrufen, und die unterstützten Releases werden neu signiert, denn die `allowed_signers` alter Tags erlauben ihn weiter.
+Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur für Releases (`ssh-keygen -t ed25519 -f ~/.ssh/vereinos-release -C "VereinOS release signing"`); der private Teil verlässt den Rechner des Maintainers nie. Der Namensraum `vereinos-release` sorgt dafür, dass eine Git- oder Login-Signatur mit demselben Schlüssel nicht als Release-Signatur durchgeht, und `allowed_signers` erlaubt den Schlüssel nur für diesen Namensraum und `vereinos-catalog` (den [signierten Modul-Katalog](supervisor.md#signierter-katalog)). Aktueller Schlüssel: `SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE`. Ein Schlüsselwechsel geht in zwei Releases, jeweils als Pull Request auf `allowed_signers` mit Hinweis in den Release-Notizen und in `SECURITY.md`: erst die neue Zeile dazu (dieses Release noch mit dem alten Schlüssel signiert), dann die alte Zeile raus. Denn das [automatische Kern-Update](#automatisch-mit-rückweg) prüft gegen das `allowed_signers` des installierten Pakets: Ein Release mit einem Schlüssel, der dort noch fehlt, lehnt es ab (`signature_invalid`). Ist ein Schlüssel kompromittiert, steht er in [`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf) als widerrufen, und die unterstützten Releases werden neu signiert, denn die `allowed_signers` alter Tags erlauben ihn weiter.
 
 ## Abnahme
 
@@ -336,5 +369,16 @@ Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur f�
 - Backup: `keygen`, `create` (0600 `vereinos`), `verify` mit und ohne Identität intakt; `restore --replace` bei gestopptem Kern, danach `audit verify` intakt und Anmeldung wie vorher.
 - `reboot`: alle drei Dienste laufen wieder. Update auf 2026.10.1 mit `apt-get install`: `vos-docker` läuft weiter (gleiche PID), Daten und Prüfprotokoll intakt, Anmeldung gelingt.
 - `apt-get purge vereinos`: Ordner, `core.json` und Benutzer bleiben und werden genannt; erneutes `install` startet mit den alten Daten.
+
+**Container (2026-11-13, Job kern-update-rollback-f9af):** derselbe Aufbau (`debian:13`, systemd als PID 1, privilegiert, `policy-rc.d` entfernt). `scripts/release 2026.11.90`: `lintian` ohne Fehler und Warnungen, `packaging/check-units`: `systemd-analyze verify` ohne Meldung für alle neun Units, `security` 0,2 für beide Backup-Dienste und 6,3 für `vos-core-upgrade.service` mit vollständiger Sandbox. Für den Rückweg vier Test-Pakete mit `packaging/build-deb` aus derselben Quelle, mit einem Test-`allowed_signers` (eigener Wegwerf-Schlüssel, Namensraum `vereinos-release`), jedes `SHA256SUMS` damit signiert: 2026.11.80 und 2026.11.81 regulär, 2026.11.82 mit einem `vos-core`, das mit Exit-Code 1 endet, 2026.11.83 mit einem, das nie `started.json` schreibt. Die Dateien legte ein Skript als `vereinos` nach `/var/lib/vereinos/core-update/<version>/` und schrieb `request.json` wie der Kern (den Weg über die API prüfen die Tests mit `httptest`):
+
+- 2026.11.80 → 2026.11.81 mit Schlüssel für Backups: `vos-core-upgrade.path` startet den Dienst, `preinst` sichert den Kern (neue Datei in `/var/backups/vereinos/core`), `updated` nach 33 s, `vos-core version` 2026.11.81, Kopie, `work/<id>` und `inflight` weg.
+- 2026.11.81 → 2026.11.82: Unit `failed` nach drei Neustarts, `rolled_back`/`core_failed`; das alte Paket mit `--allow-downgrades` und `VOS_UPGRADE_WITHOUT_BACKUP=1` (Warnung von `preinst`), `restore-snapshot`, 2026.11.81 läuft wieder, `before-rollback-<zeit>/` mit der Datenbank der neueren Version (darin der `backup.create` des Vorher-Backups, der in der wieder eingesetzten fehlt), `vos-core audit verify` intakt.
+- 2026.11.81 → 2026.11.83, Neustart des Containers während der Gesundheitsprüfung: Nach dem Boot startet die Path-Unit den Dienst wegen `inflight`, `rolled_back`/`interrupted` (Schritt `health`), 2026.11.81 läuft wieder.
+- Der Kern übernimmt jedes Ergebnis einmal („core update ended“); Protokolle und `result.json` sind `0640 root:vereinos`, das Protokoll enthält nur Programme, Exit-Codes und die Ausgabe von `apt`/`dpkg`.
+
+Nach den Änderungen aus dem Review (Platzprüfung vor dem Kopieren, Abbruch ohne `inflight`, Aufräumen der Kopie) dieselben drei Fälle erneut (2026-11-13): `updated`, `rolled_back`/`core_failed` und `rolled_back`/`interrupted` wie oben. Zusätzlich: ein (nicht leerer) Ordner `request.json` endet in einem Lauf mit `refused`/`bad_request`, der Ordner ist weg, `vos-core-upgrade.path` bleibt aktiv; eine liegen gebliebene `update-snapshot/` ohne Auftrag und ohne `inflight` löscht ein Lauf von `vos-upgrade`.
+
+Dabei gefunden und behoben: `apt-get install --no-download` bricht mit einem lokalen Paket ab („Pathname to install is not absolute“), darum ohne diese Option (der Dienst hat kein Netz); der Start des alten Kerns nach einem `failed` brauchte `systemctl reset-failed`; systemd gibt das `StateDirectory` bei jedem Start root:root, `vos-upgrade` gibt die Gruppe `vereinos` zurück. Das Protokoll eines unterbrochenen Updates beginnt nach dem Neustart neu (es wird erst am Ende geschrieben).
 
 **Noch offen:** Zertifikat von Let's Encrypt mit echter Domain (VPS), ein lauffähiges Modul mit Speicher- und CPU-Grenzen und der Rückweg zum Kern (Schritt 8 der [Anleitung](abnahme-debian-vm.md)) – sobald ein Modul-Image im Katalog ist.

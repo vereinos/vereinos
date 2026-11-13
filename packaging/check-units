@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks the systemd units of the package as Debian 13 sees them:
-# systemd-analyze verify finds nothing in any unit, and the backup services
-# are rated at least as safe as vos-core.service (systemd-analyze security).
+# systemd-analyze verify finds nothing in any unit, the backup services
+# are rated at least as safe as vos-core.service (systemd-analyze security),
+# and the root service of the core update keeps its sandbox.
 # Runs as root in a throwaway debian:13 container with the package systemd
 # (scripts/release), because it unpacks the package into /.
 #
@@ -17,8 +18,9 @@ command -v systemd-analyze >/dev/null 2>&1 || die "systemd-analyze is missing (p
 
 dpkg-deb -x "$1" /
 dir=/usr/lib/systemd/system
-units=$(cd "$dir" && ls vos-*.service vos-*.timer)
-[ "$(printf '%s\n' "$units" | wc -l)" -eq 7 ] || die "expected 7 units in the package, found: $units"
+units=$(cd "$dir" && ls vos-*.service vos-*.timer vos-*.path)
+[ "$(printf '%s\n' "$units" | wc -l)" -eq 9 ] || die "expected 9 units in the package, found: $units"
+[ -x /usr/lib/vereinos/vos-upgrade ] || die "/usr/lib/vereinos/vos-upgrade is missing or not executable"
 
 paths=""
 for u in $units; do paths="$paths $dir/$u"; done
@@ -51,3 +53,16 @@ for u in vos-core-backup.service vos-supervisor-backup.service; do
 		die "$u has exposure $level, worse than vos-core.service ($core)"
 	echo "systemd-analyze security: $u $level (vos-core.service $core)"
 done
+
+# vos-core-upgrade.service runs as root and cannot have ProtectSystem= (dpkg
+# writes to /usr and /etc): every other part of its sandbox must stay.
+upgrade=$dir/vos-core-upgrade.service
+for line in PrivateNetwork=yes IPAddressDeny=any RestrictAddressFamilies=AF_UNIX ProtectHome=yes PrivateTmp=yes \
+	ProtectKernelTunables=yes ProtectKernelModules=yes ProtectKernelLogs=yes ProtectClock=yes ProtectHostname=yes \
+	RestrictRealtime=yes LockPersonality=yes SystemCallArchitectures=native StateDirectory=vos-core-upgrade \
+	StateDirectoryMode=0750 TimeoutStartSec=3h 'ExecStart=/usr/lib/vereinos/vos-upgrade run'; do
+	grep -qx "$line" "$upgrade" || die "vos-core-upgrade.service lacks $line"
+done
+grep -q '^User=\|^Group=' "$upgrade" && die "vos-core-upgrade.service must run as root, without User= or Group= (dpkg and apt would create files with that group)"
+grep -qx 'Unit=vos-core-upgrade.service' "$dir/vos-core-upgrade.path" || die "vos-core-upgrade.path does not start vos-core-upgrade.service"
+echo "systemd-analyze security: vos-core-upgrade.service $(exposure vos-core-upgrade.service) (root, without ProtectSystem; sandbox: ok)"

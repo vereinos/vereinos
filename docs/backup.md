@@ -224,6 +224,20 @@ Nach einem Totalausfall in dieser Reihenfolge:
 
 Ohne VereinOS lässt sich ein Backup im Notfall mit dem Programm [age](https://age-encryption.org) (ab Version 1.3 für `age1pq1…`) entpacken: `age -d -i identitaet.txt vereinos-core-….tar.age | tar x`. Darin liegen `manifest.json`, die Daten und `checksums.json`.
 
+## Kopie vor einem Kern-Update
+
+Ein [Kern-Update mit Rückweg](installation.md#automatisch-mit-rückweg) braucht zusätzlich zum verschlüsselten Vorher-Backup (`preinst`) eine Kopie von `core.db`, die der Server **ohne** die Identität wieder einsetzen kann. Dafür ruft `vos-upgrade` bei gestopptem Kern als `vereinos` auf:
+
+```sh
+vos-core update snapshot [--id <update>]                     # gibt den SHA-256 der Kopie aus
+vos-core update restore-snapshot --sha256 <hash> [--id <update>]   # nur nach einem gescheiterten Update
+```
+
+- `snapshot` schreibt mit `VACUUM INTO` nach `<data_dir>/update-snapshot/core.db` (Ordner `0700`, Datei `0600`) und daneben `snapshot.json` mit Zeitpunkt, SHA-256 und Version. Er hält dabei `core.lock` und `backup.lock`; läuft der Kern, endet er mit Exit-Code 1. Die Datenbank öffnet er ohne Migration.
+- `restore-snapshot` läuft mit dem Programm der **alten** Version (nach dem Zurückspielen ihres Pakets), ebenfalls unter `core.lock` (Kern läuft: Exit-Code 1). Stimmt der SHA-256 der Kopie nicht, endet er mit Exit-Code 2 und ändert nichts. Sonst verschiebt er `core.db`, `core.db-wal` und `core.db-shm` der neuen Version nach `<data_dir>/before-rollback-<zeit>/` (`0700`), setzt die Kopie ein, stellt wie [beim Restore](#kern) die Löschungen von Mitgliedern und Konten seit dem Zeitpunkt der Kopie in die Warteschlange (`erasure.replay_queued`, Ziel `core_update/<id>`), schreibt `core_update.rolled_back` ins Prüfprotokoll und gibt die Zahl der erneuten Löschungen aus.
+
+Nach einem erfolgreichen Update, einem Rückweg oder einer Ablehnung löscht `vos-upgrade` die Kopie sofort; ebenso, wenn er ohne Auftrag und ohne `inflight` startet und eine Kopie findet (etwa nach einem Stromausfall zwischen Kopie und `inflight`). Nur nach `rollback_failed` bleibt sie für die Handarbeit liegen. Eine liegen gebliebene Kopie löscht der Kern in seiner täglichen Bereinigung 7 Tage nach ihrem Zeitpunkt in `snapshot.json` (fehlt die Datei, nach dem Änderungszeitpunkt des Ordners), aber nur, wenn kein Update läuft (kein `request.json`, kein `state.json`, kein `inflight`). Bis dahin erreichen Löschungen nach Art. 17 DSGVO die Kopie nicht; wer sie früher loswerden will, löscht `<data_dir>/update-snapshot/` von Hand, sobald der Kern wieder läuft. `before-rollback-<zeit>/` löscht der Kern nach 7 Tagen selbst (tägliche Bereinigung); bis dahin liegt dort die Datenbank der neueren Version mit allen Änderungen seit der Kopie, etwa für den Fall, dass jemand doch etwas daraus braucht. `core.key` und die PDFs des Postfachs bleiben beim Rückweg, wie sie sind: Ein Update ändert den Schlüssel nicht, und PDFs, die nach der Kopie hinzukamen, nennt die alte Datenbank nicht.
+
 ## Format
 
 - Dateiname `vereinos-<art>-<UTC-Zeit>.tar.age`, Art `core` oder `module-<id>`, Zeit wie `20261026T031500Z`.

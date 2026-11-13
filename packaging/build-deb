@@ -5,8 +5,8 @@
 # as a normal user thanks to --root-owner-group.
 #
 # Usage: SOURCE_DATE_EPOCH=<t> packaging/build-deb <version> <arch> <bindir> <notices> <outdir>
-#   <bindir> holds vos-core, vos and vos-supervisor for <arch>; <notices> is
-#   LICENSE-3RD-PARTY from packaging/notices.
+#   <bindir> holds vos-core, vos, vos-supervisor and vos-upgrade for <arch>;
+#   <notices> is LICENSE-3RD-PARTY from packaging/notices.
 set -eu
 
 usage() {
@@ -38,10 +38,15 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 pkg=$work/vereinos
 
-for p in vos-core vos vos-supervisor; do
+for p in vos-core vos vos-supervisor vos-upgrade; do
 	[ -f "$bindir/$p" ] || { echo "build-deb: $bindir/$p is missing" >&2; exit 1; }
+done
+for p in vos-core vos vos-supervisor; do
 	install -D -m 0755 "$bindir/$p" "$pkg/usr/bin/$p"
 done
+# The root service of the core update (vos-core-upgrade.service), not in
+# PATH: nobody runs it by hand but vos-upgrade status.
+install -D -m 0755 "$bindir/vos-upgrade" "$pkg/usr/lib/vereinos/vos-upgrade"
 [ -s "$notices" ] || { echo "build-deb: $notices is missing or empty" >&2; exit 1; }
 
 # module.json of every module, image.json (version, digest) of the pinned ones.
@@ -51,7 +56,8 @@ install -D -m 0644 "$here/allowed_signers" "$pkg/usr/share/vereinos/allowed_sign
 
 install -d -m 0755 "$pkg/usr/lib/systemd/system" "$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d"
 for unit in vos-core.service vos-supervisor.service vos-docker.service \
-	vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer; do
+	vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer \
+	vos-core-upgrade.path vos-core-upgrade.service; do
 	install -m 0644 "$here/systemd/$unit" "$pkg/usr/lib/systemd/system/$unit"
 done
 install -m 0644 "$here/sysusers.conf" "$pkg/usr/lib/sysusers.d/vereinos.conf"
