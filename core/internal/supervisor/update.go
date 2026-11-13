@@ -136,6 +136,9 @@ type updateOptions struct {
 	recipients, outDir   string
 	noPull, allowRootful bool
 	rollback             bool
+	// abandonSnapshot gives up the snapshot of a sqlite module in a
+	// rollback (abandonable): the module waits for the backup instead.
+	abandonSnapshot bool
 	// version, if set, is the version the caller checked in the catalog;
 	// a catalog that offers another one by now refuses the update. So
 	// does manifestSHA256, if set, for another manifest (manifestSHA256).
@@ -160,10 +163,20 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	fs.StringVar(&o.recipients, "recipients", backup.DefaultRecipients, "recipients file of the backup before the update")
 	fs.StringVar(&o.outDir, "out-dir", "", "directory of the backup before the update")
 	fs.BoolVar(&o.rollback, "rollback", false, "go back to the version before an interrupted update")
+	fs.BoolVar(&o.abandonSnapshot, "abandon-snapshot", false, "with --rollback: delete the local copy of the data instead of putting it back; the module then needs the backup from before the update")
+	yes := fs.Bool("yes", false, "confirm --abandon-snapshot")
 	dirFlag := fs.String("dir", "", "state directory")
 	id, err := parseWithID(fs, args)
 	if err != nil {
 		return err
+	}
+	switch {
+	case o.abandonSnapshot && !o.rollback:
+		return usagef("update --abandon-snapshot: only with --rollback")
+	case *yes && !o.abandonSnapshot:
+		return usagef("update --yes: only with --rollback --abandon-snapshot")
+	case o.abandonSnapshot && !*yes:
+		return usagef("update %s --rollback --abandon-snapshot deletes the local copy of the data of module %s from before the update instead of putting it back. The module then stays stopped until the encrypted backup from before the update is restored, which needs the backup identity. Nothing was changed; add --yes to go ahead", id, id)
 	}
 	dir, err := stateDir(*dirFlag, env)
 	if err != nil {
@@ -195,7 +208,12 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 		if mk == nil {
 			return usagef("update --rollback: module %s has no interrupted update", id)
 		}
-		return rollbackUpdate(context.WithoutCancel(ctx), env, log, dir, mk)
+		if o.abandonSnapshot {
+			if err := abandonable(mk); err != nil {
+				return err
+			}
+		}
+		return rollbackUpdate(context.WithoutCancel(ctx), env, log, dir, mk, o.abandonSnapshot)
 	}
 	if st == nil {
 		return usagef("module %s is not installed (installed modules: vos-supervisor list); install it with vos-supervisor install --catalog-id %s", id, id)
@@ -345,7 +363,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	if err := applyUpdate(ctx, env, dir, st, nm, entry.raw, oldCompose, newCompose); err != nil {
 		log.Error("update failed; rolling back", "module", id, "from", st.Version, "to", nm.Version, "err", err)
 		// Even after SIGTERM: the module must not stay half updated.
-		rerr := rollbackUpdate(context.WithoutCancel(ctx), env, log, dir, &mk)
+		rerr := rollbackUpdate(context.WithoutCancel(ctx), env, log, dir, &mk, false)
 		// Exit 1 in any case, so not wrapped: a usage error inside must not make it 2.
 		msg := fmt.Sprintf("update of module %s to %s failed: %v", id, nm.Version, err)
 		if rerr != nil {
@@ -789,6 +807,25 @@ func checkSettled(ctx context.Context, env Env, project, file, id string) error 
 	return nil
 }
 
+// abandonable refuses (exit 2) --abandon-snapshot for the mark mk unless
+// it holds the snapshot of a sqlite module and the rollback has not
+// finished: a postgres snapshot is a database next to the module's, and
+// whatever keeps it from coming back would stop the restore as well.
+func abandonable(mk *updateMarker) error {
+	id := mk.ID
+	switch {
+	case mk.restorePending():
+		return usagef("update --abandon-snapshot: module %s is rolled back already and has no snapshot any more; restore the backup from before the update: %s", id, mk.restoreCommand())
+	case mk.Snapshot == "":
+		return usagef("update --abandon-snapshot: the update of module %s has no snapshot; run vos-supervisor update %s --rollback", id, id)
+	case mk.Snapshot == snapshotDatabase:
+		return usagef("update --abandon-snapshot: module %s keeps its snapshot as a database; fix the database first; backup restore needs it too. Then run vos-supervisor update %s --rollback", id, id)
+	case mk.Snapshot != snapshotVolume:
+		return usagef("update --abandon-snapshot: module %s has a snapshot of the unknown kind %q", id, mk.Snapshot)
+	}
+	return nil
+}
+
 // rollbackUpdate stops the module of the unfinished update mk and puts the
 // files of the old version back. Without a database the old version
 // starts again (its image is still there, pinned by digest). With one it
@@ -802,7 +839,10 @@ func checkSettled(ctx context.Context, env Env, project, file, id string) error 
 // phaseRestorePending, which backup restore clears; on an error it stays
 // for the next update --rollback. Run again while the restore is pending,
 // it starts the database (postgres) and repeats the restore command.
-func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, mk *updateMarker) error {
+// abandon (--abandon-snapshot, checked by abandonable) treats the
+// snapshot as unusable without trying it, for a failure that does not
+// pass.
+func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, mk *updateMarker, abandon bool) error {
 	id := mk.ID
 	project, file := Project(id), composePath(dir, id)
 	if mk.restorePending() {
@@ -849,17 +889,28 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 		return nil
 	}
 	if mk.Snapshot != "" {
-		err := restoreSnapshot(ctx, env, dir, st, mk)
+		err := errSnapshotAbandoned
+		if !abandon {
+			err = restoreSnapshot(ctx, env, dir, st, mk)
+		}
 		if err == nil {
 			return rollbackWithData(ctx, env, log, dir, st, mk, retry)
 		}
 		if !snapshotUnusable(err) {
 			// Docker or db failed, the snapshot may well be intact: it
 			// stays, and so does the mark without restore_pending.
+			way := ""
+			if mk.Snapshot == snapshotVolume {
+				way = fmt.Sprintf("; if it keeps failing: vos-supervisor update %s --rollback --abandon-snapshot --yes (needs the backup identity)", id)
+			}
 			log.Warn("restoring the snapshot from before the update failed; it stays for the next rollback", "module", id, "snapshot", mk.Snapshot, "err", err)
-			return fmt.Errorf("roll back module %s: the files of version %s are back, but putting back its data from the snapshot failed; the snapshot stays and the module stays stopped; %s: %w", id, mk.From, retry, err)
+			return fmt.Errorf("roll back module %s: the files of version %s are back, but putting back its data from the snapshot failed; the snapshot stays and the module stays stopped; %s%s: %w", id, mk.From, retry, way, err)
 		}
-		log.Warn("the snapshot from before the update could not be restored; the module needs the backup from before the update", "module", id, "snapshot", mk.Snapshot, "err", err)
+		if abandon {
+			log.Warn("the snapshot from before the update is abandoned; the module needs the backup from before the update", "module", id, "snapshot", "abandoned")
+		} else {
+			log.Warn("the snapshot from before the update could not be restored; the module needs the backup from before the update", "module", id, "snapshot", mk.Snapshot, "err", err)
+		}
 		fmt.Fprintf(env.Stdout, "Module %s: the snapshot of its data from before the update could not be restored (%v).\n", id, err)
 		if _, err := dropSnapshot(ctx, env, dir, id, mk.Database); err != nil {
 			log.Warn("the snapshot from before the update stays; the next backup run after the restore deletes it", "module", id, "err", err)

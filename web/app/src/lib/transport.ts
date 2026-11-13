@@ -421,3 +421,31 @@ export function forgetStored(): void {
     // Nothing was stored then.
   }
 }
+
+// Set right before the reload after a core update: the new bundle plans
+// the kept file at once. Holds no data, only that it was set.
+const REPLAN_KEY = 'vos-transport-replan';
+
+export function markReplan(): void {
+  try {
+    window.sessionStorage.setItem(REPLAN_KEY, '1');
+  } catch {
+    // Then the page opens at step 1 with "Continue with …".
+  }
+}
+
+/** Whether the mark was set; removes it in any case, so it works once. */
+export function takeReplan(): boolean {
+  try {
+    const set = window.sessionStorage.getItem(REPLAN_KEY) === '1';
+    window.sessionStorage.removeItem(REPLAN_KEY);
+    return set;
+  } catch {
+    return false;
+  }
+}
+
+/** The reload of the tab; an object, so tests can replace it (jsdom cannot reload). */
+export const browserPage = {
+  reload: (): void => window.location.reload(),
+};

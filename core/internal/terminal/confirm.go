@@ -19,7 +19,7 @@ import (
 // ConfirmPath is the prefix of the confirmations: the shell asks for an
 // action through the API (e.g. POST /api/v1/modules/{id}/stop), the
 // browser that opened the terminal confirms it at ConfirmPath+{id}
-// (docs/supervisor.md, "Supervisor-Befehle in der Shell").
+// (docs/terminal.md, "Supervisor-Befehle in der Shell").
 const ConfirmPath = Path + "/confirmations/"
 
 // States of a confirmation.

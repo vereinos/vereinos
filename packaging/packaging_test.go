@@ -286,10 +286,15 @@ func TestInstallShOrder(t *testing.T) {
 // system-wide Docker; lintian-overrides relies on this. A call is systemctl
 // as a command: at the start of a line, after an operator, in $(…) or
 // backticks, after a case pattern, a shell keyword or exec, behind command
-// or env (with options and VAR=value), also as /bin/systemctl and the like.
-// Text after echo or in a heredoc is not run and does not count.
+// or env (with options and VAR=value), behind timeout, nohup, nice and
+// setsid (with their options and arguments, such as the duration), in
+// sh|bash|dash -c '…' or "…", also nested and as /bin/systemctl and the
+// like. Text after echo or in a heredoc is not run and does not count. A
+// wrapper takes any word before systemctl as its argument: a call found
+// wrongly is better than one missed.
 var systemctlCall = regexp.MustCompile("(?:^|[;&|!(){`]|\\b(?:if|then|elif|else|do|while|until|exec))\\s*" +
-	"(?:(?:command(?:\\s+-p)?|env(?:\\s+[^\\s;&|()`]+)*?)\\s+)?" +
+	"(?:(?:command(?:\\s+-p)?|(?:env|timeout|nohup|nice|setsid)(?:\\s+[^\\s;&|()`]+)*?)\\s+|" +
+	"(?:(?:/usr)?/bin/)?(?:sh|bash|dash)\\s+-c\\s+['\"]\\s*)*" +
 	"(?:(?:/usr)?/s?bin/)?(?P<cmd>systemctl)\\s")
 
 // allowedSystemctl are the only systemctl calls maintainer scripts may make.
@@ -382,6 +387,25 @@ func TestCallsSystemctl(t *testing.T) {
 		{"env FOO=1 /bin/systemctl start vos-core", true},
 		{"command systemctl start vos-core", true},
 		{"command -p systemctl start vos-core", true},
+		{"timeout 10 systemctl start foo", true},
+		{"timeout -k 5 10s systemctl start foo", true},
+		{"timeout --signal=KILL --kill-after=5 1m systemctl start foo", true},
+		{"nohup systemctl start foo &", true},
+		{"nice -n 10 systemctl start foo", true},
+		{"setsid -f systemctl start foo", true},
+		{"sh -c 'systemctl start foo'", true},
+		{`bash -c "systemctl restart foo"`, true},
+		{"dash -c ' systemctl stop foo'", true},
+		{"/bin/sh -c 'systemctl start foo'", true},
+		{"nohup timeout 5 nice systemctl start foo", true},
+		{"true && setsid sh -c 'systemctl start foo'", true},
+		{`echo "use timeout 5 systemctl start foo"`, false},
+		{"echo nohup systemctl start foo", false},
+		{"# timeout 5 systemctl start foo", false},
+		{`echo "sh -c 'systemctl start foo'"`, false},
+		{"sh -c 'echo systemctl start foo'", false},
+		{"nohup mysystemctl start foo", false},
+		{"timeout 5 mysystemctl start foo", false},
 		{`echo "vereinos: a service did not start; see: systemctl status vos-docker vos-supervisor vos-core" >&2`, false},
 		{"  sudo systemctl disable --now docker.socket docker.service", false},
 		{"# systemctl start foo", false},
@@ -415,6 +439,11 @@ func TestForbiddenSystemctl(t *testing.T) {
 		{"", "abort-upgrade) systemctl start vos-core ;;", 1},
 		{"", "env -u X systemctl start vos-core", 1},
 		{"", "command systemctl start vos-core", 1},
+		{"", "timeout 5 systemctl start vos-core", 1},
+		{"", "sh -c 'systemctl --system daemon-reload'", 1},
+		{"", "nohup systemctl restart vos-core &", 1},
+		{"", "timeout 30 systemctl --system daemon-reload || true", 0},
+		{"preinst", "nohup systemctl start vos-core-backup.service &", 1},
 		{"preinst", "\t\t\tsystemctl start vos-core-backup.service || failed vos-core-backup.service", 0},
 		{"preinst", "\t\t\t\tsystemctl start vos-supervisor-backup.service || failed vos-supervisor-backup.service", 0},
 		{"preinst", "\t\t\tif systemctl -q is-active vos-docker.service; then", 0},

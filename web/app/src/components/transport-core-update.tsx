@@ -97,7 +97,7 @@ export function CoreUpdateSection({
           </HelpLink>
         </div>
       )}
-      <HelpLink href={helpHref('transport', 'kern-update')}>{t('transport.core.help')}</HelpLink>
+      <HelpLink href={helpHref('kern-update', 'ablauf')}>{t('transport.core.help')}</HelpLink>
       {available && onUpdate && (
         <div className="flex max-w-full flex-wrap gap-2">
           <Button type="button" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={onUpdate}>
@@ -147,7 +147,7 @@ export function CoreUpdateProgress({
                 {t('transport.core.retry')}
               </Button>
             </div>
-            <HelpLink href={helpHref('transport', 'kern-rueckweg')}>{t('transport.core.resultHelp')}</HelpLink>
+            <HelpLink href={helpHref('kern-update', 'rueckweg')}>{t('transport.core.resultHelp')}</HelpLink>
           </>
         ) : unreachable ? (
           <p className="text-body-large" data-core-restarting="">
@@ -212,7 +212,7 @@ export function CoreUpdateResult({
           {t('transport.core.updatedTitle')}
         </h2>
         <p className="text-body-large">{t('transport.core.updated', { to: update.to })}</p>
-        <HelpLink href={helpHref('transport', 'kern-update')}>{t('transport.core.help')}</HelpLink>
+        <HelpLink href={helpHref('kern-update', 'ablauf')}>{t('transport.core.help')}</HelpLink>
         <div className="flex max-w-full flex-wrap gap-2">
           <Button type="button" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={onContinue}>
             {t('transport.core.continue')}
@@ -276,7 +276,7 @@ export function CoreUpdateResult({
       ) : (
         <p className="text-body-medium">{t('transport.core.noLog')}</p>
       )}
-      <HelpLink href={helpHref('transport', 'kern-rueckweg')} className={tone.text}>
+      <HelpLink href={helpHref('kern-update', 'rueckweg')} className={tone.text}>
         {t('transport.core.resultHelp')}
       </HelpLink>
       <div className="flex max-w-full flex-wrap gap-2">

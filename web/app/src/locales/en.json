@@ -2710,6 +2710,7 @@
       "intro": "The server downloads and checks the new package, backs up the core, installs the package and restarts the core.",
       "running": "The core update is running …",
       "restarting": "The core is restarting … The page keeps asking.",
+      "reloading": "The page is reloading …",
       "rollingBack": "The new core is not healthy. The server goes back to the old version …",
       "lost": "The core has not answered for 10 minutes. The page now asks only every 30 seconds. The person looking after the server checks there what is going on with “sudo vos-upgrade status” – vos-upgrade is the program on the server that updates the core.",
       "retry": "Check again",

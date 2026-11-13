@@ -482,7 +482,7 @@ export function AdminModulesPage() {
           {modules.length === 0 ? (
             <div className="flex flex-col items-start gap-2 rounded-large bg-surface-container-low p-4" data-empty="">
               <p className="text-body-large">{t('modules.empty')}</p>
-              <HelpLink href={helpHref('module', 'verbinden')}>{t('modules.emptyHelp')}</HelpLink>
+              <HelpLink href={helpHref('supervisor', 'pruefen')}>{t('modules.emptyHelp')}</HelpLink>
             </div>
           ) : (
             <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
@@ -658,7 +658,7 @@ function SupervisorBanner({ state }: { state: ModuleOverview['supervisor'] }) {
           {t(off ? 'modules.off.title' : 'modules.unavailable.title')}
         </h2>
         <p className="text-body-large">{t(off ? 'modules.off.text' : 'modules.unavailable.text')}</p>
-        {off && <HelpLink href={helpHref('module', 'verbinden')}>{t('modules.off.help')}</HelpLink>}
+        {off && <HelpLink href={helpHref('supervisor', 'pruefen')}>{t('modules.off.help')}</HelpLink>}
       </div>
     </section>
   );

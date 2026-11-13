@@ -41,7 +41,7 @@ Keine E-Mail-Adresse: Der Kern speichert keine. Konto- und Mitglieds-ID verlasse
 
 ## Was ein Modul bekommt
 
-Installiert die Administration ein Modul mit Oberfläche (`ingress`) unter **Verwaltung → Module**, registriert der Kern es selbst als Client (siehe [Supervisor](supervisor.md#verwaltung-im-kern)). Der Supervisor gibt dem Modul dann:
+Installiert die Administration ein Modul mit Oberfläche (`ingress`) unter **Verwaltung → Module**, registriert der Kern es selbst als Client (siehe [Supervisor](supervisor-schnittstelle.md#verwaltung-im-kern)). Der Supervisor gibt dem Modul dann:
 
 | Variable | Wert |
 | --- | --- |

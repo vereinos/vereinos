@@ -1,13 +1,17 @@
-import { expect, test } from '../../src/check.ts';
+import type { Page } from '@playwright/test';
+import { expect, test, type Vos } from '../../src/check.ts';
 import { texts } from '../../src/i18n.ts';
 
 // The core update of a transport (/verwaltung/transport, docs/stand.md,
 // "Kern-Update in der Oberfläche"). The core of --core has no vos-upgrade,
-// so the flow plays it with page.route: a plan with the step core_update,
+// so the flows play it with page.route: a plan with the step core_update,
 // the release (202), the progress with a core that does not answer while
-// it restarts (503, wanted: vos.expectAnswer), then the result of a
+// it restarts (503, wanted: vos.expectAnswer), then one result each: a
 // rollback with log and erasures, the card on the start page of the
-// administration and "Got it". Nothing is updated.
+// administration and "Got it"; a core that does not answer for too long;
+// a refusal; an update with the reload of the page. The flows with a
+// simulated clock (page.clock) jump over the minutes of a restart. Nothing
+// is updated.
 const t = texts('app');
 
 const PLAN_ID = 'c'.repeat(64);
@@ -38,14 +42,21 @@ const LOG = [
   '2026-11-13T09:01:20Z rollback: restore-snapshot: exit 0, 2 erasure(s) queued again',
   '',
 ].join('\n');
+const modulesPlan = {
+  ...plan,
+  applicable: true,
+  refusal: '',
+  steps: [{ ...step0, kind: 'backup' }, { ...step0, kind: 'module_update', module: 'imkerei', from: '2026.10.0', to: '2026.11.0' }, { ...step0, kind: 'verify' }],
+};
+const CODES: Record<string, string> = { rolled_back: 'core_failed', refused: 'release_unavailable', updated: '' };
 const update = (outcome: string) => ({
   id: ID,
   from: FROM,
   to: TO,
   outcome,
-  code: outcome ? 'core_failed' : '',
-  step: outcome ? 'health' : '',
-  replays: outcome ? 2 : -1,
+  code: CODES[outcome] ?? '',
+  step: outcome === 'rolled_back' ? 'health' : '',
+  replays: outcome === 'rolled_back' ? 2 : -1,
   requested_at: '2026-11-13T08:59:50Z',
   finished_at: outcome ? '2026-11-13T09:01:30Z' : '',
   acknowledged_at: '',
@@ -57,24 +68,34 @@ const status = (phase: string, step = '', outcome = '') => ({
   no_backup_recipients: true,
   source: 'https://codeberg.org/oerm/vereinos/releases/download',
   update: phase ? update(outcome) : null,
-  log: outcome ? LOG : '',
+  log: outcome === 'rolled_back' ? LOG : '',
 });
 
-test('Kern-Update', async ({ page, vos }) => {
+/** Minutes of a restart in a few real seconds; installed before the first page. */
+const RESTART = '10:00';
+
+type State = 'idle' | 'requested' | 'down' | 'health' | 'rolled_back' | 'refused' | 'updated';
+
+/**
+ * Plays plan, release, status and "Got it" of the core update: state is
+ * what GET core-update answers next, asked counts those questions, acked
+ * the confirmations. After a confirmed update the plan has only the modules.
+ */
+async function play(page: Page, vos: Vos) {
   vos.expectAnswer('/api/v1/modules/jobs', 503);
   vos.expectAnswer(PATH, 503);
-
-  // What GET core-update answers: idle, then a run whose core goes down.
-  type State = 'idle' | 'requested' | 'down' | 'health' | 'rolled_back' | 'acked';
-  let state: State = 'idle';
-  const acked: unknown[] = [];
-  await page.route('**/api/v1/transport/plan', (route) => route.fulfill({ json: plan }));
+  const run = { state: 'idle' as State, asked: 0, acked: [] as unknown[] };
+  await page.route('**/api/v1/transport/plan', (route) =>
+    route.fulfill({ json: run.state === 'updated' && run.acked.length > 0 ? modulesPlan : plan }),
+  );
   await page.route(`**${PATH}`, (route) => {
     if (route.request().method() === 'POST') {
-      state = 'requested';
+      run.state = 'requested';
       return route.fulfill({ status: 202, json: { id: ID } });
     }
-    switch (state) {
+    run.asked++;
+    const s = run.state;
+    switch (s) {
       case 'down':
         return route.fulfill({ status: 503, json: { error: 'unavailable' } });
       case 'requested':
@@ -82,18 +103,38 @@ test('Kern-Update', async ({ page, vos }) => {
       case 'health':
         return route.fulfill({ json: status('running', 'health') });
       case 'rolled_back':
-        return route.fulfill({ json: status('finished', '', 'rolled_back') });
-      case 'acked':
-        return route.fulfill({ json: { ...status('finished', '', 'rolled_back'), update: { ...update('rolled_back'), acknowledged_at: '2026-11-13T09:05:00Z' } } });
+      case 'refused':
+      case 'updated': {
+        const done = status('finished', '', s);
+        if (run.acked.length === 0) return route.fulfill({ json: done });
+        return route.fulfill({ json: { ...done, update: { ...update(s), acknowledged_at: '2026-11-13T09:05:00Z' } } });
+      }
       default:
         return route.fulfill({ json: status('') });
     }
   });
   await page.route(`**${PATH}/ack`, (route) => {
-    acked.push(route.request().postDataJSON());
-    state = 'acked';
+    run.acked.push(route.request().postDataJSON());
     return route.fulfill({ status: 204 });
   });
+  return run;
+}
+
+/** From the file to the progress of the released core update. */
+async function release(page: Page) {
+  await page.goto('/verwaltung/transport');
+  await expect(page.getByRole('heading', { level: 1, name: t('transport.file.title') })).toBeVisible();
+  await page.getByLabel(t('transport.file.label')).setInputFiles({ name: 'test.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"vereinos-stand/1"}') });
+  await page.getByRole('button', { name: t('transport.next'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('transport.plan.title') })).toBeVisible();
+  const section = page.getByRole('region', { name: t('transport.core.title') });
+  await section.getByRole('button', { name: t('transport.core.start') }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('transport.progress.title') })).toBeVisible();
+  return section;
+}
+
+test('Kern-Update', async ({ page, vos }) => {
+  const run = await play(page, vos);
 
   await page.goto('/verwaltung/transport');
   await expect(page.getByRole('heading', { level: 1, name: t('transport.file.title') })).toBeVisible();
@@ -116,14 +157,14 @@ test('Kern-Update', async ({ page, vos }) => {
   await expect(steps.locator('[aria-current="step"]')).toContainText(t('transport.core.steps.check'));
   await vos.check('Fortschritt Kern-Update');
 
-  state = 'down';
+  run.state = 'down';
   await expect(page.locator('[data-core-restarting]')).toHaveText(t('transport.core.restarting'));
   await vos.check('Kern startet neu');
 
-  state = 'health';
+  run.state = 'health';
   await expect(steps.locator('[aria-current="step"]')).toContainText(t('transport.core.steps.health'));
 
-  state = 'rolled_back';
+  run.state = 'rolled_back';
   const card = page.getByRole('region', { name: t('transport.core.outcome.rolled_back.title') });
   await expect(card).toBeVisible();
   await expect(card.getByText(t('transport.core.code.core_failed'), { exact: false })).toBeVisible();
@@ -147,9 +188,94 @@ test('Kern-Update', async ({ page, vos }) => {
   await page.getByRole('region', { name: t('transport.core.outcome.rolled_back.title') }).getByRole('button', { name: t('transport.core.ack') }).click();
   // After "Got it" the plan of the same file comes again.
   await expect(page.getByRole('heading', { level: 1, name: t('transport.plan.title') })).toBeVisible();
-  expect(acked).toEqual([{ id: ID }]);
+  expect(run.acked).toEqual([{ id: ID }]);
 
   await page.goto('/verwaltung');
   await expect(page.getByRole('heading', { level: 1, name: t('admin.home.title') })).toBeVisible();
   await expect(page.getByRole('region', { name: t('transport.core.outcome.rolled_back.title') })).toHaveCount(0);
+});
+
+test('Kern-Update: Kern antwortet zu lange nicht', async ({ page, vos }) => {
+  await page.clock.install();
+  const run = await play(page, vos);
+  await release(page);
+
+  run.state = 'down';
+  await expect(page.locator('[data-core-restarting]')).toHaveText(t('transport.core.restarting'));
+  await page.clock.fastForward(RESTART);
+  await expect(page.locator('[data-core-lost]')).toHaveText(t('transport.core.lost'));
+  const retry = page.getByRole('button', { name: t('transport.core.retry') });
+  await expect(retry).toBeVisible();
+  await vos.check('Kern antwortet nicht');
+
+  // From now on every 30 s only: 20 s later no question yet, a click asks at once.
+  const before = run.asked;
+  await page.clock.fastForward('00:20');
+  await page.waitForTimeout(500);
+  expect(run.asked).toBe(before);
+  await retry.click();
+  await expect.poll(() => run.asked).toBe(before + 1);
+  await expect(page.locator('[data-core-lost]')).toBeVisible();
+
+  run.state = 'health';
+  await page.clock.fastForward('00:30');
+  await expect(page.locator('[data-core-lost]')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: t('transport.progress.listTitle') }).locator('[aria-current="step"]')).toContainText(
+    t('transport.core.steps.health'),
+  );
+});
+
+test('Kern-Update: abgelehnt', async ({ page, vos }) => {
+  await page.clock.install();
+  const run = await play(page, vos);
+  await release(page);
+
+  run.state = 'refused';
+  const card = page.getByRole('region', { name: t('transport.core.outcome.refused.title') });
+  await expect(card).toBeVisible();
+  await expect(card.getByText(t('transport.core.outcome.refused.text', { from: FROM, to: TO }))).toBeVisible();
+  await expect(card.getByText(t('transport.core.code.release_unavailable'), { exact: false })).toBeVisible();
+  // Nothing changed: a calm card, not the colour of an error.
+  await expect(card).toHaveClass(/bg-tertiary-container/);
+  await expect(card).not.toHaveClass(/bg-error-container/);
+  await vos.check('Kern-Update abgelehnt');
+  await expect(card.getByRole('link', { name: t('transport.core.resultHelp') })).toHaveAttribute('href', '/hilfe/kern-update#rueckweg');
+
+  await card.getByRole('button', { name: t('transport.core.ack') }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('transport.plan.title') })).toBeVisible();
+  await expect(page.getByRole('region', { name: t('transport.core.title') })).toBeVisible();
+  expect(run.acked).toEqual([{ id: ID }]);
+
+  // The help of the core update has a page of its own.
+  for (const section of ['ablauf', 'rueckweg']) {
+    await page.goto(`/hilfe/kern-update#${section}`);
+    await expect(page.locator(`h2#${section}`)).toBeVisible();
+  }
+  await vos.check('Hilfe: Kern aktualisieren');
+});
+
+test('Kern-Update: aktualisiert, Seite neu geladen', async ({ page, vos }) => {
+  await page.clock.install();
+  const run = await play(page, vos);
+  await release(page);
+
+  run.state = 'down';
+  await expect(page.locator('[data-core-restarting]')).toHaveText(t('transport.core.restarting'));
+  run.state = 'updated';
+  await page.clock.fastForward('00:02');
+  const card = page.getByRole('region', { name: t('transport.core.updatedTitle') });
+  await expect(card.getByText(t('transport.core.updated', { to: TO }))).toBeVisible();
+  await vos.check('Kern aktualisiert');
+
+  // The new core brings a new bundle: the page loads it and plans the same file.
+  const loaded = page.waitForEvent('load');
+  await card.getByRole('button', { name: t('transport.core.continue') }).click();
+  await loaded;
+  expect(run.acked).toEqual([{ id: ID }]);
+  await expect(page.getByRole('heading', { level: 1, name: t('transport.plan.title') })).toBeVisible();
+  await expect(page.getByText(t('transport.plan.update', { module: 'imkerei', from: '2026.10.0', to: '2026.11.0' }))).toBeVisible();
+  await expect(page.getByRole('region', { name: t('transport.core.title') })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: t('transport.next'), exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.sessionStorage.getItem('vos-transport-replan'))).toBeNull();
+  await vos.check('Plan nach dem Kern-Update');
 });

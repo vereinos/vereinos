@@ -37,12 +37,14 @@ import { RIGHT_ROLES_READ } from '@/lib/roles';
 import {
   applyTransport,
   BLOCKER_CODES,
+  browserPage,
   CORE_BACKUP_COMMAND,
   configStepsOf,
   downloadOwnStand,
   forgetStored,
   getTransportJobs,
   loadStored,
+  markReplan,
   MAX_ROLE_STEPS,
   MAX_STAND_SIZE,
   MAX_UPDATES,
@@ -54,6 +56,7 @@ import {
   roleStepsOf,
   STAND_ACCEPT,
   storeTransport,
+  takeReplan,
   TRANSPORT_ONLY_CODES,
   updatesOf,
   type Plan,
@@ -124,6 +127,8 @@ function blockerText(t: TFunction, b: PlanBlocker): string {
  * and, after success, the plan once more: empty means verified. A running
  * transport opens at step 4. "Later" keeps file and step in
  * sessionStorage of this tab; "Not now" and the start forget them.
+ * After an update of the core the page reloads (the new core brings a new
+ * bundle) and plans the kept file at once.
  */
 export function AdminTransportPage() {
   const { t } = useTranslation();
@@ -173,10 +178,28 @@ export function AdminTransportPage() {
   const ids = { file: useId(), fileHint: useId(), fileError: useId(), own: useId(), steps: useId() };
   const canDownload = grantsHave(grants, RIGHT_SYSTEM_READ) && grantsHave(grants, RIGHT_ROLES_READ);
 
+  // The mark of the reload after a core update, taken once per mount: in a
+  // ref, as StrictMode runs the effect below twice in development.
+  const replanRef = useRef<boolean | null>(null);
+
   useEffect(() => {
     const controller = new AbortController();
+    // Gone from sessionStorage at once, so a failing plan does not repeat with every reload.
+    replanRef.current ??= takeReplan();
     const kept = loadStored();
     setStored(kept);
+    // After the reload that followed a core update: the plan of the kept file.
+    const planKept = async () => {
+      if (!replanRef.current || !kept) return;
+      const planned = await loadPlan(kept);
+      if (controller.signal.aborted) return;
+      replanRef.current = false;
+      if (!planned) return;
+      setFile({ name: kept.name, text: kept.text });
+      forgetStored();
+      setStored(null);
+      setStep(1);
+    };
     // Without an answer about the core update the page works as before.
     const core = getCoreUpdate(controller.signal).catch(() => null);
     getTransportJobs(controller.signal).then(
@@ -196,6 +219,8 @@ export function AdminTransportPage() {
           setStep(3);
         } else {
           setCore(c);
+          await planKept();
+          if (controller.signal.aborted) return;
         }
         setView('ready');
       },
@@ -215,6 +240,8 @@ export function AdminTransportPage() {
         // Without the supervisor the plan says what is missing.
         const problem = onError(err);
         if (problem === 'unauthenticated') return;
+        if (problem !== 'forbidden') await planKept();
+        if (controller.signal.aborted) return;
         setView(problem === 'forbidden' ? 'forbidden' : 'ready');
       },
     );
@@ -514,9 +541,10 @@ export function AdminTransportPage() {
     });
 
   /**
-   * After the result of a core update: confirms it and plans the file
-   * again (the modules come now, or the core update once more); without
-   * the file back to step 1.
+   * After the result of a core update: confirms it. After "updated" the
+   * page reloads for the bundle of the new core and plans the kept file
+   * then; otherwise it plans the file again here (the core update once
+   * more); without the file back to step 1.
    */
   const afterCore = () =>
     run(async () => {
@@ -531,6 +559,13 @@ export function AdminTransportPage() {
             return;
           }
         }
+      }
+      if (core?.update?.outcome === 'updated') {
+        if (file) storeTransport({ name: file.name, text: file.text, step: 0 });
+        markReplan();
+        setAnnounce(t('transport.core.reloading'));
+        browserPage.reload();
+        return;
       }
       setCoreMode(false);
       setCore((prev) => (prev ? { ...prev, phase: '', update: null, log: '' } : prev));
@@ -698,7 +733,7 @@ export function AdminTransportPage() {
           {message}
         </div>
 
-        <HelpLink href={coreMode && step === 3 ? helpHref('transport', 'kern-update') : STEP_HELP[step]!}>{t('transport.help')}</HelpLink>
+        <HelpLink href={coreMode && step === 3 ? helpHref('kern-update', 'ablauf') : STEP_HELP[step]!}>{t('transport.help')}</HelpLink>
 
         {step === 3 ? (
           <div className="flex flex-col gap-3">
