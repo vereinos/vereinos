@@ -14,9 +14,12 @@ import (
 
 // The self-test page proves that the browser check finds what it should
 // (docs/browserpruefung.md): it is served like a module, through the real
-// ingress with its default CSP, and holds exactly four mistakes on
+// ingress with its default CSP, and holds exactly five mistakes on
 // purpose: an inline script (CSP), a console.error, a field without a
-// label (axe, critical) and an element 500 px wide (overflow at 360 px).
+// label (axe, critical), an element 500 px wide (overflow at 360 px) and a
+// button of 32 px (target, under 48 px but above the 24 px of axe). The
+// skip link, the stretched link, the checkbox in its label and the input
+// with opacity 0 (as the one of xterm) are no mistakes: the check must leave them out (flows/selftest.spec.ts).
 const selftestPage = `<!doctype html>
 <html lang="de">
 <head>
@@ -28,11 +31,16 @@ const selftestPage = `<!doctype html>
 <script>document.documentElement.dataset.inline = "ran";</script>
 </head>
 <body>
-<main>
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<main id="main">
 <h1>Selbsttest</h1>
-<p>Diese Seite enthält absichtlich vier Fehler.</p>
+<p>Diese Seite enthält absichtlich fünf Fehler.</p>
 <input type="text" name="ohne-label">
 <div class="wide">500 px</div>
+<button type="button" class="tiny">Klein</button>
+<div class="card"><a href="#main">Karte öffnen</a></div>
+<label class="choice"><input type="checkbox" name="ja"> Ja</label>
+<textarea class="ghost" aria-label="Eingabe"></textarea>
 </main>
 </body>
 </html>
@@ -40,7 +48,17 @@ const selftestPage = `<!doctype html>
 
 const (
 	selftestScript = "console.error('Selbsttest: absichtlicher Konsolenfehler');\n"
-	selftestStyle  = "body { margin: 0; font-family: sans-serif; }\n.wide { width: 500px; }\n"
+	selftestStyle  = `body { margin: 0; font-family: sans-serif; }
+.wide { width: 500px; }
+input[type=text] { box-sizing: border-box; min-height: 48px; }
+.tiny { box-sizing: border-box; width: 32px; height: 32px; padding: 0; overflow: hidden; }
+.skip { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip:focus { position: static; width: auto; height: auto; clip: auto; display: inline-flex; align-items: center; min-height: 48px; }
+.card { position: relative; min-height: 64px; }
+.card a::after { content: ""; position: absolute; inset: 0; }
+.choice { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.ghost { opacity: 0; width: 8px; height: 16px; padding: 0; border: 0; resize: none; }
+`
 )
 
 // selftestHandler serves the page, its script and its style sheet, and

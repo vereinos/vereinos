@@ -12,7 +12,7 @@ import { SHOT_FOLDERS, Shots, folderFor, isBelow } from './shots.ts';
 /** WCAG 2.2 AA as in the manual checks of the module jobs. */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-/** Minimum size of a control in px (UI criteria of the factory), a hint for now. */
+/** Minimum size of a control in px (UI criteria of the factory), checked on the mobile projects. */
 export const MIN_TARGET = 48;
 
 interface Target {
@@ -23,10 +23,14 @@ interface Target {
 
 /**
  * The visible controls of the page smaller than min px in width or height,
- * including those in open shadow roots (the top bar). Inline links in running
- * text are left out (WCAG 2.5.8 exempts them), as are visually hidden inputs
- * (a few px), for which the enclosing label is measured instead. Runs in the
- * page, so it uses nothing from outside.
+ * including those in open shadow roots (the top bar). Left out are inline
+ * links in running text (WCAG 2.5.8 exempts them) and visually hidden
+ * controls without a label (a box of a few px or opacity 0), such as a skip
+ * link until it has the focus or the input textarea of xterm.
+ * Measured instead of the control itself: the label of a checkbox or radio
+ * button (a click on it works the field), and for a stretched link (a
+ * ::before or ::after with position absolute) the box it stretches over.
+ * Runs in the page, so it uses nothing from outside.
  */
 function smallTargets(min: number): Target[] {
   const sel =
@@ -37,6 +41,18 @@ function smallTargets(min: number): Target[] {
     const name = (el.getAttribute('aria-label') ?? (el.textContent ?? '').trim()).replace(/\s+/g, ' ').slice(0, 40);
     const cls = el.classList.length > 0 ? '.' + [...el.classList].slice(0, 2).join('.') : '';
     return host + el.tagName.toLowerCase() + cls + (name ? ' „' + name + '“' : '');
+  };
+  const labelOf = (el: Element): Element | null =>
+    (el instanceof HTMLInputElement ? el.labels?.[0] : undefined) ?? el.closest('label');
+  const stretched = (el: Element, style: CSSStyleDeclaration): Element | null => {
+    if (el.tagName !== 'A' || !(el instanceof HTMLElement)) return null;
+    for (const pseudo of ['::before', '::after']) {
+      const p = getComputedStyle(el, pseudo);
+      if (p.position === 'absolute' && p.content !== 'none' && p.content !== 'normal') {
+        return style.position === 'static' ? el.offsetParent : el;
+      }
+    }
+    return null;
   };
   const visit = (root: Document | ShadowRoot, host: string): void => {
     for (const el of root.querySelectorAll(sel)) {
@@ -49,12 +65,13 @@ function smallTargets(min: number): Target[] {
         const own = (el.textContent ?? '').trim().length;
         if ((el.parentElement.textContent ?? '').trim().length > own) continue;
       }
-      if (r.width <= 4 || r.height <= 4) {
-        const label = el.closest('label');
-        if (!label) continue;
-        box = label;
-        r = label.getBoundingClientRect();
-      }
+      const choice = el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio');
+      const hidden = r.width <= 4 || r.height <= 4 || style.opacity === '0';
+      const label = choice || hidden ? labelOf(el) : null;
+      if (label) box = label;
+      else if (hidden) continue;
+      else box = stretched(el, style) ?? el;
+      if (box !== el) r = box.getBoundingClientRect();
       if (seen.has(box)) continue;
       seen.add(box);
       if (r.width < min || r.height < min) {
@@ -273,11 +290,11 @@ export class Vos {
       const detail = `${v.id} (ungeprüft): ${v.help} – ${nodes}`;
       this.add(this.data.hints, { kind: 'axe', page: where, detail, step: name, screenshot: shot });
     }
-    // Controls under 48 px, on the touch projects only; a hint for now.
+    // Controls under 48 px, on the touch projects only.
     if (this.info.project.use.hasTouch) {
       for (const tg of await this.page.evaluate(smallTargets, MIN_TARGET)) {
         const detail = `${tg.what}: ${tg.width} × ${tg.height} px (< ${MIN_TARGET} px)`;
-        this.add(this.data.hints, { kind: 'target', page: where, detail, step: name, screenshot: shot });
+        this.add(this.data.findings, { kind: 'target', page: where, detail, step: name, screenshot: shot });
       }
     }
 

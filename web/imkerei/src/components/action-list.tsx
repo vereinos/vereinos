@@ -46,7 +46,7 @@ export function ActionMeta({ action }: { action: Action }) {
       <span>{formatDateTime(action.date, i18n.language)}</span>
       {action.createdByUserName && <span>{t('actionList.by', { name: action.createdByUserName })}</span>}
       {action.inspectionId && (
-        <Link to={`/inspections/${action.inspectionId}`} className="text-primary underline-offset-4 hover:underline">
+        <Link to={`/inspections/${action.inspectionId}`} className="text-primary inline-flex min-h-12 items-center underline-offset-4 hover:underline">
           {t('actionList.toInspection')}
         </Link>
       )}

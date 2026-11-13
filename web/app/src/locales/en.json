@@ -1169,6 +1169,7 @@
       "tooMuchOutput": "Too much output to read out. Go through the rows one by one.",
       "keys": "Tab and Shift+Tab go to the shell. To leave the terminal, press Esc and right after it Tab or Shift+Tab.",
       "screenReader": "Screen reader mode",
+      "skip": "Skip terminal",
       "stop": "End",
       "reconnect": "Reconnect",
       "toAdmin": "To the administration",

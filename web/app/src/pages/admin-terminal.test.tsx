@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { CONFIRM_HOLD_MS } from '@/components/terminal-confirm-dialog';
 import { stubWebAuthn } from '@/test/webauthn';
 import de from '@/locales/de.json';
+import en from '@/locales/en.json';
 import {
   calls,
   click,
@@ -303,6 +304,46 @@ describe('the terminal page', () => {
     await press('Tab', { keyCode: 9, shiftKey: true });
     expect(document.activeElement?.closest('label')?.textContent).toBe(T.screenReader);
     expect(ws.input()).toBe('\t\x1b\x1b');
+  });
+
+  it('has a skip link between the switch and the terminal that jumps to "Beenden"', async () => {
+    const { app } = await connect();
+    const skip = button(app, T.skip)!;
+    expect(skip.tagName).toBe('A');
+    expect(skip.tabIndex).toBe(0);
+    const toggle = [...app.container.querySelectorAll('label')].find((l) => l.textContent === T.screenReader)!.querySelector('input')!;
+    const textarea = app.container.querySelector('[data-terminal] textarea')!;
+    // In the tab order: switch, skip link, terminal.
+    expect(toggle.compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(skip.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Visible with the focus only, then 48 px high.
+    expect(skip.className).toContain('sr-only');
+    expect(skip.className).toContain('focus:not-sr-only');
+    expect(skip.className).toContain('focus:min-h-12');
+    skip.focus();
+    // Enter on a link is its click; the address stays as it is.
+    const before = window.location.href;
+    await click(skip);
+    expect(document.activeElement).toBe(button(app, T.stop));
+    expect(window.location.href).toBe(before);
+  });
+
+  it('jumps past the terminal to its end mark when no session runs', async () => {
+    const { app, ws } = await connect();
+    await ws.end('idle');
+    expect(phase(app)).toBe('ended');
+    expect(button(app, T.stop)).toBeNull();
+    await click(button(app, T.skip));
+    const mark = app.container.querySelector<HTMLElement>('[data-terminal-after]')!;
+    expect(mark.tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(mark);
+    const textarea = app.container.querySelector('[data-terminal] textarea')!;
+    expect(textarea.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has the skip link in German and English', () => {
+    expect(de.admin.terminal.skip).toBe('Terminal überspringen');
+    expect(en.admin.terminal.skip).toBe('Skip terminal');
   });
 
   it('sends the size as resize message once connected', async () => {

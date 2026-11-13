@@ -30,3 +30,18 @@ describe('back/forward cache', () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('skip link', () => {
+  it('is the first link, goes to the main content and is 48 px high once focused', async () => {
+    stubApi();
+    const app = await renderApp();
+    await flush();
+    const skip = app.container.querySelector('a')!;
+    expect(skip.textContent).toBe('Zum Inhalt springen');
+    expect(skip.getAttribute('href')).toBe('#main');
+    const classes = skip.className.split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['sr-only', 'focus:not-sr-only', 'focus:inline-flex', 'focus:min-h-12', 'focus:items-center']));
+    // Padding outside the focus would win over sr-only and leave a box of 48 × 24 px.
+    expect(classes.filter((c) => /^p[xy]?-/.test(c))).toEqual([]);
+  });
+});

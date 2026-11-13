@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { VosTopbar } from '@vereinos/topbar';
+import { cn } from '@vereinos/ui/lib/utils';
 import { isAdminPath } from '@/lib/admin';
 import { useAuth } from '@/lib/auth-context';
 import { ClubWizardProvider } from '@/lib/club-wizard-context';
@@ -11,6 +12,7 @@ import { Navigation } from './navigation';
 import { PushRenew } from './push';
 import { SecondFactorNoticeProvider } from './second-factor-notice';
 import { SettingsMenu } from './settings-menu';
+import { skipLinkClass } from './skip-link';
 import { TopBar } from './top-bar';
 
 export function AppShell() {
@@ -50,7 +52,7 @@ export function AppShell() {
           <div className="min-h-dvh bg-background text-foreground">
             <a
               href="#main"
-              className="sr-only z-50 rounded-full bg-primary px-6 py-3 text-label-large text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:outline-3 focus:outline-solid focus:outline-offset-2 focus:outline-ring"
+              className={cn(skipLinkClass, 'focus:fixed focus:top-2 focus:left-2')}
             >
               {t('shell.skipToContent')}
             </a>

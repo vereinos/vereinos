@@ -39,7 +39,7 @@ const SELFTEST_TESTS: TestOutcome[] = [
   { title: SELFTEST_FAILING, status: 'failed', error: 'expect(received).toBe(expected)' },
   { title: 'Selbsttest: danach grün', status: 'passed' },
 ];
-/** The merged self-test: the four kinds, the failed step of the test that fails on purpose. */
+/** The merged self-test: the five kinds, the failed step of the test that fails on purpose. */
 const selftestRun = (kinds: string[], tests: TestOutcome[] = SELFTEST_TESTS): Run => {
   const st = run('selftest', 'selftest', kinds.map((k) => finding(k as Kind)));
   st.findings.push({ ...finding('step', 'expect(received).toBe(expected)'), step: 'nach „Prüfseite“' });
@@ -47,7 +47,7 @@ const selftestRun = (kinds: string[], tests: TestOutcome[] = SELFTEST_TESTS): Ru
   st.status = tests.some((t) => t.status === 'failed') ? 'failed' : 'passed';
   return st;
 };
-const selftestOK = selftestRun(['axe', 'console', 'csp', 'overflow']);
+const selftestOK = selftestRun(['axe', 'console', 'csp', 'overflow', 'target']);
 
 test('green flows and a working self-test give exit 0', () => {
   const r = summarize([run('imkerei/a', 'mobile-hell'), run('imkerei/a', 'desktop-hell')], selftestOK, 'flows', 12);
@@ -63,19 +63,22 @@ test('a finding or a failed step gives exit 1', () => {
 });
 
 test('a self-test that misses or adds a kind breaks the check: exit 2', () => {
-  for (const kinds of [['axe', 'console', 'csp'], ['axe', 'console', 'csp', 'overflow', 'http']]) {
+  for (const kinds of [
+    ['axe', 'console', 'csp', 'overflow'],
+    ['axe', 'console', 'csp', 'overflow', 'target', 'http'],
+  ]) {
     const st = selftestRun(kinds);
     const r = summarize([run('imkerei/a', 'm')], st, 'flows', 1);
     assert.equal(r.result, 'setup_failed', kinds.join());
     assert.match(r.error ?? '', /Selbsttest/);
   }
-  const noShot = selftestRun(['axe', 'console', 'csp', 'overflow']);
+  const noShot = selftestRun(['axe', 'console', 'csp', 'overflow', 'target']);
   noShot.findings = noShot.findings.map((f) => ({ ...f, screenshot: undefined }));
   assert.equal(summarize([], noShot, 'selftest', 1).result, 'setup_failed');
   assert.equal(summarize([], undefined, 'flows', 1).result, 'setup_failed');
 });
 
-test('--selftest alone reports the four findings: exit 1', () => {
+test('--selftest alone reports the five findings: exit 1', () => {
   const r = summarize([], selftestOK, 'selftest', 1);
   assert.equal(r.result, 'findings');
   const md = markdown(r);
@@ -127,14 +130,24 @@ test('report.md counts hints and known findings, but they do not fail the run', 
   a.hints = [
     finding('axe', 'region (moderate): x'),
     finding('axe', 'color-contrast (ungeprüft): y'),
-    finding('target', 'button „Menü“: 40 × 40 px (< 48 px)'),
   ];
   a.allowed = [finding('console', 'known 404')];
   const r = summarize([a], selftestOK, 'flows', 1);
   assert.equal(r.result, 'ok');
   const md = markdown(r);
-  assert.match(md, /Hinweise, kein Fehler: axe moderate\/minor 1, axe ungeprüft 1, Ziele < 48 px \(mobil\) 1/);
+  assert.match(md, /Hinweise, kein Fehler: axe moderate\/minor 1, axe ungeprüft 1;/);
   assert.match(md, /Ausgenommen: 1 bekannter Befund nach web\/e2e\/allow\.ts/);
+});
+
+test('a control under 48 px is a finding, not a hint', () => {
+  const small = finding('target', 'button „Menü“: 40 × 40 px (< 48 px)');
+  const r = summarize([run('imkerei/a', 'mobile-hell', [small])], selftestOK, 'flows', 1);
+  assert.equal(r.result, 'findings');
+  assert.equal(EXIT[r.result], 1);
+  const md = markdown(r);
+  assert.match(md, /^- \*\*Ziel < 48 px\*\* imkerei\/a · mobile-hell · \/ · Schritt: button „Menü“: 40 × 40 px/m);
+  assert.doesNotMatch(md, /Hinweise, kein Fehler/);
+  assert.doesNotMatch(md, /Ziele < 48 px/);
 });
 
 test('without known findings report.md says nothing of them and report.json lists none', () => {
@@ -466,7 +479,7 @@ test('report.md stays at 40 lines for 100 flows × 4 projects with mixed status,
 });
 
 test('a self-test whose failed test is missing or passed breaks the check: exit 2', () => {
-  const kinds = ['axe', 'console', 'csp', 'overflow'];
+  const kinds = ['axe', 'console', 'csp', 'overflow', 'target'];
   const missing = selftestRun(kinds, SELFTEST_TESTS.filter((t) => t.title !== SELFTEST_FAILING));
   const passed = selftestRun(
     kinds,
@@ -482,7 +495,7 @@ test('a self-test whose failed test is missing or passed breaks the check: exit 
   const ok = summarize([run('imkerei/a', 'm')], selftestOK, 'flows', 1);
   assert.equal(ok.result, 'ok');
   assert.equal(ok.selftest?.failed_test_detected, true);
-  assert.match(markdown(ok), /Selbsttest: erkannt axe, console, csp, overflow und der absichtlich gescheiterte Test\./);
+  assert.match(markdown(ok), /Selbsttest: erkannt axe, console, csp, overflow, target und der absichtlich gescheiterte Test\./);
   // The flows count, not the self-test with its failed test.
   assert.match(markdown(ok), /^Tests: 1 bestanden$/m);
   // The main test of the self-test must pass.

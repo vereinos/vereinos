@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
+import { skipLinkClass } from '@/components/skip-link';
 import { TerminalConfirmDialog, type ConfirmOutcome } from '@/components/terminal-confirm-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ADMIN_PATH } from '@/lib/admin';
@@ -87,6 +88,7 @@ export function AdminTerminalPage() {
   const pending = useRef<Uint8Array[]>([]);
   const srToggle = useRef<HTMLInputElement>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
+  const afterTerminal = useRef<HTMLDivElement>(null);
   const attempts = useRef(0);
   const keysHint = useId();
 
@@ -290,6 +292,18 @@ export function AdminTerminalPage() {
             />
             {t('admin.terminal.screenReader')}
           </label>
+          {/* Past the terminal without going through it; no hash, so the router stays put. */}
+          <a
+            href="#"
+            className={`${skipLinkClass} self-start`}
+            onClick={(e) => {
+              e.preventDefault();
+              (stopButton.current ?? afterTerminal.current)?.focus();
+            }}
+            data-terminal-skip=""
+          >
+            {t('admin.terminal.skip')}
+          </a>
           <TerminalView
             key={attempt}
             ref={(h) => {
@@ -316,6 +330,7 @@ export function AdminTerminalPage() {
             }}
             onLeave={leave}
           />
+          <div ref={afterTerminal} tabIndex={-1} className="focus:outline-hidden" data-terminal-after="" />
           {live && (
             <Button ref={stopButton} variant="outline" className={`${wrapButtonClass} self-start`} onClick={stop}>
               {t('admin.terminal.stop')}

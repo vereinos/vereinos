@@ -173,6 +173,13 @@ export function AddModuleDialog({
           ))}
         </ul>
       )}
+      <HelpLink href={helpHref('module', 'installieren')}>{t('modules.addDialog.help')}</HelpLink>
+      <div className="flex justify-end">
+        <Button variant="ghost" onClick={onClose}>
+          {t('auth.cancel')}
+        </Button>
+      </div>
+      {/* Below the buttons, as on the module cards. */}
       <div
         ref={errorRef}
         id={errorId}
@@ -183,12 +190,6 @@ export function AddModuleDialog({
         data-install-error=""
       >
         {error}
-      </div>
-      <HelpLink href={helpHref('module', 'installieren')}>{t('modules.addDialog.help')}</HelpLink>
-      <div className="flex justify-end">
-        <Button variant="ghost" onClick={onClose}>
-          {t('auth.cancel')}
-        </Button>
       </div>
     </Dialog>
   );
@@ -282,7 +283,7 @@ export function RemoveModuleDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const inFlight = useRef(false);
-  const ids = { keep: useId(), purge: useId(), warning: useId() };
+  const ids = { keep: useId(), warning: useId(), error: useId() };
 
   const id = m?.id ?? '';
   useEffect(() => {
@@ -367,9 +368,6 @@ export function RemoveModuleDialog({
           />
         </div>
       )}
-      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-remove-error="">
-        {error}
-      </div>
       <HelpLink href={helpHref('module', 'entfernen')}>{t('modules.remove.help')}</HelpLink>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
@@ -380,11 +378,23 @@ export function RemoveModuleDialog({
           variant="destructive"
           className={cn(!ready && 'opacity-38')}
           aria-disabled={!ready || busy || undefined}
+          aria-describedby={error ? ids.error : undefined}
           onClick={() => void submit()}
           data-remove-submit=""
         >
           {busy ? <Checking /> : t(purge ? 'modules.remove.submitPurge' : 'modules.remove.submit')}
         </Button>
+      </div>
+      {/* Below the buttons, as on the module cards; the focus stays on "Remove". */}
+      <div
+        id={ids.error}
+        tabIndex={-1}
+        aria-live="assertive"
+        aria-atomic="true"
+        className="text-body-medium text-error empty:hidden"
+        data-remove-error=""
+      >
+        {error}
       </div>
     </Dialog>
   );
