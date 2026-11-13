@@ -2,7 +2,7 @@ import { act } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import de from '@/locales/de.json';
 import { ADMIN_PATH } from '@/lib/admin';
-import { CORE_RESTART_MS } from '@/lib/core-update';
+import { CORE_LOST_POLL_MS, CORE_RESTART_MS } from '@/lib/core-update';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { TRANSPORT_PATH } from '@/lib/transport';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp, type Rendered } from '@/test/render';
@@ -311,6 +311,7 @@ describe('the progress', () => {
     await tick();
     const result = app.container.querySelector('[data-core-result="updated"]')!;
     expect(result.textContent).toContain(C.updated.replace('{{to}}', TO));
+    expect(result.querySelector('a[href="/hilfe/transport#kern-update"]')).not.toBeNull();
     expect(announced(app)).toBe(C.updatedTitle);
     expect(app.container.querySelector('[data-core-steps]')).toBeNull();
 
@@ -339,8 +340,32 @@ describe('the progress', () => {
     expect(app.container.querySelector('[data-core-lost]')?.textContent).toBe(C.lost);
     expect(app.container.querySelector('a[href="/hilfe/transport#kern-rueckweg"]')).not.toBeNull();
     up = true;
-    await tick();
+    await tick(CORE_LOST_POLL_MS);
     expect(progress(app)).toBe('running');
+  });
+
+  it('asks every 30 seconds only after 10 minutes without an answer, and at once with Check again', async () => {
+    let up = false;
+    const { app, mock } = await released((init) => (up ? jsonResponse(status('running', { step: 'health' })) : down(init)));
+    const asked = () => calls(mock).filter((c) => c === CORE).length;
+    await tick();
+    await tick(CORE_RESTART_MS);
+    await tick();
+    expect(progress(app)).toBe('lost');
+    const before = asked();
+    await tick(CORE_LOST_POLL_MS - 2000);
+    expect(asked()).toBe(before);
+    await tick(2000);
+    expect(asked()).toBe(before + 1);
+    expect(progress(app)).toBe('lost');
+
+    up = true;
+    await click(button(app.container, C.retry));
+    await flush();
+    await flush();
+    expect(asked()).toBe(before + 2);
+    expect(progress(app)).toBe('running');
+    expect(hasButton(app.container, C.retry)).toBe(false);
   });
 
   it('says when vos-upgrade goes back', async () => {
@@ -425,7 +450,8 @@ describe('the card of a failed update', () => {
 
   it.each([
     ['refused', 'signature_invalid', C.code.signature_invalid],
-    ['rollback_failed', 'rollback_restore', C.code.rollback.replace('{{step}}', 'restore')],
+    ['rollback_failed', 'rollback_restore', C.code.rollback.replace('{{step}}', C.rollbackSteps.restore)],
+    ['rollback_failed', 'rollback_later', C.code.rollbackOther],
     ['rolled_back', 'something_new', C.code.unknown],
   ])('shows %s with %s', async (outcome, code, text) => {
     stub({ [CORE]: answer(finished(outcome, code, { replays: outcome === 'refused' ? -1 : 0 }, '')) });
@@ -433,6 +459,8 @@ describe('the card of a failed update', () => {
     const c = card(app)!;
     expect(c.getAttribute('data-core-result')).toBe(outcome);
     expect(c.querySelector('h2')?.textContent).toBe(C.outcome[outcome as 'refused'].title);
+    // A refusal changed nothing: a calmer colour than a rollback.
+    expect(c.className).toContain(outcome === 'refused' ? 'bg-tertiary-container' : 'bg-error-container');
     expect(c.querySelector('[data-core-reason]')?.textContent).toContain(text);
     expect(c.textContent).toContain(C.noLog);
     expect(hasButton(c, C.logDownload)).toBe(false);
@@ -468,9 +496,19 @@ describe('the start page of the administration', () => {
     expect(n.getAttribute('data-core-update-notice')).toBe('rolled_back');
     expect(n.className).toContain('bg-error-container');
     expect(n.querySelector('h2')?.textContent).toBe(C.outcome.rolled_back.title);
+    expect(n.querySelector('h2 svg[aria-hidden="true"]')).not.toBeNull();
     expect(n.textContent).toContain(de.admin.home.coreUpdateText.replace('{{from}}', FROM).replace('{{to}}', TO));
     expect(n.querySelector('a')?.getAttribute('href')).toBe(TRANSPORT_PATH);
     expect(n.querySelector('a')?.textContent).toBe(de.admin.home.coreUpdateShow);
+  });
+
+  it('shows a refusal in a calmer colour', async () => {
+    stub({ [CORE]: answer(finished('refused', 'release_unavailable')) });
+    const app = await open(ADMIN_PATH);
+    const n = notice(app)!;
+    expect(n.className).toContain('bg-tertiary-container');
+    expect(n.className).not.toContain('bg-error-container');
+    expect(n.querySelector('h2')?.textContent).toBe(C.outcome.refused.title);
   });
 
   it.each([

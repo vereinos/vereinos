@@ -14,6 +14,9 @@ const ACK = `${CORE_UPDATE}/ack`;
 /** How long the page waits for an answer of a restarting core before it shows an error (as vos stand apply). */
 export const CORE_RESTART_MS = 10 * 60 * 1000;
 
+/** How often the page asks once the core has not answered for CORE_RESTART_MS. */
+export const CORE_LOST_POLL_MS = 30 * 1000;
+
 /** The steps of the progress, each with a text under transport.core.steps.<step>. */
 export const CORE_STEPS = ['download', 'check', 'backup', 'install', 'restart', 'health'] as const;
 export type CoreStep = (typeof CORE_STEPS)[number];
@@ -48,8 +51,12 @@ export const CORE_CODES = [
   'core_failed',
   'health_timeout',
   'interrupted',
+  // Set by the core itself when the download of a package in the background fails.
   'release_unavailable',
 ] as const;
+
+/** Steps of a rollback (code rollback_<step>), each with a text under transport.core.rollbackSteps.<step>. */
+const ROLLBACK_STEPS = ['stop', 'install', 'restore', 'start'] as const;
 
 /** Errors of POST core-update, each with a text under transport.core.error.<code>. */
 export const CORE_REQUEST_ERRORS = ['updater_missing', 'release_unavailable', 'signature_invalid', 'no_core_update', 'blocked'] as const;
@@ -162,6 +169,11 @@ export function coreUnseen(s: CoreStatus | null): CoreUpdate | null {
   return s?.phase === 'finished' && u && u.outcome !== '' && u.acknowledgedAt === '' ? u : null;
 }
 
+/** How a result that did not bring the new core is shown: calm after a refusal, which changed nothing. */
+export function coreTone(outcome: string): 'calm' | 'error' {
+  return outcome === 'refused' ? 'calm' : 'error';
+}
+
 /** A finished update that did not bring the new core and is not confirmed yet. */
 export function coreFailedUnseen(s: CoreStatus | null): CoreUpdate | null {
   const u = coreUnseen(s);
@@ -191,8 +203,15 @@ export function coreStepName(step: string): CoreStep | undefined {
 /** The key of the text of a result code under transport.core; rollback_<step> and unknown codes have one of their own. */
 export function coreCodeKey(code: string): string {
   if ((CORE_CODES as readonly string[]).includes(code)) return `transport.core.code.${code}`;
-  if (code.startsWith('rollback_')) return 'transport.core.code.rollback';
+  if (code.startsWith('rollback_')) return coreRollbackStep(code) ? 'transport.core.code.rollback' : 'transport.core.code.rollbackOther';
   return 'transport.core.code.unknown';
+}
+
+/** The step of the rollback a code rollback_<step> names, or undefined. */
+export function coreRollbackStep(code: string): (typeof ROLLBACK_STEPS)[number] | undefined {
+  if (!code.startsWith('rollback_')) return undefined;
+  const step = code.slice('rollback_'.length);
+  return ROLLBACK_STEPS.find((s) => s === step);
 }
 
 /** The file name of the log of update id. */

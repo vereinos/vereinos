@@ -18,6 +18,7 @@ import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import {
   ackCoreUpdate,
+  CORE_LOST_POLL_MS,
   CORE_REQUEST_ERRORS,
   CORE_RESTART_MS,
   CORE_STEPS,
@@ -155,6 +156,8 @@ export function AdminTransportPage() {
   const [coreLost, setCoreLost] = useState(false);
   const coreRef = useRef<CoreStatus | null>(null);
   coreRef.current = core;
+  // Asks for the core update at once ("Check again"); set while it is polled.
+  const corePollNow = useRef<(() => void) | null>(null);
   // The file for the check after the job; a ref, so the poll sees the current one.
   const fileRef = useRef<ChosenFile | null>(null);
   fileRef.current = file;
@@ -289,17 +292,20 @@ export function AdminTransportPage() {
   }, [failedJob, t]);
 
   // While the core updates itself: ask again and again, also while it
-  // restarts and does not answer; only after CORE_RESTART_MS is that an error.
+  // restarts and does not answer; only after CORE_RESTART_MS is that an
+  // error, and from then on the page asks every CORE_LOST_POLL_MS only.
   const corePolling = coreMode && coreBusy(core);
   useEffect(() => {
     if (!corePolling) return;
     let inFlight = false;
     let downSince: number | null = null;
     let lost = false;
+    let asked = 0;
     const controller = new AbortController();
-    const timer = setInterval(() => {
-      if (inFlight) return;
+    const poll = (now: boolean) => {
+      if (inFlight || (!now && lost && Date.now() - asked < CORE_LOST_POLL_MS)) return;
       inFlight = true;
+      asked = Date.now();
       getCoreUpdate(controller.signal).then(
         (next) => {
           inFlight = false;
@@ -334,8 +340,11 @@ export function AdminTransportPage() {
           }
         },
       );
-    }, JOB_POLL_MS);
+    };
+    corePollNow.current = () => poll(true);
+    const timer = setInterval(() => poll(false), JOB_POLL_MS);
     return () => {
+      corePollNow.current = null;
       clearInterval(timer);
       controller.abort();
     };
@@ -670,7 +679,7 @@ export function AdminTransportPage() {
         )}
 
         {step === 3 && coreMode && core && coreBusy(core) && (
-          <CoreUpdateProgress status={core} unreachable={coreDown !== null} lost={coreLost} />
+          <CoreUpdateProgress status={core} unreachable={coreDown !== null} lost={coreLost} onRetry={() => corePollNow.current?.()} />
         )}
         {step === 3 && coreMode && core?.update && core.phase === 'finished' && (
           <CoreUpdateResult update={core.update} log={core.log} busy={busy} onContinue={() => void afterCore()} onAck={() => void afterCore()} />

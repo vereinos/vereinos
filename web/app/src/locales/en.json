@@ -2711,7 +2711,8 @@
       "running": "The core update is running …",
       "restarting": "The core is restarting … The page keeps asking.",
       "rollingBack": "The new core is not healthy. The server goes back to the old version …",
-      "lost": "The core has not answered for 10 minutes. The person looking after the server checks what is going on with “sudo vos-upgrade status”.",
+      "lost": "The core has not answered for 10 minutes. The page now asks only every 30 seconds. The person looking after the server checks there what is going on with “sudo vos-upgrade status” – vos-upgrade is the program on the server that updates the core.",
+      "retry": "Check again",
       "keepsRunning": "You can close the page: the update continues on the server.",
       "steps": {
         "download": "Download",
@@ -2731,7 +2732,7 @@
       "continue": "On to the transport of the modules",
       "outcome": {
         "refused": {
-          "title": "Core update not installed",
+          "title": "Core update refused, nothing changed",
           "text": "The server refused the update from {{from}} to {{to}}. Nothing has changed; the core still runs {{from}}."
         },
         "rolled_back": {
@@ -2762,7 +2763,14 @@
         "interrupted": "The update was interrupted, for example by a restart of the server.",
         "release_unavailable": "A file of the release could not be downloaded.",
         "rollback": "The step “{{step}}” of the way back failed.",
+        "rollbackOther": "A step of the way back failed.",
         "unknown": "The server names a reason this page does not know. It is in the log."
+      },
+      "rollbackSteps": {
+        "stop": "stopping the core",
+        "install": "installing the old package",
+        "restore": "restoring the database",
+        "start": "starting the core"
       },
       "replays_one": "VereinOS carries out {{count}} erasure of a member or account since the backup once more.",
       "replays_other": "VereinOS carries out {{count}} erasures of members and accounts since the backup once more.",

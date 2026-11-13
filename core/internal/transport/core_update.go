@@ -19,7 +19,7 @@ import (
 type CoreUpdater interface {
 	Request(ctx context.Context, by audit.Actor, from, to string) (string, error)
 	Status(ctx context.Context) (coreupdate.Status, error)
-	Ack(ctx context.Context, id string) error
+	Ack(ctx context.Context, by audit.Actor, id string) error
 }
 
 // Codes of the answers about an update of the core.
@@ -151,7 +151,8 @@ func (h *Handler) coreUpdateStatus(w http.ResponseWriter, r *http.Request) {
 // coreUpdateAck answers POST CoreUpdateAckPath with {"id":"…"}: the
 // person saw the result of that update.
 func (h *Handler) coreUpdateAck(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.authorize(w, r); !ok {
+	p, ok := h.authorize(w, r)
+	if !ok {
 		return
 	}
 	body, ok := readBody(w, r, 1<<10)
@@ -171,7 +172,7 @@ func (h *Handler) coreUpdateAck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	switch err := h.opts.CoreUpdate.Ack(r.Context(), in.ID); {
+	switch err := h.opts.CoreUpdate.Ack(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, in.ID); {
 	case errors.Is(err, coreupdate.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
 	case err != nil:

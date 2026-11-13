@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { Info, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_DESTINATIONS, ADMIN_TILES, type Destination } from '@/components/destinations';
@@ -9,7 +10,7 @@ import { allowedDestinations } from '@/components/navigation';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
-import { coreFailedUnseen, getCoreUpdate, type CoreUpdate } from '@/lib/core-update';
+import { coreFailedUnseen, coreTone, getCoreUpdate, type CoreUpdate } from '@/lib/core-update';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
 import { countPrintOpen, INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
@@ -72,11 +73,19 @@ export function AdminHomePage() {
       {coreFailed && (
         <section
           aria-labelledby="admin-core-update-title"
-          className="flex flex-col items-start gap-3 rounded-medium bg-error-container p-4 text-on-error-container"
+          className={cn(
+            'flex flex-col items-start gap-3 rounded-medium p-4',
+            coreTone(coreFailed.outcome) === 'calm' ? 'bg-tertiary-container text-on-tertiary-container' : 'bg-error-container text-on-error-container',
+          )}
           data-core-update-notice={coreFailed.outcome}
         >
-          <h2 id="admin-core-update-title" className="text-title-medium">
-            {t(`transport.core.outcome.${coreFailed.outcome}.title`)}
+          <h2 id="admin-core-update-title" className="flex items-start gap-2 text-title-medium">
+            {coreTone(coreFailed.outcome) === 'calm' ? (
+              <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            ) : (
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            )}
+            <span>{t(`transport.core.outcome.${coreFailed.outcome}.title`)}</span>
           </h2>
           <p className="text-body-large">{t('admin.home.coreUpdateText', { from: coreFailed.from, to: coreFailed.to })}</p>
           <Button asChild className={wrapButtonClass}>

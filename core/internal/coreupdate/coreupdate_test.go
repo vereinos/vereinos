@@ -302,13 +302,24 @@ func TestRunningAndResult(t *testing.T) {
 	if exists(f.path(to)) || exists(f.path(from)) {
 		t.Error("the downloads stayed after the end")
 	}
-	if err := f.m.Ack(ctx, id); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if err := f.m.Ack(ctx, admin, id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if st, _ := f.m.Status(ctx); st.Update.AcknowledgedAt != f.now.Format(time.RFC3339) {
 		t.Fatalf("acknowledged %q", st.Update.AcknowledgedAt)
 	}
-	if err := f.m.Ack(ctx, "ffffffffffffffff"); !errors.Is(err, coreupdate.ErrNotFound) {
+	// Only the first confirmation is recorded, with the account and no more than the outcome.
+	got = f.auditActions()
+	if len(got) != 3 || got[2] != `core_update.ack core_update/`+id+` {"outcome":"rolled_back"}` {
+		t.Fatalf("audit after ack %q", got)
+	}
+	var actor string
+	if err := f.st.DB().QueryRow(`SELECT actor_type || '/' || actor_id FROM audit_log WHERE action = ?`, coreupdate.ActionAck).Scan(&actor); err != nil || actor != "user/acc-1" {
+		t.Fatalf("actor of the ack %q: %v", actor, err)
+	}
+	if err := f.m.Ack(ctx, admin, "ffffffffffffffff"); !errors.Is(err, coreupdate.ErrNotFound) {
 		t.Fatalf("Ack unknown: %v", err)
 	}
 	// A new update may start.

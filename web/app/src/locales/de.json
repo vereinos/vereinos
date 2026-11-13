@@ -2711,7 +2711,8 @@
       "running": "Das Kern-Update läuft …",
       "restarting": "Kern startet neu … Die Seite fragt weiter nach.",
       "rollingBack": "Der neue Kern ist nicht gesund. Der Server kehrt zur alten Version zurück …",
-      "lost": "Der Kern antwortet seit 10 Minuten nicht. Die Person, die den Server betreut, sieht mit „sudo vos-upgrade status“ nach, was los ist.",
+      "lost": "Der Kern antwortet seit 10 Minuten nicht. Die Seite fragt jetzt nur noch alle 30 Sekunden nach. Die Person, die den Server betreut, sieht dort mit „sudo vos-upgrade status“ nach, was los ist – vos-upgrade ist das Programm auf dem Server, das den Kern aktualisiert.",
+      "retry": "Erneut prüfen",
       "keepsRunning": "Du kannst die Seite schließen: Das Update läuft auf dem Server weiter.",
       "steps": {
         "download": "Download",
@@ -2731,7 +2732,7 @@
       "continue": "Weiter zum Transport der Module",
       "outcome": {
         "refused": {
-          "title": "Kern-Update nicht eingespielt",
+          "title": "Kern-Update abgelehnt, nichts geändert",
           "text": "Der Server hat das Update von {{from}} auf {{to}} abgelehnt. Es hat sich nichts geändert, der Kern läuft weiter mit {{from}}."
         },
         "rolled_back": {
@@ -2762,7 +2763,14 @@
         "interrupted": "Das Update wurde unterbrochen, etwa durch einen Neustart des Servers.",
         "release_unavailable": "Eine Datei des Release ließ sich nicht herunterladen.",
         "rollback": "Der Schritt „{{step}}“ des Rückwegs ist gescheitert.",
+        "rollbackOther": "Ein Schritt des Rückwegs ist gescheitert.",
         "unknown": "Der Server nennt einen Grund, den diese Seite nicht kennt. Er steht im Protokoll."
+      },
+      "rollbackSteps": {
+        "stop": "Kern anhalten",
+        "install": "altes Paket installieren",
+        "restore": "Datenbank zurückspielen",
+        "start": "Kern starten"
       },
       "replays_one": "{{count}} Löschung eines Mitglieds oder Kontos seit der Sicherung führt VereinOS erneut aus.",
       "replays_other": "{{count}} Löschungen von Mitgliedern und Konten seit der Sicherung führt VereinOS erneut aus.",

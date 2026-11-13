@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Download, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { HelpLink } from '@/components/help-link';
@@ -9,7 +9,9 @@ import { wrapButtonClass } from '@/components/wrap-button';
 import {
   CORE_STEPS,
   coreCodeKey,
+  coreRollbackStep,
   coreStepName,
+  coreTone,
   coreStepOf,
   downloadCoreLog,
   type CoreStatus,
@@ -20,8 +22,21 @@ import { helpHref } from '@/lib/help';
 
 const boxClass = 'flex flex-col gap-2 rounded-large bg-surface-container-low p-4';
 const hintsClass = 'flex list-disc flex-col gap-1 ps-6 text-body-medium';
-const errorLinkClass =
-  'rounded-small text-on-error-container underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+const linkClass =
+  'inline-flex min-h-12 items-center rounded-small underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+/**
+ * The colours of a result card: an error for a rollback, a calmer
+ * container for a refusal, after which nothing has changed.
+ */
+const TONES = {
+  error: { card: 'bg-error-container text-on-error-container', text: 'text-on-error-container', border: 'border-on-error-container hover:bg-on-error-container/8' },
+  calm: {
+    card: 'bg-tertiary-container text-on-tertiary-container',
+    text: 'text-on-tertiary-container',
+    border: 'border-on-tertiary-container hover:bg-on-tertiary-container/8',
+  },
+} as const;
 
 /**
  * The section "Core update" of a plan with the step core_update: from →
@@ -98,9 +113,20 @@ export function CoreUpdateSection({
 /**
  * The progress of an update: download, check, backup, installation,
  * restart and health check. unreachable: the core does not answer, as
- * while it restarts; lost: it has not answered for CORE_RESTART_MS.
+ * while it restarts; lost: it has not answered for CORE_RESTART_MS, and
+ * onRetry asks at once.
  */
-export function CoreUpdateProgress({ status, unreachable, lost }: { status: CoreStatus; unreachable: boolean; lost: boolean }) {
+export function CoreUpdateProgress({
+  status,
+  unreachable,
+  lost,
+  onRetry,
+}: {
+  status: CoreStatus;
+  unreachable: boolean;
+  lost: boolean;
+  onRetry: () => void;
+}) {
   const { t } = useTranslation();
   const title = useId();
   const at = coreStepOf(status);
@@ -115,6 +141,12 @@ export function CoreUpdateProgress({ status, unreachable, lost }: { status: Core
             <p className="text-body-large text-error" data-core-lost="">
               {t('transport.core.lost')}
             </p>
+            <div className="flex max-w-full flex-wrap gap-2">
+              <Button type="button" variant="outline" className={wrapButtonClass} onClick={onRetry}>
+                <RefreshCw aria-hidden="true" />
+                {t('transport.core.retry')}
+              </Button>
+            </div>
             <HelpLink href={helpHref('transport', 'kern-rueckweg')}>{t('transport.core.resultHelp')}</HelpLink>
           </>
         ) : unreachable ? (
@@ -153,7 +185,8 @@ export function CoreUpdateProgress({ status, unreachable, lost }: { status: Core
 
 /**
  * The end of an update. updated: the new core runs, onContinue plans the
- * modules. Otherwise a card in the colour of an error with the outcome,
+ * modules. Otherwise a card with the outcome (a refusal in a calmer
+ * colour than a rollback),
  * the text of its code, the erasures carried out again after a rollback,
  * the log to unfold and download, and "Got it" (onAck).
  */
@@ -179,6 +212,7 @@ export function CoreUpdateResult({
           {t('transport.core.updatedTitle')}
         </h2>
         <p className="text-body-large">{t('transport.core.updated', { to: update.to })}</p>
+        <HelpLink href={helpHref('transport', 'kern-update')}>{t('transport.core.help')}</HelpLink>
         <div className="flex max-w-full flex-wrap gap-2">
           <Button type="button" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={onContinue}>
             {t('transport.core.continue')}
@@ -190,20 +224,23 @@ export function CoreUpdateResult({
   const outcome = update.outcome === '' ? 'rollback_failed' : update.outcome;
   const rolledBack = outcome === 'rolled_back' || outcome === 'rollback_failed';
   const step = coreStepName(update.step);
+  const rollbackStep = coreRollbackStep(update.code);
+  const tone = TONES[coreTone(outcome)];
+  const Icon = coreTone(outcome) === 'calm' ? Info : TriangleAlert;
   return (
     <section
       aria-labelledby={title}
-      className="flex flex-col gap-3 rounded-large bg-error-container p-4 text-on-error-container"
+      className={cn('flex flex-col gap-3 rounded-large p-4', tone.card)}
       data-core-result={outcome}
       data-code={update.code}
     >
       <h2 id={title} className="flex items-start gap-2 text-title-medium">
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
         <span>{t(`transport.core.outcome.${outcome}.title`)}</span>
       </h2>
       <p className="text-body-large">{t(`transport.core.outcome.${outcome}.text`, { from: update.from, to: update.to })}</p>
       <p className="text-body-large" data-core-reason="">
-        {t('transport.core.reason', { reason: t(coreCodeKey(update.code), { step: update.code.replace(/^rollback_/, '') }) })}
+        {t('transport.core.reason', { reason: t(coreCodeKey(update.code), { step: rollbackStep && t(`transport.core.rollbackSteps.${rollbackStep}`) }) })}
         {step && ` ${t('transport.core.atStep', { step: t(`transport.core.steps.${step}`) })}`}
       </p>
       {rolledBack && update.replays >= 0 && (
@@ -213,7 +250,7 @@ export function CoreUpdateResult({
           </p>
           {update.replays > 0 && (
             <p className="text-body-medium">
-              <Link to={ERASURES_PATH} className={errorLinkClass}>
+              <Link to={ERASURES_PATH} className={cn(linkClass, tone.text)}>
                 {t('transport.core.toErasures')}
               </Link>
             </p>
@@ -223,7 +260,7 @@ export function CoreUpdateResult({
       )}
       {log ? (
         <details className="flex flex-col gap-2" data-core-log="">
-          <summary className="cursor-pointer rounded-small text-label-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <summary className="min-h-12 cursor-pointer rounded-small py-3 text-label-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
             {t('transport.core.logShow')}
           </summary>
           <pre
@@ -239,7 +276,7 @@ export function CoreUpdateResult({
       ) : (
         <p className="text-body-medium">{t('transport.core.noLog')}</p>
       )}
-      <HelpLink href={helpHref('transport', 'kern-rueckweg')} className="text-on-error-container">
+      <HelpLink href={helpHref('transport', 'kern-rueckweg')} className={tone.text}>
         {t('transport.core.resultHelp')}
       </HelpLink>
       <div className="flex max-w-full flex-wrap gap-2">
@@ -247,7 +284,7 @@ export function CoreUpdateResult({
           <Button
             type="button"
             variant="outline"
-            className={cn(wrapButtonClass, 'border-on-error-container text-on-error-container hover:bg-on-error-container/8')}
+            className={cn(wrapButtonClass, tone.border, tone.text)}
             onClick={() => downloadCoreLog(update.id, log)}
           >
             <Download aria-hidden="true" />
