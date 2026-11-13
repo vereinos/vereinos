@@ -12,7 +12,7 @@ import (
 
 // The commands of vos-supervisor that change something: the shell only
 // asks, the browser next to the terminal confirms each action, with a
-// fresh second factor (docs/supervisor.md, "Supervisor-Befehle in der
+// fresh second factor (docs/terminal.md, "Supervisor-Befehle in der
 // Shell").
 
 const (

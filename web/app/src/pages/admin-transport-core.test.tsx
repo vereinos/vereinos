@@ -4,7 +4,7 @@ import de from '@/locales/de.json';
 import { ADMIN_PATH } from '@/lib/admin';
 import { CORE_LOST_POLL_MS, CORE_RESTART_MS } from '@/lib/core-update';
 import { ERASURES_PATH } from '@/lib/erasures';
-import { TRANSPORT_PATH } from '@/lib/transport';
+import { browserPage, TRANSPORT_PATH } from '@/lib/transport';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp, type Rendered } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
 
@@ -128,11 +128,14 @@ async function tick(ms = 2000) {
 }
 
 const fakeTimers = () => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+const REPLAN = 'vos-transport-replan';
+const reload = () => vi.spyOn(browserPage, 'reload').mockImplementation(() => {});
 
 beforeAll(() => warmUp(TRANSPORT_PATH));
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   window.sessionStorage.clear();
 });
 
@@ -152,7 +155,7 @@ describe('the section in the plan', () => {
       C.modulesAfter,
     ]);
     expect(s.querySelector('[data-transport-core-no-backup]')).toBeNull();
-    expect(s.querySelector('a[href="/hilfe/transport#kern-update"]')).not.toBeNull();
+    expect(s.querySelector('a[href="/hilfe/kern-update#ablauf"]')).not.toBeNull();
     expect(button(s, C.start)).toBeTruthy();
     expect(app.container.querySelector('[data-transport-refusal]')?.textContent).toContain(T.refusal.core_update_required);
     expect(hasButton(app.container, T.next)).toBe(false);
@@ -214,7 +217,7 @@ describe('the release', () => {
     expect(app.container.querySelector('header h1 + p')?.textContent).toBe(C.intro);
     expect(stepStates(app)).toEqual(['download:current', 'check:pending', 'backup:pending', 'install:pending', 'restart:pending', 'health:pending']);
     expect(announced(app)).toBe(C.steps.download);
-    expect(app.container.querySelector('a[href="/hilfe/transport#kern-update"]')).not.toBeNull();
+    expect(app.container.querySelector('a[href="/hilfe/kern-update#ablauf"]')).not.toBeNull();
     // A reload during the update finds the file again.
     expect(window.sessionStorage.getItem('vos-transport')).toContain('test.json');
   });
@@ -311,19 +314,44 @@ describe('the progress', () => {
     await tick();
     const result = app.container.querySelector('[data-core-result="updated"]')!;
     expect(result.textContent).toContain(C.updated.replace('{{to}}', TO));
-    expect(result.querySelector('a[href="/hilfe/transport#kern-update"]')).not.toBeNull();
+    expect(result.querySelector('a[href="/hilfe/kern-update#ablauf"]')).not.toBeNull();
     expect(announced(app)).toBe(C.updatedTitle);
     expect(app.container.querySelector('[data-core-steps]')).toBeNull();
 
-    // On to the modules: confirmed, then the file planned once more.
+    // On to the modules: confirmed, then the page reloads for the new bundle.
+    const reloaded = reload();
     await click(button(result, C.continue));
     await flush();
     await flush();
     expect(bodies(mock, ACK)).toEqual([{ id: ID }]);
-    expect(heading(app)).toBe(T.plan.title);
-    expect(section(app)).toBeNull();
-    expect(button(app.container, T.next)).toBeTruthy();
-    expect(window.sessionStorage.getItem('vos-transport')).toBeNull();
+    expect(reloaded).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(REPLAN)).toBe('1');
+    expect(window.sessionStorage.getItem('vos-transport')).toContain('test.json');
+    expect(announced(app)).toBe(C.reloading);
+  });
+
+  it('reloads also when the result was confirmed already', async () => {
+    const { app } = await released(answer(finished('updated', '', {}, '')));
+    await tick();
+    const reloaded = reload();
+    stub({ [CORE]: answer(finished('updated', '', {}, '')), [ACK]: answer({ error: 'not_found' }, 404) });
+    await click(button(app.container.querySelector('[data-core-result="updated"]')!, C.continue));
+    await flush();
+    expect(reloaded).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(REPLAN)).toBe('1');
+  });
+
+  it('does not reload when confirming fails', async () => {
+    const { app } = await released(answer(finished('updated', '', {}, '')));
+    await tick();
+    const reloaded = reload();
+    stub({ [CORE]: answer(finished('updated', '', {}, '')), [ACK]: answer({ error: 'internal' }, 500) });
+    await click(button(app.container.querySelector('[data-core-result="updated"]')!, C.continue));
+    await flush();
+    expect(reloaded).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(REPLAN)).toBeNull();
+    expect(message(app)).toBe(T.error.generic);
+    expect(app.container.querySelector('[data-core-result="updated"]')).not.toBeNull();
   });
 
   it('shows an error only after 10 minutes without an answer, and goes on when the core answers', async () => {
@@ -338,7 +366,7 @@ describe('the progress', () => {
     await tick();
     expect(progress(app)).toBe('lost');
     expect(app.container.querySelector('[data-core-lost]')?.textContent).toBe(C.lost);
-    expect(app.container.querySelector('a[href="/hilfe/transport#kern-rueckweg"]')).not.toBeNull();
+    expect(app.container.querySelector('a[href="/hilfe/kern-update#rueckweg"]')).not.toBeNull();
     up = true;
     await tick(CORE_LOST_POLL_MS);
     expect(progress(app)).toBe('running');
@@ -430,7 +458,7 @@ describe('the card of a failed update', () => {
     expect(details.hasAttribute('open')).toBe(false);
     expect(details.querySelector('summary')?.textContent).toBe(C.logShow);
     expect(details.querySelector('pre')?.textContent).toBe(LOG);
-    expect(c.querySelector('a[href="/hilfe/transport#kern-rueckweg"]')).not.toBeNull();
+    expect(c.querySelector('a[href="/hilfe/kern-update#rueckweg"]')).not.toBeNull();
 
     const url = stubURL();
     try {
@@ -441,11 +469,26 @@ describe('the card of a failed update', () => {
       url.restore();
     }
 
+    const reloaded = reload();
     await click(button(c, C.ack));
     await flush();
     expect(bodies(mock, ACK)).toEqual([{ id: ID }]);
     expect(card(app)).toBeNull();
     expect(heading(app)).toBe(T.file.title);
+    expect(reloaded).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(REPLAN)).toBeNull();
+  });
+
+  it.each(['refused', 'rollback_failed'])('does not reload after %s', async (outcome) => {
+    const mock = stub({ [CORE]: answer(finished(outcome, 'signature_invalid', {}, '')) });
+    const app = await open();
+    const reloaded = reload();
+    await click(button(card(app)!, C.ack));
+    await flush();
+    expect(bodies(mock, ACK)).toEqual([{ id: ID }]);
+    expect(card(app)).toBeNull();
+    expect(reloaded).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(REPLAN)).toBeNull();
   });
 
   it.each([
@@ -483,6 +526,59 @@ describe('the card of a failed update', () => {
     const app = await open();
     expect(heading(app)).toBe(T.file.title);
     expect(card(app)).toBeNull();
+  });
+});
+
+describe('the start after the reload', () => {
+  const keep = () => {
+    window.sessionStorage.setItem('vos-transport', JSON.stringify({ name: 'test.json', text: JSON.stringify(STAND), step: 0 }));
+    window.sessionStorage.setItem(REPLAN, '1');
+  };
+
+  it('plans the kept file at once and forgets the mark', async () => {
+    keep();
+    const mock = stub({ [PLAN]: answer(MODULES_PLAN) });
+    const app = await open();
+    expect(heading(app)).toBe(T.plan.title);
+    expect(bodies(mock, PLAN)).toEqual([STAND]);
+    expect(button(app.container, T.next)).toBeTruthy();
+    expect(window.sessionStorage.getItem(REPLAN)).toBeNull();
+    expect(window.sessionStorage.getItem('vos-transport')).toBeNull();
+  });
+
+  it('plans also without the supervisor', async () => {
+    keep();
+    stub({ [PLAN]: answer(MODULES_PLAN), [JOBS]: answer({ error: 'supervisor_off' }, 503) });
+    const app = await open();
+    expect(heading(app)).toBe(T.plan.title);
+  });
+
+  it('shows Continue with the error when the plan fails', async () => {
+    keep();
+    stub({ [PLAN]: answer({ error: 'busy' }, 409) });
+    const app = await open();
+    expect(heading(app)).toBe(T.file.title);
+    expect(app.container.querySelector('[data-transport-resume]')?.textContent).toContain('test.json');
+    expect(message(app)).toBe(T.error.busy);
+    expect(window.sessionStorage.getItem(REPLAN)).toBeNull();
+  });
+
+  it('follows a running core update as before', async () => {
+    fakeTimers();
+    keep();
+    const mock = stub({ [CORE]: answer(status('running', { step: 'installing' })) });
+    const app = await open();
+    expect(heading(app)).toBe(T.progress.title);
+    expect(calls(mock)).not.toContain(PLAN);
+    expect(window.sessionStorage.getItem(REPLAN)).toBeNull();
+  });
+
+  it('opens at step 1 without the mark', async () => {
+    window.sessionStorage.setItem('vos-transport', JSON.stringify({ name: 'test.json', text: JSON.stringify(STAND), step: 0 }));
+    const mock = stub({ [PLAN]: answer(MODULES_PLAN) });
+    const app = await open();
+    expect(heading(app)).toBe(T.file.title);
+    expect(calls(mock)).not.toContain(PLAN);
   });
 });
 

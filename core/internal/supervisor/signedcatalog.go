@@ -33,7 +33,7 @@ const DefaultSigners = "/usr/share/vereinos/allowed_signers"
 // root; the package does not ship it. Without it there are none.
 const DefaultPublisherSigners = "/etc/vereinos/allowed_signers"
 
-// The signed module catalog (docs/supervisor.md, "Signierter Katalog").
+// The signed module catalog (docs/supervisor-schnittstelle.md, "Signierter Katalog").
 const (
 	catalogPrincipal = "release@vereinos"
 	catalogNamespace = "vereinos-catalog"

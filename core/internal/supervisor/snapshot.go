@@ -45,16 +45,18 @@ const (
 )
 
 // errSnapshotMissing means update.json names a snapshot that is not there;
-// errSnapshotDamaged one that is of no use. Only these two make a
+// errSnapshotDamaged one that is of no use; errSnapshotAbandoned one given
+// up with update --rollback --abandon-snapshot. Only these make a
 // rollback give the snapshot up; any other error leaves it for the next
 // update --rollback (snapshotUnusable).
 var (
-	errSnapshotMissing = errors.New("the snapshot from before the update is missing")
-	errSnapshotDamaged = errors.New("the snapshot from before the update is damaged")
+	errSnapshotMissing   = errors.New("the snapshot from before the update is missing")
+	errSnapshotDamaged   = errors.New("the snapshot from before the update is damaged")
+	errSnapshotAbandoned = errors.New("the snapshot from before the update was abandoned with --abandon-snapshot")
 )
 
 func snapshotUnusable(err error) bool {
-	return errors.Is(err, errSnapshotMissing) || errors.Is(err, errSnapshotDamaged)
+	return errors.Is(err, errSnapshotMissing) || errors.Is(err, errSnapshotDamaged) || errors.Is(err, errSnapshotAbandoned)
 }
 
 func snapshotDir(dir, id string) string  { return filepath.Join(moduleDir(dir, id), snapshotName) }
@@ -70,7 +72,10 @@ func snapshotNames(id string) (name, pre, failed string, err error) {
 }
 
 // checkSnapshotNames refuses (exit 2) a database name whose snapshot
-// names PostgreSQL would cut off.
+// names PostgreSQL would cut off. dbName allows no name that long today,
+// so only TestCheckSnapshotNames reaches the refusal; it stays as a safety
+// net in case dbName is relaxed later: a name cut off would make the
+// snapshot and the database of the module the same.
 func checkSnapshotNames(id, name string) (string, string, string, error) {
 	pre, failed := name+preupdateSuffix, name+failedSuffix
 	for _, n := range []string{pre, failed} {

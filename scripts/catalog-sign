@@ -5,7 +5,7 @@
 # and OpenSSH (ssh-keygen -Y, namespace vereinos-catalog) and verifies the
 # signature against packaging/allowed_signers right away. Writes <output>
 # and <output>.sig; vos-supervisor catalog import takes both
-# (docs/supervisor.md, "Signierter Katalog").
+# (docs/supervisor-schnittstelle.md, "Signierter Katalog").
 #
 # Usage: scripts/catalog-sign <output> [key]
 #   key  private key file, default ~/.ssh/vereinos-release; a .pub file

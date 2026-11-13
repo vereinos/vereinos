@@ -2710,6 +2710,7 @@
       "intro": "Der Server lädt und prüft das neue Paket, sichert den Kern, spielt das Paket ein und startet den Kern neu.",
       "running": "Das Kern-Update läuft …",
       "restarting": "Kern startet neu … Die Seite fragt weiter nach.",
+      "reloading": "Die Seite wird neu geladen …",
       "rollingBack": "Der neue Kern ist nicht gesund. Der Server kehrt zur alten Version zurück …",
       "lost": "Der Kern antwortet seit 10 Minuten nicht. Die Seite fragt jetzt nur noch alle 30 Sekunden nach. Die Person, die den Server betreut, sieht dort mit „sudo vos-upgrade status“ nach, was los ist – vos-upgrade ist das Programm auf dem Server, das den Kern aktualisiert.",
       "retry": "Erneut prüfen",

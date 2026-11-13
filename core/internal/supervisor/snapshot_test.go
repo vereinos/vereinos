@@ -868,3 +868,129 @@ func TestCheckSnapshotNames(t *testing.T) {
 		}
 	}
 }
+
+// abandonHint is what a rollback that keeps failing for a passing reason
+// names as the way out (sqlite only).
+const abandonHint = "if it keeps failing: vos-supervisor update imkerei --rollback --abandon-snapshot --yes (needs the backup identity)"
+
+// stuckRollback leaves module imkerei (sqlite or postgres) with an update
+// whose rollback failed for a passing reason: mark and snapshot stay.
+func stuckRollback(t *testing.T, installed func(t *testing.T) []byte) *updateEnv {
+	t.Helper()
+	raw := installed(t)
+	e := newUpdateEnv(t, raw)
+	e.offer(t, withVersion(raw, newVersion), otherDigest)
+	e.d.imageStates = map[string]string{newRef: "restarting"}
+	pg := newFakePG(e.d)
+	pg.fail = func(stmt string) error {
+		if stmt == `ALTER DATABASE "imkerei" RENAME TO "imkerei_failed"` {
+			return errors.New("canceling statement due to lock timeout")
+		}
+		return nil
+	}
+	e.d.copyTo = func(context.Context, io.Reader) error { return errors.New("docker cp: connection reset") }
+	r := e.update(t)
+	if r.code != 1 || !strings.Contains(r.stderr, "the snapshot stays and the module stays stopped") {
+		t.Fatalf("update: %d %s %s", r.code, r.stdout, r.stderr)
+	}
+	if got := strings.Contains(r.stderr, abandonHint); got != (parseManifest(t, raw).Database == "sqlite") {
+		t.Fatalf("way out named: %v\n%s", got, r.stderr)
+	}
+	e.d.seq, e.d.copied = nil, nil
+	return e
+}
+
+// TestUpdateRollbackAbandonSnapshot: a sqlite module whose snapshot does
+// not come back for a passing reason gives it up with --rollback
+// --abandon-snapshot --yes and then waits for the backup from before the
+// update, which brings it back.
+func TestUpdateRollbackAbandonSnapshot(t *testing.T) {
+	e := stuckRollback(t, imkerei)
+	r := runMain(t, e.d, "update", "imkerei", "--rollback", "--abandon-snapshot", "--yes", "--dir", e.dir)
+	if r.code != 0 || !strings.Contains(r.stdout, "abandoned with --abandon-snapshot") {
+		t.Fatalf("abandon: %d %s %s", r.code, r.stdout, r.stderr)
+	}
+	if exists(snapshotDir(e.dir, "imkerei")) {
+		t.Fatal("the snapshot stays")
+	}
+	if len(e.d.copied) != 0 {
+		t.Fatalf("snapshot put back: %d bytes", len(e.d.copied))
+	}
+	assertRestorePendingAfter(t, e, "sqlite", r.stdout)
+	if !strings.Contains(r.stderr, "module=imkerei snapshot=abandoned") {
+		t.Fatalf("log %s", r.stderr)
+	}
+	if strings.Contains(r.stdout+r.stderr, personalName) || strings.Contains(r.stdout+r.stderr, fakeDump) {
+		t.Fatalf("data in the output:\n%s\n%s", r.stdout, r.stderr)
+	}
+
+	before := ageBackups(t, e.out)[0]
+	e.d.copyTo = nil
+	restore := runMain(t, e.d, "backup", "restore", before, "--yes", "--dir", e.dir, "--identity", e.identity, "--recipients", e.recipients, "--out-dir", privateDir(t))
+	if restore.code != 0 || !strings.Contains(restore.stdout, "it is running") {
+		t.Fatalf("restore: %d %s %s", restore.code, restore.stdout, restore.stderr)
+	}
+	if exists(updateMarkerPath(e.dir, "imkerei")) {
+		t.Fatal("mark stays after the restore")
+	}
+}
+
+// TestUpdateRollbackAbandonSnapshotRefused: without --yes, without
+// --rollback or for a mark it does not fit, --abandon-snapshot ends with
+// exit 2 and changes nothing.
+func TestUpdateRollbackAbandonSnapshotRefused(t *testing.T) {
+	abandon := []string{"update", "imkerei", "--rollback", "--abandon-snapshot", "--yes"}
+	cases := []struct {
+		name string
+		// setup leaves module imkerei in the state to refuse in.
+		setup func(t *testing.T) *updateEnv
+		args  []string
+		want  string
+	}{
+		{"without --yes", func(t *testing.T) *updateEnv { return stuckRollback(t, imkerei) },
+			[]string{"update", "imkerei", "--rollback", "--abandon-snapshot"}, "needs the backup identity. Nothing was changed; add --yes to go ahead"},
+		{"without --rollback", func(t *testing.T) *updateEnv { return stuckRollback(t, imkerei) },
+			[]string{"update", "imkerei", "--abandon-snapshot", "--yes"}, "only with --rollback"},
+		{"--yes alone", func(t *testing.T) *updateEnv { return stuckRollback(t, imkerei) },
+			[]string{"update", "imkerei", "--rollback", "--yes"}, "only with --rollback --abandon-snapshot"},
+		{"postgres", func(t *testing.T) *updateEnv { return stuckRollback(t, imkereiPG) },
+			abandon, "fix the database first; backup restore needs it too"},
+		{"without a mark", func(t *testing.T) *updateEnv { return newUpdateEnv(t, imkerei(t)) },
+			abandon, "has no interrupted update"},
+		{"restore pending", func(t *testing.T) *updateEnv {
+			raw := imkerei(t)
+			e := newUpdateEnv(t, raw)
+			e.offer(t, withVersion(raw, newVersion), otherDigest)
+			e.d.imageStates = map[string]string{newRef: "restarting"}
+			loseSnapshot(e.d, e.dir)
+			if r := e.update(t); r.code != 1 {
+				t.Fatalf("update: %d %s", r.code, r.stderr)
+			}
+			e.d.afterUp, e.d.seq = nil, nil
+			return e
+		}, abandon, "is rolled back already and has no snapshot any more"},
+		{"a mark without a snapshot", func(t *testing.T) *updateEnv {
+			raw := imkerei(t)
+			e := newUpdateEnv(t, raw)
+			interrupt(t, e, raw, filepath.Join(e.out, "imkerei.age"))
+			return e
+		}, abandon, "has no snapshot; run vos-supervisor update imkerei --rollback"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := tc.setup(t)
+			mark, _ := os.ReadFile(updateMarkerPath(e.dir, "imkerei"))
+			hadSnapshot := exists(snapshotDir(e.dir, "imkerei"))
+			r := runMain(t, e.d, append(tc.args, "--dir", e.dir)...)
+			if r.code != 2 || !strings.Contains(r.stderr, tc.want) {
+				t.Fatalf("exit %d, stdout %q, stderr %s", r.code, r.stdout, r.stderr)
+			}
+			if after, _ := os.ReadFile(updateMarkerPath(e.dir, "imkerei")); !bytes.Equal(after, mark) {
+				t.Fatalf("mark changed:\n%s\n%s", mark, after)
+			}
+			if exists(snapshotDir(e.dir, "imkerei")) != hadSnapshot || len(e.d.seq) != 0 {
+				t.Fatalf("changed: snapshot %v, seq %q", exists(snapshotDir(e.dir, "imkerei")), e.d.seq)
+			}
+		})
+	}
+}

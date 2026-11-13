@@ -57,7 +57,7 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor update <id> [--catalog <dir>] [--signers <file>] [--publisher-signers <file>]
                         [--no-pull] [--allow-rootful]
                         [--recipients <file>] [--out-dir <dir>] [--dir <dir>]
-  vos-supervisor update <id> --rollback [--dir <dir>]
+  vos-supervisor update <id> --rollback [--abandon-snapshot --yes] [--dir <dir>]
       Brings the module to the version of the catalog: pulls its image by
       digest, backs up its database (encrypted, like backup create) and
       keeps a local snapshot of it, keeps the old files in
@@ -69,7 +69,9 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       Only name and resources may change; new permissions, ingress, egress
       or database are refused. Only the catalog of the publisher the
       module was installed from may update it (else publisher_differs).
-      --rollback finishes an interrupted update.
+      --rollback finishes an interrupted update. If putting back the
+      snapshot of a sqlite module keeps failing, --abandon-snapshot --yes
+      deletes it instead; the module then waits for backup restore.
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
   vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
@@ -176,6 +178,10 @@ Flags:
                      /etc/vereinos/allowed_signers (without it there are none)
   --rollback         update: go back to the version before an interrupted
                      update
+  --abandon-snapshot update --rollback, sqlite only: delete the snapshot
+                     instead of putting it back; the module then needs the
+                     backup from before the update (and its identity)
+  --yes              update --abandon-snapshot: confirm it
   --ingress-dir <d>  install, remove: directory of the relay sockets, default
                      /run/vereinos-supervisor/ingress (serve: next to its
                      socket); its parent must exist

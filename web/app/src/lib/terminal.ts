@@ -59,7 +59,7 @@ export function resizeMessage(rows: number, cols: number): string {
   return JSON.stringify({ type: 'resize', rows, cols });
 }
 
-// Confirmations (docs/supervisor.md, "Supervisor-Befehle in der Shell"):
+// Confirmations (docs/terminal.md, "Supervisor-Befehle in der Shell"):
 // the shell asks for start, stop, backup or a transport (docs/stand.md),
 // the browser that opened the terminal confirms each one.
 

@@ -13,7 +13,7 @@ Begriffe in dieser Seite:
 
 ## Im Betrieb: über die Oberfläche
 
-Wer ein Modul unter **Verwaltung → Module** installiert (siehe [Supervisor](supervisor.md#verwaltung-im-kern)), braucht die Schritte 1, 2 und 5 unten nicht: Der Kern legt Adresse, OIDC-Client (Redirect-URI `<Modul-Host>/callback`) und Upstream selbst an und lädt den Ingress ohne Neustart neu. Der Upstream ist dann der Socket des [Relays](supervisor.md#relay), `unix:<Ordner von supervisor_socket>/ingress/<id>/http.sock`, im Paket also `unix:/run/vereinos-supervisor/ingress/<id>/http.sock`. Den Pfad leitet der Kern selbst aus der Modul-ID ab, nie aus einer Antwort des Supervisors. Beim Entfernen über die Oberfläche löscht der Kern Client, Upstream und Adresse; der Modul-Host antwortet sofort mit `404`, eine neue Installation bekommt eine neue Adresse. DNS (Schritt 3) und Proxy (Schritt 4) bleiben Sache der Administration.
+Wer ein Modul unter **Verwaltung → Module** installiert (siehe [Supervisor](supervisor-schnittstelle.md#verwaltung-im-kern)), braucht die Schritte 1, 2 und 5 unten nicht: Der Kern legt Adresse, OIDC-Client (Redirect-URI `<Modul-Host>/callback`) und Upstream selbst an und lädt den Ingress ohne Neustart neu. Der Upstream ist dann der Socket des [Relays](supervisor.md#relay), `unix:<Ordner von supervisor_socket>/ingress/<id>/http.sock`, im Paket also `unix:/run/vereinos-supervisor/ingress/<id>/http.sock`. Den Pfad leitet der Kern selbst aus der Modul-ID ab, nie aus einer Antwort des Supervisors. Beim Entfernen über die Oberfläche löscht der Kern Client, Upstream und Adresse; der Modul-Host antwortet sofort mit `404`, eine neue Installation bekommt eine neue Adresse. DNS (Schritt 3) und Proxy (Schritt 4) bleiben Sache der Administration.
 
 ## Rückweg
 

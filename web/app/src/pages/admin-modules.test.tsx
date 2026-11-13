@@ -209,7 +209,7 @@ describe('module overview', () => {
     await open();
     const banner = main().querySelector('[data-banner="off"]')!;
     expect(banner.querySelector('h2')?.textContent).toBe('Supervisor nicht verbunden');
-    expect(banner.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#verbinden');
+    expect(banner.querySelector('a')?.getAttribute('href')).toBe('/hilfe/supervisor#pruefen');
     expect(card('termine')?.querySelector('[data-state]')?.textContent).toBe('unbekannt');
     // The banner says it once; no note on every card.
     expect(card('termine')?.textContent).not.toContain('Nicht über den Supervisor installiert');
@@ -228,7 +228,7 @@ describe('module overview', () => {
     await open();
     const empty = main().querySelector('[data-empty]')!;
     expect(empty.textContent).toContain('Noch keine Module installiert.');
-    expect(empty.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#verbinden');
+    expect(empty.querySelector('a')?.getAttribute('href')).toBe('/hilfe/supervisor#pruefen');
     expect(main().querySelector('[data-banner]')).toBeNull();
   });
 
