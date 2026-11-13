@@ -201,4 +201,13 @@ describe('module menu', () => {
     const order = [...app.container.querySelectorAll('a[href="#main"], vos-topbar, vos-nav, main')].map((e) => e.localName);
     expect(order).toEqual(['a', 'vos-topbar', 'vos-nav', 'main']);
   });
+
+  it('has a skip link that is hidden without padding and 48 px high with the focus', async () => {
+    seeded();
+    const app = await renderApp({ path: '/apiaries' });
+    const classes = app.container.querySelector('a[href="#main"]')!.className.split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['sr-only', 'focus:not-sr-only', 'focus:inline-flex', 'focus:min-h-12', 'focus:items-center']));
+    // Padding outside the focus would win over sr-only and leave a box of 32 × 24 px.
+    expect(classes.filter((c) => /^p[xy]?-/.test(c))).toEqual([]);
+  });
 });

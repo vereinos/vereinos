@@ -73,9 +73,22 @@ test('Terminal', async ({ page, vos }) => {
   await expect(page.getByRole('button', { name: t('admin.terminal.stop') })).toBeFocused();
   await expect.poll(() => input.join('')).toBe('ls\t\x1b');
 
-  await page.getByRole('checkbox', { name: t('admin.terminal.screenReader') }).check();
+  const srToggle = page.getByRole('checkbox', { name: t('admin.terminal.screenReader') });
+  await srToggle.check();
   await expect(terminal.locator('.xterm-accessibility')).toBeAttached();
   await vos.check('Bildschirmleser-Modus');
+
+  // The skip link comes right after the switch, shows with the focus and
+  // jumps past the terminal to "Beenden".
+  await expect(srToggle).toBeFocused();
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: t('admin.terminal.skip') });
+  await expect(skip).toBeFocused();
+  expect((await skip.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+  await vos.check('Sprunglink');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: t('admin.terminal.stop') })).toBeFocused();
+  await expect.poll(() => input.join('')).toBe('ls\t\x1b');
 
   // The shell asks for an action (21e): the core sends confirm over the
   // WebSocket, the page asks in a dialog; "Bestätigen" goes to the route

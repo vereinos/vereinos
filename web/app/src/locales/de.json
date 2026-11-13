@@ -1171,6 +1171,8 @@
       "tooMuchOutput": "Zu viel Ausgabe zum Vorlesen. Geh die Zeilen einzeln durch.",
       "keys": "Tab und Umschalt+Tab gehen an die Shell. Um das Terminal zu verlassen, drück Esc und gleich danach Tab oder Umschalt+Tab.",
       "screenReader": "Bildschirmleser-Modus",
+      "skip": "Terminal überspringen",
+      "endMark": "Ende des Terminals",
       "stop": "Beenden",
       "reconnect": "Neu verbinden",
       "toAdmin": "Zur Verwaltung",

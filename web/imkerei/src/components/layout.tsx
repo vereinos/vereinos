@@ -21,7 +21,7 @@ export function Layout({ coreURL, bare = false, children }: { coreURL: string | 
     <div className="bg-background text-on-surface flex min-h-[calc(100dvh-var(--vos-nav-inset-bottom,0px))] flex-col">
       <a
         href="#main"
-        className="bg-primary text-on-primary text-label-large sr-only z-10 rounded-full px-4 py-3 focus:not-sr-only focus:fixed focus:start-2 focus:top-2"
+        className="bg-primary text-on-primary text-label-large sr-only z-10 rounded-full focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:inline-flex focus:min-h-12 focus:items-center focus:px-4"
       >
         {t('nav.skip')}
       </a>

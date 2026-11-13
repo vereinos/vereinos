@@ -1,6 +1,6 @@
 /**
- * What the browser check reports (docs/browserpruefung.md). target (a
- * control smaller than 48 px) is only ever a hint, never a finding.
+ * What the browser check reports (docs/browserpruefung.md). target is a
+ * control smaller than 48 px, checked on the mobile projects only.
  */
 export type Kind = 'csp' | 'console' | 'pageerror' | 'http' | 'axe' | 'overflow' | 'step' | 'target';
 
@@ -19,9 +19,8 @@ export interface Finding {
 export interface RunData {
   findings: Finding[];
   /**
-   * Hints, not findings: axe results of impact moderate or minor, axe
-   * results axe could not decide (incomplete, "needs review") and controls
-   * smaller than 48 px on the mobile projects.
+   * Hints, not findings: axe results of impact moderate or minor and axe
+   * results axe could not decide (incomplete, "needs review").
    */
   hints: Finding[];
   /** Findings left out by an entry of web/e2e/allow.ts (known findings). */
@@ -36,7 +35,7 @@ export interface RunData {
 export const FINDINGS = 'vos-findings';
 
 /** The kinds the self-test page must yield, no more and no fewer. */
-export const SELFTEST_KINDS: Kind[] = ['axe', 'console', 'csp', 'overflow'];
+export const SELFTEST_KINDS: Kind[] = ['axe', 'console', 'csp', 'overflow', 'target'];
 
 /** The test of the self-test that fails on purpose (flows/selftest.spec.ts). */
 export const SELFTEST_FAILING = 'Selbsttest: absichtlich gescheitert';

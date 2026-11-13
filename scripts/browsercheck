@@ -33,8 +33,8 @@ Aufruf: scripts/browsercheck [--module imkerei|chat] [--flow <ablauf>] [--out <o
   --core           statt eines Moduls die Kern-Seiten, am echten vos-core
   --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung, chat/grundablauf oder core/mitglieder
   --out <ordner>   Ergebnisordner (sonst .cache/browsercheck/<zeit>/)
-  --selftest       nur der Selbsttest; richtig ist Exit 1 mit csp, console, axe, overflow
-                   und dem absichtlich gescheiterten Test
+  --selftest       nur der Selbsttest; richtig ist Exit 1 mit csp, console, axe, overflow,
+                   target und dem absichtlich gescheiterten Test
   --break-secret   Modul mit falschem Secret; richtig ist Exit 2 (nicht mit --module chat)
   -h, --help       diese Hilfe
 

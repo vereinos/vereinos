@@ -70,7 +70,7 @@ export function RolesPage() {
             {t('roles.list.assignHint')}{' '}
             <Link
               to={ACCOUNTS_PATH}
-              className="rounded-small text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+              className="inline-flex min-h-12 items-center rounded-small text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
             >
               {t('roles.list.toAccounts')}
             </Link>
