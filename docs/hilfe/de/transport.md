@@ -14,7 +14,7 @@ Die Datei darf höchstens 1 MiB groß sein. Wer lieber im Terminal arbeitet, hol
 
 Die Produktion vergleicht die Datei mit ihrem eigenen Stand und zeigt den Plan. Noch ändert sich nichts.
 - **Modul-Updates:** je Modul „von → nach“. Vor den Updates sichert der Supervisor alle Module.
-- **Kern:** Braucht der Plan einen neueren Kern, steht das nur als Hinweis da, siehe [Kern-Update](#kern-update).
+- **Kern:** Braucht der Plan einen neueren Kern, steht dort der Abschnitt „Kern-Update“. Der Kern kommt zuerst, die Module danach, siehe [Kern-Update](#kern-update).
 - **Hindernisse:** etwa eine ältere Version in der Datei (Zurückstufen geht nicht), ein Entwicklungsstand statt einer veröffentlichten Version oder ein Stand ohne Module, weil dort kein Supervisor läuft.
 - **Rollen:** neue Rollen und geänderte Rollen, je mit den Rechten, die dazukommen. Rechte, die wegfallen, stehen getrennt und farbig hervorgehoben, zusammen mit der Zahl der Konten, die diese Rolle haben: Sie verlieren diese Rechte, wenn keine andere Rolle sie ihnen gibt. Wer welche Rolle hat, ändert der Transport nie.
 - **Konfiguration (von Hand):** die Aufbewahrungsfrist der Mitglieder und der Speicherplatz des Postfachs, wenn sie sich unterscheiden, je mit „alt → neu“ und den Befehlen für den Server, siehe [Konfiguration von Hand](#konfiguration).
@@ -46,4 +46,15 @@ So geht es weiter:
 
 ## Kern-Update {#kern-update}
 
-Den Kern aktualisiert der Transport nicht. Erst das neue Paket von VereinOS bringt die neuen Modul-Versionen mit; darum kommt es zuerst. Die Person, die den Server betreut, lädt das Paket der Version der Test-Installation herunter, prüft Signatur und Prüfsumme und spielt es mit `sudo apt-get install ./vereinos_<version>_<arch>.deb` ein. Die genauen Befehle stehen in der [Installationsanleitung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md#update). Vorher sichern: `sudo systemctl start vos-core-backup vos-supervisor-backup`. Danach wählst du die Datei hier noch einmal.
+Erst das neue Paket von VereinOS bringt die neuen Modul-Versionen mit. Darum kommt der Kern zuerst, und die Module transportierst du danach in einem zweiten Lauf. Der Abschnitt **Kern-Update** im Plan nennt „von → nach“ und die Quelle, von der der Server die signierten Pakete lädt. **Kern aktualisieren** fragt nach deinem Passkey (oder dem Code deiner Authenticator-App), wie beim Freigeben.
+
+Danach arbeitet der Server allein: Er lädt die Pakete der neuen und der installierten Version, prüft ihre Signatur, legt ein Backup an, kopiert die Datenbank des Kerns, spielt das neue Paket ein und startet den Kern neu. Der Kern ist dabei einige Minuten nicht erreichbar. Die Seite zeigt **Kern startet neu …** und fragt weiter nach; erst nach 10 Minuten ohne Antwort meldet sie einen Fehler. Du kannst die Seite schließen, das Update läuft weiter. Steht im Plan eine Warnung zum Backup, fehlt der Schlüssel für Backups ([Schlüssel anlegen](/hilfe/backup#schluessel)): Dann läuft das Update ohne Backup vorher, den Rückweg gibt es trotzdem.
+
+Ist der neue Kern gesund, steht dort **Kern aktualisiert**. **Weiter zum Transport der Module** rechnet den Plan mit derselben Datei neu. Kann diese Installation ihren Kern nicht selbst aktualisieren, etwa weil sie nicht aus dem Debian-Paket stammt, sagt das der Abschnitt. Dann spielt die Person, die den Server betreut, das Paket von Hand ein, siehe [Installationsanleitung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md#update), und du wählst die Datei danach noch einmal.
+
+## Wenn das Kern-Update nicht klappt {#kern-rueckweg}
+
+Startet der neue Kern nicht, meldet er sich nicht innerhalb von zwei Minuten oder startet er danach von selbst neu, kehrt der Server von selbst zur alten Version zurück, mit der Datenbank von vor dem Update. Die Seite zeigt dann eine Karte in Fehlerfarbe mit dem Grund. Bis jemand **Verstanden** wählt, steht sie auch auf der Startseite der Verwaltung. Lehnt der Server das Update schon vorher ab, etwa weil eine Signatur nicht passt oder Platz fehlt, hat sich nichts geändert.
+- **Protokoll:** **Protokoll anzeigen** klappt aus, was der Server dabei getan hat, **Protokoll herunterladen** speichert es als Datei für die Person, die den Server betreut. Es enthält nur Versionen, Schritte und die Ausgabe der Paketverwaltung, keine Namen.
+- **Löschungen:** Was nach der Kopie der Datenbank geschah, ist mit dem Rückweg weg. Mitglieder und Konten, die seitdem gelöscht wurden, löscht VereinOS erneut; die Karte nennt die Zahl und führt zu **Verwaltung → Löschungen**. Dokumente, die seitdem gelöscht wurden, lösche bitte noch einmal von Hand.
+- **Rückweg gescheitert:** Dann bleibt der Kern angehalten, und die Oberfläche ist nicht erreichbar. Auf dem Server zeigt `sudo vos-upgrade status` das Protokoll mit den Befehlen für die Handarbeit.

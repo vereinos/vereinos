@@ -102,7 +102,8 @@ func TestCoreUpdateRequest(t *testing.T) {
 	rec = e.get("admin", CoreUpdatePath)
 	var st coreUpdateJSON
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &st) != nil || st.Update == nil || st.Update.ID != ans.ID ||
-		st.Update.From != "2026.11.1" || st.Update.To != "2026.11.2" || !st.Available || (st.Phase != "downloading" && st.Phase != "requested") {
+		st.Update.From != "2026.11.1" || st.Update.To != "2026.11.2" || !st.Available || (st.Phase != "downloading" && st.Phase != "requested") ||
+		!strings.HasPrefix(st.Source, "https://") {
 		t.Fatalf("status: %d %s", rec.Code, rec.Body)
 	}
 	if rec := e.get("member", CoreUpdatePath); rec.Code != http.StatusForbidden {

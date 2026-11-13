@@ -237,15 +237,6 @@ describe('step 2: the plan', () => {
     expect(heading(app)).toBe(T.file.title);
   });
 
-  it('shows the core update only as a hint with help', async () => {
-    stub({ [PLAN]: answer(refused('core_update_required', { steps: [step('backup'), step('core_update', '', '2026.10.3', '2026.11.1'), update('imkerei'), step('verify')] })) });
-    const app = await toPlan();
-    const core = app.container.querySelector('[data-transport-core]')!;
-    expect(core.textContent).toContain('Kern: 2026.10.3 → 2026.11.1.');
-    expect(core.querySelector('a')?.getAttribute('href')).toBe('/hilfe/transport#kern-update');
-    expect(hasButton(app.container, T.next)).toBe(false);
-  });
-
   const blocker = (code: string, module = '', side = '', from = '', to = '') => ({ code, module, side, from, to });
   it.each([
     ['blocked', refused('blocked', { blockers: [blocker('downgrade', 'imkerei', '', '2026.11.0', '2026.10.0')] }), T.refusal.blocked],

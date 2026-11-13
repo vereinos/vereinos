@@ -9,9 +9,11 @@ import { allowedDestinations } from '@/components/navigation';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
+import { coreFailedUnseen, getCoreUpdate, type CoreUpdate } from '@/lib/core-update';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
 import { countPrintOpen, INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
+import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
 
 export const adminTileClass =
   'flex min-h-24 items-start gap-4 rounded-medium bg-surface-container p-4 text-on-surface hover:bg-surface-container-high focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -24,7 +26,9 @@ export const adminTileClass =
  * left, a message offers to load them again. A link at the end leads back
  * to the desk; the navigation keeps its five targets. The inbox tile tells
  * how many entries of the print list are open, or quietly that it could
- * not count them.
+ * not count them. A core update that did not bring the new core shows as
+ * a card in the colour of an error until someone confirms it on the
+ * transport page.
  */
 export function AdminHomePage() {
   const { t } = useTranslation();
@@ -37,6 +41,7 @@ export function AdminHomePage() {
     ...allowedDestinations(ADMIN_TILES, grants, exportAccess),
   ];
   const printOpen = usePrintOpen(grantsHave(grants, RIGHT_INBOX_MANAGE));
+  const coreFailed = useCoreFailed(grantsHave(grants, RIGHT_TRANSPORT_APPLY));
   const remind =
     grantsHave(grants, RIGHT_CLUB_WRITE) && (wizard?.state === 'open' || wizard?.state === 'later');
 
@@ -59,6 +64,24 @@ export function AdminHomePage() {
           <Button asChild className={wrapButtonClass}>
             <Link to={CLUB_WIZARD_PATH} aria-describedby="admin-wizard-title">
               {t('admin.home.wizardContinue')}
+            </Link>
+          </Button>
+        </section>
+      )}
+
+      {coreFailed && (
+        <section
+          aria-labelledby="admin-core-update-title"
+          className="flex flex-col items-start gap-3 rounded-medium bg-error-container p-4 text-on-error-container"
+          data-core-update-notice={coreFailed.outcome}
+        >
+          <h2 id="admin-core-update-title" className="text-title-medium">
+            {t(`transport.core.outcome.${coreFailed.outcome}.title`)}
+          </h2>
+          <p className="text-body-large">{t('admin.home.coreUpdateText', { from: coreFailed.from, to: coreFailed.to })}</p>
+          <Button asChild className={wrapButtonClass}>
+            <Link to={TRANSPORT_PATH} aria-describedby="admin-core-update-title">
+              {t('admin.home.coreUpdateShow')}
             </Link>
           </Button>
         </section>
@@ -109,6 +132,24 @@ function usePrintOpen(allowed: boolean): number | 'error' {
     return () => controller.abort();
   }, [allowed]);
   return allowed ? open : 0;
+}
+
+/**
+ * The last core update when it did not bring the new core and nobody
+ * confirmed it yet; null without the right or when it cannot be read.
+ */
+function useCoreFailed(allowed: boolean): CoreUpdate | null {
+  const [failed, setFailed] = useState<CoreUpdate | null>(null);
+  useEffect(() => {
+    if (!allowed) return;
+    const controller = new AbortController();
+    getCoreUpdate(controller.signal).then(
+      (s) => !controller.signal.aborted && setFailed(coreFailedUnseen(s)),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [allowed]);
+  return allowed ? failed : null;
 }
 
 /**

@@ -447,6 +447,8 @@ type Status struct {
 	NoBackupRecipients bool
 	// Available is false without vos-upgrade.
 	Available bool
+	// Source is release_url: the releases come from <Source>/v<version>/.
+	Source string
 }
 
 // Busy reports whether an update is under way.
@@ -459,7 +461,7 @@ func (s Status) Busy() bool {
 // lost (a restart of the core during the download, vos-upgrade killed
 // before it changed anything) as refused, interrupted.
 func (m *Manager) Status(ctx context.Context) (Status, error) {
-	st := Status{Available: m.Available(), NoBackupRecipients: !hasContent(m.opts.Recipients)}
+	st := Status{Available: m.Available(), NoBackupRecipients: !hasContent(m.opts.Recipients), Source: m.opts.ReleaseURL}
 	if err := m.Ingest(ctx); err != nil {
 		m.log.WarnContext(ctx, "core update: taking over result.json failed", "err", err)
 	}

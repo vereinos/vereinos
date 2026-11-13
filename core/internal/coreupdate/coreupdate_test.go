@@ -120,7 +120,8 @@ func TestRequest(t *testing.T) {
 		t.Fatalf("Request = %q, %v", id, err)
 	}
 	st := f.waitPhase(coreupdate.PhaseRequested)
-	if st.Update == nil || st.Update.ID != id || st.Update.From != from || st.Update.To != to || st.Update.Outcome != "" || !st.NoBackupRecipients || !st.Available {
+	if st.Update == nil || st.Update.ID != id || st.Update.From != from || st.Update.To != to || st.Update.Outcome != "" || !st.NoBackupRecipients || !st.Available ||
+		st.Source != f.opts.ReleaseURL || st.Source == "" {
 		t.Fatalf("status %+v %+v", st, st.Update)
 	}
 	data, err := os.ReadFile(f.path(updateproto.RequestFile))

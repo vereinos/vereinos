@@ -1140,7 +1140,9 @@
       "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
       "export": "Download the member list, roles, club events and lists of modules as XLSX, CSV, JSON or iCalendar, with as few columns as possible.",
       "import": "Take over a member list from a CSV or Excel file (XLSX), with preview and list of errors.",
-      "transport": "System: bring the module versions of the test installation here, with a backup first."
+      "transport": "System: bring the module versions of the test installation here, with a backup first.",
+      "coreUpdateText": "The core update from {{from}} to {{to}} did not work. Reason and log are on the transport page.",
+      "coreUpdateShow": "Show"
     },
     "club": {
       "title": "Club",
@@ -2565,8 +2567,6 @@
       "rolesTitle_one": "{{count}} role",
       "rolesTitle_other": "{{count}} roles",
       "rolesIntro": "The transport creates new roles and gives changed ones the name and rights of the file. Who holds which role does not change.",
-      "coreUpdate": "Core: {{from}} → {{to}}. The person looking after the server updates the core by hand; the transport does not.",
-      "coreHelp": "How to update the core",
       "blockersTitle": "Obstacles",
       "notesTitle": "Notes",
       "nothing": "This installation has these versions and roles already. There is nothing to transport."
@@ -2598,7 +2598,7 @@
     },
     "refusal": {
       "blocked": "VereinOS cannot apply this plan. The reasons are listed under “Obstacles”.",
-      "core_update_required": "The core must be updated first: only the new package brings the module versions. Then choose the file here again.",
+      "core_update_required": "The core update comes first: only the new package brings the module versions. Then you transport the modules.",
       "install_by_hand": "A module is new. Install it first under “Administration → Modules”, where you consent to its rights. Then choose the file here again.",
       "unknown_right": "A role gets a right this installation does not know: its module is missing here or older. Update the module first under “Administration → Modules”. Then choose the file here again.",
       "toModules": "To the modules",
@@ -2690,6 +2690,97 @@
       "not_newer": "A module has this or a newer version already. Nothing was updated.",
       "consent_required": "The new version of a module needs other rights or internet access and so your consent. The person looking after the server applies it by hand.",
       "restore_pending": "The module waits for its backup from before the update to be restored."
+    },
+    "core": {
+      "title": "Core update",
+      "versions": "Core: {{from}} → {{to}}",
+      "source": "Source:",
+      "downtime": "The core cannot be reached for a few minutes meanwhile. This page waits for it.",
+      "backup": "The server makes a backup first.",
+      "noBackup": "The key for backups is missing: the update runs without a backup first. The automatic way back is there all the same.",
+      "noBackupHelp": "Create the key for backups",
+      "rollback": "If the new core does not start properly, the server goes back to {{from}} by itself, with the data from before the update.",
+      "modulesAfter": "You transport the modules afterwards, in a second run.",
+      "unavailable": "This installation cannot update its core by itself, for example because it does not come from the Debian package. The person looking after the server installs the package by hand.",
+      "help": "How the core update works",
+      "start": "Update the core",
+      "confirmDetail": "Core update: {{from}} → {{to}}. The core cannot be reached for a few minutes meanwhile.",
+      "intro": "The server downloads and checks the new package, backs up the core, installs the package and restarts the core.",
+      "running": "The core update is running …",
+      "restarting": "The core is restarting … The page keeps asking.",
+      "rollingBack": "The new core is not healthy. The server goes back to the old version …",
+      "lost": "The core has not answered for 10 minutes. The person looking after the server checks what is going on with “sudo vos-upgrade status”.",
+      "keepsRunning": "You can close the page: the update continues on the server.",
+      "steps": {
+        "download": "Download",
+        "check": "Check",
+        "backup": "Backup",
+        "install": "Installation",
+        "restart": "Restart",
+        "health": "Health check"
+      },
+      "stepState": {
+        "done": "done",
+        "current": "running …",
+        "pending": "waiting"
+      },
+      "updatedTitle": "Core updated",
+      "updated": "The core now runs version {{to}}. Now come the modules.",
+      "continue": "On to the transport of the modules",
+      "outcome": {
+        "refused": {
+          "title": "Core update not installed",
+          "text": "The server refused the update from {{from}} to {{to}}. Nothing has changed; the core still runs {{from}}."
+        },
+        "rolled_back": {
+          "title": "Core update taken back",
+          "text": "The new core {{to}} did not become healthy. The server went back to {{from}} by itself, with the data from before the update."
+        },
+        "rollback_failed": {
+          "title": "Core update and way back failed",
+          "text": "The update to {{to}} failed, and the way back to {{from}} did not work either. The person looking after the server must step in by hand; the commands are in the log."
+        }
+      },
+      "reason": "Reason: {{reason}}",
+      "atStep": "(at: {{step}})",
+      "code": {
+        "bad_request": "The request to the server was not valid.",
+        "version_mismatch": "The server has a different version installed than expected.",
+        "not_newer": "The target version is not newer than the installed one.",
+        "files_missing": "Files of the release are missing.",
+        "signature_invalid": "The signature of the release matches no known key.",
+        "checksum_mismatch": "A file of the release is not the signed one.",
+        "package_mismatch": "The package does not match the version or architecture.",
+        "no_space": "There is not enough free space on the server.",
+        "snapshot_failed": "The copy of the database before the update failed.",
+        "backup_failed": "The backup before the update failed.",
+        "install_failed": "The package could not be installed.",
+        "core_failed": "The new core stopped or was restarted.",
+        "health_timeout": "The new core did not report within 2 minutes.",
+        "interrupted": "The update was interrupted, for example by a restart of the server.",
+        "release_unavailable": "A file of the release could not be downloaded.",
+        "rollback": "The step “{{step}}” of the way back failed.",
+        "unknown": "The server names a reason this page does not know. It is in the log."
+      },
+      "replays_one": "VereinOS carries out {{count}} erasure of a member or account since the backup once more.",
+      "replays_other": "VereinOS carries out {{count}} erasures of members and accounts since the backup once more.",
+      "noReplays": "No members or accounts were erased since the backup.",
+      "toErasures": "To Administration → Erasures",
+      "documents": "Please delete documents deleted since the update once more by hand.",
+      "logShow": "Show log",
+      "logLabel": "Log of the core update",
+      "logDownload": "Download log",
+      "noLog": "There is no log for this update.",
+      "resultHelp": "What to do now",
+      "ack": "Got it",
+      "error": {
+        "updater_missing": "This installation cannot update its core by itself. The person looking after the server installs the package by hand.",
+        "release_unavailable": "The release could not be downloaded. Check the connection of the server and try again later. Nothing was changed.",
+        "signature_invalid": "The release is not signed with a known key. Nothing was changed.",
+        "no_core_update": "This plan needs no core update any more. Choose the file once more.",
+        "blocked": "VereinOS cannot apply this plan. The reasons are listed under “Obstacles”.",
+        "core_update_running": "A core update is running already. Try again in a few minutes."
+      }
     }
   }
 }
