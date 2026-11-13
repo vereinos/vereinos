@@ -227,7 +227,9 @@ export function CoreUpdateResult({
             {t('transport.core.logShow')}
           </summary>
           <pre
+            // Focusable and named, so the log scrolls with the keyboard.
             tabIndex={0}
+            role="region"
             aria-label={t('transport.core.logLabel')}
             className="mt-2 max-h-96 overflow-auto rounded-medium bg-surface p-3 font-mono text-body-small whitespace-pre text-on-surface"
           >

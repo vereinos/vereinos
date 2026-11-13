@@ -797,6 +797,17 @@ function PlanDetails({
           {refusal === 'config_by_hand' && <HelpLink href={helpHref('transport', 'konfiguration')}>{t('transport.config.help')}</HelpLink>}
         </section>
       )}
+      {/* The core comes first: its package brings the module versions. */}
+      {!compact && core && (
+        <CoreUpdateSection
+          from={core.from}
+          to={core.to}
+          status={coreProps?.status ?? null}
+          busy={coreProps?.busy ?? false}
+          // Only a plan the core refuses for the core update alone can release it.
+          onUpdate={refusal === 'core_update_required' ? coreProps?.onUpdate : undefined}
+        />
+      )}
       {updates.length > 0 && (
         <section aria-labelledby={ids.updates} className="flex flex-col gap-2">
           <h2 id={ids.updates} className="text-title-medium">
@@ -820,16 +831,6 @@ function PlanDetails({
           <p className="text-body-medium text-on-surface-variant">{t('transport.plan.rolesIntro')}</p>
           <TransportRoles steps={roleSteps} labelledBy={ids.roles} />
         </section>
-      )}
-      {!compact && core && (
-        <CoreUpdateSection
-          from={core.from}
-          to={core.to}
-          status={coreProps?.status ?? null}
-          busy={coreProps?.busy ?? false}
-          // Only a plan the core refuses for the core update alone can release it.
-          onUpdate={refusal === 'core_update_required' ? coreProps?.onUpdate : undefined}
-        />
       )}
       {!compact && configSteps.length > 0 && (
         <section aria-labelledby={ids.config} className="flex flex-col gap-2">

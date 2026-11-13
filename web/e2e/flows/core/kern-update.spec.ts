@@ -117,7 +117,7 @@ test('Kern-Update', async ({ page, vos }) => {
   await vos.check('Fortschritt Kern-Update');
 
   state = 'down';
-  await expect(page.getByText(t('transport.core.restarting'))).toBeVisible();
+  await expect(page.locator('[data-core-restarting]')).toHaveText(t('transport.core.restarting'));
   await vos.check('Kern startet neu');
 
   state = 'health';
