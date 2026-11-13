@@ -337,13 +337,19 @@ describe('the terminal page', () => {
     const mark = app.container.querySelector<HTMLElement>('[data-terminal-after]')!;
     expect(mark.tabIndex).toBe(-1);
     expect(document.activeElement).toBe(mark);
+    // Named by its visible text, shown with a focus ring once focused.
+    expect(mark.textContent).toBe(T.endMark);
+    expect(mark.className).toContain('focus:not-sr-only');
+    expect(mark.className).toContain('focus:outline-ring');
     const textarea = app.container.querySelector('[data-terminal] textarea')!;
     expect(textarea.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('has the skip link in German and English', () => {
+  it('has the skip link and the end mark in German and English', () => {
     expect(de.admin.terminal.skip).toBe('Terminal überspringen');
     expect(en.admin.terminal.skip).toBe('Skip terminal');
+    expect(de.admin.terminal.endMark).toBe('Ende des Terminals');
+    expect(en.admin.terminal.endMark).toBe('End of the terminal');
   });
 
   it('sends the size as resize message once connected', async () => {

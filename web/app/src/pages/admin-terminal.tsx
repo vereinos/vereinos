@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { RotateCw, SquareTerminal } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -295,7 +296,7 @@ export function AdminTerminalPage() {
           {/* Past the terminal without going through it; no hash, so the router stays put. */}
           <a
             href="#"
-            className={`${skipLinkClass} self-start`}
+            className={cn(skipLinkClass, 'self-start')}
             onClick={(e) => {
               e.preventDefault();
               (stopButton.current ?? afterTerminal.current)?.focus();
@@ -330,7 +331,14 @@ export function AdminTerminalPage() {
             }}
             onLeave={leave}
           />
-          <div ref={afterTerminal} tabIndex={-1} className="focus:outline-hidden" data-terminal-after="" />
+          <div
+            ref={afterTerminal}
+            tabIndex={-1}
+            className="sr-only self-start rounded-sm text-body-medium text-on-surface-variant focus:not-sr-only focus:outline-3 focus:outline-solid focus:outline-offset-2 focus:outline-ring"
+            data-terminal-after=""
+          >
+            {t('admin.terminal.endMark')}
+          </div>
           {live && (
             <Button ref={stopButton} variant="outline" className={`${wrapButtonClass} self-start`} onClick={stop}>
               {t('admin.terminal.stop')}

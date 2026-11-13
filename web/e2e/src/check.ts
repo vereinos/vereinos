@@ -25,8 +25,11 @@ interface Target {
  * The visible controls of the page smaller than min px in width or height,
  * including those in open shadow roots (the top bar). Left out are inline
  * links in running text (WCAG 2.5.8 exempts them) and visually hidden
- * controls without a label (a box of a few px or opacity 0), such as a skip
- * link until it has the focus or the input textarea of xterm.
+ * controls without a label: a box of at most 4 px, such as a skip link until
+ * it has the focus, or opacity 0 with a box of at most 16 px in one
+ * direction, such as the input textarea of xterm. A control that is revealed
+ * on hover or focus and has a larger box still counts while invisible; flows
+ * check it in its visible state.
  * Measured instead of the control itself: the label of a checkbox or radio
  * button (a click on it works the field), and for a stretched link (a
  * ::before or ::after with position absolute) the box it stretches over.
@@ -66,7 +69,8 @@ function smallTargets(min: number): Target[] {
         if ((el.parentElement.textContent ?? '').trim().length > own) continue;
       }
       const choice = el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio');
-      const hidden = r.width <= 4 || r.height <= 4 || style.opacity === '0';
+      const tiny = (n: number): boolean => r.width <= n || r.height <= n;
+      const hidden = tiny(4) || (style.opacity === '0' && tiny(16));
       const label = choice || hidden ? labelOf(el) : null;
       if (label) box = label;
       else if (hidden) continue;
