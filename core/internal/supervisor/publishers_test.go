@@ -2,6 +2,8 @@ package supervisor
 
 import (
 	"bytes"
+	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/sshsig"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -18,8 +20,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"codeberg.org/oerm/vereinos/core/internal/backup"
 )
 
 // publisherKeys are throwaway signing keys of other publishers and an
@@ -110,12 +110,12 @@ func TestParsePublisherSigners(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			signers, problems := parsePublisherSigners([]byte("# admin\n" + tc.line + "\n"))
 			if tc.reason == "" {
-				if len(signers) != 1 || len(problems) != 0 || signers[0].principals[0] != "acme" {
+				if len(signers) != 1 || len(problems) != 0 || signers[0].Principals[0] != "acme" {
 					t.Fatalf("signers %+v, problems %v", signers, problems)
 				}
 				return
 			}
-			if want := []signerProblem{{2, tc.reason}}; len(signers) != 0 || !slices.Equal(problems, want) {
+			if want := []sshsig.Problem{{Line: 2, Reason: tc.reason}}; len(signers) != 0 || !slices.Equal(problems, want) {
 				t.Fatalf("signers %d, problems %v, want %v", len(signers), problems, want)
 			}
 		})
@@ -148,7 +148,7 @@ func TestPublisherPatternCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !strings.Contains(string(data), quoted) {
-			t.Errorf("%s has no %s; keep the publisher pattern the same as in sshsig.go", file, quoted)
+			t.Errorf("%s has no %s; keep the publisher pattern the same as in publisher_signers.go", file, quoted)
 		}
 	}
 }

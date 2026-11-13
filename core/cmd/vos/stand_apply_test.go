@@ -127,10 +127,11 @@ func TestStandApply(t *testing.T) {
 			statePath:                    confirmed,
 			"GET " + modulesJobsPath:     sequence(transportJobs("succeeded", "", [2]string{"succeeded", ""}, [2]string{"succeeded", ""})),
 		}, 1, []string{"Transport done.\n"}, []string{"verified:"}, "the plan of the core is not empty yet"},
-		{"core update first", map[string]http.HandlerFunc{
-			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("core_update_required", step("backup", "", "", ""),
-				step("core_update", "", "2026.11.1", "2026.11.2"), step("verify", "", "", ""))),
-		}, 3, []string{"2. core_update: core 2026.11.1 -> 2026.11.2, by hand (docs/installation.md#update)\n", "refused: the core must be updated first", "Then run vos stand apply again."}, nil, ""},
+		{"core update first, declined", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, coreUpdatePlan),
+			"GET " + coreUpdatePath:     reply(http.StatusOK, coreState("", "", nil)),
+		}, 3, []string{"2. core_update: core 2026.11.1 -> 2026.11.2, first and on its own; back to 2026.11.1 if the new core does not start\n",
+			"the core must be updated first", "Update the core from 2026.11.1 to 2026.11.2 now?", "Nothing was done."}, nil, ""},
 		{"configuration by hand", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath: reply(http.StatusOK, withNote(planAnswer("config_by_hand", step("backup", "", "", ""),
 				configStep("member_retention_years", "3", "2"), step("module_update", "imkerei", "2026.10.0", "2026.11.0"), step("verify", "", "", "")),

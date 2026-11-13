@@ -159,6 +159,8 @@ func TestSetRejects(t *testing.T) {
 		{"acme with port", `{"public_url": "https://verein.example:8443"}`, "tls", "acme", "without port"},
 		{"acme with addr", `{"addr": "127.0.0.1:8300", "public_url": "https://verein.example"}`, "tls", "acme", "addr"},
 		{"port with acme", `{"tls": "acme", "public_url": "https://verein.example"}`, "public_url", "https://verein.example:8443", "without port"},
+		{"release_url over http", `{}`, "release_url", "http://codeberg.org/oerm/vereinos/releases/download", "is not an https:// URL"},
+		{"release_url with user", `{}`, "release_url", "https://u:p@releases.example/vereinos", "is not an https:// URL"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -286,7 +288,7 @@ func TestFilePathAndEnvOverride(t *testing.T) {
 func TestKeysCoverFile(t *testing.T) {
 	// Every key of the file is editable, so a new setting cannot be forgotten.
 	got := strings.Join(Keys(), ",")
-	want := "acme_directory_url,addr,data_dir,dev_relay_ports,inbox_quota_mb,log_level,member_retention_years,public_url,supervisor_socket,tls,tls_http_addr,tls_https_addr,trusted_proxies"
+	want := "acme_directory_url,addr,data_dir,dev_relay_ports,inbox_quota_mb,log_level,member_retention_years,public_url,release_url,supervisor_socket,tls,tls_http_addr,tls_https_addr,trusted_proxies"
 	if got != want {
 		t.Fatalf("Keys() = %s", got)
 	}

@@ -3,8 +3,9 @@
 # purge: that is up to the administration, after a backup.
 set -e
 
-# Every unit of the package, the backup services without [Install] too.
-UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer"
+# Every unit of the package, the backup services without [Install] too. The
+# service of the core update is static and started only by its path unit.
+UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer vos-core-upgrade.path"
 
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	systemctl --system daemon-reload >/dev/null || true
@@ -27,7 +28,7 @@ if [ "$1" = purge ]; then
 	# Persistent=true remembers the last run here; systemd state, no data.
 	rm -f /var/lib/systemd/timers/stamp-vos-core-backup.timer /var/lib/systemd/timers/stamp-vos-supervisor-backup.timer
 	kept=""
-	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do
+	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/lib/vos-core-upgrade /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do
 		if [ -e "$path" ]; then
 			kept="$kept $path"
 		fi

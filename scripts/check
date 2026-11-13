@@ -22,7 +22,9 @@ if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [
   $run go test -c -o .cache/packaging.test ./packaging
   (cd packaging && VOS_TEST_RELEASE_SIGN=1 ../.cache/packaging.test -test.run '^(TestReleaseSign|TestInstallGuide)$')
   $run go test -c -o .cache/supervisor.test ./core/internal/supervisor
-  (cd core/internal/supervisor && VOS_TEST_RELEASE_SIGN=1 ../../../.cache/supervisor.test -test.run '^(TestVerifySSHSigOpenSSH|TestCatalogSign)$')
+  (cd core/internal/supervisor && VOS_TEST_RELEASE_SIGN=1 ../../../.cache/supervisor.test -test.run '^TestCatalogSign$')
+  $run go test -c -o .cache/sshsig.test ./core/internal/sshsig
+  (cd core/internal/sshsig && VOS_TEST_RELEASE_SIGN=1 ../../../.cache/sshsig.test -test.run '^TestVerifySSHSigOpenSSH$')
 fi
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json

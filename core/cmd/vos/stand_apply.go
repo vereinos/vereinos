@@ -118,7 +118,7 @@ func applyStepLine(s planStep) string {
 	case stand.StepBackup:
 		return "backup: the supervisor backs up every module first"
 	case stand.StepCoreUpdate:
-		return fmt.Sprintf("core_update: core %s -> %s, by hand (docs/installation.md#update)", from, to)
+		return fmt.Sprintf("core_update: core %s -> %s, first and on its own; back to %s if the new core does not start", from, to, from)
 	case stand.StepConfigSet:
 		return configLine(s.step())
 	case stand.StepModuleUpdate:
@@ -138,7 +138,7 @@ func refusalLines(code string) string {
 	case "blocked":
 		return "refused: the plan is blocked (lines above); nothing was done"
 	case "core_update_required":
-		return "refused: the core must be updated first, by hand (docs/installation.md#update): its package brings the module catalog.\nThen run vos stand apply again."
+		return "the core must be updated first: its package brings the module catalog. vos stand apply updates it\n(with a fresh vos login, not in the web terminal); then run vos stand apply again for the rest."
 	case "config_by_hand":
 		return "refused: the plan changes settings of the configuration file; the core never writes it and reads it only at start.\nRun the commands of the config_set steps on the server, then run vos stand apply again."
 	case "install_by_hand":
@@ -170,6 +170,7 @@ type transportJob struct {
 // refused, 130 Ctrl-C (docs/stand.md, "Transport anwenden").
 func (c *cli) standApply(args []string) error {
 	set, flagURL := flags("stand apply")
+	withLog := set.Bool("log", false, "after an update of the core, print the log of vos-upgrade")
 	pos, err := parse(set, args, 1)
 	if err != nil {
 		return err
@@ -227,6 +228,8 @@ func (c *cli) standApply(args []string) error {
 	case "":
 	case "nothing_to_transport":
 		return nil
+	case "core_update_required":
+		return c.updateCore(cl, body, p, *withLog)
 	default:
 		return exitBlocked
 	}

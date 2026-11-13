@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/sshsig"
 )
 
 const (
@@ -155,7 +157,7 @@ func TestCatalogImport(t *testing.T) {
 		}
 	}
 	files := signedFiles(t, dir)
-	if files[signedCatalogName] != string(good) || !strings.HasPrefix(files[signedCatalogSigName], sshsigArmorBegin) ||
+	if files[signedCatalogName] != string(good) || !strings.HasPrefix(files[signedCatalogSigName], sshsig.ArmorBegin) ||
 		files[signedStateName] != `{"pair":"`+filepath.Base(currentPair(t, dir))+`","issued":"`+issued1+`"}`+"\n" || len(files) != 3 {
 		t.Fatalf("files %v", files)
 	}

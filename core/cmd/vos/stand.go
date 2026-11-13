@@ -31,6 +31,8 @@ func (c *cli) stand(sub string, args []string) error {
 		return c.standPlan(args)
 	case "apply":
 		return c.standApply(args)
+	case "core-update":
+		return c.standCoreUpdate(args)
 	}
 	return unknownCommand("stand " + sub)
 }
@@ -301,7 +303,7 @@ func stepLines(s stand.Step, current stand.Stand, shorter bool) ([]string, error
 		return []string{"backup: back up the core and all modules", cmdCoreBackup, cmdModulesBackup}, nil
 	case stand.StepCoreUpdate:
 		deb := "vereinos_" + s.To + "_ARCH.deb"
-		return []string{fmt.Sprintf("core_update: core %s -> %s, by hand (docs/installation.md#update)", s.From, s.To),
+		return []string{fmt.Sprintf("core_update: core %s -> %s, with vos stand apply (rollback included) or by hand:", s.From, s.To),
 			fmt.Sprintf("1) download %s (ARCH: amd64 or arm64), SHA256SUMS and SHA256SUMS.sig", deb),
 			"2) check them with ssh-keygen -Y verify and sha256sum -c",
 			"3) install the package; it brings the module catalog:",

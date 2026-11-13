@@ -17,7 +17,10 @@ func TestNoCoreImports(t *testing.T) {
 		// Frames on pty.sock, shared with the core; standard library only.
 		internal + "termframe": true,
 		// Format and keys of backups; it imports neither store nor auth.
-		internal + "backup": true, internal + "version": true}
+		internal + "backup": true, internal + "version": true,
+		// SSH signatures, shared with the core and vos-upgrade; standard
+		// library and x/crypto/ssh only.
+		internal + "sshsig": true, internal + "sshsig/sshsigtest": true}
 	for _, pattern := range []string{"*.go", "../../cmd/vos-supervisor/*.go"} {
 		files, err := filepath.Glob(pattern)
 		if err != nil || len(files) == 0 {

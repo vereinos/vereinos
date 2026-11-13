@@ -38,6 +38,7 @@ const (
 	envQuota     = "VOS_INBOX_QUOTA_MB"
 	envSocket    = "VOS_SUPERVISOR_SOCKET"
 	envDevRelay  = "VOS_DEV_RELAY_PORTS"
+	envRelease   = "VOS_RELEASE_URL"
 	// envBackupDir is read by vos-core backup create, not by the server;
 	// it is known here so a backup timer's unit does not trigger a warning.
 	envBackupDir = "VOS_BACKUP_DIR"
@@ -78,6 +79,10 @@ const (
 	LetsEncryptStagingURL = "https://acme-staging-v02.api.letsencrypt.org/directory"
 )
 
+// DefaultReleaseURL is where the core downloads releases for an update of
+// itself: <release_url>/v<version>/SHA256SUMS and so on.
+const DefaultReleaseURL = "https://codeberg.org/oerm/vereinos/releases/download"
+
 // defaultPath is a variable so tests can point it at a temporary directory.
 var defaultPath = "/etc/vereinos/core.json"
 
@@ -114,6 +119,9 @@ type Config struct {
 	// DevRelayPorts is the base B of the ports of the relays over TCP, for
 	// development with Docker Desktop only (docs/supervisor.md); 0 is off.
 	DevRelayPorts int `json:"dev_relay_ports"`
+	// ReleaseURL is where an update of the core comes from (https only);
+	// the signature, not the source, makes a release trusted.
+	ReleaseURL string `json:"release_url"`
 
 	// File is the configuration file that was read, or "" if none was used.
 	File string `json:"-"`
@@ -128,7 +136,7 @@ type Config struct {
 type sources struct {
 	addr, dataDir, logLevel, retention, publicURL, trustedProxies string
 	tls, httpAddr, httpsAddr, acmeDir                             string
-	quota, socket, devRelay                                       string
+	quota, socket, devRelay, release                              string
 }
 
 // fileConfig uses pointers to tell a missing key from an empty value.
@@ -146,6 +154,7 @@ type fileConfig struct {
 	InboxQuotaMB         *int      `json:"inbox_quota_mb"`
 	SupervisorSocket     *string   `json:"supervisor_socket"`
 	DevRelayPorts        *int      `json:"dev_relay_ports"`
+	ReleaseURL           *string   `json:"release_url"`
 }
 
 var logLevels = map[string]slog.Level{
@@ -170,6 +179,7 @@ func Defaults() Config {
 		TLSHTTPSAddr:         ":443",
 		ACMEDirectoryURL:     LetsEncryptURL,
 		InboxQuotaMB:         2048,
+		ReleaseURL:           DefaultReleaseURL,
 	}
 }
 
@@ -209,6 +219,7 @@ func Load(environ []string) (Config, error) {
 		{envHTTPSAddr, &cfg.TLSHTTPSAddr, &cfg.src.httpsAddr},
 		{envACMEDir, &cfg.ACMEDirectoryURL, &cfg.src.acmeDir},
 		{envSocket, &cfg.SupervisorSocket, &cfg.src.socket},
+		{envRelease, &cfg.ReleaseURL, &cfg.src.release},
 	} {
 		if v, ok := env[e.name]; ok {
 			*e.val, *e.src = v, e.name
@@ -263,6 +274,7 @@ func (c *Config) applyFile(fc fileConfig, path string) {
 	set(&c.TLSHTTPSAddr, &c.src.httpsAddr, fc.TLSHTTPSAddr, path)
 	set(&c.ACMEDirectoryURL, &c.src.acmeDir, fc.ACMEDirectoryURL, path)
 	set(&c.SupervisorSocket, &c.src.socket, fc.SupervisorSocket, path)
+	set(&c.ReleaseURL, &c.src.release, fc.ReleaseURL, path)
 	if fc.TrustedProxies != nil {
 		c.TrustedProxies, c.src.trustedProxies = *fc.TrustedProxies, path
 	}
@@ -307,7 +319,7 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 		}
 		switch name {
 		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL, envProxies,
-			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota, envSocket, envBackupDir, envDevRelay:
+			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota, envSocket, envBackupDir, envDevRelay, envRelease:
 			known[name] = val
 		default:
 			if !seen[name] {
@@ -478,6 +490,9 @@ func (c Config) Validate() error {
 			fmt.Sprintf("is not an absolute, clean path of at most %d bytes, e.g. /run/vereinos-supervisor/supervisor.sock", maxSocketPath))
 	}
 	c.validateDevRelay(fail)
+	if u, err := url.Parse(c.ReleaseURL); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		fail("release_url", c.ReleaseURL, c.src.release, "is not an https:// URL without user, query or fragment such as "+DefaultReleaseURL)
+	}
 	for _, e := range c.TrustedProxies {
 		if _, err := parseProxy(e); err != nil {
 			fail("trusted_proxies", e, c.src.trustedProxies, err.Error())
