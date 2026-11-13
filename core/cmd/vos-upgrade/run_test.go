@@ -65,6 +65,8 @@ type fakeHost struct {
 	free, freeState uint64
 	// failWrite makes writing that file of the state directory fail.
 	failWrite string
+	// afterSpace runs once the free space was checked.
+	afterSpace func()
 
 	// failed is a unit in state failed, resetFailed whether reset-failed
 	// ran since.
@@ -119,6 +121,9 @@ func (h *fakeHost) freeSpace(dir string) (uint64, uint64, error) {
 		if exists(filepath.Join(h.s.stateDir, updateproto.WorkDir, testID, v, updateproto.DebName(v, testArch))) {
 			h.t.Errorf("free space checked after copying %s", v)
 		}
+	}
+	if h.afterSpace != nil {
+		defer h.afterSpace()
 	}
 	if h.freeState != 0 && dir == h.s.stateDir {
 		return h.freeState, 2, nil
@@ -413,6 +418,25 @@ func TestRefusals(t *testing.T) {
 			p := filepath.Join(h.s.dataDir, updateproto.RequestDir, newVersion, updateproto.DebName(newVersion, testArch))
 			if err := os.Truncate(p, updateproto.MaxDeb+1); err != nil {
 				t.Fatal(err)
+			}
+		}, updateproto.CodeBadRequest},
+		// A running core enlarges the package after the space check: only
+		// the counted bytes may be copied.
+		{"package grew after the space check", func(h *fakeHost, _ ed25519.PrivateKey) {
+			p := filepath.Join(h.s.dataDir, updateproto.RequestDir, newVersion, updateproto.DebName(newVersion, testArch))
+			h.afterSpace = func() {
+				f, err := os.OpenFile(p, os.O_WRONLY|os.O_APPEND, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = f.WriteString("more")
+				if cerr := f.Close(); err == nil {
+					err = cerr
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.afterSpace = nil
 			}
 		}, updateproto.CodeBadRequest},
 		{"no rollback package", func(h *fakeHost, _ ed25519.PrivateKey) {

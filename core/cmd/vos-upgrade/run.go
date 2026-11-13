@@ -67,6 +67,9 @@ type job struct {
 	st      updateproto.State
 	log     *runLog
 	started time.Time
+	// sizes are the sizes checkSpace counted, by version/name: the most
+	// copyRelease copies, so a file the core enlarges in between is refused.
+	sizes map[string]int64
 }
 
 func (s *system) errorf(format string, a ...any) {
@@ -316,29 +319,20 @@ func (j *job) update() {
 	hash := strings.TrimSpace(string(snap.stdout))
 	if !snap.ok() || !updateproto.ValidSHA256(hash) {
 		j.log.linef(stepSnapshot, "vos-core update snapshot failed; nothing was changed")
-		j.removeSnapshot()
-		j.startOld()
-		_ = os.RemoveAll(j.workDir())
-		j.finish(updateproto.OutcomeRefused, updateproto.CodeSnapshotFailed, stepSnapshot, -1)
+		j.abortBeforeInstall()
 		return
 	}
 	j.st.SnapshotSHA256 = hash
 	// From here on a restart of the server leads back (interrupted).
 	if err := j.setPhase(updateproto.PhaseInstalling); err != nil {
 		j.log.linef(stepInstall, "writing the state failed: %v", err)
-		j.removeSnapshot()
-		j.startOld()
-		_ = os.RemoveAll(j.workDir())
-		j.finish(updateproto.OutcomeRefused, updateproto.CodeSnapshotFailed, stepSnapshot, -1)
+		j.abortBeforeInstall()
 		return
 	}
 	// Without inflight a restart of the server would not lead back.
 	if err := j.s.writeShared(j.s.statePath(updateproto.InflightFile), nil, j.gid); err != nil {
 		j.log.linef(stepInstall, "writing inflight failed: %v", err)
-		j.removeSnapshot()
-		j.startOld()
-		_ = os.RemoveAll(j.workDir())
-		j.finish(updateproto.OutcomeRefused, updateproto.CodeSnapshotFailed, stepSnapshot, -1)
+		j.abortBeforeInstall()
 		return
 	}
 	inst := j.run(stepInstall, command{prog: progAptGet, args: aptInstall(j.deb(j.st.To)), env: baseEnv}, true)
@@ -367,6 +361,15 @@ func (j *job) update() {
 	_ = os.Remove(j.s.statePath(updateproto.InflightFile))
 	j.log.linef(stepDone, "vos-core %s runs", j.st.To)
 	j.finish(updateproto.OutcomeUpdated, "", stepDone, -1)
+}
+
+// abortBeforeInstall ends a run that changed nothing but the snapshot:
+// the old core starts again (snapshot_failed).
+func (j *job) abortBeforeInstall() {
+	j.removeSnapshot()
+	j.startOld()
+	_ = os.RemoveAll(j.workDir())
+	j.finish(updateproto.OutcomeRefused, updateproto.CodeSnapshotFailed, stepSnapshot, -1)
 }
 
 // aptInstall are the arguments of apt-get to install the package deb.
@@ -460,7 +463,7 @@ func (j *job) makeWork() error {
 // installed, so the core cannot change them afterwards.
 func (j *job) copyRelease(version string) string {
 	for _, f := range j.releaseFiles(version) {
-		err := copyBelow(f.limit, filepath.Join(j.workDir(), version, f.name), j.s.dataDir, updateproto.RequestDir, version, f.name)
+		err := copyBelow(j.sizes[filepath.Join(version, f.name)], filepath.Join(j.workDir(), version, f.name), j.s.dataDir, updateproto.RequestDir, version, f.name)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			j.log.linef(stepCheck, "%s/%s is missing", version, f.name)
@@ -600,17 +603,20 @@ func controlFields(out []byte) map[string]string {
 }
 
 // checkSpace runs before the copies, from the sizes of the files the core
-// put there, so root never fills a file system the running core and the
-// modules still write to. The state directory needs room for the copies;
+// put there (each capped at its limit; copyRelease copies no more than
+// counted here), so root never fills a file system the running core and
+// the modules still write to. The state directory needs room for the copies;
 // data_dir for the snapshot and the database the new version migrates
 // (twice core.db) and for unpacking a package (twice the larger one: the
 // new one, or the old one on the way back). Both usually share one file
 // system; then it needs room for all of it.
 func (j *job) checkSpace() string {
 	var copies, deb int64
+	j.sizes = map[string]int64{}
 	for _, v := range []string{j.st.To, j.st.From} {
 		for _, f := range j.releaseFiles(v) {
 			n := min(sizeBelow(j.s.dataDir, updateproto.RequestDir, v, f.name), f.limit)
+			j.sizes[filepath.Join(v, f.name)] = n
 			copies += n
 			if f.limit == updateproto.MaxDeb {
 				deb = max(deb, n)
