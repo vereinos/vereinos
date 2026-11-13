@@ -582,6 +582,7 @@ func (m *Manager) record(ctx context.Context, r updateproto.Result) error {
 			_, err = tx.ExecContext(ctx, `INSERT INTO core_updates (id, from_version, to_version, outcome, code, step, replays, requested_at, finished_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.ID, r.From, r.To, r.Outcome, r.Code, r.Step, r.Replays, requested, r.FinishedAt)
 		case err != nil:
+			// The query failed: err is returned below.
 		case outcome != "":
 			return nil
 		default:
@@ -689,6 +690,46 @@ func (m *Manager) PurgeBeforeRollback(ctx context.Context) (int, error) {
 		m.log.InfoContext(ctx, "core update: deleted the data from before a rollback", "dir", name)
 	}
 	return n, errors.Join(errs...)
+}
+
+// PurgeSnapshot deletes update-snapshot/ in data_dir, the copy of core.db
+// before an update, when no update runs (no request.json, state.json or
+// inflight) and the copy is older than updateproto.SnapshotDays.
+// vos-upgrade deletes it when an update ends; it stays only after a
+// failed rollback, for the work by hand, or after a power cut between the
+// copy and inflight (docs/datenschutz/verzeichnis.md). It reports whether
+// it deleted the copy.
+func (m *Manager) PurgeSnapshot(ctx context.Context) (bool, error) {
+	dir := filepath.Join(m.opts.DataDir, updateproto.SnapshotDir)
+	fi, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, p := range []string{m.dir(updateproto.RequestFile), m.statePath(updateproto.StateFile), m.statePath(updateproto.InflightFile)} {
+		// Also an error other than "missing" (the state directory not
+		// readable) means wait: the copy may belong to a running update.
+		if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+	}
+	at := fi.ModTime()
+	var meta updateproto.SnapshotInfo
+	if data, err := readFile(filepath.Join(dir, updateproto.SnapshotMeta), updateproto.MaxRequest); err == nil && json.Unmarshal(data, &meta) == nil {
+		if t, err := time.Parse(time.RFC3339, meta.CreatedAt); err == nil {
+			at = t
+		}
+	}
+	if !at.Before(m.opts.Now().Add(-updateproto.SnapshotDays * 24 * time.Hour)) {
+		return false, nil
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return false, err
+	}
+	m.log.InfoContext(ctx, "core update: deleted the copy of core.db left by an update", "dir", updateproto.SnapshotDir)
+	return true, nil
 }
 
 // stampOf reads the time at the start of a directory name, as

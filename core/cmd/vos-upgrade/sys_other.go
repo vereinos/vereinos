@@ -28,7 +28,7 @@ func openBelow(base string, parts ...string) (*os.File, error) {
 }
 
 func removeBelow(base string, parts ...string) error {
-	err := os.Remove(filepath.Join(append([]string{base}, parts...)...))
+	err := os.RemoveAll(filepath.Join(append([]string{base}, parts...)...))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -39,4 +39,6 @@ var errLocked = errors.New("another vos-upgrade is running")
 
 func lockFile(string) (func(), error) { return func() {}, nil }
 
-func freeSpace(string) (uint64, error) { return 0, errors.New("vos-upgrade runs on Linux only") }
+func freeSpace(string) (uint64, uint64, error) {
+	return 0, 0, errors.New("vos-upgrade runs on Linux only")
+}

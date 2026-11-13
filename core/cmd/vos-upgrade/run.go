@@ -25,10 +25,12 @@ import (
 type system struct {
 	dataDir, stateDir, lockPath, signers string
 
-	exec      func(ctx context.Context, c command) outcome
-	now       func() time.Time
-	sleep     func(time.Duration)
-	freeSpace func(dir string) (uint64, error)
+	exec  func(ctx context.Context, c command) outcome
+	now   func() time.Time
+	sleep func(time.Duration)
+	// freeSpace returns the free bytes of the file system of dir and its
+	// device.
+	freeSpace func(dir string) (free, dev uint64, err error)
 	lock      func(path string) (func(), error)
 	group     func() (int, error)
 	chown     func(path string, uid, gid int) error
@@ -110,15 +112,14 @@ func (s *system) run(ctx context.Context) int {
 	}
 	raw, err := s.takeRequest()
 	if errors.Is(err, fs.ErrNotExist) {
-		// A state without inflight is left over from a run that ended
-		// before it changed anything.
-		_ = os.Remove(s.statePath(updateproto.StateFile))
+		s.dropLeftovers()
 		return 0
 	}
 	req, perr := parseRequest(raw)
 	j := s.newJob(ctx, gid, updateproto.State{ID: req.ID, From: req.From, To: req.To, Arch: req.Arch})
 	if err != nil || perr != nil {
 		_ = removeBelow(s.dataDir, updateproto.RequestDir, updateproto.RequestFile)
+		s.dropLeftovers()
 		j.log.linef(stepRequest, "request.json refused: %s", describeRequestError(err, perr))
 		if !updateproto.ValidID(req.ID) {
 			j.st = updateproto.State{}
@@ -135,6 +136,34 @@ func (s *system) run(ctx context.Context) int {
 	}
 	j.update()
 	return 0
+}
+
+// dropLeftovers removes, without inflight and without a usable request,
+// what a run left that ended before it changed anything (power cut
+// between the snapshot and inflight): state.json and the snapshot of
+// core.db. A failed rollback leaves the snapshot for the work by hand;
+// then the core deletes it after updateproto.SnapshotDays.
+func (s *system) dropLeftovers() {
+	_ = os.Remove(s.statePath(updateproto.StateFile))
+	if s.lastOutcome() == updateproto.OutcomeRollbackFailed {
+		return
+	}
+	if err := removeBelow(s.dataDir, updateproto.SnapshotDir); err != nil {
+		s.errorf("removing the snapshot failed: %v", err)
+	}
+}
+
+// lastOutcome is the outcome in result.json, or "".
+func (s *system) lastOutcome() string {
+	data, err := readBelow(updateproto.MaxRequest, s.stateDir, updateproto.ResultFile)
+	if err != nil {
+		return ""
+	}
+	var r updateproto.Result
+	if json.Unmarshal(data, &r) != nil {
+		return ""
+	}
+	return r.Outcome
 }
 
 func (s *system) newJob(ctx context.Context, gid int, st updateproto.State) *job {
@@ -303,8 +332,14 @@ func (j *job) update() {
 		j.finish(updateproto.OutcomeRefused, updateproto.CodeSnapshotFailed, stepSnapshot, -1)
 		return
 	}
+	// Without inflight a restart of the server would not lead back.
 	if err := j.s.writeShared(j.s.statePath(updateproto.InflightFile), nil, j.gid); err != nil {
 		j.log.linef(stepInstall, "writing inflight failed: %v", err)
+		j.removeSnapshot()
+		j.startOld()
+		_ = os.RemoveAll(j.workDir())
+		j.finish(updateproto.OutcomeRefused, updateproto.CodeSnapshotFailed, stepSnapshot, -1)
+		return
 	}
 	inst := j.run(stepInstall, command{prog: progAptGet, args: aptInstall(j.deb(j.st.To)), env: baseEnv}, true)
 	if !inst.ok() {
@@ -364,6 +399,9 @@ func (j *job) check() string {
 		j.log.linef(stepCheck, "work directory: %v", err)
 		return updateproto.CodeNoSpace
 	}
+	if code := j.checkSpace(); code != "" {
+		return code
+	}
 	for _, v := range []string{st.To, st.From} {
 		if code := j.copyRelease(v); code != "" {
 			return code
@@ -397,7 +435,7 @@ func (j *job) check() string {
 			return updateproto.CodePackageMismatch
 		}
 	}
-	return j.checkSpace()
+	return ""
 }
 
 func (j *job) makeWork() error {
@@ -421,14 +459,7 @@ func (j *job) makeWork() error {
 // the core into the work directory: only the copies are checked and
 // installed, so the core cannot change them afterwards.
 func (j *job) copyRelease(version string) string {
-	for _, f := range []struct {
-		name  string
-		limit int64
-	}{
-		{updateproto.SumsFile, updateproto.MaxSums},
-		{updateproto.SigFile, updateproto.MaxSig},
-		{updateproto.DebName(version, j.st.Arch), updateproto.MaxDeb},
-	} {
+	for _, f := range j.releaseFiles(version) {
 		err := copyBelow(f.limit, filepath.Join(j.workDir(), version, f.name), j.s.dataDir, updateproto.RequestDir, version, f.name)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -443,6 +474,20 @@ func (j *job) copyRelease(version string) string {
 		}
 	}
 	return ""
+}
+
+// releaseFile is a file of a release and the most bytes it may have.
+type releaseFile struct {
+	name  string
+	limit int64
+}
+
+func (j *job) releaseFiles(version string) []releaseFile {
+	return []releaseFile{
+		{updateproto.SumsFile, updateproto.MaxSums},
+		{updateproto.SigFile, updateproto.MaxSig},
+		{updateproto.DebName(version, j.st.Arch), updateproto.MaxDeb},
+	}
 }
 
 // copyBelow copies base/parts… (openBelow, a regular file of at most
@@ -554,27 +599,55 @@ func controlFields(out []byte) map[string]string {
 	return fields
 }
 
-// checkSpace requires room for twice core.db (snapshot, migrated copy)
-// and twice the new package (unpacked).
+// checkSpace runs before the copies, from the sizes of the files the core
+// put there, so root never fills a file system the running core and the
+// modules still write to. The state directory needs room for the copies;
+// data_dir for the snapshot and the database the new version migrates
+// (twice core.db) and for unpacking a package (twice the larger one: the
+// new one, or the old one on the way back). Both usually share one file
+// system; then it needs room for all of it.
 func (j *job) checkSpace() string {
-	var db int64
-	if f, err := openBelow(j.s.dataDir, "core.db"); err == nil {
-		if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
-			db = fi.Size()
+	var copies, deb int64
+	for _, v := range []string{j.st.To, j.st.From} {
+		for _, f := range j.releaseFiles(v) {
+			n := min(sizeBelow(j.s.dataDir, updateproto.RequestDir, v, f.name), f.limit)
+			copies += n
+			if f.limit == updateproto.MaxDeb {
+				deb = max(deb, n)
+			}
 		}
-		f.Close()
 	}
-	var deb int64
-	if fi, err := os.Stat(j.deb(j.st.To)); err == nil {
-		deb = fi.Size()
+	data := uint64(2*sizeBelow(j.s.dataDir, "core.db") + 2*deb)
+	freeState, devState, err1 := j.s.freeSpace(j.s.stateDir)
+	freeData, devData, err2 := j.s.freeSpace(j.s.dataDir)
+	if err := errors.Join(err1, err2); err != nil {
+		j.log.linef(stepCheck, "free space: %v", err)
+		return updateproto.CodeNoSpace
 	}
-	need := uint64(2*db + 2*deb)
-	free, err := j.s.freeSpace(j.s.dataDir)
-	if err != nil || free < need {
-		j.log.linef(stepCheck, "not enough free space: %d bytes needed, %d free (%v)", need, free, err)
+	needState := uint64(copies)
+	if devState == devData {
+		needState += data
+	}
+	if freeState < needState || freeData < data {
+		j.log.linef(stepCheck, "not enough free space: %d bytes needed in %s (%d free), %d in %s (%d free)",
+			needState, j.s.stateDir, freeState, data, j.s.dataDir, freeData)
 		return updateproto.CodeNoSpace
 	}
 	return ""
+}
+
+// sizeBelow is the size of the regular file base/parts…, or 0.
+func sizeBelow(base string, parts ...string) int64 {
+	f, err := openBelow(base, parts...)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		return 0
+	}
+	return fi.Size()
 }
 
 // unchanged reports whether vereinos from is still installed as it was.
@@ -669,7 +742,7 @@ func (j *job) startedVersion() string {
 }
 
 func (j *job) removeSnapshot() {
-	if err := os.RemoveAll(filepath.Join(j.s.dataDir, updateproto.SnapshotDir)); err != nil {
+	if err := removeBelow(j.s.dataDir, updateproto.SnapshotDir); err != nil {
 		j.log.linef(stepDone, "removing the snapshot failed: %v", err)
 	}
 }
@@ -727,7 +800,8 @@ func (j *job) rollback(code, step string) {
 func (j *job) byHand() string {
 	return fmt.Sprintf(`
 The automatic rollback failed; vos-core stays stopped and the snapshot of
-core.db stays in %s. By hand, as root:
+core.db stays in %s; the core deletes it after %d days.
+By hand, as root:
   dpkg --configure -a   (only if dpkg reports an interrupted run)
   VOS_UPGRADE_WITHOUT_BACKUP=1 apt-get install -y --allow-downgrades %s
   runuser -u vereinos -- vos-core update restore-snapshot --sha256 %s
@@ -737,7 +811,7 @@ snapshot; restore-snapshot queues the erasures of members and accounts
 again, documents deleted since then must be deleted again by hand.
 What the core logged: journalctl -u vos-core
 See docs/installation.md#update.
-`, filepath.Join(j.s.dataDir, updateproto.SnapshotDir), j.deb(j.st.From), j.st.SnapshotSHA256)
+`, filepath.Join(j.s.dataDir, updateproto.SnapshotDir), updateproto.SnapshotDays, j.deb(j.st.From), j.st.SnapshotSHA256)
 }
 
 // phaseStep is the step a phase of state.json belongs to.

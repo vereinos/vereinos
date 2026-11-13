@@ -55,6 +55,8 @@ func openBelow(base string, parts ...string) (*os.File, error) {
 }
 
 // removeBelow removes the file base/parts…; a missing one is no error.
+// A directory the core put there instead goes with all it holds: else
+// the path unit would start the service again and again.
 func removeBelow(base string, parts ...string) error {
 	dir, err := openDirBelow(base, parts[:len(parts)-1]...)
 	if errors.Is(err, os.ErrNotExist) {
@@ -64,9 +66,19 @@ func removeBelow(base string, parts ...string) error {
 		return err
 	}
 	defer syscall.Close(dir)
+	path := filepath.Join(append([]string{base}, parts...)...)
 	err = syscall.Unlinkat(dir, parts[len(parts)-1])
+	if errors.Is(err, syscall.EISDIR) {
+		// os.Root never leaves base, whatever links lie below it.
+		root, rerr := os.OpenRoot(base)
+		if rerr != nil {
+			return rerr
+		}
+		defer root.Close()
+		err = root.RemoveAll(filepath.Join(parts...))
+	}
 	if err != nil && !errors.Is(err, syscall.ENOENT) {
-		return &os.PathError{Op: "remove", Path: filepath.Join(append([]string{base}, parts...)...), Err: err}
+		return &os.PathError{Op: "remove", Path: path, Err: err}
 	}
 	return nil
 }
@@ -91,11 +103,16 @@ func lockFile(path string) (func(), error) {
 }
 
 // freeSpace returns the bytes an unprivileged user may still write on the
-// file system of dir; root keeps the reserved blocks for itself.
-func freeSpace(dir string) (uint64, error) {
+// file system of dir (root keeps the reserved blocks for itself) and the
+// device of dir, to tell whether two directories share a file system.
+func freeSpace(dir string) (uint64, uint64, error) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(dir, &st); err != nil {
-		return 0, fmt.Errorf("free space of %s: %w", dir, err)
+		return 0, 0, fmt.Errorf("free space of %s: %w", dir, err)
 	}
-	return st.Bavail * uint64(st.Bsize), nil
+	var fi syscall.Stat_t
+	if err := syscall.Stat(dir, &fi); err != nil {
+		return 0, 0, fmt.Errorf("free space of %s: %w", dir, err)
+	}
+	return st.Bavail * uint64(st.Bsize), uint64(fi.Dev), nil
 }

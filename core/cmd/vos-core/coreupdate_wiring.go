@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"runtime"
 
 	"codeberg.org/oerm/vereinos/core/internal/coreupdate"
@@ -22,10 +23,12 @@ func newCoreUpdate(c *core) (*coreupdate.Manager, error) {
 	return coreupdate.New(opts)
 }
 
-// coreUpdatePurgeJob deletes the data a rollback set aside after 7 days.
+// coreUpdatePurgeJob deletes after 7 days the data a rollback set aside
+// and a copy of core.db an update left.
 func coreUpdatePurgeJob(m *coreupdate.Manager) purgeJob {
-	return purgeJob{"data from before a rollback of the core", func(ctx context.Context) error {
-		_, err := m.PurgeBeforeRollback(ctx)
-		return err
+	return purgeJob{"copies of core.db from updates of the core", func(ctx context.Context) error {
+		_, err1 := m.PurgeBeforeRollback(ctx)
+		_, err2 := m.PurgeSnapshot(ctx)
+		return errors.Join(err1, err2)
 	}}
 }

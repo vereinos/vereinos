@@ -39,9 +39,12 @@ const (
 	RequestFile = "request.json"
 	StartedFile = "started.json"
 	// SnapshotDir is the copy of core.db vos-core update snapshot writes
-	// before the package changes; SnapshotMeta tells when.
+	// before the package changes; SnapshotMeta tells when. vos-upgrade
+	// deletes it when the update ends; one it left (a failed rollback, a
+	// power cut) the core deletes after SnapshotDays.
 	SnapshotDir  = "update-snapshot"
 	SnapshotMeta = "snapshot.json"
+	SnapshotDays = 7
 	// BeforeRollbackPrefix starts the directory that keeps core.db of the
 	// new version after a rollback; the core deletes it after
 	// BeforeRollbackDays.

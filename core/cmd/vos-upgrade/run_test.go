@@ -60,7 +60,11 @@ type fakeHost struct {
 	rollbackAptFails, restoreFails, snapshotFails bool
 	// fields replaces what dpkg-deb -f says of a package.
 	fields map[string]string
-	free   uint64
+	// free is the free space of data_dir, freeState that of the state
+	// directory on a file system of its own (0: the same as data_dir).
+	free, freeState uint64
+	// failWrite makes writing that file of the state directory fail.
+	failWrite string
 
 	// failed is a unit in state failed, resetFailed whether reset-failed
 	// ran since.
@@ -89,12 +93,15 @@ func newFakeHost(t *testing.T) *fakeHost {
 		exec:      h.exec,
 		now:       func() time.Time { return h.now },
 		sleep:     func(d time.Duration) { h.now = h.now.Add(d) },
-		freeSpace: func(string) (uint64, error) { return h.free, nil },
+		freeSpace: h.freeSpace,
 		lock:      func(string) (func(), error) { return func() {}, nil },
 		group:     func() (int, error) { return testGID, nil },
 		chown: func(path string, uid, gid int) error {
 			if uid != 0 {
 				t.Errorf("chown %s to uid %d", path, uid)
+			}
+			if h.failWrite != "" && strings.HasPrefix(filepath.Base(path), "."+h.failWrite+".") {
+				return errors.New("disk full")
 			}
 			h.chowns[path] = gid
 			return nil
@@ -104,6 +111,19 @@ func newFakeHost(t *testing.T) *fakeHost {
 		health: 120 * time.Second, stable: 30 * time.Second, poll: time.Second,
 	}
 	return h
+}
+
+// freeSpace is checked before anything is copied.
+func (h *fakeHost) freeSpace(dir string) (uint64, uint64, error) {
+	for _, v := range []string{oldVersion, newVersion} {
+		if exists(filepath.Join(h.s.stateDir, updateproto.WorkDir, testID, v, updateproto.DebName(v, testArch))) {
+			h.t.Errorf("free space checked after copying %s", v)
+		}
+	}
+	if h.freeState != 0 && dir == h.s.stateDir {
+		return h.freeState, 2, nil
+	}
+	return h.free, 1, nil
 }
 
 func writeFile(t *testing.T, path string, data []byte) {
@@ -408,7 +428,24 @@ func TestRefusals(t *testing.T) {
 		{"wrong Architecture", func(h *fakeHost, _ ed25519.PrivateKey) {
 			h.fields = map[string]string{oldVersion + ":Architecture": "arm64"}
 		}, updateproto.CodePackageMismatch},
+		{"request is a directory", func(h *fakeHost, _ ed25519.PrivateKey) {
+			p := filepath.Join(h.s.dataDir, updateproto.RequestDir, updateproto.RequestFile)
+			_ = os.Remove(p)
+			writeFile(t, filepath.Join(p, "sub", "x"), []byte("x"))
+		}, updateproto.CodeBadRequest},
 		{"no space", func(h *fakeHost, _ ed25519.PrivateKey) { h.free = 10 }, updateproto.CodeNoSpace},
+		// Both packages and core.db fit on data_dir, but the copies do
+		// not fit into the state directory on its own file system.
+		{"no space for the copies", func(h *fakeHost, _ ed25519.PrivateKey) { h.freeState = 40 }, updateproto.CodeNoSpace},
+		// On one file system the copies, the snapshot and the unpacked
+		// package must fit together.
+		{"no space for all on one file system", func(h *fakeHost, _ ed25519.PrivateKey) {
+			fi, err := os.Stat(filepath.Join(h.s.dataDir, "core.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.free = uint64(2*fi.Size() + 2*int64(len("debian package "+newVersion)))
+		}, updateproto.CodeNoSpace},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -570,6 +607,31 @@ func TestSnapshotFailed(t *testing.T) {
 	}
 }
 
+// Without inflight a restart of the server would not lead back: if it
+// cannot be written, the update stops before anything changes.
+func TestInflightFailed(t *testing.T) {
+	h := newFakeHost(t)
+	h.setup()
+	h.failWrite = updateproto.InflightFile
+	h.run()
+	if r := h.result(); r.Outcome != updateproto.OutcomeRefused || r.Code != updateproto.CodeSnapshotFailed {
+		t.Fatalf("result %+v", r)
+	}
+	if !h.running || h.installed != oldVersion || slices.ContainsFunc(h.changing(), func(c string) bool { return strings.HasPrefix(c, progAptGet) }) {
+		t.Fatalf("running %v, installed %s, calls %q", h.running, h.installed, h.changing())
+	}
+	for _, p := range []string{
+		filepath.Join(h.s.dataDir, updateproto.SnapshotDir),
+		filepath.Join(h.s.stateDir, updateproto.InflightFile),
+		filepath.Join(h.s.stateDir, updateproto.StateFile),
+		filepath.Join(h.s.stateDir, updateproto.WorkDir, testID),
+	} {
+		if exists(p) {
+			t.Errorf("%s stayed", p)
+		}
+	}
+}
+
 // inflight at the start of a run means the server or vos-upgrade stopped
 // during an update: back to the old version (interrupted).
 func TestInterrupted(t *testing.T) {
@@ -646,6 +708,16 @@ func TestRollbackFailed(t *testing.T) {
 			}
 			if tc.code != "rollback_start" && !exists(filepath.Join(h.s.dataDir, updateproto.SnapshotDir, "core.db")) {
 				t.Error("the snapshot is gone")
+			}
+			if !strings.Contains(log, "the core deletes it after 7 days") {
+				t.Errorf("log lacks the deadline of the snapshot:\n%s", log)
+			}
+			// A run without a request (the path unit, by hand) keeps the
+			// snapshot for the work by hand.
+			h.calls = nil
+			h.run()
+			if tc.code != "rollback_start" && !exists(filepath.Join(h.s.dataDir, updateproto.SnapshotDir, "core.db")) {
+				t.Error("a later run removed the snapshot")
 			}
 			if exists(filepath.Join(h.s.stateDir, updateproto.InflightFile)) {
 				t.Error("inflight stayed: the path unit would start the service again and again")
@@ -724,14 +796,19 @@ func TestPrintable(t *testing.T) {
 	}
 }
 
-// Without request.json there is nothing to do; a state.json left over
-// without inflight goes.
+// Without request.json there is nothing to do; a state.json and a
+// snapshot left over without inflight (power cut between the snapshot and
+// inflight) go.
 func TestNothingToDo(t *testing.T) {
 	h := newFakeHost(t)
-	writeFile(t, filepath.Join(h.s.stateDir, updateproto.StateFile), []byte(`{"id":"`+testID+`"}`))
+	writeFile(t, filepath.Join(h.s.stateDir, updateproto.StateFile), []byte(`{"id":"`+testID+`","phase":"snapshot"}`))
+	writeFile(t, filepath.Join(h.s.dataDir, updateproto.SnapshotDir, "core.db"), []byte("SQLite format 3\x00 members: "+memberName))
 	h.run()
 	if len(h.calls) != 0 || exists(filepath.Join(h.s.stateDir, updateproto.StateFile)) || exists(filepath.Join(h.s.stateDir, updateproto.ResultFile)) {
 		t.Fatalf("calls %q", h.changing())
+	}
+	if exists(filepath.Join(h.s.dataDir, updateproto.SnapshotDir)) {
+		t.Error("the snapshot stayed")
 	}
 }
 

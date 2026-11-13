@@ -494,8 +494,8 @@ var Core = &Doc{
 				En: "Art. 6(1)(c) GDPR (Art. 32) and (f) (not losing the club's records in an update); for the data themselves the legal basis of their original processing.",
 			},
 			Retention: Text{
-				De: "Die Kopie nur während des Updates (Minuten), danach gelöscht. Nach einem Rückweg bleibt die Datenbank der neueren Version 7 Tage (before-rollback-<Zeit>), dann löscht der Kern sie; Löschungen von Mitgliedern und Konten seit der Kopie führt er nach dem Rückweg erneut aus.",
-				En: "The copy only during the update (minutes), deleted afterwards. After a rollback the database of the newer version stays 7 days (before-rollback-<time>), then the core deletes it; erasures of members and accounts since the copy are carried out again after the rollback.",
+				De: "Die Kopie nur während des Updates (Minuten), danach gelöscht. Bleibt sie liegen (gescheiterter Rückweg, der sie für die Handarbeit braucht, oder Stromausfall mitten im Update), löscht der Kern sie 7 Tage nach ihrer Erstellung, sobald kein Update läuft. Nach einem Rückweg bleibt die Datenbank der neueren Version 7 Tage (before-rollback-<Zeit>), dann löscht der Kern sie; Löschungen von Mitgliedern und Konten seit der Kopie führt er nach dem Rückweg erneut aus.",
+				En: "The copy only during the update (minutes), deleted afterwards. If it stays (a failed rollback that needs it for the work by hand, or a power cut during the update), the core deletes it 7 days after it was made, once no update runs. After a rollback the database of the newer version stays 7 days (before-rollback-<time>), then the core deletes it; erasures of members and accounts since the copy are carried out again after the rollback.",
 			},
 			RetentionDays: days(7),
 			Recipients: Text{

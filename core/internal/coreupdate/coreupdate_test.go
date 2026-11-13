@@ -414,6 +414,76 @@ func TestPurgeBeforeRollback(t *testing.T) {
 	}
 }
 
+// The copy of core.db an update left goes after 7 days, but never while
+// an update runs.
+func TestPurgeSnapshot(t *testing.T) {
+	cases := []struct {
+		name    string
+		created string
+		running string // a file of a running update
+		purged  bool
+	}{
+		{"older than 7 days", "2026-11-05T09:59:59Z", "", true},
+		{"7 days old", "2026-11-05T10:00:00Z", "", false},
+		{"younger", "2026-11-12T09:00:00Z", "", false},
+		{"no snapshot.json, old folder", "", "", true},
+		{"request.json", "2026-11-01T00:00:00Z", "request", false},
+		{"state.json", "2026-11-01T00:00:00Z", updateproto.StateFile, false},
+		{"inflight", "2026-11-01T00:00:00Z", updateproto.InflightFile, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			dir := filepath.Join(f.opts.DataDir, updateproto.SnapshotDir)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "core.db"), []byte("SQLite format 3"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.created != "" {
+				meta, _ := json.Marshal(updateproto.SnapshotInfo{CreatedAt: tc.created})
+				if err := os.WriteFile(filepath.Join(dir, updateproto.SnapshotMeta), meta, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				old := f.now.Add(-8 * 24 * time.Hour)
+				if err := os.Chtimes(dir, old, old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch tc.running {
+			case "":
+			case "request":
+				if err := os.MkdirAll(f.path(), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(f.path(updateproto.RequestFile), []byte("{}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if err := os.MkdirAll(f.opts.StateDir, 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(f.opts.StateDir, tc.running), []byte("{}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			purged, err := f.m.PurgeSnapshot(context.Background())
+			if err != nil || purged != tc.purged {
+				t.Fatalf("purged %v, %v; want %v", purged, err, tc.purged)
+			}
+			if _, err := os.Stat(dir); (err == nil) == tc.purged {
+				t.Fatalf("snapshot exists: %v", err == nil)
+			}
+		})
+	}
+	f := newFixture(t)
+	if purged, err := f.m.PurgeSnapshot(context.Background()); purged || err != nil {
+		t.Fatalf("without a snapshot: %v, %v", purged, err)
+	}
+}
+
 // The fetcher takes https only, also after a redirect, and no more than
 // the limit.
 func TestHTTPSFetcher(t *testing.T) {
