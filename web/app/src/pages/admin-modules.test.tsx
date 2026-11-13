@@ -140,7 +140,9 @@ describe('module overview', () => {
     expect(termine.querySelector('a[target="_blank"]:not([href^="/hilfe"])')).toBeNull();
 
     expect(main().querySelector('[data-banner]')).toBeNull();
-    expect(main().querySelector('a[href="/hilfe/module#zustaende"]')).not.toBeNull();
+    const help = main().querySelector('a[href="/hilfe/module#zustaende"]')!;
+    // A touch target of 48 px, not just the line of text.
+    expect(help.className.split(' ')).toContain('min-h-12');
     expect(norm(main().querySelector('[role="status"]')?.textContent)).toMatch(/^Stand: \d{1,2}:\d{2} Uhr$/);
   });
 

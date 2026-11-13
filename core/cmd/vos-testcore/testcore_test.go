@@ -671,7 +671,7 @@ func TestSelftestPage(t *testing.T) {
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Security-Policy") != wantCSP {
 		t.Fatalf("self-test page: %d, CSP %q", resp.StatusCode, resp.Header.Get("Content-Security-Policy"))
 	}
-	for _, want := range []string{"<script>", `src="/selftest.js"`, `<input type="text"`, `class="wide"`} {
+	for _, want := range []string{"<script>", `src="/selftest.js"`, `<input type="text"`, `class="wide"`, `class="tiny"`, `class="reveal"`} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("page lacks %s", want)
 		}

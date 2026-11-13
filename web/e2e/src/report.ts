@@ -362,7 +362,6 @@ export function markdown(r: Report): string {
   const kinds = [
     ['axe moderate/minor', count((f) => f.kind === 'axe' && !f.detail.includes('(ungeprüft)'))],
     ['axe ungeprüft', count((f) => f.kind === 'axe' && f.detail.includes('(ungeprüft)'))],
-    [`Ziele < 48 px (mobil)`, count((f) => f.kind === 'target')],
   ].filter(([, n]) => (n as number) > 0);
   if (kinds.length > 0) {
     tail.push(`Hinweise, kein Fehler: ${kinds.map(([k, n]) => `${k} ${n}`).join(', ')}; siehe hints in report.json.`);

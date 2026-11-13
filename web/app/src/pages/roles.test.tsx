@@ -48,7 +48,10 @@ describe('roles page', () => {
     expect(rights[1]?.querySelector('code')?.textContent).toBe('imkerei.staende.lesen');
 
     expect(card(app.container, 'Neu').textContent).toContain('Keine Rechte');
-    expect(app.container.querySelector('main a[href="/verwaltung/konten"]')?.textContent).toBe('Zu den Konten');
+    const accounts = app.container.querySelector('main a[href="/verwaltung/konten"]')!;
+    expect(accounts.textContent).toBe('Zu den Konten');
+    // A touch target of 48 px, not just the line of text.
+    expect(accounts.className.split(' ')).toContain('min-h-12');
     // Read only: nothing to press but the link.
     expect(app.container.querySelectorAll('main button')).toHaveLength(0);
   });

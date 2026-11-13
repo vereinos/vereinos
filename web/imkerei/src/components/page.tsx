@@ -26,12 +26,12 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
               {c.to && i < items.length - 1 ? (
                 <Link
                   to={c.to}
-                  className="text-primary inline-flex min-h-12 items-center underline-offset-4 hover:underline"
+                  className="text-primary inline-flex min-h-12 min-w-12 items-center underline-offset-4 hover:underline"
                 >
                   {c.label}
                 </Link>
               ) : (
-                <span aria-current={i === items.length - 1 ? 'page' : undefined} className="inline-flex min-h-12 items-center">
+                <span aria-current={i === items.length - 1 ? 'page' : undefined} className="inline-flex min-h-12 min-w-12 items-center">
                   {c.label}
                 </span>
               )}

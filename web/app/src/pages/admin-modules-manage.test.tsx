@@ -278,9 +278,12 @@ describe('installing a module', () => {
     await flush();
     await click(button(openDialog()!, 'Installieren')!);
     await flush();
-    expect(openDialog()?.querySelector('[data-install-error]')?.textContent).toBe(
-      'Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.',
-    );
+    const error = openDialog()!.querySelector<HTMLElement>('[data-install-error]')!;
+    expect(error.textContent).toBe('Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.');
+    // Below the row with "Abbrechen", as on the module cards.
+    const cancel = button(openDialog()!, 'Abbrechen')!;
+    expect(cancel.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(error.getAttribute('aria-live')).toBe('assertive');
     await click(button(openDialog()!, 'Installieren')!);
     await flush();
     expect(openDialog()?.querySelector('[data-install-error]')?.textContent).toBe('Dieses Modul steht nicht mehr im Katalog.');
@@ -748,11 +751,22 @@ describe('removing a module', () => {
     expect(document.activeElement).toBe(menuButton);
   });
 
-  it('shows a confirmation that does not match', async () => {
+  it('shows a confirmation that does not match below the buttons, describing "Entfernen"', async () => {
     const { dialog } = await openRemove(() => jsonResponse({ error: 'confirm_mismatch' }, 400));
-    await click(dialog.querySelector('[data-remove-submit]'));
+    const submit = dialog.querySelector<HTMLElement>('[data-remove-submit]')!;
+    expect(submit.getAttribute('aria-describedby')).toBeNull();
+    submit.focus();
+    await click(submit);
     await flush();
-    expect(dialog.querySelector('[data-remove-error]')?.textContent).toBe('Die Modul-ID stimmt nicht.');
+    const error = dialog.querySelector<HTMLElement>('[data-remove-error]')!;
+    expect(error.textContent).toBe('Die Modul-ID stimmt nicht.');
+    expect(submit.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(error.id).not.toBe('');
+    expect(error.tabIndex).toBe(-1);
+    expect(error.getAttribute('aria-live')).toBe('assertive');
+    expect(error.getAttribute('aria-atomic')).toBe('true');
+    expect(submit.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+    expect(document.activeElement).toBe(submit);
   });
 });
 
