@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -90,7 +91,14 @@ func (s WizardState) Valid() bool {
 type Club struct {
 	Name  string
 	Color string
+	// GuestsEnabled: members with core.guests.invite may invite guests
+	// (docs/datenschutz/gaeste.md); off by default. Update leaves it alone,
+	// SetGuestsEnabled changes it.
+	GuestsEnabled bool
 }
+
+// ActionGuests is the audit action of the switch GuestsEnabled.
+const ActionGuests = "club.guests"
 
 // Wizard is the state of the setup wizard.
 type Wizard struct {
@@ -137,7 +145,7 @@ type queryRower interface {
 func get(ctx context.Context, q queryRower) (Club, error) {
 	var c Club
 	var color sql.NullString
-	if err := q.QueryRowContext(ctx, `SELECT name, color FROM club WHERE id = 1`).Scan(&c.Name, &color); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT name, color, guests_enabled = 1 FROM club WHERE id = 1`).Scan(&c.Name, &color, &c.GuestsEnabled); err != nil {
 		return Club{}, fmt.Errorf("club: get: %w", err)
 	}
 	c.Color = color.String
@@ -172,6 +180,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, c Club) (Club, err
 		if err != nil {
 			return err
 		}
+		c.GuestsEnabled = old.GuestsEnabled
 		var changed []string
 		if old.Name != c.Name {
 			changed = append(changed, "name")
@@ -198,6 +207,36 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, c Club) (Club, err
 		return Club{}, err
 	}
 	return c, nil
+}
+
+// SetGuestsEnabled turns guests on or off and records ActionGuests with the
+// new state; setting the state it has changes and records nothing. While
+// off, the core neither creates nor redeems guest links.
+func (s *Service) SetGuestsEnabled(ctx context.Context, by audit.Actor, on bool) error {
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		v := 0
+		if on {
+			v = 1
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE club SET guests_enabled = ?, updated_at = ? WHERE id = 1 AND guests_enabled <> ?`, v, s.stamp(), v)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		_, err = s.log.AppendTx(ctx, tx, audit.Entry{
+			Actor:   by,
+			Action:  ActionGuests,
+			Target:  audit.Target{Type: "club", ID: "club"},
+			Details: map[string]string{"enabled": strconv.FormatBool(on)},
+		})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("club: set guests: %w", err)
+	}
+	return nil
 }
 
 // Wizard returns the state of the setup wizard.

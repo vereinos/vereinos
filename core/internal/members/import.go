@@ -562,6 +562,11 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 			if err := s.record(ctx, tx, by, ActionLeave, c.m.ID, details); err != nil {
 				return err
 			}
+			if s.leaveTx != nil {
+				if err := s.leaveTx(ctx, tx, by, c.m.ID); err != nil {
+					return err
+				}
+			}
 			left = append(left, c.m.ID)
 		}
 		res.Updated = len(changes)

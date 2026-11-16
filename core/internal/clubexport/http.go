@@ -13,6 +13,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // file names and content types per format.
@@ -37,7 +38,7 @@ type Handler struct {
 	s     *Service
 	id    access.Identifier
 	authz access.Authorizer
-	mux   *http.ServeMux
+	mux   *routes.Mux
 	// writeStep and writeMax are ModuleWriteStep and ModuleWriteMax.
 	writeStep, writeMax time.Duration
 }
@@ -59,7 +60,7 @@ func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Han
 	if s.calendar == nil {
 		return nil, errors.New("clubexport: the service has no calendar source")
 	}
-	h := &Handler{s: s, id: id, authz: authz, mux: http.NewServeMux(), writeStep: ModuleWriteStep, writeMax: ModuleWriteMax}
+	h := &Handler{s: s, id: id, authz: authz, mux: routes.NewMux(), writeStep: ModuleWriteStep, writeMax: ModuleWriteMax}
 	for _, k := range Kinds {
 		if k.Departments && s.depts == nil {
 			continue

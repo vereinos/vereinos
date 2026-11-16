@@ -702,3 +702,30 @@ func TestRecoverWithLeavingAfterIssue(t *testing.T) {
 		}
 	}
 }
+
+// A guest gets no recovery link, with or without an admin; picking the
+// account without --account skips guests, and the list marks them.
+func TestRecoverRefusesGuest(t *testing.T) {
+	const guest = "00000000-0000-4000-8000-00000000000c"
+	f := newRecoverFixture(t, accountA)
+	if _, err := f.st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at, kind) VALUES (?, 'Tom', '2026-10-01T08:00:00Z', 'guest')`, guest); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := f.run("--account", guest)
+	if code != exitRuntime || stdout != "" || !strings.Contains(stderr, "guest account") || !strings.Contains(stderr, "new sign-in link") {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want 1, no link and the hint", code, stdout, stderr)
+	}
+	if len(f.storedHashes()) != 0 {
+		t.Fatal("a token was stored for a guest")
+	}
+	// The only other account is chosen without --account.
+	code, stdout, _ = f.run()
+	if code != 0 || f.token(stdout) == "" {
+		t.Fatalf("exit %d without --account", code)
+	}
+	f.addAccount(accountB, "Kasse")
+	_, _, stderr = f.run()
+	if !strings.Contains(stderr, guest) || !strings.Contains(stderr, "guest") {
+		t.Fatalf("account list lacks the guest:\n%s", stderr)
+	}
+}

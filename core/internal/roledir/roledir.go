@@ -98,10 +98,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // given, and the numbers of roles and of assignments listed.
 func (h *handler) list(ctx context.Context, module string) (body []byte, roles, holders int, err error) {
 	// LEFT JOIN: a role without active holders is listed with no members.
+	// A guest holds no role (migration 0042); the condition on kind keeps
+	// it out all the same.
 	rows, err := h.db.QueryContext(ctx, `SELECT r.id, r.name, a.id
 		FROM roles r
 		LEFT JOIN role_assignments ra ON ra.role_id = r.id
-		LEFT JOIN accounts a ON a.id = ra.principal_id AND a.disabled_at IS NULL
+		LEFT JOIN accounts a ON a.id = ra.principal_id AND a.disabled_at IS NULL AND a.kind = 'regular'
 		WHERE r.builtin = 0
 		ORDER BY r.id`)
 	if err != nil {

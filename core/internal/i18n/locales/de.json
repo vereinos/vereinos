@@ -79,7 +79,8 @@
       "counters": "Kern: Zähler der oberen Leiste",
       "email": "Kern: E-Mail",
       "mcp": "Kern: Verbundene KI-Anwendungen",
-      "department_memberships": "Kern: Abteilungen"
+      "department_memberships": "Kern: Abteilungen",
+      "helpers": "Kern: Helfer und Gastgeber"
     },
     "sstatus": {
       "ok": "vollständig",
@@ -101,7 +102,9 @@
       "module_tiles": "Kachel-Daten aus Modulen",
       "counters": "Zähler",
       "mcp_connections": "Verbindungen zu KI-Anwendungen",
-      "department_memberships": "Zugehörigkeiten zu Abteilungen"
+      "department_memberships": "Zugehörigkeiten zu Abteilungen",
+      "helpers": "Helfer",
+      "hosts": "Gastgeber"
     },
     "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine E-Mails an Sie und keine Empfängeradressen. Deshalb gibt es hierzu keine Datei. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
   },
@@ -180,7 +183,8 @@
       "invalid_request": "Die Anmeldung beim Modul ist fehlerhaft. Bitte geh zurück zum Modul und versuche es noch einmal.",
       "not_set_up": "Dieses Modul ist nicht richtig eingerichtet. Bitte informiere die Administration deines Vereins.",
       "server_error": "Etwas ist schiefgegangen. Bitte versuche es später noch einmal.",
-      "client_unverified": "Die KI-Anwendung ließ sich nicht prüfen. Bitte verbinde sie noch einmal oder wende dich an ihren Anbieter."
+      "client_unverified": "Die KI-Anwendung ließ sich nicht prüfen. Bitte verbinde sie noch einmal oder wende dich an ihren Anbieter.",
+      "guest_not_allowed": "Gäste melden sich hier noch nicht an. Frag die Person, die dich eingeladen hat."
     }
   },
   "ingress": {
@@ -223,6 +227,28 @@
         "text": "Das Modul bearbeitet gerade sehr viele Anfragen. Lade die Seite in ein paar Sekunden neu."
       },
       "home": "Zur Startseite des Vereins"
+    }
+  },
+  "guests": {
+    "notify": {
+      "device_unknown": "einem unbekannten Gerät",
+      "accepted": {
+        "title": "Einladung angenommen",
+        "text": "Deine Einladung „{{label}}“ wurde als {{name}} auf {{device}} angenommen.",
+        "text_unlabelled": "Deine Einladung wurde als {{name}} auf {{device}} angenommen."
+      },
+      "signin": {
+        "title": "Gast neu angemeldet",
+        "text": "{{name}} ist jetzt auf {{device}} angemeldet, mit dem Link von {{host}}. Alle anderen Geräte und Passkeys von {{name}} sind abgemeldet."
+      },
+      "link": {
+        "title": "Neuer Anmeldelink für einen Gast",
+        "text": "{{host}} hat für {{name}} einen neuen Anmeldelink erstellt."
+      },
+      "passkey": {
+        "title": "Gast hat einen Passkey eingerichtet",
+        "text": "{{name}} hat auf {{device}} einen Passkey eingerichtet. Wenn das nicht {{name}} war, setze den Zugang unter „Meine Helfer“ zurück."
+      }
     }
   }
 }

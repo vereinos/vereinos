@@ -10,6 +10,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Prefix is where the protocol API is mounted.
@@ -22,7 +23,7 @@ const Manage = access.AccountsManage
 type handler struct {
 	s     *Service
 	authz access.Authorizer
-	mux   *http.ServeMux
+	mux   *routes.Mux
 }
 
 // NewHandler serves the protocol under Prefix: GET lists the open
@@ -33,7 +34,7 @@ func NewHandler(s *Service, authz access.Authorizer) (http.Handler, error) {
 	if s == nil || authz == nil {
 		return nil, errors.New("erasure: handler needs a service and an authorizer")
 	}
-	h := &handler{s: s, authz: authz, mux: http.NewServeMux()}
+	h := &handler{s: s, authz: authz, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("POST "+Prefix+"/retry", h.retry)
 	return h, nil

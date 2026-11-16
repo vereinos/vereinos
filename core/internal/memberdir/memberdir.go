@@ -95,9 +95,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // list returns the directory for module as JSON, sorted by subject, so
 // the order tells neither creation time nor name, and the number of
-// entries.
+// entries. Guests are never in it (docs/konzept-gastkonten.md).
 func (h *handler) list(ctx context.Context, module string) ([]byte, int, error) {
-	rows, err := h.db.QueryContext(ctx, `SELECT id, display_name FROM accounts WHERE disabled_at IS NULL`)
+	rows, err := h.db.QueryContext(ctx, `SELECT id, display_name FROM accounts WHERE disabled_at IS NULL AND kind = 'regular'`)
 	if err != nil {
 		return nil, 0, fmt.Errorf("memberdir: query: %w", err)
 	}

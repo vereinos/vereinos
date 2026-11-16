@@ -120,7 +120,7 @@ func (s *Service) terminalSession(r *http.Request, tid string) (Session, error) 
 	if !ok || g.tid != tid || !s.now().Before(g.expires) {
 		return Session{}, access.ErrUnauthenticated
 	}
-	sess, err := s.loadSession(r.Context(), `s.id = ? AND s.account_id = ?`, g.sessionID, g.accountID)
+	sess, err := s.loadSession(r.Context(), regularOnly, `s.id = ? AND s.account_id = ?`, g.sessionID, g.accountID)
 	if err != nil {
 		return Session{}, err
 	}
@@ -132,7 +132,7 @@ func (s *Service) terminalSession(r *http.Request, tid string) (Session, error) 
 func (s *Service) Origin() string { return s.origin }
 
 // CurrentSession returns the session of r as Identify finds it: not for a
-// session restricted to setting up a second factor.
+// session restricted to setting up a second factor or of a guest.
 func (s *Service) CurrentSession(r *http.Request) (Session, error) {
 	sess, err := s.findSession(r)
 	if err != nil {
@@ -146,8 +146,9 @@ func (s *Service) CurrentSession(r *http.Request) (Session, error) {
 
 // CheckSession reports whether session sessionID of account accountID
 // still counts: ErrAccountLocked if the account is locked or gone,
-// ErrSessionEnded if the session was signed out, expired or is
-// restricted to setting up a second factor. It moves nothing.
+// ErrSessionEnded if the session was signed out, expired, is restricted
+// to setting up a second factor or belongs to a guest (a guest has no
+// terminal and no module session). It moves nothing.
 func (s *Service) CheckSession(ctx context.Context, accountID, sessionID string) error {
 	var disabled bool
 	err := s.db.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM accounts WHERE id = ?`, accountID).Scan(&disabled)
@@ -157,7 +158,7 @@ func (s *Service) CheckSession(ctx context.Context, accountID, sessionID string)
 	if err != nil {
 		return fmt.Errorf("auth: check session: %w", err)
 	}
-	sess, err := s.loadSession(ctx, `s.id = ? AND s.account_id = ?`, sessionID, accountID)
+	sess, err := s.loadSession(ctx, regularOnly, `s.id = ? AND s.account_id = ?`, sessionID, accountID)
 	if errors.Is(err, access.ErrUnauthenticated) || err == nil && sess.factors.restricted() {
 		return ErrSessionEnded
 	}

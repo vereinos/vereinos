@@ -76,9 +76,17 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 		errf("%v", err)
 		return exitRuntime
 	}
+	// Without --account only a member's or the first account counts: a
+	// guest gets no recovery link.
+	var regular []auth.AccountInfo
+	for _, a := range accounts {
+		if !a.Guest() {
+			regular = append(regular, a)
+		}
+	}
 	var acc *auth.AccountInfo
 	switch {
-	case len(accounts) == 0:
+	case len(regular) == 0:
 		errf("there is no account yet. Start vos-core and set it up with the one-time code it prints.")
 		return exitRuntime
 	case *accountID != "":
@@ -92,14 +100,18 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 			printAccounts(env.stderr, accounts)
 			return exitRuntime
 		}
-	case len(accounts) == 1:
-		acc = &accounts[0]
+	case len(regular) == 1:
+		acc = &regular[0]
 	default:
 		errf("there are several accounts. Choose one with --account <id>:")
 		printAccounts(env.stderr, accounts)
 		return exitRuntime
 	}
 
+	if acc.Guest() {
+		errf(guestHint, acc.ID)
+		return exitRuntime
+	}
 	if acc.Disabled() {
 		errf(lockedHint, acc.ID)
 		return exitRuntime
@@ -141,6 +153,10 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 	if err != nil {
 		if errors.Is(err, auth.ErrAccountDisabled) {
 			errf(lockedHint, acc.ID)
+			return exitRuntime
+		}
+		if errors.Is(err, auth.ErrGuestAccount) {
+			errf(guestHint, acc.ID)
 			return exitRuntime
 		}
 		errf("%v", err)
@@ -192,6 +208,10 @@ func openCoreStore(ctx context.Context, env recoverEnv, cmd string, needKey bool
 // lockedHint explains why a locked account gets no recovery link.
 const lockedHint = "account %s is locked, so it gets no recovery link. Ask another administrator to unlock it first. If it was locked because its member left, it stays locked for good; ask the board how to go on."
 
+// guestHint explains why a guest gets no recovery link
+// (docs/konzept-gastkonten.md, E2).
+const guestHint = "account %s is a guest account, so it gets no recovery link and never becomes admin. Its host sends it a new sign-in link (Meine Helfer → Neuen Link senden)."
+
 // leavingHint explains why an account whose member has a leaving date gets
 // no recovery link while no account is admin. It names only the account
 // id: name and date are personal data.
@@ -211,6 +231,8 @@ func printAccounts(w io.Writer, accounts []auth.AccountInfo) {
 		}
 		status := "active"
 		switch {
+		case a.Guest():
+			status = "guest"
 		case a.Disabled():
 			status = "locked"
 		case a.MemberLeftOn != "":

@@ -14,6 +14,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -131,7 +132,7 @@ type Handler struct {
 	opts    Options
 	auth    access.Authorizer
 	log     *slog.Logger
-	mux     *http.ServeMux
+	mux     *routes.Mux
 	pending pendingJobs
 	// updates serializes the settling of updates with the start of one,
 	// so a row is never settled between its insert and its job ID.
@@ -165,7 +166,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	if opts.URLs == nil {
 		opts.URLs = func() map[string]string { return nil }
 	}
-	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux(), applyFailed: map[string]string{}}
+	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: routes.NewMux(), applyFailed: map[string]string{}}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("GET "+BackupsPath, h.backups)
 	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))

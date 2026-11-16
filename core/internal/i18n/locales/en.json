@@ -79,7 +79,8 @@
       "counters": "Core: counters of the top bar",
       "email": "Core: e-mail",
       "mcp": "Core: connected AI applications",
-      "department_memberships": "Core: departments"
+      "department_memberships": "Core: departments",
+      "helpers": "Core: helpers and hosts"
     },
     "sstatus": {
       "ok": "complete",
@@ -101,7 +102,9 @@
       "module_tiles": "tile data from modules",
       "counters": "counters",
       "mcp_connections": "connections to AI applications",
-      "department_memberships": "memberships in departments"
+      "department_memberships": "memberships in departments",
+      "helpers": "helpers",
+      "hosts": "hosts"
     },
     "noMailLog": "The core keeps no sending log per person: it stores no e-mails to you and no recipient addresses. So there is no file for it. Changes to the setup of the club's mailbox are in the audit log (entries mail.*) in core/person.json."
   },
@@ -180,7 +183,8 @@
       "invalid_request": "The sign-in request of the module is invalid. Please go back to the module and try again.",
       "not_set_up": "This module is not set up correctly. Please tell the administrators of your club.",
       "server_error": "Something went wrong. Please try again later.",
-      "client_unverified": "The AI application could not be verified. Please connect it again or contact its provider."
+      "client_unverified": "The AI application could not be verified. Please connect it again or contact its provider.",
+      "guest_not_allowed": "Guests cannot sign in here yet. Ask the person who invited you."
     }
   },
   "ingress": {
@@ -223,6 +227,28 @@
         "text": "The module is handling a great many requests right now. Reload the page in a few seconds."
       },
       "home": "To the club's start page"
+    }
+  },
+  "guests": {
+    "notify": {
+      "device_unknown": "an unknown device",
+      "accepted": {
+        "title": "Invitation accepted",
+        "text": "Your invitation “{{label}}” was accepted as {{name}} on {{device}}.",
+        "text_unlabelled": "Your invitation was accepted as {{name}} on {{device}}."
+      },
+      "signin": {
+        "title": "Guest signed in anew",
+        "text": "{{name}} is now signed in on {{device}}, with the link from {{host}}. All other devices and passkeys of {{name}} are signed out."
+      },
+      "link": {
+        "title": "New sign-in link for a guest",
+        "text": "{{host}} created a new sign-in link for {{name}}."
+      },
+      "passkey": {
+        "title": "Guest set up a passkey",
+        "text": "{{name}} set up a passkey on {{device}}. If this was not {{name}}, reset the access under “My helpers”."
+      }
     }
   }
 }

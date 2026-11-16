@@ -186,6 +186,8 @@ type Service struct {
 	leaveGuard func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error
 	// afterLeave runs after a committed Leave, see SetAfterLeave.
 	afterLeave func(ctx context.Context, memberID string) error
+	// leaveTx runs in the transaction of Leave, see SetLeaveTx.
+	leaveTx func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID string) error
 	// beforeErase runs inside the purge transaction, see SetBeforeErase.
 	beforeErase func(ctx context.Context, tx *sql.Tx, memberID string) error
 	// prepareEraseNow runs before the transaction of EraseNow, see
@@ -223,6 +225,15 @@ func New(st *store.Store, log *audit.Log, retentionYears int) (*Service, error) 
 // logged: Leave still succeeds. Call it before the service is used.
 func (s *Service) SetAfterLeave(hook func(ctx context.Context, memberID string) error) {
 	s.afterLeave = hook
+}
+
+// SetLeaveTx sets a hook that every Leave and every import that sets a
+// leaving date runs in its transaction after storing the date, also when
+// it replaces one: vos-core revokes there the
+// open guest links of the member (package guests). An error aborts the
+// Leave. Call it before the service is used.
+func (s *Service) SetLeaveTx(hook func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID string) error) {
+	s.leaveTx = hook
 }
 
 // SetLeaveGuard sets a hook that every Leave (leaving true) and
@@ -607,6 +618,11 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 				return ErrLastAdmin
 			}
 			return err
+		}
+		if s.leaveTx != nil {
+			if err := s.leaveTx(ctx, tx, by, id); err != nil {
+				return err
+			}
 		}
 		return s.record(ctx, tx, by, ActionLeave, id, details)
 	})

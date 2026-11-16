@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Paths of the API.
@@ -30,7 +31,7 @@ type Handler struct {
 	id    access.Identifier
 	authz access.Authorizer
 	log   *slog.Logger
-	mux   *http.ServeMux
+	mux   *routes.Mux
 }
 
 // NewHandler builds the API on m.
@@ -38,7 +39,7 @@ func NewHandler(m *Manager, id access.Identifier, authz access.Authorizer) (*Han
 	if m == nil || id == nil || authz == nil {
 		return nil, errors.New("dataexport: manager, identifier and authorizer are required")
 	}
-	h := &Handler{m: m, id: id, authz: authz, log: m.log, mux: http.NewServeMux()}
+	h := &Handler{m: m, id: id, authz: authz, log: m.log, mux: routes.NewMux()}
 	h.mux.HandleFunc("POST "+Prefix, h.self(h.start))
 	h.mux.HandleFunc("GET "+Prefix, h.self(h.status))
 	h.mux.HandleFunc("DELETE "+Prefix, h.self(h.delete))

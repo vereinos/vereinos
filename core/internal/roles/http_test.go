@@ -108,7 +108,7 @@ func missingRight(method string) access.Right {
 	return access.RolesWrite
 }
 
-var routes = []struct{ method, path, body string }{
+var apiRoutes = []struct{ method, path, body string }{
 	{"GET", Prefix, ""},
 	{"GET", Prefix + "?principal=" + acct("kw"), ""},
 	{"GET", Prefix + "/rights", ""},
@@ -135,7 +135,7 @@ func TestNewHandlerChecksArguments(t *testing.T) {
 func TestAPIAuthorization(t *testing.T) {
 	a := newAPI(t)
 	before := len(a.entries())
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		t.Run("unauthenticated "+rt.method+" "+rt.path, func(t *testing.T) {
 			rec := a.do("", rt.method, rt.path, rt.body)
 			a.wantError(rec, http.StatusUnauthorized, "unauthenticated", nil)
@@ -211,7 +211,7 @@ func TestAPIRoles(t *testing.T) {
 
 	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
-	if len(cat.Rights) != 20 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[19] != "imkerei.nachweise.drucken" {
+	if len(cat.Rights) != 21 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[20] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 
@@ -539,7 +539,7 @@ func TestAPIReauthBeforeParsing(t *testing.T) {
 
 func TestAPIReadNeedsNoFreshSession(t *testing.T) {
 	a := newAPI(t)
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		if rt.method != "GET" {
 			continue
 		}
@@ -570,7 +570,7 @@ func TestAPIZeroPrincipalFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		rec := serve(h, "", rt.method, rt.path, rt.body)
 		if rt.method == "GET" {
 			if rec.Code != http.StatusOK {

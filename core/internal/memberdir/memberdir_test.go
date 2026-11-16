@@ -50,6 +50,8 @@ type noRights struct{}
 
 func (noRights) HasRight(context.Context, string, access.Right) (bool, error) { return false, nil }
 
+func (noRights) Guest(context.Context, string) (bool, error) { return false, nil }
+
 type env struct {
 	t       *testing.T
 	st      *store.Store
@@ -421,6 +423,18 @@ func TestNewRequiresStoreAndClients(t *testing.T) {
 	for _, o := range []Options{{Clients: e.p}, {Store: e.st}} {
 		if _, err := New(o); err == nil {
 			t.Errorf("New(%+v) without error", o)
+		}
+	}
+}
+
+// A guest is never in the directory (docs/konzept-gastkonten.md).
+func TestDirectoryWithoutGuests(t *testing.T) {
+	e := newEnv(t)
+	const guest = "00000000-0000-4000-8000-0000000000a1"
+	e.exec(`INSERT INTO accounts (id, display_name, created_at, kind) VALUES (?, 'Tom', '2026-10-01T08:00:00Z', 'guest')`, guest)
+	for _, m := range members(t, e.get("chat")) {
+		if m.Sub == e.p.Subject("chat", guest) || m.Name == "Tom" {
+			t.Fatalf("guest in the directory: %v", m)
 		}
 	}
 }

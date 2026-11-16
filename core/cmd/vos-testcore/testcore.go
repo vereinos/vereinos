@@ -300,6 +300,8 @@ func (p personRights) HasRight(_ context.Context, id string, right access.Right)
 	return id == anna.Sub && slices.Contains(p, string(right)), nil
 }
 
+func (personRights) Guest(context.Context, string) (bool, error) { return false, nil }
+
 // script serves a built SDK script (web/topbar) as the core does.
 func script(path string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

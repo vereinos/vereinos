@@ -19,6 +19,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"codeberg.org/oerm/vereinos/core/internal/guests"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
@@ -60,8 +61,9 @@ func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service,
 }
 
 // exportSections are the further parts of the core data: what the inbox,
-// notifications, push, calendar, desk, counters, the MCP gateway and the
-// department memberships store about the person.
+// notifications, push, calendar, desk, counters, the MCP gateway, the
+// department memberships and helpers and hosts (core/helpers.json) store
+// about the person.
 // E-mail has none, the core keeps no sending log per person.
 func exportSections(st *store.Store, ib *inbox.Service, d *departments.Service) []dataexport.Section {
 	return []dataexport.Section{
@@ -107,6 +109,14 @@ func exportSections(st *store.Store, ib *inbox.Service, d *departments.Service) 
 		accountSection("counters", func(ctx context.Context, id string) (any, error) { return counters.ExportOf(ctx, st, id) }),
 		accountSection("mcp", func(ctx context.Context, id string) (any, error) { return mcp.ExportOf(ctx, st, id) }),
 		departmentsSection(d),
+		{Name: "helpers", Collect: func(ctx context.Context, p dataexport.Person) (any, []dataexport.SectionFile, error) {
+			// Not AccountOnly: a member is host, an account helper.
+			e, err := guests.ExportOf(ctx, st, p.MemberID, p.AccountID)
+			if err != nil || e == nil {
+				return nil, nil, err
+			}
+			return e, nil, nil
+		}},
 	}
 }
 
@@ -251,7 +261,7 @@ func (d exportDirectory) CoreData(ctx context.Context, p dataexport.Person) (dat
 	if err != nil {
 		return out, err
 	}
-	a := &dataexport.Account{ID: acc.ID, DisplayName: acc.DisplayName, Language: acc.Language, CreatedAt: acc.CreatedAt.UTC(), DisabledReason: acc.DisabledReason, MemberErased: acc.MemberErased(),
+	a := &dataexport.Account{ID: acc.ID, DisplayName: acc.DisplayName, Language: acc.Language, CreatedAt: acc.CreatedAt.UTC(), Kind: acc.Kind, DisabledReason: acc.DisabledReason, MemberErased: acc.MemberErased(),
 		Passkeys: []dataexport.Passkey{}, ExternalLogins: []dataexport.ExternalLogin{}, Sessions: []dataexport.Session{}}
 	if !acc.DisabledAt.IsZero() {
 		a.DisabledAt = utc(acc.DisabledAt)

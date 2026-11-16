@@ -30,6 +30,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 )
@@ -167,7 +168,7 @@ type Handler struct {
 	opts Options
 	auth access.Authorizer
 	log  *slog.Logger
-	mux  *http.ServeMux
+	mux  *routes.Mux
 	// watchers are the goroutines that wait for the end of a job.
 	watchers sync.WaitGroup
 }
@@ -188,7 +189,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 		opts.Base = context.Background()
 	}
 	opts.Poll = cmp.Or(opts.Poll, defaultPoll)
-	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
+	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: routes.NewMux()}
 	h.mux.HandleFunc("POST "+PlanPath, h.plan)
 	h.mux.HandleFunc("POST "+ApplyPath, h.apply)
 	h.mux.HandleFunc("POST "+CoreUpdatePath, h.coreUpdate)

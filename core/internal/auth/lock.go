@@ -35,7 +35,9 @@ const (
 	// DisabledAdmin: locked by the administration; may be unlocked.
 	DisabledAdmin = "admin"
 	// DisabledMemberLeft: the member has left. The account stays locked
-	// and is deleted once the member is erased.
+	// and is deleted once the member is erased. For a guest it means
+	// "guest without host" (accounts.guest_ended_at): it stays locked and
+	// is deleted 7 days after its last relation ended.
 	DisabledMemberLeft = "member_left"
 )
 
@@ -162,6 +164,13 @@ func (s *Service) lock(ctx context.Context, by audit.Actor, acc Account, reason 
 		if err := s.roles.MayRemove(ctx, by, acc.ID); err != nil {
 			return Account{}, removeErr(err)
 		}
+	}
+	// The open guest links of a host go before its roles, so the audit log
+	// names the lock or the leaving as the reason (not the lost right).
+	if err := s.revokeHostLinks(ctx, by, acc, reason); err != nil {
+		return Account{}, err
+	}
+	if reason == DisabledAdmin {
 		if acc.memberErased {
 			// The member is gone: the lock is final and the purge deletes
 			// the account, so there is nothing to remember.
@@ -208,6 +217,9 @@ func (s *Service) lock(ctx context.Context, by audit.Actor, acc Account, reason 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM recovery_tokens WHERE account_id = ?`, acc.ID); err != nil {
 			return err
 		}
+		if err := s.guestsLockedTx(ctx, tx, by, acc.ID, reason); err != nil {
+			return err
+		}
 		_, err = s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountLock, acc.ID,
 			map[string]string{"reason": reason, "sessions_ended": strconv.FormatInt(ended, 10)}))
 		return err
@@ -220,6 +232,37 @@ func (s *Service) lock(ctx context.Context, by audit.Actor, acc Account, reason 
 	}
 	acc.DisabledAt, acc.DisabledReason, acc.memberErased = now, reason, false
 	return acc, nil
+}
+
+// Reasons of guest.link_revoke when a host's account is locked
+// (docs/konzept-gastkonten.md, section 9).
+const (
+	revokeHostLocked  = "host_locked"
+	revokeHostLeaving = "host_leaving"
+)
+
+// revokeHostLinks revokes the open guest links of the member of acc before
+// a lock with reason (Guests.RevokeHostLinks).
+func (s *Service) revokeHostLinks(ctx context.Context, by audit.Actor, acc Account, reason string) error {
+	if s.guests == nil || acc.MemberID == "" {
+		return nil
+	}
+	why := revokeHostLocked
+	if reason == DisabledMemberLeft {
+		why = revokeHostLeaving
+	}
+	if err := s.guests.RevokeHostLinks(ctx, by, acc.ID, why); err != nil {
+		return fmt.Errorf("auth: lock account: guest links: %w", err)
+	}
+	return nil
+}
+
+// guestsLockedTx runs Guests.AccountLockedTx in the transaction of a lock.
+func (s *Service) guestsLockedTx(ctx context.Context, tx *sql.Tx, by audit.Actor, accountID, reason string) error {
+	if s.guests == nil {
+		return nil
+	}
+	return s.guests.AccountLockedTx(ctx, tx, by, accountID, reason)
 }
 
 // removeErr maps the last-admin error of RoleManager to ErrLastAdmin.
@@ -288,6 +331,9 @@ func (s *Service) forgetRoles(ctx context.Context, accountID string, roles []str
 // left: the account can no longer be unlocked, and the remembered roles
 // are dropped, since the roles end for good with leaving.
 func (s *Service) markLeft(ctx context.Context, by audit.Actor, acc Account) (Account, error) {
+	if err := s.revokeHostLinks(ctx, by, acc, DisabledMemberLeft); err != nil {
+		return Account{}, err
+	}
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_reason = ? WHERE id = ? AND disabled_reason = ?`,
 			DisabledMemberLeft, acc.ID, DisabledAdmin)
@@ -300,6 +346,9 @@ func (s *Service) markLeft(ctx context.Context, by audit.Actor, acc Account) (Ac
 			return errUnchanged
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM account_locked_roles WHERE account_id = ?`, acc.ID); err != nil {
+			return err
+		}
+		if err := s.guestsLockedTx(ctx, tx, by, acc.ID, DisabledMemberLeft); err != nil {
 			return err
 		}
 		_, err = s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountLock, acc.ID,
@@ -372,8 +421,9 @@ func (s *Service) allLockedRoles(ctx context.Context, accountID string) (map[str
 // check, the account stays locked): its roles would end on that day
 // without a further check (migration 0026). An active account is returned unchanged, without an entry. An account
 // locked because its member left, or whose member has left, stays locked
-// (ErrMemberLeft). It fails like Lock with ErrReauthRequired, ErrNotFound
-// and ErrSelf.
+// (ErrMemberLeft); a guest without host stays locked as well
+// (ErrGuestWithoutHost). It fails like Lock with ErrReauthRequired,
+// ErrNotFound and ErrSelf.
 func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore []string) (Account, error) {
 	restore = slices.Clone(restore)
 	slices.Sort(restore)
@@ -384,6 +434,17 @@ func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore [
 	}
 	if len(restore) > maxRestoreRoles {
 		return Account{}, &ValidationError{Fields: map[string]string{"restore_roles": "too_many"}}
+	}
+	if acc.Guest() {
+		// member_left of a guest means "guest without host": it stays locked
+		// and goes 7 days after its last relation.
+		hosted, err := s.hasHost(ctx, acc.ID)
+		if err != nil {
+			return Account{}, fmt.Errorf("auth: unlock account: %w", err)
+		}
+		if !hosted {
+			return Account{}, ErrGuestWithoutHost
+		}
 	}
 	if acc.DisabledReason == DisabledMemberLeft {
 		return Account{}, ErrMemberLeft
@@ -459,6 +520,14 @@ func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore [
 	}
 	acc.DisabledAt, acc.DisabledReason, acc.LockedRoles = time.Time{}, "", []string{}
 	return acc, nil
+}
+
+// hasHost reports whether the guest accountID has a relation to a member
+// (helper_relations, package guests).
+func (s *Service) hasHost(ctx context.Context, accountID string) (bool, error) {
+	var ok bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM helper_relations WHERE helper_account_id = ?)`, accountID).Scan(&ok)
+	return ok, err
 }
 
 // memberLeftOn returns the leaving date of the member, invalid without one
@@ -668,7 +737,9 @@ func (s *Service) deleteAccountTx(ctx context.Context, tx *sql.Tx, by audit.Acto
 // was erased (see MemberErasedTx) are locked the same way; the lock clears
 // member_erased_at, and the next PurgeExpired deletes them. An account the
 // administration had locked already is marked as locked because the member
-// left. The last account holding admin stays active: account.lock_skipped with
+// left. A guest never belongs to a member and is left out; it is locked
+// with member_left when its last relation ends (package guests). The last
+// account holding admin stays active: account.lock_skipped with
 // reason last_admin is recorded and the next run tries again. It reads only
 // id and left_on of members. An error with one account does not stop the
 // others; all errors are joined.
@@ -678,7 +749,7 @@ func (s *Service) LockLeftMembers(ctx context.Context) (int, error) {
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT a.id FROM accounts a LEFT JOIN members m ON m.id = a.member_id
-		 WHERE (a.disabled_reason IS NULL OR a.disabled_reason = ?)
+		 WHERE a.kind = 'regular' AND (a.disabled_reason IS NULL OR a.disabled_reason = ?)
 		   AND ((m.left_on IS NOT NULL AND m.left_on <= ?) OR (a.disabled_at IS NULL AND a.member_erased_at IS NOT NULL))
 		 ORDER BY a.created_at, a.id`,
 		DisabledAdmin, s.now().Format(time.DateOnly))
@@ -757,18 +828,19 @@ func (s *Service) MemberErasedTx(ctx context.Context, tx *sql.Tx, memberID strin
 }
 
 // ErrMemberLinked means LinkMemberTx found no account to bind: it belongs
-// to a member already, is locked, lost its member or is gone.
+// to a member already, is locked, lost its member, is a guest or is gone.
 var ErrMemberLinked = errors.New("auth: the account has a member already")
 
 // LinkMemberTx binds the active account accountID without a member to
 // the member memberID in tx and records account.member_link with the
 // member's ID (no names). It returns ErrMemberLinked if the account has a
-// member, is locked or its member was erased. vos-core runs it from
+// member, is locked, its member was erased or it is a guest (which never
+// belongs to a member, migration 0042). vos-core runs it from
 // members.Service.CreateSelf (SetLinkAccount), in the transaction that
 // creates the member.
 func (s *Service) LinkMemberTx(ctx context.Context, tx *sql.Tx, by audit.Actor, accountID, memberID string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE accounts SET member_id = ?
-		WHERE id = ? AND member_id IS NULL AND disabled_at IS NULL AND member_erased_at IS NULL`,
+		WHERE id = ? AND member_id IS NULL AND disabled_at IS NULL AND member_erased_at IS NULL AND kind = 'regular'`,
 		memberID, accountID)
 	if err != nil {
 		return fmt.Errorf("auth: link member: %w", err)

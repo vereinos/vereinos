@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // AccountsPrefix is where the account administration API is mounted.
@@ -17,7 +18,7 @@ const AccountsPrefix = "/api/v1/accounts"
 type accountsHandler struct {
 	s     *Service
 	authz access.Authorizer
-	mux   *http.ServeMux
+	mux   *routes.Mux
 }
 
 type principalKey struct{}
@@ -34,7 +35,7 @@ func NewAccountsHandler(s *Service, authz access.Authorizer) (http.Handler, erro
 	if authz == nil {
 		return nil, errors.New("auth: accounts handler needs an authorizer")
 	}
-	h := &accountsHandler{s: s, authz: authz, mux: http.NewServeMux()}
+	h := &accountsHandler{s: s, authz: authz, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+AccountsPrefix, h.list)
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/notices", h.notices)
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/invites", h.invites)
@@ -97,10 +98,19 @@ type adminAccountJSON struct {
 	// MemberLeftOn is personal data of the member; it is only shown here
 	// (no-store) and never stored with the account or logged.
 	MemberLeftOn *string `json:"member_left_on"`
+	// Kind is "regular" or "guest". DisabledReason member_left of a guest
+	// means "guest without host", not "member left".
+	Kind string `json:"kind"`
+	// HostCount is the number of hosts of a guest, null for other accounts.
+	HostCount *int `json:"host_count"`
 }
 
 func toAdminAccountJSON(a Account) adminAccountJSON {
-	j := adminAccountJSON{ID: a.ID, DisplayName: a.DisplayName, CreatedAt: formatTime(a.CreatedAt), Status: statusActive, LockedRoles: []string{}}
+	j := adminAccountJSON{ID: a.ID, DisplayName: a.DisplayName, CreatedAt: formatTime(a.CreatedAt), Status: statusActive, LockedRoles: []string{}, Kind: a.Kind}
+	if a.Guest() {
+		n := a.HostCount
+		j.HostCount = &n
+	}
 	if a.Disabled() && a.LockedRoles != nil {
 		j.LockedRoles = a.LockedRoles
 	}
@@ -233,6 +243,8 @@ func (h *accountsHandler) failAccount(w http.ResponseWriter, r *http.Request, er
 		access.WriteForbidden(w, err)
 	case errors.Is(err, ErrLastAdmin):
 		writeError(w, http.StatusConflict, "last_admin", nil)
+	case errors.Is(err, ErrGuestWithoutHost):
+		writeError(w, http.StatusConflict, "guest_without_host", nil)
 	case errors.Is(err, ErrMemberLeft):
 		writeError(w, http.StatusConflict, "member_left", nil)
 	default:
