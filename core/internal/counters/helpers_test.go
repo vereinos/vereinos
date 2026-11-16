@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -37,6 +38,11 @@ func (r *rightsMap) HasRight(_ context.Context, id string, right access.Right) (
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Contains(r.m[id], right), nil
+}
+
+// Guest: an account whose ID starts with "guest" is a guest.
+func (r *rightsMap) Guest(_ context.Context, id string) (bool, error) {
+	return strings.HasPrefix(id, "guest"), nil
 }
 
 func (r *rightsMap) set(id string, rights ...access.Right) {

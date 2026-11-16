@@ -114,6 +114,8 @@ type noRights struct{}
 
 func (noRights) HasRight(context.Context, string, access.Right) (bool, error) { return false, nil }
 
+func (noRights) Guest(context.Context, string) (bool, error) { return false, nil }
+
 func (e *env) exec(q string, args ...any) {
 	e.t.Helper()
 	if _, err := e.st.DB().Exec(q, args...); err != nil {

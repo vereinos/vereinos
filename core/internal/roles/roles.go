@@ -70,6 +70,8 @@ const (
 	// the account gets no new role: on that day its roles end without a
 	// further check (auth.LockLeftMembers).
 	CodeMemberLeaving = "member_leaving"
+	// CodeGuest means the account is a guest, which never gets a role.
+	CodeGuest = "guest"
 )
 
 // Audit actions.
@@ -261,6 +263,23 @@ func (s *Service) HasRight(ctx context.Context, principalID string, right access
 	}
 	return ok, nil
 }
+
+// Guest reports whether accountID is a guest account
+// (access.ModuleViewer); false for an unknown account. It reads only id
+// and kind of accounts.
+func (s *Service) Guest(ctx context.Context, accountID string) (bool, error) {
+	var guest bool
+	err := s.st.DB().QueryRowContext(ctx, `SELECT kind = 'guest' FROM accounts WHERE id = ?`, accountID).Scan(&guest)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("roles: guest: %w", err)
+	}
+	return guest, nil
+}
+
+var _ access.ModuleViewer = (*Service)(nil)
 
 // CreateRole stores a new role. Every right must be in the catalog and,
 // unless by is admin, held by by. The rights check comes before the check
@@ -620,6 +639,8 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 		switch {
 		case !st.exists:
 			return &ValidationError{Fields: map[string]string{"principal": CodeUnknownAccount}}
+		case st.guest:
+			return &ValidationError{Fields: map[string]string{"principal": CodeGuest}}
 		case st.disabled:
 			return &ValidationError{Fields: map[string]string{"principal": CodeAccountDisabled}}
 		case st.leaving:
@@ -976,20 +997,23 @@ type accountInfo struct {
 	exists   bool
 	disabled bool // locked
 	leaving  bool // the member has a leaving date, past, today or future
+	guest    bool // a guest account, which never gets a role (migration 0042)
 }
 
 // accountState reads the account principalID. Only the columns id,
-// disabled_at and member_id of accounts (package auth) and id and left_on
+// disabled_at, member_id and kind of accounts (package auth) and id and left_on
 // of members (package members) are used; the id never changes (see
 // store/doc.go and the trigger accounts_id_fixed). A locked account gets
 // no role (trigger role_assignments_no_disabled_account, 0009), nor does
-// one whose member is leaving (role_assignments_no_leaving_member, 0026).
+// one whose member is leaving (role_assignments_no_leaving_member, 0026)
+// or a guest (role_assignments_no_guest, 0042).
 func accountState(ctx context.Context, q querier, principalID string) (accountInfo, error) {
 	a := accountInfo{exists: true}
 	err := q.QueryRowContext(ctx,
 		`SELECT a.disabled_at IS NOT NULL,
-			EXISTS (SELECT 1 FROM members m WHERE m.id = a.member_id AND m.left_on IS NOT NULL)
-		 FROM accounts a WHERE a.id = ?`, principalID).Scan(&a.disabled, &a.leaving)
+			EXISTS (SELECT 1 FROM members m WHERE m.id = a.member_id AND m.left_on IS NOT NULL),
+			a.kind = 'guest'
+		 FROM accounts a WHERE a.id = ?`, principalID).Scan(&a.disabled, &a.leaving, &a.guest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return accountInfo{}, nil
 	}

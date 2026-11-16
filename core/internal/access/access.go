@@ -6,6 +6,7 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -76,12 +77,23 @@ const (
 	// or MembersRead; the memberships of a member go with MembersRead and
 	// MembersWrite.
 	DepartmentsWrite Right = "core.departments.write"
+	// GuestsInvite lets a member invite helpers who need not be members
+	// (guests) and send a guest a new sign-in link (docs/rollen.md,
+	// docs/datenschutz/gaeste.md). The account must also belong to an
+	// active member, and creating a link needs a freshly confirmed
+	// session. It acts club-wide only (see Scopable).
+	GuestsInvite Right = "core.guests.invite"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite}
 }
+
+// Scopable reports whether right may later be given for a part of the
+// club only (docs/konzept-vereinsstruktur.md, T4 c). Inviting guests acts
+// club-wide only.
+func Scopable(right Right) bool { return right != GuestsInvite }
 
 // Explicit reports whether right is held only through a role that lists
 // it: the role admin, which holds every other right of the catalog, does
@@ -107,6 +119,9 @@ type Principal struct {
 	// SignedInAt is when the session began, zero if unknown. The OIDC
 	// provider reports it to modules as auth_time.
 	SignedInAt time.Time
+	// Guest marks a guest account (docs/konzept-gastkonten.md). Only the
+	// identifiers of the guest allowlist ever return one.
+	Guest bool
 }
 
 var (
@@ -127,6 +142,42 @@ type Identifier interface {
 // WriteForbidden) or another error when the check itself failed.
 type Authorizer interface {
 	Authorize(r *http.Request, right Right) (Principal, error)
+}
+
+// RightChecker tells whether an account holds a right (roles.Service).
+type RightChecker interface {
+	HasRight(ctx context.Context, principalID string, right Right) (bool, error)
+}
+
+// ModuleViewer is what ModuleVisible asks (roles.Service).
+type ModuleViewer interface {
+	RightChecker
+	// Guest reports whether the account is a guest; false for an unknown
+	// account.
+	Guest(ctx context.Context, accountID string) (bool, error)
+}
+
+// ModuleVisible reports whether the account may see a module that
+// provides moduleRights (manifest provides.rights): in the top bar, the
+// desk, the calendar, its notifications and counters and at its sign-in. A
+// guest sees no module (guest rights come later); every other account
+// sees a module without rights, else needs one of them. It is the one
+// place of this rule.
+func ModuleVisible(ctx context.Context, v ModuleViewer, accountID string, moduleRights []string) (bool, error) {
+	guest, err := v.Guest(ctx, accountID)
+	if err != nil || guest {
+		return false, err
+	}
+	if len(moduleRights) == 0 {
+		return true, nil
+	}
+	for _, r := range moduleRights {
+		ok, err := v.HasRight(ctx, accountID, Right(r))
+		if err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
 }
 
 // DenyAll is a safe placeholder Authorizer that fails closed: it refuses

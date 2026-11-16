@@ -1115,3 +1115,33 @@ func TestMayRemove(t *testing.T) {
 		t.Errorf("imker = %v", ps)
 	}
 }
+
+// A guest gets no role, not even admin through the system, and counts as
+// a guest for ModuleVisible; an unknown account is none.
+func TestGuestGetsNoRole(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	guest := acct("guest")
+	if _, err := f.st.DB().ExecContext(f.ctx,
+		`INSERT INTO accounts (id, display_name, created_at, kind) VALUES (?, 'Tom', '2026-10-22T09:00:00Z', 'guest')`, guest); err != nil {
+		t.Fatal(err)
+	}
+	for name, err := range map[string]error{
+		"Assign admin":   f.svc.Assign(f.ctx, guest, AdminRole),
+		"AssignAs":       f.svc.AssignAs(f.ctx, root, guest, "lesen"),
+		"AssignAs admin": f.svc.AssignAs(f.ctx, root, guest, AdminRole),
+	} {
+		var verr *ValidationError
+		if !errors.As(err, &verr) || verr.Fields["principal"] != CodeGuest {
+			t.Errorf("%s: err = %v, want principal=%s", name, err, CodeGuest)
+		}
+	}
+	if rs, err := f.svc.RolesOf(f.ctx, guest); err != nil || len(rs) != 0 {
+		t.Fatalf("roles of the guest = %v, %v", rs, err)
+	}
+	for id, want := range map[string]bool{guest: true, acct("root"): false, acct("nobody"): false} {
+		if got, err := f.svc.Guest(f.ctx, id); err != nil || got != want {
+			t.Errorf("Guest(%s) = %v, %v; want %v", id, got, err, want)
+		}
+	}
+}

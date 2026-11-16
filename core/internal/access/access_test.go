@@ -1,6 +1,7 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"net/http/httptest"
 	"os"
@@ -63,10 +64,13 @@ func TestRightNames(t *testing.T) {
 	if DepartmentsWrite != "core.departments.write" {
 		t.Fatalf("right name changed: %q", DepartmentsWrite)
 	}
+	if GuestsInvite != "core.guests.invite" {
+		t.Fatalf("right name changed: %q", GuestsInvite)
+	}
 }
 
 func TestCoreRights(t *testing.T) {
-	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite}
+	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite}
 	got := CoreRights()
 	if !slices.Equal(got, want) {
 		t.Fatalf("CoreRights() = %v, want %v", got, want)
@@ -134,5 +138,51 @@ func TestExplicit(t *testing.T) {
 	}
 	if Explicit("imkerei.staende.lesen") {
 		t.Error("a module right is explicit")
+	}
+}
+
+// Inviting guests is a member's right, not administration, and acts
+// club-wide only.
+func TestGuestsInvite(t *testing.T) {
+	if slices.Contains(AdminRights(), GuestsInvite) || Explicit(GuestsInvite) || Scopable(GuestsInvite) {
+		t.Fatal("core.guests.invite must be no admin right, not explicit and not scopable")
+	}
+	if !Scopable(MembersRead) {
+		t.Fatal("core.members.read is scopable")
+	}
+}
+
+type viewer struct {
+	guest  bool
+	rights []Right
+	err    error
+}
+
+func (v viewer) HasRight(_ context.Context, _ string, r Right) (bool, error) {
+	return slices.Contains(v.rights, r), v.err
+}
+
+func (v viewer) Guest(context.Context, string) (bool, error) { return v.guest, v.err }
+
+func TestModuleVisible(t *testing.T) {
+	boom := errors.New("boom")
+	for _, tc := range []struct {
+		name   string
+		v      viewer
+		rights []string
+		want   bool
+		err    bool
+	}{
+		{"no rights, member", viewer{}, nil, true, false},
+		{"no rights, guest", viewer{guest: true}, nil, false, false},
+		{"right held", viewer{rights: []Right{"imkerei.lesen"}}, []string{"imkerei.schreiben", "imkerei.lesen"}, true, false},
+		{"right missing", viewer{rights: []Right{"x.y"}}, []string{"imkerei.lesen"}, false, false},
+		{"guest with the right", viewer{guest: true, rights: []Right{"imkerei.lesen"}}, []string{"imkerei.lesen"}, false, false},
+		{"error", viewer{err: boom}, nil, false, true},
+	} {
+		got, err := ModuleVisible(context.Background(), tc.v, "acc", tc.rights)
+		if got != tc.want || (err != nil) != tc.err {
+			t.Errorf("%s: ModuleVisible = %v, %v; want %v, error %v", tc.name, got, err, tc.want, tc.err)
+		}
 	}
 }

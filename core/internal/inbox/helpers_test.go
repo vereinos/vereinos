@@ -41,6 +41,8 @@ type noRights struct{}
 
 func (noRights) HasRight(context.Context, string, access.Right) (bool, error) { return false, nil }
 
+func (noRights) Guest(context.Context, string) (bool, error) { return false, nil }
+
 // sender records the hints and can fail on demand.
 type sender struct {
 	n    *notify.Service
