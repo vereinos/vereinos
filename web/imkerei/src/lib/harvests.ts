@@ -80,9 +80,11 @@ export function waterOf(text: string): number | null | undefined {
   return n >= MIN_WATER_CONTENT && n <= MAX_WATER_CONTENT ? n : undefined;
 }
 
-/** An amount in kg; g counts a thousandth, any other unit as kg (the server knows only kg and g). */
-export function toKg(amount: number, unit: string | undefined): number {
-  return unit === 'g' ? amount / 1000 : amount;
+/** An amount in kg from kg or g; null for any other unit, which then counts nothing instead of a wrong number. */
+export function toKg(amount: number, unit: string | undefined): number | null {
+  if (unit === 'kg') return amount;
+  if (unit === 'g') return amount / 1000;
+  return null;
 }
 
 /** Start and end of a local calendar year as ISO 8601, both inclusive, for startDate and endDate. */
@@ -112,7 +114,7 @@ export function totalsByApiary(list: HarvestListItem[], year: number): ApiaryTot
   for (const h of list) {
     if (h.status !== 'COMPLETED' || !inYear(h.date, year)) continue;
     const t = out.get(h.apiaryId) ?? { apiaryId: h.apiaryId, kg: 0, count: 0 };
-    t.kg += toKg(h.totalWeight ?? 0, h.totalWeightUnit);
+    t.kg += toKg(h.totalWeight ?? 0, h.totalWeightUnit) ?? 0;
     t.count += 1;
     out.set(h.apiaryId, t);
   }
@@ -131,7 +133,7 @@ export function hiveYearKg(actions: Pick<Action, 'type' | 'details' | 'date'>[],
   let kg = 0;
   for (const a of actions) {
     const h = harvestAmountOf(a);
-    if (h && inYear(a.date, year)) kg += toKg(h.amount, h.unit);
+    if (h && inYear(a.date, year)) kg += toKg(h.amount, h.unit) ?? 0;
   }
   return kg;
 }

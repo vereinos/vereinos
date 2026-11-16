@@ -23,8 +23,11 @@ export function ApiaryHarvests({ apiary, canEdit }: { apiary: Apiary; canEdit: b
   const harvests = useHarvests({ apiaryId: apiary.id });
   const dismissed = useHarvestReminderDismissed();
   const list = harvests.data ?? [];
-  // The list is newest first: the reminder names the newest begun harvest.
-  const begun = canEdit ? list.find((h) => h.status !== 'COMPLETED' && !dismissed(h.id)) : undefined;
+  // The list is newest first: the reminder names the newest begun harvest
+  // and counts the others, so "Jetzt nicht" showing the next is no surprise.
+  const open = canEdit ? list.filter((h) => h.status !== 'COMPLETED' && !dismissed(h.id)) : [];
+  const begun = open[0];
+  const allLink = `/harvests?apiaryId=${encodeURIComponent(apiary.id)}`;
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="apiary-harvests-title">
@@ -50,10 +53,16 @@ export function ApiaryHarvests({ apiary, canEdit }: { apiary: Apiary; canEdit: b
         <Alert role="status" className="flex-col">
           <AlertTitle>{t('harvest.reminder.title', { date: formatDate(begun.date, i18n.language) })}</AlertTitle>
           <AlertDescription>{t('harvest.reminder.text')}</AlertDescription>
+          {open.length > 1 && <AlertDescription>{t('harvest.reminder.more', { count: open.length - 1 })}</AlertDescription>}
           <div className="flex flex-wrap gap-2">
             <Button asChild>
               <Link to={`/harvests/${begun.id}`}>{t('harvest.reminder.resume')}</Link>
             </Button>
+            {open.length > 1 && (
+              <Button asChild variant="outline">
+                <Link to={allLink}>{t('harvest.reminder.all')}</Link>
+              </Button>
+            )}
             <Button type="button" variant="ghost" onClick={() => dismissHarvestReminder(begun.id)}>
               {t('harvest.reminder.drop')}
             </Button>
@@ -82,7 +91,7 @@ export function ApiaryHarvests({ apiary, canEdit }: { apiary: Apiary; canEdit: b
           </ul>
           <div>
             <Button asChild variant="ghost">
-              <Link to={`/harvests?apiaryId=${encodeURIComponent(apiary.id)}`}>{t('harvest.apiary.all')}</Link>
+              <Link to={allLink}>{t('harvest.apiary.all')}</Link>
             </Button>
           </div>
         </>

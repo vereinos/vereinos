@@ -1339,7 +1339,7 @@
   "harvest": {
     "offline": "Harvests need a network connection.",
     "toApiary": "To the apiary",
-    "deleted": "(deleted)",
+    "deletedHive": "{{name}} (deleted)",
     "status": {
       "DRAFT": "Draft",
       "IN_PROGRESS": "In progress",
@@ -1490,7 +1490,10 @@
       "title": "Harvest begun on {{date}}",
       "text": "The weight or the finish is still missing.",
       "resume": "Continue",
-      "drop": "Not now"
+      "drop": "Not now",
+      "more_one": "{{count}} more begun harvest at this apiary; it shows here after “Not now”.",
+      "more_other": "{{count}} more begun harvests at this apiary; the next shows here after “Not now”.",
+      "all": "See all begun ones"
     },
     "hive": {
       "title": "Harvests",

@@ -1339,7 +1339,7 @@
   "harvest": {
     "offline": "Ernten gehen nur mit Netz.",
     "toApiary": "Zum Stand",
-    "deleted": "(gelöscht)",
+    "deletedHive": "{{name}} (gelöscht)",
     "status": {
       "DRAFT": "Entwurf",
       "IN_PROGRESS": "In Arbeit",
@@ -1490,7 +1490,10 @@
       "title": "Angefangene Ernte vom {{date}}",
       "text": "Gewicht oder Abschluss fehlen noch.",
       "resume": "Fortsetzen",
-      "drop": "Jetzt nicht"
+      "drop": "Jetzt nicht",
+      "more_one": "Dazu {{count}} weitere angefangene Ernte an diesem Stand; sie erscheint nach „Jetzt nicht“ hier.",
+      "more_other": "Dazu {{count}} weitere angefangene Ernten an diesem Stand; die nächste erscheint nach „Jetzt nicht“ hier.",
+      "all": "Alle angefangenen ansehen"
     },
     "hive": {
       "title": "Ernten",

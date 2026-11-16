@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { localDay, toInstant } from './lib/format';
+import { saveApiaries } from './lib/offline';
 import { listCommands, snapshotKeys } from './lib/queue';
 import { action, apiary, box, FakeServer, harvest, hive } from './test/fake-server';
-import { button, click, controls, field, queryButton, renderApp, type Rendered, submit, type, until } from './test/helpers';
+import { bindTab, button, click, controls, field, queryButton, renderApp, type Rendered, submit, type, until } from './test/helpers';
 import { setOnline } from './test/setup';
 import { type ApiaryRole, type Harvest, RIGHT_READ, RIGHT_WRITE } from './types';
 
@@ -78,6 +79,13 @@ const CONFLICT = {
   // 13 August 00:00 in Berlin: the first free day.
   until: '2026-08-12T22:00:00.000Z',
 };
+
+/** The apiary only as the stored snapshot: its request fails as without network. */
+async function snapshotOnly(server: FakeServer) {
+  await bindTab(server.me);
+  await saveApiaries({ apiaries: server.apiaries, pendingMemberships: 0 });
+  server.fail['GET /api/apiaries/a1'] = 0;
+}
 
 const writes = (server: FakeServer) => server.sent.map((s) => `${s.method} ${s.path}`);
 
@@ -162,6 +170,25 @@ describe('harvest wizard', () => {
     const app = await renderApp({ path: '/apiaries/a1/harvests/new' });
     expect(app.text()).toContain('Keine Berechtigung');
     expect(queryButton(app.container, 'Weiter')).toBeUndefined();
+  });
+
+  it('says it needs network, not a missing right, when the apiary is only the stored snapshot', async () => {
+    const server = seed();
+    await snapshotOnly(server);
+    const app = await renderApp({ path: '/apiaries/a1/harvests/new' });
+    await until(() => app.text().includes('Ernten gehen nur mit Netz.'));
+    expect(app.text()).not.toContain('Keine Berechtigung');
+    expect(queryButton(app.container, 'Weiter')).toBeUndefined();
+    expect(button(app.container, 'Zum Stand').getAttribute('href')).toBe('/apiaries/a1');
+    expect(writes(server)).toEqual([]);
+  });
+
+  it('is still not for helpers who may only read when the apiary is only the stored snapshot', async () => {
+    const server = seed('VIEWER');
+    await snapshotOnly(server);
+    const app = await renderApp({ path: '/apiaries/a1/harvests/new' });
+    await until(() => app.text().includes('Keine Berechtigung'));
+    expect(app.text()).not.toContain('Ernten gehen nur mit Netz.');
   });
 
   it('cannot create without network and says why', async () => {
@@ -427,6 +454,16 @@ describe('harvest page', () => {
     expect((await snapshotKeys()).filter((k) => k.startsWith('harvest'))).toEqual([]);
   });
 
+  it('says it needs network when the apiary is only the stored snapshot, without any write', async () => {
+    const server = seed();
+    server.harvests = [weighed()];
+    await snapshotOnly(server);
+    const app = await renderApp({ path: '/harvests/hv1' });
+    await until(() => app.text().includes('Ernten gehen nur mit Netz.'));
+    expect(controls(app.container)).not.toContain('Abschließen');
+    expect(controls(app.container)).not.toContain('Gewicht speichern');
+  });
+
   it('without network "Wiedereröffnen" is off too', async () => {
     seed().harvests = [weighed({ status: 'COMPLETED' })];
     const app = await renderApp({ path: '/harvests/hv1' });
@@ -469,6 +506,26 @@ describe('harvests at the apiary', () => {
     expect(app.text()).not.toContain('Angefangene Ernte vom');
     expect(writes(server)).toEqual([]);
     expect(server.harvests).toHaveLength(1);
+  });
+
+  it('with more begun harvests the reminder counts the others and links them; "Jetzt nicht" shows the next', async () => {
+    const server = seed();
+    server.harvests = [
+      twoHives({ id: 'hv1', date: inYear(YEAR, 8) }),
+      twoHives({ id: 'hv2', date: inYear(YEAR, 7) }),
+      twoHives({ id: 'hv3', date: inYear(YEAR, 6) }),
+    ];
+    const app = await renderApp({ path: '/apiaries/a1' });
+    await until(() => app.text().includes('Angefangene Ernte vom'));
+    expect(app.text()).toContain('Dazu 2 weitere angefangene Ernten an diesem Stand');
+    expect(button(app.container, 'Alle angefangenen ansehen').getAttribute('href')).toBe('/harvests?apiaryId=a1');
+    await click(button(app.container, 'Jetzt nicht'));
+    expect(button(app.container, 'Fortsetzen').getAttribute('href')).toBe('/harvests/hv2');
+    expect(app.text()).toContain('Dazu 1 weitere angefangene Ernte an diesem Stand');
+    await click(button(app.container, 'Jetzt nicht'));
+    expect(button(app.container, 'Fortsetzen').getAttribute('href')).toBe('/harvests/hv3');
+    expect(app.text()).not.toContain('weitere angefangene');
+    expect(queryButton(app.container, 'Alle angefangenen ansehen')).toBeUndefined();
   });
 
   it('has no "Ernte starten" for helpers who may only read', async () => {

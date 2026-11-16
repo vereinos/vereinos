@@ -93,12 +93,10 @@ function Conflicts({ harvest }: { harvest: Harvest }) {
   );
 }
 
-const nameOf = (hh: Pick<HarvestHive, 'hiveId' | 'hiveName'>, deleted: string) => (hh.hiveId ? hh.hiveName : `${hh.hiveName} ${deleted}`);
-
 /** A hive of the harvest: its name, linked while it exists. */
 function HiveName({ hh }: { hh: Pick<HarvestHive, 'hiveId' | 'hiveName'> }) {
   const { t } = useTranslation();
-  if (!hh.hiveId) return <span className="break-words">{nameOf(hh, t('harvest.deleted'))}</span>;
+  if (!hh.hiveId) return <span className="break-words">{t('harvest.deletedHive', { name: hh.hiveName })}</span>;
   return (
     <Link to={`/hives/${hh.hiveId}`} className="text-primary inline-flex min-h-12 items-center break-words underline-offset-4 hover:underline">
       {hh.hiveName}
@@ -186,7 +184,7 @@ function HivesSection({ harvest, editable, offline }: { harvest: Harvest; editab
               </Field>
             ) : (
               <p className="text-body-large min-h-12 grow py-3">
-                {nameOf({ hiveId: null, hiveName: r.name }, t('harvest.deleted'))} · {t('harvest.hives.frames', { count: Number(r.frames) })}
+                {t('harvest.deletedHive', { name: r.name })} · {t('harvest.hives.frames', { count: Number(r.frames) })}
               </p>
             )}
             <Button
@@ -561,7 +559,8 @@ export function HarvestDetailPage() {
   if (harvest.isError) return <ErrorView error={harvest.error} retry={() => void harvest.refetch()} />;
   const h = harvest.data;
   const a = apiary.data;
-  const canEdit = !!a && !a.offline && editHives(a.role);
+  const may = !!a && editHives(a.role);
+  const canEdit = may && !a.offline;
   const editable = canEdit && h.status !== 'COMPLETED';
   const title = t('harvest.detail.title', { date: formatDate(h.date, i18n.language) });
   // A new form when what it shows changed on the server (after a save, finish or reopen).
@@ -591,6 +590,7 @@ export function HarvestDetailPage() {
       />
       <Conflicts harvest={h} />
       {canEdit && offline.reason}
+      {may && a.offline && <p className="text-body-medium text-on-surface-variant">{t('harvest.offline')}</p>}
       <HivesSection key={hivesKey} harvest={h} editable={editable} offline={offline} />
       <WeightSection key={weightKey} harvest={h} editable={editable} offline={offline} />
       <DetailsSection key={detailsKey} harvest={h} editable={editable} offline={offline} />

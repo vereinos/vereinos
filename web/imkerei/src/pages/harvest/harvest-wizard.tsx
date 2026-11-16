@@ -245,15 +245,21 @@ export function HarvestWizardPage() {
   const apiary = useApiary(id);
   const { editHives } = usePermissions();
   const a = apiary.data;
-  const canEdit = !!a && !a.offline && editHives(a.role);
+  const may = !!a && editHives(a.role);
+  const canEdit = may && !a.offline;
   const hives = useHivesWithBoxes(id, canEdit);
 
   if (apiary.isPending) return <Loading />;
   if (apiary.isError) return <ErrorView error={apiary.error} retry={() => void apiary.refetch()} />;
-  if (!canEdit) return <ForbiddenPage />;
-  if (hives.isPending) return <Loading />;
-  if (hives.isError) return <ErrorView error={hives.error} retry={() => void hives.refetch()} />;
-  const picks = prefillHives(hives.data);
+  if (!may) return <ForbiddenPage />;
+  if (canEdit && hives.isPending) return <Loading />;
+  if (canEdit && hives.isError) return <ErrorView error={hives.error} retry={() => void hives.refetch()} />;
+  const picks = canEdit && hives.data ? prefillHives(hives.data) : [];
+  const back = (
+    <Button asChild variant="outline">
+      <Link to={`/apiaries/${a.id}`}>{t('harvest.toApiary')}</Link>
+    </Button>
+  );
 
   return (
     <>
@@ -266,12 +272,16 @@ export function HarvestWizardPage() {
         ]}
         subtitle={t('harvest.wizard.subtitle', { name: a.name })}
       />
-      {picks.length === 0 ? (
+      {a.offline ? (
+        // Only the stored snapshot of the apiary: no right is missing, the network is.
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-body-large text-on-surface-variant">{t('harvest.offline')}</p>
+          {back}
+        </div>
+      ) : picks.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-body-large text-on-surface-variant">{t('harvest.wizard.noHives')}</p>
-          <Button asChild variant="outline">
-            <Link to={`/apiaries/${a.id}`}>{t('harvest.toApiary')}</Link>
-          </Button>
+          {back}
         </div>
       ) : (
         <WizardForm apiaryId={a.id} picks={picks} />

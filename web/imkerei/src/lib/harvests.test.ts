@@ -100,9 +100,11 @@ describe('numbers of the forms', () => {
 });
 
 describe('sums', () => {
-  it('toKg counts g as a thousandth', () => {
+  it('toKg counts g as a thousandth and nothing for an unknown unit', () => {
     expect(toKg(500, 'g')).toBe(0.5);
     expect(toKg(2, 'kg')).toBe(2);
+    expect(toKg(3, 'lb')).toBeNull();
+    expect(toKg(3, undefined)).toBeNull();
   });
 
   it('yearRange has the local bounds of the year, both inclusive', () => {
