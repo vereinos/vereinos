@@ -74,6 +74,8 @@ Eine OpenDocument-Tabelle (ODF 1.2/1.3, wie sie LibreOffice und OpenOffice speic
 | `joined_on` | ja | Eintrittsdatum, `JJJJ-MM-TT` oder `TT.MM.JJJJ` (Tag und Monat auch einstellig) |
 | `left_on` | nein | Austrittsdatum, Formate wie oben, leer ohne Austritt |
 | `status` | nein | `active`/`aktiv` oder `left`/`ausgetreten`; wird nur geprüft |
+| `department` | nein | Abteilung: ihr Name, wenn er eindeutig ist, oder ihr Pfad wie `Fußball / Jugend` (Groß- und Kleinschreibung und Leerzeichen um `/` zählen nicht); siehe [Abteilungen](#abteilungen) |
+| `fee_type` | nein | Beitragsart der Abteilung der Zeile, Name oder Kurzschlüssel; nur mit `department` |
 | `id` | nein | ID des Mitglieds aus einem Export von VereinOS; erkennt vorhandene Mitglieder ([Aktualisieren](#vorhandene-mitglieder-aktualisieren)) |
 
 Eine ID der Datei wird nie als ID übernommen; jedes neue Mitglied bekommt eine neue. Der Status ergibt sich wie im Register aus `left_on` ([Mitglieder](mitglieder.md)); steht er in der Datei, muss er dazu passen: `left` ohne Austrittsdatum oder mit einem Austritt in der Zukunft und `active` mit einem Austritt bis heute sind Fehler (`status_conflict`). Bei einem erkannten Mitglied gilt das Austrittsdatum, das sich nach dem Import ergibt; ohne Spalte `left_on` also das im Register. Ein Wert vor einer Formel-Zelle, den der Export mit `'` schützt (`'=…`, `'-…`, `'+…`, `'@…`), wird ohne den Apostroph gelesen.
@@ -87,6 +89,8 @@ Eine ID der Datei wird nie als ID übernommen; jedes neue Mitglied bekommt eine 
 | `joined_on` | joinedon, eintritt, eintrittsdatum, eintrittam, beitritt, beitrittsdatum, mitgliedseit, joined, joindate, membersince |
 | `left_on` | lefton, austritt, austrittsdatum, austrittam, ausgetretenam, left, leavedate |
 | `status` | status, mitgliedsstatus |
+| `department` | department, abteilung, sparte, section |
+| `fee_type` | feetype, beitragsart, beitragsgruppe, tarif |
 | `id` | id, mitgliedsid, memberid |
 
 **Je Zeile** gelten die Regeln des [Mitgliederverzeichnisses](mitglieder.md) (Namen, Datum, Austritt nicht vor dem Eintritt) mit deren Codes (`required`, `too_long`, `invalid_chars`, `invalid_date`, `before_joined`). Dazu kommt `retention_expired`: Liegt der Austritt so weit zurück, dass die Löschfrist schon abgelaufen ist (Jahr des Austritts + `member_retention_years` < laufendes Jahr), würde die nächste Bereinigung das Mitglied sofort wieder löschen; solche Daten legt der Kern gar nicht erst an.
@@ -121,6 +125,17 @@ Passen die Überschriften nicht zu den Synonymen, kann der Assistent im Schritt 
 - **Fehler** lassen die Zuordnung unverändert und zeigen einen Text: nicht verfügbar (`409 ai_unavailable`), ausgelastet (`503 ai_busy`), keine Antwort in 60 Sekunden (`504 ai_timeout`), Fehler des Anbieters oder unbrauchbare oder zu große Antwort (`502 ai_failed`).
 
 Der Kern sendet höchstens 5 Zeilen, und von ihnen nur die Form der Werte. Jeder Aufruf schreibt `ai.call` mit dem Benutzer als Auslöser ins Prüfprotokoll; Logs nennen bei Fehlern nur den Code. Eine frische Bestätigung braucht der Vorschlag nicht, weil er nichts speichert und die Pseudonymisierung Pflicht ist; der Import verlangt sie weiter.
+
+## Abteilungen
+
+Mit den Feldern `department` und `fee_type` trägt der Import Zugehörigkeiten zu [Abteilungen](abteilungen.md) ein, eine je Zeile:
+- **Neues Mitglied** → Zugehörigkeit ab seinem Eintrittsdatum, mit der Beitragsart der Zeile (leer: ohne).
+- **Vorhandenes Mitglied** (an seiner ID erkannt oder als „bereits vorhanden“) **ohne jede Zugehörigkeit zu dieser Abteilung**, auch keine beendete → ab seinem Eintrittsdatum nach dem Import. Sonst bleibt es unverändert; eine andere Beitragsart ändert der Import nicht.
+- Die Vorschau zählt die Zeilen, die eine Zugehörigkeit anlegen („3 neue Abteilungszugehörigkeiten“); **Importieren** gibt es auch, wenn nur solche Zeilen etwas ändern.
+
+Abteilungen und Beitragsarten legt der Import **nie** an. Fehler der Zeile: keine Abteilung mit diesem Namen oder Pfad (`unknown_department`), mehrere Abteilungen mit diesem Namen (`ambiguous_department`, dann hilft der Pfad), keine solche Beitragsart in der Abteilung oder eine Beitragsart ohne Abteilung (`unknown_fee_type`), Austritt am Eintrittstag, sodass die Zugehörigkeit nicht beginnen kann (`department_after_left`). Unabhängig von den Abteilungsspalten ist ein geänderter Eintritt nach dem Beginn einer Zugehörigkeit ein Fehler (`after_department_start`, Feld `joined_on`); die Transaktion fängt dasselbe über den Trigger aus Migration 0040 ab, falls sich zwischen Vorschau und Import etwas ändert.
+
+Die Zugehörigkeiten schreibt der Import über dieselbe Dienstfunktion wie die API (`departments.Service.AddTx` über `changeMemberships`) in der Transaktion des Imports: Membership-Guard, Grenze von 50 Zugehörigkeiten je Mitglied und `member.department_add` im Prüfprotokoll gelten genauso; lehnt einer davon ab, wird der ganze Import zurückgerollt (`422 invalid_rows` bei einer Regel, die sich seit der Vorschau geändert hat). Der `digest` enthält die Kennungen der aufgelösten Abteilung und Beitragsart, nicht ihre Namen. Ohne den Dienst der Abteilungen (etwa in Tests) ist eine Zuordnung von `department` oder `fee_type` `400 invalid` mit `unknown`.
 
 ## Ganz oder gar nicht
 
@@ -165,7 +180,7 @@ vos import members --file mitglieder.csv --sep ';' --map family_name=Zuname --ma
 
 ## Prüfprotokoll und Logs
 
-Ein Import schreibt in derselben Transaktion je neuem Mitglied `member.create`, je geändertem `member.update` (Detail `fields` = die geänderten Felder mit Komma), je eingetragenem oder ersetztem Austritt `member.leave` (beim Ersetzen `replaced=true`), alle mit dem Detail `source=import`, und einmal `import.members` (Auslöser `user/<konto-id>`, kein Ziel, Details `count_created`, `count_updated`, `count_skipped` = vorhandene und unveränderte Zeilen, `columns` = die zugeordneten Zielfelder mit Komma, `rows` = Zahl der Datenzeilen, `format` = `csv`, `xlsx` oder `ods`, `sheet` = Index des gelesenen Blatts ab 0). Nie Namen, Daten, alte oder neue Werte, Dateinamen oder Blattnamen. Vorschau und Assistenten-Stand schreiben nichts; der KI-Vorschlag schreibt nur `ai.call` des [KI-Gateways](datenschutz/ki.md). Siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md).
+Ein Import schreibt in derselben Transaktion je neuem Mitglied `member.create`, je geändertem `member.update` (Detail `fields` = die geänderten Felder mit Komma), je eingetragenem oder ersetztem Austritt `member.leave` (beim Ersetzen `replaced=true`), alle mit dem Detail `source=import`, und einmal `import.members` (Auslöser `user/<konto-id>`, kein Ziel, Details `count_created`, `count_updated`, `count_skipped` = vorhandene und unveränderte Zeilen, `columns` = die zugeordneten Zielfelder mit Komma, `rows` = Zahl der Datenzeilen, `format` = `csv`, `xlsx` oder `ods`, `sheet` = Index des gelesenen Blatts ab 0, mit zugeordneter Abteilung `count_departments` = angelegte Zugehörigkeiten; diese stehen zusätzlich je als `member.department_add`). Nie Namen, Daten, alte oder neue Werte, Dateinamen oder Blattnamen. Vorschau und Assistenten-Stand schreiben nichts; der KI-Vorschlag schreibt nur `ai.call` des [KI-Gateways](datenschutz/ki.md). Siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md).
 
 Logs nennen nach einem Import nur die Zahlen, Format und Blattindex, bei Fehlern Methode, Pfad und einen Fehler ohne Werte und ohne IDs.
 

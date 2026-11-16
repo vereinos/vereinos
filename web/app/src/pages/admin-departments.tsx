@@ -7,6 +7,7 @@ import { ActionMenu, type MenuAction } from '@/components/action-menu';
 import { ChoiceList, ConfirmDialog, DialogButtons, DialogError, NameDialog, useDepartmentError } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
 import { Forbidden } from '@/components/forbidden';
+import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
@@ -32,6 +33,7 @@ import {
   type TreeNode,
 } from '@/lib/departments';
 import { grantsHave, useGrants } from '@/lib/grants-context';
+import { helpHref } from '@/lib/help';
 import { MEMBERS_PATH } from '@/lib/members';
 import { RIGHT_MEMBERS_READ } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
@@ -134,6 +136,7 @@ export function AdminDepartmentsPage() {
         <div className="flex min-w-0 flex-col gap-2">
           <PageHeading>{t('departments.title')}</PageHeading>
           <p className="text-body-large text-on-surface-variant">{t('departments.intro')}</p>
+          <HelpLink href={helpHref('abteilungen')}>{t('departments.help')}</HelpLink>
         </div>
         {write && <ActionMenu label={t('departments.pageMenu')} actions={pageMenu} />}
       </header>

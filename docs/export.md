@@ -13,6 +13,8 @@ Jede Datenart braucht das Recht, mit dem man dieselben Daten schon in der Oberfl
 | Mitgliederliste (`members`) | `core.members.read` | ein Mitglied je Zeile, nach Nachname, Vorname, ID; Filter `status` | XLSX, CSV, JSON, vCard | `export.members` |
 | Rollen (`roles`) | `core.roles.read` | eine Rolle je Zeile, nach ID | XLSX, CSV, JSON | `export.roles` |
 | Rollenzuordnungen (`role_assignments`) | `core.roles.read` **und** `core.members.read` | eine Zuordnung je Zeile, nach Rollen-ID, Nachname, Vorname, Konto-ID | XLSX, CSV, JSON | `export.role_assignments` |
+| Abteilungen (`departments`) | `core.members.read` | eine Abteilung je Zeile, nach Pfad | XLSX, CSV, JSON | `export.departments` |
+| Abteilungszugehörigkeiten (`department_memberships`, Pfad `department-memberships`) | `core.members.read` | eine Zugehörigkeit je Zeile, nach Nachname, Vorname, Mitglieds-ID, Beginn; Filter `status` | XLSX, CSV, JSON | `export.department_memberships` |
 | Vereinstermine (`calendar`) | keines (aktives Konto) | ein Termin für alle je Zeile, nach Beginn, dann ID | XLSX, CSV, JSON, iCalendar | `export.calendar` |
 
 **Vereinstermine** sind nur Termine mit Zielgruppe „alle“ (`audience = 'all'`) aus den Modulen, die das Konto sehen darf (wie die Seite `/kalender`: ein Modul mit `provides.rights` nur mit einem dieser Rechte). Termine für eine Rolle oder ein Konto kommen **nie** in den Export, auch nicht die eigenen: Ein Jahresplan soll keine internen Vorstandstermine mitnehmen. Exportiert wird alles Gespeicherte; die Aufbewahrung des Kalenders begrenzt es schon (90 Tage zurück, höchstens 2 Jahre voraus). Ganztägige Termine stehen vor zeitgebundenen, die zur selben Zeit beginnen (Mitternacht in `Europe/Berlin`). Ein deaktiviertes Konto bekommt keine Termine.
@@ -102,7 +104,31 @@ Vorausgewählte Spalten sind **fett**.
 | `joined_on` | Eintrittsdatum (`YYYY-MM-DD`) |
 | `left_on` | Austrittsdatum, leer (JSON: `null`) ohne Austritt |
 | **`status`** | `active` oder `left` am Tag des Exports (ein Austritt in der Zukunft zählt noch als aktiv) |
+| `departments` | Pfade der Abteilungen, in denen das Mitglied heute ist (`Fußball / Jugend`); in XLSX und CSV mit `; ` getrennt, in JSON als Array |
 | `id` | Mitglieds-ID (UUID) |
+
+**Abteilungen** – der Baum aus [Abteilungen](abteilungen.md), ohne Personen. Manche Namen lassen dennoch Schlüsse zu (etwa „Rehasport“); der Hinweis im Assistenten sagt das.
+
+| Spalte | Inhalt |
+| --- | --- |
+| `id` | Abteilungs-ID |
+| `key` | Kurzschlüssel |
+| `name` | Name |
+| `parent_id` | ID der übergeordneten Abteilung, leer (JSON: `null`) oben |
+| **`path`** | Pfad von oben, mit ` / ` getrennt |
+| **`fee_types`** | Namen der Beitragsarten; in XLSX und CSV mit `; ` getrennt, in JSON als Array |
+
+**Abteilungszugehörigkeiten** – personenbezogen und unter Umständen eine besondere Kategorie (Art. 9 DSGVO). Der Filter `status` wählt nach dem Status der Zugehörigkeit: `active` (Standard) nur heute wirksame, `left` nur beendete (Ende vorbei oder Mitglied ausgetreten), `all` alle, auch künftige.
+
+| Spalte | Inhalt |
+| --- | --- |
+| `member_id` | Mitglieds-ID |
+| **`given_name`**, **`family_name`** | Name des Mitglieds |
+| `department` | Name der Abteilung |
+| **`path`** | Pfad der Abteilung |
+| **`fee_type`** | Name der Beitragsart, leer (JSON: `null`) ohne |
+| **`started_on`**, **`ended_on`** | Beginn, Ende (leer bzw. `null` ohne Ende) |
+| `status` | `current`, `future` oder `past` am Tag des Exports |
 
 **Rollen** – wie die Rollen-API: nur die gespeicherten Rechte. Die eingebaute Rolle `admin` hat alle Rechte, ohne sie zu speichern; sie steht mit `builtin` = `true` und leeren `rights` in der Liste.
 

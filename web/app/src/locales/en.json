@@ -3035,7 +3035,8 @@
         "removed": "The membership has been deleted.",
         "newFailed": "The member has been added, but not to the department. Add it below under “Departments”."
       }
-    }
+    },
+    "help": "Help on departments"
   },
   "departmentsWizard": {
     "progress": "Step {{step}} of {{total}}",

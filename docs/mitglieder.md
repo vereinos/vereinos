@@ -1,6 +1,6 @@
 # Mitglieder
 
-Der Kern führt das Mitgliederverzeichnis des Vereins. Er speichert nur, was jeder Verein braucht. Rollen, Anmeldung, CLI und Oberfläche bauen später darauf auf.
+Der Kern führt das Mitgliederverzeichnis des Vereins. Er speichert nur, was jeder Verein braucht. Rollen, Anmeldung, CLI und Oberfläche bauen später darauf auf. Zu welchen [Abteilungen](abteilungen.md) ein Mitglied gehört, steht auf seiner Seite im Abschnitt „Abteilungen“; die Mitgliederliste filtert nach Abteilung (`?abteilung=<id>`, `&unter=0` ohne Unterabteilungen), und „Neues Mitglied“ trägt auf Wunsch gleich eine Abteilung ab dem Eintrittsdatum ein (ein zweiter Aufruf `POST /api/v1/members/{id}/departments` nach dem Anlegen; scheitert nur er, öffnet sich die Seite des neuen Mitglieds mit einem Hinweis).
 
 > **Nur mit Anmeldung:** Die Mitglieder-API beantwortet jede Anfrage ohne gültige Sitzung mit `401 Unauthorized` und ohne das nötige Recht mit `403 Forbidden`, auch wenn der Kern im Netz erreichbar ist (Security by Default). Wie das erste Konto entsteht, steht unter [Konfiguration – Erste Einrichtung](konfiguration.md#erste-einrichtung); es erhält dabei die Rolle `admin`. Welche Rolle welche Rechte hat, steht unter [Rollen und Rechte](rollen.md).
 

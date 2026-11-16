@@ -3035,7 +3035,8 @@
         "removed": "Die Zugehörigkeit ist gelöscht.",
         "newFailed": "Das Mitglied ist angelegt, die Abteilung aber nicht eingetragen. Trag sie unten unter „Abteilungen“ ein."
       }
-    }
+    },
+    "help": "Hilfe zu Abteilungen"
   },
   "departmentsWizard": {
     "progress": "Schritt {{step}} von {{total}}",
