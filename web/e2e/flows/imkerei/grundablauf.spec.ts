@@ -7,10 +7,10 @@ import { bar as topbarText, createApiary, createHive, menu, menuEntry, moreButto
 // Escape). Then the module menu (imkerei-navigation): Völker, Lager,
 // Futtersorten and back to Stände, without loading the page again; the
 // head of Stände has no link to Futtersorten, the menu is the only way.
-// The test person may print: six entries, so the first four and "Mehr"
-// with Futtersorten and Bestandsbuch (sdk/nav.md; flow bestandsbuch).
+// The test person may print: seven entries, so the first four and "Mehr"
+// with Ernten, Futtersorten and Bestandsbuch (sdk/nav.md; flow bestandsbuch).
 const ENTRIES = ['nav.overview', 'nav.apiaries', 'nav.hives', 'nav.inventory'];
-const UNDER_MORE = ['nav.feedTypes', 'nav.medicineRecords'];
+const UNDER_MORE = ['nav.harvests', 'nav.feedTypes', 'nav.medicineRecords'];
 
 async function expectActive(page: Page, key: string) {
   for (const k of ENTRIES) {

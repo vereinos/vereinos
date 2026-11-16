@@ -141,6 +141,8 @@ export function actionSummary(a: Pick<Action, 'type' | 'details'>, t: T, lang: s
       return typeof d.totalBoxes === 'number'
         ? t('actionSummary.boxes', { count: d.totalBoxes, frames: typeof d.totalFrames === 'number' ? d.totalFrames : 0 })
         : '';
+    case 'HARVEST':
+      return typeof d.amount === 'number' ? t('actionSummary.harvest', { amount: num(d.amount), unit: str(d.unit) }) : '';
     case 'SPLIT':
       return typeof d.framesMoved === 'number' ? t('actionSummary.split', { count: d.framesMoved }) : '';
     default:

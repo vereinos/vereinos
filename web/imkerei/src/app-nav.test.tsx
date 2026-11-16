@@ -47,7 +47,7 @@ function seeded(): FakeServer {
 }
 
 describe('module menu', () => {
-  it('names the app and has the five entries in their order', async () => {
+  it('names the app and has the six entries in their order', async () => {
     seeded();
     const app = await renderApp({ path: '/apiaries' });
     expect(nav(app)?.getAttribute('label')).toBe('Imkerei');
@@ -57,6 +57,7 @@ describe('module menu', () => {
       { label: 'Stände', href: '/apiaries', icon: 'map', current: 'page' },
       { label: 'Völker', href: '/hives', icon: 'list', current: null },
       { label: 'Lager', href: '/inventory', icon: 'inventory', current: null },
+      { label: 'Ernten', href: '/harvests', icon: 'chart', current: null },
       { label: 'Futtersorten', href: '/feed-types', icon: 'drop', current: null },
     ]);
   });
@@ -65,13 +66,13 @@ describe('module menu', () => {
     seeded();
     const app = await renderApp({ path: '/apiaries', language: 'en' });
     expect(nav(app)?.getAttribute('lang')).toBe('en');
-    expect(entries(app).map((e) => e.label)).toEqual(['Overview', 'Apiaries', 'Hives', 'Stock', 'Feed types']);
+    expect(entries(app).map((e) => e.label)).toEqual(['Overview', 'Apiaries', 'Hives', 'Stock', 'Harvests', 'Feed types']);
   });
 
   it.each([
-    ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Futtersorten']],
-    ['read only', [RIGHT_READ], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Futtersorten']],
-    ['read and print', [RIGHT_READ, PRINT], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Futtersorten', 'Bestandsbuch']],
+    ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Futtersorten']],
+    ['read only', [RIGHT_READ], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Futtersorten']],
+    ['read and print', [RIGHT_READ, PRINT], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Futtersorten', 'Bestandsbuch']],
     ['print without the right to read', [RIGHT_WRITE, PRINT], ['Bestandsbuch']],
     ['no rights', [], []],
   ])('entries follow the rights: %s', async (_, rights, want) => {
@@ -93,6 +94,9 @@ describe('module menu', () => {
     ['/feed-types', ['Futtersorten']],
     ['/inventory', ['Lager']],
     ['/treatment-products', ['Lager']],
+    ['/harvests', ['Ernten']],
+    ['/harvests/x', ['Ernten']],
+    ['/apiaries/a1/harvests/new', ['Ernten']],
     ['/somewhere', []],
   ])('on %s the active entry is %j', async (path, want) => {
     seeded();
@@ -166,7 +170,7 @@ describe('module menu', () => {
     server.me = { ...server.me, coreUrl: 'javascript:alert(1)' };
     const app = await renderApp({ path: '/apiaries' });
     expect(document.head.querySelector('script[data-vos-nav]')).toBeNull();
-    expect(entries(app)).toHaveLength(5);
+    expect(entries(app)).toHaveLength(6);
   });
 
   it('is not there while /api/me loads', async () => {

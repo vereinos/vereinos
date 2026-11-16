@@ -16,6 +16,7 @@
     "toApiaries": "Zu den Ständen",
     "feedTypes": "Futtersorten",
     "inventory": "Lager",
+    "harvests": "Ernten",
     "medicineRecords": "Bestandsbuch"
   },
   "notFound": {
@@ -478,7 +479,8 @@
     "boxes_one": "Jetzt {{count}} Zarge, {{frames}} Rähmchen",
     "boxes_other": "Jetzt {{count}} Zargen, {{frames}} Rähmchen",
     "split_one": "{{count}} Rähmchen umgesetzt",
-    "split_other": "{{count}} Rähmchen umgesetzt"
+    "split_other": "{{count}} Rähmchen umgesetzt",
+    "harvest": "{{amount}} {{unit}} Honig"
   },
   "actionType": {
     "FEEDING": "Fütterung",
@@ -1333,5 +1335,169 @@
     "plan": "Planen",
     "notNow": "Jetzt nicht",
     "planned": "Nächste Durchsicht für den {{date}} geplant."
+  },
+  "harvest": {
+    "offline": "Ernten gehen nur mit Netz.",
+    "toApiary": "Zum Stand",
+    "deleted": "(gelöscht)",
+    "status": {
+      "DRAFT": "Entwurf",
+      "IN_PROGRESS": "In Arbeit",
+      "COMPLETED": "Abgeschlossen"
+    },
+    "conflicts": {
+      "mark_one": "Wartezeit läuft",
+      "mark_other": "Wartezeit läuft ({{count}})",
+      "title": "Wartezeit läuft noch",
+      "text": "Am Erntetag läuft bei diesen Völkern noch die Wartezeit einer Behandlung. Prüfe, ob der Honig in den Verkehr gebracht werden darf.",
+      "product": "Mittel: {{product}}",
+      "treated": "Behandelt am {{date}}",
+      "until": "Wartezeit bis {{date}}"
+    },
+    "water": {
+      "rating": "Einstufung des Wassergehalts",
+      "ok": "In Ordnung",
+      "aboveQualityMark": "Über der Qualitätsgrenze (DIB)",
+      "aboveLimit": "Über dem Grenzwert der Honigverordnung",
+      "none": "Kein Wassergehalt eingetragen"
+    },
+    "validation": {
+      "frames": "Waben: ganze Zahl von 1 bis 100",
+      "weight": "Gesamtgewicht: mehr als 0 bis 100 000",
+      "water": "Wassergehalt: 10 bis 30 mit höchstens einer Nachkommastelle"
+    },
+    "field": {
+      "date": "Datum",
+      "honeyType": "Sorte oder Tracht (optional)",
+      "honeyTypeHint": "Zum Beispiel Raps, Linde oder Heide. Für Heidehonig gelten höhere Grenzen beim Wassergehalt.",
+      "notes": "Notiz (optional)",
+      "notesHint": "Bitte keine Personen nennen.",
+      "water": "Wassergehalt in % (optional)",
+      "waterHint": "{{min}} bis {{max}}, zum Beispiel 17,8. Leer lassen, wenn nicht gemessen."
+    },
+    "wizard": {
+      "title": "Ernte starten",
+      "subtitle": "Stand: {{name}}",
+      "steps": "Schritte",
+      "stepOf": "Schritt {{n}} von {{total}}",
+      "step1": {
+        "title": "Völker",
+        "hint": "Von welchen Völkern erntest du? Völker mit Honigraum sind vorgewählt.",
+        "none": "Wähle mindestens ein Volk, um weiterzugehen."
+      },
+      "step2": {
+        "title": "Waben je Volk",
+        "hint": "Wie viele Honigwaben nimmst du je Volk? Das Gewicht wird später nach Waben auf die Völker verteilt.",
+        "frames": "Waben von {{name}}",
+        "range": "1 bis {{max}}"
+      },
+      "step3": {
+        "title": "Datum und Sorte"
+      },
+      "back": "Zurück",
+      "next": "Weiter",
+      "submit": "Ernte anlegen",
+      "later": "Später",
+      "laterHint": "Später legt nichts an und merkt nichts; du kommst zurück zum Stand.",
+      "noHives": "An diesem Stand gibt es keine aktiven Völker."
+    },
+    "detail": {
+      "title": "Ernte vom {{date}}",
+      "apiary": "Stand: {{name}}"
+    },
+    "hives": {
+      "title": "Völker und Waben",
+      "frames_one": "{{count}} Wabe",
+      "frames_other": "{{count}} Waben",
+      "hint": "Waben je Volk 1 bis {{max}}. Ein eingetragenes Gewicht wird beim Speichern neu verteilt.",
+      "remove": "{{name}} aus der Ernte nehmen",
+      "deletedHint": "Gelöschte Völker fallen beim Speichern weg.",
+      "none": "Die Ernte braucht mindestens ein Volk.",
+      "add": "Volk hinzufügen",
+      "choose": "Volk wählen",
+      "addButton": "Hinzufügen",
+      "save": "Völker speichern"
+    },
+    "weight": {
+      "title": "Gewicht",
+      "total": "Gesamtgewicht",
+      "hint": "Mehr als 0 bis 100 000, auf 0,1 gerundet; wird nach Waben auf die Völker verteilt.",
+      "unit": "Einheit",
+      "save": "Gewicht speichern",
+      "notSet": "Noch kein Gewicht",
+      "distribution": "Verteilung je Volk",
+      "scrollHint": "Die Tabelle lässt sich seitlich verschieben.",
+      "hive": "Volk",
+      "amount": "Menge",
+      "share": "Anteil",
+      "frames": "Waben"
+    },
+    "details": {
+      "title": "Sorte, Wassergehalt, Notiz",
+      "save": "Angaben speichern",
+      "none": "Nicht angegeben"
+    },
+    "actions": {
+      "title": "Abschluss",
+      "noWeight": "Abschließen geht erst, wenn das Gesamtgewicht gespeichert ist.",
+      "inLot": "Eingelagert als Charge {{lot}}; Wiedereröffnen geht nicht mehr.",
+      "finalize": "Abschließen",
+      "reopen": "Wiedereröffnen",
+      "delete": "Entwurf löschen",
+      "confirmTitle": "Trotzdem abschließen?",
+      "confirmText_one": "Am Erntetag läuft noch 1 Wartezeit (siehe oben). Die Ernte wird trotzdem an den Völkern eingetragen.",
+      "confirmText_other": "Am Erntetag laufen noch {{count}} Wartezeiten (siehe oben). Die Ernte wird trotzdem an den Völkern eingetragen.",
+      "confirm": "Trotzdem abschließen",
+      "deleteTitle": "Entwurf löschen?",
+      "deleteText": "Die Ernte mit Völkern, Waben und Gewicht wird gelöscht."
+    },
+    "error": {
+      "unknownHive": "Ein Volk steht nicht mehr an diesem Stand. Nimm es aus der Ernte oder lade die Seite neu.",
+      "completed": "Abgeschlossene Ernte zuerst wiedereröffnen.",
+      "noWeight": "Abschließen geht erst, wenn das Gesamtgewicht gespeichert ist.",
+      "invalid": "Die Eingaben passen nicht. Bitte prüfen.",
+      "offline": "Keine Verbindung – erneut versuchen.",
+      "forbidden": "Keine Berechtigung.",
+      "notFound": "Nicht gefunden.",
+      "conflict": "Abgeschlossene Ernten lassen sich nicht löschen.",
+      "save": "Speichern ging nicht. Bitte später erneut versuchen."
+    },
+    "list": {
+      "title": "Ernten",
+      "subtitle": "Abgeschlossene Ernten je Stand und Jahr",
+      "filtered": "Stand: {{name}}",
+      "year": "Jahr",
+      "open": "Angefangen",
+      "resume": "Fortsetzen",
+      "resumeNamed": "Fortsetzen: Ernte vom {{date}}",
+      "empty": "Keine abgeschlossenen Ernten in {{year}}.",
+      "total_one": "{{kg}} kg aus {{count}} Ernte",
+      "total_other": "{{kg}} kg aus {{count}} Ernten",
+      "hivesFrames_one": "{{count}} Volk, {{frames}} Waben",
+      "hivesFrames_other": "{{count}} Völker, {{frames}} Waben",
+      "unknownApiary": "Anderer Stand",
+      "allApiaries": "Alle Stände"
+    },
+    "apiary": {
+      "title": "Ernten",
+      "start": "Ernte starten",
+      "loading": "Ernten werden geladen …",
+      "loadError": "Die Ernten ließen sich nicht laden.",
+      "empty": "Noch keine Ernten an diesem Stand.",
+      "all": "Alle Ernten"
+    },
+    "reminder": {
+      "title": "Angefangene Ernte vom {{date}}",
+      "text": "Gewicht oder Abschluss fehlen noch.",
+      "resume": "Fortsetzen",
+      "drop": "Jetzt nicht"
+    },
+    "hive": {
+      "title": "Ernten",
+      "yearTotal": "{{year}}: {{kg}} kg Honig",
+      "toHarvest": "Zur Ernte",
+      "toHarvestNamed": "Zur Ernte vom {{date}}",
+      "changeAtHarvest": "Ändern über die Ernte"
+    }
   }
 }

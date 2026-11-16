@@ -83,6 +83,11 @@ import type {
   Batch,
   BatchCurrent,
   BoxInput,
+  Harvest,
+  HarvestCreate,
+  HarvestFilter,
+  HarvestUpdate,
+  HarvestWeight,
   Hive,
   HiveInput,
   HiveSettings,
@@ -174,6 +179,12 @@ export const keys = {
   /** The shares of an apiary and the member directory: only in memory, never on the device. */
   members: (apiaryId: string) => ['apiary-members', apiaryId] as const,
   directory: ['directory'] as const,
+  /** Harvests: only in the query cache, never on the device (only with network). */
+  harvests: ['harvests'] as const,
+  harvestList: (f: HarvestFilter) => ['harvests', 'list', f.apiaryId ?? 'all', f.startDate ?? '', f.endDate ?? ''] as const,
+  harvest: (id: string) => ['harvests', id] as const,
+  /** The active hives of an apiary with their boxes, for the harvest; below keys.hives. */
+  hivesWithBoxes: (apiaryId: string) => ['hives', 'boxes', apiaryId] as const,
 };
 
 /**
@@ -1573,4 +1584,73 @@ export function useDeviceDue(apiaryIds: readonly string[], enabled: boolean) {
   });
   if (plans.some((q) => q.data === undefined) || hives.some((q) => q.data === undefined)) return undefined;
   return apiaryIds.map((id, i) => ({ apiaryId: id, plans: plans[i]!.data ?? null, hives: hives[i]!.data!.hives }));
+}
+
+export function useHarvests(filter: HarvestFilter, enabled = true) {
+  return useQuery({ queryKey: keys.harvestList(filter), queryFn: () => api.harvests(filter), enabled });
+}
+
+export function useHarvest(id: string | undefined) {
+  return useQuery({ queryKey: keys.harvest(id ?? ''), queryFn: () => api.harvest(id!), enabled: !!id });
+}
+
+export function useHivesWithBoxes(apiaryId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: keys.hivesWithBoxes(apiaryId ?? ''),
+    queryFn: () => api.hivesWithBoxes(apiaryId!),
+    enabled: enabled && !!apiaryId,
+  });
+}
+
+/** A harvest changes its list, and finish or reopen the HARVEST actions of its hives. */
+function invalidateHarvests(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.harvests }),
+    qc.invalidateQueries({ queryKey: keys.actions }),
+    qc.invalidateQueries({ queryKey: keys.hives }),
+  ]);
+}
+
+/** A write whose answer is the harvest: the page shows it at once, the rest loads anew. */
+function useHarvestWrite<V>(fn: (v: V) => Promise<Harvest>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (h) => {
+      qc.setQueryData(keys.harvest(h.id), h);
+      return invalidateHarvests(qc);
+    },
+  });
+}
+
+export function useCreateHarvest() {
+  return useHarvestWrite((input: HarvestCreate) => api.createHarvest(input));
+}
+
+export function useUpdateHarvest(id: string) {
+  return useHarvestWrite((input: HarvestUpdate) => api.updateHarvest(id, input));
+}
+
+export function useSetHarvestWeight(id: string) {
+  return useHarvestWrite((input: HarvestWeight) => api.setHarvestWeight(id, input));
+}
+
+export function useFinalizeHarvest(id: string) {
+  return useHarvestWrite(() => api.finalizeHarvest(id));
+}
+
+export function useReopenHarvest(id: string) {
+  return useHarvestWrite(() => api.reopenHarvest(id));
+}
+
+/** The harvest's own query goes first, so its page does not load it again into a 404. */
+export function useDeleteHarvest(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.deleteHarvest(id),
+    onSuccess: () => {
+      qc.removeQueries({ queryKey: keys.harvest(id), exact: true });
+      return invalidateHarvests(qc);
+    },
+  });
 }
