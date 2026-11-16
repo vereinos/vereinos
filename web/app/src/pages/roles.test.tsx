@@ -45,8 +45,10 @@ describe('roles page', () => {
     const module = card(app.container, 'Imker');
     const rights = [...module.querySelectorAll('li')];
     expect(rights[0]?.textContent).toBe('Mitglieder lesen');
-    // A module right with its name from the manifest; without one, and for a removed module, the id.
-    expect(rights[1]?.textContent).toBe('Stände und Völker ansehen');
+    // A module right with its name from the manifest and its id below; without one, and for a removed module, the id.
+    expect(rights[0]?.querySelector('code')).toBeNull();
+    expect(rights[1]?.textContent).toBe('Stände und Völker ansehenimkerei.staende.lesen');
+    expect(rights[1]?.querySelector('code')?.textContent).toBe('imkerei.staende.lesen');
     expect(rights[2]?.querySelector('code')?.textContent).toBe('imkerei.nachweise.drucken');
     expect(rights[3]?.querySelector('code')?.textContent).toBe('kasse.buchen');
 

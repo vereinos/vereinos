@@ -163,8 +163,9 @@ type groupRightJSON struct {
 // groups with the names from the manifests for the role editor.
 func (h *handler) rights(w http.ResponseWriter, _ *http.Request) {
 	cat := h.svc.Catalog()
-	groups := make([]groupJSON, 0, len(cat.groups))
-	for _, g := range cat.Groups() {
+	catGroups := cat.Groups()
+	groups := make([]groupJSON, 0, len(catGroups))
+	for _, g := range catGroups {
 		out := groupJSON{Module: g.Module, Name: g.Name, Rights: make([]groupRightJSON, 0, len(g.Rights))}
 		for _, r := range g.Rights {
 			out.Rights = append(out.Rights, groupRightJSON{ID: string(r.ID), Name: r.Name})

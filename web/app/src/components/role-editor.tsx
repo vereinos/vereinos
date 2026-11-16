@@ -119,20 +119,38 @@ export function rightName(right: string, groups: readonly RightGroup[], t: TFunc
   return null;
 }
 
-/** A right as text, or as its id where it has no name. */
-export function RightLabel({ right, groups }: { right: string; groups: readonly RightGroup[] }) {
-  const { t, i18n } = useTranslation();
-  const name = rightName(right, groups, t, i18n.language);
-  return name ?? (
-    <code translate="no" className="font-mono wrap-anywhere">
+/** The id of a right in small monospace, under its name or in its place. */
+function RightId({ right, small }: { right: string; small?: boolean }) {
+  return (
+    <code translate="no" className={cn('font-mono wrap-anywhere', small && 'text-body-small text-on-surface-variant')}>
       {right}
     </code>
   );
 }
 
-/** The heading of a group: the core, or the module name in the current language. */
+/**
+ * A right as text, or as its id where it has no name. A module right with
+ * a name shows its id below it, so a module cannot pass its right off as
+ * one of the core.
+ */
+export function RightLabel({ right, groups }: { right: string; groups: readonly RightGroup[] }) {
+  const { t, i18n } = useTranslation();
+  const name = rightName(right, groups, t, i18n.language);
+  if (name === null) return <RightId right={right} />;
+  if (rightLabelKey(right)) return name;
+  return (
+    <span className="inline-flex min-w-0 flex-col">
+      <span className="wrap-anywhere">{name}</span>
+      <RightId right={right} small />
+    </span>
+  );
+}
+
+/** The heading of a group: the core, or the module name in the current language with the module id. */
 export function groupTitle(group: RightGroup, t: TFunction, lang: string): string {
-  return group.module === CORE_GROUP ? t('roles.editor.coreGroup') : (localText(group.name, lang) ?? group.module);
+  if (group.module === CORE_GROUP) return t('roles.editor.coreGroup');
+  const name = localText(group.name, lang);
+  return name ? t('roles.editor.moduleGroup', { name, id: group.module }) : group.module;
 }
 
 export type EditorTarget = { kind: 'create' } | { kind: 'edit'; role: Role };
@@ -359,7 +377,7 @@ function RightGroupBox({
         {group.rights.map((r, i) => {
           const allowed = grantable(r.id);
           const reasonId = `${baseId}-${i}`;
-          const label = group.module === CORE_GROUP ? rightName(r.id, [], t, i18n.language) : localText(r.name, i18n.language);
+          const label = (group.module === CORE_GROUP ? rightName(r.id, [], t, i18n.language) : localText(r.name, i18n.language)) ?? null;
           return (
             <label
               key={r.id}
@@ -379,11 +397,14 @@ function RightGroupBox({
                 className="size-5 shrink-0 accent-primary"
               />
               <span className="flex min-w-0 flex-col">
-                <span className={cn('wrap-anywhere', !allowed && 'opacity-38')}>
-                  {label ?? (
-                    <code translate="no" className="font-mono">
-                      {r.id}
-                    </code>
+                <span className={cn('flex min-w-0 flex-col', !allowed && 'opacity-38')}>
+                  {label === null ? (
+                    <RightId right={r.id} />
+                  ) : (
+                    <>
+                      <span className="wrap-anywhere">{label}</span>
+                      {group.module !== CORE_GROUP && <RightId right={r.id} small />}
+                    </>
                   )}
                 </span>
                 {!allowed && (

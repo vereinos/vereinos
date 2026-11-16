@@ -713,6 +713,7 @@
       "rights": "Rights",
       "rightsIntro": "Whoever has the role may do everything the chosen rights allow. Choose only what the task needs.",
       "coreGroup": "Club (core)",
+      "moduleGroup": "{{name}} (module {{id}})",
       "chosen_one": "{{count}} chosen",
       "chosen_other": "{{count}} chosen",
       "missing": "You do not have this right yourself. Nobody grants more than they have.",

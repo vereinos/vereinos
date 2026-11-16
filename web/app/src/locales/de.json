@@ -713,6 +713,7 @@
       "rights": "Rechte",
       "rightsIntro": "Wer die Rolle hat, darf alles, was die gewählten Rechte erlauben. Wähle nur, was für die Aufgabe nötig ist.",
       "coreGroup": "Verein (Kern)",
+      "moduleGroup": "{{name}} (Modul {{id}})",
       "chosen_one": "{{count}} gewählt",
       "chosen_other": "{{count}} gewählt",
       "missing": "Du hast dieses Recht selbst nicht. Niemand vergibt mehr, als er selbst hat.",

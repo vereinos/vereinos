@@ -114,7 +114,7 @@ describe('role editor', () => {
     const dialog = openDialog();
     expect(dialog.querySelector('h2')?.textContent).toBe('Rolle anlegen');
     const summaries = [...dialog.querySelectorAll('details > summary')].map((s) => s.firstElementChild?.textContent);
-    expect(summaries).toEqual(['Verein (Kern)', 'Imkerei']);
+    expect(summaries).toEqual(['Verein (Kern)', 'Imkerei (Modul imkerei)']);
     for (const right of ['core.roles.read', 'core.roles.write', 'core.members.read', 'imkerei.staende.lesen']) {
       expect(box(dialog, right).disabled, right).toBe(false);
     }
@@ -126,9 +126,12 @@ describe('role editor', () => {
       // Visible next to the right, not only for screen readers.
       expect(reason?.closest('label')).toBe(input.closest('label'));
     }
-    // Names: core texts, the module's name, else the id.
+    // Names: core texts, the module's name with its id below, else the id.
     expect(box(dialog, 'core.members.read').closest('label')?.textContent).toContain('Mitglieder lesen');
-    expect(box(dialog, 'imkerei.staende.lesen').closest('label')?.textContent).toBe('Stände und Völker ansehen');
+    expect(box(dialog, 'core.members.read').closest('label')?.querySelector('code')).toBeNull();
+    const named = box(dialog, 'imkerei.staende.lesen').closest('label')!;
+    expect(named.textContent).toBe('Stände und Völker ansehenimkerei.staende.lesen');
+    expect(named.querySelector('code')?.textContent).toBe('imkerei.staende.lesen');
     expect(box(dialog, 'imkerei.nachweise.drucken').closest('label')?.querySelector('code')?.textContent).toBe('imkerei.nachweise.drucken');
     // 48 px per row.
     expect(box(dialog, 'core.members.read').closest('label')?.className.split(' ')).toContain('min-h-12');
@@ -154,7 +157,7 @@ describe('role editor', () => {
     await click(button(document.querySelector('main')!, 'Rolle anlegen'));
     const dialog = openDialog();
     const summaries = [...dialog.querySelectorAll('details > summary')].map((s) => s.firstElementChild?.textContent);
-    expect(summaries).toEqual(['Verein (Kern)', 'Cash desk', 'brett']);
+    expect(summaries).toEqual(['Verein (Kern)', 'Cash desk (Modul kasse)', 'brett']);
     expect(box(dialog, 'kasse.buchen').closest('label')?.querySelector('code')?.textContent).toBe('kasse.buchen');
   });
 

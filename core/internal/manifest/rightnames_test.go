@@ -21,10 +21,11 @@ const withRightNames = `{
   "resources": {"memory_mb": 64, "cpu": 0.5}
 }`
 
-// rightNameCases change withRightNames; wantErr is empty for a valid
+// nameCases change the module name or the right names of withRightNames;
+// wantErr is empty for a valid
 // manifest. schema is false where the editor schema cannot see the
 // problem (the core checks it).
-var rightNameCases = []struct {
+var nameCases = []struct {
 	name, from, to, wantErr string
 	schema                  bool
 }{
@@ -41,6 +42,17 @@ var rightNameCases = []struct {
 	{"format character", `"View apiaries"`, `"View‮apiaries"`, `no control or format characters`, false},
 	{"zero width space", `"Stände ansehen"`, `"Stände​ansehen"`, `no control or format characters`, false},
 	{"other language", `"en": "View apiaries"`, `"en": "View apiaries", "fr": "Voir"`, `name in "fr": only de and en`, true},
+	{"only spaces", `"View apiaries"`, `"   "`, `the name in "en" must have 1–64 characters, not only spaces`, true},
+	{"only no-break spaces", `"View apiaries"`, `"\u00a0\u3000"`, `not only spaces`, false},
+	{"spaces around", `"View apiaries"`, `" View apiaries "`, "", true},
+	{"module name 64 characters", `"de": "Imkerei"`, `"de": "` + strings.Repeat("ä", 64) + `"`, "", true},
+	{"module name in another language", `"en": "Beekeeping"`, `"en": "Beekeeping", "fr": "Apiculture"`, "", true},
+	{"module name without en", `, "en": "Beekeeping"`, ``, `an English name ("en") is required`, true},
+	{"module name empty", `"en": "Beekeeping"`, `"en": ""`, `name: the name in "en" must have 1–64 characters`, true},
+	{"module name only spaces", `"de": "Imkerei"`, `"de": "  "`, `name: the name in "de" must have 1–64 characters`, true},
+	{"module name too long", `"en": "Beekeeping"`, `"en": "` + strings.Repeat("a", 65) + `"`, `name: the name in "en"`, true},
+	{"module name control character", `"de": "Imkerei"`, `"de": "Imk\terei"`, `name: the name in "de"`, true},
+	{"module name format character", `"de": "Imkerei"`, `"de": "Verein\u202e (Kern)"`, `name: the name in "de"`, false},
 	{"not an object", `"right_names": {"imkerei.staende.lesen": {"de": "Stände ansehen", "en": "View apiaries"}}`, `"right_names": {"imkerei.staende.lesen": "Stände"}`, "cannot unmarshal", true},
 }
 
@@ -69,7 +81,7 @@ func TestRightNames(t *testing.T) {
 		t.Fatalf("stored manifest without names: %s", data)
 	}
 
-	for _, tc := range rightNameCases {
+	for _, tc := range nameCases {
 		t.Run(tc.name, func(t *testing.T) {
 			src := strings.Replace(withRightNames, tc.from, tc.to, 1)
 			if src == withRightNames {
@@ -100,7 +112,7 @@ func TestSchemaMatchesRightNames(t *testing.T) {
 	if err := json.Unmarshal(raw, &schema); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range rightNameCases {
+	for _, tc := range nameCases {
 		if !tc.schema {
 			continue
 		}

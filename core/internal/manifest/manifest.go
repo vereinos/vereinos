@@ -296,8 +296,13 @@ func (m *Manifest) Validate() error {
 	if !versionPattern.MatchString(m.Version) {
 		fail("version %q: calendar version YYYY.M.N expected", m.Version)
 	}
-	if m.Name["en"] == "" {
+	if _, ok := m.Name["en"]; !ok {
 		fail("name: an English name (\"en\") is required")
+	}
+	for _, lang := range slices.Sorted(maps.Keys(m.Name)) {
+		if !validLabel(m.Name[lang], maxModuleNameLen) {
+			fail("name: the name in %q must have 1–%d characters, not only spaces, and no control or format characters", lang, maxModuleNameLen)
+		}
 	}
 	switch {
 	case m.Image == "":
@@ -354,13 +359,16 @@ func (m *Manifest) Validate() error {
 	return errors.Join(errs...)
 }
 
-// maxRightNameLen is the length limit of a right name per language, in
-// characters.
-const maxRightNameLen = 64
+// maxRightNameLen and maxModuleNameLen are the length limits of a right
+// name and a module name per language, in characters.
+const (
+	maxRightNameLen  = 64
+	maxModuleNameLen = 64
+)
 
 // validateRightNames checks provides.right_names: every key is in
 // provides.rights and has a name in de and en (and no other language) of
-// 1–maxRightNameLen characters without control or format characters.
+// 1–maxRightNameLen characters (see validLabel).
 func (m *Manifest) validateRightNames(fail func(format string, args ...any)) {
 	for _, r := range slices.Sorted(maps.Keys(m.Provides.RightNames)) {
 		at := fmt.Sprintf("provides.right_names: %q", r)
@@ -377,11 +385,18 @@ func (m *Manifest) validateRightNames(fail func(format string, args ...any)) {
 			switch n := names[lang]; {
 			case lang != "de" && lang != "en":
 				fail("%s: name in %q: only de and en", at, lang)
-			case n == "" || !validName(n, maxRightNameLen) || strings.ContainsFunc(n, isFormat):
-				fail("%s: the name in %q must have 1–%d characters and no control or format characters", at, lang, maxRightNameLen)
+			case !validLabel(n, maxRightNameLen):
+				fail("%s: the name in %q must have 1–%d characters, not only spaces, and no control or format characters", at, lang, maxRightNameLen)
 			}
 		}
 	}
+}
+
+// validLabel reports whether n is a name the core shows next to its own
+// texts (role editor): 1–maxLen characters, not only spaces, no control
+// or format characters.
+func validLabel(n string, maxLen int) bool {
+	return strings.TrimSpace(n) != "" && validName(n, maxLen) && !strings.ContainsFunc(n, isFormat)
 }
 
 // isFormat reports Unicode format characters (Cf) such as bidi overrides
