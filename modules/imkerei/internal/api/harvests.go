@@ -413,8 +413,12 @@ func (s *server) setHarvestWeight(w http.ResponseWriter, r *http.Request, sess *
 		s.fail(w, r, err)
 		return
 	}
+	if !in.TotalWeight.Set || in.TotalWeight.Null {
+		s.fail(w, r, badRequest("totalWeight must be more than 0 and at most "+strconv.Itoa(maxHarvestWeight)))
+		return
+	}
 	weight := math.Round(in.TotalWeight.V*10) / 10
-	if !in.TotalWeight.Set || in.TotalWeight.Null || weight <= 0 || weight > maxHarvestWeight {
+	if weight <= 0 || weight > maxHarvestWeight {
 		s.fail(w, r, badRequest("totalWeight must be more than 0 and at most "+strconv.Itoa(maxHarvestWeight)))
 		return
 	}

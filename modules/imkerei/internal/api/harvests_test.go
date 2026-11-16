@@ -345,6 +345,71 @@ func TestHarvestFlow(t *testing.T) {
 	}
 }
 
+// TestHarvestMovedHive: a hive that moves to another apiary of its owner
+// after the harvest was made is never written to by an editor of the
+// harvest's apiary only: finalize refuses it with the 400 of an unknown
+// hive and copies no new name, reopen leaves its action alone.
+func TestHarvestMovedHive(t *testing.T) {
+	s := newShared(t)
+	wiese := s.create(s.anna, "/api/apiaries", map[string]any{"name": "Wiese"})
+	h2 := s.create(s.anna, "/api/hives", map[string]any{"name": "Volk 2", "apiaryId": s.a.ID})
+	id := s.create(s.anna, "/api/harvests", harvestBody(s.a.ID, map[string]int{s.h.ID: 3, h2: 1}))
+	p := "/api/harvests/" + id
+	mustStatus(t, s.call(s.bernd, "PUT", p+"/weight", map[string]any{"totalWeight": 20}), http.StatusOK)
+	move := func(apiary, name string) {
+		t.Helper()
+		mustStatus(t, s.call(s.anna, "PATCH", "/api/hives/"+h2, map[string]any{"apiaryId": apiary, "name": name}), http.StatusOK)
+	}
+	actionsAt := func(hive string) int {
+		t.Helper()
+		return s.count("actions", "type = 'HARVEST' AND harvest_id = ? AND hive_id = ?", id, hive)
+	}
+	nameOf := func(h harvestOutJSON) string {
+		t.Helper()
+		for _, hh := range h.HarvestHives {
+			if hh.HiveID != nil && *hh.HiveID == h2 {
+				return hh.HiveName
+			}
+		}
+		t.Fatalf("hive %s not in the harvest", h2)
+		return ""
+	}
+
+	move(wiese, "Wiesenvolk")
+	w := s.call(s.bernd, "POST", p+"/finalize", nil)
+	mustStatus(t, w, http.StatusBadRequest)
+	if body := w.Body.String(); !strings.Contains(body, "harvestHives: unknown hive") || strings.Contains(body, h2) {
+		t.Fatalf("finalize with a moved hive: %s", body)
+	}
+	h := s.harvest(s.bernd, id)
+	if h.Status != store.HarvestInProgress || nameOf(h) != "Volk 2" || s.count("actions", "type = 'HARVEST'") != 0 {
+		t.Fatalf("after the refused finalize: %s, name %q, %d actions", h.Status, nameOf(h), s.count("actions", "type = 'HARVEST'"))
+	}
+
+	move(s.a.ID, "Wiesenvolk")
+	mustStatus(t, s.call(s.bernd, "POST", p+"/finalize", nil), http.StatusOK)
+	if h := s.harvest(s.bernd, id); nameOf(h) != "Wiesenvolk" || actionsAt(s.h.ID) != 1 || actionsAt(h2) != 1 {
+		t.Fatalf("finalize at home: name %q, actions %d/%d", nameOf(h), actionsAt(s.h.ID), actionsAt(h2))
+	}
+
+	move(wiese, "Wiese 2")
+	mustStatus(t, s.call(s.bernd, "POST", p+"/reopen", nil), http.StatusOK)
+	if h := s.harvest(s.bernd, id); h.Status != store.HarvestInProgress || nameOf(h) != "Wiesenvolk" || actionsAt(s.h.ID) != 0 || actionsAt(h2) != 1 {
+		t.Fatalf("reopen: %s, name %q, actions %d/%d", h.Status, nameOf(h), actionsAt(s.h.ID), actionsAt(h2))
+	}
+	mustStatus(t, s.call(s.bernd, "POST", p+"/finalize", nil), http.StatusBadRequest)
+	if actionsAt(s.h.ID) != 0 || actionsAt(h2) != 1 {
+		t.Fatalf("refused finalize wrote: actions %d/%d", actionsAt(s.h.ID), actionsAt(h2))
+	}
+
+	// Back home, the kept action is replaced, not doubled.
+	move(s.a.ID, "Wiese 2")
+	mustStatus(t, s.call(s.bernd, "POST", p+"/finalize", nil), http.StatusOK)
+	if actionsAt(s.h.ID) != 1 || actionsAt(h2) != 1 || s.count("harvest_actions", "1 = 1") != 2 {
+		t.Fatalf("finalize back home: actions %d/%d, %d details", actionsAt(s.h.ID), actionsAt(h2), s.count("harvest_actions", "1 = 1"))
+	}
+}
+
 // TestHarvestEdit: PUT changes fields and hives and keeps the
 // distribution right; the list has the counts of Stockkarte.
 func TestHarvestEdit(t *testing.T) {

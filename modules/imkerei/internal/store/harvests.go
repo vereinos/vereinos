@@ -502,7 +502,9 @@ func (s *Store) saveHarvest(ctx context.Context, tx *sql.Tx, h Harvest, hives []
 // editor: each of its hives that still exists and got honey gets a
 // HARVEST action on the date of the harvest with its amount, and actor as
 // its creator. The names of the hives are copied anew. Without a total
-// weight, or completed already, it fails.
+// weight, or completed already, it fails, and with a hive that has moved
+// to another apiary since (ErrUnknownHarvestHive, as when saving it): an
+// editor of this apiary must not write at another one.
 func (s *Store) FinalizeHarvest(ctx context.Context, actor Actor, id string) (Harvest, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		h, err := getHarvest(ctx, tx, actor, id, RoleEditor)
@@ -514,6 +516,21 @@ func (s *Store) FinalizeHarvest(ctx context.Context, actor Actor, id string) (Ha
 			return errHarvestFinished
 		case h.TotalWeight == nil:
 			return errHarvestNoWeight
+		}
+		var moved bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM harvest_hives hh JOIN hives hi ON hi.id = hh.hive_id
+			WHERE hh.harvest_id = ? AND hi.apiary_id <> ?)`, id, h.ApiaryID).Scan(&moved)
+		if err != nil {
+			return fmt.Errorf("store: finalize harvest: %w", err)
+		}
+		if moved {
+			return ErrUnknownHarvestHive
+		}
+		// A hive that moved away while the harvest was completed keeps its
+		// action on reopening; should it be back, that one is replaced.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE harvest_id = ? AND type = ?
+			AND hive_id IN (SELECT id FROM hives WHERE apiary_id = ?)`, id, ActionHarvest, h.ApiaryID); err != nil {
+			return fmt.Errorf("store: finalize harvest: %w", err)
 		}
 		now := s.now()
 		for _, hh := range h.Hives {
@@ -529,7 +546,7 @@ func (s *Store) FinalizeHarvest(ctx context.Context, actor Actor, id string) (Ha
 			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE harvest_hives SET hive_name = (SELECT name FROM hives WHERE hives.id = harvest_hives.hive_id)
-			WHERE harvest_id = ? AND hive_id IS NOT NULL`, id)
+			WHERE harvest_id = ? AND hive_id IN (SELECT id FROM hives WHERE apiary_id = ?)`, id, h.ApiaryID)
 		if err != nil {
 			return fmt.Errorf("store: finalize harvest: %w", err)
 		}
@@ -547,7 +564,8 @@ func (s *Store) FinalizeHarvest(ctx context.Context, actor Actor, id string) (Ha
 
 // ReopenHarvest takes completed harvest id back to IN_PROGRESS, where
 // actor must be owner or editor, and deletes the HARVEST actions its
-// finish made.
+// finish made at hives still at its apiary. Those of hives that moved
+// since stay as history of their new apiary, which actor may not reach.
 func (s *Store) ReopenHarvest(ctx context.Context, actor Actor, id string) (Harvest, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		h, err := getHarvest(ctx, tx, actor, id, RoleEditor)
@@ -557,7 +575,8 @@ func (s *Store) ReopenHarvest(ctx context.Context, actor Actor, id string) (Harv
 		if h.Status != HarvestCompleted {
 			return errHarvestNotCompleted
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE harvest_id = ? AND type = ?`, id, ActionHarvest); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE harvest_id = ? AND type = ?
+			AND hive_id IN (SELECT id FROM hives WHERE apiary_id = ?)`, id, ActionHarvest, h.ApiaryID); err != nil {
 			return fmt.Errorf("store: reopen harvest: %w", err)
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE harvests SET status = ?, updated_at = ? WHERE id = ?`, HarvestInProgress, FormatTime(s.now()), id)
