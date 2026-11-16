@@ -56,7 +56,8 @@ COPY --from=web /src/web/node_modules/.pnpm /src/web/node_modules/.pnpm
 RUN go run ./packaging/notices -platforms linux/$TARGETARCH go ./modules/imkerei/cmd/imkerei npm /src/npm-list.json >/out/LICENSE-3RD-PARTY
 # CycloneDX SBOM of the program and its UI (packaging/sbom), in the image
 # like the licence texts. Version and time come from the build, e.g.
-#   --build-arg VERSION=2026.11.0 --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+#   --build-arg VERSION=2026.11.4 --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+# scripts/release takes the last commit on the paths in Dockerfile.inputs.
 ARG VERSION=dev
 ARG SOURCE_DATE_EPOCH=0
 COPY packaging/sbom ./packaging/sbom

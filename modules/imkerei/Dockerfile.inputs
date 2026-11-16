@@ -1,0 +1,38 @@
+# Build inputs of the image, one Git pathspec per line from the repository
+# root: every COPY source of the Dockerfile, the Dockerfile and its
+# .dockerignore. scripts/release takes the time of the last commit that
+# changed one of them as SOURCE_DATE_EPOCH of the image, so a commit
+# elsewhere leaves the digest alone. "!<glob>" leaves out what
+# Dockerfile.dockerignore keeps out of the context (packaging/epoch_test.go
+# checks both).
+go.mod
+go.sum
+LICENSE
+sdk/vosauth
+packaging/notices
+packaging/sbom
+modules/imkerei
+web/package.json
+web/pnpm-lock.yaml
+web/pnpm-workspace.yaml
+web/.npmrc
+web/ui/package.json
+web/app/package.json
+web/topbar/package.json
+web/chat/package.json
+web/imkerei/package.json
+web/ui/src
+web/imkerei/index.html
+web/imkerei/vite.config.ts
+web/imkerei/public
+web/imkerei/src
+!sdk/**/testdata/**
+!sdk/**/*_test.go
+!sdk/vosauth/vosauthtest/**
+!packaging/notices/*_test.go
+!packaging/sbom/*_test.go
+!modules/imkerei/**/testdata/**
+!modules/imkerei/**/*_test.go
+!web/**/*.test.ts
+!web/**/*.test.tsx
+!web/imkerei/src/test/**

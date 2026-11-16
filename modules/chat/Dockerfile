@@ -1,5 +1,5 @@
 # Image of the chat module. Build context is the repository root:
-#   docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.11.3 .
+#   docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.11.5 .
 # Dockerfile.dockerignore keeps the context to what the build needs.
 # The build images are pinned by digest, so a moved tag cannot change the
 # image unnoticed. To update one: docker pull <image:tag>, then
@@ -52,7 +52,8 @@ COPY --from=web /src/web/node_modules/.pnpm /src/web/node_modules/.pnpm
 RUN CGO_ENABLED=0 go run ./packaging/notices -platforms linux/$TARGETARCH go ./modules/chat/cmd/vos-chat npm /src/npm-list.json >/out/LICENSE-3RD-PARTY
 # CycloneDX SBOM of the program and its UI (packaging/sbom), in the image
 # like the licence texts. Version and time come from the build, e.g.
-#   --build-arg VERSION=2026.11.1 --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+#   --build-arg VERSION=2026.11.5 --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+# scripts/release takes the last commit on the paths in Dockerfile.inputs.
 ARG VERSION=dev
 ARG SOURCE_DATE_EPOCH=0
 COPY packaging/sbom ./packaging/sbom

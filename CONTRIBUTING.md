@@ -212,6 +212,8 @@ docker buildx imagetools inspect codeberg.org/oerm/vereinos-imkerei:2026.10.1 --
 }
 ```
 
+**Wann die Modulversion steigt:** bei jeder Änderung an einer Bau-Eingabe des Moduls, also an einem Pfad in `modules/<id>/Dockerfile.inputs` (der Ordner des Moduls samt README und `module.json`, aber auch gemeinsame Teile wie `go.mod`/`go.sum`, `sdk/vosauth`, `packaging/notices`, `packaging/sbom`, `web/ui/src`, `web/package.json`, `web/pnpm-lock.yaml`). Die Zeit des letzten solchen Commits ist die `SOURCE_DATE_EPOCH` des Images (`docs/installation.md`, Modul-Images); jede solche Änderung ändert also den Digest, und `scripts/release` bricht ab, solange die alte Version schon veröffentlicht ist. Ausgenommen sind nur Tests und Testdaten, die `Dockerfile.dockerignore` aus dem Bau hält. Commits anderswo (`core/`, `docs/`, `factory/`) brauchen keine neue Modulversion. Ein neues Modul mit Image braucht seine `Dockerfile.inputs`; liest der Bau einen neuen Pfad (neues `COPY`), gehört er dort hinein – `packaging/epoch_test.go` schlägt sonst fehl. Ein neues `BUILDKIT_IMAGE` in `scripts/release` ändert die Digests aller Module, ohne dass sich eine Bau-Eingabe ändert: Dann steigen alle Modulversionen.
+
 Ein Modul je Zeile, nach ID sortiert, genau in dieser Form: `packaging/write-catalog` liest die Datei beim Bau des Pakets ohne JSON-Parser. `packaging/pins_test.go` (läuft in `./scripts/check`) prüft Form, Modul-ID, Version gegen `modules/<id>/module.json` und das Digest-Format. Wer die `version` in `module.json` erhöht, muss den Eintrag mitziehen oder bis zur Veröffentlichung entfernen; solange ein Image fehlt, fehlt auch sein Eintrag.
 
 ### Katalog signieren

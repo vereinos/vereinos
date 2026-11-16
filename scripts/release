@@ -3,7 +3,9 @@
 # the only tool: the images of the catalog modules for amd64 and arm64
 # (buildx), the web UI (node), vos-core, vos, vos-supervisor and vos-upgrade
 # for amd64 and arm64 (go), one .deb per architecture plus lintian (debian).
-# Two runs on the same commit give the same bytes and the same image digests.
+# Two runs on the same commit give the same bytes and the same image digests;
+# a module image also keeps its digest over commits that change none of its
+# build inputs (modules/<id>/Dockerfile.inputs).
 #
 # Usage: scripts/release [--no-publish] <YYYY.M.N>    e.g. scripts/release 2026.10.0
 # Output: dist/<version>/ with vereinos_<version>_{amd64,arm64}.deb,
@@ -54,6 +56,8 @@ git rev-parse --verify -q HEAD >/dev/null || die "not in a Git repository with a
 if [ -n "$(git status --porcelain)" ]; then
 	die "the working tree is not clean (see git status): a release is built from a commit only, commit or stash the changes first"
 fi
+[ "$(git rev-parse --is-shallow-repository)" = false ] ||
+	die "the clone is shallow: the time of a module's last change needs the whole history, git fetch --unshallow"
 commit=$(git rev-parse HEAD)
 if tagged=$(git rev-parse -q --verify "refs/tags/v$version^{commit}"); then
 	[ "$tagged" = "$commit" ] || die "tag v$version points to $tagged, not to HEAD $commit"
@@ -88,6 +92,30 @@ cache=$(hostpath "$cache")
 manifest_field() {
 	sed -n "s/^  \"$2\": \"\\([^\"]*\\)\",\\{0,1\\}\$/\\1/p" "$1"
 }
+# The SOURCE_DATE_EPOCH of the image of module $1: the time of the last
+# commit that changed one of its build inputs (modules/$1/Dockerfile.inputs,
+# "!<glob>" excludes), so a commit elsewhere does not change its digest. At
+# most that of HEAD, should a clock have been wrong: no time in the image
+# lies after the commit it is built from.
+module_epoch() {
+	inputs=modules/$1/Dockerfile.inputs
+	[ -f "$inputs" ] || return 1
+	set --
+	cr=$(printf '\r')
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line%"$cr"}
+		case $line in
+		"" | "#"*) ;;
+		"!"*) set -- "$@" ":(exclude,glob)${line#!}" ;;
+		*) set -- "$@" ":(literal)$line" ;;
+		esac
+	done <"$inputs"
+	[ $# -gt 0 ] || return 1
+	epoch=$(git log -1 --format=%ct HEAD -- "$@") || return 1
+	[ -n "$epoch" ] || return 1
+	[ "$epoch" -le "$SOURCE_DATE_EPOCH" ] || epoch=$SOURCE_DATE_EPOCH
+	echo "$epoch"
+}
 # The digest of the image index in a buildx --metadata-file.
 metadata_digest() {
 	sed -n 's/^ *"containerimage\.digest": *"\(sha256:[0-9a-f]\{64\}\)",\{0,1\}$/\1/p' "$1"
@@ -115,11 +143,12 @@ if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
 fi
 docker buildx inspect --bootstrap "$BUILDER" | grep -qF "$BUILDKIT_IMAGE" ||
 	die "the buildx builder $BUILDER does not run $BUILDKIT_IMAGE; remove it with docker buildx rm $BUILDER, the next run creates it again"
-# build_image <args>… builds the image of module $id in version $mversion.
+# build_image <args>… builds the image of module $id in version $mversion
+# with the epoch $mepoch.
 build_image() {
-	docker buildx build --builder "$BUILDER" --platform "$IMAGE_PLATFORMS" \
+	SOURCE_DATE_EPOCH=$mepoch docker buildx build --builder "$BUILDER" --platform "$IMAGE_PLATFORMS" \
 		-f "$work/src/modules/$id/Dockerfile" \
-		--build-arg "VERSION=$mversion" --build-arg SOURCE_DATE_EPOCH \
+		--build-arg "VERSION=$mversion" --build-arg "SOURCE_DATE_EPOCH=$mepoch" \
 		--provenance=false --sbom=false "$@" "$work/src"
 }
 images=$work/images
@@ -132,13 +161,15 @@ for manifest in "$work"/src/modules/*/module.json; do
 	id=$(basename "$(dirname "$manifest")")
 	mversion=$(manifest_field "$manifest" version)
 	[ -n "$mversion" ] || die "modules/$id/module.json has no version"
+	mepoch=$(module_epoch "$id") ||
+		die "no build inputs for $id: modules/$id/Dockerfile.inputs is missing, empty or names nothing in the history"
 	ref=$image:$mversion
 	# The same exporter options for the local and the pushed build, so the
 	# digest of the one is the digest of the other.
 	opts="name=$ref,oci-mediatypes=true,compression=gzip,force-compression=true,rewrite-timestamp=true"
-	echo "  $id: $ref"
+	echo "  $id: $ref (Source-Date-Epoch $mepoch)"
 	# --no-cache: rewrite-timestamp only clamps times after SOURCE_DATE_EPOCH,
-	# so a layer cached from a build of an older commit would keep its older
+	# so a layer cached from a build with an older epoch would keep its older
 	# times and change the digest. The push below reuses this build's layers.
 	build_image --no-cache --output "type=oci,dest=$images/$id.tar,$opts" --metadata-file "$images/$id.oci.json" ||
 		die "the image of $id did not build (modules/$id/Dockerfile)"
@@ -169,6 +200,7 @@ for manifest in "$work"/src/modules/*/module.json; do
 	fi
 	echo "$id $digest" >>"$images/digests"
 	echo "Image-Module-$id: $ref@$digest" >>"$images/buildinfo"
+	echo "Source-Date-Epoch-Module-$id: $mepoch" >>"$images/buildinfo"
 done
 sh "$work/src/packaging/write-pins" "$work/src" "$images/digests" >"$images/module-images.json" ||
 	die "not every catalog module has an image digest (see above)"
