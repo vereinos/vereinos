@@ -211,6 +211,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Betrieb #19c-ii: Oberfläche Kern-Update – 5d23744 – Zugang (Auslösen im Browser mit core.transport.apply + Reauth, ack mit Prüfprotokoll core_update.ack), Nutzerdaten (Protokoll-Anzeige/Download ohne PII); **Handprüfung offen:** auf der Test-VM Kern-Update aus dem Browser, Fortschritt über den Neustart, Rückweg-Karte mit Protokoll und „Verstanden“
 - [ ] Sammeljob 6 – f4a56af – Nutzerdaten/Deployment (vos-supervisor update --rollback --abandon-snapshot --yes verwirft unverschlüsselte Modul-Kopie, nur sqlite, nur CLI); **Handprüfung offen:** Ausweg auf der Test-VM an einem sqlite-Modul mit festhängendem Schnappschuss
 - [ ] Vereinsstruktur Teil 1a – f494267 – Migration 0040, Nutzerdaten (Zugehörigkeiten, Auskunft, Löschfrist), Rechte (core.departments.write)
+- [ ] Terminal im Debian-Paket (#46) – 4f66025 – Deployment (packaging/tmpfiles, supervisor); VM-Abnahme nach Update 2026.11.1 offen (Kriterium 5)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -408,7 +409,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Installation: Konfigurator-Website – statische Seite nur im Browser (z. B. Codeberg Pages, kein Server, keine Speicherung): Vereinsname, Domain, Sprache, Module abfragen, die zwei DNS-Einträge anzeigen und von außen prüfen (Hinweis: DNS-over-HTTPS-Dienst sieht die Domain), am Ende genau ein Befehl zum Kopieren; das Installationsskript ist für alle gleich und signiert, individuell ist nur die Konfiguration als Daten (kein generierter Code, keine Passwörter oder Schlüssel), der Einrichtungsassistent übernimmt sie vorausgefüllt; KI-Chat höchstens später als Zusatz; nach #22 und dem Einrichtungsschritt „Domain“
 
 ## VM-Test 2026-11-16 (Entscheidung Maintainer: erst beheben, dann neu testen)
-- [~] Terminal im Debian-Paket: core.sock bind permission denied beheben, Terminal-Start in die Paket-Abnahme aufnehmen (#46) (job terminal-paket-d9ed)
+- [x] Terminal im Debian-Paket: core.sock bind permission denied beheben, Terminal-Start in die Paket-Abnahme aufnehmen (#46) (job terminal-paket-d9ed)
 - [~] Release: Modul-Images (multi-arch) bauen, in der Codeberg-Registry veröffentlichen, Digests in packaging/module-images.json eintragen; Release bricht ab, wenn ein Digest fehlt (#47) (job release-modul-images-9b0a)
 - [~] Kleinkram VM-Test: Push-Fehlermeldung mit Grund (Brave u. a.) (#48); Postfach in der Navigation der Verwaltung, erste Person auf Wunsch als Mitglied anlegen, doppelte „Next steps“ von Paket und install.sh (#49) (job kleinkram-vm-test-32c2)
 - [ ] Rollen-Editor in der Oberfläche (#50)
