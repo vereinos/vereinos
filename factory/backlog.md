@@ -212,6 +212,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Sammeljob 6 – f4a56af – Nutzerdaten/Deployment (vos-supervisor update --rollback --abandon-snapshot --yes verwirft unverschlüsselte Modul-Kopie, nur sqlite, nur CLI); **Handprüfung offen:** Ausweg auf der Test-VM an einem sqlite-Modul mit festhängendem Schnappschuss
 - [ ] Vereinsstruktur Teil 1a – f494267 – Migration 0040, Nutzerdaten (Zugehörigkeiten, Auskunft, Löschfrist), Rechte (core.departments.write)
 - [ ] Terminal im Debian-Paket (#46) – 4f66025 – Deployment (packaging/tmpfiles, supervisor); VM-Abnahme nach Update 2026.11.1 offen (Kriterium 5)
+- [ ] Kleinkram VM-Test (#48, #49) – 3cd567d – Nutzerdaten/Zugang (POST /api/v1/members/self, Konto↔Mitglied), Deployment (postinst, install.sh); Handprüfung AK 9 in der VM
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -411,7 +412,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 ## VM-Test 2026-11-16 (Entscheidung Maintainer: erst beheben, dann neu testen)
 - [x] Terminal im Debian-Paket: core.sock bind permission denied beheben, Terminal-Start in die Paket-Abnahme aufnehmen (#46) (job terminal-paket-d9ed)
 - [~] Release: Modul-Images (multi-arch) bauen, in der Codeberg-Registry veröffentlichen, Digests in packaging/module-images.json eintragen; Release bricht ab, wenn ein Digest fehlt (#47) (job release-modul-images-9b0a)
-- [~] Kleinkram VM-Test: Push-Fehlermeldung mit Grund (Brave u. a.) (#48); Postfach in der Navigation der Verwaltung, erste Person auf Wunsch als Mitglied anlegen, doppelte „Next steps“ von Paket und install.sh (#49) (job kleinkram-vm-test-32c2)
+- [x] Kleinkram VM-Test: Push-Fehlermeldung mit Grund (Brave u. a.) (#48); Postfach in der Navigation der Verwaltung, erste Person auf Wunsch als Mitglied anlegen, doppelte „Next steps“ von Paket und install.sh (#49) (job kleinkram-vm-test-32c2)
+- [ ] Kleinkram aus kleinkram-vm-test-32c2 (niedrig): Vereins-Assistent überspringt beim Laden eines gespeicherten Schritts „Du im Verein“ nicht, wenn members.write fehlt (club-wizard.tsx:101); Push-Dialog: Textverkettung bei Brave-Blockierung und Zustand „unsupported“ ohne Hauptknopf
 - [ ] Rollen-Editor in der Oberfläche (#50)
 - [ ] Kalender: Modul „Termine“ (anlegen/ändern/löschen für Person, Rolle, später Gruppe) und Monatsansicht im Kern (#51)
 - [~] Konzept Systemlandschaft Test/Produktion mit Transportaufträgen, Sperre der Produktion, Rückweg Produktion → Test, Umschalter in der Oberfläche (#52) – Konzept in docs/konzept-systemlandschaft.md, geprüft; Entscheidungen E1–E14 am 2026-11-16 nach Empfehlung, E1 mit dringendem Weg (Rückgängig/Korrektur ohne Wartezeit), E8 Abstand frei einstellbar; nächster Schritt: Job 1 (Markierung, Umschalter) (job systemlandschaft-konzept-f1c2)
