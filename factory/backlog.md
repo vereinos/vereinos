@@ -222,6 +222,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei 3a-i Honigernte – f069f0c – Nutzerdaten (Ernten, Modul-Migration 0013), Modulversion imkerei 2026.11.5
 - [ ] Imkerei 3a-ii Ernte-Oberfläche – 383e12e – Nutzerdaten (Ernten), Modulversion imkerei 2026.11.6; Handprüfung VM
 - [ ] Rollen-Editor (#50) – ed8785c – Zugang und Rechte (Rollen anlegen/ändern über UI, manifest provides.right_names, ParseInstalled für gespeicherte Manifeste), Modulversion imkerei 2026.11.6
+- [ ] Gastkonten Job 1 – e894707 – Migration 0042, Zugang (Gast-Sperre zentral, Link-Anmeldung, Geräte-Sitzung, Passkey-Löschung), Nutzerdaten (Helfer-Beziehungen, Auskunft); Schalter ab Werk aus
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -434,7 +435,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Imkerei 3a-i: Honigernte im Backend mit Wartezeit-Prüfung (Spec in factory/jobs/imkerei-etappe3-konzept-90f0/spec.md, Konzept docs/konzept-imkerei-etappe3.md) (job imkerei-ernte-3a-i-c6e4)
 - [ ] Imkerei: verwaiste HARVEST-Aktion (Ernte gelöscht, harvest_id NULL) lässt sich nicht mehr löschen – Sperre an HarvestID != nil knüpfen, Test (aus imkerei-ernte-3a-i-c6e4, niedrig)
 - [x] Imkerei 3a-ii: Honigernte in der Oberfläche (Konzept docs/konzept-imkerei-etappe3.md) (job imkerei-ernte-3a-ii-74f5)
-- [~] Gastkonten Job 1: Kern-API (Spec in factory/jobs/gastkonten-konzept-7f5c/spec.md, Konzept docs/konzept-gastkonten.md) (job gastkonten-1-2f3c)
+- [x] Gastkonten Job 1: Kern-API (Spec in factory/jobs/gastkonten-konzept-7f5c/spec.md, Konzept docs/konzept-gastkonten.md) (job gastkonten-1-2f3c)
+- [ ] Gastkonten Job 2: Oberfläche (Meine Helfer, Einladen, Neuen Link senden, Zugang zurücksetzen, /gast Annahme mit peek/accept, Mein Gastzugang, Verwaltung Schalter guests_enabled); Hinweise aus UX-Review Job 1: Pfade „Meine Helfer“/„Mein Gastzugang“ in recover.go, gaeste.md, guests.notify.passkey.text abgleichen; Oberfläche nutzt GET /api/v1/me (auth/status meldet Gäste als abgemeldet)
 - [ ] Imkerei: Ernte-Entwurf ohne Netz – Backend nimmt Kennung vom Browser (UNIQUE owner/client_id, einmalige Annahme), dann Warteschlange in der Oberfläche (aus imkerei-ernte-3a-ii-74f5)
 - [~] Test: web/imkerei/src/batch.test.tsx scheitert unter Last sporadisch („Label nicht gefunden“) – stabil machen (findBy/waitFor, Zeitlimits), ohne Abdeckung zu verlieren (job flaky-batch-test-7412)
 - [x] Rollen-Editor in der Oberfläche (#50) (job rollen-editor-c8d2)
