@@ -4,7 +4,7 @@ import { click, expectForbidden, flush, jsonResponse } from '@/test/render';
 import { renderMembersApp, stubMembersApi } from '@/test/members';
 import { ADMIN, apiRole, KASSE, rolesApi } from '@/test/roles';
 
-const MODULE = apiRole('imker', 'Imker', ['core.members.read', 'imkerei.staende.lesen']);
+const MODULE = apiRole('imker', 'Imker', ['core.members.read', 'imkerei.staende.lesen', 'imkerei.nachweise.drucken', 'kasse.buchen']);
 const EMPTY = apiRole('neu', 'Neu');
 
 function stub(list?: number) {
@@ -31,7 +31,7 @@ describe('roles page', () => {
     expect(document.title).toBe('Rollen – VereinOS');
 
     const admin = card(app.container, 'Administration');
-    expect(admin.textContent).toContain('Eingebaut');
+    expect(admin.textContent).toContain('Eingebaut – alle Rechte');
     expect(admin.textContent).toContain('Kennung: admin');
     expect(admin.textContent).toContain('Alle Rechte, auch die künftig installierter Module');
 
@@ -45,15 +45,19 @@ describe('roles page', () => {
     const module = card(app.container, 'Imker');
     const rights = [...module.querySelectorAll('li')];
     expect(rights[0]?.textContent).toBe('Mitglieder lesen');
-    expect(rights[1]?.querySelector('code')?.textContent).toBe('imkerei.staende.lesen');
+    // A module right with its name from the manifest; without one, and for a removed module, the id.
+    expect(rights[1]?.textContent).toBe('Stände und Völker ansehen');
+    expect(rights[2]?.querySelector('code')?.textContent).toBe('imkerei.nachweise.drucken');
+    expect(rights[3]?.querySelector('code')?.textContent).toBe('kasse.buchen');
 
     expect(card(app.container, 'Neu').textContent).toContain('Keine Rechte');
     const accounts = app.container.querySelector('main a[href="/verwaltung/konten"]')!;
     expect(accounts.textContent).toBe('Zu den Konten');
     // A touch target of 48 px, not just the line of text.
     expect(accounts.className.split(' ')).toContain('min-h-12');
-    // Read only: nothing to press but the link.
+    // Read only without core.roles.write: nothing to press, only links.
     expect(app.container.querySelectorAll('main button')).toHaveLength(0);
+    expect(app.container.querySelector('main a[href="/hilfe/rollen"]')?.textContent).toContain('Hilfe: Rollen anlegen und Rechte wählen');
   });
 
   it('says so without the right to read roles', async () => {

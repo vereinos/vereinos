@@ -109,6 +109,115 @@ export async function listRights(signal?: AbortSignal): Promise<string[]> {
   return toStrings(await apiCall('GET', `${BASE}/rights`, undefined, signal), 'rights');
 }
 
+/** Texts by language from a module manifest, e.g. {"de": "Imkerei", "en": "Beekeeping"}. */
+export type Texts = Readonly<Record<string, string>>;
+
+/** The module ID of the group of core rights; it has no name, the UI names it. */
+export const CORE_GROUP = 'core';
+
+/** The core rights or the rights of one module, as the catalogue orders them. */
+export interface RightGroup {
+  module: string;
+  /** Name of the module from its manifest; none for the core. */
+  name?: Texts;
+  /** name: provides.right_names of the manifest, if the module gives one. */
+  rights: { id: string; name?: Texts }[];
+}
+
+function toTexts(v: unknown): Texts | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'object' || v === null || Array.isArray(v) || !Object.values(v).every(isString)) {
+    throw new ApiError(200, 'invalid_response');
+  }
+  return v as Texts;
+}
+
+function toGroup(v: unknown): RightGroup {
+  const g = (v ?? {}) as Record<string, unknown>;
+  if (!isString(g.module) || !Array.isArray(g.rights)) throw new ApiError(200, 'invalid_response');
+  const rights = g.rights.map((r: unknown) => {
+    const o = (r ?? {}) as Record<string, unknown>;
+    if (!isString(o.id)) throw new ApiError(200, 'invalid_response');
+    const name = toTexts(o.name);
+    return name ? { id: o.id, name } : { id: o.id };
+  });
+  const name = toTexts(g.name);
+  return name ? { module: g.module, name, rights } : { module: g.module, rights };
+}
+
+/** The catalogue by origin: core rights first, then each module with its names. */
+export async function listRightGroups(signal?: AbortSignal): Promise<RightGroup[]> {
+  const b = ((await apiCall('GET', `${BASE}/rights`, undefined, signal)) ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(b.groups)) throw new ApiError(200, 'invalid_response');
+  return b.groups.map(toGroup);
+}
+
+/** The text for lang, else English; undefined without either. */
+export function localText(texts: Texts | undefined, lang: string): string | undefined {
+  return texts?.[lang] || texts?.en || undefined;
+}
+
+const rolePath = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
+
+/** Creates a role; the id cannot change afterwards. */
+export async function createRole(id: string, name: string, rights: readonly string[]): Promise<Role> {
+  return toRole(await apiCall('POST', BASE, { id, name, rights }));
+}
+
+export async function renameRole(id: string, name: string): Promise<Role> {
+  return toRole(await apiCall('PATCH', rolePath(id), { name }));
+}
+
+/** Gives the role exactly these rights. */
+export async function setRoleRights(id: string, rights: readonly string[]): Promise<Role> {
+  return toRole(await apiCall('PUT', `${rolePath(id)}/rights`, { rights }));
+}
+
+/** Deletes the role; the core takes it from every account and records that. */
+export async function deleteRole(id: string): Promise<void> {
+  await apiCall('DELETE', rolePath(id));
+}
+
+/** Pattern of a role id in the core (docs/rollen.md). */
+export const ROLE_ID_PATTERN = /^[a-z][a-z0-9-]{1,31}$/;
+export const ROLE_ID_MAX = 32;
+/** Reserved for the path of the catalogue, /api/v1/roles/rights. */
+export const RESERVED_ROLE_ID = 'rights';
+export const ROLE_NAME_MAX = 64;
+
+/**
+ * An id for a new role from its name: lowercase, umlauts as ae/oe/ue, ß as
+ * ss, other accents dropped, everything else a dash. It starts with a
+ * letter (leading digits move to the end, "2. Vorsitz" → "vorsitz-2"), has
+ * at most 32 characters and is never the reserved "rights".
+ */
+export function suggestRoleId(name: string): string {
+  let id = name
+    .toLowerCase()
+    .replaceAll('ä', 'ae')
+    .replaceAll('ö', 'oe')
+    .replaceAll('ü', 'ue')
+    .replaceAll('ß', 'ss')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const lead = /^[0-9-]+/.exec(id)?.[0];
+  if (lead && lead.length < id.length) id = `${id.slice(lead.length)}-${lead.replace(/-+$/, '')}`;
+  else if (lead) id = '';
+  id = id.slice(0, ROLE_ID_MAX).replace(/-+$/, '');
+  return id === RESERVED_ROLE_ID ? `${id}-role` : id;
+}
+
+/**
+ * Whether the core would let these grants give the right to a role or take
+ * it away: admin may grant every right, also the explicit ones; everyone
+ * else only rights they hold (docs/rollen.md, "Schutz vor Rechteausweitung").
+ */
+export function rightsGrantable(grants: Grants, right: string): boolean {
+  return grants.admin || grants.rights.has(right);
+}
+
 /** Gives the role to the account; doing it twice changes nothing. */
 export async function assignRole(roleId: string, principal: string): Promise<void> {
   await apiCall('PUT', principalPath(roleId, principal));

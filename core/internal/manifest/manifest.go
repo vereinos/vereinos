@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -131,6 +132,10 @@ type Ingress struct {
 
 type Provides struct {
 	Rights []string `json:"rights"`
+	// RightNames are the names of the rights in de and en for the role
+	// editor: right → language → name. A right without a name shows its
+	// ID (docs/rollen.md).
+	RightNames map[string]map[string]string `json:"right_names,omitempty"`
 	// Notifications are the kinds of notifications the module sends; the
 	// core refuses any other kind (docs/benachrichtigungen.md).
 	Notifications []NotificationKind `json:"notifications,omitempty"`
@@ -328,6 +333,7 @@ func (m *Manifest) Validate() error {
 			fail("provides.rights: %q must be lowercase and start with %q", r, m.ID+".")
 		}
 	}
+	m.validateRightNames(fail)
 	m.validateNotifications(fail)
 	m.validateCalendar(fail)
 	m.validateTiles(fail)
@@ -347,6 +353,40 @@ func (m *Manifest) Validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+// maxRightNameLen is the length limit of a right name per language, in
+// characters.
+const maxRightNameLen = 64
+
+// validateRightNames checks provides.right_names: every key is in
+// provides.rights and has a name in de and en (and no other language) of
+// 1–maxRightNameLen characters without control or format characters.
+func (m *Manifest) validateRightNames(fail func(format string, args ...any)) {
+	for _, r := range slices.Sorted(maps.Keys(m.Provides.RightNames)) {
+		at := fmt.Sprintf("provides.right_names: %q", r)
+		if !slices.Contains(m.Provides.Rights, r) {
+			fail("%s is not in provides.rights", at)
+		}
+		names := m.Provides.RightNames[r]
+		for _, lang := range []string{"de", "en"} {
+			if _, ok := names[lang]; !ok {
+				fail("%s: a name in %q is required", at, lang)
+			}
+		}
+		for _, lang := range slices.Sorted(maps.Keys(names)) {
+			switch n := names[lang]; {
+			case lang != "de" && lang != "en":
+				fail("%s: name in %q: only de and en", at, lang)
+			case n == "" || !validName(n, maxRightNameLen) || strings.ContainsFunc(n, isFormat):
+				fail("%s: the name in %q must have 1–%d characters and no control or format characters", at, lang, maxRightNameLen)
+			}
+		}
+	}
+}
+
+// isFormat reports Unicode format characters (Cf) such as bidi overrides
+// and zero-width spaces, which would let a name look like another.
+func isFormat(r rune) bool { return unicode.Is(unicode.Cf, r) }
 
 func (m *Manifest) validateNotifications(fail func(format string, args ...any)) {
 	kinds := m.Provides.Notifications

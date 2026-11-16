@@ -146,10 +146,35 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// groupJSON is a group of the catalog; name is left out where there is
+// none (core group, right without provides.right_names).
+type groupJSON struct {
+	Module string            `json:"module"`
+	Name   map[string]string `json:"name,omitempty"`
+	Rights []groupRightJSON  `json:"rights"`
+}
+
+type groupRightJSON struct {
+	ID   string            `json:"id"`
+	Name map[string]string `json:"name,omitempty"`
+}
+
+// rights answers the catalog: rights as before (vos and stand read it) and
+// groups with the names from the manifests for the role editor.
 func (h *handler) rights(w http.ResponseWriter, _ *http.Request) {
+	cat := h.svc.Catalog()
+	groups := make([]groupJSON, 0, len(cat.groups))
+	for _, g := range cat.Groups() {
+		out := groupJSON{Module: g.Module, Name: g.Name, Rights: make([]groupRightJSON, 0, len(g.Rights))}
+		for _, r := range g.Rights {
+			out.Rights = append(out.Rights, groupRightJSON{ID: string(r.ID), Name: r.Name})
+		}
+		groups = append(groups, out)
+	}
 	writeJSON(w, http.StatusOK, struct {
-		Rights []string `json:"rights"`
-	}{rightStrings(h.svc.Catalog().Rights())})
+		Rights []string    `json:"rights"`
+		Groups []groupJSON `json:"groups"`
+	}{rightStrings(cat.Rights()), groups})
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {

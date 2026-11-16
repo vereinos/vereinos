@@ -3,6 +3,7 @@ package roles
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -18,6 +19,26 @@ const maxRightLen = 128
 type Catalog struct {
 	rights []access.Right
 	set    map[access.Right]bool
+	groups []Group
+}
+
+// CoreGroup is the module ID of the group of core rights.
+const CoreGroup = "core"
+
+// Group is the core rights or the rights of one module, in catalog order.
+// Name is the name of the module from its manifest (language → name); the
+// core group has none, the UI names it.
+type Group struct {
+	Module string
+	Name   map[string]string
+	Rights []GroupRight
+}
+
+// GroupRight is a right of a group. Name is provides.right_names of the
+// manifest (language → name), nil without one.
+type GroupRight struct {
+	ID   access.Right
+	Name map[string]string
 }
 
 // NewCatalog returns the core rights followed by the provided rights of
@@ -36,11 +57,14 @@ func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
 		c.rights = append(c.rights, r)
 		return nil
 	}
+	core := Group{Module: CoreGroup}
 	for _, r := range access.CoreRights() {
 		if err := add(r); err != nil {
 			return Catalog{}, err
 		}
+		core.Rights = append(core.Rights, GroupRight{ID: r})
 	}
+	c.groups = append(c.groups, core)
 	for i, m := range ms {
 		if m == nil {
 			return Catalog{}, fmt.Errorf("roles: manifest %d is nil", i)
@@ -48,10 +72,15 @@ func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
 		if err := m.Validate(); err != nil {
 			return Catalog{}, fmt.Errorf("roles: manifest %q: %w", m.ID, err)
 		}
+		g := Group{Module: m.ID, Name: maps.Clone(m.Name)}
 		for _, r := range m.Provides.Rights {
 			if err := add(access.Right(r)); err != nil {
 				return Catalog{}, fmt.Errorf("%w (module %q)", err, m.ID)
 			}
+			g.Rights = append(g.Rights, GroupRight{ID: access.Right(r), Name: maps.Clone(m.Provides.RightNames[r])})
+		}
+		if len(g.Rights) > 0 {
+			c.groups = append(c.groups, g)
 		}
 	}
 	return c, nil
@@ -59,6 +88,20 @@ func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
 
 // Rights returns all rights of the catalog in a new slice.
 func (c Catalog) Rights() []access.Right { return slices.Clone(c.rights) }
+
+// Groups returns the rights of the catalog by origin: the core first, then
+// each module with rights in the order of NewCatalog. The result is a copy.
+func (c Catalog) Groups() []Group {
+	out := make([]Group, len(c.groups))
+	for i, g := range c.groups {
+		rights := make([]GroupRight, len(g.Rights))
+		for j, r := range g.Rights {
+			rights[j] = GroupRight{ID: r.ID, Name: maps.Clone(r.Name)}
+		}
+		out[i] = Group{Module: g.Module, Name: maps.Clone(g.Name), Rights: rights}
+	}
+	return out
+}
 
 // Has reports whether r is in the catalog.
 func (c Catalog) Has(r access.Right) bool { return c.set[r] }

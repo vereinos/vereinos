@@ -107,6 +107,20 @@ Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, version
 
 Die Angaben sind Selbstauskünfte des Moduls für seine Standard-Einstellungen. Hängt eine Übermittlung von einer Einstellung des Vereins ab (etwa einem eigenen Kachel-Host), sagt `details` das.
 
+### Namen der Rechte (optional)
+
+Die Rechte unter `provides.rights` vergibt der Verein im [Rollen-Editor](../docs/rollen.md#in-der-oberfläche) des Kerns. Damit dort keine Kennung wie `imkerei.staende.lesen` steht, gibt das Modul jedem Recht unter `provides.right_names` einen Namen in `de` und `en` (je 1–64 Zeichen, ohne Steuer- und Formatzeichen wie Richtungswechsel oder Leerzeichen ohne Breite, keine weitere Sprache). Der Name sagt in Worten von Ehrenamtlichen, was das Recht erlaubt. Ein Recht ohne Namen ist erlaubt; der Editor zeigt dann die Kennung. `vos module validate` prüft auch, dass jeder Schlüssel in `provides.rights` steht und kein Formatzeichen vorkommt – das kann das Schema nicht. Der Kern gibt die Namen als Text aus, nie als HTML. Das Feld ändert nur das Manifest; ein neues Image braucht es nicht.
+
+```json
+"provides": {
+  "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben"],
+  "right_names": {
+    "imkerei.staende.lesen": { "de": "Stände und Völker ansehen", "en": "View apiaries and hives" },
+    "imkerei.staende.schreiben": { "de": "Stände, Völker und Durchsichten pflegen", "en": "Manage apiaries, hives and inspections" }
+  }
+}
+```
+
 ### Moduldaten für den Export-Assistenten (optional)
 
 Ein Modul kann Datenarten für den [Export-Assistenten](../docs/export.md#moduldaten) anbieten, etwa die Völkerliste der Imkerei. Es meldet sie im Manifest unter `provides.exports` an (1–10 Arten): je Art `kind` (`^[a-z][a-z0-9_]{0,31}$`, eindeutig), `name` mit `de` und `en` (je 1–60 Zeichen), `right` (ein Recht aus `provides.rights`; der Kern verlangt es für den Download), `columns` (1–40, je `key` wie `kind`, `name` mit `de` und `en`, `personal`: `true`, wenn die Spalte personenbezogen ist) und `preselected` (mindestens eine Spalte aus `columns`; Spalten mit `personal` sollen nicht vorausgewählt sein). `vos module validate` prüft auch, dass `right` in `provides.rights` steht und Schlüssel eindeutig sind – das kann das Schema nicht.

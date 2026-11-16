@@ -7,6 +7,11 @@
   "permissions": ["core.members.read"],
   "provides": {
     "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"],
+    "right_names": {
+      "imkerei.staende.lesen": { "de": "Stände und Völker ansehen", "en": "View apiaries and hives" },
+      "imkerei.staende.schreiben": { "de": "Stände, Völker und Durchsichten pflegen", "en": "Manage apiaries, hives and inspections" },
+      "imkerei.nachweise.drucken": { "de": "Bestandsbuch und Nachweise drucken", "en": "Print medicine records and proofs" }
+    },
     "exports": [{
       "kind": "hives",
       "name": { "de": "Völkerliste", "en": "Hive list" },
