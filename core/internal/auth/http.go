@@ -207,11 +207,18 @@ func (h *handler) loginBegin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) loginFinish(w http.ResponseWriter, r *http.Request) {
-	var in finishJSON
+	var in struct {
+		finishJSON
+		// Remember asks for a device session ("stay signed in on this
+		// device").
+		Remember bool `json:"remember"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
-	res, err := h.s.LoginFinish(r.Context(), in.Ceremony, in.Credential)
+	prev, _ := singleCookie(r, sessionCookie)
+	res, err := h.s.LoginFinish(r.Context(), in.Ceremony, in.Credential,
+		LoginOptions{Remember: in.Remember, UserAgent: r.UserAgent(), PreviousToken: prev})
 	if err != nil {
 		if errors.Is(err, ErrCeremony) || errors.Is(err, ErrVerification) {
 			// One answer for every failure: the client learns nothing
@@ -231,7 +238,7 @@ type signedInJSON struct {
 }
 
 func (h *handler) signedIn(w http.ResponseWriter, res SignIn) {
-	http.SetCookie(w, h.s.cookie(res.Token, res.Session.ExpiresAt))
+	http.SetCookie(w, h.s.cookie(res.Token, res.Session.cookieExpires()))
 	writeJSON(w, http.StatusOK, signedInJSON{
 		Account:   accountJSON{ID: res.Account.ID, DisplayName: res.Account.DisplayName, Member: res.Account.MemberID != ""},
 		ExpiresAt: formatTime(res.Session.ExpiresAt),
@@ -287,6 +294,11 @@ type sessionJSON struct {
 	CreatedAt  string `json:"created_at"`
 	LastSeenAt string `json:"last_seen_at"`
 	Current    bool   `json:"current"`
+	// DeviceName is "" for an unknown device and for a normal session.
+	DeviceName string `json:"device_name"`
+	Remember   bool   `json:"remember"`
+	// ExpiresAt is when the session ends without further activity.
+	ExpiresAt string `json:"expires_at"`
 }
 
 func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
@@ -308,6 +320,9 @@ func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
 			CreatedAt:  formatTime(s.CreatedAt),
 			LastSeenAt: formatTime(s.LastSeenAt),
 			Current:    s.ID == sess.ID,
+			DeviceName: s.DeviceName,
+			Remember:   s.Remember,
+			ExpiresAt:  formatTime(s.End()),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

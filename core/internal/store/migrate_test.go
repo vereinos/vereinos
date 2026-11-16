@@ -1312,3 +1312,49 @@ func TestMigration0038ModuleUpdateConsents(t *testing.T) {
 		}
 	}
 }
+
+// Migration 0041 on a core with sessions: they stay normal sessions with
+// their times, and the new columns refuse what the service never writes.
+func TestMigration0041DeviceSessions(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0041")); err != nil {
+		t.Fatal(err)
+	}
+	const acc = "00000000-0000-4000-8000-000000000001"
+	for _, q := range []string{
+		`INSERT INTO accounts (id, display_name, created_at) VALUES ('` + acc + `', 'Erika', '2026-10-01T08:00:00Z')`,
+		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at, verified_at)
+		 VALUES ('00000000-0000-4000-8000-000000000002', zeroblob(32), '` + acc + `', '2026-10-01T08:00:00Z', '2026-10-01T09:00:00Z', '2026-10-01T20:00:00Z', '2026-10-01T08:00:00Z')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatalf("migrate to 0041 with sessions: %v", err)
+	}
+	var remember int
+	var device, seen, expires, verified, prevUntil, rotated string
+	var prev []byte
+	if err := db.QueryRow(`SELECT remember, device_name, prev_token_hash, prev_valid_until, rotated_at, last_seen_at, expires_at, verified_at FROM sessions`).
+		Scan(&remember, &device, &prev, &prevUntil, &rotated, &seen, &expires, &verified); err != nil {
+		t.Fatal(err)
+	}
+	if remember != 0 || device != "" || prev != nil || prevUntil != "" || rotated != "" ||
+		seen != "2026-10-01T09:00:00Z" || expires != "2026-10-01T20:00:00Z" || verified != "2026-10-01T08:00:00Z" {
+		t.Fatalf("session after 0041 = %d %q %x %q %q %s %s %s", remember, device, prev, prevUntil, rotated, seen, expires, verified)
+	}
+	for _, set := range []string{
+		`remember = 2`,
+		`device_name = '` + strings.Repeat("x", 65) + `'`,
+		`prev_token_hash = x'0102'`,
+	} {
+		if _, err := db.Exec(`UPDATE sessions SET ` + set); err == nil {
+			t.Errorf("CHECK did not refuse: %s", set)
+		}
+	}
+	if _, err := db.Exec(`UPDATE sessions SET remember = 1, device_name = '` + strings.Repeat("ä", 64) + `', prev_token_hash = zeroblob(32)`); err != nil {
+		t.Fatalf("valid device session refused: %v", err)
+	}
+}

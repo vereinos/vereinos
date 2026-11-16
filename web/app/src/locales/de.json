@@ -132,7 +132,10 @@
       "submit": "Mit Passkey anmelden",
       "externalTitle": "Ohne Passkey anmelden",
       "externalIntro": "Kein Gerät mit Passkey zur Hand? Melde dich über einen Anbieter an, mit dem dein Konto verknüpft ist.",
-      "external": "Mit {{name}} anmelden"
+      "external": "Mit {{name}} anmelden",
+      "remember": "Auf diesem Gerät angemeldet bleiben",
+      "rememberHint": "Nur auf eigenen Geräten. Du bleibst bis zu 90 Tage nach der letzten Nutzung angemeldet.",
+      "rememberHelp": "Mehr zu „angemeldet bleiben“"
     },
     "followDevice": "Bitte folge den Anweisungen deines Geräts. Mit „Abbrechen“ neben der Schaltfläche kannst du die Abfrage beenden.",
     "cancel": "Abbrechen",
@@ -256,6 +259,27 @@
         "codeLabel": "Code aus der Authenticator-App",
         "confirmCode": "Mit Code bestätigen",
         "codeRequired": "Bitte gib den Code aus der App ein."
+      },
+      "devices": {
+        "title": "Geräte",
+        "intro": "Hier bist du gerade angemeldet. Kennst du ein Gerät nicht oder hast du es verloren, melde es ab.",
+        "loading": "Geräte werden geladen …",
+        "empty": "Gerade ist kein Gerät angemeldet.",
+        "loadError": "Die Geräte konnten nicht geladen werden.",
+        "unknown": "Unbekanntes Gerät",
+        "thisDevice": "dieses Gerät",
+        "lastUsed": "Zuletzt genutzt: {{date}}",
+        "until": "Angemeldet bis {{date}}",
+        "signOut": "Abmelden",
+        "signOutLabel": "{{name}} abmelden",
+        "signedOut": "Das Gerät wurde abgemeldet.",
+        "signOutEverywhere": "Überall abmelden",
+        "everywhereTitle": "Überall abmelden?",
+        "everywhereText": "Damit endet deine Anmeldung auf allen Geräten, auch auf diesem. Mitteilungen bekommt danach keines deiner Geräte mehr. Du meldest dich danach mit deinem Passkey neu an.",
+        "thisTitle": "Dieses Gerät abmelden?",
+        "thisText": "Du wirst auf diesem Gerät abgemeldet und meldest dich danach mit deinem Passkey neu an.",
+        "help": "Mehr zu „angemeldet bleiben“",
+        "stays": "bleibt angemeldet"
       },
       "cli": {
         "title": "Kommandozeile",

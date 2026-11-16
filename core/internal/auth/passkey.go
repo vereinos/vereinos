@@ -212,10 +212,21 @@ func (s *Service) LoginBegin(ctx context.Context) (Begin, error) {
 // not belong to the user handle.
 var errUnknownCredential = errors.New("unknown credential")
 
-// LoginFinish verifies the passkey response and signs the account in.
-// Every failure returns ErrCeremony or ErrVerification and is recorded as
-// auth.login_failed with a reason.
-func (s *Service) LoginFinish(ctx context.Context, ceremonyID string, credential json.RawMessage) (SignIn, error) {
+// LoginOptions are the choices of a passkey sign-in beyond the passkey.
+type LoginOptions struct {
+	// Remember asks for a device session (see DeviceIdleTimeout).
+	Remember bool
+	// UserAgent of the request; only the label of deviceName is kept.
+	UserAgent string
+	// PreviousToken is the session cookie the browser sent along, "" for
+	// none. Its session ends; the sign-in never takes it over.
+	PreviousToken string
+}
+
+// LoginFinish verifies the passkey response and signs the account in with
+// a new session. Every failure returns ErrCeremony or ErrVerification and
+// is recorded as auth.login_failed with a reason.
+func (s *Service) LoginFinish(ctx context.Context, ceremonyID string, credential json.RawMessage, opts LoginOptions) (SignIn, error) {
 	c, ok := s.ceremonies.take(ceremonyID, kindLogin, s.now())
 	if !ok {
 		return SignIn{}, s.loginFailed(ctx, reasonCeremony, ErrCeremony)
@@ -276,12 +287,22 @@ func (s *Service) LoginFinish(ctx context.Context, ceremonyID string, credential
 			int64(cred.Authenticator.SignCount), formatTime(now), cred.ID); err != nil {
 			return err
 		}
-		token, sess, err := s.issue(ctx, tx, acc.ID)
+		if err := s.endPrevious(ctx, tx, opts.PreviousToken); err != nil {
+			return err
+		}
+		var token string
+		var sess Session
+		var err error
+		if opts.Remember {
+			token, sess, err = s.issueDevice(ctx, tx, acc.ID, deviceName(opts.UserAgent))
+		} else {
+			token, sess, err = s.issue(ctx, tx, acc.ID)
+		}
 		if err != nil {
 			return err
 		}
 		in = SignIn{Session: sess, Token: token}
-		_, err = s.log.AppendTx(ctx, tx, userEntry(acc.ID, actionLogin, nil))
+		_, err = s.log.AppendTx(ctx, tx, userEntry(acc.ID, actionLogin, map[string]string{"remember": strconv.FormatBool(opts.Remember)}))
 		return err
 	})
 	if err != nil {
@@ -289,6 +310,30 @@ func (s *Service) LoginFinish(ctx context.Context, ceremonyID string, credential
 	}
 	in.Account = acc
 	return in, nil
+}
+
+// endPrevious ends the session of token (current or previous token of a
+// device session) inside tx, so that a cookie planted before the sign-in
+// never becomes a signed-in session (session fixation). Nothing happens
+// for "" or an unknown token.
+func (s *Service) endPrevious(ctx context.Context, tx *sql.Tx, token string) error {
+	hash, ok := hashToken(token)
+	if !ok {
+		return nil
+	}
+	var id, accountID string
+	err := tx.QueryRowContext(ctx, `SELECT id, account_id FROM sessions WHERE token_hash = ?1 OR prev_token_hash = ?1`, hash[:]).Scan(&id, &accountID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, id); err != nil {
+		return err
+	}
+	_, err = s.log.AppendTx(ctx, tx, userEntry(accountID, actionLogout, map[string]string{"reason": "new_sign_in"}))
+	return err
 }
 
 func boolInt(b bool) int {

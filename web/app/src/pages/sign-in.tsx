@@ -1,16 +1,21 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { AuthLayout } from '@/components/auth-layout';
 import { ExternalButtons, useProviders } from '@/components/external-buttons';
+import { HelpLink } from '@/components/help-link';
 import { errorKind, passkeysSupported, signIn } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { beginExternal, type Provider } from '@/lib/external';
+import { helpHref } from '@/lib/help';
 import { goTo } from '@/lib/reload';
 import { useCallbackError } from '@/lib/use-callback-error';
 import { SecondStep } from './second-step';
+
+const optionClass =
+  'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
 
 /** ?schritt= value of the core's redirect to the second step after a provider. */
 export const SECOND_STEP = 'zweiter-faktor';
@@ -42,6 +47,10 @@ function SignInForm() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // On by default (maintainer's decision): on the phone nobody wants to
+  // sign in again and again; the hint asks to untick it on shared devices.
+  const [remember, setRemember] = useState(true);
+  const rememberHintId = useId();
   const prompt = useRef<AbortController | null>(null);
   const action = useRef<HTMLButtonElement>(null);
   const supported = passkeysSupported();
@@ -68,7 +77,7 @@ function SignInForm() {
     setMessage('');
     try {
       prompt.current = new AbortController();
-      await signIn(prompt.current.signal);
+      await signIn(prompt.current.signal, remember);
       if (next) {
         // Back to the module; the app itself is not shown first.
         goTo(next);
@@ -98,6 +107,25 @@ function SignInForm() {
       <p aria-live="polite" aria-atomic="true" className="text-body-medium text-on-surface-variant empty:hidden">
         {busy ? t('auth.followDevice') : ''}
       </p>
+      <div className="flex flex-col gap-1">
+        <label className={optionClass}>
+          <input
+            type="checkbox"
+            name="remember"
+            checked={remember}
+            aria-describedby={rememberHintId}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="size-5 shrink-0 accent-primary"
+          />
+          {t('auth.signIn.remember')}
+        </label>
+        <p id={rememberHintId} className="px-3 text-body-small text-on-surface-variant">
+          {t('auth.signIn.rememberHint')}
+        </p>
+        <HelpLink href={helpHref('angemeldet-bleiben', 'eigene-geraete')} className="px-3">
+          {t('auth.signIn.rememberHelp')}
+        </HelpLink>
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button
           ref={action}

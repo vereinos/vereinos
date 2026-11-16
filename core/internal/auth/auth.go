@@ -53,15 +53,28 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
 // Session lifetimes. A session ends after IdleTimeout without activity
 // (see Service.activity) or AbsoluteTimeout after sign-in, whichever
-// comes first.
+// comes first. A device session ("stay signed in on this device", only
+// from a passkey sign-in) ends after DeviceIdleTimeout without activity
+// or DeviceMaxSinceConfirm after the last confirmation; every
+// confirmation moves that end.
 const (
 	IdleTimeout     = 2 * time.Hour
 	AbsoluteTimeout = 12 * time.Hour
+
+	DeviceIdleTimeout     = 90 * 24 * time.Hour
+	DeviceMaxSinceConfirm = 180 * 24 * time.Hour
+	// DeviceRotateInterval is how often the token of a device session
+	// changes (see rotate).
+	DeviceRotateInterval = 24 * time.Hour
+	// prevTokenGrace is how long the token before a rotation still counts
+	// after the new one was used, for requests that were already under way.
+	prevTokenGrace = 2 * time.Minute
 
 	// ReauthWindow is how long a confirmation with a passkey or code
 	// allows sensitive changes such as adding or removing a factor.
@@ -100,6 +113,7 @@ const (
 	actionLogout          = "auth.logout"
 	actionLogoutAll       = "auth.logout_all"
 	actionSessionRevoke   = "auth.session_revoke"
+	actionSessionReuse    = "auth.session_reuse"
 	actionBootstrapLocked = "auth.bootstrap_locked"
 
 	systemActorID = "auth"
@@ -244,6 +258,20 @@ type Session struct {
 	// VerifiedAt is the last confirmation with a passkey or code, or the
 	// external sign-in of an account without a factor.
 	VerifiedAt time.Time
+	// Remember marks a device session (see DeviceIdleTimeout).
+	Remember bool
+	// DeviceName is the coarse label of the device (see deviceName), ""
+	// for an unknown one or a normal session.
+	DeviceName string
+	// rotatedAt is the last rotation of the token of a device session.
+	rotatedAt time.Time
+	// hasPrev: a token from before the last rotation still exists.
+	hasPrev bool
+	// prevValidUntil ends the grace of that token; zero while the new
+	// token has not been used.
+	prevValidUntil time.Time
+	// viaPrev: the request came with the token from before the rotation.
+	viaPrev bool
 	// factors is filled by Service.session for the request's session.
 	factors factorState
 }
@@ -424,15 +452,33 @@ func (s *Service) findSession(r *http.Request) (Session, error) {
 	}
 	ctx := r.Context()
 	sess, err := s.loadSession(ctx, `s.token_hash = ?`, hash[:])
+	if errors.Is(err, access.ErrUnauthenticated) {
+		// Only a device session has a previous token; the index holds
+		// just those rows.
+		if sess, err = s.loadSession(ctx, `s.prev_token_hash = ?`, hash[:]); err == nil {
+			sess.viaPrev = true
+		}
+	}
 	if err != nil {
 		return Session{}, err
 	}
 	now := s.now()
-	if s.activity(r) && now.Sub(sess.LastSeenAt) >= lastSeenInterval {
+	if err := s.checkPrevToken(ctx, &sess, now); err != nil {
+		return Session{}, err
+	}
+	active := s.activity(r, sess)
+	if active && now.Sub(sess.LastSeenAt) >= lastSeenInterval {
 		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, formatTime(now), sess.ID); err != nil {
 			return Session{}, fmt.Errorf("auth: identify: %w", err)
 		}
 		sess.LastSeenAt = now.UTC().Truncate(time.Second)
+	}
+	// A Bearer token (the CLI) never belongs to a device session; only a
+	// cookie can be replaced in the answer.
+	if active && len(r.Header.Values("Authorization")) == 0 {
+		if err := s.rotate(r, &sess, hash, now); err != nil {
+			return Session{}, err
+		}
 	}
 	return sess, nil
 }
@@ -446,7 +492,7 @@ func (s *Service) loadSession(ctx context.Context, where string, args ...any) (S
 	var hasFactor bool
 	var logins int
 	sess, err := scanSession(s.db.QueryRowContext(ctx,
-		`SELECT s.id, s.account_id, s.created_at, s.last_seen_at, s.expires_at, s.verified_at,
+		`SELECT `+sessionColumns+`,
 		        EXISTS (SELECT 1 FROM passkeys p WHERE p.account_id = s.account_id)
 		        OR EXISTS (SELECT 1 FROM totp t WHERE t.account_id = s.account_id),
 		        a.factorless_logins
@@ -500,7 +546,35 @@ func singleCookie(r *http.Request, name string) (string, bool) {
 }
 
 func (s *Service) valid(sess Session, now time.Time) bool {
-	return now.Before(sess.ExpiresAt) && now.Before(sess.LastSeenAt.Add(IdleTimeout))
+	return now.Before(sess.End())
+}
+
+// idleTimeout is how long the session lasts without activity.
+func (sess Session) idleTimeout() time.Duration {
+	if sess.Remember {
+		return DeviceIdleTimeout
+	}
+	return IdleTimeout
+}
+
+// End is when the session ends unless there is activity before: the
+// earlier of the idle timeout from LastSeenAt and ExpiresAt.
+func (sess Session) End() time.Time {
+	if idle := sess.LastSeenAt.Add(sess.idleTimeout()); idle.Before(sess.ExpiresAt) {
+		return idle
+	}
+	return sess.ExpiresAt
+}
+
+// cookieExpires is when the cookie of the session expires. A normal
+// session keeps its cookie until ExpiresAt, as activity holds off its idle
+// timeout without a new cookie. A device session gets a new cookie with
+// every rotation, so its cookie ends with End.
+func (sess Session) cookieExpires() time.Time {
+	if sess.Remember {
+		return sess.End()
+	}
+	return sess.ExpiresAt
 }
 
 // sameOrigin is the CSRF check for unsafe methods: the Origin header must
@@ -527,12 +601,28 @@ func (s *Service) sameOrigin(r *http.Request) bool {
 // session alive with fetch, <img> or a jump to /oidc/authorize. Without
 // Sec-Fetch-Site (old browsers, the CLI) a foreign Origin still marks a
 // request of another page.
-func (s *Service) activity(r *http.Request) bool {
+//
+// A device session also counts a top-level navigation of a module of the
+// same site to /oidc/authorize (see moduleRenewal): whoever uses only a
+// module from the home screen stays signed in. DeviceMaxSinceConfirm
+// still ends such a session.
+func (s *Service) activity(r *http.Request, sess Session) bool {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
-		return site == "same-origin" || site == "none"
+		return site == "same-origin" || site == "none" || sess.Remember && moduleRenewal(r)
 	}
 	o := r.Header.Get("Origin")
 	return o == "" || o == s.origin
+}
+
+// moduleRenewal reports whether r is a top-level navigation from the same
+// site to the authorization endpoint, as a module causes it to renew its
+// own session. fetch, <img>, frames and other sites never match.
+func moduleRenewal(r *http.Request) bool {
+	h := r.Header
+	site := h.Get("Sec-Fetch-Site")
+	return r.Method == http.MethodGet && r.URL.Path == oidc.AuthorizePath &&
+		h.Get("Sec-Fetch-Mode") == "navigate" && h.Get("Sec-Fetch-Dest") == "document" &&
+		(site == "same-site" || site == "same-origin")
 }
 
 func unsafeMethod(m string) bool {
@@ -619,8 +709,9 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	var sessions, tokens, invites int64
 	var accounts int
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`,
-			formatTime(now), formatTime(now.Add(-IdleTimeout)))
+		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?
+			 OR remember = 0 AND last_seen_at <= ? OR remember = 1 AND last_seen_at <= ?`,
+			formatTime(now), formatTime(now.Add(-IdleTimeout)), formatTime(now.Add(-DeviceIdleTimeout)))
 		if err != nil {
 			return err
 		}
@@ -687,7 +778,7 @@ func (s *Service) deleteErased(ctx context.Context, tx *sql.Tx) (int, error) {
 
 // ListSessions returns the valid sessions of an account, newest first.
 func (s *Service) ListSessions(ctx context.Context, accountID string) ([]Session, error) {
-	rows, err := s.db.QueryContext(ctx, selectSession+` WHERE account_id = ? ORDER BY created_at DESC, id`, accountID)
+	rows, err := s.db.QueryContext(ctx, selectSession+` WHERE s.account_id = ? ORDER BY s.created_at DESC, s.id`, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: list sessions: %w", err)
 	}
@@ -782,21 +873,44 @@ func (s *Service) issue(ctx context.Context, tx *sql.Tx, accountID string) (stri
 // issueVerified creates a session like issue whose last confirmation was
 // at verified, which is never later than now.
 func (s *Service) issueVerified(ctx context.Context, tx *sql.Tx, accountID string, verified time.Time) (string, Session, error) {
-	var raw [tokenBytes]byte
-	_, _ = rand.Read(raw[:]) // never fails; crashes the program if the OS has no randomness
-	hash := sha256.Sum256(raw[:])
+	return s.insertSession(ctx, tx, accountID, verified, false, "")
+}
+
+// issueDevice creates a device session (see DeviceIdleTimeout), confirmed
+// now, for the device called device (see deviceName).
+func (s *Service) issueDevice(ctx context.Context, tx *sql.Tx, accountID, device string) (string, Session, error) {
+	return s.insertSession(ctx, tx, accountID, s.now(), true, device)
+}
+
+func (s *Service) insertSession(ctx context.Context, tx *sql.Tx, accountID string, verified time.Time, remember bool, device string) (string, Session, error) {
+	token, hash := newToken()
 	now := s.now().UTC().Truncate(time.Second)
 	if verified = verified.UTC().Truncate(time.Second); verified.After(now) {
 		verified = now
 	}
 	sess := Session{ID: newID(), AccountID: accountID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout), VerifiedAt: verified}
+	rotated := ""
+	if remember {
+		sess.Remember, sess.DeviceName, sess.rotatedAt = true, device, now
+		sess.ExpiresAt = verified.Add(DeviceMaxSinceConfirm)
+		rotated = formatTime(now)
+	}
 	_, err := tx.ExecContext(ctx,
-		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		sess.ID, hash[:], accountID, formatTime(now), formatTime(now), formatTime(sess.ExpiresAt), formatTime(verified))
+		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at, verified_at, remember, device_name, rotated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		sess.ID, hash[:], accountID, formatTime(now), formatTime(now), formatTime(sess.ExpiresAt), formatTime(verified),
+		boolInt(remember), device, rotated)
 	if err != nil {
 		return "", Session{}, err
 	}
-	return base64.RawURLEncoding.EncodeToString(raw[:]), sess, nil
+	return token, sess, nil
+}
+
+// newToken returns a new session token and its SHA-256.
+func newToken() (string, [32]byte) {
+	var raw [tokenBytes]byte
+	_, _ = rand.Read(raw[:]) // never fails; crashes the program if the OS has no randomness
+	return base64.RawURLEncoding.EncodeToString(raw[:]), sha256.Sum256(raw[:])
 }
 
 // hashToken decodes a cookie value and returns the SHA-256 of the token.
@@ -837,22 +951,32 @@ func (s *Service) clearCookie() *http.Cookie {
 	}
 }
 
-const selectSession = `SELECT id, account_id, created_at, last_seen_at, expires_at, verified_at FROM sessions`
+// sessionColumns are the columns of a session s that scanSession reads.
+const sessionColumns = `s.id, s.account_id, s.created_at, s.last_seen_at, s.expires_at, s.verified_at,
+	s.remember, s.device_name, s.rotated_at, s.prev_token_hash IS NOT NULL, s.prev_valid_until`
+
+const selectSession = `SELECT ` + sessionColumns + ` FROM sessions s`
 
 type scanner interface{ Scan(dest ...any) error }
 
-// scanSession reads the columns of selectSession and then extra.
+// scanSession reads sessionColumns and then extra.
 func scanSession(sc scanner, extra ...any) (Session, error) {
 	var sess Session
-	var created, seen, expires, verified string
-	if err := sc.Scan(append([]any{&sess.ID, &sess.AccountID, &created, &seen, &expires, &verified}, extra...)...); err != nil {
+	var created, seen, expires, verified, rotated, prevUntil string
+	if err := sc.Scan(append([]any{&sess.ID, &sess.AccountID, &created, &seen, &expires, &verified,
+		&sess.Remember, &sess.DeviceName, &rotated, &sess.hasPrev, &prevUntil}, extra...)...); err != nil {
 		return Session{}, err
 	}
 	var err error
 	for _, f := range []struct {
-		dst *time.Time
-		src string
-	}{{&sess.CreatedAt, created}, {&sess.LastSeenAt, seen}, {&sess.ExpiresAt, expires}, {&sess.VerifiedAt, verified}} {
+		dst      *time.Time
+		src      string
+		optional bool
+	}{{&sess.CreatedAt, created, false}, {&sess.LastSeenAt, seen, false}, {&sess.ExpiresAt, expires, false},
+		{&sess.VerifiedAt, verified, false}, {&sess.rotatedAt, rotated, true}, {&sess.prevValidUntil, prevUntil, true}} {
+		if f.optional && f.src == "" {
+			continue
+		}
 		if *f.dst, err = time.Parse(time.RFC3339, f.src); err != nil {
 			return Session{}, fmt.Errorf("session %s: %w", sess.ID, err)
 		}
