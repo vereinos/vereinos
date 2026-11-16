@@ -199,8 +199,8 @@ func (c *cli) importMembers(args []string) error {
 		return err
 	}
 	var res struct {
-		Created int `json:"created"`
-		Updated int `json:"updated"`
+		Created     int `json:"created"`
+		Updated     int `json:"updated"`
 		Skipped     int `json:"skipped"`
 		Departments int `json:"departments"`
 	}

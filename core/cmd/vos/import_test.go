@@ -436,7 +436,9 @@ func TestImportOnlyDepartments(t *testing.T) {
 		p["new"], p["existing"], p["departments"] = 0, 4, 2
 		return http.StatusOK, p
 	}
-	ic.result = func() (int, any) { return http.StatusOK, map[string]int{"created": 0, "updated": 0, "skipped": 4, "departments": 2} }
+	ic.result = func() (int, any) {
+		return http.StatusOK, map[string]int{"created": 0, "updated": 0, "skipped": 4, "departments": 2}
+	}
 	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV))
 	if r.code != 0 || !strings.Contains(r.stderr, "Department memberships to add: 2") || !strings.Contains(r.stdout, "Department memberships added: 2.") {
 		t.Fatalf("result = %+v, calls %v", r, ic.callList())
