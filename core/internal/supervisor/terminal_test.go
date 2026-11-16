@@ -534,3 +534,55 @@ func TestTerminalSweep(t *testing.T) {
 		}
 	})
 }
+
+// Without the setgid bit on <root>, <tid> gets the supervisor's own group
+// and vos-core cannot create core.sock in it: POST refuses before docker
+// run. group stands in for the file system, which only root could give
+// a foreign group.
+func TestTerminalGroup(t *testing.T) {
+	t.Run("foreign group without setgid", func(t *testing.T) {
+		f := newTerminalFixture(t)
+		f.m.group = func(path string) (int, error) {
+			if path == f.root {
+				return 2001, nil
+			}
+			return 2002, nil
+		}
+		code, _, body := f.do(t, http.MethodPost, TerminalsPath, "")
+		if code != http.StatusServiceUnavailable || errorCode(body) != "terminal_unavailable" {
+			t.Fatalf("POST: %d %s", code, body)
+		}
+		if len(f.d.runs) != 0 {
+			t.Errorf("docker run: %q", f.d.runs)
+		}
+		if entries, _ := os.ReadDir(f.root); len(entries) != 0 {
+			t.Errorf("directories left: %v", entries)
+		}
+		if len(f.m.open) != 0 {
+			t.Errorf("still open: %v", f.m.open)
+		}
+		if log := f.log.String(); !strings.Contains(log, "has group 2002, not the group 2001 of "+f.root) || !strings.Contains(log, "setgid") {
+			t.Errorf("log: %s", log)
+		}
+	})
+	t.Run("group fails", func(t *testing.T) {
+		f := newTerminalFixture(t)
+		f.m.group = func(string) (int, error) { return 0, errors.New("stat failed") }
+		if code, _, body := f.do(t, http.MethodPost, TerminalsPath, ""); code != http.StatusInternalServerError || len(f.d.runs) != 0 {
+			t.Fatalf("POST: %d %s, runs %q", code, body, f.d.runs)
+		}
+	})
+	t.Run("setgid", func(t *testing.T) {
+		f := newTerminalFixture(t)
+		mkdirMode(t, f.root, os.ModeSetgid|0o750)
+		tid := f.create(t)
+		fi, err := os.Lstat(f.root)
+		if err != nil || fi.Mode() != os.ModeDir|os.ModeSetgid|0o750 {
+			t.Fatalf("terminal root: %v %v", fi.Mode(), err)
+		}
+		want, _ := pathGroup(f.root)
+		if got, err := pathGroup(filepath.Join(f.root, tid)); err != nil || got != want {
+			t.Errorf("group of the terminal directory: %d %v, want %d", got, err, want)
+		}
+	})
+}

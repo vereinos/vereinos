@@ -41,3 +41,6 @@ func checkIngressDir(path string, fi os.FileInfo) error {
 func checkOwnerOnly(string, os.FileInfo) error { return nil }
 
 func listenRelay(path string) (net.Listener, error) { return net.Listen("unix", path) }
+
+// pathGroup returns -1: outside Unix there is no group to compare.
+func pathGroup(string) (int, error) { return -1, nil }
