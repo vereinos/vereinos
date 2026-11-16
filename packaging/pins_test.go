@@ -342,6 +342,7 @@ func TestReleaseBuildsModuleImages(t *testing.T) {
 	}
 	for _, want := range []string{
 		"--provenance=false",
+		"build_image --no-cache --output \"type=oci,",
 		"--sbom=false",
 		"rewrite-timestamp=true",
 		"IMAGE_PLATFORMS=linux/amd64,linux/arm64",

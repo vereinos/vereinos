@@ -126,7 +126,10 @@ for manifest in "$work"/src/modules/*/module.json; do
 	# digest of the one is the digest of the other.
 	opts="name=$ref,oci-mediatypes=true,compression=gzip,force-compression=true,rewrite-timestamp=true"
 	echo "  $id: $ref"
-	build_image --output "type=oci,dest=$images/$id.tar,$opts" --metadata-file "$images/$id.oci.json" ||
+	# --no-cache: rewrite-timestamp only clamps times after SOURCE_DATE_EPOCH,
+	# so a layer cached from a build of an older commit would keep its older
+	# times and change the digest. The push below reuses this build's layers.
+	build_image --no-cache --output "type=oci,dest=$images/$id.tar,$opts" --metadata-file "$images/$id.oci.json" ||
 		die "the image of $id did not build (modules/$id/Dockerfile)"
 	digest=$(metadata_digest "$images/$id.oci.json")
 	[ -n "$digest" ] || die "no image digest for $id in the buildx metadata"
