@@ -216,6 +216,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Release: Modul-Images pinnen (#47) – 6fe8c5e – Deployment (scripts/release, release-sign, Dockerfiles), neue Build-Abhängigkeit moby/buildkit (gepinnt); echter Push erfolgt, Installation Chat/Imkerei in der VM bestanden (2026-11-16)
 - [ ] Vereinsstruktur Teil 1b – 08c0360 – Nutzerdaten (Import/Export Zugehörigkeiten, Art. 9), ambiguous_member im Import
 - [ ] Modul-Anmeldung folgt weiter (#53) – 976e287 – Zugang (Anmeldung, Authorize-Weg wirkt wie Lax); Handprüfung VM mit 2026.11.2
+- [ ] Release: Modul-Images reproduzierbar über Commits – ddd38d0 – Deployment (scripts/release, Modulversionen chat 2026.11.5, imkerei 2026.11.4)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -418,7 +419,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Kleinkram VM-Test: Push-Fehlermeldung mit Grund (Brave u. a.) (#48); Postfach in der Navigation der Verwaltung, erste Person auf Wunsch als Mitglied anlegen, doppelte „Next steps“ von Paket und install.sh (#49) (job kleinkram-vm-test-32c2)
 - [ ] Kleinkram aus kleinkram-vm-test-32c2 (niedrig): Vereins-Assistent überspringt beim Laden eines gespeicherten Schritts „Du im Verein“ nicht, wenn members.write fehlt (club-wizard.tsx:101); Push-Dialog: Textverkettung bei Brave-Blockierung und Zustand „unsupported“ ohne Hauptknopf
 - [x] Modul-Anmeldung: angemeldet auf /anmelden mit gültigem `weiter` → volle Navigation zu `weiter` statt `/` (auth-gate.tsx); Test mit Strict-Cookie-Szenario (#53) (job modul-anmeldung-weiter-1dd9)
-- [~] Release: Modul-Images reproduzierbar über Commits hinweg – SOURCE_DATE_EPOCH je Modul aus dem letzten Commit, der dessen Bau-Eingaben ändert (2026.11.2 brach ab: chat 2026.11.4 anderer Digest ohne Änderung am Chat) (job release-epoch-je-modul-d551)
+- [x] Release: Modul-Images reproduzierbar über Commits hinweg – SOURCE_DATE_EPOCH je Modul aus dem letzten Commit, der dessen Bau-Eingaben ändert (2026.11.2 brach ab: chat 2026.11.4 anderer Digest ohne Änderung am Chat) (job release-epoch-je-modul-d551)
+- [ ] Kleinkram aus release-epoch-je-modul-d551 (niedrig): epoch_test prüft !-Ausschlüsse nur textuell (z. B. !*/** würde alles ausschließen) – Ausschluss darf keinen Einschluss-Pfad treffen; ADD und RUN --mount=type=bind im Dockerfile-Test ablehnen
 - [ ] Rollen-Editor in der Oberfläche (#50)
 - [ ] Kalender: Modul „Termine“ (anlegen/ändern/löschen für Person, Rolle, später Gruppe) und Monatsansicht im Kern (#51)
 - [~] Konzept Systemlandschaft Test/Produktion mit Transportaufträgen, Sperre der Produktion, Rückweg Produktion → Test, Umschalter in der Oberfläche (#52) – Konzept in docs/konzept-systemlandschaft.md, geprüft; Entscheidungen E1–E14 am 2026-11-16 nach Empfehlung, E1 mit dringendem Weg (Rückgängig/Korrektur ohne Wartezeit), E8 Abstand frei einstellbar; nächster Schritt: Job 1 (Markierung, Umschalter) (job systemlandschaft-konzept-f1c2)
