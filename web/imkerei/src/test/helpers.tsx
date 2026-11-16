@@ -121,12 +121,31 @@ export async function flush() {
 
 /**
  * Flushes until cond holds, for steps that take more rounds than one flush
- * (a query loaded anew after a command). Throws after timeout ms.
+ * (a query loaded anew after a command). Throws after timeout ms. Measured
+ * with performance.now(): Date.now() stands still in tests that fake Date.
  */
 export async function until(cond: () => boolean | Promise<boolean>, { timeout = 5000 }: { timeout?: number } = {}) {
-  const end = Date.now() + timeout;
+  const end = performance.now() + timeout;
   while (!(await cond())) {
-    if (Date.now() > end) throw new Error(`condition not met within ${timeout} ms`);
+    if (performance.now() > end) throw new Error(`condition not met within ${timeout} ms`);
+    await flush();
+  }
+}
+
+/**
+ * Calls get until it no longer throws and returns its result, as in
+ * eventually(() => field(root, 'Name')): how many flushes a page needs to
+ * load varies under load (docs/tests-unter-last.md). After timeout ms the
+ * last error of get is thrown.
+ */
+export async function eventually<T>(get: () => T, { timeout = 5000 }: { timeout?: number } = {}): Promise<T> {
+  const end = performance.now() + timeout;
+  for (;;) {
+    try {
+      return get();
+    } catch (e) {
+      if (performance.now() > end) throw e;
+    }
     await flush();
   }
 }

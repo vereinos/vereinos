@@ -86,6 +86,16 @@ Mit `--sequence.shuffle` ist immer der Test langsam, der gerade zuerst läuft, e
 
 **Nachher:** `LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20`: 20/20 grün (Last 23).
 
+### `web/imkerei/src/batch.test.tsx`, ganze Datei („no label …“)
+
+**Vorher:** Im Gesamtlauf von `./scripts/check` sporadisch rot mit `no label "…"` (Label nicht gefunden), einzeln grün. `LOAD=8 scripts/flaky-repeat imkerei src/batch.test.tsx 20` (Last 14) und `LOAD=24 … 10` (Last bis 43) waren auf diesem Rechner 20/20 und 10/10 grün, der Fehler zeigte sich also nicht direkt. Sichtbar wurde er, als `flush()` vorübergehend weniger Runden drehte: Mit 6 Runden je `flush()`, aber nur einem `flush()` in `renderApp` statt drei waren 4 von 24 Tests rot (`no label "Notizen"`, `no submit button …`), mit je einer Runde 20 von 24.
+
+**Ursache:** Fast jeder Test der Datei griff direkt nach `renderApp`, `click` oder `submit` mit `field()`/`button()` zu oder prüfte Text, ohne auf die Seite zu warten. Damit hing er davon ab, dass eine feste Zahl von Makrotasks (3 × 6 nach dem Rendern, 6 nach einem Klick) reicht, bis `/api/me`, IndexedDB und die Abfragen der Seite fertig sind. Wie viele Runden das braucht, hängt von der Reihenfolge von `setTimeout(0)` und den Rückrufen von fake-indexeddb ab, und die verschiebt sich unter Last. Dazu kommt: Bei der Durchsicht steht die Überschrift des Volks schon da, bevor das Formular geladen ist; ein Test, der auf die Überschrift wartete, fand danach „Notizen“ trotzdem nicht. Außerdem lief das `until` aus `test/helpers.tsx` in dieser Datei nie in sein Zeitlimit: Es maß mit `Date.now()`, und die Datei friert `Date` mit Fake-Timern ein. Das lokale `until` der Datei zählte stattdessen 60 Runden, also wieder eine feste Zahl.
+
+**Behebung (nur Testcode):** `until` misst mit `performance.now()`, das die Fake-Timer für `Date` nicht anhalten. Neu ist `eventually(get)`: ruft `get` (etwa `() => field(root, 'Name')`) so lange, bis es nicht mehr wirft, und wirft nach dem Zeitlimit den letzten Fehler, also weiter `no label "Name"`. In `batch.test.tsx` wartet jeder Test vor dem ersten Zugriff auf den Zustand, den er prüft: `atHive(app, name)` auf Überschrift und Formular des Volks, `apiaryLoaded(app)` auf die Völker des Stands und das Ende der Ladezeile der Sammel-Durchsichten, sonst `until` auf den erwarteten Text, Pfad oder die gesendeten Anfragen. Das lokale `until` mit 60 Runden ist entfallen. Prüfungen auf Abwesenheit (`not.toContain`) stehen erst nach einem Warten auf einen geladenen Zustand, sonst wären sie auf einer halb geladenen Seite wertlos. Kein Test und keine Prüfung ist weggefallen, kein Zeitlimit wurde erhöht.
+
+**Nachher:** Mit vorübergehend verkürzten Runden (1 Runde je `flush()`, 0 bis 3 `flush()` in `renderApp`) wie auch verlängerten (30 Runden je `flush()`, 10 `flush()` in `renderApp`) 24/24 grün, auch mit `--sequence.shuffle`. `LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20`: 20/20 grün (Last 5 bis 6). `LOAD=8 SHUFFLE=1 scripts/flaky-repeat imkerei src/batch.test.tsx 20` mit gleichzeitig wiederholtem `cd web && pnpm test`: 20/20 grün (Last 24).
+
 ### `core/internal/inbox`, `TestConcurrentDeliverSameKey`
 
 **Vorher:** Unter Linux nicht reproduzierbar, denn POSIX-`rename` ersetzt das Ziel atomar. Beobachtet wurde der Fehler unter Windows.
