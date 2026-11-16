@@ -218,6 +218,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Modul-Anmeldung folgt weiter (#53) – 976e287 – Zugang (Anmeldung, Authorize-Weg wirkt wie Lax); Handprüfung VM mit 2026.11.2
 - [ ] Release: Modul-Images reproduzierbar über Commits – ddd38d0 – Deployment (scripts/release, Modulversionen chat 2026.11.5, imkerei 2026.11.4)
 - [ ] Lokaler Test: public_url *.localhost – 9c6bc61 – Zugang (Cookie-Namen immer __Host-, doppelte Cookies = abgemeldet), Konfiguration, install.sh; Handprüfung VM (Leiste im Modul unter verein.localhost)
+- [ ] Angemeldet bleiben auf dem Handy – 05760d9 – Migration 0041, Zugang (Geräte-Sitzungen 90/180 Tage, Token-Rotation, Reuse-Erkennung), Nutzerdaten (Gerätename); Handprüfung auf dem Handy in der VM
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -424,7 +425,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kleinkram aus release-epoch-je-modul-d551 (niedrig): epoch_test prüft !-Ausschlüsse nur textuell (z. B. !*/** würde alles ausschließen) – Ausschluss darf keinen Einschluss-Pfad treffen; ADD und RUN --mount=type=bind im Dockerfile-Test ablehnen
 - [x] Lokaler Test realistisch: public_url mit http auch für Unterdomänen von localhost (z. B. http://verein.localhost:8300), damit Module (<id>.verein.localhost) zur selben Site gehören wie der Kern (obere Leiste, App-Raster, Strict-Cookie) – VM-Test 2026-11-16 (job localhost-unterdomaene-502b)
 - [~] Konzept Gastkonten/Helfer: Entscheidung Maintainer 2026-11-16 – Helfer bzw. Gäste gibt es pro Mitglied (z. B. je Imker); ein Helfer muss kein Mitglied sein, kann es aber; Einladung durch das Mitglied, Sichtbarkeit nur für die Einladenden, Freigaben durch Module, Ende/Löschfrist (VM-Test 2026-11-16) (job gastkonten-konzept-7f5c) – Konzept in docs/konzept-gastkonten.md, geprüft (2 Runden); Entscheidungen E1–E13 am 2026-11-16 nach Empfehlung; Bau nach handy-angemeldet-bleiben; Entscheidung Maintainer 2026-11-16: Gäste nur für Module (z. B. Imkerei), landen direkt im Modul; Anmeldung per Link auf das Handy (einmal gültig, bindet das Gerät 90 Tage, Verlängerung bei Nutzung, neuer Link durch das Mitglied), Passkey optional, kein Passwort
-- [~] Angemeldet bleiben auf dem Handy: Entscheidung Maintainer 2026-11-16 – Geräte-Sitzung 90 Tage, verlängert bei Nutzung, für alle Konten; heikle Aktionen weiter mit frischer Bestätigung; Handy verbinden per QR-Code vom PC oder per Link; Geräteliste mit Abmelden (VM-Test 2026-11-16: Anmeldung auf dem Handy zu oft) (job handy-angemeldet-bleiben-931a)
+- [x] Angemeldet bleiben auf dem Handy: Entscheidung Maintainer 2026-11-16 – Geräte-Sitzung 90 Tage, verlängert bei Nutzung, für alle Konten; heikle Aktionen weiter mit frischer Bestätigung; Handy verbinden per QR-Code vom PC oder per Link; Geräteliste mit Abmelden (VM-Test 2026-11-16: Anmeldung auf dem Handy zu oft) (job handy-angemeldet-bleiben-931a)
+- [ ] Handy verbinden per QR-Code vom PC (Teil 2 aus handy-angemeldet-bleiben-931a, Spec „Später“); Gerät umbenennen; angemeldet bleiben bei externer Anmeldung; DBSC
 - [ ] Module: Sitzungs-Cookies mit __Host- und Secure auch unter http://localhost/*.localhost, doppelte Cookies als keins werten, Regel zentral im SDK/Modul-Vorlage (Chat, Imkerei) – aus localhost-unterdomaene-502b (niedrig)
 - [~] Imkerei 3a-i: Honigernte im Backend mit Wartezeit-Prüfung (Spec in factory/jobs/imkerei-etappe3-konzept-90f0/spec.md, Konzept docs/konzept-imkerei-etappe3.md) (job imkerei-ernte-3a-i-c6e4)
 - [ ] Rollen-Editor in der Oberfläche (#50)
