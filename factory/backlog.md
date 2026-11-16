@@ -214,6 +214,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Terminal im Debian-Paket (#46) – 4f66025 – Deployment (packaging/tmpfiles, supervisor); VM-Abnahme nach Update 2026.11.1 offen (Kriterium 5)
 - [ ] Kleinkram VM-Test (#48, #49) – 3cd567d – Nutzerdaten/Zugang (POST /api/v1/members/self, Konto↔Mitglied), Deployment (postinst, install.sh); Handprüfung AK 9 in der VM
 - [ ] Release: Modul-Images pinnen (#47) – 6fe8c5e – Deployment (scripts/release, release-sign, Dockerfiles), neue Build-Abhängigkeit moby/buildkit (gepinnt); echter Push und VM-Abnahme mit 2026.11.1 offen
+- [ ] Vereinsstruktur Teil 1b – 08c0360 – Nutzerdaten (Import/Export Zugehörigkeiten, Art. 9), ambiguous_member im Import
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -421,7 +422,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 
 ## Kern 3 – Daten, KI, Recht
 - [x] Vereinsstruktur Teil 1: Abteilungen als Baum, Beitragsarten je Abteilung, Zugehörigkeit Mitglied↔Abteilung mit Beginn/Ende, Oberfläche, Import/Export, Auskunft und Verzeichnis (Entscheidung 2026-11-13; Konzept in docs/konzept-vereinsstruktur.md, geprüft von Sicherheit und Code; Spec-Entwurf lokal in factory/jobs/vereinsstruktur-konzept/spec.md) (job vereinsstruktur-1a-5fbd)
-- [~] Vereinsstruktur Teil 1b: Oberfläche nach Spec (factory/jobs/vereinsstruktur-1a-5fbd/spec.md, Kriterien „(1b)“); dazu aus 1a: Import fängt joined_on hinter Zugehörigkeitsbeginn als Zeilenfehler ab (Vorschau zeigt es), Tx-Variante von Add für Import/„Neues Mitglied“ über changeMemberships; docs/rollen.md verlinkt core.departments.write auf abteilungen.md (Befunde niedrig) (job vereinsstruktur-1b-13a8)
+- [x] Vereinsstruktur Teil 1b: Oberfläche nach Spec (factory/jobs/vereinsstruktur-1a-5fbd/spec.md, Kriterien „(1b)“); dazu aus 1a: Import fängt joined_on hinter Zugehörigkeitsbeginn als Zeilenfehler ab (Vorschau zeigt es), Tx-Variante von Add für Import/„Neues Mitglied“ über changeMemberships; docs/rollen.md verlinkt core.departments.write auf abteilungen.md (Befunde niedrig) (job vereinsstruktur-1b-13a8)
+- [ ] Navigation Verwaltung: unter 600 px fehlen Verein und Rollen in der Leiste (7 Ziele, BAR_MAX 5) – „Mehr“-Ziel oder Reihenfolge prüfen (aus vereinsstruktur-1b-13a8)
 - [ ] Vereinsstruktur Teil 2: Gruppen von Hand und als Regel aus Abteilung/Beitragsart, selbst aktualisierend (Entscheidung 2026-11-13)
 - [ ] Vereinsstruktur Teil 3: Rollen über Gruppen zuweisen (zusätzlich zu direkt), Herkunft „warum hat X das Recht“, Schutz vor Rechteausweitung über alle Wege aus docs/konzept-vereinsstruktur.md Abschnitt 6 (auch Einladung/Kontobindung und künftige Zugehörigkeiten) und „immer ein Admin“ über beide Wege (admin per Trigger nie über Gruppen) (Entscheidung 2026-11-13); Kurzschlüssel `key` für Abteilungen und Gruppen schon in Teil 1/2 anlegen
 - [ ] Vereinsstruktur Teil 3b: Transport Test → Produktiv nach SAP-Muster – Gruppen-Definitionen mit Regel, Zuweisungen Rolle → Gruppe, optional Abteilungsbaum und Beitragsarten, Abgleich über Kurzschlüssel; nie Personen, Zugehörigkeiten oder Mitglieder in Gruppen; beim Einspielen Guards aus Teil 3 (einspielende Person darf alle Rollen vergeben, kein admin, Vorschau „wirkt für N Personen“) (Entscheidung Maintainer 2026-11-13, E7)
