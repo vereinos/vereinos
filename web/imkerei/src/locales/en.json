@@ -16,6 +16,7 @@
     "toApiaries": "To the apiaries",
     "feedTypes": "Feed types",
     "inventory": "Stock",
+    "harvests": "Harvests",
     "medicineRecords": "Records"
   },
   "notFound": {
@@ -478,7 +479,8 @@
     "boxes_one": "Now {{count}} box, {{frames}} frames",
     "boxes_other": "Now {{count}} boxes, {{frames}} frames",
     "split_one": "{{count}} frame moved",
-    "split_other": "{{count}} frames moved"
+    "split_other": "{{count}} frames moved",
+    "harvest": "{{amount}} {{unit}} of honey"
   },
   "actionType": {
     "FEEDING": "Feeding",
@@ -1333,5 +1335,172 @@
     "plan": "Plan",
     "notNow": "Not now",
     "planned": "Next inspection planned for {{date}}."
+  },
+  "harvest": {
+    "offline": "Harvests need a network connection.",
+    "toApiary": "To the apiary",
+    "deletedHive": "{{name}} (deleted)",
+    "status": {
+      "DRAFT": "Draft",
+      "IN_PROGRESS": "In progress",
+      "COMPLETED": "Completed"
+    },
+    "conflicts": {
+      "mark_one": "Withdrawal period",
+      "mark_other": "Withdrawal periods ({{count}})",
+      "title": "Withdrawal period still running",
+      "text": "On the day of the harvest, a treatment's withdrawal period is still running for these hives. Check whether the honey may be sold.",
+      "product": "Product: {{product}}",
+      "treated": "Treated on {{date}}",
+      "until": "Withdrawal period until {{date}}"
+    },
+    "water": {
+      "rating": "Water content rating",
+      "ok": "OK",
+      "aboveQualityMark": "Above the quality mark (DIB)",
+      "aboveLimit": "Above the legal limit of the honey regulation",
+      "none": "No water content entered"
+    },
+    "validation": {
+      "frames": "Frames: a whole number from 1 to 100",
+      "weight": "Total weight: more than 0, at most 100,000",
+      "water": "Water content: 10 to 30 with at most one decimal"
+    },
+    "field": {
+      "date": "Date",
+      "honeyType": "Variety or forage (optional)",
+      "honeyTypeHint": "For example rapeseed, lime or heather. Heather honey has higher limits for the water content.",
+      "notes": "Note (optional)",
+      "notesHint": "Please do not name any people.",
+      "water": "Water content in % (optional)",
+      "waterHint": "{{min}} to {{max}}, for example 17.8. Leave empty if not measured."
+    },
+    "wizard": {
+      "title": "Start harvest",
+      "subtitle": "Apiary: {{name}}",
+      "steps": "Steps",
+      "stepOf": "Step {{n}} of {{total}}",
+      "step1": {
+        "title": "Hives",
+        "hint": "Which hives do you harvest from? Hives with a honey super are preselected.",
+        "none": "Choose at least one hive to go on."
+      },
+      "step2": {
+        "title": "Frames per hive",
+        "hint": "How many honey frames do you take from each hive? The weight is later shared among the hives by frames.",
+        "frames": "Frames of {{name}}",
+        "range": "1 to {{max}}"
+      },
+      "step3": {
+        "title": "Date and variety"
+      },
+      "back": "Back",
+      "next": "Next",
+      "submit": "Create harvest",
+      "later": "Later",
+      "laterHint": "Later creates nothing and keeps nothing; you go back to the apiary.",
+      "noHives": "This apiary has no active hives."
+    },
+    "detail": {
+      "title": "Harvest of {{date}}",
+      "apiary": "Apiary: {{name}}"
+    },
+    "hives": {
+      "title": "Hives and frames",
+      "frames_one": "{{count}} frame",
+      "frames_other": "{{count}} frames",
+      "hint": "Frames per hive 1 to {{max}}. A weight already entered is shared anew when you save.",
+      "remove": "Take {{name}} out of the harvest",
+      "deletedHint": "Deleted hives drop out when you save.",
+      "none": "The harvest needs at least one hive.",
+      "add": "Add hive",
+      "choose": "Choose a hive",
+      "addButton": "Add",
+      "save": "Save hives"
+    },
+    "weight": {
+      "title": "Weight",
+      "total": "Total weight",
+      "hint": "More than 0, at most 100,000, rounded to 0.1; shared among the hives by frames.",
+      "unit": "Unit",
+      "save": "Save weight",
+      "notSet": "No weight yet",
+      "distribution": "Share per hive",
+      "scrollHint": "The table can be scrolled sideways.",
+      "hive": "Hive",
+      "amount": "Amount",
+      "share": "Share",
+      "frames": "Frames"
+    },
+    "details": {
+      "title": "Variety, water content, note",
+      "save": "Save details",
+      "none": "Not given"
+    },
+    "actions": {
+      "title": "Finish",
+      "noWeight": "You can finish once the total weight is saved.",
+      "inLot": "Stored as lot {{lot}}; it cannot be reopened any more.",
+      "finalize": "Finish",
+      "reopen": "Reopen",
+      "delete": "Delete draft",
+      "confirmTitle": "Finish anyway?",
+      "confirmText_one": "On the day of the harvest 1 withdrawal period is still running (see above). The harvest is still recorded at the hives.",
+      "confirmText_other": "On the day of the harvest {{count}} withdrawal periods are still running (see above). The harvest is still recorded at the hives.",
+      "confirm": "Finish anyway",
+      "deleteTitle": "Delete draft?",
+      "deleteText": "The harvest with its hives, frames and weight will be deleted."
+    },
+    "error": {
+      "unknownHive": "A hive is no longer at this apiary. Take it out of the harvest or reload the page.",
+      "completed": "Reopen the completed harvest first.",
+      "noWeight": "You can finish once the total weight is saved.",
+      "invalid": "The entries do not fit. Please check them.",
+      "offline": "No connection – try again.",
+      "forbidden": "Not allowed.",
+      "notFound": "Not found.",
+      "conflict": "Completed harvests cannot be deleted.",
+      "save": "Saving did not work. Please try again later."
+    },
+    "list": {
+      "title": "Harvests",
+      "subtitle": "Completed harvests per apiary and year",
+      "filtered": "Apiary: {{name}}",
+      "year": "Year",
+      "open": "Begun",
+      "resume": "Continue",
+      "resumeNamed": "Continue: harvest of {{date}}",
+      "empty": "No completed harvests in {{year}}.",
+      "total_one": "{{kg}} kg from {{count}} harvest",
+      "total_other": "{{kg}} kg from {{count}} harvests",
+      "hivesFrames_one": "{{count}} hive, {{frames}} frames",
+      "hivesFrames_other": "{{count}} hives, {{frames}} frames",
+      "unknownApiary": "Other apiary",
+      "allApiaries": "All apiaries"
+    },
+    "apiary": {
+      "title": "Harvests",
+      "start": "Start harvest",
+      "loading": "Loading harvests …",
+      "loadError": "The harvests could not be loaded.",
+      "empty": "No harvests at this apiary yet.",
+      "all": "All harvests"
+    },
+    "reminder": {
+      "title": "Harvest begun on {{date}}",
+      "text": "The weight or the finish is still missing.",
+      "resume": "Continue",
+      "drop": "Not now",
+      "more_one": "{{count}} more begun harvest at this apiary; it shows here after “Not now”.",
+      "more_other": "{{count}} more begun harvests at this apiary; the next shows here after “Not now”.",
+      "all": "See all begun ones"
+    },
+    "hive": {
+      "title": "Harvests",
+      "yearTotal": "{{year}}: {{kg}} kg of honey",
+      "toHarvest": "To the harvest",
+      "toHarvestNamed": "To the harvest of {{date}}",
+      "changeAtHarvest": "Change via the harvest"
+    }
   }
 }

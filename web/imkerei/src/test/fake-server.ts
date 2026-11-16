@@ -14,6 +14,9 @@ import {
   type BoxInput,
   type DirectoryEntry,
   type FrameSize,
+  type Harvest,
+  type HarvestHive,
+  type HarvestListItem,
   type Hive,
   type HiveStatus,
   type Inspection,
@@ -35,6 +38,8 @@ import {
   type TreatmentProduct,
   type UserFeedType,
   type VeterinaryMedicineCatalog,
+  type WaterRating,
+  type WithdrawalConflict,
 } from '@/types';
 
 /** A UUID v4 as lib/save.ts makes them. */
@@ -179,6 +184,35 @@ export function action(over: Partial<Action> & Pick<Action, 'type'>): Action {
     createdByUserName: 'Bernd Helfer',
     ...over,
   };
+}
+
+export function harvest(over: Partial<Harvest> = {}): Harvest {
+  return {
+    id: 'hv1',
+    apiaryId: 'a1',
+    date: '2026-07-15T10:00:00.000Z',
+    status: 'DRAFT',
+    totalWeightUnit: 'kg',
+    honeyType: null,
+    waterContent: null,
+    waterContentRating: null,
+    honeyLotId: null,
+    honeyLotNumber: null,
+    harvestHives: [{ id: 'hh1', hiveId: 'h1', hiveName: 'Volk 1', framesTaken: 8, honeyAmountUnit: 'kg' }],
+    withdrawalConflicts: [],
+    createdAt: '2026-07-15T10:00:00.000Z',
+    updatedAt: '2026-07-15T10:00:00.000Z',
+    ...over,
+  };
+}
+
+/** rateWaterContent of the module, for the fake answers only. */
+function rateWater(w: number | null, honeyType: string | null): WaterRating | null {
+  if (w === null) return null;
+  const heather = /heide|heather/i.test(honeyType ?? '');
+  if (w > (heather ? 23 : 20)) return 'aboveLimit';
+  if (w > (heather ? 21.4 : 18)) return 'aboveQualityMark';
+  return 'ok';
 }
 
 export function feedType(over: Partial<UserFeedType> = {}): UserFeedType {
@@ -364,9 +398,14 @@ export class FakeServer {
   keeperProfile: KeeperProfile = { name: null, address: null, registrationNumber: null, updatedAt: null };
   /** POST /logout ended the session of the module. */
   loggedOut = false;
+  /** Harvests; their conflicts come from withdrawalConflicts per hive below. */
+  harvests: Harvest[] = [];
+  /** The withdrawal conflicts the module would find, per hive of a harvest. */
+  withdrawalConflicts: Record<string, Omit<WithdrawalConflict, 'harvestDate'>[]> = {};
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
+  private headers = new Headers();
   private clock = 0;
 
   /** updated_at of a change: rises at least 1 ms per change, as the clock may stand in a test. */
@@ -390,6 +429,7 @@ export class FakeServer {
       if (failure === 0) throw new TypeError('Failed to fetch');
       return json({ statusCode: failure, message: 'server text that must not show', error: 'x' }, failure);
     }
+    this.headers = new Headers(init?.headers);
     const answer = this.route(method, url, body);
     const lost = `${method} ${url.pathname}`;
     if ((this.lose[lost] ?? 0) > 0) {
@@ -1044,6 +1084,149 @@ export class FakeServer {
     return undefined;
   }
 
+  /** A harvest as the module answers it: rating and conflicts computed when read. */
+  private harvestOut(h: Harvest): Harvest {
+    const conflicts = h.harvestHives.flatMap((hh) =>
+      (hh.hiveId ? (this.withdrawalConflicts[hh.hiveId] ?? []) : []).map((c) => ({ ...c, harvestDate: h.date })),
+    );
+    // A rating seeded on the harvest stands for one the module computed otherwise (until the next PUT).
+    return { ...structuredClone(h), waterContentRating: h.waterContentRating ?? rateWater(h.waterContent, h.honeyType), withdrawalConflicts: conflicts };
+  }
+
+  private harvestListOut(h: Harvest): HarvestListItem {
+    const { harvestHives, notes: _notes, updatedAt: _updated, ...rest } = this.harvestOut(h);
+    return { ...rest, hiveCount: harvestHives.length, totalFrames: harvestHives.reduce((n, hh) => n + hh.framesTaken, 0) };
+  }
+
+  /** Shares the weight by frames, each rounded to 0.1, as the module does. */
+  private share(h: Harvest) {
+    const frames = h.harvestHives.reduce((n, hh) => n + hh.framesTaken, 0);
+    for (const hh of h.harvestHives) {
+      hh.honeyAmountUnit = h.totalWeightUnit;
+      if (h.totalWeight === undefined) {
+        delete hh.honeyAmount;
+        delete hh.honeyPercentage;
+        continue;
+      }
+      hh.honeyAmount = Math.round(((h.totalWeight * hh.framesTaken) / frames) * 10) / 10;
+      hh.honeyPercentage = Math.round(((hh.framesTaken * 100) / frames) * 10) / 10;
+    }
+  }
+
+  private harvestRoute(method: string, url: URL, p: string[], body: Body | undefined): Response {
+    const bad = (message: string) => json({ statusCode: 400, message, error: 'Bad Request' }, 400);
+    const id = p[2];
+    const sub = p[3];
+    const hivesOf = (apiaryId: string, list: unknown): HarvestHive[] | Response => {
+      const out: HarvestHive[] = [];
+      for (const e of (list ?? []) as { hiveId: string; framesTaken: number }[]) {
+        const h = this.hives.find((x) => x.id === e.hiveId && x.apiaryId === apiaryId);
+        if (!h) return bad('harvestHives: unknown hive');
+        out.push({ id: this.id('hh'), hiveId: h.id, hiveName: h.name, framesTaken: e.framesTaken, honeyAmountUnit: 'kg' });
+      }
+      return out;
+    };
+    if (!id && method === 'GET') {
+      const apiaryId = this.headers.get('x-apiary-id');
+      const from = url.searchParams.get('startDate');
+      const to = url.searchParams.get('endDate');
+      const list = this.harvests
+        .filter((h) => !!this.role(h.apiaryId) && (!apiaryId || h.apiaryId === apiaryId))
+        .filter((h) => (from === null || h.date >= from) && (to === null || h.date <= to))
+        .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+      return json(list.map((h) => this.harvestListOut(h)));
+    }
+    if (!id && method === 'POST') {
+      const b = body as { apiaryId: string; date: string; harvestHives: unknown; honeyType?: string; notes?: string };
+      const role = this.role(b.apiaryId);
+      if (!role) return json({ statusCode: 404, message: 'Not Found' }, 404);
+      if (role === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+      const hives = hivesOf(b.apiaryId, b.harvestHives);
+      if (hives instanceof Response) return hives;
+      const now = this.stamp();
+      const h = harvest({
+        id: this.id('hv'),
+        apiaryId: b.apiaryId,
+        date: b.date,
+        honeyType: b.honeyType ?? null,
+        notes: b.notes,
+        harvestHives: hives,
+        createdAt: now,
+        updatedAt: now,
+      });
+      this.harvests.push(h);
+      return json(this.harvestOut(h), 201);
+    }
+    const h = this.harvests.find((x) => x.id === id);
+    if (!h || !this.role(h.apiaryId)) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (method === 'GET' && !sub) return json(this.harvestOut(h));
+    if (this.role(h.apiaryId) === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    const completed = h.status === 'COMPLETED';
+    if (method === 'PUT' && !sub) {
+      if (completed) return bad('Cannot edit completed harvest. Reopen it first.');
+      const b = body ?? {};
+      if ('harvestHives' in b) {
+        const hives = hivesOf(h.apiaryId, b.harvestHives);
+        if (hives instanceof Response) return hives;
+        h.harvestHives = hives;
+      }
+      if ('honeyType' in b) h.honeyType = (b.honeyType as string | null) ?? null;
+      if ('waterContent' in b) h.waterContent = (b.waterContent as number | null) ?? null;
+      if ('notes' in b) {
+        if (b.notes === null) delete h.notes;
+        else h.notes = b.notes as string;
+      }
+      h.waterContentRating = null;
+      this.share(h);
+      h.updatedAt = this.stamp();
+      return json(this.harvestOut(h));
+    }
+    if (method === 'PUT' && sub === 'weight') {
+      if (completed) return bad('Cannot edit completed harvest. Reopen it first.');
+      const b = body as { totalWeight: number; totalWeightUnit?: string };
+      h.totalWeight = Math.round(b.totalWeight * 10) / 10;
+      h.totalWeightUnit = b.totalWeightUnit ?? 'kg';
+      h.status = 'IN_PROGRESS';
+      this.share(h);
+      h.updatedAt = this.stamp();
+      return json(this.harvestOut(h));
+    }
+    if (method === 'POST' && sub === 'finalize') {
+      if (completed) return bad('Harvest is already completed');
+      if (h.totalWeight === undefined) return bad('Cannot finalize harvest without total weight');
+      h.status = 'COMPLETED';
+      for (const hh of h.harvestHives) {
+        if (!hh.hiveId || !hh.honeyAmount) continue;
+        this.actions.push(
+          action({
+            id: this.id('x'),
+            hiveId: hh.hiveId,
+            harvestId: h.id,
+            type: 'HARVEST',
+            date: h.date,
+            details: { type: 'HARVEST', amount: hh.honeyAmount, unit: hh.honeyAmountUnit },
+            createdByUserName: this.me.name,
+          }),
+        );
+      }
+      h.updatedAt = this.stamp();
+      return json(this.harvestOut(h));
+    }
+    if (method === 'POST' && sub === 'reopen') {
+      if (!completed) return bad('Only completed harvests can be reopened');
+      this.actions = this.actions.filter((a) => a.harvestId !== h.id);
+      h.status = 'IN_PROGRESS';
+      h.updatedAt = this.stamp();
+      return json(this.harvestOut(h));
+    }
+    if (method === 'DELETE' && !sub) {
+      if (completed) return json({ statusCode: 409, message: 'Cannot delete completed harvest. Reopen it first.' }, 409);
+      this.harvests = this.harvests.filter((x) => x !== h);
+      return json({ message: 'Harvest deleted successfully' });
+    }
+    return json({ statusCode: 404, message: 'Not Found' }, 404);
+  }
+
   private route(method: string, url: URL, body: Body | undefined): Response {
     const p = url.pathname.split('/').filter(Boolean);
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
@@ -1291,6 +1474,7 @@ export class FakeServer {
     }
 
     if (kind === 'batch-inspections') return this.batchRoute(method, url, p, body);
+    if (kind === 'harvests') return this.harvestRoute(method, url, p, body);
 
     if (kind === 'quick-checks') {
       if (!id && method === 'GET') {

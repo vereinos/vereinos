@@ -24,6 +24,7 @@ import { formatDate, formatNumber } from '@/lib/format';
 import { startView } from '@/lib/map';
 import { usePermissions } from '@/lib/permissions';
 import { BatchSection } from '@/pages/batch/batch-section';
+import { ApiaryHarvests } from '@/pages/harvest/apiary-harvests';
 import type { Hive } from '@/types';
 
 function HiveCard({ hive }: { hive: Hive }) {
@@ -338,6 +339,8 @@ export function ApiaryDetailPage() {
           </>
         )}
       </section>
+
+      <ApiaryHarvests apiary={a} canEdit={editHives(a.role)} />
 
       {manageApiary(a.role) && (
         <ConfirmDialog
