@@ -438,7 +438,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Gastkonten Job 1: Kern-API (Spec in factory/jobs/gastkonten-konzept-7f5c/spec.md, Konzept docs/konzept-gastkonten.md) (job gastkonten-1-2f3c)
 - [ ] Gastkonten Job 2: Oberfläche (Meine Helfer, Einladen, Neuen Link senden, Zugang zurücksetzen, /gast Annahme mit peek/accept, Mein Gastzugang, Verwaltung Schalter guests_enabled); Hinweise aus UX-Review Job 1: Pfade „Meine Helfer“/„Mein Gastzugang“ in recover.go, gaeste.md, guests.notify.passkey.text abgleichen; Oberfläche nutzt GET /api/v1/me (auth/status meldet Gäste als abgemeldet)
 - [ ] Imkerei: Ernte-Entwurf ohne Netz – Backend nimmt Kennung vom Browser (UNIQUE owner/client_id, einmalige Annahme), dann Warteschlange in der Oberfläche (aus imkerei-ernte-3a-ii-74f5)
-- [~] Test: web/imkerei/src/batch.test.tsx scheitert unter Last sporadisch („Label nicht gefunden“) – stabil machen (findBy/waitFor, Zeitlimits), ohne Abdeckung zu verlieren (job flaky-batch-test-7412)
+- [x] Test: web/imkerei/src/batch.test.tsx scheitert unter Last sporadisch („Label nicht gefunden“) – stabil machen (findBy/waitFor, Zeitlimits), ohne Abdeckung zu verlieren (job flaky-batch-test-7412)
 - [x] Rollen-Editor in der Oberfläche (#50) (job rollen-editor-c8d2)
 - [ ] Kleinkram aus rollen-editor-c8d2 (niedrig): Umbenennen-Icon eindeutiger; „Alle zuklappen“ bei vielen Rechte-Gruppen; Gruppenname gleich Modul-ID wird als Fallback unterdrückt (catalog.go:76)
 - [ ] Kalender: Modul „Termine“ (anlegen/ändern/löschen für Person, Rolle, später Gruppe) und Monatsansicht im Kern (#51)
