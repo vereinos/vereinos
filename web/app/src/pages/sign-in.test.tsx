@@ -1,10 +1,11 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderMembersApp, type } from '@/test/members';
-import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, SIGNED_OUT, stubApi } from '@/test/render';
+import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, SIGNED_OUT, stubApi, unmountAll } from '@/test/render';
 import { notAllowed, stubWebAuthn } from '@/test/webauthn';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { goTo } from '@/lib/reload';
+import { CONTINUE_KEY, CONTINUE_WINDOW_MS, claimContinue } from '@/lib/continue-guard';
 import { continuePath } from '@/pages/sign-in';
 
 vi.mock('@/lib/reload', () => ({ reloadPage: vi.fn(), goTo: vi.fn() }));
@@ -97,6 +98,94 @@ describe('sign-in for a module', () => {
     await click(signInButton(container));
     await flush();
     expect(goTo).toHaveBeenCalledExactlyOnceWith(AUTHORIZE);
+  });
+});
+
+const ENFORCED = {
+  ...SIGNED_IN,
+  account: { ...SIGNED_IN.account, factors: { passkeys: 0, totp: false } },
+  second_factor: { required: true, enforced: true, logins_left: 0, notice: true },
+};
+
+describe('sign-in for a module with a session', () => {
+  beforeEach(() => vi.mocked(goTo).mockClear());
+
+  async function open(weiter: string) {
+    return renderApp({ path: `/anmelden?weiter=${encodeURIComponent(weiter)}` });
+  }
+
+  it('follows weiter at once', async () => {
+    stubApi({ status: SIGNED_IN });
+    const { container } = await open(AUTHORIZE);
+    await flush();
+    expect(goTo).toHaveBeenCalledExactlyOnceWith(AUTHORIZE);
+    expect(container.querySelector('h1')?.textContent).toBe('Du bist angemeldet');
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('Es geht weiter zum Modul …');
+    expect(buttonByText(container, 'Weiter zum Modul')).toBeUndefined();
+  });
+
+  it.each(['https://evil.example', '//evil.example/oidc/authorize?x', '/verwaltung'])(
+    'goes to the home page for weiter=%s',
+    async (weiter) => {
+      stubApi({ status: SIGNED_IN });
+      const { container } = await open(weiter);
+      await flush();
+      expect(goTo).not.toHaveBeenCalled();
+      expect(container.querySelector('h1')?.textContent).toBe('Willkommen bei VereinOS');
+    },
+  );
+
+  it('offers a button instead of a second jump to the same target', async () => {
+    stubApi({ status: SIGNED_IN });
+    await open(AUTHORIZE);
+    await flush();
+    expect(goTo).toHaveBeenCalledOnce();
+    unmountAll();
+
+    const { container } = await open(AUTHORIZE);
+    await flush();
+    expect(goTo).toHaveBeenCalledOnce();
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('nicht von selbst weitergegangen');
+    const go = buttonByText(container, 'Weiter zum Modul');
+    expect(go?.className).toContain(wrapButtonClass);
+    await click(go!);
+    expect(goTo).toHaveBeenCalledTimes(2);
+    expect(goTo).toHaveBeenLastCalledWith(AUTHORIZE);
+
+    await click(buttonByText(container, 'Zur Startseite')!);
+    await flush();
+    expect(container.querySelector('h1')?.textContent).toBe('Willkommen bei VereinOS');
+  });
+
+  it('does not set up a second factor first', async () => {
+    stubApi({ status: ENFORCED });
+    const { container } = await open(AUTHORIZE);
+    await flush();
+    expect(goTo).not.toHaveBeenCalled();
+    expect(container.querySelector('h1')?.textContent).toBe('Zweiten Faktor einrichten');
+  });
+});
+
+describe('claimContinue', () => {
+  const T = 1_000_000;
+
+  it('allows one jump per target within the window', () => {
+    expect(claimContinue('/oidc/authorize?a', T)).toBe(true);
+    expect(claimContinue('/oidc/authorize?a', T + 1)).toBe(false);
+    expect(claimContinue('/oidc/authorize?a', T + CONTINUE_WINDOW_MS)).toBe(true);
+    expect(claimContinue('/oidc/authorize?b', T + CONTINUE_WINDOW_MS + 1)).toBe(true);
+  });
+
+  it.each(['{', 'null', '{"target":"/oidc/authorize?a","at":"x"}'])('treats %s as no jump', (raw) => {
+    window.sessionStorage.setItem(CONTINUE_KEY, raw);
+    expect(claimContinue('/oidc/authorize?a', T)).toBe(true);
+  });
+
+  it('does not jump on its own without sessionStorage', () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    expect(claimContinue('/oidc/authorize?a', T)).toBe(false);
   });
 });
 

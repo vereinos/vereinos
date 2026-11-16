@@ -119,6 +119,13 @@
       "checkFields": "Bitte prüfe die markierten Felder.",
       "submit": "Passkey erstellen"
     },
+    "continue": {
+      "title": "Du bist angemeldet",
+      "leaving": "Es geht weiter zum Modul …",
+      "stuck": "Die Anmeldung beim Modul ist nicht von selbst weitergegangen. Versuche es mit dem Knopf noch einmal.",
+      "submit": "Weiter zum Modul",
+      "home": "Zur Startseite"
+    },
     "signIn": {
       "title": "Anmelden",
       "intro": "Melde dich mit dem Passkey an, den du bei der Einrichtung erstellt hast. Dein Gerät fragt dich dann nach PIN, Fingerabdruck oder Gesicht.",

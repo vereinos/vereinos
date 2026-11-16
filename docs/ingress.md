@@ -136,7 +136,7 @@ sudo -u vereinos vos-core ingress remove imkerei
 
 ## Hintergrund: Warum eine Subdomain
 
-- **Gleiche Site:** `verein.example` und `imkerei-k7m2qx9a.verein.example` gehören zur selben registrierbaren Domain („Site“). Beim Sprung vom Modul zu `/oidc/authorize` schickt der Browser das Sitzungs-Cookie des Kerns (`SameSite=Strict`) mit. Die Anmeldung am Modul klappt ohne zweite Anmeldung, auch mit `prompt=none` (siehe [Anmeldung an Modulen](module-anmeldung.md)).
+- **Gleiche Site:** `verein.example` und `imkerei-k7m2qx9a.verein.example` gehören zur selben registrierbaren Domain („Site“). Beim Sprung vom Modul zu `/oidc/authorize` schickt der Browser das Sitzungs-Cookie des Kerns (`SameSite=Strict`) mit. Die Anmeldung am Modul klappt ohne zweite Anmeldung, auch mit `prompt=none` (siehe [Anmeldung an Modulen](module-anmeldung.md)). Unter `*.localhost` ist jeder Host eine eigene Site; dort springt die Anmeldeseite des Kerns mit bestehender Sitzung selbst zu `/oidc/authorize` zurück, die Anmeldung am Modul klappt also auch lokal (siehe [Anmeldung an Modulen](module-anmeldung.md#sitzungs-cookie-und-gleiche-site)).
 - **Andere Origin:** Eine Origin ist Schema, Host und Port. Weil der Modul-Host eine andere Origin ist, kommt JavaScript des Moduls nicht an Sitzung, Web Storage und Seiten des Kerns.
   - Das Sitzungs-Cookie ist host-only (`Path=/`, kein `Domain`, unter HTTPS `__Host-vos_session`). Eine Subdomain sieht es nicht und kann es nicht überschreiben.
   - Schreibende Anfragen an die Kern-API mit fremdem `Origin` lehnt der Kern ab (CSRF-Prüfung), lesende verhindert der Browser (kein CORS).
