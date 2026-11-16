@@ -245,3 +245,132 @@ func TestWriteCatalogRepository(t *testing.T) {
 		}
 	}
 }
+
+// imageRoot is a repository with the modules a (2026.10.1) and b
+// (2026.11.0), which have an image, and c (2026.9.0) without one.
+func imageRoot(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, m := range []struct{ id, version, image string }{
+		{"a", "2026.10.1", "codeberg.org/x/a"},
+		{"b", "2026.11.0", "codeberg.org/x/b"},
+		{"c", "2026.9.0", ""},
+	} {
+		dir := filepath.Join(root, "modules", m.id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		image := ""
+		if m.image != "" {
+			image = fmt.Sprintf("  \"image\": %q,\n", m.image)
+		}
+		manifest := fmt.Sprintf("{\n  \"id\": %q,\n  \"version\": %q,\n%s  \"provides\": { \"version\": \"x\" }\n}\n", m.id, m.version, image)
+		if err := os.WriteFile(filepath.Join(dir, "module.json"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestWritePins(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	script, err := filepath.Abs("write-pins")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := "sha256:" + strings.Repeat("f", 64)
+	cases := []struct {
+		name, digests, want, wantErr string
+	}{
+		{name: "complete", digests: "b " + other + "\na " + testDigest + "\n",
+			want: "{\n" + `  "a": {"version": "2026.10.1", "digest": "` + testDigest + `"},` + "\n" +
+				`  "b": {"version": "2026.11.0", "digest": "` + other + `"}` + "\n}\n"},
+		{name: "without last newline", digests: "a " + testDigest + "\nb " + other,
+			want: "{\n" + `  "a": {"version": "2026.10.1", "digest": "` + testDigest + `"},` + "\n" +
+				`  "b": {"version": "2026.11.0", "digest": "` + other + `"}` + "\n}\n"},
+		{name: "missing digest", digests: "a " + testDigest + "\n", wantErr: "b has an image"},
+		{name: "empty", digests: "", wantErr: "a has an image"},
+		{name: "capitals", digests: "a " + strings.ToUpper(testDigest) + "\nb " + other + "\n", wantErr: "not sha256:"},
+		{name: "short digest", digests: "a " + testDigest[:70] + "\nb " + other + "\n", wantErr: "not sha256:"},
+		{name: "without sha256", digests: "a " + strings.Repeat("0", 64) + "\nb " + other + "\n", wantErr: "not sha256:"},
+		{name: "unknown ID", digests: "a " + testDigest + "\nb " + other + "\nd " + other + "\n", wantErr: "d is not a module"},
+		{name: "not an ID", digests: "../a " + testDigest + "\nb " + other + "\n", wantErr: "not a module ID"},
+		{name: "module without image", digests: "a " + testDigest + "\nb " + other + "\nc " + other + "\n", wantErr: "c has no \"image\""},
+		{name: "twice", digests: "a " + testDigest + "\na " + testDigest + "\nb " + other + "\n", wantErr: "more than one digest"},
+		{name: "no digest on the line", digests: "a\nb " + other + "\n", wantErr: "is not \"<id> <digest>\""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := imageRoot(t)
+			digests := filepath.Join(t.TempDir(), "digests")
+			if err := os.WriteFile(digests, []byte(tc.digests), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			cmd := exec.Command("sh", script, root, digests)
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(stderr.String(), tc.wantErr) {
+					t.Fatalf("err %v, stderr %q, want %q", err, stderr.String(), tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("%v: %s", err, stderr.String())
+			}
+			if stdout.String() != tc.want {
+				t.Fatalf("output\n%s\nwant\n%s", stdout.String(), tc.want)
+			}
+			if err := checkPins(stdout.Bytes(), filepath.Join(root, "modules")); err != nil {
+				t.Fatalf("checkPins: %v", err)
+			}
+		})
+	}
+}
+
+// TestReleaseBuildsModuleImages checks the module image step of
+// scripts/release as text: building it needs Docker and a registry.
+func TestReleaseBuildsModuleImages(t *testing.T) {
+	release := read(t, filepath.Join("..", "scripts", "release"))
+	pins := strings.Index(release, `packaging/write-pins" "$work/src"`)
+	deb := strings.Index(release, "packaging/build-deb")
+	if pins < 0 || deb < 0 || pins > deb {
+		t.Fatalf("scripts/release must call write-pins (at %d) before build-deb (at %d)", pins, deb)
+	}
+	for _, want := range []string{
+		"--provenance=false",
+		"--sbom=false",
+		"rewrite-timestamp=true",
+		"IMAGE_PLATFORMS=linux/amd64,linux/arm64",
+		`--platform "$IMAGE_PLATFORMS"`,
+		"--build-arg SOURCE_DATE_EPOCH",
+		"--driver docker-container",
+		`--driver-opt "image=$BUILDKIT_IMAGE"`,
+		`echo "Image-Buildkit: $BUILDKIT_IMAGE"`,
+		"Module-Images: unpublished",
+		`$publish || out=dist/$version-unpublished`,
+		"module-images.json $sboms >SHA256SUMS",
+	} {
+		if !strings.Contains(release, want) {
+			t.Errorf("scripts/release lacks %q", want)
+		}
+	}
+	m := regexp.MustCompile(`(?m)^BUILDKIT_IMAGE=(\S+)$`).FindStringSubmatch(release)
+	if m == nil || !strings.Contains(m[1], pinned) {
+		t.Errorf("BUILDKIT_IMAGE is not pinned by digest: %q", m)
+	}
+	for _, id := range []string{"chat", "imkerei"} {
+		df := read(t, filepath.Join("..", "modules", id, "Dockerfile"))
+		if n := strings.Count(df, "\nFROM --platform=$BUILDPLATFORM "); n != 2 {
+			t.Errorf("modules/%s/Dockerfile: %d stages FROM --platform=$BUILDPLATFORM, want web and build", id, n)
+		}
+		for _, want := range []string{"GOARCH=$TARGETARCH", "-buildid=", "\nFROM scratch\n"} {
+			if !strings.Contains(df, want) {
+				t.Errorf("modules/%s/Dockerfile lacks %q", id, want)
+			}
+		}
+	}
+}

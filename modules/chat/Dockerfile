@@ -7,7 +7,7 @@
 
 # The web UI (web/chat) with the workspace's lockfile; only the packages
 # @vereinos/chat needs. node:22-alpine as of 2026-09-23.
-FROM docker.io/library/node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS web
+FROM --platform=$BUILDPLATFORM docker.io/library/node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS web
 WORKDIR /src/web
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1
 RUN corepack enable
@@ -30,8 +30,10 @@ RUN pnpm --filter @vereinos/chat build
 # into node_modules/.pnpm, which the build stage copies).
 RUN pnpm list --prod --json --depth Infinity --filter @vereinos/chat >/src/npm-list.json
 
-# The build image is pinned like GO_IMAGE in scripts/release.
-FROM docker.io/library/golang:1.27@sha256:f20d83a83e18dbd2a4714b8ffd4b30b287b6243962dd75608e86abcc63ba4efc AS build
+# The build image is pinned like GO_IMAGE in scripts/release. Both build
+# stages run on the build machine; Go cross-compiles for the target, so a
+# multi-arch build needs no emulation (scripts/release).
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27@sha256:f20d83a83e18dbd2a4714b8ffd4b30b287b6243962dd75608e86abcc63ba4efc AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY sdk/vosauth ./sdk/vosauth
@@ -39,14 +41,15 @@ COPY modules/chat ./modules/chat
 # Only the fresh UI build, never one from the host.
 RUN rm -rf ./modules/chat/internal/webui/static
 COPY --from=web /src/modules/chat/internal/webui/static ./modules/chat/internal/webui/static
-RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o /out/vos-chat ./modules/chat/cmd/vos-chat \
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o /out/vos-chat ./modules/chat/cmd/vos-chat \
  && mkdir -m 0700 /out/data
 # Licence texts of the Go modules and npm packages in the image, from the
 # module cache and node_modules (packaging/notices, docs/installation.md).
 COPY packaging/notices ./packaging/notices
 COPY --from=web /src/npm-list.json /src/npm-list.json
 COPY --from=web /src/web/node_modules/.pnpm /src/web/node_modules/.pnpm
-RUN CGO_ENABLED=0 go run ./packaging/notices go ./modules/chat/cmd/vos-chat npm /src/npm-list.json >/out/LICENSE-3RD-PARTY
+RUN CGO_ENABLED=0 go run ./packaging/notices -platforms linux/$TARGETARCH go ./modules/chat/cmd/vos-chat npm /src/npm-list.json >/out/LICENSE-3RD-PARTY
 # CycloneDX SBOM of the program and its UI (packaging/sbom), in the image
 # like the licence texts. Version and time come from the build, e.g.
 #   --build-arg VERSION=2026.11.1 --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)

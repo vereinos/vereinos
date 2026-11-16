@@ -12,8 +12,9 @@
 # private key. For tests, VOS_RELEASE_DIR replaces dist/<version> and
 # VOS_ALLOWED_SIGNERS replaces packaging/allowed_signers.
 #
-# Exit codes: 0 signed and verified, 1 signing or verifying failed or the key
-# is not in allowed_signers, 2 wrong usage or nothing to sign.
+# Exit codes: 0 signed and verified, 1 signing or verifying failed, the key
+# is not in allowed_signers or the release was built with --no-publish,
+# 2 wrong usage or nothing to sign.
 set -eu
 
 NAMESPACE=vereinos-release
@@ -39,6 +40,11 @@ sums=$dir/SHA256SUMS
 
 [ -d "$dir" ] || usage "$dir does not exist; build the release first: scripts/release $version"
 [ -f "$sums" ] || usage "$sums does not exist; build the release first: scripts/release $version"
+# scripts/release --no-publish builds images nobody can pull; its packages
+# pin them all the same and must never carry a release signature.
+if [ -f "$dir/BUILDINFO" ] && grep -qx 'Module-Images: unpublished' "$dir/BUILDINFO"; then
+	die "$dir was built with --no-publish (Module-Images: unpublished in BUILDINFO): its module images are not in the registry, do not sign or distribute it; build the release without --no-publish"
+fi
 [ -f "$signers" ] || die "$signers does not exist"
 command -v ssh-keygen >/dev/null 2>&1 || die "ssh-keygen is needed (OpenSSH 8.1 or newer)"
 # Before 8.1 ssh-keygen has no -Y and getopt complains about the option.

@@ -181,7 +181,7 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 
 Ordner `modules/<id>/` mit `module.json` (Schema: `sdk/module.schema.json`), README und Code. Das Modul muss die Pflicht-Endpunkte aus `docs/architektur.md` Abschnitt 4 haben. Prüfen mit `./scripts/check`.
 
-Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vorlagen) und `/LICENSE-3RD-PARTY` mit den Lizenztexten aller Go-Module und npm-Pakete darin, dazu `/sbom.cdx.json` (CycloneDX); Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile` (`pnpm list --prod --json --depth Infinity --filter @vereinos/<id>` in der Node-Stufe, `go run ./packaging/notices go <programm> npm <liste>` und `go run ./packaging/sbom -name vos-<id> … go <binary> npm <liste> -lock <pnpm-lock.yaml>` in der Go-Stufe; `Dockerfile.dockerignore` lässt `packaging/notices` und `packaging/sbom` durch).
+Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vorlagen) und `/LICENSE-3RD-PARTY` mit den Lizenztexten aller Go-Module und npm-Pakete darin, dazu `/sbom.cdx.json` (CycloneDX); Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile` (`pnpm list --prod --json --depth Infinity --filter @vereinos/<id>` in der Node-Stufe, `go run ./packaging/notices go <programm> npm <liste>` und `go run ./packaging/sbom -name vos-<id> … go <binary> npm <liste> -lock <pnpm-lock.yaml>` in der Go-Stufe; `Dockerfile.dockerignore` lässt `packaging/notices` und `packaging/sbom` durch). Die Stufen vor `FROM scratch` laufen mit `FROM --platform=$BUILDPLATFORM`, Go baut mit `GOOS=linux GOARCH=$TARGETARCH` und `-ldflags "-s -w -buildid="`: So baut `scripts/release` amd64 und arm64 ohne Emulation und reproduzierbar.
 
 ## Images per Digest
 
@@ -194,11 +194,13 @@ docker pull golang:1-alpine
 docker image inspect golang:1-alpine --format '{{index .RepoDigests 0}}'
 ```
 
-Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-alpine@' scripts modules core web/e2e .forgejo`; die CI nutzt `golang:1.27-alpine` mit demselben Digest) und das Datum im Kommentar daneben anpassen. Bei `scripts/release` gehören `BUILDINFO` und ein Probelauf dazu, beim Playwright-Image die Version in `web/e2e/package.json` (siehe `docs/browserpruefung.md`).
+Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-alpine@' scripts modules core web/e2e .forgejo`; die CI nutzt `golang:1.27-alpine` mit demselben Digest) und das Datum im Kommentar daneben anpassen. `golang:1.27` steht mit demselben Digest in `scripts/release` (`GO_IMAGE`) und in den Build-Stufen von `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile`; diese drei gemeinsam ändern. Bei `scripts/release` gehören `BUILDINFO` und ein Probelauf (`./scripts/release --no-publish <version>`) dazu, beim Playwright-Image die Version in `web/e2e/package.json` (siehe `docs/browserpruefung.md`).
 
 ### Modul-Image festlegen
 
-Die Images der Module im Katalog zieht der Supervisor nur per Digest (`docs/supervisor.md`, Katalog). Ist das Image einer neuen Modul-Version veröffentlicht, den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request:
+Die Images der Module im Katalog zieht der Supervisor nur per Digest (`docs/supervisor.md`, Katalog). `scripts/release` baut und veröffentlicht die Images aller Module mit `image` und erzeugt die Datei selbst (`dist/<version>/module-images.json`, über `packaging/write-pins`; `docs/installation.md`, Modul-Images). Weicht sie von `packaging/module-images.json` ab, übernimmt der Maintainer sie danach per Pull Request – das Skript sagt es am Ende, ändert den Checkout aber nicht.
+
+Für ein Modul, das zwischen zwei Releases neu veröffentlicht wird (etwa für den signierten Katalog), bleibt der Handweg: den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request:
 
 ```sh
 docker buildx imagetools inspect codeberg.org/oerm/vereinos-imkerei:2026.10.1 --format '{{json .Manifest.Digest}}'
