@@ -211,9 +211,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Betrieb #19c-ii: Oberfläche Kern-Update – 5d23744 – Zugang (Auslösen im Browser mit core.transport.apply + Reauth, ack mit Prüfprotokoll core_update.ack), Nutzerdaten (Protokoll-Anzeige/Download ohne PII); **Handprüfung offen:** auf der Test-VM Kern-Update aus dem Browser, Fortschritt über den Neustart, Rückweg-Karte mit Protokoll und „Verstanden“
 - [ ] Sammeljob 6 – f4a56af – Nutzerdaten/Deployment (vos-supervisor update --rollback --abandon-snapshot --yes verwirft unverschlüsselte Modul-Kopie, nur sqlite, nur CLI); **Handprüfung offen:** Ausweg auf der Test-VM an einem sqlite-Modul mit festhängendem Schnappschuss
 - [ ] Vereinsstruktur Teil 1a – f494267 – Migration 0040, Nutzerdaten (Zugehörigkeiten, Auskunft, Löschfrist), Rechte (core.departments.write)
-- [ ] Terminal im Debian-Paket (#46) – 4f66025 – Deployment (packaging/tmpfiles, supervisor); VM-Abnahme nach Update 2026.11.1 offen (Kriterium 5)
+- [ ] Terminal im Debian-Paket (#46) – 4f66025 – Deployment (packaging/tmpfiles, supervisor); VM-Abnahme mit 2026.11.1 bestanden (Maintainer 2026-11-16)
 - [ ] Kleinkram VM-Test (#48, #49) – 3cd567d – Nutzerdaten/Zugang (POST /api/v1/members/self, Konto↔Mitglied), Deployment (postinst, install.sh); Handprüfung AK 9 in der VM
-- [ ] Release: Modul-Images pinnen (#47) – 6fe8c5e – Deployment (scripts/release, release-sign, Dockerfiles), neue Build-Abhängigkeit moby/buildkit (gepinnt); echter Push und VM-Abnahme mit 2026.11.1 offen
+- [ ] Release: Modul-Images pinnen (#47) – 6fe8c5e – Deployment (scripts/release, release-sign, Dockerfiles), neue Build-Abhängigkeit moby/buildkit (gepinnt); echter Push erfolgt, Installation Chat/Imkerei in der VM bestanden (2026-11-16)
 - [ ] Vereinsstruktur Teil 1b – 08c0360 – Nutzerdaten (Import/Export Zugehörigkeiten, Art. 9), ambiguous_member im Import
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
