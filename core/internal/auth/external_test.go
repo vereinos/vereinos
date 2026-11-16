@@ -67,7 +67,7 @@ func (x *extEnv) begin(body map[string]any, mods ...func(*http.Request)) (string
 	}
 	r := x.request("POST", "/external/begin", body, mods...)
 	wantStatus(x.t, r, http.StatusOK, "")
-	c := r.cookie(bindCookieLocal)
+	c := r.cookie(bindCookieName)
 	if c == nil || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge != 300 {
 		x.t.Fatalf("binding cookie %+v", c)
 	}
@@ -100,7 +100,7 @@ func (x *extEnv) login(sub string) response {
 }
 
 // session returns the session cookie a callback set, or nil.
-func (x *extEnv) session(r response) *http.Cookie { return r.cookie(x.svc.cookieName) }
+func (x *extEnv) session(r response) *http.Cookie { return r.cookie(sessionCookie) }
 
 // link inserts an identity of provider idp for an account.
 func (x *extEnv) link(accountID, sub string) {
@@ -246,8 +246,8 @@ func TestSetExternalProviderRules(t *testing.T) {
 	}
 }
 
-// Acceptance criterion 4: wrong state, missing or foreign binding cookie
-// and a used state give no session.
+// Acceptance criterion 4: wrong state, missing or foreign binding cookie,
+// a used state and a doubled binding cookie give no session.
 func TestExternalCallbackRejects(t *testing.T) {
 	x := newExtEnv(t)
 	x.addAccount(acctA, "Erika")
@@ -266,6 +266,12 @@ func TestExternalCallbackRejects(t *testing.T) {
 		{"no cookie", func() response { return x.callback(state, code) }},
 		// The try without cookie used the state up.
 		{"used state", func() response { return x.callback(state, code, withCookie(bind)) }},
+		// A second binding cookie, planted or not, counts as none.
+		{"two cookies", func() response {
+			u, b := x.begin(map[string]any{"purpose": "login"})
+			c, s := x.idp.Login(t, u, "sub-a")
+			return x.callback(s, c, withCookie(&http.Cookie{Name: bindCookieName, Value: "x"}), withCookie(b))
+		}},
 		{"provider error", func() response {
 			u, b := x.begin(map[string]any{"purpose": "login"})
 			_, s := x.idp.Login(t, u, "sub-a")
@@ -286,7 +292,7 @@ func TestExternalCallbackRejects(t *testing.T) {
 	if n := x.count("sessions"); n != 0 {
 		t.Fatalf("%d sessions", n)
 	}
-	if f := x.failures(); f[reasonExternalState] != 4 || f[reasonExternalToken] != 1 {
+	if f := x.failures(); f[reasonExternalState] != 5 || f[reasonExternalToken] != 1 {
 		t.Fatalf("failures = %v", f)
 	}
 }
@@ -302,7 +308,7 @@ func TestExternalCallbackOnce(t *testing.T) {
 	if location(first) != "/" || x.session(first) == nil {
 		t.Fatalf("first: %q", location(first))
 	}
-	if c := first.cookie(bindCookieLocal); c == nil || c.MaxAge >= 0 {
+	if c := first.cookie(bindCookieName); c == nil || c.MaxAge >= 0 {
 		t.Fatal("binding cookie not cleared")
 	}
 	if first.Header().Get("Referrer-Policy") != "no-referrer" {
@@ -447,7 +453,7 @@ func TestExternalSecondStepTOTP(t *testing.T) {
 	good := x.code6(secret, 0)
 	ok := x.request("POST", "/external/second/finish", map[string]string{"ceremony": cer, "code": good})
 	wantStatus(t, ok, http.StatusOK, "")
-	if p, err := x.principal(ok.cookie(x.svc.cookieName)); err != nil || p.ID != acctA || !p.Fresh {
+	if p, err := x.principal(ok.cookie(sessionCookie)); err != nil || p.ID != acctA || !p.Fresh {
 		t.Fatalf("principal %+v, %v", p, err)
 	}
 	// The ceremony is gone, and the same code again is a replay.
@@ -479,7 +485,7 @@ func TestExternalSecondStepPasskey(t *testing.T) {
 	}
 	r := x.ceremonyWith(x.auth, "/external/second/finish", b, false, nil)
 	wantStatus(t, r, http.StatusOK, "")
-	if p, err := x.principal(r.cookie(x.svc.cookieName)); err != nil || p.ID != id || !p.Fresh {
+	if p, err := x.principal(r.cookie(sessionCookie)); err != nil || p.ID != id || !p.Fresh {
 		t.Fatalf("principal %+v, %v", p, err)
 	}
 	if p, err := x.principal(c); err != nil || p.ID != id || !p.Fresh {
@@ -643,7 +649,7 @@ func TestExternalLinkAndUnlink(t *testing.T) {
 	cer := secondCeremony(t, x.login("sub-a"))
 	ok := x.request("POST", "/external/second/finish", map[string]string{"ceremony": cer, "code": x.code6(secret, 0)})
 	wantStatus(t, ok, http.StatusOK, "")
-	ca := ok.cookie(x.svc.cookieName)
+	ca := ok.cookie(sessionCookie)
 	wantStatus(t, x.request("DELETE", "/external/identities/idp", nil, withCookie(ca)), http.StatusConflict, "last_sign_in")
 	x.stale()
 	wantStatus(t, x.request("DELETE", "/external/identities/idp", nil, withCookie(ca)), http.StatusForbidden, "reauth_required")

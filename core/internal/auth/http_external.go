@@ -63,10 +63,7 @@ func (h *handler) externalBegin(w http.ResponseWriter, r *http.Request) {
 // always answers with a redirect to a fixed path of the web UI.
 func (h *handler) externalCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	var bind string
-	if c, err := r.Cookie(h.s.bindCookie("").Name); err == nil {
-		bind = c.Value
-	}
+	bind, _ := singleCookie(r, bindCookieName)
 	res := h.s.ExternalCallback(r.Context(), q.Get("state"), q.Get("code"), q.Get("error"), bind)
 	http.SetCookie(w, h.s.clearBindCookie())
 	if res.SignIn != nil {

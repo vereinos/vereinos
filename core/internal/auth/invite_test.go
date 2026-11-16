@@ -211,7 +211,7 @@ func TestInviteCreateAndAccept(t *testing.T) {
 	e.clock.advance(time.Hour)
 	res := e.accept(token, "Kassenwart")
 	wantStatus(t, res, http.StatusOK, "")
-	c := res.cookie("vos_session")
+	c := res.cookie(sessionCookie)
 	if c == nil {
 		t.Fatal("accepting set no session cookie")
 	}
@@ -507,7 +507,7 @@ func TestAccountsAPIAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nobody := &http.Cookie{Name: "vos_session", Value: "x"}
+	nobody := &http.Cookie{Name: sessionCookie, Value: "x"}
 	for _, tc := range []struct {
 		method, path string
 		body         any
@@ -558,5 +558,5 @@ func (e *env) signInAs(accountID string) (*http.Cookie, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sign in: %w", err)
 	}
-	return &http.Cookie{Name: e.svc.cookieName, Value: token}, nil
+	return &http.Cookie{Name: sessionCookie, Value: token}, nil
 }

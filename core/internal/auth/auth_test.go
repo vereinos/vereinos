@@ -110,7 +110,7 @@ func TestSetup(t *testing.T) {
 
 	r := e.finish("/setup/finish", begin, true)
 	wantStatus(t, r, http.StatusOK, "")
-	c := r.cookie("vos_session")
+	c := r.cookie(sessionCookie)
 	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || c.Domain != "" {
 		t.Fatalf("session cookie = %+v, want HttpOnly, Secure, SameSite=Strict, Path=/, no Domain", c)
 	}
@@ -152,16 +152,23 @@ func TestSetup(t *testing.T) {
 	wantStatus(t, e.request("POST", "/setup/begin", map[string]string{"code": e.code, "display_name": "X"}), http.StatusConflict, "setup_done")
 }
 
-func TestSetupHTTPSCookie(t *testing.T) {
-	e := newEnv(t, func(o *Options) { o.PublicURL = "https://verein.example" })
-	c, _ := e.setup()
-	if c == nil || c.Name != "__Host-vos_session" || !c.Secure || c.Path != "/" || c.Domain != "" {
-		t.Fatalf("cookie = %+v, want __Host-vos_session", c)
+// Every allowed public_url is a secure context, so the session cookie
+// always carries the __Host- prefix: a module host under the same parent
+// domain cannot set or shadow it.
+func TestSetupCookie(t *testing.T) {
+	for _, pub := range []string{"https://verein.example", "http://localhost:8300", "http://verein.localhost:8300"} {
+		t.Run(pub, func(t *testing.T) {
+			e := newEnv(t, func(o *Options) { o.PublicURL = pub })
+			c, _ := e.setup()
+			if c == nil || c.Name != "__Host-vos_session" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || c.Domain != "" {
+				t.Fatalf("cookie = %+v, want __Host-vos_session, Secure, HttpOnly, SameSite=Strict, Path=/, no Domain", c)
+			}
+		})
 	}
 }
 
-// With public_url http://<name>.localhost the core keeps the http cookie
-// and binds passkeys to the host name; only its own origin may write.
+// With public_url http://<name>.localhost the core binds passkeys to the
+// host name; only its own origin may write.
 func TestSetupLocalhostSubdomain(t *testing.T) {
 	const pub = "http://verein.localhost:8300"
 	e := newEnv(t, func(o *Options) { o.PublicURL = pub })
@@ -177,8 +184,8 @@ func TestSetupLocalhostSubdomain(t *testing.T) {
 		t.Fatalf("RP ID = %q, want verein.localhost", opts.RP.ID)
 	}
 	c, _ := e.setup()
-	if c == nil || c.Name != "vos_session" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Domain != "" {
-		t.Fatalf("cookie = %+v, want vos_session, Secure, HttpOnly, SameSite=Strict, no Domain", c)
+	if c == nil || c.Name != "__Host-vos_session" {
+		t.Fatalf("cookie = %+v, want __Host-vos_session", c)
 	}
 	for origin, want := range map[string]bool{
 		pub:                                      true,
@@ -191,6 +198,40 @@ func TestSetupLocalhostSubdomain(t *testing.T) {
 		if got := e.svc.sameOrigin(r); got != want {
 			t.Errorf("sameOrigin(%q) = %v, want %v", origin, got, want)
 		}
+	}
+}
+
+// A request with more than one session cookie counts as signed out, in
+// either order: a planted cookie must neither replace nor shadow the real
+// one. The pre-update name vos_session is ignored.
+func TestSessionCookieDuplicate(t *testing.T) {
+	e := newEnv(t)
+	c, _ := e.setup()
+	if c == nil {
+		t.Fatal("no session cookie")
+	}
+	other := &http.Cookie{Name: sessionCookie, Value: "x"}
+	for _, tc := range []struct {
+		name    string
+		cookies []*http.Cookie
+		want    bool
+	}{
+		{"one", []*http.Cookie{c}, true},
+		{"real first", []*http.Cookie{c, other}, false},
+		{"planted first", []*http.Cookie{other, c}, false},
+		{"real twice", []*http.Cookie{c, c}, false},
+		{"old name", []*http.Cookie{{Name: "vos_session", Value: c.Value}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mods := make([]func(*http.Request), 0, len(tc.cookies))
+			for _, ck := range tc.cookies {
+				mods = append(mods, withCookie(ck))
+			}
+			r := e.request("GET", "/status", nil, mods...)
+			if got := r.body["authenticated"] == true; got != tc.want {
+				t.Fatalf("authenticated = %v, want %v: %s", r.body["authenticated"], tc.want, r.Body)
+			}
+		})
 	}
 }
 
@@ -389,7 +430,7 @@ func TestSetupHookFailureRevertsAccount(t *testing.T) {
 	})
 	r := e.finish("/setup/finish", e.setupBegin("Erika"), true)
 	wantStatus(t, r, http.StatusInternalServerError, "internal")
-	if r.cookie("vos_session") != nil || e.count("accounts") != 0 || e.count("passkeys") != 0 || e.count("sessions") != 0 {
+	if r.cookie(sessionCookie) != nil || e.count("accounts") != 0 || e.count("passkeys") != 0 || e.count("sessions") != 0 {
 		t.Fatal("a failed hook left an account, passkey, session or cookie behind")
 	}
 	if len(hooked) != 1 {
@@ -428,7 +469,7 @@ func TestLogin(t *testing.T) {
 	}
 	r := e.finish("/login/finish", begin, false)
 	wantStatus(t, r, http.StatusOK, "")
-	c := r.cookie("vos_session")
+	c := r.cookie(sessionCookie)
 	if c == nil || c.Value == setupCookie.Value {
 		t.Fatal("login set no new session cookie")
 	}
@@ -524,7 +565,7 @@ func TestLoginFailures(t *testing.T) {
 			before := len(e.actions())
 			r := tc.run(e)
 			wantStatus(t, r, http.StatusUnauthorized, "login_failed")
-			if r.cookie("vos_session") != nil {
+			if r.cookie(sessionCookie) != nil {
 				t.Fatal("failed login set a cookie")
 			}
 			got := e.actions()
@@ -779,7 +820,7 @@ func TestLogout(t *testing.T) {
 
 	r := e.request("POST", "/logout", nil, withCookie(c1))
 	wantStatus(t, r, http.StatusOK, "")
-	if cl := r.cookie("vos_session"); cl == nil || cl.MaxAge >= 0 {
+	if cl := r.cookie(sessionCookie); cl == nil || cl.MaxAge >= 0 {
 		t.Fatalf("logout did not clear the cookie: %+v", cl)
 	}
 	if _, err := e.identify(c1); !errors.Is(err, access.ErrUnauthenticated) {
@@ -848,7 +889,7 @@ func TestLogoutAllHookFailure(t *testing.T) {
 	c, id := e.setup()
 	r := e.request("POST", "/logout-all", nil, withCookie(c))
 	wantStatus(t, r, http.StatusOK, "")
-	if cl := r.cookie("vos_session"); cl == nil || cl.MaxAge >= 0 {
+	if cl := r.cookie(sessionCookie); cl == nil || cl.MaxAge >= 0 {
 		t.Fatalf("logout-all did not clear the cookie: %+v", cl)
 	}
 	if e.count("sessions") != 0 {
@@ -903,7 +944,7 @@ func TestSessions(t *testing.T) {
 	oldID := oldest["id"].(string)
 	r = e.request("DELETE", "/sessions/"+oldID, nil, withCookie(c2))
 	wantStatus(t, r, http.StatusOK, "")
-	if r.cookie("vos_session") != nil {
+	if r.cookie(sessionCookie) != nil {
 		t.Fatal("revoking another session cleared the current cookie")
 	}
 	if _, err := e.identify(c1); !errors.Is(err, access.ErrUnauthenticated) {
