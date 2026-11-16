@@ -586,10 +586,13 @@ func (c Config) SlogLevel() slog.Level {
 
 // ParsePublicURL checks a public_url and returns it normalised to scheme,
 // lower-case host and port (left out if it is the default), i.e. the
-// origin a browser sends. Allowed are https:// with a host name
-// and http://localhost[:port]. Plain http elsewhere would lose the Secure
-// session cookie without notice, and WebAuthn accepts no IP address as
-// relying party ID. Path, query, fragment and user info are not allowed:
+// origin a browser sends. Allowed are https:// with a host name,
+// http://localhost[:port] and http://<name>.localhost[:port]. Browsers
+// resolve *.localhost to loopback only and treat it as a secure context
+// (RFC 6761 §6.3); with a name, module hosts <id>.<name>.localhost share
+// the core's site, so the SameSite=Strict session cookie reaches them.
+// Plain http elsewhere would lose the Secure session cookie without
+// notice, and WebAuthn accepts no IP address as relying party ID. Path, query, fragment and user info are not allowed:
 // the session cookie is bound to Path=/.
 func ParsePublicURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
@@ -616,11 +619,11 @@ func ParsePublicURL(raw string) (*url.URL, error) {
 			return nil, errors.New("has an invalid host name")
 		}
 	case "http":
-		if host != "localhost" {
-			return nil, errors.New("must use https://; plain http is only allowed for http://localhost")
+		if host != "localhost" && !(strings.HasSuffix(host, ".localhost") && validHostName(host)) {
+			return nil, errors.New("must use https://; plain http is only allowed for http://localhost and http://<name>.localhost")
 		}
 	default:
-		return nil, errors.New("must start with https:// (or http://localhost for development)")
+		return nil, errors.New("must start with https:// (or http://localhost or http://<name>.localhost for development)")
 	}
 	out := &url.URL{Scheme: u.Scheme, Host: host}
 	// Browsers leave the default port out of the Origin header.

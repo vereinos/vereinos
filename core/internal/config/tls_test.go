@@ -35,6 +35,14 @@ func TestLoadTLS(t *testing.T) {
 		{"acme with https localhost subdomain", `{"tls": "acme", "public_url": "https://x.localhost"}`, nil, []string{
 			`public_url: "https://x.localhost" must not be localhost with tls "acme"; a certificate needs a public host name (from FILE)`,
 		}},
+		{"acme with https name.localhost", `{"tls": "acme", "public_url": "https://verein.localhost"}`, nil, []string{
+			`public_url: "https://verein.localhost" must not be localhost with tls "acme"; a certificate needs a public host name (from FILE)`,
+		}},
+		{"acme with http name.localhost", `{"tls": "acme", "public_url": "http://verein.localhost"}`, nil, []string{
+			`public_url: "http://verein.localhost" must be https://<host name> without port with tls "acme", e.g. https://verein.example (from FILE)`,
+			`public_url: "http://verein.localhost" must not be localhost with tls "acme"; a certificate needs a public host name (from FILE)`,
+		}},
+		{"off with http name.localhost", `{"tls": "off"}`, []string{"VOS_PUBLIC_URL=http://verein.localhost:8300"}, nil},
 		{"acme with port 8443", `{"tls": "acme", "public_url": "https://verein.example:8443"}`, nil, []string{
 			`public_url: "https://verein.example:8443" must be https://<host name> without port with tls "acme", e.g. https://verein.example (from FILE)`,
 		}},

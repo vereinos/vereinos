@@ -13,7 +13,7 @@
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
 | `supervisor_socket` | `VOS_SUPERVISOR_SOCKET` | leer (nicht verbunden) | absoluter Pfad ohne `..`, höchstens 103 Byte, z. B. `/run/vereinos-supervisor/supervisor.sock` (siehe [Supervisor verbinden](#supervisor-verbinden)) |
-| `public_url`      | `VOS_PUBLIC_URL` | `http://localhost:8300` | `https://<hostname>[:port]` oder `http://localhost[:port]`, ohne Pfad; keine IP-Adresse (siehe [Öffentliche Adresse](#öffentliche-adresse)) |
+| `public_url`      | `VOS_PUBLIC_URL` | `http://localhost:8300` | `https://<hostname>[:port]`, `http://localhost[:port]` oder `http://<name>.localhost[:port]`, ohne Pfad; keine IP-Adresse (siehe [Öffentliche Adresse](#öffentliche-adresse)) |
 | `trusted_proxies` | `VOS_TRUSTED_PROXIES` | leer (keinem Proxy glauben) | Liste von IP-Adressen oder CIDR-Netzen, z. B. `["127.0.0.1", "172.30.0.2"]`; in der Variable durch Komma getrennt (leere Einträge werden übersprungen); kein `/0`, keine gesetzten Host-Bits, keine Zone (siehe [Reverse-Proxy](#reverse-proxy)) |
 | `tls` | `VOS_TLS` | `off` | `off` (Kern spricht http, für Entwicklung und Betrieb hinter einem Reverse-Proxy) oder `acme` (Kern holt Zertifikate selbst, siehe [TLS mit ACME](tls.md)) |
 | `tls_http_addr` | `VOS_TLS_HTTP_ADDR` | `:80` | nur bei `acme`: `host:port` für Port 80 (ACME-Prüfung und Weiterleitung auf https) |
@@ -83,18 +83,21 @@ ERROR vos-core stopped err="listen on :80 (tls_http_addr): port 80 is already in
 `public_url` ist die Adresse, unter der Menschen VereinOS im Browser öffnen, z. B. `https://verein.example` hinter einem Reverse-Proxy. Der Kern leitet daraus ab:
 
 - **Passkeys (WebAuthn):** Ursprung (`https://verein.example`) und Relying-Party-ID (der Hostname `verein.example`). Ein Passkey gilt nur für diesen Hostnamen. Wer die Adresse später ändert, braucht neue Passkeys.
-- **Sitzungs-Cookie:** bei `https://` heißt es `__Host-vos_session`, bei `http://localhost` `vos_session`. Es ist immer `Secure`, `HttpOnly` und `SameSite=Strict`.
+- **Sitzungs-Cookie:** bei `https://` heißt es `__Host-vos_session`, bei `http://localhost` und `http://<name>.localhost` `vos_session`. Es ist immer `Secure`, `HttpOnly` und `SameSite=Strict`.
 - **CSRF-Schutz:** Schreibende Anfragen (POST, PUT, PATCH, DELETE) aus dem Browser müssen genau diesen Ursprung im `Origin`-Header tragen.
-- **Modul-Oberflächen:** Jedes Modul mit Oberfläche läuft unter `<id>-<zufall>.<hostname>` mit gleichem Schema und Port, etwa `https://imkerei-k7m2qx9a.verein.example` oder lokal `http://imkerei-k7m2qx9a.localhost:8300`. Dafür braucht es einen Wildcard-Eintrag `*.verein.example` im DNS (siehe [Ingress](ingress.md)).
+- **Modul-Oberflächen:** Jedes Modul mit Oberfläche läuft unter `<id>-<zufall>.<hostname>` mit gleichem Schema und Port, etwa `https://imkerei-k7m2qx9a.verein.example` oder lokal `http://imkerei-k7m2qx9a.localhost:8300` bzw. `http://imkerei-k7m2qx9a.verein.localhost:8300`. Dafür braucht es einen Wildcard-Eintrag `*.verein.example` im DNS (siehe [Ingress](ingress.md)).
 
 Zulässig sind nur:
 
 - `https://<hostname>` mit optionalem Port, z. B. `https://verein.example` oder `https://verein.example:8443`,
-- `http://localhost` mit optionalem Port – nur für Entwicklung und Tests auf dem eigenen Rechner.
+- `http://localhost` mit optionalem Port – nur für Entwicklung und Tests auf dem eigenen Rechner,
+- `http://<name>.localhost` mit optionalem Port, z. B. `http://verein.localhost:8300` – ebenso nur lokal, aber mit den Modulen in derselben Site wie der Kern (siehe [Site und Sitzungs-Cookie](#site-und-sitzungs-cookie)).
+
+`*.localhost` löst der Browser nach RFC 6761 nur auf den eigenen Rechner (Loopback) auf und behandelt es als sicheren Kontext; über das Netz geht dabei nichts unverschlüsselt (ein SSH-Tunnel ist verschlüsselt).
 
 Alles andere lehnt der Kern beim Start mit Exit-Code 2 ab:
 
-- `http://` mit anderem Host als `localhost`: Browser verwerfen `Secure`-Cookies über unverschlüsseltes http ohne Fehlermeldung, die Anmeldung würde still scheitern.
+- `http://` mit anderem Host als `localhost` oder `<name>.localhost`: Browser verwerfen `Secure`-Cookies über unverschlüsseltes http ohne Fehlermeldung, die Anmeldung würde still scheitern.
 - IP-Adressen wie `http://192.168.1.5:8300` oder `https://10.0.0.2`: WebAuthn erlaubt keine IP-Adresse als Relying-Party-ID. Abhilfe: einen Hostnamen vergeben (DNS oder Eintrag im Router) und TLS über einen Reverse-Proxy.
 - Andere Schemata (`ftp://…`), Pfade (`https://verein.example/vos`), Query, Fragment oder Benutzerangaben.
 
@@ -107,6 +110,26 @@ vos-core: invalid configuration:
 > **Hinter einem Reverse-Proxy** `trusted_proxies` setzen, sonst teilen sich alle Clients ein Limit für Anmeldeversuche (siehe [Reverse-Proxy](#reverse-proxy)).
 
 Der Standard `http://localhost:8300` passt zum Standard von `addr`. Öffne die Oberfläche dann über `http://localhost:8300`, nicht über `http://127.0.0.1:8300` – sonst passt der Ursprung nicht. Für den Vite-Entwicklungsserver (`pnpm dev` in `web/`) den Kern mit `VOS_PUBLIC_URL=http://localhost:5173` starten.
+
+### Site und Sitzungs-Cookie
+
+Das Sitzungs-Cookie ist `SameSite=Strict`: Der Browser schickt es nur an Anfragen, die von derselben Site kommen. Die obere Leiste einer Modul-Oberfläche holt Konto und App-Raster per `fetch` vom Kern (`/api/v1/topbar`) – das klappt nur, wenn Modul-Host und Kern zur selben Site gehören.
+
+- **`https://verein.example`:** `imkerei-k7m2qx9a.verein.example` gehört zur selben Site. Die Leiste zeigt Konto und App-Raster.
+- **`http://localhost:8300`:** Unter `localhost` ist jeder Host eine eigene Site, auch `imkerei-k7m2qx9a.localhost`. Das Cookie fehlt, die Leiste im Modul zeigt nur „Anmelden“ und kein App-Raster. Für die Entwicklung reicht das.
+- **`http://verein.localhost:8300`:** Module liegen unter `imkerei-k7m2qx9a.verein.localhost:8300` und gehören zur selben Site wie der Kern – wie später mit echter Domain. Die Leiste zeigt Konto und App-Raster. Empfohlen für den lokalen Test einer VM über einen SSH-Tunnel (siehe [Installation](installation.md)).
+
+```sh
+sudo vos-core config set public_url http://verein.localhost:8300
+sudo systemctl restart vos-core
+# auf dem eigenen Rechner:
+ssh -L 8300:localhost:8300 <benutzer>@<vm>
+# im Browser: http://verein.localhost:8300/einrichten
+```
+
+Der Browser löst `verein.localhost` und die Modul-Hosts selbst auf den eigenen Rechner auf, der Tunnel reicht den `Host`-Header unverändert an den Kern weiter.
+
+> **Achtung, Passkeys:** Ein Passkey ist an den Hostnamen gebunden (Relying-Party-ID). Wer von `localhost` auf `verein.localhost` wechselt (oder später auf die echte Domain), kann sich mit den bisherigen Passkeys nicht mehr anmelden. Die Adresse deshalb **vor der Einrichtung** festlegen. Bei einer bestehenden Installation vorher den Weg zurück bereithalten: lokalen Zugriff auf den Server für `sudo -u vereinos vos-core recover` (siehe [Zugang wiederherstellen](#zugang-wiederherstellen)); der Link zeigt auf die neue Adresse und legt dort einen neuen Passkey an. Jedes weitere Konto braucht danach ebenfalls einen neuen Passkey.
 
 ## Reverse-Proxy
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -268,5 +269,36 @@ func TestOIDCClientSetCounterTaken(t *testing.T) {
 	var n int
 	if err := f.st.DB().QueryRow(`SELECT COUNT(*) FROM oidc_clients`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("%d clients stored (%v), want 1", n, err)
+	}
+}
+
+func TestResolveRedirectURIs(t *testing.T) {
+	cases := []struct {
+		name, publicURL, moduleURL string
+		uris                       []string
+		want                       []string
+		bad                        int
+	}{
+		{"path on localhost subdomain", "http://verein.localhost:8300", "http://imkerei-x.verein.localhost:8300/",
+			[]string{"/callback"}, []string{"http://imkerei-x.verein.localhost:8300/callback"}, 0},
+		{"other module host refused", "http://verein.localhost:8300", "http://imkerei-x.verein.localhost:8300/",
+			[]string{"http://other.verein.localhost:8300/cb"}, []string{}, 1},
+		{"own module host", "https://verein.example", "https://imkerei-x.verein.example/",
+			[]string{"https://imkerei-x.verein.example/cb"}, []string{"https://imkerei-x.verein.example/cb"}, 0},
+		{"without surface", "https://verein.example", "",
+			[]string{"https://imkerei.verein.example/cb"}, []string{"https://imkerei.verein.example/cb"}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, bad := resolveRedirectURIs(tc.publicURL, tc.moduleURL, tc.uris)
+			if !slices.Equal(got, tc.want) || len(bad) != tc.bad {
+				t.Fatalf("got %q, errors %v; want %q and %d errors", got, bad, tc.want, tc.bad)
+			}
+			for _, err := range bad {
+				if !errors.Is(err, oidc.ErrInvalidRedirectURI) {
+					t.Errorf("error %v does not wrap ErrInvalidRedirectURI", err)
+				}
+			}
+		})
 	}
 }

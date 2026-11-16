@@ -265,6 +265,33 @@ func TestCORS(t *testing.T) {
 	}
 }
 
+// With the core at http://<name>.localhost the modules lie below it; only
+// their exact origins get CORS, not the same label under bare localhost.
+func TestCORSLocalhostSubdomain(t *testing.T) {
+	const mod = "http://imkerei-x.verein.localhost:8300"
+	h, err := NewHandler(Options{
+		CoreURL:    "http://verein.localhost:8300/",
+		Modules:    []Module{{ID: "imkerei", Name: map[string]string{"de": "Imkerei"}, URL: mod + "/"}},
+		Identifier: fakeIdentifier{},
+		Accounts:   fakeAccounts{"erika": "Erika Mustermann"},
+		Rights:     fakeRights{},
+		Logger:     slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := get(h, "erika", func(r *http.Request) { r.Header.Set("Origin", mod) })
+	if hd := rec.Header(); rec.Code != http.StatusOK || hd.Get("Access-Control-Allow-Origin") != mod || hd.Get("Access-Control-Allow-Credentials") != "true" {
+		t.Errorf("Origin %s: %d %v", mod, rec.Code, hd)
+	}
+	for _, o := range []string{"http://imkerei-x.localhost:8300", "http://verein.localhost:8300"} {
+		rec := get(h, "erika", func(r *http.Request) { r.Header.Set("Origin", o) })
+		if len(corsHeaders(rec.Header())) != 0 {
+			t.Errorf("Origin %s: CORS headers %v", o, corsHeaders(rec.Header()))
+		}
+	}
+}
+
 func TestPreflightAndMethods(t *testing.T) {
 	h := newTestHandler(t, testModules())
 	preflight := func(origin, method, headers string) *httptest.ResponseRecorder {

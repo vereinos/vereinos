@@ -160,6 +160,40 @@ func TestSetupHTTPSCookie(t *testing.T) {
 	}
 }
 
+// With public_url http://<name>.localhost the core keeps the http cookie
+// and binds passkeys to the host name; only its own origin may write.
+func TestSetupLocalhostSubdomain(t *testing.T) {
+	const pub = "http://verein.localhost:8300"
+	e := newEnv(t, func(o *Options) { o.PublicURL = pub })
+	var opts struct {
+		RP struct {
+			ID string `json:"id"`
+		} `json:"rp"`
+	}
+	if err := json.Unmarshal(options(t, e.setupBegin("Erika")), &opts); err != nil {
+		t.Fatal(err)
+	}
+	if opts.RP.ID != "verein.localhost" {
+		t.Fatalf("RP ID = %q, want verein.localhost", opts.RP.ID)
+	}
+	c, _ := e.setup()
+	if c == nil || c.Name != "vos_session" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Domain != "" {
+		t.Fatalf("cookie = %+v, want vos_session, Secure, HttpOnly, SameSite=Strict, no Domain", c)
+	}
+	for origin, want := range map[string]bool{
+		pub:                                      true,
+		"http://localhost:8300":                  false,
+		"http://imkerei-x.verein.localhost:8300": false,
+		"http://verein.localhost":                false,
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("Origin", origin)
+		if got := e.svc.sameOrigin(r); got != want {
+			t.Errorf("sameOrigin(%q) = %v, want %v", origin, got, want)
+		}
+	}
+}
+
 func TestSetupCodeRejected(t *testing.T) {
 	cases := []struct {
 		name string
