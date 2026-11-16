@@ -347,7 +347,7 @@ func TestReleaseBuildsModuleImages(t *testing.T) {
 		"rewrite-timestamp=true",
 		"IMAGE_PLATFORMS=linux/amd64,linux/arm64",
 		`--platform "$IMAGE_PLATFORMS"`,
-		"--build-arg SOURCE_DATE_EPOCH",
+		`--build-arg "SOURCE_DATE_EPOCH=$mepoch"`,
 		"--driver docker-container",
 		`--driver-opt "image=$BUILDKIT_IMAGE"`,
 		`echo "Image-Buildkit: $BUILDKIT_IMAGE"`,
