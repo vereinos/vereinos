@@ -220,7 +220,7 @@ func TestReleaseSign(t *testing.T) {
 		signers   string
 		noDir     bool
 		staleSig  bool
-		buildinfo string
+		buildinfo string // "" writes "Module-Images: published", "-" writes no BUILDINFO
 		exit      int
 		stderr    string
 	}{
@@ -236,6 +236,11 @@ func TestReleaseSign(t *testing.T) {
 		{name: "published", key: release, signers: good, buildinfo: "Version: 2026.11.0\nModule-Images: published\n"},
 		{name: "unpublished", key: release, signers: good, buildinfo: "Version: 2026.11.0\nModule-Images: unpublished\nImage-Module-a: x\n",
 			exit: 1, stderr: "--no-publish"},
+		{name: "without BUILDINFO", key: release, signers: good, buildinfo: "-", exit: 1, stderr: "BUILDINFO does not exist"},
+		{name: "without Module-Images line", key: release, signers: good, buildinfo: "Version: 2026.11.0\n",
+			exit: 1, stderr: "has no line"},
+		{name: "Module-Images line not exact", key: release, signers: good, buildinfo: "Module-Images: published-ish\n",
+			exit: 1, stderr: "has no line"},
 	}
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -247,8 +252,12 @@ func TestReleaseSign(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(sums), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				if tt.buildinfo != "" {
-					if err := os.WriteFile(filepath.Join(dir, "BUILDINFO"), []byte(tt.buildinfo), 0o644); err != nil {
+				buildinfo := tt.buildinfo
+				if buildinfo == "" {
+					buildinfo = "Module-Images: published\n"
+				}
+				if buildinfo != "-" {
+					if err := os.WriteFile(filepath.Join(dir, "BUILDINFO"), []byte(buildinfo), 0o644); err != nil {
 						t.Fatal(err)
 					}
 				}

@@ -92,6 +92,17 @@ manifest_field() {
 metadata_digest() {
 	sed -n 's/^ *"containerimage\.digest": *"\(sha256:[0-9a-f]\{64\}\)",\{0,1\}$/\1/p' "$1"
 }
+# Whether the stderr of imagetools inspect in file $2 says that exactly the
+# reference $1 is missing in the registry ("ERROR: <ref>: not found", or
+# "<ref>: manifest unknown" / "name unknown"). Any other error, such as a
+# credential helper that is "not found", does not count.
+tag_missing() {
+	awk -v ref="$1" '
+		{ sub(/\r$/, "") }
+		$0 == "ERROR: " ref ": not found" || $0 == ref ": not found" { found = 1 }
+		index($0, ref ": ") && $0 ~ /: (manifest|name) unknown$/ { found = 1 }
+		END { exit !found }' "$2"
+}
 
 echo "→ module images ($BUILDKIT_IMAGE)"
 # Its own builder with a pinned BuildKit, so the images do not depend on the
@@ -145,7 +156,7 @@ for manifest in "$work"/src/modules/*/module.json; do
 				die "$ref is already published with $have, this build gives $digest; a published version never changes, raise the version in modules/$id/module.json"
 			echo "  $id: already published with this digest"
 		else
-			grep -qi 'not found' "$images/$id.inspect" || {
+			tag_missing "$ref" "$images/$id.inspect" || {
 				cat "$images/$id.inspect" >&2
 				die "could not look up $ref in the registry; logged in? docker login ${image%%/*}"
 			}

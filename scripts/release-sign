@@ -41,9 +41,14 @@ sums=$dir/SHA256SUMS
 [ -d "$dir" ] || usage "$dir does not exist; build the release first: scripts/release $version"
 [ -f "$sums" ] || usage "$sums does not exist; build the release first: scripts/release $version"
 # scripts/release --no-publish builds images nobody can pull; its packages
-# pin them all the same and must never carry a release signature.
-if [ -f "$dir/BUILDINFO" ] && grep -qx 'Module-Images: unpublished' "$dir/BUILDINFO"; then
-	die "$dir was built with --no-publish (Module-Images: unpublished in BUILDINFO): its module images are not in the registry, do not sign or distribute it; build the release without --no-publish"
+# pin them all the same and must never carry a release signature. Only a
+# release that says it published its images is signed.
+[ -f "$dir/BUILDINFO" ] ||
+	die "$dir/BUILDINFO does not exist, so it is unknown whether the module images are in the registry; build the release with scripts/release $version"
+if ! grep -qx 'Module-Images: published' "$dir/BUILDINFO"; then
+	grep -qx 'Module-Images: unpublished' "$dir/BUILDINFO" &&
+		die "$dir was built with --no-publish (Module-Images: unpublished in BUILDINFO): its module images are not in the registry, do not sign or distribute it; build the release without --no-publish"
+	die "$dir/BUILDINFO has no line \"Module-Images: published\", so it is unknown whether the module images are in the registry; build the release with scripts/release $version"
 fi
 [ -f "$signers" ] || die "$signers does not exist"
 command -v ssh-keygen >/dev/null 2>&1 || die "ssh-keygen is needed (OpenSSH 8.1 or newer)"

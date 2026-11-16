@@ -354,6 +354,7 @@ func TestReleaseBuildsModuleImages(t *testing.T) {
 		"Module-Images: unpublished",
 		`$publish || out=dist/$version-unpublished`,
 		"module-images.json $sboms >SHA256SUMS",
+		`tag_missing "$ref" "$images/$id.inspect" || {`,
 	} {
 		if !strings.Contains(release, want) {
 			t.Errorf("scripts/release lacks %q", want)
@@ -373,5 +374,51 @@ func TestReleaseBuildsModuleImages(t *testing.T) {
 				t.Errorf("modules/%s/Dockerfile lacks %q", id, want)
 			}
 		}
+	}
+}
+
+// TestReleaseTagMissing runs tag_missing from scripts/release: only a
+// registry answer that the very reference is missing may lead to a push.
+func TestReleaseTagMissing(t *testing.T) {
+	release := read(t, filepath.Join("..", "scripts", "release"))
+	fn := regexp.MustCompile(`(?ms)^tag_missing\(\) \{\n.*?^\}\n`).FindString(release)
+	if fn == "" {
+		t.Fatal("scripts/release has no function tag_missing")
+	}
+	const ref = "codeberg.org/oerm/vereinos-chat:2026.11.4"
+	tests := []struct {
+		name    string
+		stderr  string
+		missing bool
+	}{
+		{"codeberg missing tag", "ERROR: " + ref + ": not found\n", true},
+		{"without ERROR prefix", ref + ": not found\n", true},
+		{"with carriage return", "ERROR: " + ref + ": not found\r\n", true},
+		{"manifest unknown", "ERROR: failed to resolve " + ref + ": manifest unknown\n", true},
+		{"name unknown", "ERROR: " + ref + ": name unknown\n", true},
+		{"credential helper", `ERROR: error getting credentials - err: exec: "docker-credential-pass": executable file not found in $PATH, out: ` + "``\n", false},
+		{"other reference", "ERROR: codeberg.org/oerm/vereinos-chat:2026.11.40: not found\n", false},
+		{"other image", "ERROR: codeberg.org/oerm/vereinos-imkerei:2026.11.4: not found\n", false},
+		{"manifest unknown elsewhere", "ERROR: codeberg.org/oerm/other:1: manifest unknown\n", false},
+		{"unauthorized", "ERROR: " + ref + ": unauthorized: authentication required\n", false},
+		{"network", "ERROR: dial tcp: lookup codeberg.org: no such host\n", false},
+		{"not found in text", "ERROR: " + ref + ": not found, retrying\n", false},
+		{"empty", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "inspect")
+			if err := os.WriteFile(file, []byte(tt.stderr), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			err := exec.Command("sh", "-c", fn+`tag_missing "$1" "$2"`, "sh", ref, file).Run()
+			var ee *exec.ExitError
+			if err != nil && !errors.As(err, &ee) {
+				t.Fatal(err)
+			}
+			if got := err == nil; got != tt.missing {
+				t.Errorf("tag_missing = %v, want %v for %q", got, tt.missing, tt.stderr)
+			}
+		})
 	}
 }
