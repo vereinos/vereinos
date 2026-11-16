@@ -97,14 +97,14 @@ describe('an account without roles', () => {
 });
 
 describe('an account with only core.members.read', () => {
-  it('sees overview and members, the tiles members and export, and the list loads', async () => {
+  it('sees overview and members, the tiles members, departments and export, and the list loads', async () => {
     stubMembersApi({ members: [apiMember('Anna', 'Aktiv')], rights: rightsOnly('core.members.read') });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
     expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder']);
     expect(app.container.querySelector('h1')?.textContent).toBe('Verwaltung');
     const tiles = [...app.container.querySelectorAll<HTMLAnchorElement>('main ul a')];
-    expect(tiles.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/mitglieder', '/verwaltung/export']);
+    expect(tiles.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/mitglieder', '/verwaltung/abteilungen', '/verwaltung/export']);
     expect(app.text()).not.toContain('noch nicht fertig eingerichtet');
     await click(tiles[0]!);
     await flush();
@@ -227,8 +227,8 @@ describe('while the rights load or fail', () => {
     await click([...app.container.querySelectorAll('main button')].find((b) => b.textContent === 'Erneut versuchen') ?? null);
     await flush();
     expect(app.container.querySelector('main [role="alert"]')).toBeNull();
-    // Four areas of the navigation and the tiles inbox, modules, erasures, record of processing, export, import, terminal and transport.
-    expect(app.container.querySelectorAll('main ul a')).toHaveLength(12);
+    // Four areas of the navigation and the tiles departments, inbox, modules, erasures, record of processing, export, import, terminal and transport.
+    expect(app.container.querySelectorAll('main ul a')).toHaveLength(13);
     expect(navLabels(app.container)).toHaveLength(5);
   });
 

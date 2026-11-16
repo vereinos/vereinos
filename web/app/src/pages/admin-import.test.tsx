@@ -698,7 +698,7 @@ const UPDATE_PREVIEW = {
 };
 
 describe('updates in the import wizard', () => {
-  async function toPreview(preview: Record<string, unknown>, result = { created: 0, updated: 25, skipped: 83 }) {
+  async function toPreview(preview: Record<string, unknown>, result: Record<string, number> = { created: 0, updated: 25, skipped: 83 }) {
     stubWebAuthn();
     const api = importApi();
     api.routes[`POST ${API}/members/preview`] = async (init?: RequestInit) => {
@@ -757,6 +757,44 @@ describe('updates in the import wizard', () => {
     expect(api.state.imports).toHaveLength(1);
     expect(app.container.querySelector('[data-import-result] [role="status"]')?.textContent).toBe(
       '0 Mitglieder angelegt. 25 Mitglieder geändert. 83 bereits vorhandene oder unveränderte übersprungen.',
+    );
+  });
+
+  it('imports department memberships of known members and names the department errors', async () => {
+    const withErrors = {
+      ...UPDATE_PREVIEW,
+      new: 0,
+      unknown_id: 0,
+      updated: 0,
+      unchanged: 118,
+      departments: 2,
+      changes: [],
+      errors: [
+        { line: 5, field: 'department', code: 'ambiguous_department', cells: ['Ida', 'Jugend'] },
+        { line: 6, field: 'fee_type', code: 'unknown_fee_type', cells: ['Otto', 'Senioren'] },
+      ],
+    };
+    let { app } = await toPreview(withErrors);
+    const errors = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => td.textContent),
+    );
+    expect(errors).toEqual([
+      ['5', 'Abteilung', 'Mehrere Abteilungen heißen so; gib den Pfad an, etwa „Fußball / Jugend“Ida · Jugend'],
+      ['6', 'Beitragsart', 'Diese Beitragsart gibt es in der Abteilung nichtOtto · Senioren'],
+    ]);
+    app.root.unmount();
+
+    ({ app } = await toPreview({ ...withErrors, invalid: 0, errors: [] }, { created: 0, updated: 0, skipped: 120, departments: 2 }));
+    expect(app.container.querySelector('[data-import-summary]')?.textContent).toBe(
+      '120 Zeilen: 0 neu, 0 geändert, 118 unverändert, 2 neue Abteilungszugehörigkeiten, 0 mit Fehlern',
+    );
+    await click(button(app.container, 'Importieren'));
+    await flush();
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    expect(app.container.querySelector('[data-import-result] [role="status"]')?.textContent).toBe(
+      '0 Mitglieder angelegt. 120 bereits vorhandene oder unveränderte übersprungen. 2 Abteilungszugehörigkeiten eingetragen.',
     );
   });
 

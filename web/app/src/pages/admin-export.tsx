@@ -245,7 +245,9 @@ export function AdminExportPage() {
 
   const key = STEP_KEYS[step]!;
   const formatName = t(`clubExport.format.${choice.format}.label`);
-  const statusName = t(`clubExport.statusShort.${choice.status}`);
+  // The memberships filter by their own status: effective today, ended, all.
+  const statusKeys = choice.kind === 'department_memberships' ? 'clubExport.membershipStatus' : 'clubExport.status';
+  const statusName = t(`${statusKeys}Short.${choice.status}`);
   const list = new Intl.ListFormat(lang, { type: 'conjunction' });
   const columnNames = list.format(fileColumns(choice, spec).map((c) => columnShort(spec, c)));
   const personal = spec.module?.personal ?? [];
@@ -347,7 +349,7 @@ export function AdminExportPage() {
             )}
             {spec.status && (
               <fieldset className="flex flex-col">
-                <legend className={legendClass}>{t('clubExport.status.label')}</legend>
+                <legend className={legendClass}>{t(`${statusKeys}.label`)}</legend>
                 {STATUSES.map((s) => (
                   <label key={s} className={optionClass}>
                     <input
@@ -358,7 +360,7 @@ export function AdminExportPage() {
                       onChange={() => update({ status: s })}
                       className="size-5 shrink-0 accent-primary"
                     />
-                    {t(`clubExport.status.${s}`)}
+                    {t(`${statusKeys}.${s}`)}
                   </label>
                 ))}
               </fieldset>

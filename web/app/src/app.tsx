@@ -10,6 +10,7 @@ import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
+import { DEPARTMENTS_PATH, DEPARTMENTS_WIZARD_PATH, RIGHT_DEPARTMENTS_WRITE } from '@/lib/departments';
 import { EXPORT_PATH } from '@/lib/club-export';
 import { IMPORT_PATH } from '@/lib/club-import';
 import { MY_DATA_PATH, RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
@@ -32,6 +33,7 @@ import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_M
 import { AccountsPage } from '@/pages/accounts';
 import { AdminAiPage } from '@/pages/admin-ai';
 import { AdminClubPage } from '@/pages/admin-club';
+import { AdminDepartmentsPage } from '@/pages/admin-departments';
 import { AdminErasuresPage } from '@/pages/admin-erasures';
 import { AdminExportPage } from '@/pages/admin-export';
 import { AdminImportPage } from '@/pages/admin-import';
@@ -47,6 +49,7 @@ import { AdminTransportPage } from '@/pages/admin-transport';
 import { CalendarPage } from '@/pages/calendar';
 import { ClubWizardPage } from '@/pages/club-wizard';
 import { ConnectPage } from '@/pages/connect';
+import { DepartmentsWizardPage } from '@/pages/departments-wizard';
 import { DomainPage } from '@/pages/domain';
 import { HelpPage } from '@/pages/help';
 import { HomePage } from '@/pages/home';
@@ -152,6 +155,12 @@ export function App() {
                 <Route path={MEMBERS_PATH} element={<MembersPage />} />
                 <Route path={`${MEMBERS_PATH}/neu`} element={<MemberNewPage />} />
                 <Route path={`${MEMBERS_PATH}/:id`} element={<MemberEditPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ, RIGHT_DEPARTMENTS_WRITE]} />}>
+                <Route path={DEPARTMENTS_PATH} element={<AdminDepartmentsPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_DEPARTMENTS_WRITE]} />}>
+                <Route path={DEPARTMENTS_WIZARD_PATH} element={<DepartmentsWizardPage />} />
               </Route>
               <Route element={<RequireExport />}>
                 <Route path={EXPORT_PATH} element={<AdminExportPage />} />

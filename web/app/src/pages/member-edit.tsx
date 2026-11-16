@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { FileText, Link2Off, Send, UserCheck } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -7,6 +7,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { formatDateTime, InviteDialog } from '@/components/invite-dialog';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
 import { DataExportPanel } from '@/components/data-export-panel';
+import { MemberDepartmentsSection } from '@/components/member-departments';
 import { MemberEraseSection } from '@/components/member-erase-section';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
@@ -45,6 +46,7 @@ import {
   type MemberInput,
 } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
+import type { MemberEditState } from './member-new';
 import { wrapButtonClass } from '@/components/wrap-button';
 
 type PageState =
@@ -64,6 +66,16 @@ export function MemberEditPage() {
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState('');
   const [hasAccount, setHasAccount] = useState<boolean | undefined>(undefined);
+
+  // A new member whose department could not be added: say so once.
+  const navigate = useNavigate();
+  const incoming = (location.state as MemberEditState | null)?.notice;
+  useEffect(() => {
+    if (incoming !== 'departmentFailed') return;
+    setNotice(t('departments.member.notice.newFailed'));
+    // Not again after a reload.
+    navigate({ pathname: location.pathname }, { replace: true, state: null });
+  }, [incoming, location.pathname, navigate, t]);
 
   // Back to the list with the filter the person came from.
   const from = (location.state as { status?: unknown } | null)?.status;
@@ -211,6 +223,7 @@ export function MemberEditPage() {
             cancelTo={listPath}
             onSubmit={save}
           />
+          <MemberDepartmentsSection member={member} />
           <LeaveSection
             leftOn={member.leftOn}
             status={member.status}

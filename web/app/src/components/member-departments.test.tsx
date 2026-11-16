@@ -1,0 +1,250 @@
+import { act } from 'react';
+import { describe, expect, it } from 'vitest';
+import { click, flush, jsonResponse, rightsOnly } from '@/test/render';
+import { apiMember, byText, renderMembersApp, type } from '@/test/members';
+import { dept, deptId, stubDepartmentsApi, writes, type ApiMembership } from '@/test/departments';
+import { today, type Member } from '@/lib/members';
+import { defaultStart } from './member-departments';
+
+const anna = apiMember('Anna', 'Abel', { joined_on: '2020-01-01' });
+const TREE = [dept(1, 'Fußball', null, ['Erwachsene', 'Kinder']), dept(2, 'Jugend', 1), dept(3, 'Turnen')];
+const FOOTBALL: ApiMembership = {
+  id: deptId(900),
+  department_id: deptId(1),
+  fee_type_id: deptId(101),
+  started_on: '2021-04-01',
+  ended_on: null,
+  status: 'current',
+};
+const GYM_PAST: ApiMembership = {
+  id: deptId(901),
+  department_id: deptId(3),
+  fee_type_id: null,
+  started_on: '2020-01-01',
+  ended_on: '2020-12-31',
+  status: 'past',
+};
+
+function section(root: HTMLElement) {
+  const s = root.querySelector<HTMLElement>('[data-departments-section]');
+  if (!s) throw new Error('no departments section');
+  return s;
+}
+
+function openDialog(): HTMLDialogElement {
+  const d = document.querySelector<HTMLDialogElement>('dialog[open]');
+  if (!d) throw new Error('no open dialog');
+  return d;
+}
+
+async function choose(select: HTMLSelectElement | null, value: string) {
+  if (!select) throw new Error('select not found');
+  await act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+async function render(memberships: ApiMembership[] = [FOOTBALL, GYM_PAST], more: Parameters<typeof stubDepartmentsApi>[0] = {}) {
+  const stub = stubDepartmentsApi({ departments: TREE, members: [anna], memberships: { [anna.id]: memberships }, ...more });
+  const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${anna.id}` });
+  await flush();
+  return { ...stub, app };
+}
+
+describe('departments of a member', () => {
+  it('lists current memberships before past ones, with path, fee type and period', async () => {
+    const { app } = await render();
+    const items = [...section(app.container).querySelectorAll('li')];
+    expect(items.map((li) => li.querySelector('h3')?.textContent)).toEqual(['Fußball', 'Turnen']);
+    expect(items[0]!.textContent).toContain('aktuell');
+    expect(items[0]!.textContent).toContain('Beitragsart Erwachsene · seit 01.04.2021');
+    expect(items[1]!.textContent).toContain('beendet');
+    expect(items[1]!.textContent).toContain('Keine Beitragsart · 01.01.2020 bis 31.12.2020');
+    // A past membership can be corrected or deleted, not changed or ended.
+    expect([...items[1]!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Korrigieren', 'Löschen']);
+  });
+
+  it('adds a department with the only fee type preselected', async () => {
+    const { app, mock } = await render([]);
+    expect(section(app.container).textContent).toContain('Das Mitglied ist in keiner Abteilung.');
+    await click(byText(section(app.container), 'button', 'Abteilung hinzufügen'));
+    const dialog = openDialog();
+    await choose(dialog.querySelector('select[name="department_id"]'), deptId(1));
+    // Two fee types: nothing preselected.
+    expect(dialog.querySelector<HTMLSelectElement>('select[name="fee_type_id"]')?.value).toBe('');
+    await choose(dialog.querySelector('select[name="fee_type_id"]'), deptId(102));
+    await type(dialog.querySelector('input[name="started_on"]'), '2024-02-01');
+    await click(dialog.querySelector('button[type="submit"]'));
+    await flush();
+    expect(writes(mock)).toEqual([
+      `POST /api/v1/members/${anna.id}/departments {"department_id":"${deptId(1)}","fee_type_id":"${deptId(102)}","started_on":"2024-02-01"}`,
+    ]);
+    expect(section(app.container).textContent).toContain('Die Abteilung ist eingetragen.');
+    expect(section(app.container).querySelector('h3')?.textContent).toBe('Fußball');
+  });
+
+  it('shows an error code of the core as a sentence', async () => {
+    const { app } = await render([], {
+      fail: (method) => (method === 'POST' ? jsonResponse({ error: 'invalid', fields: { started_on: 'before_joined' } }, 400) : undefined),
+    });
+    await click(byText(section(app.container), 'button', 'Abteilung hinzufügen'));
+    const dialog = openDialog();
+    await choose(dialog.querySelector('select[name="department_id"]'), deptId(3));
+    await click(dialog.querySelector('button[type="submit"]'));
+    await flush();
+    expect(dialog.open).toBe(true);
+    expect(dialog.textContent).toContain('Der Beginn liegt vor dem Eintritt in den Verein.');
+  });
+
+  it('changes the fee type from a day on', async () => {
+    const { app, mock } = await render();
+    const item = section(app.container).querySelector('li')!;
+    await click(byText(item, 'button', 'Beitragsart wechseln'));
+    const dialog = openDialog();
+    // The only other fee type is preselected.
+    expect(dialog.querySelector<HTMLSelectElement>('select[name="fee_type_id"]')?.value).toBe(deptId(102));
+    await type(dialog.querySelector('input[name="on"]'), '2027-01-01');
+    await click(dialog.querySelector('button[type="submit"]'));
+    await flush();
+    expect(writes(mock)).toEqual([
+      `POST /api/v1/members/${anna.id}/departments/${FOOTBALL.id}/fee-change {"fee_type_id":"${deptId(102)}","on":"2027-01-01"}`,
+    ]);
+    expect(section(app.container).textContent).toContain('Die Beitragsart ist gewechselt.');
+  });
+
+  it('ends and corrects a membership', async () => {
+    const { app, mock } = await render();
+    await click(byText(section(app.container).querySelector('li')!, 'button', 'Beenden'));
+    let dialog = openDialog();
+    expect(dialog.querySelector<HTMLInputElement>('input[name="ended_on"]')?.value).toBe(today());
+    await type(dialog.querySelector('input[name="ended_on"]'), '2026-06-30');
+    await click(dialog.querySelector('button[type="submit"]'));
+    await flush();
+    const turnen = [...section(app.container).querySelectorAll('li')].find((li) => li.textContent?.includes('Turnen'))!;
+    await click(byText(turnen, 'button', 'Korrigieren'));
+    dialog = openDialog();
+    await type(dialog.querySelector('input[name="started_on"]'), '2020-02-01');
+    await type(dialog.querySelector('input[name="ended_on"]'), '');
+    await click(dialog.querySelector('button[type="submit"]'));
+    await flush();
+    expect(writes(mock)).toEqual([
+      `PATCH /api/v1/members/${anna.id}/departments/${FOOTBALL.id} {"ended_on":"2026-06-30"}`,
+      `PATCH /api/v1/members/${anna.id}/departments/${GYM_PAST.id} {"started_on":"2020-02-01","ended_on":null}`,
+    ]);
+  });
+
+  it('asks before deleting an entry, with Cancel focused', async () => {
+    const { app, mock } = await render();
+    await click(byText(section(app.container).querySelector('li')!, 'button', 'Löschen'));
+    let dialog = openDialog();
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
+    expect(dialog.textContent).toContain('Nur für einen Eintrag, der nie hätte entstehen sollen.');
+    expect(document.activeElement?.textContent).toBe('Abbrechen');
+    await click(document.activeElement);
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(writes(mock)).toEqual([]);
+
+    await click(byText(section(app.container).querySelector('li')!, 'button', 'Löschen'));
+    dialog = openDialog();
+    await click(dialog.querySelector('button[type="submit"]'));
+    await flush();
+    expect(writes(mock)).toEqual([`DELETE /api/v1/members/${anna.id}/departments/${FOOTBALL.id}`]);
+    expect(section(app.container).textContent).toContain('Die Zugehörigkeit ist gelöscht.');
+  });
+
+  it('only shows them to whoever may read but not write members', async () => {
+    const { app } = await render(undefined, { rights: rightsOnly('core.members.read') });
+    expect(section(app.container).querySelectorAll('li')).toHaveLength(2);
+    expect(section(app.container).querySelector('button')).toBeNull();
+  });
+
+  it('stays away while the club has no departments', async () => {
+    stubDepartmentsApi({ members: [anna] });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${anna.id}` });
+    await flush();
+    expect(app.container.querySelector('[data-departments-section]')).toBeNull();
+  });
+});
+
+describe('defaultStart', () => {
+  it('is today, or the joining day while it lies ahead', () => {
+    const m = { joinedOn: '2026-05-01' } as Member;
+    expect(defaultStart(m, '2026-11-16')).toBe('2026-11-16');
+    expect(defaultStart(m, '2026-04-01')).toBe('2026-05-01');
+  });
+});
+
+describe('member list and new member', () => {
+  it('filters the list by department, with sub-departments unless unchecked', async () => {
+    const bert = apiMember('Bert', 'Becker');
+    const carl = apiMember('Carl', 'Cramer');
+    const { mock } = stubDepartmentsApi({
+      departments: TREE,
+      members: [anna, bert, carl],
+      inDepartment: { [deptId(1)]: [anna.id, bert.id] },
+    });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder?abteilung=${deptId(1)}` });
+    await flush();
+    const names = () => [...app.container.querySelectorAll('main ul > li > a > span:first-child')].map((e) => e.textContent);
+    expect(names()).toEqual(['Abel, Anna', 'Becker, Bert']);
+    const select = app.container.querySelector<HTMLSelectElement>('main select[name="department"]')!;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Alle Abteilungen', 'Fußball', 'Fußball / Jugend', 'Turnen']);
+    const subtree = byText(app.container.querySelector('main')!, 'label', 'Mit Unterabteilungen').querySelector('input')!;
+    expect(subtree.checked).toBe(true);
+    await click(subtree);
+    await flush();
+    expect(app.current().search).toBe(`?abteilung=${deptId(1)}&unter=0`);
+    const asked = mock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('department='));
+    expect(asked).toEqual([
+      `/api/v1/members?status=all&department=${deptId(1)}&limit=500&offset=0&subtree=1`,
+      `/api/v1/members?status=all&department=${deptId(1)}&limit=500&offset=0`,
+    ]);
+    await choose(select, deptId(3));
+    await flush();
+    expect(names()).toEqual([]);
+    expect(app.text()).toContain('Keine Mitglieder mit diesem Filter.');
+    await choose(select, '');
+    await flush();
+    expect(app.current().search).toBe('');
+    expect(names()).toHaveLength(3);
+  });
+
+  it('adds the department of a new member with a second request from the joining day', async () => {
+    const { mock } = stubDepartmentsApi({ departments: [dept(3, 'Turnen', null, ['Erwachsene'])] });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
+    await flush();
+    const form = app.container.querySelector('main form')!;
+    await type(form.querySelector('input[name="given_name"]'), 'Dora');
+    await type(form.querySelector('input[name="family_name"]'), 'Dahl');
+    await type(form.querySelector('input[name="joined_on"]'), '2026-03-01');
+    await choose(form.querySelector('select[name="department_id"]'), deptId(3));
+    // The only fee type is preselected.
+    expect(form.querySelector<HTMLSelectElement>('select[name="fee_type_id"]')?.value).toBe(deptId(301));
+    await click(form.querySelector('button[type="submit"]'));
+    await flush();
+    const posts = writes(mock);
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toMatch(
+      new RegExp(`^POST /api/v1/members/[0-9a-f-]+/departments \\{"department_id":"${deptId(3)}","fee_type_id":"${deptId(301)}","started_on":"2026-03-01"\\}$`),
+    );
+    expect(app.current().pathname).toBe('/verwaltung/mitglieder');
+  });
+
+  it('opens the new member when only the department fails', async () => {
+    stubDepartmentsApi({
+      departments: [dept(3, 'Turnen')],
+      fail: (method, path) => (method === 'POST' && path.endsWith('/departments') ? jsonResponse({ error: 'internal' }, 500) : undefined),
+    });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
+    await flush();
+    const form = app.container.querySelector('main form')!;
+    await type(form.querySelector('input[name="given_name"]'), 'Dora');
+    await type(form.querySelector('input[name="family_name"]'), 'Dahl');
+    await choose(form.querySelector('select[name="department_id"]'), deptId(3));
+    await click(form.querySelector('button[type="submit"]'));
+    await flush();
+    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]+$/);
+    expect(app.text()).toContain('Das Mitglied ist angelegt, die Abteilung aber nicht eingetragen.');
+  });
+});

@@ -77,6 +77,11 @@ const ROW_CODES = [
   'cell_too_long',
   'invalid_status',
   'status_conflict',
+  'unknown_department',
+  'ambiguous_department',
+  'unknown_fee_type',
+  'department_after_left',
+  'after_department_start',
 ];
 
 /** Codes of a refused file with their own text. */
@@ -134,6 +139,7 @@ function summaryText(t: TFunction, p: Preview): string {
     parts.push(t('clubImport.preview.part.updated', { count: p.updated }), t('clubImport.preview.part.unchanged', { count: p.unchanged }));
   }
   if (p.existing > 0) parts.push(t('clubImport.preview.part.existing', { count: p.existing }));
+  if (p.departments > 0) parts.push(t('clubImport.preview.part.departments', { count: p.departments }));
   parts.push(t('clubImport.preview.part.invalid', { count: p.invalid }));
   return t('clubImport.preview.summary', { count: p.rows, parts: parts.join(', ') });
 }
@@ -486,6 +492,7 @@ export function AdminImportPage() {
           {t('clubImport.done.created', { count: result.created })}
           {result.updated > 0 && ` ${t('clubImport.done.updated', { count: result.updated })}`}
           {result.skipped > 0 && ` ${t('clubImport.done.skipped', { count: result.skipped })}`}
+          {result.departments > 0 && ` ${t('clubImport.done.departments', { count: result.departments })}`}
         </p>
         <Link to={MEMBERS_PATH} className={cn(buttonVariants(), wrapButtonClass)}>
           {t('clubImport.done.toMembers')}
@@ -657,7 +664,7 @@ export function AdminImportPage() {
                       name={id}
                       value={choice.mapping[field] ?? ''}
                       onChange={(e) => setColumn(field, e.target.value)}
-                      aria-describedby={[field === 'id' && `${id}-hint`, byAI && `${id}-ai`].filter(Boolean).join(' ') || undefined}
+                      aria-describedby={[(field === 'id' || field === 'department') && `${id}-hint`, byAI && `${id}-ai`].filter(Boolean).join(' ') || undefined}
                       aria-required={required || undefined}
                       aria-invalid={(mappingError && required && !choice.mapping[field]) || undefined}
                       className={selectClass}
@@ -672,6 +679,11 @@ export function AdminImportPage() {
                     {field === 'id' && (
                       <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
                         {t('clubImport.mapping.idHint')}
+                      </p>
+                    )}
+                    {field === 'department' && (
+                      <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
+                        {t('clubImport.mapping.departmentHint')}
                       </p>
                     )}
                     {byAI && (
@@ -738,7 +750,7 @@ export function AdminImportPage() {
                   {t('clubImport.preview.unknownIdHint')}
                 </p>
               )}
-              {preview.invalid === 0 && preview.new === 0 && preview.updated === 0 && (
+              {preview.invalid === 0 && preview.new === 0 && preview.updated === 0 && preview.departments === 0 && (
                 <p className="text-body-large">{t('clubImport.preview.nothing')}</p>
               )}
               {canImport && <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.confirmHint')}</p>}

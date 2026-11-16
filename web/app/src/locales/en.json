@@ -25,7 +25,8 @@
     "export": "Export",
     "import": "Import",
     "terminal": "Terminal",
-    "transport": "Transport"
+    "transport": "Transport",
+    "departments": "Departments"
   },
   "settings": {
     "title": "Settings",
@@ -1143,7 +1144,13 @@
       "import": "Take over a member list from a CSV or Excel file (XLSX), with preview and list of errors.",
       "transport": "System: bring the module versions of the test installation here, with a backup first.",
       "coreUpdateText": "The core update from {{from}} to {{to}} did not work. Reason and log are on the transport page.",
-      "coreUpdateShow": "Show"
+      "coreUpdateShow": "Show",
+      "departments": "Departments, fee types and who is in which.",
+      "structureTitle": "Does your club have departments?",
+      "structureText": "Set up departments and their fee types, then you can add members to them and filter by department.",
+      "structureStart": "Set up departments",
+      "structureNotNow": "Not now",
+      "structureFailed": "That could not be saved just now. Please try again."
     },
     "club": {
       "title": "Club",
@@ -2035,7 +2042,11 @@
       "role_assignmentsHint": "Who holds which role, with given and family names.",
       "calendar": "Club events",
       "calendarHint": "The events for everybody from the club calendar, for example for the newsletter, the website or your own calendar.",
-      "moduleHint": "From the module {{module}}"
+      "moduleHint": "From the module {{module}}",
+      "departments": "Departments",
+      "departmentsHint": "The tree of departments with their fee types.",
+      "department_memberships": "Department memberships",
+      "department_membershipsHint": "Who is or was in which department, with fee type, start and end."
     },
     "columns": {
       "title": "Choose columns and filter",
@@ -2046,7 +2057,9 @@
         "roles": "Roles and rights name no persons. The file does show who may do what in the club, though; pass it on only where needed.",
         "role_assignments": "Role assignments are personal data: they show who holds which office in the club. Whoever gets the file must protect it and delete it when it is no longer needed. Accounts without a member appear without names.",
         "calendar": "Only events for everybody that you also see in the calendar are included; events for a role or for you personally stay out. Titles, locations and descriptions may contain names: check them before you publish the file.",
-        "module": "Only the entries you can see in {{module}} are included. Whoever gets the file must protect it and delete it once it is no longer needed."
+        "module": "Only the entries you can see in {{module}} are included. Whoever gets the file must protect it and delete it once it is no longer needed.",
+        "departments": "Departments and fee types name no persons. Some names may allow conclusions, though, such as “Rehabilitation sport”.",
+        "department_memberships": "Memberships are personal data and can hint at health, such as for “Rehabilitation sport”. Whoever gets the file must protect it and delete it when it is no longer needed."
       },
       "required": "Choose at least one column.",
       "personal": "personal data",
@@ -2061,7 +2074,8 @@
         "joined_on": "Date of joining",
         "left_on": "Date of leaving",
         "status": "Status (active or left)",
-        "id": "Member ID (internal identifier)"
+        "id": "Member ID (internal identifier)",
+        "departments": "Departments (today, with path)"
       },
       "roles": {
         "id": "Role ID (internal identifier)",
@@ -2086,6 +2100,25 @@
         "description": "Description",
         "url": "Link",
         "source": "Source (ID of the module)"
+      },
+      "departments": {
+        "id": "Department ID (internal)",
+        "key": "Key",
+        "name": "Name",
+        "parent_id": "ID of the parent department",
+        "path": "Path (such as “Football / Youth”)",
+        "fee_types": "Fee types"
+      },
+      "department_memberships": {
+        "member_id": "Member ID (internal)",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "department": "Department",
+        "path": "Path of the department",
+        "fee_type": "Fee type",
+        "started_on": "Start",
+        "ended_on": "End",
+        "status": "Status (current, future or past)"
       }
     },
     "columnShort": {
@@ -2095,7 +2128,8 @@
         "joined_on": "Joined",
         "left_on": "Left",
         "status": "Status",
-        "id": "Member ID"
+        "id": "Member ID",
+        "departments": "Departments"
       },
       "roles": {
         "id": "Role ID",
@@ -2120,6 +2154,25 @@
         "description": "Description",
         "url": "Link",
         "source": "Source"
+      },
+      "departments": {
+        "id": "Department ID",
+        "key": "Key",
+        "name": "Name",
+        "parent_id": "Parent",
+        "path": "Path",
+        "fee_types": "Fee types"
+      },
+      "department_memberships": {
+        "member_id": "Member ID",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "department": "Department",
+        "path": "Path",
+        "fee_type": "Fee type",
+        "started_on": "Start",
+        "ended_on": "End",
+        "status": "Status"
       }
     },
     "status": {
@@ -2187,6 +2240,17 @@
       "invalid": "The core cannot export this choice. Check columns and format.",
       "generic": "That did not work. Please try again.",
       "moduleUnavailable": "The module cannot be reached right now. Please try again later."
+    },
+    "membershipStatus": {
+      "label": "Which memberships?",
+      "active": "Only those effective today",
+      "left": "Only ended ones",
+      "all": "All, also future ones"
+    },
+    "membershipStatusShort": {
+      "active": "effective",
+      "left": "ended",
+      "all": "all"
     }
   },
   "clubImport": {
@@ -2231,7 +2295,8 @@
       "repeated": "Each column fits one field only.",
       "sampleTitle": "The first rows of your file",
       "sampleEmpty": "The file holds the header row only.",
-      "idHint": "The column “id” of an export of VereinOS. Rows with the id of a member change that member; without an id no member is changed."
+      "idHint": "The column “id” of an export of VereinOS. Rows with the id of a member change that member; without an id no member is changed.",
+      "departmentHint": "The import adds no departments. New members, and members who have never been in the department, join it from their joining date; otherwise nothing changes."
     },
     "field": {
       "given_name": "Given name",
@@ -2239,7 +2304,9 @@
       "joined_on": "Joining date",
       "left_on": "Leaving date",
       "status": "Status (active or left)",
-      "id": "ID (from a VereinOS export)"
+      "id": "ID (from a VereinOS export)",
+      "department": "Department (name or path such as “Football / Youth”)",
+      "fee_type": "Fee type of the department"
     },
     "fieldShort": {
       "given_name": "Given name",
@@ -2248,7 +2315,9 @@
       "left_on": "Left",
       "status": "Status",
       "row": "whole row",
-      "id": "ID"
+      "id": "ID",
+      "department": "Department",
+      "fee_type": "Fee type"
     },
     "preview": {
       "title": "Check the preview",
@@ -2270,7 +2339,9 @@
         "updated": "{{count}} changed",
         "unchanged": "{{count}} unchanged",
         "existing": "{{count}} already there",
-        "invalid": "{{count}} with errors"
+        "invalid": "{{count}} with errors",
+        "departments_one": "{{count}} new department membership",
+        "departments_other": "{{count}} new department memberships"
       },
       "unknownIdHint": "An unknown ID belongs to no member, for example because the list comes from another installation or the person was erased, perhaps on their own request. Such rows are created as new members with a new ID. Check that this is intended.",
       "confirmDetail": "This import: {{created}} new, {{updated}} changed.",
@@ -2297,7 +2368,12 @@
       "invalid_id": "No valid ID from VereinOS",
       "cancel_leave": "A future leaving cannot be cancelled here, only in the member list",
       "already_left": "A leaving cannot be changed; if the person returns, add them anew",
-      "unknown": "Unknown error"
+      "unknown": "Unknown error",
+      "unknown_department": "There is no such department; the import adds no departments",
+      "ambiguous_department": "Several departments have this name; give the path, such as “Football / Youth”",
+      "unknown_fee_type": "The department has no such fee type",
+      "department_after_left": "The person has left on the joining day already; the department cannot be added",
+      "after_department_start": "Joining would lie after the start of a department membership"
     },
     "done": {
       "title": "Import done",
@@ -2307,7 +2383,9 @@
       "updated_other": "{{count}} members changed.",
       "skipped_one": "1 already there or unchanged skipped.",
       "skipped_other": "{{count}} already there or unchanged skipped.",
-      "toMembers": "To the member list"
+      "toMembers": "To the member list",
+      "departments_one": "1 department membership added.",
+      "departments_other": "{{count}} department memberships added."
     },
     "back": "Back",
     "next": "Next",
@@ -2794,5 +2872,218 @@
         "core_update_running": "A core update is running already. Try again in a few minutes."
       }
     }
+  },
+  "departments": {
+    "title": "Departments",
+    "intro": "The departments of the club as a tree, each with its fee types. Who is in which department you enter on the page of the member.",
+    "loading": "Loading the departments …",
+    "loadError": "The departments cannot be loaded right now.",
+    "retry": "Try again",
+    "empty": "The club has no departments yet.",
+    "emptyWrite": "The club has no departments yet. The assistant helps you set them up.",
+    "add": "Add department",
+    "pageMenu": "More actions on departments",
+    "startWizard": "Start the assistant “Set up departments”",
+    "menuFor": "Actions for {{name}}",
+    "noFeeTypes": "No fee types",
+    "feeTypesOf": "Fee types of {{name}}",
+    "feeTypeEdit": "Edit fee type {{name}}",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "membersLink_one": "Show {{count}} member in {{name}}",
+    "membersLink_other": "Show {{count}} members in {{name}}",
+    "action": {
+      "sub": "Add sub-department",
+      "feeType": "Add fee type",
+      "rename": "Rename",
+      "move": "Move",
+      "delete": "Delete"
+    },
+    "blocked": {
+      "sub_departments": "Not possible: it has sub-departments.",
+      "fee_types": "Not possible: it has fee types.",
+      "memberships": "Not possible: members belong to it.",
+      "depth": "Not possible: there can be no more than five levels."
+    },
+    "dialog": {
+      "create": "Add department",
+      "sub": "Add a sub-department of {{name}}",
+      "rename": "Rename {{name}}",
+      "name": "Name",
+      "nameHint": "For example “Football” or “Youth”. At most 64 characters.",
+      "createSubmit": "Add",
+      "save": "Save",
+      "cancel": "Cancel",
+      "feeCreate": "Add a fee type to {{name}}",
+      "feeName": "Name of the fee type",
+      "feeHint": "For example “Adults”, “Children” or “Family”. Amounts belong in the module Fees.",
+      "feeEdit": "Fee type {{name}} ({{department}})",
+      "feeDeleteOpen": "Delete fee type",
+      "feeDelete": "Delete fee type {{name}}?",
+      "feeDeleteText": "This is only possible while no membership names it. It cannot be undone.",
+      "move": "Move {{name}}",
+      "moveLabel": "New place",
+      "moveRequired": "Choose a new place.",
+      "top": "Top level",
+      "moveBlocked": {
+        "current": "It is here now.",
+        "self": "Itself or one of its sub-departments.",
+        "too_deep": "Too deep: there can be no more than five levels."
+      },
+      "delete": "Delete {{name}}?",
+      "deleteText": "The department will be deleted. This cannot be undone."
+    },
+    "notice": {
+      "created": "{{name}} has been added.",
+      "saved": "Saved.",
+      "moved": "Moved.",
+      "deleted": "{{name}} has been deleted.",
+      "feeCreated": "Fee type {{name}} has been added.",
+      "feeDeleted": "Fee type {{name}} has been deleted.",
+      "wizardDone": "The departments have been added. Add sub-departments and more fee types here; add members on their pages."
+    },
+    "inUse": {
+      "sub_departments": "Not possible: the department has sub-departments.",
+      "fee_types": "Not possible: the department has fee types. Delete them first.",
+      "memberships": "Not possible: members belong or belonged to it. Ended memberships stay as a record until their retention period ends."
+    },
+    "errors": {
+      "required": "Please fill in.",
+      "too_long": "At most 64 characters.",
+      "invalid_chars": "Contains characters that are not allowed.",
+      "exists": "This name is taken here.",
+      "unknown": "This no longer exists. Reload the page.",
+      "cycle": "A department cannot be below itself.",
+      "too_deep": "There can be no more than five levels.",
+      "too_many": "The limit is reached (200 departments, 20 fee types per department, 50 memberships per member).",
+      "other_department": "The fee type belongs to another department.",
+      "before_joined": "The start lies before the member joined the club.",
+      "after_left": "The day lies on or after the member left the club.",
+      "before_start": "The day does not lie after the start of the membership.",
+      "after_end": "The day lies after the end of the membership.",
+      "overlap": "The member is in this department for that time already.",
+      "invalid_date": "Please enter a valid date.",
+      "invalid": "Please check your entries.",
+      "departmentRequired": "Choose a department.",
+      "feeRequired": "Choose the new fee type.",
+      "forbidden": "You do not have the right for this.",
+      "notFound": "This no longer exists. Reload the page.",
+      "generic": "That did not work. Please try again."
+    },
+    "filter": {
+      "label": "Department",
+      "all": "All departments",
+      "gone": "Department no longer exists",
+      "subtree": "Including sub-departments",
+      "loading": "Loading the members of the department …",
+      "empty": "No members with this filter.",
+      "error": "The members of this department cannot be loaded right now. Choose another department or “All departments”."
+    },
+    "member": {
+      "title": "Departments",
+      "loading": "Loading the departments …",
+      "loadError": "The departments of this member cannot be loaded right now.",
+      "none": "The member is in no department.",
+      "unknownDepartment": "Unknown department",
+      "status": {
+        "current": "current",
+        "future": "from later",
+        "past": "ended"
+      },
+      "fee": "Fee type {{fee}}",
+      "noFee": "No fee type",
+      "since": "since {{date}}",
+      "from": "from {{date}}",
+      "period": "{{from}} to {{to}}",
+      "add": "Add department",
+      "addTitle": "Add department",
+      "addSubmit": "Add",
+      "department": "Department",
+      "departmentOptional": "Department (optional)",
+      "chooseDepartment": "Choose a department",
+      "noDepartment": "None",
+      "feeType": "Fee type",
+      "newFeeType": "New fee type",
+      "chooseFee": "Choose a fee type",
+      "start": "Start",
+      "end": "End (last day)",
+      "endOptional": "End (last day, optional)",
+      "endHint": "Leave empty while the membership runs.",
+      "on": "From",
+      "action": {
+        "feeChange": "Change fee type",
+        "end": "End",
+        "correct": "Correct",
+        "remove": "Delete"
+      },
+      "feeChangeTitle": "Change fee type",
+      "feeChangeText": "The current membership ends the day before; from the chosen day the new fee type applies. Both stay as a record.",
+      "feeChangeSubmit": "Change",
+      "endTitle": "End membership",
+      "endText": "Enter the last day in the department. The membership stays as a record and is deleted when its retention period ends.",
+      "correctTitle": "Correct membership",
+      "correctText": "For typing mistakes only, such as a wrong start. A change of the fee type from a day on goes through “Change fee type”.",
+      "removeTitle": "Delete membership?",
+      "removeText": "Only for an entry that should never have been made. If the member left the club or the department, end the membership instead. Deleting cannot be undone.",
+      "newLegend": "Department",
+      "newHint": "The membership starts on the joining date.",
+      "notice": {
+        "added": "The department has been added.",
+        "feeChanged": "The fee type has been changed.",
+        "ended": "The membership has ended.",
+        "corrected": "The membership has been corrected.",
+        "removed": "The membership has been deleted.",
+        "newFailed": "The member has been added, but not to the department. Add it below under “Departments”."
+      }
+    }
+  },
+  "departmentsWizard": {
+    "progress": "Step {{step}} of {{total}}",
+    "ask": {
+      "title": "Does your club have departments?",
+      "intro": "Multi-sport clubs have departments such as football, gymnastics or tennis, often with fee types of their own. With departments you can assign members, filter and export by department.",
+      "yes": "Yes, set up"
+    },
+    "departments": {
+      "title": "Enter departments",
+      "intro": "Enter the departments. Add sub-departments such as “Youth” afterwards on the page “Departments”.",
+      "label": "Department {{n}}",
+      "add": "Another department",
+      "remove": "Remove department {{n}}",
+      "exists": "Added already.",
+      "twice": "This name is listed above already.",
+      "none": "Enter at least one department.",
+      "wholeClub": "Whole club",
+      "wholeClubTitle": "Is there a basic fee for everyone?",
+      "wholeClubText": "Then add a department “Whole club”. Every member belongs to it; the fee type tells which basic fee they pay.",
+      "wholeClubAdd": "Add “Whole club”"
+    },
+    "feeTypes": {
+      "title": "Fee types",
+      "intro": "Which fee types does each department have? Amounts do not belong here but in the module Fees. You can skip this step.",
+      "label": "Fee types of {{name}}",
+      "hint": "Separate several with commas, for example: Adults, Children, Family",
+      "skip": "Skip"
+    },
+    "summary": {
+      "title": "Summary",
+      "intro": "Check what will be added. You can change everything later on the page “Departments”.",
+      "listTitle": "These departments will be added",
+      "withFees": "{{name}} with {{fees}}",
+      "noFees": "{{name}} without fee type",
+      "exists": "added already",
+      "hint": "Adding them is recorded in the audit log, without the names.",
+      "partly": "Not everything was added. Added already: {{done}}. It stopped at {{name}}: {{reason}} Correct it and choose “Add” again; nothing is added twice.",
+      "failed": "It stopped at {{name}}: {{reason}} Nothing was added."
+    },
+    "next": "Next",
+    "back": "Back",
+    "create": "Add",
+    "saving": "Adding …",
+    "later": "Later",
+    "notNow": "Not now",
+    "skipHint": "“Later” reminds you on the start page of the administration. “Not now” hides the reminder; start the assistant any time from the menu of the page “Departments”.",
+    "checkFields": "Please check the marked fields.",
+    "error": "That could not be saved just now. Please try again."
   }
 }

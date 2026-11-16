@@ -1,8 +1,9 @@
-import { ArrowRightLeft, Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, SquareTerminal, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, Network, ScrollText, ShieldCheck, SquareTerminal, Users, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { RIGHT_AI_MANAGE } from '@/lib/ai';
 import { CALENDAR_PATH } from '@/lib/calendar';
+import { DEPARTMENTS_PATH, RIGHT_DEPARTMENTS_WRITE } from '@/lib/departments';
 import { EXPORT_PATH } from '@/lib/club-export';
 import { IMPORT_PATH } from '@/lib/club-import';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
@@ -62,6 +63,13 @@ export const ADMIN_DESTINATIONS: Destination[] = [
  * with a hint and these.
  */
 export const ADMIN_TILES: Destination[] = [
+  {
+    to: DEPARTMENTS_PATH,
+    label: 'nav.departments',
+    icon: Network,
+    anyOf: [RIGHT_MEMBERS_READ, RIGHT_DEPARTMENTS_WRITE],
+    hint: 'admin.home.departments',
+  },
   { to: INBOX_ADMIN_PATH, label: 'nav.inbox', icon: Inbox, anyOf: [RIGHT_INBOX_MANAGE], hint: 'admin.home.inbox' },
   {
     to: MODULES_PATH,

@@ -5,6 +5,7 @@ import { Check, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Forbidden } from '@/components/forbidden';
+import { SelectField } from '@/components/member-departments';
 import { PageHeading } from '@/components/page-heading';
 import {
   filterMembers,
@@ -18,6 +19,16 @@ import {
   type StatusFilter,
 } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
+import {
+  buildTree,
+  DEPARTMENT_PARAM,
+  flatten,
+  listDepartments,
+  memberIdsIn,
+  pathText,
+  SUBTREE_PARAM,
+  type TreeNode,
+} from '@/lib/departments';
 
 /** Rows shown at first and added by "show more"; keeps the DOM small. */
 export const STEP = 50;
@@ -49,6 +60,10 @@ export function MembersPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const status: StatusFilter = isStatusFilter(params.get('status')) ? (params.get('status') as StatusFilter) : 'active';
+  const department = params.get(DEPARTMENT_PARAM) ?? '';
+  const subtree = params.get(SUBTREE_PARAM) !== '0';
+  const inDepartment = useDepartmentMembers(department, subtree);
+  const departments = useDepartmentOptions();
 
   const [list, setList] = useState<ListState>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -87,7 +102,11 @@ export function MembersPage() {
     () => (list.state === 'ready' ? sortMembers(list.members, i18n.language) : []),
     [list, i18n.language],
   );
-  const filtered = useMemo(() => filterMembers(sorted, status), [sorted, status]);
+  const filtered = useMemo(() => {
+    const byStatus = filterMembers(sorted, status);
+    if (!department) return byStatus;
+    return inDepartment.state === 'ready' ? byStatus.filter((m) => inDepartment.ids.has(m.id)) : [];
+  }, [sorted, status, department, inDepartment]);
   const visible = filtered.slice(0, shown);
 
   useEffect(() => {
@@ -96,9 +115,19 @@ export function MembersPage() {
     focusRow.current = null;
   }, [shown]);
 
-  function chooseFilter(next: StatusFilter) {
+  /** Sets or (with '') drops search parameters, keeping the others. */
+  function setFilter(changes: Record<string, string>) {
     setShown(STEP);
-    setParams(next === 'active' ? {} : { status: next }, { replace: true });
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    setParams(next, { replace: true });
+  }
+
+  function chooseFilter(next: StatusFilter) {
+    setFilter({ status: next === 'active' ? '' : next });
   }
 
   function showMore() {
@@ -125,6 +154,20 @@ export function MembersPage() {
       </p>
 
       <StatusFilterButtons value={status} onChange={chooseFilter} />
+
+      {(departments.length > 0 || department) && (
+        <DepartmentFilter
+          nodes={departments}
+          value={department}
+          subtree={subtree}
+          onChange={(id, sub) => setFilter({ [DEPARTMENT_PARAM]: id, [SUBTREE_PARAM]: id && !sub ? '0' : '' })}
+        />
+      )}
+      {department && inDepartment.state === 'error' && (
+        <p role="alert" className="text-body-large">
+          {t('departments.filter.error')}
+        </p>
+      )}
 
       {list.state === 'loading' && (
         <p role="status" className="text-body-large">
@@ -162,7 +205,11 @@ export function MembersPage() {
       {list.state === 'ready' && list.members.length > 0 && (
         <>
           <p aria-live="polite" aria-atomic="true" className="text-body-medium text-on-surface-variant">
-            {filtered.length === 0
+            {department && inDepartment.state === 'loading'
+              ? t('departments.filter.loading')
+              : filtered.length === 0 && department
+                ? t('departments.filter.empty')
+                : filtered.length === 0
               ? t(`members.list.emptyFilter.${status}`)
               : visible.length < filtered.length
                 ? t('members.list.countPartial', { shown: visible.length, total: filtered.length })
@@ -233,6 +280,81 @@ function StatusFilterButtons({ value, onChange }: { value: StatusFilter; onChang
           <span className="truncate">{t(`members.filter.${s}`)}</span>
         </label>
       ))}
+    </div>
+  );
+}
+
+type DepartmentMembers = { state: 'loading' } | { state: 'error' } | { state: 'ready'; ids: Set<string> };
+
+/** The members in the department today (with subtree: or below it); loading without a department. */
+function useDepartmentMembers(department: string, subtree: boolean): DepartmentMembers {
+  const [result, setResult] = useState<{ key: string; value: DepartmentMembers }>({ key: '', value: { state: 'loading' } });
+  const key = `${department}/${subtree}`;
+  useEffect(() => {
+    if (!department) return;
+    const controller = new AbortController();
+    memberIdsIn(department, subtree, controller.signal).then(
+      (ids) => !controller.signal.aborted && setResult({ key, value: { state: 'ready', ids } }),
+      () => !controller.signal.aborted && setResult({ key, value: { state: 'error' } }),
+    );
+    return () => controller.abort();
+  }, [department, subtree, key]);
+  return result.key === key ? result.value : { state: 'loading' };
+}
+
+/** The departments for the filter, in tree order; none while they load or cannot be read. */
+function useDepartmentOptions(): TreeNode[] {
+  const { i18n } = useTranslation();
+  const [list, setList] = useState<TreeNode[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    listDepartments(controller.signal).then(
+      (d) => !controller.signal.aborted && setList(flatten(buildTree(d, i18n.language))),
+      // Without departments (or on an older core) there is no filter.
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [i18n.language]);
+  return list;
+}
+
+/** The department filter: a select in tree order and whether sub-departments count. */
+function DepartmentFilter({
+  nodes,
+  value,
+  subtree,
+  onChange,
+}: {
+  nodes: TreeNode[];
+  value: string;
+  subtree: boolean;
+  onChange: (department: string, subtree: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const selected = nodes.find((n) => n.department.id === value);
+  return (
+    <div className="flex flex-col gap-2 medium:max-w-md">
+      <SelectField label={t('departments.filter.label')} name="department" value={value} onChange={(d) => onChange(d, true)}>
+        <option value="">{t('departments.filter.all')}</option>
+        {/* A department the list no longer has stays selectable, so the filter can be seen and dropped. */}
+        {value && !selected && <option value={value}>{t('departments.filter.gone')}</option>}
+        {nodes.map((n) => (
+          <option key={n.department.id} value={n.department.id}>
+            {pathText(n.path)}
+          </option>
+        ))}
+      </SelectField>
+      {selected && selected.children.length > 0 && (
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-body-large">
+          <input
+            type="checkbox"
+            checked={subtree}
+            onChange={(e) => onChange(value, e.target.checked)}
+            className="size-5 accent-primary"
+          />
+          {t('departments.filter.subtree')}
+        </label>
+      )}
     </div>
   );
 }
