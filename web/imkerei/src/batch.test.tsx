@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { move } from './pages/batch/batch-new';
 import { apiary, FakeServer, hive, inspection, UUID_V4 } from './test/fake-server';
-import { button, click, controls, field, flush, queryButton, renderApp, submit, type, until as waitUntil } from './test/helpers';
+import { button, click, controls, eventually, field, queryButton, type Rendered, renderApp, submit, type, until } from './test/helpers';
 import { setOnline } from './test/setup';
 import { resetQueue } from './lib/queue';
 import type { ApiaryRole, Batch, BatchHive, RoundHive } from './types';
@@ -94,14 +94,12 @@ function dialog(): HTMLDialogElement {
 
 const heading = (root: ParentNode) => root.querySelector('h2#batch-hive')?.textContent;
 
-/** Flushes until check holds; IndexedDB takes a few rounds. */
-async function until(check: () => boolean | Promise<boolean>, rounds = 60) {
-  for (let i = 0; i < rounds; i++) {
-    if (await check()) return;
-    await flush();
-  }
-  throw new Error('condition not met');
-}
+/** The hive name with its form: the heading is there before the form has loaded. */
+const atHive = (app: Rendered, name: string) => until(() => heading(app.container) === name && !!app.container.querySelector('form textarea'));
+
+/** The apiary page with its hives and its batch inspections loaded (or failed). */
+const apiaryLoaded = (app: Rendered) => until(() => app.text().includes('Volk 2') && !app.text().includes('werden geladen'));
+
 const sent = (server: FakeServer) => server.sent.map((s) => `${s.method} ${s.path}`);
 
 describe('move', () => {
@@ -119,12 +117,15 @@ describe('new batch inspection', () => {
     const server = new FakeServer().install();
     seed(server, [...TWO, roundHive({ id: 'h3', name: 'Volk 3' })]);
     const app = await renderApp({ path: '/apiaries/a1/batch/new' });
+    // The page shows the form once the hives are there: the last one is the sign.
+    await eventually(() => field(app.container, 'Volk 3'));
     expect(field(app.container, 'Name').value).toBe('Durchsicht 02.11.2026');
     expect((button(app.container, 'Volk 1 nach oben') as HTMLButtonElement).disabled).toBe(true);
     await click(button(app.container, 'Volk 2 nach oben'));
     await click(field(app.container, 'Volk 3').closest('label'));
     await type(field(app.container, 'Name'), '  Herbst  ');
     await submit(app.container, 'Starten');
+    await until(() => app.path().endsWith('/inspect'));
     expect(sent(server)).toEqual(['POST /api/batch-inspections', `POST /api/batch-inspections/${server.batches[0]!.id}/start`]);
     expect(server.lastBody('POST', '/api/batch-inspections')).toEqual({
       id: server.batches[0]!.id,
@@ -142,11 +143,12 @@ describe('new batch inspection', () => {
     const server = new FakeServer().install();
     seed(server, TWO);
     const app = await renderApp({ path: '/apiaries/a1/batch/new' });
+    await eventually(() => field(app.container, 'Volk 2'));
     await type(field(app.container, 'Name'), ' ');
     await click(field(app.container, 'Volk 1').closest('label'));
     await click(field(app.container, 'Volk 2').closest('label'));
     await submit(app.container, 'Starten');
-    expect(app.text()).toContain('Bitte ausfüllen.');
+    await until(() => app.text().includes('Bitte ausfüllen.'));
     expect(app.text()).toContain('Bitte mindestens ein Volk auswählen.');
     expect(server.sent).toEqual([]);
   });
@@ -159,16 +161,20 @@ describe('new batch inspection', () => {
     vi.spyOn(crypto, 'randomUUID').mockReturnValueOnce(bi1);
     server.fail[`POST /api/batch-inspections/${bi1}/start`] = 500;
     let app = await renderApp({ path: '/apiaries/a1/batch/new' });
+    await eventually(() => field(app.container, 'Volk 2'));
     await submit(app.container, 'Starten');
+    await until(() => !!app.container.querySelector('[role="alert"]'));
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('als Entwurf gespeichert');
     expect(server.batches[0]!.status).toBe('DRAFT');
     expect(controls(app.container)).not.toContain('Starten');
     app = await renderApp({ path: '/apiaries/a1' });
+    const start = await eventually(() => button(app.container, 'Starten: Durchsicht 02.11.2026'));
     expect(app.text()).toContain('Entwurf');
     delete server.fail[`POST /api/batch-inspections/${bi1}/start`];
-    await click(button(app.container, 'Starten: Durchsicht 02.11.2026'));
+    await click(start);
+    await until(() => app.path().endsWith('/inspect'));
     expect(app.path()).toBe(`/batch-inspections/${bi1}/inspect`);
-    await until(() => heading(app.container) === 'Volk 1');
+    await atHive(app, 'Volk 1');
     vi.restoreAllMocks();
   });
 
@@ -176,13 +182,17 @@ describe('new batch inspection', () => {
     const server = new FakeServer().install();
     seed(server, TWO);
     const app = await renderApp({ path: '/apiaries/a1/batch/new' });
+    await eventually(() => field(app.container, 'Volk 2'));
+    const creates = () => server.sent.filter((x) => x.method === 'POST' && x.path === '/api/batch-inspections').length;
     server.fail['POST /api/batch-inspections'] = 500;
     await submit(app.container, 'Starten');
     await until(() => !!app.container.querySelector('[role="alert"]'));
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('nicht geklappt');
     await submit(app.container, 'Starten');
+    await until(() => creates() === 2);
     await type(field(app.container, 'Name'), 'Herbst');
     await submit(app.container, 'Starten');
+    await until(() => creates() === 3);
     delete server.fail['POST /api/batch-inspections'];
     await submit(app.container, 'Starten');
     await until(() => app.path().endsWith('/inspect'));
@@ -203,6 +213,7 @@ describe('batch inspection', () => {
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await atHive(app, 'Volk 1');
     expect(app.text()).toContain('Herbstdurchsicht');
     expect(app.text()).toContain('Volk 1 von 2');
     expect(app.text()).toContain('0 von 2 durchgesehen · seit 10 Min.');
@@ -215,7 +226,7 @@ describe('batch inspection', () => {
     expect(app.container.querySelector('[role="alert"]')?.textContent).toBe('Speichern hat nicht geklappt. Bitte versuche es noch einmal.');
     delete server.fail[`POST ${INSPECT}`];
     await submit(app.container, 'Speichern und weiter');
-    await until(() => heading(app.container) === 'Volk 2');
+    await atHive(app, 'Volk 2');
     const bodies = server.sent.filter((s) => s.path === INSPECT).map((s) => s.body!);
     expect(bodies).toHaveLength(2);
     expect(bodies[0]!.id).toMatch(UUID_V4);
@@ -235,6 +246,7 @@ describe('batch inspection', () => {
     expect(app.text()).toContain('1 von 2 durchgesehen · seit 10 Min., noch etwa 10 Min.');
     // A new hive is a new record with a new id.
     await submit(app.container, 'Speichern und weiter');
+    await until(() => server.sent.filter((s) => s.path === INSPECT).length === 3);
     expect(server.lastBody('POST', INSPECT).id).not.toBe(bodies[0]!.id);
   });
 
@@ -243,9 +255,10 @@ describe('batch inspection', () => {
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await atHive(app, 'Volk 1');
     await click(button(app.container, 'Jetzt nicht'));
+    await atHive(app, 'Volk 2');
     expect(sent(server)).toEqual(['POST /api/batch-inspections/b1/skip']);
-    expect(heading(app.container)).toBe('Volk 2');
     expect(app.text()).toContain('Volk 1 kommt ans Ende.');
 
     await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'Weisel?');
@@ -257,8 +270,8 @@ describe('batch inspection', () => {
     expect(field<HTMLTextAreaElement>(app.container, 'Notizen').value).toBe('Weisel?');
     await click(button(app.container, 'Jetzt nicht'));
     await click(button(dialog(), 'Jetzt nicht'));
+    await atHive(app, 'Volk 1');
     expect(server.sent).toHaveLength(2);
-    expect(heading(app.container)).toBe('Volk 1');
     expect(field<HTMLTextAreaElement>(app.container, 'Notizen').value).toBe('');
     const [first, second] = server.sent.map((x) => x.body!);
     expect(first).toEqual({ hiveId: 'h1', actionId: expect.stringMatching(UUID_V4) });
@@ -272,13 +285,14 @@ describe('batch inspection', () => {
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
     const SKIP = '/api/batch-inspections/b1/skip';
+    await atHive(app, 'Volk 1');
     server.fail[`POST ${SKIP}`] = 503;
     await click(button(app.container, 'Jetzt nicht'));
     await until(() => !!app.container.querySelector('[role="alert"]'));
     expect(heading(app.container)).toBe('Volk 1');
     delete server.fail[`POST ${SKIP}`];
     await click(button(app.container, 'Jetzt nicht'));
-    await until(() => heading(app.container) === 'Volk 2');
+    await atHive(app, 'Volk 2');
     // The answer of the first try got lost after all: its repeat changes nothing.
     const first = server.sent[0]!.body!;
     const again = await fetch(SKIP, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(first) });
@@ -289,6 +303,7 @@ describe('batch inspection', () => {
     expect(server.batches[0]!.hives.find((e) => e.hiveId === 'h1')!.skippedCount).toBe(1);
     // The next hive gets a new action id.
     await click(button(app.container, 'Jetzt nicht'));
+    await until(() => server.sent.length === 4);
     expect(server.lastBody('POST', SKIP)).toEqual({ hiveId: 'h2', actionId: expect.stringMatching(UUID_V4) });
     expect(server.lastBody('POST', SKIP).actionId).not.toBe(first.actionId);
   });
@@ -298,12 +313,13 @@ describe('batch inspection', () => {
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     let app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await atHive(app, 'Volk 1');
     await click(button(app.container, 'Später'));
     expect(app.path()).toBe('/apiaries/a1');
     expect(server.sent).toEqual([]);
 
     app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'x');
+    await type(await eventually(() => field<HTMLTextAreaElement>(app.container, 'Notizen')), 'x');
     await click(button(app.container, 'Später'));
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(dialog(), 'Verlassen'));
@@ -327,16 +343,18 @@ describe('batch inspection', () => {
     ];
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await atHive(app, 'Volk 1');
     expect(app.text()).toContain('Fällig');
     expect(app.text()).not.toContain('Geplante Durchsicht');
     await submit(app.container, 'Speichern und weiter');
+    await atHive(app, 'Volk 2');
     expect(server.calls()).not.toContainEqual(expect.stringMatching(/^PATCH/));
 
-    expect(heading(app.container)).toBe('Volk 2');
     expect(app.text()).not.toContain('Fällig');
-    const tick = field(app.container, 'Geplante Durchsicht vom 02.11.2026 damit erledigen');
+    const tick = await eventually(() => field(app.container, 'Geplante Durchsicht vom 02.11.2026 damit erledigen'));
     expect(tick.checked).toBe(true);
     await submit(app.container, 'Speichern und weiter');
+    await until(() => app.text().includes('Sammel-Durchsicht fertig') && sent(server).includes('PATCH /api/inspections/i9'));
     expect(sent(server).slice(-2)).toEqual([`POST ${INSPECT}`, 'PATCH /api/inspections/i9']);
     expect(server.lastBody('PATCH', '/api/inspections/i9')).toEqual({
       status: 'CANCELLED',
@@ -358,8 +376,9 @@ describe('batch inspection', () => {
     ];
     started(server, [entry('h1', 0)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    await click(field(app.container, 'Geplante Durchsicht vom 02.11.2026 damit erledigen'));
+    await click(await eventually(() => field(app.container, 'Geplante Durchsicht vom 02.11.2026 damit erledigen')));
     await submit(app.container, 'Speichern und weiter');
+    await until(() => app.text().includes('Sammel-Durchsicht fertig'));
     expect(sent(server)).toEqual([`POST ${INSPECT}`]);
     expect(server.inspections.find((i) => i.id === 'i9')!.status).toBe('SCHEDULED');
   });
@@ -369,6 +388,7 @@ describe('batch inspection', () => {
     seed(server, [roundHive({ id: 'h1', name: 'Volk 1', doneInspectionId: 'i7' })]);
     started(server, [entry('h1', 0)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await atHive(app, 'Volk 1');
     expect(app.text()).toContain('Heute schon durchgesehen.');
     expect(button(app.container, 'Durchsicht ansehen').getAttribute('href')).toBe('/inspections/i7');
     expect((button(app.container, 'Speichern und weiter') as HTMLButtonElement).disabled).toBe(false);
@@ -381,17 +401,16 @@ describe('batch inspection', () => {
     server.hives[0]!.apiaryId = 'a2';
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    expect(heading(app.container)).toBe('Umgezogenes Volk');
+    await until(() => heading(app.container) === 'Umgezogenes Volk');
     expect(app.text()).toContain('An anderen Stand umgezogen.');
     expect(app.container.querySelector('form')).toBeNull();
     expect((button(app.container, 'Speichern und weiter') as HTMLButtonElement).disabled).toBe(true);
     await click(button(app.container, 'Volk auslassen'));
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(dialog(), 'Auslassen'));
-    expect(sent(server)).toEqual(['DELETE /api/batch-inspections/b1/hives/h1']);
     // Leaving out loads the current hive anew: more rounds than one flush.
-    await waitUntil(() => heading(app.container) === 'Volk 2');
-    expect(heading(app.container)).toBe('Volk 2');
+    await atHive(app, 'Volk 2');
+    expect(sent(server)).toEqual(['DELETE /api/batch-inspections/b1/hives/h1']);
     expect(app.text()).toContain('Umgezogenes Volk ausgelassen.');
   });
 
@@ -408,13 +427,17 @@ describe('batch inspection', () => {
       entry('h1', 2),
     ]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await atHive(app, 'Volk 1');
     expect(app.text()).toContain('Volk 3 von 3');
     await submit(app.container, 'Speichern und weiter');
-    expect(app.text()).toContain('Sammel-Durchsicht fertig');
+    await until(() => app.text().includes('Sammel-Durchsicht fertig'));
     expect(app.text()).toContain('2 durchgesehen, 1 ausgelassen, in 10 Minuten.');
     expect(document.activeElement?.textContent).toBe('Sammel-Durchsicht fertig');
     await click(button(app.container, 'Zurück zum Stand'));
     expect(app.path()).toBe('/apiaries/a1');
+    // The apiary page itself is there, only without open batch inspections.
+    await apiaryLoaded(app);
+    expect(app.text()).toContain('Die Runde ist der schnelle Gang');
     expect(app.text()).not.toContain('Sammel-Durchsichten');
   });
 
@@ -423,22 +446,25 @@ describe('batch inspection', () => {
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await atHive(app, 'Volk 1');
+    const alert = () => app.container.querySelector('[role="alert"]')?.textContent ?? '';
     server.fail[`POST ${INSPECT}`] = 409;
     await submit(app.container, 'Speichern und weiter');
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toBe('Diese Kennung ist schon vergeben – bitte neu erfassen.');
+    await until(() => alert() !== '');
+    expect(alert()).toBe('Diese Kennung ist schon vergeben – bitte neu erfassen.');
     const first = server.lastBody('POST', INSPECT).id;
     server.fail[`POST ${INSPECT}`] = 400;
     await submit(app.container, 'Speichern und weiter');
+    await until(() => alert().includes('nicht mehr an der Reihe'));
     // After 409 the next try is a new command.
     expect(server.lastBody('POST', INSPECT).id).not.toBe(first);
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('nicht mehr an der Reihe');
     delete server.fail[`POST ${INSPECT}`];
     // Someone else went on meanwhile.
     server.batches[0]!.hives[0]!.order = 5;
     const before = server.calls().filter((c) => c.endsWith('/current')).length;
     await click(button(app.container, 'Stand neu laden'));
+    await atHive(app, 'Volk 2');
     expect(server.calls().filter((c) => c.endsWith('/current')).length).toBe(before + 1);
-    expect(heading(app.container)).toBe('Volk 2');
     expect(app.container.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -447,7 +473,7 @@ describe('batch inspection', () => {
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    await until(() => heading(app.container) === 'Volk 1');
+    await atHive(app, 'Volk 1');
     setOnline(false);
     await click(app.container);
     for (const name of ['Speichern und weiter', 'Jetzt nicht', 'Volk auslassen']) {
@@ -465,7 +491,7 @@ describe('batch inspection', () => {
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    await until(() => heading(app.container) === 'Volk 1');
+    await atHive(app, 'Volk 1');
     setOnline(false);
     await click(app.container);
     for (const name of ['Speichern und weiter', 'Jetzt nicht', 'Volk auslassen']) {
@@ -481,6 +507,7 @@ describe('batch inspection', () => {
     seed(server, TWO, 'VIEWER');
     started(server, [entry('h1', 0)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await until(() => app.text().includes('Keine Berechtigung'));
     expect(controls(app.container)).not.toContain('Speichern und weiter');
   });
 });
@@ -491,6 +518,7 @@ describe('batch inspections at the apiary', () => {
     seed(server, TWO, 'EDITOR');
     started(server, [entry('h1', 0, { status: 'COMPLETED' }), entry('h2', 1)]);
     let app = await renderApp({ path: '/apiaries/a1' });
+    await apiaryLoaded(app);
     expect(app.text()).toContain('Die Runde ist der schnelle Gang');
     expect(app.text()).toContain('Sammel-Durchsichten');
     expect(app.text()).toContain('1 von 2 Völkern durchgesehen');
@@ -499,12 +527,14 @@ describe('batch inspections at the apiary', () => {
 
     server.apiaries = [apiary({ role: 'VIEWER' })];
     app = await renderApp({ path: '/apiaries/a1' });
+    await apiaryLoaded(app);
     expect(controls(app.container)).not.toContain('Sammel-Durchsicht');
     expect(app.text()).not.toContain('Sammel-Durchsichten');
 
     server.apiaries = [apiary({ role: 'EDITOR' })];
     server.hives = server.hives.map((h) => ({ ...h, status: 'DEAD' as const }));
     app = await renderApp({ path: '/apiaries/a1' });
+    await apiaryLoaded(app);
     expect(controls(app.container)).not.toContain('Sammel-Durchsicht');
     expect(app.text()).not.toContain('Sammel-Durchsichten');
   });
@@ -525,17 +555,19 @@ describe('batch inspections at the apiary', () => {
       status: 'COMPLETED',
     });
     const app = await renderApp({ path: '/apiaries/a1' });
+    await apiaryLoaded(app);
     expect(app.text()).not.toContain('Fertig');
     expect(button(app.container, 'Fortsetzen: Herbstdurchsicht').getAttribute('href')).toBe('/batch-inspections/b1/inspect');
     expect(queryButton(app.container, 'Starten: Herbstdurchsicht')).toBeUndefined();
     await click(button(app.container, 'Löschen: Entwurf Frühjahr'));
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(dialog(), 'Löschen'));
+    await until(() => !app.text().includes('Entwurf Frühjahr'));
     expect(sent(server)).toEqual(['DELETE /api/batch-inspections/b2']);
-    expect(app.text()).not.toContain('Entwurf Frühjahr');
     await click(button(app.container, 'Löschen: Herbstdurchsicht'));
     await click(button(dialog(), 'Löschen'));
-    expect(app.text()).not.toContain('Sammel-Durchsichten');
+    await until(() => !app.text().includes('Sammel-Durchsichten'));
+    expect(sent(server)).toEqual(['DELETE /api/batch-inspections/b2', 'DELETE /api/batch-inspections/b1']);
   });
 
   it('a failed load says so with a retry instead of looking like none is open', async () => {
@@ -544,13 +576,13 @@ describe('batch inspections at the apiary', () => {
     started(server, [entry('h1', 0)]);
     server.fail['GET /api/batch-inspections'] = 500;
     let app = await renderApp({ path: '/apiaries/a1' });
-    expect(app.text()).toContain('Die Sammel-Durchsichten dieses Stands konnten nicht geladen werden');
+    await until(() => app.text().includes('Die Sammel-Durchsichten dieses Stands konnten nicht geladen werden'));
     expect(app.text()).not.toContain('server text');
     expect(queryButton(app.container, 'Fortsetzen: Herbstdurchsicht')).toBeUndefined();
     delete server.fail['GET /api/batch-inspections'];
     await click(button(app.container, 'Noch einmal versuchen'));
+    await eventually(() => button(app.container, 'Fortsetzen: Herbstdurchsicht'));
     expect(app.text()).not.toContain('konnten nicht geladen werden');
-    expect(button(app.container, 'Fortsetzen: Herbstdurchsicht')).toBeDefined();
 
     // Without an answer: the open ones kept on the device.
     server.fail['GET /api/batch-inspections'] = 0;
@@ -576,11 +608,10 @@ describe('batch inspections at the apiary', () => {
       return server.fetch(input, init);
     });
     const app = await renderApp({ path: '/apiaries/a1' });
-    expect(app.text()).toContain('Sammel-Durchsichten werden geladen');
+    await until(() => app.text().includes('Sammel-Durchsichten werden geladen'));
     release();
-    await flush();
+    await eventually(() => button(app.container, 'Fortsetzen: Herbstdurchsicht'));
     expect(app.text()).not.toContain('werden geladen');
-    expect(button(app.container, 'Fortsetzen: Herbstdurchsicht')).toBeDefined();
   });
 });
 
@@ -613,26 +644,32 @@ describe('texts of the batch inspection', () => {
         status: 'DRAFT',
         startedAt: null,
       });
+      const shows = (re: RegExp) => until(() => re.test(app.text()));
       let app = await renderApp({
         path: '/apiaries/a1',
         language,
         i18nOptions,
       });
-      const del = app.container.querySelectorAll<HTMLButtonElement>('section[aria-labelledby="batches-title"] li button');
-      await click(del[del.length - 1]!);
+      const deletes = () => app.container.querySelectorAll<HTMLButtonElement>('section[aria-labelledby="batches-title"] li button');
+      await until(() => deletes().length > 0);
+      await click(deletes()[deletes().length - 1]!);
       app = await renderApp({
         path: '/apiaries/a1/batch/new',
         language,
         i18nOptions,
       });
+      const checkboxes = () => app.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+      await until(() => checkboxes().length === 2);
       await type(app.container.querySelector('input')!, '');
-      for (const c of app.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) await click(c);
+      for (const c of checkboxes()) await click(c);
       await click(app.container.querySelector('button[type="submit"]'));
+      await shows(/Bitte mindestens ein Volk auswählen|Please pick at least one hive/);
       app = await renderApp({
         path: '/batch-inspections/b1/inspect',
         language,
         i18nOptions,
       });
+      await atHive(app, 'Volk 1');
       await type(app.container.querySelector('textarea')!, 'x');
       const buttons = () => [...app.container.querySelectorAll<HTMLButtonElement>('form button[type="button"]')];
       await click(buttons().at(-2));
@@ -643,6 +680,7 @@ describe('texts of the batch inspection', () => {
       await click(dialog().querySelector('button'));
       server.fail[`POST ${INSPECT}`] = 400;
       await click(app.container.querySelector('form button[type="submit"]'));
+      await shows(/nicht mehr an der Reihe|no longer up/);
       delete server.fail[`POST ${INSPECT}`];
       server.hives[0]!.apiaryId = 'elsewhere';
       app = await renderApp({
@@ -650,20 +688,24 @@ describe('texts of the batch inspection', () => {
         language,
         i18nOptions,
       });
+      await shows(/An anderen Stand umgezogen|Moved to another apiary/);
       server.hives[0]!.apiaryId = 'a1';
       app = await renderApp({
         path: '/batch-inspections/b2/inspect',
         language,
         i18nOptions,
       });
-      await click([...app.container.querySelectorAll('button')].find((b) => /^(Starten|Start)$/.test(b.textContent ?? '')));
+      const start = () => [...app.container.querySelectorAll('button')].find((b) => /^(Starten|Start)$/.test(b.textContent ?? ''));
+      await until(() => !!start());
+      await click(start());
+      await until(() => server.batches.find((b) => b.id === 'b2')!.status === 'IN_PROGRESS');
       server.batches[0]!.status = 'COMPLETED';
       app = await renderApp({
         path: '/batch-inspections/b1/inspect',
         language,
         i18nOptions,
       });
-      expect(app.text()).toMatch(/Sammel-Durchsicht fertig|Batch inspection finished/);
+      await shows(/Sammel-Durchsicht fertig|Batch inspection finished/);
       expect(missing).toEqual([]);
     });
   }
