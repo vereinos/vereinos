@@ -89,3 +89,16 @@ func listenRelay(path string) (net.Listener, error) {
 	}
 	return ln, nil
 }
+
+// pathGroup returns the group of path.
+func pathGroup(path string) (int, error) {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return 0, err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return -1, nil
+	}
+	return int(st.Gid), nil
+}

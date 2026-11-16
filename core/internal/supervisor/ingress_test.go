@@ -711,3 +711,38 @@ func TestOldModuleIngressDirGetsSticky(t *testing.T) {
 		s.stop()
 	})
 }
+
+// The setgid bit of <ingress_dir> (from tmpfiles in the package) gives
+// <id> the group of vos-core; ensureIngressDir must not clear it, but a
+// directory the umask left at 0700 still gets 0750.
+func TestIngressDirKeepsSetgid(t *testing.T) {
+	cases := []struct {
+		name string
+		mode os.FileMode
+		want os.FileMode
+	}{
+		{"setgid", os.ModeSetgid | 0o750, os.ModeDir | os.ModeSetgid | 0o750},
+		{"umask", 0o700, os.ModeDir | 0o750},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			idir := ingressDirFor(t)
+			mkdirMode(t, idir, tc.mode)
+			path, err := ensureIngressDir(idir, "imkerei")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fi, err := os.Lstat(idir)
+			if err != nil || fi.Mode() != tc.want {
+				t.Fatalf("ingress directory: %v %v, want %v", fi.Mode(), err, tc.want)
+			}
+			parent, err := pathGroup(idir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if child, err := pathGroup(path); err != nil || child != parent {
+				t.Errorf("group of %s: %d %v, want %d", path, child, err, parent)
+			}
+		})
+	}
+}
