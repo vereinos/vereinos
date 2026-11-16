@@ -68,7 +68,7 @@ type Route = (init?: RequestInit) => Response | Promise<Response>;
 
 /** Wizard at `step`, domain API with `domain` (or a status) and `check`. */
 function api({
-  wizard = { state: 'open', step: 2 } as Wizard,
+  wizard = { state: 'open', step: 3 } as Wizard,
   domain = ACME as unknown,
   domainStatus = 200,
   check = (() => jsonResponse(CHECKED)) as Route,
@@ -110,7 +110,7 @@ afterEach(() => {
 });
 
 describe('setup step "Domain"', () => {
-  it('shows step 3 with the records of the core and checks them on opening', async () => {
+  it('shows step 4 with the records of the core and checks them on opening', async () => {
     const a = api();
     const fetchMock = stubApi({ routes: a.routes });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
@@ -118,7 +118,7 @@ describe('setup step "Domain"', () => {
     await flush();
     expect(heading(app.container)?.textContent).toBe('Domain');
     expect(document.activeElement).toBe(heading(app.container));
-    expect(app.text()).toContain('Schritt 3 von 4');
+    expect(app.text()).toContain('Schritt 4 von 5');
     const rows = [...app.container.querySelectorAll('tbody tr')].map((tr) =>
       [...tr.querySelectorAll('td')].map((td) => td.querySelector('.font-mono, .break-all')?.textContent ?? td.textContent),
     );
@@ -369,15 +369,15 @@ describe('setup step "Domain"', () => {
     await flush();
     await click(button(app.container, 'Später'));
     await flush();
-    expect(a.state.puts).toEqual([{ state: 'later', step: 2 }]);
+    expect(a.state.puts).toEqual([{ state: 'later', step: 3 }]);
 
     const again = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
     await click(button(again.container, 'Jetzt nicht'));
     await flush();
     expect(a.state.puts).toEqual([
-      { state: 'later', step: 2 },
-      { state: 'dismissed', step: 2 },
+      { state: 'later', step: 3 },
+      { state: 'dismissed', step: 3 },
     ]);
 
     // Verwaltung → Verein has the wizard (core.club.write), but no domain entry.

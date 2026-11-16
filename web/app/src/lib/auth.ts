@@ -14,6 +14,8 @@ export interface Account {
   displayName: string;
   /** How the account can sign in and confirm; only in GET /status. */
   factors?: Factors;
+  /** The account belongs to a member; only in GET /status. */
+  member?: boolean;
   /** Only in GET /status. */
   secondFactor?: SecondFactor;
 }
@@ -97,9 +99,10 @@ export async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path:
 }
 
 function toAccount(v: unknown): Account | undefined {
-  const a = v as { id?: unknown; display_name?: unknown; factors?: unknown } | null | undefined;
+  const a = v as { id?: unknown; display_name?: unknown; factors?: unknown; member?: unknown } | null | undefined;
   if (typeof a?.id === 'string' && typeof a.display_name === 'string') {
     const account: Account = { id: a.id, displayName: a.display_name };
+    if (typeof a.member === 'boolean') account.member = a.member;
     const f = a.factors as { passkeys?: unknown; totp?: unknown } | null | undefined;
     if (typeof f?.passkeys === 'number' && typeof f.totp === 'boolean') {
       account.factors = { passkeys: f.passkeys, totp: f.totp };

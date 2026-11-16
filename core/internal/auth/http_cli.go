@@ -47,6 +47,6 @@ func (h *handler) cliLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cliLoginJSON{
 		Token:     res.Token,
 		ExpiresAt: formatTime(res.Session.ExpiresAt),
-		Account:   accountJSON{ID: res.Account.ID, DisplayName: res.Account.DisplayName},
+		Account:   accountJSON{ID: res.Account.ID, DisplayName: res.Account.DisplayName, Member: res.Account.MemberID != ""},
 	})
 }

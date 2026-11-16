@@ -9,11 +9,13 @@ import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
+import { MemberStepFields, useMemberStep } from '@/components/wizard-member-step';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { OFFERED, type Language } from '@/i18n';
 import { saveAccountLanguage } from '@/lib/account-language';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
+import { useAuth } from '@/lib/auth-context';
 import {
   getClub,
   getWizard,
@@ -24,7 +26,9 @@ import {
   type WizardState,
 } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
+import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
+import { RIGHT_MEMBERS_WRITE } from '@/lib/roles';
 import { useSettings } from '@/lib/settings-context';
 import { useApiError } from '@/lib/use-api-error';
 import { SECURITY_PATH } from '@/pages/security';
@@ -38,7 +42,8 @@ export interface ClubWizardState {
 const LAST_STEP = WIZARD_STEPS - 1;
 /** Run once on the server; the wizard cannot check it (no API). */
 const BACKUP_KEYGEN = 'sudo vos-core backup keygen';
-const STEP_KEYS = ['language', 'club', 'domain', 'security'] as const;
+const STEP_KEYS = ['language', 'club', 'member', 'domain', 'security'] as const;
+const MEMBER_STEP = 2;
 
 const optionClass =
   'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
@@ -49,12 +54,14 @@ type StoreResult = 'saved' | 'invalid' | 'failed' | 'unauthenticated';
 
 /**
  * Setup wizard after the first setup: language, name and colour of the
- * club, the DNS records of the domain, security tips (second sign-in,
- * second admin, backup key). Every step can be left with "Later" (remembers the
+ * club, the own account as a member (opt-in, skipped without
+ * members.write), the DNS records of the domain, security tips (second
+ * sign-in, second admin, backup key). Every step can be left with "Later" (remembers the
  * step, the home page reminds) or "Not now" (no reminder; Verwaltung → Verein
  * starts it again). Name and colour typed in are saved when leaving; if
  * that is not possible, the wizard says so and leaves only on a second
- * click, so nothing is lost silently.
+ * click, so nothing is lost silently. The member is created only with
+ * "Next" of its step, never when leaving.
  */
 export function ClubWizardPage() {
   const { t } = useTranslation();
@@ -63,6 +70,12 @@ export function ClubWizardPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const onError = useApiError();
+  const { auth } = useAuth();
+  const account = auth.state === 'ready' ? auth.status.account : undefined;
+  const grants = useGrants();
+  // Without members.write the step is skipped; while the rights load it stays.
+  const skipMember = grants.state === 'ready' && !grantsHave(grants, RIGHT_MEMBERS_WRITE);
+  const memberStep = useMemberStep(account?.displayName ?? '');
   const restart = (location.state as ClubWizardState | null)?.restart === true;
   const [view, setView] = useState<View>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -169,7 +182,7 @@ export function ClubWizardPage() {
   }
 
   async function leave(state: WizardState, action: string) {
-    if (busy) return;
+    if (busy || memberStep.busy) return;
     if (step === 0 && !(await storeLanguage(action))) return;
     if (unsaved && !discard) {
       const result = await storeClub();
@@ -234,7 +247,7 @@ export function ClubWizardPage() {
   }
 
   async function saveClubStep() {
-    if ((await storeClub()) === 'saved') goTo(2);
+    if ((await storeClub()) === 'saved') goTo(skipMember ? MEMBER_STEP + 1 : MEMBER_STEP);
   }
 
   /**
@@ -248,10 +261,13 @@ export function ClubWizardPage() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || memberStep.busy) return;
     if (step === 0) void storeLanguage(t('clubWizard.next')).then((ok) => ok && goTo(1));
     else if (step === 1) void saveClubStep();
-    else if (step === 2) goTo(3);
+    else if (step === MEMBER_STEP) {
+      setMessage('');
+      void memberStep.submit().then((ok) => ok && goTo(MEMBER_STEP + 1));
+    } else if (step === 3) goTo(4);
     else void leave('done', t('clubWizard.finish'));
   }
 
@@ -372,9 +388,11 @@ export function ClubWizardPage() {
         </>
       )}
 
-      {step === 2 && <DomainSetup inWizard />}
+      {step === MEMBER_STEP && <MemberStepFields step={memberStep} linked={account?.member === true} />}
 
-      {step === 3 && (
+      {step === 3 && <DomainSetup inWizard />}
+
+      {step === 4 && (
         <div className="flex flex-col gap-4">
           <section aria-labelledby="wizard-reserve-title" className={cardClass}>
             <h2 id="wizard-reserve-title" className="text-title-medium">
@@ -415,20 +433,25 @@ export function ClubWizardPage() {
       )}
 
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
-        {message}
+        {message || (step === MEMBER_STEP ? memberStep.message : '')}
       </div>
       <p aria-live="polite" className="text-body-medium text-on-surface-variant empty:hidden">
-        {busy ? t('clubWizard.saving') : ''}
+        {busy || memberStep.busy ? t('clubWizard.saving') : ''}
       </p>
 
       <div className="flex flex-col gap-3">
         <div className="flex max-w-full flex-wrap gap-2">
           {step > 0 && (
-            <Button type="button" variant="outline" className={wrapButtonClass} onClick={() => goTo(step - 1)}>
+            <Button
+              type="button"
+              variant="outline"
+              className={wrapButtonClass}
+              onClick={() => goTo(step === MEMBER_STEP + 1 && skipMember ? MEMBER_STEP - 1 : step - 1)}
+            >
               {t('clubWizard.back')}
             </Button>
           )}
-          <Button type="submit" className={wrapButtonClass} aria-disabled={busy || undefined}>
+          <Button type="submit" className={wrapButtonClass} aria-disabled={busy || memberStep.busy || undefined}>
             {step === LAST_STEP ? t('clubWizard.finish') : t('clubWizard.next')}
           </Button>
         </div>

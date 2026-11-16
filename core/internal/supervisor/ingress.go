@@ -289,10 +289,14 @@ func ensureIngressDir(ingressDir, id string) (string, error) {
 		return "", err
 	}
 	// Mkdir applies the umask (0077 in the unit), and a directory left by
-	// an aborted run may be 0700: the group must get in. Without the
-	// setgid bit, which RestrictSUIDSGID= of the unit forbids to set.
-	if err := os.Chmod(ingressDir, ingressDirMode); err != nil {
-		return "", fmt.Errorf("ingress directory: %w", err)
+	// an aborted run may be 0700: the group must get in. Only then: chmod
+	// cannot keep the setgid bit, which tmpfiles gives the directory in
+	// the package and RestrictSUIDSGID= of the unit forbids to set; without
+	// it <id> would get the supervisor's own group instead of vos-core's.
+	if fi.Mode().Perm() != ingressDirMode {
+		if err := os.Chmod(ingressDir, ingressDirMode); err != nil {
+			return "", fmt.Errorf("ingress directory: %w", err)
+		}
 	}
 	path := moduleIngressDir(ingressDir, id)
 	fi, err = os.Lstat(path)

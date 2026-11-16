@@ -703,6 +703,16 @@
       "unsavedInvalid": "Name und Farbe sind noch nicht gespeichert. Prüfe die markierten Angaben oder wähle noch einmal „{{action}}“, um ohne Speichern zu gehen.",
       "unsavedError": "Name und Farbe ließen sich nicht speichern. Versuche es erneut oder wähle noch einmal „{{action}}“, um ohne Speichern zu gehen."
     },
+    "member": {
+      "title": "Du im Verein",
+      "intro": "Bist du selbst Mitglied des Vereins? Dann lege dich hier als Mitglied an. Dein Konto gehört danach zu diesem Mitglied, und Postfach, Kalender und Module kennen dich als Mitglied. Du kannst den Schritt auch überspringen.",
+      "switch": "Ich bin selbst Mitglied des Vereins",
+      "consequences": "Angelegt wird das Mitglied erst mit „Weiter“. Danach gilt für dich, was für alle Mitglieder gilt: Solange dein Konto das einzige mit der Rolle admin ist, lässt VereinOS keinen Austritt und keine Löschung dieses Mitglieds zu. Wird das Mitglied gelöscht, wird dein Konto gekennzeichnet wie bei eingeladenen Mitgliedern.",
+      "linked": "Dein Konto gehört zu einem Mitglied. Hier ist nichts mehr zu tun.",
+      "alreadyLinked": "Dein Konto gehört schon zu einem Mitglied. Es wurde kein weiteres angelegt.",
+      "checkFields": "Bitte prüfe die markierten Angaben.",
+      "forbidden": "Dir fehlt die Berechtigung, Mitglieder anzulegen. Schalte den Schalter aus und überspringe den Schritt mit „Weiter“."
+    },
     "domain": {
       "title": "Domain",
       "intro": "Damit VereinOS und seine Module unter einer eigenen Adresse erreichbar sind, braucht der Verein eine Domain mit zwei Einträgen bei ihrem Anbieter. Hier siehst du, was dafür noch zu tun ist, und kannst prüfen, ob alles stimmt. Du kannst den Schritt auch überspringen und später unter „Verwaltung → Verein → Domain und Zertifikate“ weitermachen."
@@ -1072,6 +1082,9 @@
       "enabled": "Mitteilungen sind auf diesem Gerät eingeschaltet.",
       "declined": "Mitteilungen sind auf diesem Gerät ausgeschaltet. Einschalten kannst du sie wieder unter „Profil und Einstellungen → Benachrichtigungen“.",
       "enableError": "Die Mitteilungen ließen sich nicht einschalten. Versuch es noch einmal.",
+      "blocked": "Dein Browser lässt keine Anmeldung beim Mitteilungsdienst zu, etwa wegen einer Datenschutz-Einstellung oder eines Blockers. Solange bekommt dieses Gerät keine Mitteilungen.",
+      "blockedBrave": "In Brave: brave://settings/privacy öffnen, „Google-Dienste für Push-Nachrichten verwenden“ einschalten, Brave neu starten, dann noch einmal versuchen.",
+      "blockedHelp": "Hilfe: Mitteilungen werden blockiert",
       "label": "{{browser}} auf {{system}}",
       "hint": {
         "title": "Auf diesem Gerät Bescheid bekommen?",

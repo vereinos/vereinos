@@ -33,11 +33,34 @@ const (
 	CodeInvalid      = "invalid"
 )
 
-// Steps of the wizard: language, club, domain, security.
+// Steps of the wizard: language, club, the person in the club, domain,
+// security.
 const (
 	FirstStep = 0
-	LastStep  = 3
+	LastStep  = 4
+	// stepPerson is the step "You in the club". The column wizard_step
+	// holds 0 to 3 (CHECK of migration 0018: language, club, domain,
+	// security) and is not rebuilt for it: storedStep keeps the person step
+	// as the club step, so the wizard resumes one step earlier there, and
+	// steps stored before it came keep their meaning.
+	stepPerson = 2
 )
+
+// storedStep is the value of wizard_step for the step of the API.
+func storedStep(step int) int {
+	if step >= stepPerson {
+		return step - 1
+	}
+	return step
+}
+
+// apiStep is the step of the API for a value of wizard_step.
+func apiStep(stored int) int {
+	if stored >= stepPerson {
+		return stored + 1
+	}
+	return stored
+}
 
 // WizardState says whether the setup wizard is still offered.
 type WizardState string
@@ -183,11 +206,13 @@ func (s *Service) Wizard(ctx context.Context) (Wizard, error) {
 	if err := s.st.DB().QueryRowContext(ctx, `SELECT wizard, wizard_step FROM club WHERE id = 1`).Scan(&w.State, &w.Step); err != nil {
 		return Wizard{}, fmt.Errorf("club: wizard: %w", err)
 	}
+	w.Step = apiStep(w.Step)
 	return w, nil
 }
 
-// SetWizard validates and stores w. It is not audited: it only says where
-// the wizard stands, nothing about the club.
+// SetWizard validates and stores w and returns it as Wizard will: the
+// person step comes back as the club step (stepPerson). It is not audited:
+// it only says where the wizard stands, nothing about the club.
 func (s *Service) SetWizard(ctx context.Context, w Wizard) (Wizard, error) {
 	fields := map[string]string{}
 	if !w.State.Valid() {
@@ -200,9 +225,10 @@ func (s *Service) SetWizard(ctx context.Context, w Wizard) (Wizard, error) {
 		return Wizard{}, &ValidationError{Fields: fields}
 	}
 	if _, err := s.st.DB().ExecContext(ctx, `UPDATE club SET wizard = ?, wizard_step = ?, updated_at = ? WHERE id = 1`,
-		string(w.State), w.Step, s.stamp()); err != nil {
+		string(w.State), storedStep(w.Step), s.stamp()); err != nil {
 		return Wizard{}, fmt.Errorf("club: set wizard: %w", err)
 	}
+	w.Step = apiStep(storedStep(w.Step))
 	return w, nil
 }
 

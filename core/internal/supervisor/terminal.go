@@ -118,6 +118,8 @@ type terminalManager struct {
 	// scope is an extra label value of org.vereinos.terminal-scope, for
 	// tests that share a Docker daemon; empty in serve.
 	scope string
+	// group returns the group of a path, -1 if the system has none.
+	group func(string) (int, error)
 
 	imgMu  sync.Mutex
 	imgKey string
@@ -134,7 +136,7 @@ func newTerminalManager(d terminalDocker, root string, env Env, log *slog.Logger
 		exe = os.Executable
 	}
 	return &terminalManager{docker: d, root: root, busybox: DefaultBusybox, executable: exe, now: env.Now, log: log,
-		startWait: terminalStartWait, poll: 100 * time.Millisecond, open: map[string]*terminalEntry{}}
+		startWait: terminalStartWait, poll: 100 * time.Millisecond, group: pathGroup, open: map[string]*terminalEntry{}}
 }
 
 // serveTerminalRoot is <run>/terminal of serve: next to its socket.
@@ -339,6 +341,9 @@ func (m *terminalManager) create(ctx context.Context) (_ string, err error) {
 	if strings.ContainsAny(dir, ",=\"") {
 		return "", fmt.Errorf("%w: the path %s cannot be mounted", errTerminalUnavailable, dir)
 	}
+	if err := m.checkGroup(dir); err != nil {
+		return "", err
+	}
 	if err := m.docker.RunContainer(ctx, terminalRunArgs(tid, image, dir, m.scope)); err != nil {
 		return "", err
 	}
@@ -359,6 +364,25 @@ func (m *terminalManager) create(ctx context.Context) (_ string, err error) {
 	}
 	m.log.Info("terminal started", "terminal", tid)
 	return tid, nil
+}
+
+// checkGroup requires that dir has the group of the root: vos-core creates
+// core.sock in it through that group, and once the terminal runs it is
+// "others" there with x only.
+func (m *terminalManager) checkGroup(dir string) error {
+	want, err := m.group(m.root)
+	if err != nil {
+		return fmt.Errorf("terminal directory: %w", err)
+	}
+	got, err := m.group(dir)
+	if err != nil {
+		return fmt.Errorf("terminal directory: %w", err)
+	}
+	if got != want {
+		return fmt.Errorf("%w: terminal directory %s has group %d, not the group %d of %s; %s needs the setgid bit (systemd-tmpfiles --create vereinos.conf)",
+			errTerminalUnavailable, dir, got, want, m.root, m.root)
+	}
+	return nil
 }
 
 // waitReady waits until the agent listens on path.

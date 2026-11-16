@@ -703,6 +703,16 @@
       "unsavedInvalid": "The name and colour are not saved yet. Check the marked entries or choose “{{action}}” again to leave without saving.",
       "unsavedError": "The name and colour could not be saved. Try again or choose “{{action}}” again to leave without saving."
     },
+    "member": {
+      "title": "You in the club",
+      "intro": "Are you a member of the club yourself? Then add yourself as a member here. Your account then belongs to this member, and the inbox, the calendar and the modules know you as a member. You can also skip this step.",
+      "switch": "I am a member of the club myself",
+      "consequences": "The member is only created with “Next”. After that, what applies to all members applies to you: as long as your account is the only one with the role admin, VereinOS allows neither leaving nor deleting this member. If the member is deleted, your account is marked as with invited members.",
+      "linked": "Your account belongs to a member. There is nothing left to do here.",
+      "alreadyLinked": "Your account belongs to a member already. No further one was created.",
+      "checkFields": "Please check the marked entries.",
+      "forbidden": "You may not create members. Turn the switch off and skip the step with “Next”."
+    },
     "domain": {
       "title": "Domain",
       "intro": "For VereinOS and its modules to be reachable at an address of your own, the club needs a domain with two records at its provider. Here you see what is still to do and can check whether everything is right. You can also skip this step and continue later under “Administration → Club → Domain and certificates”."
@@ -1072,6 +1082,9 @@
       "enabled": "Alerts are on for this device.",
       "declined": "Alerts are off for this device. You can turn them on again under “Profile and settings → Notifications”.",
       "enableError": "Alerts could not be turned on. Please try again.",
+      "blocked": "Your browser does not allow signing up with its push service, for example because of a privacy setting or a blocker. Until then this device gets no alerts.",
+      "blockedBrave": "In Brave: open brave://settings/privacy, turn on “Use Google services for push messaging”, restart Brave, then try again.",
+      "blockedHelp": "Help: alerts are blocked",
       "label": "{{browser}} on {{system}}",
       "hint": {
         "title": "Get told on this device?",
