@@ -149,3 +149,17 @@ func TestCatalogGroups(t *testing.T) {
 		t.Fatal("catalog shares the names of the manifest")
 	}
 }
+
+// A module whose stored name broke the label rules has the fallback name
+// of manifest.ParseInstalled, its ID: the group shows it only once.
+func TestCatalogGroupFallbackName(t *testing.T) {
+	m := imkerei(t)
+	m.Name = map[string]string{"en": m.ID}
+	c, err := NewCatalog(m)
+	if err != nil {
+		t.Fatalf("NewCatalog: %v", err)
+	}
+	if g := c.Groups()[1]; g.Module != "imkerei" || g.Name != nil {
+		t.Fatalf("group = %+v, want no name", g)
+	}
+}

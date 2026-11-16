@@ -73,6 +73,11 @@ func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
 			return Catalog{}, fmt.Errorf("roles: manifest %q: %w", m.ID, err)
 		}
 		g := Group{Module: m.ID, Name: maps.Clone(m.Name)}
+		if maps.Equal(m.Name, map[string]string{"en": m.ID}) {
+			// The fallback of manifest.ParseInstalled: the editor shows
+			// the ID anyway and would show it twice.
+			g.Name = nil
+		}
 		for _, r := range m.Provides.Rights {
 			if err := add(access.Right(r)); err != nil {
 				return Catalog{}, fmt.Errorf("%w (module %q)", err, m.ID)

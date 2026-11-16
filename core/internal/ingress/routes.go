@@ -164,7 +164,7 @@ func setTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor, id, 
 	if err != nil {
 		return "", err
 	}
-	m, err := manifest.Parse([]byte(raw))
+	m, _, err := manifest.ParseInstalled([]byte(raw))
 	if err != nil || m.ID != id {
 		return "", fmt.Errorf("%w (the stored manifest is invalid; run `vos-core oidc-client set` again)", ErrNoIngress)
 	}
@@ -269,7 +269,7 @@ func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, 
 		if err := rows.Scan(&id, &label, &upstream, &raw); err != nil {
 			return nil, fmt.Errorf("ingress: load: %w", err)
 		}
-		m, err := manifest.Parse([]byte(raw))
+		m, _, err := manifest.ParseInstalled([]byte(raw))
 		if err != nil || m.ID != id || m.Ingress == nil {
 			logger.WarnContext(ctx, "ingress: the manifest of a module is invalid or has no ingress; its surface is not served. Run `vos-core oidc-client set` again or `vos-core ingress remove`.", "module", id)
 			continue

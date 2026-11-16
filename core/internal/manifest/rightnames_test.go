@@ -2,8 +2,10 @@ package manifest
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -124,6 +126,59 @@ func TestSchemaMatchesRightNames(t *testing.T) {
 			problems := validateSchema(schema, doc, "")
 			if ok := len(problems) == 0; ok != (tc.wantErr == "") {
 				t.Fatalf("schema ok = %v, core ok = %v: %v", ok, tc.wantErr == "", problems)
+			}
+		})
+	}
+}
+
+// A manifest stored before the label rules keeps working: ParseInstalled
+// leaves out only the names that break them, Parse (install, update)
+// still refuses the manifest. Every other problem stays an error.
+func TestParseInstalled(t *testing.T) {
+	long := strings.Repeat("a", 65)
+	for _, tc := range []struct {
+		name, from, to string
+		wantName       map[string]string
+		wantRightNames int
+		wantIgnored    []string
+		wantErr        string
+	}{
+		{name: "valid", wantName: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, wantRightNames: 1},
+		{name: "bidi English name", from: `"en": "Beekeeping"`, to: `"en": "Verein‮ (Kern)"`, wantName: map[string]string{"en": "imkerei"}, wantRightNames: 1, wantIgnored: []string{"name"}},
+		{name: "too long English name", from: `"en": "Beekeeping"`, to: `"en": "` + long + `"`, wantName: map[string]string{"en": "imkerei"}, wantRightNames: 1, wantIgnored: []string{"name"}},
+		{name: "too long German name", from: `"de": "Imkerei"`, to: `"de": "` + long + `"`, wantName: map[string]string{"en": "Beekeeping"}, wantRightNames: 1, wantIgnored: []string{"name"}},
+		{name: "bidi right name", from: `"View apiaries"`, to: `"View‮apiaries"`, wantName: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, wantIgnored: []string{"provides.right_names"}},
+		{name: "right name of an unknown right", from: `"imkerei.staende.lesen": {`, to: `"imkerei.voelker.lesen": {`, wantName: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, wantIgnored: []string{"provides.right_names"}},
+		// Refused before validLabel: stays refused.
+		{name: "empty English name", from: `"en": "Beekeeping"`, to: `"en": ""`, wantErr: `name: the name in "en"`},
+		{name: "without English name", from: `, "en": "Beekeeping"`, to: ``, wantErr: `an English name ("en") is required`},
+		{name: "invalid version", from: `"2026.10.0"`, to: `"1.0"`, wantErr: "calendar version"},
+		{name: "foreign right", from: `"imkerei.staende.schreiben"]`, to: `"imkerei.staende.schreiben", "core.members.read"]`, wantErr: "must be lowercase and start with"},
+		{name: "unknown field", from: `"permissions": []`, to: `"permissions": [], "extra": 1`, wantErr: "unknown field"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := strings.Replace(withRightNames, tc.from, tc.to, 1)
+			if tc.from != "" && src == withRightNames {
+				t.Fatalf("%q not found", tc.from)
+			}
+			m, ignored, err := ParseInstalled([]byte(src))
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("ParseInstalled = %v, want error containing %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseInstalled: %v", err)
+			}
+			if !maps.Equal(m.Name, tc.wantName) || len(m.Provides.RightNames) != tc.wantRightNames || !slices.Equal(ignored, tc.wantIgnored) {
+				t.Fatalf("name = %v, right names = %v, ignored = %v", m.Name, m.Provides.RightNames, ignored)
+			}
+			if err := m.Validate(); err != nil {
+				t.Fatalf("the result does not validate: %v", err)
+			}
+			if _, err := Parse([]byte(src)); (err == nil) != (len(tc.wantIgnored) == 0) {
+				t.Fatalf("Parse = %v, want an error exactly when names were ignored", err)
 			}
 		})
 	}

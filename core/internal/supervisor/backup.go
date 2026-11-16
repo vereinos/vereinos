@@ -248,7 +248,7 @@ func storedDatabase(dir, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	m, err := manifest.Parse(raw)
+	m, _, err := manifest.ParseInstalled(raw)
 	if err != nil {
 		return "", errors.New("it does not validate")
 	}
