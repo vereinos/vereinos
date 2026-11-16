@@ -1,3 +1,4 @@
+import { CORE_RIGHTS, type RightGroup } from '@/lib/roles';
 import { jsonResponse } from './render';
 
 /** A role as the API sends it. */
@@ -22,6 +23,22 @@ export const LESER = apiRole('leser', 'Leser', ['core.roles.read']);
 export const IMKER = apiRole('imker', 'Imker', ['core.members.read', 'imkerei.staende.lesen']);
 
 type Write = (method: 'PUT' | 'DELETE', role: string, principal: string) => Response | undefined;
+/** May answer a write to a role itself first: POST, PATCH, PUT …/rights, DELETE. */
+type Change = (method: string, path: string, body: Record<string, unknown>) => Response | undefined;
+
+/** The catalogue of the tests: the core rights, then the beekeeping module; one right has no name. */
+export const GROUPS: RightGroup[] = [
+  { module: 'core', rights: CORE_RIGHTS.map((id) => ({ id })) },
+  {
+    module: 'imkerei',
+    name: { de: 'Imkerei', en: 'Beekeeping' },
+    rights: [
+      { id: 'imkerei.staende.lesen', name: { de: 'Stände und Völker ansehen', en: 'View apiaries and hives' } },
+      { id: 'imkerei.staende.schreiben', name: { de: 'Stände pflegen', en: 'Manage apiaries' } },
+      { id: 'imkerei.nachweise.drucken' },
+    ],
+  },
+];
 
 /**
  * An in-memory role API for the override of stubMembersApi. `held` maps a
@@ -32,26 +49,72 @@ export function rolesApi({
   held = {},
   list,
   write,
+  groups = GROUPS,
+  change,
 }: {
   roles?: ApiRole[];
   held?: Record<string, string[]>;
   /** Status for GET /api/v1/roles instead of the list, e.g. 403. */
   list?: number;
   write?: Write;
+  groups?: RightGroup[];
+  change?: Change;
 } = {}) {
-  const holders = new Map(roles.map((r) => [r.id, new Set(held[r.id] ?? [])]));
+  const all = roles.map((r) => ({ ...r }));
+  const holders = new Map(all.map((r) => [r.id, new Set(held[r.id] ?? [])]));
   const stamp = { created_at: '2026-10-22T09:30:00Z', updated_at: '2026-10-22T09:30:00Z' };
+  const one = (r: ApiRole, status = 200) => jsonResponse({ ...r, ...stamp }, status);
   const out = (rs: ApiRole[]) => jsonResponse({ roles: rs.map((r) => ({ ...r, ...stamp })) });
+
+  function roleWrite(method: string, path: string, init?: RequestInit): Response | undefined {
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+    if (path === '/api/v1/roles' && method !== 'POST') return undefined;
+    const answer = change?.(method, path, body);
+    if (answer) return answer;
+    if (method === 'POST') {
+      const id = String(body.id);
+      if (holders.has(id)) return jsonResponse({ error: 'exists' }, 409);
+      const r = apiRole(id, String(body.name), [...(body.rights as string[])].sort());
+      all.push(r);
+      holders.set(id, new Set());
+      return one(r, 201);
+    }
+    const m = /^\/api\/v1\/roles\/([^/]+)(\/rights)?$/.exec(path);
+    const r = m && all.find((x) => x.id === decodeURIComponent(m[1]!));
+    if (!m || !r) return undefined;
+    if (r.builtin) return jsonResponse({ error: 'builtin' }, 409);
+    if (method === 'PATCH' && !m[2]) {
+      r.name = String(body.name);
+      return one(r);
+    }
+    if (method === 'PUT' && m[2]) {
+      r.rights = [...new Set(body.rights as string[])].sort();
+      return one(r);
+    }
+    if (method === 'DELETE' && !m[2]) {
+      all.splice(all.indexOf(r), 1);
+      holders.delete(r.id);
+      return new Response(null, { status: 204 });
+    }
+    return undefined;
+  }
 
   return {
     holders,
-    handle(method: string, url: string): Response | undefined {
+    roles: all,
+    handle(method: string, url: string, init?: RequestInit): Response | undefined {
       const u = new URL(url, 'http://localhost');
       if (!u.pathname.startsWith('/api/v1/roles')) return undefined;
       if (list !== undefined) return jsonResponse({ error: 'forbidden' }, list);
+      if (u.pathname === '/api/v1/roles/rights' && method === 'GET') {
+        return jsonResponse({ rights: groups.flatMap((g) => g.rights.map((r) => r.id)), groups });
+      }
       if (u.pathname === '/api/v1/roles' && method === 'GET') {
         const p = u.searchParams.get('principal');
-        return out(p === null ? roles : roles.filter((r) => holders.get(r.id)!.has(p)));
+        return out(p === null ? all : all.filter((r) => holders.get(r.id)!.has(p)));
+      }
+      if (method !== 'GET' && !u.pathname.includes('/principals')) {
+        return roleWrite(method, u.pathname, init) ?? jsonResponse({ error: 'not_found' }, 404);
       }
       const m = /^\/api\/v1\/roles\/([^/]+)\/principals(?:\/([^/]+))?$/.exec(u.pathname);
       const id = m && decodeURIComponent(m[1]!);

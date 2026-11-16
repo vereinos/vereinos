@@ -58,8 +58,12 @@ type Account struct {
 	// none.
 	Language  string    `json:"language,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
+	// Kind is "regular" or "guest" (docs/datenschutz/gaeste.md).
+	Kind string `json:"kind"`
 	// DisabledAt is set while the account is locked.
-	DisabledAt     *time.Time      `json:"disabled_at,omitempty"`
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+	// DisabledReason member_left means "the member left" for a regular
+	// account and "guest without host" for a guest.
 	DisabledReason string          `json:"disabled_reason,omitempty"`
 	MemberErased   bool            `json:"member_erased"`
 	Passkeys       []Passkey       `json:"passkeys"`

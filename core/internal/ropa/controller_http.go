@@ -10,6 +10,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // ControllerPrefix is where the API of the controller's details is mounted.
@@ -22,7 +23,7 @@ type controllerHandler struct {
 	svc   *ControllerService
 	authz access.Authorizer
 	log   *slog.Logger
-	mux   *http.ServeMux
+	mux   *routes.Mux
 }
 
 // NewControllerHandler serves GET and PUT ControllerPrefix. Both need
@@ -35,7 +36,7 @@ func NewControllerHandler(svc *ControllerService, authz access.Authorizer, log *
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	h := &controllerHandler{svc: svc, authz: authz, log: log, mux: http.NewServeMux()}
+	h := &controllerHandler{svc: svc, authz: authz, log: log, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+ControllerPrefix, h.get)
 	h.mux.HandleFunc("PUT "+ControllerPrefix, h.put)
 	return h, nil

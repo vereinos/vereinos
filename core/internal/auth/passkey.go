@@ -105,7 +105,7 @@ func (s *Service) SetupFinish(ctx context.Context, ceremonyID string, credential
 	}
 
 	now := s.now().UTC().Truncate(time.Second)
-	acc := Account{ID: c.accountID, DisplayName: c.displayName, CreatedAt: now}
+	acc := Account{ID: c.accountID, DisplayName: c.displayName, CreatedAt: now, Kind: KindRegular}
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
 		// Under the write lock: of two parallel setups only one gets here
 		// without an account.
@@ -243,9 +243,9 @@ func (s *Service) LoginFinish(ctx context.Context, ceremonyID string, credential
 		var signCount int64
 		var be int
 		err := s.db.QueryRowContext(ctx,
-			`SELECT p.account_id, p.public_key, p.sign_count, p.transports, p.backup_eligible, a.display_name, a.created_at, a.disabled_at IS NOT NULL
+			`SELECT p.account_id, p.public_key, p.sign_count, p.transports, p.backup_eligible, a.display_name, a.created_at, a.disabled_at IS NOT NULL, a.kind
 			 FROM passkeys p JOIN accounts a ON a.id = p.account_id WHERE p.credential_id = ?`, rawID,
-		).Scan(&accountID, &cred.PublicKey, &signCount, &ts, &be, &acc.DisplayName, &created, &disabled)
+		).Scan(&accountID, &cred.PublicKey, &signCount, &ts, &be, &acc.DisplayName, &created, &disabled, &acc.Kind)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && accountID != string(userHandle) {
 			return nil, errUnknownCredential
 		}

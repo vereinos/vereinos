@@ -14,6 +14,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Prefix is where the sign-in API is mounted.
@@ -25,7 +26,7 @@ const maxBody = 16 << 10
 type handler struct {
 	s       *Service
 	limiter *rateLimiter
-	mux     *http.ServeMux
+	mux     *routes.Mux
 }
 
 // NewHandler serves the sign-in API under Prefix. Before routing it
@@ -33,7 +34,7 @@ type handler struct {
 // unsafe methods from a foreign origin (403) and POST and PATCH requests
 // without a JSON content type (415).
 func NewHandler(s *Service) http.Handler {
-	h := &handler{s: s, limiter: newRateLimiter(s.now), mux: http.NewServeMux()}
+	h := &handler{s: s, limiter: newRateLimiter(s.now), mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix+"/status", h.status)
 	h.mux.HandleFunc("POST "+Prefix+"/setup/begin", h.setupBegin)
 	h.mux.HandleFunc("POST "+Prefix+"/setup/finish", h.setupFinish)
@@ -60,6 +61,8 @@ func NewHandler(s *Service) http.Handler {
 	h.mux.HandleFunc("POST "+Prefix+"/invite/finish", h.inviteFinish)
 	h.mux.HandleFunc("POST "+Prefix+"/cli/code", h.cliCode)
 	h.mux.HandleFunc("POST "+Prefix+"/cli/login", h.cliLogin)
+	h.mux.HandleFunc("POST "+Prefix+"/guest-link/peek", h.guestPeek)
+	h.mux.HandleFunc("POST "+Prefix+"/guest-link/accept", h.guestAccept)
 	h.routeExternal()
 	// Everything else answers in JSON as well.
 	h.mux.HandleFunc(Prefix+"/", func(w http.ResponseWriter, _ *http.Request) {
@@ -112,6 +115,8 @@ type accountJSON struct {
 	// Member: the account belongs to a member (the club wizard asks the
 	// first person otherwise).
 	Member bool `json:"member"`
+	// Kind is "regular" or "guest".
+	Kind string `json:"kind"`
 }
 
 type factorsJSON struct {
@@ -152,7 +157,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out.Authenticated = true
-		out.Account = &accountJSON{ID: acc.ID, DisplayName: acc.DisplayName, Factors: &factorsJSON{Passkeys: f.Passkeys, TOTP: f.TOTP}, Member: acc.MemberID != ""}
+		out.Account = &accountJSON{ID: acc.ID, DisplayName: acc.DisplayName, Factors: &factorsJSON{Passkeys: f.Passkeys, TOTP: f.TOTP}, Member: acc.MemberID != "", Kind: acc.Kind}
 		out.ExpiresAt = formatTime(sess.ExpiresAt)
 		sf := secondFactorStatus(sess.factors)
 		out.SecondFactor = &sf
@@ -240,16 +245,26 @@ type signedInJSON struct {
 func (h *handler) signedIn(w http.ResponseWriter, res SignIn) {
 	http.SetCookie(w, h.s.cookie(res.Token, res.Session.cookieExpires()))
 	writeJSON(w, http.StatusOK, signedInJSON{
-		Account:   accountJSON{ID: res.Account.ID, DisplayName: res.Account.DisplayName, Member: res.Account.MemberID != ""},
+		Account:   accountJSON{ID: res.Account.ID, DisplayName: res.Account.DisplayName, Member: res.Account.MemberID != "", Kind: res.Account.Kind},
 		ExpiresAt: formatTime(res.Session.ExpiresAt),
 	})
 }
 
 // current returns the session of r or writes 401/500, and 403
 // second_factor_required for a session that may only set up a factor
-// (see currentSetup).
+// (see currentSetup). A session of a guest is 401.
 func (h *handler) current(w http.ResponseWriter, r *http.Request) (Session, bool) {
-	sess, ok := h.currentSetup(w, r)
+	return h.unrestricted(w, r, h.currentSetup)
+}
+
+// currentGuest is current that accepts a session of a guest as well. Only
+// the handlers of GuestRoutes call it.
+func (h *handler) currentGuest(w http.ResponseWriter, r *http.Request) (Session, bool) {
+	return h.unrestricted(w, r, h.currentGuestSetup)
+}
+
+func (h *handler) unrestricted(w http.ResponseWriter, r *http.Request, find func(http.ResponseWriter, *http.Request) (Session, bool)) (Session, bool) {
+	sess, ok := find(w, r)
 	if ok && sess.factors.restricted() {
 		writeError(w, http.StatusForbidden, "second_factor_required", nil)
 		return Session{}, false
@@ -261,7 +276,7 @@ func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	sess, ok := h.currentSetup(w, r)
+	sess, ok := h.currentGuestSetup(w, r)
 	if !ok {
 		return
 	}
@@ -277,7 +292,7 @@ func (h *handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	sess, ok := h.currentSetup(w, r)
+	sess, ok := h.currentGuestSetup(w, r)
 	if !ok {
 		return
 	}
@@ -302,7 +317,7 @@ type sessionJSON struct {
 }
 
 func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentGuest(w, r)
 	if !ok {
 		return
 	}
@@ -329,7 +344,7 @@ func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) revoke(w http.ResponseWriter, r *http.Request) {
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentGuest(w, r)
 	if !ok {
 		return
 	}
@@ -379,6 +394,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "totp_exists", nil)
 	case errors.Is(err, ErrNoTOTP):
 		writeError(w, http.StatusConflict, "no_totp", nil)
+	case errors.Is(err, ErrNoPasskey):
+		writeError(w, http.StatusConflict, "no_passkey", nil)
 	case errors.Is(err, ErrTOTPInvalid):
 		writeError(w, http.StatusUnauthorized, "totp_invalid", nil)
 	case errors.Is(err, ErrTOTPReplay):
@@ -388,6 +405,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusTooManyRequests, "totp_locked", nil)
 	case errors.Is(err, ErrInvalidToken):
 		writeError(w, http.StatusUnauthorized, "invalid_token", nil)
+	case errors.Is(err, ErrSessionEnded):
+		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	case errors.Is(err, ErrLastFactor):
 		writeError(w, http.StatusConflict, "last_factor", nil)
 	case errors.Is(err, ErrLastSignIn):
@@ -398,6 +417,10 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "external_exists", nil)
 	case errors.Is(err, ErrProviderUnavailable):
 		writeError(w, http.StatusBadGateway, "provider_unavailable", nil)
+	case errors.Is(err, ErrGuestsDisabled):
+		writeError(w, http.StatusConflict, "guests_disabled", nil)
+	case errors.Is(err, ErrGuestLimit):
+		writeError(w, http.StatusConflict, "limit", nil)
 	default:
 		h.internal(w, r, err)
 	}

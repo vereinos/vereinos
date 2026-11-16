@@ -1358,3 +1358,82 @@ func TestMigration0041DeviceSessions(t *testing.T) {
 		t.Fatalf("valid device session refused: %v", err)
 	}
 }
+
+// Migration 0042 on a core with accounts and roles: they stay regular
+// accounts, the kind never changes, a guest has no member and gets no
+// role, and links and relations refuse what the service never writes.
+func TestMigration0042Guests(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0042")); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		acc    = "00000000-0000-4000-8000-000000000001"
+		guest  = "00000000-0000-4000-8000-000000000002"
+		member = "00000000-0000-4000-8000-000000000003"
+		ts     = "2026-11-16T08:00:00Z"
+	)
+	for _, q := range []string{
+		`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES ('` + member + `', 'Erika', 'Muster', '2020-01-01', '` + ts + `', '` + ts + `')`,
+		`INSERT INTO accounts (id, display_name, created_at, member_id) VALUES ('` + acc + `', 'Erika', '` + ts + `', '` + member + `')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatalf("migrate to 0042 with accounts: %v", err)
+	}
+	var kind string
+	var ended sql.NullString
+	var enabled int
+	if err := db.QueryRow(`SELECT kind, guest_ended_at, (SELECT guests_enabled FROM club) FROM accounts`).Scan(&kind, &ended, &enabled); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "regular" || ended.Valid || enabled != 0 {
+		t.Fatalf("after 0042: kind %q, guest_ended_at %v, guests_enabled %d", kind, ended, enabled)
+	}
+	if _, err := db.Exec(`INSERT INTO accounts (id, display_name, created_at, kind) VALUES ('` + guest + `', 'Tom', '` + ts + `', 'guest')`); err != nil {
+		t.Fatalf("guest refused: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('helfer', 'Helfer', 0, '` + ts + `', '` + ts + `')`); err != nil {
+		t.Fatal(err)
+	}
+	for name, q := range map[string]string{
+		"kind to guest":           `UPDATE accounts SET kind = 'guest' WHERE id = '` + acc + `'`,
+		"kind to regular":         `UPDATE accounts SET kind = 'regular' WHERE id = '` + guest + `'`,
+		"unknown kind":            `INSERT INTO accounts (id, display_name, created_at, kind) VALUES ('00000000-0000-4000-8000-000000000009', 'X', '` + ts + `', 'other')`,
+		"guest with member":       `UPDATE accounts SET member_id = '` + member + `' WHERE id = '` + guest + `'`,
+		"guest_ended_at regular":  `UPDATE accounts SET guest_ended_at = '` + ts + `' WHERE id = '` + acc + `'`,
+		"guest_ended_at format":   `UPDATE accounts SET guest_ended_at = 'gestern' WHERE id = '` + guest + `'`,
+		"role for guest":          `INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + guest + `', 'helfer', '` + ts + `')`,
+		"admin for guest":         `INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + guest + `', 'admin', '` + ts + `')`,
+		"long note":               `INSERT INTO helper_relations (id, host_member_id, helper_account_id, note, created_at) VALUES ('00000000-0000-4000-8000-000000000010', '` + member + `', '` + guest + `', '` + strings.Repeat("x", 65) + `', '` + ts + `')`,
+		"short link hash":         `INSERT INTO guest_links (id, token_hash, host_member_id, created_at, expires_at) VALUES ('00000000-0000-4000-8000-000000000011', x'01', '` + member + `', '` + ts + `', '` + ts + `')`,
+		"label on sign-in link":   `INSERT INTO guest_links (id, token_hash, host_member_id, account_id, label, created_at, expires_at) VALUES ('00000000-0000-4000-8000-000000000012', zeroblob(32), '` + member + `', '` + guest + `', 'Tom', '` + ts + `', '` + ts + `')`,
+		"guests_enabled 2":        `UPDATE club SET guests_enabled = 2`,
+		"relation without member": `INSERT INTO helper_relations (id, host_member_id, helper_account_id, created_at) VALUES ('00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000099', '` + guest + `', '` + ts + `')`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if _, err := db.Exec(`UPDATE accounts SET guest_ended_at = ? WHERE id = ?`, ts, guest); err != nil {
+		t.Fatalf("guest_ended_at of a guest refused: %v", err)
+	}
+	for _, q := range []string{
+		`INSERT INTO helper_relations (id, host_member_id, helper_account_id, note, created_at) VALUES ('00000000-0000-4000-8000-000000000020', '` + member + `', '` + guest + `', 'Schwager Tom', '` + ts + `')`,
+		`INSERT INTO guest_links (id, token_hash, host_member_id, account_id, created_at, expires_at) VALUES ('00000000-0000-4000-8000-000000000021', zeroblob(32), '` + member + `', '` + guest + `', '` + ts + `', '` + ts + `')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("valid row refused: %v", err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO guest_links (id, token_hash, host_member_id, account_id, created_at, expires_at) VALUES ('00000000-0000-4000-8000-000000000022', randomblob(32), '` + member + `', '` + guest + `', '` + ts + `', '` + ts + `')`); err == nil {
+		t.Error("second sign-in link of a guest accepted")
+	}
+	if _, err := db.Exec(`INSERT INTO helper_relations (id, host_member_id, helper_account_id, created_at) VALUES ('00000000-0000-4000-8000-000000000023', '` + member + `', '` + guest + `', '` + ts + `')`); err == nil {
+		t.Error("second relation of the same pair accepted")
+	}
+}

@@ -70,6 +70,8 @@ const (
 	// the account gets no new role: on that day its roles end without a
 	// further check (auth.LockLeftMembers).
 	CodeMemberLeaving = "member_leaving"
+	// CodeGuest means the account is a guest, which never gets a role.
+	CodeGuest = "guest"
 )
 
 // Audit actions.
@@ -141,6 +143,27 @@ type Service struct {
 	// catalog is swapped as a whole when modules come or go (SetCatalog).
 	catalog atomic.Pointer[Catalog]
 	now     func() time.Time
+	// afterChange runs in every transaction that may take a right away,
+	// see SetAfterChange.
+	afterChange func(ctx context.Context, tx *sql.Tx, by audit.Actor) error
+}
+
+// SetAfterChange sets a hook that runs at the end of every transaction
+// that may take a right away from an account (SetRights,
+// ApplyDefinitions, DeleteRole, UnassignAs, RemovePrincipal), with the
+// actor. vos-core revokes there the open guest links of members who lost
+// core.guests.invite. An error aborts the change. Call it before the
+// service is used.
+func (s *Service) SetAfterChange(hook func(ctx context.Context, tx *sql.Tx, by audit.Actor) error) {
+	s.afterChange = hook
+}
+
+// changed runs the hook of SetAfterChange in tx.
+func (s *Service) changed(ctx context.Context, tx *sql.Tx, by audit.Actor) error {
+	if s.afterChange == nil {
+		return nil
+	}
+	return s.afterChange(ctx, tx, by)
 }
 
 // New returns a service on st that records changes in log and accepts the
@@ -240,6 +263,16 @@ func principalsOf(ctx context.Context, q querier, id string) ([]string, error) {
 // HasRight reports whether principalID holds right through one of its
 // roles. A right outside the catalog is never held, not even by admin.
 func (s *Service) HasRight(ctx context.Context, principalID string, right access.Right) (bool, error) {
+	return s.hasRight(ctx, s.st.DB(), principalID, right)
+}
+
+// HasRightTx is HasRight in tx, for checks that must see the changes of
+// the transaction (package guests).
+func (s *Service) HasRightTx(ctx context.Context, tx *sql.Tx, principalID string, right access.Right) (bool, error) {
+	return s.hasRight(ctx, tx, principalID, right)
+}
+
+func (s *Service) hasRight(ctx context.Context, q querier, principalID string, right access.Right) (bool, error) {
 	if !s.Catalog().Has(right) || !validPrincipal(principalID) {
 		return false, nil
 	}
@@ -250,7 +283,7 @@ func (s *Service) HasRight(ctx context.Context, principalID string, right access
 		implied = ""
 	}
 	var ok bool
-	err := s.st.DB().QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		`SELECT EXISTS (
 			SELECT 1 FROM role_assignments a
 			WHERE a.principal_id = ? AND (a.role_id = ? OR EXISTS (
@@ -261,6 +294,23 @@ func (s *Service) HasRight(ctx context.Context, principalID string, right access
 	}
 	return ok, nil
 }
+
+// Guest reports whether accountID is a guest account
+// (access.ModuleViewer); false for an unknown account. It reads only id
+// and kind of accounts.
+func (s *Service) Guest(ctx context.Context, accountID string) (bool, error) {
+	var guest bool
+	err := s.st.DB().QueryRowContext(ctx, `SELECT kind = 'guest' FROM accounts WHERE id = ?`, accountID).Scan(&guest)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("roles: guest: %w", err)
+	}
+	return guest, nil
+}
+
+var _ access.ModuleViewer = (*Service)(nil)
 
 // CreateRole stores a new role. Every right must be in the catalog and,
 // unless by is admin, held by by. The rights check comes before the check
@@ -391,8 +441,10 @@ func (s *Service) SetRights(ctx context.Context, by audit.Actor, id string, righ
 		ts := s.timestamp()
 		role.Rights = rights
 		role.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
-		_, err = tx.ExecContext(ctx, `UPDATE roles SET updated_at = ? WHERE id = ?`, ts, id)
-		return err
+		if _, err = tx.ExecContext(ctx, `UPDATE roles SET updated_at = ? WHERE id = ?`, ts, id); err != nil {
+			return err
+		}
+		return s.changed(ctx, tx, by)
 	})
 	if err != nil {
 		return Role{}, fmt.Errorf("roles: set rights: %w", err)
@@ -462,7 +514,7 @@ func (s *Service) ApplyDefinitions(ctx context.Context, by audit.Actor, changes 
 				return fmt.Errorf("%s: %w", c.ID, err)
 			}
 		}
-		return nil
+		return s.changed(ctx, tx, by)
 	})
 	if err != nil {
 		return fmt.Errorf("roles: apply definitions: %w", err)
@@ -570,7 +622,10 @@ func (s *Service) DeleteRole(ctx context.Context, by audit.Actor, id string) err
 				return err
 			}
 		}
-		return s.record(ctx, tx, by, ActionDelete, roleTarget(id), map[string]string{"assignments": strconv.Itoa(len(holders))})
+		if err := s.record(ctx, tx, by, ActionDelete, roleTarget(id), map[string]string{"assignments": strconv.Itoa(len(holders))}); err != nil {
+			return err
+		}
+		return s.changed(ctx, tx, by)
 	})
 	if err != nil {
 		return fmt.Errorf("roles: delete: %w", err)
@@ -620,6 +675,8 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 		switch {
 		case !st.exists:
 			return &ValidationError{Fields: map[string]string{"principal": CodeUnknownAccount}}
+		case st.guest:
+			return &ValidationError{Fields: map[string]string{"principal": CodeGuest}}
 		case st.disabled:
 			return &ValidationError{Fields: map[string]string{"principal": CodeAccountDisabled}}
 		case st.leaving:
@@ -709,7 +766,10 @@ func (s *Service) UnassignAs(ctx context.Context, by audit.Actor, principalID, r
 			`DELETE FROM role_assignments WHERE principal_id = ? AND role_id = ?`, principalID, roleID); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, by, ActionUnassign, principalTarget(principalID), map[string]string{"role": roleID})
+		if err := s.record(ctx, tx, by, ActionUnassign, principalTarget(principalID), map[string]string{"role": roleID}); err != nil {
+			return err
+		}
+		return s.changed(ctx, tx, by)
 	})
 	if err != nil {
 		return fmt.Errorf("roles: unassign: %w", err)
@@ -742,7 +802,7 @@ func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principal
 				return err
 			}
 		}
-		return nil
+		return s.changed(ctx, tx, by)
 	})
 	if err != nil {
 		return fmt.Errorf("roles: remove principal: %w", err)
@@ -976,20 +1036,23 @@ type accountInfo struct {
 	exists   bool
 	disabled bool // locked
 	leaving  bool // the member has a leaving date, past, today or future
+	guest    bool // a guest account, which never gets a role (migration 0042)
 }
 
 // accountState reads the account principalID. Only the columns id,
-// disabled_at and member_id of accounts (package auth) and id and left_on
+// disabled_at, member_id and kind of accounts (package auth) and id and left_on
 // of members (package members) are used; the id never changes (see
 // store/doc.go and the trigger accounts_id_fixed). A locked account gets
 // no role (trigger role_assignments_no_disabled_account, 0009), nor does
-// one whose member is leaving (role_assignments_no_leaving_member, 0026).
+// one whose member is leaving (role_assignments_no_leaving_member, 0026)
+// or a guest (role_assignments_no_guest, 0042).
 func accountState(ctx context.Context, q querier, principalID string) (accountInfo, error) {
 	a := accountInfo{exists: true}
 	err := q.QueryRowContext(ctx,
 		`SELECT a.disabled_at IS NOT NULL,
-			EXISTS (SELECT 1 FROM members m WHERE m.id = a.member_id AND m.left_on IS NOT NULL)
-		 FROM accounts a WHERE a.id = ?`, principalID).Scan(&a.disabled, &a.leaving)
+			EXISTS (SELECT 1 FROM members m WHERE m.id = a.member_id AND m.left_on IS NOT NULL),
+			a.kind = 'guest'
+		 FROM accounts a WHERE a.id = ?`, principalID).Scan(&a.disabled, &a.leaving, &a.guest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return accountInfo{}, nil
 	}

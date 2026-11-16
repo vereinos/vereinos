@@ -626,10 +626,18 @@
       "error": "Die Rollen konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen",
       "id": "Kennung:",
-      "builtin": "Eingebaut",
+      "builtin": "Eingebaut – alle Rechte",
       "rights": "Rechte",
       "allRights": "Alle Rechte, auch die künftig installierter Module",
-      "noRights": "Keine Rechte"
+      "noRights": "Keine Rechte",
+      "help": "Hilfe: Rollen anlegen und Rechte wählen",
+      "create": "Rolle anlegen",
+      "edit": "Rechte bearbeiten",
+      "editLabel": "Rechte bearbeiten: {{role}}",
+      "rename": "Umbenennen",
+      "renameLabel": "Umbenennen: {{role}}",
+      "delete": "Löschen",
+      "deleteLabel": "Löschen: {{role}}"
     },
     "right": {
       "core_members_read": "Mitglieder lesen",
@@ -648,7 +656,8 @@
       "core_terminal_use": "Web-Terminal öffnen: eine Shell mit vos und den Rechten des eigenen Kontos; Änderungen, die eine frische Bestätigung brauchen, gehen darin nicht",
       "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Konto verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst",
       "core_transport_apply": "Transport anwenden: Modul-Updates aus einem Plan einspielen, nach einem Backup aller Module und mit frischer Bestätigung",
-      "core_departments_write": "Abteilungen und Beitragsarten verwalten: anlegen, umbenennen, verschieben und löschen; nur für Vorstand und Administration empfohlen"
+      "core_departments_write": "Abteilungen und Beitragsarten verwalten: anlegen, umbenennen, verschieben und löschen; nur für Vorstand und Administration empfohlen",
+      "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder"
     },
     "account": {
       "label": "Rollen",
@@ -662,7 +671,8 @@
     },
     "reason": {
       "onlyAdmin": "Die Administration kann nur vergeben oder entziehen, wer sie selbst hat.",
-      "missingRights": "Diese Rolle hat Rechte, die du selbst nicht hast. Niemand vergibt oder entzieht mehr, als er selbst hat."
+      "missingRights": "Diese Rolle hat Rechte, die du selbst nicht hast. Niemand vergibt oder entzieht mehr, als er selbst hat.",
+      "manage": "Diese Rolle hat Rechte, die du selbst nicht hast. Ändern, umbenennen und löschen kann sie nur, wer alle ihre Rechte hat."
     },
     "assign": {
       "title": "Rolle vergeben",
@@ -679,7 +689,11 @@
     },
     "notice": {
       "assigned": "{{name}} hat jetzt die Rolle „{{role}}“.",
-      "unassigned": "{{name}} hat die Rolle „{{role}}“ nicht mehr."
+      "unassigned": "{{name}} hat die Rolle „{{role}}“ nicht mehr.",
+      "created": "Die Rolle „{{role}}“ ist angelegt. Vergeben kannst du sie bei den Konten.",
+      "rightsSaved": "Die Rechte von „{{role}}“ sind gespeichert.",
+      "renamed": "Die Rolle heißt jetzt „{{role}}“.",
+      "deleted": "Die Rolle „{{role}}“ ist gelöscht."
     },
     "error": {
       "lastAdmin": "Letztes Konto mit Administration – erst einem zweiten Konto die Administration vergeben, dann kannst du sie hier entziehen.",
@@ -689,6 +703,60 @@
       "roleGone": "Diese Rolle gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
       "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen"
+    },
+    "editor": {
+      "createTitle": "Rolle anlegen",
+      "editTitle": "Rechte von „{{name}}“",
+      "name": "Name",
+      "nameHint": "So heißt die Rolle überall, zum Beispiel „Kassenwart“ oder „Übungsleitung Jugend“.",
+      "id": "Kennung",
+      "idHint": "Wird aus dem Namen vorgeschlagen und ist nach dem Speichern fest: Kleinbuchstaben, Ziffern und Bindestriche, am Anfang ein Buchstabe.",
+      "rights": "Rechte",
+      "rightsIntro": "Wer die Rolle hat, darf alles, was die gewählten Rechte erlauben. Wähle nur, was für die Aufgabe nötig ist.",
+      "coreGroup": "Verein (Kern)",
+      "moduleGroup": "{{name}} (Modul {{id}})",
+      "chosen_one": "{{count}} gewählt",
+      "chosen_other": "{{count}} gewählt",
+      "missing": "Du hast dieses Recht selbst nicht. Niemand vergibt mehr, als er selbst hat.",
+      "removedTitle": "Rechte entfernter Module",
+      "removedText": "Diese Rechte gehören zu Modulen, die nicht mehr installiert sind. Sie bleiben gespeichert und wirken erst wieder, wenn das Modul zurückkommt.",
+      "helpEscalation": "Hilfe: Warum manche Rechte nicht wählbar sind",
+      "save": "Speichern",
+      "error": {
+        "builtin": "Eingebaute Rolle kann nicht geändert werden.",
+        "forbidden": "Das darfst du nicht: Niemand vergibt mehr, als er selbst hat. Du kannst nur Rollen ändern, deren Rechte du alle selbst hast, und nur Rechte geben oder nehmen, die du selbst hast.",
+        "unknownRight": "Ein gewähltes Recht gibt es nicht mehr, etwa weil ein Modul entfernt wurde. Die Liste der Rechte ist jetzt aktuell; bitte prüfe die Auswahl und speichere erneut."
+      }
+    },
+    "field": {
+      "id": {
+        "required": "Bitte gib eine Kennung ein.",
+        "invalid": "Die Kennung braucht 2 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, am Anfang ein Buchstabe.",
+        "reserved": "„rights“ ist reserviert. Bitte wähle eine andere Kennung.",
+        "exists": "Kennung schon vergeben. Bitte wähle eine andere."
+      },
+      "name": {
+        "required": "Bitte gib einen Namen ein.",
+        "too_long": "Der Name darf höchstens 64 Zeichen haben.",
+        "invalid_chars": "Der Name enthält Zeichen, die nicht erlaubt sind, etwa Zeilenumbrüche oder unsichtbare Zeichen."
+      }
+    },
+    "rename": {
+      "title": "Rolle umbenennen",
+      "hint": "Die Kennung {{id}} bleibt.",
+      "confirm": "Umbenennen"
+    },
+    "delete": {
+      "title": "Rolle löschen?",
+      "text": "Die Rolle „{{role}}“ wird gelöscht und allen Konten entzogen. Diese Konten verlieren ihre Rechte, wenn keine andere Rolle sie gibt. Das Prüfprotokoll hält es fest.",
+      "counting": "Konten mit dieser Rolle werden gezählt …",
+      "countError": "Wie viele Konten die Rolle haben, ließ sich gerade nicht laden.",
+      "none": "Kein Konto hat diese Rolle.",
+      "holders_one": "{{count}} Konto hat diese Rolle.",
+      "holders_other": "{{count}} Konten haben diese Rolle.",
+      "own": "Du hast diese Rolle selbst: Du verlierst ihre Rechte sofort, wenn keine andere deiner Rollen sie gibt. Danach werden deine Rechte neu geladen.",
+      "help": "Hilfe: Rollen löschen",
+      "confirm": "Löschen"
     }
   },
   "clubWizard": {

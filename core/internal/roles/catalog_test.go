@@ -26,7 +26,7 @@ func TestNewCatalogWithImkerei(t *testing.T) {
 		t.Fatalf("NewCatalog: %v", err)
 	}
 	want := []access.Right{
-		access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite, access.AccountsRead, access.AccountsInvite, access.AccountsManage, access.ClubWrite, access.SystemRead, access.InboxManage, access.ModulesManage, access.PrivacyManage, access.AIManage, access.TerminalUse, access.MCPUse, access.TransportApply, access.DepartmentsWrite,
+		access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite, access.AccountsRead, access.AccountsInvite, access.AccountsManage, access.ClubWrite, access.SystemRead, access.InboxManage, access.ModulesManage, access.PrivacyManage, access.AIManage, access.TerminalUse, access.MCPUse, access.TransportApply, access.DepartmentsWrite, access.GuestsInvite,
 		"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken",
 	}
 	if got := c.Rights(); !slices.Equal(got, want) {
@@ -66,14 +66,14 @@ func TestNewCatalogErrors(t *testing.T) {
 	m := imkerei(t)
 	invalid := *m
 	invalid.Resources.MemoryMB = 0
-	// Without other rights its export kinds and tools would name a
+	// Without other rights its export kinds, tools and right names would name a
 	// missing right.
 	long := *m
 	long.Provides.Rights = []string{"imkerei." + strings.Repeat("a", maxRightLen)}
-	long.Provides.Exports, long.Provides.Tools = nil, nil
+	long.Provides.Exports, long.Provides.Tools, long.Provides.RightNames = nil, nil, nil
 	dup := *m
 	dup.Provides.Rights = []string{"imkerei.a", "imkerei.a"}
-	dup.Provides.Exports, dup.Provides.Tools = nil, nil
+	dup.Provides.Exports, dup.Provides.Tools, dup.Provides.RightNames = nil, nil, nil
 
 	tests := []struct {
 		name string
@@ -96,5 +96,70 @@ func TestNewCatalogErrors(t *testing.T) {
 				t.Fatalf("catalog on error = %v, want zero", c.Rights())
 			}
 		})
+	}
+}
+
+func TestCatalogGroups(t *testing.T) {
+	m := imkerei(t)
+	empty := *m
+	empty.ID = "leer"
+	empty.Provides = manifest.Provides{}
+	c, err := NewCatalog(m, &empty)
+	if err != nil {
+		t.Fatalf("NewCatalog: %v", err)
+	}
+	groups := c.Groups()
+	if len(groups) != 2 {
+		t.Fatalf("groups = %+v, want core and imkerei (a module without rights has none)", groups)
+	}
+	core, bees := groups[0], groups[1]
+	if core.Module != CoreGroup || core.Name != nil || len(core.Rights) != len(access.CoreRights()) {
+		t.Fatalf("core group = %+v", core)
+	}
+	for i, r := range core.Rights {
+		if r.ID != access.CoreRights()[i] || r.Name != nil {
+			t.Errorf("core right %d = %+v", i, r)
+		}
+	}
+	if bees.Module != "imkerei" || bees.Name["de"] != "Imkerei" || bees.Name["en"] != "Beekeeping" {
+		t.Fatalf("module group = %+v", bees)
+	}
+	var ids []access.Right
+	for _, r := range bees.Rights {
+		ids = append(ids, r.ID)
+		if r.Name["de"] == "" || r.Name["en"] == "" {
+			t.Errorf("right %s without name: %v", r.ID, r.Name)
+		}
+	}
+	if want := []access.Right{"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"}; !slices.Equal(ids, want) {
+		t.Fatalf("module rights = %v, want %v", ids, want)
+	}
+
+	// Groups returns a copy.
+	groups[1].Name["de"] = "changed"
+	groups[1].Rights[0].Name["de"] = "changed"
+	groups[1].Rights[0].ID = "changed"
+	again := c.Groups()[1]
+	if again.Name["de"] != "Imkerei" || again.Rights[0].Name["de"] == "changed" || again.Rights[0].ID != "imkerei.staende.lesen" {
+		t.Fatalf("Groups returns shared data: %+v", again)
+	}
+	// So do the manifests: changing one later changes no catalog.
+	m.Provides.RightNames["imkerei.staende.lesen"]["de"] = "changed"
+	if c.Groups()[1].Rights[0].Name["de"] == "changed" {
+		t.Fatal("catalog shares the names of the manifest")
+	}
+}
+
+// A module whose stored name broke the label rules has the fallback name
+// of manifest.ParseInstalled, its ID: the group shows it only once.
+func TestCatalogGroupFallbackName(t *testing.T) {
+	m := imkerei(t)
+	m.Name = map[string]string{"en": m.ID}
+	c, err := NewCatalog(m)
+	if err != nil {
+		t.Fatalf("NewCatalog: %v", err)
+	}
+	if g := c.Groups()[1]; g.Module != "imkerei" || g.Name != nil {
+		t.Fatalf("group = %+v, want no name", g)
 	}
 }

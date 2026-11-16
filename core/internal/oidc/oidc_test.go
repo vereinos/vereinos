@@ -529,3 +529,27 @@ func TestNothingSecretInLogs(t *testing.T) {
 		}
 	}
 }
+
+// A guest gets an error page, never a code, the sign-in page or a
+// redirect to the module, with prompt=none as well (access.ModuleVisible:
+// no module for guests yet).
+func TestAuthorizeGuest(t *testing.T) {
+	e := newEnv(t)
+	for _, prompt := range []string{"", "none"} {
+		q := authParams("imkerei")
+		if prompt != "" {
+			q.Set("prompt", prompt)
+		}
+		r := httptest.NewRequest("GET", AuthorizePath+"?"+q.Encode(), nil)
+		r.Header.Set("X-Test-Guest", "1")
+		r.Header.Set("Accept", "text/html")
+		rec := e.serve(r)
+		if rec.Code != http.StatusForbidden || rec.Header().Get("Location") != "" || !strings.Contains(rec.Body.String(), "guest_not_allowed") {
+			t.Fatalf("prompt %q: %d %q %s", prompt, rec.Code, rec.Header().Get("Location"), rec.Body)
+		}
+	}
+	var n int
+	if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM oidc_codes`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("codes %d, %v", n, err)
+	}
+}

@@ -34,7 +34,7 @@ func (fakeIdentifier) Identify(r *http.Request) (access.Principal, error) {
 	if id == "" {
 		return access.Principal{}, access.ErrUnauthenticated
 	}
-	return access.Principal{ID: id}, nil
+	return access.Principal{ID: id, Guest: strings.HasPrefix(id, "guest")}, nil
 }
 
 // countingIdentifier counts the requests the handler identified.
@@ -69,6 +69,11 @@ func (f fakeRights) HasRight(_ context.Context, id string, r access.Right) (bool
 	return slices.Contains(f[id], string(r)), nil
 }
 
+// Guest: an account whose ID starts with "guest" is a guest.
+func (fakeRights) Guest(_ context.Context, id string) (bool, error) {
+	return strings.HasPrefix(id, "guest"), nil
+}
+
 func testModules() []Module {
 	return []Module{
 		{ID: "kasse", Name: map[string]string{"de": "Kasse", "en": "Cash desk"}, URL: kasseURL, Rights: []string{"kasse.buchen"}},
@@ -83,8 +88,8 @@ func newTestHandler(t *testing.T, mods []Module) *Handler {
 		CoreURL:    coreURL + "/",
 		Modules:    mods,
 		Identifier: fakeIdentifier{},
-		Accounts:   fakeAccounts{"erika": "Erika Mustermann", "admin": "Vorstand", "klaus": "Klaus"},
-		Rights:     fakeRights{"erika": {"imkerei.voelker.lesen"}},
+		Accounts:   fakeAccounts{"erika": "Erika Mustermann", "admin": "Vorstand", "klaus": "Klaus", "guest-tom": "Tom"},
+		Rights:     fakeRights{"erika": {"imkerei.voelker.lesen"}, "guest-tom": {"imkerei.voelker.lesen"}},
 		Logger:     slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
@@ -169,6 +174,7 @@ func TestVisibleModules(t *testing.T) {
 		{"without module right", "klaus", testModules(), []string{"offen"}},
 		{"admin sees all", "admin", testModules(), []string{"imkerei", "kasse", "offen"}},
 		{"module without rights for everyone", "klaus", []Module{{ID: "offen", Name: map[string]string{"en": "Open"}, URL: offenURL}}, []string{"offen"}},
+		{"guest sees no module", "guest-tom", testModules(), []string{}},
 		{"no modules", "admin", nil, []string{}},
 	}
 	for _, tt := range tests {
@@ -383,6 +389,17 @@ func TestCounters(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"notifications":{"unread":3,"url":"https://verein.example/benachrichtigungen"}`) {
 		t.Fatalf("body %s", rec.Body)
+	}
+}
+
+// A guest gets neither counters nor the administration.
+func TestGuestBar(t *testing.T) {
+	h := newTestHandler(t, testModules())
+	h.Register(testCounter{key: KeyNotifications, count: Count{Unread: 3, URL: coreURL + "/benachrichtigungen"}})
+	rec := get(h, "guest-tom")
+	r := decode(t, rec)
+	if rec.Code != http.StatusOK || len(r.Counters) != 0 || r.Admin != nil || len(r.Modules) != 0 || r.Account.DisplayName != "Tom" {
+		t.Fatalf("guest bar %d %s", rec.Code, rec.Body)
 	}
 }
 

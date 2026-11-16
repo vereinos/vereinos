@@ -128,7 +128,7 @@ func refreshModule(ctx context.Context, env Env, log *slog.Logger, dir, id strin
 	if err != nil {
 		return fmt.Errorf("module %s: the stored module.json is unreadable: %w", id, err)
 	}
-	m, err := manifest.Parse(raw)
+	m, _, err := manifest.ParseInstalled(raw)
 	if err != nil {
 		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
 	}

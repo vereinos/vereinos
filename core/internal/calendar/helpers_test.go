@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +34,11 @@ type rightsMap map[string][]access.Right
 
 func (r rightsMap) HasRight(_ context.Context, id string, right access.Right) (bool, error) {
 	return slices.Contains(r[id], right), nil
+}
+
+// Guest: an account whose ID starts with "guest" is a guest.
+func (r rightsMap) Guest(_ context.Context, id string) (bool, error) {
+	return strings.HasPrefix(id, "guest"), nil
 }
 
 // headerID identifies the account named in X-Test-Account; its session is

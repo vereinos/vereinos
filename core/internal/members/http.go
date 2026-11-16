@@ -13,6 +13,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Prefix is where the member API is mounted.
@@ -26,7 +27,7 @@ type principalKey struct{}
 type handler struct {
 	svc  *Service
 	auth access.Authorizer
-	mux  *http.ServeMux
+	mux  *routes.Mux
 }
 
 // NewHandler serves the member API under Prefix. Every request is
@@ -41,7 +42,7 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	if auth == nil {
 		return nil, errors.New("members: handler needs an authorizer")
 	}
-	h := &handler{svc: svc, auth: auth, mux: http.NewServeMux()}
+	h := &handler{svc: svc, auth: auth, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("POST "+Prefix, h.create)
 	h.mux.HandleFunc("POST "+Prefix+"/self", h.createSelf)

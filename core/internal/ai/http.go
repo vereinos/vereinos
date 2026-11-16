@@ -12,6 +12,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Prefix is where the AI API is mounted.
@@ -26,7 +27,7 @@ const maxBody = 4 << 10
 type handler struct {
 	svc  *Service
 	auth access.Authorizer
-	mux  *http.ServeMux
+	mux  *routes.Mux
 }
 
 // NewHandler serves the AI API under Prefix. Every request needs
@@ -40,7 +41,7 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	if auth == nil {
 		return nil, errors.New("ai: handler needs an authorizer")
 	}
-	h := &handler{svc: svc, auth: auth, mux: http.NewServeMux()}
+	h := &handler{svc: svc, auth: auth, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.authorized(false, h.get))
 	h.mux.HandleFunc("PUT "+Prefix, h.authorized(true, h.update))
 	h.mux.HandleFunc("DELETE "+Prefix, h.authorized(true, h.remove))

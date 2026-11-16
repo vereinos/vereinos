@@ -72,8 +72,8 @@ type Module struct {
 	Name map[string]string
 	// URL is where the surface opens (ingress.ModuleURL).
 	URL string
-	// Rights are provides.rights of the manifest. Without rights every
-	// signed-in account sees the module.
+	// Rights are provides.rights of the manifest; who sees the module
+	// decides access.ModuleVisible.
 	Rights []string
 }
 
@@ -85,9 +85,10 @@ type Accounts interface {
 	Account(ctx context.Context, accountID string) (Account, error)
 }
 
-// Rights tells whether an account holds a right (roles.Service).
+// Rights tells whether an account holds a right and whether it is a
+// guest (roles.Service).
 type Rights interface {
-	HasRight(ctx context.Context, principalID string, right access.Right) (bool, error)
+	access.ModuleViewer
 }
 
 // Options configures NewHandler.
@@ -315,12 +316,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	counters := map[string]Count{}
+	if !p.Guest {
+		// A guest has no bell, chat or inbox (docs/konzept-gastkonten.md).
+		counters = h.count(r.Context(), p.ID)
+	}
 	writeJSON(w, http.StatusOK, Response{
 		Account:  acc,
 		CoreURL:  h.coreURL,
 		Modules:  mods,
 		Admin:    admin,
-		Counters: h.count(r.Context(), p.ID),
+		Counters: counters,
 	})
 }
 
@@ -369,20 +375,14 @@ type ModuleEntry struct {
 	URL  string            `json:"url"`
 }
 
-// visible returns the modules of set accountID may see, in their order.
+// visible returns the modules of set accountID may see, in their order
+// (access.ModuleVisible).
 func (h *Handler) visible(ctx context.Context, set *ModuleSet, accountID string) ([]ModuleEntry, error) {
 	out := []ModuleEntry{}
 	for _, m := range set.modules {
-		ok := len(m.Rights) == 0
-		for _, right := range m.Rights {
-			if ok {
-				break
-			}
-			has, err := h.rights.HasRight(ctx, accountID, access.Right(right))
-			if err != nil {
-				return nil, fmt.Errorf("topbar: rights of module %s: %w", m.ID, err)
-			}
-			ok = has
+		ok, err := access.ModuleVisible(ctx, h.rights, accountID, m.Rights)
+		if err != nil {
+			return nil, fmt.Errorf("topbar: rights of module %s: %w", m.ID, err)
 		}
 		if ok {
 			out = append(out, ModuleEntry{ID: m.ID, Name: m.Name, URL: m.URL})

@@ -107,9 +107,10 @@ func (e *ValidationError) Error() string {
 	return "notify: invalid " + strings.Join(keys, ", ")
 }
 
-// Rights tells whether an account holds a right (roles.Service).
+// Rights tells whether an account holds a right and whether it is a
+// guest (roles.Service).
 type Rights interface {
-	HasRight(ctx context.Context, principalID string, right access.Right) (bool, error)
+	access.ModuleViewer
 }
 
 // Options configures New.
@@ -352,20 +353,14 @@ func (s *Service) accounts(ctx context.Context, query string, args ...any) ([]st
 	return out, nil
 }
 
-// visible reports whether accountID may see module m (sdk/topbar.md): a
-// module without provides.rights is visible to every account, else the
-// account needs one of those rights.
+// visible reports whether accountID may see module m
+// (access.ModuleVisible).
 func (s *Service) visible(ctx context.Context, accountID string, m *manifest.Manifest) (bool, error) {
-	if len(m.Provides.Rights) == 0 {
-		return true, nil
+	ok, err := access.ModuleVisible(ctx, s.rights, accountID, m.Provides.Rights)
+	if err != nil {
+		return false, fmt.Errorf("notify: rights: %w", err)
 	}
-	for _, r := range m.Provides.Rights {
-		ok, err := s.rights.HasRight(ctx, accountID, access.Right(r))
-		if err != nil || ok {
-			return ok, err
-		}
-	}
-	return false, nil
+	return ok, nil
 }
 
 // deliver stores the valid notification n for accounts in one

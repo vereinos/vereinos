@@ -32,6 +32,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Prefix is where the API is mounted.
@@ -80,7 +81,7 @@ type handler struct {
 	log      *slog.Logger
 	auth     access.Authorizer
 	limit    *limiter
-	mux      *http.ServeMux
+	mux      *routes.Mux
 }
 
 // NewHandler serves the API under Prefix. Both endpoints need
@@ -103,7 +104,7 @@ func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
 		ifaces:   opts.InterfaceAddrs,
 		log:      opts.Logger,
 		auth:     auth,
-		mux:      http.NewServeMux(),
+		mux:      routes.NewMux(),
 	}
 	_, ipErr := netip.ParseAddr(h.host)
 	h.hostIsIP = ipErr == nil

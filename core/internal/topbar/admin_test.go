@@ -107,6 +107,8 @@ func (failingRights) HasRight(context.Context, string, access.Right) (bool, erro
 	return false, errors.New("db gone")
 }
 
+func (failingRights) Guest(context.Context, string) (bool, error) { return false, nil }
+
 func TestAdminEntryRightsFail(t *testing.T) {
 	h, err := NewHandler(Options{
 		CoreURL: coreURL, AdminURL: adminURL, Identifier: fakeIdentifier{},

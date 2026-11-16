@@ -82,7 +82,10 @@ func (s *Service) requireFresh(sess Session) error {
 
 // requireSetupFresh is the check for adding a factor: like requireFresh,
 // but for an account without a factor the external sign-in counts as
-// fresh for ReauthWindow, so the first factor can be set up.
+// fresh for ReauthWindow, so the first factor can be set up. For a guest
+// without a passkey that is the redemption of its guest link: only accept
+// and a confirmation with a passkey set verified_at, so the window never
+// opens again for a stolen session.
 func (s *Service) requireSetupFresh(sess Session) error {
 	if !s.withinWindow(sess) {
 		return ErrReauthRequired
@@ -233,6 +236,16 @@ func (s *Service) AddPasskeyFinish(ctx context.Context, sess Session, ceremonyID
 	}
 	now := s.now()
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		// A reset of the access or a new sign-in link may have ended the
+		// session while the signature was checked; the passkey must not
+		// outlive it.
+		var alive int
+		switch err := tx.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE id = ? AND account_id = ?`, sess.ID, acc.ID).Scan(&alive); {
+		case errors.Is(err, sql.ErrNoRows):
+			return ErrSessionEnded
+		case err != nil:
+			return err
+		}
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkeys WHERE account_id = ?`, acc.ID).Scan(&n); err != nil {
 			return err
@@ -252,12 +265,15 @@ func (s *Service) AddPasskeyFinish(ctx context.Context, sess Session, ceremonyID
 		return err
 	})
 	if err != nil {
-		for _, e := range []error{ErrTooManyPasskeys, ErrPasskeyExists} {
+		for _, e := range []error{ErrSessionEnded, ErrTooManyPasskeys, ErrPasskeyExists} {
 			if errors.Is(err, e) {
 				return e
 			}
 		}
 		return fmt.Errorf("auth: add passkey: %w", err)
+	}
+	if acc.Guest() && s.guests != nil {
+		s.guests.PasskeyAdded(ctx, acc.ID, sess.DeviceName)
 	}
 	return nil
 }
@@ -338,15 +354,20 @@ const (
 // passkey or the authenticator app goes: an account without an external
 // identity keeps at least one passkey, its only way to sign in; and an
 // account that has a factor keeps at least one (passkey or app), because
-// an external provider never replaces it.
+// an external provider never replaces it. A guest may remove its last
+// passkey: its way back is a new sign-in link from its primary host.
 func canRemove(ctx context.Context, tx *sql.Tx, accountID string, what int) error {
 	var passkeys, identities int
-	var totp bool
+	var totp, guest bool
 	if err := tx.QueryRowContext(ctx,
 		`SELECT (SELECT COUNT(*) FROM passkeys WHERE account_id = ?1),
 		        EXISTS (SELECT 1 FROM totp WHERE account_id = ?1),
-		        (SELECT COUNT(*) FROM external_identities WHERE account_id = ?1)`, accountID).Scan(&passkeys, &totp, &identities); err != nil {
+		        (SELECT COUNT(*) FROM external_identities WHERE account_id = ?1),
+		        EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND kind = 'guest')`, accountID).Scan(&passkeys, &totp, &identities, &guest); err != nil {
 		return err
+	}
+	if guest {
+		return nil
 	}
 	switch what {
 	case removePasskey:
@@ -362,11 +383,15 @@ func canRemove(ctx context.Context, tx *sql.Tx, accountID string, what int) erro
 }
 
 // ReauthBegin starts a confirmation with one of the account's own
-// passkeys.
+// passkeys; ErrNoPasskey if it has none (a guest without passkey, an
+// account with the authenticator app only).
 func (s *Service) ReauthBegin(ctx context.Context, sess Session) (Begin, error) {
 	creds, err := s.credentials(ctx, s.db, sess.AccountID)
 	if err != nil {
 		return Begin{}, fmt.Errorf("auth: reauth: %w", err)
+	}
+	if len(creds) == 0 {
+		return Begin{}, ErrNoPasskey
 	}
 	u := &user{id: sess.AccountID, creds: creds}
 	assertion, session, err := s.wa.BeginLogin(u, webauthn.WithUserVerification(protocol.VerificationRequired))

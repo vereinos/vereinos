@@ -30,6 +30,7 @@ var required = map[string][]string{
 	"mitteilungen":             {"einschalten", "verweigert", "blockiert", "iphone"},
 	"module":                   {"verbinden", "zustaende", "verbrauch", "anmeldung", "installieren", "nach-dem-installieren", "entfernen"},
 	"module-anbieter":          {"herausgeber", "nicht-von-vereinos", "vertrauen", "wechsel"},
+	"rollen":                   {"anlegen", "rechte", "ausweitung", "loeschen"},
 	"supervisor":               {"pruefen", "von-hand"},
 	"transport":                {"vorbereiten", "plan", "freigeben", "fortschritt", "fehler", "kern-update"},
 	"verarbeitungsverzeichnis": {"inhalt", "fehlende-module", "verantwortlicher", "herunterladen", "ergaenzen"},
@@ -95,7 +96,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"abteilungen", "Departments"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"supervisor", "Connecting the supervisor"}, {"transport", "Transport"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
+	want := []Summary{{"abteilungen", "Departments"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"supervisor", "Connecting the supervisor"}, {"transport", "Transport"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}

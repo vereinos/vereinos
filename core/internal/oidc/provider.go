@@ -68,9 +68,10 @@ type Accounts interface {
 	Account(ctx context.Context, id string) (Account, error)
 }
 
-// Rights says whether an account holds a right (roles.Service).
+// Rights says whether an account holds a right and whether it is a guest
+// (roles.Service).
 type Rights interface {
-	HasRight(ctx context.Context, principalID string, right access.Right) (bool, error)
+	access.ModuleViewer
 }
 
 // Options configures a Provider.
@@ -81,6 +82,10 @@ type Options struct {
 	Key []byte
 	// Sessions identifies the signed-in account of a browser request.
 	Sessions access.Identifier
+	// Guests identifies a signed-in guest as well
+	// (auth.Service.GuestIdentifier); nil treats a guest as signed out. A
+	// guest gets an error page instead of the sign-in page.
+	Guests   access.Identifier
 	Accounts Accounts
 	Rights   Rights
 	// SignInPath is the page of the UI that signs in; "" means /anmelden.
@@ -98,6 +103,7 @@ type Provider struct {
 	log      *audit.Log
 	issuer   string
 	sessions access.Identifier
+	guests   access.Identifier
 	accounts Accounts
 	rights   Rights
 	signIn   string
@@ -126,6 +132,7 @@ func New(ctx context.Context, st *store.Store, log *audit.Log, opts Options) (*P
 		log:      log,
 		issuer:   iss,
 		sessions: opts.Sessions,
+		guests:   opts.Guests,
 		accounts: opts.Accounts,
 		rights:   opts.Rights,
 		signIn:   opts.SignInPath,

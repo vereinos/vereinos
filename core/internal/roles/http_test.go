@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -107,7 +108,7 @@ func missingRight(method string) access.Right {
 	return access.RolesWrite
 }
 
-var routes = []struct{ method, path, body string }{
+var apiRoutes = []struct{ method, path, body string }{
 	{"GET", Prefix, ""},
 	{"GET", Prefix + "?principal=" + acct("kw"), ""},
 	{"GET", Prefix + "/rights", ""},
@@ -134,7 +135,7 @@ func TestNewHandlerChecksArguments(t *testing.T) {
 func TestAPIAuthorization(t *testing.T) {
 	a := newAPI(t)
 	before := len(a.entries())
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		t.Run("unauthenticated "+rt.method+" "+rt.path, func(t *testing.T) {
 			rec := a.do("", rt.method, rt.path, rt.body)
 			a.wantError(rec, http.StatusUnauthorized, "unauthenticated", nil)
@@ -210,7 +211,7 @@ func TestAPIRoles(t *testing.T) {
 
 	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
-	if len(cat.Rights) != 20 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[19] != "imkerei.nachweise.drucken" {
+	if len(cat.Rights) != 21 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[20] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 
@@ -538,7 +539,7 @@ func TestAPIReauthBeforeParsing(t *testing.T) {
 
 func TestAPIReadNeedsNoFreshSession(t *testing.T) {
 	a := newAPI(t)
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		if rt.method != "GET" {
 			continue
 		}
@@ -569,7 +570,7 @@ func TestAPIZeroPrincipalFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		rec := serve(h, "", rt.method, rt.path, rt.body)
 		if rt.method == "GET" {
 			if rec.Code != http.StatusOK {
@@ -583,5 +584,67 @@ func TestAPIZeroPrincipalFailsClosed(t *testing.T) {
 	}
 	if n := len(f.entries()); n != before {
 		t.Fatalf("refused requests wrote %d audit entries", n-before)
+	}
+}
+
+// GET …/rights keeps rights for vos and stand and adds groups in catalog
+// order, with the module name and the right names from the manifest; a
+// right without a name has none in the answer.
+func TestAPIRightGroups(t *testing.T) {
+	a := newAPI(t)
+	m := *imkerei(t)
+	m.Provides.RightNames = maps.Clone(m.Provides.RightNames)
+	delete(m.Provides.RightNames, "imkerei.nachweise.drucken")
+	cat, err := NewCatalog(&m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.must(a.svc.SetCatalog(cat))
+
+	rec := a.do(acct("reader"), "GET", Prefix+"/rights", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET rights = %d %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Rights []string          `json:"rights"`
+		Groups []json.RawMessage `json:"groups"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := rightStrings(cat.Rights()); !reflect.DeepEqual(got.Rights, want) {
+		t.Fatalf("rights = %v, want %v", got.Rights, want)
+	}
+	var core strings.Builder
+	core.WriteString(`{"module":"core","rights":[`)
+	for i, r := range access.CoreRights() {
+		if i > 0 {
+			core.WriteString(",")
+		}
+		core.WriteString(`{"id":"` + string(r) + `"}`)
+	}
+	core.WriteString(`]}`)
+	want := []string{
+		core.String(),
+		`{"module":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"rights":[` +
+			`{"id":"imkerei.staende.lesen","name":{"de":"Stände und Völker ansehen","en":"View apiaries and hives"}},` +
+			`{"id":"imkerei.staende.schreiben","name":{"de":"Stände, Völker und Durchsichten pflegen","en":"Manage apiaries, hives and inspections"}},` +
+			`{"id":"imkerei.nachweise.drucken"}]}`,
+	}
+	if len(got.Groups) != len(want) {
+		t.Fatalf("groups = %s", rec.Body)
+	}
+	for i, g := range got.Groups {
+		if string(g) != want[i] {
+			t.Errorf("group %d = %s\nwant %s", i, g, want[i])
+		}
+	}
+	// The catalog of the service keeps its names.
+	if n := a.svc.Catalog().Groups()[1].Rights[0].Name["de"]; n != "Stände und Völker ansehen" {
+		t.Fatalf("name in catalog = %q", n)
+	}
+	// Without core.roles.read nothing.
+	if rec := a.do(acct("p1"), "GET", Prefix+"/rights", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("GET rights without right = %d", rec.Code)
 	}
 }

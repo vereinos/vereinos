@@ -60,7 +60,8 @@ type IssuedInvite struct {
 	QR   QR
 }
 
-// Accounts returns all accounts with their remembered roles, oldest first.
+// Accounts returns all accounts with their remembered roles and, for
+// guests, the number of hosts, oldest first.
 func (s *Service) Accounts(ctx context.Context) ([]Account, error) {
 	rows, err := s.db.QueryContext(ctx, selectAccount+` ORDER BY created_at, rowid`)
 	if err != nil {
@@ -82,13 +83,42 @@ func (s *Service) Accounts(ctx context.Context) ([]Account, error) {
 	if err != nil {
 		return nil, err
 	}
+	hosts, err := s.hostCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
+		out[i].HostCount = hosts[out[i].ID]
 		// An active account shows none: rows left by a partial failure of
 		// a lock wait for the repeated lock.
 		out[i].LockedRoles = []string{}
 		if out[i].Disabled() && locked[out[i].ID] != nil {
 			out[i].LockedRoles = locked[out[i].ID]
 		}
+	}
+	return out, nil
+}
+
+// hostCounts returns the number of hosts per guest that has one
+// (helper_relations, package guests).
+func (s *Service) hostCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT r.helper_account_id, COUNT(*) FROM helper_relations r
+		JOIN accounts a ON a.id = r.helper_account_id WHERE a.kind = 'guest' GROUP BY r.helper_account_id`)
+	if err != nil {
+		return nil, fmt.Errorf("auth: host counts: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("auth: host counts: %w", err)
+		}
+		out[id] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("auth: host counts: %w", err)
 	}
 	return out, nil
 }
@@ -305,7 +335,7 @@ func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credentia
 		return SignIn{}, ErrCeremony
 	}
 	now := s.now().UTC().Truncate(time.Second)
-	acc := Account{ID: c.accountID, DisplayName: c.displayName, CreatedAt: now}
+	acc := Account{ID: c.accountID, DisplayName: c.displayName, CreatedAt: now, Kind: KindRegular}
 	cred, err := s.createCredential(acc, c, credential)
 	if err != nil {
 		return SignIn{}, err
