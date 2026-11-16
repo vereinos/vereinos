@@ -187,19 +187,19 @@ export function MemberDepartmentsSection({ member }: { member: Member }) {
                       </Button>
                     )}
                     <Button
-                        variant="ghost"
-                        className={wrapButtonClass}
-                        aria-describedby={`${titleId}-${m.id}`}
-                        onClick={() => setOpen({ kind: 'correct', m })}
-                      >
+                      variant="ghost"
+                      className={wrapButtonClass}
+                      aria-describedby={`${titleId}-${m.id}`}
+                      onClick={() => setOpen({ kind: 'correct', m })}
+                    >
                       {t('departments.member.action.correct')}
                     </Button>
                     <Button
-                        variant="ghost"
-                        className={wrapButtonClass}
-                        aria-describedby={`${titleId}-${m.id}`}
-                        onClick={() => setOpen({ kind: 'remove', m })}
-                      >
+                      variant="ghost"
+                      className={wrapButtonClass}
+                      aria-describedby={`${titleId}-${m.id}`}
+                      onClick={() => setOpen({ kind: 'remove', m })}
+                    >
                       {t('departments.member.action.remove')}
                     </Button>
                   </div>

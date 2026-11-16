@@ -306,12 +306,12 @@ func overlaps(a, b Membership) bool {
 // StartedOn on, open-ended.
 func (s *Service) Add(ctx context.Context, by audit.Actor, memberID string, nm NewMembership) (Membership, error) {
 	if err := checkNew(nm); err != nil {
-		return Membership{}, fmt.Errorf("departments: add membership of %s: %w", memberID, err)
+		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
 	}
 	ms := Membership{ID: newID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
 	after, err := s.changeMemberships(ctx, by, memberID, s.add(ctx, ms, false))
 	if err != nil {
-		return Membership{}, fmt.Errorf("departments: add membership of %s: %w", memberID, err)
+		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
 	}
 	return find(after, ms.ID), nil
 }
@@ -328,12 +328,12 @@ func (s *Service) AddTx(ctx context.Context, tx *sql.Tx, by audit.Actor, memberI
 		return false, ErrMemberNotFound
 	}
 	if err := checkNew(nm); err != nil {
-		return false, fmt.Errorf("departments: add membership of %s: %w", memberID, err)
+		return false, fmt.Errorf("departments: add membership: %w", err)
 	}
 	ms := Membership{ID: newID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
 	after, err := s.changeMembershipsTx(ctx, tx, by, memberID, s.add(ctx, ms, onlyIfNone))
 	if err != nil {
-		return false, fmt.Errorf("departments: add membership of %s: %w", memberID, err)
+		return false, fmt.Errorf("departments: add membership: %w", err)
 	}
 	return find(after, ms.ID).ID != "", nil
 }

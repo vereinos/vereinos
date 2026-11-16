@@ -2372,7 +2372,8 @@
       "unknown_department": "Diese Abteilung gibt es nicht; der Import legt keine Abteilungen an",
       "ambiguous_department": "Mehrere Abteilungen heißen so; gib den Pfad an, etwa „Fußball / Jugend“",
       "unknown_fee_type": "Diese Beitragsart gibt es in der Abteilung nicht",
-      "department_after_left": "Am Eintrittstag ist die Person schon ausgetreten; die Abteilung lässt sich nicht eintragen",
+      "department_after_left": "Die Abteilung beginnt mit dem Eintritt, aber der Austritt liegt am selben Tag oder davor; bitte Eintritt oder Austritt prüfen",
+      "ambiguous_member": "Mehrere Mitglieder haben diesen Namen und Eintritt; trag die Abteilung in der Mitgliederliste ein oder ergänze die Spalte „id“",
       "after_department_start": "Der Eintritt läge nach dem Beginn einer Abteilungszugehörigkeit"
     },
     "done": {

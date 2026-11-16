@@ -772,6 +772,7 @@ describe('updates in the import wizard', () => {
       errors: [
         { line: 5, field: 'department', code: 'ambiguous_department', cells: ['Ida', 'Jugend'] },
         { line: 6, field: 'fee_type', code: 'unknown_fee_type', cells: ['Otto', 'Senioren'] },
+        { line: 7, field: 'department', code: 'ambiguous_member', cells: ['Max', 'Turnen'] },
       ],
     };
     let { app } = await toPreview(withErrors);
@@ -781,6 +782,11 @@ describe('updates in the import wizard', () => {
     expect(errors).toEqual([
       ['5', 'Abteilung', 'Mehrere Abteilungen heißen so; gib den Pfad an, etwa „Fußball / Jugend“Ida · Jugend'],
       ['6', 'Beitragsart', 'Diese Beitragsart gibt es in der Abteilung nichtOtto · Senioren'],
+      [
+        '7',
+        'Abteilung',
+        'Mehrere Mitglieder haben diesen Namen und Eintritt; trag die Abteilung in der Mitgliederliste ein oder ergänze die Spalte „id“Max · Turnen',
+      ],
     ]);
     app.root.unmount();
 

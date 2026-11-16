@@ -100,7 +100,8 @@ type ImportSummary func(ImportResult) audit.Entry
 
 // ImportAfter runs in the transaction of ImportWith after the members are
 // written and before the summary. ids holds the member of every entry of
-// ms: the new one, or the one of the register with the same ImportKey.
+// ms: the new one, or the one of the register with the same ImportKey;
+// "" when more than one member of the register has that key.
 // Its error rolls everything back. The department memberships of an import
 // go this way, so the member register does not know departments.
 type ImportAfter func(ctx context.Context, tx *sql.Tx, ids []string) error
@@ -501,7 +502,9 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 		ids := make([]string, len(clean))
 		for i, m := range clean {
 			if k := ImportKey(m.GivenName, m.FamilyName, m.JoinedOn); keys[k] > 0 {
-				ids[i] = idOf[k]
+				if keys[k] == 1 {
+					ids[i] = idOf[k]
+				}
 				res.Skipped++
 				continue
 			}

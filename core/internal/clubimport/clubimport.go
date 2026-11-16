@@ -119,9 +119,13 @@ const (
 	CodeUnknownDepartment   = "unknown_department"
 	CodeAmbiguousDepartment = "ambiguous_department"
 	CodeUnknownFeeType      = "unknown_fee_type"
-	// CodeDepartmentAfterLeft: the membership would start on or after the leaving
-	// date of the member.
+	// CodeDepartmentAfterLeft: the membership would start on or after the
+	// leaving date of the member.
 	CodeDepartmentAfterLeft = "department_after_left"
+	// CodeAmbiguousMember: a row without an id names a department, and
+	// more than one member has its name and joining date; the import does
+	// not guess whose membership it is.
+	CodeAmbiguousMember = "ambiguous_member"
 )
 
 // ValidationError names the invalid fields with a code each; it never
@@ -386,8 +390,10 @@ type rowResult struct {
 	changed []string
 	// unknownID: the row has a valid id the register does not have.
 	unknownID bool
-	// existing: a row without a known id whose member the register has.
-	existing bool
+	// existing: a row without a known id whose member the register has;
+	// ambiguous: more than one member has its key.
+	existing  bool
+	ambiguous bool
 	// department and feeType are the ids the row names; join tells whether
 	// it adds a membership.
 	department string
@@ -581,7 +587,8 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 // the updates: a valid row without a known id that is in the file twice
 // is CodeDuplicateInFile; an update that gives its member the key of
 // another member or of such a row is CodeDuplicateMember; a row without a
-// known id whose key a member has is existing.
+// known id whose key a member has is existing, and ambiguous if more than
+// one member has it.
 //
 // members.Import checks the same again in its transaction against the
 // register then, which may have changed since the preview; this copy
@@ -634,8 +641,9 @@ func (s *Service) matchKeys(register []members.Member, results []rowResult) {
 	}
 	for i := range results {
 		res := &results[i]
-		if res.member == nil && len(res.codes) == 0 && count[keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)] > 0 {
-			res.existing = true
+		if res.member == nil && len(res.codes) == 0 {
+			n := count[keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)]
+			res.existing, res.ambiguous = n > 0, n > 1
 		}
 	}
 }
@@ -674,7 +682,9 @@ func resolveDepartment(view *departments.ImportView, values map[string]string, r
 // planJoins decides which valid rows with a department add a membership
 // from the joining date: a new member, and a known one (by id or by name
 // and joining date) that has never been in the department. A membership
-// must start before the leaving date.
+// must start before the leaving date. A row whose name and joining date
+// more than one member has is CodeAmbiguousMember: members.ImportWith
+// gives it no id either.
 func planJoins(view *departments.ImportView, register []members.Member, results []rowResult) {
 	key := func(given, family, joined string) string { return members.ImportKey(given, family, joined) }
 	byKey := make(map[string]members.Member, len(register))
@@ -706,6 +716,9 @@ func planJoins(view *departments.ImportView, register []members.Member, results 
 			if leftOn == "" {
 				leftOn = res.member.LeftOn
 			}
+		case res.ambiguous:
+			res.codes[FieldDepartment] = CodeAmbiguousMember
+			continue
 		case res.existing:
 			mem := byKey[key(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)]
 			memberID, leftOn = mem.ID, mem.LeftOn
@@ -949,6 +962,11 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, m Mappin
 	if len(p.joins)+len(p.updateJoins) > 0 {
 		after = func(ctx context.Context, tx *sql.Tx, ids []string) error {
 			add := func(memberID string, nm departments.NewMembership) error {
+				if memberID == "" {
+					// More than one member has the key of the row now; the
+					// preview would name it CodeAmbiguousMember.
+					return ErrInvalidRows
+				}
 				added, err := s.structure.AddTx(ctx, tx, by, memberID, nm, true)
 				if added {
 					joined++

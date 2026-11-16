@@ -245,7 +245,9 @@ func TestImportWithJoinedAfterDepartmentStart(t *testing.T) {
 func TestImportDepartmentGuardRollsBack(t *testing.T) {
 	e := newEnv(t)
 	e.structure()
-	e.depts.SetMembershipGuard(func(context.Context, *sql.Tx, string, string, []departments.Membership, []departments.Membership) error {
+	var memberID string
+	e.depts.SetMembershipGuard(func(_ context.Context, _ *sql.Tx, _, id string, _, _ []departments.Membership) error {
+		memberID = id
 		return errors.New("refused")
 	})
 	before := e.snapshot()
@@ -253,6 +255,57 @@ func TestImportDepartmentGuardRollsBack(t *testing.T) {
 		t.Fatalf("import: %d %s", rec.Code, rec.Body)
 	}
 	if e.snapshot() != before {
+		t.Error("the import changed something")
+	}
+	// The failure is logged without the id of the member.
+	if memberID == "" || !strings.Contains(e.logs.String(), "refused") || strings.Contains(e.logs.String(), memberID) {
+		t.Errorf("guard ran for %q, logs %s", memberID, e.logs)
+	}
+}
+
+// Two members of the register share name and joining date: a row without
+// an id that names a department is an error, as the import cannot tell
+// whose membership it is; without a department the row is existing.
+func TestImportDepartmentAmbiguousMember(t *testing.T) {
+	e := newEnv(t)
+	e.structure()
+	first := e.add("Max", "Müller", "2020-01-01", "")
+	second := e.add("Max", "Müller", "2020-01-01", "")
+
+	f := form{file: "Vorname;Nachname;Eintritt;Abteilung\nMax;Müller;2020-01-01;Turnen\n"}
+	p := e.preview(f)
+	if p.Invalid != 1 || len(p.Errors) != 1 || p.Errors[0].Field != FieldDepartment || p.Errors[0].Code != CodeAmbiguousMember {
+		t.Fatalf("preview %+v", p)
+	}
+	before := e.snapshot()
+	f.digest = p.Digest
+	if rec := e.post(importPath, f); rec.Code != http.StatusUnprocessableEntity || errorCode(t, rec) != "invalid_rows" {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body)
+	}
+	if e.snapshot() != before {
+		t.Error("the import changed something")
+	}
+
+	if p := e.preview(form{file: "Vorname;Nachname;Eintritt;Abteilung\nMax;Müller;2020-01-01;\n"}); p.Invalid != 0 || p.Existing != 1 {
+		t.Fatalf("without department: %+v", p)
+	}
+
+	// The register gets the second Max only after the preview: the
+	// transaction refuses the row just as the preview would.
+	e = newEnv(t)
+	e.structure()
+	first = e.add("Max", "Müller", "2020-01-01", "")
+	p = e.preview(f)
+	if p.Invalid != 0 || p.Departments != 1 {
+		t.Fatalf("one Max: %+v", p)
+	}
+	second = e.add("Max", "Müller", "2020-01-01", "")
+	before = e.snapshot()
+	f.digest = p.Digest
+	if rec := e.post(importPath, f); rec.Code != http.StatusUnprocessableEntity || errorCode(t, rec) != "invalid_rows" {
+		t.Fatalf("import after the preview: %d %s", rec.Code, rec.Body)
+	}
+	if e.snapshot() != before || len(e.memberships(first.ID))+len(e.memberships(second.ID)) != 0 {
 		t.Error("the import changed something")
 	}
 }

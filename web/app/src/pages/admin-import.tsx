@@ -81,6 +81,7 @@ const ROW_CODES = [
   'ambiguous_department',
   'unknown_fee_type',
   'department_after_left',
+  'ambiguous_member',
   'after_department_start',
 ];
 

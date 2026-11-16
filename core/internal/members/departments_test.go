@@ -271,6 +271,30 @@ func TestImportWithAfter(t *testing.T) {
 	}
 }
 
+// A key more than one member of the register has gives the hook no id:
+// ImportWith does not guess which of them the entry means.
+func TestImportWithAfterAmbiguous(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	for range 2 {
+		if _, err := svc.Create(ctx, testActor, NewMember{GivenName: "Max", FamilyName: "Müller", JoinedOn: "2020-01-01"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	res, err := svc.ImportWith(ctx, testActor, []ImportMember{{GivenName: "Max", FamilyName: "Müller", JoinedOn: "2020-01-01"}}, nil, nil,
+		func(_ context.Context, _ *sql.Tx, ids []string) error {
+			got = ids
+			return nil
+		})
+	if err != nil || res.Created != 0 || res.Skipped != 1 {
+		t.Fatalf("import: %+v %v", res, err)
+	}
+	if len(got) != 1 || got[0] != "" {
+		t.Fatalf("ids %v", got)
+	}
+}
+
 func countMembers(t *testing.T, st *store.Store) int {
 	t.Helper()
 	var n int

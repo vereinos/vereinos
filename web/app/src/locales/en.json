@@ -2372,7 +2372,8 @@
       "unknown_department": "There is no such department; the import adds no departments",
       "ambiguous_department": "Several departments have this name; give the path, such as “Football / Youth”",
       "unknown_fee_type": "The department has no such fee type",
-      "department_after_left": "The person has left on the joining day already; the department cannot be added",
+      "department_after_left": "The department starts with joining, but leaving is on the same day or before; please check joining or leaving",
+      "ambiguous_member": "Several members have this name and joining date; add the department in the member list or add the column “id”",
       "after_department_start": "Joining would lie after the start of a department membership"
     },
     "done": {
