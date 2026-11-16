@@ -70,11 +70,17 @@ const (
 	// "Transport anwenden"). It needs a freshly confirmed session; from
 	// the web terminal it only asks for a confirmation in the browser.
 	TransportApply Right = "core.transport.apply"
+	// DepartmentsWrite creates, renames, moves and deletes departments and
+	// their fee types and sets the state of the assistant "Set up
+	// departments" (docs/abteilungen.md). Reading the departments needs it
+	// or MembersRead; the memberships of a member go with MembersRead and
+	// MembersWrite.
+	DepartmentsWrite Right = "core.departments.write"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite}
 }
 
 // Explicit reports whether right is held only through a role that lists
@@ -89,7 +95,7 @@ func Explicit(right Right) bool { return right == MCPUse }
 // (clubexport, GET /api/v1/club-export/kinds "wizard"), nothing else. The UI
 // only follows this list: every API still checks its own right.
 func AdminRights() []Right {
-	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply}
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply, DepartmentsWrite}
 }
 
 // Principal is who made the request. The audit log will need it for "who".

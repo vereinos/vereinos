@@ -29,6 +29,7 @@ export const ADMIN_RIGHTS = [
   'core.ai.manage',
   'core.terminal.use',
   'core.transport.apply',
+  'core.departments.write',
 ] as const;
 
 export function hasAnyRight(grants: Grants, rights: readonly string[]): boolean {

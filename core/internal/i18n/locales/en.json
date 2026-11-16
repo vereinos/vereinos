@@ -78,7 +78,8 @@
       "desk": "Core: desk and tiles",
       "counters": "Core: counters of the top bar",
       "email": "Core: e-mail",
-      "mcp": "Core: connected AI applications"
+      "mcp": "Core: connected AI applications",
+      "department_memberships": "Core: departments"
     },
     "sstatus": {
       "ok": "complete",
@@ -99,7 +100,8 @@
       "desk_tiles": "tiles of the desk",
       "module_tiles": "tile data from modules",
       "counters": "counters",
-      "mcp_connections": "connections to AI applications"
+      "mcp_connections": "connections to AI applications",
+      "department_memberships": "memberships in departments"
     },
     "noMailLog": "The core keeps no sending log per person: it stores no e-mails to you and no recipient addresses. So there is no file for it. Changes to the setup of the club's mailbox are in the audit log (entries mail.*) in core/person.json."
   },

@@ -16,6 +16,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -41,7 +42,7 @@ func TestDataExportWiring(t *testing.T) {
 	if c.inbox, err = newInbox(st, c.audit, testKey, dataDir, 0, c.notify); err != nil {
 		t.Fatal(err)
 	}
-	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.oidc, c.audit)
+	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.departments, c.oidc, c.audit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +82,23 @@ func TestDataExportWiring(t *testing.T) {
 	pdf := []byte("%PDF-1.7\nEinladung\n%%EOF\n")
 	if _, err := c.inbox.Deliver(ctx, inbox.Input{Source: inbox.BoardSource, Kind: "invitation", Title: map[string]string{"de": "Einladung <MV>"},
 		Filename: "einladung.pdf", Key: "mv", Members: []string{member.ID}}, bytes.NewReader(pdf)); err != nil {
+		t.Fatal(err)
+	}
+	// A membership in a sub-department: the report names its path.
+	by := audit.Actor{Type: audit.ActorUser, ID: admin}
+	sport, err := c.departments.Create(ctx, by, departments.NewDepartment{Name: "Rehasport"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	heart, err := c.departments.Create(ctx, by, departments.NewDepartment{Name: "Herzgruppe", ParentID: sport.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fee, err := c.departments.CreateFeeType(ctx, by, heart.ID, departments.NewFeeType{Name: "Ermäßigt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.departments.Add(ctx, by, member.ID, departments.NewMembership{DepartmentID: heart.ID, FeeTypeID: fee.ID, StartedOn: "2021-01-01"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.inbox.SetMemberConsent(ctx, audit.Actor{Type: audit.ActorUser, ID: admin}, member.ID, true); err != nil {
@@ -192,8 +210,19 @@ func TestDataExportWiring(t *testing.T) {
 	if got := files["core/inbox/files/"+box.Deliveries[0].ID+".pdf"]; !bytes.Equal(got, pdf) {
 		t.Fatalf("PDF = %q", got)
 	}
+	var ms departments.Export
+	if err := json.Unmarshal(files["core/department_memberships.json"], &ms); err != nil {
+		t.Fatal(err)
+	}
+	if len(ms.Memberships) != 1 || ms.Memberships[0].Department != "Rehasport / Herzgruppe" || ms.Memberships[0].FeeType != "Ermäßigt" ||
+		ms.Memberships[0].StartedOn != "2021-01-01" || ms.Memberships[0].Status != departments.StatusCurrent {
+		t.Fatalf("department_memberships.json = %s", files["core/department_memberships.json"])
+	}
+	if !strings.Contains(string(files["bericht.html"]), "Kern: Abteilungen") || !strings.Contains(string(files["report.html"]), "memberships in departments") {
+		t.Error("report does not show the department memberships")
+	}
 	for name := range files {
-		if strings.HasPrefix(name, "core/") && !strings.HasPrefix(name, "core/inbox") && name != "core/person.json" && name != "core/records.json" {
+		if strings.HasPrefix(name, "core/") && !strings.HasPrefix(name, "core/inbox") && name != "core/person.json" && name != "core/records.json" && name != "core/department_memberships.json" {
 			t.Errorf("member report has %s", name)
 		}
 	}
@@ -208,7 +237,7 @@ func TestDataExportWiring(t *testing.T) {
 	b.want(b.do("DELETE", path, nil), http.StatusNoContent)
 	b.want(b.do("POST", dataexport.Prefix+"/members/unknown", nil), http.StatusNotFound)
 
-	for _, s := range []string{c.oidc.Subject("imkerei", admin), "Beispiel", "Einladung", "einladung.pdf", member.ID} {
+	for _, s := range []string{c.oidc.Subject("imkerei", admin), "Beispiel", "Einladung", "einladung.pdf", member.ID, "Rehasport", "Herzgruppe", "Ermäßigt"} {
 		if strings.Contains(logs.String(), s) {
 			t.Errorf("log holds %q", s)
 		}

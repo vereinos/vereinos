@@ -93,6 +93,7 @@ func goldenReports() map[string]reportData {
 			{Name: "desk", Status: PartOK, Path: "core/desk.json",
 				Counts: map[string]int{"desk_tiles": 6, "module_tiles": 2, "unknown_count": 9}},
 			{Name: "counters", Status: PartOK, Path: "core/counters.json", Counts: map[string]int{"counters": 7}},
+			{Name: "department_memberships", Status: PartOK, Path: "core/department_memberships.json", Counts: map[string]int{"department_memberships": 2}},
 		},
 		Modules: []modulePart{
 			{Module: Module{ID: "alpha", Name: map[string]string{"de": "Alpha <de>", "en": "Alpha <en>"}}, Status: PartOK,

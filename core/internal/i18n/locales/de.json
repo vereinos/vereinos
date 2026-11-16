@@ -78,7 +78,8 @@
       "desk": "Kern: Schreibtisch und Kacheln",
       "counters": "Kern: Zähler der oberen Leiste",
       "email": "Kern: E-Mail",
-      "mcp": "Kern: Verbundene KI-Anwendungen"
+      "mcp": "Kern: Verbundene KI-Anwendungen",
+      "department_memberships": "Kern: Abteilungen"
     },
     "sstatus": {
       "ok": "vollständig",
@@ -99,7 +100,8 @@
       "desk_tiles": "Kacheln des Schreibtischs",
       "module_tiles": "Kachel-Daten aus Modulen",
       "counters": "Zähler",
-      "mcp_connections": "Verbindungen zu KI-Anwendungen"
+      "mcp_connections": "Verbindungen zu KI-Anwendungen",
+      "department_memberships": "Zugehörigkeiten zu Abteilungen"
     },
     "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine E-Mails an Sie und keine Empfängeradressen. Deshalb gibt es hierzu keine Datei. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
   },

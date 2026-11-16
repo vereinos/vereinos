@@ -38,6 +38,7 @@ export const CORE_RIGHTS = [
   'core.terminal.use',
   'core.mcp.use',
   'core.transport.apply',
+  'core.departments.write',
 ] as const;
 
 /** Rights admin does not hold implicitly, only through a role that lists them (access.Explicit). */

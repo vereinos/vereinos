@@ -17,6 +17,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clubimport"
 	"codeberg.org/oerm/vereinos/core/internal/counters"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
@@ -40,7 +41,7 @@ func exportsDir(dataDir string) string { return filepath.Join(dataDir, "exports"
 // newDataExport builds the access reports (docs/datenschutz/auskunft.md).
 // It needs the signing key of the OIDC provider for the call tokens, so it
 // comes after oidc.New. It touches no file; run calls Prepare.
-func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service, m *members.Service, r *roles.Service, cl *club.Service, ml *mail.Service, ib *inbox.Service, o *oidc.Provider, log dataexport.AuditLog) (*dataexport.Manager, error) {
+func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service, m *members.Service, r *roles.Service, cl *club.Service, ml *mail.Service, ib *inbox.Service, d *departments.Service, o *oidc.Provider, log dataexport.AuditLog) (*dataexport.Manager, error) {
 	signer, err := oidc.NewCallSigner(context.Background(), st, oidc.CallSignerOptions{PublicURL: cfg.publicURL, Key: key})
 	if err != nil {
 		return nil, fmt.Errorf("access reports: %w", err)
@@ -53,16 +54,16 @@ func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service,
 		Caller:    modcall.New(signer, modcall.Options{Logger: slog.Default()}),
 		Subjects:  o,
 		Club:      func(ctx context.Context) (dataexport.Club, error) { return exportClub(ctx, cl, ml) },
-		Sections:  exportSections(st, ib),
+		Sections:  exportSections(st, ib, d),
 		Logger:    slog.Default(),
 	})
 }
 
 // exportSections are the further parts of the core data: what the inbox,
-// notifications, push, calendar, desk, counters and the MCP gateway store
-// about the person.
+// notifications, push, calendar, desk, counters, the MCP gateway and the
+// department memberships store about the person.
 // E-mail has none, the core keeps no sending log per person.
-func exportSections(st *store.Store, ib *inbox.Service) []dataexport.Section {
+func exportSections(st *store.Store, ib *inbox.Service, d *departments.Service) []dataexport.Section {
 	return []dataexport.Section{
 		{Name: "inbox", Collect: func(ctx context.Context, p dataexport.Person) (any, []dataexport.SectionFile, error) {
 			// Not AccountOnly: deliveries go to members, so a member without an
@@ -105,6 +106,7 @@ func exportSections(st *store.Store, ib *inbox.Service) []dataexport.Section {
 		}),
 		accountSection("counters", func(ctx context.Context, id string) (any, error) { return counters.ExportOf(ctx, st, id) }),
 		accountSection("mcp", func(ctx context.Context, id string) (any, error) { return mcp.ExportOf(ctx, st, id) }),
+		departmentsSection(d),
 	}
 }
 

@@ -91,7 +91,7 @@ Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`,
 
 | Aufruf | Recht | Ergebnis |
 |--------|-------|----------|
-| `GET /api/v1/members?status=active\|left\|all&limit=&offset=` | read | Liste; Standard `status=active`, `limit=100` (höchstens 500), sortiert nach Nachname, Vorname, `id` |
+| `GET /api/v1/members?status=active\|left\|all&department=&subtree=1&limit=&offset=` | read | Liste; Standard `status=active`, `limit=100` (höchstens 500), sortiert nach Nachname, Vorname, `id`. Mit `department=<id>` nur Mitglieder mit einer heute wirksamen Zugehörigkeit zu dieser Abteilung, mit `subtree=1` auch zu ihren Unterabteilungen (kombinierbar mit `status`; siehe [Abteilungen](abteilungen.md#wirksamkeit)) |
 | `GET /api/v1/members/{id}` | read | ein Mitglied |
 | `POST /api/v1/members` `{"given_name", "family_name", "joined_on"}` | write | `201` mit dem neuen Mitglied, `Location`-Header |
 | `PATCH /api/v1/members/{id}` mit einem oder mehreren dieser drei Felder | write | geändertes Mitglied |
@@ -145,7 +145,9 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | `invalid_date` | Daten | nicht `JJJJ-MM-TT` oder kein echtes Datum |
 | `before_joined` | `left_on` | Austritt vor dem Eintritt |
 | `after_left` | `joined_on` | geänderter Eintritt läge nach dem eingetragenen Austritt |
-| `invalid` | `status`, `limit`, `offset` | unbekannter Status, `limit` kleiner 1, `offset` negativ oder keine Zahl |
+| `after_department_start` | `joined_on` | geänderter Eintritt läge nach dem Beginn einer Zugehörigkeit zu einer Abteilung |
+| `invalid` | `status`, `limit`, `offset`, `department`, `subtree` | unbekannter Status, `limit` kleiner 1, `offset` negativ oder keine Zahl, `department` keine Kennung, `subtree` nicht `1`/`0` |
+| `unknown` | `department` | keine Abteilung mit dieser Kennung |
 
 ## Grenzen
 
