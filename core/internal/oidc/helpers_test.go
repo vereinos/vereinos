@@ -33,6 +33,7 @@ const (
 	accAdmin  = "00000000-0000-4000-8000-0000000000a1"
 	accMember = "00000000-0000-4000-8000-0000000000a2"
 	accNone   = "00000000-0000-4000-8000-0000000000a3"
+	accGuest  = "00000000-0000-4000-8000-0000000000a4"
 
 	imkereiRedirect = "https://imkerei.verein.example/callback"
 	kasseRedirect   = "http://localhost:3001/cb"
@@ -55,6 +56,17 @@ func (sessions) Identify(r *http.Request) (access.Principal, error) {
 		return access.Principal{}, access.ErrUnauthenticated
 	}
 	return access.Principal{ID: id, SignedInAt: signedIn}, nil
+}
+
+// guestSessions identifies accGuest for the header X-Test-Guest, as
+// auth.Service.GuestIdentifier would; sessions never does.
+type guestSessions struct{}
+
+func (guestSessions) Identify(r *http.Request) (access.Principal, error) {
+	if r.Header.Get("X-Test-Guest") == "" {
+		return access.Principal{}, access.ErrUnauthenticated
+	}
+	return access.Principal{ID: accGuest, SignedInAt: signedIn, Guest: true}, nil
 }
 
 // dbAccounts reads display name, language and lock state from the accounts table.
@@ -80,6 +92,9 @@ func (r rights) HasRight(_ context.Context, id string, right access.Right) (bool
 	}
 	return slices.Contains(r[id], right), nil
 }
+
+// Guest: accGuest is a guest.
+func (r rights) Guest(_ context.Context, id string) (bool, error) { return id == accGuest, nil }
 
 var testRights = rights{
 	accMember: {"imkerei.staende.lesen", access.MembersRead, "kasse.buchen"},
@@ -135,6 +150,7 @@ func (e *env) restart(key []byte) {
 		Issuer:   issuer,
 		Key:      key,
 		Sessions: sessions{},
+		Guests:   guestSessions{},
 		Accounts: dbAccounts{e.st},
 		Rights:   testRights,
 		Now:      func() time.Time { return e.now },

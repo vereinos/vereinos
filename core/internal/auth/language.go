@@ -54,7 +54,7 @@ type languageHandler struct{ s *Service }
 // NewLanguageHandler serves LanguagePath: GET answers {"language": "<code>"}
 // or {"language": null}, PUT takes the same body and answers 204. Only the
 // account itself reads and changes its language: it needs a session but no
-// right. PUT comes only from the core's own origin and only as JSON. It
+// right; guests reach it as well (GuestRoutes). PUT comes only from the core's own origin and only as JSON. It
 // sends no CORS headers; modules learn the language from the top bar.
 func NewLanguageHandler(s *Service) http.Handler {
 	return &languageHandler{s: s}
@@ -86,7 +86,7 @@ func (h *languageHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", nil)
 		return
 	}
-	p, err := h.s.Identify(r)
+	p, err := h.s.IdentifyGuest(r)
 	if errors.Is(err, access.ErrUnauthenticated) {
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 		return

@@ -188,6 +188,33 @@ var Core = &Doc{
 			ThirdCountryTransfers: []Transfer{},
 		},
 		{
+			ID:      "helpers",
+			Storage: "helper_relations",
+			Purpose: Text{
+				De: "Zusammenarbeit eines Mitglieds mit selbst gewählten Helfern in Modulen, auch ohne Mitgliedschaft (Gäste): Beziehungen „Meine Helfer“, Einmal-Links zum Einladen und Anmelden auf dem Handy, Gastkonten.",
+				En: "Collaboration of a member with helpers of their choice in modules, also without membership (guests): relations “My helpers”, one-time links to invite and to sign in on the phone, guest accounts.",
+			},
+			DataCategories: Text{
+				De: "Beziehung (Kennungen von Gastgeber und Helfer, seit wann, Notiz des Gastgebers), Gast-Links (Prüfwert des Links, Gastgeber, Gedächtnisstütze, Ablauf), Zeitpunkte erzeugter Links für das Tageslimit; beim Gast: selbst gewählter Anzeigename, Geräte-Sitzung mit grober Gerätebezeichnung, optional Passkeys, Ende der letzten Beziehung. Kein Kontaktweg.",
+				En: "Relation (identifiers of host and helper, since when, note of the host), guest links (check value of the link, host, reminder, expiry), times of created links for the daily limit; for a guest: self-chosen display name, device session with a coarse device label, optional passkeys, end of the last relation. No contact address.",
+			},
+			DataSubjects: Text{De: "Mitglieder, die Helfer einladen; Helfer (Gäste und Mitglieder).", En: "Members who invite helpers; helpers (guests and members)."},
+			LegalBasis: Text{
+				De: "Gastkonto und Sitzung: Art. 6 Abs. 1 lit. b DSGVO (Nutzung, durch Annahme freiwillig); Beziehung, Notiz, Gerätebezeichnung für den Gastgeber und Weitergabe an Module: lit. f (Zusammenarbeit, die das Mitglied angestoßen und der Helfer angenommen hat; Schutz vor abgefangenen Links).",
+				En: "Guest account and session: Art. 6(1)(b) GDPR (use, voluntary by accepting); relation, note, device label for the host and passing on to modules: (f) (collaboration the member started and the helper accepted; protection against intercepted links).",
+			},
+			Retention: Text{
+				De: "Einladung 7 Tage, Anmeldelink 24 Stunden (danach gelöscht), Zeitpunkte erzeugter Links 24 Stunden; Beziehung bis Gastgeber oder Helfer sie beenden, das Mitglied austritt oder gelöscht wird; Sitzung eines Gasts 90 Tage ohne Nutzung, höchstens 180 Tage ab Einlösen bzw. Passkey-Bestätigung; ein Gast ohne Beziehung wird gesperrt und 7 Tage später gelöscht.",
+				En: "Invitation 7 days, sign-in link 24 hours (deleted afterwards), times of created links 24 hours; relation until host or helper ends it or the member leaves or is erased; session of a guest 90 days without use, at most 180 days after redemption or passkey confirmation; a guest without relation is locked and deleted 7 days later.",
+			},
+			Recipients: Text{
+				De: "Der Gastgeber sieht Anzeigename, Notiz, Gerätebezeichnungen und ob ein Passkey eingerichtet ist; die Administration sieht Gastkonten und die Zahl ihrer Gastgeber. Module mit der Berechtigung core.helpers.read erhalten später die Beziehungen ihrer Nutzer mit pseudonymen Kennungen und Anzeigenamen.",
+				En: "The host sees display name, note, device labels and whether a passkey is set up; the administration sees guest accounts and the number of their hosts. Modules with the permission core.helpers.read will later receive the relations of their users with pseudonymous identifiers and display names.",
+			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
 			ID:      "external_identities",
 			Storage: "external_identities",
 			Purpose: Text{

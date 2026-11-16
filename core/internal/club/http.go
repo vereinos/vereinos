@@ -25,8 +25,10 @@ type handler struct {
 }
 
 // NewHandler serves the club API under Prefix. GET Prefix needs no
-// sign-in: name and colour colour the sign-in and setup pages as well. Every
-// other request needs access.ClubWrite, checked before the body is read.
+// sign-in: name and colour colour the sign-in and setup pages as well, and
+// guests_enabled tells whether members may invite guests. Every other
+// request needs access.ClubWrite, checked before the body is read. PUT
+// Prefix takes name and colour, guests_enabled or both.
 func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	if svc == nil {
 		return nil, errors.New("club: handler needs a service")
@@ -69,12 +71,13 @@ func (h *handler) authorized(next func(http.ResponseWriter, *http.Request, audit
 // clubJSON is the API representation of the club; color is null for the
 // default colour.
 type clubJSON struct {
-	Name  string  `json:"name"`
-	Color *string `json:"color"`
+	Name          string  `json:"name"`
+	Color         *string `json:"color"`
+	GuestsEnabled bool    `json:"guests_enabled"`
 }
 
 func toJSON(c Club) clubJSON {
-	j := clubJSON{Name: c.Name}
+	j := clubJSON{Name: c.Name, GuestsEnabled: c.GuestsEnabled}
 	if c.Color != "" {
 		j.Color = &c.Color
 	}
@@ -97,30 +100,38 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) update(w http.ResponseWriter, r *http.Request, by audit.Actor) {
 	var in struct {
-		Name  *string `json:"name"`
-		Color *string `json:"color"`
+		Name          *string `json:"name"`
+		Color         *string `json:"color"`
+		GuestsEnabled *bool   `json:"guests_enabled"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	c := Club{}
-	if in.Name != nil {
-		c.Name = *in.Name
-	}
-	if in.Color != nil {
-		c.Color = *in.Color
-		if c.Color == "" {
-			// "" is not a colour; only null means the default.
-			writeError(w, http.StatusBadRequest, "invalid", map[string]string{"color": CodeInvalid})
+	if in.Name != nil || in.Color != nil || in.GuestsEnabled == nil {
+		c := Club{}
+		if in.Name != nil {
+			c.Name = *in.Name
+		}
+		if in.Color != nil {
+			c.Color = *in.Color
+			if c.Color == "" {
+				// "" is not a colour; only null means the default.
+				writeError(w, http.StatusBadRequest, "invalid", map[string]string{"color": CodeInvalid})
+				return
+			}
+		}
+		if _, err := h.svc.Update(r.Context(), by, c); err != nil {
+			h.fail(w, r, err)
 			return
 		}
 	}
-	c, err := h.svc.Update(r.Context(), by, c)
-	if err != nil {
-		h.fail(w, r, err)
-		return
+	if in.GuestsEnabled != nil {
+		if err := h.svc.SetGuestsEnabled(r.Context(), by, *in.GuestsEnabled); err != nil {
+			h.fail(w, r, err)
+			return
+		}
 	}
-	writeJSON(w, http.StatusOK, toJSON(c))
+	h.get(w, r)
 }
 
 func (h *handler) wizard(w http.ResponseWriter, r *http.Request, _ audit.Actor) {

@@ -57,6 +57,8 @@ var errorKeys = map[string]string{
 	"invalid_client":       "oidc.error.not_set_up",
 	"invalid_redirect_uri": "oidc.error.not_set_up",
 	"server_error":         "oidc.error.server_error",
+	// A guest has no module to sign in to (yet).
+	"guest_not_allowed": "oidc.error.guest_not_allowed",
 	// The MCP gateway: the metadata document of an AI application could
 	// not be fetched or does not fit the request.
 	"invalid_client_metadata": "oidc.error.client_unverified",

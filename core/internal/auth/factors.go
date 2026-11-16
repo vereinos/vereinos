@@ -82,7 +82,10 @@ func (s *Service) requireFresh(sess Session) error {
 
 // requireSetupFresh is the check for adding a factor: like requireFresh,
 // but for an account without a factor the external sign-in counts as
-// fresh for ReauthWindow, so the first factor can be set up.
+// fresh for ReauthWindow, so the first factor can be set up. For a guest
+// without a passkey that is the redemption of its guest link: only accept
+// and a confirmation with a passkey set verified_at, so the window never
+// opens again for a stolen session.
 func (s *Service) requireSetupFresh(sess Session) error {
 	if !s.withinWindow(sess) {
 		return ErrReauthRequired
@@ -259,6 +262,9 @@ func (s *Service) AddPasskeyFinish(ctx context.Context, sess Session, ceremonyID
 		}
 		return fmt.Errorf("auth: add passkey: %w", err)
 	}
+	if acc.Guest() && s.guests != nil {
+		s.guests.PasskeyAdded(ctx, acc.ID, sess.DeviceName)
+	}
 	return nil
 }
 
@@ -338,15 +344,20 @@ const (
 // passkey or the authenticator app goes: an account without an external
 // identity keeps at least one passkey, its only way to sign in; and an
 // account that has a factor keeps at least one (passkey or app), because
-// an external provider never replaces it.
+// an external provider never replaces it. A guest may remove its last
+// passkey: its way back is a new sign-in link from its primary host.
 func canRemove(ctx context.Context, tx *sql.Tx, accountID string, what int) error {
 	var passkeys, identities int
-	var totp bool
+	var totp, guest bool
 	if err := tx.QueryRowContext(ctx,
 		`SELECT (SELECT COUNT(*) FROM passkeys WHERE account_id = ?1),
 		        EXISTS (SELECT 1 FROM totp WHERE account_id = ?1),
-		        (SELECT COUNT(*) FROM external_identities WHERE account_id = ?1)`, accountID).Scan(&passkeys, &totp, &identities); err != nil {
+		        (SELECT COUNT(*) FROM external_identities WHERE account_id = ?1),
+		        EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND kind = 'guest')`, accountID).Scan(&passkeys, &totp, &identities, &guest); err != nil {
 		return err
+	}
+	if guest {
+		return nil
 	}
 	switch what {
 	case removePasskey:

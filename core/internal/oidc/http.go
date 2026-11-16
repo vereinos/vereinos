@@ -156,6 +156,13 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal, err := p.sessions.Identify(r)
+	if errors.Is(err, access.ErrUnauthenticated) && p.guest(r, c) {
+		// A guest signs in only to a module it may see (none until guest
+		// rights exist): an error page, never the sign-in page or a
+		// redirect.
+		AuthorizeError(w, r, http.StatusForbidden, "guest_not_allowed")
+		return
+	}
 	if errors.Is(err, access.ErrUnauthenticated) {
 		if none {
 			fail("login_required")
@@ -197,6 +204,23 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.redirect(w, r, redirectURI, url.Values{"code": {code}}, state)
+}
+
+// guest reports whether r comes from a guest (access.ModuleVisible decides
+// what a guest sees). A failed check counts as a guest: refusing is safe.
+func (p *Provider) guest(r *http.Request, c Client) bool {
+	if p.guests == nil {
+		return false
+	}
+	gp, err := p.guests.Identify(r)
+	if err != nil || !gp.Guest {
+		return false
+	}
+	ok, err := access.ModuleVisible(r.Context(), p.rights, gp.ID, c.Manifest.Provides.Rights)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "oidc: authorize: module visibility", "err", err)
+	}
+	return err != nil || !ok
 }
 
 // redirect sends the browser back to the client with params, state and

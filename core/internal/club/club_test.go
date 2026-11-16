@@ -100,7 +100,7 @@ func TestFreshState(t *testing.T) {
 	f := newFixture(t)
 	f.auth.err = access.ErrUnauthenticated
 	rec := f.do("GET", Prefix, "")
-	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"name":"","color":null}` {
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"name":"","color":null,"guests_enabled":false}` {
 		t.Fatalf("GET club = %d %s", rec.Code, rec.Body)
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Content-Type") != "application/json" {
@@ -123,9 +123,9 @@ func TestPutClub(t *testing.T) {
 		want     int
 		wantBody string
 	}{
-		{"name and colour", `{"name":" TSV Musterstadt 1890 e. V. ","color":"#1E6B52"}`, 200, `{"name":"TSV Musterstadt 1890 e. V.","color":"#1e6b52"}`},
-		{"default colour", `{"name":"TSV","color":null}`, 200, `{"name":"TSV","color":null}`},
-		{"colour left out", `{"name":"TSV"}`, 200, `{"name":"TSV","color":null}`},
+		{"name and colour", `{"name":" TSV Musterstadt 1890 e. V. ","color":"#1E6B52"}`, 200, `{"name":"TSV Musterstadt 1890 e. V.","color":"#1e6b52","guests_enabled":false}`},
+		{"default colour", `{"name":"TSV","color":null}`, 200, `{"name":"TSV","color":null,"guests_enabled":false}`},
+		{"colour left out", `{"name":"TSV"}`, 200, `{"name":"TSV","color":null,"guests_enabled":false}`},
 		{"100 characters", `{"name":"` + strings.Repeat("ä", 100) + `","color":null}`, 200, `"name":"` + strings.Repeat("ä", 100) + `"`},
 		{"empty name", `{"name":"","color":"#1e6b52"}`, 400, `{"error":"invalid","fields":{"name":"required"}}`},
 		{"blank name", `{"name":"   ","color":null}`, 400, `{"error":"invalid","fields":{"name":"required"}}`},
@@ -155,7 +155,7 @@ func TestPutClub(t *testing.T) {
 				t.Fatalf("asked for rights %v, want [core.club.write]", got)
 			}
 			if tc.want != 200 {
-				if rec := f.do("GET", Prefix, ""); strings.TrimSpace(rec.Body.String()) != `{"name":"","color":null}` {
+				if rec := f.do("GET", Prefix, ""); strings.TrimSpace(rec.Body.String()) != `{"name":"","color":null,"guests_enabled":false}` {
 					t.Fatalf("refused PUT changed the club: %s", rec.Body)
 				}
 				if n := len(f.entries(ActionUpdate)); n != 0 {
@@ -319,5 +319,38 @@ func TestStoredSteps(t *testing.T) {
 	}
 	if got := storedStep(stepPerson); got != 1 {
 		t.Errorf("storedStep(stepPerson) = %d, want 1", got)
+	}
+}
+
+// The switch for guests: off by default, set alone or with name and colour,
+// recorded with its new state; without the right nothing changes.
+func TestGuestsEnabled(t *testing.T) {
+	f := newFixture(t)
+	rec := f.do("PUT", Prefix, `{"guests_enabled":true}`)
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"name":"","color":null,"guests_enabled":true}` {
+		t.Fatalf("PUT guests = %d %s", rec.Code, rec.Body)
+	}
+	if got := f.auth.rights; len(got) != 1 || got[0] != access.ClubWrite {
+		t.Fatalf("asked for rights %v", got)
+	}
+	// The same state again records nothing; name and switch together.
+	f.do("PUT", Prefix, `{"guests_enabled":true}`)
+	rec = f.do("PUT", Prefix, `{"name":"TSV","guests_enabled":false}`)
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"name":"TSV","color":null,"guests_enabled":false}` {
+		t.Fatalf("PUT both = %d %s", rec.Code, rec.Body)
+	}
+	if n := len(f.entries(ActionGuests)); n != 2 {
+		t.Fatalf("%d club.guests entries, want 2", n)
+	}
+	// An invalid name changes the switch neither.
+	if rec := f.do("PUT", Prefix, `{"name":"","guests_enabled":true}`); rec.Code != 400 {
+		t.Fatalf("PUT invalid = %d", rec.Code)
+	}
+	if c, err := f.svc.Get(t.Context()); err != nil || c.GuestsEnabled {
+		t.Fatalf("after refused PUT: %+v %v", c, err)
+	}
+	f.auth.err = access.Forbidden(access.ClubWrite)
+	if rec := f.do("PUT", Prefix, `{"guests_enabled":true}`); rec.Code != 403 {
+		t.Fatalf("PUT without right = %d", rec.Code)
 	}
 }

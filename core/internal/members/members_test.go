@@ -3,6 +3,7 @@ package members
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -1194,5 +1195,34 @@ func TestCancelLeave(t *testing.T) {
 			}
 			wantRecords(t, svc, append(slices.Clip(before), "user/test-admin member.leave_cancel member/"+m.ID+" map[]")...)
 		})
+	}
+}
+
+// The hook of SetLeaveTx runs in the transaction of Leave with actor and
+// member; its error undoes the leaving date.
+func TestLeaveTxHook(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	var calls []string
+	var hookErr error
+	svc.SetLeaveTx(func(_ context.Context, tx *sql.Tx, by audit.Actor, id string) error {
+		var leftOn sql.NullString
+		if err := tx.QueryRow(`SELECT left_on FROM members WHERE id = ?`, id).Scan(&leftOn); err != nil || !leftOn.Valid {
+			t.Errorf("hook ran before the leaving date was stored: %v, %v", leftOn, err)
+		}
+		calls = append(calls, by.ID+" "+id)
+		return hookErr
+	})
+	mustLeave(t, svc, m.ID, "2026-06-01")
+	hookErr = errors.New("boom")
+	if _, err := svc.Leave(ctx, testActor, m.ID, "2026-07-01"); !errors.Is(err, hookErr) {
+		t.Fatalf("Leave with failing hook = %v", err)
+	}
+	if got, err := svc.Get(ctx, m.ID); err != nil || got.LeftOn != "2026-06-01" {
+		t.Fatalf("after the failed hook: %+v, %v", got, err)
+	}
+	if fmt.Sprint(calls) != fmt.Sprint([]string{testActor.ID + " " + m.ID, testActor.ID + " " + m.ID}) {
+		t.Fatalf("hook calls = %v", calls)
 	}
 }

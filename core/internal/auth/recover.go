@@ -37,7 +37,7 @@ type AccountInfo struct {
 // ListAccounts returns all accounts with their factors, oldest first.
 func ListAccounts(ctx context.Context, st *store.Store) ([]AccountInfo, error) {
 	rows, err := st.DB().QueryContext(ctx,
-		`SELECT accounts.id, accounts.display_name, accounts.created_at, accounts.member_id, accounts.disabled_at, accounts.disabled_reason,
+		`SELECT accounts.id, accounts.display_name, accounts.created_at, accounts.member_id, accounts.disabled_at, accounts.disabled_reason, accounts.kind,
 		        `+selectMemberLeftOn+`,
 		        (SELECT COUNT(*) FROM passkeys p WHERE p.account_id = accounts.id),
 		        EXISTS (SELECT 1 FROM totp t WHERE t.account_id = accounts.id)
@@ -51,7 +51,7 @@ func ListAccounts(ctx context.Context, st *store.Store) ([]AccountInfo, error) {
 		var a AccountInfo
 		var created string
 		var member, disabledAt, reason, leftOn sql.NullString
-		if err := rows.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &leftOn, &a.Passkeys, &a.TOTP); err != nil {
+		if err := rows.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.Kind, &leftOn, &a.Passkeys, &a.TOTP); err != nil {
 			return nil, fmt.Errorf("auth: list accounts: %w", err)
 		}
 		a.MemberID = member.String
@@ -75,7 +75,8 @@ func ListAccounts(ctx context.Context, st *store.Store) ([]AccountInfo, error) {
 
 // IssueRecovery creates a recovery token for an account, valid for
 // RecoveryTTL, and returns the link to redeem it under publicURL. A locked
-// account gets no link (ErrAccountDisabled): unlock it first. A new
+// account gets no link (ErrAccountDisabled): unlock it first. Nor does a
+// guest (ErrGuestAccount): its primary host sends a new sign-in link. A new
 // token replaces an open one of the same account. Only the hash is
 // stored; the link must go to the operator only (never to a log). The
 // audit log records auth.recover_issued with the actor system/cli.
@@ -89,13 +90,15 @@ func IssueRecovery(ctx context.Context, st *store.Store, log *audit.Log, publicU
 	hash := sha256.Sum256(raw[:])
 	now = now.UTC().Truncate(time.Second)
 	err = st.Tx(ctx, func(tx *sql.Tx) error {
-		var disabled bool
-		err := tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM accounts WHERE id = ?`, accountID).Scan(&disabled)
+		var disabled, guest bool
+		err := tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL, kind = 'guest' FROM accounts WHERE id = ?`, accountID).Scan(&disabled, &guest)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			return ErrNotFound
 		case err != nil:
 			return err
+		case guest:
+			return ErrGuestAccount
 		case disabled:
 			return ErrAccountDisabled
 		}
@@ -113,7 +116,7 @@ func IssueRecovery(ctx context.Context, st *store.Store, log *audit.Log, publicU
 		})
 		return err
 	})
-	for _, e := range []error{ErrNotFound, ErrAccountDisabled} {
+	for _, e := range []error{ErrNotFound, ErrAccountDisabled, ErrGuestAccount} {
 		if errors.Is(err, e) {
 			return "", e
 		}

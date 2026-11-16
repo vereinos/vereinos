@@ -242,6 +242,11 @@ type Account struct {
 	// the account, sorted; filled only by Accounts, AccountOfMember, Lock
 	// and Unlock.
 	LockedRoles []string
+	// Kind is KindRegular or KindGuest (docs/konzept-gastkonten.md).
+	Kind string
+	// HostCount is the number of hosts of a guest; filled only by
+	// Accounts.
+	HostCount int
 	// memberErased: the account is active and its member was erased
 	// (accounts.member_erased_at); LockLeftMembers locks it once another
 	// account holds admin.
@@ -272,6 +277,9 @@ type Session struct {
 	prevValidUntil time.Time
 	// viaPrev: the request came with the token from before the rotation.
 	viaPrev bool
+	// guest: the session belongs to a guest account; read from the
+	// database by loadSession, never from the request.
+	guest bool
 	// factors is filled by Service.session for the request's session.
 	factors factorState
 }
@@ -285,13 +293,17 @@ type factorState struct {
 	logins int
 	// admin: the account holds the admin role (only looked up for none).
 	admin bool
+	// guest: the account is a guest, whose device session is its way in
+	// and which never has to set up a factor.
+	guest bool
 }
 
 // restricted reports whether the session may do nothing but set up a
 // factor and sign out: an account without a factor that is admin or has
-// signed in more than MaxFactorlessLogins times without one.
+// signed in more than MaxFactorlessLogins times without one. A guest is
+// never restricted (a guest is never admin either, migration 0042).
 func (f factorState) restricted() bool {
-	return f.none && (f.admin || f.logins > MaxFactorlessLogins)
+	return f.none && !f.guest && (f.admin || f.logins > MaxFactorlessLogins)
 }
 
 // Service signs accounts in and keeps their sessions. It is safe for
@@ -322,6 +334,8 @@ type Service struct {
 	boot *bootstrap
 	// terms holds the tokens of open web terminals (terminal.go).
 	terms terminalTokens
+	// guests redeems guest links (SetGuests); nil without guests.
+	guests Guests
 }
 
 // New returns a Service. If no account exists yet, it creates a setup code
@@ -415,27 +429,67 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 // Identify returns the account of the request's session as principal,
 // Fresh while the session is within ReauthWindow (never for an account
 // without a factor) and with the session's sign-in time. It returns
-// access.ErrUnauthenticated without a valid session, for a session that is
-// restricted to setting up a second factor and for an unsafe method from a
-// foreign origin, and a wrapped error if the database fails.
+// access.ErrUnauthenticated without a valid session, for a session of a
+// guest, for a session that is restricted to setting up a second factor
+// and for an unsafe method from a foreign origin, and a wrapped error if
+// the database fails.
 func (s *Service) Identify(r *http.Request) (access.Principal, error) {
-	sess, err := s.findSession(r)
+	return s.identify(r, regularOnly)
+}
+
+// IdentifyGuest is Identify that accepts a session of a guest as well
+// (access.Principal.Guest). Only the handlers of the guest allowlist
+// (GuestRoutes) call it; everything else stays closed to guests.
+func (s *Service) IdentifyGuest(r *http.Request) (access.Principal, error) {
+	return s.identify(r, withGuests)
+}
+
+func (s *Service) identify(r *http.Request, scope sessionScope) (access.Principal, error) {
+	sess, err := s.findSessionScope(r, scope)
 	if err != nil {
 		return access.Principal{}, err
 	}
 	if sess.factors.restricted() {
 		return access.Principal{}, access.ErrUnauthenticated
 	}
-	return access.Principal{ID: sess.AccountID, Fresh: s.fresh(sess), SignedInAt: sess.CreatedAt}, nil
+	return access.Principal{ID: sess.AccountID, Fresh: s.fresh(sess), SignedInAt: sess.CreatedAt, Guest: sess.guest}, nil
 }
 
-// findSession finds the valid session of r, refreshes last_seen_at if r
+// GuestIdentifier is the identifier of the handlers on the guest
+// allowlist (GuestRoutes): it accepts guests (IdentifyGuest).
+func (s *Service) GuestIdentifier() access.Identifier { return guestIdentifier{s} }
+
+type guestIdentifier struct{ s *Service }
+
+func (g guestIdentifier) Identify(r *http.Request) (access.Principal, error) {
+	return g.s.IdentifyGuest(r)
+}
+
+// sessionScope says whether a session of a guest counts. The default of
+// every way to a session is regularOnly: a guest reaches only what asks
+// for withGuests (docs/konzept-gastkonten.md, "fail-closed").
+type sessionScope int
+
+const (
+	regularOnly sessionScope = iota
+	withGuests
+)
+
+// findSession finds the valid session of r, never one of a guest (see
+// findSessionScope).
+func (s *Service) findSession(r *http.Request) (Session, error) {
+	return s.findSessionScope(r, regularOnly)
+}
+
+// findSessionScope finds the valid session of r, refreshes last_seen_at if r
 // counts as activity (see activity) and fills its factor state: one query
 // for factors and count, the roles only for an account without a factor.
 // A request that is no activity is checked against both timeouts all the
 // same; it only leaves last_seen_at alone. On core.sock of a terminal
-// (see WithTerminal) only the terminal token counts (terminalSession).
-func (s *Service) findSession(r *http.Request) (Session, error) {
+// (see WithTerminal) only the terminal token counts (terminalSession). A
+// session of a guest counts only with scope withGuests; otherwise it is
+// access.ErrUnauthenticated before anything moves.
+func (s *Service) findSessionScope(r *http.Request, scope sessionScope) (Session, error) {
 	if unsafeMethod(r.Method) && !s.sameOrigin(r) {
 		return Session{}, access.ErrUnauthenticated
 	}
@@ -451,11 +505,11 @@ func (s *Service) findSession(r *http.Request) (Session, error) {
 		return Session{}, access.ErrUnauthenticated
 	}
 	ctx := r.Context()
-	sess, err := s.loadSession(ctx, `s.token_hash = ?`, hash[:])
+	sess, err := s.loadSession(ctx, scope, `s.token_hash = ?`, hash[:])
 	if errors.Is(err, access.ErrUnauthenticated) {
 		// Only a device session has a previous token; the index holds
 		// just those rows.
-		if sess, err = s.loadSession(ctx, `s.prev_token_hash = ?`, hash[:]); err == nil {
+		if sess, err = s.loadSession(ctx, scope, `s.prev_token_hash = ?`, hash[:]); err == nil {
 			sess.viaPrev = true
 		}
 	}
@@ -485,30 +539,39 @@ func (s *Service) findSession(r *http.Request) (Session, error) {
 
 // loadSession loads the session that matches where (a condition on
 // sessions s) if it is valid and its account active, with its factor
-// state. It returns access.ErrUnauthenticated if there is none.
-func (s *Service) loadSession(ctx context.Context, where string, args ...any) (Session, error) {
+// state. It returns access.ErrUnauthenticated if there is none and, unless
+// scope is withGuests, for the session of a guest: this is the one place
+// that keeps guests out of every way to a session (Identify,
+// CurrentSession, CheckSession, the handlers of the sign-in API and the
+// terminal).
+func (s *Service) loadSession(ctx context.Context, scope sessionScope, where string, args ...any) (Session, error) {
 	// Locking deletes the sessions as well; the condition holds even if a
 	// session was left behind.
 	var hasFactor bool
 	var logins int
+	var kind string
 	sess, err := scanSession(s.db.QueryRowContext(ctx,
 		`SELECT `+sessionColumns+`,
 		        EXISTS (SELECT 1 FROM passkeys p WHERE p.account_id = s.account_id)
 		        OR EXISTS (SELECT 1 FROM totp t WHERE t.account_id = s.account_id),
-		        a.factorless_logins
+		        a.factorless_logins, a.kind
 		 FROM sessions s JOIN accounts a ON a.id = s.account_id
-		 WHERE `+where+` AND a.disabled_at IS NULL`, args...), &hasFactor, &logins)
+		 WHERE `+where+` AND a.disabled_at IS NULL`, args...), &hasFactor, &logins, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, access.ErrUnauthenticated
 	}
 	if err != nil {
 		return Session{}, fmt.Errorf("auth: identify: %w", err)
 	}
+	sess.guest = kind != KindRegular
+	if sess.guest && scope != withGuests {
+		return Session{}, access.ErrUnauthenticated
+	}
 	if !s.valid(sess, s.now()) {
 		return Session{}, access.ErrUnauthenticated
 	}
-	sess.factors = factorState{none: !hasFactor, logins: logins}
-	if sess.factors.none {
+	sess.factors = factorState{none: !hasFactor, logins: logins, guest: sess.guest}
+	if sess.factors.none && !sess.guest {
 		if sess.factors.admin, err = s.isAdmin(ctx, sess.AccountID); err != nil {
 			return Session{}, fmt.Errorf("auth: identify: %w", err)
 		}
@@ -662,7 +725,7 @@ func (s *Service) AccountOfMember(ctx context.Context, memberID string) (Account
 }
 
 const selectAccount = `SELECT id, display_name, created_at, member_id, disabled_at, disabled_reason, member_erased_at IS NOT NULL,
-	language, ` + selectMemberLeftOn + ` FROM accounts`
+	language, ` + selectMemberLeftOn + `, kind FROM accounts`
 
 // selectMemberLeftOn is the leaving date of an account's member, as a
 // column of a query on accounts. It reads only left_on of members.
@@ -672,7 +735,7 @@ func scanAccount(sc scanner) (Account, error) {
 	var a Account
 	var created string
 	var member, disabledAt, reason, language, leftOn sql.NullString
-	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.memberErased, &language, &leftOn); err != nil {
+	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.memberErased, &language, &leftOn, &a.Kind); err != nil {
 		return Account{}, err
 	}
 	a.Language = language.String
@@ -693,6 +756,18 @@ func scanAccount(sc scanner) (Account, error) {
 
 // Disabled reports whether the account is locked.
 func (a Account) Disabled() bool { return a.DisabledReason != "" }
+
+// Guest reports whether the account is a guest.
+func (a Account) Guest() bool { return a.Kind == KindGuest }
+
+// Kinds of accounts (accounts.kind, migration 0042).
+const (
+	KindRegular = "regular"
+	// KindGuest: an account from a guest link, without member, role or
+	// duty of a factor, that exists only through its relations to members
+	// (docs/konzept-gastkonten.md).
+	KindGuest = "guest"
+)
 
 // MemberErased reports whether the member of the account was erased while
 // the account stayed active (the last admin, see LockLeftMembers).
@@ -746,9 +821,13 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 // deleteErased deletes the accounts locked because their member left whose
 // member is gone (member_id set to NULL by the erasure), with reason
 // member_erased and the hook of SetBeforeAccountDelete. They have had no
-// roles since they were locked (trigger accounts_no_lock_with_roles).
+// roles since they were locked (trigger accounts_no_lock_with_roles). A
+// guest without host is locked with member_left as well and never has a
+// member; it is no erased member's account and goes only 7 days after its
+// last relation (guests.Service.Purge).
 func (s *Service) deleteErased(ctx context.Context, tx *sql.Tx) (int, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM accounts WHERE disabled_reason = ? AND member_id IS NULL ORDER BY id`, DisabledMemberLeft)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM accounts WHERE disabled_reason = ? AND member_id IS NULL AND kind = ? ORDER BY id`,
+		DisabledMemberLeft, KindRegular)
 	if err != nil {
 		return 0, err
 	}
@@ -880,6 +959,15 @@ func (s *Service) issueVerified(ctx context.Context, tx *sql.Tx, accountID strin
 // now, for the device called device (see deviceName).
 func (s *Service) issueDevice(ctx context.Context, tx *sql.Tx, accountID, device string) (string, Session, error) {
 	return s.insertSession(ctx, tx, accountID, s.now(), true, device)
+}
+
+// createDeviceSessionTx is the second way to a device session besides a
+// passkey sign-in (login/finish): redeeming a guest link
+// (POST /api/v1/auth/guest-link/accept, its only caller). It always issues
+// a new token, confirmed now, so DeviceMaxSinceConfirm counts from the
+// redemption, without exception for guests.
+func (s *Service) createDeviceSessionTx(ctx context.Context, tx *sql.Tx, accountID, userAgent string) (string, Session, error) {
+	return s.issueDevice(ctx, tx, accountID, deviceName(userAgent))
 }
 
 func (s *Service) insertSession(ctx context.Context, tx *sql.Tx, accountID string, verified time.Time, remember bool, device string) (string, Session, error) {

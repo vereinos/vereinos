@@ -15,7 +15,7 @@ type passkeyJSON struct {
 }
 
 func (h *handler) passkeys(w http.ResponseWriter, r *http.Request) {
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentGuest(w, r)
 	if !ok {
 		return
 	}
@@ -47,7 +47,7 @@ func (h *handler) passkeyBegin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	sess, ok := h.currentSetup(w, r)
+	sess, ok := h.currentGuestSetup(w, r)
 	if !ok {
 		return
 	}
@@ -70,7 +70,7 @@ func (h *handler) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	sess, ok := h.currentSetup(w, r)
+	sess, ok := h.currentGuestSetup(w, r)
 	if !ok {
 		return
 	}
@@ -94,7 +94,7 @@ func (h *handler) passkeyRename(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentGuest(w, r)
 	if !ok {
 		return
 	}
@@ -115,7 +115,7 @@ func (h *handler) passkeyRename(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) passkeyRemove(w http.ResponseWriter, r *http.Request) {
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentGuest(w, r)
 	if !ok {
 		return
 	}
@@ -191,7 +191,7 @@ func (h *handler) reauthBegin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentGuest(w, r)
 	if !ok {
 		return
 	}
@@ -208,7 +208,7 @@ func (h *handler) reauthFinish(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentGuest(w, r)
 	if !ok {
 		return
 	}

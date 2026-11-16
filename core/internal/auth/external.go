@@ -631,9 +631,10 @@ func (s *Service) externalLogin(ctx context.Context, provider, sub string) Exter
 	}
 	var in SignIn
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
-		// Counted only while the account still has no factor.
+		// Counted only while the account still has no factor, never for a
+		// guest (which links no provider anyway).
 		res, err := tx.ExecContext(ctx,
-			`UPDATE accounts SET factorless_logins = factorless_logins + 1 WHERE id = ?1 AND disabled_at IS NULL
+			`UPDATE accounts SET factorless_logins = factorless_logins + 1 WHERE id = ?1 AND disabled_at IS NULL AND kind = 'regular'
 			   AND NOT EXISTS (SELECT 1 FROM passkeys WHERE account_id = ?1) AND NOT EXISTS (SELECT 1 FROM totp WHERE account_id = ?1)`,
 			accountID)
 		if err != nil {
@@ -684,7 +685,7 @@ func (s *Service) externalSession(ctx context.Context, tx *sql.Tx, accountID, pr
 // first sign-in counts as one without a factor.
 func (s *Service) externalInvite(ctx context.Context, c ceremony, sub string) ExternalResult {
 	now := s.now().UTC().Truncate(time.Second)
-	acc := Account{ID: c.accountID, DisplayName: c.displayName, CreatedAt: now}
+	acc := Account{ID: c.accountID, DisplayName: c.displayName, CreatedAt: now, Kind: KindRegular}
 	var in SignIn
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		var inviteID string
@@ -747,7 +748,7 @@ func (s *Service) externalLink(ctx context.Context, c ceremony, sub string) Exte
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		var one int
 		err := tx.QueryRowContext(ctx, `SELECT 1 FROM sessions s JOIN accounts a ON a.id = s.account_id
-			WHERE s.id = ? AND s.account_id = ? AND s.expires_at > ? AND a.disabled_at IS NULL`,
+			WHERE s.id = ? AND s.account_id = ? AND s.expires_at > ? AND a.disabled_at IS NULL AND a.kind = 'regular'`,
 			c.sessionID, c.accountID, formatTime(now)).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrCeremony

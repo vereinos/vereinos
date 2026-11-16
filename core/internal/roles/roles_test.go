@@ -1145,3 +1145,38 @@ func TestGuestGetsNoRole(t *testing.T) {
 		}
 	}
 }
+
+// Every change that may take a right away runs the hook of SetAfterChange
+// in its transaction with the actor; an error aborts the change.
+func TestAfterChange(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	var calls []string
+	f.svc.SetAfterChange(func(_ context.Context, tx *sql.Tx, by audit.Actor) error {
+		if tx == nil {
+			t.Error("no transaction")
+		}
+		calls = append(calls, by.ID)
+		return nil
+	})
+	f.must(f.svc.AssignAs(f.ctx, root, acct("leser"), "lesen"))
+	if len(calls) != 0 {
+		t.Fatalf("assigning ran the hook %d times", len(calls))
+	}
+	_, err := f.svc.SetRights(f.ctx, root, "lesen", []access.Right{access.MembersRead, access.MembersWrite})
+	f.must(err)
+	f.must(f.svc.UnassignAs(f.ctx, root, acct("leser"), "lesen"))
+	f.must(f.svc.RemovePrincipal(f.ctx, root, acct("kw")))
+	f.must(f.svc.DeleteRole(f.ctx, root, "leer"))
+	if len(calls) != 4 {
+		t.Fatalf("hook ran %d times, want 4", len(calls))
+	}
+	boom := errors.New("boom")
+	f.svc.SetAfterChange(func(context.Context, *sql.Tx, audit.Actor) error { return boom })
+	if err := f.svc.DeleteRole(f.ctx, root, "lesen"); !errors.Is(err, boom) {
+		t.Fatalf("DeleteRole with a failing hook = %v", err)
+	}
+	if _, err := f.svc.GetRole(f.ctx, "lesen"); err != nil {
+		t.Fatalf("role gone after a failed hook: %v", err)
+	}
+}

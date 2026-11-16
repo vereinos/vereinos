@@ -157,7 +157,17 @@ func (h *handler) externalUnlink(w http.ResponseWriter, r *http.Request) {
 // that is restricted to setting up a second factor. Only signing out and
 // adding a passkey or the authenticator app use it.
 func (h *handler) currentSetup(w http.ResponseWriter, r *http.Request) (Session, bool) {
-	sess, err := h.s.findSession(r)
+	return h.session(w, r, regularOnly)
+}
+
+// currentGuestSetup is currentSetup that accepts a session of a guest as
+// well; only signing out and adding a passkey use it (GuestRoutes).
+func (h *handler) currentGuestSetup(w http.ResponseWriter, r *http.Request) (Session, bool) {
+	return h.session(w, r, withGuests)
+}
+
+func (h *handler) session(w http.ResponseWriter, r *http.Request, scope sessionScope) (Session, bool) {
+	sess, err := h.s.findSessionScope(r, scope)
 	switch {
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)

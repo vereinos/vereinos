@@ -54,6 +54,8 @@ type noRights struct{}
 
 func (noRights) HasRight(context.Context, string, access.Right) (bool, error) { return false, nil }
 
+func (noRights) Guest(context.Context, string) (bool, error) { return false, nil }
+
 type env struct {
 	t       *testing.T
 	st      *store.Store
@@ -465,5 +467,19 @@ func TestNewRequiresStoreAndClients(t *testing.T) {
 		if _, err := New(o); err == nil {
 			t.Errorf("New(%+v) without error", o)
 		}
+	}
+}
+
+// A guest never lists, even if an assignment got past the trigger of
+// migration 0042 (dropped here to test the filter).
+func TestDirectoryWithoutGuests(t *testing.T) {
+	e := newEnv(t)
+	const guest = "00000000-0000-4000-8000-0000000000a1"
+	e.exec(`INSERT INTO accounts (id, display_name, created_at, kind) VALUES (?, 'Tom', '2026-10-01T08:00:00Z', 'guest')`, guest)
+	e.exec(`DROP TRIGGER role_assignments_no_guest`)
+	e.assign(guest, "trainer")
+	r := e.get("chat")
+	if strings.Contains(r.raw, e.p.Subject("chat", guest)) {
+		t.Fatalf("guest listed: %s", r.raw)
 	}
 }

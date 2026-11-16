@@ -194,3 +194,26 @@ func TestDepartmentMemberships(t *testing.T) {
 		t.Errorf("legal basis %q, storage %q", r.LegalBasis.De, r.Storage)
 	}
 }
+
+// Helpers and guests (docs/datenschutz/gaeste.md): the periods and the
+// device label, in German and English.
+func TestHelpers(t *testing.T) {
+	for _, r := range Core.Records {
+		if r.ID != "helpers" {
+			continue
+		}
+		for lang, want := range map[string][]string{
+			"de": {"7 Tage", "24 Stunden", "180 Tage", "Gerätebezeichnung", "lit. b", "lit. f"},
+			"en": {"7 days", "24 hours", "180 days", "device label", "(b)", "(f)"},
+		} {
+			text := strings.Join([]string{r.Purpose.In(lang), r.DataCategories.In(lang), r.LegalBasis.In(lang), r.Retention.In(lang), r.Recipients.In(lang)}, " ")
+			for _, w := range want {
+				if !strings.Contains(text, w) {
+					t.Errorf("%s: %q missing", lang, w)
+				}
+			}
+		}
+		return
+	}
+	t.Fatal("record helpers missing")
+}
