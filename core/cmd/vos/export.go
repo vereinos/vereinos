@@ -122,7 +122,7 @@ func (c *cli) export(args []string) error {
 	case !slices.Contains(kind.Formats, *format):
 		return usagef("export: %s offers the formats %s", path, strings.Join(kind.Formats, ", "))
 	case given["status"] && !kind.Status:
-		return usagef("export: --status is for members only")
+		return usagef("export: --status is for members and department memberships only")
 	case given["lang"] && !kind.Lang:
 		return usagef("export: --lang is for calendar only")
 	}

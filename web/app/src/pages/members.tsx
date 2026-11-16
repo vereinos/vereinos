@@ -135,6 +135,13 @@ export function MembersPage() {
     setShown((n) => n + STEP);
   }
 
+  function countText(): string {
+    if (department && inDepartment.state === 'loading') return t('departments.filter.loading');
+    if (filtered.length === 0) return department ? t('departments.filter.empty') : t(`members.list.emptyFilter.${status}`);
+    if (visible.length < filtered.length) return t('members.list.countPartial', { shown: visible.length, total: filtered.length });
+    return t('members.list.count', { count: filtered.length });
+  }
+
   if (list.state === 'forbidden') return <Forbidden />;
 
   return (
@@ -205,15 +212,7 @@ export function MembersPage() {
       {list.state === 'ready' && list.members.length > 0 && (
         <>
           <p aria-live="polite" aria-atomic="true" className="text-body-medium text-on-surface-variant">
-            {department && inDepartment.state === 'loading'
-              ? t('departments.filter.loading')
-              : filtered.length === 0 && department
-                ? t('departments.filter.empty')
-                : filtered.length === 0
-              ? t(`members.list.emptyFilter.${status}`)
-              : visible.length < filtered.length
-                ? t('members.list.countPartial', { shown: visible.length, total: filtered.length })
-                : t('members.list.count', { count: filtered.length })}
+            {countText()}
           </p>
           {visible.length > 0 && (
             <ul ref={listRef} aria-label={t('members.list.title')} className="flex flex-col">

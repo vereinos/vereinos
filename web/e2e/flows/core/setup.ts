@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
+import { ADMIN, DEPARTMENTS, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
 import { env } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -29,8 +29,21 @@ test('Kern einrichten', async ({ page, browser }) => {
     })
     .toBe(true);
 
-  for (const m of MEMBERS) await api(page, 'POST', '/api/v1/members', m);
+  const members: { id: string }[] = [];
+  for (const m of MEMBERS) members.push((await api(page, 'POST', '/api/v1/members', m)) as { id: string });
   await api(page, 'POST', '/api/v1/roles', ROLE);
+
+  // The departments, and the first member in the first of them.
+  let membership: { department_id: string; fee_type_id: string } | undefined;
+  for (const d of DEPARTMENTS) {
+    const top = (await api(page, 'POST', '/api/v1/departments', { name: d.name, parent_id: null })) as { id: string };
+    for (const f of d.fees) {
+      const fee = (await api(page, 'POST', `/api/v1/departments/${top.id}/fee-types`, { name: f })) as { id: string };
+      membership ??= { department_id: top.id, fee_type_id: fee.id };
+    }
+    for (const c of d.children) await api(page, 'POST', '/api/v1/departments', { name: c.name, parent_id: top.id });
+  }
+  await api(page, 'POST', `/api/v1/members/${members[0]!.id}/departments`, { ...membership, started_on: MEMBERS[0]!.joined_on });
 
   // An open erasure: a member with an account (invitation, accepted in a
   // context of its own) erased on request. scripts/browsercheck registered

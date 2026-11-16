@@ -71,7 +71,8 @@ const usage = `vos – VereinOS administration
                                     2 wrong usage or an invalid file,
                                     3 refused, 130 Ctrl-C (it continues)
 
-  vos export members|roles|role-assignments|calendar|<module>.<kind>
+  vos export members|roles|role-assignments|departments|
+        department-memberships|calendar|<module>.<kind>
         [--format xlsx|csv|json|vcard|ics] [--columns a,b] [--out <file>]
         [--status active|left|all] [--sep ','|';'|tab] [--lang de|en]
                                     download club data like the export in the
@@ -93,7 +94,8 @@ const usage = `vos – VereinOS administration
                                     rows with the id of a member change it;
                                     --map sets the column of a field
                                     (given_name, family_name, joined_on,
-                                    left_on, status, id) instead of the
+                                    left_on, status, department, fee_type,
+                                    id) instead of the
                                     suggestion, field= removes it; --dry-run
                                     stops after the preview
 

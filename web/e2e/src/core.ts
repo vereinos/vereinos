@@ -29,6 +29,16 @@ export const MEMBERS = [
   { given_name: 'Bernd', family_name: 'Muster', joined_on: '2021-09-15' },
   { given_name: 'Clara', family_name: 'Probe', joined_on: '2024-01-10' },
 ];
+/**
+ * Invented departments: Fußball with two fee types and Jugend below it,
+ * and Turnen. The first member is in Fußball with the first fee type; the
+ * flows abteilungen and mitglieder look for them.
+ */
+export const DEPARTMENTS = [
+  { name: 'Fußball', fees: ['Erwachsene', 'Kinder'], children: [{ name: 'Jugend', fees: [] as string[] }] },
+  { name: 'Turnen', fees: [] as string[], children: [] },
+];
+
 /** The role next to admin; the flow rollen looks for it. */
 export const ROLE = { id: 'kassenpruefung', name: 'Kassenprüfung', rights: ['core.members.read'] };
 
