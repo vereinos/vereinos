@@ -1,5 +1,7 @@
 # Konzept: Imkerei Etappe 3 – Ernte, Honig, Lager, Belege, Verkauf
 
+**Entschieden 2026-11-16 (Maintainer):** alle Empfehlungen E1–E15 angenommen. Rechtsfragen R1–R12 bleiben vor den betroffenen Jobs zu klären.
+
 Stand 2026-11-16 (überarbeitet nach Security- und Code-Review). Grundlage: `modules/imkerei/README.md` („Etappen“ Punkt 3), `factory/backlog.md` („Konzept Imkerei Etappe 3“), Stockkarte unter `~/stockkarte` (nur gelesen). Bindend (Maintainer 2026-11-16): Verkauf **anonym und/oder mit Kundendaten**; **Rechnungen und Kasse gehören zum Modul Imkerei**, nicht zu „Beiträge und Abrechnung“. Der Rest von Etappe 3 (Bestandsregister, Wanderschild, Stockkarte je Volk, Kalender, Königinnen) ist nicht Teil dieses Konzepts.
 
 ## 1. Ziel

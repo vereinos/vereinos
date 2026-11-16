@@ -1,5 +1,7 @@
 # Konzept: Gastkonten und Helfer je Mitglied
 
+**Entschieden 2026-11-16 (Maintainer):** alle Empfehlungen E1–E13 angenommen, ebenso das Menü „Mein Gastzugang“.
+
 Stand 2026-11-16. Anlass: VM-Test 2026-11-16, Modul Imkerei – eine Halterin kann Helfer nur aus dem Mitgliederverzeichnis des Kerns wählen (`modules/imkerei/README.md` „Freigaben“, `GET /api/directory`, `core/internal/memberdir`). Ehepartner und Freunde fehlen, weil heute jedes Konto über eine Einladung für ein Mitglied entsteht (`docs/rollen.md`, `core.accounts.invite`). **Bindende Entscheidung Maintainer 2026-11-16:** Helfer bzw. Gäste gibt es **pro Mitglied**; ein Helfer **muss kein Mitglied sein, kann es aber**. **Zweite bindende Entscheidung 2026-11-16** (Abschnitt 16): Gäste gibt es nur für Module, sie landen direkt im Modul und melden sich per Einmal-Link auf dem Handy an (Geräte-Sitzung 90 Tage, Passkey optional, kein Passwort, keine E-Mail). Grundlage: `docs/architektur.md`, `docs/rollen.md`, `docs/mitglieder.md`, `docs/konzept-vereinsstruktur.md`, `docs/konzept-systemlandschaft.md`, `docs/datenschutz/{anmeldung,mitgliederverzeichnis,auskunft,loeschung}.md`, Kern-Pakete `auth`, `members`, `memberdir`, `roles`, `access`, `oidc`, `notify`, Migrationen `0005`, `0008`, `0009`, `0010`, `0036`, `sdk/kern-erreichen.md`, `sdk/topbar.md`, Job `handy-angemeldet-bleiben-931a` (Geräte-Sitzung). Spec für Job 1: `spec.md` daneben. Reviews: `review-security-konzept.md`, `review-code-konzept.md`, `review-security-konzept-2.md`.
 
 ## 1. Ziel

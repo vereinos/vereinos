@@ -1118,8 +1118,9 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
 		counters: moduleCountersAPI, members: newMemberDir(c), roles: newRoleDir(c)})
 	// The ingress wraps the core handler, so the security headers of the
-	// core UI never land on module answers.
-	h = c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
+	// core UI never land on module answers. RotateCookies lets a device
+	// session hand out its new token with any answer of the core.
+	h = c.clients.Middleware(c.ingress.Wrap(c.auth.RotateCookies(server.NewHandler(version.Version, append([]server.Option{
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(roles.MeRightsPath, meRightsAPI),
@@ -1146,7 +1147,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
 		server.WithAPI(terminal.Path, c.terminal),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, wireStand(c, authz), mcpAPIs(c.mcp))...)...)))
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, wireStand(c, authz), mcpAPIs(c.mcp))...)...))))
 	c.terminal.SetCoreHandler(h)
 	return h, back, nil
 }

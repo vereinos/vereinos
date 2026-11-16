@@ -487,7 +487,7 @@ func TestLogin(t *testing.T) {
 	if signCount != 1 || lastUsed != formatTime(e.clock.now()) {
 		t.Fatalf("sign_count, last_used_at = %d, %q", signCount, lastUsed)
 	}
-	if got := e.actions(); got[len(got)-1] != "user/"+id+" auth.login principal/"+id {
+	if got := e.actions(); got[len(got)-1] != "user/"+id+" auth.login principal/"+id+" remember=false" {
 		t.Fatalf("audit = %q", got)
 	}
 }

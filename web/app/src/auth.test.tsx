@@ -225,8 +225,36 @@ describe('sign-in page', () => {
       signal: expect.any(AbortSignal),
     });
     const finish = fetchMock.mock.calls.find(([u]) => u === '/api/v1/auth/login/finish')?.[1];
-    expect(body(finish)).toEqual({ ceremony: 'c2', credential: { id: 'cred' } });
+    // "Stay signed in on this device" is on by default.
+    expect(body(finish)).toEqual({ ceremony: 'c2', credential: { id: 'cred' }, remember: true });
     expect(heading(container)?.textContent).toBe('Willkommen bei VereinOS');
+  });
+
+  it('offers to stay signed in, ticked, with a hint for own devices', async () => {
+    const fetchMock = stubApi({
+      status: SIGNED_OUT,
+      routes: {
+        'POST /api/v1/auth/login/begin': () => jsonResponse({ ceremony: 'c2', options: { challenge: 'x' } }),
+        'POST /api/v1/auth/login/finish': () => jsonResponse({ account: { id: 'acc-1', display_name: 'Erika' } }),
+      },
+    });
+    stubWebAuthn();
+    const { container } = await renderApp({ path: '/anmelden' });
+    await flush();
+    const box = container.querySelector<HTMLInputElement>('input[type="checkbox"][name="remember"]');
+    expect(box?.checked).toBe(true);
+    expect(box?.closest('label')?.textContent).toBe('Auf diesem Gerät angemeldet bleiben');
+    const hint = document.getElementById(box?.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toContain('Nur auf eigenen Geräten');
+    const help = [...container.querySelectorAll('a')].find((a) => a.getAttribute('href') === '/hilfe/angemeldet-bleiben#eigene-geraete');
+    expect(help?.getAttribute('target')).toBe('_blank');
+
+    await click(box!);
+    expect(box?.checked).toBe(false);
+    await click(button(container, 'Mit Passkey anmelden'));
+    await flush();
+    const finish = fetchMock.mock.calls.find(([u]) => u === '/api/v1/auth/login/finish')?.[1];
+    expect(body(finish)).toEqual({ ceremony: 'c2', credential: { id: 'cred' }, remember: false });
   });
 
   it('keeps the button usable after a cancelled prompt', async () => {

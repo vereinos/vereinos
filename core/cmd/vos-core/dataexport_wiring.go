@@ -252,7 +252,7 @@ func (d exportDirectory) CoreData(ctx context.Context, p dataexport.Person) (dat
 		return out, err
 	}
 	a := &dataexport.Account{ID: acc.ID, DisplayName: acc.DisplayName, Language: acc.Language, CreatedAt: acc.CreatedAt.UTC(), DisabledReason: acc.DisabledReason, MemberErased: acc.MemberErased(),
-		Passkeys: []dataexport.Passkey{}, ExternalLogins: []dataexport.ExternalLogin{}}
+		Passkeys: []dataexport.Passkey{}, ExternalLogins: []dataexport.ExternalLogin{}, Sessions: []dataexport.Session{}}
 	if !acc.DisabledAt.IsZero() {
 		a.DisabledAt = utc(acc.DisabledAt)
 	}
@@ -282,6 +282,13 @@ func (d exportDirectory) CoreData(ctx context.Context, p dataexport.Person) (dat
 			el.LastUsedAt = utc(l.LastUsedAt)
 		}
 		a.ExternalLogins = append(a.ExternalLogins, el)
+	}
+	sessions, err := d.a.ListSessions(ctx, acc.ID)
+	if err != nil {
+		return out, err
+	}
+	for _, s := range sessions {
+		a.Sessions = append(a.Sessions, dataexport.Session{DeviceName: s.DeviceName, Remember: s.Remember, CreatedAt: s.CreatedAt.UTC(), LastSeenAt: s.LastSeenAt.UTC()})
 	}
 	out.Account = a
 	rs, err := d.r.RolesOf(ctx, acc.ID)

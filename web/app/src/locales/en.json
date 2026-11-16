@@ -132,7 +132,10 @@
       "submit": "Sign in with passkey",
       "externalTitle": "Sign in without a passkey",
       "externalIntro": "No device with a passkey at hand? Sign in with a provider your account is linked with.",
-      "external": "Sign in with {{name}}"
+      "external": "Sign in with {{name}}",
+      "remember": "Stay signed in on this device",
+      "rememberHint": "Only on your own devices. You stay signed in for up to 90 days after the last use.",
+      "rememberHelp": "More about “stay signed in”"
     },
     "followDevice": "Please follow the instructions on your device. Use “Cancel” next to the button to stop the prompt.",
     "cancel": "Cancel",
@@ -256,6 +259,27 @@
         "codeLabel": "Code from the authenticator app",
         "confirmCode": "Confirm with code",
         "codeRequired": "Please enter the code from the app."
+      },
+      "devices": {
+        "title": "Devices",
+        "intro": "You are signed in here right now. If you do not know a device or lost it, sign it out.",
+        "loading": "Loading devices …",
+        "empty": "No device is signed in right now.",
+        "loadError": "The devices could not be loaded.",
+        "unknown": "Unknown device",
+        "thisDevice": "this device",
+        "lastUsed": "Last used: {{date}}",
+        "until": "Signed in until {{date}}",
+        "signOut": "Sign out",
+        "signOutLabel": "Sign out {{name}}",
+        "signedOut": "The device was signed out.",
+        "signOutEverywhere": "Sign out everywhere",
+        "everywhereTitle": "Sign out everywhere?",
+        "everywhereText": "This ends your sign-in on all devices, this one included. None of your devices gets notifications after that. You then sign in again with your passkey.",
+        "thisTitle": "Sign out this device?",
+        "thisText": "You will be signed out on this device and then sign in again with your passkey.",
+        "help": "More about “stay signed in”",
+        "stays": "stays signed in"
       },
       "cli": {
         "title": "Command line",
