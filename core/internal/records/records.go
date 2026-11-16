@@ -168,15 +168,18 @@ var Core = &Doc{
 				En: "Access to the club administration for authorised persons only (Art. 32 GDPR): account, sign-in with passkey or authenticator app, sessions, roles.",
 			},
 			DataCategories: Text{
-				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen, Rollen.",
-				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions, roles.",
+				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen (Beginn, letzte Nutzung, bei „angemeldet bleiben“ eine grobe Gerätebezeichnung wie „Android · Chrome“), Rollen.",
+				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions (start, last use, with “stay signed in” a coarse device label such as “Android · Chrome”), roles.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
 			LegalBasis: Text{
 				De: "Art. 6 Abs. 1 lit. f DSGVO (sichere Verwaltung) und lit. c in Verbindung mit Art. 32 DSGVO.",
 				En: "Art. 6(1)(f) GDPR (secure administration) and (c) in conjunction with Art. 32 GDPR.",
 			},
-			Retention: Text{De: "Bis zur Löschung des Kontos; Sitzungen enden spätestens nach 12 Stunden.", En: "Until the account is deleted; sessions end after 12 hours at the latest."},
+			Retention: Text{
+				De: "Bis zur Löschung des Kontos. Sitzungen enden nach 2 Stunden ohne Nutzung, spätestens nach 12 Stunden; mit „angemeldet bleiben“ nach 90 Tagen ohne Nutzung, spätestens 180 Tage nach der letzten Bestätigung mit Passkey oder Code. Abmelden, Widerruf und Sperre löschen sie sofort.",
+				En: "Until the account is deleted. Sessions end after 2 hours without use, after 12 hours at the latest; with “stay signed in” after 90 days without use, 180 days after the last confirmation with a passkey or code at the latest. Signing out, revoking and locking delete them at once.",
+			},
 			Recipients: Text{
 				De: "Module, an denen sich die Person anmeldet, erhalten eine je Modul verschiedene pseudonyme Kennung, den Anzeigenamen, ihre Rechte im Modul und, falls gewählt, die Kontosprache.",
 				En: "Modules the person signs in to receive a pseudonymous identifier that differs per module, the display name, the person's rights in the module and, if chosen, the account language.",

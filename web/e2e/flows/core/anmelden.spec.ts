@@ -3,8 +3,9 @@ import { ADMIN, pace, savePasskey, usePasskey, withLock } from '../../src/core.t
 import { texts } from '../../src/i18n.ts';
 
 // Sign-in with a passkey in a fresh context, without the session of the
-// set-up: sign-in page, "Sign in with passkey" (the passkey of the set-up
-// in a virtual authenticator), desk, sign out. Signs out its own session
+// set-up: sign-in page with "Stay signed in on this device" (ticked),
+// "Sign in with passkey" (the passkey of the set-up in a virtual
+// authenticator), desk, the devices on the security page, sign out. Signs out its own session
 // only. The views sign in one after the other (see usePasskey). No trace:
 // the passkey goes in through CDP.
 const t = texts('app');
@@ -16,6 +17,7 @@ test('Anmelden', async ({ page, vos }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/anmelden$/);
   await expect(page.getByRole('heading', { level: 1, name: t('auth.signIn.title') })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: t('auth.signIn.remember') })).toBeChecked();
   await vos.check('Anmeldeseite');
 
   await withLock('passkey-admin', async () => {
@@ -27,6 +29,14 @@ test('Anmelden', async ({ page, vos }) => {
   });
   await expect(page.getByRole('navigation', { name: t('nav.label') })).toBeVisible();
   await vos.check('Schreibtisch nach der Anmeldung');
+
+  await page.goto('/konto/sicherheit');
+  const devices = page.getByRole('region', { name: t('auth.security.devices.title') });
+  // Other flows may be signed in as well; this device is listed once.
+  const current = devices.getByRole('listitem').filter({ hasText: t('auth.security.devices.thisDevice') });
+  await expect(current).toHaveCount(1);
+  await expect(current.getByText(t('auth.security.devices.stays'))).toBeVisible();
+  await vos.check('Geräte');
 
   await page.getByRole('button', { name: new RegExp(top('profileSettings')) }).click();
   await expect(page.getByText(t('auth.account.signedInAs', { name: ADMIN }))).toBeVisible();

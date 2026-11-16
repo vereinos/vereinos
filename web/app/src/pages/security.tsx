@@ -5,6 +5,7 @@ import { KeyRound, LogIn, Pencil, Plus, ShieldCheck, Smartphone, SquareTerminal,
 import { Button } from '@vereinos/ui/components/button';
 import { AddPasskeyDialog } from '@/components/add-passkey-dialog';
 import { CLICodeDialog } from '@/components/cli-code-dialog';
+import { Devices } from '@/components/devices';
 import { Dialog } from '@/components/dialog';
 import { ExternalButtons } from '@/components/external-buttons';
 import { McpConnections } from '@/components/mcp-connections';
@@ -395,6 +396,8 @@ export function SecurityPage() {
           />
         </section>
       )}
+
+      <Devices className={cardClass} />
 
       <section aria-labelledby="cli-title" className={cardClass}>
         <div className="flex items-center gap-3">

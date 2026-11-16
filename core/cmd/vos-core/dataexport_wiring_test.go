@@ -163,6 +163,9 @@ func TestDataExportWiring(t *testing.T) {
 		Account struct {
 			DisplayName string `json:"display_name"`
 			Passkeys    []any  `json:"passkeys"`
+			Sessions    []struct {
+				Remember bool `json:"remember"`
+			} `json:"sessions"`
 		} `json:"account"`
 		Roles []struct{ ID string } `json:"roles"`
 		Audit []struct {
@@ -173,7 +176,7 @@ func TestDataExportWiring(t *testing.T) {
 	if err := json.Unmarshal(files["core/person.json"], &person); err != nil {
 		t.Fatal(err)
 	}
-	if person.Account.DisplayName != "Vorstand" || len(person.Account.Passkeys) != 1 || len(person.Roles) != 1 || person.Roles[0].ID != "admin" || len(person.Audit) == 0 {
+	if person.Account.DisplayName != "Vorstand" || len(person.Account.Passkeys) != 1 || len(person.Account.Sessions) == 0 || len(person.Roles) != 1 || person.Roles[0].ID != "admin" || len(person.Audit) == 0 {
 		t.Fatalf("person.json = %s", files["core/person.json"])
 	}
 	if !strings.Contains(string(files["bericht.html"]), "nicht erreichbar") {

@@ -871,3 +871,116 @@ describe('connected AI applications', () => {
     expect(section(container)?.textContent).toContain('noch nicht genutzt');
   });
 });
+
+describe('devices', () => {
+  const PHONE = {
+    id: 's1',
+    device_name: 'Android · Chrome',
+    remember: true,
+    current: true,
+    created_at: '2026-11-01T08:00:00Z',
+    last_seen_at: '2026-11-16T08:00:00Z',
+    expires_at: '2027-02-14T08:00:00Z',
+  };
+  const LAPTOP = {
+    id: 's2',
+    device_name: '',
+    remember: false,
+    current: false,
+    created_at: '2026-11-16T07:00:00Z',
+    last_seen_at: '2026-11-16T07:30:00Z',
+    expires_at: '2026-11-16T09:30:00Z',
+  };
+  const passkeys = { 'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }) };
+
+  function section(container: HTMLElement) {
+    return container.querySelector<HTMLElement>('section[aria-labelledby="devices-title"]')!;
+  }
+
+  it('lists the devices and signs another one out', async () => {
+    let list = [PHONE, LAPTOP];
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        ...passkeys,
+        'GET /api/v1/auth/sessions': () => jsonResponse({ sessions: list }),
+        'DELETE /api/v1/auth/sessions/s2': () => {
+          list = [PHONE];
+          return jsonResponse({});
+        },
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    const box = section(container);
+    expect(box.querySelector('h2')?.textContent).toBe('Geräte');
+    const [phone, laptop] = [...box.querySelectorAll('li')].map((li) => li.textContent ?? '');
+    expect(box.querySelectorAll('li')).toHaveLength(2);
+    expect(phone).toContain('Android · Chrome');
+    expect(phone).toContain('dieses Gerät');
+    expect(phone).toContain('bleibt angemeldet');
+    expect(phone).toContain('Zuletzt genutzt: 16.11.2026');
+    expect(phone).toContain('Angemeldet bis 14.02.2027');
+    expect(laptop).toContain('Unbekanntes Gerät');
+    expect(laptop).not.toContain('dieses Gerät');
+    expect(laptop).not.toContain('bleibt angemeldet');
+
+    await click(button(box, 'Unbekanntes Gerät abmelden'));
+    await flush();
+    expect(calls(fetchMock)).toContain('DELETE /api/v1/auth/sessions/s2');
+    expect(section(container).querySelectorAll('li')).toHaveLength(1);
+    expect(section(container).textContent).toContain('Das Gerät wurde abgemeldet.');
+    expect(section(container).querySelector('a')?.getAttribute('href')).toBe('/hilfe/angemeldet-bleiben#geraete');
+  });
+
+  it('asks before signing out everywhere and ends at the sign-in page', async () => {
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        ...passkeys,
+        'GET /api/v1/auth/sessions': () => jsonResponse({ sessions: [PHONE, LAPTOP] }),
+        'POST /api/v1/auth/logout-all': () => jsonResponse({}),
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    await click(button(section(container), 'Überall abmelden'));
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain('auf allen Geräten, auch auf diesem');
+    expect(calls(fetchMock)).not.toContain('POST /api/v1/auth/logout-all');
+    await click(button(dialog, 'Überall abmelden'));
+    await flush();
+    expect(calls(fetchMock)).toContain('POST /api/v1/auth/logout-all');
+    expect(container.querySelector('h1')?.textContent).toBe('Anmelden');
+  });
+
+  it('asks before signing out this device', async () => {
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        ...passkeys,
+        'GET /api/v1/auth/sessions': () => jsonResponse({ sessions: [PHONE] }),
+        'POST /api/v1/auth/logout': () => jsonResponse({}),
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    await click(button(section(container), 'Android · Chrome (dieses Gerät) abmelden'));
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain('Dieses Gerät abmelden?');
+    await click(button(dialog, 'Abbrechen'));
+    expect(calls(fetchMock)).not.toContain('POST /api/v1/auth/logout');
+    await click(button(section(container), 'Android · Chrome (dieses Gerät) abmelden'));
+    await click(button(openDialog(), 'Abmelden'));
+    await flush();
+    expect(calls(fetchMock)).toContain('POST /api/v1/auth/logout');
+    expect(container.querySelector('h1')?.textContent).toBe('Anmelden');
+  });
+
+  it('offers a retry when the list does not load', async () => {
+    stubApi({ status: WITH_FACTORS(1, false), routes: { ...passkeys } });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    expect(section(container).querySelector('[role="alert"]')?.textContent).toBe('Die Geräte konnten nicht geladen werden.');
+  });
+});

@@ -467,9 +467,12 @@ func (s *Service) ReauthTOTP(ctx context.Context, sess Session, code string) err
 	return nil
 }
 
-// confirm sets verified_at of sess and records auth.reauth.
+// confirm sets verified_at of sess and records auth.reauth. A device
+// session also gets DeviceMaxSinceConfirm from now.
 func (s *Service) confirm(ctx context.Context, tx *sql.Tx, sess Session, now time.Time, method string) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE sessions SET verified_at = ? WHERE id = ?`, formatTime(now), sess.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE sessions SET verified_at = ?1,
+		expires_at = CASE WHEN remember = 1 THEN ?2 ELSE expires_at END WHERE id = ?3`,
+		formatTime(now), formatTime(now.Add(DeviceMaxSinceConfirm)), sess.ID); err != nil {
 		return err
 	}
 	_, err := s.log.AppendTx(ctx, tx, userEntry(sess.AccountID, actionReauth, map[string]string{"method": method}))

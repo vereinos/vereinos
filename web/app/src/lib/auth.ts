@@ -176,16 +176,67 @@ export async function setUp(code: string, displayName: string, signal?: AbortSig
   return toAccount(res.account) ?? { id: '', displayName };
 }
 
-/** Signs in with a passkey the browser offers for this site. */
-export async function signIn(signal?: AbortSignal): Promise<Account | undefined> {
+/**
+ * Signs in with a passkey the browser offers for this site. With remember
+ * the session stays on this device (90 days from the last use).
+ */
+export async function signIn(signal?: AbortSignal, remember = false): Promise<Account | undefined> {
   const begin = await call<Begin<PublicKeyCredentialRequestOptionsJSON>>('POST', '/login/begin');
   const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(begin.options);
   const cred = await navigator.credentials.get({ publicKey, signal });
   const res = await call<{ account: unknown }>('POST', '/login/finish', {
     ceremony: begin.ceremony,
     credential: credentialJSON(cred),
+    remember,
   });
   return toAccount(res.account);
+}
+
+export interface SessionInfo {
+  id: string;
+  /** Coarse label such as "Android · Chrome"; "" for an unknown device. */
+  deviceName: string;
+  /** The session stays signed in on its device. */
+  remember: boolean;
+  /** The session of this browser. */
+  current: boolean;
+  createdAt: string;
+  lastSeenAt: string;
+  /** When the session ends unless it is used before. */
+  expiresAt: string;
+}
+
+/** GET /sessions: the valid sessions of the signed-in account, newest first. */
+export async function listSessions(): Promise<SessionInfo[]> {
+  const body = await call<{ sessions?: unknown }>('GET', '/sessions');
+  if (!Array.isArray(body.sessions)) throw new ApiError(200, 'invalid_response');
+  return body.sessions.flatMap((v: unknown) => {
+    const s = v as Record<string, unknown> | null;
+    if (
+      typeof s?.id !== 'string' ||
+      typeof s.created_at !== 'string' ||
+      typeof s.last_seen_at !== 'string' ||
+      typeof s.expires_at !== 'string'
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: s.id,
+        deviceName: typeof s.device_name === 'string' ? s.device_name : '',
+        remember: s.remember === true,
+        current: s.current === true,
+        createdAt: s.created_at,
+        lastSeenAt: s.last_seen_at,
+        expiresAt: s.expires_at,
+      },
+    ];
+  });
+}
+
+/** DELETE /sessions/{id}: signs one session of the account out. */
+export async function revokeSession(id: string): Promise<void> {
+  await call('DELETE', `/sessions/${encodeURIComponent(id)}`);
 }
 
 /** Ends this session. A session that is already gone counts as success. */

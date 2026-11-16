@@ -65,6 +65,17 @@ type Account struct {
 	Passkeys       []Passkey       `json:"passkeys"`
 	TOTP           bool            `json:"totp"`
 	ExternalLogins []ExternalLogin `json:"external_logins"`
+	Sessions       []Session       `json:"sessions"`
+}
+
+// Session is a valid sign-in session without its token.
+type Session struct {
+	// DeviceName is the coarse label of the device, "" when unknown.
+	DeviceName string `json:"device_name,omitempty"`
+	// Remember marks a session that stays signed in on the device.
+	Remember   bool      `json:"remember"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
 }
 
 // Passkey is a passkey without key material.
