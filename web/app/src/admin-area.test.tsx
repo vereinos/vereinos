@@ -131,11 +131,11 @@ describe('an account with only core.members.read', () => {
 });
 
 describe('admin', () => {
-  it('sees all five targets, all three club links and the marked tile "Verwaltung"', async () => {
+  it('sees all six targets, all three club links and the marked tile "Verwaltung"', async () => {
     stubApi({ rights: RIGHTS_ADMIN, routes: { 'GET /api/v1/topbar': topbar(true) } });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Konten', 'Rollen', 'Verein']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Postfach', 'Konten', 'Verein', 'Rollen']);
     expect(app.container.querySelector('nav')?.getAttribute('aria-label')).toBe('Navigation der Verwaltung');
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Übersicht');
 
@@ -167,6 +167,47 @@ describe('admin', () => {
   });
 });
 
+describe('the inbox in the navigation of the administration', () => {
+  /** Labels of the entries the navigation bar below 600px shows. */
+  const barLabels = (c: HTMLElement) =>
+    [...c.querySelectorAll('nav li')].filter((li) => !li.classList.contains('max-medium:hidden')).map((li) => li.textContent);
+
+  it('shows "Postfach" with core.inbox.manage, not without', async () => {
+    stubApi({ rights: rightsOnly('core.inbox.manage'), routes: { 'GET /api/v1/inbox/admin/documents': () => jsonResponse({ items: [] }) } });
+    let app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Postfach']);
+    stubApi({ rights: rightsOnly('core.members.read') });
+    app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(navLabels(app.container)).not.toContain('Postfach');
+  });
+
+  it('marks "Postfach" on its subpages', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const app = await renderApp({ path: '/verwaltung/postfach/druckliste' });
+    await flush();
+    expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Postfach');
+  });
+
+  it('has six entries with every right, five of them in the bar below 600px', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(navLabels(app.container)).toHaveLength(6);
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Postfach', 'Konten', 'Verein']);
+  });
+
+  it('a current destination beyond the fifth takes the place of the fifth in the bar', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const app = await renderApp({ path: '/verwaltung/rollen' });
+    await flush();
+    expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Rollen');
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Postfach', 'Konten', 'Rollen']);
+    expect(navLabels(app.container)).toHaveLength(6);
+  });
+});
+
 describe('while the rights load or fail', () => {
   it('shows only targets without a right before the answer', async () => {
     let answer: (r: Response) => void = () => {};
@@ -177,7 +218,7 @@ describe('while the rights load or fail', () => {
     expect(app.container.querySelector('main [role="status"]')?.textContent).toBe('Wird geladen …');
     await act(async () => answer(jsonResponse(RIGHTS_ADMIN)));
     await flush();
-    expect(navLabels(app.container)).toHaveLength(5);
+    expect(navLabels(app.container)).toHaveLength(6);
   });
 
   it('lets the API decide when the rights cannot be loaded', async () => {
@@ -229,7 +270,7 @@ describe('while the rights load or fail', () => {
     expect(app.container.querySelector('main [role="alert"]')).toBeNull();
     // Four areas of the navigation and the tiles inbox, modules, erasures, record of processing, export, import, terminal and transport.
     expect(app.container.querySelectorAll('main ul a')).toHaveLength(12);
-    expect(navLabels(app.container)).toHaveLength(5);
+    expect(navLabels(app.container)).toHaveLength(6);
   });
 
   it('says it in English', async () => {
@@ -269,11 +310,11 @@ describe('while the rights load or fail', () => {
     };
     rights = RIGHTS_ADMIN;
     await visible();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Konten', 'Rollen', 'Verein']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Postfach', 'Konten', 'Verein', 'Rollen']);
 
     fail = true;
     await visible();
-    expect(navLabels(app.container)).toHaveLength(5);
+    expect(navLabels(app.container)).toHaveLength(6);
     expect(app.container.querySelector('main [role="alert"]')).toBeNull();
   });
 
@@ -319,11 +360,11 @@ describe('while the rights load or fail', () => {
 });
 
 describe('the way back to the desk', () => {
-  it('the start page of the administration links to the desk, beside the five targets', async () => {
+  it('the start page of the administration links to the desk, beside the six targets', async () => {
     stubApi();
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toHaveLength(5);
+    expect(navLabels(app.container)).toHaveLength(6);
     const link = app.container.querySelector<HTMLAnchorElement>('main a[href="/"]');
     expect(link?.textContent).toBe('Zum Schreibtisch');
     await click(link);

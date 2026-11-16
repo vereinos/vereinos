@@ -198,24 +198,81 @@ async function registration(): Promise<ServiceWorkerRegistration> {
 }
 
 /**
+ * Why enablePush failed in the browser: "unsupported" when the browser
+ * lacks PushManager or a service worker after all, "subscribe" when the
+ * service worker or the subscription at the push service of the browser
+ * fails (AbortError, NotAllowedError: a privacy setting or a blocker, in
+ * Brave without "Google services for push messaging"). Failures at the core
+ * stay ApiError.
+ */
+export class PushEnableError extends Error {
+  constructor(
+    readonly kind: 'unsupported' | 'subscribe',
+    options?: { cause?: unknown },
+  ) {
+    super(`push: ${kind}`, options);
+    this.name = 'PushEnableError';
+  }
+}
+
+/**
  * Turns push on for this device. Call it right in the click handler: the
  * browser asks for permission only on a user action. It returns the
- * permission; with "granted" the device is subscribed and reported.
+ * permission; with "granted" the device is subscribed and reported. It
+ * throws PushEnableError when the browser cannot subscribe and ApiError
+ * when the core fails.
  */
 export async function enablePush(label: string): Promise<NotificationPermission> {
+  if (!('Notification' in window) || !('PushManager' in window) || !('serviceWorker' in navigator)) {
+    throw new PushEnableError('unsupported');
+  }
   // First, before anything awaits: the click must still count.
   const result = await Notification.requestPermission();
   if (result !== 'granted') return result;
-  const [reg, key] = await Promise.all([registration(), serverKey()]);
+  const [reg, key] = await Promise.all([
+    registration().catch((e: unknown) => {
+      throw new PushEnableError('subscribe', { cause: e });
+    }),
+    serverKey(),
+  ]);
   const raw = decodeKey(key);
-  let sub = await reg.pushManager.getSubscription();
-  if (sub && !sameKey(sub.options.applicationServerKey, raw)) {
-    await sub.unsubscribe();
-    sub = null;
+  let sub: PushSubscription | null;
+  try {
+    sub = await reg.pushManager.getSubscription();
+    if (sub && !sameKey(sub.options.applicationServerKey, raw)) {
+      await sub.unsubscribe();
+      sub = null;
+    }
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  } catch (e) {
+    throw new PushEnableError('subscribe', { cause: e });
   }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
   await report(sub, label);
   return result;
+}
+
+let brave: Promise<boolean> | undefined;
+
+/**
+ * Whether this is Brave (navigator.brave.isBrave), asked once and kept.
+ * Brave subscribes to push only with "Use Google services for push
+ * messaging" on; the dialog then names that setting.
+ */
+export function isBrave(): Promise<boolean> {
+  brave ??= (async () => {
+    try {
+      const b = (navigator as Navigator & { brave?: { isBrave?: () => Promise<boolean> } }).brave;
+      return typeof b?.isBrave === 'function' && (await b.isBrave()) === true;
+    } catch {
+      return false;
+    }
+  })();
+  return brave;
+}
+
+/** For tests: asks isBrave anew. */
+export function forgetBrave(): void {
+  brave = undefined;
 }
 
 /**

@@ -13,11 +13,36 @@ export function allowedDestinations(list: Destination[], grants: GrantsState, ex
   );
 }
 
+/** How many destinations the M3 navigation bar below 600px holds. */
+export const BAR_MAX = 5;
+
+/** Whether the NavLink to `to` is current on pathname (start pages only exactly). */
+function current(to: string, pathname: string): boolean {
+  if (to === '/' || to === ADMIN_PATH) return pathname === to;
+  return pathname === to || pathname.startsWith(to + '/');
+}
+
+/**
+ * The destinations hidden in the navigation bar below 600px: all after the
+ * first BAR_MAX. If one of them is current, it takes the place of the last
+ * one shown, so the current page is always in the bar.
+ */
+export function hiddenInBar(destinations: Destination[], pathname: string): Set<string> {
+  const hidden = new Set(destinations.slice(BAR_MAX).map((d) => d.to));
+  const active = destinations.find((d) => hidden.has(d.to) && current(d.to, pathname));
+  if (active) {
+    hidden.delete(active.to);
+    hidden.add(destinations[BAR_MAX - 1]!.to);
+  }
+  return hidden;
+}
+
 /**
  * One <nav> for both layouts: an M3 navigation bar at the bottom below 600px,
  * a navigation rail on the left from 600px (breakpoint "medium"), below the top bar.
  * It holds the destinations of the area the page lies in: the members' area or
- * the administration (/verwaltung). Settings and account open from the profile
+ * the administration (/verwaltung). The rail shows all of them, the bar at
+ * most BAR_MAX (hiddenInBar). Settings and account open from the profile
  * button of the top bar.
  */
 export function Navigation() {
@@ -26,6 +51,7 @@ export function Navigation() {
   const grants = useGrants();
   const admin = isAdminPath(pathname);
   const destinations = allowedDestinations(admin ? ADMIN_DESTINATIONS : MEMBER_DESTINATIONS, grants);
+  const hidden = hiddenInBar(destinations, pathname);
   return (
     <nav
       aria-label={t(admin ? 'nav.adminLabel' : 'nav.label')}
@@ -33,7 +59,7 @@ export function Navigation() {
     >
       <ul className="flex flex-1 items-stretch medium:w-full medium:flex-none medium:flex-col medium:gap-3">
         {destinations.map(({ to, label, icon: Icon }) => (
-          <li key={to} className="flex flex-1 medium:flex-none">
+          <li key={to} className={cn('flex flex-1 medium:flex-none', hidden.has(to) && 'max-medium:hidden')}>
             <NavLink
               to={to}
               // Only the start pages match exactly; others stay current on their subpages.

@@ -78,18 +78,19 @@ Aufruf: `sudo sh install.sh --deb <datei> [--domain verein.example] [--yes]`
 
 Warnungen (ohne Abbruch) gibt es bei weniger als 2 GB Arbeitsspeicher und bei nicht synchronisierter Uhr (`timedatectl`): Passkeys und Zertifikate brauchen die richtige Zeit.
 
-**Dann installieren:** `apt-get update` und `apt-get install ./<paket>` (holt Docker und die übrigen Abhängigkeiten aus Debian, mit `VOS_INSTALL_SH=1`, damit `postinst` nicht zusätzlich auf den systemweiten Docker hinweist), danach `systemctl disable --now docker.socket docker.service`. Mit `--domain` setzt es per `vos-core config set` erst `public_url https://<domain>`, dann `tls acme`, und startet `vos-core` neu. Ist beides schon so gesetzt, ändert es nichts.
+**Dann installieren:** `apt-get update` und `apt-get install ./<paket>` (holt Docker und die übrigen Abhängigkeiten aus Debian, mit `VOS_INSTALL_SH=1`, damit `postinst` weder zusätzlich auf den systemweiten Docker hinweist noch eigene „Next steps“ ausgibt: die nächsten Schritte zeigt nur das Skript), danach `systemctl disable --now docker.socket docker.service`. Mit `--domain` setzt es per `vos-core config set` erst `public_url https://<domain>`, dann `tls acme`, und startet `vos-core` neu. Ist beides schon so gesetzt, ändert es nichts.
 
 **Am Ende zeigt es:**
 
-- die DNS-Einträge: `<domain>` und `*.<domain>` je öffentlicher Adresse der eigenen Netzwerkschnittstellen (A für IPv4, AAAA für IPv6). Steht keine öffentliche Adresse auf den Schnittstellen (NAT), nimmt man die Adresse aus dem Kundenmenü des Anbieters. Den genauen Abgleich macht der Schritt „Domain“ der Einrichtung (siehe [TLS](tls.md#in-der-oberfläche)).
-- die Adresse der Einrichtung (`https://<domain>/einrichten`),
+- mit `--domain` die DNS-Einträge: `<domain>` und `*.<domain>` je öffentlicher Adresse der eigenen Netzwerkschnittstellen (A für IPv4, AAAA für IPv6). Steht keine öffentliche Adresse auf den Schnittstellen (NAT), nimmt man die Adresse aus dem Kundenmenü des Anbieters. Den genauen Abgleich macht der Schritt „Domain“ der Einrichtung (siehe [TLS](tls.md#in-der-oberfläche)).
+- ohne `--domain` statt der Tabelle den Hinweis, die Domain später in der Verwaltung (Verein → Domain und Zertifikate, dort mit den DNS-Einträgen) oder mit einem zweiten Lauf mit `--domain` einzurichten, und den SSH-Tunnel (siehe unten),
+- die Adresse der Einrichtung (`https://<domain>/einrichten`, ohne `--domain` `http://localhost:8300/einrichten`),
 - den Einmal-Code aus dem Journal von `vos-core` (es wartet darauf höchstens 30 Sekunden). Der Code steht nur auf dem Terminal und im Journal, in keiner Datei; das Skript schreibt kein eigenes Protokoll. Er gilt 60 Minuten und einmal; nach Ablauf gibt ein `sudo systemctl restart vos-core` einen neuen, solange es noch keine Administration gibt.
 - den Schritt für die Backups: `sudo vos-core backup keygen` und die Identität außerhalb des Servers aufbewahren (siehe [Backup](backup.md#einmalig-schlüssel-einrichten)).
 
 Ein zweiter Lauf ändert nichts, was schon eingerichtet ist, und zeigt die Angaben erneut.
 
-**Ohne `install.sh`** (`apt-get install ./<paket>` von Hand): Läuft dann der systemweite Docker-Daemon (`docker.service` oder `docker.socket` aktiv), warnt `postinst` auf stderr. Er läuft als root und wird nicht gebraucht; abschalten mit `sudo systemctl disable --now docker.socket docker.service`, aber nur, wenn `/var/lib/docker/containers` leer ist. Das Paket selbst ändert am Docker-Dienst nichts.
+**Ohne `install.sh`** (`apt-get install ./<paket>` von Hand) gibt `postinst` bei der ersten Installation selbst kurze „Next steps“ aus (Domain, Einmal-Code, Backups). Läuft dann der systemweite Docker-Daemon (`docker.service` oder `docker.socket` aktiv), warnt `postinst` auf stderr. Er läuft als root und wird nicht gebraucht; abschalten mit `sudo systemctl disable --now docker.socket docker.service`, aber nur, wenn `/var/lib/docker/containers` leer ist. Das Paket selbst ändert am Docker-Dienst nichts.
 
 **Ohne `--domain`** lauscht der Kern nur auf `127.0.0.1:8300`. Entweder das Skript später mit `--domain` noch einmal starten, oder die Einrichtung über einen SSH-Tunnel öffnen: `ssh -L 8300:localhost:8300 <benutzer>@<server>`, dann im eigenen Browser `http://localhost:8300/einrichten`. Eine Domain lässt sich auch danach im Schritt „Domain“ der Einrichtung setzen.
 

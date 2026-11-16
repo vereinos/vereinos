@@ -46,6 +46,7 @@ const (
 	actionAccountUnlock       = "account.unlock"
 	actionAccountDelete       = "account.delete"
 	actionAccountMemberErased = "account.member_erased"
+	actionAccountMemberLink   = "account.member_link"
 
 	reasonAccountDisabled = "account_disabled"
 	reasonLastAdmin       = "last_admin"
@@ -751,6 +752,35 @@ func (s *Service) MemberErasedTx(ctx context.Context, tx *sql.Tx, memberID strin
 	if _, err := s.log.AppendTx(ctx, tx, accountEntry(systemAccounts, actionAccountMemberErased, id,
 		map[string]string{"reason": reasonLastAdmin})); err != nil {
 		return fmt.Errorf("auth: member erased: %w", err)
+	}
+	return nil
+}
+
+// ErrMemberLinked means LinkMemberTx found no account to bind: it belongs
+// to a member already, is locked, lost its member or is gone.
+var ErrMemberLinked = errors.New("auth: the account has a member already")
+
+// LinkMemberTx binds the active account accountID without a member to
+// the member memberID in tx and records account.member_link with the
+// member's ID (no names). It returns ErrMemberLinked if the account has a
+// member, is locked or its member was erased. vos-core runs it from
+// members.Service.CreateSelf (SetLinkAccount), in the transaction that
+// creates the member.
+func (s *Service) LinkMemberTx(ctx context.Context, tx *sql.Tx, by audit.Actor, accountID, memberID string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE accounts SET member_id = ?
+		WHERE id = ? AND member_id IS NULL AND disabled_at IS NULL AND member_erased_at IS NULL`,
+		memberID, accountID)
+	if err != nil {
+		return fmt.Errorf("auth: link member: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("auth: link member: %w", err)
+	} else if n == 0 {
+		return ErrMemberLinked
+	}
+	if _, err := s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountMemberLink, accountID,
+		map[string]string{"member": memberID})); err != nil {
+		return fmt.Errorf("auth: link member: %w", err)
 	}
 	return nil
 }

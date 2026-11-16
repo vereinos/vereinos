@@ -93,14 +93,15 @@ restarting briefly:
 REFRESH
 fi
 
-if [ "$1" = configure ] && [ -z "$2" ]; then
+# install.sh prints its own next steps, with the one-time code.
+if [ "$1" = configure ] && [ -z "$2" ] && [ -z "${VOS_INSTALL_SH:-}" ]; then
 	cat <<'NEXT'
 
 VereinOS is installed. Next steps:
   1. Domain (DNS records for verein.example and *.verein.example first):
        sudo vos-core config set public_url https://verein.example
        sudo vos-core config set tls acme
-       sudo systemctl restart vereinos
+       sudo systemctl restart vos-core
   2. One-time code for the setup page /einrichten (valid 60 minutes):
        sudo journalctl -u vos-core
   3. Backups (nightly once a key exists):

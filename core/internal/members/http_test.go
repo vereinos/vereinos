@@ -54,6 +54,12 @@ func newAPI(t *testing.T) *apiTest {
 
 func (a *apiTest) do(method, path, body string) *httptest.ResponseRecorder {
 	a.t.Helper()
+	return a.doWith(method, path, body, "")
+}
+
+// doWith is do with an Authorization header, if not empty.
+func (a *apiTest) doWith(method, path, body, authorization string) *httptest.ResponseRecorder {
+	a.t.Helper()
 	var r io.Reader
 	if body != "" {
 		r = strings.NewReader(body)
@@ -61,6 +67,9 @@ func (a *apiTest) do(method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, r)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
 	}
 	rec := httptest.NewRecorder()
 	a.h.ServeHTTP(rec, req)

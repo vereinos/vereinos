@@ -60,7 +60,7 @@ describe('start page of the administration', () => {
     expect(tiles[0]!.textContent).toContain('Postfach');
     expect(tiles[0]!.textContent).toContain('2 Briefe offen');
     expect(app.container.querySelector('[data-rights-problem]')).toBeNull();
-    expect(ADMIN_DESTINATIONS.length).toBeLessThanOrEqual(5);
+    expect(ADMIN_DESTINATIONS.length).toBeLessThanOrEqual(7);
     await click(tiles[0]!);
     await flush();
     expect(app.current().pathname).toBe('/verwaltung/postfach');
