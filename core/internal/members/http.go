@@ -158,6 +158,20 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 			fields["status"] = "invalid"
 		}
 	}
+	if v := q.Get("department"); v != "" {
+		if validID(v) {
+			opt.Department = v
+		} else {
+			fields["department"] = "invalid"
+		}
+	}
+	switch q.Get("subtree") {
+	case "", "0", "false":
+	case "1", "true":
+		opt.Subtree = true
+	default:
+		fields["subtree"] = "invalid"
+	}
 	if v := q.Get("limit"); v != "" {
 		if n, err := strconv.Atoi(v); err != nil || n < 1 {
 			fields["limit"] = "invalid"

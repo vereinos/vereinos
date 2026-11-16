@@ -13,6 +13,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -67,10 +68,24 @@ const (
 	CodeInvalidDate  = "invalid_date"
 	CodeBeforeJoined = "before_joined"
 	CodeAfterLeft    = "after_left"
+	// CodeAfterDepartmentStart: the joining date would lie after the start
+	// of one of the member's department memberships.
+	CodeAfterDepartmentStart = "after_department_start"
 )
 
 // ErrNotFound means there is no member with the given id.
 var ErrNotFound = errors.New("members: not found")
+
+// ErrUnknownDepartment is what a MemberFilter returns for a department
+// that does not exist (HTTP 400 department = unknown).
+var ErrUnknownDepartment = errors.New("members: unknown department")
+
+// MemberFilter returns the ids of the members with a department membership
+// effective today in the department departmentID or, with subtree, also in
+// its sub-departments. It returns ErrUnknownDepartment (possibly wrapped)
+// for a department that does not exist. vos-core sets it from package
+// departments, so this package does not depend on it.
+type MemberFilter func(ctx context.Context, departmentID string, subtree bool) ([]string, error)
 
 // ErrAlreadyLeft means the leaving date has come: the leaving has taken
 // effect and can no longer be cancelled.
@@ -140,11 +155,15 @@ type Changes struct {
 }
 
 // ListOptions filter and page List. A zero Limit means DefaultLimit; larger
-// values than MaxLimit are capped.
+// values than MaxLimit are capped. Department keeps only the members with
+// a membership effective today in that department (with Subtree also in
+// its sub-departments); it needs the filter of SetDepartmentFilter.
 type ListOptions struct {
-	Status Status
-	Limit  int
-	Offset int
+	Status     Status
+	Department string
+	Subtree    bool
+	Limit      int
+	Offset     int
 }
 
 // Service works on the members table of the core store.
@@ -168,6 +187,9 @@ type Service struct {
 	beforeEraseNow func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID, reason string) (string, error)
 	// erasePreview tells what EraseNow would delete, see SetErasePreview.
 	erasePreview func(ctx context.Context, memberID string) (ErasePreview, error)
+	// departmentFilter backs ListOptions.Department, see
+	// SetDepartmentFilter.
+	departmentFilter MemberFilter
 }
 
 // New returns a service that erases members retentionYears full calendar
@@ -232,6 +254,12 @@ func (s *Service) SetPrepareEraseNow(hook func(ctx context.Context, by audit.Act
 // Call it before the service is used.
 func (s *Service) SetBeforeEraseNow(hook func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID, reason string) (string, error)) {
 	s.beforeEraseNow = hook
+}
+
+// SetDepartmentFilter sets the filter behind ListOptions.Department. Call
+// it before the service is used.
+func (s *Service) SetDepartmentFilter(f MemberFilter) {
+	s.departmentFilter = f
 }
 
 // SetErasePreview sets what ErasePreview asks after finding the member.
@@ -310,22 +338,60 @@ func (s *Service) Get(ctx context.Context, id string) (Member, error) {
 	return m, nil
 }
 
-// statusFilter is the WHERE clause of List and Count for status.
-func (s *Service) statusFilter(status Status) (string, []any, error) {
-	switch status {
+// filter is the WHERE clause of List and Count for status and department.
+func (s *Service) filter(ctx context.Context, opt ListOptions) (string, []any, error) {
+	var conds []string
+	var args []any
+	switch opt.Status {
 	case StatusActive, "":
-		return ` WHERE left_on IS NULL OR left_on > ?`, []any{s.today()}, nil
+		conds = append(conds, `(left_on IS NULL OR left_on > ?)`)
+		args = append(args, s.today())
 	case StatusLeft:
-		return ` WHERE left_on <= ?`, []any{s.today()}, nil
+		conds = append(conds, `left_on <= ?`)
+		args = append(args, s.today())
 	case StatusAll:
+	default:
+		return "", nil, &ValidationError{Fields: map[string]string{"status": "invalid"}}
+	}
+	if opt.Department != "" {
+		if !validID(opt.Department) {
+			return "", nil, &ValidationError{Fields: map[string]string{"department": "invalid"}}
+		}
+		if s.departmentFilter == nil {
+			return "", nil, &ValidationError{Fields: map[string]string{"department": "unknown"}}
+		}
+		ids, err := s.departmentFilter(ctx, opt.Department, opt.Subtree)
+		if errors.Is(err, ErrUnknownDepartment) {
+			return "", nil, &ValidationError{Fields: map[string]string{"department": "unknown"}}
+		}
+		if err != nil {
+			return "", nil, fmt.Errorf("members: department filter: %w", err)
+		}
+		if ids == nil {
+			ids = []string{}
+		}
+		list, err := json.Marshal(ids)
+		if err != nil {
+			return "", nil, err
+		}
+		conds = append(conds, `id IN (SELECT value FROM json_each(?))`)
+		args = append(args, string(list))
+	}
+	if len(conds) == 0 {
 		return "", nil, nil
 	}
-	return "", nil, &ValidationError{Fields: map[string]string{"status": "invalid"}}
+	return ` WHERE ` + strings.Join(conds, ` AND `), args, nil
 }
 
 // Count returns how many members List finds with status.
 func (s *Service) Count(ctx context.Context, status Status) (int, error) {
-	where, args, err := s.statusFilter(status)
+	return s.CountMatching(ctx, ListOptions{Status: status})
+}
+
+// CountMatching returns how many members List finds with the filters of
+// opt; Limit and Offset do not count.
+func (s *Service) CountMatching(ctx context.Context, opt ListOptions) (int, error) {
+	where, args, err := s.filter(ctx, opt)
 	if err != nil {
 		return 0, err
 	}
@@ -347,7 +413,7 @@ func (s *Service) List(ctx context.Context, opt ListOptions) ([]Member, error) {
 	}
 	offset := max(opt.Offset, 0)
 
-	where, args, err := s.statusFilter(opt.Status)
+	where, args, err := s.filter(ctx, opt)
 	if err != nil {
 		return nil, err
 	}
@@ -435,6 +501,9 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 		_, err = tx.ExecContext(ctx,
 			`UPDATE members SET given_name = ?, family_name = ?, joined_on = ?, updated_at = ? WHERE id = ?`,
 			m.GivenName, m.FamilyName, m.JoinedOn, ts, id)
+		if store.IsJoinedAfterDepartmentStart(err) {
+			return &ValidationError{Fields: map[string]string{"joined_on": CodeAfterDepartmentStart}}
+		}
 		if err != nil {
 			return err
 		}
