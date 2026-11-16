@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
@@ -90,10 +90,12 @@ interface MemberFormProps {
   /** Where "Cancel" leads. */
   cancelTo: string;
   onSubmit: (values: MemberInput) => Promise<SubmitResult>;
+  /** Further fields after the joining date (department of a new member). */
+  children?: ReactNode;
 }
 
 /** Given name, family name and joining date; shared by "new" and "edit". */
-export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSubmit }: MemberFormProps) {
+export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSubmit, children }: MemberFormProps) {
   const { t } = useTranslation();
   const errorText = useFieldErrorText();
   const formRef = useRef<HTMLFormElement>(null);
@@ -173,6 +175,7 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
         onChange={(e) => set('joinedOn', e.target.value)}
         className="medium:max-w-xs"
       />
+      {children}
       {/* empty:sr-only, not empty:hidden: a live region with display:none is not in the
           accessibility tree, and some screen readers miss text that appears together with it. */}
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:sr-only">

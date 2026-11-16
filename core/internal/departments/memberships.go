@@ -127,7 +127,9 @@ func membershipsOf(ctx context.Context, q Querier, memberID, day, leftOn string)
 }
 
 // membershipIn reads one membership bound to its member: a membership of
-// another member is ErrNotFound.
+// another member is ErrNotFound. Writers pass "" for day and leftOn: they
+// need the row, not its status, which changeMemberships computes after
+// the write.
 func membershipIn(ctx context.Context, q Querier, id, memberID, day, leftOn string) (Membership, error) {
 	rows, err := q.QueryContext(ctx, selectMembership+` WHERE id = ? AND member_id = ?`, id, memberID)
 	if err != nil {
@@ -181,39 +183,50 @@ func (s *Service) changeMemberships(ctx context.Context, by audit.Actor, memberI
 	if !validID(memberID) {
 		return nil, ErrMemberNotFound
 	}
-	today := s.today()
 	var after []Membership
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		m, err := memberIn(ctx, tx, memberID)
-		if err != nil {
-			return err
-		}
-		before, err := membershipsOf(ctx, tx, memberID, today, m.LeftOn)
-		if err != nil {
-			return err
-		}
-		action, details, err := fn(membershipWrite{tx: tx, member: m, before: before, ts: s.timestamp()})
-		if err != nil {
-			return mapTrigger(err)
-		}
-		if action == "" {
-			after = before
-			return nil
-		}
-		if after, err = membershipsOf(ctx, tx, memberID, today, m.LeftOn); err != nil {
-			return err
-		}
-		if len(after) > MaxMemberships {
-			return &ValidationError{Fields: map[string]string{"memberships": CodeTooMany}}
-		}
-		if s.membershipGuard != nil {
-			if err := s.membershipGuard(ctx, tx, by.ID, memberID, before, after); err != nil {
-				return fmt.Errorf("membership guard: %w", err)
-			}
-		}
-		return s.record(ctx, tx, by, action, TargetMember, memberID, details)
+		var err error
+		after, err = s.changeMembershipsTx(ctx, tx, by, memberID, fn)
+		return err
 	})
 	if err != nil {
+		return nil, err
+	}
+	return after, nil
+}
+
+// changeMembershipsTx is changeMemberships in the transaction tx of the
+// caller, which commits or rolls back.
+func (s *Service) changeMembershipsTx(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID string, fn func(w membershipWrite) (string, map[string]string, error)) ([]Membership, error) {
+	today := s.today()
+	m, err := memberIn(ctx, tx, memberID)
+	if err != nil {
+		return nil, err
+	}
+	before, err := membershipsOf(ctx, tx, memberID, today, m.LeftOn)
+	if err != nil {
+		return nil, err
+	}
+	action, details, err := fn(membershipWrite{tx: tx, member: m, before: before, ts: s.timestamp()})
+	if err != nil {
+		return nil, mapTrigger(err)
+	}
+	if action == "" {
+		return before, nil
+	}
+	after, err := membershipsOf(ctx, tx, memberID, today, m.LeftOn)
+	if err != nil {
+		return nil, err
+	}
+	if len(after) > MaxMemberships {
+		return nil, &ValidationError{Fields: map[string]string{"memberships": CodeTooMany}}
+	}
+	if s.membershipGuard != nil {
+		if err := s.membershipGuard(ctx, tx, by.ID, memberID, before, after); err != nil {
+			return nil, fmt.Errorf("membership guard: %w", err)
+		}
+	}
+	if err := s.record(ctx, tx, by, action, TargetMember, memberID, details); err != nil {
 		return nil, err
 	}
 	return after, nil
@@ -292,6 +305,41 @@ func overlaps(a, b Membership) bool {
 // Add gives the member memberID a membership in a department from
 // StartedOn on, open-ended.
 func (s *Service) Add(ctx context.Context, by audit.Actor, memberID string, nm NewMembership) (Membership, error) {
+	if err := checkNew(nm); err != nil {
+		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
+	}
+	ms := Membership{ID: newID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
+	after, err := s.changeMemberships(ctx, by, memberID, s.add(ctx, ms, false))
+	if err != nil {
+		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
+	}
+	return find(after, ms.ID), nil
+}
+
+// AddTx is Add in the transaction tx of the caller, for the import of the
+// member list, which writes members and memberships all or none. With
+// onlyIfNone it adds nothing when the member has any membership in the
+// department, ended or not, and reports whether it added one.
+func (s *Service) AddTx(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID string, nm NewMembership, onlyIfNone bool) (bool, error) {
+	if err := checkActor(by); err != nil {
+		return false, err
+	}
+	if !validID(memberID) {
+		return false, ErrMemberNotFound
+	}
+	if err := checkNew(nm); err != nil {
+		return false, fmt.Errorf("departments: add membership: %w", err)
+	}
+	ms := Membership{ID: newID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
+	after, err := s.changeMembershipsTx(ctx, tx, by, memberID, s.add(ctx, ms, onlyIfNone))
+	if err != nil {
+		return false, fmt.Errorf("departments: add membership: %w", err)
+	}
+	return find(after, ms.ID).ID != "", nil
+}
+
+// checkNew checks the fields of nm that need no transaction.
+func checkNew(nm NewMembership) error {
 	fields := map[string]string{}
 	switch {
 	case nm.DepartmentID == "":
@@ -301,10 +349,17 @@ func (s *Service) Add(ctx context.Context, by audit.Actor, memberID string, nm N
 	}
 	checkDate(fields, "started_on", nm.StartedOn)
 	if len(fields) > 0 {
-		return Membership{}, &ValidationError{Fields: fields}
+		return &ValidationError{Fields: fields}
 	}
-	ms := Membership{ID: newID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
-	after, err := s.changeMemberships(ctx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
+	return nil
+}
+
+// add returns the write of Add for changeMemberships.
+func (s *Service) add(ctx context.Context, ms Membership, onlyIfNone bool) func(w membershipWrite) (string, map[string]string, error) {
+	return func(w membershipWrite) (string, map[string]string, error) {
+		if onlyIfNone && slices.ContainsFunc(w.before, func(o Membership) bool { return o.DepartmentID == ms.DepartmentID }) {
+			return "", nil, nil
+		}
 		var exists bool
 		if err := w.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM departments WHERE id = ?)`, ms.DepartmentID).Scan(&exists); err != nil {
 			return "", nil, err
@@ -321,7 +376,7 @@ func (s *Service) Add(ctx context.Context, by audit.Actor, memberID string, nm N
 			return "", nil, &ValidationError{Fields: fields}
 		}
 		if _, err := w.tx.ExecContext(ctx, `INSERT INTO department_memberships (id, member_id, department_id, fee_type_id, started_on, ended_on, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`, ms.ID, memberID, ms.DepartmentID, nullable(ms.FeeTypeID), ms.StartedOn, w.ts, w.ts); err != nil {
+			VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`, ms.ID, ms.MemberID, ms.DepartmentID, nullable(ms.FeeTypeID), ms.StartedOn, w.ts, w.ts); err != nil {
 			return "", nil, err
 		}
 		changed := []string{"department_id", "started_on"}
@@ -329,11 +384,7 @@ func (s *Service) Add(ctx context.Context, by audit.Actor, memberID string, nm N
 			changed = []string{"department_id", "fee_type_id", "started_on"}
 		}
 		return ActionMembershipAdd, map[string]string{"department": ms.DepartmentID, "membership": ms.ID, "fields": strings.Join(changed, ",")}, nil
-	})
-	if err != nil {
-		return Membership{}, fmt.Errorf("departments: add membership of %s: %w", memberID, err)
 	}
-	return find(after, ms.ID), nil
 }
 
 // UpdateMembership corrects fee type, start or end of the membership id

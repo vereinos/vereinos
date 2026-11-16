@@ -505,6 +505,38 @@ describe('export wizard', () => {
     expect(goTo).toHaveBeenCalledWith(url);
   });
 
+  it('exports department memberships with a filter by their own status', async () => {
+    const api = exportApi();
+    stub(api, ['core.members.read'], () =>
+      jsonResponse({
+        kinds: [
+          {
+            key: 'department_memberships',
+            path: 'department-memberships',
+            columns: ['member_id', 'given_name', 'family_name', 'department', 'path', 'fee_type', 'started_on', 'ended_on', 'status'],
+            preselected: ['given_name', 'family_name', 'path', 'fee_type', 'started_on', 'ended_on'],
+            formats: ['xlsx', 'csv', 'json'],
+            status: true,
+            lang: false,
+          },
+        ],
+      }),
+    );
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    expect(app.text()).toContain('Wer in welcher Abteilung ist oder war, mit Beitragsart, Beginn und Ende.');
+    await click(button(app.container, 'Weiter'));
+    expect(app.text()).toContain('Zugehörigkeiten sind personenbezogene Daten und können Gesundheit andeuten');
+    expect(app.text()).toContain('Welche Zugehörigkeiten?');
+    const status = [...app.container.querySelectorAll<HTMLInputElement>('input[name="vos-export-status"]')];
+    expect(status.map((i) => i.closest('label')?.textContent)).toEqual(['Nur heute wirksame', 'Nur beendete', 'Alle, auch künftige']);
+    await click(input(app.container, 'vos-export-status', 'all')!);
+    await click(button(app.container, 'Weiter'));
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe(
+      'Spalten: Vorname, Nachname, Pfad, Beitragsart, Beginn und Ende. Status alle, Format XLSX',
+    );
+  });
+
   it('switching the kind takes its preselection and leaves vCard for XLSX', async () => {
     const api = exportApi({ ...defaultChoice('de', spec('members')), format: 'vcard' });
     stub(api, ['core.members.read', 'core.roles.read']);

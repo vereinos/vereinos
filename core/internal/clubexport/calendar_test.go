@@ -296,9 +296,9 @@ func TestKinds(t *testing.T) {
 	e := newEnv(t, 0)
 	cases := map[string][]string{
 		other:  {KindCalendar},
-		reader: {KindMembers, KindCalendar},
+		reader: {KindMembers, KindDepartments, KindMemberships, KindCalendar},
 		roler:  {KindRoles, KindCalendar},
-		admin:  {KindMembers, KindRoles, KindRoleAssignments, KindCalendar},
+		admin:  {KindMembers, KindRoles, KindRoleAssignments, KindDepartments, KindMemberships, KindCalendar},
 	}
 	for account, want := range cases {
 		// A session is enough; the list holds no data.

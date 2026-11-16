@@ -1,4 +1,4 @@
-# Export von Mitgliederliste, Rollen, Rollenzuordnungen, Vereinsterminen und Moduldaten
+# Export von Mitgliederliste, Rollen, Rollenzuordnungen, Abteilungen, Vereinsterminen und Moduldaten
 
 Vorstände und Admins brauchen Vereinsdaten auch außerhalb von VereinOS: in Excel oder LibreOffice, im Adressbuch, zur Übergabe an den Kassenwart, für eine Prüfung „wer hat welche Rolle“ oder den Jahresplan für Vereinszeitung, Webseite und eigenen Kalender. Der Export-Assistent unter **Verwaltung → Export** (`/verwaltung/export`) lädt sie als Datei herunter, mit möglichst wenigen Spalten; [`vos export`](#kommandozeile-vos-export) holt dieselben Dateien per Skript oder auf dem Server. Er ist getrennt von der [Auskunft](datenschutz/auskunft.md), die alle Daten einer einzelnen Person sammelt.
 
@@ -13,6 +13,8 @@ Jede Datenart braucht das Recht, mit dem man dieselben Daten schon in der Oberfl
 | Mitgliederliste (`members`) | `core.members.read` | ein Mitglied je Zeile, nach Nachname, Vorname, ID; Filter `status` | XLSX, CSV, JSON, vCard | `export.members` |
 | Rollen (`roles`) | `core.roles.read` | eine Rolle je Zeile, nach ID | XLSX, CSV, JSON | `export.roles` |
 | Rollenzuordnungen (`role_assignments`) | `core.roles.read` **und** `core.members.read` | eine Zuordnung je Zeile, nach Rollen-ID, Nachname, Vorname, Konto-ID | XLSX, CSV, JSON | `export.role_assignments` |
+| Abteilungen (`departments`) | `core.members.read` | eine Abteilung je Zeile, nach Pfad | XLSX, CSV, JSON | `export.departments` |
+| Abteilungszugehörigkeiten (`department_memberships`, Pfad `department-memberships`) | `core.members.read` | eine Zugehörigkeit je Zeile, nach Nachname, Vorname, Mitglieds-ID, Beginn; Filter `status` | XLSX, CSV, JSON | `export.department_memberships` |
 | Vereinstermine (`calendar`) | keines (aktives Konto) | ein Termin für alle je Zeile, nach Beginn, dann ID | XLSX, CSV, JSON, iCalendar | `export.calendar` |
 
 **Vereinstermine** sind nur Termine mit Zielgruppe „alle“ (`audience = 'all'`) aus den Modulen, die das Konto sehen darf (wie die Seite `/kalender`: ein Modul mit `provides.rights` nur mit einem dieser Rechte). Termine für eine Rolle oder ein Konto kommen **nie** in den Export, auch nicht die eigenen: Ein Jahresplan soll keine internen Vorstandstermine mitnehmen. Exportiert wird alles Gespeicherte; die Aufbewahrung des Kalenders begrenzt es schon (90 Tage zurück, höchstens 2 Jahre voraus). Ganztägige Termine stehen vor zeitgebundenen, die zur selben Zeit beginnen (Mitternacht in `Europe/Berlin`). Ein deaktiviertes Konto bekommt keine Termine.
@@ -82,7 +84,7 @@ Felder ohne Bezug zur Zeile sind leer (JSON: `null`), etwa `supplier` bei einer 
 Der Eintrag „Export“ in der Verwaltung ist sichtbar, wenn das Konto **alle Rechte mindestens einer Art mit Recht** hat: `core.members.read`, `core.roles.read` oder das Recht einer Modulart eines aktiven Moduls. Ein Konto nur mit einem Modulrecht (etwa eine Halterin mit `imkerei.nachweise.drucken`, aber ohne Kern-Rechte) erreicht so die Verwaltung, sieht dort aber nur die Übersicht und die Kachel „Export“; der Eintrag „Verwaltung“ im Kontomenü erscheint dann ebenso. Die Oberfläche fragt dafür nur bei Konten mit einem Recht außerhalb von `core.*` einmal `GET /kinds` (Feld `wizard`); schlägt das fehl, bleibt alles zu. Die Vereinstermine allein (kein Recht) öffnen den Assistenten nicht. Wer ihn öffnet, sieht in Schritt 1 immer auch „Vereinstermine“. Der Assistent hat drei Schritte, jeder mit „Zurück“, „Weiter“, „Später“ und „Jetzt nicht“:
 
 1. **Datenart:** die Arten, die der Kern unter `GET /kinds` für das Konto listet (Tabelle oben): zuerst die des Kerns, danach die Modularten aktiver Module mit ihrem Namen aus dem Manifest und dem Modulnamen als Untertitel („Aus dem Modul Imkerei“). Wer die Art wechselt, bekommt deren Vorauswahl an Spalten; ein Format, das die neue Art nicht hat (vCard), wird zu XLSX. Lässt sich die Liste nicht laden, zeigt die Seite den Fehler mit „Erneut versuchen“.
-2. **Spalten und Filter:** ein Kontrollkästchen je Spalte der Art (mindestens eine). Vorausgewählt ist nur das Nötigste, nie eine ID. Nur bei der Mitgliederliste gibt es den Status „Nur aktive Mitglieder“ (Standard), „Nur ausgetretene Mitglieder“ oder „Alle Mitglieder“; Modularten haben keinen Filter. Ein Hinweis nennt, was personenbezogen ist: bei Mitgliedern jede Spalte, bei Rollenzuordnungen die Zuordnung selbst (sie zeigt, wer welche Funktion hat); Rollen nennen keine Personen; bei Vereinsterminen, dass nur Termine für alle kommen und Titel, Orte und Beschreibungen Namen enthalten können; bei Modularten, dass nur kommt, was man im Modul sieht. Die Namen der Spalten einer Modulart kommen aus dem Manifest in der Sprache der Oberfläche (sonst Englisch, dann Deutsch, sonst der Schlüssel); Spalten mit `personal` tragen den Zusatz „personenbezogen“, und ist eine davon gewählt, erscheint der Hinweis „Die Spalte „Notizen“ kann Angaben zu Personen enthalten. Nimm sie nur, wenn du sie brauchst.“
+2. **Spalten und Filter:** ein Kontrollkästchen je Spalte der Art (mindestens eine). Vorausgewählt ist nur das Nötigste, nie eine ID. Bei der Mitgliederliste gibt es den Status „Nur aktive Mitglieder“ (Standard), „Nur ausgetretene Mitglieder“ oder „Alle Mitglieder“, bei den Abteilungszugehörigkeiten „Nur heute wirksame“ (Standard), „Nur beendete“ oder „Alle, auch künftige“ (dieselben Werte `active`, `left`, `all`); bei Abteilungszugehörigkeiten nennt der Hinweis, dass sie Gesundheit andeuten können; Modularten haben keinen Filter. Ein Hinweis nennt, was personenbezogen ist: bei Mitgliedern jede Spalte, bei Rollenzuordnungen die Zuordnung selbst (sie zeigt, wer welche Funktion hat); Rollen nennen keine Personen; bei Vereinsterminen, dass nur Termine für alle kommen und Titel, Orte und Beschreibungen Namen enthalten können; bei Modularten, dass nur kommt, was man im Modul sieht. Die Namen der Spalten einer Modulart kommen aus dem Manifest in der Sprache der Oberfläche (sonst Englisch, dann Deutsch, sonst der Schlüssel); Spalten mit `personal` tragen den Zusatz „personenbezogen“, und ist eine davon gewählt, erscheint der Hinweis „Die Spalte „Notizen“ kann Angaben zu Personen enthalten. Nimm sie nur, wenn du sie brauchst.“
 3. **Format:** XLSX („für Excel und LibreOffice“, an erster Stelle und vorgewählt), CSV, JSON, nur bei Mitgliedern vCard und nur bei Vereinsterminen iCalendar („für Kalender-Apps“; wählt man es, kommen Titel, Beginn und Ende zu den Spalten dazu, falls sie fehlen); Texte der Termine in der Sprache der Oberfläche (Deutsch, sonst Englisch); bei CSV das Trennzeichen (Semikolon ist in deutscher Oberfläche vorgewählt, sonst Komma). Davor steht eine Zusammenfassung wie „Spalten: Rolle, Vorname und Nachname. Format XLSX“.
 
 **Herunterladen** fragt zuerst den Kern (`/<art>/check`). Antwortet er `502 module_unavailable`, sagt der Assistent „Das Modul ist gerade nicht erreichbar. Versuche es später noch einmal.“ Ist die letzte Bestätigung zu alt, öffnet sich der Dialog „Bitte bestätigen“ (Passkey oder Code); wer abbricht, bleibt im Assistenten, nichts wird heruntergeladen. Danach lädt der Browser die Datei, und ein gespeicherter Stand des Assistenten wird gelöscht.
@@ -102,7 +104,31 @@ Vorausgewählte Spalten sind **fett**.
 | `joined_on` | Eintrittsdatum (`YYYY-MM-DD`) |
 | `left_on` | Austrittsdatum, leer (JSON: `null`) ohne Austritt |
 | **`status`** | `active` oder `left` am Tag des Exports (ein Austritt in der Zukunft zählt noch als aktiv) |
+| `departments` | Pfade der Abteilungen, in denen das Mitglied heute ist (`Fußball / Jugend`); in XLSX und CSV mit `; ` getrennt, in JSON als Array |
 | `id` | Mitglieds-ID (UUID) |
+
+**Abteilungen** – der Baum aus [Abteilungen](abteilungen.md), ohne Personen. Manche Namen lassen dennoch Schlüsse zu (etwa „Rehasport“); der Hinweis im Assistenten sagt das.
+
+| Spalte | Inhalt |
+| --- | --- |
+| `id` | Abteilungs-ID |
+| `key` | Kurzschlüssel |
+| `name` | Name |
+| `parent_id` | ID der übergeordneten Abteilung, leer (JSON: `null`) oben |
+| **`path`** | Pfad von oben, mit ` / ` getrennt |
+| **`fee_types`** | Namen der Beitragsarten; in XLSX und CSV mit `; ` getrennt, in JSON als Array |
+
+**Abteilungszugehörigkeiten** – personenbezogen und unter Umständen eine besondere Kategorie (Art. 9 DSGVO). Der Filter `status` wählt nach dem Status der Zugehörigkeit: `active` (Standard) nur heute wirksame, `left` nur beendete (Ende vorbei oder Mitglied ausgetreten), `all` alle, auch künftige.
+
+| Spalte | Inhalt |
+| --- | --- |
+| `member_id` | Mitglieds-ID |
+| **`given_name`**, **`family_name`** | Name des Mitglieds |
+| `department` | Name der Abteilung |
+| **`path`** | Pfad der Abteilung |
+| **`fee_type`** | Name der Beitragsart, leer (JSON: `null`) ohne |
+| **`started_on`**, **`ended_on`** | Beginn, Ende (leer bzw. `null` ohne Ende) |
+| `status` | `current`, `future` oder `past` am Tag des Exports |
 
 **Rollen** – wie die Rollen-API: nur die gespeicherten Rechte. Die eingebaute Rolle `admin` hat alle Rechte, ohne sie zu speichern; sie steht mit `builtin` = `true` und leeren `rights` in der Liste.
 
@@ -172,14 +198,14 @@ Parameter des Downloads: `format` (Pflicht, eines der Formate der Art), `columns
 
 ## Prüfprotokoll und Logs
 
-Jeder Download schreibt **vor** dem ersten Byte genau einen Eintrag mit der Aktion der Art (Auslöser `user/<konto-id>`, kein Ziel, Details `format`, `columns` und `count` = Zahl der Zeilen zu diesem Zeitpunkt; bei Mitgliedern zusätzlich `status`, bei Modularten `export.module` mit zusätzlich `module` und `kind` und `count` = `total` der ersten Seite). Zellwerte und das Subject stehen nie darin. Ohne Eintrag kein Export. Namen, Mitglieds- und Konto-IDs, Titel und Orte von Terminen stehen nie in den Details; `check` schreibt nichts. Siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md).
+Jeder Download schreibt **vor** dem ersten Byte genau einen Eintrag mit der Aktion der Art (Auslöser `user/<konto-id>`, kein Ziel, Details `format`, `columns` und `count` = Zahl der Zeilen zu diesem Zeitpunkt; bei Mitgliedern und Abteilungszugehörigkeiten zusätzlich `status`, bei Modularten `export.module` mit zusätzlich `module` und `kind` und `count` = `total` der ersten Seite). Zellwerte und das Subject stehen nie darin. Ohne Eintrag kein Export. Namen, Mitglieds- und Konto-IDs, Titel und Orte von Terminen stehen nie in den Details; `check` schreibt nichts. Siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md).
 
 Logs nennen bei einem abgebrochenen Download nur Art, Format, Stufe (`read` oder `write`), bei Modularten einen Grund (`status`, `invalid`, `too_many_rows`, `too_many_pages`, `repeated_cursor` …) und ob die Verbindung abbrach, nie Namen, IDs, Termintitel oder Dateiinhalte. Bricht das Lesen mitten im Export ab, bricht der Kern die Verbindung ab, damit der Browser einen Fehler zeigt statt einer scheinbar vollständigen Liste.
 
 ## Kommandozeile: `vos export`
 
 ```sh
-vos export members|roles|role-assignments|calendar|<modul>.<art> [--format xlsx|csv|json|vcard|ics] [--columns a,b] \
+vos export members|roles|role-assignments|departments|department-memberships|calendar|<modul>.<art> [--format xlsx|csv|json|vcard|ics] [--columns a,b] \
   [--status active|left|all] [--sep ',' | ';' | tab] [--lang de|en] [--out <datei>]
 vos export members --format xlsx --out mitglieder.xlsx
 vos export calendar --format ics --lang de --out jahresplan.ics

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 )
@@ -120,14 +121,50 @@ func (s *Service) rows(ctx context.Context, req Request, emit func(row) error) (
 		case err != nil:
 			return stageRead, err
 		}
+	case KindDepartments:
+		nodes, err := s.depts.Structure(ctx)
+		if err != nil {
+			return stageRead, err
+		}
+		for _, n := range nodes {
+			if err := emit(departmentRow(n)); err != nil {
+				return stageWrite, err
+			}
+		}
+	case KindMemberships:
+		for offset := 0; ; offset += s.pageSize {
+			page, err := s.depts.MembershipRows(ctx, scopeOf(req.Status), s.pageSize, offset)
+			if err != nil {
+				return stageRead, err
+			}
+			for _, m := range page {
+				if err := emit(membershipRow(m)); err != nil {
+					return stageWrite, err
+				}
+			}
+			if len(page) < s.pageSize {
+				break
+			}
+		}
 	default:
+		withDepts := s.depts != nil && slices.Contains(req.Columns, "departments")
 		for offset := 0; ; offset += s.pageSize {
 			page, err := s.members.List(ctx, members.ListOptions{Status: req.Status, Limit: s.pageSize, Offset: offset})
 			if err != nil {
 				return stageRead, err
 			}
+			var paths map[string][]string
+			if withDepts {
+				ids := make([]string, len(page))
+				for i, m := range page {
+					ids[i] = m.ID
+				}
+				if paths, err = s.depts.CurrentPaths(ctx, ids); err != nil {
+					return stageRead, err
+				}
+			}
 			for _, m := range page {
-				if err := emit(memberRow{m: m, status: s.members.Status(m)}); err != nil {
+				if err := emit(memberRow{m: m, status: s.members.Status(m), departments: paths[m.ID]}); err != nil {
 					return stageWrite, err
 				}
 			}
@@ -155,6 +192,11 @@ func (s *Service) count(ctx context.Context, req *Request) (int, error) {
 		return s.roles.CountAssignments(ctx)
 	case KindCalendar:
 		return s.calendar.CountClubEvents(ctx, req.Account)
+	case KindDepartments:
+		nodes, err := s.depts.Structure(ctx)
+		return len(nodes), err
+	case KindMemberships:
+		return s.depts.CountMemberships(ctx, scopeOf(req.Status))
 	default:
 		return s.members.Count(ctx, req.Status)
 	}
@@ -182,10 +224,12 @@ func (s *Service) newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 	}
 }
 
-// memberRow is a member with its status on the day of the export.
+// memberRow is a member with its status on the day of the export and the
+// paths of the departments it is in that day.
 type memberRow struct {
-	m      members.Member
-	status members.Status
+	m           members.Member
+	status      members.Status
+	departments []string
 }
 
 // text is "" for left_on while the member has not left.
@@ -201,15 +245,107 @@ func (r memberRow) text(col string) string {
 		return r.m.LeftOn
 	case "status":
 		return string(r.status)
+	case "departments":
+		return strings.Join(r.departments, "; ")
 	case "id":
 		return r.m.ID
 	}
 	return ""
 }
 
-// json is null for left_on while the member has not left.
+// json is null for left_on while the member has not left; departments is
+// a list of paths.
 func (r memberRow) json(col string) any {
-	if col == "left_on" && r.m.LeftOn == "" {
+	switch {
+	case col == "left_on" && r.m.LeftOn == "":
+		return nil
+	case col == "departments":
+		return nonNil(r.departments)
+	}
+	return r.text(col)
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// departmentRow is a department with its path and fee types.
+type departmentRow departments.Node
+
+// text joins the names of the fee types with "; ".
+func (r departmentRow) text(col string) string {
+	switch col {
+	case "id":
+		return r.ID
+	case "key":
+		return r.Key
+	case "name":
+		return r.Name
+	case "parent_id":
+		return r.ParentID
+	case "path":
+		return r.Path
+	case "fee_types":
+		return strings.Join(r.feeTypes(), "; ")
+	}
+	return ""
+}
+
+// json is null for parent_id at the top; fee_types is a list of names.
+func (r departmentRow) json(col string) any {
+	switch col {
+	case "parent_id":
+		if r.ParentID == "" {
+			return nil
+		}
+	case "fee_types":
+		return r.feeTypes()
+	}
+	return r.text(col)
+}
+
+func (r departmentRow) feeTypes() []string {
+	out := make([]string, len(r.FeeTypes))
+	for i, f := range r.FeeTypes {
+		out[i] = f.Name
+	}
+	return out
+}
+
+// membershipRow is a membership with the names of member, department and
+// fee type.
+type membershipRow departments.MembershipRow
+
+func (r membershipRow) text(col string) string {
+	switch col {
+	case "member_id":
+		return r.MemberID
+	case "given_name":
+		return r.GivenName
+	case "family_name":
+		return r.FamilyName
+	case "department":
+		return r.Department
+	case "path":
+		return r.Path
+	case "fee_type":
+		return r.FeeType
+	case "started_on":
+		return r.StartedOn
+	case "ended_on":
+		return r.EndedOn
+	case "status":
+		return string(r.Status)
+	}
+	return ""
+}
+
+// json is null for an empty fee type and an open end.
+func (r membershipRow) json(col string) any {
+	if (col == "fee_type" || col == "ended_on") && r.text(col) == "" {
 		return nil
 	}
 	return r.text(col)

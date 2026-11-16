@@ -25,7 +25,8 @@
     "export": "Export",
     "import": "Import",
     "terminal": "Terminal",
-    "transport": "Transport"
+    "transport": "Transport",
+    "departments": "Abteilungen"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1156,7 +1157,13 @@
       "import": "Mitgliederliste aus einer CSV- oder Excel-Datei (XLSX) übernehmen, mit Vorschau und Fehlerliste.",
       "transport": "System: die Modul-Versionen der Test-Installation hierher übernehmen, mit Backup vorher.",
       "coreUpdateText": "Das Kern-Update von {{from}} auf {{to}} hat nicht geklappt. Grund und Protokoll stehen auf der Seite Transport.",
-      "coreUpdateShow": "Ansehen"
+      "coreUpdateShow": "Ansehen",
+      "departments": "Abteilungen, Beitragsarten und wer wo dabei ist.",
+      "structureTitle": "Hat euer Verein Abteilungen?",
+      "structureText": "Lege Abteilungen und ihre Beitragsarten an, dann kannst du Mitglieder eintragen und nach Abteilung filtern.",
+      "structureStart": "Abteilungen einrichten",
+      "structureNotNow": "Jetzt nicht",
+      "structureFailed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal."
     },
     "club": {
       "title": "Verein",
@@ -2048,7 +2055,11 @@
       "role_assignmentsHint": "Wer welche Rolle hat, mit Vor- und Nachnamen.",
       "calendar": "Vereinstermine",
       "calendarHint": "Die Termine für alle aus dem Vereinskalender, etwa für die Vereinszeitung, die Webseite oder den eigenen Kalender.",
-      "moduleHint": "Aus dem Modul {{module}}"
+      "moduleHint": "Aus dem Modul {{module}}",
+      "departments": "Abteilungen",
+      "departmentsHint": "Der Baum der Abteilungen mit ihren Beitragsarten.",
+      "department_memberships": "Abteilungszugehörigkeiten",
+      "department_membershipsHint": "Wer in welcher Abteilung ist oder war, mit Beitragsart, Beginn und Ende."
     },
     "columns": {
       "title": "Spalten und Filter wählen",
@@ -2059,7 +2070,9 @@
         "roles": "Rollen und Rechte nennen keine Personen. Die Datei zeigt aber, wer im Verein was darf; gib sie nur weiter, wo es nötig ist.",
         "role_assignments": "Rollenzuordnungen sind personenbezogene Daten: Sie zeigen, wer welche Funktion im Verein hat. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Konten ohne Mitglied erscheinen ohne Namen.",
         "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst.",
-        "module": "Es kommen nur die Einträge, die du im Modul {{module}} auch siehst. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird."
+        "module": "Es kommen nur die Einträge, die du im Modul {{module}} auch siehst. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
+        "departments": "Abteilungen und Beitragsarten nennen keine Personen. Manche Namen können aber Rückschlüsse erlauben, etwa „Rehasport“.",
+        "department_memberships": "Zugehörigkeiten sind personenbezogene Daten und können Gesundheit andeuten, etwa bei „Rehasport“. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird."
       },
       "required": "Wähle mindestens eine Spalte.",
       "personal": "personenbezogen",
@@ -2074,7 +2087,8 @@
         "joined_on": "Eintrittsdatum",
         "left_on": "Austrittsdatum",
         "status": "Status (aktiv oder ausgetreten)",
-        "id": "Mitglieds-ID (interne Kennung)"
+        "id": "Mitglieds-ID (interne Kennung)",
+        "departments": "Abteilungen (heute, mit Pfad)"
       },
       "roles": {
         "id": "Rollen-ID (interne Kennung)",
@@ -2099,6 +2113,25 @@
         "description": "Beschreibung",
         "url": "Link",
         "source": "Herkunft (Kennung des Moduls)"
+      },
+      "departments": {
+        "id": "Abteilungs-ID (interne Kennung)",
+        "key": "Kurzschlüssel",
+        "name": "Name",
+        "parent_id": "ID der übergeordneten Abteilung",
+        "path": "Pfad (etwa „Fußball / Jugend“)",
+        "fee_types": "Beitragsarten"
+      },
+      "department_memberships": {
+        "member_id": "Mitglieds-ID (interne Kennung)",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "department": "Abteilung",
+        "path": "Pfad der Abteilung",
+        "fee_type": "Beitragsart",
+        "started_on": "Beginn",
+        "ended_on": "Ende",
+        "status": "Status (current, future oder past)"
       }
     },
     "columnShort": {
@@ -2108,7 +2141,8 @@
         "joined_on": "Eintritt",
         "left_on": "Austritt",
         "status": "Status",
-        "id": "Mitglieds-ID"
+        "id": "Mitglieds-ID",
+        "departments": "Abteilungen"
       },
       "roles": {
         "id": "Rollen-ID",
@@ -2133,6 +2167,25 @@
         "description": "Beschreibung",
         "url": "Link",
         "source": "Herkunft"
+      },
+      "departments": {
+        "id": "Abteilungs-ID",
+        "key": "Kurzschlüssel",
+        "name": "Name",
+        "parent_id": "Übergeordnet",
+        "path": "Pfad",
+        "fee_types": "Beitragsarten"
+      },
+      "department_memberships": {
+        "member_id": "Mitglieds-ID",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "department": "Abteilung",
+        "path": "Pfad",
+        "fee_type": "Beitragsart",
+        "started_on": "Beginn",
+        "ended_on": "Ende",
+        "status": "Status"
       }
     },
     "status": {
@@ -2200,6 +2253,17 @@
       "invalid": "Diese Auswahl kann der Kern nicht exportieren. Prüfe Spalten und Format.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
       "moduleUnavailable": "Das Modul ist gerade nicht erreichbar. Versuche es später noch einmal."
+    },
+    "membershipStatus": {
+      "label": "Welche Zugehörigkeiten?",
+      "active": "Nur heute wirksame",
+      "left": "Nur beendete",
+      "all": "Alle, auch künftige"
+    },
+    "membershipStatusShort": {
+      "active": "wirksam",
+      "left": "beendet",
+      "all": "alle"
     }
   },
   "clubImport": {
@@ -2244,7 +2308,8 @@
       "repeated": "Jede Spalte passt nur zu einem Feld.",
       "sampleTitle": "Die ersten Zeilen deiner Datei",
       "sampleEmpty": "Die Datei enthält nur die Kopfzeile.",
-      "idHint": "Die Spalte „id“ aus einem Export von VereinOS. Zeilen mit der ID eines Mitglieds ändern dieses Mitglied; ohne ID wird kein vorhandenes Mitglied geändert."
+      "idHint": "Die Spalte „id“ aus einem Export von VereinOS. Zeilen mit der ID eines Mitglieds ändern dieses Mitglied; ohne ID wird kein vorhandenes Mitglied geändert.",
+      "departmentHint": "Der Import legt keine Abteilungen an. Neue Mitglieder und Mitglieder, die noch nie in der Abteilung waren, kommen ab ihrem Eintrittsdatum hinein; sonst ändert sich nichts."
     },
     "field": {
       "given_name": "Vorname",
@@ -2252,7 +2317,9 @@
       "joined_on": "Eintrittsdatum",
       "left_on": "Austrittsdatum",
       "status": "Status (aktiv oder ausgetreten)",
-      "id": "ID (aus VereinOS-Export)"
+      "id": "ID (aus VereinOS-Export)",
+      "department": "Abteilung (Name oder Pfad wie „Fußball / Jugend“)",
+      "fee_type": "Beitragsart der Abteilung"
     },
     "fieldShort": {
       "given_name": "Vorname",
@@ -2261,7 +2328,9 @@
       "left_on": "Austritt",
       "status": "Status",
       "row": "ganze Zeile",
-      "id": "ID"
+      "id": "ID",
+      "department": "Abteilung",
+      "fee_type": "Beitragsart"
     },
     "preview": {
       "title": "Vorschau prüfen",
@@ -2283,7 +2352,9 @@
         "updated": "{{count}} geändert",
         "unchanged": "{{count}} unverändert",
         "existing": "{{count}} bereits vorhanden",
-        "invalid": "{{count}} mit Fehlern"
+        "invalid": "{{count}} mit Fehlern",
+        "departments_one": "{{count}} neue Abteilungszugehörigkeit",
+        "departments_other": "{{count}} neue Abteilungszugehörigkeiten"
       },
       "unknownIdHint": "Eine unbekannte ID gehört zu keinem Mitglied, etwa weil die Liste aus einer anderen Installation stammt oder die Person gelöscht wurde, vielleicht auf eigenen Antrag. Solche Zeilen werden als neue Mitglieder mit neuer ID angelegt. Prüfe, ob das gewollt ist.",
       "confirmDetail": "Dieser Import: {{created}} neu, {{updated}} geändert.",
@@ -2310,7 +2381,13 @@
       "invalid_id": "Keine gültige ID aus VereinOS",
       "cancel_leave": "Ein künftiger Austritt lässt sich hier nicht zurücknehmen, nur in der Mitgliederliste",
       "already_left": "Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmen",
-      "unknown": "Unbekannter Fehler"
+      "unknown": "Unbekannter Fehler",
+      "unknown_department": "Diese Abteilung gibt es nicht; der Import legt keine Abteilungen an",
+      "ambiguous_department": "Mehrere Abteilungen heißen so; gib den Pfad an, etwa „Fußball / Jugend“",
+      "unknown_fee_type": "Diese Beitragsart gibt es in der Abteilung nicht",
+      "department_after_left": "Die Abteilung beginnt mit dem Eintritt, aber der Austritt liegt am selben Tag oder davor; bitte Eintritt oder Austritt prüfen",
+      "ambiguous_member": "Mehrere Mitglieder haben diesen Namen und Eintritt; trag die Abteilung in der Mitgliederliste ein oder ergänze die Spalte „id“",
+      "after_department_start": "Der Eintritt läge nach dem Beginn einer Abteilungszugehörigkeit"
     },
     "done": {
       "title": "Import abgeschlossen",
@@ -2320,7 +2397,9 @@
       "updated_other": "{{count}} Mitglieder geändert.",
       "skipped_one": "1 bereits vorhandenes oder unverändertes übersprungen.",
       "skipped_other": "{{count}} bereits vorhandene oder unveränderte übersprungen.",
-      "toMembers": "Zur Mitgliederliste"
+      "toMembers": "Zur Mitgliederliste",
+      "departments_one": "1 Abteilungszugehörigkeit eingetragen.",
+      "departments_other": "{{count}} Abteilungszugehörigkeiten eingetragen."
     },
     "back": "Zurück",
     "next": "Weiter",
@@ -2807,5 +2886,219 @@
         "core_update_running": "Es läuft schon ein Kern-Update. Versuche es in ein paar Minuten noch einmal."
       }
     }
+  },
+  "departments": {
+    "title": "Abteilungen",
+    "intro": "Die Abteilungen des Vereins als Baum, je Abteilung mit ihren Beitragsarten. Wer in welcher Abteilung ist, trägst du auf der Seite des Mitglieds ein.",
+    "loading": "Die Abteilungen werden geladen …",
+    "loadError": "Die Abteilungen lassen sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "empty": "Der Verein hat noch keine Abteilungen.",
+    "emptyWrite": "Der Verein hat noch keine Abteilungen. Der Assistent hilft beim Einrichten.",
+    "add": "Abteilung anlegen",
+    "pageMenu": "Weitere Aktionen zu Abteilungen",
+    "startWizard": "Assistent „Abteilungen einrichten“ starten",
+    "menuFor": "Aktionen für {{name}}",
+    "noFeeTypes": "Keine Beitragsarten",
+    "feeTypesOf": "Beitragsarten von {{name}}",
+    "feeTypeEdit": "Beitragsart {{name}} bearbeiten",
+    "members_one": "{{count}} Mitglied",
+    "members_other": "{{count}} Mitglieder",
+    "membersLink_one": "{{count}} Mitglied in {{name}} anzeigen",
+    "membersLink_other": "{{count}} Mitglieder in {{name}} anzeigen",
+    "action": {
+      "sub": "Unterabteilung anlegen",
+      "feeType": "Beitragsart anlegen",
+      "rename": "Umbenennen",
+      "move": "Verschieben",
+      "delete": "Löschen"
+    },
+    "blocked": {
+      "sub_departments": "Geht nicht: Sie hat Unterabteilungen.",
+      "fee_types": "Geht nicht: Sie hat Beitragsarten.",
+      "memberships": "Geht nicht: Mitglieder sind ihr zugeordnet.",
+      "depth": "Geht nicht: Mehr als fünf Ebenen sind nicht möglich."
+    },
+    "dialog": {
+      "create": "Abteilung anlegen",
+      "sub": "Unterabteilung von {{name}} anlegen",
+      "rename": "{{name}} umbenennen",
+      "name": "Name",
+      "nameHint": "Zum Beispiel „Fußball“ oder „Jugend“. Höchstens 64 Zeichen.",
+      "createSubmit": "Anlegen",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "feeCreate": "Beitragsart für {{name}} anlegen",
+      "feeName": "Name der Beitragsart",
+      "feeHint": "Zum Beispiel „Erwachsene“, „Kinder“ oder „Familie“. Beträge gehören ins Modul Beiträge.",
+      "feeEdit": "Beitragsart {{name}} ({{department}})",
+      "feeDeleteOpen": "Beitragsart löschen",
+      "feeDelete": "Beitragsart {{name}} löschen?",
+      "feeDeleteText": "Das geht nur, solange keine Zugehörigkeit sie nennt. Es lässt sich nicht rückgängig machen.",
+      "move": "{{name}} verschieben",
+      "moveLabel": "Neuer Platz",
+      "moveRequired": "Wähle einen neuen Platz.",
+      "top": "Oberste Ebene",
+      "moveBlocked": {
+        "current": "Hier ist sie jetzt.",
+        "self": "Sie selbst oder eine ihrer Unterabteilungen.",
+        "too_deep": "Zu tief: Mehr als fünf Ebenen sind nicht möglich."
+      },
+      "delete": "{{name}} löschen?",
+      "deleteText": "Die Abteilung wird gelöscht. Das lässt sich nicht rückgängig machen."
+    },
+    "notice": {
+      "created": "{{name}} ist angelegt.",
+      "saved": "Gespeichert.",
+      "moved": "Verschoben.",
+      "deleted": "{{name}} ist gelöscht.",
+      "feeCreated": "Beitragsart {{name}} ist angelegt.",
+      "feeDeleted": "Beitragsart {{name}} ist gelöscht.",
+      "wizardDone": "Die Abteilungen sind angelegt. Unterabteilungen und weitere Beitragsarten legst du hier an, Mitglieder trägst du auf ihrer Seite ein."
+    },
+    "inUse": {
+      "sub_departments": "Das geht nicht: Die Abteilung hat Unterabteilungen.",
+      "fee_types": "Das geht nicht: Die Abteilung hat Beitragsarten. Lösche sie zuerst.",
+      "memberships": "Das geht nicht: Mitglieder sind oder waren ihr zugeordnet. Beendete Zugehörigkeiten bleiben als Nachweis bis zum Ende ihrer Frist."
+    },
+    "errors": {
+      "required": "Bitte ausfüllen.",
+      "too_long": "Höchstens 64 Zeichen.",
+      "invalid_chars": "Enthält unzulässige Zeichen.",
+      "exists": "Diesen Namen gibt es hier schon.",
+      "unknown": "Das gibt es nicht mehr. Lade die Seite neu.",
+      "cycle": "Eine Abteilung kann nicht unter sich selbst stehen.",
+      "too_deep": "Mehr als fünf Ebenen sind nicht möglich.",
+      "too_many": "Die Höchstzahl ist erreicht (200 Abteilungen, 20 Beitragsarten je Abteilung, 50 Zugehörigkeiten je Mitglied).",
+      "other_department": "Die Beitragsart gehört zu einer anderen Abteilung.",
+      "before_joined": "Der Beginn liegt vor dem Eintritt in den Verein.",
+      "after_left": "Der Tag liegt am oder nach dem Austritt aus dem Verein.",
+      "before_start": "Der Tag liegt nicht nach dem Beginn der Zugehörigkeit.",
+      "after_end": "Der Tag liegt nach dem Ende der Zugehörigkeit.",
+      "overlap": "Für diese Zeit ist das Mitglied schon in dieser Abteilung.",
+      "invalid_date": "Bitte ein gültiges Datum angeben.",
+      "invalid": "Bitte prüfe die Angaben.",
+      "departmentRequired": "Wähle eine Abteilung.",
+      "feeRequired": "Wähle die neue Beitragsart.",
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "notFound": "Das gibt es nicht mehr. Lade die Seite neu.",
+      "generic": "Das hat nicht geklappt. Versuch es bitte noch einmal."
+    },
+    "filter": {
+      "label": "Abteilung",
+      "all": "Alle Abteilungen",
+      "gone": "Abteilung nicht mehr vorhanden",
+      "subtree": "Mit Unterabteilungen",
+      "loading": "Die Mitglieder der Abteilung werden geladen …",
+      "empty": "Keine Mitglieder mit diesem Filter.",
+      "error": "Die Mitglieder dieser Abteilung lassen sich gerade nicht laden. Wähle eine andere Abteilung oder „Alle Abteilungen“."
+    },
+    "member": {
+      "title": "Abteilungen",
+      "loading": "Die Abteilungen werden geladen …",
+      "loadError": "Die Abteilungen dieses Mitglieds lassen sich gerade nicht laden.",
+      "none": "Das Mitglied ist in keiner Abteilung.",
+      "unknownDepartment": "Unbekannte Abteilung",
+      "status": {
+        "current": "aktuell",
+        "future": "ab später",
+        "past": "beendet"
+      },
+      "fee": "Beitragsart {{fee}}",
+      "noFee": "Keine Beitragsart",
+      "since": "seit {{date}}",
+      "from": "ab {{date}}",
+      "period": "{{from}} bis {{to}}",
+      "add": "Abteilung hinzufügen",
+      "addTitle": "Abteilung hinzufügen",
+      "addSubmit": "Hinzufügen",
+      "department": "Abteilung",
+      "departmentOptional": "Abteilung (freiwillig)",
+      "chooseDepartment": "Abteilung wählen",
+      "noDepartment": "Keine",
+      "feeType": "Beitragsart",
+      "newFeeType": "Neue Beitragsart",
+      "chooseFee": "Beitragsart wählen",
+      "start": "Beginn",
+      "end": "Ende (letzter Tag)",
+      "endOptional": "Ende (letzter Tag, freiwillig)",
+      "endHint": "Leer lassen, solange die Zugehörigkeit läuft.",
+      "on": "Ab dem",
+      "action": {
+        "feeChange": "Beitragsart wechseln",
+        "end": "Beenden",
+        "correct": "Korrigieren",
+        "remove": "Löschen"
+      },
+      "feeChangeTitle": "Beitragsart wechseln",
+      "feeChangeText": "Die bisherige Zugehörigkeit endet am Vortag, ab dem gewählten Tag gilt die neue Beitragsart. Beides bleibt als Nachweis erhalten.",
+      "feeChangeSubmit": "Wechseln",
+      "endTitle": "Zugehörigkeit beenden",
+      "endText": "Gib den letzten Tag in der Abteilung an. Die Zugehörigkeit bleibt als Nachweis erhalten und wird nach Ablauf der Frist gelöscht.",
+      "correctTitle": "Zugehörigkeit korrigieren",
+      "correctText": "Nur für Tippfehler, etwa ein falscher Beginn. Ein Wechsel der Beitragsart ab einem Tag geht über „Beitragsart wechseln“.",
+      "removeTitle": "Zugehörigkeit löschen?",
+      "removeText": "Nur für einen Eintrag, der nie hätte entstehen sollen. Ist das Mitglied ausgetreten oder hat es die Abteilung verlassen, beende die Zugehörigkeit stattdessen. Löschen lässt sich nicht rückgängig machen.",
+      "newLegend": "Abteilung",
+      "newHint": "Die Zugehörigkeit beginnt am Eintrittsdatum.",
+      "notice": {
+        "added": "Die Abteilung ist eingetragen.",
+        "feeChanged": "Die Beitragsart ist gewechselt.",
+        "ended": "Die Zugehörigkeit ist beendet.",
+        "corrected": "Die Zugehörigkeit ist korrigiert.",
+        "removed": "Die Zugehörigkeit ist gelöscht.",
+        "newFailed": "Das Mitglied ist angelegt, die Abteilung aber nicht eingetragen. Trag sie unten unter „Abteilungen“ ein."
+      }
+    },
+    "help": "Hilfe zu Abteilungen"
+  },
+  "departmentsWizard": {
+    "progress": "Schritt {{step}} von {{total}}",
+    "ask": {
+      "title": "Hat euer Verein Abteilungen?",
+      "intro": "Mehrspartenvereine haben Abteilungen wie Fußball, Turnen oder Tennis, oft mit eigenen Beitragsarten. Mit Abteilungen kannst du Mitglieder zuordnen, nach Abteilung filtern und exportieren.",
+      "yes": "Ja, einrichten"
+    },
+    "departments": {
+      "title": "Abteilungen eintragen",
+      "intro": "Trag die Abteilungen ein. Unterabteilungen wie „Jugend“ legst du danach auf der Seite „Abteilungen“ an.",
+      "label": "Abteilung {{n}}",
+      "add": "Weitere Abteilung",
+      "remove": "Abteilung {{n}} entfernen",
+      "exists": "Schon angelegt.",
+      "twice": "Dieser Name steht schon weiter oben.",
+      "none": "Trag mindestens eine Abteilung ein.",
+      "wholeClub": "Gesamtverein",
+      "wholeClubTitle": "Gibt es einen Grundbeitrag für alle?",
+      "wholeClubText": "Dann leg eine Abteilung „Gesamtverein“ an. Jedes Mitglied gehört ihr an, die Beitragsart sagt, welchen Grundbeitrag es zahlt.",
+      "wholeClubAdd": "„Gesamtverein“ hinzufügen"
+    },
+    "feeTypes": {
+      "title": "Beitragsarten",
+      "intro": "Welche Beitragsarten hat jede Abteilung? Beträge gehören nicht hierher, sondern ins Modul Beiträge. Du kannst diesen Schritt überspringen.",
+      "label": "Beitragsarten von {{name}}",
+      "hint": "Mehrere mit Komma trennen, zum Beispiel: Erwachsene, Kinder, Familie",
+      "skip": "Überspringen"
+    },
+    "summary": {
+      "title": "Zusammenfassung",
+      "intro": "Prüfe, was angelegt wird. Ändern kannst du später alles auf der Seite „Abteilungen“.",
+      "listTitle": "Diese Abteilungen werden angelegt",
+      "withFees": "{{name}} mit {{fees}}",
+      "noFees": "{{name}} ohne Beitragsart",
+      "exists": "schon angelegt",
+      "hint": "Das Anlegen steht im Prüfprotokoll, ohne die Namen.",
+      "partly": "Nicht alles wurde angelegt. Schon angelegt: {{done}}. Bei {{name}} ging es nicht weiter: {{reason}} Korrigiere es und wähle noch einmal „Anlegen“; Angelegtes wird nicht doppelt angelegt.",
+      "failed": "Bei {{name}} ging es nicht weiter: {{reason}} Angelegt wurde nichts."
+    },
+    "next": "Weiter",
+    "back": "Zurück",
+    "create": "Anlegen",
+    "saving": "Wird angelegt …",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "skipHint": "„Später“ erinnert dich auf der Startseite der Verwaltung. „Jetzt nicht“ blendet den Hinweis aus; den Assistenten startest du jederzeit über das Menü der Seite „Abteilungen“.",
+    "checkFields": "Bitte prüfe die markierten Felder.",
+    "error": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal."
   }
 }

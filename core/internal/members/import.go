@@ -98,6 +98,14 @@ type ImportResult struct {
 // transaction, with what it did.
 type ImportSummary func(ImportResult) audit.Entry
 
+// ImportAfter runs in the transaction of ImportWith after the members are
+// written and before the summary. ids holds the member of every entry of
+// ms: the new one, or the one of the register with the same ImportKey;
+// "" when more than one member of the register has that key.
+// Its error rolls everything back. The department memberships of an import
+// go this way, so the member register does not know departments.
+type ImportAfter func(ctx context.Context, tx *sql.Tx, ids []string) error
+
 // CheckImport validates im with the rules of Create and Leave and, for a
 // member that left, the retention period: one whose period has run out
 // would be erased by the next purge and must not be created. It returns
@@ -378,6 +386,14 @@ func allMembers(ctx context.Context, q querier) ([]Member, error) {
 // A ValidationError names the fields as "<index>.<field>" for ms and
 // "update.<index>.<field>" for us, never a value. No error names an id.
 func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember, us []ImportUpdate, summary ImportSummary) (ImportResult, error) {
+	return s.ImportWith(ctx, by, ms, us, summary, nil)
+}
+
+// ImportWith is Import with after, which runs in its transaction (see
+// ImportAfter); nil is Import. A joining date an update moves past the
+// start of a department membership is the field code
+// CodeAfterDepartmentStart of that update.
+func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMember, us []ImportUpdate, summary ImportSummary, after ImportAfter) (ImportResult, error) {
 	if err := checkActor(by); err != nil {
 		return ImportResult{}, err
 	}
@@ -439,6 +455,7 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember,
 		type change struct {
 			old, m  Member
 			changed []string
+			index   int
 		}
 		var changes []change
 		for i, u := range updates {
@@ -464,13 +481,16 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember,
 				continue
 			}
 			byID[u.ID] = m
-			changes = append(changes, change{old, m, changed})
+			changes = append(changes, change{old, m, changed, i})
 		}
 		// clubimport.matchKeys does the same for the preview; here it runs
 		// again on the register the transaction reads.
 		keys := make(map[string]int, len(byID))
+		idOf := make(map[string]string, len(byID))
 		for _, m := range byID {
-			keys[ImportKey(m.GivenName, m.FamilyName, m.JoinedOn)]++
+			k := ImportKey(m.GivenName, m.FamilyName, m.JoinedOn)
+			keys[k]++
+			idOf[k] = m.ID
 		}
 		for i, c := range changes {
 			key := ImportKey(c.m.GivenName, c.m.FamilyName, c.m.JoinedOn)
@@ -479,12 +499,17 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember,
 			}
 		}
 
-		for _, m := range clean {
-			if keys[ImportKey(m.GivenName, m.FamilyName, m.JoinedOn)] > 0 {
+		ids := make([]string, len(clean))
+		for i, m := range clean {
+			if k := ImportKey(m.GivenName, m.FamilyName, m.JoinedOn); keys[k] > 0 {
+				if keys[k] == 1 {
+					ids[i] = idOf[k]
+				}
 				res.Skipped++
 				continue
 			}
 			id := newID()
+			ids[i] = id
 			var leftOn any
 			if m.LeftOn != "" {
 				leftOn = m.LeftOn
@@ -508,6 +533,9 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember,
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE members SET given_name = ?, family_name = ?, joined_on = ?, updated_at = ? WHERE id = ?`,
 				c.m.GivenName, c.m.FamilyName, c.m.JoinedOn, ts, c.m.ID); err != nil {
+				if store.IsJoinedAfterDepartmentStart(err) {
+					return &ValidationError{Fields: map[string]string{fmt.Sprintf("update.%d.joined_on", c.index): CodeAfterDepartmentStart}}
+				}
 				return err
 			}
 			slices.Sort(fields)
@@ -537,6 +565,11 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember,
 			left = append(left, c.m.ID)
 		}
 		res.Updated = len(changes)
+		if after != nil {
+			if err := after(ctx, tx, ids); err != nil {
+				return err
+			}
+		}
 		if summary == nil {
 			return nil
 		}

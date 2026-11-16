@@ -21,6 +21,9 @@ func newClubImport(c *core) (*clubimport.Service, error) {
 	if c.ai != nil {
 		opts.Suggester = aiSuggester{c.ai}
 	}
+	if c.departments != nil {
+		opts.Departments = c.departments
+	}
 	return clubimport.New(opts)
 }
 

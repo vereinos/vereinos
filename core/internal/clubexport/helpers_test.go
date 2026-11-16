@@ -15,6 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -119,6 +120,7 @@ type env struct {
 	counted *countingMembers
 	roleSrc *countingRoles
 	cal     *calendar.Service
+	depts   *departments.Service
 	log     *audit.Log
 	logs    *syncBuffer
 	now     time.Time
@@ -174,7 +176,10 @@ func newEnv(t *testing.T, pageSize int) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.s, err = New(Options{Store: st, Members: e.counted, Roles: e.roleSrc, Calendar: e.cal, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
+	if e.depts, err = departments.New(st, log, 3); err != nil {
+		t.Fatal(err)
+	}
+	e.s, err = New(Options{Store: st, Members: e.counted, Roles: e.roleSrc, Calendar: e.cal, Departments: e.depts, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
 		Logger: slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	if err != nil {
 		t.Fatal(err)

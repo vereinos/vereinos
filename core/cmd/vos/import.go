@@ -22,7 +22,7 @@ const importPath = "/api/v1/club-import/members"
 // importFields are the target fields of the member import in the order of
 // the core (clubimport.Fields); maxImportFile is clubimport.MaxFileSize,
 // maxImportSheets clubimport.MaxSheets.
-var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status", "id"}
+var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status", "department", "fee_type", "id"}
 
 const (
 	maxImportFile   = 2 << 20
@@ -46,7 +46,9 @@ type importPreview struct {
 	Unchanged int               `json:"unchanged"`
 	Existing  int               `json:"existing"`
 	Invalid   int               `json:"invalid"`
-	Errors    []struct {
+	// Departments rows add a department membership.
+	Departments int `json:"departments"`
+	Errors      []struct {
 		Line  int    `json:"line"`
 		Field string `json:"field"`
 		Code  string `json:"code"`
@@ -187,7 +189,7 @@ func (c *cli) importMembers(args []string) error {
 		return nil
 	case problems:
 		return errors.New("nothing was imported; fix the file or the mapping (--map) first, --dry-run shows the preview only")
-	case p.New == 0 && p.Updated == 0:
+	case p.New == 0 && p.Updated == 0 && p.Departments == 0:
 		fmt.Fprintln(c.stdout, "Nothing to import: the file has no new or changed members.")
 		return nil
 	}
@@ -197,9 +199,10 @@ func (c *cli) importMembers(args []string) error {
 		return err
 	}
 	var res struct {
-		Created int `json:"created"`
-		Updated int `json:"updated"`
-		Skipped int `json:"skipped"`
+		Created     int `json:"created"`
+		Updated     int `json:"updated"`
+		Skipped     int `json:"skipped"`
+		Departments int `json:"departments"`
 	}
 	if err := c.withReauth(cl, func() error { return cl.upload(c.ctx, importPath, fields, upload, &res) }); err != nil {
 		if isBareForbidden(err) {
@@ -208,6 +211,9 @@ func (c *cli) importMembers(args []string) error {
 		return importError(err)
 	}
 	fmt.Fprintf(c.stdout, "Imported: %d created, %d updated, %d skipped (already in the register or unchanged).\n", res.Created, res.Updated, res.Skipped)
+	if res.Departments > 0 {
+		fmt.Fprintf(c.stdout, "Department memberships added: %d.\n", res.Departments)
+	}
 	return nil
 }
 
@@ -267,6 +273,9 @@ func (c *cli) printPreview(p *importPreview) {
 		p.Rows, p.New, unknown, p.Updated, p.Unchanged, p.Existing, p.Invalid)
 	if p.UnknownID > 0 {
 		fmt.Fprintln(w, "Rows with an id not in the register are created as new members with a new id; they may be people erased on request.")
+	}
+	if p.Departments > 0 {
+		fmt.Fprintf(w, "Department memberships to add: %d\n", p.Departments)
 	}
 	c.printChanges(p)
 	if len(p.Errors) == 0 {

@@ -15,7 +15,7 @@ export const IMPORT_PATH = `${ADMIN_PATH}/import`;
 /** The desk source of the wizard; its card has "Not now". */
 export const IMPORT_SOURCE = 'core.import';
 
-export const FIELDS = ['given_name', 'family_name', 'joined_on', 'left_on', 'status', 'id'] as const;
+export const FIELDS = ['given_name', 'family_name', 'joined_on', 'left_on', 'status', 'department', 'fee_type', 'id'] as const;
 export type Field = (typeof FIELDS)[number];
 export const REQUIRED: readonly Field[] = ['given_name', 'family_name', 'joined_on'];
 
@@ -132,6 +132,8 @@ export interface Preview {
   /** Rows without a known id whose name and joining date a member has. */
   existing: number;
   invalid: number;
+  /** Rows without errors that add a department membership. */
+  departments: number;
   errors: RowError[];
   errorsTruncated: boolean;
   changes: Change[];
@@ -172,6 +174,7 @@ export function parsePreview(v: unknown): Preview {
     unchanged: count(v.unchanged),
     existing: count(v.existing),
     invalid: count(v.invalid),
+    departments: count(v.departments),
     errors: (Array.isArray(v.errors) ? v.errors : []).filter(isRecord).map((e) => ({
       line: count(e.line),
       field: typeof e.field === 'string' ? e.field : '',
@@ -267,18 +270,20 @@ export interface ImportResult {
   updated: number;
   /** Rows already in the register or without a change. */
   skipped: number;
+  /** Department memberships added. */
+  departments: number;
 }
 
 /** Whether the preview allows an import: no errors and something to create or change. */
 export function canImport(p: Preview): boolean {
-  return p.invalid === 0 && (p.new > 0 || p.updated > 0);
+  return p.invalid === 0 && (p.new > 0 || p.updated > 0 || p.departments > 0);
 }
 
 /** Imports what the preview with digest showed; 403 reauth_required without a fresh confirmation. */
 export async function runImport(file: File, sep: Separator, sheet: number, mapping: Mapping, digest: string): Promise<ImportResult> {
   const data = await send('/members', uploadForm(file, sep, sheet, mapping, digest));
   if (!isRecord(data)) throw new ApiError(200, 'invalid_response');
-  return { created: count(data.created), updated: count(data.updated), skipped: count(data.skipped) };
+  return { created: count(data.created), updated: count(data.updated), skipped: count(data.skipped), departments: count(data.departments) };
 }
 
 /** Whether the AI may suggest a mapping, and who would get the request. */

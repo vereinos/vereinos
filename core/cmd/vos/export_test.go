@@ -110,7 +110,7 @@ func TestExportUsage(t *testing.T) {
 		{[]string{"export", "members", "--out", ""}, "--out needs a file name", nil},
 		{[]string{"export", "members", "--format", "ics"}, "members offers the formats xlsx, csv, json, vcard", []string{kindsRoute}},
 		{[]string{"export", "calendar", "--format", "vcard"}, "calendar offers the formats", []string{kindsRoute}},
-		{[]string{"export", "roles", "--status", "all"}, "--status is for members only", []string{kindsRoute}},
+		{[]string{"export", "roles", "--status", "all"}, "--status is for members and department memberships only", []string{kindsRoute}},
 		{[]string{"export", "roles", "--lang", "de"}, "--lang is for calendar only", []string{kindsRoute}},
 		{[]string{"export", "roles", "--columns", "name,title"}, `unknown column "title" for roles`, []string{kindsRoute}},
 	}
@@ -320,7 +320,7 @@ func TestExportModuleKind(t *testing.T) {
 		{testKinds[3:], []string{"export", "members"}, `unknown kind "members" or not allowed: want calendar`},
 		{nil, []string{"export", "imkerei.hives"}, `this account may export none`},
 		{[]exportKind{hivesKind}, []string{"export", "imkerei.hives", "--format", "vcard"}, "imkerei.hives offers the formats xlsx, csv, json"},
-		{[]exportKind{hivesKind}, []string{"export", "imkerei.hives", "--status", "all"}, "--status is for members only"},
+		{[]exportKind{hivesKind}, []string{"export", "imkerei.hives", "--status", "all"}, "--status is for members and department memberships only"},
 		{[]exportKind{hivesKind}, []string{"export", "imkerei.hives", "--columns", "apiary,owner"}, `unknown column "owner" for imkerei.hives`},
 	}
 	for _, tc := range cases {

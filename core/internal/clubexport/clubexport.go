@@ -1,5 +1,6 @@
 // Package clubexport exports the member list, the roles, the role
-// assignments and the club events of the club as XLSX, CSV, JSON, (members
+// assignments, the departments, the department memberships and the club
+// events of the club as XLSX, CSV, JSON, (members
 // only) vCard or (club events only) iCalendar, and the kinds of data the
 // modules declare in provides.exports as XLSX, CSV or JSON, fetched page by
 // page from the module (docs/export.md); it keeps
@@ -28,6 +29,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
@@ -46,6 +48,8 @@ const (
 	ActionRoles           = "export.roles"
 	ActionRoleAssignments = "export.role_assignments"
 	ActionCalendar        = "export.calendar"
+	ActionDepartments     = "export.departments"
+	ActionMemberships     = "export.department_memberships"
 )
 
 // Kinds of data the export offers.
@@ -54,6 +58,8 @@ const (
 	KindRoles           = "roles"
 	KindRoleAssignments = "role_assignments"
 	KindCalendar        = "calendar"
+	KindDepartments     = "departments"
+	KindMemberships     = "department_memberships"
 )
 
 // Format is a file format of the export.
@@ -93,6 +99,9 @@ type Kind struct {
 	// JSONFormat and JSONKey name the JSON document and its list.
 	JSONFormat string
 	JSONKey    string
+	// Departments tells whether the kind reads the club structure; without
+	// a DepartmentSource it is not offered.
+	Departments bool
 	// Module is the ID of the module of a module kind, "" for a kind of
 	// the core.
 	Module string
@@ -106,13 +115,16 @@ type Kind struct {
 
 // Kinds are the kinds of data in the order the UI offers them. Role
 // assignments name persons, so they need both rights: core.roles.read for
-// the roles and core.members.read for the names. The club events need no
-// right: every account sees exactly them in its calendar and its
+// the roles and core.members.read for the names. Departments and
+// memberships need core.members.read, which also reads them in the member
+// list. The status filter of the memberships selects by their own status:
+// active the effective ones today, left the past ones. The club events need
+// no right: every account sees exactly them in its calendar and its
 // subscription link already.
 var Kinds = []Kind{
 	{
 		Key: KindMembers, Path: "members",
-		Columns:     []string{"given_name", "family_name", "joined_on", "left_on", "status", "id"},
+		Columns:     []string{"given_name", "family_name", "joined_on", "left_on", "status", "departments", "id"},
 		Preselected: []string{"given_name", "family_name", "status"},
 		Formats:     []Format{FormatXLSX, FormatCSV, FormatJSON, FormatVCard},
 		Rights:      []access.Right{access.MembersRead},
@@ -136,6 +148,24 @@ var Kinds = []Kind{
 		Rights:      []access.Right{access.RolesRead, access.MembersRead},
 		Action:      ActionRoleAssignments,
 		JSONFormat:  "vereinos.role-assignments-export.v1", JSONKey: "assignments",
+	},
+	{
+		Key: KindDepartments, Path: "departments",
+		Columns:     []string{"id", "key", "name", "parent_id", "path", "fee_types"},
+		Preselected: []string{"path", "fee_types"},
+		Formats:     []Format{FormatXLSX, FormatCSV, FormatJSON},
+		Rights:      []access.Right{access.MembersRead},
+		Action:      ActionDepartments, Departments: true,
+		JSONFormat: "vereinos.departments-export.v1", JSONKey: "departments",
+	},
+	{
+		Key: KindMemberships, Path: "department-memberships",
+		Columns:     []string{"member_id", "given_name", "family_name", "department", "path", "fee_type", "started_on", "ended_on", "status"},
+		Preselected: []string{"given_name", "family_name", "path", "fee_type", "started_on", "ended_on"},
+		Formats:     []Format{FormatXLSX, FormatCSV, FormatJSON},
+		Rights:      []access.Right{access.MembersRead},
+		Action:      ActionMemberships, Status: true, Departments: true,
+		JSONFormat: "vereinos.department-memberships-export.v1", JSONKey: "memberships",
 	},
 	{
 		Key: KindCalendar, Path: "calendar",
@@ -352,6 +382,25 @@ type CalendarSource interface {
 	Location(tz string) *time.Location
 }
 
+// DepartmentSource reads the club structure (departments.Service).
+type DepartmentSource interface {
+	Structure(ctx context.Context) ([]departments.Node, error)
+	MembershipRows(ctx context.Context, scope departments.Scope, limit, offset int) ([]departments.MembershipRow, error)
+	CountMemberships(ctx context.Context, scope departments.Scope) (int, error)
+	CurrentPaths(ctx context.Context, memberIDs []string) (map[string][]string, error)
+}
+
+// scopeOf is the scope of memberships the status filter selects.
+func scopeOf(st members.Status) departments.Scope {
+	switch st {
+	case members.StatusActive:
+		return departments.ScopeCurrent
+	case members.StatusLeft:
+		return departments.ScopePast
+	}
+	return departments.ScopeAll
+}
+
 // AuditLog records the downloads (audit.Log).
 type AuditLog interface {
 	Append(ctx context.Context, e audit.Entry) (int64, error)
@@ -371,7 +420,10 @@ type Options struct {
 	// Calendar may be nil where no download is served (desk, purge);
 	// NewHandler needs it.
 	Calendar CalendarSource
-	Audit    AuditLog
+	// Departments may be nil: then the kinds of the structure are not
+	// offered and the column departments of members stays empty.
+	Departments DepartmentSource
+	Audit       AuditLog
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 	// Now replaces time.Now; tests fix it.
@@ -393,6 +445,7 @@ type Service struct {
 	members  MemberSource
 	roles    RoleSource
 	calendar CalendarSource
+	depts    DepartmentSource
 	audit    AuditLog
 	log      *slog.Logger
 	now      func() time.Time
@@ -410,7 +463,7 @@ func New(opts Options) (*Service, error) {
 	if opts.Modules != nil && (opts.Caller == nil || opts.Subjects == nil) {
 		return nil, errors.New("clubexport: modules need a caller and subjects")
 	}
-	s := &Service{st: opts.Store, members: opts.Members, roles: opts.Roles, calendar: opts.Calendar, audit: opts.Audit, log: opts.Logger, now: opts.Now, pageSize: opts.PageSize,
+	s := &Service{st: opts.Store, members: opts.Members, roles: opts.Roles, calendar: opts.Calendar, depts: opts.Departments, audit: opts.Audit, log: opts.Logger, now: opts.Now, pageSize: opts.PageSize,
 		modules: opts.Modules, caller: opts.Caller, subjects: opts.Subjects}
 	if s.log == nil {
 		s.log = slog.Default()

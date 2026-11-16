@@ -2,6 +2,7 @@ package members
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"go/parser"
@@ -15,6 +16,7 @@ import (
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
 const (
@@ -230,4 +232,74 @@ func TestMembersDoesNotImportDepartments(t *testing.T) {
 	if !seen[module+"core/internal/store"] {
 		t.Fatal("the walk did not follow the imports")
 	}
+}
+
+// ImportWith hands its hook the member of every entry: the new one, or
+// the one of the register with the same name and joining date. An error
+// of the hook rolls back the import.
+func TestImportWithAfter(t *testing.T) {
+	ctx := context.Background()
+	svc, _, st := newService(t, 3, "2026-05-01")
+	known, err := svc.Create(ctx, testActor, NewMember{GivenName: "Anna", FamilyName: "Alt", JoinedOn: "2020-01-01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms := []ImportMember{
+		{GivenName: "Bert", FamilyName: "Neu", JoinedOn: "2021-01-01"},
+		{GivenName: "anna", FamilyName: "ALT", JoinedOn: "2020-01-01"},
+	}
+	var got []string
+	res, err := svc.ImportWith(ctx, testActor, ms, nil, nil, func(_ context.Context, tx *sql.Tx, ids []string) error {
+		got = ids
+		// The new member is there in the transaction.
+		var n int
+		return tx.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE id = ?`, ids[0]).Scan(&n)
+	})
+	if err != nil || res.Created != 1 || res.Skipped != 1 {
+		t.Fatalf("import: %+v %v", res, err)
+	}
+	if len(got) != 2 || got[1] != known.ID || got[0] == "" || got[0] == known.ID {
+		t.Fatalf("ids %v", got)
+	}
+
+	before := countMembers(t, st)
+	failure := errors.New("refused")
+	_, err = svc.ImportWith(ctx, testActor, []ImportMember{{GivenName: "Carla", FamilyName: "Neu", JoinedOn: "2022-01-01"}}, nil, nil,
+		func(context.Context, *sql.Tx, []string) error { return failure })
+	if !errors.Is(err, failure) || countMembers(t, st) != before {
+		t.Fatalf("hook error: %v", err)
+	}
+}
+
+// A key more than one member of the register has gives the hook no id:
+// ImportWith does not guess which of them the entry means.
+func TestImportWithAfterAmbiguous(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	for range 2 {
+		if _, err := svc.Create(ctx, testActor, NewMember{GivenName: "Max", FamilyName: "Müller", JoinedOn: "2020-01-01"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	res, err := svc.ImportWith(ctx, testActor, []ImportMember{{GivenName: "Max", FamilyName: "Müller", JoinedOn: "2020-01-01"}}, nil, nil,
+		func(_ context.Context, _ *sql.Tx, ids []string) error {
+			got = ids
+			return nil
+		})
+	if err != nil || res.Created != 0 || res.Skipped != 1 {
+		t.Fatalf("import: %+v %v", res, err)
+	}
+	if len(got) != 1 || got[0] != "" {
+		t.Fatalf("ids %v", got)
+	}
+}
+
+func countMembers(t *testing.T, st *store.Store) int {
+	t.Helper()
+	var n int
+	if err := st.DB().QueryRow(`SELECT count(*) FROM members`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

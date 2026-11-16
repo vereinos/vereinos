@@ -24,6 +24,8 @@ Der **Kurzschlüssel** (`a-z`, `0-9`, `-`) wird beim Anlegen aus dem Namen vorge
 
 **Prüfprotokoll:** Jede Änderung wird in derselben Transaktion protokolliert, nur mit Kennungen und Feldnamen (siehe [Prüfprotokoll](pruefprotokoll.md)). Die Einträge `member.department_*` verknüpfen die Kennung des Mitglieds mit der Kennung der Abteilung bis zum Ende der Frist des Prüfprotokolls (Standard 365 Tage), auch wenn die Zugehörigkeit oder das Mitglied schon gelöscht ist – wie die Einträge `member.*`. Nach der Löschung des Mitglieds kennt der Kern die Zuordnung Kennung → Person nicht mehr.
 
+**Export und Import:** Mit `core.members.read` lassen sich die Abteilungen und die Zugehörigkeiten (mit Namen der Mitglieder) als Datei herunterladen, die Mitgliederliste mit der Spalte „Abteilungen“ (siehe [Export](../export.md)). Der Assistent weist darauf hin, dass Zugehörigkeiten Gesundheit andeuten können. Jeder Download steht als `export.departments` bzw. `export.department_memberships` mit Format, Spalten, Filter und Anzahl im Prüfprotokoll, ohne Inhalte. Der [Import](../import.md#abteilungen) der Mitgliederliste legt Zugehörigkeiten nur zu vorhandenen Abteilungen an, über dieselbe Dienstfunktion wie die Oberfläche (`member.department_add`, Zähler `count_departments` in `import.members`); Abteilungen legt er nie an.
+
 **Auskunft (Art. 15):** Die [DSGVO-Auskunft](auskunft.md) enthält die Datei `core/department_memberships.json`: je Zugehörigkeit Kennung, Abteilungspfad (z. B. „Rehasport / Herzgruppe“), Beitragsart, Beginn, Ende und Status. Der Bericht nennt die Zahl der Zugehörigkeiten und diese Verarbeitung.
 
 **Löschung:**

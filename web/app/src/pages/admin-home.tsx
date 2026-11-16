@@ -10,6 +10,13 @@ import { allowedDestinations } from '@/components/navigation';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
+import {
+  DEPARTMENTS_WIZARD_PATH,
+  getDepartmentsWizard,
+  listDepartments,
+  RIGHT_DEPARTMENTS_WRITE,
+  saveDepartmentsWizard,
+} from '@/lib/departments';
 import { coreFailedUnseen, coreTone, getCoreUpdate, type CoreUpdate } from '@/lib/core-update';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
@@ -45,6 +52,7 @@ export function AdminHomePage() {
   const coreFailed = useCoreFailed(grantsHave(grants, RIGHT_TRANSPORT_APPLY));
   const remind =
     grantsHave(grants, RIGHT_CLUB_WRITE) && (wizard?.state === 'open' || wizard?.state === 'later');
+  const structure = useStructureReminder(grantsHave(grants, RIGHT_DEPARTMENTS_WRITE));
 
   return (
     <div className="flex flex-col gap-6">
@@ -67,6 +75,34 @@ export function AdminHomePage() {
               {t('admin.home.wizardContinue')}
             </Link>
           </Button>
+        </section>
+      )}
+
+      {structure.show && (
+        <section
+          aria-labelledby="admin-structure-title"
+          className="flex flex-col items-start gap-3 rounded-medium bg-secondary-container p-4 text-on-secondary-container"
+          data-structure-reminder=""
+        >
+          <h2 id="admin-structure-title" className="text-title-medium">
+            {t('admin.home.structureTitle')}
+          </h2>
+          <p className="text-body-large">{t('admin.home.structureText')}</p>
+          <div className="flex max-w-full flex-wrap gap-2">
+            <Button asChild className={wrapButtonClass}>
+              <Link to={DEPARTMENTS_WIZARD_PATH} aria-describedby="admin-structure-title">
+                {t('admin.home.structureStart')}
+              </Link>
+            </Button>
+            <Button variant="ghost" className={wrapButtonClass} aria-describedby="admin-structure-title" onClick={structure.dismiss}>
+              {t('admin.home.structureNotNow')}
+            </Button>
+          </div>
+          {structure.failed && (
+            <p role="alert" className="text-body-medium">
+              {t('admin.home.structureFailed')}
+            </p>
+          )}
         </section>
       )}
 
@@ -141,6 +177,34 @@ function usePrintOpen(allowed: boolean): number | 'error' {
     return () => controller.abort();
   }, [allowed]);
   return allowed ? open : 0;
+}
+
+/**
+ * Whether to offer the assistant "Set up departments": the club has no
+ * department yet and nobody chose "Not now" or finished it. dismiss is
+ * "Not now" of the card; failed tells it could not be stored.
+ */
+function useStructureReminder(allowed: boolean): { show: boolean; failed: boolean; dismiss: () => void } {
+  const [show, setShow] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!allowed) return;
+    const controller = new AbortController();
+    Promise.all([getDepartmentsWizard(controller.signal), listDepartments(controller.signal)]).then(
+      ([state, list]) => !controller.signal.aborted && setShow((state === 'open' || state === 'later') && list.length === 0),
+      // Quietly without the reminder: it is an offer, not a task.
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [allowed]);
+  const dismiss = () => {
+    setFailed(false);
+    saveDepartmentsWizard('dismissed').then(
+      () => setShow(false),
+      () => setFailed(true),
+    );
+  };
+  return { show: allowed && show, failed, dismiss };
 }
 
 /**
