@@ -18,6 +18,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // maxForm limits the body of token and userinfo requests.
@@ -34,7 +35,7 @@ var (
 
 // Handler serves DiscoveryPath and everything below Prefix.
 func (p *Provider) Handler() http.Handler {
-	mux := http.NewServeMux()
+	mux := routes.NewMux()
 	mux.HandleFunc("GET "+DiscoveryPath, p.discovery)
 	mux.HandleFunc("GET "+JWKSPath, p.jwks)
 	mux.HandleFunc("GET "+AuthorizePath, p.authorize)

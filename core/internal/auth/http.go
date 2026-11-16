@@ -14,6 +14,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Prefix is where the sign-in API is mounted.
@@ -25,7 +26,7 @@ const maxBody = 16 << 10
 type handler struct {
 	s       *Service
 	limiter *rateLimiter
-	mux     *http.ServeMux
+	mux     *routes.Mux
 }
 
 // NewHandler serves the sign-in API under Prefix. Before routing it
@@ -33,7 +34,7 @@ type handler struct {
 // unsafe methods from a foreign origin (403) and POST and PATCH requests
 // without a JSON content type (415).
 func NewHandler(s *Service) http.Handler {
-	h := &handler{s: s, limiter: newRateLimiter(s.now), mux: http.NewServeMux()}
+	h := &handler{s: s, limiter: newRateLimiter(s.now), mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix+"/status", h.status)
 	h.mux.HandleFunc("POST "+Prefix+"/setup/begin", h.setupBegin)
 	h.mux.HandleFunc("POST "+Prefix+"/setup/finish", h.setupFinish)
@@ -393,6 +394,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "totp_exists", nil)
 	case errors.Is(err, ErrNoTOTP):
 		writeError(w, http.StatusConflict, "no_totp", nil)
+	case errors.Is(err, ErrNoPasskey):
+		writeError(w, http.StatusConflict, "no_passkey", nil)
 	case errors.Is(err, ErrTOTPInvalid):
 		writeError(w, http.StatusUnauthorized, "totp_invalid", nil)
 	case errors.Is(err, ErrTOTPReplay):

@@ -38,6 +38,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -245,7 +246,7 @@ func (s *Service) Resource() string { return s.resource }
 // metadata documents and the APIs of the consent page and the
 // connections. vos-core mounts it at each of those prefixes.
 func (s *Service) Handler() http.Handler {
-	mux := http.NewServeMux()
+	mux := routes.NewMux()
 	mux.Handle(Path, s.endpoint())
 	mux.Handle("GET "+ResourceMetadataPath, s.resourceMetadata())
 	mux.HandleFunc("GET "+AuthServerMetadataPath, s.authServerMetadata)

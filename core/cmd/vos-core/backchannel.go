@@ -16,6 +16,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roledir"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/tiles"
 )
 
@@ -32,7 +33,7 @@ type backRoutes struct {
 // passes neither clientaddr nor the ingress nor the security headers of
 // the UI.
 func newBackHandler(r backRoutes) http.Handler {
-	mux := http.NewServeMux()
+	mux := routes.NewMux()
 	for _, pattern := range []string{
 		"GET " + oidc.DiscoveryPath,
 		"GET " + oidc.JWKSPath,

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/webui"
 )
 
@@ -25,6 +26,8 @@ func WithAPI(prefix string, h http.Handler) Option {
 		panic(fmt.Sprintf("server: invalid API mount %q", prefix))
 	}
 	return func(mux *http.ServeMux) {
+		routes.Record(prefix)
+		routes.Record(prefix + "/")
 		mux.Handle(prefix, h)
 		mux.Handle(prefix+"/", h)
 	}
@@ -32,6 +35,8 @@ func WithAPI(prefix string, h http.Handler) Option {
 
 func NewHandler(version string, opts ...Option) http.Handler {
 	mux := http.NewServeMux()
+	routes.Record("GET /vos/health")
+	routes.Record("/")
 	mux.HandleFunc("GET /vos/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
 	})

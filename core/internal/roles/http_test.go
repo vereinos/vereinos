@@ -107,7 +107,7 @@ func missingRight(method string) access.Right {
 	return access.RolesWrite
 }
 
-var routes = []struct{ method, path, body string }{
+var apiRoutes = []struct{ method, path, body string }{
 	{"GET", Prefix, ""},
 	{"GET", Prefix + "?principal=" + acct("kw"), ""},
 	{"GET", Prefix + "/rights", ""},
@@ -134,7 +134,7 @@ func TestNewHandlerChecksArguments(t *testing.T) {
 func TestAPIAuthorization(t *testing.T) {
 	a := newAPI(t)
 	before := len(a.entries())
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		t.Run("unauthenticated "+rt.method+" "+rt.path, func(t *testing.T) {
 			rec := a.do("", rt.method, rt.path, rt.body)
 			a.wantError(rec, http.StatusUnauthorized, "unauthenticated", nil)
@@ -538,7 +538,7 @@ func TestAPIReauthBeforeParsing(t *testing.T) {
 
 func TestAPIReadNeedsNoFreshSession(t *testing.T) {
 	a := newAPI(t)
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		if rt.method != "GET" {
 			continue
 		}
@@ -569,7 +569,7 @@ func TestAPIZeroPrincipalFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rt := range routes {
+	for _, rt := range apiRoutes {
 		rec := serve(h, "", rt.method, rt.path, rt.body)
 		if rt.method == "GET" {
 			if rec.Code != http.StatusOK {

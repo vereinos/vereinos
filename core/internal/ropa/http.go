@@ -10,6 +10,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Prefix is where the API is mounted.
@@ -31,7 +32,7 @@ type handler struct {
 	b     *Builder
 	authz access.Authorizer
 	audit AuditLog
-	mux   *http.ServeMux
+	mux   *routes.Mux
 }
 
 // NewHandler serves the register under Prefix: GET Prefix?lang= as JSON
@@ -41,7 +42,7 @@ func NewHandler(b *Builder, authz access.Authorizer, log AuditLog) (http.Handler
 	if b == nil || authz == nil || log == nil {
 		return nil, errors.New("ropa: handler needs a builder, an authorizer and an audit log")
 	}
-	h := &handler{b: b, authz: authz, audit: log, mux: http.NewServeMux()}
+	h := &handler{b: b, authz: authz, audit: log, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.view)
 	h.mux.HandleFunc("GET "+Prefix+"/download", h.download)
 	return h, nil

@@ -15,6 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Limits of a request besides the file.
@@ -32,7 +33,7 @@ const (
 type Handler struct {
 	s     *Service
 	authz access.Authorizer
-	mux   *http.ServeMux
+	mux   *routes.Mux
 }
 
 // NewHandler builds the API on s.
@@ -40,7 +41,7 @@ func NewHandler(s *Service, authz access.Authorizer) (*Handler, error) {
 	if s == nil || authz == nil {
 		return nil, errors.New("clubimport: service and authorizer are required")
 	}
-	h := &Handler{s: s, authz: authz, mux: http.NewServeMux()}
+	h := &Handler{s: s, authz: authz, mux: routes.NewMux()}
 	h.mux.HandleFunc("POST "+Prefix+"/members/preview", h.authorized(false, h.preview))
 	h.mux.HandleFunc("GET "+Prefix+"/suggestion", h.authorized(false, h.suggestionStatus))
 	h.mux.HandleFunc("POST "+Prefix+"/members/suggestion", h.authorized(false, h.suggestion))

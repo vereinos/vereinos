@@ -373,11 +373,15 @@ func canRemove(ctx context.Context, tx *sql.Tx, accountID string, what int) erro
 }
 
 // ReauthBegin starts a confirmation with one of the account's own
-// passkeys.
+// passkeys; ErrNoPasskey if it has none (a guest without passkey, an
+// account with the authenticator app only).
 func (s *Service) ReauthBegin(ctx context.Context, sess Session) (Begin, error) {
 	creds, err := s.credentials(ctx, s.db, sess.AccountID)
 	if err != nil {
 		return Begin{}, fmt.Errorf("auth: reauth: %w", err)
+	}
+	if len(creds) == 0 {
+		return Begin{}, ErrNoPasskey
 	}
 	u := &user{id: sess.AccountID, creds: creds}
 	assertion, session, err := s.wa.BeginLogin(u, webauthn.WithUserVerification(protocol.VerificationRequired))

@@ -17,6 +17,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Paths of the member and the board API.
@@ -42,7 +43,7 @@ type Handler struct {
 	id    access.Identifier
 	authz access.Authorizer
 	log   *slog.Logger
-	mux   *http.ServeMux
+	mux   *routes.Mux
 }
 
 // NewHandler builds the APIs on s.
@@ -50,7 +51,7 @@ func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Han
 	if s == nil || id == nil || authz == nil {
 		return nil, errors.New("inbox: service, identifier and authorizer are required")
 	}
-	h := &Handler{s: s, id: id, authz: authz, log: s.log, mux: http.NewServeMux()}
+	h := &Handler{s: s, id: id, authz: authz, log: s.log, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("GET "+Prefix+"/{id}/file", h.file)
 	h.mux.HandleFunc("GET "+Prefix+"/{id}/protocol", h.protocol)

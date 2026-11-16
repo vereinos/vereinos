@@ -162,6 +162,9 @@ var (
 	ErrTOTPExists = errors.New("auth: totp already set up")
 	// ErrNoTOTP means the account has no TOTP to confirm with (HTTP 409).
 	ErrNoTOTP = errors.New("auth: totp not set up")
+	// ErrNoPasskey means the account has no passkey to confirm with (HTTP
+	// 409).
+	ErrNoPasskey = errors.New("auth: no passkey")
 	// ErrTOTPInvalid means the code is wrong (HTTP 401).
 	ErrTOTPInvalid = errors.New("auth: invalid totp code")
 	// ErrTOTPReplay means the code's time step was used already (HTTP 401).

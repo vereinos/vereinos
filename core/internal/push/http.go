@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Paths of the session API.
@@ -33,7 +34,7 @@ type Handler struct {
 	s   *Service
 	id  access.Identifier
 	log *slog.Logger
-	mux *http.ServeMux
+	mux *routes.Mux
 }
 
 // NewHandler builds the session API on s.
@@ -41,7 +42,7 @@ func NewHandler(s *Service, id access.Identifier) (*Handler, error) {
 	if s == nil || id == nil {
 		return nil, errors.New("push: service and identifier are required")
 	}
-	h := &Handler{s: s, id: id, log: s.log, mux: http.NewServeMux()}
+	h := &Handler{s: s, id: id, log: s.log, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+KeyPath, h.key)
 	h.mux.HandleFunc("GET "+DevicesPath, h.devices)
 	h.mux.HandleFunc("POST "+DevicesPath, h.subscribe)

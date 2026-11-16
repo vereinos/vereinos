@@ -12,6 +12,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Prefix is where the role API is mounted.
@@ -23,7 +24,7 @@ const maxBody = 16 << 10
 type handler struct {
 	svc  *Service
 	auth access.Authorizer
-	mux  *http.ServeMux
+	mux  *routes.Mux
 }
 
 type principalKey struct{}
@@ -40,7 +41,7 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	if auth == nil {
 		return nil, errors.New("roles: handler needs an authorizer")
 	}
-	h := &handler{svc: svc, auth: auth, mux: http.NewServeMux()}
+	h := &handler{svc: svc, auth: auth, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("POST "+Prefix, h.create)
 	h.mux.HandleFunc("GET "+Prefix+"/rights", h.rights)

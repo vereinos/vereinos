@@ -12,6 +12,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
 	"codeberg.org/oerm/vereinos/core/internal/version"
@@ -131,7 +132,7 @@ func wireStand(c *core, authz access.Authorizer) []server.Option {
 	if c.supervisorSocket != "" {
 		sup = modules.NewClient(c.supervisorSocket, slog.Default())
 	}
-	mux := http.NewServeMux()
+	mux := routes.NewMux()
 	mux.HandleFunc("GET "+standPath, func(w http.ResponseWriter, r *http.Request) {
 		_, err := access.AuthorizeAll(authz, r, access.SystemRead, access.RolesRead)
 		switch {

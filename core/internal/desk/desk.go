@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -125,7 +126,7 @@ type Handler struct {
 	log     *slog.Logger
 	timeout time.Duration
 	now     func() time.Time
-	mux     *http.ServeMux
+	mux     *routes.Mux
 
 	mu      sync.RWMutex
 	sources []registered
@@ -154,7 +155,7 @@ func NewHandler(opts Options) (*Handler, error) {
 	if h.now == nil {
 		h.now = time.Now
 	}
-	h.mux = http.NewServeMux()
+	h.mux = routes.NewMux()
 	h.mux.HandleFunc("GET "+Prefix, h.get)
 	h.mux.HandleFunc("PUT "+TilesPath, h.putTiles)
 	return h, nil

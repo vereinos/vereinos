@@ -12,6 +12,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Paths of the API.
@@ -30,7 +31,7 @@ type handler struct {
 	id    access.Identifier
 	guest access.Identifier
 	authz access.Authorizer
-	mux   *http.ServeMux
+	mux   *routes.Mux
 }
 
 // NewHandler serves HelpersPrefix and HostsPrefix. Reading, resetting and
@@ -44,7 +45,7 @@ func NewHandler(s *Service, id, guest access.Identifier, authz access.Authorizer
 	if s == nil || id == nil || guest == nil || authz == nil {
 		return nil, errors.New("guests: handler needs service, identifiers and authorizer")
 	}
-	h := &handler{s: s, id: id, guest: guest, authz: authz, mux: http.NewServeMux()}
+	h := &handler{s: s, id: id, guest: guest, authz: authz, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+HelpersPrefix, h.helpers)
 	h.mux.HandleFunc("POST "+HelpersPrefix+"/invites", h.createInvite)
 	h.mux.HandleFunc("DELETE "+HelpersPrefix+"/invites/{id}", h.revokeInvite)

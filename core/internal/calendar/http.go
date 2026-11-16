@@ -17,6 +17,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
 // Paths of the session API and of the feed.
@@ -39,7 +40,7 @@ type Handler struct {
 	s      *Service
 	id     access.Identifier
 	log    *slog.Logger
-	mux    *http.ServeMux
+	mux    *routes.Mux
 	tokens *limiter
 	addrs  *limiter
 }
@@ -49,7 +50,7 @@ func NewHandler(s *Service, id access.Identifier) (*Handler, error) {
 	if s == nil || id == nil {
 		return nil, errors.New("calendar: service and identifier are required")
 	}
-	h := &Handler{s: s, id: id, log: s.log, mux: http.NewServeMux(),
+	h := &Handler{s: s, id: id, log: s.log, mux: routes.NewMux(),
 		tokens: newLimiter(tokenRatePerMin, s.now), addrs: newLimiter(addrRatePerMin, s.now)}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("GET "+FeedPath, h.feed)
