@@ -615,7 +615,8 @@
       "core_ai_manage": "Set up the AI: choose provider, model, allowed tasks and place of processing, test the connection and remove the setup",
       "core_terminal_use": "Open the web terminal: a shell with vos and the rights of your own account; changes that need a fresh confirmation are not possible in it",
       "core_mcp_use": "Connect AI applications: connect Claude, ChatGPT or an IDE to your own account and let it read with your own rights; administration does not hold it by itself",
-      "core_transport_apply": "Apply a transport: install the module updates of a plan, after a backup of every module and with a fresh confirmation"
+      "core_transport_apply": "Apply a transport: install the module updates of a plan, after a backup of every module and with a fresh confirmation",
+      "core_departments_write": "Manage departments and fee types: create, rename, move and delete them; recommended for the board and the administration only"
     },
     "account": {
       "label": "Roles",
