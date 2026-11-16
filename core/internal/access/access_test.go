@@ -141,14 +141,11 @@ func TestExplicit(t *testing.T) {
 	}
 }
 
-// Inviting guests is a member's right, not administration, and acts
-// club-wide only.
+// Inviting guests is a member's right, not administration, and admin
+// holds it.
 func TestGuestsInvite(t *testing.T) {
-	if slices.Contains(AdminRights(), GuestsInvite) || Explicit(GuestsInvite) || Scopable(GuestsInvite) {
-		t.Fatal("core.guests.invite must be no admin right, not explicit and not scopable")
-	}
-	if !Scopable(MembersRead) {
-		t.Fatal("core.members.read is scopable")
+	if slices.Contains(AdminRights(), GuestsInvite) || Explicit(GuestsInvite) {
+		t.Fatal("core.guests.invite must be no admin right and not explicit")
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -198,6 +199,13 @@ func (e *env) wire() {
 	e.auth.SetGuests(e.svc)
 	e.roles.SetAfterChange(e.svc.RightsChangedTx)
 	e.members.SetLeaveTx(e.svc.MemberLeavingTx)
+	e.members.SetLinkAccount(func(ctx context.Context, tx *sql.Tx, by audit.Actor, accountID, memberID string) error {
+		err := e.auth.LinkMemberTx(ctx, tx, by, accountID, memberID)
+		if errors.Is(err, auth.ErrMemberLinked) {
+			return fmt.Errorf("%w: %w", members.ErrAccountHasMember, err)
+		}
+		return err
+	})
 	e.members.SetAfterLeave(func(ctx context.Context, _ string) error { _, err := e.auth.LockLeftMembers(ctx); return err })
 	e.members.SetBeforeErase(func(ctx context.Context, tx *sql.Tx, id string) error {
 		if err := e.svc.MemberErasedTx(ctx, tx, audit.Actor{Type: audit.ActorSystem, ID: "members"}, id); err != nil {

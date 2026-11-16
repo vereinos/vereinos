@@ -81,7 +81,8 @@ const (
 	// (guests) and send a guest a new sign-in link (docs/rollen.md,
 	// docs/datenschutz/gaeste.md). The account must also belong to an
 	// active member, and creating a link needs a freshly confirmed
-	// session. It acts club-wide only (see Scopable).
+	// session. It acts club-wide only (scopable=false in
+	// docs/konzept-vereinsstruktur.md, T4 c).
 	GuestsInvite Right = "core.guests.invite"
 )
 
@@ -89,11 +90,6 @@ const (
 func CoreRights() []Right {
 	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite}
 }
-
-// Scopable reports whether right may later be given for a part of the
-// club only (docs/konzept-vereinsstruktur.md, T4 c). Inviting guests acts
-// club-wide only.
-func Scopable(right Right) bool { return right != GuestsInvite }
 
 // Explicit reports whether right is held only through a role that lists
 // it: the role admin, which holds every other right of the catalog, does

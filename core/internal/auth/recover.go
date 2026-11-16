@@ -29,6 +29,8 @@ const (
 )
 
 // AccountInfo is an account with its factors, for `vos-core recover`.
+// DisabledReason member_left of a guest (Kind) means "guest without
+// host"; a guest gets no recovery link at all.
 type AccountInfo struct {
 	Account
 	Factors

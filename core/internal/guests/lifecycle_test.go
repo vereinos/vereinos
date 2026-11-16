@@ -1,6 +1,7 @@
 package guests
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"testing"
@@ -223,8 +224,12 @@ func TestGuestReadingPlaces(t *testing.T) {
 			t.Fatalf("ListAccounts: %s is %q", a.ID, a.Kind)
 		}
 	}
-	// A guest never gets a member (POST /api/v1/members/self).
-	if _, err := e.members.CreateSelf(e.ctx, audit.Actor{Type: audit.ActorUser, ID: g.account}, g.account, members.NewMember{GivenName: "Tom", FamilyName: "X", JoinedOn: "2026-01-01"}); err == nil {
+	// A guest never gets a member (POST /api/v1/members/self: 409, not a
+	// CHECK failing with 500).
+	if _, err := e.members.CreateSelf(e.ctx, audit.Actor{Type: audit.ActorUser, ID: g.account}, g.account, members.NewMember{GivenName: "Tom", FamilyName: "X", JoinedOn: "2026-01-01"}); !errors.Is(err, members.ErrAccountHasMember) {
+		t.Fatalf("CreateSelf for a guest = %v", err)
+	}
+	if e.count(`SELECT COUNT(*) FROM members`) != 2 {
 		t.Fatal("member created for a guest")
 	}
 }

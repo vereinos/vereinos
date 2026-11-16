@@ -124,7 +124,7 @@ Alle Pfade nur über den Rückweg des Moduls (öffentlich `404`), mit dem Secret
 **Pflichten T4:**
 - (a) Eine Zugehörigkeit zu einem **bestehenden** Mitglied legt nur an, wer das Mitglied schon im Bereich hat oder das Recht vereinsweit hat; neue Mitglieder legt eine Abteilungsleitung nur zusammen mit einer Zugehörigkeit in ihrem Bereich an.
 - (b) Zugehörigkeiten außerhalb des Bereichs sind weder sichtbar noch änderbar; Zugehörigkeiten werden immer mit `WHERE id = ? AND member_id = ?` geladen (schon T1).
-- (c) **Nur vereinsweit** (Katalog-Kennzeichen `scopable=false`, im Trigger von `scoped_role_assignments` durchgesetzt): Austritt, Löschen auf Antrag, Einladung, vereinsweite Mitgliedsfelder bei Mitgliedern mit Zugehörigkeit außerhalb des Bereichs, alle `core.roles.*`, `core.accounts.*`, `core.privacy.manage`, `core.modules.manage`, `core.ai.manage`, `core.terminal.use`, `core.transport.apply`, `core.club.write`, `core.departments.write`.
+- (c) **Nur vereinsweit** (Katalog-Kennzeichen `scopable=false`, im Trigger von `scoped_role_assignments` durchgesetzt): Austritt, Löschen auf Antrag, Einladung, vereinsweite Mitgliedsfelder bei Mitgliedern mit Zugehörigkeit außerhalb des Bereichs, alle `core.roles.*`, `core.accounts.*`, `core.privacy.manage`, `core.modules.manage`, `core.ai.manage`, `core.terminal.use`, `core.transport.apply`, `core.club.write`, `core.departments.write`, `core.guests.invite` (Gäste, [Konzept Gastkonten](konzept-gastkonten.md); Gast-Rechte liegen außerhalb der Wegeliste in Abschnitt 6).
 
 ## 7. Risiken
 

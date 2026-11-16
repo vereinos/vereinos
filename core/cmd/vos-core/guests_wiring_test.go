@@ -196,4 +196,12 @@ func TestGuestWiring(t *testing.T) {
 	if err != nil || core.Account == nil || core.Account.Kind != "guest" {
 		t.Fatalf("core data of the guest: %+v %v", core, err)
 	}
+
+	// GET /gast never uses a link up: the token stays in the fragment.
+	link := e.admin.want(e.admin.do("POST", guests.HelpersPrefix+"/invites", map[string]string{}), http.StatusCreated).str("link")
+	_, token, _ := strings.Cut(link, "#")
+	page := newBrowser(t, e.h)
+	page.do("GET", guests.PagePath, nil)
+	page.do("GET", guests.PagePath+"?"+token, nil)
+	page.want(page.do("POST", auth.Prefix+"/guest-link/peek", map[string]string{"token": token}), http.StatusOK)
 }
