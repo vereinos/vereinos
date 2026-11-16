@@ -414,7 +414,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [~] Kleinkram VM-Test: Push-Fehlermeldung mit Grund (Brave u. a.) (#48); Postfach in der Navigation der Verwaltung, erste Person auf Wunsch als Mitglied anlegen, doppelte „Next steps“ von Paket und install.sh (#49) (job kleinkram-vm-test-32c2)
 - [ ] Rollen-Editor in der Oberfläche (#50)
 - [ ] Kalender: Modul „Termine“ (anlegen/ändern/löschen für Person, Rolle, später Gruppe) und Monatsansicht im Kern (#51)
-- [~] Konzept Systemlandschaft Test/Produktion mit Transportaufträgen, Sperre der Produktion, Rückweg Produktion → Test, Umschalter in der Oberfläche (#52) – Konzept in docs/konzept-systemlandschaft.md, geprüft; wartet auf Entscheidungen E1–E14 (job systemlandschaft-konzept-f1c2)
+- [~] Konzept Systemlandschaft Test/Produktion mit Transportaufträgen, Sperre der Produktion, Rückweg Produktion → Test, Umschalter in der Oberfläche (#52) – Konzept in docs/konzept-systemlandschaft.md, geprüft; Entscheidungen E1–E14 am 2026-11-16 nach Empfehlung, E1 mit dringendem Weg (Rückgängig/Korrektur ohne Wartezeit), E8 Abstand frei einstellbar; nächster Schritt: Job 1 (Markierung, Umschalter) (job systemlandschaft-konzept-f1c2)
 
 ## Kern 3 – Daten, KI, Recht
 - [x] Vereinsstruktur Teil 1: Abteilungen als Baum, Beitragsarten je Abteilung, Zugehörigkeit Mitglied↔Abteilung mit Beginn/Ende, Oberfläche, Import/Export, Auskunft und Verzeichnis (Entscheidung 2026-11-13; Konzept in docs/konzept-vereinsstruktur.md, geprüft von Sicherheit und Code; Spec-Entwurf lokal in factory/jobs/vereinsstruktur-konzept/spec.md) (job vereinsstruktur-1a-5fbd)
