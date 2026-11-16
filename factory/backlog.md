@@ -219,6 +219,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Release: Modul-Images reproduzierbar über Commits – ddd38d0 – Deployment (scripts/release, Modulversionen chat 2026.11.5, imkerei 2026.11.4)
 - [ ] Lokaler Test: public_url *.localhost – 9c6bc61 – Zugang (Cookie-Namen immer __Host-, doppelte Cookies = abgemeldet), Konfiguration, install.sh; Handprüfung VM (Leiste im Modul unter verein.localhost)
 - [ ] Angemeldet bleiben auf dem Handy – 05760d9 – Migration 0041, Zugang (Geräte-Sitzungen 90/180 Tage, Token-Rotation, Reuse-Erkennung), Nutzerdaten (Gerätename); Handprüfung auf dem Handy in der VM
+- [ ] Imkerei 3a-i Honigernte – f069f0c – Nutzerdaten (Ernten, Modul-Migration 0013), Modulversion imkerei 2026.11.5
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -428,7 +429,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Angemeldet bleiben auf dem Handy: Entscheidung Maintainer 2026-11-16 – Geräte-Sitzung 90 Tage, verlängert bei Nutzung, für alle Konten; heikle Aktionen weiter mit frischer Bestätigung; Handy verbinden per QR-Code vom PC oder per Link; Geräteliste mit Abmelden (VM-Test 2026-11-16: Anmeldung auf dem Handy zu oft) (job handy-angemeldet-bleiben-931a)
 - [ ] Handy verbinden per QR-Code vom PC (Teil 2 aus handy-angemeldet-bleiben-931a, Spec „Später“); Gerät umbenennen; angemeldet bleiben bei externer Anmeldung; DBSC
 - [ ] Module: Sitzungs-Cookies mit __Host- und Secure auch unter http://localhost/*.localhost, doppelte Cookies als keins werten, Regel zentral im SDK/Modul-Vorlage (Chat, Imkerei) – aus localhost-unterdomaene-502b (niedrig)
-- [~] Imkerei 3a-i: Honigernte im Backend mit Wartezeit-Prüfung (Spec in factory/jobs/imkerei-etappe3-konzept-90f0/spec.md, Konzept docs/konzept-imkerei-etappe3.md) (job imkerei-ernte-3a-i-c6e4)
+- [x] Imkerei 3a-i: Honigernte im Backend mit Wartezeit-Prüfung (Spec in factory/jobs/imkerei-etappe3-konzept-90f0/spec.md, Konzept docs/konzept-imkerei-etappe3.md) (job imkerei-ernte-3a-i-c6e4)
+- [ ] Imkerei: verwaiste HARVEST-Aktion (Ernte gelöscht, harvest_id NULL) lässt sich nicht mehr löschen – Sperre an HarvestID != nil knüpfen, Test (aus imkerei-ernte-3a-i-c6e4, niedrig)
+- [ ] Imkerei 3a-ii: Honigernte in der Oberfläche (Konzept docs/konzept-imkerei-etappe3.md)
 - [ ] Rollen-Editor in der Oberfläche (#50)
 - [ ] Kalender: Modul „Termine“ (anlegen/ändern/löschen für Person, Rolle, später Gruppe) und Monatsansicht im Kern (#51)
 - [~] Konzept Systemlandschaft Test/Produktion mit Transportaufträgen, Sperre der Produktion, Rückweg Produktion → Test, Umschalter in der Oberfläche (#52) – Konzept in docs/konzept-systemlandschaft.md, geprüft; Entscheidungen E1–E14 am 2026-11-16 nach Empfehlung, E1 mit dringendem Weg (Rückgängig/Korrektur ohne Wartezeit), E8 Abstand frei einstellbar; nächster Schritt: Job 1 (Markierung, Umschalter) (job systemlandschaft-konzept-f1c2)
