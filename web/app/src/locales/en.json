@@ -119,6 +119,13 @@
       "checkFields": "Please check the marked fields.",
       "submit": "Create passkey"
     },
+    "continue": {
+      "title": "You are signed in",
+      "leaving": "Continuing to the module …",
+      "stuck": "Signing in to the module did not continue on its own. Use the button to try again.",
+      "submit": "Continue to the module",
+      "home": "Go to the home page"
+    },
     "signIn": {
       "title": "Sign in",
       "intro": "Sign in with the passkey you created during setup. Your device will then ask for your PIN, fingerprint or face.",

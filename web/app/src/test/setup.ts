@@ -12,6 +12,8 @@ afterEach(() => {
   resetMedia();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  // After restoreAllMocks: a test may have replaced the getter.
+  window.sessionStorage.clear();
 });
 
 // jsdom has no showModal()/close(); enough of <dialog> for the components.

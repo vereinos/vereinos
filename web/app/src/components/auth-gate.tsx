@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { useAuth } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
+import { ContinueToModule } from '@/components/continue-to-module';
+import { continuePath } from '@/pages/sign-in';
 import { SecondFactorRequiredPage } from '@/pages/second-factor-required';
 
 export const SETUP_PATH = '/einrichten';
@@ -62,11 +64,18 @@ export function AuthGate() {
   if (pathname === SETUP_PATH && setUpHere.current) {
     return <Navigate to={CLUB_WIZARD_PATH} replace />;
   }
+  // The core allows nothing else until a passkey or authenticator app is set up.
+  const enforced = status.account?.secondFactor?.enforced;
+  if (pathname === SIGN_IN_PATH && !enforced) {
+    // A module's sign-in arrives here with a session the core did not see:
+    // the strict cookie is not sent on a navigation from another site.
+    const next = continuePath(new URLSearchParams(search).get('weiter'));
+    if (next) return <ContinueToModule to={next} />;
+  }
   if (pathname === SETUP_PATH || pathname === SIGN_IN_PATH) {
     return <Navigate to="/" replace />;
   }
-  // The core allows nothing else until a passkey or authenticator app is set up.
-  if (status.account?.secondFactor?.enforced) {
+  if (enforced) {
     return <SecondFactorRequiredPage />;
   }
   return <Outlet />;
