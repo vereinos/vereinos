@@ -36,6 +36,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000003",
               "inspectionId": null,
+              "harvestId": null,
               "date": "2026-10-20T17:00:00.000Z",
               "type": "FEEDING",
               "notes": "abends",
@@ -96,7 +97,8 @@
           "createdAt": "2026-10-26T12:30:00.000Z",
           "updatedAt": "2026-10-26T12:30:00.000Z"
         }
-      ]
+      ],
+      "harvests": []
     }
   ],
   "memberships": [],

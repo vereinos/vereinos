@@ -40,6 +40,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000010",
               "inspectionId": null,
+              "harvestId": null,
               "date": "2026-10-20T06:00:00.000Z",
               "type": "TREATMENT",
               "notes": null,
@@ -64,6 +65,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000012",
               "inspectionId": null,
+              "harvestId": null,
               "date": "2026-10-22T09:00:00.000Z",
               "type": "TREATMENT",
               "notes": null,
@@ -83,6 +85,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000014",
               "inspectionId": null,
+              "harvestId": null,
               "date": "2026-10-23T09:00:00.000Z",
               "type": "TREATMENT",
               "notes": null,
@@ -108,7 +111,8 @@
         }
       ],
       "batchInspections": [],
-      "quickChecks": []
+      "quickChecks": [],
+      "harvests": []
     }
   ],
   "memberships": [],

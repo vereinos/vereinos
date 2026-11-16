@@ -31,6 +31,7 @@ type actionJSON struct {
 	ID                string         `json:"id"`
 	HiveID            string         `json:"hiveId"`
 	InspectionID      *string        `json:"inspectionId"`
+	HarvestID         *string        `json:"harvestId"`
 	Date              string         `json:"date"`
 	Type              string         `json:"type"`
 	Notes             *string        `json:"notes"`
@@ -652,7 +653,9 @@ func TestActionValidation(t *testing.T) {
 		{"51 actions", "POST", "/api/inspections", inspection(many), ""},
 		{"actions null", "POST", "/api/inspections", inspection(nil), ""},
 		{"action without type", "POST", "/api/inspections", inspection([]any{map[string]any{"details": map[string]any{"type": "OTHER"}}}), ""},
-		{"action not supported", "POST", "/api/inspections", inspection([]any{action("HARVEST", map[string]any{"amount": 10, "unit": "kg"}, nil)}), ""},
+		{"HARVEST at an inspection", "POST", "/api/inspections", inspection([]any{action("HARVEST", map[string]any{"amount": 10, "unit": "kg"}, nil)}), ""},
+		{"HARVEST by patch", "PATCH", "/api/inspections/" + in.ID, map[string]any{"actions": []any{action("HARVEST", map[string]any{"amount": 10, "unit": "kg"}, nil)}}, ""},
+		{"HARVEST by put", "PUT", "/api/actions/" + x.ID, action("HARVEST", map[string]any{"amount": 10, "unit": "kg"}, nil), ""},
 		{"action with hiveId", "POST", "/api/inspections", inspection([]any{action("OTHER", nil, map[string]any{"hiveId": h.ID})}), ""},
 		{"action with date", "POST", "/api/inspections", inspection([]any{action("OTHER", nil, map[string]any{"date": "2026-10-20T10:00:00Z"})}), ""},
 		{"action out of range", "POST", "/api/inspections", inspection([]any{frame(1), map[string]any{"type": "FRAME", "details": map[string]any{"type": "FRAME", "quantity": 4711}}}), "4711"},
@@ -679,7 +682,7 @@ func TestActionValidation(t *testing.T) {
 			if strings.Contains(body, "Geheimnis") || tc.value != "" && strings.Contains(body, tc.value) {
 				t.Fatalf("the error repeats a value: %s", body)
 			}
-			if strings.HasPrefix(tc.name, "HARVEST") && !strings.Contains(body, tc.name+" actions are not supported yet") {
+			if strings.HasPrefix(tc.name, "HARVEST") && !strings.Contains(body, "HARVEST actions are created by finishing a harvest") {
 				t.Errorf("message: %s", body)
 			}
 			if strings.HasSuffix(tc.name, "productId unknown") || tc.name == "treatment at an inspection" {
