@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
@@ -62,5 +63,18 @@ func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by 
 			return fmt.Errorf("leave guard: %w", members.ErrLastAdmin)
 		}
 		return nil
+	}
+}
+
+// linkAccount returns the hook of members.Service.SetLinkAccount: it binds
+// the account to its new member with auth.Service.LinkMemberTx and turns
+// auth.ErrMemberLinked into members.ErrAccountHasMember (HTTP 409).
+func linkAccount(a *auth.Service) members.LinkAccountFunc {
+	return func(ctx context.Context, tx *sql.Tx, by audit.Actor, accountID, memberID string) error {
+		err := a.LinkMemberTx(ctx, tx, by, accountID, memberID)
+		if errors.Is(err, auth.ErrMemberLinked) {
+			return fmt.Errorf("%w: %w", members.ErrAccountHasMember, err)
+		}
+		return err
 	}
 }

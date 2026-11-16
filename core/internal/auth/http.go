@@ -109,6 +109,9 @@ type accountJSON struct {
 	ID          string       `json:"id"`
 	DisplayName string       `json:"display_name"`
 	Factors     *factorsJSON `json:"factors,omitempty"`
+	// Member: the account belongs to a member (the club wizard asks the
+	// first person otherwise).
+	Member bool `json:"member"`
 }
 
 type factorsJSON struct {
@@ -149,7 +152,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out.Authenticated = true
-		out.Account = &accountJSON{ID: acc.ID, DisplayName: acc.DisplayName, Factors: &factorsJSON{Passkeys: f.Passkeys, TOTP: f.TOTP}}
+		out.Account = &accountJSON{ID: acc.ID, DisplayName: acc.DisplayName, Factors: &factorsJSON{Passkeys: f.Passkeys, TOTP: f.TOTP}, Member: acc.MemberID != ""}
 		out.ExpiresAt = formatTime(sess.ExpiresAt)
 		sf := secondFactorStatus(sess.factors)
 		out.SecondFactor = &sf
@@ -230,7 +233,7 @@ type signedInJSON struct {
 func (h *handler) signedIn(w http.ResponseWriter, res SignIn) {
 	http.SetCookie(w, h.s.cookie(res.Token, res.Session.ExpiresAt))
 	writeJSON(w, http.StatusOK, signedInJSON{
-		Account:   accountJSON{ID: res.Account.ID, DisplayName: res.Account.DisplayName},
+		Account:   accountJSON{ID: res.Account.ID, DisplayName: res.Account.DisplayName, Member: res.Account.MemberID != ""},
 		ExpiresAt: formatTime(res.Session.ExpiresAt),
 	})
 }

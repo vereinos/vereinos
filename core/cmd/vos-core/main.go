@@ -757,6 +757,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		_, err := authSvc.LockLeftMembers(ctx)
 		return err
 	})
+	membersSvc.SetLinkAccount(linkAccount(authSvc))
 	clubSvc, err := club.New(st, auditLog)
 	if err != nil {
 		return nil, err

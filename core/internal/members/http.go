@@ -44,6 +44,7 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h := &handler{svc: svc, auth: auth, mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("POST "+Prefix, h.create)
+	h.mux.HandleFunc("POST "+Prefix+"/self", h.createSelf)
 	h.mux.HandleFunc("GET "+Prefix+"/{id}", h.get)
 	h.mux.HandleFunc("PATCH "+Prefix+"/{id}", h.update)
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/leave", h.leave)
@@ -230,6 +231,34 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, h.toJSON(m))
 }
 
+// createSelf creates a member for the account of the session and binds
+// the account to it (Service.CreateSelf): the first person after the
+// setup, who has an account but no member. Only the session's own account
+// is bound, never one from the body. A request with an Authorization
+// header (the CLI) is refused: it is a step of the setup in the browser.
+func (h *handler) createSelf(w http.ResponseWriter, r *http.Request) {
+	p := principal(r)
+	if p.ID == "" || r.Header.Get("Authorization") != "" {
+		writeError(w, http.StatusForbidden, "session_required", nil)
+		return
+	}
+	var in struct {
+		GivenName  string `json:"given_name"`
+		FamilyName string `json:"family_name"`
+		JoinedOn   string `json:"joined_on"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	m, err := h.svc.CreateSelf(r.Context(), actor(r), p.ID, NewMember{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
+	if err != nil {
+		h.fail(w, r, "", err)
+		return
+	}
+	w.Header().Set("Location", Prefix+"/"+m.ID)
+	writeJSON(w, http.StatusCreated, h.toJSON(m))
+}
+
 func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var in struct {
@@ -315,6 +344,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, id string, err er
 		writeError(w, http.StatusConflict, "self", nil)
 	case errors.Is(err, ErrLastAdmin):
 		writeError(w, http.StatusConflict, "last_admin", nil)
+	case errors.Is(err, ErrAccountHasMember):
+		writeError(w, http.StatusConflict, "account_has_member", nil)
 	case errors.Is(err, access.ErrForbidden):
 		// Leave guard and erasure refuse with the bare ErrForbidden: no
 		// right named, so nobody learns that the member's account holds roles.

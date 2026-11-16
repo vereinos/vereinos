@@ -2,7 +2,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import swSource from '../../public/sw.js?raw';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
-import { browserAndSystem, clearLater, DEVICE_KEY, HINT_KEY, parseDevices, PUSH_CONSENT_VERSION, setHintChoice } from '@/lib/push';
+import { browserAndSystem, clearLater, DEVICE_KEY, forgetBrave, HINT_KEY, isBrave, parseDevices, PUSH_CONSENT_VERSION, setHintChoice } from '@/lib/push';
 import { calls, click, flush, jsonResponse, renderApp, settingsButton, stubApi } from '@/test/render';
 
 const BASE = '/api/v1/notifications/push';
@@ -74,7 +74,16 @@ function fakePush({ perm = 'default' as NotificationPermission, answer = 'grante
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, 'serviceWorker');
+  Reflect.deleteProperty(navigator, 'brave');
+  forgetBrave();
 });
+
+/** Brave: navigator.brave.isBrave() answers true. */
+function fakeBrave() {
+  const check = vi.fn(async () => true);
+  Object.defineProperty(navigator, 'brave', { configurable: true, value: { isBrave: check } });
+  return check;
+}
 
 const device = (id: string, label = 'Firefox auf Android', consentCurrent = true) => ({
   id,
@@ -292,6 +301,110 @@ describe('push hint in the list', () => {
     app = await renderApp({ path: NOTIFICATIONS_PATH });
     await flush();
     expect(app.text()).not.toContain('Auf diesem Gerät Bescheid bekommen?');
+  });
+});
+
+describe('when turning push on fails', () => {
+  async function openDialog(path = NOTIFICATIONS_PATH) {
+    const app = await renderApp({ path });
+    await flush();
+    await click(button(app.container, path === NOTIFICATIONS_PATH ? 'Einschalten' : 'Auf diesem Gerät einschalten'));
+    await flush();
+    return { app, dialog: document.querySelector('dialog[open]')! };
+  }
+  const helpLinks = (dialog: Element) => [...dialog.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+
+  it('says the push service is blocked when subscribing fails with AbortError', async () => {
+    const fake = fakePush();
+    fake.subscribe.mockRejectedValue(new DOMException('Registration failed - push service error', 'AbortError'));
+    const fetchMock = stubApi({ routes: listRoutes() });
+    const { dialog } = await openDialog();
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    expect(dialog.textContent).toContain('Dein Browser lässt keine Anmeldung beim Mitteilungsdienst zu');
+    expect(dialog.textContent).not.toContain('brave://settings/privacy');
+    expect(dialog.textContent).not.toContain('ließen sich nicht einschalten');
+    expect(helpLinks(dialog)).toEqual(['/hilfe/mitteilungen#blockiert']);
+    expect(hasButton(dialog, 'Noch einmal versuchen')).toBe(true);
+    expect(calls(fetchMock)).not.toContain(`POST ${BASE}/devices`);
+  });
+
+  it('names the setting of Brave, asked when the dialog opens', async () => {
+    const fake = fakePush();
+    const check = fakeBrave();
+    fake.subscribe.mockRejectedValue(new DOMException('Registration failed - push service error', 'AbortError'));
+    stubApi({ routes: listRoutes() });
+    const { dialog } = await openDialog();
+    expect(check).toHaveBeenCalledTimes(1);
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    expect(fake.inClick).toEqual([true]);
+    expect(dialog.textContent).toContain('Dein Browser lässt keine Anmeldung beim Mitteilungsdienst zu');
+    expect(dialog.textContent).toContain('In Brave: brave://settings/privacy öffnen, „Google-Dienste für Push-Nachrichten verwenden“ einschalten');
+    expect(helpLinks(dialog)).toEqual(['/hilfe/mitteilungen#blockiert']);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the same on the device page when the service worker cannot register', async () => {
+    const fake = fakePush();
+    const check = fakeBrave();
+    fake.register.mockRejectedValue(new DOMException('blocked', 'NotAllowedError'));
+    stubApi({ routes: listRoutes() });
+    await renderApp({ path: NOTIFICATION_SETTINGS_PATH });
+    await flush();
+    // The device page asks before the dialog opens.
+    expect(check).toHaveBeenCalledTimes(1);
+    const { dialog } = await openDialog(NOTIFICATION_SETTINGS_PATH);
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    expect(dialog.textContent).toContain('brave://settings/privacy');
+    expect(helpLinks(dialog)).toEqual(['/hilfe/mitteilungen#blockiert']);
+  });
+
+  it('keeps "denied" when the browser refuses the permission', async () => {
+    fakePush({ answer: 'denied' });
+    stubApi({ routes: listRoutes() });
+    const { dialog } = await openDialog();
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    expect(dialog.textContent).toContain('Website-Einstellungen des Browsers');
+    expect(dialog.textContent).not.toContain('Mitteilungsdienst zu');
+    expect(helpLinks(dialog)).toEqual([]);
+  });
+
+  it('says it failed when the core answers 500', async () => {
+    fakePush();
+    stubApi({ routes: listRoutes({ [`POST ${BASE}/devices`]: () => jsonResponse({ error: 'internal' }, 500) }) });
+    const { dialog } = await openDialog();
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    expect(dialog.textContent).toContain('Die Mitteilungen ließen sich nicht einschalten.');
+    expect(dialog.textContent).not.toContain('Mitteilungsdienst zu');
+  });
+
+  it('says the browser cannot do it when PushManager is gone, without asking', async () => {
+    const fake = fakePush();
+    stubApi({ routes: listRoutes() });
+    const { dialog } = await openDialog();
+    Reflect.deleteProperty(window, 'PushManager');
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    expect(fake.requestPermission).not.toHaveBeenCalled();
+    expect(dialog.textContent).toContain('Dieser Browser kann keine Mitteilungen anzeigen.');
+    expect(hasButton(dialog, 'Noch einmal versuchen')).toBe(false);
+    expect(hasButton(dialog, 'Schließen')).toBe(true);
+  });
+
+  it('isBrave is false without navigator.brave or when it throws, and asks once', async () => {
+    expect(await isBrave()).toBe(false);
+    forgetBrave();
+    Object.defineProperty(navigator, 'brave', { configurable: true, value: { isBrave: () => Promise.reject(new Error('x')) } });
+    expect(await isBrave()).toBe(false);
+    forgetBrave();
+    const check = fakeBrave();
+    expect(await isBrave()).toBe(true);
+    expect(await isBrave()).toBe(true);
+    expect(check).toHaveBeenCalledTimes(1);
   });
 });
 

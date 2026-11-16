@@ -51,7 +51,7 @@ describe('club API', () => {
       'PUT /api/v1/club/wizard {"state":"done","step":2}',
     ]);
 
-    for (const bad of [{ state: 'closed', step: 0 }, { state: 'open', step: 4 }, { state: 'open', step: 1.5 }, { state: 'open' }]) {
+    for (const bad of [{ state: 'closed', step: 0 }, { state: 'open', step: 5 }, { state: 'open', step: 1.5 }, { state: 'open' }]) {
       stubFetch(() => jsonResponse(bad));
       await expect(getWizard(), JSON.stringify(bad)).rejects.toMatchObject({ code: 'invalid_response' });
     }

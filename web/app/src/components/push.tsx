@@ -7,16 +7,20 @@ import {
   declineConsent,
   enablePush,
   hintChoice,
+  isBrave,
   listDevices,
   permission,
   pushSupport,
+  PushEnableError,
   removeDevice,
   setHintChoice,
   syncPush,
   thisDeviceId,
   type Device,
 } from '@/lib/push';
+import { helpHref } from '@/lib/help';
 import { Dialog } from './dialog';
+import { HelpLink } from './help-link';
 import { wrapButtonClass } from './wrap-button';
 
 /** The name of this device for the list, e.g. "Firefox auf Android". */
@@ -112,7 +116,23 @@ function useFocusAfter<T extends HTMLElement>(): [RefObject<T | null>, () => voi
   return [ref, () => setN((x) => x + 1)];
 }
 
-type DialogState = 'idle' | 'asking' | 'denied' | 'error';
+type DialogState = 'idle' | 'asking' | 'denied' | 'blocked' | 'unsupported' | 'error';
+
+/** Whether this is Brave, asked once open is true (isBrave). */
+function useBrave(open: boolean): boolean {
+  const [brave, setBrave] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let gone = false;
+    void isBrave().then((b) => {
+      if (!gone) setBrave(b);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [open]);
+  return brave;
+}
 
 /**
  * Explains push before the browser asks: only "Allow" calls
@@ -122,7 +142,8 @@ type DialogState = 'idle' | 'asking' | 'denied' | 'error';
  * nothing. The notice on the push services in third countries describes
  * the main button: the click is the explicit consent of Art. 49(1)(a) GDPR
  * that records.Core names for Apple and Mozilla, stored by the core with
- * PUSH_CONSENT_VERSION.
+ * PUSH_CONSENT_VERSION. When the push service of the browser refuses the
+ * subscription it says so, in Brave with the setting to turn on.
  *
  * Variant "renew" asks a device that consented to an older dialog: it
  * says why first, and "Not now" also signs the device off (declineConsent).
@@ -143,6 +164,7 @@ export function PushConsentDialog({
   const label = useDeviceLabel();
   const serviceId = useId();
   const [state, setState] = useState<DialogState>('idle');
+  const brave = useBrave(open);
 
   useEffect(() => {
     if (open) setState('idle');
@@ -157,7 +179,10 @@ export function PushConsentDialog({
         else if (result === 'denied') setState('denied');
         else onClose();
       },
-      () => setState(permission() === 'denied' ? 'denied' : 'error'),
+      (e: unknown) => {
+        if (e instanceof PushEnableError) setState(e.kind === 'unsupported' ? 'unsupported' : 'blocked');
+        else setState(permission() === 'denied' ? 'denied' : 'error');
+      },
     );
   }
 
@@ -167,7 +192,15 @@ export function PushConsentDialog({
     onClose(true);
   }
 
-  const decided = state === 'denied' || state === 'error';
+  const decided = state !== 'idle' && state !== 'asking';
+  const errorText = {
+    idle: '',
+    asking: '',
+    denied: t('notifications.push.denied'),
+    blocked: brave ? `${t('notifications.push.blocked')} ${t('notifications.push.blockedBrave')}` : t('notifications.push.blocked'),
+    unsupported: t('notifications.push.unsupported'),
+    error: t('notifications.push.enableError'),
+  }[state];
   const button = decided ? t('notifications.push.dialog.retry') : t('notifications.push.dialog.allow');
   return (
     <Dialog
@@ -189,8 +222,9 @@ export function PushConsentDialog({
         {state === 'asking' ? t('notifications.push.dialog.asking') : ''}
       </div>
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
-        {state === 'denied' ? t('notifications.push.denied') : state === 'error' ? t('notifications.push.enableError') : ''}
+        {errorText}
       </div>
+      {state === 'blocked' && <HelpLink href={helpHref('mitteilungen', 'blockiert')}>{t('notifications.push.blockedHelp')}</HelpLink>}
       <div className="flex flex-wrap justify-end gap-2">
         {decided ? (
           <Button variant="ghost" className={wrapButtonClass} onClick={() => onClose()}>
@@ -201,9 +235,11 @@ export function PushConsentDialog({
             {t('notifications.push.dialog.notNow')}
           </Button>
         )}
-        <Button className={wrapButtonClass} aria-describedby={serviceId} aria-disabled={state === 'asking' || undefined} onClick={allow}>
-          {button}
-        </Button>
+        {state !== 'unsupported' && (
+          <Button className={wrapButtonClass} aria-describedby={serviceId} aria-disabled={state === 'asking' || undefined} onClick={allow}>
+            {button}
+          </Button>
+        )}
       </div>
     </Dialog>
   );
@@ -296,6 +332,10 @@ export function PushDevices() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [headingRef, focusHeading] = useFocusAfter<HTMLHeadingElement>();
+  useEffect(() => {
+    // Known before the click, so the dialog can name the Brave setting.
+    if (support === 'supported') void isBrave();
+  }, [support]);
   const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' });
 
   const reload = useCallback(async (signal?: AbortSignal) => {

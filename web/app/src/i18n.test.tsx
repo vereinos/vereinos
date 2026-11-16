@@ -455,7 +455,7 @@ describe('club wizard translations', () => {
       await flush();
       await click(settingsButton(home.container));
       expect(home.text()).toContain(de ? 'Verein fertig einrichten' : 'Finish setting up the club');
-      expect(home.text()).toContain(de ? '0 von 4 Schritten erledigt' : '0 of 4 steps done');
+      expect(home.text()).toContain(de ? '0 von 5 Schritten erledigt' : '0 of 5 steps done');
       expect(home.text()).toContain(de ? 'Verwaltung' : 'Administration');
       unmountAll();
       const wizard = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
@@ -477,7 +477,7 @@ describe('club wizard translations', () => {
       stubApi({
         routes: {
           'GET /api/v1/club': () => jsonResponse({ name: 'TSV', color: null }),
-          'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 3 }),
+          'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 4 }),
         },
       });
       const security = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
