@@ -73,10 +73,12 @@ const (
 	tokenBytes     = 32
 	maxDisplayName = 64
 
-	// Cookie names. The __Host- prefix makes browsers insist on Secure,
-	// Path=/ and no Domain; browsers accept it only over https.
-	cookieHTTPS     = "__Host-vos_session"
-	cookieLocalhost = "vos_session"
+	// sessionCookie is the name of the session cookie. The __Host- prefix
+	// makes browsers insist on Secure, Path=/ and no Domain, so a module
+	// host cannot set it for the parent domain. Every allowed public_url is
+	// a secure context (https, localhost, <name>.localhost), where browsers
+	// accept the prefix.
+	sessionCookie = "__Host-vos_session"
 
 	rpDisplayName = "VereinOS"
 )
@@ -267,17 +269,15 @@ func (f factorState) restricted() bool {
 // Service signs accounts in and keeps their sessions. It is safe for
 // concurrent use.
 type Service struct {
-	st         *store.Store
-	db         *sql.DB
-	log        *audit.Log
-	wa         *webauthn.WebAuthn
-	origin     string
-	secure     bool
-	cookieName string
-	host       string
-	hook       func(ctx context.Context, accountID string) error
-	recovered  func(ctx context.Context, accountID string) error
-	loggedOut  func(ctx context.Context, accountID string) error
+	st        *store.Store
+	db        *sql.DB
+	log       *audit.Log
+	wa        *webauthn.WebAuthn
+	origin    string
+	host      string
+	hook      func(ctx context.Context, accountID string) error
+	recovered func(ctx context.Context, accountID string) error
+	loggedOut func(ctx context.Context, accountID string) error
 	// beforeDelete runs in the transaction of a final deletion, see
 	// SetBeforeAccountDelete.
 	beforeDelete func(ctx context.Context, tx *sql.Tx, accountID, reason string) error
@@ -344,8 +344,6 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		log:        log,
 		wa:         wa,
 		origin:     origin,
-		secure:     u.Scheme == "https",
-		cookieName: cookieLocalhost,
 		host:       u.Hostname(),
 		hook:       opts.FirstAccountHook,
 		recovered:  opts.RecoveredHook,
@@ -357,9 +355,6 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		totpLimit:  newTOTPLimiter(),
 		ext:        newExtProviders(extAEAD, opts.ExternalHTTPClient, now),
 		fails:      newFailCounter(),
-	}
-	if s.secure {
-		s.cookieName = cookieHTTPS
 	}
 	exists, err := s.hasAccount(context.Background())
 	if err != nil {
@@ -489,11 +484,19 @@ func (s *Service) requestToken(r *http.Request) (string, bool) {
 		}
 		return strings.TrimSpace(h[len(scheme):]), true
 	}
-	c, err := r.Cookie(s.cookieName)
-	if err != nil {
+	return singleCookie(r, sessionCookie)
+}
+
+// singleCookie returns the value of the one cookie called name. More than
+// one counts as none: the browser sends them all and the order says
+// nothing about who set which, so a planted cookie could otherwise shadow
+// or replace the real one.
+func singleCookie(r *http.Request, name string) (string, bool) {
+	cs := r.CookiesNamed(name)
+	if len(cs) != 1 {
 		return "", false
 	}
-	return c.Value, true
+	return cs[0].Value, true
 }
 
 func (s *Service) valid(sess Session, now time.Time) bool {
@@ -811,7 +814,7 @@ func hashToken(v string) ([32]byte, bool) {
 // Cookie returns the session cookie for token.
 func (s *Service) cookie(token string, expires time.Time) *http.Cookie {
 	return &http.Cookie{
-		Name:     s.cookieName,
+		Name:     sessionCookie,
 		Value:    token,
 		Path:     "/",
 		Expires:  expires,
@@ -825,7 +828,7 @@ func (s *Service) cookie(token string, expires time.Time) *http.Cookie {
 // clearCookie returns a cookie that deletes the session cookie.
 func (s *Service) clearCookie() *http.Cookie {
 	return &http.Cookie{
-		Name:     s.cookieName,
+		Name:     sessionCookie,
 		Path:     "/",
 		MaxAge:   -1,
 		Secure:   true,

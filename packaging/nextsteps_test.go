@@ -150,3 +150,52 @@ esac`,
 		})
 	}
 }
+
+// TestInstallShDomainOverLocalPublicURL runs the --domain check of
+// install.sh against an existing public_url: a local test address
+// (localhost or <name>.localhost) may give way to the domain, another
+// domain may not.
+func TestInstallShDomainOverLocalPublicURL(t *testing.T) {
+	needSh(t)
+	src := read(t, "install.sh")
+	start := strings.Index(src, "if [ -n \"$domain\" ]; then")
+	end := strings.Index(src, "# The system-wide Docker daemon")
+	if start < 0 || end < start {
+		t.Fatal("install.sh has no --domain check before the Docker part")
+	}
+	cfg := filepath.Join(t.TempDir(), "core.json")
+	if err := os.WriteFile(cfg, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check := strings.ReplaceAll(src[start:end], "/etc/vereinos/core.json", cfg)
+	for _, tc := range []struct {
+		current string
+		ok      bool
+	}{
+		{"http://localhost:8300", true},
+		{"http://verein.localhost:8300", true},
+		{"http://a.b.localhost", true},
+		{"https://verein.example", true},
+		{"https://other.example", false},
+	} {
+		t.Run(tc.current, func(t *testing.T) {
+			bin := fakeBin(t, map[string]string{"vos-core": "echo '" + tc.current + "'"})
+			script := "set -eu\nfail() { printf 'install.sh: %s\\n' \"$*\" >&2; exit 2; }\ndomain='verein.example'\n" + check
+			path := filepath.Join(t.TempDir(), "domain.sh")
+			if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			var stderr bytes.Buffer
+			cmd := exec.Command("sh", path)
+			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			cmd.Stderr = &stderr
+			err := cmd.Run()
+			if tc.ok && err != nil {
+				t.Fatalf("refused: %v\n%s", err, stderr.String())
+			}
+			if !tc.ok && (err == nil || !strings.Contains(stderr.String(), "public_url is already "+tc.current)) {
+				t.Fatalf("not refused: %v\n%s", err, stderr.String())
+			}
+		})
+	}
+}

@@ -74,7 +74,7 @@ func (b *browser) do(method, path string, body any, mods ...func(*http.Request))
 	rec := httptest.NewRecorder()
 	b.h.ServeHTTP(rec, req)
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "vos_session" {
+		if c.Name == "__Host-vos_session" {
 			b.cookie = c
 			if c.MaxAge < 0 {
 				b.cookie = nil

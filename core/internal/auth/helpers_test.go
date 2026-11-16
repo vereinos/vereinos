@@ -214,7 +214,7 @@ func (e *env) setup() (*http.Cookie, string) {
 	wantStatus(e.t, r, http.StatusOK, "")
 	acc, _ := r.body["account"].(map[string]any)
 	id, _ := acc["id"].(string)
-	return r.cookie(e.svc.cookieName), id
+	return r.cookie(sessionCookie), id
 }
 
 // login signs in with the authenticator and returns the session cookie.
@@ -224,7 +224,7 @@ func (e *env) login() *http.Cookie {
 	wantStatus(e.t, begin, http.StatusOK, "")
 	r := e.finish("/login/finish", begin, false)
 	wantStatus(e.t, r, http.StatusOK, "")
-	return r.cookie(e.svc.cookieName)
+	return r.cookie(sessionCookie)
 }
 
 // identify calls Identify with the cookie.

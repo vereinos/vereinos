@@ -94,6 +94,8 @@ Ein zweiter Lauf ändert nichts, was schon eingerichtet ist, und zeigt die Angab
 
 **Ohne `--domain`** lauscht der Kern nur auf `127.0.0.1:8300`. Entweder das Skript später mit `--domain` noch einmal starten, oder die Einrichtung über einen SSH-Tunnel öffnen: `ssh -L 8300:localhost:8300 <benutzer>@<server>`, dann im eigenen Browser `http://localhost:8300/einrichten`. Eine Domain lässt sich auch danach im Schritt „Domain“ der Einrichtung setzen.
 
+**Lokaler Test in einer VM:** Hier empfiehlt sich vor der Einrichtung `sudo vos-core config set public_url http://verein.localhost:8300` und `sudo systemctl restart vos-core`, dann derselbe Tunnel und im Browser `http://verein.localhost:8300/einrichten`. Browser lösen `*.localhost` selbst auf den eigenen Rechner auf, der Tunnel nimmt den `Host`-Header mit. Die Module liegen dann unter `<adresse>.verein.localhost:8300` und gehören zur selben Site wie der Kern; ihre obere Leiste zeigt Konto und App-Raster (unter `http://localhost:8300` nur „Anmelden“, siehe [Site und Sitzungs-Cookie](konfiguration.md#site-und-sitzungs-cookie)). Ist Port 8300 auf dem eigenen Rechner belegt: `public_url` `http://verein.localhost:8301`, Tunnel `ssh -N -L 8301:localhost:8300 …`, Aufruf `http://verein.localhost:8301/einrichten`. Passkeys sind an den Hostnamen gebunden, die Adresse also vor dem ersten Passkey festlegen. Ein späterer Umstieg mit `install.sh --domain` ist auch von `http://<name>.localhost` aus möglich, braucht dann aber neue Passkeys.
+
 Exit-Codes: `0` fertig, `1` ein Schritt ist fehlgeschlagen (`apt-get`, `systemctl`), `2` eine Prüfung ist fehlgeschlagen oder der Aufruf ist falsch, nichts wurde geändert.
 
 ## Was das Paket einrichtet

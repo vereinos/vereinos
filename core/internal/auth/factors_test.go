@@ -751,7 +751,7 @@ func TestRecover(t *testing.T) {
 	begin := e.request("POST", "/recover/begin", map[string]string{"token": token})
 	r := e.ceremonyWith(newKey, "/recover/finish", begin, true, map[string]any{"name": "Neu"})
 	wantStatus(t, r, http.StatusOK, "")
-	c := r.cookie("vos_session")
+	c := r.cookie(sessionCookie)
 	if c == nil {
 		t.Fatal("recovery set no session cookie")
 	}
@@ -845,7 +845,7 @@ func TestRecoverHookFailure(t *testing.T) {
 	begin := e.request("POST", "/recover/begin", map[string]string{"token": recoveryToken(t, link)})
 	r := e.ceremonyWith(authtest.New(e.origin), "/recover/finish", begin, true, nil)
 	wantStatus(t, r, http.StatusInternalServerError, "internal")
-	if r.cookie("vos_session") != nil {
+	if r.cookie(sessionCookie) != nil {
 		t.Fatal("failed hook still set a cookie")
 	}
 }

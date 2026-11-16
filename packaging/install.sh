@@ -117,7 +117,7 @@ if [ -n "$domain" ]; then
 	if command -v vos-core >/dev/null 2>&1 && [ -e /etc/vereinos/core.json ]; then
 		current=$(env -u VOS_CONFIG vos-core config get public_url 2>/dev/null || true)
 		case $current in
-		"https://$domain" | http://localhost*) ;;
+		"https://$domain" | http://localhost* | http://*.localhost | http://*.localhost:*) ;;
 		*) fail "public_url is already $current; change it in the administration (Domain) or with: sudo vos-core config set public_url https://$domain" ;;
 		esac
 	fi

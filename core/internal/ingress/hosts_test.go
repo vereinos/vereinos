@@ -26,10 +26,11 @@ func TestValidLabel(t *testing.T) {
 
 func TestModuleURL(t *testing.T) {
 	for pub, want := range map[string]string{
-		"http://localhost:8300":       "http://imkerei-k7m2qx9a.localhost:8300/",
-		"https://verein.example":      "https://imkerei-k7m2qx9a.verein.example/",
-		"https://Verein.Example:8443": "https://imkerei-k7m2qx9a.verein.example:8443/",
-		"https://verein.example./":    "https://imkerei-k7m2qx9a.verein.example/",
+		"http://localhost:8300":        "http://imkerei-k7m2qx9a.localhost:8300/",
+		"https://verein.example":       "https://imkerei-k7m2qx9a.verein.example/",
+		"https://Verein.Example:8443":  "https://imkerei-k7m2qx9a.verein.example:8443/",
+		"https://verein.example./":     "https://imkerei-k7m2qx9a.verein.example/",
+		"http://verein.localhost:8300": "http://imkerei-k7m2qx9a.verein.localhost:8300/",
 	} {
 		if got, err := ModuleURL(pub, "imkerei-k7m2qx9a"); err != nil || got != want {
 			t.Errorf("ModuleURL(%q) = %q, %v; want %q", pub, got, err, want)
@@ -132,6 +133,37 @@ func TestHostsSorted(t *testing.T) {
 	slices.Sort(want)
 	if got, err := Hosts(ctx, st, "https://verein.example"); err != nil || !slices.Equal(got, want) {
 		t.Fatalf("Hosts = %q, %v; want %q", got, err, want)
+	}
+}
+
+// With public_url http://<name>.localhost the module hosts are subdomains
+// of the core host, so they belong to the same site.
+func TestHostsLocalhostSubdomain(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{Key: testKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pub = "http://verein.localhost:8300"
+	addClient(t, st, testManifest("imkerei", &manifest.Ingress{Port: 3000, Path: "/"}))
+	label, err := Set(ctx, st, log, cli, "imkerei", "http://imkerei:3000", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{label + ".verein.localhost", "verein.localhost"}
+	if got, err := Hosts(ctx, st, pub); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("Hosts = %q, %v; want %q", got, err, want)
+	}
+	for h, wantOK := range map[string]bool{
+		label + ".verein.localhost": true,
+		"verein.localhost":          true,
+		label + ".localhost":        false,
+		"localhost":                 false,
+	} {
+		if ok, err := HostAllowed(ctx, st, pub, h); err != nil || ok != wantOK {
+			t.Errorf("HostAllowed(%q) = %v, %v; want %v", h, ok, err, wantOK)
+		}
 	}
 }
 

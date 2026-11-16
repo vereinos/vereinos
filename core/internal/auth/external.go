@@ -55,8 +55,9 @@ const (
 	PurposeInvite = "invite"
 	PurposeLink   = "link"
 
-	bindCookieHTTPS = "__Host-vos_external"
-	bindCookieLocal = "vos_external"
+	// bindCookieName carries the __Host- prefix for the reason given at
+	// sessionCookie.
+	bindCookieName = "__Host-vos_external"
 
 	maxProviderName = 64
 	maxIssuer       = 512
@@ -1117,12 +1118,8 @@ func secondFactorStatus(f factorState) secondFactorJSON {
 // because the provider sends the browser back with a top-level GET from
 // its own site, which carries no Strict cookie.
 func (s *Service) bindCookie(value string) *http.Cookie {
-	name := bindCookieLocal
-	if s.secure {
-		name = bindCookieHTTPS
-	}
 	return &http.Cookie{
-		Name:     name,
+		Name:     bindCookieName,
 		Value:    value,
 		Path:     "/",
 		MaxAge:   int(externalCeremonyTTL / time.Second),
