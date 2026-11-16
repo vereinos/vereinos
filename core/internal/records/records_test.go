@@ -24,7 +24,7 @@ func TestCoreKeepsTheContract(t *testing.T) {
 		}
 		seen[r.ID] = true
 	}
-	for _, id := range []string{"members", "accounts", "audit_log", "backups", "member_directory", "role_directory", "data_exports", "erasures", "controller", AIRecordID} {
+	for _, id := range []string{"members", "accounts", "audit_log", "backups", "member_directory", "role_directory", "data_exports", "erasures", "controller", AIRecordID, "department_memberships"} {
 		if !seen[id] {
 			t.Errorf("record %q missing", id)
 		}
@@ -83,15 +83,16 @@ func TestCoreV2Fields(t *testing.T) {
 // Recipients: none, only the account itself or encrypted copies give none.
 func TestCoreCategories(t *testing.T) {
 	want := map[string][]string{
-		"members":       {CategoryInternal},
-		"inbox_prompts": {},
-		"notifications": {},
-		"push_queue":    {},
-		"backups":       {},
-		"mail":          {CategoryProcessor},
-		"controller":    {CategoryInternal, CategoryAuthority},
-		"erasures":      {CategoryInternal},
-		AIRecordID:      {},
+		"members":                {CategoryInternal},
+		"inbox_prompts":          {},
+		"notifications":          {},
+		"push_queue":             {},
+		"backups":                {},
+		"mail":                   {CategoryProcessor},
+		"controller":             {CategoryInternal, CategoryAuthority},
+		"erasures":               {CategoryInternal},
+		AIRecordID:               {},
+		"department_memberships": {CategoryInternal},
 	}
 	for _, r := range Core.Records {
 		if w, ok := want[r.ID]; ok && !slices.Equal(r.RecipientCategories, w) {
@@ -160,4 +161,36 @@ func TestPushConsentProof(t *testing.T) {
 		return
 	}
 	t.Fatal("record push_subscriptions missing")
+}
+
+// The memberships in departments: purpose under § 195 BGB, the note on
+// Art. 9 GDPR and the audit log that links member and department, in
+// German and English (docs/datenschutz/abteilungen.md).
+func TestDepartmentMemberships(t *testing.T) {
+	var r *Record
+	for i := range Core.Records {
+		if Core.Records[i].ID == "department_memberships" {
+			r = &Core.Records[i]
+		}
+	}
+	if r == nil {
+		t.Fatal("record missing")
+	}
+	for _, c := range []struct {
+		lang string
+		want []string
+	}{
+		{"de", []string{"§ 195 BGB", "Art. 9 DSGVO", "Prüfprotokoll"}},
+		{"en", []string{"§ 195 BGB", "Art. 9 GDPR", "audit log"}},
+	} {
+		text := strings.Join([]string{r.Purpose.In(c.lang), r.DataCategories.In(c.lang), r.LegalBasis.In(c.lang), r.Retention.In(c.lang)}, " ")
+		for _, w := range c.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: %q missing", c.lang, w)
+			}
+		}
+	}
+	if !strings.Contains(r.LegalBasis.De, "lit. b") || r.Storage != "department_memberships" {
+		t.Errorf("legal basis %q, storage %q", r.LegalBasis.De, r.Storage)
+	}
 }

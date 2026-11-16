@@ -127,8 +127,9 @@ var (
 // kalender,kacheln,zaehler,e-mail}.md and, for the records only the record
 // of processing activities shows, docs/datenschutz/{backup,
 // mitgliederverzeichnis,auskunft,loeschung}.md, and for the export and
-// import wizards docs/datenschutz/{export,import}.md and for the AI
-// gateway docs/datenschutz/ki.md; change them together.
+// import wizards docs/datenschutz/{export,import}.md, for the AI
+// gateway docs/datenschutz/ki.md and for the department memberships
+// docs/datenschutz/abteilungen.md; change them together.
 // The access report takes the records it names (dataexport), so new ones
 // go at the end.
 //
@@ -754,6 +755,30 @@ var Core = &Doc{
 				En: "None. Modules and the supervisor do not see the account.",
 			},
 			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
+			ID:      "department_memberships",
+			Storage: "department_memberships",
+			Purpose: Text{
+				De: "Nachweis der Zugehörigkeit (Abteilungsbeiträge, Ansprüche nach § 195 BGB): welches Mitglied von wann bis wann in welcher Abteilung des Vereins ist und welche Beitragsart dort gilt.",
+				En: "Proof of the membership (department fees, claims under § 195 BGB): which member belongs to which department of the club from when to when and which fee type applies there.",
+			},
+			DataCategories: Text{
+				De: "Kennung, Mitglied, Abteilung, Beitragsart, Beginn und Ende, Anlage- und Änderungszeitpunkt. Hinweis: Der Name einer Abteilung kann auf besondere Kategorien personenbezogener Daten hindeuten (Art. 9 DSGVO, z. B. Rehasport); dann braucht der Verein eine Ausnahme nach Art. 9 Abs. 2 DSGVO, etwa die Einwilligung.",
+				En: "Identifier, member, department, fee type, start and end, times of creation and change. Note: the name of a department can hint at special categories of personal data (Art. 9 GDPR, e.g. rehabilitation sports); then the club needs an exception under Art. 9(2) GDPR, such as consent.",
+			},
+			DataSubjects: Text{De: "Mitglieder des Vereins in Abteilungen.", En: "Members of the club in departments."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung).", En: "Art. 6(1)(b) GDPR (membership under the statutes)."},
+			Retention: Text{
+				De: "Bis zum Ende der Zugehörigkeit, danach so viele volle Kalenderjahre nach dem Jahr des Endes, wie der Verein für Mitglieder eingestellt hat (Standard 3, §§ 195, 199 BGB); spätestens mit dem Mitglied. Das Prüfprotokoll verknüpft Mitglied und Abteilung bis zum Ende seiner eigenen Frist.",
+				En: "Until the membership in the department ends, then as many full calendar years after the year of the end as the club has set for members (default 3, §§ 195, 199 BGB); at the latest together with the member. The audit log links member and department until the end of its own period.",
+			},
+			Recipients: Text{
+				De: "Keine. Einsicht nur für berechtigte Personen im Verein; Module sehen die Zugehörigkeiten nicht.",
+				En: "None. Only authorised persons in the club can see the data; modules do not see the memberships.",
+			},
+			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},
 		},
 	},

@@ -45,7 +45,7 @@ type Counted interface {
 }
 
 var (
-	sectionName   = regexp.MustCompile(`^[a-z]+$`)
+	sectionName   = regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 	sectionFileID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	sectionExt    = regexp.MustCompile(`^\.[a-z0-9]{1,8}$`)
 )

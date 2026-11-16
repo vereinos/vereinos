@@ -40,6 +40,18 @@ Grenzen des Schutzes:
 
 Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: ohne Eintrag keine Änderung. Lesezugriffe werden nicht protokolliert. Einzelheiten unter [Mitglieder – Prüfprotokoll](../mitglieder.md#prüfprotokoll).
 
+**Aktionen der Vereinsstruktur** (siehe [Abteilungen](abteilungen.md)), in derselben Transaktion wie die Änderung, nur Kennungen und Feldnamen, nie Namen von Mitgliedern, Abteilungen oder Beitragsarten und nie Daten:
+
+| Aktion | Auslöser | Ziel | Details |
+|--------|----------|------|---------|
+| `department.create`, `department.update`, `department.delete` | Person mit `core.departments.write` | `department/<id>` | `fields`: geänderte Felder aus `key`, `name`, `parent_id` (bei `delete` keine) |
+| `fee_type.create`, `fee_type.update`, `fee_type.delete` | Person mit `core.departments.write` | `department/<id>` der Abteilung, gelesen aus der gespeicherten Zeile | `fee_type` = Kennung der Beitragsart, `fields` bei `create`/`update` |
+| `member.department_add`, `member.department_update`, `member.department_remove` | Person mit `core.members.write` | `member/<id>` | `department`, `membership` (Kennungen), `fields` bei `add`/`update` |
+| `member.department_fee_change` | Person mit `core.members.write` | `member/<id>` | `department`, `membership` (die beendete), `successor` (die neue), `fields=fee_type_id`; ein Eintrag für beide Zeilen |
+| `member.department_remove` | System `departments` | `member/<id>` | `reason=retention`, `department`, `membership`: Löschung nach Fristablauf |
+
+Diese Einträge verknüpfen Mitglieds- und Abteilungs-Kennung bis zum Ende der Frist des Prüfprotokolls, wie die Einträge `member.*`. Abgelehnte Aufrufe und der Stand des Assistenten „Abteilungen einrichten“ erzeugen keinen Eintrag.
+
 **Aktionen der Löschung** (Auslöser System `erasure`, Ziel `account/<id>` bzw. `member/<id>`): `erasure.start`, `erasure.part` und `erasure.done`, Details unter [Löschung über Kern und Module](loeschung.md#prüfprotokoll). Nie mit der Kennung bei einem Modul.
 
 **Aktion der Vereinsdaten:** `club.update` (Auslöser: Person, Ziel `club/club`, Detail `fields` = Namen der geänderten Felder `name`/`color`, nie die Werte), in derselben Transaktion wie die Änderung; ein Aufruf ohne Änderung und der Stand des Einrichtungsassistenten erzeugen keinen Eintrag. Siehe [Verein](../verein.md).

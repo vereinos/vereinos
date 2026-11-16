@@ -9,14 +9,15 @@ import (
 // sectionRecords names the records of records.Core each section shows in
 // the report.
 var sectionRecords = map[string][]string{
-	"inbox":         {"inbox_deliveries", "inbox_consents", "inbox_prompts"},
-	"notifications": {"notifications", "notification_mutes"},
-	"push":          {"push_subscriptions", "push_queue"},
-	"calendar":      {"calendar_events", "calendar_feeds"},
-	"desk":          {"desk_tiles", "module_tiles", "export_wizard", "import_wizard"},
-	"counters":      {"module_counters"},
-	"mcp":           {"mcp_connections"},
-	mailSection:     {"mail"},
+	"inbox":                  {"inbox_deliveries", "inbox_consents", "inbox_prompts"},
+	"notifications":          {"notifications", "notification_mutes"},
+	"push":                   {"push_subscriptions", "push_queue"},
+	"calendar":               {"calendar_events", "calendar_feeds"},
+	"desk":                   {"desk_tiles", "module_tiles", "export_wizard", "import_wizard"},
+	"counters":               {"module_counters"},
+	"mcp":                    {"mcp_connections"},
+	mailSection:              {"mail"},
+	"department_memberships": {"department_memberships"},
 }
 
 // mailSection is the part of the report on e-mail; it has no file, since
