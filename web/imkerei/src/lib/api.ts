@@ -10,6 +10,12 @@ import type {
   BoxInput,
   DirectoryEntry,
   FrameSize,
+  Harvest,
+  HarvestCreate,
+  HarvestFilter,
+  HarvestListItem,
+  HarvestUpdate,
+  HarvestWeight,
   Hive,
   HiveInput,
   HiveSettings,
@@ -285,4 +291,37 @@ export const api = {
   /** Always the session's own keeper data; there is no parameter for another person. */
   keeperProfile: () => request<KeeperProfile>('GET', '/api/users/keeper-profile'),
   saveKeeperProfile: (input: KeeperProfileInput) => request<KeeperProfile>('PUT', '/api/users/keeper-profile', input),
+
+  /** The active hives of an apiary with their boxes, for the honey boxes of a new harvest. */
+  hivesWithBoxes: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}&includeBoxes=true`),
+  /**
+   * Harvests, newest first; the apiary goes as x-apiary-id (without one all
+   * apiaries the person reaches). Only with network: nothing of a harvest
+   * goes on the device.
+   */
+  harvests: (filter: HarvestFilter = {}) => {
+    const q = new URLSearchParams();
+    if (filter.startDate) q.set('startDate', filter.startDate);
+    if (filter.endDate) q.set('endDate', filter.endDate);
+    const query = q.toString();
+    return request<HarvestListItem[]>(
+      'GET',
+      `/api/harvests${query ? `?${query}` : ''}`,
+      undefined,
+      filter.apiaryId ? { headers: { 'x-apiary-id': filter.apiaryId } } : {},
+    );
+  },
+  harvest: (harvestId: string) => request<Harvest>('GET', `/api/harvests/${id(harvestId)}`),
+  /** No client id: a repeat would make a second harvest, so this never goes through the offline queue. */
+  createHarvest: (input: HarvestCreate) => request<Harvest>('POST', '/api/harvests', input),
+  updateHarvest: (harvestId: string, input: HarvestUpdate) => request<Harvest>('PUT', `/api/harvests/${id(harvestId)}`, input),
+  /** Shares the weight among the hives by frames; the harvest is IN_PROGRESS then. */
+  setHarvestWeight: (harvestId: string, input: HarvestWeight) =>
+    request<Harvest>('PUT', `/api/harvests/${id(harvestId)}/weight`, input),
+  /** COMPLETED, with a HARVEST action per hive with honey; withdrawal conflicts do not stop it. */
+  finalizeHarvest: (harvestId: string) => request<Harvest>('POST', `/api/harvests/${id(harvestId)}/finalize`),
+  /** IN_PROGRESS again; the HARVEST actions of the finish go. */
+  reopenHarvest: (harvestId: string) => request<Harvest>('POST', `/api/harvests/${id(harvestId)}/reopen`),
+  /** Not for a completed harvest (409). */
+  deleteHarvest: (harvestId: string) => request<void>('DELETE', `/api/harvests/${id(harvestId)}`),
 };

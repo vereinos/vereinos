@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, vi } from 'vitest';
+import { resetHarvestReminders } from '@/lib/harvests';
 import { resetQueue } from '@/lib/queue';
 import { resetSignIn } from '@/lib/session';
 import { resetSync } from '@/lib/sync';
@@ -39,6 +40,7 @@ afterEach(async () => {
   window.sessionStorage.clear();
   online = true;
   resetSignIn();
+  resetHarvestReminders();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
