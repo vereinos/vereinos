@@ -433,6 +433,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei: verwaiste HARVEST-Aktion (Ernte gelöscht, harvest_id NULL) lässt sich nicht mehr löschen – Sperre an HarvestID != nil knüpfen, Test (aus imkerei-ernte-3a-i-c6e4, niedrig)
 - [~] Imkerei 3a-ii: Honigernte in der Oberfläche (Konzept docs/konzept-imkerei-etappe3.md) (job imkerei-ernte-3a-ii-74f5)
 - [~] Gastkonten Job 1: Kern-API (Spec in factory/jobs/gastkonten-konzept-7f5c/spec.md, Konzept docs/konzept-gastkonten.md) (job gastkonten-1-2f3c)
+- [ ] Imkerei: Ernte-Entwurf ohne Netz – Backend nimmt Kennung vom Browser (UNIQUE owner/client_id, einmalige Annahme), dann Warteschlange in der Oberfläche (aus imkerei-ernte-3a-ii-74f5)
 - [~] Rollen-Editor in der Oberfläche (#50) (job rollen-editor-c8d2)
 - [ ] Kalender: Modul „Termine“ (anlegen/ändern/löschen für Person, Rolle, später Gruppe) und Monatsansicht im Kern (#51)
 - [~] Konzept Systemlandschaft Test/Produktion mit Transportaufträgen, Sperre der Produktion, Rückweg Produktion → Test, Umschalter in der Oberfläche (#52) – Konzept in docs/konzept-systemlandschaft.md, geprüft; Entscheidungen E1–E14 am 2026-11-16 nach Empfehlung, E1 mit dringendem Weg (Rückgängig/Korrektur ohne Wartezeit), E8 Abstand frei einstellbar; nächster Schritt: Job 1 (Markierung, Umschalter) (job systemlandschaft-konzept-f1c2)
