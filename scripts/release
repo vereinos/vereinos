@@ -1,21 +1,31 @@
 #!/bin/sh
 # Builds a release from the current commit, reproducibly and with Docker as
-# the only tool: the web UI (node), vos-core, vos, vos-supervisor and vos-upgrade for
-# amd64 and arm64 (go), one .deb per architecture plus lintian (debian).
-# Two runs on the same commit give the same bytes.
+# the only tool: the images of the catalog modules for amd64 and arm64
+# (buildx), the web UI (node), vos-core, vos, vos-supervisor and vos-upgrade
+# for amd64 and arm64 (go), one .deb per architecture plus lintian (debian).
+# Two runs on the same commit give the same bytes and the same image digests.
 #
-# Usage: scripts/release <YYYY.M.N>    e.g. scripts/release 2026.10.0
+# Usage: scripts/release [--no-publish] <YYYY.M.N>    e.g. scripts/release 2026.10.0
 # Output: dist/<version>/ with vereinos_<version>_{amd64,arm64}.deb,
 # install.sh, LICENSE-3RD-PARTY, one CycloneDX SBOM per program
-# (<program>.cdx.json), SHA256SUMS and BUILDINFO. The tag v<version> is set
-# by the maintainer; this script does not touch Git and needs no key:
-# scripts/release-sign signs SHA256SUMS afterwards.
+# (<program>.cdx.json), module-images.json, SHA256SUMS and BUILDINFO. The
+# module images go to the registry in their module.json "image", tagged with
+# the module version; this needs a "docker login" of the maintainer before,
+# the script never reads or passes credentials. --no-publish pushes nothing
+# and writes dist/<version>-unpublished/ instead, which scripts/release-sign
+# refuses. The tag v<version> is set by the maintainer; this script does not
+# touch Git and needs no key: scripts/release-sign signs SHA256SUMS
+# afterwards.
 set -eu
 
 # Images pinned by digest (multi-arch index); update them on purpose only.
 NODE_IMAGE=docker.io/library/node:22@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384
 GO_IMAGE=docker.io/library/golang:1.27@sha256:f20d83a83e18dbd2a4714b8ffd4b30b287b6243962dd75608e86abcc63ba4efc
 DEBIAN_IMAGE=docker.io/library/debian:13@sha256:4c25275446ca371766b8b093c696782eabce06263fccacb8d5d813b3dc44b308
+# moby/buildkit v0.35.0, the builder of the module images.
+BUILDKIT_IMAGE=docker.io/moby/buildkit:v0.35.0@sha256:aa632b921ef07411d2cb77292cd34213d4f7b384001d6fceef1e1f25bf9752bb
+BUILDER=vereinos-release
+IMAGE_PLATFORMS=linux/amd64,linux/arm64
 ARCHES="amd64 arm64"
 PROGRAMS="vos-core vos vos-supervisor vos-upgrade"
 
@@ -24,7 +34,12 @@ die() {
 	exit 1
 }
 
-[ $# -eq 1 ] || { echo "usage: scripts/release <YYYY.M.N>, e.g. scripts/release 2026.10.0" >&2; exit 2; }
+publish=true
+if [ $# -eq 2 ] && [ "$1" = --no-publish ]; then
+	publish=false
+	shift
+fi
+[ $# -eq 1 ] || { echo "usage: scripts/release [--no-publish] <YYYY.M.N>, e.g. scripts/release 2026.10.0" >&2; exit 2; }
 version=$1
 # Calendar version as in CLAUDE.md: year, month 1-12, number; no leading zeros.
 if ! printf '%s\n' "$version" | grep -Eq '^20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$'; then
@@ -55,6 +70,7 @@ case "$(uname -s)" in
 esac
 
 out=dist/$version
+$publish || out=dist/$version-unpublished
 work=dist/.work-$version
 rm -rf "$work"
 mkdir -p "$work/src"
@@ -66,6 +82,98 @@ src=$(hostpath "$work/src")
 cache="${VOS_GO_CACHE:-$HOME/.cache/vereinos/go}"
 mkdir -p "$cache"
 cache=$(hostpath "$cache")
+
+# A top-level line "<key>": "<value>", of a module.json (as write-catalog
+# reads the version).
+manifest_field() {
+	sed -n "s/^  \"$2\": \"\\([^\"]*\\)\",\\{0,1\\}\$/\\1/p" "$1"
+}
+# The digest of the image index in a buildx --metadata-file.
+metadata_digest() {
+	sed -n 's/^ *"containerimage\.digest": *"\(sha256:[0-9a-f]\{64\}\)",\{0,1\}$/\1/p' "$1"
+}
+# Whether the stderr of imagetools inspect in file $2 says that exactly the
+# reference $1 is missing in the registry ("ERROR: <ref>: not found", or
+# "<ref>: manifest unknown" / "name unknown"). Any other error, such as a
+# credential helper that is "not found", does not count.
+tag_missing() {
+	awk -v ref="$1" '
+		{ sub(/\r$/, "") }
+		$0 == "ERROR: " ref ": not found" || $0 == ref ": not found" { found = 1 }
+		index($0, ref ": ") && $0 ~ /: (manifest|name) unknown$/ { found = 1 }
+		END { exit !found }' "$2"
+}
+
+echo "→ module images ($BUILDKIT_IMAGE)"
+# Its own builder with a pinned BuildKit, so the images do not depend on the
+# BuildKit of the local Docker. Both build stages of a module Dockerfile run
+# on this machine and Go cross-compiles, so arm64 needs no emulation.
+if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
+	docker buildx create --name "$BUILDER" --driver docker-container \
+		--driver-opt "image=$BUILDKIT_IMAGE" >/dev/null ||
+		die "could not create the buildx builder $BUILDER"
+fi
+docker buildx inspect --bootstrap "$BUILDER" | grep -qF "$BUILDKIT_IMAGE" ||
+	die "the buildx builder $BUILDER does not run $BUILDKIT_IMAGE; remove it with docker buildx rm $BUILDER, the next run creates it again"
+# build_image <args>… builds the image of module $id in version $mversion.
+build_image() {
+	docker buildx build --builder "$BUILDER" --platform "$IMAGE_PLATFORMS" \
+		-f "$work/src/modules/$id/Dockerfile" \
+		--build-arg "VERSION=$mversion" --build-arg SOURCE_DATE_EPOCH \
+		--provenance=false --sbom=false "$@" "$work/src"
+}
+images=$work/images
+mkdir -p "$images"
+: >"$images/digests"
+: >"$images/buildinfo"
+for manifest in "$work"/src/modules/*/module.json; do
+	image=$(manifest_field "$manifest" image)
+	[ -n "$image" ] || continue
+	id=$(basename "$(dirname "$manifest")")
+	mversion=$(manifest_field "$manifest" version)
+	[ -n "$mversion" ] || die "modules/$id/module.json has no version"
+	ref=$image:$mversion
+	# The same exporter options for the local and the pushed build, so the
+	# digest of the one is the digest of the other.
+	opts="name=$ref,oci-mediatypes=true,compression=gzip,force-compression=true,rewrite-timestamp=true"
+	echo "  $id: $ref"
+	# --no-cache: rewrite-timestamp only clamps times after SOURCE_DATE_EPOCH,
+	# so a layer cached from a build of an older commit would keep its older
+	# times and change the digest. The push below reuses this build's layers.
+	build_image --no-cache --output "type=oci,dest=$images/$id.tar,$opts" --metadata-file "$images/$id.oci.json" ||
+		die "the image of $id did not build (modules/$id/Dockerfile)"
+	digest=$(metadata_digest "$images/$id.oci.json")
+	[ -n "$digest" ] || die "no image digest for $id in the buildx metadata"
+	if $publish; then
+		# A published tag never moves: the same module version is the same code
+		# everywhere. On an error other than a missing tag (network, login)
+		# the release stops rather than overwriting what it cannot see.
+		# printf: a plain {{.Manifest.Digest}} makes buildx print its default view.
+		if have=$(docker buildx imagetools inspect --format '{{printf "%s" .Manifest.Digest}}' "$ref" 2>"$images/$id.inspect"); then
+			printf '%s\n' "$have" | grep -Eqx 'sha256:[0-9a-f]{64}' ||
+				die "could not read the digest of $ref from docker buildx imagetools inspect"
+			[ "$have" = "$digest" ] ||
+				die "$ref is already published with $have, this build gives $digest; a published version never changes, raise the version in modules/$id/module.json"
+			echo "  $id: already published with this digest"
+		else
+			tag_missing "$ref" "$images/$id.inspect" || {
+				cat "$images/$id.inspect" >&2
+				die "could not look up $ref in the registry; logged in? docker login ${image%%/*}"
+			}
+			build_image --output "type=image,push=true,$opts" --metadata-file "$images/$id.push.json" ||
+				die "pushing $ref failed; logged in with a token that may write packages? docker login ${image%%/*}"
+			pushed=$(metadata_digest "$images/$id.push.json")
+			[ "$pushed" = "$digest" ] ||
+				die "$ref was pushed with ${pushed:-no digest}, the local build gave $digest; the build is not reproducible"
+		fi
+	fi
+	echo "$id $digest" >>"$images/digests"
+	echo "Image-Module-$id: $ref@$digest" >>"$images/buildinfo"
+done
+sh "$work/src/packaging/write-pins" "$work/src" "$images/digests" >"$images/module-images.json" ||
+	die "not every catalog module has an image digest (see above)"
+# The packages of this release always get the pins just built.
+cp "$images/module-images.json" "$work/src/packaging/module-images.json"
 
 echo "→ web UI ($NODE_IMAGE)"
 # shellcheck disable=SC2086
@@ -125,6 +233,7 @@ docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$v
 			packaging/build-deb "$VERSION" "$arch" ".bin/$arch" .LICENSE-3RD-PARTY .dist
 		done
 		install -m 0755 packaging/install.sh .dist/install.sh
+		install -m 0644 packaging/module-images.json .dist/module-images.json
 		install -m 0644 .LICENSE-3RD-PARTY .dist/LICENSE-3RD-PARTY
 		sboms=""
 		for p in $PROGRAMS; do
@@ -132,7 +241,7 @@ docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$v
 			sboms="$sboms $p.cdx.json"
 		done
 		cd .dist
-		sha256sum vereinos_*.deb install.sh LICENSE-3RD-PARTY $sboms >SHA256SUMS'
+		sha256sum vereinos_*.deb install.sh LICENSE-3RD-PARTY module-images.json $sboms >SHA256SUMS'
 
 echo "→ lintian ($DEBIAN_IMAGE)"
 # Root only for apt-get; the sources are mounted read-only.
@@ -167,6 +276,9 @@ sha256() {
 	echo "Image-Node: $NODE_IMAGE"
 	echo "Image-Go: $GO_IMAGE"
 	echo "Image-Debian: $DEBIAN_IMAGE"
+	echo "Image-Buildkit: $BUILDKIT_IMAGE"
+	if $publish; then echo "Module-Images: published"; else echo "Module-Images: unpublished"; fi
+	cat "$images/buildinfo"
 	echo "Sha256-web/pnpm-lock.yaml: $(sha256 "$work/src/web/pnpm-lock.yaml")"
 	echo "Sha256-go.sum: $(sha256 "$work/src/go.sum")"
 } >"$work/src/.dist/BUILDINFO"
@@ -176,4 +288,11 @@ rm -rf "$out"
 mv "$work/src/.dist" "$out"
 echo "✓ release $version in $out:"
 (cd "$out" && cat SHA256SUMS)
+if ! $publish; then
+	echo "✗ module images NOT published – do not sign, do not distribute $out" >&2
+	exit 0
+fi
+if ! cmp -s packaging/module-images.json "$out/module-images.json"; then
+	echo "→ the module pins differ from packaging/module-images.json: take $out/module-images.json over by pull request (CONTRIBUTING.md, Modul-Image festlegen)"
+fi
 echo "→ next: sign SHA256SUMS with scripts/release-sign $version (docs/installation.md, Signieren)"

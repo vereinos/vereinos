@@ -215,13 +215,14 @@ func TestReleaseSign(t *testing.T) {
 	}
 
 	tests := []struct {
-		name     string
-		key      string
-		signers  string
-		noDir    bool
-		staleSig bool
-		exit     int
-		stderr   string
+		name      string
+		key       string
+		signers   string
+		noDir     bool
+		staleSig  bool
+		buildinfo string // "" writes "Module-Images: published", "-" writes no BUILDINFO
+		exit      int
+		stderr    string
 	}{
 		{name: "signs", key: release, signers: good},
 		{name: "replaces an old signature", key: release, signers: good, staleSig: true},
@@ -232,6 +233,14 @@ func TestReleaseSign(t *testing.T) {
 		{name: "other namespace", key: release, signers: gitOnly, exit: 1, stderr: "does not verify", staleSig: true},
 		{name: "no release", key: release, signers: good, noDir: true, exit: 2, stderr: "build the release first"},
 		{name: "no public key", key: filepath.Join(tmp, "missing"), signers: good, exit: 1, stderr: "not found"},
+		{name: "published", key: release, signers: good, buildinfo: "Version: 2026.11.0\nModule-Images: published\n"},
+		{name: "unpublished", key: release, signers: good, buildinfo: "Version: 2026.11.0\nModule-Images: unpublished\nImage-Module-a: x\n",
+			exit: 1, stderr: "--no-publish"},
+		{name: "without BUILDINFO", key: release, signers: good, buildinfo: "-", exit: 1, stderr: "BUILDINFO does not exist"},
+		{name: "without Module-Images line", key: release, signers: good, buildinfo: "Version: 2026.11.0\n",
+			exit: 1, stderr: "has no line"},
+		{name: "Module-Images line not exact", key: release, signers: good, buildinfo: "Module-Images: published-ish\n",
+			exit: 1, stderr: "has no line"},
 	}
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -242,6 +251,15 @@ func TestReleaseSign(t *testing.T) {
 				}
 				if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(sums), 0o644); err != nil {
 					t.Fatal(err)
+				}
+				buildinfo := tt.buildinfo
+				if buildinfo == "" {
+					buildinfo = "Module-Images: published\n"
+				}
+				if buildinfo != "-" {
+					if err := os.WriteFile(filepath.Join(dir, "BUILDINFO"), []byte(buildinfo), 0o644); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if tt.staleSig {
 					if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS.sig"), []byte("old"), 0o644); err != nil {
