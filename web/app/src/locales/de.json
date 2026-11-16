@@ -264,6 +264,7 @@
         "title": "Geräte",
         "intro": "Hier bist du gerade angemeldet. Kennst du ein Gerät nicht oder hast du es verloren, melde es ab.",
         "loading": "Geräte werden geladen …",
+        "empty": "Gerade ist kein Gerät angemeldet.",
         "loadError": "Die Geräte konnten nicht geladen werden.",
         "unknown": "Unbekanntes Gerät",
         "thisDevice": "dieses Gerät",

@@ -494,6 +494,49 @@ func TestRotateCookiesWriter(t *testing.T) {
 	}
 }
 
+// Signing out when a rotation is due: the answer carries only the cookie
+// that deletes the session, not a new token on top of it.
+func TestSignOutAfterRotationIntervalOnlyClears(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		method string
+		path   func(e *env, c *http.Cookie) string
+	}{
+		{"logout", "POST", func(*env, *http.Cookie) string { return "/logout" }},
+		{"logout-all", "POST", func(*env, *http.Cookie) string { return "/logout-all" }},
+		{"revoke own session", "DELETE", func(e *env, c *http.Cookie) string {
+			r := e.request("GET", "/sessions", nil, withCookie(c))
+			list, _ := r.body["sessions"].([]any)
+			for _, it := range list {
+				if m := it.(map[string]any); m["current"] == true {
+					return "/sessions/" + m["id"].(string)
+				}
+			}
+			e.t.Fatalf("no current session in %v", r.body)
+			return ""
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.setup()
+			c := e.device()
+			e.clock.advance(DeviceRotateInterval)
+			path := tc.path(e, c)
+			r := e.send(e.svc.RotateCookies(e.h), tc.method, Prefix+path, nil, withCookie(c))
+			wantStatus(t, r, http.StatusOK, "")
+			var got []*http.Cookie
+			for _, rc := range r.Result().Cookies() {
+				if rc.Name == sessionCookie {
+					got = append(got, rc)
+				}
+			}
+			if len(got) != 1 || got[0].Value != "" || got[0].MaxAge >= 0 {
+				t.Fatalf("session cookies = %+v, want only the deleting one", got)
+			}
+		})
+	}
+}
+
 // Acceptance 9 for the service: a top-level navigation of a module of the
 // same site to /oidc/authorize is activity of a device session only;
 // fetch, <img>, other sites and normal sessions stay as they were.

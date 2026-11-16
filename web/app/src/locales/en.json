@@ -264,6 +264,7 @@
         "title": "Devices",
         "intro": "You are signed in here right now. If you do not know a device or lost it, sign it out.",
         "loading": "Loading devices …",
+        "empty": "No device is signed in right now.",
         "loadError": "The devices could not be loaded.",
         "unknown": "Unknown device",
         "thisDevice": "this device",

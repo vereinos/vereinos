@@ -946,6 +946,7 @@ describe('devices', () => {
     await flush();
     await click(button(section(container), 'Überall abmelden'));
     const dialog = openDialog();
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
     expect(dialog.textContent).toContain('auf allen Geräten, auch auf diesem');
     expect(calls(fetchMock)).not.toContain('POST /api/v1/auth/logout-all');
     await click(button(dialog, 'Überall abmelden'));
@@ -967,6 +968,7 @@ describe('devices', () => {
     await flush();
     await click(button(section(container), 'Android · Chrome (dieses Gerät) abmelden'));
     const dialog = openDialog();
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
     expect(dialog.textContent).toContain('Dieses Gerät abmelden?');
     await click(button(dialog, 'Abbrechen'));
     expect(calls(fetchMock)).not.toContain('POST /api/v1/auth/logout');
@@ -975,6 +977,17 @@ describe('devices', () => {
     await flush();
     expect(calls(fetchMock)).toContain('POST /api/v1/auth/logout');
     expect(container.querySelector('h1')?.textContent).toBe('Anmelden');
+  });
+
+  it('says so when no device is listed', async () => {
+    stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: { ...passkeys, 'GET /api/v1/auth/sessions': () => jsonResponse({ sessions: [] }) },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    expect(section(container).querySelector('ul')).toBeNull();
+    expect(section(container).textContent).toContain('Gerade ist kein Gerät angemeldet.');
   });
 
   it('offers a retry when the list does not load', async () => {

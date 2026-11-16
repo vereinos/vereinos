@@ -50,7 +50,9 @@ func (rot *rotation) open() bool {
 	return !rot.committed
 }
 
-// commit adds the stored cookie to h, once.
+// commit adds the stored cookie to h, once. A session cookie the handler
+// set itself wins: after signing out the browser keeps the last
+// Set-Cookie line, which must be the one deleting the cookie.
 func (rot *rotation) commit(h http.Header) {
 	rot.mu.Lock()
 	defer rot.mu.Unlock()
@@ -58,11 +60,22 @@ func (rot *rotation) commit(h http.Header) {
 		return
 	}
 	rot.committed = true
-	if rot.cookie != nil {
-		if v := rot.cookie.String(); v != "" {
-			h.Add("Set-Cookie", v)
+	if rot.cookie == nil || setsCookie(h, rot.cookie.Name) {
+		return
+	}
+	if v := rot.cookie.String(); v != "" {
+		h.Add("Set-Cookie", v)
+	}
+}
+
+// setsCookie reports whether h already has a Set-Cookie line for name.
+func setsCookie(h http.Header, name string) bool {
+	for _, line := range h.Values("Set-Cookie") {
+		if c, err := http.ParseSetCookie(line); err == nil && c.Name == name {
+			return true
 		}
 	}
+	return false
 }
 
 // RotateCookies lets the sessions found while next serves a request hand

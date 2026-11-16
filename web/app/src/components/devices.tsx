@@ -110,6 +110,9 @@ export function Devices({ className }: { className: string }) {
           </Button>
         </div>
       )}
+      {load.state === 'ready' && sessions.length === 0 && (
+        <p className="text-body-medium text-on-surface-variant">{t('auth.security.devices.empty')}</p>
+      )}
       {sessions.length > 0 && (
         <ul className="flex flex-col divide-y divide-outline-variant">
           {sessions.map((s) => (
@@ -159,6 +162,7 @@ export function Devices({ className }: { className: string }) {
       </div>
       <Dialog
         open={confirm.kind !== 'none'}
+        role="alertdialog"
         title={t(confirm.kind === 'this' ? 'auth.security.devices.thisTitle' : 'auth.security.devices.everywhereTitle')}
         onClose={() => setConfirm({ kind: 'none' })}
       >
