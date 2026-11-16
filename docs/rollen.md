@@ -37,7 +37,7 @@ Der Kern entscheidet bei jedem API-Aufruf, ob die angemeldete Person das nötige
 
 Module bringen ihre Rechte im Manifest mit, vergeben werden sie zentral im Kern (Vorbild Home Assistant, YunoHost). Wer die Manifeste lädt, entscheidet der Aufrufer von `roles.NewCatalog` (heute #5, später der Supervisor). Ist ein Recht doppelt angemeldet, gibt `NewCatalog` einen Fehler zurück.
 
-> **Bekannte Lücke: keine Bezeichnungen für Modul-Rechte.** Der Katalog (`GET /api/v1/roles/rights`) liefert nur technische Kennungen wie `imkerei.staende.lesen`; auch das Manifest sieht für ein Recht keinen Anzeigenamen vor. Für die Kern-Rechte bringt die Oberfläche eigene übersetzte Bezeichnungen mit (i18n-Schlüssel `roles.right.<Kennung mit _ statt .>`, z. B. `roles.right.core_members_read`). Bevor eine Oberfläche Rechte zum Ankreuzen anbietet (Assistent „Rollen einrichten“), braucht auch jedes Modul-Recht eine verständliche, übersetzte Bezeichnung, z. B. über ein Feld im Manifest. Rohe Kennungen eignen sich nicht als Text für Ehrenamtliche.
+**Bezeichnungen der Rechte.** Für die Kern-Rechte bringt die Oberfläche übersetzte Bezeichnungen mit (i18n-Schlüssel `roles.right.<Kennung mit _ statt .>`, z. B. `roles.right.core_members_read`). Ein Modul gibt seinen Rechten im Manifest unter `provides.right_names` Namen in `de` und `en` (je 1–64 Zeichen, nicht nur Leerzeichen, ohne Steuer- und Formatzeichen, wie der Modulname `name`; jeder Schlüssel muss in `provides.rights` stehen, siehe [Namen der Rechte](../sdk/pflicht-endpunkte.md#namen-der-rechte-optional)). Der Katalog merkt sich je Modul-Recht Modul-Kennung, Modulnamen (`name` des Manifests) und Rechtenamen und liefert sie unter `groups` (siehe [API](#api)). Ein Recht ohne Namen ist erlaubt; die Oberfläche zeigt dann die Kennung. Bei einem benannten Modul-Recht steht die Kennung als zweite Zeile darunter, und die Überschrift der Gruppe nennt neben dem Modulnamen die Modul-Kennung (z. B. „Imkerei (Modul imkerei)“), damit ein Modul seine Rechte nicht als Kern-Rechte ausgeben kann. Die Namen sind Text aus dem Manifest, die Oberfläche gibt sie nie als HTML aus. Installation und Update aus dem Katalog lehnen ein Manifest mit Namen ab, die diese Regeln verletzen. Ein Modul, das schon vorher installiert war, läuft weiter: Beim Start und beim Neuladen der Module lässt der Kern (ebenso der Supervisor) nur die verletzenden Namen weg – der Modulname wird zur Modul-Kennung, das Recht zeigt seine Kennung – und warnt im Log mit Modul-Kennung und betroffenem Feld (`name`, `provides.right_names`), ohne die Namen selbst (`manifest.ParseInstalled`). Alle übrigen Regeln gelten unverändert; ein gespeichertes Manifest ohne englischen Namen bleibt ungültig.
 
 **Die Rolle `admin`** („Administration“) ist eingebaut. Sie hat **jedes** Recht des Katalogs, auch Rechte künftig installierter Module, ohne dass eine Migration nötig ist – außer den **expliziten** Rechten (heute nur `core.mcp.use`): Die kommen nur über eine Rolle, die sie ausdrücklich enthält, auch für Personen mit `admin` (`access.Explicit`). `GET /api/v1/me/rights` nennt sie für `admin` nur dann. Sie kann nicht umbenannt, geändert oder gelöscht werden (`409 builtin`). Die erste Person erhält sie bei der Ersteinrichtung durch den Kern (`Assign`, im Prüfprotokoll als `system/roles`). Hat kein Konto mehr `admin`, erhält ein Konto sie auch beim Einlösen eines Links von `vos-core recover` (siehe [Zugang wiederherstellen](konfiguration.md#zugang-wiederherstellen)). Ist für das Mitglied des Kontos inzwischen ein Austritt eingetragen, gelingt das Einlösen ohne `admin`; der Kern vergibt dann nichts und warnt im Log ohne Kennung.
 
@@ -144,7 +144,19 @@ Ein [Transport](stand.md#transport-anwenden) bringt eigene Rollen von der Test-I
 
 **Laden.** Die Seite liest alle Rollen, dann je Rolle ihre Konten (parallel) und dazu die eigenen Rollen: Rollen + 2 Aufrufe, unabhängig von der Zahl der Konten. Gespeichert wird im Browser nichts.
 
-**Rollen** (`/verwaltung/rollen`): zeigt nur lesend jede Rolle mit Name, Kennung, Kennzeichen „Eingebaut“ und ihren Rechten; Kern-Rechte mit Bezeichnung, Modul-Rechte als Kennung, `admin` mit „Alle Rechte, auch die künftig installierter Module“. Ohne `core.roles.read` steht dort „Dafür fehlt dir die Berechtigung“, wie auf den Konten ohne `core.accounts.read`.
+**Rollen** (`/verwaltung/rollen`): zeigt jede Rolle mit Name, Kennung und ihren Rechten; Kern-Rechte mit Bezeichnung, Modul-Rechte mit dem Namen aus dem Manifest (sonst und bei Rechten entfernter Module die Kennung), `admin` mit dem Kennzeichen „Eingebaut – alle Rechte“ und „Alle Rechte, auch die künftig installierter Module“. Die Seite liest dafür Rollen, Katalog mit `groups` und die eigenen Rollen (`GET /api/v1/roles?principal=`). Ohne `core.roles.read` steht dort „Dafür fehlt dir die Berechtigung“, wie auf den Konten ohne `core.accounts.read`. Oben verlinkt sie die Hilfe [Rollen und Rechte](hilfe/de/rollen.md).
+
+Mit `core.roles.write` kommen „Rolle anlegen“ und je eigener Rolle „Rechte bearbeiten“, „Umbenennen“ und „Löschen“ dazu; `admin` bleibt immer nur lesend. Ohne das Recht ist die Seite nur zu lesen.
+
+- **Eigene Rechte** wie auf den Konten: bei `admin` alles, sonst die Vereinigung der Rechte der eigenen Rollen, soweit sie im Katalog stehen (wie `grantsOf` im Kern). Das deckt auch Modul-Rechte ab, die `GET /api/v1/me/rights` nicht liefert.
+- **Rollen-Editor** (Dialog, `web/app/src/components/role-editor.tsx`) zum Anlegen und für „Rechte bearbeiten“. Beim Anlegen gibt es Name und Kennung; die Kennung wird aus dem Namen vorgeschlagen (Kleinbuchstaben, ä→ae, ö→oe, ü→ue, ß→ss, andere Akzente fallen weg, alles andere wird `-`; führende Ziffern wandern ans Ende, „2. Vorsitz“ → `vorsitz-2`; höchstens 32 Zeichen, nie `rights`) und bleibt bis zum Speichern änderbar, danach ist sie fest. Die Rechte sind Checkboxen in einklappbaren Gruppen: „Verein (Kern)“ und je Modul mit dem Modulnamen in der aktuellen Sprache (sonst `en`, sonst Kennung). Gespeicherte Rechte außerhalb des Katalogs stehen nur lesend unter „Rechte entfernter Module“ und werden beim Speichern unverändert mitgeschickt. Speichern und Abbrechen bleiben beim Blättern sichtbar.
+- **Gegen Rechteausweitung** (nur Erklärung, entscheiden tut der Kern): Rechte, die man selbst nicht hat, sind ausgegraut (`disabled`) mit dem Grund „Du hast dieses Recht selbst nicht“ daneben; `admin` darf jedes Recht vergeben, auch `core.mcp.use`. Rechte bearbeiten, Umbenennen und Löschen sind bei Rollen mit Rechten, die man nicht hat, deaktiviert und nennen den Grund – der Kern verlangt dafür alle Rechte der Rolle (`mayManage`).
+- **Umbenennen**: kleiner Dialog mit dem Namen (`PATCH`).
+- **Löschen**: Rückfrage (Fokus auf „Abbrechen“) mit der Zahl der Konten, die die Rolle haben (`GET …/principals`, nur die Zahl wird gezeigt), und dem Hinweis, dass diese Konten ihre Rechte verlieren, wenn keine andere Rolle sie gibt. Bei einer eigenen Rolle warnt ein zusätzlicher Hinweis; nach dem Löschen lädt die Seite eigene Rollen und Rechte neu (ebenso nach jeder Änderung einer eigenen Rolle).
+- **Bestätigung**: Alle Schreibaufrufe laufen über `useReauth`; `403 reauth_required` öffnet die Bestätigung wie auf den Konten, danach wird der Aufruf einmal wiederholt. Abbrechen ändert nichts.
+- **Fehler** über i18n, nie als Code: `409 exists` am Feld Kennung, `400 invalid` je Feld (`unknown_right` lädt den Katalog neu), `403 forbidden` („Niemand vergibt mehr, als er selbst hat“), `404` („Diese Rolle gibt es nicht mehr“, die Liste wird neu geladen), `409 builtin`, sonst ein allgemeiner Fehler mit „Erneut versuchen“.
+
+Im Browser wird nichts gespeichert. Zuweisen und Entziehen bleiben auf der Kontenseite.
 
 ## API
 
@@ -155,7 +167,7 @@ Alle Pfade unter `/api/v1/roles`. Lesen (`GET`) braucht `core.roles.read`, alles
 | `GET /api/v1/roles` | alle Rollen `{"roles": [...]}`, nach `id` sortiert |
 | `GET /api/v1/roles?principal=<principal>` | die Rollen dieser Person |
 | `POST /api/v1/roles` `{"id", "name", "rights": [...]}` | `201` mit der neuen Rolle, `Location`-Header |
-| `GET /api/v1/roles/rights` | Rechtekatalog `{"rights": [...]}` |
+| `GET /api/v1/roles/rights` | Rechtekatalog `{"rights": [...], "groups": [...]}`, siehe unten |
 | `GET /api/v1/roles/{id}` | eine Rolle |
 | `PATCH /api/v1/roles/{id}` `{"name"}` | umbenannte Rolle |
 | `DELETE /api/v1/roles/{id}` | `204`; Rechte und Zuweisungen der Rolle werden mit gelöscht |
@@ -178,6 +190,19 @@ Eine Rolle in der Antwort:
 ```
 
 Bei `admin` ist `builtin` `true` und `rights` leer, weil die Rolle alle Rechte implizit hat.
+
+**Rechtekatalog.** `rights` ist die Liste aller Kennungen wie bisher (`vos` und `stand` lesen sie). `groups` ordnet dieselben Rechte in Katalogreihenfolge nach Herkunft: zuerst der Kern (`"module": "core"`, ohne `name`), dann je Modul mit Rechten dessen Kennung, der Modulname aus dem Manifest und je Recht der Name aus `provides.right_names`. `name` fehlt, wenn es keinen gibt.
+
+```json
+{
+  "rights": ["core.members.read", "…", "imkerei.staende.lesen"],
+  "groups": [
+    {"module": "core", "rights": [{"id": "core.members.read"}, "…"]},
+    {"module": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"},
+     "rights": [{"id": "imkerei.staende.lesen", "name": {"de": "Stände und Völker ansehen", "en": "View apiaries and hives"}}]}
+  ]
+}
+```
 
 Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur bei `invalid`. Fehlermeldungen wiederholen nie, was eingegeben wurde.
 

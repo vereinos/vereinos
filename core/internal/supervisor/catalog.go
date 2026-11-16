@@ -365,7 +365,7 @@ func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPul
 	oldRaw, err := os.ReadFile(manifestPath(dir, st.ID))
 	var old *manifest.Manifest
 	if err == nil {
-		old, err = manifest.Parse(oldRaw)
+		old, _, err = manifest.ParseInstalled(oldRaw)
 	}
 	if err != nil {
 		log.Warn("module catalog: the stored module.json is unreadable; no update offered", "module", st.ID)

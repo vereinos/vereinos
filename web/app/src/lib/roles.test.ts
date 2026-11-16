@@ -3,15 +3,23 @@ import { jsonResponse } from '@/test/render';
 import { ApiError } from './auth';
 import {
   assignRole,
+  createRole,
+  deleteRole,
   effectiveGrants,
   hasRight,
+  listRightGroups,
   listRights,
   listRoles,
+  localText,
   mayManage,
   ownGrants,
   principalsOf,
+  renameRole,
   rightLabelKey,
+  rightsGrantable,
   rolesOf,
+  setRoleRights,
+  suggestRoleId,
   unassignRole,
   type Role,
 } from './roles';
@@ -162,5 +170,100 @@ describe('role API', () => {
   it('passes the error of the core on', async () => {
     stubFetch(() => jsonResponse({ error: 'last_admin' }, 409));
     await expect(unassignRole('admin', 'a')).rejects.toMatchObject({ status: 409, code: 'last_admin' });
+  });
+});
+
+describe('suggestRoleId', () => {
+  it.each([
+    ['Kassenwart', 'kassenwart'],
+    ['Übungsleitung Jugend', 'uebungsleitung-jugend'],
+    ['  Größe & Maß  ', 'groesse-mass'],
+    ['Öffentlichkeitsarbeit', 'oeffentlichkeitsarbeit'],
+    ['Trésorière', 'tresoriere'],
+    ['2. Vorsitz', 'vorsitz-2'],
+    ['1. / 2. Vorsitz', 'vorsitz-1-2'],
+    ['Rights', 'rights-role'],
+    ['RIGHTS!', 'rights-role'],
+    ['123', ''],
+    ['!!!', ''],
+    ['', ''],
+  ])('%j → %j', (name, id) => {
+    expect(suggestRoleId(name)).toBe(id);
+  });
+
+  it('starts with a letter, keeps to 32 characters and never ends in a dash', () => {
+    const id = suggestRoleId('Beauftragte für Datenschutz und Informationssicherheit im Verein');
+    expect(id).toBe('beauftragte-fuer-datenschutz-und');
+    expect(id.length).toBeLessThanOrEqual(32);
+    expect(suggestRoleId('Beauftragte für Datenschutz-und-Infos')).toMatch(/^[a-z][a-z0-9-]{1,31}$/);
+    expect(suggestRoleId('abcdefghijklmnopqrstuvwxyzabcde fgh')).toBe('abcdefghijklmnopqrstuvwxyzabcde');
+    expect(suggestRoleId('2. Vorsitz')).toMatch(/^[a-z]/);
+  });
+});
+
+describe('rightsGrantable', () => {
+  it.each([
+    { name: 'admin, any right', admin: true, rights: [], right: 'core.members.write', want: true },
+    // The core lets admin grant the explicit rights too (docs/rollen.md).
+    { name: 'admin, explicit right', admin: true, rights: [], right: 'core.mcp.use', want: true },
+    { name: 'own right', admin: false, rights: ['imkerei.staende.lesen'], right: 'imkerei.staende.lesen', want: true },
+    { name: 'foreign right', admin: false, rights: ['core.roles.write'], right: 'core.members.read', want: false },
+  ])('$name', ({ admin, rights, right, want }) => {
+    expect(rightsGrantable({ admin, rights: new Set(rights) }, right)).toBe(want);
+  });
+});
+
+describe('localText', () => {
+  it.each([
+    [{ de: 'Imkerei', en: 'Beekeeping' }, 'de', 'Imkerei'],
+    [{ de: 'Imkerei', en: 'Beekeeping' }, 'fr', 'Beekeeping'],
+    [{ fr: 'Apiculture' }, 'de', undefined],
+    [undefined, 'de', undefined],
+  ])('%j in %s → %s', (texts, lang, want) => {
+    expect(localText(texts, lang)).toBe(want);
+  });
+});
+
+describe('role editor API', () => {
+  const groups = [
+    { module: 'core', rights: [{ id: 'core.members.read' }] },
+    { module: 'imkerei', name: { de: 'Imkerei', en: 'Beekeeping' }, rights: [{ id: 'imkerei.staende.lesen', name: { de: 'Stände', en: 'Apiaries' } }, { id: 'imkerei.x' }] },
+  ];
+
+  it('reads the groups of the catalogue', async () => {
+    const mock = stubFetch(() => jsonResponse({ rights: ['core.members.read', 'imkerei.staende.lesen', 'imkerei.x'], groups }));
+    expect(await listRightGroups()).toEqual(groups);
+    expect(mock.mock.calls[0]![0]).toBe('/api/v1/roles/rights');
+  });
+
+  it.each([
+    { rights: [] },
+    { groups: [{ rights: [] }] },
+    { groups: [{ module: 'x', rights: [{}] }] },
+    { groups: [{ module: 'x', name: 'X', rights: [] }] },
+    { groups: [{ module: 'x', rights: [{ id: 'x.a', name: { de: 1 } }] }] },
+  ])('refuses %j', async (body) => {
+    stubFetch(() => jsonResponse(body));
+    await expect(listRightGroups()).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  it('creates, renames, sets rights and deletes', async () => {
+    const answer = apiRole(role('neu-1', ['core.members.read']));
+    const mock = stubFetch((_, init) => (init?.method === 'DELETE' ? new Response(null, { status: 204 }) : jsonResponse(answer)));
+    expect(await createRole('neu-1', 'Neu', ['core.members.read'])).toEqual(role('neu-1', ['core.members.read']));
+    await renameRole('neu 1', 'Neu');
+    await setRoleRights('neu-1', []);
+    await deleteRole('a/b');
+    expect(mock.mock.calls.map(([u, init]) => `${init?.method} ${String(u)} ${String(init?.body ?? '')}`)).toEqual([
+      'POST /api/v1/roles {"id":"neu-1","name":"Neu","rights":["core.members.read"]}',
+      'PATCH /api/v1/roles/neu%201 {"name":"Neu"}',
+      'PUT /api/v1/roles/neu-1/rights {"rights":[]}',
+      'DELETE /api/v1/roles/a%2Fb ',
+    ]);
+  });
+
+  it('passes errors of the core on', async () => {
+    stubFetch(() => jsonResponse({ error: 'exists' }, 409));
+    await expect(createRole('a', 'A', [])).rejects.toMatchObject({ status: 409, code: 'exists' });
   });
 });

@@ -626,10 +626,18 @@
       "error": "The roles could not be loaded. Please check the connection and try again.",
       "retry": "Try again",
       "id": "ID:",
-      "builtin": "Built-in",
+      "builtin": "Built in – all rights",
       "rights": "Rights",
       "allRights": "All rights, including those of modules installed later",
-      "noRights": "No rights"
+      "noRights": "No rights",
+      "help": "Help: creating roles and choosing rights",
+      "create": "Create role",
+      "edit": "Edit rights",
+      "editLabel": "Edit rights: {{role}}",
+      "rename": "Rename",
+      "renameLabel": "Rename: {{role}}",
+      "delete": "Delete",
+      "deleteLabel": "Delete: {{role}}"
     },
     "right": {
       "core_members_read": "Read members",
@@ -662,7 +670,8 @@
     },
     "reason": {
       "onlyAdmin": "Only someone with administration can give or take administration.",
-      "missingRights": "This role has rights you do not have yourself. Nobody gives or takes more than they have."
+      "missingRights": "This role has rights you do not have yourself. Nobody gives or takes more than they have.",
+      "manage": "This role has rights you do not have yourself. Only someone who has all its rights can change, rename or delete it."
     },
     "assign": {
       "title": "Give role",
@@ -679,7 +688,11 @@
     },
     "notice": {
       "assigned": "{{name}} now has the role “{{role}}”.",
-      "unassigned": "{{name}} no longer has the role “{{role}}”."
+      "unassigned": "{{name}} no longer has the role “{{role}}”.",
+      "created": "The role “{{role}}” has been created. You can give it on the accounts page.",
+      "rightsSaved": "The rights of “{{role}}” have been saved.",
+      "renamed": "The role is now called “{{role}}”.",
+      "deleted": "The role “{{role}}” has been deleted."
     },
     "error": {
       "lastAdmin": "Last account with administration – give administration to a second account first, then you can take it here.",
@@ -689,6 +702,60 @@
       "roleGone": "This role no longer exists. The view is up to date now.",
       "general": "That did not work. Please check the connection and try again.",
       "retry": "Try again"
+    },
+    "editor": {
+      "createTitle": "Create role",
+      "editTitle": "Rights of “{{name}}”",
+      "name": "Name",
+      "nameHint": "This is what the role is called everywhere, for example “Treasurer” or “Youth coaching”.",
+      "id": "Identifier",
+      "idHint": "Suggested from the name and fixed once saved: lowercase letters, digits and dashes, starting with a letter.",
+      "rights": "Rights",
+      "rightsIntro": "Whoever has the role may do everything the chosen rights allow. Choose only what the task needs.",
+      "coreGroup": "Club (core)",
+      "moduleGroup": "{{name}} (module {{id}})",
+      "chosen_one": "{{count}} chosen",
+      "chosen_other": "{{count}} chosen",
+      "missing": "You do not have this right yourself. Nobody grants more than they have.",
+      "removedTitle": "Rights of removed modules",
+      "removedText": "These rights belong to modules that are no longer installed. They stay stored and take effect again only when the module comes back.",
+      "helpEscalation": "Help: why some rights cannot be chosen",
+      "save": "Save",
+      "error": {
+        "builtin": "A built-in role cannot be changed.",
+        "forbidden": "You may not do that: nobody grants more than they have. You can only change roles whose rights you all have yourself, and only give or take rights you have yourself.",
+        "unknownRight": "A chosen right no longer exists, for example because a module was removed. The list of rights is up to date now; please check the choice and save again."
+      }
+    },
+    "field": {
+      "id": {
+        "required": "Please enter an identifier.",
+        "invalid": "The identifier needs 2 to 32 characters: lowercase letters, digits and dashes, starting with a letter.",
+        "reserved": "“rights” is reserved. Please choose another identifier.",
+        "exists": "Identifier already taken. Please choose another one."
+      },
+      "name": {
+        "required": "Please enter a name.",
+        "too_long": "The name may have at most 64 characters.",
+        "invalid_chars": "The name contains characters that are not allowed, such as line breaks or invisible characters."
+      }
+    },
+    "rename": {
+      "title": "Rename role",
+      "hint": "The identifier {{id}} stays.",
+      "confirm": "Rename"
+    },
+    "delete": {
+      "title": "Delete role?",
+      "text": "The role “{{role}}” is deleted and taken from all accounts. These accounts lose its rights unless another role gives them. The audit log records it.",
+      "counting": "Counting the accounts with this role …",
+      "countError": "How many accounts have the role could not be loaded just now.",
+      "none": "No account has this role.",
+      "holders_one": "{{count}} account has this role.",
+      "holders_other": "{{count}} accounts have this role.",
+      "own": "You have this role yourself: you lose its rights at once unless another of your roles gives them. Your rights are loaded again afterwards.",
+      "help": "Help: deleting roles",
+      "confirm": "Delete"
     }
   },
   "clubWizard": {

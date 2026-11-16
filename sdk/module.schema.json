@@ -27,8 +27,9 @@
     "version": { "type": "string", "pattern": "^\\d{4}\\.\\d{1,2}\\.\\d+$" },
     "name": {
       "type": "object",
+      "description": "Name of the module per language, shown in the core (menu, role editor). Names must not hold format characters such as bidi overrides; the core checks that (vos module validate).",
       "required": ["en"],
-      "additionalProperties": { "type": "string" }
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$" }
     },
     "image": {
       "type": "string",
@@ -74,6 +75,20 @@
       "additionalProperties": false,
       "properties": {
         "rights": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+        "right_names": {
+          "type": "object",
+          "description": "Names of the rights in provides.rights for the role editor of the core, in de and en. A right without a name shows its ID. Every key must be in provides.rights and names must not hold format characters such as bidi overrides; the core checks that (vos module validate).",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["de", "en"],
+            "properties": {
+              "de": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$" },
+              "en": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$" }
+            }
+          }
+        },
         "notifications": {
           "type": "array",
           "description": "Kinds of notifications the module sends (needs core.notifications.send). Kinds must be unique.",

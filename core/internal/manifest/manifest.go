@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -131,6 +132,10 @@ type Ingress struct {
 
 type Provides struct {
 	Rights []string `json:"rights"`
+	// RightNames are the names of the rights in de and en for the role
+	// editor: right → language → name. A right without a name shows its
+	// ID (docs/rollen.md).
+	RightNames map[string]map[string]string `json:"right_names,omitempty"`
 	// Notifications are the kinds of notifications the module sends; the
 	// core refuses any other kind (docs/benachrichtigungen.md).
 	Notifications []NotificationKind `json:"notifications,omitempty"`
@@ -265,17 +270,76 @@ func Load(path string) (*Manifest, error) {
 	return Parse(data)
 }
 
+// Parse decodes and validates a manifest that is to be installed or
+// checked: every rule applies.
 func Parse(data []byte) (*Manifest, error) {
+	m, err := decode(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.Validate(); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// ParseInstalled decodes and validates a manifest the core or the
+// supervisor stored when the module was installed. A module name or right
+// name that breaks only the label rules of the role editor (validLabel) does
+// not make it invalid, so an installed module keeps working: such a name
+// is left out (the module name falls back to the module ID, a right to
+// its ID) and ignored lists the fields concerned, without their content,
+// for a warning. Every other rule applies as in Parse.
+func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
+	m, err = decode(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	ignored = m.dropInvalidLabels()
+	if err := m.Validate(); err != nil {
+		return nil, nil, err
+	}
+	return m, ignored, nil
+}
+
+func decode(data []byte) (*Manifest, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var m Manifest
 	if err := dec.Decode(&m); err != nil {
 		return nil, fmt.Errorf("manifest: %w", err)
 	}
-	if err := m.Validate(); err != nil {
-		return nil, err
-	}
 	return &m, nil
+}
+
+// dropInvalidLabels removes the names ParseInstalled tolerates and
+// returns the fields it changed. An English name that is missing or
+// empty was refused before validLabel and stays for Validate to refuse.
+func (m *Manifest) dropInvalidLabels() []string {
+	var ignored []string
+	if en := m.Name["en"]; en != "" && !validLabel(en, maxModuleNameLen) {
+		m.Name = map[string]string{"en": m.ID}
+		ignored = append(ignored, "name")
+	} else if en != "" {
+		n := len(m.Name)
+		maps.DeleteFunc(m.Name, func(_, name string) bool { return !validLabel(name, maxModuleNameLen) })
+		if len(m.Name) < n {
+			ignored = append(ignored, "name")
+		}
+	}
+	n := len(m.Provides.RightNames)
+	maps.DeleteFunc(m.Provides.RightNames, func(r string, names map[string]string) bool {
+		bad := false
+		m.checkRightName(r, names, func(string, ...any) { bad = true })
+		return bad
+	})
+	if len(m.Provides.RightNames) < n {
+		ignored = append(ignored, "provides.right_names")
+	}
+	if len(m.Provides.RightNames) == 0 {
+		m.Provides.RightNames = nil
+	}
+	return ignored
 }
 
 // Validate returns all problems at once so module authors can fix them in one pass.
@@ -291,8 +355,13 @@ func (m *Manifest) Validate() error {
 	if !versionPattern.MatchString(m.Version) {
 		fail("version %q: calendar version YYYY.M.N expected", m.Version)
 	}
-	if m.Name["en"] == "" {
+	if _, ok := m.Name["en"]; !ok {
 		fail("name: an English name (\"en\") is required")
+	}
+	for _, lang := range slices.Sorted(maps.Keys(m.Name)) {
+		if !validLabel(m.Name[lang], maxModuleNameLen) {
+			fail("name: the name in %q must have 1–%d characters, not only spaces, and no control or format characters", lang, maxModuleNameLen)
+		}
 	}
 	switch {
 	case m.Image == "":
@@ -328,6 +397,7 @@ func (m *Manifest) Validate() error {
 			fail("provides.rights: %q must be lowercase and start with %q", r, m.ID+".")
 		}
 	}
+	m.validateRightNames(fail)
 	m.validateNotifications(fail)
 	m.validateCalendar(fail)
 	m.validateTiles(fail)
@@ -347,6 +417,54 @@ func (m *Manifest) Validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+// maxRightNameLen and maxModuleNameLen are the length limits of a right
+// name and a module name per language, in characters.
+const (
+	maxRightNameLen  = 64
+	maxModuleNameLen = 64
+)
+
+// validateRightNames checks provides.right_names: every key is in
+// provides.rights and has a name in de and en (and no other language) of
+// 1–maxRightNameLen characters (see validLabel).
+func (m *Manifest) validateRightNames(fail func(format string, args ...any)) {
+	for _, r := range slices.Sorted(maps.Keys(m.Provides.RightNames)) {
+		m.checkRightName(r, m.Provides.RightNames[r], fail)
+	}
+}
+
+// checkRightName checks the names of the right r for validateRightNames.
+func (m *Manifest) checkRightName(r string, names map[string]string, fail func(format string, args ...any)) {
+	at := fmt.Sprintf("provides.right_names: %q", r)
+	if !slices.Contains(m.Provides.Rights, r) {
+		fail("%s is not in provides.rights", at)
+	}
+	for _, lang := range []string{"de", "en"} {
+		if _, ok := names[lang]; !ok {
+			fail("%s: a name in %q is required", at, lang)
+		}
+	}
+	for _, lang := range slices.Sorted(maps.Keys(names)) {
+		switch n := names[lang]; {
+		case lang != "de" && lang != "en":
+			fail("%s: name in %q: only de and en", at, lang)
+		case !validLabel(n, maxRightNameLen):
+			fail("%s: the name in %q must have 1–%d characters, not only spaces, and no control or format characters", at, lang, maxRightNameLen)
+		}
+	}
+}
+
+// validLabel reports whether n is a name the core shows next to its own
+// texts (role editor): 1–maxLen characters, not only spaces, no control
+// or format characters.
+func validLabel(n string, maxLen int) bool {
+	return strings.TrimSpace(n) != "" && validName(n, maxLen) && !strings.ContainsFunc(n, isFormat)
+}
+
+// isFormat reports Unicode format characters (Cf) such as bidi overrides
+// and zero-width spaces, which would let a name look like another.
+func isFormat(r rune) bool { return unicode.Is(unicode.Cf, r) }
 
 func (m *Manifest) validateNotifications(fail func(format string, args ...any)) {
 	kinds := m.Provides.Notifications

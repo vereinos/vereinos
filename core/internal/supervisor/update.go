@@ -264,7 +264,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	if err != nil {
 		return fmt.Errorf("module %s: the stored module.json is unreadable: %w", id, err)
 	}
-	old, err := manifest.Parse(oldRaw)
+	old, _, err := manifest.ParseInstalled(oldRaw)
 	if err != nil {
 		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
 	}

@@ -195,7 +195,7 @@ func storedName(dir, id string, log *slog.Logger) map[string]string {
 		log.Warn("stored module.json unreadable; the module has no name", "module", id, "err", err)
 		return nil
 	}
-	m, err := manifest.Parse(raw)
+	m, _, err := manifest.ParseInstalled(raw)
 	if err != nil {
 		log.Warn("stored module.json does not validate; the module has no name", "module", id)
 		return nil

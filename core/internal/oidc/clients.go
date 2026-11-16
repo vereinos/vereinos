@@ -374,10 +374,13 @@ func ClientManifests(ctx context.Context, st *store.Store, logger *slog.Logger) 
 		if err := rows.Scan(&id, &raw); err != nil {
 			return nil, fmt.Errorf("oidc: client manifests: %w", err)
 		}
-		m, err := manifest.Parse([]byte(raw))
+		m, ignored, err := manifest.ParseInstalled([]byte(raw))
 		if err != nil || m.ID != id {
 			logger.WarnContext(ctx, "oidc: the stored manifest of a client is invalid; its rights are missing and it cannot sign anyone in. Run `vos-core oidc-client set` again or remove the client.", "client", id)
 			continue
+		}
+		if len(ignored) > 0 {
+			logger.WarnContext(ctx, "oidc: the stored manifest of a client has names the core no longer shows; it shows the IDs instead. Update the module.", "client", id, "fields", ignored)
 		}
 		out = append(out, m)
 	}
@@ -410,7 +413,7 @@ func scanClient(sc interface{ Scan(dest ...any) error }) (Client, error) {
 	if err := sc.Scan(&c.ID, &rawManifest, &rawURIs, &c.secretHash, &created, &updated); err != nil {
 		return Client{}, err
 	}
-	if m, err := manifest.Parse([]byte(rawManifest)); err == nil && m.ID == c.ID {
+	if m, _, err := manifest.ParseInstalled([]byte(rawManifest)); err == nil && m.ID == c.ID {
 		c.Manifest = m
 	}
 	var err error
