@@ -119,9 +119,9 @@ const (
 	CodeUnknownDepartment   = "unknown_department"
 	CodeAmbiguousDepartment = "ambiguous_department"
 	CodeUnknownFeeType      = "unknown_fee_type"
-	// CodeAfterLeft: the membership would start on or after the leaving
+	// CodeDepartmentAfterLeft: the membership would start on or after the leaving
 	// date of the member.
-	CodeAfterLeft = "after_left"
+	CodeDepartmentAfterLeft = "department_after_left"
 )
 
 // ValidationError names the invalid fields with a code each; it never
@@ -713,7 +713,7 @@ func planJoins(view *departments.ImportView, register []members.Member, results 
 		switch {
 		case memberID != "" && view.HasAny(memberID, res.department):
 		case leftOn != "" && res.im.JoinedOn >= leftOn:
-			res.codes[FieldDepartment] = CodeAfterLeft
+			res.codes[FieldDepartment] = CodeDepartmentAfterLeft
 		default:
 			res.join = true
 		}

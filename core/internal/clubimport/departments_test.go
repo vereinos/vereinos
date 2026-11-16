@@ -175,7 +175,7 @@ func TestImportDepartmentErrors(t *testing.T) {
 		{"unknown fee type", "Abteilung;Tarif", "Fußball;Senioren", FieldFeeType, CodeUnknownFeeType},
 		{"fee type of another department", "Abteilung;Beitragsgruppe", "Turnen;Kinder", FieldFeeType, CodeUnknownFeeType},
 		{"fee type without department", "Abteilung;Beitragsart", ";Kinder", FieldFeeType, CodeUnknownFeeType},
-		{"left on joining", "Abteilung;Austritt", "Turnen;" + last + "-03-01", FieldDepartment, CodeAfterLeft},
+		{"left on joining", "Abteilung;Austritt", "Turnen;" + last + "-03-01", FieldDepartment, CodeDepartmentAfterLeft},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
