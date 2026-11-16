@@ -4,6 +4,7 @@
 import { Plus, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useActions, useCreateAction, useDeleteAction, useFeedTypes, useTreatmentProducts, useUpdateAction } from '@/api/hooks';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
@@ -21,7 +22,8 @@ type Editing = { action?: Action } | null;
 /**
  * The actions of a hive. canEdit allows changing them; a SPLIT changes only
  * date and notes and has no delete (that would leave both hives and look
- * like undo), but "Rückgängig" when the other hive is known. canForce
+ * like undo), but "Rückgängig" when the other hive is known. A HARVEST
+ * changes only with its harvest and links there. canForce
  * (owners) may undo a split whose daughter has records of its own. foreign
  * says the apiary is someone else's (for the treatment products of its keeper),
  * stockAccess which stock the lot of a treatment offers.
@@ -94,7 +96,19 @@ export function HiveActions({
                 key={a.id}
                 action={a}
                 hive={hive}
-                extra={<ActionMeta action={a} />}
+                extra={
+                  <>
+                    <ActionMeta action={a} />
+                    {a.type === 'HARVEST' && a.harvestId && (
+                      <Link
+                        to={`/harvests/${a.harvestId}`}
+                        className="text-body-small text-primary inline-flex min-h-12 items-center underline-offset-4 hover:underline"
+                      >
+                        {t('harvest.hive.changeAtHarvest')}
+                      </Link>
+                    )}
+                  </>
+                }
                 actions={
                   canEdit &&
                   (isEditable(a.type) ? (

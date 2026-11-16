@@ -38,6 +38,7 @@ import { stockAccessOf, usePermissions } from '@/lib/permissions';
 import { useQueue } from '@/lib/queue';
 import type { LocalInspection } from '@/lib/insp-local';
 import type { Apiary, Hive } from '@/types';
+import { HiveHarvests } from './harvest/hive-harvests';
 import { broodBoxes } from './split-wizard';
 
 /** Mother and offspring, as far as the server shows them to the reader. */
@@ -509,6 +510,8 @@ export function HiveDetailPage() {
       <QuickChecks hiveId={h.id} canEdit={editHives(a?.role)} />
 
       <Lineage hive={h} />
+
+      <HiveHarvests hiveId={h.id} />
 
       <HiveActions
         hive={h}

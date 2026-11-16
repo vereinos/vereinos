@@ -9,6 +9,7 @@ export const ACTION_TYPES = [
   'FEEDING',
   'TREATMENT',
   'FRAME',
+  'HARVEST',
   'BOX_CONFIGURATION',
   'MAINTENANCE',
   'NOTE',
@@ -21,7 +22,8 @@ export type ActionType = (typeof ACTION_TYPES)[number];
 /**
  * What this UI creates and changes in the action dialog; BOX_CONFIGURATION
  * and OTHER stay to read. SPLIT comes from the split wizard and changes
- * only its date and notes (split-action.tsx).
+ * only its date and notes (split-action.tsx); HARVEST comes from finishing
+ * a harvest and changes only with it.
  */
 export const EDITABLE_ACTION_TYPES = ['FEEDING', 'TREATMENT', 'FRAME', 'MAINTENANCE', 'NOTE', 'STATUS_CHANGE'] as const;
 export type EditableActionType = (typeof EDITABLE_ACTION_TYPES)[number];
@@ -198,6 +200,8 @@ export interface Action {
   id: string;
   hiveId?: string;
   inspectionId?: string | null;
+  /** The harvest that made a HARVEST action; null for one of an older harvest gone since. */
+  harvestId?: string | null;
   date: string;
   type: string;
   notes?: string;

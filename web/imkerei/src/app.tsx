@@ -16,6 +16,9 @@ import { BatchInspectPage } from '@/pages/batch/batch-inspect';
 import { BatchNewPage } from '@/pages/batch/batch-new';
 import { BoxConfiguratorPage } from '@/pages/box-configurator';
 import { FeedTypesPage } from '@/pages/feed-types';
+import { HarvestDetailPage } from '@/pages/harvest/harvest-detail';
+import { HarvestListPage } from '@/pages/harvest/harvest-list';
+import { HarvestWizardPage } from '@/pages/harvest/harvest-wizard';
 import { HiveCreatePage, HiveEditPage } from '@/pages/hive-form';
 import { HiveDetailPage } from '@/pages/hive-detail';
 import { HiveListPage } from '@/pages/hive-list';
@@ -79,6 +82,9 @@ export function App() {
         <Route path="/apiaries/:id/edit" element={<ApiaryEditPage />} />
         <Route path="/apiaries/:id/round" element={<RoundPage />} />
         <Route path="/apiaries/:id/batch/new" element={<BatchNewPage />} />
+        <Route path="/apiaries/:id/harvests/new" element={<HarvestWizardPage />} />
+        <Route path="/harvests" element={<HarvestListPage />} />
+        <Route path="/harvests/:id" element={<HarvestDetailPage />} />
         <Route path="/batch-inspections/:id/inspect" element={<BatchInspectPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
         <Route path="/treatment-products" element={<TreatmentProductsPage />} />
