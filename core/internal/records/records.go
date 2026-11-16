@@ -208,8 +208,8 @@ var Core = &Doc{
 				En: "Invitation 7 days, sign-in link 24 hours (deleted afterwards), times of created links 24 hours; relation until host or helper ends it or the member leaves or is erased; session of a guest 90 days without use, at most 180 days after redemption or passkey confirmation; a guest without relation is locked and deleted 7 days later.",
 			},
 			Recipients: Text{
-				De: "Der Gastgeber sieht Anzeigename, Notiz, Gerätebezeichnungen und ob ein Passkey eingerichtet ist; die Administration sieht Gastkonten und die Zahl ihrer Gastgeber. Module mit der Berechtigung core.helpers.read erhalten später die Beziehungen ihrer Nutzer mit pseudonymen Kennungen und Anzeigenamen.",
-				En: "The host sees display name, note, device labels and whether a passkey is set up; the administration sees guest accounts and the number of their hosts. Modules with the permission core.helpers.read will later receive the relations of their users with pseudonymous identifiers and display names.",
+				De: "Der Gastgeber sieht Anzeigename, Notiz, Gerätebezeichnungen und ob ein Passkey eingerichtet ist; weitere Gastgeber desselben Gasts sehen den Anzeigenamen des Haupt-Gastgebers und erhalten Hinweise mit dem Namen des Gastgebers, der einen Anmeldelink erzeugt hat; die Administration sieht Gastkonten und die Zahl ihrer Gastgeber. Module mit der Berechtigung core.helpers.read erhalten später die Beziehungen ihrer Nutzer mit pseudonymen Kennungen und Anzeigenamen.",
+				En: "The host sees display name, note, device labels and whether a passkey is set up; further hosts of the same guest see the display name of the primary host and receive notices with the name of the host who created a sign-in link; the administration sees guest accounts and the number of their hosts. Modules with the permission core.helpers.read will later receive the relations of their users with pseudonymous identifiers and display names.",
 			},
 			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},

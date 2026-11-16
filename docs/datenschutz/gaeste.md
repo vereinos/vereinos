@@ -61,7 +61,7 @@ Die eigene Auskunft (*Mein Gastzugang → Meine Daten*, dieselbe wie *Konto → 
 
 ## Weitergabe
 
-Keine Übermittlung außerhalb des Vereins. Der Gastgeber sieht Anzeigename, Notiz, Gerätebezeichnungen und ob ein Passkey eingerichtet ist; die Administration sieht Gastkonten und die Zahl ihrer Gastgeber. Module, in denen der Gastgeber arbeitet, erhalten Anzeigename und Beziehung erst mit dem Helferverzeichnis (Gäste 4, Berechtigung `core.helpers.read`). Gastkonten, Beziehungen, Gast-Links und der Schalter werden nie transportiert.
+Keine Übermittlung außerhalb des Vereins. Der Gastgeber sieht Anzeigename, Notiz, Gerätebezeichnungen und ob ein Passkey eingerichtet ist. Weitere Gastgeber desselben Gasts sehen den Anzeigenamen des Haupt-Gastgebers und erhalten Hinweise mit dem Namen des Gastgebers, der einen Anmeldelink erzeugt hat; so erfahren Mitglieder, dass ein anderes Mitglied Gastgeber desselben Gasts ist. Die Administration sieht Gastkonten und die Zahl ihrer Gastgeber. Module, in denen der Gastgeber arbeitet, erhalten Anzeigename und Beziehung erst mit dem Helferverzeichnis (Gäste 4, Berechtigung `core.helpers.read`). Gastkonten, Beziehungen, Gast-Links und der Schalter werden nie transportiert.
 
 ## Prüfprotokoll
 

@@ -909,3 +909,51 @@ func TestIdentifyFresh(t *testing.T) {
 		t.Fatal("not fresh after reauth/totp")
 	}
 }
+
+// TestAddPasskeyFinishSessionEnded ends the session between the checks of
+// the handler and the transaction (a reset of the access or a new sign-in
+// link): no passkey may outlive it.
+func TestAddPasskeyFinishSessionEnded(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		session func(e *env) (*http.Cookie, string)
+	}{
+		{"regular", func(e *env) (*http.Cookie, string) { return e.setup() }},
+		{"guest", func(e *env) (*http.Cookie, string) { return e.guestSession("Firefox") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			c, id := tc.session(e)
+			req := httptest.NewRequest("GET", "/api/v1/me", nil)
+			withCookie(c)(req)
+			sess, err := e.svc.findSessionScope(req, withGuests)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var before int
+			if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM passkeys WHERE account_id = ?`, id).Scan(&before); err != nil {
+				t.Fatal(err)
+			}
+			begin := e.request("POST", "/passkeys/begin", nil, withCookie(c))
+			wantStatus(t, begin, http.StatusOK, "")
+			cred, err := authtest.New(e.origin).Create(options(t, begin))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.st.DB().Exec(`DELETE FROM sessions WHERE account_id = ?`, id); err != nil {
+				t.Fatal(err)
+			}
+			err = e.svc.AddPasskeyFinish(context.Background(), sess, begin.str("ceremony"), cred, "Laptop")
+			if !errors.Is(err, ErrSessionEnded) {
+				t.Fatalf("AddPasskeyFinish = %v, want ErrSessionEnded", err)
+			}
+			var after int
+			if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM passkeys WHERE account_id = ?`, id).Scan(&after); err != nil {
+				t.Fatal(err)
+			}
+			if after != before {
+				t.Fatalf("passkeys = %d, want %d", after, before)
+			}
+		})
+	}
+}

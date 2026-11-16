@@ -236,6 +236,16 @@ func (s *Service) AddPasskeyFinish(ctx context.Context, sess Session, ceremonyID
 	}
 	now := s.now()
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		// A reset of the access or a new sign-in link may have ended the
+		// session while the signature was checked; the passkey must not
+		// outlive it.
+		var alive int
+		switch err := tx.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE id = ? AND account_id = ?`, sess.ID, acc.ID).Scan(&alive); {
+		case errors.Is(err, sql.ErrNoRows):
+			return ErrSessionEnded
+		case err != nil:
+			return err
+		}
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkeys WHERE account_id = ?`, acc.ID).Scan(&n); err != nil {
 			return err
@@ -255,7 +265,7 @@ func (s *Service) AddPasskeyFinish(ctx context.Context, sess Session, ceremonyID
 		return err
 	})
 	if err != nil {
-		for _, e := range []error{ErrTooManyPasskeys, ErrPasskeyExists} {
+		for _, e := range []error{ErrSessionEnded, ErrTooManyPasskeys, ErrPasskeyExists} {
 			if errors.Is(err, e) {
 				return e
 			}

@@ -405,6 +405,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusTooManyRequests, "totp_locked", nil)
 	case errors.Is(err, ErrInvalidToken):
 		writeError(w, http.StatusUnauthorized, "invalid_token", nil)
+	case errors.Is(err, ErrSessionEnded):
+		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
 	case errors.Is(err, ErrLastFactor):
 		writeError(w, http.StatusConflict, "last_factor", nil)
 	case errors.Is(err, ErrLastSignIn):
