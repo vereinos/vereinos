@@ -28,8 +28,8 @@ test('Einrichtung und Navigation', async ({ page, vos }) => {
   await page.goto('/verwaltung/postfach/druckliste');
   const nav = page.getByRole('navigation', { name: t('nav.adminLabel') });
   await expect(nav.getByRole('link', { name: t('nav.inbox') })).toHaveAttribute('aria-current', 'page');
-  // All six on the rail; the bar below 600 px shows five, the sixth is hidden there.
+  // All seven on the rail; the bar below 600 px shows five, the others are hidden there.
   const wide = (page.viewportSize()?.width ?? 0) >= 600;
-  await expect(nav.getByRole('link')).toHaveCount(wide ? 6 : 5);
+  await expect(nav.getByRole('link')).toHaveCount(wide ? 7 : 5);
   await vos.check('Navigation mit Postfach');
 });
