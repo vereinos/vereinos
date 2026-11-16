@@ -13,6 +13,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 )
 
@@ -259,7 +260,7 @@ func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access
 		h.fail(w, r, err)
 		return
 	}
-	h.s.log.InfoContext(ctx, "clubimport: members imported", "created", res.Created, "updated", res.Updated, "skipped", res.Skipped, "rows", len(t.Rows), "format", t.Format, "sheet", t.Sheet)
+	h.s.log.InfoContext(ctx, "clubimport: members imported", "created", res.Created, "updated", res.Updated, "skipped", res.Skipped, "departments", res.Departments, "rows", len(t.Rows), "format", t.Format, "sheet", t.Sheet)
 	if err := h.s.DeleteWizard(ctx, p.ID); err != nil {
 		// The import is done; the reminder ends after 90 days anyway.
 		h.s.log.WarnContext(ctx, "clubimport: wizard state not deleted after the import", "err", err)
@@ -268,7 +269,9 @@ func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access
 		Created int `json:"created"`
 		Updated int `json:"updated"`
 		Skipped int `json:"skipped"`
-	}{res.Created, res.Updated, res.Skipped})
+		// Only with memberships added, so a plain import answers as before.
+		Departments int `json:"departments,omitempty"`
+	}{res.Created, res.Updated, res.Skipped, res.Departments})
 }
 
 // suggestionStatus tells the wizard whether to offer the AI suggestion
@@ -362,6 +365,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		ferr *FileError
 		serr *SheetError
 		merr *members.ValidationError
+		derr *departments.ValidationError
 	)
 	switch {
 	case errors.Is(err, access.ErrUnauthenticated):
@@ -396,7 +400,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "last_admin", nil)
 	case errors.Is(err, ErrMappingIncomplete):
 		writeError(w, http.StatusUnprocessableEntity, "mapping_incomplete", nil)
-	case errors.Is(err, ErrInvalidRows), errors.As(err, &merr):
+	case errors.Is(err, ErrInvalidRows), errors.As(err, &merr), errors.As(err, &derr):
+		// derr: a membership the transaction refuses, as the structure
+		// changed since the preview.
 		writeError(w, http.StatusUnprocessableEntity, "invalid_rows", nil)
 	case errors.Is(err, ErrSuggestUnavailable):
 		writeError(w, http.StatusConflict, "ai_unavailable", nil)

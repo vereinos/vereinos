@@ -9,7 +9,11 @@
 // import needs core.members.write, a freshly confirmed session and the
 // same digest, and creates all new members and changes all recognized
 // ones or none. A row is recognized only by the id of the register (the
-// column id of the export); name and joining date only skip a row. Logs
+// column id of the export); name and joining date only skip a row. A row
+// may name a department and a fee type: a new member, and a known one
+// never in that department, gets a membership from its joining date in
+// the same transaction, through the one write of package departments.
+// Logs
 // and the audit log carry numbers, field names and codes only, never
 // names, dates or ids.
 package clubimport
@@ -17,11 +21,13 @@ package clubimport
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -32,6 +38,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
@@ -77,13 +84,15 @@ const (
 	FieldJoinedOn   = "joined_on"
 	FieldLeftOn     = "left_on"
 	FieldStatus     = "status"
+	FieldDepartment = "department"
+	FieldFeeType    = "fee_type"
 	FieldID         = "id"
 )
 
 // Fields are the target fields in the order of the UI; Required those
 // every import needs a column for.
 var (
-	Fields   = []string{FieldGivenName, FieldFamilyName, FieldJoinedOn, FieldLeftOn, FieldStatus, FieldID}
+	Fields   = []string{FieldGivenName, FieldFamilyName, FieldJoinedOn, FieldLeftOn, FieldStatus, FieldDepartment, FieldFeeType, FieldID}
 	Required = []string{FieldGivenName, FieldFamilyName, FieldJoinedOn}
 )
 
@@ -105,6 +114,14 @@ const (
 	CodeCellTooLong    = "cell_too_long"
 	CodeInvalidStatus  = "invalid_status"
 	CodeStatusConflict = "status_conflict"
+	// The department of a row: no department has that name or path, more
+	// than one has the name, or it has no fee type of that name.
+	CodeUnknownDepartment   = "unknown_department"
+	CodeAmbiguousDepartment = "ambiguous_department"
+	CodeUnknownFeeType      = "unknown_fee_type"
+	// CodeAfterLeft: the membership would start on or after the leaving
+	// date of the member.
+	CodeAfterLeft = "after_left"
 )
 
 // ValidationError names the invalid fields with a code each; it never
@@ -125,6 +142,8 @@ var synonyms = map[string][]string{
 	FieldJoinedOn:   {"joinedon", "eintritt", "eintrittsdatum", "eintrittam", "beitritt", "beitrittsdatum", "mitgliedseit", "joined", "joindate", "membersince"},
 	FieldLeftOn:     {"lefton", "austritt", "austrittsdatum", "austrittam", "ausgetretenam", "left", "leavedate"},
 	FieldStatus:     {"status", "mitgliedsstatus"},
+	FieldDepartment: {"department", "abteilung", "sparte", "section"},
+	FieldFeeType:    {"feetype", "beitragsart", "beitragsgruppe", "tarif"},
 	FieldID:         {"id", "mitgliedsid", "memberid"},
 }
 
@@ -224,9 +243,16 @@ type Register interface {
 	CheckImport(im members.ImportMember) (members.ImportMember, map[string]string)
 	DiffImport(m members.Member, im members.ImportMember, mapped []string) (members.ImportUpdate, []string, map[string]string)
 	ImportRegister(ctx context.Context) ([]members.Member, error)
-	Import(ctx context.Context, by audit.Actor, ms []members.ImportMember, us []members.ImportUpdate, summary members.ImportSummary) (members.ImportResult, error)
+	ImportWith(ctx context.Context, by audit.Actor, ms []members.ImportMember, us []members.ImportUpdate, summary members.ImportSummary, after members.ImportAfter) (members.ImportResult, error)
 	Status(m members.Member) members.Status
 	NamesIn(ctx context.Context, texts []string) ([]string, error)
+}
+
+// Structure is the club structure (departments.Service): the import
+// resolves departments and fee types and adds memberships through it.
+type Structure interface {
+	ImportView(ctx context.Context) (*departments.ImportView, error)
+	AddTx(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID string, nm departments.NewMembership, onlyIfNone bool) (bool, error)
 }
 
 // Rights tells whether an account holds a right (roles.Service); the desk
@@ -246,6 +272,9 @@ type Options struct {
 	// Suggester asks the AI for a mapping; without it the suggestion is
 	// unavailable.
 	Suggester Suggester
+	// Departments resolves the columns department and fee type; without it
+	// a mapping of them is CodeUnknown.
+	Departments Structure
 }
 
 // Service previews and runs imports and keeps the wizard states.
@@ -255,6 +284,7 @@ type Service struct {
 	log       *slog.Logger
 	now       func() time.Time
 	suggester Suggester
+	structure Structure
 }
 
 // New returns a service on the options.
@@ -262,7 +292,7 @@ func New(opts Options) (*Service, error) {
 	if opts.Store == nil || opts.Members == nil {
 		return nil, errors.New("clubimport: store and members are required")
 	}
-	s := &Service{st: opts.Store, members: opts.Members, log: opts.Logger, now: opts.Now, suggester: opts.Suggester}
+	s := &Service{st: opts.Store, members: opts.Members, log: opts.Logger, now: opts.Now, suggester: opts.Suggester, structure: opts.Departments}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -320,6 +350,9 @@ type Preview struct {
 	Unchanged int `json:"unchanged"`
 	Existing  int `json:"existing"`
 	Invalid   int `json:"invalid"`
+	// Departments rows without errors would add a department membership:
+	// new members, and known ones never in the department of the row.
+	Departments int `json:"departments"`
 	// Errors holds at most MaxErrors entries, ErrorsTruncated tells
 	// whether there were more.
 	Errors          []RowError `json:"errors"`
@@ -335,6 +368,10 @@ type Preview struct {
 
 	members []members.ImportMember
 	updates []members.ImportUpdate
+	// joins are the memberships to add, by index in members or by id of
+	// an updated or existing member.
+	joins       map[int]departments.NewMembership
+	updateJoins map[string]departments.NewMembership
 }
 
 // rowResult is what Analyze found out about one row.
@@ -351,6 +388,11 @@ type rowResult struct {
 	unknownID bool
 	// existing: a row without a known id whose member the register has.
 	existing bool
+	// department and feeType are the ids the row names; join tells whether
+	// it adds a membership.
+	department string
+	feeType    string
+	join       bool
 }
 
 // Analyze checks the rows of t with mapping m, or with the suggestion
@@ -363,7 +405,15 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 	if m == nil {
 		m = Suggest(t.Header)
 	}
-	if fields := m.check(t.Header); len(fields) > 0 {
+	fields := m.check(t.Header)
+	if s.structure == nil {
+		for _, f := range []string{FieldDepartment, FieldFeeType} {
+			if m[f] != "" {
+				fields[f] = CodeUnknown
+			}
+		}
+	}
+	if len(fields) > 0 {
 		return nil, &ValidationError{Fields: fields}
 	}
 	sep := ""
@@ -398,7 +448,7 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 		Sheet   int
 		Fields  []string
 		Headers []string
-	}{3, t.Format, t.Sheet, mapped, mappedHeaders(m)})
+	}{4, t.Format, t.Sheet, mapped, mappedHeaders(m)})
 
 	if len(p.Missing) > 0 {
 		p.Digest = hex.EncodeToString(digest.Sum(nil))
@@ -411,6 +461,12 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 	byID := make(map[string]members.Member, len(register))
 	for _, mem := range register {
 		byID[mem.ID] = mem
+	}
+	var view *departments.ImportView
+	if s.structure != nil {
+		if view, err = s.structure.ImportView(ctx); err != nil {
+			return nil, fmt.Errorf("clubimport: preview: %w", err)
+		}
 	}
 
 	results := make([]rowResult, 0, len(t.Rows))
@@ -466,10 +522,25 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 		if code := s.checkStatus(byField[FieldStatus], leftOn); code != "" && res.codes[FieldLeftOn] == "" && res.codes[FieldStatus] == "" {
 			res.codes[FieldStatus] = code
 		}
+		if view != nil {
+			// The trigger of migration 0040 would refuse the whole import.
+			if res.member != nil && slices.Contains(res.changed, FieldJoinedOn) {
+				if first := view.FirstStart(res.member.ID); first != "" && res.im.JoinedOn > first {
+					res.codes[FieldJoinedOn] = members.CodeAfterDepartmentStart
+				}
+			}
+			resolveDepartment(view, byField, &res)
+			// The ids, not the names: a renamed department changes no row.
+			_ = enc.Encode([]string{res.department, res.feeType})
+		}
 		results = append(results, res)
 	}
 	p.Digest = hex.EncodeToString(digest.Sum(nil))
 	s.matchKeys(register, results)
+	if view != nil {
+		planJoins(view, register, results)
+	}
+	p.joins, p.updateJoins = map[int]departments.NewMembership{}, map[string]departments.NewMembership{}
 
 	for _, res := range results {
 		switch {
@@ -482,20 +553,24 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 			}
 		case res.member != nil && len(res.changed) == 0:
 			p.Unchanged++
+			p.addJoin(res, -1)
 		case res.member != nil:
 			p.Updated++
+			p.addJoin(res, -1)
 			p.updates = append(p.updates, res.update)
 			for _, f := range res.changed {
 				p.addChange(res.r.Line, f, fieldValue(*res.member, f), fieldValue(memberOf(res.im), f))
 			}
 		case res.existing:
 			p.Existing++
+			p.addJoin(res, len(p.members))
 			p.members = append(p.members, res.im)
 		default:
 			p.New++
 			if res.unknownID {
 				p.UnknownID++
 			}
+			p.addJoin(res, len(p.members))
 			p.members = append(p.members, res.im)
 		}
 	}
@@ -562,6 +637,101 @@ func (s *Service) matchKeys(register []members.Member, results []rowResult) {
 		if res.member == nil && len(res.codes) == 0 && count[keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)] > 0 {
 			res.existing = true
 		}
+	}
+}
+
+// resolveDepartment finds the department and fee type the cells of a row
+// name, or sets a code. A fee type needs a department.
+func resolveDepartment(view *departments.ImportView, values map[string]string, res *rowResult) {
+	dept, fee := values[FieldDepartment], values[FieldFeeType]
+	if res.codes[FieldDepartment] != "" || res.codes[FieldFeeType] != "" {
+		return
+	}
+	if dept == "" {
+		if fee != "" {
+			res.codes[FieldFeeType] = CodeUnknownFeeType
+		}
+		return
+	}
+	id, err := view.Resolve(dept)
+	switch {
+	case errors.Is(err, departments.ErrAmbiguousDepartment):
+		res.codes[FieldDepartment] = CodeAmbiguousDepartment
+		return
+	case err != nil:
+		res.codes[FieldDepartment] = CodeUnknownDepartment
+		return
+	}
+	res.department = id
+	if fee == "" {
+		return
+	}
+	if res.feeType, err = view.FeeType(id, fee); err != nil {
+		res.codes[FieldFeeType] = CodeUnknownFeeType
+	}
+}
+
+// planJoins decides which valid rows with a department add a membership
+// from the joining date: a new member, and a known one (by id or by name
+// and joining date) that has never been in the department. A membership
+// must start before the leaving date.
+func planJoins(view *departments.ImportView, register []members.Member, results []rowResult) {
+	key := func(given, family, joined string) string { return members.ImportKey(given, family, joined) }
+	byKey := make(map[string]members.Member, len(register))
+	for _, mem := range register {
+		byKey[key(mem.GivenName, mem.FamilyName, mem.JoinedOn)] = mem
+	}
+	for _, res := range results {
+		if res.member != nil && len(res.codes) == 0 {
+			delete(byKey, key(res.member.GivenName, res.member.FamilyName, res.member.JoinedOn))
+		}
+	}
+	for _, res := range results {
+		if res.member != nil && len(res.codes) == 0 {
+			mem := *res.member
+			mem.GivenName, mem.FamilyName, mem.JoinedOn = res.im.GivenName, res.im.FamilyName, res.im.JoinedOn
+			byKey[key(mem.GivenName, mem.FamilyName, mem.JoinedOn)] = mem
+		}
+	}
+	for i := range results {
+		res := &results[i]
+		if res.department == "" || len(res.codes) > 0 {
+			continue
+		}
+		var memberID string
+		leftOn := res.im.LeftOn
+		switch {
+		case res.member != nil:
+			memberID = res.member.ID
+			if leftOn == "" {
+				leftOn = res.member.LeftOn
+			}
+		case res.existing:
+			mem := byKey[key(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)]
+			memberID, leftOn = mem.ID, mem.LeftOn
+		}
+		switch {
+		case memberID != "" && view.HasAny(memberID, res.department):
+		case leftOn != "" && res.im.JoinedOn >= leftOn:
+			res.codes[FieldDepartment] = CodeAfterLeft
+		default:
+			res.join = true
+		}
+	}
+}
+
+// addJoin keeps the membership a row adds: by index in p.members for a
+// new or existing row, else by the id of its member.
+func (p *Preview) addJoin(res rowResult, index int) {
+	if !res.join {
+		return
+	}
+	p.Departments++
+	nm := departments.NewMembership{DepartmentID: res.department, FeeTypeID: res.feeType, StartedOn: res.im.JoinedOn}
+	if index >= 0 {
+		p.joins[index] = nm
+	} else {
+		p.updateJoins[res.member.ID] = nm
 	}
 }
 
@@ -732,46 +902,78 @@ func runeOffset(s string, n int) int {
 	return len(s)
 }
 
+// Result is what Import did: the counts of members.Import and how many
+// department memberships it added.
+type Result struct {
+	members.ImportResult
+	Departments int
+}
+
 // Import checks t with m again and imports it if the digest is still
 // want and no row has an error: it creates the new members and changes
 // the recognized ones. by is recorded as the actor. Skipped counts the
 // existing rows and the recognized ones without a change.
-func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, m Mapping, want string) (members.ImportResult, error) {
+func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, m Mapping, want string) (Result, error) {
 	p, err := s.Analyze(ctx, t, m)
 	if err != nil {
-		return members.ImportResult{}, err
+		return Result{}, err
 	}
 	if p.Digest != want {
-		return members.ImportResult{}, ErrDigestMismatch
+		return Result{}, ErrDigestMismatch
 	}
 	if len(p.Missing) > 0 {
-		return members.ImportResult{}, ErrMappingIncomplete
+		return Result{}, ErrMappingIncomplete
 	}
 	if p.Invalid > 0 {
-		return members.ImportResult{}, ErrInvalidRows
+		return Result{}, ErrInvalidRows
 	}
 	columns := strings.Join(p.Mapping.mapped(), ",")
 	rows := len(t.Rows)
-	res, err := s.members.Import(ctx, by, p.members, p.updates, func(r members.ImportResult) audit.Entry {
-		return audit.Entry{
-			Actor:  by,
-			Action: ActionMembers,
-			Details: map[string]string{
-				"count_created": strconv.Itoa(r.Created),
-				"count_updated": strconv.Itoa(r.Updated),
-				"count_skipped": strconv.Itoa(r.Skipped + p.Unchanged),
-				"columns":       columns,
-				"rows":          strconv.Itoa(rows),
-				"format":        t.Format,
-				"sheet":         strconv.Itoa(t.Sheet),
-			},
+	joined := 0
+	summary := func(r members.ImportResult) audit.Entry {
+		details := map[string]string{
+			"count_created": strconv.Itoa(r.Created),
+			"count_updated": strconv.Itoa(r.Updated),
+			"count_skipped": strconv.Itoa(r.Skipped + p.Unchanged),
+			"columns":       columns,
+			"rows":          strconv.Itoa(rows),
+			"format":        t.Format,
+			"sheet":         strconv.Itoa(t.Sheet),
 		}
-	})
+		if p.Mapping[FieldDepartment] != "" {
+			details["count_departments"] = strconv.Itoa(joined)
+		}
+		return audit.Entry{Actor: by, Action: ActionMembers, Details: details}
+	}
+	var after members.ImportAfter
+	if len(p.joins)+len(p.updateJoins) > 0 {
+		after = func(ctx context.Context, tx *sql.Tx, ids []string) error {
+			add := func(memberID string, nm departments.NewMembership) error {
+				added, err := s.structure.AddTx(ctx, tx, by, memberID, nm, true)
+				if added {
+					joined++
+				}
+				return err
+			}
+			for _, i := range slices.Sorted(maps.Keys(p.joins)) {
+				if err := add(ids[i], p.joins[i]); err != nil {
+					return err
+				}
+			}
+			for _, id := range slices.Sorted(maps.Keys(p.updateJoins)) {
+				if err := add(id, p.updateJoins[id]); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	res, err := s.members.ImportWith(ctx, by, p.members, p.updates, summary, after)
 	if err != nil {
-		return members.ImportResult{}, err
+		return Result{}, err
 	}
 	res.Skipped += p.Unchanged
-	return res, nil
+	return Result{ImportResult: res, Departments: joined}, nil
 }
 
 // Errors of Import.

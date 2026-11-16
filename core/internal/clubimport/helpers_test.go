@@ -17,6 +17,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
@@ -87,6 +88,7 @@ type env struct {
 	t       *testing.T
 	st      *store.Store
 	members *members.Service
+	depts   *departments.Service
 	log     *audit.Log
 	logs    *syncBuffer
 	now     time.Time
@@ -110,13 +112,17 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, st: st, members: ms, log: log, logs: &syncBuffer{}, now: time.Now()}
+	ds, err := departments.New(st, log, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, st: st, members: ms, depts: ds, log: log, logs: &syncBuffer{}, now: time.Now()}
 	for _, id := range []string{admin, reader, other} {
 		if _, err := st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, id, id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	e.s, err = New(Options{Store: st, Members: ms, Now: func() time.Time { return e.now },
+	e.s, err = New(Options{Store: st, Members: ms, Departments: ds, Now: func() time.Time { return e.now },
 		Logger: slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	if err != nil {
 		t.Fatal(err)
@@ -252,6 +258,7 @@ type previewJSON struct {
 	Unchanged        int               `json:"unchanged"`
 	Existing         int               `json:"existing"`
 	Invalid          int               `json:"invalid"`
+	Departments      int               `json:"departments"`
 	Errors           []RowError        `json:"errors"`
 	ErrorsTruncated  bool              `json:"errors_truncated"`
 	Changes          []Change          `json:"changes"`

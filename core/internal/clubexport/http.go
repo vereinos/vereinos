@@ -61,6 +61,9 @@ func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Han
 	}
 	h := &Handler{s: s, id: id, authz: authz, mux: http.NewServeMux(), writeStep: ModuleWriteStep, writeMax: ModuleWriteMax}
 	for _, k := range Kinds {
+		if k.Departments && s.depts == nil {
+			continue
+		}
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path, h.fresh(k, h.download))
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path+"/check", h.fresh(k, h.check))
 	}
@@ -173,7 +176,7 @@ func (h *Handler) allowedKinds(r *http.Request) (p access.Principal, kinds []Kin
 		return access.Principal{}, nil, false, err
 	}
 	for _, k := range append(slices.Clone(Kinds), mods...) {
-		if k.Module != "" && k.upstream == "" {
+		if k.Module != "" && k.upstream == "" || k.Departments && h.s.depts == nil {
 			continue
 		}
 		if _, err := h.allowed(r, k); err != nil {
