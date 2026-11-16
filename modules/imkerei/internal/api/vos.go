@@ -82,6 +82,49 @@ type apiaryExportJSON struct {
 	// first.
 	BatchInspections []batchExportJSON      `json:"batchInspections"`
 	QuickChecks      []quickCheckExportJSON `json:"quickChecks"`
+	// Harvests are those of the apiary with their hives, oldest first.
+	Harvests []harvestExportJSON `json:"harvests"`
+}
+
+// harvestExportJSON is a harvest with every stored field; withdrawal
+// conflicts are computed, not stored, and are left out.
+type harvestExportJSON struct {
+	ID              string                  `json:"id"`
+	Date            string                  `json:"date"`
+	Status          string                  `json:"status"`
+	TotalWeight     *float64                `json:"totalWeight"`
+	TotalWeightUnit string                  `json:"totalWeightUnit"`
+	HoneyType       *string                 `json:"honeyType"`
+	WaterContent    *float64                `json:"waterContent"`
+	Notes           *string                 `json:"notes"`
+	Hives           []harvestHiveExportJSON `json:"hives"`
+	CreatedAt       string                  `json:"createdAt"`
+	UpdatedAt       string                  `json:"updatedAt"`
+}
+
+type harvestHiveExportJSON struct {
+	ID              string   `json:"id"`
+	HiveID          *string  `json:"hiveId"`
+	HiveName        string   `json:"hiveName"`
+	FramesTaken     int      `json:"framesTaken"`
+	HoneyAmount     *float64 `json:"honeyAmount"`
+	HoneyAmountUnit string   `json:"honeyAmountUnit"`
+	HoneyPercentage *float64 `json:"honeyPercentage"`
+}
+
+func harvestExportOut(h store.Harvest) harvestExportJSON {
+	out := harvestExportJSON{
+		ID: h.ID, Date: store.FormatTime(h.Date), Status: h.Status, TotalWeight: h.TotalWeight, TotalWeightUnit: h.TotalWeightUnit,
+		HoneyType: h.HoneyType, WaterContent: h.WaterContent, Notes: h.Notes, Hives: make([]harvestHiveExportJSON, 0, len(h.Hives)),
+		CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
+	}
+	for _, hh := range h.Hives {
+		out.Hives = append(out.Hives, harvestHiveExportJSON{
+			ID: hh.ID, HiveID: hh.HiveID, HiveName: hh.HiveName, FramesTaken: hh.FramesTaken, HoneyAmount: hh.HoneyAmount,
+			HoneyAmountUnit: hh.HoneyAmountUnit, HoneyPercentage: hh.HoneyPercentage,
+		})
+	}
+	return out
 }
 
 // batchExportJSON is a batch inspection with its queue as stored.
@@ -188,6 +231,7 @@ type hiveExportJSON struct {
 type actionExportJSON struct {
 	ID               string  `json:"id"`
 	InspectionID     *string `json:"inspectionId"`
+	HarvestID        *string `json:"harvestId"`
 	Date             string  `json:"date"`
 	Type             string  `json:"type"`
 	Notes            *string `json:"notes"`
@@ -266,7 +310,7 @@ type authoredJSON struct {
 
 // export is GET /vos/export?subject=: everything stored for the subject,
 // its own apiaries with hives, boxes, inspections, actions, batch
-// inspections and quick checks, its shares of apiaries of others and the
+// inspections, quick checks and harvests, its shares of apiaries of others and the
 // inspections, actions and quick checks it created there, its feed types,
 // its treatment products, its stock, its held entries of the medicine
 // record and its keeper data.
@@ -323,6 +367,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			Members:          make([]shareExportJSON, 0, len(a.Members)),
 			BatchInspections: make([]batchExportJSON, 0, len(a.Batches)),
 			QuickChecks:      make([]quickCheckExportJSON, 0, len(a.QuickChecks)),
+			Harvests:         make([]harvestExportJSON, 0, len(a.Harvests)),
+		}
+		for _, h := range a.Harvests {
+			e.Harvests = append(e.Harvests, harvestExportOut(h))
 		}
 		for _, b := range a.Batches {
 			e.BatchInspections = append(e.BatchInspections, batchExportOut(b))
@@ -361,7 +409,8 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			for _, a := range h.Actions {
 				typ, details := actionDetailsOut(a, false)
 				he.Actions = append(he.Actions, actionExportJSON{
-					ID: a.ID, InspectionID: a.InspectionID, Date: store.FormatTime(a.Date), Type: typ, Notes: a.Notes, Details: details,
+					ID: a.ID, InspectionID: a.InspectionID, HarvestID: a.HarvestID, Date: store.FormatTime(a.Date), Type: typ, Notes: a.Notes,
+					Details:          details,
 					CreatedBySubject: a.CreatedBy != nil && *a.CreatedBy == sub,
 					CreatedAt:        store.FormatTime(a.CreatedAt), UpdatedAt: store.FormatTime(a.UpdatedAt),
 				})
@@ -434,7 +483,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
 // with its hives, boxes, inspections, actions, batch inspections, quick
-// checks and shares, its feed types, treatment products and stock, its shares of
+// checks, harvests and shares, its feed types, treatment products and stock, its shares of
 // apiaries of others, its link as the creator of inspections, actions
 // and quick checks there and its keeper data, and ends the subject's
 // sessions. The entries of
@@ -783,6 +832,41 @@ var (
 			Retention: i18n{
 				De: "Bis die Schnellkontrolle einzeln, mit dem Volk oder dem Stand gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Verfasserin oder des Verfassers an fremden Ständen endet wie bei Durchsichten mit ihrem oder seinem /vos/erase oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht; an eigenen Ständen mit dem /vos/erase. Notizen eines Helfers gehören zur Stockkarte der Halterin oder des Halters",
 				En: "Until the quick check is deleted on its own, with the hive or the apiary, or /vos/erase of the keeper runs. The identifier of the creator at apiaries of others ends, as for inspections, with the creator's /vos/erase or 30 days after going missing from the member directory once no share is left; at own apiaries with the /vos/erase. Notes of a helper belong to the keeper's hive record",
+			},
+		},
+		{
+			ID: "harvests", Storage: "harvests", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
+			Categories: i18n{
+				De: "Honigernten an einem Stand: Datum, Status, Gesamtgewicht und Einheit, Sorte (Freitext), Wassergehalt, Notizen (Freitext, kann Personenbezug enthalten), Zeitstempel; keine Kennung der Person, die sie angelegt hat; Personenbezug über den Stand",
+				En: "Honey harvests at an apiary: date, status, total weight and unit, honey type (free text), water content, notes (free text, may hold personal data), timestamps; no identifier of the person who created them; personal through the apiary",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin, der Halter oder ein Helfer mit Schreibrecht die Ernte löscht (nur vor dem Abschluss), der Stand gelöscht wird oder /vos/erase der Halterin oder des Halters läuft",
+				En: "Until the keeper or a helper who may write deletes the harvest (only before it is finished), the apiary is deleted, or /vos/erase of the keeper runs",
+			},
+		},
+		{
+			ID: "harvest_hives", Storage: "harvest_hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
+			Categories: i18n{
+				De: "Völker einer Ernte: Volk, Kopie seines Namens, entnommene Waben, berechneter Honiganteil (Menge, Einheit, Prozent); Personenbezug nur über den Stand",
+				En: "Hives of a harvest: hive, copy of its name, frames taken, computed share of honey (amount, unit, percent); personal only through the apiary",
+			},
+			Retention: i18n{
+				De: "Mit der Ernte; wird das Volk endgültig gelöscht, bleibt die Zeile mit der Kopie des Namens ohne Verweis",
+				En: "With the harvest; if the hive is deleted for good, the row stays with the copy of the name and without the link",
+			},
+		},
+		{
+			ID: "harvest_actions", Storage: "harvest_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Retention:           withAction, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Ernte an einem Volk (entsteht beim Abschluss einer Ernte): Honigmenge und Einheit; die Aktion trägt die pseudonyme Kennung (je Modul) der Person, die die Ernte abgeschlossen hat; Personenbezug sonst nur über den Stand",
+				En: "Harvest at a hive (made when a harvest is finished): amount of honey and unit; the action carries the pseudonymous identifier (per module) of the person who finished the harvest; otherwise personal only through the apiary",
 			},
 		},
 		{

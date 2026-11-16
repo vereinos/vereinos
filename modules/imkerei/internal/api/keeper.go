@@ -35,9 +35,9 @@ func keeperProfileOut(p *store.KeeperProfile) keeperProfileJSON {
 }
 
 // keeperValue trims v; blank is nil. It may be at most max characters
-// long and hold no control characters, but newlines if multiline; there
-// "\r\n" and "\r" (from forms) become "\n" first. The error names the
-// field, never the value.
+// long and hold no control characters, but newlines if multiline, and no
+// bidirectional controls (isBidiControl); "\r\n" and "\r" (from forms)
+// become "\n" first. The error names the field, never the value.
 func keeperValue(field string, v *string, max int, multiline bool) (*string, error) {
 	if v == nil {
 		return nil, nil
@@ -54,11 +54,18 @@ func keeperValue(field string, v *string, max int, multiline bool) (*string, err
 		return nil, badRequest(field + " must be at most " + strconv.Itoa(max) + " characters")
 	}
 	for _, r := range s {
-		if unicode.IsControl(r) && (r != '\n' || !multiline) {
+		if unicode.IsControl(r) && (r != '\n' || !multiline) || isBidiControl(r) {
 			return nil, badRequest(field + " must not contain control characters")
 		}
 	}
 	return &s, nil
+}
+
+// isBidiControl reports whether r is a mark, embedding, override or
+// isolate of the bidirectional algorithm: printed on a label or in a
+// record they can reorder the text around them (Trojan Source).
+func isBidiControl(r rune) bool {
+	return r == '\u200e' || r == '\u200f' || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069'
 }
 
 // getKeeperProfile is GET /api/users/keeper-profile: the keeper data of

@@ -67,11 +67,14 @@ func (in actionInput) apply(dst *store.Action) error {
 	if !slices.Contains(store.ActionTypes, typ) {
 		return badRequest("type must be one of " + strings.Join(store.ActionTypes, ", "))
 	}
+	switch typ {
+	case store.ActionSplit:
+		return errSplitAction
+	case store.ActionHarvest:
+		return errHarvestAction
+	}
 	if !slices.Contains(store.SupportedActionTypes, typ) {
 		return badRequest(typ + " actions are not supported yet")
-	}
-	if typ == store.ActionSplit {
-		return errSplitAction
 	}
 	if in.Notes.Set {
 		dst.Notes = nil
@@ -105,6 +108,10 @@ func (in actionInput) apply(dst *store.Action) error {
 // errSplitAction refuses a SPLIT anywhere but POST /api/hives/{id}/split
 // (Stockkarte stores one without details).
 var errSplitAction = badRequest("SPLIT actions are created by splitting a hive")
+
+// errHarvestAction refuses a HARVEST anywhere but the finish of a harvest
+// (POST /api/harvests/{id}/finalize).
+var errHarvestAction = badRequest("HARVEST actions are created by finishing a harvest")
 
 // applySplit is apply for a SPLIT action dst (updateSplitActionPair of
 // Stockkarte): only notes change here, details are ignored, and another
@@ -339,7 +346,7 @@ func inspectionActions(list []actionInput) ([]store.Action, error) {
 }
 
 // actionJSON is actionResponseSchema of Stockkarte. notes is left out when
-// empty, as mapPrismaToDto has it; harvestId is always null.
+// empty, as mapPrismaToDto has it; harvestId is set for a HARVEST.
 type actionJSON struct {
 	ID                string  `json:"id"`
 	HiveID            string  `json:"hiveId"`
@@ -377,6 +384,13 @@ type maintenanceJSON struct {
 type noteJSON struct {
 	Type    string `json:"type"`
 	Content string `json:"content"`
+}
+
+// harvestDetailsJSON is the honey of a HARVEST.
+type harvestDetailsJSON struct {
+	Type   string  `json:"type"`
+	Amount float64 `json:"amount"`
+	Unit   string  `json:"unit"`
 }
 
 type otherJSON struct {
@@ -431,6 +445,8 @@ func actionDetailsOut(a store.Action, convert bool) (string, any) {
 		p := a.Split
 		return a.Type, splitJSON{Type: a.Type, SplitID: p.SplitID, Role: p.Role, CounterpartHiveID: p.CounterpartHiveID,
 			FramesMoved: p.FramesMoved, QueenDisposition: p.QueenDisposition}
+	case a.Type == store.ActionHarvest && a.Harvest != nil:
+		return a.Type, harvestDetailsJSON{Type: a.Type, Amount: a.Harvest.Amount, Unit: a.Harvest.Unit}
 	case a.Type == store.ActionNote:
 		content := ""
 		if a.Notes != nil {
@@ -444,7 +460,7 @@ func actionDetailsOut(a store.Action, convert bool) (string, any) {
 func actionOut(a store.Action, au author) actionJSON {
 	typ, details := actionDetailsOut(a, true)
 	return actionJSON{
-		ID: a.ID, HiveID: a.HiveID, InspectionID: a.InspectionID, Date: store.FormatTime(a.Date), Type: typ, Notes: a.Notes,
+		ID: a.ID, HiveID: a.HiveID, InspectionID: a.InspectionID, HarvestID: a.HarvestID, Date: store.FormatTime(a.Date), Type: typ, Notes: a.Notes,
 		Details: details, CreatedByUserName: au.name(a.CreatedBy),
 	}
 }
@@ -564,7 +580,8 @@ func applyDate(in opt[string], dst *store.Action) error {
 // updateAction is PUT /api/actions/{id}: date, type, notes and details
 // change, details replace the old ones. Frames of an action at an
 // inspection follow to the brood boxes (store.UpdateAction). A SPLIT
-// takes only date and notes.
+// takes only date and notes; a HARVEST changes only with its harvest
+// (409).
 func (s *server) updateAction(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in actionUpdateInput
 	if err := decode(r, &in); err != nil {

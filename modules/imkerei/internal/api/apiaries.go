@@ -286,8 +286,9 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 // fail answers err: 400 for validation, 404 for rows out of reach or none,
 // 403 when the role is not enough or for a built-in product, 409 for a
 // share that cannot be, an ID, a product name or a stock item that is
-// taken, an item with movements, a split to undo with records or an
-// inspection no longer planned or changed since, 503
+// taken, an item with movements, a split to undo with records, an
+// inspection no longer planned or changed since, a completed harvest to
+// delete or a HARVEST action to change on its own, 503
 // without a directory, 413 for a body too large, 500 (logged) for the
 // rest.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -296,6 +297,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var forbidden *store.ForbiddenError
 	var batch *store.BatchError
 	var split *store.SplitError
+	var harvest *store.HarvestError
 	switch {
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
@@ -309,6 +311,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "A split needs write access to the apiaries of both hives")
 	case errors.Is(err, store.ErrSplitOtherOwner):
 		writeError(w, http.StatusForbidden, "A split can only go to an apiary of the same owner")
+	case errors.As(err, &harvest) && harvest.Conflict:
+		writeError(w, http.StatusConflict, harvest.Msg)
+	case errors.As(err, &harvest):
+		writeError(w, http.StatusBadRequest, harvest.Msg)
+	case errors.Is(err, store.ErrHarvestAction):
+		writeError(w, http.StatusConflict, "HARVEST actions change with their harvest; reopen the harvest instead")
 	case errors.As(err, &batch) && batch.Missing:
 		writeError(w, http.StatusNotFound, batch.Msg)
 	case errors.As(err, &batch):

@@ -95,6 +95,28 @@ func (f failingStore) UpdateAction(context.Context, store.Actor, string, func(*s
 	return store.Action{}, f.touched()
 }
 func (f failingStore) DeleteAction(context.Context, store.Actor, string) error { return f.touched() }
+func (f failingStore) Harvests(context.Context, store.Actor, store.HarvestFilter) ([]store.Harvest, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Harvest(context.Context, store.Actor, string) (store.Harvest, error) {
+	return store.Harvest{}, f.touched()
+}
+func (f failingStore) CreateHarvest(context.Context, store.Actor, store.HarvestInput) (store.Harvest, error) {
+	return store.Harvest{}, f.touched()
+}
+func (f failingStore) UpdateHarvest(context.Context, store.Actor, string, []store.HarvestHiveInput, func(*store.Harvest) error) (store.Harvest, error) {
+	return store.Harvest{}, f.touched()
+}
+func (f failingStore) SetHarvestWeight(context.Context, store.Actor, string, float64, string) (store.Harvest, error) {
+	return store.Harvest{}, f.touched()
+}
+func (f failingStore) FinalizeHarvest(context.Context, store.Actor, string) (store.Harvest, error) {
+	return store.Harvest{}, f.touched()
+}
+func (f failingStore) ReopenHarvest(context.Context, store.Actor, string) (store.Harvest, error) {
+	return store.Harvest{}, f.touched()
+}
+func (f failingStore) DeleteHarvest(context.Context, store.Actor, string) error { return f.touched() }
 func (f failingStore) DeleteInspection(context.Context, store.Actor, string, store.DeleteOptions) error {
 	return f.touched()
 }

@@ -394,13 +394,14 @@ func querySubs(ctx context.Context, tx *sql.Tx, q string) ([]string, error) {
 }
 
 // ApiaryExport is an own apiary with all its hives, shares, batch
-// inspections and quick checks, oldest first.
+// inspections, quick checks and harvests, oldest first.
 type ApiaryExport struct {
 	Apiary
 	Hives       []HiveExport
 	Members     []Member
 	Batches     []Batch
 	QuickChecks []QuickCheck
+	Harvests    []Harvest
 }
 
 // HiveExport is a hive with its boxes and all its inspections and
@@ -495,9 +496,19 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
+	harvests, err := s.ownHarvests(ctx, sub)
+	if err != nil {
+		return Export{}, err
+	}
 	out := Export{Apiaries: make([]ApiaryExport, 0, len(apiaries))}
 	for _, a := range apiaries {
-		e := ApiaryExport{Apiary: a, Hives: []HiveExport{}, Members: []Member{}, Batches: []Batch{}, QuickChecks: []QuickCheck{}}
+		e := ApiaryExport{Apiary: a, Hives: []HiveExport{}, Members: []Member{}, Batches: []Batch{}, QuickChecks: []QuickCheck{},
+			Harvests: []Harvest{}}
+		for _, h := range harvests {
+			if h.ApiaryID == a.ID {
+				e.Harvests = append(e.Harvests, h)
+			}
+		}
 		for _, b := range batches {
 			if b.ApiaryID == a.ID {
 				e.Batches = append(e.Batches, b)
@@ -630,7 +641,7 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 
 // Erase deletes everything stored for sub (/vos/erase): its apiaries with
 // their hives, boxes, inspections, actions, batch inspections, quick
-// checks and shares, its feed types, treatment products and stock, its shares of
+// checks, harvests and shares, its feed types, treatment products and stock, its shares of
 // apiaries of others, and the link to it as the creator of inspections,
 // actions and quick checks there (they stay with their keeper) with the
 // time it went missing, and its keeper data. Its purchases of veterinary medicines and the

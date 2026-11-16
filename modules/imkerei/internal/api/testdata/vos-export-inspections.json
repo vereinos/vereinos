@@ -168,6 +168,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000049",
               "inspectionId": "00000000-0000-4000-8000-000000000010",
+              "harvestId": null,
               "date": "2026-10-25T12:00:00.000Z",
               "type": "FEEDING",
               "notes": "Futter für den Winter",
@@ -191,6 +192,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000050",
               "inspectionId": "00000000-0000-4000-8000-000000000010",
+              "harvestId": null,
               "date": "2026-10-25T12:00:00.000Z",
               "type": "FRAME",
               "notes": null,
@@ -205,6 +207,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000051",
               "inspectionId": "00000000-0000-4000-8000-000000000010",
+              "harvestId": null,
               "date": "2026-10-25T12:00:00.000Z",
               "type": "MAINTENANCE",
               "notes": null,
@@ -220,6 +223,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000052",
               "inspectionId": "00000000-0000-4000-8000-000000000010",
+              "harvestId": null,
               "date": "2026-10-25T12:00:00.000Z",
               "type": "NOTE",
               "notes": "Weiselzelle gebrochen",
@@ -234,6 +238,7 @@
             {
               "id": "00000000-0000-4000-8000-000000000005",
               "inspectionId": null,
+              "harvestId": null,
               "date": "2026-10-26T12:30:00.000Z",
               "type": "BOX_CONFIGURATION",
               "notes": "Box configuration updated: +1 boxes +9 frames",
@@ -271,7 +276,8 @@
         }
       ],
       "batchInspections": [],
-      "quickChecks": []
+      "quickChecks": [],
+      "harvests": []
     }
   ],
   "memberships": [

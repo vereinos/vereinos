@@ -77,6 +77,9 @@ func TestKeeperProfileRules(t *testing.T) {
 		{"CR in name", map[string]any{"name": secret + "\rx"}, "name must not contain control characters"},
 		{"tab in address", map[string]any{"address": secret + "\tx"}, "address must not contain control characters"},
 		{"NUL in number", map[string]any{"registrationNumber": "12\x003"}, "registrationNumber must not contain control characters"},
+		{"RLO in name", map[string]any{"name": secret + "\u202ex"}, "name must not contain control characters"},
+		{"RLM in address", map[string]any{"address": secret + "\u200f"}, "address must not contain control characters"},
+		{"isolate in number", map[string]any{"registrationNumber": "\u2067276-14"}, "registrationNumber must not contain control characters"},
 		{"no object", `"` + secret + `"`, ""},
 		{"number instead of text", map[string]any{"name": 42}, ""},
 	} {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -29,10 +30,15 @@ const (
 var ActionTypes = []string{ActionFeeding, ActionTreatment, ActionFrame, ActionHarvest, ActionBoxConfiguration,
 	ActionMaintenance, ActionNote, ActionStatusChange, ActionSplit, ActionOther}
 
-// SupportedActionTypes are the action types the module stores so far.
-// SPLIT is among them, but only a split of a hive creates it (SplitHive).
-var SupportedActionTypes = []string{ActionFeeding, ActionTreatment, ActionFrame, ActionBoxConfiguration, ActionMaintenance, ActionNote,
-	ActionStatusChange, ActionSplit, ActionOther}
+// SupportedActionTypes are the action types the module stores. SPLIT
+// and HARVEST are among them, but only a split of a hive (SplitHive) and
+// the finish of a harvest (FinalizeHarvest) create them.
+var SupportedActionTypes = []string{ActionFeeding, ActionTreatment, ActionFrame, ActionHarvest, ActionBoxConfiguration, ActionMaintenance,
+	ActionNote, ActionStatusChange, ActionSplit, ActionOther}
+
+// ErrHarvestAction means a HARVEST action was to be changed or deleted on
+// its own: it changes only with its harvest (reopen, finalize).
+var ErrHarvestAction = errors.New("store: a HARVEST action changes only with its harvest")
 
 // Roles of the two SPLIT actions of a split.
 const (
@@ -104,6 +110,13 @@ type Split struct {
 	QueenDisposition  string
 }
 
+// HarvestDetails is the honey a HARVEST action took from its hive
+// (HarvestAction of Stockkarte).
+type HarvestDetails struct {
+	Amount float64
+	Unit   string // kg or g
+}
+
 // Action is something done at a hive (Action of Stockkarte), alone or at
 // an inspection. Only the details of its type are set.
 type Action struct {
@@ -112,7 +125,10 @@ type Action struct {
 	// InspectionID is the inspection the action belongs to, nil for an
 	// action of its own. Its hive and date follow the inspection.
 	InspectionID *string
-	Type         string
+	// HarvestID is the harvest that made a HARVEST action when it was
+	// finished, nil for every other action (read only).
+	HarvestID *string
+	Type      string
 	// Notes holds the content of a NOTE.
 	Notes            *string
 	Date             time.Time
@@ -123,9 +139,10 @@ type Action struct {
 	Maintenance      *Maintenance
 	StatusChange     *StatusChange
 	Split            *Split
-	// CreatedBy is the subject that created the action, nil once it was
-	// erased or its share expired, and for changes of the boxes (read
-	// only).
+	Harvest          *HarvestDetails
+	// CreatedBy is the subject that created the action (for a HARVEST
+	// whoever finished the harvest), nil once it was erased or its share
+	// expired, and for changes of the boxes (read only).
 	CreatedBy *string
 	// ApiaryID and Role are those of the apiary of the hive and the role
 	// of the actor there (read only).
@@ -159,13 +176,13 @@ func sameAction(old, a Action) bool {
 		sameTreatment(old.Treatment, a.Treatment) &&
 		reflect.DeepEqual(old.Frames, a.Frames) && reflect.DeepEqual(old.BoxConfiguration, a.BoxConfiguration) &&
 		reflect.DeepEqual(old.Maintenance, a.Maintenance) && reflect.DeepEqual(old.StatusChange, a.StatusChange) &&
-		reflect.DeepEqual(old.Split, a.Split)
+		reflect.DeepEqual(old.Split, a.Split) && reflect.DeepEqual(old.Harvest, a.Harvest)
 }
 
 // validAction checks an action to create or change; a SPLIT only comes
-// from SplitHive.
+// from SplitHive, a HARVEST from FinalizeHarvest.
 func validAction(a Action) error {
-	if !slices.Contains(SupportedActionTypes, a.Type) || a.Type == ActionSplit {
+	if !slices.Contains(SupportedActionTypes, a.Type) || a.Type == ActionSplit || a.Type == ActionHarvest {
 		return fmt.Errorf("store: unsupported action type %q", a.Type)
 	}
 	missing := a.Type == ActionFeeding && a.Feeding == nil || a.Type == ActionTreatment && a.Treatment == nil ||
@@ -203,7 +220,7 @@ func resolveDetails(ctx context.Context, q querier, a *Action) error {
 
 // actionColumns need the aliases ac (actions), h (hives), x (access, or
 // a constant role) and those of actionDetails.
-const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.type, ac.notes, ac.date, ac.created_by_sub, h.apiary_id, x.role,
+const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.harvest_id, ac.type, ac.notes, ac.date, ac.created_by_sub, h.apiary_id, x.role,
 	ac.created_at, ac.updated_at,
 	f.action_id IS NOT NULL, f.feed_type, f.amount, f.unit, f.concentration, f.feed_type_id, f.entered_amount, f.entered_unit,
 	f.amount_g, f.density, f.sugar_content, f.sugar_g, f.water_added_ml,
@@ -213,14 +230,16 @@ const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.type, ac.notes, a
 	bc.action_id IS NOT NULL, bc.boxes_added, bc.boxes_removed, bc.frames_added, bc.frames_removed, bc.total_boxes, bc.total_frames, bc.boxes,
 	m.component, m.status,
 	sc.from_status, sc.to_status,
-	sp.split_id, sp.role, sp.counterpart_hive_id, sp.frames_moved, sp.queen_disposition`
+	sp.split_id, sp.role, sp.counterpart_hive_id, sp.frames_moved, sp.queen_disposition,
+	ha.amount, ha.unit`
 
 // actionDetails joins the details of every type: one query for any
 // number of actions.
 const actionDetails = ` LEFT JOIN feeding_actions f ON f.action_id = ac.id LEFT JOIN treatment_actions tr ON tr.action_id = ac.id
 	LEFT JOIN frame_actions fr ON fr.action_id = ac.id
 	LEFT JOIN box_configuration_actions bc ON bc.action_id = ac.id LEFT JOIN maintenance_actions m ON m.action_id = ac.id
-	LEFT JOIN status_change_actions sc ON sc.action_id = ac.id LEFT JOIN split_actions sp ON sp.action_id = ac.id `
+	LEFT JOIN status_change_actions sc ON sc.action_id = ac.id LEFT JOIN split_actions sp ON sp.action_id = ac.id
+	LEFT JOIN harvest_actions ha ON ha.action_id = ac.id `
 
 // actionsFrom joins actions with their hive, the access of the actor and
 // their details.
@@ -228,7 +247,8 @@ const actionsFrom = ` FROM actions ac JOIN hives h ON h.id = ac.hive_id JOIN acc
 
 func scanAction(row scanner) (Action, error) {
 	var a Action
-	var inspection, notes, by sql.NullString
+	var inspection, harvest, notes, by, harvestUnit sql.NullString
+	var harvestAmount sql.NullFloat64
 	var date, created, updated string
 	var hasFeeding, hasBoxes bool
 	var feedType, unit, concentration, feedTypeID, enteredUnit, boxes, component, status sql.NullString
@@ -239,7 +259,7 @@ func scanAction(row scanner) (Action, error) {
 	var product, productID, treatmentUnit, lot, duration, miteMethod sql.NullString
 	var treatmentQuantity, miteBefore, miteAfter sql.NullFloat64
 	var withdrawal, sampleSize sql.NullInt64
-	if err := row.Scan(&a.ID, &a.HiveID, &inspection, &a.Type, &notes, &date, &by, &a.ApiaryID, &a.Role, &created, &updated,
+	if err := row.Scan(&a.ID, &a.HiveID, &inspection, &harvest, &a.Type, &notes, &date, &by, &a.ApiaryID, &a.Role, &created, &updated,
 		&hasFeeding, &feedType, &amount, &unit, &concentration, &feedTypeID, &enteredAmount, &enteredUnit,
 		&amountG, &density, &sugarContent, &sugarG, &water,
 		&hasTreatment, &product, &productID, &treatmentQuantity, &treatmentUnit, &lot, &duration, &withdrawal,
@@ -248,10 +268,11 @@ func scanAction(row scanner) (Action, error) {
 		&hasBoxes, &boxesAdded, &boxesRemoved, &framesAdded, &framesRemoved, &totalBoxes, &totalFrames, &boxes,
 		&component, &status,
 		&fromStatus, &toStatus,
-		&splitID, &splitRole, &counterpart, &framesMoved, &queen); err != nil {
+		&splitID, &splitRole, &counterpart, &framesMoved, &queen,
+		&harvestAmount, &harvestUnit); err != nil {
 		return Action{}, err
 	}
-	a.InspectionID, a.Notes, a.CreatedBy = optString(inspection), optString(notes), optString(by)
+	a.InspectionID, a.HarvestID, a.Notes, a.CreatedBy = optString(inspection), optString(harvest), optString(notes), optString(by)
 	var err error
 	if a.Date, err = parseTime(date); err != nil {
 		return Action{}, err
@@ -303,6 +324,9 @@ func scanAction(row scanner) (Action, error) {
 	if splitID.Valid {
 		a.Split = &Split{SplitID: splitID.String, Role: splitRole.String, CounterpartHiveID: optString(counterpart),
 			FramesMoved: int(framesMoved.Int64), QueenDisposition: queen.String}
+	}
+	if harvestAmount.Valid {
+		a.Harvest = &HarvestDetails{Amount: harvestAmount.Float64, Unit: harvestUnit.String}
 	}
 	return a, nil
 }
@@ -357,9 +381,9 @@ func loadActions(ctx context.Context, db querier, list []Inspection) error {
 // insertAction stores a with its details; ID, hive, date and creator must
 // be set.
 func insertAction(ctx context.Context, tx *sql.Tx, a Action, now time.Time) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO actions (id, hive_id, inspection_id, type, notes, date, created_by_sub, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.ID, a.HiveID, a.InspectionID, a.Type, a.Notes, FormatTime(a.Date), a.CreatedBy, FormatTime(now), FormatTime(now))
+	_, err := tx.ExecContext(ctx, `INSERT INTO actions (id, hive_id, inspection_id, harvest_id, type, notes, date, created_by_sub, created_at,
+		updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.ID, a.HiveID, a.InspectionID, a.HarvestID, a.Type, a.Notes, FormatTime(a.Date), a.CreatedBy, FormatTime(now), FormatTime(now))
 	if err != nil {
 		return fmt.Errorf("store: insert action: %w", err)
 	}
@@ -407,6 +431,8 @@ func insertActionDetails(ctx context.Context, tx *sql.Tx, a Action) error {
 		p := a.Split
 		_, err = tx.ExecContext(ctx, `INSERT INTO split_actions (action_id, split_id, role, counterpart_hive_id, frames_moved, queen_disposition)
 			VALUES (?, ?, ?, ?, ?, ?)`, a.ID, p.SplitID, p.Role, p.CounterpartHiveID, p.FramesMoved, p.QueenDisposition)
+	case ActionHarvest:
+		_, err = tx.ExecContext(ctx, `INSERT INTO harvest_actions (action_id, amount, unit) VALUES (?, ?, ?)`, a.ID, a.Harvest.Amount, a.Harvest.Unit)
 	}
 	if err != nil {
 		return fmt.Errorf("store: insert action details: %w", err)
@@ -577,7 +603,8 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 
 // UpdateAction loads action id, where actor must be owner or editor, lets
 // change edit date, type, notes and details and stores the result; the
-// details are replaced. Hive, inspection and creator stay. An error of
+// details are replaced. Hive, inspection and creator stay. A HARVEST
+// changes only with its harvest (ErrHarvestAction). An error of
 // change is returned as it is and nothing is stored. For an action at an
 // inspection the change of its frames goes to the brood boxes, as a PATCH
 // of the inspection would do, so the frames of the stored actions stay
@@ -597,6 +624,9 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 		a, err := getAction(ctx, tx, actor, id, RoleEditor)
 		if err != nil {
 			return err
+		}
+		if a.Type == ActionHarvest {
+			return ErrHarvestAction
 		}
 		old := a
 		if a.Treatment != nil {
@@ -671,7 +701,7 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 
 func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
 	for _, table := range []string{"feeding_actions", "treatment_actions", "frame_actions", "box_configuration_actions", "maintenance_actions",
-		"status_change_actions", "split_actions"} {
+		"status_change_actions", "split_actions", "harvest_actions"} {
 		// The table names are constants of this function.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE action_id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete action details: %w", err)
@@ -681,7 +711,8 @@ func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
 }
 
 // DeleteAction removes action id with its details, where actor must be
-// owner or editor. The frames of an action at an inspection are taken back
+// owner or editor; a HARVEST goes only with its harvest (ErrHarvestAction).
+// The frames of an action at an inspection are taken back
 // from the brood boxes, as a PATCH of the inspection without it would do;
 // an action of its own leaves the boxes alone. Without a status change
 // the status of the hive follows the newest one left; with none left it
@@ -696,6 +727,9 @@ func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error 
 		a, err := getAction(ctx, tx, actor, id, RoleEditor)
 		if err != nil {
 			return err
+		}
+		if a.Type == ActionHarvest {
+			return ErrHarvestAction
 		}
 		if a.Type == ActionSplit && a.Split != nil {
 			return deleteSplitPair(ctx, tx, actor, a)
