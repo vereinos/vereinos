@@ -101,6 +101,15 @@ var (
 	ErrLastAdmin = errors.New("members: the member's account is the last administrator")
 )
 
+// ErrAccountHasMember means the account cannot be bound to a new member
+// by CreateSelf: it belongs to a member already, is locked or lost its
+// member. The hook of SetLinkAccount returns it, possibly wrapped.
+var ErrAccountHasMember = errors.New("members: the account has a member already")
+
+// LinkAccountFunc binds the account accountID to the new member memberID
+// in tx, recording it with by as actor, or returns ErrAccountHasMember.
+type LinkAccountFunc func(ctx context.Context, tx *sql.Tx, by audit.Actor, accountID, memberID string) error
+
 // ErasePreview tells what EraseNow of a member deletes besides the row:
 // whether it has an account and the modules that would erase its data.
 type ErasePreview struct {
@@ -190,6 +199,8 @@ type Service struct {
 	// departmentFilter backs ListOptions.Department, see
 	// SetDepartmentFilter.
 	departmentFilter MemberFilter
+	// linkAccount backs CreateSelf, see SetLinkAccount.
+	linkAccount LinkAccountFunc
 }
 
 // New returns a service that erases members retentionYears full calendar
@@ -262,6 +273,13 @@ func (s *Service) SetDepartmentFilter(f MemberFilter) {
 	s.departmentFilter = f
 }
 
+// SetLinkAccount sets how CreateSelf binds an account to its new member.
+// vos-core sets it from package auth, so this package does not know the
+// accounts table. Call it before the service is used.
+func (s *Service) SetLinkAccount(hook LinkAccountFunc) {
+	s.linkAccount = hook
+}
+
 // SetErasePreview sets what ErasePreview asks after finding the member.
 // Call it before the service is used.
 func (s *Service) SetErasePreview(hook func(ctx context.Context, memberID string) (ErasePreview, error)) {
@@ -296,6 +314,27 @@ func (s *Service) EraseAfter(m Member) string {
 // Create validates nm and stores a new member with a random id. by is
 // recorded as the actor.
 func (s *Service) Create(ctx context.Context, by audit.Actor, nm NewMember) (Member, error) {
+	return s.create(ctx, by, nm, nil)
+}
+
+// CreateSelf creates a member as Create does and binds the account
+// accountID to it in the same transaction, through the hook of
+// SetLinkAccount. If the hook fails (ErrAccountHasMember, wrapped), nothing
+// is stored or recorded.
+func (s *Service) CreateSelf(ctx context.Context, by audit.Actor, accountID string, nm NewMember) (Member, error) {
+	if s.linkAccount == nil {
+		return Member{}, errors.New("members: create self: no account link set")
+	}
+	if accountID == "" {
+		return Member{}, errors.New("members: create self: no account")
+	}
+	return s.create(ctx, by, nm, func(tx *sql.Tx, m Member) error {
+		return s.linkAccount(ctx, tx, by, accountID, m.ID)
+	})
+}
+
+// create inserts the member and runs then, if set, in the same transaction.
+func (s *Service) create(ctx context.Context, by audit.Actor, nm NewMember, then func(tx *sql.Tx, m Member) error) (Member, error) {
 	if err := checkActor(by); err != nil {
 		return Member{}, err
 	}
@@ -318,7 +357,13 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, nm NewMember) (Mem
 		if err != nil {
 			return err
 		}
-		return s.record(ctx, tx, by, ActionCreate, m.ID, nil)
+		if err := s.record(ctx, tx, by, ActionCreate, m.ID, nil); err != nil {
+			return err
+		}
+		if then != nil {
+			return then(tx, m)
+		}
+		return nil
 	})
 	if err != nil {
 		return Member{}, fmt.Errorf("members: create: %w", err)

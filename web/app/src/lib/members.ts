@@ -120,6 +120,21 @@ export async function createMember(input: MemberInput): Promise<Member> {
   );
 }
 
+/**
+ * POST /members/self: creates a member for the signed-in account and binds
+ * the account to it (the first person after the setup). 409
+ * account_has_member when the account has one already.
+ */
+export async function createSelfMember(input: MemberInput): Promise<Member> {
+  return toMember(
+    await call('POST', '/self', {
+      given_name: input.givenName,
+      family_name: input.familyName,
+      joined_on: input.joinedOn,
+    }),
+  );
+}
+
 /** PATCH with exactly the given fields. */
 export async function updateMember(id: string, changes: Partial<MemberInput>): Promise<Member> {
   const body: Record<string, string> = {};

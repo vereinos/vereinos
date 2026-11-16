@@ -59,11 +59,11 @@ func TestDeskWiring(t *testing.T) {
 		step  int
 		text  string // "" = no entry
 	}{
-		{club.WizardLater, 2, "setup.textDomain"},
+		{club.WizardLater, 3, "setup.textDomain"},
 		{club.WizardOpen, 0, "setup.text"},
 		{club.WizardOpen, 1, "setup.text"},
-		{club.WizardLater, 3, "setup.textSecurity"},
-		{club.WizardDone, 3, ""},
+		{club.WizardLater, 4, "setup.textSecurity"},
+		{club.WizardDone, 4, ""},
 		{club.WizardDismissed, 1, ""},
 	} {
 		admin.want(admin.do("PUT", club.Prefix+"/wizard", map[string]any{"state": tt.state, "step": tt.step}), http.StatusOK)
@@ -83,7 +83,7 @@ func TestDeskWiring(t *testing.T) {
 		title, _ := e["title"].(map[string]any)
 		step, _ := e["step"].(map[string]any)
 		if e["id"] != "setup" || e["url"] != "/verwaltung/verein/einrichten" || text["key"] != tt.text || title["key"] != "setup.title" ||
-			step["done"] != float64(tt.step) || step["total"] != 4.0 {
+			step["done"] != float64(tt.step) || step["total"] != 5.0 {
 			t.Errorf("%s/%d: entry %v", tt.state, tt.step, e)
 		}
 	}

@@ -212,6 +212,18 @@ func TestCoreUnitPaths(t *testing.T) {
 	if !strings.Contains(read(t, "tmpfiles.conf"), "d /run/vereinos-supervisor 2750 vereinos-supervisor vereinos -") {
 		t.Error("tmpfiles.conf: /run/vereinos-supervisor is not 2750 with group vereinos")
 	}
+	// The supervisor may not set the setgid bit (RestrictSUIDSGID=); without
+	// it <tid>/ and <id>/ do not get the group vereinos and vos-core cannot
+	// create core.sock in them (Codeberg #46).
+	lines := strings.Split(read(t, "tmpfiles.conf"), "\n")
+	for _, want := range []string{
+		"d /run/vereinos-supervisor/ingress 2750 vereinos-supervisor vereinos -",
+		"d /run/vereinos-supervisor/terminal 2750 vereinos-supervisor vereinos -",
+	} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("tmpfiles.conf: no line %q", want)
+		}
+	}
 	if !strings.Contains(read(t, "systemd/vos-supervisor.service"), "--socket /run/vereinos-supervisor/supervisor.sock") {
 		t.Error("vos-supervisor.service: the socket is no longer in /run/vereinos-supervisor")
 	}

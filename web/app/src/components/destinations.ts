@@ -44,25 +44,14 @@ export const MEMBER_DESTINATIONS: Destination[] = [
 ];
 
 /**
- * The administration area under /verwaltung. At most five: the M3
- * navigation bar below 600px holds no more. Room for later (operations)
- * is planned, but it is no destination yet; modules and the terminal are
- * tiles (ADMIN_TILES).
+ * The administration area under /verwaltung. The navigation rail from 600px
+ * shows all of them (M3: up to seven); the navigation bar below 600px the
+ * first BAR_MAX (Navigation). Modules and the terminal are tiles
+ * (ADMIN_TILES). Destinations with a hint are tiles on the start page too.
  */
 export const ADMIN_DESTINATIONS: Destination[] = [
   { to: ADMIN_PATH, label: 'nav.overview', icon: LayoutGrid },
   { to: MEMBERS_PATH, label: 'nav.members', icon: Users, anyOf: [RIGHT_MEMBERS_READ], hint: 'admin.home.members' },
-  { to: ACCOUNTS_PATH, label: 'nav.accounts', icon: KeyRound, anyOf: [RIGHT_ACCOUNTS_READ], hint: 'admin.home.accounts' },
-  { to: ROLES_PATH, label: 'nav.roles', icon: ShieldCheck, anyOf: [RIGHT_ROLES_READ], hint: 'admin.home.roles' },
-  { to: CLUB_PATH, label: 'nav.club', icon: Building2, anyOf: [RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ, RIGHT_AI_MANAGE], hint: 'admin.home.club' },
-];
-
-/**
- * Further tiles on the start page of the administration, without a place in
- * the navigation (it holds five at most). The tiles are the destinations
- * with a hint and these.
- */
-export const ADMIN_TILES: Destination[] = [
   {
     to: DEPARTMENTS_PATH,
     label: 'nav.departments',
@@ -71,6 +60,16 @@ export const ADMIN_TILES: Destination[] = [
     hint: 'admin.home.departments',
   },
   { to: INBOX_ADMIN_PATH, label: 'nav.inbox', icon: Inbox, anyOf: [RIGHT_INBOX_MANAGE], hint: 'admin.home.inbox' },
+  { to: ACCOUNTS_PATH, label: 'nav.accounts', icon: KeyRound, anyOf: [RIGHT_ACCOUNTS_READ], hint: 'admin.home.accounts' },
+  { to: CLUB_PATH, label: 'nav.club', icon: Building2, anyOf: [RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ, RIGHT_AI_MANAGE], hint: 'admin.home.club' },
+  { to: ROLES_PATH, label: 'nav.roles', icon: ShieldCheck, anyOf: [RIGHT_ROLES_READ], hint: 'admin.home.roles' },
+];
+
+/**
+ * Further tiles on the start page of the administration, without a place in
+ * the navigation. The tiles are the destinations with a hint and these.
+ */
+export const ADMIN_TILES: Destination[] = [
   {
     to: MODULES_PATH,
     label: 'nav.modules',

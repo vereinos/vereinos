@@ -191,29 +191,29 @@ public_addrs() {
 		grep -Ev '^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|f[cd]|fe[89ab])' || true
 }
 
-host=${domain:-<your domain>}
-echo
-echo "DNS records at your domain provider (both names to this server):"
-found=false
-for a in $(public_addrs 4); do
-	printf '  %-28s A     %s\n' "$host" "$a" "*.$host" "$a"
-	found=true
-done
-for a in $(public_addrs 6); do
-	printf '  %-28s AAAA  %s\n' "$host" "$a" "*.$host" "$a"
-	found=true
-done
-$found || echo "  (no public address found on the interfaces; use the address your provider shows)"
-echo "  Ports 80 and 443 (TCP) must be open, also in the firewall of the provider."
-
 if [ -n "$domain" ]; then
+	echo
+	echo "DNS records at your domain provider (both names to this server):"
+	found=false
+	for a in $(public_addrs 4); do
+		printf '  %-28s A     %s\n' "$domain" "$a" "*.$domain" "$a"
+		found=true
+	done
+	for a in $(public_addrs 6); do
+		printf '  %-28s AAAA  %s\n' "$domain" "$a" "*.$domain" "$a"
+		found=true
+	done
+	$found || echo "  (no public address found on the interfaces; use the address your provider shows)"
+	echo "  Ports 80 and 443 (TCP) must be open, also in the firewall of the provider."
 	url="https://$domain/einrichten"
 else
 	url="http://localhost:8300/einrichten"
 	echo
-	echo "Without --domain, VereinOS listens on this server only. Either run again with"
-	echo "  sudo sh install.sh --deb $name --domain <your domain>"
-	echo "or open the page through SSH: ssh -L 8300:localhost:8300 root@<server>"
+	echo "No domain yet. Set it up later in the administration (Administration → Club →"
+	echo "Domain and certificates, with the DNS records), or run again with"
+	echo "  sudo sh install.sh --deb $name --domain <domain>"
+	echo "Until then VereinOS listens on this server only. Open the page through SSH:"
+	echo "  ssh -L 8300:localhost:8300 root@<server>"
 fi
 
 # The code is in the journal of the current run of vos-core only.

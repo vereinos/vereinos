@@ -253,12 +253,13 @@ func TestPutWizard(t *testing.T) {
 	}{
 		{"later", `{"state":"later","step":1}`, 200, `{"state":"later","step":1}`},
 		{"dismissed", `{"state":"dismissed","step":0}`, 200, `{"state":"dismissed","step":0}`},
-		{"done", `{"state":"done","step":2}`, 200, `{"state":"done","step":2}`},
-		{"last step", `{"state":"later","step":3}`, 200, `{"state":"later","step":3}`},
+		{"done", `{"state":"done","step":3}`, 200, `{"state":"done","step":3}`},
+		{"step of the person resumes at the club", `{"state":"later","step":2}`, 200, `{"state":"later","step":1}`},
+		{"last step", `{"state":"later","step":4}`, 200, `{"state":"later","step":4}`},
 		{"open", `{"state":"open","step":0}`, 200, `{"state":"open","step":0}`},
 		{"unknown state", `{"state":"closed","step":0}`, 400, `{"error":"invalid","fields":{"state":"invalid"}}`},
 		{"empty state", `{"state":"","step":0}`, 400, `{"error":"invalid","fields":{"state":"invalid"}}`},
-		{"step too high", `{"state":"later","step":4}`, 400, `{"error":"invalid","fields":{"step":"invalid"}}`},
+		{"step too high", `{"state":"later","step":5}`, 400, `{"error":"invalid","fields":{"step":"invalid"}}`},
 		{"negative step", `{"state":"later","step":-1}`, 400, `{"error":"invalid","fields":{"step":"invalid"}}`},
 		{"both invalid", `{"state":"x","step":9}`, 400, `{"error":"invalid","fields":{"state":"invalid","step":"invalid"}}`},
 		{"missing", `{}`, 400, `{"error":"invalid","fields":{"state":"required","step":"required"}}`},
@@ -302,5 +303,21 @@ func TestRejectsOtherContentTypes(t *testing.T) {
 	}
 	if rec := f.do("GET", Prefix+"/other", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("GET other = %d, want 404", rec.Code)
+	}
+}
+
+// wizard_step keeps 0 to 3 (language, club, domain, security): a step
+// stored before the person step came keeps its meaning.
+func TestStoredSteps(t *testing.T) {
+	for _, tc := range []struct{ stored, api int }{{0, 0}, {1, 1}, {2, 3}, {3, 4}} {
+		if got := apiStep(tc.stored); got != tc.api {
+			t.Errorf("apiStep(%d) = %d, want %d", tc.stored, got, tc.api)
+		}
+		if got := storedStep(tc.api); got != tc.stored {
+			t.Errorf("storedStep(%d) = %d, want %d", tc.api, got, tc.stored)
+		}
+	}
+	if got := storedStep(stepPerson); got != 1 {
+		t.Errorf("storedStep(stepPerson) = %d, want 1", got)
 	}
 }

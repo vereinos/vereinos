@@ -14,14 +14,14 @@ export function deskBody(over: Record<string, unknown> = {}) {
 
 /** The entry of the source core.setup for a wizard, as the core builds it (desk_wiring.go). */
 export function setupEntry(w: Wizard) {
-  const text = w.step === 3 ? 'setup.textSecurity' : w.step === 2 ? 'setup.textDomain' : 'setup.text';
+  const text = w.step === 4 ? 'setup.textSecurity' : w.step === 3 ? 'setup.textDomain' : 'setup.text';
   return {
     source: 'core.setup',
     id: 'setup',
     title: { key: 'setup.title' },
     text: { key: text },
     url: '/verwaltung/verein/einrichten',
-    step: { done: w.step, total: 4 },
+    step: { done: w.step, total: 5 },
   };
 }
 

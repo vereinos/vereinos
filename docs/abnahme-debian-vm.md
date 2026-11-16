@@ -94,6 +94,7 @@ Im Browser:
 2. Einrichtungsassistent: Verein, Sprache; Schritt „Domain“ prüft die DNS-Einträge live.
 3. Ein Mitglied anlegen, einladen (Link in privatem Fenster annehmen), Rolle vergeben, abmelden und wieder anmelden.
 4. `/verwaltung/module` öffnen: Banner „Supervisor aus“ darf **nicht** erscheinen, der Katalog listet die Module.
+5. `/verwaltung/terminal` öffnen, `vos status` eingeben: Die Ausgabe erscheint. Auf dem Server `sudo stat -c '%A %U:%G' /run/vereinos-supervisor/terminal /run/vereinos-supervisor/ingress` – beide `drwxr-s--- vereinos-supervisor:vereinos` (setgid aus tmpfiles; ohne kann vos-core `core.sock` nicht anlegen, Codeberg #46).
 
 ## 8. Modul installieren
 

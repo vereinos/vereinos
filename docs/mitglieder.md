@@ -94,6 +94,7 @@ Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`,
 | `GET /api/v1/members?status=active\|left\|all&department=&subtree=1&limit=&offset=` | read | Liste; Standard `status=active`, `limit=100` (höchstens 500), sortiert nach Nachname, Vorname, `id`. Mit `department=<id>` nur Mitglieder mit einer heute wirksamen Zugehörigkeit zu dieser Abteilung, mit `subtree=1` auch zu ihren Unterabteilungen (kombinierbar mit `status`; siehe [Abteilungen](abteilungen.md#wirksamkeit)) |
 | `GET /api/v1/members/{id}` | read | ein Mitglied |
 | `POST /api/v1/members` `{"given_name", "family_name", "joined_on"}` | write | `201` mit dem neuen Mitglied, `Location`-Header |
+| `POST /api/v1/members/self` `{"given_name", "family_name", "joined_on"}` | write | `201` mit dem neuen Mitglied: legt es an wie `POST /api/v1/members` und bindet in derselben Transaktion das **eigene** Konto der Sitzung daran (nie eine Konto-ID aus dem Inhalt). Gedacht für die erste Person nach der Einrichtung, die ein Konto, aber kein Mitglied hat (Schritt „Du im Verein“ des [Einrichtungsassistenten](verein.md#einrichtungsassistent)). Nur mit einer Sitzung im Browser: mit `Authorization`-Header (CLI) `403 session_required`. Hat das Konto schon ein Mitglied, ist es gesperrt oder wurde sein Mitglied gelöscht, `409 account_has_member`, und es bleibt kein Mitglied übrig. Prüfprotokoll: `member.create` und `account.member_link` (Ziel das Konto, Detail `member` = Mitglieds-ID, keine Namen) |
 | `PATCH /api/v1/members/{id}` mit einem oder mehreren dieser drei Felder | write | geändertes Mitglied |
 | `POST /api/v1/members/{id}/leave` `{"left_on"}` | write | Austritt eingetragen; ein erneuter Aufruf ändert das Datum. Hat das Mitglied ein Konto mit Rollen, die man nicht selbst entziehen darf, `403 forbidden` (siehe [Konto und Einladung](#löschfrist)) |
 | `DELETE /api/v1/members/{id}/leave` | write | `200` mit dem Mitglied (`left_on: null`): künftiger Austritt zurückgenommen; ohne Austrittsdatum ändert sich nichts. Ab dem Austrittstag `409 member_left`. Dieselbe Prüfung der Kontorollen wie beim Eintragen (`403 forbidden`); keine frische Bestätigung |
@@ -130,7 +131,9 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | 403 | `{"error":"forbidden","rights":[…]}` | angemeldet, aber ohne das nötige Recht; `rights` nennt es ([Antwort bei fehlendem Recht](rollen.md#antwort-bei-fehlendem-recht)) |
 | 403 | `{"error":"forbidden"}` | beim Austritt und beim Löschen auf Antrag: Das Konto des Mitglieds hat Rollen, die man nicht entziehen darf (ohne `rights`) |
 | 403 | `{"error":"reauth_required"}` | Löschen auf Antrag: die Sitzung ist nicht frisch bestätigt |
+| 403 | `{"error":"session_required"}` | `POST …/self` mit `Authorization`-Header statt Sitzung im Browser |
 | 404 | `{"error":"not_found"}` | kein Mitglied mit dieser `id` |
+| 409 | `{"error":"account_has_member"}` | `POST …/self`: das Konto hat schon ein Mitglied, ist gesperrt oder sein Mitglied wurde gelöscht |
 | 409 | `{"error":"member_left"}` | Austritt zurücknehmen: der Austrittstag ist erreicht, der Austritt ist wirksam |
 | 409 | `{"error":"self"}` | Löschen auf Antrag: das Konto des Mitglieds ist das eigene |
 | 409 | `{"error":"last_admin"}` | Austritt eintragen oder Löschen auf Antrag: das Konto des Mitglieds ist die letzte (wirksame) Administration, siehe [Immer ein Admin](rollen.md#immer-ein-admin) |
