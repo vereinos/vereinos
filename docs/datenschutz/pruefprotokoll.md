@@ -40,7 +40,7 @@ Grenzen des Schutzes:
 
 Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: ohne Eintrag keine Änderung. Lesezugriffe werden nicht protokolliert. Einzelheiten unter [Mitglieder – Prüfprotokoll](../mitglieder.md#prüfprotokoll).
 
-**Aktionen der Vereinsstruktur** (siehe [Abteilungen](abteilungen.md)), in derselben Transaktion wie die Änderung, nur Kennungen und Feldnamen, nie Namen von Mitgliedern, Abteilungen oder Beitragsarten und nie Daten:
+**Aktionen der Vereinsstruktur** (siehe [Abteilungen](abteilungen.md) und [Gruppen](gruppen.md)), in derselben Transaktion wie die Änderung, nur Kennungen und Feldnamen, nie Namen von Mitgliedern, Abteilungen, Beitragsarten oder Gruppen und nie Daten:
 
 | Aktion | Auslöser | Ziel | Details |
 |--------|----------|------|---------|
@@ -49,6 +49,8 @@ Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: o
 | `member.department_add`, `member.department_update`, `member.department_remove` | Person mit `core.members.write` | `member/<id>` | `department`, `membership` (Kennungen), `fields` bei `add`/`update` |
 | `member.department_fee_change` | Person mit `core.members.write` | `member/<id>` | `department`, `membership` (die beendete), `successor` (die neue), `fields=fee_type_id`; ein Eintrag für beide Zeilen |
 | `member.department_remove` | System `departments` | `member/<id>` | `reason=retention`, `department`, `membership`: Löschung nach Fristablauf |
+| `group.create`, `group.update`, `group.delete` | Person mit `core.groups.write` | `group/<id>` | `fields`: geänderte Felder aus `key`, `kind`, `name`, `rule` (bei `delete` keine) |
+| `group.member_add`, `group.member_remove` | Person mit `core.groups.write` | `group/<id>` | `member` = Kennung des Mitglieds (siehe [Gruppen](gruppen.md)) |
 
 Diese Einträge verknüpfen Mitglieds- und Abteilungs-Kennung bis zum Ende der Frist des Prüfprotokolls, wie die Einträge `member.*`. Abgelehnte Aufrufe und der Stand des Assistenten „Abteilungen einrichten“ erzeugen keinen Eintrag.
 

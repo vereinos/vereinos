@@ -811,6 +811,30 @@ var Core = &Doc{
 			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},
 		},
+		{
+			ID:      "group_members",
+			Storage: "group_members",
+			Purpose: Text{
+				De: "Organisation des Vereins: Mitglieder zu Gruppen zusammenfassen, von Hand (z. B. Übungsleiter) oder per Regel aus Abteilung und Beitragsart (z. B. alle Jugendlichen im Fußball), etwa um sie gemeinsam anzusprechen oder ihnen später Rollen zu geben.",
+				En: "Organising the club: grouping members by hand (e.g. coaches) or by a rule over department and fee type (e.g. all young players in football), for instance to address them together or to give them roles later.",
+			},
+			DataCategories: Text{
+				De: "Gruppen von Hand: Gruppe, Mitglied und Zeitpunkt der Aufnahme. Regelgruppen speichern keine Personendaten; wer dazugehört, berechnet der Kern bei jedem Abruf aus den Zugehörigkeiten zu Abteilungen. Hinweis: Der Name einer Gruppe kann auf besondere Kategorien personenbezogener Daten hindeuten (Art. 9 DSGVO, z. B. Rehasport); dann braucht der Verein eine Ausnahme nach Art. 9 Abs. 2 DSGVO, etwa die Einwilligung.",
+				En: "Manual groups: group, member and time of adding. Rule groups store no personal data; the core computes who belongs to them on every read from the memberships in departments. Note: the name of a group can hint at special categories of personal data (Art. 9 GDPR, e.g. rehabilitation sports); then the club needs an exception under Art. 9(2) GDPR, such as consent.",
+			},
+			DataSubjects: Text{De: "Mitglieder des Vereins in Gruppen.", En: "Members of the club in groups."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung) und lit. f (Organisation des Vereins).", En: "Art. 6(1)(b) GDPR (membership under the statutes) and (f) (organising the club)."},
+			Retention: Text{
+				De: "Entfernen aus einer Gruppe von Hand löscht sofort, ohne Verlauf. Sonst bleibt der Eintrag, solange das Mitglied gespeichert ist, und wird mit ihm gelöscht (nach der eingestellten Frist für Mitglieder oder auf Antrag); so geht bei einem zurückgenommenen Austritt nichts verloren. Ausgetretene Mitglieder zählen ab dem Austrittstag nicht mehr zur Gruppe. Das Löschen der Gruppe löscht ihre Einträge. Das Prüfprotokoll verknüpft Mitglied und Gruppe bis zum Ende seiner eigenen Frist.",
+				En: "Removing a member from a manual group deletes the entry at once, without history. Otherwise the entry stays as long as the member is stored and is erased with it (after the retention set for members or on request), so that taking back a leaving loses nothing. Members who left no longer count from the day they leave. Deleting the group deletes its entries. The audit log links member and group until the end of its own period.",
+			},
+			Recipients: Text{
+				De: "Keine. Einsicht nur für berechtigte Personen im Verein (core.groups.read); Module sehen die Gruppen nicht.",
+				En: "None. Only authorised persons in the club can see the data (core.groups.read); modules do not see the groups.",
+			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
+		},
 	},
 }
 

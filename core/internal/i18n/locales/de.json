@@ -80,7 +80,8 @@
       "email": "Kern: E-Mail",
       "mcp": "Kern: Verbundene KI-Anwendungen",
       "department_memberships": "Kern: Abteilungen",
-      "helpers": "Kern: Helfer und Gastgeber"
+      "helpers": "Kern: Helfer und Gastgeber",
+      "groups": "Kern: Gruppen"
     },
     "sstatus": {
       "ok": "vollständig",
@@ -103,6 +104,7 @@
       "counters": "Zähler",
       "mcp_connections": "Verbindungen zu KI-Anwendungen",
       "department_memberships": "Zugehörigkeiten zu Abteilungen",
+      "groups": "Gruppen (von Hand und heute aus Regel)",
       "helpers": "Helfer",
       "hosts": "Gastgeber"
     },

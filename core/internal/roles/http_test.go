@@ -211,7 +211,7 @@ func TestAPIRoles(t *testing.T) {
 
 	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
-	if len(cat.Rights) != 22 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[20] != "imkerei.nachweise.drucken" {
+	if len(cat.Rights) != 24 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[18] != "core.groups.read" || cat.Rights[19] != "core.groups.write" || cat.Rights[22] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 
@@ -267,6 +267,8 @@ func TestAPIErrors(t *testing.T) {
 		{"unknown right", acct("root"), "PUT", Prefix + "/lesen/rights", `{"rights":["core.unknown"]}`, 400, "invalid", map[string]string{"rights": "unknown_right"}},
 		{"rights missing", acct("root"), "PUT", Prefix + "/lesen/rights", `{}`, 400, "invalid", map[string]string{"rights": "required"}},
 		{"missing prerequisite on create", acct("root"), "POST", Prefix, `{"id":"neu","name":"x","rights":["core.members.write"]}`, 400, "invalid", map[string]string{"rights": "missing_requirement"}},
+		{"groups.write without groups.read", acct("root"), "POST", Prefix, `{"id":"neu","name":"x","rights":["core.members.read","core.groups.write"]}`, 400, "invalid", map[string]string{"rights": "missing_requirement"}},
+		{"groups.read without members.read", acct("root"), "POST", Prefix, `{"id":"neu","name":"x","rights":["core.groups.read"]}`, 400, "invalid", map[string]string{"rights": "missing_requirement"}},
 		{"missing prerequisite on create, module", acct("root"), "POST", Prefix, `{"id":"neu","name":"x","rights":["imkerei.nachweise.drucken"]}`, 400, "invalid", map[string]string{"rights": "missing_requirement"}},
 		{"prerequisite taken away", acct("root"), "PUT", Prefix + "/kassenwart/rights", `{"rights":["core.members.read","core.members.write","core.roles.write"]}`, 400, "invalid", map[string]string{"rights": "missing_requirement"}},
 		{"invalid principal", acct("root"), "PUT", Prefix + "/lesen/principals/a%20b", "", 400, "invalid", map[string]string{"principal": "invalid"}},
@@ -639,7 +641,8 @@ func TestAPIRightGroups(t *testing.T) {
 	if len(got.Groups) != len(want) {
 		t.Fatalf("groups = %s", rec.Body)
 	}
-	if !strings.Contains(want[0], `{"id":"core.members.write","requires":["core.members.read"]}`) {
+	if !strings.Contains(want[0], `{"id":"core.members.write","requires":["core.members.read"]}`) ||
+		!strings.Contains(want[0], `{"id":"core.groups.read","requires":["core.members.read"]},{"id":"core.groups.write","requires":["core.groups.read"]}`) {
 		t.Fatalf("core group = %s", want[0])
 	}
 	for i, g := range got.Groups {

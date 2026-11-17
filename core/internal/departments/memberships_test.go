@@ -63,11 +63,11 @@ func TestAddMembership(t *testing.T) {
 	}{
 		{"no department", m, NewMembership{StartedOn: "2021-01-01"}, "department_id", CodeRequired},
 		{"malformed department", m, NewMembership{DepartmentID: "x", StartedOn: "2021-01-01"}, "department_id", CodeUnknown},
-		{"unknown department", m, NewMembership{DepartmentID: newID(), StartedOn: "2021-01-01"}, "department_id", CodeUnknown},
+		{"unknown department", m, NewMembership{DepartmentID: NewID(), StartedOn: "2021-01-01"}, "department_id", CodeUnknown},
 		{"no start", m, NewMembership{DepartmentID: foot.ID}, "started_on", CodeRequired},
 		{"bad start", m, NewMembership{DepartmentID: foot.ID, StartedOn: "2021-02-30"}, "started_on", CodeInvalidDate},
 		{"fee type of another department", m, NewMembership{DepartmentID: foot.ID, FeeTypeID: tennisFee.ID, StartedOn: "2019-01-01"}, "fee_type_id", CodeOtherDepartment},
-		{"unknown fee type", m, NewMembership{DepartmentID: foot.ID, FeeTypeID: newID(), StartedOn: "2019-01-01"}, "fee_type_id", CodeUnknown},
+		{"unknown fee type", m, NewMembership{DepartmentID: foot.ID, FeeTypeID: NewID(), StartedOn: "2019-01-01"}, "fee_type_id", CodeUnknown},
 		{"before joining", m, NewMembership{DepartmentID: foot.ID, StartedOn: "2019-12-31"}, "started_on", CodeBeforeJoined},
 		{"overlap", m, NewMembership{DepartmentID: foot.ID, StartedOn: "2025-01-01"}, "started_on", CodeOverlap},
 		{"after leaving", leaving, NewMembership{DepartmentID: foot.ID, StartedOn: "2027-06-30"}, "started_on", CodeAfterLeft},
@@ -84,7 +84,7 @@ func TestAddMembership(t *testing.T) {
 			}
 		})
 	}
-	for _, id := range []string{newID(), "x"} {
+	for _, id := range []string{NewID(), "x"} {
 		if _, err := f.svc.Add(f.ctx, testActor, id, NewMembership{DepartmentID: foot.ID, StartedOn: "2021-01-01"}); !errors.Is(err, ErrMemberNotFound) {
 			t.Errorf("unknown member %s: %v", id, err)
 		}
@@ -578,7 +578,7 @@ func TestHelpers(t *testing.T) {
 	if want := sorted(foot.ID, youth.ID, u17.ID); err != nil || !slices.Equal(sub, want) {
 		t.Fatalf("Subtree = %v, %v; want %v", sub, err, want)
 	}
-	if _, err := Subtree(f.ctx, db, newID()); !errors.Is(err, ErrNotFound) {
+	if _, err := Subtree(f.ctx, db, NewID()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Subtree of an unknown department: %v", err)
 	}
 	today := "2026-11-16"
@@ -609,7 +609,7 @@ func TestHelpers(t *testing.T) {
 	if got, err := f.svc.MemberIDs(f.ctx, foot.ID, false); err != nil || !slices.Equal(got, []string{b}) {
 		t.Fatalf("MemberIDs = %v, %v", got, err)
 	}
-	for _, id := range []string{newID(), "x"} {
+	for _, id := range []string{NewID(), "x"} {
 		for _, subtree := range []bool{false, true} {
 			if _, err := f.svc.MemberIDs(f.ctx, id, subtree); !errors.Is(err, ErrNotFound) {
 				t.Errorf("MemberIDs(%s, %v): %v", id, subtree, err)
@@ -652,7 +652,7 @@ func TestExportOf(t *testing.T) {
 	if got := e.Memberships[1]; got.Department != "Rehasport" || got.FeeType != "" || got.Status != StatusFuture {
 		t.Fatalf("second %+v", got)
 	}
-	for _, id := range []string{f.member("2020-01-01", ""), newID()} {
+	for _, id := range []string{f.member("2020-01-01", ""), NewID()} {
 		if e, err := f.svc.ExportOf(f.ctx, id); err != nil || e == nil || len(e.Memberships) != 0 {
 			t.Fatalf("export without memberships: %+v, %v", e, err)
 		}

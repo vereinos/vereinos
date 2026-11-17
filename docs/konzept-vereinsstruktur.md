@@ -21,8 +21,10 @@ departments (T1)             id UUIDv4, parent_id → departments, name     Baum
 fee_types (T1)               id UUIDv4, department_id → departments, name  Beitragsart je Abteilung
 department_memberships (T1)  id UUIDv4, member_id → members (CASCADE),     mehrere je Mitglied, Historie
                              department_id, fee_type_id?, started_on, ended_on?
-groups (T2)                  id, name, kind manual|rule, rule (JSON)       Regel: Abteilungen (+Unterabt.), Beitragsarten
-group_members (T2)           group_id, member_id (CASCADE)                 nur bei kind=manual
+groups (T2)                  id, key, name, kind manual|rule              Art fest (Trigger)
+group_rules (T2)             group_id (CASCADE), department_id, subtree,   Regel als Tabelle statt JSON: Fremdschlüssel
+                             fee_type_id? (beide RESTRICT)                 halten genannte Abteilungen/Beitragsarten
+group_members (T2)           group_id, member_id (CASCADE), added_at       nur bei kind=manual (Trigger)
 role_group_assignments (T3)  role_id, group_id                             Trigger lehnt role_id='admin' ab
 scoped_role_assignments (T4) principal_id, role_id, department_id          eigene Tabelle; Trigger lehnt 'admin' und nicht scopable Rechte ab
 ```

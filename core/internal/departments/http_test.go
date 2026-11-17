@@ -144,7 +144,7 @@ func TestDepartmentsAPI(t *testing.T) {
 	if r := a.want("PATCH", Prefix+"/"+tennis, `{"parent_id":7}`, http.StatusBadRequest); r.field("parent_id") != CodeInvalid {
 		t.Fatalf("parent of the wrong type %s", r.raw)
 	}
-	a.want("PATCH", Prefix+"/"+newID(), `{"name":"X"}`, http.StatusNotFound)
+	a.want("PATCH", Prefix+"/"+NewID(), `{"name":"X"}`, http.StatusNotFound)
 	a.want("DELETE", Prefix+"/nope", "", http.StatusNotFound)
 
 	// In use: sub-department, fee type, membership.
@@ -156,7 +156,7 @@ func TestDepartmentsAPI(t *testing.T) {
 		t.Fatalf("fee type %s", fee.raw)
 	}
 	a.want("POST", Prefix+"/"+tennis+"/fee-types", `{"name":"erwachsene"}`, http.StatusConflict)
-	a.want("POST", Prefix+"/"+newID()+"/fee-types", `{"name":"X"}`, http.StatusNotFound)
+	a.want("POST", Prefix+"/"+NewID()+"/fee-types", `{"name":"X"}`, http.StatusNotFound)
 	if r := a.want("DELETE", Prefix+"/"+tennis, "", http.StatusConflict); r.str("reason") != InUseFeeTypes {
 		t.Fatalf("in use %s", r.raw)
 	}
@@ -277,7 +277,7 @@ func TestDepartmentsAPIRights(t *testing.T) {
 		t.Errorf("list without rights: %d %s", got.code, got.raw)
 	}
 	// Unknown ids are 404 only after the rights: 403 here.
-	if got := a.do("PATCH", Prefix+"/"+newID(), `{"name":"X"}`); got.code != http.StatusForbidden {
+	if got := a.do("PATCH", Prefix+"/"+NewID(), `{"name":"X"}`); got.code != http.StatusForbidden {
 		t.Errorf("unknown id without rights: %d", got.code)
 	}
 	if a.countRecords() != before {
@@ -332,9 +332,9 @@ func TestMembershipsAPI(t *testing.T) {
 	if r := a.want("PATCH", mp+"/"+next.str("id"), `{"ended_on":5}`, http.StatusBadRequest); r.field("ended_on") != CodeInvalid {
 		t.Fatalf("end of the wrong type %s", r.raw)
 	}
-	a.want("GET", "/api/v1/members/"+newID()+"/departments", "", http.StatusNotFound)
+	a.want("GET", "/api/v1/members/"+NewID()+"/departments", "", http.StatusNotFound)
 	a.want("GET", "/api/v1/members/x/departments", "", http.StatusNotFound)
-	a.want("POST", "/api/v1/members/"+newID()+"/departments", `{"department_id":"`+dept+`","started_on":"2021-01-01"}`, http.StatusNotFound)
+	a.want("POST", "/api/v1/members/"+NewID()+"/departments", `{"department_id":"`+dept+`","started_on":"2021-01-01"}`, http.StatusNotFound)
 
 	// Criterion 9: a membership of B through member A is 404, B stays.
 	b := a.member("2020-01-01", "")

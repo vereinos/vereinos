@@ -87,11 +87,19 @@ const (
 	// session. It acts club-wide only (scopable=false in
 	// docs/konzept-vereinsstruktur.md, T4 c).
 	GuestsInvite Right = "core.guests.invite"
+	// GroupsRead lists the groups of the club and their members, on any
+	// day, and the groups of a member (docs/rollen.md, "Gruppen"). It
+	// requires MembersRead: the members appear with their names.
+	GroupsRead Right = "core.groups.read"
+	// GroupsWrite creates, renames and deletes groups, changes the rule of
+	// a rule group and adds members to and removes them from a manual group.
+	// It requires GroupsRead.
+	GroupsWrite Right = "core.groups.write"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite}
 }
 
 // requires are the direct prerequisites of core rights: a role that holds
@@ -102,6 +110,8 @@ var requires = map[Right][]Right{
 	RolesWrite:     {RolesRead},
 	AccountsInvite: {AccountsRead},
 	AccountsManage: {AccountsRead},
+	GroupsRead:     {MembersRead},
+	GroupsWrite:    {GroupsRead},
 }
 
 // Requires returns the direct prerequisites of the core right r in a new
@@ -120,7 +130,7 @@ func Explicit(right Right) bool { return right == MCPUse }
 // (clubexport, GET /api/v1/club-export/kinds "wizard"), nothing else. The UI
 // only follows this list: every API still checks its own right.
 func AdminRights() []Right {
-	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply, DepartmentsWrite}
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply, DepartmentsWrite, GroupsRead, GroupsWrite}
 }
 
 // Principal is who made the request. The audit log will need it for "who".
