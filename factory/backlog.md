@@ -224,6 +224,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Rollen-Editor (#50) – ed8785c – Zugang und Rechte (Rollen anlegen/ändern über UI, manifest provides.right_names, ParseInstalled für gespeicherte Manifeste), Modulversion imkerei 2026.11.6
 - [ ] Gastkonten Job 1 – e894707 – Migration 0042, Zugang (Gast-Sperre zentral, Link-Anmeldung, Geräte-Sitzung, Passkey-Löschung), Nutzerdaten (Helfer-Beziehungen, Auskunft); Schalter ab Werk aus
 - [ ] Rollen-Vorschläge für Module – 1090b4b – Zugang und Rechte (role_hints, Übernahme an gezeigte Rechte gebunden), Modulversion imkerei 2026.11.7
+- [ ] Imkerei 3b Lager – 0c31fe9 – Nutzerdaten (Lager Material, Modul-Migration 0014, Futter-Abbuchung)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -437,7 +438,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei: verwaiste HARVEST-Aktion (Ernte gelöscht, harvest_id NULL) lässt sich nicht mehr löschen – Sperre an HarvestID != nil knüpfen, Test (aus imkerei-ernte-3a-i-c6e4, niedrig)
 - [x] Imkerei 3a-ii: Honigernte in der Oberfläche (Konzept docs/konzept-imkerei-etappe3.md) (job imkerei-ernte-3a-ii-74f5)
 - [x] Gastkonten Job 1: Kern-API (Spec in factory/jobs/gastkonten-konzept-7f5c/spec.md, Konzept docs/konzept-gastkonten.md) (job gastkonten-1-2f3c)
-- [~] Imkerei 3b: Lager für Arbeitsmaterial (Konzept docs/konzept-imkerei-etappe3.md, Job 3b) (job imkerei-lager-3b-4ee1)
+- [x] Imkerei 3b: Lager für Arbeitsmaterial (Konzept docs/konzept-imkerei-etappe3.md, Job 3b) (job imkerei-lager-3b-4ee1)
+- [ ] Kleinkram aus imkerei-lager-3b-4ee1 (niedrig): Charge-Feld bei Material-Buchungen ausblenden; Namensvorschlag aus Futtersorte bei erneuter Wahl nachziehen
 - [~] Gastkonten Job 2: Oberfläche (Meine Helfer, Einladen, Neuen Link senden, Zugang zurücksetzen, /gast Annahme mit peek/accept, Mein Gastzugang, Verwaltung Schalter guests_enabled); Hinweise aus UX-Review Job 1: Pfade „Meine Helfer“/„Mein Gastzugang“ in recover.go, gaeste.md, guests.notify.passkey.text abgleichen; Oberfläche nutzt GET /api/v1/me (auth/status meldet Gäste als abgemeldet) (job gastkonten-2-2df0)
 - [ ] Imkerei: Ernte-Entwurf ohne Netz – Backend nimmt Kennung vom Browser (UNIQUE owner/client_id, einmalige Annahme), dann Warteschlange in der Oberfläche (aus imkerei-ernte-3a-ii-74f5)
 - [x] Test: web/imkerei/src/batch.test.tsx scheitert unter Last sporadisch („Label nicht gefunden“) – stabil machen (findBy/waitFor, Zeitlimits), ohne Abdeckung zu verlieren (job flaky-batch-test-7412)
