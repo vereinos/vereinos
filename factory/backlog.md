@@ -223,6 +223,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei 3a-ii Ernte-Oberfläche – 383e12e – Nutzerdaten (Ernten), Modulversion imkerei 2026.11.6; Handprüfung VM
 - [ ] Rollen-Editor (#50) – ed8785c – Zugang und Rechte (Rollen anlegen/ändern über UI, manifest provides.right_names, ParseInstalled für gespeicherte Manifeste), Modulversion imkerei 2026.11.6
 - [ ] Gastkonten Job 1 – e894707 – Migration 0042, Zugang (Gast-Sperre zentral, Link-Anmeldung, Geräte-Sitzung, Passkey-Löschung), Nutzerdaten (Helfer-Beziehungen, Auskunft); Schalter ab Werk aus
+- [ ] Rollen-Vorschläge für Module – 1090b4b – Zugang und Rechte (role_hints, Übernahme an gezeigte Rechte gebunden), Modulversion imkerei 2026.11.7
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -455,7 +456,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Vereinsstruktur Teil 4: Rechte mit Geltungsbereich – Abteilungsleitung verwaltet nur ihre Abteilung (Kern-Rechteprüfung, Mitglieder-API, Module über SDK) (Entscheidung 2026-11-13)
 - [ ] Vereinsstruktur Teil 5: Gruppen für Module (Chat, Kalender-Zielgruppen, Postfach-Verteiler) über die Kern-API (Entscheidung 2026-11-13)
 - [ ] Module: Einrichtungs-Assistent (provides.setup, GET /vos/setup, vos-setup.v1, Komponente in web/ui) – Teil 2 aus rollen-vorschlaege-9d69
-- [~] Module: Rechte beim Hinzufügen vorschlagen – Manifest-Angabe für empfohlene Rollen je Recht (provides.roleHints o. ä.), Vorschlag im Zustimmungsdialog, Übernahme nur nach Bestätigung mit Eskalationsregeln; dazu SDK-Muster „Einrichtungs-Assistent“ für Module mit Pflicht-Einstellungen (Entscheidung 2026-11-13) (job rollen-vorschlaege-9d69)
+- [x] Module: Rechte beim Hinzufügen vorschlagen – Manifest-Angabe für empfohlene Rollen je Recht (provides.roleHints o. ä.), Vorschlag im Zustimmungsdialog, Übernahme nur nach Bestätigung mit Eskalationsregeln; dazu SDK-Muster „Einrichtungs-Assistent“ für Module mit Pflicht-Einstellungen (Entscheidung 2026-11-13) (job rollen-vorschlaege-9d69)
 - [ ] Modul Beiträge und Abrechnung: Beitragseinzug (SEPA-Lastschrift, Mandate), Rechnungen/Quittungen, Abrechnung je Abteilung – eigenes Modul im VereinOS-Katalog, liest Abteilungen/Beitragsarten über die Kern-API (Entscheidung 2026-11-13; Konzept nach Vereinsstruktur Teil 1)
 
 - [x] DSGVO: Auskunft (Art. 15) über Kern und alle Module via `/vos/export`, als ZIP mit lesbarem Bericht (#23) (job dsgvo-auskunft-587d) – erledigt (Teil a und b, Closes #23)
