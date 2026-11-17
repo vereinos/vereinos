@@ -42,7 +42,7 @@
 
 ## Was ein Gast im Kern darf
 
-Gäste sehen keine Kern-Oberfläche und haben keine Kern-Rechte und keine Rollen (Datenbank-Trigger `role_assignments_no_guest`). Jede Prüfung einer Sitzung (`loadSession`) lehnt Gäste ab, außer für die Freigabeliste `auth.GuestRoutes`: Abmelden (auch überall), eigene Sitzungen sehen und beenden, Passkeys sehen, anlegen (im 10-Minuten-Fenster), umbenennen und entfernen, Bestätigung mit Passkey, `GET`/`PATCH /api/v1/me` (Anzeigename), Sprache, eigene Auskunft, `GET`/`POST`/`DELETE /api/v1/me/hosts` (Meine Gastgeber, Verlassen, angemeldet annehmen) und die obere Leiste. Gäste stehen in keinem Mitglieder- oder Rollenverzeichnis (nur im [Helferverzeichnis](#helferverzeichnis-für-module)) und bekommen für kein Modul einen Anmeldecode (Fehlerseite `guest_not_allowed`), bis Gäste 4b Gast-Rechte im Modul wirksam macht.
+Gäste sehen keine Kern-Oberfläche und haben keine Kern-Rechte und keine Rollen (Datenbank-Trigger `role_assignments_no_guest`). Jede Prüfung einer Sitzung (`loadSession`) lehnt Gäste ab, außer für die Freigabeliste `auth.GuestRoutes`: Abmelden (auch überall), eigene Sitzungen sehen und beenden, Passkeys sehen, anlegen (im 10-Minuten-Fenster), umbenennen und entfernen, Bestätigung mit Passkey, `GET`/`PATCH /api/v1/me` (Anzeigename), Sprache, eigene Auskunft, `GET`/`POST`/`DELETE /api/v1/me/hosts` (Meine Gastgeber, Verlassen, angemeldet annehmen) und die obere Leiste. Gäste stehen in keinem Mitglieder- oder Rollenverzeichnis (nur im [Helferverzeichnis](#helferverzeichnis-für-module)) und bekommen einen Anmeldecode nur für Module, in denen sie ein wirksames Gast-Recht haben (siehe [Gast-Rechte in Modulen](#gast-rechte-in-modulen)); sonst Fehlerseite `guest_not_allowed`.
 
 ## Ende und Löschung
 
@@ -81,6 +81,16 @@ Ein Modul mit der Berechtigung `core.helpers.read` liest über den Rückweg (`GE
 - **Bestätigung:** Neue oder erweiterte Gast-Rechte ändern `provides` und brauchen bei einem Update die Zustimmung; bis dahin gelten die gespeicherten. Ein ungültiges gespeichertes `guest_rights` zählt als leer.
 - **Speicherung im Kern:** keine neue; kein Eintrag im Prüfprotokoll je Abruf. Die Erteilung steht in `oidc.client_set` (`permissions`). Logs nennen nur Modul, Anzahl und Status.
 - **Fristen beim Modul:** Fehlt ein Paar beim nächsten Abgleich, endet die Freigabe im Modul; es übernimmt die Frist der Beziehung und nennt sie unter `/vos/records`.
+
+## Gast-Rechte in Modulen
+
+Ein Gast sieht ein Modul (Leiste, Weiterleitung von der Warteseite, Anmeldung) nur mit einem **wirksamen Gast-Recht**. Der Kern berechnet es bei jedem Abruf und speichert es nicht ([Konzept](../konzept-gastkonten.md) E3): Ein Recht wirkt, wenn es in den bestätigten `provides.guest_rights` des gespeicherten Manifests und in `provides.rights` steht, mit der Modul-ID beginnt (nie ein Kern-Recht) und ein aktiver Gastgeber des Gasts vereinsweit ein Recht des Moduls außerhalb der Gast-Rechte hat. Jeder Fehler bei dieser Prüfung verweigert den Zugang.
+
+- **Gastgeber mit `admin`:** Die Rolle `admin` hält jedes Modulrecht. Ein Mitglied mit `admin` ist damit Gastgeber in jedem Modul mit bestätigten Gast-Rechten; seine Gäste sehen alle diese Module.
+- **An Module übermittelt:** beim Anmelden `vos_guest: true` (Art des Kontos) und als `vos_rights` nur die wirksamen Gast-Rechte ([Anmeldung](anmeldung.md)). Ein Modul gibt einem Gast nur über Objektfreigaben eines Mitglieds Zugriff.
+- **Gäste sehen nichts vom Verein:** keinen Schreibtisch, keinen Kalender, keine Benachrichtigungen, keine Zähler; die obere Leiste zeigt nur ihre Module und das Menü „Mein Gastzugang“/„Abmelden“. `GET /api/v1/topbar` liefert dafür `account.guest: true`, aber nie `admin`.
+- **„Zuletzt genutzt“:** Wählt ein Gast mit mehreren Modulen eines auf der Warteseite, merkt sich nur sein Browser die Modul-ID je Konto (`localStorage`, Schlüssel `vereinos.guestApp`); der Kern speichert nichts. Abmelden löscht den Eintrag nicht; er enthält keine Personendaten außer der Konto-Kennung.
+- **Logs:** nur Modul, Ergebnis und Fehlerart, nie Konto-Kennungen oder Namen.
 
 ## Prüfprotokoll
 

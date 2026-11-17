@@ -15,6 +15,11 @@
           "type": "string",
           "enum": ["bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "ga", "hr", "hu", "it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "zh-Hans"],
           "description": "Language the account chose in the core (added in place, readers that do not know it ignore it). Missing while it has chosen none. The bar fires vos-topbar-language when it differs from the page; a module that offers the language switches to it."
+        },
+        "guest": {
+          "type": "boolean",
+          "const": true,
+          "description": "Present and true only for a guest account (docs/konzept-gastkonten.md; added in place, readers that do not know it ignore it). The bar then shows only the modules, no tiles \"Verein\" and \"Verwaltung\", no counters, and the menu \"Mein Gastzugang\" and \"Abmelden\". A module learns the kind of account from the claim vos_guest, not from here."
         }
       }
     },

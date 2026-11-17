@@ -3,6 +3,7 @@
 // account itself (/api/v1/me) and the guest links (/api/v1/auth/guest-link).
 // A guest link holds a token: it comes only from the fragment, lives only in
 // memory and never goes into storage, logs or a URL of a request.
+import { parseTopbar, type ModuleEntry } from '@vereinos/topbar/data';
 import { apiCall } from './api';
 import { ApiError, call } from './auth';
 
@@ -10,12 +11,14 @@ export const HELPERS_PATH = '/konto/helfer';
 export const GUEST_PATH = '/gast';
 export const GUEST_START_PATH = '/gast/start';
 export const GUEST_ACCESS_PATH = '/gast/zugang';
+export const GUEST_SIGN_OUT_PATH = '/gast/abmelden';
 
 export const RIGHT_GUESTS_INVITE = 'core.guests.invite';
 
 const ME = '/api/v1/me';
 const HELPERS = '/api/v1/me/helpers';
 const HOSTS = '/api/v1/me/hosts';
+const TOPBAR = '/api/v1/topbar';
 
 /** Whether pathname is one of the pages of a guest (/gast and below). */
 export function isGuestPath(pathname: string): boolean {
@@ -304,4 +307,49 @@ export function saveChoice(key: string, account: string, choice: WizardChoice | 
   } catch {
     // full or blocked: the assistant simply comes again
   }
+}
+
+/**
+ * GET /api/v1/topbar: the modules where the guest has an effective guest
+ * right, the only source of the addresses a guest is sent to. parseTopbar
+ * keeps only absolute http(s) URLs.
+ */
+export async function listGuestApps(signal?: AbortSignal): Promise<ModuleEntry[]> {
+  const data = parseTopbar(await apiCall('GET', TOPBAR, undefined, signal));
+  if (!data) invalid();
+  return data!.modules;
+}
+
+/**
+ * The module the guest chose last, kept only in this browser per account
+ * (like saveChoice); the core stores nothing about it.
+ */
+export const GUEST_APP_KEY = 'vereinos.guestApp';
+
+export function loadLastApp(account: string): string | null {
+  try {
+    const v = JSON.parse(storage()?.getItem(GUEST_APP_KEY) ?? 'null') as { account?: unknown; app?: unknown } | null;
+    if (v?.account === account && typeof v.app === 'string') return v.app;
+  } catch {
+    // unreadable: as if nothing was chosen
+  }
+  return null;
+}
+
+export function saveLastApp(account: string, app: string): void {
+  try {
+    storage()?.setItem(GUEST_APP_KEY, JSON.stringify({ account, app }));
+  } catch {
+    // full or blocked: the guest chooses again next time
+  }
+}
+
+/**
+ * Where the waiting page sends a guest: the only module, else the one
+ * chosen last if it is still in the list; undefined lets the guest choose
+ * (or wait, without modules).
+ */
+export function pickGuestApp(apps: ModuleEntry[], last: string | null): ModuleEntry | undefined {
+  if (apps.length === 1) return apps[0];
+  return apps.find((a) => a.id === last);
 }

@@ -7,3 +7,8 @@ export function reloadPage(): void {
 export function goTo(path: string): void {
   window.location.assign(path);
 }
+
+/** Replaces the page by url, without an entry in the history (the guest's way into a module). */
+export function replacePage(url: string): void {
+  window.location.replace(url);
+}

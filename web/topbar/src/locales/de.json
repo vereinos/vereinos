@@ -19,6 +19,8 @@
   "profileSettingsInitials": "{{initials}} – Profil und Einstellungen",
   "security": "Konto und Sicherheit",
   "toCore": "Zum Schreibtisch",
+  "guestAccess": "Mein Gastzugang",
+  "signOut": "Abmelden",
   "signIn": "Anmelden",
   "failed": "Verbindung gestört",
   "reload": "Neu laden",

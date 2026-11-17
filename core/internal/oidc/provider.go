@@ -188,10 +188,14 @@ type claims struct {
 	Name   string   `json:"name"`
 	Locale string   `json:"locale,omitempty"`
 	Rights []string `json:"vos_rights"`
+	// Guest is true for a guest account and left out for every other
+	// (docs/module-anmeldung.md).
+	Guest bool `json:"vos_guest,omitempty"`
 }
 
 // userClaims returns the claims of accountID for c, or ErrNoAccount if the
-// account is gone or locked.
+// account is gone or locked, or a guest without an effective guest right
+// in c any more.
 func (p *Provider) userClaims(ctx context.Context, c Client, accountID string) (claims, error) {
 	acc, err := p.accounts.Account(ctx, accountID)
 	if err != nil {
@@ -199,6 +203,23 @@ func (p *Provider) userClaims(ctx context.Context, c Client, accountID string) (
 	}
 	if !acc.Active {
 		return claims{}, ErrNoAccount
+	}
+	guest, err := p.rights.Guest(ctx, accountID)
+	if err != nil {
+		return claims{}, err
+	}
+	if guest {
+		// Computed again at every call: a host who lost the module right
+		// takes the guest's rights with it (docs/konzept-gastkonten.md, E3).
+		rights, err := access.GuestRights(ctx, p.rights, accountID, moduleOf(c))
+		if err != nil {
+			return claims{}, err
+		}
+		if len(rights) == 0 {
+			p.logger.InfoContext(ctx, "oidc: guest without guest rights", "module", c.ID)
+			return claims{}, ErrNoAccount
+		}
+		return claims{Sub: pairwise(p.subKey, c.ID, accountID), Name: acc.Name, Locale: acc.Language, Rights: rights, Guest: true}, nil
 	}
 	// Only the rights the module itself provides: manifest.Validate makes
 	// each start with "<module id>.", so no core right and no right of

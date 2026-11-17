@@ -323,6 +323,8 @@ func (p personRights) HasRight(_ context.Context, id string, right access.Right)
 
 func (personRights) Guest(context.Context, string) (bool, error) { return false, nil }
 
+func (personRights) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
+
 // script serves a built SDK script (web/topbar) as the core does.
 func script(path string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
