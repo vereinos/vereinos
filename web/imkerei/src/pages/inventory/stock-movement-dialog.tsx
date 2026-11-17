@@ -3,8 +3,8 @@
 // for veterinary medicines with supplier and lot (Art. 108 Regulation (EU)
 // 2019/6); a consumption of working material by hand (medicines are
 // consumed by treatments only); or a correction, which here is an addition
-// or a removal instead of a signed number. The amount goes exactly as
-// typed (lib/stock-units.ts).
+// or a removal instead of a signed number. Only medicines have a lot. The
+// amount goes exactly as typed (lib/stock-units.ts).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useId, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
@@ -33,7 +33,7 @@ import {
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A decimal with a point or a comma, as people type it. */
 const DECIMAL = /^\d+(?:[.,]\d+)?$/;
-/** The rules of the fields; a medicine is bought with supplier and lot. */
+/** The rules of the fields; a medicine is bought with supplier and lot, other items have no lot. */
 const schemaFor = (medicine: boolean) =>
   z
     .object({
@@ -62,7 +62,7 @@ const schemaFor = (medicine: boolean) =>
       if (purchase && medicine && supplier === 0) issue('supplier', 'validation.required');
       else if (purchase && supplier > MAX_SUPPLIER) issue('supplier', 'validation.tooLong');
       if (purchase && medicine && lot === 0) issue('lotNumber', 'validation.required');
-      else if (lot > MAX_STOCK_LOT) issue('lotNumber', 'validation.tooLong');
+      else if (medicine && lot > MAX_STOCK_LOT) issue('lotNumber', 'validation.tooLong');
       if (purchase && v.expiryDate !== '' && !DAY.test(v.expiryDate)) issue('expiryDate', 'validation.date');
       const price = v.totalPrice.trim();
       if (purchase && price !== '') {
@@ -75,10 +75,11 @@ const schemaFor = (medicine: boolean) =>
 type Values = z.infer<ReturnType<typeof schemaFor>>;
 
 /**
- * Only the fields of the kind go; an adjustment carries the sign of its
- * direction, a consumption goes positive (the server stores it negative).
+ * Only the fields of the kind go, the lot only for a medicine; an
+ * adjustment carries the sign of its direction, a consumption goes
+ * positive (the server stores it negative).
  */
-export function toMovementInput(v: Values): StockMovementInput {
+export function toMovementInput(v: Values, medicine: boolean): StockMovementInput {
   const base = toBaseQuantity(v.quantity, v.displayUnit)!;
   const purchase = v.type === 'PURCHASE';
   const input: StockMovementInput = {
@@ -95,7 +96,7 @@ export function toMovementInput(v: Values): StockMovementInput {
     const price = v.totalPrice.trim();
     if (price !== '') input.totalPrice = Number(price.replace(',', '.'));
   }
-  if (lot !== '') input.lotNumber = lot;
+  if (medicine && lot !== '') input.lotNumber = lot;
   if (note !== '') input.note = note;
   return input;
 }
@@ -142,7 +143,7 @@ export function StockMovementForm({
   const purchase = type === 'PURCHASE';
 
   return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit((v) => onSave(toMovementInput(v)))(e)}>
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit((v) => onSave(toMovementInput(v, medicine)))(e)}>
       <fieldset className="flex flex-col gap-1">
         <legend className="text-title-small mb-2">{t('inventory.movement.type')}</legend>
         {movementTypes(item.category).map((kind) => (
@@ -202,9 +203,11 @@ export function StockMovementForm({
           <Input autoComplete="off" maxLength={MAX_SUPPLIER} {...register('supplier')} />
         </Field>
       )}
-      <Field label={t(purchase && medicine ? 'inventory.movement.lot' : 'inventory.movement.lotOptional')} error={errors.lotNumber}>
-        <Input autoComplete="off" maxLength={MAX_STOCK_LOT} {...register('lotNumber')} />
-      </Field>
+      {medicine && (
+        <Field label={t(purchase ? 'inventory.movement.lot' : 'inventory.movement.lotOptional')} error={errors.lotNumber}>
+          <Input autoComplete="off" maxLength={MAX_STOCK_LOT} {...register('lotNumber')} />
+        </Field>
+      )}
       {purchase && (
         <div className="medium:grid-cols-2 grid items-start gap-3">
           <Field label={t('inventory.movement.expiry')} error={errors.expiryDate}>

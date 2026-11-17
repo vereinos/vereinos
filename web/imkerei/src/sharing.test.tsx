@@ -191,7 +191,8 @@ describe('"Helfer hinzufügen"', () => {
     server.directory = [{ userId: 'sub-bernd', name: 'Bernd Bienenfreund' }];
     const { container } = await renderApp({ path: '/apiaries/a1' });
     await click(button(container, S.add));
-    expect(dialog().textContent).toContain(S.emptyDirectory);
+    expect(dialog().textContent).toContain(S.nobodyToAdd);
+    expect(dialog().textContent).not.toContain('Keine weiteren Mitglieder im Verzeichnis.');
     expect(queryButton(dialog(), S.addConfirm)).toBeUndefined();
   });
 

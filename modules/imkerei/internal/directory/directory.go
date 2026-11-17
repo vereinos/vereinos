@@ -86,6 +86,8 @@ type Snapshot struct {
 	// byHost holds the helpers of each host, once per sub, by name.
 	byHost map[string][]Helper
 	pairs  map[pair]bool
+	// pairNames are the names of the helpers by pair, as the host has them.
+	pairNames map[pair]string
 	// helperNames are the names of the helpers by sub.
 	helperNames map[string]string
 }
@@ -98,13 +100,14 @@ type helperEntry struct {
 }
 
 func newSnapshot(names map[string]string, helpers []helperEntry) *Snapshot {
-	s := &Snapshot{names: names, helpers: helpers, byHost: map[string][]Helper{}, pairs: map[pair]bool{}, helperNames: map[string]string{}}
+	s := &Snapshot{names: names, helpers: helpers, byHost: map[string][]Helper{}, pairs: map[pair]bool{}, pairNames: map[pair]string{}, helperNames: map[string]string{}}
 	for _, h := range helpers {
 		p := pair{h.Host, h.Sub}
 		if s.pairs[p] {
 			continue
 		}
 		s.pairs[p] = true
+		s.pairNames[p] = h.Name
 		s.byHost[h.Host] = append(s.byHost[h.Host], Helper{Sub: h.Sub, Name: h.Name, Guest: h.Guest})
 		if _, ok := s.helperNames[h.Sub]; !ok {
 			s.helperNames[h.Sub] = h.Name
@@ -128,6 +131,21 @@ func (s *Snapshot) Name(sub string) (string, bool) {
 		return n, true
 	}
 	n, ok := s.helperNames[sub]
+	return n, ok
+}
+
+// NameFor returns the display name of sub as a reader of an apiary of
+// owner may see it: that of a member, or that of a helper of owner. A
+// helper of other hosts only gives ("", false), so that the name does not
+// tell whom else sub helps.
+func (s *Snapshot) NameFor(owner, sub string) (string, bool) {
+	if s == nil {
+		return "", false
+	}
+	if n, ok := s.names[sub]; ok {
+		return n, true
+	}
+	n, ok := s.pairNames[pair{owner, sub}]
 	return n, ok
 }
 

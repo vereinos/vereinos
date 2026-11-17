@@ -163,6 +163,54 @@ describe('the stock page with working material', () => {
     });
   });
 
+  it('has no lot for material or feed, in any kind of booking; a medicine keeps it', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    const app = await renderApp({ path: '/inventory' });
+    for (const name of ['Gläser 500 g', 'Sirup 3:2']) {
+      await click(button(app.container, `Buchen für ${name}`));
+      const d = dialog();
+      for (const kind of ['Erwerb', 'Verbrauch', 'Korrektur']) {
+        await click(field(d, kind));
+        expect(() => field(d, 'Charge'), `${name} ${kind}`).toThrow();
+        expect(() => field(d, 'Charge (optional)'), `${name} ${kind}`).toThrow();
+      }
+      await click(field(d, 'Korrektur'));
+      await click(field(d, 'Zugang'));
+      await type(field(d, 'Menge'), '3');
+      await submit(d, 'Buchen');
+      const id = name === 'Sirup 3:2' ? SYRUP.id : JARS.id;
+      expect(server.lastBody('POST', `/api/inventory/items/${id}/movements`)).not.toHaveProperty('lotNumber');
+    }
+    await click(button(app.container, 'Buchen für Oxalsäure 3,5 %'));
+    expect(field(dialog(), 'Charge')).toBeDefined();
+  });
+
+  it('takes the name from the feed type until it is changed by hand', async () => {
+    const server = new FakeServer().install();
+    seed(server, []);
+    server.feedTypes = [feedType()];
+    const app = await renderApp({ path: '/inventory' });
+    await click(button(app.container, 'Posten anlegen'));
+    const d = dialog();
+    await type(field<HTMLSelectElement>(d, 'Kategorie'), 'FEED');
+    await flush();
+    const select = field<HTMLSelectElement>(d, 'Futtersorte (optional)');
+    await type(select, 'SYRUP_3_2');
+    expect(field(d, 'Name').value).toBe('Sirup 3:2');
+    await type(select, feedType().id);
+    expect(field(d, 'Name').value).toBe('Mein Sirup');
+    await type(select, '');
+    expect(field(d, 'Name').value).toBe('Mein Sirup');
+    await type(select, 'SYRUP_3_2');
+    expect(field(d, 'Name').value).toBe('Sirup 3:2');
+    await type(field(d, 'Name'), 'Sirup vom Großhandel');
+    await type(select, feedType().id);
+    expect(field(d, 'Name').value).toBe('Sirup vom Großhandel');
+    await type(select, 'SYRUP_3_2');
+    expect(field(d, 'Name').value).toBe('Sirup vom Großhandel');
+  });
+
   it('says "aus Fütterung" at a consumption of feed from a feeding', async () => {
     const server = new FakeServer().install();
     seed(server);
