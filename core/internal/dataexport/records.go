@@ -18,6 +18,7 @@ var sectionRecords = map[string][]string{
 	"mcp":                    {"mcp_connections"},
 	mailSection:              {"mail"},
 	"department_memberships": {"department_memberships"},
+	"groups":                 {"group_members"},
 }
 
 // mailSection is the part of the report on e-mail; it has no file, since

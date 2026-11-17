@@ -40,10 +40,10 @@ Alle Anfragen und Antworten als JSON, höchstens 16 KiB, `Cache-Control: no-stor
 | `GET /api/v1/departments` | `core.members.read` oder `core.departments.write` (`403` mit `"any": true`) | `{"departments": [{"id", "key", "parent_id", "name", "fee_types": [{"id", "key", "name"}]}]}`, flach, sortiert nach Name; mit `core.members.read` zusätzlich `current_members` (heute wirksame Zugehörigkeiten direkt in der Abteilung) |
 | `POST /api/v1/departments` `{"name", "key"?, "parent_id"?}` | `core.departments.write` | `201` mit der Abteilung |
 | `PATCH /api/v1/departments/{id}` `{"name"?, "key"?, "parent_id"?}` | `core.departments.write` | geänderte Abteilung; `parent_id: null` verschiebt nach oben |
-| `DELETE /api/v1/departments/{id}` | `core.departments.write` | `204`; sonst `409 {"error":"in_use","reason":"sub_departments\|fee_types\|memberships"}` |
+| `DELETE /api/v1/departments/{id}` | `core.departments.write` | `204`; sonst `409 {"error":"in_use","reason":"sub_departments\|fee_types\|memberships\|group_rules"}` (`group_rules`: eine [Regelgruppe](rollen.md#gruppen) nennt sie) |
 | `POST /api/v1/departments/{id}/fee-types` `{"name", "key"?}` | `core.departments.write` | `201` mit der Beitragsart |
 | `PATCH /api/v1/fee-types/{id}` `{"name"?, "key"?}` | `core.departments.write` | geänderte Beitragsart |
-| `DELETE /api/v1/fee-types/{id}` | `core.departments.write` | `204`; sonst `409 in_use` mit `reason=memberships` |
+| `DELETE /api/v1/fee-types/{id}` | `core.departments.write` | `204`; sonst `409 in_use` mit `reason=memberships` oder `group_rules` |
 | `GET\|PUT /api/v1/departments/wizard` `{"state"}` | `core.departments.write` | Stand des Assistenten „Abteilungen einrichten“: `open`, `later`, `dismissed` oder `done` (nicht im Prüfprotokoll) |
 | `GET /api/v1/members/{id}/departments` | `core.members.read` | `{"memberships": [{"id", "department_id", "fee_type_id", "started_on", "ended_on", "status"}]}`, nach Beginn |
 | `POST /api/v1/members/{id}/departments` `{"department_id", "fee_type_id"?, "started_on"}` | `core.members.write` | `201` mit der Zugehörigkeit |

@@ -148,7 +148,7 @@ func membershipIn(ctx context.Context, q Querier, id, memberID, day, leftOn stri
 // Memberships returns all memberships of the member memberID, by start;
 // ErrMemberNotFound if there is no such member.
 func (s *Service) Memberships(ctx context.Context, memberID string) ([]Membership, error) {
-	if !validID(memberID) {
+	if !ValidID(memberID) {
 		return nil, ErrMemberNotFound
 	}
 	db := s.st.DB()
@@ -180,7 +180,7 @@ func (s *Service) changeMemberships(ctx context.Context, by audit.Actor, memberI
 	if err := checkActor(by); err != nil {
 		return nil, err
 	}
-	if !validID(memberID) {
+	if !ValidID(memberID) {
 		return nil, ErrMemberNotFound
 	}
 	var after []Membership
@@ -252,7 +252,7 @@ func checkFeeType(ctx context.Context, tx *sql.Tx, fields map[string]string, fee
 	if fee == "" {
 		return nil
 	}
-	if !validID(fee) {
+	if !ValidID(fee) {
 		fields["fee_type_id"] = CodeUnknown
 		return nil
 	}
@@ -308,7 +308,7 @@ func (s *Service) Add(ctx context.Context, by audit.Actor, memberID string, nm N
 	if err := checkNew(nm); err != nil {
 		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
 	}
-	ms := Membership{ID: newID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
+	ms := Membership{ID: NewID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
 	after, err := s.changeMemberships(ctx, by, memberID, s.add(ctx, ms, false))
 	if err != nil {
 		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
@@ -324,13 +324,13 @@ func (s *Service) AddTx(ctx context.Context, tx *sql.Tx, by audit.Actor, memberI
 	if err := checkActor(by); err != nil {
 		return false, err
 	}
-	if !validID(memberID) {
+	if !ValidID(memberID) {
 		return false, ErrMemberNotFound
 	}
 	if err := checkNew(nm); err != nil {
 		return false, fmt.Errorf("departments: add membership: %w", err)
 	}
-	ms := Membership{ID: newID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
+	ms := Membership{ID: NewID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
 	after, err := s.changeMembershipsTx(ctx, tx, by, memberID, s.add(ctx, ms, onlyIfNone))
 	if err != nil {
 		return false, fmt.Errorf("departments: add membership: %w", err)
@@ -344,7 +344,7 @@ func checkNew(nm NewMembership) error {
 	switch {
 	case nm.DepartmentID == "":
 		fields["department_id"] = CodeRequired
-	case !validID(nm.DepartmentID):
+	case !ValidID(nm.DepartmentID):
 		fields["department_id"] = CodeUnknown
 	}
 	checkDate(fields, "started_on", nm.StartedOn)
@@ -401,7 +401,7 @@ func (s *Service) UpdateMembership(ctx context.Context, by audit.Actor, memberID
 	if len(fields) > 0 {
 		return Membership{}, &ValidationError{Fields: fields}
 	}
-	if !validID(id) {
+	if !ValidID(id) {
 		return Membership{}, ErrNotFound
 	}
 	after, err := s.changeMemberships(ctx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
@@ -451,7 +451,7 @@ func (s *Service) UpdateMembership(ctx context.Context, by audit.Actor, memberID
 // RemoveMembership deletes the membership id of the member memberID, an
 // entry made by mistake. A membership that ended is ended, not removed.
 func (s *Service) RemoveMembership(ctx context.Context, by audit.Actor, memberID, id string) error {
-	if !validID(id) {
+	if !ValidID(id) {
 		return ErrNotFound
 	}
 	_, err := s.changeMemberships(ctx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
@@ -480,17 +480,17 @@ func (s *Service) ChangeFee(ctx context.Context, by audit.Actor, memberID, id, f
 	switch {
 	case feeTypeID == "":
 		fields["fee_type_id"] = CodeRequired
-	case !validID(feeTypeID):
+	case !ValidID(feeTypeID):
 		fields["fee_type_id"] = CodeUnknown
 	}
 	checkDate(fields, "on", on)
 	if len(fields) > 0 {
 		return Membership{}, &ValidationError{Fields: fields}
 	}
-	if !validID(id) {
+	if !ValidID(id) {
 		return Membership{}, ErrNotFound
 	}
-	succID := newID()
+	succID := NewID()
 	after, err := s.changeMemberships(ctx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
 		old, err := membershipIn(ctx, w.tx, id, memberID, "", "")
 		if err != nil {
@@ -590,7 +590,7 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 // department id or, with subtree, in it or one of its sub-departments.
 // ErrNotFound if there is no such department.
 func (s *Service) MemberIDs(ctx context.Context, id string, subtree bool) ([]string, error) {
-	if !validID(id) {
+	if !ValidID(id) {
 		return nil, ErrNotFound
 	}
 	db := s.st.DB()
@@ -625,6 +625,26 @@ func Subtree(ctx context.Context, q Querier, id string) ([]string, error) {
 	ids, err := scanIDs(rows)
 	if err != nil {
 		return nil, fmt.Errorf("departments: subtree of %s: %w", id, err)
+	}
+	if len(ids) == 0 {
+		return nil, ErrNotFound
+	}
+	return ids, nil
+}
+
+// Ancestors returns id and the departments above it, from id up to the
+// top; ErrNotFound if there is no department id.
+func Ancestors(ctx context.Context, q Querier, id string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `WITH RECURSIVE up(id, parent_id, n) AS (
+			SELECT id, parent_id, 0 FROM departments WHERE id = ?
+			UNION ALL SELECT d.id, d.parent_id, up.n + 1 FROM departments d JOIN up ON d.id = up.parent_id WHERE up.n < ?)
+		SELECT id FROM up ORDER BY n`, id, MaxDepartments)
+	if err != nil {
+		return nil, fmt.Errorf("departments: ancestors of %s: %w", id, err)
+	}
+	ids, err := scanIDs(rows)
+	if err != nil {
+		return nil, fmt.Errorf("departments: ancestors of %s: %w", id, err)
 	}
 	if len(ids) == 0 {
 		return nil, ErrNotFound
@@ -675,6 +695,36 @@ func DepartmentsOf(ctx context.Context, q Querier, memberID, day string) ([]stri
 		return nil, fmt.Errorf("departments: departments of %s: %w", memberID, err)
 	}
 	return ids, nil
+}
+
+// Placement is a department of a member on a day, with the fee type of the
+// membership there ("" without one).
+type Placement struct {
+	DepartmentID string
+	FeeTypeID    string
+}
+
+// PlacementsOf returns the departments the member memberID is in on day
+// (YYYY-MM-DD) with their fee types, sorted by department.
+func PlacementsOf(ctx context.Context, q Querier, memberID, day string) ([]Placement, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT dm.department_id, coalesce(dm.fee_type_id, '') FROM department_memberships dm JOIN members m ON m.id = dm.member_id
+		WHERE `+effectiveAt+` AND dm.member_id = ?2 ORDER BY 1, 2`, day, memberID)
+	if err != nil {
+		return nil, fmt.Errorf("departments: placements of %s: %w", memberID, err)
+	}
+	defer rows.Close()
+	out := []Placement{}
+	for rows.Next() {
+		var p Placement
+		if err := rows.Scan(&p.DepartmentID, &p.FeeTypeID); err != nil {
+			return nil, fmt.Errorf("departments: placements of %s: %w", memberID, err)
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("departments: placements of %s: %w", memberID, err)
+	}
+	return out, nil
 }
 
 func scanIDs(rows *sql.Rows) ([]string, error) {

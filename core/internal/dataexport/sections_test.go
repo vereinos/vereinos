@@ -396,7 +396,7 @@ func TestReportRecordsLeaveOutRegisterOnly(t *testing.T) {
 	}
 	want := []string{"members", "accounts", "external_identities", "audit_log", "inbox_deliveries", "inbox_consents", "inbox_prompts",
 		"notifications", "notification_mutes", "push_subscriptions", "push_queue", "calendar_events", "calendar_feeds",
-		"desk_tiles", "module_tiles", "module_counters", "mail", "export_wizard", "import_wizard", "mcp_connections", "department_memberships"}
+		"desk_tiles", "module_tiles", "module_counters", "mail", "export_wizard", "import_wizard", "mcp_connections", "department_memberships", "group_members"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("records of the report = %v\nwant %v", got, want)
 	}

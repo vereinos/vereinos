@@ -177,7 +177,7 @@ func TestGuestWiring(t *testing.T) {
 		t.Fatalf("kinds %v", ids)
 	}
 	var helpers dataexport.Section
-	for _, s := range exportSections(e.c.st, e.c.inbox, e.c.departments) {
+	for _, s := range exportSections(e.c.st, e.c.inbox, e.c.departments, e.c.groups) {
 		if s.Name == "helpers" {
 			helpers = s
 		}

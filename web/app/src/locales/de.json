@@ -677,7 +677,9 @@
       "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Konto verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst",
       "core_transport_apply": "Transport anwenden: Modul-Updates aus einem Plan einspielen, nach einem Backup aller Module und mit frischer Bestätigung",
       "core_departments_write": "Abteilungen und Beitragsarten verwalten: anlegen, umbenennen, verschieben und löschen; nur für Vorstand und Administration empfohlen",
-      "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder"
+      "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder",
+      "core_groups_read": "Gruppen und ihre Mitglieder ansehen: Gruppen von Hand und Regelgruppen mit ihren Mitgliedern und die Gruppen eines Mitglieds",
+      "core_groups_write": "Gruppen verwalten: anlegen, umbenennen und löschen, die Regel einer Regelgruppe ändern und Mitglieder in Gruppen von Hand aufnehmen und entfernen"
     },
     "rightShort": {
       "core_members_read": "Mitglieder lesen",
@@ -697,7 +699,9 @@
       "core_mcp_use": "KI-Anwendungen verbinden",
       "core_transport_apply": "Transport anwenden",
       "core_departments_write": "Abteilungen verwalten",
-      "core_guests_invite": "Gäste und Helfer einladen"
+      "core_guests_invite": "Gäste und Helfer einladen",
+      "core_groups_read": "Gruppen ansehen",
+      "core_groups_write": "Gruppen verwalten"
     },
     "account": {
       "label": "Rollen",

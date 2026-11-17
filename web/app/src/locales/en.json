@@ -677,7 +677,9 @@
       "core_mcp_use": "Connect AI applications: connect Claude, ChatGPT or an IDE to your own account and let it read with your own rights; administration does not hold it by itself",
       "core_transport_apply": "Apply a transport: install the module updates of a plan, after a backup of every module and with a fresh confirmation",
       "core_departments_write": "Manage departments and fee types: create, rename, move and delete them; recommended for the board and the administration only",
-      "core_guests_invite": "Invite guests and helpers: invite people without membership with a one-time link to work together in modules and send them a new sign-in link; members only"
+      "core_guests_invite": "Invite guests and helpers: invite people without membership with a one-time link to work together in modules and send them a new sign-in link; members only",
+      "core_groups_read": "View groups and their members: manual groups and rule groups with their members and the groups of a member",
+      "core_groups_write": "Manage groups: create, rename and delete them, change the rule of a rule group and add members to or remove them from manual groups"
     },
     "rightShort": {
       "core_members_read": "Read members",
@@ -697,7 +699,9 @@
       "core_mcp_use": "Connect AI applications",
       "core_transport_apply": "Apply a transport",
       "core_departments_write": "Manage departments",
-      "core_guests_invite": "Invite guests and helpers"
+      "core_guests_invite": "Invite guests and helpers",
+      "core_groups_read": "View groups",
+      "core_groups_write": "Manage groups"
     },
     "account": {
       "label": "Roles",

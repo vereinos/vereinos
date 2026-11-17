@@ -86,7 +86,7 @@ func TestMembershipRows(t *testing.T) {
 		t.Errorf("last page %v %v", page, err)
 	}
 
-	paths, err := f.svc.CurrentPaths(f.ctx, []string{a, left, newID()})
+	paths, err := f.svc.CurrentPaths(f.ctx, []string{a, left, NewID()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestImportView(t *testing.T) {
 			t.Errorf("FeeType(%q) = %q, %v", tc.text, id, err)
 		}
 	}
-	if !v.HasAny(m, gym.ID) || v.HasAny(m, gymYouth.ID) || v.FirstStart(m) != "2020-05-01" || v.FirstStart(newID()) != "" {
+	if !v.HasAny(m, gym.ID) || v.HasAny(m, gymYouth.ID) || v.FirstStart(m) != "2020-05-01" || v.FirstStart(NewID()) != "" {
 		t.Error("memberships of the view")
 	}
 }
@@ -205,7 +205,7 @@ func TestAddTx(t *testing.T) {
 		t.Errorf("guard ran %d times", guarded)
 	}
 	err := f.st.Tx(f.ctx, func(tx *sql.Tx) error {
-		_, err := f.svc.AddTx(f.ctx, tx, testActor, newID(), NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"}, true)
+		_, err := f.svc.AddTx(f.ctx, tx, testActor, NewID(), NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"}, true)
 		return err
 	})
 	if !errors.Is(err, ErrMemberNotFound) {

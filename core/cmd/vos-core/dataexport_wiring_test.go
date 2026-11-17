@@ -17,6 +17,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -42,7 +43,7 @@ func TestDataExportWiring(t *testing.T) {
 	if c.inbox, err = newInbox(st, c.audit, testKey, dataDir, 0, c.notify); err != nil {
 		t.Fatal(err)
 	}
-	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.departments, c.oidc, c.audit)
+	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.departments, c.groups, c.oidc, c.audit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +100,17 @@ func TestDataExportWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := c.departments.Add(ctx, by, member.ID, departments.NewMembership{DepartmentID: heart.ID, FeeTypeID: fee.ID, StartedOn: "2021-01-01"}); err != nil {
+		t.Fatal(err)
+	}
+	// A manual group and a rule group over the sub-department.
+	trainers, err := c.groups.Create(ctx, by, groups.NewGroup{Name: "Übungsleiter", Kind: groups.KindManual})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.groups.AddMember(ctx, by, trainers.ID, member.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.groups.Create(ctx, by, groups.NewGroup{Name: "Alle Reha", Kind: groups.KindRule, Rule: []groups.RuleLine{{DepartmentID: sport.ID, Subtree: true}}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.inbox.SetMemberConsent(ctx, audit.Actor{Type: audit.ActorUser, ID: admin}, member.ID, true); err != nil {
@@ -224,8 +236,19 @@ func TestDataExportWiring(t *testing.T) {
 	if !strings.Contains(string(files["bericht.html"]), "Kern: Abteilungen") || !strings.Contains(string(files["report.html"]), "memberships in departments") {
 		t.Error("report does not show the department memberships")
 	}
+	var gs groups.Export
+	if err := json.Unmarshal(files["core/groups.json"], &gs); err != nil {
+		t.Fatal(err)
+	}
+	if len(gs.Groups) != 2 || gs.Groups[0].Name != "Übungsleiter" || gs.Groups[0].Source != groups.KindManual || gs.Groups[0].AddedAt == "" ||
+		gs.Groups[1].Name != "Alle Reha" || gs.Groups[1].Source != groups.KindRule {
+		t.Fatalf("groups.json = %s", files["core/groups.json"])
+	}
+	if !strings.Contains(string(files["bericht.html"]), "Kern: Gruppen") || !strings.Contains(string(files["report.html"]), "groups (manual and today from a rule)") {
+		t.Error("report does not show the groups")
+	}
 	for name := range files {
-		if strings.HasPrefix(name, "core/") && !strings.HasPrefix(name, "core/inbox") && name != "core/person.json" && name != "core/records.json" && name != "core/department_memberships.json" {
+		if strings.HasPrefix(name, "core/") && !strings.HasPrefix(name, "core/inbox") && name != "core/person.json" && name != "core/records.json" && name != "core/department_memberships.json" && name != "core/groups.json" {
 			t.Errorf("member report has %s", name)
 		}
 	}

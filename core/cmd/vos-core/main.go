@@ -75,6 +75,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/erasure"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/guests"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
@@ -604,9 +605,11 @@ type core struct {
 	// departments is the club structure: departments, fee types and the
 	// memberships of members in them.
 	departments *departments.Service
-	audit       *audit.Log
-	roles       *roles.Service
-	auth        *auth.Service
+	// groups are groups of members, by hand or by a rule over departments.
+	groups *groups.Service
+	audit  *audit.Log
+	roles  *roles.Service
+	auth   *auth.Service
 	// club holds name and colour of the club and the setup wizard.
 	club *club.Service
 	// mail is the mailbox of the club (SMTP sender).
@@ -699,6 +702,10 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	departmentsSvc, err := newDepartments(st, auditLog, cfg.MemberRetentionYears, membersSvc)
+	if err != nil {
+		return nil, err
+	}
+	groupsSvc, err := groups.New(st, auditLog)
 	if err != nil {
 		return nil, err
 	}
@@ -819,7 +826,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	membersSvc.SetBeforeEraseNow(withGuestsEraseNow(guestsSvc, eraseNowHook(authSvc, inboxSvc, erasureSvc)))
 	membersSvc.SetErasePreview(erasePreview(authSvc, erasureSvc))
 	authSvc.SetBeforeAccountDelete(withGuestsDelete(guestsSvc, accountDeleteHook(erasureSvc)))
-	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, inboxSvc, departmentsSvc, oidcProvider, auditLog)
+	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, inboxSvc, departmentsSvc, groupsSvc, oidcProvider, auditLog)
 	if err != nil {
 		return nil, err
 	}
@@ -839,7 +846,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	c := &core{st: st, members: membersSvc, departments: departmentsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+	c := &core{st: st, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	// The MCP gateway lists the events of the calendar (my_events).
@@ -1090,6 +1097,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	groupsAPIs, err := wireGroups(c.groups, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	guestsAPIs, err := guestsAPI(c, authz)
 	if err != nil {
 		return nil, nil, err
@@ -1161,7 +1172,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
 		server.WithAPI(terminal.Path, c.terminal),
 		server.WithCanonicalHost(c.publicURL, c.clients.TrustedPeer),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp))...)...))))
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, groupsAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp))...)...))))
 	c.terminal.SetCoreHandler(h)
 	return h, back, nil
 }

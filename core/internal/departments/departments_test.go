@@ -64,7 +64,7 @@ func newFixture(t *testing.T, today string) *fixture {
 // none) and returns its id.
 func (f *fixture) member(joined, left string) string {
 	f.t.Helper()
-	id := newID()
+	id := NewID()
 	var l any
 	if left != "" {
 		l = left
@@ -176,7 +176,7 @@ func TestCreateDepartment(t *testing.T) {
 		{"key with capitals", NewDepartment{Name: "Tennis", Key: "Tennis"}, "key", CodeInvalidChars},
 		{"long key", NewDepartment{Name: "Tennis", Key: strings.Repeat("a", MaxKeyLen+1)}, "key", CodeTooLong},
 		{"malformed parent", NewDepartment{Name: "Tennis", ParentID: "xyz"}, "parent_id", CodeUnknown},
-		{"unknown parent", NewDepartment{Name: "Tennis", ParentID: newID()}, "parent_id", CodeUnknown},
+		{"unknown parent", NewDepartment{Name: "Tennis", ParentID: NewID()}, "parent_id", CodeUnknown},
 		{"sibling with the same name", NewDepartment{Name: "jUGEND", ParentID: foot.ID}, "name", CodeExists},
 		{"top level name taken", NewDepartment{Name: "FUSSBALL"}, "", ""},
 		{"key taken", NewDepartment{Name: "Tennis", Key: "fussball"}, "key", CodeExists},
@@ -273,7 +273,7 @@ func TestUpdateDepartment(t *testing.T) {
 	}{
 		{"below itself", foot.ID, DepartmentChanges{ParentID: ptr(foot.ID)}, "parent_id", CodeCycle},
 		{"below its own sub-department", foot.ID, DepartmentChanges{ParentID: ptr(u17.ID)}, "parent_id", CodeCycle},
-		{"unknown parent", foot.ID, DepartmentChanges{ParentID: ptr(newID())}, "parent_id", CodeUnknown},
+		{"unknown parent", foot.ID, DepartmentChanges{ParentID: ptr(NewID())}, "parent_id", CodeUnknown},
 		{"malformed parent", foot.ID, DepartmentChanges{ParentID: ptr("1")}, "parent_id", CodeUnknown},
 		{"sibling name after a move", youth.ID, DepartmentChanges{ParentID: ptr(tennis.ID)}, "name", CodeExists},
 		{"sibling name after a rename", tennis.ID, DepartmentChanges{Name: ptr("fußball")}, "name", CodeExists},
@@ -293,7 +293,7 @@ func TestUpdateDepartment(t *testing.T) {
 			}
 		})
 	}
-	if _, err := f.svc.Update(f.ctx, testActor, newID(), DepartmentChanges{Name: ptr("X")}); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.Update(f.ctx, testActor, NewID(), DepartmentChanges{Name: ptr("X")}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 
@@ -370,7 +370,7 @@ func TestDeleteDepartmentAndFeeType(t *testing.T) {
 	if err := f.svc.Delete(f.ctx, testActor, foot.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{foot.ID, newID(), "x"} {
+	for _, id := range []string{foot.ID, NewID(), "x"} {
 		if err := f.svc.Delete(f.ctx, testActor, id); !errors.Is(err, ErrNotFound) {
 			t.Errorf("delete %s again: %v", id, err)
 		}
@@ -400,7 +400,7 @@ func TestFeeTypes(t *testing.T) {
 	if _, err := f.svc.CreateFeeType(f.ctx, testActor, foot.ID, NewFeeType{Name: "Familie", Key: "kinder"}); fieldCode(err, "key") != CodeExists {
 		t.Fatalf("same key: %v", err)
 	}
-	if _, err := f.svc.CreateFeeType(f.ctx, testActor, newID(), NewFeeType{Name: "X"}); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.CreateFeeType(f.ctx, testActor, NewID(), NewFeeType{Name: "X"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown department: %v", err)
 	}
 	if _, err := f.svc.UpdateFeeType(f.ctx, testActor, kids.ID, FeeTypeChanges{Name: ptr("erwachsene")}); fieldCode(err, "name") != CodeExists {
@@ -441,11 +441,11 @@ func TestSuggestKey(t *testing.T) {
 		}
 	}
 	taken := map[string]bool{"a": true, "a-2": true, strings.Repeat("x", 64): true}
-	if got := uniqueKey("a", func(k string) bool { return taken[k] }); got != "a-3" {
-		t.Errorf("uniqueKey = %q", got)
+	if got := UniqueKey("a", func(k string) bool { return taken[k] }); got != "a-3" {
+		t.Errorf("UniqueKey = %q", got)
 	}
-	if got := uniqueKey(strings.Repeat("x", 64), func(k string) bool { return taken[k] }); got != strings.Repeat("x", 62)+"-2" {
-		t.Errorf("uniqueKey of a long key = %q", got)
+	if got := UniqueKey(strings.Repeat("x", 64), func(k string) bool { return taken[k] }); got != strings.Repeat("x", 62)+"-2" {
+		t.Errorf("UniqueKey of a long key = %q", got)
 	}
 }
 
@@ -525,7 +525,7 @@ func TestActorIsChecked(t *testing.T) {
 		if _, err := f.svc.Create(f.ctx, by, NewDepartment{Name: "A"}); err == nil {
 			t.Errorf("actor %+v accepted", by)
 		}
-		if _, err := f.svc.Add(f.ctx, by, f.member("2020-01-01", ""), NewMembership{DepartmentID: newID(), StartedOn: "2020-01-01"}); err == nil {
+		if _, err := f.svc.Add(f.ctx, by, f.member("2020-01-01", ""), NewMembership{DepartmentID: NewID(), StartedOn: "2020-01-01"}); err == nil {
 			t.Errorf("actor %+v accepted for a membership", by)
 		}
 	}
