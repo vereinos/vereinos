@@ -235,6 +235,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Sammeljob 9: Imkerei-Kleinkram – b2d2009 – Nutzerdaten (Verfassernamen nur je Halter, Löschen verwaister Ernte-Aktionen), Deployment (Imkerei 2026.11.9, Pin entfernt)
 - [ ] Sammeljob 8: Texte Gäste, Rollen, Am Computer – 195c16d – Deployment (scripts/browsercheck registriert Routen-Modul ohne guest_rights)
 - [ ] Sammeljob 7: Kern nach VM-Test – aa2d951 – Zugang (Umleitung auf public_url, clientaddr TrustedPeer, roles.HoldersOfAny/helperdir), Deployment (backup keygen 0644, recipients_unreadable im Supervisor); Handprüfung offen: localhost:8300 leitet auf verein.localhost:8300 um
+- [ ] Imkerei 3c-i: Honig-Chargen und Abfüllung – f6420ee – Nutzerdaten (Migration 0015 Modul, Chargen/Abfüllungen, Export/Erase, R4 offen), Deployment (Imkerei 2026.11.10, Pin entfernt)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -662,8 +663,8 @@ Entscheidung 2026-11-17 (Maintainer, Verwaltung am Handy): Kritische Verwaltungs
 - [ ] SDK: `<vos-nav>` kürzt auf dem Handy bei fünf Einträgen auch Beschriftungen ≤ 12 Zeichen – Platz je Eintrag prüfen (aus imkerei-lager-ui-363a)
 - [ ] Imkerei/SDK: `webui`-Auslieferung (Chat und Imkerei, heute doppelt) und Leisten-Lader `topbar.ts` als gemeinsame Pakete nach `sdk/` bzw. `web/`
 - [x] Konzept Imkerei Etappe 3: Honigernte, Honig-Chargen (Abfüllung, Losnummer, MHD, Rückverfolgung), Lager für Arbeitsmaterial (Gläser, Deckel, Etiketten, Rähmchen, Mittelwände, Futter; Abbuchung bei Abfüllung), Belege als Anhänge (Arzneimittel-Erwerb 5 Jahre), Verkauf mit Rechnungen und Kasse – Entscheidung Maintainer 2026-11-16: Verkauf anonym und/oder mit Kundendaten; Rechnungen und Kasse sind Teil des Imkerei-Moduls, nicht des Moduls Beiträge (VM-Test 2026-11-16) (job imkerei-etappe3-konzept-90f0) – Konzept in docs/konzept-imkerei-etappe3.md, geprüft; Entscheidungen E1–E15 am 2026-11-16 nach Empfehlung; Rechtsprüfung R1–R12 (Mensch) vor Verkauf/Rechnungen/Kasse
-- [~] Imkerei 3c-i: Honig – Backend: Chargen, Glasarten, Abfüllung (Abbuchung/Zubuchung), Losnummer, Wartezeit-Bestätigung (E1), Rückverfolgung ohne Verkaufsteil (docs/konzept-imkerei-etappe3.md, Abschnitt 10) (job imkerei-honig-3c-i-4e3e)
-- [ ] Imkerei 3c-ii: Honig – Oberfläche, Etiketten-Druck, Rückverfolgungs-Druck/CSV – Merge erst nach Mensch-Prüfung R1–R5
+- [x] Imkerei 3c-i: Honig – Backend: Chargen, Glasarten, Abfüllung (Abbuchung/Zubuchung), Losnummer, Wartezeit-Bestätigung (E1), Rückverfolgung ohne Verkaufsteil (docs/konzept-imkerei-etappe3.md, Abschnitt 10) (job imkerei-honig-3c-i-4e3e)
+- [ ] Imkerei 3c-ii: Honig – Oberfläche, Etiketten-Druck, Rückverfolgungs-Druck/CSV – Merge erst nach Mensch-Prüfung R1–R5; dazu aus 3c-i (Security niedrig): honeyLotId/honeyLotNumber an der Ernte nur für die Halterin (Rolle OWNER) ausgeben, damit /vos/records (keeperOnly) und Datenschutz-Doku stimmen; Abfüllung in der Oberfläche nur online (Server unterscheidet Warteschlange nicht)
 - [ ] Imkerei Etappe 3: Lager, Honig, Verkauf, Nachweise vollständig (Bestandsregister, Wanderschild, Stockkarte je Volk), Kalender, Königinnen, Ernten
 - [ ] Imkerei Etappe 4: KI-Funktionen (Diktat, Wabenfoto) über das KI-Gateway des Kerns (#26), Daten aus Stockkarte importieren (Umzug bestehender Installationen)
 - [x] Supervisor: Backup und Wiederherstellung für Module mit `database: sqlite` (Volume konsistent sichern, z. B. SQLite-Backup-API oder kurzes Anhalten) – Voraussetzung für Chat und Imkerei mit SQLite (job sqlite-backup-0f24)
