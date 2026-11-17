@@ -233,6 +233,44 @@ func (f failingStore) RemoveMember(context.Context, store.Actor, string, string)
 	return f.touched()
 }
 func (f failingStore) LeaveApiary(context.Context, string, string) error { return f.touched() }
+func (f failingStore) HoneyLots(context.Context, store.Actor, store.HoneyLotFilter) ([]store.HoneyLot, error) {
+	return nil, f.touched()
+}
+func (f failingStore) HoneyLot(context.Context, store.Actor, string) (store.HoneyLot, error) {
+	return store.HoneyLot{}, f.touched()
+}
+func (f failingStore) CreateHoneyLot(context.Context, store.Actor, store.HoneyLot, []string) (store.HoneyLot, error) {
+	return store.HoneyLot{}, f.touched()
+}
+func (f failingStore) UpdateHoneyLot(context.Context, store.Actor, string, []string, func(*store.HoneyLot) error) (store.HoneyLot, error) {
+	return store.HoneyLot{}, f.touched()
+}
+func (f failingStore) DeleteHoneyLot(context.Context, store.Actor, string) error { return f.touched() }
+func (f failingStore) ConfirmWithdrawal(context.Context, store.Actor, string, string) (store.HoneyLot, error) {
+	return store.HoneyLot{}, f.touched()
+}
+func (f failingStore) SuggestLotNumber(context.Context, store.Actor, string, time.Time) (string, error) {
+	return "", f.touched()
+}
+func (f failingStore) CreateFillings(context.Context, store.Actor, string, store.FillingInput) (store.HoneyLot, []store.StockWarning, error) {
+	return store.HoneyLot{}, nil, f.touched()
+}
+func (f failingStore) DeleteFilling(context.Context, store.Actor, string) (store.HoneyLot, error) {
+	return store.HoneyLot{}, f.touched()
+}
+func (f failingStore) Trace(context.Context, store.Actor, string) (store.LotTrace, error) {
+	return store.LotTrace{}, f.touched()
+}
+func (f failingStore) JarTypes(context.Context, store.Actor) ([]store.JarType, error) {
+	return nil, f.touched()
+}
+func (f failingStore) CreateJarType(context.Context, store.Actor, store.JarType) (store.JarType, error) {
+	return store.JarType{}, f.touched()
+}
+func (f failingStore) UpdateJarType(context.Context, store.Actor, string, []store.JarTypePart, func(*store.JarType) error) (store.JarType, error) {
+	return store.JarType{}, f.touched()
+}
+func (f failingStore) DeleteJarType(context.Context, store.Actor, string) error { return f.touched() }
 func (f failingStore) Export(context.Context, string) (store.Export, error) {
 	return store.Export{}, f.touched()
 }
@@ -343,7 +381,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"heldMedicineRecords":[],"keeperProfile":null}}`+"\n" {
+	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null}}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	w = e.vosCall("GET", "/vos/export")

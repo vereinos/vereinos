@@ -20,8 +20,8 @@ const (
 	maxStockQuantity = 1e9
 )
 
-// stockItemJSON is stockItemResponseSchema of Stockkarte. Honey and sale
-// fields come with a later stage and are null.
+// stockItemJSON is stockItemResponseSchema of Stockkarte. Sale fields come
+// with a later stage and are null.
 type stockItemJSON struct {
 	ID                   string   `json:"id"`
 	Name                 string   `json:"name"`
@@ -56,12 +56,13 @@ func stockItemOut(it store.StockItem) stockItemJSON {
 		ID: it.ID, Name: it.Name, Category: it.Category, Unit: it.Unit, FeedTypeID: it.FeedTypeID, TreatmentProductID: it.TreatmentProductID,
 		CatalogID:            it.CatalogID,
 		WithdrawalPeriodDays: it.WithdrawalPeriodDays, MinQuantity: it.MinQuantity, Notes: it.Notes, Archived: it.Archived,
+		HoneyType: it.HoneyType, JarTypeID: it.JarTypeID,
 		Quantity: it.Quantity, LastMovementAt: optTime(it.LastMovementAt), CreatedAt: store.FormatTime(it.CreatedAt),
 	}
 }
 
 // stockMovementJSON is stockMovementResponseSchema of Stockkarte; there
-// are no fillings and sales yet.
+// are no sales yet.
 type stockMovementJSON struct {
 	ID         string   `json:"id"`
 	ItemID     string   `json:"itemId"`
@@ -85,7 +86,7 @@ func stockMovementOut(m store.StockMovement) stockMovementJSON {
 	return stockMovementJSON{
 		ID: m.ID, ItemID: m.ItemID, Type: m.Type, Quantity: m.Quantity, Date: store.FormatTime(m.Date), Supplier: m.Supplier,
 		LotNumber: m.LotNumber, ExpiryDate: optTime(m.ExpiryDate), TotalPrice: m.TotalPrice, Note: m.Note, ActionID: m.ActionID,
-		HiveID: m.HiveID, HiveName: m.HiveName, CreatedAt: store.FormatTime(m.CreatedAt),
+		FillingID: m.FillingID, HiveID: m.HiveID, HiveName: m.HiveName, CreatedAt: store.FormatTime(m.CreatedAt),
 	}
 }
 
@@ -118,8 +119,8 @@ type itemUpdateInput struct {
 }
 
 // check validates the common fields and returns name and category if
-// given. Finished honey and its prices come later; which fields fit a
-// category the store decides.
+// given. Prices come later; which fields and categories fit an item the
+// store decides (HONEY items come from fillings only).
 func (in itemInput) check() (name, category *string, err error) {
 	for _, f := range []struct {
 		field string
@@ -164,12 +165,10 @@ func (in itemInput) check() (name, category *string, err error) {
 	return name, category, nil
 }
 
-// checkCategory refuses a category items cannot be kept in.
+// checkCategory refuses a category that is not one of stock; the error
+// names those items can be created in.
 func checkCategory(v string) error {
-	switch {
-	case v == store.CategoryHoney:
-		return badRequest("HONEY items are not supported yet")
-	case !slices.Contains(store.StockCategories, v):
+	if v != store.CategoryHoney && !slices.Contains(store.StockCategories, v) {
 		return badRequest("category must be one of " + strings.Join(store.StockCategories, ", "))
 	}
 	return nil
@@ -212,7 +211,8 @@ func optValue[T any](o opt[T]) *T {
 }
 
 // listItems is GET /api/inventory/items, archived ones with
-// ?includeArchived=true, only those of one category with ?category=.
+// ?includeArchived=true, only those of one category (HONEY too) with
+// ?category=.
 func (s *server) listItems(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	archived := false
 	switch r.URL.Query().Get("includeArchived") {

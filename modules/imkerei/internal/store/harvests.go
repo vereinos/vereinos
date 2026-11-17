@@ -35,6 +35,7 @@ var (
 	errHarvestNoWeight     = &HarvestError{Msg: "Cannot finalize harvest without total weight"}
 	errHarvestNotCompleted = &HarvestError{Msg: "Only completed harvests can be reopened"}
 	errHarvestDelete       = &HarvestError{Msg: "Cannot delete completed harvest. Reopen it first.", Conflict: true}
+	errHarvestInLot        = &HarvestError{Msg: "harvest_in_lot", Conflict: true}
 	// ErrUnknownHarvestHive is the one answer for a hive that does not
 	// exist, belongs to someone else or to another apiary: it must not
 	// tell them apart.
@@ -71,7 +72,11 @@ type Harvest struct {
 	HoneyType       *string
 	WaterContent    *float64
 	Notes           *string
-	Hives           []HarvestHive
+	// HoneyLotID is the lot the completed harvest went into;
+	// HoneyLotNumber is its number (read only).
+	HoneyLotID     *string
+	HoneyLotNumber *string
+	Hives          []HarvestHive
 	// Conflicts are the withdrawal conflicts of its hives, computed when
 	// read; nil in the export.
 	Conflicts []WithdrawalConflict
@@ -111,20 +116,21 @@ type HarvestFilter struct {
 // harvestColumns need the aliases hv (harvests) and x (access, or a
 // constant role).
 const harvestColumns = `hv.id, hv.apiary_id, hv.date, hv.status, hv.total_weight, hv.total_weight_unit, hv.honey_type, hv.water_content,
-	hv.notes, x.role, hv.created_at, hv.updated_at`
+	hv.notes, hv.honey_lot_id, (SELECT l.lot_number FROM honey_lots l WHERE l.id = hv.honey_lot_id), x.role, hv.created_at, hv.updated_at`
 
 const harvestsFrom = ` FROM harvests hv JOIN access x ON x.apiary_id = hv.apiary_id `
 
 func scanHarvest(row scanner) (Harvest, error) {
 	var h Harvest
 	var weight, water sql.NullFloat64
-	var honeyType, notes sql.NullString
+	var honeyType, notes, lot, lotNumber sql.NullString
 	var date, created, updated string
-	if err := row.Scan(&h.ID, &h.ApiaryID, &date, &h.Status, &weight, &h.TotalWeightUnit, &honeyType, &water, &notes, &h.Role,
-		&created, &updated); err != nil {
+	if err := row.Scan(&h.ID, &h.ApiaryID, &date, &h.Status, &weight, &h.TotalWeightUnit, &honeyType, &water, &notes, &lot, &lotNumber,
+		&h.Role, &created, &updated); err != nil {
 		return Harvest{}, err
 	}
 	h.TotalWeight, h.WaterContent, h.HoneyType, h.Notes = optFloat(weight), optFloat(water), optString(honeyType), optString(notes)
+	h.HoneyLotID, h.HoneyLotNumber = optString(lot), optString(lotNumber)
 	var err error
 	if h.Date, err = parseTime(date); err != nil {
 		return Harvest{}, err
@@ -566,14 +572,19 @@ func (s *Store) FinalizeHarvest(ctx context.Context, actor Actor, id string) (Ha
 // actor must be owner or editor, and deletes the HARVEST actions its
 // finish made at hives still at its apiary. Those of hives that moved
 // since stay as history of their new apiary, which actor may not reach.
+// A harvest in a honey lot stays completed (a *HarvestError with
+// Conflict): the lot traces back to it.
 func (s *Store) ReopenHarvest(ctx context.Context, actor Actor, id string) (Harvest, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		h, err := getHarvest(ctx, tx, actor, id, RoleEditor)
 		if err != nil {
 			return err
 		}
-		if h.Status != HarvestCompleted {
+		switch {
+		case h.Status != HarvestCompleted:
 			return errHarvestNotCompleted
+		case h.HoneyLotID != nil:
+			return errHarvestInLot
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE harvest_id = ? AND type = ?
 			AND hive_id IN (SELECT id FROM hives WHERE apiary_id = ?)`, id, ActionHarvest, h.ApiaryID); err != nil {

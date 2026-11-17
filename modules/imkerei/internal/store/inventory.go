@@ -12,8 +12,8 @@ import (
 )
 
 // Categories, units and movement types of stock (inventory.schema.ts of
-// Stockkarte). The module keeps veterinary medicines and working material;
-// finished honey comes later.
+// Stockkarte). The module keeps veterinary medicines, working material and
+// finished honey; HONEY items come from fillings only.
 const (
 	CategoryTreatment = "TREATMENT"
 	CategoryFeed      = "FEED"
@@ -22,6 +22,7 @@ const (
 	MovementPurchase    = "PURCHASE"
 	MovementConsumption = "CONSUMPTION"
 	MovementAdjustment  = "ADJUSTMENT"
+	MovementProduction  = "PRODUCTION"
 )
 
 // StockCategories are the categories a person can create items in.
@@ -40,6 +41,9 @@ var (
 	ErrStockItemArchived = errors.New("store: the stock item is archived")
 	// ErrUnknownMedicine means a catalog ID that is not in the catalog.
 	ErrUnknownMedicine = errors.New("store: unknown veterinary medicine")
+	// ErrStockItemLinked means an item that is part of a jar type or was
+	// filled would be deleted.
+	ErrStockItemLinked = errors.New("store: the stock item is part of a jar type or was filled")
 )
 
 // StockError is an item or movement that breaks a rule of its category:
@@ -50,7 +54,10 @@ func (e *StockError) Error() string { return "store: " + e.Msg }
 
 // The refusals of the categories.
 var (
-	errHoneyItem         = &StockError{Msg: "HONEY items are not supported yet"}
+	errHoneyItem         = &StockError{Msg: "HONEY items come from fillings only"}
+	errHoneyCategory     = &StockError{Msg: "The category cannot change from or to HONEY"}
+	errHoneyPurchase     = &StockError{Msg: "Jars of honey come from fillings; book an ADJUSTMENT or CONSUMPTION instead"}
+	errHoneyLot          = &StockError{Msg: "A movement of jars of honey needs the lot number of a lot of the item in stock"}
 	errUnknownCategory   = &StockError{Msg: "category must be one of FEED, TREATMENT, SUPPLIES, PACKAGING, OTHER"}
 	errTreatmentFields   = &StockError{Msg: "treatmentProductId, catalogId and withdrawalPeriodDays need the category TREATMENT"}
 	errFeedTypeCategory  = &StockError{Msg: "feedTypeId needs the category FEED"}
@@ -86,7 +93,11 @@ type StockItem struct {
 	CatalogID *string
 	// FeedTypeID is the feed type (built in or of the person) whose
 	// feedings consume a FEED item; an archived item has none.
-	FeedTypeID  *string
+	FeedTypeID *string
+	// HoneyType and JarTypeID are those finished goods were filled as;
+	// set by fillings only.
+	HoneyType   *string
+	JarTypeID   *string
 	MinQuantity *float64
 	Notes       *string
 	Archived    bool
@@ -123,10 +134,14 @@ type StockMovement struct {
 	// ActionID is the treatment or feeding a CONSUMPTION comes from, nil
 	// for one booked by hand; HiveID and HiveName are those of its hive
 	// (read only).
-	ActionID  *string
-	HiveID    *string
-	HiveName  *string
-	CreatedAt time.Time
+	ActionID *string
+	HiveID   *string
+	HiveName *string
+	// FillingID is the filling that booked the movement; CreatedBySub
+	// who booked it, set for fillings only (read only).
+	FillingID    *string
+	CreatedBySub *string
+	CreatedAt    time.Time
 }
 
 // StockLot is a lot of an item with stock left.
@@ -139,7 +154,8 @@ type StockLot struct {
 // lotEpsilon: a lot with less left is used up (noise of conversions).
 const lotEpsilon = 1e-6
 
-const itemColumns = `i.id, i.name, i.category, i.unit, i.treatment_product_id, i.catalog_id, i.feed_type_id, i.min_quantity, i.notes, i.archived,
+const itemColumns = `i.id, i.name, i.category, i.unit, i.treatment_product_id, i.catalog_id, i.feed_type_id, i.honey_type, i.jar_type_id,
+	i.min_quantity, i.notes, i.archived,
 	tp.withdrawal_period_days, i.created_at,
 	(SELECT COALESCE(sum(m.quantity), 0) FROM stock_movements m WHERE m.item_id = i.id),
 	(SELECT max(m.date) FROM stock_movements m WHERE m.item_id = i.id)`
@@ -150,16 +166,17 @@ const itemsFrom = ` FROM stock_items i LEFT JOIN treatment_products tp ON tp.id 
 
 func scanItem(row scanner) (StockItem, error) {
 	var it StockItem
-	var product, catalog, feed, notes, last sql.NullString
+	var product, catalog, feed, honeyType, jarType, notes, last sql.NullString
 	var minQ sql.NullFloat64
 	var days sql.NullInt64
 	var created string
-	if err := row.Scan(&it.ID, &it.Name, &it.Category, &it.Unit, &product, &catalog, &feed, &minQ, &notes, &it.Archived, &days, &created,
-		&it.Quantity, &last); err != nil {
+	if err := row.Scan(&it.ID, &it.Name, &it.Category, &it.Unit, &product, &catalog, &feed, &honeyType, &jarType, &minQ, &notes, &it.Archived,
+		&days, &created, &it.Quantity, &last); err != nil {
 		return StockItem{}, err
 	}
 	it.TreatmentProductID, it.CatalogID, it.MinQuantity, it.Notes = optString(product), optString(catalog), optFloat(minQ), optString(notes)
 	it.WithdrawalPeriodDays, it.FeedTypeID = optInt(days), optString(feed)
+	it.HoneyType, it.JarTypeID = optString(honeyType), optString(jarType)
 	if it.TreatmentProductID != nil {
 		if p, ok := BuiltinTreatmentProduct(*it.TreatmentProductID); ok {
 			it.WithdrawalPeriodDays = p.WithdrawalPeriodDays
@@ -401,7 +418,13 @@ func (s *Store) UpdateStockItem(ctx context.Context, actor Actor, id string, c S
 		if c.Name != nil {
 			it.Name = *c.Name
 		}
-		if c.Category != nil {
+		if c.Category != nil && *c.Category != it.Category {
+			switch {
+			case it.Category == CategoryHoney:
+				return errHoneyCategory
+			case *c.Category == CategoryHoney:
+				return errHoneyItem
+			}
 			if err := checkCategory(*c.Category); err != nil {
 				return err
 			}
@@ -503,7 +526,8 @@ func equalPtr[T comparable](a, b *T) bool {
 }
 
 // DeleteStockItem deletes item id of actor; ErrStockItemUsed once it has
-// movements.
+// movements, ErrStockItemLinked while it is part of a jar type or a
+// filling names it.
 func (s *Store) DeleteStockItem(ctx context.Context, actor Actor, id string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := ownItem(ctx, tx, actor, id); err != nil {
@@ -516,6 +540,14 @@ func (s *Store) DeleteStockItem(ctx context.Context, actor Actor, id string) err
 		if n > 0 {
 			return ErrStockItemUsed
 		}
+		var linked bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jar_type_parts WHERE item_id = ?)
+			OR EXISTS (SELECT 1 FROM honey_fillings WHERE product_item_id = ?)`, id, id).Scan(&linked); err != nil {
+			return fmt.Errorf("store: delete stock item: %w", err)
+		}
+		if linked {
+			return ErrStockItemLinked
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM stock_items WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete stock item: %w", err)
 		}
@@ -524,22 +556,23 @@ func (s *Store) DeleteStockItem(ctx context.Context, actor Actor, id string) err
 }
 
 const movementColumns = `m.id, m.item_id, m.type, m.quantity, m.date, m.supplier, m.lot_number, m.expiry_date, m.total_price, m.note,
-	m.action_id, h.id, h.name, m.created_at`
+	m.action_id, h.id, h.name, m.filling_id, m.created_by_sub, m.created_at`
 
 // movementsFrom joins a movement with the hive of its treatment.
 const movementsFrom = ` FROM stock_movements m LEFT JOIN actions ac ON ac.id = m.action_id LEFT JOIN hives h ON h.id = ac.hive_id `
 
 func scanMovement(row scanner) (StockMovement, error) {
 	var m StockMovement
-	var supplier, lot, expiry, note, action, hive, hiveName sql.NullString
+	var supplier, lot, expiry, note, action, hive, hiveName, filling, by sql.NullString
 	var price sql.NullFloat64
 	var date, created string
 	if err := row.Scan(&m.ID, &m.ItemID, &m.Type, &m.Quantity, &date, &supplier, &lot, &expiry, &price, &note, &action, &hive, &hiveName,
-		&created); err != nil {
+		&filling, &by, &created); err != nil {
 		return StockMovement{}, err
 	}
 	m.Supplier, m.LotNumber, m.Note, m.TotalPrice = optString(supplier), optString(lot), optString(note), optFloat(price)
 	m.ActionID, m.HiveID, m.HiveName = optString(action), optString(hive), optString(hiveName)
+	m.FillingID, m.CreatedBySub = optString(filling), optString(by)
 	var err error
 	if m.Date, err = parseTime(date); err != nil {
 		return StockMovement{}, err
@@ -586,7 +619,8 @@ func (s *Store) StockMovements(ctx context.Context, actor Actor, id string) ([]S
 // checkMovement refuses m on an item of category (a *StockError): a
 // PURCHASE or CONSUMPTION has a positive quantity, an ADJUSTMENT one that
 // is not zero. A veterinary medicine is bought with supplier and lot (Art.
-// 108(2) Regulation (EU) 2019/6) and consumed by treatments only.
+// 108(2) Regulation (EU) 2019/6) and consumed by treatments only. Jars of
+// honey come from fillings, so by hand only with a lot number.
 func checkMovement(category string, m StockMovement) error {
 	switch m.Type {
 	case MovementPurchase, MovementConsumption:
@@ -599,6 +633,15 @@ func checkMovement(category string, m StockMovement) error {
 		}
 	default:
 		return errMovementType
+	}
+	if category == CategoryHoney {
+		switch {
+		case m.Type == MovementPurchase:
+			return errHoneyPurchase
+		case m.LotNumber == nil:
+			return errHoneyLot
+		}
+		return nil
 	}
 	if category != CategoryTreatment {
 		return nil
@@ -613,8 +656,10 @@ func checkMovement(category string, m StockMovement) error {
 }
 
 // CreateStockMovement books m by hand on item id of actor: a PURCHASE, an
-// ADJUSTMENT or, for working material, a CONSUMPTION, whose positive
-// quantity is stored negative (checkMovement, else a *StockError).
+// ADJUSTMENT or, for working material and finished honey, a CONSUMPTION,
+// whose positive quantity is stored negative (checkMovement, else a
+// *StockError). On finished honey only an ADJUSTMENT or CONSUMPTION under
+// the number of a lot of the item still in stock.
 // ErrNotFound for an item of someone else, ErrStockItemArchived for an
 // archived one.
 func (s *Store) CreateStockMovement(ctx context.Context, actor Actor, id string, m StockMovement) (StockMovement, error) {
@@ -629,6 +674,15 @@ func (s *Store) CreateStockMovement(ctx context.Context, actor Actor, id string,
 		}
 		if err := checkMovement(it.Category, m); err != nil {
 			return err
+		}
+		if it.Category == CategoryHoney {
+			lots, err := openLots(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(lots, func(l StockLot) bool { return l.LotNumber == *m.LotNumber }) {
+				return errHoneyLot
+			}
 		}
 		if m.Type == MovementConsumption {
 			m.Quantity = -m.Quantity

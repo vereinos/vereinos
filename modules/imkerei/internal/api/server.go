@@ -135,6 +135,20 @@ type Store interface {
 	UpdateMember(ctx context.Context, actor store.Actor, id, memberID string, role store.Role) (store.Member, error)
 	RemoveMember(ctx context.Context, actor store.Actor, id, memberID string) error
 	LeaveApiary(ctx context.Context, sub, id string) error
+	HoneyLots(ctx context.Context, actor store.Actor, f store.HoneyLotFilter) ([]store.HoneyLot, error)
+	HoneyLot(ctx context.Context, actor store.Actor, id string) (store.HoneyLot, error)
+	CreateHoneyLot(ctx context.Context, actor store.Actor, l store.HoneyLot, harvestIDs []string) (store.HoneyLot, error)
+	UpdateHoneyLot(ctx context.Context, actor store.Actor, id string, harvestIDs []string, change func(*store.HoneyLot) error) (store.HoneyLot, error)
+	DeleteHoneyLot(ctx context.Context, actor store.Actor, id string) error
+	ConfirmWithdrawal(ctx context.Context, actor store.Actor, id, note string) (store.HoneyLot, error)
+	SuggestLotNumber(ctx context.Context, actor store.Actor, honeyType string, harvestDate time.Time) (string, error)
+	CreateFillings(ctx context.Context, actor store.Actor, id string, in store.FillingInput) (store.HoneyLot, []store.StockWarning, error)
+	DeleteFilling(ctx context.Context, actor store.Actor, id string) (store.HoneyLot, error)
+	Trace(ctx context.Context, actor store.Actor, id string) (store.LotTrace, error)
+	JarTypes(ctx context.Context, actor store.Actor) ([]store.JarType, error)
+	CreateJarType(ctx context.Context, actor store.Actor, j store.JarType) (store.JarType, error)
+	UpdateJarType(ctx context.Context, actor store.Actor, id string, parts []store.JarTypePart, change func(*store.JarType) error) (store.JarType, error)
+	DeleteJarType(ctx context.Context, actor store.Actor, id string) error
 	Export(ctx context.Context, sub string) (store.Export, error)
 	HiveExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int) (store.ExportPage, error)
 	MedicineExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int, name func(sub string) (string, bool)) (store.ExportPage, error)
@@ -299,6 +313,22 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/users/keeper-profile", s.apiRight(RightRecords, s.getKeeperProfile))
 	mux.HandleFunc("PUT /api/users/keeper-profile", s.apiRight(RightRecords, s.putKeeperProfile))
 	mux.HandleFunc("GET /api/apiaries/{id}/treatment-lots", s.apiRight(RightWrite, s.keeperLots))
+	// Honey is the keeper's own: the write right also for reading, never
+	// for helpers (helperRoutes).
+	mux.HandleFunc("GET /api/honey/lots", s.apiRight(RightWrite, s.listHoneyLots))
+	mux.HandleFunc("POST /api/honey/lots", s.apiRight(RightWrite, s.createHoneyLot))
+	mux.HandleFunc("GET /api/honey/lots/{id}", s.apiRight(RightWrite, s.getHoneyLot))
+	mux.HandleFunc("PATCH /api/honey/lots/{id}", s.apiRight(RightWrite, s.updateHoneyLot))
+	mux.HandleFunc("DELETE /api/honey/lots/{id}", s.apiRight(RightWrite, s.deleteHoneyLot))
+	mux.HandleFunc("POST /api/honey/lots/{id}/withdrawal-ack", s.apiRight(RightWrite, s.confirmWithdrawal))
+	mux.HandleFunc("GET /api/honey/lots/{id}/trace", s.apiRight(RightWrite, s.traceLot))
+	mux.HandleFunc("POST /api/honey/lots/{id}/fillings", s.apiRight(RightWrite, s.createFillings))
+	mux.HandleFunc("DELETE /api/honey/fillings/{id}", s.apiRight(RightWrite, s.deleteFilling))
+	mux.HandleFunc("GET /api/honey/lot-number", s.apiRight(RightWrite, s.suggestLotNumber))
+	mux.HandleFunc("GET /api/honey/jar-types", s.apiRight(RightWrite, s.listJarTypes))
+	mux.HandleFunc("POST /api/honey/jar-types", s.apiRight(RightWrite, s.createJarType))
+	mux.HandleFunc("PATCH /api/honey/jar-types/{id}", s.apiRight(RightWrite, s.updateJarType))
+	mux.HandleFunc("DELETE /api/honey/jar-types/{id}", s.apiRight(RightWrite, s.deleteJarType))
 	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
 	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
 	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))

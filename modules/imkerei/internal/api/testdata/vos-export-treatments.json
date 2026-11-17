@@ -188,7 +188,8 @@
           "saleId": null,
           "hiveId": null,
           "hiveName": null,
-          "createdAt": "2026-10-26T12:01:00.000Z"
+          "createdAt": "2026-10-26T12:01:00.000Z",
+          "createdBySubject": false
         },
         {
           "id": "00000000-0000-4000-8000-000000000008",
@@ -206,7 +207,8 @@
           "saleId": null,
           "hiveId": null,
           "hiveName": null,
-          "createdAt": "2026-10-26T12:02:00.000Z"
+          "createdAt": "2026-10-26T12:02:00.000Z",
+          "createdBySubject": false
         },
         {
           "id": "00000000-0000-4000-8000-000000000009",
@@ -224,7 +226,8 @@
           "saleId": null,
           "hiveId": null,
           "hiveName": null,
-          "createdAt": "2026-10-26T12:02:00.000Z"
+          "createdAt": "2026-10-26T12:02:00.000Z",
+          "createdBySubject": false
         },
         {
           "id": "00000000-0000-4000-8000-000000000011",
@@ -242,7 +245,8 @@
           "saleId": null,
           "hiveId": "00000000-0000-4000-8000-000000000002",
           "hiveName": "Volk 1",
-          "createdAt": "2026-10-26T12:02:00.000Z"
+          "createdAt": "2026-10-26T12:02:00.000Z",
+          "createdBySubject": false
         },
         {
           "id": "00000000-0000-4000-8000-000000000013",
@@ -260,11 +264,14 @@
           "saleId": null,
           "hiveId": "00000000-0000-4000-8000-000000000002",
           "hiveName": "Volk 1",
-          "createdAt": "2026-10-26T12:02:00.000Z"
+          "createdAt": "2026-10-26T12:02:00.000Z",
+          "createdBySubject": false
         }
       ]
     }
   ],
+  "honeyLots": [],
+  "jarTypes": [],
   "heldMedicineRecords": [],
   "keeperProfile": null
 }

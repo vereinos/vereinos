@@ -184,7 +184,7 @@ type withdrawalConflictJSON struct {
 // harvestJSON is harvestResponseSchema of Stockkarte: totalWeight,
 // notes, honeyAmount and honeyPercentage are left out when empty, as
 // mapToResponse has it. New: honeyType, waterContent with its rating and
-// the withdrawal conflicts. Honey lots come later; their fields are null.
+// the withdrawal conflicts.
 type harvestJSON struct {
 	ID                  string                   `json:"id"`
 	ApiaryID            string                   `json:"apiaryId"`
@@ -263,8 +263,8 @@ func harvestOut(h store.Harvest) harvestJSON {
 	return harvestJSON{
 		ID: h.ID, ApiaryID: h.ApiaryID, Date: store.FormatTime(h.Date), Status: h.Status, TotalWeight: h.TotalWeight,
 		TotalWeightUnit: h.TotalWeightUnit, Notes: h.Notes, HoneyType: h.HoneyType, WaterContent: h.WaterContent,
-		WaterContentRating: waterRating(h), HarvestHives: harvestHivesOut(h.Hives), WithdrawalConflicts: conflictsOut(h.Conflicts),
-		CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
+		WaterContentRating: waterRating(h), HoneyLotID: h.HoneyLotID, HoneyLotNumber: h.HoneyLotNumber, HarvestHives: harvestHivesOut(h.Hives),
+		WithdrawalConflicts: conflictsOut(h.Conflicts), CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 	}
 }
 
@@ -276,8 +276,8 @@ func harvestListOut(h store.Harvest) harvestListJSON {
 	return harvestListJSON{
 		ID: h.ID, ApiaryID: h.ApiaryID, Date: store.FormatTime(h.Date), Status: h.Status, TotalWeight: h.TotalWeight,
 		TotalWeightUnit: h.TotalWeightUnit, HiveCount: len(h.Hives), TotalFrames: frames, HoneyType: h.HoneyType,
-		WaterContent: h.WaterContent, WaterContentRating: waterRating(h), WithdrawalConflicts: conflictsOut(h.Conflicts),
-		CreatedAt: store.FormatTime(h.CreatedAt),
+		WaterContent: h.WaterContent, WaterContentRating: waterRating(h), HoneyLotID: h.HoneyLotID, HoneyLotNumber: h.HoneyLotNumber,
+		WithdrawalConflicts: conflictsOut(h.Conflicts), CreatedAt: store.FormatTime(h.CreatedAt),
 	}
 }
 
