@@ -313,6 +313,8 @@
   "feedTypes": [],
   "treatmentProducts": [],
   "stockItems": [],
+  "honeyLots": [],
+  "jarTypes": [],
   "heldMedicineRecords": [],
   "keeperProfile": null
 }

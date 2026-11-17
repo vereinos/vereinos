@@ -97,6 +97,7 @@ type harvestExportJSON struct {
 	HoneyType       *string                 `json:"honeyType"`
 	WaterContent    *float64                `json:"waterContent"`
 	Notes           *string                 `json:"notes"`
+	HoneyLotID      *string                 `json:"honeyLotId"`
 	Hives           []harvestHiveExportJSON `json:"hives"`
 	CreatedAt       string                  `json:"createdAt"`
 	UpdatedAt       string                  `json:"updatedAt"`
@@ -115,7 +116,8 @@ type harvestHiveExportJSON struct {
 func harvestExportOut(h store.Harvest) harvestExportJSON {
 	out := harvestExportJSON{
 		ID: h.ID, Date: store.FormatTime(h.Date), Status: h.Status, TotalWeight: h.TotalWeight, TotalWeightUnit: h.TotalWeightUnit,
-		HoneyType: h.HoneyType, WaterContent: h.WaterContent, Notes: h.Notes, Hives: make([]harvestHiveExportJSON, 0, len(h.Hives)),
+		HoneyType: h.HoneyType, WaterContent: h.WaterContent, Notes: h.Notes, HoneyLotID: h.HoneyLotID,
+		Hives:     make([]harvestHiveExportJSON, 0, len(h.Hives)),
 		CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 	}
 	for _, hh := range h.Hives {
@@ -256,7 +258,114 @@ type authoredActionJSON struct {
 // oldest first.
 type stockItemExportJSON struct {
 	stockItemJSON
-	Movements []stockMovementJSON `json:"movements"`
+	Movements []stockMovementExportJSON `json:"movements"`
+}
+
+// stockMovementExportJSON is a movement; instead of the subject that
+// booked it, it tells whether the subject of the export did (fillings
+// only).
+type stockMovementExportJSON struct {
+	stockMovementJSON
+	CreatedBySubject bool `json:"createdBySubject"`
+}
+
+// withdrawalAckExportJSON is the confirmation of the withdrawal conflicts
+// of a lot.
+type withdrawalAckExportJSON struct {
+	ConfirmedAt        string `json:"confirmedAt"`
+	Note               string `json:"note"`
+	ConfirmedBySubject bool   `json:"confirmedBySubject"`
+}
+
+// fillingExportJSON is a filling with every stored field.
+type fillingExportJSON struct {
+	ID               string  `json:"id"`
+	JarTypeID        string  `json:"jarTypeId"`
+	ProductItemID    string  `json:"productItemId"`
+	Date             string  `json:"date"`
+	JarCount         int     `json:"jarCount"`
+	HoneyKg          float64 `json:"honeyKg"`
+	BestBefore       string  `json:"bestBefore"`
+	Note             *string `json:"note"`
+	CreatedBySubject bool    `json:"createdBySubject"`
+	CreatedAt        string  `json:"createdAt"`
+}
+
+// honeyLotExportJSON is a lot with every stored field, the IDs of its
+// harvests and its fillings; withdrawal conflicts are computed and left
+// out.
+type honeyLotExportJSON struct {
+	ID            string                   `json:"id"`
+	LotNumber     string                   `json:"lotNumber"`
+	HoneyType     string                   `json:"honeyType"`
+	HarvestDate   string                   `json:"harvestDate"`
+	QuantityKg    float64                  `json:"quantityKg"`
+	Container     *string                  `json:"container"`
+	WaterContent  *float64                 `json:"waterContent"`
+	Notes         *string                  `json:"notes"`
+	Closed        bool                     `json:"closed"`
+	WithdrawalAck *withdrawalAckExportJSON `json:"withdrawalAck"`
+	HarvestIDs    []string                 `json:"harvestIds"`
+	Fillings      []fillingExportJSON      `json:"fillings"`
+	CreatedAt     string                   `json:"createdAt"`
+	UpdatedAt     string                   `json:"updatedAt"`
+}
+
+// jarTypeExportJSON is a jar type with its parts.
+type jarTypeExportJSON struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	FillWeightG int    `json:"fillWeightG"`
+	Archived    bool   `json:"archived"`
+	Components  []struct {
+		ItemID   string  `json:"itemId"`
+		Quantity float64 `json:"quantity"`
+	} `json:"components"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// bySub tells whether by names sub.
+func bySub(by *string, sub string) bool { return by != nil && *by == sub }
+
+func honeyLotExportOut(l store.HoneyLot, sub string) honeyLotExportJSON {
+	out := honeyLotExportJSON{
+		ID: l.ID, LotNumber: l.LotNumber, HoneyType: l.HoneyType, HarvestDate: store.FormatTime(l.HarvestDate), QuantityKg: l.QuantityKg,
+		Container: l.Container, WaterContent: l.WaterContent, Notes: l.Notes, Closed: l.Closed, HarvestIDs: make([]string, 0, len(l.Harvests)),
+		Fillings: make([]fillingExportJSON, 0, len(l.Fillings)), CreatedAt: store.FormatTime(l.CreatedAt), UpdatedAt: store.FormatTime(l.UpdatedAt),
+	}
+	if l.Ack != nil {
+		out.WithdrawalAck = &withdrawalAckExportJSON{ConfirmedAt: store.FormatTime(l.Ack.At), Note: l.Ack.Note, ConfirmedBySubject: bySub(l.Ack.BySub, sub)}
+	}
+	for _, h := range l.Harvests {
+		out.HarvestIDs = append(out.HarvestIDs, h.ID)
+	}
+	for _, f := range l.Fillings {
+		out.Fillings = append(out.Fillings, fillingExportJSON{
+			ID: f.ID, JarTypeID: f.JarTypeID, ProductItemID: f.ProductItemID, Date: store.FormatTime(f.Date), JarCount: f.JarCount,
+			HoneyKg: f.HoneyKg, BestBefore: store.FormatTime(f.BestBefore), Note: f.Note, CreatedBySubject: bySub(f.CreatedBySub, sub),
+			CreatedAt: store.FormatTime(f.CreatedAt),
+		})
+	}
+	return out
+}
+
+func jarTypeExportOut(j store.JarType) jarTypeExportJSON {
+	out := jarTypeExportJSON{
+		ID: j.ID, Name: j.Name, FillWeightG: j.FillWeightG, Archived: j.Archived, CreatedAt: store.FormatTime(j.CreatedAt),
+		UpdatedAt: store.FormatTime(j.UpdatedAt),
+	}
+	out.Components = make([]struct {
+		ItemID   string  `json:"itemId"`
+		Quantity float64 `json:"quantity"`
+	}, 0, len(j.Parts))
+	for _, p := range j.Parts {
+		out.Components = append(out.Components, struct {
+			ItemID   string  `json:"itemId"`
+			Quantity float64 `json:"quantity"`
+		}{p.ItemID, p.Quantity})
+	}
+	return out
 }
 
 // heldRecordJSON is an entry of the medicine record kept after its source
@@ -312,8 +421,9 @@ type authoredJSON struct {
 // its own apiaries with hives, boxes, inspections, actions, batch
 // inspections, quick checks and harvests, its shares of apiaries of others and the
 // inspections, actions and quick checks it created there, its feed types,
-// its treatment products, its stock, its held entries of the medicine
-// record and its keeper data.
+// its treatment products, its stock, its honey lots with their fillings,
+// its jar types, its held entries of the medicine record and its keeper
+// data.
 // An unknown subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -340,6 +450,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		FeedTypes         []feedTypeJSON        `json:"feedTypes"`
 		TreatmentProducts []productJSON         `json:"treatmentProducts"`
 		StockItems        []stockItemExportJSON `json:"stockItems"`
+		// HoneyLots are its lots with fillings, JarTypes its jar types.
+		HoneyLots []honeyLotExportJSON `json:"honeyLots"`
+		JarTypes  []jarTypeExportJSON  `json:"jarTypes"`
 		// HeldMedicineRecords are its entries of the medicine record kept
 		// after their source was deleted (Art. 108(4) Regulation (EU)
 		// 2019/6), also after /vos/erase.
@@ -351,6 +464,8 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
 		TreatmentProducts:   make([]productJSON, 0, len(data.TreatmentProducts)),
 		StockItems:          make([]stockItemExportJSON, 0, len(data.StockItems)),
+		HoneyLots:           make([]honeyLotExportJSON, 0, len(data.HoneyLots)),
+		JarTypes:            make([]jarTypeExportJSON, 0, len(data.JarTypes)),
 		HeldMedicineRecords: make([]heldRecordJSON, 0, len(data.HeldRecords)),
 		Apiaries:            make([]apiaryExportJSON, 0, len(data.Apiaries)),
 		Memberships:         make([]membershipExportJSON, 0, len(data.Memberships)),
@@ -456,11 +571,17 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		out.TreatmentProducts = append(out.TreatmentProducts, productOut(p, sub))
 	}
 	for _, it := range data.StockItems {
-		e := stockItemExportJSON{stockItemJSON: stockItemOut(it.StockItem), Movements: make([]stockMovementJSON, 0, len(it.Movements))}
+		e := stockItemExportJSON{stockItemJSON: stockItemOut(it.StockItem), Movements: make([]stockMovementExportJSON, 0, len(it.Movements))}
 		for _, m := range it.Movements {
-			e.Movements = append(e.Movements, stockMovementOut(m))
+			e.Movements = append(e.Movements, stockMovementExportJSON{stockMovementOut(m), bySub(m.CreatedBySub, sub)})
 		}
 		out.StockItems = append(out.StockItems, e)
+	}
+	for _, l := range data.HoneyLots {
+		out.HoneyLots = append(out.HoneyLots, honeyLotExportOut(l, sub))
+	}
+	for _, j := range data.JarTypes {
+		out.JarTypes = append(out.JarTypes, jarTypeExportOut(j))
 	}
 	for _, h := range data.HeldRecords {
 		out.HeldMedicineRecords = append(out.HeldMedicineRecords, heldRecordJSON{
@@ -483,7 +604,8 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
 // with its hives, boxes, inspections, actions, batch inspections, quick
-// checks, harvests and shares, its feed types, treatment products and stock, its shares of
+// checks, harvests and shares, its honey lots, fillings and jar types, its
+// feed types, treatment products and stock, its shares of
 // apiaries of others, its link as the creator of inspections, actions
 // and quick checks there and its keeper data, and ends the subject's
 // sessions. The entries of
@@ -645,8 +767,24 @@ var (
 	// stockKeeping is the purpose of the stock: medicines and working
 	// material.
 	stockKeeping = i18n{
-		De: medicineRecord.De + "; Bestandsführung Arbeitsmaterial (Futter, Material, Verpackung, Sonstiges) mit Abbuchung bei Fütterungen",
-		En: medicineRecord.En + "; keeping stock of working material (feed, supplies, packaging, other), with feedings booking their consumption",
+		De: medicineRecord.De + "; Bestandsführung Arbeitsmaterial (Futter, Material, Verpackung, Sonstiges) mit Abbuchung bei Fütterungen und Abfüllungen; Fertigware Honig je Los mit Mindesthaltbarkeit",
+		En: medicineRecord.En + "; keeping stock of working material (feed, supplies, packaging, other), with feedings and fillings booking their consumption; finished honey per lot with best-before date",
+	}
+	// honeyKeeping is the purpose of lots, fillings and jar types.
+	honeyKeeping = i18n{
+		De: "Bestandsführung und Rückverfolgung des eigenen Honigs: Chargen aus Ernten, Abfüllung in Gläser, Rückverfolgung jedes Loses zu Ernten, Völkern und Behandlungen (Art. 18 VO (EG) 178/2002)",
+		En: "Keeping stock and tracing one's own honey: lots from harvests, filling into jars, tracing each lot back to harvests, hives and treatments (Art. 18 Regulation (EC) 178/2002)",
+	}
+	// keeperOnly: lots, fillings and jar types are for the keeper alone.
+	keeperOnly = i18n{
+		De: "Nur die Halterin oder der Halter (Recht imkerei.staende.schreiben), keine Helfer; Auskunft über /vos/export",
+		En: "Only the keeper (right imkerei.staende.schreiben), no helpers; access requests through /vos/export",
+	}
+	// byKeeperOrErase: R4 is open; a hold until the end of a period may
+	// follow.
+	byKeeperOrErase = i18n{
+		De: "Bis die Halterin oder der Halter sie löscht oder /vos/erase läuft",
+		En: "Until the keeper deletes them or /vos/erase runs",
 	}
 	recordDuty = i18n{
 		De: "Art. 6 Abs. 1 lit. b und f DSGVO (Leistung des Vereins für seine Mitglieder); für die Halterin oder den Halter Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 108 VO (EU) 2019/6",
@@ -969,8 +1107,8 @@ var (
 			ID: "stock_items", Storage: "stock_items", Purpose: stockKeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Lager an Tierarzneimitteln und Arbeitsmaterial: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
-				En: "Stock of veterinary medicines and working material: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, minimum quantity, notes (free text), archived, timestamps",
+				De: "Lager an Tierarzneimitteln, Arbeitsmaterial und Fertigware Honig: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Sorte und Glasart der Fertigware, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
+				En: "Stock of veterinary medicines, working material and finished honey: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, honey type and jar type of finished goods, minimum quantity, notes (free text), archived, timestamps",
 			},
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur die Einheit des Postens zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Name, Bestand und Kennung; Auskunft über /vos/export",
@@ -981,16 +1119,60 @@ var (
 			ID: "stock_movements", Storage: "stock_movements", Purpose: stockKeeping, Subjects: members, LegalBasis: recordDuty,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Erwerb, Korrektur und Verbrauch: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge, Ablaufdatum, Preis, Notiz (Freitext), die Behandlung oder Fütterung des Verbrauchs; keine Kennung der Person, die gebucht hat",
-				En: "Acquisition, correction and consumption: type, quantity, date, supplier (free text, may be a natural person), lot, expiry date, price, note (free text), the treatment or feeding of a consumption; no identifier of the person who booked it",
+				De: "Erwerb, Korrektur, Verbrauch und Abfüllung: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge oder Los, Ablaufdatum oder Mindesthaltbarkeit, Preis, Notiz (Freitext), die Behandlung, Fütterung oder Abfüllung der Bewegung; pseudonyme Kennung der Person, die gebucht hat, nur bei Abfüllungen (immer die Halterin oder der Halter)",
+				En: "Acquisition, correction, consumption and filling: type, quantity, date, supplier (free text, may be a natural person), lot, expiry or best-before date, price, note (free text), the treatment, feeding or filling of the movement; pseudonymous identifier of the person who booked it for fillings only (always the keeper)",
 			},
 			Retention: i18n{
-				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung oder Fütterung. Erwerb und Korrekturen von Tierarzneimitteln bleiben nach /vos/erase gesperrt (medicine_record_holds), solange das Bestandsbuch der Person läuft: bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; Arbeitsmaterial wird nicht gesperrt",
-				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment or feeding. Acquisitions and corrections of veterinary medicines stay held after /vos/erase (medicine_record_holds) while the keeper's medicine record lasts: until five years after the end of the calendar year of the latest entry; working material is not held",
+				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung, Fütterung oder Abfüllung. Erwerb und Korrekturen von Tierarzneimitteln bleiben nach /vos/erase gesperrt (medicine_record_holds), solange das Bestandsbuch der Person läuft: bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; Arbeitsmaterial wird nicht gesperrt",
+				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment, feeding or filling. Acquisitions and corrections of veterinary medicines stay held after /vos/erase (medicine_record_holds) while the keeper's medicine record lasts: until five years after the end of the calendar year of the latest entry; working material is not held",
 			},
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen Charge, Rest und Ablauf der offenen Chargen nur zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Lieferant, Preis, Bestand, Bewegungen und andere Posten; Auskunft über /vos/export",
 				En: "The keeper; helpers with the edit role (EDITOR) at the keeper's apiaries lot, quantity left and expiry of the open lots only for the product they choose for a treatment (/api/apiaries/{id}/treatment-lots), without supplier, price, stock, movements and other items; access requests through /vos/export",
+			},
+		},
+		{
+			ID: "honey_lots", Storage: "honey_lots", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract, Retention: byKeeperOrErase,
+			RecipientCategories: internalOnly, Recipients: keeperOnly,
+			Categories: i18n{
+				De: "Honigchargen: pseudonyme Kennung der Halterin oder des Halters (je Modul), Losnummer, Sorte, Erntedatum, Menge, Gebinde, Wassergehalt, Notizen (Freitext, kann Personenbezug enthalten), geschlossen, Bestätigung der Wartezeit-Konflikte (Zeitpunkt, Notiz als Freitext, pseudonyme Kennung der bestätigenden Person), Zeitstempel; die Ernten der Charge verweisen auf sie",
+				En: "Honey lots: pseudonymous identifier of the keeper (per module), lot number, honey type, harvest date, quantity, container, water content, notes (free text, may hold personal data), closed, confirmation of the withdrawal conflicts (time, note as free text, pseudonymous identifier of the person who confirmed), timestamps; the harvests of the lot refer to it",
+			},
+		},
+		{
+			ID: "honey_fillings", Storage: "honey_fillings", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly, Recipients: keeperOnly,
+			Categories: i18n{
+				De: "Abfüllungen einer Charge: Glasart, Fertigware-Posten, Datum, Zahl der Gläser, Honigmenge, Mindesthaltbarkeit, Notiz (Freitext), pseudonyme Kennung der Person, die abgefüllt hat (immer die Halterin oder der Halter), Zeitstempel; die Lagerbewegungen der Abfüllung verweisen auf sie",
+				En: "Fillings of a lot: jar type, finished goods item, date, number of jars, amount of honey, best-before date, note (free text), pseudonymous identifier of the person who filled (always the keeper), timestamps; the stock movements of the filling refer to it",
+			},
+			Retention: i18n{
+				De: "Mit der Charge; einzeln, solange alle Gläser der Abfüllung noch im Lager sind; /vos/erase. Die Lagerbewegungen der Abfüllung gehen mit ihr",
+				En: "With the lot; on its own while all jars of the filling are still in stock; /vos/erase. The stock movements of the filling go with it",
+			},
+		},
+		{
+			ID: "jar_types", Storage: "jar_types", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly, Recipients: keeperOnly,
+			Categories: i18n{
+				De: "Glasarten: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Füllgewicht, archiviert, Zeitstempel",
+				En: "Jar types: pseudonymous identifier of the keeper (per module), name, fill weight, archived, timestamps",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter sie löscht (nur ohne Abfüllung, sonst archivieren) oder /vos/erase läuft",
+				En: "Until the keeper deletes it (only without fillings, else it is archived) or /vos/erase runs",
+			},
+		},
+		{
+			ID: "jar_type_parts", Storage: "jar_type_parts", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly, Recipients: keeperOnly,
+			Categories: i18n{
+				De: "Teile einer Glasart: Lagerposten und Menge je Glas; Personenbezug nur über die Glasart",
+				En: "Parts of a jar type: stock item and quantity per jar; personal only through the jar type",
+			},
+			Retention: i18n{
+				De: "Mit der Glasart",
+				En: "With the jar type",
 			},
 		},
 		{

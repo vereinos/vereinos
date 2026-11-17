@@ -38,6 +38,17 @@ func civilDay(t time.Time, loc *time.Location) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
+// withdrawalEnd is the start of the first day without the withdrawal
+// period of days after a treatment on day (a civilDay), in loc; false
+// without a period.
+func withdrawalEnd(day time.Time, days *int, loc *time.Location) (time.Time, bool) {
+	if days == nil || *days <= 0 {
+		return time.Time{}, false
+	}
+	end := day.AddDate(0, 0, *days)
+	return time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, loc), true
+}
+
 // WithdrawalConflicts returns the conflicts of a harvest on date with the
 // hives hives (ID to name): a treatment of one of them with a withdrawal
 // period of n > 0 days conflicts if its day ≤ the day of the harvest <
@@ -53,13 +64,12 @@ func WithdrawalConflicts(date time.Time, hives map[string]string, treatments []T
 			continue
 		}
 		day := civilDay(t.Date, loc)
-		end := day.AddDate(0, 0, *t.WithdrawalPeriodDays)
-		if harvestDay.Before(day) || !harvestDay.Before(end) {
+		until, _ := withdrawalEnd(day, t.WithdrawalPeriodDays, loc)
+		if harvestDay.Before(day) || !harvestDay.Before(civilDay(until, loc)) {
 			continue
 		}
 		out = append(out, WithdrawalConflict{
-			HiveID: t.HiveID, HiveName: name, Product: t.Product, TreatmentDate: t.Date,
-			Until: time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, loc), HarvestDate: date,
+			HiveID: t.HiveID, HiveName: name, Product: t.Product, TreatmentDate: t.Date, Until: until, HarvestDate: date,
 		})
 	}
 	return out

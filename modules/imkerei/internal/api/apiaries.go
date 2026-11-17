@@ -299,6 +299,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var split *store.SplitError
 	var harvest *store.HarvestError
 	var stock *store.StockError
+	var honey *store.HoneyError
 	switch {
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
@@ -318,6 +319,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, harvest.Msg)
 	case errors.As(err, &stock):
 		writeError(w, http.StatusBadRequest, stock.Msg)
+	case errors.As(err, &honey) && honey.Conflict:
+		writeError(w, http.StatusConflict, honey.Msg)
+	case errors.As(err, &honey):
+		writeError(w, http.StatusBadRequest, honey.Msg)
 	case errors.Is(err, store.ErrHarvestAction):
 		writeError(w, http.StatusConflict, "HARVEST actions change with their harvest; reopen the harvest instead")
 	case errors.As(err, &batch) && batch.Missing:
@@ -366,6 +371,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "An item with this name, feed type or treatment product already exists")
 	case errors.Is(err, store.ErrStockItemUsed):
 		writeError(w, http.StatusConflict, "Item has stock movements; archive it instead of deleting it")
+	case errors.Is(err, store.ErrStockItemLinked):
+		writeError(w, http.StatusConflict, "Item is part of a jar type or was filled; archive it instead of deleting it")
 	case errors.Is(err, store.ErrStockItemArchived):
 		writeError(w, http.StatusBadRequest, "Item is archived")
 	case errors.Is(err, directory.ErrUnavailable):

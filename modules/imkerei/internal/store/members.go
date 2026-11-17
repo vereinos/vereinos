@@ -472,6 +472,10 @@ type Export struct {
 	TreatmentProducts []TreatmentProduct
 	// StockItems are its items with their movements, oldest first.
 	StockItems []StockItemExport
+	// HoneyLots are its lots with confirmation and fillings, JarTypes its
+	// jar types with their parts, both oldest first.
+	HoneyLots []HoneyLot
+	JarTypes  []JarType
 	// HeldRecords are its held entries of the medicine record, by date.
 	HeldRecords []HeldRecord
 	// KeeperProfile is its keeper data, nil if it has none.
@@ -592,6 +596,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if err := s.exportStock(ctx, sub, &out); err != nil {
 		return Export{}, err
 	}
+	if out.HoneyLots, out.JarTypes, err = s.ownLotsAndJarTypes(ctx, sub); err != nil {
+		return Export{}, err
+	}
 	if out.KeeperProfile, err = keeperProfile(ctx, s.db, sub); err != nil {
 		return Export{}, err
 	}
@@ -670,7 +677,8 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 
 // Erase deletes everything stored for sub (/vos/erase): its apiaries with
 // their hives, boxes, inspections, actions, batch inspections, quick
-// checks, harvests and shares, its feed types, treatment products and stock, its shares of
+// checks, harvests and shares, its honey lots with their fillings, its jar
+// types, its feed types, treatment products and stock, its shares of
 // apiaries of others, and the link to it as the creator of inspections,
 // actions and quick checks there (they stay with their keeper) with the
 // time it went missing, and its keeper data. Its purchases of veterinary medicines and the
@@ -688,6 +696,15 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE owner_sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
+		}
+		// R4 (open): lots and fillings go with the keeper like everything
+		// else; a hold until the end of their period would start here.
+		// Fillings and their movements go with the lots, before the jar
+		// types and items they name.
+		for _, table := range []string{"honey_lots", "jar_types"} {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE owner_sub = ?`, sub); err != nil {
+				return fmt.Errorf("store: erase: %w", err)
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM stock_items WHERE owner_sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
