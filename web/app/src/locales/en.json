@@ -3537,6 +3537,7 @@
   "guestSignOut": {
     "title": "Sign out",
     "text": "You sign out on this device. You get back in with a new link from your host or, if you set one up, with your passkey.",
+    "pending": "Entries still waiting in a module on this device (for example, recorded without a connection) are only sent the next time you sign in on this device. Open the module with a connection first so they go out now.",
     "back": "Back to My guest access"
   },
   "helpers": {

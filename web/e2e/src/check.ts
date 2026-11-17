@@ -267,6 +267,17 @@ export class Vos {
     for (const p of this.pending.splice(0)) this.add(this.data.findings, { ...p, step, screenshot: shot });
   }
 
+  /**
+   * The screenshot of the page at file. Chromium lifts the touch emulation
+   * while it captures beyond the viewport (Playwright's full page and CDP
+   * captureBeyondViewport alike): pointer: coarse turns fine for the shot,
+   * and the phone layout of the app (desktop-only notice) would not show.
+   * The touch projects therefore take the viewport only.
+   */
+  private async shoot(file: string): Promise<void> {
+    await this.page.screenshot({ path: path.join(env.out, file), fullPage: !this.info.project.use.hasTouch });
+  }
+
   /** Checks the page as it is now; name names the step in the report. */
   async check(name: string): Promise<void> {
     this.lastStep = name;
@@ -276,7 +287,7 @@ export class Vos {
     await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
     const where = pathOf(this.page.url());
 
-    await this.page.screenshot({ path: path.join(env.out, shot), fullPage: true });
+    await this.shoot(shot);
     this.data.screenshots.push(shot);
     this.lastShot = shot;
 
@@ -322,7 +333,7 @@ export class Vos {
     if (failed && !this.page.isClosed()) {
       const file = this.shots.failure();
       shot = file;
-      await this.page.screenshot({ path: path.join(env.out, file), fullPage: true }).catch(() => (shot = undefined));
+      await this.shoot(file).catch(() => (shot = undefined));
       if (shot) this.data.screenshots.push(shot);
     }
     this.flush(this.lastStep, shot);

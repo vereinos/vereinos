@@ -339,8 +339,12 @@ describe('when turning push on fails', () => {
     await click(button(dialog, 'Erlauben'));
     await flush();
     expect(fake.inClick).toEqual([true]);
-    expect(dialog.textContent).toContain('Dein Browser lässt keine Anmeldung beim Mitteilungsdienst zu');
-    expect(dialog.textContent).toContain('In Brave: brave://settings/privacy öffnen, „Google-Dienste für Push-Nachrichten verwenden“ einschalten');
+    // Two sentences of their own in the live region, not one put together.
+    const said = [...dialog.querySelectorAll('[aria-live="assertive"] > p')].map((p) => p.textContent);
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain('Dein Browser lässt keine Anmeldung beim Mitteilungsdienst zu');
+    expect(said[0]).not.toContain('Brave');
+    expect(said[1]).toContain('In Brave: brave://settings/privacy öffnen, „Google-Dienste für Push-Nachrichten verwenden“ einschalten');
     expect(helpLinks(dialog)).toEqual(['/hilfe/mitteilungen#blockiert']);
     expect(check).toHaveBeenCalledTimes(1);
   });
@@ -392,7 +396,11 @@ describe('when turning push on fails', () => {
     expect(fake.requestPermission).not.toHaveBeenCalled();
     expect(dialog.textContent).toContain('Dieser Browser kann keine Mitteilungen anzeigen.');
     expect(hasButton(dialog, 'Noch einmal versuchen')).toBe(false);
-    expect(hasButton(dialog, 'Schließen')).toBe(true);
+    // The only way on is the main button "Schließen".
+    const close = [...dialog.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Schließen');
+    expect(close).toHaveLength(1);
+    expect(close[0]?.className).toContain('bg-primary');
+    expect(close[0]?.className).not.toContain('bg-transparent');
   });
 
   it('isBrave is false without navigator.brave or when it throws, and asks once', async () => {

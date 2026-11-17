@@ -125,6 +125,11 @@ export function ClubWizardPage() {
     return () => controller.abort();
   }, [location.key, restart, attempt, onError, setWizard]);
 
+  // A stored step at the member step goes on once the rights are known to lack members.write.
+  useEffect(() => {
+    if (view === 'ready' && step === MEMBER_STEP && skipMember) setStep(MEMBER_STEP + 1);
+  }, [view, step, skipMember]);
+
   // An unsaved colour is only a preview: it ends with the wizard.
   useEffect(() => () => previewColor(undefined), [previewColor]);
 

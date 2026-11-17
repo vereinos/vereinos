@@ -153,7 +153,7 @@ Nach jedem Schritt und bei jedem offenen Dialog ruft ein Ablauf `vos.check(name)
   - **Hover- und Fokus-Enthüllungen:** Ein Bedienelement, das per `opacity: 0` versteckt ist und erst bei Hover oder Fokus erscheint, ist keine unsichtbare Eingabe: Ist seine Box größer als 16 px, zählt es auch unsichtbar und wird gemeldet, wenn es zu klein ist. Ist es kleiner, fällt es unter die Ausnahme oben; dann muss ein Ablauf es in den sichtbaren Zustand bringen (Fokus oder Hover) und dort `vos.check()` aufrufen. Auf die Ausnahme verlassen darf sich niemand; auf Touch-Geräten gibt es ohnehin kein Hover.
 
   Bekannte Ausnahmen laufen wie alle Befunde über `web/e2e/allow.ts`. Auf dem Desktop prüft niemand die 48 px.
-- **Screenshot** der ganzen Seite als `screenshots/<ablauf>/<projekt>/<test>/NN-<name>.png` (siehe „Ergebnis“ unter [Aufruf](#aufruf)).
+- **Screenshot** als `screenshots/<ablauf>/<projekt>/<test>/NN-<name>.png`: am Desktop die ganze Seite, in den mobilen Projekten nur der sichtbare Ausschnitt (360 × 780). Chromium hebt beim Aufnehmen über den Viewport hinaus die Touch-Emulation kurz auf (`pointer: coarse` wird `fine`, auch bei `Page.captureScreenshot` mit `captureBeyondViewport`), dann zeigte das Bild etwa statt des Hinweises „Nur am Computer“ die freigeschaltete Seite (Ordner: siehe „Ergebnis“ unter [Aufruf](#aufruf)).
 
 Die ganze Zeit gesammelt und dem nächsten Schritt zugeordnet:
 
