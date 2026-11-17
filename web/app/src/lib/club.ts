@@ -11,6 +11,9 @@ export const CLUB_WIZARD_PATH = `${CLUB_PATH}/einrichten`;
 
 export const RIGHT_CLUB_WRITE = 'core.club.write';
 
+/** The id of the card "Guests" on Verwaltung → Verein; "My helpers" links there. */
+export const GUESTS_ANCHOR = 'gaeste';
+
 /** The steps of the wizard: language, club, you in the club, domain, security. */
 export const WIZARD_STEPS = 5;
 

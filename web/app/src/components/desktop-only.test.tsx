@@ -112,6 +112,7 @@ describe('the notice', () => {
     const n = notice();
     expect(document.querySelectorAll('main [data-desktop-only]')).toHaveLength(1);
     expect(n?.querySelector('h2')?.textContent).toBe('Bitte am Computer erledigen');
+    expect(n?.textContent).toContain('Ansehen kannst du hier weiterhin alles.');
     expect(n?.querySelector('a[href="/hilfe/am-computer"]')?.textContent).toContain('Warum nur am Computer?');
     const open = button(n!, 'Trotzdem in der Desktop-Ansicht öffnen');
     expect(open.className).toContain('min-h-12');
@@ -232,6 +233,8 @@ describe('pages without a test file of their own', () => {
     const app = await renderApp({ path: '/verwaltung/verein' });
     await flush();
     expect(app.container.querySelectorAll('main [data-desktop-only="club"]')).toHaveLength(1);
+    // "My helpers" links to #gaeste; the target holds the notice while locked.
+    expect(app.container.querySelector('main #gaeste [data-desktop-only="club"]')).not.toBeNull();
     expect(app.container.querySelector('main input[role="switch"]')).toBeNull();
     expect(app.container.querySelector('main a[href="/verwaltung/verein/domain"]')).not.toBeNull();
     expect(app.container.querySelector('main a[href="/verwaltung/verein/e-mail"]')).not.toBeNull();

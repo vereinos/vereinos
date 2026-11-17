@@ -144,6 +144,10 @@ describe('the terminal on a phone', () => {
     const { app, mock } = await openPage(noContent, { 'POST /api/v1/auth/desktop-view': noContent });
     expect(app.text()).toContain(T.warning);
     expect(app.container.querySelectorAll('main [data-desktop-only="terminal"]')).toHaveLength(1);
+    // One notice only: it carries the reason of the phone hint itself.
+    expect(app.container.querySelector('main [data-terminal-mobile]')).toBeNull();
+    expect(app.container.querySelector('main [data-desktop-only="terminal"]')?.textContent).toContain(de.desktopOnly.textTerminal);
+    expect(app.text()).not.toContain(de.desktopOnly.text);
     expect(button(app, T.open)).toBeNull();
     expect(button(app, T.notNow)).not.toBeNull();
 
@@ -152,6 +156,7 @@ describe('the terminal on a phone', () => {
     await flush();
     expect(calls(mock)).toContain('POST /api/v1/auth/desktop-view');
     expect(app.container.querySelector('main [data-desktop-only]')).toBeNull();
+    expect(app.container.querySelector('main [data-terminal-mobile]')?.textContent).toBe(T.mobile);
     expect(calls(mock)).not.toContain(CHECK);
     await click(button(app, T.open));
     await until(app, () => FakeWebSocket.all.length === 1, 'no WebSocket');

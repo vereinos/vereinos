@@ -4,11 +4,11 @@ As a member you can invite people who help you in modules such as the beekeeping
 
 ## Inviting {#einladen}
 
-Under **Profile and settings → My helpers** tap **Invite a helper**. The assistant briefly explains what a guest sees and asks for a note only for you, such as “brother-in-law Tom”. Then you confirm with your passkey that it is you and get a link. The button is missing while the administration has not allowed guests or you lack the right “Invite guests and helpers”.
+Under **Profile and settings → My helpers** tap **Invite a helper**. The assistant briefly explains what a guest sees and asks for a note only for you, such as “brother-in-law Tom”. Then you confirm with your passkey that it is you and get a link. The button is missing while the administration has not allowed guests or you lack the right “Invite guests and helpers”. The administration allows guests under **Administration → Club → Allow guests**; if you have that right yourself, **My helpers** takes you there with **Allow guests**.
 
 ## Sharing the link {#teilen}
 
-**Share** opens the share menu of your phone, for example for WhatsApp or SMS. Without that menu you copy the link with **Copy**. If the person sits next to you, they scan the QR code. The link is shown only once, is valid for 7 days and can be redeemed only once. Open invitations are listed under **My helpers**; **Revoke** makes a link stop working.
+**Share** opens the share menu of your phone, for example for WhatsApp or SMS. VereinOS adds a short text with your name and the name of the club. Without that menu you copy the link with **Copy**. If the person sits next to you, they scan the QR code. The link is shown only once, is valid for 7 days and can be redeemed only once. Open invitations are listed under **My helpers**; **Revoke** makes a link stop working.
 
 ## Accepting an invitation {#annehmen}
 
@@ -28,7 +28,7 @@ Some messengers open links in a browser of their own built into the app. The pag
 
 ## My guest access {#gastzugang}
 
-As a guest you reach **My guest access** with the button **Sign out** at the top right. There you change your name and the language, manage your passkeys, leave hosts and request an access report under **My data**. Adding a passkey works only right after opening a link. If you leave your last host, your account is locked and deleted after 7 days.
+As a guest you reach **My guest access** with the button **Sign out** at the top right. There you change your name and the language, manage your passkeys, leave hosts and request an access report under **My data**. Adding a passkey works only right after opening a link. If you chose **Later** then, a card at the top of the page reminds you while it is still possible. If you leave your last host, your account is locked and deleted after 7 days.
 
 ## Access report and erasure by the administration {#verwaltung}
 

@@ -99,6 +99,10 @@ describe('roles page with core.roles.write', () => {
       'Löschen: Kassenwart',
     ]);
     for (const b of kasse.querySelectorAll('button')) expect(b.getAttribute('aria-disabled')).toBeNull();
+    // Rename has its own icon, not the pencil of "Edit rights".
+    const icon = (label: string) => button(kasse, label).querySelector('svg')?.getAttribute('class');
+    expect(icon('Umbenennen: Kassenwart')).toContain('lucide-pencil-line');
+    expect(icon('Umbenennen: Kassenwart')).not.toBe(icon('Rechte bearbeiten: Kassenwart'));
   });
 
   it('disables changing a role with rights one lacks, with the reason', async () => {

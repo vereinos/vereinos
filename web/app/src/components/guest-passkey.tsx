@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { KeyRound } from 'lucide-react';
+import { Button } from '@vereinos/ui/components/button';
 import { addPasskey, errorKind, listPasskeys, listSessions, needsReauth, passkeysSupported, type PasskeyInfo } from '@/lib/auth';
-import { PASSKEY_WIZARD_KEY, saveChoice, type WizardChoice } from '@/lib/guests';
+import { loadChoice, PASSKEY_WIZARD_KEY, saveChoice, type WizardChoice } from '@/lib/guests';
 import { AddPasskeyDialog } from './add-passkey-dialog';
+import { wrapButtonClass } from './wrap-button';
 
 /** How long after redeeming a link a guest without passkey may add one (ReauthWindow of the core). */
 export const PASSKEY_WINDOW_MS = 10 * 60_000;
@@ -83,5 +86,70 @@ export function GuestPasskeyWizard({
         }
       }}
     />
+  );
+}
+
+/**
+ * The reminder after "Later" in the passkey assistant, on the waiting page
+ * and on "My guest access": shown while the guest has no passkey and can
+ * still add one. "Set up passkey" opens the assistant again, "Not now"
+ * hides it for good. hidden keeps the assistant mounted but the card out.
+ */
+export function GuestPasskeyReminder({
+  account,
+  passkeys,
+  reload,
+  hidden = false,
+}: {
+  account: string;
+  passkeys: GuestPasskeys;
+  reload: () => Promise<void>;
+  hidden?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [choice, setChoice] = useState(() => (account ? loadChoice(PASSKEY_WIZARD_KEY, account) : null));
+  const [wizard, setWizard] = useState(false);
+  const remind = choice === 'later' && passkeys.state === 'ready' && passkeys.passkeys.length === 0 && passkeys.canAdd;
+
+  return (
+    <>
+      {remind && !hidden && (
+        <section
+          aria-labelledby="guest-passkey-reminder"
+          className="flex flex-col items-start gap-3 rounded-large bg-secondary-container p-4 text-on-secondary-container"
+          data-passkey-reminder=""
+        >
+          <h2 id="guest-passkey-reminder" className="text-title-medium">
+            {t('guests.passkey.title')}
+          </h2>
+          <p className="text-body-medium">{t('guests.passkey.reminder')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button className={wrapButtonClass} onClick={() => setWizard(true)}>
+              <KeyRound aria-hidden="true" />
+              {t('guests.passkey.continue')}
+            </Button>
+            <Button
+              variant="ghost"
+              className={wrapButtonClass}
+              onClick={() => {
+                saveChoice(PASSKEY_WIZARD_KEY, account, 'notNow');
+                setChoice('notNow');
+              }}
+            >
+              {t('guests.passkey.notNow')}
+            </Button>
+          </div>
+        </section>
+      )}
+      <GuestPasskeyWizard
+        open={wizard}
+        account={account}
+        onDone={() => {
+          setWizard(false);
+          setChoice(loadChoice(PASSKEY_WIZARD_KEY, account));
+          void reload();
+        }}
+      />
+    </>
   );
 }

@@ -4,11 +4,11 @@ Als Mitglied kannst du Menschen einladen, die dir in Modulen wie der Imkerei hel
 
 ## Einladen {#einladen}
 
-Unter **Profil und Einstellungen → Meine Helfer** tippst du auf **Helfer einladen**. Der Assistent erklärt kurz, was ein Gast sieht, und fragt nach einer Notiz nur für dich, zum Beispiel „Schwager Tom“. Danach bestätigst du mit deinem Passkey, dass du es bist, und bekommst einen Link. Der Knopf fehlt, solange die Verwaltung Gäste nicht zugelassen hat oder dir das Recht „Gäste und Helfer einladen“ fehlt.
+Unter **Profil und Einstellungen → Meine Helfer** tippst du auf **Helfer einladen**. Der Assistent erklärt kurz, was ein Gast sieht, und fragt nach einer Notiz nur für dich, zum Beispiel „Schwager Tom“. Danach bestätigst du mit deinem Passkey, dass du es bist, und bekommst einen Link. Der Knopf fehlt, solange die Verwaltung Gäste nicht zugelassen hat oder dir das Recht „Gäste und Helfer einladen“ fehlt. Gäste lässt die Verwaltung unter **Verwaltung → Verein → Gäste zulassen** zu; hast du dieses Recht selbst, führt dich **Meine Helfer** mit **Gäste zulassen** direkt dorthin.
 
 ## Link teilen {#teilen}
 
-Mit **Teilen** öffnet sich das Teilen-Menü deines Handys, etwa für WhatsApp oder SMS. Ohne dieses Menü kopierst du den Link mit **Kopieren**. Sitzt die Person neben dir, scannt sie den QR-Code. Der Link wird nur einmal angezeigt, gilt 7 Tage und lässt sich nur einmal einlösen. Offene Einladungen stehen unter **Meine Helfer**; mit **Widerrufen** funktioniert ein Link nicht mehr.
+Mit **Teilen** öffnet sich das Teilen-Menü deines Handys, etwa für WhatsApp oder SMS. Dazu schreibt VereinOS einen kurzen Text mit deinem Namen und dem Namen des Vereins. Ohne dieses Menü kopierst du den Link mit **Kopieren**. Sitzt die Person neben dir, scannt sie den QR-Code. Der Link wird nur einmal angezeigt, gilt 7 Tage und lässt sich nur einmal einlösen. Offene Einladungen stehen unter **Meine Helfer**; mit **Widerrufen** funktioniert ein Link nicht mehr.
 
 ## Einladung annehmen {#annehmen}
 
@@ -28,7 +28,7 @@ Manche Messenger öffnen Links in einem eigenen, eingebauten Browser. Dann zeigt
 
 ## Mein Gastzugang {#gastzugang}
 
-Als Gast erreichst du **Mein Gastzugang** über den Knopf **Abmelden** oben rechts. Dort änderst du deinen Namen und die Sprache, verwaltest deine Passkeys, verlässt Gastgeber und forderst unter **Meine Daten** eine Auskunft an. Einen Passkey hinzufügen geht nur direkt nach dem Öffnen eines Links. Verlässt du deinen letzten Gastgeber, wird dein Konto gesperrt und nach 7 Tagen gelöscht.
+Als Gast erreichst du **Mein Gastzugang** über den Knopf **Abmelden** oben rechts. Dort änderst du deinen Namen und die Sprache, verwaltest deine Passkeys, verlässt Gastgeber und forderst unter **Meine Daten** eine Auskunft an. Einen Passkey hinzufügen geht nur direkt nach dem Öffnen eines Links. Hattest du dabei **Später** gewählt, erinnert dich eine Karte oben auf der Seite, solange das noch geht. Verlässt du deinen letzten Gastgeber, wird dein Konto gesperrt und nach 7 Tagen gelöscht.
 
 ## Auskunft und Löschung durch die Verwaltung {#verwaltung}
 

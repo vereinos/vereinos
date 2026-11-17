@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Link2, Link2Off, RotateCcw, UserMinus, UserPlus } from 'lucide-react';
-import { Button } from '@vereinos/ui/components/button';
+import { Link2, Link2Off, RotateCcw, Settings, UserMinus, UserPlus } from 'lucide-react';
+import { Button, buttonVariants } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { Dialog } from '@/components/dialog';
 import { HelperInviteDialog } from '@/components/helper-invite-dialog';
 import { HelpLink } from '@/components/help-link';
@@ -12,7 +13,8 @@ import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { ShareLink } from '@/components/share-link';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
-import { getClub } from '@/lib/club';
+import { CLUB_PATH } from '@/lib/admin';
+import { getClub, GUESTS_ANCHOR, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { useGrants } from '@/lib/grants-context';
 import {
   createSignInLink,
@@ -69,6 +71,7 @@ export function MyHelpersPage() {
   const { withReauth, dialog: reauthDialog } = useReauth(totp);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [guestsEnabled, setGuestsEnabled] = useState(false);
+  const [clubName, setClubName] = useState('');
   const [open, setOpen] = useState<Open>({ kind: 'none' });
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -76,6 +79,9 @@ export function MyHelpersPage() {
 
   const mayInvite = grants.state === 'ready' && hasRight(grants.grants, RIGHT_GUESTS_INVITE);
   const canInvite = mayInvite && guestsEnabled;
+  // Only a link to the switch; Verwaltung → Verein checks the right and the desktop rule itself.
+  const mayAllowGuests = grants.state === 'ready' && hasRight(grants.grants, RIGHT_CLUB_WRITE);
+  const share = { host: account?.displayName ?? '', club: clubName };
 
   const reload = useCallback(async () => {
     try {
@@ -89,7 +95,10 @@ export function MyHelpersPage() {
     void reload();
     const controller = new AbortController();
     getClub(controller.signal).then(
-      (c) => setGuestsEnabled(c.guestsEnabled === true),
+      (c) => {
+        setGuestsEnabled(c.guestsEnabled === true);
+        setClubName(c.name.trim());
+      },
       () => setGuestsEnabled(false),
     );
     return () => controller.abort();
@@ -169,6 +178,14 @@ export function MyHelpersPage() {
           <UserPlus aria-hidden="true" />
           {t('helpers.invite.button')}
         </Button>
+      ) : mayInvite && mayAllowGuests ? (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-body-medium text-on-surface-variant">{t('helpers.guestsOffAdmin')}</p>
+          <Link to={`${CLUB_PATH}#${GUESTS_ANCHOR}`} className={cn(buttonVariants({ variant: 'outline' }), wrapButtonClass)}>
+            <Settings aria-hidden="true" />
+            {t('helpers.guestsOffLink')}
+          </Link>
+        </div>
       ) : (
         <p className="text-body-medium text-on-surface-variant">
           {mayInvite ? t('helpers.guestsOff') : t('helpers.noRight')}
@@ -256,6 +273,7 @@ export function MyHelpersPage() {
           void reload();
         }}
         withReauth={withReauth}
+        share={share}
       />
       <Dialog
         open={open.kind === 'link'}
@@ -264,7 +282,7 @@ export function MyHelpersPage() {
       >
         {open.kind === 'link' && (
           <>
-            <ShareLink link={open.link} kind="signin" />
+            <ShareLink link={open.link} kind="signin" {...share} />
             <div className="flex justify-end">
               <Button onClick={() => setOpen({ kind: 'none' })}>{t('helpers.invite.done')}</Button>
             </div>

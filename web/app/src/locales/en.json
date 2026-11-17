@@ -751,6 +751,8 @@
       "idHint": "Suggested from the name and fixed once saved: lowercase letters, digits and dashes, starting with a letter.",
       "rights": "Rights",
       "rightsIntro": "Whoever has the role may do everything the chosen rights allow. Choose only what the task needs.",
+      "collapseAll": "Collapse all",
+      "expandAll": "Expand all",
       "coreGroup": "Club (core)",
       "moduleGroup": "{{name}} (module {{id}})",
       "missing": "You do not have this right yourself. Nobody grants more than they have.",
@@ -1053,7 +1055,8 @@
   },
   "desktopOnly": {
     "title": "Please do this on a computer",
-    "text": "A slip of the finger on a small screen can affect the whole club here. So please change this on a computer.",
+    "text": "A slip of the finger on a small screen can affect the whole club here. So please change this on a computer. You can still view everything here.",
+    "textTerminal": "On a phone the on-screen keyboard covers a lot, and a slip of the finger acts on the server at once. So please open the terminal on a computer.",
     "help": "Help: Why only on a computer?",
     "open": "Open in the desktop view anyway",
     "retry": "Try again",
@@ -3450,7 +3453,7 @@
     },
     "passkeys": {
       "title": "Passkeys",
-      "intro": "Optional. With a passkey you sign in on a new device yourself.",
+      "intro": "Optional. With a passkey you sign in again on a new device yourself, without a new link. Setting one up works only shortly after opening a link.",
       "none": "No passkey set up yet.",
       "add": "Add passkey",
       "windowClosed": "Adding a passkey works only right after opening a link."
@@ -3479,7 +3482,9 @@
     "help": "Help on helpers and guests",
     "noMember": "Helpers exist only for accounts that belong to a member.",
     "noRight": "Whoever the club gives the right may invite helpers. Ask the board.",
-    "guestsOff": "The administration has not allowed guests yet. Until then you cannot invite anyone.",
+    "guestsOff": "Guests are not allowed in the club yet. The administration switches this on under Administration → Club → Allow guests. Ask the board.",
+    "guestsOffAdmin": "Guests are not allowed in the club yet. You can switch them on under Administration → Club.",
+    "guestsOffLink": "Allow guests",
     "loading": "Loading helpers …",
     "error": "The helpers could not be loaded.",
     "kind": {
@@ -3542,8 +3547,8 @@
         "signin": "Send this link to your guest. It is shown only now."
       },
       "text": {
-        "invite": "An invitation to help. Tap the link and then “Accept”.",
-        "signin": "Your new sign-in link. Tap it to sign in."
+        "invite": "{{host}} invites you to help at {{club}}. Tap the link and then “Accept”.",
+        "signin": "Your new sign-in link for {{club}} from {{host}}. Tap it to sign in."
       },
       "linkLabel": "Link",
       "share": "Share",
@@ -3556,6 +3561,10 @@
       "expires": {
         "invite": "Valid for 7 days, until {{date}}, and only once.",
         "signin": "Valid for 24 hours, until {{date}}, and only once."
+      },
+      "textNoClub": {
+        "invite": "{{host}} invites you to help. Tap the link and then “Accept”.",
+        "signin": "Your new sign-in link from {{host}}. Tap it to sign in."
       }
     },
     "newLink": {

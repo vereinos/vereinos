@@ -11,13 +11,22 @@ function canShare(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 }
 
+/** Who shares the link and for which club, for the text of the share sheet. */
+export interface ShareNames {
+  /** The display name of the signed-in account. */
+  host: string;
+  /** The name of the club; empty while it has none. */
+  club: string;
+}
+
 /**
  * The link step of "Invite a helper" and "Send a new link": share first
  * (the share sheet of the phone), copy as a fallback, the QR code for
- * someone at the same table. Only the link itself goes into sharing and
- * copying; the owner drops it when the dialog closes.
+ * someone at the same table. Sharing adds a short text with the own name
+ * and the club, copying only the link; the owner drops it when the dialog
+ * closes.
  */
-export function ShareLink({ link, kind }: { link: IssuedLink; kind: 'invite' | 'signin' }) {
+export function ShareLink({ link, kind, host, club }: { link: IssuedLink; kind: 'invite' | 'signin' } & ShareNames) {
   const { t, i18n } = useTranslation();
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
@@ -28,7 +37,8 @@ export function ShareLink({ link, kind }: { link: IssuedLink; kind: 'invite' | '
     setFeedback('');
     setError('');
     try {
-      await navigator.share({ text: t(`helpers.share.text.${kind}`), url: link.link });
+      const text = club ? t(`helpers.share.text.${kind}`, { host, club }) : t(`helpers.share.textNoClub.${kind}`, { host });
+      await navigator.share({ text, url: link.link });
     } catch (err) {
       // Closing the share sheet is no error.
       if (err instanceof DOMException && err.name === 'AbortError') return;
