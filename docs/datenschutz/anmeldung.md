@@ -72,6 +72,7 @@
 - `name`: den selbst gewählten Anzeigenamen.
 - `vos_rights`: die Rechte, die das Modul im Manifest anmeldet und die das Konto über seine Rollen hat. Keine Kern-Rechte, keine Rechte anderer Module.
 - `locale`: die Sprache, die die Person an ihrem Konto gewählt hat, und nur, wenn sie eine gewählt hat. Zweck: Das Modul zeigt sich in dieser Sprache. Sie wird weder geloggt noch im Prüfprotokoll vermerkt und lebt und stirbt mit dem Konto.
+- `vos_guest`: nur bei einem Gast (`true`), die Art des Kontos. Zweck: Das Modul gibt einem Gast nur Zugriff über Objektfreigaben eines Mitglieds ([Gäste](gaeste.md)). Bei einem Gast enthält `vos_rights` nur seine wirksamen Gast-Rechte; sie werden bei jedem Abruf neu berechnet und nicht gespeichert. Das Feld wird weder geloggt noch gespeichert und lebt und stirbt mit dem Konto.
 
 Keine E-Mail-Adresse, keine Konto- oder Mitglieds-ID, keine Rollen. Eine Zustimmungsseite gibt es nicht: Die Administration registriert jedes Modul selbst (`vos-core oidc-client set` oder Installieren unter **Verwaltung → Module**), das gilt als Entscheidung des Vereins. Gespeichert werden:
 

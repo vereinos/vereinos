@@ -157,7 +157,7 @@ func (s *server) listApiaries(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, err)
 		return
 	}
-	actor := store.Owner(sess.Sub)
+	actor := actorOf(r, sess, false)
 	var snap *directory.Snapshot
 	if shares {
 		snap, actor.Shares = s.Directory.Current(r.Context())
@@ -202,7 +202,7 @@ func (s *server) createApiary(w http.ResponseWriter, r *http.Request, sess *sess
 
 func (s *server) getApiary(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	snap, fresh := s.Directory.Current(r.Context())
-	a, err := s.Store.Apiary(r.Context(), store.Actor{Sub: sess.Sub, Shares: fresh}, r.PathValue("id"))
+	a, err := s.Store.Apiary(r.Context(), actorOf(r, sess, fresh), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

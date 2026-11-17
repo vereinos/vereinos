@@ -8,7 +8,7 @@ import type {
   Batch,
   BatchCurrent,
   BoxInput,
-  DirectoryEntry,
+  Directory,
   FrameSize,
   Harvest,
   HarvestCreate,
@@ -136,8 +136,8 @@ export const api = {
     request<void>('DELETE', `/api/apiaries/${id(apiaryId)}/members/${id(memberId)}`),
   /** A helper leaves an apiary of someone else; the read right is enough. */
   leaveApiary: (apiaryId: string) => request<void>('DELETE', `/api/apiaries/${id(apiaryId)}/members/me`),
-  /** Whom the owner may choose as a helper, by name, without the caller; 503 without a fresh directory. */
-  directory: () => request<{ members: DirectoryEntry[] }>('GET', '/api/directory'),
+  /** Whom the owner may choose as a helper: own helpers, then other members, by name, without the caller; 503 without a fresh directory. */
+  directory: () => request<Directory>('GET', '/api/directory'),
 
   /** All hives of the apiary, archived, dead and sold ones too; the page splits them. */
   hives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}&includeInactive=true`),

@@ -326,9 +326,7 @@ func TestVosClubExportMedicine(t *testing.T) {
 	}
 
 	// A subject missing from the directory has no name.
-	e.mu.Lock()
-	e.directory = []user{clara}
-	e.mu.Unlock()
+	e.setDirectory(clara)
 	e.now = e.now.Add(directory.RefreshEvery + time.Minute)
 	p = e.clubPageOf("medicine_records", medicineTarget(anna.sub, "administered_by"), 1)
 	if !jsonEqual(p.Rows, [][]any{{nil}, {nil}, {nil}, {nil}, {nil}}) {

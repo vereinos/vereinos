@@ -341,6 +341,12 @@ describe('sync of plans', () => {
     expect(await plansKeepable('a1')).toBe(false);
     await putMeta({ ...meta, account: 'someone-else' });
     expect(await plansKeepable('a1')).toBe(false);
+    // The help right counts like the write right at a shared apiary as EDITOR, never at an own one.
+    await putMeta({ ...meta, rights: ['imkerei.helfen'] });
+    expect(await plansKeepable('a1')).toBe(false);
+    await stored({ role: 'EDITOR' });
+    await putMeta({ ...(await getMeta())!, rights: ['imkerei.helfen'] });
+    expect(await plansKeepable('a1')).toBe(true);
   });
 
   it('no keepPlans without editHives', async () => {

@@ -4,13 +4,15 @@
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.members.read"],
+  "permissions": ["core.members.read", "core.helpers.read"],
   "provides": {
-    "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"],
+    "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen"],
+    "guest_rights": ["imkerei.helfen"],
     "right_names": {
       "imkerei.staende.lesen": { "de": "Stände und Völker ansehen", "en": "View apiaries and hives" },
       "imkerei.staende.schreiben": { "de": "Stände, Völker und Durchsichten pflegen", "en": "Manage apiaries, hives and inspections" },
-      "imkerei.nachweise.drucken": { "de": "Bestandsbuch und Nachweise drucken", "en": "Print medicine records and proofs" }
+      "imkerei.nachweise.drucken": { "de": "Bestandsbuch und Nachweise drucken", "en": "Print medicine records and proofs" },
+      "imkerei.helfen": { "de": "An freigegebenen Ständen mitarbeiten", "en": "Help at shared apiaries" }
     },
     "right_requires": {
       "imkerei.staende.schreiben": ["imkerei.staende.lesen"],

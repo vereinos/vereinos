@@ -72,9 +72,11 @@ type Module struct {
 	Name map[string]string
 	// URL is where the surface opens (ingress.ModuleURL).
 	URL string
-	// Rights are provides.rights of the manifest; who sees the module
-	// decides access.ModuleVisible.
-	Rights []string
+	// Rights and GuestRights are provides.rights and provides.guest_rights
+	// of the stored manifest, the one the administration agreed to; who
+	// sees the module decides access.ModuleVisible.
+	Rights      []string
+	GuestRights []string
 }
 
 // Accounts tells display name and language of an account.
@@ -311,14 +313,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	admin, err := h.admin(r.Context(), p.ID)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
+	var admin *AdminEntry
 	counters := map[string]Count{}
+	// A guest has no administration, bell, chat or inbox
+	// (docs/konzept-gastkonten.md, section 5); the bar shows its menu.
+	acc.Guest = p.Guest
 	if !p.Guest {
-		// A guest has no bell, chat or inbox (docs/konzept-gastkonten.md).
+		if admin, err = h.admin(r.Context(), p.ID); err != nil {
+			h.fail(w, r, err)
+			return
+		}
 		counters = h.count(r.Context(), p.ID)
 	}
 	writeJSON(w, http.StatusOK, Response{
@@ -366,6 +370,9 @@ type Account struct {
 	// Language is the language the account chose (i18n.Codes), left out
 	// while it has chosen none. The bar asks the page to follow it.
 	Language string `json:"language,omitempty"`
+	// Guest is true for a guest account and left out for every other: the
+	// bar then shows only the modules and the menu of a guest.
+	Guest bool `json:"guest,omitempty"`
 }
 
 // ModuleEntry is one tile of the app grid.
@@ -380,7 +387,7 @@ type ModuleEntry struct {
 func (h *Handler) visible(ctx context.Context, set *ModuleSet, accountID string) ([]ModuleEntry, error) {
 	out := []ModuleEntry{}
 	for _, m := range set.modules {
-		ok, err := access.ModuleVisible(ctx, h.rights, accountID, m.Rights)
+		ok, err := access.ModuleVisible(ctx, h.rights, accountID, access.Module{ID: m.ID, Rights: m.Rights, GuestRights: m.GuestRights})
 		if err != nil {
 			return nil, fmt.Errorf("topbar: rights of module %s: %w", m.ID, err)
 		}

@@ -3418,7 +3418,10 @@
     "error": "Your hosts could not be loaded.",
     "oneHost": "{{name}} will share something with you in a module such as the beekeeping.",
     "manyHosts": "Your hosts will share something with you in a module such as the beekeeping.",
-    "later": "Once that has happened, things continue here. You stay signed in on this device."
+    "later": "Once that has happened, things continue here. You stay signed in on this device.",
+    "appsTitle": "Your apps",
+    "appsIntro": "Choose where you want to continue.",
+    "opening": "Opening your apps …"
   },
   "guestAccess": {
     "title": "My guest access",
@@ -3428,6 +3431,12 @@
       "button": "Sign out",
       "label": "Sign out and My guest access",
       "access": "My guest access"
+    },
+    "apps": {
+      "title": "Your apps",
+      "loading": "Loading your apps …",
+      "error": "Your apps could not be loaded.",
+      "none": "Nothing shared yet. Once someone shares something with you, it shows here."
     },
     "name": {
       "title": "Name",
@@ -3457,6 +3466,11 @@
       "leaveLast": "{{name}} is your last host. Your account will be locked and deleted after 7 days.",
       "left": "Host left."
     }
+  },
+  "guestSignOut": {
+    "title": "Sign out",
+    "text": "You sign out on this device. You get back in with a new link from your host or, if you set one up, with your passkey.",
+    "back": "Back to My guest access"
   },
   "helpers": {
     "menu": "My helpers",

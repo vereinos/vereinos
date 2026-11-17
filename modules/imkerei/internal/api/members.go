@@ -46,7 +46,7 @@ func memberRole(role string) (store.Role, error) {
 
 func (s *server) listMembers(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	snap, fresh := s.Directory.Current(r.Context())
-	list, err := s.Store.Members(r.Context(), store.Actor{Sub: sess.Sub, Shares: fresh}, r.PathValue("id"))
+	list, err := s.Store.Members(r.Context(), actorOf(r, sess, fresh), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -59,8 +59,8 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request, sess *sessi
 }
 
 // addMember is POST /api/apiaries/{id}/members: the owner shares the
-// apiary with a member chosen from the directory, active at once. It
-// replaces the invitations of Stockkarte.
+// apiary with a member or one of the owner's helpers (Snapshot.Allowed),
+// active at once. It replaces the invitations of Stockkarte.
 func (s *server) addMember(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in struct {
 		UserID *string `json:"userId"`
@@ -99,11 +99,13 @@ func (s *server) addMember(w http.ResponseWriter, r *http.Request, sess *session
 		s.fail(w, r, store.ErrSelf)
 		return
 	}
-	if _, ok, err := s.Directory.Find(r.Context(), sub); err != nil {
+	// A helper of another keeper gets the same answer as an unknown
+	// subject: nothing tells that a guest has other hosts.
+	if _, ok, err := s.Directory.FindFor(r.Context(), sess.Sub, sub); err != nil {
 		s.fail(w, r, err)
 		return
 	} else if !ok {
-		s.fail(w, r, badRequest("userId is not an active member"))
+		s.fail(w, r, badRequest("userId is not an active member or one of your helpers"))
 		return
 	}
 	m, err := s.Store.AddMember(r.Context(), actor, id, sub, role)
@@ -139,7 +141,7 @@ func (s *server) updateMember(w http.ResponseWriter, r *http.Request, sess *sess
 		}
 	}
 	snap, fresh := s.Directory.Current(r.Context())
-	m, err := s.Store.UpdateMember(r.Context(), store.Actor{Sub: sess.Sub, Shares: fresh}, r.PathValue("id"), r.PathValue("memberId"), role)
+	m, err := s.Store.UpdateMember(r.Context(), actorOf(r, sess, fresh), r.PathValue("id"), r.PathValue("memberId"), role)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -165,41 +167,60 @@ func (s *server) leaveApiary(w http.ResponseWriter, r *http.Request, sess *sessi
 }
 
 // listDirectory is GET /api/directory: whom the caller may choose as a
-// helper, by name, without the caller.
+// helper. helpers are the caller's own helpers (members and guests),
+// members the other members; the caller and pairs of other hosts are
+// left out, and no subject shows twice.
 func (s *server) listDirectory(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	snap, fresh := s.Directory.Current(r.Context())
 	if !fresh {
 		s.fail(w, r, directory.ErrUnavailable)
 		return
 	}
-	type entry struct {
+	type helper struct {
+		UserID string `json:"userId"`
+		Name   string `json:"name"`
+		Guest  bool   `json:"guest"`
+	}
+	type member struct {
 		UserID string `json:"userId"`
 		Name   string `json:"name"`
 	}
+	helpers := snap.Helpers(sess.Sub)
 	members := snap.Members(sess.Sub)
 	out := struct {
-		Members []entry `json:"members"`
-	}{Members: make([]entry, 0, len(members))}
+		Helpers []helper `json:"helpers"`
+		Members []member `json:"members"`
+	}{Helpers: make([]helper, 0, len(helpers)), Members: make([]member, 0, len(members))}
+	own := make(map[string]bool, len(helpers))
+	for _, h := range helpers {
+		if h.Sub == sess.Sub {
+			continue
+		}
+		own[h.Sub] = true
+		out.Helpers = append(out.Helpers, helper{h.Sub, h.Name, h.Guest})
+	}
 	for _, m := range members {
-		out.Members = append(out.Members, entry{m.Sub, m.Name})
+		if !own[m.Sub] {
+			out.Members = append(out.Members, member{m.Sub, m.Name})
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // ReconcileShares returns the reconciliation of the directory client: it
-// matches the shares in st with a new directory and logs the counts, never
-// a subject.
-func ReconcileShares(st *store.Store, log *slog.Logger) func(context.Context, func(string) bool) error {
+// matches the shares in st with a new directory (members and helper
+// pairs) and logs the counts, never a subject.
+func ReconcileShares(st *store.Store, log *slog.Logger) func(context.Context, *directory.Snapshot) error {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return func(ctx context.Context, present func(string) bool) error {
-		r, err := st.Reconcile(ctx, present)
+	return func(ctx context.Context, snap *directory.Snapshot) error {
+		r, err := st.Reconcile(ctx, snap)
 		if err != nil {
 			return err
 		}
 		if r != (store.Reconciled{}) {
-			log.InfoContext(ctx, "imkerei: shares reconciled with the member directory",
+			log.InfoContext(ctx, "imkerei: shares reconciled with the directory",
 				"missing", r.Missing, "back", r.Back, "deleted", r.Deleted, "unlinked", r.Unlinked)
 		}
 		return nil

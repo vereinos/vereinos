@@ -26,31 +26,36 @@ func (r Role) allows(need Role) bool { return roleRank[r] >= roleRank[need] }
 // Actor is who asks: the pairwise subject of the session and whether
 // shares count. Shares count only while the member directory of the core
 // is fresh (package directory); without it only owners reach their own
-// apiaries.
+// apiaries. SharesOnly leaves out the own apiaries: an account that acts
+// by the right imkerei.helfen alone reaches only what is shared with it.
 type Actor struct {
-	Sub    string
-	Shares bool
+	Sub        string
+	Shares     bool
+	SharesOnly bool
 }
 
 // Owner is an actor for which only its own apiaries count.
 func Owner(sub string) Actor { return Actor{Sub: sub} }
 
-// args returns the named arguments :sub and :shares of accessCTE, then
-// more.
+// args returns the named arguments :sub, :shares and :owned of
+// accessCTE, then more.
 func (a Actor) args(more ...any) []any {
-	shares := 0
+	shares, owned := 0, 1
 	if a.Shares {
 		shares = 1
 	}
-	return append([]any{sql.Named("sub", a.Sub), sql.Named("shares", shares)}, more...)
+	if a.SharesOnly {
+		owned = 0
+	}
+	return append([]any{sql.Named("sub", a.Sub), sql.Named("shares", shares), sql.Named("owned", owned)}, more...)
 }
 
 // accessCTE is the table access(apiary_id, role) of the apiaries the actor
-// reaches: its own, and those shared with it when shares count and its
-// subject is in the directory (missing_since IS NULL). Every query of
-// apiaries, hives and members goes through it.
+// reaches: its own unless SharesOnly, and those shared with it when shares
+// count and its subject is in the directory (missing_since IS NULL). Every
+// query of apiaries, hives and members goes through it.
 const accessCTE = `WITH access (apiary_id, role) AS (
-	SELECT id, 'OWNER' FROM apiaries WHERE owner_sub = :sub
+	SELECT id, 'OWNER' FROM apiaries WHERE :owned = 1 AND owner_sub = :sub
 	UNION ALL
 	SELECT m.apiary_id, m.role FROM apiary_members m JOIN apiaries o ON o.id = m.apiary_id
 	WHERE :shares = 1 AND m.member_sub = :sub AND m.missing_since IS NULL AND o.owner_sub <> :sub

@@ -94,7 +94,8 @@ func TestSetListRemoveLoad(t *testing.T) {
 	}
 	imk := testManifest("imkerei", &manifest.Ingress{Port: 3000, Path: "/app/"})
 	imk.Name = map[string]string{"de": "Imkerei", "en": "Beekeeping"}
-	imk.Provides.Rights = []string{"imkerei.voelker.lesen"}
+	imk.Provides.Rights = []string{"imkerei.voelker.lesen", "imkerei.helfen"}
+	imk.Provides.GuestRights = []string{"imkerei.helfen"}
 	addClient(t, st, imk)
 	addClient(t, st, testManifest("kasse", nil))
 	now := time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)
@@ -138,7 +139,7 @@ func TestSetListRemoveLoad(t *testing.T) {
 	}
 	mods, err := Load(ctx, st, quiet)
 	want := Module{ID: "imkerei", Label: label, Upstream: "unix:/run/vereinos/ingress/imkerei.sock", Path: "/app/",
-		Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Rights: []string{"imkerei.voelker.lesen"}}
+		Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Rights: []string{"imkerei.voelker.lesen", "imkerei.helfen"}, GuestRights: []string{"imkerei.helfen"}}
 	if err != nil || len(mods) != 1 || !reflect.DeepEqual(mods[0], want) {
 		t.Fatalf("load: %+v, %v", mods, err)
 	}

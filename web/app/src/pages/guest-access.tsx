@@ -4,6 +4,7 @@ import { KeyRound, Pencil, Plus, Trash2, UserMinus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { AddPasskeyDialog } from '@/components/add-passkey-dialog';
 import { DataExportPanel } from '@/components/data-export-panel';
+import { GuestAppList, useGuestApps } from '@/components/guest-apps';
 import { GuestLayout } from '@/components/guest-layout';
 import { useGuestPasskeys } from '@/components/guest-passkey';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -41,6 +42,7 @@ export function GuestAccessPage() {
   const { settings, update } = useSettings();
   const me = auth.state === 'guest' ? auth.me : undefined;
   const { passkeys, reload: reloadPasskeys } = useGuestPasskeys();
+  const apps = useGuestApps();
   const { withReauth, dialog: reauthDialog } = useReauth(false);
   const [hosts, setHosts] = useState<Hosts>({ state: 'loading' });
   const [name, setName] = useState(me?.displayName ?? '');
@@ -136,6 +138,20 @@ export function GuestAccessPage() {
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {error}
       </div>
+
+      <section aria-labelledby="guest-apps-title" className={cardClass}>
+        <h2 id="guest-apps-title" className="text-title-large">
+          {t('guestAccess.apps.title')}
+        </h2>
+        {apps.state === 'loading' && (
+          <p role="status" className="text-body-medium">
+            {t('guestAccess.apps.loading')}
+          </p>
+        )}
+        {apps.state === 'error' && <p className="text-body-medium">{t('guestAccess.apps.error')}</p>}
+        {apps.state === 'ready' && apps.apps.length === 0 && <p className="text-body-medium">{t('guestAccess.apps.none')}</p>}
+        {apps.state === 'ready' && apps.apps.length > 0 && <GuestAppList apps={apps.apps} account={me?.id ?? ''} labelledBy="guest-apps-title" />}
+      </section>
 
       <section aria-labelledby="guest-name-title" className={cardClass}>
         <h2 id="guest-name-title" className="text-title-large">

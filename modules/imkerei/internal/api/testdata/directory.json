@@ -1,9 +1,17 @@
 {
-  "members": [
+  "helpers": [
     {
       "userId": "sub-bernd-Q9z",
-      "name": "Bernd Bienenfreund"
+      "name": "Bernd Bienenfreund",
+      "guest": false
     },
+    {
+      "userId": "sub-tom-G5h",
+      "name": "Tom Gartenfreund",
+      "guest": true
+    }
+  ],
+  "members": [
     {
       "userId": "sub-clara-K2w",
       "name": "Clara Wabenfee"

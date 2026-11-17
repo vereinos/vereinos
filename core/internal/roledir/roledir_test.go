@@ -56,6 +56,8 @@ func (noRights) HasRight(context.Context, string, access.Right) (bool, error) { 
 
 func (noRights) Guest(context.Context, string) (bool, error) { return false, nil }
 
+func (noRights) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
+
 type env struct {
 	t       *testing.T
 	st      *store.Store

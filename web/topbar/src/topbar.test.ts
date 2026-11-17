@@ -439,6 +439,72 @@ describe('profile', () => {
   });
 });
 
+describe('guest', () => {
+  const GUEST = {
+    ...DATA,
+    account: { displayName: 'Tom', guest: true },
+    // What the core never sends a guest, the bar does not show either.
+    admin: { url: `${CORE}/verwaltung` },
+    counters: { notifications: { unread: 3, url: `${CORE}/benachrichtigungen` } },
+  };
+  const names = (bar: VosTopbar) => $$(bar, '.tile').map((t) => t.querySelector('.tile-name')?.textContent);
+
+  it('shows only the modules: no club, no administration, no counters', async () => {
+    stubFetch(() => json(GUEST));
+    const bar = await mount();
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).toEqual(['Imkerei', 'Kasse']);
+    expect(bar.shadowRoot!.innerHTML).not.toContain('Verwaltung');
+    expect(bar.shadowRoot!.innerHTML).not.toContain(`href="${CORE}/"`);
+    expect($$(bar, '.counter')).toEqual([]);
+  });
+
+  it.each([
+    ['de', ['Mein Gastzugang', 'Abmelden']],
+    ['en', ['My guest access', 'Sign out']],
+  ] as const)('has the menu "My guest access" and "Sign out" with links into the core (%s)', async (lang, texts) => {
+    stubFetch(() => json(GUEST));
+    const bar = await mount({ core: CORE, current: 'imkerei', lang });
+    $(bar, '.profile-btn')!.click();
+    const menu = $(bar, '.profile')!;
+    expect(menu.hidden).toBe(false);
+    const links = [...menu.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
+    expect(links).toEqual([
+      [texts[0], `${CORE}/gast/zugang`],
+      [texts[1], `${CORE}/gast/abmelden`],
+    ]);
+    expect(menu.querySelectorAll('button')).toHaveLength(0);
+    expect(active(bar)).toBe(menu.querySelector('a'));
+  });
+
+  it('says when there is no app', async () => {
+    stubFetch(() => json({ ...GUEST, modules: [] }));
+    const bar = await mount({ core: CORE });
+    $(bar, '.grid-btn')!.click();
+    expect($$(bar, '.tile')).toEqual([]);
+    expect($(bar, '.empty')?.textContent).toBe('Noch keine weiteren Apps');
+  });
+
+  it('keeps the bar of a member as it was without guest', async () => {
+    stubFetch(() => json({ ...GUEST, account: { displayName: 'Erika', guest: false } }));
+    const bar = await mount();
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).toEqual(['Verein', 'Verwaltung', 'Imkerei', 'Kasse']);
+    expect($$(bar, '.counter')).toHaveLength(1);
+    $(bar, '.profile-btn')!.click();
+    expect([...$(bar, '.profile')!.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([`${CORE}/konto/sicherheit`, `${CORE}/`]);
+  });
+
+  it('has the texts in German and English', () => {
+    for (const k of ['guestAccess', 'signOut'] as const) {
+      expect(MESSAGES.de[k]?.trim(), `de ${k}`).toBeTruthy();
+      expect(MESSAGES.en[k]?.trim(), `en ${k}`).toBeTruthy();
+    }
+    expect(MESSAGES.de.guestAccess).toBe('Mein Gastzugang');
+    expect(MESSAGES.en.signOut).toBe('Sign out');
+  });
+});
+
 describe('without session or on errors', () => {
   it('shows only the app name and "Anmelden" on 401', async () => {
     stubFetch(() => json({ error: 'unauthenticated' }, 401));

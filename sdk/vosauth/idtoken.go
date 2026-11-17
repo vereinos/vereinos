@@ -32,6 +32,10 @@ type Identity struct {
 	// "locale", e.g. "fr" or "zh-Hans"); "" if it chose none or the value
 	// is malformed. Then fall back to the browser language, else English.
 	Locale string
+	// Guest is true for a guest account (claim "vos_guest"): someone a
+	// member invited to help, not a member. A module gives a guest access
+	// only to what a member shared with it (docs/module-anmeldung.md).
+	Guest bool
 }
 
 // IDTokenCheck holds what an ID token must match.
@@ -45,7 +49,9 @@ type IDTokenCheck struct {
 
 // VerifyIDToken checks an ID token of the core (OIDC Core §3.1.3.7): ES256
 // with a key of the JWKS, typ JWT or none (a call token is refused by its
-// typ), iss, aud, nonce and time, and returns sub, name, vos_rights and locale.
+// typ), iss, aud, nonce and time, and returns sub, name, vos_rights,
+// locale and vos_guest. A vos_guest that is not a boolean makes the token
+// invalid: a module must never take a guest for a member.
 func VerifyIDToken(ctx context.Context, token string, c IDTokenCheck) (Identity, error) {
 	if token == "" || len(token) > maxIDTokenLen {
 		return Identity{}, invalid("empty or too long")
@@ -104,7 +110,13 @@ func VerifyIDToken(ctx context.Context, token string, c IDTokenCheck) (Identity,
 			return Identity{}, invalid("right out of range")
 		}
 	}
-	return Identity{Sub: sub, Name: name, Rights: rights, Locale: locale(t.claims)}, nil
+	var guest bool
+	if raw, ok := t.claims["vos_guest"]; ok && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &guest); err != nil {
+			return Identity{}, invalid("vos_guest is not a boolean")
+		}
+	}
+	return Identity{Sub: sub, Name: name, Rights: rights, Locale: locale(t.claims), Guest: guest}, nil
 }
 
 // locale returns the claim "locale" if it is a well-formed tag. It is

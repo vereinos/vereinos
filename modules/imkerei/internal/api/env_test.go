@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 const (
@@ -45,7 +47,21 @@ var (
 	clara     = user{"sub-clara-K2w", "Clara Wabenfee", readWrite}
 	dieter    = user{"sub-dieter-P7r", "Dieter Drohne", readWrite}
 	erika     = user{"sub-erika-M4t", "Erika Schwarmfang", readWrite}
+	// tom and gina are guests: no members, only the right to help.
+	tom  = user{"sub-tom-G5h", "Tom Gartenfreund", []string{api.RightHelp}}
+	gina = user{"sub-gina-R8c", "Gina Gast", []string{api.RightHelp}}
 )
+
+// helperPair is a pair of the helper directory of the fake core.
+type helperPair struct {
+	host   string
+	helper user
+	guest  bool
+}
+
+// defaultHelpers: Anna is the host of the member Bernd and the guest Tom,
+// Clara of the guest Gina; sorted by host, then sub, like the core.
+var defaultHelpers = []helperPair{{anna.sub, bernd, false}, {anna.sub, tom, true}, {clara.sub, gina, true}}
 
 // grant is a code the fake core handed out.
 type grant struct {
@@ -82,6 +98,10 @@ type env struct {
 	directory []user
 	dirStatus int
 	dirCalls  int
+	// helpers is the helper directory of the fake core; helperStatus, if
+	// set, its answer instead.
+	helpers      []helperPair
+	helperStatus int
 }
 
 func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
@@ -93,6 +113,7 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 		codes:     map[string]grant{},
 		logs:      &bytes.Buffer{},
 		directory: []user{anna, bernd, clara, dieter, erika},
+		helpers:   defaultHelpers,
 	}
 	e.core = httptest.NewServer(http.HandlerFunc(e.serveCore))
 	t.Cleanup(e.core.Close)
@@ -186,6 +207,40 @@ func (e *env) serveCore(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"members": list})
+	case "GET /api/v1/module/helpers":
+		id, sec, ok := r.BasicAuth()
+		id, _ = url.QueryUnescape(id)
+		sec, _ = url.QueryUnescape(sec)
+		if !ok || id != clientID || sec != secret || r.URL.RawQuery != "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.helperStatus != 0 {
+			w.WriteHeader(e.helperStatus)
+			_, _ = io.WriteString(w, `{"error":"forbidden"}`)
+			return
+		}
+		type entry struct {
+			Host  string `json:"host"`
+			Sub   string `json:"sub"`
+			Name  string `json:"name"`
+			Guest bool   `json:"guest"`
+		}
+		list := []entry{}
+		for _, h := range e.helpers {
+			list = append(list, entry{h.host, h.helper.sub, h.helper.name, h.guest})
+		}
+		body, err := json.Marshal(map[string]any{"helpers": list})
+		if err == nil {
+			err = vosconform.ValidateHelpers(body)
+		}
+		if err != nil {
+			e.t.Errorf("helper directory of the fake core: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
 	case "GET /oidc/jwks":
 		_, _ = w.Write(vosauthtest.JWKS(e.key))
 	case "POST /oidc/token":
@@ -374,11 +429,32 @@ func mustStatus(t *testing.T, w *httptest.ResponseRecorder, status int) {
 	}
 }
 
-// setDirectory changes what the fake core lists in its directory.
+// setDirectory changes what the fake core lists in its directory. Like
+// the core, it drops the pairs of the helper directory whose host or
+// member helper is gone.
 func (e *env) setDirectory(users ...user) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.directory = users
+	in := func(sub string) bool { return slices.ContainsFunc(users, func(u user) bool { return u.sub == sub }) }
+	e.helpers = slices.DeleteFunc(slices.Clone(e.helpers), func(p helperPair) bool {
+		return !in(p.host) || !p.guest && !in(p.helper.sub)
+	})
+}
+
+// setHelpers changes the helper directory of the fake core.
+func (e *env) setHelpers(pairs ...helperPair) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.helpers = pairs
+}
+
+// setHelperStatus makes the helper directory of the fake core answer
+// status (0: the list again).
+func (e *env) setHelperStatus(status int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.helperStatus = status
 }
 
 // setDirStatus makes the directory of the fake core answer status (0: the

@@ -204,8 +204,8 @@ func TestHelpers(t *testing.T) {
 			continue
 		}
 		for lang, want := range map[string][]string{
-			"de": {"7 Tage", "24 Stunden", "180 Tage", "Gerätebezeichnung", "lit. b", "lit. f", "core.helpers.read", "zwischen Mitgliedern", "Gast-Rechte"},
-			"en": {"7 days", "24 hours", "180 days", "device label", "(b)", "(f)", "core.helpers.read", "between members", "guest rights"},
+			"de": {"7 Tage", "24 Stunden", "180 Tage", "Gerätebezeichnung", "lit. b", "lit. f", "core.helpers.read", "zwischen Mitgliedern", "Gast-Rechte", "vos_guest"},
+			"en": {"7 days", "24 hours", "180 days", "device label", "(b)", "(f)", "core.helpers.read", "between members", "guest rights", "vos_guest"},
 		} {
 			text := strings.Join([]string{r.Purpose.In(lang), r.DataCategories.In(lang), r.LegalBasis.In(lang), r.Retention.In(lang), r.Recipients.In(lang)}, " ")
 			for _, w := range want {

@@ -356,7 +356,10 @@ func (s *Service) accounts(ctx context.Context, query string, args ...any) ([]st
 // visible reports whether accountID may see module m
 // (access.ModuleVisible).
 func (s *Service) visible(ctx context.Context, accountID string, m *manifest.Manifest) (bool, error) {
-	ok, err := access.ModuleVisible(ctx, s.rights, accountID, m.Provides.Rights)
+	// No GuestRights on purpose: guests have no desk, calendar or bell
+	// (docs/konzept-gastkonten.md, section 5), so a guest sees no module
+	// here.
+	ok, err := access.ModuleVisible(ctx, s.rights, accountID, access.Module{ID: m.ID, Rights: m.Provides.Rights})
 	if err != nil {
 		return false, fmt.Errorf("notify: rights: %w", err)
 	}

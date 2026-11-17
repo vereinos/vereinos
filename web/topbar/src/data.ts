@@ -24,6 +24,8 @@ export interface TopbarData {
   modules: ModuleEntry[];
   /** The administration area of the core; only for accounts with an administration right. */
   admin?: { url: string };
+  /** A guest account: the bar shows only its modules and the menu of a guest. */
+  guest: boolean;
   counters: Partial<Record<CounterKey, Count>>;
 }
 
@@ -78,6 +80,7 @@ export function parseTopbar(body: unknown): TopbarData | undefined {
     coreUrl: typeof body.coreUrl === 'string' ? body.coreUrl : '',
     modules,
     ...(adminUrl ? { admin: { url: adminUrl } } : {}),
+    guest: body.account.guest === true,
     counters,
   };
 }

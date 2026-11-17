@@ -7,14 +7,18 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 const (
@@ -30,6 +34,16 @@ type fakeCore struct {
 	mu      sync.Mutex
 	members []map[string]string
 	status  int // answer instead of the directory, 0 for none
+	// helpers is the helper directory; helperStatus and helperBody, if
+	// set, its answer instead; helperSlow makes it wait until the
+	// request ends.
+	helpers      []map[string]any
+	helperStatus int
+	helperBody   string
+	helperSlow   bool
+	helperCalls  int
+	// helperConditional counts helper calls with If-None-Match.
+	helperConditional int
 	// down closes every connection without an answer, like the core
 	// when it is not running.
 	down  bool
@@ -43,7 +57,8 @@ type fakeCore struct {
 }
 
 func newFakeCore(t *testing.T) *fakeCore {
-	f := &fakeCore{t: t, members: []map[string]string{{"sub": "s-anna", "name": "Anna"}, {"sub": "s-bernd", "name": "Bernd"}}}
+	f := &fakeCore{t: t, members: []map[string]string{{"sub": "s-anna", "name": "Anna"}, {"sub": "s-bernd", "name": "Bernd"}},
+		helpers: []map[string]any{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -55,6 +70,10 @@ func (f *fakeCore) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	if hold != nil {
 		<-hold
+	}
+	if r.URL.Path == HelpersPath {
+		f.serveHelpers(w, r)
+		return
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -98,6 +117,67 @@ func (f *fakeCore) serve(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
+// authorized checks the client credentials like the core.
+func authorized(r *http.Request) bool {
+	id, sec, ok := r.BasicAuth()
+	id, _ = url.QueryUnescape(id)
+	sec, _ = url.QueryUnescape(sec)
+	return ok && id == clientID && sec == secret
+}
+
+// serveHelpers serves the helper directory like the core does.
+func (f *fakeCore) serveHelpers(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.helperCalls++
+	slow, down := f.helperSlow, f.down
+	f.mu.Unlock()
+	if slow {
+		<-r.Context().Done()
+		return
+	}
+	if down {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Method != http.MethodGet || r.URL.RawQuery != "" {
+		f.t.Errorf("request %s %s", r.Method, r.URL)
+	}
+	if !authorized(r) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if f.helperStatus != 0 {
+		w.WriteHeader(f.helperStatus)
+		_, _ = w.Write([]byte(`{"error":"forbidden"}`))
+		return
+	}
+	if f.helperBody != "" {
+		_, _ = w.Write([]byte(f.helperBody))
+		return
+	}
+	body, _ := json.Marshal(map[string]any{"helpers": f.helpers})
+	if err := vosconform.ValidateHelpers(body); err != nil {
+		f.t.Errorf("fake helper directory: %v", err)
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + base64.RawURLEncoding.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	if inm := r.Header.Get("If-None-Match"); inm != "" {
+		f.helperConditional++
+		if inm == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
+}
+
 func (f *fakeCore) set(fn func(f *fakeCore)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -115,8 +195,10 @@ type testClient struct {
 	now        time.Time
 	mu         sync.Mutex
 	reconciled []map[string]bool
-	failWith   error
-	logs       *bytes.Buffer
+	// lastSnap is the snapshot of the last reconciliation.
+	lastSnap *Snapshot
+	failWith error
+	logs     *bytes.Buffer
 }
 
 func newTestClient(t *testing.T, core *fakeCore) *testClient {
@@ -129,7 +211,7 @@ func newTestClient(t *testing.T, core *fakeCore) *testClient {
 			return tc.now
 		},
 		Logger: slog.New(slog.NewTextHandler(&lockedWriter{w: tc.logs}, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		Reconcile: func(_ context.Context, present func(string) bool) error {
+		Reconcile: func(_ context.Context, snap *Snapshot) error {
 			tc.mu.Lock()
 			defer tc.mu.Unlock()
 			if tc.failWith != nil {
@@ -137,9 +219,10 @@ func newTestClient(t *testing.T, core *fakeCore) *testClient {
 			}
 			seen := map[string]bool{}
 			for _, sub := range []string{"s-anna", "s-bernd", "s-clara"} {
-				seen[sub] = present(sub)
+				seen[sub] = snap.Known(sub)
 			}
 			tc.reconciled = append(tc.reconciled, seen)
+			tc.lastSnap = snap
 			return nil
 		},
 	})
@@ -272,11 +355,11 @@ func TestFailClosed(t *testing.T) {
 			if snap, ok := c.Current(ctx); ok || snap != nil {
 				t.Fatalf("after MaxAge: fresh %v, names still in memory %v", ok, snap != nil)
 			}
-			if c.etag != "" {
+			if c.memberTag != "" || c.helperTag != "" {
 				t.Fatal("ETag kept after MaxAge")
 			}
-			if _, _, err := c.Find(ctx, "s-anna"); !errors.Is(err, ErrUnavailable) {
-				t.Fatalf("Find without a fresh directory: %v", err)
+			if _, _, err := c.FindFor(ctx, "s-bernd", "s-anna"); !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("FindFor without a fresh directory: %v", err)
 			}
 			// The core is back: fresh again, with a full answer.
 			core.set(func(f *fakeCore) { f.status, f.down = 0, false })
@@ -304,11 +387,11 @@ func TestFailClosed(t *testing.T) {
 			if snap, ok := c.Current(ctx); ok || snap != nil {
 				t.Fatalf("after %d: fresh %v, names still in memory %v", status, ok, snap != nil)
 			}
-			if c.etag != "" {
+			if c.memberTag != "" || c.helperTag != "" {
 				t.Fatalf("ETag kept after %d", status)
 			}
-			if _, _, err := c.Find(ctx, "s-anna"); !errors.Is(err, ErrUnavailable) {
-				t.Fatalf("Find after %d: %v", status, err)
+			if _, _, err := c.FindFor(ctx, "s-bernd", "s-anna"); !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("FindFor after %d: %v", status, err)
 			}
 			core.set(func(f *fakeCore) { f.status = 0 })
 			c.advance(RefreshEvery)
@@ -332,7 +415,7 @@ func TestFailClosed(t *testing.T) {
 		}
 		c.advance(time.Second)
 		c.current()
-		if c.snap != nil || c.etag != "" {
+		if c.snap != nil || c.memberTag != "" || c.helperTag != "" {
 			t.Fatal("directory kept after MaxAge")
 		}
 		if now, _, _ := core.count(); now != calls {
@@ -352,8 +435,8 @@ func TestFailClosed(t *testing.T) {
 		if snap, ok := c.Current(context.Background()); ok || snap != nil {
 			t.Fatal("nil client is fresh")
 		}
-		if _, _, err := c.Find(context.Background(), "s-anna"); !errors.Is(err, ErrUnavailable) {
-			t.Fatalf("nil client Find: %v", err)
+		if _, _, err := c.FindFor(context.Background(), "s-bernd", "s-anna"); !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("nil client FindFor: %v", err)
 		}
 		c.Run(context.Background())
 	})
@@ -371,25 +454,25 @@ func TestFindForcesFetch(t *testing.T) {
 	core := newFakeCore(t)
 	c := newTestClient(t, core)
 	ctx := context.Background()
-	if _, ok, err := c.Find(ctx, "s-anna"); !ok || err != nil {
+	if _, ok, err := c.FindFor(ctx, "s-bernd", "s-anna"); !ok || err != nil {
 		t.Fatalf("Anna: %v %v", ok, err)
 	}
 	// Clara joins the club; her sub is unknown and forces a fetch, but
 	// only once per ForceEvery.
 	core.set(func(f *fakeCore) { f.members = append(f.members, map[string]string{"sub": "s-clara", "name": "Clara"}) })
 	c.advance(ForceEvery - time.Second)
-	if _, ok, err := c.Find(ctx, "s-clara"); ok || err != nil {
+	if _, ok, err := c.FindFor(ctx, "s-anna", "s-clara"); ok || err != nil {
 		t.Fatalf("Clara before ForceEvery: %v %v", ok, err)
 	}
 	if calls, _, _ := core.count(); calls != 1 {
 		t.Fatalf("calls: %d", calls)
 	}
 	c.advance(time.Second)
-	name, ok, err := c.Find(ctx, "s-clara")
+	name, ok, err := c.FindFor(ctx, "s-anna", "s-clara")
 	if !ok || err != nil || name != "Clara" {
 		t.Fatalf("Clara after ForceEvery: %q %v %v", name, ok, err)
 	}
-	if _, ok, _ := c.Find(ctx, "s-nobody"); ok {
+	if _, ok, _ := c.FindFor(ctx, "s-anna", "s-nobody"); ok {
 		t.Fatal("unknown sub found")
 	}
 	if calls, _, _ := core.count(); calls != 2 {
@@ -431,7 +514,7 @@ func TestLogs(t *testing.T) {
 	c.advance(RefreshEvery)
 	c.Current(ctx)
 	c.advance(ForceEvery)
-	c.Find(ctx, "s-clara")
+	c.FindFor(ctx, "s-anna", "s-clara")
 	logs := c.logs.String()
 	if !strings.Contains(logs, "403") {
 		t.Errorf("log lacks the status: %s", logs)
@@ -442,4 +525,180 @@ func TestLogs(t *testing.T) {
 			t.Errorf("log holds %q", word)
 		}
 	}
+}
+
+// helperPairs are the pairs of the fake core: Anna is the host of Bernd
+// (a member) and the guest Tom, Clara of the guests Gina and Tom.
+var helperPairs = []map[string]any{
+	{"host": "s-anna", "sub": "s-bernd", "name": "Bernd", "guest": false},
+	{"host": "s-anna", "sub": "s-tom", "name": "Tom", "guest": true},
+	{"host": "s-clara", "sub": "s-gina", "name": "Gina", "guest": true},
+	{"host": "s-clara", "sub": "s-tom", "name": "Tom", "guest": true},
+}
+
+func TestHelpers(t *testing.T) {
+	core := newFakeCore(t)
+	core.set(func(f *fakeCore) { f.helpers = helperPairs })
+	c := newTestClient(t, core)
+	ctx := context.Background()
+	snap, ok := c.Current(ctx)
+	if !ok {
+		t.Fatal("not fresh")
+	}
+	if got, want := snap.Helpers("s-anna"), []Helper{{"s-bernd", "Bernd", false}, {"s-tom", "Tom", true}}; !slices.Equal(got, want) {
+		t.Errorf("helpers of Anna: %+v", got)
+	}
+	if got, want := snap.Helpers("s-clara"), []Helper{{"s-gina", "Gina", true}, {"s-tom", "Tom", true}}; !slices.Equal(got, want) {
+		t.Errorf("helpers of Clara: %+v", got)
+	}
+	if got := snap.Helpers("s-bernd"); got == nil || len(got) != 0 {
+		t.Errorf("helpers of Bernd: %#v", got)
+	}
+	for _, tc := range []struct {
+		host, sub string
+		want      bool
+	}{
+		{"s-anna", "s-tom", true},
+		{"s-anna", "s-bernd", true},
+		{"s-anna", "s-gina", false}, // a guest of Clara
+		{"s-bernd", "s-anna", true}, // a member
+		{"s-bernd", "s-tom", false},
+		{"s-anna", "s-nobody", false},
+	} {
+		if got := snap.Allowed(tc.host, tc.sub); got != tc.want {
+			t.Errorf("Allowed(%s, %s) = %v", tc.host, tc.sub, got)
+		}
+	}
+	if name, ok := snap.Name("s-gina"); !ok || name != "Gina" {
+		t.Errorf("name of a guest: %q %v", name, ok)
+	}
+	if snap.Has("s-gina") || !snap.Known("s-gina") || snap.Known("s-nobody") {
+		t.Error("Has or Known of a guest")
+	}
+	if !c.lastSnap.Known("s-tom") {
+		t.Error("reconciled without the helpers")
+	}
+	// A guest the core lists twice for one host shows once.
+	twice := newSnapshot(map[string]string{}, []helperEntry{{"h", "g", "Gast", true}, {"h", "g", "Gast", true}})
+	if got := twice.Helpers("h"); len(got) != 1 {
+		t.Errorf("one guest twice: %+v", got)
+	}
+	// 304 for both keeps the snapshot.
+	c.advance(RefreshEvery)
+	if again, _ := c.Current(ctx); again != snap {
+		t.Error("304 for both made a new snapshot")
+	}
+	core.mu.Lock()
+	cond := core.helperConditional
+	core.mu.Unlock()
+	if cond != 1 {
+		t.Errorf("conditional helper calls: %d", cond)
+	}
+	// A new pair comes with the next fetch, the members stay.
+	core.set(func(f *fakeCore) { f.helpers = helperPairs[:1] })
+	c.advance(RefreshEvery)
+	snap, _ = c.Current(ctx)
+	if snap.Allowed("s-anna", "s-tom") || !snap.Has("s-anna") {
+		t.Error("changed helpers not taken")
+	}
+	// FindFor: a guest of another host is not found, the own one is.
+	if _, ok, err := c.FindFor(ctx, "s-anna", "s-gina"); ok || err != nil {
+		t.Errorf("guest of Clara for Anna: %v %v", ok, err)
+	}
+	core.set(func(f *fakeCore) { f.helpers = helperPairs })
+	c.advance(ForceEvery)
+	if name, ok, err := c.FindFor(ctx, "s-anna", "s-tom"); !ok || err != nil || name != "Tom" {
+		t.Errorf("own guest after a forced fetch: %q %v %v", name, ok, err)
+	}
+}
+
+// TestHelperFailures: the directory is fresh only when both lists come.
+// 403 and 404 for the helpers mean "no helpers" (core.helpers.read not
+// confirmed, or an older core): members still count.
+func TestHelperFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		fail  func(*fakeCore)
+		fresh bool
+	}{
+		{"401", func(f *fakeCore) { f.helperStatus = http.StatusUnauthorized }, false},
+		{"500", func(f *fakeCore) { f.helperStatus = http.StatusInternalServerError }, false},
+		{"502", func(f *fakeCore) { f.helperStatus = http.StatusBadGateway }, false},
+		{"timeout", func(f *fakeCore) { f.helperSlow = true }, false},
+		{"not JSON", func(f *fakeCore) { f.helperBody = `helpers` }, false},
+		{"no helpers", func(f *fakeCore) { f.helperBody = `{}` }, false},
+		{"empty sub", func(f *fakeCore) { f.helperBody = `{"helpers":[{"host":"s-anna","sub":"","name":"x","guest":true}]}` }, false},
+		{"403", func(f *fakeCore) { f.helperStatus = http.StatusForbidden }, true},
+		{"404", func(f *fakeCore) { f.helperStatus = http.StatusNotFound }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			core := newFakeCore(t)
+			core.set(func(f *fakeCore) { f.helpers = helperPairs })
+			core.set(tc.fail)
+			c := newTestClient(t, core)
+			client := *core.srv.Client()
+			client.Timeout = 200 * time.Millisecond
+			c.cfg.Client = &client
+			ctx := context.Background()
+			snap, ok := c.Current(ctx)
+			if ok != tc.fresh {
+				t.Fatalf("fresh %v, want %v", ok, tc.fresh)
+			}
+			_, found, err := c.FindFor(ctx, "s-anna", "s-bernd")
+			if !tc.fresh {
+				if snap != nil || !errors.Is(err, ErrUnavailable) || len(c.reconciled) != 0 {
+					t.Fatalf("snapshot %v, FindFor %v, reconciled %v", snap, err, c.reconciled)
+				}
+				return
+			}
+			if !found || err != nil || !snap.Allowed("s-anna", "s-bernd") {
+				t.Fatalf("member without helpers: %v %v", found, err)
+			}
+			if snap.Allowed("s-anna", "s-tom") || len(snap.Helpers("s-anna")) != 0 || snap.Known("s-tom") {
+				t.Fatal("helpers although the core refused them")
+			}
+			if !strings.Contains(c.logs.String(), "status="+tc.name) {
+				t.Errorf("log lacks the status: %s", c.logs.String())
+			}
+		})
+	}
+	// Refused later: the helpers go at once, members stay; with 401 all.
+	for _, tc := range []struct {
+		status int
+		fresh  bool
+	}{{http.StatusForbidden, true}, {http.StatusNotFound, true}, {http.StatusUnauthorized, false}} {
+		t.Run(fmt.Sprintf("later %d", tc.status), func(t *testing.T) {
+			core := newFakeCore(t)
+			core.set(func(f *fakeCore) { f.helpers = helperPairs })
+			c := newTestClient(t, core)
+			ctx := context.Background()
+			if snap, _ := c.Current(ctx); !snap.Allowed("s-anna", "s-tom") {
+				t.Fatal("no helpers at first")
+			}
+			core.set(func(f *fakeCore) { f.helperStatus = tc.status })
+			c.advance(RefreshEvery)
+			snap, ok := c.Current(ctx)
+			if ok != tc.fresh || snap.Allowed("s-anna", "s-tom") {
+				t.Fatalf("after %d: fresh %v, Tom allowed %v", tc.status, ok, snap.Allowed("s-anna", "s-tom"))
+			}
+		})
+	}
+	// A failure of 5xx keeps the last directory with its helpers until
+	// MaxAge, like one of the members.
+	t.Run("later 500", func(t *testing.T) {
+		core := newFakeCore(t)
+		core.set(func(f *fakeCore) { f.helpers = helperPairs })
+		c := newTestClient(t, core)
+		ctx := context.Background()
+		c.Current(ctx)
+		core.set(func(f *fakeCore) { f.helperStatus = http.StatusInternalServerError })
+		c.advance(RefreshEvery)
+		if snap, ok := c.Current(ctx); !ok || !snap.Allowed("s-anna", "s-tom") {
+			t.Fatal("last directory lost after one failure")
+		}
+		c.advance(MaxAge)
+		if _, ok := c.Current(ctx); ok {
+			t.Fatal("fresh after MaxAge of failures")
+		}
+	})
 }

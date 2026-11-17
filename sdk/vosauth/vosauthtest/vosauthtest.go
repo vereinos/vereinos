@@ -111,6 +111,17 @@ func IDClaims(issuer, clientID, sub, name, nonce string, rights []string, now ti
 	}
 }
 
+// WithGuest sets the claim "vos_guest" of claims (from IDClaims) as the
+// core does for a guest account; false removes it, as for a member.
+func WithGuest(claims map[string]any, guest bool) map[string]any {
+	if guest {
+		claims["vos_guest"] = true
+	} else {
+		delete(claims, "vos_guest")
+	}
+	return claims
+}
+
 // WithLocale sets the claim "locale" of claims (from IDClaims) to locale,
 // as the core does for an account that chose a language; "" removes it.
 func WithLocale(claims map[string]any, locale string) map[string]any {

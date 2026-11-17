@@ -110,10 +110,13 @@ type Module struct {
 	// Path is ingress.path of the manifest: where GET / on the module host
 	// leads.
 	Path string
-	// Name and Rights are name and provides.rights of the manifest, for
-	// the app grid of the top bar (package topbar).
-	Name   map[string]string
-	Rights []string
+	// Name, Rights and GuestRights are name, provides.rights and
+	// provides.guest_rights of the stored manifest, the one the
+	// administration agreed to, for the app grid of the top bar (package
+	// topbar).
+	Name        map[string]string
+	Rights      []string
+	GuestRights []string
 }
 
 // Set stores the upstream of a registered module whose manifest declares
@@ -286,7 +289,7 @@ func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, 
 			logger.WarnContext(ctx, "ingress: the stored upstream of a module is invalid; its surface is not served. Run `vos-core ingress set` again.", "module", id)
 			continue
 		}
-		out = append(out, Module{ID: id, Label: label, Upstream: upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights})
+		out = append(out, Module{ID: id, Label: label, Upstream: upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("ingress: load: %w", err)
