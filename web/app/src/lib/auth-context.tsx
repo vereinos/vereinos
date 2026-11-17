@@ -85,7 +85,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await apiSignOut(everywhere);
     clearNotice();
     forgetTransport();
-    setAuth({ state: 'ready', status: { setupRequired: false, authenticated: false } });
+    setAuth((prev) => ({
+      state: 'ready',
+      status: {
+        setupRequired: false,
+        authenticated: false,
+        publicOrigin: prev.state === 'ready' ? prev.status.publicOrigin : undefined,
+      },
+    }));
   }, []);
 
   const value = useMemo(() => ({ auth, refresh, signOut }), [auth, refresh, signOut]);

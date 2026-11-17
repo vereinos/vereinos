@@ -47,6 +47,12 @@ func From(r *http.Request) netip.Addr {
 	return parse(r.RemoteAddr)
 }
 
+// TrustedPeer reports whether the direct sender of r (RemoteAddr, not
+// X-Forwarded-For) is one of the trusted proxies.
+func (rs *Resolver) TrustedPeer(r *http.Request) bool {
+	return rs.isTrusted(parse(r.RemoteAddr))
+}
+
 func (rs *Resolver) resolve(r *http.Request) netip.Addr {
 	remote := parse(r.RemoteAddr)
 	if !rs.isTrusted(remote) {

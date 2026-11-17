@@ -53,10 +53,21 @@ export interface ModuleInfo {
   update: ModuleUpdate;
 }
 
+/**
+ * Whether the core can read the key file of the backups, which the
+ * supervisor reads as well before an update: "missing" (no file),
+ * "unreadable" (no permission), "invalid" (refused otherwise).
+ */
+export type BackupKeyState = 'ok' | 'missing' | 'unreadable' | 'invalid';
+
 export interface ModuleOverview {
   supervisor: SupervisorState;
+  /** undefined when the core does not tell. */
+  backupKey?: BackupKeyState;
   modules: ModuleInfo[];
 }
+
+const BACKUP_KEY_STATES: readonly string[] = ['ok', 'missing', 'unreadable', 'invalid'];
 
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
@@ -138,7 +149,12 @@ export function toOverview(body: unknown): ModuleOverview {
   if ((b.supervisor !== 'ok' && b.supervisor !== 'off' && b.supervisor !== 'unavailable') || !Array.isArray(b.modules)) {
     invalid();
   }
-  return { supervisor: b.supervisor, modules: b.modules.map(toModule) };
+  const overview: ModuleOverview = { supervisor: b.supervisor, modules: b.modules.map(toModule) };
+  // An unknown state is left out: the supervisor decides anyway.
+  if (typeof b.backup_key === 'string' && BACKUP_KEY_STATES.includes(b.backup_key)) {
+    overview.backupKey = b.backup_key as BackupKeyState;
+  }
+  return overview;
 }
 
 /** The modules with their state; 403 without core.system.read. */
@@ -178,6 +194,7 @@ export const JOB_CODES = [
   'not_installed',
   'updating',
   'no_recipients',
+  'recipients_unreadable',
   'interrupted',
   'failed',
   'catalog_differs',

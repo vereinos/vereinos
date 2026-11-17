@@ -2,11 +2,14 @@ package manifest
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 const withGuestRights = `{
@@ -168,5 +171,54 @@ func TestValidRightName(t *testing.T) {
 		if got := ValidRightName(tc.names); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// The core (validateGuestRights) and the SDK (vosconform.CheckGuestRights,
+// for modules that test without the core) judge every case of the shared
+// table alike.
+func TestGuestRightsCoreAndSDKAgree(t *testing.T) {
+	for _, tc := range guestRightCases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := []byte(strings.Replace(withGuestRights, tc.from, tc.to, 1))
+			var m Manifest
+			if err := json.Unmarshal(src, &m); err != nil {
+				t.Fatal(err)
+			}
+			var core []string
+			m.validateGuestRights(func(format string, args ...any) { core = append(core, fmt.Sprintf(format, args...)) })
+			sdk := vosconform.CheckGuestRights(src)
+			if (len(core) == 0) != (sdk == nil) || (len(core) == 0) != (tc.wantErr == "") {
+				t.Fatalf("core %q, sdk %v, want error %q", core, sdk, tc.wantErr)
+			}
+			if tc.wantErr != "" && !strings.Contains(sdk.Error(), tc.wantErr) {
+				t.Fatalf("sdk error %v, want %q", sdk, tc.wantErr)
+			}
+		})
+	}
+}
+
+// MaxGuestRights is maxItems of provides.guest_rights in the editor schema.
+func TestMaxGuestRightsMatchesSchema(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "sdk", "module.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Properties struct {
+			Provides struct {
+				Properties struct {
+					GuestRights struct {
+						MaxItems *int `json:"maxItems"`
+					} `json:"guest_rights"`
+				} `json:"properties"`
+			} `json:"provides"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if got := schema.Properties.Provides.Properties.GuestRights.MaxItems; got == nil || *got != MaxGuestRights {
+		t.Fatalf("schema maxItems %v, MaxGuestRights %d", got, MaxGuestRights)
 	}
 }

@@ -1160,6 +1160,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
 		server.WithAPI(terminal.Path, c.terminal),
+		server.WithCanonicalHost(c.publicURL, c.clients.TrustedPeer),
 	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp))...)...))))
 	c.terminal.SetCoreHandler(h)
 	return h, back, nil

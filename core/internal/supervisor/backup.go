@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -136,11 +137,15 @@ type backupTarget struct {
 
 // newBackupTarget reads the recipients file and checks the backup
 // directory (exit 2 if either is wrong; a job without a key pair fails
-// with no_recipients).
+// with no_recipients, one that may not read the file with
+// recipients_unreadable).
 func newBackupTarget(dir, outFlag, recipients string, env Env) (backupTarget, error) {
 	rs, err := backup.ReadRecipients(recipients)
 	if errors.Is(err, backup.ErrNoRecipients) {
 		return backupTarget{}, withCode(CodeNoRecipients, fromBackup(err))
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return backupTarget{}, withCode(CodeRecipientsUnreadable, fromBackup(err))
 	}
 	if err != nil {
 		return backupTarget{}, fromBackup(err)

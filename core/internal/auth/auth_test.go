@@ -51,6 +51,9 @@ func TestSetupCodeOnlyWithoutAccount(t *testing.T) {
 	if r.body["setup_required"] != true || r.body["authenticated"] != false {
 		t.Fatalf("status = %v, want setup_required and not authenticated", r.body)
 	}
+	if r.body["public_origin"] != testOrigin {
+		t.Fatalf("public_origin = %v, want %q", r.body["public_origin"], testOrigin)
+	}
 
 	e.setup()
 

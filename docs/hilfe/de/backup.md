@@ -12,6 +12,12 @@ sudo vos-core backup keygen
 
 Der Befehl legt den öffentlichen Schlüssel in `/etc/vereinos/backup-recipients.txt` ab. Mit ihm verschlüsselt der Server. Den geheimen Schlüssel, die **Identität**, zeigt er nur einmal auf dem Bildschirm. Sie beginnt mit `AGE-SECRET-KEY-PQ-1`.
 
+Die Datei muss für alle lesbar sein (Rechte `644`), denn Kern und Supervisor lesen sie mit eigenen Benutzern. Meldet VereinOS, dass die Schlüsseldatei nicht lesbar ist, hilft:
+
+```
+sudo chmod 644 /etc/vereinos/backup-recipients.txt
+```
+
 ## Identität aufbewahren {#aufbewahren}
 
 Nur mit der Identität lassen sich die Backups öffnen. Bewahre sie **sofort** an zwei Orten auf: im Passwortmanager des Vereins und auf Papier beim Vorstand.

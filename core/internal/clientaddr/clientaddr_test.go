@@ -92,3 +92,31 @@ func TestFromWithoutMiddleware(t *testing.T) {
 		}
 	}
 }
+
+func TestTrustedPeer(t *testing.T) {
+	rs := New(prefixes("10.0.0.0/8"))
+	for _, tc := range []struct {
+		remote string
+		xff    string
+		want   bool
+	}{
+		{"10.0.0.5:4000", "", true},
+		{"[::ffff:10.0.0.5]:4000", "", true},
+		{"203.0.113.7:4000", "", false},
+		// Only the direct sender counts, never the header.
+		{"203.0.113.7:4000", "10.0.0.5", false},
+		{"unix-socket", "", false},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = tc.remote
+		if tc.xff != "" {
+			r.Header.Set("X-Forwarded-For", tc.xff)
+		}
+		if got := rs.TrustedPeer(r); got != tc.want {
+			t.Errorf("TrustedPeer(%s, xff %q) = %v, want %v", tc.remote, tc.xff, got, tc.want)
+		}
+	}
+	if New(nil).TrustedPeer(httptest.NewRequest(http.MethodGet, "/", nil)) {
+		t.Error("without trusted proxies no peer is trusted")
+	}
+}

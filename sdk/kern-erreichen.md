@@ -105,7 +105,7 @@ Authorization: Basic <client_id:client_secret>
 
 - **`host`** und **`sub`** sind die pseudonymen Kennungen von Gastgeber und Helfer, dieselben wie im ID-Token des Moduls und im [Mitgliederverzeichnis](#mitgliederverzeichnis) (je Modul verschieden).
 - **`name`** ist der Anzeigename des Helfer-Kontos, **`guest`** sagt, ob der Helfer ein Gast ist. Weitere Angaben (Konto- oder Mitglieds-ID, Notiz des Gastgebers, Geräte, Haupt-Gastgeber, seit wann) gibt es nicht.
-- **Welche Paare:** nur Beziehungen, bei denen Gastgeber- und Helfer-Konto aktiv sind und der Gastgeber vereinsweit ein Recht des Moduls hat, das nicht in `provides.guest_rights` steht. Gäste stehen nur darin, wenn das Manifest, dem die Administration zugestimmt hat, [Gast-Rechte](pflicht-endpunkte.md#gast-rechte-optional) hat; sonst nur Mitglieder als Helfer. Ein Modul ohne `provides.rights` bekommt eine leere Liste.
+- **Welche Paare:** nur Beziehungen, bei denen Gastgeber- und Helfer-Konto aktiv sind und der Gastgeber vereinsweit ein Recht des Moduls hat, das nicht in `provides.guest_rights` steht. Gäste stehen nur darin, wenn das Manifest, dem die Administration zugestimmt hat, [Gast-Rechte](pflicht-endpunkte.md#gast-rechte-optional) hat; sonst nur Mitglieder als Helfer. Die eingebaute Rolle `admin` hat jedes Recht jedes Moduls; Beziehungen eines Admins als Gastgeber gehen an jedes Modul mit `core.helpers.read`. Ein Modul ohne `provides.rights` bekommt eine leere Liste.
 - **Reihenfolge:** sortiert nach `host`, dann `sub`. **Vollständig:** ohne Seiten, Suche oder `since`; jeder Query-Parameter ergibt `400 invalid_request`.
 - Schema: [contracts/vos-helpers.v1.json](contracts/vos-helpers.v1.json); `vosconform.ValidateHelpers` prüft eine Antwort dagegen.
 

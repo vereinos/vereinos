@@ -12,6 +12,12 @@ sudo vos-core backup keygen
 
 The command puts the public key into `/etc/vereinos/backup-recipients.txt`. The server encrypts with it. The secret key, the **identity**, it shows only once on the screen. It starts with `AGE-SECRET-KEY-PQ-1`.
 
+Everyone must be able to read the file (mode `644`), because the core and the supervisor read it as users of their own. If VereinOS reports that the key file cannot be read, this helps:
+
+```
+sudo chmod 644 /etc/vereinos/backup-recipients.txt
+```
+
 ## Keep the identity {#aufbewahren}
 
 Only the identity opens the backups. Keep it **right away** in two places: in the password manager of the club and on paper with the board.

@@ -208,6 +208,8 @@ Ein Modul, das so nicht startet, behält seine alten Einstellungen (Exit-Code 1)
 
 Automatisch geprüft sind `preinst` (mit nachgestelltem `systemctl`, `packaging/preinst_test.go`) und `compose refresh` (mit Docker im Integrationstest). **Noch von Hand auf der Test-VM zu prüfen:** ein Paket-Update mit Backup (beide Dateien im Ziel, `verify` intakt), ohne Schlüssel (Warnung, Update läuft), mit scheiterndem Backup (etwa Empfängerdatei `0666`: Abbruch, alte Version läuft weiter, danach mit `VOS_UPGRADE_WITHOUT_BACKUP=1`) und `compose refresh --all` auf einer Anlage mit Modulen eines älteren Supervisors.
 
+**Neu nach 2026.11.6: Umleitung auf `public_url`.** Der Kern leitet Seiten der Oberfläche, die unter einer anderen Adresse als `public_url` geöffnet werden, auf `public_url` um (siehe [Konfiguration](konfiguration.md#umleitung-auf-die-öffentliche-adresse)). Wer einen Reverse-Proxy davor hat, prüft vor dem Update, dass er den `Host`-Header unverändert weitergibt (nginx: `proxy_set_header Host $host;`) oder in `trusted_proxies` steht. Sonst endet der Aufruf nach dem Update in einer Weiterleitungsschleife.
+
 Die Module aktualisiert das Paket nicht selbst: Es bringt nur den neuen Katalog mit, auf Digests festgelegte Images inklusive. Ein Modul kommt danach mit `sudo -u vereinos-supervisor vos-supervisor update <id>` auf die neue Version, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern ([Supervisor, Update](supervisor.md#update)).
 
 ### Automatisch mit Rückweg
@@ -289,6 +291,7 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `vos-supervisor-backup` fehlgeschlagen | `sudo journalctl -u vos-supervisor-backup`: Die letzte Zeile nennt `failed: <ids>`, die Zeilen davor den Grund je Modul. Läuft `vos-docker` nicht, scheitert der Lauf sofort. |
 | Kein Einmal-Code | `sudo journalctl -u vos-core`. Gibt es schon ein Administrationskonto, gibt es keinen Code; sonst `sudo systemctl restart vos-core` für einen neuen. |
 | `vos-core` startet nicht, Exit-Code 2 | Konfiguration falsch, die Meldung nennt Schlüssel und Wert (siehe [Konfiguration](konfiguration.md#fehlermeldungen-und-exit-codes)). |
+| Browser meldet „zu viele Weiterleitungen“ | Ein Reverse-Proxy schreibt den `Host`-Header um: `Host` unverändert weitergeben (nginx: `proxy_set_header Host $host;`) oder den Proxy in `trusted_proxies` eintragen (siehe [Reverse-Proxy](konfiguration.md#reverse-proxy)). |
 | Welche Version läuft? | `vos-core --version` (ebenso `vos-supervisor --version`, `vos --version`). |
 | Zertifikat kommt nicht | Siehe [TLS, Fehlersuche](tls.md#fehlersuche); meist DNS oder die Firewall beim Anbieter. |
 

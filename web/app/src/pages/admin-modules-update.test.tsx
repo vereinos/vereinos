@@ -508,6 +508,59 @@ describe('the update dialog', () => {
   });
 });
 
+describe('the key file of the backups', () => {
+  const overview = (backupKey?: string) => [() => jsonResponse({ supervisor: 'ok', backup_key: backupKey, modules: [IMKEREI] })];
+
+  it.each([
+    ['missing', 'sudo vos-core backup keygen'],
+    ['unreadable', 'sudo chmod 644 /etc/vereinos/backup-recipients.txt'],
+    ['invalid', '/etc/vereinos/backup-recipients.txt'],
+  ])('warns before the update when it is %s and keeps the button', async (state, command) => {
+    setup(routes({ [OVERVIEW]: overview(state) }));
+    await open();
+    const dialog = await openUpdate();
+    const hint = dialog.querySelector<HTMLElement>(`[data-backup-key="${state}"]`);
+    expect(hint?.textContent).toContain(command);
+    expect(hint?.querySelector('a')?.getAttribute('href')).toContain('backup');
+    const submit = dialog.querySelector('[data-update-submit]');
+    expect(submit).not.toBeNull();
+    expect(submit?.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it.each([
+    ['ok', 'ok', offer()],
+    ['unknown', undefined, offer()],
+    ['a module without data of its own', 'missing', offer({ database: '' })],
+  ])('says nothing with %s', async (_, state, entry) => {
+    setup(routes({ [OVERVIEW]: overview(state), [CATALOG]: [() => jsonResponse({ modules: [entry] })] }));
+    await open();
+    const dialog = await openUpdate();
+    expect(dialog.querySelector('[data-backup-key]')).toBeNull();
+  });
+
+  it('shows the text of recipients_unreadable for a failed update, not a server error', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    setup(
+      routes({
+        [JOBS]: [
+          () => jsonResponse({ jobs: [] }),
+          () => jsonResponse({ jobs: [job({ state: 'failed', code: 'recipients_unreadable', finished_at: '2026-11-12T09:01:00Z' })] }),
+        ],
+        [UPDATE]: [() => jsonResponse({ job: job() }, 202)],
+      }),
+    );
+    await open();
+    const dialog = await openUpdate();
+    await click(dialog.querySelector('[data-update-submit]'));
+    await flush();
+    await tick();
+    const outcome = main().querySelector<HTMLElement>('[data-outcome="failed"]');
+    expect(outcome?.textContent).toContain('sudo chmod 644 /etc/vereinos/backup-recipients.txt');
+    expect(outcome?.textContent).not.toContain('Fehler auf dem Server');
+    expect(outcome?.querySelector('a')?.textContent).toContain('So wird der Schlüssel angelegt');
+  });
+});
+
 describe.each(['de', 'en'] as const)('update translations in %s', (language) => {
   let missing: string[];
   const i18nOptions = {
@@ -526,7 +579,13 @@ describe.each(['de', 'en'] as const)('update translations in %s', (language) => 
     ['no change', plain()],
     ['an update that is not possible', plain({ consent: ['database', 'ingress'], unsupported: ['database', 'ingress'] })],
   ])('renders the card and the dialog with %s without missing keys', async (_, entry) => {
-    setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [entry] })], [UPDATE]: [() => jsonResponse({ error: 'not_newer' }, 409)] }));
+    setup(
+      routes({
+        [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', backup_key: 'missing', modules: [IMKEREI] })],
+        [CATALOG]: [() => jsonResponse({ modules: [entry] })],
+        [UPDATE]: [() => jsonResponse({ error: 'not_newer' }, 409)],
+      }),
+    );
     await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
     await flush();
     await flush();

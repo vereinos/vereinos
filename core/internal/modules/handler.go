@@ -13,6 +13,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/store"
@@ -127,6 +128,12 @@ type Options struct {
 	// not registered; POST Prefix/{id}/role-hints reads the suggested
 	// roles from it. Nil means none is installed.
 	InstalledManifest func(ctx context.Context, id string) (*manifest.Manifest, error)
+	// BackupRecipients is the recipients file of the backups
+	// (backup.DefaultRecipients). The overview tells whether the core,
+	// which reads the same file for its own backup, can read it, so the
+	// update dialog warns before the backup of an update fails. Empty
+	// leaves backup_key out.
+	BackupRecipients string
 	// Store keeps the updates the core started until they are settled
 	// (updates.go); required.
 	Store *store.Store
@@ -223,8 +230,11 @@ type moduleJSON struct {
 }
 
 type listJSON struct {
-	Supervisor string       `json:"supervisor"`
-	Modules    []moduleJSON `json:"modules"`
+	Supervisor string `json:"supervisor"`
+	// BackupKey is backup.RecipientsState of the recipients file: only
+	// the state, never the content or the path.
+	BackupKey string       `json:"backup_key,omitempty"`
+	Modules   []moduleJSON `json:"modules"`
 }
 
 // readJobs answers GET JobsPath for access.ModulesManage or
@@ -289,6 +299,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := listJSON{Supervisor: SupervisorOff}
+	if h.opts.BackupRecipients != "" {
+		out.BackupKey = backup.RecipientsState(h.opts.BackupRecipients)
+	}
 	var installed []Status
 	if h.opts.Supervisor != nil {
 		// A slow or missing supervisor never fails the request.

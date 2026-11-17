@@ -399,6 +399,8 @@ func transportFailed(code string) string {
 	switch code {
 	case "no_recipients":
 		return "failed: the backup before the transport needs the key pair of the backups (vos-core backup keygen); nothing was updated"
+	case "recipients_unreadable":
+		return "failed: the supervisor may not read the recipients file of the backups (sudo chmod 644 /etc/vereinos/backup-recipients.txt); nothing was updated"
 	case "catalog_differs":
 		return "failed: the catalog of the installed package does not offer a version of the plan; nothing was updated"
 	case "not_pinned":

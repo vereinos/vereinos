@@ -13,6 +13,7 @@ import {
   toCatalog,
   toJob,
   toModule,
+  toOverview,
   updateModule,
 } from './modules';
 
@@ -102,6 +103,10 @@ describe('toModule', () => {
 });
 
 describe('toJob', () => {
+  it('knows recipients_unreadable', () => {
+    expect(JOB_CODES).toContain('recipients_unreadable');
+  });
+
   it('knows no_recipients', () => {
     expect(JOB_CODES).toContain('no_recipients');
     const failed = { ...JOB, action: 'backup', state: 'failed', code: 'no_recipients', finished_at: '2026-11-11T09:01:00Z' };
@@ -242,5 +247,18 @@ describe('dismissed updates', () => {
     expect(() => dismissUpdate('imkerei', '2026.11.0')).not.toThrow();
     spy.mockRestore();
     set.mockRestore();
+  });
+});
+
+describe('toOverview', () => {
+  it.each([
+    ['ok', 'ok'],
+    ['missing', 'missing'],
+    ['unreadable', 'unreadable'],
+    ['invalid', 'invalid'],
+    ['strange', undefined],
+    [undefined, undefined],
+  ])('takes backup_key %s as %s', (key, want) => {
+    expect(toOverview({ supervisor: 'ok', backup_key: key, modules: [] }).backupKey).toBe(want);
   });
 });

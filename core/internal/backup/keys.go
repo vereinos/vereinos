@@ -37,7 +37,7 @@ func readRecipients(path string, euid int) ([]age.Recipient, error) {
 		return nil, noRecipientsf("there is no recipients file %s; %s", path, hint)
 	}
 	if err != nil {
-		return nil, usagef("recipients file: %v", err)
+		return nil, fileErrf(err, "recipients file: %v", err)
 	}
 	if !info.Mode().IsRegular() {
 		return nil, usagef("recipients file %s is not a regular file", path)
@@ -50,7 +50,7 @@ func readRecipients(path string, euid int) ([]age.Recipient, error) {
 	}
 	data, err := readLimited(path)
 	if err != nil {
-		return nil, usagef("recipients file: %v", err)
+		return nil, fileErrf(err, "recipients file: %v", err)
 	}
 	if !hasKeyLine(data) {
 		return nil, noRecipientsf("the recipients file %s holds no key; %s", path, hint)
@@ -72,6 +72,32 @@ func readRecipients(path string, euid int) ([]age.Recipient, error) {
 		return nil, usagef("recipients file %s mixes post-quantum keys (age1pq1…) with X25519 keys (age1…); age cannot encrypt to both, so use one kind only", path)
 	}
 	return rs, nil
+}
+
+// States of the recipients file (RecipientsState).
+const (
+	RecipientsOK         = "ok"
+	RecipientsMissing    = "missing"
+	RecipientsUnreadable = "unreadable"
+	RecipientsInvalid    = "invalid"
+)
+
+// RecipientsState tells whether a backup could read the recipients file
+// at path, as the user this runs as: RecipientsOK, RecipientsMissing (no
+// such file), RecipientsUnreadable (no permission) or RecipientsInvalid
+// (anything else ReadRecipients refuses, an empty file among it).
+func RecipientsState(path string) string {
+	_, err := ReadRecipients(path)
+	switch {
+	case err == nil:
+		return RecipientsOK
+	case errors.Is(err, fs.ErrPermission):
+		return RecipientsUnreadable
+	}
+	if _, serr := os.Stat(path); errors.Is(serr, fs.ErrNotExist) {
+		return RecipientsMissing
+	}
+	return RecipientsInvalid
 }
 
 // ReadIdentities reads the private keys from r, one per line as written by
@@ -114,7 +140,7 @@ func ReadIdentityFile(path string, stdin io.Reader) ([]age.Identity, error) {
 
 // Keygen creates a post-quantum key pair (ML-KEM-768 + X25519). It writes
 // the public key to the recipients file at path, which must not exist yet
-// (O_EXCL, mode 0644), and returns the identity file content: a comment
+// (O_EXCL), with mode 0644 whatever the umask, and returns the identity file content: a comment
 // line and the private key, for stdout only.
 func Keygen(path string, now time.Time) (identity, recipient string, err error) {
 	id, err := age.GenerateHybridIdentity()
@@ -129,6 +155,13 @@ func Keygen(path string, now time.Time) (identity, recipient string, err error) 
 	}
 	if err != nil {
 		return "", "", usagef("create %s: %v", path, err)
+	}
+	// The core and the supervisor run as their own users and read the
+	// file for their backups; a umask such as 077 would lock them out.
+	if err := f.Chmod(0o644); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return "", "", fmt.Errorf("backup: chmod %s: %w", path, err)
 	}
 	content := "# VereinOS backup recipients: one public key per line.\n" +
 		"# The matching identities (private keys) are kept off this server.\n" +

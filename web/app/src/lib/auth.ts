@@ -36,6 +36,8 @@ export interface AuthStatus {
   setupRequired: boolean;
   authenticated: boolean;
   account?: Account;
+  /** public_url of the core: passkeys only work at this origin. */
+  publicOrigin?: string;
 }
 
 /** An error answer of the core: HTTP status and error code. */
@@ -119,6 +121,7 @@ export async function fetchStatus(): Promise<AuthStatus> {
     throw new ApiError(200, 'invalid_response');
   }
   const status: AuthStatus = { setupRequired: body.setup_required, authenticated: body.authenticated };
+  if (typeof body.public_origin === 'string' && body.public_origin) status.publicOrigin = body.public_origin;
   const account = toAccount(body.account);
   if (status.authenticated && account) {
     const sf = body.second_factor as Record<string, unknown> | null | undefined;

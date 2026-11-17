@@ -109,7 +109,17 @@ vos-core: invalid configuration:
 
 > **Hinter einem Reverse-Proxy** `trusted_proxies` setzen, sonst teilen sich alle Clients ein Limit für Anmeldeversuche (siehe [Reverse-Proxy](#reverse-proxy)).
 
-Der Standard `http://localhost:8300` passt zum Standard von `addr`. Öffne die Oberfläche dann über `http://localhost:8300`, nicht über `http://127.0.0.1:8300` – sonst passt der Ursprung nicht. Für den Vite-Entwicklungsserver (`pnpm dev` in `web/`) den Kern mit `VOS_PUBLIC_URL=http://localhost:5173` starten.
+Der Standard `http://localhost:8300` passt zum Standard von `addr`. Für den Vite-Entwicklungsserver (`pnpm dev` in `web/`) den Kern mit `VOS_PUBLIC_URL=http://localhost:5173` starten; Vite reicht dabei nur `/api` und `/vos` an den Kern weiter, die Umleitung unten greift dort nicht.
+
+### Umleitung auf die öffentliche Adresse
+
+Passkeys funktionieren nur unter `public_url`. Öffnet jemand die Oberfläche unter einer anderen Adresse, etwa `http://localhost:8300` oder `http://127.0.0.1:8300` statt `http://verein.localhost:8300`, leitet der Kern den Browser mit `302` (und `Cache-Control: no-store`) auf dieselbe Seite unter `public_url` um. Pfad und Query bleiben, das Fragment (`/gast#…`) behält der Browser.
+
+- Verglichen wird nur der `Host`-Header (Groß- und Kleinschreibung und ein Punkt am Ende zählen nicht, ohne Port gilt der Standardport). Das Ziel kommt nur aus `public_url`, nie aus `Host` oder `X-Forwarded-Host`; eine offene Umleitung gibt es so nicht.
+- Umgeleitet werden nur `GET` und `HEAD` auf Seiten der Oberfläche. `/vos/health`, `/api/…`, `/oidc`, `/.well-known/…`, `/mcp` und die Modul-Hosts antworten weiter unter jedem Host.
+- **Nicht** umgeleitet werden Anfragen ohne `Host` und Anfragen, deren direkter Absender in `trusted_proxies` steht (siehe [Reverse-Proxy](#reverse-proxy)). Dort zeigt die Anmeldeseite stattdessen einen Hinweis mit Link auf die richtige Adresse.
+
+Eine dauerhafte Umleitung (`301`/`308`) gibt es nicht, weil sich `public_url` ändern kann.
 
 ### Site und Sitzungs-Cookie
 
@@ -145,6 +155,8 @@ Abhilfe: in `trusted_proxies` die Adressen der Proxys nennen, die direkt mit dem
 ```
 
 Oder per Umgebung: `VOS_TRUSTED_PROXIES=127.0.0.1,::1` (Leerzeichen um die Einträge und leere Einträge, etwa ein Komma am Ende, sind erlaubt).
+
+**`Host` unverändert weitergeben:** Der Proxy soll den `Host`-Header des Browsers unverändert an den Kern weiterreichen (Caddy tut das von selbst, nginx mit `proxy_set_header Host $host;`). Ein Proxy, der stattdessen etwa `127.0.0.1:8300` schickt und nicht in `trusted_proxies` steht, löst die [Umleitung auf die öffentliche Adresse](#umleitung-auf-die-öffentliche-adresse) aus; der Browser landet wieder beim Proxy und dreht sich im Kreis („zu viele Weiterleitungen“). Abhilfe: `Host` weitergeben oder den Proxy in `trusted_proxies` eintragen; vom vertrauten Proxy leitet der Kern nie um.
 
 **Modul-Hosts:** Der Proxy muss neben `verein.example` auch die Subdomains der Module (`*.verein.example`) an den Kern weiterreichen und den `Host`-Header dabei unverändert lassen. Der Kern ordnet Anfragen nur nach `Host` den Modulen zu, `X-Forwarded-Host` wertet er nicht aus (siehe [Ingress](ingress.md#einrichten-in-6-schritten), Schritt 4).
 

@@ -611,6 +611,7 @@ export function AdminModulesPage() {
       <ModuleActionDialog question={question} onClose={() => setAsking(null)} onConfirm={confirmAsked} />
       <ModuleUpdateDialog
         module={updating}
+        backupKey={load.state === 'ready' ? load.data.backupKey : undefined}
         entry={updating ? catalog?.find((c) => c.id === updating.id) : undefined}
         onLater={() => setUpdating(null)}
         onNotNow={() => {
@@ -701,7 +702,7 @@ function JobOutcome({ job, name, onDismiss }: { job: ModuleJob; name: string; on
       <Icon aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
       <div className="flex min-w-0 grow flex-col items-start gap-2">
         <p className="text-body-large">{text}</p>
-        {failed && job.code === 'no_recipients' && (
+        {failed && (job.code === 'no_recipients' || job.code === 'recipients_unreadable') && (
           <HelpLink href={helpHref('backup', 'schluessel')}>{t('modules.actions.keyHelp')}</HelpLink>
         )}
         {failed && job.code === 'publisher_differs' && (

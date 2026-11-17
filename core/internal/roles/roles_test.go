@@ -328,6 +328,64 @@ func TestHasRight(t *testing.T) {
 	}
 }
 
+// HoldersOfAny frees no one HasRight does not: for every list of rights a
+// principal is a holder exactly when it has one of them (admin, explicit
+// right, right outside the catalog).
+func TestHoldersOfAny(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	f.must(f.svc.AssignAs(f.ctx, root, acct("leser"), "lesen"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("beekeeper"), "imker"))
+	f.create("ki", access.MCPUse)
+	f.must(f.svc.AssignAs(f.ctx, root, acct("p2"), "ki"))
+	principals := []string{acct("root"), acct("kw"), acct("leser"), acct("beekeeper"), acct("p2"), acct("nobody")}
+
+	for _, tc := range []struct {
+		name   string
+		rights []access.Right
+		want   []string
+	}{
+		{"none", nil, nil},
+		{"module right", []access.Right{rStaendeLesen}, []string{acct("root"), acct("beekeeper")}},
+		{"any of two", []access.Right{rStaendeSchrei, access.MembersRead}, []string{acct("root"), acct("kw"), acct("leser")}},
+		{"explicit only", []access.Right{access.MCPUse}, []string{acct("p2")}},
+		{"explicit and another", []access.Right{access.MCPUse, rStaendeSchrei}, []string{acct("root"), acct("p2")}},
+		{"outside the catalog", []access.Right{"imkerei.unbekannt"}, nil},
+		{"outside the catalog and a known one", []access.Right{"imkerei.unbekannt", rStaendeLesen}, []string{acct("root"), acct("beekeeper")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			holders, err := f.svc.HoldersOfAny(f.ctx, tc.rights)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for id := range holders {
+				got = append(got, id)
+			}
+			slices.Sort(got)
+			want := slices.Sorted(slices.Values(tc.want))
+			if !slices.Equal(got, want) {
+				t.Fatalf("holders %v, want %v", got, want)
+			}
+			for _, p := range principals {
+				has := false
+				for _, r := range tc.rights {
+					has = has || f.has(p, r)
+				}
+				if holders[p] != has {
+					t.Errorf("%s: holder %v, HasRight %v", p, holders[p], has)
+				}
+			}
+		})
+	}
+	if err := f.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := f.svc.HoldersOfAny(f.ctx, []access.Right{access.MembersRead}); err == nil || h != nil {
+		t.Fatalf("HoldersOfAny on a closed store = %v, %v; want an error", h, err)
+	}
+}
+
 func TestCreateAndReadRoles(t *testing.T) {
 	f := newFixture(t)
 	got, err := f.svc.CreateRole(f.ctx, root, "kassenwart", "  Kassenwart  ",

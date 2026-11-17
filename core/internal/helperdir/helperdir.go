@@ -42,10 +42,10 @@ const Path = "/api/v1/module/helpers"
 // computes their pairwise subjects (oidc.Provider).
 type Clients = moduledir.Clients
 
-// Rights tells whether an account holds a right club-wide
-// (roles.Service).
+// Rights tells who holds a right club-wide (roles.Service): the
+// principals with at least one of rights, by the rule of HasRight.
 type Rights interface {
-	HasRight(ctx context.Context, principalID string, right access.Right) (bool, error)
+	HoldersOfAny(ctx context.Context, rights []access.Right) (map[string]bool, error)
 }
 
 // Options configures New.
@@ -126,24 +126,20 @@ func (h *handler) list(ctx context.Context, module string, m *manifest.Manifest)
 	}
 	d := directory{Helpers: []entry{}}
 	if len(hostRights) > 0 {
-		pairs, err := h.pairs(ctx, len(m.Provides.GuestRights) > 0)
+		// One query for the rights, not one per host. An error fails the
+		// whole answer, never lets a pair through.
+		holders, err := h.rights.HoldersOfAny(ctx, hostRights)
+		if err != nil {
+			return nil, 0, fmt.Errorf("helperdir: rights of hosts: %w", err)
+		}
+		pairs, err := h.pairs(ctx, len(m.Provides.GuestRights) > 0, holders)
 		if err != nil {
 			return nil, 0, err
 		}
-		hosts := map[string]bool{}
 		for _, p := range pairs {
-			ok, known := hosts[p.host]
-			if !known {
-				if ok, err = h.hostsIn(ctx, p.host, hostRights); err != nil {
-					return nil, 0, err
-				}
-				hosts[p.host] = ok
-			}
-			if ok {
-				d.Helpers = append(d.Helpers, entry{
-					Host: h.clients.Subject(module, p.host), Sub: h.clients.Subject(module, p.helper), Name: p.name, Guest: p.guest,
-				})
-			}
+			d.Helpers = append(d.Helpers, entry{
+				Host: h.clients.Subject(module, p.host), Sub: h.clients.Subject(module, p.helper), Name: p.name, Guest: p.guest,
+			})
 		}
 	}
 	slices.SortFunc(d.Helpers, func(a, b entry) int { return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Sub, b.Sub)) })
@@ -155,10 +151,9 @@ func (h *handler) list(ctx context.Context, module string, m *manifest.Manifest)
 }
 
 // pairs reads every relation whose host account and helper account are
-// active, the host account being that of the member; guests only with
-// guests. All rows are read before the rights are checked, which query
-// the database again.
-func (h *handler) pairs(ctx context.Context, guests bool) ([]pair, error) {
+// active, the host account being the regular one of the member (a guest
+// is never a host) and among holders; guests only with guests.
+func (h *handler) pairs(ctx context.Context, guests bool, holders map[string]bool) ([]pair, error) {
 	q := `SELECT ha.id, a.id, a.display_name, a.kind = 'guest'
 		FROM helper_relations r
 		JOIN accounts ha ON ha.member_id = r.host_member_id AND ha.kind = 'regular' AND ha.disabled_at IS NULL
@@ -177,25 +172,12 @@ func (h *handler) pairs(ctx context.Context, guests bool) ([]pair, error) {
 		if err := rows.Scan(&p.host, &p.helper, &p.name, &p.guest); err != nil {
 			return nil, fmt.Errorf("helperdir: scan: %w", err)
 		}
-		out = append(out, p)
+		if holders[p.host] {
+			out = append(out, p)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("helperdir: rows: %w", err)
 	}
 	return out, nil
-}
-
-// hostsIn reports whether account holds one of rights club-wide. An
-// error fails the whole answer, never lets a pair through.
-func (h *handler) hostsIn(ctx context.Context, account string, rights []access.Right) (bool, error) {
-	for _, r := range rights {
-		ok, err := h.rights.HasRight(ctx, account, r)
-		if err != nil {
-			return false, fmt.Errorf("helperdir: right of host: %w", err)
-		}
-		if ok {
-			return true, nil
-		}
-	}
-	return false, nil
 }

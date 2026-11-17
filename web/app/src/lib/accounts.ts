@@ -14,6 +14,27 @@ export function accountDataPath(accountId: string): string {
   return `${ACCOUNTS_PATH}/${encodeURIComponent(accountId)}/auskunft`;
 }
 
+/**
+ * What the page of the accounts hands the access report as router state,
+ * so it names the account without loading the list again. It stays out of
+ * the URL; after a reload the page names no one.
+ */
+export interface AccountDataState {
+  name: string;
+  kind: 'regular' | 'guest';
+}
+
+export function accountDataState(a: Pick<AdminAccount, 'displayName' | 'kind'>): AccountDataState {
+  return { name: a.displayName, kind: a.kind };
+}
+
+/** The state of accountDataState, or undefined for anything else. */
+export function toAccountDataState(state: unknown): AccountDataState | undefined {
+  const s = state as Partial<AccountDataState> | null | undefined;
+  if (typeof s?.name !== 'string' || s.name === '' || (s.kind !== 'regular' && s.kind !== 'guest')) return undefined;
+  return { name: s.name, kind: s.kind };
+}
+
 export interface AdminAccount {
   id: string;
   displayName: string;

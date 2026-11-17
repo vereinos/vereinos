@@ -19,6 +19,7 @@
     "club": "Club",
     "admin": "Administration",
     "adminLabel": "Administration navigation",
+    "more": "More",
     "modules": "Modules",
     "erasures": "Erasures",
     "records": "Record of processing",
@@ -135,7 +136,9 @@
       "external": "Sign in with {{name}}",
       "remember": "Stay signed in on this device",
       "rememberHint": "Only on your own devices. You stay signed in for up to 90 days after the last use.",
-      "rememberHelp": "More about “stay signed in”"
+      "rememberHelp": "More about “stay signed in”",
+      "otherAddress": "You opened VereinOS under a different address. Signing in with a passkey only works at {{origin}}.",
+      "otherAddressLink": "Go to the right address"
     },
     "followDevice": "Please follow the instructions on your device. Use “Cancel” next to the button to stop the prompt.",
     "cancel": "Cancel",
@@ -1929,6 +1932,7 @@
       "not_installed": "The module is not installed.",
       "updating": "An update of the module is unfinished. The person who runs the server must finish it first.",
       "no_recipients": "The key for backups is missing. The person who runs the server creates it once with “sudo vos-core backup keygen”.",
+      "recipients_unreadable": "The supervisor may not read the key file for backups. The person who runs the server allows it with “sudo chmod 644 /etc/vereinos/backup-recipients.txt”.",
       "interrupted": "The supervisor was stopped before it was done. Try again; it continues where it stopped.",
       "failed": "An error occurred on the server. The log of the supervisor has the details.",
       "catalog_differs": "The catalog changed after the module was shown. Nothing was changed. Reload the page and check the new version.",
@@ -1999,6 +2003,11 @@
       "title": "Update {{name}}",
       "versions": "Version {{from}} → {{to}}",
       "restart": "{{name}} restarts briefly during the update. If it has data of its own, VereinOS backs it up first. If the update does not work, the previous version comes back.",
+      "backupKey": {
+        "missing": "The key for backups is missing. Before the update VereinOS backs up the module’s data; without a key the update stops. The person who runs the server creates it once with “sudo vos-core backup keygen”.",
+        "unreadable": "The key file for backups cannot be read. Before the update VereinOS backs up the module’s data, which fails this way. The person who runs the server allows it with “sudo chmod 644 /etc/vereinos/backup-recipients.txt”.",
+        "invalid": "The key file for backups is not in order. Before the update VereinOS backs up the module’s data, which fails this way. The person who runs the server checks /etc/vereinos/backup-recipients.txt."
+      },
       "changes": "What changes",
       "gains": "Gets in VereinOS:",
       "loses": "Loses in VereinOS:",

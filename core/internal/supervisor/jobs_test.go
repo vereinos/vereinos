@@ -683,6 +683,31 @@ func TestBackupNoRecipients(t *testing.T) {
 	}
 }
 
+// A recipients file the supervisor may not read fails the job with
+// recipients_unreadable, not as a server error.
+func TestBackupRecipientsUnreadable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	e := newBackupEnv(t, imkerei(t))
+	recipients := filepath.Join(t.TempDir(), "recipients.txt")
+	if _, _, err := backup.Keygen(recipients, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(recipients, 0o200); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	env := Env{Docker: e.d, Stdout: io.Discard, Stderr: io.Discard, Now: time.Now, Getenv: func(string) string { return "" }}
+	ctx := context.Background()
+	for _, all := range []bool{false, true} {
+		err := createBackups(ctx, env, log, e.dir, "imkerei", all, backupOptions{outDir: e.out, keepDays: backup.DefaultKeepDays, recipients: recipients})
+		if code := jobCode(ctx, err); code != CodeRecipientsUnreadable {
+			t.Fatalf("all=%v: code %s, want %s: %v", all, code, CodeRecipientsUnreadable, err)
+		}
+	}
+}
+
 func TestJobTimeouts(t *testing.T) {
 	for _, tc := range []struct {
 		job  Job

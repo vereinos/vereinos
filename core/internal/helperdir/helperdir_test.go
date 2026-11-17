@@ -68,16 +68,27 @@ func (noRights) Guest(context.Context, string) (bool, error) { return false, nil
 func (noRights) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
 
 // fakeRights holds rights by account, club-wide; err fails every check.
+// calls counts the queries.
 type fakeRights struct {
-	held map[string][]string
-	err  error
+	held  map[string][]string
+	err   error
+	calls int
 }
 
-func (f *fakeRights) HasRight(_ context.Context, account string, r access.Right) (bool, error) {
+func (f *fakeRights) HoldersOfAny(_ context.Context, rights []access.Right) (map[string]bool, error) {
+	f.calls++
 	if f.err != nil {
-		return false, f.err
+		return nil, f.err
 	}
-	return slices.Contains(f.held[account], string(r)), nil
+	out := map[string]bool{}
+	for account, held := range f.held {
+		for _, r := range rights {
+			if slices.Contains(held, string(r)) {
+				out[account] = true
+			}
+		}
+	}
+	return out, nil
 }
 
 type env struct {
@@ -413,6 +424,25 @@ func TestDirectoryHostRights(t *testing.T) {
 			e.rights.held = tc.held
 			e.want("imkerei", tc.want...)
 		})
+	}
+}
+
+// The rights of all hosts come from one query, however many hosts there
+// are; a module without rights asks none.
+func TestDirectoryOneRightsQuery(t *testing.T) {
+	e := newEnv(t)
+	e.rights.held = map[string][]string{accA: {"imkerei.lesen"}, accB: {"imkerei.lesen"}}
+	e.want("imkerei", [2]string{accA, accM}, [2]string{accA, accG}, [2]string{accB, accG})
+	if e.rights.calls != 1 {
+		t.Fatalf("%d queries for the rights, want 1", e.rights.calls)
+	}
+	m := moduleManifest("chat", false, manifest.HelpersRead)
+	m.Provides.Rights = nil
+	e.setClient(m)
+	e.rights.calls = 0
+	e.get("chat")
+	if e.rights.calls != 0 {
+		t.Fatalf("%d queries for a module without rights", e.rights.calls)
 	}
 }
 

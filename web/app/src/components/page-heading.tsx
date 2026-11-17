@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
  * The title must never hold personal data: it ends up in the browser history.
  * A heading with a name passes a documentTitle without it.
  */
-export function PageHeading({ children, documentTitle }: { children: string; documentTitle?: string }) {
+export function PageHeading({ children, documentTitle, id }: { children: string; documentTitle?: string; id?: string }) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -25,6 +25,7 @@ export function PageHeading({ children, documentTitle }: { children: string; doc
   return (
     <h1
       ref={heading}
+      id={id}
       tabIndex={-1}
       className="text-headline-medium wrap-anywhere focus:outline-hidden medium:text-headline-large"
     >

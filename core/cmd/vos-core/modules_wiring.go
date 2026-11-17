@@ -12,6 +12,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
@@ -36,6 +37,8 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 		Purged: c.erasure.ModulePurged,
 		Store:  c.st,
 		Roles:  c.roles,
+		// The supervisor reads the same file for the backup of an update.
+		BackupRecipients: backup.DefaultRecipients,
 		// The core knows the manifest of a module it registered; only
 		// such a module has rights in the catalog of the roles.
 		InstalledManifest: func(ctx context.Context, id string) (*manifest.Manifest, error) {
