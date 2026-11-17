@@ -66,14 +66,14 @@ func TestNewCatalogErrors(t *testing.T) {
 	m := imkerei(t)
 	invalid := *m
 	invalid.Resources.MemoryMB = 0
-	// Without other rights its export kinds, tools and right names would name a
-	// missing right.
+	// Without other rights its export kinds, tools, right names and
+	// suggested roles would name a missing right.
 	long := *m
 	long.Provides.Rights = []string{"imkerei." + strings.Repeat("a", maxRightLen)}
-	long.Provides.Exports, long.Provides.Tools, long.Provides.RightNames = nil, nil, nil
+	long.Provides.Exports, long.Provides.Tools, long.Provides.RightNames, long.Provides.RoleHints = nil, nil, nil, nil
 	dup := *m
 	dup.Provides.Rights = []string{"imkerei.a", "imkerei.a"}
-	dup.Provides.Exports, dup.Provides.Tools, dup.Provides.RightNames = nil, nil, nil
+	dup.Provides.Exports, dup.Provides.Tools, dup.Provides.RightNames, dup.Provides.RoleHints = nil, nil, nil, nil
 
 	tests := []struct {
 		name string

@@ -35,6 +35,12 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 		// The erasures waiting for a removed module end with its data.
 		Purged: c.erasure.ModulePurged,
 		Store:  c.st,
+		Roles:  c.roles,
+		// The core knows the manifest of a module it registered; only
+		// such a module has rights in the catalog of the roles.
+		InstalledManifest: func(ctx context.Context, id string) (*manifest.Manifest, error) {
+			return installedManifest(ctx, c, id)
+		},
 	}
 	if c.supervisorSocket != "" {
 		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())
@@ -60,6 +66,21 @@ func registeredModules(ctx context.Context, c *core) ([]modules.Registered, erro
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// installedManifest returns the stored manifest of the OIDC client id,
+// modules.ErrNotInstalled without one that validates.
+func installedManifest(ctx context.Context, c *core, id string) (*manifest.Manifest, error) {
+	clients, err := oidc.ListClients(ctx, c.st)
+	if err != nil {
+		return nil, err
+	}
+	for _, cl := range clients {
+		if cl.ID == id && cl.Manifest != nil {
+			return cl.Manifest, nil
+		}
+	}
+	return nil, modules.ErrNotInstalled
 }
 
 // callbackPath is where a module installed through the core receives the

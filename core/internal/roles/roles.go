@@ -475,6 +475,43 @@ type Change struct {
 // assignments are never touched. The audit entries are those of the
 // single methods.
 func (s *Service) ApplyDefinitions(ctx context.Context, by audit.Actor, changes []Change) error {
+	return s.ApplyDefinitionsFrom(ctx, by, Origin{}, changes)
+}
+
+// Origin names where the changes of ApplyDefinitionsFrom come from. A
+// non-empty Source and Module are added as "source" and "module" to the
+// details of every audit entry the changes write.
+type Origin struct {
+	Source string
+	Module string
+}
+
+// SourceModuleHint is the Origin.Source of roles taken over from the
+// suggested roles of a module manifest (provides.role_hints).
+const SourceModuleHint = "module_hint"
+
+// details returns d with the keys of o added, in a new map; nil when both
+// are empty.
+func (o Origin) details(d map[string]string) map[string]string {
+	if o.Source == "" && o.Module == "" {
+		return d
+	}
+	out := make(map[string]string, len(d)+2)
+	for k, v := range d {
+		out[k] = v
+	}
+	if o.Source != "" {
+		out["source"] = o.Source
+	}
+	if o.Module != "" {
+		out["module"] = o.Module
+	}
+	return out
+}
+
+// ApplyDefinitionsFrom is ApplyDefinitions whose audit entries name
+// origin.
+func (s *Service) ApplyDefinitionsFrom(ctx context.Context, by audit.Actor, origin Origin, changes []Change) error {
 	if err := checkActor(by); err != nil {
 		return err
 	}
@@ -506,9 +543,9 @@ func (s *Service) ApplyDefinitions(ctx context.Context, by audit.Actor, changes 
 		}
 		for _, c := range next {
 			if c.Create {
-				err = s.createIn(ctx, tx, by, g, c)
+				err = s.createIn(ctx, tx, by, origin, g, c)
 			} else {
-				err = s.updateIn(ctx, tx, by, g, c)
+				err = s.updateIn(ctx, tx, by, origin, g, c)
 			}
 			if err != nil {
 				return fmt.Errorf("%s: %w", c.ID, err)
@@ -522,7 +559,7 @@ func (s *Service) ApplyDefinitions(ctx context.Context, by audit.Actor, changes 
 	return nil
 }
 
-func (s *Service) createIn(ctx context.Context, tx *sql.Tx, by audit.Actor, g grants, c Change) error {
+func (s *Service) createIn(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, g grants, c Change) error {
 	if !g.mayManage(Role{ID: c.ID, Rights: c.Rights}) {
 		return access.ErrForbidden
 	}
@@ -538,13 +575,13 @@ func (s *Service) createIn(ctx context.Context, tx *sql.Tx, by audit.Actor, g gr
 		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES (?, ?, 0, ?, ?)`, c.ID, c.Name, ts, ts); err != nil {
 		return err
 	}
-	if err := s.record(ctx, tx, by, ActionCreate, roleTarget(c.ID), nil); err != nil {
+	if err := s.record(ctx, tx, by, ActionCreate, roleTarget(c.ID), origin.details(nil)); err != nil {
 		return err
 	}
-	return s.changeRights(ctx, tx, by, c.ID, c.Rights, nil)
+	return s.changeRightsFrom(ctx, tx, by, origin, c.ID, c.Rights, nil)
 }
 
-func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, g grants, c Change) error {
+func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, g grants, c Change) error {
 	role, err := getRole(ctx, tx, c.ID)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -563,11 +600,11 @@ func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, g gr
 		if _, err := tx.ExecContext(ctx, `UPDATE roles SET name = ? WHERE id = ?`, c.Name, c.ID); err != nil {
 			return err
 		}
-		if err := s.record(ctx, tx, by, ActionRename, roleTarget(c.ID), nil); err != nil {
+		if err := s.record(ctx, tx, by, ActionRename, roleTarget(c.ID), origin.details(nil)); err != nil {
 			return err
 		}
 	}
-	if err := s.changeRights(ctx, tx, by, c.ID, c.Rights, role.Rights); err != nil {
+	if err := s.changeRightsFrom(ctx, tx, by, origin, c.ID, c.Rights, role.Rights); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE roles SET updated_at = ? WHERE id = ?`, s.timestamp(), c.ID)
@@ -889,6 +926,11 @@ func (s *Service) mayManage(ctx context.Context, tx *sql.Tx, by audit.Actor, rol
 // changeRights stores the difference between old and next (both sorted)
 // and records one audit entry per granted or revoked right.
 func (s *Service) changeRights(ctx context.Context, tx *sql.Tx, by audit.Actor, id string, next, old []access.Right) error {
+	return s.changeRightsFrom(ctx, tx, by, Origin{}, id, next, old)
+}
+
+// changeRightsFrom is changeRights whose audit entries name origin.
+func (s *Service) changeRightsFrom(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, id string, next, old []access.Right) error {
 	for _, r := range old {
 		if slices.Contains(next, r) {
 			continue
@@ -896,7 +938,7 @@ func (s *Service) changeRights(ctx context.Context, tx *sql.Tx, by audit.Actor, 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM role_rights WHERE role_id = ? AND "right" = ?`, id, string(r)); err != nil {
 			return err
 		}
-		if err := s.record(ctx, tx, by, ActionRightRevoke, roleTarget(id), map[string]string{"right": string(r)}); err != nil {
+		if err := s.record(ctx, tx, by, ActionRightRevoke, roleTarget(id), origin.details(map[string]string{"right": string(r)})); err != nil {
 			return err
 		}
 	}
@@ -907,7 +949,7 @@ func (s *Service) changeRights(ctx context.Context, tx *sql.Tx, by audit.Actor, 
 		if _, err := tx.ExecContext(ctx, `INSERT INTO role_rights (role_id, "right") VALUES (?, ?)`, id, string(r)); err != nil {
 			return err
 		}
-		if err := s.record(ctx, tx, by, ActionRightGrant, roleTarget(id), map[string]string{"right": string(r)}); err != nil {
+		if err := s.record(ctx, tx, by, ActionRightGrant, roleTarget(id), origin.details(map[string]string{"right": string(r)})); err != nil {
 			return err
 		}
 	}
@@ -946,6 +988,29 @@ func (g grants) mayManage(r Role) bool {
 		}
 	}
 	return true
+}
+
+// Grants are the effective rights of an actor, to tell ahead whether the
+// escalation rules let it manage a role (Service.Grants).
+type Grants struct{ g grants }
+
+// MayManage reports whether the actor may create or change a role with
+// the rights of r: the rule of every role change, applied to r as given.
+func (g Grants) MayManage(r Role) bool { return g.g.mayManage(r) }
+
+// Grants returns the effective rights of by. They can change right after;
+// a change checks them again in its transaction.
+func (s *Service) Grants(ctx context.Context, by audit.Actor) (Grants, error) {
+	var out Grants
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		g, err := s.grantsOf(ctx, tx, by)
+		out = Grants{g}
+		return err
+	})
+	if err != nil {
+		return Grants{}, fmt.Errorf("roles: grants: %w", err)
+	}
+	return out, nil
 }
 
 // grantsOf loads the effective rights of by. Only users hold roles; other

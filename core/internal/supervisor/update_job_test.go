@@ -170,7 +170,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 			// Only the fields of updates and the comparison count here.
 			cmp := got
 			cmp.ID, cmp.Name, cmp.Version, cmp.Database, cmp.Egress, cmp.Ingress = "", nil, "", "", false, false
-			cmp.Resources, cmp.Permissions, cmp.ManifestSHA256 = CatalogResources{}, nil, ""
+			cmp.Resources, cmp.Permissions, cmp.ManifestSHA256, cmp.RoleHints = CatalogResources{}, nil, "", nil
 			if cmp.Publisher != catalogPublisher {
 				t.Fatalf("publisher %q", cmp.Publisher)
 			}

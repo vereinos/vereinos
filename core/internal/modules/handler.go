@@ -118,6 +118,15 @@ type Options struct {
 	// and backup asked for in a web terminal; nil means none can be asked
 	// for there.
 	Confirmations Confirmations
+	// Roles are the roles of the core. With them the catalog shows the
+	// suggested roles of the modules (provides.role_hints) and POST
+	// Prefix/{id}/role-hints takes them over; nil shows none.
+	Roles RoleService
+	// InstalledManifest returns the manifest the core stores for module
+	// id (manifest.ParseInstalled), ErrNotInstalled for a module it has
+	// not registered; POST Prefix/{id}/role-hints reads the suggested
+	// roles from it. Nil means none is installed.
+	InstalledManifest func(ctx context.Context, id string) (*manifest.Manifest, error)
 	// Store keeps the updates the core started until they are settled
 	// (updates.go); required.
 	Store *store.Store
@@ -174,6 +183,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/install", h.manage(true, h.install))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/update", h.manage(true, h.update))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/remove", h.manage(true, h.remove))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/role-hints", h.manage(true, h.roleHints))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/start", h.manage(false, h.moduleJob(ActionStart)))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/stop", h.manage(false, h.moduleJob(ActionStop)))
 	h.mux.HandleFunc("POST "+BackupsPath, h.manage(false, h.backupJob))

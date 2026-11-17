@@ -33,6 +33,7 @@ import {
 } from '@/components/module-dialogs';
 import { PublisherInfo } from '@/components/module-publisher';
 import { ModuleUpdateDialog } from '@/components/module-update-dialog';
+import { RoleHintsDialog, RoleHintsOutcome, type RoleHintsResult } from '@/components/module-role-hints';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -41,6 +42,7 @@ import { useAuth } from '@/lib/auth-context';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import {
+  applyRoleHints,
   backupAllModules,
   backupModule,
   dismissedUpdate,
@@ -51,7 +53,9 @@ import {
   installModule,
   JOB_POLL_MS,
   moduleName,
+  openRoleHints,
   removeModule,
+  roleHintLanguage,
   RIGHT_MODULES_MANAGE,
   startModule,
   stopModule,
@@ -61,6 +65,7 @@ import {
   type ModuleJob,
   type ModuleOverview,
   type ModuleState,
+  type RoleHintChoice,
 } from '@/lib/modules';
 import { useApiError } from '@/lib/use-api-error';
 
@@ -90,6 +95,9 @@ const STATE_CLASSES: Record<ModuleState, string> = {
 
 /** A job this page follows, with the name to show for its module. */
 type Tracked = { job: ModuleJob; name: Record<string, string> };
+
+/** Suggested roles to take over once the job of jobId has succeeded. */
+type PendingRoles = { jobId: string; module: string; name: Record<string, string>; choices: RoleHintChoice[] };
 
 /** A question before a module action, with the module it is about. */
 type Asking = { kind: 'stop' | 'backup'; module: ModuleInfo } | { kind: 'backupAll' };
@@ -143,6 +151,13 @@ export function AdminModulesPage() {
   const [catalog, setCatalog] = useState<CatalogModule[] | null>(null);
   const looked = useRef(false);
   const catalogAsked = useRef(false);
+  // The roles chosen with the running install or update.
+  const rolesAfter = useRef<PendingRoles | null>(null);
+  // Its job succeeded: the roles are taken over now.
+  const [rolesDue, setRolesDue] = useState<PendingRoles | null>(null);
+  const [rolesResult, setRolesResult] = useState<RoleHintsResult | null>(null);
+  // The roles changed meanwhile: the suggestions of this module once more.
+  const [rolesReview, setRolesReview] = useState<{ module: string; name: Record<string, string> } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -241,6 +256,11 @@ export function AdminModulesPage() {
           if (controller.signal.aborted) return;
           const job = jobs.find((j) => j.id === runningID);
           if (job?.state === 'running') return;
+          const due = rolesAfter.current;
+          if (due && due.jobId === runningID) {
+            rolesAfter.current = null;
+            if (job?.state === 'succeeded') setRolesDue(due);
+          }
           // Gone means the supervisor restarted; the list tells the rest.
           setRunning((prev) => {
             if (prev && job) setOutcome({ job, name: prev.name });
@@ -262,15 +282,55 @@ export function AdminModulesPage() {
     };
   }, [runningID]);
 
+  // Remembers the roles chosen with job, to take them over once it succeeded.
+  const rolesWith = useCallback((job: ModuleJob, module: string, name: Record<string, string>, choices: RoleHintChoice[]) => {
+    setRolesResult(null);
+    rolesAfter.current = choices.length > 0 ? { jobId: job.id, module, name, choices } : null;
+  }, []);
+
   const install = useCallback(
-    async (m: CatalogModule) => {
+    async (m: CatalogModule, roles: RoleHintChoice[]) => {
       const job = await withReauth(() => installModule(m));
+      rolesWith(job, m.id, m.name, roles);
       setOutcome(null);
       setRunning({ job, name: m.name });
       setAdding(false);
     },
-    [withReauth],
+    [rolesWith, withReauth],
   );
+
+  // Takes the chosen roles over. The module stays installed whatever
+  // happens; a role that changed meanwhile shows the suggestions anew.
+  const applyRoles = useCallback(
+    async (due: Omit<PendingRoles, 'jobId'>) => {
+      try {
+        await withReauth(() => applyRoleHints(due.module, roleHintLanguage(i18n.language), due.choices));
+        setRolesReview(null);
+        setRolesResult({ kind: 'applied', count: due.choices.length });
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'changed') {
+          const mods = await getCatalog().catch(() => null);
+          if (mods) setCatalog(mods);
+          const entry = mods?.find((c) => c.id === due.module);
+          if (entry && openRoleHints(entry.roleHints).length > 0) {
+            setRolesResult(null);
+            setRolesReview({ module: due.module, name: due.name });
+            return;
+          }
+        }
+        if (onError(err) === 'unauthenticated') return;
+        setRolesReview(null);
+        setRolesResult({ kind: 'failed' });
+      }
+    },
+    [i18n.language, onError, withReauth],
+  );
+
+  useEffect(() => {
+    if (!rolesDue) return;
+    setRolesDue(null);
+    void applyRoles(rolesDue);
+  }, [rolesDue, applyRoles]);
 
   // Installing again restarts the module with a new sign-in; the core sets
   // up address and client with the job. It installs the catalog entry the
@@ -341,7 +401,7 @@ export function AdminModulesPage() {
   // has changed since, it is read again before the dialog says so, and the
   // dialog then shows the new details.
   const update = useCallback(
-    async (m: ModuleInfo, entry: CatalogModule) => {
+    async (m: ModuleInfo, entry: CatalogModule, roles: RoleHintChoice[]) => {
       let job: ModuleJob;
       try {
         job = await withReauth(() => updateModule(entry, entry.consent));
@@ -351,10 +411,11 @@ export function AdminModulesPage() {
         }
         throw err;
       }
+      rolesWith(job, m.id, m.name, roles);
       setUpdating(null);
       track(job, m.name);
     },
-    [track, withReauth],
+    [rolesWith, track, withReauth],
   );
 
   const remove = useCallback(
@@ -478,6 +539,9 @@ export function AdminModulesPage() {
           <div aria-live="polite" aria-atomic="true" className="empty:hidden">
             {outcome && <JobOutcome job={outcome.job} name={nameOf(outcome)} onDismiss={() => setOutcome(null)} />}
           </div>
+          <div aria-live="polite" aria-atomic="true" className="empty:hidden">
+            {rolesResult && <RoleHintsOutcome result={rolesResult} onDismiss={() => setRolesResult(null)} />}
+          </div>
 
           {modules.length === 0 ? (
             <div className="flex flex-col items-start gap-2 rounded-large bg-surface-container-low p-4" data-empty="">
@@ -551,12 +615,19 @@ export function AdminModulesPage() {
           setDismissals((n) => n + 1);
           setUpdating(null);
         }}
-        onUpdate={(entry) => (updating ? update(updating, entry) : Promise.resolve())}
+        onUpdate={(entry, roles) => (updating ? update(updating, entry, roles) : Promise.resolve())}
         // The button left the card for its menu: the focus goes there.
         returnFocus={() => {
           const id = putAsideID.current;
           if (id) document.querySelector<HTMLElement>(`article[data-module="${CSS.escape(id)}"] [data-menu]`)?.focus();
         }}
+      />
+      <RoleHintsDialog
+        open={rolesReview !== null}
+        name={rolesReview ? moduleName({ id: rolesReview.module, name: rolesReview.name }, lang) : ''}
+        hints={(rolesReview && catalog?.find((c) => c.id === rolesReview.module)?.roleHints) || []}
+        onApply={(choices) => (rolesReview ? applyRoles({ ...rolesReview, choices }) : Promise.resolve())}
+        onClose={() => setRolesReview(null)}
       />
       {reauthDialog}
     </div>

@@ -3,12 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Globe, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { helpHref } from '@/lib/help';
-import { moduleName, permissionLabelKey, type CatalogModule } from '@/lib/modules';
+import { moduleName, permissionLabelKey, roleHintChoices, type CatalogModule, type RoleHintChoice } from '@/lib/modules';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { useManageErrorText } from './module-dialogs';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
+import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { wrapButtonClass } from './wrap-button';
 
 /**
@@ -17,7 +18,9 @@ import { wrapButtonClass } from './wrap-button';
  * confirmation. An update
  * no update can do (another database, a surface that comes or goes) is
  * explained instead, without a button to start it; "Not now" still puts
- * that version aside. onUpdate starts the job
+ * that version aside. The roles the version suggests can be chosen below
+ * the changes; the page takes them over once the update succeeded.
+ * onUpdate starts the job
  * (with the confirmation of the session) and throws on failure; the dialog
  * then shows the error below its buttons. A cancelled confirmation keeps
  * the dialog open without an error.
@@ -38,7 +41,7 @@ export function ModuleUpdateDialog({
   onLater: () => void;
   /** Closes the dialog and puts this version aside on this device. */
   onNotNow: () => void;
-  onUpdate: (entry: CatalogModule) => Promise<void>;
+  onUpdate: (entry: CatalogModule, roles: RoleHintChoice[]) => Promise<void>;
   /** Where the focus goes after "Not now", whose button leaves the card. */
   returnFocus?: () => void;
 }) {
@@ -64,6 +67,8 @@ export function ModuleUpdateDialog({
   const name = m ? moduleName(m, i18n.language) : '';
   const offered = entry?.updateAvailable === true ? entry : undefined;
   const unsupported = offered?.unsupported ?? [];
+  const hints = offered?.roleHints ?? [];
+  const [selected, setSelected] = useRoleHintSelection(hints);
 
   async function submit() {
     if (!offered || unsupported.length > 0 || inFlight.current) return;
@@ -71,7 +76,7 @@ export function ModuleUpdateDialog({
     setBusy(true);
     setError('');
     try {
-      await onUpdate(offered);
+      await onUpdate(offered, roleHintChoices(hints, selected));
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -114,7 +119,10 @@ export function ModuleUpdateDialog({
               <p className="text-body-medium">{t('modules.update.unsupportedKeep')}</p>
             </section>
           ) : (
-            <Changes entry={offered} />
+            <>
+              <Changes entry={offered} />
+              <RoleHintsSection hints={hints} selected={selected} onChange={setSelected} />
+            </>
           )}
         </>
       ) : (

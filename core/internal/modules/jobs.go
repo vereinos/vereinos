@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,6 +157,57 @@ type CatalogModule struct {
 	Unsupported []string
 	// Previous is the installed version; nil exactly unless installed.
 	Previous *CatalogPrevious
+	// RoleHints are the suggested roles of the catalog version, checked
+	// as a whole (manifest.ValidRoleHints); empty if they fail.
+	RoleHints []CatalogRoleHint
+}
+
+// CatalogRoleHint is a suggested role of a catalog module: ID, name and
+// rights of the module, and the names of those rights it has.
+type CatalogRoleHint struct {
+	Role       string
+	Name       map[string]string
+	Rights     []string
+	RightNames map[string]map[string]string
+}
+
+// wireRoleHint is a suggested role in the catalog of the supervisor.
+type wireRoleHint struct {
+	Role       string                       `json:"role"`
+	Name       map[string]string            `json:"name"`
+	Rights     []string                     `json:"rights"`
+	RightNames map[string]map[string]string `json:"right_names"`
+}
+
+// catalogRoleHints checks the suggested roles of catalog module id; ok
+// is false when they fail a check.
+func catalogRoleHints(id string, ws []wireRoleHint) (out []CatalogRoleHint, ok bool) {
+	if len(ws) == 0 {
+		return []CatalogRoleHint{}, true
+	}
+	hints := make([]manifest.RoleHint, len(ws))
+	names := map[string]map[string]string{}
+	for i, w := range ws {
+		hints[i] = manifest.RoleHint{Role: w.Role, Name: w.Name, Rights: w.Rights}
+		for r, n := range w.RightNames {
+			if !slices.Contains(w.Rights, r) {
+				return []CatalogRoleHint{}, false
+			}
+			names[r] = n
+		}
+	}
+	if !manifest.ValidRoleHints(id, hints, names) {
+		return []CatalogRoleHint{}, false
+	}
+	out = make([]CatalogRoleHint, len(ws))
+	for i, w := range ws {
+		rn := make(map[string]map[string]string, len(w.RightNames))
+		for r, n := range w.RightNames {
+			rn[r] = maps.Clone(n)
+		}
+		out[i] = CatalogRoleHint{Role: w.Role, Name: maps.Clone(w.Name), Rights: slices.Clone(w.Rights), RightNames: rn}
+	}
+	return out, true
 }
 
 // CatalogPrevious is the installed version of a catalog module, to
@@ -317,6 +370,7 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 				IngressPath string   `json:"ingress_path"`
 				Permissions []string `json:"permissions"`
 			} `json:"previous"`
+			RoleHints []wireRoleHint `json:"role_hints"`
 		}
 		if err := json.Unmarshal(raw, &w); err != nil {
 			c.drop(idOf(raw), "malformed")
@@ -367,13 +421,17 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			continue
 		}
 		seen[w.ID] = true
+		hints, ok := catalogRoleHints(w.ID, w.RoleHints)
+		if !ok {
+			c.log.Warn("modules: left out the suggested roles of a catalog entry", "module", w.ID, "problem", "role_hints")
+		}
 		perms := append([]string{}, w.Permissions...)
 		out = append(out, CatalogModule{
 			ID: w.ID, Name: w.Name, Version: w.Version, Database: w.Database, Egress: w.Egress, Ingress: w.Ingress,
 			MemoryMB: w.Resources.MemoryMB, CPU: w.Resources.CPU, Permissions: perms, Installed: w.Installed, Publisher: w.Publisher,
 			ManifestSHA256: w.ManifestSHA256, InstalledVersion: w.InstalledVersion, UpdateAvailable: w.UpdateAvailable,
 			Consent: append([]string{}, w.Consent...), Image: w.Image, IngressPath: w.IngressPath,
-			Unsupported: append([]string{}, w.Unsupported...),
+			Unsupported: append([]string{}, w.Unsupported...), RoleHints: hints,
 		})
 		if p := w.Previous; p != nil {
 			out[len(out)-1].Previous = &CatalogPrevious{Version: p.Version, Image: p.Image, Egress: p.Egress,

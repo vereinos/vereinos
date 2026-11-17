@@ -131,3 +131,61 @@ func TestHolderCounts(t *testing.T) {
 		t.Fatalf("counts %v", counts)
 	}
 }
+
+// ApplyDefinitionsFrom names its origin in every audit entry it writes.
+func TestApplyDefinitionsFromNamesOrigin(t *testing.T) {
+	f := newFixture(t)
+	n := f.setup()
+	origin := Origin{Source: SourceModuleHint, Module: "imkerei"}
+	err := f.svc.ApplyDefinitionsFrom(f.ctx, root, origin, []Change{
+		{ID: "imker-neu", Create: true, Name: "Imker", Rights: []access.Right{rStaendeLesen}},
+		{ID: "imker", Name: "IMKER", Rights: []access.Right{rStaendeLesen, rStaendeSchrei}, FromName: "IMKER", FromRights: []access.Right{rStaendeLesen}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := func(d map[string]string) map[string]string {
+		out := map[string]string{"source": SourceModuleHint, "module": "imkerei"}
+		for k, v := range d {
+			out[k] = v
+		}
+		return out
+	}
+	want := []audit.Entry{
+		roleEntry(root, ActionCreate, "imker-neu", from(nil)),
+		roleEntry(root, ActionRightGrant, "imker-neu", from(map[string]string{"right": string(rStaendeLesen)})),
+		roleEntry(root, ActionRightGrant, "imker", from(map[string]string{"right": string(rStaendeSchrei)})),
+	}
+	if got := f.entries()[n:]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("entries\n%s\nwant\n%s", fmtEntries(got), fmtEntries(want))
+	}
+}
+
+func TestGrantsMayManage(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	kw := user(acct("kw"))
+	for _, tc := range []struct {
+		name string
+		by   audit.Actor
+		role Role
+		want bool
+	}{
+		{"admin manages any role", root, Role{ID: "imker", Rights: []access.Right{rStaendeLesen}}, true},
+		{"rights the actor holds", kw, Role{ID: "lesen", Rights: []access.Right{access.MembersRead}}, true},
+		{"a right the actor lacks", kw, Role{ID: "imker", Rights: []access.Right{rStaendeLesen}}, false},
+		{"admin role", kw, Role{ID: AdminRole}, false},
+		{"built-in role", kw, Role{ID: "x-role", Builtin: true}, false},
+		{"module actor", audit.Actor{Type: audit.ActorModule, ID: "kasse"}, Role{ID: "leer"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, err := f.svc.Grants(f.ctx, tc.by)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := g.MayManage(tc.role); got != tc.want {
+				t.Fatalf("MayManage = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

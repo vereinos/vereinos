@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bytes"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -215,5 +216,28 @@ func TestReadCatalogLimit(t *testing.T) {
 	var logs bytes.Buffer
 	if got := readPackageCatalog(dir, slog.New(slog.NewTextHandler(&logs, nil))); len(got) != maxCatalogEntries || !strings.Contains(logs.String(), "too large") {
 		t.Fatalf("%d entries: %s", len(got), logs.String())
+	}
+}
+
+// The catalog shows the suggested roles of an entry with the names of
+// their rights; an entry without any shows [].
+func TestCatalogRoleHints(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	entries := readPackageCatalog(catalogDir(t, raw, withID(t, "kasse")), log)
+	mods := catalogModules(entries, privateDir(t), false, log)
+	if len(mods) != 2 || mods[0].ID != "imkerei" {
+		t.Fatalf("catalog %+v", mods)
+	}
+	hints := mods[0].RoleHints
+	if len(hints) != 2 || hints[0].Role != "imker" || hints[0].Name["de"] != "Imker" || len(hints[0].Rights) != 3 ||
+		hints[0].RightNames["imkerei.nachweise.drucken"]["en"] != "Print medicine records and proofs" || len(hints[1].RightNames) != 1 {
+		t.Fatalf("role hints %+v", hints)
+	}
+	if mods[1].RoleHints == nil || len(mods[1].RoleHints) != 0 {
+		t.Fatalf("role hints without any: %#v", mods[1].RoleHints)
 	}
 }

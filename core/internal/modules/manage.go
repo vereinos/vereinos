@@ -159,6 +159,9 @@ type catalogJSON struct {
 	IngressPath string               `json:"ingress_path"`
 	Unsupported []string             `json:"unsupported"`
 	Previous    *catalogPreviousJSON `json:"previous"`
+	// RoleHints are the suggested roles of the catalog version, as they
+	// stand for the person asking (roleHintJSON).
+	RoleHints []roleHintJSON `json:"role_hints"`
 }
 
 type catalogPreviousJSON struct {
@@ -174,7 +177,7 @@ type catalogResources struct {
 	CPU      float64 `json:"cpu"`
 }
 
-func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	sup := h.supervisor(w)
 	if sup == nil {
 		return
@@ -184,12 +187,18 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, _ access.Princ
 		h.unavailable(w, r, "reading the catalog", err)
 		return
 	}
+	view := h.loadRoleView(r.Context(), p)
 	out := make([]catalogJSON, 0, len(mods))
 	for _, m := range mods {
 		c := catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
 			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed,
 			Publisher: m.Publisher, ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
-			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported)}
+			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported), RoleHints: []roleHintJSON{}}
+		// Only a module with a surface is registered in the core, so only
+		// its rights can be granted (InstalledManifest).
+		if m.Ingress {
+			c.RoleHints = view.hints(m.RoleHints)
+		}
 		if p := m.Previous; p != nil {
 			c.Previous = &catalogPreviousJSON{Version: p.Version, Image: p.Image, Egress: p.Egress, IngressPath: p.IngressPath,
 				Permissions: nonNil(p.Permissions)}
@@ -442,7 +451,12 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request, p access.Princi
 // readManageBody reads at most maxManageBody bytes; ok is false after an
 // error answer.
 func readManageBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxManageBody))
+	return readBody(w, r, maxManageBody)
+}
+
+// readBody reads at most limit bytes; ok is false after an error answer.
+func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {

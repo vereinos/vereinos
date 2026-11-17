@@ -16,6 +16,10 @@ Die eingebaute Rolle **Administration** hat alle Rechte, auch die künftig insta
 
 Damit sich niemand selbst mehr Rechte verschaffen kann, gilt: Du kannst einer Rolle nur Rechte geben oder nehmen, die du selbst hast. Andere Rechte sind ausgegraut, daneben steht „Du hast dieses Recht selbst nicht“. Eine Rolle mit Rechten, die du nicht hast, kannst du weder ändern noch umbenennen oder löschen; die Knöpfe sind aus und nennen den Grund. Wer die Administration hat, darf alles. Jede Änderung musst du mit Passkey oder Code bestätigen, wenn deine letzte Anmeldung länger als zehn Minuten her ist. Entscheidend ist immer die Prüfung im Kern; die Seite erklärt sie nur.
 
+## Vorgeschlagene Rollen {#vorgeschlagene-rollen}
+
+Module können beim Hinzufügen oder Aktualisieren Rollen vorschlagen (siehe [Vorgeschlagene Rollen](/hilfe/module#vorgeschlagene-rollen)). Was du dort auswählst, legt VereinOS hier an oder ergänzt eine bestehende Rolle um die Rechte des Moduls; danach sind es ganz normale Rollen, die du umbenennen, ändern und löschen kannst. Es gelten dieselben Regeln wie von Hand, und niemand bekommt eine Rolle dabei zugewiesen. Das Prüfprotokoll vermerkt solche Rollen mit dem Modul, das sie vorgeschlagen hat. Entfernst du das Modul, bleiben die Rollen.
+
 ## Rolle löschen {#loeschen}
 
 Vor dem Löschen fragt VereinOS nach und nennt, wie viele Konten die Rolle haben. Diese Konten verlieren die Rolle und damit alle Rechte, die keine andere ihrer Rollen gibt. Hast du die Rolle selbst, warnt ein zusätzlicher Hinweis; nach dem Löschen werden deine Rechte neu geladen. Das Prüfprotokoll hält das Löschen und jedes Entziehen fest. Rückgängig machen geht nicht: Lege die Rolle bei Bedarf neu an und vergib sie wieder.

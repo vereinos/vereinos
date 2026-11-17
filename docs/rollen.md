@@ -246,13 +246,22 @@ Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur b
 
 Die Kern-Rechte des angemeldeten Kontos, für die Oberfläche: `{"admin": false, "rights": ["core.members.read"]}`. `rights` ist sortiert und enthält nur Kern-Rechte (`core.*`), nie Modul-Rechte; bei `admin` ist `admin` `true` und `rights` enthält alle Kern-Rechte. Der Aufruf braucht nur eine Anmeldung, kein Recht: `GET /api/v1/roles?principal=` verlangt `core.roles.read`, damit könnte ein Konto mit nur `core.members.read` seine eigenen Rechte nicht lesen. Ohne Anmeldung `401 unauthenticated`, andere Methoden `405`. Die Antwort trägt `Cache-Control: no-store` und **keine** CORS-Header, auch nicht für Modul-Hosts: Module können sie nicht lesen. Lesezugriffe werden nicht protokolliert.
 
+## Vorgeschlagene Rollen aus Modulen
+
+Ein Modul kann im Manifest Rollen vorschlagen (`provides.role_hints`, siehe [Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md#vorgeschlagene-rollen-optional)), etwa die Imkerei „Imker“ und „Imkerei ansehen“. Vorbild sind Home-Assistant-Add-ons und das YunoHost-Manifest: Die App erklärt, die Administration bestätigt bei der Installation.
+
+- **Wo:** Im Dialog *Modul hinzufügen* und im Update-Dialog unter *Verwaltung → Module* steht unter den Berechtigungen der Abschnitt „Vorgeschlagene Rollen“. Jede Zeile hat ein Kontrollkästchen. Eine neue Rolle ist vorausgewählt; eine bestehende Rolle zu **ergänzen** ist hervorgehoben, nicht vorausgewählt und sagt, für wie viele Personen es wirkt („Rolle *X* bekommt zusätzlich 2 Rechte – wirkt für 3 Personen“). Eine Rolle, die schon alle Rechte hat, erscheint nicht. Nichts auszuwählen heißt: ohne Rollen fortfahren.
+- **Wann:** erst wenn der Auftrag `install` oder `update` erfolgreich war, in einem eigenen Aufruf (`POST /api/v1/modules/{id}/role-hints`, siehe [Supervisor-Schnittstelle](supervisor-schnittstelle.md#vorgeschlagene-rollen)) mit frischer Bestätigung. Scheitert er, bleibt das Modul installiert; die Seite meldet es mit einem Link hierher. Hat sich eine Rolle inzwischen geändert oder schlägt das Modul nach einem Update andere Rechte vor als gezeigt (`409 changed`), zeigt die Seite die Vorschläge mit dem neuen Stand noch einmal.
+- **Gleiche Regeln wie von Hand:** Wie beim [Transport](#transport) wendet der Kern alles in einer Transaktion mit `ApplyDefinitions` an, mit der bestätigenden Person als Handelnder: Sie darf eine Rolle nur anlegen oder ergänzen, wenn sie danach alle ihre Rechte selbst hat (Regeln 3 und 4 unter [Schutz vor Rechteausweitung](#schutz-vor-rechteausweitung)); wer das nicht erfüllt, sieht die Zeile deaktiviert mit Begründung. Name und Rechte nimmt der Kern aus dem gespeicherten Manifest, nie aus der Anfrage; Vorschläge enthalten nur Rechte des Moduls selbst. Zuweisungen und eingebaute Rollen ändern sich nie.
+- **Wer zählt:** `holders` ist die Zahl der direkt Zugewiesenen; Gruppen und Geltungsbereiche kommen mit den späteren Teilen der [Vereinsstruktur](konzept-vereinsstruktur.md).
+
 ## Prüfprotokoll
 
 Jede Änderung landet in derselben Transaktion im [Prüfprotokoll](datenschutz/pruefprotokoll.md). Eine abgelehnte oder gescheiterte Änderung und ein Aufruf ohne Wirkung (Rolle schon zugewiesen, gleicher Name) erzeugen keinen Eintrag.
 
 | Aktion | Ziel | Details |
 |--------|------|---------|
-| `role.create` | `role/<id>` | – (dazu je Recht ein `role.right_grant`) |
+| `role.create` | `role/<id>` | – (dazu je Recht ein `role.right_grant`); aus [vorgeschlagenen Rollen](#vorgeschlagene-rollen-aus-modulen) `source`: `module_hint`, `module`: Modul-ID, ebenso bei `role.right_grant` |
 | `role.rename` | `role/<id>` | – (der Name wird nicht protokolliert) |
 | `role.delete` | `role/<id>` | `assignments`: Anzahl der entfallenen Zuweisungen |
 | `role.right_grant`, `role.right_revoke` | `role/<id>` | `right`: je geändertem Recht ein Eintrag |
