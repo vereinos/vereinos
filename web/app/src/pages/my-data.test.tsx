@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SOURCE_LANGUAGES } from '@/i18n';
-import { getExport, MY_DATA_PATH, parseExport } from '@/lib/data-export';
+import { downloadUrl, exportBase, getExport, MY_DATA_PATH, parseExport } from '@/lib/data-export';
 import { goTo } from '@/lib/reload';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, settingsButton, stubApi } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
@@ -224,7 +224,14 @@ describe('my data page', () => {
   ])('getExport gives null for %s', async (_, answer) => {
     stubApi({ routes: { [`GET ${API}`]: answer, [`GET ${API}/members/m-1`]: answer } });
     expect(await getExport()).toBeNull();
-    expect(await getExport('m-1')).toBeNull();
+    expect(await getExport({ member: 'm-1' })).toBeNull();
+  });
+
+  it('exportBase gives the paths of the own report, a member and an account', () => {
+    expect(exportBase()).toBe(API);
+    expect(exportBase({ member: 'm 1' })).toBe(`${API}/members/m%201`);
+    expect(exportBase({ account: 'a/1?x' })).toBe(`${API}/accounts/a%2F1%3Fx`);
+    expect(downloadUrl({ account: 'a-1' })).toBe(`${API}/accounts/a-1/download`);
   });
 
   it('reads the API defensively', () => {

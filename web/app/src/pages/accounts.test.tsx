@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { click, expectForbidden, flush, jsonResponse, SIGNED_IN } from '@/test/render';
+import { click, expectForbidden, flush, jsonResponse, rightsOnly, SIGNED_IN } from '@/test/render';
 import { apiMember, renderMembersApp, requests, stubMembersApi } from '@/test/members';
 import { ADMIN, apiRole, KASSE, LESER, rolesApi } from '@/test/roles';
 import { stubWebAuthn } from '@/test/webauthn';
@@ -56,7 +56,8 @@ describe('accounts page', () => {
     expect(rows[0]).toContain('Mit keinem Mitglied verknüpft');
     expect(rows[1]).toContain('Kassenwart');
     expect(rows[1]).toContain('Mitglied: Kasse, Klaus');
-    expect(accounts.querySelector('a')?.getAttribute('href')).toBe(`/verwaltung/mitglieder/${kasse.id}`);
+    const memberLink = [...accounts.querySelectorAll('a')].find((a) => a.textContent === 'Kasse, Klaus');
+    expect(memberLink?.getAttribute('href')).toBe(`/verwaltung/mitglieder/${kasse.id}`);
 
     const invites = section(app.container, 'Offene Einladungen');
     expect(invites.textContent).toContain('Schrift, Sabine');
@@ -125,6 +126,7 @@ describe('locking, unlocking and deleting accounts', () => {
       locked_roles: ['leser', 'kassenwart', 'admin', 'geloescht'],
     },
     { ...base, id: 'acc-4', display_name: 'Udo', status: 'disabled', disabled_at: '2026-10-21T09:00:00Z', disabled_reason: 'member_left', member_id: 'mem-udo' },
+    { ...base, id: 'acc-5', display_name: 'Tom', status: 'disabled', disabled_at: '2026-11-10T09:00:00Z', disabled_reason: 'member_left', kind: 'guest', host_count: 0 },
   ];
 
   type Kind = 'lock' | 'unlock' | 'delete';
@@ -134,8 +136,11 @@ describe('locking, unlocking and deleting accounts', () => {
     answer,
     status,
     list,
+    rights,
   }: {
     held?: Record<string, string[]>;
+    /** Answer of GET /api/v1/me/rights; admin by default. */
+    rights?: unknown;
     /** Status of GET /api/v1/roles instead of the list, e.g. 403. */
     list?: number;
     answer?: (kind: Kind, id: string) => Response | Promise<Response> | undefined;
@@ -148,6 +153,7 @@ describe('locking, unlocking and deleting accounts', () => {
     const { mock } = stubMembersApi({
       members: [kasse],
       status,
+      rights,
       override: (method, url, init) => {
         if (method === 'POST' && url === '/api/v1/auth/reauth/begin') return jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } });
         if (method === 'POST' && url === '/api/v1/auth/reauth/finish') {
@@ -199,7 +205,7 @@ describe('locking, unlocking and deleting accounts', () => {
 
   function row(name: string): HTMLLIElement {
     const li = [...document.querySelectorAll<HTMLLIElement>('main section li')].find(
-      (e) => e.querySelector('p')?.textContent === name,
+      (e) => e.querySelector('p')?.firstChild?.textContent === name,
     );
     if (!li) throw new Error(`no account "${name}"`);
     return li;
@@ -323,6 +329,44 @@ describe('locking, unlocking and deleting accounts', () => {
     const dialog = openDialog();
     expect(dialog.textContent?.split('kann sich danach wieder anmelden').length).toBe(2);
     expect(dialog.querySelector('legend')?.textContent).toBe('Diese Rollen hatte das Konto vor dem Sperren. Welche soll es wieder bekommen?');
+  });
+
+  it('offers the access report of every account with core.privacy.manage only', async () => {
+    await open();
+    const link = [...row('Tom').querySelectorAll('a')].find((a) => a.textContent === 'Auskunft');
+    expect(link?.getAttribute('href')).toBe('/verwaltung/konten/acc-5/auskunft');
+    expect(link?.getAttribute('aria-label')).toBe('Auskunft für Tom');
+    expect(row('Klaus').querySelector('a[href="/verwaltung/konten/acc-2/auskunft"]')).not.toBeNull();
+  });
+
+  it('offers no access report without core.privacy.manage', async () => {
+    await open({ rights: rightsOnly('core.accounts.read', 'core.accounts.manage', 'core.roles.read', 'core.roles.write', 'core.members.read') });
+    expect(actionTexts(row('Klaus'))).toEqual(['Sperren', 'Löschen']);
+    expect(document.querySelector('main a[href$="/auskunft"]')).toBeNull();
+    await click(button(row('Tom'), 'Konto Tom löschen'));
+    expect(openDialog().textContent).not.toContain('Auskunft');
+  });
+
+  it('tells what deleting a guest ends, and offers the report first', async () => {
+    await open();
+    await click(button(row('Tom'), 'Konto Tom löschen'));
+    const dialog = openDialog();
+    const text = dialog.textContent ?? '';
+    expect(dialog.querySelector('h2')?.textContent).toBe('Konto endgültig löschen?');
+    for (const want of ['Geräte-Anmeldungen und Passkeys', 'allen Gastgebern', 'sehen den Helfer nicht mehr', 'in den Modulen', 'Brauchst du vorher eine Auskunft?'])
+      expect(text).toContain(want);
+    for (const not of ['Mitglied', 'Rollen', 'Authenticator-App', 'eingeladen']) expect(text).not.toContain(not);
+    expect(dialog.querySelector('a')?.getAttribute('href')).toBe('/verwaltung/konten/acc-5/auskunft');
+    expect(document.activeElement?.textContent).toBe('Abbrechen');
+  });
+
+  it('keeps the questions for a regular account', async () => {
+    await open();
+    await click(button(row('Klaus'), 'Konto Klaus löschen'));
+    const text = openDialog().textContent ?? '';
+    for (const want of ['alle Passkeys', 'die Authenticator-App', 'alle Anmeldungen', 'alle Rollen, auch die gemerkten', 'neu eingeladen']) expect(text).toContain(want);
+    expect(text).not.toContain('Gastgeber');
+    expect(text).not.toContain('Auskunft');
   });
 
   it('does not offer a new invitation when deleting the account of a member who left', async () => {

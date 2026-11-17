@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next';
  * The h1 of a page in the app shell. It takes the focus when the page opens,
  * so screen readers announce the page change, and names the browser tab.
  * The title must never hold personal data: it ends up in the browser history.
+ * A heading with a name passes a documentTitle without it.
  */
-export function PageHeading({ children }: { children: string }) {
+export function PageHeading({ children, documentTitle }: { children: string; documentTitle?: string }) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -15,11 +16,11 @@ export function PageHeading({ children }: { children: string }) {
   }, []);
 
   useEffect(() => {
-    document.title = `${children} – ${t('app.name')}`;
+    document.title = `${documentTitle ?? children} – ${t('app.name')}`;
     return () => {
       document.title = t('app.name');
     };
-  }, [children, t]);
+  }, [children, documentTitle, t]);
 
   return (
     <h1

@@ -30,6 +30,10 @@ Manche Messenger öffnen Links in einem eigenen, eingebauten Browser. Dann zeigt
 
 Als Gast erreichst du **Mein Gastzugang** über den Knopf **Abmelden** oben rechts. Dort änderst du deinen Namen und die Sprache, verwaltest deine Passkeys, verlässt Gastgeber und forderst unter **Meine Daten** eine Auskunft an. Einen Passkey hinzufügen geht nur direkt nach dem Öffnen eines Links. Verlässt du deinen letzten Gastgeber, wird dein Konto gesperrt und nach 7 Tagen gelöscht.
 
+## Auskunft und Löschung durch die Verwaltung {#verwaltung}
+
+Kommt ein Gast nicht mehr an **Meine Daten**, etwa weil sein Konto in der Frist von 7 Tagen gesperrt ist oder er sein Handy verloren hat, hilft die Verwaltung. Unter **Verwaltung → Konten** steht beim Gast **Auskunft**; mit dem Recht für Datenschutzanfragen forderst du dort die Auskunft an, bestätigst mit deinem Passkey und lädst die ZIP-Datei herunter. Gib sie dem Gast auf sicherem Weg, zum Beispiel persönlich; nach 24 Stunden löscht VereinOS sie von selbst. **Löschen** beim Gast (mit dem Recht, Konten zu löschen) löscht das Konto endgültig: Seine Anmeldungen und Passkeys sind weg, die Zusammenarbeit mit allen Gastgebern endet und die Module löschen seine Daten. Brauchst du vorher eine Auskunft, erzeuge sie zuerst.
+
 ## Datenschutz {#datenschutz}
 
 Verantwortlich ist der Verein. Gespeichert werden der Name, den du selbst wählst, eine grobe Gerätebezeichnung wie „Android · Chrome“ (keine IP-Adresse), deine Passkeys, falls du welche einrichtest, und mit wem du zusammenarbeitest. Dein Gastgeber sieht deinen Namen, deine Geräte und ob du einen Passkey hast. Module, in denen er arbeitet, bekommen deinen Namen und dass du ihm hilfst. Zweck ist die Zusammenarbeit mit dem Mitglied, das dich eingeladen hat; Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für das, was dein Gastgeber sieht, lit. f.

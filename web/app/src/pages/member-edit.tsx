@@ -493,7 +493,7 @@ function DataExportSection({ member }: { member: Member }) {
         {t('dataExport.member.title')}
       </h2>
       <p className="text-body-medium">{t('dataExport.member.intro')}</p>
-      <DataExportPanel memberId={member.id} withReauth={withReauth} />
+      <DataExportPanel target={{ member: member.id }} withReauth={withReauth} />
       {dialog}
     </section>
   );
