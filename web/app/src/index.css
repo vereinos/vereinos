@@ -5,6 +5,22 @@
 @source '../../ui/src';
 
 /*
+ * Whatever the browser scrolls into view (focus, anchors, scrollIntoView)
+ * stays clear of the sticky top bar (h-16, BAR_HEIGHT in web/topbar) and,
+ * below medium, of the navigation bar fixed at the bottom (h-20); from
+ * medium on the navigation is a rail at the side. WCAG 2.4.11.
+ */
+@layer base {
+  html {
+    scroll-padding-top: --spacing(16);
+    scroll-padding-bottom: --spacing(20);
+    @variant medium {
+      scroll-padding-bottom: 0;
+    }
+  }
+}
+
+/*
  * The print list prints names, documents and reasons only, the record of
  * processing activities its processings: no bars around it, no room left
  * for the navigation rail, and dark on light in every theme. Browsers leave
