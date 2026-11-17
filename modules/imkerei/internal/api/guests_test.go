@@ -347,6 +347,7 @@ func TestManifestHelperRoleHint(t *testing.T) {
 		Rights []string          `json:"rights"`
 	}
 	var m struct {
+		Version  string `json:"version"`
 		Provides struct {
 			RightRequires map[string][]string `json:"right_requires"`
 			RoleHints     []roleHint          `json:"role_hints"`
@@ -371,12 +372,15 @@ func TestManifestHelperRoleHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var images map[string]json.RawMessage
+	var images map[string]struct {
+		Version string `json:"version"`
+	}
 	if err := json.Unmarshal(pins, &images); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := images["imkerei"]; ok {
-		t.Error("packaging/module-images.json pins imkerei")
+	// A pin is set by the release; it must name this manifest version, never an older image.
+	if pin, ok := images["imkerei"]; ok && pin.Version != m.Version {
+		t.Errorf("packaging/module-images.json pins imkerei %s, module.json is %s", pin.Version, m.Version)
 	}
 }
 
