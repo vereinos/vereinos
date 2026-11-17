@@ -269,7 +269,7 @@ Gruppen fassen Mitglieder zusammen (Teil 2 der [Vereinsstruktur](konzept-vereins
 - **Von Hand** (`kind: "manual"`): Mitglieder werden einzeln aufgenommen und entfernt, etwa „Übungsleiter“. An einem Tag zählen nur Mitglieder, die dann noch Mitglied sind (wie der Status des Mitglieds); der Eintrag eines ausgetretenen Mitglieds bleibt, ein zurückgenommener Austritt macht es wieder zum Mitglied der Gruppe.
 - **Per Regel** (`kind: "rule"`): Die Regel hat 1–20 Zeilen aus Abteilung, „mit Unterabteilungen“ (`subtree`) und optional einer Beitragsart der Abteilung (dann ohne `subtree`). Ein Mitglied gehört an einem Tag dazu, wenn mindestens eine Zeile passt, also eine an diesem Tag wirksame [Zugehörigkeit](abteilungen.md) besteht. Die Mitglieder werden bei jedem Abruf berechnet, nie gespeichert: Eine neue Zugehörigkeit, ein Wechsel der Beitragsart oder das Verschieben einer Abteilung wirken sofort.
 
-Name (1–64 Zeichen, eindeutig ohne Groß-/Kleinschreibung) und Kurzschlüssel (`a-z`, `0-9`, `-`, eindeutig, sonst aus dem Namen vorgeschlagen) wie bei Abteilungen; höchstens 200 Gruppen. Gruppen vergeben heute noch keine Rechte; Rollen über Gruppen folgen mit Teil 3. Die Oberfläche folgt mit Teil 2b.
+Name (1–64 Zeichen, eindeutig ohne Groß-/Kleinschreibung) und Kurzschlüssel (`a-z`, `0-9`, `-`, eindeutig, sonst aus dem Namen vorgeschlagen) wie bei Abteilungen; höchstens 200 Gruppen. Gruppen vergeben heute noch keine Rechte; Rollen über Gruppen folgen mit Teil 3. Die Oberfläche (Teil 2b) liegt unter **Verwaltung → Struktur → Gruppen** (`/verwaltung/gruppen`, Hilfe [Gruppen](hilfe/de/gruppen.md)).
 
 | Aufruf | Recht | Ergebnis |
 |--------|-------|----------|
@@ -281,10 +281,13 @@ Name (1–64 Zeichen, eindeutig ohne Groß-/Kleinschreibung) und Kurzschlüssel 
 | `POST /api/v1/groups/{id}/members` `{"member_id"}` | `core.groups.write` | `204` (mehrfach aufrufbar); bei einer Regelgruppe `409 rule_group`; unbekanntes Mitglied `400` mit `fields.member_id = unknown`, ausgetretenes `left` |
 | `DELETE /api/v1/groups/{id}/members/{mid}` | `core.groups.write` | `204`, Eintrag sofort gelöscht; bei einer Regelgruppe `409 rule_group` |
 | `GET /api/v1/members/{id}/groups?on=YYYY-MM-DD` | `core.groups.read` | `{"on", "groups": [{"id", "key", "name", "kind"}]}`: die Gruppen des Mitglieds an dem Tag |
+| `POST /api/v1/groups/preview` `{"rule"}` | `core.groups.write` | `{"count"}`: wie viele Mitglieder die Regel heute ergäbe, ohne zu speichern. Die Regel wird wie bei `POST /api/v1/groups` geprüft (`400 invalid` mit denselben Feldcodes), ausgewertet wie `MembersOf`; es wird nichts geschrieben und nichts protokolliert. Nur eine Zahl, keine Kennungen oder Namen; weil schon eine kleine Zahl etwas über Einzelne verrät, braucht sie `write` statt `read` |
 
 Jeder Aufruf braucht `core.groups.read`, jeder schreibende zusätzlich `core.groups.write`; beides wird geprüft, bevor Pfad oder Inhalt gelesen werden. Fehler wie bei den [Abteilungen](abteilungen.md): `400 invalid` mit `fields` (Regelzeilen als `rule.<n>.department_id`, `rule.<n>.fee_type_id`, `rule.<n>.subtree`, eine doppelte Zeile als `rule.<n> = duplicate`), `404 not_found`, `409 exists` mit `fields.name` bzw. `fields.key`, `409 rule_group`. Eine Abteilung oder Beitragsart, die eine Regel nennt, lässt sich nicht löschen (`409 in_use`, Grund `group_rules`). Inhalt höchstens 16 KiB, `Cache-Control: no-store`.
 
-Im Kern geht jede Änderung über `groups.Service` (eine Funktion je Art) mit einem Wächter (`SetGroupGuard`) in derselben Transaktion; in Teil 2 ist er nicht gesetzt, Teil 3 prüft dort die Rechteausweitung. `groups.MembersOf` und `groups.GroupsOfMember` werten die Gruppen für einen Tag aus.
+Im Kern geht jede Änderung über `groups.Service` (eine Funktion je Art) mit einem Wächter (`SetGroupGuard`) in derselben Transaktion; in Teil 2 ist er nicht gesetzt, Teil 3 prüft dort die Rechteausweitung. `groups.MembersOf` und `groups.GroupsOfMember` werten die Gruppen für einen Tag aus; die Vorschau (`Service.Preview`) und der Filter der Mitgliederliste (`GET /api/v1/members?group=`, siehe [Mitglieder](mitglieder.md)) nutzen dieselbe Auswertung.
+
+**Navigation.** Abteilungen und Gruppen teilen sich in der Navigation der Verwaltung das Ziel **Struktur** (die Leiste ab 600 px hat nach Material 3 höchstens sieben Ziele); beide Seiten verlinken sich über Reiter, die Startseite der Verwaltung hat je eine Kachel. Wer nur eines der beiden sehen darf, kommt über „Struktur“ direkt dorthin und sieht keine Reiter.
 
 ## Prüfprotokoll
 

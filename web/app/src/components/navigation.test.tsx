@@ -31,7 +31,7 @@ describe('the navigation bar below 600px', () => {
     stubApi({ rights: RIGHTS_ADMIN });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Abteilungen', 'Postfach']);
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach']);
     const button = more(app.container)!;
     expect(button.textContent).toBe('Mehr');
     expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -77,7 +77,7 @@ describe('the navigation bar below 600px', () => {
     await flush();
     expect(more(app.container)!.hasAttribute('data-active')).toBe(true);
     expect(more(app.container)!.querySelector('span')?.className).toContain('bg-secondary-container');
-    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Abteilungen', 'Postfach']);
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach']);
 
     app = await renderApp({ path: '/verwaltung/mitglieder' });
     await flush();

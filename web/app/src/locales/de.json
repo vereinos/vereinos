@@ -27,7 +27,10 @@
     "import": "Import",
     "terminal": "Terminal",
     "transport": "Transport",
-    "departments": "Abteilungen"
+    "departments": "Abteilungen",
+    "structure": "Struktur",
+    "groups": "Gruppen",
+    "structureTabs": "Abteilungen und Gruppen"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1362,7 +1365,8 @@
       "structureText": "Lege Abteilungen und ihre Beitragsarten an, dann kannst du Mitglieder eintragen und nach Abteilung filtern.",
       "structureStart": "Abteilungen einrichten",
       "structureNotNow": "Jetzt nicht",
-      "structureFailed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal."
+      "structureFailed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal.",
+      "groups": "Gruppen von Hand oder nach Regel, quer zu den Abteilungen."
     },
     "club": {
       "title": "Verein",
@@ -3204,7 +3208,8 @@
     "inUse": {
       "sub_departments": "Das geht nicht: Die Abteilung hat Unterabteilungen.",
       "fee_types": "Das geht nicht: Die Abteilung hat Beitragsarten. Lösche sie zuerst.",
-      "memberships": "Das geht nicht: Mitglieder sind oder waren ihr zugeordnet. Beendete Zugehörigkeiten bleiben als Nachweis bis zum Ende ihrer Frist."
+      "memberships": "Das geht nicht: Mitglieder sind oder waren ihr zugeordnet. Beendete Zugehörigkeiten bleiben als Nachweis bis zum Ende ihrer Frist.",
+      "group_rules": "Das geht nicht: Eine Gruppenregel nennt sie. Ändere zuerst die Regel der Gruppe."
     },
     "errors": {
       "required": "Bitte ausfüllen.",
@@ -3608,6 +3613,267 @@
       "title": "Helfer einladen",
       "text": "Du wolltest später jemanden einladen, der dir hilft.",
       "continue": "Weiter"
+    }
+  },
+  "groups": {
+    "title": "Gruppen",
+    "intro": "Gruppen fassen Mitglieder zusammen, quer zu den Abteilungen: von Hand gepflegt wie „Übungsleiter“ oder nach einer Regel wie „Jugend Fußball“, die sich aus den Abteilungen ergibt.",
+    "help": "Hilfe zu Gruppen",
+    "pageMenu": "Weitere Aktionen zu Gruppen",
+    "startWizard": "Assistent „Gruppen einrichten“ starten",
+    "loading": "Die Gruppen werden geladen …",
+    "loadError": "Die Gruppen lassen sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "empty": "Der Verein hat noch keine Gruppen.",
+    "emptyWrite": "Der Verein hat noch keine Gruppen. Lege eine an oder lass dir vom Assistenten helfen.",
+    "add": "Neue Gruppe",
+    "menuFor": "Aktionen für {{name}}",
+    "members_one": "{{count}} Mitglied",
+    "members_other": "{{count}} Mitglieder",
+    "membersLink_one": "{{count}} Mitglied in {{name}} in der Mitgliederliste anzeigen",
+    "membersLink_other": "{{count}} Mitglieder in {{name}} in der Mitgliederliste anzeigen",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "back": "Alle Gruppen",
+    "notFoundTitle": "Gruppe nicht gefunden",
+    "notFound": "Diese Gruppe gibt es nicht (mehr). Vielleicht wurde sie gerade gelöscht.",
+    "detailTitle": "Gruppe",
+    "detailIntro": {
+      "manual": "Eine Gruppe von Hand: Du fügst Mitglieder hinzu und entfernst sie wieder. Wer austritt, fällt von selbst heraus.",
+      "rule": "Eine Gruppe nach Regel: Wer heute dazugehört, ergibt sich aus Abteilungen und Beitragsarten. Ändert sich eine Zugehörigkeit, ändert sich die Gruppe mit."
+    },
+    "inMemberList": "In der Mitgliederliste zeigen",
+    "detailMembers_one": "{{count}} Mitglied heute",
+    "detailMembers_other": "{{count}} Mitglieder heute",
+    "addMember": "Mitglied hinzufügen",
+    "addMemberTitle": "Mitglied hinzufügen",
+    "noMembers": {
+      "manual": "Noch niemand ist in dieser Gruppe.",
+      "rule": "Die Regel trifft heute auf niemanden zu."
+    },
+    "remove": "Entfernen",
+    "hint": {
+      "title": "Gruppen einrichten?",
+      "text": "Der Assistent legt deine erste Gruppe an: eine Liste von Hand, etwa die Übungsleiter, oder eine Regel über die Abteilungen, etwa die Jugend im Fußball.",
+      "start": "Assistent starten"
+    },
+    "kind": {
+      "manual": "von Hand",
+      "rule": "nach Regel",
+      "manualLong": "Von Hand",
+      "ruleLong": "Nach Regel",
+      "ruleBlocked": "Geht erst, wenn der Verein Abteilungen hat. Lege sie mit dem Assistenten „Abteilungen einrichten“ an."
+    },
+    "source": {
+      "manual": "von Hand",
+      "rule": "aus Regel"
+    },
+    "action": {
+      "rename": "Umbenennen",
+      "delete": "Löschen"
+    },
+    "dialog": {
+      "create": "Neue Gruppe",
+      "rename": "{{name}} umbenennen",
+      "name": "Name",
+      "nameHint": "Zum Beispiel „Übungsleiter“ oder „Jugend Fußball“. Höchstens 64 Zeichen.",
+      "more": "Mehr",
+      "key": "Schlüssel",
+      "keyHint": "Kurzname für Export und Kommandozeile: Kleinbuchstaben a–z, Ziffern und Bindestriche.",
+      "suggestKey": "Schlüssel aus dem Namen vorschlagen",
+      "kind": "Wie kommen Mitglieder in die Gruppe?",
+      "createSubmit": "Anlegen",
+      "toRule": "Weiter zur Regel",
+      "save": "Speichern",
+      "delete": "{{name}} löschen?",
+      "deleteText": {
+        "manual": "Die Gruppe und ihre Einträge werden gelöscht. Die Mitglieder selbst bleiben. Das lässt sich nicht rückgängig machen.",
+        "rule": "Die Gruppe und ihre Regel werden gelöscht. Abteilungen und Mitglieder bleiben. Das lässt sich nicht rückgängig machen."
+      }
+    },
+    "notice": {
+      "created": "{{name}} ist angelegt. Füge jetzt Mitglieder hinzu.",
+      "saved": "Gespeichert.",
+      "deleted": "{{name}} ist gelöscht.",
+      "wizardDone": "{{name}} ist angelegt.",
+      "added": "{{name}} ist jetzt in der Gruppe.",
+      "removed": "{{name}} ist nicht mehr in der Gruppe.",
+      "ruleSaved": "Die Regel ist gespeichert."
+    },
+    "rule": {
+      "title": "Regel",
+      "intro": "Ein Mitglied gehört dazu, wenn eine der Zeilen zutrifft: eine aktuelle Zugehörigkeit zur Abteilung, auf Wunsch mit ihren Unterabteilungen oder nur mit einer Beitragsart.",
+      "add": "Zeile hinzufügen",
+      "full": "Mehr geht nicht: Eine Regel hat höchstens {{max}} Zeilen.",
+      "line": "Zeile {{n}}",
+      "remove": "Zeile {{n}} entfernen",
+      "department": "Abteilung",
+      "chooseDepartment": "Abteilung wählen",
+      "subtree": "Mit Unterabteilungen",
+      "feeType": "Beitragsart",
+      "anyFee": "Alle Beitragsarten",
+      "feeSubtree": "Nur ohne Unterabteilungen wählbar.",
+      "feeNone": "Diese Abteilung hat keine Beitragsarten.",
+      "preview_one": "Wirkt heute für {{count}} Mitglied.",
+      "preview_other": "Wirkt heute für {{count}} Mitglieder.",
+      "previewLoading": "Wird berechnet …",
+      "previewIdle": "Wähle in jeder Zeile eine Abteilung, dann siehst du, für wie viele Mitglieder die Regel heute wirkt.",
+      "departmentRequired": "Wähle eine Abteilung.",
+      "save": "Regel speichern",
+      "text": "{{department}}",
+      "textSubtree": "{{department}} mit Unterabteilungen",
+      "textFee": "{{department}}, Beitragsart {{fee}}"
+    },
+    "picker": {
+      "loading": "Die Mitglieder werden geladen …",
+      "error": "Die Mitglieder lassen sich gerade nicht laden.",
+      "search": "Mitglied suchen",
+      "results": "Gefundene Mitglieder",
+      "none": "Niemand passt zur Suche.",
+      "noneLeft": "Alle aktiven Mitglieder sind schon in der Gruppe.",
+      "more": "{{shown}} von {{total}} Treffern. Gib mehr vom Namen ein.",
+      "count_one": "{{count}} Treffer",
+      "count_other": "{{count}} Treffer"
+    },
+    "member": {
+      "title": "Gruppen",
+      "loading": "Die Gruppen werden geladen …",
+      "loadError": "Die Gruppen dieses Mitglieds lassen sich gerade nicht laden.",
+      "none": "Das Mitglied ist in keiner Gruppe.",
+      "byRule": "aus Regel",
+      "add": "Zu Gruppe hinzufügen",
+      "addTitle": "Zu Gruppe hinzufügen",
+      "addSubmit": "Hinzufügen",
+      "group": "Gruppe",
+      "choose": "Gruppe wählen",
+      "chooseRequired": "Wähle eine Gruppe.",
+      "noManual": "Es gibt keine weitere Gruppe von Hand.",
+      "manualOnly": "Hier stehen nur Gruppen von Hand. In eine Gruppe nach Regel kommt ein Mitglied über seine Abteilungen.",
+      "added": "Das Mitglied ist jetzt in {{name}}.",
+      "removed": "Das Mitglied ist nicht mehr in {{name}}."
+    },
+    "filter": {
+      "label": "Gruppe",
+      "all": "Alle Gruppen",
+      "gone": "Gruppe nicht mehr vorhanden",
+      "loading": "Die Mitglieder der Gruppe werden geladen …",
+      "error": "Die Mitglieder dieser Gruppe lassen sich gerade nicht laden. Wähle eine andere Gruppe oder „Alle Gruppen“."
+    },
+    "errors": {
+      "exists": "Name oder Schlüssel hat schon eine andere Gruppe.",
+      "exists_name": "Eine Gruppe mit diesem Namen gibt es schon.",
+      "exists_key": "Diesen Schlüssel hat schon eine andere Gruppe.",
+      "rule_group": "Bei einer Gruppe nach Regel ergeben sich die Mitglieder aus der Regel. Von Hand lässt sich dort niemand hinzufügen oder entfernen.",
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "notFound": "Die Gruppe oder das Mitglied gibt es nicht mehr. Lade die Seite neu.",
+      "generic": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
+      "invalid": "Bitte prüfe die Angaben.",
+      "code": {
+        "required": "Bitte ausfüllen.",
+        "too_long": "Das ist zu lang: höchstens 64 Zeichen.",
+        "invalid_chars": "Enthält unzulässige Zeichen.",
+        "too_many": "Die Höchstzahl ist erreicht.",
+        "unknown": "Das gibt es nicht mehr. Lade die Seite neu.",
+        "other_department": "Die Beitragsart gehört zu einer anderen Abteilung.",
+        "duplicate": "Diese Zeile steht schon in der Regel.",
+        "fixed": "Das lässt sich nachträglich nicht ändern.",
+        "left": "Das Mitglied ist schon ausgetreten.",
+        "invalid": "Bitte prüfe die Angaben.",
+        "invalid_date": "Bitte ein gültiges Datum angeben.",
+        "exists": "Das gibt es schon.",
+        "conflict": "Gruppe und Abteilung lassen sich nicht zusammen als Filter wählen."
+      },
+      "field": {
+        "name": {
+          "required": "Bitte gib einen Namen ein.",
+          "too_long": "Der Name hat höchstens 64 Zeichen.",
+          "invalid_chars": "Der Name enthält unzulässige Zeichen, etwa Steuerzeichen."
+        },
+        "key": {
+          "required": "Bitte gib einen Schlüssel ein.",
+          "too_long": "Der Schlüssel hat höchstens 64 Zeichen.",
+          "invalid_chars": "Der Schlüssel darf nur Kleinbuchstaben a–z, Ziffern und Bindestriche enthalten."
+        },
+        "kind": {
+          "required": "Wähle, ob die Gruppe von Hand oder nach Regel gepflegt wird.",
+          "invalid": "Diese Art von Gruppe gibt es nicht.",
+          "fixed": "Die Art einer Gruppe lässt sich nicht ändern. Lege dafür eine neue Gruppe an."
+        },
+        "rule": {
+          "required": "Die Regel braucht mindestens eine Zeile.",
+          "too_many": "Eine Regel hat höchstens 20 Zeilen.",
+          "invalid": "Nur eine Gruppe nach Regel hat eine Regel."
+        },
+        "line": {
+          "duplicate": "Zeile {{line}} steht genauso schon weiter oben in der Regel."
+        },
+        "department": {
+          "unknown": "Zeile {{line}}: Diese Abteilung gibt es nicht mehr. Lade die Seite neu."
+        },
+        "feeType": {
+          "unknown": "Zeile {{line}}: Diese Beitragsart gibt es nicht mehr. Lade die Seite neu.",
+          "other_department": "Zeile {{line}}: Die Beitragsart gehört zu einer anderen Abteilung."
+        },
+        "subtree": {
+          "invalid": "Zeile {{line}}: Eine Beitragsart lässt sich nur ohne Unterabteilungen wählen."
+        },
+        "member": {
+          "unknown": "Dieses Mitglied gibt es nicht mehr. Lade die Seite neu.",
+          "left": "Das Mitglied ist schon ausgetreten und lässt sich nicht mehr hinzufügen."
+        },
+        "groups": {
+          "too_many": "Der Verein hat schon 200 Gruppen. Mehr sind nicht möglich."
+        },
+        "day": {
+          "invalid_date": "Bitte ein gültiges Datum angeben."
+        }
+      }
+    }
+  },
+  "groupsWizard": {
+    "progress": "Schritt {{step}} von {{total}}",
+    "checkFields": "Bitte prüfe die markierten Angaben.",
+    "failed": "Die Gruppe ließ sich nicht anlegen: {{reason}}",
+    "partly": "{{group}} ist angelegt, {{done}} sind drin. Bei {{name}} hat es nicht geklappt: {{reason}} Mit „Anlegen“ versuchst du den Rest noch einmal.",
+    "partlyNone": "{{group}} ist angelegt, aber noch ohne Mitglieder. Bei {{name}} hat es nicht geklappt: {{reason}} Mit „Anlegen“ versuchst du die Mitglieder noch einmal.",
+    "back": "Zurück",
+    "next": "Weiter",
+    "create": "Anlegen",
+    "saving": "Wird angelegt …",
+    "skipHint": "„Später“ fragt beim nächsten Besuch der Gruppenseite wieder. „Jetzt nicht“ fragt in diesem Browser nicht mehr; du startest den Assistenten dann über das Menü der Gruppenseite.",
+    "kind": {
+      "title": "Wofür braucht ihr Gruppen?",
+      "intro": "Eine Gruppe fasst Mitglieder zusammen, etwa für eine Liste oder eine Nachricht. Wähle, wie Mitglieder hineinkommen.",
+      "example": {
+        "manual": "Du wählst die Mitglieder selbst aus. Zum Beispiel: Übungsleiter.",
+        "rule": "Die Mitglieder ergeben sich aus Abteilungen und Beitragsarten. Zum Beispiel: Jugend Fußball."
+      },
+      "toDepartments": "Abteilungen einrichten"
+    },
+    "name": {
+      "title": "Wie heißt die Gruppe?",
+      "intro": "Der Name erscheint in Listen und Filtern. Den Schlüssel schlagen wir vor; ändern kannst du ihn unter „Mehr“."
+    },
+    "content": {
+      "title": {
+        "manual": "Wer gehört dazu?",
+        "rule": "Nach welcher Regel?"
+      },
+      "intro": {
+        "manual": "Wähle die Mitglieder. Du kannst das auch überspringen und später auf der Seite der Gruppe tun.",
+        "rule": "Wähle Abteilungen, auf Wunsch mit Unterabteilungen oder einer Beitragsart. Ein Mitglied gehört dazu, wenn eine Zeile zutrifft."
+      },
+      "chosen_one": "{{count}} Mitglied gewählt",
+      "chosen_other": "{{count}} Mitglieder gewählt",
+      "skip": "Überspringen"
+    },
+    "summary": {
+      "title": "Alles richtig?",
+      "intro": "Prüfe die Angaben. Mit „Anlegen“ entsteht die Gruppe.",
+      "listTitle": "Die neue Gruppe",
+      "members": "Mitglieder",
+      "noMembers": "Noch keine; du fügst sie später hinzu.",
+      "exists": "Die Gruppe ist schon angelegt; es fehlen nur noch Mitglieder."
     }
   }
 }

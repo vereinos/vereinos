@@ -48,6 +48,7 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h := &handler{svc: svc, auth: auth, mux: routes.NewMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("POST "+Prefix, h.create)
+	h.mux.HandleFunc("POST "+Prefix+"/preview", h.preview)
 	h.mux.HandleFunc("PATCH "+Prefix+"/{id}", h.update)
 	h.mux.HandleFunc("DELETE "+Prefix+"/{id}", h.delete)
 	h.mux.HandleFunc("GET "+Prefix+"/{id}/members", h.members)
@@ -181,6 +182,24 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.withCount(w, r, http.StatusCreated, g)
+}
+
+// preview answers how many members a rule would give today. As a POST it
+// needs access.GroupsWrite, checked before the body is read: a count of a
+// small set can tell about single members.
+func (h *handler) preview(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Rule []ruleJSON `json:"rule"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	n, err := h.svc.Preview(r.Context(), ruleIn(in.Rule))
+	if err != nil {
+		h.fail(w, r, "", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
 func (h *handler) update(w http.ResponseWriter, r *http.Request) {

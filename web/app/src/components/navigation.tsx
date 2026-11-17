@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Ellipsis } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -8,20 +8,33 @@ import { useGrants, type GrantsState } from '@/lib/grants-context';
 import { ADMIN_DESTINATIONS, MEMBER_DESTINATIONS, type Destination } from './destinations';
 import { navIndicatorClass, navItemClass } from './nav-styles';
 
-/** The destinations grants allow; while they are not known only those for everyone. */
+/**
+ * The destinations grants allow; while they are not known only those for
+ * everyone. A destination with sections keeps the allowed ones and leads
+ * to the first of them.
+ */
 export function allowedDestinations(list: Destination[], grants: GrantsState, exportAccess = false): Destination[] {
-  return list.filter((d) =>
-    d.exportAccess ? exportAccess : !d.anyOf || (grants.state === 'ready' && hasAnyRight(grants.grants, d.anyOf)),
-  );
+  const allowed = (d: Destination) =>
+    d.exportAccess ? exportAccess : !d.anyOf || (grants.state === 'ready' && hasAnyRight(grants.grants, d.anyOf));
+  return list.flatMap((d) => {
+    if (!d.sections) return allowed(d) ? [d] : [];
+    const sections = d.sections.filter(allowed);
+    return sections.length > 0 ? [{ ...d, to: sections[0]!.to, sections }] : [];
+  });
 }
 
 /** How many destinations the M3 navigation bar below 600px holds. */
 export const BAR_MAX = 5;
 
-/** Whether the NavLink to `to` is current on pathname (start pages only exactly). */
+/** Whether a link to `to` is current on pathname (start pages only exactly). */
 function current(to: string, pathname: string): boolean {
   if (to === '/' || to === ADMIN_PATH) return pathname === to;
   return pathname === to || pathname.startsWith(to + '/');
+}
+
+/** Whether destination d is current on pathname: its page or one of its sections, with their subpages. */
+export function isCurrent(d: Destination, pathname: string): boolean {
+  return d.sections ? d.sections.some((s) => current(s.to, pathname)) : current(d.to, pathname);
 }
 
 /**
@@ -57,7 +70,7 @@ export function Navigation() {
       <ul className="flex flex-1 items-stretch medium:w-full medium:flex-none medium:flex-col medium:gap-3">
         {destinations.map((d) => (
           <li key={d.to} className={cn('flex flex-1 medium:flex-none', hidden.has(d.to) && 'max-medium:hidden')}>
-            <Item destination={d} />
+            <Item destination={d} pathname={pathname} />
           </li>
         ))}
       </ul>
@@ -71,34 +84,37 @@ export function Navigation() {
   );
 }
 
-/** One destination: icon in its indicator and label below. */
-function Item({ destination: { to, label, icon: Icon }, onBar = true }: { destination: Destination; onBar?: boolean }) {
+/**
+ * One destination: icon in its indicator and label below. Only the start
+ * pages are current exactly; others stay current on their subpages, a
+ * destination with sections on each of them.
+ */
+function Item({ destination, pathname, onBar = true }: { destination: Destination; pathname: string; onBar?: boolean }) {
   const { t } = useTranslation();
+  const { to, label, icon: Icon } = destination;
+  const active = isCurrent(destination, pathname);
   return (
-    <NavLink
+    <Link
       to={to}
-      // Only the start pages match exactly; others stay current on their subpages.
-      end={to === '/' || to === ADMIN_PATH}
-      className={({ isActive }) =>
+      aria-current={active ? 'page' : undefined}
+      className={
         onBar
-          ? cn(navItemClass, isActive ? 'text-on-surface' : 'text-on-surface-variant')
-          : cn(moreItemClass, isActive ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface')
+          ? cn(navItemClass, active ? 'text-on-surface' : 'text-on-surface-variant')
+          : cn(moreItemClass, active ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface')
       }
     >
-      {({ isActive }) =>
-        onBar ? (
-          <>
-            <Indicator icon={<Icon aria-hidden="true" className="size-6" />} active={isActive} />
-            <Label text={t(label)} active={isActive} />
-          </>
-        ) : (
-          <>
-            <Icon aria-hidden="true" className="size-6 shrink-0" />
-            <span className={cn(isActive && 'font-bold')}>{t(label)}</span>
-          </>
-        )
-      }
-    </NavLink>
+      {onBar ? (
+        <>
+          <Indicator icon={<Icon aria-hidden="true" className="size-6" />} active={active} />
+          <Label text={t(label)} active={active} />
+        </>
+      ) : (
+        <>
+          <Icon aria-hidden="true" className="size-6 shrink-0" />
+          <span className={cn(active && 'font-bold')}>{t(label)}</span>
+        </>
+      )}
+    </Link>
   );
 }
 
@@ -145,7 +161,7 @@ function More({ destinations, pathname }: { destinations: Destination[]; pathnam
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
-  const active = destinations.some((d) => current(d.to, pathname));
+  const active = destinations.some((d) => isCurrent(d, pathname));
 
   const close = useCallback(() => {
     setOpen(false);
@@ -202,7 +218,7 @@ function More({ destinations, pathname }: { destinations: Destination[]; pathnam
         >
           {destinations.map((d) => (
             <li key={d.to}>
-              <Item destination={d} onBar={false} />
+              <Item destination={d} pathname={pathname} onBar={false} />
             </li>
           ))}
         </ul>

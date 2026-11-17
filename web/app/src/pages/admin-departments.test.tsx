@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { click, flush, jsonResponse, rightsOnly } from '@/test/render';
+import { click, flush, jsonResponse, rightsOnly, unmountAll } from '@/test/render';
 import { byText, renderMembersApp, type } from '@/test/members';
 import { dept, deptId, stubDepartmentsApi, writes } from '@/test/departments';
 
@@ -105,6 +105,26 @@ describe('departments page', () => {
     await flush();
     expect(writes(mock)).toEqual([`DELETE /api/v1/departments/${deptId(3)}`]);
     expect(app.text()).toContain('Turnen ist gelöscht.');
+  });
+
+  it('says when a group rule names the department', async () => {
+    stubDepartmentsApi({
+      departments: TREE,
+      fail: (method) => (method === 'DELETE' ? jsonResponse({ error: 'in_use', reason: 'group_rules' }, 409) : undefined),
+    });
+    for (const [language, menuLabel, del, text] of [
+      ['de', 'Aktionen für Turnen', 'Löschen', 'Das geht nicht: Eine Gruppenregel nennt sie. Ändere zuerst die Regel der Gruppe.'],
+      ['en', 'Actions for Turnen', 'Delete', 'Not possible: a group rule names it. Change the rule of the group first.'],
+    ] as const) {
+      const app = await renderMembersApp({ path: PATH, language });
+      await flush();
+      await click(app.container.querySelector(`button[aria-label="${menuLabel}"]`));
+      await click(byText(app.container.querySelector('[role="menu"]')!, '[role="menuitem"]', del));
+      await click(openDialog().querySelector('button[type="submit"]'));
+      await flush();
+      expect(openDialog().textContent).toContain(text);
+      unmountAll();
+    }
   });
 
   it('offers only valid places to move to', async () => {

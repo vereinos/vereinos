@@ -46,6 +46,13 @@ export const DEPARTMENTS = [
   { name: 'Turnen', fees: [] as string[], children: [] },
 ];
 
+/**
+ * Invented groups: Übungsleiter by hand with the first two members, and
+ * Jugend Fußball by rule over Fußball with its sub-departments (the first
+ * member is in it). The flow gruppen looks for them.
+ */
+export const GROUPS = { manual: 'Übungsleiter', rule: 'Jugend Fußball' };
+
 /** The role next to admin; the flow rollen looks for it. */
 export const ROLE = { id: 'kassenpruefung', name: 'Kassenprüfung', rights: ['core.members.read'] };
 

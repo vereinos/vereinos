@@ -8,6 +8,7 @@ import { formatDateTime, InviteDialog } from '@/components/invite-dialog';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
 import { DataExportPanel } from '@/components/data-export-panel';
 import { MemberDepartmentsSection } from '@/components/member-departments';
+import { MemberGroupsSection } from '@/components/member-groups';
 import { MemberEraseSection } from '@/components/member-erase-section';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
@@ -224,6 +225,7 @@ export function MemberEditPage() {
             onSubmit={save}
           />
           <MemberDepartmentsSection member={member} />
+          <MemberGroupsSection member={member} />
           <LeaveSection
             leftOn={member.leftOn}
             status={member.status}

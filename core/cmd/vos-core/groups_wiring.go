@@ -2,12 +2,38 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/groups"
+	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/server"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 )
+
+// newGroups builds the groups of members and gives the member register its
+// group filter, so members does not import groups.
+func newGroups(st *store.Store, log *audit.Log, m *members.Service) (*groups.Service, error) {
+	g, err := groups.New(st, log)
+	if err != nil {
+		return nil, err
+	}
+	m.SetGroupFilter(groupFilter(g))
+	return g, nil
+}
+
+func groupFilter(g *groups.Service) members.GroupFilter {
+	return func(ctx context.Context, id string) ([]string, error) {
+		ids, err := g.MemberIDs(ctx, id)
+		if errors.Is(err, groups.ErrNotFound) {
+			return nil, fmt.Errorf("%w: %w", members.ErrUnknownGroup, err)
+		}
+		return ids, err
+	}
+}
 
 // wireGroups mounts the API of groups and the groups of a member, a path
 // below the member API.

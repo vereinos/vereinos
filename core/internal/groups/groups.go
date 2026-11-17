@@ -632,6 +632,33 @@ func (s *Service) RemoveMember(ctx context.Context, by audit.Actor, groupID, mem
 	return nil
 }
 
+// Preview returns how many members the rule would give a rule group
+// today. It checks the rule as Create does (ValidationError with the same
+// codes), computes the members as MembersOf does and writes and records
+// nothing.
+func (s *Service) Preview(ctx context.Context, rule []RuleLine) (int, error) {
+	fields := map[string]string{}
+	checkRuleShape(fields, rule)
+	if len(fields) > 0 {
+		return 0, &ValidationError{Fields: fields}
+	}
+	db := s.st.DB()
+	if err := checkRule(ctx, db, rule); err != nil {
+		return 0, fmt.Errorf("groups: preview: %w", err)
+	}
+	ids, err := membersOf(ctx, db, Group{Kind: KindRule, Rule: rule}, s.Today())
+	if err != nil {
+		return 0, fmt.Errorf("groups: preview: %w", err)
+	}
+	return len(ids), nil
+}
+
+// MemberIDs returns the ids of the members of the group groupID today, as
+// MembersOf; ErrNotFound if there is no such group.
+func (s *Service) MemberIDs(ctx context.Context, groupID string) ([]string, error) {
+	return MembersOf(ctx, s.st.DB(), groupID, s.Today())
+}
+
 // checkRuleShape checks a rule without the database: one to MaxRuleLines
 // lines, ids of the right shape, no fee type with sub-departments, no line
 // twice.
@@ -661,14 +688,15 @@ func checkRuleShape(fields map[string]string, rule []RuleLine) {
 	}
 }
 
-// checkRule checks inside tx that the departments and fee types of a rule
-// exist and every fee type belongs to the department of its line.
-func checkRule(ctx context.Context, tx *sql.Tx, rule []RuleLine) error {
+// checkRule checks in q (*sql.DB or *sql.Tx) that the departments and fee
+// types of a rule exist and every fee type belongs to the department of
+// its line.
+func checkRule(ctx context.Context, q departments.Querier, rule []RuleLine) error {
 	fields := map[string]string{}
 	for i, l := range rule {
 		at := "rule." + strconv.Itoa(i) + "."
 		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM departments WHERE id = ?)`, l.DepartmentID).Scan(&exists); err != nil {
+		if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM departments WHERE id = ?)`, l.DepartmentID).Scan(&exists); err != nil {
 			return err
 		}
 		if !exists {
@@ -679,7 +707,7 @@ func checkRule(ctx context.Context, tx *sql.Tx, rule []RuleLine) error {
 			continue
 		}
 		var dept string
-		err := tx.QueryRowContext(ctx, `SELECT department_id FROM fee_types WHERE id = ?`, l.FeeTypeID).Scan(&dept)
+		err := q.QueryRowContext(ctx, `SELECT department_id FROM fee_types WHERE id = ?`, l.FeeTypeID).Scan(&dept)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			fields[at+"fee_type_id"] = departments.CodeUnknown

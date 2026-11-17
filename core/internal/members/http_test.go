@@ -23,12 +23,17 @@ type fakeAuth struct {
 	err       error
 	principal access.Principal
 	rights    []access.Right
+	// lacking is a right the principal does not hold.
+	lacking access.Right
 }
 
 func (f *fakeAuth) Authorize(_ *http.Request, right access.Right) (access.Principal, error) {
 	f.rights = append(f.rights, right)
 	if f.err != nil {
 		return access.Principal{}, f.err
+	}
+	if f.lacking != "" && right == f.lacking {
+		return access.Principal{}, access.Forbidden(right)
 	}
 	return f.principal, nil
 }
