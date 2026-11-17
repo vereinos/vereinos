@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Flag, Globe, Mail, Sparkles } from 'lucide-react';
 import { useDesktopOnly } from '@/components/desktop-only';
@@ -6,7 +7,7 @@ import type { Destination } from '@/components/destinations';
 import { allowedDestinations } from '@/components/navigation';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { PageHeading } from '@/components/page-heading';
-import { CLUB_WIZARD_PATH, getClub, RIGHT_CLUB_WRITE, saveGuestsEnabled } from '@/lib/club';
+import { CLUB_WIZARD_PATH, getClub, GUESTS_ANCHOR, RIGHT_CLUB_WRITE, saveGuestsEnabled } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { useGrants } from '@/lib/grants-context';
 import { MAIL_PATH } from '@/lib/mail';
@@ -44,6 +45,13 @@ export function AdminClubPage() {
   const areas = grants.state === 'ready' ? allowedDestinations(CLUB_AREAS, grants) : CLUB_AREAS;
   // Only the switch for guests waits for a computer; the other areas stay open.
   const desktop = useDesktopOnly('club');
+  const guests = grants.state === 'ready' && hasRight(grants.grants, RIGHT_CLUB_WRITE);
+  const guestsCard = useRef<HTMLDivElement>(null);
+  const { hash } = useLocation();
+  // "Allow guests" in "My helpers" links to #gaeste: below the tiles it may be out of sight on a phone.
+  useEffect(() => {
+    if (guests && hash === `#${GUESTS_ANCHOR}`) guestsCard.current?.scrollIntoView?.({ block: 'start' });
+  }, [guests, hash]);
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
@@ -51,7 +59,12 @@ export function AdminClubPage() {
         <p className="text-body-large text-on-surface-variant">{t('admin.club.intro')}</p>
       </header>
       <AreaTiles areas={areas} />
-      {grants.state === 'ready' && hasRight(grants.grants, RIGHT_CLUB_WRITE) && (desktop.blocked ? desktop.notice : <GuestsSwitch />)}
+      {guests && (
+        // The anchor holds the notice too while it stands in for the switch.
+        <div id={GUESTS_ANCHOR} ref={guestsCard}>
+          {desktop.blocked ? desktop.notice : <GuestsSwitch />}
+        </div>
+      )}
     </div>
   );
 }

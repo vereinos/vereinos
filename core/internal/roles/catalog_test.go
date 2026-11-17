@@ -1,6 +1,7 @@
 package roles
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -151,15 +152,30 @@ func TestCatalogGroups(t *testing.T) {
 }
 
 // A module whose stored name broke the label rules has the fallback name
-// of manifest.ParseInstalled, its ID: the group shows it only once.
+// of manifest.ParseInstalled, its ID: the group shows it only once. A
+// name with more than the English ID is a real name and stays.
 func TestCatalogGroupFallbackName(t *testing.T) {
-	m := imkerei(t)
-	m.Name = map[string]string{"en": m.ID}
-	c, err := NewCatalog(m)
-	if err != nil {
-		t.Fatalf("NewCatalog: %v", err)
+	tests := []struct {
+		name string
+		in   func(id string) map[string]string
+		want map[string]string
+	}{
+		{"fallback of ParseInstalled", func(id string) map[string]string { return map[string]string{"en": id} }, nil},
+		{"ID plus German name", func(id string) map[string]string { return map[string]string{"en": id, "de": "Imkerei"} },
+			map[string]string{"en": "imkerei", "de": "Imkerei"}},
+		{"real name", func(string) map[string]string { return map[string]string{"en": "Beekeeping"} }, map[string]string{"en": "Beekeeping"}},
 	}
-	if g := c.Groups()[1]; g.Module != "imkerei" || g.Name != nil {
-		t.Fatalf("group = %+v, want no name", g)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := imkerei(t)
+			m.Name = tt.in(m.ID)
+			c, err := NewCatalog(m)
+			if err != nil {
+				t.Fatalf("NewCatalog: %v", err)
+			}
+			if g := c.Groups()[1]; g.Module != "imkerei" || !maps.Equal(g.Name, tt.want) || (tt.want == nil) != (g.Name == nil) {
+				t.Fatalf("group = %+v, want name %v", g, tt.want)
+			}
+		})
 	}
 }

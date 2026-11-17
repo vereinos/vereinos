@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, Trash2, Type } from 'lucide-react';
+import { Pencil, PencilLine, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { useDesktopOnly } from '@/components/desktop-only';
@@ -317,7 +317,7 @@ function RoleCard({
               {t('roles.list.edit')}
             </Button>
             <Button variant="outline" {...action(t('roles.list.renameLabel', { role: role.name }), onRename)}>
-              <Type aria-hidden="true" />
+              <PencilLine aria-hidden="true" />
               {t('roles.list.rename')}
             </Button>
             <Button variant="outline" {...action(t('roles.list.deleteLabel', { role: role.name }), onDelete)}>

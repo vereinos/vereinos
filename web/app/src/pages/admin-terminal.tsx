@@ -234,10 +234,14 @@ export function AdminTerminalPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4" data-terminal-page={phase}>
       <PageHeading>{t('admin.terminal.title')}</PageHeading>
-      <p className="text-body-medium text-on-surface-variant medium:hidden" data-terminal-mobile="">
-        {t('admin.terminal.mobile')}
-      </p>
-      {!live && desktop.notice}
+      {/* The notice already says why a phone is a poor fit; never both. */}
+      {desktop.blocked && !live ? (
+        desktop.notice
+      ) : (
+        <p className="text-body-medium text-on-surface-variant medium:hidden" data-terminal-mobile="">
+          {t('admin.terminal.mobile')}
+        </p>
+      )}
 
       {phase === 'intro' && (
         <section className="flex flex-col gap-4 rounded-medium border border-outline-variant bg-surface-container-low p-4">

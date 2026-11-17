@@ -98,7 +98,7 @@ function DesktopOnlyNotice({ area, exception }: { area: DesktopOnlyArea; excepti
         <Monitor aria-hidden="true" className="size-6 shrink-0 text-primary" />
         {t('desktopOnly.title')}
       </h2>
-      <p className="text-body-large">{t('desktopOnly.text')}</p>
+      <p className="text-body-large">{t(area === 'terminal' ? 'desktopOnly.textTerminal' : 'desktopOnly.text')}</p>
       <HelpLink href={helpHref('am-computer')}>{t('desktopOnly.help')}</HelpLink>
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-desktop-only-error="">
         {error}
