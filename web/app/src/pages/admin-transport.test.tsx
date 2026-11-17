@@ -789,4 +789,14 @@ describe('role steps', () => {
     expect(heading(app)).toBe(T.release.title);
     expect(message(app)).toBe(T.error.roles_forbidden);
   });
+
+  it('explains a role that would lack a prerequisite, never the code', async () => {
+    stub({ [PLAN]: answer(rolesPlan()), [APPLY]: answer({ error: 'missing_requirement' }, 409) });
+    const app = await toPlan();
+    await click(button(app.container, T.next));
+    await click(button(app.container, T.release.start));
+    await flush();
+    expect(message(app)).toBe(T.error.missing_requirement);
+    expect(app.container.textContent).not.toContain('missing_requirement');
+  });
 });

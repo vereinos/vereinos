@@ -676,6 +676,26 @@
       "core_departments_write": "Manage departments and fee types: create, rename, move and delete them; recommended for the board and the administration only",
       "core_guests_invite": "Invite guests and helpers: invite people without membership with a one-time link to work together in modules and send them a new sign-in link; members only"
     },
+    "rightShort": {
+      "core_members_read": "Read members",
+      "core_members_write": "Edit members",
+      "core_roles_read": "See roles",
+      "core_roles_write": "Manage roles",
+      "core_accounts_read": "See accounts",
+      "core_accounts_invite": "Invite members",
+      "core_accounts_manage": "Lock and delete accounts",
+      "core_club_write": "Set up the club",
+      "core_system_read": "Domain and certificates",
+      "core_inbox_manage": "Manage the inbox",
+      "core_modules_manage": "Manage modules",
+      "core_privacy_manage": "Handle data protection requests",
+      "core_ai_manage": "Set up the AI",
+      "core_terminal_use": "Open the web terminal",
+      "core_mcp_use": "Connect AI applications",
+      "core_transport_apply": "Apply a transport",
+      "core_departments_write": "Manage departments",
+      "core_guests_invite": "Invite guests and helpers"
+    },
     "account": {
       "label": "Roles",
       "none": "No role – cannot see or change anything",
@@ -708,7 +728,7 @@
       "assigned": "{{name}} now has the role “{{role}}”.",
       "unassigned": "{{name}} no longer has the role “{{role}}”.",
       "created": "The role “{{role}}” has been created. You can give it on the accounts page.",
-      "rightsSaved": "The rights of “{{role}}” have been saved.",
+      "saved": "The role “{{role}}” is saved.",
       "renamed": "The role is now called “{{role}}”.",
       "deleted": "The role “{{role}}” has been deleted."
     },
@@ -723,7 +743,8 @@
     },
     "editor": {
       "createTitle": "Create role",
-      "editTitle": "Rights of “{{name}}”",
+      "editTitle": "Edit role “{{name}}”",
+      "editGeneric": "Edit role",
       "name": "Name",
       "nameHint": "This is what the role is called everywhere, for example “Treasurer” or “Youth coaching”.",
       "id": "Identifier",
@@ -732,8 +753,6 @@
       "rightsIntro": "Whoever has the role may do everything the chosen rights allow. Choose only what the task needs.",
       "coreGroup": "Club (core)",
       "moduleGroup": "{{name}} (module {{id}})",
-      "chosen_one": "{{count}} chosen",
-      "chosen_other": "{{count}} chosen",
       "missing": "You do not have this right yourself. Nobody grants more than they have.",
       "removedTitle": "Rights of removed modules",
       "removedText": "These rights belong to modules that are no longer installed. They stay stored and take effect again only when the module comes back.",
@@ -742,8 +761,46 @@
       "error": {
         "builtin": "A built-in role cannot be changed.",
         "forbidden": "You may not do that: nobody grants more than they have. You can only change roles whose rights you all have yourself, and only give or take rights you have yourself.",
-        "unknownRight": "A chosen right no longer exists, for example because a module was removed. The list of rights is up to date now; please check the choice and save again."
-      }
+        "unknownRight": "A chosen right no longer exists, for example because a module was removed. The list of rights is up to date now; please check the choice and save again.",
+        "missingRequirement": "A chosen right lacks a right it needs. Please check the choice; the editor chooses such rights along with it."
+      },
+      "loading": "Loading the role …",
+      "loadError": "The role could not be loaded. Please check the connection and try again.",
+      "retry": "Try again",
+      "backToList": "Back to the roles",
+      "builtinText": "Administration is built in and holds every right. It cannot be edited.",
+      "stepOf": "Step {{step}} of {{total}}",
+      "steps": {
+        "name": "Name",
+        "rights": "Rights",
+        "summary": "Summary"
+      },
+      "nameIntro": "What should the role be called?",
+      "idFixed": "The identifier {{id}} stays.",
+      "count": "{{count}} of {{total}} chosen",
+      "countAnnounce": "{{group}}: {{count}} of {{total}} chosen",
+      "needs": "Needs: {{rights}}",
+      "addedWith": "Chosen as well, because needed: {{rights}}",
+      "auto": "added automatically",
+      "gapsTitle": "Missing rights added",
+      "gapsText": "Some rights of this role need other rights it lacked. The editor has added them: {{rights}}. Saving takes them over.",
+      "dependents": {
+        "title": "Remove dependent rights too?",
+        "text": "“{{right}}” is needed by these chosen rights: {{rights}}. They do not work without “{{right}}”, so they go too.",
+        "confirm": "Remove all"
+      },
+      "summaryIntro": "Check the role. Only “Save” stores it.",
+      "noRights": "No rights chosen. Whoever has the role cannot see or change anything with it.",
+      "back": "Back",
+      "next": "Next",
+      "cancel": "Cancel",
+      "discard": {
+        "title": "Discard changes?",
+        "text": "What you changed here will not be saved.",
+        "confirm": "Discard",
+        "keep": "Keep editing"
+      },
+      "helpRequires": "Help: why some rights bring others along"
     },
     "field": {
       "id": {
@@ -2904,6 +2961,7 @@
       "invalid_stand": "This is not a valid stand file.",
       "forbidden": "You lack a right for this. Ask someone on the board who assigns the roles.",
       "roles_forbidden": "You may not change these roles like this: you can only grant or take away rights you hold yourself. Nothing has changed.",
+      "missing_requirement": "A role of the file would have a right without a right it needs, such as “Edit members” without “Read members”. Add the missing right in the other installation and download its stand again. Nothing has changed.",
       "storage": "This browser does not let the page remember the file. Choose it again later.",
       "generic": "That did not work. Check the connection and try again."
     },

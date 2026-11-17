@@ -93,6 +93,20 @@ func CoreRights() []Right {
 	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite}
 }
 
+// requires are the direct prerequisites of core rights: a role that holds
+// the key must hold them too. They are a rule for defining a role, never
+// an implicit right (docs/rollen.md, "Voraussetzungen").
+var requires = map[Right][]Right{
+	MembersWrite:   {MembersRead},
+	RolesWrite:     {RolesRead},
+	AccountsInvite: {AccountsRead},
+	AccountsManage: {AccountsRead},
+}
+
+// Requires returns the direct prerequisites of the core right r in a new
+// slice; nil for a right without any or outside the core.
+func Requires(r Right) []Right { return slices.Clone(requires[r]) }
+
 // Explicit reports whether right is held only through a role that lists
 // it: the role admin, which holds every other right of the catalog, does
 // not hold it implicitly.

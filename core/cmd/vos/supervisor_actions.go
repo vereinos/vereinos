@@ -265,7 +265,7 @@ func refusedMessage(code string) string {
 		return "confirmed, but the core runs without the supervisor; nothing was done"
 	case "plan_changed":
 		return "confirmed, but the stand of production changed since the plan was shown; nothing was done, run the command again"
-	case "blocked", "core_update_required", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "too_many_roles":
+	case "blocked", "core_update_required", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "missing_requirement", "too_many_roles":
 		return "confirmed, but the plan can no longer be applied: " + refusalLines(code)
 	case "roles_forbidden":
 		return "confirmed, but you may not grant or change rights you do not hold yourself (docs/rollen.md); nothing was done"

@@ -78,7 +78,7 @@ const STEP_HELP = [
 ];
 
 /** Errors of plan and apply that have a text of their own under transport.error. */
-const ERRORS = ['busy', 'supervisor_off', 'supervisor_unavailable', 'too_large', 'invalid_stand', 'roles_forbidden'];
+const ERRORS = ['busy', 'supervisor_off', 'supervisor_unavailable', 'too_large', 'invalid_stand', 'roles_forbidden', 'missing_requirement'];
 
 /** Refusals that are solved under Verwaltung → Module. */
 const TO_MODULES = ['install_by_hand', 'unknown_right'];

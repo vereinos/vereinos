@@ -377,3 +377,39 @@ func TestRoleHintsUpdatedBetweenPreviewAndApply(t *testing.T) {
 		t.Fatalf("rights %v", r.Rights)
 	}
 }
+
+// A suggested role that lacks a prerequisite the catalog knows (here: the
+// installed manifest suggests imkerei-drucken without staende.lesen) shows
+// the prerequisite in missing, and taking it over adds it, so the role
+// gets no new gap and the roles service takes it.
+func TestRoleHintsAddRequirements(t *testing.T) {
+	f := newHintFixture(t)
+	withReqs := *f.m
+	withReqs.Provides.RoleHints = nil
+	withReqs.Provides.RightRequires = map[string][]string{string(rSchreiben): {string(rLesen)}, string(rDrucken): {string(rLesen)}}
+	cat, err := roles.NewCatalog(&withReqs)
+	f.must(err)
+	f.must(f.svc.SetCatalog(cat))
+	root := audit.Actor{Type: audit.ActorUser, ID: acct("a")}
+	if _, err := f.svc.CreateRole(f.ctx, root, "imkerei-drucken", "Drucken", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	h := f.hints("admin")["imkerei-drucken"]
+	if h.State != HintExtend || !slices.Equal(h.Missing, []string{string(rDrucken), string(rLesen)}) || !h.Allowed {
+		t.Fatalf("imkerei-drucken: %+v", h)
+	}
+	rec := do(t, f.h, "admin", http.MethodPost, hintsPath,
+		`{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"],"from_name":"Drucken","from_rights":[]}]}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	role, err := f.svc.GetRole(f.ctx, "imkerei-drucken")
+	f.must(err)
+	if !slices.Equal(role.Rights, []access.Right{rDrucken, rLesen}) {
+		t.Fatalf("extended %+v", role)
+	}
+	if h := f.hints("admin")["imkerei-drucken"]; h.State != HintPresent || len(h.Missing) != 0 {
+		t.Fatalf("after taking over: %+v", h)
+	}
+}

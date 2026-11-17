@@ -93,7 +93,7 @@ Ein Modul ist ein Ordner `modules/<id>/` mit `module.json` (Manifest), Container
 
 Regeln:
 
-- **Namensraum.** Die ID `core` ist reserviert. Ein Modul stellt nur Rechte `<id>.…` bereit, jedes einmal. Der Namensraum `core.*` gehört dem Kern. Unter `provides.right_names` gibt es jedem Recht einen Namen in `de` und `en` für den Rollen-Editor ([Namen der Rechte](../sdk/pflicht-endpunkte.md#namen-der-rechte-optional)).
+- **Namensraum.** Die ID `core` ist reserviert. Ein Modul stellt nur Rechte `<id>.…` bereit, jedes einmal. Der Namensraum `core.*` gehört dem Kern. Unter `provides.right_names` gibt es jedem Recht einen Namen in `de` und `en` für den Rollen-Editor ([Namen der Rechte](../sdk/pflicht-endpunkte.md#namen-der-rechte-optional)). Unter `provides.right_requires` verknüpft es eigene Rechte mit ihren Voraussetzungen („Stände pflegen“ braucht „Stände ansehen“); der Kern lehnt Rollen ab, denen dadurch neu ein Recht fehlt, verleiht aber nichts zusätzlich ([Voraussetzungen der Rechte](../sdk/pflicht-endpunkte.md#voraussetzungen-der-rechte-optional)).
 - **Nur Kern-API.** Ein Modul sieht ausschließlich die Kern-API mit einem eigenen Token, eingeschränkt auf die im Manifest angefragten und vom Admin bestätigten Rechte. Kein Zugriff auf andere Module, andere Datenbanken, Docker oder den Host.
 - **Anmeldung** immer über den Kern (OIDC). Module speichern keine Passwörter.
 - **Eigene Daten** in eigener Datenbank. Entfernen ohne Daten: Container weg, Datenbank bleibt. Entfernen mit Daten: zusätzlich `DROP DATABASE` + Rolle + Volumes – andere Module und der Kern sind davon nie betroffen, weil es keine Fremdschlüssel über Modulgrenzen gibt.

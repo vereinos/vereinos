@@ -23,6 +23,9 @@ type RoleService interface {
 	HolderCounts(ctx context.Context) (map[string]int, error)
 	Grants(ctx context.Context, by audit.Actor) (roles.Grants, error)
 	ApplyDefinitionsFrom(ctx context.Context, by audit.Actor, origin roles.Origin, changes []roles.Change) error
+	// Catalog has the prerequisites of the rights (docs/rollen.md,
+	// "Voraussetzungen").
+	Catalog() roles.Catalog
 }
 
 // ErrNotInstalled is what Options.InstalledManifest returns for a module
@@ -54,8 +57,9 @@ type roleHintJSON struct {
 	Rights     []string                     `json:"rights"`
 	RightNames map[string]map[string]string `json:"right_names"`
 	State      string                       `json:"state"`
-	// Missing are the suggested rights the role lacks; all of them for
-	// HintCreate.
+	// Missing are the suggested rights and their prerequisites the role
+	// lacks; all of them for HintCreate. Taking over adds them, so a
+	// role never gets a right without its prerequisites.
 	Missing []string `json:"missing"`
 	// RoleName and RoleRights are those of the existing role, what the
 	// page sends back as from_name and from_rights; "" and [] for
@@ -74,6 +78,7 @@ type roleView struct {
 	roles   map[string]roles.Role
 	holders map[string]int
 	grants  roles.Grants
+	catalog roles.Catalog
 }
 
 // loadRoleView reads the roles, their holders and the grants of p; nil
@@ -99,7 +104,7 @@ func (h *Handler) loadRoleView(ctx context.Context, p access.Principal) *roleVie
 		h.log.WarnContext(ctx, "modules api: reading the rights of the account failed; the catalog shows no suggested roles", "err", err)
 		return nil
 	}
-	v := &roleView{roles: make(map[string]roles.Role, len(list)), holders: holders, grants: g}
+	v := &roleView{roles: make(map[string]roles.Role, len(list)), holders: holders, grants: g, catalog: rs.Catalog()}
 	for _, r := range list {
 		v.roles[r.ID] = r
 	}
@@ -114,17 +119,17 @@ func (v *roleView) hints(hs []CatalogRoleHint) []roleHintJSON {
 		return out
 	}
 	for _, hint := range hs {
+		suggested := withRequirements(v.catalog, hint.Rights)
 		j := roleHintJSON{Role: hint.Role, Name: hint.Name, Rights: hint.Rights, RightNames: hint.RightNames,
-			State: HintCreate, Missing: slices.Clone(hint.Rights), RoleRights: []string{}}
-		suggested := toRights(hint.Rights)
+			State: HintCreate, Missing: fromRights(suggested), RoleRights: []string{}}
 		role, exists := v.roles[hint.Role]
 		target := roles.Role{ID: hint.Role, Rights: suggested}
 		if exists {
 			j.RoleName, j.RoleRights, j.Holders = role.Name, fromRights(role.Rights), v.holders[role.ID]
 			j.Missing = []string{}
-			for _, r := range hint.Rights {
-				if !slices.Contains(role.Rights, access.Right(r)) {
-					j.Missing = append(j.Missing, r)
+			for _, r := range suggested {
+				if !slices.Contains(role.Rights, r) {
+					j.Missing = append(j.Missing, string(r))
 				}
 			}
 			j.State = HintExtend
@@ -153,7 +158,8 @@ func (v *roleView) hints(hs []CatalogRoleHint) []roleHintJSON {
 // and must still be those of the installed manifest, so an update between
 // showing and taking over cannot slip in rights nobody saw. from_name and
 // from_rights are what the page showed of an existing role and are left
-// out for a role to create. Everything
+// out for a role to create. The prerequisites of the suggested rights
+// come along, as the catalog showed them in missing. Everything
 // happens in one transaction under the escalation rules of the roles,
 // with the person as actor.
 func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -208,6 +214,7 @@ func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Pri
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
+	cat := h.opts.Roles.Catalog()
 	changes := make([]roles.Change, 0, len(in.Apply))
 	for _, a := range in.Apply {
 		hint, ok := m.RoleHint(a.Role)
@@ -215,7 +222,7 @@ func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Pri
 			writeError(w, http.StatusBadRequest, "unknown_role_hint")
 			return
 		}
-		suggested := toRights(hint.Rights)
+		suggested := withRequirements(cat, hint.Rights)
 		if !sameRights(*a.Rights, hint.Rights) {
 			writeError(w, http.StatusConflict, "changed")
 			return
@@ -243,6 +250,18 @@ func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Pri
 		h.log.ErrorContext(r.Context(), "modules api: taking over suggested roles failed", "module", id, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 	}
+}
+
+// withRequirements returns the suggested rights in their order, then
+// their prerequisites in the catalog that they do not name.
+func withRequirements(cat roles.Catalog, suggested []string) []access.Right {
+	out := toRights(suggested)
+	for _, r := range cat.WithRequirements(out) {
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // userActor is the account p as actor of a change.
