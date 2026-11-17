@@ -20,6 +20,7 @@ export function GuestSignOutPage() {
   return (
     <GuestLayout title={t('guestSignOut.title')} docTitle={t('guestSignOut.title')}>
       <p className="text-body-large">{t('guestSignOut.text')}</p>
+      <p className="text-body-medium text-on-surface-variant">{t('guestSignOut.pending')}</p>
       <div className="flex flex-col items-start gap-2 medium:flex-row">
         <SignOutButton variant="default" onError={setError} />
         <Link to={GUEST_ACCESS_PATH} className={cn(buttonVariants({ variant: 'ghost' }), wrapButtonClass)}>

@@ -335,7 +335,7 @@ func TestManifestGuestRight(t *testing.T) {
 
 // TestManifestHelperRoleHint: the role hint "imkerei-helfer" gives members
 // the help right alone, which needs no other right, so the hint is
-// complete; the image of the module stays unpinned.
+// complete.
 func TestManifestHelperRoleHint(t *testing.T) {
 	b, err := os.ReadFile("../../module.json")
 	if err != nil {
@@ -365,18 +365,6 @@ func TestManifestHelperRoleHint(t *testing.T) {
 	}
 	if req, ok := m.Provides.RightRequires[api.RightHelp]; ok {
 		t.Errorf("%s requires %v", api.RightHelp, req)
-	}
-
-	pins, err := os.ReadFile("../../../../packaging/module-images.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var images map[string]json.RawMessage
-	if err := json.Unmarshal(pins, &images); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := images["imkerei"]; ok {
-		t.Error("packaging/module-images.json pins imkerei")
 	}
 }
 

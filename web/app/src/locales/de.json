@@ -3491,6 +3491,7 @@
   "guestSignOut": {
     "title": "Abmelden",
     "text": "Du meldest dich auf diesem Gerät ab. Wieder hinein kommst du mit einem neuen Link deines Gastgebers oder, falls eingerichtet, mit deinem Passkey.",
+    "pending": "Einträge, die in einem Modul noch auf diesem Gerät warten (zum Beispiel ohne Netz erfasst), werden erst bei deiner nächsten Anmeldung auf diesem Gerät gesendet. Öffne das Modul vorher mit Netz, damit sie jetzt rausgehen.",
     "back": "Zurück zu Mein Gastzugang"
   },
   "helpers": {
