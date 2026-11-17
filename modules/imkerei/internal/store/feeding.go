@@ -386,7 +386,8 @@ func (s *Store) UpdateFeedType(ctx context.Context, actor Actor, id string, chan
 }
 
 // DeleteFeedType deletes feed type id of actor (ErrNotFound for one of
-// someone else or none). Feedings lose the link and keep the copy.
+// someone else or none). Feedings lose the link and keep the copy; stock
+// items lose the link.
 func (s *Store) DeleteFeedType(ctx context.Context, actor Actor, id string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := ownFeedType(ctx, tx, actor, id); err != nil {
@@ -397,10 +398,11 @@ func (s *Store) DeleteFeedType(ctx context.Context, actor Actor, id string) erro
 }
 
 // deleteFeedTypes deletes the feed types sel selects with args and unlinks
-// feedings from them.
+// feedings and stock items from them; the items keep their movements.
 func deleteFeedTypes(ctx context.Context, tx *sql.Tx, sel string, args ...any) error {
 	for _, q := range []string{
 		`UPDATE feeding_actions SET feed_type_id = NULL WHERE feed_type_id IN (` + sel + `)`,
+		`UPDATE stock_items SET feed_type_id = NULL WHERE feed_type_id IN (` + sel + `)`,
 		`DELETE FROM user_feed_types WHERE id IN (` + sel + `)`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, args...); err != nil {

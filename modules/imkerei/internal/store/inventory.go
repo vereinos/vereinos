@@ -6,14 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 )
 
 // Categories, units and movement types of stock (inventory.schema.ts of
-// Stockkarte). The module keeps veterinary medicines only so far.
+// Stockkarte). The module keeps veterinary medicines and working material;
+// finished honey comes later.
 const (
 	CategoryTreatment = "TREATMENT"
+	CategoryFeed      = "FEED"
+	CategoryHoney     = "HONEY"
 
 	MovementPurchase    = "PURCHASE"
 	MovementConsumption = "CONSUMPTION"
@@ -21,7 +25,7 @@ const (
 )
 
 // StockCategories are the categories a person can create items in.
-var StockCategories = []string{"FEED", CategoryTreatment, "SUPPLIES", "PACKAGING", "OTHER"}
+var StockCategories = []string{CategoryFeed, CategoryTreatment, "SUPPLIES", "PACKAGING", "OTHER"}
 
 // StockUnits are the units stock is counted in.
 var StockUnits = []string{"g", "ml", "pcs"}
@@ -38,6 +42,36 @@ var (
 	ErrUnknownMedicine = errors.New("store: unknown veterinary medicine")
 )
 
+// StockError is an item or movement that breaks a rule of its category:
+// Msg goes to the caller (400). It never names a value.
+type StockError struct{ Msg string }
+
+func (e *StockError) Error() string { return "store: " + e.Msg }
+
+// The refusals of the categories.
+var (
+	errHoneyItem         = &StockError{Msg: "HONEY items are not supported yet"}
+	errUnknownCategory   = &StockError{Msg: "category must be one of FEED, TREATMENT, SUPPLIES, PACKAGING, OTHER"}
+	errTreatmentFields   = &StockError{Msg: "treatmentProductId, catalogId and withdrawalPeriodDays need the category TREATMENT"}
+	errFeedTypeCategory  = &StockError{Msg: "feedTypeId needs the category FEED"}
+	errTreatmentCategory = &StockError{Msg: "The category cannot change from or to TREATMENT"}
+	errTreatmentUse      = &StockError{Msg: "Consumption of a veterinary medicine comes from treatments only"}
+	errTreatmentPurchase = &StockError{Msg: "A treatment purchase needs a supplier and a lot number"}
+	errMovementQuantity  = &StockError{Msg: "A purchase or consumption needs a positive quantity, an adjustment a non-zero one"}
+	errMovementType      = &StockError{Msg: "type must be one of PURCHASE, CONSUMPTION, ADJUSTMENT"}
+)
+
+// checkCategory refuses category unless a person can keep items in it.
+func checkCategory(category string) error {
+	switch {
+	case category == CategoryHoney:
+		return errHoneyItem
+	case !slices.Contains(StockCategories, category):
+		return errUnknownCategory
+	}
+	return nil
+}
+
 // StockItem is an item of the stock of one person (StockItem of
 // Stockkarte).
 type StockItem struct {
@@ -49,7 +83,10 @@ type StockItem struct {
 	// item; an archived item has none.
 	TreatmentProductID *string
 	// CatalogID is the medicine of the catalog the item was created from.
-	CatalogID   *string
+	CatalogID *string
+	// FeedTypeID is the feed type (built in or of the person) whose
+	// feedings consume a FEED item; an archived item has none.
+	FeedTypeID  *string
 	MinQuantity *float64
 	Notes       *string
 	Archived    bool
@@ -83,8 +120,9 @@ type StockMovement struct {
 	ExpiryDate *time.Time
 	TotalPrice *float64
 	Note       *string
-	// ActionID is the treatment a CONSUMPTION comes from; HiveID and
-	// HiveName are those of its hive (read only).
+	// ActionID is the treatment or feeding a CONSUMPTION comes from, nil
+	// for one booked by hand; HiveID and HiveName are those of its hive
+	// (read only).
 	ActionID  *string
 	HiveID    *string
 	HiveName  *string
@@ -101,7 +139,7 @@ type StockLot struct {
 // lotEpsilon: a lot with less left is used up (noise of conversions).
 const lotEpsilon = 1e-6
 
-const itemColumns = `i.id, i.name, i.category, i.unit, i.treatment_product_id, i.catalog_id, i.min_quantity, i.notes, i.archived,
+const itemColumns = `i.id, i.name, i.category, i.unit, i.treatment_product_id, i.catalog_id, i.feed_type_id, i.min_quantity, i.notes, i.archived,
 	tp.withdrawal_period_days, i.created_at,
 	(SELECT COALESCE(sum(m.quantity), 0) FROM stock_movements m WHERE m.item_id = i.id),
 	(SELECT max(m.date) FROM stock_movements m WHERE m.item_id = i.id)`
@@ -112,16 +150,16 @@ const itemsFrom = ` FROM stock_items i LEFT JOIN treatment_products tp ON tp.id 
 
 func scanItem(row scanner) (StockItem, error) {
 	var it StockItem
-	var product, catalog, notes, last sql.NullString
+	var product, catalog, feed, notes, last sql.NullString
 	var minQ sql.NullFloat64
 	var days sql.NullInt64
 	var created string
-	if err := row.Scan(&it.ID, &it.Name, &it.Category, &it.Unit, &product, &catalog, &minQ, &notes, &it.Archived, &days, &created,
+	if err := row.Scan(&it.ID, &it.Name, &it.Category, &it.Unit, &product, &catalog, &feed, &minQ, &notes, &it.Archived, &days, &created,
 		&it.Quantity, &last); err != nil {
 		return StockItem{}, err
 	}
 	it.TreatmentProductID, it.CatalogID, it.MinQuantity, it.Notes = optString(product), optString(catalog), optFloat(minQ), optString(notes)
-	it.WithdrawalPeriodDays = optInt(days)
+	it.WithdrawalPeriodDays, it.FeedTypeID = optInt(days), optString(feed)
 	if it.TreatmentProductID != nil {
 		if p, ok := BuiltinTreatmentProduct(*it.TreatmentProductID); ok {
 			it.WithdrawalPeriodDays = p.WithdrawalPeriodDays
@@ -158,10 +196,10 @@ func queryItems(ctx context.Context, q querier, query string, args ...any) ([]St
 }
 
 // StockItems returns the items of actor by category and name, archived
-// ones only with includeArchived.
-func (s *Store) StockItems(ctx context.Context, actor Actor, includeArchived bool) ([]StockItem, error) {
-	return queryItems(ctx, s.db, `SELECT `+itemColumns+itemsFrom+`WHERE i.owner_sub = ? AND (? OR i.archived = 0)
-		ORDER BY i.category, i.name, i.id`, actor.Sub, includeArchived)
+// ones only with includeArchived, only those of category unless it is "".
+func (s *Store) StockItems(ctx context.Context, actor Actor, includeArchived bool, category string) ([]StockItem, error) {
+	return queryItems(ctx, s.db, `SELECT `+itemColumns+itemsFrom+`WHERE i.owner_sub = ? AND (? OR i.archived = 0) AND (? = '' OR i.category = ?)
+		ORDER BY i.category, i.name, i.id`, actor.Sub, includeArchived, category, category)
 }
 
 // ownItem returns item id of actor, or ErrNotFound.
@@ -177,11 +215,12 @@ func ownItem(ctx context.Context, q querier, actor Actor, id string) (StockItem,
 }
 
 // itemFree returns ErrStockItemTaken if owner has another item than except
-// with name or product.
-func itemFree(ctx context.Context, tx *sql.Tx, owner, except, name string, product *string) error {
+// with the name, product or feed type of it.
+func itemFree(ctx context.Context, tx *sql.Tx, owner, except string, it StockItem) error {
 	var one int
-	err := tx.QueryRowContext(ctx, `SELECT 1 FROM stock_items WHERE owner_sub = ? AND id <> ? AND (name = ? OR treatment_product_id = ?)`,
-		owner, except, name, product).Scan(&one)
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM stock_items WHERE owner_sub = ? AND id <> ?
+		AND (name = ? OR treatment_product_id = ? OR feed_type_id = ?)`,
+		owner, except, it.Name, it.TreatmentProductID, it.FeedTypeID).Scan(&one)
 	switch {
 	case err == nil:
 		return ErrStockItemTaken
@@ -192,14 +231,56 @@ func itemFree(ctx context.Context, tx *sql.Tx, owner, except, name string, produ
 	}
 }
 
-// CreateStockItem stores an item of actor (createItem of Stockkarte).
-// With a CatalogID the item takes the unit of the medicine and the
-// product of actor named after it, created on first use with form,
-// method and unit of the catalog (resolveCatalogProduct); with
-// WithdrawalSet the product gets WithdrawalPeriodDays. Else
-// TreatmentProductID must be built in or of actor (ErrUnknownProduct).
-// ErrStockItemTaken for a second item of a name or product.
+// checkNewItem refuses fields that do not belong to the category of in
+// (a *StockError): product, catalog medicine and withdrawal period are for
+// TREATMENT only, a feed type for FEED only.
+func checkNewItem(in NewStockItem) error {
+	it := in.StockItem
+	if err := checkCategory(it.Category); err != nil {
+		return err
+	}
+	switch {
+	case it.Category != CategoryTreatment && (it.TreatmentProductID != nil || it.CatalogID != nil || in.WithdrawalSet):
+		return errTreatmentFields
+	case it.Category != CategoryFeed && it.FeedTypeID != nil:
+		return errFeedTypeCategory
+	}
+	return nil
+}
+
+// usableFeedType returns ErrUnknownFeedType unless id is a built-in feed
+// type or one of owner that is not archived.
+func usableFeedType(ctx context.Context, q querier, owner, id string) error {
+	if _, ok := BuiltinFeedType(id); ok {
+		return nil
+	}
+	if !IsUUID(id) {
+		return ErrUnknownFeedType
+	}
+	var one int
+	err := q.QueryRowContext(ctx, `SELECT 1 FROM user_feed_types WHERE id = ? AND owner_sub = ? AND archived = 0`, id, owner).Scan(&one)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrUnknownFeedType
+	case err != nil:
+		return fmt.Errorf("store: feed type: %w", err)
+	}
+	return nil
+}
+
+// CreateStockItem stores an item of actor (createItem of Stockkarte) in
+// one of StockCategories (else a *StockError, see checkNewItem). With a
+// CatalogID the item takes the unit of the medicine and the product of
+// actor named after it, created on first use with form, method and unit
+// of the catalog (resolveCatalogProduct); with WithdrawalSet the product
+// gets WithdrawalPeriodDays. Else TreatmentProductID must be built in or
+// of actor (ErrUnknownProduct). A FeedTypeID must be built in or a feed
+// type of actor that is not archived (ErrUnknownFeedType).
+// ErrStockItemTaken for a second item of a name, product or feed type.
 func (s *Store) CreateStockItem(ctx context.Context, actor Actor, in NewStockItem) (StockItem, error) {
+	if err := checkNewItem(in); err != nil {
+		return StockItem{}, err
+	}
 	it := in.StockItem
 	it.ID, it.Archived = s.newID(), false
 	now := s.now()
@@ -223,12 +304,17 @@ func (s *Store) CreateStockItem(ctx context.Context, actor Actor, in NewStockIte
 				return err
 			}
 		}
-		if err := itemFree(ctx, tx, actor.Sub, it.ID, it.Name, it.TreatmentProductID); err != nil {
+		if it.FeedTypeID != nil {
+			if err := usableFeedType(ctx, tx, actor.Sub, *it.FeedTypeID); err != nil {
+				return err
+			}
+		}
+		if err := itemFree(ctx, tx, actor.Sub, it.ID, it); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO stock_items (id, owner_sub, name, category, unit, treatment_product_id, catalog_id,
-			min_quantity, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			it.ID, actor.Sub, it.Name, it.Category, it.Unit, it.TreatmentProductID, it.CatalogID, it.MinQuantity, it.Notes,
+			feed_type_id, min_quantity, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			it.ID, actor.Sub, it.Name, it.Category, it.Unit, it.TreatmentProductID, it.CatalogID, it.FeedTypeID, it.MinQuantity, it.Notes,
 			FormatTime(now), FormatTime(now))
 		if err != nil {
 			return fmt.Errorf("store: create stock item: %w", err)
@@ -277,6 +363,8 @@ type StockItemChange struct {
 	Name, Category       *string
 	TreatmentProductID   *string
 	TreatmentProductSet  bool
+	FeedTypeID           *string
+	FeedTypeSet          bool
 	WithdrawalPeriodDays *int
 	WithdrawalSet        bool
 	MinQuantity          *float64
@@ -289,10 +377,14 @@ type StockItemChange struct {
 // UpdateStockItem changes item id of actor (updateItem of Stockkarte):
 // ErrNotFound for an item of someone else. An item of the catalog keeps
 // its product; a withdrawal period goes to that product and needs one
-// (else ErrNotCatalog). Archiving unlinks the product; restoring a catalog
-// item links the product of actor named after its medicine again, its
-// withdrawal period unchanged. ErrStockItemTaken for a name or product of
-// another item.
+// (else ErrNotCatalog). The category changes among the categories of
+// working material only (else a *StockError): the medicine record goes by
+// TREATMENT. A product is for TREATMENT, a feed type for FEED only; an
+// item that leaves FEED loses its feed type. Archiving unlinks product and
+// feed type; restoring a catalog item links the product of actor named
+// after its medicine again, its withdrawal period unchanged, and a feed
+// type sent along links that. ErrStockItemTaken for a name, product or
+// feed type of another item.
 func (s *Store) UpdateStockItem(ctx context.Context, actor Actor, id string, c StockItemChange) (StockItem, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		it, err := ownItem(ctx, tx, actor, id)
@@ -310,7 +402,30 @@ func (s *Store) UpdateStockItem(ctx context.Context, actor Actor, id string, c S
 			it.Name = *c.Name
 		}
 		if c.Category != nil {
+			if err := checkCategory(*c.Category); err != nil {
+				return err
+			}
+			if (*c.Category == CategoryTreatment) != (it.Category == CategoryTreatment) {
+				return errTreatmentCategory
+			}
 			it.Category = *c.Category
+		}
+		if c.TreatmentProductSet && c.TreatmentProductID != nil && it.Category != CategoryTreatment {
+			return errTreatmentFields
+		}
+		if c.FeedTypeSet && c.FeedTypeID != nil && it.Category != CategoryFeed {
+			return errFeedTypeCategory
+		}
+		if c.FeedTypeSet {
+			if c.FeedTypeID != nil && !equalPtr(c.FeedTypeID, it.FeedTypeID) {
+				if err := usableFeedType(ctx, tx, actor.Sub, *c.FeedTypeID); err != nil {
+					return err
+				}
+			}
+			it.FeedTypeID = c.FeedTypeID
+		}
+		if it.Category != CategoryFeed {
+			it.FeedTypeID = nil
 		}
 		if c.TreatmentProductSet {
 			if c.TreatmentProductID != nil && !equalPtr(c.TreatmentProductID, it.TreatmentProductID) {
@@ -344,12 +459,16 @@ func (s *Store) UpdateStockItem(ctx context.Context, actor Actor, id string, c S
 				}
 			}
 		}
-		if err := itemFree(ctx, tx, actor.Sub, id, it.Name, it.TreatmentProductID); err != nil {
+		if it.Archived {
+			// Also when a feed type comes with an item that stays archived.
+			it.FeedTypeID = nil
+		}
+		if err := itemFree(ctx, tx, actor.Sub, id, it); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE stock_items SET name = ?, category = ?, treatment_product_id = ?, min_quantity = ?, notes = ?,
-			archived = ?, updated_at = ? WHERE id = ?`,
-			it.Name, it.Category, it.TreatmentProductID, it.MinQuantity, it.Notes, it.Archived, FormatTime(s.now()), id)
+		_, err = tx.ExecContext(ctx, `UPDATE stock_items SET name = ?, category = ?, treatment_product_id = ?, feed_type_id = ?, min_quantity = ?,
+			notes = ?, archived = ?, updated_at = ? WHERE id = ?`,
+			it.Name, it.Category, it.TreatmentProductID, it.FeedTypeID, it.MinQuantity, it.Notes, it.Archived, FormatTime(s.now()), id)
 		if err != nil {
 			return fmt.Errorf("store: update stock item: %w", err)
 		}
@@ -464,9 +583,40 @@ func (s *Store) StockMovements(ctx context.Context, actor Actor, id string) ([]S
 		ORDER BY m.date DESC, m.created_at DESC, m.id`, id)
 }
 
-// CreateStockMovement books m (a PURCHASE or ADJUSTMENT the caller
-// validated) on item id of actor: ErrNotFound for an item of someone
-// else, ErrStockItemArchived for an archived one.
+// checkMovement refuses m on an item of category (a *StockError): a
+// PURCHASE or CONSUMPTION has a positive quantity, an ADJUSTMENT one that
+// is not zero. A veterinary medicine is bought with supplier and lot (Art.
+// 108(2) Regulation (EU) 2019/6) and consumed by treatments only.
+func checkMovement(category string, m StockMovement) error {
+	switch m.Type {
+	case MovementPurchase, MovementConsumption:
+		if !(m.Quantity > 0) {
+			return errMovementQuantity
+		}
+	case MovementAdjustment:
+		if m.Quantity == 0 || math.IsNaN(m.Quantity) {
+			return errMovementQuantity
+		}
+	default:
+		return errMovementType
+	}
+	if category != CategoryTreatment {
+		return nil
+	}
+	switch {
+	case m.Type == MovementConsumption:
+		return errTreatmentUse
+	case m.Type == MovementPurchase && (m.Supplier == nil || m.LotNumber == nil):
+		return errTreatmentPurchase
+	}
+	return nil
+}
+
+// CreateStockMovement books m by hand on item id of actor: a PURCHASE, an
+// ADJUSTMENT or, for working material, a CONSUMPTION, whose positive
+// quantity is stored negative (checkMovement, else a *StockError).
+// ErrNotFound for an item of someone else, ErrStockItemArchived for an
+// archived one.
 func (s *Store) CreateStockMovement(ctx context.Context, actor Actor, id string, m StockMovement) (StockMovement, error) {
 	m.ID, m.ItemID, m.ActionID = s.newID(), id, nil
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -476,6 +626,12 @@ func (s *Store) CreateStockMovement(ctx context.Context, actor Actor, id string,
 		}
 		if it.Archived {
 			return ErrStockItemArchived
+		}
+		if err := checkMovement(it.Category, m); err != nil {
+			return err
+		}
+		if m.Type == MovementConsumption {
+			m.Quantity = -m.Quantity
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO stock_movements (id, item_id, type, quantity, date, supplier, lot_number, expiry_date,
 			total_price, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -600,28 +756,51 @@ func toStockQuantity(amount *float64, unit, itemUnit string, density *float64) (
 	return 0, false
 }
 
+// consumes tells whether actions of type book consumption.
+func consumes(typ string) bool { return typ == ActionTreatment || typ == ActionFeeding }
+
 // bookConsumption books the consumption of the new action a; only a
-// treatment with a product has one.
+// treatment with a product and a feeding of a feed type have one.
 func (s *Store) bookConsumption(ctx context.Context, tx *sql.Tx, a Action) error {
-	if a.Type != ActionTreatment || a.Treatment == nil || a.Treatment.ProductID == nil {
-		return nil
+	switch {
+	case a.Type == ActionTreatment && a.Treatment != nil && a.Treatment.ProductID != nil,
+		a.Type == ActionFeeding && a.Feeding != nil && a.Feeding.FeedTypeID != nil:
+		return s.syncConsumption(ctx, tx, a.ID)
 	}
-	return s.syncConsumption(ctx, tx, a.ID)
+	return nil
 }
 
 // syncConsumption replaces the CONSUMPTION of action id
-// (syncActionConsumption of Stockkarte): a TREATMENT with a product books
-// its quantity, with its lot, on the item of the keeper of the hive that
-// is not archived and counts that product, whoever treated. Without such
-// an item, or a quantity in its unit, nothing is booked.
+// (syncActionConsumption of Stockkarte), whoever treated or fed, on an
+// item of the keeper of the hive that is not archived: a TREATMENT with a
+// product books its quantity, with its lot, on the item that counts that
+// product; a FEEDING of a feed type books its amount in grams on the FEED
+// item of that feed type, bridged to millilitres by the density of the
+// feeding. Without such an item, or a quantity in its unit, nothing is
+// booked.
 func (s *Store) syncConsumption(ctx context.Context, tx *sql.Tx, id string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM stock_movements WHERE action_id = ?`, id); err != nil {
 		return fmt.Errorf("store: consumption: %w", err)
 	}
-	var date, owner, unit string
+	var feedType sql.NullString
+	var amountG, density sql.NullFloat64
+	var date, owner string
+	err := tx.QueryRowContext(ctx, `SELECT ac.date, a.owner_sub, f.feed_type_id, f.amount_g, f.density
+		FROM actions ac JOIN feeding_actions f ON f.action_id = ac.id JOIN hives h ON h.id = ac.hive_id
+		JOIN apiaries a ON a.id = h.apiary_id WHERE ac.id = ? AND ac.type = 'FEEDING'`, id).
+		Scan(&date, &owner, &feedType, &amountG, &density)
+	switch {
+	case err == nil && !feedType.Valid:
+		return nil
+	case err == nil:
+		return s.bookFeedConsumption(ctx, tx, id, date, owner, feedType.String, optFloat(amountG), optFloat(density))
+	case !errors.Is(err, sql.ErrNoRows):
+		return fmt.Errorf("store: consumption: %w", err)
+	}
+	var unit string
 	var product, lot sql.NullString
 	var quantity sql.NullFloat64
-	err := tx.QueryRowContext(ctx, `SELECT ac.date, a.owner_sub, t.product_id, t.quantity, t.unit, t.lot_number
+	err = tx.QueryRowContext(ctx, `SELECT ac.date, a.owner_sub, t.product_id, t.quantity, t.unit, t.lot_number
 		FROM actions ac JOIN treatment_actions t ON t.action_id = ac.id JOIN hives h ON h.id = ac.hive_id
 		JOIN apiaries a ON a.id = h.apiary_id WHERE ac.id = ? AND ac.type = 'TREATMENT'`, id).
 		Scan(&date, &owner, &product, &quantity, &unit, &lot)
@@ -645,8 +824,32 @@ func (s *Store) syncConsumption(ctx context.Context, tx *sql.Tx, id string) erro
 	if !ok {
 		return nil
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO stock_movements (id, item_id, type, quantity, date, lot_number, action_id, created_at)
-		VALUES (?, ?, 'CONSUMPTION', ?, ?, ?, ?, ?)`, s.newID(), item, -q, date, lot, id, FormatTime(s.now()))
+	return s.insertConsumption(ctx, tx, item, -q, date, optString(lot), id)
+}
+
+// bookFeedConsumption books amountG of the feeding id on the FEED item of
+// owner for feedType.
+func (s *Store) bookFeedConsumption(ctx context.Context, tx *sql.Tx, id, date, owner, feedType string, amountG, density *float64) error {
+	var item, itemUnit string
+	err := tx.QueryRowContext(ctx, `SELECT id, unit FROM stock_items WHERE owner_sub = ? AND archived = 0 AND category = 'FEED'
+		AND feed_type_id = ?`, owner, feedType).Scan(&item, &itemUnit)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("store: consumption: %w", err)
+	}
+	q, ok := toStockQuantity(amountG, "g", itemUnit, density)
+	if !ok {
+		return nil
+	}
+	return s.insertConsumption(ctx, tx, item, -q, date, nil, id)
+}
+
+// insertConsumption books quantity (negative) on item for action.
+func (s *Store) insertConsumption(ctx context.Context, tx *sql.Tx, item string, quantity float64, date string, lot *string, action string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO stock_movements (id, item_id, type, quantity, date, lot_number, action_id, created_at)
+		VALUES (?, ?, 'CONSUMPTION', ?, ?, ?, ?, ?)`, s.newID(), item, quantity, date, lot, action, FormatTime(s.now()))
 	if err != nil {
 		return fmt.Errorf("store: consumption: %w", err)
 	}

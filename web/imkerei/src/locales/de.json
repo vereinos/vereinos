@@ -713,12 +713,12 @@
     }
   },
   "inventory": {
-    "title": "Behandlungsmittel & Lager",
+    "title": "Lager",
     "manageProducts": "Eigene Mittel verwalten",
     "create": "Posten anlegen",
     "createTitle": "Posten anlegen",
     "editTitle": "Posten bearbeiten",
-    "empty": "Noch nichts im Lager. Lege einen Posten an, um Erwerb und Bestand deiner Tierarzneimittel mit Lieferant und Charge zu führen.",
+    "empty": "Noch nichts im Lager. Lege einen Posten an, um Futter, Material, Verpackung und Tierarzneimittel mit Zugang, Verbrauch und Mindestbestand zu führen.",
     "showArchived": "Archivierte zeigen",
     "archivedTitle": "Archiviert",
     "archivedEmpty": "Keine archivierten Posten.",
@@ -745,7 +745,7 @@
     "deleteTitle": "„{{name}}“ löschen?",
     "deleteText": "Der Posten hat keine Bewegungen und wird endgültig gelöscht.",
     "hasMovements": "Hat Bewegungen – bitte archivieren",
-    "duplicate": "Name oder Mittel schon im Lager",
+    "duplicate": "Name, Mittel oder Futtersorte schon im Lager",
     "unit": {
       "kg": "kg",
       "g": "g",
@@ -774,7 +774,14 @@
       "minQuantity": "Mindestbestand (optional)",
       "minUnit": "Einheit des Mindestbestands",
       "minQuantityHint": "Fällt der Bestand darunter, zeigt das Lager einen Hinweis.",
-      "notes": "Notiz (optional)"
+      "notes": "Notiz (optional)",
+      "category": "Kategorie",
+      "categoryHint": "Arzneimittel bleiben Arzneimittel: Das Bestandsbuch hängt daran.",
+      "feedType": "Futtersorte (optional)",
+      "feedTypeHint": "Fütterungen dieser Sorte an deinen Völkern buchen hier ab, auch die von Helfern.",
+      "noFeedType": "Keine",
+      "feedTypesError": "Die eigenen Futtersorten konnten nicht geladen werden.",
+      "manageFeedTypes": "Eigene Futtersorten verwalten"
     },
     "movement": {
       "title": "Bewegung buchen: {{name}}",
@@ -796,7 +803,10 @@
       "price": "Gesamtpreis (optional)",
       "note": "Notiz (optional)",
       "purchaseHint": "Lieferant und Charge belegen den Erwerb (Art. 108 VO (EU) 2019/6).",
-      "save": "Buchen"
+      "save": "Buchen",
+      "consumptionHint": "Verbrauch von Hand, etwa Gläser für den Markt. Fütterungen mit Futtersorte buchen von selbst ab.",
+      "supplierOptional": "Lieferant (optional)",
+      "supplierHintMaterial": "Wo du es gekauft hast. Bitte keine Privatpersonen mit Namen nennen."
     },
     "detail": {
       "title": "Verlauf: {{name}}",
@@ -811,14 +821,45 @@
       "movementsTitle": "Bewegungen",
       "noMovements": "Noch keine Bewegungen.",
       "supplier": "Lieferant: {{supplier}}",
-      "close": "Schließen"
+      "close": "Schließen",
+      "fromFeeding": "aus Fütterung"
     },
     "restore": "Zurückholen",
     "restoreFor": "{{name}} zurückholen",
     "restoreTitle": "„{{name}}“ zurückholen?",
     "restoreText": "Der Posten steht wieder in der Liste und verbraucht wieder bei Behandlungen mit seinem Mittel.",
     "restoreTextProduct": "Der Posten steht wieder in der Liste. Wähle das Mittel, bei dessen Behandlungen er verbraucht.",
-    "restoreTaken": "Das Mittel gehört schon zu einem anderen Posten – den zuerst archivieren."
+    "restoreTaken": "Das Mittel gehört schon zu einem anderen Posten – den zuerst archivieren.",
+    "category": {
+      "FEED": "Futter",
+      "TREATMENT": "Arzneimittel",
+      "SUPPLIES": "Material",
+      "PACKAGING": "Verpackung",
+      "OTHER": "Sonstiges"
+    },
+    "filter": {
+      "label": "Kategorie",
+      "ALL": "Alle",
+      "FEED": "Futter",
+      "TREATMENT": "Arzneimittel",
+      "SUPPLIES": "Material",
+      "PACKAGING": "Verpackung",
+      "OTHER": "Sonstiges"
+    },
+    "emptyCategory": {
+      "FEED": "Noch kein Futter im Lager. Mit einer Futtersorte bucht jede Fütterung automatisch ab.",
+      "TREATMENT": "Noch keine Tierarzneimittel im Lager. Erwerb mit Lieferant und Charge gehört ins Bestandsbuch.",
+      "SUPPLIES": "Noch kein Material im Lager, etwa Rähmchen oder Mittelwände.",
+      "PACKAGING": "Noch keine Verpackung im Lager, etwa Gläser, Deckel oder Etiketten.",
+      "OTHER": "Noch nichts Sonstiges im Lager."
+    },
+    "feedType": "Futtersorte: {{name}}",
+    "noFeedType": "Ohne Futtersorte – Fütterungen buchen hier nicht ab",
+    "archiveTextFeed": "Der Posten verbraucht danach nichts mehr; die Futtersorte wird gelöst.",
+    "archiveTextMaterial": "Der Posten steht danach nur noch unter „Archiviert“.",
+    "restoreTextFeed": "Der Posten steht wieder in der Liste. Wähle eine Futtersorte, wenn Fütterungen wieder abbuchen sollen.",
+    "restoreTextMaterial": "Der Posten steht wieder in der Liste.",
+    "restoreFeedTaken": "Die Futtersorte gehört schon zu einem anderen Posten – den zuerst archivieren oder eine andere wählen."
   },
   "physicalForm": {
     "LIQUID": "flüssig",

@@ -1478,14 +1478,19 @@ export function useUpdateStockItem() {
 
 /**
  * Brings an archived item back; a catalog item gets its product from the
- * module, another one the product chosen. The lists and products load
- * again also after a 409: another item may hold the product.
+ * module, another medicine the product chosen, feed the feed type chosen.
+ * The lists and products load again also after a 409: another item may
+ * hold the product or feed type.
  */
 export function useRestoreStockItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, treatmentProductId }: { id: string; treatmentProductId?: string }) =>
-      api.updateStockItem(id, treatmentProductId ? { archived: false, treatmentProductId } : { archived: false }),
+    mutationFn: ({ id, treatmentProductId, feedTypeId }: { id: string; treatmentProductId?: string; feedTypeId?: string }) =>
+      api.updateStockItem(id, {
+        archived: false,
+        ...(treatmentProductId ? { treatmentProductId } : {}),
+        ...(feedTypeId ? { feedTypeId } : {}),
+      }),
     onSettled: () => invalidateStock(qc),
   });
 }

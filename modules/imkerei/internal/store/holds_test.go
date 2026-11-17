@@ -141,7 +141,8 @@ func TestHoldEnd(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.purchase != "" {
-				if _, err := s.CreateStockMovement(ctx, f.owner, it.ID, StockMovement{Type: MovementPurchase, Quantity: 1, Date: date(tc.purchase)}); err != nil {
+				if _, err := s.CreateStockMovement(ctx, f.owner, it.ID, StockMovement{Type: MovementPurchase, Quantity: 1, Date: date(tc.purchase),
+					Supplier: ref("Apotheke"), LotNumber: ref("L1")}); err != nil {
 					t.Fatal(err)
 				}
 			}

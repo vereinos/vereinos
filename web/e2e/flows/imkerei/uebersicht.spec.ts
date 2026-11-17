@@ -63,6 +63,7 @@ test('Übersicht', async ({ page, vos }, info) => {
   await openMenuEntry(page, 'nav.inventory');
   await page.getByRole('button', { name: t('inventory.create'), exact: true }).first().click();
   const create = page.getByRole('dialog', { name: t('inventory.createTitle') });
+  await create.getByLabel(t('inventory.field.category'), { exact: true }).selectOption('TREATMENT');
   await create.getByLabel(t('inventory.field.fromProduct'), { exact: true }).check();
   await create.getByLabel(t('inventory.field.product'), { exact: true }).selectOption({ label: product });
   await create.getByLabel(t('inventory.field.minQuantity'), { exact: true }).fill('1');

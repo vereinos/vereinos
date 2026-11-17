@@ -1,8 +1,9 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/inventory/stock-history-dialog.tsx: the open
 // lots of an item (as the server orders them) with a note on expired and
-// soon expiring ones, then its movements, newest first. Only to read: the
-// module neither changes nor deletes movements.
+// soon expiring ones, then its movements, newest first; feed consumed by a
+// feeding says so. Working material shows lots only when it has open
+// ones. Only to read: the module neither changes nor deletes movements.
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
@@ -43,11 +44,13 @@ function MovementLine({ movement: m, item }: { movement: StockMovement; item: St
     m.supplier ? t('inventory.detail.supplier', { supplier: m.supplier }) : '',
     m.expiryDate ? t('inventory.detail.expires', { date: formatDay(m.expiryDate, i18n.language) }) : '',
   ].filter(Boolean);
+  const fromFeeding = m.type === 'CONSUMPTION' && m.actionId !== null && item.category === 'FEED';
   return (
     <li className="flex flex-col gap-1 py-2">
       <span className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-body-large">
-          {t(`inventory.movement.${m.type}`, { defaultValue: m.type })} · {formatDate(m.date, i18n.language)}
+          {t(`inventory.movement.${m.type}`, { defaultValue: m.type })}
+          {fromFeeding && ` ${t('inventory.detail.fromFeeding')}`} · {formatDate(m.date, i18n.language)}
         </span>
         <span className="text-body-large font-medium">{quantity(m.quantity, item.unit, { sign: true })}</span>
       </span>
@@ -71,26 +74,29 @@ export function StockHistory({ item, titleId, onClose }: { item: StockItem; titl
   const { t } = useTranslation();
   const movements = useStockMovements(item.id);
   const lots = useStockLots(item.id);
+  const showLots = item.category === 'TREATMENT' || !lots.isSuccess || lots.data.length > 0;
   return (
     <div className="flex flex-col gap-4">
-      <section className="flex flex-col gap-2" aria-labelledby={`${titleId}-lots`}>
-        <h3 id={`${titleId}-lots`} className="text-title-medium">
-          {t('inventory.detail.lotsTitle')}
-        </h3>
-        {lots.isPending ? (
-          <Loading />
-        ) : lots.isError ? (
-          <ErrorView error={lots.error} retry={() => void lots.refetch()} />
-        ) : lots.data.length === 0 ? (
-          <p className="text-body-medium text-on-surface-variant">{t('inventory.detail.noLots')}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {lots.data.map((l, i) => (
-              <LotLine key={`${l.lotNumber}-${l.expiryDate ?? ''}-${i}`} lot={l} item={item} />
-            ))}
-          </ul>
-        )}
-      </section>
+      {showLots && (
+        <section className="flex flex-col gap-2" aria-labelledby={`${titleId}-lots`}>
+          <h3 id={`${titleId}-lots`} className="text-title-medium">
+            {t('inventory.detail.lotsTitle')}
+          </h3>
+          {lots.isPending ? (
+            <Loading />
+          ) : lots.isError ? (
+            <ErrorView error={lots.error} retry={() => void lots.refetch()} />
+          ) : lots.data.length === 0 ? (
+            <p className="text-body-medium text-on-surface-variant">{t('inventory.detail.noLots')}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {lots.data.map((l, i) => (
+                <LotLine key={`${l.lotNumber}-${l.expiryDate ?? ''}-${i}`} lot={l} item={item} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       <section className="flex flex-col gap-2" aria-labelledby={`${titleId}-movements`}>
         <h3 id={`${titleId}-movements`} className="text-title-medium">
           {t('inventory.detail.movementsTitle')}

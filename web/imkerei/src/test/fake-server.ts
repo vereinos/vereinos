@@ -31,6 +31,7 @@ import {
   type Round,
   type Score,
   type SplitConflictReason,
+  STOCK_CATEGORIES,
   type StockItem,
   type StockLot,
   type KeeperLots,
@@ -929,22 +930,51 @@ export class FakeServer {
     return { ...it, quantity: own.reduce((n, m) => n + m.quantity, 0), lastMovementAt: last };
   }
 
-  /** /api/inventory/items: name and product once per person (409), movements only PURCHASE and ADJUSTMENT. */
+  /**
+   * /api/inventory/items: name, product and feed type once per person (409);
+   * working material without product, consumption by hand only for it.
+   */
   private inventoryRoute(method: string, url: URL, p: string[], body: Body | undefined): Response {
     const [, , , id, sub] = p;
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
     const bad = (message: string) => json({ statusCode: 400, message, error: 'Bad Request' }, 400);
-    const conflict = json({ statusCode: 409, message: 'An item with this name or product already exists' }, 409);
+    const conflict = json({ statusCode: 409, message: 'An item with this name, feed type or treatment product already exists' }, 409);
+    const feedTaken = (feedTypeId: unknown, except?: string) =>
+      typeof feedTypeId === 'string' && this.stockItems.some((x) => x.id !== except && x.feedTypeId === feedTypeId);
     const taken = (name: unknown, except?: string) =>
       this.stockItems.some((x) => x.id !== except && x.name.toLowerCase() === String(name).trim().toLowerCase());
     if (!id && method === 'GET') {
       const all = url.searchParams.get('includeArchived') === 'true';
-      return json(this.stockItems.filter((x) => all || !x.archived).map((x) => this.itemOut(x)));
+      const category = url.searchParams.get('category');
+      return json(
+        this.stockItems.filter((x) => (all || !x.archived) && (category === null || x.category === category)).map((x) => this.itemOut(x)),
+      );
     }
     if (!id && method === 'POST') {
       const b = body as Record<string, unknown>;
-      if (b.category !== 'TREATMENT') return bad(`${String(b.category)} items are not supported yet`);
+      if (!(STOCK_CATEGORIES as readonly unknown[]).includes(b.category)) return bad(`${String(b.category)} items are not supported yet`);
       if (taken(b.name)) return conflict;
+      if (b.category !== 'TREATMENT') {
+        if ('treatmentProductId' in b || 'catalogId' in b || 'withdrawalPeriodDays' in b) {
+          return bad('treatmentProductId, catalogId and withdrawalPeriodDays need the category TREATMENT');
+        }
+        if ('feedTypeId' in b && b.category !== 'FEED') return bad('feedTypeId needs the category FEED');
+        if (feedTaken(b.feedTypeId)) return conflict;
+        const it = stockItem({
+          id: this.id('si'),
+          name: String(b.name).trim(),
+          category: b.category as StockItem['category'],
+          unit: b.unit as StockItem['unit'],
+          feedTypeId: typeof b.feedTypeId === 'string' ? b.feedTypeId : null,
+          treatmentProductId: null,
+          withdrawalPeriodDays: null,
+          minQuantity: typeof b.minQuantity === 'number' ? b.minQuantity : null,
+          notes: typeof b.notes === 'string' ? b.notes : null,
+          createdAt: this.stamp(),
+        });
+        this.stockItems.push(it);
+        return json(this.itemOut(it), 201);
+      }
       let productId = typeof b.treatmentProductId === 'string' ? b.treatmentProductId : null;
       let days: number | null = null;
       if (typeof b.catalogId === 'string') {
@@ -988,6 +1018,13 @@ export class FakeServer {
       if ('minQuantity' in b) it.minQuantity = b.minQuantity as number | null;
       if ('notes' in b) it.notes = b.notes as string | null;
       if ('treatmentProductId' in b && it.catalogId !== null) return bad('The product of a catalog medicine cannot be changed');
+      if (typeof b.category === 'string' && (b.category === 'TREATMENT') !== (it.category === 'TREATMENT')) {
+        return bad('The category cannot change from or to TREATMENT');
+      }
+      if (feedTaken(b.feedTypeId, it.id)) return conflict;
+      if (typeof b.category === 'string') it.category = b.category as StockItem['category'];
+      if ('feedTypeId' in b) it.feedTypeId = b.feedTypeId as string | null;
+      if (it.category !== 'FEED') it.feedTypeId = null;
       if (b.archived === false && it.archived) {
         // As the module: a catalog item links the product named after its medicine again.
         const name = VETERINARY_MEDICINES.medicines.find((x) => x.id === it.catalogId)?.name;
@@ -1004,6 +1041,7 @@ export class FakeServer {
       if (b.archived === true) {
         it.archived = true;
         it.treatmentProductId = null;
+        it.feedTypeId = null;
       }
       return json(this.itemOut(it));
     }
@@ -1019,14 +1057,21 @@ export class FakeServer {
     if (sub === 'movements' && method === 'POST') {
       const b = body as Record<string, unknown>;
       if (it.archived) return bad('the item is archived');
-      if (b.type !== 'PURCHASE' && b.type !== 'ADJUSTMENT') return bad('type must be one of PURCHASE, ADJUSTMENT');
-      if (b.type === 'PURCHASE' && (!b.supplier || !b.lotNumber)) return bad('A treatment purchase needs a supplier and a lot number');
+      if (b.type !== 'PURCHASE' && b.type !== 'CONSUMPTION' && b.type !== 'ADJUSTMENT') {
+        return bad('type must be one of PURCHASE, CONSUMPTION, ADJUSTMENT');
+      }
+      const medicine = it.category === 'TREATMENT';
+      if (b.type === 'CONSUMPTION' && medicine) return bad('Consumption of a veterinary medicine comes from treatments only');
+      if (b.type === 'PURCHASE' && medicine && (!b.supplier || !b.lotNumber)) {
+        return bad('A treatment purchase needs a supplier and a lot number');
+      }
       const str = (v: unknown) => (typeof v === 'string' ? v : null);
       const m = stockMovement({
         id: this.id('sm'),
         itemId: it.id,
         type: b.type,
-        quantity: b.quantity as number,
+        // As the module: a consumption comes positive and is kept negative.
+        quantity: b.type === 'CONSUMPTION' ? -(b.quantity as number) : (b.quantity as number),
         date: String(b.date),
         supplier: str(b.supplier),
         lotNumber: str(b.lotNumber),

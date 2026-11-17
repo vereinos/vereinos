@@ -274,7 +274,7 @@ export const api = {
   stockItems: (includeArchived: boolean) =>
     request<StockItem[]>('GET', `/api/inventory/items${includeArchived ? '?includeArchived=true' : ''}`),
   createStockItem: (input: StockItemInput) => request<StockItem>('POST', '/api/inventory/items', input),
-  /** archived:true unlinks the product; there is no way back yet. */
+  /** archived:true unlinks product and feed type; archived:false brings the item back. */
   updateStockItem: (itemId: string, change: StockItemChange) =>
     request<StockItem>('PATCH', `/api/inventory/items/${id(itemId)}`, change),
   /** Only without movements, else 409. */

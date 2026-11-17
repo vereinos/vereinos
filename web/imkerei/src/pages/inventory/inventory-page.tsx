@@ -1,10 +1,11 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/inventory/inventory-page.tsx, built like
-// pages/treatment-products.tsx: the own stock of veterinary medicines as
-// cards, with native <dialog>s to add, change, book and look back. Without
-// honey and feed items. Only with network: it reads through React Query,
-// keeps nothing on the device and has no offline queue.
-import { Pill, Plus } from 'lucide-react';
+// pages/treatment-products.tsx: the own stock of every category as cards,
+// grouped by category with filter chips, with native <dialog>s to add,
+// change, book and look back. Without honey items. Only with network: it
+// reads through React Query, keeps nothing on the device and has no
+// offline queue.
+import { Check, Pill, Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -16,8 +17,9 @@ import { Modal } from '@/components/modal';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
+import { CATEGORY_FILTERS, type CategoryFilter, groupByCategory } from '@/lib/inventory';
 import { usePermissions } from '@/lib/permissions';
-import type { StockItem } from '@/types';
+import type { StockCategory, StockItem } from '@/types';
 import { StockHistory } from './stock-history-dialog';
 import { StockItemCard } from './stock-item-card';
 import { StockItemCreateForm, StockItemEditForm } from './stock-item-dialog';
@@ -28,7 +30,42 @@ const onConflictOf = (e: unknown, onConflict: () => void) => {
   if (statusOf(e) === 409) onConflict();
 };
 
-type Open = { kind: 'create' } | { kind: 'edit' | 'book' | 'history'; item: StockItem } | null;
+type Open = { kind: 'create'; category?: StockCategory } | { kind: 'edit' | 'book' | 'history'; item: StockItem } | null;
+
+/** The archive dialog says what the item loses: a product, a feed type or nothing. */
+function archiveTextKey(item: StockItem | null): string {
+  if (item?.category === 'TREATMENT') return 'inventory.archiveText';
+  return item?.category === 'FEED' ? 'inventory.archiveTextFeed' : 'inventory.archiveTextMaterial';
+}
+
+/** M3 filter chips: one category or all, as toggle buttons with a 48 px target. */
+function FilterChips({ value, onChange }: { value: CategoryFilter; onChange: (f: CategoryFilter) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div role="group" aria-label={t('inventory.filter.label')} className="flex flex-wrap gap-2">
+      {CATEGORY_FILTERS.map((f) => {
+        const selected = f === value;
+        return (
+          <button
+            key={f}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(f)}
+            className={
+              'text-label-large focus-visible:outline-ring inline-flex min-h-12 items-center gap-2 rounded-small border px-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-solid ' +
+              (selected
+                ? 'bg-secondary-container text-on-secondary-container border-transparent'
+                : 'border-outline text-on-surface-variant hover:bg-on-surface/8')
+            }
+          >
+            {selected && <Check aria-hidden="true" className="size-4" />}
+            {t(`inventory.filter.${f}`)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** A failed delete: with movements the server says 409, and the page says what to do instead. */
 function DeleteError({ error }: { error: unknown }) {
@@ -46,6 +83,7 @@ export function InventoryPage() {
   const { t } = useTranslation();
   const titleId = useId();
   const [showArchived, setShowArchived] = useState(false);
+  const [filter, setFilter] = useState<CategoryFilter>('ALL');
   const query = useStockItems(showArchived);
   const create = useCreateStockItem();
   const update = useUpdateStockItem();
@@ -66,9 +104,13 @@ export function InventoryPage() {
     update.reset();
     book.reset();
   };
-  const startCreate = () => setOpen({ kind: 'create' });
-  const createButton = (
-    <Button type="button" onClick={startCreate} disabled={!offline.online} aria-describedby={offline.describedBy}>
+  const createButton = (category?: StockCategory) => (
+    <Button
+      type="button"
+      onClick={() => setOpen({ kind: 'create', category })}
+      disabled={!offline.online}
+      aria-describedby={offline.describedBy}
+    >
       <Plus aria-hidden="true" />
       {t('inventory.create')}
     </Button>
@@ -85,7 +127,13 @@ export function InventoryPage() {
   if (query.isPending) return <Loading />;
   if (query.isError) return <ErrorView error={query.error} retry={() => void query.refetch()} />;
   const active = query.data.filter((i) => !i.archived);
-  const archived = query.data.filter((i) => i.archived);
+  const archived = groupByCategory(
+    query.data.filter((i) => i.archived),
+    filter,
+  ).flatMap((g) => g.items);
+  const groups = groupByCategory(active, filter);
+  // With all categories, only those with items; the empty hint comes once.
+  const shown = filter === 'ALL' ? groups.filter((g) => g.items.length > 0) : groups;
   const card = (item: StockItem) => (
     <StockItemCard
       key={item.id}
@@ -119,10 +167,11 @@ export function InventoryPage() {
           <>
             {manage}
             {/* Without items the button stands in the empty state instead. */}
-            {write && active.length > 0 && createButton}
+            {write && active.length > 0 && createButton(filter === 'ALL' ? undefined : filter)}
           </>
         }
       />
+      <FilterChips value={filter} onChange={setFilter} />
       {write && offline.reason}
       <DeleteError error={remove.error} />
       <MutationError error={archive.error} />
@@ -137,15 +186,27 @@ export function InventoryPage() {
         {t('inventory.showArchived')}
       </label>
 
-      {active.length === 0 ? (
+      {shown.length === 0 ? (
         <section className="flex flex-col items-start gap-3">
           <p className="text-body-large text-on-surface-variant">{t('inventory.empty')}</p>
-          {write && createButton}
+          {write && createButton()}
         </section>
       ) : (
-        <ul className="flex flex-col gap-3" aria-label={t('inventory.title')}>
-          {active.map(card)}
-        </ul>
+        shown.map((g) => (
+          <section key={g.category} className="flex flex-col gap-3" aria-labelledby={`${titleId}-${g.category}`}>
+            <h2 id={`${titleId}-${g.category}`} className="text-title-large">
+              {t(`inventory.category.${g.category}`)}
+            </h2>
+            {g.items.length === 0 ? (
+              <div className="flex flex-col items-start gap-3">
+                <p className="text-body-large text-on-surface-variant">{t(`inventory.emptyCategory.${g.category}`)}</p>
+                {write && createButton(g.category)}
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-3">{g.items.map(card)}</ul>
+            )}
+          </section>
+        ))
       )}
 
       {showArchived && (
@@ -167,6 +228,7 @@ export function InventoryPage() {
         </h2>
         {open?.kind === 'create' && (
           <StockItemCreateForm
+            initialCategory={open.category}
             busy={create.isPending}
             error={create.error}
             onClose={close}
@@ -205,7 +267,7 @@ export function InventoryPage() {
           <ConfirmDialog
             open={archiving !== null}
             title={t('inventory.archiveTitle', { name: archiving?.name ?? '' })}
-            text={t('inventory.archiveText')}
+            text={t(archiveTextKey(archiving))}
             confirm={t('inventory.archiveConfirm')}
             busy={archive.isPending}
             offlineText={t('inventory.offline')}
