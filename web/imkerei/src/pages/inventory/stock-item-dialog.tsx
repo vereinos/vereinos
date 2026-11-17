@@ -2,13 +2,15 @@
 // apps/frontend/src/pages/inventory/stock-item-dialog.tsx: a new item asks
 // for its category first. A veterinary medicine comes from the catalog of
 // approved products or from an existing product (built-in or one's own),
-// feed may count a feed type, other material has name and unit only.
+// feed may count a feed type, whose name it suggests as the name of the
+// item until the name is changed by hand; other material has name and
+// unit only.
 // Changing an item changes name, minimum and note, for working material
 // also the category among the material ones and the feed type of feed.
 // The minimum is typed in kg/g, l/ml or pcs like an amount to book and
 // sent exactly as typed (lib/stock-units.ts).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { type FieldError, type UseFormRegisterReturn, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -270,6 +272,9 @@ export function StockItemCreateForm({
   const unitName = (u: StockUnit | '') => (u === '' ? '…' : t(`inventory.unit.${u}`));
   // A new unit of the item starts the minimum in its base unit.
   useEffect(() => setValue('minUnit', unit), [unit, setValue]);
+  // The name the last feed type suggested: another feed type replaces it,
+  // but not a name typed by hand.
+  const suggested = useRef('');
   const own = products.data?.filter((p) => !p.isBuiltIn) ?? [];
   const builtin = products.data?.filter((p) => p.isBuiltIn) ?? [];
   const option = (p: TreatmentProduct) => (
@@ -413,7 +418,10 @@ export function StockItemCreateForm({
               value={watch('feedTypeId')}
               onChange={(id, label) => {
                 setValue('feedTypeId', id);
-                if (label !== '' && watch('name').trim() === '') setValue('name', label);
+                if (label === '') return;
+                const name = watch('name');
+                if (name.trim() === '' || name === suggested.current) setValue('name', label);
+                suggested.current = label;
               }}
             />
           )}

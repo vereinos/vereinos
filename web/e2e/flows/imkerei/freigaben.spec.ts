@@ -21,7 +21,8 @@ async function describedBy(el: Locator): Promise<string> {
 }
 
 // Browser check of imkerei-freigaben-ui-3096 and gastkonten-5: apiary → "Helfer hinzufügen"
-// → "Meine Helfer" with Bernd and the guest Tom (marked "Gast"), "Weitere Mitglieder" with Clara,
+// → "Meine Helfer" with Bernd and the guest Tom (marked "Gast", explained once below the list),
+// "Weitere Mitglieder" with Clara,
 // never Gina (a guest of Clara) → Bernd Bienenfreund as "Ansehen"
 // → role "Bearbeiten" → network off: the buttons are off and say why →
 // network on → "Entfernen" (dialog: focus on "Abbrechen", Escape closes)
@@ -52,10 +53,12 @@ test('Freigaben', async ({ page, vos }, info) => {
   await expect(others.getByRole('radio', { name: BERND })).toHaveCount(0);
   await expect(dialog.getByText(GINA)).toHaveCount(0);
   await expect(dialog.getByText(t('sharing.noHelpers'))).toHaveCount(0);
+  await expect(dialog.getByText(t('sharing.guestHint'), { exact: true })).toHaveCount(1);
   await mine.getByRole('radio', { name: TOM }).check();
   await expect(mine.getByRole('radio', { name: TOM })).toBeChecked();
   await vos.check('Dialog mit eigenen Helfern');
   await dialog.getByLabel(t('sharing.search'), { exact: true }).fill('bern');
+  await expect(dialog.getByText(t('sharing.guestHint'), { exact: true })).toHaveCount(0);
   await dialog.getByRole('radio', { name: BERND }).check();
   await expect(dialog.getByRole('radio', { name: t('sharing.role.VIEWER'), exact: true })).toBeChecked();
   await vos.check('Dialog Helfer hinzufügen');

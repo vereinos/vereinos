@@ -191,3 +191,76 @@ func TestHarvestDeletes(t *testing.T) {
 		}
 	}
 }
+
+// TestOrphanHarvestAction: a HARVEST action keeps its harvest locked
+// while the harvest exists. Once a hive moved away, the harvest was
+// reopened and deleted, its action has no harvest and goes like any
+// other; it still does not change.
+func TestOrphanHarvestAction(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "imkerei.db"))
+	owner := Owner("sub-a")
+	var apiaries []string
+	for _, name := range []string{"Garten", "Wiese"} {
+		a, err := s.CreateApiary(ctx, owner, Apiary{Name: name, InspectionType: "data_driven"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		apiaries = append(apiaries, a.ID)
+	}
+	var hives []string
+	for _, name := range []string{"Volk 1", "Volk 2"} {
+		h, err := s.CreateHive(ctx, owner, Hive{ApiaryID: apiaries[0], Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hives = append(hives, h.ID)
+	}
+	h, err := s.CreateHarvest(ctx, owner, HarvestInput{ApiaryID: apiaries[0], Date: time.Now(),
+		Hives: []HarvestHiveInput{{HiveID: hives[0], FramesTaken: 3}, {HiveID: hives[1], FramesTaken: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetHarvestWeight(ctx, owner, h.ID, 20, "kg"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FinalizeHarvest(ctx, owner, h.ID); err != nil {
+		t.Fatal(err)
+	}
+	actionOf := func(hive string) Action {
+		t.Helper()
+		list, err := s.Actions(ctx, owner, ActionFilter{HiveID: hive, Type: ActionHarvest})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("HARVEST actions of %s: %v, %d", hive, err, len(list))
+		}
+		return list[0]
+	}
+	if a := actionOf(hives[0]); a.HarvestID == nil {
+		t.Fatal("action without its harvest")
+	} else if err := s.DeleteAction(ctx, owner, a.ID); !errors.Is(err, ErrHarvestAction) {
+		t.Fatalf("delete of an action with its harvest: %v", err)
+	}
+
+	if _, err := s.UpdateHive(ctx, owner, hives[1], func(h *Hive) error { h.ApiaryID = apiaries[1]; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReopenHarvest(ctx, owner, h.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteHarvest(ctx, owner, h.ID); err != nil {
+		t.Fatal(err)
+	}
+	orphan := actionOf(hives[1])
+	if orphan.HarvestID != nil {
+		t.Fatalf("harvest of the action after the delete: %v", *orphan.HarvestID)
+	}
+	if _, err := s.UpdateAction(ctx, owner, orphan.ID, func(*Action) error { return nil }); !errors.Is(err, ErrHarvestAction) {
+		t.Fatalf("update of an orphan HARVEST action: %v", err)
+	}
+	if err := s.DeleteAction(ctx, owner, orphan.ID); err != nil {
+		t.Fatalf("delete of an orphan HARVEST action: %v", err)
+	}
+	if rows := dump(t, s, "harvest_actions"); rows != "" {
+		t.Errorf("harvest_actions after the delete: %s", rows)
+	}
+}

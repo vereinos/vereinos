@@ -123,6 +123,8 @@ type Inspection struct {
 	// CreatedBy is the subject that created the inspection, nil once it
 	// was erased or its share expired (read only).
 	CreatedBy *string
+	// OwnerSub is the owner of the apiary of the hive (read only).
+	OwnerSub string
 	// ApiaryID, InspectionType and Role are those of the apiary of the
 	// hive and the role of the actor there (read only).
 	ApiaryID       string
@@ -135,7 +137,7 @@ type Inspection struct {
 // inspectionColumns need the aliases i (inspections), h (hives),
 // a (apiaries) and x (access, or a constant role).
 const inspectionColumns = `i.id, i.hive_id, i.date, i.is_all_day, i.temperature, i.weather_conditions, i.notes, i.status,
-	i.overall_score, i.population_score, i.stores_score, i.queen_score, i.created_by_sub, h.apiary_id, a.inspection_type, x.role,
+	i.overall_score, i.population_score, i.stores_score, i.queen_score, i.created_by_sub, a.owner_sub, h.apiary_id, a.inspection_type, x.role,
 	i.created_at, i.updated_at`
 
 // inspectionsFrom joins inspections with hive, apiary and the access of
@@ -149,7 +151,7 @@ func scanInspection(row scanner) (Inspection, error) {
 	var temp, overall, population, stores, queen sql.NullFloat64
 	var weather, notes, by sql.NullString
 	if err := row.Scan(&in.ID, &in.HiveID, &date, &in.IsAllDay, &temp, &weather, &notes, &in.Status,
-		&overall, &population, &stores, &queen, &by, &in.ApiaryID, &in.InspectionType, &in.Role, &created, &updated); err != nil {
+		&overall, &population, &stores, &queen, &by, &in.OwnerSub, &in.ApiaryID, &in.InspectionType, &in.Role, &created, &updated); err != nil {
 		return Inspection{}, err
 	}
 	in.Temperature, in.WeatherConditions, in.Notes, in.CreatedBy = optFloat(temp), optString(weather), optString(notes), optString(by)

@@ -2,7 +2,7 @@ import { expect, test } from '../../src/check.ts';
 import { createApiary, createHive, names, openMenuEntry, signIn, t } from './steps.ts';
 
 // 3b: working material in the stock. A packaging item with a minimum is
-// bought and consumed by hand (below the minimum then), the chips show
+// bought (no lot: only medicines have one) and consumed by hand (below the minimum then), the chips show
 // one category, and a feed item with a built-in feed type is booked by a
 // feeding at a hive ("aus Fütterung" in its history).
 // Name and feed type are unique per person and all projects share one
@@ -39,6 +39,8 @@ test('Lager für Arbeitsmaterial', async ({ page, vos }, info) => {
   const book = page.getByRole('dialog', { name: t('inventory.movement.title', { name: jars }) });
   await page.getByRole('button', { name: t('inventory.bookFor', { name: jars }), exact: true }).click();
   await book.getByLabel(t('inventory.movement.quantity'), { exact: true }).fill('120');
+  await expect(book.getByLabel(t('inventory.movement.lotOptional'), { exact: true })).toHaveCount(0);
+  await expect(book.getByLabel(t('inventory.movement.lot'), { exact: true })).toHaveCount(0);
   await vos.check('Verpackung kaufen');
   await book.getByRole('button', { name: t('inventory.movement.save'), exact: true }).click();
   await expect(book).toBeHidden();

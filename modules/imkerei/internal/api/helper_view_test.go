@@ -220,3 +220,78 @@ func TestKeeperLotsAPI(t *testing.T) {
 	readOnly := m.signIn(user{bernd.sub, bernd.name, []string{api.RightRead}})
 	mustStatus(t, m.call(readOnly, "GET", path(m.product), nil), http.StatusForbidden)
 }
+
+// TestHelperNameByHost: the name of a guest who helps two keepers goes
+// only to readers of apiaries of a keeper he helps. Gina helps Anna and
+// Dieter and records an inspection with an action and a quick check at
+// each; Clara reads both apiaries. Once Gina no longer helps Dieter, his
+// apiary shows null for her records, though she still helps Anna: the
+// name must not tell where else she helps. Inspection, its action, the
+// action alone and the quick check agree.
+func TestHelperNameByHost(t *testing.T) {
+	e := newEnv(t)
+	e.setHelpers(helperPair{anna.sub, gina, true}, helperPair{dieter.sub, gina, true})
+	ca, cd, cc, cg := e.signIn(anna), e.signIn(dieter), e.signIn(clara), e.signIn(gina)
+	type place struct{ apiary, hive string }
+	var places []place
+	for _, keeper := range []*http.Cookie{ca, cd} {
+		var a, h idJSON
+		decodeBody(t, e.call(keeper, "POST", "/api/apiaries", map[string]any{"name": "Stand"}), &a)
+		decodeBody(t, e.call(keeper, "POST", "/api/hives", map[string]any{"name": "Volk", "apiaryId": a.ID}), &h)
+		mustStatus(t, e.call(keeper, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": gina.sub, "role": "EDITOR"}), http.StatusCreated)
+		mustStatus(t, e.call(keeper, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": clara.sub, "role": "VIEWER"}), http.StatusCreated)
+		mustStatus(t, e.call(cg, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-20T10:00:00.000Z",
+			"actions": []any{map[string]any{"type": "NOTE", "details": map[string]any{"type": "NOTE", "content": "Windel"}}}}), http.StatusCreated)
+		mustStatus(t, e.call(cg, "POST", "/api/quick-checks", map[string]any{"apiaryId": a.ID, "hiveId": h.ID, "tags": []string{"calm"}}),
+			http.StatusCreated)
+		places = append(places, place{a.ID, h.ID})
+	}
+	type named struct {
+		ID                string  `json:"id"`
+		CreatedByUserName *string `json:"createdByUserName"`
+		Actions           []named `json:"actions"`
+	}
+	// names returns the names of Gina's inspection, its action, the action
+	// alone, the inspection alone and the quick check at p, as Clara reads
+	// them.
+	names := func(p place) []*string {
+		t.Helper()
+		get := func(path string, v any) {
+			t.Helper()
+			w := e.call(cc, "GET", path, nil)
+			mustStatus(t, w, http.StatusOK)
+			decodeBody(t, w, v)
+		}
+		var inspections, actions, checks []named
+		get("/api/inspections?apiaryId="+p.apiary, &inspections)
+		get("/api/actions?apiaryId="+p.apiary, &actions)
+		get("/api/quick-checks?apiaryId="+p.apiary, &checks)
+		if len(inspections) != 1 || len(inspections[0].Actions) != 1 || len(actions) != 1 || len(checks) != 1 {
+			t.Fatalf("records at %s: %d inspections, %d actions, %d quick checks", p.apiary, len(inspections), len(actions), len(checks))
+		}
+		var one named
+		get("/api/inspections/"+inspections[0].ID, &one)
+		return []*string{inspections[0].CreatedByUserName, inspections[0].Actions[0].CreatedByUserName,
+			actions[0].CreatedByUserName, one.CreatedByUserName, one.Actions[0].CreatedByUserName, checks[0].CreatedByUserName}
+	}
+	expect := func(when string, p place, want *string) {
+		t.Helper()
+		for i, got := range names(p) {
+			if (got == nil) != (want == nil) || got != nil && *got != *want {
+				t.Errorf("%s, record %d: name %v, want %v", when, i, got, want)
+			}
+		}
+	}
+	expect("helper of Anna, at Anna's", places[0], &gina.name)
+	expect("helper of Dieter, at Dieter's", places[1], &gina.name)
+
+	e.setHelpers(helperPair{anna.sub, gina, true})
+	e.now = e.now.Add(directory.RefreshEvery)
+	expect("still helper of Anna, at Anna's", places[0], &gina.name)
+	expect("helper of Anna only, at Dieter's", places[1], nil)
+
+	e.setHelpers(helperPair{clara.sub, gina, true})
+	e.now = e.now.Add(directory.RefreshEvery)
+	expect("helper of no reader's keeper, at Anna's", places[0], nil)
+	expect("helper of no reader's keeper, at Dieter's", places[1], nil)
+}

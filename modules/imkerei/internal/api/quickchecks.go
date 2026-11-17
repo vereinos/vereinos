@@ -39,7 +39,7 @@ func quickCheckOut(c store.QuickCheck, a author) quickCheckJSON {
 	return quickCheckJSON{
 		ID: c.ID, HiveID: c.HiveID, ApiaryID: c.ApiaryID, Date: store.FormatTime(c.Date), Note: c.Note, Tags: c.Tags,
 		Photos: []struct{}{}, CreatedAt: store.FormatTime(c.CreatedAt), UpdatedAt: store.FormatTime(c.UpdatedAt),
-		CreatedByUserName: a.name(c.CreatedBy),
+		CreatedByUserName: a.name(c.OwnerSub, c.CreatedBy),
 	}
 }
 

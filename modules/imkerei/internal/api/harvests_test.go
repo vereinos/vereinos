@@ -654,3 +654,37 @@ func TestVosHarvests(t *testing.T) {
 		}
 	}
 }
+
+// TestOrphanHarvestActionDelete: the HARVEST action a moved hive kept
+// loses its harvest when the harvest is deleted; then DELETE takes it
+// with the usual 200, while PUT still refuses it.
+func TestOrphanHarvestActionDelete(t *testing.T) {
+	s := newShared(t)
+	wiese := s.create(s.anna, "/api/apiaries", map[string]any{"name": "Wiese"})
+	h2 := s.create(s.anna, "/api/hives", map[string]any{"name": "Volk 2", "apiaryId": s.a.ID})
+	id := s.create(s.anna, "/api/harvests", harvestBody(s.a.ID, map[string]int{s.h.ID: 3, h2: 1}))
+	p := "/api/harvests/" + id
+	mustStatus(t, s.call(s.anna, "PUT", p+"/weight", map[string]any{"totalWeight": 20}), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "POST", p+"/finalize", nil), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "PATCH", "/api/hives/"+h2, map[string]any{"apiaryId": wiese}), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "POST", p+"/reopen", nil), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "DELETE", p, nil), http.StatusOK)
+
+	w := s.call(s.anna, "GET", "/api/actions?type=HARVEST&hiveId="+h2, nil)
+	mustStatus(t, w, http.StatusOK)
+	var list []struct {
+		ID        string  `json:"id"`
+		HarvestID *string `json:"harvestId"`
+	}
+	decodeBody(t, w, &list)
+	if len(list) != 1 || list[0].HarvestID != nil {
+		t.Fatalf("HARVEST actions of the moved hive: %+v", list)
+	}
+	a := "/api/actions/" + list[0].ID
+	mustStatus(t, s.call(s.anna, "PUT", a, map[string]any{"notes": "x"}), http.StatusConflict)
+	mustStatus(t, s.call(s.anna, "DELETE", a, nil), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "GET", a, nil), http.StatusNotFound)
+	if n := s.count("actions", "type = 'HARVEST'"); n != 0 {
+		t.Fatalf("%d HARVEST actions left", n)
+	}
+}

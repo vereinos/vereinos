@@ -48,7 +48,7 @@ func (s *server) medicineRecordOf(r *http.Request, sess *session.Session) (ui.Me
 		out.Keeper = ui.Keeper{Name: keeper.Name, Address: keeper.Address, RegistrationNumber: keeper.RegistrationNumber}
 	}
 	for _, d := range rec.Administrations {
-		out.Administrations = append(out.Administrations, ui.Administration{Administration: d, By: au.name(d.AdministeredBy)})
+		out.Administrations = append(out.Administrations, ui.Administration{Administration: d, By: au.name(sess.Sub, d.AdministeredBy)})
 	}
 	return out, nil
 }
