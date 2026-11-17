@@ -1,6 +1,7 @@
 import type { WebSocketRoute } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { startsWith, texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // The web terminal (/verwaltung/terminal). The core of --core runs without
 // vos-supervisor, so the real way ends at "not available" (503
@@ -27,6 +28,7 @@ test('Terminal', async ({ page, vos }) => {
   await expect(page).toHaveURL(/\/verwaltung\/terminal$/);
   await expect(page.getByRole('heading', { level: 1, name: t('admin.terminal.title') })).toBeVisible();
   await expect(page.getByText(t('admin.terminal.warning'))).toBeVisible();
+  await desktopView(page, 'terminal');
   expect(chunks.length, 'the terminal chunk').toBeGreaterThan(0);
   await vos.check('Einstieg');
 

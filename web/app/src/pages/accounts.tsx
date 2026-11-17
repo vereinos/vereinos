@@ -5,6 +5,7 @@ import { Link2Off } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { AccountActionButtons, useAccountActions } from '@/components/account-actions';
 import { AccountRoles, useRoleAssignments } from '@/components/account-roles';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { formatDateTime } from '@/components/invite-dialog';
 import { PageHeading } from '@/components/page-heading';
@@ -42,6 +43,10 @@ export function AccountsPage() {
     onStale: () => setAttempt((n) => n + 1),
     heading: accountsHeading,
   });
+  // On a phone the lists stay, without their buttons (except the access report).
+  const desktop = useDesktopOnly('accounts');
+  const shownRoles = desktop.blocked ? { ...roles, canWrite: false } : roles;
+  const shownActions = desktop.blocked ? { ...actions, enabled: false } : actions;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,6 +136,7 @@ export function AccountsPage() {
 
       {page.state === 'ready' && (
         <>
+          {(roles.canWrite || actions.enabled) && desktop.notice}
           <section aria-labelledby="accounts-title" className="flex flex-col gap-2 rounded-large bg-surface-container-low p-4 medium:p-6">
             <h2 ref={accountsHeading} id="accounts-title" tabIndex={-1} className="text-title-large focus:outline-hidden">
               {t('accounts.list.accountsTitle')}
@@ -174,8 +180,8 @@ export function AccountsPage() {
                         : t('accounts.list.disabled')}
                     </p>
                   )}
-                  <AccountRoles account={a} roles={roles} />
-                  <AccountActionButtons account={a} actions={actions} />
+                  <AccountRoles account={a} roles={shownRoles} />
+                  <AccountActionButtons account={a} actions={shownActions} />
                 </li>
               ))}
             </ul>

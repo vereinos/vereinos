@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // Guest rights in the consent of a module (/verwaltung/module): the
 // section "Gäste" in the dialog "Add module" with the names of the guest
@@ -66,6 +67,7 @@ async function playCore(page: Page, installed: boolean) {
 test('Gast-Rechte beim Hinzufügen', async ({ page, vos }) => {
   await playCore(page, false);
   await page.goto('/verwaltung/module');
+  await desktopView(page, 'modules', { played: true });
   await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
   await page.getByRole('button', { name: t('modules.add') }).click();
   const dialog = page.getByRole('dialog', { name: t('modules.addDialog.title') });
@@ -82,6 +84,7 @@ test('Gast-Rechte beim Hinzufügen', async ({ page, vos }) => {
 test('Neue Gast-Rechte beim Update', async ({ page, vos }) => {
   await playCore(page, true);
   await page.goto('/verwaltung/module');
+  await desktopView(page, 'modules', { played: true });
   await page
     .getByRole('article', { name: 'Imkerei' })
     .getByRole('button', { name: t('modules.update.action', { version: '2026.11.8' }) })

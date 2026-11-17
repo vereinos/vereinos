@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ConfirmDialog, DialogError } from '@/components/department-dialogs';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Dialog } from '@/components/dialog';
 import { EditorPage } from '@/components/editor-page';
 import { Forbidden } from '@/components/forbidden';
@@ -82,6 +83,7 @@ export function RoleEditPage() {
   const { withReauth, dialog: reauthDialog } = useReauth(totp);
   const [view, setView] = useState<View>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const desktop = useDesktopOnly('roles');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -145,7 +147,17 @@ export function RoleEditPage() {
     );
   }
   return (
-    <EditorPage>
+    <EditorPage
+      blocked={
+        desktop.blocked ? (
+          <>
+            <PageHeading>{title}</PageHeading>
+            {desktop.notice}
+            {backLink}
+          </>
+        ) : undefined
+      }
+    >
       <RoleForm key={role?.id ?? ''} title={title} data={view.data} withReauth={withReauth} onGone={() => setView({ state: 'gone' })} />
       {reauthDialog}
     </EditorPage>

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { startsWith, texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // Updating a module in the module overview (/verwaltung/module): the hint
 // on the card, the comparison old → new, consent, progress and outcome,
@@ -163,6 +164,7 @@ test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
   const core = await playCore(page, { state: 'succeeded' }, () => (busy ? { status: 409, error: 'catalog_differs' } : { status: 202 }));
 
   await page.goto('/verwaltung/module');
+  await desktopView(page, 'modules', { played: true });
   await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
   await expect(imkereiCard(page).getByText(t('modules.update.available', { version: '2026.11.0' }))).toBeVisible();
   await expect(updateButton(page)).toBeVisible();
@@ -217,6 +219,7 @@ test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
 test('Später, Jetzt nicht und nicht mögliches Update', async ({ page, vos }) => {
   await playCore(page, { state: 'succeeded' }, () => ({ status: 202 }));
   await page.goto('/verwaltung/module');
+  await desktopView(page, 'modules', { played: true });
   await expect(updateButton(page)).toBeVisible();
 
   await updateButton(page).click();
@@ -269,6 +272,7 @@ for (const code of ['consent_required', 'not_newer', 'publisher_differs'] as con
   test(`Update scheitert mit ${code}`, async ({ page, vos }) => {
     const core = await playCore(page, { state: 'failed', code }, () => ({ status: 202 }));
     await page.goto('/verwaltung/module');
+    await desktopView(page, 'modules', { played: true });
     await updateButton(page).click();
     await dialogOf(page, 'Imkerei').getByRole('button', { name: t('modules.update.submitConsent') }).click();
     await expect(page.getByRole('region', { name: t('modules.job.update', { name: 'Imkerei' }) })).toBeVisible();

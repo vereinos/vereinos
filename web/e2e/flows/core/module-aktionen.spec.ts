@@ -1,5 +1,6 @@
 import { expect, test } from '../../src/check.ts';
 import { startsWith, texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // Start, stop and back up in the module overview (/verwaltung/module).
 // The core of --core runs without vos-supervisor, so the test plays the
@@ -112,6 +113,7 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   });
 
   await page.goto('/verwaltung/module');
+  await desktopView(page, 'modules', { played: true });
   await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
   const imkereiCard = page.getByRole('article', { name: 'Imkerei' });
   const kasseCard = page.getByRole('article', { name: 'Vereinskasse' });

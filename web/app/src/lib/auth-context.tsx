@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
+import { forgetDesktopViews } from './desktop-only';
 import { fetchMe, type Me } from './guests';
 import { clearLater, forgetAllDevices, forgetThisDevice } from './push';
 import { clearNotice } from './second-factor-notice';
@@ -75,6 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (everywhere = false) => {
+    // Even if signing out fails: the exceptions of this tab end here.
+    forgetDesktopViews();
     // While the session still holds: this device gets no push any more;
     // signing out everywhere signs off every device of the account.
     if (everywhere) await forgetAllDevices();

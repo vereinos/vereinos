@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIRM_HOLD_MS } from '@/components/terminal-confirm-dialog';
+import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
@@ -135,6 +136,37 @@ async function connect(routes: Routes = {}) {
 // until the page is there, which loads the chunk.
 beforeAll(async () => {
   await warmUp('/verwaltung/terminal', undefined, (page) => phaseOf(page) === 'intro');
+});
+
+describe('the terminal on a phone', () => {
+  it('opens no session before the exception', async () => {
+    setDevice(PHONE);
+    const { app, mock } = await openPage(noContent, { 'POST /api/v1/auth/desktop-view': noContent });
+    expect(app.text()).toContain(T.warning);
+    expect(app.container.querySelectorAll('main [data-desktop-only="terminal"]')).toHaveLength(1);
+    expect(button(app, T.open)).toBeNull();
+    expect(button(app, T.notNow)).not.toBeNull();
+
+    await click(button(app, 'Trotzdem in der Desktop-Ansicht öffnen'));
+    await act(async () => document.querySelector<HTMLDialogElement>('dialog[open]')!.querySelector('form')!.requestSubmit());
+    await flush();
+    expect(calls(mock)).toContain('POST /api/v1/auth/desktop-view');
+    expect(app.container.querySelector('main [data-desktop-only]')).toBeNull();
+    expect(calls(mock)).not.toContain(CHECK);
+    await click(button(app, T.open));
+    await until(app, () => FakeWebSocket.all.length === 1, 'no WebSocket');
+  });
+
+  it('does not cut off a running session when the window turns compact', async () => {
+    const { app, ws } = await connect();
+    await act(async () => setDevice(PHONE));
+    expect(phase(app)).toBe('connected');
+    expect(ws.closedWith).toBeUndefined();
+    expect(app.container.querySelector('main [data-desktop-only]')).toBeNull();
+    await ws.end('idle');
+    expect(app.container.querySelectorAll('main [data-desktop-only="terminal"]')).toHaveLength(1);
+    expect(button(app, T.reconnect)).toBeNull();
+  });
 });
 
 describe('the terminal page', () => {

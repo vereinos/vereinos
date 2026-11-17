@@ -21,6 +21,7 @@ import {
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Checking } from '@/components/checking';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import {
@@ -200,6 +201,9 @@ export function AdminModulesPage() {
 
   const supervisorOK = load.state === 'ready' && load.data.supervisor === 'ok';
   const canManage = grantsHave(grants, RIGHT_MODULES_MANAGE) && supervisorOK;
+  // On a phone the overview, the catalog and running jobs stay; the buttons go.
+  const desktop = useDesktopOnly('modules');
+  const canAct = canManage && !desktop.blocked;
 
   // A job that runs already (started before a reload, or elsewhere) shows too.
   useEffect(() => {
@@ -477,6 +481,7 @@ export function AdminModulesPage() {
 
       {load.state === 'ready' && (
         <>
+          {canManage && desktop.notice}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Button
               variant="outline"
@@ -501,7 +506,7 @@ export function AdminModulesPage() {
 
           <SupervisorBanner state={load.data.supervisor} />
 
-          {canManage && (!running || anyManaged) && (
+          {canAct && (!running || anyManaged) && (
             <div className="flex flex-wrap items-center gap-2">
               {!running && (
                 <Button
@@ -527,7 +532,7 @@ export function AdminModulesPage() {
               )}
             </div>
           )}
-          {canManage && anyManaged && (
+          {canAct && anyManaged && (
             <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="all">
               {actionError?.target === 'all' && actionError.text}
             </div>
@@ -553,7 +558,7 @@ export function AdminModulesPage() {
               {modules.map((m) => {
                 const entry = catalog?.find((c) => c.id === m.id);
                 const ingress = entry?.ingress;
-                const offer = canManage && m.managed && entry?.updateAvailable ? entry.version : null;
+                const offer = canAct && m.managed && entry?.updateAvailable ? entry.version : null;
                 const putAside = offer !== null && dismissedUpdate(m.id) === offer;
                 const openUpdate = () => {
                   setActionError(null);
@@ -567,12 +572,12 @@ export function AdminModulesPage() {
                       // null: the catalog is known but has no entry for the module.
                       publisher={entry ? entry.publisher : catalog && m.managed ? null : undefined}
                       noSurface={ingress === false}
-                      onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
+                      onRemove={canAct && m.managed && !running ? () => setRemoving(m) : undefined}
                       // Put aside with "Not now": the update waits in the menu.
                       menuUpdate={putAside && !running && m.update === '' ? { version: offer, onClick: openUpdate } : undefined}
-                      onSetUp={canManage && m.managed && !running && entry?.ingress === true ? () => setUp(m, entry) : undefined}
+                      onSetUp={canAct && m.managed && !running && entry?.ingress === true ? () => setUp(m, entry) : undefined}
                       actions={
-                        canManage && m.managed ? (
+                        canAct && m.managed ? (
                           <ModuleActions
                             module={m}
                             jobRunning={running !== null}
@@ -623,7 +628,7 @@ export function AdminModulesPage() {
         }}
       />
       <RoleHintsDialog
-        open={rolesReview !== null}
+        open={rolesReview !== null && !desktop.blocked}
         name={rolesReview ? moduleName({ id: rolesReview.module, name: rolesReview.name }, lang) : ''}
         hints={(rolesReview && catalog?.find((c) => c.id === rolesReview.module)?.roleHints) || []}
         onApply={(choices) => (rolesReview ? applyRoles({ ...rolesReview, choices }) : Promise.resolve())}

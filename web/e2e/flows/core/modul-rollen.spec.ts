@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // Suggested roles when adding a module (/verwaltung/module): the section
 // in the dialog "Add module" for the Imkerei with a new role (preselected),
@@ -136,6 +137,7 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   vos.expectAnswer('/api/v1/modules/imkerei/role-hints', 409);
   const core = await playCore(page, [409, 204]);
   await page.goto('/verwaltung/module');
+  await desktopView(page, 'modules', { played: true });
   await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
   await page.getByRole('button', { name: t('modules.add') }).click();
   const dialog = page.getByRole('dialog', { name: t('modules.addDialog.title') });

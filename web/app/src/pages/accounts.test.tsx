@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { click, expectForbidden, flush, jsonResponse, rightsOnly, SIGNED_IN } from '@/test/render';
 import { apiMember, renderMembersApp, requests, stubMembersApi } from '@/test/members';
 import { ADMIN, apiRole, KASSE, LESER, rolesApi } from '@/test/roles';
+import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const kasse = apiMember('Klaus', 'Kasse');
@@ -259,6 +260,21 @@ describe('locking, unlocking and deleting accounts', () => {
     expect(reason(udo)).toContain('Das Mitglied ist ausgetreten');
     await click(udo);
     expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('keeps the accounts and their roles on a phone, without buttons but the report', async () => {
+    setDevice(PHONE);
+    await open();
+    const notices = document.querySelectorAll('main [data-desktop-only="accounts"]');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.textContent).toContain('Bitte am Computer erledigen');
+    expect(row('Klaus').textContent).toContain('Mitglied: Kasse, Klaus');
+    expect(row('Vorstand').textContent).toContain('Administration');
+    for (const name of ['Vorstand', 'Klaus', 'Sabine', 'Udo']) {
+      expect(actionTexts(row(name))).toEqual([]);
+      expect(row(name).querySelectorAll('button')).toHaveLength(0);
+    }
+    expect([...row('Klaus').querySelectorAll('a')].map((a) => a.textContent)).toContain('Auskunft');
   });
 
   it.each([

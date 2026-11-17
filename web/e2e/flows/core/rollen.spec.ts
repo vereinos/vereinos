@@ -1,6 +1,7 @@
 import { expect, test } from '../../src/check.ts';
 import { ROLE } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // The roles: admin and the test role of the set-up, with the rights of
 // each on its card, then the role editor page (create in three steps,
@@ -27,6 +28,7 @@ test('Rollen', async ({ page, vos }) => {
 
 test('Rollen-Editor', async ({ page, vos }) => {
   await page.goto('/verwaltung/rollen');
+  await desktopView(page, 'roles');
   await page.getByRole('link', { name: t('roles.list.create') }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('roles.editor.createTitle') })).toBeVisible();
   await page.getByLabel(t('roles.editor.name'), { exact: true }).fill('Übungsleitung Jugend');

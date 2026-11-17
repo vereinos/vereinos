@@ -2,6 +2,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { ADMIN, pace, removeAuthenticator, savePasskey, usePasskey, withLock } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // Guests (docs/konzept-gastkonten.md): the administrator, linked with a
 // member by the set-up, allows guests and invites a helper through the
@@ -56,6 +57,7 @@ test('Gäste', async ({ page, vos }, info) => {
 
   // 1. Allow guests (only switched on, never off: the other projects need it too).
   await page.goto('/verwaltung/verein');
+  await desktopView(page, 'club');
   const allow = page.getByRole('switch', { name: t('admin.club.guests.label') });
   await expect(allow).toBeVisible();
   if (!(await allow.isChecked())) await allow.click();
@@ -141,6 +143,7 @@ test('Gäste', async ({ page, vos }, info) => {
 
   // 5. Accounts: the guest without host, its access report, then deleting it.
   await page.goto('/verwaltung/konten');
+  await desktopView(page, 'accounts');
   const account = page.getByRole('listitem').filter({ hasText: helper });
   await expect(account.getByText(t('accounts.list.disabledBy.guestWithoutHost'), { exact: false })).toBeVisible();
   await vos.check('Konten: Gast ohne Gastgeber');

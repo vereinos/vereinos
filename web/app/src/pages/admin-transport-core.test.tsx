@@ -6,6 +6,7 @@ import { CORE_LOST_POLL_MS, CORE_RESTART_MS } from '@/lib/core-update';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { browserPage, TRANSPORT_PATH } from '@/lib/transport';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp, type Rendered } from '@/test/render';
+import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 
 // The core update of a transport plan (docs/stand.md, "Kern-Update"): the
@@ -140,6 +141,16 @@ afterEach(() => {
 });
 
 describe('the section in the plan', () => {
+  it('has no button on a phone', async () => {
+    setDevice(PHONE);
+    stub({ [PLAN]: answer(corePlan()) });
+    const app = await toPlan();
+    expect(app.container.querySelectorAll('main [data-desktop-only="transport"]')).toHaveLength(1);
+    const s = section(app)!;
+    expect(s.querySelector('[data-transport-core-versions]')?.textContent).toBe(`Kern: ${FROM} → ${TO}`);
+    expect(hasButton(s, C.start)).toBe(false);
+  });
+
   it('shows from → to, the source, the hints and the button', async () => {
     stub({ [PLAN]: answer(corePlan()) });
     const app = await toPlan();

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Dialog } from '@/components/dialog';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -38,6 +39,7 @@ function EraseSection({ memberId }: { memberId: string }) {
   const [preview, setPreview] = useState<ErasePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const desktop = useDesktopOnly('members');
 
   function errorText(err: unknown): string {
     if (err instanceof ApiError) {
@@ -86,10 +88,14 @@ function EraseSection({ memberId }: { memberId: string }) {
         {t('members.erase.title')}
       </h2>
       <p className="text-body-medium">{t('members.erase.intro')}</p>
-      <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void ask()}>
-        <Trash2 aria-hidden="true" />
-        {t('members.erase.start')}
-      </Button>
+      {desktop.blocked ? (
+        desktop.notice
+      ) : (
+        <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void ask()}>
+          <Trash2 aria-hidden="true" />
+          {t('members.erase.start')}
+        </Button>
+      )}
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {error}
       </div>

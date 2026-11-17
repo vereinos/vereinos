@@ -1051,6 +1051,22 @@
       "publicUrl": "Help: The public address"
     }
   },
+  "desktopOnly": {
+    "title": "Please do this on a computer",
+    "text": "A slip of the finger on a small screen can affect the whole club here. So please change this on a computer.",
+    "help": "Help: Why only on a computer?",
+    "open": "Open in the desktop view anyway",
+    "retry": "Try again",
+    "confirm": {
+      "title": "Open anyway?",
+      "text": "This is recorded in the audit log.",
+      "submit": "Open"
+    },
+    "error": {
+      "failed": "That did not work. The page stays locked. Check the connection and try again.",
+      "tooMany": "You opened the exception too often in the last hour. Try again later or use a computer."
+    }
+  },
   "desk": {
     "loading": "Loading the desk …",
     "error": "The desk cannot be loaded right now.",
