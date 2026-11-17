@@ -158,12 +158,14 @@ func (s *Service) Counts(ctx context.Context, gs []Group, day string) (map[strin
 }
 
 // Member is a member of a group on a day with its name; Source is the
-// kind of the group.
+// kind of the group, AddedAt (RFC 3339) when the member was put into a
+// manual group, "" in a rule group.
 type Member struct {
 	ID         string
 	GivenName  string
 	FamilyName string
 	Source     Kind
+	AddedAt    string
 }
 
 // Members returns the members of the group groupID on day with their
@@ -182,7 +184,9 @@ func (s *Service) Members(ctx context.Context, groupID, day string) ([]Member, e
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, given_name, family_name FROM members WHERE id IN (SELECT value FROM json_each(?))`, string(list))
+	rows, err := db.QueryContext(ctx, `SELECT m.id, m.given_name, m.family_name, coalesce(gm.added_at, '') FROM members m
+		LEFT JOIN group_members gm ON gm.member_id = m.id AND gm.group_id = ?1
+		WHERE m.id IN (SELECT value FROM json_each(?2))`, g.ID, string(list))
 	if err != nil {
 		return nil, fmt.Errorf("groups: members of %s: %w", groupID, err)
 	}
@@ -190,7 +194,7 @@ func (s *Service) Members(ctx context.Context, groupID, day string) ([]Member, e
 	out := make([]Member, 0, len(ids))
 	for rows.Next() {
 		m := Member{Source: g.Kind}
-		if err := rows.Scan(&m.ID, &m.GivenName, &m.FamilyName); err != nil {
+		if err := rows.Scan(&m.ID, &m.GivenName, &m.FamilyName, &m.AddedAt); err != nil {
 			return nil, fmt.Errorf("groups: members of %s: %w", groupID, err)
 		}
 		out = append(out, m)
@@ -204,6 +208,78 @@ func (s *Service) Members(ctx context.Context, groupID, day string) ([]Member, e
 			strings.Compare(strings.ToLower(a.GivenName), strings.ToLower(b.GivenName)),
 			strings.Compare(a.ID, b.ID))
 	})
+	return out, nil
+}
+
+// GroupNamesOf returns per member of memberIDs the names of the groups
+// it is in on day, in the order of List; members in none are left out.
+// It reads the groups, the manual entries and the placements once for all
+// of memberIDs and matches the rules in memory, so an export page costs a
+// few queries, not some per member.
+func (s *Service) GroupNamesOf(ctx context.Context, memberIDs []string, day string) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(memberIDs) == 0 {
+		return out, nil
+	}
+	db := s.st.DB()
+	all, err := loadGroups(ctx, db)
+	if err != nil {
+		return nil, fmt.Errorf("groups: group names: %w", err)
+	}
+	list, err := json.Marshal(memberIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT gm.member_id, gm.group_id FROM group_members gm JOIN members m ON m.id = gm.member_id
+		WHERE gm.member_id IN (SELECT value FROM json_each(?1)) AND `+activeOn, string(list), day)
+	if err != nil {
+		return nil, fmt.Errorf("groups: group names: %w", err)
+	}
+	manual := map[string]map[string]bool{}
+	for rows.Next() {
+		var member, group string
+		if err := rows.Scan(&member, &group); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("groups: group names: %w", err)
+		}
+		if manual[member] == nil {
+			manual[member] = map[string]bool{}
+		}
+		manual[member][group] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("groups: group names: %w", err)
+	}
+	places, err := departments.PlacementsOfMembers(ctx, db, memberIDs, day)
+	if err != nil {
+		return nil, fmt.Errorf("groups: group names: %w", err)
+	}
+	// within[d] are d and the departments above it, as in groupsOfMember.
+	within := map[string][]string{}
+	for _, ps := range places {
+		for _, p := range ps {
+			if within[p.DepartmentID] == nil {
+				if within[p.DepartmentID], err = departments.Ancestors(ctx, db, p.DepartmentID); err != nil {
+					return nil, fmt.Errorf("groups: group names: %w", err)
+				}
+			}
+		}
+	}
+	for _, id := range memberIDs {
+		if out[id] != nil {
+			continue // id twice in memberIDs
+		}
+		for _, g := range all {
+			in := manual[id][g.ID]
+			if g.Kind == KindRule {
+				in = slices.ContainsFunc(g.Rule, func(l RuleLine) bool { return matches(l, places[id], within) })
+			}
+			if in {
+				out[id] = append(out[id], g.Name)
+			}
+		}
+	}
 	return out, nil
 }
 

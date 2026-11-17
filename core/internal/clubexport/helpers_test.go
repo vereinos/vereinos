@@ -16,6 +16,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -125,6 +126,7 @@ type env struct {
 	roleSrc *countingRoles
 	cal     *calendar.Service
 	depts   *departments.Service
+	groups  *groups.Service
 	log     *audit.Log
 	logs    *syncBuffer
 	now     time.Time
@@ -136,7 +138,7 @@ type env struct {
 }
 
 // newEnv builds a service on a migrated store with the accounts admin
-// (members and roles), reader (core.members.read), roler (core.roles.read)
+// (members, roles and groups), reader (core.members.read), roler (core.roles.read)
 // and other (no right), and pageSize members, assignments or events per
 // read. The calendar has the modules brett (seen by all) and imkerei
 // (only with imkerei.lesen).
@@ -166,7 +168,7 @@ func newEnv(t *testing.T, pageSize int) *env {
 		}
 	}
 	e.auth = testAuth{rights: map[string][]access.Right{
-		admin:  {access.MembersRead, access.MembersWrite, access.RolesRead},
+		admin:  {access.MembersRead, access.MembersWrite, access.RolesRead, access.GroupsRead},
 		reader: {access.MembersRead},
 		roler:  {access.RolesRead},
 	}}
@@ -183,7 +185,10 @@ func newEnv(t *testing.T, pageSize int) *env {
 	if e.depts, err = departments.New(st, log, 3); err != nil {
 		t.Fatal(err)
 	}
-	e.s, err = New(Options{Store: st, Members: e.counted, Roles: e.roleSrc, Calendar: e.cal, Departments: e.depts, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
+	if e.groups, err = groups.New(st, log); err != nil {
+		t.Fatal(err)
+	}
+	e.s, err = New(Options{Store: st, Members: e.counted, Roles: e.roleSrc, Calendar: e.cal, Departments: e.depts, Groups: e.groups, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
 		Logger: slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	if err != nil {
 		t.Fatal(err)

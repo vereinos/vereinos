@@ -298,7 +298,7 @@ func TestKinds(t *testing.T) {
 		other:  {KindCalendar},
 		reader: {KindMembers, KindDepartments, KindMemberships, KindCalendar},
 		roler:  {KindRoles, KindCalendar},
-		admin:  {KindMembers, KindRoles, KindRoleAssignments, KindDepartments, KindMemberships, KindCalendar},
+		admin:  {KindMembers, KindRoles, KindRoleAssignments, KindDepartments, KindMemberships, KindGroups, KindGroupMembers, KindCalendar},
 	}
 	for account, want := range cases {
 		// A session is enough; the list holds no data.
@@ -321,7 +321,12 @@ func TestKinds(t *testing.T) {
 		for _, k := range out.Kinds {
 			keys = append(keys, k.Key)
 			kind, _ := KindOf(k.Key)
-			if k.Path != kind.Path || !slices.Equal(k.Columns, kind.Columns) || !slices.Equal(k.Preselected, kind.Preselected) ||
+			columns := kind.Columns
+			if account != admin {
+				// The column groups needs core.groups.read, which admin alone holds.
+				columns = slices.DeleteFunc(slices.Clone(columns), func(c string) bool { return c == "groups" })
+			}
+			if k.Path != kind.Path || !slices.Equal(k.Columns, columns) || !slices.Equal(k.Preselected, kind.Preselected) ||
 				!slices.Equal(k.Formats, kind.Formats) || k.Status != kind.Status || k.Lang != kind.Lang {
 				t.Errorf("%s: %+v", account, k)
 			}

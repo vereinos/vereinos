@@ -2307,7 +2307,11 @@
       "departments": "Abteilungen",
       "departmentsHint": "Der Baum der Abteilungen mit ihren Beitragsarten.",
       "department_memberships": "Abteilungszugehörigkeiten",
-      "department_membershipsHint": "Wer in welcher Abteilung ist oder war, mit Beitragsart, Beginn und Ende."
+      "department_membershipsHint": "Wer in welcher Abteilung ist oder war, mit Beitragsart, Beginn und Ende.",
+      "groups": "Gruppen",
+      "groupsHint": "Jede Gruppe mit Art, Regel und der Zahl ihrer Mitglieder heute.",
+      "group_members": "Gruppenmitglieder",
+      "group_membersHint": "Wer heute in welcher Gruppe ist, von Hand oder aus Regel."
     },
     "columns": {
       "title": "Spalten und Filter wählen",
@@ -2320,7 +2324,9 @@
         "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst.",
         "module": "Es kommen nur die Einträge, die du im Modul {{module}} auch siehst. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
         "departments": "Abteilungen und Beitragsarten nennen keine Personen. Manche Namen können aber Rückschlüsse erlauben, etwa „Rehasport“.",
-        "department_memberships": "Zugehörigkeiten sind personenbezogene Daten und können Gesundheit andeuten, etwa bei „Rehasport“. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird."
+        "department_memberships": "Zugehörigkeiten sind personenbezogene Daten und können Gesundheit andeuten, etwa bei „Rehasport“. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
+        "groups": "Gruppen nennen keine Personen. Manche Namen können aber Rückschlüsse erlauben, etwa „Rehasport“.",
+        "group_members": "Gruppenmitglieder sind personenbezogene Daten und können über den Namen der Gruppe Gesundheit andeuten, etwa bei „Rehasport“. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird."
       },
       "required": "Wähle mindestens eine Spalte.",
       "personal": "personenbezogen",
@@ -2336,7 +2342,8 @@
         "left_on": "Austrittsdatum",
         "status": "Status (aktiv oder ausgetreten)",
         "id": "Mitglieds-ID (interne Kennung)",
-        "departments": "Abteilungen (heute, mit Pfad)"
+        "departments": "Abteilungen (heute, mit Pfad)",
+        "groups": "Gruppen (heute, nach Name)"
       },
       "roles": {
         "id": "Rollen-ID (interne Kennung)",
@@ -2380,6 +2387,24 @@
         "started_on": "Beginn",
         "ended_on": "Ende",
         "status": "Status (current, future oder past)"
+      },
+      "groups": {
+        "id": "Gruppen-ID (interne Kennung)",
+        "key": "Kurzschlüssel",
+        "name": "Name",
+        "kind": "Art (manual oder rule)",
+        "rule": "Regel (Abteilungen und Beitragsarten)",
+        "count": "Mitglieder heute (Zahl)"
+      },
+      "group_members": {
+        "group_id": "Gruppen-ID (interne Kennung)",
+        "group_key": "Kurzschlüssel der Gruppe",
+        "group": "Gruppe",
+        "source": "Herkunft (manual oder rule)",
+        "member_id": "Mitglieds-ID (interne Kennung)",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "added_at": "Aufgenommen am (nur von Hand)"
       }
     },
     "columnShort": {
@@ -2390,7 +2415,8 @@
         "left_on": "Austritt",
         "status": "Status",
         "id": "Mitglieds-ID",
-        "departments": "Abteilungen"
+        "departments": "Abteilungen",
+        "groups": "Gruppen"
       },
       "roles": {
         "id": "Rollen-ID",
@@ -2434,6 +2460,24 @@
         "started_on": "Beginn",
         "ended_on": "Ende",
         "status": "Status"
+      },
+      "groups": {
+        "id": "Gruppen-ID",
+        "key": "Kurzschlüssel",
+        "name": "Name",
+        "kind": "Art",
+        "rule": "Regel",
+        "count": "Mitglieder"
+      },
+      "group_members": {
+        "group_id": "Gruppen-ID",
+        "group_key": "Kurzschlüssel",
+        "group": "Gruppe",
+        "source": "Herkunft",
+        "member_id": "Mitglieds-ID",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "added_at": "Aufgenommen"
       }
     },
     "status": {
@@ -2495,6 +2539,8 @@
         "members": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
         "roles": "Dafür fehlt dir die Berechtigung „Rollen lesen“.",
         "role_assignments": "Dafür brauchst du die Berechtigungen „Rollen lesen“ und „Mitglieder lesen“.",
+        "groups": "Dafür brauchst du die Berechtigungen „Gruppen ansehen“ und „Mitglieder lesen“.",
+        "group_members": "Dafür brauchst du die Berechtigungen „Gruppen ansehen“ und „Mitglieder lesen“.",
         "calendar": "Dafür fehlt dir die Berechtigung.",
         "module": "Dafür fehlt dir die Berechtigung."
       },
@@ -3621,6 +3667,7 @@
     "help": "Hilfe zu Gruppen",
     "pageMenu": "Weitere Aktionen zu Gruppen",
     "startWizard": "Assistent „Gruppen einrichten“ starten",
+    "startWizardMore": "Weitere Gruppe mit Assistent anlegen",
     "loading": "Die Gruppen werden geladen …",
     "loadError": "Die Gruppen lassen sich gerade nicht laden.",
     "retry": "Erneut versuchen",
@@ -3652,6 +3699,16 @@
       "rule": "Die Regel trifft heute auf niemanden zu."
     },
     "remove": "Entfernen",
+    "print": {
+      "title": "Gruppe – Druckansicht",
+      "back": "Zurück",
+      "print": "Drucken",
+      "asOf_one": "Stand {{date}}, {{count}} Mitglied",
+      "asOf_other": "Stand {{date}}, {{count}} Mitglieder",
+      "familyName": "Name",
+      "givenName": "Vorname",
+      "note": "Unterschrift/Notiz"
+    },
     "hint": {
       "title": "Gruppen einrichten?",
       "text": "Der Assistent legt deine erste Gruppe an: eine Liste von Hand, etwa die Übungsleiter, oder eine Regel über die Abteilungen, etwa die Jugend im Fußball.",
@@ -3669,6 +3726,7 @@
       "rule": "aus Regel"
     },
     "action": {
+      "print": "Drucken",
       "rename": "Umbenennen",
       "delete": "Löschen"
     },
@@ -3694,7 +3752,7 @@
     "notice": {
       "created": "{{name}} ist angelegt. Füge jetzt Mitglieder hinzu.",
       "saved": "Gespeichert.",
-      "deleted": "{{name}} ist gelöscht.",
+      "deleted": "Gruppe gelöscht.",
       "wizardDone": "{{name}} ist angelegt.",
       "added": "{{name}} ist jetzt in der Gruppe.",
       "removed": "{{name}} ist nicht mehr in der Gruppe.",
@@ -3707,6 +3765,7 @@
       "full": "Mehr geht nicht: Eine Regel hat höchstens {{max}} Zeilen.",
       "line": "Zeile {{n}}",
       "remove": "Zeile {{n}} entfernen",
+      "removed": "Zeile {{n}} entfernt.",
       "department": "Abteilung",
       "chooseDepartment": "Abteilung wählen",
       "subtree": "Mit Unterabteilungen",

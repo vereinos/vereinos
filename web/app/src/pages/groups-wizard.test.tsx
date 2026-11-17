@@ -57,6 +57,11 @@ describe('assistant "Set up groups"', () => {
     const id = groupId(700);
     expect(app.current().pathname).toBe(`/verwaltung/gruppen/${id}`);
     expect(app.text()).toContain('Übungsleiter ist angelegt.');
+    expect(main(app.container).querySelector('h1')?.textContent).toBe('Übungsleiter');
+    // The router state names the group by its id; the name comes from the API.
+    const states = app.locations.map((l) => JSON.stringify(l.state ?? null)).join(' ');
+    expect(states).toContain(id);
+    expect(states).not.toContain('Übungsleiter');
     expect(writes(mock)).toEqual([
       'POST /api/v1/groups {"name":"Übungsleiter","kind":"manual","key":"uebungsleiter"}',
       `POST /api/v1/groups/${id}/members {"member_id":"${anna.id}"}`,

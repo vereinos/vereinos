@@ -25,6 +25,9 @@ async function menuOf(root: HTMLElement, label: string) {
   return root.querySelector('[role="menu"]')!;
 }
 
+/** Every router state the app went through, as text: it must never hold a group name. */
+const states = (app: { locations: { state: unknown }[] }) => app.locations.map((l) => JSON.stringify(l.state ?? null)).join(' ');
+
 const navLabels = (c: HTMLElement) => [...c.querySelectorAll('nav[aria-label="Navigation der Verwaltung"] > ul > li')].map((li) => li.textContent);
 
 afterEach(() => window.localStorage.clear());
@@ -116,6 +119,9 @@ describe('groups page', () => {
     expect(main(app.container).querySelector('h1')?.textContent).toBe('Übungsleiter Jugend');
     expect(app.text()).toContain('Übungsleiter Jugend ist angelegt.');
     expect(document.title).not.toContain('Übungsleiter');
+    // The notice takes the name from the API; the router state has the id only.
+    expect(states(app)).toContain(id);
+    expect(states(app)).not.toContain('Übungsleiter');
 
     // Add Bert through the search.
     await click(byText(main(app.container), 'button', 'Mitglied hinzufügen'));
@@ -199,8 +205,12 @@ describe('groups page', () => {
     await flush();
     expect(app.current().pathname).toBe(`${PATH}/assistent`);
     expect(main(app.container).querySelector('h1')?.textContent).toBe('Nach welcher Regel?');
-    // The name stays in memory, never in the address.
+    // The name stays in memory, never in the address or the router state; the key comes along.
     expect(app.current().search).toBe('');
+    expect(states(app)).toContain('"key":"jugend"');
+    expect(states(app)).not.toContain('Jugend');
+    await click(byText(main(app.container), 'button', 'Zurück'));
+    expect(main(app.container).querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe('Jugend');
   });
 
   it('renames with name and key, and deletes after asking with Cancel focused', async () => {
@@ -229,7 +239,8 @@ describe('groups page', () => {
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(dialog.querySelector('button[type="submit"]'));
     await flush();
-    expect(app.text()).toContain('Trainerteam ist gelöscht.');
+    expect(app.text()).toContain('Gruppe gelöscht.');
+    expect(app.text()).not.toContain('Trainerteam');
     expect(main(app.container).querySelector('[data-group]')).toBeNull();
     expect(writes(mock)).toEqual([
       `PATCH /api/v1/groups/${TRAINERS.id} {"name":"Trainerteam","key":"trainerteam"}`,
@@ -275,6 +286,9 @@ describe('the hint for the assistant', () => {
     app = await renderMembersApp({ path: PATH });
     await flush();
     expect(main(app.container).querySelector('[data-groups-wizard-hint]')).toBeNull();
+    // With groups the menu says the assistant makes one more.
+    const menu = await menuOf(app.container, 'Weitere Aktionen zu Gruppen');
+    expect([...menu.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual(['Weitere Gruppe mit Assistent anlegen']);
   });
 
   it('says it in English', async () => {

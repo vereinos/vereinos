@@ -360,6 +360,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec.DisallowUnknownFields()
 	err := dec.Decode(v)
 	if err == nil {
+		// Decode stops after the first value; a second one, or trailing
+		// garbage, would otherwise pass unnoticed.
 		if _, tokErr := dec.Token(); tokErr != io.EOF {
 			err = errors.Join(errors.New("data after the JSON object"), tokErr)
 		}

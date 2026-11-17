@@ -27,6 +27,14 @@ Eine Abteilung oder Beitragsart, die eine Regel nennt, lässt sich nicht lösche
 
 Die Zahl neben einer Gruppe öffnet die Mitgliederliste mit dem Filter **Gruppe**. Der Filter lässt sich mit dem Status (aktiv, ausgetreten, alle) kombinieren, aber nicht mit dem Filter nach Abteilung: Wählst du das eine, fällt das andere weg.
 
+## Drucken und exportieren {#drucken}
+
+Im Menü (drei Punkte) einer Gruppe öffnet **Drucken** eine Druckansicht: Name der Gruppe, das heutige Datum und alle Mitglieder nach Nachnamen, mit einer leeren Spalte „Unterschrift/Notiz“, etwa als Anwesenheitsliste für den Übungsabend. **Drucken** öffnet den Druckdialog des Browsers; dort kannst du auch als PDF speichern. Navigation und Knöpfe erscheinen nicht auf dem Papier.
+
+Unter **Verwaltung → Export** gibt es die Datenarten **Gruppen** (Name, Art, Regel, Zahl der Mitglieder heute) und **Gruppenmitglieder** (eine Zeile je Gruppe und Mitglied, Stand heute) als XLSX, CSV oder JSON, etwa für den Verband. Die Mitgliederliste hat dort die Spalte **Gruppen**. Dafür brauchst du „Gruppen ansehen“ und „Mitglieder lesen“; der Export steht im Prüfprotokoll.
+
+Auf der Kommandozeile zeigt `vos groups list` alle Gruppen mit Schlüssel, Name, Art und Zahl, `vos groups members <schlüssel>` die Mitglieder einer Gruppe; `vos export groups` und `vos export group-members` laden dieselben Dateien wie der Browser.
+
 ## Datenschutz {#datenschutz}
 
-Die Zugehörigkeit zu einer Gruppe ist eine personenbezogene Angabe. Manche Namen lassen auf Gesundheit schließen, etwa „Herzsport“; wähle Namen und Rechte mit Bedacht. In Adressen steht nur die Kennung einer Gruppe, nie ihr Name. Das Prüfprotokoll nennt nur Kennungen. Die Vorschau einer Regel liefert nur eine Zahl und braucht das Recht „Gruppen verwalten“. Mehr steht im [Verarbeitungsverzeichnis](/hilfe/verarbeitungsverzeichnis).
+Die Zugehörigkeit zu einer Gruppe ist eine personenbezogene Angabe. Manche Namen lassen auf Gesundheit schließen, etwa „Herzsport“; wähle Namen und Rechte mit Bedacht. In Adressen steht nur die Kennung einer Gruppe, nie ihr Name. Das Prüfprotokoll nennt nur Kennungen. Ausdrucke und Exportdateien enthalten Namen: Bewahre sie geschützt auf und vernichte oder lösche sie, wenn sie nicht mehr gebraucht werden. Die Vorschau einer Regel liefert nur eine Zahl und braucht das Recht „Gruppen verwalten“. Mehr steht im [Verarbeitungsverzeichnis](/hilfe/verarbeitungsverzeichnis).

@@ -146,25 +146,39 @@ func (s *Service) rows(ctx context.Context, req Request, emit func(row) error) (
 				break
 			}
 		}
+	case KindGroups:
+		return s.groupRows(ctx, req, emit)
+	case KindGroupMembers:
+		return s.groupMemberRows(ctx, emit)
 	default:
 		withDepts := s.depts != nil && slices.Contains(req.Columns, "departments")
+		withGroups := s.groups != nil && slices.Contains(req.Columns, "groups")
+		day := ""
+		if withGroups {
+			day = s.groups.Today()
+		}
 		for offset := 0; ; offset += s.pageSize {
 			page, err := s.members.List(ctx, members.ListOptions{Status: req.Status, Limit: s.pageSize, Offset: offset})
 			if err != nil {
 				return stageRead, err
 			}
-			var paths map[string][]string
+			ids := make([]string, len(page))
+			for i, m := range page {
+				ids[i] = m.ID
+			}
+			var paths, names map[string][]string
 			if withDepts {
-				ids := make([]string, len(page))
-				for i, m := range page {
-					ids[i] = m.ID
-				}
 				if paths, err = s.depts.CurrentPaths(ctx, ids); err != nil {
 					return stageRead, err
 				}
 			}
+			if withGroups && len(ids) > 0 {
+				if names, err = s.groups.GroupNamesOf(ctx, ids, day); err != nil {
+					return stageRead, err
+				}
+			}
 			for _, m := range page {
-				if err := emit(memberRow{m: m, status: s.members.Status(m), departments: paths[m.ID]}); err != nil {
+				if err := emit(memberRow{m: m, status: s.members.Status(m), departments: paths[m.ID], groups: names[m.ID]}); err != nil {
 					return stageWrite, err
 				}
 			}
@@ -197,6 +211,8 @@ func (s *Service) count(ctx context.Context, req *Request) (int, error) {
 		return len(nodes), err
 	case KindMemberships:
 		return s.depts.CountMemberships(ctx, scopeOf(req.Status))
+	case KindGroups, KindGroupMembers:
+		return s.groupCount(ctx, req.Kind.Key == KindGroupMembers)
 	default:
 		return s.members.Count(ctx, req.Status)
 	}
@@ -224,12 +240,13 @@ func (s *Service) newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 	}
 }
 
-// memberRow is a member with its status on the day of the export and the
-// paths of the departments it is in that day.
+// memberRow is a member with its status on the day of the export, the
+// paths of the departments and the names of the groups it is in that day.
 type memberRow struct {
 	m           members.Member
 	status      members.Status
 	departments []string
+	groups      []string
 }
 
 // text is "" for left_on while the member has not left.
@@ -247,6 +264,8 @@ func (r memberRow) text(col string) string {
 		return string(r.status)
 	case "departments":
 		return strings.Join(r.departments, "; ")
+	case "groups":
+		return strings.Join(r.groups, "; ")
 	case "id":
 		return r.m.ID
 	}
@@ -254,13 +273,15 @@ func (r memberRow) text(col string) string {
 }
 
 // json is null for left_on while the member has not left; departments is
-// a list of paths.
+// a list of paths, groups a list of names.
 func (r memberRow) json(col string) any {
 	switch {
 	case col == "left_on" && r.m.LeftOn == "":
 		return nil
 	case col == "departments":
 		return nonNil(r.departments)
+	case col == "groups":
+		return nonNil(r.groups)
 	}
 	return r.text(col)
 }

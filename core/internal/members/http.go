@@ -173,14 +173,8 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 			h.denied(w, r, err)
 			return
 		}
-		switch {
-		case !validID(v):
-			fields["group"] = "invalid"
-		case q.Get("department") != "":
-			fields["group"] = "conflict"
-		default:
-			opt.Group = v
-		}
+		// The service checks the value (groupCond).
+		opt.Group = v
 	}
 	switch q.Get("subtree") {
 	case "", "0", "false":

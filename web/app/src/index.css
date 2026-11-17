@@ -6,7 +6,8 @@
 
 /*
  * The print list prints names, documents and reasons only, the record of
- * processing activities its processings: no bars around it, no room left
+ * processing activities its processings, the print view of a group its
+ * name, date and members: no bars around it, no room left
  * for the navigation rail, and dark on light in every theme. Browsers leave
  * out backgrounds when printing, so the light text of the dark theme would
  * vanish on paper: the system colours Canvas and CanvasText (with a light
@@ -14,26 +15,30 @@
  * go. Unlayered, so it wins over the utilities.
  */
 @media print {
-  :root:has([data-print-list], [data-print-records]) {
+  :root:has([data-print-list], [data-print-records], [data-print-group]) {
     color-scheme: light;
   }
-  body:has([data-print-list], [data-print-records]) nav,
-  body:has([data-print-list], [data-print-records]) vos-topbar {
+  body:has([data-print-list], [data-print-records], [data-print-group]) nav,
+  body:has([data-print-list], [data-print-records], [data-print-group]) vos-topbar {
     display: none;
   }
-  body:has([data-print-list], [data-print-records]),
-  body:has([data-print-list], [data-print-records]) :has(#main),
-  body:has([data-print-list], [data-print-records]) #main,
-  body:has([data-print-list], [data-print-records]) #main * {
+  body:has([data-print-list], [data-print-records], [data-print-group]),
+  body:has([data-print-list], [data-print-records], [data-print-group]) :has(#main),
+  body:has([data-print-list], [data-print-records], [data-print-group]) #main,
+  body:has([data-print-list], [data-print-records], [data-print-group]) #main * {
     background: transparent;
     color: CanvasText;
     box-shadow: none;
   }
-  body:has([data-print-list], [data-print-records]) {
+  body:has([data-print-list], [data-print-records], [data-print-group]) {
     background: Canvas;
   }
-  body:has([data-print-list], [data-print-records]) #main {
+  body:has([data-print-list], [data-print-records], [data-print-group]) #main {
     max-width: none;
     padding: 0;
+  }
+  /* The lines of the list of a group stay visible on paper. */
+  body:has([data-print-group]) #main :is(th, td) {
+    border-color: CanvasText;
   }
 }
