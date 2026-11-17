@@ -220,6 +220,13 @@ func TestNoticeConcurrent(t *testing.T) {
 	e := newNoticeEnv(t, events.Options{}, notify.Options{})
 	e.account("a", "b", "c", "d")
 	g := e.group("a", "b", "c", "d")
+	// a and b are present before they write: otherwise the first message
+	// of one may reach the other, depending on which goroutine runs first.
+	for _, u := range []string{"a", "b"} {
+		if r := e.call(u, "POST", "/api/v1/presence", map[string]any{}); r.status != 204 {
+			t.Fatalf("presence %s: %d %s", u, r.status, r.body)
+		}
+	}
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Add(1)
@@ -235,7 +242,7 @@ func TestNoticeConcurrent(t *testing.T) {
 	wg.Wait()
 	var seen int
 	rs := recipients(e.sent(&seen))
-	// a and b write, which makes them present; c and d hear once.
+	// a and b are present; c and d hear once.
 	if !slices.Equal(rs, []string{"c", "d"}) {
 		t.Fatalf("told %v", rs)
 	}
