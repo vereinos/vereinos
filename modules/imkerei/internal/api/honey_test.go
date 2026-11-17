@@ -516,8 +516,8 @@ func (e *env) foreignOrigin(c *http.Cookie, method, path string, body string) *h
 }
 
 // TestHoneyRoles: every route of honey for the keeper; helpers of the
-// apiary (EDITOR, VIEWER) and a stranger get 404 for her lot, jar type and
-// filling; a session with only the read right and a guest with only the
+// apiary (EDITOR, VIEWER) and a stranger get 404 for her lot, jar type,
+// filling, labels, trace page and CSV; a session with only the read right and a guest with only the
 // right to help get 403, also for GET; a write from another site 403.
 func TestHoneyRoles(t *testing.T) {
 	h := newHoneyEnv(t)
@@ -549,6 +549,10 @@ func TestHoneyRoles(t *testing.T) {
 	}
 	l := h.lotOf(h.anna, h.lot)
 	filling := "/api/honey/fillings/" + l.Fillings[0].ID
+	labels := lot + "/labels?filling=" + l.Fillings[0].ID
+	for _, path := range []string{labels, lot + "/trace/print", lot + "/trace/csv"} {
+		mustStatus(t, h.call(h.anna, "GET", path, nil), http.StatusOK)
+	}
 
 	routes := []struct {
 		method, path string
@@ -561,6 +565,9 @@ func TestHoneyRoles(t *testing.T) {
 		{"DELETE", lot, nil},
 		{"POST", lot + "/withdrawal-ack", map[string]any{"note": "x"}},
 		{"GET", lot + "/trace", nil},
+		{"GET", lot + "/trace/print", nil},
+		{"GET", lot + "/trace/csv", nil},
+		{"GET", labels, nil},
 		{"POST", lot + "/fillings", map[string]any{"date": fillDate, "bestBefore": bestBefore,
 			"lines": []any{map[string]any{"jarTypeId": h.jar, "jarCount": 1}}}},
 		{"DELETE", filling, nil},
@@ -570,7 +577,8 @@ func TestHoneyRoles(t *testing.T) {
 		{"PATCH", jar, map[string]any{"name": "x"}},
 		{"DELETE", jar, nil},
 	}
-	ownOnes := map[string]bool{lot: true, lot + "/withdrawal-ack": true, lot + "/trace": true, lot + "/fillings": true, filling: true, jar: true}
+	ownOnes := map[string]bool{lot: true, lot + "/withdrawal-ack": true, lot + "/trace": true, lot + "/fillings": true, filling: true, jar: true,
+		lot + "/trace/print": true, lot + "/trace/csv": true, labels: true}
 	for _, u := range []struct {
 		name string
 		c    *http.Cookie
@@ -816,13 +824,19 @@ func TestHoneyLogs(t *testing.T) {
 	mustStatus(t, h.call(h.anna, "POST", "/api/honey/lots/"+lot+"/fillings", map[string]any{"date": fillDate, "bestBefore": bestBefore,
 		"note": "Etikettnotiz", "lines": []any{map[string]any{"jarTypeId": h.jar, "jarCount": 7}}}), http.StatusCreated)
 	mustStatus(t, h.call(h.anna, "GET", "/api/honey/lots/"+lot+"/trace", nil), http.StatusOK)
+	for _, kind := range []string{"print", "csv"} {
+		mustStatus(t, h.call(h.anna, "GET", "/api/honey/lots/"+lot+"/trace/"+kind, nil), http.StatusOK)
+	}
+	filling := h.lotOf(h.anna, lot).Fillings[0].ID
+	mustStatus(t, h.call(h.anna, "GET", "/api/honey/lots/"+lot+"/labels?filling="+filling+"&origin=Ostland&extra=Zusatzwort", nil), http.StatusOK)
+	mustStatus(t, h.call(h.anna, "GET", "/api/honey/lots/"+lot+"/labels?filling="+filling+"&origin=Ost%E2%80%AEland", nil), http.StatusBadRequest)
 	mustStatus(t, h.call(h.anna, "POST", "/api/honey/jar-types", map[string]any{"name": "Sechseckglas", "fillWeightG": 333}), http.StatusCreated)
 	logs := h.logs.String()
 	if !strings.Contains(logs, "/api/honey/lots/{id}/fillings") {
 		t.Fatalf("no log lines: %s", logs)
 	}
 	for _, word := range []string{"LOS-ZZ-77", "Kornblumenhonig", "37.37", "Geheimnotiz", "Hobbock", "Analysebefund", "Etikettnotiz",
-		"Sechseckglas", "333", anna.sub, lot} {
+		"Sechseckglas", "333", "Ostland", "Zusatzwort", "Anna Imkerin", anna.sub, lot} {
 		if strings.Contains(logs, word) {
 			t.Errorf("the log holds %q", word)
 		}
