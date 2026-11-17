@@ -16,7 +16,8 @@ import (
 // laterColumns were added to their table by a later migration. Old rows
 // have NULL there; dump leaves them out then, so that the migration tests
 // of older stages compare the rows as they were.
-var laterColumns = map[string]bool{"hives.parent_hive_id": true, "batch_inspection_hives.last_skip_id": true, "actions.harvest_id": true}
+var laterColumns = map[string]bool{"hives.parent_hive_id": true, "batch_inspection_hives.last_skip_id": true, "actions.harvest_id": true,
+	"stock_items.feed_type_id": true}
 
 func dump(t *testing.T, s *Store, table string) string {
 	t.Helper()

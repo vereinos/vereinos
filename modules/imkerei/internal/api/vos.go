@@ -637,6 +637,12 @@ var (
 		De: "Bestandsführung und Bestandsbuch für Tierarzneimittel der eigenen Bienenhaltung (Art. 108 VO (EU) 2019/6)",
 		En: "Keeping records and the record of veterinary medicines of one's own beekeeping (Art. 108 Regulation (EU) 2019/6)",
 	}
+	// stockKeeping is the purpose of the stock: medicines and working
+	// material.
+	stockKeeping = i18n{
+		De: medicineRecord.De + "; Bestandsführung Arbeitsmaterial (Futter, Material, Verpackung, Sonstiges) mit Abbuchung bei Fütterungen",
+		En: medicineRecord.En + "; keeping stock of working material (feed, supplies, packaging, other), with feedings booking their consumption",
+	}
 	recordDuty = i18n{
 		De: "Art. 6 Abs. 1 lit. b und f DSGVO (Leistung des Vereins für seine Mitglieder); für die Halterin oder den Halter Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 108 VO (EU) 2019/6",
 		En: "Art. 6(1)(b) and (f) GDPR (service of the club for its members); for the keeper Art. 6(1)(c) GDPR in conjunction with Art. 108 Regulation (EU) 2019/6",
@@ -955,11 +961,11 @@ var (
 			},
 		},
 		{
-			ID: "stock_items", Storage: "stock_items", Purpose: medicineRecord, Subjects: members, LegalBasis: contract, Retention: untilDeleted,
+			ID: "stock_items", Storage: "stock_items", Purpose: stockKeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Lager an Tierarzneimitteln: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
-				En: "Stock of veterinary medicines: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, minimum quantity, notes (free text), archived, timestamps",
+				De: "Lager an Tierarzneimitteln und Arbeitsmaterial: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
+				En: "Stock of veterinary medicines and working material: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, minimum quantity, notes (free text), archived, timestamps",
 			},
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur die Einheit des Postens zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Name, Bestand und Kennung; Auskunft über /vos/export",
@@ -967,15 +973,15 @@ var (
 			},
 		},
 		{
-			ID: "stock_movements", Storage: "stock_movements", Purpose: medicineRecord, Subjects: members, LegalBasis: recordDuty,
+			ID: "stock_movements", Storage: "stock_movements", Purpose: stockKeeping, Subjects: members, LegalBasis: recordDuty,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Erwerb, Korrektur und Verbrauch: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge, Ablaufdatum, Preis, Notiz (Freitext), die Behandlung des Verbrauchs; keine Kennung der Person, die gebucht hat",
-				En: "Acquisition, correction and consumption: type, quantity, date, supplier (free text, may be a natural person), lot, expiry date, price, note (free text), the treatment of a consumption; no identifier of the person who booked it",
+				De: "Erwerb, Korrektur und Verbrauch: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge, Ablaufdatum, Preis, Notiz (Freitext), die Behandlung oder Fütterung des Verbrauchs; keine Kennung der Person, die gebucht hat",
+				En: "Acquisition, correction and consumption: type, quantity, date, supplier (free text, may be a natural person), lot, expiry date, price, note (free text), the treatment or feeding of a consumption; no identifier of the person who booked it",
 			},
 			Retention: i18n{
-				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung. Erwerb und Korrekturen bleiben nach /vos/erase gesperrt (medicine_record_holds), solange das Bestandsbuch der Person läuft: bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags",
-				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment. Acquisitions and corrections stay held after /vos/erase (medicine_record_holds) while the keeper's medicine record lasts: until five years after the end of the calendar year of the latest entry",
+				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung oder Fütterung. Erwerb und Korrekturen von Tierarzneimitteln bleiben nach /vos/erase gesperrt (medicine_record_holds), solange das Bestandsbuch der Person läuft: bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; Arbeitsmaterial wird nicht gesperrt",
+				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment or feeding. Acquisitions and corrections of veterinary medicines stay held after /vos/erase (medicine_record_holds) while the keeper's medicine record lasts: until five years after the end of the calendar year of the latest entry; working material is not held",
 			},
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen Charge, Rest und Ablauf der offenen Chargen nur zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Lieferant, Preis, Bestand, Bewegungen und andere Posten; Auskunft über /vos/export",

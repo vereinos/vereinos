@@ -1,9 +1,12 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
-// apps/frontend/src/pages/inventory/stock-item-dialog.tsx, only
-// veterinary medicines: a new item from the catalog of approved products
-// or from an existing product (built-in or one's own), and changing name,
-// minimum and note. The minimum is typed in kg/g, l/ml or pcs like an
-// amount to book and sent exactly as typed (lib/stock-units.ts).
+// apps/frontend/src/pages/inventory/stock-item-dialog.tsx: a new item asks
+// for its category first. A veterinary medicine comes from the catalog of
+// approved products or from an existing product (built-in or one's own),
+// feed may count a feed type, other material has name and unit only.
+// Changing an item changes name, minimum and note, for working material
+// also the category among the material ones and the feed type of feed.
+// The minimum is typed in kg/g, l/ml or pcs like an amount to book and
+// sent exactly as typed (lib/stock-units.ts).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo } from 'react';
 import { type FieldError, type UseFormRegisterReturn, useForm } from 'react-hook-form';
@@ -20,20 +23,23 @@ import { formatDate } from '@/lib/format';
 import { quantityTextIn, shownUnit, toBaseQuantity, tooPrecise } from '@/lib/stock-units';
 import {
   DISPLAY_UNITS,
+  MATERIAL_CATEGORIES,
   MAX_STOCK_NAME,
   MAX_STOCK_NOTES,
   MAX_STOCK_QUANTITY,
   MAX_WITHDRAWAL_DAYS,
   MIN_STOCK_NAME,
-  STOCK_CATEGORY,
+  STOCK_CATEGORIES,
   STOCK_UNITS,
   type DisplayUnit,
+  type StockCategory,
   type StockItem,
   type StockItemChange,
   type StockItemInput,
   type StockUnit,
   type TreatmentProduct,
 } from '@/types';
+import { FeedTypeSelect } from './feed-type-select';
 
 type Issue = (path: string, message: string) => void;
 
@@ -105,6 +111,8 @@ function stockUnitOf(unit: string | null): StockUnit | '' {
 
 const createSchema = z
   .object({
+    category: z.enum(['', ...STOCK_CATEGORIES]),
+    feedTypeId: z.string(),
     origin: z.enum(['catalog', 'product']),
     catalogId: z.string(),
     productId: z.string(),
@@ -117,7 +125,13 @@ const createSchema = z
   })
   .superRefine((v, ctx) => {
     const issue: Issue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
-    if (v.origin === 'catalog') {
+    if (v.category === '') {
+      issue('category', 'validation.required');
+      return;
+    }
+    if (v.category !== 'TREATMENT') {
+      if (v.unit === '') issue('unit', 'validation.required');
+    } else if (v.origin === 'catalog') {
       if (v.catalogId === '') issue('catalogId', 'validation.required');
       const days = v.withdrawal.trim();
       if (days !== '' && (!/^\d+$/.test(days) || Number(days) > MAX_WITHDRAWAL_DAYS)) issue('withdrawal', 'validation.withdrawal');
@@ -132,12 +146,26 @@ const createSchema = z
 
 type CreateValues = z.infer<typeof createSchema>;
 
-type EditValues = { name: string; minQuantity: string; minUnit: DisplayUnit; notes: string };
+type EditValues = {
+  name: string;
+  category: StockCategory;
+  feedTypeId: string;
+  minQuantity: string;
+  minUnit: DisplayUnit;
+  notes: string;
+};
 
 /** The minimum as it was filled in counts as unchanged: it is neither checked nor sent. */
 function editSchema(initial: { minQuantity: string; minUnit: DisplayUnit }) {
   return z
-    .object({ name: z.string(), minQuantity: z.string(), minUnit: DISPLAY_UNIT, notes: z.string() })
+    .object({
+      name: z.string(),
+      category: z.enum(STOCK_CATEGORIES),
+      feedTypeId: z.string(),
+      minQuantity: z.string(),
+      minUnit: DISPLAY_UNIT,
+      notes: z.string(),
+    })
     .superRefine((v, ctx) => {
       const issue: Issue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
       checkName(v.name, issue);
@@ -170,13 +198,37 @@ function FormEnd({ busy, error, onClose }: { busy: boolean; error: unknown; onCl
   );
 }
 
-/** A new item: from the catalog (unit fixed, withdrawal period optional) or from an existing product. */
+/** The unit of an item that is not from the catalog: g, ml or pcs to choose. */
+function UnitField({ error, register }: { error: FieldError | undefined; register: UseFormRegisterReturn }) {
+  const { t } = useTranslation();
+  return (
+    <Field label={t('inventory.field.unit')} error={error}>
+      <select className={selectClass()} {...register}>
+        <option value="">{t('inventory.field.choose')}</option>
+        {STOCK_UNITS.map((u) => (
+          <option key={u} value={u}>
+            {t(`inventory.unit.${u}`)}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+/**
+ * A new item, its category first: a medicine from the catalog (unit fixed,
+ * withdrawal period optional) or from an existing product; feed with an
+ * optional feed type; other material with name and unit.
+ */
 export function StockItemCreateForm({
+  initialCategory,
   busy,
   error,
   onSave,
   onClose,
 }: {
+  /** Preselected: the category of the filter or of the empty list the button stood in. */
+  initialCategory?: StockCategory;
   busy: boolean;
   error: unknown;
   onSave: (input: StockItemInput, onConflict: () => void) => void;
@@ -192,15 +244,29 @@ export function StockItemCreateForm({
     formState: { errors },
   } = useForm<CreateValues>({
     resolver: zodResolver(createSchema),
-    defaultValues: { origin: 'catalog', catalogId: '', productId: '', name: '', unit: '', withdrawal: '', minQuantity: '', minUnit: '', notes: '' },
+    defaultValues: {
+      category: initialCategory ?? '',
+      feedTypeId: '',
+      origin: 'catalog',
+      catalogId: '',
+      productId: '',
+      name: '',
+      unit: '',
+      withdrawal: '',
+      minQuantity: '',
+      minUnit: '',
+      notes: '',
+    },
   });
+  const category = watch('category');
+  const medicineItem = category === 'TREATMENT';
   const origin = watch('origin');
   const catalogId = watch('catalogId');
   const productUnit = watch('unit');
-  const catalog = useVeterinaryMedicines(origin === 'catalog');
-  const products = useOwnTreatmentProducts();
+  const catalog = useVeterinaryMedicines(medicineItem && origin === 'catalog');
+  const products = useOwnTreatmentProducts(medicineItem);
   const medicine = catalog.data?.medicines.find((m) => m.id === catalogId);
-  const unit: StockUnit | '' = origin === 'catalog' ? (medicine?.unit ?? '') : productUnit;
+  const unit: StockUnit | '' = medicineItem && origin === 'catalog' ? (medicine?.unit ?? '') : productUnit;
   const unitName = (u: StockUnit | '') => (u === '' ? '…' : t(`inventory.unit.${u}`));
   // A new unit of the item starts the minimum in its base unit.
   useEffect(() => setValue('minUnit', unit), [unit, setValue]);
@@ -216,18 +282,26 @@ export function StockItemCreateForm({
     const min = v.minQuantity.trim();
     const notes = v.notes.trim();
     const days = v.withdrawal.trim();
-    const input: StockItemInput =
-      v.origin === 'catalog'
-        ? { name: v.name.trim(), category: STOCK_CATEGORY, unit: medicine!.unit, catalogId: v.catalogId }
-        : { name: v.name.trim(), category: STOCK_CATEGORY, unit: v.unit as StockUnit, treatmentProductId: v.productId };
-    if (v.origin === 'catalog' && days !== '') input.withdrawalPeriodDays = Number(days);
+    const name = v.name.trim();
+    const cat = v.category as StockCategory;
+    let input: StockItemInput;
+    if (cat !== 'TREATMENT') {
+      input = { name, category: cat, unit: v.unit as StockUnit };
+      if (cat === 'FEED' && v.feedTypeId !== '') input.feedTypeId = v.feedTypeId;
+    } else if (v.origin === 'catalog') {
+      input = { name, category: cat, unit: medicine!.unit, catalogId: v.catalogId };
+      if (days !== '') input.withdrawalPeriodDays = Number(days);
+    } else {
+      input = { name, category: cat, unit: v.unit as StockUnit, treatmentProductId: v.productId };
+    }
     if (min !== '') input.minQuantity = toBaseQuantity(min, v.minUnit === '' ? 'g' : v.minUnit)!;
     if (notes !== '') input.notes = notes;
     onSave(input, () => setError('name', { type: 'server', message: 'inventory.duplicate' }, { shouldFocus: true }));
   };
 
-  return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit(submit)(e)}>
+  // A medicine: from the catalog or a product, with name, unit and withdrawal period.
+  const medicineFields = (
+    <>
       <fieldset className="flex flex-col gap-1">
         <legend className="text-title-small mb-2">{t('inventory.field.origin')}</legend>
         {(['catalog', 'product'] as const).map((o) => (
@@ -312,31 +386,62 @@ export function StockItemCreateForm({
           </Field>
         </>
       ) : (
-        <Field label={t('inventory.field.unit')} error={errors.unit}>
-          <select className={selectClass()} {...register('unit')}>
-            <option value="">{t('inventory.field.choose')}</option>
-            {STOCK_UNITS.map((u) => (
-              <option key={u} value={u}>
-                {t(`inventory.unit.${u}`)}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <UnitField error={errors.unit} register={register('unit')} />
+      )}
+    </>
+  );
+
+  return (
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit(submit)(e)}>
+      <Field label={t('inventory.field.category')} error={errors.category}>
+        <select className={selectClass()} {...register('category')}>
+          <option value="">{t('inventory.field.choose')}</option>
+          {STOCK_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {t(`inventory.category.${c}`)}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      {category === '' ? null : medicineItem ? (
+        medicineFields
+      ) : (
+        <>
+          {category === 'FEED' && (
+            <FeedTypeSelect
+              value={watch('feedTypeId')}
+              onChange={(id, label) => {
+                setValue('feedTypeId', id);
+                if (label !== '' && watch('name').trim() === '') setValue('name', label);
+              }}
+            />
+          )}
+          <Field label={t('inventory.field.name')} error={errors.name}>
+            <Input autoComplete="off" maxLength={MAX_STOCK_NAME} {...register('name')} />
+          </Field>
+          <UnitField error={errors.unit} register={register('unit')} />
+        </>
       )}
 
-      <MinimumFields unit={unit} label={t('inventory.field.minQuantity')} error={errors.minQuantity} register={(n) => register(n)} />
-      <Field label={t('inventory.field.notes')} error={errors.notes}>
-        <Textarea rows={3} maxLength={MAX_STOCK_NOTES} {...register('notes')} />
-      </Field>
+      {category !== '' && (
+        <>
+          <MinimumFields unit={unit} label={t('inventory.field.minQuantity')} error={errors.minQuantity} register={(n) => register(n)} />
+          <Field label={t('inventory.field.notes')} error={errors.notes}>
+            <Textarea rows={3} maxLength={MAX_STOCK_NOTES} {...register('notes')} />
+          </Field>
+        </>
+      )}
       <FormEnd busy={busy} error={error} onClose={onClose} />
     </form>
   );
 }
 
 /**
- * Name, minimum and note of an item. The minimum starts unrounded in the
- * unit it is shown in on the card (2000 ml as 2 l); unchanged it is not
- * sent, so nothing shown goes back.
+ * Name, minimum and note of an item; of working material also the category
+ * (among the material ones) and of feed the feed type. The minimum starts
+ * unrounded in the unit it is shown in on the card (2000 ml as 2 l);
+ * unchanged it is not sent, so nothing shown goes back.
  */
 export function StockItemEditForm({
   item,
@@ -362,15 +467,22 @@ export function StockItemEditForm({
     register,
     handleSubmit,
     setError,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<EditValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: item.name, ...initial, notes: item.notes ?? '' },
+    defaultValues: { name: item.name, category: item.category, feedTypeId: item.feedTypeId ?? '', ...initial, notes: item.notes ?? '' },
   });
+  const material = item.category !== 'TREATMENT';
+  const category = watch('category');
 
   const submit = (v: EditValues) => {
     const notes = v.notes.trim();
     const change: StockItemChange = { name: v.name.trim(), notes: notes === '' ? null : notes };
+    if (v.category !== item.category) change.category = v.category;
+    const feedTypeId = v.category === 'FEED' && v.feedTypeId !== '' ? v.feedTypeId : null;
+    if (v.category === 'FEED' && feedTypeId !== item.feedTypeId) change.feedTypeId = feedTypeId;
     const min = v.minQuantity.trim();
     if (!minimumUnchanged(v, initial)) change.minQuantity = min === '' ? null : toBaseQuantity(min, v.minUnit);
     onSave(change, () => setError('name', { type: 'server', message: 'inventory.duplicate' }, { shouldFocus: true }));
@@ -378,6 +490,20 @@ export function StockItemEditForm({
 
   return (
     <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit(submit)(e)}>
+      {material && (
+        <Field label={t('inventory.field.category')} hint={t('inventory.field.categoryHint')}>
+          <select className={selectClass()} {...register('category')}>
+            {MATERIAL_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {t(`inventory.category.${c}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {category === 'FEED' && (
+        <FeedTypeSelect value={watch('feedTypeId')} current={item.feedTypeId} onChange={(id) => setValue('feedTypeId', id)} />
+      )}
       <Field label={t('inventory.field.name')} error={errors.name}>
         <Input autoComplete="off" maxLength={MAX_STOCK_NAME} {...register('name')} />
       </Field>

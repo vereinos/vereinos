@@ -18,10 +18,10 @@ func TestKeeperTreatmentLots(t *testing.T) {
 	s := f.s
 	day := func(d int) *time.Time { v := time.Date(2027, 1, d, 0, 0, 0, 0, time.UTC); return &v }
 	for _, m := range []StockMovement{
-		{Type: MovementPurchase, Quantity: 100, LotNumber: ref("SPÄT"), ExpiryDate: day(31)},
-		{Type: MovementPurchase, Quantity: 50, LotNumber: ref("FRÜH"), ExpiryDate: day(2)},
-		{Type: MovementPurchase, Quantity: 10, LotNumber: ref("OHNE")},
-		{Type: MovementPurchase, Quantity: 5, LotNumber: ref("LEER")},
+		{Type: MovementPurchase, Supplier: ref("Apotheke"), Quantity: 100, LotNumber: ref("SPÄT"), ExpiryDate: day(31)},
+		{Type: MovementPurchase, Supplier: ref("Apotheke"), Quantity: 50, LotNumber: ref("FRÜH"), ExpiryDate: day(2)},
+		{Type: MovementPurchase, Supplier: ref("Apotheke"), Quantity: 10, LotNumber: ref("OHNE")},
+		{Type: MovementPurchase, Supplier: ref("Apotheke"), Quantity: 5, LotNumber: ref("LEER")},
 		{Type: MovementAdjustment, Quantity: -5, LotNumber: ref("LEER")},
 	} {
 		m.Date = *f.now
@@ -36,7 +36,7 @@ func TestKeeperTreatmentLots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateStockMovement(ctx, f.editor, own.ID, StockMovement{Type: MovementPurchase, Quantity: 3, Date: *f.now,
+	if _, err := s.CreateStockMovement(ctx, f.editor, own.ID, StockMovement{Type: MovementPurchase, Supplier: ref("Apotheke"), Quantity: 3, Date: *f.now,
 		LotNumber: ref("HELFER")}); err != nil {
 		t.Fatal(err)
 	}

@@ -116,7 +116,7 @@ type Store interface {
 	CreateTreatmentProduct(ctx context.Context, actor store.Actor, p store.TreatmentProduct) (store.TreatmentProduct, error)
 	UpdateTreatmentProduct(ctx context.Context, actor store.Actor, id string, change func(*store.TreatmentProduct) error) (store.TreatmentProduct, error)
 	DeleteTreatmentProduct(ctx context.Context, actor store.Actor, id string) error
-	StockItems(ctx context.Context, actor store.Actor, includeArchived bool) ([]store.StockItem, error)
+	StockItems(ctx context.Context, actor store.Actor, includeArchived bool, category string) ([]store.StockItem, error)
 	CreateStockItem(ctx context.Context, actor store.Actor, in store.NewStockItem) (store.StockItem, error)
 	UpdateStockItem(ctx context.Context, actor store.Actor, id string, c store.StockItemChange) (store.StockItem, error)
 	DeleteStockItem(ctx context.Context, actor store.Actor, id string) error

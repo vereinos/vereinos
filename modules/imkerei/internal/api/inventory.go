@@ -20,8 +20,8 @@ const (
 	maxStockQuantity = 1e9
 )
 
-// stockItemJSON is stockItemResponseSchema of Stockkarte. Feed, honey and
-// sale fields come with later stages and are null.
+// stockItemJSON is stockItemResponseSchema of Stockkarte. Honey and sale
+// fields come with a later stage and are null.
 type stockItemJSON struct {
 	ID                   string   `json:"id"`
 	Name                 string   `json:"name"`
@@ -53,7 +53,8 @@ func optTime(t *time.Time) *string {
 
 func stockItemOut(it store.StockItem) stockItemJSON {
 	return stockItemJSON{
-		ID: it.ID, Name: it.Name, Category: it.Category, Unit: it.Unit, TreatmentProductID: it.TreatmentProductID, CatalogID: it.CatalogID,
+		ID: it.ID, Name: it.Name, Category: it.Category, Unit: it.Unit, FeedTypeID: it.FeedTypeID, TreatmentProductID: it.TreatmentProductID,
+		CatalogID:            it.CatalogID,
 		WithdrawalPeriodDays: it.WithdrawalPeriodDays, MinQuantity: it.MinQuantity, Notes: it.Notes, Archived: it.Archived,
 		Quantity: it.Quantity, LastMovementAt: optTime(it.LastMovementAt), CreatedAt: store.FormatTime(it.CreatedAt),
 	}
@@ -117,13 +118,13 @@ type itemUpdateInput struct {
 }
 
 // check validates the common fields and returns name and category if
-// given. Only veterinary medicines are kept so far.
+// given. Finished honey and its prices come later; which fields fit a
+// category the store decides.
 func (in itemInput) check() (name, category *string, err error) {
 	for _, f := range []struct {
 		field string
 		set   bool
 	}{
-		{"feedTypeId", in.FeedTypeID.Set && !in.FeedTypeID.Null},
 		{"salePriceGross", in.SalePriceGross.Set && !in.SalePriceGross.Null},
 		{"vatRate", in.VatRate.Set && !in.VatRate.Null},
 	} {
@@ -147,11 +148,8 @@ func (in itemInput) check() (name, category *string, err error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		if !slices.Contains(store.StockCategories, v) {
-			return nil, nil, badRequest("category must be one of " + strings.Join(store.StockCategories, ", "))
-		}
-		if v != store.CategoryTreatment {
-			return nil, nil, badRequest(v + " items are not supported yet")
+		if err := checkCategory(v); err != nil {
+			return nil, nil, err
 		}
 		category = &v
 	}
@@ -164,6 +162,33 @@ func (in itemInput) check() (name, category *string, err error) {
 		return nil, nil, badRequest("notes is too long")
 	}
 	return name, category, nil
+}
+
+// checkCategory refuses a category items cannot be kept in.
+func checkCategory(v string) error {
+	switch {
+	case v == store.CategoryHoney:
+		return badRequest("HONEY items are not supported yet")
+	case !slices.Contains(store.StockCategories, v):
+		return badRequest("category must be one of " + strings.Join(store.StockCategories, ", "))
+	}
+	return nil
+}
+
+// feedTypeID reads feedTypeId: nil for null, a built-in ID as it is, else
+// the UUID of a feed type of one's own in lower case.
+func (in itemInput) feedTypeID() (*string, error) {
+	if in.FeedTypeID.Null {
+		return nil, nil
+	}
+	id := in.FeedTypeID.V
+	if _, ok := store.BuiltinFeedType(id); !ok {
+		id = strings.ToLower(id)
+		if !store.IsUUID(id) {
+			return nil, store.ErrUnknownFeedType
+		}
+	}
+	return &id, nil
 }
 
 // productID reads treatmentProductId: nil for null.
@@ -187,7 +212,7 @@ func optValue[T any](o opt[T]) *T {
 }
 
 // listItems is GET /api/inventory/items, archived ones with
-// ?includeArchived=true.
+// ?includeArchived=true, only those of one category with ?category=.
 func (s *server) listItems(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	archived := false
 	switch r.URL.Query().Get("includeArchived") {
@@ -198,7 +223,14 @@ func (s *server) listItems(w http.ResponseWriter, r *http.Request, sess *session
 		s.fail(w, r, badRequest("includeArchived must be true or false"))
 		return
 	}
-	list, err := s.Store.StockItems(r.Context(), s.actor(r, sess), archived)
+	category := r.URL.Query().Get("category")
+	if category != "" {
+		if err := checkCategory(category); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	list, err := s.Store.StockItems(r.Context(), s.actor(r, sess), archived, category)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -257,6 +289,12 @@ func (s *server) createItem(w http.ResponseWriter, r *http.Request, sess *sessio
 			return
 		}
 	}
+	if in.FeedTypeID.Set {
+		if item.FeedTypeID, err = in.feedTypeID(); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if in.WithdrawalPeriodDays.Set {
 		if item.WithdrawalPeriodDays, err = withdrawalDays(in.WithdrawalPeriodDays); err != nil {
 			s.fail(w, r, err)
@@ -277,7 +315,7 @@ func (s *server) createItem(w http.ResponseWriter, r *http.Request, sess *sessio
 }
 
 // updateItem is PATCH /api/inventory/items/{id} (updateItem of
-// Stockkarte); archived:true unlinks the product.
+// Stockkarte); archived:true unlinks product and feed type.
 func (s *server) updateItem(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in itemUpdateInput
 	if err := decode(r, &in); err != nil {
@@ -293,6 +331,13 @@ func (s *server) updateItem(w http.ResponseWriter, r *http.Request, sess *sessio
 	if in.TreatmentProductID.Set {
 		c.TreatmentProductSet = true
 		if c.TreatmentProductID, err = in.productID(); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if in.FeedTypeID.Set {
+		c.FeedTypeSet = true
+		if c.FeedTypeID, err = in.feedTypeID(); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -374,21 +419,19 @@ func trimmed(field string, o opt[string], limit int) (*string, error) {
 	return &v, nil
 }
 
-// movement validates in. Every item is a veterinary medicine so far, so a
-// purchase names supplier and lot (Art. 108(2) Regulation (EU) 2019/6).
+// movement validates the fields of in; what fits the category of the item
+// the store decides (supplier and lot of a medicine, consumption by hand
+// of working material only). A consumption comes with a positive quantity.
 func (in movementInput) movement() (store.StockMovement, error) {
 	var m store.StockMovement
-	if in.Type == nil || *in.Type != store.MovementPurchase && *in.Type != store.MovementAdjustment {
-		return m, badRequest("type must be one of PURCHASE, ADJUSTMENT")
+	if in.Type == nil || !slices.Contains([]string{store.MovementPurchase, store.MovementConsumption, store.MovementAdjustment}, *in.Type) {
+		return m, badRequest("type must be one of PURCHASE, CONSUMPTION, ADJUSTMENT")
 	}
 	m.Type = *in.Type
 	if in.Quantity == nil {
 		return m, badRequest("quantity is required")
 	}
 	m.Quantity = *in.Quantity
-	if m.Type == store.MovementPurchase && !(m.Quantity > 0) || m.Quantity == 0 {
-		return m, badRequest("A purchase needs a positive quantity, an adjustment a non-zero one")
-	}
 	if m.Quantity > maxStockQuantity || m.Quantity < -maxStockQuantity {
 		return m, badRequest("quantity is out of range")
 	}
@@ -424,14 +467,12 @@ func (in movementInput) movement() (store.StockMovement, error) {
 		}
 		m.Note = &in.Note.V
 	}
-	if m.Type == store.MovementPurchase && (m.Supplier == nil || m.LotNumber == nil) {
-		return m, badRequest("A treatment purchase needs a supplier and a lot number")
-	}
 	return m, nil
 }
 
-// createMovement is POST /api/inventory/items/{id}/movements: a purchase
-// or a correction. Consumption comes from treatments only.
+// createMovement is POST /api/inventory/items/{id}/movements: a purchase,
+// a correction or the consumption of working material. Consumption of a
+// medicine comes from treatments only.
 func (s *server) createMovement(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in movementInput
 	if err := decode(r, &in); err != nil {

@@ -1,7 +1,8 @@
-// Stock of veterinary medicines, after Stockkarte (fork of Hive-Pal, MIT,
-// see modules/imkerei/NOTICE): packages/shared-schemas/src/inventory
-// (inventory.schema.ts) and veterinary-medicines.ts, only what the module
-// keeps so far (README "Lager", internal/api/inventory.go, store/catalog.go).
+// Stock of veterinary medicines and working material, after Stockkarte
+// (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
+// packages/shared-schemas/src/inventory (inventory.schema.ts) and
+// veterinary-medicines.ts, only what the module keeps so far (README
+// "Lager", internal/api/inventory.go, store/catalog.go).
 
 export const STOCK_UNITS = ['g', 'ml', 'pcs'] as const;
 export type StockUnit = (typeof STOCK_UNITS)[number];
@@ -22,15 +23,19 @@ export const MAX_SUPPLIER = 200;
 export const MAX_STOCK_LOT = 100;
 export const MAX_STOCK_QUANTITY = 1_000_000_000;
 
-/** Only veterinary medicines so far; the server refuses other categories. */
-export const STOCK_CATEGORY = 'TREATMENT';
+/** The categories items are kept in, in the order of the page; HONEY comes later. */
+export const STOCK_CATEGORIES = ['FEED', 'TREATMENT', 'SUPPLIES', 'PACKAGING', 'OTHER'] as const;
+export type StockCategory = (typeof STOCK_CATEGORIES)[number];
+/** Working material: an item changes only among these, never to or from TREATMENT. */
+export const MATERIAL_CATEGORIES = ['FEED', 'SUPPLIES', 'PACKAGING', 'OTHER'] as const satisfies readonly StockCategory[];
 
 /** A stock item as GET /api/inventory/items answers (stockItemResponseSchema). */
 export interface StockItem {
   id: string;
   name: string;
-  category: string;
+  category: StockCategory;
   unit: StockUnit;
+  /** Only FEED: the feed type whose feedings consume the item. */
   feedTypeId: string | null;
   treatmentProductId: string | null;
   catalogId: string | null;
@@ -48,13 +53,14 @@ export interface StockItem {
   createdAt: string;
 }
 
-/** Body of POST /api/inventory/items: catalogId or treatmentProductId. */
+/** Body of POST /api/inventory/items: TREATMENT with catalogId or treatmentProductId, FEED optionally with feedTypeId. */
 export interface StockItemInput {
   name: string;
-  category: typeof STOCK_CATEGORY;
+  category: StockCategory;
   unit: StockUnit;
   catalogId?: string;
   treatmentProductId?: string;
+  feedTypeId?: string;
   /** Only with catalogId: it goes to the product the module makes. */
   withdrawalPeriodDays?: number;
   minQuantity?: number;
@@ -64,6 +70,10 @@ export interface StockItemInput {
 /** Body of PATCH /api/inventory/items/{id}: only what is there changes. */
 export interface StockItemChange {
   name?: string;
+  /** Only among MATERIAL_CATEGORIES; leaving FEED unlinks the feed type. */
+  category?: StockCategory;
+  /** Only FEED; when restoring, the feed type it counts again. */
+  feedTypeId?: string | null;
   minQuantity?: number | null;
   notes?: string | null;
   archived?: boolean;
@@ -71,7 +81,7 @@ export interface StockItemChange {
   treatmentProductId?: string;
 }
 
-/** CONSUMPTION comes only from treatments; the UI books PURCHASE and ADJUSTMENT. */
+/** CONSUMPTION comes from treatments and feedings, of working material also by hand. */
 export type StockMovementType = 'PURCHASE' | 'CONSUMPTION' | 'ADJUSTMENT';
 
 /** A movement as GET …/movements answers (stockMovementResponseSchema), newest first. */
@@ -96,8 +106,8 @@ export interface StockMovement {
 
 /** Body of POST …/movements (createStockMovementSchema). */
 export interface StockMovementInput {
-  type: 'PURCHASE' | 'ADJUSTMENT';
-  /** In the unit of the item; an adjustment carries its sign. */
+  type: StockMovementType;
+  /** In the unit of the item; an adjustment carries its sign, a consumption is positive. */
   quantity: number;
   date: string;
   supplier?: string;
