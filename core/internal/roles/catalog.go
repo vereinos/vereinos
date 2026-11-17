@@ -17,9 +17,10 @@ const maxRightLen = 128
 // the rights the given module manifests provide. The caller registers the
 // manifests; the catalog never reads modules/ itself.
 type Catalog struct {
-	rights []access.Right
-	set    map[access.Right]bool
-	groups []Group
+	rights   []access.Right
+	set      map[access.Right]bool
+	groups   []Group
+	requires map[access.Right][]access.Right
 }
 
 // CoreGroup is the module ID of the group of core rights.
@@ -35,17 +36,20 @@ type Group struct {
 }
 
 // GroupRight is a right of a group. Name is provides.right_names of the
-// manifest (language → name), nil without one.
+// manifest (language → name), nil without one. Requires are its direct
+// prerequisites: access.Requires for a core right, provides.right_requires
+// for a module right.
 type GroupRight struct {
-	ID   access.Right
-	Name map[string]string
+	ID       access.Right
+	Name     map[string]string
+	Requires []access.Right
 }
 
 // NewCatalog returns the core rights followed by the provided rights of
 // each manifest, in order. A right that appears twice is an error, so is a
 // nil or invalid manifest.
 func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
-	c := Catalog{set: map[access.Right]bool{}}
+	c := Catalog{set: map[access.Right]bool{}, requires: map[access.Right][]access.Right{}}
 	add := func(r access.Right) error {
 		if r == "" || len(r) > maxRightLen {
 			return fmt.Errorf("roles: right %q must have 1–%d characters", r, maxRightLen)
@@ -62,6 +66,7 @@ func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
 		if err := add(r); err != nil {
 			return Catalog{}, err
 		}
+		c.requires[r] = access.Requires(r)
 		core.Rights = append(core.Rights, GroupRight{ID: r})
 	}
 	c.groups = append(c.groups, core)
@@ -82,6 +87,9 @@ func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
 			if err := add(access.Right(r)); err != nil {
 				return Catalog{}, fmt.Errorf("%w (module %q)", err, m.ID)
 			}
+			for _, q := range m.Provides.RightRequires[r] {
+				c.requires[access.Right(r)] = append(c.requires[access.Right(r)], access.Right(q))
+			}
 			g.Rights = append(g.Rights, GroupRight{ID: access.Right(r), Name: maps.Clone(m.Provides.RightNames[r])})
 		}
 		if len(g.Rights) > 0 {
@@ -101,11 +109,55 @@ func (c Catalog) Groups() []Group {
 	for i, g := range c.groups {
 		rights := make([]GroupRight, len(g.Rights))
 		for j, r := range g.Rights {
-			rights[j] = GroupRight{ID: r.ID, Name: maps.Clone(r.Name)}
+			rights[j] = GroupRight{ID: r.ID, Name: maps.Clone(r.Name), Requires: c.Requires(r.ID)}
 		}
 		out[i] = Group{Module: g.Module, Name: maps.Clone(g.Name), Rights: rights}
 	}
 	return out
+}
+
+// Requires returns the direct prerequisites of r in a new slice, never
+// nil: what a role that holds r must hold as well. A right outside the
+// catalog has none.
+func (c Catalog) Requires(r access.Right) []access.Right {
+	out := slices.Clone(c.requires[r])
+	if out == nil {
+		out = []access.Right{}
+	}
+	return out
+}
+
+// WithRequirements returns rs with every prerequisite of its rights,
+// also those of prerequisites, that is in the catalog: sorted, each once.
+func (c Catalog) WithRequirements(rs []access.Right) []access.Right {
+	out := slices.Clone(rs)
+	for i := 0; i < len(out); i++ {
+		for _, q := range c.requires[out[i]] {
+			if c.set[q] && !slices.Contains(out, q) {
+				out = append(out, q)
+			}
+		}
+	}
+	return normRights(out)
+}
+
+// missingRequirement reports whether next lacks a prerequisite of one of
+// its rights that old did not lack already: the rule "no new gap". A gap
+// (right, prerequisite) of a stored role may stay, so roles from before
+// the prerequisites keep working; a prerequisite outside the catalog
+// does not count. old is nil for a new role.
+func (c Catalog) missingRequirement(next, old []access.Right) bool {
+	for _, r := range next {
+		for _, q := range c.requires[r] {
+			if !c.set[q] || slices.Contains(next, q) {
+				continue
+			}
+			if !slices.Contains(old, r) || slices.Contains(old, q) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Has reports whether r is in the catalog.

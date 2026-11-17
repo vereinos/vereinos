@@ -70,10 +70,10 @@ func TestNewCatalogErrors(t *testing.T) {
 	// suggested roles would name a missing right.
 	long := *m
 	long.Provides.Rights = []string{"imkerei." + strings.Repeat("a", maxRightLen)}
-	long.Provides.Exports, long.Provides.Tools, long.Provides.RightNames, long.Provides.RoleHints, long.Provides.GuestRights = nil, nil, nil, nil, nil
+	long.Provides.Exports, long.Provides.Tools, long.Provides.RightNames, long.Provides.RoleHints, long.Provides.RightRequires, long.Provides.GuestRights = nil, nil, nil, nil, nil, nil
 	dup := *m
 	dup.Provides.Rights = []string{"imkerei.a", "imkerei.a"}
-	dup.Provides.Exports, dup.Provides.Tools, dup.Provides.RightNames, dup.Provides.RoleHints, dup.Provides.GuestRights = nil, nil, nil, nil, nil
+	dup.Provides.Exports, dup.Provides.Tools, dup.Provides.RightNames, dup.Provides.RoleHints, dup.Provides.RightRequires, dup.Provides.GuestRights = nil, nil, nil, nil, nil, nil
 
 	tests := []struct {
 		name string

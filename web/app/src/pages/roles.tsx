@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Pencil, Plus, Trash2, Type } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -9,22 +9,23 @@ import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { DeleteRoleDialog, RenameRoleDialog } from '@/components/role-dialogs';
-import { RightLabel, RoleEditor, type EditorTarget } from '@/components/role-editor';
+import { RightLabel } from '@/components/role-editor';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
 import { useReloadGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import {
-  effectiveGrants,
+  catalogGrants,
   hasRight,
   isAdminRole,
   listRightGroups,
   listRoles,
   mayManage,
   RIGHT_ROLES_WRITE,
+  ROLE_NEW_PATH,
+  roleEditPath,
   rolesOf,
-  type Grants,
   type RightGroup,
   type Role,
 } from '@/lib/roles';
@@ -36,29 +37,32 @@ type PageState =
   | { state: 'forbidden' }
   | { state: 'error' };
 
-type Open = { kind: 'none' } | { kind: 'editor'; target: EditorTarget } | { kind: 'rename'; role: Role } | { kind: 'delete'; role: Role };
+type Open = { kind: 'none' } | { kind: 'rename'; role: Role } | { kind: 'delete'; role: Role };
 
-/**
- * The own grants as the core counts them: admin, or the rights of the own
- * roles that are in the catalogue (a stored right of a removed module
- * gives nothing).
- */
-function grantsOf(own: readonly Role[], groups: readonly RightGroup[]): Grants {
-  const catalog = new Set(groups.flatMap((g) => g.rights.map((r) => r.id)));
-  const g = effectiveGrants(own);
-  return { admin: g.admin, rights: new Set([...g.rights].filter((r) => catalog.has(r))) };
+/** Router state of the roles page after the editor saved: what to say. */
+export interface RolesNotice {
+  notice: 'created' | 'saved';
+  role: string;
+}
+
+function noticeOf(state: unknown): RolesNotice | null {
+  const s = (state ?? {}) as Partial<RolesNotice>;
+  return (s.notice === 'created' || s.notice === 'saved') && typeof s.role === 'string' ? { notice: s.notice, role: s.role } : null;
 }
 
 /**
  * Which role bundles which rights. With core.roles.write roles can be
- * created, their rights set, renamed and deleted here; admin stays read
- * only. Roles are given on the accounts page.
+ * renamed and deleted here and created and edited on the editor page
+ * (pages/role-edit.tsx); admin stays read only. Roles are given on the
+ * accounts page.
  */
 export function RolesPage() {
   const { t } = useTranslation();
   const { auth } = useAuth();
   const handleError = useApiError();
   const reloadGrants = useReloadGrants();
+  const location = useLocation();
+  const navigate = useNavigate();
   const me = auth.state === 'ready' ? auth.status.account?.id : undefined;
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog: reauthDialog } = useReauth(totp);
@@ -88,10 +92,20 @@ export function RolesPage() {
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
+  // Says what the editor saved once, after the live region exists, and
+  // drops it from the history entry so a reload does not repeat it.
+  const incoming = noticeOf(location.state);
+  const incomingText = incoming && t(incoming.notice === 'created' ? 'roles.notice.created' : 'roles.notice.saved', { role: incoming.role });
+  useEffect(() => {
+    if (!incomingText) return;
+    setStatus(incomingText);
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [incomingText, location.pathname, location.search, navigate]);
+
   if (page.state === 'forbidden') return <Forbidden />;
 
   const ready = page.state === 'ready' ? page : null;
-  const grants = ready ? grantsOf(ready.own, ready.groups) : null;
+  const grants = ready ? catalogGrants(ready.own, ready.groups) : null;
   const canWrite = grants !== null && hasRight(grants, RIGHT_ROLES_WRITE);
   const isOwn = (role: Role) => ready?.own.some((r) => r.id === role.id) === true;
   const close = () => setOpen({ kind: 'none' });
@@ -163,9 +177,11 @@ export function RolesPage() {
       {ready && grants && (
         <>
           {canWrite && (
-            <Button className={cn('self-start', wrapButtonClass)} onClick={() => start({ kind: 'editor', target: { kind: 'create' } })}>
-              <Plus aria-hidden="true" />
-              {t('roles.list.create')}
+            <Button asChild className={cn('self-start', wrapButtonClass)}>
+              <Link to={ROLE_NEW_PATH}>
+                <Plus aria-hidden="true" />
+                {t('roles.list.create')}
+              </Link>
             </Button>
           )}
           <ul ref={list} tabIndex={-1} aria-label={t('roles.list.title')} className="flex flex-col gap-4 focus:outline-hidden">
@@ -175,7 +191,7 @@ export function RolesPage() {
                   role={role}
                   groups={ready.groups}
                   manage={canWrite && !isAdminRole(role) ? mayManage(grants, role) : null}
-                  onEdit={() => start({ kind: 'editor', target: { kind: 'edit', role } })}
+                  onEdit={() => navigate(roleEditPath(role.id))}
                   onRename={() => start({ kind: 'rename', role })}
                   onDelete={() => start({ kind: 'delete', role })}
                 />
@@ -192,22 +208,6 @@ export function RolesPage() {
             </Link>
           </p>
 
-          <RoleEditor
-            target={open.kind === 'editor' ? open.target : null}
-            groups={ready.groups}
-            grants={grants}
-            withReauth={withReauth}
-            onClose={close}
-            onSaved={(role) =>
-              afterChange(
-                role,
-                open.kind === 'editor' && open.target.kind === 'create'
-                  ? t('roles.notice.created', { role: role.name })
-                  : t('roles.notice.rightsSaved', { role: role.name }),
-              )
-            }
-            onStale={(what) => (what === 'roles' ? gone() : reload())}
-          />
           <RenameRoleDialog
             role={open.kind === 'rename' ? open.role : null}
             withReauth={withReauth}

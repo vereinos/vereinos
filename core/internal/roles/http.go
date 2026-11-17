@@ -155,9 +155,12 @@ type groupJSON struct {
 	Rights []groupRightJSON  `json:"rights"`
 }
 
+// groupRightJSON is a right of a group; requires are its direct
+// prerequisites, never null.
 type groupRightJSON struct {
-	ID   string            `json:"id"`
-	Name map[string]string `json:"name,omitempty"`
+	ID       string            `json:"id"`
+	Name     map[string]string `json:"name,omitempty"`
+	Requires []string          `json:"requires"`
 }
 
 // rights answers the catalog: rights as before (vos and stand read it) and
@@ -169,7 +172,7 @@ func (h *handler) rights(w http.ResponseWriter, _ *http.Request) {
 	for _, g := range catGroups {
 		out := groupJSON{Module: g.Module, Name: g.Name, Rights: make([]groupRightJSON, 0, len(g.Rights))}
 		for _, r := range g.Rights {
-			out.Rights = append(out.Rights, groupRightJSON{ID: string(r.ID), Name: r.Name})
+			out.Rights = append(out.Rights, groupRightJSON{ID: string(r.ID), Name: r.Name, Requires: rightStrings(r.Requires)})
 		}
 		groups = append(groups, out)
 	}

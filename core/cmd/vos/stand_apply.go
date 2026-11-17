@@ -147,6 +147,8 @@ func refusalLines(code string) string {
 		return fmt.Sprintf("refused: the plan has more than %d module updates; update some by hand (vos-supervisor update <id>) and run vos stand apply again", maxTransportSteps)
 	case "unknown_right":
 		return "refused: a role gets a right this installation does not know, as its module is missing or older.\nUpdate the module first in the web interface under Administration → Modules, then run vos stand apply again."
+	case "missing_requirement":
+		return "refused: a role of the stand file lacks a right another of its rights needs, such as \"read members\" for \"change members\" (docs/rollen.md).\nAdd the missing right to the role in the other installation, take the stand file again and run vos stand apply again; nothing was done."
 	case "too_many_roles":
 		return fmt.Sprintf("refused: the plan has more than %d role steps; change some roles by hand in Administration → Roles and run vos stand apply again", maxRoleSteps)
 	}
@@ -289,7 +291,7 @@ func (c *cli) standApply(args []string) error {
 // applyRefused explains a refused release; a refusal of the plan ends
 // with exit 3.
 func (c *cli) applyRefused(err error) error {
-	for _, code := range []string{"blocked", "core_update_required", "config_by_hand", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "too_many_roles"} {
+	for _, code := range []string{"blocked", "core_update_required", "config_by_hand", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "missing_requirement", "too_many_roles"} {
 		if isAPIError(err, http.StatusConflict, code) {
 			fmt.Fprintln(c.stdout, refusalLines(code))
 			return exitBlocked

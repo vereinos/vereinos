@@ -4,13 +4,19 @@ In VereinOS bekommt niemand Rechte direkt. Eine **Rolle** wie „Kassenwart“ b
 
 ## Rolle anlegen {#anlegen}
 
-**Rolle anlegen** fragt nach einem Namen und einer Kennung. Den Namen siehst du überall, du kannst ihn später mit **Umbenennen** ändern. Die Kennung schlägt VereinOS aus dem Namen vor, etwa `uebungsleitung-jugend` für „Übungsleitung Jugend“. Du kannst sie bis zum Speichern ändern, danach ist sie fest. Sie hat 2 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, am Anfang ein Buchstabe. Ist sie schon vergeben, steht das am Feld.
+**Rolle anlegen** öffnet eine eigene Seite mit drei Schritten: **Name**, **Rechte** und **Zusammenfassung**. Mit **Weiter** und **Zurück** wechselst du zwischen den Schritten; erst **Speichern** im letzten Schritt legt die Rolle an. **Abbrechen** fragt nach, wenn du schon etwas geändert hast. Im ersten Schritt gibst du einen Namen und eine Kennung ein. Den Namen siehst du überall, du kannst ihn später ändern. Die Kennung schlägt VereinOS aus dem Namen vor, etwa `uebungsleitung-jugend` für „Übungsleitung Jugend“. Du kannst sie bis zum Speichern ändern, danach ist sie fest. Sie hat 2 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, am Anfang ein Buchstabe. Ist sie schon vergeben, steht das am Feld.
 
 ## Rechte wählen {#rechte}
 
-Die Rechte stehen in Gruppen: zuerst **Verein (Kern)**, dann je installiertem Modul eine Gruppe mit dem Namen des Moduls. Gruppen lassen sich zuklappen. Wähle nur, was für die Aufgabe nötig ist. **Rechte bearbeiten** ändert die Rechte einer bestehenden Rolle; wer die Rolle hat, bekommt die neuen Rechte sofort. Hat ein Modul für ein Recht keinen Namen, steht dort seine Kennung. Rechte eines Moduls, das nicht mehr installiert ist, stehen unter **Rechte entfernter Module**. Sie bleiben gespeichert und wirken wieder, wenn das Modul zurückkommt.
+Die Rechte stehen in Bereichen: zuerst **Verein (Kern)**, dann je installiertem Modul ein Bereich mit dem Namen des Moduls. Die Bereiche sind zu Beginn zugeklappt; im Kopf steht, wie viele Rechte schon ausgewählt sind. Je Recht steht ein kurzer Titel und darunter, was es erlaubt. Wähle nur, was für die Aufgabe nötig ist. **Rechte bearbeiten** öffnet dieselbe Seite für eine bestehende Rolle; dort kannst du auch den Namen ändern, die Kennung bleibt. Wer die Rolle hat, bekommt die neuen Rechte sofort nach dem Speichern. Hat ein Modul für ein Recht keinen Namen, steht dort seine Kennung. Rechte eines Moduls, das nicht mehr installiert ist, stehen unter **Rechte entfernter Module**. Sie bleiben gespeichert und wirken wieder, wenn das Modul zurückkommt.
 
 Die eingebaute Rolle **Administration** hat alle Rechte, auch die künftig installierter Module, außer „KI-Anwendungen verbinden“. Sie lässt sich weder ändern noch löschen.
+
+## Rechte, die andere brauchen {#voraussetzungen}
+
+Manche Rechte ergeben nur mit einem anderen Sinn: Wer Mitglieder ändern darf, muss sie auch lesen können. Unter so einem Recht steht „Benötigt: …“. Kreuzt du es an, wählt VereinOS die benötigten Rechte gleich mit aus; in der Zusammenfassung sind sie als „automatisch ergänzt“ markiert. Willst du ein Recht abwählen, das andere ausgewählte Rechte brauchen, fragt VereinOS nach und nennt sie: Du kannst sie mit abwählen oder abbrechen. Ein Recht bringt dabei nichts Verstecktes mit; die Rolle hat genau die Rechte, die du siehst. Module legen selbst fest, welche ihrer Rechte zusammengehören.
+
+Ältere Rollen können ein Recht ohne das benötigte haben. Sie funktionieren weiter wie bisher. Öffnest du so eine Rolle, ergänzt VereinOS die fehlenden Rechte und sagt es dir; mit **Speichern** werden sie übernommen. Eine neue Lücke lässt VereinOS nicht zu, auch nicht beim [Transport](/hilfe/transport).
 
 ## Niemand vergibt mehr, als er selbst hat {#ausweitung}
 

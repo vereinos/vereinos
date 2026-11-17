@@ -9,6 +9,15 @@ const BASE = '/api/v1/roles';
 const ME_RIGHTS = '/api/v1/me/rights';
 
 export const ROLES_PATH = `${ADMIN_PATH}/rollen`;
+/** The page that creates a role. */
+export const ROLE_NEW_PATH = `${ROLES_PATH}/neu`;
+/** Query of ROLE_NEW_PATH that edits the role with the id "neu", whose own path is the one to create. */
+export const EDIT_NEU_QUERY = 'bearbeiten';
+
+/** The page that edits the role id. */
+export function roleEditPath(id: string): string {
+  return id === 'neu' ? `${ROLE_NEW_PATH}?${EDIT_NEU_QUERY}` : `${ROLES_PATH}/${encodeURIComponent(id)}`;
+}
 
 /** The built-in role with every right, also those of modules installed later. */
 export const ADMIN_ROLE = 'admin';
@@ -20,7 +29,7 @@ export const RIGHT_ROLES_READ = 'core.roles.read';
 export const RIGHT_ROLES_WRITE = 'core.roles.write';
 export const RIGHT_ACCOUNTS_MANAGE = 'core.accounts.manage';
 
-/** Rights of the core; each has a text under roles.right.<id with _ for .>. */
+/** Rights of the core; each has a title under roles.rightShort.<id with _ for .> and an explanation under roles.right.<…>. */
 export const CORE_RIGHTS = [
   'core.members.read',
   'core.members.write',
@@ -116,13 +125,21 @@ export type Texts = Readonly<Record<string, string>>;
 /** The module ID of the group of core rights; it has no name, the UI names it. */
 export const CORE_GROUP = 'core';
 
+/** A right of the catalogue. */
+export interface CatalogRight {
+  id: string;
+  /** provides.right_names of the manifest, if the module gives one. */
+  name?: Texts;
+  /** Direct prerequisites: a role with this right must hold them too. */
+  requires: string[];
+}
+
 /** The core rights or the rights of one module, as the catalogue orders them. */
 export interface RightGroup {
   module: string;
   /** Name of the module from its manifest; none for the core. */
   name?: Texts;
-  /** name: provides.right_names of the manifest, if the module gives one. */
-  rights: { id: string; name?: Texts }[];
+  rights: CatalogRight[];
 }
 
 function toTexts(v: unknown): Texts | undefined {
@@ -136,11 +153,13 @@ function toTexts(v: unknown): Texts | undefined {
 function toGroup(v: unknown): RightGroup {
   const g = (v ?? {}) as Record<string, unknown>;
   if (!isString(g.module) || !Array.isArray(g.rights)) throw new ApiError(200, 'invalid_response');
-  const rights = g.rights.map((r: unknown) => {
+  const rights = g.rights.map((r: unknown): CatalogRight => {
     const o = (r ?? {}) as Record<string, unknown>;
     if (!isString(o.id)) throw new ApiError(200, 'invalid_response');
+    // A core before the prerequisites sends none.
+    const requires = o.requires === undefined ? [] : toStrings(o, 'requires');
     const name = toTexts(o.name);
-    return name ? { id: o.id, name } : { id: o.id };
+    return name ? { id: o.id, name, requires } : { id: o.id, requires };
   });
   const name = toTexts(g.name);
   return name ? { module: g.module, name, rights } : { module: g.module, rights };
@@ -159,6 +178,11 @@ export function localText(texts: Texts | undefined, lang: string): string | unde
 }
 
 const rolePath = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
+
+/** One role; 404 not_found when it is gone. */
+export async function getRole(id: string, signal?: AbortSignal): Promise<Role> {
+  return toRole(await apiCall('GET', rolePath(id), undefined, signal));
+}
 
 /** Creates a role; the id cannot change afterwards. */
 export async function createRole(id: string, name: string, rights: readonly string[]): Promise<Role> {
@@ -247,6 +271,17 @@ export function effectiveGrants(ownRoles: readonly Role[]): Grants {
   };
 }
 
+/**
+ * The own grants as the core counts them: admin, or the rights of the own
+ * roles that are in the catalogue (a stored right of a removed module
+ * gives nothing).
+ */
+export function catalogGrants(own: readonly Role[], groups: readonly RightGroup[]): Grants {
+  const catalog = new Set(groups.flatMap((g) => g.rights.map((r) => r.id)));
+  const g = effectiveGrants(own);
+  return { admin: g.admin, rights: new Set([...g.rights].filter((r) => catalog.has(r))) };
+}
+
 export function hasRight(grants: Grants, right: string): boolean {
   return (grants.admin && !EXPLICIT_RIGHTS.includes(right)) || grants.rights.has(right);
 }
@@ -264,7 +299,56 @@ export function mayManage(grants: Grants, role: Role): boolean {
   return role.rights.every((r) => grants.rights.has(r));
 }
 
-/** i18n key of a right's label, or null for rights without one (module rights). */
+const isCoreRight = (right: string) => (CORE_RIGHTS as readonly string[]).includes(right);
+
+/** i18n key of a right's explanation, or null for rights without one (module rights). */
 export function rightLabelKey(right: string): string | null {
-  return (CORE_RIGHTS as readonly string[]).includes(right) ? `roles.right.${right.replaceAll('.', '_')}` : null;
+  return isCoreRight(right) ? `roles.right.${right.replaceAll('.', '_')}` : null;
+}
+
+/** i18n key of a right's short title, or null for rights without one (module rights). */
+export function rightShortKey(right: string): string | null {
+  return isCoreRight(right) ? `roles.rightShort.${right.replaceAll('.', '_')}` : null;
+}
+
+/** The direct prerequisites of every right of the catalogue. */
+export type Requirements = ReadonlyMap<string, readonly string[]>;
+
+export function requirementsOf(groups: readonly RightGroup[]): Requirements {
+  return new Map(groups.flatMap((g) => g.rights.map((r) => [r.id, r.requires] as const)));
+}
+
+/**
+ * Every prerequisite of rights, also those of prerequisites, without the
+ * rights themselves; only rights of the catalogue count, as in the core.
+ */
+export function prerequisites(rights: Iterable<string>, reqs: Requirements): Set<string> {
+  const start = new Set(rights);
+  const out = new Set<string>();
+  const todo = [...start];
+  while (todo.length > 0) {
+    for (const q of reqs.get(todo.pop()!) ?? []) {
+      if (!reqs.has(q) || out.has(q) || start.has(q)) continue;
+      out.add(q);
+      todo.push(q);
+    }
+  }
+  return out;
+}
+
+/**
+ * The rights of chosen that need right, directly or through another
+ * right: what has to go when right goes.
+ */
+export function dependents(right: string, chosen: Iterable<string>, reqs: Requirements): string[] {
+  return [...chosen].filter((r) => r !== right && prerequisites([r], reqs).has(right));
+}
+
+/**
+ * The rights with every missing prerequisite added, and which were added:
+ * a role stored before the prerequisites opens complete in the editor.
+ */
+export function fillGaps(rights: readonly string[], reqs: Requirements): { rights: Set<string>; added: string[] } {
+  const added = [...prerequisites(rights, reqs)];
+  return { rights: new Set([...rights, ...added]), added };
 }

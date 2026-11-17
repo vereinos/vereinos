@@ -4,13 +4,19 @@ In VereinOS nobody gets rights directly. A **role** such as “Treasurer” bund
 
 ## Create a role {#anlegen}
 
-**Create role** asks for a name and an identifier. The name is shown everywhere; you can change it later with **Rename**. VereinOS suggests the identifier from the name, for example `uebungsleitung-jugend` for “Übungsleitung Jugend”. You can change it until you save; after that it is fixed. It has 2 to 32 characters: lowercase letters, digits and dashes, starting with a letter. If it is taken already, the field says so.
+**Create role** opens a page of its own with three steps: **Name**, **Rights** and **Summary**. **Next** and **Back** move between the steps; only **Save** in the last step creates the role. **Cancel** asks first if you have changed something. In the first step you enter a name and an identifier. The name is shown everywhere; you can change it later. VereinOS suggests the identifier from the name, for example `uebungsleitung-jugend` for “Übungsleitung Jugend”. You can change it until you save; after that it is fixed. It has 2 to 32 characters: lowercase letters, digits and dashes, starting with a letter. If it is taken already, the field says so.
 
 ## Choose rights {#rechte}
 
-The rights come in groups: first **Club (core)**, then one group per installed module with the name of the module. Groups can be folded. Choose only what the task needs. **Edit rights** changes the rights of an existing role; whoever has the role gets the new rights at once. If a module gives no name for a right, its identifier is shown. Rights of a module that is no longer installed are listed under **Rights of removed modules**. They stay stored and take effect again when the module comes back.
+The rights come in areas: first **Club (core)**, then one area per installed module with the name of the module. The areas are folded at first; their header says how many rights are chosen. Each right has a short title and below it what it allows. Choose only what the task needs. **Edit rights** opens the same page for an existing role; there you can also change the name, the identifier stays. Whoever has the role gets the new rights as soon as you save. If a module gives no name for a right, its identifier is shown. Rights of a module that is no longer installed are listed under **Rights of removed modules**. They stay stored and take effect again when the module comes back.
 
 The built-in role **Administration** has all rights, also those of modules installed later, except “Connect AI applications”. It can neither be changed nor deleted.
+
+## Rights that need others {#voraussetzungen}
+
+Some rights only make sense together with another: whoever may edit members must also be able to read them. Below such a right it says “Needs: …”. When you tick it, VereinOS chooses the needed rights as well; the summary marks them as “added automatically”. If you want to remove a right that other chosen rights need, VereinOS asks first and names them: you can remove them too or cancel. A right brings nothing hidden along; the role has exactly the rights you see. Modules decide themselves which of their rights belong together.
+
+Older roles may have a right without the one it needs. They keep working as before. When you open such a role, VereinOS adds the missing rights and tells you; **Save** takes them over. VereinOS does not allow a new gap, not in a [transport](/hilfe/transport) either.
 
 ## Nobody grants more than they have {#ausweitung}
 
