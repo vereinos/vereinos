@@ -63,7 +63,7 @@ export function ActionButtons({
   deleteDescribedBy,
 }: {
   label: string;
-  onEdit: () => void;
+  onEdit?: () => void;
   onDelete?: () => void;
   deleteDisabled?: boolean;
   deleteDescribedBy?: string;
@@ -71,9 +71,11 @@ export function ActionButtons({
   const { t } = useTranslation();
   return (
     <>
-      <Button type="button" variant="ghost" size="icon" aria-label={t('actionList.edit', { name: label })} onClick={onEdit}>
-        <Pencil aria-hidden="true" />
-      </Button>
+      {onEdit && (
+        <Button type="button" variant="ghost" size="icon" aria-label={t('actionList.edit', { name: label })} onClick={onEdit}>
+          <Pencil aria-hidden="true" />
+        </Button>
+      )}
       {onDelete && (
         <Button
           type="button"

@@ -1625,6 +1625,10 @@ export class FakeServer {
         return json(next);
       }
       if (method === 'DELETE') {
+        // DeleteAction: a HARVEST goes only with its harvest while that exists.
+        if (hit.action.type === 'HARVEST' && hit.action.harvestId) {
+          return json({ statusCode: 409, message: 'A HARVEST action changes only with its harvest' }, 409);
+        }
         if (hit.inspection) {
           this.applyFrames(h, -this.frames([hit.action]));
           hit.inspection.updatedAt = this.stamp();

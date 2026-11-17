@@ -621,7 +621,7 @@ func (s *server) medicineRecords(w http.ResponseWriter, r *http.Request, sess *s
 		j := administrationJSON{
 			ActionID: d.ActionID, Date: store.FormatTime(d.Date), Product: d.Product, Quantity: d.Quantity, Unit: d.Unit,
 			LotNumber: d.LotNumber, ApiaryName: d.ApiaryName, HiveID: d.HiveID, HiveName: d.HiveName,
-			WithdrawalPeriodDays: d.WithdrawalPeriodDays, Duration: d.Duration, AdministeredBy: au.name(d.AdministeredBy), Held: d.Held,
+			WithdrawalPeriodDays: d.WithdrawalPeriodDays, Duration: d.Duration, AdministeredBy: au.name(sess.Sub, d.AdministeredBy), Held: d.Held,
 		}
 		if d.WithdrawalPeriodDays != nil {
 			until := d.Date.Add(time.Duration(*d.WithdrawalPeriodDays) * 24 * time.Hour)

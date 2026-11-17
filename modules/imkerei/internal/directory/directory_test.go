@@ -702,3 +702,38 @@ func TestHelperFailures(t *testing.T) {
 		}
 	})
 }
+
+// TestNameFor: the name of a creator goes only to readers of an apiary
+// of a host the creator helps, or of anyone's for a member.
+func TestNameFor(t *testing.T) {
+	snap := newSnapshot(map[string]string{"s-anna": "Anna", "s-bernd": "Bernd"}, []helperEntry{
+		{"s-anna", "s-bernd", "Bernd B.", false},
+		{"s-anna", "s-gina", "Gina", true},
+		{"s-clara", "s-gina", "Gina C.", true},
+		{"s-clara", "s-tom", "Tom", true},
+	})
+	for _, tc := range []struct {
+		name       string
+		snap       *Snapshot
+		owner, sub string
+		want       string
+		wantOK     bool
+	}{
+		{"member", snap, "s-clara", "s-anna", "Anna", true},
+		{"member who helps", snap, "s-anna", "s-bernd", "Bernd", true},
+		{"helper of the owner", snap, "s-anna", "s-gina", "Gina", true},
+		{"helper of two hosts, name of this one", snap, "s-clara", "s-gina", "Gina C.", true},
+		{"helper of another host only", snap, "s-anna", "s-tom", "", false},
+		{"helper at a host without helpers", snap, "s-bernd", "s-gina", "", false},
+		{"unknown", snap, "s-anna", "s-nobody", "", false},
+		{"no owner", snap, "", "s-gina", "", false},
+		{"nil", nil, "s-anna", "s-anna", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := tc.snap.NameFor(tc.owner, tc.sub)
+			if got != tc.want || ok != tc.wantOK {
+				t.Errorf("NameFor(%s, %s) = %q, %v; want %q, %v", tc.owner, tc.sub, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}

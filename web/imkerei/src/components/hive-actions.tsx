@@ -23,7 +23,8 @@ type Editing = { action?: Action } | null;
  * The actions of a hive. canEdit allows changing them; a SPLIT changes only
  * date and notes and has no delete (that would leave both hives and look
  * like undo), but "Rückgängig" when the other hive is known. A HARVEST
- * changes only with its harvest and links there. canForce
+ * changes only with its harvest and links there; one whose harvest was
+ * deleted can only be deleted. canForce
  * (owners) may undo a split whose daughter has records of its own. foreign
  * says the apiary is someone else's (for the treatment products of its keeper),
  * stockAccess which stock the lot of a treatment offers.
@@ -119,6 +120,15 @@ export function HiveActions({
                       deleteDisabled={!offline.online}
                       deleteDescribedBy={offline.describedBy}
                     />
+                  ) : a.type === 'HARVEST' ? (
+                    a.harvestId === null && (
+                      <ActionButtons
+                        label={label(a)}
+                        onDelete={() => setDeleting(a)}
+                        deleteDisabled={!offline.online}
+                        deleteDescribedBy={offline.describedBy}
+                      />
+                    )
                   ) : (
                     a.type === 'SPLIT' && (
                       <>

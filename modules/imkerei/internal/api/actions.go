@@ -461,7 +461,7 @@ func actionOut(a store.Action, au author) actionJSON {
 	typ, details := actionDetailsOut(a, true)
 	return actionJSON{
 		ID: a.ID, HiveID: a.HiveID, InspectionID: a.InspectionID, HarvestID: a.HarvestID, Date: store.FormatTime(a.Date), Type: typ, Notes: a.Notes,
-		Details: details, CreatedByUserName: au.name(a.CreatedBy),
+		Details: details, CreatedByUserName: au.name(a.OwnerSub, a.CreatedBy),
 	}
 }
 

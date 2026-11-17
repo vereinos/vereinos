@@ -570,6 +570,26 @@ describe('harvests at the hive', () => {
       '/harvests/hv1',
     );
   });
+
+  it('offers only "löschen" for a HARVEST action whose harvest was deleted, and deletes it after asking', async () => {
+    const server = seed();
+    server.actions = [
+      action({ id: 'x1', hiveId: 'h1', harvestId: 'hv1', type: 'HARVEST', date: inYear(YEAR, 7), details: { type: 'HARVEST', amount: 9.9, unit: 'kg' } }),
+      action({ id: 'x2', hiveId: 'h1', harvestId: null, type: 'HARVEST', date: inYear(YEAR, 6), details: { type: 'HARVEST', amount: 3, unit: 'kg' } }),
+    ];
+    const app = await renderApp({ path: '/hives/h1' });
+    await until(() => app.text().includes('3 kg Honig'));
+    const list = section(app.container, 'Aktionen');
+    expect(controls(list).filter((n) => /bearbeiten|löschen/.test(n))).toEqual(['Ernte 3 kg Honig löschen']);
+    expect([...list.querySelectorAll('a')].filter((a) => a.textContent === 'Ändern über die Ernte').map((a) => a.getAttribute('href'))).toEqual([
+      '/harvests/hv1',
+    ]);
+    await click(button(list, 'Ernte 3 kg Honig löschen'));
+    await click(button(dialog(), 'Löschen'));
+    await until(() => !app.text().includes('3 kg Honig'));
+    expect(writes(server)).toEqual(['DELETE /api/actions/x2']);
+    expect(server.actions.map((a) => a.id)).toEqual(['x1']);
+  });
 });
 
 describe('harvest overview', () => {
