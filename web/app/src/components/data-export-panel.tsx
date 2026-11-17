@@ -10,10 +10,12 @@ import {
   checkDownload,
   deleteExport,
   downloadUrl,
+  exportBase,
   getExport,
   POLL_MS,
   startExport,
   type DataExport,
+  type ExportTarget,
 } from '@/lib/data-export';
 import { goTo } from '@/lib/reload';
 import { useApiError } from '@/lib/use-api-error';
@@ -24,12 +26,14 @@ type WithReauth = <T>(action: () => Promise<T>) => Promise<T>;
 
 /**
  * Request, follow, download and delete the access report: of the own
- * account, or with memberId of that member (core.privacy.manage). The
- * report of a member needs a fresh confirmation to start and download;
+ * account, or with target of a member or an account (core.privacy.manage).
+ * The report of another person needs a fresh confirmation to start and download;
  * withReauth asks for it. While the core builds it, the panel asks every
  * POLL_MS.
  */
-export function DataExportPanel({ memberId, withReauth }: { memberId?: string; withReauth?: WithReauth }) {
+export function DataExportPanel({ target, withReauth }: { target?: ExportTarget; withReauth?: WithReauth }) {
+  // The effects follow the path: callers pass a new object per render.
+  const key = exportBase(target);
   const { t, i18n } = useTranslation();
   const handleError = useApiError();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -49,12 +53,12 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
   useEffect(() => {
     const controller = new AbortController();
     setLoad({ state: 'loading' });
-    getExport(memberId, controller.signal).then(
+    getExport(target, controller.signal).then(
       (job) => !controller.signal.aborted && setLoad({ state: 'ready', job }),
       (err: unknown) => !controller.signal.aborted && failed(err),
     );
     return () => controller.abort();
-  }, [memberId, attempt, failed]);
+  }, [key, attempt, failed]);
 
   const job = load.state === 'ready' ? load.job : null;
   const pending = job?.status === 'queued' || job?.status === 'running';
@@ -66,7 +70,7 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
       controller?.abort();
       const c = new AbortController();
       controller = c;
-      getExport(memberId, c.signal).then(
+      getExport(target, c.signal).then(
         (next) => {
           if (c.signal.aborted) return;
           setLoad({ state: 'ready', job: next });
@@ -79,7 +83,7 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
       clearInterval(timer);
       controller?.abort();
     };
-  }, [pending, memberId, failed, t]);
+  }, [pending, key, failed, t]);
 
   const time = (d: Date) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
 
@@ -118,7 +122,7 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
 
   const request = () =>
     run(async () => {
-      setLoad({ state: 'ready', job: await confirmed(() => startExport(memberId)) });
+      setLoad({ state: 'ready', job: await confirmed(() => startExport(target)) });
       setStatus(t('dataExport.started'));
     });
 
@@ -127,14 +131,14 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
     if (!withReauth) return;
     e.preventDefault();
     void run(async () => {
-      await withReauth(() => checkDownload(memberId));
-      goTo(downloadUrl(memberId));
+      await withReauth(() => checkDownload(target));
+      goTo(downloadUrl(target));
     });
   };
 
   const remove = () =>
     run(async () => {
-      await deleteExport(memberId);
+      await deleteExport(target);
       setLoad({ state: 'ready', job: null });
       setStatus(t('dataExport.deleted'));
     });
@@ -205,7 +209,7 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
             </div>
           )}
           <div className="flex max-w-full flex-wrap gap-2">
-            <a href={downloadUrl(memberId)} download onClick={download} className={cn(buttonVariants(), wrapButtonClass)}>
+            <a href={downloadUrl(target)} download onClick={download} className={cn(buttonVariants(), wrapButtonClass)}>
               <Download aria-hidden="true" />
               {job.expiresAt ? t('dataExport.download', { time: time(job.expiresAt) }) : t('dataExport.downloadNow')}
             </a>

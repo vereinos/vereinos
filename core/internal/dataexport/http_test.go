@@ -1,13 +1,18 @@
 package dataexport
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
 )
 
 // testAuth reads the account from X-Test-Account; rights holds the rights
@@ -179,5 +184,176 @@ func TestFullStorageIs503(t *testing.T) {
 	h.ServeHTTP(rec, r)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"error":"storage_full"`) {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+}
+
+// accountsEnv is a handler with a module alpha, an administrator with
+// core.privacy.manage and a reader without it.
+func accountsEnv(t *testing.T, sections []Section) (*env, *fakeModule, func(account string, fresh bool, method, path string) *httptest.ResponseRecorder) {
+	t.Helper()
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	e := newEnvWith(t, s, sections, alpha.module())
+	auth := testAuth{rights: map[string][]access.Right{"acc-admin": {access.PrivacyManage}, "acc-admin2": {access.PrivacyManage}, "acc-reader": {access.AccountsRead}}}
+	h, err := NewHandler(e.m, auth, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, alpha, func(account string, fresh bool, method, path string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, nil)
+		if account != "" {
+			r.Header.Set("X-Test-Account", account)
+		}
+		if fresh {
+			r.Header.Set("X-Test-Fresh", "1")
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s %s without no-store", method, path)
+		}
+		return rec
+	}
+}
+
+// Acceptance 1 and 2: the report of an account.
+func TestHandlerAccounts(t *testing.T) {
+	e, _, do := accountsEnv(t, nil)
+	tom := Person{AccountID: "acc-tom", DisplayName: "Tom"}
+	e.dirx.add(tom, CoreData{Account: &Account{ID: tom.AccountID, DisplayName: "Tom", Kind: "guest"}})
+	path := Prefix + "/accounts/" + tom.AccountID
+
+	for _, c := range []struct {
+		name, account string
+		fresh         bool
+		method, path  string
+		status        int
+		code          string
+	}{
+		{"no session", "", true, "POST", path, http.StatusUnauthorized, "unauthenticated"},
+		{"no right start", "acc-reader", true, "POST", path, http.StatusForbidden, "forbidden"},
+		{"no right status", "acc-reader", true, "GET", path, http.StatusForbidden, "forbidden"},
+		{"no right delete", "acc-reader", true, "DELETE", path, http.StatusForbidden, "forbidden"},
+		{"no right download", "acc-reader", true, "GET", path + "/download", http.StatusForbidden, "forbidden"},
+		{"no right check", "acc-reader", true, "GET", path + "/download/check", http.StatusForbidden, "forbidden"},
+		{"stale start", "acc-admin", false, "POST", path, http.StatusForbidden, "reauth_required"},
+		{"stale download", "acc-admin", false, "GET", path + "/download", http.StatusForbidden, "reauth_required"},
+		{"stale check", "acc-admin", false, "GET", path + "/download/check", http.StatusForbidden, "reauth_required"},
+		{"stale status", "acc-admin", false, "GET", path, http.StatusOK, ""},
+		{"stale delete", "acc-admin", false, "DELETE", path, http.StatusNotFound, "not_found"},
+		{"unknown start", "acc-admin", true, "POST", Prefix + "/accounts/unknown-1", http.StatusNotFound, "not_found"},
+		{"unknown status", "acc-admin", true, "GET", Prefix + "/accounts/unknown-1", http.StatusNotFound, "not_found"},
+		{"invalid id", "acc-admin", true, "POST", Prefix + "/accounts/unknown%2F..", http.StatusNotFound, "not_found"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rec := do(c.account, c.fresh, c.method, c.path)
+			if rec.Code != c.status || (c.code != "" && !strings.Contains(rec.Body.String(), `"error":"`+c.code+`"`)) {
+				t.Fatalf("got %d %s, want %d %s", rec.Code, rec.Body, c.status, c.code)
+			}
+		})
+	}
+
+	// Fresh: 202, then 409; the parts of the modules follow below.
+	rec := do("acc-admin", true, "POST", path)
+	var st statusJSON
+	if rec.Code != http.StatusAccepted || json.Unmarshal(rec.Body.Bytes(), &st) != nil || (st.Status != StatusQueued && st.Status != StatusRunning) {
+		t.Fatalf("POST = %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("acc-admin", true, "POST", path); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"error":"exists"`) {
+		t.Fatalf("second POST = %d %s", rec.Code, rec.Body)
+	}
+	e.wait(t, "acc-admin", tom)
+	// Another administrator does not see it.
+	if rec := do("acc-admin2", true, "GET", path); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "null" {
+		t.Fatalf("GET of another = %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("acc-admin2", true, "GET", path+"/download"); rec.Code != http.StatusNotFound {
+		t.Fatalf("download of another = %d", rec.Code)
+	}
+	rec = do("acc-admin", false, "GET", path)
+	if json.Unmarshal(rec.Body.Bytes(), &st) != nil || st.Status != StatusReady || len(st.Parts) != 2 || st.Parts[1].Module != "alpha" || st.NoAccount {
+		t.Fatalf("GET = %s", rec.Body)
+	}
+	if rec := do("acc-admin", true, "GET", path+"/download/check"); rec.Code != http.StatusNoContent {
+		t.Fatalf("check = %d", rec.Code)
+	}
+	if rec := do("acc-admin", true, "GET", path+"/download"); rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "PK") {
+		t.Fatalf("download = %d", rec.Code)
+	}
+	if rec := do("acc-admin", false, "DELETE", path); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE = %d", rec.Code)
+	}
+	// Second and third start, the fourth within 24 hours is refused.
+	for i := 2; i <= 3; i++ {
+		if rec := do("acc-admin", true, "POST", path); rec.Code != http.StatusAccepted {
+			t.Fatalf("start %d = %d %s", i, rec.Code, rec.Body)
+		}
+		e.wait(t, "acc-admin", tom)
+		if rec := do("acc-admin", false, "DELETE", path); rec.Code != http.StatusNoContent {
+			t.Fatalf("DELETE %d = %d", i, rec.Code)
+		}
+	}
+	rec = do("acc-admin", true, "POST", path)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" || !strings.Contains(rec.Body.String(), `"error":"rate_limited"`) {
+		t.Fatalf("fourth start = %d %s %v", rec.Code, rec.Body, rec.Header())
+	}
+	// The audit log names the account only.
+	for _, r := range e.auditEntries(t) {
+		if strings.HasPrefix(r.Action, "dataexport.") && (r.Target.Type != "principal" || r.Target.ID != tom.AccountID) {
+			t.Fatalf("audit target %+v", r.Target)
+		}
+	}
+}
+
+// Acceptance 3: a locked guest without relation, passkey or session gets
+// its report with core/person.json, core/helpers.json and the export of
+// every module under its pairwise subject.
+func TestHandlerAccountLockedGuest(t *testing.T) {
+	helpers := Section{Name: "helpers", Collect: func(_ context.Context, p Person) (any, []SectionFile, error) {
+		return map[string]any{"hosts": []any{}}, nil, nil
+	}}
+	e, alpha, do := accountsEnv(t, []Section{helpers})
+	locked := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	tom := Person{AccountID: "acc-tom", DisplayName: "Tom"}
+	e.dirx.add(tom, CoreData{Account: &Account{ID: tom.AccountID, DisplayName: "Tom", Kind: "guest", DisabledAt: &locked, DisabledReason: "member_left"}})
+
+	if rec := do("acc-admin", true, "POST", Prefix+"/accounts/"+tom.AccountID); rec.Code != http.StatusAccepted {
+		t.Fatalf("POST = %d %s", rec.Code, rec.Body)
+	}
+	if st := e.wait(t, "acc-admin", tom); st.Status != StatusReady {
+		t.Fatalf("job = %+v", st)
+	}
+	entries := e.zip(t, "acc-admin", tom)
+	var person personJSON
+	if err := json.Unmarshal(entries["core/person.json"], &person); err != nil || person.Account == nil || person.Account.Kind != "guest" || person.Member != nil {
+		t.Fatalf("person.json = %s", entries["core/person.json"])
+	}
+	if got := strings.TrimSpace(string(entries["core/helpers.json"])); !strings.Contains(got, `"hosts"`) {
+		t.Fatalf("helpers.json = %s (entries %s)", got, names(entries))
+	}
+	if _, ok := entries["modules/alpha/export.json"]; !ok {
+		t.Fatalf("no export of alpha: %s", names(entries))
+	}
+	sub := url.QueryEscape(subjects{}.Subject("alpha", tom.AccountID))
+	if calls := alpha.calls(); !slices.Contains(calls, modcall.ExportPath+"?subject="+sub) {
+		t.Fatalf("calls of alpha = %v", calls)
+	}
+}
+
+// Acceptance 4: the account of a member and the member are one person
+// and share the job.
+func TestHandlerAccountOfMemberSharesJob(t *testing.T) {
+	e, _, do := accountsEnv(t, nil)
+	e.dirx.add(anna, CoreData{})
+	if rec := do("acc-admin", true, "POST", Prefix+"/members/"+anna.MemberID); rec.Code != http.StatusAccepted {
+		t.Fatalf("POST member = %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("acc-admin", true, "POST", Prefix+"/accounts/"+anna.AccountID); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"error":"exists"`) {
+		t.Fatalf("POST account = %d %s", rec.Code, rec.Body)
+	}
+	e.wait(t, "acc-admin", anna)
+	if rec := do("acc-admin", false, "GET", Prefix+"/accounts/"+anna.AccountID); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) == "null" {
+		t.Fatalf("GET account = %d %s", rec.Code, rec.Body)
 	}
 }

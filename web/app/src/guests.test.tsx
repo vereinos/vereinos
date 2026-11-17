@@ -711,7 +711,8 @@ describe('administration', () => {
     const toggle = app.container.querySelector<HTMLInputElement>('input[role="switch"]');
     expect(toggle?.checked).toBe(false);
     expect(app.text()).toContain('Gäste zulassen');
-    expect(app.text()).toContain('späteren Version');
+    expect(app.text()).toContain('Auskunft und Löschung je Gast erledigt die Verwaltung unter „Konten“.');
+    expect(app.text()).not.toContain('späteren Version');
     await click(toggle);
     await flush();
     expect(api.body('PUT', '/api/v1/club')).toEqual({ guests_enabled: true });

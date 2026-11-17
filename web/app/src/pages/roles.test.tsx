@@ -120,7 +120,7 @@ describe('roles translations', () => {
       const buttons = [...accounts.container.querySelectorAll('main button')];
       // Give a role (admin, with its hint), then the question before taking one from oneself.
       const label = (de: string, en: string) => buttons.find((b) => b.getAttribute('aria-label') === (language === 'de' ? de : en));
-      await click(label('Rolle an B vergeben', 'Give a role to B')!);
+      await click(label('Rolle vergeben an B', 'Give role to B')!);
       await click(document.querySelector('dialog[open] input[value="admin"]'));
       expect(document.querySelector('dialog[open] [role="note"]')).not.toBeNull();
       await click(label('Rolle Administration von A entziehen', 'Take role Administration from A')!);

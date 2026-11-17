@@ -6,7 +6,7 @@ Wird ein Konto oder ein Mitglied endgültig gelöscht, gibt der Kern die Löschu
 
 | Auslöser | Was gelöscht wird | Grund im Prüfprotokoll |
 |----------|-------------------|------------------------|
-| Die Administration löscht ein Konto (`DELETE /api/v1/accounts/{id}`, Rückfrage „Konto endgültig löschen?“) | Konto im Kern, Daten des Kontos in allen Modulen, die sie haben können (siehe Ablauf) | `admin` |
+| Die Administration löscht ein Konto (`DELETE /api/v1/accounts/{id}`, Rückfrage „Konto endgültig löschen?“) | Konto im Kern, Daten des Kontos in allen Modulen, die sie haben können (siehe Ablauf); bei einem Gast enden zuerst alle Beziehungen zu seinen Gastgebern (`helper.remove`, Grund `account_deleted`, siehe [Gäste](gaeste.md)) | `admin` |
 | Die tägliche Bereinigung löscht das gesperrte Konto eines gelöschten Mitglieds | wie oben | `member_erased` |
 | Die tägliche Bereinigung löscht ein Mitglied nach Ablauf der Frist ([Löschfrist](../mitglieder.md#löschfrist)) | nur der Teil im Kern; Module kennen keine Mitglieder, sein Konto folgt als eigene Löschung | `retention` |
 | Die Verwaltung löscht ein Mitglied auf Antrag (`POST /api/v1/members/{id}/erase`, [Löschen auf Antrag](../mitglieder.md#löschen-auf-antrag)), mit Recht `core.privacy.manage` und frischer Bestätigung | Mitglied und sein Konto sofort, in derselben Transaktion; zwei Löschungen (Mitglied: Teil im Kern; Konto: Kern und Module) | `request` |
