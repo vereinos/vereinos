@@ -4,7 +4,9 @@
 // /vos/mcp-tool (sdk/pflicht-endpunkte.md, schemas in
 // sdk/contracts). Validate checks one answer against a schema;
 // the package conformtest puts a module through every check of the
-// contract in a test.
+// contract in a test. ValidateHelpers and CheckGuestRights check what a
+// module reads from the helper directory of the core and the guest
+// rights of its manifest.
 //
 // It only uses the standard library and imports nothing of core/ or
 // modules/, so every module can use it in its tests.

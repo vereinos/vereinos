@@ -583,7 +583,9 @@
       "delete": "Löschen",
       "lockLabel": "Konto {{name}} sperren",
       "unlockLabel": "Konto {{name}} entsperren",
-      "deleteLabel": "Konto {{name}} löschen"
+      "deleteLabel": "Konto {{name}} löschen",
+      "report": "Auskunft",
+      "reportLabel": "Auskunft für {{name}}"
     },
     "reason": {
       "self": "Dein eigenes Konto kannst du hier nicht sperren oder löschen.",
@@ -617,7 +619,18 @@
       "modules": "die Daten des Kontos in den Modulen, außer was gesetzlich aufbewahrt werden muss",
       "reinvite": "Das Mitglied selbst bleibt erhalten und kann neu eingeladen werden.",
       "memberLeft": "Das Mitglied selbst bleibt erhalten. Es ist ausgetreten, eine neue Einladung gibt es erst nach einer Neuaufnahme.",
+      "guestDevices": "alle Geräte-Anmeldungen und Passkeys",
+      "guestHosts": "die Zusammenarbeit mit allen Gastgebern: Sie sehen den Helfer nicht mehr",
+      "reportQuestion": "Brauchst du vorher eine Auskunft?",
+      "reportLink": "Erzeuge sie zuerst.",
       "confirm": "Endgültig löschen"
+    },
+    "data": {
+      "title": "Auskunft für {{name}}",
+      "titleGeneric": "Auskunft für ein Konto",
+      "intro": "Auskunft nach Art. 15 DSGVO für dieses Konto: alle Daten aus Kern und Modulen als ZIP-Datei mit Bericht. Das geht auch für Gäste und gesperrte Konten.",
+      "hint": "Nur du kannst die Datei herunterladen. Gib sie auf sicherem Weg weiter, zum Beispiel persönlich. Nach 24 Stunden löscht VereinOS sie von selbst.",
+      "back": "Zurück zu den Konten"
     }
   },
   "roles": {
@@ -655,7 +668,7 @@
       "core_system_read": "Domain und Zertifikate ansehen und prüfen",
       "core_inbox_manage": "Postfach verwalten: Druckliste, Zustellprotokolle, Dokumente und Einwilligungen vom Papierformular",
       "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten",
-      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen",
+      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds oder Kontos anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen",
       "core_ai_manage": "KI einrichten: Anbieter, Modell, Freigaben und Verarbeitungsort festlegen, die Verbindung testen und die Einrichtung entfernen",
       "core_terminal_use": "Web-Terminal öffnen: eine Shell mit vos und den Rechten des eigenen Kontos; Änderungen, die eine frische Bestätigung brauchen, gehen darin nicht",
       "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Konto verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst",
@@ -688,7 +701,7 @@
       "none": "Keine Rolle – kann nichts sehen oder ändern",
       "unassignLabel": "Rolle {{role}} von {{name}} entziehen",
       "assign": "Rolle vergeben",
-      "assignLabel": "Rolle an {{name}} vergeben",
+      "assignLabel": "Rolle vergeben an {{name}}",
       "disabled": "Das Konto ist gesperrt. Rollen lassen sich erst nach dem Entsperren ändern.",
       "loadError": "Die Rollen der Konten konnten nicht geladen werden.",
       "leaving": "Keine neue Rolle: Für diese Person ist der Austritt zum {{date}} eingetragen. Mit dem Austritt enden ihre Rollen. Wird der Austritt zurückgenommen, lassen sich wieder Rollen vergeben."
@@ -1335,7 +1348,7 @@
       "guests": {
         "title": "Gäste",
         "label": "Gäste zulassen",
-        "hint": "Mitglieder mit dem Recht „Gäste und Helfer einladen“ können dann Helfer ohne Mitgliedschaft einladen. Auskunft und Löschung je Gastkonto durch die Verwaltung kommen erst mit einer späteren Version; schalte Gäste erst ein, wenn du das nicht brauchst.",
+        "hint": "Mitglieder mit dem Recht „Gäste und Helfer einladen“ können dann Helfer ohne Mitgliedschaft einladen. Auskunft und Löschung je Gast erledigt die Verwaltung unter „Konten“.",
         "on": "Gäste sind zugelassen.",
         "off": "Gäste sind nicht mehr zugelassen. Offene Links funktionieren nicht mehr.",
         "loadError": "Der Schalter ließ sich nicht laden.",
@@ -1958,7 +1971,8 @@
       "core_notifications_send": "Benachrichtigungen senden",
       "core_calendar_write": "Termine in den Kalender eintragen",
       "core_tiles_write": "Kacheln auf dem Schreibtisch zeigen",
-      "core_inbox_deliver": "Dokumente ins Postfach zustellen"
+      "core_inbox_deliver": "Dokumente ins Postfach zustellen",
+      "core_helpers_read": "Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste"
     },
     "update": {
       "available": "Version {{version}} verfügbar",
@@ -1974,6 +1988,7 @@
       "ingressPath": "Adresse der eigenen Oberfläche:",
       "ingressInternal": "Die interne Verbindung zur eigenen Oberfläche ändert sich.",
       "provides": "Ändert, was es VereinOS anbietet (eigene Rechte, Benachrichtigungen, Kacheln, Zähler, Exporte).",
+      "guestRights": "Neue Gast-Rechte:",
       "image": "Das Programm kommt aus einer anderen Quelle:",
       "nothing": "Rechte und Internetzugang bleiben gleich.",
       "unsupportedTitle": "Dieses Update geht hier nicht",
@@ -1989,6 +2004,10 @@
       "notNow": "Jetzt nicht",
       "close": "Schließen",
       "help": "Mehr zum Aktualisieren"
+    },
+    "guestRights": {
+      "title": "Gäste",
+      "intro": "Gastgeber können Gästen diese Rechte geben, nur an Dingen, die sie selbst freigeben."
     }
   },
   "dataExport": {

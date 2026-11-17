@@ -201,6 +201,7 @@ export const MODULE_PERMISSIONS = [
   'core.calendar.write',
   'core.tiles.write',
   'core.inbox.deliver',
+  'core.helpers.read',
 ] as const;
 
 /** i18n key of a permission's text, or null for one this UI does not know. */
@@ -261,6 +262,10 @@ export interface CatalogModule {
   previous: CatalogPrevious | null;
   /** The roles the catalog version suggests, as they stand for the person asking. */
   roleHints: RoleHint[];
+  /** Rights of the catalog version a host may pass on to guests (provides.guest_rights); empty without. */
+  guestRights: string[];
+  /** Names of those rights by right and language; a right without one shows its ID. */
+  guestRightNames: Record<string, Record<string, string>>;
 }
 
 /**
@@ -335,6 +340,14 @@ export interface CatalogPrevious {
   egress: boolean;
   ingressPath: string;
   permissions: string[];
+  /** Guest rights of the installed version, as the administration agreed to them. */
+  guestRights: string[];
+}
+
+/** The guest rights of e that the installed version does not have. */
+export function newGuestRights(e: Pick<CatalogModule, 'guestRights' | 'previous'>): string[] {
+  const before = e.previous?.guestRights ?? [];
+  return e.guestRights.filter((r) => !before.includes(r));
 }
 
 export const JOB_ACTIONS = ['install', 'remove', 'start', 'stop', 'backup', 'update'] as const;
@@ -368,11 +381,20 @@ function toPrevious(v: unknown): CatalogPrevious | null {
     !isString(p.image) ||
     typeof p.egress !== 'boolean' ||
     !isString(p.ingress_path) ||
-    !isStrings(p.permissions)
+    !isStrings(p.permissions) ||
+    (p.guest_rights !== undefined && !isStrings(p.guest_rights))
   ) {
     invalid();
   }
-  return { version: p.version, image: p.image, egress: p.egress, ingressPath: p.ingress_path, permissions: p.permissions };
+  return {
+    version: p.version,
+    image: p.image,
+    egress: p.egress,
+    ingressPath: p.ingress_path,
+    permissions: p.permissions,
+    // An older core sends none.
+    guestRights: p.guest_rights ?? [],
+  };
 }
 
 const isNamesByKey = (v: unknown): v is Record<string, Record<string, string>> =>
@@ -437,7 +459,9 @@ function toCatalogModule(v: unknown): CatalogModule {
     !isString(m.ingress_path) ||
     !isStrings(m.unsupported) ||
     !m.unsupported.every((u) => u === 'database' || u === 'ingress') ||
-    (previous === null) === m.installed
+    (previous === null) === m.installed ||
+    (m.guest_rights !== undefined && !isStrings(m.guest_rights)) ||
+    (m.guest_right_names !== undefined && !isNamesByKey(m.guest_right_names))
   ) {
     invalid();
   }
@@ -463,6 +487,8 @@ function toCatalogModule(v: unknown): CatalogModule {
     previous,
     // An older core sends none.
     roleHints: Array.isArray(m.role_hints) ? m.role_hints.map(toRoleHint) : [],
+    guestRights: (m.guest_rights as string[] | undefined) ?? [],
+    guestRightNames: (m.guest_right_names as Record<string, Record<string, string>> | undefined) ?? {},
   };
 }
 

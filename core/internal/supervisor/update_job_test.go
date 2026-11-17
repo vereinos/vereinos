@@ -96,7 +96,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 	const image = "codeberg.org/oerm/vereinos-imkerei"
 	prev := func(change func(p *CatalogPrevious)) *CatalogPrevious {
 		p := &CatalogPrevious{Version: "2026.10.0", Image: image, Egress: true,
-			Permissions: []string{"core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"}}
+			Permissions: []string{"core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"}, GuestRights: []string{}}
 		if change != nil {
 			change(p)
 		}
@@ -147,7 +147,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 				}
 			},
 			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Image: image, Consent: none, Unsupported: none,
-				Previous: &CatalogPrevious{Version: "2026.10.0", Permissions: none}},
+				Previous: &CatalogPrevious{Version: "2026.10.0", Permissions: none, GuestRights: none}},
 			wantLog: "module=imkerei"},
 	}
 	for _, tc := range cases {
@@ -171,6 +171,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 			cmp := got
 			cmp.ID, cmp.Name, cmp.Version, cmp.Database, cmp.Egress, cmp.Ingress = "", nil, "", "", false, false
 			cmp.Resources, cmp.Permissions, cmp.ManifestSHA256, cmp.RoleHints = CatalogResources{}, nil, "", nil
+			cmp.GuestRights, cmp.GuestRightNames = nil, nil
 			if cmp.Publisher != catalogPublisher {
 				t.Fatalf("publisher %q", cmp.Publisher)
 			}
@@ -198,6 +199,30 @@ func TestCatalogUpdateFields(t *testing.T) {
 				t.Fatalf("served manifest differs from the catalog:\n%s", res.Manifest)
 			}
 		})
+	}
+}
+
+// Guest rights: the catalog names those of the catalog version with
+// their names and those of the installed version under previous; new
+// guest rights need the consent "provides".
+func TestCatalogGuestRights(t *testing.T) {
+	installed := noDatabase(t)
+	const rights = `"rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"]`
+	newer := replaceIn(t, withVersion(installed, newVersion), rights, rights+`,
+    "right_names": {"imkerei.staende.schreiben": {"de": "Stände pflegen", "en": "Manage apiaries"}},
+    "guest_rights": ["imkerei.staende.schreiben", "imkerei.staende.lesen"]`)
+	dir := privateDir(t)
+	if r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, installed), "--dir", dir); r.code != 0 {
+		t.Fatalf("install: %s", r.stderr)
+	}
+	h := &jobsHandler{catalog: catalogSource{dir: pinnedCatalog(t, newer, otherDigest)}, dir: dir, log: slog.New(slog.DiscardHandler)}
+	got := catalogModule(t, getCatalog(t, h), "imkerei")
+	if !slices.Equal(got.GuestRights, []string{"imkerei.staende.schreiben", "imkerei.staende.lesen"}) ||
+		!reflect.DeepEqual(got.GuestRightNames, map[string]map[string]string{"imkerei.staende.schreiben": {"de": "Stände pflegen", "en": "Manage apiaries"}}) {
+		t.Fatalf("guest rights %v %v", got.GuestRights, got.GuestRightNames)
+	}
+	if got.Previous == nil || got.Previous.GuestRights == nil || len(got.Previous.GuestRights) != 0 || !slices.Equal(got.Consent, []string{"provides"}) {
+		t.Fatalf("previous %+v, consent %v", got.Previous, got.Consent)
 	}
 }
 

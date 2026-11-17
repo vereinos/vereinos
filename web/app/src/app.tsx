@@ -31,6 +31,7 @@ import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, ROLE_NEW_PATH, ROLES_PATH } from '@/lib/roles';
+import { AccountDataPage } from '@/pages/account-data';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminAiPage } from '@/pages/admin-ai';
 import { AdminClubPage } from '@/pages/admin-club';
@@ -211,6 +212,7 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_PRIVACY_MANAGE]} />}>
                 <Route path={RECORDS_PATH} element={<AdminRecordsPage />} />
+                <Route path={`${ACCOUNTS_PATH}/:id/auskunft`} element={<AccountDataPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_INBOX_MANAGE]} />}>
                 <Route path={INBOX_ADMIN_PATH} element={<AdminInboxPage />} />

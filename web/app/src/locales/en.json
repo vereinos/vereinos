@@ -583,7 +583,9 @@
       "delete": "Delete",
       "lockLabel": "Lock account {{name}}",
       "unlockLabel": "Unlock account {{name}}",
-      "deleteLabel": "Delete account {{name}}"
+      "deleteLabel": "Delete account {{name}}",
+      "report": "Access report",
+      "reportLabel": "Access report for {{name}}"
     },
     "reason": {
       "self": "You cannot lock or delete your own account here.",
@@ -617,7 +619,18 @@
       "modules": "the data of the account in the modules, except what must be kept by law",
       "reinvite": "The member stays and can be invited again.",
       "memberLeft": "The member stays. They have left, so a new invitation is only possible after they rejoin.",
+      "guestDevices": "all device sign-ins and passkeys",
+      "guestHosts": "the collaboration with all hosts: they no longer see the helper",
+      "reportQuestion": "Do you need an access report first?",
+      "reportLink": "Create it before deleting.",
       "confirm": "Delete permanently"
+    },
+    "data": {
+      "title": "Access report for {{name}}",
+      "titleGeneric": "Access report for an account",
+      "intro": "Access under Art. 15 GDPR for this account: all data from the core and the modules as a ZIP file with a report. This also works for guests and locked accounts.",
+      "hint": "Only you can download the file. Pass it on in a secure way, for example in person. VereinOS deletes it by itself after 24 hours.",
+      "back": "Back to accounts"
     }
   },
   "roles": {
@@ -655,7 +668,7 @@
       "core_system_read": "View and check the domain and certificates",
       "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
       "core_modules_manage": "Install and remove modules, with their data if asked",
-      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities and maintain the details of the controller",
+      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member or account, view the record of processing activities and maintain the details of the controller",
       "core_ai_manage": "Set up the AI: choose provider, model, allowed tasks and place of processing, test the connection and remove the setup",
       "core_terminal_use": "Open the web terminal: a shell with vos and the rights of your own account; changes that need a fresh confirmation are not possible in it",
       "core_mcp_use": "Connect AI applications: connect Claude, ChatGPT or an IDE to your own account and let it read with your own rights; administration does not hold it by itself",
@@ -688,7 +701,7 @@
       "none": "No role – cannot see or change anything",
       "unassignLabel": "Take role {{role}} from {{name}}",
       "assign": "Give role",
-      "assignLabel": "Give a role to {{name}}",
+      "assignLabel": "Give role to {{name}}",
       "disabled": "The account is locked. Its roles can only be changed after unlocking it.",
       "loadError": "The roles of the accounts could not be loaded.",
       "leaving": "No new role: this person has a leaving date of {{date}}. Their roles end when they leave. Once the leaving is undone, roles can be given again."
@@ -1335,7 +1348,7 @@
       "guests": {
         "title": "Guests",
         "label": "Allow guests",
-        "hint": "Members with the right “Invite guests and helpers” can then invite helpers without membership. Access reports and erasure per guest account by the administration come only with a later version; switch guests on only if you do not need that.",
+        "hint": "Members with the right “Invite guests and helpers” can then invite helpers without membership. The administration handles access reports and erasure per guest under “Accounts”.",
         "on": "Guests are allowed.",
         "off": "Guests are no longer allowed. Open links no longer work.",
         "loadError": "The switch could not be loaded.",
@@ -1958,7 +1971,8 @@
       "core_notifications_send": "Send notifications",
       "core_calendar_write": "Add dates to the calendar",
       "core_tiles_write": "Show tiles on the desk",
-      "core_inbox_deliver": "Deliver documents to the inbox"
+      "core_inbox_deliver": "Deliver documents to the inbox",
+      "core_helpers_read": "See the helpers of its users: who works with whom, guests included"
     },
     "update": {
       "available": "Version {{version}} available",
@@ -1974,6 +1988,7 @@
       "ingressPath": "Address of its own interface:",
       "ingressInternal": "The internal connection to its own interface changes.",
       "provides": "Changes what it offers VereinOS (rights of its own, notifications, tiles, counters, exports).",
+      "guestRights": "New guest rights:",
       "image": "The program comes from another source:",
       "nothing": "Rights and internet access stay the same.",
       "unsupportedTitle": "This update is not possible here",
@@ -1989,6 +2004,10 @@
       "notNow": "Not now",
       "close": "Close",
       "help": "More about updating"
+    },
+    "guestRights": {
+      "title": "Guests",
+      "intro": "Hosts can give guests these rights, only on things they share themselves."
     }
   },
   "dataExport": {

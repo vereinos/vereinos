@@ -163,6 +163,24 @@ Damit der Verein nicht selbst herausfinden muss, welche Rolle welche Rechte des 
 
 Ein installiertes Manifest, dessen Vorschläge eine Regel verletzen, bleibt gültig; der Kern lässt nur die Vorschläge weg und warnt (`provides.role_hints`). Rollen aus Vorschlägen bleiben beim Entfernen des Moduls bestehen. Der Name der Rolle erscheint als Text, nie als HTML, die Kennung immer daneben. Weil sie die Bau-Eingabe ändern, erhöhen neue oder geänderte Vorschläge die Modulversion (CONTRIBUTING, „Wann die Modulversion steigt“).
 
+### Gast-Rechte (optional)
+
+Ein Mitglied kann Helfer einladen, auch Menschen ohne Mitgliedschaft (Gäste, [Konzept](../docs/konzept-gastkonten.md)). Damit ein Gast im Modul mitarbeiten kann, nennt das Modul unter `provides.guest_rights` die Rechte, die ein Gastgeber seinen Gästen geben darf:
+
+- 1–8 Rechte, jedes einmal, nur aus `provides.rights`. Mindestens ein Recht aus `provides.rights` bleibt draußen: Nur wer ein solches Recht vereinsweit hat, kann im Modul Gastgeber sein.
+- **Nur Rechte, die ohne Objektfreigabe eines Mitglieds keinen Zugriff geben.** Ein Gast-Recht erlaubt höchstens, an dem mitzuarbeiten, was ein Gastgeber dem Gast ausdrücklich freigibt (etwa `imkerei.helfen`: Völker sehen, die ein Halter freigegeben hat). Ein Recht wie „alle Stände lesen“ gehört nie hinein.
+- Die Administration bestätigt die Gast-Rechte im Zustimmungsdialog bei der Installation; neue oder erweiterte Gast-Rechte ändern `provides` und brauchen beim Update ihre Zustimmung. Bis dahin gelten die zuletzt bestätigten.
+- Gäste stehen nur dann im [Helferverzeichnis](kern-erreichen.md#helferverzeichnis), wenn das Modul bestätigte Gast-Rechte hat. Wann ein Gast sich am Modul anmelden kann und was der Claim `vos_guest` bedeutet, kommt mit Gäste 4b.
+
+```json
+"provides": {
+  "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.helfen"],
+  "guest_rights": ["imkerei.helfen"]
+}
+```
+
+Ein installiertes Manifest mit ungültigen Gast-Rechten bleibt gültig; der Kern behandelt das Modul dann wie eines ohne Gast-Rechte und warnt (`provides.guest_rights`). `sdk/vosconform` prüft die Regeln, die sich am Manifest allein prüfen lassen (`vosconform.CheckGuestRights`).
+
 ### Moduldaten für den Export-Assistenten (optional)
 
 Ein Modul kann Datenarten für den [Export-Assistenten](../docs/export.md#moduldaten) anbieten, etwa die Völkerliste der Imkerei. Es meldet sie im Manifest unter `provides.exports` an (1–10 Arten): je Art `kind` (`^[a-z][a-z0-9_]{0,31}$`, eindeutig), `name` mit `de` und `en` (je 1–60 Zeichen), `right` (ein Recht aus `provides.rights`; der Kern verlangt es für den Download), `columns` (1–40, je `key` wie `kind`, `name` mit `de` und `en`, `personal`: `true`, wenn die Spalte personenbezogen ist) und `preselected` (mindestens eine Spalte aus `columns`; Spalten mit `personal` sollen nicht vorausgewählt sein). `vos module validate` prüft auch, dass `right` in `provides.rights` steht und Schlüssel eindeutig sind – das kann das Schema nicht.
