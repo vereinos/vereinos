@@ -1,4 +1,4 @@
-import { RIGHT_PRINT, RIGHT_READ } from '@/types';
+import { RIGHT_HELP, RIGHT_PRINT, RIGHT_READ } from '@/types';
 
 /** The symbols of <vos-nav> this app uses (sdk/nav.md). */
 export type NavIcon = 'home' | 'map' | 'list' | 'drop' | 'inventory' | 'chart' | 'description';
@@ -7,26 +7,32 @@ export interface NavItem {
   to: string;
   labelKey: string;
   icon: NavIcon;
-  /** The right a person needs to see the entry. */
-  right: string;
+  /** The rights of which a person needs one to see the entry. */
+  rights: readonly string[];
 }
 
 const ITEMS: readonly NavItem[] = [
-  { to: '/', labelKey: 'nav.overview', icon: 'home', right: RIGHT_READ },
-  { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: RIGHT_READ },
-  { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: RIGHT_READ },
+  { to: '/', labelKey: 'nav.overview', icon: 'home', rights: [RIGHT_READ] },
+  // With the help right alone a person works at shared apiaries only: the list of apiaries is the start.
+  { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', rights: [RIGHT_READ, RIGHT_HELP] },
+  { to: '/hives', labelKey: 'nav.hives', icon: 'list', rights: [RIGHT_READ] },
   // Before Futtersorten: with more than five entries <vos-nav> shows four and puts the rest under "Mehr",
   // and the stock is used more often than the feed types; the harvests come once a few times a year.
   // Short: <vos-nav> has one text per entry and the mobile bar cuts long ones; the page carries the full name.
-  { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: RIGHT_READ },
-  { to: '/harvests', labelKey: 'nav.harvests', icon: 'chart', right: RIGHT_READ },
-  { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: RIGHT_READ },
-  { to: '/medicine-records', labelKey: 'nav.medicineRecords', icon: 'description', right: RIGHT_PRINT },
+  { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', rights: [RIGHT_READ] },
+  { to: '/harvests', labelKey: 'nav.harvests', icon: 'chart', rights: [RIGHT_READ] },
+  { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', rights: [RIGHT_READ] },
+  { to: '/medicine-records', labelKey: 'nav.medicineRecords', icon: 'description', rights: [RIGHT_PRINT] },
 ];
 
 /** The menu entries a person with these rights sees, in their order. */
 export function navItems(rights: readonly string[]): NavItem[] {
-  return ITEMS.filter((item) => rights.includes(item.right));
+  return ITEMS.filter((item) => item.rights.some((r) => rights.includes(r)));
+}
+
+/** Whether a person may only help at shared apiaries: the help right without the read right. */
+export function helpOnly(rights: readonly string[]): boolean {
+  return !rights.includes(RIGHT_READ) && rights.includes(RIGHT_HELP);
 }
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);

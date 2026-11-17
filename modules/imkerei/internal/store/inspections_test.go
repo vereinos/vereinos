@@ -72,7 +72,7 @@ func TestMigration0003(t *testing.T) {
 		}
 	}
 	// The old data works with the new queries.
-	h, err := s.Hive(ctx, Actor{"sub-b", true}, "00000000-0000-4000-8000-000000000003")
+	h, err := s.Hive(ctx, Actor{Sub: "sub-b", Shares: true}, "00000000-0000-4000-8000-000000000003")
 	if err != nil || h.Role != RoleEditor || h.Boxes == nil || len(h.Boxes) != 0 || h.Last.Date != nil {
 		t.Fatalf("hive for the helper: %+v, %v", h, err)
 	}
@@ -161,9 +161,16 @@ func creator(t *testing.T, s *Store, id string) string {
 }
 
 // presentBut is a directory with everyone except missing.
-func presentBut(missing ...string) func(string) bool {
+func presentBut(missing ...string) members {
 	return func(sub string) bool { return !slices.Contains(missing, sub) }
 }
+
+// members is a directory of members only: a share counts when its helper
+// is a member, whoever the keeper.
+type members func(sub string) bool
+
+func (m members) Allowed(_, sub string) bool { return m(sub) }
+func (m members) Known(sub string) bool      { return m(sub) }
 
 // TestReconcileUnlinks: a helper missing from the directory for 30 days
 // loses the link to his inspections at every apiary of others, together

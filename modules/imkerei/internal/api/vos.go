@@ -617,6 +617,11 @@ var (
 		De: "Mitglieder des Vereins, die Bienen halten",
 		En: "Members of the club who keep bees",
 	}
+	// helpers are those a keeper shares an apiary with.
+	helpers = i18n{
+		De: "Helfer von Halterinnen und Haltern: Mitglieder des Vereins und Gäste ohne Mitgliedschaft aus „Meine Helfer“",
+		En: "Helpers of keepers: members of the club and guests without membership from \"My helpers\"",
+	}
 	beekeeping = i18n{
 		De: "Bestandsführung der eigenen Bienenhaltung",
 		En: "Keeping records of one's own beekeeping",
@@ -876,19 +881,19 @@ var (
 			},
 		},
 		{
-			ID: "apiary_members", Storage: "apiary_members", Subjects: members, LegalBasis: contract,
+			ID: "apiary_members", Storage: "apiary_members", Subjects: helpers, LegalBasis: contract,
 			RecipientCategories: internalOnly,
 			Purpose: i18n{
 				De: "Freigabe eines Stands an Helfer: Wer einen fremden Stand sehen (VIEWER) oder seine Völker pflegen (EDITOR) darf",
 				En: "Sharing an apiary with helpers: who may see an apiary of someone else (VIEWER) or keep its hives (EDITOR)",
 			},
 			Categories: i18n{
-				De: "Pseudonyme Kennung des Helfers (je Modul), Stand, Rolle, Status, Zeitpunkt der Freigabe, Zeitpunkt des Fehlens im Mitgliederverzeichnis; kein Name, keine E-Mail",
-				En: "Pseudonymous identifier of the helper (per module), apiary, role, status, time of sharing, time the helper went missing from the member directory; no name, no e-mail",
+				De: "Pseudonyme Kennung des Helfers (je Modul), Stand, Rolle, Status, Zeitpunkt der Freigabe, Zeitpunkt, seit dem die Freigabe nicht mehr wirkt; kein Name, keine E-Mail, kein Kennzeichen Gast",
+				En: "Pseudonymous identifier of the helper (per module), apiary, role, status, time of sharing, time since the share stopped working; no name, no e-mail, no guest flag",
 			},
 			Retention: i18n{
-				De: "Bis die Halterin oder der Halter die Freigabe entfernt, der Helfer den Stand verlässt, der Stand gelöscht wird oder /vos/erase läuft (sofort); 30 Tage, nachdem das Konto im Mitgliederverzeichnis fehlt (die Freigabe wirkt ab dem Fehlen nicht mehr)",
-				En: "Until the keeper removes the share, the helper leaves the apiary, the apiary is deleted or /vos/erase runs (at once); 30 days after the account went missing from the member directory (the share stops working when it goes missing)",
+				De: "Bis die Halterin oder der Halter die Freigabe entfernt, der Helfer den Stand verlässt, der Stand gelöscht wird oder /vos/erase läuft (sofort); 30 Tage, nachdem das Konto weder im Mitgliederverzeichnis noch im Helferverzeichnis als Helfer der Halterin oder des Halters steht (die Freigabe wirkt ab dann nicht mehr)",
+				En: "Until the keeper removes the share, the helper leaves the apiary, the apiary is deleted or /vos/erase runs (at once); 30 days after the account is neither in the member directory nor a helper of the keeper in the helper directory (the share stops working from then)",
 			},
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter des Stands; der Helfer über /vos/export",
@@ -896,19 +901,19 @@ var (
 			},
 		},
 		{
-			ID: "missing_authors", Storage: "missing_authors", Subjects: members, LegalBasis: contract,
+			ID: "missing_authors", Storage: "missing_authors", Subjects: helpers, LegalBasis: contract,
 			RecipientCategories: noRecipients,
 			Purpose: i18n{
-				De: "Frist für die Verfasser-Kennung: Seit wann eine Person, die an fremden Ständen Durchsichten, Aktionen oder Schnellkontrollen angelegt hat, im Mitgliederverzeichnis fehlt, damit ihre Kennung nach 30 Tagen gelöscht wird",
-				En: "Deadline for the creator identifier: since when a person who created inspections, actions or quick checks at apiaries of others is missing from the member directory, so that the identifier is deleted after 30 days",
+				De: "Frist für die Verfasser-Kennung: Seit wann eine Person, die an fremden Ständen Durchsichten, Aktionen oder Schnellkontrollen angelegt hat, weder im Mitglieder- noch im Helferverzeichnis steht, damit ihre Kennung nach 30 Tagen gelöscht wird",
+				En: "Deadline for the creator identifier: since when a person who created inspections, actions or quick checks at apiaries of others is neither in the member nor in the helper directory, so that the identifier is deleted after 30 days",
 			},
 			Categories: i18n{
-				De: "Pseudonyme Kennung (je Modul) und Zeitpunkt des Fehlens im Mitgliederverzeichnis; kein Name",
-				En: "Pseudonymous identifier (per module) and the time it went missing from the member directory; no name",
+				De: "Pseudonyme Kennung (je Modul) und Zeitpunkt des Fehlens im Mitglieder- und Helferverzeichnis; kein Name",
+				En: "Pseudonymous identifier (per module) and the time it went missing from the member and helper directory; no name",
 			},
 			Retention: i18n{
-				De: "Bis die Person wieder im Mitgliederverzeichnis steht, ihre Kennung nach 30 Tagen von den Durchsichten, Aktionen und Schnellkontrollen gelöst ist, keine Durchsicht, Aktion oder Schnellkontrolle an einem fremden Stand mehr auf sie verweist oder /vos/erase läuft",
-				En: "Until the person is back in the member directory, the identifier is removed from the inspections, actions and quick checks after 30 days, no inspection, action or quick check at an apiary of others refers to it any more, or /vos/erase runs",
+				De: "Bis die Person wieder im Mitglieder- oder Helferverzeichnis steht, ihre Kennung nach 30 Tagen von den Durchsichten, Aktionen und Schnellkontrollen gelöst ist, keine Durchsicht, Aktion oder Schnellkontrolle an einem fremden Stand mehr auf sie verweist oder /vos/erase läuft",
+				En: "Until the person is back in the member or helper directory, the identifier is removed from the inspections, actions and quick checks after 30 days, no inspection, action or quick check at an apiary of others refers to it any more, or /vos/erase runs",
 			},
 			Recipients: i18n{
 				De: "Niemand; die Person selbst über /vos/export",
@@ -1040,24 +1045,24 @@ var (
 			ID: "directory", Storage: "memory", LegalBasis: contract, RetentionDays: days(0),
 			RecipientCategories: internalOnly,
 			Subjects: i18n{
-				De: "Alle Konten des Vereins, die sich gerade anmelden können; darunter Halterinnen und Halter, deren Anzeigename ihre Helfer sehen",
-				En: "All accounts of the club that can sign in right now; among them keepers whose display name their helpers see",
+				De: "Alle Konten des Vereins, die sich gerade anmelden können; darunter Halterinnen und Halter, deren Anzeigename ihre Helfer sehen; dazu die Helfer aus „Meine Helfer“ der Mitglieder mit einem Recht der Imkerei, auch Gäste ohne Mitgliedschaft",
+				En: "All accounts of the club that can sign in right now; among them keepers whose display name their helpers see; also the helpers from \"My helpers\" of members with a right of beekeeping, guests without membership too",
 			},
 			Purpose: i18n{
-				De: "Helfer zur Auswahl anbieten, Namen der Helfer anzeigen, Name der Halterin oder des Halters für Helfer des Stands anzeigen, Freigaben ausgeschiedener Konten beenden (Mitgliederverzeichnis des Kerns)",
-				En: "Offering helpers to choose, showing the names of helpers, showing the name of the keeper to the helpers of the apiary, ending shares of accounts that left (member directory of the core)",
+				De: "Helfer zur Auswahl anbieten (eigene Helfer zuerst), Namen der Helfer anzeigen, Name der Halterin oder des Halters für Helfer des Stands anzeigen, Freigaben an Gäste nur im eigenen Paar zulassen, Freigaben ausgeschiedener Konten und beendeter Helfer-Beziehungen beenden (Mitglieder- und Helferverzeichnis des Kerns)",
+				En: "Offering helpers to choose (own helpers first), showing the names of helpers, showing the name of the keeper to the helpers of the apiary, allowing shares with guests only within the own pair, ending shares of accounts that left and of ended helper relations (member and helper directory of the core)",
 			},
 			Categories: i18n{
-				De: "Pseudonyme Kennung (je Modul) und Anzeigename aller aktiven Konten, nur im Arbeitsspeicher",
-				En: "Pseudonymous identifier (per module) and display name of every active account, in memory only",
+				De: "Pseudonyme Kennung (je Modul) und Anzeigename aller aktiven Konten; Paare Gastgeber – Helfer mit Anzeigename des Helfers und ob er Gast ist; nur im Arbeitsspeicher",
+				En: "Pseudonymous identifier (per module) and display name of every active account; pairs host – helper with the display name of the helper and whether it is a guest; in memory only",
 			},
 			Retention: i18n{
-				De: "Bis zum nächsten Abruf; scheitern Abrufe, spätestens 16 Minuten nach dem letzten erfolgreichen, bei Ablehnung durch den Kern (401/403) oder Neustart sofort; nie in der Datenbank",
-				En: "Until the next fetch; if fetches fail, at most 16 minutes after the last successful one, at once when the core refuses (401/403) or on restart; never in the database",
+				De: "Bis zum nächsten Abruf; scheitern Abrufe, spätestens 16 Minuten nach dem letzten erfolgreichen, bei Ablehnung durch den Kern (401/403 beim Mitgliederverzeichnis, 401 beim Helferverzeichnis) oder Neustart sofort; lehnt der Kern nur das Helferverzeichnis ab (403/404), gibt es keine Helfer; nie in der Datenbank",
+				En: "Until the next fetch; if fetches fail, at most 16 minutes after the last successful one, at once when the core refuses (401/403 for the member directory, 401 for the helper directory) or on restart; if the core refuses the helper directory only (403/404), there are no helpers; never in the database",
 			},
 			Recipients: i18n{
-				De: "Mitglieder mit dem Recht imkerei.staende.schreiben (Auswahl beim Freigeben); Halterinnen und Halter (Namen ihrer Helfer); Helfer mit aktiver Freigabe (nur der Anzeigename der Halterin oder des Halters des Stands, zur Laufzeit, nie gespeichert, im Browser nur im Speicher der Seite)",
-				En: "Members with the right imkerei.staende.schreiben (the choice when sharing); keepers (the names of their helpers); helpers with an active share (only the display name of the keeper of the apiary, at run time, never stored, in the browser only in the memory of the page)",
+				De: "Mitglieder mit dem Recht imkerei.staende.schreiben (Auswahl beim Freigeben: ihre eigenen Helfer mit Kennzeichen Gast und die anderen Mitglieder, nie die Helfer anderer); Halterinnen und Halter (Namen ihrer Helfer); Helfer mit aktiver Freigabe (nur der Anzeigename der Halterin oder des Halters des Stands, zur Laufzeit, nie gespeichert, im Browser nur im Speicher der Seite)",
+				En: "Members with the right imkerei.staende.schreiben (the choice when sharing: their own helpers with the guest flag and the other members, never the helpers of others); keepers (the names of their helpers); helpers with an active share (only the display name of the keeper of the apiary, at run time, never stored, in the browser only in the memory of the page)",
 			},
 		},
 		{

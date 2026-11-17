@@ -274,9 +274,13 @@ func ownerFeedTypes(ctx context.Context, q querier, owner string) ([]UserFeedTyp
 // FeedTypes returns the feed types of actor by label, archived ones too
 // (getFeedTypes of Stockkarte). With apiary, which actor must reach (else
 // ErrNotFound), those of its keeper come instead, since only they can be
-// fed there; a viewer, who cannot feed, gets none.
+// fed there; a viewer, who cannot feed, gets none, and so does an actor
+// with SharesOnly without apiary.
 func (s *Store) FeedTypes(ctx context.Context, actor Actor, apiary string) ([]UserFeedType, error) {
 	owner := actor.Sub
+	if actor.SharesOnly && apiary == "" {
+		return []UserFeedType{}, nil
+	}
 	if apiary != "" {
 		keeper, _, err := keeperFor(ctx, s.db, actor, apiary, RoleEditor)
 		if err != nil {

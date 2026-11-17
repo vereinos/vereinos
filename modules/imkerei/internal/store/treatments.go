@@ -236,9 +236,13 @@ func queryProducts(ctx context.Context, q querier, query string, args ...any) ([
 // built in first, then name (findAll of Stockkarte). With apiary, which
 // actor must reach (else ErrNotFound), those of its keeper come too, so
 // helpers who may write there can treat with the keeper's medicines; a
-// viewer gets only the built-in ones and its own.
+// viewer gets only the built-in ones and its own. An actor with
+// SharesOnly gets none of its own: only the keeper's at a shared apiary.
 func (s *Store) TreatmentProducts(ctx context.Context, actor Actor, apiary string) ([]TreatmentProduct, error) {
-	owners := []string{actor.Sub}
+	owners := []string{}
+	if !actor.SharesOnly {
+		owners = append(owners, actor.Sub)
+	}
 	if apiary != "" {
 		keeper, _, err := keeperFor(ctx, s.db, actor, apiary, RoleEditor)
 		if err != nil {

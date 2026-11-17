@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
-import { activeItem, navItems } from './nav';
+import { activeItem, helpOnly, navItems } from './nav';
 
 const READ = 'imkerei.staende.lesen';
 const WRITE = 'imkerei.staende.schreiben';
 const PRINT = 'imkerei.nachweise.drucken';
+const HELP = 'imkerei.helfen';
 
 describe('navItems', () => {
   it.each([
@@ -17,25 +18,39 @@ describe('navItems', () => {
     ['read and print', [READ, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/medicine-records']],
     ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/medicine-records']],
     ['write and print', [WRITE, PRINT], ['/medicine-records']],
+    ['help only', [HELP], ['/apiaries']],
+    ['read and help', [READ, HELP], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types']],
   ])('%s', (_, rights, want) => {
     expect(navItems(rights).map((i) => i.to)).toEqual(want);
   });
 
-  it('carries label, symbol and right', () => {
+  it('carries label, symbol and rights', () => {
     expect(navItems([READ])).toEqual([
-      { to: '/', labelKey: 'nav.overview', icon: 'home', right: READ },
-      { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: READ },
-      { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: READ },
-      { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: READ },
-      { to: '/harvests', labelKey: 'nav.harvests', icon: 'chart', right: READ },
-      { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: READ },
+      { to: '/', labelKey: 'nav.overview', icon: 'home', rights: [READ] },
+      { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', rights: [READ, HELP] },
+      { to: '/hives', labelKey: 'nav.hives', icon: 'list', rights: [READ] },
+      { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', rights: [READ] },
+      { to: '/harvests', labelKey: 'nav.harvests', icon: 'chart', rights: [READ] },
+      { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', rights: [READ] },
     ]);
     expect(navItems([READ, PRINT]).at(-1)).toEqual({
       to: '/medicine-records',
       labelKey: 'nav.medicineRecords',
       icon: 'description',
-      right: PRINT,
+      rights: [PRINT],
     });
+  });
+});
+
+describe('helpOnly', () => {
+  it.each([
+    [[HELP], true],
+    [[HELP, PRINT], true],
+    [[READ, HELP], false],
+    [[READ, WRITE], false],
+    [[], false],
+  ])('%j → %s', (rights, want) => {
+    expect(helpOnly(rights)).toBe(want);
   });
 });
 

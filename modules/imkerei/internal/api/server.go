@@ -50,6 +50,9 @@ const (
 	RightWrite = "imkerei.staende.schreiben"
 	// RightRecords is for the data of the medicine record.
 	RightRecords = "imkerei.nachweise.drucken"
+	// RightHelp is the guest right: it works only at apiaries shared with
+	// the account, on the routes of helperRoute.
+	RightHelp = "imkerei.helfen"
 )
 
 // MaxBody bounds the body of a request to /api.
@@ -433,8 +436,11 @@ func (s *server) apiWith(need string, noBody bool, h func(http.ResponseWriter, *
 			right = need
 		}
 		if !sess.Has(right) {
-			writeError(w, http.StatusForbidden, "Forbidden resource")
-			return
+			if !sess.Has(RightHelp) || !helperRoute(r) {
+				writeError(w, http.StatusForbidden, "Forbidden resource")
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), sharesOnlyKey{}, true))
 		}
 		if r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut {
 			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
@@ -491,5 +497,56 @@ func (s *server) accountMatches(r *http.Request, sess *session.Session) bool {
 // member directory is fresh (fail closed).
 func (s *server) actor(r *http.Request, sess *session.Session) store.Actor {
 	_, fresh := s.Directory.Current(r.Context())
-	return store.Actor{Sub: sess.Sub, Shares: fresh}
+	return actorOf(r, sess, fresh)
+}
+
+// actorOf is the session as the store sees it with shares counting or
+// not; a request let through by RightHelp alone reaches shares only.
+func actorOf(r *http.Request, sess *session.Session, shares bool) store.Actor {
+	only, _ := r.Context().Value(sharesOnlyKey{}).(bool)
+	return store.Actor{Sub: sess.Sub, Shares: shares, SharesOnly: only}
+}
+
+// sharesOnlyKey marks a request that apiWith let through by RightHelp
+// alone.
+type sharesOnlyKey struct{}
+
+// helperPrefixes are the routes below which RightHelp works for every
+// method: what happens at an apiary is up to the role there.
+var helperPrefixes = []string{"/api/hives", "/api/inspections", "/api/actions", "/api/harvests", "/api/batch-inspections", "/api/quick-checks"}
+
+// helperRoutes are the other routes RightHelp opens; true means only for
+// one apiary (apiaryScope: the keeper's feed types and products there).
+var helperRoutes = map[string]bool{
+	"GET /api/me":                           false,
+	"GET /api/apiaries":                     false,
+	"GET /api/apiaries/{id}":                false,
+	"GET /api/today/round/{apiaryId}":       false,
+	"GET /api/frame-sizes":                  false,
+	"GET /api/veterinary-medicines":         false,
+	"GET /api/apiaries/{id}/members":        false,
+	"DELETE /api/apiaries/{id}/members/me":  false,
+	"GET /api/apiaries/{id}/treatment-lots": false,
+	"GET /api/users/feed-types":             true,
+	"GET /api/treatment-products":           true,
+}
+
+// helperRoute reports whether r is on a route RightHelp opens: an
+// allowlist, so that a new route stays closed to guests until it is
+// added here.
+func helperRoute(r *http.Request) bool {
+	if needsApiary, ok := helperRoutes[r.Pattern]; ok {
+		if !needsApiary {
+			return true
+		}
+		apiary, err := apiaryScope(r)
+		return err == nil && apiary != ""
+	}
+	_, path, _ := strings.Cut(r.Pattern, " ")
+	for _, p := range helperPrefixes {
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return true
+		}
+	}
+	return false
 }

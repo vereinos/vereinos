@@ -84,7 +84,7 @@ func TestHiveExportAccess(t *testing.T) {
 	}
 
 	// A helper missing from the directory sees the shared apiary no more.
-	if _, err := s.Reconcile(ctx, func(sub string) bool { return sub != "vi" }); err != nil {
+	if _, err := s.Reconcile(ctx, members(func(sub string) bool { return sub != "vi" })); err != nil {
 		t.Fatal(err)
 	}
 	if got, total := exportNames(t, s, f.viewer, 500); got != nil || total != 0 {

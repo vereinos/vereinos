@@ -153,8 +153,8 @@ func newShareFixtureIn(t *testing.T, loc *time.Location) *shareFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.s.Close() })
-	f.owner, f.editor, f.viewer = Actor{"o", true}, Actor{"ed", true}, Actor{"vi", true}
-	f.stranger, f.otherOwner = Actor{"st", true}, Actor{"x", true}
+	f.owner, f.editor, f.viewer = Actor{Sub: "o", Shares: true}, Actor{Sub: "ed", Shares: true}, Actor{Sub: "vi", Shares: true}
+	f.stranger, f.otherOwner = Actor{Sub: "st", Shares: true}, Actor{Sub: "x", Shares: true}
 	if f.a, err = f.s.CreateApiary(ctx, f.owner, Apiary{Name: "Garten"}); err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestReconcile(t *testing.T) {
 	ctx := context.Background()
 	f := newShareFixture(t)
 	s := f.s
-	present := func(missing ...string) func(string) bool {
+	present := func(missing ...string) members {
 		return func(sub string) bool {
 			for _, m := range missing {
 				if m == sub {

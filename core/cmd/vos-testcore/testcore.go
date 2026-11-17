@@ -56,7 +56,27 @@ var (
 	bernd   = Person{Sub: "sub-bernd-Q9z", Name: "Bernd Bienenfreund"}
 	clara   = Person{Sub: "sub-clara-K2w", Name: "Clara Wabenfee"}
 	members = []Person{anna, bernd, clara}
+	// The guests are no members: they show in the helper directory only.
+	tom  = Person{Sub: "sub-tom-G5h", Name: "Tom Gartenfreund"}
+	gina = Person{Sub: "sub-gina-R8c", Name: "Gina Gast"}
 )
+
+// Helper is a pair of the helper directory (vos-helpers.v1).
+type Helper struct {
+	Host  string `json:"host"`
+	Sub   string `json:"sub"`
+	Name  string `json:"name"`
+	Guest bool   `json:"guest"`
+}
+
+// helpers is the helper directory, sorted by host, then sub, like the one
+// of the core: Anna is the host of the member Bernd and the guest Tom,
+// Clara of the guest Gina (a pair of another host for Anna).
+var helpers = []Helper{
+	{Host: anna.Sub, Sub: bernd.Sub, Name: bernd.Name, Guest: false},
+	{Host: anna.Sub, Sub: tom.Sub, Name: tom.Name, Guest: true},
+	{Host: clara.Sub, Sub: gina.Sub, Name: gina.Name, Guest: true},
+}
 
 // Role is a made-up club role with the subs of its holders.
 type Role struct {
@@ -222,6 +242,7 @@ func (tc *TestCore) Handler() http.Handler {
 	mux.HandleFunc("POST /oidc/token", tc.token)
 	mux.HandleFunc("GET /api/v1/module/members", tc.directory)
 	mux.HandleFunc("GET /api/v1/module/roles", tc.roleDirectory)
+	mux.HandleFunc("GET /api/v1/module/helpers", tc.helperDirectory)
 	mux.HandleFunc("POST /api/v1/module/notifications", tc.discard)
 	mux.HandleFunc("POST /api/v1/module/counters", tc.discard)
 	mux.Handle(topbar.Prefix, withLanguage(tc.topbar))
@@ -368,6 +389,21 @@ func (tc *TestCore) roleDirectory(w http.ResponseWriter, r *http.Request) {
 	writeTagged(w, r, struct {
 		Roles []Role `json:"roles"`
 	}{roles})
+}
+
+// helperDirectory is GET /api/v1/module/helpers (sdk/kern-erreichen.md)
+// with the made-up pairs, behind the client secret of the module. Like
+// roleDirectory it leaves the status alone.
+func (tc *TestCore) helperDirectory(w http.ResponseWriter, r *http.Request) {
+	if !tc.clientOK(r) {
+		tc.log.Warn("vos-testcore: helper directory: wrong client credentials")
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	writeTagged(w, r, struct {
+		Helpers []Helper `json:"helpers"`
+	}{helpers})
 }
 
 // writeTagged answers with v as JSON and a strong ETag of it, or 304 if

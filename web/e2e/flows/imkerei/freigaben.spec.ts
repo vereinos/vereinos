@@ -3,6 +3,11 @@ import { expect, test } from '../../src/check.ts';
 import { createApiary, names, signIn, t } from './steps.ts';
 
 const BERND = 'Bernd Bienenfreund';
+// The helper directory of the test core: Anna (the test person) is the host of Bernd and the
+// guest Tom; Gina is a guest of Clara and must never show to Anna.
+const TOM = 'Tom Gartenfreund';
+const GINA = 'Gina Gast';
+const CLARA = 'Clara Wabenfee';
 
 /** The ids an element points at with aria-describedby, as their texts. */
 async function describedBy(el: Locator): Promise<string> {
@@ -15,8 +20,9 @@ async function describedBy(el: Locator): Promise<string> {
   );
 }
 
-// Browser check of imkerei-freigaben-ui-3096: apiary → "Helfer hinzufügen"
-// → Bernd Bienenfreund (from the directory of the test core) as "Ansehen"
+// Browser check of imkerei-freigaben-ui-3096 and gastkonten-5: apiary → "Helfer hinzufügen"
+// → "Meine Helfer" with Bernd and the guest Tom (marked "Gast"), "Weitere Mitglieder" with Clara,
+// never Gina (a guest of Clara) → Bernd Bienenfreund as "Ansehen"
 // → role "Bearbeiten" → network off: the buttons are off and say why →
 // network on → "Entfernen" (dialog: focus on "Abbrechen", Escape closes)
 // → removed, the list is empty. Leaving needs a second person signed in;
@@ -37,6 +43,18 @@ test('Freigaben', async ({ page, vos }, info) => {
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel(t('sharing.search'), { exact: true })).toBeFocused();
   await expect(dialog.getByRole('radio', { name: BERND })).toBeVisible();
+  const mine = dialog.getByRole('group', { name: t('sharing.myHelpers') });
+  const others = dialog.getByRole('group', { name: t('sharing.otherMembers') });
+  await expect(mine.getByRole('radio', { name: BERND })).toBeVisible();
+  await expect(mine.getByRole('radio', { name: TOM })).toBeVisible();
+  await expect(mine.locator('label', { hasText: TOM }).getByText(t('sharing.guest'), { exact: true })).toBeVisible();
+  await expect(others.getByRole('radio', { name: CLARA })).toBeVisible();
+  await expect(others.getByRole('radio', { name: BERND })).toHaveCount(0);
+  await expect(dialog.getByText(GINA)).toHaveCount(0);
+  await expect(dialog.getByText(t('sharing.noHelpers'))).toHaveCount(0);
+  await mine.getByRole('radio', { name: TOM }).check();
+  await expect(mine.getByRole('radio', { name: TOM })).toBeChecked();
+  await vos.check('Dialog mit eigenen Helfern');
   await dialog.getByLabel(t('sharing.search'), { exact: true }).fill('bern');
   await dialog.getByRole('radio', { name: BERND }).check();
   await expect(dialog.getByRole('radio', { name: t('sharing.role.VIEWER'), exact: true })).toBeChecked();

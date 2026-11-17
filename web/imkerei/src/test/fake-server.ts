@@ -13,6 +13,7 @@ import {
   type BatchHive,
   type BoxInput,
   type DirectoryEntry,
+  type HelperEntry,
   type FrameSize,
   type Harvest,
   type HarvestHive,
@@ -382,6 +383,8 @@ export class FakeServer {
     { userId: 'sub-bernd', name: 'Bernd Bienenfreund' },
     { userId: 'sub-clara', name: 'Clara Wabenfee' },
   ];
+  /** The caller's own helpers in GET /api/directory, as the module answers them (none of them in directory). */
+  helpers: HelperEntry[] = [];
   fail: Record<string, number> = {};
   /** "METHOD path": how often the module does the call but the answer gets lost (no network on the way back). */
   lose: Record<string, number> = {};
@@ -1106,7 +1109,7 @@ export class FakeServer {
     if (!memberId && method === 'POST') {
       const userId = String(body?.userId);
       if (list.some((m) => m.userId === userId)) return json({ statusCode: 409, message: 'already shared' }, 409);
-      const name = this.directory.find((d) => d.userId === userId)?.name ?? null;
+      const name = [...this.helpers, ...this.directory].find((d) => d.userId === userId)?.name ?? null;
       const m: ApiaryMember = { id: this.id('m'), userId, userName: name, role: body?.role as ApiaryMember['role'], status: 'ACTIVE', joinedAt: new Date().toISOString() };
       list.push(m);
       return json(m, 201);
@@ -1321,7 +1324,7 @@ export class FakeServer {
       }
     }
 
-    if (kind === 'directory' && method === 'GET') return json({ members: this.directory });
+    if (kind === 'directory' && method === 'GET') return json({ helpers: this.helpers, members: this.directory });
 
     if (kind === 'hives') {
       if (!id && method === 'GET') {

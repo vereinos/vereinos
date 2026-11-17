@@ -17,6 +17,8 @@ export const RIGHT_READ = 'imkerei.staende.lesen';
 export const RIGHT_WRITE = 'imkerei.staende.schreiben';
 /** Medicine record (print, CSV) and the keeper data of its head. */
 export const RIGHT_PRINT = 'imkerei.nachweise.drucken';
+/** The guest right: works only at apiaries shared with the account; the role there decides. */
+export const RIGHT_HELP = 'imkerei.helfen';
 
 /** The tile server from GET /api/me (IMKEREI_MAP_TILES). */
 export interface MapConfig {
@@ -132,6 +134,17 @@ export interface ApiaryMember {
 export interface DirectoryEntry {
   userId: string;
   name: string;
+}
+
+/** One of the caller's own helpers from "Meine Helfer" of the core: a member or a guest. */
+export interface HelperEntry extends DirectoryEntry {
+  guest: boolean;
+}
+
+/** GET /api/directory: the caller's helpers first, then the other members; nobody twice. */
+export interface Directory {
+  helpers: HelperEntry[];
+  members: DirectoryEntry[];
 }
 
 export interface ApiaryInput {

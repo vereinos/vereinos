@@ -33,7 +33,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn(anna)
 	secretWords := []string{
-		anna.sub, anna.name, "Anna", "Imkerin", c.Value, secret,
+		anna.sub, anna.name, "Anna", "Imkerin", c.Value, secret, tom.sub, tom.name, gina.sub, gina.name,
 		"Lindenhof", "50.8312", "12.9255", "aggressiv", "Ostvolk", "Königin",
 		"Weiselnäpfchen", "bestiftet", "23.75", "Nieselregen", "913", "scattered", "Lindgrün", "#abcdef",
 		"Futterkranz", "Zuckerwasser", "Drohnenrahmen", "Rapshonig", "4711",
@@ -322,7 +322,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	for _, want := range []string{
 		"route=/api/apiaries", "route=/api/hives/{id}", "route=/vos/export", "status=401", "route=/callback",
 		"route=/api/apiaries/{id}/members/{memberId}", "route=/api/directory", "route=/api/apiaries/{id}/members/me",
-		"shares reconciled", "missing=1", "back=1", "fetching the member directory failed", "403",
+		"shares reconciled", "missing=1", "back=1", "fetching the directory failed", "403",
 		"route=/api/hives/{id}/boxes", "route=/api/inspections", "route=/api/inspections/{id}", "route=/api/inspections/status/overdue",
 		"route=/api/inspections/status/due-today", "route=/api/frame-sizes", "route=/api/actions", "route=/api/actions/{id}",
 		"route=/api/batch-inspections", "route=/api/batch-inspections/{id}/inspect", "route=/api/batch-inspections/{id}/skip",

@@ -114,7 +114,7 @@ func TestHasShares(t *testing.T) {
 			t.Errorf("%s: %v, %v", tc.sub, got, err)
 		}
 	}
-	if _, err := f.s.Reconcile(ctx, func(sub string) bool { return sub != "ed" }); err != nil {
+	if _, err := f.s.Reconcile(ctx, members(func(sub string) bool { return sub != "ed" })); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.s.HasShares(ctx, "ed"); err != nil || !got {

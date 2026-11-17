@@ -430,7 +430,7 @@ func (s *server) reader(r *http.Request, sess *session.Session) (store.Actor, au
 	if !fresh {
 		snap = nil
 	}
-	return store.Actor{Sub: sess.Sub, Shares: fresh}, author{sess: sess, snap: snap}
+	return actorOf(r, sess, fresh), author{sess: sess, snap: snap}
 }
 
 // apiaryScope is the apiary of a list: the header x-apiary-id, else the

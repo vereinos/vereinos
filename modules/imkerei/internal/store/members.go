@@ -231,35 +231,45 @@ type Reconciled struct {
 	Unlinked int
 }
 
-// Reconcile matches the shares with the member directory after a
-// successful fetch: present reports whether a subject is in it. The
-// directory client calls it only with a directory it has fetched, never
-// with an unknown or stale one (fail closed). Shares of a missing subject
-// get missing_since (and stop counting), shares of a subject that is back
-// lose it, and shares missing for MissingRetention are deleted.
+// Directory is a fresh directory of the core as Reconcile needs it.
+type Directory interface {
+	// Allowed reports whether a share of an apiary of owner with sub
+	// counts: sub is a member, or a helper of owner.
+	Allowed(owner, sub string) bool
+	// Known reports whether sub is a member or a helper of anyone.
+	Known(sub string) bool
+}
+
+// Reconcile matches the shares with the directory after a successful
+// fetch. The directory client calls it only with a directory it has
+// fetched, never with an unknown or stale one (fail closed). A share
+// counts while dir.Allowed(keeper, helper): shares that do not get
+// missing_since (and stop counting), shares that do again lose it, and
+// shares missing for MissingRetention are deleted.
 //
 // The link to the creator of an inspection or action at an apiary of
 // someone else goes by the subject, not by the apiary, so it does not
 // depend on where the hive stands today: once the creator has been missing
-// for MissingRetention and no share of it is left, its inspections,
-// actions and quick checks at apiaries of others forget it; they stay with
-// the hive. The time it went
-// missing is kept in missing_authors, also for helpers who left or were
-// removed before.
-func (s *Store) Reconcile(ctx context.Context, present func(sub string) bool) (Reconciled, error) {
+// from the directory (dir.Known) for MissingRetention and no share of it is
+// left, its inspections, actions and quick checks at apiaries of others
+// forget it; they stay with the hive. The time it went missing is kept in
+// missing_authors, also for helpers who left or were removed before.
+func (s *Store) Reconcile(ctx context.Context, dir Directory) (Reconciled, error) {
 	var r Reconciled
 	now := s.now()
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		subs, err := memberSubs(ctx, tx)
+		pairs, err := memberPairs(ctx, tx)
 		if err != nil {
 			return err
 		}
-		for _, sub := range subs {
-			here := present(sub)
-			q := `UPDATE apiary_members SET missing_since = ? WHERE member_sub = ? AND missing_since IS NULL`
-			args := []any{FormatTime(now), sub}
+		for _, p := range pairs {
+			here := dir.Allowed(p.owner, p.sub)
+			q := `UPDATE apiary_members SET missing_since = ? WHERE member_sub = ? AND missing_since IS NULL
+				AND apiary_id IN (SELECT id FROM apiaries WHERE owner_sub = ?)`
+			args := []any{FormatTime(now), p.sub, p.owner}
 			if here {
-				q = `UPDATE apiary_members SET missing_since = NULL WHERE member_sub = ? AND missing_since IS NOT NULL`
+				q = `UPDATE apiary_members SET missing_since = NULL WHERE member_sub = ? AND missing_since IS NOT NULL
+				AND apiary_id IN (SELECT id FROM apiaries WHERE owner_sub = ?)`
 				args = args[1:]
 			}
 			res, err := tx.ExecContext(ctx, q, args...)
@@ -286,7 +296,7 @@ func (s *Store) Reconcile(ctx context.Context, present func(sub string) bool) (R
 			return fmt.Errorf("store: reconcile: %w", err)
 		}
 		r.Deleted = int(n)
-		if r.Unlinked, err = unlinkMissingAuthors(ctx, tx, present, now); err != nil {
+		if r.Unlinked, err = unlinkMissingAuthors(ctx, tx, dir.Known, now); err != nil {
 			return err
 		}
 		return nil
@@ -314,9 +324,9 @@ func otherAuthors(table string) string {
 var authoredTables = []string{"inspections", "actions", "quick_checks"}
 
 // unlinkMissingAuthors notes the creators of inspections, actions and
-// quick checks at apiaries of others that are missing from the directory and unlinks
-// those missing for MissingRetention without a share left. It returns the
-// number of unlinked rows.
+// quick checks at apiaries of others that are missing from the directory
+// (present is false) and unlinks those missing for MissingRetention
+// without a share left. It returns the number of unlinked rows.
 func unlinkMissingAuthors(ctx context.Context, tx *sql.Tx, present func(sub string) bool, now time.Time) (int, error) {
 	var union []string
 	for _, table := range authoredTables {
@@ -368,8 +378,27 @@ func unlinkMissingAuthors(ctx context.Context, tx *sql.Tx, present func(sub stri
 	return unlinked, nil
 }
 
-func memberSubs(ctx context.Context, tx *sql.Tx) ([]string, error) {
-	return querySubs(ctx, tx, `SELECT DISTINCT member_sub FROM apiary_members`)
+// sharePair is keeper – helper of a share.
+type sharePair struct{ owner, sub string }
+
+func memberPairs(ctx context.Context, tx *sql.Tx) ([]sharePair, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT a.owner_sub, m.member_sub FROM apiary_members m JOIN apiaries a ON a.id = m.apiary_id`)
+	if err != nil {
+		return nil, fmt.Errorf("store: reconcile: %w", err)
+	}
+	defer rows.Close()
+	var pairs []sharePair
+	for rows.Next() {
+		var p sharePair
+		if err := rows.Scan(&p.owner, &p.sub); err != nil {
+			return nil, fmt.Errorf("store: reconcile: %w", err)
+		}
+		pairs = append(pairs, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: reconcile: %w", err)
+	}
+	return pairs, nil
 }
 
 // querySubs returns the subjects of the one column of q.

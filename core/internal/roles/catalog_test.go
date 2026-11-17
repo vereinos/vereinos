@@ -27,7 +27,7 @@ func TestNewCatalogWithImkerei(t *testing.T) {
 	}
 	want := []access.Right{
 		access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite, access.AccountsRead, access.AccountsInvite, access.AccountsManage, access.ClubWrite, access.SystemRead, access.InboxManage, access.ModulesManage, access.PrivacyManage, access.AIManage, access.TerminalUse, access.MCPUse, access.TransportApply, access.DepartmentsWrite, access.GuestsInvite,
-		"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken",
+		"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen",
 	}
 	if got := c.Rights(); !slices.Equal(got, want) {
 		t.Fatalf("Rights() = %v, want %v", got, want)
@@ -70,10 +70,10 @@ func TestNewCatalogErrors(t *testing.T) {
 	// suggested roles would name a missing right.
 	long := *m
 	long.Provides.Rights = []string{"imkerei." + strings.Repeat("a", maxRightLen)}
-	long.Provides.Exports, long.Provides.Tools, long.Provides.RightNames, long.Provides.RoleHints, long.Provides.RightRequires = nil, nil, nil, nil, nil
+	long.Provides.Exports, long.Provides.Tools, long.Provides.RightNames, long.Provides.RoleHints, long.Provides.RightRequires, long.Provides.GuestRights = nil, nil, nil, nil, nil, nil
 	dup := *m
 	dup.Provides.Rights = []string{"imkerei.a", "imkerei.a"}
-	dup.Provides.Exports, dup.Provides.Tools, dup.Provides.RightNames, dup.Provides.RoleHints, dup.Provides.RightRequires = nil, nil, nil, nil, nil
+	dup.Provides.Exports, dup.Provides.Tools, dup.Provides.RightNames, dup.Provides.RoleHints, dup.Provides.RightRequires, dup.Provides.GuestRights = nil, nil, nil, nil, nil, nil
 
 	tests := []struct {
 		name string
@@ -131,7 +131,7 @@ func TestCatalogGroups(t *testing.T) {
 			t.Errorf("right %s without name: %v", r.ID, r.Name)
 		}
 	}
-	if want := []access.Right{"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"}; !slices.Equal(ids, want) {
+	if want := []access.Right{"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen"}; !slices.Equal(ids, want) {
 		t.Fatalf("module rights = %v, want %v", ids, want)
 	}
 
