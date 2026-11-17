@@ -105,7 +105,6 @@ export function GuestStartPage() {
       <div aria-live="assertive" className="text-body-medium text-error empty:hidden">
         {signOutError}
       </div>
-
     </GuestLayout>
   );
 }
