@@ -8,7 +8,7 @@
 
 **Betroffene:** Mitglieder, die Helfer einladen (Gastgeber); Helfer – Gäste und Mitglieder, die eine Einladung angenommen haben.
 
-**Rechtsgrundlage:** Gastkonto und Geräte-Sitzung nach Art. 6 Abs. 1 lit. b DSGVO (Nutzungsverhältnis mit dem Verein, freiwillig durch die Annahme). Beziehung, Notiz und Gerätebezeichnung für den Gastgeber sowie die spätere Weitergabe an Module nach lit. f (Zusammenarbeit, die das Mitglied angestoßen und der Helfer angenommen hat; Schutz vor abgefangenen Links). Das Sitzungs-Cookie ist technisch erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).
+**Rechtsgrundlage:** Gastkonto und Geräte-Sitzung nach Art. 6 Abs. 1 lit. b DSGVO (Nutzungsverhältnis mit dem Verein, freiwillig durch die Annahme). Beziehung, Notiz und Gerätebezeichnung für den Gastgeber sowie die Weitergabe an Module (Helferverzeichnis) nach lit. f (Zusammenarbeit, die das Mitglied angestoßen und der Helfer angenommen hat; Schutz vor abgefangenen Links). Das Sitzungs-Cookie ist technisch erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).
 
 **Mindestalter:** Unter 16 Jahren nur mit Zustimmung der Eltern (Art. 8 DSGVO entsprechend). Die Seite `/gast` nennt das vor dem Knopf „Annehmen“.
 
@@ -42,7 +42,7 @@
 
 ## Was ein Gast im Kern darf
 
-Gäste sehen keine Kern-Oberfläche und haben keine Kern-Rechte und keine Rollen (Datenbank-Trigger `role_assignments_no_guest`). Jede Prüfung einer Sitzung (`loadSession`) lehnt Gäste ab, außer für die Freigabeliste `auth.GuestRoutes`: Abmelden (auch überall), eigene Sitzungen sehen und beenden, Passkeys sehen, anlegen (im 10-Minuten-Fenster), umbenennen und entfernen, Bestätigung mit Passkey, `GET`/`PATCH /api/v1/me` (Anzeigename), Sprache, eigene Auskunft, `GET`/`POST`/`DELETE /api/v1/me/hosts` (Meine Gastgeber, Verlassen, angemeldet annehmen) und die obere Leiste. Gäste stehen in keinem Mitglieder- oder Rollenverzeichnis und bekommen für kein Modul einen Anmeldecode (Fehlerseite `guest_not_allowed`), bis Module Gast-Rechte anmelden (Gäste 4).
+Gäste sehen keine Kern-Oberfläche und haben keine Kern-Rechte und keine Rollen (Datenbank-Trigger `role_assignments_no_guest`). Jede Prüfung einer Sitzung (`loadSession`) lehnt Gäste ab, außer für die Freigabeliste `auth.GuestRoutes`: Abmelden (auch überall), eigene Sitzungen sehen und beenden, Passkeys sehen, anlegen (im 10-Minuten-Fenster), umbenennen und entfernen, Bestätigung mit Passkey, `GET`/`PATCH /api/v1/me` (Anzeigename), Sprache, eigene Auskunft, `GET`/`POST`/`DELETE /api/v1/me/hosts` (Meine Gastgeber, Verlassen, angemeldet annehmen) und die obere Leiste. Gäste stehen in keinem Mitglieder- oder Rollenverzeichnis (nur im [Helferverzeichnis](#helferverzeichnis-für-module)) und bekommen für kein Modul einen Anmeldecode (Fehlerseite `guest_not_allowed`), bis Gäste 4b Gast-Rechte im Modul wirksam macht.
 
 ## Ende und Löschung
 
@@ -61,7 +61,18 @@ Die eigene Auskunft (*Mein Gastzugang → Meine Daten*, dieselbe wie *Konto → 
 
 ## Weitergabe
 
-Keine Übermittlung außerhalb des Vereins. Der Gastgeber sieht Anzeigename, Notiz, Gerätebezeichnungen und ob ein Passkey eingerichtet ist. Weitere Gastgeber desselben Gasts sehen den Anzeigenamen des Haupt-Gastgebers und erhalten Hinweise mit dem Namen des Gastgebers, der einen Anmeldelink erzeugt hat; so erfahren Mitglieder, dass ein anderes Mitglied Gastgeber desselben Gasts ist. Die Administration sieht Gastkonten und die Zahl ihrer Gastgeber. Module, in denen der Gastgeber arbeitet, erhalten Anzeigename und Beziehung erst mit dem Helferverzeichnis (Gäste 4, Berechtigung `core.helpers.read`). Gastkonten, Beziehungen, Gast-Links und der Schalter werden nie transportiert.
+Keine Übermittlung außerhalb des Vereins. Der Gastgeber sieht Anzeigename, Notiz, Gerätebezeichnungen und ob ein Passkey eingerichtet ist. Weitere Gastgeber desselben Gasts sehen den Anzeigenamen des Haupt-Gastgebers und erhalten Hinweise mit dem Namen des Gastgebers, der einen Anmeldelink erzeugt hat; so erfahren Mitglieder, dass ein anderes Mitglied Gastgeber desselben Gasts ist. Die Administration sieht Gastkonten und die Zahl ihrer Gastgeber. Module erhalten Beziehungen nur über das [Helferverzeichnis](#helferverzeichnis-für-module). Gastkonten, Beziehungen, Gast-Links und der Schalter werden nie transportiert.
+
+## Helferverzeichnis für Module
+
+Ein Modul mit der Berechtigung `core.helpers.read` liest über den Rückweg (`GET http://core:8080/api/v1/module/helpers`, siehe [sdk/kern-erreichen.md](../../sdk/kern-erreichen.md#helferverzeichnis)) die Paare „Gastgeber – Helfer“ seiner Nutzer.
+
+- **Welche Paare:** nur Beziehungen, bei denen Gastgeber- und Helfer-Konto aktiv sind und das Gastgeber-Konto vereinsweit ein Recht des Moduls hat, das kein Gast-Recht ist. Ein Modul erfährt so nicht, wer im ganzen Verein mit wem zusammenarbeitet. Gäste stehen nur darin, wenn das gespeicherte Manifest des Moduls Gast-Rechte (`provides.guest_rights`) hat, also die Administration sie bei Installation oder Update bestätigt hat; sonst nur Mitglieder als Helfer.
+- **Daten je Paar:** je Modul verschiedene pseudonyme Kennungen von Gastgeber und Helfer (wie im ID-Token), Anzeigename des Helfers und ob er Gast ist. **Nicht:** Konto- oder Mitglieds-ID, Notiz, Gerätebezeichnungen, Haupt-Gastgeber, seit wann.
+- **Beziehungen zwischen Mitgliedern** („wer mit wem zusammenarbeitet“) sind ein eigenes Datum über Mitglieder; der Zustimmungsdialog nennt sie bei `core.helpers.read` („Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste“).
+- **Bestätigung:** Neue oder erweiterte Gast-Rechte ändern `provides` und brauchen bei einem Update die Zustimmung; bis dahin gelten die gespeicherten. Ein ungültiges gespeichertes `guest_rights` zählt als leer.
+- **Speicherung im Kern:** keine neue; kein Eintrag im Prüfprotokoll je Abruf. Die Erteilung steht in `oidc.client_set` (`permissions`). Logs nennen nur Modul, Anzahl und Status.
+- **Fristen beim Modul:** Fehlt ein Paar beim nächsten Abgleich, endet die Freigabe im Modul; es übernimmt die Frist der Beziehung und nennt sie unter `/vos/records`.
 
 ## Prüfprotokoll
 

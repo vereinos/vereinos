@@ -45,6 +45,50 @@ const catalogEntry = `{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},
 // previousOf is the "previous" of an installed catalog entry in 2026.9.0.
 const previousOf = `"previous":{"version":"2026.9.0","image":"codeberg.org/oerm/vereinos-imkerei","egress":true,"ingress_path":"/old","permissions":["core.members.read"]}`
 
+// Guest rights of the catalog version and of the installed one come
+// through checked; an entry with guest rights of another module, twice,
+// or names of other rights is left out.
+func TestClientCatalogGuestRights(t *testing.T) {
+	with := func(id, fields string) string {
+		return strings.Replace(strings.Replace(catalogEntry, `"imkerei"`, `"`+id+`"`, 1), `"previous":null`, `"previous":null,`+fields, 1)
+	}
+	names := `"guest_right_names":{"imkerei.helfen":{"de":"Helfen","en":"Help"}}`
+	body := `{"modules":[` + strings.Join([]string{
+		with("imkerei", `"guest_rights":["imkerei.helfen"],`+names),
+		with("kasse", `"guest_rights":["imkerei.helfen"]`),
+		with("chat", `"guest_rights":["chat.a","chat.a"]`),
+		with("funk", `"guest_rights":[],`+strings.Replace(names, "imkerei.", "funk.", 1)),
+		with("foto", `"guest_rights":["foto.helfen"],"guest_right_names":{"foto.helfen":{"de":"Helfen"}}`),
+		strings.Replace(strings.Replace(strings.Replace(catalogEntry, `"imkerei"`, `"alt"`, 1), `"installed":false`, `"installed":true`, 1),
+			`"installed_version":"","update_available":false,"consent":[]`, `"installed_version":"2026.9.0","update_available":false,"consent":[]`, 1),
+	}, ",") + `]}`
+	// alt is installed, from an older supervisor: guest rights only under previous.
+	body = strings.Replace(body, `"previous":null}]}`,
+		`"previous":{"version":"2026.9.0","image":"","egress":false,"ingress_path":"","permissions":[],"guest_rights":["alt.helfen"]}}]}`, 1)
+	logger, logs := newLogger()
+	c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/catalog": fixed(200, body)})), logger)
+	mods, err := c.Catalog(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mods) != 2 || mods[0].ID != "imkerei" || mods[1].ID != "alt" {
+		t.Fatalf("catalog: %+v; log:\n%s", mods, logs)
+	}
+	if !reflect.DeepEqual(mods[0].GuestRights, []string{"imkerei.helfen"}) ||
+		!reflect.DeepEqual(mods[0].GuestRightNames, map[string]map[string]string{"imkerei.helfen": {"de": "Helfen", "en": "Help"}}) {
+		t.Fatalf("guest rights %v %v", mods[0].GuestRights, mods[0].GuestRightNames)
+	}
+	if mods[1].GuestRights == nil || len(mods[1].GuestRights) != 0 || mods[1].GuestRightNames == nil ||
+		!reflect.DeepEqual(mods[1].Previous.GuestRights, []string{"alt.helfen"}) {
+		t.Fatalf("older supervisor: %v %v", mods[1].GuestRights, mods[1].GuestRightNames)
+	}
+	for _, id := range []string{"kasse", "chat", "funk", "foto"} {
+		if !strings.Contains(logs.String(), "module="+id+" problem=guest_rights") {
+			t.Errorf("log lacks %s:\n%s", id, logs)
+		}
+	}
+}
+
 func TestClientCatalog(t *testing.T) {
 	bad := func(field, value string) string {
 		var m map[string]any
@@ -134,7 +178,7 @@ func TestClientCatalog(t *testing.T) {
 	u := mods[2]
 	if !u.Installed || u.InstalledVersion != "2026.9.0" || !u.UpdateAvailable || strings.Join(u.Consent, ",") != "permissions,egress" ||
 		!reflect.DeepEqual(u.Previous, &CatalogPrevious{Version: "2026.9.0", Image: "codeberg.org/oerm/vereinos-imkerei", Egress: true,
-			IngressPath: "/old", Permissions: []string{"core.members.read"}}) {
+			IngressPath: "/old", Permissions: []string{"core.members.read"}, GuestRights: []string{}}) {
 		t.Fatalf("installed entry: %+v (previous %+v)", u, u.Previous)
 	}
 	if f := mods[3]; strings.Join(f.Unsupported, ",") != "database,ingress" || f.Previous == nil {

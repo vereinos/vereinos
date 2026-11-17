@@ -162,6 +162,10 @@ type catalogJSON struct {
 	// RoleHints are the suggested roles of the catalog version, as they
 	// stand for the person asking (roleHintJSON).
 	RoleHints []roleHintJSON `json:"role_hints"`
+	// GuestRights and their names let the administration confirm what
+	// hosts may pass on to their guests.
+	GuestRights     []string                     `json:"guest_rights"`
+	GuestRightNames map[string]map[string]string `json:"guest_right_names"`
 }
 
 type catalogPreviousJSON struct {
@@ -170,6 +174,7 @@ type catalogPreviousJSON struct {
 	Egress      bool     `json:"egress"`
 	IngressPath string   `json:"ingress_path"`
 	Permissions []string `json:"permissions"`
+	GuestRights []string `json:"guest_rights"`
 }
 
 type catalogResources struct {
@@ -193,7 +198,11 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 		c := catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
 			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed,
 			Publisher: m.Publisher, ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
-			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported), RoleHints: []roleHintJSON{}}
+			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported), RoleHints: []roleHintJSON{},
+			GuestRights: nonNil(m.GuestRights), GuestRightNames: m.GuestRightNames}
+		if c.GuestRightNames == nil {
+			c.GuestRightNames = map[string]map[string]string{}
+		}
 		// Only a module with a surface is registered in the core, so only
 		// its rights can be granted (InstalledManifest).
 		if m.Ingress {
@@ -201,7 +210,7 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 		}
 		if p := m.Previous; p != nil {
 			c.Previous = &catalogPreviousJSON{Version: p.Version, Image: p.Image, Egress: p.Egress, IngressPath: p.IngressPath,
-				Permissions: nonNil(p.Permissions)}
+				Permissions: nonNil(p.Permissions), GuestRights: nonNil(p.GuestRights)}
 		}
 		out = append(out, c)
 	}

@@ -66,7 +66,8 @@
           "core.calendar.write",
           "core.tiles.write",
           "core.inbox.deliver",
-          "core.counters.write"
+          "core.counters.write",
+          "core.helpers.read"
         ]
       }
     },
@@ -262,6 +263,14 @@
               "rights": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" }, "description": "Rights of provides.rights." }
             }
           }
+        },
+        "guest_rights": {
+          "type": "array",
+          "description": "Rights of provides.rights a member who hosts a guest may pass on to that guest, only on things the member shares (sdk/pflicht-endpunkte.md, \"Gast-Rechte\"). Only rights that give no access without such a share. The administration confirms them when it adds or updates the module. Every right must be in provides.rights and at least one right of provides.rights must stay outside; the core checks that (vos module validate).",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" }
         }
       }
     },

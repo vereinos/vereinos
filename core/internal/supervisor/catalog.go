@@ -106,6 +106,23 @@ type CatalogModule struct {
 	// RoleHints are the suggested roles of the catalog version
 	// (provides.role_hints) with the names of their rights; [] without.
 	RoleHints []CatalogRoleHint `json:"role_hints"`
+	// GuestRights are provides.guest_rights of the catalog version; [] without.
+	GuestRights []string `json:"guest_rights"`
+	// GuestRightNames are the names of the guest rights from
+	// provides.right_names (a right without a name is missing there).
+	GuestRightNames map[string]map[string]string `json:"guest_right_names"`
+}
+
+// guestRights returns the guest rights of m and their names for the
+// catalog.
+func guestRights(m *manifest.Manifest) ([]string, map[string]map[string]string) {
+	names := map[string]map[string]string{}
+	for _, r := range m.Provides.GuestRights {
+		if n, ok := m.Provides.RightNames[r]; ok {
+			names[r] = n
+		}
+	}
+	return nonNil(m.Provides.GuestRights), names
 }
 
 // CatalogRoleHint is a suggested role of a catalog entry: its ID, name
@@ -143,6 +160,9 @@ type CatalogPrevious struct {
 	Egress      bool     `json:"egress"`
 	IngressPath string   `json:"ingress_path"`
 	Permissions []string `json:"permissions"`
+	// GuestRights are provides.guest_rights of the installed version; []
+	// without, and when the stored module.json cannot be read.
+	GuestRights []string `json:"guest_rights"`
 }
 
 // CatalogResources are the limits from the manifest.
@@ -366,6 +386,7 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 			Permissions: nonNil(m.Permissions), Installed: st != nil, ManifestSHA256: manifestSHA256(e.raw),
 			Consent: []string{}, Unsupported: []string{}, RoleHints: roleHints(m),
 		}
+		cm.GuestRights, cm.GuestRightNames = guestRights(m)
 		if st != nil {
 			cm.InstalledVersion = st.Version
 			updateOffer(&cm, e, dir, st, noPull, log)
@@ -389,7 +410,7 @@ func servedOnSocket(e catalogEntry, st *State) bool {
 // cannot be done, and the installed version. A stored manifest that
 // cannot be read offers no update.
 func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPull bool, log *slog.Logger) {
-	cm.Previous = &CatalogPrevious{Version: st.Version, Permissions: []string{}}
+	cm.Previous = &CatalogPrevious{Version: st.Version, Permissions: []string{}, GuestRights: []string{}}
 	oldRaw, err := os.ReadFile(manifestPath(dir, st.ID))
 	var old *manifest.Manifest
 	if err == nil {
@@ -399,7 +420,8 @@ func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPul
 		log.Warn("module catalog: the stored module.json is unreadable; no update offered", "module", st.ID)
 		return
 	}
-	cm.Previous = &CatalogPrevious{Version: old.Version, Image: old.Image, Egress: old.Egress, IngressPath: ingressPath(old), Permissions: nonNil(old.Permissions)}
+	cm.Previous = &CatalogPrevious{Version: old.Version, Image: old.Image, Egress: old.Egress, IngressPath: ingressPath(old), Permissions: nonNil(old.Permissions),
+		GuestRights: nonNil(old.Provides.GuestRights)}
 	cm.Consent = nonNil(consentChanges(old, e.m))
 	cm.Unsupported = nonNil(unsupportedChanges(old, e.m))
 	c, err := compareVersions(st.Version, e.m.Version)

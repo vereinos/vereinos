@@ -3,11 +3,19 @@ import { useTranslation } from 'react-i18next';
 import { Globe, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { helpHref } from '@/lib/help';
-import { moduleName, permissionLabelKey, roleHintChoices, type CatalogModule, type RoleHintChoice } from '@/lib/modules';
+import {
+  moduleName,
+  newGuestRights,
+  permissionLabelKey,
+  roleHintChoices,
+  type CatalogModule,
+  type RoleHintChoice,
+} from '@/lib/modules';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { useManageErrorText } from './module-dialogs';
+import { GuestRightList } from './module-guest-rights';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { wrapButtonClass } from './wrap-button';
@@ -237,9 +245,26 @@ function Changes({ entry: e }: { entry: CatalogModule }) {
             ),
         });
         break;
-      case 'provides':
-        items.push({ kind, node: t('modules.update.provides') });
+      case 'provides': {
+        const guests = newGuestRights(e);
+        items.push({
+          kind,
+          node:
+            guests.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                {t('modules.update.provides')}
+                <div className="flex flex-col gap-1">
+                  <p className="text-label-large">{t('modules.update.guestRights')}</p>
+                  <p>{t('modules.guestRights.intro')}</p>
+                  <GuestRightList rights={guests} names={e.guestRightNames} data="new" />
+                </div>
+              </div>
+            ) : (
+              t('modules.update.provides')
+            ),
+        });
         break;
+      }
       case 'image':
         items.push({
           kind,
