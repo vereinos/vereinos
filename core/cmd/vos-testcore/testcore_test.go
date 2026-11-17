@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 const (
@@ -539,6 +541,67 @@ func TestRoleDirectory(t *testing.T) {
 			etag := resp.Header.Get("ETag")
 			if !strings.HasPrefix(etag, `"`) {
 				t.Fatalf("no strong ETag: %q", etag)
+			}
+			again := do(t, h, http.MethodGet, path, nil, func(r *http.Request) {
+				r.SetBasicAuth(tc.user, tc.secret)
+				r.Header.Set("If-None-Match", etag)
+			})
+			if again.StatusCode != http.StatusNotModified {
+				t.Fatalf("with ETag: status %d", again.StatusCode)
+			}
+		})
+	}
+}
+
+func TestHelperDirectory(t *testing.T) {
+	const path = "http://127.0.0.1:8399/api/v1/module/helpers"
+	for _, tc := range []struct {
+		name, user, secret string
+		status             int
+	}{
+		{"right secret", "imkerei", testSecret, 200},
+		{"wrong secret", "imkerei", "wrong", 401},
+		{"other client", "chat", testSecret, 401},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			core := newCore(t, newFakeModule(t), "")
+			h := core.Handler()
+			resp := do(t, h, http.MethodGet, path, nil, func(r *http.Request) { r.SetBasicAuth(tc.user, tc.secret) })
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status %d, want %d", resp.StatusCode, tc.status)
+			}
+			if got := core.members.Load(); got != membersPending {
+				t.Fatalf("members status %v, want %s", got, membersPending)
+			}
+			if tc.status != 200 {
+				if resp.Header.Get("WWW-Authenticate") == "" {
+					t.Fatal("401 without WWW-Authenticate")
+				}
+				return
+			}
+			body, err := io.ReadAll(resp.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := vosconform.ValidateHelpers(body); err != nil {
+				t.Fatal(err)
+			}
+			var d struct{ Helpers []Helper }
+			if err := json.Unmarshal(body, &d); err != nil {
+				t.Fatal(err)
+			}
+			want := []Helper{{anna.Sub, bernd.Sub, bernd.Name, false}, {anna.Sub, tom.Sub, tom.Name, true}, {clara.Sub, gina.Sub, gina.Name, true}}
+			if !slices.Equal(d.Helpers, want) {
+				t.Fatalf("helpers %+v", d.Helpers)
+			}
+			for _, m := range members {
+				if m.Sub == tom.Sub || m.Sub == gina.Sub {
+					t.Fatal("a guest in the member directory")
+				}
+			}
+			etag := resp.Header.Get("ETag")
+			if !strings.HasPrefix(etag, `"`) || resp.Header.Get("Cache-Control") != "private, no-cache" {
+				t.Fatalf("ETag %q, Cache-Control %q", etag, resp.Header.Get("Cache-Control"))
 			}
 			again := do(t, h, http.MethodGet, path, nil, func(r *http.Request) {
 				r.SetBasicAuth(tc.user, tc.secret)

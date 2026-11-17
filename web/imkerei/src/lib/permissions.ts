@@ -1,4 +1,5 @@
 import { useMe } from '@/api/hooks';
+import { canEditAt } from '@/lib/rights';
 import { type ApiaryRole, RIGHT_PRINT, RIGHT_WRITE } from '@/types';
 
 // Only the server decides; the UI just hides what would be refused.
@@ -6,7 +7,7 @@ import { type ApiaryRole, RIGHT_PRINT, RIGHT_WRITE } from '@/types';
 export interface Permissions {
   /** May create apiaries (the write right of the core). */
   write: boolean;
-  /** May change hives and inspections of an apiary with this role. */
+  /** May change hives and inspections of an apiary with this role (the help right counts at shared apiaries). */
   editHives: (role: ApiaryRole | undefined) => boolean;
   /** May change or delete the apiary itself (owners only). */
   manageApiary: (role: ApiaryRole | undefined) => boolean;
@@ -20,7 +21,7 @@ export function usePermissions(): Permissions {
   return {
     write,
     print: rights.includes(RIGHT_PRINT),
-    editHives: (role) => write && (role === 'OWNER' || role === 'EDITOR'),
+    editHives: (role) => canEditAt(rights, role),
     manageApiary: (role) => write && role === 'OWNER',
   };
 }

@@ -211,7 +211,7 @@ func TestAPIRoles(t *testing.T) {
 
 	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
-	if len(cat.Rights) != 21 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[20] != "imkerei.nachweise.drucken" {
+	if len(cat.Rights) != 22 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[20] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 
@@ -629,7 +629,8 @@ func TestAPIRightGroups(t *testing.T) {
 		`{"module":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"rights":[` +
 			`{"id":"imkerei.staende.lesen","name":{"de":"Stände und Völker ansehen","en":"View apiaries and hives"}},` +
 			`{"id":"imkerei.staende.schreiben","name":{"de":"Stände, Völker und Durchsichten pflegen","en":"Manage apiaries, hives and inspections"}},` +
-			`{"id":"imkerei.nachweise.drucken"}]}`,
+			`{"id":"imkerei.nachweise.drucken"},` +
+			`{"id":"imkerei.helfen","name":{"de":"An freigegebenen Ständen mitarbeiten","en":"Help at shared apiaries"}}]}`,
 	}
 	if len(got.Groups) != len(want) {
 		t.Fatalf("groups = %s", rec.Body)

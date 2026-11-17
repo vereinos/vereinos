@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { forgetInspection, invalidateSynced, keepPlans, useMe } from '@/api/hooks';
 import { ForeignEntries } from '@/components/foreign-entries';
 import { Layout } from '@/components/layout';
 import { ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
+import { helpOnly } from '@/lib/nav';
 import { signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
 import { ApiaryCreatePage, ApiaryEditPage } from '@/pages/apiary-form';
@@ -75,7 +76,8 @@ export function App() {
   else {
     body = (
       <Routes>
-        <Route path="/" element={<OverviewPage />} />
+        {/* With the help right alone the start is the list of the shared apiaries. */}
+        <Route path="/" element={helpOnly(me.data.rights) ? <Navigate to="/apiaries" replace /> : <OverviewPage />} />
         <Route path="/apiaries" element={<ApiaryListPage />} />
         <Route path="/apiaries/create" element={<ApiaryCreatePage />} />
         <Route path="/apiaries/:id" element={<ApiaryDetailPage />} />

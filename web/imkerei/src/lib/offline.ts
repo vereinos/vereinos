@@ -7,13 +7,11 @@
 // stored ones only steer what the UI offers.
 import {
   type ApiaryList,
-  type ApiaryRole,
   type Batch,
   type Hive,
   type Inspection,
   type Me,
   type OfflineApiary,
-  RIGHT_WRITE,
   type Round,
   type RoundHive,
   type UserFeedType,
@@ -39,6 +37,7 @@ import {
   snapshotKeys,
   withSyncLock,
 } from './queue';
+import { canEditAt, mayEdit } from './rights';
 import { accountUnbound, boundAccount } from './sync';
 
 const APIARIES = 'apiaries';
@@ -159,8 +158,6 @@ async function ownStore(): Promise<boolean> {
   const bound = boundAccount();
   return bound !== null && (await getMeta())?.account === bound;
 }
-
-const editable = (role: ApiaryRole) => role === 'OWNER' || role === 'EDITOR';
 
 /**
  * Keeps ID, name and role of each apiary; rounds, hives, plans, inspections,
@@ -322,10 +319,10 @@ export async function refreshRounds(
 ): Promise<void> {
   try {
     const meta = await getMeta();
-    if (!meta || meta.account !== boundAccount() || !meta.rights.includes(RIGHT_WRITE)) return;
+    if (!meta || meta.account !== boundAccount() || !mayEdit(meta.rights)) return;
     if (meta.roundsAt !== undefined && now.getTime() - meta.roundsAt < ROUNDS_EVERY_MS) return;
     await putMeta({ ...meta, roundsAt: now.getTime() });
-    for (const a of list.apiaries.filter((x) => editable(x.role)).slice(0, MAX_ROUNDS)) {
+    for (const a of list.apiaries.filter((x) => canEditAt(meta.rights, x.role)).slice(0, MAX_ROUNDS)) {
       try {
         await saveRound(await load(a.id), now);
         if (loaders.hives) await saveHives(a.id, await loaders.hives(a.id), now);

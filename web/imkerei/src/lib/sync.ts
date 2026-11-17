@@ -15,7 +15,6 @@
 // plan closed elsewhere already counts as done (closedAlready); a move
 // that went through hands its updatedAt to the later records of the same
 // plan (followReschedule).
-import { RIGHT_WRITE } from '@/types';
 import { applyStep, type StoredBatch } from './batch-local';
 import { ApiError } from './api';
 import {
@@ -39,6 +38,7 @@ import {
 import { batchOf, submit, withIfUpdatedAt } from './save';
 import { followDelete, followUpdate, inspectionOf } from './insp-local';
 import { followPlan } from './plan-local';
+import { canEditAt } from './rights';
 
 export const SYNC_EVERY_MS = 30_000;
 const FIRST_WAIT_MS = 30_000;
@@ -83,9 +83,9 @@ export interface SyncOptions {
 export async function plansKeepable(apiaryId: string): Promise<boolean> {
   const bound = boundAccount();
   const meta = await getMeta();
-  if (!navigator.onLine || bound === null || meta?.account !== bound || !meta.rights.includes(RIGHT_WRITE)) return false;
+  if (!navigator.onLine || bound === null || meta?.account !== bound) return false;
   const role = (await getSnapshot<{ id: string; role: string }[]>('apiaries'))?.data.find((a) => a.id === apiaryId)?.role;
-  return role === 'OWNER' || role === 'EDITOR';
+  return canEditAt(meta.rights, role);
 }
 
 /**

@@ -1,16 +1,17 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/apiaries/components/sharing-tab.tsx, as a section
-// "Helfer" instead of a tab: the person comes from the member directory of
-// the core and the share holds at once, so there is no e-mail invitation
-// and nothing to accept.
+// "Helfer" instead of a tab: the person comes from the own helpers ("Meine
+// Helfer" of the core, guests too) or the member directory, and the share
+// holds at once, so there is no e-mail invitation and nothing to accept.
 import { LogOut, Trash2, UserPlus } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
+import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
-import { useAddMember, useDirectory, useLeaveApiary, useMembers, useRemoveMember, useUpdateMember } from '@/api/hooks';
+import { useAddMember, useDirectory, useLeaveApiary, useMe, useMembers, useRemoveMember, useUpdateMember } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field, selectClass } from '@/components/field';
 import { Modal } from '@/components/modal';
@@ -18,11 +19,12 @@ import { useOfflineReason } from '@/components/offline-reason';
 import { MutationError, statusOf } from '@/components/states';
 import { formatDate } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
-import type { Apiary, ApiaryMember } from '@/types';
+import { coreOrigin } from '@/lib/topbar';
+import type { Apiary, ApiaryMember, HelperEntry } from '@/types';
 
 type Role = ApiaryMember['role'];
 const ROLES: Role[] = ['VIEWER', 'EDITOR'];
-/** At most this many people show in the dialog; more ask to narrow the search. */
+/** At most this many people show in the dialog (both sections together); more ask to narrow the search. */
 export const MAX_SHOWN = 50;
 
 /** The section "Helfer" of an apiary page with network: managing for the owner, leaving for a helper. */
@@ -274,18 +276,26 @@ function AddForm({
     );
   }
 
-  const people = directory.data.members.filter((p) => !shared.has(p.userId));
-  if (people.length === 0) {
+  const helpers: HelperEntry[] = directory.data.helpers.filter((p) => !shared.has(p.userId));
+  const others = directory.data.members.filter((p) => !shared.has(p.userId));
+  const hint = directory.data.helpers.length === 0 ? <NoHelpers /> : null;
+  if (helpers.length === 0 && others.length === 0) {
     return (
       <div className="flex flex-col gap-4">
         <p className="text-body-large text-on-surface-variant">{t('sharing.emptyDirectory')}</p>
+        {hint}
         <div className="flex justify-end">{cancel}</div>
       </div>
     );
   }
   const needle = search.trim().toLocaleLowerCase();
-  const matches = needle === '' ? people : people.filter((p) => p.name.toLocaleLowerCase().includes(needle));
-  const shown = matches.slice(0, MAX_SHOWN);
+  const fits = (p: { name: string }) => needle === '' || p.name.toLocaleLowerCase().includes(needle);
+  const helperMatches = helpers.filter(fits);
+  const otherMatches = others.filter(fits);
+  const matches = [...helperMatches, ...otherMatches];
+  // The own helpers come first; together at most MAX_SHOWN.
+  const shownHelpers = helperMatches.slice(0, MAX_SHOWN);
+  const shownOthers = otherMatches.slice(0, MAX_SHOWN - shownHelpers.length);
   const chosen = matches.find((p) => p.userId === selected);
   const addStatus = statusOf(add.error);
 
@@ -297,6 +307,23 @@ function AddForm({
     }
     add.mutate({ userId: chosen.userId, role }, { onSuccess: () => onAdded(chosen.name) });
   };
+  const option = (p: { userId: string; name: string; guest?: boolean }) => (
+    <label key={p.userId} className="text-body-large flex min-h-12 items-center gap-3">
+      <input
+        type="radio"
+        name={`${id}-person`}
+        value={p.userId}
+        checked={selected === p.userId}
+        onChange={() => {
+          setSelected(p.userId);
+          setMissing(false);
+        }}
+        className="accent-primary size-5 shrink-0"
+      />
+      <span className="min-w-0 break-words">{p.name}</span>
+      {p.guest && <Badge variant="secondary">{t('sharing.guest')}</Badge>}
+    </label>
+  );
 
   return (
     <form noValidate className="flex flex-col gap-4" onSubmit={submit}>
@@ -304,29 +331,35 @@ function AddForm({
         {/* The directory loads after the dialog opened (focus on "Abbrechen" then): autoFocus moves it here once ready. */}
         <Input type="search" autoComplete="off" autoFocus value={search} onChange={(e) => setSearch(e.target.value)} />
       </Field>
+      {/* One radio group over both sections: one person is chosen, wherever they stand. */}
       <fieldset
         className="flex flex-col gap-1"
         aria-invalid={missing && !chosen ? true : undefined}
         aria-describedby={missing && !chosen ? `${id}-person` : undefined}
       >
         <legend className="text-title-small mb-2">{t('sharing.person')}</legend>
-        {shown.length === 0 && <p className="text-body-medium text-on-surface-variant">{t('sharing.noMatch')}</p>}
-        {shown.map((p) => (
-          <label key={p.userId} className="text-body-large flex min-h-12 items-center gap-3">
-            <input
-              type="radio"
-              name={`${id}-person`}
-              value={p.userId}
-              checked={selected === p.userId}
-              onChange={() => {
-                setSelected(p.userId);
-                setMissing(false);
-              }}
-              className="accent-primary size-5 shrink-0"
-            />
-            <span className="min-w-0 break-words">{p.name}</span>
-          </label>
-        ))}
+        {(helpers.length > 0 || hint) && (
+          <>
+            <h3 id={`${id}-helpers`} className="text-label-large text-on-surface-variant mt-1">
+              {t('sharing.myHelpers')}
+            </h3>
+            {hint}
+            <div role="group" aria-labelledby={`${id}-helpers`} className="flex flex-col gap-1">
+              {shownHelpers.map(option)}
+            </div>
+          </>
+        )}
+        {others.length > 0 && (
+          <>
+            <h3 id={`${id}-others`} className="text-label-large text-on-surface-variant mt-3">
+              {t('sharing.otherMembers')}
+            </h3>
+            <div role="group" aria-labelledby={`${id}-others`} className="flex flex-col gap-1">
+              {shownOthers.map(option)}
+            </div>
+          </>
+        )}
+        {matches.length === 0 && <p className="text-body-medium text-on-surface-variant">{t('sharing.noMatch')}</p>}
         {matches.length > MAX_SHOWN && (
           <p className="text-body-medium text-on-surface-variant">{t('sharing.narrow', { count: MAX_SHOWN })}</p>
         )}
@@ -368,6 +401,23 @@ function AddForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Without own helpers: where to invite them in the core (also guests without membership). */
+function NoHelpers() {
+  const { t } = useTranslation();
+  const me = useMe();
+  const core = me.isSuccess ? coreOrigin(me.data.coreUrl) : null;
+  return (
+    <p className="text-body-medium text-on-surface-variant">
+      {t('sharing.noHelpers')}{' '}
+      {core && (
+        <a href={`${core}/konto/helfer`} className="text-primary underline underline-offset-4">
+          {t('sharing.myHelpersLink')}
+        </a>
+      )}
+    </p>
   );
 }
 
