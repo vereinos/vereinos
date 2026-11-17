@@ -288,9 +288,13 @@ export interface RoleHint {
   reason: '' | 'builtin' | 'escalation';
 }
 
-/** What the page sends to take a suggested role over: the role as it saw it. */
+/**
+ * What the page sends to take a suggested role over: the suggested rights
+ * and the existing role as it saw them.
+ */
 export interface RoleHintChoice {
   role: string;
+  rights: string[];
   from_name?: string;
   from_rights?: string[];
 }
@@ -311,7 +315,11 @@ export function preselectedRoleHints(hints: readonly RoleHint[]): string[] {
 export function roleHintChoices(hints: readonly RoleHint[], selected: readonly string[]): RoleHintChoice[] {
   return openRoleHints(hints)
     .filter((h) => h.allowed && selected.includes(h.role))
-    .map((h) => (h.state === 'create' ? { role: h.role } : { role: h.role, from_name: h.roleName, from_rights: h.roleRights }));
+    .map((h) =>
+      h.state === 'create'
+        ? { role: h.role, rights: h.rights }
+        : { role: h.role, rights: h.rights, from_name: h.roleName, from_rights: h.roleRights },
+    );
 }
 
 /** The name of a suggested role or right in language, else in English, else its ID. */
@@ -551,7 +559,8 @@ export async function updateModule(entry: CatalogBinding, consent: readonly stri
  * Takes over suggested roles of the installed module id: the core creates
  * or extends them with names (in lang) and rights from the manifest it
  * stores, all or none. 403 reauth_required or forbidden, 404
- * not_installed, 409 changed when a role is no longer as the page saw it.
+ * not_installed, 409 changed when a role or the suggested rights are no
+ * longer as the page saw them.
  */
 export async function applyRoleHints(id: string, lang: 'de' | 'en', apply: readonly RoleHintChoice[]): Promise<void> {
   await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/role-hints`, { lang, apply });

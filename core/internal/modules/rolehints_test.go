@@ -237,26 +237,29 @@ func TestRoleHintsRefused(t *testing.T) {
 		status                int
 		code                  string
 	}{
-		{"not signed in", "", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"}]}`, http.StatusUnauthorized, "unauthenticated"},
-		{"without the right", "member", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"}]}`, http.StatusForbidden, "forbidden"},
-		{"without fresh confirmation", "stale", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"}]}`, http.StatusForbidden, "reauth_required"},
-		{"invalid module", "admin", Prefix + "/Imkerei/role-hints", `{"lang":"de","apply":[{"role":"imkerei-drucken"}]}`, http.StatusBadRequest, "invalid_module"},
-		{"not installed", "admin", Prefix + "/kasse/role-hints", `{"lang":"de","apply":[{"role":"imkerei-drucken"}]}`, http.StatusNotFound, "not_installed"},
-		{"role not in the manifest", "admin", hintsPath, `{"lang":"de","apply":[{"role":"kasse"}]}`, http.StatusBadRequest, "unknown_role_hint"},
-		{"other language", "admin", hintsPath, `{"lang":"fr","apply":[{"role":"imkerei-drucken"}]}`, http.StatusBadRequest, "invalid_request"},
+		{"not signed in", "", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`, http.StatusUnauthorized, "unauthenticated"},
+		{"without the right", "member", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`, http.StatusForbidden, "forbidden"},
+		{"without fresh confirmation", "stale", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`, http.StatusForbidden, "reauth_required"},
+		{"invalid module", "admin", Prefix + "/Imkerei/role-hints", `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`, http.StatusBadRequest, "invalid_module"},
+		{"not installed", "admin", Prefix + "/kasse/role-hints", `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`, http.StatusNotFound, "not_installed"},
+		{"role not in the manifest", "admin", hintsPath, `{"lang":"de","apply":[{"role":"kasse","rights":[]}]}`, http.StatusBadRequest, "unknown_role_hint"},
+		{"other language", "admin", hintsPath, `{"lang":"fr","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`, http.StatusBadRequest, "invalid_request"},
 		{"nothing to apply", "admin", hintsPath, `{"lang":"de","apply":[]}`, http.StatusBadRequest, "invalid_request"},
-		{"unknown field", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["core.members.write"]}]}`, http.StatusBadRequest, "invalid_request"},
-		{"name from the request", "admin", hintsPath, `{"lang":"de","name":"X","apply":[{"role":"imkerei-drucken"}]}`, http.StatusBadRequest, "invalid_request"},
-		{"role twice", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"},{"role":"imkerei-drucken"}]}`, http.StatusBadRequest, "invalid_request"},
-		{"from_name without from_rights", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imker","from_name":"Rolle imker"}]}`, http.StatusBadRequest, "invalid_request"},
-		{"trailing data", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"}]} {}`, http.StatusBadRequest, "invalid_request"},
+		{"unknown field", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"],"grant":["core.members.write"]}]}`, http.StatusBadRequest, "invalid_request"},
+		{"without the seen rights", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"}]}`, http.StatusBadRequest, "invalid_request"},
+		// The page showed other rights than the installed manifest suggests.
+		{"other rights than seen", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]},{"role":"imker","rights":["imkerei.staende.lesen"],"from_name":"Rolle imker","from_rights":["imkerei.staende.lesen"]}]}`, http.StatusConflict, "changed"},
+		{"name from the request", "admin", hintsPath, `{"lang":"de","name":"X","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`, http.StatusBadRequest, "invalid_request"},
+		{"role twice", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]},{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`, http.StatusBadRequest, "invalid_request"},
+		{"from_name without from_rights", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imker","rights":["imkerei.staende.lesen","imkerei.staende.schreiben","imkerei.nachweise.drucken"],"from_name":"Rolle imker"}]}`, http.StatusBadRequest, "invalid_request"},
+		{"trailing data", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]} {}`, http.StatusBadRequest, "invalid_request"},
 		{"too large", "admin", hintsPath, `{"lang":"de","apply":[{"role":"` + string(make([]byte, maxRoleHintsBody)) + `"}]}`, http.StatusRequestEntityTooLarge, "too_large"},
 		// The role changed after the page read it: nothing is written.
-		{"stale from_rights", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"},{"role":"imker","from_name":"Rolle imker","from_rights":[]}]}`, http.StatusConflict, "changed"},
-		{"exists by now", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"},{"role":"imker"}]}`, http.StatusConflict, "changed"},
+		{"stale from_rights", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]},{"role":"imker","rights":["imkerei.staende.lesen","imkerei.staende.schreiben","imkerei.nachweise.drucken"],"from_name":"Rolle imker","from_rights":[]}]}`, http.StatusConflict, "changed"},
+		{"exists by now", "admin", hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]},{"role":"imker","rights":["imkerei.staende.lesen","imkerei.staende.schreiben","imkerei.nachweise.drucken"]}]}`, http.StatusConflict, "changed"},
 		// imkerei-drucken alone is allowed, imker breaks rule 3: neither.
 		{"one breaks the escalation rules", "manager", hintsPath,
-			`{"lang":"de","apply":[{"role":"imkerei-drucken"},{"role":"imker","from_name":"Rolle imker","from_rights":["imkerei.staende.lesen"]}]}`, http.StatusForbidden, "forbidden"},
+			`{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]},{"role":"imker","rights":["imkerei.staende.lesen","imkerei.staende.schreiben","imkerei.nachweise.drucken"],"from_name":"Rolle imker","from_rights":["imkerei.staende.lesen"]}]}`, http.StatusForbidden, "forbidden"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newHintFixture(t)
@@ -281,7 +284,7 @@ func TestRoleHintsApply(t *testing.T) {
 	admin, err := f.svc.GetRole(f.ctx, roles.AdminRole)
 	f.must(err)
 	rec := do(t, f.h, "admin", http.MethodPost, hintsPath,
-		`{"lang":"en","apply":[{"role":"imkerei-drucken"},{"role":"imker","from_name":"Rolle imker","from_rights":["imkerei.staende.lesen"]}]}`)
+		`{"lang":"en","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]},{"role":"imker","rights":["imkerei.staende.lesen","imkerei.staende.schreiben","imkerei.nachweise.drucken"],"from_name":"Rolle imker","from_rights":["imkerei.staende.lesen"]}]}`)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -329,11 +332,48 @@ func TestRoleHintsApply(t *testing.T) {
 // A non-admin with the rights of a suggestion takes it over.
 func TestRoleHintsApplyAsManager(t *testing.T) {
 	f := newHintFixture(t)
-	rec := do(t, f.h, "manager", http.MethodPost, hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken"}]}`)
+	rec := do(t, f.h, "manager", http.MethodPost, hintsPath, `{"lang":"de","apply":[{"role":"imkerei-drucken","rights":["imkerei.nachweise.drucken"]}]}`)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	if r, err := f.svc.GetRole(f.ctx, "imkerei-drucken"); err != nil || r.Name != "Nachweise drucken" {
 		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+// An update between showing the suggestions and taking them over: the
+// rights the page showed no longer match the installed manifest, so
+// nothing is written until the page sends what it shows now.
+func TestRoleHintsUpdatedBetweenPreviewAndApply(t *testing.T) {
+	f := newHintFixture(t)
+	seen := f.hints("admin")["imkerei-drucken"].Rights
+	updated, err := manifest.Parse([]byte(strings.Replace(hintManifest,
+		`"rights": ["imkerei.nachweise.drucken"]}`, `"rights": ["imkerei.nachweise.drucken", "imkerei.staende.schreiben"]}`, 1)))
+	f.must(err)
+	f.m = updated
+	beforeRoles, beforeCounts := f.state()
+	n := len(f.entries())
+	body := func(rights []string) string {
+		b, err := json.Marshal(map[string]any{"lang": "de", "apply": []map[string]any{{"role": "imkerei-drucken", "rights": rights}}})
+		f.must(err)
+		return string(b)
+	}
+	rec := do(t, f.h, "admin", http.MethodPost, hintsPath, body(seen))
+	if rec.Code != http.StatusConflict || errorCode(t, rec) != "changed" {
+		t.Fatalf("%d %s, want 409 changed", rec.Code, rec.Body)
+	}
+	afterRoles, afterCounts := f.state()
+	if !reflect.DeepEqual(afterRoles, beforeRoles) || !reflect.DeepEqual(afterCounts, beforeCounts) || len(f.entries()) != n {
+		t.Fatalf("changed: %+v -> %+v", beforeRoles, afterRoles)
+	}
+	// Shown anew, in another order: taken over.
+	rec = do(t, f.h, "admin", http.MethodPost, hintsPath, body([]string{string(rSchreiben), string(rDrucken)}))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	r, err := f.svc.GetRole(f.ctx, "imkerei-drucken")
+	f.must(err)
+	if !slices.Equal(r.Rights, []access.Right{rDrucken, rSchreiben}) {
+		t.Fatalf("rights %v", r.Rights)
 	}
 }

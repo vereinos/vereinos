@@ -147,10 +147,13 @@ func (v *roleView) hints(hs []CatalogRoleHint) []roleHintJSON {
 }
 
 // roleHints takes suggested roles of the installed module {id} over:
-// {"lang":"de"|"en","apply":[{"role","from_name","from_rights"}]}. Name
-// and rights come from the manifest the core stores for the module, never
-// from the request; from_name and from_rights are what the page showed of
-// an existing role and are left out for a role to create. Everything
+// {"lang":"de"|"en","apply":[{"role","rights","from_name","from_rights"}]}.
+// Name and rights come from the manifest the core stores for the module,
+// never from the request; rights are the suggested rights the page showed
+// and must still be those of the installed manifest, so an update between
+// showing and taking over cannot slip in rights nobody saw. from_name and
+// from_rights are what the page showed of an existing role and are left
+// out for a role to create. Everything
 // happens in one transaction under the escalation rules of the roles,
 // with the person as actor.
 func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -167,6 +170,7 @@ func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Pri
 		Lang  string `json:"lang"`
 		Apply []struct {
 			Role       string    `json:"role"`
+			Rights     *[]string `json:"rights"`
 			FromName   *string   `json:"from_name"`
 			FromRights *[]string `json:"from_rights"`
 		} `json:"apply"`
@@ -184,7 +188,7 @@ func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Pri
 	}
 	seen := map[string]bool{}
 	for _, a := range in.Apply {
-		if seen[a.Role] || (a.FromName == nil) != (a.FromRights == nil) {
+		if seen[a.Role] || a.Rights == nil || (a.FromName == nil) != (a.FromRights == nil) {
 			writeError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
@@ -212,6 +216,10 @@ func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Pri
 			return
 		}
 		suggested := toRights(hint.Rights)
+		if !sameRights(*a.Rights, hint.Rights) {
+			writeError(w, http.StatusConflict, "changed")
+			return
+		}
 		if a.FromName == nil {
 			changes = append(changes, roles.Change{ID: hint.Role, Create: true, Name: strings.TrimSpace(hint.Name[in.Lang]), Rights: suggested})
 			continue
@@ -254,6 +262,14 @@ func fromRights(rs []access.Right) []string {
 		out[i] = string(r)
 	}
 	return out
+}
+
+// sameRights reports whether a and b name the same rights, in any order.
+func sameRights(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(slices.Compact(a), slices.Compact(b))
 }
 
 // union returns the rights of a and b, sorted, each once.

@@ -166,8 +166,8 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   expect(core.hintBodies[0]).toEqual({
     lang: 'de',
     apply: [
-      { role: 'imkerei-lesen' },
-      { role: 'imker', from_name: 'Imkerinnen und Imker mit einem recht langen Namen für die Rolle', from_rights: ['imkerei.staende.lesen'] },
+      { role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] },
+      { role: 'imker', rights: Object.keys(RIGHT_NAMES), from_name: 'Imkerinnen und Imker mit einem recht langen Namen für die Rolle', from_rights: ['imkerei.staende.lesen'] },
     ],
   });
   await expect(review.getByText(t('modules.roleHints.changed'))).toBeVisible();
@@ -176,7 +176,7 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   await review.getByRole('button', { name: t('modules.roleHints.apply') }).click();
   await expect(review).toBeHidden();
   await expect(page.getByText(t('modules.roleHints.applied_one', { count: 1 }))).toBeVisible();
-  expect(core.hintBodies[1]).toEqual({ lang: 'de', apply: [{ role: 'imkerei-lesen' }] });
+  expect(core.hintBodies[1]).toEqual({ lang: 'de', apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }] });
   await page.evaluate(() => window.scrollTo(0, 0));
   await vos.check('Rollen übernommen');
 });

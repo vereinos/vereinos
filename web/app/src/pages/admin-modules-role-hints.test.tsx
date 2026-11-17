@@ -251,7 +251,7 @@ describe('suggested roles when adding a module', () => {
     expect(bodies).toEqual([
       {
         lang: 'de',
-        apply: [{ role: 'imkerei-lesen' }, { role: 'imker', from_name: 'Imkerinnen <b>&</b> Imker', from_rights: ['imkerei.staende.lesen'] }],
+        apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }, { role: 'imker', rights: ['imkerei.staende.lesen', 'imkerei.staende.schreiben', 'imkerei.nachweise.drucken'], from_name: 'Imkerinnen <b>&</b> Imker', from_rights: ['imkerei.staende.lesen'] }],
       },
     ]);
     expect(main().querySelector('[data-outcome="succeeded"]')).not.toBeNull();
@@ -296,10 +296,18 @@ describe('suggested roles when adding a module', () => {
     expect(failed.querySelector('a[href="/verwaltung/rollen"]')?.textContent).toBe('Zu den Rollen');
   });
 
-  it('shows the fresh suggestions when a role changed meanwhile', async () => {
+  it('shows the fresh suggestions when a role or the suggestion changed meanwhile', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const bodies: unknown[] = [];
-    const fresh = hint({ state: 'extend', role_name: 'Lesen', role_rights: ['imkerei.x'], missing: ['imkerei.staende.lesen'], holders: 1 });
+    // Meanwhile the role exists and an update suggests one more right.
+    const fresh = hint({
+      state: 'extend',
+      rights: ['imkerei.staende.lesen', 'imkerei.staende.schreiben'],
+      role_name: 'Lesen',
+      role_rights: ['imkerei.x'],
+      missing: ['imkerei.staende.lesen', 'imkerei.staende.schreiben'],
+      holders: 1,
+    });
     const mock = setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] }), () => jsonResponse({ supervisor: 'ok', modules: [INSTALLED] })],
       [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [done()] })],
@@ -338,8 +346,18 @@ describe('suggested roles when adding a module', () => {
     await click(button(dialog, 'Rollen übernehmen')!);
     await flush();
     expect(bodies).toEqual([
-      { lang: 'de', apply: [{ role: 'imkerei-lesen' }] },
-      { lang: 'de', apply: [{ role: 'imkerei-lesen', from_name: 'Lesen', from_rights: ['imkerei.x'] }] },
+      { lang: 'de', apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }] },
+      {
+        lang: 'de',
+        apply: [
+          {
+            role: 'imkerei-lesen',
+            rights: ['imkerei.staende.lesen', 'imkerei.staende.schreiben'],
+            from_name: 'Lesen',
+            from_rights: ['imkerei.x'],
+          },
+        ],
+      },
     ]);
     expect(openDialog()).toBeUndefined();
     expect(main().querySelector('[data-role-hints-outcome="applied"]')).not.toBeNull();
@@ -406,7 +424,7 @@ describe('suggested roles when updating a module', () => {
     expect(calls(mock)).not.toContain(HINTS);
     await tick();
     await flush();
-    expect(bodies).toEqual([{ lang: 'en', apply: [{ role: 'imkerei-lesen' }] }]);
+    expect(bodies).toEqual([{ lang: 'en', apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }] }]);
   });
 });
 
@@ -414,8 +432,8 @@ describe('roleHintChoices', () => {
   it('sends what the page saw of an extended role and leaves out what may not be taken over', () => {
     const [m] = toCatalog({ modules: [entry([hint(), IMKER_EXTEND, DRUCKEN_FORBIDDEN, PRESENT])] });
     expect(roleHintChoices(m!.roleHints, ['imkerei-lesen', 'imker', 'imkerei-drucken', 'schon-da'])).toEqual([
-      { role: 'imkerei-lesen' },
-      { role: 'imker', from_name: 'Imkerinnen <b>&</b> Imker', from_rights: ['imkerei.staende.lesen'] },
+      { role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] },
+      { role: 'imker', rights: ['imkerei.staende.lesen', 'imkerei.staende.schreiben', 'imkerei.nachweise.drucken'], from_name: 'Imkerinnen <b>&</b> Imker', from_rights: ['imkerei.staende.lesen'] },
     ]);
   });
 
