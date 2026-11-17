@@ -1,17 +1,41 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
+import { fetchMe, type Me } from './guests';
 import { clearLater, forgetAllDevices, forgetThisDevice } from './push';
 import { clearNotice } from './second-factor-notice';
 import { forgetStored as forgetTransport } from './transport';
 
+/**
+ * guest: a guest account is signed in. GET /status reports guests as signed
+ * out (the core keeps them out of everything but its allowlist), so the
+ * state comes from GET /me.
+ */
 export type AuthState =
   | { state: 'loading' }
   | { state: 'error' }
-  | { state: 'ready'; status: AuthStatus };
+  | { state: 'ready'; status: AuthStatus }
+  | { state: 'guest'; me: Me };
+
+/**
+ * Reads GET /status and, without a session, GET /me, which a guest's
+ * session passes. If /me fails, the browser counts as signed out: the
+ * core decides anyway, and a guest then just sees the sign-in page.
+ */
+async function load(): Promise<AuthState> {
+  const status = await fetchStatus();
+  if (status.authenticated || status.setupRequired) return { state: 'ready', status };
+  try {
+    const me = await fetchMe();
+    if (me.kind === 'guest') return { state: 'guest', me };
+  } catch {
+    // 401 without a session; anything else counts the same.
+  }
+  return { state: 'ready', status };
+}
 
 interface AuthContextValue {
   auth: AuthState;
-  /** Reads GET /status again, e.g. after signing in. */
+  /** Reads GET /status (and GET /me) again, e.g. after signing in. */
   refresh: () => Promise<void>;
   /** Ends this session (or all sessions); the guard then shows the sign-in page. */
   signOut: (everywhere?: boolean) => Promise<void>;
@@ -27,13 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const status = await fetchStatus();
+      const next = await load();
       // A new sign-in: "Later" in the push hint and in the transport is over.
-      if (status.authenticated && !signedIn.current) {
+      if (next.state === 'ready' && next.status.authenticated && !signedIn.current) {
         clearLater();
         forgetTransport();
       }
-      setAuth({ state: 'ready', status });
+      setAuth(next);
     } catch {
       setAuth({ state: 'error' });
     }
@@ -41,8 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    fetchStatus().then(
-      (status) => active && setAuth({ state: 'ready', status }),
+    load().then(
+      (next) => active && setAuth(next),
       () => active && setAuth({ state: 'error' }),
     );
     return () => {

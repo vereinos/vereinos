@@ -247,7 +247,7 @@
       },
       "passkey": {
         "title": "Guest set up a passkey",
-        "text": "{{name}} set up a passkey on {{device}}. If this was not {{name}}, reset the access under “My helpers”."
+        "text": "{{name}} set up a passkey on {{device}}. If this was not {{name}}, reset the access under Account → My helpers."
       }
     }
   }

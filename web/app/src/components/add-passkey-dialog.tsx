@@ -7,16 +7,24 @@ import { TextField } from './text-field';
 
 /**
  * Asks for an optional name and creates a passkey. onAdd reports errors
- * through report and resolves true when the passkey was added.
+ * through report and resolves true when the passkey was added. As an
+ * assistant (the offer after a guest link) it has its own title and text
+ * and "Later" and "Not now" (choices) instead of "Cancel".
  */
 export function AddPasskeyDialog({
   open,
   onClose,
   onAdd,
+  title,
+  intro,
+  choices,
 }: {
   open: boolean;
   onClose: () => void;
   onAdd: (name: string, signal: AbortSignal, report: (msg: string) => void) => Promise<boolean>;
+  title?: string;
+  intro?: string;
+  choices?: { onLater: () => void; onNotNow: () => void };
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
@@ -24,10 +32,14 @@ export function AddPasskeyDialog({
   const [busy, setBusy] = useState(false);
   const prompt = useRef<AbortController | null>(null);
 
-  function close() {
+  function reset() {
     prompt.current?.abort();
     setName('');
     setError('');
+  }
+
+  function close() {
+    reset();
     onClose();
   }
 
@@ -48,9 +60,9 @@ export function AddPasskeyDialog({
   }
 
   return (
-    <Dialog open={open} title={t('auth.security.passkeys.addTitle')} onClose={close}>
+    <Dialog open={open} title={title ?? t('auth.security.passkeys.addTitle')} onClose={close}>
       <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        <p className="text-body-medium">{t('auth.security.passkeys.addIntro')}</p>
+        <p className="text-body-medium">{intro ?? t('auth.security.passkeys.addIntro')}</p>
         <TextField
           label={t('auth.security.passkeys.nameLabel')}
           hint={t('auth.security.passkeys.nameHint')}
@@ -66,9 +78,34 @@ export function AddPasskeyDialog({
           {busy ? t('auth.followDevice') : ''}
         </p>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={close}>
-            {t('auth.cancel')}
-          </Button>
+          {choices ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  reset();
+                  choices.onNotNow();
+                }}
+              >
+                {t('guests.passkey.notNow')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  reset();
+                  choices.onLater();
+                }}
+              >
+                {t('guests.passkey.later')}
+              </Button>
+            </>
+          ) : (
+            <Button type="button" variant="ghost" onClick={close}>
+              {t('auth.cancel')}
+            </Button>
+          )}
           <Button type="submit" aria-disabled={busy || undefined}>
             <KeyRound aria-hidden="true" />
             {t('auth.security.passkeys.create')}

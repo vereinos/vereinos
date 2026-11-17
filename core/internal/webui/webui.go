@@ -43,6 +43,11 @@ func newHandler(files fs.FS) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		if guestPage(urlPath) {
+			// A guest link holds its token in the fragment; the page
+			// itself must not land in a search index either.
+			w.Header().Set("X-Robots-Tag", "noindex")
+		}
 		if name != "" && isFile(files, name) {
 			switch {
 			case name == indexFile:
@@ -82,6 +87,11 @@ func reserved(urlPath string) bool {
 		}
 	}
 	return false
+}
+
+// guestPage reports the pages of guests (/gast and below).
+func guestPage(urlPath string) bool {
+	return urlPath == "/gast" || strings.HasPrefix(urlPath, "/gast/")
 }
 
 // hidden reports dot files such as .gitkeep, which are not part of the UI.

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { useAuth } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
+import { GUEST_START_PATH, isGuestPath } from '@/lib/guests';
 import { ContinueToModule } from '@/components/continue-to-module';
 import { continuePath } from '@/pages/sign-in';
 import { SecondFactorRequiredPage } from '@/pages/second-factor-required';
@@ -11,7 +12,11 @@ import { SecondFactorRequiredPage } from '@/pages/second-factor-required';
 export const SETUP_PATH = '/einrichten';
 export const SIGN_IN_PATH = '/anmelden';
 
-/** Sends every page to setup or sign-in until there is a session. */
+/**
+ * Sends every page to setup or sign-in until there is a session. A guest
+ * gets only the guest pages (/gast/…): no shell, no desk, no club
+ * functions; the core allows it nothing else either.
+ */
 export function AuthGate() {
   const { t } = useTranslation();
   const { auth, refresh } = useAuth();
@@ -52,6 +57,9 @@ export function AuthGate() {
     );
   }
 
+  if (auth.state === 'guest') {
+    return isGuestPath(pathname) ? <Outlet /> : <Navigate to={GUEST_START_PATH} replace />;
+  }
   const { status } = auth;
   if (status.setupRequired) {
     setUpHere.current = true;
@@ -72,7 +80,7 @@ export function AuthGate() {
     const next = continuePath(new URLSearchParams(search).get('weiter'));
     if (next) return <ContinueToModule to={next} />;
   }
-  if (pathname === SETUP_PATH || pathname === SIGN_IN_PATH) {
+  if (pathname === SETUP_PATH || pathname === SIGN_IN_PATH || isGuestPath(pathname)) {
     return <Navigate to="/" replace />;
   }
   if (enforced) {

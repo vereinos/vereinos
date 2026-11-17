@@ -138,9 +138,18 @@ export function AccountsPage() {
             <ul className="flex flex-col divide-y divide-outline-variant">
               {page.accounts.map((a) => (
                 <li key={a.id} className="flex flex-col gap-1 py-3">
-                  <p className="text-title-medium wrap-anywhere">{a.displayName}</p>
+                  <p className="flex flex-wrap items-center gap-2 text-title-medium wrap-anywhere">
+                    {a.displayName}
+                    {a.kind === 'guest' && (
+                      <span className="rounded-small bg-secondary-container px-2 text-label-medium text-on-secondary-container">
+                        {t('accounts.list.guest')}
+                      </span>
+                    )}
+                  </p>
                   <p className="text-body-medium text-on-surface-variant">
-                    {a.memberId === null ? (
+                    {a.kind === 'guest' ? (
+                      t('accounts.list.hosts', { count: a.hostCount ?? 0 })
+                    ) : a.memberId === null ? (
                       t('accounts.list.noMember')
                     ) : memberName(a.memberId) ? (
                       <>
@@ -154,7 +163,14 @@ export function AccountsPage() {
                   {a.status === 'disabled' && (
                     <p className="self-start rounded-small bg-error-container px-2 py-1 text-label-large text-on-error-container">
                       {a.disabledAt
-                        ? t('accounts.list.disabledSince', { date: date(a.disabledAt), reason: t(`accounts.list.disabledBy.${a.disabledReason ?? 'admin'}`) })
+                        ? t('accounts.list.disabledSince', {
+                            date: date(a.disabledAt),
+                            // member_left of a guest: its last host is gone.
+                            reason:
+                              a.kind === 'guest' && a.disabledReason === 'member_left'
+                                ? t('accounts.list.disabledBy.guestWithoutHost')
+                                : t(`accounts.list.disabledBy.${a.disabledReason ?? 'admin'}`),
+                          })
                         : t('accounts.list.disabled')}
                     </p>
                   )}

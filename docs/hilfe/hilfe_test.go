@@ -23,6 +23,7 @@ var required = map[string][]string{
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
+	"gaeste":                   {"einladen", "teilen", "annehmen", "neuer-link", "zuruecksetzen", "messenger", "gastzugang", "datenschutz"},
 	"ki":                       {"dienst", "ort", "drittland", "auftragsverarbeitung", "schluessel", "test", "import"},
 	"kern-update":              {"ablauf", "rueckweg"},
 	"ki-anwendungen":           {"einrichten", "werkzeuge", "trennen"},
@@ -96,7 +97,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"abteilungen", "Departments"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"supervisor", "Connecting the supervisor"}, {"transport", "Transport"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
+	want := []Summary{{"abteilungen", "Departments"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"gaeste", "Helpers and guests"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"supervisor", "Connecting the supervisor"}, {"transport", "Transport"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}

@@ -6,6 +6,7 @@ import type { ModuleEntry } from '@vereinos/topbar/data';
 import { DeskItems } from '@/components/desk-items';
 import { DeskTiles } from '@/components/desk-tiles';
 import { DeskWizards } from '@/components/desk-wizards';
+import { HelperInviteReminder } from '@/components/helper-invite-reminder';
 import { SecondFactorReminder } from '@/components/second-factor-notice';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
@@ -33,6 +34,8 @@ export function HomePage() {
       <Notices />
 
       <SecondFactorReminder />
+
+      <HelperInviteReminder />
 
       <DeskSections />
 

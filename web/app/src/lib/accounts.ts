@@ -28,6 +28,10 @@ export interface AdminAccount {
    * member or date. While it is set, the account gets no new role.
    */
   memberLeftOn: string | null;
+  /** A guest (docs/konzept-gastkonten.md); "regular" for a core without guests. */
+  kind: 'regular' | 'guest';
+  /** Number of hosts of a guest; null for other accounts. */
+  hostCount: number | null;
 }
 
 export interface Invite {
@@ -77,6 +81,8 @@ function toAccount(v: unknown): AdminAccount {
     disabledReason: a.disabled_reason,
     lockedRoles: a.locked_roles,
     memberLeftOn: a.member_left_on ?? null,
+    kind: a.kind === 'guest' ? 'guest' : 'regular',
+    hostCount: typeof a.host_count === 'number' ? a.host_count : null,
   };
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Bell, CircleHelp, FileArchive, LogOut, MailCheck, ShieldCheck, Wrench, X } from 'lucide-react';
+import { Bell, CircleHelp, FileArchive, HandHelping, LogOut, MailCheck, ShieldCheck, Wrench, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { OFFERED, type Language } from '@/i18n';
@@ -11,6 +11,7 @@ import { errorKind } from '@/lib/auth';
 import { MY_DATA_PATH } from '@/lib/data-export';
 import { useAuth } from '@/lib/auth-context';
 import { useGrants } from '@/lib/grants-context';
+import { HELPERS_PATH } from '@/lib/guests';
 import { HELP_PATH } from '@/lib/help';
 import { CONSENT_PARAM, INBOX_PATH } from '@/lib/inbox';
 import { NOTIFICATION_SETTINGS_PATH } from '@/lib/notifications';
@@ -216,6 +217,16 @@ export function SettingsMenu({
           <FileArchive aria-hidden="true" />
           {t('dataExport.menu')}
         </Link>
+        {account?.member && (
+          <Link
+            to={HELPERS_PATH}
+            onClick={() => onClose(false)}
+            className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+          >
+            <HandHelping aria-hidden="true" />
+            {t('helpers.menu')}
+          </Link>
+        )}
         <Link
           to={NOTIFICATION_SETTINGS_PATH}
           onClick={() => onClose(false)}

@@ -1,0 +1,37 @@
+# Helpers and guests
+
+As a member you can invite people who help you in modules such as the beekeeping, for example your partner, friends or your children. They need no membership, no password and no email address. Someone with such an account is called a **guest**.
+
+## Inviting {#einladen}
+
+Under **Profile and settings → My helpers** tap **Invite a helper**. The assistant briefly explains what a guest sees and asks for a note only for you, such as “brother-in-law Tom”. Then you confirm with your passkey that it is you and get a link. The button is missing while the administration has not allowed guests or you lack the right “Invite guests and helpers”.
+
+## Sharing the link {#teilen}
+
+**Share** opens the share menu of your phone, for example for WhatsApp or SMS. Without that menu you copy the link with **Copy**. If the person sits next to you, they scan the QR code. The link is shown only once, is valid for 7 days and can be redeemed only once. Open invitations are listed under **My helpers**; **Revoke** makes a link stop working.
+
+## Accepting an invitation {#annehmen}
+
+The invited person opens the link, enters a name (a nickname is fine) and taps **Accept**. They are then signed in on this phone. Afterwards they can set up a passkey or choose **Later** or **Not now**. If someone is signed in already, the page accepts the invitation with that account if they want.
+
+## New link {#neuer-link}
+
+If your guest has a new phone or was signed out, tap **Send a new link** next to them. The link is valid for 24 hours. Redeeming it signs out all other devices and deletes all passkeys of the guest. If a guest has several hosts, only the main host sends new links; the others see their name. If a link is not valid or already used, the guest asks their host for a new one.
+
+## Resetting or ending access {#zuruecksetzen}
+
+**Reset access** signs your guest out on all devices and deletes their passkeys, for example when a phone is lost. You keep helping each other; to sign in they need a new link. **End access** ends working together. Without another host the guest access is locked and deleted after 7 days. Under **My helpers** you see for each guest the signed-in devices and whether a passkey is set up.
+
+## Messenger browser {#messenger}
+
+Some messengers open links in a browser of their own built into the app. The page then first shows **Open in the browser**: from the menu ⋮ you open the link in the real browser of your phone and stay signed in more safely there. **Copy link** lets you paste it yourself, **Continue here anyway** goes on without switching.
+
+## My guest access {#gastzugang}
+
+As a guest you reach **My guest access** with the button **Sign out** at the top right. There you change your name and the language, manage your passkeys, leave hosts and request an access report under **My data**. Adding a passkey works only right after opening a link. If you leave your last host, your account is locked and deleted after 7 days.
+
+## Privacy {#datenschutz}
+
+The controller is the club. We store the name you choose yourself, a coarse device name such as “Android · Chrome” (no IP address), your passkeys if you set any up, and whom you work with. Your host sees your name, your devices and whether you have a passkey. Modules your host works in get your name and that you help them. The purpose is working together with the member who invited you; the legal basis is Art. 6(1)(b) GDPR, and (f) for what your host sees.
+
+Periods: an invitation is valid for 7 days, a new sign-in link for 24 hours. You stay signed in on your device as long as you use it at least every 90 days, at most 180 days. Everything is deleted 7 days after your guest access ends. Under 16 only with your parents' consent. You get an access report under **My guest access → My data**; you can end your guest access there at any time.

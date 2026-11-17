@@ -11,6 +11,14 @@ test('Einrichtung und Navigation', async ({ page, vos }) => {
   await page.route('**/api/v1/club/wizard', (route) =>
     route.request().method() === 'GET' ? route.fulfill({ json: { state: 'open', step: 2 } }) : route.continue(),
   );
+  // The set-up links the administrator with a member (ADMIN_MEMBER); the
+  // step shows its switch only for an account without one.
+  await page.route('**/api/v1/auth/status', async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { account?: { member?: boolean } };
+    if (json.account) json.account.member = false;
+    await route.fulfill({ response, json });
+  });
   await page.goto('/verwaltung/verein/einrichten');
   await expect(page.getByRole('heading', { level: 1, name: t('clubWizard.member.title') })).toBeVisible();
   const toggle = page.getByRole('switch', { name: t('clubWizard.member.switch') });

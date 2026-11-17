@@ -23,6 +23,13 @@ export const SESSION = path.join(CORE_DIR, 'session.json');
 /** The display name of the administrator the set-up creates. */
 export const ADMIN = 'Erika Vorstand';
 
+/**
+ * The member the set-up links with the administrator's account (POST
+ * /api/v1/members/self): inviting helpers needs a member. Not in MEMBERS,
+ * which the flows look for by name.
+ */
+export const ADMIN_MEMBER = { given_name: 'Erika', family_name: 'Vorstand', joined_on: '2018-04-01' };
+
 /** Invented members; the flow mitglieder looks for these three. */
 export const MEMBERS = [
   { given_name: 'Anna', family_name: 'Beispiel', joined_on: '2019-03-01' },

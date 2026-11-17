@@ -14,6 +14,8 @@ const top = texts('topbar');
 test.use({ storageState: { cookies: [], origins: [] }, trace: 'off' });
 
 test('Anmelden', async ({ page, vos }) => {
+  // Signed out, the app asks GET /api/v1/me whether a guest is signed in.
+  vos.expectAnswer('/api/v1/me', 401);
   await page.goto('/');
   await expect(page).toHaveURL(/\/anmelden$/);
   await expect(page.getByRole('heading', { level: 1, name: t('auth.signIn.title') })).toBeVisible();

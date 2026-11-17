@@ -51,6 +51,8 @@ describe('listAccounts', () => {
         disabledReason: null,
         lockedRoles: [],
         memberLeftOn: '2026-12-31',
+        kind: 'regular',
+        hostCount: null,
       },
       {
         id: 'acc-2',
@@ -62,8 +64,18 @@ describe('listAccounts', () => {
         disabledReason: 'admin',
         lockedRoles: ['kassenwart'],
         memberLeftOn: '2026-12-31',
+        kind: 'regular',
+        hostCount: null,
       },
     ]);
+  });
+
+  it('reads kind and the number of hosts of a guest', async () => {
+    const guest = { ...ACTIVE, member_id: null, member_left_on: null, kind: 'guest', host_count: 2 };
+    stubFetch(() => jsonResponse({ accounts: [guest, { ...ACTIVE, kind: 'regular', host_count: null }] }));
+    const [g, r] = await listAccounts();
+    expect([g?.kind, g?.hostCount]).toEqual(['guest', 2]);
+    expect([r?.kind, r?.hostCount]).toEqual(['regular', null]);
   });
 
   it.each([

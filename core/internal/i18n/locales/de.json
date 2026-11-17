@@ -247,7 +247,7 @@
       },
       "passkey": {
         "title": "Gast hat einen Passkey eingerichtet",
-        "text": "{{name}} hat auf {{device}} einen Passkey eingerichtet. Wenn das nicht {{name}} war, setze den Zugang unter „Meine Helfer“ zurück."
+        "text": "{{name}} hat auf {{device}} einen Passkey eingerichtet. Wenn das nicht {{name}} war, setze den Zugang unter Konto → Meine Helfer zurück."
       }
     }
   }
