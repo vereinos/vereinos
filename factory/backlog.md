@@ -227,6 +227,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei 3b Lager – 0c31fe9 – Nutzerdaten (Lager Material, Modul-Migration 0014, Futter-Abbuchung)
 - [ ] Gastkonten Oberfläche – 4e1f79f – Zugang (Annahme /gast, Token im Fragment), Nutzerdaten (Meine Helfer); Handprüfung auf dem Handy
 - [ ] Gastkonten Job 3 – b580e2f – Nutzerdaten (Auskunft je Konto, Gast-Löschung)
+- [ ] Gastkonten Job 4a – e4e8b5d – Nutzerdaten an Module (Helferverzeichnis, paarweise Kennungen), Zugang (guest_rights, Update-Zustimmung)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -446,7 +447,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 Entscheidung 2026-11-17 (Maintainer, Verwaltung am Handy): Kritische Verwaltungsaktionen, die im Zweifel das System unbrauchbar machen können, gehen nur am Computer (breiter Bildschirm). Am Handy erscheint stattdessen ein Hinweis „Bitte am Computer erledigen“ mit der Ausnahme „Trotzdem in der Desktop-Ansicht öffnen“ (bewusst, protokolliert). Lesen bleibt am Handy möglich.
 - [x] Gastkonten Job 3: Auskunft und Löschung für Gäste durch die Verwaltung (Konzept docs/konzept-gastkonten.md, Abschnitt 14) (job gastkonten-3-4c09)
 - [ ] Kleinkram aus gastkonten-3-4c09 (niedrig): account-data.tsx lädt ganze Kontenliste für einen Namen (Einzelabruf); Kommentar PrivacyManage in access.go nennt nur Mitglieder; doppelte Überschrift Auskunft/Datenauskunft
-- [~] Gastkonten Job 4: Modul-Vertrag „Helfer je Mitglied“ (GET /api/v1/module/helpers, vos-helpers.v1, guest_rights, vos_guest) (Konzept Abschnitt 14) (job gastkonten-4-ea85)
+- [x] Gastkonten Job 4: Modul-Vertrag „Helfer je Mitglied“ (GET /api/v1/module/helpers, vos-helpers.v1, guest_rights, vos_guest) (Konzept Abschnitt 14) (job gastkonten-4-ea85)
+- [ ] Kleinkram aus gastkonten-4-ea85 (niedrig): Doku/records: admin zählt in jedem Modul mit core.helpers.read als Gastgeber (Beziehungen eines Admins gehen an jedes solche Modul) – Satz in gaeste.md, kern-erreichen.md, records helpers; doppelte guest_rights-Prüfung sdk/core pflegen; helperdir.pairs filtert in Go statt SQL
 - [ ] Gastkonten Job 4b: OIDC für Gäste mit wirksamen Gast-Rechten, Claim vos_guest, Modul-Leiste für Gäste (nur freigegebene Module + Mein Gastzugang), Weiterleitung von der Warteseite ins Modul; access.ModuleVisible mit berechneten Gast-Rechten (aus gastkonten-4-ea85, „Später“)
 - [ ] Gastkonten Job 5: Imkerei auf Helfer-Vertrag umstellen (Helfer hinzufügen zeigt Mitglieder und eigene Gäste; Recht imkerei.helfen); bis dahin Hinweistext im Dialog „Helfer hinzufügen“ auf Meine Helfer
 - [ ] Verwaltung: kritische Aktionen nur am Computer (Entscheidung 2026-11-17) – vorgeschlagene Liste: Rollen anlegen/ändern/löschen, Rollen vergeben/entziehen, Module installieren/aktualisieren/entfernen, Kern-Update, Transport, Konten sperren/löschen, Backup/Wiederherstellung, Vereins-Domain/Einstellungen mit Systemwirkung, Gäste-Schalter; Erkennung über Breite/Eingabeart, Ausnahme „Desktop-Ansicht“ mit Prüfprotokoll-Eintrag; Kern prüft zusätzlich? (Konzept-Entscheidung im Job)
