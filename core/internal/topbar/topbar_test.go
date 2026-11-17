@@ -74,6 +74,22 @@ func (fakeRights) Guest(_ context.Context, id string) (bool, error) {
 	return strings.HasPrefix(id, "guest"), nil
 }
 
+// GuestHosts: erika hosts guest-tom; other guests have no host.
+func (fakeRights) GuestHosts(_ context.Context, id string) ([]string, error) {
+	if id == "guest-tom" {
+		return []string{"erika"}, nil
+	}
+	return []string{}, nil
+}
+
+// helpedModules are testModules with confirmed guest rights in imkerei.
+func helpedModules() []Module {
+	mods := testModules()
+	mods[1].Rights = append(mods[1].Rights, "imkerei.helfen")
+	mods[1].GuestRights = []string{"imkerei.helfen"}
+	return mods
+}
+
 func testModules() []Module {
 	return []Module{
 		{ID: "kasse", Name: map[string]string{"de": "Kasse", "en": "Cash desk"}, URL: kasseURL, Rights: []string{"kasse.buchen"}},
@@ -88,7 +104,7 @@ func newTestHandler(t *testing.T, mods []Module) *Handler {
 		CoreURL:    coreURL + "/",
 		Modules:    mods,
 		Identifier: fakeIdentifier{},
-		Accounts:   fakeAccounts{"erika": "Erika Mustermann", "admin": "Vorstand", "klaus": "Klaus", "guest-tom": "Tom"},
+		Accounts:   fakeAccounts{"erika": "Erika Mustermann", "admin": "Vorstand", "klaus": "Klaus", "guest-tom": "Tom", "guest-ina": "Ina"},
 		Rights:     fakeRights{"erika": {"imkerei.voelker.lesen"}, "guest-tom": {"imkerei.voelker.lesen"}},
 		Logger:     slog.New(slog.DiscardHandler),
 	})
@@ -175,6 +191,9 @@ func TestVisibleModules(t *testing.T) {
 		{"admin sees all", "admin", testModules(), []string{"imkerei", "kasse", "offen"}},
 		{"module without rights for everyone", "klaus", []Module{{ID: "offen", Name: map[string]string{"en": "Open"}, URL: offenURL}}, []string{"offen"}},
 		{"guest sees no module", "guest-tom", testModules(), []string{}},
+		{"guest with an effective guest right", "guest-tom", helpedModules(), []string{"imkerei"}},
+		{"guest without a host", "guest-ina", helpedModules(), []string{}},
+		{"member with guest rights in the module", "klaus", helpedModules(), []string{"offen"}},
 		{"no modules", "admin", nil, []string{}},
 	}
 	for _, tt := range tests {
@@ -392,14 +411,44 @@ func TestCounters(t *testing.T) {
 	}
 }
 
-// A guest gets neither counters nor the administration.
+// A guest gets account.guest, only the modules with an effective guest
+// right and neither counters nor the administration, even if a right
+// check said yes; a member gets no guest field. Both fit the contract.
 func TestGuestBar(t *testing.T) {
-	h := newTestHandler(t, testModules())
+	h, err := NewHandler(Options{
+		CoreURL: coreURL, AdminURL: adminURL, Modules: helpedModules(), Identifier: fakeIdentifier{},
+		Accounts: fakeAccounts{"erika": "Erika", "guest-tom": "Tom"},
+		Rights:   fakeRights{"erika": {"imkerei.voelker.lesen", string(access.MembersRead)}, "guest-tom": {string(access.MembersRead)}},
+		Logger:   slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	h.Register(testCounter{key: KeyNotifications, count: Count{Unread: 3, URL: coreURL + "/benachrichtigungen"}})
 	rec := get(h, "guest-tom")
 	r := decode(t, rec)
-	if rec.Code != http.StatusOK || len(r.Counters) != 0 || r.Admin != nil || len(r.Modules) != 0 || r.Account.DisplayName != "Tom" {
+	if rec.Code != http.StatusOK || len(r.Counters) != 0 || r.Admin != nil || r.Account.DisplayName != "Tom" || !r.Account.Guest {
 		t.Fatalf("guest bar %d %s", rec.Code, rec.Body)
+	}
+	if len(r.Modules) != 1 || r.Modules[0].ID != "imkerei" {
+		t.Fatalf("guest modules = %+v", r.Modules)
+	}
+	if !strings.Contains(rec.Body.String(), `"guest":true`) || strings.Contains(rec.Body.String(), `"admin"`) {
+		t.Fatalf("guest bar %s", rec.Body)
+	}
+	validateContract(t, rec.Body.Bytes())
+
+	rec = get(h, "erika")
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"guest"`) {
+		t.Fatalf("member bar %d %s", rec.Code, rec.Body)
+	}
+	if r := decode(t, rec); r.Admin == nil || len(r.Counters) != 1 {
+		t.Fatalf("member bar %s", rec.Body)
+	}
+	validateContract(t, rec.Body.Bytes())
+	// The contract allows guest only as true.
+	if err := checkSchema(contractSchema(t), map[string]any{"account": map[string]any{"displayName": "X", "guest": false}, "coreUrl": coreURL, "modules": []any{}, "counters": map[string]any{}}, "$"); err == nil {
+		t.Fatal("guest false fits the contract")
 	}
 }
 

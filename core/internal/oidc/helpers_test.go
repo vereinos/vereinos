@@ -96,6 +96,14 @@ func (r rights) HasRight(_ context.Context, id string, right access.Right) (bool
 // Guest: accGuest is a guest.
 func (r rights) Guest(_ context.Context, id string) (bool, error) { return id == accGuest, nil }
 
+// GuestHosts: accMember hosts accGuest.
+func (r rights) GuestHosts(_ context.Context, id string) ([]string, error) {
+	if id == accGuest {
+		return []string{accMember}, nil
+	}
+	return []string{}, nil
+}
+
 var testRights = rights{
 	accMember: {"imkerei.staende.lesen", access.MembersRead, "kasse.buchen"},
 }
@@ -122,6 +130,8 @@ type env struct {
 	now     time.Time
 	secrets map[string]string
 	logs    *bytes.Buffer
+	// rights replaces testRights at the next restart.
+	rights Rights
 }
 
 func newEnv(t *testing.T) *env {
@@ -146,13 +156,17 @@ func newEnv(t *testing.T) *env {
 // restart builds a new provider on the same store, as after a restart.
 func (e *env) restart(key []byte) {
 	e.t.Helper()
+	var r Rights = testRights
+	if e.rights != nil {
+		r = e.rights
+	}
 	p, err := New(context.Background(), e.st, e.log, Options{
 		Issuer:   issuer,
 		Key:      key,
 		Sessions: sessions{},
 		Guests:   guestSessions{},
 		Accounts: dbAccounts{e.st},
-		Rights:   testRights,
+		Rights:   r,
 		Now:      func() time.Time { return e.now },
 		Logger:   slog.New(slog.NewTextHandler(e.logs, nil)),
 	})

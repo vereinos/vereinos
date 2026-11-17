@@ -71,7 +71,7 @@ func (p *Provider) discovery(w http.ResponseWriter, r *http.Request) {
 		"id_token_signing_alg_values_supported":          []string{"ES256"},
 		"token_endpoint_auth_methods_supported":          []string{"client_secret_basic", "client_secret_post"},
 		"code_challenge_methods_supported":               []string{"S256"},
-		"claims_supported":                               []string{"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "name", "locale", "vos_rights"},
+		"claims_supported":                               []string{"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "name", "locale", "vos_rights", "vos_guest"},
 		"prompt_values_supported":                        []string{"none"},
 		"authorization_response_iss_parameter_supported": true,
 	})
@@ -157,12 +157,17 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal, err := p.sessions.Identify(r)
-	if errors.Is(err, access.ErrUnauthenticated) && p.guest(r, c) {
-		// A guest signs in only to a module it may see (none until guest
-		// rights exist): an error page, never the sign-in page or a
-		// redirect.
-		AuthorizeError(w, r, http.StatusForbidden, "guest_not_allowed")
-		return
+	if errors.Is(err, access.ErrUnauthenticated) {
+		if gp, ok := p.guest(r); ok {
+			// A guest signs in only to a module where it has an effective
+			// guest right; otherwise an error page, never the sign-in page
+			// or a redirect. auth_time is the start of its device session.
+			if !p.guestVisible(r, c, gp) {
+				AuthorizeError(w, r, http.StatusForbidden, "guest_not_allowed")
+				return
+			}
+			principal, err = gp, nil
+		}
 	}
 	if errors.Is(err, access.ErrUnauthenticated) {
 		if none {
@@ -207,21 +212,37 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	p.redirect(w, r, redirectURI, url.Values{"code": {code}}, state)
 }
 
-// guest reports whether r comes from a guest (access.ModuleVisible decides
-// what a guest sees). A failed check counts as a guest: refusing is safe.
-func (p *Provider) guest(r *http.Request, c Client) bool {
+// guest returns the principal of a guest if r comes from one.
+func (p *Provider) guest(r *http.Request) (access.Principal, bool) {
 	if p.guests == nil {
-		return false
+		return access.Principal{}, false
 	}
 	gp, err := p.guests.Identify(r)
 	if err != nil || !gp.Guest {
+		return access.Principal{}, false
+	}
+	return gp, true
+}
+
+// guestVisible reports whether the guest gp may sign in to c: only with an
+// effective guest right from the stored manifest (access.ModuleVisible). A
+// failed check refuses.
+func (p *Provider) guestVisible(r *http.Request, c Client, gp access.Principal) bool {
+	ok, err := access.ModuleVisible(r.Context(), p.rights, gp.ID, moduleOf(c))
+	if err != nil {
+		slog.ErrorContext(r.Context(), "oidc: authorize: guest rights", "module", c.ID, "err", err)
 		return false
 	}
-	ok, err := access.ModuleVisible(r.Context(), p.rights, gp.ID, c.Manifest.Provides.Rights)
-	if err != nil {
-		slog.ErrorContext(r.Context(), "oidc: authorize: module visibility", "err", err)
+	if !ok {
+		slog.InfoContext(r.Context(), "oidc: authorize: guest not allowed", "module", c.ID)
 	}
-	return err != nil || !ok
+	return ok
+}
+
+// moduleOf is c as access sees it: the rights and guest rights of the
+// stored manifest, the one the administration agreed to.
+func moduleOf(c Client) access.Module {
+	return access.Module{ID: c.ID, Rights: c.Manifest.Provides.Rights, GuestRights: c.Manifest.Provides.GuestRights}
 }
 
 // redirect sends the browser back to the client with params, state and

@@ -314,6 +314,36 @@ func (s *Service) Guest(ctx context.Context, accountID string) (bool, error) {
 	return guest, nil
 }
 
+// GuestHosts returns the account IDs of the active hosts of guestID
+// (access.ModuleViewer), sorted: the regular, unlocked accounts of the
+// members whose "My helpers" list it, while guestID is an unlocked guest.
+// It is the rule of the helper directory (package helperdir); a member as
+// helper has no hosts here.
+func (s *Service) GuestHosts(ctx context.Context, guestID string) ([]string, error) {
+	rows, err := s.st.DB().QueryContext(ctx, `SELECT DISTINCT ha.id
+		FROM helper_relations r
+		JOIN accounts g ON g.id = r.helper_account_id AND g.kind = 'guest' AND g.disabled_at IS NULL
+		JOIN accounts ha ON ha.member_id = r.host_member_id AND ha.kind = 'regular' AND ha.disabled_at IS NULL
+		WHERE r.helper_account_id = ?
+		ORDER BY ha.id`, guestID)
+	if err != nil {
+		return nil, fmt.Errorf("roles: guest hosts: %w", err)
+	}
+	defer rows.Close()
+	hosts := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("roles: guest hosts: %w", err)
+		}
+		hosts = append(hosts, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("roles: guest hosts: %w", err)
+	}
+	return hosts, nil
+}
+
 var _ access.ModuleViewer = (*Service)(nil)
 
 // CreateRole stores a new role. Every right must be in the catalog and,

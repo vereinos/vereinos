@@ -19,6 +19,8 @@
   "profileSettingsInitials": "{{initials}} – Profile and settings",
   "security": "Account and security",
   "toCore": "Go to the desk",
+  "guestAccess": "My guest access",
+  "signOut": "Sign out",
   "signIn": "Sign in",
   "failed": "Connection problem",
   "reload": "Reload",

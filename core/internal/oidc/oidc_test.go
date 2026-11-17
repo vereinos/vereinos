@@ -436,7 +436,7 @@ func TestDiscovery(t *testing.T) {
 		"response_types_supported":              "[code]",
 		"grant_types_supported":                 "[authorization_code]",
 		"token_endpoint_auth_methods_supported": "[client_secret_basic client_secret_post]",
-		"claims_supported":                      "[iss sub aud exp iat auth_time nonce name locale vos_rights]",
+		"claims_supported":                      "[iss sub aud exp iat auth_time nonce name locale vos_rights vos_guest]",
 	} {
 		if got := fmt.Sprint(d[k]); got != want {
 			t.Errorf("%s = %s, want %s", k, got, want)

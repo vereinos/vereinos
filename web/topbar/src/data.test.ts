@@ -17,8 +17,17 @@ describe('parseTopbar', () => {
       displayName: 'Erika',
       coreUrl: 'https://verein.example',
       modules: [{ id: 'imkerei', name: { de: 'Imkerei' }, url: 'https://imkerei-k7m2qx9a.verein.example/' }],
+      guest: false,
       counters: { chat: { unread: 2, url: 'https://verein.example/chat' } },
     });
+  });
+
+  it('reads account.guest only as true', () => {
+    const base = { coreUrl: 'https://verein.example', modules: [], counters: {} };
+    expect(parseTopbar({ ...base, account: { displayName: 'Tom', guest: true } })?.guest).toBe(true);
+    for (const guest of [undefined, null, false, 'true', 1, {}]) {
+      expect(parseTopbar({ ...base, account: { displayName: 'Erika', guest } })?.guest).toBe(false);
+    }
   });
 
   it('reads account.language only as a known code', () => {

@@ -162,6 +162,8 @@ func TestVerifyIDToken(t *testing.T) {
 		{"no sub", k.Sign(t, header, with("sub", "")), false},
 		{"no name", k.Sign(t, header, with("name", nil)), false},
 		{"rights not strings", k.Sign(t, header, with("vos_rights", []int{1})), false},
+		{"vos_guest a string", k.Sign(t, header, with("vos_guest", "true")), false},
+		{"vos_guest a number", k.Sign(t, header, with("vos_guest", 1)), false},
 		{"exp as float", k.Sign(t, header, with("exp", float64(now.Unix())+0.5)), false},
 		{"not a JWS", "a.b", false},
 		{"empty", "", false},
@@ -216,6 +218,25 @@ func TestVerifyIDToken(t *testing.T) {
 
 	if _, ok := vosauthtest.WithLocale(vosauthtest.WithLocale(valid(), "de"), "")["locale"]; ok {
 		t.Error(`WithLocale("") left the claim`)
+	}
+
+	// vos_guest: only a guest has it; missing, null and false are a member.
+	for _, tc := range []struct {
+		name   string
+		claims map[string]any
+		want   bool
+	}{
+		{"guest", vosauthtest.WithGuest(valid(), true), true},
+		{"member", vosauthtest.WithGuest(vosauthtest.WithGuest(valid(), true), false), false},
+		{"false", with("vos_guest", false), false},
+		{"null", func() map[string]any { c := valid(); c["vos_guest"] = nil; return c }(), false},
+	} {
+		id, err := vosauth.VerifyIDToken(context.Background(), k.Sign(t, header, tc.claims), vosauth.IDTokenCheck{
+			Keys: keys, Issuer: issuer, ClientID: client, Nonce: nonce, Now: now,
+		})
+		if err != nil || id.Guest != tc.want {
+			t.Errorf("vos_guest %s: identity = %+v, err %v; want guest %v", tc.name, id, err, tc.want)
+		}
 	}
 
 	// A call token is never an ID token, even with the same key and aud.

@@ -149,19 +149,39 @@ func TestGuestsInvite(t *testing.T) {
 	}
 }
 
+// viewer is a fake ModuleViewer: rights by account ID, guest is a
+// guest, hosts are its hosts. An error field fails that one method.
 type viewer struct {
-	guest  bool
-	rights []Right
-	err    error
+	guest    string
+	hosts    []string
+	rights   map[string][]Right
+	errGuest error
+	errHosts error
+	errRight error
 }
 
-func (v viewer) HasRight(_ context.Context, _ string, r Right) (bool, error) {
-	return slices.Contains(v.rights, r), v.err
+func (v viewer) HasRight(_ context.Context, id string, r Right) (bool, error) {
+	if v.errRight != nil {
+		return false, v.errRight
+	}
+	return slices.Contains(v.rights[id], r), nil
 }
 
-func (v viewer) Guest(context.Context, string) (bool, error) { return v.guest, v.err }
+func (v viewer) Guest(_ context.Context, id string) (bool, error) {
+	return v.guest != "" && id == v.guest, v.errGuest
+}
 
-func TestModuleVisible(t *testing.T) {
+func (v viewer) GuestHosts(_ context.Context, id string) ([]string, error) {
+	if v.errHosts != nil {
+		return nil, v.errHosts
+	}
+	if id != v.guest {
+		return nil, nil
+	}
+	return v.hosts, nil
+}
+
+func TestModuleVisibleMember(t *testing.T) {
 	boom := errors.New("boom")
 	for _, tc := range []struct {
 		name   string
@@ -170,16 +190,85 @@ func TestModuleVisible(t *testing.T) {
 		want   bool
 		err    bool
 	}{
-		{"no rights, member", viewer{}, nil, true, false},
-		{"no rights, guest", viewer{guest: true}, nil, false, false},
-		{"right held", viewer{rights: []Right{"imkerei.lesen"}}, []string{"imkerei.schreiben", "imkerei.lesen"}, true, false},
-		{"right missing", viewer{rights: []Right{"x.y"}}, []string{"imkerei.lesen"}, false, false},
-		{"guest with the right", viewer{guest: true, rights: []Right{"imkerei.lesen"}}, []string{"imkerei.lesen"}, false, false},
-		{"error", viewer{err: boom}, nil, false, true},
+		{"no rights", viewer{}, nil, true, false},
+		{"right held", viewer{rights: map[string][]Right{"acc": {"imkerei.lesen"}}}, []string{"imkerei.schreiben", "imkerei.lesen"}, true, false},
+		{"right missing", viewer{rights: map[string][]Right{"acc": {"x.y"}}}, []string{"imkerei.lesen"}, false, false},
+		{"error of Guest", viewer{errGuest: boom}, nil, false, true},
+		{"error of HasRight", viewer{errRight: boom}, []string{"imkerei.lesen"}, false, true},
 	} {
-		got, err := ModuleVisible(context.Background(), tc.v, "acc", tc.rights)
+		// Guest rights change nothing for a member.
+		m := Module{ID: "imkerei", Rights: tc.rights, GuestRights: []string{"imkerei.helfen"}}
+		got, err := ModuleVisible(context.Background(), tc.v, "acc", m)
 		if got != tc.want || (err != nil) != tc.err {
 			t.Errorf("%s: ModuleVisible = %v, %v; want %v, error %v", tc.name, got, err, tc.want, tc.err)
+		}
+		gr, err := GuestRights(context.Background(), tc.v, "acc", m)
+		if gr == nil || len(gr) != 0 || (err != nil) != (tc.v.errGuest != nil) {
+			t.Errorf("%s: GuestRights = %#v, %v; want [] for a member", tc.name, gr, err)
+		}
+	}
+}
+
+// Guest rights as in docs/konzept-gastkonten.md, E3: only confirmed guest
+// rights of the module itself, only while a host holds a right of the
+// module that is no guest right.
+func TestGuestRights(t *testing.T) {
+	boom := errors.New("boom")
+	const guest, host, other = "guest", "host", "other"
+	imkerei := Module{
+		ID:          "imkerei",
+		Rights:      []string{"imkerei.lesen", "imkerei.schreiben", "imkerei.helfen", "imkerei.zeigen"},
+		GuestRights: []string{"imkerei.zeigen", "imkerei.helfen"},
+	}
+	hostReads := map[string][]Right{host: {"imkerei.lesen"}}
+	for _, tc := range []struct {
+		name string
+		v    viewer
+		m    Module
+		want []string
+		err  bool
+	}{
+		{"host with a member right", viewer{guest: guest, hosts: []string{host}, rights: hostReads}, imkerei, []string{"imkerei.helfen", "imkerei.zeigen"}, false},
+		{"second host has the right", viewer{guest: guest, hosts: []string{other, host}, rights: hostReads}, imkerei, []string{"imkerei.helfen", "imkerei.zeigen"}, false},
+		{"no host", viewer{guest: guest, rights: hostReads}, imkerei, []string{}, false},
+		{"host without a right of the module", viewer{guest: guest, hosts: []string{other}, rights: hostReads}, imkerei, []string{}, false},
+		{"host only with a guest right", viewer{guest: guest, hosts: []string{host}, rights: map[string][]Right{host: {"imkerei.helfen", "imkerei.zeigen"}}}, imkerei, []string{}, false},
+		{"host with a right of another module", viewer{guest: guest, hosts: []string{host}, rights: map[string][]Right{host: {"kasse.buchen", MembersRead}}}, imkerei, []string{}, false},
+		{"no guest rights", viewer{guest: guest, hosts: []string{host}, rights: hostReads}, Module{ID: "imkerei", Rights: imkerei.Rights}, []string{}, false},
+		{"guest right not in rights", viewer{guest: guest, hosts: []string{host}, rights: hostReads},
+			Module{ID: "imkerei", Rights: []string{"imkerei.lesen"}, GuestRights: []string{"imkerei.helfen"}}, []string{}, false},
+		{"foreign prefix and core rights dropped", viewer{guest: guest, hosts: []string{host}, rights: hostReads},
+			Module{ID: "imkerei", Rights: []string{"imkerei.lesen", "imkerei.helfen", "kasse.buchen", string(MembersRead)}, GuestRights: []string{"kasse.buchen", string(MembersRead), "imkerei.helfen"}},
+			[]string{"imkerei.helfen"}, false},
+		{"only foreign and core rights", viewer{guest: guest, hosts: []string{host}, rights: hostReads},
+			Module{ID: "imkerei", Rights: []string{"imkerei.lesen", "kasse.buchen", string(MembersRead)}, GuestRights: []string{"kasse.buchen", string(MembersRead)}}, []string{}, false},
+		{"module core", viewer{guest: guest, hosts: []string{host}, rights: map[string][]Right{host: {MembersRead}}},
+			Module{ID: "core", Rights: []string{string(MembersRead), string(MembersWrite)}, GuestRights: []string{string(MembersWrite)}}, []string{}, false},
+		{"module without ID", viewer{guest: guest, hosts: []string{host}, rights: hostReads},
+			Module{Rights: imkerei.Rights, GuestRights: imkerei.GuestRights}, []string{}, false},
+		{"error of Guest", viewer{guest: guest, hosts: []string{host}, rights: hostReads, errGuest: boom}, imkerei, []string{}, true},
+		{"error of GuestHosts", viewer{guest: guest, hosts: []string{host}, rights: hostReads, errHosts: boom}, imkerei, []string{}, true},
+		{"error of HasRight", viewer{guest: guest, hosts: []string{host}, rights: hostReads, errRight: boom}, imkerei, []string{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := GuestRights(context.Background(), tc.v, guest, tc.m)
+			if got == nil || !slices.Equal(got, tc.want) || (err != nil) != tc.err {
+				t.Errorf("GuestRights = %#v, %v; want %#v, error %v", got, err, tc.want, tc.err)
+			}
+			visible, err := ModuleVisible(context.Background(), tc.v, guest, tc.m)
+			if visible != (len(tc.want) > 0) || (err != nil) != tc.err {
+				t.Errorf("ModuleVisible = %v, %v; want %v, error %v", visible, err, len(tc.want) > 0, tc.err)
+			}
+		})
+	}
+}
+
+// A guest never sees a module without rights: there is no guest right.
+func TestModuleVisibleGuestWithoutRights(t *testing.T) {
+	v := viewer{guest: "g", hosts: []string{"h"}, rights: map[string][]Right{"h": {"x.a"}, "g": {"x.a"}}}
+	for _, m := range []Module{{ID: "x"}, {ID: "x", Rights: []string{"x.a"}}} {
+		if ok, err := ModuleVisible(context.Background(), v, "g", m); ok || err != nil {
+			t.Errorf("%+v: ModuleVisible = %v, %v; want false", m, ok, err)
 		}
 	}
 }

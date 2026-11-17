@@ -92,6 +92,8 @@ func (r *rights) HasRight(_ context.Context, id string, right access.Right) (boo
 
 func (*rights) Guest(context.Context, string) (bool, error) { return false, nil }
 
+func (*rights) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
+
 func (r *rights) CoreGrants(_ context.Context, id string) (bool, []access.Right, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
