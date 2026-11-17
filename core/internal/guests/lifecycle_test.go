@@ -35,7 +35,7 @@ func TestLifecycle(t *testing.T) {
 			want(t, e.do(req{method: "DELETE", path: HelpersPrefix + "/" + g.relation, cookie: erika.cookie}), http.StatusNoContent, "")
 		}, ended, ReasonHost},
 		{"host leaves today", func(t *testing.T, e *env, erika person, _ guest) {
-			if _, err := e.members.Leave(e.ctx, admin(e), erika.member, time.Now().Format(time.DateOnly)); err != nil {
+			if _, err := e.members.Leave(e.ctx, admin(e), erika.member, e.clock.now().Format(time.DateOnly)); err != nil {
 				t.Fatal(err)
 			}
 		}, ended, ReasonHostLeft},

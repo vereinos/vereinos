@@ -1738,6 +1738,29 @@
       "noPermissions": "Braucht keine Rechte in VereinOS.",
       "help": "Hilfe: Modul installieren"
     },
+    "roleHints": {
+      "title": "Vorgeschlagene Rollen",
+      "intro": "Das Modul schlägt Rollen vor. Wähle, welche angelegt oder ergänzt werden. Zugewiesen wird dabei niemandem etwas; ohne Auswahl bleibt alles, wie es ist.",
+      "create_one": "Neue Rolle mit {{count}} Recht:",
+      "create_other": "Neue Rolle mit {{count}} Rechten:",
+      "extend_one": "Die Rolle „{{name}}“ gibt es schon. Sie bekommt zusätzlich {{count}} Recht",
+      "extend_other": "Die Rolle „{{name}}“ gibt es schon. Sie bekommt zusätzlich {{count}} Rechte",
+      "holders_one": "– wirkt für {{count}} Person:",
+      "holders_other": "– wirkt für {{count}} Personen:",
+      "reason": {
+        "builtin": "Eingebaute Rollen kann kein Modul ändern.",
+        "escalation": "Dafür fehlen dir Rechte: Du kannst nur Rollen anlegen oder ändern, deren Rechte du alle selbst hast."
+      },
+      "help": "Hilfe: Vorgeschlagene Rollen",
+      "dialogTitle": "Vorgeschlagene Rollen für {{name}}",
+      "changed": "Die Rollen haben sich inzwischen geändert, deshalb wurde nichts übernommen. Hier ist der neue Stand – prüfe die Auswahl noch einmal.",
+      "apply": "Rollen übernehmen",
+      "skip": "Ohne Rollen fortfahren",
+      "applied_one": "{{count}} vorgeschlagene Rolle ist übernommen.",
+      "applied_other": "{{count}} vorgeschlagene Rollen sind übernommen.",
+      "failed": "Die vorgeschlagenen Rollen wurden nicht übernommen. Das Modul ist trotzdem installiert; die Rollen kannst du selbst anlegen.",
+      "toRoles": "Zu den Rollen"
+    },
     "publisher": {
       "label": "Herausgeber: {{name}}",
       "vereinos": "VereinOS",

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -381,5 +382,33 @@ func TestModulesManageWiring(t *testing.T) {
 	admin.want(admin.do("POST", modules.Prefix+"/imkerei/remove", map[string]any{"purge": true, "confirm": "imkerei"}), http.StatusAccepted)
 	if es := entries(modules.ActionRemoveRequested); len(es) != 1 || es[0].Details["purge"] != "true" {
 		t.Fatalf("remove_requested: %+v", es)
+	}
+}
+
+// The suggested roles are taken over from the manifest the core stores
+// for the module; a module without client is not installed for them.
+func TestInstalledManifest(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{Key: testKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := surfaceManifest()
+	m.Provides.RoleHints = []manifest.RoleHint{{Role: "imker", Name: map[string]string{"de": "Imker", "en": "Beekeeper"}, Rights: m.Provides.Rights[:1]}}
+	if _, err := oidc.SetClient(ctx, st, log, cliActor, m, []string{wiredRedirect}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c, _, _ := newWiredCore(t, st)
+	t.Cleanup(c.ingress.Close)
+	got, err := installedManifest(ctx, c, "imkerei")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := got.RoleHint("imker"); !ok || h.Name["en"] != "Beekeeper" {
+		t.Fatalf("role hints %+v", got.Provides.RoleHints)
+	}
+	if _, err := installedManifest(ctx, c, "kasse"); !errors.Is(err, modules.ErrNotInstalled) {
+		t.Fatalf("kasse: %v", err)
 	}
 }

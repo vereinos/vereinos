@@ -437,3 +437,45 @@ func TestClientJobsTransportSteps(t *testing.T) {
 		t.Fatalf("json %s", b)
 	}
 }
+
+// The core takes the suggested roles of a catalog entry only when all of
+// them pass the checks of a manifest; otherwise the entry stays without.
+func TestClientCatalogRoleHints(t *testing.T) {
+	const good = `{"role":"imker","name":{"de":"Imker","en":"Beekeeper"},"rights":["imkerei.staende.lesen"],` +
+		`"right_names":{"imkerei.staende.lesen":{"de":"Stände ansehen","en":"View apiaries"}}}`
+	with := func(hints string) string {
+		return strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"role_hints":`+hints, 1)
+	}
+	for _, tc := range []struct {
+		name, hints string
+		want        int
+	}{
+		{"valid", `[` + good + `]`, 1},
+		{"none", `[]`, 0},
+		{"admin", `[` + strings.Replace(good, `"imker"`, `"admin"`, 1) + `]`, 0},
+		{"core right", `[` + strings.ReplaceAll(good, `imkerei.staende.lesen`, `core.members.read`) + `]`, 0},
+		{"right of another module", `[` + strings.ReplaceAll(good, `imkerei.staende.lesen`, `kasse.buchen`) + `]`, 0},
+		{"bidi name", `[` + strings.Replace(good, `"Beekeeper"`, `"Bee‮keeper"`, 1) + `]`, 0},
+		{"name of a right it does not hold", `[` + strings.Replace(good, `"right_names":{`, `"right_names":{"imkerei.x":{"de":"X","en":"X"},`, 1) + `]`, 0},
+		{"twice", `[` + good + `,` + good + `]`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logger, logs := newLogger()
+			c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/catalog": fixed(200, `{"modules":[`+with(tc.hints)+`]}`)})), logger)
+			mods, err := c.Catalog(context.Background())
+			if err != nil || len(mods) != 1 {
+				t.Fatalf("%v %+v", err, mods)
+			}
+			hints := mods[0].RoleHints
+			if hints == nil || len(hints) != tc.want {
+				t.Fatalf("hints %#v; log %s", hints, logs.String())
+			}
+			if tc.want == 1 && (hints[0].Name["de"] != "Imker" || hints[0].RightNames["imkerei.staende.lesen"]["en"] != "View apiaries") {
+				t.Fatalf("hint %+v", hints[0])
+			}
+			if wantLog := tc.want == 0 && tc.name != "none"; wantLog != strings.Contains(logs.String(), "problem=role_hints") {
+				t.Fatalf("log: %s", logs.String())
+			}
+		})
+	}
+}

@@ -12,6 +12,10 @@
       "imkerei.staende.schreiben": { "de": "Stände, Völker und Durchsichten pflegen", "en": "Manage apiaries, hives and inspections" },
       "imkerei.nachweise.drucken": { "de": "Bestandsbuch und Nachweise drucken", "en": "Print medicine records and proofs" }
     },
+    "role_hints": [
+      { "role": "imker", "name": { "de": "Imker", "en": "Beekeeper" }, "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"] },
+      { "role": "imkerei-lesen", "name": { "de": "Imkerei ansehen", "en": "View beekeeping" }, "rights": ["imkerei.staende.lesen"] }
+    ],
     "exports": [{
       "kind": "hives",
       "name": { "de": "Völkerliste", "en": "Hive list" },
