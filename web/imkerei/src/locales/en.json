@@ -713,12 +713,12 @@
     }
   },
   "inventory": {
-    "title": "Treatment products & stock",
+    "title": "Stock",
     "manageProducts": "Manage your products",
     "create": "Add item",
     "createTitle": "Add item",
     "editTitle": "Edit item",
-    "empty": "Nothing in stock yet. Add an item to keep purchases and stock of your veterinary medicines with supplier and lot.",
+    "empty": "Nothing in stock yet. Add an item to keep feed, supplies, packaging and veterinary medicines with purchases, consumption and minimum stock.",
     "showArchived": "Show archived",
     "archivedTitle": "Archived",
     "archivedEmpty": "No archived items.",
@@ -745,7 +745,7 @@
     "deleteTitle": "Delete “{{name}}”?",
     "deleteText": "The item has no movements and is deleted for good.",
     "hasMovements": "Has movements – please archive it",
-    "duplicate": "Name or product already in stock",
+    "duplicate": "Name, product or feed type already in stock",
     "unit": {
       "kg": "kg",
       "g": "g",
@@ -774,7 +774,14 @@
       "minQuantity": "Minimum stock (optional)",
       "minUnit": "Unit of the minimum stock",
       "minQuantityHint": "Below it, the stock shows a note.",
-      "notes": "Note (optional)"
+      "notes": "Note (optional)",
+      "category": "Category",
+      "categoryHint": "Medicines stay medicines: the medicine record depends on it.",
+      "feedType": "Feed type (optional)",
+      "feedTypeHint": "Feedings of this type at your hives book here, also those of helpers.",
+      "noFeedType": "None",
+      "feedTypesError": "Your feed types could not be loaded.",
+      "manageFeedTypes": "Manage your feed types"
     },
     "movement": {
       "title": "Record movement: {{name}}",
@@ -796,7 +803,10 @@
       "price": "Total price (optional)",
       "note": "Note (optional)",
       "purchaseHint": "Supplier and lot document the purchase (Art. 108 Regulation (EU) 2019/6).",
-      "save": "Record"
+      "save": "Record",
+      "consumptionHint": "Consumption by hand, e.g. jars for the market. Feedings with a feed type book on their own.",
+      "supplierOptional": "Supplier (optional)",
+      "supplierHintMaterial": "Where you bought it. Please do not name private persons."
     },
     "detail": {
       "title": "History: {{name}}",
@@ -811,14 +821,45 @@
       "movementsTitle": "Movements",
       "noMovements": "No movements yet.",
       "supplier": "Supplier: {{supplier}}",
-      "close": "Close"
+      "close": "Close",
+      "fromFeeding": "from feeding"
     },
     "restore": "Restore",
     "restoreFor": "Restore {{name}}",
     "restoreTitle": "Restore “{{name}}”?",
     "restoreText": "The item is listed again and consumes again with treatments using its product.",
     "restoreTextProduct": "The item is listed again. Choose the product whose treatments it consumes.",
-    "restoreTaken": "The product already belongs to another item – archive that one first."
+    "restoreTaken": "The product already belongs to another item – archive that one first.",
+    "category": {
+      "FEED": "Feed",
+      "TREATMENT": "Medicines",
+      "SUPPLIES": "Supplies",
+      "PACKAGING": "Packaging",
+      "OTHER": "Other"
+    },
+    "filter": {
+      "label": "Category",
+      "ALL": "All",
+      "FEED": "Feed",
+      "TREATMENT": "Medicines",
+      "SUPPLIES": "Supplies",
+      "PACKAGING": "Packaging",
+      "OTHER": "Other"
+    },
+    "emptyCategory": {
+      "FEED": "No feed in stock yet. With a feed type, every feeding books its consumption.",
+      "TREATMENT": "No veterinary medicines in stock yet. Purchases with supplier and lot go into the medicine record.",
+      "SUPPLIES": "No supplies in stock yet, such as frames or foundation.",
+      "PACKAGING": "No packaging in stock yet, such as jars, lids or labels.",
+      "OTHER": "Nothing else in stock yet."
+    },
+    "feedType": "Feed type: {{name}}",
+    "noFeedType": "No feed type – feedings do not book here",
+    "archiveTextFeed": "The item consumes nothing afterwards; the feed type is unlinked.",
+    "archiveTextMaterial": "The item is then only listed under “Archived”.",
+    "restoreTextFeed": "The item is listed again. Choose a feed type if feedings should book on it again.",
+    "restoreTextMaterial": "The item is listed again.",
+    "restoreFeedTaken": "The feed type belongs to another item – archive that one first or choose another."
   },
   "physicalForm": {
     "LIQUID": "liquid",

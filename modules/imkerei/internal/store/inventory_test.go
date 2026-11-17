@@ -121,7 +121,7 @@ func TestStockItems(t *testing.T) {
 		if _, err := s.CreateStockMovement(ctx, tc.actor, it.ID, StockMovement{Type: MovementAdjustment, Quantity: 1, Date: *f.now}); !errors.Is(err, tc.err) {
 			t.Errorf("%s books: %v", tc.name, err)
 		}
-		if list, err := s.StockItems(ctx, tc.actor, true); err != nil || len(list) != 0 {
+		if list, err := s.StockItems(ctx, tc.actor, true, ""); err != nil || len(list) != 0 {
 			t.Errorf("%s lists: %+v, %v", tc.name, list, err)
 		}
 	}
@@ -142,10 +142,10 @@ func TestStockItems(t *testing.T) {
 	if _, err := s.CreateStockMovement(ctx, f.owner, it.ID, StockMovement{Type: MovementAdjustment, Quantity: 1, Date: *f.now}); !errors.Is(err, ErrStockItemArchived) {
 		t.Errorf("booking on an archived item: %v", err)
 	}
-	if list, _ := s.StockItems(ctx, f.owner, false); len(list) != 0 {
+	if list, _ := s.StockItems(ctx, f.owner, false, ""); len(list) != 0 {
 		t.Errorf("archived item listed: %+v", list)
 	}
-	if list, _ := s.StockItems(ctx, f.owner, true); len(list) != 1 {
+	if list, _ := s.StockItems(ctx, f.owner, true, ""); len(list) != 1 {
 		t.Errorf("archived item not listed with includeArchived: %+v", list)
 	}
 }

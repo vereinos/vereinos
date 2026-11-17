@@ -2,7 +2,8 @@ import { expect, test } from '../../src/check.ts';
 import { day } from '../../src/i18n.ts';
 import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signIn, t } from './steps.ts';
 
-// 2d-ii-a: the stock of veterinary medicines. An own product (on its page,
+// 2d-ii-a: the stock of veterinary medicines (working material:
+// lager-material.spec.ts). An own product (on its page,
 // reached from the stock) goes in as an item and out again (no movements:
 // delete); an item from the catalog gets a purchase of 1,1 l with supplier
 // and lot (expiring soon) and a removal, shows both in its history with
@@ -44,6 +45,8 @@ test('Lager', async ({ page, vos }, info) => {
 
   await page.getByRole('button', { name: t('inventory.create'), exact: true }).first().click();
   const create = page.getByRole('dialog', { name: t('inventory.createTitle') });
+  // The category comes first.
+  await create.getByLabel(t('inventory.field.category'), { exact: true }).selectOption('TREATMENT');
   await create.getByLabel(t('inventory.field.fromProduct'), { exact: true }).check();
   await create.getByLabel(t('inventory.field.product'), { exact: true }).selectOption({ label: product });
   await expect(create.getByLabel(t('inventory.field.name'), { exact: true })).toHaveValue(product);
@@ -60,6 +63,7 @@ test('Lager', async ({ page, vos }, info) => {
 
   // An item from the catalog: unit fixed, withdrawal period from the leaflet.
   await page.getByRole('button', { name: t('inventory.create'), exact: true }).first().click();
+  await create.getByLabel(t('inventory.field.category'), { exact: true }).selectOption('TREATMENT');
   await expect(create.getByLabel(t('inventory.field.fromCatalog'), { exact: true })).toBeChecked();
   await create.getByLabel(t('inventory.field.catalog'), { exact: true }).selectOption(catalogId);
   const name = await create.getByLabel(t('inventory.field.name'), { exact: true }).inputValue();

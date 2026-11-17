@@ -1,11 +1,12 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
-// apps/frontend/src/pages/inventory/stock-movement-dialog.tsx, for
-// veterinary medicines: a purchase with supplier and lot (Art. 108
-// Regulation (EU) 2019/6) or a correction, which here is an addition or a
-// removal instead of a signed number. The amount goes exactly as typed
-// (lib/stock-units.ts).
+// apps/frontend/src/pages/inventory/stock-movement-dialog.tsx: a purchase,
+// for veterinary medicines with supplier and lot (Art. 108 Regulation (EU)
+// 2019/6); a consumption of working material by hand (medicines are
+// consumed by treatments only); or a correction, which here is an addition
+// or a removal instead of a signed number. The amount goes exactly as
+// typed (lib/stock-units.ts).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -16,6 +17,7 @@ import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { MutationError } from '@/components/states';
 import { dayToISO, localDay, toInstant } from '@/lib/format';
+import { movementTypes } from '@/lib/inventory';
 import { toBaseQuantity, tooPrecise } from '@/lib/stock-units';
 import {
   DISPLAY_UNITS,
@@ -31,60 +33,64 @@ import {
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A decimal with a point or a comma, as people type it. */
 const DECIMAL = /^\d+(?:[.,]\d+)?$/;
-const TYPES = ['PURCHASE', 'ADJUSTMENT'] as const;
+/** The rules of the fields; a medicine is bought with supplier and lot. */
+const schemaFor = (medicine: boolean) =>
+  z
+    .object({
+      type: z.enum(['PURCHASE', 'CONSUMPTION', 'ADJUSTMENT']),
+      direction: z.enum(['', 'in', 'out']),
+      quantity: z.string(),
+      displayUnit: z.enum(['kg', 'g', 'l', 'ml', 'pcs']),
+      date: z.string(),
+      supplier: z.string(),
+      lotNumber: z.string(),
+      expiryDate: z.string(),
+      totalPrice: z.string(),
+      note: z.string(),
+    })
+    .superRefine((v, ctx) => {
+      const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+      const purchase = v.type === 'PURCHASE';
+      const q = toBaseQuantity(v.quantity, v.displayUnit);
+      if (tooPrecise(v.quantity, v.displayUnit)) issue('quantity', 'validation.stockPrecision');
+      else if (q === null || !(q > 0)) issue('quantity', 'validation.amount');
+      else if (q > MAX_STOCK_QUANTITY) issue('quantity', 'validation.stockTooLarge');
+      if (v.type === 'ADJUSTMENT' && v.direction === '') issue('direction', 'validation.direction');
+      if (!DAY.test(v.date)) issue('date', 'validation.date');
+      const supplier = [...v.supplier.trim()].length;
+      const lot = [...v.lotNumber.trim()].length;
+      if (purchase && medicine && supplier === 0) issue('supplier', 'validation.required');
+      else if (purchase && supplier > MAX_SUPPLIER) issue('supplier', 'validation.tooLong');
+      if (purchase && medicine && lot === 0) issue('lotNumber', 'validation.required');
+      else if (lot > MAX_STOCK_LOT) issue('lotNumber', 'validation.tooLong');
+      if (purchase && v.expiryDate !== '' && !DAY.test(v.expiryDate)) issue('expiryDate', 'validation.date');
+      const price = v.totalPrice.trim();
+      if (purchase && price !== '') {
+        const p = Number(price.replace(',', '.'));
+        if (!DECIMAL.test(price) || p > MAX_STOCK_QUANTITY) issue('totalPrice', 'validation.price');
+      }
+      if ([...v.note.trim()].length > MAX_STOCK_NOTES) issue('note', 'validation.tooLong');
+    });
 
-const schema = z
-  .object({
-    type: z.enum(TYPES),
-    direction: z.enum(['', 'in', 'out']),
-    quantity: z.string(),
-    displayUnit: z.enum(['kg', 'g', 'l', 'ml', 'pcs']),
-    date: z.string(),
-    supplier: z.string(),
-    lotNumber: z.string(),
-    expiryDate: z.string(),
-    totalPrice: z.string(),
-    note: z.string(),
-  })
-  .superRefine((v, ctx) => {
-    const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
-    const purchase = v.type === 'PURCHASE';
-    const q = toBaseQuantity(v.quantity, v.displayUnit);
-    if (tooPrecise(v.quantity, v.displayUnit)) issue('quantity', 'validation.stockPrecision');
-    else if (q === null || !(q > 0)) issue('quantity', 'validation.amount');
-    else if (q > MAX_STOCK_QUANTITY) issue('quantity', 'validation.stockTooLarge');
-    if (!purchase && v.direction === '') issue('direction', 'validation.direction');
-    if (!DAY.test(v.date)) issue('date', 'validation.date');
-    const supplier = [...v.supplier.trim()].length;
-    const lot = [...v.lotNumber.trim()].length;
-    if (purchase && supplier === 0) issue('supplier', 'validation.required');
-    else if (purchase && supplier > MAX_SUPPLIER) issue('supplier', 'validation.tooLong');
-    if (purchase && lot === 0) issue('lotNumber', 'validation.required');
-    else if (lot > MAX_STOCK_LOT) issue('lotNumber', 'validation.tooLong');
-    if (purchase && v.expiryDate !== '' && !DAY.test(v.expiryDate)) issue('expiryDate', 'validation.date');
-    const price = v.totalPrice.trim();
-    if (purchase && price !== '') {
-      const p = Number(price.replace(',', '.'));
-      if (!DECIMAL.test(price) || p > MAX_STOCK_QUANTITY) issue('totalPrice', 'validation.price');
-    }
-    if ([...v.note.trim()].length > MAX_STOCK_NOTES) issue('note', 'validation.tooLong');
-  });
+type Values = z.infer<ReturnType<typeof schemaFor>>;
 
-type Values = z.infer<typeof schema>;
-
-/** Only the fields of the kind go; an adjustment carries the sign of its direction. */
-function toInput(v: Values): StockMovementInput {
+/**
+ * Only the fields of the kind go; an adjustment carries the sign of its
+ * direction, a consumption goes positive (the server stores it negative).
+ */
+export function toMovementInput(v: Values): StockMovementInput {
   const base = toBaseQuantity(v.quantity, v.displayUnit)!;
   const purchase = v.type === 'PURCHASE';
   const input: StockMovementInput = {
     type: v.type,
-    quantity: !purchase && v.direction === 'out' ? -base : base,
+    quantity: v.type === 'ADJUSTMENT' && v.direction === 'out' ? -base : base,
     date: toInstant(v.date, ''),
   };
   const lot = v.lotNumber.trim();
   const note = v.note.trim();
   if (purchase) {
-    input.supplier = v.supplier.trim();
+    const supplier = v.supplier.trim();
+    if (supplier !== '') input.supplier = supplier;
     if (v.expiryDate !== '') input.expiryDate = dayToISO(v.expiryDate);
     const price = v.totalPrice.trim();
     if (price !== '') input.totalPrice = Number(price.replace(',', '.'));
@@ -110,6 +116,8 @@ export function StockMovementForm({
   const { t } = useTranslation();
   const id = useId();
   const offline = useOfflineReason({ text: t('inventory.offline') });
+  const medicine = item.category === 'TREATMENT';
+  const schema = useMemo(() => schemaFor(medicine), [medicine]);
   const {
     register,
     handleSubmit,
@@ -130,21 +138,24 @@ export function StockMovementForm({
       note: '',
     },
   });
-  const purchase = watch('type') === 'PURCHASE';
+  const type = watch('type');
+  const purchase = type === 'PURCHASE';
 
   return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit((v) => onSave(toInput(v)))(e)}>
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit((v) => onSave(toMovementInput(v)))(e)}>
       <fieldset className="flex flex-col gap-1">
         <legend className="text-title-small mb-2">{t('inventory.movement.type')}</legend>
-        {TYPES.map((type) => (
-          <label key={type} className="text-body-large flex min-h-12 items-center gap-3">
-            <input type="radio" value={type} className="accent-primary size-5" {...register('type')} />
-            {t(`inventory.movement.${type}`)}
+        {movementTypes(item.category).map((kind) => (
+          <label key={kind} className="text-body-large flex min-h-12 items-center gap-3">
+            <input type="radio" value={kind} className="accent-primary size-5" {...register('type')} />
+            {t(`inventory.movement.${kind}`)}
           </label>
         ))}
       </fieldset>
       {purchase ? (
-        <p className="text-body-medium text-on-surface-variant">{t('inventory.movement.purchaseHint')}</p>
+        medicine && <p className="text-body-medium text-on-surface-variant">{t('inventory.movement.purchaseHint')}</p>
+      ) : type === 'CONSUMPTION' ? (
+        <p className="text-body-medium text-on-surface-variant">{t('inventory.movement.consumptionHint')}</p>
       ) : (
         <fieldset
           className="flex flex-col gap-1"
@@ -183,11 +194,15 @@ export function StockMovementForm({
         <Input type="date" {...register('date')} />
       </Field>
       {purchase && (
-        <Field label={t('inventory.movement.supplier')} hint={t('inventory.movement.supplierHint')} error={errors.supplier}>
+        <Field
+          label={t(medicine ? 'inventory.movement.supplier' : 'inventory.movement.supplierOptional')}
+          hint={t(medicine ? 'inventory.movement.supplierHint' : 'inventory.movement.supplierHintMaterial')}
+          error={errors.supplier}
+        >
           <Input autoComplete="off" maxLength={MAX_SUPPLIER} {...register('supplier')} />
         </Field>
       )}
-      <Field label={t(purchase ? 'inventory.movement.lot' : 'inventory.movement.lotOptional')} error={errors.lotNumber}>
+      <Field label={t(purchase && medicine ? 'inventory.movement.lot' : 'inventory.movement.lotOptional')} error={errors.lotNumber}>
         <Input autoComplete="off" maxLength={MAX_STOCK_LOT} {...register('lotNumber')} />
       </Field>
       {purchase && (

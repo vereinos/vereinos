@@ -62,11 +62,16 @@ describe('the stock page', () => {
     seed(server, []);
     const app = await renderApp({ path: '/inventory' });
     expect(server.calls()).toContain('GET /api/inventory/items');
-    expect(app.text()).toContain('Behandlungsmittel & Lager');
+    expect(app.text()).toContain('Lager');
     expect(app.text()).toContain('Noch nichts im Lager.');
     expect(controls(app.container).filter((n) => n === 'Posten anlegen')).toHaveLength(1);
     await click(button(app.container, 'Posten anlegen'));
     const d = dialog();
+    // The category comes first; without it nothing goes.
+    expect(() => field(d, 'Aus dem Katalog')).toThrow();
+    await submit(d, 'Speichern');
+    expect(d.textContent).toContain('Bitte ausfüllen.');
+    await type(field<HTMLSelectElement>(d, 'Kategorie'), 'TREATMENT');
     expect(field(d, 'Aus dem Katalog').checked).toBe(true);
     await submit(d, 'Speichern');
     expect(d.textContent).toContain('Bitte ausfüllen.');
@@ -104,6 +109,7 @@ describe('the stock page', () => {
     const app = await renderApp({ path: '/inventory' });
     await click(button(app.container, 'Posten anlegen'));
     const d = dialog();
+    await type(field<HTMLSelectElement>(d, 'Kategorie'), 'TREATMENT');
     await click(field(d, 'Vorhandenes Mittel'));
     const select = field<HTMLSelectElement>(d, 'Mittel');
     expect(groups(select)).toEqual({ Eigene: ['Oxalsäure 3,5 %'], Eingebaute: BUILTIN_PRODUCTS.map((p) => p.name) });
@@ -125,7 +131,7 @@ describe('the stock page', () => {
     });
     // The product is in stock already (as Thymol): 409.
     expect(field(d, 'Name').getAttribute('aria-invalid')).toBe('true');
-    expect(d.textContent).toContain('Name oder Mittel schon im Lager');
+    expect(d.textContent).toContain('Name, Mittel oder Futtersorte schon im Lager');
     expect(d.querySelector('[role="alert"]')).toBeNull();
 
     await type(select, BUILTIN_PRODUCTS[2]!.id);
@@ -249,6 +255,9 @@ describe('the stock page', () => {
     const app = await renderApp({ path: '/inventory' });
     await click(button(app.container, 'Posten anlegen'));
     const d = dialog();
+    await type(field<HTMLSelectElement>(d, 'Kategorie'), 'TREATMENT');
+    // The catalog loads once a medicine is chosen as category.
+    await flush();
     expect(minUnit(d).disabled).toBe(true);
     await type(field<HTMLSelectElement>(d, 'Zugelassenes Mittel'), 'formivar-60');
     expect(minUnit(d).disabled).toBe(false);
@@ -456,7 +465,7 @@ describe('the stock page', () => {
     expect(server.lastBody('PATCH', '/api/inventory/items/si-cat')).toEqual({ archived: false });
     expect(document.querySelector('dialog[open]')).toBeNull();
     const back = card(app.container, 'Formivar 60 % ad us. vet.');
-    expect(back.closest('section')).toBeNull();
+    expect(back.closest('section')?.querySelector('h2')?.textContent).toBe('Arzneimittel');
     expect(controls(back)).toContain('Buchen');
     expect(server.stockItems[0]?.treatmentProductId).toBe(product.id);
   });
@@ -554,7 +563,17 @@ describe('the stock page', () => {
     seed(server);
     server.me = { ...server.me, rights: [RIGHT_READ] };
     const app = await renderApp({ path: '/inventory' });
-    expect(controls(app.container)).toEqual(['Zum Inhalt springen', 'Eigene Mittel verwalten', 'Verlauf']);
+    expect(controls(app.container)).toEqual([
+      'Zum Inhalt springen',
+      'Eigene Mittel verwalten',
+      'Alle',
+      'Futter',
+      'Arzneimittel',
+      'Material',
+      'Verpackung',
+      'Sonstiges',
+      'Verlauf',
+    ]);
     server.stockItems = [];
     const empty = await renderApp({ path: '/inventory' });
     expect(queryButton(empty.container, 'Posten anlegen')).toBeUndefined();

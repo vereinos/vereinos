@@ -155,6 +155,41 @@ type Provides struct {
 	// the core offers from the module (GET /vos/mcp-tool/{name},
 	// docs/mcp.md).
 	Tools []Tool `json:"tools,omitempty"`
+	// RoleHints are roles the module suggests; the administration takes
+	// them over when it adds the module, never with assignments
+	// (sdk/pflicht-endpunkte.md, "Vorgeschlagene Rollen").
+	RoleHints []RoleHint `json:"role_hints,omitempty"`
+}
+
+// RoleHint is one role of provides.role_hints: its ID, its name in de and
+// en and rights of provides.rights.
+type RoleHint struct {
+	Role   string            `json:"role"`
+	Name   map[string]string `json:"name"`
+	Rights []string          `json:"rights"`
+}
+
+// Limits of provides.role_hints.
+const (
+	MaxRoleHints      = 10
+	MaxRoleHintRights = 32
+	maxRoleNameLen    = 64
+)
+
+// roleIDPattern is the pattern of a role ID, as package roles has it.
+var roleIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+
+// ReservedRoleIDs are the role IDs no suggested role may use: the
+// built-in role "admin" and "rights", which package roles reserves.
+var ReservedRoleIDs = map[string]bool{"admin": true, "rights": true}
+
+// RoleHint returns the role of provides.role_hints with the ID role.
+func (m *Manifest) RoleHint(role string) (RoleHint, bool) {
+	i := slices.IndexFunc(m.Provides.RoleHints, func(h RoleHint) bool { return h.Role == role })
+	if i < 0 {
+		return RoleHint{}, false
+	}
+	return m.Provides.RoleHints[i], true
 }
 
 // ExportKind is one kind of data in provides.exports: its columns in their
@@ -289,7 +324,9 @@ func Parse(data []byte) (*Manifest, error) {
 // not make it invalid, so an installed module keeps working: such a name
 // is left out (the module name falls back to the module ID, a right to
 // its ID) and ignored lists the fields concerned, without their content,
-// for a warning. Every other rule applies as in Parse.
+// for a warning. Suggested roles that break any of their rules are left
+// out as a whole and reported as "provides.role_hints": they only matter
+// when the module is added. Every other rule applies as in Parse.
 func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 	m, err = decode(data)
 	if err != nil {
@@ -338,6 +375,14 @@ func (m *Manifest) dropInvalidLabels() []string {
 	}
 	if len(m.Provides.RightNames) == 0 {
 		m.Provides.RightNames = nil
+	}
+	if m.Provides.RoleHints != nil {
+		bad := false
+		m.validateRoleHints(func(string, ...any) { bad = true })
+		if bad {
+			m.Provides.RoleHints = nil
+			ignored = append(ignored, "provides.role_hints")
+		}
 	}
 	return ignored
 }
@@ -404,6 +449,7 @@ func (m *Manifest) Validate() error {
 	m.validateCounters(fail)
 	m.validateExports(fail)
 	m.validateTools(fail)
+	m.validateRoleHints(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:
@@ -454,6 +500,84 @@ func (m *Manifest) checkRightName(r string, names map[string]string, fail func(f
 		}
 	}
 }
+
+// validateRoleHints checks provides.role_hints: a present list has
+// 1–MaxRoleHints roles, each once, with a role ID that is neither built in
+// nor reserved, a name in de and en like a right name (validLabel, also
+// without line or paragraph separators, which the role service refuses)
+// and 1–MaxRoleHintRights rights of provides.rights, each once. So a
+// suggestion never holds a right of the core or of another module.
+func (m *Manifest) validateRoleHints(fail func(format string, args ...any)) {
+	hints := m.Provides.RoleHints
+	if hints == nil {
+		return
+	}
+	if len(hints) == 0 || len(hints) > MaxRoleHints {
+		fail("provides.role_hints: 1–%d roles, got %d", MaxRoleHints, len(hints))
+	}
+	seen := make(map[string]bool, len(hints))
+	for _, h := range hints {
+		switch {
+		case !roleIDPattern.MatchString(h.Role):
+			fail("provides.role_hints: role %q: 2–32 characters, lowercase letters, digits and dashes, starting with a letter", h.Role)
+		case ReservedRoleIDs[h.Role]:
+			fail("provides.role_hints: role %q is built in or reserved, choose another ID", h.Role)
+		case seen[h.Role]:
+			fail("provides.role_hints: role %q is listed twice", h.Role)
+		}
+		seen[h.Role] = true
+		at := fmt.Sprintf("provides.role_hints: role %q", h.Role)
+		for _, lang := range []string{"de", "en"} {
+			if _, ok := h.Name[lang]; !ok {
+				fail("%s: a name in %q is required", at, lang)
+			}
+		}
+		for _, lang := range slices.Sorted(maps.Keys(h.Name)) {
+			switch n := h.Name[lang]; {
+			case lang != "de" && lang != "en":
+				fail("%s: name in %q: only de and en", at, lang)
+			case !validLabel(n, maxRoleNameLen) || strings.ContainsFunc(n, isSeparator):
+				fail("%s: the name in %q must have 1–%d characters, not only spaces, and no control or format characters", at, lang, maxRoleNameLen)
+			}
+		}
+		if len(h.Rights) == 0 || len(h.Rights) > MaxRoleHintRights {
+			fail("%s: 1–%d rights, got %d", at, MaxRoleHintRights, len(h.Rights))
+		}
+		rights := make(map[string]bool, len(h.Rights))
+		for _, r := range h.Rights {
+			switch {
+			case !slices.Contains(m.Provides.Rights, r):
+				fail("%s: right %q is not in provides.rights; a suggested role holds only rights of the module", at, r)
+			case rights[r]:
+				fail("%s: right %q is listed twice", at, r)
+			}
+			rights[r] = true
+		}
+	}
+}
+
+// ValidRoleHints reports whether hints, with the names of their rights,
+// would pass the checks of a manifest of module id whose provides.rights
+// are those of hints: so every right is one of the module. The core
+// checks the suggested roles in the catalog of the supervisor with it.
+func ValidRoleHints(id string, hints []RoleHint, rightNames map[string]map[string]string) bool {
+	m := Manifest{ID: id, Provides: Provides{RoleHints: hints, RightNames: rightNames}}
+	for _, h := range hints {
+		for _, r := range h.Rights {
+			if rightPattern.MatchString(r) && strings.HasPrefix(r, id+".") && !slices.Contains(m.Provides.Rights, r) {
+				m.Provides.Rights = append(m.Provides.Rights, r)
+			}
+		}
+	}
+	ok := true
+	fail := func(string, ...any) { ok = false }
+	m.validateRoleHints(fail)
+	m.validateRightNames(fail)
+	return ok
+}
+
+// isSeparator reports line and paragraph separators.
+func isSeparator(r rune) bool { return unicode.In(r, unicode.Zl, unicode.Zp) }
 
 // validLabel reports whether n is a name the core shows next to its own
 // texts (role editor): 1–maxLen characters, not only spaces, no control

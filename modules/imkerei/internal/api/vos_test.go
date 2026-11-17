@@ -188,7 +188,7 @@ func (f failingStore) UpdateTreatmentProduct(context.Context, store.Actor, strin
 func (f failingStore) DeleteTreatmentProduct(context.Context, store.Actor, string) error {
 	return f.touched()
 }
-func (f failingStore) StockItems(context.Context, store.Actor, bool) ([]store.StockItem, error) {
+func (f failingStore) StockItems(context.Context, store.Actor, bool, string) ([]store.StockItem, error) {
 	return nil, f.touched()
 }
 func (f failingStore) CreateStockItem(context.Context, store.Actor, store.NewStockItem) (store.StockItem, error) {

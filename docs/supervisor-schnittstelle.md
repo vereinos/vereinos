@@ -114,7 +114,10 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
   "manifest_sha256": "<64 hex>", "installed_version": "2026.9.0", "update_available": true, "consent": ["permissions"],
   "unsupported": [],
   "previous": {"version": "2026.9.0", "image": "codeberg.org/oerm/vereinos-imkerei", "egress": false,
-    "ingress_path": "/", "permissions": ["core.members.read"]}}]}
+    "ingress_path": "/", "permissions": ["core.members.read"]},
+  "role_hints": [{"role": "imkerei-lesen", "name": {"de": "Imkerei ansehen", "en": "View beekeeping"},
+    "rights": ["imkerei.staende.lesen"],
+    "right_names": {"imkerei.staende.lesen": {"de": "Stände und Völker ansehen", "en": "View apiaries and hives"}}}]}]}
 ```
 
 - `installed` heißt: Im Zustandsordner gibt es `modules/<id>/state.json`. `installed_version` ist dann die Version aus `state.json`, sonst `""`.
@@ -125,6 +128,8 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 - `image` ist der Image-Name aus `module.json` (ohne Tag und Digest), `ingress_path` der Pfad der Oberfläche (`ingress.path`), ohne Oberfläche `""`.
 - `unsupported` listet, was kein Update ändern kann, auch nicht mit Zustimmung: `database` und `ingress` (Oberfläche kommt oder geht), wie Schritt 3 von [Update](supervisor.md#update). Ohne Installation `[]`. Die Oberfläche erklärt solche Updates, statt sie zu starten.
 - `previous` beschreibt die installierte Version aus der gespeicherten `module.json` (`version`, `image`, `egress`, `ingress_path`, `permissions`), damit die Oberfläche „alt → neu“ zeigen kann; ohne Installation `null`. Ist die gespeicherte `module.json` unlesbar, steht nur `version` (aus `state.json`) darin, der Rest leer, und `update_available` ist `false`. `provides` hat keinen Vergleich im Detail, nur den Eintrag in `consent`. Der Kern prüft die Felder (`previous` genau bei `installed`, `unsupported` nur `database`/`ingress`, Image- und Pfadformat) und lässt ungültige Einträge weg.
+
+- `role_hints` sind die [vorgeschlagenen Rollen](../sdk/pflicht-endpunkte.md#vorgeschlagene-rollen-optional) der Katalogversion (`provides.role_hints`), je mit den Namen ihrer Rechte aus `provides.right_names` (ein Recht ohne Namen fehlt dort); ohne Vorschläge `[]`. Der Kern prüft sie wie ein Manifest (`manifest.ValidRoleHints`: nur Rechte des Moduls, kein `admin`, gültige Namen); fällt einer durch, zeigt er für den Eintrag keine Vorschläge und schreibt `problem=role_hints` ins Log.
 
 `GET /v1/catalog/{id}` liefert das Manifest eines Eintrags so, wie es im Katalog steht, ohne Leerraum davor und dahinter (höchstens 64 KiB, ohne Pfad), als `{"manifest": {…}}`; der Supervisor schreibt die Bytes unverändert in die Antwort, damit der Kern `manifest_sha256` nachrechnen kann. Gibt es den Eintrag nicht, `404 not_in_catalog`. Der Kern braucht es, um vor dem Auftrag Version und Hash zu prüfen und Adresse und Anmeldung vorzubereiten, und prüft es wie jede Antwort (`manifest.Parse`, gleiche `id`).
 
@@ -301,8 +306,31 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 | `POST /api/v1/modules/{id}/start` | Auftrag `start`, leerer Body (21e) |
 | `POST /api/v1/modules/{id}/stop` | Auftrag `stop`, leerer Body (21e) |
 | `POST /api/v1/modules/backups` | Auftrag `backup`, Body `{"module": "<id>"}` oder `{"all": true}` (21e) |
+| `POST /api/v1/modules/{id}/role-hints` | vorgeschlagene Rollen des installierten Moduls übernehmen, siehe [Vorgeschlagene Rollen](#vorgeschlagene-rollen) |
 
 `start`, `stop` und `backup` verhalten sich je nach Weg verschieden. Aus dem Browser gilt dasselbe wie bei `install` und `remove`: ohne frische Bestätigung `403 reauth_required`, sonst startet der Auftrag sofort. Die Modulübersicht zeigt dafür je verwaltetem Modul **Starten** oder **Anhalten** und **Sichern** sowie **Alle Module sichern** (siehe [Hilfe](hilfe/de/module.md#starten-anhalten)). Über `core.sock` eines Web-Terminals startet nie ein Auftrag: Der Kern legt eine Bestätigung an, die der Browser neben dem Terminal zeigt (siehe [Supervisor-Befehle in der Shell](terminal.md#supervisor-befehle-in-der-shell)).
+
+### Vorgeschlagene Rollen
+
+`GET /api/v1/modules/catalog` ergänzt je Eintrag mit Oberfläche (`ingress: true`) die `role_hints` des Supervisors um den Stand für die anfragende Person; ein Modul ohne Oberfläche registriert der Kern nicht, seine Rechte kann niemand vergeben, deshalb dort `[]`:
+
+| Feld | Bedeutung |
+| --- | --- |
+| `state` | `create` (keine Rolle mit dieser Kennung), `extend` (Rolle gibt es, ihr fehlen Rechte) oder `present` (sie hat alle); `present` blendet die Oberfläche aus |
+| `missing` | vorgeschlagene Rechte, die der Rolle fehlen (bei `create` alle) |
+| `role_name`, `role_rights` | Name und Rechte der bestehenden Rolle (bei `create` `""` und `[]`); die Oberfläche schickt sie als `from_name`/`from_rights` zurück |
+| `holders` | Zahl der direkt Zugewiesenen der bestehenden Rolle (`HolderCounts`), nie wer |
+| `allowed`, `reason` | ob die Person den Vorschlag übernehmen darf; sonst `builtin` (eingebaute Rolle) oder `escalation` ([Regeln gegen Rechteausweitung](rollen.md#schutz-vor-rechteausweitung): Sie müsste alle Rechte der Rolle nach dem Übernehmen selbst haben) |
+
+`POST /api/v1/modules/{id}/role-hints` übernimmt Vorschläge: Recht `core.modules.manage` und frische Bestätigung (`403 reauth_required`), Body höchstens 4 KiB, streng (`DisallowUnknownFields`):
+
+```json
+{"lang": "de", "apply": [{"role": "imkerei-lesen", "rights": ["imkerei.staende.lesen"]},
+  {"role": "imker", "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben"],
+   "from_name": "Imker", "from_rights": ["imkerei.staende.lesen"]}]}
+```
+
+`apply` hat 1–10 Einträge, jede Rolle einmal. `rights` (Pflicht) sind die vorgeschlagenen Rechte, die die Oberfläche gezeigt hat (`rights` des Katalogeintrags); weichen sie von denen des installierten Manifests ab, etwa weil jemand inzwischen ein Update abgeschlossen hat, antwortet der Kern `409 changed` und schreibt nichts. `from_name` und `from_rights` (die gesehene Rolle) stehen zusammen bei einer bestehenden Rolle und fehlen beim Anlegen. Name und Rechte kommen nie aus der Anfrage, sondern aus dem Manifest, das der Kern für das installierte Modul gespeichert hat (`ParseInstalled`): Anlegen mit `name[lang]`, Erweitern um die Vereinigung aus bestehenden und vorgeschlagenen Rechten, Name unverändert. Der Kern wendet alles mit `roles.ApplyDefinitionsFrom` in **einer** Transaktion an, mit der bestätigenden Person als Handelnder; Zuweisungen und eingebaute Rollen ändern sich nie. Antworten: `204`; `400 invalid_request` (Body) oder `400 unknown_role_hint` (Rolle nicht im installierten Manifest); `403 forbidden` (eine Rolle verletzt die Regeln gegen Rechteausweitung, dann ändert sich keine); `404 not_installed`; `409 changed` (eine Rolle oder ein Vorschlag ist nicht mehr so, wie die Oberfläche ihn zeigte, oder die Rolle gibt es inzwischen). Die Oberfläche ruft den Endpunkt erst, wenn der Auftrag `install` oder `update` mit `succeeded` endete; Fehler lassen das Modul installiert. Das [Prüfprotokoll](rollen.md#prüfprotokoll) zeigt `role.create` und `role.right_grant` mit `source=module_hint` und `module=<id>`.
 
 **Backups:** `GET /api/v1/modules/backups[?module=<id>]` listet die Modul-Backups des Supervisors, mit denselben Rechten wie `GET /api/v1/modules` (`core.system.read` oder `core.modules.manage`, ohne frische Bestätigung). Antwort wie bei `GET /v1/backups`. Den Filter auf ein Modul setzt der Kern; eine ungültige ID ergibt `400 invalid_request`. Die Antwort des Supervisors prüft der Kern: Jeder Dateiname muss nach `backup.ParseFileName` ein Backup genau des genannten Moduls sein, die Größe ist mindestens 0, es gibt höchstens 200 Einträge. Sonst verwirft er die ganze Antwort (`503 supervisor_unavailable`). Andere Felder, etwa ein Pfad, gibt er nie weiter. Ohne `supervisor_socket` kommt `503 supervisor_off`. Weil der Endpunkt nur liest, schreibt er keinen Eintrag ins Prüfprotokoll, wie `GET /api/v1/modules`. Personenbezogene Daten kommen nicht vor: Die Dateinamen enthalten nur Modul-ID und Zeit.
 

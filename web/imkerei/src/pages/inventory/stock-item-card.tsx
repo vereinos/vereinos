@@ -1,8 +1,8 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
-// apps/frontend/src/pages/inventory/stock-item-card.tsx, only veterinary
-// medicines: name, stock, withdrawal period, last movement and the note
-// below the minimum, with buttons to book, look back, edit, archive and
-// (without movements) delete; archived ones to restore.
+// apps/frontend/src/pages/inventory/stock-item-card.tsx: name, stock, the
+// withdrawal period of a medicine or the feed type of feed, last movement
+// and the note below the minimum, with buttons to book, look back, edit,
+// archive and (without movements) delete; archived ones to restore.
 import { AlertTriangle, Archive, ArchiveRestore, History, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@vereinos/ui/components/badge';
@@ -10,6 +10,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { belowMinimum } from '@/lib/inventory';
 import { useStockQuantity } from '@/lib/stock-units';
 import type { StockItem } from '@/types';
+import { useFeedTypeName } from './feed-type-select';
 
 export interface Offline {
   online: boolean;
@@ -40,11 +41,16 @@ export function StockItemCard({
 }) {
   const { t, i18n } = useTranslation();
   const quantity = useStockQuantity();
+  const feedTypeName = useFeedTypeName();
   const low = belowMinimum(item);
+  const feedType = feedTypeName(item.feedTypeId);
   const meta = [
-    item.withdrawalPeriodDays === null
-      ? t('inventory.noWithdrawal')
-      : t('inventory.withdrawal', { count: item.withdrawalPeriodDays }),
+    item.category === 'TREATMENT'
+      ? item.withdrawalPeriodDays === null
+        ? t('inventory.noWithdrawal')
+        : t('inventory.withdrawal', { count: item.withdrawalPeriodDays })
+      : '',
+    item.category === 'FEED' ? (feedType ? t('inventory.feedType', { name: feedType }) : t('inventory.noFeedType')) : '',
     item.minQuantity !== null ? t('inventory.min', { quantity: quantity(item.minQuantity, item.unit) }) : '',
     item.lastMovementAt
       ? t('inventory.lastMovement', {

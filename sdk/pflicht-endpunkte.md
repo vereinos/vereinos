@@ -121,6 +121,28 @@ Die Rechte unter `provides.rights` vergibt der Verein im [Rollen-Editor](../docs
 }
 ```
 
+### Vorgeschlagene Rollen (optional)
+
+Damit der Verein nicht selbst herausfinden muss, welche Rolle welche Rechte des Moduls braucht, schlägt das Modul unter `provides.role_hints` bis zu 10 Rollen vor. Wer das Modul unter *Verwaltung → Module* hinzufügt oder aktualisiert, sieht sie im Zustimmungsdialog und wählt aus; erst nach erfolgreicher Installation legt der Kern die gewählten Rollen an oder ergänzt bestehende ([Rollen](../docs/rollen.md#vorgeschlagene-rollen-aus-modulen)). Zuweisen tut er nie.
+
+- `role`: Kennung der Rolle, 2–32 Zeichen aus Kleinbuchstaben, Ziffern und `-`, beginnend mit einem Buchstaben; nicht `admin` (eingebaut) und nicht `rights`; jede Rolle einmal. Gibt es im Verein schon eine Rolle mit dieser Kennung, wird sie um die fehlenden Rechte **ergänzt** (die Oberfläche hebt das hervor und wählt es nicht vor).
+- `name`: Name in `de` und `en`, Regeln wie bei `right_names` (1–64 Zeichen, nicht nur Leerzeichen, ohne Steuer- und Formatzeichen).
+- `rights`: 1–32 Rechte, jedes einmal, nur aus `provides.rights` des Moduls. Kern-Rechte (`core.*`) oder Rechte anderer Module lehnt `vos module validate` ab; ein Vorschlag schafft nie neue Rechte.
+
+```json
+"provides": {
+  "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"],
+  "role_hints": [
+    { "role": "imker", "name": { "de": "Imker", "en": "Beekeeper" },
+      "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"] },
+    { "role": "imkerei-lesen", "name": { "de": "Imkerei ansehen", "en": "View beekeeping" },
+      "rights": ["imkerei.staende.lesen"] }
+  ]
+}
+```
+
+Ein installiertes Manifest, dessen Vorschläge eine Regel verletzen, bleibt gültig; der Kern lässt nur die Vorschläge weg und warnt (`provides.role_hints`). Rollen aus Vorschlägen bleiben beim Entfernen des Moduls bestehen. Der Name der Rolle erscheint als Text, nie als HTML, die Kennung immer daneben. Weil sie die Bau-Eingabe ändern, erhöhen neue oder geänderte Vorschläge die Modulversion (CONTRIBUTING, „Wann die Modulversion steigt“).
+
 ### Moduldaten für den Export-Assistenten (optional)
 
 Ein Modul kann Datenarten für den [Export-Assistenten](../docs/export.md#moduldaten) anbieten, etwa die Völkerliste der Imkerei. Es meldet sie im Manifest unter `provides.exports` an (1–10 Arten): je Art `kind` (`^[a-z][a-z0-9_]{0,31}$`, eindeutig), `name` mit `de` und `en` (je 1–60 Zeichen), `right` (ein Recht aus `provides.rights`; der Kern verlangt es für den Download), `columns` (1–40, je `key` wie `kind`, `name` mit `de` und `en`, `personal`: `true`, wenn die Spalte personenbezogen ist) und `preselected` (mindestens eine Spalte aus `columns`; Spalten mit `personal` sollen nicht vorausgewählt sein). `vos module validate` prüft auch, dass `right` in `provides.rights` steht und Schlüssel eindeutig sind – das kann das Schema nicht.

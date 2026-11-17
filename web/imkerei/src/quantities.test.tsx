@@ -172,6 +172,7 @@ describe('the stock', () => {
     const app = await renderApp({ path: '/inventory' });
     await click(button(app.container, 'Posten anlegen'));
     const d = dialog();
+    await type(field<HTMLSelectElement>(d, 'Kategorie'), 'TREATMENT');
     await click(field(d, 'Vorhandenes Mittel'));
     expect(labels(d, 'Einheit')).toHaveLength(1);
     expect(labels(d, 'Einheit des Mindestbestands')).toHaveLength(1);

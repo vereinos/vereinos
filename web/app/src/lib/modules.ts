@@ -259,6 +259,72 @@ export interface CatalogModule {
   unsupported: string[];
   /** The installed version to compare with; null exactly unless installed. */
   previous: CatalogPrevious | null;
+  /** The roles the catalog version suggests, as they stand for the person asking. */
+  roleHints: RoleHint[];
+}
+
+/**
+ * A role the module suggests (provides.role_hints): "create" makes a new
+ * role, "extend" adds the missing rights to the existing role of that
+ * ID, "present" means it has them all already.
+ */
+export interface RoleHint {
+  role: string;
+  /** Name of the role by language, from the manifest; shown as text only. */
+  name: Record<string, string>;
+  rights: string[];
+  /** Names of those rights by right and language; a right without one shows its ID. */
+  rightNames: Record<string, Record<string, string>>;
+  state: 'create' | 'extend' | 'present';
+  /** The suggested rights the role lacks; all of them for "create". */
+  missing: string[];
+  /** Name and rights of the existing role; '' and [] for "create". */
+  roleName: string;
+  roleRights: string[];
+  /** How many people hold the existing role directly. */
+  holders: number;
+  /** Whether the person may take the suggestion over; reason says why not. */
+  allowed: boolean;
+  reason: '' | 'builtin' | 'escalation';
+}
+
+/**
+ * What the page sends to take a suggested role over: the suggested rights
+ * and the existing role as it saw them.
+ */
+export interface RoleHintChoice {
+  role: string;
+  rights: string[];
+  from_name?: string;
+  from_rights?: string[];
+}
+
+/** The suggestions the dialogs show: those that would change something. */
+export function openRoleHints(hints: readonly RoleHint[]): RoleHint[] {
+  return hints.filter((h) => h.state !== 'present');
+}
+
+/** Preselected: new roles the person may create; never an extension. */
+export function preselectedRoleHints(hints: readonly RoleHint[]): string[] {
+  return openRoleHints(hints)
+    .filter((h) => h.state === 'create' && h.allowed)
+    .map((h) => h.role);
+}
+
+/** The choices for the roles of hints named in selected, with what the page saw of each. */
+export function roleHintChoices(hints: readonly RoleHint[], selected: readonly string[]): RoleHintChoice[] {
+  return openRoleHints(hints)
+    .filter((h) => h.allowed && selected.includes(h.role))
+    .map((h) =>
+      h.state === 'create'
+        ? { role: h.role, rights: h.rights }
+        : { role: h.role, rights: h.rights, from_name: h.roleName, from_rights: h.roleRights },
+    );
+}
+
+/** The name of a suggested role or right in language, else in English, else its ID. */
+export function hintName(names: Record<string, string> | undefined, id: string, language: string): string {
+  return names?.[language] || names?.en || id;
 }
 
 /** The installed version of a catalog module, as the supervisor stored it. */
@@ -307,6 +373,41 @@ function toPrevious(v: unknown): CatalogPrevious | null {
     invalid();
   }
   return { version: p.version, image: p.image, egress: p.egress, ingressPath: p.ingress_path, permissions: p.permissions };
+}
+
+const isNamesByKey = (v: unknown): v is Record<string, Record<string, string>> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(isNames);
+
+function toRoleHint(v: unknown): RoleHint {
+  const h = (v ?? {}) as Record<string, unknown>;
+  if (
+    !isString(h.role) ||
+    !isNames(h.name) ||
+    !isStrings(h.rights) ||
+    !isNamesByKey(h.right_names) ||
+    (h.state !== 'create' && h.state !== 'extend' && h.state !== 'present') ||
+    !isStrings(h.missing) ||
+    !isString(h.role_name) ||
+    !isStrings(h.role_rights) ||
+    !isCount(h.holders) ||
+    typeof h.allowed !== 'boolean' ||
+    (h.reason !== '' && h.reason !== 'builtin' && h.reason !== 'escalation')
+  ) {
+    invalid();
+  }
+  return {
+    role: h.role,
+    name: h.name,
+    rights: h.rights,
+    rightNames: h.right_names,
+    state: h.state,
+    missing: h.missing,
+    roleName: h.role_name,
+    roleRights: h.role_rights,
+    holders: h.holders,
+    allowed: h.allowed,
+    reason: h.reason,
+  };
 }
 
 function toCatalogModule(v: unknown): CatalogModule {
@@ -360,6 +461,8 @@ function toCatalogModule(v: unknown): CatalogModule {
     ingressPath: m.ingress_path,
     unsupported: m.unsupported,
     previous,
+    // An older core sends none.
+    roleHints: Array.isArray(m.role_hints) ? m.role_hints.map(toRoleHint) : [],
   };
 }
 
@@ -450,6 +553,22 @@ export async function updateModule(entry: CatalogBinding, consent: readonly stri
   return jobOf(
     await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/update`, { ...bindingOf(entry), consent }),
   );
+}
+
+/**
+ * Takes over suggested roles of the installed module id: the core creates
+ * or extends them with names (in lang) and rights from the manifest it
+ * stores, all or none. 403 reauth_required or forbidden, 404
+ * not_installed, 409 changed when a role or the suggested rights are no
+ * longer as the page saw them.
+ */
+export async function applyRoleHints(id: string, lang: 'de' | 'en', apply: readonly RoleHintChoice[]): Promise<void> {
+  await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/role-hints`, { lang, apply });
+}
+
+/** The language the core names new roles in: de or en. */
+export function roleHintLanguage(language: string): 'de' | 'en' {
+  return language.startsWith('de') ? 'de' : 'en';
 }
 
 // "Not now" in the update dialog, kept in this browser per module: only

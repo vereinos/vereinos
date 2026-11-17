@@ -1752,6 +1752,29 @@
       "noPermissions": "Needs no rights in VereinOS.",
       "help": "Help: Install a module"
     },
+    "roleHints": {
+      "title": "Suggested roles",
+      "intro": "The module suggests roles. Choose which to create or extend. Nobody is assigned anything by this; without a choice everything stays as it is.",
+      "create_one": "New role with {{count}} right:",
+      "create_other": "New role with {{count}} rights:",
+      "extend_one": "The role “{{name}}” exists already. It gets {{count}} more right",
+      "extend_other": "The role “{{name}}” exists already. It gets {{count}} more rights",
+      "holders_one": "– affects {{count}} person:",
+      "holders_other": "– affects {{count}} people:",
+      "reason": {
+        "builtin": "No module can change a built-in role.",
+        "escalation": "You lack rights for this: you can only create or change roles whose rights you all hold yourself."
+      },
+      "help": "Help: suggested roles",
+      "dialogTitle": "Suggested roles for {{name}}",
+      "changed": "The roles have changed meanwhile, so nothing was taken over. Here is the new state – check your choice again.",
+      "apply": "Take over roles",
+      "skip": "Continue without roles",
+      "applied_one": "{{count}} suggested role has been taken over.",
+      "applied_other": "{{count}} suggested roles have been taken over.",
+      "failed": "The suggested roles were not taken over. The module is installed anyway; you can create the roles yourself.",
+      "toRoles": "Go to roles"
+    },
     "publisher": {
       "label": "Publisher: {{name}}",
       "vereinos": "VereinOS",
