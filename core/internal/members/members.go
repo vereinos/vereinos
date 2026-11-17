@@ -87,6 +87,16 @@ var ErrUnknownDepartment = errors.New("members: unknown department")
 // departments, so this package does not depend on it.
 type MemberFilter func(ctx context.Context, departmentID string, subtree bool) ([]string, error)
 
+// ErrUnknownGroup is what a GroupFilter returns for a group that does not
+// exist (HTTP 400 group = unknown).
+var ErrUnknownGroup = errors.New("members: unknown group")
+
+// GroupFilter returns the ids of the members of the group groupID today.
+// It returns ErrUnknownGroup (possibly wrapped) for a group that does not
+// exist. vos-core sets it from package groups, so this package does not
+// depend on it.
+type GroupFilter func(ctx context.Context, groupID string) ([]string, error)
+
 // ErrAlreadyLeft means the leaving date has come: the leaving has taken
 // effect and can no longer be cancelled.
 var ErrAlreadyLeft = errors.New("members: already left")
@@ -166,11 +176,14 @@ type Changes struct {
 // ListOptions filter and page List. A zero Limit means DefaultLimit; larger
 // values than MaxLimit are capped. Department keeps only the members with
 // a membership effective today in that department (with Subtree also in
-// its sub-departments); it needs the filter of SetDepartmentFilter.
+// its sub-departments); it needs the filter of SetDepartmentFilter. Group
+// keeps only the members of that group today; it needs the filter of
+// SetGroupFilter and cannot be combined with Department.
 type ListOptions struct {
 	Status     Status
 	Department string
 	Subtree    bool
+	Group      string
 	Limit      int
 	Offset     int
 }
@@ -201,6 +214,8 @@ type Service struct {
 	// departmentFilter backs ListOptions.Department, see
 	// SetDepartmentFilter.
 	departmentFilter MemberFilter
+	// groupFilter backs ListOptions.Group, see SetGroupFilter.
+	groupFilter GroupFilter
 	// linkAccount backs CreateSelf, see SetLinkAccount.
 	linkAccount LinkAccountFunc
 }
@@ -282,6 +297,12 @@ func (s *Service) SetBeforeEraseNow(hook func(ctx context.Context, tx *sql.Tx, b
 // it before the service is used.
 func (s *Service) SetDepartmentFilter(f MemberFilter) {
 	s.departmentFilter = f
+}
+
+// SetGroupFilter sets the filter behind ListOptions.Group. Call it before
+// the service is used.
+func (s *Service) SetGroupFilter(f GroupFilter) {
+	s.groupFilter = f
 }
 
 // SetLinkAccount sets how CreateSelf binds an account to its new member.
@@ -409,6 +430,14 @@ func (s *Service) filter(ctx context.Context, opt ListOptions) (string, []any, e
 	default:
 		return "", nil, &ValidationError{Fields: map[string]string{"status": "invalid"}}
 	}
+	if opt.Group != "" {
+		cond, arg, err := s.groupCond(ctx, opt)
+		if err != nil {
+			return "", nil, err
+		}
+		conds = append(conds, cond)
+		args = append(args, arg)
+	}
 	if opt.Department != "" {
 		if !validID(opt.Department) {
 			return "", nil, &ValidationError{Fields: map[string]string{"department": "invalid"}}
@@ -437,6 +466,33 @@ func (s *Service) filter(ctx context.Context, opt ListOptions) (string, []any, e
 		return "", nil, nil
 	}
 	return ` WHERE ` + strings.Join(conds, ` AND `), args, nil
+}
+
+// groupCond is the condition of filter for opt.Group.
+func (s *Service) groupCond(ctx context.Context, opt ListOptions) (string, any, error) {
+	switch {
+	case !validID(opt.Group):
+		return "", nil, &ValidationError{Fields: map[string]string{"group": "invalid"}}
+	case opt.Department != "":
+		return "", nil, &ValidationError{Fields: map[string]string{"group": "conflict"}}
+	case s.groupFilter == nil:
+		return "", nil, &ValidationError{Fields: map[string]string{"group": "unknown"}}
+	}
+	ids, err := s.groupFilter(ctx, opt.Group)
+	if errors.Is(err, ErrUnknownGroup) {
+		return "", nil, &ValidationError{Fields: map[string]string{"group": "unknown"}}
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("members: group filter: %w", err)
+	}
+	if ids == nil {
+		ids = []string{}
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return "", nil, err
+	}
+	return `id IN (SELECT value FROM json_each(?))`, string(list), nil
 }
 
 // Count returns how many members List finds with status.

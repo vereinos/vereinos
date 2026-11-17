@@ -18,6 +18,7 @@ import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { GrantsProvider } from '@/lib/grants-context';
+import { GROUPS_PATH, GROUPS_WIZARD_PATH, RIGHT_GROUPS_READ, RIGHT_GROUPS_WRITE } from '@/lib/groups';
 import { GUEST_ACCESS_PATH, GUEST_SIGN_OUT_PATH, GUEST_PATH, GUEST_START_PATH, HELPERS_PATH } from '@/lib/guests';
 import { HELP_PATH } from '@/lib/help';
 import { INBOX_PATH } from '@/lib/inbox';
@@ -38,6 +39,8 @@ import { AdminClubPage } from '@/pages/admin-club';
 import { AdminDepartmentsPage } from '@/pages/admin-departments';
 import { AdminErasuresPage } from '@/pages/admin-erasures';
 import { AdminExportPage } from '@/pages/admin-export';
+import { AdminGroupPage } from '@/pages/admin-group';
+import { AdminGroupsPage } from '@/pages/admin-groups';
 import { AdminImportPage } from '@/pages/admin-import';
 import { AdminHomePage } from '@/pages/admin-home';
 import { AdminInboxPage } from '@/pages/admin-inbox';
@@ -53,6 +56,7 @@ import { ClubWizardPage } from '@/pages/club-wizard';
 import { ConnectPage } from '@/pages/connect';
 import { DepartmentsWizardPage } from '@/pages/departments-wizard';
 import { DomainPage } from '@/pages/domain';
+import { GroupsWizardPage } from '@/pages/groups-wizard';
 import { GuestAcceptPage } from '@/pages/guest-accept';
 import { GuestAccessPage } from '@/pages/guest-access';
 import { GuestSignOutPage } from '@/pages/guest-sign-out';
@@ -176,6 +180,13 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_DEPARTMENTS_WRITE]} />}>
                 <Route path={DEPARTMENTS_WIZARD_PATH} element={<DepartmentsWizardPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_GROUPS_READ]} />}>
+                <Route path={GROUPS_PATH} element={<AdminGroupsPage />} />
+                <Route path={`${GROUPS_PATH}/:id`} element={<AdminGroupPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_GROUPS_WRITE]} />}>
+                <Route path={GROUPS_WIZARD_PATH} element={<GroupsWizardPage />} />
               </Route>
               <Route element={<RequireExport />}>
                 <Route path={EXPORT_PATH} element={<AdminExportPage />} />

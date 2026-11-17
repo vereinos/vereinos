@@ -27,7 +27,10 @@
     "import": "Import",
     "terminal": "Terminal",
     "transport": "Transport",
-    "departments": "Departments"
+    "departments": "Departments",
+    "structure": "Structure",
+    "groups": "Groups",
+    "structureTabs": "Departments and groups"
   },
   "settings": {
     "title": "Settings",
@@ -1362,7 +1365,8 @@
       "structureText": "Set up departments and their fee types, then you can add members to them and filter by department.",
       "structureStart": "Set up departments",
       "structureNotNow": "Not now",
-      "structureFailed": "That could not be saved just now. Please try again."
+      "structureFailed": "That could not be saved just now. Please try again.",
+      "groups": "Groups by hand or by rule, across the departments."
     },
     "club": {
       "title": "Club",
@@ -3204,7 +3208,8 @@
     "inUse": {
       "sub_departments": "Not possible: the department has sub-departments.",
       "fee_types": "Not possible: the department has fee types. Delete them first.",
-      "memberships": "Not possible: members belong or belonged to it. Ended memberships stay as a record until their retention period ends."
+      "memberships": "Not possible: members belong or belonged to it. Ended memberships stay as a record until their retention period ends.",
+      "group_rules": "Not possible: a group rule names it. Change the rule of the group first."
     },
     "errors": {
       "required": "Please fill in.",
@@ -3608,6 +3613,267 @@
       "title": "Invite a helper",
       "text": "You wanted to invite someone who helps you later.",
       "continue": "Continue"
+    }
+  },
+  "groups": {
+    "title": "Groups",
+    "intro": "Groups bring members together across departments: kept by hand like “Coaches”, or by a rule over the departments like “Youth football”.",
+    "help": "Help on groups",
+    "pageMenu": "More actions on groups",
+    "startWizard": "Start the assistant “Set up groups”",
+    "loading": "Loading the groups …",
+    "loadError": "The groups cannot be loaded right now.",
+    "retry": "Try again",
+    "empty": "The club has no groups yet.",
+    "emptyWrite": "The club has no groups yet. Create one, or let the assistant help you.",
+    "add": "New group",
+    "menuFor": "Actions for {{name}}",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "membersLink_one": "Show {{count}} member of {{name}} in the member list",
+    "membersLink_other": "Show {{count}} members of {{name}} in the member list",
+    "later": "Later",
+    "notNow": "Not now",
+    "back": "All groups",
+    "notFoundTitle": "Group not found",
+    "notFound": "This group does not exist (any more). Perhaps it was just deleted.",
+    "detailTitle": "Group",
+    "detailIntro": {
+      "manual": "A group by hand: you add members and remove them again. Whoever leaves the club drops out by itself.",
+      "rule": "A group by rule: who belongs today follows from departments and fee types. When a membership changes, the group changes with it."
+    },
+    "inMemberList": "Show in the member list",
+    "detailMembers_one": "{{count}} member today",
+    "detailMembers_other": "{{count}} members today",
+    "addMember": "Add member",
+    "addMemberTitle": "Add member",
+    "noMembers": {
+      "manual": "Nobody is in this group yet.",
+      "rule": "The rule applies to nobody today."
+    },
+    "remove": "Remove",
+    "hint": {
+      "title": "Set up groups?",
+      "text": "The assistant creates your first group: a list by hand, such as the coaches, or a rule over the departments, such as the youth in football.",
+      "start": "Start the assistant"
+    },
+    "kind": {
+      "manual": "by hand",
+      "rule": "by rule",
+      "manualLong": "By hand",
+      "ruleLong": "By rule",
+      "ruleBlocked": "Only possible once the club has departments. Create them with the assistant “Set up departments”."
+    },
+    "source": {
+      "manual": "by hand",
+      "rule": "by rule"
+    },
+    "action": {
+      "rename": "Rename",
+      "delete": "Delete"
+    },
+    "dialog": {
+      "create": "New group",
+      "rename": "Rename {{name}}",
+      "name": "Name",
+      "nameHint": "For example “Coaches” or “Youth football”. At most 64 characters.",
+      "more": "More",
+      "key": "Key",
+      "keyHint": "Short name for export and command line: lower-case letters a–z, digits and hyphens.",
+      "suggestKey": "Suggest a key from the name",
+      "kind": "How do members get into the group?",
+      "createSubmit": "Create",
+      "toRule": "On to the rule",
+      "save": "Save",
+      "delete": "Delete {{name}}?",
+      "deleteText": {
+        "manual": "The group and its entries are deleted. The members themselves stay. This cannot be undone.",
+        "rule": "The group and its rule are deleted. Departments and members stay. This cannot be undone."
+      }
+    },
+    "notice": {
+      "created": "{{name}} is created. Now add members.",
+      "saved": "Saved.",
+      "deleted": "{{name}} is deleted.",
+      "wizardDone": "{{name}} is created.",
+      "added": "{{name}} is in the group now.",
+      "removed": "{{name}} is no longer in the group.",
+      "ruleSaved": "The rule is saved."
+    },
+    "rule": {
+      "title": "Rule",
+      "intro": "A member belongs when one of the lines applies: a current membership in the department, if you like with its sub-departments or with one fee type only.",
+      "add": "Add line",
+      "full": "No more: a rule has at most {{max}} lines.",
+      "line": "Line {{n}}",
+      "remove": "Remove line {{n}}",
+      "department": "Department",
+      "chooseDepartment": "Choose a department",
+      "subtree": "With sub-departments",
+      "feeType": "Fee type",
+      "anyFee": "All fee types",
+      "feeSubtree": "Only without sub-departments.",
+      "feeNone": "This department has no fee types.",
+      "preview_one": "Applies to {{count}} member today.",
+      "preview_other": "Applies to {{count}} members today.",
+      "previewLoading": "Counting …",
+      "previewIdle": "Choose a department in every line to see how many members the rule applies to today.",
+      "departmentRequired": "Choose a department.",
+      "save": "Save rule",
+      "text": "{{department}}",
+      "textSubtree": "{{department}} with sub-departments",
+      "textFee": "{{department}}, fee type {{fee}}"
+    },
+    "picker": {
+      "loading": "Loading the members …",
+      "error": "The members cannot be loaded right now.",
+      "search": "Search member",
+      "results": "Members found",
+      "none": "Nobody matches the search.",
+      "noneLeft": "All active members are in the group already.",
+      "more": "{{shown}} of {{total}} matches. Type more of the name.",
+      "count_one": "{{count}} match",
+      "count_other": "{{count}} matches"
+    },
+    "member": {
+      "title": "Groups",
+      "loading": "Loading the groups …",
+      "loadError": "The groups of this member cannot be loaded right now.",
+      "none": "The member is in no group.",
+      "byRule": "by rule",
+      "add": "Add to group",
+      "addTitle": "Add to group",
+      "addSubmit": "Add",
+      "group": "Group",
+      "choose": "Choose a group",
+      "chooseRequired": "Choose a group.",
+      "noManual": "There is no other group by hand.",
+      "manualOnly": "Only groups by hand are listed. A member gets into a group by rule through its departments.",
+      "added": "The member is in {{name}} now.",
+      "removed": "The member is no longer in {{name}}."
+    },
+    "filter": {
+      "label": "Group",
+      "all": "All groups",
+      "gone": "Group no longer exists",
+      "loading": "Loading the members of the group …",
+      "error": "The members of this group cannot be loaded right now. Choose another group or “All groups”."
+    },
+    "errors": {
+      "exists": "Another group has this name or key already.",
+      "exists_name": "There is a group with this name already.",
+      "exists_key": "Another group has this key already.",
+      "rule_group": "The members of a group by rule follow from its rule. Nobody can be added or removed there by hand.",
+      "forbidden": "You lack the right for this.",
+      "notFound": "The group or the member no longer exists. Reload the page.",
+      "generic": "That did not work. Please try again.",
+      "invalid": "Please check the entries.",
+      "code": {
+        "required": "Please fill in.",
+        "too_long": "That is too long: at most 64 characters.",
+        "invalid_chars": "Contains characters that are not allowed.",
+        "too_many": "The maximum is reached.",
+        "unknown": "That no longer exists. Reload the page.",
+        "other_department": "The fee type belongs to another department.",
+        "duplicate": "This line is in the rule already.",
+        "fixed": "This cannot be changed afterwards.",
+        "left": "The member has left the club already.",
+        "invalid": "Please check the entries.",
+        "invalid_date": "Please enter a valid date.",
+        "exists": "That exists already.",
+        "conflict": "Group and department cannot both be chosen as filter."
+      },
+      "field": {
+        "name": {
+          "required": "Please enter a name.",
+          "too_long": "The name has at most 64 characters.",
+          "invalid_chars": "The name contains characters that are not allowed, such as control characters."
+        },
+        "key": {
+          "required": "Please enter a key.",
+          "too_long": "The key has at most 64 characters.",
+          "invalid_chars": "The key may only contain lower-case letters a–z, digits and hyphens."
+        },
+        "kind": {
+          "required": "Choose whether the group is kept by hand or by rule.",
+          "invalid": "There is no such kind of group.",
+          "fixed": "The kind of a group cannot change. Create a new group for that."
+        },
+        "rule": {
+          "required": "The rule needs at least one line.",
+          "too_many": "A rule has at most 20 lines.",
+          "invalid": "Only a group by rule has a rule."
+        },
+        "line": {
+          "duplicate": "Line {{line}} is the same as a line above it."
+        },
+        "department": {
+          "unknown": "Line {{line}}: this department no longer exists. Reload the page."
+        },
+        "feeType": {
+          "unknown": "Line {{line}}: this fee type no longer exists. Reload the page.",
+          "other_department": "Line {{line}}: the fee type belongs to another department."
+        },
+        "subtree": {
+          "invalid": "Line {{line}}: a fee type can only be chosen without sub-departments."
+        },
+        "member": {
+          "unknown": "This member no longer exists. Reload the page.",
+          "left": "The member has left the club and can no longer be added."
+        },
+        "groups": {
+          "too_many": "The club has 200 groups already. More are not possible."
+        },
+        "day": {
+          "invalid_date": "Please enter a valid date."
+        }
+      }
+    }
+  },
+  "groupsWizard": {
+    "progress": "Step {{step}} of {{total}}",
+    "checkFields": "Please check the marked entries.",
+    "failed": "The group could not be created: {{reason}}",
+    "partly": "{{group}} is created, {{done}} are in it. Adding {{name}} did not work: {{reason}} “Create” tries the rest again.",
+    "partlyNone": "{{group}} is created, but has no members yet. Adding {{name}} did not work: {{reason}} “Create” tries the members again.",
+    "back": "Back",
+    "next": "Next",
+    "create": "Create",
+    "saving": "Creating …",
+    "skipHint": "“Later” asks again on your next visit to the groups page. “Not now” asks no more in this browser; you then start the assistant from the menu of the groups page.",
+    "kind": {
+      "title": "What do you need groups for?",
+      "intro": "A group brings members together, for a list or a message, say. Choose how members get in.",
+      "example": {
+        "manual": "You choose the members yourself. For example: coaches.",
+        "rule": "The members follow from departments and fee types. For example: youth football."
+      },
+      "toDepartments": "Set up departments"
+    },
+    "name": {
+      "title": "What is the group called?",
+      "intro": "The name shows in lists and filters. We suggest the key; you can change it under “More”."
+    },
+    "content": {
+      "title": {
+        "manual": "Who belongs to it?",
+        "rule": "By which rule?"
+      },
+      "intro": {
+        "manual": "Choose the members. You can also skip this and do it later on the page of the group.",
+        "rule": "Choose departments, if you like with sub-departments or one fee type. A member belongs when one line applies."
+      },
+      "chosen_one": "{{count}} member chosen",
+      "chosen_other": "{{count}} members chosen",
+      "skip": "Skip"
+    },
+    "summary": {
+      "title": "All correct?",
+      "intro": "Check the entries. “Create” creates the group.",
+      "listTitle": "The new group",
+      "members": "Members",
+      "noMembers": "None yet; you add them later.",
+      "exists": "The group is created already; only members are missing."
     }
   }
 }

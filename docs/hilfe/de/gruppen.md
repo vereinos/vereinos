@@ -1,0 +1,32 @@
+# Gruppen
+
+**Gruppen** fassen Mitglieder zusammen, quer zu den Abteilungen. Es gibt zwei Arten, die sich nicht ineinander umwandeln lassen:
+
+- **Von Hand:** Du nimmst Mitglieder einzeln auf und entfernst sie wieder, etwa die Übungsleiter oder den Vorstand.
+- **Nach Regel:** Wer dazugehört, ergibt sich aus den [Abteilungen](/hilfe/abteilungen) und ihren Beitragsarten, etwa „Jugend Fußball“. Ändert sich eine Zugehörigkeit, ändert sich die Gruppe mit.
+
+Du findest sie unter **Verwaltung → Struktur → Gruppen**. Zum Ansehen brauchst du das Recht „Gruppen ansehen“ (`core.groups.read`), zum Ändern „Gruppen verwalten“ (`core.groups.write`).
+
+## Einrichten {#einrichten}
+
+Hat der Verein noch keine Gruppen, schlägt die Seite **Gruppen** den Assistenten **Gruppen einrichten** vor. Er fragt, wofür ihr die Gruppe braucht (von Hand oder nach Regel), nach dem Namen und dann nach den Mitgliedern oder der Regel, und legt die Gruppe an. „Später“ fragt beim nächsten Besuch wieder, „Jetzt nicht“ fragt in diesem Browser nicht mehr. Neu starten kannst du den Assistenten über das Menü (drei Punkte) der Seite. Eine Gruppe nach Regel geht erst, wenn der Verein Abteilungen hat.
+
+Den **Schlüssel** schlägt VereinOS aus dem Namen vor, etwa `jugend-fussball`. Du brauchst ihn selten; ändern kannst du ihn unter **Mehr**.
+
+## Gruppen von Hand {#von-hand}
+
+Auf der Seite einer Gruppe fügst du mit **Mitglied hinzufügen** ein aktives Mitglied hinzu; die Suche findet es über Vor- oder Nachnamen. **Entfernen** nimmt es wieder heraus, ohne Verlauf. Auf der Seite eines Mitglieds geht dasselbe im Abschnitt **Gruppen** mit **Zu Gruppe hinzufügen**. Tritt ein Mitglied aus dem Verein aus, zählt es nicht mehr mit.
+
+## Gruppen nach Regel {#regel}
+
+Eine Regel hat bis zu 20 Zeilen. Jede Zeile nennt eine Abteilung, auf Wunsch **mit Unterabteilungen** oder mit genau einer **Beitragsart** (beides zusammen geht nicht). Ein Mitglied gehört dazu, wenn eine der Zeilen heute zutrifft. Unter der Regel steht, für wie viele Mitglieder sie heute wirkt, schon bevor du sie speicherst. Von Hand lässt sich in eine Gruppe nach Regel niemand aufnehmen; auf der Seite des Mitglieds steht sie mit „aus Regel“.
+
+Eine Abteilung oder Beitragsart, die eine Regel nennt, lässt sich nicht löschen. Ändere vorher die Regel.
+
+## Mitgliederliste {#filter}
+
+Die Zahl neben einer Gruppe öffnet die Mitgliederliste mit dem Filter **Gruppe**. Der Filter lässt sich mit dem Status (aktiv, ausgetreten, alle) kombinieren, aber nicht mit dem Filter nach Abteilung: Wählst du das eine, fällt das andere weg.
+
+## Datenschutz {#datenschutz}
+
+Die Zugehörigkeit zu einer Gruppe ist eine personenbezogene Angabe. Manche Namen lassen auf Gesundheit schließen, etwa „Herzsport“; wähle Namen und Rechte mit Bedacht. In Adressen steht nur die Kennung einer Gruppe, nie ihr Name. Das Prüfprotokoll nennt nur Kennungen. Die Vorschau einer Regel liefert nur eine Zahl und braucht das Recht „Gruppen verwalten“. Mehr steht im [Verarbeitungsverzeichnis](/hilfe/verarbeitungsverzeichnis).

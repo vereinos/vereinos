@@ -3,6 +3,7 @@ package groups
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -135,6 +136,7 @@ func TestAPIRights(t *testing.T) {
 		{"POST", gp + "/members", `{"member_id":"` + anna + `"}`, true},
 		{"DELETE", gp + "/members/" + anna, "", true},
 		{"GET", "/api/v1/members/" + anna + "/groups", "", false},
+		{"POST", Prefix + "/preview", `{"rule":[]}`, true},
 		{"PATCH", Prefix + "/not-a-path/at/all", "{", true},
 	}
 	a.auth.rights = nil
@@ -288,6 +290,77 @@ func TestAPIErrors(t *testing.T) {
 	}
 	if n := len(a.groupRecords()); n != 1 {
 		t.Fatalf("audit entries = %d", n)
+	}
+}
+
+// tripwire is a request body that fails the test when it is read.
+type tripwire struct{ t *testing.T }
+
+func (w tripwire) Read([]byte) (int, error) {
+	w.t.Error("body read")
+	return 0, io.EOF
+}
+
+// The preview through the API: refused without groups.write before the
+// body is read, the codes of Create for an invalid rule, the count of
+// MembersOf for a valid one, and no write and no audit entry.
+func TestAPIPreview(t *testing.T) {
+	a := newAPI(t)
+	foot := a.dept("Fußball", "")
+	youth := a.dept("Jugend", foot)
+	fee := a.fee(foot, "Kinder")
+	anna, bert := a.member("Anna", ""), a.member("Bert", "")
+	a.join(anna, foot, fee, "2025-01-01", "")
+	a.join(bert, youth, "", "2025-01-01", "")
+
+	a.auth.set(access.MembersRead, access.GroupsRead)
+	req := httptest.NewRequest("POST", Prefix+"/preview", tripwire{t})
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), string(access.GroupsWrite)) {
+		t.Fatalf("without groups.write: %d %s", rec.Code, rec.Body.String())
+	}
+	a.auth.set(access.MembersRead, access.GroupsRead, access.GroupsWrite)
+
+	line := func(dept string, subtree bool, fee string) string {
+		f := "null"
+		if fee != "" {
+			f = `"` + fee + `"`
+		}
+		return fmt.Sprintf(`{"department_id":%q,"subtree":%t,"fee_type_id":%s}`, dept, subtree, f)
+	}
+	for _, c := range []struct {
+		name, rule string
+		want       float64
+	}{
+		{"department", line(foot, false, ""), 1},
+		{"with subtree", line(foot, true, ""), 2},
+		{"fee type or sub-department", line(foot, false, fee) + "," + line(youth, false, ""), 2},
+	} {
+		r := a.want("POST", Prefix+"/preview", `{"rule":[`+c.rule+`]}`, http.StatusOK)
+		if r.body["count"] != c.want || len(r.body) != 1 {
+			t.Errorf("%s: %s", c.name, r.raw)
+		}
+	}
+	for _, c := range []struct{ name, body, field, code string }{
+		{"no rule", `{}`, "rule", "required"},
+		{"fee type with subtree", `{"rule":[` + line(foot, true, fee) + `]}`, "rule.0.subtree", "invalid"},
+		{"unknown department", `{"rule":[` + line(departments.NewID(), false, "") + `]}`, "rule.0.department_id", "unknown"},
+		{"line twice", `{"rule":[` + line(foot, false, "") + "," + line(foot, false, "") + `]}`, "rule.1", "duplicate"},
+	} {
+		if r := a.want("POST", Prefix+"/preview", c.body, http.StatusBadRequest); r.str("error") != "invalid" || r.field(c.field) != c.code {
+			t.Errorf("%s: %s", c.name, r.raw)
+		}
+	}
+	if r := a.want("POST", Prefix+"/preview", `{"rule":[],"name":"X"}`, http.StatusBadRequest); r.str("error") != "invalid_body" {
+		t.Errorf("unknown field: %s", r.raw)
+	}
+	if len(a.groupRecords()) != 0 {
+		t.Fatal("the preview was recorded")
+	}
+	if gs, err := a.svc.List(a.ctx); err != nil || len(gs) != 0 {
+		t.Fatalf("groups after the preview = %v, %v", gs, err)
 	}
 }
 

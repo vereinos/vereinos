@@ -705,7 +705,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	groupsSvc, err := groups.New(st, auditLog)
+	groupsSvc, err := newGroups(st, auditLog, membersSvc)
 	if err != nil {
 		return nil, err
 	}

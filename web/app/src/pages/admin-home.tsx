@@ -45,7 +45,9 @@ export function AdminHomePage() {
   const { wizard } = useClubWizard();
   const exportAccess = useExportAccess() === true;
   const areas = [
-    ...allowedDestinations(ADMIN_DESTINATIONS, grants).filter((d) => d.hint),
+    ...allowedDestinations(ADMIN_DESTINATIONS, grants)
+      .flatMap((d) => d.sections ?? [d])
+      .filter((d) => d.hint),
     ...allowedDestinations(ADMIN_TILES, grants, exportAccess),
   ];
   const printOpen = usePrintOpen(grantsHave(grants, RIGHT_INBOX_MANAGE));

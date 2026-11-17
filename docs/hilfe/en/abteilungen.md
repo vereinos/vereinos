@@ -1,6 +1,6 @@
 # Departments
 
-Multi-sport clubs map their **departments** in VereinOS, such as football, gymnastics or tennis, also with sub-departments such as “Football / Youth”. Each department can have **fee types**, for example “Adults” or “Children”. Members belong to one or more departments, each with a start and an end. You find everything under **Administration → Departments**.
+Multi-sport clubs map their **departments** in VereinOS, such as football, gymnastics or tennis, also with sub-departments such as “Football / Youth”. Each department can have **fee types**, for example “Adults” or “Children”. Members belong to one or more departments, each with a start and an end. You find everything under **Administration → Structure → Departments**; next to them are the [groups](/hilfe/gruppen).
 
 ## Set up {#einrichten}
 

@@ -20,6 +20,8 @@
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung) und lit. f (Organisation des Vereins).
 
+**Vorschau einer Regel und Filter:** `POST /api/v1/groups/preview` beantwortet nur, für wie viele Mitglieder eine Regel heute wirkt (`{"count"}`), ohne Kennungen oder Namen, ohne zu speichern und ohne Protokolleintrag: Es wird nichts verarbeitet, was nicht über `GET /api/v1/groups` ohnehin sichtbar wäre. Weil schon eine kleine Zahl Rückschlüsse auf Einzelne zulässt, braucht die Vorschau `core.groups.write`. Der Filter der Mitgliederliste nach Gruppe (`?group=`) braucht `core.groups.read`, damit niemand ohne dieses Recht über die Liste erfährt, wer in einer Gruppe ist. Die Oberfläche trägt nur die Kennung einer Gruppe in Adressen; Namen stehen weder in Adressen noch im Speicher des Browsers (dort steht nur, ob der Hinweis auf den Assistenten erscheinen soll, Schlüssel `vos.groupsWizard`) noch in Meldungen an die Konsole.
+
 **Empfänger:** keine. Einsicht nur für berechtigte Personen im Verein: Gruppen und ihre Mitglieder sehen mit `core.groups.read` (setzt `core.members.read` voraus), ändern mit `core.groups.write` (siehe [Rollen](../rollen.md#gruppen)). Module sehen keine Gruppen.
 
 **Prüfprotokoll:** Jede Änderung wird in derselben Transaktion protokolliert, nur mit Kennungen und Feldnamen (`group.create`, `group.update`, `group.delete`, `group.member_add`, `group.member_remove`, siehe [Prüfprotokoll](pruefprotokoll.md)). Die Einträge `group.member_*` verknüpfen die Kennung des Mitglieds mit der Kennung der Gruppe bis zum Ende der Frist des Prüfprotokolls (Standard 365 Tage), auch wenn der Eintrag oder das Mitglied schon gelöscht ist – wie die Einträge `member.department_*`.

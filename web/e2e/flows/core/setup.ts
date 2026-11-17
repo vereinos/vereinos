@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, ADMIN_MEMBER, DEPARTMENTS, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
+import { ADMIN, ADMIN_MEMBER, DEPARTMENTS, GROUPS, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
 import { env } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -46,6 +46,11 @@ test('Kern einrichten', async ({ page, browser }) => {
     for (const c of d.children) await api(page, 'POST', '/api/v1/departments', { name: c.name, parent_id: top.id });
   }
   await api(page, 'POST', `/api/v1/members/${members[0]!.id}/departments`, { ...membership, started_on: MEMBERS[0]!.joined_on });
+
+  // The groups: one by hand with the first two members, one by rule over the first department.
+  const manual = (await api(page, 'POST', '/api/v1/groups', { name: GROUPS.manual, kind: 'manual' })) as { id: string };
+  for (const m of members.slice(0, 2)) await api(page, 'POST', `/api/v1/groups/${manual.id}/members`, { member_id: m.id });
+  await api(page, 'POST', '/api/v1/groups', { name: GROUPS.rule, kind: 'rule', rule: [{ department_id: membership!.department_id, subtree: true }] });
 
   // An open erasure: a member with an account (invitation, accepted in a
   // context of its own) erased on request. scripts/browsercheck registered

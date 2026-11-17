@@ -312,6 +312,59 @@ func TestCreateValidation(t *testing.T) {
 	}
 }
 
+// The preview checks a rule as Create does and writes nothing.
+func TestPreviewValidation(t *testing.T) {
+	f := newFixture(t)
+	foot, tennis := f.dept("Fußball", ""), f.dept("Tennis", "")
+	youth := f.fee(foot, "Jugend")
+	many := make([]RuleLine, MaxRuleLines+1)
+	for i := range many {
+		many[i] = RuleLine{DepartmentID: foot}
+	}
+	count := func(table string) int {
+		t.Helper()
+		var n int
+		if err := f.st.DB().QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	audits := count("audit_log")
+	for _, c := range []struct {
+		name        string
+		rule        []RuleLine
+		field, code string
+	}{
+		{"no lines", nil, "rule", departments.CodeRequired},
+		{"too many lines", many, "rule", departments.CodeTooMany},
+		{"malformed department", []RuleLine{{DepartmentID: "x"}}, "rule.0.department_id", departments.CodeUnknown},
+		{"malformed fee type", []RuleLine{{DepartmentID: foot, FeeTypeID: "x"}}, "rule.0.fee_type_id", departments.CodeUnknown},
+		{"fee type with subtree", []RuleLine{{DepartmentID: foot, Subtree: true, FeeTypeID: youth}}, "rule.0.subtree", departments.CodeInvalid},
+		{"line twice", []RuleLine{{DepartmentID: foot}, {DepartmentID: tennis}, {DepartmentID: foot}}, "rule.2", CodeDuplicate},
+		{"unknown department", []RuleLine{{DepartmentID: foot}, {DepartmentID: departments.NewID()}}, "rule.1.department_id", departments.CodeUnknown},
+		{"unknown fee type", []RuleLine{{DepartmentID: foot, FeeTypeID: departments.NewID()}}, "rule.0.fee_type_id", departments.CodeUnknown},
+		{"fee type of another department", []RuleLine{{DepartmentID: tennis, FeeTypeID: youth}}, "rule.0.fee_type_id", departments.CodeOtherDepartment},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := f.svc.Preview(f.ctx, c.rule)
+			if got := fieldCode(err, c.field); got != c.code {
+				t.Fatalf("%s = %q (%v), want %q", c.field, got, err, c.code)
+			}
+			// Create answers the same.
+			_, err = f.svc.Create(f.ctx, testActor, NewGroup{Name: "X", Kind: KindRule, Rule: c.rule})
+			if got := fieldCode(err, c.field); got != c.code {
+				t.Fatalf("create: %s = %q (%v), want %q", c.field, got, err, c.code)
+			}
+		})
+	}
+	if n, err := f.svc.Preview(f.ctx, []RuleLine{{DepartmentID: foot, Subtree: true}}); err != nil || n != 0 {
+		t.Fatalf("valid preview = %d, %v", n, err)
+	}
+	if count("groups") != 0 || count("group_rules") != 0 || count("audit_log") != audits {
+		t.Fatal("the preview wrote")
+	}
+}
+
 func TestUpdate(t *testing.T) {
 	f := newFixture(t)
 	foot, tennis := f.dept("Fußball", ""), f.dept("Tennis", "")
@@ -416,6 +469,10 @@ func TestRuleMembers(t *testing.T) {
 			want := sorted(c.want...)
 			if got := f.membersOf(g.ID, c.day); !slices.Equal(got, want) {
 				t.Fatalf("MembersOf = %v, want %v", got, want)
+			}
+			// The preview counts what MembersOf gives today.
+			if n, err := f.svc.Preview(f.ctx, c.rule); err != nil || n != len(f.membersOf(g.ID, today)) {
+				t.Errorf("Preview = %d, %v, want %d", n, err, len(f.membersOf(g.ID, today)))
 			}
 			// GroupsOfMember agrees for every member.
 			for _, m := range all {

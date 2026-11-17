@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,6 +44,37 @@ func TestGroupsWiring(t *testing.T) {
 	if list, _ := r.body["groups"].([]any); len(list) != 2 {
 		t.Fatalf("groups of anna = %v", r.body)
 	}
+	// The member list filters by a group, as MembersOf gives it; the
+	// preview counts a rule; both through the real wiring.
+	ids := func(r reply) []string {
+		var out []string
+		for _, m := range r.body["members"].([]any) {
+			out = append(out, m.(map[string]any)["id"].(string))
+		}
+		slices.Sort(out)
+		return out
+	}
+	want := []string{anna, bert}
+	slices.Sort(want)
+	if got := ids(b.want(b.do("GET", members.Prefix+"?group="+trainers, nil), http.StatusOK)); !slices.Equal(got, want) {
+		t.Fatalf("members of the manual group = %v", got)
+	}
+	if got := ids(b.want(b.do("GET", members.Prefix+"?group="+players, nil), http.StatusOK)); !slices.Equal(got, []string{anna}) {
+		t.Fatalf("members of the rule group = %v", got)
+	}
+	for q, code := range map[string]string{
+		"?group=" + departments.NewID(): "unknown",
+		"?group=x":                      "invalid",
+		"?group=" + trainers + "&department=" + foot: "conflict",
+	} {
+		if r := b.want(b.do("GET", members.Prefix+q, nil), http.StatusBadRequest); fmt.Sprint(r.body["fields"]) != "map[group:"+code+"]" {
+			t.Errorf("%s: %v", q, r.body)
+		}
+	}
+	if r := b.want(b.do("POST", groups.Prefix+"/preview", map[string]any{"rule": []map[string]any{{"department_id": foot}}}), http.StatusOK); r.body["count"] != float64(1) {
+		t.Fatalf("preview = %v", r.body)
+	}
+
 	// Anna's membership is in the way first; without it the rule.
 	b.want(b.do("DELETE", members.Prefix+"/"+anna+"/departments/"+ms, nil), http.StatusNoContent)
 	if r := b.want(b.do("DELETE", departments.Prefix+"/"+foot, nil), http.StatusConflict); r.str("error") != "in_use" || r.str("reason") != departments.InUseGroupRules {
