@@ -36,8 +36,21 @@ test('Einrichtung und Navigation', async ({ page, vos }) => {
   await page.goto('/verwaltung/postfach/druckliste');
   const nav = page.getByRole('navigation', { name: t('nav.adminLabel') });
   await expect(nav.getByRole('link', { name: t('nav.inbox') })).toHaveAttribute('aria-current', 'page');
-  // All seven on the rail; the bar below 600 px shows five, the others are hidden there.
+  // All seven on the rail; the bar below 600 px shows four and "More" with the other three.
   const wide = (page.viewportSize()?.width ?? 0) >= 600;
-  await expect(nav.getByRole('link')).toHaveCount(wide ? 7 : 5);
+  await expect(nav.getByRole('link')).toHaveCount(wide ? 7 : 4);
   await vos.check('Navigation mit Postfach');
+  if (wide) return;
+
+  const more = nav.getByRole('button', { name: t('nav.more') });
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  for (const label of ['nav.accounts', 'nav.club', 'nav.roles']) {
+    await expect(nav.getByRole('link', { name: t(label) })).toBeVisible();
+  }
+  await expect(nav.getByRole('link', { name: t('nav.accounts') })).toBeFocused();
+  await vos.check('Navigation mit „Mehr“ offen');
+  await page.keyboard.press('Escape');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(more).toBeFocused();
 });

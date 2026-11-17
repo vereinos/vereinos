@@ -47,8 +47,9 @@ const (
 	// with their data if asked, through vos-supervisor (docs/supervisor.md).
 	// Every change also needs a freshly confirmed session.
 	ModulesManage Right = "core.modules.manage"
-	// PrivacyManage handles data protection requests of members: it
-	// starts the access report (Art. 15 GDPR) of a member and downloads it
+	// PrivacyManage handles data protection requests: it starts the access
+	// report (Art. 15 GDPR) of a member or of any account (guests, locked
+	// accounts, accounts without a member) and downloads it
 	// (docs/datenschutz/auskunft.md), and it views and downloads the record
 	// of processing activities (docs/datenschutz/verzeichnis.md).
 	// members.read is not enough.

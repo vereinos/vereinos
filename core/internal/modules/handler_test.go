@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +17,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
@@ -209,6 +213,7 @@ func newTestHandler(t *testing.T, opts Options) *Handler {
 
 type listAnswer struct {
 	Supervisor string
+	BackupKey  string `json:"backup_key"`
 	Modules    []map[string]any
 }
 
@@ -293,6 +298,46 @@ func TestHandlerWithoutSupervisor(t *testing.T) {
 	}
 	if a := byID(t, out, "alt"); len(a["name"].(map[string]any)) != 0 || a["version"] != "" || a["url"] != nil {
 		t.Fatalf("alt: %v", a)
+	}
+}
+
+// backup_key tells the state of the recipients file as the core sees it,
+// never its path or content.
+func TestHandlerBackupKey(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.txt")
+	if _, _, err := backup.Keygen(good, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(dir, "locked.txt")
+	if _, _, err := backup.Keygen(locked, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o200); err != nil {
+		t.Fatal(err)
+	}
+	unreadable := backup.RecipientsUnreadable
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		// root reads every file; Windows knows no mode bits.
+		unreadable = backup.RecipientsOK
+	}
+	for _, tc := range []struct {
+		name, path, want string
+	}{
+		{"ok", good, backup.RecipientsOK},
+		{"missing", filepath.Join(dir, "missing.txt"), backup.RecipientsMissing},
+		{"unreadable", locked, unreadable},
+		{"not configured", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, out := get(t, newTestHandler(t, Options{BackupRecipients: tc.path}), "admin")
+			if rec.Code != http.StatusOK || out.BackupKey != tc.want {
+				t.Fatalf("%d backup_key %q, want %q", rec.Code, out.BackupKey, tc.want)
+			}
+			if strings.Contains(rec.Body.String(), dir) || strings.Contains(rec.Body.String(), "age1") {
+				t.Fatalf("answer shows path or key: %s", rec.Body)
+			}
+		})
 	}
 }
 

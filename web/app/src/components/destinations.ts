@@ -45,9 +45,9 @@ export const MEMBER_DESTINATIONS: Destination[] = [
 
 /**
  * The administration area under /verwaltung. The navigation rail from 600px
- * shows all of them (M3: up to seven); the navigation bar below 600px the
- * first BAR_MAX (Navigation). Modules and the terminal are tiles
- * (ADMIN_TILES). Destinations with a hint are tiles on the start page too.
+ * shows all of them (M3: up to seven); the navigation bar below 600px at
+ * most BAR_MAX, the rest behind "More" (Navigation). Modules and the
+ * terminal are tiles (ADMIN_TILES). Destinations with a hint are tiles on the start page too.
  */
 export const ADMIN_DESTINATIONS: Destination[] = [
   { to: ADMIN_PATH, label: 'nav.overview', icon: LayoutGrid },

@@ -26,8 +26,11 @@ const (
 	// CodeNoRecipients: a backup needs the recipients file, which is
 	// missing or holds no key (vos-core backup keygen).
 	CodeNoRecipients = "no_recipients"
-	CodeInterrupted  = "interrupted"
-	CodeFailed       = "failed"
+	// CodeRecipientsUnreadable: the supervisor may not read the
+	// recipients file (sudo chmod 644 /etc/vereinos/backup-recipients.txt).
+	CodeRecipientsUnreadable = "recipients_unreadable"
+	CodeInterrupted          = "interrupted"
+	CodeFailed               = "failed"
 	// Codes of the check before a transport: the catalog does not offer
 	// the version asked for, the version is not newer than the installed
 	// one, or the update changes what needs the consent of the
@@ -48,7 +51,7 @@ const (
 // JobCodes lists every code a failed job can have.
 var JobCodes = []string{
 	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound, CodeNotPinned,
-	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeNoRecipients, CodeInterrupted, CodeFailed,
+	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeNoRecipients, CodeRecipientsUnreadable, CodeInterrupted, CodeFailed,
 	CodeCatalogDiffers, CodeNotNewer, CodeConsentRequired, CodeUpdateUnsupported, CodePublisherDiffers,
 }
 

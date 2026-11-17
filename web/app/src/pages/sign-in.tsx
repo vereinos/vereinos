@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -39,9 +39,22 @@ export function SignInPage() {
   return params.get('schritt') === SECOND_STEP ? <SecondStep /> : <SignInForm />;
 }
 
+/**
+ * The same page at public_url, if this page was opened under another
+ * address (passkeys are bound to public_url). The origin comes only from
+ * the core, never from the address bar.
+ */
+function publicAddress(publicOrigin: string | undefined, here: string, path: string): string | undefined {
+  if (!publicOrigin || publicOrigin === here) return undefined;
+  return publicOrigin + path;
+}
+
 function SignInForm() {
   const { t } = useTranslation();
-  const { refresh } = useAuth();
+  const { auth, refresh } = useAuth();
+  const location = useLocation();
+  const publicOrigin = auth.state === 'ready' ? auth.status.publicOrigin : undefined;
+  const elsewhere = publicAddress(publicOrigin, window.location.origin, location.pathname + location.search + location.hash);
   const [params] = useSearchParams();
   const next = continuePath(params.get('weiter'));
   const [message, setMessage] = useState('');
@@ -99,6 +112,17 @@ function SignInForm() {
         <p role="note" className="rounded-large bg-error-container p-4 text-body-medium text-on-error-container">
           {t('auth.unsupported')}
         </p>
+      )}
+      {elsewhere && (
+        <div role="note" className="flex flex-col gap-2 rounded-large bg-secondary-container p-4 text-body-medium text-on-secondary-container">
+          <p>{t('auth.signIn.otherAddress', { origin: publicOrigin })}</p>
+          <a
+            href={elsewhere}
+            className="self-start rounded-small font-medium underline underline-offset-2 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+          >
+            {t('auth.signIn.otherAddressLink')}
+          </a>
+        </div>
       )}
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {message}

@@ -81,6 +81,19 @@ func testHelperDirWiring(t *testing.T, f *backFixture) {
 	if nm := f.over("imkerei", "GET", helperdir.Path, nil, basic("imkerei", secret), header("If-None-Match", r.header.Get("ETag"))); nm.status != http.StatusNotModified || nm.body != "" {
 		t.Errorf("If-None-Match: %d %q", nm.status, nm.body)
 	}
+	// admin holds every right of every module: Quirin as admin hosts Tom
+	// in imkerei as well (roles.HoldersOfAny, the rule of HasRight).
+	if _, err := db.Exec(`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, 'admin', ?)`, quirin, ts); err != nil {
+		t.Fatal(err)
+	}
+	r = f.over("imkerei", "GET", helperdir.Path, nil, basic("imkerei", secret))
+	if err := json.Unmarshal([]byte(r.body), &dir); r.status != http.StatusOK || err != nil || len(dir.Helpers) != 2 {
+		t.Fatalf("with admin Quirin: %d %s", r.status, r.body)
+	}
+	hosts := map[string]bool{dir.Helpers[0].Host: true, dir.Helpers[1].Host: true}
+	if !hosts[f.c.oidc.Subject("imkerei", helga)] || !hosts[f.c.oidc.Subject("imkerei", quirin)] {
+		t.Fatalf("hosts with admin Quirin: %+v", dir.Helpers)
+	}
 	if r := f.over("kasse", "GET", helperdir.Path, nil, basic("kasse", f.secrets["kasse"])); r.status != http.StatusForbidden {
 		t.Errorf("kasse without the permission: %d %s", r.status, r.body)
 	}
@@ -101,7 +114,7 @@ func testHelperDirWiring(t *testing.T, f *backFixture) {
 	}
 	log := f.logs.String()
 	for _, s := range []string{helga, tom, quirin, mHelga, "Helga Wabe", "Tom Schwager", "Kranich", secret,
-		f.c.oidc.Subject("imkerei", helga), f.c.oidc.Subject("imkerei", tom)} {
+		f.c.oidc.Subject("imkerei", helga), f.c.oidc.Subject("imkerei", tom), f.c.oidc.Subject("imkerei", quirin)} {
 		if strings.Contains(log, s) {
 			t.Errorf("log holds %q:\n%s", s, log)
 		}

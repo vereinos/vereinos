@@ -307,6 +307,7 @@ func TestClientJobs(t *testing.T) {
 		job("failed", "image_not_found", `"2026-10-26T09:01:00Z"`),
 		job("failed", "no_recipients", `"2026-10-26T09:01:00Z"`),
 		job("failed", "publisher_differs", `"2026-10-26T09:01:00Z"`),
+		job("failed", "recipients_unreadable", `"2026-10-26T09:01:00Z"`),
 		job("succeeded", "", `"2026-10-26T09:01:00Z"`),
 		job("failed", "open /var/lib/x: permission denied", `"2026-10-26T09:01:00Z"`),
 		job("failed", "manifest_unknown", `"2026-10-26T09:01:00Z"`),
@@ -324,9 +325,9 @@ func TestClientJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(jobs) != 6 || jobs[0].State != JobRunning || jobs[1].Code != "pull_failed" || jobs[1].FinishedAt == nil ||
+	if len(jobs) != 7 || jobs[0].State != JobRunning || jobs[1].Code != "pull_failed" || jobs[1].FinishedAt == nil ||
 		jobs[2].Code != "image_not_found" || jobs[3].Code != "no_recipients" || jobs[4].Code != "publisher_differs" ||
-		jobs[5].State != JobSucceeded || !jobs[5].Purge {
+		jobs[5].Code != "recipients_unreadable" || jobs[6].State != JobSucceeded || !jobs[6].Purge {
 		t.Fatalf("jobs: %+v", jobs)
 	}
 	if strings.Contains(logs.String(), "permission denied") || strings.Contains(logs.String(), "/var/lib") {

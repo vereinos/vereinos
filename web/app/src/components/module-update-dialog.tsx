@@ -8,6 +8,7 @@ import {
   newGuestRights,
   permissionLabelKey,
   roleHintChoices,
+  type BackupKeyState,
   type CatalogModule,
   type RoleHintChoice,
 } from '@/lib/modules';
@@ -31,7 +32,9 @@ import { wrapButtonClass } from './wrap-button';
  * onUpdate starts the job
  * (with the confirmation of the session) and throws on failure; the dialog
  * then shows the error below its buttons. A cancelled confirmation keeps
- * the dialog open without an error.
+ * the dialog open without an error. If the key file of the backups is not
+ * usable, a module with data of its own gets a hint first; the button
+ * stays, the supervisor decides.
  */
 export function ModuleUpdateDialog({
   module: m,
@@ -40,6 +43,7 @@ export function ModuleUpdateDialog({
   onNotNow,
   onUpdate,
   returnFocus,
+  backupKey,
 }: {
   /** The module to update; null closes the dialog. */
   module: { id: string; name: Record<string, string> } | null;
@@ -52,6 +56,8 @@ export function ModuleUpdateDialog({
   onUpdate: (entry: CatalogModule, roles: RoleHintChoice[]) => Promise<void>;
   /** Where the focus goes after "Not now", whose button leaves the card. */
   returnFocus?: () => void;
+  /** State of the key file of the backups from the overview; undefined if unknown. */
+  backupKey?: BackupKeyState;
 }) {
   const { t, i18n } = useTranslation();
   const errorText = useManageErrorText();
@@ -108,6 +114,21 @@ export function ModuleUpdateDialog({
           <PublisherInfo publisher={offered.publisher} />
           <ThirdPartyWarning publisher={offered.publisher} short />
           <p className="text-body-medium">{t('modules.update.restart', { name })}</p>
+          {offered.database !== '' && backupKey && backupKey !== 'ok' && unsupported.length === 0 && (
+            <section
+              role="note"
+              className="flex flex-col items-start gap-2 rounded-medium bg-error-container p-4 text-on-error-container"
+              data-backup-key={backupKey}
+            >
+              <p className="flex items-start gap-2 text-body-medium">
+                <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                {t(`modules.update.backupKey.${backupKey}`)}
+              </p>
+              <HelpLink href={helpHref('backup', 'schluessel')} className="text-on-error-container">
+                {t('modules.actions.keyHelp')}
+              </HelpLink>
+            </section>
+          )}
           {unsupported.length > 0 ? (
             <section
               className="flex flex-col gap-2 rounded-medium bg-error-container p-4 text-on-error-container"

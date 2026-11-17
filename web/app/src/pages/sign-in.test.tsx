@@ -471,3 +471,35 @@ describe('second step after the provider', () => {
     expect(app.current().pathname).toBe('/');
   });
 });
+
+describe('sign-in under another address', () => {
+  const note = (root: ParentNode) =>
+    [...root.querySelectorAll('[role="note"]')].find((e) => e.textContent?.includes('anderen Adresse'));
+
+  it('points to public_origin with the current path', async () => {
+    stubApi({ status: { ...SIGNED_OUT, public_origin: 'http://verein.localhost:8300' } });
+    stubWebAuthn();
+    const { container } = await renderApp({ path: `/anmelden?weiter=${encodeURIComponent(AUTHORIZE)}` });
+    await flush();
+    const hint = note(container);
+    expect(hint?.textContent).toContain('nur unter http://verein.localhost:8300');
+    expect(hint?.querySelector('a')?.getAttribute('href')).toBe(
+      `http://verein.localhost:8300/anmelden?weiter=${encodeURIComponent(AUTHORIZE)}`,
+    );
+    // Above the sign-in button.
+    const all = [...container.querySelectorAll('[role="note"], button')];
+    expect(all.indexOf(hint!)).toBeLessThan(all.indexOf(signInButton(container)));
+  });
+
+  it.each([
+    ['the same origin', () => window.location.origin],
+    ['no public_origin', () => undefined],
+  ])('shows no hint with %s', async (_, origin) => {
+    stubApi({ status: { ...SIGNED_OUT, public_origin: origin() } });
+    stubWebAuthn();
+    const { container } = await renderApp({ path: '/anmelden' });
+    await flush();
+    expect(note(container)).toBeUndefined();
+    expect(container.querySelector('a[href^="http://verein"]')).toBeNull();
+  });
+});

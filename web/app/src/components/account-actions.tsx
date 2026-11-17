@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { FileArchive, Lock, LockOpen, Trash2 } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { accountDataPath, deleteAccount, lockAccount, unlockAccount, type AdminAccount } from '@/lib/accounts';
+import { accountDataPath, accountDataState, deleteAccount, lockAccount, unlockAccount, type AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { grantsHave, useGrants } from '@/lib/grants-context';
@@ -254,6 +254,7 @@ export function useAccountActions({ accounts, roles, onUpdated, onDeleted, onSta
                 {t('accounts.delete.reportQuestion')}{' '}
                 <Link
                   to={accountDataPath(open.account.id)}
+                  state={accountDataState(open.account)}
                   className="rounded-small text-primary underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
                 >
                   {t('accounts.delete.reportLink')}
@@ -332,6 +333,7 @@ export function AccountActionButtons({ account, actions }: { account: AdminAccou
         {actions.report && (
           <Link
             to={accountDataPath(account.id)}
+            state={accountDataState(account)}
             className={buttonVariants({ variant: 'outline' })}
             aria-label={t('accounts.actions.reportLabel', vars)}
           >

@@ -17,7 +17,7 @@ sudo vos-core backup keygen
 
 Der Befehl erzeugt ein Schlüsselpaar und
 
-- schreibt den **öffentlichen Schlüssel** nach `/etc/vereinos/backup-recipients.txt` (Rechte `0644`, damit Kern und Supervisor ihn lesen). Gibt es die Datei schon, ändert er nichts und endet mit Exit-Code 2. Ein anderer Pfad geht mit `--recipients <datei>`;
+- schreibt den **öffentlichen Schlüssel** nach `/etc/vereinos/backup-recipients.txt` (Rechte `0644`, damit Kern und Supervisor ihn lesen; das gilt auch bei einer strengen `umask` wie `077`). Gibt es die Datei schon, ändert er nichts und endet mit Exit-Code 2. Ein anderer Pfad geht mit `--recipients <datei>`;
 - gibt die **Identität** (den geheimen Schlüssel) **nur auf dem Bildschirm** aus, nirgends sonst. Sie sieht so aus:
 
   ```
@@ -37,6 +37,8 @@ Nie auf diesem Server, nie in einer E-Mail, nie in Git. **Ohne die Identität is
 **Schlüsselarten:** Standard ist der hybride Post-Quanten-Schlüssel (`age1pq1…`, ML-KEM-768 mit X25519), weil Sicherungen mit personenbezogenen Daten lange außer Haus liegen können. Klassische Schlüssel (`age1…`, X25519) werden ebenfalls angenommen, aber nicht gemischt mit Post-Quanten-Schlüsseln in einer Datei (das verweigert age).
 
 Die Empfängerdatei muss `root` (oder dem ausführenden Benutzer) gehören und darf für Gruppe und andere nicht schreibbar sein: Sonst könnte jemand einen eigenen Schlüssel ergänzen und alle künftigen Backups lesen. Ist das nicht so, endet jeder Lauf mit Exit-Code 2 und nennt `sudo chmod 644` bzw. `sudo chown root` (unter Windows gibt es diese Prüfung nicht).
+
+**Lesbar für Kern und Supervisor:** Beide laufen als eigene Benutzer (`vereinos`, `vereinos-supervisor`) und lesen die Datei für ihre Backups. Sie enthält nur öffentliche Schlüssel, `0644` ist deshalb richtig. Wurde sie von Hand mit strengeren Rechten angelegt (etwa `0600`), scheitert das Backup vor einem Modul-Update: Der Auftrag endet mit dem Code `recipients_unreadable`, und die Verwaltung zeigt den Befehl `sudo chmod 644 /etc/vereinos/backup-recipients.txt`. Fehlt die Datei oder enthält sie keinen Schlüssel, heißt der Code weiter `no_recipients`. Schon vorher prüft der Kern die Datei mit seinen eigenen Rechten: Die Modulübersicht (`GET /api/v1/modules`) nennt den Zustand als `backup_key` (`ok`, `missing`, `unreadable` oder `invalid`, nie Inhalt oder Pfad), und der Dialog „Auf … aktualisieren“ zeigt bei einem Modul mit eigenen Daten vorab einen Hinweis mit dem passenden Befehl. Starten lässt sich das Update trotzdem; ob das Backup klappt, entscheidet der Supervisor.
 
 ## Ablageorte
 

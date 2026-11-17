@@ -4,15 +4,26 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"path"
 	"strings"
 
+	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/webui"
 )
 
-// Option adds routes to the handler built by NewHandler.
-type Option func(*http.ServeMux)
+// Option adds routes to the handler built by NewHandler or changes how it
+// serves the UI.
+type Option func(*handler)
+
+// handler collects what the options set up.
+type handler struct {
+	mux *http.ServeMux
+	// ui wraps the UI fallback, nil leaves it as is.
+	ui func(http.Handler) http.Handler
+}
 
 // WithAPI mounts h at prefix and everything below it, e.g. "/api/v1/members"
 // and "/api/v1/members/{id}". h sees the full path and is responsible for
@@ -25,27 +36,91 @@ func WithAPI(prefix string, h http.Handler) Option {
 	if !root || strings.HasSuffix(prefix, "/") || h == nil {
 		panic(fmt.Sprintf("server: invalid API mount %q", prefix))
 	}
-	return func(mux *http.ServeMux) {
+	return func(hd *handler) {
 		routes.Record(prefix)
 		routes.Record(prefix + "/")
-		mux.Handle(prefix, h)
-		mux.Handle(prefix+"/", h)
+		hd.mux.Handle(prefix, h)
+		hd.mux.Handle(prefix+"/", h)
 	}
+}
+
+// WithCanonicalHost sends a browser that opens a UI page under another host
+// than publicURL there with 302: passkeys only work at the public origin.
+// The target comes only from publicURL, never from the request. Requests
+// without Host and those whose direct sender trustedPeer accepts (a reverse
+// proxy that rewrites Host) stay where they are, so a proxy cannot cause a
+// loop; the sign-in page shows a hint instead. APIs, /vos/health and the
+// hosts of modules (ingress.Wrap) are not affected. publicURL must pass
+// config.ParsePublicURL; anything else is a programming error and panics.
+func WithCanonicalHost(publicURL string, trustedPeer func(*http.Request) bool) Option {
+	u, err := config.ParsePublicURL(publicURL)
+	if err != nil {
+		panic(fmt.Sprintf("server: invalid public URL %q: %v", publicURL, err))
+	}
+	want := canonicalHostPort(u.Host, u.Scheme)
+	origin := u.Scheme + "://" + u.Host
+	return func(hd *handler) {
+		hd.ui = func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Host != "" &&
+					!reservedPath(r.URL.Path) && canonicalHostPort(r.Host, u.Scheme) != want &&
+					(trustedPeer == nil || !trustedPeer(r)) {
+					w.Header().Set("Cache-Control", "no-store")
+					http.Redirect(w, r, origin+r.URL.RequestURI(), http.StatusFound)
+					return
+				}
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+}
+
+// canonicalHostPort lowercases host, drops a trailing dot and adds the
+// default port of scheme if hostport has none.
+func canonicalHostPort(hostport, scheme string) string {
+	host, port, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host, port = hostport, ""
+	}
+	if port == "" {
+		port = "80"
+		if scheme == "https" {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(strings.TrimSuffix(strings.ToLower(host), "."), port)
+}
+
+// reservedPath reports paths of APIs and the core itself, which never
+// redirect, even where nothing is mounted.
+func reservedPath(p string) bool {
+	p = path.Clean("/" + p)
+	for _, prefix := range []string{"/vos", "/api", "/mcp", "/oidc", "/.well-known"} {
+		if p == prefix || strings.HasPrefix(p, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func NewHandler(version string, opts ...Option) http.Handler {
 	mux := http.NewServeMux()
+	hd := &handler{mux: mux}
 	routes.Record("GET /vos/health")
 	routes.Record("/")
 	mux.HandleFunc("GET /vos/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
 	})
 	for _, opt := range opts {
-		opt(mux)
+		opt(hd)
+	}
+	ui := webui.Handler()
+	if hd.ui != nil {
+		ui = hd.ui(ui)
 	}
 	// Not "GET /": ServeMux rejects that next to the method-less API mounts
 	// as a conflicting pattern. The more specific API and /vos patterns win.
-	mux.Handle("/", getOnly(webui.Handler()))
+	mux.Handle("/", getOnly(ui))
 	return securityHeaders(mux)
 }
 

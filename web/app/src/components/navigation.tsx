@@ -1,4 +1,6 @@
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
+import { Ellipsis } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_PATH, hasAnyRight, isAdminPath } from '@/lib/admin';
@@ -23,18 +25,13 @@ function current(to: string, pathname: string): boolean {
 }
 
 /**
- * The destinations hidden in the navigation bar below 600px: all after the
- * first BAR_MAX. If one of them is current, it takes the place of the last
- * one shown, so the current page is always in the bar.
+ * The destinations hidden in the navigation bar below 600px: with more than
+ * BAR_MAX, all from the BAR_MAX-th on; the bar shows the others and "More",
+ * which lists them (M3: at most five destinations in the bar).
  */
-export function hiddenInBar(destinations: Destination[], pathname: string): Set<string> {
-  const hidden = new Set(destinations.slice(BAR_MAX).map((d) => d.to));
-  const active = destinations.find((d) => hidden.has(d.to) && current(d.to, pathname));
-  if (active) {
-    hidden.delete(active.to);
-    hidden.add(destinations[BAR_MAX - 1]!.to);
-  }
-  return hidden;
+export function hiddenInBar(destinations: Destination[]): Set<string> {
+  if (destinations.length <= BAR_MAX) return new Set();
+  return new Set(destinations.slice(BAR_MAX - 1).map((d) => d.to));
 }
 
 /**
@@ -42,8 +39,8 @@ export function hiddenInBar(destinations: Destination[], pathname: string): Set<
  * a navigation rail on the left from 600px (breakpoint "medium"), below the top bar.
  * It holds the destinations of the area the page lies in: the members' area or
  * the administration (/verwaltung). The rail shows all of them, the bar at
- * most BAR_MAX (hiddenInBar). Settings and account open from the profile
- * button of the top bar.
+ * most BAR_MAX, the rest behind "More" (hiddenInBar). Settings and account
+ * open from the profile button of the top bar.
  */
 export function Navigation() {
   const { t } = useTranslation();
@@ -51,50 +48,165 @@ export function Navigation() {
   const grants = useGrants();
   const admin = isAdminPath(pathname);
   const destinations = allowedDestinations(admin ? ADMIN_DESTINATIONS : MEMBER_DESTINATIONS, grants);
-  const hidden = hiddenInBar(destinations, pathname);
+  const hidden = hiddenInBar(destinations);
   return (
     <nav
       aria-label={t(admin ? 'nav.adminLabel' : 'nav.label')}
       className="fixed inset-x-0 bottom-0 z-20 flex h-20 items-stretch bg-surface-container text-on-surface-variant medium:top-16 medium:right-auto medium:bottom-0 medium:h-auto medium:w-24 medium:flex-col medium:items-center medium:gap-3 medium:py-6"
     >
       <ul className="flex flex-1 items-stretch medium:w-full medium:flex-none medium:flex-col medium:gap-3">
-        {destinations.map(({ to, label, icon: Icon }) => (
-          <li key={to} className={cn('flex flex-1 medium:flex-none', hidden.has(to) && 'max-medium:hidden')}>
-            <NavLink
-              to={to}
-              // Only the start pages match exactly; others stay current on their subpages.
-              end={to === '/' || to === ADMIN_PATH}
-              className={({ isActive }) =>
-                cn(navItemClass, isActive ? 'text-on-surface' : 'text-on-surface-variant')
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={cn(
-                      navIndicatorClass,
-                      isActive
-                        ? 'bg-secondary-container text-on-secondary-container'
-                        : 'group-hover:bg-on-surface/8',
-                    )}
-                  >
-                    <Icon aria-hidden="true" className="size-6" />
-                  </span>
-                  <span
-                    className={cn(
-                      // Long labels ("Benachrichtigungen") hyphenate instead of overflowing the 96px rail.
-                      'w-full px-1 text-center text-label-medium hyphens-auto wrap-break-word',
-                      isActive && 'font-bold',
-                    )}
-                  >
-                    {t(label)}
-                  </span>
-                </>
-              )}
-            </NavLink>
+        {destinations.map((d) => (
+          <li key={d.to} className={cn('flex flex-1 medium:flex-none', hidden.has(d.to) && 'max-medium:hidden')}>
+            <Item destination={d} />
           </li>
         ))}
       </ul>
+      {hidden.size > 0 && (
+        <More
+          destinations={destinations.filter((d) => hidden.has(d.to))}
+          pathname={pathname}
+        />
+      )}
     </nav>
+  );
+}
+
+/** One destination: icon in its indicator and label below. */
+function Item({ destination: { to, label, icon: Icon }, onBar = true }: { destination: Destination; onBar?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <NavLink
+      to={to}
+      // Only the start pages match exactly; others stay current on their subpages.
+      end={to === '/' || to === ADMIN_PATH}
+      className={({ isActive }) =>
+        onBar
+          ? cn(navItemClass, isActive ? 'text-on-surface' : 'text-on-surface-variant')
+          : cn(moreItemClass, isActive ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface')
+      }
+    >
+      {({ isActive }) =>
+        onBar ? (
+          <>
+            <Indicator icon={<Icon aria-hidden="true" className="size-6" />} active={isActive} />
+            <Label text={t(label)} active={isActive} />
+          </>
+        ) : (
+          <>
+            <Icon aria-hidden="true" className="size-6 shrink-0" />
+            <span className={cn(isActive && 'font-bold')}>{t(label)}</span>
+          </>
+        )
+      }
+    </NavLink>
+  );
+}
+
+function Indicator({ icon, active }: { icon: ReactNode; active: boolean }) {
+  return (
+    <span
+      className={cn(
+        navIndicatorClass,
+        active ? 'bg-secondary-container text-on-secondary-container' : 'group-hover:bg-on-surface/8',
+      )}
+    >
+      {icon}
+    </span>
+  );
+}
+
+function Label({ text, active }: { text: string; active: boolean }) {
+  return (
+    <span
+      className={cn(
+        // Long labels ("Benachrichtigungen") hyphenate instead of overflowing the 96px rail.
+        'w-full px-1 text-center text-label-medium hyphens-auto wrap-break-word',
+        active && 'font-bold',
+      )}
+    >
+      {text}
+    </span>
+  );
+}
+
+const moreItemClass =
+  'flex min-h-12 w-full items-center gap-3 rounded-medium px-3 py-2 text-body-large hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring';
+
+/**
+ * "More" in the navigation bar below 600px: a button that opens the list of
+ * the destinations the bar has no room for. It is marked as current when
+ * the page is one of them. Escape and a click outside close the list
+ * (Escape gives the focus back to the button), and so does going to
+ * another page.
+ */
+function More({ destinations, pathname }: { destinations: Destination[]; pathname: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  const active = destinations.some((d) => current(d.to, pathname));
+
+  const close = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    wrap.current?.querySelector<HTMLElement>('a')?.focus();
+    const outside = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  // Going to another page closes the list; the focus goes to the heading
+  // of the new page, as after every navigation.
+  const seen = useRef(pathname);
+  useEffect(() => {
+    if (seen.current === pathname) return;
+    seen.current = pathname;
+    setOpen(false);
+  }, [pathname]);
+
+  return (
+    <div
+      ref={wrap}
+      className="relative flex w-1/5 shrink-0 medium:hidden"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          close();
+        }
+      }}
+      data-nav-more=""
+    >
+      <button
+        ref={button}
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(navItemClass, active ? 'text-on-surface' : 'text-on-surface-variant')}
+        data-active={active || undefined}
+      >
+        <Indicator icon={<Ellipsis aria-hidden="true" className="size-6" />} active={active} />
+        <Label text={t('nav.more')} active={active} />
+      </button>
+      {open && (
+        <ul
+          id={listId}
+          className="absolute end-2 bottom-full mb-2 flex w-max max-w-[calc(100vw-2rem)] min-w-48 flex-col gap-1 rounded-large bg-surface-container p-2 shadow-md shadow-shadow/30"
+        >
+          {destinations.map((d) => (
+            <li key={d.to}>
+              <Item destination={d} onBar={false} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

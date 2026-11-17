@@ -22,6 +22,10 @@ test('Anmelden', async ({ page, vos }) => {
   await expect(page.getByRole('checkbox', { name: t('auth.signIn.remember') })).toBeChecked();
   await vos.check('Anmeldeseite');
 
+  // Under another address than public_url the core sends the browser there.
+  await page.goto('http://127.0.0.1:8300/anmelden?x=1');
+  await expect(page).toHaveURL('http://localhost:8300/anmelden?x=1');
+
   await withLock('passkey-admin', async () => {
     const passkey = await usePasskey(page, 'admin');
     await pace(2);

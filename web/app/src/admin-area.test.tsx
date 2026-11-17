@@ -190,21 +190,13 @@ describe('the inbox in the navigation of the administration', () => {
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Postfach');
   });
 
-  it('has seven entries with every right, five of them in the bar below 600px', async () => {
+  it('has seven entries with every right, four of them and "Mehr" in the bar below 600px', async () => {
     stubApi({ rights: RIGHTS_ADMIN });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
     expect(navLabels(app.container)).toHaveLength(7);
-    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Abteilungen', 'Postfach', 'Konten']);
-  });
-
-  it('a current destination beyond the fifth takes the place of the fifth in the bar', async () => {
-    stubApi({ rights: RIGHTS_ADMIN });
-    const app = await renderApp({ path: '/verwaltung/rollen' });
-    await flush();
-    expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Rollen');
-    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Abteilungen', 'Postfach', 'Rollen']);
-    expect(navLabels(app.container)).toHaveLength(7);
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Abteilungen', 'Postfach']);
+    expect(app.container.querySelector('nav [data-nav-more] button')?.textContent).toBe('Mehr');
   });
 });
 

@@ -316,3 +316,14 @@ func TestStandApplyInterrupted(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 }
+
+func TestTransportFailedBackupKey(t *testing.T) {
+	for code, want := range map[string]string{
+		"no_recipients":         "vos-core backup keygen",
+		"recipients_unreadable": "sudo chmod 644 /etc/vereinos/backup-recipients.txt",
+	} {
+		if got := transportFailed(code); !strings.Contains(got, want) || !strings.Contains(got, "nothing was updated") {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+}

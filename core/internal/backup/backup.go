@@ -10,6 +10,7 @@ package backup
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"time"
 
@@ -152,6 +153,14 @@ func (e *usageError) Unwrap() []error {
 
 func usagef(format string, args ...any) error {
 	return &usageError{msg: fmt.Sprintf(format, args...)}
+}
+
+// fileErrf is usagef that also wraps fs.ErrPermission if err does.
+func fileErrf(err error, format string, args ...any) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return &usageError{msg: fmt.Sprintf(format, args...), kind: fs.ErrPermission}
+	}
+	return usagef(format, args...)
 }
 
 func noRecipientsf(format string, args ...any) error {

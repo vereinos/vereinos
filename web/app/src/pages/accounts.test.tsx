@@ -355,6 +355,17 @@ describe('locking, unlocking and deleting accounts', () => {
     expect(row('Klaus').querySelector('a[href="/verwaltung/konten/acc-2/auskunft"]')).not.toBeNull();
   });
 
+  it('hands the report name and kind as router state, not in the URL', async () => {
+    await open();
+    const link = [...row('Tom').querySelectorAll('a')].find((a) => a.textContent === 'Auskunft')!;
+    await click(link);
+    await flush();
+    const main = document.querySelector('main')!;
+    expect(main.querySelector('h1')?.textContent).toBe('Auskunft für Tom');
+    expect(main.textContent).toContain('Gast');
+    expect(link.getAttribute('href')).not.toContain('Tom');
+  });
+
   it('offers no access report without core.privacy.manage', async () => {
     await open({ rights: rightsOnly('core.accounts.read', 'core.accounts.manage', 'core.roles.read', 'core.roles.write', 'core.members.read') });
     expect(actionTexts(row('Klaus'))).toEqual(['Sperren', 'Löschen']);

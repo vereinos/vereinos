@@ -43,17 +43,22 @@ export async function render(node: ReactNode): Promise<Rendered> {
 
 export function renderApp({
   path = '/',
+  state,
   settings = { scheme: 'system', language: 'de' },
   i18nOptions,
 }: {
   path?: string;
+  /** Router state of the first entry, as a Link with state would give it. */
+  state?: unknown;
   settings?: Settings;
   i18nOptions?: InitOptions;
 } = {}) {
   const i18n = createI18n(settings.language as Language, i18nOptions);
+  const url = new URL(path, 'http://test.invalid');
+  const entry = state === undefined ? path : { pathname: url.pathname, search: url.search, hash: url.hash, state };
   return render(
     <I18nextProvider i18n={i18n}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[entry]}>
         <SettingsProvider initial={settings}>
           <App />
         </SettingsProvider>

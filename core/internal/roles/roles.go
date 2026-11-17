@@ -299,6 +299,53 @@ func (s *Service) hasRight(ctx context.Context, q querier, principalID string, r
 	return ok, nil
 }
 
+// HoldersOfAny returns the principals that hold at least one of rights
+// club-wide, by the rule of HasRight: only rights of the catalog count,
+// and admin holds every one of them except the explicit ones. It reads
+// the assignments once, for a whole list instead of one principal at a
+// time (package helperdir).
+func (s *Service) HoldersOfAny(ctx context.Context, rights []access.Right) (map[string]bool, error) {
+	cat := s.Catalog()
+	var listed []any
+	implied := ""
+	for _, r := range rights {
+		if !cat.Has(r) {
+			continue
+		}
+		listed = append(listed, string(r))
+		if !access.Explicit(r) {
+			implied = AdminRole
+		}
+	}
+	holders := map[string]bool{}
+	if len(listed) == 0 {
+		return holders, nil
+	}
+	// An empty role ID matches no assignment.
+	rows, err := s.st.DB().QueryContext(ctx,
+		`SELECT DISTINCT a.principal_id FROM role_assignments a
+		WHERE a.role_id = ? OR EXISTS (
+			SELECT 1 FROM role_rights r WHERE r.role_id = a.role_id AND r."right" IN (?`+strings.Repeat(", ?", len(listed)-1)+`))`,
+		append([]any{implied}, listed...)...)
+	if err != nil {
+		return nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("roles: holders: %w", err)
+		}
+		if validPrincipal(id) {
+			holders[id] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	return holders, nil
+}
+
 // Guest reports whether accountID is a guest account
 // (access.ModuleViewer); false for an unknown account. It reads only id
 // and kind of accounts.

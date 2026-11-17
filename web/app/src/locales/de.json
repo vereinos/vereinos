@@ -19,6 +19,7 @@
     "club": "Verein",
     "admin": "Verwaltung",
     "adminLabel": "Navigation der Verwaltung",
+    "more": "Mehr",
     "modules": "Module",
     "erasures": "Löschungen",
     "records": "Verarbeitungsverzeichnis",
@@ -135,7 +136,9 @@
       "external": "Mit {{name}} anmelden",
       "remember": "Auf diesem Gerät angemeldet bleiben",
       "rememberHint": "Nur auf eigenen Geräten. Du bleibst bis zu 90 Tage nach der letzten Nutzung angemeldet.",
-      "rememberHelp": "Mehr zu „angemeldet bleiben“"
+      "rememberHelp": "Mehr zu „angemeldet bleiben“",
+      "otherAddress": "Du hast VereinOS unter einer anderen Adresse geöffnet. Die Anmeldung mit Passkey klappt nur unter {{origin}}.",
+      "otherAddressLink": "Zur richtigen Adresse wechseln"
     },
     "followDevice": "Bitte folge den Anweisungen deines Geräts. Mit „Abbrechen“ neben der Schaltfläche kannst du die Abfrage beenden.",
     "cancel": "Abbrechen",
@@ -1926,6 +1929,7 @@
       "not_installed": "Das Modul ist nicht installiert.",
       "updating": "Ein Update des Moduls ist nicht abgeschlossen. Die Person, die den Server betreut, muss es zuerst beenden.",
       "no_recipients": "Für Backups fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig mit „sudo vos-core backup keygen“ an.",
+      "recipients_unreadable": "Der Supervisor darf die Schlüsseldatei für Backups nicht lesen. Die Person, die den Server betreut, gibt sie mit „sudo chmod 644 /etc/vereinos/backup-recipients.txt“ frei.",
       "interrupted": "Der Supervisor wurde beendet, bevor er fertig war. Versuche es noch einmal, er macht dort weiter.",
       "failed": "Auf dem Server ist ein Fehler aufgetreten. Genaueres steht im Log des Supervisors.",
       "catalog_differs": "Der Katalog hat sich geändert, nachdem das Modul angezeigt wurde. Es wurde nichts geändert. Lade die Seite neu und prüfe die neue Version.",
@@ -1996,6 +2000,11 @@
       "title": "{{name}} aktualisieren",
       "versions": "Version {{from}} → {{to}}",
       "restart": "Während des Updates startet {{name}} kurz neu. Hat es eigene Daten, sichert VereinOS sie vorher. Klappt das Update nicht, kommt die bisherige Version zurück.",
+      "backupKey": {
+        "missing": "Für Backups fehlt der Schlüssel. Vor dem Update sichert VereinOS die Daten des Moduls, ohne Schlüssel bricht das Update ab. Die Person, die den Server betreut, legt ihn einmalig mit „sudo vos-core backup keygen“ an.",
+        "unreadable": "Die Schlüsseldatei für Backups ist nicht lesbar. Vor dem Update sichert VereinOS die Daten des Moduls, das klappt so nicht. Die Person, die den Server betreut, gibt die Datei mit „sudo chmod 644 /etc/vereinos/backup-recipients.txt“ frei.",
+        "invalid": "Die Schlüsseldatei für Backups ist nicht in Ordnung. Vor dem Update sichert VereinOS die Daten des Moduls, das klappt so nicht. Die Person, die den Server betreut, prüft /etc/vereinos/backup-recipients.txt."
+      },
       "changes": "Was sich ändert",
       "gains": "Bekommt neu in VereinOS:",
       "loses": "Verliert in VereinOS:",

@@ -132,6 +132,9 @@ type statusJSON struct {
 	Account       *accountJSON      `json:"account,omitempty"`
 	ExpiresAt     string            `json:"expires_at,omitempty"`
 	SecondFactor  *secondFactorJSON `json:"second_factor,omitempty"`
+	// PublicOrigin lets the sign-in page notice that it was opened under
+	// another address, where passkeys do not work.
+	PublicOrigin string `json:"public_origin"`
 }
 
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +143,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, r, err)
 		return
 	}
-	out := statusJSON{SetupRequired: setup}
+	out := statusJSON{SetupRequired: setup, PublicOrigin: h.s.origin}
 	sess, err := h.s.findSession(r)
 	switch {
 	case errors.Is(err, access.ErrUnauthenticated):
