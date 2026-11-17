@@ -31,7 +31,7 @@ func TestApplyDefinitions(t *testing.T) {
 	err := f.svc.ApplyDefinitions(f.ctx, root, []Change{
 		{ID: "kasse", Create: true, Name: "Kasse", Rights: []access.Right{access.MembersRead, rStaendeLesen}},
 		{ID: "lesen", Name: "Lesende", Rights: []access.Right{access.MembersRead}, FromName: "LESEN", FromRights: []access.Right{access.MembersRead}},
-		{ID: "imker", Name: "IMKER", Rights: []access.Right{rStaendeSchrei}, FromName: "IMKER", FromRights: []access.Right{rStaendeLesen}},
+		{ID: "imker", Name: "IMKER", Rights: []access.Right{rStaendeLesen, rStaendeSchrei}, FromName: "IMKER", FromRights: []access.Right{rStaendeLesen}},
 		// Already as wanted: nothing to record.
 		{ID: "leer", Name: "LEER", FromName: "LEER"},
 	})
@@ -42,7 +42,7 @@ func TestApplyDefinitions(t *testing.T) {
 	lesen, _ := f.svc.GetRole(f.ctx, "lesen")
 	imker, _ := f.svc.GetRole(f.ctx, "imker")
 	if kasse.Name != "Kasse" || !reflect.DeepEqual(kasse.Rights, []access.Right{access.MembersRead, rStaendeLesen}) || kasse.Builtin ||
-		lesen.Name != "Lesende" || imker.Name != "IMKER" || !reflect.DeepEqual(imker.Rights, []access.Right{rStaendeSchrei}) {
+		lesen.Name != "Lesende" || imker.Name != "IMKER" || !reflect.DeepEqual(imker.Rights, []access.Right{rStaendeLesen, rStaendeSchrei}) {
 		t.Fatalf("roles %+v %+v %+v", kasse, lesen, imker)
 	}
 	want := []audit.Entry{
@@ -50,7 +50,6 @@ func TestApplyDefinitions(t *testing.T) {
 		roleEntry(root, ActionRightGrant, "kasse", map[string]string{"right": string(access.MembersRead)}),
 		roleEntry(root, ActionRightGrant, "kasse", map[string]string{"right": string(rStaendeLesen)}),
 		roleEntry(root, ActionRename, "lesen", nil),
-		roleEntry(root, ActionRightRevoke, "imker", map[string]string{"right": string(rStaendeLesen)}),
 		roleEntry(root, ActionRightGrant, "imker", map[string]string{"right": string(rStaendeSchrei)}),
 	}
 	if got := f.entries()[n:]; !reflect.DeepEqual(got, want) {

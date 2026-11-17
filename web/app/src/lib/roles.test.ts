@@ -5,7 +5,10 @@ import {
   assignRole,
   createRole,
   deleteRole,
+  dependents,
   effectiveGrants,
+  fillGaps,
+  getRole,
   hasRight,
   listRightGroups,
   listRights,
@@ -13,9 +16,12 @@ import {
   localText,
   mayManage,
   ownGrants,
+  prerequisites,
   principalsOf,
   renameRole,
+  requirementsOf,
   rightLabelKey,
+  rightShortKey,
   rightsGrantable,
   rolesOf,
   setRoleRights,
@@ -118,6 +124,58 @@ describe('rightLabelKey', () => {
     ['core.unknown', null],
   ])('%s → %s', (right, key) => {
     expect(rightLabelKey(right)).toBe(key);
+  });
+});
+
+describe('rightShortKey', () => {
+  it.each([
+    ['core.members.write', 'roles.rightShort.core_members_write'],
+    ['imkerei.staende.lesen', null],
+    ['core.unknown', null],
+  ])('%s → %s', (right, key) => {
+    expect(rightShortKey(right)).toBe(key);
+  });
+});
+
+describe('prerequisites', () => {
+  // a.print needs a.write needs a.read; b.write needs b.read, which left the catalogue.
+  const reqs = requirementsOf([
+    {
+      module: 'a',
+      rights: [
+        { id: 'a.read', requires: [] },
+        { id: 'a.write', requires: ['a.read'] },
+        { id: 'a.print', requires: ['a.write'] },
+        { id: 'a.other', requires: [] },
+        { id: 'b.write', requires: ['b.read'] },
+      ],
+    },
+  ]);
+
+  it.each([
+    [['a.print'], ['a.read', 'a.write']],
+    [['a.write'], ['a.read']],
+    [['a.read', 'a.write'], []],
+    [['a.other'], []],
+    [['b.write'], []],
+    [['x.unknown'], []],
+  ])('of %j → %j', (rights, want) => {
+    expect([...prerequisites(rights, reqs)].sort()).toEqual(want);
+  });
+
+  it.each([
+    ['a.read', ['a.read', 'a.write', 'a.print', 'a.other'], ['a.write', 'a.print']],
+    ['a.write', ['a.read', 'a.write', 'a.print'], ['a.print']],
+    ['a.print', ['a.read', 'a.write', 'a.print'], []],
+    ['a.read', ['a.read', 'a.other'], []],
+  ])('taking %s from %j takes %j along', (right, chosen, want) => {
+    expect(dependents(right, chosen, reqs)).toEqual(want);
+  });
+
+  it('fills the gaps of a stored role and names them', () => {
+    expect(fillGaps(['a.print', 'a.other'], reqs)).toEqual({ rights: new Set(['a.print', 'a.other', 'a.write', 'a.read']), added: ['a.write', 'a.read'] });
+    expect(fillGaps(['a.read', 'a.write'], reqs).added).toEqual([]);
+    expect(fillGaps(['b.write'], reqs).added).toEqual([]);
   });
 });
 
@@ -226,8 +284,15 @@ describe('localText', () => {
 
 describe('role editor API', () => {
   const groups = [
-    { module: 'core', rights: [{ id: 'core.members.read' }] },
-    { module: 'imkerei', name: { de: 'Imkerei', en: 'Beekeeping' }, rights: [{ id: 'imkerei.staende.lesen', name: { de: 'Stände', en: 'Apiaries' } }, { id: 'imkerei.x' }] },
+    { module: 'core', rights: [{ id: 'core.members.read', requires: [] }] },
+    {
+      module: 'imkerei',
+      name: { de: 'Imkerei', en: 'Beekeeping' },
+      rights: [
+        { id: 'imkerei.staende.lesen', name: { de: 'Stände', en: 'Apiaries' }, requires: [] },
+        { id: 'imkerei.x', requires: ['imkerei.staende.lesen'] },
+      ],
+    },
   ];
 
   it('reads the groups of the catalogue', async () => {
@@ -236,12 +301,25 @@ describe('role editor API', () => {
     expect(mock.mock.calls[0]![0]).toBe('/api/v1/roles/rights');
   });
 
+  it('reads a catalogue without prerequisites as one without any', async () => {
+    stubFetch(() => jsonResponse({ rights: ['core.members.read'], groups: [{ module: 'core', rights: [{ id: 'core.members.read' }] }] }));
+    expect(await listRightGroups()).toEqual([{ module: 'core', rights: [{ id: 'core.members.read', requires: [] }] }]);
+  });
+
+  it('reads one role', async () => {
+    const mock = stubFetch(() => jsonResponse(apiRole(KASSE)));
+    expect(await getRole('kassen wart')).toEqual(KASSE);
+    expect(mock.mock.calls[0]![0]).toBe('/api/v1/roles/kassen%20wart');
+  });
+
   it.each([
     { rights: [] },
     { groups: [{ rights: [] }] },
     { groups: [{ module: 'x', rights: [{}] }] },
     { groups: [{ module: 'x', name: 'X', rights: [] }] },
     { groups: [{ module: 'x', rights: [{ id: 'x.a', name: { de: 1 } }] }] },
+    { groups: [{ module: 'x', rights: [{ id: 'x.a', requires: 'x.b' }] }] },
+    { groups: [{ module: 'x', rights: [{ id: 'x.a', requires: [1] }] }] },
   ])('refuses %j', async (body) => {
     stubFetch(() => jsonResponse(body));
     await expect(listRightGroups()).rejects.toMatchObject({ code: 'invalid_response' });

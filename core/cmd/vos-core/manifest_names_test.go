@@ -81,7 +81,7 @@ func TestStoredManifestWithRefusedNames(t *testing.T) {
 				}
 			}
 			wantFallback("start")
-			if !strings.Contains(logs.String(), "client=imkerei") || !strings.Contains(logs.String(), "no longer shows") {
+			if !strings.Contains(logs.String(), "client=imkerei") || !strings.Contains(logs.String(), "breaks rules the core added later") {
 				t.Fatalf("no warning:\n%s", logs.String())
 			}
 			if strings.Contains(logs.String(), "Kern") || strings.Contains(logs.String(), "aaaa") || strings.Contains(logs.String(), "ää") {

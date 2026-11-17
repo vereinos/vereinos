@@ -39,7 +39,7 @@ describe('roles page', () => {
     expect(kasse.textContent).not.toContain('Eingebaut');
     expect([...kasse.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       'Mitglieder lesen',
-      'Mitglieder anlegen, ändern und Austritte eintragen',
+      'Mitglieder ändern',
     ]);
 
     const module = card(app.container, 'Imker');

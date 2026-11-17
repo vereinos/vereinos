@@ -69,6 +69,10 @@ const (
 	// production does not have, as its module is missing or older; the
 	// module is updated first.
 	RefusalUnknownRight = "unknown_right"
+	// RefusalMissingRequirement: a role step leaves a right without one of
+	// its prerequisites (docs/rollen.md, "Voraussetzungen"); the core does
+	// not add them, the stand file is fixed instead. Only applying finds it.
+	RefusalMissingRequirement = "missing_requirement"
 	// RefusalTooManyRoles: more than MaxRoleSteps role steps.
 	RefusalTooManyRoles = "too_many_roles"
 )

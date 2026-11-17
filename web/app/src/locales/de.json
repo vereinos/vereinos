@@ -663,6 +663,26 @@
       "core_departments_write": "Abteilungen und Beitragsarten verwalten: anlegen, umbenennen, verschieben und löschen; nur für Vorstand und Administration empfohlen",
       "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder"
     },
+    "rightShort": {
+      "core_members_read": "Mitglieder lesen",
+      "core_members_write": "Mitglieder ändern",
+      "core_roles_read": "Rollen sehen",
+      "core_roles_write": "Rollen verwalten",
+      "core_accounts_read": "Konten sehen",
+      "core_accounts_invite": "Mitglieder einladen",
+      "core_accounts_manage": "Konten sperren und löschen",
+      "core_club_write": "Verein einrichten",
+      "core_system_read": "Domain und Zertifikate",
+      "core_inbox_manage": "Postfach verwalten",
+      "core_modules_manage": "Module verwalten",
+      "core_privacy_manage": "Datenschutzanfragen bearbeiten",
+      "core_ai_manage": "KI einrichten",
+      "core_terminal_use": "Web-Terminal öffnen",
+      "core_mcp_use": "KI-Anwendungen verbinden",
+      "core_transport_apply": "Transport anwenden",
+      "core_departments_write": "Abteilungen verwalten",
+      "core_guests_invite": "Gäste und Helfer einladen"
+    },
     "account": {
       "label": "Rollen",
       "none": "Keine Rolle – kann nichts sehen oder ändern",
@@ -695,7 +715,7 @@
       "assigned": "{{name}} hat jetzt die Rolle „{{role}}“.",
       "unassigned": "{{name}} hat die Rolle „{{role}}“ nicht mehr.",
       "created": "Die Rolle „{{role}}“ ist angelegt. Vergeben kannst du sie bei den Konten.",
-      "rightsSaved": "Die Rechte von „{{role}}“ sind gespeichert.",
+      "saved": "Die Rolle „{{role}}“ ist gespeichert.",
       "renamed": "Die Rolle heißt jetzt „{{role}}“.",
       "deleted": "Die Rolle „{{role}}“ ist gelöscht."
     },
@@ -710,7 +730,8 @@
     },
     "editor": {
       "createTitle": "Rolle anlegen",
-      "editTitle": "Rechte von „{{name}}“",
+      "editTitle": "Rolle „{{name}}“ bearbeiten",
+      "editGeneric": "Rolle bearbeiten",
       "name": "Name",
       "nameHint": "So heißt die Rolle überall, zum Beispiel „Kassenwart“ oder „Übungsleitung Jugend“.",
       "id": "Kennung",
@@ -719,8 +740,6 @@
       "rightsIntro": "Wer die Rolle hat, darf alles, was die gewählten Rechte erlauben. Wähle nur, was für die Aufgabe nötig ist.",
       "coreGroup": "Verein (Kern)",
       "moduleGroup": "{{name}} (Modul {{id}})",
-      "chosen_one": "{{count}} gewählt",
-      "chosen_other": "{{count}} gewählt",
       "missing": "Du hast dieses Recht selbst nicht. Niemand vergibt mehr, als er selbst hat.",
       "removedTitle": "Rechte entfernter Module",
       "removedText": "Diese Rechte gehören zu Modulen, die nicht mehr installiert sind. Sie bleiben gespeichert und wirken erst wieder, wenn das Modul zurückkommt.",
@@ -729,8 +748,46 @@
       "error": {
         "builtin": "Eingebaute Rolle kann nicht geändert werden.",
         "forbidden": "Das darfst du nicht: Niemand vergibt mehr, als er selbst hat. Du kannst nur Rollen ändern, deren Rechte du alle selbst hast, und nur Rechte geben oder nehmen, die du selbst hast.",
-        "unknownRight": "Ein gewähltes Recht gibt es nicht mehr, etwa weil ein Modul entfernt wurde. Die Liste der Rechte ist jetzt aktuell; bitte prüfe die Auswahl und speichere erneut."
-      }
+        "unknownRight": "Ein gewähltes Recht gibt es nicht mehr, etwa weil ein Modul entfernt wurde. Die Liste der Rechte ist jetzt aktuell; bitte prüfe die Auswahl und speichere erneut.",
+        "missingRequirement": "Einem gewählten Recht fehlt ein Recht, das es braucht. Bitte prüfe die Auswahl; der Editor wählt solche Rechte mit aus."
+      },
+      "loading": "Rolle wird geladen …",
+      "loadError": "Die Rolle konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "retry": "Erneut versuchen",
+      "backToList": "Zurück zu den Rollen",
+      "builtinText": "Die Administration ist eingebaut und hat alle Rechte. Sie lässt sich nicht bearbeiten.",
+      "stepOf": "Schritt {{step}} von {{total}}",
+      "steps": {
+        "name": "Name",
+        "rights": "Rechte",
+        "summary": "Zusammenfassung"
+      },
+      "nameIntro": "Wie soll die Rolle heißen?",
+      "idFixed": "Die Kennung {{id}} bleibt.",
+      "count": "{{count}} von {{total}} ausgewählt",
+      "countAnnounce": "{{group}}: {{count}} von {{total}} ausgewählt",
+      "needs": "Benötigt: {{rights}}",
+      "addedWith": "Mit ausgewählt, weil benötigt: {{rights}}",
+      "auto": "automatisch ergänzt",
+      "gapsTitle": "Fehlende Rechte ergänzt",
+      "gapsText": "Einige Rechte dieser Rolle brauchen andere Rechte, die ihr fehlten. Der Editor hat sie ergänzt: {{rights}}. Mit dem Speichern werden sie übernommen.",
+      "dependents": {
+        "title": "Abhängige Rechte mit abwählen?",
+        "text": "„{{right}}“ wird von diesen gewählten Rechten benötigt: {{rights}}. Ohne „{{right}}“ funktionieren sie nicht, deshalb gehen sie mit.",
+        "confirm": "Alle abwählen"
+      },
+      "summaryIntro": "Prüfe die Rolle. Erst mit „Speichern“ wird sie übernommen.",
+      "noRights": "Keine Rechte gewählt. Wer die Rolle hat, kann damit nichts sehen oder ändern.",
+      "back": "Zurück",
+      "next": "Weiter",
+      "cancel": "Abbrechen",
+      "discard": {
+        "title": "Änderungen verwerfen?",
+        "text": "Was du hier geändert hast, wird nicht gespeichert.",
+        "confirm": "Verwerfen",
+        "keep": "Weiter bearbeiten"
+      },
+      "helpRequires": "Hilfe: Warum manche Rechte andere mitbringen"
     },
     "field": {
       "id": {
@@ -2885,6 +2942,7 @@
       "invalid_stand": "Das ist keine gültige Stand-Datei.",
       "forbidden": "Dafür fehlt dir ein Recht. Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
       "roles_forbidden": "Diese Rollen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es hat sich nichts geändert.",
+      "missing_requirement": "Eine Rolle aus der Datei hätte ein Recht ohne ein Recht, das es braucht, etwa „Mitglieder ändern“ ohne „Mitglieder lesen“. Ergänze das fehlende Recht in der anderen Installation und lade ihren Stand neu. Es hat sich nichts geändert.",
       "storage": "Dieser Browser lässt die Datei nicht merken. Wähle sie später noch einmal aus.",
       "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
     },

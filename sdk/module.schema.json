@@ -89,6 +89,18 @@
             }
           }
         },
+        "right_requires": {
+          "type": "object",
+          "description": "Prerequisites of the rights in provides.rights: right -> rights a role must hold as well (\"Edit apiaries\" needs \"View apiaries\"). Keys and values must be in provides.rights, without the right itself, without cycles and every suggested role in role_hints must hold the prerequisites of its rights; the core checks that (vos module validate). A prerequisite grants nothing on its own: the role editor selects it and the core refuses a role that would lack it.",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" }
+          }
+        },
         "notifications": {
           "type": "array",
           "description": "Kinds of notifications the module sends (needs core.notifications.send). Kinds must be unique.",

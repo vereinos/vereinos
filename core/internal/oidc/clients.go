@@ -380,7 +380,7 @@ func ClientManifests(ctx context.Context, st *store.Store, logger *slog.Logger) 
 			continue
 		}
 		if len(ignored) > 0 {
-			logger.WarnContext(ctx, "oidc: the stored manifest of a client has names the core no longer shows; it shows the IDs instead. Update the module.", "client", id, "fields", ignored)
+			logger.WarnContext(ctx, "oidc: the stored manifest of a client breaks rules the core added later; it leaves out the fields named (names show as IDs, prerequisites and suggested roles are ignored). Update the module.", "client", id, "fields", ignored)
 		}
 		out = append(out, m)
 	}

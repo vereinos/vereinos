@@ -30,7 +30,7 @@ import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notificati
 import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
-import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
+import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, ROLE_NEW_PATH, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminAiPage } from '@/pages/admin-ai';
 import { AdminClubPage } from '@/pages/admin-club';
@@ -68,6 +68,7 @@ import { NotFoundPage } from '@/pages/not-found';
 import { NotificationSettingsPage } from '@/pages/notification-settings';
 import { NotificationsPage } from '@/pages/notifications';
 import { RECOVER_PATH, RecoverPage } from '@/pages/recover';
+import { RoleEditPage } from '@/pages/role-edit';
 import { RolesPage } from '@/pages/roles';
 import { SECURITY_PATH, SecurityPage } from '@/pages/security';
 import { SetupPage } from '@/pages/setup';
@@ -184,6 +185,10 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ROLES_READ]} />}>
                 <Route path={ROLES_PATH} element={<RolesPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_ROLES_WRITE]} />}>
+                <Route path={ROLE_NEW_PATH} element={<RoleEditPage />} />
+                <Route path={`${ROLES_PATH}/:id`} element={<RoleEditPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ, RIGHT_AI_MANAGE]} />}>
                 <Route path={CLUB_PATH} element={<AdminClubPage />} />

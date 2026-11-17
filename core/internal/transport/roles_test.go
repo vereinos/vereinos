@@ -225,6 +225,8 @@ func TestApplyRolesRefused(t *testing.T) {
 	ownAdmin.Roles[0].Builtin = false
 	builtinTarget := withRoles()
 	builtinTarget.Roles[0] = stand.Role{ID: roles.AdminRole, Name: "Admin", Rights: []string{}}
+	gap := prod()
+	gap.Roles = append(gap.Roles, stand.Role{ID: "z-gap", Name: "Lücke", Rights: []string{"core.members.write"}})
 	for _, tc := range []struct {
 		name   string
 		who    string
@@ -243,6 +245,8 @@ func TestApplyRolesRefused(t *testing.T) {
 				}
 			}, status: http.StatusConflict, code: "plan_changed"},
 		{name: "role built in since the plan", who: "admin", target: builtinTarget, stale: ownAdmin.Roles, status: http.StatusConflict, code: "plan_changed"},
+		// The core does not add prerequisites; it refuses the new gap.
+		{name: "missing prerequisite", who: "admin", target: gap, status: http.StatusConflict, code: RefusalMissingRequirement},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)

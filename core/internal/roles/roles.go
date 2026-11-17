@@ -62,6 +62,10 @@ const (
 	CodeInvalidChars = "invalid_chars"
 	CodeReserved     = "reserved"
 	CodeUnknownRight = "unknown_right"
+	// CodeMissingRequirement means a right of the role lacks one of its
+	// prerequisites (Catalog.Requires) that the stored role did not lack
+	// already.
+	CodeMissingRequirement = "missing_requirement"
 	// CodeUnknownAccount means there is no account for the principal.
 	CodeUnknownAccount = "unknown_account"
 	// CodeAccountDisabled means the account is locked and gets no role.
@@ -325,11 +329,7 @@ func (s *Service) CreateRole(ctx context.Context, by audit.Actor, id, name strin
 	name = checkName(fields, name)
 	rights = normRights(rights)
 	cat := s.Catalog()
-	for _, r := range rights {
-		if !cat.Has(r) {
-			fields["rights"] = CodeUnknownRight
-		}
-	}
+	checkRights(fields, cat, rights, nil)
 	if len(fields) > 0 {
 		return Role{}, &ValidationError{Fields: fields}
 	}
@@ -419,11 +419,10 @@ func (s *Service) SetRights(ctx context.Context, by audit.Actor, id string, righ
 		if role.Builtin {
 			return ErrBuiltin
 		}
-		cat := s.Catalog()
-		for _, r := range rights {
-			if !cat.Has(r) && !slices.Contains(role.Rights, r) {
-				return &ValidationError{Fields: map[string]string{"rights": CodeUnknownRight}}
-			}
+		fields := map[string]string{}
+		checkRights(fields, s.Catalog(), rights, role.Rights)
+		if len(fields) > 0 {
+			return &ValidationError{Fields: fields}
 		}
 		g, err := s.grantsOf(ctx, tx, by)
 		if err != nil {
@@ -526,11 +525,11 @@ func (s *Service) ApplyDefinitionsFrom(ctx context.Context, by audit.Actor, orig
 			fields["name"] = CodeInvalidChars
 		}
 		c.Rights, c.FromRights = normRights(c.Rights), normRights(c.FromRights)
-		for _, r := range c.Rights {
-			if !cat.Has(r) && (c.Create || !slices.Contains(c.FromRights, r)) {
-				fields["rights"] = CodeUnknownRight
-			}
+		old := c.FromRights
+		if c.Create {
+			old = nil
 		}
+		checkRights(fields, cat, c.Rights, old)
 		if len(fields) > 0 {
 			return &ValidationError{Fields: fields}
 		}
@@ -1283,6 +1282,23 @@ func validPrincipal(id string) bool { return principalPattern.MatchString(id) }
 
 func invalidPrincipal() error {
 	return &ValidationError{Fields: map[string]string{"principal": CodeInvalid}}
+}
+
+// checkRights checks the rights next of a role whose stored rights are
+// old (nil for a new role) for CreateRole, SetRights and
+// ApplyDefinitionsFrom: every right is in the catalog or, for a stored
+// role, was stored already (CodeUnknownRight), and next opens no gap of
+// a prerequisite the role did not have (CodeMissingRequirement).
+func checkRights(fields map[string]string, cat Catalog, next, old []access.Right) {
+	for _, r := range next {
+		if !cat.Has(r) && !slices.Contains(old, r) {
+			fields["rights"] = CodeUnknownRight
+			return
+		}
+	}
+	if cat.missingRequirement(next, old) {
+		fields["rights"] = CodeMissingRequirement
+	}
 }
 
 // normRights returns the rights sorted and without duplicates.
