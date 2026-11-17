@@ -23,6 +23,7 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `/api/v1/module/inbox/…` | [Postfach](inbox.md) |
 | `GET /api/v1/module/members` | [Mitgliederverzeichnis](#mitgliederverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 | `GET /api/v1/module/roles` | [Rollenverzeichnis](#rollenverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
+| `GET /api/v1/module/helpers` | [Helferverzeichnis](#helferverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 
 Alles andere ergibt `404` mit `{"error":"not_found"}`: `/oidc/authorize` (dorthin geht der Browser über die öffentliche Adresse), die Verwaltung, die übrige API des Kerns und `/vos/*`.
 
@@ -88,6 +89,36 @@ Authorization: Basic <client_id:client_secret>
 **Abgleich.** Fehlt ein `sub` in `members`, hat die Person die Rolle nicht mehr (entzogen, Konto gesperrt, ausgetreten oder gelöscht); fehlt eine Rolle ganz, hat der Verein sie gelöscht. Das Modul erfährt nicht, warum. Es speichert höchstens die Rollen-`id` an seinen eigenen Daten, nicht Namen oder Inhaber.
 
 Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Rollen und ihre Vergabe sehen“); das Prüfprotokoll hält sie wie beim Mitgliederverzeichnis in `oidc.client_set` fest, einzelne Abrufe nicht. Datenschutz: [Verarbeitungsverzeichnis Rollenverzeichnis](../docs/datenschutz/rollenverzeichnis.md).
+
+## Helferverzeichnis
+
+Mitglieder legen im Kern ihre Helfer an (*Konto → Meine Helfer*): andere Mitglieder und Gäste ohne Mitgliedschaft. Ein Modul, in dem Mitglieder mit ihren Helfern zusammenarbeiten (etwa die Imkerei, in der eine Halterin ihren Ehemann Völker durchsehen lässt), holt mit der Berechtigung `core.helpers.read` im Manifest die Paare „Gastgeber – Helfer“:
+
+```
+GET http://core:8080/api/v1/module/helpers
+Authorization: Basic <client_id:client_secret>
+```
+
+```json
+{"helpers":[{"host":"3q2-…","sub":"Zk9…","name":"Tom","guest":true},{"host":"3q2-…","sub":"b7Q…","name":"Max","guest":false}]}
+```
+
+- **`host`** und **`sub`** sind die pseudonymen Kennungen von Gastgeber und Helfer, dieselben wie im ID-Token des Moduls und im [Mitgliederverzeichnis](#mitgliederverzeichnis) (je Modul verschieden).
+- **`name`** ist der Anzeigename des Helfer-Kontos, **`guest`** sagt, ob der Helfer ein Gast ist. Weitere Angaben (Konto- oder Mitglieds-ID, Notiz des Gastgebers, Geräte, Haupt-Gastgeber, seit wann) gibt es nicht.
+- **Welche Paare:** nur Beziehungen, bei denen Gastgeber- und Helfer-Konto aktiv sind und der Gastgeber vereinsweit ein Recht des Moduls hat, das nicht in `provides.guest_rights` steht. Gäste stehen nur darin, wenn das Manifest, dem die Administration zugestimmt hat, [Gast-Rechte](pflicht-endpunkte.md#gast-rechte-optional) hat; sonst nur Mitglieder als Helfer. Ein Modul ohne `provides.rights` bekommt eine leere Liste.
+- **Reihenfolge:** sortiert nach `host`, dann `sub`. **Vollständig:** ohne Seiten, Suche oder `since`; jeder Query-Parameter ergibt `400 invalid_request`.
+- Schema: [contracts/vos-helpers.v1.json](contracts/vos-helpers.v1.json); `vosconform.ValidateHelpers` prüft eine Antwort dagegen.
+
+**Regeln für das Modul:**
+
+- **Mehrfacheinträge:** Ein Gast mit mehreren Gastgebern steht einmal je Gastgeber darin. Das Modul zeigt ihn trotzdem nur einmal an und verrät einem Gastgeber nicht, dass der Gast noch andere Gastgeber hat.
+- **Freigaben nur im eigenen Paar:** Ein Gastgeber darf nur an `sub` aus Paaren freigeben, in denen er selbst `host` ist (der Aufrufer ist `host`). Ein `sub` aus dem Paar eines anderen Gastgebers bekommt keine Freigabe.
+- **Abgleich:** Fehlt ein Paar beim nächsten Abruf, endet die Freigabe des Gastgebers an diesen Helfer, wie beim Mitgliederverzeichnis. Das Modul erfährt nicht, warum (Beziehung beendet, Konto gesperrt, Recht entzogen).
+- **Gäste anmelden:** Ob ein Gast sich am Modul anmelden kann, und der Claim `vos_guest`, kommen mit Gäste 4b.
+
+**ETag, Häufigkeit und Fehler** wie beim Mitgliederverzeichnis: starkes `ETag`, `Cache-Control: private, no-cache`, `304` auf `If-None-Match`, höchstens alle 5 Minuten oder bei Bedarf; `401 invalid_client`, `403 forbidden` ohne `core.helpers.read` im gespeicherten Manifest, `400 invalid_request`, `405` mit `Allow: GET, HEAD`.
+
+Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste“ und bei Gast-Rechten einen eigenen Abschnitt „Gäste“); das Prüfprotokoll hält sie in `oidc.client_set` fest, einzelne Abrufe nicht. Datenschutz: [Verarbeitungsverzeichnis Gäste und Helfer](../docs/datenschutz/gaeste.md#helferverzeichnis-für-module).
 
 ## Anmeldung mit Discovery
 

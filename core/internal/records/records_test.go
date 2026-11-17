@@ -196,15 +196,16 @@ func TestDepartmentMemberships(t *testing.T) {
 }
 
 // Helpers and guests (docs/datenschutz/gaeste.md): the periods and the
-// device label, in German and English.
+// device label, and what modules with core.helpers.read receive, in
+// German and English.
 func TestHelpers(t *testing.T) {
 	for _, r := range Core.Records {
 		if r.ID != "helpers" {
 			continue
 		}
 		for lang, want := range map[string][]string{
-			"de": {"7 Tage", "24 Stunden", "180 Tage", "Gerätebezeichnung", "lit. b", "lit. f"},
-			"en": {"7 days", "24 hours", "180 days", "device label", "(b)", "(f)"},
+			"de": {"7 Tage", "24 Stunden", "180 Tage", "Gerätebezeichnung", "lit. b", "lit. f", "core.helpers.read", "zwischen Mitgliedern", "Gast-Rechte"},
+			"en": {"7 days", "24 hours", "180 days", "device label", "(b)", "(f)", "core.helpers.read", "between members", "guest rights"},
 		} {
 			text := strings.Join([]string{r.Purpose.In(lang), r.DataCategories.In(lang), r.LegalBasis.In(lang), r.Retention.In(lang), r.Recipients.In(lang)}, " ")
 			for _, w := range want {

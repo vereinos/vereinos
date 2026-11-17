@@ -17,6 +17,7 @@ import { useApiError } from '@/lib/use-api-error';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { GuestRightsSection } from './module-guest-rights';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { ReauthCancelled } from './reauth-dialog';
@@ -257,6 +258,7 @@ function CatalogEntry({
           </ul>
         </div>
       )}
+      <GuestRightsSection rights={m.guestRights} names={m.guestRightNames} />
       <RoleHintsSection hints={m.roleHints} selected={selected} onChange={setSelected} />
       <Button
         className={cn('self-start', busy && !checking && 'opacity-38')}

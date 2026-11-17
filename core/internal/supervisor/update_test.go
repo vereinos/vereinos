@@ -1058,6 +1058,7 @@ func TestConsentChanges(t *testing.T) {
 		{"name", `"Beekeeping"`, `"Bees"`, nil},
 		{"egress", `"egress": false`, `"egress": true`, []string{"egress"}},
 		{"ingress removed", ingressLine, "", []string{"ingress"}},
+		{"guest rights", `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "guest_rights": ["imkerei.staende.lesen"]`, []string{"provides"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

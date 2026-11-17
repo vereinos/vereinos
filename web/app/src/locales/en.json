@@ -1914,7 +1914,8 @@
       "core_notifications_send": "Send notifications",
       "core_calendar_write": "Add dates to the calendar",
       "core_tiles_write": "Show tiles on the desk",
-      "core_inbox_deliver": "Deliver documents to the inbox"
+      "core_inbox_deliver": "Deliver documents to the inbox",
+      "core_helpers_read": "See the helpers of its users: who works with whom, guests included"
     },
     "update": {
       "available": "Version {{version}} available",
@@ -1930,6 +1931,7 @@
       "ingressPath": "Address of its own interface:",
       "ingressInternal": "The internal connection to its own interface changes.",
       "provides": "Changes what it offers VereinOS (rights of its own, notifications, tiles, counters, exports).",
+      "guestRights": "New guest rights:",
       "image": "The program comes from another source:",
       "nothing": "Rights and internet access stay the same.",
       "unsupportedTitle": "This update is not possible here",
@@ -1945,6 +1947,10 @@
       "notNow": "Not now",
       "close": "Close",
       "help": "More about updating"
+    },
+    "guestRights": {
+      "title": "Guests",
+      "intro": "Hosts can give guests these rights, only on things they share themselves."
     }
   },
   "dataExport": {

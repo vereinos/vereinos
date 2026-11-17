@@ -1914,7 +1914,8 @@
       "core_notifications_send": "Benachrichtigungen senden",
       "core_calendar_write": "Termine in den Kalender eintragen",
       "core_tiles_write": "Kacheln auf dem Schreibtisch zeigen",
-      "core_inbox_deliver": "Dokumente ins Postfach zustellen"
+      "core_inbox_deliver": "Dokumente ins Postfach zustellen",
+      "core_helpers_read": "Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste"
     },
     "update": {
       "available": "Version {{version}} verfügbar",
@@ -1930,6 +1931,7 @@
       "ingressPath": "Adresse der eigenen Oberfläche:",
       "ingressInternal": "Die interne Verbindung zur eigenen Oberfläche ändert sich.",
       "provides": "Ändert, was es VereinOS anbietet (eigene Rechte, Benachrichtigungen, Kacheln, Zähler, Exporte).",
+      "guestRights": "Neue Gast-Rechte:",
       "image": "Das Programm kommt aus einer anderen Quelle:",
       "nothing": "Rechte und Internetzugang bleiben gleich.",
       "unsupportedTitle": "Dieses Update geht hier nicht",
@@ -1945,6 +1947,10 @@
       "notNow": "Jetzt nicht",
       "close": "Schließen",
       "help": "Mehr zum Aktualisieren"
+    },
+    "guestRights": {
+      "title": "Gäste",
+      "intro": "Gastgeber können Gästen diese Rechte geben, nur an Dingen, die sie selbst freigeben."
     }
   },
   "dataExport": {

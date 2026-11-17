@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-helpers.v1.json",
+  "title": "VereinOS helper directory for modules (vos-helpers.v1)",
+  "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/helpers (sdk/kern-erreichen.md, \"Helferverzeichnis\"): the pairs host – helper from the lists \"Meine Helfer\" of members who hold a right of the module that is no guest right. Sorted by host, then sub. A guest with several hosts appears once per host. Unknown properties are refused; adding a field is a decision about personal data and gets vos-helpers.v2 beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["helpers"],
+  "properties": {
+    "helpers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["host", "sub", "name", "guest"],
+        "properties": {
+          "host": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Pairwise subject of the host, the same as in the ID token of the module." },
+          "sub": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Pairwise subject of the helper, the same as in the ID token of the module." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Display name of the helper's account." },
+          "guest": { "type": "boolean", "description": "true for a guest (no member), false for a member who helps." }
+        }
+      }
+    }
+  }
+}

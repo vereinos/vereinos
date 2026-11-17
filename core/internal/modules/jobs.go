@@ -160,6 +160,10 @@ type CatalogModule struct {
 	// RoleHints are the suggested roles of the catalog version, checked
 	// as a whole (manifest.ValidRoleHints); empty if they fail.
 	RoleHints []CatalogRoleHint
+	// GuestRights are provides.guest_rights of the catalog version, with
+	// the names of those rights it has (manifest.ValidGuestRights).
+	GuestRights     []string
+	GuestRightNames map[string]map[string]string
 }
 
 // CatalogRoleHint is a suggested role of a catalog module: ID, name and
@@ -219,6 +223,8 @@ type CatalogPrevious struct {
 	Egress      bool
 	IngressPath string
 	Permissions []string
+	// GuestRights are provides.guest_rights of the installed version.
+	GuestRights []string
 }
 
 // Job is an install, remove, start, stop, backup or transport the
@@ -369,8 +375,11 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 				Egress      bool     `json:"egress"`
 				IngressPath string   `json:"ingress_path"`
 				Permissions []string `json:"permissions"`
+				GuestRights []string `json:"guest_rights"`
 			} `json:"previous"`
-			RoleHints []wireRoleHint `json:"role_hints"`
+			RoleHints       []wireRoleHint               `json:"role_hints"`
+			GuestRights     []string                     `json:"guest_rights"`
+			GuestRightNames map[string]map[string]string `json:"guest_right_names"`
 		}
 		if err := json.Unmarshal(raw, &w); err != nil {
 			c.drop(idOf(raw), "malformed")
@@ -411,8 +420,10 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 		case w.Previous != nil && (w.Previous.Version != w.InstalledVersion ||
 			w.Previous.Image != "" && !manifest.ValidImage(w.Previous.Image) ||
 			w.Previous.IngressPath != "" && !manifest.ValidIngressPath(w.Previous.IngressPath) ||
-			!validPermissions(w.Previous.Permissions)):
+			!validPermissions(w.Previous.Permissions) || !manifest.ValidGuestRights(w.ID, w.Previous.GuestRights)):
 			problem = "previous"
+		case !manifest.ValidGuestRights(w.ID, w.GuestRights) || !validGuestRightNames(w.GuestRights, w.GuestRightNames):
+			problem = "guest_rights"
 		case seen[w.ID]:
 			problem = "duplicate"
 		}
@@ -432,13 +443,35 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			ManifestSHA256: w.ManifestSHA256, InstalledVersion: w.InstalledVersion, UpdateAvailable: w.UpdateAvailable,
 			Consent: append([]string{}, w.Consent...), Image: w.Image, IngressPath: w.IngressPath,
 			Unsupported: append([]string{}, w.Unsupported...), RoleHints: hints,
+			GuestRights: append([]string{}, w.GuestRights...), GuestRightNames: cloneNames(w.GuestRightNames),
 		})
 		if p := w.Previous; p != nil {
 			out[len(out)-1].Previous = &CatalogPrevious{Version: p.Version, Image: p.Image, Egress: p.Egress,
-				IngressPath: p.IngressPath, Permissions: append([]string{}, p.Permissions...)}
+				IngressPath: p.IngressPath, Permissions: append([]string{}, p.Permissions...), GuestRights: append([]string{}, p.GuestRights...)}
 		}
 	}
 	return out, nil
+}
+
+// validGuestRightNames checks the names of the guest rights of a catalog
+// entry: only for rights of guest, each in de and en like a right name of
+// a manifest. An older supervisor sends none.
+func validGuestRightNames(guest []string, names map[string]map[string]string) bool {
+	for r, n := range names {
+		if !slices.Contains(guest, r) || !manifest.ValidRightName(n) {
+			return false
+		}
+	}
+	return true
+}
+
+// cloneNames copies names by right and language; never nil.
+func cloneNames(names map[string]map[string]string) map[string]map[string]string {
+	out := make(map[string]map[string]string, len(names))
+	for r, n := range names {
+		out[r] = maps.Clone(n)
+	}
+	return out
 }
 
 // validConsent checks the consent list of a catalog entry: known kinds,

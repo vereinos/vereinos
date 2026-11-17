@@ -29,6 +29,7 @@ var CorePermissions = map[string]bool{
 	TilesWrite:              true,
 	InboxDeliver:            true,
 	CountersWrite:           true,
+	HelpersRead:             true,
 }
 
 // MembersRead lets a module read the member directory over the back
@@ -159,6 +160,9 @@ type Provides struct {
 	// them over when it adds the module, never with assignments
 	// (sdk/pflicht-endpunkte.md, "Vorgeschlagene Rollen").
 	RoleHints []RoleHint `json:"role_hints,omitempty"`
+	// GuestRights are rights of provides.rights a host may pass on to a
+	// guest, only on things the host shares (guestrights.go).
+	GuestRights []string `json:"guest_rights,omitempty"`
 }
 
 // RoleHint is one role of provides.role_hints: its ID, its name in de and
@@ -326,13 +330,16 @@ func Parse(data []byte) (*Manifest, error) {
 // its ID) and ignored lists the fields concerned, without their content,
 // for a warning. Suggested roles that break any of their rules are left
 // out as a whole and reported as "provides.role_hints": they only matter
-// when the module is added. Every other rule applies as in Parse.
+// when the module is added. Guest rights that break a rule are left out
+// as a whole and reported as "provides.guest_rights", so the module
+// counts as one without guest access (fail closed). Every other rule
+// applies as in Parse.
 func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 	m, err = decode(data)
 	if err != nil {
 		return nil, nil, err
 	}
-	ignored = m.dropInvalidLabels()
+	ignored = append(m.dropInvalidLabels(), m.dropInvalidGuestRights()...)
 	if err := m.Validate(); err != nil {
 		return nil, nil, err
 	}
@@ -450,6 +457,7 @@ func (m *Manifest) Validate() error {
 	m.validateExports(fail)
 	m.validateTools(fail)
 	m.validateRoleHints(fail)
+	m.validateGuestRights(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:
