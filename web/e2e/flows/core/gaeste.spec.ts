@@ -122,6 +122,10 @@ test('Gäste', async ({ page, vos }, info) => {
   await expect(page.getByLabel(t('guestAccess.name.label'))).toHaveValue(helper);
   await expect(page.getByRole('heading', { name: t('guestAccess.hosts.title') })).toBeVisible();
   await expect(page.getByText(ADMIN, { exact: true })).toBeVisible();
+  // "Later" above: the reminder stands at the top while a passkey can still be added.
+  const reminder = page.getByRole('region', { name: t('guests.passkey.title') });
+  await expect(reminder.getByRole('button', { name: t('guests.passkey.continue') })).toBeVisible();
+  await expect(reminder.getByRole('button', { name: t('guests.passkey.notNow') })).toBeVisible();
   await vos.check('Mein Gastzugang');
 
   // 4. Back as the administrator: the helper with its device, then end the access.
