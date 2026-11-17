@@ -9,6 +9,7 @@
     "skip": "Zum Inhalt springen",
     "breadcrumbs": "Brotkrumen",
     "overview": "Übersicht",
+    "today": "Heute",
     "apiaries": "Stände",
     "apiary": "Stand",
     "hive": "Volk",
@@ -1011,6 +1012,25 @@
       "minimum": "{{item}}: Bestand {{quantity}}, Mindestbestand {{minimum}}",
       "withdrawal": "{{hive}} ({{apiary}}): Wartezeit bis {{date}} – keine Honigentnahme"
     }
+  },
+  "today": {
+    "title": "Heute",
+    "owner": "von {{name}}",
+    "round": "Runde am Stand",
+    "roundNamed": "Runde am Stand: {{name}}",
+    "batch": "Sammeldurchsicht",
+    "batchNamed": "Sammeldurchsicht: {{name}}",
+    "inspect": "Durchsicht starten",
+    "inspectNamed": "Durchsicht starten: {{name}}",
+    "view": "Ansehen",
+    "viewNamed": "Ansehen: {{name}}",
+    "viewOnly": "Hier kannst du nur ansehen.",
+    "empty": "Noch nichts freigegeben. Sobald dir jemand einen Stand freigibt, steht er hier.",
+    "all": "Alle Stände",
+    "unavailable": "Ohne Netz ist diese Seite noch nicht verfügbar. Öffne sie einmal mit Netz, dann geht es auch unterwegs.",
+    "unsent_one": "{{count}} Eintrag ist noch nicht gesendet. Geh vor dem Abmelden online, sonst sendet ihn erst deine nächste Anmeldung auf diesem Handy (höchstens 14 Tage).",
+    "unsent_other": "{{count}} Einträge sind noch nicht gesendet. Geh vor dem Abmelden online, sonst sendet sie erst deine nächste Anmeldung auf diesem Handy (höchstens 14 Tage).",
+    "queue": "Zur Warteschlange"
   },
   "planning": {
     "title": "Geplante Durchsichten",

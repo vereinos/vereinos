@@ -987,3 +987,77 @@ func TestLanguageCookie(t *testing.T) {
 		t.Errorf("discovery does not name locale and vos_guest: %s", body)
 	}
 }
+
+// The test person comes from PersonCookie of the browser: Anna without it
+// or with an unknown value, Tom and Gina as guests with the guest rights
+// of the manifest, in the ID token and in the top bar.
+func TestPersonCookie(t *testing.T) {
+	const verifier = "person-verifier-of-the-test-0123456789-abcdefgh"
+	h := newCore(t, newFakeModule(t), "").Handler()
+	for _, tc := range []struct {
+		name, cookie string
+		want         Person
+		guest        bool
+		rights       string
+	}{
+		{"without cookie", "", anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
+		{"tom", "tom", tom, true, `["imkerei.helfen"]`},
+		{"gina", "gina", gina, true, `["imkerei.helfen"]`},
+		{"unknown", "bernd", anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
+		{"wrong case", "Tom", anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
+		{"a subject", tom.Sub, anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withCookie := func(r *http.Request) {
+				if tc.cookie != "" {
+					r.AddCookie(&http.Cookie{Name: PersonCookie, Value: tc.cookie})
+				}
+			}
+			code := codeFrom(t, do(t, h, http.MethodGet, authorizeURL(s256(verifier), "nonce-42", moduleURL+"/callback"), nil, withCookie))
+			// The module redeems the code over the back channel, without the cookie.
+			tr := redeem(t, h, code, verifier, moduleURL+"/callback", testSecret)
+			var out struct {
+				IDToken string `json:"id_token"`
+			}
+			if err := json.NewDecoder(tr.Body).Decode(&out); err != nil || tr.StatusCode != http.StatusOK {
+				t.Fatalf("token: %d %v", tr.StatusCode, err)
+			}
+			payload, _ := base64.RawURLEncoding.DecodeString(strings.Split(out.IDToken, ".")[1])
+			var c map[string]any
+			if err := json.Unmarshal(payload, &c); err != nil {
+				t.Fatal(err)
+			}
+			if c["sub"] != tc.want.Sub || c["name"] != tc.want.Name {
+				t.Errorf("sub %v, name %v, want %+v", c["sub"], c["name"], tc.want)
+			}
+			if got, ok := c["vos_guest"]; (tc.guest && got != true) || (!tc.guest && ok) {
+				t.Errorf("vos_guest = %v (present %v), want %v", got, ok, tc.guest)
+			}
+			if rights, _ := json.Marshal(c["vos_rights"]); string(rights) != tc.rights {
+				t.Errorf("vos_rights = %s, want %s", rights, tc.rights)
+			}
+
+			resp := do(t, h, http.MethodGet, "http://localhost:8399/api/v1/topbar", nil, func(r *http.Request) {
+				r.Header.Set("Origin", moduleURL)
+				withCookie(r)
+			})
+			var bar struct {
+				Account map[string]any
+				Modules []struct{ ID string }
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&bar); err != nil || resp.StatusCode != http.StatusOK {
+				t.Fatalf("topbar: %d %v", resp.StatusCode, err)
+			}
+			if bar.Account["displayName"] != tc.want.Name {
+				t.Errorf("topbar account.displayName = %v, want %s", bar.Account["displayName"], tc.want.Name)
+			}
+			if got, ok := bar.Account["guest"]; (tc.guest && got != true) || (!tc.guest && ok) {
+				t.Errorf("topbar account.guest = %v (present %v), want %v", got, ok, tc.guest)
+			}
+			// A guest of a host who holds the module sees it, as in the core.
+			if len(bar.Modules) != 1 || bar.Modules[0].ID != "imkerei" {
+				t.Errorf("topbar modules %+v", bar.Modules)
+			}
+		})
+	}
+}

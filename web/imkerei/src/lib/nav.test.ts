@@ -18,7 +18,7 @@ describe('navItems', () => {
     ['read and print', [READ, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/medicine-records']],
     ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/medicine-records']],
     ['write and print', [WRITE, PRINT], ['/medicine-records']],
-    ['help only', [HELP], ['/apiaries']],
+    ['help only', [HELP], ['/', '/apiaries']],
     ['read and help', [READ, HELP], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types']],
   ])('%s', (_, rights, want) => {
     expect(navItems(rights).map((i) => i.to)).toEqual(want);
@@ -26,13 +26,16 @@ describe('navItems', () => {
 
   it('carries label, symbol and rights', () => {
     expect(navItems([READ])).toEqual([
-      { to: '/', labelKey: 'nav.overview', icon: 'home', rights: [READ] },
+      { to: '/', labelKey: 'nav.overview', icon: 'home', rights: [READ, HELP] },
       { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', rights: [READ, HELP] },
       { to: '/hives', labelKey: 'nav.hives', icon: 'list', rights: [READ] },
       { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', rights: [READ] },
       { to: '/harvests', labelKey: 'nav.harvests', icon: 'chart', rights: [READ] },
       { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', rights: [READ] },
     ]);
+    expect(navItems([READ, HELP])[0]!.labelKey).toBe('nav.overview');
+    expect(navItems([HELP]).map((i) => i.labelKey)).toEqual(['nav.today', 'nav.apiaries']);
+    expect(navItems([HELP, PRINT]).map((i) => i.labelKey)).toEqual(['nav.today', 'nav.apiaries', 'nav.medicineRecords']);
     expect(navItems([READ, PRINT]).at(-1)).toEqual({
       to: '/medicine-records',
       labelKey: 'nav.medicineRecords',

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { forgetInspection, invalidateSynced, keepPlans, useMe } from '@/api/hooks';
 import { ForeignEntries } from '@/components/foreign-entries';
@@ -20,6 +20,7 @@ import { FeedTypesPage } from '@/pages/feed-types';
 import { HarvestDetailPage } from '@/pages/harvest/harvest-detail';
 import { HarvestListPage } from '@/pages/harvest/harvest-list';
 import { HarvestWizardPage } from '@/pages/harvest/harvest-wizard';
+import { HelperHomePage } from '@/pages/helper-home';
 import { HiveCreatePage, HiveEditPage } from '@/pages/hive-form';
 import { HiveDetailPage } from '@/pages/hive-detail';
 import { HiveListPage } from '@/pages/hive-list';
@@ -76,8 +77,8 @@ export function App() {
   else {
     body = (
       <Routes>
-        {/* With the help right alone the start is the list of the shared apiaries. */}
-        <Route path="/" element={helpOnly(me.data.rights) ? <Navigate to="/apiaries" replace /> : <OverviewPage />} />
+        {/* With the help right alone the start is "Heute": the shared apiaries and what is due there. */}
+        <Route path="/" element={helpOnly(me.data.rights) ? <HelperHomePage /> : <OverviewPage />} />
         <Route path="/apiaries" element={<ApiaryListPage />} />
         <Route path="/apiaries/create" element={<ApiaryCreatePage />} />
         <Route path="/apiaries/:id" element={<ApiaryDetailPage />} />

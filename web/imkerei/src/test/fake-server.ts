@@ -26,6 +26,7 @@ import {
   type Observations,
   type Place,
   type QuickCheck,
+  RIGHT_HELP,
   RIGHT_PRINT,
   RIGHT_READ,
   RIGHT_WRITE,
@@ -848,7 +849,11 @@ export class FakeServer {
     const conflict = json({ statusCode: 409, message: 'A feed type with this label already exists' }, 409);
     if (!id && method === 'GET') {
       const apiaryId = url.searchParams.get('apiaryId');
-      if (apiaryId === null) return json([...this.feedTypes].sort((a, b) => a.label.localeCompare(b.label)));
+      if (apiaryId === null) {
+        // As helperRoute: the help right alone opens this route only for one apiary.
+        if (!this.me.rights.includes(RIGHT_READ) && this.me.rights.includes(RIGHT_HELP)) return json({ statusCode: 403, message: 'Forbidden' }, 403);
+        return json([...this.feedTypes].sort((a, b) => a.label.localeCompare(b.label)));
+      }
       const role = this.role(apiaryId);
       if (!role) return json({ statusCode: 404, message: 'Not Found' }, 404);
       return json(role === 'VIEWER' ? [] : this.feedTypes);
