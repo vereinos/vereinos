@@ -24,6 +24,8 @@ type QuickCheck struct {
 	// CreatedBy is the subject that created the quick check, nil once it
 	// was erased or went missing (read only).
 	CreatedBy *string
+	// OwnerSub is the owner of the apiary (read only).
+	OwnerSub string
 	// Role is that of the actor at the apiary (read only).
 	Role      Role
 	CreatedAt time.Time
@@ -42,14 +44,15 @@ type QuickCheckFilter struct {
 }
 
 // quickCheckColumns need the aliases q (quick_checks) and x (access, or a
-// constant role).
-const quickCheckColumns = `q.id, q.apiary_id, q.hive_id, q.date, q.note, q.tags, q.created_by_sub, x.role, q.created_at, q.updated_at`
+// constant role). The owner comes by a subquery, as for actions.
+const quickCheckColumns = `q.id, q.apiary_id, q.hive_id, q.date, q.note, q.tags, q.created_by_sub,
+	(SELECT ow.owner_sub FROM apiaries ow WHERE ow.id = q.apiary_id), x.role, q.created_at, q.updated_at`
 
 func scanQuickCheck(row scanner) (QuickCheck, error) {
 	var c QuickCheck
 	var hive, note, by sql.NullString
 	var date, tags, created, updated string
-	if err := row.Scan(&c.ID, &c.ApiaryID, &hive, &date, &note, &tags, &by, &c.Role, &created, &updated); err != nil {
+	if err := row.Scan(&c.ID, &c.ApiaryID, &hive, &date, &note, &tags, &by, &c.OwnerSub, &c.Role, &created, &updated); err != nil {
 		return QuickCheck{}, err
 	}
 	c.HiveID, c.Note, c.CreatedBy = optString(hive), optString(note), optString(by)

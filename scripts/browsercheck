@@ -230,7 +230,17 @@ if [ "$core_mode" = 1 ]; then
 	# The raw log of the core (with the one-time code) only in a temp
 	# directory; core_log writes core.log without the code at the end.
 	secrets=$(mktemp -d "${TMPDIR:-/tmp}/vos-browsercheck.XXXXXX")
-	manifesthost=$(hostpath "modules/$route_module")/module.json
+	# The route module without provides.guest_rights: its manifest is the
+	# consent of the operator, and with the administrator as host a guest
+	# would get an effective guest right there. The waiting page would then
+	# send every guest into a module that never answers (502), and the flow
+	# core/gaeste could not reach the waiting page. A guest in a module:
+	# flow core/gaeste-modul. The copy lies in the output folder, which
+	# Docker can mount on every system.
+	sed '/"guest_rights":/d' "modules/$route_module/module.json" >"$out/route-module.json"
+	! grep -q guest_rights "$out/route-module.json" ||
+		setup_failed "provides.guest_rights von $route_module ließ sich nicht entfernen (steht nicht auf einer eigenen Zeile in modules/$route_module/module.json)."
+	manifesthost=$outhost/route-module.json
 
 	# The real core as in a fresh installation, but without supervisor and
 	# Docker socket: listening on 127.0.0.1 in an internal network (no

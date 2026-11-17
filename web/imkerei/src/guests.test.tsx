@@ -82,8 +82,41 @@ describe('"Helfer hinzufügen" with own helpers', () => {
     server.directory = [];
     const { container } = await renderApp({ path: '/apiaries/a1' });
     await click(button(container, S.add));
-    expect(dialog().textContent).toContain(S.emptyDirectory);
+    expect(dialog().textContent).toContain(S.nobodyToAdd);
+    expect(dialog().textContent).not.toContain('Keine weiteren Mitglieder im Verzeichnis.');
     expect(dialog().textContent).toContain(S.noHelpers);
+  });
+
+  it('explains "Gast" once below the list while a guest can be chosen, and not without one', async () => {
+    const server = owner();
+    server.helpers = [
+      { userId: 'sub-tom', name: 'Tom Gartenfreund', guest: true },
+      { userId: 'sub-gina', name: 'Gina Gast', guest: true },
+      { userId: 'sub-max', name: 'Max Imker', guest: false },
+    ];
+    server.directory = [{ userId: 'sub-clara', name: 'Clara Wabenfee' }];
+    const { container } = await renderApp({ path: '/apiaries/a1' });
+    await click(button(container, S.add));
+    const d = dialog();
+    const hints = () => [...d.querySelectorAll('p')].filter((p) => p.textContent === S.guestHint);
+    expect(hints()).toHaveLength(1);
+    const hint = hints()[0]!;
+    expect(hint.className).toContain('text-body-medium');
+    expect(hint.className).toContain('text-on-surface-variant');
+    // Below the list: after the last person.
+    const labels = [...d.querySelector('fieldset')!.querySelectorAll('label')];
+    expect(labels.at(-1)!.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await type(d.querySelector<HTMLInputElement>('input[type="search"]')!, 'max');
+    expect(hints()).toHaveLength(0);
+  });
+
+  it('has no guest hint without guests', async () => {
+    const server = owner();
+    server.helpers = [{ userId: 'sub-max', name: 'Max Imker', guest: false }];
+    server.directory = [{ userId: 'sub-clara', name: 'Clara Wabenfee' }];
+    const { container } = await renderApp({ path: '/apiaries/a1' });
+    await click(button(container, S.add));
+    expect(dialog().textContent).not.toContain(S.guestHint);
   });
 });
 

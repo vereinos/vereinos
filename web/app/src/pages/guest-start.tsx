@@ -2,16 +2,16 @@ import { useEffect, useState } from 'react';
 import { safeUrl } from '@vereinos/topbar/data';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, UserRound } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { GuestAppList, useGuestApps } from '@/components/guest-apps';
 import { GuestLayout } from '@/components/guest-layout';
-import { GuestPasskeyWizard, useGuestPasskeys } from '@/components/guest-passkey';
+import { GuestPasskeyReminder, useGuestPasskeys } from '@/components/guest-passkey';
 import { SignOutButton } from '@/components/sign-out-button';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
-import { GUEST_ACCESS_PATH, listHosts, loadChoice, loadLastApp, PASSKEY_WIZARD_KEY, pickGuestApp, saveChoice, type Host } from '@/lib/guests';
+import { GUEST_ACCESS_PATH, listHosts, loadLastApp, pickGuestApp, type Host } from '@/lib/guests';
 import { replacePage } from '@/lib/reload';
 
 type Hosts = { state: 'loading' } | { state: 'error' } | { state: 'ready'; hosts: Host[] };
@@ -31,8 +31,6 @@ export function GuestStartPage() {
   const [attempt, setAttempt] = useState(0);
   const { passkeys, reload } = useGuestPasskeys();
   const account = auth.state === 'guest' ? auth.me.id : '';
-  const [choice, setChoice] = useState(() => (account ? loadChoice(PASSKEY_WIZARD_KEY, account) : null));
-  const [wizard, setWizard] = useState(false);
   const [signOutError, setSignOutError] = useState('');
 
   useEffect(() => {
@@ -50,9 +48,6 @@ export function GuestStartPage() {
     if (target) replacePage(target);
   }, [target]);
   const view = apps.state === 'loading' || target ? 'opening' : apps.state === 'ready' && apps.apps.length > 0 ? 'choose' : 'waiting';
-
-  // "Later" in the passkey assistant: a reminder while a passkey can still be added.
-  const remind = choice === 'later' && passkeys.state === 'ready' && passkeys.passkeys.length === 0 && passkeys.canAdd;
 
   let text = '';
   if (hosts.state === 'ready') {
@@ -98,33 +93,7 @@ export function GuestStartPage() {
         </>
       )}
 
-      {remind && view !== 'opening' && (
-        <section
-          aria-labelledby="guest-passkey-reminder"
-          className="flex flex-col items-start gap-3 rounded-large bg-secondary-container p-4 text-on-secondary-container"
-        >
-          <h2 id="guest-passkey-reminder" className="text-title-medium">
-            {t('guests.passkey.title')}
-          </h2>
-          <p className="text-body-medium">{t('guests.passkey.reminder')}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button className={wrapButtonClass} onClick={() => setWizard(true)}>
-              <KeyRound aria-hidden="true" />
-              {t('guests.passkey.continue')}
-            </Button>
-            <Button
-              variant="ghost"
-              className={wrapButtonClass}
-              onClick={() => {
-                saveChoice(PASSKEY_WIZARD_KEY, account, 'notNow');
-                setChoice('notNow');
-              }}
-            >
-              {t('guests.passkey.notNow')}
-            </Button>
-          </div>
-        </section>
-      )}
+      <GuestPasskeyReminder account={account} passkeys={passkeys} reload={reload} hidden={view === 'opening'} />
 
       <div className="flex flex-col gap-2 medium:flex-row">
         <Link to={GUEST_ACCESS_PATH} className={cn(buttonVariants({ variant: 'outline' }), wrapButtonClass)}>
@@ -136,16 +105,6 @@ export function GuestStartPage() {
       <div aria-live="assertive" className="text-body-medium text-error empty:hidden">
         {signOutError}
       </div>
-
-      <GuestPasskeyWizard
-        open={wizard}
-        account={account}
-        onDone={() => {
-          setWizard(false);
-          setChoice(loadChoice(PASSKEY_WIZARD_KEY, account));
-          void reload();
-        }}
-      />
     </GuestLayout>
   );
 }

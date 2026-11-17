@@ -6,7 +6,7 @@ import { AddPasskeyDialog } from '@/components/add-passkey-dialog';
 import { DataExportPanel } from '@/components/data-export-panel';
 import { GuestAppList, useGuestApps } from '@/components/guest-apps';
 import { GuestLayout } from '@/components/guest-layout';
-import { useGuestPasskeys } from '@/components/guest-passkey';
+import { GuestPasskeyReminder, useGuestPasskeys } from '@/components/guest-passkey';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { SignOutButton } from '@/components/sign-out-button';
 import { TextField } from '@/components/text-field';
@@ -138,6 +138,8 @@ export function GuestAccessPage() {
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {error}
       </div>
+
+      {me && <GuestPasskeyReminder account={me.id} passkeys={passkeys} reload={reloadPasskeys} />}
 
       <section aria-labelledby="guest-apps-title" className={cardClass}>
         <h2 id="guest-apps-title" className="text-title-large">

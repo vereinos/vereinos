@@ -269,16 +269,18 @@ type author struct {
 	snap *directory.Snapshot
 }
 
-// name returns the display name of subject by: from the session for the
-// reader, from the directory for others, nil if it is not known now.
-func (a author) name(by *string) *string {
+// name returns the display name of subject by for a record at an apiary
+// of owner: from the session for the reader, from the directory for
+// others, nil if it is not known now. A helper shows only at the apiaries
+// of the hosts he helps (directory.Snapshot.NameFor).
+func (a author) name(owner string, by *string) *string {
 	switch {
 	case by == nil:
 		return nil
 	case *by == a.sess.Sub && a.sess.Name != "":
 		return &a.sess.Name
 	}
-	if name, ok := a.snap.Name(*by); ok {
+	if name, ok := a.snap.NameFor(owner, *by); ok {
 		return &name
 	}
 	return nil
@@ -288,7 +290,7 @@ func inspectionOut(in store.Inspection, a author) inspectionJSON {
 	out := inspectionJSON{
 		ID: in.ID, HiveID: in.HiveID, Date: store.FormatTime(in.Date), IsAllDay: in.IsAllDay, Temperature: in.Temperature,
 		WeatherConditions: in.WeatherConditions, Notes: in.Notes, Observations: observationsOut(in.Observations),
-		Status: in.Status, Actions: actionsOut(in.Actions, a), CreatedByUserName: a.name(in.CreatedBy),
+		Status: in.Status, Actions: actionsOut(in.Actions, a), CreatedByUserName: a.name(in.OwnerSub, in.CreatedBy),
 		UpdatedAt: store.FormatTime(in.UpdatedAt),
 	}
 	if in.InspectionType != store.InspectionSubjective {

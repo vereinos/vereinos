@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ConfirmDialog, DialogError } from '@/components/department-dialogs';
@@ -276,6 +276,12 @@ function RoleForm({
     });
   }
 
+  // Many modules make a long list; from FOLD_ALL_FROM groups one button folds or unfolds them all.
+  const anyOpen = groups.some((g) => open.has(g.module));
+  function toggleAll() {
+    setOpen(anyOpen ? new Set() : new Set(groups.map((g) => g.module)));
+  }
+
   function go(next: number) {
     setMessage('');
     setRetry(false);
@@ -416,6 +422,12 @@ function RoleForm({
             <div aria-live="polite" aria-atomic="true" className="sr-only">
               {announce}
             </div>
+            {groups.length >= FOLD_ALL_FROM && (
+              <Button type="button" variant="ghost" className={cn('self-start', wrapButtonClass)} onClick={toggleAll} data-fold-all="">
+                {anyOpen ? <ChevronsDownUp aria-hidden="true" /> : <ChevronsUpDown aria-hidden="true" />}
+                {t(anyOpen ? 'roles.editor.collapseAll' : 'roles.editor.expandAll')}
+              </Button>
+            )}
             {groups.map((g) => (
               <GroupBox
                 key={g.module}
@@ -482,6 +494,9 @@ function RoleForm({
 
 const headerClass =
   'flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-medium px-4 py-2 text-left hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
+
+/** From this many groups of rights the editor offers "Collapse all" / "Expand all". */
+const FOLD_ALL_FROM = 4;
 
 /** One group of rights, folded at first; the header says how many are chosen. */
 function GroupBox({

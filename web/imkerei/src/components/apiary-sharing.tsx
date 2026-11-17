@@ -282,7 +282,7 @@ function AddForm({
   if (helpers.length === 0 && others.length === 0) {
     return (
       <div className="flex flex-col gap-4">
-        <p className="text-body-large text-on-surface-variant">{t('sharing.emptyDirectory')}</p>
+        <p className="text-body-large text-on-surface-variant">{t('sharing.nobodyToAdd')}</p>
         {hint}
         <div className="flex justify-end">{cancel}</div>
       </div>
@@ -359,6 +359,7 @@ function AddForm({
             </div>
           </>
         )}
+        {shownHelpers.some((p) => p.guest) && <p className="text-body-medium text-on-surface-variant">{t('sharing.guestHint')}</p>}
         {matches.length === 0 && <p className="text-body-medium text-on-surface-variant">{t('sharing.noMatch')}</p>}
         {matches.length > MAX_SHOWN && (
           <p className="text-body-medium text-on-surface-variant">{t('sharing.narrow', { count: MAX_SHOWN })}</p>

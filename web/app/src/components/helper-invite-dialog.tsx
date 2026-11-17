@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/auth';
 import { createHelperInvite, guestErrorKey, type IssuedLink, type WizardChoice } from '@/lib/guests';
 import { Dialog } from './dialog';
 import { ReauthCancelled } from './reauth-dialog';
-import { ShareLink } from './share-link';
+import { ShareLink, type ShareNames } from './share-link';
 import { TextField } from './text-field';
 import { wrapButtonClass } from './wrap-button';
 
@@ -26,12 +26,15 @@ export function HelperInviteDialog({
   onChoice,
   onCreated,
   withReauth,
+  share,
 }: {
   open: boolean;
   onClose: () => void;
   onChoice: (choice: WizardChoice) => void;
   onCreated: () => void;
   withReauth: WithReauth;
+  /** Names for the text of the share sheet. */
+  share: ShareNames;
 }) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>('intro');
@@ -139,7 +142,7 @@ export function HelperInviteDialog({
       )}
       {step === 'link' && link && (
         <>
-          <ShareLink link={link} kind="invite" />
+          <ShareLink link={link} kind="invite" {...share} />
           <div className="flex justify-end">
             <Button onClick={close}>{t('helpers.invite.done')}</Button>
           </div>

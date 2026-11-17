@@ -754,6 +754,8 @@
       "idHint": "Wird aus dem Namen vorgeschlagen und ist nach dem Speichern fest: Kleinbuchstaben, Ziffern und Bindestriche, am Anfang ein Buchstabe.",
       "rights": "Rechte",
       "rightsIntro": "Wer die Rolle hat, darf alles, was die gewählten Rechte erlauben. Wähle nur, was für die Aufgabe nötig ist.",
+      "collapseAll": "Alle zuklappen",
+      "expandAll": "Alle aufklappen",
       "coreGroup": "Verein (Kern)",
       "moduleGroup": "{{name}} (Modul {{id}})",
       "missing": "Du hast dieses Recht selbst nicht. Niemand vergibt mehr, als er selbst hat.",
@@ -1056,7 +1058,8 @@
   },
   "desktopOnly": {
     "title": "Bitte am Computer erledigen",
-    "text": "Ein Fehltipp auf dem kleinen Bildschirm kann hier den ganzen Verein treffen. Ändere das deshalb bitte am Computer.",
+    "text": "Ein Fehltipp auf dem kleinen Bildschirm kann hier den ganzen Verein treffen. Ändere das deshalb bitte am Computer. Ansehen kannst du hier weiterhin alles.",
+    "textTerminal": "Auf dem Handy verdeckt die Bildschirmtastatur viel, und ein Fehltipp wirkt sofort auf den Server. Öffne das Terminal deshalb bitte am Computer.",
     "help": "Hilfe: Warum nur am Computer?",
     "open": "Trotzdem in der Desktop-Ansicht öffnen",
     "retry": "Erneut versuchen",
@@ -3459,7 +3462,7 @@
     },
     "passkeys": {
       "title": "Passkeys",
-      "intro": "Freiwillig. Mit einem Passkey meldest du dich auf einem neuen Gerät selbst an.",
+      "intro": "Freiwillig. Mit einem Passkey meldest du dich auf einem neuen Gerät selbst wieder an, ohne neuen Link. Einrichten geht nur kurz nach dem Öffnen eines Links.",
       "none": "Noch kein Passkey eingerichtet.",
       "add": "Passkey hinzufügen",
       "windowClosed": "Einen Passkey hinzufügen geht nur direkt nach dem Öffnen eines Links."
@@ -3488,7 +3491,9 @@
     "help": "Hilfe zu Helfern und Gästen",
     "noMember": "Helfer gibt es nur für Konten, die zu einem Mitglied gehören.",
     "noRight": "Helfer einladen darf, wem der Verein das Recht dazu gibt. Frag im Vorstand.",
-    "guestsOff": "Die Verwaltung hat Gäste noch nicht zugelassen. Bis dahin kannst du niemanden einladen.",
+    "guestsOff": "Gäste sind im Verein noch nicht zugelassen. Das schaltet die Verwaltung unter Verwaltung → Verein → Gäste zulassen ein. Frag im Vorstand.",
+    "guestsOffAdmin": "Gäste sind im Verein noch nicht zugelassen. Du kannst sie unter Verwaltung → Verein einschalten.",
+    "guestsOffLink": "Gäste zulassen",
     "loading": "Helfer werden geladen …",
     "error": "Die Helfer ließen sich nicht laden.",
     "kind": {
@@ -3551,8 +3556,8 @@
         "signin": "Schick diesen Link deinem Gast. Er wird nur jetzt angezeigt."
       },
       "text": {
-        "invite": "Einladung zum Mithelfen. Tippe auf den Link und dann auf „Annehmen“.",
-        "signin": "Dein neuer Anmeldelink. Tippe darauf, um dich anzumelden."
+        "invite": "{{host}} lädt dich ein, bei {{club}} mitzuhelfen. Tippe auf den Link und dann auf „Annehmen“.",
+        "signin": "Dein neuer Anmeldelink für {{club}} von {{host}}. Tippe darauf, um dich anzumelden."
       },
       "linkLabel": "Link",
       "share": "Teilen",
@@ -3565,6 +3570,10 @@
       "expires": {
         "invite": "Gilt 7 Tage, bis {{date}}, und nur einmal.",
         "signin": "Gilt 24 Stunden, bis {{date}}, und nur einmal."
+      },
+      "textNoClub": {
+        "invite": "{{host}} lädt dich ein mitzuhelfen. Tippe auf den Link und dann auf „Annehmen“.",
+        "signin": "Dein neuer Anmeldelink von {{host}}. Tippe darauf, um dich anzumelden."
       }
     },
     "newLink": {

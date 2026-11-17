@@ -1,6 +1,6 @@
 # Kritische Verwaltungsaktionen nur am Computer
 
-Auf dem Handy zeigt die Oberfläche statt kritischer Verwaltungsaktionen den Hinweis „Bitte am Computer erledigen“. Ein Fehltipp auf kleinem Bildschirm soll den Verein nicht lahmlegen. Lesen bleibt möglich. Wer es in der Not doch braucht, öffnet bewusst „Trotzdem in der Desktop-Ansicht öffnen“, und das steht im Prüfprotokoll. Für Nutzer erklärt es die Hilfeseite [`am-computer`](hilfe/de/am-computer.md).
+Auf dem Handy zeigt die Oberfläche statt kritischer Verwaltungsaktionen den Hinweis „Bitte am Computer erledigen“. Ein Fehltipp auf kleinem Bildschirm soll den Verein nicht lahmlegen. Lesen bleibt möglich, und der Hinweis sagt das auch („Ansehen kannst du hier weiterhin alles.“). Wer es in der Not doch braucht, öffnet bewusst „Trotzdem in der Desktop-Ansicht öffnen“, und das steht im Prüfprotokoll. Für Nutzer erklärt es die Hilfeseite [`am-computer`](hilfe/de/am-computer.md).
 
 **Eine Bedien-Leitplanke, keine Sicherheitsgrenze.** Der Kern prüft kein Gerät und keinen User-Agent. Wer die Rechte hat, kann jede Aktion weiter per API, CLI oder im Desktop-Modus des Browsers ausführen. Rechteprüfung und frische Bestätigung (Re-Auth) bleiben unverändert.
 
@@ -35,7 +35,7 @@ Eine feste Liste, gleich in `DESKTOP_ONLY_AREAS` (Oberfläche) und `auth.Desktop
 | `transport` | `pages/admin-transport.tsx` | Transport starten, Kern-Update freigeben; Datei wählen und Plan ansehen bleiben |
 | `domain` | `pages/domain.tsx` | `DomainSetup` |
 | `club` | `pages/admin-club.tsx` | Schalter „Gäste zulassen“; die übrigen Vereinsangaben bleiben |
-| `terminal` | `pages/admin-terminal.tsx` | Sitzung öffnen und neu verbinden; eine laufende Sitzung bricht nicht ab |
+| `terminal` | `pages/admin-terminal.tsx` | Sitzung öffnen und neu verbinden; eine laufende Sitzung bricht nicht ab. Eigener Hinweistext `desktopOnly.textTerminal`; der Handy-Hinweis `admin.terminal.mobile` erscheint nur ohne Sperrhinweis |
 | `members` | `components/member-erase-section.tsx` | Mitglied auf Antrag löschen |
 
 ## Ausnahme
@@ -43,7 +43,7 @@ Eine feste Liste, gleich in `DESKTOP_ONLY_AREAS` (Oberfläche) und `auth.Desktop
 1. Knopf „Trotzdem in der Desktop-Ansicht öffnen“ (outline, 48 px), dann die Rückfrage „Das wird im Prüfprotokoll vermerkt.“ mit „Öffnen“/„Abbrechen“.
 2. `POST /api/v1/auth/desktop-view` mit `{"area":"…"}`.
 3. Erst nach `204` setzt die Oberfläche `sessionStorage["vos.desktopView.<area>"] = <Konto-ID>` und entsperrt. Das gilt nur für diesen Tab, diesen Bereich und dieses Konto; ein Eintrag mit fremder Konto-ID zählt nicht. Abmelden löscht alle Einträge.
-4. Scheitert der Aufruf, bleibt die Seite gesperrt; der Hinweis zeigt einen Fehlertext und „Erneut versuchen“.
+4. Scheitert der Aufruf, bleibt die Seite gesperrt; der Hinweis zeigt einen Fehlertext und „Erneut versuchen“. „Erneut versuchen“ ruft den Endpunkt sofort wieder auf und überspringt die Rückfrage bewusst: Sie wurde schon bestätigt.
 
 Die Ausnahme schaltet nur die Bedienelemente frei, das Layout bleibt responsiv.
 

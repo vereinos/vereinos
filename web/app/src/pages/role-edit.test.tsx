@@ -3,7 +3,8 @@ import { SOURCE_LANGUAGES } from '@/i18n';
 import { click, flush, jsonResponse } from '@/test/render';
 import { PHONE, setDevice } from '@/test/media';
 import { renderMembersApp, requests, stubMembersApi, type } from '@/test/members';
-import { ADMIN, apiRole, IMKER, KASSE, LESER, rolesApi, ROLLEN } from '@/test/roles';
+import { ADMIN, apiRole, GROUPS, IMKER, KASSE, LESER, rolesApi, ROLLEN } from '@/test/roles';
+import type { RightGroup } from '@/lib/roles';
 
 const ME = 'acc-1';
 /** Has core.roles.write and the right to see apiaries, nothing else of the module. */
@@ -259,6 +260,42 @@ describe('role editor page: create', () => {
     await click(button(openDialog(), 'Verwerfen'));
     await flush();
     expect(app.current().pathname).toBe('/verwaltung/rollen');
+  });
+});
+
+describe('role editor page: many groups', () => {
+  const module = (id: string, name: string): RightGroup => ({
+    module: id,
+    name: { de: name, en: name },
+    rights: [{ id: `${id}.lesen`, requires: [] }],
+  });
+  const fold = () => main().querySelector<HTMLButtonElement>('[data-fold-all]');
+  const expanded = () => [...main().querySelectorAll('[data-right-group] > h3 > button')].map((b) => b.getAttribute('aria-expanded'));
+
+  it('folds and unfolds all groups with one button from four groups on', async () => {
+    await open({ held: { admin: [ME] }, groups: [...GROUPS, module('garten', 'Garten'), module('kasse', 'Kasse')] });
+    await type(field('Name'), 'Viele');
+    await next();
+    expect(expanded()).toEqual(['false', 'false', 'false', 'false']);
+    expect(fold()?.textContent).toBe('Alle aufklappen');
+    await click(fold());
+    expect(expanded()).toEqual(['true', 'true', 'true', 'true']);
+    expect(fold()?.textContent).toBe('Alle zuklappen');
+    await click(fold());
+    expect(expanded()).toEqual(['false', 'false', 'false', 'false']);
+    expect(fold()?.textContent).toBe('Alle aufklappen');
+    // One open group is enough for "Collapse all".
+    await unfold('garten');
+    expect(fold()?.textContent).toBe('Alle zuklappen');
+    expect(fold()?.className).toContain('min-h-12');
+  });
+
+  it('has no such button with three groups', async () => {
+    await open({ held: { admin: [ME] }, groups: [...GROUPS, module('garten', 'Garten')] });
+    await type(field('Name'), 'Wenige');
+    await next();
+    expect(expanded()).toHaveLength(3);
+    expect(fold()).toBeNull();
   });
 });
 

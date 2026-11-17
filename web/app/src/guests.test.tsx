@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GUEST_APP_KEY, INVITE_WIZARD_KEY, PASSKEY_WIZARD_KEY } from '@/lib/guests';
 import { replacePage } from '@/lib/reload';
 import { renderMembersApp, type } from '@/test/members';
-import { click, flush, jsonResponse, RIGHTS_ADMIN, RIGHTS_NONE, SIGNED_IN, SIGNED_OUT, warmUp } from '@/test/render';
+import { click, flush, jsonResponse, RIGHTS_ADMIN, RIGHTS_NONE, rightsOnly, SIGNED_IN, SIGNED_OUT, warmUp } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
 
 // The waiting page leaves the app for a module; the tests only record it.
@@ -678,6 +678,65 @@ describe('My guest access', () => {
   });
 });
 
+describe('My guest access: passkey', () => {
+  afterEach(() => window.localStorage.removeItem(PASSKEY_WIZARD_KEY));
+
+  it('reminds after "Later" at the top; "Not now" hides it for good', async () => {
+    stubWebAuthn();
+    window.localStorage.setItem(PASSKEY_WIZARD_KEY, JSON.stringify({ account: 'g-1', choice: 'later' }));
+    const api = stub(guestRoutes(), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/zugang' });
+    await flush();
+    const reminder = app.container.querySelector<HTMLElement>('section[aria-labelledby="guest-passkey-reminder"]');
+    expect(reminder).not.toBeNull();
+    // At the top: before the first card of the page.
+    const apps = app.container.querySelector('section[aria-labelledby="guest-apps-title"]')!;
+    expect(reminder!.compareDocumentPosition(apps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button(reminder!, 'Passkey einrichten').className).toContain('min-h-12');
+    await click(button(reminder!, 'Jetzt nicht'));
+    expect(app.container.querySelector('section[aria-labelledby="guest-passkey-reminder"]')).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(PASSKEY_WIZARD_KEY) ?? 'null')).toEqual({ account: 'g-1', choice: 'notNow' });
+    expect(api.unexpected).toEqual([]);
+  });
+
+  it('"Set up passkey" opens the assistant with "Later" and "Not now"', async () => {
+    stubWebAuthn();
+    window.localStorage.setItem(PASSKEY_WIZARD_KEY, JSON.stringify({ account: 'g-1', choice: 'later' }));
+    stub(guestRoutes(), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/zugang' });
+    await flush();
+    const reminder = app.container.querySelector<HTMLElement>('section[aria-labelledby="guest-passkey-reminder"]')!;
+    await click(button(reminder, 'Passkey einrichten'));
+    const dialog = openDialog();
+    expect(dialog.querySelector('h2')?.textContent).toBe('Passkey einrichten?');
+    expect(maybeButton(dialog, 'Später')).toBeTruthy();
+    expect(maybeButton(dialog, 'Jetzt nicht')).toBeTruthy();
+  });
+
+  it.each([
+    ['without "Later"', null, []],
+    ['with a passkey', 'later', [{ id: 'p1', name: 'Handy', created_at: NOW }]],
+  ])('shows no reminder %s', async (_, choice, passkeys) => {
+    stubWebAuthn();
+    if (choice) window.localStorage.setItem(PASSKEY_WIZARD_KEY, JSON.stringify({ account: 'g-1', choice }));
+    stub(guestRoutes({ 'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys }) }), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/zugang' });
+    await flush();
+    expect(app.container.querySelector('section[aria-labelledby="guest-passkey-reminder"]')).toBeNull();
+  });
+
+  it('explains why before "Add passkey"', async () => {
+    stubWebAuthn();
+    stub(guestRoutes(), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/zugang' });
+    await flush();
+    const section = app.container.querySelector<HTMLElement>('section[aria-labelledby="guest-passkeys-title"]')!;
+    const text = section.textContent ?? '';
+    expect(text).toContain('ohne neuen Link');
+    expect(text.indexOf('ohne neuen Link')).toBeLessThan(text.indexOf('Passkey hinzufügen'));
+  });
+});
+
 /** A guest helper as GET /me/helpers sends it. */
 function guestHelper(id: string, name: string, more: Record<string, unknown> = {}) {
   return {
@@ -751,6 +810,35 @@ describe('My helpers', () => {
     expect(app.text()).toContain(enabled ? 'Helfer einladen darf' : 'noch nicht zugelassen');
   });
 
+  it('leads an account with core.club.write to the switch while guests are off', async () => {
+    stub(helperRoutes({ 'GET /api/v1/club': () => jsonResponse({ name: 'V', color: null, guests_enabled: false }) }), {
+      status: MEMBER,
+      rights: rightsOnly('core.guests.invite', 'core.club.write'),
+    });
+    const app = await renderMembersApp({ path: '/konto/helfer' });
+    await flush();
+    expect(app.text()).toContain('Du kannst sie unter Verwaltung → Verein einschalten.');
+    const link = [...app.container.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => a.textContent === 'Gäste zulassen');
+    expect(link?.getAttribute('href')).toBe('/verwaltung/verein#gaeste');
+    expect(link?.className).toContain('min-h-12');
+    await click(link ?? null);
+    await flush();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Verein');
+    expect(app.container.querySelector('main #gaeste input[role="switch"]')).not.toBeNull();
+  });
+
+  it('names where guests are allowed without a link for an account without core.club.write', async () => {
+    stub(helperRoutes({ 'GET /api/v1/club': () => jsonResponse({ name: 'V', color: null, guests_enabled: false }) }), {
+      status: MEMBER,
+      rights: rightsOnly('core.guests.invite'),
+    });
+    const app = await renderMembersApp({ path: '/konto/helfer' });
+    await flush();
+    expect(app.text()).toContain('Verwaltung → Verein → Gäste zulassen');
+    expect(app.text()).toContain('Frag im Vorstand.');
+    expect(app.container.querySelector('main a[href^="/verwaltung/verein"]')).toBeNull();
+  });
+
   it.each([
     ['Zugang zurücksetzen für Tom', 'Zurücksetzen', 'POST /api/v1/me/helpers/g-1/reset'],
     ['Zugang beenden für Tom', 'Zugang beenden', 'DELETE /api/v1/me/helpers/g-1'],
@@ -784,11 +872,11 @@ describe('My helpers', () => {
   });
 
   describe('link step', () => {
-    async function invite(share?: (data: ShareData) => Promise<void>) {
+    async function invite(share?: (data: ShareData) => Promise<void>, more: Record<string, Answer> = {}) {
       Object.defineProperty(navigator, 'share', { configurable: true, value: share });
       const write = vi.fn(async (_: string) => {});
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: write } });
-      const api = stub(helperRoutes({ 'POST /api/v1/me/helpers/invites': () => jsonResponse(ISSUED, 201) }), { status: MEMBER });
+      const api = stub(helperRoutes({ 'POST /api/v1/me/helpers/invites': () => jsonResponse(ISSUED, 201), ...more }), { status: MEMBER });
       const app = await renderMembersApp({ path: '/konto/helfer' });
       await flush();
       await click(button(app.container, 'Helfer einladen'));
@@ -814,11 +902,39 @@ describe('My helpers', () => {
       await invite(share);
       const dialog = openDialog();
       await click(button(dialog, 'Teilen'));
-      expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: ISSUED.link }));
+      expect(share).toHaveBeenCalledWith({
+        url: ISSUED.link,
+        text: 'Erika lädt dich ein, bei Imkerverein Lindenblüte mitzuhelfen. Tippe auf den Link und dann auf „Annehmen“.',
+      });
       expect(dialog.querySelector('.text-error')?.textContent ?? '').toBe('');
       expect(button(dialog, 'Kopieren').className).toContain('border');
       expect(dialog.textContent).toContain('Gilt 7 Tage');
       expect(dialog.querySelector('svg[role="img"]')).not.toBeNull();
+    });
+
+    it('leaves the club out of the text while it has no name', async () => {
+      const share = vi.fn(async (_: ShareData) => {});
+      await invite(share, { 'GET /api/v1/club': () => jsonResponse({ name: ' ', color: null, guests_enabled: true }) });
+      await click(button(openDialog(), 'Teilen'));
+      expect(share).toHaveBeenCalledWith({
+        url: ISSUED.link,
+        text: 'Erika lädt dich ein mitzuhelfen. Tippe auf den Link und dann auf „Annehmen“.',
+      });
+    });
+
+    it('names host and club in the text of a new sign-in link', async () => {
+      const share = vi.fn(async (_: ShareData) => {});
+      Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+      stub(helperRoutes({ 'POST /api/v1/me/helpers/g-1/link': () => jsonResponse(ISSUED, 201) }), { status: MEMBER });
+      const app = await renderMembersApp({ path: '/konto/helfer' });
+      await flush();
+      await click(app.container.querySelector('button[aria-label="Neuen Link senden an Tom"]'));
+      await flush();
+      await click(button(openDialog(), 'Teilen'));
+      expect(share).toHaveBeenCalledWith({
+        url: ISSUED.link,
+        text: 'Dein neuer Anmeldelink für Imkerverein Lindenblüte von Erika. Tippe darauf, um dich anzumelden.',
+      });
     });
 
     it('copies as the main button without the share sheet', async () => {

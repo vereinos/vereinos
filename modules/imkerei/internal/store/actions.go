@@ -144,6 +144,8 @@ type Action struct {
 	// whoever finished the harvest), nil once it was erased or its share
 	// expired, and for changes of the boxes (read only).
 	CreatedBy *string
+	// OwnerSub is the owner of the apiary of the hive (read only).
+	OwnerSub string
 	// ApiaryID and Role are those of the apiary of the hive and the role
 	// of the actor there (read only).
 	ApiaryID  string
@@ -219,8 +221,10 @@ func resolveDetails(ctx context.Context, q querier, a *Action) error {
 }
 
 // actionColumns need the aliases ac (actions), h (hives), x (access, or
-// a constant role) and those of actionDetails.
-const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.harvest_id, ac.type, ac.notes, ac.date, ac.created_by_sub, h.apiary_id, x.role,
+// a constant role) and those of actionDetails. The owner comes by a
+// subquery so that every FROM of actions works without another join.
+const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.harvest_id, ac.type, ac.notes, ac.date, ac.created_by_sub,
+	(SELECT ow.owner_sub FROM apiaries ow WHERE ow.id = h.apiary_id), h.apiary_id, x.role,
 	ac.created_at, ac.updated_at,
 	f.action_id IS NOT NULL, f.feed_type, f.amount, f.unit, f.concentration, f.feed_type_id, f.entered_amount, f.entered_unit,
 	f.amount_g, f.density, f.sugar_content, f.sugar_g, f.water_added_ml,
@@ -259,7 +263,7 @@ func scanAction(row scanner) (Action, error) {
 	var product, productID, treatmentUnit, lot, duration, miteMethod sql.NullString
 	var treatmentQuantity, miteBefore, miteAfter sql.NullFloat64
 	var withdrawal, sampleSize sql.NullInt64
-	if err := row.Scan(&a.ID, &a.HiveID, &inspection, &harvest, &a.Type, &notes, &date, &by, &a.ApiaryID, &a.Role, &created, &updated,
+	if err := row.Scan(&a.ID, &a.HiveID, &inspection, &harvest, &a.Type, &notes, &date, &by, &a.OwnerSub, &a.ApiaryID, &a.Role, &created, &updated,
 		&hasFeeding, &feedType, &amount, &unit, &concentration, &feedTypeID, &enteredAmount, &enteredUnit,
 		&amountG, &density, &sugarContent, &sugarG, &water,
 		&hasTreatment, &product, &productID, &treatmentQuantity, &treatmentUnit, &lot, &duration, &withdrawal,
@@ -711,7 +715,9 @@ func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
 }
 
 // DeleteAction removes action id with its details, where actor must be
-// owner or editor; a HARVEST goes only with its harvest (ErrHarvestAction).
+// owner or editor; a HARVEST goes only with its harvest (ErrHarvestAction)
+// while that harvest exists. One whose harvest was deleted goes like any
+// other action.
 // The frames of an action at an inspection are taken back
 // from the brood boxes, as a PATCH of the inspection without it would do;
 // an action of its own leaves the boxes alone. Without a status change
@@ -728,7 +734,7 @@ func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error 
 		if err != nil {
 			return err
 		}
-		if a.Type == ActionHarvest {
+		if a.Type == ActionHarvest && a.HarvestID != nil {
 			return ErrHarvestAction
 		}
 		if a.Type == ActionSplit && a.Split != nil {
