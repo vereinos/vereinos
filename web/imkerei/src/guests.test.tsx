@@ -133,12 +133,13 @@ describe('the help right alone', () => {
     return server;
   }
 
-  it('shows only "Stände" in the menu, and the start leads there', async () => {
+  it('shows "Heute" and "Stände" in the menu, and the start is "Heute" (helper-home.test.tsx)', async () => {
     helper('EDITOR');
     const app = await renderApp({ path: '/' });
     await flush();
-    expect(nav(app)).toEqual(['Stände']);
-    expect(app.path()).toBe('/apiaries');
+    expect(nav(app)).toEqual(['Heute', 'Stände']);
+    expect(app.path()).toBe('/');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Heute');
   });
 
   it.each([

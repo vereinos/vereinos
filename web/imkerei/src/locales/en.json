@@ -9,6 +9,7 @@
     "skip": "Skip to content",
     "breadcrumbs": "Breadcrumbs",
     "overview": "Overview",
+    "today": "Today",
     "apiaries": "Apiaries",
     "apiary": "Apiary",
     "hive": "Hive",
@@ -1030,6 +1031,25 @@
       "minimum": "{{item}}: stock {{quantity}}, minimum {{minimum}}",
       "withdrawal": "{{hive}} ({{apiary}}): withdrawal period until {{date}} – no honey harvest"
     }
+  },
+  "today": {
+    "title": "Today",
+    "owner": "by {{name}}",
+    "round": "Round at the apiary",
+    "roundNamed": "Round at the apiary: {{name}}",
+    "batch": "Batch inspection",
+    "batchNamed": "Batch inspection: {{name}}",
+    "inspect": "Start inspection",
+    "inspectNamed": "Start inspection: {{name}}",
+    "view": "View",
+    "viewNamed": "View: {{name}}",
+    "viewOnly": "You can only view here.",
+    "empty": "Nothing shared yet. As soon as someone shares an apiary with you, it shows up here.",
+    "all": "All apiaries",
+    "unavailable": "This page is not available offline yet. Open it once with a connection, then it works on the go too.",
+    "unsent_one": "{{count}} entry has not been sent yet. Go online before you sign out, otherwise it is only sent the next time you sign in on this phone (within 14 days).",
+    "unsent_other": "{{count}} entries have not been sent yet. Go online before you sign out, otherwise they are only sent the next time you sign in on this phone (within 14 days).",
+    "queue": "Go to the queue"
   },
   "planning": {
     "title": "Planned inspections",

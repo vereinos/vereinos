@@ -12,8 +12,8 @@ import (
 )
 
 // The made-up OIDC provider: the endpoints of the core (docs/
-// module-anmeldung.md) for one client, the module, and one person, who is
-// signed in without asking.
+// module-anmeldung.md) for one client, the module, and the test person
+// (Anna, or a guest by PersonCookie), who is signed in without asking.
 const (
 	codeTTL    = 60 * time.Second
 	idTokenTTL = 5 * time.Minute
@@ -27,7 +27,11 @@ type grant struct {
 	challenge, nonce, redirectURI string
 	// language is the account language from the browser's cookie at
 	// authorize; the token request comes from the module without it.
-	language          string
+	language string
+	// person is who PersonCookie named at authorize, guest whether it is
+	// one of the guests.
+	person            Person
+	guest             bool
 	authTime, expires time.Time
 }
 
@@ -125,7 +129,11 @@ func (tc *TestCore) authorize(w http.ResponseWriter, r *http.Request) {
 			delete(tc.codes, c)
 		}
 	}
-	tc.codes[code] = grant{challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirectURI: redirect, language: cookieLanguage(r), authTime: now, expires: now.Add(codeTTL)}
+	who, guest := cookiePerson(r)
+	tc.codes[code] = grant{
+		challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirectURI: redirect, language: cookieLanguage(r),
+		person: who, guest: guest, authTime: now, expires: now.Add(codeTTL),
+	}
 	tc.mu.Unlock()
 	back(url.Values{"code": {code}})
 }
@@ -173,10 +181,17 @@ func (tc *TestCore) token(w http.ResponseWriter, r *http.Request) {
 		tokenError(w, http.StatusBadRequest, "invalid_grant")
 		return
 	}
+	rights := tc.rights
+	if g.guest {
+		rights = tc.guestRights
+	}
 	claims := map[string]any{
-		"iss": PublicURL, "sub": anna.Sub, "aud": tc.moduleID,
+		"iss": PublicURL, "sub": g.person.Sub, "aud": tc.moduleID,
 		"exp": now.Add(idTokenTTL).Unix(), "iat": now.Unix(), "auth_time": g.authTime.Unix(),
-		"nonce": g.nonce, "name": anna.Name, "vos_rights": tc.rights,
+		"nonce": g.nonce, "name": g.person.Name, "vos_rights": rights,
+	}
+	if g.guest {
+		claims["vos_guest"] = true
 	}
 	if g.language != "" {
 		claims["locale"] = g.language

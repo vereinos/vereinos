@@ -126,6 +126,11 @@ type TestCore struct {
 	log       *slog.Logger
 	now       func() time.Time
 
+	// guestRights are provides.guest_rights: the rights of Tom and Gina
+	// (PersonCookie), as the core computes them for a guest of a host who
+	// holds the module.
+	guestRights []string
+
 	key *ecdsa.PrivateKey
 	kid string
 
@@ -185,6 +190,8 @@ func New(cfg Config) (*TestCore, error) {
 		kid:       randomString(8),
 		codes:     map[string]grant{},
 		client:    &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil}},
+
+		guestRights: slices.Clone(m.Provides.GuestRights),
 	}
 	if tc.log == nil {
 		tc.log = slog.Default()
@@ -197,7 +204,7 @@ func New(cfg Config) (*TestCore, error) {
 	}
 	tc.members.Store(membersPending)
 	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights}}
-	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights}}
+	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights}}
 	if cfg.SelftestUpstream != "" {
 		mods = append(mods, ingress.Module{ID: selftestID, Label: selftestID + addressSuffix, Upstream: cfg.SelftestUpstream, Path: "/"})
 		selftestURL, err := ingress.ModuleURL(PublicURL, selftestID+addressSuffix)
@@ -271,19 +278,49 @@ func (tc *TestCore) Handler() http.Handler {
 }
 
 // The test person stands behind every request to the core: there is no
-// sign-in at the core (docs/browserpruefung.md).
+// sign-in at the core (docs/browserpruefung.md). It is Anna unless
+// PersonCookie names a guest.
 type person struct{}
 
-func (person) Identify(*http.Request) (access.Principal, error) {
-	return access.Principal{ID: anna.Sub, Fresh: true}, nil
+func (person) Identify(r *http.Request) (access.Principal, error) {
+	p, guest := cookiePerson(r)
+	return access.Principal{ID: p.Sub, Fresh: true, Guest: guest}, nil
 }
 
 func (person) Account(ctx context.Context, id string) (topbar.Account, error) {
-	if id != anna.Sub {
+	var name string
+	for _, p := range []Person{anna, tom, gina} {
+		if p.Sub == id {
+			name = p.Name
+		}
+	}
+	if name == "" {
 		return topbar.Account{}, access.ErrUnauthenticated
 	}
 	lang, _ := ctx.Value(languageKey{}).(string)
-	return topbar.Account{DisplayName: anna.Name, Language: lang}, nil
+	return topbar.Account{DisplayName: name, Language: lang}, nil
+}
+
+// PersonCookie names the test person for one browser context: "tom" or
+// "gina" sign in that guest (vos_guest, the guest rights of the module),
+// any other value or none Anna, as before. Like LanguageCookie only the
+// test core knows it, never vos-core; the guests are made up.
+const PersonCookie = "vos_testcore_person"
+
+// guestCookies are the values of PersonCookie that name a guest.
+var guestCookies = map[string]Person{"tom": tom, "gina": gina}
+
+// cookiePerson is the person PersonCookie names and whether it is a guest.
+func cookiePerson(r *http.Request) (Person, bool) {
+	c, err := r.Cookie(PersonCookie)
+	if err != nil {
+		return anna, false
+	}
+	p, ok := guestCookies[c.Value]
+	if !ok {
+		return anna, false
+	}
+	return p, true
 }
 
 // LanguageCookie holds the account language of the test person for one
@@ -315,15 +352,29 @@ func withLanguage(next http.Handler) http.Handler {
 	})
 }
 
+// personRights are the rights of the test person (-rights). Clara, the
+// host of Gina, holds them too, so that each guest has a host who holds
+// the module and sees it in the bar (access.GuestRights).
 type personRights []string
 
 func (p personRights) HasRight(_ context.Context, id string, right access.Right) (bool, error) {
-	return id == anna.Sub && slices.Contains(p, string(right)), nil
+	return (id == anna.Sub || id == clara.Sub) && slices.Contains(p, string(right)), nil
 }
 
-func (personRights) Guest(context.Context, string) (bool, error) { return false, nil }
+func (personRights) Guest(_ context.Context, id string) (bool, error) {
+	return id == tom.Sub || id == gina.Sub, nil
+}
 
-func (personRights) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
+// GuestHosts are the hosts of the guest in the helper directory.
+func (personRights) GuestHosts(_ context.Context, id string) ([]string, error) {
+	hosts := []string{}
+	for _, h := range helpers {
+		if h.Sub == id && h.Guest {
+			hosts = append(hosts, h.Host)
+		}
+	}
+	return hosts, nil
+}
 
 // script serves a built SDK script (web/topbar) as the core does.
 func script(path string) http.HandlerFunc {

@@ -12,8 +12,8 @@ export interface NavItem {
 }
 
 const ITEMS: readonly NavItem[] = [
-  { to: '/', labelKey: 'nav.overview', icon: 'home', rights: [RIGHT_READ] },
-  // With the help right alone a person works at shared apiaries only: the list of apiaries is the start.
+  // "Übersicht" with the right to read; with the help right alone the start is "Heute" (navItems).
+  { to: '/', labelKey: 'nav.overview', icon: 'home', rights: [RIGHT_READ, RIGHT_HELP] },
   { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', rights: [RIGHT_READ, RIGHT_HELP] },
   { to: '/hives', labelKey: 'nav.hives', icon: 'list', rights: [RIGHT_READ] },
   // Before Futtersorten: with more than five entries <vos-nav> shows four and puts the rest under "Mehr",
@@ -29,7 +29,10 @@ const ITEMS: readonly NavItem[] = [
 
 /** The menu entries a person with these rights sees, in their order. */
 export function navItems(rights: readonly string[]): NavItem[] {
-  return ITEMS.filter((item) => item.rights.some((r) => rights.includes(r)));
+  const today = helpOnly(rights);
+  return ITEMS.filter((item) => item.rights.some((r) => rights.includes(r))).map((item) =>
+    today && item.to === '/' ? { ...item, labelKey: 'nav.today' } : item,
+  );
 }
 
 /** Whether a person may only help at shared apiaries: the help right without the read right. */

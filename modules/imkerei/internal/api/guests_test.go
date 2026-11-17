@@ -206,6 +206,10 @@ func TestHelpRight(t *testing.T) {
 		{"batch inspections", "GET", "/api/batch-inspections", nil, http.StatusOK},
 		{"members: for the owner only", "GET", "/api/apiaries/" + edit + "/members", nil, http.StatusForbidden},
 		{"round", "GET", "/api/today/round/" + edit, nil, http.StatusOK},
+		// What the start "Heute" of the UI reads.
+		{"overdue of all", "GET", "/api/inspections/status/overdue?apiaryId=all", nil, http.StatusOK},
+		{"planned of all", "GET", "/api/inspections?apiaryId=all&status=SCHEDULED&endDate=2026-12-31T22%3A59%3A59.999Z", nil, http.StatusOK},
+		{"all hives", "GET", "/api/hives?includeInactive=true", nil, http.StatusOK},
 		{"frame sizes", "GET", "/api/frame-sizes", nil, http.StatusOK},
 		{"medicines", "GET", "/api/veterinary-medicines", nil, http.StatusOK},
 		{"keeper's lots as editor", "GET", "/api/apiaries/" + edit + "/treatment-lots?productId=x", nil, http.StatusOK},
@@ -326,6 +330,53 @@ func TestManifestGuestRight(t *testing.T) {
 	}
 	if n := m.Provides.RightNames[api.RightHelp]; n["de"] != "An freigegebenen Ständen mitarbeiten" || n["en"] != "Help at shared apiaries" {
 		t.Errorf("names %v", n)
+	}
+}
+
+// TestManifestHelperRoleHint: the role hint "imkerei-helfer" gives members
+// the help right alone, which needs no other right, so the hint is
+// complete; the image of the module stays unpinned.
+func TestManifestHelperRoleHint(t *testing.T) {
+	b, err := os.ReadFile("../../module.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type roleHint struct {
+		Role   string            `json:"role"`
+		Name   map[string]string `json:"name"`
+		Rights []string          `json:"rights"`
+	}
+	var m struct {
+		Provides struct {
+			RightRequires map[string][]string `json:"right_requires"`
+			RoleHints     []roleHint          `json:"role_hints"`
+		} `json:"provides"`
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(m.Provides.RoleHints, func(h roleHint) bool { return h.Role == "imkerei-helfer" })
+	if i < 0 {
+		t.Fatal("no role hint imkerei-helfer")
+	}
+	h := m.Provides.RoleHints[i]
+	if !slices.Equal(h.Rights, []string{api.RightHelp}) || h.Name["de"] != "Imkerei-Helfer" || h.Name["en"] != "Beekeeping helper" {
+		t.Errorf("role hint %+v", h)
+	}
+	if req, ok := m.Provides.RightRequires[api.RightHelp]; ok {
+		t.Errorf("%s requires %v", api.RightHelp, req)
+	}
+
+	pins, err := os.ReadFile("../../../../packaging/module-images.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var images map[string]json.RawMessage
+	if err := json.Unmarshal(pins, &images); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := images["imkerei"]; ok {
+		t.Error("packaging/module-images.json pins imkerei")
 	}
 }
 

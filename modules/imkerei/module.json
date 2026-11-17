@@ -20,7 +20,8 @@
     },
     "role_hints": [
       { "role": "imker", "name": { "de": "Imker", "en": "Beekeeper" }, "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"] },
-      { "role": "imkerei-lesen", "name": { "de": "Imkerei ansehen", "en": "View beekeeping" }, "rights": ["imkerei.staende.lesen"] }
+      { "role": "imkerei-lesen", "name": { "de": "Imkerei ansehen", "en": "View beekeeping" }, "rights": ["imkerei.staende.lesen"] },
+      { "role": "imkerei-helfer", "name": { "de": "Imkerei-Helfer", "en": "Beekeeping helper" }, "rights": ["imkerei.helfen"] }
     ],
     "exports": [{
       "kind": "hives",
