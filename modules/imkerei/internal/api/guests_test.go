@@ -335,7 +335,7 @@ func TestManifestGuestRight(t *testing.T) {
 
 // TestManifestHelperRoleHint: the role hint "imkerei-helfer" gives members
 // the help right alone, which needs no other right, so the hint is
-// complete.
+// complete; the image of the module stays unpinned.
 func TestManifestHelperRoleHint(t *testing.T) {
 	b, err := os.ReadFile("../../module.json")
 	if err != nil {
@@ -347,6 +347,7 @@ func TestManifestHelperRoleHint(t *testing.T) {
 		Rights []string          `json:"rights"`
 	}
 	var m struct {
+		Version  string `json:"version"`
 		Provides struct {
 			RightRequires map[string][]string `json:"right_requires"`
 			RoleHints     []roleHint          `json:"role_hints"`
@@ -365,6 +366,21 @@ func TestManifestHelperRoleHint(t *testing.T) {
 	}
 	if req, ok := m.Provides.RightRequires[api.RightHelp]; ok {
 		t.Errorf("%s requires %v", api.RightHelp, req)
+	}
+
+	pins, err := os.ReadFile("../../../../packaging/module-images.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var images map[string]struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(pins, &images); err != nil {
+		t.Fatal(err)
+	}
+	// A pin is set by the release; it must name this manifest version, never an older image.
+	if pin, ok := images["imkerei"]; ok && pin.Version != m.Version {
+		t.Errorf("packaging/module-images.json pins imkerei %s, module.json is %s", pin.Version, m.Version)
 	}
 }
 
