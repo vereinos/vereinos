@@ -4,8 +4,9 @@ import { Link } from 'react-router';
 import { deskText, type Desk, type DeskItem } from '@/lib/desk';
 import { DeskSection } from './desk-section';
 
+// At least 48 px high: a touch target on the phone, also for a short title.
 const linkClass =
-  'rounded-small text-title-medium text-primary underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+  'inline-flex min-h-12 items-center rounded-small text-title-medium text-primary underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 /** A core path stays in the app; an absolute URL is a plain link. */
 export function DeskLink({ href, children, ...rest }: ComponentProps<'a'> & { href: string }) {
@@ -41,7 +42,7 @@ export function DeskItems({ section, desk }: { section: 'today' | 'new'; desk: D
       <ul className="flex flex-col gap-3">
         {items.map((item: DeskItem) => (
           <li key={`${item.source}/${item.id}`} className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-baseline gap-x-3">
+            <div className="flex flex-wrap items-center gap-x-3">
               {item.at && (
                 <time dateTime={item.at.toISOString()} className="text-label-large text-on-surface-variant">
                   {time.format(item.at)}

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, DEPARTMENTS, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
+import { ADMIN, ADMIN_MEMBER, DEPARTMENTS, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
 import { env } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -31,6 +31,8 @@ test('Kern einrichten', async ({ page, browser }) => {
 
   const members: { id: string }[] = [];
   for (const m of MEMBERS) members.push((await api(page, 'POST', '/api/v1/members', m)) as { id: string });
+  // The administrator is a member as well, so it can invite helpers (flow gaeste).
+  await api(page, 'POST', '/api/v1/members/self', ADMIN_MEMBER);
   await api(page, 'POST', '/api/v1/roles', ROLE);
 
   // The departments, and the first member in the first of them.

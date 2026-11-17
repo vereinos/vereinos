@@ -2,7 +2,7 @@ import { expect, test } from '../../src/check.ts';
 import { DEPARTMENTS, MEMBERS } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
 
-// The member list with the three members of the set-up and its department
+// The member list with the members of the set-up and its department
 // filter, one member page with its fields and departments and the dialog
 // "Abteilung hinzufügen", and back. Nothing is changed.
 const t = texts('app');
@@ -23,7 +23,8 @@ test('Mitglieder', async ({ page, vos }) => {
   await expect(page.getByLabel(t('departments.filter.subtree'))).toBeChecked();
   await vos.check('Filter Abteilung');
   await page.getByLabel(t('departments.filter.label'), { exact: true }).selectOption({ label: t('departments.filter.all') });
-  await expect(list.getByRole('link')).toHaveCount(MEMBERS.length);
+  // The three members and the administrator's own (ADMIN_MEMBER).
+  await expect(list.getByRole('link')).toHaveCount(MEMBERS.length + 1);
 
   const anna = MEMBERS[0]!;
   await list.getByRole('link', { name: t('members.list.name', { family: anna.family_name, given: anna.given_name }) }).click();

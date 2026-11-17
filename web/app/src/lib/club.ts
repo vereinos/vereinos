@@ -1,5 +1,6 @@
-// The club itself (/api/v1/club): name and colour, public; the state of the
-// setup wizard, which needs core.club.write (docs/verein.md).
+// The club itself (/api/v1/club): name, colour and whether guests are
+// allowed, public; the state of the setup wizard, which needs
+// core.club.write (docs/verein.md).
 import { CLUB_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
@@ -20,6 +21,8 @@ export interface Club {
   name: string;
   /** #rrggbb, or null for the default colour. */
   color: string | null;
+  /** Members may invite guests (Verwaltung → Verein); missing in an older core. */
+  guestsEnabled?: boolean;
 }
 
 export interface Wizard {
@@ -37,7 +40,9 @@ function toClub(body: unknown): Club {
   if (typeof b.name !== 'string' || !(b.color === null || isColor(b.color))) {
     throw new ApiError(200, 'invalid_response');
   }
-  return { name: b.name, color: b.color };
+  const club: Club = { name: b.name, color: b.color };
+  if (typeof b.guests_enabled === 'boolean') club.guestsEnabled = b.guests_enabled;
+  return club;
 }
 
 function toWizard(body: unknown): Wizard {
@@ -62,6 +67,11 @@ export async function getClub(signal?: AbortSignal): Promise<Club> {
 /** Stores name and colour and returns what the core keeps (name trimmed, colour in lower case). */
 export async function saveClub(club: Club): Promise<Club> {
   return toClub(await apiCall('PUT', BASE, { name: club.name, color: club.color }));
+}
+
+/** Switches guests on or off (core.club.write) and returns the club as the core keeps it. */
+export async function saveGuestsEnabled(enabled: boolean): Promise<Club> {
+  return toClub(await apiCall('PUT', BASE, { guests_enabled: enabled }));
 }
 
 /** The state of the wizard; 403 without core.club.write. */

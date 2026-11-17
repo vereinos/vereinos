@@ -12,6 +12,8 @@ interface DialogProps {
   initialFocus?: RefObject<HTMLElement | null>;
   /** Where the focus goes when it closes, instead of where it was. */
   returnFocus?: () => void;
+  /** The step of an assistant: a new step puts the focus on the heading again. */
+  step?: string;
 }
 
 /**
@@ -19,7 +21,7 @@ interface DialogProps {
  * makes the rest of the page inert). The heading gets the focus when it
  * opens; when it closes, the focus goes back to where it was.
  */
-export function Dialog({ open, title, onClose, children, role, initialFocus, returnFocus }: DialogProps) {
+export function Dialog({ open, title, onClose, children, role, initialFocus, returnFocus, step }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
@@ -40,6 +42,11 @@ export function Dialog({ open, title, onClose, children, role, initialFocus, ret
     }
     // initialFocus and returnFocus count when the dialog opens or closes.
   }, [open]);
+
+  useEffect(() => {
+    if (open && step !== undefined) heading.current?.focus();
+    // Only a change of the step; opening is handled above.
+  }, [step]);
 
   return (
     <dialog

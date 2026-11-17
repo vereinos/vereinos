@@ -486,7 +486,7 @@ export function SecurityPage() {
   );
 }
 
-function RenameDialog({
+export function RenameDialog({
   passkey,
   placeholder,
   onClose,
@@ -574,7 +574,7 @@ function RenameDialog({
   );
 }
 
-function ConfirmDialog({
+export function ConfirmDialog({
   open,
   title,
   text,

@@ -1,0 +1,37 @@
+# Helfer und Gäste
+
+Als Mitglied kannst du Menschen einladen, die dir in Modulen wie der Imkerei helfen, etwa deinen Partner, Freunde oder deine Kinder. Sie brauchen keine Mitgliedschaft, kein Passwort und keine E-Mail-Adresse. Wer so ein Konto hat, heißt **Gast**.
+
+## Einladen {#einladen}
+
+Unter **Profil und Einstellungen → Meine Helfer** tippst du auf **Helfer einladen**. Der Assistent erklärt kurz, was ein Gast sieht, und fragt nach einer Notiz nur für dich, zum Beispiel „Schwager Tom“. Danach bestätigst du mit deinem Passkey, dass du es bist, und bekommst einen Link. Der Knopf fehlt, solange die Verwaltung Gäste nicht zugelassen hat oder dir das Recht „Gäste und Helfer einladen“ fehlt.
+
+## Link teilen {#teilen}
+
+Mit **Teilen** öffnet sich das Teilen-Menü deines Handys, etwa für WhatsApp oder SMS. Ohne dieses Menü kopierst du den Link mit **Kopieren**. Sitzt die Person neben dir, scannt sie den QR-Code. Der Link wird nur einmal angezeigt, gilt 7 Tage und lässt sich nur einmal einlösen. Offene Einladungen stehen unter **Meine Helfer**; mit **Widerrufen** funktioniert ein Link nicht mehr.
+
+## Einladung annehmen {#annehmen}
+
+Die eingeladene Person öffnet den Link, gibt einen Namen ein (ein Spitzname ist erlaubt) und tippt auf **Annehmen**. Damit ist sie auf diesem Handy angemeldet. Danach kann sie einen Passkey einrichten oder **Später** bzw. **Jetzt nicht** wählen. Ist schon jemand angemeldet, nimmt die Seite die Einladung auf Wunsch mit diesem Konto an.
+
+## Neuer Link {#neuer-link}
+
+Hat dein Gast ein neues Handy oder ist er abgemeldet, tippst du bei ihm auf **Neuen Link senden**. Der Link gilt 24 Stunden. Beim Einlösen werden alle anderen Geräte abgemeldet und alle Passkeys des Gasts gelöscht. Hat ein Gast mehrere Gastgeber, sendet nur der Haupt-Gastgeber neue Links, die anderen sehen seinen Namen. Ist ein Link ungültig oder schon benutzt, bittet der Gast seinen Gastgeber um einen neuen.
+
+## Zugang zurücksetzen oder beenden {#zuruecksetzen}
+
+**Zugang zurücksetzen** meldet deinen Gast auf allen Geräten ab und löscht seine Passkeys, etwa wenn ein Handy verloren ist. Ihr helft einander weiter; zum Anmelden braucht er einen neuen Link. **Zugang beenden** beendet die Zusammenarbeit. Ohne weiteren Gastgeber wird der Gastzugang gesperrt und nach 7 Tagen gelöscht. Unter **Meine Helfer** siehst du je Gast die angemeldeten Geräte und ob ein Passkey eingerichtet ist.
+
+## Messenger-Browser {#messenger}
+
+Manche Messenger öffnen Links in einem eigenen, eingebauten Browser. Dann zeigt die Seite zuerst **Im Browser öffnen**: Über das Menü ⋮ öffnest du den Link im richtigen Browser deines Handys und bleibst dort sicherer angemeldet. Mit **Link kopieren** fügst du ihn selbst ein, mit **Trotzdem hier weiter** geht es ohne Wechsel weiter.
+
+## Mein Gastzugang {#gastzugang}
+
+Als Gast erreichst du **Mein Gastzugang** über den Knopf **Abmelden** oben rechts. Dort änderst du deinen Namen und die Sprache, verwaltest deine Passkeys, verlässt Gastgeber und forderst unter **Meine Daten** eine Auskunft an. Einen Passkey hinzufügen geht nur direkt nach dem Öffnen eines Links. Verlässt du deinen letzten Gastgeber, wird dein Konto gesperrt und nach 7 Tagen gelöscht.
+
+## Datenschutz {#datenschutz}
+
+Verantwortlich ist der Verein. Gespeichert werden der Name, den du selbst wählst, eine grobe Gerätebezeichnung wie „Android · Chrome“ (keine IP-Adresse), deine Passkeys, falls du welche einrichtest, und mit wem du zusammenarbeitest. Dein Gastgeber sieht deinen Namen, deine Geräte und ob du einen Passkey hast. Module, in denen er arbeitet, bekommen deinen Namen und dass du ihm hilfst. Zweck ist die Zusammenarbeit mit dem Mitglied, das dich eingeladen hat; Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für das, was dein Gastgeber sieht, lit. f.
+
+Fristen: Eine Einladung gilt 7 Tage, ein neuer Anmeldelink 24 Stunden. Auf deinem Gerät bleibst du angemeldet, solange du es mindestens alle 90 Tage nutzt, höchstens 180 Tage. 7 Tage nach dem Ende deines Gastzugangs wird alles gelöscht. Unter 16 Jahren nur mit Zustimmung deiner Eltern. Auskunft bekommst du unter **Mein Gastzugang → Meine Daten**; beenden kannst du den Gastzugang dort jederzeit.

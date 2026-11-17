@@ -18,6 +18,7 @@ import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { GrantsProvider } from '@/lib/grants-context';
+import { GUEST_ACCESS_PATH, GUEST_PATH, GUEST_START_PATH, HELPERS_PATH } from '@/lib/guests';
 import { HELP_PATH } from '@/lib/help';
 import { INBOX_PATH } from '@/lib/inbox';
 import { MAIL_PATH } from '@/lib/mail';
@@ -51,6 +52,9 @@ import { ClubWizardPage } from '@/pages/club-wizard';
 import { ConnectPage } from '@/pages/connect';
 import { DepartmentsWizardPage } from '@/pages/departments-wizard';
 import { DomainPage } from '@/pages/domain';
+import { GuestAcceptPage } from '@/pages/guest-accept';
+import { GuestAccessPage } from '@/pages/guest-access';
+import { GuestStartPage } from '@/pages/guest-start';
 import { HelpPage } from '@/pages/help';
 import { HomePage } from '@/pages/home';
 import { InboxPage } from '@/pages/inbox';
@@ -59,6 +63,7 @@ import { MemberEditPage } from '@/pages/member-edit';
 import { MemberNewPage } from '@/pages/member-new';
 import { MembersPage } from '@/pages/members';
 import { MyDataPage } from '@/pages/my-data';
+import { MyHelpersPage } from '@/pages/my-helpers';
 import { NotFoundPage } from '@/pages/not-found';
 import { NotificationSettingsPage } from '@/pages/notification-settings';
 import { NotificationsPage } from '@/pages/notifications';
@@ -125,6 +130,8 @@ export function App() {
           <Route path={RECOVER_PATH} element={<RecoverPage />} />
           {/* Outside the guard: the link is for someone without an account; whoever is signed in is asked to sign out first. */}
           <Route path={INVITE_PATH} element={<InvitePage />} />
+          {/* Outside the guard as well: a guest link, for anyone, signed in or not. */}
+          <Route path={GUEST_PATH} element={<GuestAcceptPage />} />
           {/* Outside the guard: the help is needed when signing in does not work yet (domain, certificate). */}
           <Route path={HELP_PATH} element={<HelpPage />} />
           <Route path={`${HELP_PATH}/:id`} element={<HelpPage />} />
@@ -137,11 +144,15 @@ export function App() {
             <Route path={SIGN_IN_PATH} element={<SignInPage />} />
             {/* A decision page for an AI application, without the shell: allow or refuse. */}
             <Route path={CONNECT_PATH} element={<ConnectPage />} />
+            {/* The pages of a guest, without the shell; the guard lets guests reach only these. */}
+            <Route path={GUEST_START_PATH} element={<GuestStartPage />} />
+            <Route path={GUEST_ACCESS_PATH} element={<GuestAccessPage />} />
             <Route element={<AppShell />}>
               {/* Members' area: every signed-in account. */}
               <Route index element={<HomePage />} />
               <Route path={SECURITY_PATH} element={<SecurityPage />} />
               <Route path={MY_DATA_PATH} element={<MyDataPage />} />
+              <Route path={HELPERS_PATH} element={<MyHelpersPage />} />
               <Route path={CALENDAR_PATH} element={<CalendarPage />} />
               <Route path={INBOX_PATH} element={<InboxPage />} />
               <Route path={`${INBOX_PATH}/:id`} element={<InboxPage />} />

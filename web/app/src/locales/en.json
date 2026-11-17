@@ -527,8 +527,12 @@
       "disabled": "Locked",
       "disabledBy": {
         "admin": "by the administration",
-        "member_left": "member left"
-      }
+        "member_left": "member left",
+        "guestWithoutHost": "guest without host"
+      },
+      "guest": "Guest",
+      "hosts_one": "{{count}} host",
+      "hosts_other": "{{count}} hosts"
     },
     "access": {
       "title": "Access to the administration",
@@ -1270,7 +1274,17 @@
       "wizard": "Language, name and colour, domain and security, step by step.",
       "domain": "Which records the domain needs and how the certificates are doing.",
       "mail": "The mailbox VereinOS sends email through, and a test email.",
-      "ai": "Set up the AI service for suggestions in assistants and test the connection."
+      "ai": "Set up the AI service for suggestions in assistants and test the connection.",
+      "guests": {
+        "title": "Guests",
+        "label": "Allow guests",
+        "hint": "Members with the right “Invite guests and helpers” can then invite helpers without membership. Access reports and erasure per guest account by the administration come only with a later version; switch guests on only if you do not need that.",
+        "on": "Guests are allowed.",
+        "off": "Guests are no longer allowed. Open links no longer work.",
+        "loadError": "The switch could not be loaded.",
+        "error": "This could not be saved. Please try again.",
+        "forbidden": "You do not have permission for this."
+      }
     },
     "terminal": {
       "title": "Terminal",
@@ -3222,5 +3236,249 @@
     "skipHint": "“Later” reminds you on the start page of the administration. “Not now” hides the reminder; start the assistant any time from the menu of the page “Departments”.",
     "checkFields": "Please check the marked fields.",
     "error": "That could not be saved just now. Please try again."
+  },
+  "guests": {
+    "error": {
+      "invalid_token": "Link not valid or already used – please ask your host for a new link.",
+      "guests_disabled": "Guests are not allowed in the club right now. The administration can switch them on under Administration → Club.",
+      "no_member": "Only accounts that belong to a member can invite helpers.",
+      "member_leaving": "A leaving date is set for your membership, so you can no longer invite helpers.",
+      "limit": "The limit is reached: at most 5 open invitations, 20 helpers and 10 links a day. Please try again later.",
+      "not_primary": "Only the main host sends a new link.",
+      "self": "This is your own link. Give it to the person you want to invite.",
+      "exists": "You already help this person.",
+      "not_found": "This no longer exists. The list has been reloaded.",
+      "rateLimited": "Too many attempts. Please wait a moment and try again.",
+      "network": "No connection to the server. Please check the network and try again.",
+      "forbidden": "You do not have permission for this.",
+      "unknown": "That did not work. Please try again."
+    },
+    "accept": {
+      "docTitle": "Invitation",
+      "loadingTitle": "Checking the link",
+      "loading": "One moment, checking the link …",
+      "invalidTitle": "Link not valid",
+      "errorTitle": "Link not checked",
+      "retry": "Try again",
+      "help": "Help on guest access",
+      "acceptedTitle": "Accepted",
+      "acceptedText": "You are now signed in on this device.",
+      "joinedTitle": "Accepted",
+      "joinedText": "You now help {{host}}. What {{host}} shares with you is in the modules.",
+      "toDesk": "To the desk",
+      "inApp": {
+        "title": "Open in the browser",
+        "intro": "You opened the link inside an app. Better open it in your phone's browser. You stay signed in more safely there.",
+        "step1": "Tap the menu ⋮ (sometimes ⋯) at the top right.",
+        "step2": "Choose “Open in browser”.",
+        "step3": "Tap “Accept” there.",
+        "copyHint": "If there is no such entry, copy the link and paste it into the browser.",
+        "copy": "Copy link",
+        "copied": "Link copied. Now paste it into the browser.",
+        "copyFailed": "Copying did not work. Open the link from the menu in the browser.",
+        "continue": "Continue here anyway"
+      },
+      "invite": {
+        "title": "Invitation from {{host}}",
+        "intro": "{{host}} invites you to help in the club {{club}}. You need no password and no email address.",
+        "nameLabel": "Your name",
+        "nameHint": "This is how {{host}} sees you. A nickname is fine.",
+        "submit": "Accept",
+        "asSignedIn": "Accept as {{name}}",
+        "newAccount": "New guest account",
+        "newAccountHint": "Signs you out on this device. Then you accept the invitation with a new guest account."
+      },
+      "signin": {
+        "title": "Sign in as {{name}}",
+        "intro": "{{host}} sent you a new sign-in link for {{club}}.",
+        "warning": "This signs out all other devices and deletes all passkeys of this guest access.",
+        "otherAccount": "{{name}} is signed in on this device right now. Signing in ends that.",
+        "submit": "Sign in as {{name}}"
+      }
+    },
+    "privacy": {
+      "title": "Privacy",
+      "data": "We store your name and a coarse device name such as “Android · Chrome”. {{host}} sees both.",
+      "modules": "Modules {{host}} works in get your name and that you help {{host}}.",
+      "periods": "The invitation is valid for 7 days, a new sign-in link for 24 hours. You stay signed in on this device as long as you use it at least every 90 days, at most 180 days. Everything is deleted 7 days after your guest access ends.",
+      "age": "Under 16 only with your parents' consent.",
+      "more": "More on privacy",
+      "controller": "The controller is the club {{club}}.",
+      "purpose": "Purpose: working together with the member who invited you.",
+      "basis": "Legal basis: Art. 6(1)(b) GDPR (your guest access) and (f) (what your host sees).",
+      "rights": "Under “My guest access” you see your data and can end your guest access at any time.",
+      "link": "Privacy notice for guests"
+    },
+    "passkey": {
+      "title": "Set up a passkey?",
+      "intro": "With a passkey you sign in again on a new device yourself, without a new link. This works only now, within the next 10 minutes.",
+      "later": "Later",
+      "notNow": "Not now",
+      "continue": "Set up passkey",
+      "reminder": "You wanted to set up a passkey later. This works only shortly after opening a link.",
+      "window": "Setting up a passkey works only right after opening a link. Ask your host for a new link."
+    }
+  },
+  "guestStart": {
+    "title": "Nothing shared yet",
+    "loading": "Loading your hosts …",
+    "error": "Your hosts could not be loaded.",
+    "oneHost": "{{name}} will share something with you in a module such as the beekeeping.",
+    "manyHosts": "Your hosts will share something with you in a module such as the beekeeping.",
+    "later": "Once that has happened, things continue here. You stay signed in on this device."
+  },
+  "guestAccess": {
+    "title": "My guest access",
+    "intro": "Your name, your language, your passkeys and your hosts.",
+    "signOut": "Sign out",
+    "menu": {
+      "button": "Sign out",
+      "label": "Sign out and My guest access",
+      "access": "My guest access"
+    },
+    "name": {
+      "title": "Name",
+      "label": "Your name",
+      "hint": "This is how your hosts see you. A nickname is fine.",
+      "save": "Save name",
+      "saved": "Name saved."
+    },
+    "language": {
+      "saved": "Language saved."
+    },
+    "passkeys": {
+      "title": "Passkeys",
+      "intro": "Optional. With a passkey you sign in on a new device yourself.",
+      "none": "No passkey set up yet.",
+      "add": "Add passkey",
+      "windowClosed": "Adding a passkey works only right after opening a link."
+    },
+    "hosts": {
+      "title": "My hosts",
+      "intro": "The members you help.",
+      "since": "since {{date}}",
+      "leave": "Leave",
+      "leaveLabel": "Leave {{name}}",
+      "leaveTitle": "Leave host?",
+      "leaveText": "You no longer help {{name}}. You no longer see what {{name}} shared with you.",
+      "leaveLast": "{{name}} is your last host. Your account will be locked and deleted after 7 days.",
+      "left": "Host left."
+    }
+  },
+  "helpers": {
+    "menu": "My helpers",
+    "title": "My helpers",
+    "intro": "People who help you in modules, also without membership. In the modules you share what they see.",
+    "help": "Help on helpers and guests",
+    "noMember": "Helpers exist only for accounts that belong to a member.",
+    "noRight": "Whoever the club gives the right may invite helpers. Ask the board.",
+    "guestsOff": "The administration has not allowed guests yet. Until then you cannot invite anyone.",
+    "loading": "Loading helpers …",
+    "error": "The helpers could not be loaded.",
+    "kind": {
+      "guest": "Guest",
+      "member": "Member"
+    },
+    "list": {
+      "title": "Helpers",
+      "empty": "No helpers yet.",
+      "note": "Note: {{note}}",
+      "since": "Helps you since {{date}}",
+      "noDevice": "No device signed in",
+      "device": "{{device}}, since {{date}}",
+      "unknownDevice": "Unknown device",
+      "passkeyYes": "Passkey set up: yes",
+      "passkeyNo": "Passkey set up: no",
+      "openLink": "Open sign-in link until {{date}}",
+      "primaryHost": "A new link is sent by {{name}}."
+    },
+    "invites": {
+      "title": "Open invitations",
+      "empty": "No open invitations.",
+      "noLabel": "Invitation without note",
+      "validUntil": "Link valid until {{date}}",
+      "revoke": "Revoke",
+      "revokeLabel": "Revoke: invitation {{name}}",
+      "revoked": "Invitation revoked. The link no longer works."
+    },
+    "invite": {
+      "button": "Invite a helper",
+      "title": {
+        "intro": "Invite a helper",
+        "label": "Note for you",
+        "link": "Share the link"
+      },
+      "intro": "You send a person a link to their phone, for example via WhatsApp or SMS. They tap “Accept” and are signed in.",
+      "point": {
+        "phone": "No password, no email: the person stays signed in on their phone.",
+        "rights": "They see nothing of the club, only what you share with them in modules.",
+        "end": "You can end the access at any time."
+      },
+      "labelLabel": "Note (optional)",
+      "labelHint": "Only for you, such as “brother-in-law Tom”. At most 64 characters.",
+      "labelInvalid": "This note does not work. Please use normal characters only, at most 64.",
+      "confirmHint": "Then you briefly confirm with your passkey that it is you.",
+      "next": "Next",
+      "back": "Back",
+      "create": "Create link",
+      "done": "Done",
+      "later": "Later",
+      "notNow": "Not now",
+      "chosen": {
+        "later": "Fine, the desk will remind you.",
+        "notNow": "Fine. You find “Invite a helper” here under My helpers at any time."
+      }
+    },
+    "share": {
+      "intro": {
+        "invite": "Send this link to the person you want to invite. It is shown only now.",
+        "signin": "Send this link to your guest. It is shown only now."
+      },
+      "text": {
+        "invite": "An invitation to help. Tap the link and then “Accept”.",
+        "signin": "Your new sign-in link. Tap it to sign in."
+      },
+      "linkLabel": "Link",
+      "share": "Share",
+      "shareFailed": "Sharing did not work. Copy the link instead.",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "copyFailed": "Copying did not work. Please select the link and copy it yourself.",
+      "qrHint": "If the person sits next to you, they can also scan the QR code.",
+      "qrLabel": "QR code with the link",
+      "expires": {
+        "invite": "Valid for 7 days, until {{date}}, and only once.",
+        "signin": "Valid for 24 hours, until {{date}}, and only once."
+      }
+    },
+    "newLink": {
+      "button": "Send a new link",
+      "label": "Send a new link to {{name}}",
+      "title": "New link for {{name}}"
+    },
+    "reset": {
+      "button": "Reset access",
+      "label": "Reset access for {{name}}",
+      "title": "Reset access?",
+      "text": "{{name}} is signed out on all devices, and all passkeys are deleted. You keep helping each other; to sign in, {{name}} then needs a new link.",
+      "confirm": "Reset",
+      "done": "Access of {{name}} reset."
+    },
+    "remove": {
+      "button": "End access",
+      "label": "End access for {{name}}",
+      "title": "End access?",
+      "text": {
+        "guest": "{{name}} no longer helps you and no longer sees anything you shared. Without another host the guest access is locked and deleted after 7 days.",
+        "regular": "{{name}} no longer helps you and no longer sees anything you shared. The account of {{name}} stays."
+      },
+      "confirm": "End access",
+      "done": "Access of {{name}} ended."
+    },
+    "reminder": {
+      "title": "Invite a helper",
+      "text": "You wanted to invite someone who helps you later.",
+      "continue": "Continue"
+    }
   }
 }

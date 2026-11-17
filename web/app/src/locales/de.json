@@ -527,8 +527,12 @@
       "disabled": "Gesperrt",
       "disabledBy": {
         "admin": "von der Administration",
-        "member_left": "Mitglied ausgetreten"
-      }
+        "member_left": "Mitglied ausgetreten",
+        "guestWithoutHost": "Gast ohne Gastgeber"
+      },
+      "guest": "Gast",
+      "hosts_one": "{{count}} Gastgeber",
+      "hosts_other": "{{count}} Gastgeber"
     },
     "access": {
       "title": "Zugang zur Verwaltung",
@@ -1270,7 +1274,17 @@
       "wizard": "Sprache, Name und Farbe, Domain und Sicherheit, Schritt für Schritt.",
       "domain": "Welche Einträge die Domain braucht und wie es um die Zertifikate steht.",
       "mail": "Das Postfach, über das VereinOS E-Mails sendet, und eine Test-Mail.",
-      "ai": "Den KI-Dienst für Vorschläge in Assistenten einrichten und die Verbindung testen."
+      "ai": "Den KI-Dienst für Vorschläge in Assistenten einrichten und die Verbindung testen.",
+      "guests": {
+        "title": "Gäste",
+        "label": "Gäste zulassen",
+        "hint": "Mitglieder mit dem Recht „Gäste und Helfer einladen“ können dann Helfer ohne Mitgliedschaft einladen. Auskunft und Löschung je Gastkonto durch die Verwaltung kommen erst mit einer späteren Version; schalte Gäste erst ein, wenn du das nicht brauchst.",
+        "on": "Gäste sind zugelassen.",
+        "off": "Gäste sind nicht mehr zugelassen. Offene Links funktionieren nicht mehr.",
+        "loadError": "Der Schalter ließ sich nicht laden.",
+        "error": "Das ließ sich nicht speichern. Bitte versuche es erneut.",
+        "forbidden": "Dafür fehlt dir die Berechtigung."
+      }
     },
     "terminal": {
       "title": "Terminal",
@@ -3222,5 +3236,249 @@
     "skipHint": "„Später“ erinnert dich auf der Startseite der Verwaltung. „Jetzt nicht“ blendet den Hinweis aus; den Assistenten startest du jederzeit über das Menü der Seite „Abteilungen“.",
     "checkFields": "Bitte prüfe die markierten Felder.",
     "error": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal."
+  },
+  "guests": {
+    "error": {
+      "invalid_token": "Link ungültig oder schon benutzt – bitte deinen Gastgeber um einen neuen Link.",
+      "guests_disabled": "Gäste sind im Verein gerade nicht zugelassen. Die Verwaltung kann sie unter Verwaltung → Verein einschalten.",
+      "no_member": "Helfer einladen können nur Konten, die zu einem Mitglied gehören.",
+      "member_leaving": "Für dein Mitglied ist ein Austritt eingetragen. Deshalb kannst du keine Helfer mehr einladen.",
+      "limit": "Die Grenze ist erreicht: höchstens 5 offene Einladungen, 20 Helfer und 10 Links am Tag. Bitte versuche es später wieder.",
+      "not_primary": "Einen neuen Link sendet nur der Haupt-Gastgeber.",
+      "self": "Das ist dein eigener Link. Gib ihn der Person, die du einladen willst.",
+      "exists": "Du hilfst dieser Person schon.",
+      "not_found": "Das gibt es nicht mehr. Die Liste ist jetzt neu geladen.",
+      "rateLimited": "Zu viele Versuche. Bitte warte einen Moment und versuche es dann erneut.",
+      "network": "Keine Verbindung zum Server. Bitte prüfe das Netz und versuche es erneut.",
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "unknown": "Das hat nicht geklappt. Bitte versuche es erneut."
+    },
+    "accept": {
+      "docTitle": "Einladung",
+      "loadingTitle": "Link wird geprüft",
+      "loading": "Einen Moment, der Link wird geprüft …",
+      "invalidTitle": "Link ungültig",
+      "errorTitle": "Link nicht geprüft",
+      "retry": "Erneut versuchen",
+      "help": "Hilfe zu Gastzugängen",
+      "acceptedTitle": "Angenommen",
+      "acceptedText": "Du bist jetzt auf diesem Gerät angemeldet.",
+      "joinedTitle": "Angenommen",
+      "joinedText": "Du hilfst jetzt {{host}}. Was {{host}} dir freigibt, findest du in den Modulen.",
+      "toDesk": "Zum Schreibtisch",
+      "inApp": {
+        "title": "Im Browser öffnen",
+        "intro": "Du hast den Link in einer App geöffnet. Öffne ihn besser im Browser deines Handys. Dort bleibst du sicherer angemeldet.",
+        "step1": "Tippe oben rechts auf das Menü ⋮ (manchmal ⋯).",
+        "step2": "Wähle „Im Browser öffnen“.",
+        "step3": "Tippe dort auf „Annehmen“.",
+        "copyHint": "Gibt es den Eintrag nicht, kopiere den Link und füge ihn im Browser ein.",
+        "copy": "Link kopieren",
+        "copied": "Link kopiert. Füge ihn jetzt im Browser ein.",
+        "copyFailed": "Kopieren ging nicht. Öffne den Link über das Menü im Browser.",
+        "continue": "Trotzdem hier weiter"
+      },
+      "invite": {
+        "title": "Einladung von {{host}}",
+        "intro": "{{host}} lädt dich ein, im Verein {{club}} mitzuhelfen. Du brauchst kein Passwort und keine E-Mail-Adresse.",
+        "nameLabel": "Dein Name",
+        "nameHint": "So sieht dich {{host}}. Ein Spitzname ist erlaubt.",
+        "submit": "Annehmen",
+        "asSignedIn": "Annehmen als {{name}}",
+        "newAccount": "Neues Gastkonto",
+        "newAccountHint": "Meldet dich auf diesem Gerät ab. Danach nimmst du die Einladung mit einem neuen Gastkonto an."
+      },
+      "signin": {
+        "title": "Als {{name}} anmelden",
+        "intro": "{{host}} hat dir einen neuen Anmeldelink für {{club}} geschickt.",
+        "warning": "Dabei werden alle anderen Geräte abgemeldet, und alle Passkeys dieses Gastzugangs werden gelöscht.",
+        "otherAccount": "Auf diesem Gerät ist gerade {{name}} angemeldet. Mit dem Anmelden endet diese Anmeldung.",
+        "submit": "Als {{name}} anmelden"
+      }
+    },
+    "privacy": {
+      "title": "Datenschutz",
+      "data": "Gespeichert werden dein Name und eine grobe Gerätebezeichnung wie „Android · Chrome“. {{host}} sieht beides.",
+      "modules": "Module, in denen {{host}} arbeitet, bekommen deinen Namen und dass du {{host}} hilfst.",
+      "periods": "Die Einladung gilt 7 Tage, ein neuer Anmeldelink 24 Stunden. Auf diesem Gerät bleibst du angemeldet, solange du es mindestens alle 90 Tage nutzt, höchstens 180 Tage. 7 Tage nach dem Ende deines Gastzugangs wird alles gelöscht.",
+      "age": "Unter 16 Jahren nur mit Zustimmung deiner Eltern.",
+      "more": "Mehr zum Datenschutz",
+      "controller": "Verantwortlich ist der Verein {{club}}.",
+      "purpose": "Zweck: Zusammenarbeit mit dem Mitglied, das dich eingeladen hat.",
+      "basis": "Grundlage: Art. 6 Abs. 1 lit. b DSGVO (dein Gastzugang) und lit. f (was dein Gastgeber sieht).",
+      "rights": "Unter „Mein Gastzugang“ siehst du deine Daten und kannst den Gastzugang jederzeit beenden.",
+      "link": "Datenschutzhinweise für Gäste"
+    },
+    "passkey": {
+      "title": "Passkey einrichten?",
+      "intro": "Mit einem Passkey meldest du dich auf einem neuen Gerät selbst wieder an, ohne neuen Link. Das geht nur jetzt, in den nächsten 10 Minuten.",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "continue": "Passkey einrichten",
+      "reminder": "Du wolltest später einen Passkey einrichten. Das geht nur kurz nach dem Öffnen eines Links.",
+      "window": "Einen Passkey einrichten geht nur direkt nach dem Öffnen eines Links. Bitte deinen Gastgeber um einen neuen Link."
+    }
+  },
+  "guestStart": {
+    "title": "Noch nichts freigegeben",
+    "loading": "Deine Gastgeber werden geladen …",
+    "error": "Deine Gastgeber ließen sich nicht laden.",
+    "oneHost": "{{name}} gibt dir in einem Modul wie der Imkerei etwas frei.",
+    "manyHosts": "Deine Gastgeber geben dir in einem Modul wie der Imkerei etwas frei.",
+    "later": "Sobald das passiert ist, geht es hier weiter. Du bleibst auf diesem Gerät angemeldet."
+  },
+  "guestAccess": {
+    "title": "Mein Gastzugang",
+    "intro": "Dein Name, deine Sprache, deine Passkeys und deine Gastgeber.",
+    "signOut": "Abmelden",
+    "menu": {
+      "button": "Abmelden",
+      "label": "Abmelden und Mein Gastzugang",
+      "access": "Mein Gastzugang"
+    },
+    "name": {
+      "title": "Name",
+      "label": "Dein Name",
+      "hint": "So sehen dich deine Gastgeber. Ein Spitzname ist erlaubt.",
+      "save": "Namen speichern",
+      "saved": "Name gespeichert."
+    },
+    "language": {
+      "saved": "Sprache gespeichert."
+    },
+    "passkeys": {
+      "title": "Passkeys",
+      "intro": "Freiwillig. Mit einem Passkey meldest du dich auf einem neuen Gerät selbst an.",
+      "none": "Noch kein Passkey eingerichtet.",
+      "add": "Passkey hinzufügen",
+      "windowClosed": "Einen Passkey hinzufügen geht nur direkt nach dem Öffnen eines Links."
+    },
+    "hosts": {
+      "title": "Meine Gastgeber",
+      "intro": "Die Mitglieder, denen du hilfst.",
+      "since": "seit {{date}}",
+      "leave": "Verlassen",
+      "leaveLabel": "{{name}} verlassen",
+      "leaveTitle": "Gastgeber verlassen?",
+      "leaveText": "Du hilfst {{name}} dann nicht mehr. Was {{name}} dir freigegeben hat, siehst du nicht mehr.",
+      "leaveLast": "{{name}} ist dein letzter Gastgeber. Dein Konto wird gesperrt und nach 7 Tagen gelöscht.",
+      "left": "Gastgeber verlassen."
+    }
+  },
+  "helpers": {
+    "menu": "Meine Helfer",
+    "title": "Meine Helfer",
+    "intro": "Menschen, die dir in Modulen helfen, auch ohne Mitgliedschaft. Du gibst ihnen in den Modulen frei, was sie sehen.",
+    "help": "Hilfe zu Helfern und Gästen",
+    "noMember": "Helfer gibt es nur für Konten, die zu einem Mitglied gehören.",
+    "noRight": "Helfer einladen darf, wem der Verein das Recht dazu gibt. Frag im Vorstand.",
+    "guestsOff": "Die Verwaltung hat Gäste noch nicht zugelassen. Bis dahin kannst du niemanden einladen.",
+    "loading": "Helfer werden geladen …",
+    "error": "Die Helfer ließen sich nicht laden.",
+    "kind": {
+      "guest": "Gast",
+      "member": "Mitglied"
+    },
+    "list": {
+      "title": "Helfer",
+      "empty": "Noch keine Helfer.",
+      "note": "Notiz: {{note}}",
+      "since": "Hilft dir seit {{date}}",
+      "noDevice": "Kein Gerät angemeldet",
+      "device": "{{device}}, seit {{date}}",
+      "unknownDevice": "Unbekanntes Gerät",
+      "passkeyYes": "Passkey eingerichtet: ja",
+      "passkeyNo": "Passkey eingerichtet: nein",
+      "openLink": "Offener Anmeldelink bis {{date}}",
+      "primaryHost": "Einen neuen Link sendet {{name}}."
+    },
+    "invites": {
+      "title": "Offene Einladungen",
+      "empty": "Keine offenen Einladungen.",
+      "noLabel": "Einladung ohne Notiz",
+      "validUntil": "Link gültig bis {{date}}",
+      "revoke": "Widerrufen",
+      "revokeLabel": "Widerrufen: Einladung {{name}}",
+      "revoked": "Einladung widerrufen. Der Link funktioniert nicht mehr."
+    },
+    "invite": {
+      "button": "Helfer einladen",
+      "title": {
+        "intro": "Helfer einladen",
+        "label": "Notiz für dich",
+        "link": "Link teilen"
+      },
+      "intro": "Du schickst einer Person einen Link aufs Handy, etwa per WhatsApp oder SMS. Sie tippt auf „Annehmen“ und ist angemeldet.",
+      "point": {
+        "phone": "Kein Passwort, keine E-Mail: Die Person bleibt auf ihrem Handy angemeldet.",
+        "rights": "Sie sieht nichts vom Verein, nur was du ihr in Modulen freigibst.",
+        "end": "Du kannst den Zugang jederzeit beenden."
+      },
+      "labelLabel": "Notiz (freiwillig)",
+      "labelHint": "Nur für dich, etwa „Schwager Tom“. Höchstens 64 Zeichen.",
+      "labelInvalid": "Diese Notiz geht nicht. Bitte nur normale Zeichen, höchstens 64.",
+      "confirmHint": "Danach bestätigst du kurz mit deinem Passkey, dass du es bist.",
+      "next": "Weiter",
+      "back": "Zurück",
+      "create": "Link erstellen",
+      "done": "Fertig",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "chosen": {
+        "later": "Gut, der Schreibtisch erinnert dich daran.",
+        "notNow": "Gut. Du findest „Helfer einladen“ jederzeit hier unter Meine Helfer."
+      }
+    },
+    "share": {
+      "intro": {
+        "invite": "Schick diesen Link der Person, die du einladen willst. Er wird nur jetzt angezeigt.",
+        "signin": "Schick diesen Link deinem Gast. Er wird nur jetzt angezeigt."
+      },
+      "text": {
+        "invite": "Einladung zum Mithelfen. Tippe auf den Link und dann auf „Annehmen“.",
+        "signin": "Dein neuer Anmeldelink. Tippe darauf, um dich anzumelden."
+      },
+      "linkLabel": "Link",
+      "share": "Teilen",
+      "shareFailed": "Teilen ging nicht. Kopiere den Link stattdessen.",
+      "copy": "Kopieren",
+      "copied": "Kopiert.",
+      "copyFailed": "Kopieren ging nicht. Bitte markiere den Link und kopiere ihn selbst.",
+      "qrHint": "Sitzt die Person neben dir, kann sie auch den QR-Code scannen.",
+      "qrLabel": "QR-Code mit dem Link",
+      "expires": {
+        "invite": "Gilt 7 Tage, bis {{date}}, und nur einmal.",
+        "signin": "Gilt 24 Stunden, bis {{date}}, und nur einmal."
+      }
+    },
+    "newLink": {
+      "button": "Neuen Link senden",
+      "label": "Neuen Link senden an {{name}}",
+      "title": "Neuer Link für {{name}}"
+    },
+    "reset": {
+      "button": "Zugang zurücksetzen",
+      "label": "Zugang zurücksetzen für {{name}}",
+      "title": "Zugang zurücksetzen?",
+      "text": "{{name}} wird auf allen Geräten abgemeldet, und alle Passkeys werden gelöscht. Du hilfst einander weiter; zum Anmelden braucht {{name}} dann einen neuen Link.",
+      "confirm": "Zurücksetzen",
+      "done": "Zugang von {{name}} zurückgesetzt."
+    },
+    "remove": {
+      "button": "Zugang beenden",
+      "label": "Zugang beenden für {{name}}",
+      "title": "Zugang beenden?",
+      "text": {
+        "guest": "{{name}} hilft dir dann nicht mehr und sieht nichts mehr, was du freigegeben hast. Ohne weiteren Gastgeber wird der Gastzugang gesperrt und nach 7 Tagen gelöscht.",
+        "regular": "{{name}} hilft dir dann nicht mehr und sieht nichts mehr, was du freigegeben hast. Das Konto von {{name}} bleibt."
+      },
+      "confirm": "Zugang beenden",
+      "done": "Zugang von {{name}} beendet."
+    },
+    "reminder": {
+      "title": "Helfer einladen",
+      "text": "Du wolltest später jemanden einladen, der dir hilft.",
+      "continue": "Weiter"
+    }
   }
 }

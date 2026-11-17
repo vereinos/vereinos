@@ -101,6 +101,35 @@ func TestHandler(t *testing.T) {
 	}
 }
 
+// The pages of guests carry their link token in the fragment; search
+// engines must not index them. Other pages say nothing.
+func TestGuestPagesNoIndex(t *testing.T) {
+	for _, tt := range []struct {
+		path    string
+		noindex bool
+	}{
+		{"/gast", true},
+		{"/gast/", true},
+		{"/gast/zugang", true},
+		{"/gast/start", true},
+		{"/", false},
+		{"/gastro", false},
+		{"/konto/helfer", false},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			newHandler(builtFS()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<div id="root">`) {
+				t.Fatalf("GET %s: %d, want the SPA", tt.path, rec.Code)
+			}
+			got := rec.Header().Get("X-Robots-Tag")
+			if want := map[bool]string{true: "noindex", false: ""}[tt.noindex]; got != want {
+				t.Errorf("X-Robots-Tag %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestNotBuiltPageIsCSPSafe(t *testing.T) {
 	for _, forbidden := range []string{"<script", "<style", "style=", "version", "/home", "C:\\"} {
 		if strings.Contains(strings.ToLower(notBuiltPage), strings.ToLower(forbidden)) {

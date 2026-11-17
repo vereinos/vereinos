@@ -1,13 +1,17 @@
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Flag, Globe, Mail, Sparkles } from 'lucide-react';
 import type { Destination } from '@/components/destinations';
 import { allowedDestinations } from '@/components/navigation';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { PageHeading } from '@/components/page-heading';
-import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
+import { CLUB_WIZARD_PATH, getClub, RIGHT_CLUB_WRITE, saveGuestsEnabled } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { useGrants } from '@/lib/grants-context';
 import { MAIL_PATH } from '@/lib/mail';
+import { hasRight } from '@/lib/roles';
+import { useSettings } from '@/lib/settings-context';
+import { useApiError } from '@/lib/use-api-error';
 import type { ClubWizardState } from './club-wizard';
 import { AreaTiles } from './admin-home';
 
@@ -26,7 +30,11 @@ const CLUB_AREAS: Destination[] = [
   { to: AI_PATH, label: 'ai.menu', icon: Sparkles, anyOf: [RIGHT_AI_MANAGE], hint: 'admin.club.ai' },
 ];
 
-/** Verwaltung → Verein: the setup wizard, the mailbox, domain and certificates and the AI provider, each with its right. */
+/**
+ * Verwaltung → Verein: the setup wizard, the mailbox, domain and
+ * certificates and the AI provider, each with its right; with
+ * core.club.write also the switch "Allow guests".
+ */
 export function AdminClubPage() {
   const { t } = useTranslation();
   const grants = useGrants();
@@ -40,6 +48,91 @@ export function AdminClubPage() {
         <p className="text-body-large text-on-surface-variant">{t('admin.club.intro')}</p>
       </header>
       <AreaTiles areas={areas} />
+      {grants.state === 'ready' && hasRight(grants.grants, RIGHT_CLUB_WRITE) && <GuestsSwitch />}
     </div>
+  );
+}
+
+type Switch = { state: 'loading' } | { state: 'error' } | { state: 'ready'; enabled: boolean };
+
+/** "Allow guests" (club.guests_enabled): off by default; members with core.guests.invite may then invite helpers. */
+function GuestsSwitch() {
+  const { t } = useTranslation();
+  const { setClub } = useSettings();
+  const handleError = useApiError();
+  const [value, setValue] = useState<Switch>({ state: 'loading' });
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const titleId = useId();
+  const hintId = useId();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getClub(controller.signal).then(
+      (c) => !controller.signal.aborted && setValue({ state: 'ready', enabled: c.guestsEnabled === true }),
+      () => !controller.signal.aborted && setValue({ state: 'error' }),
+    );
+    return () => controller.abort();
+  }, []);
+
+  async function toggle(enabled: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setStatus('');
+    setError('');
+    try {
+      const club = await saveGuestsEnabled(enabled);
+      setClub(club);
+      const now = club.guestsEnabled === true;
+      setValue({ state: 'ready', enabled: now });
+      setStatus(t(now ? 'admin.club.guests.on' : 'admin.club.guests.off'));
+    } catch (err) {
+      const problem = handleError(err);
+      if (problem !== 'unauthenticated') setError(t(problem === 'forbidden' ? 'admin.club.guests.forbidden' : 'admin.club.guests.error'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2 rounded-large bg-surface-container-low p-4 medium:p-6">
+      <h2 id={titleId} className="text-title-large">
+        {t('admin.club.guests.title')}
+      </h2>
+      {value.state === 'loading' && (
+        <p role="status" className="text-body-medium">
+          {t('admin.loading')}
+        </p>
+      )}
+      {value.state === 'error' && (
+        <p role="alert" className="text-body-medium text-error">
+          {t('admin.club.guests.loadError')}
+        </p>
+      )}
+      {value.state === 'ready' && (
+        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small px-2 hover:bg-on-surface/8">
+          <span className="text-body-large">{t('admin.club.guests.label')}</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={value.enabled}
+            aria-describedby={hintId}
+            aria-disabled={busy || undefined}
+            onChange={() => void toggle(!value.enabled)}
+            className="size-5 shrink-0 accent-primary"
+          />
+        </label>
+      )}
+      <p id={hintId} className="px-2 text-body-medium text-on-surface-variant">
+        {t('admin.club.guests.hint')}
+      </p>
+      <div aria-live="polite" aria-atomic="true" className="px-2 text-body-medium empty:hidden">
+        {status}
+      </div>
+      <div aria-live="assertive" aria-atomic="true" className="px-2 text-body-medium text-error empty:hidden">
+        {error}
+      </div>
+    </section>
   );
 }

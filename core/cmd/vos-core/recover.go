@@ -210,7 +210,7 @@ const lockedHint = "account %s is locked, so it gets no recovery link. Ask anoth
 
 // guestHint explains why a guest gets no recovery link
 // (docs/konzept-gastkonten.md, E2).
-const guestHint = "account %s is a guest account, so it gets no recovery link and never becomes admin. Its host sends it a new sign-in link (Meine Helfer → Neuen Link senden)."
+const guestHint = "account %s is a guest account, so it gets no recovery link and never becomes admin. Its host sends it a new sign-in link (Konto → Meine Helfer → Neuen Link senden)."
 
 // leavingHint explains why an account whose member has a leaving date gets
 // no recovery link while no account is admin. It names only the account
