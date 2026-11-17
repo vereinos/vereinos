@@ -1,6 +1,7 @@
 package dataexport
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,17 +16,21 @@ import (
 
 // Paths of the API.
 const (
-	Prefix        = "/api/v1/data-export"
-	membersPrefix = Prefix + "/members/{id}"
+	Prefix         = "/api/v1/data-export"
+	membersPrefix  = Prefix + "/members/{id}"
+	accountsPrefix = Prefix + "/accounts/{id}"
 )
 
-// Manage is the right of the endpoints for members.
+// Manage is the right of the endpoints for members and accounts.
 const Manage = access.PrivacyManage
 
-// Handler answers the own report under Prefix and the report of a member
-// under Prefix/members/{id}, which needs Manage; starting and downloading
-// the report of a member also need a freshly confirmed session. Only who
-// started a job sees and downloads it. No answer is cached.
+// Handler answers the own report under Prefix, the report of a member
+// under Prefix/members/{id} and that of any account, guests and locked
+// ones included, under Prefix/accounts/{id}. The latter two need Manage;
+// starting and downloading them also need a freshly confirmed session.
+// An account of a member is the same person under both paths and shares
+// its job. Only who started a job sees and downloads it. No answer is
+// cached.
 type Handler struct {
 	m     *Manager
 	id    access.Identifier
@@ -46,11 +51,19 @@ func NewHandler(m *Manager, id access.Identifier, authz access.Authorizer) (*Han
 	h.mux.HandleFunc("GET "+Prefix+"/download", h.self(h.download))
 	// The own report needs no fresh session: an account without a second
 	// factor is never fresh and would lose its right of access.
-	h.mux.HandleFunc("POST "+membersPrefix, h.member(true, h.start))
-	h.mux.HandleFunc("GET "+membersPrefix, h.member(false, h.status))
-	h.mux.HandleFunc("DELETE "+membersPrefix, h.member(false, h.delete))
-	h.mux.HandleFunc("GET "+membersPrefix+"/download", h.member(true, h.download))
-	h.mux.HandleFunc("GET "+membersPrefix+"/download/check", h.member(true, h.check))
+	for _, a := range []struct {
+		prefix string
+		of     func(ctx context.Context, id string) (Person, error)
+	}{
+		{membersPrefix, h.m.opts.Directory.OfMember},
+		{accountsPrefix, h.m.opts.Directory.OfAccount},
+	} {
+		h.mux.HandleFunc("POST "+a.prefix, h.other(a.of, true, h.start))
+		h.mux.HandleFunc("GET "+a.prefix, h.other(a.of, false, h.status))
+		h.mux.HandleFunc("DELETE "+a.prefix, h.other(a.of, false, h.delete))
+		h.mux.HandleFunc("GET "+a.prefix+"/download", h.other(a.of, true, h.download))
+		h.mux.HandleFunc("GET "+a.prefix+"/download/check", h.other(a.of, true, h.check))
+	}
 	return h, nil
 }
 
@@ -78,9 +91,9 @@ func (h *Handler) self(next action) http.HandlerFunc {
 	}
 }
 
-// member runs next for the member {id}, with Manage and, if fresh, only in
-// a freshly confirmed session (403 reauth_required).
-func (h *Handler) member(fresh bool, next action) http.HandlerFunc {
+// other runs next for the person "of" returns for {id}, with Manage and, if
+// fresh, only in a freshly confirmed session (403 reauth_required).
+func (h *Handler) other(of func(ctx context.Context, id string) (Person, error), fresh bool, next action) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		pr, err := h.authz.Authorize(r, Manage)
 		if err != nil {
@@ -91,7 +104,7 @@ func (h *Handler) member(fresh bool, next action) http.HandlerFunc {
 			writeError(w, http.StatusForbidden, "reauth_required")
 			return
 		}
-		p, err := h.m.opts.Directory.OfMember(r.Context(), r.PathValue("id"))
+		p, err := of(r.Context(), r.PathValue("id"))
 		if err != nil {
 			h.fail(w, r, err)
 			return

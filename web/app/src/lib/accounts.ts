@@ -9,6 +9,11 @@ const BASE = '/api/v1/accounts';
 
 export const ACCOUNTS_PATH = `${ADMIN_PATH}/konten`;
 
+/** The access report of an account (pages/account-data.tsx). */
+export function accountDataPath(accountId: string): string {
+  return `${ACCOUNTS_PATH}/${encodeURIComponent(accountId)}/auskunft`;
+}
+
 export interface AdminAccount {
   id: string;
   displayName: string;

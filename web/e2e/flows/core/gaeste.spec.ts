@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { ADMIN, pace, removeAuthenticator, savePasskey, usePasskey, withLock } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
@@ -9,7 +9,9 @@ import { texts } from '../../src/i18n.ts';
 // administrator, redeems the link as the phone of the guest would: name,
 // "Accept", "Later" for the passkey, the waiting page, "My guest access".
 // With the cookie back, the helper stands in the list with its device,
-// and "End access" ends it. Every project invites its own helper; the
+// and "End access" ends it. Under "Accounts" the guest without host gets
+// its access report, which is deleted again, and then the account is
+// deleted with the guest's own question. Every project invites its own helper; the
 // core allows 10 links a day and 5 open invitations per member, enough
 // for the four projects of this flow and the one of gaeste-messenger.
 const t = texts('app');
@@ -27,15 +29,15 @@ async function swapCookies(page: Page, next: Cookies): Promise<Cookies> {
 /**
  * Clicks action, which needs a fresh confirmation: the reauth dialog of
  * the page asks for the passkey of the administrator unless another view
- * confirmed the shared session a moment ago.
+ * confirmed the shared session a moment ago; then result shows.
  */
-async function withFreshConfirmation(page: Page, action: () => Promise<void>, done: () => Promise<void>) {
+async function withFreshConfirmation(page: Page, action: () => Promise<void>, result: Locator, done: () => Promise<void>) {
   await withLock('passkey-admin', async () => {
     const passkey = await usePasskey(page, 'admin');
     try {
       await action();
       const confirm = page.getByRole('button', { name: t('auth.security.reauth.passkey') });
-      await expect(confirm.or(page.getByRole('heading', { name: t('helpers.invite.title.link') }))).toBeVisible();
+      await expect(confirm.or(result).first()).toBeVisible();
       if (await confirm.isVisible()) {
         await pace(2);
         await confirm.click();
@@ -77,6 +79,7 @@ test('Gäste', async ({ page, vos }, info) => {
   await withFreshConfirmation(
     page,
     () => wizard.getByRole('button', { name: t('helpers.invite.create') }).click(),
+    page.getByRole('heading', { name: t('helpers.invite.title.link') }),
     async () => {
       const share = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: t('helpers.invite.title.link') }) });
       await expect(share.getByRole('img', { name: t('helpers.share.qrLabel') })).toBeVisible();
@@ -135,4 +138,39 @@ test('Gäste', async ({ page, vos }, info) => {
   await expect(page.getByText(t('helpers.remove.done', { name: helper }))).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: helper })).toHaveCount(0);
   await vos.check('Zugang beendet');
+
+  // 5. Accounts: the guest without host, its access report, then deleting it.
+  await page.goto('/verwaltung/konten');
+  const account = page.getByRole('listitem').filter({ hasText: helper });
+  await expect(account.getByText(t('accounts.list.disabledBy.guestWithoutHost'), { exact: false })).toBeVisible();
+  await vos.check('Konten: Gast ohne Gastgeber');
+  await account.getByRole('link', { name: t('accounts.actions.reportLabel', { name: helper }) }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('accounts.data.title', { name: helper }) })).toBeVisible();
+  await vos.check('Auskunft für Gast');
+  const ready = page.getByText(t('dataExport.readyHint'));
+  await withFreshConfirmation(
+    page,
+    () => page.getByRole('button', { name: t('dataExport.request') }).click(),
+    page.getByText(t('dataExport.started')),
+    () => expect(ready).toBeVisible({ timeout: 30_000 }),
+  );
+  await vos.check('Auskunft bereit');
+  await page.getByRole('button', { name: t('dataExport.delete') }).click();
+  await expect(page.getByText(t('dataExport.deleted'))).toBeVisible();
+  await expect(page.getByRole('button', { name: t('dataExport.request') })).toBeVisible();
+
+  await page.getByRole('link', { name: t('accounts.data.back') }).click();
+  await account.getByRole('button', { name: t('accounts.actions.deleteLabel', { name: helper }) }).click();
+  const question = page.getByRole('dialog', { name: t('accounts.delete.title') });
+  await expect(question.getByText(t('accounts.delete.guestHosts'))).toBeVisible();
+  await expect(question.getByRole('button', { name: t('auth.cancel') })).toBeFocused();
+  await vos.check('Gast löschen?');
+  await withFreshConfirmation(
+    page,
+    () => question.getByRole('button', { name: t('accounts.delete.confirm') }).click(),
+    page.getByText(t('accounts.notice.deleted', { name: helper })),
+    () => expect(page.getByText(t('accounts.notice.deleted', { name: helper }))).toBeVisible(),
+  );
+  await expect(page.getByRole('listitem').filter({ hasText: helper })).toHaveCount(0);
+  await vos.check('Gast gelöscht');
 });

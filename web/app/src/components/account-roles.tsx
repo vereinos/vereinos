@@ -343,7 +343,7 @@ export function AccountRoles({ account, roles }: { account: RoleAccount; roles: 
                       if (reason === null && !busy) roles.requestUnassign(account, role);
                     }}
                     className={cn(
-                      'relative inline-flex size-6 items-center justify-center rounded-full after:absolute after:-inset-3 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring',
+                      '-m-3 inline-flex size-12 items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring',
                       reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38',
                     )}
                   >

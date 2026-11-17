@@ -30,6 +30,10 @@ Some messengers open links in a browser of their own built into the app. The pag
 
 As a guest you reach **My guest access** with the button **Sign out** at the top right. There you change your name and the language, manage your passkeys, leave hosts and request an access report under **My data**. Adding a passkey works only right after opening a link. If you leave your last host, your account is locked and deleted after 7 days.
 
+## Access report and erasure by the administration {#verwaltung}
+
+If a guest can no longer reach **My data**, for example because the account is locked in its 7 days or the phone is lost, the administration helps. Under **Administration → Accounts** the guest has **Access report**; with the right to handle data protection requests you request the report there, confirm with your passkey and download the ZIP file. Pass it to the guest in a secure way, for example in person; VereinOS deletes it by itself after 24 hours. **Delete** at the guest (with the right to delete accounts) deletes the account permanently: its sign-ins and passkeys are gone, the collaboration with all hosts ends and the modules delete its data. If you need an access report, create it first.
+
 ## Privacy {#datenschutz}
 
 The controller is the club. We store the name you choose yourself, a coarse device name such as “Android · Chrome” (no IP address), your passkeys if you set any up, and whom you work with. Your host sees your name, your devices and whether you have a passkey. Modules your host works in get your name and that you help them. The purpose is working together with the member who invited you; the legal basis is Art. 6(1)(b) GDPR, and (f) for what your host sees.

@@ -1,7 +1,7 @@
 // The access report (Art. 15 GDPR, /api/v1/data-export,
 // docs/datenschutz/auskunft.md): the core collects the data of the own
-// account, or with core.privacy.manage of a member, from itself and every
-// module into one ZIP that can be downloaded for 24 hours.
+// account, or with core.privacy.manage of a member or of any account, from
+// itself and every module into one ZIP that can be downloaded for 24 hours.
 import { apiCall, apiGetOrNull } from './api';
 import { ApiError } from './auth';
 
@@ -75,19 +75,27 @@ export function parseExport(v: unknown): DataExport {
   return out;
 }
 
-/** The API of the own report, or with memberId of that member's. */
-export function exportBase(memberId?: string): string {
-  return memberId === undefined ? BASE : `${BASE}/members/${encodeURIComponent(memberId)}`;
+/**
+ * Whose report: the own one (undefined), or with core.privacy.manage that of
+ * a member or of an account (guests and locked accounts included).
+ */
+export type ExportTarget = { member: string } | { account: string } | undefined;
+
+/** The API of the report of target. */
+export function exportBase(target?: ExportTarget): string {
+  if (target === undefined) return BASE;
+  if ('member' in target) return `${BASE}/members/${encodeURIComponent(target.member)}`;
+  return `${BASE}/accounts/${encodeURIComponent(target.account)}`;
 }
 
-export function downloadUrl(memberId?: string): string {
-  return `${exportBase(memberId)}/download`;
+export function downloadUrl(target?: ExportTarget): string {
+  return `${exportBase(target)}/download`;
 }
 
 /** The current job, or null if there is none (the core answers 200 null). */
-export async function getExport(memberId?: string, signal?: AbortSignal): Promise<DataExport | null> {
+export async function getExport(target?: ExportTarget, signal?: AbortSignal): Promise<DataExport | null> {
   try {
-    const data = await apiGetOrNull(exportBase(memberId), signal);
+    const data = await apiGetOrNull(exportBase(target), signal);
     return data === null ? null : parseExport(data);
   } catch (err) {
     // An older core answers 404 instead, for example during an update.
@@ -100,22 +108,22 @@ export async function getExport(memberId?: string, signal?: AbortSignal): Promis
  * Starts a job; 409 "exists" if one is running or ready, 429 "rate_limited"
  * (with retryAfter) after three starts for the person within 24 hours.
  */
-export async function startExport(memberId?: string): Promise<DataExport> {
-  return parseExport(await apiCall('POST', exportBase(memberId)));
+export async function startExport(target?: ExportTarget): Promise<DataExport> {
+  return parseExport(await apiCall('POST', exportBase(target)));
 }
 
 /**
- * Asks whether the report of a member can be downloaded now; 403
- * reauth_required without a fresh confirmation (see useReauth).
+ * Asks whether the report of a member or account can be downloaded now;
+ * 403 reauth_required without a fresh confirmation (see useReauth).
  */
-export async function checkDownload(memberId: string | undefined): Promise<void> {
-  await apiCall('GET', `${downloadUrl(memberId)}/check`);
+export async function checkDownload(target: ExportTarget): Promise<void> {
+  await apiCall('GET', `${downloadUrl(target)}/check`);
 }
 
 /** Deletes the job with its ZIP; one that is gone already counts as done. */
-export async function deleteExport(memberId?: string): Promise<void> {
+export async function deleteExport(target?: ExportTarget): Promise<void> {
   try {
-    await apiCall('DELETE', exportBase(memberId));
+    await apiCall('DELETE', exportBase(target));
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return;
     throw err;

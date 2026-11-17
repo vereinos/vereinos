@@ -203,9 +203,13 @@ type fakeDir struct {
 	err error
 }
 
+// OfAccount knows every account but those whose ID starts with "unknown".
 func (d *fakeDir) OfAccount(_ context.Context, id string) (Person, error) {
 	if p, ok := d.persons["a:"+id]; ok {
 		return p, nil
+	}
+	if strings.HasPrefix(id, "unknown") {
+		return Person{}, ErrNotFound
 	}
 	return Person{AccountID: id, DisplayName: id}, nil
 }

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Lock, LockOpen, Trash2 } from 'lucide-react';
-import { Button } from '@vereinos/ui/components/button';
+import { FileArchive, Lock, LockOpen, Trash2 } from 'lucide-react';
+import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { deleteAccount, lockAccount, unlockAccount, type AdminAccount } from '@/lib/accounts';
+import { accountDataPath, deleteAccount, lockAccount, unlockAccount, type AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
+import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
+import { grantsHave, useGrants } from '@/lib/grants-context';
 import { ADMIN_ROLE, hasRight, RIGHT_ACCOUNTS_MANAGE, type Role } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { reasonFor, type RoleAssignments } from './account-roles';
@@ -44,6 +47,8 @@ export interface AccountActionsOptions {
 export interface AccountActions {
   /** Own rights are known and include core.accounts.manage. */
   enabled: boolean;
+  /** The own rights include core.privacy.manage: the access report of an account. */
+  report: boolean;
   busy: boolean;
   /** Messages and the three dialogs; render once on the page. */
   output: ReactNode;
@@ -71,6 +76,7 @@ export function useAccountActions({ accounts, roles, onUpdated, onDeleted, onSta
   const [focus, setFocus] = useState<string | null>(null);
 
   const enabled = view.state === 'ready' && grants !== null && hasRight(grants, RIGHT_ACCOUNTS_MANAGE);
+  const report = grantsHave(useGrants(), RIGHT_PRIVACY_MANAGE);
   const roleById = new Map(view.state === 'ready' ? view.roles.map((r) => [r.id, r]) : []);
   const heldBy = (id: string) => (view.state === 'ready' ? (view.held.get(id) ?? []) : []);
 
@@ -236,36 +242,62 @@ export function useAccountActions({ accounts, roles, onUpdated, onDeleted, onSta
         onConfirm={confirm}
       >
         <p className="text-body-medium">{t('accounts.delete.text', { name })}</p>
-        <ul className="list-disc pl-6 text-body-medium">
-          <li>{t('accounts.delete.passkeys')}</li>
-          <li>{t('accounts.delete.totp')}</li>
-          <li>{t('accounts.delete.sessions')}</li>
-          <li>{t('accounts.delete.roles')}</li>
-          <li>{t('accounts.delete.modules')}</li>
-        </ul>
-        {open.kind === 'delete' && open.account.memberId !== null && (
-          <p className="text-body-medium">
-            {t(open.account.disabledReason === 'member_left' ? 'accounts.delete.memberLeft' : 'accounts.delete.reinvite')}
-          </p>
+        {open.kind === 'delete' && open.account.kind === 'guest' ? (
+          <>
+            <ul className="list-disc pl-6 text-body-medium">
+              <li>{t('accounts.delete.guestDevices')}</li>
+              <li>{t('accounts.delete.guestHosts')}</li>
+              <li>{t('accounts.delete.modules')}</li>
+            </ul>
+            {report && (
+              <p className="text-body-medium">
+                {t('accounts.delete.reportQuestion')}{' '}
+                <Link
+                  to={accountDataPath(open.account.id)}
+                  className="rounded-small text-primary underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+                >
+                  {t('accounts.delete.reportLink')}
+                </Link>
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <ul className="list-disc pl-6 text-body-medium">
+              <li>{t('accounts.delete.passkeys')}</li>
+              <li>{t('accounts.delete.totp')}</li>
+              <li>{t('accounts.delete.sessions')}</li>
+              <li>{t('accounts.delete.roles')}</li>
+              <li>{t('accounts.delete.modules')}</li>
+            </ul>
+            {open.kind === 'delete' && open.account.memberId !== null && (
+              <p className="text-body-medium">
+                {t(open.account.disabledReason === 'member_left' ? 'accounts.delete.memberLeft' : 'accounts.delete.reinvite')}
+              </p>
+            )}
+          </>
         )}
       </ConfirmDialog>
     </>
   );
 
-  return { enabled, busy, output, reasons, request, register };
+  return { enabled, report, busy, output, reasons, request, register };
 }
 
-/** The buttons of one account; nothing without core.accounts.manage. */
+/**
+ * The buttons of one account: locking and deleting with core.accounts.manage,
+ * the access report with core.privacy.manage.
+ */
 export function AccountActionButtons({ account, actions }: { account: AdminAccount; actions: AccountActions }) {
   const { t } = useTranslation();
   const baseId = useId();
   const { register } = actions;
   const ref = useCallback((el: HTMLElement | null) => register(account.id, el), [register, account.id]);
-  if (!actions.enabled) return null;
+  if (!actions.enabled && !actions.report) return null;
 
   const reasons = actions.reasons(account);
   const primary: Kind = account.status === 'active' ? 'lock' : 'unlock';
-  const shown: Kind[] = [primary, 'delete'];
+  const shown: Kind[] = actions.enabled ? [primary, 'delete'] : [];
   const reasonId = (r: ActionReason) => `${baseId}-${r}`;
   const texts = [...new Set(shown.map((k) => reasons[k]).filter((r): r is ActionReason => r !== null))];
   const vars = { name: account.displayName };
@@ -295,7 +327,19 @@ export function AccountActionButtons({ account, actions }: { account: AdminAccou
 
   return (
     <div className="flex flex-col gap-2 pt-1">
-      <div className="flex flex-wrap gap-2">{shown.map(button)}</div>
+      <div className="flex flex-wrap gap-2">
+        {shown.map(button)}
+        {actions.report && (
+          <Link
+            to={accountDataPath(account.id)}
+            className={buttonVariants({ variant: 'outline' })}
+            aria-label={t('accounts.actions.reportLabel', vars)}
+          >
+            <FileArchive aria-hidden="true" />
+            {t('accounts.actions.report')}
+          </Link>
+        )}
+      </div>
       {texts.map((r) => (
         <p key={r} id={reasonId(r)} className="text-body-small text-on-surface-variant">
           {t(`accounts.reason.${r}`)}
