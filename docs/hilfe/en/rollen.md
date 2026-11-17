@@ -16,6 +16,10 @@ The built-in role **Administration** has all rights, also those of modules insta
 
 So that nobody can give themselves more rights, you can only give a role rights you have yourself, or take them away. Other rights are greyed out with “You do not have this right yourself” next to them. A role with rights you do not have can neither be changed, renamed nor deleted by you; the buttons are off and give the reason. Whoever has the administration may do everything. You confirm every change with a passkey or code if you signed in more than ten minutes ago. What counts is always the check in the core; the page only explains it.
 
+## Suggested roles {#vorgeschlagene-rollen}
+
+Modules can suggest roles when you add or update them (see [Suggested roles](/hilfe/module#vorgeschlagene-rollen)). What you choose there, VereinOS creates here, or it adds the rights of the module to an existing role; after that they are ordinary roles you can rename, change and delete. The same rules apply as by hand, and nobody is assigned a role by this. The audit log marks such roles with the module that suggested them. If you remove the module, the roles stay.
+
 ## Delete a role {#loeschen}
 
 Before deleting, VereinOS asks and says how many accounts have the role. These accounts lose the role and every right no other of their roles gives. If you have the role yourself, an extra notice warns you; after deleting, your rights are loaded again. The audit log records the deletion and every removal. It cannot be undone: create the role again if needed and give it out again.

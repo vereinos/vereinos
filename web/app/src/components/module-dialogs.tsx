@@ -9,13 +9,16 @@ import {
   getCatalog,
   moduleName,
   permissionLabelKey,
+  roleHintChoices,
   type CatalogModule,
+  type RoleHintChoice,
 } from '@/lib/modules';
 import { useApiError } from '@/lib/use-api-error';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
+import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { ReauthCancelled } from './reauth-dialog';
 import { TextField } from './text-field';
 
@@ -53,9 +56,11 @@ type CatalogLoad = { state: 'loading' } | { state: 'error' } | { state: 'ready';
 
 /**
  * "Add module": the modules of the catalog that are not installed, with
- * who publishes each, what each needs, and "Install". A module not from
- * VereinOS has a warning above its rights. onInstall starts the job (with the
- * confirmation dialog); the page then shows its progress.
+ * who publishes each, what each needs, the roles it suggests, and
+ * "Install". A module not from VereinOS has a warning above its rights.
+ * onInstall starts the job (with the confirmation dialog) with the
+ * suggested roles chosen; the page then shows its progress and takes them
+ * over once the module is installed.
  */
 export function AddModuleDialog({
   open,
@@ -64,7 +69,7 @@ export function AddModuleDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onInstall: (m: CatalogModule) => Promise<void>;
+  onInstall: (m: CatalogModule, roles: RoleHintChoice[]) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const errorText = useManageErrorText();
@@ -95,14 +100,14 @@ export function AddModuleDialog({
     };
   }, [open]);
 
-  async function install(m: CatalogModule) {
+  async function install(m: CatalogModule, roles: RoleHintChoice[]) {
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(m.id);
     setError('');
     setErrorFor(null);
     try {
-      await onInstall(m);
+      await onInstall(m, roles);
     } catch (err) {
       setError(errorText(err));
       setErrorFor(m.id);
@@ -167,7 +172,7 @@ export function AddModuleDialog({
                 busy={pending !== null}
                 checking={pending === m.id}
                 errorId={errorFor === m.id ? errorId : undefined}
-                onInstall={() => void install(m)}
+                onInstall={(roles) => void install(m, roles)}
               />
             </li>
           ))}
@@ -207,10 +212,11 @@ function CatalogEntry({
   checking: boolean;
   /** The element with the error of this entry's last install. */
   errorId?: string;
-  onInstall: () => void;
+  onInstall: (roles: RoleHintChoice[]) => void;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
+  const [selected, setSelected] = useRoleHintSelection(m.roleHints);
   const lang = i18n.language;
   const cores = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(m.cpu);
   const memory = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(m.memoryMB);
@@ -251,11 +257,12 @@ function CatalogEntry({
           </ul>
         </div>
       )}
+      <RoleHintsSection hints={m.roleHints} selected={selected} onChange={setSelected} />
       <Button
         className={cn('self-start', busy && !checking && 'opacity-38')}
         aria-disabled={busy || undefined}
         aria-describedby={errorId ? `${titleId} ${errorId}` : titleId}
-        onClick={onInstall}
+        onClick={() => onInstall(roleHintChoices(m.roleHints, selected))}
       >
         {checking ? <Checking /> : t('modules.addDialog.install')}
       </Button>

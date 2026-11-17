@@ -238,6 +238,30 @@
               }
             }
           }
+        },
+        "role_hints": {
+          "type": "array",
+          "description": "Roles the module suggests (sdk/pflicht-endpunkte.md, \"Vorgeschlagene Rollen\"). When the module is added or updated, the administration may take them over; the core creates or extends the roles, never assigns them. Roles must be unique, rights must be listed in provides.rights, and names must not hold format characters such as bidi overrides; the core checks that (vos module validate).",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role", "name", "rights"],
+            "properties": {
+              "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "not": { "enum": ["admin", "rights"] }, "description": "ID of the role; not the built-in role admin." },
+              "name": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["de", "en"],
+                "properties": {
+                  "de": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$" },
+                  "en": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$" }
+                }
+              },
+              "rights": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" }, "description": "Rights of provides.rights." }
+            }
+          }
         }
       }
     },

@@ -103,6 +103,34 @@ type CatalogModule struct {
 	// Previous describes the installed version from its stored
 	// module.json; nil exactly without installation.
 	Previous *CatalogPrevious `json:"previous"`
+	// RoleHints are the suggested roles of the catalog version
+	// (provides.role_hints) with the names of their rights; [] without.
+	RoleHints []CatalogRoleHint `json:"role_hints"`
+}
+
+// CatalogRoleHint is a suggested role of a catalog entry: its ID, name
+// and rights, and the names of these rights from provides.right_names
+// (a right without a name is missing there).
+type CatalogRoleHint struct {
+	Role       string                       `json:"role"`
+	Name       map[string]string            `json:"name"`
+	Rights     []string                     `json:"rights"`
+	RightNames map[string]map[string]string `json:"right_names"`
+}
+
+// roleHints returns the suggested roles of m for the catalog.
+func roleHints(m *manifest.Manifest) []CatalogRoleHint {
+	out := make([]CatalogRoleHint, 0, len(m.Provides.RoleHints))
+	for _, h := range m.Provides.RoleHints {
+		names := map[string]map[string]string{}
+		for _, r := range h.Rights {
+			if n, ok := m.Provides.RightNames[r]; ok {
+				names[r] = n
+			}
+		}
+		out = append(out, CatalogRoleHint{Role: h.Role, Name: h.Name, Rights: h.Rights, RightNames: names})
+	}
+	return out
 }
 
 // CatalogPrevious is the installed version of a module as GET
@@ -336,7 +364,7 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 			Image: m.Image, IngressPath: ingressPath(m),
 			Resources:   CatalogResources{MemoryMB: m.Resources.MemoryMB, CPU: m.Resources.CPU},
 			Permissions: nonNil(m.Permissions), Installed: st != nil, ManifestSHA256: manifestSHA256(e.raw),
-			Consent: []string{}, Unsupported: []string{},
+			Consent: []string{}, Unsupported: []string{}, RoleHints: roleHints(m),
 		}
 		if st != nil {
 			cm.InstalledVersion = st.Version
