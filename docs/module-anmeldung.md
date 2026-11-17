@@ -37,11 +37,20 @@ Passen Client oder `redirect_uri` nicht (Schritt 2), bekommt ein Browser (`Accep
 | --- | --- |
 | `sub` | Pseudonyme Kennung, je Modul verschieden (pairwise, OIDC Core §8.1): base64url(HMAC-SHA256(k, client_id ‖ 0x00 ‖ Konto-ID)), k per HKDF aus `core.key` („vereinos oidc pairwise v1“). Für dasselbe Modul immer gleich, auch nach Neustarts. Sie wird nicht gespeichert, weil sie sich jederzeit neu berechnen lässt. |
 | `name` | Anzeigename des Kontos (selbst gewählt, darf ein Pseudonym sein) |
-| `vos_rights` | Die Rechte aus `provides.rights` des Moduls, die das Konto über seine Rollen hat. `admin` hat alle. Nie Kern-Rechte und nie Rechte anderer Module. |
+| `vos_rights` | Die Rechte aus `provides.rights` des Moduls, die das Konto über seine Rollen hat. `admin` hat alle. Nie Kern-Rechte und nie Rechte anderer Module. Bei einem Gast genau seine wirksamen Gast-Rechte (siehe unten). |
 | `locale` | Die Sprache, die die Person an ihrem Konto gewählt hat (BCP 47 aus der festen Liste, z. B. `fr` oder `zh-Hans`). Nur, wenn sie eine gewählt hat. |
+| `vos_guest` | `true`, wenn das Konto ein Gast ist (eingeladene Helferin ohne Mitgliedschaft, [Konzept](konzept-gastkonten.md)). Fehlt bei allen anderen Konten. |
 | nur im ID-Token: `iss`, `aud` (= Modul-ID), `exp`, `iat`, `auth_time` (Anmeldung der Kern-Sitzung), `nonce` | Prüfung des Tokens durch das Modul |
 
 Keine E-Mail-Adresse: Der Kern speichert keine. Konto- und Mitglieds-ID verlassen den Kern nie.
+
+### Gäste (`vos_guest`)
+
+Ein Gast meldet sich nur an einem Modul an, dessen `provides.guest_rights` die Administration bestätigt hat (gespeichertes Manifest, nicht der Katalog), und nur, solange er dort ein **wirksames Gast-Recht** hat: Das Recht steht in `guest_rights` und `provides.rights` des Moduls, und ein aktiver Gastgeber des Gasts hat vereinsweit ein Recht des Moduls außerhalb von `guest_rights` (`access.GuestRights`, [Konzept](konzept-gastkonten.md) E3). Sonst zeigt `/oidc/authorize` die Fehlerseite `guest_not_allowed` (`403`, keine Weiterleitung, auch bei `prompt=none`). Mit Recht bekommt der Gast einen Code für sein Gast-Konto; `auth_time` ist die Anmeldung seiner Geräte-Sitzung.
+
+Token und UserInfo prüfen bei jedem Abruf neu: `vos_rights` sind genau die wirksamen Gast-Rechte, dazu `vos_guest: true`. Hat der Gast kein wirksames Recht mehr (etwa weil der Gastgeber sein Modulrecht verloren hat), verhält er sich wie ein gesperrtes Konto: `invalid_grant` am Token-Endpunkt, `401` an UserInfo. Kern-Rechte, Rollen oder `admin` bekommt ein Gast nie.
+
+**Regel für Module:** Ein Gast-Recht wirkt nur über Objektfreigaben. Ein Modul gibt einem Konto mit `vos_guest: true` nur Zugriff auf das, was ein Mitglied ihm ausdrücklich freigegeben hat, und prüft dafür `vos_guest` (in Go `Identity.Guest` von `vosauth.VerifyIDToken`; ein `vos_guest`, das kein Wahrheitswert ist, macht das Token ungültig). Listen des Vereins, Mitgliederdaten oder fremde Objekte sieht ein Gast im Modul nicht, auch wenn sein Gast-Recht gleich heißt wie ein Recht für Mitglieder. Tests stellen Gäste mit `vosauthtest.WithGuest` aus.
 
 `locale` fehlt, solange die Person keine Sprache am Konto gewählt hat (Einstellungen, Einrichtungsassistent oder `vos account language`). Wie `name` geht sie ohne eigenen Scope mit. Ein Modul nimmt dann die Sprache des Browsers (`Accept-Language`) und, wenn es diese nicht anbietet, Englisch. Eine gewählte Sprache, die das Modul nicht anbietet, behandelt es genauso. `vosauth.VerifyIDToken` liefert sie als `Identity.Locale`; ein fehlerhafter Wert ergibt `""` und macht das Token nicht ungültig. Module mit der oberen Leiste brauchen `locale` nicht: Die Leiste meldet die Kontosprache selbst (`vos-topbar-language`, siehe [obere Leiste](../sdk/topbar.md)). Die Sprache gilt ab der nächsten Anmeldung am Modul.
 

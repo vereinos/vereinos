@@ -1,9 +1,13 @@
 import { act } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { INVITE_WIZARD_KEY, PASSKEY_WIZARD_KEY } from '@/lib/guests';
+import { GUEST_APP_KEY, INVITE_WIZARD_KEY, PASSKEY_WIZARD_KEY } from '@/lib/guests';
+import { replacePage } from '@/lib/reload';
 import { renderMembersApp, type } from '@/test/members';
 import { click, flush, jsonResponse, RIGHTS_ADMIN, RIGHTS_NONE, SIGNED_IN, SIGNED_OUT, warmUp } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
+
+// The waiting page leaves the app for a module; the tests only record it.
+vi.mock('@/lib/reload', async (original) => ({ ...(await original<typeof import('@/lib/reload')>()), replacePage: vi.fn() }));
 
 // The pages of guests and "My helpers" (docs/konzept-gastkonten.md,
 // job gastkonten-2): guest state, /gast with peek and accept, the waiting
@@ -143,7 +147,11 @@ async function submit(form: HTMLFormElement | null | undefined) {
 
 beforeAll(() => warmUp('/'));
 
-afterEach(() => window.history.replaceState(null, '', '/'));
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+  vi.mocked(replacePage).mockClear();
+  window.localStorage.removeItem(GUEST_APP_KEY);
+});
 
 describe('guest state', () => {
   it.each(['/', '/verwaltung', '/konto/sicherheit'])('sends a guest from %s to the waiting page, without the shell', async (path) => {
@@ -198,6 +206,150 @@ describe('guest state', () => {
     await flush();
     expect(app.current().pathname).toBe('/gast/zugang');
     expect(app.container.querySelector('h1')?.textContent).toBe('Mein Gastzugang');
+  });
+});
+
+const IMKEREI = { id: 'imkerei', name: { de: 'Imkerei', en: 'Beekeeping' }, url: 'https://imkerei-k7m2qx9a.verein.example/' };
+const GARTEN = { id: 'garten', name: { de: 'Garten', en: 'Garden' }, url: 'https://garten-abcdefgh.verein.example/' };
+
+/** GET /api/v1/topbar of a guest with modules. */
+function topbar(modules: unknown[]): Record<string, Answer> {
+  return {
+    'GET /api/v1/topbar': () =>
+      jsonResponse({ account: { displayName: 'Tom', guest: true }, coreUrl: 'http://localhost:3000', modules, counters: {} }),
+  };
+}
+
+describe('into the module', () => {
+  it('goes straight into the only module, replacing the waiting page', async () => {
+    const api = stub(guestRoutes(topbar([IMKEREI])), { guestOnly: true });
+    await renderMembersApp({ path: '/' });
+    await flush();
+    await flush();
+    expect(replacePage).toHaveBeenCalledTimes(1);
+    expect(replacePage).toHaveBeenCalledWith(IMKEREI.url);
+    expect(api.calls()).toContain('GET /api/v1/topbar');
+    expect(api.unexpected).toEqual([]);
+  });
+
+  it('goes to the module chosen last when it is still there', async () => {
+    window.localStorage.setItem(GUEST_APP_KEY, JSON.stringify({ account: 'g-1', app: 'garten' }));
+    stub(guestRoutes(topbar([IMKEREI, GARTEN])), { guestOnly: true });
+    await renderMembersApp({ path: '/gast/start' });
+    await flush();
+    await flush();
+    expect(replacePage).toHaveBeenCalledWith(GARTEN.url);
+  });
+
+  it.each([
+    ['nothing chosen', null],
+    ['chosen by another account', { account: 'g-2', app: 'garten' }],
+    ['chosen module gone', { account: 'g-1', app: 'kasse' }],
+  ])('lists "Your apps" with %s; a click remembers the choice', async (_name, saved) => {
+    if (saved) window.localStorage.setItem(GUEST_APP_KEY, JSON.stringify(saved));
+    const api = stub(guestRoutes(topbar([IMKEREI, GARTEN])), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/start' });
+    await flush();
+    await flush();
+    expect(replacePage).not.toHaveBeenCalled();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Deine Apps');
+    expect(document.activeElement).toBe(app.container.querySelector('h1'));
+    const links = [...app.container.querySelectorAll<HTMLAnchorElement>('main ul a')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Garten', GARTEN.url],
+      ['Imkerei', IMKEREI.url],
+    ]);
+    // jsdom does not leave the page; the link still runs its handler.
+    const stay = (e: Event) => e.preventDefault();
+    window.addEventListener('click', stay);
+    try {
+      await click(links[1]!);
+    } finally {
+      window.removeEventListener('click', stay);
+    }
+    expect(JSON.parse(window.localStorage.getItem(GUEST_APP_KEY) ?? 'null')).toEqual({ account: 'g-1', app: 'imkerei' });
+    expect(app.text()).toContain('Mein Gastzugang');
+    expect(api.unexpected).toEqual([]);
+  });
+
+  it.each([
+    ['no module', () => jsonResponse({ account: { displayName: 'Tom', guest: true }, coreUrl: 'http://localhost:3000', modules: [], counters: {} })],
+    ['an error', () => jsonResponse({ error: 'internal' }, 500)],
+    ['an answer that does not fit', () => jsonResponse({ modules: [IMKEREI] })],
+  ])('keeps the waiting page with %s', async (_name, answer) => {
+    const api = stub(guestRoutes({ 'GET /api/v1/topbar': answer }, [HOSTS[1]!]), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/start' });
+    await flush();
+    await flush();
+    expect(replacePage).not.toHaveBeenCalled();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Noch nichts freigegeben');
+    expect(app.text()).toContain('Erika gibt dir in einem Modul wie der Imkerei etwas frei.');
+    expect(api.unexpected).toEqual([]);
+  });
+
+  it('never follows a javascript: or relative address', async () => {
+    const evil = [
+      { id: 'boese', name: { de: 'Böse' }, url: 'javascript:alert(1)' },
+      { id: 'relativ', name: { de: 'Relativ' }, url: '/verwaltung' },
+    ];
+    window.localStorage.setItem(GUEST_APP_KEY, JSON.stringify({ account: 'g-1', app: 'boese' }));
+    stub(guestRoutes(topbar(evil)), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/start' });
+    await flush();
+    await flush();
+    expect(replacePage).not.toHaveBeenCalled();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Noch nichts freigegeben');
+    expect(app.container.innerHTML).not.toContain('javascript:');
+
+    stub(guestRoutes(topbar([...evil, IMKEREI])), { guestOnly: true });
+    await renderMembersApp({ path: '/gast/start' });
+    await flush();
+    await flush();
+    expect(replacePage).toHaveBeenCalledWith(IMKEREI.url);
+  });
+
+  it('lists the apps in "My guest access" with the same links', async () => {
+    const api = stub(guestRoutes(topbar([IMKEREI])), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/zugang' });
+    await flush();
+    await flush();
+    expect(replacePage).not.toHaveBeenCalled();
+    const section = app.container.querySelector('section[aria-labelledby="guest-apps-title"]');
+    expect(section?.querySelector('h2')?.textContent).toBe('Deine Apps');
+    expect([...(section?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual([IMKEREI.url]);
+    expect(api.unexpected).toEqual([]);
+  });
+
+  it('says in "My guest access" when nothing is shared', async () => {
+    stub(guestRoutes(topbar([])), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/zugang' });
+    await flush();
+    await flush();
+    expect(app.container.querySelector('section[aria-labelledby="guest-apps-title"]')?.textContent).toContain('Noch nichts freigegeben.');
+  });
+});
+
+describe('/gast/abmelden', () => {
+  it('signs out only after the click on the button', async () => {
+    const api = stub(guestRoutes({ 'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }) }), { guestOnly: true });
+    const app = await renderMembersApp({ path: '/gast/abmelden' });
+    await flush();
+    expect(app.current().pathname).toBe('/gast/abmelden');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Abmelden');
+    expect(api.calls().filter((c) => c.includes('logout'))).toEqual([]);
+    const back = [...app.container.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => a.textContent === 'Zurück zu Mein Gastzugang');
+    expect(back?.getAttribute('href')).toBe('/gast/zugang');
+    await click(button(app.container.querySelector('main')!, 'Abmelden'));
+    await flush();
+    expect(api.calls().filter((c) => c.includes('logout'))).toEqual(['POST /api/v1/auth/logout']);
+    expect(api.unexpected).toEqual([]);
+  });
+
+  it('sends a member away', async () => {
+    stub({}, { status: MEMBER });
+    const app = await renderMembersApp({ path: '/gast/abmelden' });
+    await flush();
+    expect(app.current().pathname).toBe('/');
   });
 });
 

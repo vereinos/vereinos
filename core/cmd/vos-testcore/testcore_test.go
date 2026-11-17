@@ -920,7 +920,7 @@ func TestLanguageCookie(t *testing.T) {
 		})
 	}
 	disc := do(t, h, http.MethodGet, "http://localhost:8399/.well-known/openid-configuration", nil, nil)
-	if body, _ := io.ReadAll(disc.Body); !strings.Contains(string(body), `"locale"`) {
-		t.Errorf("discovery does not name locale: %s", body)
+	if body, _ := io.ReadAll(disc.Body); !strings.Contains(string(body), `"locale"`) || !strings.Contains(string(body), `"vos_guest"`) {
+		t.Errorf("discovery does not name locale and vos_guest: %s", body)
 	}
 }

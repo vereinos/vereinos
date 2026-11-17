@@ -41,6 +41,14 @@ func (r rightsMap) Guest(_ context.Context, id string) (bool, error) {
 	return strings.HasPrefix(id, "guest"), nil
 }
 
+// GuestHosts: every guest has the host "host-hans".
+func (r rightsMap) GuestHosts(_ context.Context, id string) ([]string, error) {
+	if strings.HasPrefix(id, "guest") {
+		return []string{"host-hans"}, nil
+	}
+	return []string{}, nil
+}
+
 // headerID identifies the account named in X-Test-Account; its session is
 // fresh unless X-Test-Stale is set.
 type headerID struct{}

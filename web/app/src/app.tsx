@@ -18,7 +18,7 @@ import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { GrantsProvider } from '@/lib/grants-context';
-import { GUEST_ACCESS_PATH, GUEST_PATH, GUEST_START_PATH, HELPERS_PATH } from '@/lib/guests';
+import { GUEST_ACCESS_PATH, GUEST_SIGN_OUT_PATH, GUEST_PATH, GUEST_START_PATH, HELPERS_PATH } from '@/lib/guests';
 import { HELP_PATH } from '@/lib/help';
 import { INBOX_PATH } from '@/lib/inbox';
 import { MAIL_PATH } from '@/lib/mail';
@@ -55,6 +55,7 @@ import { DepartmentsWizardPage } from '@/pages/departments-wizard';
 import { DomainPage } from '@/pages/domain';
 import { GuestAcceptPage } from '@/pages/guest-accept';
 import { GuestAccessPage } from '@/pages/guest-access';
+import { GuestSignOutPage } from '@/pages/guest-sign-out';
 import { GuestStartPage } from '@/pages/guest-start';
 import { HelpPage } from '@/pages/help';
 import { HomePage } from '@/pages/home';
@@ -148,6 +149,7 @@ export function App() {
             {/* The pages of a guest, without the shell; the guard lets guests reach only these. */}
             <Route path={GUEST_START_PATH} element={<GuestStartPage />} />
             <Route path={GUEST_ACCESS_PATH} element={<GuestAccessPage />} />
+            <Route path={GUEST_SIGN_OUT_PATH} element={<GuestSignOutPage />} />
             <Route element={<AppShell />}>
               {/* Members' area: every signed-in account. */}
               <Route index element={<HomePage />} />

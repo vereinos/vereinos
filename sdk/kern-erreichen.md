@@ -114,7 +114,7 @@ Authorization: Basic <client_id:client_secret>
 - **Mehrfacheinträge:** Ein Gast mit mehreren Gastgebern steht einmal je Gastgeber darin. Das Modul zeigt ihn trotzdem nur einmal an und verrät einem Gastgeber nicht, dass der Gast noch andere Gastgeber hat.
 - **Freigaben nur im eigenen Paar:** Ein Gastgeber darf nur an `sub` aus Paaren freigeben, in denen er selbst `host` ist (der Aufrufer ist `host`). Ein `sub` aus dem Paar eines anderen Gastgebers bekommt keine Freigabe.
 - **Abgleich:** Fehlt ein Paar beim nächsten Abruf, endet die Freigabe des Gastgebers an diesen Helfer, wie beim Mitgliederverzeichnis. Das Modul erfährt nicht, warum (Beziehung beendet, Konto gesperrt, Recht entzogen).
-- **Gäste anmelden:** Ob ein Gast sich am Modul anmelden kann, und der Claim `vos_guest`, kommen mit Gäste 4b.
+- **Gäste anmelden:** Ein Gast meldet sich am Modul nur mit einem wirksamen Gast-Recht an. Sein ID-Token trägt `vos_guest: true`, `vos_rights` enthält nur seine wirksamen Gast-Rechte; bei Mitgliedern fehlt `vos_guest` ([Anmeldung an Modulen](../docs/module-anmeldung.md#gäste-vos_guest)). Das Modul gibt einem Konto mit `vos_guest` nur über Objektfreigaben aus diesem Verzeichnis Zugriff: auf das, was ein Gastgeber dem `sub` freigegeben hat, sonst auf nichts.
 
 **ETag, Häufigkeit und Fehler** wie beim Mitgliederverzeichnis: starkes `ETag`, `Cache-Control: private, no-cache`, `304` auf `If-None-Match`, höchstens alle 5 Minuten oder bei Bedarf; `401 invalid_client`, `403 forbidden` ohne `core.helpers.read` im gespeicherten Manifest, `400 invalid_request`, `405` mit `Allow: GET, HEAD`.
 

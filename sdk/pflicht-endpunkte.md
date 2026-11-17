@@ -150,7 +150,7 @@ Ein Mitglied kann Helfer einladen, auch Menschen ohne Mitgliedschaft (Gäste, [K
 - 1–8 Rechte, jedes einmal, nur aus `provides.rights`. Mindestens ein Recht aus `provides.rights` bleibt draußen: Nur wer ein solches Recht vereinsweit hat, kann im Modul Gastgeber sein.
 - **Nur Rechte, die ohne Objektfreigabe eines Mitglieds keinen Zugriff geben.** Ein Gast-Recht erlaubt höchstens, an dem mitzuarbeiten, was ein Gastgeber dem Gast ausdrücklich freigibt (etwa `imkerei.helfen`: Völker sehen, die ein Halter freigegeben hat). Ein Recht wie „alle Stände lesen“ gehört nie hinein.
 - Die Administration bestätigt die Gast-Rechte im Zustimmungsdialog bei der Installation; neue oder erweiterte Gast-Rechte ändern `provides` und brauchen beim Update ihre Zustimmung. Bis dahin gelten die zuletzt bestätigten.
-- Gäste stehen nur dann im [Helferverzeichnis](kern-erreichen.md#helferverzeichnis), wenn das Modul bestätigte Gast-Rechte hat. Wann ein Gast sich am Modul anmelden kann und was der Claim `vos_guest` bedeutet, kommt mit Gäste 4b.
+- Gäste stehen nur dann im [Helferverzeichnis](kern-erreichen.md#helferverzeichnis), wenn das Modul bestätigte Gast-Rechte hat. Ein Gast meldet sich nur an, solange er ein wirksames Gast-Recht hat (ein Gastgeber hat ein Recht des Moduls außerhalb von `guest_rights`); sein ID-Token trägt dann `vos_guest: true` und als `vos_rights` nur diese Gast-Rechte ([Anmeldung an Modulen](../docs/module-anmeldung.md#gäste-vos_guest)). Das Modul gibt ihm nur über Objektfreigaben eines Mitglieds Zugriff.
 
 ```json
 "provides": {

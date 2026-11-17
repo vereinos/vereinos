@@ -61,6 +61,8 @@ func (a testAuth) HasRight(_ context.Context, id string, right access.Right) (bo
 
 func (testAuth) Guest(context.Context, string) (bool, error) { return false, nil }
 
+func (testAuth) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
+
 // countingRoles counts the reads of the role list.
 type countingRoles struct {
 	*roles.Service

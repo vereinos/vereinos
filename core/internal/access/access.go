@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -145,35 +147,112 @@ type RightChecker interface {
 	HasRight(ctx context.Context, principalID string, right Right) (bool, error)
 }
 
-// ModuleViewer is what ModuleVisible asks (roles.Service).
+// ModuleViewer is what ModuleVisible and GuestRights ask (roles.Service).
 type ModuleViewer interface {
 	RightChecker
 	// Guest reports whether the account is a guest; false for an unknown
 	// account.
 	Guest(ctx context.Context, accountID string) (bool, error)
+	// GuestHosts returns the accounts of the active hosts of an active
+	// guest: regular, unlocked accounts of the members whose "My helpers"
+	// list it. An error is never an empty list.
+	GuestHosts(ctx context.Context, guestID string) ([]string, error)
 }
 
-// ModuleVisible reports whether the account may see a module that
-// provides moduleRights (manifest provides.rights): in the top bar, the
-// desk, the calendar, its notifications and counters and at its sign-in. A
-// guest sees no module (guest rights come later); every other account
-// sees a module without rights, else needs one of them. It is the one
-// place of this rule.
-func ModuleVisible(ctx context.Context, v ModuleViewer, accountID string, moduleRights []string) (bool, error) {
+// Module is what ModuleVisible and GuestRights need to know of a module.
+type Module struct {
+	ID string
+	// Rights are provides.rights of the manifest.
+	Rights []string
+	// GuestRights are provides.guest_rights of the stored manifest, the one
+	// the administration agreed to. Callers that show nothing to guests
+	// leave it empty.
+	GuestRights []string
+}
+
+// ModuleVisible reports whether the account may see module m: in the top
+// bar, the desk, the calendar, its notifications and counters and at its
+// sign-in. A guest sees a module only with an effective guest right
+// (GuestRights); every other account sees a module without rights, else
+// needs one of them. It is the one place of this rule.
+func ModuleVisible(ctx context.Context, v ModuleViewer, accountID string, m Module) (bool, error) {
 	guest, err := v.Guest(ctx, accountID)
-	if err != nil || guest {
+	if err != nil {
 		return false, err
 	}
-	if len(moduleRights) == 0 {
+	if guest {
+		rights, err := guestRights(ctx, v, accountID, m)
+		return err == nil && len(rights) > 0, err
+	}
+	if len(m.Rights) == 0 {
 		return true, nil
 	}
-	for _, r := range moduleRights {
+	for _, r := range m.Rights {
 		ok, err := v.HasRight(ctx, accountID, Right(r))
 		if err != nil || ok {
-			return ok, err
+			return ok && err == nil, err
 		}
 	}
 	return false, nil
+}
+
+// GuestRights returns the effective guest rights of the account in module
+// m, sorted and never nil; empty for an account that is no guest. They are
+// computed at every call and never stored (docs/konzept-gastkonten.md, E3):
+// a right r counts only if
+//
+//   - the account is an active guest,
+//   - r is in m.GuestRights and m.Rights and starts with m.ID + "." (never
+//     a core right or one of another module), and
+//   - an active host of the guest holds, club-wide, a right of m.Rights
+//     outside m.GuestRights.
+//
+// Any error gives no rights.
+func GuestRights(ctx context.Context, v ModuleViewer, accountID string, m Module) ([]string, error) {
+	guest, err := v.Guest(ctx, accountID)
+	if err != nil || !guest {
+		return []string{}, err
+	}
+	return guestRights(ctx, v, accountID, m)
+}
+
+// guestRights is GuestRights for an account known to be a guest.
+func guestRights(ctx context.Context, v ModuleViewer, guestID string, m Module) ([]string, error) {
+	own := func(r string) bool {
+		return m.ID != "" && strings.HasPrefix(r, m.ID+".") && !strings.HasPrefix(r, "core.") && slices.Contains(m.Rights, r)
+	}
+	out := []string{}
+	for _, r := range m.GuestRights {
+		if own(r) && !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	var hostRights []Right
+	for _, r := range m.Rights {
+		if own(r) && !slices.Contains(m.GuestRights, r) {
+			hostRights = append(hostRights, Right(r))
+		}
+	}
+	if len(out) == 0 || len(hostRights) == 0 {
+		return []string{}, nil
+	}
+	hosts, err := v.GuestHosts(ctx, guestID)
+	if err != nil {
+		return []string{}, err
+	}
+	for _, h := range hosts {
+		for _, r := range hostRights {
+			ok, err := v.HasRight(ctx, h, r)
+			if err != nil {
+				return []string{}, err
+			}
+			if ok {
+				slices.Sort(out)
+				return out, nil
+			}
+		}
+	}
+	return []string{}, nil
 }
 
 // DenyAll is a safe placeholder Authorizer that fails closed: it refuses

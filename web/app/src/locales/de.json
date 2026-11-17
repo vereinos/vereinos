@@ -3344,7 +3344,10 @@
     "error": "Deine Gastgeber ließen sich nicht laden.",
     "oneHost": "{{name}} gibt dir in einem Modul wie der Imkerei etwas frei.",
     "manyHosts": "Deine Gastgeber geben dir in einem Modul wie der Imkerei etwas frei.",
-    "later": "Sobald das passiert ist, geht es hier weiter. Du bleibst auf diesem Gerät angemeldet."
+    "later": "Sobald das passiert ist, geht es hier weiter. Du bleibst auf diesem Gerät angemeldet.",
+    "appsTitle": "Deine Apps",
+    "appsIntro": "Wähle, wo du weitermachen möchtest.",
+    "opening": "Deine Apps werden geöffnet …"
   },
   "guestAccess": {
     "title": "Mein Gastzugang",
@@ -3354,6 +3357,12 @@
       "button": "Abmelden",
       "label": "Abmelden und Mein Gastzugang",
       "access": "Mein Gastzugang"
+    },
+    "apps": {
+      "title": "Deine Apps",
+      "loading": "Deine Apps werden geladen …",
+      "error": "Deine Apps ließen sich nicht laden.",
+      "none": "Noch nichts freigegeben. Sobald dir jemand etwas freigibt, steht es hier."
     },
     "name": {
       "title": "Name",
@@ -3383,6 +3392,11 @@
       "leaveLast": "{{name}} ist dein letzter Gastgeber. Dein Konto wird gesperrt und nach 7 Tagen gelöscht.",
       "left": "Gastgeber verlassen."
     }
+  },
+  "guestSignOut": {
+    "title": "Abmelden",
+    "text": "Du meldest dich auf diesem Gerät ab. Wieder hinein kommst du mit einem neuen Link deines Gastgebers oder, falls eingerichtet, mit deinem Passkey.",
+    "back": "Zurück zu Mein Gastzugang"
   },
   "helpers": {
     "menu": "Meine Helfer",

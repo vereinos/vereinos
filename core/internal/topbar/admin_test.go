@@ -109,6 +109,8 @@ func (failingRights) HasRight(context.Context, string, access.Right) (bool, erro
 
 func (failingRights) Guest(context.Context, string) (bool, error) { return false, nil }
 
+func (failingRights) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
+
 func TestAdminEntryRightsFail(t *testing.T) {
 	h, err := NewHandler(Options{
 		CoreURL: coreURL, AdminURL: adminURL, Identifier: fakeIdentifier{},
@@ -222,6 +224,9 @@ func checkSchema(schema, v any, at string) error {
 		if _, ok := v.(bool); !ok {
 			return fmt.Errorf("%s: not a boolean", at)
 		}
+	}
+	if c, ok := s["const"]; ok && c != v {
+		return fmt.Errorf("%s: %v is not %v", at, v, c)
 	}
 	return nil
 }

@@ -295,7 +295,8 @@ export class VosTopbar extends HTMLElement {
     start.append(el('span', { class: 'app-name', title: appName || undefined }, appName));
 
     const end = el('div', { class: 'end' });
-    if (this.state === 'ready') {
+    // A guest has no bell, inbox or chat, whatever the data says.
+    if (this.state === 'ready' && !this.data?.guest) {
       for (const c of COUNTERS) {
         const count = this.data?.counters[c.key];
         if (count) end.append(this.counterLink(lang, c, count.unread, count.url));
@@ -414,9 +415,11 @@ export class VosTopbar extends HTMLElement {
     const sheet = this.appsOpen && !wideWindow();
     const tiles = el('ul', { class: 'tiles', role: 'list' });
     const adminArea = this.inAdminArea();
-    tiles.append(el('li', {}, this.tile(this.coreLink('/'), translate(lang, 'core'), !current && !adminArea, 'tile:core')));
+    // A guest sees only its modules: no club, no administration.
+    const guest = !!this.data?.guest;
+    if (!guest) tiles.append(el('li', {}, this.tile(this.coreLink('/'), translate(lang, 'core'), !current && !adminArea, 'tile:core')));
     // Right after the club: only for accounts with an administration right.
-    const adminUrl = safeUrl(this.data?.admin?.url);
+    const adminUrl = guest ? undefined : safeUrl(this.data?.admin?.url);
     if (adminUrl) tiles.append(el('li', {}, this.tile(adminUrl, translate(lang, 'admin'), adminArea, 'tile:admin')));
     const mods = [...(this.data?.modules ?? [])].sort((a, b) => moduleName(a, lang).localeCompare(moduleName(b, lang), lang));
     for (const m of mods) {
@@ -487,12 +490,22 @@ export class VosTopbar extends HTMLElement {
   }
 
   private profileMenu(lang: Language, name: string): HTMLElement {
+    // A guest has no account settings and no desk in the core; it signs out
+    // on a page of the core, by a click there, never by a link alone.
+    const links = this.data?.guest
+      ? [
+          el('a', { class: 'menu-link', href: this.coreLink('/gast/zugang'), 'data-focus': 'guest-access' }, translate(lang, 'guestAccess')),
+          el('a', { class: 'menu-link', href: this.coreLink('/gast/abmelden'), 'data-focus': 'sign-out' }, translate(lang, 'signOut')),
+        ]
+      : [
+          el('a', { class: 'menu-link', href: this.coreLink('/konto/sicherheit'), 'data-focus': 'security' }, translate(lang, 'security')),
+          el('a', { class: 'menu-link', href: this.coreLink('/'), 'data-focus': 'to-core' }, translate(lang, 'toCore')),
+        ];
     const menu = el(
       'div',
       { id: PROFILE_ID, class: 'panel profile', role: 'dialog', 'aria-labelledby': PROFILE_TITLE_ID },
       el('p', { id: PROFILE_TITLE_ID, class: 'profile-name' }, name || translate(lang, 'profile')),
-      el('a', { class: 'menu-link', href: this.coreLink('/konto/sicherheit'), 'data-focus': 'security' }, translate(lang, 'security')),
-      el('a', { class: 'menu-link', href: this.coreLink('/'), 'data-focus': 'to-core' }, translate(lang, 'toCore')),
+      ...links,
     );
     menu.hidden = !this.profileOpen;
     return menu;
