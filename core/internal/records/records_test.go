@@ -2,6 +2,7 @@ package records
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -213,10 +214,10 @@ func TestGroupMembers(t *testing.T) {
 		lang string
 		want []string
 	}{
-		{"de", []string{"Art. 9 DSGVO", "Regelgruppen speichern keine Personendaten", "Prüfprotokoll", "löscht sofort"}},
-		{"en", []string{"Art. 9 GDPR", "Rule groups store no personal data", "audit log", "at once"}},
+		{"de", []string{"Art. 9 DSGVO", "Regelgruppen speichern keine Personendaten", "Prüfprotokoll", "löscht sofort", "lit. b, soweit", "Art. 21"}},
+		{"en", []string{"Art. 9 GDPR", "Rule groups store no personal data", "audit log", "at once", "(b) where", "Art. 21"}},
 	} {
-		text := strings.Join([]string{r.Purpose.In(c.lang), r.DataCategories.In(c.lang), r.Retention.In(c.lang)}, " ")
+		text := strings.Join([]string{r.Purpose.In(c.lang), r.DataCategories.In(c.lang), r.Retention.In(c.lang), r.LegalBasis.In(c.lang)}, " ")
 		for _, w := range c.want {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s: %q missing", c.lang, w)
@@ -225,6 +226,14 @@ func TestGroupMembers(t *testing.T) {
 	}
 	if r.Storage != "group_members" || r.RetentionDays != nil {
 		t.Errorf("storage %q, retention days %v", r.Storage, r.RetentionDays)
+	}
+	// The record of processing activities in the docs says the same.
+	doc, err := os.ReadFile("../../../docs/datenschutz/gruppen.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(doc), "**Rechtsgrundlage:** "+r.LegalBasis.De) {
+		t.Errorf("docs/datenschutz/gruppen.md does not have the legal basis %q", r.LegalBasis.De)
 	}
 }
 

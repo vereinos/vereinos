@@ -608,8 +608,8 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Depar
 }
 
 // Delete removes a department without sub-departments, fee types,
-// memberships and group rules naming it; otherwise it returns an InUseError naming the first of
-// them it finds in this order.
+// memberships and group rules naming it; otherwise it returns an
+// InUseError naming the first of them it finds in this order.
 func (s *Service) Delete(ctx context.Context, by audit.Actor, id string) error {
 	if !ValidID(id) {
 		return ErrNotFound

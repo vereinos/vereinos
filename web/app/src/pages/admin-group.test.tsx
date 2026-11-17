@@ -143,6 +143,23 @@ describe('a rule group', () => {
     expect(lines(main(app.container))[0]!.textContent).toContain('Zeile 1: Diese Abteilung gibt es nicht mehr. Lade die Seite neu.');
   });
 
+  it('announces a removed line in its live region', async () => {
+    stubGroupsApi({ groups: [YOUTH], departments: TREE });
+    const app = await renderMembersApp({ path: `${PATH}/${YOUTH.id}` });
+    await flush();
+    const m = main(app.container);
+    const live = m.querySelector('[data-rule-removed]')!;
+    expect(live.getAttribute('aria-live')).toBe('polite');
+    expect(live.textContent).toBe('');
+    await click(byText(m, 'button', 'Zeile hinzufügen'));
+    await click(lines(m)[0]!.querySelector('button[aria-label="Zeile 1 entfernen"]'));
+    expect(live.textContent).toBe('Zeile 1 entfernt.');
+    expect(lines(m)).toHaveLength(1);
+    // The next change ends the announcement.
+    await click(byText(m, 'button', 'Zeile hinzufügen'));
+    expect(live.textContent).toBe('');
+  });
+
   it('only lists the rule without core.groups.write, and asks for no preview', async () => {
     const { mock } = stubGroupsApi({
       groups: [ruleGroup(2, 'Jugend Fußball', [{ department_id: deptId(1), subtree: true, fee_type_id: null }, { department_id: deptId(1), subtree: false, fee_type_id: deptId(102) }])],
@@ -156,7 +173,9 @@ describe('a rule group', () => {
     expect([...rule.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Fußball mit Unterabteilungen', 'Fußball, Beitragsart Kinder']);
     expect(rule.querySelector('select')).toBeNull();
     expect(mock.mock.calls.map(([u]) => String(u))).not.toContain('/api/v1/groups/preview');
-    expect(main(app.container).querySelector('[aria-label^="Aktionen"]')).toBeNull();
+    // Reading only: the menu prints, nothing else.
+    await click(main(app.container).querySelector('button[aria-label="Aktionen für Jugend Fußball"]'));
+    expect([...app.container.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual(['Drucken']);
   });
 });
 
@@ -194,7 +213,9 @@ describe('a group by hand', () => {
     await click(dialog.querySelector('button[type="submit"]'));
     await flush();
     expect(app.current().pathname).toBe(PATH);
-    expect(app.text()).toContain('Übungsleiter ist gelöscht.');
+    expect(app.text()).toContain('Gruppe gelöscht.');
+    // No name in the router state: it ends up in the session history.
+    expect(app.locations.map((l) => JSON.stringify(l.state ?? null)).join(' ')).not.toContain('Übungsleiter');
   });
 
   it('says when the group does not exist', async () => {

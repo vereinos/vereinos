@@ -2307,7 +2307,11 @@
       "departments": "Departments",
       "departmentsHint": "The tree of departments with their fee types.",
       "department_memberships": "Department memberships",
-      "department_membershipsHint": "Who is or was in which department, with fee type, start and end."
+      "department_membershipsHint": "Who is or was in which department, with fee type, start and end.",
+      "groups": "Groups",
+      "groupsHint": "Every group with its kind, rule and number of members today.",
+      "group_members": "Group members",
+      "group_membersHint": "Who is in which group today, by hand or by rule."
     },
     "columns": {
       "title": "Choose columns and filter",
@@ -2320,7 +2324,9 @@
         "calendar": "Only events for everybody that you also see in the calendar are included; events for a role or for you personally stay out. Titles, locations and descriptions may contain names: check them before you publish the file.",
         "module": "Only the entries you can see in {{module}} are included. Whoever gets the file must protect it and delete it once it is no longer needed.",
         "departments": "Departments and fee types name no persons. Some names may allow conclusions, though, such as “Rehabilitation sport”.",
-        "department_memberships": "Memberships are personal data and can hint at health, such as for “Rehabilitation sport”. Whoever gets the file must protect it and delete it when it is no longer needed."
+        "department_memberships": "Memberships are personal data and can hint at health, such as for “Rehabilitation sport”. Whoever gets the file must protect it and delete it when it is no longer needed.",
+        "groups": "Groups name no persons. Some names can still allow conclusions, such as “Rehabilitation sports”.",
+        "group_members": "Group members are personal data and can hint at health through the name of the group, such as “Rehabilitation sports”. Whoever receives the file must protect it and delete it when it is no longer needed."
       },
       "required": "Choose at least one column.",
       "personal": "personal data",
@@ -2336,7 +2342,8 @@
         "left_on": "Date of leaving",
         "status": "Status (active or left)",
         "id": "Member ID (internal identifier)",
-        "departments": "Departments (today, with path)"
+        "departments": "Departments (today, with path)",
+        "groups": "Groups (today, by name)"
       },
       "roles": {
         "id": "Role ID (internal identifier)",
@@ -2380,6 +2387,24 @@
         "started_on": "Start",
         "ended_on": "End",
         "status": "Status (current, future or past)"
+      },
+      "groups": {
+        "id": "Group ID (internal identifier)",
+        "key": "Short key",
+        "name": "Name",
+        "kind": "Kind (manual or rule)",
+        "rule": "Rule (departments and fee types)",
+        "count": "Members today (number)"
+      },
+      "group_members": {
+        "group_id": "Group ID (internal identifier)",
+        "group_key": "Short key of the group",
+        "group": "Group",
+        "source": "Source (manual or rule)",
+        "member_id": "Member ID (internal identifier)",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "added_at": "Added on (manual only)"
       }
     },
     "columnShort": {
@@ -2390,7 +2415,8 @@
         "left_on": "Left",
         "status": "Status",
         "id": "Member ID",
-        "departments": "Departments"
+        "departments": "Departments",
+        "groups": "Groups"
       },
       "roles": {
         "id": "Role ID",
@@ -2434,6 +2460,24 @@
         "started_on": "Start",
         "ended_on": "End",
         "status": "Status"
+      },
+      "groups": {
+        "id": "Group ID",
+        "key": "Short key",
+        "name": "Name",
+        "kind": "Kind",
+        "rule": "Rule",
+        "count": "Members"
+      },
+      "group_members": {
+        "group_id": "Group ID",
+        "group_key": "Short key",
+        "group": "Group",
+        "source": "Source",
+        "member_id": "Member ID",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "added_at": "Added"
       }
     },
     "status": {
@@ -2495,6 +2539,8 @@
         "members": "You lack the right “Read members” for this.",
         "roles": "You lack the right “Read roles” for this.",
         "role_assignments": "For this you need the rights “Read roles” and “Read members”.",
+        "groups": "You need the rights “View groups” and “Read members”.",
+        "group_members": "You need the rights “View groups” and “Read members”.",
         "calendar": "You lack the permission for this.",
         "module": "You lack the permission for this."
       },
@@ -3622,6 +3668,7 @@
     "help": "Help on groups",
     "pageMenu": "More actions on groups",
     "startWizard": "Start the assistant “Set up groups”",
+    "startWizardMore": "Create another group with the assistant",
     "loading": "Loading the groups …",
     "loadError": "The groups cannot be loaded right now.",
     "retry": "Try again",
@@ -3653,6 +3700,16 @@
       "rule": "The rule applies to nobody today."
     },
     "remove": "Remove",
+    "print": {
+      "title": "Group – print view",
+      "back": "Back",
+      "print": "Print",
+      "asOf_one": "As of {{date}}, {{count}} member",
+      "asOf_other": "As of {{date}}, {{count}} members",
+      "familyName": "Family name",
+      "givenName": "Given name",
+      "note": "Signature/note"
+    },
     "hint": {
       "title": "Set up groups?",
       "text": "The assistant creates your first group: a list by hand, such as the coaches, or a rule over the departments, such as the youth in football.",
@@ -3670,6 +3727,7 @@
       "rule": "by rule"
     },
     "action": {
+      "print": "Print",
       "rename": "Rename",
       "delete": "Delete"
     },
@@ -3695,7 +3753,7 @@
     "notice": {
       "created": "{{name}} is created. Now add members.",
       "saved": "Saved.",
-      "deleted": "{{name}} is deleted.",
+      "deleted": "Group deleted.",
       "wizardDone": "{{name}} is created.",
       "added": "{{name}} is in the group now.",
       "removed": "{{name}} is no longer in the group.",
@@ -3708,6 +3766,7 @@
       "full": "No more: a rule has at most {{max}} lines.",
       "line": "Line {{n}}",
       "remove": "Remove line {{n}}",
+      "removed": "Line {{n}} removed.",
       "department": "Department",
       "chooseDepartment": "Choose a department",
       "subtree": "With sub-departments",

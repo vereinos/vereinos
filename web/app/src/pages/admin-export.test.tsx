@@ -537,6 +537,55 @@ describe('export wizard', () => {
     );
   });
 
+  it('offers groups and group members with their names, hints and columns, and the rule in the language of the interface', async () => {
+    const api = exportApi();
+    stub(api, ['core.members.read', 'core.groups.read'], () =>
+      jsonResponse({
+        kinds: [
+          {
+            key: 'groups',
+            path: 'groups',
+            columns: ['id', 'key', 'name', 'kind', 'rule', 'count'],
+            preselected: ['name', 'kind', 'count'],
+            formats: ['xlsx', 'csv', 'json'],
+            status: false,
+            lang: true,
+          },
+          {
+            key: 'group_members',
+            path: 'group-members',
+            columns: ['group_id', 'group_key', 'group', 'source', 'member_id', 'given_name', 'family_name', 'added_at'],
+            preselected: ['group', 'given_name', 'family_name', 'source'],
+            formats: ['xlsx', 'csv', 'json'],
+            status: false,
+            lang: false,
+          },
+        ],
+      }),
+    );
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    expect(app.text()).toContain('Jede Gruppe mit Art, Regel und der Zahl ihrer Mitglieder heute.');
+    expect(app.text()).toContain('Wer heute in welcher Gruppe ist, von Hand oder aus Regel.');
+    await click(button(app.container, 'Weiter'));
+    expect(app.text()).toContain('Gruppen nennen keine Personen.');
+    expect(app.text()).toContain('Regel (Abteilungen und Beitragsarten)');
+    expect(app.container.querySelector('input[name="vos-export-status"]')).toBeNull();
+    await click(button(app.container, 'Weiter'));
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Name, Art und Mitglieder. Format XLSX');
+    const groups: KindSpec = { key: 'groups', path: 'groups', columns: ['name', 'rule'], preselected: ['name'], formats: ['csv'], status: false, lang: true };
+    expect(downloadUrl({ ...defaultChoice('de'), kind: 'groups', columns: ['name', 'rule'], format: 'csv' }, groups, 'en')).toBe(
+      `${API}/groups?format=csv&columns=name%2Crule&lang=en&sep=%3B`,
+    );
+
+    await click(button(app.container, 'Zurück'));
+    await click(button(app.container, 'Zurück'));
+    await click(input(app.container, 'vos-export-kind', 'group_members')!);
+    await click(button(app.container, 'Weiter'));
+    expect(app.text()).toContain('Gruppenmitglieder sind personenbezogene Daten und können über den Namen der Gruppe Gesundheit andeuten');
+    expect(checked(app.container, 'vos-export-column')).toEqual(['group', 'source', 'given_name', 'family_name']);
+  });
+
   it('switching the kind takes its preselection and leaves vCard for XLSX', async () => {
     const api = exportApi({ ...defaultChoice('de', spec('members')), format: 'vcard' });
     stub(api, ['core.members.read', 'core.roles.read']);

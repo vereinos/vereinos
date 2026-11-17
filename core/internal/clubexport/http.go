@@ -62,7 +62,7 @@ func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Han
 	}
 	h := &Handler{s: s, id: id, authz: authz, mux: routes.NewMux(), writeStep: ModuleWriteStep, writeMax: ModuleWriteMax}
 	for _, k := range Kinds {
-		if k.Departments && s.depts == nil {
+		if !s.offered(k) {
 			continue
 		}
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path, h.fresh(k, h.download))
@@ -140,6 +140,46 @@ func (h *Handler) allowed(r *http.Request, k Kind) (access.Principal, error) {
 	return access.AuthorizeAll(h.authz, r, k.Rights...)
 }
 
+// columnsAllowed returns the columns of k the principal of r may choose:
+// those without ColumnRights and those whose rights it holds.
+func (h *Handler) columnsAllowed(r *http.Request, k Kind) ([]string, error) {
+	out := make([]string, 0, len(k.Columns))
+	for _, c := range k.Columns {
+		if rights := k.ColumnRights[c]; len(rights) > 0 {
+			if _, err := access.AuthorizeAll(h.authz, r, rights...); errors.Is(err, access.ErrForbidden) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// parse is ParseRequest for the principal of r: a chosen column whose
+// ColumnRights it lacks is 403, naming every missing right.
+func (h *Handler) parse(r *http.Request, k Kind) (Request, error) {
+	req, err := ParseRequest(k, r.URL.RawQuery)
+	if err != nil {
+		return Request{}, err
+	}
+	var need []access.Right
+	for _, c := range req.Columns {
+		for _, right := range k.ColumnRights[c] {
+			if !slices.Contains(need, right) {
+				need = append(need, right)
+			}
+		}
+	}
+	if len(need) > 0 {
+		if _, err := access.AuthorizeAll(h.authz, r, need...); err != nil {
+			return Request{}, err
+		}
+	}
+	return req, nil
+}
+
 // kindJSON is a kind as GET Prefix/kinds lists it.
 type kindJSON struct {
 	Key         string   `json:"key"`
@@ -177,7 +217,7 @@ func (h *Handler) allowedKinds(r *http.Request) (p access.Principal, kinds []Kin
 		return access.Principal{}, nil, false, err
 	}
 	for _, k := range append(slices.Clone(Kinds), mods...) {
-		if k.Module != "" && k.upstream == "" || k.Departments && h.s.depts == nil {
+		if k.Module != "" && k.upstream == "" || !h.s.offered(k) {
 			continue
 		}
 		if _, err := h.allowed(r, k); err != nil {
@@ -203,7 +243,12 @@ func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []any{}
 	for _, k := range kinds {
-		kj := kindJSON{Key: k.Key, Path: k.Path, Columns: k.Columns, Preselected: k.Preselected, Formats: k.Formats, Status: k.Status, Lang: k.Lang}
+		cols, err := h.columnsAllowed(r, k)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		kj := kindJSON{Key: k.Key, Path: k.Path, Columns: cols, Preselected: k.Preselected, Formats: k.Formats, Status: k.Status, Lang: k.Lang}
 		if k.Module == "" {
 			out = append(out, kj)
 			continue
@@ -243,7 +288,7 @@ func (h *Handler) wizardAccess(next action) http.HandlerFunc {
 // check answers 204 if the download would start: the page asks first, so
 // the confirmation dialog can come up before the browser downloads.
 func (h *Handler) check(w http.ResponseWriter, r *http.Request, k Kind, _ access.Principal) {
-	if _, err := ParseRequest(k, r.URL.RawQuery); err != nil {
+	if _, err := h.parse(r, k); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -255,7 +300,7 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request, k Kind, _ access
 // that moment; for a module kind the total of its first page, which
 // bounds the rows that follow.
 func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p access.Principal) {
-	req, err := ParseRequest(k, r.URL.RawQuery)
+	req, err := h.parse(r, k)
 	if err != nil {
 		h.fail(w, r, err)
 		return
