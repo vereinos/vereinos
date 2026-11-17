@@ -226,6 +226,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Rollen-Vorschläge für Module – 1090b4b – Zugang und Rechte (role_hints, Übernahme an gezeigte Rechte gebunden), Modulversion imkerei 2026.11.7
 - [ ] Imkerei 3b Lager – 0c31fe9 – Nutzerdaten (Lager Material, Modul-Migration 0014, Futter-Abbuchung)
 - [ ] Gastkonten Oberfläche – 4e1f79f – Zugang (Annahme /gast, Token im Fragment), Nutzerdaten (Meine Helfer); Handprüfung auf dem Handy
+- [ ] Gastkonten Job 3 – b580e2f – Nutzerdaten (Auskunft je Konto, Gast-Löschung)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -443,7 +444,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kleinkram aus imkerei-lager-3b-4ee1 (niedrig): Charge-Feld bei Material-Buchungen ausblenden; Namensvorschlag aus Futtersorte bei erneuter Wahl nachziehen
 - [x] Gastkonten Job 2: Oberfläche (Meine Helfer, Einladen, Neuen Link senden, Zugang zurücksetzen, /gast Annahme mit peek/accept, Mein Gastzugang, Verwaltung Schalter guests_enabled); Hinweise aus UX-Review Job 1: Pfade „Meine Helfer“/„Mein Gastzugang“ in recover.go, gaeste.md, guests.notify.passkey.text abgleichen; Oberfläche nutzt GET /api/v1/me (auth/status meldet Gäste als abgemeldet) (job gastkonten-2-2df0)
 Entscheidung 2026-11-17 (Maintainer, Verwaltung am Handy): Kritische Verwaltungsaktionen, die im Zweifel das System unbrauchbar machen können, gehen nur am Computer (breiter Bildschirm). Am Handy erscheint stattdessen ein Hinweis „Bitte am Computer erledigen“ mit der Ausnahme „Trotzdem in der Desktop-Ansicht öffnen“ (bewusst, protokolliert). Lesen bleibt am Handy möglich.
-- [~] Gastkonten Job 3: Auskunft und Löschung für Gäste durch die Verwaltung (Konzept docs/konzept-gastkonten.md, Abschnitt 14) (job gastkonten-3-4c09)
+- [x] Gastkonten Job 3: Auskunft und Löschung für Gäste durch die Verwaltung (Konzept docs/konzept-gastkonten.md, Abschnitt 14) (job gastkonten-3-4c09)
+- [ ] Kleinkram aus gastkonten-3-4c09 (niedrig): account-data.tsx lädt ganze Kontenliste für einen Namen (Einzelabruf); Kommentar PrivacyManage in access.go nennt nur Mitglieder; doppelte Überschrift Auskunft/Datenauskunft
 - [~] Gastkonten Job 4: Modul-Vertrag „Helfer je Mitglied“ (GET /api/v1/module/helpers, vos-helpers.v1, guest_rights, vos_guest) (Konzept Abschnitt 14) (job gastkonten-4-ea85)
 - [ ] Gastkonten Job 4b: OIDC für Gäste mit wirksamen Gast-Rechten, Claim vos_guest, Modul-Leiste für Gäste (nur freigegebene Module + Mein Gastzugang), Weiterleitung von der Warteseite ins Modul; access.ModuleVisible mit berechneten Gast-Rechten (aus gastkonten-4-ea85, „Später“)
 - [ ] Gastkonten Job 5: Imkerei auf Helfer-Vertrag umstellen (Helfer hinzufügen zeigt Mitglieder und eigene Gäste; Recht imkerei.helfen); bis dahin Hinweistext im Dialog „Helfer hinzufügen“ auf Meine Helfer
