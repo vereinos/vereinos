@@ -480,6 +480,16 @@ func TestRuleMembers(t *testing.T) {
 					t.Errorf("GroupsOfMember(%s) has the group: %v", m, in)
 				}
 			}
+			// GroupNamesOf agrees for every member in one call.
+			names, err := f.svc.GroupNamesOf(f.ctx, all, c.day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range all {
+				if in := slices.Contains(names[m], c.name); in != slices.Contains(want, m) {
+					t.Errorf("GroupNamesOf(%s) has the group: %v", m, in)
+				}
+			}
 			if err := f.svc.Delete(f.ctx, testActor, g.ID); err != nil {
 				t.Fatal(err)
 			}
@@ -797,5 +807,50 @@ func TestExport(t *testing.T) {
 	none, err := f.svc.ExportOf(f.ctx, departments.NewID())
 	if err != nil || none.Groups == nil || len(none.Groups) != 0 {
 		t.Fatalf("export of nobody = %+v, %v", none, err)
+	}
+}
+
+// GroupNamesOf names manual and rule groups by name, sorted, leaves out
+// members in none and those who have left, and costs nothing for no ids.
+func TestGroupNamesOf(t *testing.T) {
+	f := newFixture(t)
+	foot := f.dept("Fußball", "")
+	anna, bert, carla := f.member("Anna", ""), f.member("Bert", ""), f.member("Carla", "2026-12-01")
+	f.join(anna, foot, "", "2025-01-01", "")
+	trainers := f.group("Übungsleiter", KindManual)
+	f.group("Alle Fußballer", KindRule, RuleLine{DepartmentID: foot})
+	board := f.group("vorstand", KindManual)
+	for _, add := range [][2]string{{trainers.ID, anna}, {board.ID, anna}, {board.ID, carla}} {
+		if err := f.svc.AddMember(f.ctx, testActor, add[0], add[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := f.svc.GroupNamesOf(f.ctx, []string{anna, bert, carla, anna}, today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{anna: {"Alle Fußballer", "vorstand", "Übungsleiter"}, carla: {"vorstand"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("GroupNamesOf = %v, want %v", got, want)
+	}
+	// Carla leaves on 2026-12-01: from that day she is in no group.
+	if got, err := f.svc.GroupNamesOf(f.ctx, []string{carla}, "2026-12-01"); err != nil || len(got) != 0 {
+		t.Fatalf("after leaving = %v, %v", got, err)
+	}
+	if got, err := f.svc.GroupNamesOf(f.ctx, nil, today); err != nil || len(got) != 0 {
+		t.Fatalf("no ids = %v, %v", got, err)
+	}
+
+	// Members carries when a member was put into a manual group.
+	ms, err := f.svc.Members(f.ctx, board.ID, today)
+	if err != nil || len(ms) != 2 || ms[0].AddedAt == "" || ms[0].Source != KindManual {
+		t.Fatalf("Members = %+v, %v", ms, err)
+	}
+	rule, err := f.svc.List(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ms, err := f.svc.Members(f.ctx, rule[0].ID, today); err != nil || len(ms) != 1 || ms[0].AddedAt != "" {
+		t.Fatalf("Members of the rule group = %+v, %v", ms, err)
 	}
 }

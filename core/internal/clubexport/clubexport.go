@@ -1,18 +1,18 @@
 // Package clubexport exports the member list, the roles, the role
-// assignments, the departments, the department memberships and the club
-// events of the club as XLSX, CSV, JSON, (members
-// only) vCard or (club events only) iCalendar, and the kinds of data the
-// modules declare in provides.exports as XLSX, CSV or JSON, fetched page by
-// page from the module (docs/export.md); it keeps
+// assignments, the departments, the department memberships, the groups,
+// the members of the groups and the club events of the club as XLSX, CSV,
+// JSON, (members only) vCard or (club events only) iCalendar, and the
+// kinds of data the modules declare in provides.exports as XLSX, CSV or
+// JSON, fetched page by page from the module (docs/export.md); it keeps
 // the state of the export wizard per account, so "Later" can offer to
 // continue on the desk.
 //
 // It is apart from package dataexport, which builds the access report of
 // one person (Art. 15 GDPR). A download needs the rights of its kind (the
-// club events none) and a freshly confirmed session, is written to the answer page by page while
-// the data is read, and is recorded in the audit log with field names and
-// a count only. Nothing is stored on the server; logs never carry names,
-// member or account IDs or file content.
+// club events none) and a freshly confirmed session, is written to the
+// answer page by page while the data is read, and is recorded in the audit
+// log with field names and a count only. Nothing is stored on the server;
+// logs never carry names, member or account IDs or file content.
 package clubexport
 
 import (
@@ -50,6 +50,8 @@ const (
 	ActionCalendar        = "export.calendar"
 	ActionDepartments     = "export.departments"
 	ActionMemberships     = "export.department_memberships"
+	ActionGroups          = "export.groups"
+	ActionGroupMembers    = "export.group_members"
 )
 
 // Kinds of data the export offers.
@@ -60,6 +62,8 @@ const (
 	KindCalendar        = "calendar"
 	KindDepartments     = "departments"
 	KindMemberships     = "department_memberships"
+	KindGroups          = "groups"
+	KindGroupMembers    = "group_members"
 )
 
 // Format is a file format of the export.
@@ -91,7 +95,11 @@ type Kind struct {
 	Formats     []Format
 	// Rights may be empty: then a download needs a fresh session only.
 	Rights []access.Right
-	Action string
+	// ColumnRights are the rights a column needs on top of Rights: GET
+	// …/kinds lists it only with them, and a download that chooses it
+	// without them is 403.
+	ColumnRights map[string][]access.Right
+	Action       string
 	// Status tells whether the filter status applies.
 	Status bool
 	// Lang tells whether the texts come in a language of choice.
@@ -102,6 +110,9 @@ type Kind struct {
 	// Departments tells whether the kind reads the club structure; without
 	// a DepartmentSource it is not offered.
 	Departments bool
+	// Groups tells whether the kind reads the groups; without a
+	// GroupSource it is not offered.
+	Groups bool
 	// Module is the ID of the module of a module kind, "" for a kind of
 	// the core.
 	Module string
@@ -118,17 +129,22 @@ type Kind struct {
 // the roles and core.members.read for the names. Departments and
 // memberships need core.members.read, which also reads them in the member
 // list. The status filter of the memberships selects by their own status:
-// active the effective ones today, left the past ones. The club events need
-// no right: every account sees exactly them in its calendar and its
-// subscription link already.
+// active the effective ones today, left the past ones. Groups and their
+// members need core.groups.read and core.members.read, like the groups
+// pages; they are as of today, so they have no status filter: a member
+// who has left is in no group. The column groups of members needs
+// core.groups.read too, so members.read alone does not tell who is in
+// which group. The club events need no right: every account sees exactly
+// them in its calendar and its subscription link already.
 var Kinds = []Kind{
 	{
 		Key: KindMembers, Path: "members",
-		Columns:     []string{"given_name", "family_name", "joined_on", "left_on", "status", "departments", "id"},
-		Preselected: []string{"given_name", "family_name", "status"},
-		Formats:     []Format{FormatXLSX, FormatCSV, FormatJSON, FormatVCard},
-		Rights:      []access.Right{access.MembersRead},
-		Action:      ActionMembers, Status: true,
+		Columns:      []string{"given_name", "family_name", "joined_on", "left_on", "status", "departments", "groups", "id"},
+		Preselected:  []string{"given_name", "family_name", "status"},
+		Formats:      []Format{FormatXLSX, FormatCSV, FormatJSON, FormatVCard},
+		Rights:       []access.Right{access.MembersRead},
+		ColumnRights: map[string][]access.Right{"groups": {access.GroupsRead}},
+		Action:       ActionMembers, Status: true,
 		JSONFormat: "vereinos.members-export.v1", JSONKey: "members",
 	},
 	{
@@ -168,6 +184,24 @@ var Kinds = []Kind{
 		JSONFormat: "vereinos.department-memberships-export.v1", JSONKey: "memberships",
 	},
 	{
+		Key: KindGroups, Path: "groups",
+		Columns:     []string{"id", "key", "name", "kind", "rule", "count"},
+		Preselected: []string{"name", "kind", "count"},
+		Formats:     []Format{FormatXLSX, FormatCSV, FormatJSON},
+		Rights:      []access.Right{access.GroupsRead, access.MembersRead},
+		Action:      ActionGroups, Groups: true, Lang: true,
+		JSONFormat: "vereinos.groups-export.v1", JSONKey: "groups",
+	},
+	{
+		Key: KindGroupMembers, Path: "group-members",
+		Columns:     []string{"group_id", "group_key", "group", "source", "member_id", "given_name", "family_name", "added_at"},
+		Preselected: []string{"group", "given_name", "family_name", "source"},
+		Formats:     []Format{FormatXLSX, FormatCSV, FormatJSON},
+		Rights:      []access.Right{access.GroupsRead, access.MembersRead},
+		Action:      ActionGroupMembers, Groups: true,
+		JSONFormat: "vereinos.group-members-export.v1", JSONKey: "members",
+	},
+	{
 		Key: KindCalendar, Path: "calendar",
 		Columns:     []string{"start", "end", "all_day", "title", "location", "description", "url", "source"},
 		Preselected: []string{"start", "end", "title", "location"},
@@ -175,6 +209,11 @@ var Kinds = []Kind{
 		Action:      ActionCalendar, Lang: true,
 		JSONFormat: "vereinos.calendar-export.v1", JSONKey: "events",
 	},
+}
+
+// offered tells whether the service has the source kind k reads.
+func (s *Service) offered(k Kind) bool {
+	return (!k.Departments || s.depts != nil) && (!k.Groups || s.groups != nil)
 }
 
 // KindOf returns the kind with key.
@@ -423,7 +462,10 @@ type Options struct {
 	// Departments may be nil: then the kinds of the structure are not
 	// offered and the column departments of members stays empty.
 	Departments DepartmentSource
-	Audit       AuditLog
+	// Groups may be nil: then the kinds of groups are not offered and the
+	// column groups of members stays empty.
+	Groups GroupSource
+	Audit  AuditLog
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 	// Now replaces time.Now; tests fix it.
@@ -446,6 +488,7 @@ type Service struct {
 	roles    RoleSource
 	calendar CalendarSource
 	depts    DepartmentSource
+	groups   GroupSource
 	audit    AuditLog
 	log      *slog.Logger
 	now      func() time.Time
@@ -463,7 +506,7 @@ func New(opts Options) (*Service, error) {
 	if opts.Modules != nil && (opts.Caller == nil || opts.Subjects == nil) {
 		return nil, errors.New("clubexport: modules need a caller and subjects")
 	}
-	s := &Service{st: opts.Store, members: opts.Members, roles: opts.Roles, calendar: opts.Calendar, depts: opts.Departments, audit: opts.Audit, log: opts.Logger, now: opts.Now, pageSize: opts.PageSize,
+	s := &Service{st: opts.Store, members: opts.Members, roles: opts.Roles, calendar: opts.Calendar, depts: opts.Departments, groups: opts.Groups, audit: opts.Audit, log: opts.Logger, now: opts.Now, pageSize: opts.PageSize,
 		modules: opts.Modules, caller: opts.Caller, subjects: opts.Subjects}
 	if s.log == nil {
 		s.log = slog.Default()

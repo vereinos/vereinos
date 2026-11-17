@@ -22,6 +22,7 @@ import {
   GROUP_PARAM,
   groupErrorField,
   GROUPS_PATH,
+  groupPrintPath,
   listGroupMembers,
   listGroups,
   removeGroupMember,
@@ -97,12 +98,19 @@ export function AdminGroupPage() {
     return () => controller.abort();
   }, [fetchAll, attempt]);
 
+  // The notice of the page before names the group as the API has it.
   const incoming = location.state as GroupsState | null;
+  const [arrived, setArrived] = useState<'created' | 'wizardDone' | null>(null);
   useEffect(() => {
     if (incoming?.notice !== 'created' && incoming?.notice !== 'wizardDone') return;
-    setNotice(t(`groups.notice.${incoming.notice}`, { name: incoming.name ?? '' }));
+    if (incoming.id === id) setArrived(incoming.notice);
     navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
-  }, [incoming, location.pathname, location.search, navigate, t]);
+  }, [incoming, id, location.pathname, location.search, navigate]);
+  useEffect(() => {
+    if (!arrived || view.state !== 'ready') return;
+    setNotice(t(`groups.notice.${arrived}`, { name: view.group.name }));
+    setArrived(null);
+  }, [arrived, view, t]);
 
   const reload = useCallback(async () => setView(await fetchAll()), [fetchAll]);
   const group = view.state === 'ready' ? view.group : null;
@@ -178,8 +186,13 @@ export function AdminGroupPage() {
   }
 
   const menu: MenuAction[] = [
-    { label: t('groups.action.rename'), onSelect: () => setOpen('rename') },
-    { label: t('groups.action.delete'), onSelect: () => setOpen('delete') },
+    { label: t('groups.action.print'), onSelect: () => navigate(groupPrintPath(g.id)) },
+    ...(write
+      ? [
+          { label: t('groups.action.rename'), onSelect: () => setOpen('rename') },
+          { label: t('groups.action.delete'), onSelect: () => setOpen('delete') },
+        ]
+      : []),
   ];
 
   return (
@@ -200,7 +213,7 @@ export function AdminGroupPage() {
           <p className="text-body-large text-on-surface-variant">{t(`groups.detailIntro.${g.kind}`)}</p>
           <HelpLink href={helpHref('gruppen')}>{t('groups.help')}</HelpLink>
         </div>
-        {write && <ActionMenu label={t('groups.menuFor', { name: g.name })} actions={menu} />}
+        <ActionMenu label={t('groups.menuFor', { name: g.name })} actions={menu} />
       </header>
 
       <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
@@ -292,7 +305,7 @@ export function AdminGroupPage() {
           } catch (err) {
             return errorText(err);
           }
-          const state: GroupsState = { notice: 'deleted', name: g.name };
+          const state: GroupsState = { notice: 'deleted' };
           navigate(GROUPS_PATH, { state });
           return '';
         }}

@@ -27,6 +27,14 @@ A department or fee type that a rule names cannot be deleted. Change the rule fi
 
 The number next to a group opens the member list with the filter **Group**. It combines with the status (active, left, all), but not with the department filter: choosing one drops the other.
 
+## Print and export {#drucken}
+
+In the menu (three dots) of a group, **Print** opens a print view: the name of the group, today's date and all members by family name, with an empty column “Signature/note”, for instance as an attendance list for training. **Print** opens the print dialog of the browser, where you can also save a PDF. Navigation and buttons do not appear on paper.
+
+Under **Administration → Export** there are the kinds **Groups** (name, kind, rule, number of members today) and **Group members** (one row per group and member, as of today) as XLSX, CSV or JSON, for instance for the association. The member list has the column **Groups** there. You need “View groups” and “Read members”; the export is recorded in the audit log.
+
+On the command line, `vos groups list` shows all groups with key, name, kind and number, `vos groups members <key>` the members of a group; `vos export groups` and `vos export group-members` download the same files as the browser.
+
 ## Data protection {#datenschutz}
 
-Being in a group is personal data. Some names hint at health, such as “Heart sports”; choose names and rights with care. Addresses only hold the id of a group, never its name. The audit log names ids only. The preview of a rule gives a number only and needs the right “Manage groups”. More is in the [record of processing activities](/hilfe/verarbeitungsverzeichnis).
+Being in a group is personal data. Some names hint at health, such as “Heart sports”; choose names and rights with care. Addresses only hold the id of a group, never its name. The audit log names ids only. Printouts and export files contain names: keep them safe and destroy or delete them when they are no longer needed. The preview of a rule gives a number only and needs the right “Manage groups”. More is in the [record of processing activities](/hilfe/verarbeitungsverzeichnis).

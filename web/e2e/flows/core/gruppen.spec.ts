@@ -103,7 +103,8 @@ test('Gruppe von Hand', async ({ page, vos }, info) => {
 test('Assistent Gruppen einrichten', async ({ page, vos }) => {
   await page.goto('/verwaltung/gruppen');
   await page.getByRole('button', { name: t('groups.pageMenu') }).click();
-  await page.getByRole('menuitem', { name: t('groups.startWizard') }).click();
+  // The club has groups already: the assistant makes one more.
+  await page.getByRole('menuitem', { name: t('groups.startWizardMore') }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('groupsWizard.kind.title') })).toBeVisible();
   await expect(page.getByRole('button', { name: t('groups.later') })).toBeVisible();
   await expect(page.getByRole('button', { name: t('groups.notNow') })).toBeVisible();
@@ -120,6 +121,37 @@ test('Assistent Gruppen einrichten', async ({ page, vos }) => {
   await page.getByLabel(t('groups.rule.feeType'), { exact: true }).selectOption({ label: DEPARTMENTS[0]!.fees[1]! });
   await expect(page.locator('[data-rule-preview]')).toHaveText(t('groups.rule.preview_other', { count: 0 }));
   await vos.check('Regel');
+});
+
+test('Druckansicht', async ({ page, vos }) => {
+  await page.goto('/verwaltung/gruppen');
+  await page.getByRole('link', { name: GROUPS.manual, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: GROUPS.manual })).toBeVisible();
+  await page.getByRole('button', { name: t('groups.menuFor', { name: GROUPS.manual }) }).click();
+  await page.getByRole('menuitem', { name: t('groups.action.print') }).click();
+  await expect(page).toHaveURL(/\/verwaltung\/gruppen\/[0-9a-f-]{36}\/druck$/);
+  await expect(page.getByRole('heading', { level: 1, name: GROUPS.manual })).toBeVisible();
+  // The tab title does not name the group.
+  await expect(page).toHaveTitle(new RegExp(`^${t('groups.print.title')} – `));
+  const table = page.locator('[data-print-group] table');
+  await expect(table.getByRole('columnheader')).toHaveText([t('groups.print.familyName'), t('groups.print.givenName'), t('groups.print.note')]);
+  // Anna and Bert, sorted by family name.
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  for (const m of MEMBERS.slice(0, 2)) await expect(table.getByRole('cell', { name: m.family_name, exact: true })).toBeVisible();
+  const print = page.getByRole('button', { name: t('groups.print.print') });
+  const back = page.getByRole('link', { name: t('groups.print.back') });
+  await expect(print).toBeVisible();
+  await vos.check('Druckansicht');
+
+  // On paper: no navigation, no buttons, the list stays.
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('nav').first()).toBeHidden();
+  await expect(print).toBeHidden();
+  await expect(back).toBeHidden();
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  await expect(table).toBeVisible();
+  await page.emulateMedia({ media: null });
+  await expect(print).toBeVisible();
 });
 
 test('Gruppen eines Mitglieds', async ({ page, vos }) => {

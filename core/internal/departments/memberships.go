@@ -727,6 +727,34 @@ func PlacementsOf(ctx context.Context, q Querier, memberID, day string) ([]Place
 	return out, nil
 }
 
+// PlacementsOfMembers is PlacementsOf for many members in one query: the
+// placements per member on day, members without any left out.
+func PlacementsOfMembers(ctx context.Context, q Querier, memberIDs []string, day string) (map[string][]Placement, error) {
+	ids, err := json.Marshal(nonNil(memberIDs))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT dm.member_id, dm.department_id, coalesce(dm.fee_type_id, '') FROM department_memberships dm JOIN members m ON m.id = dm.member_id
+		WHERE `+effectiveAt+` AND dm.member_id IN (SELECT value FROM json_each(?2)) ORDER BY 1, 2, 3`, day, string(ids))
+	if err != nil {
+		return nil, fmt.Errorf("departments: placements: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]Placement{}
+	for rows.Next() {
+		var member string
+		var p Placement
+		if err := rows.Scan(&member, &p.DepartmentID, &p.FeeTypeID); err != nil {
+			return nil, fmt.Errorf("departments: placements: %w", err)
+		}
+		out[member] = append(out[member], p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("departments: placements: %w", err)
+	}
+	return out, nil
+}
+
 func scanIDs(rows *sql.Rows) ([]string, error) {
 	defer rows.Close()
 	out := []string{}

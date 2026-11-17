@@ -13,6 +13,9 @@ const BASE = '/api/v1/groups';
 
 export const GROUPS_PATH = `${ADMIN_PATH}/gruppen`;
 export const GROUPS_WIZARD_PATH = `${GROUPS_PATH}/assistent`;
+/** The print view of a group (route pattern and link). */
+export const GROUP_PRINT_SEGMENT = 'druck';
+export const groupPrintPath = (id: string) => `${GROUPS_PATH}/${encodeURIComponent(id)}/${GROUP_PRINT_SEGMENT}`;
 export const RIGHT_GROUPS_READ = 'core.groups.read';
 export const RIGHT_GROUPS_WRITE = 'core.groups.write';
 /** Search parameter of the member list: the group. */
@@ -121,9 +124,14 @@ export async function deleteGroup(id: string): Promise<void> {
 
 /** The members of a group today with their names. */
 export async function listGroupMembers(id: string, signal?: AbortSignal): Promise<GroupMember[]> {
+  return (await getGroupMembers(id, signal)).members;
+}
+
+/** The members of a group with the day (YYYY-MM-DD) the core counted them for, today. */
+export async function getGroupMembers(id: string, signal?: AbortSignal): Promise<{ on: string; members: GroupMember[] }> {
   const body = await apiCall('GET', `${BASE}/${enc(id)}/members`, undefined, signal);
-  if (!isRecord(body) || !Array.isArray(body.members)) throw invalid();
-  return body.members.map(toGroupMember);
+  if (!isRecord(body) || !Array.isArray(body.members) || !isString(body.on)) throw invalid();
+  return { on: body.on, members: body.members.map(toGroupMember) };
 }
 
 export async function addGroupMember(id: string, memberId: string): Promise<void> {
@@ -224,6 +232,22 @@ export function validKey(key: string): boolean {
  * shows it again on the next visit, "dismissed" ("Not now") no more. It
  * holds no personal data; without storage the hint simply shows.
  */
+let startName = '';
+
+/**
+ * Hands the name typed in "New group" to the assistant. It stays in
+ * memory: router state ends up in the browser's session history, and a
+ * group name can hint at health (Art. 9 GDPR).
+ */
+export function handOverGroupName(name: string): void {
+  startName = name;
+}
+
+/** The name handed over last with handOverGroupName. */
+export function handedOverGroupName(): string {
+  return startName;
+}
+
 export const WIZARD_STORAGE_KEY = 'vos.groupsWizard';
 export type GroupsWizardState = 'open' | 'later' | 'dismissed';
 

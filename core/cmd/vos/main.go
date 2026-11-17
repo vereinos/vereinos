@@ -46,6 +46,12 @@ const usage = `vos – VereinOS administration
   vos roles assign <role> <principal>
   vos roles unassign <role> <principal>
 
+  vos groups list [--json]          groups with key, name, kind and the
+                                    number of members today
+  vos groups members <key|id> [--json]
+                                    the members of a group today: family
+                                    and given name, by hand or by rule
+
   vos stand show [--out <file>]     the stand of the core: versions, modules,
                                     configuration and roles, without secrets
                                     or personal data; needs core.system.read
@@ -72,7 +78,8 @@ const usage = `vos – VereinOS administration
                                     3 refused, 130 Ctrl-C (it continues)
 
   vos export members|roles|role-assignments|departments|
-        department-memberships|calendar|<module>.<kind>
+        department-memberships|groups|group-members|calendar|
+        <module>.<kind>
         [--format xlsx|csv|json|vcard|ics] [--columns a,b] [--out <file>]
         [--status active|left|all] [--sep ','|';'|tab] [--lang de|en]
                                     download club data like the export in the
@@ -133,10 +140,10 @@ type cli struct {
 
 // commands are the first words vos knows; after one of them, -h or --help
 // as the only further argument shows the usage like the flag -h does.
-var commands = []string{"version", "module", "login", "logout", "account", "members", "roles", "stand", "export", "import"}
+var commands = []string{"version", "module", "login", "logout", "account", "members", "roles", "groups", "stand", "export", "import"}
 
 // withSubcommand are the commands that need a subcommand.
-var withSubcommand = []string{"module", "account", "members", "roles", "stand"}
+var withSubcommand = []string{"module", "account", "members", "roles", "groups", "stand"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -190,6 +197,8 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		err = c.members(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "roles":
 		err = c.roles(args[1], args[2:])
+	case len(args) >= 2 && args[0] == "groups":
+		err = c.groups(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "stand":
 		err = c.stand(args[1], args[2:])
 	case len(args) >= 1 && args[0] == "export":

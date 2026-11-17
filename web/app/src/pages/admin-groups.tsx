@@ -21,6 +21,7 @@ import {
   groupErrorField,
   GROUPS_PATH,
   GROUPS_WIZARD_PATH,
+  handOverGroupName,
   listGroups,
   readGroupsWizard,
   RIGHT_GROUPS_WRITE,
@@ -38,13 +39,17 @@ type View = { state: 'loading' } | { state: 'ready'; list: Group[] } | { state: 
 
 type Open = { kind: 'create' } | { kind: 'rename'; group: Group } | { kind: 'delete'; group: Group } | null;
 
-/** Router state of a link to the groups pages: a notice, and what the assistant starts with. */
+/**
+ * Router state of a link to the groups pages: a notice with the id of its
+ * group, and what the assistant starts with. Never a name: router state
+ * ends up in the browser's session history, and a group name can hint at
+ * health. The page reads the name from the API.
+ */
 export interface GroupsState {
   notice?: 'deleted' | 'created' | 'wizardDone';
-  /** Name of the group the notice is about; stays in memory, never in the URL. */
-  name?: string;
-  /** "New group" with "By rule": the assistant continues at the rule. */
-  start?: { name: string; key: string; kind: GroupKind };
+  id?: string;
+  /** "New group" with "By rule": the assistant continues at the rule; the name comes by handOverGroupName. */
+  start?: { key: string; kind: GroupKind };
 }
 
 /** The kind of a group as a chip. */
@@ -102,7 +107,7 @@ export function AdminGroupsPage() {
   const incoming = location.state as GroupsState | null;
   useEffect(() => {
     if (incoming?.notice !== 'deleted') return;
-    setNotice(t('groups.notice.deleted', { name: incoming.name ?? '' }));
+    setNotice(t('groups.notice.deleted'));
     navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
   }, [incoming, location.pathname, location.search, navigate, t]);
 
@@ -133,7 +138,9 @@ export function AdminGroupsPage() {
     setHint(false);
   }
 
-  const pageMenu: MenuAction[] = [{ label: t('groups.startWizard'), onSelect: () => navigate(GROUPS_WIZARD_PATH) }];
+  const pageMenu: MenuAction[] = [
+    { label: t(list.length > 0 ? 'groups.startWizardMore' : 'groups.startWizard'), onSelect: () => navigate(GROUPS_WIZARD_PATH) },
+  ];
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -226,14 +233,15 @@ export function AdminGroupsPage() {
         onSubmit={async (v, kind) => {
           if (kind === 'rule') {
             // A rule group needs its rule before it can exist: the assistant asks for it.
-            const state: GroupsState = { start: { ...v, kind } };
+            handOverGroupName(v.name);
+            const state: GroupsState = { start: { key: v.key, kind } };
             navigate(GROUPS_WIZARD_PATH, { state });
             return { message: '' };
           }
           setNotice('');
           try {
             const g = await createGroup({ name: v.name, key: v.key, kind });
-            const state: GroupsState = { notice: 'created', name: g.name };
+            const state: GroupsState = { notice: 'created', id: g.id };
             navigate(`${GROUPS_PATH}/${g.id}`, { state });
             return { message: '' };
           } catch (err) {
@@ -277,10 +285,9 @@ export function AdminGroupsPage() {
           } catch (err) {
             return errorText(err);
           }
-          const name = open.group.name;
           setOpen(null);
           await reload();
-          setNotice(t('groups.notice.deleted', { name }));
+          setNotice(t('groups.notice.deleted'));
           return '';
         }}
       />

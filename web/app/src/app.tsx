@@ -18,7 +18,7 @@ import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { GrantsProvider } from '@/lib/grants-context';
-import { GROUPS_PATH, GROUPS_WIZARD_PATH, RIGHT_GROUPS_READ, RIGHT_GROUPS_WRITE } from '@/lib/groups';
+import { GROUP_PRINT_SEGMENT, GROUPS_PATH, GROUPS_WIZARD_PATH, RIGHT_GROUPS_READ, RIGHT_GROUPS_WRITE } from '@/lib/groups';
 import { GUEST_ACCESS_PATH, GUEST_SIGN_OUT_PATH, GUEST_PATH, GUEST_START_PATH, HELPERS_PATH } from '@/lib/guests';
 import { HELP_PATH } from '@/lib/help';
 import { INBOX_PATH } from '@/lib/inbox';
@@ -40,6 +40,7 @@ import { AdminDepartmentsPage } from '@/pages/admin-departments';
 import { AdminErasuresPage } from '@/pages/admin-erasures';
 import { AdminExportPage } from '@/pages/admin-export';
 import { AdminGroupPage } from '@/pages/admin-group';
+import { AdminGroupPrintPage } from '@/pages/admin-group-print';
 import { AdminGroupsPage } from '@/pages/admin-groups';
 import { AdminImportPage } from '@/pages/admin-import';
 import { AdminHomePage } from '@/pages/admin-home';
@@ -184,6 +185,7 @@ export function App() {
               <Route element={<RequireRight anyOf={[RIGHT_GROUPS_READ]} />}>
                 <Route path={GROUPS_PATH} element={<AdminGroupsPage />} />
                 <Route path={`${GROUPS_PATH}/:id`} element={<AdminGroupPage />} />
+                <Route path={`${GROUPS_PATH}/:id/${GROUP_PRINT_SEGMENT}`} element={<AdminGroupPrintPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_GROUPS_WRITE]} />}>
                 <Route path={GROUPS_WIZARD_PATH} element={<GroupsWizardPage />} />

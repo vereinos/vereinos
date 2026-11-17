@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,8 +71,9 @@ func (noCalendar) NewICS(io.Writer) *calendar.ICS                       { return
 func (noCalendar) Location(string) *time.Location                       { return time.UTC }
 
 // export returns the member list as the export writes it in format
-// (query value, e.g. "xlsx" or "csv&sep=%3B"), with every column and
-// every member.
+// (query value, e.g. "xlsx" or "csv&sep=%3B"), with every column but
+// groups, which needs core.groups.read and is not imported, and every
+// member.
 func (e *env) export(format string) string {
 	e.t.Helper()
 	exp, err := clubexport.New(clubexport.Options{Store: e.st, Members: e.members, Roles: noRoles{}, Calendar: noCalendar{}, Audit: e.log})
@@ -83,7 +85,8 @@ func (e *env) export(format string) string {
 		e.t.Fatal(err)
 	}
 	kind, _ := clubexport.KindOf(clubexport.KindMembers)
-	r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format="+format+"&status=all&columns="+strings.Join(kind.Columns, ","), nil)
+	cols := slices.DeleteFunc(slices.Clone(kind.Columns), func(c string) bool { return c == "groups" })
+	r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format="+format+"&status=all&columns="+strings.Join(cols, ","), nil)
 	r.Header.Set("X-Test-Account", admin)
 	r.Header.Set("X-Test-Fresh", "1")
 	rec := httptest.NewRecorder()

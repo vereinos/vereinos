@@ -112,6 +112,7 @@ export function GroupRuleEditor({
   const reasonId = useId();
   const nodes = useMemo(() => flatten(buildTree(departments, i18n.language)), [departments, i18n.language]);
   const focusKey = useRef<number | null>(null);
+  const [removed, setRemoved] = useState('');
   const full = lines.length >= MAX_RULE_LINES;
 
   useEffect(() => {
@@ -121,6 +122,7 @@ export function GroupRuleEditor({
   }, [lines]);
 
   function update(key: number, change: Partial<DraftLine>) {
+    setRemoved('');
     onChange(lines.map((l) => (l.key === key ? { ...l, ...change } : l)));
   }
 
@@ -128,17 +130,23 @@ export function GroupRuleEditor({
     if (full) return;
     const line = draftLine();
     focusKey.current = line.key;
+    setRemoved('');
     onChange([...lines, line]);
   }
 
   function remove(key: number) {
     const i = lines.findIndex((l) => l.key === key);
     focusKey.current = lines[i + 1]?.key ?? lines[i - 1]?.key ?? null;
+    // The focus moves to the next line, so the removal itself is announced.
+    setRemoved(t('groups.rule.removed', { n: i + 1 }));
     onChange(lines.filter((l) => l.key !== key));
   }
 
   return (
     <div className="flex flex-col gap-4" data-rule-editor="">
+      <p aria-live="polite" aria-atomic="true" className="sr-only" data-rule-removed="">
+        {removed}
+      </p>
       <ol className="flex flex-col gap-3">
         {lines.map((l, i) => (
           <li key={l.key}>

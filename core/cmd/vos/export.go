@@ -56,7 +56,7 @@ func (c *cli) export(args []string) error {
 	columns := set.String("columns", "", "columns, comma separated")
 	status := set.String("status", "", "members only: active, left or all")
 	sep := set.String("sep", "", "CSV only: , ; or tab")
-	lang := set.String("lang", "", "calendar only: de or en")
+	lang := set.String("lang", "", "calendar and groups only: de or en")
 	out := set.String("out", "", "file to create")
 	pos, err := parse(set, args, 1)
 	if err != nil {
@@ -124,7 +124,7 @@ func (c *cli) export(args []string) error {
 	case given["status"] && !kind.Status:
 		return usagef("export: --status is for members and department memberships only")
 	case given["lang"] && !kind.Lang:
-		return usagef("export: --lang is for calendar only")
+		return usagef("export: --lang is for calendar and groups only")
 	}
 	if cols == nil {
 		cols = kind.Preselected

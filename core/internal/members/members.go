@@ -476,6 +476,7 @@ func (s *Service) groupCond(ctx context.Context, opt ListOptions) (string, any, 
 	case opt.Department != "":
 		return "", nil, &ValidationError{Fields: map[string]string{"group": "conflict"}}
 	case s.groupFilter == nil:
+		// Without package groups wired there is no group to name.
 		return "", nil, &ValidationError{Fields: map[string]string{"group": "unknown"}}
 	}
 	ids, err := s.groupFilter(ctx, opt.Group)

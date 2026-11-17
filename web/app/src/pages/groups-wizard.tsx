@@ -15,6 +15,7 @@ import {
   createGroup,
   groupErrorField,
   GROUPS_PATH,
+  handedOverGroupName,
   listGroups,
   saveGroupsWizard,
   useGroupErrorText,
@@ -44,10 +45,12 @@ export function GroupsWizardPage() {
   const location = useLocation();
   const errorText = useGroupErrorText();
   const start = (location.state as GroupsState | null)?.start;
-  const [step, setStep] = useState(start ? 2 : 0);
+  const [startName] = useState(() => (start ? handedOverGroupName() : ''));
+  // Without the name (it lives in memory only) the assistant asks for it again.
+  const [step, setStep] = useState(start ? (startName ? 2 : 1) : 0);
   const [kind, setKind] = useState<GroupKind>(start?.kind ?? 'manual');
-  const [fields, setFields] = useState<GroupFields>({ name: start?.name ?? '', key: start?.key ?? '' });
-  const [follow, setFollow] = useState(!start);
+  const [fields, setFields] = useState<GroupFields>({ name: startName, key: start?.key ?? '' });
+  const [follow, setFollow] = useState(!start?.key);
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; key?: string }>({});
   const [lines, setLines] = useState<DraftLine[]>(() => [draftLine()]);
   const [lineErrs, setLineErrs] = useState<Record<number, string>>({});
@@ -172,7 +175,7 @@ export function GroupsWizardPage() {
       }
     }
     saveGroupsWizard('open');
-    const state: GroupsState = { notice: 'wizardDone', name: group.name };
+    const state: GroupsState = { notice: 'wizardDone', id: group.id };
     navigate(`${GROUPS_PATH}/${group.id}`, { state });
   }
 

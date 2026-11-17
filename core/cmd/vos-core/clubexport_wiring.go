@@ -15,8 +15,8 @@ import (
 )
 
 // newClubExport builds the export of members, roles, role assignments,
-// departments, department memberships, club events and the kinds of data
-// of the modules (docs/export.md). It keeps no state besides the store, so
+// departments, department memberships, groups, group members, club events
+// and the kinds of data of the modules (docs/export.md). It keeps no state besides the store, so
 // the API, the desk and the purge each build their own. Without a calendar
 // (tests) the club events are left out.
 func newClubExport(c *core) (*clubexport.Service, error) {
@@ -28,6 +28,9 @@ func newClubExport(c *core) (*clubexport.Service, error) {
 	}
 	if c.departments != nil {
 		opts.Departments = c.departments
+	}
+	if c.groups != nil {
+		opts.Groups = c.groups
 	}
 	return clubexport.New(opts)
 }

@@ -823,7 +823,10 @@ var Core = &Doc{
 				En: "Manual groups: group, member and time of adding. Rule groups store no personal data; the core computes who belongs to them on every read from the memberships in departments. Note: the name of a group can hint at special categories of personal data (Art. 9 GDPR, e.g. rehabilitation sports); then the club needs an exception under Art. 9(2) GDPR, such as consent.",
 			},
 			DataSubjects: Text{De: "Mitglieder des Vereins in Gruppen.", En: "Members of the club in groups."},
-			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung) und lit. f (Organisation des Vereins).", En: "Art. 6(1)(b) GDPR (membership under the statutes) and (f) (organising the club)."},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 DSGVO: lit. b, soweit die Gruppe für die Mitgliedschaft nach der Satzung erforderlich ist; sonst lit. f (berechtigtes Interesse an der Organisation des Vereins, Widerspruch nach Art. 21 möglich).",
+				En: "Art. 6(1) GDPR: (b) where the group is necessary for the membership under the statutes; otherwise (f) (legitimate interest in organising the club, objection under Art. 21 possible).",
+			},
 			Retention: Text{
 				De: "Entfernen aus einer Gruppe von Hand löscht sofort, ohne Verlauf. Sonst bleibt der Eintrag, solange das Mitglied gespeichert ist, und wird mit ihm gelöscht (nach der eingestellten Frist für Mitglieder oder auf Antrag); so geht bei einem zurückgenommenen Austritt nichts verloren. Ausgetretene Mitglieder zählen ab dem Austrittstag nicht mehr zur Gruppe. Das Löschen der Gruppe löscht ihre Einträge. Das Prüfprotokoll verknüpft Mitglied und Gruppe bis zum Ende seiner eigenen Frist.",
 				En: "Removing a member from a manual group deletes the entry at once, without history. Otherwise the entry stays as long as the member is stored and is erased with it (after the retention set for members or on request), so that taking back a leaving loses nothing. Members who left no longer count from the day they leave. Deleting the group deletes its entries. The audit log links member and group until the end of its own period.",
