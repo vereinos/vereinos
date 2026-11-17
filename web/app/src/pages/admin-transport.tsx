@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { Download, Truck } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
@@ -177,6 +178,8 @@ export function AdminTransportPage() {
   );
   const ids = { file: useId(), fileHint: useId(), fileError: useId(), own: useId(), steps: useId() };
   const canDownload = grantsHave(grants, RIGHT_SYSTEM_READ) && grantsHave(grants, RIGHT_ROLES_READ);
+  // On a phone the file can be read and planned; starting waits for a computer.
+  const desktop = useDesktopOnly('transport');
 
   // The mark of the reload after a core update, taken once per mount: in a
   // ref, as StrictMode runs the effect below twice in development.
@@ -614,7 +617,7 @@ export function AdminTransportPage() {
     if (busy) return;
     if (step === 0) void toPlan(file);
     else if (step === 1 && plan && refusalOf(plan) === '') goToStep(2);
-    else if (step === 2) void start();
+    else if (step === 2 && !desktop.blocked) void start();
   }
 
   if (view === 'loading') {
@@ -640,6 +643,8 @@ export function AdminTransportPage() {
           <PageHeading key={key}>{t(`transport.${key}.title`)}</PageHeading>
           <p className="text-body-large text-on-surface-variant">{t(coreMode && key === 'progress' ? 'transport.core.intro' : introKey(key, rolesApplied, job !== null))}</p>
         </header>
+
+        {desktop.notice}
 
         {step === 0 && (
           <>
@@ -704,7 +709,7 @@ export function AdminTransportPage() {
         )}
 
         {(step === 1 || step === 2) && plan && (
-          <PlanDetails plan={plan} compact={step === 2} core={{ status: core, busy, onUpdate: () => void startCore() }} />
+          <PlanDetails plan={plan} compact={step === 2} core={{ status: core, busy, onUpdate: desktop.blocked ? undefined : () => void startCore() }} />
         )}
 
         {step === 2 && (
@@ -762,7 +767,7 @@ export function AdminTransportPage() {
                   {t('transport.next')}
                 </Button>
               )}
-              {step === 2 && releasable && (
+              {step === 2 && releasable && !desktop.blocked && (
                 <Button type="submit" className={wrapButtonClass} aria-disabled={busy || undefined}>
                   <Truck aria-hidden="true" />
                   {t('transport.release.start')}
@@ -808,7 +813,7 @@ function PlanDetails({
   plan: Plan;
   compact?: boolean;
   /** The state of the core update and how to release it; without, the section has no button. */
-  core?: { status: CoreStatus | null; busy: boolean; onUpdate: () => void };
+  core?: { status: CoreStatus | null; busy: boolean; onUpdate?: () => void };
 }) {
   const { t } = useTranslation();
   const ids = { updates: useId(), roles: useId(), config: useId(), blockers: useId(), notes: useId() };

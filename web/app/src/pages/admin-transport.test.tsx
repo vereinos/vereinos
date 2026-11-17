@@ -18,6 +18,7 @@ import {
   warmUp,
   type Rendered,
 } from '@/test/render';
+import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const T = de.transport;
@@ -370,6 +371,27 @@ describe('step 2: the plan', () => {
     stub({ [PLAN]: answer(refused('blocked', { blockers: [b] })) });
     const app = await toPlan();
     expect(app.container.querySelector('[data-transport-blockers] li')?.textContent).toBe(text);
+  });
+});
+
+describe('on a phone', () => {
+  it('plans and shows the release, but has no button to start it', async () => {
+    setDevice(PHONE);
+    const mock = stub({ [PLAN]: answer(plan()) });
+    const app = await toPlan();
+    expect(app.container.querySelectorAll('main [data-desktop-only="transport"]')).toHaveLength(1);
+    expect(heading(app)).toBe(T.plan.title);
+    await click(button(app.container, T.next));
+    expect(heading(app)).toBe(T.release.title);
+    expect(items(app, '[data-transport-updates]')).toEqual(['imkerei: 2026.10.0 → 2026.11.0', 'kasse: 2026.10.1 → 2026.11.0']);
+    expect(hasButton(app.container, T.release.start)).toBe(false);
+    // Enter in the form does not start it either.
+    await act(async () => {
+      app.container.querySelector<HTMLFormElement>('[data-transport-wizard]')!.requestSubmit();
+    });
+    await flush();
+    expect(calls(mock)).not.toContain(APPLY);
+    expect(heading(app)).toBe(T.release.title);
   });
 });
 

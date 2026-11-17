@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Vos } from '../../src/check.ts';
 import { texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // The core update of a transport (/verwaltung/transport, docs/stand.md,
 // "Kern-Update in der Oberfläche"). The core of --core has no vos-upgrade,
@@ -124,6 +125,7 @@ async function play(page: Page, vos: Vos) {
 async function release(page: Page) {
   await page.goto('/verwaltung/transport');
   await expect(page.getByRole('heading', { level: 1, name: t('transport.file.title') })).toBeVisible();
+  await desktopView(page, 'transport', { played: true });
   await page.getByLabel(t('transport.file.label')).setInputFiles({ name: 'test.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"vereinos-stand/1"}') });
   await page.getByRole('button', { name: t('transport.next'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('transport.plan.title') })).toBeVisible();
@@ -138,6 +140,7 @@ test('Kern-Update', async ({ page, vos }) => {
 
   await page.goto('/verwaltung/transport');
   await expect(page.getByRole('heading', { level: 1, name: t('transport.file.title') })).toBeVisible();
+  await desktopView(page, 'transport', { played: true });
   await page.getByLabel(t('transport.file.label')).setInputFiles({ name: 'test.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"vereinos-stand/1"}') });
   await page.getByRole('button', { name: t('transport.next'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('transport.plan.title') })).toBeVisible();

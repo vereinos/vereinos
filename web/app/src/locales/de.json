@@ -1051,6 +1051,22 @@
       "publicUrl": "Hilfe: Die öffentliche Adresse"
     }
   },
+  "desktopOnly": {
+    "title": "Bitte am Computer erledigen",
+    "text": "Ein Fehltipp auf dem kleinen Bildschirm kann hier den ganzen Verein treffen. Ändere das deshalb bitte am Computer.",
+    "help": "Hilfe: Warum nur am Computer?",
+    "open": "Trotzdem in der Desktop-Ansicht öffnen",
+    "retry": "Erneut versuchen",
+    "confirm": {
+      "title": "Trotzdem öffnen?",
+      "text": "Das wird im Prüfprotokoll vermerkt.",
+      "submit": "Öffnen"
+    },
+    "error": {
+      "failed": "Das hat nicht geklappt. Die Seite bleibt gesperrt. Prüfe die Verbindung und versuche es noch einmal.",
+      "tooMany": "Du hast die Ausnahme in der letzten Stunde zu oft geöffnet. Versuche es später noch einmal oder nimm einen Computer."
+    }
+  },
   "desk": {
     "loading": "Der Schreibtisch wird geladen …",
     "error": "Der Schreibtisch lässt sich gerade nicht laden.",

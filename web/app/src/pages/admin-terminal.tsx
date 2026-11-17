@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { RotateCw, SquareTerminal } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -92,6 +93,8 @@ export function AdminTerminalPage() {
   const afterTerminal = useRef<HTMLDivElement>(null);
   const attempts = useRef(0);
   const keysHint = useId();
+  // On a phone no session opens; a running one is not cut off.
+  const desktop = useDesktopOnly('terminal');
 
   useEffect(() => {
     alive.current = true;
@@ -177,7 +180,7 @@ export function AdminTerminalPage() {
   }
 
   async function start(again = false) {
-    if (socket.current) return;
+    if (socket.current || desktop.blocked) return;
     setView({ phase: 'checking', attempt: null });
     pending.current = [];
     try {
@@ -234,6 +237,7 @@ export function AdminTerminalPage() {
       <p className="text-body-medium text-on-surface-variant medium:hidden" data-terminal-mobile="">
         {t('admin.terminal.mobile')}
       </p>
+      {!live && desktop.notice}
 
       {phase === 'intro' && (
         <section className="flex flex-col gap-4 rounded-medium border border-outline-variant bg-surface-container-low p-4">
@@ -244,10 +248,12 @@ export function AdminTerminalPage() {
             <li>{t('admin.terminal.limitOne')}</li>
           </ul>
           <div className="flex flex-wrap gap-2">
-            <Button className={wrapButtonClass} onClick={() => void start()}>
-              <SquareTerminal aria-hidden="true" />
-              {t('admin.terminal.open')}
-            </Button>
+            {!desktop.blocked && (
+              <Button className={wrapButtonClass} onClick={() => void start()}>
+                <SquareTerminal aria-hidden="true" />
+                {t('admin.terminal.open')}
+              </Button>
+            )}
             <Button asChild variant="ghost" className={wrapButtonClass}>
               <Link to={ADMIN_PATH}>{t('admin.terminal.notNow')}</Link>
             </Button>
@@ -266,7 +272,7 @@ export function AdminTerminalPage() {
 
       {(RECONNECT_PHASES.includes(phase) || phase === 'unavailable') && (
         <div className="flex flex-wrap gap-2">
-          {RECONNECT_PHASES.includes(phase) && (
+          {RECONNECT_PHASES.includes(phase) && !desktop.blocked && (
             <Button className={wrapButtonClass} onClick={() => void start()}>
               <RotateCw aria-hidden="true" />
               {t('admin.terminal.reconnect')}

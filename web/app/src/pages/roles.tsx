@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pencil, Plus, Trash2, Type } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
@@ -72,6 +73,7 @@ export function RolesPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const list = useRef<HTMLUListElement>(null);
+  const desktop = useDesktopOnly('roles');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,7 +108,8 @@ export function RolesPage() {
 
   const ready = page.state === 'ready' ? page : null;
   const grants = ready ? catalogGrants(ready.own, ready.groups) : null;
-  const canWrite = grants !== null && hasRight(grants, RIGHT_ROLES_WRITE);
+  const mayWrite = grants !== null && hasRight(grants, RIGHT_ROLES_WRITE);
+  const canWrite = mayWrite && !desktop.blocked;
   const isOwn = (role: Role) => ready?.own.some((r) => r.id === role.id) === true;
   const close = () => setOpen({ kind: 'none' });
 
@@ -176,6 +179,7 @@ export function RolesPage() {
 
       {ready && grants && (
         <>
+          {mayWrite && desktop.notice}
           {canWrite && (
             <Button asChild className={cn('self-start', wrapButtonClass)}>
               <Link to={ROLE_NEW_PATH}>

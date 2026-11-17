@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Flag, Globe, Mail, Sparkles } from 'lucide-react';
+import { useDesktopOnly } from '@/components/desktop-only';
 import type { Destination } from '@/components/destinations';
 import { allowedDestinations } from '@/components/navigation';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
@@ -41,6 +42,8 @@ export function AdminClubPage() {
   // The guard let the page open with one of the rights. If the rights could
   // not be loaded, all links show, and the pages behind them ask the API.
   const areas = grants.state === 'ready' ? allowedDestinations(CLUB_AREAS, grants) : CLUB_AREAS;
+  // Only the switch for guests waits for a computer; the other areas stay open.
+  const desktop = useDesktopOnly('club');
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
@@ -48,7 +51,7 @@ export function AdminClubPage() {
         <p className="text-body-large text-on-surface-variant">{t('admin.club.intro')}</p>
       </header>
       <AreaTiles areas={areas} />
-      {grants.state === 'ready' && hasRight(grants.grants, RIGHT_CLUB_WRITE) && <GuestsSwitch />}
+      {grants.state === 'ready' && hasRight(grants.grants, RIGHT_CLUB_WRITE) && (desktop.blocked ? desktop.notice : <GuestsSwitch />)}
     </div>
   );
 }

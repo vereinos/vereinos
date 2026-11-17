@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SOURCE_LANGUAGES } from '@/i18n';
 import { click, flush, jsonResponse } from '@/test/render';
+import { PHONE, setDevice } from '@/test/media';
 import { renderMembersApp, requests, stubMembersApi, type } from '@/test/members';
 import { ADMIN, apiRole, IMKER, KASSE, LESER, rolesApi, ROLLEN } from '@/test/roles';
 
@@ -65,6 +66,23 @@ async function next(label = 'Weiter') {
 async function unfold(module: string) {
   if (header(module).getAttribute('aria-expanded') === 'false') await click(header(module));
 }
+
+describe('role editor page on a phone', () => {
+  it.each([
+    ['create', '/verwaltung/rollen/neu', 'Rolle anlegen'],
+    ['edit', '/verwaltung/rollen/kassenwart', 'Rolle „Kassenwart“ bearbeiten'],
+  ])('shows the notice instead of the editor (%s)', async (_, path, title) => {
+    setDevice(PHONE);
+    const { mock } = await open({ held: { admin: [ME] }, path });
+    expect(main().querySelector('h1')?.textContent).toBe(title);
+    const notice = main().querySelectorAll('[data-editor-page] [data-desktop-only="roles"]');
+    expect(notice).toHaveLength(1);
+    expect(main().querySelector('form')).toBeNull();
+    expect([...main().querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Trotzdem in der Desktop-Ansicht öffnen']);
+    expect(main().querySelector('a[href="/verwaltung/rollen"]')).not.toBeNull();
+    expect(requests(mock).filter((r) => !r.startsWith('GET'))).toEqual([]);
+  });
+});
 
 describe('role editor page: create', () => {
   it('creates a role in three steps', async () => {

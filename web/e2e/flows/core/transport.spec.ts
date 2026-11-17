@@ -1,6 +1,7 @@
 import { expect, test } from '../../src/check.ts';
 import { api } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
+import { desktopView } from '../../src/desktop.ts';
 
 // The transport wizard (/verwaltung/transport). First against the real
 // core of the run, which has no supervisor: its own stand has no modules,
@@ -69,6 +70,7 @@ test('Transport', async ({ page, vos }) => {
   await page.getByRole('link', { name: new RegExp(t('nav.transport')) }).click();
   await expect(page).toHaveURL(/\/verwaltung\/transport$/);
   await expect(page.getByRole('heading', { level: 1, name: t('transport.file.title') })).toBeVisible();
+  await desktopView(page, 'transport', { played: true });
   await expect(page.getByRole('button', { name: t('transport.file.download') })).toBeVisible();
   await vos.check('Ziel-Stand');
 

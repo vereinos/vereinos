@@ -27,6 +27,7 @@ type handler struct {
 	s       *Service
 	limiter *rateLimiter
 	mux     *routes.Mux
+	desktop desktopViewLimiter
 }
 
 // NewHandler serves the sign-in API under Prefix. Before routing it
@@ -63,6 +64,7 @@ func NewHandler(s *Service) http.Handler {
 	h.mux.HandleFunc("POST "+Prefix+"/cli/login", h.cliLogin)
 	h.mux.HandleFunc("POST "+Prefix+"/guest-link/peek", h.guestPeek)
 	h.mux.HandleFunc("POST "+Prefix+"/guest-link/accept", h.guestAccept)
+	h.mux.HandleFunc("POST "+Prefix+"/desktop-view", h.desktopView)
 	h.routeExternal()
 	// Everything else answers in JSON as well.
 	h.mux.HandleFunc(Prefix+"/", func(w http.ResponseWriter, _ *http.Request) {

@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll } from '@/test/render';
+import { PHONE, setDevice } from '@/test/media';
 import { type } from '@/test/members';
 import { stubWebAuthn } from '@/test/webauthn';
 import { JOB_CODES, removeModule, toCatalog, toJob, toJobs } from '@/lib/modules';
@@ -137,6 +138,25 @@ async function tick() {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('modules on a phone', () => {
+  it('keep the list and the catalog, without buttons to change them', async () => {
+    setDevice(PHONE);
+    const mock = setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
+      [CATALOG]: [() => jsonResponse({ modules: CATALOG_BODY.modules.map((m) => (m.id === 'imkerei' ? { ...m, update_available: true, version: '2026.11.0' } : m)) })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+    });
+    await open();
+    expect(main().querySelectorAll('[data-desktop-only="modules"]')).toHaveLength(1);
+    expect(card('imkerei')?.textContent).toContain('Imkerei');
+    expect(card('kasse')?.textContent).toContain('Vereinskasse');
+    expect(main().querySelector('[data-add], [data-menu]')).toBeNull();
+    // Refresh reads; everything else waits for a computer.
+    expect([...main().querySelectorAll('button')].map((b) => norm(b.textContent))).toEqual(['Trotzdem in der Desktop-Ansicht öffnen', 'Aktualisieren']);
+    expect(calls(mock).filter((c) => !c.startsWith('GET'))).toEqual([]);
+  });
 });
 
 describe('installing a module', () => {

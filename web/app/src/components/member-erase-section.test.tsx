@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
+import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const MEMBER = { id: 'm-1', given_name: 'Anna', family_name: 'Imkerin', joined_on: '2020-01-01', left_on: null, status: 'active' };
@@ -38,6 +39,18 @@ async function openPage() {
 }
 
 describe('erase on request', () => {
+  it('shows the notice instead of the button on a phone', async () => {
+    setDevice(PHONE);
+    const mock = stubApi({ rights: RIGHTS, routes: { 'GET /api/v1/members/m-1': () => jsonResponse(MEMBER) } });
+    const app = await openPage();
+    const s = section(app.container);
+    expect(s.querySelector('h2')?.textContent).toBe('Löschen auf Antrag');
+    expect(s.querySelectorAll('[data-desktop-only="members"]')).toHaveLength(1);
+    expect([...s.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Trotzdem in der Desktop-Ansicht öffnen']);
+    expect(app.container.querySelector<HTMLInputElement>('main input')?.value).toBe('Anna');
+    expect(calls(mock)).not.toContain(PREVIEW);
+  });
+
   it('names modules, what stays and that it is final; Cancel has the focus and calls nothing', async () => {
     const mock = stubApi({
       rights: RIGHTS,
