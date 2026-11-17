@@ -17,7 +17,8 @@
     "feedTypes": "Feed types",
     "inventory": "Stock",
     "harvests": "Harvests",
-    "medicineRecords": "Records"
+    "medicineRecords": "Records",
+    "honey": "Honey"
   },
   "notFound": {
     "title": "Not found",
@@ -812,7 +813,11 @@
       "save": "Record",
       "consumptionHint": "Consumption by hand, e.g. jars for the market. Feedings with a feed type book on their own.",
       "supplierOptional": "Supplier (optional)",
-      "supplierHintMaterial": "Where you bought it. Please do not name private persons."
+      "supplierHintMaterial": "Where you bought it. Please do not name private persons.",
+      "honeyLot": "L {{lot}} · {{quantity}} in stock · best before {{date}}",
+      "honeyLotHint": "Jars count per lot; choose the lot of the jars.",
+      "honeyConsumptionHint": "Consumption by hand, e.g. a broken jar or jars for tasting. Sales come later.",
+      "PRODUCTION": "Filling"
     },
     "detail": {
       "title": "History: {{name}}",
@@ -841,7 +846,8 @@
       "TREATMENT": "Medicines",
       "SUPPLIES": "Supplies",
       "PACKAGING": "Packaging",
-      "OTHER": "Other"
+      "OTHER": "Other",
+      "HONEY": "Finished goods"
     },
     "filter": {
       "label": "Category",
@@ -850,14 +856,16 @@
       "TREATMENT": "Medicines",
       "SUPPLIES": "Supplies",
       "PACKAGING": "Packaging",
-      "OTHER": "Other"
+      "OTHER": "Other",
+      "HONEY": "Finished goods"
     },
     "emptyCategory": {
       "FEED": "No feed in stock yet. With a feed type, every feeding books its consumption.",
       "TREATMENT": "No veterinary medicines in stock yet. Purchases with supplier and lot go into the medicine record.",
       "SUPPLIES": "No supplies in stock yet, such as frames or foundation.",
       "PACKAGING": "No packaging in stock yet, such as jars, lids or labels.",
-      "OTHER": "Nothing else in stock yet."
+      "OTHER": "Nothing else in stock yet.",
+      "HONEY": "No finished goods in stock yet. Jars come in when you fill a lot."
     },
     "feedType": "Feed type: {{name}}",
     "noFeedType": "No feed type – feedings do not book here",
@@ -865,7 +873,18 @@
     "archiveTextMaterial": "The item is then only listed under “Archived”.",
     "restoreTextFeed": "The item is listed again. Choose a feed type if feedings should book on it again.",
     "restoreTextMaterial": "The item is listed again.",
-    "restoreFeedTaken": "The feed type belongs to another item – archive that one first or choose another."
+    "restoreFeedTaken": "The feed type belongs to another item – archive that one first or choose another.",
+    "toHoney": "To honey",
+    "honeyType": "Honey type: {{type}}",
+    "honeyLots": {
+      "title": "Lots of {{name}}",
+      "lot": "L {{lot}}",
+      "jars_one": "{{quantity}} jar",
+      "jars_other": "{{quantity}} jars",
+      "bestBefore": "best before {{date}}",
+      "none": "No lot left in stock.",
+      "error": "The lots could not be loaded."
+    }
   },
   "physicalForm": {
     "LIQUID": "liquid",
@@ -1496,7 +1515,9 @@
       "confirmText_other": "On the day of the harvest {{count}} withdrawal periods are still running (see above). The harvest is still recorded at the hives.",
       "confirm": "Finish anyway",
       "deleteTitle": "Delete draft?",
-      "deleteText": "The harvest with its hives, frames and weight will be deleted."
+      "deleteText": "The harvest with its hives, frames and weight will be deleted.",
+      "inSomeLot": "Stored in a lot; it cannot be reopened any more.",
+      "toLot": "Store as a lot"
     },
     "error": {
       "unknownHive": "A hive is no longer at this apiary. Take it out of the harvest or reload the page.",
@@ -1548,6 +1569,243 @@
       "toHarvest": "To the harvest",
       "toHarvestNamed": "To the harvest of {{date}}",
       "changeAtHarvest": "Change via the harvest"
+    }
+  },
+  "honey": {
+    "title": "Honey",
+    "jarTypes": "Jar types",
+    "offline": "Nothing works here without a network: lots, fillings and stock need the server.",
+    "empty": "No lot yet. Create one from completed harvests.",
+    "open": "Open lots",
+    "noOpen": "No open lot.",
+    "closed_one": "{{count}} closed lot",
+    "closed_other": "{{count}} closed lots",
+    "intro": {
+      "title": "How honey gets into the jar",
+      "jarType": "Create a jar type: the fill weight and what each jar takes from the stock, such as jar, lid, label.",
+      "lot": "Create a lot: put completed harvests of your apiaries together, with a lot number.",
+      "filling": "Fill: record jars per jar type, then print labels.",
+      "toJarTypes": "Create a jar type",
+      "later": "Later",
+      "notNow": "Not now"
+    },
+    "lot": {
+      "number": "Lot {{lot}}",
+      "remaining": "{{kg}} kg left",
+      "needsAck": "Check withdrawal",
+      "closed": "Closed"
+    },
+    "create": {
+      "button": "New lot",
+      "title": "New lot",
+      "harvests": "Harvests",
+      "harvestsHint": "Only completed harvests of your own apiaries that are in no lot yet.",
+      "noHarvests": "No harvest to store. First finish a harvest at an apiary of your own.",
+      "save": "Create lot"
+    },
+    "field": {
+      "honeyType": "Honey type",
+      "harvestDate": "Harvest date",
+      "lotNumber": "Lot number",
+      "lotNumberHint": "Suggested from year and honey type; 1 to 40 characters, letters, digits, - / . _ and spaces.",
+      "quantity": "Quantity (kg)",
+      "quantityHint": "The default is the sum of the harvests chosen.",
+      "container": "Container (optional)",
+      "containerHint": "Such as bucket 1 or blue pail.",
+      "water": "Water content in % (optional)",
+      "notes": "Note (optional)",
+      "notesHint": "Please do not name people."
+    },
+    "data": {
+      "title": "Lot data",
+      "fixed": "Fixed after the first filling.",
+      "quantityHint": "Filled already: {{kg}} kg; it cannot be less.",
+      "save": "Save data"
+    },
+    "conflicts": {
+      "title": "Withdrawal period on the day of the harvest",
+      "text": "Honey of this lot comes from a harvest during a withdrawal period. You can fill jars once you confirm that you checked it, for instance with a residue analysis.",
+      "confirmedText": "Honey of this lot comes from a harvest during a withdrawal period. The check is confirmed.",
+      "harvest": "Harvest on {{date}}",
+      "confirm": "Confirm check",
+      "ack": "Confirmed on {{date}}: {{note}}",
+      "ackBySelf": "Confirmed by you on {{date}}: {{note}}",
+      "dialogTitle": "Confirm check",
+      "dialogText": "I checked: there is a residue analysis, or the honey does not come from treated combs.",
+      "note": "Note",
+      "noteHint": "What you checked, such as the number of the test report. Up to 500 characters, please do not name people.",
+      "dialogConfirm": "Confirm"
+    },
+    "fillings": {
+      "title": "Fillings",
+      "summary": "Filled {{filled}} kg, {{remaining}} kg left.",
+      "fill": "Fill jars",
+      "needsAck": "Filling waits for the confirmation of the withdrawal check (above).",
+      "closed": "The lot is closed; open it again to fill jars.",
+      "none": "Nothing filled yet.",
+      "row_one": "{{count}} × {{jar}} on {{date}}",
+      "row_other": "{{count}} × {{jar}} on {{date}}",
+      "rowMeta": "{{kg}} kg · best before {{date}}",
+      "labels": "Labels",
+      "labelsFor": "Labels for {{jar}} of {{date}}",
+      "delete": "Delete filling {{jar}} of {{date}}",
+      "deleteTitle": "Delete filling?",
+      "deleteText": "The jars leave the stock, the parts come back. This works only while all its jars are still in stock."
+    },
+    "filling": {
+      "title": "Fill jars: lot {{lot}}",
+      "remaining": "{{kg}} kg are left in the lot.",
+      "lines": "Jar types",
+      "jarType": "Jar type {{n}}",
+      "count": "Number {{n}}",
+      "choose": "Please choose",
+      "addLine": "Add jar type",
+      "removeLine": "Remove jar type {{n}}",
+      "date": "Filling date",
+      "bestBefore": "Best before",
+      "bestBeforeHint": "Default: two years after filling.",
+      "note": "Note (optional)",
+      "preview": "Preview of the bookings",
+      "honey": "Honey: {{kg}} kg",
+      "honeyTooMuch": "Honey: {{kg}} kg – more than is left in the lot.",
+      "noParts": "The jar types have no parts; nothing leaves the stock.",
+      "needed": "needed",
+      "available": "in stock",
+      "short": "too little",
+      "notInStock": "not in stock",
+      "shortHint": "Too little in stock is only a warning: the booking goes ahead and the stock goes negative.",
+      "book": "Book",
+      "offline": "Filling needs a network: the server counts stock and lots.",
+      "booked_one": "Filled and booked.",
+      "booked_other": "{{count}} fillings booked.",
+      "warningsTitle": "Too little in stock",
+      "warningsHint": "Record the purchase in the stock, then the stock is right again.",
+      "done": "Done",
+      "printLabels": "Print labels",
+      "noJarTypes": "No jar type yet. Create one first.",
+      "toJarTypes": "To the jar types"
+    },
+    "labels": {
+      "title": "Labels: lot {{lot}}",
+      "filling": "Filling",
+      "fillingOption_one": "{{date}}: {{count}} × {{jar}}",
+      "fillingOption_other": "{{date}}: {{count}} × {{jar}}",
+      "format": "Label sheet (A4)",
+      "formats": {
+        "70x37": "70 × 37 mm, 24 per sheet",
+        "70x42": "70 × 42.3 mm, 21 per sheet",
+        "63x38": "63.5 × 38.1 mm, 21 per sheet",
+        "105x74": "105 × 74 mm, 8 per sheet"
+      },
+      "count": "Number",
+      "countHint": "0 to {{max}}",
+      "skip": "Leave empty",
+      "skipHint": "Fields already used on a started sheet, 0 to {{max}}.",
+      "origin": "Country of origin",
+      "originDefault": "Germany",
+      "extra": "Extra line (optional)",
+      "extraHint": "Such as: Store dry below 20 °C.",
+      "template": "The content of the labels is a template after unchecked assumptions. Have the label checked by your beekeeping association or the food authority before printing it the first time. In the print dialog choose “Margins: none” and “Actual size”.",
+      "open": "Open labels",
+      "offline": "Labels need a network: the server lays out the sheets.",
+      "invalid": "Correct the marked fields first."
+    },
+    "trace": {
+      "title": "Trace",
+      "window": "Treatments of the hives in the {{days}} days up to the day of the harvest.",
+      "harvest": "Harvest on {{date}} · {{apiary}}",
+      "noTreatments": "No treatment in this time.",
+      "treatment": "{{product}} on {{date}}",
+      "conflict": "Withdrawal period",
+      "filling_one": "{{date}}: {{count}} × {{jar}}, {{left}} of them in stock",
+      "filling_other": "{{date}}: {{count}} × {{jar}}, {{left}} of them in stock",
+      "print": "Print",
+      "csv": "Download CSV",
+      "offline": "Printing and CSV need a network."
+    },
+    "actions": {
+      "title": "Close or delete the lot",
+      "closeHint": "A closed lot is no longer among the open ones; it cannot be filled then.",
+      "closedHint": "The lot is closed.",
+      "close": "Close lot",
+      "reopen": "Open again",
+      "delete": "Delete lot",
+      "deleteTitle": "Delete lot {{lot}}?",
+      "deleteText": "The lot is deleted; its harvests can be stored again."
+    },
+    "jarType": {
+      "title": "Jar types",
+      "subtitle": "Fill weight and what each jar takes from the stock.",
+      "create": "New jar type",
+      "createTitle": "New jar type",
+      "editTitle": "Change jar type {{name}}",
+      "empty": "No jar type yet.",
+      "option": "{{name}} ({{g}} g)",
+      "name": "Name",
+      "nameHint": "Such as DIB 500 g.",
+      "fillWeight": "Fill weight in g",
+      "fillWeightHint": "Whole grams from {{min}} to {{max}}.",
+      "fillWeightFixed": "Jars were filled in this jar type; the fill weight stays.",
+      "parts": "Parts per jar",
+      "partsHint": "Items of packaging, supplies or other; filling books them out.",
+      "noItems": "No item of packaging, supplies or other in stock yet.",
+      "part": "Part {{n}}",
+      "quantity": "Quantity per jar {{n}}",
+      "choose": "Please choose",
+      "addPart": "Add part",
+      "removePart": "Remove part {{n}}",
+      "noParts": "No parts",
+      "inUse": "Filled",
+      "archivedBadge": "Archived",
+      "edit": "Change {{name}}",
+      "editShort": "Change",
+      "archive": "Archive {{name}}",
+      "archiveShort": "Archive",
+      "restore": "Restore {{name}}",
+      "restoreShort": "Restore",
+      "delete": "Delete {{name}}",
+      "deleteTitle": "Delete jar type {{name}}?",
+      "deleteText": "The jar type is deleted. No jars were filled in it yet."
+    },
+    "validation": {
+      "lotNumber": "1 to 40 characters: letters, digits, - / . _ and spaces, starting with a letter or digit.",
+      "quantity": "More than 0 and at most 100,000 kg.",
+      "tooManyHarvests": "At most 50 harvests per lot.",
+      "jarCount": "A whole number from 1 to 10,000.",
+      "jarTypeTwice": "Each jar type only once.",
+      "bestBefore": "Must be after the filling date.",
+      "labelCount": "A whole number from 0 to 1000.",
+      "skip": "A whole number, less than the labels per sheet.",
+      "labelText": "Too long or with control characters.",
+      "fillWeight": "Whole grams from 10 to 5000.",
+      "partQuantity": "More than 0 and at most 1000.",
+      "partTwice": "Each item only once."
+    },
+    "error": {
+      "harvests": "The harvests do not fit: only completed harvests of your own apiaries that are in no other lot.",
+      "lotNumberTaken": "This lot number exists already.",
+      "lotNumberFixed": "After the first filling the lot number stays.",
+      "honeyTypeFixed": "After the first filling the honey type stays.",
+      "quantity": "The quantity is less than the honey filled already.",
+      "lotFilled": "Jars were filled from this lot; close it instead of deleting it.",
+      "closed": "The lot is closed.",
+      "jarType": "The jar type is gone or archived.",
+      "notEnough": "That much honey is no longer left in the lot.",
+      "fillingOutOfStock": "Jars of this filling are no longer in stock; it cannot be deleted any more.",
+      "jarTypeTaken": "A jar type with this name exists already.",
+      "fillWeightFixed": "Jars were filled in this jar type; the fill weight stays.",
+      "jarTypeUsed": "Jars were filled in this jar type; archive it instead of deleting it.",
+      "unconfirmed": "Confirm the withdrawal check first, then fill jars.",
+      "invalid": "The details do not fit. Please check the fields.",
+      "offline": "No connection. Try again with a network.",
+      "forbidden": "You lack the permission for this.",
+      "notFound": "This no longer exists.",
+      "conflict": "This does not work right now because something changed in the meantime. Reload the page.",
+      "save": "Saving did not work. Please try again."
+    },
+    "harvests": {
+      "title": "Harvests of the lot",
+      "none": "No harvest in this lot."
     }
   }
 }

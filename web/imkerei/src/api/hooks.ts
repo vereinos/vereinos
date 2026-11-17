@@ -88,7 +88,12 @@ import type {
   HarvestFilter,
   HarvestUpdate,
   HarvestWeight,
+  FillingInput,
   Hive,
+  HoneyLot,
+  HoneyLotChange,
+  HoneyLotCreate,
+  JarTypeInput,
   HiveInput,
   HiveSettings,
   Inspection,
@@ -185,6 +190,12 @@ export const keys = {
   harvest: (id: string) => ['harvests', id] as const,
   /** The active hives of an apiary with their boxes, for the harvest; below keys.hives. */
   hivesWithBoxes: (apiaryId: string) => ['hives', 'boxes', apiaryId] as const,
+  /** Honey: lots, jar types and traces, only in the query cache, never on the device. */
+  honey: ['honey'] as const,
+  honeyLots: (includeClosed: boolean) => ['honey', 'lots', includeClosed] as const,
+  honeyLot: (id: string) => ['honey', 'lot', id] as const,
+  lotTrace: (id: string) => ['honey', 'trace', id] as const,
+  jarTypes: ['honey', 'jar-types'] as const,
 };
 
 /**
@@ -1658,4 +1669,106 @@ export function useDeleteHarvest(id: string) {
       return invalidateHarvests(qc);
     },
   });
+}
+
+export function useHoneyLots(includeClosed: boolean, enabled = true) {
+  return useQuery({ queryKey: keys.honeyLots(includeClosed), queryFn: () => api.honeyLots(includeClosed), enabled });
+}
+
+export function useHoneyLot(id: string | undefined) {
+  return useQuery({ queryKey: keys.honeyLot(id ?? ''), queryFn: () => api.honeyLot(id!), enabled: !!id });
+}
+
+export function useLotTrace(id: string | undefined, enabled = true) {
+  return useQuery({ queryKey: keys.lotTrace(id ?? ''), queryFn: () => api.lotTrace(id!), enabled: enabled && !!id });
+}
+
+export function useJarTypes(enabled = true) {
+  return useQuery({ queryKey: keys.jarTypes, queryFn: api.jarTypes, enabled });
+}
+
+/** The next free lot number for honey type and harvest date; none while either is missing. */
+export function useLotNumberSuggestion(honeyType: string, harvestDate: string | null) {
+  return useQuery({
+    queryKey: ['honey', 'lot-number', honeyType, harvestDate ?? ''],
+    queryFn: () => api.suggestLotNumber(honeyType, harvestDate!),
+    enabled: honeyType.trim() !== '' && harvestDate !== null,
+    staleTime: 0,
+  });
+}
+
+/**
+ * A lot, its harvests (in a lot or not) and the stock (fillings book jars
+ * and parts) change together; the jar types know whether they are in use.
+ */
+function invalidateHoney(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.honey }),
+    qc.invalidateQueries({ queryKey: keys.harvests }),
+    qc.invalidateQueries({ queryKey: keys.inventory }),
+  ]);
+}
+
+/** A write whose answer is the lot: its page shows it at once, the rest loads anew. */
+function useLotWrite<V, R extends HoneyLot = HoneyLot>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (l) => {
+      qc.setQueryData(keys.honeyLot(l.id), l);
+      return invalidateHoney(qc);
+    },
+  });
+}
+
+export function useCreateHoneyLot() {
+  return useLotWrite((input: HoneyLotCreate) => api.createHoneyLot(input));
+}
+
+export function useUpdateHoneyLot(id: string) {
+  return useLotWrite((change: HoneyLotChange) => api.updateHoneyLot(id, change));
+}
+
+export function useConfirmWithdrawal(id: string) {
+  return useLotWrite((note: string) => api.confirmWithdrawal(id, note));
+}
+
+/** Online only, never through lib/save.ts or the offline queue: stock and lots need the server. */
+export function useCreateFillings(id: string) {
+  return useLotWrite((input: FillingInput) => api.createFillings(id, input));
+}
+
+export function useDeleteFilling() {
+  return useLotWrite((fillingId: string) => api.deleteFilling(fillingId));
+}
+
+/** The lot's own query goes first, so its page does not load it again into a 404. */
+export function useDeleteHoneyLot(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.deleteHoneyLot(id),
+    onSuccess: () => {
+      qc.removeQueries({ queryKey: keys.honeyLot(id), exact: true });
+      qc.removeQueries({ queryKey: keys.lotTrace(id), exact: true });
+      return invalidateHoney(qc);
+    },
+  });
+}
+
+export function useCreateJarType() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (input: JarTypeInput) => api.createJarType(input), onSuccess: () => invalidateHoney(qc) });
+}
+
+export function useUpdateJarType() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: JarTypeInput }) => api.updateJarType(id, input),
+    onSuccess: () => invalidateHoney(qc),
+  });
+}
+
+export function useDeleteJarType() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => api.deleteJarType(id), onSuccess: () => invalidateHoney(qc) });
 }

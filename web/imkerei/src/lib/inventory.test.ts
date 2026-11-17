@@ -56,6 +56,7 @@ describe('groupByCategory', () => {
       ['SUPPLIES', []],
       ['PACKAGING', ['a']],
       ['OTHER', []],
+      ['HONEY', []],
     ]);
   });
 
@@ -74,6 +75,7 @@ describe('movementTypes', () => {
     ['TREATMENT', ['PURCHASE', 'ADJUSTMENT']],
     ['FEED', ['PURCHASE', 'CONSUMPTION', 'ADJUSTMENT']],
     ['PACKAGING', ['PURCHASE', 'CONSUMPTION', 'ADJUSTMENT']],
+    ['HONEY', ['CONSUMPTION', 'ADJUSTMENT']],
   ] as const)('%s → %j', (category, want) => {
     expect(movementTypes(category)).toEqual(want);
   });

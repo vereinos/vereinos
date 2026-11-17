@@ -19,6 +19,11 @@ import {
   type HarvestHive,
   type HarvestListItem,
   type Hive,
+  type HoneyFilling,
+  type HoneyLot,
+  type JarType,
+  type LotTrace,
+  type StockWarning,
   type HiveStatus,
   type Inspection,
   type KeeperProfile,
@@ -32,7 +37,7 @@ import {
   type Round,
   type Score,
   type SplitConflictReason,
-  STOCK_CATEGORIES,
+  CREATABLE_CATEGORIES,
   type StockItem,
   type StockLot,
   type KeeperLots,
@@ -200,6 +205,7 @@ export function harvest(over: Partial<Harvest> = {}): Harvest {
     waterContentRating: null,
     honeyLotId: null,
     honeyLotNumber: null,
+    inLot: false,
     harvestHives: [{ id: 'hh1', hiveId: 'h1', hiveName: 'Volk 1', framesTaken: 8, honeyAmountUnit: 'kg' }],
     withdrawalConflicts: [],
     createdAt: '2026-07-15T10:00:00.000Z',
@@ -406,6 +412,13 @@ export class FakeServer {
   harvests: Harvest[] = [];
   /** The withdrawal conflicts the module would find, per hive of a harvest. */
   withdrawalConflicts: Record<string, Omit<WithdrawalConflict, 'harvestDate'>[]> = {};
+  /** Honey lots as stored: their conflicts and sums come when answering. */
+  honeyLots: (Omit<HoneyLot, 'filledKg' | 'remainingKg' | 'withdrawalConflicts' | 'needsWithdrawalAck' | 'harvests' | 'hives'> & {
+    harvestIds: string[];
+  })[] = [];
+  jarTypes: JarType[] = [];
+  /** Answer of GET /api/honey/lot-number. */
+  lotNumberSuggestion = { lotNumber: '2026-FT-01', bestBefore: '2028-10-26T12:00:00.000Z' };
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -955,7 +968,7 @@ export class FakeServer {
     }
     if (!id && method === 'POST') {
       const b = body as Record<string, unknown>;
-      if (!(STOCK_CATEGORIES as readonly unknown[]).includes(b.category)) return bad(`${String(b.category)} items are not supported yet`);
+      if (!(CREATABLE_CATEGORIES as readonly unknown[]).includes(b.category)) return bad(`${String(b.category)} items are not supported yet`);
       if (taken(b.name)) return conflict;
       if (b.category !== 'TREATMENT') {
         if ('treatmentProductId' in b || 'catalogId' in b || 'withdrawalPeriodDays' in b) {
@@ -1138,7 +1151,16 @@ export class FakeServer {
       (hh.hiveId ? (this.withdrawalConflicts[hh.hiveId] ?? []) : []).map((c) => ({ ...c, harvestDate: h.date })),
     );
     // A rating seeded on the harvest stands for one the module computed otherwise (until the next PUT).
-    return { ...structuredClone(h), waterContentRating: h.waterContentRating ?? rateWater(h.waterContent, h.honeyType), withdrawalConflicts: conflicts };
+    // As the module: the lot only for the keeper, inLot for everyone.
+    const owner = this.role(h.apiaryId) === 'OWNER';
+    return {
+      ...structuredClone(h),
+      honeyLotId: owner ? h.honeyLotId : null,
+      honeyLotNumber: owner ? h.honeyLotNumber : null,
+      inLot: h.honeyLotId !== null,
+      waterContentRating: h.waterContentRating ?? rateWater(h.waterContent, h.honeyType),
+      withdrawalConflicts: conflicts,
+    };
   }
 
   private harvestListOut(h: Harvest): HarvestListItem {
@@ -1159,6 +1181,248 @@ export class FakeServer {
       hh.honeyAmount = Math.round(((h.totalWeight * hh.framesTaken) / frames) * 10) / 10;
       hh.honeyPercentage = Math.round(((hh.framesTaken * 100) / frames) * 10) / 10;
     }
+  }
+
+  private lotOut(l: FakeServer['honeyLots'][number]): HoneyLot {
+    const hs = this.harvests.filter((h) => l.harvestIds.includes(h.id));
+    const conflicts = hs.flatMap((h) => this.harvestOut(h).withdrawalConflicts);
+    const filled = l.fillings.reduce((n, f) => n + f.honeyKg, 0);
+    const hives = new Map<string, string>();
+    for (const h of hs) for (const hh of h.harvestHives) if (hh.hiveId) hives.set(hh.hiveId, hh.hiveName);
+    const { harvestIds: _ids, ...rest } = structuredClone(l);
+    return {
+      ...rest,
+      filledKg: Math.round(filled * 1000) / 1000,
+      remainingKg: Math.round((l.quantityKg - filled) * 1000) / 1000,
+      waterContentRating: rateWater(l.waterContent, l.honeyType),
+      harvests: hs.map((h) => ({
+        id: h.id,
+        date: h.date,
+        apiaryId: h.apiaryId,
+        apiaryName: this.apiaries.find((a) => a.id === h.apiaryId)?.name ?? '',
+        totalWeight: h.totalWeight ?? null,
+        totalWeightUnit: h.totalWeightUnit,
+      })),
+      hives: [...hives].map(([id, name]) => ({ id, name })),
+      withdrawalConflicts: conflicts,
+      needsWithdrawalAck: conflicts.length > 0 && l.withdrawalAck === null,
+    };
+  }
+
+  /** /api/honey/*, as internal/api/honey.go answers, without the checks the tests do not need. */
+  private honeyRoute(method: string, url: URL, p: string[], body: Body | undefined): Response {
+    const [, , kind, id, sub] = p;
+    const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
+    const bad = (message: string) => json({ statusCode: 400, message, error: 'Bad Request' }, 400);
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (kind === 'lot-number' && method === 'GET') return json(this.lotNumberSuggestion);
+    if (kind === 'jar-types') {
+      const parts = (list: unknown) =>
+        ((list ?? []) as { itemId: string; quantity: number }[]).map((c) => {
+          const it = this.stockItems.find((x) => x.id === c.itemId)!;
+          return { itemId: c.itemId, itemName: it.name, unit: it.unit, quantity: c.quantity, itemArchived: it.archived };
+        });
+      if (!id && method === 'GET') return json(structuredClone(this.jarTypes));
+      if (!id && method === 'POST') {
+        const now = this.stamp();
+        const j: JarType = {
+          id: this.id('jt'),
+          name: String(b.name),
+          fillWeightG: b.fillWeightG as number,
+          archived: false,
+          components: parts(b.components),
+          inUse: false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        this.jarTypes.push(j);
+        return json(j, 201);
+      }
+      const j = this.jarTypes.find((x) => x.id === id);
+      if (!j) return notFound;
+      if (method === 'PATCH') {
+        if ('fillWeightG' in b && j.inUse && b.fillWeightG !== j.fillWeightG) return bad('The fill weight cannot be changed once jars were filled');
+        if (typeof b.name === 'string') j.name = b.name;
+        if (typeof b.fillWeightG === 'number') j.fillWeightG = b.fillWeightG;
+        if (typeof b.archived === 'boolean') j.archived = b.archived;
+        if ('components' in b) j.components = parts(b.components);
+        j.updatedAt = this.stamp();
+        return json(j);
+      }
+      if (method === 'DELETE') {
+        if (j.inUse) return json({ statusCode: 409, message: 'Jars were filled in this jar type; archive it instead of deleting it' }, 409);
+        this.jarTypes = this.jarTypes.filter((x) => x !== j);
+        return new Response(null, { status: 204 });
+      }
+      return notFound;
+    }
+    if (kind === 'fillings' && id && method === 'DELETE') {
+      const l = this.honeyLots.find((x) => x.fillings.some((f) => f.id === id));
+      if (!l) return notFound;
+      const f = l.fillings.find((x) => x.id === id)!;
+      l.fillings = l.fillings.filter((x) => x !== f);
+      this.stockMovements = this.stockMovements.filter((m) => m.fillingId !== f.id);
+      return json(this.lotOut(l));
+    }
+    if (kind !== 'lots') return notFound;
+    if (!id && method === 'GET') {
+      const all = url.searchParams.get('includeClosed') === 'true';
+      return json(this.honeyLots.filter((l) => all || !l.closed).map((l) => this.lotOut(l)));
+    }
+    if (!id && method === 'POST') {
+      const ids = (b.harvestIds ?? []) as string[];
+      const hs = ids.map((x) => this.harvests.find((h) => h.id === x));
+      if (hs.some((h) => !h || h.status !== 'COMPLETED' || h.honeyLotId !== null || this.role(h.apiaryId) !== 'OWNER')) {
+        return bad('Harvests must be completed, from your own apiaries and in no other lot');
+      }
+      if (this.honeyLots.some((l) => l.lotNumber === b.lotNumber)) return json({ statusCode: 409, message: 'A lot with this number already exists' }, 409);
+      const now = this.stamp();
+      const l = {
+        id: this.id('lot'),
+        lotNumber: String(b.lotNumber),
+        honeyType: String(b.honeyType),
+        harvestDate: String(b.harvestDate),
+        quantityKg: b.quantityKg as number,
+        container: (b.container as string | undefined) ?? null,
+        waterContent: (b.waterContent as number | undefined) ?? null,
+        waterContentRating: null,
+        notes: (b.notes as string | undefined) ?? null,
+        closed: false,
+        withdrawalAck: null,
+        fillings: [],
+        harvestIds: ids,
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.honeyLots.push(l);
+      for (const h of hs) {
+        h!.honeyLotId = l.id;
+        h!.honeyLotNumber = l.lotNumber;
+      }
+      return json(this.lotOut(l), 201);
+    }
+    const l = this.honeyLots.find((x) => x.id === id);
+    if (!l) return notFound;
+    if (!sub && method === 'GET') return json(this.lotOut(l));
+    if (!sub && method === 'PATCH') {
+      for (const k of ['lotNumber', 'honeyType', 'harvestDate', 'quantityKg', 'container', 'waterContent', 'notes', 'closed'] as const) {
+        if (k in b) (l as Record<string, unknown>)[k] = b[k];
+      }
+      l.updatedAt = this.stamp();
+      return json(this.lotOut(l));
+    }
+    if (!sub && method === 'DELETE') {
+      if (l.fillings.length > 0) return json({ statusCode: 409, message: 'Jars were filled from this lot; close it instead of deleting it' }, 409);
+      for (const h of this.harvests.filter((x) => x.honeyLotId === l.id)) {
+        h.honeyLotId = null;
+        h.honeyLotNumber = null;
+      }
+      this.honeyLots = this.honeyLots.filter((x) => x !== l);
+      return new Response(null, { status: 204 });
+    }
+    if (sub === 'withdrawal-ack' && method === 'POST') {
+      if (this.lotOut(l).withdrawalConflicts.length === 0) return bad('The lot has no withdrawal conflicts to confirm');
+      l.withdrawalAck = { confirmedAt: this.stamp(), note: String(b.note), confirmedBySelf: true };
+      return json(this.lotOut(l));
+    }
+    if (sub === 'trace' && method === 'GET') {
+      const out = this.lotOut(l);
+      const trace: LotTrace = {
+        lot: out,
+        windowDays: 365,
+        harvests: out.harvests.map((h) => ({
+          ...h,
+          hives: this.harvests
+            .find((x) => x.id === h.id)!
+            .harvestHives.map((hh) => ({
+              hiveId: hh.hiveId,
+              hiveName: hh.hiveName,
+              deleted: hh.hiveId === null,
+              framesTaken: hh.framesTaken,
+              honeyAmount: hh.honeyAmount ?? null,
+              honeyAmountUnit: hh.honeyAmountUnit,
+              treatments: (hh.hiveId ? (this.withdrawalConflicts[hh.hiveId] ?? []) : []).map((c, i) => ({
+                actionId: `t${i}`,
+                date: c.treatmentDate,
+                product: c.product,
+                withdrawalPeriodDays: 7,
+                withdrawalUntil: c.until,
+                conflict: true,
+              })),
+            })),
+        })),
+        fillings: out.fillings.map((f) => ({ ...f, stockLeft: f.jarCount })),
+      };
+      return json(trace);
+    }
+    if (sub === 'fillings' && method === 'POST') {
+      if (this.lotOut(l).needsWithdrawalAck) return json({ statusCode: 409, message: 'withdrawal_unconfirmed' }, 409);
+      if (l.closed) return bad('The lot is closed');
+      const warnings = new Map<string, StockWarning>();
+      for (const line of b.lines as { jarTypeId: string; jarCount: number }[]) {
+        const jt = this.jarTypes.find((x) => x.id === line.jarTypeId && !x.archived);
+        if (!jt) return bad('Unknown or archived jar type');
+        let product = this.stockItems.find((x) => x.category === 'HONEY' && x.jarTypeId === jt.id && x.honeyType === l.honeyType);
+        if (!product) {
+          product = stockItem({
+            id: this.id('si'),
+            name: `${jt.name} ${l.honeyType}`,
+            category: 'HONEY',
+            unit: 'pcs',
+            treatmentProductId: null,
+            withdrawalPeriodDays: null,
+            honeyType: l.honeyType,
+            jarTypeId: jt.id,
+            createdAt: this.stamp(),
+          });
+          this.stockItems.push(product);
+        }
+        const f: HoneyFilling = {
+          id: this.id('f'),
+          lotId: l.id,
+          jarTypeId: jt.id,
+          jarTypeName: jt.name,
+          fillWeightG: jt.fillWeightG,
+          productItemId: product.id,
+          date: String(b.date),
+          jarCount: line.jarCount,
+          honeyKg: (line.jarCount * jt.fillWeightG) / 1000,
+          bestBefore: String(b.bestBefore),
+          note: (b.note as string | undefined) ?? null,
+          createdAt: this.stamp(),
+        };
+        l.fillings.push(f);
+        jt.inUse = true;
+        this.stockMovements.push(
+          stockMovement({
+            id: this.id('sm'),
+            itemId: product.id,
+            type: 'ADJUSTMENT',
+            quantity: line.jarCount,
+            date: f.date,
+            lotNumber: l.lotNumber,
+            expiryDate: f.bestBefore,
+            fillingId: f.id,
+            createdAt: this.stamp(),
+          }),
+        );
+        for (const c of jt.components) {
+          const it = this.stockItems.find((x) => x.id === c.itemId)!;
+          const needed = c.quantity * line.jarCount;
+          const available = this.itemOut(it).quantity;
+          if (needed > available) {
+            const w = warnings.get(it.id) ?? { itemId: it.id, itemName: it.name, unit: it.unit, needed: 0, available };
+            w.needed += needed;
+            warnings.set(it.id, w);
+          }
+          this.stockMovements.push(
+            stockMovement({ id: this.id('sm'), itemId: it.id, type: 'CONSUMPTION', quantity: -needed, date: f.date, fillingId: f.id, createdAt: this.stamp() }),
+          );
+        }
+      }
+      return json({ ...this.lotOut(l), stockWarnings: [...warnings.values()] }, 201);
+    }
+    return notFound;
   }
 
   private harvestRoute(method: string, url: URL, p: string[], body: Body | undefined): Response {
@@ -1566,6 +1830,7 @@ export class FakeServer {
     if (kind === 'treatment-products') return this.productRoute(method, url, id, body);
     if (kind === 'veterinary-medicines' && method === 'GET') return json(VETERINARY_MEDICINES);
     if (kind === 'inventory' && id === 'items') return this.inventoryRoute(method, url, p, body);
+    if (kind === 'honey') return this.honeyRoute(method, url, p, body);
 
     if (kind === 'actions') {
       if (!id && method === 'GET') {

@@ -2,7 +2,8 @@
 // apps/frontend/src/pages/inventory/inventory-page.tsx, built like
 // pages/treatment-products.tsx: the own stock of every category as cards,
 // grouped by category with filter chips, with native <dialog>s to add,
-// change, book and look back. Without honey items. Only with network: it
+// change, book and look back. Finished honey ("Fertigware") comes from
+// fillings and is not created here. Only with network: it
 // reads through React Query, keeps nothing on the device and has no
 // offline queue.
 import { Check, Pill, Plus } from 'lucide-react';
@@ -19,7 +20,7 @@ import { PageHeader } from '@/components/page';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
 import { CATEGORY_FILTERS, type CategoryFilter, groupByCategory } from '@/lib/inventory';
 import { usePermissions } from '@/lib/permissions';
-import type { StockCategory, StockItem } from '@/types';
+import { CREATABLE_CATEGORIES, type CreatableCategory, type StockCategory, type StockItem } from '@/types';
 import { StockHistory } from './stock-history-dialog';
 import { StockItemCard } from './stock-item-card';
 import { StockItemCreateForm, StockItemEditForm } from './stock-item-dialog';
@@ -30,7 +31,11 @@ const onConflictOf = (e: unknown, onConflict: () => void) => {
   if (statusOf(e) === 409) onConflict();
 };
 
-type Open = { kind: 'create'; category?: StockCategory } | { kind: 'edit' | 'book' | 'history'; item: StockItem } | null;
+type Open = { kind: 'create'; category?: CreatableCategory } | { kind: 'edit' | 'book' | 'history'; item: StockItem } | null;
+
+/** The category a new item starts in: the one shown, unless it is one nobody creates items in. */
+const creatable = (c: CategoryFilter | StockCategory): CreatableCategory | undefined =>
+  (CREATABLE_CATEGORIES as readonly string[]).includes(c) ? (c as CreatableCategory) : undefined;
 
 /** The archive dialog says what the item loses: a product, a feed type or nothing. */
 function archiveTextKey(item: StockItem | null): string {
@@ -104,7 +109,7 @@ export function InventoryPage() {
     update.reset();
     book.reset();
   };
-  const createButton = (category?: StockCategory) => (
+  const createButton = (category?: CreatableCategory) => (
     <Button
       type="button"
       onClick={() => setOpen({ kind: 'create', category })}
@@ -121,6 +126,12 @@ export function InventoryPage() {
         <Pill aria-hidden="true" />
         {t('inventory.manageProducts')}
       </Link>
+    </Button>
+  );
+
+  const honeyLink = (
+    <Button asChild variant="outline">
+      <Link to="/honey">{t('inventory.toHoney')}</Link>
     </Button>
   );
 
@@ -167,7 +178,7 @@ export function InventoryPage() {
           <>
             {manage}
             {/* Without items the button stands in the empty state instead. */}
-            {write && active.length > 0 && createButton(filter === 'ALL' ? undefined : filter)}
+            {write && active.length > 0 && createButton(creatable(filter))}
           </>
         }
       />
@@ -200,7 +211,7 @@ export function InventoryPage() {
             {g.items.length === 0 ? (
               <div className="flex flex-col items-start gap-3">
                 <p className="text-body-large text-on-surface-variant">{t(`inventory.emptyCategory.${g.category}`)}</p>
-                {write && createButton(g.category)}
+                {write && (g.category === 'HONEY' ? honeyLink : createButton(creatable(g.category)))}
               </div>
             ) : (
               <ul className="flex flex-col gap-3">{g.items.map(card)}</ul>

@@ -3,7 +3,8 @@
 // for veterinary medicines with supplier and lot (Art. 108 Regulation (EU)
 // 2019/6); a consumption of working material by hand (medicines are
 // consumed by treatments only); or a correction, which here is an addition
-// or a removal instead of a signed number. Only medicines have a lot. The
+// or a removal instead of a signed number. Medicines have a lot; jars of
+// honey are only consumed or corrected, always of a lot in stock. The
 // amount goes exactly as typed (lib/stock-units.ts).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useId, useMemo } from 'react';
@@ -16,7 +17,8 @@ import { Textarea } from '@vereinos/ui/components/textarea';
 import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { MutationError } from '@/components/states';
-import { dayToISO, localDay, toInstant } from '@/lib/format';
+import { useStockLots } from '@/api/hooks';
+import { dayToISO, formatDate, formatNumber, localDay, toInstant } from '@/lib/format';
 import { movementTypes } from '@/lib/inventory';
 import { toBaseQuantity, tooPrecise } from '@/lib/stock-units';
 import {
@@ -33,8 +35,11 @@ import {
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A decimal with a point or a comma, as people type it. */
 const DECIMAL = /^\d+(?:[.,]\d+)?$/;
-/** The rules of the fields; a medicine is bought with supplier and lot, other items have no lot. */
-const schemaFor = (medicine: boolean) =>
+/**
+ * The rules of the fields; a medicine is bought with supplier and lot,
+ * every movement of honey names a lot in stock, other items have no lot.
+ */
+const schemaFor = (medicine: boolean, honey: boolean) =>
   z
     .object({
       type: z.enum(['PURCHASE', 'CONSUMPTION', 'ADJUSTMENT']),
@@ -61,7 +66,7 @@ const schemaFor = (medicine: boolean) =>
       const lot = [...v.lotNumber.trim()].length;
       if (purchase && medicine && supplier === 0) issue('supplier', 'validation.required');
       else if (purchase && supplier > MAX_SUPPLIER) issue('supplier', 'validation.tooLong');
-      if (purchase && medicine && lot === 0) issue('lotNumber', 'validation.required');
+      if ((purchase && medicine && lot === 0) || (honey && lot === 0)) issue('lotNumber', 'validation.required');
       else if (medicine && lot > MAX_STOCK_LOT) issue('lotNumber', 'validation.tooLong');
       if (purchase && v.expiryDate !== '' && !DAY.test(v.expiryDate)) issue('expiryDate', 'validation.date');
       const price = v.totalPrice.trim();
@@ -75,11 +80,11 @@ const schemaFor = (medicine: boolean) =>
 type Values = z.infer<ReturnType<typeof schemaFor>>;
 
 /**
- * Only the fields of the kind go, the lot only for a medicine; an
+ * Only the fields of the kind go, the lot only for a medicine or honey; an
  * adjustment carries the sign of its direction, a consumption goes
  * positive (the server stores it negative).
  */
-export function toMovementInput(v: Values, medicine: boolean): StockMovementInput {
+export function toMovementInput(v: Values, lotted: boolean): StockMovementInput {
   const base = toBaseQuantity(v.quantity, v.displayUnit)!;
   const purchase = v.type === 'PURCHASE';
   const input: StockMovementInput = {
@@ -96,7 +101,7 @@ export function toMovementInput(v: Values, medicine: boolean): StockMovementInpu
     const price = v.totalPrice.trim();
     if (price !== '') input.totalPrice = Number(price.replace(',', '.'));
   }
-  if (medicine && lot !== '') input.lotNumber = lot;
+  if (lotted && lot !== '') input.lotNumber = lot;
   if (note !== '') input.note = note;
   return input;
 }
@@ -114,11 +119,13 @@ export function StockMovementForm({
   onSave: (input: StockMovementInput) => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
   const offline = useOfflineReason({ text: t('inventory.offline') });
   const medicine = item.category === 'TREATMENT';
-  const schema = useMemo(() => schemaFor(medicine), [medicine]);
+  const honey = item.category === 'HONEY';
+  const schema = useMemo(() => schemaFor(medicine, honey), [medicine, honey]);
+  const lots = useStockLots(honey ? item.id : undefined);
   const {
     register,
     handleSubmit,
@@ -127,7 +134,7 @@ export function StockMovementForm({
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      type: 'PURCHASE',
+      type: movementTypes(item.category)[0],
       direction: '',
       quantity: '',
       displayUnit: item.unit as DisplayUnit,
@@ -143,7 +150,7 @@ export function StockMovementForm({
   const purchase = type === 'PURCHASE';
 
   return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit((v) => onSave(toMovementInput(v, medicine)))(e)}>
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit((v) => onSave(toMovementInput(v, medicine || honey)))(e)}>
       <fieldset className="flex flex-col gap-1">
         <legend className="text-title-small mb-2">{t('inventory.movement.type')}</legend>
         {movementTypes(item.category).map((kind) => (
@@ -156,7 +163,9 @@ export function StockMovementForm({
       {purchase ? (
         medicine && <p className="text-body-medium text-on-surface-variant">{t('inventory.movement.purchaseHint')}</p>
       ) : type === 'CONSUMPTION' ? (
-        <p className="text-body-medium text-on-surface-variant">{t('inventory.movement.consumptionHint')}</p>
+        <p className="text-body-medium text-on-surface-variant">
+          {t(honey ? 'inventory.movement.honeyConsumptionHint' : 'inventory.movement.consumptionHint')}
+        </p>
       ) : (
         <fieldset
           className="flex flex-col gap-1"
@@ -201,6 +210,22 @@ export function StockMovementForm({
           error={errors.supplier}
         >
           <Input autoComplete="off" maxLength={MAX_SUPPLIER} {...register('supplier')} />
+        </Field>
+      )}
+      {honey && (
+        <Field label={t('inventory.movement.lot')} hint={t('inventory.movement.honeyLotHint')} error={errors.lotNumber}>
+          <select className={selectClass()} {...register('lotNumber')}>
+            <option value="">{t('inventory.field.choose')}</option>
+            {(lots.data ?? []).map((l) => (
+              <option key={l.lotNumber} value={l.lotNumber}>
+                {t('inventory.movement.honeyLot', {
+                  lot: l.lotNumber,
+                  quantity: formatNumber(l.quantity, i18n.language, 0),
+                  date: l.expiryDate ? formatDate(l.expiryDate, i18n.language) : '–',
+                })}
+              </option>
+            ))}
+          </select>
         </Field>
       )}
       {medicine && (

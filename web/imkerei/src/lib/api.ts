@@ -16,7 +16,16 @@ import type {
   HarvestListItem,
   HarvestUpdate,
   HarvestWeight,
+  FillingInput,
+  FillingResult,
   Hive,
+  HoneyLot,
+  HoneyLotChange,
+  HoneyLotCreate,
+  JarType,
+  JarTypeInput,
+  LotNumberSuggestion,
+  LotTrace,
   HiveInput,
   HiveSettings,
   Inspection,
@@ -324,4 +333,29 @@ export const api = {
   reopenHarvest: (harvestId: string) => request<Harvest>('POST', `/api/harvests/${id(harvestId)}/reopen`),
   /** Not for a completed harvest (409). */
   deleteHarvest: (harvestId: string) => request<void>('DELETE', `/api/harvests/${id(harvestId)}`),
+
+  /** The own lots, open ones only unless includeClosed. Only with network, like everything of honey. */
+  honeyLots: (includeClosed: boolean) => request<HoneyLot[]>('GET', `/api/honey/lots${includeClosed ? '?includeClosed=true' : ''}`),
+  honeyLot: (lotId: string) => request<HoneyLot>('GET', `/api/honey/lots/${id(lotId)}`),
+  /** No client id: never through the offline queue. */
+  createHoneyLot: (input: HoneyLotCreate) => request<HoneyLot>('POST', '/api/honey/lots', input),
+  updateHoneyLot: (lotId: string, change: HoneyLotChange) => request<HoneyLot>('PATCH', `/api/honey/lots/${id(lotId)}`, change),
+  /** 409 once jars were filled from it. */
+  deleteHoneyLot: (lotId: string) => request<void>('DELETE', `/api/honey/lots/${id(lotId)}`),
+  confirmWithdrawal: (lotId: string, note: string) => request<HoneyLot>('POST', `/api/honey/lots/${id(lotId)}/withdrawal-ack`, { note }),
+  lotTrace: (lotId: string) => request<LotTrace>('GET', `/api/honey/lots/${id(lotId)}/trace`),
+  suggestLotNumber: (honeyType: string, harvestDate: string) =>
+    request<LotNumberSuggestion>(
+      'GET',
+      `/api/honey/lot-number?${new URLSearchParams({ honeyType, harvestDate }).toString()}`,
+    ),
+  /** Online only: jars in, parts out, in one go; never through lib/save.ts or the offline queue. */
+  createFillings: (lotId: string, input: FillingInput) => request<FillingResult>('POST', `/api/honey/lots/${id(lotId)}/fillings`, input),
+  /** The answer is the lot. */
+  deleteFilling: (fillingId: string) => request<HoneyLot>('DELETE', `/api/honey/fillings/${id(fillingId)}`),
+  jarTypes: () => request<JarType[]>('GET', '/api/honey/jar-types'),
+  createJarType: (input: JarTypeInput) => request<JarType>('POST', '/api/honey/jar-types', input),
+  updateJarType: (jarTypeId: string, input: JarTypeInput) => request<JarType>('PATCH', `/api/honey/jar-types/${id(jarTypeId)}`, input),
+  /** 409 once jars were filled in it. */
+  deleteJarType: (jarTypeId: string) => request<void>('DELETE', `/api/honey/jar-types/${id(jarTypeId)}`),
 };

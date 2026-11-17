@@ -243,7 +243,7 @@ func TestHoneyLabelsRefused(t *testing.T) {
 		{"skip a full sheet", h.lot, url.Values{"filling": {filling}, "skip": {"24"}}, 400},
 		{"skip last field", h.lot, url.Values{"filling": {filling}, "skip": {"23"}}, 200},
 		{"skip of a small sheet", h.lot, url.Values{"filling": {filling}, "format": {"105x74"}, "skip": {"8"}}, 400},
-		{"bidi in origin", h.lot, url.Values{"filling": {filling}, "origin": {"Deutsch‮land"}}, 400},
+		{"bidi in origin", h.lot, url.Values{"filling": {filling}, "origin": {"Deutsch\u202eland"}}, 400},
 		{"control in extra", h.lot, url.Values{"filling": {filling}, "extra": {"a\nb"}}, 400},
 		{"origin too long", h.lot, url.Values{"filling": {filling}, "origin": {strings.Repeat("x", 61)}}, 400},
 		{"extra too long", h.lot, url.Values{"filling": {filling}, "extra": {strings.Repeat("x", 81)}}, 400},
