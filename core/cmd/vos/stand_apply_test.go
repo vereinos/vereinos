@@ -212,6 +212,15 @@ func TestStandApply(t *testing.T) {
 			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("unknown_right",
 				roleStep("role_create", "kasse", "Kasse", []string{"kasse.bookings.write"}, []string{}, -1), step("verify", "", "", ""))),
 		}, 3, []string{"refused: a role gets a right this installation does not know", "Administration → Modules"}, nil, ""},
+		{"missing prerequisite at release", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, rolesPlan),
+			"POST " + transportApplyPath: reply(http.StatusConflict, map[string]string{"error": "missing_requirement"}),
+		}, 3, []string{"refused: a role of the stand file lacks a right another of its rights needs", "nothing was done"}, []string{"missing_requirement"}, ""},
+		{"missing prerequisite after the confirmation", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, rolesPlan),
+			"POST " + transportApplyPath: transportRequested,
+			statePath:                    sequence(map[string]any{"id": confirmID, "state": "failed", "code": "missing_requirement"}),
+		}, 1, nil, nil, "the plan can no longer be applied: refused: a role of the stand file lacks a right"},
 		{"escalation", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  reply(http.StatusOK, rolesPlan),
 			"POST " + transportApplyPath: transportRequested,

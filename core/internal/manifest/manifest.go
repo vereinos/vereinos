@@ -137,6 +137,10 @@ type Provides struct {
 	// editor: right → language → name. A right without a name shows its
 	// ID (docs/rollen.md).
 	RightNames map[string]map[string]string `json:"right_names,omitempty"`
+	// RightRequires are the direct prerequisites of rights: right → rights
+	// a role must hold as well, all of provides.rights (docs/rollen.md,
+	// "Voraussetzungen").
+	RightRequires map[string][]string `json:"right_requires,omitempty"`
 	// Notifications are the kinds of notifications the module sends; the
 	// core refuses any other kind (docs/benachrichtigungen.md).
 	Notifications []NotificationKind `json:"notifications,omitempty"`
@@ -172,6 +176,10 @@ type RoleHint struct {
 	Name   map[string]string `json:"name"`
 	Rights []string          `json:"rights"`
 }
+
+// MaxRightRequires is the most prerequisites one right may name in
+// provides.right_requires.
+const MaxRightRequires = 8
 
 // Limits of provides.role_hints.
 const (
@@ -330,7 +338,9 @@ func Parse(data []byte) (*Manifest, error) {
 // its ID) and ignored lists the fields concerned, without their content,
 // for a warning. Suggested roles that break any of their rules are left
 // out as a whole and reported as "provides.role_hints": they only matter
-// when the module is added. Guest rights that break a rule are left out
+// when the module is added. So are prerequisites that break any of their
+// rules, reported as "provides.right_requires": the core then checks no
+// prerequisite of the module. Guest rights that break a rule are left out
 // as a whole and reported as "provides.guest_rights", so the module
 // counts as one without guest access (fail closed). Every other rule
 // applies as in Parse.
@@ -382,6 +392,14 @@ func (m *Manifest) dropInvalidLabels() []string {
 	}
 	if len(m.Provides.RightNames) == 0 {
 		m.Provides.RightNames = nil
+	}
+	if m.Provides.RightRequires != nil {
+		bad := false
+		m.validateRightRequires(func(string, ...any) { bad = true })
+		if bad {
+			m.Provides.RightRequires = nil
+			ignored = append(ignored, "provides.right_requires")
+		}
 	}
 	if m.Provides.RoleHints != nil {
 		bad := false
@@ -450,6 +468,7 @@ func (m *Manifest) Validate() error {
 		}
 	}
 	m.validateRightNames(fail)
+	m.validateRightRequires(fail)
 	m.validateNotifications(fail)
 	m.validateCalendar(fail)
 	m.validateTiles(fail)
@@ -509,12 +528,73 @@ func (m *Manifest) checkRightName(r string, names map[string]string, fail func(f
 	}
 }
 
+// validateRightRequires checks provides.right_requires: every right and
+// every prerequisite is in provides.rights, a right names neither itself
+// nor a prerequisite twice and at most MaxRightRequires of them, and the
+// prerequisites have no cycle. So a module links only its own rights and
+// checking a role stays linear.
+func (m *Manifest) validateRightRequires(fail func(format string, args ...any)) {
+	reqs := m.Provides.RightRequires
+	for _, r := range slices.Sorted(maps.Keys(reqs)) {
+		at := fmt.Sprintf("provides.right_requires: %q", r)
+		if !slices.Contains(m.Provides.Rights, r) {
+			fail("%s is not in provides.rights", at)
+		}
+		if len(reqs[r]) == 0 || len(reqs[r]) > MaxRightRequires {
+			fail("%s: 1–%d prerequisites, got %d", at, MaxRightRequires, len(reqs[r]))
+		}
+		seen := make(map[string]bool, len(reqs[r]))
+		for _, q := range reqs[r] {
+			switch {
+			case q == r:
+				fail("%s requires itself", at)
+			case !slices.Contains(m.Provides.Rights, q):
+				fail("%s: prerequisite %q is not in provides.rights; a module links only its own rights", at, q)
+			case seen[q]:
+				fail("%s: prerequisite %q is listed twice", at, q)
+			}
+			seen[q] = true
+		}
+	}
+	// A depth-first walk; a right met again on its own path closes a cycle.
+	const (
+		open = 1
+		done = 2
+	)
+	state := make(map[string]int, len(reqs))
+	var walk func(r string) bool
+	walk = func(r string) bool {
+		switch state[r] {
+		case open:
+			return false
+		case done:
+			return true
+		}
+		state[r] = open
+		for _, q := range reqs[r] {
+			if q != r && !walk(q) {
+				return false
+			}
+		}
+		state[r] = done
+		return true
+	}
+	for _, r := range slices.Sorted(maps.Keys(reqs)) {
+		if !walk(r) {
+			fail("provides.right_requires: the prerequisites of %q form a cycle", r)
+			return
+		}
+	}
+}
+
 // validateRoleHints checks provides.role_hints: a present list has
 // 1–MaxRoleHints roles, each once, with a role ID that is neither built in
 // nor reserved, a name in de and en like a right name (validLabel, also
 // without line or paragraph separators, which the role service refuses)
-// and 1–MaxRoleHintRights rights of provides.rights, each once. So a
-// suggestion never holds a right of the core or of another module.
+// and 1–MaxRoleHintRights rights of provides.rights, each once, with
+// every prerequisite of provides.right_requires. So a suggestion never
+// holds a right of the core or of another module and never lacks a
+// prerequisite.
 func (m *Manifest) validateRoleHints(fail func(format string, args ...any)) {
 	hints := m.Provides.RoleHints
 	if hints == nil {
@@ -560,6 +640,13 @@ func (m *Manifest) validateRoleHints(fail func(format string, args ...any)) {
 				fail("%s: right %q is listed twice", at, r)
 			}
 			rights[r] = true
+		}
+		for _, r := range h.Rights {
+			for _, q := range m.Provides.RightRequires[r] {
+				if !rights[q] {
+					fail("%s: right %q requires %q, which the role lacks", at, r, q)
+				}
+			}
 		}
 	}
 }

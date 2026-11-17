@@ -137,8 +137,8 @@ func TestAccountLockRules(t *testing.T) {
 	admin := newBrowser(t, h)
 	admin.setup(code)
 	admin.want(admin.do("POST", roles.Prefix, map[string]any{"id": "konten", "name": "Konten", "rights": []string{
-		string(access.AccountsRead), string(access.AccountsManage), string(access.RolesWrite), string(access.MembersRead)}}), http.StatusCreated)
-	admin.want(admin.do("POST", roles.Prefix, map[string]any{"id": "kasse", "name": "Kasse", "rights": []string{string(access.MembersWrite)}}), http.StatusCreated)
+		string(access.AccountsRead), string(access.AccountsManage), string(access.RolesRead), string(access.RolesWrite), string(access.MembersRead)}}), http.StatusCreated)
+	admin.want(admin.do("POST", roles.Prefix, map[string]any{"id": "kasse", "name": "Kasse", "rights": []string{string(access.MembersRead), string(access.MembersWrite)}}), http.StatusCreated)
 	mgr, mgrID, _ := invited(t, h, admin, "Mara")
 	other, otherID, _ := invited(t, h, admin, "Olaf")
 	plain, _, _ := invited(t, h, admin, "Paul")

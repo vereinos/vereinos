@@ -183,3 +183,58 @@ func TestModuleVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestRequires(t *testing.T) {
+	core := CoreRights()
+	for _, r := range core {
+		for _, q := range Requires(r) {
+			if !slices.Contains(core, q) {
+				t.Errorf("Requires(%s) has %s, which is not a core right", r, q)
+			}
+			if q == r {
+				t.Errorf("Requires(%s) has itself", r)
+			}
+		}
+	}
+	// No cycles: a depth-first walk never meets a right on its own path.
+	state := map[Right]int{}
+	var visit func(r Right, path []Right)
+	visit = func(r Right, path []Right) {
+		switch state[r] {
+		case 1:
+			t.Fatalf("cycle: %v -> %s", path, r)
+		case 2:
+			return
+		}
+		state[r] = 1
+		for _, q := range Requires(r) {
+			visit(q, append(path, r))
+		}
+		state[r] = 2
+	}
+	for _, r := range core {
+		visit(r, nil)
+	}
+
+	for _, tc := range []struct {
+		right Right
+		want  []Right
+	}{
+		{MembersWrite, []Right{MembersRead}},
+		{RolesWrite, []Right{RolesRead}},
+		{AccountsInvite, []Right{AccountsRead}},
+		{AccountsManage, []Right{AccountsRead}},
+		{MembersRead, nil},
+		{MCPUse, nil},
+		{"imkerei.staende.schreiben", nil},
+	} {
+		if got := Requires(tc.right); !slices.Equal(got, tc.want) {
+			t.Errorf("Requires(%s) = %v, want %v", tc.right, got, tc.want)
+		}
+	}
+	got := Requires(MembersWrite)
+	got[0] = "changed"
+	if Requires(MembersWrite)[0] != MembersRead {
+		t.Fatal("Requires returns a shared slice")
+	}
+}

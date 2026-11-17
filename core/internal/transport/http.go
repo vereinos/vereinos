@@ -435,8 +435,9 @@ func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand,
 
 // rolesRefusal is the answer when the roles service refuses the role
 // steps: the person may not grant or change these rights (403), a role
-// is no longer as planned or a right left the catalog (409), or the
-// file has a definition the service does not take (400).
+// is no longer as planned, a right left the catalog or a role would lack
+// a prerequisite (409), or the file has a definition the service does not
+// take (400).
 func rolesRefusal(err error) (int, string) {
 	var ve *roles.ValidationError
 	switch {
@@ -446,6 +447,8 @@ func rolesRefusal(err error) (int, string) {
 		return http.StatusConflict, "plan_changed"
 	case errors.As(err, &ve) && ve.Fields["rights"] == roles.CodeUnknownRight:
 		return http.StatusConflict, RefusalUnknownRight
+	case errors.As(err, &ve) && ve.Fields["rights"] == roles.CodeMissingRequirement:
+		return http.StatusConflict, RefusalMissingRequirement
 	case errors.As(err, &ve):
 		return http.StatusBadRequest, "invalid_stand"
 	}

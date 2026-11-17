@@ -26,16 +26,24 @@ type Write = (method: 'PUT' | 'DELETE', role: string, principal: string) => Resp
 /** May answer a write to a role itself first: POST, PATCH, PUT …/rights, DELETE. */
 type Change = (method: string, path: string, body: Record<string, unknown>) => Response | undefined;
 
+/** The prerequisites of the core rights, as access.Requires has them. */
+const CORE_REQUIRES: Record<string, string[]> = {
+  'core.members.write': ['core.members.read'],
+  'core.roles.write': ['core.roles.read'],
+  'core.accounts.invite': ['core.accounts.read'],
+  'core.accounts.manage': ['core.accounts.read'],
+};
+
 /** The catalogue of the tests: the core rights, then the beekeeping module; one right has no name. */
 export const GROUPS: RightGroup[] = [
-  { module: 'core', rights: CORE_RIGHTS.map((id) => ({ id })) },
+  { module: 'core', rights: CORE_RIGHTS.map((id) => ({ id, requires: CORE_REQUIRES[id] ?? [] })) },
   {
     module: 'imkerei',
     name: { de: 'Imkerei', en: 'Beekeeping' },
     rights: [
-      { id: 'imkerei.staende.lesen', name: { de: 'Stände und Völker ansehen', en: 'View apiaries and hives' } },
-      { id: 'imkerei.staende.schreiben', name: { de: 'Stände pflegen', en: 'Manage apiaries' } },
-      { id: 'imkerei.nachweise.drucken' },
+      { id: 'imkerei.staende.lesen', name: { de: 'Stände und Völker ansehen', en: 'View apiaries and hives' }, requires: [] },
+      { id: 'imkerei.staende.schreiben', name: { de: 'Stände pflegen', en: 'Manage apiaries' }, requires: ['imkerei.staende.lesen'] },
+      { id: 'imkerei.nachweise.drucken', requires: ['imkerei.staende.lesen'] },
     ],
   },
 ];
@@ -112,6 +120,11 @@ export function rolesApi({
       if (u.pathname === '/api/v1/roles' && method === 'GET') {
         const p = u.searchParams.get('principal');
         return out(p === null ? all : all.filter((r) => holders.get(r.id)!.has(p)));
+      }
+      const single = /^\/api\/v1\/roles\/([^/]+)$/.exec(u.pathname);
+      if (single && method === 'GET') {
+        const r = all.find((x) => x.id === decodeURIComponent(single[1]!));
+        return r ? one(r) : jsonResponse({ error: 'not_found' }, 404);
       }
       if (method !== 'GET' && !u.pathname.includes('/principals')) {
         return roleWrite(method, u.pathname, init) ?? jsonResponse({ error: 'not_found' }, 404);

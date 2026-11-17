@@ -50,9 +50,6 @@ function field(dialog: Element, label: string): HTMLInputElement {
   return input;
 }
 
-/** The checkbox of a right, found by its id. */
-const box = (dialog: Element, right: string) => dialog.querySelector<HTMLInputElement>(`input[type="checkbox"][value="${right}"]`)!;
-
 const writes = (mock: ReturnType<typeof stubMembersApi>['mock']) =>
   requests(mock).filter((r) => r.includes('/api/v1/roles') && !r.startsWith('GET'));
 
@@ -70,6 +67,20 @@ async function save(dialog: HTMLDialogElement, label = 'Speichern') {
 }
 
 describe('roles page with core.roles.write', () => {
+  it('links to the editor pages', async () => {
+    const { app } = await open({ held: { admin: [ME] } });
+    expect(document.querySelector('main a[href="/verwaltung/rollen/neu"]')?.textContent).toBe('Rolle anlegen');
+    await click(button(card('Kassenwart'), 'Rechte bearbeiten: Kassenwart'));
+    await flush();
+    expect(app.current().pathname).toBe('/verwaltung/rollen/kassenwart');
+  });
+
+  it('names the rights of a role by their short titles', async () => {
+    await open({ held: { admin: [ME] } });
+    const items = [...card('Kassenwart').querySelectorAll('li')].map((li) => li.textContent);
+    expect(items).toEqual(['Mitglieder lesen', 'Mitglieder ändern']);
+  });
+
   it('offers no buttons without core.roles.write', async () => {
     await open({ held: { leser: [ME] } });
     expect(card('Kassenwart')).toBeDefined();
@@ -78,7 +89,6 @@ describe('roles page with core.roles.write', () => {
 
   it('offers the actions on every own role, never on admin', async () => {
     await open({ held: { admin: [ME] } });
-    expect(button(document.querySelector('main')!, 'Rolle anlegen')).toBeDefined();
     const admin = card('Administration');
     expect(admin.textContent).toContain('Eingebaut – alle Rechte');
     expect(admin.querySelectorAll('button')).toHaveLength(0);
@@ -104,168 +114,6 @@ describe('roles page with core.roles.write', () => {
     expect(document.querySelector('dialog[open]')).toBeNull();
     // Leser has only core.roles.read, which the account holds.
     expect(button(card('Leser'), 'Löschen: Leser').getAttribute('aria-disabled')).toBeNull();
-  });
-});
-
-describe('role editor', () => {
-  it('offers only own rights to a non-admin, by group with the module name', async () => {
-    await open({ held: { rollenwart: [ME], standwart: [ME] } });
-    await click(button(document.querySelector('main')!, 'Rolle anlegen'));
-    const dialog = openDialog();
-    expect(dialog.querySelector('h2')?.textContent).toBe('Rolle anlegen');
-    const summaries = [...dialog.querySelectorAll('details > summary')].map((s) => s.firstElementChild?.textContent);
-    expect(summaries).toEqual(['Verein (Kern)', 'Imkerei (Modul imkerei)']);
-    for (const right of ['core.roles.read', 'core.roles.write', 'core.members.read', 'imkerei.staende.lesen']) {
-      expect(box(dialog, right).disabled, right).toBe(false);
-    }
-    for (const right of ['core.members.write', 'core.accounts.manage', 'imkerei.staende.schreiben', 'imkerei.nachweise.drucken']) {
-      const input = box(dialog, right);
-      expect(input.disabled, right).toBe(true);
-      const reason = document.getElementById(input.getAttribute('aria-describedby')!);
-      expect(reason?.textContent).toBe('Du hast dieses Recht selbst nicht. Niemand vergibt mehr, als er selbst hat.');
-      // Visible next to the right, not only for screen readers.
-      expect(reason?.closest('label')).toBe(input.closest('label'));
-    }
-    // Names: core texts, the module's name with its id below, else the id.
-    expect(box(dialog, 'core.members.read').closest('label')?.textContent).toContain('Mitglieder lesen');
-    expect(box(dialog, 'core.members.read').closest('label')?.querySelector('code')).toBeNull();
-    const named = box(dialog, 'imkerei.staende.lesen').closest('label')!;
-    expect(named.textContent).toBe('Stände und Völker ansehenimkerei.staende.lesen');
-    expect(named.querySelector('code')?.textContent).toBe('imkerei.staende.lesen');
-    expect(box(dialog, 'imkerei.nachweise.drucken').closest('label')?.querySelector('code')?.textContent).toBe('imkerei.nachweise.drucken');
-    // 48 px per row.
-    expect(box(dialog, 'core.members.read').closest('label')?.className.split(' ')).toContain('min-h-12');
-  });
-
-  it('lets admin grant every right, also the explicit ones', async () => {
-    await open({ held: { admin: [ME] } });
-    await click(button(document.querySelector('main')!, 'Rolle anlegen'));
-    const dialog = openDialog();
-    expect([...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].filter((b) => b.disabled)).toEqual([]);
-    expect(box(dialog, 'core.mcp.use')).toBeDefined();
-  });
-
-  it('names a module in English without a name in the language, else by its id', async () => {
-    await open({
-      held: { admin: [ME] },
-      groups: [
-        { module: 'core', rights: [{ id: 'core.members.read' }] },
-        { module: 'kasse', name: { en: 'Cash desk' }, rights: [{ id: 'kasse.buchen', name: { fr: 'Comptabiliser' } }] },
-        { module: 'brett', rights: [{ id: 'brett.lesen' }] },
-      ],
-    });
-    await click(button(document.querySelector('main')!, 'Rolle anlegen'));
-    const dialog = openDialog();
-    const summaries = [...dialog.querySelectorAll('details > summary')].map((s) => s.firstElementChild?.textContent);
-    expect(summaries).toEqual(['Verein (Kern)', 'Cash desk (Modul kasse)', 'brett']);
-    expect(box(dialog, 'kasse.buchen').closest('label')?.querySelector('code')?.textContent).toBe('kasse.buchen');
-  });
-
-  it('suggests the id from the name and sends POST with id, name and rights', async () => {
-    const { mock } = await open({ held: { admin: [ME] } });
-    await click(button(document.querySelector('main')!, 'Rolle anlegen'));
-    const dialog = openDialog();
-    expect(document.activeElement).toBe(field(dialog, 'Name'));
-    expect(dialog.textContent).toContain('nach dem Speichern fest');
-    await type(field(dialog, 'Name'), '  Übungsleitung Jugend ');
-    expect(field(dialog, 'Kennung').value).toBe('uebungsleitung-jugend');
-    await type(field(dialog, 'Kennung'), 'jugend');
-    await type(field(dialog, 'Name'), 'Übungsleitung Jugend');
-    // Changed by hand, the id stays.
-    expect(field(dialog, 'Kennung').value).toBe('jugend');
-    await click(box(dialog, 'imkerei.staende.lesen'));
-    await click(box(dialog, 'core.members.read'));
-    expect(dialog.querySelector('details[data-right-group="core"] summary')?.textContent).toContain('1 gewählt');
-    await save(dialog);
-    expect(writes(mock)).toEqual(['POST /api/v1/roles']);
-    expect(body(mock, 'POST')).toEqual({ id: 'jugend', name: 'Übungsleitung Jugend', rights: ['core.members.read', 'imkerei.staende.lesen'] });
-    expect(dialog.open).toBe(false);
-    expect(card('Übungsleitung Jugend').textContent).toContain('Stände und Völker ansehen');
-    expect(document.querySelector('main [aria-live="polite"]')?.textContent).toContain('Die Rolle „Übungsleitung Jugend“ ist angelegt.');
-  });
-
-  it('checks the fields before sending', async () => {
-    const { mock } = await open({ held: { admin: [ME] } });
-    await click(button(document.querySelector('main')!, 'Rolle anlegen'));
-    const dialog = openDialog();
-    await save(dialog);
-    expect(field(dialog, 'Name').getAttribute('aria-invalid')).toBe('true');
-    expect(dialog.textContent).toContain('Bitte gib einen Namen ein.');
-    await type(field(dialog, 'Name'), 'Rights');
-    expect(field(dialog, 'Kennung').value).not.toBe('rights');
-    await type(field(dialog, 'Kennung'), 'rights');
-    await save(dialog);
-    expect(dialog.textContent).toContain('„rights“ ist reserviert.');
-    expect(document.activeElement).toBe(field(dialog, 'Kennung'));
-    expect(writes(mock)).toEqual([]);
-  });
-
-  it('shows a taken id at the field and stays open', async () => {
-    await open({ held: { admin: [ME] } });
-    await click(button(document.querySelector('main')!, 'Rolle anlegen'));
-    const dialog = openDialog();
-    await type(field(dialog, 'Name'), 'Kassenwart');
-    await save(dialog);
-    const id = field(dialog, 'Kennung');
-    expect(id.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(id.getAttribute('aria-describedby')!)?.textContent).toBe('Kennung schon vergeben. Bitte wähle eine andere.');
-    expect(dialog.open).toBe(true);
-    expect(document.activeElement).toBe(id);
-  });
-
-  it('shows field codes of the core at their fields', async () => {
-    await open({
-      held: { admin: [ME] },
-      change: () => jsonResponse({ error: 'invalid', fields: { name: 'invalid_chars', id: 'too_long' } }, 400),
-    });
-    await click(button(document.querySelector('main')!, 'Rolle anlegen'));
-    const dialog = openDialog();
-    await type(field(dialog, 'Name'), 'Neue Rolle');
-    await save(dialog);
-    expect(document.getElementById(field(dialog, 'Name').getAttribute('aria-describedby')!)?.textContent).toContain('Zeichen, die nicht erlaubt sind');
-    expect(document.getElementById(field(dialog, 'Kennung').getAttribute('aria-describedby')!)?.textContent).toContain('2 bis 32 Zeichen');
-    expect(dialog.textContent).not.toContain('invalid_chars');
-  });
-
-  it('loads the catalogue again after unknown_right', async () => {
-    let calls = 0;
-    const { mock } = await open({
-      held: { admin: [ME] },
-      change: () => (calls++ === 0 ? jsonResponse({ error: 'invalid', fields: { rights: 'unknown_right' } }, 400) : undefined),
-    });
-    await click(button(card('Kassenwart'), 'Rechte bearbeiten: Kassenwart'));
-    const dialog = openDialog();
-    const before = requests(mock).filter((r) => r === 'GET /api/v1/roles/rights').length;
-    await save(dialog);
-    expect(dialogError(dialog)).toContain('Ein gewähltes Recht gibt es nicht mehr');
-    expect(requests(mock).filter((r) => r === 'GET /api/v1/roles/rights').length).toBe(before + 1);
-    expect(dialog.open).toBe(true);
-  });
-
-  it('keeps rights of removed modules and sends them again', async () => {
-    const OLD = apiRole('kasse', 'Kasse', ['core.members.read', 'kasse.buchen']);
-    const { mock } = await open({ roles: [ADMIN, OLD], held: { admin: [ME] } });
-    await click(button(card('Kasse'), 'Rechte bearbeiten: Kasse'));
-    const dialog = openDialog();
-    expect(dialog.querySelector('h2')?.textContent).toBe('Rechte von „Kasse“');
-    expect(box(dialog, 'core.members.read').checked).toBe(true);
-    const removed = [...dialog.querySelectorAll('section')].find((s) => s.querySelector('h4')?.textContent === 'Rechte entfernter Module');
-    expect(removed?.querySelector('code')?.textContent).toBe('kasse.buchen');
-    expect(removed?.querySelector('input')).toBeNull();
-    await click(box(dialog, 'core.members.write'));
-    await save(dialog);
-    expect(writes(mock)).toEqual(['PUT /api/v1/roles/kasse/rights']);
-    expect(body(mock, 'PUT')).toEqual({ rights: ['core.members.read', 'core.members.write', 'kasse.buchen'] });
-    expect(dialog.open).toBe(false);
-  });
-
-  it('loads the own rights again after changing an own role', async () => {
-    const { mock } = await open({ held: { admin: [ME], leser: [ME] } });
-    await click(button(card('Leser'), 'Rechte bearbeiten: Leser'));
-    await save(openDialog());
-    const me = requests(mock).filter((r) => r === `GET /api/v1/roles?principal=${ME}` || r === 'GET /api/v1/me/rights');
-    expect(me.filter((r) => r.includes('principal'))).toHaveLength(2);
-    expect(me.filter((r) => r.includes('me/rights')).length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -373,36 +221,6 @@ describe('fresh confirmation', () => {
 });
 
 describe('errors', () => {
-  const cases: { name: string; answer: () => Response; text: string; raw: string }[] = [
-    { name: '403 forbidden', answer: () => jsonResponse({ error: 'forbidden' }, 403), text: 'Niemand vergibt mehr, als er selbst hat', raw: 'forbidden' },
-    { name: '409 builtin', answer: () => jsonResponse({ error: 'builtin' }, 409), text: 'Eingebaute Rolle kann nicht geändert werden.', raw: 'builtin' },
-    { name: '500', answer: () => jsonResponse({ error: 'internal' }, 500), text: 'Das hat nicht geklappt.', raw: 'internal' },
-  ];
-  for (const c of cases) {
-    it(`shows ${c.name} in words`, async () => {
-      await open({ held: { admin: [ME] }, change: c.answer });
-      await click(button(card('Kassenwart'), 'Rechte bearbeiten: Kassenwart'));
-      const dialog = openDialog();
-      await save(dialog);
-      expect(dialogError(dialog)).toContain(c.text);
-      expect(dialog.textContent).not.toContain(c.raw);
-      expect(dialog.open).toBe(true);
-    });
-  }
-
-  it('offers to try again after a general error', async () => {
-    let fail = true;
-    const { mock } = await open({ held: { admin: [ME] }, change: () => (fail ? jsonResponse({ error: 'internal' }, 500) : undefined) });
-    await click(button(card('Kassenwart'), 'Umbenennen: Kassenwart'));
-    const dialog = openDialog();
-    await save(dialog, 'Umbenennen');
-    fail = false;
-    await click(button(dialog, 'Erneut versuchen'));
-    await flush();
-    expect(writes(mock)).toEqual(['PATCH /api/v1/roles/kassenwart', 'PATCH /api/v1/roles/kassenwart']);
-    expect(dialog.open).toBe(false);
-  });
-
   it('says a role is gone after 404 and loads the list again', async () => {
     const { mock } = await open({ held: { admin: [ME] }, change: () => jsonResponse({ error: 'not_found' }, 404) });
     await click(button(card('Kassenwart'), 'Löschen: Kassenwart'));
@@ -448,17 +266,6 @@ describe('role editor translations', () => {
       // A role one may not change shows its reason.
       expect(card('Kassenwart').querySelector('p[id]:last-child')).not.toBeNull();
 
-      // Create: a field error, rights one lacks, then a general error with "try again".
-      await click(button(document.querySelector('main')!, L('Rolle anlegen', 'Create role')));
-      const create = openDialog();
-      expect(create.querySelector('input[type="checkbox"]:disabled')).not.toBeNull();
-      await save(create, L('Speichern', 'Save'));
-      await type(field(create, 'Name'), 'X y');
-      await save(create, L('Speichern', 'Save'));
-      expect(dialogError(create)).not.toBe('');
-      expect(button(create, L('Erneut versuchen', 'Try again'))).toBeDefined();
-      await click(button(create, L('Abbrechen', 'Cancel')));
-
       // Delete an own role.
       await click(button(card('Standwart'), L('Löschen: Standwart', 'Delete: Standwart')));
       await flush();
@@ -470,10 +277,8 @@ describe('role editor translations', () => {
     it(`render in ${language} for admin without missing keys`, async () => {
       const { missing, i18nOptions } = collect();
       await show(language, { admin: [ME] }, i18nOptions);
-      // Rights of a role with a removed module, rename, delete with an error.
-      await click(button(card('Alt'), L('Rechte bearbeiten: Alt', 'Edit rights: Alt')));
-      expect(openDialog().querySelectorAll('section h4')).toHaveLength(1);
-      await click(button(openDialog(), L('Abbrechen', 'Cancel')));
+      // A role with a removed module: rename, delete with an error.
+      expect(card('Alt').textContent).toContain('kasse.buchen');
       await click(button(card('Alt'), L('Umbenennen: Alt', 'Rename: Alt')));
       await click(button(openDialog(), L('Abbrechen', 'Cancel')));
       await click(button(card('Alt'), L('Löschen: Alt', 'Delete: Alt')));

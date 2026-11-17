@@ -266,6 +266,9 @@ func TestAPIErrors(t *testing.T) {
 		{"name too long", acct("root"), "PATCH", Prefix + "/lesen", `{"name":"` + strings.Repeat("n", 65) + `"}`, 400, "invalid", map[string]string{"name": "too_long"}},
 		{"unknown right", acct("root"), "PUT", Prefix + "/lesen/rights", `{"rights":["core.unknown"]}`, 400, "invalid", map[string]string{"rights": "unknown_right"}},
 		{"rights missing", acct("root"), "PUT", Prefix + "/lesen/rights", `{}`, 400, "invalid", map[string]string{"rights": "required"}},
+		{"missing prerequisite on create", acct("root"), "POST", Prefix, `{"id":"neu","name":"x","rights":["core.members.write"]}`, 400, "invalid", map[string]string{"rights": "missing_requirement"}},
+		{"missing prerequisite on create, module", acct("root"), "POST", Prefix, `{"id":"neu","name":"x","rights":["imkerei.nachweise.drucken"]}`, 400, "invalid", map[string]string{"rights": "missing_requirement"}},
+		{"prerequisite taken away", acct("root"), "PUT", Prefix + "/kassenwart/rights", `{"rights":["core.members.read","core.members.write","core.roles.write"]}`, 400, "invalid", map[string]string{"rights": "missing_requirement"}},
 		{"invalid principal", acct("root"), "PUT", Prefix + "/lesen/principals/a%20b", "", 400, "invalid", map[string]string{"principal": "invalid"}},
 		{"duplicate id", acct("root"), "POST", Prefix, `{"id":"lesen","name":"x"}`, 409, "exists", nil},
 		{"unknown role", acct("root"), "GET", Prefix + "/missing", "", 404, "not_found", nil},
@@ -621,18 +624,22 @@ func TestAPIRightGroups(t *testing.T) {
 		if i > 0 {
 			core.WriteString(",")
 		}
-		core.WriteString(`{"id":"` + string(r) + `"}`)
+		reqs, _ := json.Marshal(rightStrings(access.Requires(r)))
+		core.WriteString(`{"id":"` + string(r) + `","requires":` + string(reqs) + `}`)
 	}
 	core.WriteString(`]}`)
 	want := []string{
 		core.String(),
 		`{"module":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"rights":[` +
-			`{"id":"imkerei.staende.lesen","name":{"de":"Stände und Völker ansehen","en":"View apiaries and hives"}},` +
-			`{"id":"imkerei.staende.schreiben","name":{"de":"Stände, Völker und Durchsichten pflegen","en":"Manage apiaries, hives and inspections"}},` +
-			`{"id":"imkerei.nachweise.drucken"}]}`,
+			`{"id":"imkerei.staende.lesen","name":{"de":"Stände und Völker ansehen","en":"View apiaries and hives"},"requires":[]},` +
+			`{"id":"imkerei.staende.schreiben","name":{"de":"Stände, Völker und Durchsichten pflegen","en":"Manage apiaries, hives and inspections"},"requires":["imkerei.staende.lesen"]},` +
+			`{"id":"imkerei.nachweise.drucken","requires":["imkerei.staende.lesen"]}]}`,
 	}
 	if len(got.Groups) != len(want) {
 		t.Fatalf("groups = %s", rec.Body)
+	}
+	if !strings.Contains(want[0], `{"id":"core.members.write","requires":["core.members.read"]}`) {
+		t.Fatalf("core group = %s", want[0])
 	}
 	for i, g := range got.Groups {
 		if string(g) != want[i] {

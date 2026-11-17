@@ -772,7 +772,7 @@ func TestAuditEntries(t *testing.T) {
 	kw := user(acct("kw"))
 	f.must(f.svc.Assign(f.ctx, acct("root"), AdminRole))
 	f.must(f.svc.Assign(f.ctx, acct("root"), AdminRole)) // no change, no entry
-	f.create("kassenwart", access.RolesWrite, access.MembersRead)
+	f.create("kassenwart", access.RolesWrite, access.RolesRead, access.MembersRead)
 	f.must(f.svc.AssignAs(f.ctx, root, acct("kw"), "kassenwart"))
 	f.must(f.svc.AssignAs(f.ctx, root, acct("kw"), "kassenwart")) // no change
 	if _, err := f.svc.CreateRole(f.ctx, kw, "lesen", "Lesen", []access.Right{access.MembersRead}); err != nil {
@@ -808,6 +808,7 @@ func TestAuditEntries(t *testing.T) {
 		assignEntry(sys, ActionAssign, acct("root"), AdminRole),
 		roleEntry(root, ActionCreate, "kassenwart", nil),
 		roleEntry(root, ActionRightGrant, "kassenwart", map[string]string{"right": "core.members.read"}),
+		roleEntry(root, ActionRightGrant, "kassenwart", map[string]string{"right": "core.roles.read"}),
 		roleEntry(root, ActionRightGrant, "kassenwart", map[string]string{"right": "core.roles.write"}),
 		assignEntry(root, ActionAssign, acct("kw"), "kassenwart"),
 		roleEntry(kw, ActionCreate, "lesen", nil),

@@ -261,6 +261,7 @@ Läuft beim Öffnen der Seite schon ein Transport, zeigt sie direkt Schritt 4 (o
 | `config_by_hand` | der Plan hat Schritte `config_set`. Der Kern schreibt `/etc/vereinos/core.json` nie selbst und startet sich nicht neu; darum wendet er nichts an, auch nicht die Module oder Rollen des Plans. `vos stand apply` gibt die Befehle der Schritte aus und endet mit „then run vos stand apply again“; in der Oberfläche steht der Abschnitt „Konfiguration (von Hand)“ mit den Befehlen. Nach Befehl und Neustart erneut planen. Braucht der Plan auch ein Kern-Update, heißt die Ablehnung `core_update_required` |
 | `install_by_hand` | ein Modul ist neu. Eine Installation braucht die Zustimmung zu seinen Rechten und Anmeldedaten im Kern: unter **Verwaltung → Module** installieren, dann erneut |
 | `unknown_right` | eine Rolle bekäme ein Recht, das nicht im Rechte-Katalog der Produktion steht, etwa weil das Modul dort fehlt oder älter ist. Erst das Modul aktualisieren (**Verwaltung → Module**), dann erneut |
+| `missing_requirement` | erst beim Anwenden: eine Rolle der Datei hätte ein Recht ohne eine seiner [Voraussetzungen](rollen.md#rechtemodell), etwa „Mitglieder ändern“ ohne „Mitglieder lesen“. Kein Rollen-Schritt wird angewendet; die Rolle in der anderen Installation ergänzen, den Stand neu holen, dann erneut |
 | `too_many_updates` | mehr als 32 Modul-Updates; einige von Hand mit `vos-supervisor update` einspielen, dann erneut |
 | `too_many_roles` | mehr als 64 Rollen-Schritte; einige Rollen unter **Verwaltung → Rollen** von Hand anpassen, dann erneut |
 

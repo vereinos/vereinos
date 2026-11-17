@@ -121,13 +121,33 @@ Die Rechte unter `provides.rights` vergibt der Verein im [Rollen-Editor](../docs
 }
 ```
 
+### Voraussetzungen der Rechte (optional)
+
+Manche Rechte ergeben nur zusammen mit einem anderen Sinn: Wer Stände pflegen darf, muss sie auch sehen. Unter `provides.right_requires` nennt das Modul je Recht die Rechte, die eine Rolle dafür zusätzlich haben muss. Der [Rollen-Editor](../docs/rollen.md#in-der-oberfläche) wählt sie beim Ankreuzen mit aus und fragt nach, bevor er eine Voraussetzung abwählt; der Kern lehnt eine Rolle ab, der dadurch **neu** eine Voraussetzung fehlen würde (`400 missing_requirement`, [Rollen](../docs/rollen.md#rechtemodell)). Eine Voraussetzung verleiht nichts: Die Rolle wirkt genau mit den Rechten, die sie hat.
+
+- Schlüssel und Werte stehen in den eigenen `provides.rights`; Kern-Rechte oder Rechte anderer Module sind nicht erlaubt.
+- Je Recht 1–8 Voraussetzungen, ohne das Recht selbst und ohne Doppelte; die Voraussetzungen dürfen keinen Kreis bilden (a → b → a).
+- Jede vorgeschlagene Rolle unter `role_hints` muss die Voraussetzungen ihrer Rechte selbst enthalten.
+
+`vos module validate` prüft das alles; das Schema kennt nur die Form. Ein Modul, das vor dieser Regel installiert wurde und gegen sie verstößt, läuft weiter: Der Kern lässt das Feld dann als Ganzes weg und warnt im Log mit `provides.right_requires` (`manifest.ParseInstalled`). Das Feld ändert nur das Manifest; ein neues Image braucht es nicht.
+
+```json
+"provides": {
+  "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"],
+  "right_requires": {
+    "imkerei.staende.schreiben": ["imkerei.staende.lesen"],
+    "imkerei.nachweise.drucken": ["imkerei.staende.lesen"]
+  }
+}
+```
+
 ### Vorgeschlagene Rollen (optional)
 
 Damit der Verein nicht selbst herausfinden muss, welche Rolle welche Rechte des Moduls braucht, schlägt das Modul unter `provides.role_hints` bis zu 10 Rollen vor. Wer das Modul unter *Verwaltung → Module* hinzufügt oder aktualisiert, sieht sie im Zustimmungsdialog und wählt aus; erst nach erfolgreicher Installation legt der Kern die gewählten Rollen an oder ergänzt bestehende ([Rollen](../docs/rollen.md#vorgeschlagene-rollen-aus-modulen)). Zuweisen tut er nie.
 
 - `role`: Kennung der Rolle, 2–32 Zeichen aus Kleinbuchstaben, Ziffern und `-`, beginnend mit einem Buchstaben; nicht `admin` (eingebaut) und nicht `rights`; jede Rolle einmal. Gibt es im Verein schon eine Rolle mit dieser Kennung, wird sie um die fehlenden Rechte **ergänzt** (die Oberfläche hebt das hervor und wählt es nicht vor).
 - `name`: Name in `de` und `en`, Regeln wie bei `right_names` (1–64 Zeichen, nicht nur Leerzeichen, ohne Steuer- und Formatzeichen).
-- `rights`: 1–32 Rechte, jedes einmal, nur aus `provides.rights` des Moduls. Kern-Rechte (`core.*`) oder Rechte anderer Module lehnt `vos module validate` ab; ein Vorschlag schafft nie neue Rechte.
+- `rights`: 1–32 Rechte, jedes einmal, nur aus `provides.rights` des Moduls. Kern-Rechte (`core.*`) oder Rechte anderer Module lehnt `vos module validate` ab; ein Vorschlag schafft nie neue Rechte. Mit `right_requires` muss der Vorschlag die Voraussetzungen seiner Rechte enthalten.
 
 ```json
 "provides": {

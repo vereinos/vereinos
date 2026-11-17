@@ -176,7 +176,7 @@ func prod() stand.Stand {
 		Roles: []stand.Role{
 			{ID: roles.AdminRole, Name: "Administration", Builtin: true, Rights: []string{}},
 			{ID: "imker", Name: "Imker", Rights: []string{"imkerei.staende.lesen", "imkerei.staende.schreiben"}},
-			{ID: "transport", Name: "Transport", Rights: []string{"core.members.read", "core.roles.write", "core.transport.apply"}},
+			{ID: "transport", Name: "Transport", Rights: []string{"core.members.read", "core.roles.read", "core.roles.write", "core.transport.apply"}},
 		}}
 }
 
@@ -245,7 +245,7 @@ func (e *env) newRoles(t *testing.T) {
 		e.roles.Assign(ctx, acc1, roles.AdminRole),
 		e.roles.ApplyDefinitions(ctx, root, []roles.Change{
 			{ID: "imker", Create: true, Name: "Imker", Rights: []access.Right{"imkerei.staende.lesen", "imkerei.staende.schreiben"}},
-			{ID: "transport", Create: true, Name: "Transport", Rights: []access.Right{access.MembersRead, access.RolesWrite, access.TransportApply}},
+			{ID: "transport", Create: true, Name: "Transport", Rights: []access.Right{access.MembersRead, access.RolesRead, access.RolesWrite, access.TransportApply}},
 		}),
 		e.roles.AssignAs(ctx, root, acc2, "transport"),
 		e.roles.AssignAs(ctx, root, acc2, "imker"),
