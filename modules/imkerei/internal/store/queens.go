@@ -122,6 +122,11 @@ var (
 const queenColumns = `q.id, q.owner_sub, q.hive_id, h.name, h.apiary_id, a.name, x.role, q.year, q.marked, q.clipped, q.source, q.status,
 	q.line, q.notes, q.installed_at, q.replaced_at, q.status_changed_at, q.created_at, q.updated_at`
 
+// queenOnlyColumns are queenColumns read from queens alone, without names
+// and role, for reading as the module rather than as an actor.
+const queenOnlyColumns = `q.id, q.owner_sub, q.hive_id, NULL, NULL, NULL, NULL, q.year, q.marked, q.clipped, q.source, q.status,
+	q.line, q.notes, q.installed_at, q.replaced_at, q.status_changed_at, q.created_at, q.updated_at`
+
 // queensFrom keeps the queens actor reaches: in a hive at an apiary of
 // access, or without a hive and its own.
 const queensFrom = ` FROM queens q LEFT JOIN hives h ON h.id = q.hive_id LEFT JOIN apiaries a ON a.id = h.apiary_id
@@ -282,6 +287,11 @@ func (s *Store) HiveQueenHistory(ctx context.Context, actor Actor, id string) ([
 	ids := make([]string, len(list))
 	for i, q := range list {
 		ids[i] = q.ID
+		// Without a hive, or in one the actor does not reach, line and
+		// notes are the keeper's alone.
+		if (q.HiveID == nil || q.Role == "") && (q.ownerSub != actor.Sub || actor.SharesOnly) {
+			list[i].Line, list[i].Notes = nil, nil
+		}
 		if q.Role == "" && q.HiveID != nil {
 			list[i].HiveID = nil
 		}
@@ -361,8 +371,7 @@ func queenEvents(ctx context.Context, q querier, actor Actor, ids []string, hive
 // currentQueens returns the current queen of each of the hives ids that
 // has one, without hive and apiary names.
 func currentQueens(ctx context.Context, q querier, ids []string) (map[string]Queen, error) {
-	list, err := queryQueens(ctx, q, `SELECT `+queenColumns+` FROM queens q LEFT JOIN hives h ON 0 LEFT JOIN apiaries a ON 0
-		LEFT JOIN (SELECT NULL AS role, NULL AS apiary_id) x ON 0
+	list, err := queryQueens(ctx, q, `SELECT `+queenOnlyColumns+` FROM queens q
 		WHERE q.status IN ('ACTIVE', 'VIRGIN') AND q.hive_id IN (SELECT value FROM json_each(?))`, idList(ids))
 	if err != nil {
 		return nil, err
@@ -669,6 +678,8 @@ func checkSplitQueen(ctx context.Context, tx *sql.Tx, mother string, in SplitInp
 
 // moveQueenOnSplit moves the queen queenID, or the current queen of
 // mother, into daughter with an event SPLIT; without one nothing moves.
+// As for TransferQueen, the keeper of the daughter must be hers (else
+// ErrQueenOtherOwner).
 func (s *Store) moveQueenOnSplit(ctx context.Context, tx *sql.Tx, mother, daughter, queenID string, date, now time.Time) error {
 	if queenID == "" {
 		err := tx.QueryRowContext(ctx, `SELECT id FROM queens WHERE hive_id = ? AND status IN ('ACTIVE', 'VIRGIN')`, mother).Scan(&queenID)
@@ -679,7 +690,18 @@ func (s *Store) moveQueenOnSplit(ctx context.Context, tx *sql.Tx, mother, daught
 			return fmt.Errorf("store: split: %w", err)
 		}
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE queens SET hive_id = ?, installed_at = ?, updated_at = ? WHERE id = ?`,
+	var queenOwner string
+	if err := tx.QueryRowContext(ctx, `SELECT owner_sub FROM queens WHERE id = ?`, queenID).Scan(&queenOwner); err != nil {
+		return fmt.Errorf("store: split: %w", err)
+	}
+	keeper, err := keeperOf(ctx, tx, daughter)
+	if err != nil {
+		return err
+	}
+	if keeper != queenOwner {
+		return ErrQueenOtherOwner
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE queens SET hive_id = ?, installed_at = ?, updated_at = ? WHERE id = ?`,
 		daughter, FormatTime(date), FormatTime(now), queenID)
 	if err != nil {
 		return fmt.Errorf("store: split: %w", err)
@@ -691,42 +713,60 @@ func (s *Store) moveQueenOnSplit(ctx context.Context, tx *sql.Tx, mother, daught
 // :daughter.
 const splitQueensSQL = `SELECT queen_id FROM queen_events WHERE kind = 'SPLIT' AND from_hive_id = :mother AND to_hive_id = :daughter`
 
-// returnQueenOnUndo moves the queen a split moved into daughter back to
-// mother with an event SPLIT_UNDO, if she is still the current queen
-// there; installed_at is again the one of her last arrival in the mother.
-// Should the mother have a current queen of her own by now, the one
-// coming back is REPLACED: the later requeening stands.
+// returnQueenOnUndo moves every queen a split moved into daughter and
+// still there back to mother with an event SPLIT_UNDO, whatever her status:
+// deleting the daughter must never take her and her history with it.
+// installed_at is again the one of her last arrival in the mother. Should
+// the mother have a current queen of her own by now, a current one coming
+// back is REPLACED: the later requeening stands.
 func (s *Store) returnQueenOnUndo(ctx context.Context, tx *sql.Tx, mother, daughter string, now time.Time) error {
-	var id string
-	err := tx.QueryRowContext(ctx, `SELECT id FROM queens WHERE hive_id = :daughter AND status IN ('ACTIVE', 'VIRGIN') AND id IN (`+splitQueensSQL+`)`,
-		sql.Named("daughter", daughter), sql.Named("mother", mother)).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, status FROM queens WHERE hive_id = :daughter AND id IN (`+splitQueensSQL+`) ORDER BY id`,
+		sql.Named("daughter", daughter), sql.Named("mother", mother))
 	if err != nil {
 		return fmt.Errorf("store: undo split: %w", err)
 	}
-	var installed sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT date FROM queen_events WHERE queen_id = ? AND to_hive_id = ? AND kind <> 'SPLIT_UNDO'
-		ORDER BY date DESC, rowid DESC LIMIT 1`, id, mother).Scan(&installed)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("store: undo split: %w", err)
+	type back struct{ id, status string }
+	var list []back
+	for rows.Next() {
+		var b back
+		if err := rows.Scan(&b.id, &b.status); err != nil {
+			rows.Close()
+			return fmt.Errorf("store: undo split: %w", err)
+		}
+		list = append(list, b)
 	}
-	var taken int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM queens WHERE hive_id = ? AND status IN ('ACTIVE', 'VIRGIN')`, mother).Scan(&taken); err != nil {
+	rows.Close()
+	if err := rows.Err(); err != nil {
 		return fmt.Errorf("store: undo split: %w", err)
 	}
 	stamp := FormatTime(now)
-	if taken > 0 {
-		_, err = tx.ExecContext(ctx, `UPDATE queens SET hive_id = ?, installed_at = ?, status = 'REPLACED', replaced_at = ?, status_changed_at = ?,
-			updated_at = ? WHERE id = ?`, mother, installed, stamp, stamp, stamp, id)
-	} else {
-		_, err = tx.ExecContext(ctx, `UPDATE queens SET hive_id = ?, installed_at = ?, updated_at = ? WHERE id = ?`, mother, installed, stamp, id)
+	for _, b := range list {
+		var installed sql.NullString
+		err = tx.QueryRowContext(ctx, `SELECT date FROM queen_events WHERE queen_id = ? AND to_hive_id = ? AND kind <> 'SPLIT_UNDO'
+			ORDER BY date DESC, rowid DESC LIMIT 1`, b.id, mother).Scan(&installed)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("store: undo split: %w", err)
+		}
+		taken := 0
+		if isCurrentQueen(b.status) {
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM queens WHERE hive_id = ? AND status IN ('ACTIVE', 'VIRGIN')`, mother).Scan(&taken); err != nil {
+				return fmt.Errorf("store: undo split: %w", err)
+			}
+		}
+		if taken > 0 {
+			_, err = tx.ExecContext(ctx, `UPDATE queens SET hive_id = ?, installed_at = ?, status = 'REPLACED', replaced_at = ?, status_changed_at = ?,
+				updated_at = ? WHERE id = ?`, mother, installed, stamp, stamp, stamp, b.id)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE queens SET hive_id = ?, installed_at = ?, updated_at = ? WHERE id = ?`, mother, installed, stamp, b.id)
+		}
+		if err != nil {
+			return fmt.Errorf("store: undo split: %w", err)
+		}
+		if err := insertQueenEvent(ctx, tx, s.newID(), b.id, &daughter, &mother, now, QueenSplitUndo, nil); err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return fmt.Errorf("store: undo split: %w", err)
-	}
-	return insertQueenEvent(ctx, tx, s.newID(), id, &daughter, &mother, now, QueenSplitUndo, nil)
+	return nil
 }
 
 // QueenExport is an own queen with all her events, oldest first.
@@ -737,8 +777,7 @@ type QueenExport struct {
 
 // ownQueens returns the queens of keeper sub with their events.
 func (s *Store) ownQueens(ctx context.Context, sub string) ([]QueenExport, error) {
-	list, err := queryQueens(ctx, s.db, `SELECT `+queenColumns+` FROM queens q LEFT JOIN hives h ON 0 LEFT JOIN apiaries a ON 0
-		LEFT JOIN (SELECT NULL AS role, NULL AS apiary_id) x ON 0
+	list, err := queryQueens(ctx, s.db, `SELECT `+queenOnlyColumns+` FROM queens q
 		WHERE q.owner_sub = ? ORDER BY q.created_at, q.id`, sub)
 	if err != nil {
 		return nil, err

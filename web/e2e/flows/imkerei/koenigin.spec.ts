@@ -19,8 +19,9 @@ test('Königin', async ({ page, vos }, info) => {
   await section.getByRole('link', { name: t('queen.add') }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('queen.form.titleNew') })).toBeVisible();
   await page.getByLabel(t('queen.form.year'), { exact: true }).fill('2025');
-  await expect(page.getByText(t('queen.form.colorLive', { color: t('queen.color.BLUE') }))).toBeVisible();
+  await expect(page.getByText(t('queen.form.yearColorLive', { color: t('queen.color.BLUE') }))).toBeVisible();
   await page.getByLabel(t('queen.form.marked'), { exact: true }).check();
+  await expect(page.getByText(t('queen.form.colorLive', { color: t('queen.color.BLUE') }))).toBeVisible();
   await vos.check('Königin eintragen: Schritt 1');
   await page.getByRole('button', { name: t('queen.form.next') }).click();
   await expect(page.getByRole('heading', { level: 2, name: t('queen.form.step2') })).toBeFocused();

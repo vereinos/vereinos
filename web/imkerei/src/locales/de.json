@@ -2118,14 +2118,15 @@
     "no": "Nein",
     "notSet": "Keine Angabe",
     "field": {
-      "color": "Farbe",
       "year": "Jahrgang",
       "marked": "Gezeichnet",
       "clipped": "Geschnitten",
       "source": "Herkunft",
       "line": "Linie",
       "since": "Seit",
-      "status": "Status"
+      "status": "Status",
+      "markColor": "Zeichenfarbe",
+      "yearColor": "Farbe des Jahrgangs"
     },
     "color": {
       "WHITE": "Weiß",
@@ -2171,10 +2172,17 @@
         "INSTALL": "Eingeweiselt",
         "REQUEEN": "Umgeweiselt",
         "SPLIT": "Mit dem Ableger umgezogen",
-        "SPLIT_UNDO": "Ableger rückgängig, zurück",
-        "TRANSFER": "Umgesetzt",
-        "REMOVED": "Entfernt"
-      }
+        "SPLIT_UNDO": "Zurück ins Volk (Ableger rückgängig)",
+        "REMOVED": "Aus dem Volk genommen"
+      },
+      "removed": {
+        "DEAD": "Aus dem Volk genommen – tot",
+        "UNKNOWN": "Aus dem Volk genommen – Verbleib unbekannt"
+      },
+      "transferTo": "In das Volk „{{name}}“ gesetzt",
+      "transferOut": "In ein anderes Volk gesetzt",
+      "transferFrom": "Aus dem Volk „{{name}}“ hierher gesetzt",
+      "transferIn": "Aus einem anderen Volk hierher gesetzt"
     },
     "removeDialog": {
       "title": "Königin entfernen?",
@@ -2218,7 +2226,9 @@
       "later": "Später",
       "laterHint": "Später merkt sich Jahrgang, Merkmale, Herkunft und Datum auf diesem Gerät für höchstens 7 Tage. Linie und Notiz werden nicht gemerkt.",
       "laterFailed": "Dieser Browser kann nichts merken. Trage die Königin jetzt ein oder fange später neu an.",
-      "notNow": "Jetzt nicht"
+      "notNow": "Jetzt nicht",
+      "yearColorLive": "Farbe des Jahrgangs: {{color}}",
+      "dayFuture": "Das Datum liegt in der Zukunft. Bitte heute oder früher."
     }
   }
 }

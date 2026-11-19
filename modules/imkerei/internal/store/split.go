@@ -384,7 +384,7 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 // undoConflict is the conflicting *SplitError of undoing a split of
 // mother whose daughter is hive, nil if nothing stands in the way; source
 // and daughter are the two SPLIT actions, which do not count, nor does the
-// queen the split moved.
+// queen the split moved: returnQueenOnUndo brings her back.
 func undoConflict(ctx context.Context, tx *sql.Tx, mother, hive, source, daughter string) (*SplitError, error) {
 	var inspections, actions, quickChecks, offspring, batches, queens int
 	var created, updated string

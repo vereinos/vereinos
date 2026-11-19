@@ -2118,14 +2118,15 @@
     "no": "No",
     "notSet": "Not given",
     "field": {
-      "color": "Colour",
       "year": "Year",
       "marked": "Marked",
       "clipped": "Clipped",
       "source": "Source",
       "line": "Line",
       "since": "Since",
-      "status": "Status"
+      "status": "Status",
+      "markColor": "Marking colour",
+      "yearColor": "Colour of the year"
     },
     "color": {
       "WHITE": "White",
@@ -2171,10 +2172,17 @@
         "INSTALL": "Installed",
         "REQUEEN": "Requeened",
         "SPLIT": "Moved with the split",
-        "SPLIT_UNDO": "Split undone, back",
-        "TRANSFER": "Moved",
-        "REMOVED": "Removed"
-      }
+        "SPLIT_UNDO": "Back in the hive (split undone)",
+        "REMOVED": "Taken out of the hive"
+      },
+      "removed": {
+        "DEAD": "Taken out of the hive – dead",
+        "UNKNOWN": "Taken out of the hive – whereabouts unknown"
+      },
+      "transferTo": "Moved to the hive “{{name}}”",
+      "transferOut": "Moved to another hive",
+      "transferFrom": "Moved here from the hive “{{name}}”",
+      "transferIn": "Moved here from another hive"
     },
     "removeDialog": {
       "title": "Remove the queen?",
@@ -2218,7 +2226,9 @@
       "later": "Later",
       "laterHint": "Later keeps year, features, source and date on this device for at most 7 days. Line and note are not kept.",
       "laterFailed": "This browser cannot keep anything. Add the queen now or start again later.",
-      "notNow": "Not now"
+      "notNow": "Not now",
+      "yearColorLive": "Colour of the year: {{color}}",
+      "dayFuture": "The date is in the future. Please choose today or earlier."
     }
   }
 }

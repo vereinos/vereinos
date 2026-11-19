@@ -4,6 +4,7 @@
 // card and its history), without breeding.
 import { Crown, Pencil, Repeat, Trash2 } from 'lucide-react';
 import { type ReactNode, useId, useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
@@ -103,7 +104,24 @@ export function historyOf(list: QueenDetail[]): HistoryLine[] {
     .sort((a, b) => Date.parse(b.event.movedAt) - Date.parse(a.event.movedAt));
 }
 
-function History({ list }: { list: QueenDetail[] }) {
+/**
+ * What an event says in the history of hive: a removal with why, a
+ * transfer with where to or where from.
+ */
+export function eventText(t: TFunction, event: QueenEvent, queen: QueenDetail, hive: string): string {
+  if (event.kind === 'REMOVED' && queen.hiveId === null && (queen.status === 'DEAD' || queen.status === 'UNKNOWN')) {
+    return t(`queen.history.removed.${queen.status}`);
+  }
+  if (event.kind === 'TRANSFER') {
+    if (event.toHiveId === hive) {
+      return event.fromHiveName ? t('queen.history.transferFrom', { name: event.fromHiveName }) : t('queen.history.transferIn');
+    }
+    return event.toHiveName ? t('queen.history.transferTo', { name: event.toHiveName }) : t('queen.history.transferOut');
+  }
+  return t(`queen.history.event.${event.kind}`);
+}
+
+function History({ list, hive }: { list: QueenDetail[]; hive: string }) {
   const { t, i18n } = useTranslation();
   const lines = useMemo(() => historyOf(list), [list]);
   return (
@@ -115,7 +133,7 @@ function History({ list }: { list: QueenDetail[] }) {
         <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large" data-testid="queen-history">
           {lines.map(({ event, queen }) => (
             <li key={event.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <span className="text-body-large">{t(`queen.history.event.${event.kind}`)}</span>
+              <span className="text-body-large break-words">{eventText(t, event, queen, hive)}</span>
               <span className="text-body-medium text-on-surface-variant flex flex-wrap items-center gap-2">
                 <ColorValue year={queen.year} />
                 <span>{queen.year !== null ? t('queen.history.queen', { year: queen.year }) : t('queen.history.queenNoYear')}</span>
@@ -275,7 +293,7 @@ export function QueenSection({ hive, canEdit }: { hive: Hive; canEdit: boolean }
       )}
       {active ? (
         <dl className="bg-surface-container-low medium:grid-cols-2 grid gap-3 rounded-large p-4" data-testid="queen-current">
-          {item(t('queen.field.color'), <ColorValue year={active.year} />)}
+          {item(t(active.marked ? 'queen.field.markColor' : 'queen.field.yearColor'), <ColorValue year={active.year} />)}
           {item(t('queen.field.year'), active.year ?? t('queen.notSet'))}
           {item(t('queen.field.marked'), yesNo(active.marked))}
           {item(t('queen.field.clipped'), yesNo(active.clipped))}
@@ -292,7 +310,7 @@ export function QueenSection({ hive, canEdit }: { hive: Hive; canEdit: boolean }
       ) : queens.isError ? (
         online ? <ErrorView error={queens.error} retry={() => void queens.refetch()} /> : <p className="text-body-medium text-on-surface-variant">{t('queen.offline')}</p>
       ) : (
-        <History list={queens.data} />
+        <History list={queens.data} hive={hive.id} />
       )}
       {canEdit && active && <RemoveDialog queenId={active.id} open={removing} onClose={() => setRemoving(false)} />}
     </section>

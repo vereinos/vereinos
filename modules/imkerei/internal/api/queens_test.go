@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"database/sql"
 	"net/http"
 	"strings"
 	"testing"
@@ -14,6 +15,8 @@ type queenTestJSON struct {
 	Color      *string `json:"color"`
 	Marked     bool    `json:"marked"`
 	Status     string  `json:"status"`
+	Line       *string `json:"line"`
+	Notes      *string `json:"notes"`
 	ReplacedAt *string `json:"replacedAt"`
 	Movements  []struct {
 		Kind       string  `json:"kind"`
@@ -46,6 +49,20 @@ func method(path string, body any) string {
 		return "GET"
 	}
 	return "POST"
+}
+
+// exec changes the database behind the module directly, for states the
+// API does not lead to.
+func (e *env) exec(query string, args ...any) {
+	e.t.Helper()
+	db, err := sql.Open("sqlite", e.dbPath)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(query, args...); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 // activeQueen reads activeQueen of hive id.
@@ -137,7 +154,7 @@ func TestQueenRights(t *testing.T) {
 	var other idJSON
 	decodeBody(t, f.call(f.c, "POST", "/api/hives", map[string]any{"name": "Nachbar", "apiaryId": f.a}), &other)
 
-	q := f.queen(cb, "/api/queens", map[string]any{"hiveId": f.h, "year": 2025}, http.StatusCreated)
+	q := f.queen(cb, "/api/queens", map[string]any{"hiveId": f.h, "year": 2025, "line": "Carnica", "notes": "sanft"}, http.StatusCreated)
 	f.queen(cc, "/api/queens/"+q.ID, nil, http.StatusOK)
 	mustStatus(t, f.call(cc, "GET", "/api/queens/hive/"+f.h+"/history", nil), http.StatusOK)
 	mustStatus(t, f.call(cc, "POST", "/api/queens", map[string]any{"hiveId": f.h}), http.StatusForbidden)
@@ -178,11 +195,16 @@ func TestQueenRights(t *testing.T) {
 	mustStatus(t, f.call(cb, "GET", "/api/queens/"+q.ID, nil), http.StatusNotFound)
 	mustStatus(t, f.call(cc, "GET", "/api/queens/"+q.ID, nil), http.StatusNotFound)
 	f.queen(f.c, "/api/queens/"+q.ID, nil, http.StatusOK)
-	// The hive history still tells who was there.
+	// The hive history still tells who was there, line and notes only to
+	// the keeper.
 	var hist []queenTestJSON
 	decodeBody(t, f.call(cc, "GET", "/api/queens/hive/"+other.ID+"/history", nil), &hist)
-	if len(hist) != 1 || hist[0].HiveID != nil || hist[0].kinds() != "REMOVED,TRANSFER" {
+	if len(hist) != 1 || hist[0].HiveID != nil || hist[0].kinds() != "REMOVED,TRANSFER" || hist[0].Line != nil || hist[0].Notes != nil {
 		t.Errorf("hive history after removal: %+v", hist)
+	}
+	decodeBody(t, f.call(f.c, "GET", "/api/queens/hive/"+other.ID+"/history", nil), &hist)
+	if len(hist) != 1 || hist[0].Line == nil || *hist[0].Line != "Carnica" || hist[0].Notes == nil {
+		t.Errorf("hive history of the keeper: %+v", hist)
 	}
 	own := f.queen(f.c, "/api/queens", map[string]any{"year": 2026, "status": "VIRGIN"}, http.StatusCreated)
 	if own.HiveID != nil || own.kinds() != "" {
@@ -237,6 +259,60 @@ func TestQueenSplit(t *testing.T) {
 	mustStatus(t, w, http.StatusConflict)
 	if c := conflictOf(t, w.Body.String()); strings.Join(c.Reasons, ",") != "queens" {
 		t.Errorf("reasons: %v", c.Reasons)
+	}
+}
+
+// TestQueenSplitUndoKeepsQueen: undoing a split brings back the queen it
+// moved whatever her status now; an editor without force never deletes
+// her with the daughter.
+func TestQueenSplitUndoKeepsQueen(t *testing.T) {
+	for _, tc := range []struct {
+		status, mother, want string
+	}{
+		{"UNKNOWN", "", "UNKNOWN"},
+		{"DEAD", "", "DEAD"},
+		{"REPLACED", "", "REPLACED"},
+		{"VIRGIN", "", "VIRGIN"},
+		{"UNKNOWN", "requeened", "UNKNOWN"},
+		{"ACTIVE", "requeened", "REPLACED"},
+	} {
+		t.Run(tc.status+"/"+tc.mother, func(t *testing.T) {
+			f := newSplitFixture(t)
+			cb := f.signIn(bernd)
+			mustStatus(t, f.call(f.c, "POST", "/api/apiaries/"+f.a+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"}), http.StatusCreated)
+			q := f.queen(f.c, "/api/queens", map[string]any{"hiveId": f.h, "year": 2025, "installedAt": "2025-05-01T00:00:00.000Z"}, http.StatusCreated)
+			s := f.split(cb, f.h, f.body(map[string]any{"queenDisposition": "MOVED_TO_NEW", "queenId": q.ID}))
+			if tc.status != "ACTIVE" {
+				mustStatus(t, f.call(cb, "PATCH", "/api/queens/"+q.ID, map[string]any{"status": tc.status}), http.StatusOK)
+			}
+			var newer queenTestJSON
+			if tc.mother != "" {
+				newer = f.queen(cb, "/api/queens", map[string]any{"hiveId": f.h, "year": 2026}, http.StatusCreated)
+			}
+			mustStatus(t, f.call(cb, "DELETE", "/api/hives/"+f.h+"/splits/"+s.SplitID, nil), http.StatusOK)
+			back := f.queen(cb, "/api/queens/"+q.ID+"/history", nil, http.StatusOK)
+			if back.HiveID == nil || *back.HiveID != f.h || back.Status != tc.want || back.kinds() != "SPLIT_UNDO,SPLIT,INSTALL" {
+				t.Errorf("after undo: %+v", back)
+			}
+			if tc.mother != "" {
+				if aq := f.activeQueen(cb, f.h); aq["id"] != newer.ID {
+					t.Errorf("mother after undo: %v", aq)
+				}
+			}
+		})
+	}
+}
+
+// TestQueenSplitOtherKeeper: a queen whose keeper is not the one of the
+// daughter does not move with a split.
+func TestQueenSplitOtherKeeper(t *testing.T) {
+	f := newSplitFixture(t)
+	q := f.queen(f.c, "/api/queens", map[string]any{"hiveId": f.h, "year": 2025}, http.StatusCreated)
+	f.exec(`UPDATE queens SET owner_sub = ? WHERE id = ?`, bernd.sub, q.ID)
+	w := f.call(f.c, "POST", "/api/hives/"+f.h+"/split", f.body(map[string]any{"queenDisposition": "MOVED_TO_NEW", "queenId": q.ID}))
+	mustStatus(t, w, http.StatusForbidden)
+	if n := f.count("hives", "parent_hive_id = ?", f.h); n != 0 {
+		t.Errorf("%d daughters after a refused split", n)
 	}
 }
 

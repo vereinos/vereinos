@@ -39,7 +39,10 @@ const schema = z.object({
   marked: z.boolean(),
   clipped: z.boolean(),
   source: z.string().refine((v) => v === '' || (QUEEN_SOURCES as readonly string[]).includes(v)),
-  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'queen.form.dayError'),
+  day: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'queen.form.dayError')
+    .refine((v) => localDay(new Date().toISOString()) >= v, 'queen.form.dayFuture'),
   line: z.string().max(MAX_QUEEN_LINE, 'validation.tooLong'),
   notes: z.string().max(MAX_QUEEN_NOTES, 'validation.tooLong'),
 });
@@ -106,13 +109,13 @@ function StepIndicator({ step }: { step: Step }) {
 }
 
 /** The colour of the year as it is typed, with its name. */
-function LiveColor({ year }: { year: string }) {
+function LiveColor({ year, marked }: { year: string; marked: boolean }) {
   const { t } = useTranslation();
   const color = queenColor(yearOf(year));
   return (
     <p className="text-body-large flex items-center gap-2" aria-live="polite" data-testid="queen-live-color">
       {color && <QueenColorDot color={color} />}
-      {color ? t('queen.form.colorLive', { color: t(`queen.color.${color}`) }) : t('queen.noColor')}
+      {color ? t(marked ? 'queen.form.colorLive' : 'queen.form.yearColorLive', { color: t(`queen.color.${color}`) }) : t('queen.noColor')}
     </p>
   );
 }
@@ -121,12 +124,13 @@ function QueenStep({ form }: { form: UseFormReturn<Values> }) {
   const { t } = useTranslation();
   const errors = form.formState.errors;
   const year = form.watch('year');
+  const marked = form.watch('marked');
   return (
     <div className="flex flex-col gap-4">
       <Field label={t('queen.form.year')} hint={t('queen.form.yearHint')} error={errors.year}>
         <Input inputMode="numeric" autoComplete="off" maxLength={4} {...form.register('year')} />
       </Field>
-      <LiveColor year={year} />
+      <LiveColor year={year} marked={marked} />
       <label className="text-body-large flex min-h-12 items-center gap-3">
         <input type="checkbox" className="accent-primary size-5" {...form.register('marked')} />
         {t('queen.form.marked')}
@@ -164,7 +168,7 @@ function InstallStep({ form }: { form: UseFormReturn<Values> }) {
   return (
     <div className="flex flex-col gap-4">
       <Field label={t('queen.form.day')} error={errors.day}>
-        <Input type="date" required {...form.register('day')} />
+        <Input type="date" required max={localDay(new Date().toISOString())} {...form.register('day')} />
       </Field>
       <Field label={t('queen.form.line')} error={errors.line}>
         <Input autoComplete="off" maxLength={MAX_QUEEN_LINE} {...form.register('line')} />
@@ -176,7 +180,7 @@ function InstallStep({ form }: { form: UseFormReturn<Values> }) {
       <dl className="bg-surface-container-low medium:grid-cols-2 grid gap-3 rounded-large p-4" data-testid="queen-summary">
         {item(t('queen.field.year'), yearOf(v.year) ?? t('queen.notSet'))}
         {item(
-          t('queen.field.color'),
+          t(v.marked ? 'queen.field.markColor' : 'queen.field.yearColor'),
           color ? (
             <span className="inline-flex items-center gap-2">
               <QueenColorDot color={color} />

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { eventText } from './components/queen';
+import { createI18n } from './i18n';
 import { queenDraftKey } from './lib/drafts';
 import { queenColor } from './lib/queens';
 import { apiary, box, FakeServer, hive } from './test/fake-server';
 import { button, click, field, queryButton, renderApp, type Rendered, submit, type, unmountAll } from './test/helpers';
-import type { ApiaryRole, RoundHive } from './types';
+import type { ApiaryRole, QueenEvent, RoundHive } from './types';
 
 function dialog(): HTMLDialogElement {
   const d = document.querySelector<HTMLDialogElement>('dialog[open]');
@@ -44,6 +46,35 @@ describe('queen colour', () => {
   });
 });
 
+describe('queen history texts', () => {
+  const t = createI18n('de').t;
+  const server = new FakeServer();
+  const queen = server.addQueen('h1');
+  const ev = (over: Partial<QueenEvent>): QueenEvent => ({
+    id: 'e',
+    queenId: queen.id,
+    fromHiveId: null,
+    fromHiveName: null,
+    toHiveId: null,
+    toHiveName: null,
+    movedAt: '2025-05-01T12:00:00.000Z',
+    kind: 'TRANSFER',
+    notes: null,
+    ...over,
+  });
+  it.each([
+    [ev({ fromHiveId: 'h1', toHiveId: 'h2', toHiveName: 'Linde' }), queen, 'In das Volk „Linde“ gesetzt'],
+    [ev({ fromHiveId: 'h1' }), queen, 'In ein anderes Volk gesetzt'],
+    [ev({ fromHiveId: 'h2', fromHiveName: 'Linde', toHiveId: 'h1' }), queen, 'Aus dem Volk „Linde“ hierher gesetzt'],
+    [ev({ toHiveId: 'h1' }), queen, 'Aus einem anderen Volk hierher gesetzt'],
+    [ev({ kind: 'REMOVED', fromHiveId: 'h1' }), { ...queen, hiveId: null, status: 'DEAD' as const }, 'Aus dem Volk genommen – tot'],
+    [ev({ kind: 'REMOVED', fromHiveId: 'h1' }), { ...queen, hiveId: 'h2' }, 'Aus dem Volk genommen'],
+    [ev({ kind: 'SPLIT_UNDO', toHiveId: 'h1' }), queen, 'Zurück ins Volk (Ableger rückgängig)'],
+  ])('%#: %s', (event, q, text) => {
+    expect(eventText(t, event, q, 'h1')).toBe(text);
+  });
+});
+
 describe('queen of a hive', () => {
   it('enters a queen with the assistant, then requeens and removes her', async () => {
     const server = new FakeServer().install();
@@ -59,12 +90,17 @@ describe('queen of a hive', () => {
     await submit(app.container, 'Weiter');
     expect(app.text()).toContain('Bitte einen Jahrgang zwischen 1900 und 2200 oder nichts.');
     await type(field(app.container, 'Jahrgang'), '2025');
-    expect(app.container.querySelector('[data-testid="queen-live-color"]')?.textContent).toBe('Zeichenfarbe: Blau');
+    expect(app.container.querySelector('[data-testid="queen-live-color"]')?.textContent).toBe('Farbe des Jahrgangs: Blau');
     await click(field(app.container, 'Gezeichnet'));
+    expect(app.container.querySelector('[data-testid="queen-live-color"]')?.textContent).toBe('Zeichenfarbe: Blau');
     await type(field<HTMLSelectElement>(app.container, 'Herkunft'), 'PURCHASED');
     await submit(app.container, 'Weiter');
     expect(app.container.querySelector('[aria-current="step"]')?.textContent).toBe('Einweiselung');
     expect(document.activeElement?.textContent).toBe('Einweiselung');
+    await type(field(app.container, 'Datum der Einweiselung'), '2999-05-01');
+    await submit(app.container, 'Speichern');
+    expect(app.text()).toContain('Das Datum liegt in der Zukunft. Bitte heute oder früher.');
+    expect(server.sent.some((s) => s.method === 'POST' && s.path === '/api/queens')).toBe(false);
     await type(field(app.container, 'Datum der Einweiselung'), '2025-05-01');
     await type(field(app.container, 'Linie (optional)'), 'Carnica');
     expect(app.container.querySelector('[data-testid="queen-summary"]')?.textContent).toContain('Gekauft');
@@ -106,7 +142,7 @@ describe('queen of a hive', () => {
     await click(button(dialog(), 'Entfernen'));
     expect(server.sent.at(-1)).toMatchObject({ method: 'POST', body: { toHiveId: null, status: 'UNKNOWN' } });
     expect(section(app).textContent).toContain('Für dieses Volk ist keine Königin eingetragen.');
-    expect(section(app).querySelector('[data-testid="queen-history"]')!.textContent).toContain('Entfernt');
+    expect(section(app).querySelector('[data-testid="queen-history"]')!.textContent).toContain('Aus dem Volk genommen – Verbleib unbekannt');
   });
 
   it('edits the current queen', async () => {

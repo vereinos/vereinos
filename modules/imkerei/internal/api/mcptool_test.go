@@ -57,7 +57,7 @@ func TestManifestTools(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != "2026.11.18" || len(m.Provides.Tools) != 3 {
+	if m.Version != "2026.11.19" || len(m.Provides.Tools) != 3 {
 		t.Fatalf("version %q, tools %+v", m.Version, m.Provides.Tools)
 	}
 	apiaries, hives, summary := m.Provides.Tools[0], m.Provides.Tools[1], m.Provides.Tools[2]

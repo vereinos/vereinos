@@ -15,9 +15,6 @@ export function queenColor(year: number | null | undefined): QueenColor | null {
   return 'BLUE';
 }
 
-/** The CSS token of a colour (web/ui/src/tokens.css); the colour also always stands as text. */
-export const queenColorVar = (c: QueenColor) => `var(--vos-queen-${c.toLowerCase()})`;
-
 /** What the hint beside "Königin gesehen" says, null without a queen. */
 export function queenHintParts(q: ActiveQueen | null | undefined): { marked: boolean; color: QueenColor | null; year: number | null } | null {
   if (!q) return null;
