@@ -4,9 +4,9 @@ VereinOS sichert jede Nacht den Kern (Mitglieder, Konten, Postfach) und die Date
 
 ## In der Verwaltung einrichten {#einrichten}
 
-Am einfachsten geht es am Computer unter **Verwaltung → Backup** mit **Backup einrichten**. Der Assistent erzeugt den Schlüssel und zeigt dir die **Identität** einmal. Speichere sie als Datei und drucke sie aus. Dann tippst du ihre letzten 4 Zeichen ab, damit sicher ist, dass du sie hast. Mit **Eintragen** und deinem Passkey übernimmt der Server den öffentlichen Schlüssel. Ab der nächsten Nacht sichert er.
+Am einfachsten geht es am Computer unter **Verwaltung → Backup** mit **Backup einrichten**. Der Assistent erzeugt den Schlüssel und zeigt dir die **Identität** einmal. Speichere sie als Datei und drucke sie aus. Dann tippst du ihre letzten 4 Zeichen ab, damit sicher ist, dass du sie hast. Mit **Eintragen** und deinem Passkey übernimmt der Server den öffentlichen Schlüssel. Ab der nächsten Nacht sichert er. Übernimmt der Server den Schlüssel nicht innerhalb von 30 Sekunden, warte kurz und lade die Seite neu. Steht dort immer noch „Backups sind aus“, lege den Schlüssel im Terminal an, wie unten beschrieben. Dann gilt nur die neue Identität, die der Befehl zeigt. Die eben gespeicherte Datei und den Ausdruck vernichtest du.
 
-Schließt du das Fenster vorher, ist die Identität weg, und nichts ist eingetragen. Fang dann einfach neu an. Übernimmt der Server den Schlüssel nicht innerhalb von 30 Sekunden, lege ihn im Terminal an, wie unten beschrieben.
+**Später** schließt den Assistenten in jedem Schritt. Hast du die Identität noch nicht gespeichert oder gedruckt, fragt er vorher nach. Schließt du vor **Eintragen**, ist die Identität weg, und nichts ist eingetragen. Fang dann einfach neu an. Der Assistent merkt sich nichts; du startest ihn jederzeit wieder unter **Verwaltung → Backup**. Auf der Startseite der Verwaltung erinnert eine Karte ans Einrichten, bis ein Schlüssel eingetragen ist. **Jetzt nicht** blendet sie aus, aber nur in diesem Browser; die Warnung auf der Seite **Backup** bleibt. Auf dem Handy siehst du die Karte auch, einrichten geht aber nur am Computer.
 
 ## Schlüssel im Terminal anlegen {#schluessel}
 

@@ -4,9 +4,9 @@ Every night VereinOS backs up the core (members, accounts, mailbox) and the data
 
 ## Set up in the administration {#einrichten}
 
-The easiest way is on a computer under **Administration → Backup** with **Set up backup**. The assistant creates the key and shows you the **identity** once. Save it as a file and print it. Then you type its last 4 characters, so it is sure you have it. With **Enter** and your passkey the server takes the public key. From the next night on, it backs up.
+The easiest way is on a computer under **Administration → Backup** with **Set up backup**. The assistant creates the key and shows you the **identity** once. Save it as a file and print it. Then you type its last 4 characters, so it is sure you have it. With **Enter** and your passkey the server takes the public key. From the next night on, it backs up. If the server does not take the key within 30 seconds, wait a moment and reload the page. If it still says “Backups are off”, create the key in the terminal as described below. Then only the new identity the command shows counts. Destroy the file you just saved and the printout.
 
-If you close the window before, the identity is gone and nothing is entered. Then simply start again. If the server does not take the key within 30 seconds, create it in the terminal as described below.
+**Later** closes the assistant in every step. If you have neither saved nor printed the identity, it asks first. If you close before **Enter**, the identity is gone and nothing is entered. Then simply start again. The assistant remembers nothing; you can start it again any time under **Administration → Backup**. On the start page of the administration, a card reminds you to set it up until a key is entered. **Not now** hides it, but only in this browser; the warning on the **Backup** page stays. You see the card on a phone, too, but setting up only works on a computer.
 
 ## Create the key in the terminal {#schluessel}
 

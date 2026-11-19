@@ -203,6 +203,30 @@ func TestInstallRecipientSymlinkDir(t *testing.T) {
 	}
 }
 
+// A directory swapped between the check and the opening is left alone:
+// its request is neither read nor removed.
+func TestInstallRecipientDirSwapped(t *testing.T) {
+	checked, other := t.TempDir(), t.TempDir()
+	k, _ := GenerateKeyPair(time.Now())
+	write(t, filepath.Join(checked, "request.txt"), k.Recipient+"\n")
+	victim := filepath.Join(other, "request.txt")
+	write(t, victim, k.Recipient+"\n")
+	open := openRequestDir
+	t.Cleanup(func() { openRequestDir = open })
+	openRequestDir = func(string) (*os.Root, error) { return os.OpenRoot(other) }
+
+	recipients := filepath.Join(t.TempDir(), "r.txt")
+	if _, err := InstallRecipient(filepath.Join(checked, "request.txt"), recipients, os.Geteuid(), time.Now()); !errors.Is(err, ErrUsage) {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatalf("the request in the swapped directory was removed: %v", err)
+	}
+	if _, err := os.Stat(recipients); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("recipients written: %v", err)
+	}
+}
+
 func write(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {

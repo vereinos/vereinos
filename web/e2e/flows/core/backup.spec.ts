@@ -70,13 +70,22 @@ test('Backup einrichten', async ({ page, vos }) => {
   await key.getByRole('button', { name: t('backup.setup.key.generate') }).click();
   const identity = key.locator('[data-backup-identity]');
   await expect(identity).toHaveText(/^AGE-SECRET-KEY-PQ-1[0-9A-Z]+$/);
-  await expect(key.getByRole('alert')).toContainText(t('backup.setup.key.warning'));
+  const line0 = (await identity.textContent()) ?? '';
+  await expect(key.locator('[data-backup-warning]')).toHaveText(t('backup.setup.key.warning'));
   await expect(key.getByRole('button', { name: t('backup.setup.key.save') })).toBeVisible();
   await expect(key.getByRole('button', { name: t('backup.setup.key.print') })).toBeVisible();
   // Nothing of it in the storage of the browser.
   const stored = await page.evaluate(() => JSON.stringify({ ...window.localStorage, ...window.sessionStorage }));
   expect(stored).not.toContain('AGE-SECRET');
   await vos.check('Assistent: Identität');
+
+  // "Later" with an identity neither saved nor printed asks first.
+  await key.getByRole('button', { name: t('backup.setup.later') }).click();
+  const discard = page.getByRole('dialog', { name: t('backup.setup.title.discard') });
+  await expect(discard.getByRole('button', { name: t('backup.setup.discard.close') })).toBeVisible();
+  await vos.check('Assistent: Rückfrage vor dem Verwerfen');
+  await discard.getByRole('button', { name: t('backup.setup.discard.back') }).click();
+  await expect(identity).toHaveText(line0);
 
   const line = (await identity.textContent()) ?? '';
   await key.getByRole('button', { name: t('backup.setup.next') }).click();
@@ -98,6 +107,36 @@ test('Backup einrichten', async ({ page, vos }) => {
   await expect(page.locator('[data-backup-level="ok"]')).toContainText(t('backup.level.ok'));
   await expect(page.locator('[data-backup-banner]')).toHaveCount(0);
   await expect(page.getByText(t('backup.grace', { hours: 48 }))).toBeVisible();
+});
+
+test('Backup: Server übernimmt den Schlüssel nicht', async ({ page, vos }) => {
+  // The request is taken, but the root service never answers: after 30 s the
+  // assistant names the way through the terminal.
+  await page.clock.install();
+  await page.route(`**${API}/recipient`, (route) => route.fulfill({ status: 202, json: {} }));
+  await page.goto('/verwaltung/backup');
+  if (onPhone()) await desktopView(page, 'backup');
+  await page.locator('[data-backup-setup]').click();
+  const dialog = page.getByRole('dialog', { name: t('backup.setup.title.intro') });
+  await dialog.getByRole('button', { name: t('backup.setup.next') }).click();
+  const key = page.getByRole('dialog', { name: t('backup.setup.title.key') });
+  await key.getByRole('button', { name: t('backup.setup.key.generate') }).click();
+  const line = (await key.locator('[data-backup-identity]').textContent()) ?? '';
+  expect(line).toMatch(/^AGE-SECRET-KEY-PQ-1/);
+  await key.getByRole('button', { name: t('backup.setup.next') }).click();
+  const confirm = page.getByRole('dialog', { name: t('backup.setup.title.confirm') });
+  await confirm.getByLabel(t('backup.setup.confirm.label')).fill(line.slice(-4));
+  await confirm.getByRole('button', { name: t('backup.setup.next') }).click();
+  const install = page.getByRole('dialog', { name: t('backup.setup.title.install') });
+  await install.getByRole('button', { name: t('backup.setup.install.enter') }).click();
+  await expect(install.locator('[data-backup-install="waiting"]')).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(install.locator('[data-backup-problem="timeout"]')).toHaveText(t('backup.setup.error.timeout'));
+  await expect(install.getByText('sudo vos-core backup keygen')).toBeVisible();
+  await expect(install.getByRole('link', { name: startsWith(t('backup.setup.error.timeoutHelp')) })).toHaveAttribute('href', '/hilfe/backup#schluessel');
+  await expect(install.getByRole('button', { name: t('backup.setup.reload') })).toBeVisible();
+  await expect(install.getByRole('button', { name: t('backup.setup.later') })).toBeVisible();
+  await vos.check('Assistent: Zeit abgelaufen');
 });
 
 test('Backup: Stand', async ({ page, vos }) => {

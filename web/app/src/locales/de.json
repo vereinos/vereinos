@@ -1442,7 +1442,7 @@
       "groups": "Gruppen von Hand oder nach Regel, quer zu den Abteilungen.",
       "backup": "Stand der Backups und Backup-Schlüssel",
       "backupTitle": "Noch keine Backups",
-      "backupText": "Der Server sichert nichts, solange kein Backup-Schlüssel eingerichtet ist. Das dauert etwa fünf Minuten.",
+      "backupText": "Der Server sichert nichts, solange kein Backup-Schlüssel eingerichtet ist. Das Einrichten geht nur am Computer.",
       "backupStart": "Backup einrichten",
       "backupNotNow": "Jetzt nicht"
     },
@@ -4113,7 +4113,7 @@
       "ok": "Jeder Teil hat ein Backup, das jünger als {{hours}} Stunden ist.",
       "warning": "Die markierten Zeilen unten zeigen, wo etwas fehlt.",
       "off": "Ohne Backup-Schlüssel sichert der Server nichts.",
-      "unknown": "Der Supervisor antwortet gerade nicht. Der Kern ist geprüft, die Module nicht."
+      "unknown": "Die Module lassen sich gerade nicht abfragen. Der Kern ist geprüft, die Module nicht."
     },
     "grace": "Der Schlüssel ist neu: Das erste nächtliche Backup kommt noch. Gewarnt wird frühestens nach {{hours}} Stunden.",
     "supervisorOff": "Auf diesem Server laufen keine Module: Gesichert wird nur der Kern.",
@@ -4126,15 +4126,16 @@
       "ok": "OK",
       "none": "Noch keins",
       "failed": "Fehler: {{reason}}",
-      "lastOk": "Letztes Backup: {{date}}"
+      "lastOk": "Letztes Backup: {{date}}",
+      "reasonHelp": "Wo das Protokoll des Servers steht"
     },
     "code": {
       "no_recipients": "kein Schlüssel",
       "recipients_unreadable": "Schlüsseldatei nicht lesbar",
       "locked": "lief schon",
       "interrupted": "abgebrochen",
-      "failed": "Grund im Journal des Servers",
-      "other": "Grund im Journal des Servers"
+      "failed": "Grund steht im Protokoll des Servers",
+      "other": "Grund steht im Protokoll des Servers"
     },
     "age": {
       "lessThanHour": "unter 1 Stunde",
@@ -4148,7 +4149,8 @@
         "intro": "Backup einrichten",
         "key": "Schlüssel erzeugen",
         "confirm": "Aufbewahrung bestätigen",
-        "install": "Schlüssel eintragen"
+        "install": "Schlüssel eintragen",
+        "discard": "Identität verwerfen?"
       },
       "intro": {
         "text": "Der Server verschlüsselt jedes Backup mit einem öffentlichen Schlüssel. Öffnen kann es nur, wer den geheimen Schlüssel hat, die Identität.",
@@ -4185,17 +4187,28 @@
         "done": "Fertig: Ab der nächsten Nacht sichert der Server verschlüsselt."
       },
       "error": {
-        "keyExists": "Auf dem Server ist schon ein Backup-Schlüssel eingerichtet. Lade die Seite neu.",
-        "invalid": "Der Schlüssel wurde nicht angenommen. Fang bitte von vorn an.",
+        "keyExists": "Auf dem Server ist schon ein Backup-Schlüssel eingerichtet.",
+        "invalid": "Der Server hat den Schlüssel nicht angenommen. Beginne mit einem neuen Schlüssel. Die eben gespeicherte Datei und den Ausdruck kannst du vernichten.",
         "failed": "Das hat nicht geklappt. Versuch es gleich noch einmal.",
-        "timeout": "Der Server hat den Schlüssel nach 30 Sekunden noch nicht übernommen. Sieh später auf dieser Seite nach. Klappt es nicht, richte den Schlüssel im Terminal des Servers ein; dann gilt die Identität, die dieser Befehl zeigt, nicht diese:"
+        "timeout": "Der Server hat den Schlüssel noch nicht übernommen. Warte kurz und lade die Seite neu.",
+        "timeoutCommand": "Steht danach immer noch „Backups sind aus“, öffne das Terminal des Servers und gib diesen Befehl ein:",
+        "timeoutNew": "Er zeigt eine neue Identität. Nur diese neue gilt dann. Die eben gespeicherte Datei und den Ausdruck kannst du vernichten.",
+        "timeoutHelp": "Hilfe: Schlüssel im Terminal anlegen"
       },
-      "reauthDetail": "Der öffentliche Backup-Schlüssel wird auf dem Server eingetragen."
+      "reauthDetail": "Der öffentliche Backup-Schlüssel wird auf dem Server eingetragen.",
+      "discard": {
+        "text": "Du hast die Identität noch nicht gespeichert und nicht gedruckt. Schließt du jetzt, ist sie weg, und es ist nichts eingetragen. Beim nächsten Mal entsteht ein neuer Schlüssel.",
+        "close": "Verwerfen und schließen",
+        "back": "Zurück zur Identität"
+      },
+      "reload": "Seite neu laden",
+      "restart": "Neu beginnen"
     },
     "print": {
       "title": "VereinOS: Backup-Identität",
       "created": "Erzeugt am {{date}}",
-      "note": "Geheim halten. Nur mit dieser Zeile lassen sich die Backups des Vereins öffnen. Aufbewahren beim Vorstand, nicht beim Server."
+      "note": "Geheim halten. Nur mit dieser Zeile lassen sich die Backups des Vereins öffnen. Aufbewahren beim Vorstand, nicht beim Server.",
+      "server": "Server: {{server}}"
     }
   }
 }

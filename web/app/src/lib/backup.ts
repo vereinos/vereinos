@@ -108,14 +108,19 @@ export function identityFileName(created: string): string {
   return `vereinos-backup-identitaet-${day(created)}.txt`;
 }
 
-/** The identity file: a comment with the date and the key, as vos-core backup keygen prints it. */
-export function identityFile(k: KeyPair): string {
-  return `# VereinOS backup identity, created: ${k.created}\n${k.identity}\n`;
+/**
+ * The identity file: comments with the date and the server (its address,
+ * so files of several servers are not mixed up), then the key, as
+ * vos-core backup keygen prints it.
+ */
+export function identityFile(k: KeyPair, server = ''): string {
+  const where = server ? `# server: ${server}\n` : '';
+  return `# VereinOS backup identity, created: ${k.created}\n${where}${k.identity}\n`;
 }
 
 /** Saves the identity as a text file through the browser; nothing is sent. */
-export function downloadIdentity(k: KeyPair): void {
-  const url = URL.createObjectURL(new Blob([identityFile(k)], { type: 'text/plain' }));
+export function downloadIdentity(k: KeyPair, server = ''): void {
+  const url = URL.createObjectURL(new Blob([identityFile(k, server)], { type: 'text/plain' }));
   try {
     const a = document.createElement('a');
     a.href = url;

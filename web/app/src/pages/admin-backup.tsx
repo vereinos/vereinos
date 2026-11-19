@@ -169,7 +169,7 @@ function StatusCard({ report }: { report: BackupReport }) {
   return (
     <section aria-labelledby="backup-status-title" className="flex flex-col gap-2 rounded-large bg-surface-container-low p-4" data-backup-level={report.level}>
       <h2 id="backup-status-title" className="flex items-start gap-2 text-title-large">
-        <Icon aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
+        <Icon aria-hidden="true" className={cn('mt-0.5 size-6 shrink-0', report.level === 'off' || report.level === 'warning' ? 'text-error' : 'text-primary')} />
         <span>{t(`backup.level.${report.level}`)}</span>
       </h2>
       <p className="text-body-large">{t(`backup.levelText.${report.level}`, { hours: 48 })}</p>
@@ -222,6 +222,10 @@ function PartsTable({ parts }: { parts: BackupPart[] }) {
           </tbody>
         </table>
       </div>
+      {/* The reason of a plain failure is only in the log of the server. */}
+      {parts.some((p) => p.result === 'failed' && ['failed', 'other'].includes(runCode(p.code))) && (
+        <HelpLink href={helpHref('backup', 'stand')}>{t('backup.parts.reasonHelp')}</HelpLink>
+      )}
     </section>
   );
 }
@@ -230,11 +234,15 @@ type T = (key: string, options?: Record<string, unknown>) => string;
 
 function stateText(t: T, p: BackupPart): string {
   if (p.result === 'failed') {
-    const code = (RUN_CODES as readonly string[]).includes(p.code) ? p.code : 'other';
-    return t('backup.parts.failed', { reason: t(`backup.code.${code}`) });
+    return t('backup.parts.failed', { reason: t(`backup.code.${runCode(p.code)}`) });
   }
   if (p.last_ok) return t('backup.parts.ok');
   return t('backup.parts.none');
+}
+
+/** The code of a failed run as the page names it; unknown codes are "other". */
+function runCode(code: string): string {
+  return (RUN_CODES as readonly string[]).includes(code) ? code : 'other';
 }
 
 function ageText(t: T, hours: number | null): string {

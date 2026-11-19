@@ -1442,7 +1442,7 @@
       "groups": "Groups by hand or by rule, across the departments.",
       "backup": "State of the backups and the backup key",
       "backupTitle": "No backups yet",
-      "backupText": "The server backs up nothing while no backup key is set up. It takes about five minutes.",
+      "backupText": "The server backs up nothing while no backup key is set up. Setting it up only works on a computer.",
       "backupStart": "Set up backup",
       "backupNotNow": "Not now"
     },
@@ -4113,7 +4113,7 @@
       "ok": "Every part has a backup younger than {{hours}} hours.",
       "warning": "The marked rows below show what is missing.",
       "off": "Without a backup key, the server backs up nothing.",
-      "unknown": "The supervisor does not answer right now. The core is checked, the modules are not."
+      "unknown": "The modules cannot be asked right now. The core is checked, the modules are not."
     },
     "grace": "The key is new: the first nightly backup is still to come. Warnings start after {{hours}} hours at the earliest.",
     "supervisorOff": "No modules run on this server: only the core is backed up.",
@@ -4126,15 +4126,16 @@
       "ok": "OK",
       "none": "None yet",
       "failed": "Failed: {{reason}}",
-      "lastOk": "Last backup: {{date}}"
+      "lastOk": "Last backup: {{date}}",
+      "reasonHelp": "Where to find the log of the server"
     },
     "code": {
       "no_recipients": "no key",
       "recipients_unreadable": "key file not readable",
       "locked": "was already running",
       "interrupted": "interrupted",
-      "failed": "reason in the journal of the server",
-      "other": "reason in the journal of the server"
+      "failed": "the reason is in the log of the server",
+      "other": "the reason is in the log of the server"
     },
     "age": {
       "lessThanHour": "less than 1 hour",
@@ -4148,7 +4149,8 @@
         "intro": "Set up backup",
         "key": "Create the key",
         "confirm": "Confirm you kept it",
-        "install": "Enter the key"
+        "install": "Enter the key",
+        "discard": "Discard the identity?"
       },
       "intro": {
         "text": "The server encrypts every backup with a public key. Only whoever has the secret key, the identity, can open it.",
@@ -4185,17 +4187,28 @@
         "done": "Done: from the next night on, the server backs up encrypted."
       },
       "error": {
-        "keyExists": "A backup key is already set up on the server. Reload the page.",
-        "invalid": "The key was not accepted. Please start again.",
+        "keyExists": "A backup key is already set up on the server.",
+        "invalid": "The server did not accept the key. Start again with a new key. You can destroy the file you just saved and the printout.",
         "failed": "That did not work. Please try again in a moment.",
-        "timeout": "The server has not taken the key after 30 seconds. Look at this page again later. If it does not work, set up the key in the terminal of the server; then the identity that command shows counts, not this one:"
+        "timeout": "The server has not taken the key yet. Wait a moment and reload the page.",
+        "timeoutCommand": "If it still says “Backups are off” after that, open the terminal of the server and type this command:",
+        "timeoutNew": "It shows a new identity. Only this new one counts then. You can destroy the file you just saved and the printout.",
+        "timeoutHelp": "Help: Creating the key in the terminal"
       },
-      "reauthDetail": "The public backup key is entered on the server."
+      "reauthDetail": "The public backup key is entered on the server.",
+      "discard": {
+        "text": "You have neither saved nor printed the identity. If you close now, it is gone and nothing is entered. Next time, a new key is created.",
+        "close": "Discard and close",
+        "back": "Back to the identity"
+      },
+      "reload": "Reload the page",
+      "restart": "Start again"
     },
     "print": {
       "title": "VereinOS: backup identity",
       "created": "Created on {{date}}",
-      "note": "Keep it secret. Only with this line can the backups of the club be opened. Keep it with the board, not with the server."
+      "note": "Keep it secret. Only with this line can the backups of the club be opened. Keep it with the board, not with the server.",
+      "server": "Server: {{server}}"
     }
   }
 }

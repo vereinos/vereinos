@@ -20,8 +20,9 @@ const MaxRecipientRequest = 8 << 10
 // MaxRecipientRequest bytes, owned by uid owner (the service user of the
 // core), in a directory of the same owner, and hold exactly one public key
 // (ParseRecipient). An existing recipients file is never changed
-// (ErrRecipientsExist). The request is removed in any case once its
-// directory is opened, so the path unit does not start again. Every
+// (ErrRecipientsExist). The request is removed in any case once the
+// directory opened is the one checked, so the path unit does not start
+// again. Every
 // refusal wraps ErrUsage. It returns the kind of the key.
 func InstallRecipient(request, recipients string, owner int, now time.Time) (kind string, err error) {
 	dir, name := filepath.Split(filepath.Clean(request))
@@ -29,27 +30,28 @@ func InstallRecipient(request, recipients string, owner int, now time.Time) (kin
 		return "", usagef("--request %s names no file", request)
 	}
 	dir = filepath.Clean(dir)
-	if err := checkRequestDir(dir, owner); err != nil {
+	checked, err := checkRequestDir(dir, owner)
+	if err != nil {
 		return "", err
 	}
 	// os.Root never leaves dir, whatever the core puts in it: the file is
 	// read and removed only there.
-	root, err := os.OpenRoot(dir)
+	root, err := openRequestDir(dir)
 	if err != nil {
 		return "", usagef("open the request directory: %v", err)
 	}
 	defer root.Close()
+	// The directory opened may differ from the one checked if it was
+	// replaced meanwhile; then nothing in it is touched, not even removed.
+	di, err := root.Stat(".")
+	if err != nil || !di.IsDir() || !ownedBy(di, owner) || !os.SameFile(checked, di) {
+		return "", usagef("the request directory %s changed while it was read", dir)
+	}
 	defer func() {
 		if rerr := root.Remove(name); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 			err = errors.Join(err, fmt.Errorf("backup: remove the request: %w", rerr))
 		}
 	}()
-	// The directory opened may differ from the one checked if it was
-	// replaced meanwhile.
-	di, err := root.Stat(".")
-	if err != nil || !di.IsDir() || !ownedBy(di, owner) {
-		return "", usagef("the request directory %s changed while it was read", dir)
-	}
 	data, err := readRequest(root, name, owner)
 	if err != nil {
 		return "", err
@@ -64,19 +66,24 @@ func InstallRecipient(request, recipients string, owner int, now time.Time) (kin
 	return kind, nil
 }
 
-// checkRequestDir requires that dir is a directory, no symlink, of owner.
-func checkRequestDir(dir string, owner int) error {
+// openRequestDir opens the checked request directory; tests replace it to
+// swap the directory between the check and the opening.
+var openRequestDir = os.OpenRoot
+
+// checkRequestDir requires that dir is a directory, no symlink, of owner,
+// and returns what it found.
+func checkRequestDir(dir string, owner int) (fs.FileInfo, error) {
 	info, err := os.Lstat(dir)
 	if err != nil {
-		return usagef("request directory: %v", err)
+		return nil, usagef("request directory: %v", err)
 	}
 	if info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
-		return usagef("request directory %s must be a directory, not a symlink or file", dir)
+		return nil, usagef("request directory %s must be a directory, not a symlink or file", dir)
 	}
 	if !ownedBy(info, owner) {
-		return usagef("request directory %s does not belong to the service user of the core", dir)
+		return nil, usagef("request directory %s does not belong to the service user of the core", dir)
 	}
-	return nil
+	return info, nil
 }
 
 // readRequest reads the request name in root after checking it with Lstat
