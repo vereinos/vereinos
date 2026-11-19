@@ -552,7 +552,7 @@ func TestAttachmentsGoWithTheirTarget(t *testing.T) {
 // file.
 func TestAttachmentsErase(t *testing.T) {
 	r := newReceiptEnv(t)
-	med, lot := pdfOf("Rechnung Oxalsäure"), pdfOf("Befund Charge")
+	med, lot := pdfOf("Rechnung Oxalsäure"), pdfOf("Befund Honigcharge")
 	prot := r.attach(r.anna, movementAttachments(r.medicine), "Rechnung.pdf", med)
 	r.attach(r.anna, lotAttachments(r.lot), "Befund.pdf", lot)
 	w := r.vosCall("POST", "/vos/erase?subject="+url.QueryEscape(anna.sub))

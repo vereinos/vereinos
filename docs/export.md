@@ -61,8 +61,8 @@ Die Imkerei bietet außerdem das Bestandsbuch `imkerei.medicine_records` an („
 | **`quantity`** | Menge als Zahl, ungerundet; `null` bei einer Behandlung ohne Menge |
 | **`unit`** | Einheit |
 | `supplier` | Lieferant (nur Erwerb); **personenbezogen** möglich |
-| **`lot_number`** | Charge |
-| `expiry_date` | Ablaufdatum der Charge (nur Erwerb), wie gespeichert, nicht umgerechnet |
+| **`lot_number`** | Charge des Mittels |
+| `expiry_date` | Ablaufdatum der Charge des Mittels (nur Erwerb), wie gespeichert, nicht umgerechnet |
 | **`apiary`** | Stand (nur Behandlung) |
 | **`hive`** | Volk (nur Behandlung) |
 | `duration` | Dauer der Behandlung (freier Text) |
