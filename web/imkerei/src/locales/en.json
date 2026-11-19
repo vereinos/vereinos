@@ -473,7 +473,11 @@
     "delete": "Delete {{name}}",
     "deleteTitle": "Delete action?",
     "deleteText": "“{{name}}” will be deleted for good.",
-    "deleteFramesText": "“{{name}}” will be deleted for good. Its frames go back off the brood boxes, because the action belongs to an inspection."
+    "deleteFramesText": "“{{name}}” will be deleted for good. Its frames go back off the brood boxes, because the action belongs to an inspection.",
+    "saveOffline": "Save – sent once the network is back",
+    "queued": "{{name}} saved offline – it will be sent once the network is back.",
+    "waitingTitle": "Waiting actions",
+    "onlyOnline": "The saved actions need the network."
   },
   "actionSummary": {
     "feeding": "{{amount}} {{unit}} {{feed}}",
@@ -1316,6 +1320,12 @@
       },
       "sale": {
         "create": "Sale"
+      },
+      "action": {
+        "create": "Action: {{type}}"
+      },
+      "harvest": {
+        "create": "Harvest draft"
       }
     },
     "createdAt": "Recorded",
@@ -1340,7 +1350,15 @@
       "planChanged": "The plan has been completed, cancelled or changed meanwhile.",
       "inspectionChanged": "The inspection was changed elsewhere meanwhile",
       "inspectionGone": "The inspection no longer exists",
-      "deleteGone": "The inspection no longer exists (deleted elsewhere meanwhile)"
+      "deleteGone": "The inspection no longer exists (deleted elsewhere meanwhile)",
+      "clientIdReused": "This entry was sent before with other content – please edit and save it again, or discard it.",
+      "unknownProduct": "This product is no longer available at this apiary – please choose another one.",
+      "unknownFeedType": "This feed type no longer exists – please choose another one.",
+      "unknownHive": "A hive no longer belongs to this apiary – please check the hives.",
+      "createInvalid": "The details no longer fit – please edit and save again.",
+      "createForbidden": "You may no longer record anything at this apiary – please discard it.",
+      "actionGone": "The hive no longer exists – please discard it.",
+      "harvestGone": "The apiary no longer exists – please discard it."
     },
     "sendNow": "Send now",
     "again": "Record again",
@@ -1373,7 +1391,8 @@
     "toInspection": "Go to the inspection",
     "saleTerm": "Sale",
     "sale_one": "{{count}} line, {{total}}",
-    "sale_other": "{{count}} lines, {{total}}"
+    "sale_other": "{{count}} lines, {{total}}",
+    "edit": "Edit"
   },
   "foreignEntries": {
     "title": "Entries of another account",
@@ -1533,7 +1552,10 @@
       "submit": "Create harvest",
       "later": "Later",
       "laterHint": "Later creates nothing and keeps nothing; you go back to the apiary.",
-      "noHives": "This apiary has no active hives."
+      "noHives": "This apiary has no active hives.",
+      "submitOffline": "Save – sent once the network is back",
+      "noSnapshot": "The hives of this apiary are not stored on this device. A harvest without network needs the apiary opened once with network.",
+      "offlineHint": "Offline: the hives come from the device, honey boxes are not preselected. Weighing and finishing need the network later."
     },
     "detail": {
       "title": "Harvest of {{date}}",
@@ -1612,7 +1634,9 @@
       "hivesFrames_one": "{{count}} hive, {{frames}} frames",
       "hivesFrames_other": "{{count}} hives, {{frames}} frames",
       "unknownApiary": "Other apiary",
-      "allApiaries": "All apiaries"
+      "allApiaries": "All apiaries",
+      "queued": "Harvest waits to be sent.",
+      "waiting": "Waiting to be sent"
     },
     "apiary": {
       "title": "Harvests",

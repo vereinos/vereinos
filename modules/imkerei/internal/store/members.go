@@ -320,6 +320,13 @@ func otherAuthors(table string) string {
 	WHERE t.created_by_sub IS NOT NULL AND a.owner_sub <> t.created_by_sub`
 }
 
+// dropUnlinkedClientIDs clears the client ids of actions that lost their
+// author: no repeat can find them any more.
+func dropUnlinkedClientIDs(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `UPDATE actions SET client_id = NULL, client_hash = NULL WHERE created_by_sub IS NULL AND client_id IS NOT NULL`)
+	return err
+}
+
 // authoredTables are the tables with a link to their creator.
 var authoredTables = []string{"inspections", "actions", "quick_checks"}
 
@@ -371,6 +378,9 @@ func unlinkMissingAuthors(ctx context.Context, tx *sql.Tx, present func(sub stri
 			return 0, fmt.Errorf("store: reconcile: %w", err)
 		}
 		unlinked += int(n)
+	}
+	if err := dropUnlinkedClientIDs(ctx, tx); err != nil {
+		return 0, fmt.Errorf("store: reconcile: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM missing_authors WHERE sub IN (`+due+`)`, expired); err != nil {
 		return 0, fmt.Errorf("store: reconcile: %w", err)
@@ -744,6 +754,9 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET created_by_sub = NULL WHERE created_by_sub = ?`, sub); err != nil {
 				return fmt.Errorf("store: erase: %w", err)
 			}
+		}
+		if err := dropUnlinkedClientIDs(ctx, tx); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM missing_authors WHERE sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)

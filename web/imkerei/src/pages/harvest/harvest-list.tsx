@@ -2,8 +2,9 @@
 // apps/frontend/src/pages/harvest/harvest-list-page.tsx: the harvests
 // with their totals. Per apiary and year instead of statistics cards; the
 // wizard starts at the apiary, begun harvests stand on top.
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useApiaries, useHarvests } from '@/api/hooks';
 import { Field, selectClass } from '@/components/field';
@@ -11,8 +12,11 @@ import { PageHeader } from '@/components/page';
 import { ErrorView, Loading } from '@/components/states';
 import { formatDate, formatNumber } from '@/lib/format';
 import { totalsByApiary, yearRange } from '@/lib/harvests';
-import type { HarvestListItem } from '@/types';
+import { harvestGroup, type QueueEntry, useOwnEntries } from '@/lib/queue';
+import type { HarvestCreate, HarvestListItem } from '@/types';
+import { EditMark } from '@/components/badges';
 import { ConflictMark, formatWeight, HarvestStatusBadge } from './harvest-parts';
+import type { HarvestListState } from './harvest-wizard';
 
 /** How many years back the list goes. */
 const YEARS_BACK = 9;
@@ -62,6 +66,26 @@ export function HarvestRow({ harvest, apiaryName, resume = false }: { harvest: H
   );
 }
 
+/** A draft that waits in the offline queue: date, hives and frames, its state. */
+function WaitingRow({ entry, apiaryName }: { entry: QueueEntry; apiaryName?: string }) {
+  const { t, i18n } = useTranslation();
+  const b = entry.body as Partial<HarvestCreate>;
+  const hives = b.harvestHives ?? [];
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-title-medium">{typeof b.date === 'string' ? formatDate(b.date, i18n.language) : ''}</span>
+        <span className="text-body-medium text-on-surface-variant flex flex-wrap gap-x-3 break-words">
+          {apiaryName && <span>{apiaryName}</span>}
+          <span>{t('harvest.list.hivesFrames', { count: hives.length, frames: hives.reduce((n, h) => n + h.framesTaken, 0) })}</span>
+          {b.honeyType && <span>{b.honeyType}</span>}
+        </span>
+      </div>
+      <EditMark pending={entry.state !== 'conflict'} conflict={entry.state === 'conflict'} />
+    </li>
+  );
+}
+
 export function HarvestListPage() {
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
@@ -74,6 +98,19 @@ export function HarvestListPage() {
   const years = Array.from({ length: YEARS_BACK + 1 }, (_, i) => current - i);
   const nameOf = (id: string) => apiaries.data?.apiaries.find((a) => a.id === id)?.name ?? t('harvest.list.unknownApiary');
   const filterName = apiaryId ? nameOf(apiaryId) : null;
+  const waiting = useOwnEntries().filter(
+    (e) => e.kind === 'harvest.create' && (apiaryId === undefined || e.group === harvestGroup(apiaryId)),
+  );
+  const navigate = useNavigate();
+  const location = useLocation();
+  const queued = (location.state as HarvestListState | null)?.queuedHarvest === true;
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    if (!queued) return;
+    setAnnouncement(t('harvest.list.queued'));
+    // Said once: going back or reloading later does not say it again.
+    void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [queued, t, navigate, location.pathname, location.search]);
 
   const setYear = (y: string) => {
     const next = new URLSearchParams(params);
@@ -157,6 +194,21 @@ export function HarvestListPage() {
           </>
         )}
       </div>
+      <p role="status" className="text-body-large empty:hidden">
+        {announcement}
+      </p>
+      {waiting.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="harvests-waiting-title">
+          <h2 id="harvests-waiting-title" className="text-title-large">
+            {t('harvest.list.waiting')}
+          </h2>
+          <ul className="bg-surface-container-low divide-outline-variant flex flex-col divide-y rounded-large">
+            {waiting.map((e) => (
+              <WaitingRow key={e.id} entry={e} apiaryName={apiaryId ? undefined : e.label.apiaryName} />
+            ))}
+          </ul>
+        </section>
+      )}
       {body}
     </>
   );

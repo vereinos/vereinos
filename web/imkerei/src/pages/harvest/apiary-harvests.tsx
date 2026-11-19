@@ -1,6 +1,7 @@
 // The section "Ernten" on the page of an apiary: the newest five, a begun
 // harvest to continue ("Jetzt nicht" puts the reminder away for this tab,
-// the draft stays on the server) and "Ernte starten". Only with network.
+// the draft stays on the server) and "Ernte starten", which without
+// network fills the wizard from the hives on the device.
 import { Weight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -19,7 +20,7 @@ const SHOWN = 5;
 export function ApiaryHarvests({ apiary, canEdit }: { apiary: Apiary; canEdit: boolean }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const offline = useOfflineReason({ text: t('harvest.offline') });
+  const offline = useOfflineReason({ queue: true });
   const harvests = useHarvests({ apiaryId: apiary.id });
   const dismissed = useHarvestReminderDismissed();
   const list = harvests.data ?? [];

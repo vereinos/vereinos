@@ -68,7 +68,7 @@ function dialog(): HTMLDialogElement {
   return d;
 }
 
-/** Keys of the snapshots of an apiary (round:, hives:, plan:, insp:, feed:). */
+/** Keys of the snapshots of an apiary (round:, hives:, plan:, insp:, feed:, treat:). */
 const keysOf = async (apiaryId: string) => (await snapshotKeys()).filter((k) => k.endsWith(`:${apiaryId}`)).sort();
 const feedTypeCalls = (server: FakeServer) => server.calls().filter((c) => c.includes('/api/users/feed-types'));
 
@@ -76,7 +76,7 @@ const feedTypeCalls = (server: FakeServer) => server.calls().filter((c) => c.inc
 async function tomStarts(): Promise<{ server: FakeServer; app: Rendered }> {
   const server = asTom();
   const app = await renderApp({ path: '/' });
-  await until(async () => (await keysOf('a1')).length === 5);
+  await until(async () => (await keysOf('a1')).length === 6);
   return { server, app };
 }
 
@@ -93,9 +93,9 @@ async function quickCheckOffline(app: Rendered) {
 }
 
 describe('refreshRounds with guest rights', () => {
-  it('keeps round, hives, plans, inspections and the keeper\'s feed types of EDITOR apiaries, nothing of VIEWER ones', async () => {
+  it('keeps round, hives, plans, inspections and the keeper\'s feed types and treatment products of EDITOR apiaries, nothing of VIEWER ones', async () => {
     const { server } = await tomStarts();
-    expect(await keysOf('a1')).toEqual(['feed:a1', 'hives:a1', 'insp:a1', 'plan:a1', 'round:a1']);
+    expect(await keysOf('a1')).toEqual(['feed:a1', 'hives:a1', 'insp:a1', 'plan:a1', 'round:a1', 'treat:a1']);
     expect(await keysOf('a2')).toEqual([]);
     expect((await getSnapshot<UserFeedType[]>('feed:a1'))?.data.map((f) => f.label)).toEqual(['Annas Zuckerteig']);
     expect((await getSnapshot<{ id: string }[]>('plan:a1'))?.data.map((p) => p.id)).toEqual(['i1']);

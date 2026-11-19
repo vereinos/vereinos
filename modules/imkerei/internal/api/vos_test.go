@@ -88,8 +88,8 @@ func (f failingStore) UpdateInspection(context.Context, store.Actor, string, fun
 func (f failingStore) Actions(context.Context, store.Actor, store.ActionFilter) ([]store.Action, error) {
 	return nil, f.touched()
 }
-func (f failingStore) CreateAction(context.Context, store.Actor, store.Action) (store.Action, error) {
-	return store.Action{}, f.touched()
+func (f failingStore) CreateActionOnce(context.Context, store.Actor, store.Action) (store.Action, bool, error) {
+	return store.Action{}, false, f.touched()
 }
 func (f failingStore) UpdateAction(context.Context, store.Actor, string, func(*store.Action) error) (store.Action, error) {
 	return store.Action{}, f.touched()
@@ -101,8 +101,8 @@ func (f failingStore) Harvests(context.Context, store.Actor, store.HarvestFilter
 func (f failingStore) Harvest(context.Context, store.Actor, string) (store.Harvest, error) {
 	return store.Harvest{}, f.touched()
 }
-func (f failingStore) CreateHarvest(context.Context, store.Actor, store.HarvestInput) (store.Harvest, error) {
-	return store.Harvest{}, f.touched()
+func (f failingStore) CreateHarvestOnce(context.Context, store.Actor, store.HarvestInput) (store.Harvest, bool, error) {
+	return store.Harvest{}, false, f.touched()
 }
 func (f failingStore) UpdateHarvest(context.Context, store.Actor, string, []store.HarvestHiveInput, func(*store.Harvest) error) (store.Harvest, error) {
 	return store.Harvest{}, f.touched()

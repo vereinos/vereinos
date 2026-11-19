@@ -89,12 +89,12 @@ type Store interface {
 	UpdateInspection(ctx context.Context, actor store.Actor, id string, change func(*store.Inspection) error) (store.Inspection, error)
 	DeleteInspection(ctx context.Context, actor store.Actor, id string, o store.DeleteOptions) error
 	Actions(ctx context.Context, actor store.Actor, f store.ActionFilter) ([]store.Action, error)
-	CreateAction(ctx context.Context, actor store.Actor, a store.Action) (store.Action, error)
+	CreateActionOnce(ctx context.Context, actor store.Actor, a store.Action) (store.Action, bool, error)
 	UpdateAction(ctx context.Context, actor store.Actor, id string, change func(*store.Action) error) (store.Action, error)
 	DeleteAction(ctx context.Context, actor store.Actor, id string) error
 	Harvests(ctx context.Context, actor store.Actor, f store.HarvestFilter) ([]store.Harvest, error)
 	Harvest(ctx context.Context, actor store.Actor, id string) (store.Harvest, error)
-	CreateHarvest(ctx context.Context, actor store.Actor, in store.HarvestInput) (store.Harvest, error)
+	CreateHarvestOnce(ctx context.Context, actor store.Actor, in store.HarvestInput) (store.Harvest, bool, error)
 	UpdateHarvest(ctx context.Context, actor store.Actor, id string, hives []store.HarvestHiveInput, change func(*store.Harvest) error) (store.Harvest, error)
 	SetHarvestWeight(ctx context.Context, actor store.Actor, id string, weight float64, unit string) (store.Harvest, error)
 	FinalizeHarvest(ctx context.Context, actor store.Actor, id string) (store.Harvest, error)

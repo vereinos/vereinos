@@ -374,7 +374,7 @@ describe('a treatment at a hive', () => {
     expect([...product.options].map((o) => o.value)).toEqual(['', '__OTHER__']);
   });
 
-  it('without network saving a treatment is off and says why', async () => {
+  it('without network a treatment of its own waits in the queue, its lot typed freely', async () => {
     const server = new FakeServer().install();
     seed(server);
     const app = await renderApp({ path: '/hives/h1' });
@@ -382,11 +382,17 @@ describe('a treatment at a hive', () => {
     await click(button(app.container, 'Aktion erfassen'));
     const d = dialog();
     await type(field<HTMLSelectElement>(d, 'Art'), 'TREATMENT');
-    const save = saveButton(d, 'Speichern');
-    expect(save.disabled).toBe(true);
-    expect(reason(save)).toBe('Behandlungen nur mit Netz.');
-    await type(field<HTMLSelectElement>(d, 'Art'), 'NOTE');
-    expect(reason(saveButton(d, 'Speichern'))).toBe('Ohne Netz geht Speichern und Löschen nicht.');
+    await flush();
+    expect(d.textContent).not.toContain('Behandlungen nur mit Netz.');
+    await type(field<HTMLSelectElement>(d, 'Mittel'), '__OTHER__');
+    await type(field(d, 'Name des Mittels'), 'Oxalsäure');
+    await type(field(d, 'Charge (optional)'), 'L-7');
+    await submit(d, 'Speichern – wird übertragen, sobald Netz da ist');
+    await until(async () => (await listCommands()).length === 1);
+    const [e] = await listCommands();
+    expect(e?.kind).toBe('action.create');
+    expect(e?.body).toMatchObject({ type: 'TREATMENT', hiveId: 'h1', clientId: e?.id, details: { product: 'Oxalsäure', lotNumber: 'L-7' } });
+    expect(server.sent).toEqual([]);
   });
 });
 
