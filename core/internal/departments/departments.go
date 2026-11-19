@@ -342,34 +342,50 @@ func (t tree) path(id string) []string {
 // records and returns the change for the structure guard, nil when the
 // guard is not concerned.
 func (s *Service) changeStructure(ctx context.Context, by audit.Actor, fn func(tx *sql.Tx, t tree) (*StructureChange, error)) error {
+	return s.changeStructureIn(ctx, nil, by, fn)
+}
+
+// changeStructureIn is changeStructure in the caller's transaction tx, or
+// in a transaction of its own if tx is nil.
+func (s *Service) changeStructureIn(ctx context.Context, tx *sql.Tx, by audit.Actor, fn func(tx *sql.Tx, t tree) (*StructureChange, error)) error {
 	if err := checkActor(by); err != nil {
 		return err
 	}
-	return s.st.Tx(ctx, func(tx *sql.Tx) error {
-		t, err := loadTree(ctx, tx)
-		if err != nil {
-			return err
+	if tx == nil {
+		return s.st.Tx(ctx, func(tx *sql.Tx) error { return s.structureIn(ctx, tx, by, fn) })
+	}
+	return s.structureIn(ctx, tx, by, fn)
+}
+
+func (s *Service) structureIn(ctx context.Context, tx *sql.Tx, by audit.Actor, fn func(tx *sql.Tx, t tree) (*StructureChange, error)) error {
+	t, err := loadTree(ctx, tx)
+	if err != nil {
+		return err
+	}
+	change, err := fn(tx, t)
+	if err != nil {
+		return err
+	}
+	if change != nil && s.structureGuard != nil {
+		if err := s.structureGuard(ctx, tx, by.ID, *change); err != nil {
+			return fmt.Errorf("structure guard: %w", err)
 		}
-		change, err := fn(tx, t)
-		if err != nil {
-			return err
-		}
-		if change != nil && s.structureGuard != nil {
-			if err := s.structureGuard(ctx, tx, by.ID, *change); err != nil {
-				return fmt.Errorf("structure guard: %w", err)
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // List returns all departments with their fee types, sorted by name.
 func (s *Service) List(ctx context.Context) ([]Department, error) {
-	t, err := loadTree(ctx, s.st.DB())
+	return ListIn(ctx, s.st.DB())
+}
+
+// ListIn is List read in q (*sql.DB or *sql.Tx).
+func ListIn(ctx context.Context, q Querier) ([]Department, error) {
+	t, err := loadTree(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("departments: list: %w", err)
 	}
-	fees, err := loadFeeTypes(ctx, s.st.DB(), "")
+	fees, err := loadFeeTypes(ctx, q, "")
 	if err != nil {
 		return nil, fmt.Errorf("departments: list: %w", err)
 	}
@@ -447,6 +463,16 @@ func (s *Service) CurrentMembers(ctx context.Context) (map[string]int, error) {
 
 // Create validates nd and stores a new department.
 func (s *Service) Create(ctx context.Context, by audit.Actor, nd NewDepartment) (Department, error) {
+	return s.create(ctx, nil, by, nd, "")
+}
+
+// CreateTx is Create in the caller's write transaction tx; a non-empty
+// source goes into the details of the audit entry ("transport").
+func (s *Service) CreateTx(ctx context.Context, tx *sql.Tx, by audit.Actor, nd NewDepartment, source string) (Department, error) {
+	return s.create(ctx, tx, by, nd, source)
+}
+
+func (s *Service) create(ctx context.Context, tx *sql.Tx, by audit.Actor, nd NewDepartment, source string) (Department, error) {
 	fields := map[string]string{}
 	name := CheckName(fields, "name", nd.Name)
 	key := strings.TrimSpace(nd.Key)
@@ -463,7 +489,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, nd NewDepartment) 
 	d := Department{ID: NewID(), Name: name, ParentID: nd.ParentID, FeeTypes: []FeeType{}}
 	d.CreatedAt, _ = time.Parse(time.RFC3339, ts)
 	d.UpdatedAt = d.CreatedAt
-	err := s.changeStructure(ctx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
+	err := s.changeStructureIn(ctx, tx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
 		switch {
 		case len(t) >= MaxDepartments:
 			return nil, &ValidationError{Fields: map[string]string{"departments": CodeTooMany}}
@@ -502,7 +528,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, nd NewDepartment) 
 		if d.ParentID != "" {
 			changed = append(changed, "parent_id")
 		}
-		return nil, s.record(ctx, tx, by, ActionCreate, TargetDepartment, d.ID, map[string]string{"fields": strings.Join(changed, ",")})
+		return nil, s.record(ctx, tx, by, ActionCreate, TargetDepartment, d.ID, withSource(map[string]string{"fields": strings.Join(changed, ",")}, source))
 	})
 	if err != nil {
 		return Department{}, fmt.Errorf("departments: create: %w", err)
@@ -515,6 +541,16 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, nd NewDepartment) 
 // sub-department must stay within MaxDepth. If nothing changes, it writes
 // and records nothing.
 func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c DepartmentChanges) (Department, error) {
+	return s.update(ctx, nil, by, id, c, "")
+}
+
+// UpdateTx is Update in the caller's write transaction tx, with source as
+// in CreateTx.
+func (s *Service) UpdateTx(ctx context.Context, tx *sql.Tx, by audit.Actor, id string, c DepartmentChanges, source string) (Department, error) {
+	return s.update(ctx, tx, by, id, c, source)
+}
+
+func (s *Service) update(ctx context.Context, tx *sql.Tx, by audit.Actor, id string, c DepartmentChanges, source string) (Department, error) {
 	fields := map[string]string{}
 	var name, key string
 	if c.Name != nil {
@@ -534,7 +570,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Depar
 		return Department{}, ErrNotFound
 	}
 	var d Department
-	err := s.changeStructure(ctx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
+	err := s.changeStructureIn(ctx, tx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
 		cur := t[id]
 		if cur == nil {
 			return nil, ErrNotFound
@@ -585,7 +621,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Depar
 			return nil, err
 		}
 		slices.Sort(changed)
-		if err := s.record(ctx, tx, by, ActionUpdate, TargetDepartment, id, map[string]string{"fields": strings.Join(changed, ",")}); err != nil {
+		if err := s.record(ctx, tx, by, ActionUpdate, TargetDepartment, id, withSource(map[string]string{"fields": strings.Join(changed, ",")}, source)); err != nil {
 			return nil, err
 		}
 		if d.ParentID == oldParent {
@@ -596,7 +632,11 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Depar
 	if err != nil {
 		return Department{}, fmt.Errorf("departments: update %s: %w", id, err)
 	}
-	fees, err := loadFeeTypes(ctx, s.st.DB(), id)
+	var q Querier = s.st.DB()
+	if tx != nil {
+		q = tx
+	}
+	fees, err := loadFeeTypes(ctx, q, id)
 	if err != nil {
 		return Department{}, fmt.Errorf("departments: update %s: %w", id, err)
 	}
@@ -654,6 +694,16 @@ func (s *Service) Delete(ctx context.Context, by audit.Actor, id string) error {
 // CreateFeeType adds a fee type to the department departmentID
 // (ErrNotFound if there is none).
 func (s *Service) CreateFeeType(ctx context.Context, by audit.Actor, departmentID string, nf NewFeeType) (FeeType, error) {
+	return s.createFeeType(ctx, nil, by, departmentID, nf, "")
+}
+
+// CreateFeeTypeTx is CreateFeeType in the caller's write transaction tx,
+// with source as in CreateTx.
+func (s *Service) CreateFeeTypeTx(ctx context.Context, tx *sql.Tx, by audit.Actor, departmentID string, nf NewFeeType, source string) (FeeType, error) {
+	return s.createFeeType(ctx, tx, by, departmentID, nf, source)
+}
+
+func (s *Service) createFeeType(ctx context.Context, tx *sql.Tx, by audit.Actor, departmentID string, nf NewFeeType, source string) (FeeType, error) {
 	fields := map[string]string{}
 	name := CheckName(fields, "name", nf.Name)
 	key := strings.TrimSpace(nf.Key)
@@ -667,7 +717,7 @@ func (s *Service) CreateFeeType(ctx context.Context, by audit.Actor, departmentI
 		return FeeType{}, ErrNotFound
 	}
 	f := FeeType{ID: NewID(), DepartmentID: departmentID, Name: name}
-	err := s.changeStructure(ctx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
+	err := s.changeStructureIn(ctx, tx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
 		if t[departmentID] == nil {
 			return nil, ErrNotFound
 		}
@@ -700,7 +750,7 @@ func (s *Service) CreateFeeType(ctx context.Context, by audit.Actor, departmentI
 			f.ID, f.DepartmentID, f.Key, f.Name, ts, ts); err != nil {
 			return nil, err
 		}
-		return nil, s.record(ctx, tx, by, ActionFeeTypeCreate, TargetDepartment, departmentID, map[string]string{"fee_type": f.ID, "fields": "key,name"})
+		return nil, s.record(ctx, tx, by, ActionFeeTypeCreate, TargetDepartment, departmentID, withSource(map[string]string{"fee_type": f.ID, "fields": "key,name"}, source))
 	})
 	if err != nil {
 		return FeeType{}, fmt.Errorf("departments: create fee type: %w", err)
@@ -721,6 +771,16 @@ func feeTypeIn(ctx context.Context, tx *sql.Tx, id string) (FeeType, error) {
 // UpdateFeeType renames a fee type or changes its key. The department of
 // the audit entry comes from the stored row.
 func (s *Service) UpdateFeeType(ctx context.Context, by audit.Actor, id string, c FeeTypeChanges) (FeeType, error) {
+	return s.updateFeeType(ctx, nil, by, id, c, "")
+}
+
+// UpdateFeeTypeTx is UpdateFeeType in the caller's write transaction tx,
+// with source as in CreateTx.
+func (s *Service) UpdateFeeTypeTx(ctx context.Context, tx *sql.Tx, by audit.Actor, id string, c FeeTypeChanges, source string) (FeeType, error) {
+	return s.updateFeeType(ctx, tx, by, id, c, source)
+}
+
+func (s *Service) updateFeeType(ctx context.Context, tx *sql.Tx, by audit.Actor, id string, c FeeTypeChanges, source string) (FeeType, error) {
 	fields := map[string]string{}
 	var name, key string
 	if c.Name != nil {
@@ -737,7 +797,7 @@ func (s *Service) UpdateFeeType(ctx context.Context, by audit.Actor, id string, 
 		return FeeType{}, ErrNotFound
 	}
 	var f FeeType
-	err := s.changeStructure(ctx, by, func(tx *sql.Tx, _ tree) (*StructureChange, error) {
+	err := s.changeStructureIn(ctx, tx, by, func(tx *sql.Tx, _ tree) (*StructureChange, error) {
 		var err error
 		if f, err = feeTypeIn(ctx, tx, id); err != nil {
 			return nil, err
@@ -772,7 +832,7 @@ func (s *Service) UpdateFeeType(ctx context.Context, by audit.Actor, id string, 
 			return nil, err
 		}
 		slices.Sort(changed)
-		return nil, s.record(ctx, tx, by, ActionFeeTypeUpdate, TargetDepartment, f.DepartmentID, map[string]string{"fee_type": id, "fields": strings.Join(changed, ",")})
+		return nil, s.record(ctx, tx, by, ActionFeeTypeUpdate, TargetDepartment, f.DepartmentID, withSource(map[string]string{"fee_type": id, "fields": strings.Join(changed, ",")}, source))
 	})
 	if err != nil {
 		return FeeType{}, fmt.Errorf("departments: update fee type %s: %w", id, err)
@@ -815,6 +875,15 @@ func (s *Service) DeleteFeeType(ctx context.Context, by audit.Actor, id string) 
 		return fmt.Errorf("departments: delete fee type %s: %w", id, err)
 	}
 	return nil
+}
+
+// withSource adds source to the details d of an audit entry unless it is
+// "".
+func withSource(d map[string]string, source string) map[string]string {
+	if source != "" {
+		d["source"] = source
+	}
+	return d
 }
 
 // record appends an audit entry inside tx, so that the change and its

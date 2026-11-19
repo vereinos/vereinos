@@ -317,9 +317,11 @@ type honeyLotExportJSON struct {
 	UpdatedAt     string                   `json:"updatedAt"`
 }
 
-// jarTypeExportJSON is a jar type with its parts.
+// jarTypeExportJSON is a container (jar type) with its parts; kind is
+// new in 2026.11.14, every other field stays.
 type jarTypeExportJSON struct {
 	ID          string `json:"id"`
+	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	FillWeightG int    `json:"fillWeightG"`
 	Archived    bool   `json:"archived"`
@@ -358,7 +360,7 @@ func honeyLotExportOut(l store.HoneyLot, sub string) honeyLotExportJSON {
 
 func jarTypeExportOut(j store.JarType) jarTypeExportJSON {
 	out := jarTypeExportJSON{
-		ID: j.ID, Name: j.Name, FillWeightG: j.FillWeightG, Archived: j.Archived, CreatedAt: store.FormatTime(j.CreatedAt),
+		ID: j.ID, Kind: j.Kind, Name: j.Name, FillWeightG: j.FillWeightG, Archived: j.Archived, CreatedAt: store.FormatTime(j.CreatedAt),
 		UpdatedAt: store.FormatTime(j.UpdatedAt),
 	}
 	out.Components = make([]struct {
@@ -466,6 +468,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		// KeeperProfile is its keeper data for the head of the medicine
 		// record, null without.
 		KeeperProfile *keeperProfileJSON `json:"keeperProfile"`
+		// Attachments are its receipts; held ones belong to a purchase the
+		// medicine record holds. The contents are in files.
+		Attachments []attachmentExportJSON `json:"attachments"`
 		// SalesSettings is its setting of sales, null without; Sales are
 		// its sales and reversals with lines, copy of the buyer and
 		// retainUntil, also those kept after /vos/erase; Customers its
@@ -474,6 +479,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		Sales         []saleJSON               `json:"sales"`
 		Customers     []customerJSON           `json:"customers"`
 	}{
+		Attachments:         make([]attachmentExportJSON, 0, len(data.Attachments)),
 		Sales:               make([]saleJSON, 0, len(data.Sales)),
 		Customers:           make([]customerJSON, 0, len(data.Customers)),
 		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
@@ -610,6 +616,12 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		p := keeperProfileOut(data.KeeperProfile)
 		out.KeeperProfile = &p
 	}
+	exported := make([]exportFileJSON, 0, len(data.Attachments))
+	for _, a := range data.Attachments {
+		out.Attachments = append(out.Attachments, attachmentExportJSON{attachmentJSON: attachmentOut(a), TargetKind: a.TargetKind,
+			TargetID: a.TargetID, Held: a.Held})
+		exported = append(exported, exportFileJSON{ID: a.ID, Name: a.Name, Type: a.Type, Size: a.Size, SHA256: a.SHA256})
+	}
 	if data.SalesSettings != nil {
 		out.SalesSettings = &salesSettingsExportJSON{data.SalesSettings.Commercial, store.FormatTime(data.SalesSettings.UpdatedAt)}
 	}
@@ -625,10 +637,29 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		out.Customers = append(out.Customers, customerOut(c))
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Contract string `json:"contract"`
-		Module   string `json:"module"`
-		Data     any    `json:"data"`
-	}{"vos-export.v1", s.ModuleID, out})
+		Contract string           `json:"contract"`
+		Module   string           `json:"module"`
+		Data     any              `json:"data"`
+		Files    []exportFileJSON `json:"files"`
+	}{"vos-export.v1", s.ModuleID, out, exported})
+}
+
+// attachmentExportJSON is a receipt in the export with its target.
+type attachmentExportJSON struct {
+	attachmentJSON
+	TargetKind string `json:"targetKind"`
+	TargetID   string `json:"targetId"`
+	Held       bool   `json:"held"`
+}
+
+// exportFileJSON is an entry of files in vos-export.v1; the content comes
+// from /vos/export/files/{id}.
+type exportFileJSON struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
@@ -639,8 +670,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // and quick checks there, its keeper data, its customers and its setting
 // of sales, and ends the subject's sessions. The entries of its medicine
 // record are held first while the record lasts (store.Erase); then
-// retained names medicine_record_holds, without content. Its sales stay
-// in place until their retain_until; then retained names sales.
+// retained names medicine_record_holds, without content. The protected
+// receipts of the held purchases stay with them (attachments, held); the
+// files of the others go after the commit. Its sales stay in place until
+// their retain_until; then retained names sales.
 // It is idempotent and answers the same until the holds end.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -655,6 +688,14 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.Erase(r.Context(), sub); err != nil {
 		s.vosFail(w, r, err)
 		return
+	}
+	// The files of the receipts that went, after the commit; a content
+	// another keeper uses stays.
+	if s.Files != nil {
+		if _, err := s.Files.Collect(r.Context(), s.Store); err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
 	}
 	// What stays is read back the way the export shows it.
 	left, err := s.Store.Export(r.Context(), sub)
@@ -805,8 +846,8 @@ var (
 	}
 	// honeyKeeping is the purpose of lots, fillings and jar types.
 	honeyKeeping = i18n{
-		De: "Bestandsführung und Rückverfolgung des eigenen Honigs: Chargen aus Ernten, Abfüllung in Gläser, Rückverfolgung jedes Loses zu Ernten, Völkern und Behandlungen (Art. 18 VO (EG) 178/2002)",
-		En: "Keeping stock and tracing one's own honey: lots from harvests, filling into jars, tracing each lot back to harvests, hives and treatments (Art. 18 Regulation (EC) 178/2002)",
+		De: "Bestandsführung und Rückverfolgung des eigenen Honigs: Chargen aus Ernten, Abfüllung in Gebinde, Rückverfolgung jedes Loses zu Ernten, Völkern und Behandlungen (Art. 18 VO (EG) 178/2002)",
+		En: "Keeping stock and tracing one's own honey: lots from harvests, filling into containers, tracing each lot back to harvests, hives and treatments (Art. 18 Regulation (EC) 178/2002)",
 	}
 	// keeperOnly: lots, fillings and jar types are for the keeper alone.
 	keeperOnly = i18n{
@@ -1166,8 +1207,8 @@ var (
 			ID: "stock_items", Storage: "stock_items", Purpose: stockKeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Lager an Tierarzneimitteln, Arbeitsmaterial und Fertigware Honig: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Sorte und Glasart der Fertigware, Mindestbestand, Verkaufspreis und Steuersatz, Notizen (Freitext), archiviert, Zeitstempel",
-				En: "Stock of veterinary medicines, working material and finished honey: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, honey type and jar type of finished goods, minimum quantity, sale price and tax rate, notes (free text), archived, timestamps",
+				De: "Lager an Tierarzneimitteln, Arbeitsmaterial und Fertigware Honig: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Sorte und Gebinde der Fertigware, Mindestbestand, Verkaufspreis und Steuersatz, Notizen (Freitext), archiviert, Zeitstempel",
+				En: "Stock of veterinary medicines, working material and finished honey: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, honey type and container of finished goods, minimum quantity, sale price and tax rate, notes (free text), archived, timestamps",
 			},
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur die Einheit des Postens zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Name, Bestand und Kennung; Auskunft über /vos/export",
@@ -1202,20 +1243,20 @@ var (
 			ID: "honey_fillings", Storage: "honey_fillings", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Categories: i18n{
-				De: "Abfüllungen einer Charge: Glasart, Fertigware-Posten, Datum, Zahl der Gläser, Honigmenge, Mindesthaltbarkeit, Notiz (Freitext), pseudonyme Kennung der Person, die abgefüllt hat (immer die Halterin oder der Halter), Zeitstempel; die Lagerbewegungen der Abfüllung verweisen auf sie",
-				En: "Fillings of a lot: jar type, finished goods item, date, number of jars, amount of honey, best-before date, note (free text), pseudonymous identifier of the person who filled (always the keeper), timestamps; the stock movements of the filling refer to it",
+				De: "Abfüllungen einer Charge: Gebinde, Fertigware-Posten, Datum, Stückzahl, Honigmenge, Mindesthaltbarkeit, Notiz (Freitext), pseudonyme Kennung der Person, die abgefüllt hat (immer die Halterin oder der Halter), Zeitstempel; die Lagerbewegungen der Abfüllung verweisen auf sie",
+				En: "Fillings of a lot: container, finished goods item, date, number of items, amount of honey, best-before date, note (free text), pseudonymous identifier of the person who filled (always the keeper), timestamps; the stock movements of the filling refer to it",
 			},
 			Retention: i18n{
-				De: "Mit der Charge; einzeln, solange alle Gläser der Abfüllung noch im Lager sind; /vos/erase. Die Lagerbewegungen der Abfüllung gehen mit ihr",
-				En: "With the lot; on its own while all jars of the filling are still in stock; /vos/erase. The stock movements of the filling go with it",
+				De: "Mit der Charge; einzeln, solange alle Stück der Abfüllung noch im Lager sind; /vos/erase. Die Lagerbewegungen der Abfüllung gehen mit ihr",
+				En: "With the lot; on its own while all items of the filling are still in stock; /vos/erase. The stock movements of the filling go with it",
 			},
 		},
 		{
 			ID: "jar_types", Storage: "jar_types", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Categories: i18n{
-				De: "Glasarten: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Füllgewicht, archiviert, Zeitstempel",
-				En: "Jar types: pseudonymous identifier of the keeper (per module), name, fill weight, archived, timestamps",
+				De: "Gebinde: pseudonyme Kennung der Halterin oder des Halters (je Modul), Gebindeart, Name, Füllgewicht, archiviert, Zeitstempel",
+				En: "Containers: pseudonymous identifier of the keeper (per module), kind of container, name, fill weight, archived, timestamps",
 			},
 			Retention: i18n{
 				De: "Bis die Halterin oder der Halter sie löscht (nur ohne Abfüllung, sonst archivieren) oder /vos/erase läuft",
@@ -1226,12 +1267,44 @@ var (
 			ID: "jar_type_parts", Storage: "jar_type_parts", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Categories: i18n{
-				De: "Teile einer Glasart: Lagerposten und Menge je Glas; Personenbezug nur über die Glasart",
-				En: "Parts of a jar type: stock item and quantity per jar; personal only through the jar type",
+				De: "Teile eines Gebindes: Lagerposten und Menge je Gebinde; Personenbezug nur über das Gebinde",
+				En: "Parts of a container: stock item and quantity per container; personal only through the container",
 			},
 			Retention: i18n{
-				De: "Mit der Glasart",
-				En: "With the jar type",
+				De: "Mit dem Gebinde",
+				En: "With the container",
+			},
+		},
+		{
+			ID: "attachments", Storage: "attachments", Subjects: members, LegalBasis: recordDuty,
+			RecipientCategories: internalOnly, Recipients: keeperOnly,
+			Purpose: i18n{
+				De: "Belege zu Lagerbewegungen und Honigchargen (Rechnung, Lieferschein, Untersuchungsbefund): Nachweis von Erwerb und Herkunft; beim Erwerb von Tierarzneimitteln Nachweis zum Bestandsbuch (Art. 108 VO (EU) 2019/6)",
+				En: "Receipts of stock movements and honey lots (invoice, delivery note, analysis report): proof of acquisition and origin; for veterinary medicines proof for the medicine record (Art. 108 Regulation (EU) 2019/6)",
+			},
+			Categories: i18n{
+				De: "Datei (PDF, JPEG, PNG oder WebP, höchstens 10 MB; Bilder ohne Exif und XMP, also ohne GPS-Position) mit Name, Typ, Größe und Prüfsumme, die Bewegung oder Charge, geschützt ja/nein, pseudonyme Kennung der Halterin oder des Halters (je Modul), Zeitstempel; der Inhalt kann Personen nennen (Lieferant, Tierärztin oder Tierarzt)",
+				En: "File (PDF, JPEG, PNG or WebP, at most 10 MB; images without Exif and XMP, so without GPS position) with name, type, size and checksum, the movement or lot, protected or not, pseudonymous identifier of the keeper (per module), timestamps; the content may name persons (supplier, veterinarian)",
+			},
+			Retention: i18n{
+				De: "Mit der Bewegung oder Charge, auf Wunsch einzeln oder über /vos/erase. Belege zum Erwerb oder zur Korrektur von Tierarzneimitteln sind geschützt: nicht einzeln löschbar und nach /vos/erase gesperrt wie der Eintrag im Bestandsbuch (medicine_record_holds), bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; dann automatisch gelöscht (beim Start und stündlich). Die Datei geht nach dem Löschen der letzten Zeile mit derselben Prüfsumme",
+				En: "With the movement or lot, one by one on request or through /vos/erase. Receipts of acquisitions or corrections of veterinary medicines are protected: they cannot be deleted one by one and stay held after /vos/erase like the entry of the medicine record (medicine_record_holds), until five years after the end of the calendar year of the latest entry; then deleted automatically (at start and every hour). The file goes once the last row with the same checksum is deleted",
+			},
+		},
+		{
+			ID: "attachment_orphans", Storage: "attachment_orphans", Subjects: members, LegalBasis: contract, RetentionDays: days(0),
+			RecipientCategories: noRecipients, Recipients: i18n{De: "Niemand", En: "Nobody"},
+			Purpose: i18n{
+				De: "Löschen der Datei eines gelöschten Belegs, sobald kein anderer Beleg denselben Inhalt nutzt",
+				En: "Deleting the file of a deleted receipt once no other receipt uses the same content",
+			},
+			Categories: i18n{
+				De: "Nur die Prüfsumme (SHA-256) des Inhalts eines gelöschten Belegs",
+				En: "Only the checksum (SHA-256) of the content of a deleted receipt",
+			},
+			Retention: i18n{
+				De: "Bis zum Aufräumen direkt nach der Änderung, spätestens beim nächsten stündlichen Lauf",
+				En: "Until the clean-up right after the change, at the latest at the next hourly run",
 			},
 		},
 		{

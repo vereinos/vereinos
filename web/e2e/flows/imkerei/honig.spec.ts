@@ -1,17 +1,18 @@
 import { expect, test } from '../../src/check.ts';
 import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signIn, t, upToDate } from './steps.ts';
 
-// 3c-ii: honey in the surface. Glasses in the stock → a jar type with the
-// glass as its part → a completed harvest at an own apiary → "Als Charge
+// 3c-ii: honey in the surface. Glasses in the stock → a container (jar)
+// with the glass as its part, and a hobbock of 25 kg typed in kg → a completed harvest at an own apiary → "Als Charge
 // einlagern" → fill 4 jars (the preview takes 4 glasses) → labels from the
 // page of the server in a new tab → the trace with print and CSV → the
 // finished goods with their lot in the stock, booked by hand only with a
-// lot. Lot numbers and names are unique per person and all projects share
+// lot; a receipt at the lot (3d). Lot numbers and names are unique per person and all projects share
 // one: each project has its own.
 test('Honig', async ({ page, vos }, info) => {
   const n = names(info, 'Honig');
   const glasses = `Glas ${info.project.name}`;
   const jarType = `DIB ${info.project.name}`;
+  const hobbock = `Hobbock ${info.project.name}`;
   const lotNumber = `L-${info.project.name}`;
   await signIn(page, vos);
 
@@ -33,7 +34,7 @@ test('Honig', async ({ page, vos }, info) => {
   await book.getByRole('button', { name: t('inventory.movement.save'), exact: true }).click();
   await expect(book).toBeHidden();
 
-  // A jar type of 500 g with the glass.
+  // A jar of 500 g with the glass, and a hobbock of 25 kg.
   await openMenuEntry(page, 'nav.honey');
   await expect(page.getByRole('heading', { level: 1, name: t('honey.title'), exact: true })).toBeVisible();
   await expectMenuActive(page, 'nav.honey');
@@ -42,15 +43,26 @@ test('Honig', async ({ page, vos }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: t('honey.jarType.title'), exact: true })).toBeVisible();
   await page.getByRole('button', { name: t('honey.jarType.create'), exact: true }).click();
   const jarDialog = page.getByRole('dialog', { name: t('honey.jarType.createTitle') });
+  await expect(jarDialog.getByLabel(t('honey.jarType.kind'), { exact: true })).toHaveValue('jar');
   await jarDialog.getByLabel(t('honey.jarType.name'), { exact: true }).fill(jarType);
   await jarDialog.getByLabel(t('honey.jarType.fillWeight'), { exact: true }).fill('500');
   await jarDialog.getByRole('button', { name: t('honey.jarType.addPart'), exact: true }).click();
   await jarDialog.getByLabel(t('honey.jarType.part', { n: 1 }), { exact: true }).selectOption({ label: glasses });
-  await vos.check('Glasart anlegen');
+  await vos.check('Gebinde anlegen');
   await jarDialog.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(jarDialog).toBeHidden();
-  await expect(page.getByRole('heading', { level: 3, name: t('honey.jarType.option', { name: jarType, g: 500 }) })).toBeVisible();
-  await vos.check('Glasarten');
+  const jarCard = page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name: jarType, exact: true }) });
+  await expect(jarCard.getByText(t('honey.jarType.meta', { kind: t('honey.jarType.kinds.jar'), weight: '500 g' }), { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: t('honey.jarType.create'), exact: true }).click();
+  await jarDialog.getByLabel(t('honey.jarType.kind'), { exact: true }).selectOption('hobbock');
+  await jarDialog.getByLabel(t('honey.jarType.name'), { exact: true }).fill(hobbock);
+  await jarDialog.getByLabel(t('honey.jarType.unit'), { exact: true }).selectOption('kg');
+  await jarDialog.getByLabel(t('honey.jarType.fillWeight'), { exact: true }).fill('25');
+  await jarDialog.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(jarDialog).toBeHidden();
+  const hobbockCard = page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name: hobbock, exact: true }) });
+  await expect(hobbockCard.getByText(t('honey.jarType.meta', { kind: t('honey.jarType.kinds.hobbock'), weight: '25 kg' }), { exact: true })).toBeVisible();
+  await vos.check('Gebinde');
 
   // A completed harvest at an own apiary.
   await openMenuEntry(page, 'nav.apiaries');
@@ -91,7 +103,7 @@ test('Honig', async ({ page, vos }, info) => {
   // Fill 4 jars: the preview takes 4 glasses, then the labels.
   await page.getByRole('button', { name: t('honey.fillings.fill'), exact: true }).click();
   const fill = page.getByRole('dialog', { name: t('honey.filling.title', { lot: lotNumber }) });
-  await fill.getByLabel(t('honey.filling.jarType', { n: 1 }), { exact: true }).selectOption({ label: t('honey.jarType.option', { name: jarType, g: 500 }) });
+  await fill.getByLabel(t('honey.filling.jarType', { n: 1 }), { exact: true }).selectOption({ label: t('honey.jarType.option', { name: jarType, weight: '500 g' }) });
   await fill.getByLabel(t('honey.filling.count', { n: 1 }), { exact: true }).fill('4');
   await expect(fill.getByText(t('honey.filling.honey', { kg: '2' }), { exact: true })).toBeVisible();
   await expect(fill.getByText(new RegExp(`^${glasses}: 4 `))).toBeVisible();
@@ -131,6 +143,22 @@ test('Honig', async ({ page, vos }, info) => {
   expect(file.type).toContain('text/csv');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await vos.check('Charge mit Abfüllung und Rückverfolgung');
+
+  // 3d: a receipt at the lot (an image, shown inline), deleted again after asking.
+  const receipts = page.locator('details').filter({ has: page.getByText(t('attachments.title'), { exact: true }) });
+  await receipts.getByText(t('attachments.title'), { exact: true }).click();
+  await receipts.locator('input[type="file"]:not([capture])').setInputFiles({
+    name: 'Befund Wassergehalt.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await expect(receipts.getByRole('link', { name: 'Befund Wassergehalt.png', exact: true })).toBeVisible();
+  await vos.check('Beleg an der Charge');
+  await receipts.getByRole('button', { name: t('attachments.delete', { name: 'Befund Wassergehalt.png' }), exact: true }).click();
+  const removeReceipt = page.getByRole('dialog', { name: t('attachments.deleteTitle', { name: 'Befund Wassergehalt.png' }) });
+  await vos.check('Beleg löschen');
+  await removeReceipt.getByRole('button', { name: t('action.delete'), exact: true }).click();
+  await expect(receipts.getByText(t('attachments.empty'), { exact: true })).toBeVisible();
 
   // The list of lots.
   await openMenuEntry(page, 'nav.honey');

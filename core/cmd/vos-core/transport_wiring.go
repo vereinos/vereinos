@@ -23,10 +23,13 @@ func newTransportAPI(c *core, authz access.Authorizer) (*transport.Handler, erro
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	opts := transport.Options{
-		Audit:      c.audit,
-		Roles:      c.roles,
-		Base:       ctx,
-		CoreUpdate: c.coreUpdate,
+		Audit:       c.audit,
+		Store:       c.st,
+		Roles:       c.roles,
+		Departments: c.departments,
+		Groups:      c.groups,
+		Base:        ctx,
+		CoreUpdate:  c.coreUpdate,
 		Current: func(ctx context.Context) (stand.Stand, error) {
 			s, err := buildStand(ctx, c, sup)
 			if errors.Is(err, errSupervisor) {

@@ -42,6 +42,11 @@ describe('locales', () => {
       expect(empty, name).toEqual([]);
     }
   });
+
+  it('speak of containers, not of jar types', () => {
+    expect(JSON.stringify(de)).not.toMatch(/Glasart/);
+    expect(JSON.stringify(en)).not.toMatch(/jar types?\b/i);
+  });
 });
 
 describe('names', () => {

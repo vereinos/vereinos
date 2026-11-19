@@ -65,8 +65,8 @@ var traceCatalog = map[string]traceTexts{
 		Ack: "Wartezeit geprüft", Harvests: "Ernten, Völker und Behandlungen", Fillings: "Abfüllungen", None: "Keine Einträge",
 		Kind: "Art", Harvest: "Ernte", Filling: "Abfüllung", Date: "Datum", Apiary: "Stand", Hive: "Volk", Deleted: "gelöscht",
 		Frames: "Waben", Honey: "Honig", Unit: "Einheit", TreatmentDate: "Behandlung am", Product: "Mittel",
-		WithdrawalDays: "Wartezeit (Tage)", WithdrawalUntil: "Wartezeit bis", Conflict: "Konflikt", JarType: "Glasart",
-		FillWeight: "Füllgewicht (g)", Jars: "Gläser", HoneyKg: "Honig (kg)", BestBefore: "Mindestens haltbar bis",
+		WithdrawalDays: "Wartezeit (Tage)", WithdrawalUntil: "Wartezeit bis", Conflict: "Konflikt", JarType: "Gebinde",
+		FillWeight: "Füllgewicht (g)", Jars: "Stück", HoneyKg: "Honig (kg)", BestBefore: "Mindestens haltbar bis",
 		StockLeft: "Bestand", Note: "Notiz", Yes: "ja", No: "nein",
 		ZoneNote: "Datumsangaben gelten in der Zeitzone des Vereins",
 		HowToPrint: "Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg+P). " +
@@ -80,8 +80,8 @@ var traceCatalog = map[string]traceTexts{
 		Ack: "Withdrawal checked", Harvests: "Harvests, hives and treatments", Fillings: "Fillings", None: "No entries",
 		Kind: "Type", Harvest: "Harvest", Filling: "Filling", Date: "Date", Apiary: "Apiary", Hive: "Hive", Deleted: "deleted",
 		Frames: "Frames", Honey: "Honey", Unit: "Unit", TreatmentDate: "Treated on", Product: "Product",
-		WithdrawalDays: "Withdrawal period (days)", WithdrawalUntil: "Withdrawal until", Conflict: "Conflict", JarType: "Jar type",
-		FillWeight: "Fill weight (g)", Jars: "Jars", HoneyKg: "Honey (kg)", BestBefore: "Best before",
+		WithdrawalDays: "Withdrawal period (days)", WithdrawalUntil: "Withdrawal until", Conflict: "Conflict", JarType: "Container",
+		FillWeight: "Fill weight (g)", Jars: "Items", HoneyKg: "Honey (kg)", BestBefore: "Best before",
 		StockLeft: "In stock", Note: "Note", Yes: "yes", No: "no",
 		ZoneNote: "Dates are in the time zone of the club",
 		HowToPrint: "To print or save as PDF, choose “Print” in the browser menu (Ctrl+P on a computer). " +

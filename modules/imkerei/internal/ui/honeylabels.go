@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -15,12 +16,12 @@ import (
 // Honey labels of a filling on A4 label sheets, as a page to print.
 //
 // The content of a label is a template after assumptions nobody has
-// checked yet (R1 to R3 of docs/konzept-imkerei-etappe3.md): the name
-// with "Honig" in front, the net quantity with figures as high as the
-// Fertigpackungsverordnung asks for, the best-before date, the lot as
+// checked yet (R1 and R3 of docs/konzept-imkerei-etappe3.md): the name
+// with "Honig" in front, the best-before date, the lot as
 // "L <number>", the country of origin, name and address of the keeper and
 // an optional extra line. Change it here, in labelsTemplate and
-// labelCatalog, once it is checked.
+// labelCatalog, once it is checked. The net quantity with figures as high
+// as the Fertigpackungsverordnung asks for follows the approved rule R2.
 
 //go:embed honeylabels.css
 var labelsCSS string
@@ -106,6 +107,7 @@ type labelTexts struct {
 	HowToPrint, Template, KeeperMissing, Unconfirmed string
 	Sheet                                            string
 	dateFormat                                       string
+	comma                                            bool
 }
 
 var labelCatalog = map[string]labelTexts{
@@ -120,6 +122,7 @@ var labelCatalog = map[string]labelTexts{
 		Unconfirmed:   "Die Charge enthält Honig aus einer Ernte in einer Wartezeit, und das ist noch nicht bestätigt.",
 		Sheet:         "Bogen",
 		dateFormat:    "02.01.2006",
+		comma:         true,
 	},
 	"en": {
 		Title: "Honey labels", Honey: "Honey", BestBefore: "best before", Origin: "Country of origin:",
@@ -147,6 +150,24 @@ func fillWeightClass(g int) string {
 		return "w4"
 	}
 	return "w6"
+}
+
+// netQuantity is a fill weight of g grams as printed: below 1000 g in g,
+// else in kg with at most three decimals and no trailing zeros, with a
+// decimal comma if comma.
+func netQuantity(g int, comma bool) string {
+	if g < 1000 {
+		return strconv.Itoa(g) + " g"
+	}
+	kg := strconv.Itoa(g / 1000)
+	if frac := strings.TrimRight(fmt.Sprintf("%03d", g%1000), "0"); frac != "" {
+		sep := "."
+		if comma {
+			sep = ","
+		}
+		kg += sep + frac
+	}
+	return kg + " kg"
 }
 
 type labelSheet struct {
@@ -194,7 +215,7 @@ func (l HoneyLabels) page(lang string) labelPage {
 		Lang: lang, Title: t.Title + " " + lot, T: t, FormatClass: "f" + l.Format.ID, Large: l.Format.Large,
 		Sheets: sheets,
 		Prefix: !strings.Contains(strings.ToLower(l.HoneyType), strings.ToLower(t.Honey)), HoneyType: l.HoneyType,
-		Quantity: strconv.Itoa(l.FillWeightG) + " g", Class: fillWeightClass(l.FillWeightG),
+		Quantity: netQuantity(l.FillWeightG, t.comma), Class: fillWeightClass(l.FillWeightG),
 		BestBefore: l.BestBefore.In(loc).Format(t.dateFormat), Lot: lot, Origin: origin, Extra: strings.TrimSpace(l.Extra),
 		Address:       strings.Join(address, " · "),
 		KeeperMissing: strings.TrimSpace(deref(l.Keeper.Name)) == "" || strings.TrimSpace(deref(l.Keeper.Address)) == "",

@@ -113,7 +113,8 @@ func holdAcquisitions(ctx context.Context, tx *sql.Tx, loc *time.Location, now t
 }
 
 // PurgeHolds deletes the held entries of the keepers whose record is past
-// its hold and returns how many. The others get their end moved along, in
+// its hold, and the protected receipts no entry holds any more, and
+// returns how many entries went. The others get their end moved along, in
 // case the keeper went on with the record since the hold.
 func (s *Store) PurgeHolds(ctx context.Context) (int, error) {
 	now := s.now()
@@ -158,7 +159,9 @@ func (s *Store) PurgeHolds(ctx context.Context) (int, error) {
 			}
 			n += int(deleted)
 		}
-		return nil
+		// The protected receipts of the purchases held so far are free now;
+		// their files go with files.Collect after the commit.
+		return deleteFreeAttachments(ctx, tx)
 	})
 	return n, err
 }

@@ -11,7 +11,7 @@ import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signI
 // and is archived. 2d-ii-b: a treatment with the product of the item
 // offers its open lot (free text without network) and books on it; the
 // archived item comes back. A taken name or product (409) is in the unit
-// tests.
+// tests. 3d: the purchase gets a receipt (protected), also offline.
 // Name and product are unique per person and all projects share one
 // person: each project takes its own medicine of the catalog.
 const CATALOG: Record<string, string> = {
@@ -108,6 +108,46 @@ test('Lager', async ({ page, vos }, info) => {
   await expect(history.getByText(t('inventory.detail.expiresSoon'), { exact: true })).toBeVisible();
   await expect(history.getByText(new RegExp(`^${t('inventory.movement.ADJUSTMENT')} · `))).toBeVisible();
   await vos.check('Verlauf');
+
+  // 3d: a receipt at the purchase, kept like the medicine record (a lock, no delete); on the phone also the camera.
+  const purchase = history.getByRole('listitem').filter({ hasText: new RegExp(`^${t('inventory.movement.PURCHASE')} · `) }).first();
+  await purchase.getByText(t('attachments.title'), { exact: true }).click();
+  await expect(purchase.getByText(t('attachments.empty'), { exact: true })).toBeVisible();
+  await expect(purchase.getByText(t('attachments.medicineHint', { years: 5 }), { exact: true })).toBeVisible();
+  await expect(purchase.getByRole('button', { name: t('attachments.takePhoto'), exact: true })).toHaveCount(info.project.name.startsWith('mobile') ? 1 : 0);
+  await expect(purchase.getByRole('button', { name: t('attachments.chooseFile'), exact: true })).toBeVisible();
+  await purchase.locator('input[type="file"][capture]').evaluate((el) => {
+    if (el.getAttribute('capture') !== 'environment') throw new Error('camera input without capture="environment"');
+  });
+  await purchase.locator('input[type="file"]:not([capture])').setInputFiles({
+    name: 'Rechnung Apotheke.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n'),
+  });
+  // A receipt of a medicine cannot be deleted later, so the panel asks first.
+  const ask = page.getByRole('dialog', { name: t('attachments.attachTitle', { name: 'Rechnung Apotheke.pdf' }) });
+  await expect(ask).toBeVisible();
+  await vos.check('Beleg anhängen?');
+  await ask.getByRole('button', { name: t('attachments.attach'), exact: true }).click();
+  const receipt = purchase.getByRole('link', { name: 'Rechnung Apotheke.pdf', exact: true });
+  await expect(receipt).toBeVisible();
+  await expect(receipt).toHaveAttribute('target', '_blank');
+  await expect(purchase.getByText(t('attachments.protected'), { exact: true })).toBeVisible();
+  await expect(purchase.getByRole('button', { name: t('attachments.delete', { name: 'Rechnung Apotheke.pdf' }) })).toHaveCount(0);
+  const download = await page.evaluate(async (path) => {
+    const r = await fetch(path, { credentials: 'same-origin' });
+    return { status: r.status, disposition: r.headers.get('Content-Disposition') ?? '', csp: r.headers.get('Content-Security-Policy') ?? '' };
+  }, (await receipt.getAttribute('href'))!);
+  expect(download.status).toBe(200);
+  expect(download.disposition).toMatch(/^attachment;/);
+  expect(download.csp).toBe("default-src 'none'; sandbox");
+  await vos.check('Beleg am Erwerb');
+
+  // Without network the receipts are off and say why.
+  await vos.offline(true);
+  await expect(purchase.getByText(t('attachments.offline'), { exact: true })).toBeVisible();
+  await vos.check('Belege ohne Netz');
+  await vos.offline(false);
   await history.getByRole('button', { name: t('inventory.detail.close'), exact: true }).click();
   await expect(history).toBeHidden();
 

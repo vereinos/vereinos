@@ -40,9 +40,13 @@ func (c Change) String() string {
 }
 
 // Diff returns what differs between a and b, sorted by path: core.version,
-// config.<key>, modules.<id>.version, roles.<id>.rights and so on. A
-// module or role only on one side is one change with its whole entry; a
-// right added to or removed from a role is one change each.
+// config.<key>, modules.<id>.version, roles.<id>.rights,
+// departments.<key>.name, departments.<key>.fee_types.<key>,
+// groups.<key>.rule, groups.<key>.roles and so on. A module, role,
+// department, fee type or group only on one side is one change with its
+// whole entry; a right added to or removed from a role and a role bound
+// to or unbound from a group is one change each; a changed rule is one
+// change with the whole rule.
 func Diff(a, b Stand) []Change {
 	a, b = normalize(a), normalize(b)
 	var d differ
@@ -70,6 +74,29 @@ func Diff(a, b Stand) []Change {
 		for _, r := range y.Rights {
 			if !inX[r] {
 				d.add(Change{Op: Added, Path: p + ".rights", New: js(r)})
+			}
+		}
+	})
+	diffMaps(&d, "departments.", byID(a.Departments, departmentKey), byID(b.Departments, departmentKey), func(p string, x, y Department) {
+		d.value(p+".name", x.Name, y.Name)
+		d.value(p+".parent", x.Parent, y.Parent)
+		diffMaps(&d, p+".fee_types.", byID(x.FeeTypes, feeTypeKey), byID(y.FeeTypes, feeTypeKey), func(p string, x, y FeeType) {
+			d.value(p+".name", x.Name, y.Name)
+		})
+	})
+	diffMaps(&d, "groups.", byID(a.Groups, groupKey), byID(b.Groups, groupKey), func(p string, x, y Group) {
+		d.value(p+".name", x.Name, y.Name)
+		d.value(p+".kind", x.Kind, y.Kind)
+		d.value(p+".rule", x.Rule, y.Rule)
+		inX, inY := set(x.Roles), set(y.Roles)
+		for _, r := range x.Roles {
+			if !inY[r] {
+				d.add(Change{Op: Removed, Path: p + ".roles", Old: js(r)})
+			}
+		}
+		for _, r := range y.Roles {
+			if !inX[r] {
+				d.add(Change{Op: Added, Path: p + ".roles", New: js(r)})
 			}
 		}
 	})
@@ -106,8 +133,11 @@ func diffMaps[V any](d *differ, prefix string, a, b map[string]V, both func(path
 	}
 }
 
-func moduleID(m Module) string { return m.ID }
-func roleID(r Role) string     { return r.ID }
+func moduleID(m Module) string          { return m.ID }
+func roleID(r Role) string              { return r.ID }
+func departmentKey(d Department) string { return d.Key }
+func feeTypeKey(f FeeType) string       { return f.Key }
+func groupKey(g Group) string           { return g.Key }
 
 // moduleIDs returns the ids of list, nil for nil.
 func moduleIDs(list []Module) []string {
@@ -137,8 +167,8 @@ func byID[V any](list []V, id func(V) string) map[string]V {
 	return m
 }
 
-// js renders v as compact JSON; a module or role without its id, which
-// the path already names.
+// js renders v as compact JSON; a module, role, department, fee type or
+// group without its id or key, which the path already names.
 func js(v any) string {
 	switch v := v.(type) {
 	case Module:
@@ -152,6 +182,23 @@ func js(v any) string {
 			Builtin bool     `json:"builtin"`
 			Rights  []string `json:"rights"`
 		}{v.Name, v.Builtin, v.Rights})
+	case Department:
+		return js(struct {
+			Name     string    `json:"name"`
+			Parent   string    `json:"parent"`
+			FeeTypes []FeeType `json:"fee_types"`
+		}{v.Name, v.Parent, v.FeeTypes})
+	case FeeType:
+		return js(struct {
+			Name string `json:"name"`
+		}{v.Name})
+	case Group:
+		return js(struct {
+			Name  string     `json:"name"`
+			Kind  string     `json:"kind"`
+			Rule  []RuleLine `json:"rule"`
+			Roles []string   `json:"roles"`
+		}{v.Name, v.Kind, v.Rule, v.Roles})
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

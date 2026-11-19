@@ -3,6 +3,7 @@ package transport
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,6 +15,8 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
@@ -22,18 +25,36 @@ import (
 
 // stepJSON is a step of the plan. Role steps have role, name, add and
 // remove, and a role_update that removes rights the number of holders of
-// the role in production; a config_set has key, from and to.
+// the role in production; a config_set has key, from and to. Structure
+// steps name keys: department (and fee_type), group, parent, group_kind
+// and rule of a new group, the new rule of a group_update. A step that
+// hands out roles through a group has reach and confirm.
 type stepJSON struct {
-	Kind    string   `json:"kind"`
-	Module  string   `json:"module"`
-	From    string   `json:"from"`
-	To      string   `json:"to"`
-	Role    string   `json:"role"`
-	Name    string   `json:"name"`
-	Add     []string `json:"add"`
-	Remove  []string `json:"remove"`
-	Holders *int     `json:"holders,omitempty"`
-	Key     string   `json:"key"`
+	Kind       string     `json:"kind"`
+	Module     string     `json:"module"`
+	From       string     `json:"from"`
+	To         string     `json:"to"`
+	Role       string     `json:"role"`
+	Name       string     `json:"name"`
+	Add        []string   `json:"add"`
+	Remove     []string   `json:"remove"`
+	Holders    *int       `json:"holders,omitempty"`
+	Key        string     `json:"key"`
+	Department string     `json:"department,omitempty"`
+	FeeType    string     `json:"fee_type,omitempty"`
+	Group      string     `json:"group,omitempty"`
+	Parent     string     `json:"parent,omitempty"`
+	GroupKind  string     `json:"group_kind,omitempty"`
+	Rule       []ruleJSON `json:"rule,omitempty"`
+	Reach      *int       `json:"reach,omitempty"`
+	Confirm    string     `json:"confirm,omitempty"`
+}
+
+// ruleJSON is a line of a rule, by keys.
+type ruleJSON struct {
+	Department string `json:"department"`
+	Subtree    bool   `json:"subtree"`
+	FeeType    string `json:"fee_type"`
 }
 
 type blockerJSON struct {
@@ -63,8 +84,14 @@ func toPlanJSON(p Plan, holders map[string]int) planJSON {
 	out := planJSON{PlanID: p.ID, Applicable: p.Refusal == "", Refusal: p.Refusal,
 		Steps: []stepJSON{}, Blockers: []blockerJSON{}, Notes: []noteJSON{}}
 	for _, s := range p.Steps {
-		out.Steps = append(out.Steps, stepJSON{Kind: s.Kind, Module: s.Module, From: s.From, To: s.To, Role: s.Role, Name: s.Name,
-			Add: orEmpty(s.Add), Remove: orEmpty(s.Remove), Holders: holdersOf(s, holders), Key: s.Key})
+		js := stepJSON{Kind: s.Kind, Module: s.Module, From: s.From, To: s.To, Role: s.Role, Name: s.Name,
+			Add: orEmpty(s.Add), Remove: orEmpty(s.Remove), Holders: holdersOf(s, holders), Key: s.Key,
+			Department: s.Department, FeeType: s.FeeType, Group: s.Group, Parent: s.Parent, GroupKind: s.GroupKind,
+			Reach: s.Reach, Confirm: s.Confirm}
+		for _, l := range s.Rule {
+			js.Rule = append(js.Rule, ruleJSON(l))
+		}
+		out.Steps = append(out.Steps, js)
 	}
 	for _, b := range p.Blockers {
 		out.Blockers = append(out.Blockers, blockerJSON(b))
@@ -96,7 +123,23 @@ func (h *Handler) known(right string) bool { return h.opts.Roles.Catalog().Has(a
 
 // authorize answers unless the request has access.TransportApply.
 func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
-	p, err := h.auth.Authorize(r, access.TransportApply)
+	return h.authorizeRight(w, r, access.TransportApply)
+}
+
+// mayReadStructure answers unless the request may see what plan tells
+// about the departments and groups of production: their keys, kinds,
+// bindings and reach need access.GroupsRead, as GET /api/v1/stand does.
+func (h *Handler) mayReadStructure(w http.ResponseWriter, r *http.Request, plan Plan) bool {
+	if !plan.showsStructure() {
+		return true
+	}
+	_, ok := h.authorizeRight(w, r, access.GroupsRead)
+	return ok
+}
+
+// authorizeRight answers unless the request has right.
+func (h *Handler) authorizeRight(w http.ResponseWriter, r *http.Request, right access.Right) (access.Principal, bool) {
+	p, err := h.auth.Authorize(r, right)
 	switch {
 	case err == nil:
 		return p, true
@@ -126,9 +169,46 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool
 	return body, true
 }
 
+// planIn plans target against cur with the departments and groups read in
+// q, and adds the reach of its steps.
+func (h *Handler) planIn(ctx context.Context, q Querier, target, cur stand.Stand, opts stand.Options) (Plan, error) {
+	c, err := readClub(ctx, q)
+	if err != nil {
+		return Plan{}, err
+	}
+	cur.Departments, cur.Groups = c.stand()
+	p := Compute(target, cur, h.known, opts)
+	if len(p.Blockers) == 0 {
+		if err := h.addReach(ctx, q, &p, c); err != nil {
+			return Plan{}, err
+		}
+	}
+	return p, nil
+}
+
+// planned plans target against the own stand in a read transaction: the
+// structure and the reach come from one snapshot, and no writer of the
+// core waits for the plan. release plans again in its write transaction.
+func (h *Handler) planned(ctx context.Context, target stand.Stand, opts stand.Options) (Plan, error) {
+	cur, err := h.opts.Current(ctx)
+	if err != nil {
+		return Plan{}, err
+	}
+	var p Plan
+	err = h.opts.Store.ReadTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		p, err = h.planIn(ctx, tx, target, cur, opts)
+		return err
+	})
+	if err != nil {
+		return Plan{}, err
+	}
+	return p, nil
+}
+
 // current plans target against the own stand; it answers on failure.
-func (h *Handler) current(w http.ResponseWriter, r *http.Request, target stand.Stand) (Plan, bool) {
-	cur, err := h.opts.Current(r.Context())
+func (h *Handler) current(w http.ResponseWriter, r *http.Request, target stand.Stand, opts stand.Options) (Plan, bool) {
+	p, err := h.planned(r.Context(), target, opts)
 	switch {
 	case errors.Is(err, ErrSupervisor):
 		h.log.WarnContext(r.Context(), "transport: the own stand is not known", "err", err)
@@ -139,26 +219,63 @@ func (h *Handler) current(w http.ResponseWriter, r *http.Request, target stand.S
 		writeError(w, http.StatusInternalServerError, "internal")
 		return Plan{}, false
 	}
-	return Compute(target, cur, h.known), true
+	return p, true
 }
 
-// plan answers POST PlanPath: the body is the target stand, the answer
-// its plan against the own stand. It changes nothing.
+// readPlanBody reads the body of plan: a stand, or
+// {"stand":{…},"with_departments":true}.
+func readPlanBody(body []byte) (stand.Stand, stand.Options, bool) {
+	var probe struct {
+		Stand json.RawMessage `json:"stand"`
+	}
+	if json.Unmarshal(body, &probe) != nil {
+		return stand.Stand{}, stand.Options{}, false
+	}
+	var opts stand.Options
+	if probe.Stand != nil {
+		var in struct {
+			Stand           json.RawMessage `json:"stand"`
+			WithDepartments bool            `json:"with_departments"`
+		}
+		if !decodeStrict(body, &in) {
+			return stand.Stand{}, stand.Options{}, false
+		}
+		body, opts.WithDepartments = in.Stand, in.WithDepartments
+	}
+	target, err := stand.Decode(body)
+	return target, opts, err == nil
+}
+
+// decodeStrict decodes one JSON value without unknown fields and without
+// anything after it.
+func decodeStrict(body []byte, v any) bool {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return false
+	}
+	_, err := dec.Token()
+	return errors.Is(err, io.EOF)
+}
+
+// plan answers POST PlanPath: the body is the target stand (or an object
+// with it and with_departments), the answer its plan against the own
+// stand with the reach of its steps. It changes nothing.
 func (h *Handler) plan(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.authorize(w, r); !ok {
 		return
 	}
-	body, ok := readBody(w, r, stand.MaxSize)
+	body, ok := readBody(w, r, stand.MaxSize+1<<10)
 	if !ok {
 		return
 	}
-	target, err := stand.Decode(body)
-	if err != nil {
+	target, opts, ok := readPlanBody(body)
+	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_stand")
 		return
 	}
-	p, ok := h.current(w, r, target)
-	if !ok {
+	p, ok := h.current(w, r, target, opts)
+	if !ok || !h.mayReadStructure(w, r, p) {
 		return
 	}
 	holders, err := h.holders(r.Context(), p)
@@ -170,10 +287,30 @@ func (h *Handler) plan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toPlanJSON(p, holders))
 }
 
-// apply answers POST ApplyPath with {"stand":{…},"plan_id":"…"}. A
-// browser needs a fresh session and releases the plan at once; a web
-// terminal is never fresh and only asks for a confirmation in the
-// browser that opened it, which runs RunConfirmed.
+// applyRequest is the body of apply.
+type applyRequest struct {
+	Stand            json.RawMessage `json:"stand"`
+	PlanID           *string         `json:"plan_id"`
+	WithDepartments  bool            `json:"with_departments"`
+	ConfirmStructure bool            `json:"confirm_structure"`
+	ConfirmReach     map[string]int  `json:"confirm_reach"`
+}
+
+// confirmationJSON is the answer 409 confirmation_required: the reach of
+// every step that needs a confirmation, by its confirm key.
+type confirmationJSON struct {
+	Error string         `json:"error"`
+	Reach map[string]int `json:"reach"`
+}
+
+// apply answers POST ApplyPath with {"stand":{…},"plan_id":"…"} and, for
+// a plan with structure steps, "confirm_structure":true and
+// "confirm_reach":{"<confirm>":N} for every step with a reach;
+// "with_departments" as for plan. A browser needs a fresh session and
+// releases the plan at once; a web terminal is never fresh and only asks
+// for a confirmation in the browser that opened it, which runs
+// RunConfirmed. That confirmation cannot show structure steps or a reach
+// yet, so from a terminal a plan that needs a confirmation is refused.
 func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.authorize(w, r)
 	if !ok {
@@ -188,17 +325,8 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct {
-		Stand  json.RawMessage `json:"stand"`
-		PlanID *string         `json:"plan_id"`
-	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil || in.PlanID == nil || !planIDPattern.MatchString(*in.PlanID) {
-		writeError(w, http.StatusBadRequest, "invalid_request")
-		return
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	var in applyRequest
+	if !decodeStrict(body, &in) || in.PlanID == nil || !planIDPattern.MatchString(*in.PlanID) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
@@ -207,8 +335,8 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_stand")
 		return
 	}
-	plan, ok := h.current(w, r, target)
-	if !ok {
+	plan, ok := h.current(w, r, target, stand.Options{WithDepartments: in.WithDepartments})
+	if !ok || !h.mayReadStructure(w, r, plan) {
 		return
 	}
 	if status, code := h.check(plan, *in.PlanID); code != "" {
@@ -216,7 +344,15 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if viaTerminal {
+		if plan.needsConfirmation() {
+			writeJSON(w, http.StatusConflict, confirmationJSON{RefusalConfirmationRequired, plan.reaches()})
+			return
+		}
 		h.ask(w, r, tid, target, plan)
+		return
+	}
+	if !plan.confirmed(in.ConfirmStructure, in.ConfirmReach) {
+		writeJSON(w, http.StatusConflict, confirmationJSON{RefusalConfirmationRequired, plan.reaches()})
 		return
 	}
 	out := h.release(r.Context(), requester{p: p, via: ViaWeb}, target, plan)
@@ -226,6 +362,11 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 			Error        string `json:"error"`
 			RolesApplied bool   `json:"roles_applied"`
 		}{out.code, true})
+	case out.code != "" && len(out.rights) > 0:
+		writeJSON(w, out.status, struct {
+			Error  string         `json:"error"`
+			Rights []access.Right `json:"rights"`
+		}{out.code, out.rights})
 	case out.code != "":
 		writeError(w, out.status, out.code)
 	case out.job != nil:
@@ -308,8 +449,9 @@ const CodeRolesAppliedOnly = "roles_applied_only"
 
 // RunConfirmed applies the transport a person confirmed in the browser
 // for terminal session session, as p (terminal.RunFunc for
-// terminal.ActionTransport). The core plans once more: if its own stand
-// changed since the request, the plan ID differs and nothing is done. A
+// terminal.ActionTransport). The core plans once more, without
+// departments: if its own stand changed since the request, the plan ID
+// differs and nothing is done. A
 // plan of role steps only has no job: the job ID is "" and the answer
 // {"roles_applied":true,"verified":…}.
 func (h *Handler) RunConfirmed(ctx context.Context, p access.Principal, session string, a terminal.Action) (string, any, int, string) {
@@ -318,7 +460,7 @@ func (h *Handler) RunConfirmed(ctx context.Context, p access.Principal, session 
 		h.log.ErrorContext(ctx, "transport: the confirmed target is not a stand", "err", err)
 		return "", nil, http.StatusInternalServerError, "internal"
 	}
-	cur, err := h.opts.Current(ctx)
+	plan, err := h.planned(ctx, target, stand.Options{})
 	switch {
 	case errors.Is(err, ErrSupervisor):
 		h.log.WarnContext(ctx, "transport: the own stand is not known", "err", err)
@@ -327,9 +469,13 @@ func (h *Handler) RunConfirmed(ctx context.Context, p access.Principal, session 
 		h.log.ErrorContext(ctx, "transport: building the own stand failed", "err", err)
 		return "", nil, http.StatusInternalServerError, "internal"
 	}
-	plan := Compute(target, cur, h.known)
 	if status, code := h.check(plan, a.PlanID); code != "" {
 		return "", nil, status, code
+	}
+	// The confirmation in the browser shows no structure steps and no
+	// reach yet: such a plan is never applied from it.
+	if plan.needsConfirmation() {
+		return "", nil, http.StatusConflict, RefusalConfirmationRequired
 	}
 	out := h.release(ctx, requester{p: p, via: ViaTerminal, terminal: session}, target, plan)
 	switch {
@@ -359,15 +505,18 @@ type outcome struct {
 	verified     bool
 	status       int
 	code         string
+	// rights are the missing rights of a structure step for
+	// roles_forbidden; none for the rules against privilege escalation.
+	rights []access.Right
 }
 
 // release runs plan: with module updates it first checks that the
-// supervisor answers and runs no job; it records the release, applies
-// all role steps in one transaction as the person who released them, and
-// then starts the job and a watcher for its end. Without the entry in
-// the audit log nothing changes; when a role step is refused none is
-// applied and no job starts. If the job does not start, the roles stay
-// applied.
+// supervisor answers and runs no job; it records the release, plans once
+// more and applies all role and structure steps in one transaction as the
+// person who released them, and then starts the job and a watcher for
+// its end. Without the entry in the audit log nothing changes; when the
+// plan changed or a step is refused none is applied and no job starts.
+// If the job does not start, the roles and the structure stay applied.
 func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand, plan Plan) outcome {
 	updates := plan.updates()
 	if len(updates) > 0 {
@@ -382,8 +531,10 @@ func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand,
 	}
 	actor := audit.Actor{Type: audit.ActorUser, ID: rq.p.ID}
 	tgt := audit.Target{Type: "transport", ID: plan.ID}
+	depts, fees, grps, binds := plan.counts()
 	details := map[string]string{"plan_id": plan.ID, "via": rq.via, "target_core": target.Core.Version,
-		"updates": strconv.Itoa(len(updates)), "roles": strconv.Itoa(len(plan.changes))}
+		"updates": strconv.Itoa(len(updates)), "roles": strconv.Itoa(len(plan.changes)),
+		"departments": strconv.Itoa(depts), "fee_types": strconv.Itoa(fees), "groups": strconv.Itoa(grps), "bindings": strconv.Itoa(binds)}
 	if rq.via == ViaTerminal {
 		details["terminal"] = rq.terminal
 	}
@@ -394,23 +545,38 @@ func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand,
 	}
 	dctx := context.WithoutCancel(ctx)
 	var out outcome
-	if len(plan.changes) > 0 {
-		if err := h.opts.Roles.ApplyDefinitions(dctx, actor, plan.changes); err != nil {
-			status, code := rolesRefusal(err)
+	if len(plan.changes) > 0 || plan.hasStructure() {
+		err := h.opts.Store.Tx(dctx, func(tx *sql.Tx) error {
+			again, err := h.planIn(dctx, tx, target, plan.current, plan.opts)
+			switch {
+			case err != nil:
+				return err
+			case again.ID != plan.ID:
+				return errPlanChanged
+			}
+			return h.applyIn(dctx, tx, actor, again)
+		})
+		if err != nil {
+			status, code := applyRefusal(err)
 			if status == http.StatusInternalServerError {
-				h.log.ErrorContext(ctx, "transport: applying the role steps failed; none was applied", "plan", plan.ID, "err", err)
+				h.log.ErrorContext(ctx, "transport: applying the role and structure steps failed; none was applied", "plan", plan.ID, "err", err)
 			} else {
-				// The error names role ids only, never names or people.
-				h.log.InfoContext(ctx, "transport: role steps refused; none was applied", "plan", plan.ID, "code", code, "err", err)
+				// The error names ids, keys and fields only, never names or people.
+				h.log.InfoContext(ctx, "transport: role and structure steps refused; none was applied", "plan", plan.ID, "code", code, "err", err)
 			}
 			h.finished(dctx, actor, plan.ID, map[string]string{"result": modules.JobFailed, "code": code, "verified": "false", "roles_applied": "false"})
-			return outcome{status: status, code: code}
+			var fe *access.ForbiddenError
+			if !errors.As(err, &fe) {
+				fe = &access.ForbiddenError{}
+			}
+			return outcome{status: status, code: code, rights: fe.Rights}
 		}
 		out.rolesApplied = true
-		h.log.InfoContext(ctx, "transport: role steps applied", "plan", plan.ID, "roles", len(plan.changes), "via", rq.via)
+		h.log.InfoContext(ctx, "transport: role and structure steps applied", "plan", plan.ID, "roles", len(plan.changes),
+			"departments", depts, "fee_types", fees, "groups", grps, "bindings", binds, "via", rq.via)
 	}
 	if len(updates) == 0 {
-		out.verified = h.verify(dctx, target)
+		out.verified = h.verify(dctx, target, plan.opts)
 		h.finished(dctx, actor, plan.ID, map[string]string{"result": modules.JobSucceeded, "code": "",
 			"verified": strconv.FormatBool(out.verified), "roles_applied": "true"})
 		return out
@@ -433,17 +599,30 @@ func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand,
 	return out
 }
 
-// rolesRefusal is the answer when the roles service refuses the role
-// steps: the person may not grant or change these rights (403), a role
-// is no longer as planned, a right left the catalog or a role would lack
-// a prerequisite (409), or the file has a definition the service does not
-// take (400).
-func rolesRefusal(err error) (int, string) {
-	var ve *roles.ValidationError
+// applyRefusal is the answer when the role and structure steps are not
+// applied: the person may not grant or change these rights, assign a
+// role or write the structure (403), production is no longer as planned
+// (409 plan_changed), a right left the catalog or a role would lack a
+// prerequisite (409), a name is taken or a limit of production is reached
+// (409 structure_conflict, structure_invalid), or the file has a
+// definition the service does not take (400).
+func applyRefusal(err error) (int, string) {
+	var (
+		ve   *roles.ValidationError
+		ce   *roles.ConfirmationError
+		dve  *departments.ValidationError
+		dce  *departments.ConflictError
+		gve  *groups.ValidationError
+		gce  *groups.ConflictError
+		dIn  *departments.InUseError
+		code string
+	)
 	switch {
-	case errors.Is(err, access.ErrForbidden):
+	case errors.Is(err, access.ErrForbidden), errors.Is(err, roles.ErrAdminNotAllowed):
 		return http.StatusForbidden, "roles_forbidden"
-	case errors.Is(err, roles.ErrChanged):
+	case errors.Is(err, errPlanChanged), errors.Is(err, roles.ErrChanged), errors.As(err, &ce),
+		errors.Is(err, roles.ErrNotFound), errors.Is(err, roles.ErrGroupNotFound),
+		errors.Is(err, departments.ErrNotFound), errors.Is(err, groups.ErrNotFound):
 		return http.StatusConflict, "plan_changed"
 	case errors.As(err, &ve) && ve.Fields["rights"] == roles.CodeUnknownRight:
 		return http.StatusConflict, RefusalUnknownRight
@@ -451,21 +630,40 @@ func rolesRefusal(err error) (int, string) {
 		return http.StatusConflict, RefusalMissingRequirement
 	case errors.As(err, &ve) && ve.Fields["rights"] == roles.CodeConfirmationRequired:
 		return http.StatusConflict, RefusalConfirmationRequired
+	case errors.As(err, &ve) && ve.Fields["group"] != "":
+		code = CodeStructureInvalid
 	case errors.As(err, &ve):
 		return http.StatusBadRequest, "invalid_stand"
+	case errors.As(err, &dce), errors.As(err, &gce):
+		code = CodeStructureConflict
+	case errors.As(err, &dve), errors.As(err, &gve), errors.As(err, &dIn):
+		code = CodeStructureInvalid
+	default:
+		return http.StatusInternalServerError, "internal"
 	}
-	return http.StatusInternalServerError, "internal"
+	return http.StatusConflict, code
 }
+
+// Codes of apply when the services refuse a structure step.
+const (
+	// CodeStructureConflict: a name or key is taken in production, such
+	// as a department of the same name under the same parent with another
+	// key.
+	CodeStructureConflict = "structure_conflict"
+	// CodeStructureInvalid: production refuses a structure step, such as
+	// a name with characters it does not take or a limit reached.
+	CodeStructureInvalid = "structure_invalid"
+)
 
 // verify plans target against the stand after the transport: an empty
 // plan means it is verified.
-func (h *Handler) verify(ctx context.Context, target stand.Stand) bool {
-	cur, err := h.opts.Current(ctx)
+func (h *Handler) verify(ctx context.Context, target stand.Stand, opts stand.Options) bool {
+	p, err := h.planned(ctx, target, opts)
 	if err != nil {
 		h.log.Warn("transport: the stand after the transport is not known; not verified", "err", err)
 		return false
 	}
-	return Compute(target, cur, h.known).Refusal == RefusalNothing
+	return p.Refusal == RefusalNothing
 }
 
 // finished records transport.finished for the plan with ID planID with
@@ -540,7 +738,7 @@ func indexOf(jobs []modules.Job, id string) int {
 // against its new stand, and an empty plan means the transport is
 // verified.
 func (h *Handler) finish(ctx context.Context, job modules.Job, w watched) {
-	verified := job.State == modules.JobSucceeded && h.verify(ctx, w.target)
+	verified := job.State == modules.JobSucceeded && h.verify(ctx, w.target, w.plan.opts)
 	// plan_id and reported_by first: split keeps room for them.
 	details := map[string]string{"plan_id": w.plan.ID, "job": job.ID, "result": job.State, "code": job.Code,
 		"verified": strconv.FormatBool(verified), "roles_applied": strconv.FormatBool(w.rolesApplied), "reported_by": audit.ActorSystem}

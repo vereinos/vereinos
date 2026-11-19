@@ -264,7 +264,7 @@ func TestHoneyFillingAPI(t *testing.T) {
 		{"best-before on the day", h.fill(1, map[string]any{"bestBefore": fillDate}), "The best-before date must follow the filling"},
 		{"no lines", h.fill(1, map[string]any{"lines": []any{}}), "lines must have 1 to 10 entries"},
 		{"jar count", h.fill(0, nil), "lines[0].jarCount must be a whole number from 1 to 10000"},
-		{"unknown jar type", h.fill(1, map[string]any{"lines": []any{map[string]any{"jarTypeId": h.lot, "jarCount": 1}}}), "Unknown or archived jar type"},
+		{"unknown jar type", h.fill(1, map[string]any{"lines": []any{map[string]any{"jarTypeId": h.lot, "jarCount": 1}}}), "Unknown or archived container"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mustStatus(t, tc.w, http.StatusBadRequest)

@@ -480,6 +480,8 @@ type Export struct {
 	HeldRecords []HeldRecord
 	// KeeperProfile is its keeper data, nil if it has none.
 	KeeperProfile *KeeperProfile
+	// Attachments are its receipts, held ones included, oldest first.
+	Attachments []Attachment
 	// SalesSettings is its setting of sales, nil without one; Sales are
 	// its sales and reversals with their lines, oldest first, also those
 	// kept after /vos/erase; Customers are its customers.
@@ -608,6 +610,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if out.KeeperProfile, err = keeperProfile(ctx, s.db, sub); err != nil {
 		return Export{}, err
 	}
+	if out.Attachments, err = exportAttachments(ctx, s.db, sub); err != nil {
+		return Export{}, err
+	}
 	if out.SalesSettings, out.Sales, out.Customers, err = s.salesExport(ctx, sub); err != nil {
 		return Export{}, err
 	}
@@ -694,7 +699,11 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 // sales and its setting of sales. Its sales stay until their
 // retain_until (Art. 17(3)(b) GDPR). Its purchases of veterinary medicines and the
 // treatments at its hives are held for the medicine record first, as long
-// as the record lasts (holdEnd, Art. 17(3)(b) GDPR); the held entries stay.
+// as the record lasts (holdEnd, Art. 17(3)(b) GDPR); the held entries stay,
+// and with them the protected receipts of the purchases, unchanged. The
+// other receipts go with their movements and lots (triggers), protected
+// ones without hold here; their files go with files.Collect after the
+// commit.
 // Erasing a subject without data is no error.
 func (s *Store) Erase(ctx context.Context, sub string) error {
 	now := s.now()
@@ -750,6 +759,6 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 				return fmt.Errorf("store: erase: %w", err)
 			}
 		}
-		return nil
+		return deleteFreeAttachments(ctx, tx)
 	})
 }

@@ -378,7 +378,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, store.ErrStockItemUsed):
 		writeError(w, http.StatusConflict, "Item has stock movements; archive it instead of deleting it")
 	case errors.Is(err, store.ErrStockItemLinked):
-		writeError(w, http.StatusConflict, "Item is part of a jar type or was filled; archive it instead of deleting it")
+		writeError(w, http.StatusConflict, "Item is part of a container or was filled; archive it instead of deleting it")
 	case errors.Is(err, store.ErrStockItemArchived):
 		writeError(w, http.StatusBadRequest, "Item is archived")
 	case errors.Is(err, directory.ErrUnavailable):

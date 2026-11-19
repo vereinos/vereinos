@@ -621,14 +621,18 @@ type Change struct {
 	// FromName and FromRights are what the caller saw of an existing role.
 	FromName   string
 	FromRights []access.Right
+	// ConfirmReach confirms a new sensitive right on a role bound to a
+	// rule group, as in SetRightsConfirmed; nil cannot confirm it.
+	ConfirmReach *int
 }
 
 // ApplyDefinitions applies all changes in one transaction, or none. Each
 // passes the checks of CreateRole, RenameRole and SetRights: valid id and
 // name, rights from the catalog (rights of an existing role outside the
 // catalog may stay), and the escalation rules with by as actor. A new
-// sensitive right on a role bound to a rule group cannot be confirmed
-// here: a ValidationError with rights=CodeConfirmationRequired. A name
+// sensitive right on a role bound to a rule group needs Change.ConfirmReach
+// (a ConfirmationError if it differs from the reach); without it a
+// ValidationError with rights=CodeConfirmationRequired. A name
 // must not have spaces around it, so the stored name is the given one.
 // A role to create that exists already, a role to change that is gone,
 // built in or not as expected fails with ErrChanged; built-in roles and
@@ -672,8 +676,23 @@ func (o Origin) details(d map[string]string) map[string]string {
 // ApplyDefinitionsFrom is ApplyDefinitions whose audit entries name
 // origin.
 func (s *Service) ApplyDefinitionsFrom(ctx context.Context, by audit.Actor, origin Origin, changes []Change) error {
-	if err := checkActor(by); err != nil {
+	next, err := s.checkChanges(by, changes)
+	if err != nil {
 		return err
+	}
+	err = s.st.Tx(ctx, func(tx *sql.Tx) error { return s.applyIn(ctx, tx, by, origin, next) })
+	if err != nil {
+		return fmt.Errorf("roles: apply definitions: %w", err)
+	}
+	return nil
+}
+
+// checkChanges validates changes without the database: the checks of
+// ApplyDefinitions that need no transaction. It returns them with sorted
+// rights.
+func (s *Service) checkChanges(by audit.Actor, changes []Change) ([]Change, error) {
+	if err := checkActor(by); err != nil {
+		return nil, err
 	}
 	cat := s.Catalog()
 	next := make([]Change, len(changes))
@@ -692,31 +711,43 @@ func (s *Service) ApplyDefinitionsFrom(ctx context.Context, by audit.Actor, orig
 		}
 		checkRights(fields, cat, c.Rights, old)
 		if len(fields) > 0 {
-			return &ValidationError{Fields: fields}
+			return nil, &ValidationError{Fields: fields}
 		}
 		next[i] = c
 	}
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		g, err := s.grantsOf(ctx, tx, by)
-		if err != nil {
-			return err
-		}
-		for _, c := range next {
-			if c.Create {
-				err = s.createIn(ctx, tx, by, origin, g, c)
-			} else {
-				err = s.updateIn(ctx, tx, by, origin, g, c)
-			}
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.ID, err)
-			}
-		}
-		return s.changed(ctx, tx, by)
-	})
+	return next, nil
+}
+
+// ApplyDefinitionsTx is ApplyDefinitionsFrom in the caller's write
+// transaction tx: a transport applies roles and the club structure
+// together, all or nothing.
+func (s *Service) ApplyDefinitionsTx(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, changes []Change) error {
+	next, err := s.checkChanges(by, changes)
 	if err != nil {
+		return err
+	}
+	if err := s.applyIn(ctx, tx, by, origin, next); err != nil {
 		return fmt.Errorf("roles: apply definitions: %w", err)
 	}
 	return nil
+}
+
+func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, next []Change) error {
+	g, err := s.grantsOf(ctx, tx, by)
+	if err != nil {
+		return err
+	}
+	for _, c := range next {
+		if c.Create {
+			err = s.createIn(ctx, tx, by, origin, g, c)
+		} else {
+			err = s.updateIn(ctx, tx, by, origin, g, c)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", c.ID, err)
+		}
+	}
+	return s.changed(ctx, tx, by)
 }
 
 func (s *Service) createIn(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, g grants, c Change) error {
@@ -756,13 +787,23 @@ func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, orig
 	if role.Name == c.Name && slices.Equal(role.Rights, c.Rights) {
 		return nil
 	}
-	if len(addedSensitive(c.Rights, role.Rights)) > 0 {
+	if sensitive := addedSensitive(c.Rights, role.Rights); len(sensitive) > 0 {
 		ruleGroups, err := ruleGroupsOf(ctx, tx, c.ID)
 		if err != nil {
 			return err
 		}
-		if len(ruleGroups) > 0 {
+		switch {
+		case len(ruleGroups) == 0:
+		case c.ConfirmReach == nil:
 			return &ValidationError{Fields: map[string]string{"rights": CodeConfirmationRequired}}
+		default:
+			all, err := groupsOf(ctx, tx, c.ID)
+			if err != nil {
+				return err
+			}
+			if err := s.confirmReach(ctx, tx, all, sensitive, c.ConfirmReach); err != nil {
+				return err
+			}
 		}
 	}
 	if role.Name != c.Name {

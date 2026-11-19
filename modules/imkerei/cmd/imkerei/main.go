@@ -24,6 +24,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/files"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
@@ -43,6 +44,9 @@ type config struct {
 	// geocoder is the base URL of the address search online (Nominatim)
 	// or "off".
 	geocoder string
+	// minFree is the free space in MB below which uploads of receipts
+	// stop (507); "" is the default.
+	minFree string
 }
 
 func configFromEnv(getenv func(string) string) config {
@@ -70,6 +74,7 @@ func configFromEnv(getenv func(string) string) config {
 		// The same operator as the default tiles (decision of the
 		// maintainer, 2026-11-03).
 		geocoder: or("IMKEREI_GEOCODER", "https://nominatim.openstreetmap.org"),
+		minFree:  getenv("IMKEREI_MIN_FREE_MB"),
 	}
 }
 
@@ -187,6 +192,19 @@ func loopback(host string) bool {
 	return err == nil && ip.IsLoopback()
 }
 
+// minFreeBytes reads IMKEREI_MIN_FREE_MB: whole megabytes (MiB) from 1
+// to 1 048 576; "" is api.DefaultMinFreeBytes.
+func minFreeBytes(mb string) (uint64, error) {
+	if mb == "" {
+		return api.DefaultMinFreeBytes, nil
+	}
+	n, err := strconv.ParseUint(mb, 10, 64)
+	if err != nil || n < 1 || n > 1<<20 {
+		return 0, fmt.Errorf("IMKEREI_MIN_FREE_MB must be a whole number of megabytes from 1 to 1048576")
+	}
+	return n << 20, nil
+}
+
 // loadZone loads the time zone of the club. A wrong one would move when
 // the medicine record is deleted, so there is no fallback; "Local" is
 // refused because it depends on the host.
@@ -243,12 +261,25 @@ func coreClient() *http.Client {
 // customers without a sale for years go.
 const purgeEvery = time.Hour
 
-// purger deletes expired holds, old tombstones, sales and customers
-// (*store.Store).
+// purger deletes expired holds, old tombstones, the files of receipts
+// that went, sales and customers (modulePurger).
 type purger interface {
 	PurgeHolds(ctx context.Context) (int, error)
 	PurgeDeletions(ctx context.Context) (int, error)
+	CollectFiles(ctx context.Context) (int, error)
 	PurgeSales(ctx context.Context) (sales, customers int, err error)
+}
+
+// modulePurger is the store with the files of its receipts.
+type modulePurger struct {
+	*store.Store
+	files *files.Dir
+}
+
+// CollectFiles deletes the files no receipt uses any more, among them
+// those of the protected receipts PurgeHolds freed.
+func (p modulePurger) CollectFiles(ctx context.Context) (int, error) {
+	return p.files.Collect(ctx, p.Store)
 }
 
 // purgeHolds deletes the expired holds, the old tombstones of deleted
@@ -262,6 +293,13 @@ func purgeHolds(ctx context.Context, p purger, log *slog.Logger, tick <-chan tim
 			log.Error("imkerei: purging held medicine records failed", "err", err)
 		case n > 0:
 			log.Info("imkerei: held medicine records purged", "count", n)
+		}
+		n, err = p.CollectFiles(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("imkerei: deleting unused files of receipts failed", "err", err)
+		case n > 0:
+			log.Info("imkerei: unused files of receipts deleted", "count", n)
 		}
 		n, err = p.PurgeDeletions(ctx)
 		switch {
@@ -311,22 +349,37 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	minFree, err := minFreeBytes(cfg.minFree)
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "imkerei.db"), store.Options{Location: loc})
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	dir, err := files.Open(cfg.dataDir)
+	if err != nil {
+		return err
+	}
+	// No upload runs yet: every temporary file and every content without
+	// receipt is left over from an interruption.
+	if n, err := dir.Sweep(ctx, st, time.Now()); err != nil {
+		log.Error("imkerei: sweeping leftover files failed", "err", err)
+	} else if n > 0 {
+		log.Info("imkerei: leftover files swept", "count", n)
+	}
 	// Held entries of the medicine record end five years after the year
 	// of the keeper's latest entry, with or without the directory of the
 	// core.
 	ticker := time.NewTicker(purgeEvery)
 	defer ticker.Stop()
-	go purgeHolds(ctx, st, log, ticker.C)
+	go purgeHolds(ctx, modulePurger{st, dir}, log, ticker.C)
 
 	client := coreClient()
 	// The issuer is the public address of the core, where the UI loads the
 	// top bar from.
-	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer, Map: mapCfg, Geocoder: geoCfg}
+	apiCfg := api.Config{Store: st, Files: dir, Uploads: api.UploadLimits{MinFreeBytes: minFree}, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer, Map: mapCfg, Geocoder: geoCfg}
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("imkerei: loading the JWKS of the core failed", "err", err)

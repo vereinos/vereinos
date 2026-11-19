@@ -8,9 +8,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
 )
 
@@ -163,6 +166,11 @@ const (
 	cmdStandShow     = "vos stand show --out NEW.json"
 	cmdStandPlan     = "vos stand plan TARGET.json NEW.json"
 	cmdRoles         = "no command by hand: vos stand apply TARGET.json, confirmed in the browser"
+	// A transport cannot apply structure steps until the transport page
+	// confirms them one by one (docs/stand.md); until then by hand.
+	cmdStructureNotYet = "not by vos stand apply yet (docs/stand.md): by hand in "
+	adminStructure     = "Administration → Structure"
+	adminRoles         = "Administration → Roles"
 	// The unit of the Debian package is vos-core.service.
 	cmdConfigSet   = "sudo vos-core config set "
 	cmdRestartCore = "sudo systemctl restart vos-core"
@@ -181,10 +189,31 @@ func retentionWarning(to string) []string {
 		"warning: back up the core first with " + cmdCoreBackup}
 }
 
+// confirmPattern is the confirm key of a step with a reach: role:<id>,
+// group:<key> or <role>@<group>.
+var confirmPattern = regexp.MustCompile(`^(role:[a-z0-9][a-z0-9_-]{0,63}|group:[a-z0-9-]{1,64}|[a-z0-9][a-z0-9_-]{0,63}@[a-z0-9-]{1,64})$`)
+
+// validStructure reports whether the keys, the kind, the rule, the reach
+// and the confirm key of s look like ones; all are empty for a step that
+// has none.
+func validStructure(s stand.Step) bool {
+	key := func(k string) bool { return k == "" || stand.IsKey(k) }
+	ok := key(s.Department) && key(s.FeeType) && key(s.Group) && key(s.Parent) &&
+		(s.GroupKind == "" || s.GroupKind == stand.KindManual || s.GroupKind == stand.KindRule) &&
+		(s.Reach == nil || *s.Reach >= 0) && (s.Confirm == "" || confirmPattern.MatchString(s.Confirm))
+	for _, l := range s.Rule {
+		ok = ok && stand.IsKey(l.Department) && key(l.FeeType)
+	}
+	return ok
+}
+
 // validStep reports whether every id, version, key, value and right of s
 // looks like one: a config_set has a key of stand.TransportableConfig and
 // two values stand.ConfigValue takes, every other step no key.
 func validStep(s stand.Step) bool {
+	if !validStructure(s) {
+		return false
+	}
 	if s.Kind == stand.StepConfigSet {
 		_, okFrom := stand.ConfigValue(s.Key, s.From)
 		_, okTo := stand.ConfigValue(s.Key, s.To)
@@ -232,7 +261,131 @@ func roleLine(s stand.Step, old string, holders *int) string {
 	if holders != nil {
 		line += fmt.Sprintf(" (%d accounts hold this role; they lose the rights marked - unless another role gives them)", *holders)
 	}
-	return line
+	return line + reachText(s)
+}
+
+// reachText is what a step with a reach adds to its line: how many people
+// it reaches and the key it is confirmed under; "" without a reach.
+func reachText(s stand.Step) string {
+	if s.Reach == nil {
+		return ""
+	}
+	return fmt.Sprintf(" (%s; confirm %s)", affects(*s.Reach), s.Confirm)
+}
+
+// affects says how many people a step reaches.
+func affects(n int) string {
+	switch n {
+	case 0:
+		return "affects nobody yet"
+	case 1:
+		return "affects 1 person"
+	}
+	return fmt.Sprintf("affects %d people", n)
+}
+
+// structureByHand is where a person makes structure step s by hand while
+// vos stand apply cannot apply it.
+func structureByHand(s stand.Step) string {
+	if s.Kind == stand.StepRoleGroupBind {
+		return cmdStructureNotYet + adminRoles + ", section Groups"
+	}
+	return cmdStructureNotYet + adminStructure
+}
+
+// structureLine describes a structure step: keys as they are, names only
+// as JSON strings, as in
+//
+//	group_update: jugend: name "Jugend" -> "Jugend alle"; rule fussball (with sub-departments) (affects 3 people; confirm group:jugend)
+//
+// old is the current name of the entry, "" if unknown.
+func structureLine(s stand.Step, old string) string {
+	var subject string
+	var parts []string
+	name := func() {
+		switch {
+		case s.Name == "":
+		case old != "":
+			parts = append(parts, "name "+stand.Quote(old)+" -> "+stand.Quote(s.Name))
+		default:
+			parts = append(parts, "name -> "+stand.Quote(s.Name))
+		}
+	}
+	switch s.Kind {
+	case stand.StepDepartmentCreate:
+		subject = s.Department
+		parts = append(parts, "name "+stand.Quote(s.Name))
+		if s.Parent == "" {
+			parts = append(parts, "at the top")
+		} else {
+			parts = append(parts, "below "+s.Parent)
+		}
+	case stand.StepFeeTypeCreate:
+		subject = s.Department + "/" + s.FeeType
+		parts = append(parts, "name "+stand.Quote(s.Name))
+	case stand.StepDepartmentUpdate:
+		subject = s.Department
+		name()
+	case stand.StepFeeTypeUpdate:
+		subject = s.Department + "/" + s.FeeType
+		name()
+	case stand.StepGroupCreate:
+		subject = s.Group
+		parts = append(parts, s.GroupKind+" group, name "+stand.Quote(s.Name))
+		if s.Rule != nil {
+			parts = append(parts, "rule "+ruleText(s.Rule))
+		}
+	case stand.StepGroupUpdate:
+		subject = s.Group
+		name()
+		if s.Rule != nil {
+			parts = append(parts, "rule -> "+ruleText(s.Rule))
+		}
+	case stand.StepRoleGroupBind:
+		subject = s.Role
+		parts = append(parts, "bound to group "+s.Group)
+	}
+	return s.Kind + ": " + subject + ": " + strings.Join(parts, "; ") + reachText(s)
+}
+
+// ruleText is a rule by keys: "fussball (with sub-departments), tennis/voll".
+func ruleText(rule []stand.RuleLine) string {
+	lines := make([]string, 0, len(rule))
+	for _, l := range rule {
+		switch {
+		case l.FeeType != "":
+			lines = append(lines, l.Department+"/"+l.FeeType)
+		case l.Subtree:
+			lines = append(lines, l.Department+" (with sub-departments)")
+		default:
+			lines = append(lines, l.Department)
+		}
+	}
+	return strings.Join(lines, ", ")
+}
+
+// oldName is the name the entry of structure step s has in current, ""
+// if it has none there.
+func oldName(s stand.Step, current stand.Stand) string {
+	for _, d := range current.Departments {
+		if d.Key != s.Department {
+			continue
+		}
+		if s.Kind == stand.StepDepartmentUpdate {
+			return d.Name
+		}
+		for _, f := range d.FeeTypes {
+			if f.Key == s.FeeType {
+				return f.Name
+			}
+		}
+	}
+	for _, g := range current.Groups {
+		if s.Kind == stand.StepGroupUpdate && g.Key == s.Group {
+			return g.Name
+		}
+	}
+	return ""
 }
 
 // standPlan prints the transport plan from the target stand (test) to
@@ -241,6 +394,7 @@ func roleLine(s stand.Step, old string, holders *int) string {
 func (c *cli) standPlan(args []string) error {
 	set := flag.NewFlagSet("stand plan", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
+	withDepts := set.Bool("with-departments", false, withDepartmentsHelp)
 	pos, err := parse(set, args, 2)
 	if err != nil {
 		return err
@@ -253,12 +407,12 @@ func (c *cli) standPlan(args []string) error {
 	if err != nil {
 		return err
 	}
-	res := stand.Plan(target, current)
+	res := stand.PlanWith(target, current, stand.Options{WithDepartments: *withDepts})
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s -> %s\n", pos[0], pos[1])
 	shorter := hasNote(res.Notes, stand.NoteRetentionShorter)
 	for i, s := range res.Steps {
-		lines, err := stepLines(s, current, shorter)
+		lines, err := stepLines(s, current, target, shorter)
 		if err != nil {
 			return err
 		}
@@ -276,7 +430,10 @@ func (c *cli) standPlan(args []string) error {
 	for _, bl := range res.Blockers {
 		fmt.Fprintf(&b, "blocked: %s\n", blockerLine(bl))
 	}
-	writeNotes(&b, res.Notes, len(res.Steps) > 0)
+	writeNotes(&b, res.Notes, len(res.Steps) > 0, *withDepts)
+	if reachUnknown(res.Steps) {
+		b.WriteString("note: only the core knows how many people the bindings and rules above affect; vos stand apply shows it\n")
+	}
 	if _, err := io.WriteString(c.stdout, b.String()); err != nil {
 		return err
 	}
@@ -291,10 +448,10 @@ func (c *cli) standPlan(args []string) error {
 
 // stepLines are the description of s and its commands; current is the
 // stand the plan starts from, for the old name of a role. Plan validates
-// ids, versions and rights; the check here keeps anything else out of a
-// command line even if that changes. A role step has no command: names
-// from the file never go into one.
-func stepLines(s stand.Step, current stand.Stand, shorter bool) ([]string, error) {
+// ids, versions, keys and rights; the check here keeps anything else out
+// of a command line even if that changes. A role or structure step has no
+// command: names from the file never go into one.
+func stepLines(s stand.Step, current, target stand.Stand, shorter bool) ([]string, error) {
 	if !validStep(s) {
 		return nil, fmt.Errorf("stand plan: step %s has an invalid id, version or right", s.Kind)
 	}
@@ -324,12 +481,52 @@ func stepLines(s stand.Step, current stand.Stand, shorter bool) ([]string, error
 			}
 		}
 		return []string{roleLine(s, old, nil), cmdRoles}, nil
+	case stand.StepDepartmentCreate, stand.StepDepartmentUpdate, stand.StepFeeTypeCreate, stand.StepFeeTypeUpdate,
+		stand.StepGroupCreate, stand.StepGroupUpdate, stand.StepRoleGroupBind:
+		lines := []string{structureLine(s, oldName(s, current)), structureByHand(s)}
+		if rights := sensitiveRights(s, current, target); len(rights) > 0 {
+			lines = append(lines, "warning: everyone in group "+s.Group+" gets the sensitive "+strings.Join(rights, ", "))
+		}
+		return lines, nil
 	case stand.StepVerify:
 		// Fixed placeholders: a path of the call never goes into a command.
 		return []string{`verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running`,
 			cmdStandShow, cmdStandPlan, cmdSupervisor + "list"}, nil
 	}
 	return nil, fmt.Errorf("stand plan: unknown step %s", s.Kind)
+}
+
+// reachUnknown reports whether steps bind roles to groups or change the
+// rule of a group, whose reach only the core can count.
+func reachUnknown(steps []stand.Step) bool {
+	return slices.ContainsFunc(steps, func(s stand.Step) bool {
+		return s.Kind == stand.StepRoleGroupBind || (s.Kind == stand.StepGroupUpdate && s.Rule != nil)
+	})
+}
+
+// sensitiveRights are the rights of the role a role_group_bind step s
+// binds that roles.Sensitive marks, as the role is after the plan: as in
+// target if it has the role, else as in current.
+func sensitiveRights(s stand.Step, current, target stand.Stand) []string {
+	if s.Kind != stand.StepRoleGroupBind {
+		return nil
+	}
+	var rights []string
+	found := false
+	for _, st := range []stand.Stand{target, current} {
+		for _, r := range st.Roles {
+			if r.ID == s.Role && !found {
+				rights, found = r.Rights, true
+			}
+		}
+	}
+	var out []string
+	for _, r := range rights {
+		if roles.Sensitive(access.Right(r)) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // configLine describes a config_set step s that validStep took.
@@ -364,16 +561,31 @@ func hasNote(notes []stand.Note, code string) bool {
 }
 
 // writeNotes writes a line per note. A shorter retention is a warning;
-// with steps it stands under its config_set already.
-func writeNotes(b *strings.Builder, notes []stand.Note, steps bool) {
+// with steps it stands under its config_set already. withDepts tells
+// whether the plan brings departments and fee types.
+func writeNotes(b *strings.Builder, notes []stand.Note, steps, withDepts bool) {
 	for _, n := range notes {
 		switch {
 		case n.Code != stand.NoteRetentionShorter:
-			fmt.Fprintf(b, "note: %s\n", noteLine(n))
+			fmt.Fprintf(b, "note: %s\n", noteLine(n, withDepts))
 		case !steps:
 			b.WriteString(strings.Join(retentionWarning(""), "\n") + "\n")
 		}
 	}
+}
+
+// missingKey explains a key_missing note with path
+// groups.<group>.rule.<department>[.<fee type>].
+func missingKey(path string, withDepts bool) string {
+	parts := strings.Split(path, ".")
+	what := "department " + parts[len(parts)-1]
+	if len(parts) == 5 {
+		what = "fee type " + parts[4] + " of department " + parts[3]
+	}
+	if withDepts {
+		return "neither production nor the stand file has the " + what + "; fix the rule in the test installation"
+	}
+	return "production has no " + what + "; --with-departments brings it, or create it in " + adminStructure
 }
 
 // blockerLine explains b; versions only appear when Plan parsed them.
@@ -409,7 +621,7 @@ func blockerLine(b stand.Blocker) string {
 	return b.Code
 }
 
-func noteLine(n stand.Note) string {
+func noteLine(n stand.Note, withDepts bool) string {
 	switch n.Code {
 	case stand.NoteOnlyCurrent:
 		return n.Path + ": only in the current stand; a transport never removes modules"
@@ -419,6 +631,18 @@ func noteLine(n stand.Note) string {
 		return n.Path + ": only in the current stand; a transport never deletes roles"
 	case stand.NoteRoleBuiltin:
 		return n.Path + ": a built-in role differs; built-in roles come with the core version"
+	case stand.NoteDepartmentMoved:
+		return n.Path + ": the department lies elsewhere in the target; a transport never moves departments, move it by hand"
+	case stand.NoteGroupKindDiffers:
+		return n.Path + ": the group is of another kind in the target; the kind never changes, the group and its roles are skipped"
+	case stand.NoteKeyMissing:
+		return n.Path + ": " + missingKey(n.Path, withDepts) + "; the group and its roles are skipped"
+	case stand.NoteBindingOnlyCurrent:
+		return n.Path + ": bound only in production; a transport never removes a binding; if it should go, remove it in " + adminRoles
+	case stand.NoteBindingAdmin:
+		return n.Path + ": admin and built-in roles never come through a group; skipped; if intended, give the role to accounts in " + adminRoles
+	case stand.NoteBindingRoleMissing:
+		return n.Path + ": the role is neither in production nor in the stand file; skipped; create it in the test installation and take the stand file again"
 	}
 	return n.Path
 }

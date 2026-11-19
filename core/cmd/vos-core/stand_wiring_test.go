@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,8 +17,11 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/ai"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 	"codeberg.org/oerm/vereinos/core/internal/version"
@@ -171,7 +175,7 @@ func TestStandWiring(t *testing.T) {
 	}
 	// Both rights are missing, and the answer names both.
 	if status, body, header := standGet(t, h, member); status != http.StatusForbidden ||
-		body != `{"error":"forbidden","rights":["core.roles.read","core.system.read"]}`+"\n" || header.Get("Cache-Control") != "no-store" {
+		body != `{"error":"forbidden","rights":["core.groups.read","core.roles.read","core.system.read"]}`+"\n" || header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("without core.system.read: %d %v %s", status, header, body)
 	}
 	// The stand shows every role definition: system.read alone is not enough.
@@ -182,8 +186,45 @@ func TestStandWiring(t *testing.T) {
 	if err := c.roles.AssignAs(ctx, by, technikID, "technik"); err != nil {
 		t.Fatal(err)
 	}
-	if status, body, _ := standGet(t, h, technik); status != http.StatusForbidden || body != `{"error":"forbidden","rights":["core.roles.read"]}`+"\n" {
+	if status, body, _ := standGet(t, h, technik); status != http.StatusForbidden || body != `{"error":"forbidden","rights":["core.groups.read","core.roles.read"]}`+"\n" {
 		t.Fatalf("with core.system.read only: %d %s", status, body)
+	}
+	// It shows the groups with their bindings as well: roles.read is not
+	// enough.
+	if _, err := c.roles.SetRights(ctx, by, "technik", []access.Right{access.SystemRead, access.RolesRead}); err != nil {
+		t.Fatal(err)
+	}
+	if status, body, _ := standGet(t, h, technik); status != http.StatusForbidden || body != `{"error":"forbidden","rights":["core.groups.read"]}`+"\n" {
+		t.Fatalf("without core.groups.read: %d %s", status, body)
+	}
+
+	// The club structure: a department with a fee type and the member, a
+	// rule group bound to vorstand, a manual group with the member.
+	dept, err := c.departments.Create(ctx, by, departments.NewDepartment{Name: "Fußball", Key: "fussball"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fee, err := c.departments.CreateFeeType(ctx, by, dept.ID, departments.NewFeeType{Name: "Jugend", Key: "jugend"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.departments.Add(ctx, by, memberID, departments.NewMembership{DepartmentID: dept.ID, FeeTypeID: fee.ID, StartedOn: "2020-01-01"}); err != nil {
+		t.Fatal(err)
+	}
+	rule, err := c.groups.Create(ctx, by, groups.NewGroup{Name: "Jugend", Key: "jugend", Kind: groups.KindRule,
+		Rule: []groups.RuleLine{{DepartmentID: dept.ID, FeeTypeID: fee.ID}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.roles.BindGroup(ctx, by, "vorstand", rule.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	manual, err := c.groups.Create(ctx, by, groups.NewGroup{Name: "Helfer", Key: "helfer", Kind: groups.KindManual})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.groups.AddMember(ctx, by, manual.ID, memberID); err != nil {
+		t.Fatal(err)
 	}
 
 	status, body, header := standGet(t, h, admin)
@@ -215,6 +256,19 @@ func TestStandWiring(t *testing.T) {
 	if !slices.ContainsFunc(s.Roles, func(r stand.Role) bool { return r.ID == "admin" && r.Builtin }) {
 		t.Fatalf("no admin role: %+v", s.Roles)
 	}
+	wantDepts := []stand.Department{{Key: "fussball", Name: "Fußball", FeeTypes: []stand.FeeType{{Key: "jugend", Name: "Jugend"}}}}
+	wantGroups := []stand.Group{
+		{Key: "helfer", Name: "Helfer", Kind: stand.KindManual, Rule: []stand.RuleLine{}, Roles: []string{}},
+		{Key: "jugend", Name: "Jugend", Kind: stand.KindRule, Rule: []stand.RuleLine{{Department: "fussball", FeeType: "jugend"}}, Roles: []string{"vorstand"}},
+	}
+	if s.Format != stand.Format || !reflect.DeepEqual(s.Departments, wantDepts) || !reflect.DeepEqual(s.Groups, wantGroups) {
+		t.Fatalf("structure: %+v %+v", s.Departments, s.Groups)
+	}
+	for _, field := range []string{`"member_id"`, `"members"`, `"account_id"`, `"accounts"`, `"group_members"`, `"memberships"`} {
+		if strings.Contains(body, field) {
+			t.Errorf("the stand has a field %q", field)
+		}
+	}
 
 	// No secrets, no members, accounts or assignments.
 	secrets := map[string]string{
@@ -234,6 +288,10 @@ func TestStandWiring(t *testing.T) {
 		"admin account":     adminID,
 		"account":           accountID,
 		"technik account":   technikID,
+		"department id":     dept.ID,
+		"fee type id":       fee.ID,
+		"group id":          rule.ID,
+		"manual group id":   manual.ID,
 	}
 	for what, v := range secrets {
 		if v == "" {
@@ -280,5 +338,27 @@ func TestStandWiring(t *testing.T) {
 	}
 	if status, _, _ := standGet(t, h, member); status != http.StatusForbidden {
 		t.Fatalf("without core.system.read, supervisor down: %d", status)
+	}
+}
+
+// The limits a stand file checks are those of the services.
+func TestStandLimits(t *testing.T) {
+	for name, pair := range map[string][2]int{
+		"departments": {stand.MaxDepartments, departments.MaxDepartments},
+		"depth":       {stand.MaxDepth, departments.MaxDepth},
+		"fee types":   {stand.MaxFeeTypes, departments.MaxFeeTypes},
+		"groups":      {stand.MaxGroups, groups.MaxGroups},
+		"rule lines":  {stand.MaxRuleLines, groups.MaxRuleLines},
+		"group roles": {stand.MaxGroupRoles, roles.MaxGroupRoles},
+		"key length":  {64, departments.MaxKeyLen},
+	} {
+		if pair[0] != pair[1] {
+			t.Errorf("%s: stand %d, service %d", name, pair[0], pair[1])
+		}
+	}
+	for k, want := range map[string]bool{"a": true, "fussball-a1": true, "": false, "A": false, "a_b": false, "a.b": false} {
+		if stand.IsKey(k) != want {
+			t.Errorf("IsKey(%q) = %v", k, !want)
+		}
 	}
 }

@@ -43,7 +43,7 @@ var (
 	ErrUnknownMedicine = errors.New("store: unknown veterinary medicine")
 	// ErrStockItemLinked means an item that is part of a jar type or was
 	// filled would be deleted.
-	ErrStockItemLinked = errors.New("store: the stock item is part of a jar type or was filled")
+	ErrStockItemLinked = errors.New("store: the stock item is part of a container or was filled")
 )
 
 // StockError is an item or movement that breaks a rule of its category:
@@ -144,6 +144,8 @@ type StockMovement struct {
 	// SaleID is the sale (or reversal) that booked a SALE (read only).
 	SaleID    *string
 	CreatedAt time.Time
+	// Attachments is the number of its receipts (read only).
+	Attachments int
 }
 
 // StockLot is a lot of an item with stock left.
@@ -558,7 +560,8 @@ func (s *Store) DeleteStockItem(ctx context.Context, actor Actor, id string) err
 }
 
 const movementColumns = `m.id, m.item_id, m.type, m.quantity, m.date, m.supplier, m.lot_number, m.expiry_date, m.total_price, m.note,
-	m.action_id, h.id, h.name, m.filling_id, m.created_by_sub, (SELECT sl.sale_id FROM sale_lines sl WHERE sl.id = m.sale_line_id), m.created_at`
+	m.action_id, h.id, h.name, m.filling_id, m.created_by_sub, (SELECT sl.sale_id FROM sale_lines sl WHERE sl.id = m.sale_line_id), m.created_at,
+	(SELECT count(*) FROM attachments x WHERE x.target_kind = 'movement' AND x.target_id = m.id)`
 
 // movementsFrom joins a movement with the hive of its treatment.
 const movementsFrom = ` FROM stock_movements m LEFT JOIN actions ac ON ac.id = m.action_id LEFT JOIN hives h ON h.id = ac.hive_id `
@@ -569,7 +572,7 @@ func scanMovement(row scanner) (StockMovement, error) {
 	var price sql.NullFloat64
 	var date, created string
 	if err := row.Scan(&m.ID, &m.ItemID, &m.Type, &m.Quantity, &date, &supplier, &lot, &expiry, &price, &note, &action, &hive, &hiveName,
-		&filling, &by, &sale, &created); err != nil {
+		&filling, &by, &sale, &created, &m.Attachments); err != nil {
 		return StockMovement{}, err
 	}
 	m.Supplier, m.LotNumber, m.Note, m.TotalPrice = optString(supplier), optString(lot), optString(note), optFloat(price)

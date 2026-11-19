@@ -81,6 +81,13 @@ type stockMovementJSON struct {
 	CreatedAt  string   `json:"createdAt"`
 }
 
+// movementListJSON is a movement in the history of an item, with the
+// number of its receipts (3d).
+type movementListJSON struct {
+	stockMovementJSON
+	Attachments int `json:"attachments"`
+}
+
 func stockMovementOut(m store.StockMovement) stockMovementJSON {
 	return stockMovementJSON{
 		ID: m.ID, ItemID: m.ItemID, Type: m.Type, Quantity: m.Quantity, Date: store.FormatTime(m.Date), Supplier: m.Supplier,
@@ -383,9 +390,9 @@ func (s *server) listMovements(w http.ResponseWriter, r *http.Request, sess *ses
 		s.fail(w, r, err)
 		return
 	}
-	out := make([]stockMovementJSON, 0, len(list))
+	out := make([]movementListJSON, 0, len(list))
 	for _, m := range list {
-		out = append(out, stockMovementOut(m))
+		out = append(out, movementListJSON{stockMovementOut(m), m.Attachments})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
