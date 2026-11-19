@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import de from '@/locales/de.json';
+import en from '@/locales/en.json';
 import { jsonResponse } from '@/test/render';
 import { ApiError } from './auth';
 import {
@@ -11,17 +13,24 @@ import {
   planTransport,
   refusalOf,
   roleName,
+  reachesOf,
   roleStepsOf,
+  sensitiveRightsOf,
   standFile,
+  STRUCTURE_KINDS,
+  STRUCTURE_NOTE_CODES,
   standFileName,
   storeTransport,
   toPlan,
+  structureStepsOf,
   toTransportJobs,
   type PlanStep,
 } from './transport';
 
 const PLAN_ID = 'a'.repeat(64);
 const step = (kind: string, more: Record<string, unknown> = {}) => ({ kind, module: '', from: '', to: '', role: '', name: '', add: [], remove: [], key: '', ...more });
+/** The fields toPlan adds to a step without structure. */
+const NO_STRUCTURE = { department: '', feeType: '', group: '', parent: '', groupKind: '', rule: null, reach: null, confirm: '' };
 const configSet = (key: string, from: string, to: string) => step('config_set', { key, from, to });
 const update = (module: string) => step('module_update', { module, from: '2026.10.0', to: '2026.11.0' });
 const PLAN = {
@@ -55,7 +64,7 @@ describe('toPlan', () => {
   it('reads a plan', () => {
     const p = toPlan(PLAN);
     expect(p.planId).toBe(PLAN_ID);
-    expect(p.steps[1]).toEqual({ ...update('imkerei'), holders: null });
+    expect(p.steps[1]).toEqual({ ...update('imkerei'), holders: null, ...NO_STRUCTURE });
     expect(p.notes).toEqual([{ code: 'config', path: 'config.log_level' }]);
   });
 
@@ -64,8 +73,8 @@ describe('toPlan', () => {
     const change = step('role_update', { role: 'imker', name: '', add: [], remove: ['imkerei.staende.schreiben'], holders: 3 });
     const p = toPlan({ ...PLAN, steps: [create, change, step('verify')] });
     expect(roleStepsOf(p)).toEqual([
-      { ...create, holders: null },
-      { ...change, holders: 3 },
+      { ...create, holders: null, ...NO_STRUCTURE },
+      { ...change, holders: 3, ...NO_STRUCTURE },
     ]);
   });
 
@@ -109,8 +118,78 @@ describe('toPlan', () => {
     ['a blocker with a number', { ...PLAN, blockers: [{ code: 'downgrade', module: 'imkerei', side: '', from: 1, to: '' }] }],
     ['a note without path', { ...PLAN, notes: [{ code: 'config' }] }],
     ['no object', []],
+    ['an unknown kind of step', { ...PLAN, steps: [step('group_delete', { group: 'jugend' })] }],
+    ['a key with capitals', { ...PLAN, steps: [step('group_create', { group: 'Jugend', group_kind: 'manual' })] }],
+    ['a key with shell characters', { ...PLAN, steps: [step('department_create', { department: 'a; rm -rf /' })] }],
+    ['a key that is too long', { ...PLAN, steps: [step('fee_type_create', { department: 'fb', fee_type: 'x'.repeat(65) })] }],
+    ['a parent that is no string', { ...PLAN, steps: [step('department_create', { department: 'fb', parent: 1 })] }],
+    ['an unknown kind of group', { ...PLAN, steps: [step('group_create', { group: 'fb', group_kind: 'auto' })] }],
+    ['a rule line with an invalid key', { ...PLAN, steps: [step('group_create', { group: 'fb', group_kind: 'rule', rule: [{ department: 'F B', subtree: false, fee_type: '' }] })] }],
+    ['a rule line without subtree', { ...PLAN, steps: [step('group_update', { group: 'fb', rule: [{ department: 'fb', fee_type: '' }] })] }],
+    ['a negative reach', { ...PLAN, steps: [step('role_group_bind', { role: 'r', group: 'g', reach: -1, confirm: 'r@g' })] }],
+    ['a broken reach', { ...PLAN, steps: [step('role_group_bind', { role: 'r', group: 'g', reach: 1.5, confirm: 'r@g' })] }],
+    ['a reach as text', { ...PLAN, steps: [step('role_group_bind', { role: 'r', group: 'g', reach: '3', confirm: 'r@g' })] }],
+    ['confirm without reach', { ...PLAN, steps: [step('role_group_bind', { role: 'r', group: 'g', confirm: 'r@g' })] }],
+    ['reach without confirm', { ...PLAN, steps: [step('role_group_bind', { role: 'r', group: 'g', reach: 3 })] }],
+    ['an invalid confirm key', { ...PLAN, steps: [step('group_update', { group: 'g', reach: 3, confirm: 'group:G G' })] }],
   ])('refuses %s', (_, body) => {
     expect(() => toPlan(body)).toThrow(ApiError);
+  });
+
+  it('reads every kind of structure step and every structure note', () => {
+    const rule = [{ department: 'fussball', subtree: true, fee_type: '' }, { department: 'tennis', subtree: false, fee_type: 'jugend' }];
+    const steps = [
+      step('role_update', { role: 'vorstand', add: ['core.roles.write'], reach: 2, confirm: 'role:vorstand' }),
+      step('department_create', { department: 'tennis', name: 'Tennis', parent: '' }),
+      step('department_update', { department: 'fussball', name: 'Fußball e.V.' }),
+      step('fee_type_create', { department: 'tennis', fee_type: 'jugend', name: 'Jugend' }),
+      step('fee_type_update', { department: 'fussball', fee_type: 'voll', name: 'Voll' }),
+      step('group_create', { group: 'fb-alle', name: 'Fußball alle', group_kind: 'rule', rule }),
+      step('group_update', { group: 'aktive', rule: [rule[0]], reach: 0, confirm: 'group:aktive' }),
+      step('role_group_bind', { role: 'r', group: 'g', reach: 3, confirm: 'r@g' }),
+      step('verify'),
+    ];
+    const notes = ['department_moved', 'group_kind_differs', 'key_missing', 'binding_only_current', 'binding_admin', 'binding_role_missing'].map((code) => ({
+      code,
+      path: `groups.x.${code}`,
+    }));
+    const p = toPlan({ ...PLAN, steps, notes });
+    expect(structureStepsOf(p).map((s) => s.kind)).toEqual([
+      'department_create',
+      'department_update',
+      'fee_type_create',
+      'fee_type_update',
+      'group_create',
+      'group_update',
+      'role_group_bind',
+    ]);
+    expect(p.steps[5]).toMatchObject({
+      group: 'fb-alle',
+      groupKind: 'rule',
+      rule: [
+        { department: 'fussball', subtree: true, feeType: '' },
+        { department: 'tennis', subtree: false, feeType: 'jugend' },
+      ],
+      reach: null,
+      confirm: '',
+    });
+    expect(p.steps[3]).toMatchObject({ department: 'tennis', feeType: 'jugend', rule: null });
+    expect(p.notes.map((n) => n.code)).toEqual(notes.map((n) => n.code));
+    // Exactly the numbers of the core, by their keys, the role_update first.
+    expect(reachesOf(p)).toEqual({ 'role:vorstand': 2, 'group:aktive': 0, 'r@g': 3 });
+  });
+});
+
+describe('sensitiveRightsOf', () => {
+  const text = JSON.stringify({ ...STAND, roles: [{ id: 'r', name: 'R', rights: ['core.members.read', 'core.roles.write', 'core.accounts.lock'] }] });
+  it.each([
+    ['a binding: the sensitive rights of the role in the file', step('role_group_bind', { role: 'r', group: 'g' }), ['core.roles.write', 'core.accounts.lock']],
+    ['a binding of a role the file does not have', step('role_group_bind', { role: 'x', group: 'g' }), []],
+    ['a role_update: the sensitive rights it gains', step('role_update', { role: 'r', add: ['core.roles.write', 'core.members.read'] }), ['core.roles.write']],
+    ['another step', step('group_create', { group: 'g', group_kind: 'manual' }), []],
+  ])('%s', (_, raw, want) => {
+    const s = toPlan({ ...PLAN, steps: [raw] }).steps[0]!;
+    expect(sensitiveRightsOf(s, text)).toEqual(want);
   });
 });
 
@@ -165,11 +244,13 @@ describe('requests', () => {
   it('plans the stand of the file', async () => {
     const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse(PLAN));
     vi.stubGlobal('fetch', mock);
-    const p = await planTransport(JSON.stringify(STAND, null, 2));
+    const p = await planTransport(JSON.stringify(STAND, null, 2), { withDepartments: false });
     expect(p.planId).toBe(PLAN_ID);
     const [input, init] = mock.mock.calls[0]!;
     expect(`${init?.method} ${String(input)}`).toBe('POST /api/v1/transport/plan');
-    expect(JSON.parse(String(init?.body))).toEqual(STAND);
+    expect(JSON.parse(String(init?.body))).toEqual({ stand: STAND, with_departments: false });
+    await planTransport(JSON.stringify(STAND), { withDepartments: true });
+    expect(JSON.parse(String(mock.mock.calls[1]![1]?.body))).toEqual({ stand: STAND, with_departments: true });
   });
 
   it.each([
@@ -178,31 +259,52 @@ describe('requests', () => {
   ])('sends nothing for %s', async (_, text) => {
     const mock = vi.fn();
     vi.stubGlobal('fetch', mock);
-    await expect(planTransport(text)).rejects.toMatchObject({ status: 400, code: 'invalid_stand' });
+    await expect(planTransport(text, { withDepartments: false })).rejects.toMatchObject({ status: 400, code: 'invalid_stand' });
     expect(mock).not.toHaveBeenCalled();
   });
 
   it('applies exactly the plan', async () => {
     const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ job: JOB, roles_applied: true }, 202));
     vi.stubGlobal('fetch', mock);
-    const applied = await applyTransport(JSON.stringify(STAND), PLAN_ID);
+    const applied = await applyTransport(JSON.stringify(STAND), toPlan(PLAN), { withDepartments: false });
     expect(applied.job?.id).toBe(JOB.id);
     expect(applied.rolesApplied).toBe(true);
     const [input, init] = mock.mock.calls[0]!;
     expect(`${init?.method} ${String(input)}`).toBe('POST /api/v1/transport/apply');
-    expect(JSON.parse(String(init?.body))).toEqual({ stand: STAND, plan_id: PLAN_ID });
+    expect(JSON.parse(String(init?.body))).toEqual({ stand: STAND, plan_id: PLAN_ID, with_departments: false });
+  });
+
+  it('confirms the structure and exactly the reach of the plan', async () => {
+    const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ roles_applied: true, verified: true }));
+    vi.stubGlobal('fetch', mock);
+    const plan = toPlan({
+      ...PLAN,
+      steps: [
+        step('group_create', { group: 'g', group_kind: 'manual', name: 'G' }),
+        step('group_update', { group: 'g2', name: 'G2', reach: 0, confirm: 'group:g2' }),
+        step('role_group_bind', { role: 'r', group: 'g', reach: 3, confirm: 'r@g' }),
+      ],
+    });
+    await applyTransport(JSON.stringify(STAND), plan, { withDepartments: true });
+    expect(JSON.parse(String(mock.mock.calls[0]![1]?.body))).toEqual({
+      stand: STAND,
+      plan_id: PLAN_ID,
+      with_departments: true,
+      confirm_structure: true,
+      confirm_reach: { 'group:g2': 0, 'r@g': 3 },
+    });
   });
 
   it('applies a plan of roles only', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ roles_applied: true, verified: true })));
-    expect(await applyTransport(JSON.stringify(STAND), PLAN_ID)).toEqual({ job: null, rolesApplied: true, verified: true, jobError: '' });
+    expect(await applyTransport(JSON.stringify(STAND), toPlan(PLAN), { withDepartments: false })).toEqual({ job: null, rolesApplied: true, verified: true, jobError: '' });
   });
 
   it('tells when the roles were applied but the job did not start', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'busy', roles_applied: true }, 409)));
-    expect(await applyTransport(JSON.stringify(STAND), PLAN_ID)).toEqual({ job: null, rolesApplied: true, verified: false, jobError: 'busy' });
+    expect(await applyTransport(JSON.stringify(STAND), toPlan(PLAN), { withDepartments: false })).toEqual({ job: null, rolesApplied: true, verified: false, jobError: 'busy' });
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'busy' }, 409)));
-    await expect(applyTransport(JSON.stringify(STAND), PLAN_ID)).rejects.toMatchObject({ status: 409, code: 'busy' });
+    await expect(applyTransport(JSON.stringify(STAND), toPlan(PLAN), { withDepartments: false })).rejects.toMatchObject({ status: 409, code: 'busy' });
   });
 
   it('downloads the own stand as a file', async () => {
@@ -257,8 +359,11 @@ describe('stand file', () => {
 describe('stored file', () => {
   it('keeps the file for this tab and forgets it', () => {
     expect(loadStored()).toBeNull();
-    expect(storeTransport({ name: 'test.json', text: '{}', step: 1 })).toBe(true);
-    expect(loadStored()).toEqual({ name: 'test.json', text: '{}', step: 1 });
+    expect(storeTransport({ name: 'test.json', text: '{}', step: 1, withDepartments: true })).toBe(true);
+    expect(loadStored()).toEqual({ name: 'test.json', text: '{}', step: 1, withDepartments: true });
+    // A kept file of an older page has no switch: off.
+    window.sessionStorage.setItem('vos-transport', '{"name":"a.json","text":"{}","step":1}');
+    expect(loadStored()).toEqual({ name: 'a.json', text: '{}', step: 1, withDepartments: false });
     forgetStored();
     expect(loadStored()).toBeNull();
   });
@@ -280,5 +385,28 @@ describe('roleName', () => {
     ['A\u2028B\u2029C', 'A\\u2028B\\u2029C'],
   ])('%j', (name, want) => {
     expect(roleName(name)).toBe(want);
+  });
+});
+
+describe('texts of the club structure', () => {
+  it.each([
+    ['de', de],
+    ['en', en],
+  ])('%s has a text and an advice for every structure note and a text for every step', (_, locale) => {
+    const t = locale.transport as unknown as Record<string, Record<string, string>>;
+    for (const code of STRUCTURE_NOTE_CODES) {
+      expect(t.note![code], code).toBeTruthy();
+      expect(t.noteAdvice![code], code).toBeTruthy();
+    }
+    for (const key of ['departmentCreate', 'departmentUpdate', 'feeTypeCreate', 'feeTypeUpdate', 'groupCreateRule', 'groupCreateManual', 'groupUpdate', 'bind']) {
+      expect(t.structure![key], key).toBeTruthy();
+    }
+    expect(STRUCTURE_KINDS).toHaveLength(7);
+  });
+
+  it('never says "gebunden" for a role and a group in de', () => {
+    expect(JSON.stringify(de.transport)).not.toMatch(/gebunden/);
+    expect(JSON.stringify(de.admin.terminal.confirm)).not.toMatch(/gebunden/);
+    expect(JSON.stringify(en.transport)).not.toMatch(/\bbound\b/);
   });
 });

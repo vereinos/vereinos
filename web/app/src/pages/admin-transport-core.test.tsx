@@ -542,16 +542,17 @@ describe('the card of a failed update', () => {
 
 describe('the start after the reload', () => {
   const keep = () => {
-    window.sessionStorage.setItem('vos-transport', JSON.stringify({ name: 'test.json', text: JSON.stringify(STAND), step: 0 }));
+    window.sessionStorage.setItem('vos-transport', JSON.stringify({ name: 'test.json', text: JSON.stringify(STAND), step: 0, withDepartments: true }));
     window.sessionStorage.setItem(REPLAN, '1');
   };
 
-  it('plans the kept file at once and forgets the mark', async () => {
+  it('plans the kept file at once, with the kept switch, and forgets the mark', async () => {
     keep();
     const mock = stub({ [PLAN]: answer(MODULES_PLAN) });
     const app = await open();
     expect(heading(app)).toBe(T.plan.title);
-    expect(bodies(mock, PLAN)).toEqual([STAND]);
+    expect(bodies(mock, PLAN)).toEqual([{ stand: STAND, with_departments: true }]);
+    expect(app.container.querySelector<HTMLInputElement>('[data-transport-departments] input')?.checked).toBe(true);
     expect(button(app.container, T.next)).toBeTruthy();
     expect(window.sessionStorage.getItem(REPLAN)).toBeNull();
     expect(window.sessionStorage.getItem('vos-transport')).toBeNull();

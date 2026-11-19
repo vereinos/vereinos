@@ -143,8 +143,8 @@ func TestStandApply(t *testing.T) {
 			"5. role_group_bind: trainer: bound to group tennis (affects nobody yet; confirm trainer@tennis)\n",
 			"note: groups.vereinsheim.rule.tennis-jugend: production has no department tennis-jugend; --with-departments brings it",
 			"refused: the plan creates or changes departments, fee types or groups, or hands out roles through groups.\n",
-			"which the web interface cannot give yet", "What works today: make the structure steps above by hand in Administration → Structure",
-			"then run vos stand apply again for the roles and modules; nothing was done\n"}, []string{"\u202e", "affects 0"}, ""},
+			"run vos stand apply in the web terminal\nand tick every step in the confirmation in the browser next to it; nothing was done\n"},
+			[]string{"\u202e", "affects 0", "by hand", "cannot give yet"}, ""},
 		{"a structure step without a right", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  reply(http.StatusOK, structurePlan),
 			"POST " + transportApplyPath: reply(http.StatusForbidden, map[string]any{"error": "roles_forbidden", "rights": []string{"core.groups.write", "x\x1b[2J"}}),
@@ -156,7 +156,7 @@ func TestStandApply(t *testing.T) {
 		{"a structure step production does not take", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  reply(http.StatusOK, structurePlan),
 			"POST " + transportApplyPath: reply(http.StatusConflict, map[string]any{"error": "structure_invalid"}),
-		}, 3, []string{"refused: production does not take a step of the club structure", "the log of the core names the step (journalctl -u vos-core)"}, nil, ""},
+		}, 3, []string{"refused: production does not take a step of the club structure", "the log of the core names the step, ask whoever runs the server"}, []string{"journalctl"}, ""},
 		{"structure applied", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  sequence(structurePlan, emptyPlan),
 			"POST " + transportApplyPath: reply(http.StatusOK, map[string]any{"roles_applied": true, "verified": true}),

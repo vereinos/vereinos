@@ -367,10 +367,54 @@ func (p Plan) terminalRoles(holders map[string]int) []terminal.RoleStep {
 	var out []terminal.RoleStep
 	for _, s := range p.Steps {
 		if isRoleStep(s) {
-			out = append(out, terminal.RoleStep{Kind: s.Kind, Role: s.Role, Name: s.Name, Add: s.Add, Remove: s.Remove, Holders: holdersOf(s, holders)})
+			out = append(out, terminal.RoleStep{Kind: s.Kind, Role: s.Role, Name: s.Name, Add: s.Add, Remove: s.Remove, Holders: holdersOf(s, holders),
+				Reach: s.Reach, Confirm: s.Confirm})
 		}
 	}
 	return out
+}
+
+// terminalStructure are the structure steps of p as a confirmation shows
+// them: keys, names from the file, rules and the reach with its confirm
+// key, and the sensitive rights of the role a binding hands out, as
+// target or else production defines it; never a member or an account.
+func (p Plan) terminalStructure(target stand.Stand) []terminal.StructureStep {
+	var out []terminal.StructureStep
+	for _, s := range p.Steps {
+		if !s.IsStructure() {
+			continue
+		}
+		ts := terminal.StructureStep{Kind: s.Kind, Department: s.Department, FeeType: s.FeeType, Group: s.Group, Parent: s.Parent,
+			GroupKind: s.GroupKind, Role: s.Role, Name: s.Name, Reach: s.Reach, Confirm: s.Confirm}
+		for _, l := range s.Rule {
+			ts.Rule = append(ts.Rule, terminal.RuleLine(l))
+		}
+		if s.Kind == stand.StepRoleGroupBind {
+			ts.Sensitive = sensitiveOf(s.Role, target, p.current)
+		}
+		out = append(out, ts)
+	}
+	return out
+}
+
+// sensitiveOf returns the sensitive rights (roles.Sensitive) of role as
+// the first of stands that has it defines them.
+func sensitiveOf(role string, stands ...stand.Stand) []string {
+	for _, st := range stands {
+		for _, r := range st.Roles {
+			if r.ID != role {
+				continue
+			}
+			var out []string
+			for _, right := range r.Rights {
+				if roles.Sensitive(access.Right(right)) {
+					out = append(out, right)
+				}
+			}
+			return out
+		}
+	}
+	return nil
 }
 
 // holdersOf is the number of holders shown for s: only a role_update

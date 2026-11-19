@@ -2,16 +2,16 @@ testdata/stand-struct-test.json -> testdata/stand-struct-prod.json
 1. role_create: trainer: name "Trainer \u202e"; rights +core.members.read +core.roles.read +core.roles.write
    no command by hand: vos stand apply TARGET.json, confirmed in the browser
 2. group_create: ordner: manual group, name "Ordner"
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 3. group_update: aktive: name "Aktive" -> "Aktive Jugend"; rule -> fussball (with sub-departments)
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 4. role_group_bind: trainer: bound to group aktive
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   by vos stand apply TARGET.json, confirmed step by step in the browser
    warning: everyone in group aktive gets the sensitive core.roles.write
 5. role_group_bind: vorstand: bound to group aktive
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 6. role_group_bind: kasse: bound to group ordner
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 7. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
    vos stand show --out NEW.json
    vos stand plan TARGET.json NEW.json

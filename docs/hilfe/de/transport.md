@@ -5,7 +5,7 @@ Wer eine Test-Installation und eine Produktion betreibt, probiert neue Modul-Ver
 ## Stand vorbereiten {#vorbereiten}
 
 Der **Stand** ist eine kleine JSON-Datei mit den Versionen von Kern und Modulen, den Einstellungen ohne Geheimnisse und den Rollen. Personenbezogene Daten stehen nicht darin.
-1. Öffne auf der **Test-Installation** **Verwaltung → Transport** und wähle **Stand dieser Installation herunterladen**. Dafür brauchst du dort die Rechte `core.system.read` und `core.roles.read`.
+1. Öffne auf der **Test-Installation** **Verwaltung → Transport** und wähle **Stand dieser Installation herunterladen**. Dafür brauchst du dort die Rechte `core.system.read`, `core.roles.read` und `core.groups.read`.
 2. Öffne auf der **Produktion** **Verwaltung → Transport** und wähle diese Datei aus. Sie geht nur an die Produktion, die nichts davon speichert.
 
 Die Datei darf höchstens 1 MiB groß sein. Wer lieber im Terminal arbeitet, holt sie mit `vos stand show --out test.json`.
@@ -19,6 +19,8 @@ Die Produktion vergleicht die Datei mit ihrem eigenen Stand und zeigt den Plan. 
 - **Rollen:** neue Rollen und geänderte Rollen, je mit den Rechten, die dazukommen. Rechte, die wegfallen, stehen getrennt und farbig hervorgehoben, zusammen mit der Zahl der Konten, die diese Rolle haben: Sie verlieren diese Rechte, wenn keine andere Rolle sie ihnen gibt. Wer welche Rolle hat, ändert der Transport nie.
 - **Konfiguration (von Hand):** die Aufbewahrungsfrist der Mitglieder und der Speicherplatz des Postfachs, wenn sie sich unterscheiden, je mit „alt → neu“ und den Befehlen für den Server, siehe [Konfiguration von Hand](#konfiguration).
 - **Hinweise:** andere Einstellungen, die sich unterscheiden (Werte dieser Installation wie die Adresse, die ein Transport nie überträgt), Rollen, die nur in der Produktion stehen (der Transport löscht nie eine Rolle), eingebaute Rollen wie `admin` (sie kommen mit der Version von VereinOS) und Module, die nur in der Produktion laufen. Der Transport ändert sie nicht und entfernt nie ein Modul.
+
+Bringt der Plan Gruppen, Regeln oder verbundene Rollen mit, steht er im Abschnitt **Vereinsstruktur**, siehe [Vereinsstruktur transportieren](/hilfe/transport-struktur).
 
 Ist ein Modul neu, installiere es zuerst unter **Verwaltung → Module**, siehe [Modul installieren](/hilfe/module#installieren). Bekäme eine Rolle ein Recht, das die Produktion nicht kennt, fehlt dort das Modul dazu oder es ist älter: Aktualisiere zuerst das Modul. Steht da, es gebe nichts zu transportieren, hat die Produktion schon diese Versionen und Rollen.
 

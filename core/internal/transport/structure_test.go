@@ -17,6 +17,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"codeberg.org/oerm/vereinos/core/internal/terminal"
 )
 
 const stamp = "2026-01-01T00:00:00Z"
@@ -263,11 +264,6 @@ func TestApplyStructureConfirmation(t *testing.T) {
 			t.Fatalf("%s: %d %s", name, code, body)
 		}
 	}
-	// From the web terminal the confirmation cannot show the reach yet.
-	rec := c.do("stale", ApplyPath, applyBody(target, p.PlanID), "t1")
-	if rec.Code != http.StatusConflict || strings.TrimSpace(rec.Body.String()) != reach || len(c.conf.requested) != 0 {
-		t.Fatalf("terminal: %d %s", rec.Code, rec.Body)
-	}
 	if c.snapshot(t) != before || len(c.audit.all()) != 0 {
 		t.Fatal("something changed")
 	}
@@ -479,6 +475,162 @@ func TestPlanWithDepartments(t *testing.T) {
 	for _, bad := range []string{`{"stand":{},"with_departments":true}`, `{"stand":` + string(stand.Encode(s)) + `,"other":1}`} {
 		if rec := c.do("admin", PlanPath, bad); rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", bad, rec.Code)
+		}
+	}
+}
+
+// From the web terminal apply asks for a confirmation in the browser with
+// the structure steps and their reach, never a person; RunConfirmed plans
+// once more with the departments and applies only what the browser
+// confirmed with the numbers of that plan.
+func TestApplyStructureTerminal(t *testing.T) {
+	c := newClubEnv(t)
+	ctx := context.Background()
+	who := access.Principal{ID: acc1, Fresh: true}
+	target := c.withGroup(t)
+	target.Departments = append(target.Departments, stand.Department{Key: "tennis", Name: "Tennis", FeeTypes: []stand.FeeType{}})
+	p := planWith(t, c.env, target, true)
+	body := `{"stand":` + string(stand.Encode(target)) + `,"plan_id":"` + p.PlanID + `","with_departments":true}`
+	before := c.snapshot(t)
+	rec := c.do("stale", ApplyPath, body, "t1")
+	if rec.Code != http.StatusAccepted || len(c.conf.requested) != 1 {
+		t.Fatalf("terminal: %d %s", rec.Code, rec.Body)
+	}
+	a := c.conf.requested[0]
+	want := []terminal.StructureStep{
+		{Kind: "department_create", Department: "tennis", Name: "Tennis"},
+		{Kind: "group_create", Group: "fb-alle", Name: "Fußball alle", GroupKind: "rule", Rule: []terminal.RuleLine{{Department: "fussball"}}},
+		{Kind: "role_group_bind", Role: "imker", Group: "fb-alle", Reach: intp(3), Confirm: "imker@fb-alle"},
+	}
+	if !a.WithDepartments || a.PlanID != p.PlanID || !reflect.DeepEqual(a.Structure, want) {
+		t.Fatalf("action %+v", a)
+	}
+	if msg, _ := json.Marshal(a); strings.Contains(string(msg), "-4000-8000-") {
+		t.Fatalf("the confirmation names a member or an account: %s", msg)
+	}
+
+	for name, conf := range map[string]struct {
+		structure bool
+		reach     map[string]int
+	}{
+		"nothing":       {},
+		"no structure":  {false, map[string]int{"imker@fb-alle": 3}},
+		"no reach":      {true, nil},
+		"wrong reach":   {true, map[string]int{"imker@fb-alle": 2}},
+		"another's key": {true, map[string]int{"imker@aktive": 3}},
+	} {
+		run := a
+		run.ConfirmStructure, run.ConfirmReach = conf.structure, conf.reach
+		if _, _, status, code := c.h.RunConfirmed(ctx, who, "sess-t", run); status != http.StatusConflict || code != RefusalConfirmationRequired {
+			t.Fatalf("%s: %d %s", name, status, code)
+		}
+	}
+	if c.snapshot(t) != before || len(c.audit.all()) != 0 {
+		t.Fatal("something changed")
+	}
+
+	// A plan without departments is another plan.
+	run := a
+	run.WithDepartments, run.ConfirmStructure, run.ConfirmReach = false, true, map[string]int{"imker@fb-alle": 3}
+	if _, _, status, code := c.h.RunConfirmed(ctx, who, "sess-t", run); status != http.StatusConflict || code != "plan_changed" {
+		t.Fatalf("without departments: %d %s", status, code)
+	}
+	run.WithDepartments = true
+	id, ans, status, code := c.h.RunConfirmed(ctx, who, "sess-t", run)
+	if code != "" || id != "" || ans != (rolesOnlyJSON{RolesApplied: true, Verified: true}) {
+		t.Fatalf("confirmed: %q %v %d %s", id, ans, status, code)
+	}
+	if e := c.audit.all()[0]; e.Details["via"] != ViaTerminal || e.Details["bindings"] != "1" || e.Details["departments"] != "1" {
+		t.Fatalf("transport.apply %+v", e.Details)
+	}
+	var sources []string
+	for _, re := range c.roleEntries(t) {
+		if re.Action == "department.create" || re.Action == "group.create" || re.Action == "role.group_bind" {
+			sources = append(sources, re.Action+"="+re.Details["source"])
+		}
+	}
+	// Two of the club env, three of the transport.
+	if want := []string{"department.create=", "group.create=", "department.create=transport", "group.create=transport", "role.group_bind=transport"}; !reflect.DeepEqual(sources[len(sources)-3:], want[2:]) {
+		t.Fatalf("entries %v", sources)
+	}
+}
+
+// From the web terminal a reach that changes between the request and the
+// confirmation changes the plan: nothing is applied.
+func TestApplyStructureTerminalReachChanged(t *testing.T) {
+	c := newClubEnv(t)
+	target := c.withGroup(t)
+	p := planWith(t, c.env, target, false)
+	if rec := c.do("stale", ApplyPath, applyBody(target, p.PlanID), "t1"); rec.Code != http.StatusAccepted {
+		t.Fatalf("terminal: %d %s", rec.Code, rec.Body)
+	}
+	a := c.conf.requested[0]
+	a.ConfirmStructure, a.ConfirmReach = true, map[string]int{"imker@fb-alle": 3}
+	c.member(t, 3)
+	before := c.snapshot(t)
+	if _, _, status, code := c.h.RunConfirmed(context.Background(), access.Principal{ID: acc1, Fresh: true}, "sess-t", a); status != http.StatusConflict || code != "plan_changed" {
+		t.Fatalf("%d %s", status, code)
+	}
+	if c.snapshot(t) != before || len(c.audit.all()) != 0 {
+		t.Fatal("something changed")
+	}
+}
+
+// release checks the confirmation once more against the plan of its
+// write transaction: without it nothing is applied.
+func TestReleaseChecksConfirmationInTx(t *testing.T) {
+	c := newClubEnv(t)
+	ctx := context.Background()
+	target := c.withGroup(t)
+	plan, err := c.h.planned(ctx, target, stand.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := c.snapshot(t)
+	rq := requester{p: access.Principal{ID: acc1, Fresh: true}, via: ViaWeb, confirm: confirmation{structure: true, reach: map[string]int{"imker@fb-alle": 2}}}
+	out := c.h.release(ctx, rq, target, plan)
+	if out.status != http.StatusConflict || out.code != RefusalConfirmationRequired || !reflect.DeepEqual(out.reach, map[string]int{"imker@fb-alle": 3}) {
+		t.Fatalf("%+v", out)
+	}
+	// Only the two entries of the transport itself, in the fake log.
+	if c.snapshot(t) != before || len(c.audit.all()) != 2 {
+		t.Fatal("something changed")
+	}
+}
+
+// More structure steps than the confirmation next to a terminal shows are
+// refused there before anything is asked for.
+func TestApplyStructureTerminalTooMany(t *testing.T) {
+	c := newClubEnv(t)
+	target := c.withGroup(t)
+	for i := range stand.MaxDepartments - 1 {
+		target.Departments = append(target.Departments, stand.Department{Key: fmt.Sprintf("d%03d", i), Name: "D", FeeTypes: []stand.FeeType{}})
+	}
+	p := planWith(t, c.env, target, true)
+	if !p.Applicable || len(p.Steps) <= terminal.MaxStructureSteps {
+		t.Fatalf("plan with %d steps: %s", len(p.Steps), p.Refusal)
+	}
+	body := `{"stand":` + string(stand.Encode(target)) + `,"plan_id":"` + p.PlanID + `","with_departments":true}`
+	if rec := c.do("stale", ApplyPath, body, "t1"); rec.Code != http.StatusConflict || errorOf(rec) != CodeTooManyStructureSteps || len(c.conf.requested) != 0 {
+		t.Fatalf("terminal: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The warning next to a binding names the sensitive rights of its role as
+// the file defines it, else as production does.
+func TestSensitiveOf(t *testing.T) {
+	target := stand.Stand{Roles: []stand.Role{{ID: "kasse", Rights: []string{"core.members.read", "core.roles.write", "core.accounts.lock"}}}}
+	current := stand.Stand{Roles: []stand.Role{{ID: "kasse", Rights: []string{"core.roles.write"}}, {ID: "vorstand", Rights: []string{"core.accounts.lock"}}}}
+	for _, tc := range []struct {
+		role string
+		want []string
+	}{
+		{"kasse", []string{"core.roles.write", "core.accounts.lock"}},
+		{"vorstand", []string{"core.accounts.lock"}},
+		{"imker", nil},
+	} {
+		if got := sensitiveOf(tc.role, target, current); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.role, got, tc.want)
 		}
 	}
 }

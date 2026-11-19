@@ -582,10 +582,10 @@ func TestConfirmTransport(t *testing.T) {
 			}
 			msg := readText(t, ce.ws)
 			var got map[string]any
-			if err := json.Unmarshal(msg, &got); err != nil || got["type"] != "confirm" || got["action"] != ActionTransport || got["plan_id"] != transportAction.PlanID || len(got) != 9 {
+			if err := json.Unmarshal(msg, &got); err != nil || got["type"] != "confirm" || got["action"] != ActionTransport || got["plan_id"] != transportAction.PlanID || len(got) != 11 {
 				t.Fatalf("message %s", msg)
 			}
-			if !strings.Contains(string(msg), `"steps":[{"module":"imkerei","from":"2026.10.0","to":"2026.11.0"},{"module":"kasse","from":"2026.10.1","to":"2026.11.0"}],"roles":[]}`) ||
+			if !strings.Contains(string(msg), `"steps":[{"module":"imkerei","from":"2026.10.0","to":"2026.11.0"},{"module":"kasse","from":"2026.10.1","to":"2026.11.0"}],"roles":[],"structure":[]}`) ||
 				strings.Contains(string(msg), "vereinos-stand") {
 				t.Fatalf("message %s", msg)
 			}
@@ -625,7 +625,7 @@ func TestConfirmTransportRoles(t *testing.T) {
 	}
 	msg := string(readText(t, ce.ws))
 	want := `"steps":[],"roles":[{"kind":"role_create","role":"kasse","name":"Kasse","add":["core.members.read"],"remove":[]},` +
-		`{"kind":"role_update","role":"imker","name":"","add":[],"remove":["imkerei.staende.schreiben"],"holders":2}]}`
+		`{"kind":"role_update","role":"imker","name":"","add":[],"remove":["imkerei.staende.schreiben"],"holders":2}],"structure":[]}`
 	if !strings.HasSuffix(msg, want) {
 		t.Fatalf("message %s", msg)
 	}
@@ -639,5 +639,70 @@ func TestConfirmTransportRoles(t *testing.T) {
 	}
 	if _, st := shell(http.MethodGet, c.ID); st["state"] != ConfirmConfirmed || st["done"] != true || st["job"] != nil {
 		t.Fatalf("state %v", st)
+	}
+}
+
+// The structure steps of a transport go to the browser with their reach
+// and confirm key, never a member; the browser's confirmation reaches the
+// runner with the action, and only a transport takes one.
+func TestConfirmTransportStructure(t *testing.T) {
+	three, zero := 3, 0
+	a := Action{Action: ActionTransport, PlanID: strings.Repeat("ab", 32), Target: []byte(`{}`), WithDepartments: true,
+		Roles: []RoleStep{{Kind: "role_update", Role: "imker", Add: []string{"core.members.read"}, Reach: &zero, Confirm: "role:imker"}},
+		Structure: []StructureStep{
+			{Kind: "group_create", Group: "fb", Name: "Fußball", GroupKind: "rule", Rule: []RuleLine{{Department: "fussball", Subtree: true}}},
+			{Kind: "role_group_bind", Role: "imker", Group: "fb", Reach: &three, Confirm: "imker@fb", Sensitive: []string{"core.roles.write"}},
+		}}
+	base := `{"action":"transport","module":"","all":false,"plan_id":"` + a.PlanID + `"`
+	for _, tc := range []struct {
+		name   string
+		body   string
+		status int
+		code   string
+		want   map[string]int
+	}{
+		{"confirmed", base + `,"confirm_structure":true,"confirm_reach":{"imker@fb":3,"role:imker":0}}`, http.StatusAccepted, "", map[string]int{"imker@fb": 3, "role:imker": 0}},
+		{"without confirmation", base + `}`, http.StatusAccepted, "", nil},
+		{"confirm_reach not a number", base + `,"confirm_reach":{"imker@fb":"3"}}`, http.StatusBadRequest, "invalid_request", nil},
+		{"confirm_structure not a bool", base + `,"confirm_structure":1}`, http.StatusBadRequest, "invalid_request", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ce := newConfirmEnv(t)
+			c, err := ce.m.Request(context.Background(), ce.agent.TID, a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			msg := string(readText(t, ce.ws))
+			want := `"with_departments":true,"steps":[],"roles":[{"kind":"role_update","role":"imker","name":"","add":["core.members.read"],"remove":[],"reach":0,"confirm":"role:imker"}],` +
+				`"structure":[{"kind":"group_create","department":"","fee_type":"","group":"fb","parent":"","group_kind":"rule","role":"","name":"Fußball","rule":[{"department":"fussball","subtree":true,"fee_type":""}],"sensitive":[]},` +
+				`{"kind":"role_group_bind","department":"","fee_type":"","group":"fb","parent":"","group_kind":"","role":"imker","name":"","rule":null,"reach":3,"confirm":"imker@fb","sensitive":["core.roles.write"]}]}`
+			if !strings.HasSuffix(msg, want) {
+				t.Fatalf("message %s", msg)
+			}
+			status, out := ce.browser(t, http.MethodPost, c.ID, tc.body)
+			if status != tc.status || errorOf(out) != tc.code {
+				t.Fatalf("%d %s, want %d %s", status, out, tc.status, tc.code)
+			}
+			if tc.code != "" {
+				if ce.runs.count() != 0 {
+					t.Fatal("the action ran")
+				}
+				return
+			}
+			got := ce.runs.calls[0]
+			if got.ConfirmStructure != (tc.want != nil) || !reflect.DeepEqual(got.ConfirmReach, tc.want) || got.PlanID != a.PlanID || !got.WithDepartments {
+				t.Fatalf("run %+v", got)
+			}
+		})
+	}
+	// A confirmation of a module action takes none.
+	ce := newConfirmEnv(t)
+	c, err := ce.m.Request(context.Background(), ce.agent.TID, Action{Action: "stop", Module: "imkerei"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readText(t, ce.ws)
+	if status, out := ce.browser(t, http.MethodPost, c.ID, `{"action":"stop","module":"imkerei","all":false,"confirm_structure":true}`); status != http.StatusBadRequest || errorOf(out) != "invalid_request" {
+		t.Fatalf("%d %s", status, out)
 	}
 }

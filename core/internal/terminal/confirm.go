@@ -41,8 +41,9 @@ const (
 	// bounds a loop of requests and cancels that floods the browser with
 	// dialogs.
 	confirmGap = 2 * time.Second
-	// maxConfirmBody bounds the body of a POST.
-	maxConfirmBody = 1 << 10
+	// maxConfirmBody bounds the body of a POST: for a transport the
+	// confirmed reach of up to MaxStructureSteps steps.
+	maxConfirmBody = 64 << 10
 	// noteQueue is how many messages for the browser wait at most.
 	noteQueue = 8
 )
@@ -61,18 +62,29 @@ var (
 // plan by PlanID.
 const ActionTransport = "transport"
 
+// MaxStructureSteps is the most structure steps a confirmation in the
+// browser shows; a transport with more is applied on the transport page.
+const MaxStructureSteps = 200
+
 // Action is what a confirmation stands for: start, stop or backup of
 // Module, with All a backup of every module, or a transport with PlanID,
-// Steps and Roles (no Module). Target is the target stand of a transport:
-// it never goes to the browser, the runner plans with it once more.
+// Steps, Roles, Structure and WithDepartments (no Module). Target is the
+// target stand of a transport: it never goes to the browser, the runner
+// plans with it once more. ConfirmStructure and ConfirmReach are what the
+// browser confirmed: the runner checks them against its new plan.
 type Action struct {
-	Action string     `json:"action"`
-	Module string     `json:"module"`
-	All    bool       `json:"all"`
-	PlanID string     `json:"plan_id,omitempty"`
-	Steps  []Step     `json:"steps,omitempty"`
-	Roles  []RoleStep `json:"roles,omitempty"`
-	Target []byte     `json:"-"`
+	Action          string          `json:"action"`
+	Module          string          `json:"module"`
+	All             bool            `json:"all"`
+	PlanID          string          `json:"plan_id,omitempty"`
+	Steps           []Step          `json:"steps,omitempty"`
+	Roles           []RoleStep      `json:"roles,omitempty"`
+	Structure       []StructureStep `json:"structure,omitempty"`
+	WithDepartments bool            `json:"with_departments,omitempty"`
+	Target          []byte          `json:"-"`
+
+	ConfirmStructure bool           `json:"-"`
+	ConfirmReach     map[string]int `json:"-"`
 }
 
 // Step is one module update of a transport as the browser shows it.
@@ -85,7 +97,9 @@ type Step struct {
 // RoleStep is one role step of a transport as the browser shows it: Kind
 // "role_create" or "role_update", Name the new name ("" if it stays),
 // the rights the role gains and loses, and for a role that loses rights
-// the number of its holders, never who they are.
+// the number of its holders, never who they are; a role_update that adds
+// a sensitive right to a role bound to a rule group has the reach and the
+// confirm key as a StructureStep.
 type RoleStep struct {
 	Kind    string   `json:"kind"`
 	Role    string   `json:"role"`
@@ -93,6 +107,38 @@ type RoleStep struct {
 	Add     []string `json:"add"`
 	Remove  []string `json:"remove"`
 	Holders *int     `json:"holders,omitempty"`
+	Reach   *int     `json:"reach,omitempty"`
+	Confirm string   `json:"confirm,omitempty"`
+}
+
+// StructureStep is one structure step of a transport as the browser
+// shows it: keys, the kind and rule of a new group, the new rule of a
+// group_update (nil if it stays), Name from the stand file (the browser masks hidden
+// characters as for roles), and for a step that hands out roles through a
+// group its reach, confirm key and sensitive rights; never a member or an
+// account.
+type StructureStep struct {
+	Kind       string     `json:"kind"`
+	Department string     `json:"department"`
+	FeeType    string     `json:"fee_type"`
+	Group      string     `json:"group"`
+	Parent     string     `json:"parent"`
+	GroupKind  string     `json:"group_kind"`
+	Role       string     `json:"role"`
+	Name       string     `json:"name"`
+	Rule       []RuleLine `json:"rule"`
+	Reach      *int       `json:"reach,omitempty"`
+	Confirm    string     `json:"confirm,omitempty"`
+	// Sensitive are the sensitive rights a binding hands out, for the
+	// warning next to its reach.
+	Sensitive []string `json:"sensitive"`
+}
+
+// RuleLine is a line of the rule of a group, by keys.
+type RuleLine struct {
+	Department string `json:"department"`
+	Subtree    bool   `json:"subtree"`
+	FeeType    string `json:"fee_type"`
 }
 
 // matches reports whether the browser confirmed exactly a: action,
@@ -121,6 +167,17 @@ func nonNil[T any](list []T) []T {
 		return []T{}
 	}
 	return list
+}
+
+// structureSteps is list with [] for no sensitive rights, as the browser
+// expects them; a rule stays null when the step sets none.
+func structureSteps(list []StructureStep) []StructureStep {
+	out := make([]StructureStep, 0, len(list))
+	for _, s := range list {
+		s.Sensitive = nonNil(s.Sensitive)
+		out = append(out, s)
+	}
+	return out
 }
 
 // roleSteps is list with [] for no rights, as the browser expects them.
@@ -205,16 +262,18 @@ func (m *Manager) Request(_ context.Context, tid string, a Action) (Confirmation
 	expires := c.expires.UTC().Format(time.RFC3339)
 	if a.Action == ActionTransport {
 		s.note(struct {
-			Type      string     `json:"type"`
-			ID        string     `json:"id"`
-			Action    string     `json:"action"`
-			Module    string     `json:"module"`
-			All       bool       `json:"all"`
-			ExpiresAt string     `json:"expires_at"`
-			PlanID    string     `json:"plan_id"`
-			Steps     []Step     `json:"steps"`
-			Roles     []RoleStep `json:"roles"`
-		}{"confirm", c.id, a.Action, a.Module, a.All, expires, a.PlanID, nonNil(a.Steps), roleSteps(a.Roles)})
+			Type            string          `json:"type"`
+			ID              string          `json:"id"`
+			Action          string          `json:"action"`
+			Module          string          `json:"module"`
+			All             bool            `json:"all"`
+			ExpiresAt       string          `json:"expires_at"`
+			PlanID          string          `json:"plan_id"`
+			WithDepartments bool            `json:"with_departments"`
+			Steps           []Step          `json:"steps"`
+			Roles           []RoleStep      `json:"roles"`
+			Structure       []StructureStep `json:"structure"`
+		}{"confirm", c.id, a.Action, a.Module, a.All, expires, a.PlanID, a.WithDepartments, nonNil(a.Steps), roleSteps(a.Roles), structureSteps(a.Structure)})
 	} else {
 		s.note(struct {
 			Type      string `json:"type"`
@@ -409,6 +468,7 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 		return
 	}
 	confirm := r.Method == http.MethodPost
+	var confirmed Action
 	if confirm {
 		if !p.Fresh {
 			writeError(w, http.StatusForbidden, "reauth_required")
@@ -422,6 +482,7 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 			writeError(w, http.StatusConflict, "confirmation_mismatch")
 			return
 		}
+		confirmed = a
 	}
 	m.mu.Lock()
 	m.expireLocked(s, c)
@@ -445,13 +506,16 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 	c.state = ConfirmConfirmed
 	c.timer.Stop()
 	run := m.run
+	// The action as asked for, with what the browser confirmed of it.
+	action := c.action
+	action.ConfirmStructure, action.ConfirmReach = confirmed.ConfirmStructure, confirmed.ConfirmReach
 	m.mu.Unlock()
 
 	var startedID string
 	var job any
 	status, code := http.StatusServiceUnavailable, "unavailable"
 	if run != nil {
-		startedID, job, status, code = run(context.WithoutCancel(r.Context()), p, s.id, c.action)
+		startedID, job, status, code = run(context.WithoutCancel(r.Context()), p, s.id, action)
 	}
 	m.mu.Lock()
 	if code != "" {
@@ -474,7 +538,8 @@ func (m *Manager) serveBrowser(w http.ResponseWriter, r *http.Request, id string
 }
 
 // readAction reads the body of a POST: exactly {"action","module","all"},
-// for a transport with "plan_id".
+// for a transport with "plan_id" and, for the structure steps it showed,
+// "confirm_structure" and "confirm_reach".
 func readAction(w http.ResponseWriter, r *http.Request) (Action, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxConfirmBody))
 	if err != nil {
@@ -482,15 +547,18 @@ func readAction(w http.ResponseWriter, r *http.Request) (Action, bool) {
 		return Action{}, false
 	}
 	var in struct {
-		Action *string `json:"action"`
-		Module *string `json:"module"`
-		All    *bool   `json:"all"`
-		PlanID *string `json:"plan_id"`
+		Action           *string        `json:"action"`
+		Module           *string        `json:"module"`
+		All              *bool          `json:"all"`
+		PlanID           *string        `json:"plan_id"`
+		ConfirmStructure *bool          `json:"confirm_structure"`
+		ConfirmReach     map[string]int `json:"confirm_reach"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil || in.Action == nil || in.Module == nil || in.All == nil ||
-		(in.PlanID != nil) != (*in.Action == ActionTransport) {
+		(in.PlanID != nil) != (*in.Action == ActionTransport) ||
+		(in.PlanID == nil && (in.ConfirmStructure != nil || in.ConfirmReach != nil)) || len(in.ConfirmReach) > MaxStructureSteps {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return Action{}, false
 	}
@@ -501,6 +569,8 @@ func readAction(w http.ResponseWriter, r *http.Request) (Action, bool) {
 	a := Action{Action: *in.Action, Module: *in.Module, All: *in.All}
 	if in.PlanID != nil {
 		a.PlanID = *in.PlanID
+		a.ConfirmStructure = in.ConfirmStructure != nil && *in.ConfirmStructure
+		a.ConfirmReach = in.ConfirmReach
 	}
 	return a, true
 }

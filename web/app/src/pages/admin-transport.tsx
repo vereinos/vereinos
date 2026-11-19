@@ -13,6 +13,7 @@ import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TransportConfig } from '@/components/transport-config';
 import { CoreUpdateProgress, CoreUpdateResult, CoreUpdateSection } from '@/components/transport-core-update';
 import { TransportRoles } from '@/components/transport-roles';
+import { allConfirmed, TransportStructure, type StructureChange } from '@/components/transport-structure';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
@@ -34,7 +35,7 @@ import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { JOB_POLL_MS, MODULES_PATH } from '@/lib/modules';
-import { RIGHT_ROLES_READ } from '@/lib/roles';
+import { RIGHT_ROLES_READ, rightShortKey } from '@/lib/roles';
 import {
   applyTransport,
   BLOCKER_CODES,
@@ -52,9 +53,13 @@ import {
   NOTE_CODES,
   parseStand,
   planTransport,
+  RIGHT_GROUPS_READ,
   REFUSALS,
   refusalOf,
   roleStepsOf,
+  sensitiveRightsOf,
+  STRUCTURE_NOTE_CODES,
+  structureStepsOf,
   STAND_ACCEPT,
   storeTransport,
   takeReplan,
@@ -62,6 +67,7 @@ import {
   updatesOf,
   type Plan,
   type PlanBlocker,
+  type PlanStep,
   type StoredTransport,
   type TransportCode,
   type TransportJob,
@@ -79,10 +85,37 @@ const STEP_HELP = [
 ];
 
 /** Errors of plan and apply that have a text of their own under transport.error. */
-const ERRORS = ['busy', 'supervisor_off', 'supervisor_unavailable', 'too_large', 'invalid_stand', 'roles_forbidden', 'missing_requirement', 'confirmation_required'];
+const ERRORS = [
+  'busy',
+  'supervisor_off',
+  'supervisor_unavailable',
+  'too_large',
+  'invalid_stand',
+  'roles_forbidden',
+  'missing_requirement',
+  'confirmation_required',
+  'structure_conflict',
+  'structure_invalid',
+];
 
-/** A role bound to a rule group would get a sensitive right: only the role editor can confirm its reach. */
-const CONFIRMATION_REQUIRED = 'confirmation_required';
+/** The rights an answer names, such as 403 forbidden or roles_forbidden with "rights"; [] if none. */
+function rightsOf(err: ApiError): string[] {
+  const rights = (err.body as { rights?: unknown } | undefined)?.rights;
+  return Array.isArray(rights) ? rights.filter((r): r is string => typeof r === 'string') : [];
+}
+
+/** Whether the core answered 409 confirmation_required with the reach of the current plan: the plan changed. */
+function reachChanged(err: unknown): boolean {
+  if (!(err instanceof ApiError) || err.status !== 409 || err.code !== 'confirmation_required') return false;
+  const reach = (err.body as { reach?: unknown } | undefined)?.reach;
+  return typeof reach === 'object' && reach !== null;
+}
+
+/** The structure steps and the role steps with a reach of plan, as the list with the checkboxes shows them. */
+function structureChanges(plan: Plan, text: string): StructureChange[] {
+  const roleReach = plan.steps.filter((s) => s.kind === 'role_update' && s.reach !== null);
+  return [...roleReach, ...structureStepsOf(plan)].map((s: PlanStep) => ({ ...s, sensitive: sensitiveRightsOf(s, text) }));
+}
 
 /** Refusals that are solved under Verwaltung → Module. */
 const TO_MODULES = ['install_by_hand', 'unknown_right'];
@@ -147,6 +180,12 @@ export function AdminTransportPage() {
   const [stored, setStored] = useState<StoredTransport | null>(null);
   const [fileError, setFileError] = useState('');
   const [plan, setPlan] = useState<Plan | null>(null);
+  // Departments and fee types are planned only with this switch; kept with "Later".
+  const [withDepartments, setWithDepartments] = useState(false);
+  const withDepartmentsRef = useRef(false);
+  withDepartmentsRef.current = withDepartments;
+  // The confirm keys ticked for the current plan; every new plan clears them.
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -174,13 +213,19 @@ export function AdminTransportPage() {
   jobRef.current = job;
   const updates = plan ? updatesOf(plan) : [];
   const roleSteps = plan ? roleStepsOf(plan) : [];
+  const structure = plan && file ? structureChanges(plan, file.text) : [];
+  const confirmed = allConfirmed(structure, checked);
   const coreStep = plan?.steps.find((s) => s.kind === 'core_update');
   const { withReauth, dialog } = useReauth(
     totp,
-    coreStep ? t('transport.core.confirmDetail', { from: coreStep.from, to: coreStep.to }) : plan ? confirmDetail(t, updates.length, roleSteps.length) : undefined,
+    coreStep
+      ? t('transport.core.confirmDetail', { from: coreStep.from, to: coreStep.to })
+      : plan
+        ? confirmDetail(t, updates.length, roleSteps.length, structureStepsOf(plan).length)
+        : undefined,
   );
-  const ids = { file: useId(), fileHint: useId(), fileError: useId(), own: useId(), steps: useId() };
-  const canDownload = grantsHave(grants, RIGHT_SYSTEM_READ) && grantsHave(grants, RIGHT_ROLES_READ);
+  const ids = { file: useId(), fileHint: useId(), fileError: useId(), own: useId(), steps: useId(), departments: useId(), departmentsHint: useId() };
+  const canDownload = grantsHave(grants, RIGHT_SYSTEM_READ) && grantsHave(grants, RIGHT_ROLES_READ) && grantsHave(grants, RIGHT_GROUPS_READ);
   // On a phone the file can be read and planned; starting waits for a computer.
   const desktop = useDesktopOnly('transport');
 
@@ -195,9 +240,10 @@ export function AdminTransportPage() {
     const kept = loadStored();
     setStored(kept);
     // After the reload that followed a core update: the plan of the kept file.
+    if (kept) setWithDepartments(kept.withDepartments);
     const planKept = async () => {
       if (!replanRef.current || !kept) return;
-      const planned = await loadPlan(kept);
+      const planned = await loadPlan(kept, kept.withDepartments);
       if (controller.signal.aborted) return;
       replanRef.current = false;
       if (!planned) return;
@@ -303,7 +349,7 @@ export function AdminTransportPage() {
     }
     const controller = new AbortController();
     setVerify({ state: 'checking' });
-    planTransport(chosen.text, controller.signal).then(
+    planTransport(chosen.text, { withDepartments: withDepartmentsRef.current }, controller.signal).then(
       (p) => {
         if (controller.signal.aborted) return;
         const verified = p.refusal === 'nothing_to_transport';
@@ -412,6 +458,11 @@ export function AdminTransportPage() {
     if (err instanceof ReauthCancelled) return '';
     if (onError(err) === 'unauthenticated') return '';
     if (!(err instanceof ApiError)) return t('transport.error.generic');
+    const rights = rightsOf(err);
+    const names = rights.map((r) => t(rightShortKey(r) ?? r)).join(', ');
+    // The plan shows the club structure: reading it needs core.groups.read.
+    if (err.status === 403 && rights.includes(RIGHT_GROUPS_READ)) return t('transport.error.groupsRead', { right: names });
+    if (err.code === 'roles_forbidden' && rights.length > 0) return t('transport.error.rolesForbiddenRights', { rights: names, count: rights.length });
     if (ERRORS.includes(err.code)) return t(`transport.error.${err.code}`);
     if ((CORE_REQUEST_ERRORS as readonly string[]).includes(err.code)) return t(`transport.core.error.${err.code}`);
     if ((REFUSALS as readonly string[]).includes(err.code)) return refusalText(t, err.code);
@@ -419,11 +470,12 @@ export function AdminTransportPage() {
     return t('transport.error.generic');
   }
 
-  /** The plan for chosen; a refused file shows at the field. */
-  async function loadPlan(chosen: ChosenFile): Promise<boolean> {
+  /** The plan for chosen; a refused file shows at the field. Every new plan clears the checkboxes. */
+  async function loadPlan(chosen: ChosenFile, departments = withDepartmentsRef.current): Promise<boolean> {
     try {
-      const p = await planTransport(chosen.text);
+      const p = await planTransport(chosen.text, { withDepartments: departments });
       setPlan(p);
+      setChecked(new Set());
       setFileError('');
       return true;
     } catch (err) {
@@ -467,11 +519,28 @@ export function AdminTransportPage() {
       if (await loadPlan(chosen)) goToStep(1);
     });
 
+  /** The switch for departments and fee types: plans the file once more with it. */
+  const toggleDepartments = (on: boolean) =>
+    run(async () => {
+      setWithDepartments(on);
+      withDepartmentsRef.current = on;
+      if (file) await loadPlan(file, on);
+    });
+
+  function check(confirm: string, on: boolean) {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(confirm);
+      else next.delete(confirm);
+      return next;
+    });
+  }
+
   const start = () =>
     run(async () => {
-      if (!file || !plan) return;
+      if (!file || !plan || !confirmed) return;
       try {
-        const applied = await withReauth(() => applyTransport(file.text, plan.planId));
+        const applied = await withReauth(() => applyTransport(file.text, plan, { withDepartments }));
         if (applied.jobError) {
           // The roles are in place; the new plan has only the module updates.
           const reason = errorText(new ApiError(0, applied.jobError));
@@ -489,8 +558,8 @@ export function AdminTransportPage() {
         setAnnounce(applied.rolesApplied ? t('transport.progress.rolesApplied') : '');
         goToStep(3);
       } catch (err) {
-        if (err instanceof ApiError && err.code === 'plan_changed') {
-          // This installation changed since the plan: show the new one.
+        if ((err instanceof ApiError && err.code === 'plan_changed') || reachChanged(err)) {
+          // This installation changed since the plan, or a reach did: show the new plan, nothing ticked.
           if (await loadPlan(file)) {
             goToStep(1);
             setMessage(t('transport.release.planChanged'));
@@ -507,7 +576,7 @@ export function AdminTransportPage() {
       if (!file || !plan) return;
       try {
         const id = await withReauth(() => requestCoreUpdate(file.text, plan.planId));
-        storeTransport({ name: file.name, text: file.text, step: 0 });
+        storeTransport({ name: file.name, text: file.text, step: 0, withDepartments });
         setCore((prev) => ({
           phase: 'downloading',
           step: '',
@@ -567,7 +636,7 @@ export function AdminTransportPage() {
         }
       }
       if (core?.update?.outcome === 'updated') {
-        if (file) storeTransport({ name: file.name, text: file.text, step: 0 });
+        if (file) storeTransport({ name: file.name, text: file.text, step: 0, withDepartments });
         markReplan();
         setAnnounce(t('transport.core.reloading'));
         browserPage.reload();
@@ -602,7 +671,7 @@ export function AdminTransportPage() {
 
   function later() {
     if (busyRef.current) return;
-    if (file && !storeTransport({ name: file.name, text: file.text, step })) {
+    if (file && !storeTransport({ name: file.name, text: file.text, step, withDepartments })) {
       setMessage(t('transport.error.storage'));
       return;
     }
@@ -620,7 +689,7 @@ export function AdminTransportPage() {
     if (busy) return;
     if (step === 0) void toPlan(file);
     else if (step === 1 && plan && refusalOf(plan) === '') goToStep(2);
-    else if (step === 2 && !desktop.blocked) void start();
+    else if (step === 2 && !desktop.blocked && confirmed) void start();
   }
 
   if (view === 'loading') {
@@ -711,8 +780,40 @@ export function AdminTransportPage() {
           </>
         )}
 
+        {step === 1 && file && (
+          <div className="flex flex-col gap-1" data-transport-departments="">
+            <label className="flex min-h-12 cursor-pointer items-center gap-3 text-body-large">
+              <input
+                id={ids.departments}
+                type="checkbox"
+                role="switch"
+                name="vos-transport-departments"
+                checked={withDepartments}
+                aria-describedby={ids.departmentsHint}
+                onChange={(e) => void toggleDepartments(e.target.checked)}
+                className="size-5 shrink-0 accent-primary"
+              />
+              {t('transport.structure.withDepartments')}
+            </label>
+            <p id={ids.departmentsHint} className="text-body-medium text-on-surface-variant">
+              {t('transport.structure.withDepartmentsHint')}
+            </p>
+          </div>
+        )}
+
         {(step === 1 || step === 2) && plan && (
-          <PlanDetails plan={plan} compact={step === 2} core={{ status: core, busy, onUpdate: desktop.blocked ? undefined : () => void startCore() }} />
+          <PlanDetails
+            plan={plan}
+            compact={step === 2}
+            core={{ status: core, busy, onUpdate: desktop.blocked ? undefined : () => void startCore() }}
+            structure={{ steps: structure, checked, onCheck: check }}
+          />
+        )}
+
+        {step === 2 && !confirmed && (
+          <p className="text-body-medium text-on-surface-variant" data-transport-confirm-first="">
+            {t('transport.structure.confirmFirst')}
+          </p>
         )}
 
         {step === 2 && (
@@ -740,7 +841,6 @@ export function AdminTransportPage() {
         <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-transport-message="">
           {message}
         </div>
-        {message === t(`transport.error.${CONFIRMATION_REQUIRED}`) && <HelpLink href={helpHref('rollen', 'gruppen')}>{t('transport.confirmationHelp')}</HelpLink>}
 
         <HelpLink href={coreMode && step === 3 ? helpHref('kern-update', 'ablauf') : STEP_HELP[step]!}>{t('transport.help')}</HelpLink>
 
@@ -772,7 +872,7 @@ export function AdminTransportPage() {
                 </Button>
               )}
               {step === 2 && releasable && !desktop.blocked && (
-                <Button type="submit" className={wrapButtonClass} aria-disabled={busy || undefined}>
+                <Button type="submit" className={cn(wrapButtonClass, !confirmed && 'opacity-38')} aria-disabled={busy || !confirmed || undefined}>
                   <Truck aria-hidden="true" />
                   {t('transport.release.start')}
                 </Button>
@@ -795,11 +895,14 @@ export function AdminTransportPage() {
   );
 }
 
-/** The text of the reauth dialog: what the release does. */
-function confirmDetail(t: TFunction, updates: number, roles: number): string {
-  if (roles === 0) return t('transport.release.confirmDetail', { count: updates });
-  if (updates === 0) return t('transport.release.confirmDetailRoles', { count: roles });
-  return t('transport.release.confirmDetailBoth', { updates, roles });
+/** The text of the reauth dialog: what the release does, with the number of structure steps. */
+function confirmDetail(t: TFunction, updates: number, roles: number, structure: number): string {
+  let text: string;
+  if (updates === 0 && roles === 0) return t('transport.release.confirmDetailStructureOnly', { count: structure });
+  if (roles === 0) text = t('transport.release.confirmDetail', { count: updates });
+  else if (updates === 0) text = t('transport.release.confirmDetailRoles', { count: roles });
+  else text = t('transport.release.confirmDetailBoth', { updates, roles });
+  return structure > 0 ? `${text} ${t('transport.release.confirmDetailStructure', { count: structure })}` : text;
 }
 
 /**
@@ -813,14 +916,18 @@ function PlanDetails({
   plan,
   compact = false,
   core: coreProps,
+  structure,
 }: {
   plan: Plan;
   compact?: boolean;
   /** The state of the core update and how to release it; without, the section has no button. */
   core?: { status: CoreStatus | null; busy: boolean; onUpdate?: () => void };
+  /** The structure steps with their checkboxes; without, the checkboxes are off (the check after a transport). */
+  structure?: { steps: readonly StructureChange[]; checked: ReadonlySet<string>; onCheck: (confirm: string, on: boolean) => void };
 }) {
   const { t } = useTranslation();
-  const ids = { updates: useId(), roles: useId(), config: useId(), blockers: useId(), notes: useId() };
+  const ids = { updates: useId(), roles: useId(), structure: useId(), config: useId(), blockers: useId(), notes: useId() };
+  const structureSteps = structure?.steps ?? structureStepsOf(plan).map((s) => ({ ...s, sensitive: [] }));
   const refusal = refusalOf(plan);
   const updates = updatesOf(plan);
   const roleSteps = roleStepsOf(plan);
@@ -848,7 +955,7 @@ function PlanDetails({
             </p>
           )}
           {refusal === 'config_by_hand' && <HelpLink href={helpHref('transport', 'konfiguration')}>{t('transport.config.help')}</HelpLink>}
-          {refusal === CONFIRMATION_REQUIRED && <HelpLink href={helpHref('rollen', 'gruppen')}>{t('transport.confirmationHelp')}</HelpLink>}
+          {refusal === 'confirmation_required' && <HelpLink href={helpHref('transport-struktur', 'reichweite')}>{t('transport.structure.help')}</HelpLink>}
         </section>
       )}
       {/* The core comes first: its package brings the module versions. */}
@@ -886,6 +993,22 @@ function PlanDetails({
           <TransportRoles steps={roleSteps} labelledBy={ids.roles} />
         </section>
       )}
+      {structureSteps.length > 0 && (
+        <section aria-labelledby={ids.structure} className="flex flex-col gap-2" data-transport-structure-section="">
+          <h2 id={ids.structure} className="text-title-medium">
+            {t('transport.structure.title', { count: structureSteps.length })}
+          </h2>
+          <p className="text-body-medium text-on-surface-variant">{t('transport.structure.intro')}</p>
+          <TransportStructure
+            steps={structureSteps}
+            checked={structure?.checked ?? new Set()}
+            onCheck={structure?.onCheck ?? (() => undefined)}
+            labelledBy={ids.structure}
+            disabled={!structure}
+          />
+          <HelpLink href={helpHref('transport-struktur')}>{t('transport.structure.help')}</HelpLink>
+        </section>
+      )}
       {!compact && configSteps.length > 0 && (
         <section aria-labelledby={ids.config} className="flex flex-col gap-2">
           <h2 id={ids.config} className="text-title-medium">
@@ -918,6 +1041,11 @@ function PlanDetails({
             {notes.map((n) => (
               <li key={`${n.code} ${n.path}`} className="wrap-anywhere" data-code={n.code}>
                 <code className="font-mono">{n.path}</code>: {t(`transport.note.${(NOTE_CODES as readonly string[]).includes(n.code) ? n.code : 'unknown'}`, { command: CORE_BACKUP_COMMAND })}
+                {STRUCTURE_NOTE_CODES.includes(n.code) && (
+                  <span className="block text-on-surface-variant" data-note-advice="">
+                    {t(`transport.noteAdvice.${n.code}`)}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

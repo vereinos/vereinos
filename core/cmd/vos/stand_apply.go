@@ -21,6 +21,9 @@ const (
 	maxTransportSteps = 32
 	// maxRoleSteps is the most role steps one transport has.
 	maxRoleSteps = 64
+	// maxStructureSteps is the most structure steps the confirmation next
+	// to the web terminal shows (terminal.MaxStructureSteps).
+	maxStructureSteps = 200
 )
 
 var planIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -179,16 +182,17 @@ func refusalLines(code string) string {
 		return fmt.Sprintf("refused: the plan has more than %d role steps; change some roles by hand in Administration → Roles and run vos stand apply again", maxRoleSteps)
 	case "confirmation_required":
 		return "refused: the plan creates or changes departments, fee types or groups, or hands out roles through groups.\n" +
-			"Each such step needs a confirmation with the number of people it affects, which the web interface cannot give yet;\n" +
-			"until it can, a transport does not apply these steps, neither here nor on the transport page (docs/stand.md).\n" +
-			"What works today: make the structure steps above by hand in " + adminStructure + " and bind the roles in " + adminRoles + ",\n" +
-			"then run vos stand apply again for the roles and modules; nothing was done"
+			"Each such step needs a confirmation with the number of people it affects: run vos stand apply in the web terminal\n" +
+			"and tick every step in the confirmation in the browser next to it; nothing was done"
+	case "too_many_structure_steps":
+		return fmt.Sprintf("refused: the plan has more than %d structure steps, more than the confirmation next to the web terminal shows;\n", maxStructureSteps) +
+			"release it on the transport page in " + adminTransport + "; nothing was done"
 	case "structure_conflict":
 		return "refused: production has a department, fee type or group of the same name under another key; rename one of them and run vos stand apply again;\n" +
-			"the log of the core names the step (journalctl -u vos-core); nothing was done"
+			"the log of the core names the step, ask whoever runs the server; nothing was done"
 	case "structure_invalid":
 		return "refused: production does not take a step of the club structure, such as a name it does not allow or one entry too many;\n" +
-			"the log of the core names the step (journalctl -u vos-core); nothing was done"
+			"the log of the core names the step, ask whoever runs the server; nothing was done"
 	}
 	return fmt.Sprintf("refused (%s); nothing was done", printable(code))
 }
@@ -344,7 +348,7 @@ func (c *cli) standApply(args []string) error {
 // with exit 3.
 func (c *cli) applyRefused(err error) error {
 	for _, code := range []string{"blocked", "core_update_required", "config_by_hand", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "missing_requirement", "too_many_roles",
-		"confirmation_required", "structure_conflict", "structure_invalid"} {
+		"confirmation_required", "too_many_structure_steps", "structure_conflict", "structure_invalid"} {
 		if isAPIError(err, http.StatusConflict, code) {
 			fmt.Fprintln(c.stdout, refusalLines(code))
 			return exitBlocked
