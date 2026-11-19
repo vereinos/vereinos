@@ -707,6 +707,19 @@ Entscheidung 2026-11-19 (Maintainer): R6–R9 und R12 freigegeben. Verkauf bewus
 - [x] Imkerei 3e-ii: Verkauf – Oberfläche: Schnellverkauf (offline), Verkaufsliste, Storno, Kunden mit Export/Löschen, Preise je Fertigware, Schalter „gewerblich“ mit Erklärung der Fristen, Auswertung (aus Spec 3e-i) (job imkerei-verkauf-3e-ii-5858)
 - [ ] Kleinkram (aus imkerei-verkauf-3e-ii, niedrig): „Später/Jetzt nicht“ im Preis-Assistenten verwerfen ungespeicherte Preise ohne Warnung; CSV-Spaltenköpfe „Kanal/Zahlart“ an Oberfläche angleichen („Verkaufsweg/Bezahlung“); SalesSummary unbegrenzt im Speicher (für gewerbliche Großbetriebe ggf. SQL-Aggregation); Geschenk/Eigenverbrauch 0 € mit NONE in Konzept festhalten
 - [ ] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19)
+Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
+- [ ] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“
+- [ ] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme)
+- [ ] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen)
+- [ ] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId)
+- [ ] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs)
+- [ ] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen
+- [ ] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung
+- [ ] Kern K2: Systemzustand-Seite mit Warnungen an Admins (Backup, Zertifikat, Platte, Modul gestört, Update verfügbar) über Kern-Benachrichtigungen; Server-Updates: Hinweis „neue Version“, unattended-upgrades und Firewall in install.sh
+- [ ] Kern K3: Backup automatisch außer Haus (SFTP/WebDAV/S3, Anzeige letzte Übertragung)
+- [ ] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft
+- [ ] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen
+- [ ] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008)
 - [ ] Imkerei Etappe 3: Lager, Honig, Verkauf, Nachweise vollständig (Bestandsregister, Wanderschild, Stockkarte je Volk), Kalender, Königinnen, Ernten
 - [ ] Imkerei Etappe 4: KI-Funktionen (Diktat, Wabenfoto) über das KI-Gateway des Kerns (#26), Daten aus Stockkarte importieren (Umzug bestehender Installationen)
 - [x] Supervisor: Backup und Wiederherstellung für Module mit `database: sqlite` (Volume konsistent sichern, z. B. SQLite-Backup-API oder kurzes Anhalten) – Voraussetzung für Chat und Imkerei mit SQLite (job sqlite-backup-0f24)
