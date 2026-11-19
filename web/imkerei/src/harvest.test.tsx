@@ -284,13 +284,13 @@ describe('harvest page', () => {
     expect(section(app.container, 'Wartezeit läuft noch').getAttribute('role')).toBe('region');
   });
 
-  it('finishes without a dialog when no withdrawal period runs', async () => {
+  it('finishes without asking when no withdrawal period runs; then only the follow-up wizard opens', async () => {
     const server = seed();
     server.harvests = [weighed()];
     const app = await renderApp({ path: '/harvests/hv1' });
     expect(app.text()).not.toContain('Wartezeit läuft noch');
     await click(button(app.container, 'Abschließen'));
-    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(document.querySelector('dialog[open] h2')?.textContent).toBe('Wie geht es weiter?');
     expect(writes(server)).toEqual(['POST /api/harvests/hv1/finalize']);
   });
 

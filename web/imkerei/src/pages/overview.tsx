@@ -26,6 +26,7 @@ import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ApiaryDue, type DueEntry, dueOfModule, dueOnDevice } from '@/components/planning';
 import { ErrorView, Loading, statusOf } from '@/components/states';
+import { TasksSection } from '@/components/task-list';
 import { showDay } from '@/components/varroa-count';
 import { formatDate } from '@/lib/format';
 import { belowMinimum, lotState } from '@/lib/inventory';
@@ -288,6 +289,7 @@ export function withdrawals(treatments: readonly Action[], hives: readonly Hive[
 function OfflineOverview() {
   const { t } = useTranslation();
   const hintsId = useId();
+  const tasksId = useId();
   const { editHives } = usePermissions();
   const stored = useStoredApiaries(true);
   const editable = (stored.data?.apiaries ?? []).filter((a) => editHives(a.role));
@@ -308,6 +310,9 @@ function OfflineOverview() {
     <>
       <SnapshotHint at={stored.data.at} />
       <Due list={list} fromDevice />
+      <Section id={tasksId} title={t('tasks.title')}>
+        <p className="text-body-large text-on-surface-variant">{t('tasks.offline')}</p>
+      </Section>
       <Section id={hintsId} title={t('overview.hintsTitle')}>
         <p className="text-body-large text-on-surface-variant">{t('overview.hintsOffline')}</p>
       </Section>
@@ -329,6 +334,7 @@ export function OverviewPage() {
     body = (
       <>
         <OnlineDue apiaries={apiaries.data.apiaries} />
+        <TasksSection apiaries={apiaries.data.apiaries} />
         <Hints />
       </>
     );

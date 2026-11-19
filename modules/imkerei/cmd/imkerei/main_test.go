@@ -153,6 +153,8 @@ func (p *countingPurger) PurgeDeletions(context.Context) (int, error) {
 	return 2, p.err
 }
 
+func (p *countingPurger) PurgeTasks(context.Context) (int, error) { return 0, p.err }
+
 func (p *countingPurger) PurgeSales(context.Context) (int, int, error) {
 	if p.deletions != nil {
 		return 4, 5, p.err

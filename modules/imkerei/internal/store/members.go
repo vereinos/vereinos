@@ -505,7 +505,14 @@ type Export struct {
 	SalesSettings *SalesSettingsExport
 	Sales         []Sale
 	Customers     []Customer
+	// Tasks are the tasks at its own apiaries, oldest first;
+	// TaskSettings its setting of notifications, nil without one.
+	Tasks        []Task
+	TaskSettings *TaskSettingsExport
 }
+
+// TaskSettingsExport is the stored setting of tasks of a subject.
+type TaskSettingsExport struct{ Notify bool }
 
 // StockItemExport is an item with all its movements.
 type StockItemExport struct {
@@ -623,6 +630,17 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	}
 	if out.AuthoredQuickChecks, err = s.authoredQuickChecks(ctx, sub); err != nil {
 		return Export{}, err
+	}
+	if out.Tasks, err = s.ownTasks(ctx, sub); err != nil {
+		return Export{}, err
+	}
+	var notify bool
+	err = s.db.QueryRowContext(ctx, `SELECT notify FROM task_settings WHERE sub = ?`, sub).Scan(&notify)
+	switch {
+	case err == nil:
+		out.TaskSettings = &TaskSettingsExport{Notify: notify}
+	case !errors.Is(err, sql.ErrNoRows):
+		return Export{}, fmt.Errorf("store: export task settings: %w", err)
 	}
 	if out.AuthoredVarroaCounts, err = s.authoredVarroaCounts(ctx, sub); err != nil {
 		return Export{}, err
@@ -789,6 +807,10 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 		// The keeper data is not held with the record: Art. 108(2) does
 		// not ask for it as an entry.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM keeper_profiles WHERE owner_sub = ?`, sub); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
+		// Tasks go with the apiaries.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM task_settings WHERE sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		// Sales keep the copy of the buyer; prices go with the items.

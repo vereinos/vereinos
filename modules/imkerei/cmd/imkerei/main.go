@@ -27,6 +27,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/files"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/tasknotify"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
@@ -257,9 +258,13 @@ func coreClient() *http.Client {
 }
 
 // purgeEvery is how often expired holds of the medicine record, old
-// tombstones of deleted inspections, sales past their retention and
-// customers without a sale for years go.
+// tombstones of deleted inspections, sales past their retention,
+// customers without a sale for years and tasks closed long ago go.
 const purgeEvery = time.Hour
+
+// notifyEvery is how often due tasks are looked for; each apiary is
+// notified once a day.
+const notifyEvery = 15 * time.Minute
 
 // purger deletes expired holds, old tombstones, the files of receipts
 // that went, sales and customers (modulePurger).
@@ -268,6 +273,7 @@ type purger interface {
 	PurgeDeletions(ctx context.Context) (int, error)
 	CollectFiles(ctx context.Context) (int, error)
 	PurgeSales(ctx context.Context) (sales, customers int, err error)
+	PurgeTasks(ctx context.Context) (int, error)
 }
 
 // modulePurger is the store with the files of its receipts.
@@ -283,7 +289,8 @@ func (p modulePurger) CollectFiles(ctx context.Context) (int, error) {
 }
 
 // purgeHolds deletes the expired holds, the old tombstones of deleted
-// inspections, the sales past retain_until and the customers due at once
+// inspections, the sales past retain_until, the customers and the closed
+// tasks due at once
 // and at every tick until ctx ends. Only the numbers go to the log.
 func purgeHolds(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Time) {
 	for {
@@ -314,6 +321,13 @@ func purgeHolds(ctx context.Context, p purger, log *slog.Logger, tick <-chan tim
 			log.Error("imkerei: purging sales and customers failed", "err", err)
 		case sales > 0 || customers > 0:
 			log.Info("imkerei: sales and customers purged", "sales", sales, "customers", customers)
+		}
+		n, err = p.PurgeTasks(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("imkerei: purging closed tasks failed", "err", err)
+		case n > 0:
+			log.Info("imkerei: closed tasks purged", "count", n)
 		}
 		select {
 		case <-ctx.Done():
@@ -399,6 +413,13 @@ func run(log *slog.Logger) error {
 				Reconcile: api.ReconcileShares(st, log), Logger: log,
 			})
 			go apiCfg.Directory.Run(ctx)
+			// Due tasks, for keepers who switched it on.
+			notifier := tasknotify.New(st, tasknotify.Options{
+				CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, ModuleURL: cfg.moduleURL, Client: client, Logger: log,
+			})
+			notifyTicker := time.NewTicker(notifyEvery)
+			defer notifyTicker.Stop()
+			go notifier.Run(ctx, notifyTicker.C)
 		}
 	} else {
 		log.Warn("imkerei: VOS_CORE_URL or VOS_OIDC_ISSUER missing, /vos/* refuses every call")

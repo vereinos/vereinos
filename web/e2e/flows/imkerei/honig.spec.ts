@@ -82,6 +82,15 @@ test('Honig', async ({ page, vos }, info) => {
   await page.getByRole('button', { name: t('harvest.weight.save'), exact: true }).click();
   await expect(page.getByRole('region', { name: t('harvest.weight.distribution') })).toBeVisible();
   await page.getByRole('button', { name: t('harvest.actions.finalize'), exact: true }).click();
+  // W3: the follow-up wizard; "Jetzt nicht" adds no tasks.
+  const next = page.getByRole('dialog', { name: t('tasks.followUp.title') });
+  await next.getByRole('button', { name: t('tasks.followUp.notNow'), exact: true }).click();
+  await expect(next).toBeHidden();
+  // Changed one's mind: "Folgeschritte planen" offers it again; "Später" closes it.
+  await page.getByRole('button', { name: t('tasks.followUp.plan'), exact: true }).click();
+  await expect(next).toBeVisible();
+  await next.getByRole('button', { name: t('tasks.followUp.later'), exact: true }).click();
+  await expect(next).toBeHidden();
   await expect(page.getByRole('button', { name: t('harvest.actions.reopen'), exact: true })).toBeVisible();
   await vos.check('Ernte abgeschlossen, einlagern');
 
