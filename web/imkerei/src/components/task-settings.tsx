@@ -2,6 +2,7 @@
 // (off by default). Push on the phone is a setting of the core.
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@vereinos/ui/components/button';
 import { useMe } from '@/api/hooks';
 import { usePutTaskSettings, useTaskSettings } from '@/api/task-hooks';
 import { coreOrigin } from '@/lib/topbar';
@@ -15,7 +16,17 @@ export function TaskNotifySwitch() {
   const settings = useTaskSettings(offline.online);
   const put = usePutTaskSettings();
   const core = coreOrigin(useMe().data?.coreUrl ?? '');
-  if (!offline.online || settings.isPending || settings.isError) return null;
+  if (!offline.online || settings.isPending) return null;
+  if (settings.isError) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2">
+        <p className="text-body-medium text-error">{t('tasks.notifyFailed')}</p>
+        <Button type="button" variant="outline" onClick={() => void settings.refetch()}>
+          {t('action.retry')}
+        </Button>
+      </div>
+    );
+  }
   const on = put.isPending && put.variables !== undefined ? put.variables : settings.data.notify;
   return (
     <div className="flex flex-col gap-2">

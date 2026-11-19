@@ -6,7 +6,7 @@
 // with the rating of the server, delete a draft, "Als Charge einlagern"
 // for the keeper. Without toasts; only with network.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, Lock, Plus, RotateCcw, Save, Trash2, TriangleAlert } from 'lucide-react';
+import { Archive, ListTodo, Lock, Plus, RotateCcw, Save, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -26,7 +26,7 @@ import {
   useUpdateHarvest,
 } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { HarvestFollowUp } from '@/components/harvest-follow-up';
+import { HarvestFollowUp, plannableFollowUp } from '@/components/harvest-follow-up';
 import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
@@ -468,14 +468,17 @@ function ActionsSection({ harvest, offline, keeper }: { harvest: Harvest; offlin
   const completed = harvest.status === 'COMPLETED';
   const noWeight = harvest.totalWeight === undefined;
   const error = finalize.error ?? reopen.error ?? remove.error;
-  // Renders again once the follow-up wizard is offered after the finish.
-  const [, setOffered] = useState(0);
+  // A fresh follow-up wizard each time it is offered: after the finish and by "Folgeschritte planen".
+  const [offered, setOffered] = useState(0);
+  const [planned, setPlanned] = useState(false);
+  const offer = () => {
+    offerFollowUp(harvest.id);
+    setPlanned(false);
+    setOffered((n) => n + 1);
+  };
   const doFinalize = () =>
     finalize.mutate(undefined, {
-      onSuccess: () => {
-        offerFollowUp(harvest.id);
-        setOffered((n) => n + 1);
-      },
+      onSuccess: offer,
       onSettled: () => setAsking(false),
     });
 
@@ -524,6 +527,12 @@ function ActionsSection({ harvest, offline, keeper }: { harvest: Harvest; offlin
             {t('harvest.actions.toLot')}
           </Button>
         )}
+        {plannableFollowUp(harvest) && (
+          <Button type="button" variant="outline" disabled={!offline.online} aria-describedby={offline.describedBy} onClick={offer}>
+            <ListTodo aria-hidden="true" />
+            {t('tasks.followUp.plan')}
+          </Button>
+        )}
         {completed && !harvest.inLot && (
           <Button
             type="button"
@@ -550,7 +559,10 @@ function ActionsSection({ harvest, offline, keeper }: { harvest: Harvest; offlin
         )}
       </div>
       {keeper && <LotCreateDialog open={storing} preselect={harvest.id} onClose={() => setStoring(false)} />}
-      <HarvestFollowUp harvest={harvest} />
+      <p role="status" className="text-body-medium empty:hidden">
+        {planned && completed ? t('tasks.followUp.added') : ''}
+      </p>
+      <HarvestFollowUp key={offered} harvest={harvest} onAccepted={() => setPlanned(true)} />
       <ConfirmDialog
         open={asking}
         title={t('harvest.actions.confirmTitle')}

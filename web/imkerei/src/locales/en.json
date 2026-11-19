@@ -2123,8 +2123,8 @@
     "overdue": "Overdue",
     "done": "Done",
     "doneNamed": "Done: {{kind}} at {{hive}}",
-    "more": "More",
-    "moreNamed": "More on {{kind}} at {{hive}}",
+    "change": "Change",
+    "changeNamed": "Change: {{kind}} at {{hive}}",
     "menuTitle": "{{kind}} at {{hive}}",
     "newDay": "New date",
     "tomorrow": "Tomorrow",
@@ -2138,12 +2138,13 @@
     "moved": "“{{kind}}” at {{hive}} moved to {{date}}.",
     "dismissed": "“{{kind}}” at {{hive}} marked as not needed.",
     "none": "No open tasks.",
-    "offline": "Tasks only with a network connection.",
+    "offline": "Tasks need an internet connection. As soon as you are back online, they show up here.",
     "notify": "Due tasks as a notification",
     "notifyPush": "You switch on push on your phone in VereinOS under Notifications.",
     "notifySettings": "Go to notifications",
     "notifyOn": "You get a notification when tasks are due.",
     "notifyOff": "No notifications about tasks.",
+    "notifyFailed": "The notification setting could not be loaded.",
     "followUp": {
       "title": "What's next?",
       "text_one": "These steps become tasks for the hive of the harvest.",
@@ -2155,7 +2156,10 @@
       "dayOf": "Date: {{what}}",
       "accept": "Accept",
       "later": "Later",
-      "notNow": "Not now"
+      "notNow": "Not now",
+      "none": "Choose at least one step, or close with “Not now”.",
+      "plan": "Plan next steps",
+      "added": "Tasks added. You find them on “Today” and in the overview."
     }
   }
 }

@@ -45,7 +45,7 @@ const (
 // Store is what a run needs of the store.
 type Store interface {
 	DueTaskNotices(ctx context.Context, day string) ([]store.TaskNotice, error)
-	MarkTasksNotified(ctx context.Context, apiary, day string) error
+	MarkTasksNotified(ctx context.Context, ids []string, day string) error
 	Location() *time.Location
 }
 
@@ -143,7 +143,7 @@ func (n *Notifier) RunOnce(ctx context.Context) (int, error) {
 			failed++
 			n.opts.Logger.Warn("imkerei: notification of due tasks refused", "status", status)
 		default:
-			if err := n.st.MarkTasksNotified(ctx, notice.ApiaryID, day); err != nil {
+			if err := n.st.MarkTasksNotified(ctx, notice.TaskIDs, day); err != nil {
 				return sent, err
 			}
 			sent++
@@ -174,7 +174,7 @@ func message(count int, apiary string) (title, body text) {
 }
 
 func (n *Notifier) send(ctx context.Context, notice store.TaskNotice, day string) (int, error) {
-	title, body := message(notice.Count, notice.ApiaryName)
+	title, body := message(len(notice.TaskIDs), notice.ApiaryName)
 	type to struct {
 		Subject string `json:"subject"`
 	}

@@ -326,10 +326,21 @@ func TestTaskNoticesAndPurge(t *testing.T) {
 		t.Fatal("setting not stored")
 	}
 	n, err := s.DueTaskNotices(ctx, day)
-	if err != nil || len(n) != 1 || n[0] != (TaskNotice{OwnerSub: "o", ApiaryID: f.a.ID, ApiaryName: "Garten", Count: 2}) {
+	if err != nil || len(n) != 1 || n[0].OwnerSub != "o" || n[0].ApiaryID != f.a.ID || n[0].ApiaryName != "Garten" || len(n[0].TaskIDs) != 2 {
 		t.Fatalf("notices: %+v, %v", n, err)
 	}
-	if err := s.MarkTasksNotified(ctx, f.a.ID, day); err != nil {
+	// A task due today that arrives after the count stays for the next run.
+	if _, err := s.CreateInspection(ctx, f.owner, Inspection{HiveID: f.hive.ID, Date: *f.now, Observations: flags("needs_super")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkTasksNotified(ctx, n[0].TaskIDs, day); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.DueTaskNotices(ctx, day); len(n) != 1 || len(n[0].TaskIDs) != 1 {
+		t.Fatalf("late task: %+v", n)
+	}
+	late, _ := s.DueTaskNotices(ctx, day)
+	if err := s.MarkTasksNotified(ctx, late[0].TaskIDs, day); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := s.DueTaskNotices(ctx, day); len(n) != 0 {
@@ -347,7 +358,7 @@ func TestTaskNoticesAndPurge(t *testing.T) {
 	if n, err := s.PurgeTasks(ctx); err != nil || n != 1 {
 		t.Errorf("purge: %d, %v", n, err)
 	}
-	if got := openTaskKinds(t, s, f.owner, ""); len(got) != 1 {
+	if got := openTaskKinds(t, s, f.owner, ""); len(got) != 2 {
 		t.Errorf("open tasks after the purge: %v", got)
 	}
 	if err := s.SetTaskSettings(ctx, "o", false); err != nil {

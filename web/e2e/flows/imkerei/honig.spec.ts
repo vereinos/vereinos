@@ -86,6 +86,11 @@ test('Honig', async ({ page, vos }, info) => {
   const next = page.getByRole('dialog', { name: t('tasks.followUp.title') });
   await next.getByRole('button', { name: t('tasks.followUp.notNow'), exact: true }).click();
   await expect(next).toBeHidden();
+  // Changed one's mind: "Folgeschritte planen" offers it again; "Später" closes it.
+  await page.getByRole('button', { name: t('tasks.followUp.plan'), exact: true }).click();
+  await expect(next).toBeVisible();
+  await next.getByRole('button', { name: t('tasks.followUp.later'), exact: true }).click();
+  await expect(next).toBeHidden();
   await expect(page.getByRole('button', { name: t('harvest.actions.reopen'), exact: true })).toBeVisible();
   await vos.check('Ernte abgeschlossen, einlagern');
 

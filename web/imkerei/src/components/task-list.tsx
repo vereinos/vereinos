@@ -1,9 +1,9 @@
 // The open tasks of the hives (W3), after the to-do list of Home Assistant:
 // open or done, a due day, moved by changing the day. A row names the hive
-// and the kind as text; "Erledigt" closes it with "Rückgängig" in a
-// message, the menu moves it or marks it "Nicht nötig". Online only.
-import { Check, EllipsisVertical } from 'lucide-react';
-import { useId, useState } from 'react';
+// and the kind as text; "Erledigt" closes it, "Ändern" moves it or marks it
+// "Nicht nötig"; closing offers "Rückgängig" for a while. Online only.
+import { Check, Pencil } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
@@ -25,13 +25,26 @@ export function useKindText() {
   return (kind: string) => ((TASK_KINDS as readonly string[]).includes(kind) ? t(`tasks.kind.${kind}`) : t('tasks.kind.other'));
 }
 
+/** How long the message of a change and its "Rückgängig" stay. */
+export const MESSAGE_MS = 10_000;
+
 /** The day of a task (yyyy-mm-dd) in the words of the language. */
 function dayText(day: string, lang: string) {
   return formatDay(`${day}T00:00:00.000Z`, lang);
 }
 
-/** Move to another day (shortcuts tomorrow and in a week) or mark it not needed. */
-function TaskMenu({ task, label, onClose, onDone }: { task: Task | null; label: string; onClose: () => void; onDone: (text: string) => void }) {
+/** Move to another day (shortcuts tomorrow and in a week) or mark it not needed; onDone gets the task to bring back, if any. */
+function TaskMenu({
+  task,
+  label,
+  onClose,
+  onDone,
+}: {
+  task: Task | null;
+  label: string;
+  onClose: () => void;
+  onDone: (text: string, undo: Task | null) => void;
+}) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const dayId = useId();
@@ -61,7 +74,7 @@ function TaskMenu({ task, label, onClose, onDone }: { task: Task | null; label: 
           if (!valid) return;
           update.mutate(
             { taskId: task.id, change: { dueDate: day } },
-            { onSuccess: () => onDone(t('tasks.moved', { ...what, date: dayText(day, i18n.language) })) },
+            { onSuccess: () => onDone(t('tasks.moved', { ...what, date: dayText(day, i18n.language) }), null) },
           );
         }}
       >
@@ -102,7 +115,7 @@ function TaskMenu({ task, label, onClose, onDone }: { task: Task | null; label: 
             variant="outline"
             disabled={update.isPending}
             onClick={() =>
-              update.mutate({ taskId: task.id, change: { status: 'DISMISSED' } }, { onSuccess: () => onDone(t('tasks.dismissed', what)) })
+              update.mutate({ taskId: task.id, change: { status: 'DISMISSED' } }, { onSuccess: () => onDone(t('tasks.dismissed', what), task) })
             }
           >
             {t('tasks.notNeeded')}
@@ -153,11 +166,11 @@ function TaskRow({
             type="button"
             variant="ghost"
             aria-haspopup="dialog"
-            aria-label={t('tasks.moreNamed', { kind, hive: task.hiveName })}
+            aria-label={t('tasks.changeNamed', { kind, hive: task.hiveName })}
             onClick={onMenu}
           >
-            <EllipsisVertical aria-hidden="true" />
-            {t('tasks.more')}
+            <Pencil aria-hidden="true" />
+            {t('tasks.change')}
           </Button>
         </div>
       )}
@@ -188,6 +201,21 @@ export function TaskList({
   const [menuFor, setMenuFor] = useState<Task | null>(null);
   const [message, setMessage] = useState('');
   const [undo, setUndo] = useState<Task | null>(null);
+  // A new message starts the time again.
+  const [shown, setShown] = useState(0);
+  const show = (text: string, task: Task | null) => {
+    setMessage(text);
+    setUndo(task);
+    setShown((n) => n + 1);
+  };
+  useEffect(() => {
+    if (shown === 0) return;
+    const timer = setTimeout(() => {
+      setMessage('');
+      setUndo(null);
+    }, MESSAGE_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
 
   if (!network) return <p className="text-body-medium text-on-surface-variant">{t('tasks.offline')}</p>;
   if (tasks.isPending) return <Loading />;
@@ -198,10 +226,7 @@ export function TaskList({
     update.mutate(
       { taskId: task.id, change: { status: 'DONE' } },
       {
-        onSuccess: () => {
-          setMessage(t('tasks.doneMessage', { kind: kindText(task.kind), hive: task.hiveName }));
-          setUndo(task);
-        },
+        onSuccess: () => show(t('tasks.doneMessage', { kind: kindText(task.kind), hive: task.hiveName }), task),
       },
     );
   };
@@ -220,12 +245,7 @@ export function TaskList({
             onClick={() =>
               update.mutate(
                 { taskId: undo.id, change: { status: 'OPEN' } },
-                {
-                  onSuccess: () => {
-                    setMessage(t('tasks.undone', { kind: kindText(undo.kind), hive: undo.hiveName }));
-                    setUndo(null);
-                  },
-                },
+                { onSuccess: () => show(t('tasks.undone', { kind: kindText(undo.kind), hive: undo.hiveName }), null) },
               )
             }
           >
@@ -256,10 +276,9 @@ export function TaskList({
         task={menuFor}
         label={menuFor ? t('tasks.menuTitle', { kind: kindText(menuFor.kind), hive: menuFor.hiveName }) : ''}
         onClose={() => setMenuFor(null)}
-        onDone={(text) => {
+        onDone={(text, task) => {
           setMenuFor(null);
-          setUndo(null);
-          setMessage(text);
+          show(text, task);
         }}
       />
     </div>

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import { apiary, FakeServer, harvest, hive, ME } from './test/fake-server';
 import { saveApiaries, saveHives, savePlans } from './lib/offline';
 import { bindTab, button, click, flush, queryButton, renderApp, type Rendered, until } from './test/helpers';
+import { MESSAGE_MS } from './components/task-list';
 import { setOnline } from './test/setup';
 import { task } from './test/tasks-server';
 import { type Me, RIGHT_HELP, type Task } from './types';
@@ -78,7 +80,7 @@ describe('tasks in the overview', () => {
     expect(add!.textContent).not.toContain('Überfällig');
     expect(queryButton(feed!, 'Erledigt: Füttern bei Volk 1')).toBeDefined();
     expect(queryButton(queen!, 'Erledigt: Königin prüfen bei Volk 2')).toBeUndefined();
-    expect(queryButton(queen!, 'Mehr zu Königin prüfen bei Volk 2')).toBeUndefined();
+    expect(queryButton(queen!, 'Ändern: Königin prüfen bei Volk 2')).toBeUndefined();
   });
 
   it('"Erledigt" takes the task off at once with "Rückgängig", which brings it back', async () => {
@@ -100,7 +102,7 @@ describe('tasks in the overview', () => {
     const server = new FakeServer().install();
     seed(server, [FEED(), SUPER()]);
     const { tasks } = await overview(server);
-    await click(button(tasks(), 'Mehr zu Füttern bei Volk 1'));
+    await click(button(tasks(), 'Ändern: Füttern bei Volk 1'));
     expect(dialog().querySelector('h2')?.textContent).toBe('Füttern bei Volk 1');
     await click(button(dialog(), 'In 1 Woche'));
     expect(dialog().querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe('2026-11-07');
@@ -112,11 +114,41 @@ describe('tasks in the overview', () => {
     expect(rows(tasks())[0]).not.toContain('Überfällig');
     expect(status(tasks(), '„Füttern“ bei Volk 1 auf 01.11.2026 verschoben.')).toBe(true);
 
-    await click(button(tasks(), 'Mehr zu Honigraum geben bei Volk 1'));
+    await click(button(tasks(), 'Ändern: Honigraum geben bei Volk 1'));
     await click(button(dialog(), 'Nicht nötig'));
     expect(writes(server).at(-1)).toBe('PATCH /api/tasks/t2 {"status":"DISMISSED"}');
     expect(rows(tasks())).toHaveLength(1);
     expect(server.calls().filter((c) => c.startsWith('GET /api/tasks?')).length).toBeGreaterThanOrEqual(1);
+    // "Nicht nötig" by mistake: "Rückgängig" opens it again.
+    expect(status(tasks(), '„Honigraum geben“ bei Volk 1 als nicht nötig markiert.')).toBe(true);
+    await click(button(tasks(), 'Rückgängig'));
+    expect(writes(server).at(-1)).toBe('PATCH /api/tasks/t2 {"status":"OPEN"}');
+    await until(() => rows(tasks()).length === 2);
+  });
+
+  it('the message and "Rückgängig" go after a while', async () => {
+    const server = new FakeServer().install();
+    seed(server, [FEED(), SUPER()]);
+    const { tasks } = await overview(server);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: NOW });
+    await click(button(tasks(), 'Erledigt: Füttern bei Volk 1'));
+    await until(() => !!queryButton(tasks(), 'Rückgängig'));
+    await act(() => vi.advanceTimersByTimeAsync(MESSAGE_MS - 1000));
+    expect(queryButton(tasks(), 'Rückgängig')).toBeDefined();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(queryButton(tasks(), 'Rückgängig')).toBeUndefined();
+    expect(status(tasks(), '„Füttern“ bei Volk 1 erledigt.')).toBe(false);
+  });
+
+  it('a setting that does not load says so with "Noch einmal versuchen"', async () => {
+    const server = new FakeServer().install();
+    seed(server, []);
+    server.fail['GET /api/tasks/settings'] = 500;
+    const { tasks } = await overview(server);
+    await until(() => tasks().textContent!.includes('Die Einstellung zu Benachrichtigungen konnte nicht geladen werden.'));
+    delete server.fail['GET /api/tasks/settings'];
+    await click(button(tasks(), 'Noch einmal versuchen'));
+    await until(() => !!tasks().querySelector('input[role="switch"]'));
   });
 
   it('the switch turns notifications on and links to the settings of the core', async () => {
@@ -145,7 +177,7 @@ describe('tasks in the overview', () => {
     setOnline(false);
     try {
       const app = await renderApp({ path: '/' });
-      await until(() => app.text().includes('Aufgaben nur mit Netz.'));
+      await until(() => app.text().includes('Aufgaben gibt es nur mit Internetverbindung. Sobald du wieder Netz hast, erscheinen sie hier.'));
       expect(server.calls().some((c) => c.startsWith('GET /api/tasks'))).toBe(false);
     } finally {
       setOnline(true);
@@ -219,6 +251,17 @@ describe('the follow-up wizard of a harvest', () => {
     ]);
     await until(() => !document.querySelector('dialog[open]'));
     expect(server.tasks).toHaveLength(4);
+    expect(status(document.body, 'Aufgaben angelegt. Du findest sie auf „Heute“ und in der Übersicht.')).toBe(true);
+  });
+
+  it('"Übernehmen" without a chosen step is locked and says why', async () => {
+    const server = new FakeServer().install();
+    await finish(server);
+    for (const box of dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) await click(box);
+    const accept = button(dialog(), 'Übernehmen') as HTMLButtonElement;
+    expect(accept.disabled).toBe(true);
+    const why = document.getElementById(accept.getAttribute('aria-describedby') ?? '');
+    expect(why?.textContent).toBe('Wähle mindestens einen Schritt, oder schließe mit „Jetzt nicht“.');
   });
 
   it('"Später" adds nothing and offers it again on the next visit; "Jetzt nicht" adds nothing and never again', async () => {
@@ -236,5 +279,24 @@ describe('the follow-up wizard of a harvest', () => {
     await flush();
     expect(document.querySelector('dialog[open]')).toBeNull();
     expect(server.sent.filter((c) => c.path === '/api/tasks')).toEqual([]);
+    // Changed one's mind: "Folgeschritte planen" offers it again.
+    await until(() => !!queryButton(app.container, 'Folgeschritte planen'));
+    await click(button(app.container, 'Folgeschritte planen'));
+    await until(() => !!document.querySelector('dialog[open]'));
+    expect(dialog().querySelector('h2')?.textContent).toBe('Wie geht es weiter?');
+    await click(button(dialog(), 'Übernehmen'));
+    await until(() => server.tasks.length === 6);
+  });
+
+  it('a harvest without hives offers no follow-ups', async () => {
+    const server = new FakeServer().install();
+    seedHarvest(server);
+    server.harvests = [harvest({ ...server.harvests[0], status: 'COMPLETED', harvestHives: [{ ...server.harvests[0]!.harvestHives[0]!, hiveId: null }] })];
+    sessionStorage.setItem('imkerei.harvestFollowUp.hv1', 'pending');
+    const app = await renderApp({ path: '/harvests/hv1' });
+    await until(() => !!queryButton(app.container, 'Wiedereröffnen') || app.text().includes('Abgeschlossen'));
+    await flush();
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(queryButton(app.container, 'Folgeschritte planen')).toBeUndefined();
   });
 });

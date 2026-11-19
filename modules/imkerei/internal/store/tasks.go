@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"modernc.org/sqlite"
 )
 
 // Task states.
@@ -306,7 +308,7 @@ func (s *Store) UpdateTask(ctx context.Context, actor Actor, id string, c TaskCh
 			}
 			_, err := tx.ExecContext(ctx, `UPDATE tasks SET status = ?, closed_at = ? WHERE id = ?`, *c.Status, closed, id)
 			if err != nil {
-				if strings.Contains(err.Error(), "UNIQUE") {
+				if uniqueViolation(err) {
 					return ErrTaskOpen
 				}
 				return fmt.Errorf("store: update task: %w", err)
@@ -404,20 +406,30 @@ func (s *Store) SetTaskSettings(ctx context.Context, sub string, notify bool) er
 	return nil
 }
 
+// sqliteConstraintUnique is the extended result code SQLITE_CONSTRAINT_UNIQUE.
+const sqliteConstraintUnique = 2067
+
+// uniqueViolation reports whether err is a failed UNIQUE constraint or index.
+func uniqueViolation(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && e.Code() == sqliteConstraintUnique
+}
+
 // TaskNotice is what one notification says: the open tasks of an apiary
 // due on a day and not yet notified.
 type TaskNotice struct {
 	OwnerSub   string
 	ApiaryID   string
 	ApiaryName string
-	Count      int
+	// TaskIDs are the tasks counted, to be marked after the notification.
+	TaskIDs []string
 }
 
 // DueTaskNotices returns, for each keeper who switched notifications on,
 // each own apiary with open tasks due on day (YYYY-MM-DD) at hives not
 // archived that were not notified yet.
 func (s *Store) DueTaskNotices(ctx context.Context, day string) ([]TaskNotice, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT a.owner_sub, a.id, a.name, COUNT(*) FROM tasks t JOIN hives h ON h.id = t.hive_id
+	rows, err := s.db.QueryContext(ctx, `SELECT a.owner_sub, a.id, a.name, GROUP_CONCAT(t.id) FROM tasks t JOIN hives h ON h.id = t.hive_id
 		JOIN apiaries a ON a.id = t.apiary_id JOIN task_settings ts ON ts.sub = a.owner_sub AND ts.notify = 1
 		WHERE t.status = 'OPEN' AND t.due_date = ? AND t.notified_on IS NULL AND h.status <> 'ARCHIVED'
 		GROUP BY a.id ORDER BY a.owner_sub, a.name, a.id`, day)
@@ -428,9 +440,12 @@ func (s *Store) DueTaskNotices(ctx context.Context, day string) ([]TaskNotice, e
 	var out []TaskNotice
 	for rows.Next() {
 		var n TaskNotice
-		if err := rows.Scan(&n.OwnerSub, &n.ApiaryID, &n.ApiaryName, &n.Count); err != nil {
+		var ids string
+		if err := rows.Scan(&n.OwnerSub, &n.ApiaryID, &n.ApiaryName, &ids); err != nil {
 			return nil, fmt.Errorf("store: due tasks: %w", err)
 		}
+		n.TaskIDs = strings.Split(ids, ",")
+		slices.Sort(n.TaskIDs)
 		out = append(out, n)
 	}
 	if err := rows.Err(); err != nil {
@@ -439,15 +454,18 @@ func (s *Store) DueTaskNotices(ctx context.Context, day string) ([]TaskNotice, e
 	return out, nil
 }
 
-// MarkTasksNotified notes that the open tasks of apiary due on day were
-// notified.
-func (s *Store) MarkTasksNotified(ctx context.Context, apiary, day string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET notified_on = ? WHERE apiary_id = ? AND status = 'OPEN' AND due_date = ?
-		AND notified_on IS NULL`, day, apiary, day)
-	if err != nil {
-		return fmt.Errorf("store: tasks notified: %w", err)
-	}
-	return nil
+// MarkTasksNotified notes that the tasks ids, as counted by
+// DueTaskNotices, were notified on day. A task added since stays for the
+// next run.
+func (s *Store) MarkTasksNotified(ctx context.Context, ids []string, day string) error {
+	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, `UPDATE tasks SET notified_on = ? WHERE id = ? AND notified_on IS NULL`, day, id); err != nil {
+				return fmt.Errorf("store: tasks notified: %w", err)
+			}
+		}
+		return nil
+	})
 }
 
 // PurgeTasks deletes the tasks closed more than TaskRetention ago and

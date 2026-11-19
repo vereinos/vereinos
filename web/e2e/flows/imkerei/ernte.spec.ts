@@ -78,6 +78,7 @@ test('Ernte', async ({ page, vos }, info) => {
   await vos.check('Ernte: Wie geht es weiter?');
   await next.getByRole('button', { name: t('tasks.followUp.accept'), exact: true }).click();
   await expect(next).toBeHidden();
+  await expect(page.getByText(t('tasks.followUp.added'), { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: t('harvest.actions.reopen'), exact: true })).toBeVisible();
   await expect(page.getByText(t('harvest.status.COMPLETED'), { exact: true })).toBeVisible();
   await vos.check('Ernte abgeschlossen');
@@ -104,15 +105,15 @@ test('Ernte', async ({ page, vos }, info) => {
   await expect(doneButton).toBeHidden();
   await expect(tasks.getByRole('button', { name: t('tasks.undo'), exact: true })).toBeVisible();
   await vos.check('Aufgabe erledigt');
-  await tasks.getByRole('button', { name: t('tasks.moreNamed', { kind: t('tasks.kind.PLAN_FEEDING'), hive: n.hive }), exact: true }).click();
+  await tasks.getByRole('button', { name: t('tasks.changeNamed', { kind: t('tasks.kind.PLAN_FEEDING'), hive: n.hive }), exact: true }).click();
   const move = page.getByRole('dialog', { name: t('tasks.menuTitle', { kind: t('tasks.kind.PLAN_FEEDING'), hive: n.hive }) });
   await move.getByRole('button', { name: t('tasks.inAWeek'), exact: true }).click();
   await vos.check('Aufgabe verschieben');
   await move.getByRole('button', { name: t('tasks.move'), exact: true }).click();
   await expect(move).toBeHidden();
-  await tasks.getByRole('button', { name: t('tasks.moreNamed', { kind: t('tasks.kind.PLAN_TREATMENT'), hive: n.hive }), exact: true }).click();
+  await tasks.getByRole('button', { name: t('tasks.changeNamed', { kind: t('tasks.kind.PLAN_TREATMENT'), hive: n.hive }), exact: true }).click();
   const treat = page.getByRole('dialog', { name: t('tasks.menuTitle', { kind: t('tasks.kind.PLAN_TREATMENT'), hive: n.hive }) });
   await treat.getByRole('button', { name: t('tasks.notNeeded'), exact: true }).click();
   await expect(treat).toBeHidden();
-  await expect(tasks.getByRole('button', { name: t('tasks.moreNamed', { kind: t('tasks.kind.PLAN_TREATMENT'), hive: n.hive }), exact: true })).toBeHidden();
+  await expect(tasks.getByRole('button', { name: t('tasks.changeNamed', { kind: t('tasks.kind.PLAN_TREATMENT'), hive: n.hive }), exact: true })).toBeHidden();
 });

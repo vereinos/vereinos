@@ -1,7 +1,8 @@
 // "Wie geht es weiter?" after a harvest is finished: the follow-ups as
 // tasks for the hives of the harvest, each preselected with its day.
 // "Später" asks again the next time this harvest opens (lib/follow-up.ts),
-// "Jetzt nicht" never again for it, in this tab.
+// "Jetzt nicht" not by itself any more; "Folgeschritte planen" on the
+// page of the harvest offers it again (plannableFollowUp).
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
@@ -15,20 +16,32 @@ import { Modal } from './modal';
 import { useOfflineReason } from './offline-reason';
 import { MutationError } from './states';
 
-/** The wizard for a completed harvest while its mark says "pending". */
-export function HarvestFollowUp({ harvest }: { harvest: Harvest }) {
+/** The hives of a harvest that still exist. */
+const hivesOf = (harvest: Harvest) => harvest.harvestHives.flatMap((h) => (h.hiveId ? [h.hiveId] : []));
+
+/** Whether follow-ups can be planned for harvest: completed, with a hive that still exists. */
+export function plannableFollowUp(harvest: Harvest) {
+  return harvest.status === 'COMPLETED' && hivesOf(harvest).length > 0;
+}
+
+/**
+ * The wizard for a completed harvest while its mark says "pending".
+ * onAccepted runs after "Übernehmen" added the tasks.
+ */
+export function HarvestFollowUp({ harvest, onAccepted }: { harvest: Harvest; onAccepted?: () => void }) {
   const { t } = useTranslation();
   const titleId = useId();
   const textId = useId();
+  const noneId = useId();
   // Closed by "Später" for as long as the page shows; the mark decides on the next visit.
   const [closed, setClosed] = useState(false);
-  const open = !closed && harvest.status === 'COMPLETED' && offeredFollowUp(harvest.id);
+  const open = !closed && plannableFollowUp(harvest) && offeredFollowUp(harvest.id);
   const start = today();
   const [chosen, setChosen] = useState(() => Object.fromEntries(HARVEST_FOLLOW_UPS.map((f) => [f.kind, true])) as Record<TaskKind, boolean>);
   const [days, setDays] = useState(() => Object.fromEntries(HARVEST_FOLLOW_UPS.map((f) => [f.kind, addDays(start, f.days)])) as Record<TaskKind, string>);
   const create = useCreateHarvestTasks();
   const offline = useOfflineReason();
-  const hives = harvest.harvestHives.flatMap((h) => (h.hiveId ? [h.hiveId] : []));
+  const hives = hivesOf(harvest);
   const last = addDays(start, MAX_TASK_AHEAD);
   const valid = HARVEST_FOLLOW_UPS.every((f) => !chosen[f.kind] || (days[f.kind] >= start && days[f.kind] <= last));
   const any = HARVEST_FOLLOW_UPS.some((f) => chosen[f.kind]);
@@ -42,7 +55,12 @@ export function HarvestFollowUp({ harvest }: { harvest: Harvest }) {
     const inputs = HARVEST_FOLLOW_UPS.filter((f) => chosen[f.kind]).flatMap((f) =>
       hives.map((hiveId) => ({ hiveId, kind: f.kind, dueDate: days[f.kind], source: 'harvest' as const, sourceId: harvest.id })),
     );
-    create.mutate(inputs, { onSuccess: never });
+    create.mutate(inputs, {
+      onSuccess: () => {
+        never();
+        onAccepted?.();
+      },
+    });
   };
 
   return (
@@ -85,6 +103,11 @@ export function HarvestFollowUp({ harvest }: { harvest: Harvest }) {
         ))}
       </fieldset>
       {!valid && <p className="text-body-small text-error mb-2">{t('tasks.dayInvalid')}</p>}
+      {!any && (
+        <p id={noneId} className="text-body-small text-on-surface-variant mb-2">
+          {t('tasks.followUp.none')}
+        </p>
+      )}
       <MutationError error={create.error} />
       {offline.reason}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -96,8 +119,8 @@ export function HarvestFollowUp({ harvest }: { harvest: Harvest }) {
         </Button>
         <Button
           type="button"
-          disabled={!valid || !any || hives.length === 0 || create.isPending || !offline.online}
-          aria-describedby={offline.describedBy}
+          disabled={!valid || !any || create.isPending || !offline.online}
+          aria-describedby={!any ? noneId : offline.describedBy}
           onClick={accept}
           data-autofocus
         >
