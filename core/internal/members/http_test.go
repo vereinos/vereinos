@@ -194,7 +194,7 @@ func TestAPIRejectsBodies(t *testing.T) {
 		want        int
 		wantBody    string
 	}{
-		{"unknown field create", "POST", Prefix, "application/json", `{"given_name":"E","family_name":"M","joined_on":"2020-01-01","email":"e@example.org"}`, 400, `{"error":"invalid_body"}`},
+		{"unknown field create", "POST", Prefix, "application/json", `{"given_name":"E","family_name":"M","joined_on":"2020-01-01","nickname":"Eri"}`, 400, `{"error":"invalid_body"}`},
 		{"unknown field patch", "PATCH", self, "application/json", `{"birthday":"1964-08-12"}`, 400, `{"error":"invalid_body"}`},
 		{"unknown field leave", "POST", self + "/leave", "application/json", `{"left_on":"2026-01-01","reason":"Umzug"}`, 400, `{"error":"invalid_body"}`},
 		{"too large create", "POST", Prefix, "application/json", big, 413, `{"error":"too_large"}`},

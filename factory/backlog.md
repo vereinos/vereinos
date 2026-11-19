@@ -254,6 +254,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kalender Vereinstermine – df97bb6 – Zugang und Rechte (neues Recht core.calendar.manage), Nutzerdaten (persönliche Termine in Auskunft/Löschung)
 - [ ] Backup ab Werk (K1) – c9d804e – Deployment (neue systemd-Units vos-backup-key.path/.service als root, install-recipient), Supervisor (Laufmarker), Zugang (keygen/recipient); AK 4 auf der VM prüfen: Assistent → systemctl start vos-core-backup → verify --identity
 - [ ] Imkerei W1 Varroa – d64194c – Migration imkerei 0019 (varroa_counts, Schwellen), Nutzerdaten (Export/Erase)
+- [ ] Kern K4 Stammdaten – 87cb6cc – Migration 0045 (Mitgliedsangaben), Zugang und Rechte (core.members.birthdate), Nutzerdaten (Felder ausschalten löscht, Auskunft, Verzeichnis)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -729,7 +730,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Kern K2-ii: signierte Release-Info release.json mit kind security|feature (CRA) und echte UpdateSource in coreupdate – Hinweis „neue Kern-Version verfügbar“ (aus Spec K2)
 - [ ] Kern K2-iii: install.sh richtet unattended-upgrades und Firewall (nftables) nach Rückfrage ein, --no-… zum Abwählen, idempotent, vorhandene Regeln nicht überschreiben (aus Spec K2)
 - [ ] Kern K3: Backup automatisch außer Haus (SFTP/WebDAV/S3, Anzeige letzte Übertragung)
-- [~] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
+- [x] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
+  - [ ] K4 Teil 2: Import prüft joined_on gegen birth_date zeilenweise (ohne Wert preiszugeben); Suche über neue Felder; Kleinkram: Fristsatz nicht unter jedem Schalter wiederholen, 403 beim Eintrittsdatum mit Handlungshinweis, Anschrift als Gruppe (optional), M3-Switch in web/ui, Checkpoint-Fehlerpfad testen
 - [ ] Kern K4 Teil 2: Stammdaten in Import/Export (clubimport/clubexport) sowie Spaltenwahl, Suche und Filter in der Mitgliederliste (aus Spec K4)
 - [ ] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen
 - [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
