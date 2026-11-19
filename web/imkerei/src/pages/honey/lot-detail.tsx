@@ -21,6 +21,7 @@ import {
   useLotTrace,
   useUpdateHoneyLot,
 } from '@/api/hooks';
+import { AttachmentsPanel } from '@/components/attachments-panel';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field } from '@/components/field';
 import { Modal } from '@/components/modal';
@@ -550,6 +551,7 @@ function LotDetail() {
       <FillingsSection lot={l} offline={offline} />
       <DataSection key={l.updatedAt} lot={l} offline={offline} />
       <HarvestsSection lot={l} />
+      <AttachmentsPanel target={{ kind: 'lot', id: l.id }} />
       <TraceSection lot={l} online={offline.online} />
       <ActionsSection lot={l} offline={offline} />
     </>

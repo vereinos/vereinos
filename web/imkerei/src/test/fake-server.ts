@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { Attachment } from '@/api/attachments';
 import { ACCOUNT_HEADER } from '@/lib/api';
 import {
   type Action,
@@ -422,6 +423,12 @@ export class FakeServer {
   jarTypes: JarType[] = [];
   /** Answer of GET /api/honey/lot-number. */
   lotNumberSuggestion = { lotNumber: '2026-FT-01', bestBefore: '2028-10-26T12:00:00.000Z' };
+  /** Receipts per "kind:id" of their movement or lot, with the file sent. */
+  attachments: Record<string, (Attachment & { file?: File })[]> = {};
+  /** The answer of the next uploads instead of 201, as {status, message}. */
+  uploadFail: { status: number; message: string } | undefined = undefined;
+  /** Uploads wait for this before they answer (progress shows meanwhile). */
+  uploadGate: Promise<void> | undefined = undefined;
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -437,7 +444,8 @@ export class FakeServer {
   readonly fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://imkerei.example');
     const method = init?.method ?? 'GET';
-    const body = init?.body ? (JSON.parse(String(init.body)) as Body) : undefined;
+    const form = init?.body instanceof FormData ? init.body : undefined;
+    const body = init?.body && !form ? (JSON.parse(String(init.body)) as Body) : undefined;
     if (method !== 'GET') this.sent.push({ method, path: url.pathname, body });
     // As apiWith: a command of the offline queue for another account than the session's.
     const account = accountHeader(init);
@@ -450,7 +458,8 @@ export class FakeServer {
       return json({ statusCode: failure, message: 'server text that must not show', error: 'x' }, failure);
     }
     this.headers = new Headers(init?.headers);
-    const answer = this.route(method, url, body);
+    if (form && this.uploadGate) await this.uploadGate;
+    const answer = form ? this.upload(url, form) : this.route(method, url, body);
     const lost = `${method} ${url.pathname}`;
     if ((this.lose[lost] ?? 0) > 0) {
       this.lose[lost]!--;
@@ -461,7 +470,55 @@ export class FakeServer {
 
   install(): this {
     vi.stubGlobal('fetch', this.fetch);
+    vi.stubGlobal('XMLHttpRequest', fakeXHR(this));
     return this;
+  }
+
+  /** "kind:id" of a receipt path, undefined for any other path. */
+  private attachmentTarget(p: string[]): string | undefined {
+    if (p[0] !== 'api' || p[4] !== 'attachments' || !p[3]) return undefined;
+    if (p[1] === 'inventory' && p[2] === 'movements') return this.stockMovements.some((m) => m.id === p[3]) ? `movement:${p[3]}` : '';
+    if (p[1] === 'honey' && p[2] === 'lots') return this.honeyLots.some((l) => l.id === p[3]) ? `lot:${p[3]}` : '';
+    return undefined;
+  }
+
+  /** POST …/attachments as internal/api/attachments.go answers, without its checks of the content. */
+  private upload(url: URL, form: FormData): Response {
+    const target = this.attachmentTarget(url.pathname.split('/').filter(Boolean));
+    if (!target) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (this.uploadFail) return json({ statusCode: this.uploadFail.status, message: this.uploadFail.message }, this.uploadFail.status);
+    const file = form.get('file') as File;
+    const [kind, id] = target.split(':');
+    const m = kind === 'movement' ? this.stockMovements.find((x) => x.id === id) : undefined;
+    const item = m && this.stockItems.find((x) => x.id === m.itemId);
+    const a = {
+      id: this.id('att'),
+      name: file.name,
+      type: file.type || 'application/pdf',
+      size: file.size,
+      protected: item?.category === 'TREATMENT' && (m?.type === 'PURCHASE' || m?.type === 'ADJUSTMENT'),
+      createdAt: this.stamp(),
+      file,
+    };
+    (this.attachments[target] ??= []).push(a);
+    const { file: _, ...out } = a;
+    return json(out, 201);
+  }
+
+  /** GET and DELETE of receipts. */
+  private attachmentRoute(method: string, target: string, attachmentId: string | undefined): Response {
+    const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (!target) return notFound;
+    const list = this.attachments[target] ?? [];
+    if (!attachmentId && method === 'GET') return json(list.map(({ file: _, ...a }) => a));
+    const a = list.find((x) => x.id === attachmentId);
+    if (!a) return notFound;
+    if (method === 'DELETE') {
+      if (a.protected) return json({ statusCode: 409, message: 'attachment_protected', error: 'Conflict' }, 409);
+      this.attachments[target] = list.filter((x) => x !== a);
+      return new Response(null, { status: 204 });
+    }
+    return new Response(a.file ?? '', { status: 200, headers: { 'Content-Type': a.type } });
   }
 
   /** The X-Imkerei-Account of each writing call, undefined where there was none. */
@@ -1075,7 +1132,8 @@ export class FakeServer {
     }
     if (sub === 'movements' && method === 'GET') {
       const list = this.stockMovements.filter((m) => m.itemId === it.id);
-      return json(list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)));
+      const sorted = list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+      return json(sorted.map((m) => ({ ...m, attachments: this.attachments[`movement:${m.id}`]?.length ?? 0 })));
     }
     if (sub === 'movements' && method === 'POST') {
       const b = body as Record<string, unknown>;
@@ -1844,6 +1902,8 @@ export class FakeServer {
     if (kind === 'users' && id === 'keeper-profile' && !p[3]) return this.keeperRoute(method, body);
     if (kind === 'treatment-products') return this.productRoute(method, url, id, body);
     if (kind === 'veterinary-medicines' && method === 'GET') return json(VETERINARY_MEDICINES);
+    const receipts = this.attachmentTarget(p);
+    if (receipts !== undefined) return this.attachmentRoute(method, receipts, p[5]);
     if (kind === 'inventory' && id === 'items') return this.inventoryRoute(method, url, p, body);
     if (kind === 'honey') return this.honeyRoute(method, url, p, body);
 
@@ -1920,4 +1980,40 @@ export class FakeServer {
     }
     return notFound;
   }
+}
+
+/**
+ * XMLHttpRequest for the upload of receipts (api/attachments.ts): it goes
+ * through the fetch of server, reports full progress before the answer
+ * and fails like a lost connection where fetch would.
+ */
+function fakeXHR(server: FakeServer) {
+  return class {
+    status = 0;
+    responseText = '';
+    withCredentials = false;
+    upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    private method = 'GET';
+    private url = '';
+    open(method: string, url: string) {
+      this.method = method;
+      this.url = url;
+    }
+    setRequestHeader() {}
+    send(body?: FormData) {
+      this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 });
+      server.fetch(this.url, { method: this.method, body }).then(
+        async (r) => {
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 2, total: 2 });
+          this.status = r.status;
+          this.responseText = await r.text();
+          this.onload?.();
+        },
+        () => this.onerror?.(),
+      );
+    }
+  };
 }

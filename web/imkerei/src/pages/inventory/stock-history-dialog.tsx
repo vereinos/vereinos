@@ -3,12 +3,14 @@
 // lots of an item (as the server orders them) with a note on expired and
 // soon expiring ones, then its movements, newest first; feed consumed by a
 // feeding says so. Working material shows lots only when it has open
-// ones. Only to read: the module neither changes nor deletes movements.
+// ones. The module neither changes nor deletes movements; each one takes
+// receipts (Belege, 3d).
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { useStockLots, useStockMovements } from '@/api/hooks';
+import { AttachmentsPanel } from '@/components/attachments-panel';
 import { ErrorView, Loading } from '@/components/states';
 import { formatDate } from '@/lib/format';
 import { lotState } from '@/lib/inventory';
@@ -66,6 +68,11 @@ function MovementLine({ movement: m, item }: { movement: StockMovement; item: St
         </span>
       )}
       {details.length > 0 && <span className="text-body-medium text-on-surface-variant break-words">{details.join(' · ')}</span>}
+      <AttachmentsPanel
+        target={{ kind: 'movement', id: m.id }}
+        count={m.attachments ?? 0}
+        medicine={item.category === 'TREATMENT' && (m.type === 'PURCHASE' || m.type === 'ADJUSTMENT')}
+      />
     </li>
   );
 }

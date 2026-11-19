@@ -144,6 +144,8 @@ func (p *countingPurger) PurgeHolds(context.Context) (int, error) {
 	return p.n, p.err
 }
 
+func (p *countingPurger) CollectFiles(context.Context) (int, error) { return 0, nil }
+
 func (p *countingPurger) PurgeDeletions(context.Context) (int, error) {
 	if p.deletions != nil {
 		p.deletions <- 1
@@ -381,5 +383,21 @@ func TestRunRefusesGeocoder(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(os.Getenv("IMKEREI_DATA")); len(entries) != 0 {
 		t.Errorf("database opened before the check: %v", entries)
+	}
+}
+
+func TestMinFreeBytes(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want uint64
+		ok   bool
+	}{
+		{"", 512 << 20, true}, {"1", 1 << 20, true}, {"2048", 2048 << 20, true}, {"1048576", 1 << 40, true},
+		{"0", 0, false}, {"-1", 0, false}, {"1.5", 0, false}, {"512MB", 0, false}, {"1048577", 0, false},
+	} {
+		got, err := minFreeBytes(tc.in)
+		if (err == nil) != tc.ok || got != tc.want {
+			t.Errorf("minFreeBytes(%q) = %d, %v", tc.in, got, err)
+		}
 	}
 }
