@@ -30,6 +30,8 @@ const NEW_PLAN_ID = 'b'.repeat(64);
 const JOB_ID = '0123456789abcdef0123456789abcdef';
 const STAND = { format: 'vereinos-stand/1', core: { version: '2026.11.0', schema: 39 }, config: {}, modules: [], roles: [] };
 const STAND_TEXT = JSON.stringify(STAND, null, 2);
+/** The body of a plan of the stand file without departments. */
+const PLANNED = { stand: STAND, with_departments: false };
 
 const step = (kind: string, module = '', from = '', to = '') => ({ kind, module, from, to, role: '', name: '', add: [] as string[], remove: [] as string[] });
 const update = (module: string, from = '2026.10.0', to = '2026.11.0') => step('module_update', module, from, to);
@@ -76,7 +78,7 @@ function bodies(mock: ReturnType<typeof stubApi>, route: string): unknown[] {
     .map(([, init]) => JSON.parse(String(init?.body)));
 }
 
-function stub(routes: Record<string, Answer>, rights: unknown = rightsOnly('core.transport.apply', 'core.system.read', 'core.roles.read')) {
+function stub(routes: Record<string, Answer>, rights: unknown = rightsOnly('core.transport.apply', 'core.system.read', 'core.roles.read', 'core.groups.read')) {
   return stubApi({ rights, routes: { [JOBS]: answer({ jobs: [] }), ...routes } });
 }
 
@@ -161,7 +163,7 @@ describe('the right core.transport.apply', () => {
 });
 
 describe('step 1: the target stand', () => {
-  it('explains the step and offers the own stand only with both reading rights', async () => {
+  it('explains the step and offers the own stand only with all three reading rights', async () => {
     stub({});
     let app = await open();
     expect(heading(app)).toBe(T.file.title);
@@ -173,6 +175,12 @@ describe('step 1: the target stand', () => {
     app.root.unmount();
 
     stub({}, rightsOnly('core.transport.apply', 'core.system.read'));
+    app = await open();
+    expect(hasButton(app.container, T.file.download)).toBe(false);
+    app.root.unmount();
+
+    // The stand shows the club structure: without core.groups.read no download.
+    stub({}, rightsOnly('core.transport.apply', 'core.system.read', 'core.roles.read'));
     app = await open();
     expect(hasButton(app.container, T.file.download)).toBe(false);
   });
@@ -223,7 +231,7 @@ describe('step 2: the plan', () => {
   it('lists the module updates with the backup before them', async () => {
     const mock = stub({ [PLAN]: answer(plan({ notes: [{ code: 'config', path: 'config.log_level' }] })) });
     const app = await toPlan();
-    expect(bodies(mock, PLAN)).toEqual([STAND]);
+    expect(bodies(mock, PLAN)).toEqual([PLANNED]);
     expect(heading(app)).toBe(T.plan.title);
     expect(counter(app)).toBe('Schritt 2 von 4');
     expect(document.activeElement?.tagName).toBe('H1');
@@ -254,13 +262,13 @@ describe('step 2: the plan', () => {
     expect(hasButton(app.container, T.back)).toBe(true);
   });
 
-  it('refuses a sensitive right for a role on a rule group with its own text and the help', async () => {
+  it('asks to confirm the reach with its own text and the help', async () => {
     stub({ [PLAN]: answer(refused('confirmation_required')) });
     const app = await toPlan();
     const refusal = app.container.querySelector('[data-transport-refusal="confirmation_required"]')!;
     expect(refusal.textContent).toContain(T.refusal.confirmation_required);
     expect(refusal.textContent).not.toContain(T.refusal.unknown);
-    expect(refusal.querySelector('a')?.getAttribute('href')).toBe('/hilfe/rollen#gruppen');
+    expect(refusal.querySelector('a')?.getAttribute('href')).toBe('/hilfe/transport-struktur#reichweite');
     expect(hasButton(app.container, T.next)).toBe(false);
   });
 
@@ -435,8 +443,8 @@ describe('step 3: the release', () => {
     await flush();
     await flush();
     expect(bodies(mock, APPLY)).toEqual([
-      { stand: STAND, plan_id: PLAN_ID },
-      { stand: STAND, plan_id: PLAN_ID },
+      { stand: STAND, plan_id: PLAN_ID, with_departments: false },
+      { stand: STAND, plan_id: PLAN_ID, with_departments: false },
     ]);
     expect(heading(app)).toBe(T.progress.title);
     expect(counter(app)).toBe('Schritt 4 von 4');
@@ -473,7 +481,7 @@ describe('step 3: the release', () => {
     await click(button(app.container, T.next));
     await click(button(app.container, T.release.start));
     await flush();
-    expect(bodies(mock, APPLY)[1]).toEqual({ stand: STAND, plan_id: NEW_PLAN_ID });
+    expect(bodies(mock, APPLY)[1]).toEqual({ stand: STAND, plan_id: NEW_PLAN_ID, with_departments: false });
   });
 
   it.each([
@@ -539,7 +547,7 @@ describe('step 4: the progress', () => {
     await flush();
     expect(app.container.querySelector('[data-transport-verified]')?.textContent).toBe(T.progress.verified);
     expect(announced(app)).toBe(T.progress.verified);
-    expect(bodies(mock, PLAN)).toEqual([STAND, STAND]);
+    expect(bodies(mock, PLAN)).toEqual([PLANNED, PLANNED]);
     // Ended: no more polls.
     const polls = calls(mock).filter((c) => c === JOBS).length;
     await tick();
@@ -651,7 +659,7 @@ describe('Later and Not now', () => {
     await click(button(app.container, T.later));
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe(de.admin.home.title);
-    expect(JSON.parse(window.sessionStorage.getItem('vos-transport')!)).toEqual({ name: 'test.json', text: STAND_TEXT, step: 1 });
+    expect(JSON.parse(window.sessionStorage.getItem('vos-transport')!)).toEqual({ name: 'test.json', text: STAND_TEXT, step: 1, withDepartments: false });
     app.root.unmount();
 
     app = await open();
@@ -661,7 +669,7 @@ describe('Later and Not now', () => {
     await click(button(app.container, T.file.resume));
     await flush();
     expect(heading(app)).toBe(T.plan.title);
-    expect(bodies(mock, PLAN)).toEqual([STAND, STAND]);
+    expect(bodies(mock, PLAN)).toEqual([PLANNED, PLANNED]);
     expect(items(app, '[data-transport-updates]')).toHaveLength(2);
   });
 
@@ -822,14 +830,13 @@ describe('role steps', () => {
     expect(message(app)).toBe(T.error.roles_forbidden);
   });
 
-  it('explains confirmation_required on applying, with the help', async () => {
+  it('explains confirmation_required without a reach on applying', async () => {
     stub({ [PLAN]: answer(rolesPlan()), [APPLY]: answer({ error: 'confirmation_required' }, 409) });
     const app = await toPlan();
     await click(button(app.container, T.next));
     await click(button(app.container, T.release.start));
     await flush();
     expect(message(app)).toBe(T.error.confirmation_required);
-    expect(app.container.querySelector('[data-transport-message] + p a')?.getAttribute('href')).toBe('/hilfe/rollen#gruppen');
     expect(app.container.textContent).not.toContain('confirmation_required');
   });
 
@@ -841,5 +848,205 @@ describe('role steps', () => {
     await flush();
     expect(message(app)).toBe(T.error.missing_requirement);
     expect(app.container.textContent).not.toContain('missing_requirement');
+  });
+});
+
+describe('club structure', () => {
+  const S = T.structure;
+  const ROLE_STAND = { ...STAND, roles: [{ id: 'r', name: 'R', builtin: false, rights: ['core.members.read', 'core.roles.write'] }] };
+  const ROLE_TEXT = JSON.stringify(ROLE_STAND);
+  const structStep = (kind: string, more: Record<string, unknown>) => ({ ...step(kind), ...more });
+  const structurePlan = (over: Record<string, unknown> = {}) =>
+    plan({
+      steps: [
+        structStep('group_update', { group: 'g', name: 'Gruppe‮', reach: 0, confirm: 'group:g' }),
+        structStep('role_group_bind', { role: 'r', group: 'g', reach: 3, confirm: 'r@g' }),
+        step('verify'),
+      ],
+      ...over,
+    });
+  const boxes = (app: Rendered) => [...app.container.querySelectorAll<HTMLInputElement>('[data-transport-structure] input[type="checkbox"]')];
+  const labels = (app: Rendered) => boxes(app).map((b) => b.closest('label')!.textContent);
+  const startButton = (app: Rendered) => button(app.container, T.release.start);
+  const departments = (app: Rendered) => app.container.querySelector<HTMLInputElement>('[data-transport-departments] input')!;
+
+  async function toStructurePlan() {
+    const app = await open();
+    await choose(app, standFile(ROLE_TEXT));
+    await click(button(app.container, T.next));
+    await flush();
+    return app;
+  }
+
+  async function tick(app: Rendered, i: number) {
+    await click(boxes(app)[i]!);
+  }
+
+  it('confirms every reach before the release and sends exactly the numbers of the plan', async () => {
+    const mock = stub({ [PLAN]: sequence(answer(structurePlan()), answer(NOTHING)), [APPLY]: answer({ roles_applied: true, verified: true }) });
+    const app = await toStructurePlan();
+    const section = app.container.querySelector('[data-transport-structure-section]')!;
+    expect(section.querySelector('h2')?.textContent).toBe('Vereinsstruktur: 2 Schritte');
+    expect(items(app, '[data-transport-structure]')[0]).toContain('Gruppe g heißt künftig „Gruppe\\u202e“');
+    expect(labels(app)).toEqual(['Wirkt noch für niemanden – bestätigt', 'Wirkt für 3 Personen – bestätigt']);
+    // The binding hands out a sensitive right: a warning, named as in the role editor.
+    const warning = app.container.querySelector('[data-confirm="r@g"] [data-structure-warning]')!;
+    expect(warning.textContent).toContain(de.roles.rightShort.core_roles_write);
+    expect(boxes(app)[1]!.getAttribute('aria-describedby')).toBe(warning.id);
+    expect(section.querySelector('a')?.getAttribute('href')).toBe('/hilfe/transport-struktur');
+
+    await click(button(app.container, T.next));
+    expect(startButton(app).getAttribute('aria-disabled')).toBe('true');
+    expect(app.container.querySelector('[data-transport-confirm-first]')?.textContent).toBe(S.confirmFirst);
+    await click(startButton(app));
+    expect(calls(mock)).not.toContain(APPLY);
+    await tick(app, 1);
+    expect(startButton(app).getAttribute('aria-disabled')).toBe('true');
+    await tick(app, 0);
+    expect(startButton(app).getAttribute('aria-disabled')).toBeNull();
+    await click(startButton(app));
+    await flush();
+    await flush();
+    expect(bodies(mock, APPLY)).toEqual([
+      { stand: ROLE_STAND, plan_id: PLAN_ID, with_departments: false, confirm_structure: true, confirm_reach: { 'r@g': 3, 'group:g': 0 } },
+    ]);
+    expect(heading(app)).toBe(T.progress.title);
+  });
+
+  it('names the structure steps in the confirmation of the release', async () => {
+    stubWebAuthn();
+    stub({ [PLAN]: answer(structurePlan()), [APPLY]: answer({ error: 'reauth_required' }, 403) });
+    const app = await toStructurePlan();
+    await tick(app, 0);
+    await tick(app, 1);
+    await click(button(app.container, T.next));
+    // The boxes stay ticked from the plan to the release.
+    expect(boxes(app).every((b) => b.checked)).toBe(true);
+    await click(startButton(app));
+    await flush();
+    expect(openDialog().querySelector('[data-reauth-detail]')?.textContent).toBe('Dieser Transport: 2 Schritte der Vereinsstruktur.');
+  });
+
+  it.each([
+    ['plan_changed', { error: 'plan_changed' }],
+    ['confirmation_required with the reach', { error: 'confirmation_required', reach: { 'r@g': 4, 'group:g': 0 } }],
+  ])('plans again on %s, clears the boxes and never sends an old number', async (_, body) => {
+    const changed = structurePlan({
+      plan_id: NEW_PLAN_ID,
+      steps: [
+        structStep('group_update', { group: 'g', name: 'Gruppe', reach: 0, confirm: 'group:g' }),
+        structStep('role_group_bind', { role: 'r', group: 'g', reach: 4, confirm: 'r@g' }),
+        step('verify'),
+      ],
+    });
+    const mock = stub({
+      [PLAN]: sequence(answer(structurePlan()), answer(changed), answer(NOTHING)),
+      [APPLY]: sequence(answer(body, 409), answer({ roles_applied: true, verified: true })),
+    });
+    const app = await toStructurePlan();
+    await tick(app, 0);
+    await tick(app, 1);
+    await click(button(app.container, T.next));
+    await click(startButton(app));
+    await flush();
+    expect(heading(app)).toBe(T.plan.title);
+    expect(message(app)).toBe(T.release.planChanged);
+    expect(labels(app)).toEqual(['Wirkt noch für niemanden – bestätigt', 'Wirkt für 4 Personen – bestätigt']);
+    expect(boxes(app).some((b) => b.checked)).toBe(false);
+
+    await click(button(app.container, T.next));
+    await click(startButton(app));
+    expect(bodies(mock, APPLY)).toHaveLength(1);
+    await tick(app, 0);
+    await tick(app, 1);
+    await click(startButton(app));
+    await flush();
+    expect(bodies(mock, APPLY)[1]).toEqual({
+      stand: ROLE_STAND,
+      plan_id: NEW_PLAN_ID,
+      with_departments: false,
+      confirm_structure: true,
+      confirm_reach: { 'r@g': 4, 'group:g': 0 },
+    });
+  });
+
+  it('plans again with the switch for departments and applies with it', async () => {
+    const withDepts = structurePlan({
+      plan_id: NEW_PLAN_ID,
+      steps: [structStep('department_create', { department: 'tennis', name: 'Tennis' }), step('verify')],
+    });
+    const missing = plan({ steps: [], applicable: false, refusal: 'nothing_to_transport', notes: [{ code: 'key_missing', path: 'groups.x.rule.tennis' }] });
+    const mock = stub({ [PLAN]: sequence(answer(missing), answer(withDepts)), [APPLY]: answer({ roles_applied: true, verified: false }) });
+    const app = await toStructurePlan();
+    expect(departments(app).checked).toBe(false);
+    expect(departments(app).getAttribute('role')).toBe('switch');
+    const note = app.container.querySelector('[data-transport-notes] [data-code="key_missing"]')!;
+    expect(note.textContent).toContain(T.note.key_missing);
+    expect(note.querySelector('[data-note-advice]')?.textContent).toBe(T.noteAdvice.key_missing);
+    expect(T.noteAdvice.key_missing).toContain(S.withDepartments);
+
+    await click(departments(app));
+    await flush();
+    expect(bodies(mock, PLAN)).toEqual([{ stand: ROLE_STAND, with_departments: false }, { stand: ROLE_STAND, with_departments: true }]);
+    expect(departments(app).checked).toBe(true);
+    expect(items(app, '[data-transport-structure]')).toEqual(['Neue Abteilung „Tennis“ (tennis), ganz oben']);
+    await click(button(app.container, T.next));
+    await click(startButton(app));
+    await flush();
+    expect(bodies(mock, APPLY)).toEqual([{ stand: ROLE_STAND, plan_id: NEW_PLAN_ID, with_departments: true, confirm_structure: true }]);
+  });
+
+  it('keeps the switch with Later, never a confirmation', async () => {
+    stub({ [PLAN]: answer(structurePlan()) });
+    const app = await toStructurePlan();
+    await tick(app, 0);
+    await click(departments(app));
+    await flush();
+    await click(button(app.container, T.later));
+    const kept = JSON.parse(window.sessionStorage.getItem('vos-transport')!);
+    expect(kept).toEqual({ name: 'test.json', text: ROLE_TEXT, step: 1, withDepartments: true });
+  });
+
+  it('has a text and an advice for every note of the structure', async () => {
+    const codes = ['department_moved', 'group_kind_differs', 'key_missing', 'binding_only_current', 'binding_admin', 'binding_role_missing'] as const;
+    stub({ [PLAN]: answer(refused('nothing_to_transport', { notes: codes.map((code) => ({ code, path: `groups.${code}` })) })) });
+    const app = await toStructurePlan();
+    for (const code of codes) {
+      const li = app.container.querySelector(`[data-transport-notes] [data-code="${code}"]`)!;
+      expect(li.textContent).toContain(T.note[code]);
+      expect(li.querySelector('[data-note-advice]')?.textContent).toBe(T.noteAdvice[code]);
+    }
+  });
+
+  it('shows its own text when the plan needs core.groups.read, with the name of the right', async () => {
+    stub({ [PLAN]: answer({ error: 'forbidden', rights: ['core.groups.read'] }, 403) });
+    const app = await open();
+    await choose(app, standFile());
+    await click(button(app.container, T.next));
+    await flush();
+    expect(message(app)).toBe(T.error.groupsRead.replace('{{right}}', de.roles.rightShort.core_groups_read));
+  });
+
+  it('names the missing write right of a structure step', async () => {
+    stub({ [PLAN]: answer(structurePlan()), [APPLY]: answer({ error: 'roles_forbidden', rights: ['core.groups.write'] }, 403) });
+    const app = await toStructurePlan();
+    await tick(app, 0);
+    await tick(app, 1);
+    await click(button(app.container, T.next));
+    await click(startButton(app));
+    await flush();
+    expect(message(app)).toBe(T.error.rolesForbiddenRights_one.replace('{{rights}}', de.roles.rightShort.core_groups_write));
+  });
+
+  it.each(['structure_conflict', 'structure_invalid'] as const)('explains %s without a command for the shell', async (code) => {
+    stub({ [PLAN]: answer(structurePlan()), [APPLY]: answer({ error: code }, 409) });
+    const app = await toStructurePlan();
+    await tick(app, 0);
+    await tick(app, 1);
+    await click(button(app.container, T.next));
+    await click(startButton(app));
+    await flush();
+    expect(message(app)).toBe(T.error[code]);
+    expect(message(app)).not.toMatch(/journalctl|sudo/);
   });
 });

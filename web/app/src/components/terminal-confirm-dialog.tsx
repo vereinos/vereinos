@@ -4,10 +4,12 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
 import { confirmRequest, rejectRequest, type ConfirmRequest, type TransportRoleStep, type TransportStep } from '@/lib/terminal';
+import { isSensitiveRight } from '@/lib/transport';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { ReauthCancelled, useReauth } from './reauth-dialog';
 import { TransportRoles } from './transport-roles';
+import { allConfirmed, TransportStructure, type StructureChange } from './transport-structure';
 
 /** Why the dialog closed, as the page announces it. */
 export type ConfirmOutcome = 'confirmed' | 'rejected' | 'expired' | 'cancelled' | 'failed';
@@ -21,7 +23,7 @@ export const CONFIRM_HOLD_MS = 1000;
 
 const keyOf = (req: ConfirmRequest | null) => (req ? JSON.stringify([req.id, req.action, req.module, req.all, req.planId ?? '']) : null);
 
-type Problem = 'closed' | 'busy' | 'planChanged' | 'unavailable' | 'rolesForbidden' | 'rolesAppliedOnly' | 'failed';
+type Problem = 'closed' | 'busy' | 'planChanged' | 'confirmationRequired' | 'structure' | 'unavailable' | 'rolesForbidden' | 'rolesAppliedOnly' | 'failed';
 
 function problemOf(e: unknown): Problem | 'expired' {
   if (!(e instanceof ApiError)) return 'failed';
@@ -32,6 +34,8 @@ function problemOf(e: unknown): Problem | 'expired' {
   if (e.status === 409) {
     if (e.code === 'busy') return 'busy';
     if (e.code === 'plan_changed') return 'planChanged';
+    if (e.code === 'confirmation_required') return 'confirmationRequired';
+    if (e.code === 'structure_conflict' || e.code === 'structure_invalid') return 'structure';
     return e.code === 'confirmation_closed' ? 'closed' : 'failed';
   }
   if (e.status === 503) return 'unavailable';
@@ -43,6 +47,27 @@ export function useActionText() {
   const { t } = useTranslation();
   return (req: ConfirmRequest) =>
     req.all ? t('admin.terminal.confirm.action.backupAll') : t(`admin.terminal.confirm.action.${req.action}`, { module: req.module });
+}
+
+/** The structure steps of a request with the role steps that have a reach, as the transport page lists them. */
+export function structureOf(req: ConfirmRequest): StructureChange[] {
+  const roles: StructureChange[] = (req.roles ?? [])
+    .filter((r) => r.reach !== null)
+    .map((r) => ({
+      kind: 'role_update',
+      department: '',
+      feeType: '',
+      group: '',
+      parent: '',
+      groupKind: '',
+      role: r.role,
+      name: '',
+      rule: null,
+      reach: r.reach,
+      confirm: r.confirm,
+      sensitive: r.add.filter(isSensitiveRight),
+    }));
+  return [...roles, ...(req.structure ?? [])];
 }
 
 /** The role steps of a transport, then its module updates and the backup before them. */
@@ -106,6 +131,18 @@ export function TerminalConfirmDialog({
   const [released, setReleased] = useState<string | null>(null);
   const key = keyOf(request);
   const held = key !== null && key !== released;
+  // The confirm keys ticked for this request; another request starts empty.
+  const [checked, setChecked] = useState<{ key: string | null; set: ReadonlySet<string> }>({ key: null, set: new Set() });
+  const ticked = checked.key === key ? checked.set : new Set<string>();
+  const structure = request ? structureOf(request) : [];
+  const confirmed = allConfirmed(structure, ticked);
+  const structureId = useId();
+  function check(confirm: string, on: boolean) {
+    const next = new Set(ticked);
+    if (on) next.add(confirm);
+    else next.delete(confirm);
+    setChecked({ key, set: next });
+  }
   useEffect(() => {
     if (key === null) {
       setReleased(null);
@@ -116,7 +153,7 @@ export function TerminalConfirmDialog({
   }, [key]);
 
   async function run(confirm: boolean) {
-    if (!request || inFlight.current || (confirm && held)) return;
+    if (!request || inFlight.current || (confirm && (held || !confirmed))) return;
     const req = request;
     inFlight.current = true;
     setBusy(true);
@@ -159,6 +196,16 @@ export function TerminalConfirmDialog({
               {actionText(request)}
             </p>
             {request.steps && <TransportSteps steps={request.steps} roles={request.roles ?? []} labelledBy={actionId} />}
+            {structure.length > 0 && (
+              <section aria-labelledby={structureId} className="flex flex-col gap-2" data-confirm-structure="">
+                <h3 id={structureId} className="text-title-small">
+                  {t('admin.terminal.confirm.transport.structureTitle')}
+                </h3>
+                {request.withDepartments && <p className="text-body-medium text-on-surface-variant">{t('admin.terminal.confirm.transport.withDepartments')}</p>}
+                <TransportStructure steps={structure} checked={ticked} onCheck={check} labelledBy={structureId} disabled={busy} />
+                {!confirmed && <p className="text-body-medium text-on-surface-variant">{t('admin.terminal.confirm.transport.confirmFirst')}</p>}
+              </section>
+            )}
             <p className="text-body-medium">{t('admin.terminal.confirm.intro')}</p>
             <p className="text-body-medium text-on-surface-variant">{t('admin.terminal.confirm.until', { time: until })}</p>
           </>
@@ -175,8 +222,8 @@ export function TerminalConfirmDialog({
           </Button>
           {/* aria-disabled instead of disabled: the button keeps the focus while it waits. */}
           <Button
-            className={cn((busy || held) && 'opacity-38')}
-            aria-disabled={busy || held || undefined}
+            className={cn((busy || held || !confirmed) && 'opacity-38')}
+            aria-disabled={busy || held || !confirmed || undefined}
             data-confirm-held={held || undefined}
             onClick={() => void run(true)}
           >

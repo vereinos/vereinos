@@ -308,9 +308,8 @@ type confirmationJSON struct {
 // "confirm_reach":{"<confirm>":N} for every step with a reach;
 // "with_departments" as for plan. A browser needs a fresh session and
 // releases the plan at once; a web terminal is never fresh and only asks
-// for a confirmation in the browser that opened it, which runs
-// RunConfirmed. That confirmation cannot show structure steps or a reach
-// yet, so from a terminal a plan that needs a confirmation is refused.
+// for a confirmation in the browser that opened it, which shows the
+// structure steps with their reach and runs RunConfirmed.
 func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.authorize(w, r)
 	if !ok {
@@ -344,24 +343,24 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if viaTerminal {
-		if plan.needsConfirmation() {
-			writeJSON(w, http.StatusConflict, confirmationJSON{RefusalConfirmationRequired, plan.reaches()})
-			return
-		}
 		h.ask(w, r, tid, target, plan)
 		return
 	}
-	if !plan.confirmed(in.ConfirmStructure, in.ConfirmReach) {
+	conf := confirmation{structure: in.ConfirmStructure, reach: in.ConfirmReach}
+	if !plan.confirmed(conf.structure, conf.reach) {
 		writeJSON(w, http.StatusConflict, confirmationJSON{RefusalConfirmationRequired, plan.reaches()})
 		return
 	}
-	out := h.release(r.Context(), requester{p: p, via: ViaWeb}, target, plan)
+	out := h.release(r.Context(), requester{p: p, via: ViaWeb, confirm: conf}, target, plan)
 	switch {
 	case out.code != "" && out.rolesApplied:
 		writeJSON(w, out.status, struct {
 			Error        string `json:"error"`
 			RolesApplied bool   `json:"roles_applied"`
 		}{out.code, true})
+	case out.code == RefusalConfirmationRequired:
+		// The reach changed between the check and the transaction.
+		writeJSON(w, out.status, confirmationJSON{out.code, out.reach})
 	case out.code != "" && len(out.rights) > 0:
 		writeJSON(w, out.status, struct {
 			Error  string         `json:"error"`
@@ -407,6 +406,11 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request, tid string, target
 		writeError(w, http.StatusServiceUnavailable, "terminal_unavailable")
 		return
 	}
+	structure := plan.terminalStructure(target)
+	if len(structure) > terminal.MaxStructureSteps {
+		writeError(w, http.StatusConflict, CodeTooManyStructureSteps)
+		return
+	}
 	holders, err := h.holders(r.Context(), plan)
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "transport: counting the holders of roles failed", "err", err)
@@ -414,7 +418,7 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request, tid string, target
 		return
 	}
 	a := terminal.Action{Action: terminal.ActionTransport, PlanID: plan.ID, Steps: plan.terminalSteps(), Roles: plan.terminalRoles(holders),
-		Target: stand.Encode(target)}
+		Structure: structure, WithDepartments: plan.opts.WithDepartments, Target: stand.Encode(target)}
 	c, err := h.opts.Confirmations.Request(r.Context(), tid, a)
 	switch {
 	case errors.Is(err, terminal.ErrConfirmationPending):
@@ -431,7 +435,7 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request, tid string, target
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
-	h.log.InfoContext(r.Context(), "transport: confirmation asked for in a terminal", "confirmation", c.ID, "plan", plan.ID, "updates", len(a.Steps), "roles", len(a.Roles))
+	h.log.InfoContext(r.Context(), "transport: confirmation asked for in a terminal", "confirmation", c.ID, "plan", plan.ID, "updates", len(a.Steps), "roles", len(a.Roles), "structure", len(a.Structure))
 	writeJSON(w, http.StatusAccepted, struct {
 		Confirmation any `json:"confirmation"`
 	}{struct {
@@ -449,10 +453,13 @@ const CodeRolesAppliedOnly = "roles_applied_only"
 
 // RunConfirmed applies the transport a person confirmed in the browser
 // for terminal session session, as p (terminal.RunFunc for
-// terminal.ActionTransport). The core plans once more, without
-// departments: if its own stand changed since the request, the plan ID
-// differs and nothing is done. A
-// plan of role steps only has no job: the job ID is "" and the answer
+// terminal.ActionTransport). The core plans once more, with the
+// departments if the request had them: if its own stand changed since the
+// request, the plan ID differs and nothing is done. The browser must
+// confirm the structure steps and the reach of every step that has one,
+// as the new plan has them (409 confirmation_required); release checks
+// both once more in its write transaction. A plan of role steps only has
+// no job: the job ID is "" and the answer
 // {"roles_applied":true,"verified":…}.
 func (h *Handler) RunConfirmed(ctx context.Context, p access.Principal, session string, a terminal.Action) (string, any, int, string) {
 	target, err := stand.Decode(a.Target)
@@ -460,7 +467,7 @@ func (h *Handler) RunConfirmed(ctx context.Context, p access.Principal, session 
 		h.log.ErrorContext(ctx, "transport: the confirmed target is not a stand", "err", err)
 		return "", nil, http.StatusInternalServerError, "internal"
 	}
-	plan, err := h.planned(ctx, target, stand.Options{})
+	plan, err := h.planned(ctx, target, stand.Options{WithDepartments: a.WithDepartments})
 	switch {
 	case errors.Is(err, ErrSupervisor):
 		h.log.WarnContext(ctx, "transport: the own stand is not known", "err", err)
@@ -472,12 +479,11 @@ func (h *Handler) RunConfirmed(ctx context.Context, p access.Principal, session 
 	if status, code := h.check(plan, a.PlanID); code != "" {
 		return "", nil, status, code
 	}
-	// The confirmation in the browser shows no structure steps and no
-	// reach yet: such a plan is never applied from it.
-	if plan.needsConfirmation() {
+	conf := confirmation{structure: a.ConfirmStructure, reach: a.ConfirmReach}
+	if !plan.confirmed(conf.structure, conf.reach) {
 		return "", nil, http.StatusConflict, RefusalConfirmationRequired
 	}
-	out := h.release(ctx, requester{p: p, via: ViaTerminal, terminal: session}, target, plan)
+	out := h.release(ctx, requester{p: p, via: ViaTerminal, terminal: session, confirm: conf}, target, plan)
 	switch {
 	case out.code != "" && out.rolesApplied:
 		return "", nil, out.status, CodeRolesAppliedOnly
@@ -490,11 +496,23 @@ func (h *Handler) RunConfirmed(ctx context.Context, p access.Principal, session 
 }
 
 // requester is who released a transport and how; terminal is the ID of
-// the terminal session for ViaTerminal.
+// the terminal session for ViaTerminal, confirm what the person confirmed.
 type requester struct {
 	p             access.Principal
 	via, terminal string
+	confirm       confirmation
 }
+
+// confirmation is what a release confirms: confirm_structure and the
+// reach by confirm key.
+type confirmation struct {
+	structure bool
+	reach     map[string]int
+}
+
+// errNotConfirmed means the plan in the write transaction needs a
+// confirmation the release does not give (409 confirmation_required).
+var errNotConfirmed = errors.New("transport: the release does not confirm the plan")
 
 // outcome is what release did: the started job, whether the role steps
 // were applied, whether a plan without job is verified, or the status
@@ -508,6 +526,8 @@ type outcome struct {
 	// rights are the missing rights of a structure step for
 	// roles_forbidden; none for the rules against privilege escalation.
 	rights []access.Right
+	// reach is the reach of the plan for confirmation_required.
+	reach map[string]int
 }
 
 // release runs plan: with module updates it first checks that the
@@ -553,6 +573,8 @@ func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand,
 				return err
 			case again.ID != plan.ID:
 				return errPlanChanged
+			case !again.confirmed(rq.confirm.structure, rq.confirm.reach):
+				return errNotConfirmed
 			}
 			return h.applyIn(dctx, tx, actor, again)
 		})
@@ -569,7 +591,11 @@ func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand,
 			if !errors.As(err, &fe) {
 				fe = &access.ForbiddenError{}
 			}
-			return outcome{status: status, code: code, rights: fe.Rights}
+			out := outcome{status: status, code: code, rights: fe.Rights}
+			if code == RefusalConfirmationRequired {
+				out.reach = plan.reaches()
+			}
+			return out
 		}
 		out.rolesApplied = true
 		h.log.InfoContext(ctx, "transport: role and structure steps applied", "plan", plan.ID, "roles", len(plan.changes),
@@ -620,6 +646,8 @@ func applyRefusal(err error) (int, string) {
 	switch {
 	case errors.Is(err, access.ErrForbidden), errors.Is(err, roles.ErrAdminNotAllowed):
 		return http.StatusForbidden, "roles_forbidden"
+	case errors.Is(err, errNotConfirmed):
+		return http.StatusConflict, RefusalConfirmationRequired
 	case errors.Is(err, errPlanChanged), errors.Is(err, roles.ErrChanged), errors.As(err, &ce),
 		errors.Is(err, roles.ErrNotFound), errors.Is(err, roles.ErrGroupNotFound),
 		errors.Is(err, departments.ErrNotFound), errors.Is(err, groups.ErrNotFound):
@@ -653,6 +681,10 @@ const (
 	// CodeStructureInvalid: production refuses a structure step, such as
 	// a name with characters it does not take or a limit reached.
 	CodeStructureInvalid = "structure_invalid"
+	// CodeTooManyStructureSteps: from a web terminal, a plan with more
+	// structure steps than the confirmation next to it shows
+	// (terminal.MaxStructureSteps); the transport page applies it.
+	CodeTooManyStructureSteps = "too_many_structure_steps"
 )
 
 // verify plans target against the stand after the transport: an empty

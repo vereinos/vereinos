@@ -5,7 +5,7 @@ Whoever runs a test installation and a production tries new module versions and 
 ## Prepare the stand {#vorbereiten}
 
 The **stand** is a small JSON file with the versions of core and modules, the settings without secrets and the roles. It holds no personal data.
-1. On the **test installation**, open **Administration → Transport** and choose **Download the stand of this installation**. You need the rights `core.system.read` and `core.roles.read` there.
+1. On the **test installation**, open **Administration → Transport** and choose **Download the stand of this installation**. You need the rights `core.system.read`, `core.roles.read` and `core.groups.read` there.
 2. On **production**, open **Administration → Transport** and choose this file. It goes only to production, which stores nothing of it.
 
 The file may be at most 1 MiB. If you prefer the terminal, get it with `vos stand show --out test.json`.
@@ -19,6 +19,8 @@ Production compares the file with its own stand and shows the plan. Nothing chan
 - **Roles:** new roles and changed roles, each with the rights they gain. Rights that go are listed apart and highlighted, together with the number of accounts holding the role: they lose these rights unless another role gives them. The transport never changes who holds which role.
 - **Configuration (by hand):** the retention period of members and the storage of the inbox, if they differ, each with “old → new” and the commands for the server, see [Configuration by hand](#konfiguration).
 - **Notes:** other settings that differ (values of this installation such as the address, which a transport never carries over), roles only in production (the transport never deletes a role), built-in roles such as `admin` (they come with the version of VereinOS) and modules that run only in production. The transport does not change them and never removes a module.
+
+If the plan brings groups, rules or linked roles, they are in the section **Club structure**, see [Transporting the club structure](/hilfe/transport-struktur).
 
 If a module is new, install it first under **Administration → Modules**, see [Install a module](/hilfe/module#installieren). If a role would get a right production does not know, the module for it is missing there or older: update the module first. If it says there is nothing to transport, production has these versions and roles already.
 

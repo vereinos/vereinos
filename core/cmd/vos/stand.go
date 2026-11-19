@@ -166,11 +166,12 @@ const (
 	cmdStandShow     = "vos stand show --out NEW.json"
 	cmdStandPlan     = "vos stand plan TARGET.json NEW.json"
 	cmdRoles         = "no command by hand: vos stand apply TARGET.json, confirmed in the browser"
-	// A transport cannot apply structure steps until the transport page
-	// confirms them one by one (docs/stand.md); until then by hand.
-	cmdStructureNotYet = "not by vos stand apply yet (docs/stand.md): by hand in "
-	adminStructure     = "Administration → Structure"
-	adminRoles         = "Administration → Roles"
+	// Structure steps are confirmed one by one with the number of people
+	// they affect, next to the web terminal or on the transport page.
+	cmdStructure   = "by vos stand apply %sTARGET.json, confirmed step by step in the browser"
+	adminTransport = "Administration → Transport"
+	adminStructure = "Administration → Structure"
+	adminRoles     = "Administration → Roles"
 	// The unit of the Debian package is vos-core.service.
 	cmdConfigSet   = "sudo vos-core config set "
 	cmdRestartCore = "sudo systemctl restart vos-core"
@@ -284,13 +285,14 @@ func affects(n int) string {
 	return fmt.Sprintf("affects %d people", n)
 }
 
-// structureByHand is where a person makes structure step s by hand while
-// vos stand apply cannot apply it.
-func structureByHand(s stand.Step) string {
-	if s.Kind == stand.StepRoleGroupBind {
-		return cmdStructureNotYet + adminRoles + ", section Groups"
+// structureCommand is how structure step s comes to production:
+// departments and fee types only with --with-departments.
+func structureCommand(s stand.Step) string {
+	switch s.Kind {
+	case stand.StepDepartmentCreate, stand.StepDepartmentUpdate, stand.StepFeeTypeCreate, stand.StepFeeTypeUpdate:
+		return fmt.Sprintf(cmdStructure, "--with-departments ")
 	}
-	return cmdStructureNotYet + adminStructure
+	return fmt.Sprintf(cmdStructure, "")
 }
 
 // structureLine describes a structure step: keys as they are, names only
@@ -483,7 +485,7 @@ func stepLines(s stand.Step, current, target stand.Stand, shorter bool) ([]strin
 		return []string{roleLine(s, old, nil), cmdRoles}, nil
 	case stand.StepDepartmentCreate, stand.StepDepartmentUpdate, stand.StepFeeTypeCreate, stand.StepFeeTypeUpdate,
 		stand.StepGroupCreate, stand.StepGroupUpdate, stand.StepRoleGroupBind:
-		lines := []string{structureLine(s, oldName(s, current)), structureByHand(s)}
+		lines := []string{structureLine(s, oldName(s, current)), structureCommand(s)}
 		if rights := sensitiveRights(s, current, target); len(rights) > 0 {
 			lines = append(lines, "warning: everyone in group "+s.Group+" gets the sensitive "+strings.Join(rights, ", "))
 		}

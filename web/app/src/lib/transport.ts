@@ -12,6 +12,8 @@ import { JOB_CODES } from './modules';
 
 export const TRANSPORT_PATH = `${ADMIN_PATH}/transport`;
 export const RIGHT_TRANSPORT_APPLY = 'core.transport.apply';
+/** Reading what a plan tells about departments and groups (as GET /api/v1/stand). */
+export const RIGHT_GROUPS_READ = 'core.groups.read';
 
 const PLAN = '/api/v1/transport/plan';
 const APPLY = '/api/v1/transport/apply';
@@ -48,8 +50,51 @@ export const BLOCKER_CODES = [
   'invalid_id',
   'invalid_config_value',
 ] as const;
+/** Codes of a note on the club structure; each has a text and an advice under transport.note.<code> and transport.noteAdvice.<code>. */
+const STRUCTURE_NOTE_CODES_LIST = [
+  'department_moved',
+  'group_kind_differs',
+  'key_missing',
+  'binding_only_current',
+  'binding_admin',
+  'binding_role_missing',
+] as const;
+export const STRUCTURE_NOTE_CODES: readonly string[] = STRUCTURE_NOTE_CODES_LIST;
+
+/** The kinds of structure steps, in the order of a plan. */
+export const STRUCTURE_KINDS = [
+  'department_create',
+  'department_update',
+  'fee_type_create',
+  'fee_type_update',
+  'group_create',
+  'group_update',
+  'role_group_bind',
+] as const;
+export type StructureKind = (typeof STRUCTURE_KINDS)[number];
+
+/** Every kind of step a plan of this core has. */
+const STEP_KINDS: readonly string[] = [
+  'backup',
+  'core_update',
+  'config_set',
+  'module_update',
+  'module_install',
+  'role_create',
+  'role_update',
+  ...STRUCTURE_KINDS,
+  'verify',
+];
+
 /** Codes of a note, each with a text under transport.note.<code>. */
-export const NOTE_CODES = ['only_current', 'config', 'role_only_current', 'role_builtin', 'retention_shorter'] as const;
+export const NOTE_CODES = [
+  'only_current',
+  'config',
+  'role_only_current',
+  'role_builtin',
+  'retention_shorter',
+  ...STRUCTURE_NOTE_CODES_LIST,
+] as const;
 
 /** The configuration keys a transport carries as config_set (stand.TransportableConfig). */
 export const CONFIG_KEYS = ['inbox_quota_mb', 'member_retention_years'] as const;
@@ -78,6 +123,27 @@ export interface PlanStep {
   holders: number | null;
   /** The key of a config_set, one of CONFIG_KEYS, with from and to as whole numbers; '' otherwise. */
   key: string;
+  /** Keys of a structure step ('' if none): the department (and fee type), the group, the department above a new one. */
+  department: string;
+  feeType: string;
+  group: string;
+  parent: string;
+  /** 'manual' or 'rule' for a new group, '' otherwise. */
+  groupKind: string;
+  /** The rule of a new rule group or the new rule of a group_update; null if none or it stays. */
+  rule: RuleLine[] | null;
+  /** How many people the step reaches, from the core; null if it needs no confirmation. */
+  reach: number | null;
+  /** The key under which the reach is confirmed; '' without a reach. */
+  confirm: string;
+}
+
+/** A line of a group rule, by keys. */
+export interface RuleLine {
+  department: string;
+  subtree: boolean;
+  /** '' for every fee type. */
+  feeType: string;
 }
 
 export interface PlanBlocker {
@@ -159,15 +225,60 @@ function keyOf(o: Record<string, unknown>): string {
   return isString(key) ? key : invalid();
 }
 
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+
+/** A key of a department, fee type or group, as the core takes it. */
+const STRUCTURE_KEY = /^[a-z0-9-]{1,64}$/;
+/** A confirm key: role:<id>, group:<key> or <role>@<group>. */
+const CONFIRM_KEY = /^(role:[a-z0-9][a-z0-9_-]{0,63}|group:[a-z0-9-]{1,64}|[a-z0-9][a-z0-9_-]{0,63}@[a-z0-9-]{1,64})$/;
+
+/** An optional key of a structure step: '' when the core sends none. */
+function structureKey(o: Record<string, unknown>, field: string): string {
+  const v = o[field] ?? '';
+  if (!isString(v) || (v !== '' && !STRUCTURE_KEY.test(v))) invalid();
+  return v;
+}
+
+function toRuleLine(v: unknown): RuleLine {
+  if (!isObject(v) || !isString(v.department) || !STRUCTURE_KEY.test(v.department) || typeof v.subtree !== 'boolean') invalid();
+  const feeType = v.fee_type ?? '';
+  if (!isString(feeType) || (feeType !== '' && !STRUCTURE_KEY.test(feeType))) invalid();
+  return { department: v.department, subtree: v.subtree, feeType };
+}
+
 function toPlanStep(v: unknown): PlanStep {
   const s = strings(v, ['kind', 'module', 'from', 'to', 'role', 'name'] as const);
+  if (!STEP_KINDS.includes(s.kind)) invalid();
   const o = v as Record<string, unknown>;
   const holders = o.holders ?? null;
-  if (holders !== null && !(typeof holders === 'number' && Number.isInteger(holders) && holders >= 0)) invalid();
+  if (holders !== null && !isCount(holders)) invalid();
   const key = keyOf(o);
   // A config_set becomes a command to copy: only a known key and numbers.
   if (s.kind === 'config_set' ? !isConfigKey(key) || !CONFIG_VALUE.test(s.from) || !CONFIG_VALUE.test(s.to) : key !== '') invalid();
-  return { ...s, add: stringList(o.add), remove: stringList(o.remove), holders, key };
+  const groupKind = o.group_kind ?? '';
+  if (groupKind !== '' && groupKind !== 'manual' && groupKind !== 'rule') invalid();
+  const rule = o.rule === undefined || o.rule === null ? null : list(o.rule, toRuleLine);
+  const reach = o.reach ?? null;
+  const confirm = o.confirm ?? '';
+  // The reach and its key come together; the page confirms exactly them.
+  if ((reach !== null && !isCount(reach)) || !isString(confirm) || (confirm === '') !== (reach === null) || (confirm !== '' && !CONFIRM_KEY.test(confirm))) {
+    invalid();
+  }
+  return {
+    ...s,
+    add: stringList(o.add),
+    remove: stringList(o.remove),
+    holders,
+    key,
+    department: structureKey(o, 'department'),
+    feeType: structureKey(o, 'fee_type'),
+    group: structureKey(o, 'group'),
+    parent: structureKey(o, 'parent'),
+    groupKind: groupKind as string,
+    rule,
+    reach,
+    confirm,
+  };
 }
 
 function toBlocker(v: unknown): PlanBlocker {
@@ -223,6 +334,41 @@ export function configCommands(s: PlanStep, shorter: boolean): string {
   return cmds.join(' &&\n');
 }
 
+/** The structure steps of a plan, in its order. */
+export function structureStepsOf(p: Plan): PlanStep[] {
+  return p.steps.filter((s) => (STRUCTURE_KINDS as readonly string[]).includes(s.kind));
+}
+
+/** The steps of a plan that need a confirmation of their reach: structure steps and role_update with a sensitive right. */
+export function reachStepsOf(p: Plan): PlanStep[] {
+  return p.steps.filter((s) => s.reach !== null);
+}
+
+/** The reach of every step that has one, by its confirm key: exactly the numbers of the core. */
+export function reachesOf(p: Plan): Record<string, number> {
+  return Object.fromEntries(reachStepsOf(p).map((s) => [s.confirm, s.reach!]));
+}
+
+/** Rights that make a binding to a rule group need a confirmation (roles.Sensitive). */
+export function isSensitiveRight(right: string): boolean {
+  return right === 'core.roles.write' || right.startsWith('core.accounts.');
+}
+
+/**
+ * The sensitive rights the role gets through step s, from the stand file
+ * text: of a binding the rights of the role in the file, of a role_update
+ * the ones it gains. [] when the file does not name the role.
+ */
+export function sensitiveRightsOf(s: PlanStep, text: string): string[] {
+  if (s.kind === 'role_update') return s.add.filter(isSensitiveRight);
+  if (s.kind !== 'role_group_bind') return [];
+  const roles = parseStand(text)?.roles;
+  if (!Array.isArray(roles)) return [];
+  const role: unknown = roles.find((r: unknown) => isObject(r) && r.id === s.role);
+  if (!isObject(role) || !Array.isArray(role.rights)) return [];
+  return role.rights.filter((r): r is string => isString(r) && isSensitiveRight(r));
+}
+
 /** The role steps of a plan: new roles first, then changed ones. */
 export function roleStepsOf(p: Plan): PlanStep[] {
   return p.steps.filter((s) => s.kind === 'role_create' || s.kind === 'role_update');
@@ -276,11 +422,21 @@ export function parseStand(text: string): Record<string, unknown> | null {
   }
 }
 
-/** The plan from the stand in text to this installation; changes nothing. 400 invalid_stand, 413 too_large. */
-export async function planTransport(text: string, signal?: AbortSignal): Promise<Plan> {
+/** What a plan carries besides the stand. */
+export interface PlanOptions {
+  /** Departments and fee types as well; off by default. */
+  withDepartments: boolean;
+}
+
+/**
+ * The plan from the stand in text to this installation; changes nothing.
+ * 400 invalid_stand, 413 too_large, 403 with rights core.groups.read for
+ * a plan that shows the club structure.
+ */
+export async function planTransport(text: string, opts: PlanOptions, signal?: AbortSignal): Promise<Plan> {
   const stand = parseStand(text);
   if (!stand) throw new ApiError(400, 'invalid_stand');
-  return toPlan(await apiCall('POST', PLAN, stand, signal));
+  return toPlan(await apiCall('POST', PLAN, { stand, with_departments: opts.withDepartments }, signal));
 }
 
 /** What a release did. */
@@ -296,19 +452,25 @@ export interface Applied {
 }
 
 /**
- * Releases the plan planId of the stand in text: the core applies the
- * role steps and starts the job of the module updates. 403
- * reauth_required without a fresh session or roles_forbidden, 409
- * plan_changed, busy or a refusal, 503 supervisor_off or
- * supervisor_unavailable; all of them changed nothing. A job that did
- * not start after the roles were applied is no error but jobError.
+ * Releases plan, the last plan of the stand in text: the core applies the
+ * role and structure steps and starts the job of the module updates. A
+ * plan with structure steps goes with confirm_structure, and the reach of
+ * every step that has one goes back exactly as the core sent it in plan;
+ * the page asks for each before. 403 reauth_required without a fresh
+ * session or roles_forbidden, 409 plan_changed, confirmation_required (the
+ * reach differs), busy or a refusal, 503 supervisor_off or
+ * supervisor_unavailable; all of them changed nothing. A job that did not
+ * start after the roles were applied is no error but jobError.
  */
-export async function applyTransport(text: string, planId: string): Promise<Applied> {
+export async function applyTransport(text: string, plan: Plan, opts: PlanOptions): Promise<Applied> {
   const stand = parseStand(text);
   if (!stand) throw new ApiError(400, 'invalid_stand');
+  const req: Record<string, unknown> = { stand, plan_id: plan.planId, with_departments: opts.withDepartments };
+  if (structureStepsOf(plan).length > 0) req.confirm_structure = true;
+  if (reachStepsOf(plan).length > 0) req.confirm_reach = reachesOf(plan);
   let body: unknown;
   try {
-    body = await apiCall('POST', APPLY, { stand, plan_id: planId });
+    body = await apiCall('POST', APPLY, req);
   } catch (e) {
     if (e instanceof ApiError && isObject(e.body) && e.body.roles_applied === true) {
       return { job: null, rolesApplied: true, verified: false, jobError: e.code };
@@ -365,7 +527,8 @@ export function standFileName(host: string): string {
 
 /**
  * Downloads the stand of this installation as a file; 403 without
- * core.system.read and core.roles.read, 503 supervisor_unavailable.
+ * core.system.read, core.roles.read and core.groups.read, 503
+ * supervisor_unavailable.
  */
 export async function downloadOwnStand(): Promise<void> {
   const text = standFile(await apiCall('GET', STAND));
@@ -384,11 +547,12 @@ export async function downloadOwnStand(): Promise<void> {
   }
 }
 
-/** What "Later" keeps in sessionStorage of this tab: the chosen file and the step. */
+/** What "Later" keeps in sessionStorage of this tab: the chosen file, the step and the switch for departments; never a confirmation. */
 export interface StoredTransport {
   name: string;
   text: string;
   step: number;
+  withDepartments: boolean;
 }
 
 const STORAGE_KEY = 'vos-transport';
@@ -399,7 +563,7 @@ export function loadStored(): StoredTransport | null {
     if (!raw) return null;
     const v: unknown = JSON.parse(raw);
     if (!isObject(v) || !isString(v.name) || !isString(v.text) || typeof v.step !== 'number') return null;
-    return { name: v.name, text: v.text, step: v.step };
+    return { name: v.name, text: v.text, step: v.step, withDepartments: v.withDepartments === true };
   } catch {
     return null;
   }

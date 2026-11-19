@@ -137,6 +137,60 @@ test('Terminal', async ({ page, vos }) => {
   await expect(page.getByRole('status').filter({ hasText: t('admin.terminal.confirm.outcome.rejected') })).toBeVisible();
   await vos.check('Ergebnis');
 
+  // A transport with the club structure (3b-ii): every reach has a box,
+  // "Bestätigen" waits for all of them and sends exactly the numbers.
+  const id3 = '00112233445566778899aabbccddeeff';
+  const transported: unknown[] = [];
+  await page.route(`**/api/v1/terminal/confirmations/${id3}`, (route) => {
+    transported.push(route.request().postDataJSON() as unknown);
+    return route.fulfill({ status: 202, contentType: 'application/json', json: { job: null } });
+  });
+  const LONG = `abteilung-${'x'.repeat(54)}`;
+  const base = { department: '', fee_type: '', group: '', parent: '', group_kind: '', role: '', name: '', rule: null, sensitive: [] as string[] };
+  server!.send(
+    JSON.stringify({
+      type: 'confirm',
+      id: id3,
+      action: 'transport',
+      module: '',
+      all: false,
+      expires_at: expires,
+      plan_id: 'ab'.repeat(32),
+      with_departments: true,
+      steps: [],
+      roles: [],
+      structure: [
+        { ...base, kind: 'department_create', department: LONG, name: `Abteilung ${'z'.repeat(60)}` },
+        { ...base, kind: 'group_create', group: 'fb-alle', name: 'Fußball alle', group_kind: 'rule', rule: [{ department: LONG, subtree: true, fee_type: '' }] },
+        { ...base, kind: 'role_group_bind', role: 'jugendleitung', group: 'fb-alle', sensitive: ['core.roles.write'], reach: 3, confirm: 'jugendleitung@fb-alle' },
+        { ...base, kind: 'group_update', group: 'aktive', reach: 0, confirm: 'group:aktive' },
+      ],
+    }),
+  );
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: t('admin.terminal.confirm.transport.structureTitle') })).toBeVisible();
+  const transportConfirm = dialog.getByRole('button', { name: t('admin.terminal.confirm.confirm') });
+  await expect(transportConfirm).toHaveAttribute('aria-disabled', 'true');
+  await vos.check('Bestätigung mit Vereinsstruktur');
+  await dialog.getByRole('checkbox', { name: t('transport.structure.reach_other', { count: 3 }) }).check();
+  await dialog.getByRole('checkbox', { name: t('transport.structure.reachNone') }).check();
+  await expect(transportConfirm).not.toHaveAttribute('aria-disabled', 'true');
+  await transportConfirm.click();
+  await expect
+    .poll(() => transported)
+    .toEqual([
+      {
+        action: 'transport',
+        module: '',
+        all: false,
+        plan_id: 'ab'.repeat(32),
+        confirm_structure: true,
+        confirm_reach: { 'jugendleitung@fb-alle': 3, 'group:aktive': 0 },
+      },
+    ]);
+  server!.send(JSON.stringify({ type: 'confirm_closed', id: id3, state: 'confirmed' }));
+  await expect(dialog).toBeHidden();
+
   server!.send(JSON.stringify({ type: 'end', reason: 'idle' }));
   await server!.close({ code: 1000 });
   await expect(page.getByRole('status').filter({ hasText: t('admin.terminal.end.idle') })).toBeVisible();

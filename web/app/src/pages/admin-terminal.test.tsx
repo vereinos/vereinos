@@ -498,6 +498,8 @@ describe('a request of the shell', () => {
         action: 'transport',
         module: '',
         plan_id: PLAN,
+        with_departments: false,
+        structure: [],
         steps: [
           { module: 'imkerei', from: '2026.10.0', to: '2026.11.0' },
           { module: 'kasse', from: '2026.10.1', to: '2026.11.0' },
@@ -526,6 +528,8 @@ describe('a request of the shell', () => {
         action: 'transport',
         module: '',
         plan_id: 'ab'.repeat(32),
+        with_departments: false,
+        structure: [],
         steps: [],
         roles: [
           { kind: 'role_create', role: 'kasse', name: 'Kasse\u202e', add: ['core.members.read'], remove: [] },
@@ -546,12 +550,71 @@ describe('a request of the shell', () => {
 
   it('says when the roles were applied but the module updates did not start', async () => {
     const { ws } = await connect({ [CONFIRM]: () => jsonResponse({ error: 'roles_applied_only' }, 409) });
-    await ws.text(request({ action: 'transport', module: '', plan_id: 'ab'.repeat(32), steps: [], roles: [
+    await ws.text(request({ action: 'transport', module: '', plan_id: 'ab'.repeat(32), with_departments: false, structure: [], steps: [], roles: [
       { kind: 'role_create', role: 'kasse', name: 'Kasse', add: [], remove: [] },
     ] }));
     await passHold();
     await click(inDialog(C.confirm));
     expect(confirmDialog()?.querySelector('[data-confirm-problem]')?.textContent).toBe(C.problem.rolesAppliedOnly);
+  });
+
+  it('lists the structure steps with their reach and confirms only when every box is ticked', async () => {
+    const PLAN = 'ab'.repeat(32);
+    const bodies: unknown[] = [];
+    const { ws } = await connect({
+      [CONFIRM]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ job: null }, 202);
+      },
+    });
+    const bind = { kind: 'role_group_bind', department: '', fee_type: '', group: 'fb', parent: '', group_kind: '', role: 'imker', name: '', rule: null };
+    await ws.text(
+      request({
+        action: 'transport',
+        module: '',
+        plan_id: PLAN,
+        with_departments: true,
+        steps: [],
+        roles: [],
+        structure: [
+          { ...bind, kind: 'group_create', role: '', name: 'Fußball\u202e', group_kind: 'rule', rule: [{ department: 'fussball', subtree: true, fee_type: '' }], sensitive: [] },
+          { ...bind, reach: 3, confirm: 'imker@fb', sensitive: ['core.roles.write'] },
+          { ...bind, kind: 'group_update', role: '', group: 'aktive', reach: 0, confirm: 'group:aktive', sensitive: [] },
+        ],
+      }),
+    );
+    const dialog = confirmDialog()!;
+    const section = dialog.querySelector('[data-confirm-structure]')!;
+    expect(section.textContent).toContain(C.transport.withDepartments);
+    const items = [...section.querySelectorAll('[data-transport-structure] > li')];
+    expect(items[0]!.textContent).toContain('„Fußball\\u202e“');
+    expect(items[0]!.textContent).toContain('fussball mit Unterabteilungen');
+    expect(items[1]!.querySelector('[data-structure-warning]')?.textContent).toContain(de.roles.rightShort.core_roles_write);
+    const boxes = [...section.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(boxes.map((b) => b.closest('label')!.textContent)).toEqual(['Wirkt für 3 Personen – bestätigt', 'Wirkt noch für niemanden – bestätigt']);
+    await passHold();
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await click(inDialog(C.confirm));
+    expect(bodies).toEqual([]);
+    await click(boxes[0]!);
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBe('true');
+    await click(boxes[1]!);
+    expect(inDialog(C.confirm)?.getAttribute('aria-disabled')).toBeNull();
+    await click(inDialog(C.confirm));
+    expect(bodies).toEqual([
+      { action: 'transport', module: '', all: false, plan_id: PLAN, confirm_structure: true, confirm_reach: { 'imker@fb': 3, 'group:aktive': 0 } },
+    ]);
+  });
+
+  it('says when the numbers changed since the request', async () => {
+    const { ws } = await connect({ [CONFIRM]: () => jsonResponse({ error: 'confirmation_required' }, 409) });
+    await ws.text(request({ action: 'transport', module: '', plan_id: 'ab'.repeat(32), with_departments: false, steps: [], roles: [], structure: [
+      { kind: 'role_group_bind', department: '', fee_type: '', group: 'fb', parent: '', group_kind: '', role: 'imker', name: '', rule: null, sensitive: [], reach: 1, confirm: 'imker@fb' },
+    ] }));
+    await passHold();
+    await click(confirmDialog()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+    await click(inDialog(C.confirm));
+    expect(confirmDialog()?.querySelector('[data-confirm-problem]')?.textContent).toBe(C.problem.confirmationRequired);
   });
 
   it('confirms with the stored action; confirm_closed closes it and the focus goes back to the terminal', async () => {
