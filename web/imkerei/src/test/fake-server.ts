@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Attachment } from '@/api/attachments';
 import { ACCOUNT_HEADER } from '@/lib/api';
+import { taskRoute } from './tasks-server';
 import { daysBetween, varroaValue } from '@/lib/varroa';
 import type { VarroaCount, VarroaCountInput, VarroaMonth, VarroaStatus, VarroaThresholds } from '@/types/varroa';
 import {
@@ -29,6 +30,7 @@ import {
   type JarType,
   type LotTrace,
   type StockWarning,
+  type Task,
   type HiveStatus,
   type Inspection,
   type KeeperProfile,
@@ -452,6 +454,9 @@ export class FakeServer {
   uploadFail: { status: number; message: string } | undefined = undefined;
   /** Uploads wait for this before they answer (progress shows meanwhile). */
   uploadGate: Promise<void> | undefined = undefined;
+  /** Tasks of every apiary (test/tasks-server.ts); taskNotify the setting of the session. */
+  tasks: Task[] = [];
+  taskNotify = false;
   /** "kind:scope:clientId" of new actions (scope the author) and harvests (scope the apiary): the record and the body it came with. */
   clientIds = new Map<string, { id: string; body: string }>();
   /** Bodies of the writing calls, as sent. */
@@ -1770,6 +1775,7 @@ export class FakeServer {
     }
 
     if (kind === 'directory' && method === 'GET') return json({ helpers: this.helpers, members: this.directory });
+    if (kind === 'tasks') return taskRoute(this, method, url, body, (a) => this.role(a));
 
     if (kind === 'hives') {
       if (!id && method === 'GET') {

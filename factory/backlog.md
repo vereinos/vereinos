@@ -258,6 +258,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei W2 Offline-Aktionen – 6dda96c – Migration imkerei 0020 (client_id), Nutzerdaten (Erase leert client ids)
 - [ ] Kern K2 Systemzustand – e8ea6e9 – Zugang (core.system.read), Benachrichtigungen an admin, Transport-Hook, Anbindung K1-Backupstatus
 - [ ] Vereinsstruktur Teil 4-i Geltungsbereich – 80e7667 – Migration 0046 (scoped role assignments, Trigger), Zugang und Rechte (roles/members: Bereich nur members.read/write), Nutzerdaten (Auskunft)
+- [ ] Imkerei W3 Aufgaben – 420bb74 – Migration imkerei 0021 (tasks, Trigger), Nutzerdaten (Export/Erase, Löschen nach 90 Tagen), neues Recht im Manifest (core.notifications.send)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -723,7 +724,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
   - [ ] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft)
 - [x] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme) (job imkerei-offline-aktionen-6ac5)
   - [ ] Kleinkram W2: Browsercheck für /queue mit Bearbeiten/Verwerfen im Konfliktfall; Ernteliste offline zeigt unter wartender Ernte weiter „Keine Verbindung“; freundlicher Text, wenn offline kein Snapshot treat: vorliegt; Fingerabdruck ändert sich bei neuen Feldern (altes Duplikat → 409); client_id im INSERT statt Extra-UPDATE
-- [~] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
+- [x] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
+  - [ ] Kleinkram W3: zweite Behandlung mit längerer Wartezeit verschiebt offene WITHDRAWAL_END-Aufgabe (später); „Folgeschritte planen“ meldet „Aufgaben angelegt“ auch ohne neue; Hinweis „Aufgaben angelegt“ bleibt stehen; aria-describedby bei gesperrtem Übernehmen nennt Offline-Grund; GROUP_CONCAT-Trenner; Gesamtlauf browsercheck bei normaler Last
 - [~] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
 - [~] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
 - [x] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
@@ -740,6 +742,7 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
   - [ ] K4 Teil 2: Import prüft joined_on gegen birth_date zeilenweise (ohne Wert preiszugeben); Suche über neue Felder; Kleinkram: Fristsatz nicht unter jedem Schalter wiederholen, 403 beim Eintrittsdatum mit Handlungshinweis, Anschrift als Gruppe (optional), M3-Switch in web/ui, Checkpoint-Fehlerpfad testen
 - [ ] Kern K4 Teil 2: Stammdaten in Import/Export (clubimport/clubexport) sowie Spaltenwahl, Suche und Filter in der Mitgliederliste (aus Spec K4)
 - [~] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen (job kern-email-alltag-52bf)
+  - [ ] Kern K5-ii: Rundmail an Gruppen/Abteilungen – Geltungsbereich aus Teil 4-i, Einzelversand je Empfänger, Widerspruch/Abmeldelink (Art. 21), Versandlauf mit Zählern ohne Inhalte/Adressen, Warteschlange, Recht core.mail.broadcast, eigene Migration; danach core.mail.send für Module (Voraussetzung Beiträge B7)
 - [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
 - [ ] Beiträge V1: Kern Rückweg-API departments/memberships/register, Mitglieds-Pseudonym, subject_kind=member mit allen Auslösern (docs/konzept-beitraege.md Abschnitt 10; ≤ 12 AK, sonst V1-1/V1-2)
 - [ ] Beiträge V3a: Kern leitet Modul-Datenschlüssel ab (deriveKey, HKDF), Supervisor legt ihn in moduleSecretsDir ab; Markierung restored_at bei Restore/Update-Schnappschuss (docs/konzept-beitraege.md Abschnitt 9/10; ≤ 12 AK)

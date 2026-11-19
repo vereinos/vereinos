@@ -13,6 +13,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { useAllHives, useApiaries, useDeviceDue, useDueInspections, useStoredApiaries } from '@/api/hooks';
 import { RoleBadge } from '@/components/badges';
 import { SnapshotHint } from '@/components/offline-apiaries';
+import { ApiaryTasks } from '@/components/task-list';
 import { PageHeader } from '@/components/page';
 import { type DueEntry, dueOfModule, dueOnDevice } from '@/components/planning';
 import { ErrorView, Loading, statusOf } from '@/components/states';
@@ -154,6 +155,7 @@ function ApiaryCard({ card, network }: { card: Card; network: boolean }) {
           </Button>
         </>
       )}
+      <ApiaryTasks apiaryId={apiary.id} network={network} />
     </section>
   );
 }
