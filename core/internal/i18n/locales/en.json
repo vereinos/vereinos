@@ -252,5 +252,32 @@
         "text": "{{name}} set up a passkey on {{device}}. If this was not {{name}}, reset the access under Account → My helpers."
       }
     }
+  },
+  "system": {
+    "check": {
+      "backup": "Backup",
+      "tls": "Certificates",
+      "disk": "Disk space",
+      "modules": "Modules",
+      "core_update": "VereinOS update"
+    },
+    "notify": {
+      "title": {
+        "warn": "System state: warning about {{check}}",
+        "error": "System state: problem with {{check}}"
+      },
+      "text": {
+        "backup_missing": "There is no backup yet. Administration → System shows how to set it up.",
+        "backup_stale": "The last backup is too old. Administration → System shows what to do.",
+        "backup_failed": "The last backup failed. Administration → System shows what to do.",
+        "tls_paused": "VereinOS stopped requesting certificates because of errors. Fix them under Administration → Club → Domain and certificates.",
+        "tls_expiring": "A certificate ends soon. Administration → System shows what to do.",
+        "disk_low": "The server is running out of disk space. Administration → System shows what to do.",
+        "module_down": "The module {{module}} is not running. Restart it under Administration → Modules.",
+        "module_update": "There is an update for the module {{module}}. Install it under Administration → Modules.",
+        "supervisor_unreachable": "VereinOS cannot reach the service that starts the modules. Administration → System shows what to do.",
+        "core_update_available": "There is an update of VereinOS. Administration → System shows how to install it."
+      }
+    }
   }
 }

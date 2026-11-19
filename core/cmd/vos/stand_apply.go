@@ -189,10 +189,10 @@ func refusalLines(code string) string {
 			"release it on the transport page in " + adminTransport + "; nothing was done"
 	case "structure_conflict":
 		return "refused: production has a department, fee type or group of the same name under another key; rename one of them and run vos stand apply again;\n" +
-			"the log of the core names the step, ask whoever runs the server; nothing was done"
+			"Administration → System lists the refusal with its time; the log of the core names the step; nothing was done"
 	case "structure_invalid":
 		return "refused: production does not take a step of the club structure, such as a name it does not allow or one entry too many;\n" +
-			"the log of the core names the step, ask whoever runs the server; nothing was done"
+			"Administration → System lists the refusal with its time; the log of the core names the step; nothing was done"
 	}
 	return fmt.Sprintf("refused (%s); nothing was done", printable(code))
 }
