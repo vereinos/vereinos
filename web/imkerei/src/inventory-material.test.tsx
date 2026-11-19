@@ -172,8 +172,8 @@ describe('the stock page with working material', () => {
       const d = dialog();
       for (const kind of ['Erwerb', 'Verbrauch', 'Korrektur']) {
         await click(field(d, kind));
-        expect(() => field(d, 'Charge'), `${name} ${kind}`).toThrow();
-        expect(() => field(d, 'Charge (optional)'), `${name} ${kind}`).toThrow();
+        expect(() => field(d, 'Charge des Mittels'), `${name} ${kind}`).toThrow();
+        expect(() => field(d, 'Charge des Mittels (optional)'), `${name} ${kind}`).toThrow();
       }
       await click(field(d, 'Korrektur'));
       await click(field(d, 'Zugang'));
@@ -183,7 +183,7 @@ describe('the stock page with working material', () => {
       expect(server.lastBody('POST', `/api/inventory/items/${id}/movements`)).not.toHaveProperty('lotNumber');
     }
     await click(button(app.container, 'Buchen für Oxalsäure 3,5 %'));
-    expect(field(dialog(), 'Charge')).toBeDefined();
+    expect(field(dialog(), 'Charge des Mittels')).toBeDefined();
   });
 
   it('takes the name from the feed type until it is changed by hand', async () => {
@@ -225,6 +225,7 @@ describe('the stock page with working material', () => {
     expect(d.textContent).toContain('Volk 1');
     // Without lots, feed shows no lot section.
     expect(d.textContent).not.toContain('Offene Chargen');
+    expect(d.textContent).not.toContain('Lose von');
   });
 
   it('changes the category of material only among material; a medicine keeps its category', async () => {

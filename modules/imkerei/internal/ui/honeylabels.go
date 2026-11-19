@@ -119,7 +119,7 @@ var labelCatalog = map[string]labelTexts{
 		Template: "Der Inhalt der Etiketten ist eine Vorlage nach nicht geprüften Annahmen. Lassen Sie das Etikett vor dem ersten Druck " +
 			"von Ihrem Imkerverein oder der Lebensmittelüberwachung prüfen.",
 		KeeperMissing: "Name oder Anschrift fehlen in den Betriebsdaten; sie gehören aufs Etikett. Ergänzen Sie sie im Modul unter „Betriebsdaten“.",
-		Unconfirmed:   "Die Charge enthält Honig aus einer Ernte in einer Wartezeit, und das ist noch nicht bestätigt.",
+		Unconfirmed:   "Die Honigcharge enthält Honig aus einer Ernte in einer Wartezeit, und das ist noch nicht bestätigt.",
 		Sheet:         "Bogen",
 		dateFormat:    "02.01.2006",
 		comma:         true,
@@ -132,7 +132,7 @@ var labelCatalog = map[string]labelTexts{
 		Template: "The content of the labels is a template after unchecked assumptions. Have the label checked by your beekeeping " +
 			"association or the food authority before printing it the first time.",
 		KeeperMissing: "Name or address are missing in the keeper data; they belong on the label. Add them in the module under “Keeper data”.",
-		Unconfirmed:   "The lot contains honey of a harvest in a withdrawal period, and nobody confirmed that yet.",
+		Unconfirmed:   "The honey batch contains honey of a harvest in a withdrawal period, and nobody confirmed that yet.",
 		Sheet:         "Sheet",
 		dateFormat:    "2006-01-02",
 	},

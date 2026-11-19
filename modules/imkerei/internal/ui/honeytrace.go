@@ -71,7 +71,7 @@ var traceCatalog = map[string]traceTexts{
 		ZoneNote: "Datumsangaben gelten in der Zeitzone des Vereins",
 		HowToPrint: "Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg+P). " +
 			"Dieser Hinweis steht nicht auf dem Ausdruck.",
-		Unconfirmed: "Die Charge enthält Honig aus einer Ernte in einer Wartezeit, und das ist noch nicht bestätigt.",
+		Unconfirmed: "Die Honigcharge enthält Honig aus einer Ernte in einer Wartezeit, und das ist noch nicht bestätigt.",
 		Window:      "Behandlungen der Völker in den %d Tagen bis zum Erntetag.", HiveDeleted: "Volk gelöscht",
 		dateFormat: "02.01.2006", timeFormat: "02.01.2006 15:04", comma: true, sep: ';', file: "rueckverfolgung",
 	},
@@ -86,7 +86,7 @@ var traceCatalog = map[string]traceTexts{
 		ZoneNote: "Dates are in the time zone of the club",
 		HowToPrint: "To print or save as PDF, choose “Print” in the browser menu (Ctrl+P on a computer). " +
 			"This note is not part of the printout.",
-		Unconfirmed: "The lot contains honey of a harvest in a withdrawal period, and nobody confirmed that yet.",
+		Unconfirmed: "The honey batch contains honey of a harvest in a withdrawal period, and nobody confirmed that yet.",
 		Window:      "Treatments of the hives in the %d days up to the day of the harvest.", HiveDeleted: "Hive deleted",
 		dateFormat: "2006-01-02", timeFormat: "2006-01-02 15:04", comma: false, sep: ',', file: "trace",
 	},
