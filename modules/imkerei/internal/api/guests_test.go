@@ -322,7 +322,7 @@ func TestManifestGuestRight(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(m.Permissions, []string{"core.members.read", "core.helpers.read"}) {
+	if !slices.Equal(m.Permissions, []string{"core.members.read", "core.helpers.read", "core.notifications.send"}) {
 		t.Errorf("permissions %v", m.Permissions)
 	}
 	if !slices.Equal(m.Provides.GuestRights, []string{api.RightHelp}) || !slices.Contains(m.Provides.Rights, api.RightHelp) {

@@ -160,7 +160,7 @@ export interface SplitResult {
 }
 
 /** Why the server refuses to undo a split without force (store.Reason* of the module), in its order. */
-export const SPLIT_CONFLICT_REASONS = ['inspections', 'actions', 'quickChecks', 'offspring', 'batches', 'queens', 'daughterChanged'] as const;
+export const SPLIT_CONFLICT_REASONS = ['inspections', 'actions', 'quickChecks', 'varroaCounts', 'offspring', 'batches', 'queens', 'daughterChanged'] as const;
 export type SplitConflictReason = (typeof SPLIT_CONFLICT_REASONS)[number];
 
 /** The reasons of a 409 of an undo; unknown ones are left out, a stamp only with daughterChanged. */

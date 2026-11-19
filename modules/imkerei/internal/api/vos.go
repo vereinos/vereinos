@@ -225,6 +225,32 @@ type hiveExportJSON struct {
 	// Actions are all actions of the hive, those at inspections too,
 	// oldest first.
 	Actions []actionExportJSON `json:"actions"`
+	// VarroaCounts are the varroa counts of the hive, oldest first.
+	VarroaCounts []varroaCountExportJSON `json:"varroaCounts"`
+}
+
+// varroaCountExportJSON is a varroa count with every stored field;
+// instead of the creator whether the subject made it.
+type varroaCountExportJSON struct {
+	ID               string  `json:"id"`
+	Method           string  `json:"method"`
+	Date             string  `json:"date"`
+	BoardInsertedAt  *string `json:"boardInsertedAt"`
+	Mites            int     `json:"mites"`
+	BeeGrams         *int    `json:"beeGrams"`
+	Note             *string `json:"note"`
+	CreatedBySubject bool    `json:"createdBySubject"`
+	CreatedAt        string  `json:"createdAt"`
+	UpdatedAt        string  `json:"updatedAt"`
+}
+
+// authoredVarroaCountJSON is a varroa count the subject made at an apiary
+// of someone else: only the link, the content belongs to the keeper.
+type authoredVarroaCountJSON struct {
+	ID       string `json:"id"`
+	ApiaryID string `json:"apiaryId"`
+	HiveID   string `json:"hiveId"`
+	Date     string `json:"date"`
 }
 
 // actionExportJSON is an action with every stored field, its details as
@@ -449,8 +475,13 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		AuthoredInspections []authoredJSON           `json:"authoredInspections"`
 		AuthoredActions     []authoredActionJSON     `json:"authoredActions"`
 		AuthoredQuickChecks []authoredQuickCheckJSON `json:"authoredQuickChecks"`
+		// AuthoredVarroaCounts are the varroa counts it made at apiaries
+		// of others; VarroaThresholds its own thresholds, null if it never
+		// stored or confirmed any.
+		AuthoredVarroaCounts []authoredVarroaCountJSON `json:"authoredVarroaCounts"`
+		VarroaThresholds     *varroaThresholdsJSON     `json:"varroaThresholds"`
 		// AuthorMissingSince is set while the subject, as the creator of
-		// inspections, actions or quick checks at apiaries of others, is
+		// inspections, actions, quick checks or varroa counts at apiaries of others, is
 		// not in the directory.
 		AuthorMissingSince *string `json:"authorMissingSince"`
 		// FeedTypes are its own feed types, TreatmentProducts its own
@@ -478,24 +509,30 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		SalesSettings *salesSettingsExportJSON `json:"salesSettings"`
 		Sales         []saleJSON               `json:"sales"`
 		Customers     []customerJSON           `json:"customers"`
+		// Tasks are the tasks at its own apiaries, TaskSettings its
+		// setting of notifications, null without one.
+		Tasks        []taskJSON        `json:"tasks"`
+		TaskSettings *taskSettingsJSON `json:"taskSettings"`
 		// Queens are its queens with their events, oldest first.
 		Queens []queenExportJSON `json:"queens"`
 	}{
-		Queens:              make([]queenExportJSON, 0, len(data.Queens)),
-		Attachments:         make([]attachmentExportJSON, 0, len(data.Attachments)),
-		Sales:               make([]saleJSON, 0, len(data.Sales)),
-		Customers:           make([]customerJSON, 0, len(data.Customers)),
-		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
-		TreatmentProducts:   make([]productJSON, 0, len(data.TreatmentProducts)),
-		StockItems:          make([]stockItemExportJSON, 0, len(data.StockItems)),
-		HoneyLots:           make([]honeyLotExportJSON, 0, len(data.HoneyLots)),
-		JarTypes:            make([]jarTypeExportJSON, 0, len(data.JarTypes)),
-		HeldMedicineRecords: make([]heldRecordJSON, 0, len(data.HeldRecords)),
-		Apiaries:            make([]apiaryExportJSON, 0, len(data.Apiaries)),
-		Memberships:         make([]membershipExportJSON, 0, len(data.Memberships)),
-		AuthoredInspections: make([]authoredJSON, 0, len(data.Authored)),
-		AuthoredActions:     make([]authoredActionJSON, 0, len(data.AuthoredActions)),
-		AuthoredQuickChecks: make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
+		Tasks:                make([]taskJSON, 0, len(data.Tasks)),
+		Queens:               make([]queenExportJSON, 0, len(data.Queens)),
+		Attachments:          make([]attachmentExportJSON, 0, len(data.Attachments)),
+		Sales:                make([]saleJSON, 0, len(data.Sales)),
+		Customers:            make([]customerJSON, 0, len(data.Customers)),
+		FeedTypes:            make([]feedTypeJSON, 0, len(data.FeedTypes)),
+		TreatmentProducts:    make([]productJSON, 0, len(data.TreatmentProducts)),
+		StockItems:           make([]stockItemExportJSON, 0, len(data.StockItems)),
+		HoneyLots:            make([]honeyLotExportJSON, 0, len(data.HoneyLots)),
+		JarTypes:             make([]jarTypeExportJSON, 0, len(data.JarTypes)),
+		HeldMedicineRecords:  make([]heldRecordJSON, 0, len(data.HeldRecords)),
+		Apiaries:             make([]apiaryExportJSON, 0, len(data.Apiaries)),
+		Memberships:          make([]membershipExportJSON, 0, len(data.Memberships)),
+		AuthoredInspections:  make([]authoredJSON, 0, len(data.Authored)),
+		AuthoredActions:      make([]authoredActionJSON, 0, len(data.AuthoredActions)),
+		AuthoredQuickChecks:  make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
+		AuthoredVarroaCounts: make([]authoredVarroaCountJSON, 0, len(data.AuthoredVarroaCounts)),
 	}
 	for _, a := range data.Apiaries {
 		e := apiaryExportJSON{
@@ -526,7 +563,14 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 				ID: h.ID, Name: h.Name, Notes: h.Notes, Status: h.Status, PositionRow: h.PositionRow, PositionCol: h.PositionCol,
 				Settings: h.Settings, ParentHiveID: h.ParentHiveID, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 				Boxes: boxesOut(h.Boxes, false), Inspections: make([]inspectionExportJSON, 0, len(h.Inspections)),
-				Actions: make([]actionExportJSON, 0, len(h.Actions)),
+				Actions: make([]actionExportJSON, 0, len(h.Actions)), VarroaCounts: make([]varroaCountExportJSON, 0, len(h.VarroaCounts)),
+			}
+			for _, c := range h.VarroaCounts {
+				he.VarroaCounts = append(he.VarroaCounts, varroaCountExportJSON{
+					ID: c.ID, Method: c.Method, Date: c.Date, BoardInsertedAt: c.BoardInsertedAt, Mites: c.Mites, BeeGrams: c.BeeGrams,
+					Note: c.Note, CreatedBySubject: c.CreatedBy != nil && *c.CreatedBy == sub,
+					CreatedAt: store.FormatTime(c.CreatedAt), UpdatedAt: store.FormatTime(c.UpdatedAt),
+				})
 			}
 			if h.InstallationDate != nil {
 				d := store.FormatTime(*h.InstallationDate)
@@ -584,6 +628,13 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			ID: c.ID, ApiaryID: c.ApiaryID, HiveID: c.HiveID, Date: store.FormatTime(c.Date),
 		})
 	}
+	for _, c := range data.AuthoredVarroaCounts {
+		out.AuthoredVarroaCounts = append(out.AuthoredVarroaCounts, authoredVarroaCountJSON(c))
+	}
+	if data.VarroaThresholds != nil {
+		t := varroaThresholdsOut(*data.VarroaThresholds)
+		out.VarroaThresholds = &t
+	}
 	if data.AuthorMissingSince != nil {
 		t := store.FormatTime(*data.AuthorMissingSince)
 		out.AuthorMissingSince = &t
@@ -638,6 +689,12 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, c := range data.Customers {
 		out.Customers = append(out.Customers, customerOut(c))
+	}
+	for _, t := range data.Tasks {
+		out.Tasks = append(out.Tasks, s.taskOut(t))
+	}
+	if data.TaskSettings != nil {
+		out.TaskSettings = &taskSettingsJSON{data.TaskSettings.Notify}
 	}
 	for _, q := range data.Queens {
 		e := queenExportJSON{ID: q.ID, HiveID: q.HiveID, Year: q.Year, Color: colorOf(q.Year), Marked: q.Marked, Clipped: q.Clipped,
@@ -1151,6 +1208,63 @@ var (
 			},
 		},
 		{
+			ID: "varroa_counts", Storage: "varroa_counts", Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
+			Purpose: i18n{
+				De: "Bestandsgesundheit/Varroa-Überwachung: Befall eines Volks mit der Varroamilbe verfolgen und anzeigen, wann die Schadschwelle des Monats überschritten ist",
+				En: "Colony health/varroa monitoring: following the infestation of a hive with the varroa mite and showing when the threshold of the month is exceeded",
+			},
+			Categories: i18n{
+				De: "Varroa-Zählungen eines Volks: Methode (natürlicher Milbenfall, Puderzucker- oder Auswaschprobe), Zähltag, Tag des Einschiebens der Windel, Zahl der Milben, Gewicht der Bienenprobe, Notiz (Freitext, kann Personenbezug enthalten), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die gezählt hat, kein Name",
+				En: "Varroa counts of a hive: method (natural mite fall, sugar roll or alcohol wash), day of the count, day the board went in, number of mites, weight of the bee sample, note (free text, may hold personal data), timestamps; pseudonymous identifier (per module) of the person who counted, no name",
+			},
+			Retention: i18n{
+				De: "Wie Durchsichten: bis die Zählung einzeln gelöscht wird (die Halterin oder der Halter jede, ein Helfer nur die eigene), das Volk oder der Stand endgültig gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Person, die an fremden Ständen gezählt hat, endet mit ihrem /vos/erase oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht; die Zählung bleibt beim Volk",
+				En: "As inspections: until the count is deleted on its own (the keeper any, a helper only their own), the hive or the apiary is deleted for good, or /vos/erase of the keeper runs. The identifier of the person who counted at apiaries of others ends with their /vos/erase or 30 days after going missing from the member directory once no share is left; the count stays with the hive",
+			},
+		},
+		{
+			ID: "varroa_thresholds", Storage: "varroa_thresholds", Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Purpose: i18n{
+				De: "Eigene Varroa-Schadschwellen je Monat statt der Vorgaben des Moduls; Zeitpunkt der Prüfung (varroa_threshold_reviews)",
+				En: "Own varroa thresholds per month instead of the defaults of the module; time they were checked (varroa_threshold_reviews)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Monat, Schwelle Milbenfall je Tag, Schwelle Milben je 10 g Bienen",
+				En: "Pseudonymous identifier of the keeper (per module), month, threshold of the mite fall per day, threshold of mites per 10 g of bees",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter sie auf die Vorgaben zurücksetzt oder /vos/erase läuft",
+				En: "Until the keeper resets them to the defaults or /vos/erase runs",
+			},
+			Recipients: i18n{
+				De: "Die Halterin oder der Halter; Helfer an ihren oder seinen Ständen nur die Schwellen selbst, um ihre Zählung zu bewerten; Auskunft über /vos/export",
+				En: "The keeper; helpers at the keeper's apiaries only the thresholds themselves, to assess their count; access requests through /vos/export",
+			},
+		},
+		{
+			ID: "varroa_threshold_reviews", Storage: "varroa_threshold_reviews", Subjects: members, LegalBasis: contract,
+			RecipientCategories: noRecipients,
+			Purpose: i18n{
+				De: "Hinweis „Vorgabe – bitte prüfen“ ausblenden, sobald die Halterin oder der Halter die Schwellen gespeichert hat",
+				En: "Hiding the hint \"default – please check\" once the keeper saved the thresholds",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Zeitpunkt des Speicherns",
+				En: "Pseudonymous identifier of the keeper (per module), time of saving",
+			},
+			Retention: i18n{
+				De: "Bis zum Zurücksetzen auf die Vorgaben oder /vos/erase",
+				En: "Until the reset to the defaults or /vos/erase",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter; Auskunft über /vos/export",
+				En: "Only the keeper; access requests through /vos/export",
+			},
+		},
+		{
 			ID: "harvests", Storage: "harvests", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly,
 			Recipients:          keeperAndHelpers,
@@ -1499,6 +1613,41 @@ var (
 			},
 		},
 		{
+			ID: "tasks", Storage: "tasks", Subjects: members, LegalBasis: contract, RecipientCategories: internalOnly,
+			Purpose: i18n{
+				De: "Erinnerung an Arbeiten am Volk (Honigraum geben, behandeln, füttern, Königin prüfen, einwintern, Ende der Wartezeit, Folgeschritte einer Ernte); auf Wunsch eine Benachrichtigung am Fälligkeitstag",
+				En: "Reminding of work at the hive (add a super, treat, feed, check the queen, prepare for winter, end of the withdrawal period, follow-ups of a harvest); on request a notification on the day it is due",
+			},
+			Categories: i18n{
+				De: "Volk und Stand, Art, Quelle (Durchsicht, Behandlung, Ernte) mit Kennung, Fälligkeitstag, Status, Zeitpunkt des Schließens, Tag der Benachrichtigung, Zeitstempel; kein Verfasser, kein „erledigt von“, kein Freitext",
+				En: "Hive and apiary, kind, source (inspection, treatment, harvest) with identifier, due day, status, time of closing, day of the notification, timestamps; no author, no \"done by\", no free text",
+			},
+			Retention: i18n{
+				De: "Offene Aufgaben solange das Volk besteht (mit Volk, Stand oder /vos/erase der Halterin oder des Halters); erledigte oder als nicht nötig markierte 90 Tage nach dem Schließen automatisch gelöscht (beim Start und stündlich)",
+				En: "Open tasks as long as the hive exists (with the hive, the apiary or /vos/erase of the keeper); done or dismissed ones are deleted automatically 90 days after closing (at start and every hour)",
+			},
+			Recipients: i18n{
+				De: keeperAndHelpers.De + ". VereinOS-Kern (im Verein): bei eingeschalteter Benachrichtigung die Halterin oder der Halter als Empfänger von task.due mit neutralem Titel, Zahl der fälligen Aufgaben, Standname und Link; der Kern bewahrt sie 90 Tage auf",
+				En: keeperAndHelpers.En + ". VereinOS core (within the club): with notifications switched on, the keeper as the recipient of task.due with a neutral title, the number of tasks due, the name of the apiary and a link; the core keeps them for 90 days",
+			},
+		},
+		{
+			ID: "task_settings", Storage: "task_settings", Subjects: members, LegalBasis: contract, RecipientCategories: noRecipients,
+			Purpose: i18n{
+				De: "Fällige Aufgaben nur auf ausdrücklichen Wunsch als Benachrichtigung senden (Vorgabe: aus)",
+				En: "Sending due tasks as a notification only on explicit request (default: off)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung des Kontos (je Modul), Schalter „Benachrichtigung“",
+				En: "Pseudonymous identifier of the account (per module), switch \"notification\"",
+			},
+			Retention: i18n{
+				De: "Bis die Person den Schalter ausschaltet (dann gelöscht) oder /vos/erase läuft",
+				En: "Until the person switches it off (then deleted) or /vos/erase runs",
+			},
+			Recipients: i18n{De: "Niemand; nur das Modul entscheidet damit über Benachrichtigungen", En: "Nobody; only the module decides on notifications with it"},
+		},
+		{
 			ID: "directory", Storage: "memory", LegalBasis: contract, RetentionDays: days(0),
 			RecipientCategories: internalOnly,
 			Subjects: i18n{
@@ -1526,12 +1675,12 @@ var (
 			ID: "offline-queue", Storage: "browser", Subjects: members, LegalBasis: contract,
 			RecipientCategories: noRecipients,
 			Purpose: i18n{
-				De: "Durchsichten und Schnellkontrollen der Runde und am Volk (mit Aktionen) und die Schritte einer Sammel-Durchsicht sowie das Planen (mit Notiz), Verschieben, Absagen und Erfassen geplanter Durchsichten und das Bearbeiten und Löschen bestehender Durchsichten ohne Netz auf dem Gerät festhalten und übertragen, sobald wieder Netz da ist; Runde, Völker (auch die Seite eines Volks), offene Planungen, offene Sammel-Durchsichten und die letzten Durchsichten der zuletzt geladenen Stände ohne Netz zeigen, um bestehende Durchsichten ohne Netz anzusehen und zu bearbeiten",
-				En: "Keeping inspections and quick checks of the round and of a hive (with actions) and the steps of a batch inspection as well as planning (with a note), rescheduling, cancelling and recording planned inspections and editing and deleting existing inspections on the device without network and sending them once the network is back; showing the round, the hives (the page of a hive too), the open plans, the open batch inspections and the latest inspections of the apiaries loaded last without network, to view and edit existing inspections without network",
+				De: "Durchsichten und Schnellkontrollen der Runde und am Volk (mit Aktionen) und die Schritte einer Sammel-Durchsicht sowie das Planen (mit Notiz), Verschieben, Absagen und Erfassen geplanter Durchsichten und das Bearbeiten und Löschen bestehender Durchsichten sowie eigenständige Aktionen am Volk (auch Behandlungen und Fütterungen) und Ernte-Entwürfe ohne Netz auf dem Gerät festhalten und übertragen, sobald wieder Netz da ist; Runde, Völker (auch die Seite eines Volks), offene Planungen, offene Sammel-Durchsichten und die letzten Durchsichten der zuletzt geladenen Stände ohne Netz zeigen, um bestehende Durchsichten ohne Netz anzusehen und zu bearbeiten",
+				En: "Keeping inspections and quick checks of the round and of a hive (with actions) and the steps of a batch inspection as well as planning (with a note), rescheduling, cancelling and recording planned inspections and editing and deleting existing inspections as well as actions of their own at a hive (treatments and feedings too) and harvest drafts on the device without network and sending them once the network is back; showing the round, the hives (the page of a hive too), the open plans, the open batch inspections and the latest inspections of the apiaries loaded last without network, to view and edit existing inspections without network",
 			},
 			Categories: i18n{
-				De: "Nur im Browser (IndexedDB imkerei-offline der Modul-Subdomain), nie auf dem Server: wartende Befehle (Beobachtungen, Datum, bei der Schnellkontrolle Merkmale und Notiz-Freitext, bei der Sammel-Durchsicht, der Durchsicht am Volk und dem Bearbeiten einer Durchsicht Beobachtungen, Aktionen und Notizen der Durchsicht, die Personen nennen können; bei Planungen Volk, Termin, Status und die Notiz der Planung (Freitext, der Personen nennen kann), beim Erfassen einer geplanten Durchsicht deren Beobachtungen, Aktionen und Notizen), Name von Volk, Stand und Sammel-Durchsicht (Freitext), Erfassungszeit; Schnappschüsse mit Name und Rolle der Stände und der Runde (Völker, letzte Sichtungen, Daten von Fütterung und Behandlung), der Völker-Liste je Stand (Name, Status, Art der Durchsicht, Häufigkeit der Durchsicht), der offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, Notiz der Planung, Änderungszeit und ob sie Beobachtungen oder Aktionen hat) und der offenen Sammel-Durchsichten (Name, Status, Reihenfolge und Stand der Einträge), all das ohne Koordinaten und Ort und, außer bei den Planungen, ohne Notizen; dazu die letzten 3 abgeschlossenen Durchsichten je Volk aus 90 Tagen (höchstens 300 je Stand) mit Datum, Wetter, Notizen, Beobachtungen und Aktionen, ohne Verfasser, und die Futtersorten je Stand (am eigenen Stand die eigenen, am fremden die der Halterin oder des Halters; auch archivierte); ein Hash des Kontos (nicht das Subject) und die Rechte",
-				En: "In the browser only (IndexedDB imkerei-offline of the module's subdomain), never on the server: waiting commands (observations, date, for a quick check its tags and the free-text note, for a batch inspection, an inspection of a hive and the edit of an inspection the observations, actions and notes of the inspection, which may name people; for plans hive, date, status and the note of the plan (free text, which may name people), for recording a planned inspection its observations, actions and notes), name of hive, apiary and batch inspection (free text), time of input; snapshots with name and role of the apiaries and the round (hives, last sightings, dates of feeding and treatment), the list of hives per apiary (name, status, kind of inspection, inspection frequency), the open plans per apiary (at most 100: identifier, hive, date, all day, note of the plan, time of the last change and whether it has observations or actions) and the open batch inspections (name, status, order and state of the entries), all of these without coordinates and place and, but for the plans, without notes; also the latest 3 completed inspections per hive from 90 days (at most 300 per apiary) with date, weather, notes, observations and actions, without their authors, and the feed types per apiary (at an own apiary the own ones, at another's those of its owner; archived ones too); a hash of the account (not the subject) and the rights",
+				De: "Nur im Browser (IndexedDB imkerei-offline der Modul-Subdomain), nie auf dem Server: wartende Befehle (Beobachtungen, Datum, bei der Schnellkontrolle Merkmale und Notiz-Freitext, bei der Sammel-Durchsicht, der Durchsicht am Volk und dem Bearbeiten einer Durchsicht Beobachtungen, Aktionen und Notizen der Durchsicht, die Personen nennen können; bei Planungen Volk, Termin, Status und die Notiz der Planung (Freitext, der Personen nennen kann), beim Erfassen einer geplanten Durchsicht deren Beobachtungen, Aktionen und Notizen; bei einer eigenständigen Aktion Volk, Art, Datum, Angaben der Art (bei Behandlungen Mittel, Menge, Charge und Dauer, bei Fütterungen Futtersorte und Menge) und Notiz (Freitext, der Personen nennen kann); bei einem Ernte-Entwurf Stand, Datum, Völker mit entnommenen Waben, Sortenhonig, Wassergehalt und Notiz (Freitext)), Name von Volk, Stand und Sammel-Durchsicht (Freitext), Erfassungszeit; Schnappschüsse mit Name und Rolle der Stände und der Runde (Völker, letzte Sichtungen, Daten von Fütterung und Behandlung), der Völker-Liste je Stand (Name, Status, Art der Durchsicht, Häufigkeit der Durchsicht), der offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, Notiz der Planung, Änderungszeit und ob sie Beobachtungen oder Aktionen hat) und der offenen Sammel-Durchsichten (Name, Status, Reihenfolge und Stand der Einträge), all das ohne Koordinaten und Ort und, außer bei den Planungen, ohne Notizen; dazu die letzten 3 abgeschlossenen Durchsichten je Volk aus 90 Tagen (höchstens 300 je Stand) mit Datum, Wetter, Notizen, Beobachtungen und Aktionen, ohne Verfasser, und die Futtersorten je Stand (am eigenen Stand die eigenen, am fremden die der Halterin oder des Halters; auch archivierte) und, nur bei Schreibrecht am Stand, die Behandlungsmittel je Stand (Name, Einheit, Wartezeit; ohne Bestände und Chargen); ein Hash des Kontos (nicht das Subject) und die Rechte",
+				En: "In the browser only (IndexedDB imkerei-offline of the module's subdomain), never on the server: waiting commands (observations, date, for a quick check its tags and the free-text note, for a batch inspection, an inspection of a hive and the edit of an inspection the observations, actions and notes of the inspection, which may name people; for plans hive, date, status and the note of the plan (free text, which may name people), for recording a planned inspection its observations, actions and notes; for an action of its own hive, kind, date, the details of its kind (for treatments product, quantity, lot and duration, for feedings feed type and amount) and note (free text, which may name people); for a harvest draft apiary, date, hives with the frames taken, honey type, water content and note (free text)), name of hive, apiary and batch inspection (free text), time of input; snapshots with name and role of the apiaries and the round (hives, last sightings, dates of feeding and treatment), the list of hives per apiary (name, status, kind of inspection, inspection frequency), the open plans per apiary (at most 100: identifier, hive, date, all day, note of the plan, time of the last change and whether it has observations or actions) and the open batch inspections (name, status, order and state of the entries), all of these without coordinates and place and, but for the plans, without notes; also the latest 3 completed inspections per hive from 90 days (at most 300 per apiary) with date, weather, notes, observations and actions, without their authors, and the feed types per apiary (at an own apiary the own ones, at another's those of its owner; archived ones too) and, only with write access at the apiary, the treatment products per apiary (name, unit, withdrawal period; without stock and lots); a hash of the account (not the subject) and the rights",
 			},
 			Retention: i18n{
 				De: "Ein Befehl bis zur Übertragung oder zum Verwerfen, sonst 14 Tage nach der Eingabe, Schnappschüsse 7 Tage nach dem Speichern (der einer Sammel-Durchsicht, solange Schritte von ihr warten), gelöscht beim nächsten Öffnen des Moduls oder vor einem Abgleich nach Ablauf; bis dahin bleiben sie im Profil des Browsers, abgelaufene Schnappschüsse zeigt die App aber nicht mehr; die Schnappschüsse, sobald auf dem Gerät ein anderes Konto das Modul öffnet, wartende Befehle dann erst, wenn dieses Konto sie nach Rückfrage verwirft (es sieht nur ihre Anzahl). /vos/erase erreicht den Browser nicht; nach Abmelden im Kern bleibt der Inhalt bis dahin auf dem Gerät",

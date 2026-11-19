@@ -1,13 +1,14 @@
 {
   "id": "imkerei",
-  "version": "2026.11.19",
+  "version": "2026.11.18",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.members.read", "core.helpers.read"],
+  "permissions": ["core.members.read", "core.helpers.read", "core.notifications.send"],
   "provides": {
     "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen", "imkerei.verkauf"],
     "guest_rights": ["imkerei.helfen"],
+    "notifications": [{ "kind": "task.due", "name": { "de": "Fällige Aufgaben", "en": "Tasks due" } }],
     "right_names": {
       "imkerei.staende.lesen": { "de": "Stände und Völker ansehen", "en": "View apiaries and hives" },
       "imkerei.staende.schreiben": { "de": "Stände, Völker und Durchsichten pflegen", "en": "Manage apiaries, hives and inspections" },

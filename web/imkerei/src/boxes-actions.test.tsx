@@ -345,6 +345,7 @@ describe('actions of a hive', () => {
         details: c.details,
         hiveId: 'h1',
         date: new Date('2026-10-28T12:00:00').toISOString(),
+        clientId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       });
       expect(document.querySelector('dialog[open]')).toBeNull();
       expect(app.text()).toContain(c.shows);
@@ -729,7 +730,7 @@ describe('rights', () => {
     expect(app.text()).toContain('Keine Berechtigung');
   });
 
-  it('without network saving and deleting are off and say why', async () => {
+  it('without network deleting is off and says why, a new action saves into the queue', async () => {
     const server = new FakeServer().install();
     seed(server, 'OWNER');
     const app = await renderApp({ path: '/hives/h1' });
@@ -738,10 +739,10 @@ describe('rights', () => {
     const del = button(app.container, 'Notiz n löschen');
     expect(del).toHaveProperty('disabled', true);
     expect(reason(del)).toBe('Ohne Netz geht Speichern und Löschen nicht.');
+    // A new action waits in the offline queue instead (imkerei-offline-aktionen).
     await click(button(app.container, 'Aktion erfassen'));
-    const save = [...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Speichern')!;
-    expect(save.disabled).toBe(true);
-    expect(reason(save)).toBe('Ohne Netz geht Speichern und Löschen nicht.');
+    const save = [...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Speichern – wird übertragen, sobald Netz da ist')!;
+    expect(save.disabled).toBe(false);
     await click(button(dialog(), 'Abbrechen'));
 
     await click(button(app.container, 'Zargen bearbeiten'));

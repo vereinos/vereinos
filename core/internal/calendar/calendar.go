@@ -2,12 +2,15 @@
 // modules put and cancel them through /api/v1/module/calendar/events/{key}
 // (NewModuleHandler), every account reads those it may see through the
 // session API (NewHandler), on the desk (DeskSource) and, with a secret
-// link, in its own calendar app (iCal, ics.go).
+// link, in its own calendar app (iCal, ics.go). Accounts with
+// access.CalendarManage keep the events of the club itself, the source
+// CoreSource, through the session API (manage.go).
 //
 // Who sees an event is decided when reading: the account is active, may
-// see the module (sdk/topbar.md) and is the audience of the event (itself,
-// a role it holds now, or all). Logs name source, reason and counts only,
-// never tokens, texts, subjects or account IDs.
+// see the module (sdk/topbar.md) or, for CoreSource, is no guest, and is
+// the audience of the event (itself, a role it holds now, or all). Logs
+// name source, reason and counts only, never tokens, texts, subjects or
+// account IDs.
 package calendar
 
 import (
@@ -28,6 +31,7 @@ import (
 	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -36,7 +40,8 @@ import (
 
 // Limits and retention (docs/datenschutz/kalender.md).
 const (
-	// MaxPerSource is how many events one module may keep.
+	// MaxPerSource is how many events one module, or the club as
+	// CoreSource, may keep.
 	MaxPerSource = 5000
 	// MaxDuration is the longest event.
 	MaxDuration = 31 * 24 * time.Hour
@@ -60,6 +65,14 @@ const (
 
 const dateLayout = "2006-01-02"
 
+// CoreSource is the source of the events the club keeps itself. "core" is
+// no valid module ID (manifest.ReservedIDs), so no module can write or
+// claim it.
+const CoreSource = "core"
+
+// coreName is the name of the filter of CoreSource.
+var coreName = map[string]string{"de": "Verein", "en": "Club"}
+
 var (
 	// keyPattern is the pattern of an event key of a module.
 	keyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
@@ -72,7 +85,8 @@ var (
 var (
 	// ErrTooMany means the module keeps MaxPerSource events already.
 	ErrTooMany = errors.New("calendar: too many events")
-	// ErrNotFound means there is no feed for that token.
+	// ErrNotFound means there is no feed for that token, or no event of
+	// CoreSource with that ID.
 	ErrNotFound = errors.New("calendar: not found")
 )
 
@@ -111,6 +125,9 @@ type Options struct {
 	// PublicURL is public_url: the host of the UIDs and the start of the
 	// feed links.
 	PublicURL string
+	// Audit records every change of an event of CoreSource. Without it
+	// those changes fail; modules and readers do not need it.
+	Audit *audit.Log
 	// Now replaces time.Now; tests move the clock.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -125,6 +142,7 @@ type Service struct {
 	clients    func(ctx context.Context) ([]oidc.Client, error)
 	moduleURLs func() map[string]string
 	publicURL  string
+	audit      *audit.Log
 	host       string
 	berlin     *time.Location
 	now        func() time.Time
@@ -145,7 +163,7 @@ func New(opts Options) (*Service, error) {
 		return nil, fmt.Errorf("calendar: time zone %s: %w", DefaultZone, err)
 	}
 	s := &Service{st: opts.Store, db: opts.Store.DB(), rights: opts.Rights, clients: opts.Clients,
-		moduleURLs: opts.ModuleURLs, publicURL: strings.TrimSuffix(opts.PublicURL, "/"), host: strings.ToLower(pub.Hostname()),
+		moduleURLs: opts.ModuleURLs, publicURL: strings.TrimSuffix(opts.PublicURL, "/"), audit: opts.Audit, host: strings.ToLower(pub.Hostname()),
 		berlin: berlin, now: opts.Now, log: opts.Logger}
 	if s.moduleURLs == nil {
 		s.moduleURLs = func() map[string]string { return nil }
@@ -167,9 +185,9 @@ type Recipient struct {
 	All       bool
 }
 
-// Input is an event as a module puts it.
+// Input is an event as a module puts it, or the club as CoreSource.
 type Input struct {
-	// Source is the module ID, Key its key for the event.
+	// Source is the module ID or CoreSource, Key its key for the event.
 	Source, Key string
 	To          Recipient
 	// Title by language, required, at most 120 characters each.
@@ -178,7 +196,8 @@ type Input struct {
 	Text map[string]string
 	// Location is optional, at most MaxLocationLen characters.
 	Location string
-	// URL is optional: a core path or the module's own address.
+	// URL is optional: a core path or the module's own address; always
+	// empty for CoreSource.
 	URL    string
 	AllDay bool
 	// Start and End of a timed event; End is after Start.
@@ -206,7 +225,7 @@ type Event struct {
 // check validates in and returns the invalid fields.
 func (s *Service) check(in *Input) map[string]string {
 	fields := map[string]string{}
-	if !manifest.ValidID(in.Source) {
+	if in.Source != CoreSource && !manifest.ValidID(in.Source) {
 		fields["source"] = "invalid"
 	}
 	if !keyPattern.MatchString(in.Key) {
@@ -243,7 +262,7 @@ func (s *Service) check(in *Input) map[string]string {
 		strings.ContainsFunc(in.Location, unicode.IsControl)) {
 		fields["location"] = "invalid"
 	}
-	if in.URL != "" && !s.validURL(in.Source, in.URL) {
+	if in.URL != "" && (in.Source == CoreSource || !s.validURL(in.Source, in.URL)) {
 		fields["url"] = "invalid"
 	}
 	now := s.now()
@@ -325,6 +344,33 @@ func (s *Service) Put(ctx context.Context, in Input) error {
 	if fields := s.check(&in); len(fields) > 0 {
 		return &ValidationError{Fields: fields}
 	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error { return s.write(ctx, tx, in) })
+	if errors.Is(err, ErrTooMany) {
+		s.log.WarnContext(ctx, "calendar: event refused", "source", in.Source, "reason", "too_many")
+		return ErrTooMany
+	}
+	if err != nil {
+		return fmt.Errorf("calendar: put: %w", err)
+	}
+	s.log.DebugContext(ctx, "calendar: event stored", "source", in.Source, "audience", audienceOf(in.To))
+	return nil
+}
+
+// audienceOf is the column audience for to.
+func audienceOf(to Recipient) string {
+	switch {
+	case to.AccountID != "":
+		return "account"
+	case to.Role != "":
+		return "role"
+	}
+	return "all"
+}
+
+// write stores the checked in within tx, or replaces the event of its
+// source with the same key, keeping the ID. It returns ErrTooMany if a new
+// event would exceed MaxPerSource.
+func (s *Service) write(ctx context.Context, tx *sql.Tx, in Input) error {
 	title, err := json.Marshal(in.Title)
 	if err != nil {
 		return fmt.Errorf("calendar: encode title: %w", err)
@@ -345,37 +391,26 @@ func (s *Service) Put(ctx context.Context, in Input) error {
 	} else {
 		startsAt, endsAt = nullString(formatTime(in.Start)), nullString(formatTime(in.End))
 	}
-	audience := "all"
-	switch {
-	case in.To.AccountID != "":
-		audience, accountID = "account", nullString(in.To.AccountID)
-	case in.To.Role != "":
-		audience, roleID = "role", nullString(in.To.Role)
+	audience := audienceOf(in.To)
+	switch audience {
+	case "account":
+		accountID = nullString(in.To.AccountID)
+	case "role":
+		roleID = nullString(in.To.Role)
 	}
-	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
-		if err := checkRoom(ctx, tx, in.Source, in.Key); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO calendar_events (id, source, key, title, text, location, url, all_day,
-				starts_at, ends_at, start_date, end_date, audience, account_id, role_id, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (source, key) DO UPDATE SET title = excluded.title, text = excluded.text, location = excluded.location,
-				url = excluded.url, all_day = excluded.all_day, starts_at = excluded.starts_at, ends_at = excluded.ends_at,
-				start_date = excluded.start_date, end_date = excluded.end_date, audience = excluded.audience,
-				account_id = excluded.account_id, role_id = excluded.role_id, updated_at = excluded.updated_at`,
-			newID(), in.Source, in.Key, string(title), text, in.Location, in.URL, allDay,
-			startsAt, endsAt, startDate, endDate, audience, accountID, roleID, formatTime(s.now()))
+	if err := checkRoom(ctx, tx, in.Source, in.Key); err != nil {
 		return err
-	})
-	if errors.Is(err, ErrTooMany) {
-		s.log.WarnContext(ctx, "calendar: event refused", "source", in.Source, "reason", "too_many")
-		return ErrTooMany
 	}
-	if err != nil {
-		return fmt.Errorf("calendar: put: %w", err)
-	}
-	s.log.DebugContext(ctx, "calendar: event stored", "source", in.Source, "audience", audience)
-	return nil
+	_, err = tx.ExecContext(ctx, `INSERT INTO calendar_events (id, source, key, title, text, location, url, all_day,
+			starts_at, ends_at, start_date, end_date, audience, account_id, role_id, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (source, key) DO UPDATE SET title = excluded.title, text = excluded.text, location = excluded.location,
+			url = excluded.url, all_day = excluded.all_day, starts_at = excluded.starts_at, ends_at = excluded.ends_at,
+			start_date = excluded.start_date, end_date = excluded.end_date, audience = excluded.audience,
+			account_id = excluded.account_id, role_id = excluded.role_id, updated_at = excluded.updated_at`,
+		newID(), in.Source, in.Key, string(title), text, in.Location, in.URL, allDay,
+		startsAt, endsAt, startDate, endDate, audience, accountID, roleID, formatTime(s.now()))
+	return err
 }
 
 // checkRoom returns ErrTooMany if source has no event with key yet and
@@ -439,19 +474,24 @@ func (s *Service) Delete(ctx context.Context, source, key string) error {
 	return nil
 }
 
-// Source is a module whose events an account may see, with the name of its
-// filter.
+// Source is a module whose events an account may see, or CoreSource, with
+// the name of its filter.
 type Source struct {
 	ID   string
 	Name map[string]string
 }
 
-// visibleSources returns the registered modules with core.calendar.write
-// that accountID may see (sdk/topbar.md), ordered by ID.
+// visibleSources returns CoreSource unless accountID is a guest, then the
+// registered modules with core.calendar.write that accountID may see
+// (sdk/topbar.md), ordered by ID.
 func (s *Service) visibleSources(ctx context.Context, accountID string) ([]Source, error) {
 	clients, err := s.clients(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: modules: %w", err)
+	}
+	guest, err := s.rights.Guest(ctx, accountID)
+	if err != nil {
+		return nil, fmt.Errorf("calendar: rights: %w", err)
 	}
 	out := []Source{}
 	for _, c := range clients {
@@ -473,6 +513,9 @@ func (s *Service) visibleSources(ctx context.Context, accountID string) ([]Sourc
 		out = append(out, Source{ID: m.ID, Name: name})
 	}
 	slices.SortFunc(out, func(a, b Source) int { return strings.Compare(a.ID, b.ID) })
+	if !guest {
+		out = slices.Insert(out, 0, Source{ID: CoreSource, Name: coreName})
+	}
 	return out, nil
 }
 
@@ -644,7 +687,9 @@ func (s *Service) Location(tz string) *time.Location {
 var tzPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$`)
 
 // Purge deletes events that ended more than Retention ago and events of
-// modules that are no longer registered. It returns how many went.
+// modules that are no longer registered; CoreSource has no OIDC client and
+// keeps its events until their end is Retention ago. It returns how many
+// went.
 func (s *Service) Purge(ctx context.Context) (int, error) {
 	clients, err := s.clients(ctx)
 	if err != nil {
@@ -660,7 +705,7 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 	}
 	cutoff := s.now().Add(-Retention)
 	res, err := s.db.ExecContext(ctx, `DELETE FROM calendar_events WHERE (all_day = 0 AND ends_at < ?) OR (all_day = 1 AND end_date < ?)
-		OR source NOT IN (SELECT value FROM json_each(?))`, formatTime(cutoff), cutoff.UTC().Format(dateLayout), string(idsJSON))
+		OR (source <> ? AND source NOT IN (SELECT value FROM json_each(?)))`, formatTime(cutoff), cutoff.UTC().Format(dateLayout), CoreSource, string(idsJSON))
 	if err != nil {
 		return 0, fmt.Errorf("calendar: purge: %w", err)
 	}

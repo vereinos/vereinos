@@ -25,6 +25,8 @@ What a transport does not change is under **Notes**, each with a suggestion:
 - `admin` and built-in roles never come through a group.
 - A role of the link exists neither here nor in the file.
 
+When this installation refuses a step (name taken, step not allowed, too many steps in the web terminal), the [error list](/hilfe/system#fehlerliste) under **Administration → System** shows it with its time. You need no access to the server for that.
+
 ## Confirming the reach {#reichweite}
 
 Every step that hands out roles through a group has a checkbox **Affects N people – confirmed**. VereinOS counts the number itself: active accounts that get the role through it. If the role gets a sensitive right such as “Manage roles”, a warning comes with it. **Start transport** works only when every box is ticked.

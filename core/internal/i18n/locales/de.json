@@ -81,7 +81,8 @@
       "mcp": "Kern: Verbundene KI-Anwendungen",
       "department_memberships": "Kern: Abteilungen",
       "helpers": "Kern: Helfer und Gastgeber",
-      "groups": "Kern: Gruppen"
+      "groups": "Kern: Gruppen",
+      "scoped_roles": "Kern: Rollen mit Geltungsbereich"
     },
     "sstatus": {
       "ok": "vollständig",
@@ -106,7 +107,8 @@
       "department_memberships": "Zugehörigkeiten zu Abteilungen",
       "groups": "Gruppen (von Hand und heute aus Regel)",
       "helpers": "Helfer",
-      "hosts": "Gastgeber"
+      "hosts": "Gastgeber",
+      "scoped_roles": "Rollen mit Geltungsbereich (Rolle und Abteilung)"
     },
     "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine E-Mails an Sie und keine Empfängeradressen. Deshalb gibt es hierzu keine Datei. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
   },
@@ -250,6 +252,33 @@
       "passkey": {
         "title": "Gast hat einen Passkey eingerichtet",
         "text": "{{name}} hat auf {{device}} einen Passkey eingerichtet. Wenn das nicht {{name}} war, setze den Zugang unter Konto → Meine Helfer zurück."
+      }
+    }
+  },
+  "system": {
+    "check": {
+      "backup": "Backup",
+      "tls": "Zertifikate",
+      "disk": "Speicherplatz",
+      "modules": "Module",
+      "core_update": "VereinOS-Update"
+    },
+    "notify": {
+      "title": {
+        "warn": "Systemzustand: Warnung bei {{check}}",
+        "error": "Systemzustand: Störung bei {{check}}"
+      },
+      "text": {
+        "backup_missing": "Es gibt noch kein Backup. Unter Verwaltung → System steht, wie du es einrichtest.",
+        "backup_stale": "Das letzte Backup ist zu alt. Unter Verwaltung → System steht, was zu tun ist.",
+        "backup_failed": "Das letzte Backup ist fehlgeschlagen. Unter Verwaltung → System steht, was zu tun ist.",
+        "tls_paused": "VereinOS beantragt keine Zertifikate mehr, weil es Fehler gab. Behebe sie unter Verwaltung → Verein → Domain und Zertifikate.",
+        "tls_expiring": "Ein Zertifikat läuft bald ab. Unter Verwaltung → System steht, was zu tun ist.",
+        "disk_low": "Auf dem Server wird der Speicherplatz knapp. Unter Verwaltung → System steht, was zu tun ist.",
+        "module_down": "Das Modul {{module}} läuft nicht. Starte es unter Verwaltung → Module neu.",
+        "module_update": "Für das Modul {{module}} gibt es ein Update. Spiele es unter Verwaltung → Module ein.",
+        "supervisor_unreachable": "VereinOS erreicht den Dienst nicht, der die Module startet. Unter Verwaltung → System steht, was zu tun ist.",
+        "core_update_available": "Es gibt ein Update für VereinOS. Unter Verwaltung → System steht, wie du es einspielst."
       }
     }
   }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -367,9 +368,15 @@ func TestApplyStructureAllOrNothing(t *testing.T) {
 		t.Fatalf("plan %+v", p.Steps)
 	}
 	before := c.snapshot(t)
+	var refused []string
+	c.h.opts.Refused = func(code string) { refused = append(refused, code) }
 	if code, body := apply(c.env, "admin", target, p.PlanID, `,"with_departments":true`+confirmAll(p)); code != http.StatusConflict ||
 		body != `{"error":"structure_invalid"}` {
 		t.Fatalf("%d %s", code, body)
+	}
+	// The error list of the system state gets the code.
+	if !slices.Equal(refused, []string{CodeStructureInvalid}) {
+		t.Fatalf("refused %v", refused)
 	}
 	// The log names the refused step by its keys, never by a name.
 	if logs := c.logs.String(); !strings.Contains(logs, "bind trainer@aktive") || strings.Contains(logs, "Tennis") {
@@ -611,8 +618,13 @@ func TestApplyStructureTerminalTooMany(t *testing.T) {
 		t.Fatalf("plan with %d steps: %s", len(p.Steps), p.Refusal)
 	}
 	body := `{"stand":` + string(stand.Encode(target)) + `,"plan_id":"` + p.PlanID + `","with_departments":true}`
+	var refused []string
+	c.h.opts.Refused = func(code string) { refused = append(refused, code) }
 	if rec := c.do("stale", ApplyPath, body, "t1"); rec.Code != http.StatusConflict || errorOf(rec) != CodeTooManyStructureSteps || len(c.conf.requested) != 0 {
 		t.Fatalf("terminal: %d %s", rec.Code, rec.Body)
+	}
+	if !slices.Equal(refused, []string{CodeTooManyStructureSteps}) {
+		t.Fatalf("refused %v", refused)
 	}
 }
 
@@ -632,5 +644,44 @@ func TestSensitiveOf(t *testing.T) {
 		if got := sensitiveOf(tc.role, target, current); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.role, got, tc.want)
 		}
+	}
+}
+
+// A transport never moves a department, so it cannot widen the scope of
+// a role assigned with a scope for the new parent: the plan only notes the
+// move and changes nothing (part 4-i, AC 10; moving by hand goes through
+// the StructureGuard of rolereach).
+func TestPlanScopedMoveNotTransported(t *testing.T) {
+	c := newClubEnv(t)
+	ctx := context.Background()
+	tennis, err := c.depts.Create(ctx, root, departments.NewDepartment{Name: "Tennis", Key: "tennis"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range []error{
+		c.roles.ApplyDefinitions(ctx, root, []roles.Change{{ID: "leitung", Create: true, Name: "Leitung", Rights: []access.Right{access.MembersRead, access.MembersWrite}}}),
+		c.roles.AssignScoped(ctx, root, "00000000-0000-4000-8000-000000000100", "leitung", c.fussball),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := c.prodStand(t)
+	for i := range target.Departments {
+		if target.Departments[i].Key == "tennis" {
+			target.Departments[i].Parent = "fussball"
+		}
+	}
+	before := c.snapshot(t)
+	p := planWith(t, c.env, target, true)
+	if p.Applicable || len(p.Steps) != 0 || len(p.Notes) != 1 || p.Notes[0].Code != stand.NoteDepartmentMoved {
+		t.Fatalf("plan %+v", p)
+	}
+	var parent sql.NullString
+	if err := c.st.DB().QueryRow(`SELECT parent_id FROM departments WHERE id = ?`, tennis.ID).Scan(&parent); err != nil || parent.Valid {
+		t.Fatalf("parent of Tennis = %v, %v", parent, err)
+	}
+	if c.snapshot(t) != before {
+		t.Fatal("the plan changed something")
 	}
 }

@@ -152,6 +152,9 @@ type Action struct {
 	Role      Role
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// ClientID is the id the offline queue gave a new action of its own
+	// (input only): a repeat finds the action written then.
+	ClientID *string `json:",omitempty"`
 }
 
 // frameDelta is the number of frames a FRAME action adds, 0 for others.
@@ -574,16 +577,42 @@ func getAction(ctx context.Context, q querier, actor Actor, id string, need Role
 // consumption; a feeding takes label, density and sugar content of its
 // feed type (ErrUnknownFeedType) and its derived amounts.
 func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action, error) {
+	a, _, err := s.CreateActionOnce(ctx, actor, a)
+	return a, err
+}
+
+// CreateActionOnce is CreateAction that reports whether it wrote the
+// action. With a.ClientID, after the rights at the hive, an action the
+// actor wrote under the same client id comes back with created false if
+// the request is the same (nothing is booked again), else
+// ErrClientIDReused; only a new action goes through the rules.
+func (s *Store) CreateActionOnce(ctx context.Context, actor Actor, a Action) (Action, bool, error) {
+	var hash *string
+	if a.ClientID != nil {
+		h := fingerprintOf(a)
+		hash = &h
+	}
 	a.ID, a.InspectionID, a.CreatedBy = s.newID(), nil, &actor.Sub
 	if a.Date.IsZero() {
 		a.Date = s.now()
 	}
 	if err := validAction(a); err != nil {
-		return Action{}, err
+		return Action{}, false, err
 	}
+	created := true
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := writableHive(ctx, tx, actor, a.HiveID, RoleEditor); err != nil {
 			return err
+		}
+		if hash != nil {
+			id, err := repeatOf(ctx, tx, "actions", "created_by_sub", actor.Sub, *a.ClientID, *hash)
+			if err != nil {
+				return err
+			}
+			if id != "" {
+				a.ID, created = id, false
+				return nil
+			}
 		}
 		if err := resolveDetails(ctx, tx, &a); err != nil {
 			return err
@@ -591,7 +620,15 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 		if err := insertAction(ctx, tx, a, s.now()); err != nil {
 			return err
 		}
+		if hash != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE actions SET client_id = ?, client_hash = ? WHERE id = ?`, *a.ClientID, *hash, a.ID); err != nil {
+				return fmt.Errorf("store: create action: %w", err)
+			}
+		}
 		if err := s.bookConsumption(ctx, tx, a); err != nil {
+			return err
+		}
+		if err := s.syncWithdrawalTask(ctx, tx, a.ID); err != nil {
 			return err
 		}
 		if isStatusChange(a) {
@@ -600,9 +637,10 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 		return nil
 	})
 	if err != nil {
-		return Action{}, err
+		return Action{}, false, err
 	}
-	return getAction(ctx, s.db, actor, a.ID, RoleViewer)
+	out, err := getAction(ctx, s.db, actor, a.ID, RoleViewer)
+	return out, created, err
 }
 
 // UpdateAction loads action id, where actor must be owner or editor, lets
@@ -690,6 +728,9 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 			return err
 		}
 		if err := s.syncConsumption(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := s.syncWithdrawalTask(ctx, tx, id); err != nil {
 			return err
 		}
 		if isStatusChange(a) || isStatusChange(old) {
@@ -802,6 +843,11 @@ func (s *Store) insertInspectionActions(ctx context.Context, tx *sql.Tx, actor A
 		}
 		if err := s.bookConsumption(ctx, tx, a); err != nil {
 			return 0, err
+		}
+		if a.Type == ActionTreatment {
+			if err := s.syncWithdrawalTask(ctx, tx, a.ID); err != nil {
+				return 0, err
+			}
 		}
 		delta += a.frameDelta()
 	}

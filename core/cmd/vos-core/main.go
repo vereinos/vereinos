@@ -29,8 +29,8 @@
 // `vos-core config set|unset|get` changes one key of the configuration file
 // (see configcmd.go).
 //
-// `vos-core backup keygen|create|verify|restore` backs up and restores the
-// core data, encrypted (see backup.go).
+// `vos-core backup keygen|install-recipient|create|verify|restore` backs
+// up and restores the core data, encrypted (see backup.go).
 //
 // `vos-core update snapshot|restore-snapshot` copies core.db before an
 // update of the core and puts it back after a failed one; vos-upgrade
@@ -64,6 +64,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backchannel"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
@@ -93,6 +94,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/setupdomain"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/syshealth"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 	"codeberg.org/oerm/vereinos/core/internal/tiles"
 	"codeberg.org/oerm/vereinos/core/internal/topbar"
@@ -169,7 +171,7 @@ const coreUsage = `vos-core – VereinOS core
   vos-core inbox verify             check the proof of the inbox
   vos-core tls status|retry         certificates the core orders itself
   vos-core config set|unset|get     change one key of the configuration file
-  vos-core backup keygen|create|verify|restore
+  vos-core backup keygen|install-recipient|create|verify|restore
                                     back up and restore the core data, encrypted
   vos-core update snapshot|restore-snapshot
                                     copy of core.db for an update of the core
@@ -335,6 +337,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.exports.Run(ctx) })
 	// Updates whose end the core missed while it was down.
 	wg.Go(func() { c.modulesAPI.SettleUpdates(ctx) })
+	wg.Go(func() { c.health.Run(ctx) })
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
@@ -678,6 +681,9 @@ type core struct {
 	// coreUpdate asks vos-upgrade for updates of the core
 	// (coreupdate_wiring.go).
 	coreUpdate *coreupdate.Manager
+	// health runs the checks of Administration → System
+	// (syshealth_wiring.go).
+	health *syshealth.Service
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -828,6 +834,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	wireReachGuards(reach, departmentsSvc, groupsSvc, guestsSvc)
+	wireScopedRoles(rolesSvc, departmentsSvc)
 	membersSvc.SetBeforeErase(withGuestsErase(guestsSvc, eraseHooks(authSvc, inboxSvc, erasureSvc)))
 	membersSvc.SetPrepareEraseNow(prepareEraseNow(authSvc))
 	membersSvc.SetBeforeEraseNow(withGuestsEraseNow(guestsSvc, eraseNowHook(authSvc, inboxSvc, erasureSvc)))
@@ -845,7 +852,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	recordsSvc, err := newRecords(st, cfg.PublicURL, key, clubSvc, controllerSvc, aiSvc)
+	recordsSvc, err := newRecords(st, cfg.PublicURL, key, clubSvc, controllerSvc, aiSvc, membersSvc)
 	if err != nil {
 		return nil, err
 	}
@@ -857,13 +864,16 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	// The MCP gateway lists the events of the calendar (my_events).
-	if c.calendar, err = newCalendar(st, rolesSvc, mods.urls, cfg.PublicURL); err != nil {
+	if c.calendar, err = newCalendar(st, auditLog, rolesSvc, mods.urls, cfg.PublicURL); err != nil {
 		return nil, err
 	}
 	if c.mcp, err = newMCP(c); err != nil {
 		return nil, err
 	}
 	if c.coreUpdate, err = newCoreUpdate(c); err != nil {
+		return nil, err
+	}
+	if c.health, err = newSysHealth(c); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -1144,6 +1154,14 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	healthAPIs, err := wireSysHealth(c, authz)
+	if err != nil {
+		return nil, nil, err
+	}
+	backupAPI, err := newBackupAPI(c, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The shell asks for start, stop, backup and a transport; the browser
 	// confirms them and the modules or the transport API runs them.
 	c.terminal.SetRunner(confirmedRunner(modulesAPI, transportAPI))
@@ -1167,6 +1185,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(modules.Prefix, modulesAPI),
 		server.WithAPI(transport.Prefix, transportAPI),
+		server.WithAPI(backupstatus.Prefix, backupAPI),
 		server.WithAPI(dataexport.Prefix, exportsAPI),
 		server.WithAPI(erasure.Prefix, erasuresAPI),
 		server.WithAPI(ropa.Prefix, recordsAPI),
@@ -1182,7 +1201,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
 		server.WithAPI(terminal.Path, c.terminal),
 		server.WithCanonicalHost(c.publicURL, c.clients.TrustedPeer),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, groupsAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp))...)...))))
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, groupsAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp), healthAPIs)...)...))))
 	c.terminal.SetCoreHandler(h)
 	return h, back, nil
 }

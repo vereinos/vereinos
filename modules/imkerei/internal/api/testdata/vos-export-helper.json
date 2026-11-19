@@ -28,6 +28,8 @@
       "date": "2026-10-25T16:30:00.000Z"
     }
   ],
+  "authoredVarroaCounts": [],
+  "varroaThresholds": null,
   "authorMissingSince": null,
   "feedTypes": [],
   "treatmentProducts": [],
@@ -40,5 +42,7 @@
   "salesSettings": null,
   "sales": [],
   "customers": [],
+  "tasks": [],
+  "taskSettings": null,
   "queens": []
 }

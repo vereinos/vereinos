@@ -510,6 +510,9 @@ func (s *Store) createInspectionTx(ctx context.Context, tx *sql.Tx, actor Actor,
 			return Inspection{}, err
 		}
 	}
+	if err := s.inspectionTasks(ctx, tx, in, nil); err != nil {
+		return Inspection{}, err
+	}
 	in.CreatedAt, in.UpdatedAt = now, now
 	return in, nil
 }
@@ -536,7 +539,7 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 		if err != nil {
 			return err
 		}
-		hive, apiary, date, observed, actions := in.HiveID, in.ApiaryID, FormatTime(in.Date), in.Observations, in.Actions
+		hive, apiary, date, observed, actions, status := in.HiveID, in.ApiaryID, FormatTime(in.Date), in.Observations, in.Actions, in.Status
 		if err := change(&in); err != nil {
 			return err
 		}
@@ -606,6 +609,11 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 						return err
 					}
 				}
+				if kept[i] && old.Type == ActionTreatment {
+					if err := s.syncWithdrawalTask(ctx, tx, old.ID); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		frames, err := s.insertInspectionActions(ctx, tx, actor, in, added)
@@ -613,6 +621,15 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 			return err
 		}
 		if err := applyFrameDelta(ctx, tx, in.HiveID, delta+frames); err != nil {
+			return err
+		}
+		// Flags already set on a completed inspection made their tasks
+		// then; an edit closes none of them.
+		had := observed
+		if status != InspectionCompleted {
+			had = nil
+		}
+		if err := s.inspectionTasks(ctx, tx, in, had); err != nil {
 			return err
 		}
 		if slices.ContainsFunc(actions, isStatusChange) || slices.ContainsFunc(in.Actions, isStatusChange) {

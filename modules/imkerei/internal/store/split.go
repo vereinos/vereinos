@@ -29,6 +29,7 @@ const (
 	ReasonInspections     = "inspections"
 	ReasonActions         = "actions"
 	ReasonQuickChecks     = "quickChecks"
+	ReasonVarroaCounts    = "varroaCounts"
 	ReasonOffspring       = "offspring"
 	ReasonBatches         = "batches"
 	ReasonQueens          = "queens"
@@ -386,12 +387,13 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 // and daughter are the two SPLIT actions, which do not count, nor does the
 // queen the split moved: returnQueenOnUndo brings her back.
 func undoConflict(ctx context.Context, tx *sql.Tx, mother, hive, source, daughter string) (*SplitError, error) {
-	var inspections, actions, quickChecks, offspring, batches, queens int
+	var inspections, actions, quickChecks, varroaCounts, offspring, batches, queens int
 	var created, updated string
 	err := tx.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM inspections WHERE hive_id = :hive),
 		(SELECT count(*) FROM actions WHERE hive_id = :hive AND id NOT IN (:source, :new)),
 		(SELECT count(*) FROM quick_checks WHERE hive_id = :hive),
+		(SELECT count(*) FROM varroa_counts WHERE hive_id = :hive),
 		(SELECT count(*) FROM hives WHERE parent_hive_id = :hive),
 		(SELECT count(*) FROM batch_inspection_hives WHERE hive_id = :hive AND (status <> 'PENDING' OR skipped_count > 0)),
 		(SELECT count(*) FROM queens WHERE hive_id = :hive AND id NOT IN (SELECT queen_id FROM queen_events WHERE kind = 'SPLIT'
@@ -399,7 +401,7 @@ func undoConflict(ctx context.Context, tx *sql.Tx, mother, hive, source, daughte
 		created_at, updated_at
 		FROM hives WHERE id = :hive`,
 		sql.Named("hive", hive), sql.Named("source", source), sql.Named("new", daughter), sql.Named("mother", mother)).
-		Scan(&inspections, &actions, &quickChecks, &offspring, &batches, &queens, &created, &updated)
+		Scan(&inspections, &actions, &quickChecks, &varroaCounts, &offspring, &batches, &queens, &created, &updated)
 	if err != nil {
 		return nil, fmt.Errorf("store: undo split: %w", err)
 	}
@@ -411,6 +413,7 @@ func undoConflict(ctx context.Context, tx *sql.Tx, mother, hive, source, daughte
 		{inspections, ReasonInspections},
 		{actions, ReasonActions},
 		{quickChecks, ReasonQuickChecks},
+		{varroaCounts, ReasonVarroaCounts},
 		{offspring, ReasonOffspring},
 		{batches, ReasonBatches},
 		{queens, ReasonQueens},

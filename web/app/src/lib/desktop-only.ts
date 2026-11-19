@@ -5,7 +5,7 @@
 import { apiCall } from './api';
 
 /** The locked areas; the core checks the same list (core/internal/auth/desktop_view.go). */
-export const DESKTOP_ONLY_AREAS = ['roles', 'accounts', 'modules', 'transport', 'domain', 'club', 'terminal', 'members', 'groups'] as const;
+export const DESKTOP_ONLY_AREAS = ['roles', 'accounts', 'modules', 'transport', 'domain', 'club', 'terminal', 'members', 'groups', 'backup'] as const;
 export type DesktopOnlyArea = (typeof DESKTOP_ONLY_AREAS)[number];
 
 /**

@@ -114,6 +114,30 @@ func currentOut(c store.BatchCurrent) currentJSON {
 	return currentJSON{BatchInspectionHive: batchHiveOut(c.ApiaryID, c.Hive), Position: c.Position, HasNext: c.HasNext, HasPrevious: c.HasPrevious}
 }
 
+// clientID is the clientId of a new record from the offline queue: nil
+// without one, else a UUID in lower case.
+func clientID(in opt[string]) (*string, error) {
+	if !in.Set {
+		return nil, nil
+	}
+	v, err := in.value("clientId")
+	if err != nil {
+		return nil, err
+	}
+	if v, err = uuidField("clientId", v); err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// createdStatus is 201 for a new record, 200 for a repeat.
+func createdStatus(created bool) int {
+	if created {
+		return http.StatusCreated
+	}
+	return http.StatusOK
+}
+
 // uuidField returns v in lower case if it is a UUID, else a badRequest
 // naming field.
 func uuidField(field, v string) (string, error) {

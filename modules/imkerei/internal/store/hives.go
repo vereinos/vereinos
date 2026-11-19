@@ -441,10 +441,14 @@ func (s *Store) UpdateHive(ctx context.Context, actor Actor, id string, change f
 		if h.ApiaryID == apiary {
 			return nil
 		}
-		// Quick checks go along, or helpers of the old apiary would still
-		// see them; the hive leaves the queues of batches there.
-		if _, err := tx.ExecContext(ctx, `UPDATE quick_checks SET apiary_id = ? WHERE hive_id = ?`, h.ApiaryID, id); err != nil {
-			return fmt.Errorf("store: update hive: %w", err)
+		// Quick checks and varroa counts go along, or helpers of the old
+		// apiary would still see them; the hive leaves the queues of
+		// batches there.
+		for _, table := range []string{"quick_checks", "varroa_counts"} {
+			// The table names are constants of this package.
+			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET apiary_id = ? WHERE hive_id = ?`, h.ApiaryID, id); err != nil {
+				return fmt.Errorf("store: update hive: %w", err)
+			}
 		}
 		return leaveBatchesElsewhere(ctx, tx, id, h.ApiaryID, s.now())
 	})
