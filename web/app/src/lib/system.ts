@@ -17,7 +17,9 @@ export const CHECK_IDS = ['backup', 'tls', 'disk', 'modules', 'core_update'] as 
 
 /**
  * Every code of the core (package syshealth) and of the error list; each
- * has a text under system.code.<code> in de and en (a vitest checks it).
+ * has a text under system.code.<code> in de and en, and the error list one
+ * without placeholders (system.event.<code> or system.code.<code>; a vitest
+ * checks both).
  */
 export const CODES = [
   'ok',

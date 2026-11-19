@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"strconv"
+	"syscall"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/certs"
@@ -96,6 +98,47 @@ type Usage struct {
 // ErrUnsupported is what Statfs returns where the system has no statfs.
 var ErrUnsupported = errors.New("syshealth: statfs is not supported on this system")
 
+// errKind is what the log says about a failed source: only the kind of
+// failure, since error texts of sockets, files or URLs carry paths and
+// hosts.
+func errKind(err error) string {
+	var nerr net.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ECONNREFUSED):
+		return "unreachable"
+	case errors.Is(err, fs.ErrPermission):
+		return "permission"
+	case errors.As(err, &nerr):
+		return "network"
+	}
+	return "failed"
+}
+
+// statfsWithin calls statfs but gives up when ctx ends: statfs on a hung
+// mount cannot be cancelled and would otherwise hold every later run.
+// The call left behind ends when the mount answers.
+func statfsWithin(ctx context.Context, statfs func(string) (Usage, error), path string) (Usage, error) {
+	type result struct {
+		u   Usage
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		u, err := statfs(path)
+		ch <- result{u, err}
+	}()
+	select {
+	case r := <-ch:
+		return r.u, r.err
+	case <-ctx.Done():
+		return Usage{}, ctx.Err()
+	}
+}
+
 func one(id string, l Level, code string, detail map[string]string) []Check {
 	return []Check{{ID: id, Level: l, Code: code, Detail: detail}}
 }
@@ -106,7 +149,7 @@ func (s *Service) backup(ctx context.Context, now time.Time) []Check {
 	}
 	st, err := s.opts.Backup.BackupState(ctx)
 	if err != nil {
-		s.log.WarnContext(ctx, "syshealth: reading the state of the backups failed", "err", err)
+		s.log.WarnContext(ctx, "syshealth: reading the state of the backups failed", "err", errKind(err))
 		return one(CheckBackup, Unknown, CodeBackupUnreadable, nil)
 	}
 	return backupCheck(st, now)
@@ -143,7 +186,7 @@ func (s *Service) tls(ctx context.Context, now time.Time) []Check {
 	}
 	hosts, err := s.opts.Certs(ctx)
 	if err != nil {
-		s.log.WarnContext(ctx, "syshealth: reading the certificates failed", "err", err)
+		s.log.WarnContext(ctx, "syshealth: reading the certificates failed", "err", errKind(err))
 		return one(CheckTLS, Unknown, CodeTLSUnreadable, nil)
 	}
 	return tlsCheck(hosts, now)
@@ -185,7 +228,7 @@ func (s *Service) disk(ctx context.Context, _ time.Time) []Check {
 	}
 	var usages []areaUsage
 	for _, d := range s.opts.Disks {
-		u, err := s.opts.Statfs(d.Path)
+		u, err := statfsWithin(ctx, s.opts.Statfs, d.Path)
 		switch {
 		case errors.Is(err, ErrUnsupported):
 			return one(CheckDisk, Unknown, CodeDiskUnsupported, nil)
@@ -250,13 +293,13 @@ func (s *Service) modules(ctx context.Context, _ time.Time) []Check {
 	}
 	mods, err := s.opts.Modules.Modules(ctx)
 	if err != nil {
-		s.log.WarnContext(ctx, "syshealth: the supervisor did not answer", "err", err)
+		s.log.WarnContext(ctx, "syshealth: the supervisor did not answer", "err", errKind(err))
 		return one(CheckModules, Error, CodeSupervisorDown, nil)
 	}
 	cat, err := s.opts.Modules.Catalog(ctx)
 	if err != nil {
 		// Without the catalog only the updates are missing.
-		s.log.InfoContext(ctx, "syshealth: reading the catalog failed", "err", err)
+		s.log.InfoContext(ctx, "syshealth: reading the catalog failed", "err", errKind(err))
 		cat = nil
 	}
 	return moduleChecks(mods, cat)
@@ -296,7 +339,7 @@ func (s *Service) coreUpdate(ctx context.Context, _ time.Time) []Check {
 	v, kind, err := s.opts.Update.Latest(ctx)
 	switch {
 	case err != nil:
-		s.log.WarnContext(ctx, "syshealth: asking for updates of the core failed", "err", err)
+		s.log.WarnContext(ctx, "syshealth: asking for updates of the core failed", "err", errKind(err))
 		return one(CheckCoreUpdate, Unknown, CodeUpdateCheckFailed, nil)
 	case v == "":
 		return one(CheckCoreUpdate, OK, CodeOK, nil)

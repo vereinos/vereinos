@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"reflect"
+	"syscall"
 	"testing"
 	"time"
 
@@ -258,5 +260,29 @@ func TestClean(t *testing.T) {
 	got := clean(map[string]string{"module": "chat", "path": "/var/lib/vereinos", "host": "verein.example", "code": "bad value/with slash", "days": "3"})
 	if !reflect.DeepEqual(got, map[string]string{"module": "chat", "days": "3"}) {
 		t.Fatalf("clean = %v", got)
+	}
+}
+
+func TestErrKind(t *testing.T) {
+	var nerr net.Error = &net.DNSError{Err: "no such host", Name: "katalog.example", IsTimeout: false}
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"timeout", fmt.Errorf("x: %w", context.DeadlineExceeded), "timeout"},
+		{"canceled", context.Canceled, "canceled"},
+		{"no socket", &fs.PathError{Op: "open", Path: "/run/x.sock", Err: fs.ErrNotExist}, "unreachable"},
+		{"refused", &net.OpError{Op: "dial", Net: "unix", Err: syscall.ECONNREFUSED}, "unreachable"},
+		{"permission", &fs.PathError{Op: "open", Path: "/etc/x", Err: fs.ErrPermission}, "permission"},
+		{"network", nerr, "network"},
+		{"other", errors.New("bad answer from /run/x"), "failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := errKind(tt.err); got != tt.want {
+				t.Fatalf("errKind = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

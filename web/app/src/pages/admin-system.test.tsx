@@ -47,7 +47,7 @@ describe('system page', () => {
     expect(status.querySelector('svg')).not.toBeNull();
     const update = m.querySelector('[data-check="core_update"]')!;
     expect(update.getAttribute('data-level')).toBe('unknown');
-    expect(update.textContent).toContain('Kern-Update – unbekannt');
+    expect(update.textContent).toContain('VereinOS-Update – unbekannt');
     expect(update.textContent).toContain('noch nicht eingerichtet');
     expect(m.querySelector('[data-check="backup"]')?.textContent).toContain('Backup – in Ordnung');
     expect(m.textContent).toContain('Seit dem letzten Start ist nichts passiert.');
@@ -76,7 +76,7 @@ describe('system page', () => {
     expect(mod.querySelector('a[href="/verwaltung/module"]')).not.toBeNull();
     const events = m.querySelector('[data-system-events]')!;
     expect(events.textContent).toContain('Transport');
-    expect(events.textContent).toContain('aber anderem Schlüssel');
+    expect(events.textContent).toContain('die aber nicht dieselbe ist');
   });
 
   it('shows an error and checks again on request', async () => {
@@ -90,6 +90,43 @@ describe('system page', () => {
     await click(button);
     await flush();
     expect(calls(mock)).toContain(`GET ${API}?refresh=1`);
+    // Within the minute the core answers with the same report: say so.
+    expect(m.querySelector('[data-refresh-note]')?.textContent).toBe('Gerade erst geprüft. Neu prüfen geht einmal pro Minute.');
+    expect(button.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('says when a new check is done', async () => {
+    let n = 0;
+    const body = () => ({ ...ALL_OK, checked_at: n++ === 0 ? '2026-11-18T12:00:00Z' : '2026-11-18T12:05:00Z' });
+    stubApi({ rights: rightsOnly('core.system.read'), routes: { [`GET ${API}`]: () => jsonResponse(body()) } });
+    const app = await renderApp({ path: SYSTEM_PATH });
+    await flush();
+    await flush();
+    const m = main(app.container);
+    const button = [...m.querySelectorAll('button')].find((b) => b.textContent?.includes('Jetzt prüfen'))!;
+    await click(button);
+    await flush();
+    expect(m.querySelector('[data-refresh-note]')?.textContent).toBe('Geprüft.');
+  });
+
+  it('shows the error list without gaps where a check would show a number or module', async () => {
+    const at = '2026-11-18T11:30:00Z';
+    const codes = [
+      ['tls', 'tls_expiring'],
+      ['modules', 'module_down'],
+      ['disk', 'disk_low'],
+      ['backup', 'backup_stale'],
+      ['core_update', 'core_update_available'],
+    ];
+    const { app } = await open(health('ok', [], codes.map(([area, code]) => ({ at, area, code }))));
+    const items = [...main(app.container).querySelectorAll('[data-system-events] li')].map((li) => li.textContent ?? '');
+    expect(items).toHaveLength(codes.length);
+    for (const text of items) {
+      expect(text).not.toMatch(/\{\{|\s{2}|\s[.,%]/);
+    }
+    expect(items.join('|')).toContain('Ein Zertifikat lief bald ab.');
+    expect(items.join('|')).toContain('Ein Modul lief nicht.');
+    expect(items.join('|')).toContain('Der Speicherplatz wurde knapp.');
   });
 
   it('offers Later and Not now without a backup; Later reminds on the start page', async () => {
@@ -123,6 +160,8 @@ describe('system page', () => {
       for (const l of LEVELS) expect(locale.system.level[l] && locale.system.status[l], l).toBeTruthy();
       for (const c of CHECK_IDS) expect(locale.system.check[c], c).toBeTruthy();
       for (const a of AREAS) expect(locale.system.area[a], a).toBeTruthy();
+      // The error list has no details: its text for a code has no placeholder.
+      for (const c of CODES) expect(locale.system.event[c] ?? locale.system.code[c], c).not.toContain('{{');
     }
   });
 });

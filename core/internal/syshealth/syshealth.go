@@ -207,8 +207,11 @@ func (s *Service) Report(ctx context.Context) Report {
 }
 
 // Refresh computes a new report unless the last one is younger than
-// RefreshEvery; it sends no notifications.
+// RefreshEvery; it sends no notifications. A client that goes away does
+// not cut the checks short: a report from cancelled checks would be
+// stored as false errors (CheckTimeout still bounds every check).
 func (s *Service) Refresh(ctx context.Context) Report {
+	ctx = context.WithoutCancel(ctx)
 	s.run.Lock()
 	defer s.run.Unlock()
 	s.mu.Lock()

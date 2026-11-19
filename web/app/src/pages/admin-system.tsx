@@ -59,6 +59,16 @@ export function useCodeText() {
 }
 
 /**
+ * The text of a code in the error list. Events carry no details, so codes
+ * whose text needs one have their own text under system.event.<code>;
+ * the others use system.code.<code>.
+ */
+export function useEventText() {
+  const { t } = useTranslation();
+  return (code: string) => t(`system.event.${code}`, { defaultValue: t(`system.code.${code}`, { defaultValue: code }) });
+}
+
+/**
  * Administration → System (/verwaltung/system): the overall state as a
  * traffic light, one row per check with symbol, text, since when and what
  * to do, and the error list since the last start of the core. "Check now"
@@ -71,19 +81,28 @@ export function AdminSystemPage() {
   const [health, reload, setHealth] = useLoad((signal) => getHealth(false, signal), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const [hint, setHint] = useState<BackupHint>(readBackupHint);
   const codeText = useCodeText();
+  const eventText = useEventText();
 
   if (health.state === 'forbidden') return <Forbidden />;
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const value: Health | null = health.state === 'ready' ? health.value : null;
 
   async function refresh() {
     if (busy) return;
+    const before = value?.checkedAt.getTime();
     setBusy(true);
     setError('');
+    setNote(t('system.refreshing'));
     try {
-      setHealth(await getHealth(true));
+      const next = await getHealth(true);
+      setHealth(next);
+      // Within a minute the core answers with the last report unchanged.
+      setNote(t(next.checkedAt.getTime() === before ? 'system.refreshTooSoon' : 'system.refreshed'));
     } catch (err) {
+      setNote('');
       handleError(err);
       setError(t('system.refreshError'));
     } finally {
@@ -96,7 +115,6 @@ export function AdminSystemPage() {
     setHint(v);
   }
 
-  const value: Health | null = health.state === 'ready' ? health.value : null;
   const backupMissing = value?.checks.some((c) => c.id === 'backup' && c.code === 'backup_missing') ?? false;
 
   return (
@@ -122,10 +140,13 @@ export function AdminSystemPage() {
               <span>{t(`system.status.${value.status}`)}</span>
             </h2>
             <p className="text-body-medium text-on-surface-variant">{t('system.checkedAt', { time: time.format(value.checkedAt) })}</p>
-            <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void refresh()}>
+            <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={() => void refresh()}>
               <RotateCw aria-hidden="true" />
               {t('system.refresh')}
             </Button>
+            <p role="status" aria-atomic="true" className="text-body-medium empty:hidden" data-refresh-note="">
+              {note}
+            </p>
             <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
               {error}
             </div>
@@ -187,7 +208,7 @@ export function AdminSystemPage() {
                       {' · '}
                       {t(`system.area.${e.area}`, { defaultValue: e.area })}
                     </span>
-                    <span className="text-body-large">{codeText(e.code)}</span>
+                    <span className="text-body-large">{eventText(e.code)}</span>
                   </li>
                 ))}
               </ul>

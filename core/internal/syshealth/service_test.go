@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -560,5 +562,77 @@ func TestNotificationTexts(t *testing.T) {
 				t.Errorf("%s: no text %s", lang, k)
 			}
 		}
+	}
+}
+
+// ctxModules answers like its fake, but fails once its context has ended,
+// as the supervisor client does.
+type ctxModules struct{ *fakeModules }
+
+func (c ctxModules) Modules(ctx context.Context) ([]modules.Status, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return c.fakeModules.Modules(ctx)
+}
+
+// A client that goes away during "check now" does not turn the checks
+// into false errors in the report and the error list.
+func TestRefreshOutlivesTheClient(t *testing.T) {
+	w := newWorld(t)
+	w.s.opts.Modules = ctxModules{w.mods}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := w.s.Refresh(ctx)
+	if c := find(r, CheckModules); c.Level != OK {
+		t.Fatalf("modules %+v", c)
+	}
+	if len(r.Events) != 0 {
+		t.Fatalf("events %+v", r.Events)
+	}
+}
+
+// The log names only the kind of a failure, never the text of the
+// source with its socket path or URL.
+func TestLogsCarryNoErrorTexts(t *testing.T) {
+	w := newWorld(t)
+	w.mods.err = fmt.Errorf("modules: %w", &net.OpError{Op: "dial", Net: "unix", Addr: &net.UnixAddr{Name: "/run/vereinos-geheim/supervisor.sock"}, Err: syscall.ECONNREFUSED})
+	w.s.opts.Certs = func(context.Context) ([]certs.HostStatus, error) {
+		return nil, fmt.Errorf("certs: read https://%s/geheim: %w", hostName, context.DeadlineExceeded)
+	}
+	r := w.s.Refresh(context.Background())
+	if find(r, CheckModules).Code != CodeSupervisorDown || find(r, CheckTLS).Code != CodeTLSUnreadable {
+		t.Fatalf("report %+v", r.Checks)
+	}
+	logs := w.logs.String()
+	for _, secret := range []string{"geheim", "supervisor.sock", hostName} {
+		if strings.Contains(logs, secret) {
+			t.Errorf("logs contain %q: %s", secret, logs)
+		}
+	}
+	for _, want := range []string{"err=unreachable", "err=timeout"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("logs lack %q: %s", want, logs)
+		}
+	}
+}
+
+// A statfs that hangs (a mount that does not answer) ends the disk check
+// as unknown within the time limit instead of holding every later run.
+func TestStatfsHangs(t *testing.T) {
+	w := newWorld(t)
+	release := make(chan struct{})
+	defer close(release)
+	w.s.opts.CheckTimeout = 20 * time.Millisecond
+	w.s.opts.Statfs = func(string) (Usage, error) { <-release; return Usage{}, nil }
+	done := make(chan Report, 1)
+	go func() { done <- w.s.Refresh(context.Background()) }()
+	select {
+	case r := <-done:
+		if c := find(r, CheckDisk); c.Level != Unknown || c.Code != CodeDiskUnreadable {
+			t.Fatalf("disk %+v", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh hangs with statfs")
 	}
 }
