@@ -54,6 +54,8 @@ function row(name: string): HTMLLIElement {
   return li;
 }
 
+/** The buttons of the roles, without the disclosure of their origins, which only reads. */
+const ownButtons = (el: Element) => [...el.querySelectorAll('button')].filter((b) => !b.closest('[data-role-origins]'));
 const chips = (li: Element) => [...li.querySelectorAll('[role="group"] li')].map((c) => c.textContent);
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
@@ -109,8 +111,8 @@ describe('roles on the accounts page', () => {
   it('offers no buttons with read access only', async () => {
     await open({ held: { leser: [ME], kassenwart: ['acc-2'] } });
     expect(chips(row('Klaus'))).toEqual(['Kassenwart']);
-    expect(row('Klaus').querySelectorAll('button')).toHaveLength(0);
-    expect(row('Vorstand').querySelectorAll('button')).toHaveLength(0);
+    expect(ownButtons(row('Klaus'))).toHaveLength(0);
+    expect(ownButtons(row('Vorstand'))).toHaveLength(0);
   });
 
   it('explains to a non-admin which roles are out of reach', async () => {
@@ -395,7 +397,7 @@ describe('roles on the accounts page', () => {
     await flush();
     await flush();
     expect(chips(container)).toEqual(['Leser']);
-    expect(container.querySelectorAll('button')).toHaveLength(0);
+    expect(ownButtons(container)).toHaveLength(0);
     expect(container.textContent).toContain('Das Konto ist gesperrt.');
   });
 

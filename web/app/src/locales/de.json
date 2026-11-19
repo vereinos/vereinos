@@ -734,7 +734,11 @@
       "title": "Rolle entziehen?",
       "text": "{{name}} verliert die Rolle „{{role}}“ und damit alle Rechte, die nur diese Rolle gibt.",
       "self": "Das ist dein eigenes Konto: Du verlierst diese Rechte sofort selbst. Danach wird die Seite neu geladen.",
-      "confirm": "Entziehen"
+      "confirm": "Entziehen",
+      "staysVia_one": "Die Rolle bleibt trotzdem über die Gruppe „{{groups}}“. Entziehen nimmt nur die direkte Rolle.",
+      "staysVia_other": "Die Rolle bleibt trotzdem über die Gruppen „{{groups}}“. Entziehen nimmt nur die direkte Rolle.",
+      "staysHidden_one": "Die Rolle bleibt trotzdem über eine Gruppe. Entziehen nimmt nur die direkte Rolle.",
+      "staysHidden_other": "Die Rolle bleibt trotzdem über {{count}} Gruppen. Entziehen nimmt nur die direkte Rolle."
     },
     "notice": {
       "assigned": "{{name}} hat jetzt die Rolle „{{role}}“.",
@@ -845,6 +849,72 @@
       "own": "Du hast diese Rolle selbst: Du verlierst ihre Rechte sofort, wenn keine andere deiner Rollen sie gibt. Danach werden deine Rechte neu geladen.",
       "help": "Hilfe: Rollen löschen",
       "confirm": "Löschen"
+    },
+    "reach": {
+      "title": "Reichweite bestätigen",
+      "count_one": "Diese Rolle wirkt dann für {{count}} Person.",
+      "count_other": "Diese Rolle wirkt dann für {{count}} Personen.",
+      "why": "Die Rolle hängt an einer Regelgruppe. Wer künftig unter die Regel fällt, bekommt die Rolle ohne weitere Rückfrage.",
+      "rights": "Sensible Rechte der Rolle: {{rights}}",
+      "help": "Hilfe: Rollen über Gruppen",
+      "cancel": "Abbrechen",
+      "confirm_one": "Für {{count}} Person freigeben",
+      "confirm_other": "Für {{count}} Personen freigeben"
+    },
+    "groups": {
+      "title": "Gruppen",
+      "count_one": "An {{count}} Gruppe gebunden",
+      "count_other": "An {{count}} Gruppen gebunden",
+      "countNone": "An keine Gruppe gebunden",
+      "loading": "Gruppen werden geladen …",
+      "loadErrorShort": "Gruppen konnten nicht geladen werden",
+      "loadError": "Die Gruppen dieser Rolle konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "intro": "Wer heute in einer dieser Gruppen ist und ein Konto hat, hat die Rolle. Binden und Lösen gelten sofort, ohne „Speichern“.",
+      "noRead_one": "Die Rolle ist an {{count}} Gruppe gebunden. Welche das ist, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe binden.",
+      "noRead_other": "Die Rolle ist an {{count}} Gruppen gebunden. Welche das sind, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe binden.",
+      "empty": "Diese Rolle ist an keine Gruppe gebunden.",
+      "unknownGroup": "Unbekannte Gruppe",
+      "reach_one": "wirkt für {{count}} Person",
+      "reach_other": "wirkt für {{count}} Personen",
+      "unbind": "Lösen",
+      "unbindTitle": "Gruppe lösen?",
+      "unbindText": "Wer die Rolle „{{role}}“ nur über die Gruppe „{{group}}“ hat, verliert sie sofort und damit alle Rechte, die nur diese Rolle gibt.",
+      "add": "Gruppe hinzufügen",
+      "addTitle": "Gruppe hinzufügen",
+      "addIntro": "Jede Person der Gruppe mit einem Konto bekommt die Rolle sofort. Bei einer Regelgruppe kommen später Hinzukommende von selbst dazu.",
+      "choose": "Gruppe",
+      "choosePlaceholder": "Gruppe wählen",
+      "chooseRequired": "Wähle eine Gruppe.",
+      "option": {
+        "manual": "{{name}} (von Hand)",
+        "rule": "{{name}} (nach Regel)"
+      },
+      "bind": "Binden",
+      "noCandidates": "Es gibt keine Gruppe, an die die Rolle noch nicht gebunden ist. Lege Gruppen unter „Verwaltung → Struktur → Gruppen“ an.",
+      "help": "Hilfe: Rollen über Gruppen",
+      "notice": {
+        "bound": "Die Rolle ist an „{{name}}“ gebunden.",
+        "unbound": "Die Rolle ist von „{{name}}“ gelöst."
+      },
+      "error": {
+        "adminNotAllowed": "Die Administration lässt sich nicht an eine Gruppe binden. Vergib sie direkt an einzelne Konten.",
+        "tooMany": "An diese Gruppe sind schon 10 Rollen gebunden. Löse zuerst eine andere Rolle von ihr.",
+        "forbidden": "Das darfst du nicht: Binden und Lösen kann nur, wer alle Rechte der Rolle selbst hat.",
+        "notFound": "Diese Gruppe oder Rolle gibt es nicht mehr. Die Liste ist neu geladen.",
+        "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
+      }
+    },
+    "origins": {
+      "title": "Warum hat {{name}} diese Rollen?",
+      "loading": "Herkunft wird geladen …",
+      "loadError": "Die Herkunft der Rollen konnte nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "none": "Keine Rollen.",
+      "direct": "direkt",
+      "viaGroupPrefix": "über Gruppe",
+      "viaHidden_one": "über eine Gruppe",
+      "viaHidden_other": "über {{count}} Gruppen"
     }
   },
   "clubWizard": {
@@ -2997,7 +3067,8 @@
       "too_many_roles": "Der Plan ändert mehr als {{max}} Rollen. Passe einige vorher unter „Verwaltung → Rollen“ von Hand an.",
       "nothing_to_transport": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren.",
       "unknown": "Diesen Plan kann VereinOS nicht anwenden.",
-      "config_by_hand": "Diese Einstellungen ändert die Administration auf dem Server; danach den Transport erneut planen."
+      "config_by_hand": "Diese Einstellungen ändert die Administration auf dem Server; danach den Transport erneut planen.",
+      "confirmation_required": "Eine Rolle aus der Datei ist hier an eine Regelgruppe gebunden und bekäme ein sensibles Recht dazu. Das muss jemand im Rollen-Editor mit der Zahl der betroffenen Personen bestätigen. Ergänze das Recht dort und wähle die Datei danach noch einmal."
     },
     "blocker": {
       "core": "Kern",
@@ -3047,7 +3118,8 @@
       "roles_forbidden": "Diese Rollen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es hat sich nichts geändert.",
       "missing_requirement": "Eine Rolle aus der Datei hätte ein Recht ohne ein Recht, das es braucht, etwa „Mitglieder ändern“ ohne „Mitglieder lesen“. Ergänze das fehlende Recht in der anderen Installation und lade ihren Stand neu. Es hat sich nichts geändert.",
       "storage": "Dieser Browser lässt die Datei nicht merken. Wähle sie später noch einmal aus.",
-      "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
+      "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.",
+      "confirmation_required": "Eine Rolle ist hier an eine Regelgruppe gebunden und bekäme ein sensibles Recht dazu. Ergänze das Recht auf der Seite der Rolle, dort bestätigst du die Zahl der betroffenen Personen. Es hat sich nichts geändert."
     },
     "progress": {
       "title": "Fortschritt",
@@ -3182,7 +3254,8 @@
         "blocked": "VereinOS kann diesen Plan nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
         "core_update_running": "Es läuft schon ein Kern-Update. Versuche es in ein paar Minuten noch einmal."
       }
-    }
+    },
+    "confirmationHelp": "Hilfe: Rollen über Gruppen"
   },
   "departments": {
     "title": "Abteilungen",
@@ -3890,6 +3963,16 @@
           "invalid_date": "Bitte ein gültiges Datum angeben."
         }
       }
+    },
+    "roles": {
+      "title": "Rollen dieser Gruppe",
+      "intro": "Wer in der Gruppe ist und ein Konto hat, hat diese Rollen. Binden und lösen kannst du sie auf der Seite der Rolle.",
+      "count_one": "An diese Gruppe ist {{count}} Rolle gebunden.",
+      "count_other": "An diese Gruppe sind {{count}} Rollen gebunden.",
+      "loading": "Rollen werden geladen …",
+      "loadError": "Die Rollen konnten nicht geladen werden.",
+      "help": "Hilfe: Rollen einer Gruppe",
+      "lockedDelete": "An „{{name}}“ hängen Rollen. Löschen geht deshalb nur am Computer."
     }
   },
   "groupsWizard": {

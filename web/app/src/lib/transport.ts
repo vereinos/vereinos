@@ -36,6 +36,7 @@ export const REFUSALS = [
   'too_many_updates',
   'too_many_roles',
   'nothing_to_transport',
+  'confirmation_required',
 ] as const;
 /** Codes of a blocker, each with a text under transport.blocker.<code>. */
 export const BLOCKER_CODES = [

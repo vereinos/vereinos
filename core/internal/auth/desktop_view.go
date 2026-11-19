@@ -17,7 +17,7 @@ const actionDesktopView = "auth.desktop_view"
 
 // DesktopViewAreas are the areas of the web UI that are locked on a phone
 // (web/app/src/lib/desktop-only.ts holds the same list).
-var DesktopViewAreas = []string{"roles", "accounts", "modules", "transport", "domain", "club", "terminal", "members"}
+var DesktopViewAreas = []string{"roles", "accounts", "modules", "transport", "domain", "club", "terminal", "members", "groups"}
 
 // Limits of POST desktop-view: entries per account and window, and how
 // many accounts the limiter tracks at most.

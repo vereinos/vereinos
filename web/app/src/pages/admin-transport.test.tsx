@@ -254,6 +254,16 @@ describe('step 2: the plan', () => {
     expect(hasButton(app.container, T.back)).toBe(true);
   });
 
+  it('refuses a sensitive right for a role on a rule group with its own text and the help', async () => {
+    stub({ [PLAN]: answer(refused('confirmation_required')) });
+    const app = await toPlan();
+    const refusal = app.container.querySelector('[data-transport-refusal="confirmation_required"]')!;
+    expect(refusal.textContent).toContain(T.refusal.confirmation_required);
+    expect(refusal.textContent).not.toContain(T.refusal.unknown);
+    expect(refusal.querySelector('a')?.getAttribute('href')).toBe('/hilfe/rollen#gruppen');
+    expect(hasButton(app.container, T.next)).toBe(false);
+  });
+
   it('shows the configuration by hand with its commands and no way on', async () => {
     const configSet = (key: string, from: string, to: string) => ({ ...step('config_set', '', from, to), key });
     stub({
@@ -810,6 +820,17 @@ describe('role steps', () => {
     await flush();
     expect(heading(app)).toBe(T.release.title);
     expect(message(app)).toBe(T.error.roles_forbidden);
+  });
+
+  it('explains confirmation_required on applying, with the help', async () => {
+    stub({ [PLAN]: answer(rolesPlan()), [APPLY]: answer({ error: 'confirmation_required' }, 409) });
+    const app = await toPlan();
+    await click(button(app.container, T.next));
+    await click(button(app.container, T.release.start));
+    await flush();
+    expect(message(app)).toBe(T.error.confirmation_required);
+    expect(app.container.querySelector('[data-transport-message] + p a')?.getAttribute('href')).toBe('/hilfe/rollen#gruppen');
+    expect(app.container.textContent).not.toContain('confirmation_required');
   });
 
   it('explains a role that would lack a prerequisite, never the code', async () => {

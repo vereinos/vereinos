@@ -35,6 +35,12 @@ Under **Administration → Export** there are the kinds **Groups** (name, kind, 
 
 On the command line, `vos groups list` shows all groups with key, name, kind and number, `vos groups members <key>` the members of a group; `vos export groups` and `vos export group-members` download the same files as the browser.
 
+## Roles of the group {#rollen}
+
+Roles can be bound to a group: then every account of a member of the group holds these roles (see [Roles through groups](/hilfe/rollen#gruppen)). The page of a group lists them under **Roles of this group**, by name with a link if you have the right “See roles”, otherwise only as a number. You bind and unbind them only on the page of the role.
+
+Because such a group hands out rights, on a phone everything that moves rights is locked for it: changing the rule, adding or removing members and deleting the group (see [Only on a computer](/hilfe/am-computer)). Renaming and changing the key stay open. Groups without a role are not locked on a phone.
+
 ## Data protection {#datenschutz}
 
 Being in a group is personal data. Some names hint at health, such as “Heart sports”; choose names and rights with care. Addresses only hold the id of a group, never its name. The audit log names ids only. Printouts and export files contain names: keep them safe and destroy or delete them when they are no longer needed. The preview of a rule gives a number only and needs the right “Manage groups”. More is in the [record of processing activities](/hilfe/verarbeitungsverzeichnis).

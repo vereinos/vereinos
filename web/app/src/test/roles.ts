@@ -25,6 +25,14 @@ export const IMKER = apiRole('imker', 'Imker', ['core.members.read', 'imkerei.st
 type Write = (method: 'PUT' | 'DELETE', role: string, principal: string) => Response | undefined;
 /** May answer a write to a role itself first: POST, PATCH, PUT …/rights, DELETE. */
 type Change = (method: string, path: string, body: Record<string, unknown>) => Response | undefined;
+/** A group a role is bound to, as GET /api/v1/roles/{id}/groups sends it. */
+export interface ApiBinding {
+  group_id: string;
+  kind: 'manual' | 'rule';
+  reach: number;
+}
+/** May answer PUT or DELETE /api/v1/roles/{id}/groups/{group} first (errors, 409 confirmation_required). */
+type Bind = (method: 'PUT' | 'DELETE', role: string, group: string, body: Record<string, unknown>) => Response | undefined;
 
 /** The prerequisites of the core rights, as access.Requires has them. */
 const CORE_REQUIRES: Record<string, string[]> = {
@@ -53,6 +61,9 @@ export const GROUPS: RightGroup[] = [
 /**
  * An in-memory role API for the override of stubMembersApi. `held` maps a
  * role id to its holders; `write` may answer a PUT or DELETE first (errors).
+ * `bindings` are the groups of each role (binding adds one with reach 0),
+ * `viaGroups` the roles an account holds through groups (principal → role
+ * → group ids); GET ?principal= names both in `origins`.
  */
 export function rolesApi({
   roles = [ADMIN, KASSE, ROLLEN, LESER, IMKER],
@@ -61,6 +72,9 @@ export function rolesApi({
   write,
   groups = GROUPS,
   change,
+  bindings = {},
+  bind,
+  viaGroups = {},
 }: {
   roles?: ApiRole[];
   held?: Record<string, string[]>;
@@ -69,7 +83,11 @@ export function rolesApi({
   write?: Write;
   groups?: RightGroup[];
   change?: Change;
+  bindings?: Record<string, ApiBinding[]>;
+  bind?: Bind;
+  viaGroups?: Record<string, Record<string, string[]>>;
 } = {}) {
+  const bound = new Map(Object.entries(structuredClone(bindings)));
   const all = roles.map((r) => ({ ...r }));
   const holders = new Map(all.map((r) => [r.id, new Set(held[r.id] ?? [])]));
   const stamp = { created_at: '2026-10-22T09:30:00Z', updated_at: '2026-10-22T09:30:00Z' };
@@ -112,6 +130,7 @@ export function rolesApi({
   return {
     holders,
     roles: all,
+    bound,
     handle(method: string, url: string, init?: RequestInit): Response | undefined {
       const u = new URL(url, 'http://localhost');
       if (!u.pathname.startsWith('/api/v1/roles')) return undefined;
@@ -121,7 +140,28 @@ export function rolesApi({
       }
       if (u.pathname === '/api/v1/roles' && method === 'GET') {
         const p = u.searchParams.get('principal');
-        return out(p === null ? all : all.filter((r) => holders.get(r.id)!.has(p)));
+        if (p === null) return out(all);
+        const stamp2 = (r: ApiRole) => {
+          const origins = [...(holders.get(r.id)!.has(p) ? ['direct'] : []), ...(viaGroups[p]?.[r.id] ?? []).map((g) => `group:${g}`)];
+          return { ...r, ...stamp, origins };
+        };
+        return jsonResponse({ roles: all.map(stamp2).filter((r) => r.origins.length > 0) });
+      }
+      const g = /^\/api\/v1\/roles\/([^/]+)\/groups(?:\/([^/]+))?$/.exec(u.pathname);
+      if (g) {
+        const id = decodeURIComponent(g[1]!);
+        if (!all.some((r) => r.id === id)) return jsonResponse({ error: 'not_found' }, 404);
+        const list = bound.get(id) ?? [];
+        if (method === 'GET' && !g[2]) return jsonResponse({ groups: list });
+        const group = decodeURIComponent(g[2] ?? '');
+        if (method === 'PUT' || method === 'DELETE') {
+          const answer = bind?.(method, id, group, JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+          if (answer) return answer;
+          if (method === 'PUT' && !list.some((b) => b.group_id === group)) bound.set(id, [...list, { group_id: group, kind: 'manual', reach: 0 }]);
+          if (method === 'DELETE') bound.set(id, list.filter((b) => b.group_id !== group));
+          return new Response(null, { status: 204 });
+        }
+        return jsonResponse({ error: 'not_found' }, 404);
       }
       const single = /^\/api\/v1\/roles\/([^/]+)$/.exec(u.pathname);
       if (single && method === 'GET') {

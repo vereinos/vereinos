@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import type { AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { RIGHT_GROUPS_READ } from '@/lib/groups';
 import { formatDate } from '@/lib/members';
 import { reloadPage } from '@/lib/reload';
 import {
@@ -25,6 +26,7 @@ import {
 import { useApiError } from '@/lib/use-api-error';
 import { Dialog } from './dialog';
 import { ReauthCancelled, useReauth } from './reauth-dialog';
+import { RoleOrigins, useStaysThroughGroups, type Origins } from './role-origins';
 
 /**
  * The account as this component needs it. `status` comes with account
@@ -74,6 +76,12 @@ export interface RoleAssignments {
   requestAssign: (account: RoleAccount) => void;
   requestUnassign: (account: RoleAccount, role: Role) => void;
   register: (principal: string, el: HTMLElement | null) => void;
+  /** May see the names of groups in the origins of roles (core.groups.read). */
+  canReadGroups: boolean;
+  /** Changes after every change of a role: open origins load again. */
+  originsRefresh: number;
+  /** Keeps the origins an account's disclosure loaded, for the question before taking a role. */
+  rememberOrigins: (principal: string, origins: Origins) => void;
 }
 
 export function reasonFor(grants: Grants, role: Role): Reason | null {
@@ -120,6 +128,10 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
   const [status, setStatus] = useState('');
   const [error, setError] = useState<{ text: string; retry?: Action } | null>(null);
   const groups = useRef(new Map<string, HTMLElement>());
+  // Only in the state of the page: the origins the disclosures loaded.
+  const [origins, setOrigins] = useState<ReadonlyMap<string, Origins>>(new Map());
+  const [originsRefresh, setOriginsRefresh] = useState(0);
+  const staysVia = useStaysThroughGroups();
   const stale = useRef(onAccountsStale);
   stale.current = onAccountsStale;
 
@@ -140,6 +152,8 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const grants = useMemo(() => (view.state === 'ready' ? effectiveGrants(view.own) : null), [view]);
   const canWrite = grants !== null && hasRight(grants, RIGHT_ROLES_WRITE);
+  const canReadGroups = grants !== null && hasRight(grants, RIGHT_GROUPS_READ);
+  const rememberOrigins = useCallback((principal: string, o: Origins) => setOrigins((m) => new Map(m).set(principal, o)), []);
 
   function changed(action: Action) {
     setView((v) => {
@@ -186,6 +200,7 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
     try {
       await withReauth(() => (kind === 'assign' ? assignRole(role.id, account.id) : unassignRole(role.id, account.id)));
       changed(action);
+      setOriginsRefresh((n) => n + 1);
       const vars = { role: role.name, name: account.displayName };
       setStatus(t(kind === 'assign' ? 'roles.notice.assigned' : 'roles.notice.unassigned', vars));
       // The button with the focus goes away (a chip, or "assign" once the
@@ -254,6 +269,7 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
       <UnassignDialog
         open={open.kind === 'unassign' ? open : null}
         self={open.kind === 'unassign' && open.account.id === me}
+        stays={open.kind === 'unassign' ? staysVia(origins.get(open.account.id), open.role.id) : ''}
         onClose={close}
         onConfirm={() => {
           if (open.kind !== 'unassign') return;
@@ -286,6 +302,9 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
       setOpen({ kind: 'unassign', account, role });
     },
     register,
+    canReadGroups,
+    originsRefresh,
+    rememberOrigins,
   };
 }
 
@@ -300,7 +319,8 @@ const chipClass =
 export function AccountRoles({ account, roles }: { account: RoleAccount; roles: RoleAssignments }) {
   const { t, i18n } = useTranslation();
   const baseId = useId();
-  const { view, grants, canWrite, busy, register } = roles;
+  const { view, grants, canWrite, busy, register, canReadGroups, originsRefresh, rememberOrigins } = roles;
+  const remember = useCallback((o: Origins) => rememberOrigins(account.id, o), [rememberOrigins, account.id]);
   const ref = useCallback((el: HTMLElement | null) => register(account.id, el), [register, account.id]);
   if (view.state !== 'ready' || !grants) return null;
 
@@ -314,76 +334,86 @@ export function AccountRoles({ account, roles }: { account: RoleAccount; roles: 
   const leavingId = `${baseId}-leaving`;
 
   return (
-    <div
-      ref={ref}
-      tabIndex={-1}
-      aria-labelledby={`${baseId}-label`}
-      role="group"
-      className="flex flex-col gap-2 pt-1 focus:outline-hidden"
-    >
-      <p id={`${baseId}-label`} className="text-label-large text-on-surface-variant">
-        {t('roles.account.label')}
-      </p>
-      {held.length === 0 ? (
-        <p className="text-body-medium">{t('roles.account.none')}</p>
-      ) : (
-        <ul className="flex flex-wrap gap-2">
-          {held.map((role) => {
-            const reason = reasonFor(grants, role);
-            return (
-              <li key={role.id} className={cn(chipClass, editable ? 'pr-1' : 'pr-3')}>
-                <span className="wrap-anywhere">{role.name}</span>
-                {editable && (
-                  <button
-                    type="button"
-                    aria-label={t('roles.account.unassignLabel', { role: role.name, name: account.displayName })}
-                    aria-disabled={reason !== null || busy || undefined}
-                    aria-describedby={reason ? reasonId(reason) : undefined}
-                    onClick={() => {
-                      if (reason === null && !busy) roles.requestUnassign(account, role);
-                    }}
-                    className={cn(
-                      '-m-3 inline-flex size-12 items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring',
-                      reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38',
-                    )}
-                  >
-                    <X aria-hidden="true" className="size-4" />
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {reasons.map((r) => (
-        <p key={r} id={reasonId(r)} className="text-body-small text-on-surface-variant">
-          {t(`roles.reason.${r}`)}
+    <>
+      <div
+        ref={ref}
+        tabIndex={-1}
+        aria-labelledby={`${baseId}-label`}
+        role="group"
+        className="flex flex-col gap-2 pt-1 focus:outline-hidden"
+      >
+        <p id={`${baseId}-label`} className="text-label-large text-on-surface-variant">
+          {t('roles.account.label')}
         </p>
-      ))}
-      {canWrite && isDisabled(account) && (
-        <p className="text-body-small text-on-surface-variant">{t('roles.account.disabled')}</p>
-      )}
-      {editable && assignable && (
-        <Button
-          variant="outline"
-          className={cn('self-start', leavingOn && 'opacity-38')}
-          aria-label={t('roles.account.assignLabel', { name: account.displayName })}
-          aria-disabled={busy || leavingOn !== null || undefined}
-          aria-describedby={leavingOn ? leavingId : undefined}
-          onClick={() => {
-            if (!busy && !leavingOn) roles.requestAssign(account);
-          }}
-        >
-          <Plus aria-hidden="true" />
-          {t('roles.account.assign')}
-        </Button>
-      )}
-      {editable && assignable && leavingOn && (
-        <p id={leavingId} className="text-body-small text-on-surface-variant">
-          {t('roles.account.leaving', { date: formatDate(leavingOn, i18n.language) })}
-        </p>
-      )}
-    </div>
+        {held.length === 0 ? (
+          <p className="text-body-medium">{t('roles.account.none')}</p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {held.map((role) => {
+              const reason = reasonFor(grants, role);
+              return (
+                <li key={role.id} className={cn(chipClass, editable ? 'pr-1' : 'pr-3')}>
+                  <span className="wrap-anywhere">{role.name}</span>
+                  {editable && (
+                    <button
+                      type="button"
+                      aria-label={t('roles.account.unassignLabel', { role: role.name, name: account.displayName })}
+                      aria-disabled={reason !== null || busy || undefined}
+                      aria-describedby={reason ? reasonId(reason) : undefined}
+                      onClick={() => {
+                        if (reason === null && !busy) roles.requestUnassign(account, role);
+                      }}
+                      className={cn(
+                        '-m-3 inline-flex size-12 items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring',
+                        reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38',
+                      )}
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {reasons.map((r) => (
+          <p key={r} id={reasonId(r)} className="text-body-small text-on-surface-variant">
+            {t(`roles.reason.${r}`)}
+          </p>
+        ))}
+        {canWrite && isDisabled(account) && (
+          <p className="text-body-small text-on-surface-variant">{t('roles.account.disabled')}</p>
+        )}
+        {editable && assignable && (
+          <Button
+            variant="outline"
+            className={cn('self-start', leavingOn && 'opacity-38')}
+            aria-label={t('roles.account.assignLabel', { name: account.displayName })}
+            aria-disabled={busy || leavingOn !== null || undefined}
+            aria-describedby={leavingOn ? leavingId : undefined}
+            onClick={() => {
+              if (!busy && !leavingOn) roles.requestAssign(account);
+            }}
+          >
+            <Plus aria-hidden="true" />
+            {t('roles.account.assign')}
+          </Button>
+        )}
+        {editable && assignable && leavingOn && (
+          <p id={leavingId} className="text-body-small text-on-surface-variant">
+            {t('roles.account.leaving', { date: formatDate(leavingOn, i18n.language) })}
+          </p>
+        )}
+      </div>
+      <RoleOrigins
+        principal={account.id}
+        name={account.displayName}
+        canReadGroups={canReadGroups}
+        disclosure
+        refresh={originsRefresh}
+        onLoaded={remember}
+      />
+    </>
   );
 }
 
@@ -488,11 +518,14 @@ function AssignDialog({
 function UnassignDialog({
   open,
   self,
+  stays,
   onClose,
   onConfirm,
 }: {
   open: { account: RoleAccount; role: Role } | null;
   self: boolean;
+  /** Which groups still give the role afterwards; '' when none or unknown. */
+  stays: string;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -512,6 +545,11 @@ function UnassignDialog({
           <p className="text-body-medium">
             {t('roles.unassign.text', { name: open.account.displayName, role: open.role.name })}
           </p>
+          {stays && (
+            <p role="note" className="rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container" data-unassign-stays="">
+              {stays}
+            </p>
+          )}
           {self && (
             <p role="note" className="rounded-medium bg-error-container p-3 text-body-medium text-on-error-container">
               {t('roles.unassign.self')}

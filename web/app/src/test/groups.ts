@@ -28,6 +28,7 @@ export function ruleGroup(n: number, name: string, rule: ApiGroup['rule']): ApiG
  * groups, the entries of manual groups, the groups of a member, the
  * preview and GET /api/v1/members?group=. The members of a rule group are
  * fixed per group (ruleMembers); the preview counts with `preview`.
+ * GET /api/v1/groups/{id} names the roles bound to it (roleIds).
  * `fail` answers a request first when it returns a Response.
  */
 export function stubGroupsApi({
@@ -38,6 +39,7 @@ export function stubGroupsApi({
   departments = [],
   members = [],
   rights,
+  roleIds = {},
   fail,
 }: {
   groups?: ApiGroup[];
@@ -47,9 +49,16 @@ export function stubGroupsApi({
   departments?: ApiDepartment[];
   members?: ApiMember[];
   rights?: unknown;
+  /** Group id → ids of the roles bound to it. */
+  roleIds?: Record<string, string[]>;
   fail?: (method: string, path: string, body: Record<string, unknown>) => Answer;
 } = {}) {
-  const db = { groups: structuredClone(groups), entries: structuredClone(entries), ruleMembers: structuredClone(ruleMembers) };
+  const db = {
+    groups: structuredClone(groups),
+    entries: structuredClone(entries),
+    ruleMembers: structuredClone(ruleMembers),
+    roleIds: structuredClone(roleIds),
+  };
   let next = 700;
   const idsOf = (g: ApiGroup) => (g.kind === 'manual' ? (db.entries[g.id] ?? []) : (db.ruleMembers[g.id] ?? []));
   const out = (g: ApiGroup) => ({ ...g, ...(g.kind === 'rule' ? { rule: g.rule ?? [] } : {}), count: idsOf(g).length });
@@ -77,6 +86,7 @@ export function stubGroupsApi({
         const g = db.groups.find((x) => x.id === m[1]);
         if (!g) return jsonResponse({ error: 'not_found' }, 404);
         if (!m[2]) {
+          if (method === 'GET') return jsonResponse({ ...out(g), role_ids: db.roleIds[g.id] ?? [] });
           if (method === 'PATCH') {
             if (b.name !== undefined) g.name = String(b.name);
             if (b.key !== undefined) g.key = String(b.key);

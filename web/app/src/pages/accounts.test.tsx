@@ -272,7 +272,8 @@ describe('locking, unlocking and deleting accounts', () => {
     expect(row('Vorstand').textContent).toContain('Administration');
     for (const name of ['Vorstand', 'Klaus', 'Sabine', 'Udo']) {
       expect(actionTexts(row(name))).toEqual([]);
-      expect(row(name).querySelectorAll('button')).toHaveLength(0);
+      // Only the disclosure of where the roles come from, which reads.
+      expect([...row(name).querySelectorAll('button')].filter((b) => !b.closest('[data-role-origins]'))).toHaveLength(0);
     }
     expect([...row('Klaus').querySelectorAll('a')].map((a) => a.textContent)).toContain('Auskunft');
   });
