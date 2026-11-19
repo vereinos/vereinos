@@ -1,6 +1,6 @@
 # Abteilungen
 
-Mehrspartenvereine bilden in VereinOS ihre **Abteilungen** ab, etwa Fußball, Turnen oder Tennis, auch mit Unterabteilungen wie „Fußball / Jugend“. Jede Abteilung kann **Beitragsarten** haben, zum Beispiel „Erwachsene“ oder „Kinder“. Mitglieder gehören einer oder mehreren Abteilungen an, jeweils mit Beginn und Ende. Du findest alles unter **Verwaltung → Abteilungen**.
+Mehrspartenvereine bilden in VereinOS ihre **Abteilungen** ab, etwa Fußball, Turnen oder Tennis, auch mit Unterabteilungen wie „Fußball / Jugend“. Jede Abteilung kann **Beitragsarten** haben, zum Beispiel „Erwachsene“ oder „Kinder“. Mitglieder gehören einer oder mehreren Abteilungen an, jeweils mit Beginn und Ende. Du findest alles unter **Verwaltung → Struktur → Abteilungen**; daneben liegen die [Gruppen](/hilfe/gruppen).
 
 ## Einrichten {#einrichten}
 

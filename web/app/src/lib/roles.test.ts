@@ -3,6 +3,7 @@ import { jsonResponse } from '@/test/render';
 import { ApiError } from './auth';
 import {
   assignRole,
+  bindGroup,
   createRole,
   deleteRole,
   dependents,
@@ -10,6 +11,7 @@ import {
   fillGaps,
   getRole,
   hasRight,
+  isSensitiveRight,
   listRightGroups,
   listRights,
   listRoles,
@@ -18,15 +20,19 @@ import {
   ownGrants,
   prerequisites,
   principalsOf,
+  reachToConfirm,
   renameRole,
   requirementsOf,
   rightLabelKey,
   rightShortKey,
   rightsGrantable,
+  roleGroups,
   rolesOf,
+  rolesWithOrigins,
   setRoleRights,
   suggestRoleId,
   unassignRole,
+  unbindGroup,
   type Role,
 } from './roles';
 
@@ -343,5 +349,71 @@ describe('role editor API', () => {
   it('passes errors of the core on', async () => {
     stubFetch(() => jsonResponse({ error: 'exists' }, 409));
     await expect(createRole('a', 'A', [])).rejects.toMatchObject({ status: 409, code: 'exists' });
+  });
+});
+
+describe('roles over groups', () => {
+  it('reads the roles of an account with their origins', async () => {
+    const mock = stubFetch(() =>
+      jsonResponse({
+        roles: [
+          { ...apiRole(KASSE), origins: ['direct', 'group:g1'] },
+          { ...apiRole(LESER), origins: ['group:g2'] },
+          apiRole(MODUL),
+        ],
+      }),
+    );
+    expect(await rolesWithOrigins('acc 1')).toEqual([
+      { ...KASSE, direct: true, groupIds: ['g1'] },
+      { ...LESER, direct: false, groupIds: ['g2'] },
+      // A core before groups sends no origins: direct.
+      { ...MODUL, direct: true, groupIds: [] },
+    ]);
+    expect(mock.mock.calls[0]![0]).toBe('/api/v1/roles?principal=acc%201');
+    stubFetch(() => jsonResponse({ roles: [{ ...apiRole(KASSE), origins: 'direct' }] }));
+    await expect(rolesWithOrigins('a')).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  it('reads the groups of a role and refuses a broken answer', async () => {
+    const mock = stubFetch(() => jsonResponse({ groups: [{ group_id: 'g1', kind: 'rule', reach: 7 }] }));
+    expect(await roleGroups('kassen wart')).toEqual([{ groupId: 'g1', kind: 'rule', reach: 7 }]);
+    expect(mock.mock.calls[0]![0]).toBe('/api/v1/roles/kassen%20wart/groups');
+    for (const g of [{ group_id: 'g1', kind: 'auto', reach: 1 }, { group_id: 'g1', kind: 'rule' }, { kind: 'rule', reach: 1 }]) {
+      stubFetch(() => jsonResponse({ groups: [g] }));
+      await expect(roleGroups('x')).rejects.toMatchObject({ code: 'invalid_response' });
+    }
+  });
+
+  it('binds without a body, with the confirmed reach, and unbinds', async () => {
+    const mock = stubFetch((url) => (url.endsWith('/rights') ? jsonResponse(apiRole(KASSE)) : new Response(null, { status: 204 })));
+    await bindGroup('kasse', 'g/1');
+    await bindGroup('kasse', 'g1', 7);
+    await unbindGroup('kasse', 'g1');
+    await setRoleRights('kasse', ['core.roles.write'], 3);
+    expect(mock.mock.calls.map(([u, init]) => `${init?.method} ${String(u)} ${String(init?.body ?? '')}`)).toEqual([
+      'PUT /api/v1/roles/kasse/groups/g%2F1 ',
+      'PUT /api/v1/roles/kasse/groups/g1 {"confirm_reach":7}',
+      'DELETE /api/v1/roles/kasse/groups/g1 ',
+      'PUT /api/v1/roles/kasse/rights {"rights":["core.roles.write"],"confirm_reach":3}',
+    ]);
+  });
+
+  it.each([
+    [new ApiError(409, 'confirmation_required', {}, undefined, { error: 'confirmation_required', reach: 7 }), 7],
+    [new ApiError(409, 'confirmation_required', {}, undefined, { error: 'confirmation_required', reach: 0 }), 0],
+    [new ApiError(409, 'confirmation_required', {}, undefined, { error: 'confirmation_required' }), null],
+    [new ApiError(409, 'confirmation_required', {}, undefined, { error: 'confirmation_required', reach: '7' }), null],
+    [new ApiError(409, 'exists', {}, undefined, { error: 'exists', reach: 7 }), null],
+    [new Error('x'), null],
+  ])('reads the reach to confirm from %o', (err, want) => {
+    expect(reachToConfirm(err)).toBe(want);
+  });
+
+  it('names the sensitive rights as the core does', () => {
+    expect(['core.roles.write', 'core.accounts.read', 'core.accounts.manage', 'core.roles.read', 'core.members.write'].filter(isSensitiveRight)).toEqual([
+      'core.roles.write',
+      'core.accounts.read',
+      'core.accounts.manage',
+    ]);
   });
 });

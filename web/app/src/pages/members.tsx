@@ -19,6 +19,8 @@ import {
   type StatusFilter,
 } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
+import { grantsHave, useGrants } from '@/lib/grants-context';
+import { GROUP_PARAM, listGroups, memberIdsInGroup, RIGHT_GROUPS_READ, type Group } from '@/lib/groups';
 import {
   buildTree,
   DEPARTMENT_PARAM,
@@ -60,10 +62,17 @@ export function MembersPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const status: StatusFilter = isStatusFilter(params.get('status')) ? (params.get('status') as StatusFilter) : 'active';
-  const department = params.get(DEPARTMENT_PARAM) ?? '';
+  const grants = useGrants();
+  const groupsRead = grantsHave(grants, RIGHT_GROUPS_READ);
+  // One of the two filters at a time; the core refuses both together.
+  const group = groupsRead ? (params.get(GROUP_PARAM) ?? '') : '';
+  const department = group ? '' : (params.get(DEPARTMENT_PARAM) ?? '');
   const subtree = params.get(SUBTREE_PARAM) !== '0';
-  const inDepartment = useDepartmentMembers(department, subtree);
+  const inDepartment = useFilterMembers(department, subtree);
+  const inGroup = useGroupMembers(group);
   const departments = useDepartmentOptions();
+  const groups = useGroupOptions(groupsRead);
+  const narrowed = department ? inDepartment : group ? inGroup : null;
 
   const [list, setList] = useState<ListState>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -104,9 +113,9 @@ export function MembersPage() {
   );
   const filtered = useMemo(() => {
     const byStatus = filterMembers(sorted, status);
-    if (!department) return byStatus;
-    return inDepartment.state === 'ready' ? byStatus.filter((m) => inDepartment.ids.has(m.id)) : [];
-  }, [sorted, status, department, inDepartment]);
+    if (!narrowed) return byStatus;
+    return narrowed.state === 'ready' ? byStatus.filter((m) => narrowed.ids.has(m.id)) : [];
+  }, [sorted, status, narrowed]);
   const visible = filtered.slice(0, shown);
 
   useEffect(() => {
@@ -137,7 +146,8 @@ export function MembersPage() {
 
   function countText(): string {
     if (department && inDepartment.state === 'loading') return t('departments.filter.loading');
-    if (filtered.length === 0) return department ? t('departments.filter.empty') : t(`members.list.emptyFilter.${status}`);
+    if (group && inGroup.state === 'loading') return t('groups.filter.loading');
+    if (filtered.length === 0) return narrowed ? t('departments.filter.empty') : t(`members.list.emptyFilter.${status}`);
     if (visible.length < filtered.length) return t('members.list.countPartial', { shown: visible.length, total: filtered.length });
     return t('members.list.count', { count: filtered.length });
   }
@@ -162,17 +172,31 @@ export function MembersPage() {
 
       <StatusFilterButtons value={status} onChange={chooseFilter} />
 
-      {(departments.length > 0 || department) && (
-        <DepartmentFilter
-          nodes={departments}
-          value={department}
-          subtree={subtree}
-          onChange={(id, sub) => setFilter({ [DEPARTMENT_PARAM]: id, [SUBTREE_PARAM]: id && !sub ? '0' : '' })}
-        />
-      )}
+      <div className="flex flex-col gap-4 medium:flex-row medium:items-start">
+        {(departments.length > 0 || department) && (
+          <DepartmentFilter
+            nodes={departments}
+            value={department}
+            subtree={subtree}
+            onChange={(id, sub) => setFilter({ [DEPARTMENT_PARAM]: id, [SUBTREE_PARAM]: id && !sub ? '0' : '', [GROUP_PARAM]: '' })}
+          />
+        )}
+        {groupsRead && (groups.length > 0 || group) && (
+          <GroupFilter
+            groups={groups}
+            value={group}
+            onChange={(id) => setFilter({ [GROUP_PARAM]: id, [DEPARTMENT_PARAM]: '', [SUBTREE_PARAM]: '' })}
+          />
+        )}
+      </div>
       {department && inDepartment.state === 'error' && (
         <p role="alert" className="text-body-large">
           {t('departments.filter.error')}
+        </p>
+      )}
+      {group && inGroup.state === 'error' && (
+        <p role="alert" className="text-body-large">
+          {t('groups.filter.error')}
         </p>
       )}
 
@@ -283,11 +307,12 @@ function StatusFilterButtons({ value, onChange }: { value: StatusFilter; onChang
   );
 }
 
-type DepartmentMembers = { state: 'loading' } | { state: 'error' } | { state: 'ready'; ids: Set<string> };
+/** The members a filter keeps, by id. */
+type FilterMembers = { state: 'loading' } | { state: 'error' } | { state: 'ready'; ids: Set<string> };
 
 /** The members in the department today (with subtree: or below it); loading without a department. */
-function useDepartmentMembers(department: string, subtree: boolean): DepartmentMembers {
-  const [result, setResult] = useState<{ key: string; value: DepartmentMembers }>({ key: '', value: { state: 'loading' } });
+function useFilterMembers(department: string, subtree: boolean): FilterMembers {
+  const [result, setResult] = useState<{ key: string; value: FilterMembers }>({ key: '', value: { state: 'loading' } });
   const key = `${department}/${subtree}`;
   useEffect(() => {
     if (!department) return;
@@ -299,6 +324,56 @@ function useDepartmentMembers(department: string, subtree: boolean): DepartmentM
     return () => controller.abort();
   }, [department, subtree, key]);
   return result.key === key ? result.value : { state: 'loading' };
+}
+
+/** The members of the group today; loading without a group. */
+function useGroupMembers(group: string): FilterMembers {
+  const [result, setResult] = useState<{ key: string; value: FilterMembers }>({ key: '', value: { state: 'loading' } });
+  useEffect(() => {
+    if (!group) return;
+    const controller = new AbortController();
+    memberIdsInGroup(group, controller.signal).then(
+      (ids) => !controller.signal.aborted && setResult({ key: group, value: { state: 'ready', ids } }),
+      () => !controller.signal.aborted && setResult({ key: group, value: { state: 'error' } }),
+    );
+    return () => controller.abort();
+  }, [group]);
+  return result.key === group ? result.value : { state: 'loading' };
+}
+
+/** The groups for the filter; none without the right, while they load or when they cannot be read. */
+function useGroupOptions(allowed: boolean): Group[] {
+  const [list, setList] = useState<Group[]>([]);
+  useEffect(() => {
+    if (!allowed) return;
+    const controller = new AbortController();
+    listGroups(controller.signal).then(
+      (g) => !controller.signal.aborted && setList(g),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [allowed]);
+  return allowed ? list : [];
+}
+
+/** The group filter: a select of all groups. */
+function GroupFilter({ groups, value, onChange }: { groups: Group[]; value: string; onChange: (group: string) => void }) {
+  const { t } = useTranslation();
+  const selected = groups.some((g) => g.id === value);
+  return (
+    <div className="flex flex-col gap-2 medium:max-w-md medium:flex-1">
+      <SelectField label={t('groups.filter.label')} name="group" value={value} onChange={onChange}>
+        <option value="">{t('groups.filter.all')}</option>
+        {/* A group the list no longer has stays selectable, so the filter can be seen and dropped. */}
+        {value && !selected && <option value={value}>{t('groups.filter.gone')}</option>}
+        {groups.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+          </option>
+        ))}
+      </SelectField>
+    </div>
+  );
 }
 
 /** The departments for the filter, in tree order; none while they load or cannot be read. */
@@ -332,7 +407,7 @@ function DepartmentFilter({
   const { t } = useTranslation();
   const selected = nodes.find((n) => n.department.id === value);
   return (
-    <div className="flex flex-col gap-2 medium:max-w-md">
+    <div className="flex flex-col gap-2 medium:max-w-md medium:flex-1">
       <SelectField label={t('departments.filter.label')} name="department" value={value} onChange={(d) => onChange(d, true)}>
         <option value="">{t('departments.filter.all')}</option>
         {/* A department the list no longer has stays selectable, so the filter can be seen and dropped. */}

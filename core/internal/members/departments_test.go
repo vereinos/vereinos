@@ -188,8 +188,8 @@ func TestUpdateJoinedAfterDepartmentStart(t *testing.T) {
 	}
 }
 
-// Criterion 6: members does not depend on departments, not even
-// indirectly; vos-core wires the filter.
+// Criterion 6: members depends neither on departments nor on groups, not
+// even indirectly; vos-core wires the filters.
 func TestMembersDoesNotImportDepartments(t *testing.T) {
 	const module = "codeberg.org/oerm/vereinos/"
 	root, err := filepath.Abs("../../..")
@@ -203,7 +203,7 @@ func TestMembersDoesNotImportDepartments(t *testing.T) {
 			return
 		}
 		seen[pkg] = true
-		if pkg == module+"core/internal/departments" {
+		if pkg == module+"core/internal/departments" || pkg == module+"core/internal/groups" {
 			t.Fatalf("members depends on %s", pkg)
 		}
 		dir := filepath.Join(root, strings.TrimPrefix(pkg, module))

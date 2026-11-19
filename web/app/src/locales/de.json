@@ -27,7 +27,10 @@
     "import": "Import",
     "terminal": "Terminal",
     "transport": "Transport",
-    "departments": "Abteilungen"
+    "departments": "Abteilungen",
+    "structure": "Struktur",
+    "groups": "Gruppen",
+    "structureTabs": "Abteilungen und Gruppen"
   },
   "settings": {
     "title": "Einstellungen",
@@ -170,6 +173,7 @@
       "tooManyPasskeys": "Mehr als 20 Passkeys gehen nicht. Bitte entferne zuerst einen.",
       "passkeyExists": "Dieses Gerät hat schon einen Passkey für dein Konto.",
       "invalidLink": "Dieser Link gilt nicht (mehr).",
+      "inviteRightsChanged": "Diese Einladung lässt sich nicht mehr annehmen, weil sich im Verein seitdem etwas geändert hat. Bitte frag in deinem Verein nach einer neuen Einladung. Ein Konto wurde nicht angelegt.",
       "notFound": "Das gibt es nicht mehr. Bitte lade die Seite neu.",
       "unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
       "externalFailed": "Die Anmeldung über den Anbieter hat nicht geklappt. Bitte versuche es noch einmal oder melde dich mit deinem Passkey an.",
@@ -339,6 +343,7 @@
         "externalInUse": "Dein Konto bei diesem Anbieter gehört schon zu einem anderen Zugang in VereinOS. Melde dich mit dem Passkey an oder wähle beim Anbieter ein anderes Konto.",
         "externalExists": "Dein Konto ist mit diesem Anbieter schon verknüpft. Löse die alte Verknüpfung zuerst, wenn du sie ersetzen willst.",
         "invalidToken": "Dieser Einladungslink gilt nicht (mehr). Bitte die Person, die dich eingeladen hat, um einen neuen Link.",
+        "inviteRightsChanged": "Diese Einladung lässt sich nicht mehr annehmen, weil sich im Verein seitdem etwas geändert hat. Bitte frag in deinem Verein nach einer neuen Einladung. Ein Konto wurde nicht angelegt.",
         "general": "Etwas ist schiefgelaufen. Bitte versuche es noch einmal oder melde dich mit deinem Passkey an."
       }
     },
@@ -677,7 +682,9 @@
       "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Konto verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst",
       "core_transport_apply": "Transport anwenden: Modul-Updates aus einem Plan einspielen, nach einem Backup aller Module und mit frischer Bestätigung",
       "core_departments_write": "Abteilungen und Beitragsarten verwalten: anlegen, umbenennen, verschieben und löschen; nur für Vorstand und Administration empfohlen",
-      "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder"
+      "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder",
+      "core_groups_read": "Gruppen und ihre Mitglieder ansehen: Gruppen von Hand und Regelgruppen mit ihren Mitgliedern und die Gruppen eines Mitglieds",
+      "core_groups_write": "Gruppen verwalten: anlegen, umbenennen und löschen, die Regel einer Regelgruppe ändern und Mitglieder in Gruppen von Hand aufnehmen und entfernen"
     },
     "rightShort": {
       "core_members_read": "Mitglieder lesen",
@@ -697,7 +704,9 @@
       "core_mcp_use": "KI-Anwendungen verbinden",
       "core_transport_apply": "Transport anwenden",
       "core_departments_write": "Abteilungen verwalten",
-      "core_guests_invite": "Gäste und Helfer einladen"
+      "core_guests_invite": "Gäste und Helfer einladen",
+      "core_groups_read": "Gruppen ansehen",
+      "core_groups_write": "Gruppen verwalten"
     },
     "account": {
       "label": "Rollen",
@@ -725,7 +734,11 @@
       "title": "Rolle entziehen?",
       "text": "{{name}} verliert die Rolle „{{role}}“ und damit alle Rechte, die nur diese Rolle gibt.",
       "self": "Das ist dein eigenes Konto: Du verlierst diese Rechte sofort selbst. Danach wird die Seite neu geladen.",
-      "confirm": "Entziehen"
+      "confirm": "Entziehen",
+      "staysVia_one": "Die Rolle bleibt trotzdem über die Gruppe „{{groups}}“. Entziehen nimmt nur die direkte Rolle.",
+      "staysVia_other": "Die Rolle bleibt trotzdem über die Gruppen „{{groups}}“. Entziehen nimmt nur die direkte Rolle.",
+      "staysHidden_one": "Die Rolle bleibt trotzdem über eine Gruppe. Entziehen nimmt nur die direkte Rolle.",
+      "staysHidden_other": "Die Rolle bleibt trotzdem über {{count}} Gruppen. Entziehen nimmt nur die direkte Rolle."
     },
     "notice": {
       "assigned": "{{name}} hat jetzt die Rolle „{{role}}“.",
@@ -836,6 +849,72 @@
       "own": "Du hast diese Rolle selbst: Du verlierst ihre Rechte sofort, wenn keine andere deiner Rollen sie gibt. Danach werden deine Rechte neu geladen.",
       "help": "Hilfe: Rollen löschen",
       "confirm": "Löschen"
+    },
+    "reach": {
+      "title": "Reichweite bestätigen",
+      "count_one": "Diese Rolle wirkt dann für {{count}} Person.",
+      "count_other": "Diese Rolle wirkt dann für {{count}} Personen.",
+      "why": "Die Rolle hängt an einer Regelgruppe. Wer künftig unter die Regel fällt, bekommt die Rolle ohne weitere Rückfrage.",
+      "rights": "Sensible Rechte der Rolle: {{rights}}",
+      "help": "Hilfe: Rollen über Gruppen",
+      "cancel": "Abbrechen",
+      "confirm_one": "Für {{count}} Person freigeben",
+      "confirm_other": "Für {{count}} Personen freigeben"
+    },
+    "groups": {
+      "title": "Gruppen",
+      "count_one": "An {{count}} Gruppe gebunden",
+      "count_other": "An {{count}} Gruppen gebunden",
+      "countNone": "An keine Gruppe gebunden",
+      "loading": "Gruppen werden geladen …",
+      "loadErrorShort": "Gruppen konnten nicht geladen werden",
+      "loadError": "Die Gruppen dieser Rolle konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "intro": "Wer heute in einer dieser Gruppen ist und ein Konto hat, hat die Rolle. Binden und Lösen gelten sofort, ohne „Speichern“.",
+      "noRead_one": "Die Rolle ist an {{count}} Gruppe gebunden. Welche das ist, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe binden.",
+      "noRead_other": "Die Rolle ist an {{count}} Gruppen gebunden. Welche das sind, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe binden.",
+      "empty": "Diese Rolle ist an keine Gruppe gebunden.",
+      "unknownGroup": "Unbekannte Gruppe",
+      "reach_one": "wirkt für {{count}} Person",
+      "reach_other": "wirkt für {{count}} Personen",
+      "unbind": "Lösen",
+      "unbindTitle": "Gruppe lösen?",
+      "unbindText": "Wer die Rolle „{{role}}“ nur über die Gruppe „{{group}}“ hat, verliert sie sofort und damit alle Rechte, die nur diese Rolle gibt.",
+      "add": "Gruppe hinzufügen",
+      "addTitle": "Gruppe hinzufügen",
+      "addIntro": "Jede Person der Gruppe mit einem Konto bekommt die Rolle sofort. Bei einer Regelgruppe kommen später Hinzukommende von selbst dazu.",
+      "choose": "Gruppe",
+      "choosePlaceholder": "Gruppe wählen",
+      "chooseRequired": "Wähle eine Gruppe.",
+      "option": {
+        "manual": "{{name}} (von Hand)",
+        "rule": "{{name}} (nach Regel)"
+      },
+      "bind": "Binden",
+      "noCandidates": "Es gibt keine Gruppe, an die die Rolle noch nicht gebunden ist. Lege Gruppen unter „Verwaltung → Struktur → Gruppen“ an.",
+      "help": "Hilfe: Rollen über Gruppen",
+      "notice": {
+        "bound": "Die Rolle ist an „{{name}}“ gebunden.",
+        "unbound": "Die Rolle ist von „{{name}}“ gelöst."
+      },
+      "error": {
+        "adminNotAllowed": "Die Administration lässt sich nicht an eine Gruppe binden. Vergib sie direkt an einzelne Konten.",
+        "tooMany": "An diese Gruppe sind schon 10 Rollen gebunden. Löse zuerst eine andere Rolle von ihr.",
+        "forbidden": "Das darfst du nicht: Binden und Lösen kann nur, wer alle Rechte der Rolle selbst hat.",
+        "notFound": "Diese Gruppe oder Rolle gibt es nicht mehr. Die Liste ist neu geladen.",
+        "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
+      }
+    },
+    "origins": {
+      "title": "Warum hat {{name}} diese Rollen?",
+      "loading": "Herkunft wird geladen …",
+      "loadError": "Die Herkunft der Rollen konnte nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "none": "Keine Rollen.",
+      "direct": "direkt",
+      "viaGroupPrefix": "über Gruppe",
+      "viaHidden_one": "über eine Gruppe",
+      "viaHidden_other": "über {{count}} Gruppen"
     }
   },
   "clubWizard": {
@@ -1358,7 +1437,8 @@
       "structureText": "Lege Abteilungen und ihre Beitragsarten an, dann kannst du Mitglieder eintragen und nach Abteilung filtern.",
       "structureStart": "Abteilungen einrichten",
       "structureNotNow": "Jetzt nicht",
-      "structureFailed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal."
+      "structureFailed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal.",
+      "groups": "Gruppen von Hand oder nach Regel, quer zu den Abteilungen."
     },
     "club": {
       "title": "Verein",
@@ -2299,7 +2379,11 @@
       "departments": "Abteilungen",
       "departmentsHint": "Der Baum der Abteilungen mit ihren Beitragsarten.",
       "department_memberships": "Abteilungszugehörigkeiten",
-      "department_membershipsHint": "Wer in welcher Abteilung ist oder war, mit Beitragsart, Beginn und Ende."
+      "department_membershipsHint": "Wer in welcher Abteilung ist oder war, mit Beitragsart, Beginn und Ende.",
+      "groups": "Gruppen",
+      "groupsHint": "Jede Gruppe mit Art, Regel und der Zahl ihrer Mitglieder heute.",
+      "group_members": "Gruppenmitglieder",
+      "group_membersHint": "Wer heute in welcher Gruppe ist, von Hand oder aus Regel."
     },
     "columns": {
       "title": "Spalten und Filter wählen",
@@ -2312,7 +2396,9 @@
         "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst.",
         "module": "Es kommen nur die Einträge, die du im Modul {{module}} auch siehst. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
         "departments": "Abteilungen und Beitragsarten nennen keine Personen. Manche Namen können aber Rückschlüsse erlauben, etwa „Rehasport“.",
-        "department_memberships": "Zugehörigkeiten sind personenbezogene Daten und können Gesundheit andeuten, etwa bei „Rehasport“. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird."
+        "department_memberships": "Zugehörigkeiten sind personenbezogene Daten und können Gesundheit andeuten, etwa bei „Rehasport“. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
+        "groups": "Gruppen nennen keine Personen. Manche Namen können aber Rückschlüsse erlauben, etwa „Rehasport“.",
+        "group_members": "Gruppenmitglieder sind personenbezogene Daten und können über den Namen der Gruppe Gesundheit andeuten, etwa bei „Rehasport“. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird."
       },
       "required": "Wähle mindestens eine Spalte.",
       "personal": "personenbezogen",
@@ -2328,7 +2414,8 @@
         "left_on": "Austrittsdatum",
         "status": "Status (aktiv oder ausgetreten)",
         "id": "Mitglieds-ID (interne Kennung)",
-        "departments": "Abteilungen (heute, mit Pfad)"
+        "departments": "Abteilungen (heute, mit Pfad)",
+        "groups": "Gruppen (heute, nach Name)"
       },
       "roles": {
         "id": "Rollen-ID (interne Kennung)",
@@ -2372,6 +2459,24 @@
         "started_on": "Beginn",
         "ended_on": "Ende",
         "status": "Status (current, future oder past)"
+      },
+      "groups": {
+        "id": "Gruppen-ID (interne Kennung)",
+        "key": "Kurzschlüssel",
+        "name": "Name",
+        "kind": "Art (manual oder rule)",
+        "rule": "Regel (Abteilungen und Beitragsarten)",
+        "count": "Mitglieder heute (Zahl)"
+      },
+      "group_members": {
+        "group_id": "Gruppen-ID (interne Kennung)",
+        "group_key": "Kurzschlüssel der Gruppe",
+        "group": "Gruppe",
+        "source": "Herkunft (manual oder rule)",
+        "member_id": "Mitglieds-ID (interne Kennung)",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "added_at": "Aufgenommen am (nur von Hand)"
       }
     },
     "columnShort": {
@@ -2382,7 +2487,8 @@
         "left_on": "Austritt",
         "status": "Status",
         "id": "Mitglieds-ID",
-        "departments": "Abteilungen"
+        "departments": "Abteilungen",
+        "groups": "Gruppen"
       },
       "roles": {
         "id": "Rollen-ID",
@@ -2426,6 +2532,24 @@
         "started_on": "Beginn",
         "ended_on": "Ende",
         "status": "Status"
+      },
+      "groups": {
+        "id": "Gruppen-ID",
+        "key": "Kurzschlüssel",
+        "name": "Name",
+        "kind": "Art",
+        "rule": "Regel",
+        "count": "Mitglieder"
+      },
+      "group_members": {
+        "group_id": "Gruppen-ID",
+        "group_key": "Kurzschlüssel",
+        "group": "Gruppe",
+        "source": "Herkunft",
+        "member_id": "Mitglieds-ID",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "added_at": "Aufgenommen"
       }
     },
     "status": {
@@ -2487,6 +2611,8 @@
         "members": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
         "roles": "Dafür fehlt dir die Berechtigung „Rollen lesen“.",
         "role_assignments": "Dafür brauchst du die Berechtigungen „Rollen lesen“ und „Mitglieder lesen“.",
+        "groups": "Dafür brauchst du die Berechtigungen „Gruppen ansehen“ und „Mitglieder lesen“.",
+        "group_members": "Dafür brauchst du die Berechtigungen „Gruppen ansehen“ und „Mitglieder lesen“.",
         "calendar": "Dafür fehlt dir die Berechtigung.",
         "module": "Dafür fehlt dir die Berechtigung."
       },
@@ -2941,7 +3067,8 @@
       "too_many_roles": "Der Plan ändert mehr als {{max}} Rollen. Passe einige vorher unter „Verwaltung → Rollen“ von Hand an.",
       "nothing_to_transport": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren.",
       "unknown": "Diesen Plan kann VereinOS nicht anwenden.",
-      "config_by_hand": "Diese Einstellungen ändert die Administration auf dem Server; danach den Transport erneut planen."
+      "config_by_hand": "Diese Einstellungen ändert die Administration auf dem Server; danach den Transport erneut planen.",
+      "confirmation_required": "Eine Rolle aus der Datei ist hier an eine Regelgruppe gebunden und bekäme ein sensibles Recht dazu. Das muss jemand im Rollen-Editor mit der Zahl der betroffenen Personen bestätigen. Ergänze das Recht dort und wähle die Datei danach noch einmal."
     },
     "blocker": {
       "core": "Kern",
@@ -2991,7 +3118,8 @@
       "roles_forbidden": "Diese Rollen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es hat sich nichts geändert.",
       "missing_requirement": "Eine Rolle aus der Datei hätte ein Recht ohne ein Recht, das es braucht, etwa „Mitglieder ändern“ ohne „Mitglieder lesen“. Ergänze das fehlende Recht in der anderen Installation und lade ihren Stand neu. Es hat sich nichts geändert.",
       "storage": "Dieser Browser lässt die Datei nicht merken. Wähle sie später noch einmal aus.",
-      "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
+      "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.",
+      "confirmation_required": "Eine Rolle ist hier an eine Regelgruppe gebunden und bekäme ein sensibles Recht dazu. Ergänze das Recht auf der Seite der Rolle, dort bestätigst du die Zahl der betroffenen Personen. Es hat sich nichts geändert."
     },
     "progress": {
       "title": "Fortschritt",
@@ -3126,7 +3254,8 @@
         "blocked": "VereinOS kann diesen Plan nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
         "core_update_running": "Es läuft schon ein Kern-Update. Versuche es in ein paar Minuten noch einmal."
       }
-    }
+    },
+    "confirmationHelp": "Hilfe: Rollen über Gruppen"
   },
   "departments": {
     "title": "Abteilungen",
@@ -3200,7 +3329,8 @@
     "inUse": {
       "sub_departments": "Das geht nicht: Die Abteilung hat Unterabteilungen.",
       "fee_types": "Das geht nicht: Die Abteilung hat Beitragsarten. Lösche sie zuerst.",
-      "memberships": "Das geht nicht: Mitglieder sind oder waren ihr zugeordnet. Beendete Zugehörigkeiten bleiben als Nachweis bis zum Ende ihrer Frist."
+      "memberships": "Das geht nicht: Mitglieder sind oder waren ihr zugeordnet. Beendete Zugehörigkeiten bleiben als Nachweis bis zum Ende ihrer Frist.",
+      "group_rules": "Das geht nicht: Eine Gruppenregel nennt sie. Ändere zuerst die Regel der Gruppe."
     },
     "errors": {
       "required": "Bitte ausfüllen.",
@@ -3482,6 +3612,7 @@
   "guestSignOut": {
     "title": "Abmelden",
     "text": "Du meldest dich auf diesem Gerät ab. Wieder hinein kommst du mit einem neuen Link deines Gastgebers oder, falls eingerichtet, mit deinem Passkey.",
+    "pending": "Einträge, die in einem Modul noch auf diesem Gerät warten (zum Beispiel ohne Netz erfasst), werden erst bei deiner nächsten Anmeldung auf diesem Gerät gesendet. Öffne das Modul vorher mit Netz, damit sie jetzt rausgehen.",
     "back": "Zurück zu Mein Gastzugang"
   },
   "helpers": {
@@ -3604,6 +3735,290 @@
       "title": "Helfer einladen",
       "text": "Du wolltest später jemanden einladen, der dir hilft.",
       "continue": "Weiter"
+    }
+  },
+  "groups": {
+    "title": "Gruppen",
+    "intro": "Gruppen fassen Mitglieder zusammen, quer zu den Abteilungen: von Hand gepflegt wie „Übungsleiter“ oder nach einer Regel wie „Jugend Fußball“, die sich aus den Abteilungen ergibt.",
+    "help": "Hilfe zu Gruppen",
+    "pageMenu": "Weitere Aktionen zu Gruppen",
+    "startWizard": "Assistent „Gruppen einrichten“ starten",
+    "startWizardMore": "Weitere Gruppe mit Assistent anlegen",
+    "loading": "Die Gruppen werden geladen …",
+    "loadError": "Die Gruppen lassen sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "empty": "Der Verein hat noch keine Gruppen.",
+    "emptyWrite": "Der Verein hat noch keine Gruppen. Lege eine an oder lass dir vom Assistenten helfen.",
+    "add": "Neue Gruppe",
+    "menuFor": "Aktionen für {{name}}",
+    "members_one": "{{count}} Mitglied",
+    "members_other": "{{count}} Mitglieder",
+    "membersLink_one": "{{count}} Mitglied in {{name}} in der Mitgliederliste anzeigen",
+    "membersLink_other": "{{count}} Mitglieder in {{name}} in der Mitgliederliste anzeigen",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "back": "Alle Gruppen",
+    "notFoundTitle": "Gruppe nicht gefunden",
+    "notFound": "Diese Gruppe gibt es nicht (mehr). Vielleicht wurde sie gerade gelöscht.",
+    "detailTitle": "Gruppe",
+    "detailIntro": {
+      "manual": "Eine Gruppe von Hand: Du fügst Mitglieder hinzu und entfernst sie wieder. Wer austritt, fällt von selbst heraus.",
+      "rule": "Eine Gruppe nach Regel: Wer heute dazugehört, ergibt sich aus Abteilungen und Beitragsarten. Ändert sich eine Zugehörigkeit, ändert sich die Gruppe mit."
+    },
+    "inMemberList": "In der Mitgliederliste zeigen",
+    "detailMembers_one": "{{count}} Mitglied heute",
+    "detailMembers_other": "{{count}} Mitglieder heute",
+    "addMember": "Mitglied hinzufügen",
+    "addMemberTitle": "Mitglied hinzufügen",
+    "noMembers": {
+      "manual": "Noch niemand ist in dieser Gruppe.",
+      "rule": "Die Regel trifft heute auf niemanden zu."
+    },
+    "remove": "Entfernen",
+    "print": {
+      "title": "Gruppe – Druckansicht",
+      "back": "Zurück",
+      "print": "Drucken",
+      "asOf_one": "Stand {{date}}, {{count}} Mitglied",
+      "asOf_other": "Stand {{date}}, {{count}} Mitglieder",
+      "familyName": "Name",
+      "givenName": "Vorname",
+      "note": "Unterschrift/Notiz"
+    },
+    "hint": {
+      "title": "Gruppen einrichten?",
+      "text": "Der Assistent legt deine erste Gruppe an: eine Liste von Hand, etwa die Übungsleiter, oder eine Regel über die Abteilungen, etwa die Jugend im Fußball.",
+      "start": "Assistent starten"
+    },
+    "kind": {
+      "manual": "von Hand",
+      "rule": "nach Regel",
+      "manualLong": "Von Hand",
+      "ruleLong": "Nach Regel",
+      "ruleBlocked": "Geht erst, wenn der Verein Abteilungen hat. Lege sie mit dem Assistenten „Abteilungen einrichten“ an."
+    },
+    "source": {
+      "manual": "von Hand",
+      "rule": "aus Regel"
+    },
+    "action": {
+      "print": "Drucken",
+      "rename": "Umbenennen",
+      "delete": "Löschen"
+    },
+    "dialog": {
+      "create": "Neue Gruppe",
+      "rename": "{{name}} umbenennen",
+      "name": "Name",
+      "nameHint": "Zum Beispiel „Übungsleiter“ oder „Jugend Fußball“. Höchstens 64 Zeichen.",
+      "more": "Mehr",
+      "key": "Schlüssel",
+      "keyHint": "Kurzname für Export und Kommandozeile: Kleinbuchstaben a–z, Ziffern und Bindestriche.",
+      "suggestKey": "Schlüssel aus dem Namen vorschlagen",
+      "kind": "Wie kommen Mitglieder in die Gruppe?",
+      "createSubmit": "Anlegen",
+      "toRule": "Weiter zur Regel",
+      "save": "Speichern",
+      "delete": "{{name}} löschen?",
+      "deleteText": {
+        "manual": "Die Gruppe und ihre Einträge werden gelöscht. Die Mitglieder selbst bleiben. Das lässt sich nicht rückgängig machen.",
+        "rule": "Die Gruppe und ihre Regel werden gelöscht. Abteilungen und Mitglieder bleiben. Das lässt sich nicht rückgängig machen."
+      }
+    },
+    "notice": {
+      "created": "{{name}} ist angelegt. Füge jetzt Mitglieder hinzu.",
+      "saved": "Gespeichert.",
+      "deleted": "Gruppe gelöscht.",
+      "wizardDone": "{{name}} ist angelegt.",
+      "added": "{{name}} ist jetzt in der Gruppe.",
+      "removed": "{{name}} ist nicht mehr in der Gruppe.",
+      "ruleSaved": "Die Regel ist gespeichert."
+    },
+    "rule": {
+      "title": "Regel",
+      "intro": "Ein Mitglied gehört dazu, wenn eine der Zeilen zutrifft: eine aktuelle Zugehörigkeit zur Abteilung, auf Wunsch mit ihren Unterabteilungen oder nur mit einer Beitragsart.",
+      "add": "Zeile hinzufügen",
+      "full": "Mehr geht nicht: Eine Regel hat höchstens {{max}} Zeilen.",
+      "line": "Zeile {{n}}",
+      "remove": "Zeile {{n}} entfernen",
+      "removed": "Zeile {{n}} entfernt.",
+      "department": "Abteilung",
+      "chooseDepartment": "Abteilung wählen",
+      "subtree": "Mit Unterabteilungen",
+      "feeType": "Beitragsart",
+      "anyFee": "Alle Beitragsarten",
+      "feeSubtree": "Nur ohne Unterabteilungen wählbar.",
+      "feeNone": "Diese Abteilung hat keine Beitragsarten.",
+      "preview_one": "Wirkt heute für {{count}} Mitglied.",
+      "preview_other": "Wirkt heute für {{count}} Mitglieder.",
+      "previewLoading": "Wird berechnet …",
+      "previewIdle": "Wähle in jeder Zeile eine Abteilung, dann siehst du, für wie viele Mitglieder die Regel heute wirkt.",
+      "departmentRequired": "Wähle eine Abteilung.",
+      "save": "Regel speichern",
+      "text": "{{department}}",
+      "textSubtree": "{{department}} mit Unterabteilungen",
+      "textFee": "{{department}}, Beitragsart {{fee}}"
+    },
+    "picker": {
+      "loading": "Die Mitglieder werden geladen …",
+      "error": "Die Mitglieder lassen sich gerade nicht laden.",
+      "search": "Mitglied suchen",
+      "results": "Gefundene Mitglieder",
+      "none": "Niemand passt zur Suche.",
+      "noneLeft": "Alle aktiven Mitglieder sind schon in der Gruppe.",
+      "more": "{{shown}} von {{total}} Treffern. Gib mehr vom Namen ein.",
+      "count_one": "{{count}} Treffer",
+      "count_other": "{{count}} Treffer"
+    },
+    "member": {
+      "title": "Gruppen",
+      "loading": "Die Gruppen werden geladen …",
+      "loadError": "Die Gruppen dieses Mitglieds lassen sich gerade nicht laden.",
+      "none": "Das Mitglied ist in keiner Gruppe.",
+      "byRule": "aus Regel",
+      "add": "Zu Gruppe hinzufügen",
+      "addTitle": "Zu Gruppe hinzufügen",
+      "addSubmit": "Hinzufügen",
+      "group": "Gruppe",
+      "choose": "Gruppe wählen",
+      "chooseRequired": "Wähle eine Gruppe.",
+      "noManual": "Es gibt keine weitere Gruppe von Hand.",
+      "manualOnly": "Hier stehen nur Gruppen von Hand. In eine Gruppe nach Regel kommt ein Mitglied über seine Abteilungen.",
+      "added": "Das Mitglied ist jetzt in {{name}}.",
+      "removed": "Das Mitglied ist nicht mehr in {{name}}."
+    },
+    "filter": {
+      "label": "Gruppe",
+      "all": "Alle Gruppen",
+      "gone": "Gruppe nicht mehr vorhanden",
+      "loading": "Die Mitglieder der Gruppe werden geladen …",
+      "error": "Die Mitglieder dieser Gruppe lassen sich gerade nicht laden. Wähle eine andere Gruppe oder „Alle Gruppen“."
+    },
+    "errors": {
+      "exists": "Name oder Schlüssel hat schon eine andere Gruppe.",
+      "exists_name": "Eine Gruppe mit diesem Namen gibt es schon.",
+      "exists_key": "Diesen Schlüssel hat schon eine andere Gruppe.",
+      "rule_group": "Bei einer Gruppe nach Regel ergeben sich die Mitglieder aus der Regel. Von Hand lässt sich dort niemand hinzufügen oder entfernen.",
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "notFound": "Die Gruppe oder das Mitglied gibt es nicht mehr. Lade die Seite neu.",
+      "generic": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
+      "invalid": "Bitte prüfe die Angaben.",
+      "code": {
+        "required": "Bitte ausfüllen.",
+        "too_long": "Das ist zu lang: höchstens 64 Zeichen.",
+        "invalid_chars": "Enthält unzulässige Zeichen.",
+        "too_many": "Die Höchstzahl ist erreicht.",
+        "unknown": "Das gibt es nicht mehr. Lade die Seite neu.",
+        "other_department": "Die Beitragsart gehört zu einer anderen Abteilung.",
+        "duplicate": "Diese Zeile steht schon in der Regel.",
+        "fixed": "Das lässt sich nachträglich nicht ändern.",
+        "left": "Das Mitglied ist schon ausgetreten.",
+        "invalid": "Bitte prüfe die Angaben.",
+        "invalid_date": "Bitte ein gültiges Datum angeben.",
+        "exists": "Das gibt es schon.",
+        "conflict": "Gruppe und Abteilung lassen sich nicht zusammen als Filter wählen."
+      },
+      "field": {
+        "name": {
+          "required": "Bitte gib einen Namen ein.",
+          "too_long": "Der Name hat höchstens 64 Zeichen.",
+          "invalid_chars": "Der Name enthält unzulässige Zeichen, etwa Steuerzeichen."
+        },
+        "key": {
+          "required": "Bitte gib einen Schlüssel ein.",
+          "too_long": "Der Schlüssel hat höchstens 64 Zeichen.",
+          "invalid_chars": "Der Schlüssel darf nur Kleinbuchstaben a–z, Ziffern und Bindestriche enthalten."
+        },
+        "kind": {
+          "required": "Wähle, ob die Gruppe von Hand oder nach Regel gepflegt wird.",
+          "invalid": "Diese Art von Gruppe gibt es nicht.",
+          "fixed": "Die Art einer Gruppe lässt sich nicht ändern. Lege dafür eine neue Gruppe an."
+        },
+        "rule": {
+          "required": "Die Regel braucht mindestens eine Zeile.",
+          "too_many": "Eine Regel hat höchstens 20 Zeilen.",
+          "invalid": "Nur eine Gruppe nach Regel hat eine Regel."
+        },
+        "line": {
+          "duplicate": "Zeile {{line}} steht genauso schon weiter oben in der Regel."
+        },
+        "department": {
+          "unknown": "Zeile {{line}}: Diese Abteilung gibt es nicht mehr. Lade die Seite neu."
+        },
+        "feeType": {
+          "unknown": "Zeile {{line}}: Diese Beitragsart gibt es nicht mehr. Lade die Seite neu.",
+          "other_department": "Zeile {{line}}: Die Beitragsart gehört zu einer anderen Abteilung."
+        },
+        "subtree": {
+          "invalid": "Zeile {{line}}: Eine Beitragsart lässt sich nur ohne Unterabteilungen wählen."
+        },
+        "member": {
+          "unknown": "Dieses Mitglied gibt es nicht mehr. Lade die Seite neu.",
+          "left": "Das Mitglied ist schon ausgetreten und lässt sich nicht mehr hinzufügen."
+        },
+        "groups": {
+          "too_many": "Der Verein hat schon 200 Gruppen. Mehr sind nicht möglich."
+        },
+        "day": {
+          "invalid_date": "Bitte ein gültiges Datum angeben."
+        }
+      }
+    },
+    "roles": {
+      "title": "Rollen dieser Gruppe",
+      "intro": "Wer in der Gruppe ist und ein Konto hat, hat diese Rollen. Binden und lösen kannst du sie auf der Seite der Rolle.",
+      "count_one": "An diese Gruppe ist {{count}} Rolle gebunden.",
+      "count_other": "An diese Gruppe sind {{count}} Rollen gebunden.",
+      "loading": "Rollen werden geladen …",
+      "loadError": "Die Rollen konnten nicht geladen werden.",
+      "help": "Hilfe: Rollen einer Gruppe",
+      "lockedDelete": "An „{{name}}“ hängen Rollen. Löschen geht deshalb nur am Computer."
+    }
+  },
+  "groupsWizard": {
+    "progress": "Schritt {{step}} von {{total}}",
+    "checkFields": "Bitte prüfe die markierten Angaben.",
+    "failed": "Die Gruppe ließ sich nicht anlegen: {{reason}}",
+    "partly": "{{group}} ist angelegt, {{done}} sind drin. Bei {{name}} hat es nicht geklappt: {{reason}} Mit „Anlegen“ versuchst du den Rest noch einmal.",
+    "partlyNone": "{{group}} ist angelegt, aber noch ohne Mitglieder. Bei {{name}} hat es nicht geklappt: {{reason}} Mit „Anlegen“ versuchst du die Mitglieder noch einmal.",
+    "back": "Zurück",
+    "next": "Weiter",
+    "create": "Anlegen",
+    "saving": "Wird angelegt …",
+    "skipHint": "„Später“ fragt beim nächsten Besuch der Gruppenseite wieder. „Jetzt nicht“ fragt in diesem Browser nicht mehr; du startest den Assistenten dann über das Menü der Gruppenseite.",
+    "kind": {
+      "title": "Wofür braucht ihr Gruppen?",
+      "intro": "Eine Gruppe fasst Mitglieder zusammen, etwa für eine Liste oder eine Nachricht. Wähle, wie Mitglieder hineinkommen.",
+      "example": {
+        "manual": "Du wählst die Mitglieder selbst aus. Zum Beispiel: Übungsleiter.",
+        "rule": "Die Mitglieder ergeben sich aus Abteilungen und Beitragsarten. Zum Beispiel: Jugend Fußball."
+      },
+      "toDepartments": "Abteilungen einrichten"
+    },
+    "name": {
+      "title": "Wie heißt die Gruppe?",
+      "intro": "Der Name erscheint in Listen und Filtern. Den Schlüssel schlagen wir vor; ändern kannst du ihn unter „Mehr“."
+    },
+    "content": {
+      "title": {
+        "manual": "Wer gehört dazu?",
+        "rule": "Nach welcher Regel?"
+      },
+      "intro": {
+        "manual": "Wähle die Mitglieder. Du kannst das auch überspringen und später auf der Seite der Gruppe tun.",
+        "rule": "Wähle Abteilungen, auf Wunsch mit Unterabteilungen oder einer Beitragsart. Ein Mitglied gehört dazu, wenn eine Zeile zutrifft."
+      },
+      "chosen_one": "{{count}} Mitglied gewählt",
+      "chosen_other": "{{count}} Mitglieder gewählt",
+      "skip": "Überspringen"
+    },
+    "summary": {
+      "title": "Alles richtig?",
+      "intro": "Prüfe die Angaben. Mit „Anlegen“ entsteht die Gruppe.",
+      "listTitle": "Die neue Gruppe",
+      "members": "Mitglieder",
+      "noMembers": "Noch keine; du fügst sie später hinzu.",
+      "exists": "Die Gruppe ist schon angelegt; es fehlen nur noch Mitglieder."
     }
   }
 }

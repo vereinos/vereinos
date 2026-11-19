@@ -1054,8 +1054,8 @@ func TestLeaveGuard(t *testing.T) {
 			}
 			before := records(t, svc)
 			var guarded []string
-			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string, leaving bool) error {
-				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, id, leaving))
+			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string, leftOn string) error {
+				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, id, leftOn != ""))
 				return tc.guardErr
 			})
 			var after int
@@ -1097,7 +1097,7 @@ func TestLeaveGuardAfterChecks(t *testing.T) {
 	svc, _, _ := newService(t, 3, "2026-05-01")
 	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
 	var calls int
-	svc.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { calls++; return nil })
+	svc.SetLeaveGuard(func(context.Context, audit.Actor, string, string) error { calls++; return nil })
 	if _, err := svc.Leave(ctx, testActor, m.ID, "2026-02-30"); err == nil {
 		t.Fatal("Leave with an invalid date succeeded")
 	}
@@ -1148,8 +1148,8 @@ func TestCancelLeave(t *testing.T) {
 			}
 			before := records(t, svc)
 			var guarded []string
-			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, gid string, leaving bool) error {
-				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, gid, leaving))
+			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, gid string, leftOn string) error {
+				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, gid, leftOn != ""))
 				return tc.guardErr
 			})
 			var after int
@@ -1224,5 +1224,58 @@ func TestLeaveTxHook(t *testing.T) {
 	}
 	if fmt.Sprint(calls) != fmt.Sprint([]string{testActor.ID + " " + m.ID, testActor.ID + " " + m.ID}) {
 		t.Fatalf("hook calls = %v", calls)
+	}
+}
+
+// The hook of SetLeaveCheckTx runs in the transaction of Leave,
+// CancelLeave and an import that changes a leaving date, after the new
+// date is stored, with the date before; its error undoes the change.
+func TestLeaveCheckTxHook(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	var calls []string
+	var hookErr error
+	svc.SetLeaveCheckTx(func(_ context.Context, tx *sql.Tx, by audit.Actor, id, oldLeftOn string) error {
+		var leftOn sql.NullString
+		if err := tx.QueryRow(`SELECT left_on FROM members WHERE id = ?`, id).Scan(&leftOn); err != nil {
+			t.Error(err)
+		}
+		calls = append(calls, fmt.Sprintf("%s %q->%q", by.ID, oldLeftOn, leftOn.String))
+		return hookErr
+	})
+	mustLeave(t, svc, m.ID, "2026-06-01")
+	mustLeave(t, svc, m.ID, "2026-07-01")
+	if _, err := svc.CancelLeave(ctx, testActor, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Import(ctx, testActor, nil, []ImportUpdate{{ID: m.ID, LeftOn: "2026-08-01"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	a := testActor.ID
+	want := []string{a + ` ""->"2026-06-01"`, a + ` "2026-06-01"->"2026-07-01"`, a + ` "2026-07-01"->""`, a + ` ""->"2026-08-01"`}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("hook calls = %q, want %q", calls, want)
+	}
+
+	hookErr = errors.New("boom")
+	before := len(records(t, svc))
+	for name, fn := range map[string]func() error{
+		"leave":        func() error { _, err := svc.Leave(ctx, testActor, m.ID, "2026-09-01"); return err },
+		"cancel leave": func() error { _, err := svc.CancelLeave(ctx, testActor, m.ID); return err },
+		"import": func() error {
+			_, err := svc.Import(ctx, testActor, nil, []ImportUpdate{{ID: m.ID, LeftOn: "2026-09-01"}}, nil)
+			return err
+		},
+	} {
+		if err := fn(); !errors.Is(err, hookErr) {
+			t.Fatalf("%s with failing hook = %v", name, err)
+		}
+		if got, err := svc.Get(ctx, m.ID); err != nil || got.LeftOn != "2026-08-01" {
+			t.Fatalf("%s: after the failed hook: %+v, %v", name, got, err)
+		}
+	}
+	if got := len(records(t, svc)); got != before {
+		t.Fatalf("failed hooks recorded %d entries", got-before)
 	}
 }

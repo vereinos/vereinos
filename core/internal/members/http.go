@@ -167,6 +167,15 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 			fields["department"] = "invalid"
 		}
 	}
+	if v := q.Get("group"); v != "" {
+		// Who is in a group is for those who may read groups.
+		if _, err := h.auth.Authorize(r, access.GroupsRead); err != nil {
+			h.denied(w, r, err)
+			return
+		}
+		// The service checks the value (groupCond).
+		opt.Group = v
+	}
 	switch q.Get("subtree") {
 	case "", "0", "false":
 	case "1", "true":

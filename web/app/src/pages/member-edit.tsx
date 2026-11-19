@@ -8,10 +8,12 @@ import { formatDateTime, InviteDialog } from '@/components/invite-dialog';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
 import { DataExportPanel } from '@/components/data-export-panel';
 import { MemberDepartmentsSection } from '@/components/member-departments';
+import { MemberGroupsSection } from '@/components/member-groups';
 import { MemberEraseSection } from '@/components/member-erase-section';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
+import { RoleOrigins } from '@/components/role-origins';
 import {
   createInvite,
   listAccounts,
@@ -25,6 +27,8 @@ import { ApiError, errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { grantsHave, useGrants } from '@/lib/grants-context';
+import { RIGHT_GROUPS_READ } from '@/lib/groups';
+import { RIGHT_ROLES_READ } from '@/lib/roles';
 import {
   DELIVER_PATH,
   getMemberConsent,
@@ -224,6 +228,7 @@ export function MemberEditPage() {
             onSubmit={save}
           />
           <MemberDepartmentsSection member={member} />
+          <MemberGroupsSection member={member} />
           <LeaveSection
             leftOn={member.leftOn}
             status={member.status}
@@ -310,6 +315,7 @@ function AccessSection({
   const handleError = useApiError();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp);
+  const grants = useGrants();
   const titleId = useId();
   const [access, setAccess] = useState<Access>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -424,6 +430,9 @@ function AccessSection({
           <UserCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
           <span className="wrap-anywhere">{t('accounts.access.hasAccount', { name: access.account.displayName })}</span>
         </p>
+      )}
+      {access.state === 'ready' && access.account && grantsHave(grants, RIGHT_ROLES_READ) && (
+        <RoleOrigins principal={access.account.id} name={access.account.displayName} canReadGroups={grantsHave(grants, RIGHT_GROUPS_READ)} />
       )}
 
       {access.state === 'ready' && !access.account && access.invite && (

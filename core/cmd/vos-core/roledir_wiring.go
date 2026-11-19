@@ -16,7 +16,7 @@ func newRoleDir(c *core) http.Handler {
 	if c == nil {
 		panic("roledir: core is required")
 	}
-	h, err := roledir.New(roledir.Options{Store: c.st, Clients: c.oidc})
+	h, err := roledir.New(roledir.Options{Store: c.st, Clients: c.oidc, Groups: c.roles})
 	if err != nil {
 		panic(fmt.Sprintf("roledir: %v", err))
 	}

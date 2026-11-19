@@ -31,6 +31,7 @@ func TestDesktopView(t *testing.T) {
 	}{
 		{"roles", map[string]string{"area": "roles"}, cookie, http.StatusNoContent, "", "roles"},
 		{"club", map[string]string{"area": "club"}, cookie, http.StatusNoContent, "", "club"},
+		{"groups", map[string]string{"area": "groups"}, cookie, http.StatusNoContent, "", "groups"},
 		{"unknown area", map[string]string{"area": "backup"}, cookie, http.StatusBadRequest, "invalid_body", ""},
 		{"empty area", map[string]string{}, cookie, http.StatusBadRequest, "invalid_body", ""},
 		{"unknown field", map[string]string{"area": "roles", "width": "360"}, cookie, http.StatusBadRequest, "invalid_body", ""},

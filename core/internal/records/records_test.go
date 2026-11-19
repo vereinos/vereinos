@@ -2,6 +2,7 @@ package records
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -24,7 +25,7 @@ func TestCoreKeepsTheContract(t *testing.T) {
 		}
 		seen[r.ID] = true
 	}
-	for _, id := range []string{"members", "accounts", "audit_log", "backups", "member_directory", "role_directory", "data_exports", "erasures", "controller", AIRecordID, "department_memberships"} {
+	for _, id := range []string{"members", "accounts", "audit_log", "backups", "member_directory", "role_directory", "data_exports", "erasures", "controller", AIRecordID, "department_memberships", "group_members"} {
 		if !seen[id] {
 			t.Errorf("record %q missing", id)
 		}
@@ -93,6 +94,7 @@ func TestCoreCategories(t *testing.T) {
 		"erasures":               {CategoryInternal},
 		AIRecordID:               {},
 		"department_memberships": {CategoryInternal},
+		"group_members":          {CategoryInternal},
 	}
 	for _, r := range Core.Records {
 		if w, ok := want[r.ID]; ok && !slices.Equal(r.RecipientCategories, w) {
@@ -192,6 +194,46 @@ func TestDepartmentMemberships(t *testing.T) {
 	}
 	if !strings.Contains(r.LegalBasis.De, "lit. b") || r.Storage != "department_memberships" {
 		t.Errorf("legal basis %q, storage %q", r.LegalBasis.De, r.Storage)
+	}
+}
+
+// The members of groups: purpose, the note on Art. 9 GDPR, that rule
+// groups store nothing and the audit log, in German and English
+// (docs/datenschutz/gruppen.md).
+func TestGroupMembers(t *testing.T) {
+	var r *Record
+	for i := range Core.Records {
+		if Core.Records[i].ID == "group_members" {
+			r = &Core.Records[i]
+		}
+	}
+	if r == nil {
+		t.Fatal("record missing")
+	}
+	for _, c := range []struct {
+		lang string
+		want []string
+	}{
+		{"de", []string{"Art. 9 DSGVO", "Regelgruppen speichern keine Personendaten", "Prüfprotokoll", "löscht sofort", "lit. b, soweit", "Art. 21"}},
+		{"en", []string{"Art. 9 GDPR", "Rule groups store no personal data", "audit log", "at once", "(b) where", "Art. 21"}},
+	} {
+		text := strings.Join([]string{r.Purpose.In(c.lang), r.DataCategories.In(c.lang), r.Retention.In(c.lang), r.LegalBasis.In(c.lang)}, " ")
+		for _, w := range c.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: %q missing", c.lang, w)
+			}
+		}
+	}
+	if r.Storage != "group_members" || r.RetentionDays != nil {
+		t.Errorf("storage %q, retention days %v", r.Storage, r.RetentionDays)
+	}
+	// The record of processing activities in the docs says the same.
+	doc, err := os.ReadFile("../../../docs/datenschutz/gruppen.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(doc), "**Rechtsgrundlage:** "+r.LegalBasis.De) {
+		t.Errorf("docs/datenschutz/gruppen.md does not have the legal basis %q", r.LegalBasis.De)
 	}
 }
 

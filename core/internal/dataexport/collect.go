@@ -97,10 +97,12 @@ type ExternalLogin struct {
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 }
 
-// Role is a role of the account.
+// Role is a role of the account with where it comes from: "direct" or
+// "group:<id>" for a role through a group of the member.
 type Role struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Origins []string `json:"origins,omitempty"`
 }
 
 // auditEntry is an audit entry as the person gets it: without target ID

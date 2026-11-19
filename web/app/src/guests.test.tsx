@@ -336,6 +336,10 @@ describe('/gast/abmelden', () => {
     await flush();
     expect(app.current().pathname).toBe('/gast/abmelden');
     expect(app.container.querySelector('h1')?.textContent).toBe('Abmelden');
+    // The core cannot see the queues of the modules: a general hint, no module named.
+    expect(app.container.querySelector('main p.text-on-surface-variant')?.textContent).toBe(
+      'Einträge, die in einem Modul noch auf diesem Gerät warten (zum Beispiel ohne Netz erfasst), werden erst bei deiner nächsten Anmeldung auf diesem Gerät gesendet. Öffne das Modul vorher mit Netz, damit sie jetzt rausgehen.',
+    );
     expect(api.calls().filter((c) => c.includes('logout'))).toEqual([]);
     const back = [...app.container.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => a.textContent === 'Zurück zu Mein Gastzugang');
     expect(back?.getAttribute('href')).toBe('/gast/zugang');

@@ -197,7 +197,7 @@ export function PushConsentDialog({
     idle: '',
     asking: '',
     denied: t('notifications.push.denied'),
-    blocked: brave ? `${t('notifications.push.blocked')} ${t('notifications.push.blockedBrave')}` : t('notifications.push.blocked'),
+    blocked: t('notifications.push.blocked'),
     unsupported: t('notifications.push.unsupported'),
     error: t('notifications.push.enableError'),
   }[state];
@@ -221,13 +221,14 @@ export function PushConsentDialog({
       <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
         {state === 'asking' ? t('notifications.push.dialog.asking') : ''}
       </div>
-      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
-        {errorText}
+      <div aria-live="assertive" aria-atomic="true" className="flex flex-col gap-2 text-body-medium text-error empty:hidden">
+        {errorText ? <p>{errorText}</p> : null}
+        {state === 'blocked' && brave ? <p>{t('notifications.push.blockedBrave')}</p> : null}
       </div>
       {state === 'blocked' && <HelpLink href={helpHref('mitteilungen', 'blockiert')}>{t('notifications.push.blockedHelp')}</HelpLink>}
       <div className="flex flex-wrap justify-end gap-2">
         {decided ? (
-          <Button variant="ghost" className={wrapButtonClass} onClick={() => onClose()}>
+          <Button variant={state === 'unsupported' ? 'default' : 'ghost'} className={wrapButtonClass} onClick={() => onClose()}>
             {t('notifications.push.dialog.close')}
           </Button>
         ) : (

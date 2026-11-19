@@ -168,8 +168,8 @@ var Core = &Doc{
 				En: "Access to the club administration for authorised persons only (Art. 32 GDPR): account, sign-in with passkey or authenticator app, sessions, roles.",
 			},
 			DataCategories: Text{
-				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen (Beginn, letzte Nutzung, bei „angemeldet bleiben“ eine grobe Gerätebezeichnung wie „Android · Chrome“), Rollen.",
-				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions (start, last use, with “stay signed in” a coarse device label such as “Android · Chrome”), roles.",
+				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen (Beginn, letzte Nutzung, bei „angemeldet bleiben“ eine grobe Gerätebezeichnung wie „Android · Chrome“), Rollen (direkt oder über eine Gruppe des Mitglieds, berechnet, nicht gespeichert). Offene Einladungen: Mitglied, Kennung des einladenden Kontos (beim Einlösen wird gegen dieses Konto erneut geprüft), Anlage und Ablauf; gelöscht mit dem Einlösen, Widerruf oder Ablauf.",
+				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions (start, last use, with “stay signed in” a coarse device label such as “Android · Chrome”), roles (directly or through a group of the member, computed, not stored). Open invitations: member, identifier of the inviting account (redeeming checks against that account again), creation and expiry; deleted when redeemed, revoked or expired.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
 			LegalBasis: Text{
@@ -807,6 +807,33 @@ var Core = &Doc{
 			Recipients: Text{
 				De: "Keine. Einsicht nur für berechtigte Personen im Verein; Module sehen die Zugehörigkeiten nicht.",
 				En: "None. Only authorised persons in the club can see the data; modules do not see the memberships.",
+			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
+			ID:      "group_members",
+			Storage: "group_members",
+			Purpose: Text{
+				De: "Organisation des Vereins: Mitglieder zu Gruppen zusammenfassen, von Hand (z. B. Übungsleiter) oder per Regel aus Abteilung und Beitragsart (z. B. alle Jugendlichen im Fußball), etwa um sie gemeinsam anzusprechen oder ihnen über die Gruppe Rollen zu geben.",
+				En: "Organising the club: grouping members by hand (e.g. coaches) or by a rule over department and fee type (e.g. all young players in football), for instance to address them together or to give them roles through the group.",
+			},
+			DataCategories: Text{
+				De: "Gruppen von Hand: Gruppe, Mitglied und Zeitpunkt der Aufnahme. Regelgruppen speichern keine Personendaten; wer dazugehört, berechnet der Kern bei jedem Abruf aus den Zugehörigkeiten zu Abteilungen. Hinweis: Der Name einer Gruppe kann auf besondere Kategorien personenbezogener Daten hindeuten (Art. 9 DSGVO, z. B. Rehasport); dann braucht der Verein eine Ausnahme nach Art. 9 Abs. 2 DSGVO, etwa die Einwilligung.",
+				En: "Manual groups: group, member and time of adding. Rule groups store no personal data; the core computes who belongs to them on every read from the memberships in departments. Note: the name of a group can hint at special categories of personal data (Art. 9 GDPR, e.g. rehabilitation sports); then the club needs an exception under Art. 9(2) GDPR, such as consent.",
+			},
+			DataSubjects: Text{De: "Mitglieder des Vereins in Gruppen.", En: "Members of the club in groups."},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 DSGVO: lit. b, soweit die Gruppe für die Mitgliedschaft nach der Satzung erforderlich ist; sonst lit. f (berechtigtes Interesse an der Organisation des Vereins, Widerspruch nach Art. 21 möglich).",
+				En: "Art. 6(1) GDPR: (b) where the group is necessary for the membership under the statutes; otherwise (f) (legitimate interest in organising the club, objection under Art. 21 possible).",
+			},
+			Retention: Text{
+				De: "Entfernen aus einer Gruppe von Hand löscht sofort, ohne Verlauf. Sonst bleibt der Eintrag, solange das Mitglied gespeichert ist, und wird mit ihm gelöscht (nach der eingestellten Frist für Mitglieder oder auf Antrag); so geht bei einem zurückgenommenen Austritt nichts verloren. Ausgetretene Mitglieder zählen ab dem Austrittstag nicht mehr zur Gruppe. Das Löschen der Gruppe löscht ihre Einträge. Das Prüfprotokoll verknüpft Mitglied und Gruppe bis zum Ende seiner eigenen Frist.",
+				En: "Removing a member from a manual group deletes the entry at once, without history. Otherwise the entry stays as long as the member is stored and is erased with it (after the retention set for members or on request), so that taking back a leaving loses nothing. Members who left no longer count from the day they leave. Deleting the group deletes its entries. The audit log links member and group until the end of its own period.",
+			},
+			Recipients: Text{
+				De: "Keine. Einsicht nur für berechtigte Personen im Verein (core.groups.read); Module sehen die Gruppen nicht, nur die Rollen, die ein Konto über sie hat (Rollenverzeichnis, Rechte bei der Anmeldung), ohne Gruppe und Herkunft.",
+				En: "None. Only authorised persons in the club can see the data (core.groups.read); modules do not see the groups, only the roles an account holds through them (role directory, rights at sign-in), without group or origin.",
 			},
 			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},

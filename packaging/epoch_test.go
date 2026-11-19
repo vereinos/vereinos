@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -41,12 +42,23 @@ func buildInputs(data []byte) (include, exclude []string, err error) {
 }
 
 // copySources returns the sources of the COPY instructions of a
-// Dockerfile that read the build context (not --from=<stage>).
+// Dockerfile that read the build context (not --from=<stage>). It refuses
+// the other ways into the context that the list could not follow: ADD
+// (also fetches URLs and unpacks archives) and RUN --mount of type bind.
 func copySources(dockerfile []byte) ([]string, error) {
 	var srcs []string
 	sc := bufio.NewScanner(bytes.NewReader(dockerfile))
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
+		if len(fields) > 0 && strings.EqualFold(fields[0], "ADD") {
+			return nil, fmt.Errorf("ADD reads the build context unchecked; use COPY: %q", sc.Text())
+		}
+		if len(fields) > 0 && strings.EqualFold(fields[0], "RUN") {
+			if err := checkRunMounts(fields[1:]); err != nil {
+				return nil, fmt.Errorf("%w: %q", err, sc.Text())
+			}
+			continue
+		}
 		if len(fields) == 0 || !strings.EqualFold(fields[0], "COPY") {
 			continue
 		}
@@ -73,6 +85,108 @@ func copySources(dockerfile []byte) ([]string, error) {
 		}
 	}
 	return srcs, sc.Err()
+}
+
+// checkRunMounts refuses a RUN whose flags mount the build context: a
+// --mount of type bind, which is Docker's default without type=.
+func checkRunMounts(args []string) error {
+	for _, arg := range args {
+		if arg == "\\" {
+			return errors.New("RUN with its command or flags on the next line is not supported")
+		}
+		if !strings.HasPrefix(arg, "--") {
+			return nil
+		}
+		if arg == "--mount" {
+			return errors.New("RUN --mount without = is not supported")
+		}
+		opts, ok := strings.CutPrefix(arg, "--mount=")
+		if !ok {
+			continue
+		}
+		kind := "bind"
+		for _, opt := range strings.Split(opts, ",") {
+			if v, ok := strings.CutPrefix(opt, "type="); ok {
+				kind = v
+			}
+		}
+		if kind == "bind" {
+			return errors.New("RUN --mount of type bind reads the build context unchecked; use COPY")
+		}
+	}
+	return nil
+}
+
+// globMatch reports whether name matches pattern as Git's :(glob) magic
+// matches it: "*", "?" and "[...]" stay within one path segment, "**/" at
+// the start and "/**/" inside match zero or more directories, "/**" at
+// the end everything inside. A malformed pattern matches nothing.
+func globMatch(pattern, name string) bool {
+	return matchSegments(strings.Split(pattern, "/"), strings.Split(name, "/"))
+}
+
+func matchSegments(pat, segs []string) bool {
+	for len(pat) > 0 {
+		if pat[0] == "**" {
+			rest := pat[1:]
+			if len(rest) == 0 {
+				return len(segs) > 0
+			}
+			for i := range len(segs) + 1 {
+				if matchSegments(rest, segs[i:]) {
+					return true
+				}
+			}
+			return false
+		}
+		if len(segs) == 0 {
+			return false
+		}
+		if ok, err := path.Match(pat[0], segs[0]); err != nil || !ok {
+			return false
+		}
+		pat, segs = pat[1:], segs[1:]
+	}
+	return len(segs) == 0
+}
+
+// fixedPrefix returns the segments of pattern before the first one with a
+// wildcard, joined again; "" when the first segment has one.
+func fixedPrefix(pattern string) string {
+	var fixed []string
+	for _, seg := range strings.Split(pattern, "/") {
+		if strings.ContainsAny(seg, "*?[") {
+			break
+		}
+		fixed = append(fixed, seg)
+	}
+	return strings.Join(fixed, "/")
+}
+
+// checkExclusion checks a "!" glob against the included paths: it must
+// leave out only parts of them, never an included path itself or a
+// directory above one (a pathspec takes everything below a directory it
+// matches), and its fixed start must lie in an included path or above one.
+func checkExclusion(ex string, include []string) error {
+	for _, seg := range strings.Split(ex, "/") {
+		if _, err := path.Match(seg, ""); err != nil {
+			return fmt.Errorf("!%s: %w", ex, err)
+		}
+	}
+	for _, in := range include {
+		for dir := in; dir != "."; dir = path.Dir(dir) {
+			if globMatch(ex, dir) {
+				return fmt.Errorf("!%s leaves out the included path %s", ex, in)
+			}
+		}
+	}
+	prefix := fixedPrefix(ex)
+	for _, in := range include {
+		if prefix == "" || within(prefix, in) || within(in, prefix) {
+			return nil
+		}
+	}
+	return fmt.Errorf("!%s lies outside every included path", ex)
 }
 
 // within reports whether path is dir or lies below it.
@@ -136,6 +250,9 @@ func checkBuildInputs(root, id string) error {
 		ignored[strings.TrimSpace(line)] = true
 	}
 	for _, ex := range exclude {
+		if err := checkExclusion(ex, include); err != nil {
+			return fmt.Errorf("Dockerfile.inputs: %w", err)
+		}
 		if !ignored[ex] && !ignored[strings.TrimSuffix(ex, "/**")] {
 			return fmt.Errorf("Dockerfile.inputs: !%s is not left out by Dockerfile.dockerignore", ex)
 		}
@@ -204,6 +321,22 @@ COPY --chmod=0644 LICENSE /LICENSE
 		{"trailing space", dockerfile, good + "go.mod \n", "trailing space"},
 		{"pattern in COPY", dockerfile + "COPY web/*/package.json ./\n", good, "has a pattern"},
 		{"COPY in JSON form", dockerfile + `COPY ["go.mod", "./"]` + "\n", good, "JSON form"},
+		{"exclusion of everything below a directory", dockerfile, good + "!*/**\n", "!*/** leaves out the included path"},
+		{"exclusion of everything", dockerfile, good + "!**\n", "!** leaves out the included path"},
+		{"exclusion of an included path", dockerfile, good + "!modules/a\n", "!modules/a leaves out the included path modules/a"},
+		{"exclusion of a directory above an included path", dockerfile, good + "!web\n", "!web leaves out the included path"},
+		{"exclusion outside the included paths", dockerfile, good + "!docs/**/*.md\n", "!docs/**/*.md lies outside every included path"},
+		{"malformed exclusion", dockerfile, good + "!modules/a/[\n", "syntax error in pattern"},
+		{"ADD", dockerfile + "ADD x /x\n", good, "use COPY"},
+		{"lower-case add", dockerfile + "add https://example.org/x.tar.gz /x\n", good, "use COPY"},
+		{"RUN with a bind mount", dockerfile + "RUN --mount=type=bind,source=x,target=/x true\n", good, "type bind"},
+		{"RUN with a mount of the default type", dockerfile + "RUN --mount=target=/x true\n", good, "type bind"},
+		{"RUN with a bind mount after another flag", dockerfile + "RUN --network=none --mount=type=bind,target=/x true\n", good, "type bind"},
+		{"RUN --mount with a space", dockerfile + "RUN --mount type=cache,target=/x true\n", good, "without ="},
+		{"RUN with a cache mount", dockerfile + "RUN --mount=type=cache,target=/root/.cache go build\n", good, ""},
+		{"RUN with secret and tmpfs mounts", dockerfile + "RUN --mount=type=secret,id=k --mount=type=tmpfs,target=/t true\n", good, ""},
+		{"RUN with flags on the next line", dockerfile + "RUN --mount=type=cache,target=/c \\\n  --mount=type=bind,target=/x true\n", good, "next line"},
+		{"RUN with --mount in the command", dockerfile + "RUN mount --mount=type=bind x\n", good, ""},
 		{"own Dockerfile", strings.Replace(dockerfile, "COPY ./modules/a/ ./modules/a\n", "COPY modules/a/cmd ./modules/a/cmd\n", 1),
 			strings.Replace(good, "modules/a\n", "modules/a/cmd\n", 1), "modules/a/Dockerfile is read by the build"},
 	}
@@ -228,6 +361,39 @@ COPY --chmod=0644 LICENSE /LICENSE
 				t.Fatalf("error %v, want one with %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestGlobMatch(t *testing.T) {
+	tests := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{"modules/a", "modules/a", true},
+		{"modules/a", "modules/ab", false},
+		{"modules/*", "modules/a", true},
+		{"modules/*", "modules/a/b", false},
+		{"*/**", "modules/a", true},
+		{"*/**", "go.mod", false},
+		{"**", "go.mod", true},
+		{"**", "modules/a/b.go", true},
+		{"web/**", "web", false},
+		{"web/**", "web/ui/src", true},
+		{"**/*_test.go", "x_test.go", true},
+		{"**/*_test.go", "a/b/x_test.go", true},
+		{"modules/a/**/*_test.go", "modules/a/x_test.go", true},
+		{"modules/a/**/*_test.go", "modules/a/b/c/x_test.go", true},
+		{"modules/a/**/*_test.go", "modules/a", false},
+		{"modules/a/**/*_test.go", "modules/b/x_test.go", false},
+		{"web/**/*.test.ts", "web/ui/src/x.test.ts", true},
+		{"web/?/src", "web/a/src", true},
+		{"web/[ab]/src", "web/c/src", false},
+		{"modules/[", "modules/[", false},
+	}
+	for _, tt := range tests {
+		if got := globMatch(tt.pattern, tt.name); got != tt.want {
+			t.Errorf("globMatch(%q, %q) = %v, want %v", tt.pattern, tt.name, got, tt.want)
+		}
 	}
 }
 

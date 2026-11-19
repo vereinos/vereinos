@@ -143,3 +143,24 @@ func TestNewMeHandlerChecksArguments(t *testing.T) {
 		t.Error("nil identifier accepted")
 	}
 }
+
+// GET /me/rights counts the roles through groups and names where each role
+// comes from (AC 3).
+func TestMeRightsWithGroupRoles(t *testing.T) {
+	f := newGroupFixture(t)
+	f.add("x", person{start: "2026-01-01", direct: "lesen"})
+	h, err := NewMeHandler(f.svc, fakeIdentifier{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := serve(h, acct("x"), http.MethodGet, MeRightsPath, "")
+	want := `{"admin":false,"rights":["core.members.read","core.roles.read","core.roles.write"],` +
+		`"roles":[{"id":"lesen","origins":["direct"]},{"id":"trainer","origins":["group:` + ruleGroup + `"]}]}`
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("me rights = %d %s, want %s", rec.Code, rec.Body, want)
+	}
+	rec = serve(h, acct("p1"), http.MethodGet, MeRightsPath, "")
+	if want := `{"admin":false,"rights":[],"roles":[]}`; strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("me rights without roles = %s", rec.Body)
+	}
+}

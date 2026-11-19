@@ -9,6 +9,7 @@ import { Dialog } from '@/components/dialog';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
+import { StructureTabs } from '@/components/structure-tabs';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
   buildTree,
@@ -132,6 +133,7 @@ export function AdminDepartmentsPage() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
+      <StructureTabs />
       <header className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-2">
           <PageHeading>{t('departments.title')}</PageHeading>

@@ -6,9 +6,9 @@
 // departments and fee types, changeMemberships for memberships. Both run
 // the guard set for their kind (SetStructureGuard, SetMembershipGuard) in
 // the writing transaction, after the write and before the commit, and
-// record the change in the audit log in the same transaction. The guards
-// are unset in part 1; parts 3 and 4 check there that nobody gains rights
-// through the structure.
+// record the change in the audit log in the same transaction. vos-core
+// sets package rolereach as the guards (part 3): nobody gains a role bound
+// to a group through the structure that they could not assign.
 //
 // Names of departments and fee types can hint at special categories of
 // personal data (Art. 9 GDPR, e.g. a rehabilitation sports group) once
@@ -94,6 +94,9 @@ const (
 	InUseSubDepartments = "sub_departments"
 	InUseFeeTypes       = "fee_types"
 	InUseMemberships    = "memberships"
+	// InUseGroupRules: a rule of a group (package groups) names the
+	// department or fee type.
+	InUseGroupRules = "group_rules"
 )
 
 var (
@@ -445,19 +448,19 @@ func (s *Service) CurrentMembers(ctx context.Context) (map[string]int, error) {
 // Create validates nd and stores a new department.
 func (s *Service) Create(ctx context.Context, by audit.Actor, nd NewDepartment) (Department, error) {
 	fields := map[string]string{}
-	name := checkName(fields, "name", nd.Name)
+	name := CheckName(fields, "name", nd.Name)
 	key := strings.TrimSpace(nd.Key)
 	if key != "" {
-		checkKey(fields, "key", key)
+		CheckKey(fields, "key", key)
 	}
-	if nd.ParentID != "" && !validID(nd.ParentID) {
+	if nd.ParentID != "" && !ValidID(nd.ParentID) {
 		fields["parent_id"] = CodeUnknown
 	}
 	if len(fields) > 0 {
 		return Department{}, &ValidationError{Fields: fields}
 	}
 	ts := s.timestamp()
-	d := Department{ID: newID(), Name: name, ParentID: nd.ParentID, FeeTypes: []FeeType{}}
+	d := Department{ID: NewID(), Name: name, ParentID: nd.ParentID, FeeTypes: []FeeType{}}
 	d.CreatedAt, _ = time.Parse(time.RFC3339, ts)
 	d.UpdatedAt = d.CreatedAt
 	err := s.changeStructure(ctx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
@@ -483,7 +486,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, nd NewDepartment) 
 		}
 		switch {
 		case key == "":
-			key = uniqueKey(SuggestKey(d.Name), taken)
+			key = UniqueKey(SuggestKey(d.Name), taken)
 		case taken(key):
 			conflict["key"] = CodeExists
 		}
@@ -515,19 +518,19 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Depar
 	fields := map[string]string{}
 	var name, key string
 	if c.Name != nil {
-		name = checkName(fields, "name", *c.Name)
+		name = CheckName(fields, "name", *c.Name)
 	}
 	if c.Key != nil {
 		key = strings.TrimSpace(*c.Key)
-		checkKey(fields, "key", key)
+		CheckKey(fields, "key", key)
 	}
-	if c.ParentID != nil && *c.ParentID != "" && !validID(*c.ParentID) {
+	if c.ParentID != nil && *c.ParentID != "" && !ValidID(*c.ParentID) {
 		fields["parent_id"] = CodeUnknown
 	}
 	if len(fields) > 0 {
 		return Department{}, &ValidationError{Fields: fields}
 	}
-	if !validID(id) {
+	if !ValidID(id) {
 		return Department{}, ErrNotFound
 	}
 	var d Department
@@ -604,11 +607,11 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Depar
 	return d, nil
 }
 
-// Delete removes a department without sub-departments, fee types and
-// memberships; otherwise it returns an InUseError naming the first of
-// them it finds in this order.
+// Delete removes a department without sub-departments, fee types,
+// memberships and group rules naming it; otherwise it returns an
+// InUseError naming the first of them it finds in this order.
 func (s *Service) Delete(ctx context.Context, by audit.Actor, id string) error {
-	if !validID(id) {
+	if !ValidID(id) {
 		return ErrNotFound
 	}
 	err := s.changeStructure(ctx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
@@ -624,6 +627,7 @@ func (s *Service) Delete(ctx context.Context, by audit.Actor, id string) error {
 		for _, c := range []struct{ query, reason string }{
 			{`SELECT EXISTS (SELECT 1 FROM fee_types WHERE department_id = ?)`, InUseFeeTypes},
 			{`SELECT EXISTS (SELECT 1 FROM department_memberships WHERE department_id = ?)`, InUseMemberships},
+			{`SELECT EXISTS (SELECT 1 FROM group_rules WHERE department_id = ?)`, InUseGroupRules},
 		} {
 			var used bool
 			if err := tx.QueryRowContext(ctx, c.query, id).Scan(&used); err != nil {
@@ -651,18 +655,18 @@ func (s *Service) Delete(ctx context.Context, by audit.Actor, id string) error {
 // (ErrNotFound if there is none).
 func (s *Service) CreateFeeType(ctx context.Context, by audit.Actor, departmentID string, nf NewFeeType) (FeeType, error) {
 	fields := map[string]string{}
-	name := checkName(fields, "name", nf.Name)
+	name := CheckName(fields, "name", nf.Name)
 	key := strings.TrimSpace(nf.Key)
 	if key != "" {
-		checkKey(fields, "key", key)
+		CheckKey(fields, "key", key)
 	}
 	if len(fields) > 0 {
 		return FeeType{}, &ValidationError{Fields: fields}
 	}
-	if !validID(departmentID) {
+	if !ValidID(departmentID) {
 		return FeeType{}, ErrNotFound
 	}
-	f := FeeType{ID: newID(), DepartmentID: departmentID, Name: name}
+	f := FeeType{ID: NewID(), DepartmentID: departmentID, Name: name}
 	err := s.changeStructure(ctx, by, func(tx *sql.Tx, t tree) (*StructureChange, error) {
 		if t[departmentID] == nil {
 			return nil, ErrNotFound
@@ -683,7 +687,7 @@ func (s *Service) CreateFeeType(ctx context.Context, by audit.Actor, departmentI
 		}
 		switch {
 		case key == "":
-			key = uniqueKey(SuggestKey(name), taken)
+			key = UniqueKey(SuggestKey(name), taken)
 		case taken(key):
 			conflict["key"] = CodeExists
 		}
@@ -720,16 +724,16 @@ func (s *Service) UpdateFeeType(ctx context.Context, by audit.Actor, id string, 
 	fields := map[string]string{}
 	var name, key string
 	if c.Name != nil {
-		name = checkName(fields, "name", *c.Name)
+		name = CheckName(fields, "name", *c.Name)
 	}
 	if c.Key != nil {
 		key = strings.TrimSpace(*c.Key)
-		checkKey(fields, "key", key)
+		CheckKey(fields, "key", key)
 	}
 	if len(fields) > 0 {
 		return FeeType{}, &ValidationError{Fields: fields}
 	}
-	if !validID(id) {
+	if !ValidID(id) {
 		return FeeType{}, ErrNotFound
 	}
 	var f FeeType
@@ -776,10 +780,10 @@ func (s *Service) UpdateFeeType(ctx context.Context, by audit.Actor, id string, 
 	return f, nil
 }
 
-// DeleteFeeType removes a fee type no membership names, else it returns
-// an InUseError.
+// DeleteFeeType removes a fee type no membership and no group rule names,
+// else it returns an InUseError.
 func (s *Service) DeleteFeeType(ctx context.Context, by audit.Actor, id string) error {
-	if !validID(id) {
+	if !ValidID(id) {
 		return ErrNotFound
 	}
 	err := s.changeStructure(ctx, by, func(tx *sql.Tx, _ tree) (*StructureChange, error) {
@@ -787,12 +791,17 @@ func (s *Service) DeleteFeeType(ctx context.Context, by audit.Actor, id string) 
 		if err != nil {
 			return nil, err
 		}
-		var used bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM department_memberships WHERE fee_type_id = ?)`, id).Scan(&used); err != nil {
-			return nil, err
-		}
-		if used {
-			return nil, &InUseError{Reason: InUseMemberships}
+		for _, c := range []struct{ query, reason string }{
+			{`SELECT EXISTS (SELECT 1 FROM department_memberships WHERE fee_type_id = ?)`, InUseMemberships},
+			{`SELECT EXISTS (SELECT 1 FROM group_rules WHERE fee_type_id = ?)`, InUseGroupRules},
+		} {
+			var used bool
+			if err := tx.QueryRowContext(ctx, c.query, id).Scan(&used); err != nil {
+				return nil, err
+			}
+			if used {
+				return nil, &InUseError{Reason: c.reason}
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM fee_types WHERE id = ?`, id); err != nil {
 			return nil, err
@@ -833,9 +842,9 @@ func checkActor(by audit.Actor) error {
 	return nil
 }
 
-// checkName trims v and records a field code if it is invalid; the rules
+// CheckName trims v and records a field code if it is invalid; the rules
 // are those of role names.
-func checkName(fields map[string]string, field, v string) string {
+func CheckName(fields map[string]string, field, v string) string {
 	v = strings.TrimSpace(v)
 	switch {
 	case v == "":
@@ -863,7 +872,9 @@ func forbiddenRune(r rune) bool {
 
 var keyPattern = regexp.MustCompile(`^[a-z0-9-]+$`)
 
-func checkKey(fields map[string]string, field, v string) {
+// CheckKey records a field code if v is no valid key (a-z, 0-9, -, at most
+// MaxKeyLen bytes).
+func CheckKey(fields map[string]string, field, v string) {
 	switch {
 	case v == "":
 		fields[field] = CodeRequired
@@ -892,7 +903,11 @@ var transliteration = map[rune]string{
 // SuggestKey derives a key from a name: lower case, common European
 // letters transliterated, everything else a hyphen. A name without any
 // usable letter gives "department".
-func SuggestKey(name string) string {
+func SuggestKey(name string) string { return SuggestKeyOr(name, "department") }
+
+// SuggestKeyOr is SuggestKey with fallback for a name without any usable
+// letter.
+func SuggestKeyOr(name, fallback string) string {
 	var b strings.Builder
 	dash := false
 	for _, r := range strings.ToLower(name) {
@@ -915,13 +930,13 @@ func SuggestKey(name string) string {
 		k = strings.TrimRight(k[:MaxKeyLen], "-")
 	}
 	if k == "" {
-		k = "department"
+		k = fallback
 	}
 	return k
 }
 
-// uniqueKey appends -2, -3, … to base until taken says no.
-func uniqueKey(base string, taken func(string) bool) string {
+// UniqueKey appends -2, -3, … to base until taken says no.
+func UniqueKey(base string, taken func(string) bool) string {
 	if !taken(base) {
 		return base
 	}
@@ -944,8 +959,8 @@ func nullable(v string) any {
 	return v
 }
 
-// newID returns a random UUID version 4.
-func newID() string {
+// NewID returns a random UUID version 4.
+func NewID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:]) // never fails; crashes the program if the OS has no randomness
 	b[6] = b[6]&0x0f | 0x40
@@ -953,9 +968,9 @@ func newID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-// validID checks the shape of a UUID (lower-case hex) so malformed ids are
+// ValidID checks the shape of a UUID (lower-case hex) so malformed ids are
 // answered without a query.
-func validID(id string) bool {
+func ValidID(id string) bool {
 	if len(id) != 36 {
 		return false
 	}

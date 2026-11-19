@@ -80,7 +80,8 @@
       "email": "Core: e-mail",
       "mcp": "Core: connected AI applications",
       "department_memberships": "Core: departments",
-      "helpers": "Core: helpers and hosts"
+      "helpers": "Core: helpers and hosts",
+      "groups": "Core: groups"
     },
     "sstatus": {
       "ok": "complete",
@@ -103,6 +104,7 @@
       "counters": "counters",
       "mcp_connections": "connections to AI applications",
       "department_memberships": "memberships in departments",
+      "groups": "groups (manual and today from a rule)",
       "helpers": "helpers",
       "hosts": "hosts"
     },

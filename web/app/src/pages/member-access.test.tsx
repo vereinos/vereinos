@@ -138,7 +138,7 @@ describe('access to the administration on the member page', () => {
     await flush();
     const s = section(app.container)!;
     expect(s.textContent).toContain('Hat ein Konto: Kassenwart');
-    expect(s.querySelectorAll('button')).toHaveLength(0);
+    expect([...s.querySelectorAll('button')].filter((b) => !b.closest('[data-role-origins]'))).toHaveLength(0);
   });
 
   it('does not offer an invitation to a member who has left', async () => {

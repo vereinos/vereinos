@@ -485,3 +485,52 @@ func TestDirectoryWithoutGuests(t *testing.T) {
 		t.Fatalf("guest listed: %s", r.raw)
 	}
 }
+
+// fakeGroups stands in for roles.Service.GroupHolders.
+type fakeGroups struct {
+	holders map[string][]string
+	err     error
+}
+
+func (f fakeGroups) GroupHolders(context.Context) (map[string][]string, error) {
+	return f.holders, f.err
+}
+
+// Holders through groups are listed with the direct ones, each once,
+// never for a built-in role; modules learn neither group nor origin
+// (part 3 of the club structure).
+func TestDirectoryGroupHolders(t *testing.T) {
+	e := newEnv(t)
+	var err error
+	logger := slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	groups := fakeGroups{holders: map[string][]string{"jugendwart": {accMax}, "trainer": {accErika}, "admin": {accAdmin}}}
+	if e.h, err = New(Options{Store: e.st, Clients: e.p, Groups: groups, Logger: logger}); err != nil {
+		t.Fatal(err)
+	}
+	r := e.get("chat")
+	got := decodeRoles(t, r)
+	want := []role{
+		{"jugendwart", roleNames["jugendwart"], e.subs("chat", accMax)},
+		{"kassenwart", roleNames["kassenwart"], e.subs("chat", accErika)},
+		{"trainer", roleNames["trainer"], e.subs("chat", accErika, accMax)},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("roles = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i].ID != want[i].ID || !slices.Equal(got[i].Members, want[i].Members) {
+			t.Fatalf("roles = %v, want %v", got, want)
+		}
+	}
+	if strings.Contains(r.raw, "group") || strings.Contains(r.raw, "origin") {
+		t.Fatalf("groups or origins in the directory: %s", r.raw)
+	}
+
+	groups.err = errors.New("resolver down")
+	if e.h, err = New(Options{Store: e.st, Clients: e.p, Groups: groups, Logger: logger}); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.get("chat"); r.status != http.StatusInternalServerError {
+		t.Fatalf("failing group holders = %d %s", r.status, r.raw)
+	}
+}

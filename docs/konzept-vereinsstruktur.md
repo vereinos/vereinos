@@ -21,8 +21,10 @@ departments (T1)             id UUIDv4, parent_id → departments, name     Baum
 fee_types (T1)               id UUIDv4, department_id → departments, name  Beitragsart je Abteilung
 department_memberships (T1)  id UUIDv4, member_id → members (CASCADE),     mehrere je Mitglied, Historie
                              department_id, fee_type_id?, started_on, ended_on?
-groups (T2)                  id, name, kind manual|rule, rule (JSON)       Regel: Abteilungen (+Unterabt.), Beitragsarten
-group_members (T2)           group_id, member_id (CASCADE)                 nur bei kind=manual
+groups (T2)                  id, key, name, kind manual|rule              Art fest (Trigger)
+group_rules (T2)             group_id (CASCADE), department_id, subtree,   Regel als Tabelle statt JSON: Fremdschlüssel
+                             fee_type_id? (beide RESTRICT)                 halten genannte Abteilungen/Beitragsarten
+group_members (T2)           group_id, member_id (CASCADE), added_at       nur bei kind=manual (Trigger)
 role_group_assignments (T3)  role_id, group_id                             Trigger lehnt role_id='admin' ab
 scoped_role_assignments (T4) principal_id, role_id, department_id          eigene Tabelle; Trigger lehnt 'admin' und nicht scopable Rechte ab
 ```
@@ -124,7 +126,7 @@ Alle Pfade nur über den Rückweg des Moduls (öffentlich `404`), mit dem Secret
 **Pflichten T4:**
 - (a) Eine Zugehörigkeit zu einem **bestehenden** Mitglied legt nur an, wer das Mitglied schon im Bereich hat oder das Recht vereinsweit hat; neue Mitglieder legt eine Abteilungsleitung nur zusammen mit einer Zugehörigkeit in ihrem Bereich an.
 - (b) Zugehörigkeiten außerhalb des Bereichs sind weder sichtbar noch änderbar; Zugehörigkeiten werden immer mit `WHERE id = ? AND member_id = ?` geladen (schon T1).
-- (c) **Nur vereinsweit** (Katalog-Kennzeichen `scopable=false`, im Trigger von `scoped_role_assignments` durchgesetzt): Austritt, Löschen auf Antrag, Einladung, vereinsweite Mitgliedsfelder bei Mitgliedern mit Zugehörigkeit außerhalb des Bereichs, alle `core.roles.*`, `core.accounts.*`, `core.privacy.manage`, `core.modules.manage`, `core.ai.manage`, `core.terminal.use`, `core.transport.apply`, `core.club.write`, `core.departments.write`, `core.guests.invite` (Gäste, [Konzept Gastkonten](konzept-gastkonten.md); Gast-Rechte liegen außerhalb der Wegeliste in Abschnitt 6).
+- (c) **Nur vereinsweit** (Katalog-Kennzeichen `scopable=false`, im Trigger von `scoped_role_assignments` durchgesetzt): Austritt, Löschen auf Antrag, Einladung, vereinsweite Mitgliedsfelder bei Mitgliedern mit Zugehörigkeit außerhalb des Bereichs, alle `core.roles.*`, `core.accounts.*`, `core.privacy.manage`, `core.modules.manage`, `core.ai.manage`, `core.terminal.use`, `core.transport.apply`, `core.club.write`, `core.departments.write`, `core.guests.invite` (Gäste, [Konzept Gastkonten](konzept-gastkonten.md); Gast-Rechte liegen außerhalb der Wegeliste in Abschnitt 6). Ebenso `core.groups.read` und `core.groups.write`: Eine Gruppe (von Hand oder nach Regel) kann Mitglieder aus jeder Abteilung enthalten, mit Geltungsbereich würden also Namen außerhalb des Bereichs sichtbar. Die `requires`-Prüfung einer Zuweisung mit Geltungsbereich verlangt, dass jede Voraussetzung eines Rechts **vereinsweit** wirkt (z. B. `core.members.read` vereinsweit für `core.groups.read`); eine Voraussetzung nur im Bereich genügt nicht.
 
 ## 7. Risiken
 
@@ -153,6 +155,7 @@ Alle Pfade nur über den Rückweg des Moduls (öffentlich `404`), mit dem Secret
 | E8 | Löschfrist beendeter Zugehörigkeiten eines aktiven Mitglieds? | `member_retention_years` volle Kalenderjahre nach dem Jahr des Endes. Zweck im Verzeichnis: „Nachweis der Zugehörigkeit (Abteilungsbeiträge, Ansprüche nach § 195 BGB)“. |
 | E9 | Namen von Mitgliedern ohne Konto an Module (`core.register.read`)? | Ja, nur als eigene, hervorgehobene Berechtigung, erst mit `subject_kind=member` samt allen Auslösern; Felder nur Name, Eintritt, Austritt, `sub`. |
 | E10 | Rollenvorschläge: bestehende Rollen erweitern? | Ja, einzeln abwählbar und hervorgehoben; Erweitern nur, wenn die bestätigende Person alle Rechte der Zielrolle hat (Regel 3), mit „wirkt für N Personen“. |
+| E11 | Wann enden Rollen über Gruppen eines Mitglieds mit Austrittsdatum? | **Entschieden 2026-11-19 (Maintainer): am Austrittstag**, wie direkte Rollen und wie die Gruppenzugehörigkeit, nicht schon beim Eintragen. Die Sperre `member_leaving` (Migration 0026) bleibt bei direkten Zuweisungen; Rollen über Gruppen eines Mitglieds mit Austrittsdatum laufen über die Prüfungen aus Abschnitt 6 (wer bindet oder aufnimmt, muss die Rolle vergeben dürfen; wer den Austritt einträgt, ändert oder zurücknimmt, muss sie verwalten dürfen). Umgesetzt in Teil 3-i, siehe [Rollen über Gruppen](rollen.md#rollen-über-gruppen). |
 
 ## 9. Teil 1 im Überblick
 

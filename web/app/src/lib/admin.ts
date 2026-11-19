@@ -30,6 +30,8 @@ export const ADMIN_RIGHTS = [
   'core.terminal.use',
   'core.transport.apply',
   'core.departments.write',
+  'core.groups.read',
+  'core.groups.write',
 ] as const;
 
 export function hasAnyRight(grants: Grants, rights: readonly string[]): boolean {

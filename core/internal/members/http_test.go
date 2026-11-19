@@ -23,12 +23,17 @@ type fakeAuth struct {
 	err       error
 	principal access.Principal
 	rights    []access.Right
+	// lacking is a right the principal does not hold.
+	lacking access.Right
 }
 
 func (f *fakeAuth) Authorize(_ *http.Request, right access.Right) (access.Principal, error) {
 	f.rights = append(f.rights, right)
 	if f.err != nil {
 		return access.Principal{}, f.err
+	}
+	if f.lacking != "" && right == f.lacking {
+		return access.Principal{}, access.Forbidden(right)
 	}
 	return f.principal, nil
 }
@@ -479,7 +484,7 @@ func TestAPILeaveGuard(t *testing.T) {
 			a := newAPI(t)
 			m := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
 			var by string
-			a.svc.SetLeaveGuard(func(_ context.Context, actor audit.Actor, _ string, _ bool) error {
+			a.svc.SetLeaveGuard(func(_ context.Context, actor audit.Actor, _ string, _ string) error {
 				by = actor.Type + "/" + actor.ID
 				return tc.guardErr
 			})
@@ -563,7 +568,7 @@ func TestAPICancelLeave(t *testing.T) {
 			}
 			m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
 			mustLeave(t, svc, m.ID, tc.left)
-			svc.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { return tc.guardErr })
+			svc.SetLeaveGuard(func(context.Context, audit.Actor, string, string) error { return tc.guardErr })
 			id := tc.id
 			if id == "" {
 				id = m.ID

@@ -411,7 +411,8 @@ func containerState(state, health string) string {
 }
 
 type errorJSON struct {
-	Error string `json:"error"`
+	Error  string            `json:"error"`
+	Fields map[string]string `json:"fields,omitempty"`
 }
 
 func writeError(w http.ResponseWriter, status int, code string) {

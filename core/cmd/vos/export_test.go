@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,17 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
+	"codeberg.org/oerm/vereinos/core/internal/clubexport"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
+	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
 // testKinds are the kinds as the core lists them for an administrator.
@@ -111,7 +123,7 @@ func TestExportUsage(t *testing.T) {
 		{[]string{"export", "members", "--format", "ics"}, "members offers the formats xlsx, csv, json, vcard", []string{kindsRoute}},
 		{[]string{"export", "calendar", "--format", "vcard"}, "calendar offers the formats", []string{kindsRoute}},
 		{[]string{"export", "roles", "--status", "all"}, "--status is for members and department memberships only", []string{kindsRoute}},
-		{[]string{"export", "roles", "--lang", "de"}, "--lang is for calendar only", []string{kindsRoute}},
+		{[]string{"export", "roles", "--lang", "de"}, "--lang is for calendar and groups only", []string{kindsRoute}},
 		{[]string{"export", "roles", "--columns", "name,title"}, `unknown column "title" for roles`, []string{kindsRoute}},
 	}
 	for _, tc := range cases {
@@ -340,5 +352,135 @@ func TestExportModuleKind(t *testing.T) {
 				t.Fatalf("calls = %v", got)
 			}
 		})
+	}
+}
+
+// allowAll is an administrator in a fresh session.
+type allowAll struct{}
+
+func (allowAll) Identify(*http.Request) (access.Principal, error) {
+	return access.Principal{ID: exportAdmin, Fresh: true}, nil
+}
+
+func (a allowAll) Authorize(r *http.Request, _ access.Right) (access.Principal, error) {
+	return a.Identify(r)
+}
+
+func (allowAll) HasRight(context.Context, string, access.Right) (bool, error) { return true, nil }
+
+func (allowAll) Guest(context.Context, string) (bool, error) { return false, nil }
+
+func (allowAll) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
+
+const exportAdmin = "aaaaaaaa-0000-4000-8000-000000000001"
+
+// Acceptance 5 of part 2c: vos export groups and group-members fetch the
+// export API of the core, so they get what the browser gets.
+func TestExportGroupsLikeBrowser(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{Key: make([]byte, audit.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms, err := members.New(st, log, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := roles.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := roles.New(st, log, cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	depts, err := departments.New(st, log, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gs, err := groups.New(st, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cal, err := calendar.New(calendar.Options{Store: st, Rights: allowAll{}, PublicURL: "https://verein.example",
+		Clients: func(context.Context) ([]oidc.Client, error) { return nil, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)
+	svc, err := clubexport.New(clubexport.Options{Store: st, Members: ms, Roles: rs, Calendar: cal, Departments: depts, Groups: gs, Audit: log,
+		Now: func() time.Time { return at }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := clubexport.NewHandler(svc, allowAll{}, allowAll{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	by := audit.Actor{Type: audit.ActorUser, ID: exportAdmin}
+	foot, err := depts.Create(ctx, by, departments.NewDepartment{Name: "Fußball"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	anna, err := ms.Create(ctx, by, members.NewMember{GivenName: "Anna", FamilyName: "Abel", JoinedOn: "2020-01-01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := depts.Add(ctx, by, anna.ID, departments.NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gs.Create(ctx, by, groups.NewGroup{Name: "Fußballer", Kind: groups.KindRule, Rule: []groups.RuleLine{{DepartmentID: foot.ID, Subtree: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	trainers, err := gs.Create(ctx, by, groups.NewGroup{Name: "Übungsleiter", Kind: groups.KindManual})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gs.AddMember(ctx, by, trainers.ID, anna.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	configDir(t)
+	serve := func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		kindsRoute:                              serve,
+		"GET /api/v1/club-export/groups":        serve,
+		"GET /api/v1/club-export/group-members": serve,
+	})
+	env := signIn(t, f)
+	browser := func(path string) string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/club-export/"+path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	for _, tc := range []struct {
+		args []string
+		path string
+		want []string
+	}{
+		{[]string{"export", "groups", "--format", "json"}, "groups?format=json&columns=name,kind,count",
+			[]string{`"name":"Fußballer","kind":"rule","count":1`, `"name":"Übungsleiter","kind":"manual","count":1`}},
+		{[]string{"export", "groups", "--columns", "name,rule", "--lang", "en"}, "groups?format=csv&columns=name,rule&lang=en",
+			[]string{"Fußballer,Fußball (with sub-departments)\r\n"}},
+		{[]string{"export", "group-members"}, "group-members?format=csv&columns=group,given_name,family_name,source",
+			[]string{"Fußballer,Anna,Abel,rule\r\n", "Übungsleiter,Anna,Abel,manual\r\n"}},
+	} {
+		r := runCLI(t, env, "", tc.args...)
+		if r.code != 0 {
+			t.Fatalf("%v = %+v", tc.args, r)
+		}
+		if want := browser(tc.path); r.stdout != want {
+			t.Errorf("%v = %q, the browser gets %q", tc.args, r.stdout, want)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(r.stdout, w) {
+				t.Errorf("%v = %q, want %q in it", tc.args, r.stdout, w)
+			}
+		}
 	}
 }

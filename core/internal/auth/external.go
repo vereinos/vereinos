@@ -23,6 +23,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth/extoidc"
 	"codeberg.org/oerm/vereinos/core/internal/store"
@@ -100,6 +101,8 @@ const (
 	codeExternalInUse   = "external_in_use"
 	codeExternalExists  = "external_exists"
 	codeInvalidToken    = "invalid_token"
+	// codeInviteRightsChanged: as ErrInviteRightsChanged.
+	codeInviteRightsChanged = "invite_rights_changed"
 )
 
 var (
@@ -680,17 +683,19 @@ func (s *Service) externalSession(ctx context.Context, tx *sql.Tx, accountID, pr
 }
 
 // externalInvite redeems the invitation of the ceremony like InviteFinish,
-// but the new account gets the external identity instead of a passkey and
-// the display name from the invitation page, not from the provider. Its
-// first sign-in counts as one without a factor.
+// with the same check of the roles the member reaches through groups, but
+// the new account gets the external identity instead of a passkey and the
+// display name from the invitation page, not from the provider. Its first
+// sign-in counts as one without a factor.
 func (s *Service) externalInvite(ctx context.Context, c ceremony, sub string) ExternalResult {
 	now := s.now().UTC().Truncate(time.Second)
 	acc := Account{ID: c.accountID, DisplayName: c.displayName, CreatedAt: now, Kind: KindRegular}
 	var in SignIn
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		var inviteID string
-		err := tx.QueryRowContext(ctx, `SELECT id, member_id FROM invitations WHERE token_hash = ? AND expires_at > ?`,
-			c.tokenHash[:], formatTime(now)).Scan(&inviteID, &acc.MemberID)
+		var invitedBy sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT id, member_id, invited_by FROM invitations WHERE token_hash = ? AND expires_at > ?`,
+			c.tokenHash[:], formatTime(now)).Scan(&inviteID, &acc.MemberID, &invitedBy)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrInvalidToken
 		}
@@ -703,6 +708,12 @@ func (s *Service) externalInvite(ctx context.Context, c ceremony, sub string) Ex
 		var verr *ValidationError
 		if err := s.checkMember(ctx, tx, acc.MemberID); errors.As(err, &verr) || errors.Is(err, ErrMemberLeft) || errors.Is(err, ErrHasAccount) {
 			return ErrInvalidToken
+		} else if err != nil {
+			return err
+		}
+		inviter := audit.Actor{Type: audit.ActorUser, ID: invitedBy.String}
+		if err := s.checkGroupRoles(ctx, tx, inviter, acc.MemberID); errors.Is(err, access.ErrForbidden) {
+			return ErrInviteRightsChanged
 		} else if err != nil {
 			return err
 		}
@@ -732,6 +743,8 @@ func (s *Service) externalInvite(ctx context.Context, c ceremony, sub string) Ex
 	switch {
 	case errors.Is(err, ErrInvalidToken):
 		return signInError(codeInvalidToken)
+	case errors.Is(err, ErrInviteRightsChanged):
+		return signInError(codeInviteRightsChanged)
 	case errors.Is(err, ErrExternalInUse):
 		return signInError(codeExternalInUse)
 	case err != nil:

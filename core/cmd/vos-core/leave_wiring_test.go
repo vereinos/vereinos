@@ -294,7 +294,7 @@ func TestLeaveLastAdminInTransaction(t *testing.T) {
 	if err := e.c.roles.UnassignAs(ctx, audit.Actor{Type: audit.ActorUser, ID: annaID}, e.adminID, roles.AdminRole); err != nil {
 		t.Fatal(err)
 	}
-	e.c.members.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { return nil })
+	e.c.members.SetLeaveGuard(func(context.Context, audit.Actor, string, string) error { return nil })
 	_, err := e.c.members.Leave(ctx, audit.Actor{Type: audit.ActorSystem, ID: "test"}, annaMember, day(0))
 	if !errors.Is(err, members.ErrLastAdmin) {
 		t.Fatalf("leave without guard = %v, want ErrLastAdmin", err)

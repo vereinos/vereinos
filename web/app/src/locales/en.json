@@ -27,7 +27,10 @@
     "import": "Import",
     "terminal": "Terminal",
     "transport": "Transport",
-    "departments": "Departments"
+    "departments": "Departments",
+    "structure": "Structure",
+    "groups": "Groups",
+    "structureTabs": "Departments and groups"
   },
   "settings": {
     "title": "Settings",
@@ -170,6 +173,7 @@
       "tooManyPasskeys": "More than 20 passkeys are not possible. Please remove one first.",
       "passkeyExists": "This device already has a passkey for your account.",
       "invalidLink": "This link is not valid (any more).",
+      "inviteRightsChanged": "This invitation can no longer be accepted because something in the club has changed since. Please ask your club for a new invitation. No account was created.",
       "notFound": "This no longer exists. Please reload the page.",
       "unknown": "Something went wrong. Please try again.",
       "externalFailed": "Signing in with the provider did not work. Please try again or sign in with your passkey.",
@@ -339,6 +343,7 @@
         "externalInUse": "Your account at this provider already belongs to another VereinOS account. Sign in with your passkey or choose another account at the provider.",
         "externalExists": "Your account is already linked with this provider. Unlink the old link first if you want to replace it.",
         "invalidToken": "This invitation link is not valid (any more). Please ask the person who invited you for a new link.",
+        "inviteRightsChanged": "This invitation can no longer be accepted because something in the club has changed since. Please ask your club for a new invitation. No account was created.",
         "general": "Something went wrong. Please try again or sign in with your passkey."
       }
     },
@@ -677,7 +682,9 @@
       "core_mcp_use": "Connect AI applications: connect Claude, ChatGPT or an IDE to your own account and let it read with your own rights; administration does not hold it by itself",
       "core_transport_apply": "Apply a transport: install the module updates of a plan, after a backup of every module and with a fresh confirmation",
       "core_departments_write": "Manage departments and fee types: create, rename, move and delete them; recommended for the board and the administration only",
-      "core_guests_invite": "Invite guests and helpers: invite people without membership with a one-time link to work together in modules and send them a new sign-in link; members only"
+      "core_guests_invite": "Invite guests and helpers: invite people without membership with a one-time link to work together in modules and send them a new sign-in link; members only",
+      "core_groups_read": "View groups and their members: manual groups and rule groups with their members and the groups of a member",
+      "core_groups_write": "Manage groups: create, rename and delete them, change the rule of a rule group and add members to or remove them from manual groups"
     },
     "rightShort": {
       "core_members_read": "Read members",
@@ -697,7 +704,9 @@
       "core_mcp_use": "Connect AI applications",
       "core_transport_apply": "Apply a transport",
       "core_departments_write": "Manage departments",
-      "core_guests_invite": "Invite guests and helpers"
+      "core_guests_invite": "Invite guests and helpers",
+      "core_groups_read": "View groups",
+      "core_groups_write": "Manage groups"
     },
     "account": {
       "label": "Roles",
@@ -725,7 +734,11 @@
       "title": "Take role?",
       "text": "{{name}} loses the role “{{role}}” and every right that only this role gives.",
       "self": "This is your own account: you lose these rights yourself right away. The page then reloads.",
-      "confirm": "Take"
+      "confirm": "Take",
+      "staysVia_one": "The role stays all the same through the group “{{groups}}”. Taking it only removes the direct role.",
+      "staysVia_other": "The role stays all the same through the groups “{{groups}}”. Taking it only removes the direct role.",
+      "staysHidden_one": "The role stays all the same through a group. Taking it only removes the direct role.",
+      "staysHidden_other": "The role stays all the same through {{count}} groups. Taking it only removes the direct role."
     },
     "notice": {
       "assigned": "{{name}} now has the role “{{role}}”.",
@@ -836,6 +849,72 @@
       "own": "You have this role yourself: you lose its rights at once unless another of your roles gives them. Your rights are loaded again afterwards.",
       "help": "Help: deleting roles",
       "confirm": "Delete"
+    },
+    "reach": {
+      "title": "Confirm the reach",
+      "count_one": "This role will then apply to {{count}} person.",
+      "count_other": "This role will then apply to {{count}} people.",
+      "why": "The role is bound to a rule group. Whoever falls under the rule later gets the role without being asked again.",
+      "rights": "Sensitive rights of the role: {{rights}}",
+      "help": "Help: roles through groups",
+      "cancel": "Cancel",
+      "confirm_one": "Grant to {{count}} person",
+      "confirm_other": "Grant to {{count}} people"
+    },
+    "groups": {
+      "title": "Groups",
+      "count_one": "Bound to {{count}} group",
+      "count_other": "Bound to {{count}} groups",
+      "countNone": "Not bound to any group",
+      "loading": "Loading groups …",
+      "loadErrorShort": "Groups could not be loaded",
+      "loadError": "The groups of this role could not be loaded.",
+      "retry": "Try again",
+      "intro": "Whoever is in one of these groups today and has an account holds the role. Binding and unbinding take effect at once, without “Save”.",
+      "noRead_one": "The role is bound to {{count}} group. Which one you only see with the right “View groups”. That is why you cannot bind a group here either.",
+      "noRead_other": "The role is bound to {{count}} groups. Which ones you only see with the right “View groups”. That is why you cannot bind a group here either.",
+      "empty": "This role is not bound to any group.",
+      "unknownGroup": "Unknown group",
+      "reach_one": "applies to {{count}} person",
+      "reach_other": "applies to {{count}} people",
+      "unbind": "Unbind",
+      "unbindTitle": "Unbind the group?",
+      "unbindText": "Whoever has the role “{{role}}” only through the group “{{group}}” loses it at once, and with it every right only this role gives.",
+      "add": "Add group",
+      "addTitle": "Add group",
+      "addIntro": "Everyone in the group with an account gets the role at once. For a rule group, people who join later get it by themselves.",
+      "choose": "Group",
+      "choosePlaceholder": "Choose a group",
+      "chooseRequired": "Choose a group.",
+      "option": {
+        "manual": "{{name}} (by hand)",
+        "rule": "{{name}} (by rule)"
+      },
+      "bind": "Bind",
+      "noCandidates": "There is no group the role is not bound to yet. Create groups under “Administration → Structure → Groups”.",
+      "help": "Help: roles through groups",
+      "notice": {
+        "bound": "The role is bound to “{{name}}”.",
+        "unbound": "The role is unbound from “{{name}}”."
+      },
+      "error": {
+        "adminNotAllowed": "The administration cannot be bound to a group. Give it to single accounts directly.",
+        "tooMany": "This group already has 10 roles. Unbind another role from it first.",
+        "forbidden": "You may not do this: only someone who holds every right of the role can bind and unbind it.",
+        "notFound": "This group or role no longer exists. The list has been loaded again.",
+        "general": "That did not work. Check the connection and try again."
+      }
+    },
+    "origins": {
+      "title": "Why does {{name}} have these roles?",
+      "loading": "Loading where the roles come from …",
+      "loadError": "Where the roles come from could not be loaded.",
+      "retry": "Try again",
+      "none": "No roles.",
+      "direct": "directly",
+      "viaGroupPrefix": "through group",
+      "viaHidden_one": "through a group",
+      "viaHidden_other": "through {{count}} groups"
     }
   },
   "clubWizard": {
@@ -1358,7 +1437,8 @@
       "structureText": "Set up departments and their fee types, then you can add members to them and filter by department.",
       "structureStart": "Set up departments",
       "structureNotNow": "Not now",
-      "structureFailed": "That could not be saved just now. Please try again."
+      "structureFailed": "That could not be saved just now. Please try again.",
+      "groups": "Groups by hand or by rule, across the departments."
     },
     "club": {
       "title": "Club",
@@ -2299,7 +2379,11 @@
       "departments": "Departments",
       "departmentsHint": "The tree of departments with their fee types.",
       "department_memberships": "Department memberships",
-      "department_membershipsHint": "Who is or was in which department, with fee type, start and end."
+      "department_membershipsHint": "Who is or was in which department, with fee type, start and end.",
+      "groups": "Groups",
+      "groupsHint": "Every group with its kind, rule and number of members today.",
+      "group_members": "Group members",
+      "group_membersHint": "Who is in which group today, by hand or by rule."
     },
     "columns": {
       "title": "Choose columns and filter",
@@ -2312,7 +2396,9 @@
         "calendar": "Only events for everybody that you also see in the calendar are included; events for a role or for you personally stay out. Titles, locations and descriptions may contain names: check them before you publish the file.",
         "module": "Only the entries you can see in {{module}} are included. Whoever gets the file must protect it and delete it once it is no longer needed.",
         "departments": "Departments and fee types name no persons. Some names may allow conclusions, though, such as “Rehabilitation sport”.",
-        "department_memberships": "Memberships are personal data and can hint at health, such as for “Rehabilitation sport”. Whoever gets the file must protect it and delete it when it is no longer needed."
+        "department_memberships": "Memberships are personal data and can hint at health, such as for “Rehabilitation sport”. Whoever gets the file must protect it and delete it when it is no longer needed.",
+        "groups": "Groups name no persons. Some names can still allow conclusions, such as “Rehabilitation sports”.",
+        "group_members": "Group members are personal data and can hint at health through the name of the group, such as “Rehabilitation sports”. Whoever receives the file must protect it and delete it when it is no longer needed."
       },
       "required": "Choose at least one column.",
       "personal": "personal data",
@@ -2328,7 +2414,8 @@
         "left_on": "Date of leaving",
         "status": "Status (active or left)",
         "id": "Member ID (internal identifier)",
-        "departments": "Departments (today, with path)"
+        "departments": "Departments (today, with path)",
+        "groups": "Groups (today, by name)"
       },
       "roles": {
         "id": "Role ID (internal identifier)",
@@ -2372,6 +2459,24 @@
         "started_on": "Start",
         "ended_on": "End",
         "status": "Status (current, future or past)"
+      },
+      "groups": {
+        "id": "Group ID (internal identifier)",
+        "key": "Short key",
+        "name": "Name",
+        "kind": "Kind (manual or rule)",
+        "rule": "Rule (departments and fee types)",
+        "count": "Members today (number)"
+      },
+      "group_members": {
+        "group_id": "Group ID (internal identifier)",
+        "group_key": "Short key of the group",
+        "group": "Group",
+        "source": "Source (manual or rule)",
+        "member_id": "Member ID (internal identifier)",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "added_at": "Added on (manual only)"
       }
     },
     "columnShort": {
@@ -2382,7 +2487,8 @@
         "left_on": "Left",
         "status": "Status",
         "id": "Member ID",
-        "departments": "Departments"
+        "departments": "Departments",
+        "groups": "Groups"
       },
       "roles": {
         "id": "Role ID",
@@ -2426,6 +2532,24 @@
         "started_on": "Start",
         "ended_on": "End",
         "status": "Status"
+      },
+      "groups": {
+        "id": "Group ID",
+        "key": "Short key",
+        "name": "Name",
+        "kind": "Kind",
+        "rule": "Rule",
+        "count": "Members"
+      },
+      "group_members": {
+        "group_id": "Group ID",
+        "group_key": "Short key",
+        "group": "Group",
+        "source": "Source",
+        "member_id": "Member ID",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "added_at": "Added"
       }
     },
     "status": {
@@ -2487,6 +2611,8 @@
         "members": "You lack the right “Read members” for this.",
         "roles": "You lack the right “Read roles” for this.",
         "role_assignments": "For this you need the rights “Read roles” and “Read members”.",
+        "groups": "You need the rights “View groups” and “Read members”.",
+        "group_members": "You need the rights “View groups” and “Read members”.",
         "calendar": "You lack the permission for this.",
         "module": "You lack the permission for this."
       },
@@ -2941,7 +3067,8 @@
       "too_many_roles": "The plan changes more than {{max}} roles. Adjust some of them by hand under “Administration → Roles” first.",
       "nothing_to_transport": "This installation has these versions and roles already. There is nothing to transport.",
       "unknown": "VereinOS cannot apply this plan.",
-      "config_by_hand": "The administration changes these settings on the server; then plan the transport again."
+      "config_by_hand": "The administration changes these settings on the server; then plan the transport again.",
+      "confirmation_required": "A role from the file is bound to a rule group here and would get a sensitive right. Someone has to confirm that in the role editor with the number of people affected. Add the right there and then choose the file again."
     },
     "blocker": {
       "core": "Core",
@@ -2991,7 +3118,8 @@
       "roles_forbidden": "You may not change these roles like this: you can only grant or take away rights you hold yourself. Nothing has changed.",
       "missing_requirement": "A role of the file would have a right without a right it needs, such as “Edit members” without “Read members”. Add the missing right in the other installation and download its stand again. Nothing has changed.",
       "storage": "This browser does not let the page remember the file. Choose it again later.",
-      "generic": "That did not work. Check the connection and try again."
+      "generic": "That did not work. Check the connection and try again.",
+      "confirmation_required": "A role is bound to a rule group here and would get a sensitive right. Add the right on the page of the role, where you confirm the number of people affected. Nothing has changed."
     },
     "progress": {
       "title": "Progress",
@@ -3126,7 +3254,8 @@
         "blocked": "VereinOS cannot apply this plan. The reasons are listed under “Obstacles”.",
         "core_update_running": "A core update is running already. Try again in a few minutes."
       }
-    }
+    },
+    "confirmationHelp": "Help: roles through groups"
   },
   "departments": {
     "title": "Departments",
@@ -3200,7 +3329,8 @@
     "inUse": {
       "sub_departments": "Not possible: the department has sub-departments.",
       "fee_types": "Not possible: the department has fee types. Delete them first.",
-      "memberships": "Not possible: members belong or belonged to it. Ended memberships stay as a record until their retention period ends."
+      "memberships": "Not possible: members belong or belonged to it. Ended memberships stay as a record until their retention period ends.",
+      "group_rules": "Not possible: a group rule names it. Change the rule of the group first."
     },
     "errors": {
       "required": "Please fill in.",
@@ -3482,6 +3612,7 @@
   "guestSignOut": {
     "title": "Sign out",
     "text": "You sign out on this device. You get back in with a new link from your host or, if you set one up, with your passkey.",
+    "pending": "Entries still waiting in a module on this device (for example, recorded without a connection) are only sent the next time you sign in on this device. Open the module with a connection first so they go out now.",
     "back": "Back to My guest access"
   },
   "helpers": {
@@ -3604,6 +3735,290 @@
       "title": "Invite a helper",
       "text": "You wanted to invite someone who helps you later.",
       "continue": "Continue"
+    }
+  },
+  "groups": {
+    "title": "Groups",
+    "intro": "Groups bring members together across departments: kept by hand like “Coaches”, or by a rule over the departments like “Youth football”.",
+    "help": "Help on groups",
+    "pageMenu": "More actions on groups",
+    "startWizard": "Start the assistant “Set up groups”",
+    "startWizardMore": "Create another group with the assistant",
+    "loading": "Loading the groups …",
+    "loadError": "The groups cannot be loaded right now.",
+    "retry": "Try again",
+    "empty": "The club has no groups yet.",
+    "emptyWrite": "The club has no groups yet. Create one, or let the assistant help you.",
+    "add": "New group",
+    "menuFor": "Actions for {{name}}",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "membersLink_one": "Show {{count}} member of {{name}} in the member list",
+    "membersLink_other": "Show {{count}} members of {{name}} in the member list",
+    "later": "Later",
+    "notNow": "Not now",
+    "back": "All groups",
+    "notFoundTitle": "Group not found",
+    "notFound": "This group does not exist (any more). Perhaps it was just deleted.",
+    "detailTitle": "Group",
+    "detailIntro": {
+      "manual": "A group by hand: you add members and remove them again. Whoever leaves the club drops out by itself.",
+      "rule": "A group by rule: who belongs today follows from departments and fee types. When a membership changes, the group changes with it."
+    },
+    "inMemberList": "Show in the member list",
+    "detailMembers_one": "{{count}} member today",
+    "detailMembers_other": "{{count}} members today",
+    "addMember": "Add member",
+    "addMemberTitle": "Add member",
+    "noMembers": {
+      "manual": "Nobody is in this group yet.",
+      "rule": "The rule applies to nobody today."
+    },
+    "remove": "Remove",
+    "print": {
+      "title": "Group – print view",
+      "back": "Back",
+      "print": "Print",
+      "asOf_one": "As of {{date}}, {{count}} member",
+      "asOf_other": "As of {{date}}, {{count}} members",
+      "familyName": "Family name",
+      "givenName": "Given name",
+      "note": "Signature/note"
+    },
+    "hint": {
+      "title": "Set up groups?",
+      "text": "The assistant creates your first group: a list by hand, such as the coaches, or a rule over the departments, such as the youth in football.",
+      "start": "Start the assistant"
+    },
+    "kind": {
+      "manual": "by hand",
+      "rule": "by rule",
+      "manualLong": "By hand",
+      "ruleLong": "By rule",
+      "ruleBlocked": "Only possible once the club has departments. Create them with the assistant “Set up departments”."
+    },
+    "source": {
+      "manual": "by hand",
+      "rule": "by rule"
+    },
+    "action": {
+      "print": "Print",
+      "rename": "Rename",
+      "delete": "Delete"
+    },
+    "dialog": {
+      "create": "New group",
+      "rename": "Rename {{name}}",
+      "name": "Name",
+      "nameHint": "For example “Coaches” or “Youth football”. At most 64 characters.",
+      "more": "More",
+      "key": "Key",
+      "keyHint": "Short name for export and command line: lower-case letters a–z, digits and hyphens.",
+      "suggestKey": "Suggest a key from the name",
+      "kind": "How do members get into the group?",
+      "createSubmit": "Create",
+      "toRule": "On to the rule",
+      "save": "Save",
+      "delete": "Delete {{name}}?",
+      "deleteText": {
+        "manual": "The group and its entries are deleted. The members themselves stay. This cannot be undone.",
+        "rule": "The group and its rule are deleted. Departments and members stay. This cannot be undone."
+      }
+    },
+    "notice": {
+      "created": "{{name}} is created. Now add members.",
+      "saved": "Saved.",
+      "deleted": "Group deleted.",
+      "wizardDone": "{{name}} is created.",
+      "added": "{{name}} is in the group now.",
+      "removed": "{{name}} is no longer in the group.",
+      "ruleSaved": "The rule is saved."
+    },
+    "rule": {
+      "title": "Rule",
+      "intro": "A member belongs when one of the lines applies: a current membership in the department, if you like with its sub-departments or with one fee type only.",
+      "add": "Add line",
+      "full": "No more: a rule has at most {{max}} lines.",
+      "line": "Line {{n}}",
+      "remove": "Remove line {{n}}",
+      "removed": "Line {{n}} removed.",
+      "department": "Department",
+      "chooseDepartment": "Choose a department",
+      "subtree": "With sub-departments",
+      "feeType": "Fee type",
+      "anyFee": "All fee types",
+      "feeSubtree": "Only without sub-departments.",
+      "feeNone": "This department has no fee types.",
+      "preview_one": "Applies to {{count}} member today.",
+      "preview_other": "Applies to {{count}} members today.",
+      "previewLoading": "Counting …",
+      "previewIdle": "Choose a department in every line to see how many members the rule applies to today.",
+      "departmentRequired": "Choose a department.",
+      "save": "Save rule",
+      "text": "{{department}}",
+      "textSubtree": "{{department}} with sub-departments",
+      "textFee": "{{department}}, fee type {{fee}}"
+    },
+    "picker": {
+      "loading": "Loading the members …",
+      "error": "The members cannot be loaded right now.",
+      "search": "Search member",
+      "results": "Members found",
+      "none": "Nobody matches the search.",
+      "noneLeft": "All active members are in the group already.",
+      "more": "{{shown}} of {{total}} matches. Type more of the name.",
+      "count_one": "{{count}} match",
+      "count_other": "{{count}} matches"
+    },
+    "member": {
+      "title": "Groups",
+      "loading": "Loading the groups …",
+      "loadError": "The groups of this member cannot be loaded right now.",
+      "none": "The member is in no group.",
+      "byRule": "by rule",
+      "add": "Add to group",
+      "addTitle": "Add to group",
+      "addSubmit": "Add",
+      "group": "Group",
+      "choose": "Choose a group",
+      "chooseRequired": "Choose a group.",
+      "noManual": "There is no other group by hand.",
+      "manualOnly": "Only groups by hand are listed. A member gets into a group by rule through its departments.",
+      "added": "The member is in {{name}} now.",
+      "removed": "The member is no longer in {{name}}."
+    },
+    "filter": {
+      "label": "Group",
+      "all": "All groups",
+      "gone": "Group no longer exists",
+      "loading": "Loading the members of the group …",
+      "error": "The members of this group cannot be loaded right now. Choose another group or “All groups”."
+    },
+    "errors": {
+      "exists": "Another group has this name or key already.",
+      "exists_name": "There is a group with this name already.",
+      "exists_key": "Another group has this key already.",
+      "rule_group": "The members of a group by rule follow from its rule. Nobody can be added or removed there by hand.",
+      "forbidden": "You lack the right for this.",
+      "notFound": "The group or the member no longer exists. Reload the page.",
+      "generic": "That did not work. Please try again.",
+      "invalid": "Please check the entries.",
+      "code": {
+        "required": "Please fill in.",
+        "too_long": "That is too long: at most 64 characters.",
+        "invalid_chars": "Contains characters that are not allowed.",
+        "too_many": "The maximum is reached.",
+        "unknown": "That no longer exists. Reload the page.",
+        "other_department": "The fee type belongs to another department.",
+        "duplicate": "This line is in the rule already.",
+        "fixed": "This cannot be changed afterwards.",
+        "left": "The member has left the club already.",
+        "invalid": "Please check the entries.",
+        "invalid_date": "Please enter a valid date.",
+        "exists": "That exists already.",
+        "conflict": "Group and department cannot both be chosen as filter."
+      },
+      "field": {
+        "name": {
+          "required": "Please enter a name.",
+          "too_long": "The name has at most 64 characters.",
+          "invalid_chars": "The name contains characters that are not allowed, such as control characters."
+        },
+        "key": {
+          "required": "Please enter a key.",
+          "too_long": "The key has at most 64 characters.",
+          "invalid_chars": "The key may only contain lower-case letters a–z, digits and hyphens."
+        },
+        "kind": {
+          "required": "Choose whether the group is kept by hand or by rule.",
+          "invalid": "There is no such kind of group.",
+          "fixed": "The kind of a group cannot change. Create a new group for that."
+        },
+        "rule": {
+          "required": "The rule needs at least one line.",
+          "too_many": "A rule has at most 20 lines.",
+          "invalid": "Only a group by rule has a rule."
+        },
+        "line": {
+          "duplicate": "Line {{line}} is the same as a line above it."
+        },
+        "department": {
+          "unknown": "Line {{line}}: this department no longer exists. Reload the page."
+        },
+        "feeType": {
+          "unknown": "Line {{line}}: this fee type no longer exists. Reload the page.",
+          "other_department": "Line {{line}}: the fee type belongs to another department."
+        },
+        "subtree": {
+          "invalid": "Line {{line}}: a fee type can only be chosen without sub-departments."
+        },
+        "member": {
+          "unknown": "This member no longer exists. Reload the page.",
+          "left": "The member has left the club and can no longer be added."
+        },
+        "groups": {
+          "too_many": "The club has 200 groups already. More are not possible."
+        },
+        "day": {
+          "invalid_date": "Please enter a valid date."
+        }
+      }
+    },
+    "roles": {
+      "title": "Roles of this group",
+      "intro": "Whoever is in the group and has an account holds these roles. You bind and unbind them on the page of the role.",
+      "count_one": "{{count}} role is bound to this group.",
+      "count_other": "{{count}} roles are bound to this group.",
+      "loading": "Loading roles …",
+      "loadError": "The roles could not be loaded.",
+      "help": "Help: roles of a group",
+      "lockedDelete": "Roles are bound to “{{name}}”. That is why it can only be deleted on a computer."
+    }
+  },
+  "groupsWizard": {
+    "progress": "Step {{step}} of {{total}}",
+    "checkFields": "Please check the marked entries.",
+    "failed": "The group could not be created: {{reason}}",
+    "partly": "{{group}} is created, {{done}} are in it. Adding {{name}} did not work: {{reason}} “Create” tries the rest again.",
+    "partlyNone": "{{group}} is created, but has no members yet. Adding {{name}} did not work: {{reason}} “Create” tries the members again.",
+    "back": "Back",
+    "next": "Next",
+    "create": "Create",
+    "saving": "Creating …",
+    "skipHint": "“Later” asks again on your next visit to the groups page. “Not now” asks no more in this browser; you then start the assistant from the menu of the groups page.",
+    "kind": {
+      "title": "What do you need groups for?",
+      "intro": "A group brings members together, for a list or a message, say. Choose how members get in.",
+      "example": {
+        "manual": "You choose the members yourself. For example: coaches.",
+        "rule": "The members follow from departments and fee types. For example: youth football."
+      },
+      "toDepartments": "Set up departments"
+    },
+    "name": {
+      "title": "What is the group called?",
+      "intro": "The name shows in lists and filters. We suggest the key; you can change it under “More”."
+    },
+    "content": {
+      "title": {
+        "manual": "Who belongs to it?",
+        "rule": "By which rule?"
+      },
+      "intro": {
+        "manual": "Choose the members. You can also skip this and do it later on the page of the group.",
+        "rule": "Choose departments, if you like with sub-departments or one fee type. A member belongs when one line applies."
+      },
+      "chosen_one": "{{count}} member chosen",
+      "chosen_other": "{{count}} members chosen",
+      "skip": "Skip"
+    },
+    "summary": {
+      "title": "All correct?",
+      "intro": "Check the entries. “Create” creates the group.",
+      "listTitle": "The new group",
+      "members": "Members",
+      "noMembers": "None yet; you add them later.",
+      "exists": "The group is created already; only members are missing."
     }
   }
 }

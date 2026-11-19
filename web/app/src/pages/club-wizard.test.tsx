@@ -702,6 +702,33 @@ describe('club wizard: you in the club', () => {
     await flush();
     expect(heading(app.container)?.textContent).toBe('Dein Verein');
   });
+
+  it('stays at the stored member step with core.members.write', async () => {
+    const { app } = await atMemberStep({ rights: rightsOnly('core.club.write', 'core.members.write') });
+    expect(heading(app.container)?.textContent).toBe('Du im Verein');
+    expect(progress(app.container)).toBe('Schritt 3 von 5');
+  });
+
+  it('goes on from the stored member step without core.members.write', async () => {
+    const { app } = await atMemberStep({ rights: rightsOnly('core.club.write') });
+    expect(heading(app.container)?.textContent).toBe('Domain');
+    expect(progress(app.container)).toBe('Schritt 4 von 5');
+  });
+
+  it('stays at the stored member step while the rights are unknown and goes on once they lack core.members.write', async () => {
+    let rights: () => Response = () => jsonResponse({ error: 'internal' }, 500);
+    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 2 } });
+    stubApi({ routes: { ...api.routes, 'GET /api/v1/me/rights': () => rights() } });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    expect(heading(app.container)?.textContent).toBe('Du im Verein');
+    // The rights arrive after the wizard state: coming back to the window asks again.
+    rights = () => jsonResponse(rightsOnly('core.club.write'));
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    await flush();
+    expect(heading(app.container)?.textContent).toBe('Domain');
+    expect(progress(app.container)).toBe('Schritt 4 von 5');
+  });
 });
 
 describe('home page and club', () => {

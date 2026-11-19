@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, Network, ScrollText, ShieldCheck, SquareTerminal, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, Network, ScrollText, ShieldCheck, SquareTerminal, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { RIGHT_AI_MANAGE } from '@/lib/ai';
@@ -8,6 +8,7 @@ import { EXPORT_PATH } from '@/lib/club-export';
 import { IMPORT_PATH } from '@/lib/club-import';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { ERASURES_PATH } from '@/lib/erasures';
+import { GROUPS_PATH, RIGHT_GROUPS_READ } from '@/lib/groups';
 import { INBOX_PATH } from '@/lib/inbox';
 import { INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
@@ -33,7 +34,25 @@ export interface Destination {
   hint?: string;
   /** Router state of the link, e.g. to start the setup wizard again. */
   linkState?: unknown;
+  /**
+   * Pages that share this destination, each with its own rights and tile:
+   * the destination leads to the first one allowed and is current on all
+   * of them; the pages link each other (StructureTabs).
+   */
+  sections?: Destination[];
 }
+
+/** Departments and groups: one destination "Structure" in the navigation, a tile each on the start page. */
+export const STRUCTURE_SECTIONS: Destination[] = [
+  {
+    to: DEPARTMENTS_PATH,
+    label: 'nav.departments',
+    icon: Network,
+    anyOf: [RIGHT_MEMBERS_READ, RIGHT_DEPARTMENTS_WRITE],
+    hint: 'admin.home.departments',
+  },
+  { to: GROUPS_PATH, label: 'nav.groups', icon: UsersRound, anyOf: [RIGHT_GROUPS_READ], hint: 'admin.home.groups' },
+];
 
 /** The members' area: for every signed-in account. */
 export const MEMBER_DESTINATIONS: Destination[] = [
@@ -45,19 +64,22 @@ export const MEMBER_DESTINATIONS: Destination[] = [
 
 /**
  * The administration area under /verwaltung. The navigation rail from 600px
- * shows all of them (M3: up to seven); the navigation bar below 600px at
- * most BAR_MAX, the rest behind "More" (Navigation). Modules and the
- * terminal are tiles (ADMIN_TILES). Destinations with a hint are tiles on the start page too.
+ * shows all of them (M3: up to seven, so keep at most seven here; pages
+ * that belong together share one destination with sections); the
+ * navigation bar below 600px at most BAR_MAX, the rest behind "More"
+ * (Navigation). Modules and the terminal are tiles (ADMIN_TILES).
+ * Destinations with a hint, and sections with one, are tiles on the start
+ * page too.
  */
 export const ADMIN_DESTINATIONS: Destination[] = [
   { to: ADMIN_PATH, label: 'nav.overview', icon: LayoutGrid },
   { to: MEMBERS_PATH, label: 'nav.members', icon: Users, anyOf: [RIGHT_MEMBERS_READ], hint: 'admin.home.members' },
   {
     to: DEPARTMENTS_PATH,
-    label: 'nav.departments',
+    label: 'nav.structure',
     icon: Network,
-    anyOf: [RIGHT_MEMBERS_READ, RIGHT_DEPARTMENTS_WRITE],
-    hint: 'admin.home.departments',
+    anyOf: STRUCTURE_SECTIONS.flatMap((d) => d.anyOf ?? []),
+    sections: STRUCTURE_SECTIONS,
   },
   { to: INBOX_ADMIN_PATH, label: 'nav.inbox', icon: Inbox, anyOf: [RIGHT_INBOX_MANAGE], hint: 'admin.home.inbox' },
   { to: ACCOUNTS_PATH, label: 'nav.accounts', icon: KeyRound, anyOf: [RIGHT_ACCOUNTS_READ], hint: 'admin.home.accounts' },
