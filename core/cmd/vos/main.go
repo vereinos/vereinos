@@ -41,10 +41,13 @@ const usage = `vos – VereinOS administration
   vos members erase <id> --yes      erase a member at once, on request, with
                                     its account and its data in the modules
 
-  vos roles list [--json]           roles with their rights
+  vos roles list [--json]           roles with their rights, then the
+                                    assignments with a scope
   vos roles rights                  the catalog of rights
-  vos roles assign <role> <principal>
-  vos roles unassign <role> <principal>
+  vos roles assign <role> <principal> [--department <id>]
+  vos roles unassign <role> <principal> [--department <id>]
+                                    with --department only for that
+                                    department and its sub-departments
 
   vos groups list [--json]          groups with key, name, kind and the
                                     number of members today

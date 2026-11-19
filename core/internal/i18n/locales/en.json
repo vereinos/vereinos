@@ -81,7 +81,8 @@
       "mcp": "Core: connected AI applications",
       "department_memberships": "Core: departments",
       "helpers": "Core: helpers and hosts",
-      "groups": "Core: groups"
+      "groups": "Core: groups",
+      "scoped_roles": "Core: roles with a scope"
     },
     "sstatus": {
       "ok": "complete",
@@ -106,7 +107,8 @@
       "department_memberships": "memberships in departments",
       "groups": "groups (manual and today from a rule)",
       "helpers": "helpers",
-      "hosts": "hosts"
+      "hosts": "hosts",
+      "scoped_roles": "roles with a scope (role and department)"
     },
     "noMailLog": "The core keeps no sending log per person: it stores no e-mails to you and no recipient addresses. So there is no file for it. Changes to the setup of the club's mailbox are in the audit log (entries mail.*) in core/person.json."
   },
