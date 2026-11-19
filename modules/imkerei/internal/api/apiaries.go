@@ -288,7 +288,8 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 // share that cannot be, an ID, a product name or a stock item that is
 // taken, an item with movements, a split to undo with records, an
 // inspection no longer planned or changed since, a completed harvest to
-// delete or a HARVEST action to change on its own, 503
+// delete, a HARVEST action to change on its own, a sale reversed already
+// or a clientId used for another sale, 503
 // without a directory, 413 for a body too large, 500 (logged) for the
 // rest.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -300,6 +301,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var harvest *store.HarvestError
 	var stock *store.StockError
 	var honey *store.HoneyError
+	var sale *store.SaleError
 	switch {
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
@@ -323,6 +325,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, honey.Msg)
 	case errors.As(err, &honey):
 		writeError(w, http.StatusBadRequest, honey.Msg)
+	case errors.As(err, &sale) && sale.Conflict:
+		writeError(w, http.StatusConflict, sale.Msg)
+	case errors.As(err, &sale):
+		writeError(w, http.StatusBadRequest, sale.Msg)
 	case errors.Is(err, store.ErrHarvestAction):
 		writeError(w, http.StatusConflict, "HARVEST actions change with their harvest; reopen the harvest instead")
 	case errors.As(err, &batch) && batch.Missing:

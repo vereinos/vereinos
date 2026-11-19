@@ -269,6 +269,12 @@ type stockMovementExportJSON struct {
 	CreatedBySubject bool `json:"createdBySubject"`
 }
 
+// salesSettingsExportJSON is the setting of sales of the subject.
+type salesSettingsExportJSON struct {
+	Commercial bool   `json:"commercial"`
+	UpdatedAt  string `json:"updatedAt"`
+}
+
 // withdrawalAckExportJSON is the confirmation of the withdrawal conflicts
 // of a lot.
 type withdrawalAckExportJSON struct {
@@ -465,8 +471,17 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		// Attachments are its receipts; held ones belong to a purchase the
 		// medicine record holds. The contents are in files.
 		Attachments []attachmentExportJSON `json:"attachments"`
+		// SalesSettings is its setting of sales, null without; Sales are
+		// its sales and reversals with lines, copy of the buyer and
+		// retainUntil, also those kept after /vos/erase; Customers its
+		// customers.
+		SalesSettings *salesSettingsExportJSON `json:"salesSettings"`
+		Sales         []saleJSON               `json:"sales"`
+		Customers     []customerJSON           `json:"customers"`
 	}{
 		Attachments:         make([]attachmentExportJSON, 0, len(data.Attachments)),
+		Sales:               make([]saleJSON, 0, len(data.Sales)),
+		Customers:           make([]customerJSON, 0, len(data.Customers)),
 		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
 		TreatmentProducts:   make([]productJSON, 0, len(data.TreatmentProducts)),
 		StockItems:          make([]stockItemExportJSON, 0, len(data.StockItems)),
@@ -607,6 +622,20 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			TargetID: a.TargetID, Held: a.Held})
 		exported = append(exported, exportFileJSON{ID: a.ID, Name: a.Name, Type: a.Type, Size: a.Size, SHA256: a.SHA256})
 	}
+	if data.SalesSettings != nil {
+		out.SalesSettings = &salesSettingsExportJSON{data.SalesSettings.Commercial, store.FormatTime(data.SalesSettings.UpdatedAt)}
+	}
+	for _, x := range data.Sales {
+		j, err := saleOut(x)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
+		out.Sales = append(out.Sales, j)
+	}
+	for _, c := range data.Customers {
+		out.Customers = append(out.Customers, customerOut(c))
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Contract string           `json:"contract"`
 		Module   string           `json:"module"`
@@ -638,13 +667,14 @@ type exportFileJSON struct {
 // checks, harvests and shares, its honey lots, fillings and jar types, its
 // feed types, treatment products and stock, its shares of
 // apiaries of others, its link as the creator of inspections, actions
-// and quick checks there and its keeper data, and ends the subject's
-// sessions. The entries of
-// its medicine record are held first while the record lasts (store.Erase);
-// then retained names medicine_record_holds, without content. The
-// protected receipts of the held purchases stay with them (attachments,
-// held); the files of the others go after the commit.
-// It is idempotent and answers the same until the hold ends.
+// and quick checks there, its keeper data, its customers and its setting
+// of sales, and ends the subject's sessions. The entries of its medicine
+// record are held first while the record lasts (store.Erase); then
+// retained names medicine_record_holds, without content. The protected
+// receipts of the held purchases stay with them (attachments, held); the
+// files of the others go after the commit. Its sales stay in place until
+// their retain_until; then retained names sales.
+// It is idempotent and answers the same until the holds end.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -676,6 +706,9 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	retained := []string{}
 	if len(left.HeldRecords) > 0 {
 		retained = append(retained, "medicine_record_holds")
+	}
+	if len(left.Sales) > 0 {
+		retained = append(retained, "sales")
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Contract string   `json:"contract"`
@@ -826,6 +859,32 @@ var (
 	byKeeperOrErase = i18n{
 		De: "Bis die Halterin oder der Halter sie löscht oder /vos/erase läuft",
 		En: "Until the keeper deletes them or /vos/erase runs",
+	}
+	// salesPurpose, salesDuty, salesRetention and salesRecipients are those
+	// of sales (3e-i).
+	salesPurpose = i18n{
+		De: "Verkauf von Honig und anderer Fertigware der eigenen Imkerei mit Belegnummer: Bestand je Los, Rückverfolgung (Art. 18 VO (EG) 178/2002), Auswertung; bei gewerblichen Halterinnen und Haltern Buchungsbeleg",
+		En: "Selling honey and other finished goods of one's own beekeeping with a receipt number: stock per lot, tracing (Art. 18 Regulation (EC) 178/2002), evaluation; for commercial keepers the accounting record",
+	}
+	salesDuty = i18n{
+		De: "Art. 6 Abs. 1 lit. b und f DSGVO (Leistung des Vereins für seine Mitglieder); für die Halterin oder den Halter Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 18 VO (EG) 178/2002, gewerblich auch § 147 AO; Löschung bis zur Frist ausgesetzt (Art. 17 Abs. 3 lit. b DSGVO)",
+		En: "Art. 6(1)(b) and (f) GDPR (service of the club for its members); for the keeper Art. 6(1)(c) GDPR in conjunction with Art. 18 Regulation (EC) 178/2002, commercially also § 147 AO; erasure suspended until the end of the period (Art. 17(3)(b) GDPR)",
+	}
+	salesRetention = i18n{
+		De: "Unveränderbar bis zum Ende der Frist, dann automatisch gelöscht (beim Start und stündlich): nicht gewerblich (Vorgabe) 3 Jahre ab Ende des Kalenderjahres des Belegs, gewerblich 10 Jahre (R8). Die Frist steht beim Schreiben fest (Schalter „gewerblich“ zu diesem Zeitpunkt), ein Storno hat mindestens die seines Verkaufs. Bleibt nach dem Löschen des Kunden und nach /vos/erase an Ort und Stelle",
+		En: "Immutable until the end of the period, then deleted automatically (at start and every hour): not commercial (default) 3 years after the end of the calendar year of the receipt, commercial 10 years (R8). The period is fixed when the sale is written (switch \"commercial\" at that time), a reversal has at least that of its sale. Stays in place after the customer is deleted and after /vos/erase",
+	}
+	salesRecipients = i18n{
+		De: "Nur die Halterin oder der Halter (Recht imkerei.verkauf), keine Helfer und Gäste; Auskunft über /vos/export und für Kunden über den Export des Kunden",
+		En: "Only the keeper (right imkerei.verkauf), no helpers or guests; access requests through /vos/export and for customers through the export of the customer",
+	}
+	customersOfKeepers = i18n{
+		De: "Kundinnen und Kunden von Halterinnen und Haltern (auch Nichtmitglieder, auch Läden als Wiederverkäufer)",
+		En: "Customers of keepers (non-members too, also shops as resellers)",
+	}
+	customerContract = i18n{
+		De: "Für die Halterin oder den Halter Art. 6 Abs. 1 lit. b und f DSGVO (Kaufvertrag, Kontakt); der Verein verarbeitet im Auftrag (Art. 28 DSGVO, R12)",
+		En: "For the keeper Art. 6(1)(b) and (f) GDPR (contract of sale, contact); the club processes on behalf (Art. 28 GDPR, R12)",
 	}
 	recordDuty = i18n{
 		De: "Art. 6 Abs. 1 lit. b und f DSGVO (Leistung des Vereins für seine Mitglieder); für die Halterin oder den Halter Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 108 VO (EU) 2019/6",
@@ -1148,8 +1207,8 @@ var (
 			ID: "stock_items", Storage: "stock_items", Purpose: stockKeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Lager an Tierarzneimitteln, Arbeitsmaterial und Fertigware Honig: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Sorte und Gebinde der Fertigware, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
-				En: "Stock of veterinary medicines, working material and finished honey: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, honey type and container of finished goods, minimum quantity, notes (free text), archived, timestamps",
+				De: "Lager an Tierarzneimitteln, Arbeitsmaterial und Fertigware Honig: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Sorte und Gebinde der Fertigware, Mindestbestand, Verkaufspreis und Steuersatz, Notizen (Freitext), archiviert, Zeitstempel",
+				En: "Stock of veterinary medicines, working material and finished honey: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, honey type and container of finished goods, minimum quantity, sale price and tax rate, notes (free text), archived, timestamps",
 			},
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur die Einheit des Postens zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Name, Bestand und Kennung; Auskunft über /vos/export",
@@ -1160,8 +1219,8 @@ var (
 			ID: "stock_movements", Storage: "stock_movements", Purpose: stockKeeping, Subjects: members, LegalBasis: recordDuty,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Erwerb, Korrektur, Verbrauch und Abfüllung: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge oder Los, Ablaufdatum oder Mindesthaltbarkeit, Preis, Notiz (Freitext), die Behandlung, Fütterung oder Abfüllung der Bewegung; pseudonyme Kennung der Person, die gebucht hat, nur bei Abfüllungen (immer die Halterin oder der Halter)",
-				En: "Acquisition, correction, consumption and filling: type, quantity, date, supplier (free text, may be a natural person), lot, expiry or best-before date, price, note (free text), the treatment, feeding or filling of the movement; pseudonymous identifier of the person who booked it for fillings only (always the keeper)",
+				De: "Erwerb, Korrektur, Verbrauch, Abfüllung und Verkauf: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge oder Los, Ablaufdatum oder Mindesthaltbarkeit, Preis, Notiz (Freitext), die Behandlung, Fütterung, Abfüllung oder Verkaufsposition der Bewegung; pseudonyme Kennung der Person, die gebucht hat, nur bei Abfüllungen und Verkäufen (immer die Halterin oder der Halter)",
+				En: "Acquisition, correction, consumption, filling and sale: type, quantity, date, supplier (free text, may be a natural person), lot, expiry or best-before date, price, note (free text), the treatment, feeding, filling or line of a sale of the movement; pseudonymous identifier of the person who booked it for fillings and sales only (always the keeper)",
 			},
 			Retention: i18n{
 				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung, Fütterung oder Abfüllung. Erwerb und Korrekturen von Tierarzneimitteln bleiben nach /vos/erase gesperrt (medicine_record_holds), solange das Bestandsbuch der Person läuft: bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; Arbeitsmaterial wird nicht gesperrt",
@@ -1294,6 +1353,82 @@ var (
 			Recipients: i18n{
 				De: "Nur die Person selbst (Druckansicht des eigenen Bestandsbuchs), nie Helfer; Auskunft über /vos/export",
 				En: "Only the person (printed view of its own record), never helpers; access requests through /vos/export",
+			},
+		},
+		{
+			ID: "sales", Storage: "sales", Subjects: members, LegalBasis: salesDuty, Purpose: salesPurpose, Retention: salesRetention,
+			RecipientCategories: internalOnly, Recipients: salesRecipients,
+			Categories: i18n{
+				De: "Verkäufe und Stornos ohne Kunden (anonym): pseudonyme Kennung der Halterin oder des Halters (je Modul), Belegnummer, Datum, Kanal, Zahlart, Notiz (Freitext, höchstens 500 Zeichen; der Hinweis bittet, keine Personen zu nennen), Storno-Bezug, Kennung der Offline-Anfrage (clientId) mit Prüfsumme ihres Inhalts, Aufbewahrungsfrist, Zeitstempel",
+				En: "Sales and reversals without a customer (anonymous): pseudonymous identifier of the keeper (per module), receipt number, date, channel, payment, note (free text, at most 500 characters; the hint asks not to name people), link to the reversal, identifier of the offline request (clientId) with a checksum of its content, retention date, timestamps",
+			},
+		},
+		{
+			ID: "sales.buyer", Storage: "sales", Subjects: customersOfKeepers, LegalBasis: salesDuty, Retention: salesRetention,
+			RecipientCategories: internalOnly, Recipients: salesRecipients,
+			Purpose: i18n{
+				De: "Rückverfolgung des Honigs eine Stufe vor (Art. 18 VO (EG) 178/2002, R4); bei gewerblichen Halterinnen und Haltern auch Buchungsbeleg. Die Halterin oder der Halter ist Verantwortliche, der Verein Auftragsverarbeiter (R12)",
+				En: "Tracing the honey one step forward (Art. 18 Regulation (EC) 178/2002, R4); for commercial keepers also the accounting record. The keeper is the controller, the club the processor (R12)",
+			},
+			Categories: i18n{
+				De: "Käufer-Kopie im Verkauf: Name und Anschrift (Straße, PLZ, Ort, Land) des Kunden zum Zeitpunkt des Verkaufs; keine E-Mail, kein Telefon, keine Notizen. Bleibt nach dem Löschen des Kunden und nach /vos/erase der Halterin oder des Halters unverändert im Verkauf",
+				En: "Copy of the buyer in the sale: name and address (street, postal code, city, country) of the customer when the sale was written; no e-mail, phone or notes. Stays unchanged in the sale after the customer is deleted and after /vos/erase of the keeper",
+			},
+		},
+		{
+			ID: "sale_lines", Storage: "sale_lines", Subjects: members, LegalBasis: salesDuty, Purpose: salesPurpose, Retention: salesRetention,
+			RecipientCategories: internalOnly, Recipients: salesRecipients,
+			Categories: i18n{
+				De: "Positionen eines Verkaufs: Lagerposten (Kennung), Kopie von Bezeichnung und Einheit, Menge, Einzelpreis, Steuersatz, Los; Personenbezug nur über den Verkauf",
+				En: "Lines of a sale: stock item (identifier), copy of description and unit, quantity, unit price, tax rate, lot; personal only through the sale",
+			},
+		},
+		{
+			ID: "customers", Storage: "customers", Subjects: customersOfKeepers, LegalBasis: customerContract,
+			RecipientCategories: internalOnly, Recipients: salesRecipients,
+			Purpose: i18n{
+				De: "Kundenstamm der Halterin oder des Halters: Lieferung und Kontakt. Die Halterin oder der Halter ist Verantwortliche, der Verein Auftragsverarbeiter (R12)",
+				En: "Customers of the keeper: delivery and contact. The keeper is the controller, the club the processor (R12)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Straße, PLZ, Ort, Land, E-Mail, Telefon, Notizen (Freitext), Zeitpunkt des letzten Verkaufs, Zeitstempel",
+				En: "Pseudonymous identifier of the keeper (per module), name, street, postal code, city, country, e-mail, phone, notes (free text), time of the last sale, timestamps",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter den Kunden löscht, automatisch drei Jahre nach dem letzten Verkauf an ihn oder ohne Verkauf nach dem Anlegen (E9, beim Start und stündlich), bei /vos/erase der Halterin oder des Halters sofort; die Käufer-Kopie in Verkäufen bleibt (sales.buyer)",
+				En: "Until the keeper deletes the customer, automatically three years after the last sale to it or, without a sale, after it was created (E9, at start and every hour), at once on /vos/erase of the keeper; the copy of the buyer in sales stays (sales.buyer)",
+			},
+		},
+		{
+			ID: "sale_customers", Storage: "sale_customers", Subjects: customersOfKeepers, LegalBasis: customerContract, Purpose: salesPurpose,
+			RecipientCategories: internalOnly, Recipients: salesRecipients,
+			Categories: i18n{
+				De: "Verknüpfung eines Verkaufs mit dem Kunden im Kundenstamm (Kennungen)",
+				En: "Link of a sale to the customer in the list of customers (identifiers)",
+			},
+			Retention: i18n{
+				De: "Mit dem Kunden oder dem Verkauf",
+				En: "With the customer or the sale",
+			},
+		},
+		{
+			ID: "sales_settings", Storage: "sales_settings", Subjects: members, LegalBasis: contract,
+			RecipientCategories: noRecipients,
+			Purpose: i18n{
+				De: "Frist der Verkäufe berechnen: gewerblich oder nicht (Vorgabe: nicht gewerblich, Entscheidung 2026-11-19)",
+				En: "Computing the retention of sales: commercial or not (default: not commercial, decision 2026-11-19)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Schalter „gewerblich“, Zeitpunkt der letzten Änderung",
+				En: "Pseudonymous identifier of the keeper (per module), switch \"commercial\", time of the last change",
+			},
+			Retention: i18n{
+				De: "Bis /vos/erase der Halterin oder des Halters; ohne Eintrag gilt „nicht gewerblich“",
+				En: "Until /vos/erase of the keeper; without a row \"not commercial\" holds",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter (Recht imkerei.verkauf); Auskunft über /vos/export",
+				En: "Only the keeper (right imkerei.verkauf); access requests through /vos/export",
 			},
 		},
 		{

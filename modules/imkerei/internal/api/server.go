@@ -54,6 +54,9 @@ const (
 	// RightHelp is the guest right: it works only at apiaries shared with
 	// the account, on the routes of helperRoute.
 	RightHelp = "imkerei.helfen"
+	// RightSales is for sales, customers and the sales part of the trace,
+	// also for reading; never a guest right (E3).
+	RightSales = "imkerei.verkauf"
 )
 
 // MaxBody bounds the body of a request to /api.
@@ -150,6 +153,21 @@ type Store interface {
 	CreateJarType(ctx context.Context, actor store.Actor, j store.JarType) (store.JarType, error)
 	UpdateJarType(ctx context.Context, actor store.Actor, id string, parts []store.JarTypePart, change func(*store.JarType) error) (store.JarType, error)
 	DeleteJarType(ctx context.Context, actor store.Actor, id string) error
+	SaleProducts(ctx context.Context, actor store.Actor) ([]store.SaleProduct, error)
+	SetSalePrice(ctx context.Context, actor store.Actor, id string, price *int64, vat *int) (store.SaleProduct, error)
+	SalesSettings(ctx context.Context, actor store.Actor) (bool, error)
+	PutSalesSettings(ctx context.Context, actor store.Actor, commercial bool) (bool, error)
+	CreateSale(ctx context.Context, actor store.Actor, in store.SaleInput) (store.Sale, []store.StockWarning, bool, error)
+	Sales(ctx context.Context, actor store.Actor, from, to *time.Time) ([]store.Sale, error)
+	Sale(ctx context.Context, actor store.Actor, id string) (store.Sale, error)
+	ReverseSale(ctx context.Context, actor store.Actor, id string) (store.Sale, error)
+	SaleTrace(ctx context.Context, actor store.Actor, lot string) ([]store.SaleTraceLine, error)
+	Customers(ctx context.Context, actor store.Actor) ([]store.Customer, error)
+	Customer(ctx context.Context, actor store.Actor, id string) (store.Customer, error)
+	CreateCustomer(ctx context.Context, actor store.Actor, c store.Customer) (store.Customer, error)
+	UpdateCustomer(ctx context.Context, actor store.Actor, id string, change func(*store.Customer) error) (store.Customer, error)
+	DeleteCustomer(ctx context.Context, actor store.Actor, id string) (store.CustomerDeletion, error)
+	CustomerExport(ctx context.Context, actor store.Actor, id string) (store.Customer, []store.Sale, error)
 	Export(ctx context.Context, sub string) (store.Export, error)
 	HiveExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int) (store.ExportPage, error)
 	MedicineExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int, name func(sub string) (string, bool)) (store.ExportPage, error)
@@ -348,6 +366,26 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/honey/jar-types", s.apiRight(RightWrite, s.createJarType))
 	mux.HandleFunc("PATCH /api/honey/jar-types/{id}", s.apiRight(RightWrite, s.updateJarType))
 	mux.HandleFunc("DELETE /api/honey/jar-types/{id}", s.apiRight(RightWrite, s.deleteJarType))
+	// Sales are the keeper's own (E2): their right also for reading, never
+	// for helpers (helperRoutes).
+	mux.HandleFunc("GET /api/sales/products", s.apiRight(RightSales, s.listSaleProducts))
+	mux.HandleFunc("PUT /api/sales/products/{itemId}", s.apiRight(RightSales, s.putSaleProduct))
+	mux.HandleFunc("GET /api/sales/settings", s.apiRight(RightSales, s.getSalesSettings))
+	mux.HandleFunc("PUT /api/sales/settings", s.apiRight(RightSales, s.putSalesSettings))
+	mux.HandleFunc("GET /api/sales", s.apiRight(RightSales, s.listSales))
+	mux.HandleFunc("POST /api/sales", s.apiRight(RightSales, s.createSale))
+	mux.HandleFunc("GET /api/sales/trace", s.apiRight(RightSales, s.saleTrace))
+	mux.HandleFunc("GET /api/sales/csv", s.apiRight(RightSales, s.salesCSV))
+	mux.HandleFunc("GET /api/sales/{id}", s.apiRight(RightSales, s.getSale))
+	mux.HandleFunc("PATCH /api/sales/{id}", salesImmutable)
+	mux.HandleFunc("DELETE /api/sales/{id}", salesImmutable)
+	mux.HandleFunc("POST /api/sales/{id}/reverse", s.apiWith(RightSales, bodyOptional, s.reverseSale))
+	mux.HandleFunc("GET /api/customers", s.apiRight(RightSales, s.listCustomers))
+	mux.HandleFunc("POST /api/customers", s.apiRight(RightSales, s.createCustomer))
+	mux.HandleFunc("GET /api/customers/{id}", s.apiRight(RightSales, s.getCustomer))
+	mux.HandleFunc("PATCH /api/customers/{id}", s.apiRight(RightSales, s.updateCustomer))
+	mux.HandleFunc("DELETE /api/customers/{id}", s.apiRight(RightSales, s.deleteCustomer))
+	mux.HandleFunc("GET /api/customers/{id}/export", s.apiRight(RightSales, s.exportCustomer))
 	// Receipts are the keeper's own like honey: the write right also for
 	// reading, never for helpers.
 	for _, t := range attachmentTargets {

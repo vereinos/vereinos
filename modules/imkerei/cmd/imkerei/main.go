@@ -256,16 +256,18 @@ func coreClient() *http.Client {
 	}
 }
 
-// purgeEvery is how often expired holds of the medicine record and old
-// tombstones of deleted inspections go.
+// purgeEvery is how often expired holds of the medicine record, old
+// tombstones of deleted inspections, sales past their retention and
+// customers without a sale for years go.
 const purgeEvery = time.Hour
 
-// purger deletes expired holds, old tombstones and the files of
-// receipts that went (modulePurger).
+// purger deletes expired holds, old tombstones, the files of receipts
+// that went, sales and customers (modulePurger).
 type purger interface {
 	PurgeHolds(ctx context.Context) (int, error)
 	PurgeDeletions(ctx context.Context) (int, error)
 	CollectFiles(ctx context.Context) (int, error)
+	PurgeSales(ctx context.Context) (sales, customers int, err error)
 }
 
 // modulePurger is the store with the files of its receipts.
@@ -280,9 +282,9 @@ func (p modulePurger) CollectFiles(ctx context.Context) (int, error) {
 	return p.files.Collect(ctx, p.Store)
 }
 
-// purgeHolds deletes the expired holds and the old tombstones of deleted
-// inspections at once and at every tick until ctx ends. Only the numbers
-// go to the log.
+// purgeHolds deletes the expired holds, the old tombstones of deleted
+// inspections, the sales past retain_until and the customers due at once
+// and at every tick until ctx ends. Only the numbers go to the log.
 func purgeHolds(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Time) {
 	for {
 		n, err := p.PurgeHolds(ctx)
@@ -305,6 +307,13 @@ func purgeHolds(ctx context.Context, p purger, log *slog.Logger, tick <-chan tim
 			log.Error("imkerei: purging tombstones of deleted inspections failed", "err", err)
 		case n > 0:
 			log.Info("imkerei: tombstones of deleted inspections purged", "count", n)
+		}
+		sales, customers, err := p.PurgeSales(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("imkerei: purging sales and customers failed", "err", err)
+		case sales > 0 || customers > 0:
+			log.Info("imkerei: sales and customers purged", "sales", sales, "customers", customers)
 		}
 		select {
 		case <-ctx.Done():

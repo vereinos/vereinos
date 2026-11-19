@@ -61,8 +61,7 @@ func stockItemOut(it store.StockItem) stockItemJSON {
 	}
 }
 
-// stockMovementJSON is stockMovementResponseSchema of Stockkarte; there
-// are no sales yet.
+// stockMovementJSON is stockMovementResponseSchema of Stockkarte.
 type stockMovementJSON struct {
 	ID         string   `json:"id"`
 	ItemID     string   `json:"itemId"`
@@ -93,7 +92,7 @@ func stockMovementOut(m store.StockMovement) stockMovementJSON {
 	return stockMovementJSON{
 		ID: m.ID, ItemID: m.ItemID, Type: m.Type, Quantity: m.Quantity, Date: store.FormatTime(m.Date), Supplier: m.Supplier,
 		LotNumber: m.LotNumber, ExpiryDate: optTime(m.ExpiryDate), TotalPrice: m.TotalPrice, Note: m.Note, ActionID: m.ActionID,
-		FillingID: m.FillingID, HiveID: m.HiveID, HiveName: m.HiveName, CreatedAt: store.FormatTime(m.CreatedAt),
+		FillingID: m.FillingID, SaleID: m.SaleID, HiveID: m.HiveID, HiveName: m.HiveName, CreatedAt: store.FormatTime(m.CreatedAt),
 	}
 }
 

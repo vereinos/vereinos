@@ -271,6 +271,51 @@ func (f failingStore) UpdateJarType(context.Context, store.Actor, string, []stor
 	return store.JarType{}, f.touched()
 }
 func (f failingStore) DeleteJarType(context.Context, store.Actor, string) error { return f.touched() }
+func (f failingStore) SaleProducts(context.Context, store.Actor) ([]store.SaleProduct, error) {
+	return nil, f.touched()
+}
+func (f failingStore) SetSalePrice(context.Context, store.Actor, string, *int64, *int) (store.SaleProduct, error) {
+	return store.SaleProduct{}, f.touched()
+}
+func (f failingStore) SalesSettings(context.Context, store.Actor) (bool, error) {
+	return false, f.touched()
+}
+func (f failingStore) PutSalesSettings(context.Context, store.Actor, bool) (bool, error) {
+	return false, f.touched()
+}
+func (f failingStore) CreateSale(context.Context, store.Actor, store.SaleInput) (store.Sale, []store.StockWarning, bool, error) {
+	return store.Sale{}, nil, false, f.touched()
+}
+func (f failingStore) Sales(context.Context, store.Actor, *time.Time, *time.Time) ([]store.Sale, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Sale(context.Context, store.Actor, string) (store.Sale, error) {
+	return store.Sale{}, f.touched()
+}
+func (f failingStore) ReverseSale(context.Context, store.Actor, string) (store.Sale, error) {
+	return store.Sale{}, f.touched()
+}
+func (f failingStore) SaleTrace(context.Context, store.Actor, string) ([]store.SaleTraceLine, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Customers(context.Context, store.Actor) ([]store.Customer, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Customer(context.Context, store.Actor, string) (store.Customer, error) {
+	return store.Customer{}, f.touched()
+}
+func (f failingStore) CreateCustomer(context.Context, store.Actor, store.Customer) (store.Customer, error) {
+	return store.Customer{}, f.touched()
+}
+func (f failingStore) UpdateCustomer(context.Context, store.Actor, string, func(*store.Customer) error) (store.Customer, error) {
+	return store.Customer{}, f.touched()
+}
+func (f failingStore) DeleteCustomer(context.Context, store.Actor, string) (store.CustomerDeletion, error) {
+	return store.CustomerDeletion{}, f.touched()
+}
+func (f failingStore) CustomerExport(context.Context, store.Actor, string) (store.Customer, []store.Sale, error) {
+	return store.Customer{}, nil, f.touched()
+}
 func (f failingStore) Export(context.Context, string) (store.Export, error) {
 	return store.Export{}, f.touched()
 }
@@ -403,7 +448,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[]},"files":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[]},"files":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	w = e.vosCall("GET", "/vos/export")

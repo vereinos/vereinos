@@ -36,5 +36,8 @@
   "jarTypes": [],
   "heldMedicineRecords": [],
   "keeperProfile": null,
-  "attachments": []
+  "attachments": [],
+  "salesSettings": null,
+  "sales": [],
+  "customers": []
 }

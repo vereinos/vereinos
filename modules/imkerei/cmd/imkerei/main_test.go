@@ -153,6 +153,13 @@ func (p *countingPurger) PurgeDeletions(context.Context) (int, error) {
 	return 2, p.err
 }
 
+func (p *countingPurger) PurgeSales(context.Context) (int, int, error) {
+	if p.deletions != nil {
+		return 4, 5, p.err
+	}
+	return 0, 0, p.err
+}
+
 // TestPurgeHolds: the purge runs at once and at every tick, until the
 // context ends; it logs the number only.
 func TestPurgeHolds(t *testing.T) {
@@ -177,6 +184,10 @@ func TestPurgeHolds(t *testing.T) {
 	// The tombstones of deleted inspections go in the same run.
 	if got := strings.Count(logs.String(), `tombstones of deleted inspections purged" count=2`); got != 2 || len(p.deletions) != 2 {
 		t.Errorf("tombstones: %d runs, log %s", len(p.deletions), logs.String())
+	}
+	// Sales and customers too, by number only.
+	if got := strings.Count(logs.String(), `sales and customers purged" sales=4 customers=5`); got != 2 {
+		t.Errorf("sales: log %s", logs.String())
 	}
 	p = &countingPurger{calls: make(chan int, 4), err: errors.New("disk full")}
 	ctx, cancel = context.WithCancel(context.Background())
