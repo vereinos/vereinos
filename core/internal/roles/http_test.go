@@ -215,7 +215,7 @@ func TestAPIRoles(t *testing.T) {
 
 	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
-	if len(cat.Rights) != 25 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[18] != "core.groups.read" || cat.Rights[19] != "core.groups.write" || cat.Rights[22] != "imkerei.nachweise.drucken" {
+	if len(cat.Rights) != 26 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[18] != "core.groups.read" || cat.Rights[19] != "core.groups.write" || cat.Rights[20] != "core.calendar.manage" || cat.Rights[23] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 

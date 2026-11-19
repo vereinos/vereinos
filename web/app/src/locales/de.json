@@ -684,7 +684,8 @@
       "core_departments_write": "Abteilungen und Beitragsarten verwalten: anlegen, umbenennen, verschieben und löschen; nur für Vorstand und Administration empfohlen",
       "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder",
       "core_groups_read": "Gruppen und ihre Mitglieder ansehen: Gruppen von Hand und Regelgruppen mit ihren Mitgliedern und die Gruppen eines Mitglieds",
-      "core_groups_write": "Gruppen verwalten: anlegen, umbenennen und löschen, die Regel einer Regelgruppe ändern und Mitglieder in Gruppen von Hand aufnehmen und entfernen"
+      "core_groups_write": "Gruppen verwalten: anlegen, umbenennen und löschen, die Regel einer Regelgruppe ändern und Mitglieder in Gruppen von Hand aufnehmen und entfernen",
+      "core_calendar_manage": "Termine pflegen: Vereinstermine im Kalender für eine Person, eine Rolle oder alle anlegen, ändern und löschen; Personen auswählen geht nur zusätzlich mit „Konten sehen“"
     },
     "rightShort": {
       "core_members_read": "Mitglieder lesen",
@@ -706,7 +707,8 @@
       "core_departments_write": "Abteilungen verwalten",
       "core_guests_invite": "Gäste und Helfer einladen",
       "core_groups_read": "Gruppen ansehen",
-      "core_groups_write": "Gruppen verwalten"
+      "core_groups_write": "Gruppen verwalten",
+      "core_calendar_manage": "Termine pflegen"
     },
     "account": {
       "label": "Rollen",
@@ -1274,7 +1276,7 @@
   },
   "calendar": {
     "title": "Kalender",
-    "intro": "Hier stehen die Termine aus allen Modulen, die du sehen darfst.",
+    "intro": "Hier stehen die Termine des Vereins und aus allen Modulen, die du sehen darfst.",
     "weekNav": "Woche wählen",
     "week": "{{from}} bis {{to}}",
     "previous": "Vorherige Woche",
@@ -1315,6 +1317,94 @@
       "stopError": "Das Abo ließ sich nicht beenden. Versuch es noch einmal.",
       "ready": "Dein Abo-Link ist erzeugt.",
       "stopped": "Das Abo ist beendet."
+    },
+    "help": "Hilfe zum Kalender",
+    "view": "Ansicht wählen",
+    "viewWeek": "Woche",
+    "viewMonth": "Monat",
+    "monthNav": "Monat wählen",
+    "previousMonth": "Vorheriger Monat",
+    "nextMonth": "Nächster Monat",
+    "emptyMonth": "In diesem Monat steht nichts an.",
+    "emptySourceMonth": "In diesem Monat gibt es von „{{source}}“ keine Termine.",
+    "emptyDay": "Am {{day}} steht nichts an.",
+    "moreMonth": "In diesem Monat gibt es mehr Termine, als hier Platz haben.",
+    "dayEvents_one": "{{count}} Termin",
+    "dayEvents_other": "{{count}} Termine",
+    "moreInDay": "+{{count}} weitere",
+    "event": {
+      "new": "Termin anlegen",
+      "newTitle": "Termin anlegen",
+      "editTitle": "Termin ändern",
+      "edit": "Ändern",
+      "editLabel": "„{{title}}“ ändern",
+      "delete": "Löschen",
+      "deleteLabel": "„{{title}}“ löschen",
+      "deleteTitle": "Termin löschen?",
+      "deleteText": "„{{title}}“ verschwindet für alle aus dem Kalender und aus den Kalender-Abos. Das lässt sich nicht rückgängig machen.",
+      "deleteError": "Der Termin ließ sich nicht löschen. Versuch es noch einmal.",
+      "deleted": "Der Termin ist gelöscht.",
+      "created": "Der Termin ist angelegt.",
+      "saved": "Der Termin ist gespeichert.",
+      "create": "Anlegen",
+      "save": "Speichern",
+      "loadError": "Der Termin lässt sich gerade nicht laden. Versuch es noch einmal.",
+      "saveError": "Das hat nicht geklappt. Versuch es noch einmal.",
+      "forbidden": "Dir fehlt das Recht „Termine pflegen“.",
+      "forbiddenAccount": "Für einen Termin für eine Person brauchst du zusätzlich das Recht „Konten sehen“.",
+      "tooMany": "Der Verein hat schon so viele Termine gespeichert, wie möglich sind. Lösch zuerst alte Termine.",
+      "gone": "Diesen Termin gibt es nicht mehr.",
+      "titleDe": "Titel",
+      "titleEn": "Titel auf Englisch (freiwillig)",
+      "titleEnHint": "Für Mitglieder, die VereinOS auf Englisch nutzen.",
+      "text": "Beschreibung (freiwillig)",
+      "location": "Ort (freiwillig)",
+      "allDay": "Ganztägig",
+      "firstDay": "Erster Tag",
+      "lastDay": "Letzter Tag",
+      "start": "Beginn",
+      "end": "Ende",
+      "audience": "Wer sieht den Termin?",
+      "toAll": "Alle Mitglieder mit Konto",
+      "toRole": "Wer eine Rolle hat",
+      "toAccount": "Eine Person",
+      "accountsNeeded": "Nur mit dem Recht „Konten sehen“.",
+      "rolesNeeded": "Nur mit dem Recht „Rollen sehen“.",
+      "role": "Rolle",
+      "account": "Person",
+      "choose": "Bitte wählen",
+      "somebody": "Eine Person",
+      "errors": {
+        "invalid": "Bitte prüf diese Angabe.",
+        "title": {
+          "required": "Gib einen Titel ein.",
+          "invalid": "Der Titel ist zu lang: höchstens 120 Zeichen."
+        },
+        "text": {
+          "invalid": "Die Beschreibung ist zu lang: höchstens 300 Zeichen."
+        },
+        "location": {
+          "invalid": "Der Ort ist zu lang: höchstens 200 Zeichen."
+        },
+        "start": {
+          "required": "Gib den Beginn an.",
+          "too_late": "Ein Termin darf höchstens zwei Jahre in der Zukunft beginnen."
+        },
+        "end": {
+          "required": "Gib das Ende an.",
+          "before_start": "Das Ende muss nach dem Beginn liegen.",
+          "too_long": "Ein Termin dauert höchstens 31 Tage."
+        },
+        "role": {
+          "required": "Wähl eine Rolle."
+        },
+        "account": {
+          "required": "Wähl eine Person."
+        },
+        "audience": {
+          "unknown": "Diese Rolle oder Person gibt es nicht mehr. Wähl eine andere."
+        }
+      }
     }
   },
   "notifications": {
