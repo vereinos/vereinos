@@ -845,7 +845,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	recordsSvc, err := newRecords(st, cfg.PublicURL, key, clubSvc, controllerSvc, aiSvc)
+	recordsSvc, err := newRecords(st, cfg.PublicURL, key, clubSvc, controllerSvc, aiSvc, membersSvc)
 	if err != nil {
 		return nil, err
 	}

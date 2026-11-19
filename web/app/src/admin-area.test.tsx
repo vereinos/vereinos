@@ -151,7 +151,7 @@ describe('admin', () => {
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Verein');
     const links = [...app.container.querySelectorAll('main ul a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/verwaltung/verein/einrichten', '/verwaltung/verein/e-mail', '/verwaltung/verein/domain', '/verwaltung/verein/ki']);
+    expect(links).toEqual(['/verwaltung/verein/einrichten', '/verwaltung/verein/e-mail', '/verwaltung/verein/angaben-mitglieder', '/verwaltung/verein/domain', '/verwaltung/verein/ki']);
   });
 
   it("in the members' area the bar names the club and marks its tile", async () => {

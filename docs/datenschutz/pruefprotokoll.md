@@ -34,6 +34,7 @@ Grenzen des Schutzes:
 |--------|----------|---------|
 | `member.create` | Person | keine; beim [Import](../import.md) `source` = `import` |
 | `member.update` | Person | `fields`: Namen der tatsächlich geänderten Felder, keine Werte |
+| `member.fields_set` | Person mit `core.club.write` | Ziel `club/member_fields`; `enabled` und `disabled`: Namen der ein- und ausgeschalteten [Angaben zu Mitgliedern](../mitglieder.md#angaben-zu-mitgliedern), `erased`: Zahl der Mitglieder, deren Werte dabei gelöscht wurden. Nie Werte |
 | `member.leave` | Person | `replaced=true`, wenn ein Austrittsdatum ersetzt wird |
 | `member.leave_cancel` | Person | keine (kein Datum); ein künftiger Austritt wurde zurückgenommen |
 | `member.erase` | System `members` | `reason=retention` (Löschung nach Fristablauf), ein Eintrag je Mitglied |

@@ -95,23 +95,31 @@ const (
 	// a rule group and adds members to and removes them from a manual group.
 	// It requires GroupsRead.
 	GroupsWrite Right = "core.groups.write"
+	// MembersBirthdate reads and writes the date of birth of members, when
+	// the club has turned the field on (docs/mitglieder.md, "Angaben zu
+	// Mitgliedern"). Without it the date is left out of every answer.
+	// Name, address and date of birth together are what identity theft
+	// needs, and the age tells more than most tasks need. It requires
+	// MembersRead.
+	MembersBirthdate Right = "core.members.birthdate"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, MembersBirthdate}
 }
 
 // requires are the direct prerequisites of core rights: a role that holds
 // the key must hold them too. They are a rule for defining a role, never
 // an implicit right (docs/rollen.md, "Voraussetzungen").
 var requires = map[Right][]Right{
-	MembersWrite:   {MembersRead},
-	RolesWrite:     {RolesRead},
-	AccountsInvite: {AccountsRead},
-	AccountsManage: {AccountsRead},
-	GroupsRead:     {MembersRead},
-	GroupsWrite:    {GroupsRead},
+	MembersWrite:     {MembersRead},
+	RolesWrite:       {RolesRead},
+	AccountsInvite:   {AccountsRead},
+	AccountsManage:   {AccountsRead},
+	GroupsRead:       {MembersRead},
+	GroupsWrite:      {GroupsRead},
+	MembersBirthdate: {MembersRead},
 }
 
 // Requires returns the direct prerequisites of the core right r in a new

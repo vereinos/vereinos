@@ -41,13 +41,23 @@ type CoreData struct {
 
 // Member holds every column of the member.
 type Member struct {
-	ID         string    `json:"id"`
-	GivenName  string    `json:"given_name"`
-	FamilyName string    `json:"family_name"`
-	JoinedOn   string    `json:"joined_on"`
-	LeftOn     string    `json:"left_on,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         string `json:"id"`
+	GivenName  string `json:"given_name"`
+	FamilyName string `json:"family_name"`
+	JoinedOn   string `json:"joined_on"`
+	LeftOn     string `json:"left_on,omitempty"`
+	// The optional fields (docs/mitglieder.md) are left out without a
+	// value; a field the club turned off has none.
+	MemberNumber string    `json:"member_number,omitempty"`
+	Email        string    `json:"email,omitempty"`
+	Phone        string    `json:"phone,omitempty"`
+	Street       string    `json:"street,omitempty"`
+	PostalCode   string    `json:"postal_code,omitempty"`
+	City         string    `json:"city,omitempty"`
+	Country      string    `json:"country,omitempty"`
+	BirthDate    string    `json:"birth_date,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // Account is the account without secrets.
@@ -181,7 +191,7 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 	if err != nil {
 		return "", nil, fmt.Errorf("dataexport: club: %w", err)
 	}
-	person, err := m.corePerson(ctx, j.person)
+	person, member, err := m.corePerson(ctx, j.person)
 	if err != nil {
 		return "", nil, err
 	}
@@ -222,7 +232,7 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 		return "", nil, err
 	}
 
-	rep := reportData{Club: club, Person: j.person.DisplayName, Created: created, NoAccount: j.person.AccountID == "", Core: recordsOf(baseRecords),
+	rep := reportData{Club: club, Person: j.person.DisplayName, Created: created, NoAccount: j.person.AccountID == "", Core: records.WithMemberFields(recordsOf(baseRecords), records.MemberFields(member.fields())),
 		CoreStatus: worst(sections), Sections: sections, Modules: parts}
 	for _, lang := range []string{"de", "en"} {
 		var buf bytes.Buffer
@@ -263,21 +273,39 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 
 var reportName = map[string]string{"de": "bericht.html", "en": "report.html"}
 
-// corePerson returns core/person.json of p.
-func (m *Manager) corePerson(ctx context.Context, p Person) ([]byte, error) {
+// corePerson returns core/person.json of p and the member in it, nil
+// without one.
+func (m *Manager) corePerson(ctx context.Context, p Person) ([]byte, *Member, error) {
 	data, err := m.opts.Directory.CoreData(ctx, p)
 	if err != nil {
-		return nil, fmt.Errorf("dataexport: core data: %w", err)
+		return nil, nil, fmt.Errorf("dataexport: core data: %w", err)
 	}
 	entries, err := m.auditOf(ctx, p)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	doc := personJSON{Member: data.Member, Account: data.Account, Roles: data.Roles, Audit: entries}
 	if doc.Roles == nil {
 		doc.Roles = []Role{}
 	}
-	return json.MarshalIndent(doc, "", "  ")
+	b, err := json.MarshalIndent(doc, "", "  ")
+	return b, data.Member, err
+}
+
+// fields returns the names of the optional fields of m with a value; none
+// for a nil m.
+func (m *Member) fields() []string {
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for name, v := range map[string]string{"member_number": m.MemberNumber, "email": m.Email, "phone": m.Phone, "street": m.Street,
+		"postal_code": m.PostalCode, "city": m.City, "country": m.Country, "birth_date": m.BirthDate} {
+		if v != "" {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // auditOf returns every audit entry in which account or member of p is
