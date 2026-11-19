@@ -2,6 +2,7 @@ package roles
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"reflect"
@@ -502,7 +503,8 @@ func TestDirectRolesAndRemoval(t *testing.T) {
 }
 
 // A new sensitive right on a role bound to a rule group needs the reach as
-// confirmation in SetRightsConfirmed; ApplyDefinitions cannot give it (AC 10).
+// confirmation in SetRightsConfirmed; ApplyDefinitions only with
+// Change.ConfirmReach (AC 10, transport).
 func TestSensitiveRightOnRuleBoundRole(t *testing.T) {
 	f := newGroupFixture(t)
 	f.add("a", person{start: "2026-01-01"})
@@ -529,6 +531,18 @@ func TestSensitiveRightOnRuleBoundRole(t *testing.T) {
 	var verr *ValidationError
 	if !errors.As(err, &verr) || verr.Fields["rights"] != CodeConfirmationRequired {
 		t.Fatalf("ApplyDefinitions = %v", err)
+	}
+	// A transport confirms with ConfirmReach, in the caller's transaction.
+	wrongChange := Change{ID: "trainer", Name: trainer.Name, Rights: append(slices.Clone(plus), access.AccountsRead),
+		FromName: trainer.Name, FromRights: trainer.Rights, ConfirmReach: &wrong}
+	err = f.st.Tx(f.ctx, func(tx *sql.Tx) error {
+		return f.svc.ApplyDefinitionsTx(f.ctx, tx, root, Origin{Source: "transport"}, []Change{wrongChange})
+	})
+	if !isConfirmation(2)(err) {
+		t.Fatalf("ApplyDefinitionsTx with a wrong reach = %v", err)
+	}
+	if n, err := f.svc.ReachIn(f.ctx, f.st.DB(), []string{ruleGroup, manGroup}); err != nil || n != 2 {
+		t.Fatalf("ReachIn = %d %v", n, err)
 	}
 	two := 2
 	if _, err := f.svc.SetRightsConfirmed(f.ctx, root, "trainer", append(slices.Clone(plus), access.AccountsRead), &two); err != nil {

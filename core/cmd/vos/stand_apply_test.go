@@ -49,6 +49,28 @@ func roleStep(kind, role, name string, add, remove []string, holders int) map[st
 	return s
 }
 
+// structureStep is a structure step with keys, a name and, when reach is
+// at least 0, its reach and confirm key.
+func structureStep(kind string, fields map[string]any, reach int, confirm string) map[string]any {
+	s := step(kind, "", "", "")
+	for k, v := range fields {
+		s[k] = v
+	}
+	if reach >= 0 {
+		s["reach"], s["confirm"] = reach, confirm
+	}
+	return s
+}
+
+var structurePlan = withNote(planAnswer("",
+	structureStep("department_create", map[string]any{"department": "tennis", "name": "Tennis"}, -1, ""),
+	structureStep("fee_type_update", map[string]any{"department": "fussball", "fee_type": "jugend", "name": "Jugend\u202e"}, -1, ""),
+	structureStep("group_create", map[string]any{"group": "tennis", "name": "Tennis", "group_kind": "rule",
+		"rule": []any{map[string]any{"department": "tennis", "subtree": true, "fee_type": ""}}}, -1, ""),
+	structureStep("group_update", map[string]any{"group": "aktive", "name": "", "rule": []any{map[string]any{"department": "fussball", "subtree": false, "fee_type": "jugend"}}}, 2, "group:aktive"),
+	structureStep("role_group_bind", map[string]any{"role": "trainer", "group": "tennis"}, 0, "trainer@tennis"),
+	step("verify", "", "", "")), "key_missing", "groups.vereinsheim.rule")
+
 var rolesPlan = planAnswer("", roleStep("role_create", "jugend", "Jugendwart", []string{"core.members.read"}, []string{}, -1),
 	roleStep("role_update", "kasse", "Kasse\u202e", []string{"kasse.bookings.write"}, []string{"kasse.bookings.read"}, 3), step("verify", "", "", ""))
 
@@ -96,7 +118,7 @@ func TestStandApply(t *testing.T) {
 				transportJobs("succeeded", "", [2]string{"succeeded", ""}, [2]string{"succeeded", ""})),
 		}, 0, []string{"1. backup: the supervisor backs up every module first\n", "2. module_update: imkerei 2026.10.0 -> 2026.11.0\n",
 			"note: config.log_level: instance value; not transported\n", "imkerei 2026.10.0 -> 2026.11.0: updated\n", "kasse 2026.10.1 -> 2026.11.0: updated\n",
-			"Transport done.\n", "verified: production has the versions and roles of the target\n"}, nil, "Please confirm the plan in the browser"},
+			"Transport done.\n", "verified: production has the versions, roles and structure of the target\n"}, nil, "Please confirm the plan in the browser"},
 		{"started at once in a fresh browser session", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  sequence(updatePlan, emptyPlan),
 			"POST " + transportApplyPath: reply(http.StatusAccepted, map[string]any{"job": transportJobs("running", "", [2]string{"pending", ""}, [2]string{"pending", ""})["jobs"].([]any)[0]}),
@@ -111,6 +133,26 @@ func TestStandApply(t *testing.T) {
 			"GET " + modulesJobsPath: sequence(transportJobs("succeeded", "", [2]string{"succeeded", ""})),
 		}, 0, []string{"Transport done.\n", "verified: production"}, nil,
 			"Released; the role steps are applied, the supervisor backs up every module, then updates them one after the other"},
+		{"structure steps need a confirmation vos cannot give", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, structurePlan),
+			"POST " + transportApplyPath: reply(http.StatusConflict, map[string]any{"error": "confirmation_required", "reach": map[string]int{"group:aktive": 2, "trainer@tennis": 0}}),
+		}, 3, []string{"1. department_create: tennis: name \"Tennis\"; at the top\n",
+			"2. fee_type_update: fussball/jugend: name -> \"Jugend\\u202e\"\n",
+			"3. group_create: tennis: rule group, name \"Tennis\"; rule tennis (with sub-departments)\n",
+			"4. group_update: aktive: rule -> fussball/jugend (affects 2 people; confirm group:aktive)\n",
+			"5. role_group_bind: trainer: bound to group tennis (affects 0 people; confirm trainer@tennis)\n",
+			"note: groups.vereinsheim.rule: the rule names a department or fee type production does not have",
+			"refused: the plan changes the club structure or hands out roles through groups"}, []string{"\u202e"}, ""},
+		{"structure applied", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  sequence(structurePlan, emptyPlan),
+			"POST " + transportApplyPath: reply(http.StatusOK, map[string]any{"roles_applied": true, "verified": true}),
+		}, 0, []string{"Role and structure steps applied.\n", "verified: production"}, nil, ""},
+		{"a structure step with an invalid key", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("", structureStep("group_create", map[string]any{"group": "Tennis; rm -rf", "name": "T", "group_kind": "manual"}, -1, ""))),
+		}, 1, nil, []string{"rm -rf"}, "unexpected answer from the core"},
+		{"a reach with an invalid confirm key", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath: reply(http.StatusOK, planAnswer("", structureStep("role_group_bind", map[string]any{"role": "a", "group": "b"}, 1, "\u001b[2J"))),
+		}, 1, nil, nil, "unexpected answer from the core"},
 		{"nothing to do", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath: reply(http.StatusOK, emptyPlan),
 		}, 0, []string{"nothing to transport\n"}, []string{"1. "}, ""},
@@ -202,7 +244,7 @@ func TestStandApply(t *testing.T) {
 				map[string]any{"id": confirmID, "state": "confirmed", "done": true, "expires_at": "2026-11-10T14:32:00Z"}),
 		}, 0, []string{`1. role_create: jugend: name "Jugendwart"; rights +core.members.read` + "\n",
 			`2. role_update: kasse: name -> "Kasse\u202e"; rights -kasse.bookings.read +kasse.bookings.write (3 accounts hold this role;`,
-			"Role steps applied.\n", "verified: production has the versions and roles of the target\n"}, []string{"\u202e", "Transport done."}, "Please confirm"},
+			"Role steps applied.\n", "verified: production has the versions, roles and structure of the target\n"}, []string{"\u202e", "Transport done."}, "Please confirm"},
 		{"roles applied, job not started", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  reply(http.StatusOK, rolesPlan),
 			"POST " + transportApplyPath: transportRequested,
@@ -282,7 +324,7 @@ func TestStandApplyUsage(t *testing.T) {
 		{nil, "want 1 argument(s), got 0"},
 		{[]string{"a.json", "b.json"}, "want 1 argument(s), got 2"},
 		{[]string{filepath.Join(dir, "none.json")}, "stand apply: "},
-		{[]string{invalid}, "not a vereinos-stand/1 file"},
+		{[]string{invalid}, "not a vereinos-stand/2 file"},
 	} {
 		r := runCLI(t, nil, "", append([]string{"stand", "apply"}, tc.args...)...)
 		if r.code != 2 || !strings.Contains(r.stderr, tc.stderr) || r.stdout != "" {

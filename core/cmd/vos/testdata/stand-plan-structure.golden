@@ -1,0 +1,42 @@
+testdata/stand-struct-test.json -> testdata/stand-struct-prod.json
+1. role_create: trainer: name "Trainer \u202e"; rights +core.members.read +core.roles.read +core.roles.write
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+2. department_create: tennis: name "Tennis"; at the top
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+3. department_create: tennis-jugend: name "Jugend"; below tennis
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+4. department_update: fussball: name "Fußball" -> "Fußball e.V."
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+5. fee_type_create: fussball/erwachsene: name "Erwachsene"
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+6. fee_type_create: tennis/voll: name "Voll"
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+7. fee_type_update: fussball/jugend: name "Jugend" -> "Jugendliche"
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+8. group_create: ordner: manual group, name "Ordner"
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+9. group_create: tennis: rule group, name "Tennis"; rule fussball/erwachsene, tennis (with sub-departments)
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+10. group_create: vereinsheim: rule group, name "Vereinsheim"; rule tennis-jugend
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+11. group_update: aktive: name "Aktive" -> "Aktive Jugend"; rule -> fussball (with sub-departments)
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+12. role_group_bind: trainer: bound to group aktive
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+13. role_group_bind: vorstand: bound to group aktive
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+14. role_group_bind: kasse: bound to group ordner
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+15. role_group_bind: trainer: bound to group tennis
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+16. role_group_bind: vorstand: bound to group vereinsheim
+   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+17. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
+   vos stand show --out NEW.json
+   vos stand plan TARGET.json NEW.json
+   sudo -u vereinos-supervisor vos-supervisor list
+note: departments.fussball-a.parent: the department lies elsewhere in the target; a transport never moves departments, move it by hand
+note: groups.aktive.roles.admin: admin and built-in roles never come through a group; skipped
+note: groups.aktive.roles.kasse: bound only in production; a transport never removes a binding
+note: groups.helfer.kind: the group is of another kind in the target; the kind never changes, the group and its roles are skipped
+note: groups.tennis.roles.fehlt: the role is neither in production nor created by the plan; skipped

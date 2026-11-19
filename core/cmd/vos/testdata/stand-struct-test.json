@@ -1,0 +1,160 @@
+{
+  "format": "vereinos-stand/2",
+  "core": {
+    "version": "2026.11.1",
+    "schema": 44
+  },
+  "config": {},
+  "modules": [],
+  "roles": [
+    {
+      "id": "admin",
+      "name": "Administration",
+      "builtin": true,
+      "rights": []
+    },
+    {
+      "id": "kasse",
+      "name": "Kasse",
+      "builtin": false,
+      "rights": [
+        "core.members.read"
+      ]
+    },
+    {
+      "id": "vorstand",
+      "name": "Vorstand",
+      "builtin": false,
+      "rights": [
+        "core.members.read"
+      ]
+    },
+    {
+      "id": "trainer",
+      "name": "Trainer ‮",
+      "builtin": false,
+      "rights": [
+        "core.members.read",
+        "core.roles.read",
+        "core.roles.write"
+      ]
+    }
+  ],
+  "departments": [
+    {
+      "key": "fussball",
+      "name": "Fußball e.V.",
+      "parent": "",
+      "fee_types": [
+        {
+          "key": "erwachsene",
+          "name": "Erwachsene"
+        },
+        {
+          "key": "jugend",
+          "name": "Jugendliche"
+        }
+      ]
+    },
+    {
+      "key": "fussball-a",
+      "name": "A-Jugend",
+      "parent": "",
+      "fee_types": []
+    },
+    {
+      "key": "tennis",
+      "name": "Tennis",
+      "parent": "",
+      "fee_types": [
+        {
+          "key": "voll",
+          "name": "Voll"
+        }
+      ]
+    },
+    {
+      "key": "tennis-jugend",
+      "name": "Jugend",
+      "parent": "tennis",
+      "fee_types": []
+    }
+  ],
+  "groups": [
+    {
+      "key": "aktive",
+      "name": "Aktive Jugend",
+      "kind": "rule",
+      "rule": [
+        {
+          "department": "fussball",
+          "subtree": true,
+          "fee_type": ""
+        }
+      ],
+      "roles": [
+        "admin",
+        "trainer",
+        "vorstand"
+      ]
+    },
+    {
+      "key": "helfer",
+      "name": "Helfer",
+      "kind": "rule",
+      "rule": [
+        {
+          "department": "fussball",
+          "subtree": false,
+          "fee_type": ""
+        }
+      ],
+      "roles": []
+    },
+    {
+      "key": "tennis",
+      "name": "Tennis",
+      "kind": "rule",
+      "rule": [
+        {
+          "department": "tennis",
+          "subtree": true,
+          "fee_type": ""
+        },
+        {
+          "department": "fussball",
+          "subtree": false,
+          "fee_type": "erwachsene"
+        }
+      ],
+      "roles": [
+        "trainer",
+        "fehlt"
+      ]
+    },
+    {
+      "key": "vereinsheim",
+      "name": "Vereinsheim",
+      "kind": "rule",
+      "rule": [
+        {
+          "department": "tennis-jugend",
+          "subtree": false,
+          "fee_type": ""
+        }
+      ],
+      "roles": [
+        "vorstand"
+      ]
+    },
+    {
+      "key": "ordner",
+      "name": "Ordner",
+      "kind": "manual",
+      "rule": [],
+      "roles": [
+        "kasse"
+      ]
+    }
+  ]
+}

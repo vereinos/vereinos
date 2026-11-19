@@ -21,8 +21,11 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"codeberg.org/oerm/vereinos/core/internal/rolereach"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
 	"codeberg.org/oerm/vereinos/core/internal/store"
@@ -41,7 +44,8 @@ const (
 
 // fakeAuth lets the request through by its header X-Test: "admin" has
 // core.transport.apply with a fresh session, "stale" without one,
-// "limited" (account acc-2, not admin) with a fresh session, "member"
+// "limited" (account acc-2, not admin) and "planer" (acc-3) with a fresh
+// session, "member"
 // not at all, "broken" fails, anything else is not signed in.
 type fakeAuth struct{}
 
@@ -54,6 +58,8 @@ func (fakeAuth) Authorize(r *http.Request, right access.Right) (access.Principal
 		return access.Principal{ID: acc1, Fresh: who == "admin"}, nil
 	case "limited":
 		return access.Principal{ID: acc2, Fresh: true}, nil
+	case "planer":
+		return access.Principal{ID: acc3, Fresh: true}, nil
 	case "member":
 		return access.Principal{}, access.ErrForbidden
 	case "broken":
@@ -153,13 +159,15 @@ func (f *fakeConfirmations) Request(_ context.Context, tid string, a terminal.Ac
 // admin, acc-2 the role "transport" (transport, roles write, members
 // read).
 type env struct {
-	h     *Handler
-	sup   *fakeSup
-	audit *fakeAudit
-	conf  *fakeConfirmations
-	roles *roles.Service
-	log   *audit.Log
-	st    *store.Store
+	h      *Handler
+	sup    *fakeSup
+	audit  *fakeAudit
+	conf   *fakeConfirmations
+	roles  *roles.Service
+	depts  *departments.Service
+	groups *groups.Service
+	log    *audit.Log
+	st     *store.Store
 
 	mu      sync.Mutex
 	current stand.Stand
@@ -193,7 +201,8 @@ func newEnv(t *testing.T) *env {
 	e := &env{sup: &fakeSup{}, audit: &fakeAudit{}, conf: &fakeConfirmations{}, current: prod()}
 	e.newRoles(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	h, err := NewHandler(Options{Supervisor: e.sup, Audit: e.audit, Roles: e.roles, Confirmations: e.conf, Base: ctx, Poll: 5 * time.Millisecond,
+	h, err := NewHandler(Options{Supervisor: e.sup, Audit: e.audit, Store: e.st, Roles: e.roles, Departments: e.depts, Groups: e.groups,
+		Confirmations: e.conf, Base: ctx, Poll: 5 * time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Current: func(ctx context.Context) (stand.Stand, error) {
 			e.mu.Lock()
@@ -234,6 +243,22 @@ func (e *env) newRoles(t *testing.T) {
 	if e.roles, err = roles.New(e.st, log, cat); err != nil {
 		t.Fatal(err)
 	}
+	if e.depts, err = departments.New(e.st, log, 3); err != nil {
+		t.Fatal(err)
+	}
+	if e.groups, err = groups.New(e.st, log); err != nil {
+		t.Fatal(err)
+	}
+	// As vos-core wires them: roles learn the groups of members, and the
+	// guards of part 3 check every write of the structure.
+	e.roles.SetGroupRoles(groupResolver{})
+	reach, err := rolereach.New(e.roles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.depts.SetMembershipGuard(reach.MembershipGuard())
+	e.depts.SetStructureGuard(reach.StructureGuard())
+	e.groups.SetGroupGuard(reach.GroupGuard())
 	e.log = log
 	for _, id := range []string{acc1, acc2, acc3} {
 		if _, err := e.st.DB().ExecContext(ctx, `INSERT INTO accounts (id, display_name, created_at) VALUES (?, 'Test', '2026-11-10T09:00:00Z')`, id); err != nil {
@@ -255,6 +280,21 @@ func (e *env) newRoles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// groupResolver is the one of vos-core.
+type groupResolver struct{}
+
+func (groupResolver) GroupsOfMember(ctx context.Context, q roles.Querier, memberID, day string) ([]string, error) {
+	return groups.GroupsOfMember(ctx, q, memberID, day)
+}
+
+func (groupResolver) MembersOf(ctx context.Context, q roles.Querier, groupID, day string) ([]string, error) {
+	return groups.MembersOf(ctx, q, groupID, day)
+}
+
+func (groupResolver) MembersReached(ctx context.Context, q roles.Querier, groupID, day string) ([]string, error) {
+	return groups.MembersReached(ctx, q, groupID, day)
 }
 
 // standRoles are the roles of the database as a stand has them.
@@ -363,7 +403,7 @@ func TestPlanRefused(t *testing.T) {
 		{"without right", "member", body, http.StatusForbidden, "forbidden", nil},
 		{"authorization fails", "broken", body, http.StatusInternalServerError, "internal", nil},
 		{"not a stand", "admin", `{"format":"other"}`, http.StatusBadRequest, "invalid_stand", nil},
-		{"too large", "admin", body + strings.Repeat(" ", stand.MaxSize), http.StatusRequestEntityTooLarge, "too_large", nil},
+		{"too large", "admin", body + strings.Repeat(" ", stand.MaxSize+2<<10), http.StatusRequestEntityTooLarge, "too_large", nil},
 		{"supervisor down", "admin", body, http.StatusServiceUnavailable, "supervisor_unavailable", func() { e.curErr = fmt.Errorf("%w: x", ErrSupervisor) }},
 		{"stand fails", "admin", body, http.StatusInternalServerError, "internal", func() { e.curErr = errors.New("db") }},
 	} {
@@ -434,7 +474,7 @@ func TestApplyRefused(t *testing.T) {
 	for _, m := range many {
 		current.Modules = append(current.Modules, stand.Module{ID: m.ID, Version: "2026.10.0"})
 	}
-	id := func(s stand.Stand) string { return Compute(s, prod(), nil).ID }
+	id := func(s stand.Stand) string { return Compute(s, prod(), nil, stand.Options{}).ID }
 	for _, tc := range []struct {
 		name, who, body string
 		current         *stand.Stand
@@ -453,7 +493,7 @@ func TestApplyRefused(t *testing.T) {
 		{"configuration", "admin", applyBody(withConfig(), id(withConfig())), nil, false, http.StatusConflict, RefusalConfig},
 		{"blocked", "admin", applyBody(blocked, id(blocked)), nil, false, http.StatusConflict, RefusalBlocked},
 		{"nothing to do", "admin", applyBody(nothing, id(nothing)), nil, false, http.StatusConflict, RefusalNothing},
-		{"too many updates", "admin", applyBody(tooMany, Compute(tooMany, current, nil).ID), &current, false, http.StatusConflict, "too_many_updates"},
+		{"too many updates", "admin", applyBody(tooMany, Compute(tooMany, current, nil, stand.Options{}).ID), &current, false, http.StatusConflict, "too_many_updates"},
 		{"plan ID missing", "admin", `{"stand":` + string(stand.Encode(test())) + `}`, nil, false, http.StatusBadRequest, "invalid_request"},
 		{"plan ID upper case", "admin", applyBody(test(), strings.ToUpper(id(test()))), nil, false, http.StatusBadRequest, "invalid_request"},
 		{"unknown field", "admin", `{"stand":` + string(stand.Encode(test())) + `,"plan_id":"` + id(test()) + `","force":true}`, nil, false, http.StatusBadRequest, "invalid_request"},
@@ -493,9 +533,9 @@ func waitEntries(t *testing.T, a *fakeAudit, n int) []audit.Entry {
 	}
 }
 
-// detailPattern is all a detail of these entries may hold: IDs, calendar
-// versions, codes, states, numbers and the plan ID.
-var detailPattern = regexp.MustCompile(`^[a-z0-9_.,:= →-]*$`)
+// detailPattern is all a detail of these entries may hold: IDs, keys,
+// calendar versions, codes, states, numbers and the plan ID.
+var detailPattern = regexp.MustCompile(`^[a-z0-9_.,:=/@ →-]*$`)
 
 func assertDetails(t *testing.T, e audit.Entry) {
 	t.Helper()

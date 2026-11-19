@@ -1,11 +1,12 @@
-// Package transport applies the module updates and role definitions of a
-// transport plan (docs/stand.md, "Transport anwenden"): the core plans
-// the target stand against its own, a person with access.TransportApply
-// releases exactly that plan, the core applies the role steps in one
-// transaction under the escalation rules of the roles service, and
-// vos-supervisor runs the module updates as one job, a backup of every
-// module first. The core records the release and the result in the
-// audit log.
+// Package transport applies the module updates, role definitions and the
+// club structure of a transport plan (docs/stand.md, "Transport
+// anwenden"): the core plans the target stand against its own, a person
+// with access.TransportApply releases exactly that plan, confirming the
+// reach of every step that hands out roles through groups, the core
+// applies the role and structure steps in one transaction under the
+// escalation rules and guards of the services, and vos-supervisor runs the
+// module updates as one job, a backup of every module first. The core
+// records the release and the result in the audit log.
 package transport
 
 import (
@@ -28,10 +29,13 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 )
 
@@ -73,10 +77,10 @@ const (
 	// its prerequisites (docs/rollen.md, "Voraussetzungen"); the core does
 	// not add them, the stand file is fixed instead. Only applying finds it.
 	RefusalMissingRequirement = "missing_requirement"
-	// RefusalConfirmationRequired: a role step adds a sensitive right
-	// (roles.Sensitive) to a role bound to a rule group; that needs a
-	// confirmation of its reach in the role editor (part 3 of the club
-	// structure), which a transport cannot give.
+	// RefusalConfirmationRequired is the answer to an apply without
+	// confirm_structure for a plan with structure steps or without the
+	// right confirm_reach for a step with a reach; it carries the reach of
+	// each. Never a refusal of the plan itself.
 	RefusalConfirmationRequired = "confirmation_required"
 	// RefusalTooManyRoles: more than MaxRoleSteps role steps.
 	RefusalTooManyRoles = "too_many_roles"
@@ -104,8 +108,9 @@ const (
 	backupAllTimeout = 60 * time.Minute
 	// defaultPoll is how often a watcher asks for the job.
 	defaultPoll = 5 * time.Second
-	// maxApplyBody bounds the body of apply: a stand and the plan ID.
-	maxApplyBody = stand.MaxSize + 1<<10
+	// maxApplyBody bounds the body of apply: a stand, the plan ID and the
+	// confirmations.
+	maxApplyBody = stand.MaxSize + 64<<10
 	// detailsBudget and maxDetailKeys are what the audit log takes of the
 	// details of one entry: their size as JSON and their number.
 	detailsBudget = 1024
@@ -130,14 +135,6 @@ type Auditor interface {
 	Append(ctx context.Context, e audit.Entry) (int64, error)
 }
 
-// Roles applies role definitions and counts holders; *roles.Service is
-// one.
-type Roles interface {
-	Catalog() roles.Catalog
-	ApplyDefinitions(ctx context.Context, by audit.Actor, changes []roles.Change) error
-	HolderCounts(ctx context.Context) (map[string]int, error)
-}
-
 // Confirmations opens a confirmation in the browser next to a web
 // terminal; *terminal.Manager is one.
 type Confirmations interface {
@@ -151,12 +148,19 @@ type Options struct {
 	Supervisor Supervisor
 	// Current returns the stand of this installation, as GET
 	// /api/v1/stand does; an error wrapping ErrSupervisor means the
-	// supervisor did not answer. Required.
+	// supervisor did not answer. Its departments and groups are replaced
+	// by those of the transaction the plan is made in. Required.
 	Current func(ctx context.Context) (stand.Stand, error)
 	// Audit records release and result; required.
 	Audit Auditor
-	// Roles applies the role steps; required.
-	Roles Roles
+	// Store runs the role and structure steps in one transaction;
+	// required.
+	Store *store.Store
+	// Roles, Departments and Groups apply the role and structure steps
+	// in that transaction; required.
+	Roles       *roles.Service
+	Departments *departments.Service
+	Groups      *groups.Service
 	// Confirmations opens the confirmation for apply from a web terminal;
 	// nil means none can be asked for there.
 	Confirmations Confirmations
@@ -191,8 +195,8 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 		return nil, errors.New("transport: handler needs the own stand")
 	case opts.Audit == nil:
 		return nil, errors.New("transport: handler needs the audit log")
-	case opts.Roles == nil:
-		return nil, errors.New("transport: handler needs the roles service")
+	case opts.Store == nil || opts.Roles == nil || opts.Departments == nil || opts.Groups == nil:
+		return nil, errors.New("transport: handler needs the store and the services of roles, departments and groups")
 	}
 	if opts.Base == nil {
 		opts.Base = context.Background()
@@ -223,14 +227,19 @@ type Plan struct {
 	stand.Result
 	// changes are the role steps as the roles service applies them.
 	changes []roles.Change
+	// opts and current are what the plan was made with, so that apply can
+	// make it again in its transaction.
+	opts    stand.Options
+	current stand.Stand
 }
 
-// Compute plans target against current (stand.Plan) and decides whether
-// the plan can be applied: module updates and role steps can. known
-// reports whether a right is in the catalog of production; nil skips
-// that check.
-func Compute(target, current stand.Stand, known func(right string) bool) Plan {
-	p := Plan{Result: stand.Plan(target, current)}
+// Compute plans target against current (stand.PlanWith) and decides
+// whether the plan can be applied: module updates, role and structure
+// steps can. known reports whether a right is in the catalog of
+// production; nil skips that check. The steps have no reach yet, the ID
+// covers them without.
+func Compute(target, current stand.Stand, known func(right string) bool, opts stand.Options) Plan {
+	p := Plan{Result: stand.PlanWith(target, current, opts), opts: opts, current: current}
 	p.ID = planID(p.Steps)
 	p.changes = changesOf(p.Steps, target, current)
 	switch {
@@ -304,16 +313,28 @@ func toRights(list []string) []access.Right {
 }
 
 // planID is SHA-256 over the steps, each as kind, module, from, to, role,
-// the quoted name, the rights to add and to remove and the key. The plan
-// of an empty list has an ID too.
+// the quoted name, the rights to add and to remove, the key, the keys of
+// department, fee type, group and parent, the kind and the rule of a
+// group, the reach and the confirm key. The plan of an empty list has an
+// ID too.
 func planID(steps []stand.Step) string {
 	h := sha256.New()
 	for _, s := range steps {
 		// Plan validates ids, keys, versions, values and rights: none has a
-		// NUL, a comma or a newline. The name may have anything; quoted it
-		// has neither.
+		// NUL, a comma, a slash or a newline. The name may have anything;
+		// quoted it has neither.
+		reach := "-"
+		if s.Reach != nil {
+			reach = strconv.Itoa(*s.Reach)
+		}
+		rule := make([]string, 0, len(s.Rule))
+		for _, l := range s.Rule {
+			rule = append(rule, l.Department+"/"+l.FeeType+"/"+strconv.FormatBool(l.Subtree))
+		}
 		_, _ = h.Write([]byte(s.Kind + "\x00" + s.Module + "\x00" + s.From + "\x00" + s.To + "\x00" + s.Role + "\x00" +
-			strconv.Quote(s.Name) + "\x00" + strings.Join(s.Add, ",") + "\x00" + strings.Join(s.Remove, ",") + "\x00" + s.Key + "\n"))
+			strconv.Quote(s.Name) + "\x00" + strings.Join(s.Add, ",") + "\x00" + strings.Join(s.Remove, ",") + "\x00" + s.Key + "\x00" +
+			s.Department + "\x00" + s.FeeType + "\x00" + s.Group + "\x00" + s.Parent + "\x00" + s.GroupKind + "\x00" +
+			strings.Join(rule, ",") + "\x00" + reach + "\x00" + s.Confirm + "\n"))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -365,10 +386,11 @@ func holdersOf(s stand.Step, holders map[string]int) *int {
 // timeout is the time limit of the supervisor's job for n updates.
 func timeout(n int) time.Duration { return backupAllTimeout + time.Duration(n)*jobTimeout }
 
-// stepList joins the module updates and the role steps of p for the
-// audit log, without anything but IDs and versions: "kasse
-// 2026.10.1→2026.11.0", "role kassenwart". Role names and rights are in
-// the entries role.* of the roles service.
+// stepList joins the module updates, the role and the structure steps of
+// p for the audit log, without anything but IDs, keys and versions:
+// "kasse 2026.10.1→2026.11.0", "role kassenwart", "group jugend", "bind
+// kassenwart@jugend". Names, rights and rules are in the entries of the
+// services.
 func stepList(p Plan) []string {
 	var out []string
 	for _, u := range p.terminalSteps() {
@@ -376,6 +398,18 @@ func stepList(p Plan) []string {
 	}
 	for _, c := range p.changes {
 		out = append(out, "role "+c.ID)
+	}
+	for _, s := range p.Steps {
+		switch s.Kind {
+		case stand.StepDepartmentCreate, stand.StepDepartmentUpdate:
+			out = append(out, "department "+s.Department)
+		case stand.StepFeeTypeCreate, stand.StepFeeTypeUpdate:
+			out = append(out, "fee_type "+s.Department+"/"+s.FeeType)
+		case stand.StepGroupCreate, stand.StepGroupUpdate:
+			out = append(out, "group "+s.Group)
+		case stand.StepRoleGroupBind:
+			out = append(out, "bind "+s.Role+"@"+s.Group)
+		}
 	}
 	return out
 }

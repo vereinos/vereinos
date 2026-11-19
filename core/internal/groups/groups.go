@@ -309,7 +309,12 @@ func RoleIDsOf(ctx context.Context, q departments.Querier, groupID string) ([]st
 
 // List returns all groups with their rules, sorted by name.
 func (s *Service) List(ctx context.Context) ([]Group, error) {
-	gs, err := loadGroups(ctx, s.st.DB())
+	return ListIn(ctx, s.st.DB())
+}
+
+// ListIn is List read in q (*sql.DB or *sql.Tx).
+func ListIn(ctx context.Context, q departments.Querier) ([]Group, error) {
+	gs, err := loadGroups(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("groups: list: %w", err)
 	}
@@ -329,25 +334,36 @@ func (s *Service) Get(ctx context.Context, id string) (Group, error) {
 // groups as they are there; it writes and records and returns the change
 // for the guard, nil when it wrote nothing.
 func (s *Service) change(ctx context.Context, by audit.Actor, fn func(tx *sql.Tx, all []Group) (*GroupChange, error)) error {
+	return s.changeIn(ctx, nil, by, fn)
+}
+
+// changeIn is change in the caller's transaction tx, or in a transaction
+// of its own if tx is nil.
+func (s *Service) changeIn(ctx context.Context, tx *sql.Tx, by audit.Actor, fn func(tx *sql.Tx, all []Group) (*GroupChange, error)) error {
 	if err := checkActor(by); err != nil {
 		return err
 	}
-	return s.st.Tx(ctx, func(tx *sql.Tx) error {
-		all, err := loadGroups(ctx, tx)
-		if err != nil {
-			return err
+	if tx == nil {
+		return s.st.Tx(ctx, func(tx *sql.Tx) error { return s.writeIn(ctx, tx, by, fn) })
+	}
+	return s.writeIn(ctx, tx, by, fn)
+}
+
+func (s *Service) writeIn(ctx context.Context, tx *sql.Tx, by audit.Actor, fn func(tx *sql.Tx, all []Group) (*GroupChange, error)) error {
+	all, err := loadGroups(ctx, tx)
+	if err != nil {
+		return err
+	}
+	c, err := fn(tx, all)
+	if err != nil {
+		return err
+	}
+	if c != nil && s.guard != nil {
+		if err := s.guard(ctx, tx, by.ID, *c); err != nil {
+			return fmt.Errorf("group guard: %w", err)
 		}
-		c, err := fn(tx, all)
-		if err != nil {
-			return err
-		}
-		if c != nil && s.guard != nil {
-			if err := s.guard(ctx, tx, by.ID, *c); err != nil {
-				return fmt.Errorf("group guard: %w", err)
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // conflicts returns the fields of name and key that another group than
@@ -370,6 +386,17 @@ func conflicts(all []Group, self, name, key string) map[string]string {
 
 // Create validates ng and stores a new group.
 func (s *Service) Create(ctx context.Context, by audit.Actor, ng NewGroup) (Group, error) {
+	return s.create(ctx, nil, by, ng, "")
+}
+
+// CreateTx is Create in the caller's write transaction tx; a non-empty
+// source goes into the details of the audit entry ("transport"). The
+// guard runs in tx as well.
+func (s *Service) CreateTx(ctx context.Context, tx *sql.Tx, by audit.Actor, ng NewGroup, source string) (Group, error) {
+	return s.create(ctx, tx, by, ng, source)
+}
+
+func (s *Service) create(ctx context.Context, tx *sql.Tx, by audit.Actor, ng NewGroup, source string) (Group, error) {
 	fields := map[string]string{}
 	name := departments.CheckName(fields, "name", ng.Name)
 	key := strings.TrimSpace(ng.Key)
@@ -398,7 +425,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, ng NewGroup) (Grou
 	}
 	g.CreatedAt, _ = time.Parse(time.RFC3339, ts)
 	g.UpdatedAt = g.CreatedAt
-	err := s.change(ctx, by, func(tx *sql.Tx, all []Group) (*GroupChange, error) {
+	err := s.changeIn(ctx, tx, by, func(tx *sql.Tx, all []Group) (*GroupChange, error) {
 		if len(all) >= MaxGroups {
 			return nil, &ValidationError{Fields: map[string]string{"groups": departments.CodeTooMany}}
 		}
@@ -428,7 +455,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, ng NewGroup) (Grou
 		if g.Kind == KindRule {
 			changed += ",rule"
 		}
-		if err := s.record(ctx, tx, by, ActionCreate, g.ID, map[string]string{"fields": changed}); err != nil {
+		if err := s.record(ctx, tx, by, ActionCreate, g.ID, withSource(map[string]string{"fields": changed}, source)); err != nil {
 			return nil, err
 		}
 		return &GroupChange{Action: ActionCreate, GroupID: g.ID, Kind: g.Kind, RuleAfter: g.Rule}, nil
@@ -442,6 +469,16 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, ng NewGroup) (Grou
 // Update renames a group, changes its key or the rule of a rule group. The
 // kind stays. If nothing changes, it writes and records nothing.
 func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Changes) (Group, error) {
+	return s.update(ctx, nil, by, id, c, "")
+}
+
+// UpdateTx is Update in the caller's write transaction tx, with source as
+// in CreateTx.
+func (s *Service) UpdateTx(ctx context.Context, tx *sql.Tx, by audit.Actor, id string, c Changes, source string) (Group, error) {
+	return s.update(ctx, tx, by, id, c, source)
+}
+
+func (s *Service) update(ctx context.Context, tx *sql.Tx, by audit.Actor, id string, c Changes, source string) (Group, error) {
 	fields := map[string]string{}
 	var name, key string
 	if c.Name != nil {
@@ -461,7 +498,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 		return Group{}, ErrNotFound
 	}
 	var g Group
-	err := s.change(ctx, by, func(tx *sql.Tx, all []Group) (*GroupChange, error) {
+	err := s.changeIn(ctx, tx, by, func(tx *sql.Tx, all []Group) (*GroupChange, error) {
 		i := slices.IndexFunc(all, func(o Group) bool { return o.ID == id })
 		if i < 0 {
 			return nil, ErrNotFound
@@ -510,7 +547,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 				return nil, err
 			}
 		}
-		if err := s.record(ctx, tx, by, ActionUpdate, id, map[string]string{"fields": strings.Join(changed, ",")}); err != nil {
+		if err := s.record(ctx, tx, by, ActionUpdate, id, withSource(map[string]string{"fields": strings.Join(changed, ",")}, source)); err != nil {
 			return nil, err
 		}
 		return &GroupChange{Action: ActionUpdate, GroupID: id, Kind: g.Kind, RuleBefore: before, RuleAfter: g.Rule}, nil
@@ -779,6 +816,15 @@ func roleIDsDetails(ids []string) map[string]string {
 			v += ","
 		}
 		d[key] = v + id
+	}
+	return d
+}
+
+// withSource adds source to the details d of an audit entry unless it is
+// "".
+func withSource(d map[string]string, source string) map[string]string {
+	if source != "" {
+		d["source"] = source
 	}
 	return d
 }

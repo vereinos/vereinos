@@ -53,24 +53,30 @@ const usage = `vos – VereinOS administration
                                     and given name, by hand or by rule
 
   vos stand show [--out <file>]     the stand of the core: versions, modules,
-                                    configuration and roles, without secrets
-                                    or personal data; needs core.system.read
-                                    and core.roles.read; --out never
-                                    overwrites
+                                    configuration, roles, departments and
+                                    groups, without secrets or personal
+                                    data; needs core.system.read,
+                                    core.roles.read and core.groups.read;
+                                    --out never overwrites
   vos stand diff <a.json> <b.json>  compare two stand files offline; exit 0
                                     same, 1 different, 2 wrong usage or an
                                     invalid file
-  vos stand plan <target.json> <current.json>
+  vos stand plan [--with-departments] <target.json> <current.json>
                                     plan the transport from test (target) to
                                     production (current) offline: backup,
-                                    updates, installs, verification, with
-                                    the commands; exit 0 nothing to do, 1 a
-                                    plan, 2 wrong usage or an invalid file,
-                                    3 blocked (no plan)
-  vos stand apply <target.json>     show the plan of the core from its own
-                                    stand to the target and apply its module
-                                    updates: a backup of every module, then
-                                    one update after the other; needs
+                                    updates, installs, roles, groups and
+                                    their roles (with --with-departments
+                                    also departments and fee types),
+                                    verification, with the commands; exit 0
+                                    nothing to do, 1 a plan, 2 wrong usage or
+                                    an invalid file, 3 blocked (no plan)
+  vos stand apply [--with-departments] <target.json>
+                                    show the plan of the core from its own
+                                    stand to the target, with how many
+                                    people each binding of a role to a group
+                                    affects, and apply its module updates: a
+                                    backup of every module, then one update
+                                    after the other; needs
                                     core.transport.apply and a confirmation
                                     in the browser next to the web terminal;
                                     exit 0 done or nothing to do, 1 failed,
