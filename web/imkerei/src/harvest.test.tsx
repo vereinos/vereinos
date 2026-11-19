@@ -130,6 +130,7 @@ describe('harvest wizard', () => {
         { hiveId: 'h1', framesTaken: 8 },
         { hiveId: 'h2', framesTaken: 3 },
       ],
+      clientId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     const created = server.harvests[0]!;
     expect(app.path()).toBe(`/harvests/${created.id}`);
@@ -172,11 +173,11 @@ describe('harvest wizard', () => {
     expect(queryButton(app.container, 'Weiter')).toBeUndefined();
   });
 
-  it('says it needs network, not a missing right, when the apiary is only the stored snapshot', async () => {
+  it('says the hives are not on the device, not a missing right, when the apiary is only the stored snapshot', async () => {
     const server = seed();
     await snapshotOnly(server);
     const app = await renderApp({ path: '/apiaries/a1/harvests/new' });
-    await until(() => app.text().includes('Ernten gehen nur mit Netz.'));
+    await until(() => app.text().includes('Die Völker dieses Stands sind auf diesem Gerät nicht gespeichert.'));
     expect(app.text()).not.toContain('Keine Berechtigung');
     expect(queryButton(app.container, 'Weiter')).toBeUndefined();
     expect(button(app.container, 'Zum Stand').getAttribute('href')).toBe('/apiaries/a1');
@@ -191,14 +192,20 @@ describe('harvest wizard', () => {
     expect(app.text()).not.toContain('Ernten gehen nur mit Netz.');
   });
 
-  it('cannot create without network and says why', async () => {
+  it('without network saves the draft into the queue and goes to the harvests of the apiary', async () => {
     const { server, app } = await open();
     await submit(app.container, 'Weiter');
     await submit(app.container, 'Weiter');
     setOnline(false);
-    await until(() => button(app.container, 'Ernte anlegen').hasAttribute('disabled'));
-    expect(reason(button(app.container, 'Ernte anlegen'))).toBe('Ernten gehen nur mit Netz.');
-    await submit(app.container, 'Ernte anlegen');
+    await until(() => !!queryButton(app.container, 'Speichern – wird übertragen, sobald Netz da ist'));
+    await submit(app.container, 'Speichern – wird übertragen, sobald Netz da ist');
+    await until(() => app.text().includes('Ernte wartet auf Übertragung.'));
+    expect(app.path()).toBe('/harvests?apiaryId=a1');
+    const [e] = await listCommands();
+    expect(e?.kind).toBe('harvest.create');
+    expect(e?.body.clientId).toBe(e?.id);
+    expect(e?.group).toBe('harvest:a1');
+    expect(section(app.container, 'Wartet auf Übertragung').textContent).toContain('1 Volk, 8 Waben');
     expect(writes(server)).toEqual([]);
   });
 });
@@ -537,13 +544,13 @@ describe('harvests at the apiary', () => {
     expect(app.text()).not.toContain('Angefangene Ernte vom');
   });
 
-  it('without network "Ernte starten" is off with a reason', async () => {
+  it('without network "Ernte starten" stays on and says the draft goes later', async () => {
     seed();
     const app = await renderApp({ path: '/apiaries/a1' });
     await until(() => app.text().includes('Noch keine Ernten an diesem Stand.'));
     setOnline(false);
-    await until(() => button(app.container, 'Ernte starten').hasAttribute('disabled'));
-    expect(reason(button(app.container, 'Ernte starten'))).toBe('Ernten gehen nur mit Netz.');
+    await until(() => app.text().includes('Ohne Netz – wird später übertragen.'));
+    expect(button(app.container, 'Ernte starten').hasAttribute('disabled')).toBe(false);
   });
 });
 

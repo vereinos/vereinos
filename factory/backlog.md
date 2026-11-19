@@ -255,6 +255,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Backup ab Werk (K1) – c9d804e – Deployment (neue systemd-Units vos-backup-key.path/.service als root, install-recipient), Supervisor (Laufmarker), Zugang (keygen/recipient); AK 4 auf der VM prüfen: Assistent → systemctl start vos-core-backup → verify --identity
 - [ ] Imkerei W1 Varroa – d64194c – Migration imkerei 0019 (varroa_counts, Schwellen), Nutzerdaten (Export/Erase)
 - [ ] Kern K4 Stammdaten – 87cb6cc – Migration 0045 (Mitgliedsangaben), Zugang und Rechte (core.members.birthdate), Nutzerdaten (Felder ausschalten löscht, Auskunft, Verzeichnis)
+- [ ] Imkerei W2 Offline-Aktionen – 6dda96c – Migration imkerei 0020 (client_id), Nutzerdaten (Erase leert client ids)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -717,7 +718,8 @@ Entscheidung 2026-11-19 (Maintainer): R10/R11 entfallen – Rechnungen (Job 3f) 
 Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
 - [x] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
   - [ ] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft)
-- [~] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme) (job imkerei-offline-aktionen-6ac5)
+- [x] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme) (job imkerei-offline-aktionen-6ac5)
+  - [ ] Kleinkram W2: Browsercheck für /queue mit Bearbeiten/Verwerfen im Konfliktfall; Ernteliste offline zeigt unter wartender Ernte weiter „Keine Verbindung“; freundlicher Text, wenn offline kein Snapshot treat: vorliegt; Fingerabdruck ändert sich bei neuen Feldern (altes Duplikat → 409); client_id im INSERT statt Extra-UPDATE
 - [~] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
 - [~] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
 - [~] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
