@@ -257,6 +257,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern K4 Stammdaten – 87cb6cc – Migration 0045 (Mitgliedsangaben), Zugang und Rechte (core.members.birthdate), Nutzerdaten (Felder ausschalten löscht, Auskunft, Verzeichnis)
 - [ ] Imkerei W2 Offline-Aktionen – 6dda96c – Migration imkerei 0020 (client_id), Nutzerdaten (Erase leert client ids)
 - [ ] Kern K2 Systemzustand – e8ea6e9 – Zugang (core.system.read), Benachrichtigungen an admin, Transport-Hook, Anbindung K1-Backupstatus
+- [ ] Vereinsstruktur Teil 4-i Geltungsbereich – 80e7667 – Migration 0046 (scoped role assignments, Trigger), Zugang und Rechte (roles/members: Bereich nur members.read/write), Nutzerdaten (Auskunft)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -523,7 +524,8 @@ Entscheidung 2026-11-17 (Maintainer, Verwaltung am Handy): Kritische Verwaltungs
 - [ ] Kleinkram (aus vereinsstruktur-3b-i, niedrig): structure_*-Meldungen verweisen auf journalctl (setzt Serverzugang voraus) – Hinweis für Vereine ohne Shell; role_update zählt Reichweite ohne Cache; ReadTx erzwingt in SQLite kein Nur-Lesen (ggf. query_only); Web-Transport-Seite: 403 ohne core.groups.read und Download-Knopf prüft groups.read (mit 3b-ii)
 - [x] Vereinsstruktur Teil 3b-ii: Transport-Oberfläche für Struktur – Plan-Schritte Abteilungen/Beitragsarten/Gruppen/Bindungen in der Vorschau, Hinweise key_missing usw., „wirkt für N Personen“ je Bindung mit Bestätigung (confirm_reach/confirm_structure), Option „mit Abteilungen“, Web-Terminal-Bestätigung; Hilfe (aus Spec 3b-i) (job vereinsstruktur-3b-ii-ui-a269)
 - [ ] Kleinkram (aus vereinsstruktur-3b-ii, niedrig): Grenze confirm_reach in readAction (200) passt nicht zu ask (Struktur-Schritte + role:<id> bis 64) – in ask gegen plan.reaches() prüfen; Namen von Abteilungen/Beitragsarten/Gruppen in der Stand-Datei begrenzen (sonst verwirft parseConfirm >256 Zeichen stumm); key_missing-Text „Verbindungen zu Rollen werden übersprungen“; Fokusring an Kästchen/Schalter; Body-Limit 64 KiB prüfen
-- [~] Vereinsstruktur Teil 4: Rechte mit Geltungsbereich – Abteilungsleitung verwaltet nur ihre Abteilung (Kern-Rechteprüfung, Mitglieder-API, Module über SDK) (Entscheidung 2026-11-13) (job vereinsstruktur-4-geltungsbereich-3f8c)
+- [x] Vereinsstruktur Teil 4: Rechte mit Geltungsbereich – Abteilungsleitung verwaltet nur ihre Abteilung (Kern-Rechteprüfung, Mitglieder-API, Module über SDK) (Entscheidung 2026-11-13) (job vereinsstruktur-4-geltungsbereich-3f8c)
+  - [ ] Kleinkram 4-i: CLI listet keine Abteilungs-IDs (vos departments list oder Hinweis in docs/cli.md); errNotScopable-Text laienverständlich mit Rollenname; 403 bei Zuweisung mit Bereich erklärt Voraussetzung; Beispiel in docs/rollen.md; members.InScope/departments.memberships einzeln prüfen statt ganze Liste laden; DeleteFeeType ruft Zuweisungsprüfung mit falscher ID (entfernen)
 - [ ] Vereinsstruktur Teil 4-ii: Oberfläche und Schreibpfade für Rechte mit Geltungsbereich (Zuweisung mit Abteilung im Rollen-/Konten-Dialog, Schreibhandler Mitglieder auf Scope, Hilfe, i18n, Browserprüfung); Teil 4b: Module über SDK (aus Spec 4-i)
 - [ ] Vereinsstruktur Teil 5: Gruppen für Module (Chat, Kalender-Zielgruppen, Postfach-Verteiler) über die Kern-API (Entscheidung 2026-11-13)
 - [ ] Module: Einrichtungs-Assistent (provides.setup, GET /vos/setup, vos-setup.v1, Komponente in web/ui) – Teil 2 aus rollen-vorschlaege-9d69
