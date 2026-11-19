@@ -199,6 +199,45 @@ func TestWithdrawalTasks(t *testing.T) {
 	}
 }
 
+// TestWithdrawalTaskOffline: a treatment from the offline queue makes its
+// WITHDRAWAL_END once; a repeat of the request after the task was done
+// makes no new one.
+func TestWithdrawalTaskOffline(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	s := f.s
+	p, err := s.CreateTreatmentProduct(ctx, f.owner, TreatmentProduct{Name: "Mit Wartezeit", PhysicalForm: "LIQUID", WithdrawalPeriodDays: ptrTo(30)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := "0b7e4c1a-2f3d-4e5a-9b6c-7d8e9f0a1b2c"
+	a := treatment(f.hive.ID, time.Date(2026, 10, 9, 22, 30, 0, 0, time.UTC), Treatment{Product: "x", ProductID: &p.ID})
+	a.ClientID = &client
+	first, created, err := s.CreateActionOnce(ctx, f.editor, a)
+	if err != nil || !created {
+		t.Fatalf("first: %v, %v", created, err)
+	}
+	list, err := s.Tasks(ctx, f.owner, "")
+	if err != nil || len(list) != 1 || list[0].Kind != TaskWithdrawalEnd || list[0].DueDate != "2026-11-09" {
+		t.Fatalf("tasks = %+v, %v", list, err)
+	}
+	done := TaskDone
+	if _, err := s.UpdateTask(ctx, f.owner, list[0].ID, TaskChange{Status: &done}); err != nil {
+		t.Fatal(err)
+	}
+	again, created, err := s.CreateActionOnce(ctx, f.editor, a)
+	if err != nil || created || again.ID != first.ID {
+		t.Fatalf("repeat: %s, %v, %v", again.ID, created, err)
+	}
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM tasks WHERE source_id = ?`, first.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("tasks of the treatment = %d, %v", n, err)
+	}
+	if got := openTaskKinds(t, s, f.owner, ""); len(got) != 0 {
+		t.Fatalf("open tasks after the repeat = %v", got)
+	}
+}
+
 // TestTaskAccess: owner and helpers read the tasks of their apiaries,
 // strangers get ErrNotFound; viewers may not change them.
 func TestTaskAccess(t *testing.T) {

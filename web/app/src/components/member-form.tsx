@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { selectClass } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
 import { TextField } from '@/components/text-field';
 import { ApiError } from '@/lib/auth';
-import { FIELD_NAMES, formatDate, type MemberInput, type MemberStatus } from '@/lib/members';
+import { countryOptions } from '@/lib/countries';
+import { isDetailField, type DetailField, type Details } from '@/lib/member-fields';
+import { FIELD_NAMES, formatDate, today, type MemberInput, type MemberStatus } from '@/lib/members';
 import { useApiError, type ApiProblem } from '@/lib/use-api-error';
 
-type Field = keyof MemberInput | 'leftOn';
+type Field = Exclude<keyof MemberInput, 'details'> | 'leftOn' | DetailField;
 /** Field → error code of the API (required, too_long, invalid_chars, …). */
 export type FieldErrors = Partial<Record<Field, string>>;
 
@@ -20,7 +23,7 @@ export type SubmitResult = { fields?: FieldErrors; message?: string } | void;
 export function fieldErrors(apiFields: Record<string, string>): FieldErrors {
   const out: FieldErrors = {};
   for (const [name, code] of Object.entries(apiFields)) {
-    const field = FIELD_NAMES[name as keyof typeof FIELD_NAMES];
+    const field = isDetailField(name) ? name : FIELD_NAMES[name as keyof typeof FIELD_NAMES];
     if (field) out[field] = code;
   }
   return out;
@@ -61,8 +64,12 @@ export function useSubmitError(): (err: unknown) => { problem: ApiProblem; resul
 
 function useFieldErrorText() {
   const { t } = useTranslation();
-  return (code: string | undefined) =>
-    code ? t(`members.fieldErrors.${code}`, t('members.fieldErrors.unknown')) : undefined;
+  return (code: string | undefined, field?: DetailField) => {
+    if (!code) return undefined;
+    const general = t(`members.fieldErrors.${code}`, t('members.fieldErrors.unknown'));
+    // The optional fields have their own rules, so their texts say them.
+    return field ? t(`memberFields.errors.${field}.${code}`, general) : general;
+  };
 }
 
 /** Moves the focus to the first invalid field after the errors were rendered. */
@@ -90,12 +97,14 @@ interface MemberFormProps {
   /** Where "Cancel" leads. */
   cancelTo: string;
   onSubmit: (values: MemberInput) => Promise<SubmitResult>;
+  /** Optional fields to show after the joining date, in this order. */
+  detailFields?: readonly DetailField[];
   /** Further fields after the joining date (department of a new member). */
   children?: ReactNode;
 }
 
 /** Given name, family name and joining date; shared by "new" and "edit". */
-export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSubmit, children }: MemberFormProps) {
+export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSubmit, detailFields = [], children }: MemberFormProps) {
   const { t } = useTranslation();
   const errorText = useFieldErrorText();
   const formRef = useRef<HTMLFormElement>(null);
@@ -110,11 +119,18 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
     setValues(initial);
   }, [initial]);
 
-  const changed = (Object.keys(initial) as (keyof MemberInput)[]).some((k) => values[k] !== initial[k]);
+  const changed =
+    (['givenName', 'familyName', 'joinedOn'] as const).some((k) => values[k] !== initial[k]) ||
+    detailFields.some((f) => (values.details?.[f] ?? '') !== (initial.details?.[f] ?? ''));
   const unchanged = Boolean(requireChange && !changed);
 
-  function set(field: keyof MemberInput, value: string) {
+  function set(field: Exclude<keyof MemberInput, 'details'>, value: string) {
     setValues((v) => ({ ...v, [field]: value }));
+    if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
+  }
+
+  function setDetail(field: DetailField, value: string) {
+    setValues((v) => ({ ...v, details: { ...v.details, [field]: value } }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
   }
 
@@ -134,7 +150,10 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
     setBusy(true);
     setMessage('');
     try {
-      const result = await onSubmit(values);
+      // Only the fields of the form go to the core; others are off for this account.
+      const details: Details = {};
+      for (const f of detailFields) details[f] = values.details?.[f] ?? '';
+      const result = await onSubmit({ ...values, details });
       if (result?.fields && Object.keys(result.fields).length > 0) {
         setErrors(result.fields);
         focusFirstInvalid();
@@ -175,6 +194,15 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
         onChange={(e) => set('joinedOn', e.target.value)}
         className="medium:max-w-xs"
       />
+      {detailFields.map((f) => (
+        <DetailInput
+          key={f}
+          field={f}
+          value={values.details?.[f] ?? ''}
+          error={errorText(errors[f], f)}
+          onChange={(v) => setDetail(f, v)}
+        />
+      ))}
       {children}
       {/* empty:sr-only, not empty:hidden: a live region with display:none is not in the
           accessibility tree, and some screen readers miss text that appears together with it. */}
@@ -195,6 +223,83 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Input attributes per optional field; none suggests or stores values in the browser. */
+const DETAIL_INPUTS: Record<Exclude<DetailField, 'country'>, { type?: string; inputMode?: 'email' | 'tel' | 'numeric'; narrow?: boolean }> = {
+  member_number: { narrow: true },
+  email: { type: 'email', inputMode: 'email' },
+  phone: { type: 'tel', inputMode: 'tel', narrow: true },
+  street: {},
+  postal_code: { narrow: true },
+  city: {},
+  birth_date: { type: 'date', narrow: true },
+};
+
+/** One optional field of the member form; the country is a select. */
+function DetailInput({
+  field,
+  value,
+  error,
+  onChange,
+}: {
+  field: DetailField;
+  value: string;
+  error?: string;
+  onChange: (v: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const id = useId();
+  const options = useMemo(() => (field === 'country' ? countryOptions(i18n.language) : []), [field, i18n.language]);
+  const label = t(`memberFields.label.${field}`);
+  if (field === 'country') {
+    return (
+      <div className="flex flex-col gap-1 medium:max-w-md">
+        <label htmlFor={id} className="text-body-medium text-on-surface-variant">
+          {label}
+        </label>
+        <select
+          id={id}
+          name={field}
+          value={value}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          className={selectClass}
+        >
+          <option value="">{t('memberFields.noCountry')}</option>
+          {/* A stored code the list does not know stays selectable. */}
+          {value && !options.some((o) => o.code === value) && <option value={value}>{value}</option>}
+          {options.map((o) => (
+            <option key={o.code} value={o.code}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+        {error && (
+          <p id={`${id}-error`} className="text-body-small text-error">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const input = DETAIL_INPUTS[field];
+  return (
+    <TextField
+      label={label}
+      name={field}
+      type={input.type ?? 'text'}
+      inputMode={input.inputMode}
+      max={field === 'birth_date' ? today() : undefined}
+      autoComplete="off"
+      spellCheck={false}
+      error={error}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn(input.narrow && 'medium:max-w-xs')}
+    />
   );
 }
 

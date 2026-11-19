@@ -39,7 +39,7 @@ describe('imkerei sources', () => {
   // of the quick sale and the time of "Jetzt nicht" of its setup (3e-ii);
   // follow-up.ts the mark of the follow-up wizard of a harvest (W3).
   it('keep no API data in the browser', () => {
-    const allowed = ['./lib/session.ts', './lib/drafts.ts', './lib/queue.ts', './lib/honey.ts', './lib/sales.ts', './lib/follow-up.ts'];
+    const allowed = ['./lib/session.ts', './lib/drafts.ts', './lib/queue.ts', './lib/honey.ts', './lib/sales.ts', './lib/follow-up.ts', './lib/varroa.ts'];
     for (const [file, content] of Object.entries(sources)) {
       if (file.startsWith('./test/') || allowed.includes(file)) continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient/);

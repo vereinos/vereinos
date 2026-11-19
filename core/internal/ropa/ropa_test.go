@@ -633,3 +633,48 @@ func TestBuildAI(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+// TestBuildMemberFields: exactly the turned-on member fields have a record,
+// right after "members"; a failing lookup fails the build.
+func TestBuildMemberFields(t *testing.T) {
+	cases := []struct {
+		fields []string
+		want   []string
+	}{
+		{[]string{}, nil},
+		{[]string{"email", "city", "country"}, []string{"member_email", "member_address"}},
+		{[]string{"birth_date", "member_number"}, []string{"member_number", "member_birth_date"}},
+	}
+	for _, tc := range cases {
+		b, _ := newBuilder(t, nil, nil, func(o *Options) {
+			o.MemberFields = func(context.Context) ([]string, error) { return tc.fields, nil }
+		})
+		r, err := b.Build(context.Background(), "en")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.want == nil {
+			if r.Core != records.Core {
+				t.Errorf("%v: core is a copy", tc.fields)
+			}
+			continue
+		}
+		var got []string
+		for i, rec := range r.Core.Records {
+			if rec.ID == "members" {
+				for _, next := range r.Core.Records[i+1 : i+1+len(tc.want)] {
+					got = append(got, next.ID)
+				}
+			}
+		}
+		if !slices.Equal(got, tc.want) || len(r.Core.Records) != len(records.Core.Records)+len(tc.want) {
+			t.Errorf("%v: after members %v, want %v", tc.fields, got, tc.want)
+		}
+	}
+	b, _ := newBuilder(t, nil, nil, func(o *Options) {
+		o.MemberFields = func(context.Context) ([]string, error) { return nil, errors.New("disk") }
+	})
+	if _, err := b.Build(context.Background(), "de"); err == nil {
+		t.Fatal("no error")
+	}
+}

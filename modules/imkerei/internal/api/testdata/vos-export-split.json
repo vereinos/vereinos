@@ -80,7 +80,8 @@
               "createdAt": "2026-10-26T12:02:00.000Z",
               "updatedAt": "2026-10-26T12:02:00.000Z"
             }
-          ]
+          ],
+          "varroaCounts": []
         },
         {
           "id": "00000000-0000-4000-8000-000000000002",
@@ -156,7 +157,8 @@
               "createdAt": "2026-10-26T12:01:00.000Z",
               "updatedAt": "2026-10-26T12:01:00.000Z"
             }
-          ]
+          ],
+          "varroaCounts": []
         }
       ],
       "members": [],
@@ -169,6 +171,8 @@
   "authoredInspections": [],
   "authoredActions": [],
   "authoredQuickChecks": [],
+  "authoredVarroaCounts": [],
+  "varroaThresholds": null,
   "authorMissingSince": null,
   "feedTypes": [],
   "treatmentProducts": [],

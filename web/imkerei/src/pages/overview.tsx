@@ -20,27 +20,35 @@ import {
   useStockLotsOf,
   useStoredApiaries,
 } from '@/api/hooks';
+import { useVarroaStatus, useVarroaThresholds } from '@/api/varroa-hooks';
 import { SnapshotHint } from '@/components/offline-apiaries';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ApiaryDue, type DueEntry, dueOfModule, dueOnDevice } from '@/components/planning';
 import { ErrorView, Loading, statusOf } from '@/components/states';
 import { TasksSection } from '@/components/task-list';
+import { showDay } from '@/components/varroa-count';
 import { formatDate } from '@/lib/format';
 import { belowMinimum, lotState } from '@/lib/inventory';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
 import { dueBucket } from '@/lib/schedule';
 import { formatDay, useStockQuantity } from '@/lib/stock-units';
+import { reviewDismissed } from '@/lib/varroa';
 import type { Action, ApiaryRole, Hive, StockItem, StockLot } from '@/types';
 
 /** Items whose lots the overview asks for, one query each. */
 const MAX_LOT_ITEMS = 50;
 
-type HintKind = 'expired' | 'soon' | 'minimum' | 'withdrawal';
+type HintKind = 'varroa' | 'expired' | 'soon' | 'minimum' | 'withdrawal' | 'thresholds';
 
 /** In this order: the most urgent first. */
-const KINDS: readonly HintKind[] = ['expired', 'soon', 'minimum', 'withdrawal'];
+const KINDS: readonly HintKind[] = ['varroa', 'expired', 'soon', 'minimum', 'withdrawal', 'thresholds'];
+
+/** The name of a kind; both varroa kinds say "Varroa". */
+const kindKey = (k: HintKind) => (k === 'varroa' || k === 'thresholds' ? 'varroa.hint.kindVarroa' : `overview.kind.${k}`);
+const kindVariant = (k: HintKind) =>
+  k === 'expired' || k === 'varroa' ? 'destructive' : k === 'minimum' || k === 'thresholds' ? 'outline' : 'tertiary';
 
 interface Hint {
   key: string;
@@ -131,7 +139,11 @@ function OnlineDue({ apiaries }: { apiaries: { id: string; name: string; role: A
   return <Due list={list} />;
 }
 
-/** "Hinweise": lots, minimum stock and withdrawal periods, the most urgent first. */
+/**
+ * "Hinweise": hives that need a treatment against varroa, lots, minimum
+ * stock, withdrawal periods and the varroa thresholds still to check, the
+ * most urgent first.
+ */
 function Hints() {
   const { t, i18n } = useTranslation();
   const id = useId();
@@ -142,6 +154,9 @@ function Hints() {
   const treatments = useRecentTreatments();
   const hives = useAllHives();
   const apiaries = useApiaries();
+  const varroa = useVarroaStatus();
+  const { write } = usePermissions();
+  const thresholds = useVarroaThresholds(undefined, write);
 
   const stockLoading = items.isPending || lots.some((q) => q.isPending);
   const stockFailed = items.isError || lots.some((q) => q.isError);
@@ -185,6 +200,26 @@ function Hints() {
       });
     }
   }
+  if (varroa.data && hives.data) {
+    const names = new Map(apiaries.data?.apiaries.map((a) => [a.id, a.name]));
+    const hiveNames = new Map(hives.data.map((h) => [h.id, h.name]));
+    for (const s of varroa.data.filter((x) => x.treatmentNeeded)) {
+      hints.push({
+        key: `varroa-${s.hiveId}`,
+        kind: 'varroa',
+        text: t('varroa.hint.treatment', {
+          hive: hiveNames.get(s.hiveId) ?? t('nav.hive'),
+          apiary: names.get(s.apiaryId) ?? t('nav.apiary'),
+          date: showDay(s.date, i18n.language),
+        }),
+        to: `/hives/${s.hiveId}`,
+        order: s.date,
+      });
+    }
+  }
+  if (thresholds.data && thresholds.data.confirmedAt === null && !reviewDismissed()) {
+    hints.push({ key: 'varroa-thresholds', kind: 'thresholds', text: t('varroa.hint.thresholds'), to: '/varroa-thresholds', order: '' });
+  }
   hints.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.order.localeCompare(b.order));
   const loading = stockLoading || withdrawalLoading;
 
@@ -194,9 +229,7 @@ function Hints() {
         <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large">
           {hints.map((h) => (
             <li key={h.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
-              <Badge variant={h.kind === 'expired' ? 'destructive' : h.kind === 'minimum' ? 'outline' : 'tertiary'}>
-                {t(`overview.kind.${h.kind}`)}
-              </Badge>
+              <Badge variant={kindVariant(h.kind)}>{t(kindKey(h.kind))}</Badge>
               <Link
                 to={h.to}
                 className="text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline"
@@ -209,6 +242,7 @@ function Hints() {
       )}
       {stockFailed && <p className="text-body-medium text-error">{t('overview.stockError')}</p>}
       {withdrawalFailed && <p className="text-body-medium text-error">{t('overview.withdrawalError')}</p>}
+      {varroa.isError && <p className="text-body-medium text-error">{t('varroa.statusError')}</p>}
       {loading ? <Loading /> : hints.length === 0 && !stockFailed && !withdrawalFailed && (
         <p className="text-body-large text-on-surface-variant">{t('overview.noHints')}</p>
       )}

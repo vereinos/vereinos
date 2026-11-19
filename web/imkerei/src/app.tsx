@@ -45,6 +45,7 @@ import { SaleListPage } from '@/pages/sales/sale-list';
 import { SalesSettingsPage } from '@/pages/sales/settings';
 import { SplitWizardPage } from '@/pages/split-wizard';
 import { TreatmentProductsPage } from '@/pages/treatment-products';
+import { VarroaThresholdsPage } from '@/pages/varroa-thresholds';
 import { clearExpired } from '@/lib/drafts';
 import { initQueue } from '@/lib/queue';
 import { startSync } from '@/lib/sync';
@@ -108,6 +109,7 @@ export function App() {
         <Route path="/batch-inspections/:id/inspect" element={<BatchInspectPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
         <Route path="/treatment-products" element={<TreatmentProductsPage />} />
+        <Route path="/varroa-thresholds" element={<VarroaThresholdsPage />} />
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/medicine-records" element={<MedicineRecordsPage />} />
         <Route path="/medicine-records/keeper-profile" element={<KeeperProfilePage />} />

@@ -2,6 +2,8 @@ import { vi } from 'vitest';
 import type { Attachment } from '@/api/attachments';
 import { ACCOUNT_HEADER } from '@/lib/api';
 import { taskRoute } from './tasks-server';
+import { daysBetween, varroaValue } from '@/lib/varroa';
+import type { VarroaCount, VarroaCountInput, VarroaMonth, VarroaStatus, VarroaThresholds } from '@/types/varroa';
 import {
   type Action,
   type ActionDetails,
@@ -359,6 +361,22 @@ export function shownTreatmentQuantity(q: number, unit: string): { quantity: num
   return shown === 0 && q > 0 ? { quantity: q, unit } : { quantity: shown, unit: shownUnit };
 }
 
+const DEFAULT_FALL = [null, null, null, null, 3, 5, 10, 10, 5, 3, 1, 1];
+const DEFAULT_SAMPLE = [null, null, null, null, null, 3, 3, 3, 3, null, null, null];
+
+/** The defaults of store/varroa_defaults.go, not yet checked. */
+export function defaultVarroaThresholds(): VarroaThresholds {
+  const months: VarroaMonth[] = DEFAULT_FALL.map((fall, i) => ({
+    month: i + 1,
+    fallPerDay: fall,
+    per10g: DEFAULT_SAMPLE[i]!,
+    defaultFallPerDay: fall,
+    defaultPer10g: DEFAULT_SAMPLE[i]!,
+    custom: false,
+  }));
+  return { months, confirmedAt: null };
+}
+
 export class FakeServer {
   me: Me = { ...ME };
   apiaries: Apiary[] = [];
@@ -369,6 +387,11 @@ export class FakeServer {
   /** Answers of GET /api/today/round/{apiaryId}; without one, the active hives of the apiary with nothing seen yet. */
   rounds: Record<string, Round> = {};
   quickChecks: QuickCheck[] = [];
+  /** Varroa counts as stored; GET /api/varroa/status answers varroaStatus as set by the test. */
+  varroaCounts: VarroaCount[] = [];
+  varroaStatus: VarroaStatus[] = [];
+  /** The own thresholds, checked already; a test sets confirmedAt null for the defaults to check. */
+  varroaThresholds: VarroaThresholds = { ...defaultVarroaThresholds(), confirmedAt: '2026-10-01T10:00:00.000Z' };
   /** Batch inspections; the hive of an entry is resolved when answering (null once it stands elsewhere). */
   batches: Batch[] = [];
   /** The last action id of a skip per entry (last_skip_id of the module). */
@@ -434,6 +457,8 @@ export class FakeServer {
   /** Tasks of every apiary (test/tasks-server.ts); taskNotify the setting of the session. */
   tasks: Task[] = [];
   taskNotify = false;
+  /** "kind:scope:clientId" of new actions (scope the author) and harvests (scope the apiary): the record and the body it came with. */
+  clientIds = new Map<string, { id: string; body: string }>();
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -542,6 +567,72 @@ export class FakeServer {
     return hit.body;
   }
 
+  private varroaCountRoute(method: string, url: URL, id: string | undefined, body: Body | undefined): Response | undefined {
+    if (!id && method === 'GET') {
+      const hiveId = url.searchParams.get('hiveId');
+      return json(
+        this.varroaCounts.filter((c) => hiveId === null || c.hiveId === hiveId).sort((a, b) => b.date.localeCompare(a.date)),
+      );
+    }
+    if (!id && method === 'POST') {
+      const b = body as unknown as VarroaCountInput;
+      const taken = this.varroaCounts.find((c) => c.id === b.id);
+      if (taken && taken.hiveId !== b.hiveId) return json({ statusCode: 409, message: 'taken' }, 409);
+      if (taken) return json(taken);
+      const h = this.hives.find((x) => x.id === b.hiveId);
+      if (!h) return json({ statusCode: 404, message: 'Not Found' }, 404);
+      const days = b.boardInsertedAt ? daysBetween(b.boardInsertedAt, b.date) : null;
+      const at = this.stamp();
+      const c: VarroaCount = {
+        id: b.id,
+        hiveId: b.hiveId,
+        apiaryId: h.apiaryId,
+        method: b.method,
+        date: b.date,
+        boardInsertedAt: b.boardInsertedAt ?? null,
+        days,
+        mites: b.mites,
+        beeGrams: b.beeGrams ?? null,
+        value: varroaValue(b.method, b.mites, days ?? 0, b.beeGrams ?? 0),
+        note: b.note ?? null,
+        createdAt: at,
+        updatedAt: at,
+        createdByUserName: this.me.name,
+        canDelete: true,
+      };
+      this.varroaCounts.push(c);
+      return json(c, 201);
+    }
+    const c = this.varroaCounts.find((x) => x.id === id);
+    if (c && method === 'DELETE') {
+      this.varroaCounts = this.varroaCounts.filter((x) => x !== c);
+      return json(null, 204);
+    }
+    return undefined;
+  }
+
+  private varroaRoute(method: string, p: string[], body: Body | undefined): Response | undefined {
+    if (p[2] === 'status' && method === 'GET') return json(this.varroaStatus);
+    if (p[2] !== 'thresholds') return undefined;
+    if (p[3] === 'reset' && method === 'POST') {
+      this.varroaThresholds = defaultVarroaThresholds();
+      return json(this.varroaThresholds);
+    }
+    if (method === 'GET') return json(this.varroaThresholds);
+    if (method === 'PUT') {
+      const months = (body as unknown as { months: { month: number; fallPerDay: number | null; per10g: number | null }[] }).months;
+      this.varroaThresholds = {
+        confirmedAt: this.stamp(),
+        months: this.varroaThresholds.months.map((m) => {
+          const n = months.find((x) => x.month === m.month)!;
+          return { ...m, fallPerDay: n.fallPerDay, per10g: n.per10g, custom: true };
+        }),
+      };
+      return json(this.varroaThresholds);
+    }
+    return undefined;
+  }
+
   private id(prefix: string) {
     return `${prefix}${this.next++}`;
   }
@@ -558,6 +649,19 @@ export class FakeServer {
   }
 
   /** An action as the module stores and answers it; feedings get what it derives. */
+  /**
+   * As repeatOf of the module: a clientId seen before with the same body is
+   * the record written then (200), with another 409 client_id_reused;
+   * undefined when it is new or there is none.
+   */
+  private repeat(key: string | undefined, body: Body | undefined, answer: (id: string) => unknown): Response | undefined {
+    if (key === undefined) return undefined;
+    const seen = this.clientIds.get(key);
+    if (!seen) return undefined;
+    if (seen.body !== JSON.stringify(body)) return json({ statusCode: 409, message: 'client_id_reused', error: 'Conflict' }, 409);
+    return json(answer(seen.id), 200);
+  }
+
   private stored(input: ActionInput, hive: Hive, at: { inspectionId: string | null; date: string }): Action {
     let details: ActionDetails = { ...input.details };
     if (input.type === 'FEEDING') {
@@ -1527,10 +1631,13 @@ export class FakeServer {
       return json(list.map((h) => this.harvestListOut(h)));
     }
     if (!id && method === 'POST') {
-      const b = body as { apiaryId: string; date: string; harvestHives: unknown; honeyType?: string; notes?: string };
+      const b = body as { apiaryId: string; date: string; harvestHives: unknown; honeyType?: string; notes?: string; clientId?: string };
       const role = this.role(b.apiaryId);
       if (!role) return json({ statusCode: 404, message: 'Not Found' }, 404);
       if (role === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+      const key = b.clientId === undefined ? undefined : `harvest:${b.apiaryId}:${b.clientId}`;
+      const again = this.repeat(key, body, (id) => this.harvestOut(this.harvests.find((x) => x.id === id)!));
+      if (again) return again;
       const hives = hivesOf(b.apiaryId, b.harvestHives);
       if (hives instanceof Response) return hives;
       const now = this.stamp();
@@ -1545,6 +1652,7 @@ export class FakeServer {
         updatedAt: now,
       });
       this.harvests.push(h);
+      if (key !== undefined) this.clientIds.set(key, { id: h.id, body: JSON.stringify(body) });
       return json(this.harvestOut(h), 201);
     }
     const h = this.harvests.find((x) => x.id === id);
@@ -1897,6 +2005,9 @@ export class FakeServer {
       }
     }
 
+    if (kind === 'varroa-counts') return this.varroaCountRoute(method, url, id, body) ?? notFound;
+    if (kind === 'varroa') return this.varroaRoute(method, p, body) ?? notFound;
+
     if (kind === 'frame-sizes' && method === 'GET') return json(FRAME_SIZES);
     if (kind === 'places' && method === 'GET') {
       const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
@@ -1925,11 +2036,21 @@ export class FakeServer {
         return json(list.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)));
       }
       if (!id && method === 'POST') {
-        const { hiveId, date, ...input } = body as unknown as ActionInput & { hiveId: string; date?: string };
+        const { hiveId, date, clientId, ...input } = body as unknown as ActionInput & { hiveId: string; date?: string; clientId?: string };
         const h = this.hives.find((x) => x.id === hiveId);
-        if (!h || !this.role(h.apiaryId)) return notFound;
+        const role = h && this.role(h.apiaryId);
+        if (!h || !role) return notFound;
+        if (role === 'VIEWER') return json({ statusCode: 403, message: 'You have view-only access to this apiary' }, 403);
+        const key = clientId === undefined ? undefined : `action:${this.me.account}:${clientId}`;
+        const again = this.repeat(key, body, (id) => this.actions.find((x) => x.id === id));
+        if (again) return again;
+        if (input.type === 'TREATMENT' && typeof input.details.productId === 'string') {
+          const known = [...BUILTIN_PRODUCTS, ...this.treatmentProducts, ...this.keeperProducts].some((x) => x.id === input.details.productId);
+          if (!known) return json({ statusCode: 400, message: 'Unknown treatment product', error: 'Bad Request' }, 400);
+        }
         const a = this.stored(input, h, { inspectionId: null, date: date ?? '2026-10-30T12:00:00.000Z' });
         this.actions.push(a);
+        if (key !== undefined) this.clientIds.set(key, { id: a.id, body: JSON.stringify(body) });
         this.recomputeStatus(h);
         return json(a, 201);
       }

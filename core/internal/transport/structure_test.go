@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -367,9 +368,15 @@ func TestApplyStructureAllOrNothing(t *testing.T) {
 		t.Fatalf("plan %+v", p.Steps)
 	}
 	before := c.snapshot(t)
+	var refused []string
+	c.h.opts.Refused = func(code string) { refused = append(refused, code) }
 	if code, body := apply(c.env, "admin", target, p.PlanID, `,"with_departments":true`+confirmAll(p)); code != http.StatusConflict ||
 		body != `{"error":"structure_invalid"}` {
 		t.Fatalf("%d %s", code, body)
+	}
+	// The error list of the system state gets the code.
+	if !slices.Equal(refused, []string{CodeStructureInvalid}) {
+		t.Fatalf("refused %v", refused)
 	}
 	// The log names the refused step by its keys, never by a name.
 	if logs := c.logs.String(); !strings.Contains(logs, "bind trainer@aktive") || strings.Contains(logs, "Tennis") {
@@ -611,8 +618,13 @@ func TestApplyStructureTerminalTooMany(t *testing.T) {
 		t.Fatalf("plan with %d steps: %s", len(p.Steps), p.Refusal)
 	}
 	body := `{"stand":` + string(stand.Encode(target)) + `,"plan_id":"` + p.PlanID + `","with_departments":true}`
+	var refused []string
+	c.h.opts.Refused = func(code string) { refused = append(refused, code) }
 	if rec := c.do("stale", ApplyPath, body, "t1"); rec.Code != http.StatusConflict || errorOf(rec) != CodeTooManyStructureSteps || len(c.conf.requested) != 0 {
 		t.Fatalf("terminal: %d %s", rec.Code, rec.Body)
+	}
+	if !slices.Equal(refused, []string{CodeTooManyStructureSteps}) {
+		t.Fatalf("refused %v", refused)
 	}
 }
 

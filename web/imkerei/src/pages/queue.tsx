@@ -9,7 +9,9 @@
 // first which parts it overwrites (names, never values). A delete refused
 // the same way (2g-ii-c-ii-b-iii) offers "Server-Stand übernehmen" and
 // "Trotzdem löschen", which asks first and, for an inspection with a
-// treatment, points to its page instead.
+// treatment, points to its page instead. A refused new action or harvest
+// draft says why and offers "Bearbeiten": its dialog or wizard with its
+// content, saved as a new entry.
 import type { TFunction } from 'i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -28,6 +30,8 @@ import { useOnline } from '@/lib/online';
 import { groupOf, type QueueEntry, useQueue } from '@/lib/queue';
 import { batchOf, isEdit } from '@/lib/save';
 import { boundAccount, discard, sendAgain, sendOver } from '@/lib/sync';
+import type { HiveActionsState } from '@/components/hive-actions';
+import type { HarvestWizardState } from '@/pages/harvest/harvest-wizard';
 import type { InspectionCreateState } from '@/pages/inspection-form';
 
 const REASONS = [400, 403, 404, 409, 413];
@@ -47,7 +51,28 @@ const EDIT_REASONS: Record<number, string> = { 404: 'queue.reason.inspectionGone
 /** A delete of an inspection: 409 is the precondition ifUpdatedAt, 404 the inspection deleted elsewhere. */
 const DELETE_REASONS: Record<number, string> = { 404: 'queue.reason.deleteGone', 409: 'queue.reason.inspectionChanged' };
 
+/** A new action of its own or a harvest draft: made again with "Bearbeiten". */
+const ofCreate = (e: QueueEntry) => e.kind === 'action.create' || e.kind === 'harvest.create';
+
+/** Why the module refused a new action or harvest draft, by what it named, else by its status. */
+function createReason(e: QueueEntry): string {
+  if (e.reason !== undefined) return `queue.reason.${e.reason}`;
+  const what = e.kind === 'action.create' ? 'action' : 'harvest';
+  switch (e.status) {
+    case 400:
+    case 422:
+      return 'queue.reason.createInvalid';
+    case 403:
+      return 'queue.reason.createForbidden';
+    case 404:
+      return `queue.reason.${what}Gone`;
+    default:
+      return `queue.reason.${REASONS.includes(e.status ?? 0) ? e.status : 'other'}`;
+  }
+}
+
 function reason(e: QueueEntry): string | null {
+  if (e.state === 'conflict' && ofCreate(e)) return createReason(e);
   const ofPlan = e.kind === 'plan.reschedule' || e.kind === 'plan.cancel' || (e.kind === 'inspection.update' && e.body.ifOpen === true);
   if (e.state === 'conflict' && ofPlan && PLAN_REASONS[e.status ?? 0]) {
     return PLAN_REASONS[e.status!]!;
@@ -60,11 +85,26 @@ function reason(e: QueueEntry): string | null {
   return null;
 }
 
-/** The name of the kind; an edit of an inspection is not the completion of a planned one. */
-const kindKey = (e: QueueEntry) => (isEdit(e) ? 'queue.kind.inspection.edit' : `queue.kind.${e.kind}`);
+/** The name of the kind; an edit of an inspection is not the completion of a planned one, an action names its type. */
+function kindText(e: QueueEntry, t: TFunction): string {
+  if (e.kind === 'action.create') return t('queue.kind.action.create', { type: t([`actionType.${String(e.body.type)}`, 'actionType.OTHER']) });
+  return t(isEdit(e) ? 'queue.kind.inspection.edit' : `queue.kind.${e.kind}`);
+}
 
 /** Create and start name the batch instead of a hive. */
 const ofBatch = (e: QueueEntry) => e.kind === 'batch.create' || e.kind === 'batch.start';
+
+/** A harvest draft names its apiary only. */
+const ofHarvest = (e: QueueEntry) => e.kind === 'harvest.create';
+
+/** "Bearbeiten" of a refused new action or harvest draft: its dialog on the hive page, or the wizard of its apiary. */
+function editPath(e: QueueEntry): { to: string; state: HiveActionsState | HarvestWizardState } {
+  if (e.kind === 'harvest.create') {
+    const apiaryId = (e.group ?? '').slice('harvest:'.length);
+    return { to: `/apiaries/${encodeURIComponent(apiaryId)}/harvests/new`, state: { from: e.id } };
+  }
+  return { to: `/hives/${encodeURIComponent(e.hiveId)}`, state: { editAction: e.id } };
+}
 
 /** A sale of the quick sale: lines and sum, never a customer, no hive. */
 const ofSale = (e: QueueEntry) => e.kind === 'sale.create';
@@ -109,7 +149,7 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
   };
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
-      <span className="text-title-medium">{t(kindKey(entry))}</span>
+      <span className="text-title-medium">{kindText(entry, t)}</span>
       <dl className="text-body-medium grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {entry.label.batchName !== undefined && (
           <>
@@ -124,7 +164,7 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
           </>
         ) : (
           <>
-            {!ofBatch(entry) && (
+            {!ofBatch(entry) && !ofHarvest(entry) && (
               <>
                 <dt className="text-on-surface-variant">{t('nav.hive')}</dt>
                 <dd className="min-w-0 break-words">{entry.label.hiveName}</dd>
@@ -158,8 +198,20 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
           <DeleteConflict entry={entry} online={online} />
         ) : (
           <>
+            {entry.state === 'conflict' && ofCreate(entry) && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const { to, state } = editPath(entry);
+                  void navigate(to, { state });
+                }}
+              >
+                {t('queue.edit')}
+              </Button>
+            )}
             {/* A delete is not input to make again: it goes, or is discarded. */}
-            {entry.state === 'conflict' && entry.kind !== 'inspection.delete' && (
+            {entry.state === 'conflict' && entry.kind !== 'inspection.delete' && !ofCreate(entry) && (
               <Button
                 type="button"
                 variant="outline"
@@ -330,7 +382,9 @@ export function QueuePage() {
       ? saleText(discarding, t, i18n.language)
       : ofBatch(discarding)
         ? (discarding.label.batchName ?? '')
-        : discarding.label.hiveName
+        : ofHarvest(discarding)
+          ? discarding.label.apiaryName
+          : discarding.label.hiveName
     : '';
   // A person who only sells comes from the quick sale.
   const home = salesOnly(rights) ? { label: t('nav.sales'), to: '/sales' } : { label: t('nav.apiaries'), to: '/apiaries' };
@@ -359,8 +413,8 @@ export function QueuePage() {
         text={
           discarding
             ? more > 0
-              ? t('queue.discardGroupText', { kind: t(kindKey(discarding)), name: discardName, count: more })
-              : t('queue.discardText', { kind: t(kindKey(discarding)), name: discardName })
+              ? t('queue.discardGroupText', { kind: kindText(discarding, t), name: discardName, count: more })
+              : t('queue.discardText', { kind: kindText(discarding, t), name: discardName })
             : ''
         }
         confirm={t('queue.discard')}

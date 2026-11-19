@@ -30,6 +30,7 @@ import {
   prune,
   queueState,
   type QueueEntry,
+  type RefusalReason,
   refreshQueue,
   setBoundAccount,
   setQueueState,
@@ -52,6 +53,21 @@ export function outcome(status: number): Outcome {
   if (status === 401) return 'pause';
   if (status === 412) return 'account';
   return 'conflict';
+}
+
+/** The messages of the module that name why a new action or harvest was refused. */
+const REASONS: Record<string, RefusalReason> = {
+  client_id_reused: 'clientIdReused',
+  'Unknown treatment product': 'unknownProduct',
+  'Unknown feed type': 'unknownFeedType',
+  'harvestHives: unknown hive': 'unknownHive',
+};
+
+/** What a refusal of action.create or harvest.create names, undefined for the rest; the text of the module is never kept. */
+export function reasonOf(kind: string, body: unknown): RefusalReason | undefined {
+  if (kind !== 'action.create' && kind !== 'harvest.create') return undefined;
+  const message = (body as { message?: unknown } | undefined)?.message;
+  return typeof message === 'string' ? REASONS[message] : undefined;
 }
 
 /** The wait after the n-th failed try: 30 s, doubling, at most 10 min. */
@@ -159,10 +175,12 @@ async function run(q: OwnQueue, force: boolean, out: RunResult): Promise<void> {
       if (!(await q.update({ ...e, state: 'sending' }))) continue;
       let status = 200;
       let answer: unknown;
+      let failure: unknown;
       try {
         answer = await send(e, bound);
       } catch (err) {
         status = err instanceof ApiError ? err.status : 0;
+        failure = err instanceof ApiError ? err.body : undefined;
       }
       const result = outcome(status);
       if (result === 'done') {
@@ -188,7 +206,8 @@ async function run(q: OwnQueue, force: boolean, out: RunResult): Promise<void> {
         continue;
       }
       if (result === 'conflict') {
-        await q.update({ ...e, state: 'conflict', status });
+        const reason = reasonOf(e.kind, failure);
+        await q.update({ ...e, state: 'conflict', status, ...(reason === undefined ? {} : { reason }) });
         held.add(groupOf(e));
         continue;
       }
@@ -258,7 +277,7 @@ function waitAgain(id: string, change: (e: QueueEntry) => QueueEntry): Promise<b
   return withOwnQueue(async (q) => {
     const e = (await listCommands()).find((x) => x.id === id);
     if (!e) return false;
-    await q.update({ ...change(e), state: 'waiting', status: undefined, nextTryAt: 0 });
+    await q.update({ ...change(e), state: 'waiting', status: undefined, reason: undefined, nextTryAt: 0 });
     return true;
   });
 }

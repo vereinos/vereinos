@@ -329,6 +329,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, sale.Msg)
 	case errors.As(err, &sale):
 		writeError(w, http.StatusBadRequest, sale.Msg)
+	case errors.Is(err, store.ErrClientIDReused):
+		writeError(w, http.StatusConflict, "client_id_reused")
 	case errors.Is(err, store.ErrHarvestAction):
 		writeError(w, http.StatusConflict, "HARVEST actions change with their harvest; reopen the harvest instead")
 	case errors.As(err, &batch) && batch.Missing:

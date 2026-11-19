@@ -252,7 +252,9 @@ func (d exportDirectory) CoreData(ctx context.Context, p dataexport.Person) (dat
 		case err != nil:
 			return out, err
 		default:
+			d := mem.Details
 			out.Member = &dataexport.Member{ID: mem.ID, GivenName: mem.GivenName, FamilyName: mem.FamilyName, JoinedOn: mem.JoinedOn, LeftOn: mem.LeftOn,
+				MemberNumber: d.MemberNumber, Email: d.Email, Phone: d.Phone, Street: d.Street, PostalCode: d.PostalCode, City: d.City, Country: d.Country, BirthDate: d.BirthDate,
 				CreatedAt: mem.CreatedAt.UTC(), UpdatedAt: mem.UpdatedAt.UTC()}
 		}
 	}
