@@ -12,6 +12,7 @@ import { useApiary, useRound, useSubmit } from '@/api/hooks';
 import { Modal } from '@/components/modal';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
+import { QueenHint } from '@/components/queen';
 import { QuickCheckButton } from '@/components/quick-check';
 import { ErrorView, ForbiddenPage, Loading, SaveError } from '@/components/states';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -246,6 +247,7 @@ function Round({ round }: { round: RoundData }) {
               {t('round.prefilled', { date: formatDate(hive.last.date, i18n.language) })}
             </p>
           )}
+          <QueenHint queen={hive.activeQueen} />
           <div className="grid grid-cols-2 gap-2">
             <FindingTile finding="queenSeen" value={draft.queenSeen} onToggle={() => update((d) => ({ queenSeen: !d.queenSeen }))} />
             <FindingTile finding="eggs" value={draft.eggs} onToggle={() => update((d) => ({ eggs: nextFinding(d.eggs) }))} />

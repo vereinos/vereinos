@@ -5,12 +5,14 @@
 // of truth (modules/imkerei/internal/api).
 import type { Action, ActionInput } from './actions';
 import type { Box } from './boxes';
+import type { ActiveQueen } from './queens';
 
 export * from './actions';
 export * from './boxes';
 export * from './harvests';
 export * from './honey';
 export * from './inventory';
+export * from './queens';
 export * from './records';
 export * from './sales';
 export * from './treatments';
@@ -192,6 +194,8 @@ export interface Hive {
   /** Place at the apiary, 0–1000 each; the server leaves them out when null. */
   positionRow?: number;
   positionCol?: number;
+  /** The current queen (ACTIVE or VIRGIN); missing in the offline snapshot. */
+  activeQueen?: ActiveQueen | null;
   /** Only in the answer for one hive; null without a mother the reader may see. */
   parentHive?: HiveRef | null;
   offspring?: HiveRef[];
@@ -385,6 +389,8 @@ export interface RoundHive {
   openInspectionId: string | null;
   /** The latest completed inspection of the day in the club time zone. */
   doneInspectionId: string | null;
+  /** The queen to look for; missing in rounds stored before W4. */
+  activeQueen?: ActiveQueen | null;
 }
 
 export interface Round {

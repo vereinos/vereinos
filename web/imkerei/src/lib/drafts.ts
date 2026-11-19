@@ -1,15 +1,16 @@
-import { QUEEN_DISPOSITIONS, type QueenDisposition } from '@/types';
+import { QUEEN_DISPOSITIONS, QUEEN_SOURCES, type QueenDisposition, type QueenSource } from '@/types';
 
 // Local drafts ("Später"): only on this device, in the localStorage of the
 // module's subdomain, at most 7 days, gone at the next 401 (signIn()),
 // after success and with "Jetzt nicht". They never go to the server. A
-// draft holds IDs of boxes and apiaries, numbers, a code, a day and the
-// freely chosen name of the hive: no notes (free text may name people), no
+// draft holds IDs of boxes, apiaries and queens, numbers, codes, flags, a
+// day and the freely chosen name of the hive: no notes and no line of a
+// queen (free text may name people), no
 // person, nothing of the core. Without localStorage (blocked, private
 // mode) nothing is kept and the app works the same.
 
 /** All keys of local drafts start like this; clearLocalDrafts() removes them. */
-export const DRAFT_PREFIXES = ['imkerei.split-draft.'] as const;
+export const DRAFT_PREFIXES = ['imkerei.split-draft.', 'imkerei.queen-draft.'] as const;
 const SPLIT_PREFIX = 'imkerei.split-draft.';
 const SPLIT_VERSION = 'v1';
 export const DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -97,7 +98,7 @@ function parse(raw: string | null): SplitDraft | undefined {
   };
 }
 
-const expired = (d: SplitDraft, now: number) => now - Date.parse(d.savedAt) > DRAFT_MAX_AGE_MS;
+const expired = (d: { savedAt: string }, now: number) => now - Date.parse(d.savedAt) > DRAFT_MAX_AGE_MS;
 
 /** Keeps the draft of a split; false when the browser keeps nothing. */
 export function saveSplitDraft(hiveId: string, draft: SplitDraft): boolean {
@@ -134,17 +135,24 @@ export function dropSplitDraft(hiveId: string): void {
   remove(splitDraftKey(hiveId));
 }
 
-/** At the start of the app: removes every split draft that is expired or unreadable. */
+/** At the start of the app: removes every draft that is expired or unreadable. */
 export function clearExpired(now = Date.now()): void {
   for (const k of keys()) {
-    if (!k.startsWith(SPLIT_PREFIX)) continue;
+    const split = k.startsWith(SPLIT_PREFIX);
+    if (!split && !k.startsWith(QUEEN_PREFIX)) continue;
     let raw: string | null = null;
     try {
       raw = storage()?.getItem(k) ?? null;
     } catch {
       // read as gone
     }
-    const d = k.startsWith(`${SPLIT_PREFIX}${SPLIT_VERSION}.`) ? parse(raw) : undefined;
+    const d = split
+      ? k.startsWith(`${SPLIT_PREFIX}${SPLIT_VERSION}.`)
+        ? parse(raw)
+        : undefined
+      : k.startsWith(`${QUEEN_PREFIX}${QUEEN_VERSION}.`)
+        ? parseQueen(raw)
+        : undefined;
     if (!d || expired(d, now)) remove(k);
   }
 }
@@ -154,4 +162,78 @@ export function clearLocalDrafts(): void {
   for (const k of keys()) {
     if (DRAFT_PREFIXES.some((p) => k.startsWith(p))) remove(k);
   }
+}
+
+const QUEEN_PREFIX = 'imkerei.queen-draft.';
+const QUEEN_VERSION = 'v1';
+
+export const queenDraftKey = (hiveId: string) => `${QUEEN_PREFIX}${QUEEN_VERSION}.${hiveId}`;
+
+/** A queen begun in the assistant and kept with "Später": no line, no notes. */
+export interface QueenDraft {
+  /** ISO 8601. */
+  savedAt: string;
+  step: 1 | 2;
+  /** The queen being edited; '' for a new one. */
+  queenId: string;
+  /** As typed, may be empty. */
+  year: string;
+  marked: boolean;
+  clipped: boolean;
+  source: QueenSource | '';
+  /** yyyy-mm-dd. */
+  day: string;
+}
+
+function parseQueen(raw: string | null): QueenDraft | undefined {
+  if (raw === null) return undefined;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(v)) return undefined;
+  const { savedAt, step, queenId, year, marked, clipped, source, day } = v;
+  if (typeof savedAt !== 'string' || Number.isNaN(Date.parse(savedAt))) return undefined;
+  if (step !== 1 && step !== 2) return undefined;
+  if (typeof queenId !== 'string' || typeof year !== 'string' || typeof day !== 'string') return undefined;
+  if (typeof marked !== 'boolean' || typeof clipped !== 'boolean') return undefined;
+  if (source !== '' && !(QUEEN_SOURCES as readonly unknown[]).includes(source)) return undefined;
+  return { savedAt, step, queenId, year, marked, clipped, source: source as QueenDraft['source'], day };
+}
+
+/** Keeps the draft of a queen of hive; false when the browser keeps nothing. */
+export function saveQueenDraft(hiveId: string, draft: QueenDraft): boolean {
+  const s = storage();
+  if (!s) return false;
+  try {
+    s.setItem(queenDraftKey(hiveId), JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The draft of a queen of hive; an expired or broken one is removed and gives null. */
+export function loadQueenDraft(hiveId: string, now = Date.now()): QueenDraft | null {
+  const s = storage();
+  if (!s) return null;
+  let raw: string | null;
+  try {
+    raw = s.getItem(queenDraftKey(hiveId));
+  } catch {
+    return null;
+  }
+  if (raw === null) return null;
+  const d = parseQueen(raw);
+  if (!d || expired(d, now)) {
+    remove(queenDraftKey(hiveId));
+    return null;
+  }
+  return d;
+}
+
+export function dropQueenDraft(hiveId: string): void {
+  remove(queenDraftKey(hiveId));
 }

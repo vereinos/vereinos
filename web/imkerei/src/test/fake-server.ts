@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Attachment } from '@/api/attachments';
 import { ACCOUNT_HEADER } from '@/lib/api';
+import { queenColor } from '@/lib/queens';
 import {
   type Action,
   type ActionDetails,
@@ -33,6 +34,9 @@ import {
   type Me,
   type Observations,
   type Place,
+  type QueenDetail,
+  type QueenEvent,
+  type QueenInput,
   type QuickCheck,
   RIGHT_HELP,
   RIGHT_PRINT,
@@ -429,6 +433,8 @@ export class FakeServer {
   uploadFail: { status: number; message: string } | undefined = undefined;
   /** Uploads wait for this before they answer (progress shows meanwhile). */
   uploadGate: Promise<void> | undefined = undefined;
+  /** Queens with all their events, newest event first; activeQueen of the hives follows them (syncQueens). */
+  queens: QueenDetail[] = [];
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -813,6 +819,138 @@ export class FakeServer {
     return this.keepers[apiaryId] ?? (this.role(apiaryId) === 'OWNER' ? 'me' : `keeper-of-${apiaryId}`);
   }
 
+  private currentQueen(hiveId: string): QueenDetail | undefined {
+    return this.queens.find((q) => q.hiveId === hiveId && (q.status === 'ACTIVE' || q.status === 'VIRGIN'));
+  }
+
+  private queenEvent(q: QueenDetail, from: string | null, to: string | null, date: string, kind: QueenEvent['kind']) {
+    const name = (id: string | null) => (id ? (this.hives.find((h) => h.id === id)?.name ?? null) : null);
+    q.movements.unshift({
+      id: this.id('qe'),
+      queenId: q.id,
+      fromHiveId: from,
+      fromHiveName: name(from),
+      toHiveId: to,
+      toHiveName: name(to),
+      movedAt: date,
+      kind,
+      notes: null,
+    });
+  }
+
+  /** activeQueen of every hive from the queens, as fillHives in store/hives.go. */
+  syncQueens() {
+    for (const h of this.hives) {
+      const q = this.currentQueen(h.id);
+      h.activeQueen = q
+        ? { id: q.id, hiveId: h.id, year: q.year, color: q.color, marked: q.marked, clipped: q.clipped, status: q.status, source: q.source, installedAt: q.installedAt }
+        : null;
+    }
+  }
+
+  /** Adds a queen in hiveId as the module stores one (INSTALL); for the set-up of tests. */
+  addQueen(hiveId: string, over: Partial<QueenDetail> = {}): QueenDetail {
+    const at = over.installedAt ?? '2025-05-01T12:00:00.000Z';
+    const year = over.year === undefined ? 2025 : over.year;
+    const q: QueenDetail = {
+      id: this.id('q'),
+      hiveId,
+      hiveName: null,
+      apiaryId: null,
+      apiaryName: null,
+      year,
+      color: queenColor(year),
+      marked: true,
+      clipped: false,
+      source: null,
+      status: 'ACTIVE',
+      line: null,
+      notes: null,
+      installedAt: at,
+      replacedAt: null,
+      statusChangedAt: at,
+      createdAt: at,
+      updatedAt: at,
+      movements: [],
+      ...over,
+    };
+    this.queens.push(q);
+    this.queenEvent(q, null, hiveId, at, 'INSTALL');
+    this.syncQueens();
+    return q;
+  }
+
+  /** /api/queens as internal/api/queens.go, for the calls of this UI. */
+  private queenRoute(method: string, p: string[], body: Body | undefined): Response {
+    const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
+    const forbidden = json({ statusCode: 403, message: 'You have view-only access to this apiary' }, 403);
+    const roleOf = (hiveId: string | null) => {
+      const h = hiveId ? this.hives.find((x) => x.id === hiveId) : undefined;
+      return h ? this.role(h.apiaryId) : undefined;
+    };
+    const out = ({ movements: _, ...q }: QueenDetail) => q;
+    if (p[2] === 'hive' && p[4] === 'history' && method === 'GET') {
+      if (!roleOf(p[3]!)) return notFound;
+      const list = this.queens
+        .filter((q) => q.hiveId === p[3] || q.movements.some((m) => m.fromHiveId === p[3] || m.toHiveId === p[3]))
+        .map((q) => ({ ...q, movements: q.movements.filter((m) => m.fromHiveId === p[3] || m.toHiveId === p[3]) }));
+      return json(list.sort((a, b) => Date.parse(b.movements[0]?.movedAt ?? '') - Date.parse(a.movements[0]?.movedAt ?? '')));
+    }
+    const b = (body ?? {}) as unknown as Partial<QueenInput> & { toHiveId?: string | null; status?: 'DEAD' | 'UNKNOWN' };
+    if (!p[2] && method === 'POST') {
+      const role = roleOf(b.hiveId ?? null);
+      if (!role) return notFound;
+      if (role === 'VIEWER') return forbidden;
+      const at = b.installedAt ?? new Date().toISOString();
+      const old = this.currentQueen(b.hiveId!);
+      if (old) Object.assign(old, { status: 'REPLACED', replacedAt: at, statusChangedAt: at });
+      const q: QueenDetail = {
+        id: this.id('q'),
+        hiveId: b.hiveId!,
+        hiveName: null,
+        apiaryId: null,
+        apiaryName: null,
+        year: b.year ?? null,
+        color: queenColor(b.year ?? null),
+        marked: b.marked ?? false,
+        clipped: b.clipped ?? false,
+        source: b.source ?? null,
+        status: 'ACTIVE',
+        line: b.line ?? null,
+        notes: b.notes ?? null,
+        installedAt: at,
+        replacedAt: null,
+        statusChangedAt: at,
+        createdAt: at,
+        updatedAt: at,
+        movements: [],
+      };
+      this.queens.push(q);
+      this.queenEvent(q, null, q.hiveId, at, old ? 'REQUEEN' : 'INSTALL');
+      this.syncQueens();
+      return json(out(q), 201);
+    }
+    const q = this.queens.find((x) => x.id === p[2]);
+    const role = q && roleOf(q.hiveId);
+    if (!q || !role) return notFound;
+    if (method === 'GET') return json(p[3] === 'history' ? q : out(q));
+    if (role === 'VIEWER') return forbidden;
+    if (method === 'PATCH') {
+      Object.assign(q, b, { color: queenColor(b.year === undefined ? q.year : b.year) });
+      this.syncQueens();
+      return json(out(q));
+    }
+    if (p[3] === 'transfer' && method === 'POST' && b.toHiveId === null) {
+      if (b.status !== 'DEAD' && b.status !== 'UNKNOWN') return json({ statusCode: 400, message: 'status' }, 400);
+      const from = q.hiveId;
+      Object.assign(q, { hiveId: null, status: b.status });
+      this.queenEvent(q, from, null, new Date().toISOString(), 'REMOVED');
+      this.syncQueens();
+      return json(q);
+    }
+    return notFound;
+  }
+
   /** POST /api/hives/{id}/split, as SplitHive in store/split.go. */
   private split(mother: Hive, body: Body | undefined): Response {
     const bad = (message: string) => json({ statusCode: 400, message }, 400);
@@ -825,7 +963,7 @@ export class FakeServer {
       notes?: string;
       queenId?: string;
     };
-    if (b.queenId !== undefined) return bad('queens are not supported yet');
+    if (b.queenId !== undefined) return bad('this UI sends no queenId');
     if (!b.date || !b.newHiveName?.trim() || !b.queenDisposition) return bad('missing field');
     if (!['STAYED_WITH_SOURCE', 'MOVED_TO_NEW', 'NEW_IS_QUEENLESS'].includes(b.queenDisposition)) return bad('queenDisposition');
     if (!Array.isArray(b.framesMoved) || b.framesMoved.length === 0) return bad('framesMoved');
@@ -873,6 +1011,13 @@ export class FakeServer {
       createdByUserName: this.me.name,
     });
     this.actions.push(half(mother, 'SOURCE', daughter), half(daughter, 'NEW', mother));
+    const q = this.currentQueen(mother.id);
+    if (b.queenDisposition === 'MOVED_TO_NEW' && q) {
+      q.hiveId = daughter.id;
+      q.installedAt = b.date;
+      this.queenEvent(q, mother.id, daughter.id, b.date, 'SPLIT');
+      this.syncQueens();
+    }
     return json({ splitId, sourceHiveId: mother.id, newHiveId: daughter.id }, 201);
   }
 
@@ -1663,6 +1808,7 @@ export class FakeServer {
 
     if (kind === 'directory' && method === 'GET') return json({ helpers: this.helpers, members: this.directory });
 
+    if (kind === 'queens') return this.queenRoute(method, p, body);
     if (kind === 'hives') {
       if (!id && method === 'GET') {
         const apiaryId = url.searchParams.get('apiaryId');

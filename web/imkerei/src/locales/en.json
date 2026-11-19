@@ -991,7 +991,8 @@
       "title": "Queen and note",
       "queen": "Whereabouts of the queen",
       "notes": "Note (optional)",
-      "notesHint": "Shows at both hives."
+      "notesHint": "Shows at both hives.",
+      "withQueen": "{{option}} – {{queen}}"
     },
     "summary": {
       "title": "Summary",
@@ -1049,7 +1050,8 @@
         "batches": "It was already worked on or left out in a batch inspection.",
         "daughterChanged": "It was changed after the split, such as its name or the date of the split.",
         "daughterChangedAt": "It was changed on {{date}}, such as its name or the date of the split.",
-        "unknown": "It already has records of its own."
+        "unknown": "It already has records of its own.",
+        "queens": "Another queen is already recorded in it."
       }
     }
   },
@@ -2102,6 +2104,121 @@
       "vat": "VAT",
       "total": "Total",
       "none": "No sales this year."
+    }
+  },
+  "queen": {
+    "title": "Queen",
+    "none": "No queen is recorded for this hive.",
+    "offline": "The queen can only be seen with a network.",
+    "add": "Add queen",
+    "requeen": "Requeen",
+    "edit": "Edit",
+    "remove": "Remove",
+    "yes": "Yes",
+    "no": "No",
+    "notSet": "Not given",
+    "field": {
+      "color": "Colour",
+      "year": "Year",
+      "marked": "Marked",
+      "clipped": "Clipped",
+      "source": "Source",
+      "line": "Line",
+      "since": "Since",
+      "status": "Status"
+    },
+    "color": {
+      "WHITE": "White",
+      "YELLOW": "Yellow",
+      "RED": "Red",
+      "GREEN": "Green",
+      "BLUE": "Blue"
+    },
+    "colorLower": {
+      "WHITE": "white",
+      "YELLOW": "yellow",
+      "RED": "red",
+      "GREEN": "green",
+      "BLUE": "blue"
+    },
+    "noColor": "No colour without a year",
+    "status": {
+      "VIRGIN": "Virgin",
+      "ACTIVE": "Active",
+      "REPLACED": "Replaced",
+      "DEAD": "Dead",
+      "UNKNOWN": "Unknown"
+    },
+    "source": {
+      "OWN_REARING": "Own rearing",
+      "PURCHASED": "Purchased",
+      "SWARM": "Swarm",
+      "SUPERSEDURE": "Silent supersedure"
+    },
+    "hint": {
+      "label": "Queen to look for",
+      "markedColor": "Marked, {{color}} ({{year}})",
+      "markedNoYear": "Marked, year unknown",
+      "unmarked": "Not marked ({{year}})",
+      "unmarkedNoYear": "Not marked"
+    },
+    "history": {
+      "title": "History",
+      "empty": "Nothing in the history yet.",
+      "queen": "Queen {{year}}",
+      "queenNoYear": "Queen without year",
+      "event": {
+        "INSTALL": "Installed",
+        "REQUEEN": "Requeened",
+        "SPLIT": "Moved with the split",
+        "SPLIT_UNDO": "Split undone, back",
+        "TRANSFER": "Moved",
+        "REMOVED": "Removed"
+      }
+    },
+    "removeDialog": {
+      "title": "Remove the queen?",
+      "text": "The queen is taken out of the hive and stays in the history only. Afterwards no queen is recorded for the hive.",
+      "legend": "What happened to her?",
+      "DEAD": "She is dead",
+      "UNKNOWN": "Whereabouts unknown"
+    },
+    "reminder": {
+      "title": "Queen begun on {{date}}",
+      "text": "You began entering a queen here and kept it for later.",
+      "resume": "Continue",
+      "drop": "Not now"
+    },
+    "form": {
+      "titleNew": "Add queen",
+      "titleRequeen": "Requeen",
+      "titleEdit": "Edit queen",
+      "subtitle": "Hive: {{name}}",
+      "requeenHint": "The previous queen ({{queen}}) then counts as replaced.",
+      "steps": "Steps",
+      "stepOf": "Step {{n}} of {{total}}",
+      "step1": "Queen",
+      "step2": "Installation",
+      "year": "Year",
+      "yearHint": "Leave empty if it is not known.",
+      "yearError": "Please a year between 1900 and 2200, or nothing.",
+      "colorLive": "Marking colour: {{color}}",
+      "marked": "Marked",
+      "clipped": "Wings clipped",
+      "source": "Source",
+      "day": "Date of installation",
+      "dayError": "Please a date.",
+      "line": "Line (optional)",
+      "notes": "Note (optional)",
+      "notesHint": "Line and note may name people, such as the breeder.",
+      "summary": "Summary",
+      "back": "Back",
+      "next": "Next",
+      "save": "Save",
+      "later": "Later",
+      "laterHint": "Later keeps year, features, source and date on this device for at most 7 days. Line and note are not kept.",
+      "laterFailed": "This browser cannot keep anything. Add the queen now or start again later.",
+      "notNow": "Not now"
     }
   }
 }
