@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -118,17 +119,28 @@ func errKind(err error) string {
 	return "failed"
 }
 
+// errStatfsBusy means the statfs of the last run on that path has not
+// returned yet.
+var errStatfsBusy = errors.New("syshealth: statfs still running")
+
 // statfsWithin calls statfs but gives up when ctx ends: statfs on a hung
 // mount cannot be cancelled and would otherwise hold every later run.
-// The call left behind ends when the mount answers.
-func statfsWithin(ctx context.Context, statfs func(string) (Usage, error), path string) (Usage, error) {
+// At most one call per path is open, so a mount that hangs for good
+// does not pile up one blocked thread per run.
+func (s *Service) statfsWithin(ctx context.Context, path string) (Usage, error) {
+	v, _ := s.statfsBusy.LoadOrStore(path, new(atomic.Bool))
+	busy := v.(*atomic.Bool)
+	if !busy.CompareAndSwap(false, true) {
+		return Usage{}, errStatfsBusy
+	}
 	type result struct {
 		u   Usage
 		err error
 	}
 	ch := make(chan result, 1)
 	go func() {
-		u, err := statfs(path)
+		u, err := s.opts.Statfs(path)
+		busy.Store(false)
 		ch <- result{u, err}
 	}()
 	select {
@@ -228,7 +240,7 @@ func (s *Service) disk(ctx context.Context, _ time.Time) []Check {
 	}
 	var usages []areaUsage
 	for _, d := range s.opts.Disks {
-		u, err := statfsWithin(ctx, s.opts.Statfs, d.Path)
+		u, err := s.statfsWithin(ctx, d.Path)
 		switch {
 		case errors.Is(err, ErrUnsupported):
 			return one(CheckDisk, Unknown, CodeDiskUnsupported, nil)

@@ -171,6 +171,10 @@ type Service struct {
 	// run serializes the runs, so two requests compute once.
 	run sync.Mutex
 
+	// statfsBusy maps a disk path to an *atomic.Bool that is set while
+	// a statfs on it is open.
+	statfsBusy sync.Map
+
 	mu     sync.Mutex
 	last   *Report
 	states map[string]Check

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -634,5 +635,51 @@ func TestStatfsHangs(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("refresh hangs with statfs")
+	}
+}
+
+func TestStatfsHangsOnlyOneCallPerPath(t *testing.T) {
+	w := newWorld(t)
+	release := make(chan struct{})
+	w.s.opts.CheckTimeout = 20 * time.Millisecond
+	var mu sync.Mutex
+	calls := map[string]int{}
+	w.s.opts.Statfs = func(p string) (Usage, error) {
+		mu.Lock()
+		calls[p]++
+		mu.Unlock()
+		<-release
+		return Usage{Total: 100 * gib, Free: 50 * gib, Avail: 50 * gib}, nil
+	}
+	for range 3 {
+		r := w.s.RunOnce(context.Background())
+		if c := find(r, CheckDisk); c.Level != Unknown || c.Code != CodeDiskUnreadable {
+			t.Fatalf("disk %+v", c)
+		}
+	}
+	mu.Lock()
+	got := maps.Clone(calls)
+	mu.Unlock()
+	if len(got) == 0 {
+		t.Fatal("statfs never called")
+	}
+	for p, n := range got {
+		if n != 1 {
+			t.Errorf("statfs on %q called %d times, want 1", p, n)
+		}
+	}
+
+	// Once the mount answers, the next run reads the disk again.
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		r := w.s.RunOnce(context.Background())
+		if c := find(r, CheckDisk); c.Level == OK {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("disk stays unreadable after the mount answered")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
