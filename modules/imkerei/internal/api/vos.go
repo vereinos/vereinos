@@ -225,6 +225,32 @@ type hiveExportJSON struct {
 	// Actions are all actions of the hive, those at inspections too,
 	// oldest first.
 	Actions []actionExportJSON `json:"actions"`
+	// Moves are the moves of the hive between apiaries, oldest first.
+	Moves []moveExportJSON `json:"moves"`
+}
+
+// moveExportJSON is a move with every stored field. Instead of the
+// subject of its creator it tells whether the subject of the export moved
+// the hive.
+type moveExportJSON struct {
+	ID               string  `json:"id"`
+	GroupID          string  `json:"groupId"`
+	Date             string  `json:"date"`
+	FromApiaryID     *string `json:"fromApiaryId"`
+	FromApiaryName   string  `json:"fromApiaryName"`
+	ToApiaryID       *string `json:"toApiaryId"`
+	ToApiaryName     string  `json:"toApiaryName"`
+	Notes            *string `json:"notes"`
+	CreatedBySubject bool    `json:"createdBySubject"`
+	CreatedAt        string  `json:"createdAt"`
+}
+
+// authoredMoveJSON is a move the subject made at an apiary of someone
+// else: the link only, the content belongs to the keeper.
+type authoredMoveJSON struct {
+	ID     string `json:"id"`
+	HiveID string `json:"hiveId"`
+	Date   string `json:"date"`
 }
 
 // actionExportJSON is an action with every stored field, its details as
@@ -449,6 +475,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		AuthoredInspections []authoredJSON           `json:"authoredInspections"`
 		AuthoredActions     []authoredActionJSON     `json:"authoredActions"`
 		AuthoredQuickChecks []authoredQuickCheckJSON `json:"authoredQuickChecks"`
+		AuthoredMoves       []authoredMoveJSON       `json:"authoredMoves"`
 		// AuthorMissingSince is set while the subject, as the creator of
 		// inspections, actions or quick checks at apiaries of others, is
 		// not in the directory.
@@ -493,6 +520,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		AuthoredInspections: make([]authoredJSON, 0, len(data.Authored)),
 		AuthoredActions:     make([]authoredActionJSON, 0, len(data.AuthoredActions)),
 		AuthoredQuickChecks: make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
+		AuthoredMoves:       make([]authoredMoveJSON, 0, len(data.AuthoredMoves)),
 	}
 	for _, a := range data.Apiaries {
 		e := apiaryExportJSON{
@@ -523,7 +551,14 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 				ID: h.ID, Name: h.Name, Notes: h.Notes, Status: h.Status, PositionRow: h.PositionRow, PositionCol: h.PositionCol,
 				Settings: h.Settings, ParentHiveID: h.ParentHiveID, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 				Boxes: boxesOut(h.Boxes, false), Inspections: make([]inspectionExportJSON, 0, len(h.Inspections)),
-				Actions: make([]actionExportJSON, 0, len(h.Actions)),
+				Actions: make([]actionExportJSON, 0, len(h.Actions)), Moves: make([]moveExportJSON, 0, len(h.Moves)),
+			}
+			for _, m := range h.Moves {
+				he.Moves = append(he.Moves, moveExportJSON{
+					ID: m.ID, GroupID: m.GroupID, Date: store.FormatTime(m.Date), FromApiaryID: m.FromApiaryID, FromApiaryName: deref(m.FromName),
+					ToApiaryID: m.ToApiaryID, ToApiaryName: deref(m.ToName), Notes: m.Notes,
+					CreatedBySubject: m.CreatedBy != nil && *m.CreatedBy == sub, CreatedAt: store.FormatTime(m.CreatedAt),
+				})
 			}
 			if h.InstallationDate != nil {
 				d := store.FormatTime(*h.InstallationDate)
@@ -580,6 +615,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		out.AuthoredQuickChecks = append(out.AuthoredQuickChecks, authoredQuickCheckJSON{
 			ID: c.ID, ApiaryID: c.ApiaryID, HiveID: c.HiveID, Date: store.FormatTime(c.Date),
 		})
+	}
+	for _, m := range data.AuthoredMoves {
+		out.AuthoredMoves = append(out.AuthoredMoves, authoredMoveJSON{ID: m.ID, HiveID: m.HiveID, Date: store.FormatTime(m.Date)})
 	}
 	if data.AuthorMissingSince != nil {
 		t := store.FormatTime(*data.AuthorMissingSince)
@@ -1107,6 +1145,19 @@ var (
 			Retention: i18n{
 				De: "Mit der Ernte; wird das Volk endgültig gelöscht, bleibt die Zeile mit der Kopie des Namens ohne Verweis",
 				En: "With the harvest; if the hive is deleted for good, the row stays with the copy of the name and without the link",
+			},
+		},
+		{
+			ID: "hive_moves", Storage: "hive_moves", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
+			Categories: i18n{
+				De: "Umzüge (Wanderung) eines Volks zwischen Ständen derselben Halterin oder desselben Halters: Tag, Kennung der gemeinsamen Wanderung, Stand vorher und nachher mit einer Kopie ihrer Namen, Notiz (Freitext, kann Personenbezug enthalten), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die das Volk umgesetzt hat, kein Name",
+				En: "Moves of a hive between apiaries of the same keeper: day, identifier of the joint move, apiary before and after with a copy of their names, note (free text, may hold personal data), timestamps; pseudonymous identifier (per module) of the person who moved the hive, no name",
+			},
+			Retention: i18n{
+				De: "Mit dem Volk; das Rückgängigmachen löscht den jüngsten Umzug. Wird ein Stand gelöscht, bleibt die Kopie seines Namens ohne Verweis. Die Kennung der Verfasserin oder des Verfassers endet wie bei Aktionen",
+				En: "With the hive; undoing deletes the latest move. If an apiary is deleted, the copy of its name stays without the link. The identifier of the creator ends as for actions",
 			},
 		},
 		{

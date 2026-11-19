@@ -70,6 +70,18 @@ func (f failingStore) SplitHive(context.Context, store.Actor, string, store.Spli
 func (f failingStore) UndoSplit(context.Context, store.Actor, string, string, bool) error {
 	return f.touched()
 }
+func (f failingStore) MoveHives(context.Context, store.Actor, []string, string, time.Time, *string) ([]store.Move, error) {
+	return nil, f.touched()
+}
+func (f failingStore) HiveMoves(context.Context, store.Actor, string) ([]store.Move, error) {
+	return nil, f.touched()
+}
+func (f failingStore) UndoMove(context.Context, store.Actor, string, string) error {
+	return f.touched()
+}
+func (f failingStore) YearReport(context.Context, store.Actor, store.YearPeriod) (store.YearReport, error) {
+	return store.YearReport{}, f.touched()
+}
 func (f failingStore) Inspections(context.Context, store.Actor, store.InspectionFilter) ([]store.Inspection, error) {
 	return nil, f.touched()
 }
@@ -451,7 +463,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[]},"files":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authoredMoves":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[]},"files":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	w = e.vosCall("GET", "/vos/export")

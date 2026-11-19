@@ -357,6 +357,14 @@ type actionJSON struct {
 	Notes             *string `json:"notes,omitempty"`
 	Details           any     `json:"details"`
 	CreatedByUserName *string `json:"createdByUserName"`
+	// HarvestApiary is the apiary of the harvest of a HARVEST action,
+	// with id and name null where the reader does not reach it.
+	HarvestApiary *apiaryRefJSON `json:"harvestApiary,omitempty"`
+}
+
+type apiaryRefJSON struct {
+	ID   *string `json:"id"`
+	Name *string `json:"name"`
 }
 
 type frameJSON struct {
@@ -459,10 +467,14 @@ func actionDetailsOut(a store.Action, convert bool) (string, any) {
 
 func actionOut(a store.Action, au author) actionJSON {
 	typ, details := actionDetailsOut(a, true)
-	return actionJSON{
+	out := actionJSON{
 		ID: a.ID, HiveID: a.HiveID, InspectionID: a.InspectionID, HarvestID: a.HarvestID, Date: store.FormatTime(a.Date), Type: typ, Notes: a.Notes,
 		Details: details, CreatedByUserName: au.name(a.OwnerSub, a.CreatedBy),
 	}
+	if h := a.HarvestApiary; h != nil {
+		out.HarvestApiary = &apiaryRefJSON{ID: h.ID, Name: h.Name}
+	}
+	return out
 }
 
 func actionsOut(list []store.Action, au author) []actionJSON {

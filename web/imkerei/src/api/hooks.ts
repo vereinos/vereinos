@@ -106,6 +106,8 @@ import type {
   StockMovementInput,
   TreatmentProductInput,
   UserFeedTypeInput,
+  HiveMoveInput,
+  YearReportQuery,
 } from '@/types';
 
 export const keys = {
@@ -145,6 +147,9 @@ export const keys = {
   localPlansOf: (apiaryId: string, queue: string) => ['local-plans', apiaryId, queue] as const,
   actions: ['actions'] as const,
   actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
+  /** Under actions: what changes actions reloads them too. */
+  movesOf: (hiveId: string) => ['actions', 'moves', hiveId] as const,
+  yearReport: (q: YearReportQuery) => ['reports', 'year', q.basis, q.year, q.cutoff] as const,
   /** The treatments of the last year at every apiary, for the withdrawal periods on the overview. */
   recentTreatments: ['actions', 'treatments'] as const,
   rounds: ['round'] as const,
@@ -1325,6 +1330,41 @@ export function useUndoSplit({ onUndone }: { onUndone?: (v: UndoSplit) => void }
       await invalidateActions(qc);
     },
   });
+}
+
+export function useHiveMoves(hiveId: string | undefined) {
+  return useQuery({ queryKey: keys.movesOf(hiveId ?? ''), queryFn: () => api.hiveMoves(hiveId!), enabled: !!hiveId });
+}
+
+function invalidateMoved(qc: QueryClient) {
+  return Promise.all([
+    invalidateActions(qc),
+    qc.invalidateQueries({ queryKey: keys.quickChecks }),
+    qc.invalidateQueries({ queryKey: keys.batches }),
+    qc.invalidateQueries({ queryKey: keys.harvests }),
+  ]);
+}
+
+/** Online only: a move changes apiaries, quick checks and batches, so everything of hives loads anew. */
+export function useMoveHives() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: HiveMoveInput) => api.moveHives(input),
+    onSuccess: () => invalidateMoved(qc),
+  });
+}
+
+export function useUndoMove(hiveId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (moveId: string) => api.undoMove(hiveId, moveId),
+    onSuccess: () => invalidateMoved(qc),
+  });
+}
+
+/** The year report; never kept: gcTime 0, as the keeper data. */
+export function useYearReport(q: YearReportQuery, enabled = true) {
+  return useQuery({ queryKey: keys.yearReport(q), queryFn: () => api.yearReport(q), gcTime: 0, enabled, placeholderData: keepPreviousData });
 }
 
 export function useDeleteAction() {

@@ -116,15 +116,20 @@ function HiveForm({
       <Field label={t('hive.field.name')} error={errors.name}>
         <Input autoComplete="off" {...register('name')} />
       </Field>
-      <Field label={t('hive.field.apiary')} error={errors.apiaryId}>
-        <select className={selectClass()} {...register('apiaryId')}>
-          {apiaries.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-      </Field>
+      {/* A hive changes its apiary with "Umsetzen" on its page, which writes the history. */}
+      {initial ? (
+        <p className="text-body-medium text-on-surface-variant">{t('move.formHint')}</p>
+      ) : (
+        <Field label={t('hive.field.apiary')} error={errors.apiaryId}>
+          <select className={selectClass()} {...register('apiaryId')}>
+            {apiaries.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <div className="medium:grid-cols-2 grid gap-4">
         <Field label={t('hive.field.status')}>
           <select className={selectClass()} {...register('status')}>

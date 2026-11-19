@@ -302,6 +302,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var stock *store.StockError
 	var honey *store.HoneyError
 	var sale *store.SaleError
+	var move *store.MoveError
 	switch {
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
@@ -329,6 +330,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, sale.Msg)
 	case errors.As(err, &sale):
 		writeError(w, http.StatusBadRequest, sale.Msg)
+	case errors.As(err, &move) && move.Conflict:
+		writeError(w, http.StatusConflict, move.Msg)
+	case errors.As(err, &move):
+		writeError(w, http.StatusBadRequest, move.Msg)
 	case errors.Is(err, store.ErrHarvestAction):
 		writeError(w, http.StatusConflict, "HARVEST actions change with their harvest; reopen the harvest instead")
 	case errors.As(err, &batch) && batch.Missing:

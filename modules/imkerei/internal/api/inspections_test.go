@@ -38,6 +38,19 @@ func (e *env) count(table, where string, args ...any) int {
 	return n
 }
 
+// exec runs q on the database of e, for data a client can no longer make.
+func (e *env) exec(q string, args ...any) {
+	e.t.Helper()
+	db, err := sql.Open("sqlite", e.dbPath)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(q, args...); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 // box is a box of a request.
 func box(position, frames int, typ string, more map[string]any) map[string]any {
 	b := map[string]any{"position": position, "frameCount": frames, "hasExcluder": false, "type": typ}

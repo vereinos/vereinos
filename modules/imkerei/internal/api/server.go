@@ -82,6 +82,10 @@ type Store interface {
 	ReplaceBoxes(ctx context.Context, actor store.Actor, id string, boxes []store.Box) (store.Hive, error)
 	SplitHive(ctx context.Context, actor store.Actor, id string, in store.SplitInput) (store.SplitResult, error)
 	UndoSplit(ctx context.Context, actor store.Actor, id, split string, force bool) error
+	MoveHives(ctx context.Context, actor store.Actor, hiveIDs []string, to string, date time.Time, notes *string) ([]store.Move, error)
+	HiveMoves(ctx context.Context, actor store.Actor, id string) ([]store.Move, error)
+	UndoMove(ctx context.Context, actor store.Actor, hiveID, moveID string) error
+	YearReport(ctx context.Context, actor store.Actor, p store.YearPeriod) (store.YearReport, error)
 	Inspections(ctx context.Context, actor store.Actor, f store.InspectionFilter) ([]store.Inspection, error)
 	Inspection(ctx context.Context, actor store.Actor, id string) (store.Inspection, error)
 	CompletedInspections(ctx context.Context, actor store.Actor, hiveID string, limit int) ([]store.Inspection, error)
@@ -290,6 +294,9 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("PUT /api/hives/{id}/boxes", s.api(s.replaceBoxes))
 	mux.HandleFunc("POST /api/hives/{id}/split", s.api(s.splitHive))
 	mux.HandleFunc("DELETE /api/hives/{id}/splits/{splitId}", s.api(s.undoSplit))
+	mux.HandleFunc("POST /api/hives/moves", s.api(s.moveHives))
+	mux.HandleFunc("GET /api/hives/{id}/moves", s.api(s.listMoves))
+	mux.HandleFunc("DELETE /api/hives/{id}/moves/{moveId}", s.api(s.undoMove))
 	mux.HandleFunc("GET /api/frame-sizes", s.api(s.listFrameSizes))
 	mux.HandleFunc("GET /api/inspections", s.api(s.listInspections))
 	mux.HandleFunc("POST /api/inspections", s.api(s.createInspection))
@@ -345,6 +352,10 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/inventory/medicine-records", s.apiRight(RightRecords, s.medicineRecords))
 	mux.HandleFunc("GET /api/inventory/medicine-records/{year}/print", s.apiRight(RightRecords, s.printMedicineRecord))
 	mux.HandleFunc("GET /api/inventory/medicine-records/{year}/csv", s.apiRight(RightRecords, s.medicineRecordCSV))
+	// The year report covers the own apiaries only, never helpers.
+	mux.HandleFunc("GET /api/reports/year", s.apiRight(RightRead, s.yearReport))
+	mux.HandleFunc("GET /api/reports/year/print", s.apiRight(RightRead, s.printYearReport))
+	mux.HandleFunc("GET /api/reports/year/csv", s.apiRight(RightRead, s.yearReportCSV))
 	// The keeper data is for the head of the own record only.
 	mux.HandleFunc("GET /api/users/keeper-profile", s.apiRight(RightRecords, s.getKeeperProfile))
 	mux.HandleFunc("PUT /api/users/keeper-profile", s.apiRight(RightRecords, s.putKeeperProfile))

@@ -309,8 +309,8 @@ func (s *Store) Reconcile(ctx context.Context, dir Directory) (Reconciled, error
 
 // otherAuthors selects the rows of one of authoredTables at an apiary of
 // someone else than their creator, with the alias t for the table.
-// Inspections and actions reach their apiary through their hive, quick
-// checks directly.
+// Inspections, actions and moves reach their apiary through their hive,
+// quick checks directly.
 func otherAuthors(table string) string {
 	apiary := `JOIN hives h ON h.id = t.hive_id JOIN apiaries a ON a.id = h.apiary_id`
 	if table == "quick_checks" {
@@ -321,7 +321,7 @@ func otherAuthors(table string) string {
 }
 
 // authoredTables are the tables with a link to their creator.
-var authoredTables = []string{"inspections", "actions", "quick_checks"}
+var authoredTables = []string{"inspections", "actions", "quick_checks", "hive_moves"}
 
 // unlinkMissingAuthors notes the creators of inspections, actions and
 // quick checks at apiaries of others that are missing from the directory
@@ -439,6 +439,7 @@ type HiveExport struct {
 	Hive
 	Inspections []Inspection
 	Actions     []Action
+	Moves       []Move
 }
 
 // AuthoredInspection is an inspection a subject created at an apiary of
@@ -462,6 +463,8 @@ type Export struct {
 	// AuthoredQuickChecks are the quick checks it created at apiaries of
 	// others.
 	AuthoredQuickChecks []AuthoredQuickCheck
+	// AuthoredMoves are the moves of hives it made at apiaries of others.
+	AuthoredMoves []AuthoredMove
 	// AuthorMissingSince is when it went missing from the directory as
 	// the creator of inspections, actions or quick checks at apiaries of
 	// others, nil if not.
@@ -524,6 +527,11 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
+	moves, err := queryMoves(ctx, s.db, `SELECT `+moveColumns+` FROM hive_moves m JOIN hives h ON h.id = m.hive_id
+		JOIN apiaries a ON a.id = h.apiary_id WHERE a.owner_sub = :sub ORDER BY m.date, m.rowid`, owner)
+	if err != nil {
+		return Export{}, err
+	}
 	members, err := s.queryMembers(ctx, `SELECT `+memberColumns+` FROM apiary_members m JOIN apiaries a ON a.id = m.apiary_id
 		WHERE a.owner_sub = :sub ORDER BY m.joined_at, m.id`, owner)
 	if err != nil {
@@ -564,7 +572,12 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 			if h.ApiaryID != a.ID {
 				continue
 			}
-			he := HiveExport{Hive: h, Inspections: []Inspection{}, Actions: []Action{}}
+			he := HiveExport{Hive: h, Inspections: []Inspection{}, Actions: []Action{}, Moves: []Move{}}
+			for _, m := range moves {
+				if m.HiveID == h.ID {
+					he.Moves = append(he.Moves, m)
+				}
+			}
 			for _, in := range inspections {
 				if in.HiveID == h.ID {
 					he.Inspections = append(he.Inspections, in)
@@ -596,6 +609,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 		return Export{}, err
 	}
 	if out.AuthoredQuickChecks, err = s.authoredQuickChecks(ctx, sub); err != nil {
+		return Export{}, err
+	}
+	if out.AuthoredMoves, err = s.authoredMoves(ctx, sub); err != nil {
 		return Export{}, err
 	}
 	if out.FeedTypes, err = ownerFeedTypes(ctx, s.db, sub); err != nil {
@@ -694,7 +710,7 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 // checks, harvests and shares, its honey lots with their fillings, its jar
 // types, its feed types, treatment products and stock, its shares of
 // apiaries of others, and the link to it as the creator of inspections,
-// actions and quick checks there (they stay with their keeper) with the
+// actions, moves and quick checks there (they stay with their keeper) with the
 // time it went missing, its keeper data, its customers with their links to
 // sales and its setting of sales. Its sales stay until their
 // retain_until (Art. 17(3)(b) GDPR). Its purchases of veterinary medicines and the

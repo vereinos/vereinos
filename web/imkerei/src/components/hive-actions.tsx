@@ -6,13 +6,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { useActions, useCreateAction, useDeleteAction, useFeedTypes, useTreatmentProducts, useUpdateAction } from '@/api/hooks';
+import { useActions, useCreateAction, useDeleteAction, useFeedTypes, useHiveMoves, useTreatmentProducts, useUpdateAction } from '@/api/hooks';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
 import type { StockAccess } from '@/lib/permissions';
-import { type Action, type Hive, splitDetailsOf } from '@/types';
+import { type Action, type Hive, type HiveMove, splitDetailsOf } from '@/types';
 import { ActionDialog } from './action-form';
 import { ActionButtons, ActionItem, ActionMeta } from './action-list';
 import { ConfirmDialog } from './confirm-dialog';
+import { MoveItem, MoveUndo, useMoveApiary } from './hive-moves';
 import { useOfflineReason } from './offline-reason';
 import { SplitEditDialog, SplitUndo } from './split-action';
 import { ErrorView, Loading, MutationError } from './states';
@@ -24,7 +25,9 @@ type Editing = { action?: Action } | null;
  * date and notes and has no delete (that would leave both hives and look
  * like undo), but "Rückgängig" when the other hive is known. A HARVEST
  * changes only with its harvest and links there; one whose harvest was
- * deleted can only be deleted. canForce
+ * deleted can only be deleted and names the apiary of its harvest. The
+ * moves of the hive stand among them as "Umgesetzt"; the latest can be
+ * undone. canForce
  * (owners) may undo a split whose daughter has records of its own. foreign
  * says the apiary is someone else's (for the treatment products of its keeper),
  * stockAccess which stock the lot of a treatment offers.
@@ -44,6 +47,8 @@ export function HiveActions({
 }) {
   const { t, i18n } = useTranslation();
   const actions = useActions(hive.id);
+  const moves = useHiveMoves(hive.id);
+  const moveApiary = useMoveApiary();
   const feedTypes = useFeedTypes(canEdit ? hive.apiaryId : undefined);
   const create = useCreateAction(hive.id);
   const update = useUpdateAction();
@@ -55,6 +60,7 @@ export function HiveActions({
   const [deleting, setDeleting] = useState<Action | null>(null);
   const [editingSplit, setEditingSplit] = useState<Action | null>(null);
   const [undoing, setUndoing] = useState<Action | null>(null);
+  const [undoingMove, setUndoingMove] = useState<HiveMove | null>(null);
 
   const close = () => {
     setEditing(null);
@@ -67,6 +73,11 @@ export function HiveActions({
     return s ? `${kind} ${s}` : kind;
   };
   const current = editing?.action;
+  // Newest first; ISO dates of the server sort as text.
+  const entries: ({ date: string } & ({ action: Action; move?: never } | { move: HiveMove; action?: never }))[] = [
+    ...(actions.data ?? []).map((a) => ({ date: a.date, action: a })),
+    ...(moves.data ?? []).map((m) => ({ date: m.date, move: m })),
+  ].sort((x, y) => y.date.localeCompare(x.date));
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="hive-actions-title">
@@ -86,13 +97,23 @@ export function HiveActions({
         <Loading />
       ) : actions.isError ? (
         <ErrorView error={actions.error} retry={() => void actions.refetch()} />
-      ) : actions.data.length === 0 ? (
+      ) : entries.length === 0 ? (
         <p className="text-body-large text-on-surface-variant">{t('actionList.hiveEmpty')}</p>
       ) : (
         <>
           {canEdit && offline.reason}
           <ul className="flex flex-col gap-2">
-            {actions.data.map((a) => (
+            {entries.map(({ action: a, move }) =>
+              move ? (
+                <MoveItem
+                  key={move.id}
+                  move={move}
+                  canUndo={canEdit}
+                  onUndo={() => setUndoingMove(move)}
+                  undoDisabled={!offline.online}
+                  undoDescribedBy={offline.describedBy}
+                />
+              ) : (
               <ActionItem
                 key={a.id}
                 action={a}
@@ -100,6 +121,11 @@ export function HiveActions({
                 extra={
                   <>
                     <ActionMeta action={a} />
+                    {a.type === 'HARVEST' && a.harvestApiary && (
+                      <p className="text-body-small text-on-surface-variant break-words">
+                        {t('move.harvestAt', { name: moveApiary(a.harvestApiary.name) })}
+                      </p>
+                    )}
                     {a.type === 'HARVEST' && a.harvestId && (
                       <Link
                         to={`/harvests/${a.harvestId}`}
@@ -151,7 +177,8 @@ export function HiveActions({
                   ))
                 }
               />
-            ))}
+              ),
+            )}
           </ul>
         </>
       )}
@@ -187,6 +214,7 @@ export function HiveActions({
           />
           <SplitEditDialog action={editingSplit} onClose={() => setEditingSplit(null)} />
           <SplitUndo hive={hive} action={undoing} canForce={canForce} onClose={() => setUndoing(null)} />
+          <MoveUndo hiveId={hive.id} move={undoingMove} onClose={() => setUndoingMove(null)} />
           <ConfirmDialog
             open={deleting !== null}
             title={t('actionList.deleteTitle')}

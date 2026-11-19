@@ -1,6 +1,6 @@
 {
   "id": "imkerei",
-  "version": "2026.11.17",
+  "version": "2026.11.18",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
@@ -33,6 +33,7 @@
         { "key": "name", "name": { "de": "Volk", "en": "Colony" } },
         { "key": "status", "name": { "de": "Status", "en": "Status" } },
         { "key": "installation_date", "name": { "de": "Einweiselung", "en": "Installation date" } },
+        { "key": "since", "name": { "de": "Am Stand seit", "en": "At the apiary since" } },
         { "key": "notes", "name": { "de": "Notizen", "en": "Notes" }, "personal": true }
       ],
       "preselected": ["apiary", "name", "status"]

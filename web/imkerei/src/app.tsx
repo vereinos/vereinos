@@ -45,6 +45,7 @@ import { SaleListPage } from '@/pages/sales/sale-list';
 import { SalesSettingsPage } from '@/pages/sales/settings';
 import { SplitWizardPage } from '@/pages/split-wizard';
 import { TreatmentProductsPage } from '@/pages/treatment-products';
+import { YearReportPage } from '@/pages/year-report';
 import { clearExpired } from '@/lib/drafts';
 import { initQueue } from '@/lib/queue';
 import { startSync } from '@/lib/sync';
@@ -111,6 +112,7 @@ export function App() {
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/medicine-records" element={<MedicineRecordsPage />} />
         <Route path="/medicine-records/keeper-profile" element={<KeeperProfilePage />} />
+        <Route path="/year-report" element={<YearReportPage />} />
         <Route path="/queue" element={<QueuePage />} />
         <Route path="/sales" element={<QuickSalePage />} />
         <Route path="/sales/list" element={<SaleListPage />} />

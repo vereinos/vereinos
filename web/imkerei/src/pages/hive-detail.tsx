@@ -3,7 +3,7 @@
 // hive-status.tsx, box-configurator/BoxStack.tsx as a compact stack to
 // read) and the charts below the inspections; without queens and timeline
 // (later stages).
-import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2, Truck } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -23,6 +23,7 @@ import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveActions } from '@/components/hive-actions';
 import { HiveCharts, HiveChartsOffline } from '@/components/hive-charts';
+import { MoveDialog } from '@/components/move-dialog';
 import { usePositionText } from '@/components/hive-layout';
 import { SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
@@ -230,6 +231,7 @@ export function HiveDetailPage() {
   const { editHives, manageApiary } = usePermissions();
   const [confirming, setConfirming] = useState(false);
   const [purging, setPurging] = useState(false);
+  const [moving, setMoving] = useState(false);
   const noBroodId = useId();
   // The local draft of a split; after dropping it, it is read again.
   const [draftVersion, setDraftVersion] = useState(0);
@@ -342,6 +344,12 @@ export function HiveDetailPage() {
                   <Button variant="outline" disabled aria-describedby={noBroodId}>
                     <Split aria-hidden="true" />
                     {t('split.start')}
+                  </Button>
+                )}
+                {a && (
+                  <Button variant="outline" onClick={() => setMoving(true)} disabled={!online} aria-describedby={offline.describedBy}>
+                    <Truck aria-hidden="true" />
+                    {t('move.button')}
                   </Button>
                 )}
                 <Button asChild variant="outline">
@@ -521,6 +529,7 @@ export function HiveDetailPage() {
         stockAccess={stockAccessOf(a?.role)}
       />
 
+      {canEdit && a && moving && <MoveDialog open apiary={a} hives={[h]} onClose={() => setMoving(false)} />}
       {canEdit && (
         <ConfirmDialog
           open={confirming}
