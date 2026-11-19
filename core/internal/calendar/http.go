@@ -11,6 +11,7 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -32,10 +33,11 @@ const (
 // maxBody is the size limit of a request body.
 const maxBody = 16 << 10
 
-// Handler answers the session API (the own events, the feed link) and the
-// feed itself, which has no session: the token is the key. No answer is
-// cached and none carries CORS headers; writes come only from the own
-// origin (the Identifier checks it).
+// Handler answers the session API (the own events, the feed link, the
+// club events for access.CalendarManage) and the feed itself, which has
+// no session: the token is the key. No answer is cached and none carries
+// CORS headers; writes come only from the own origin (the Identifier
+// checks it).
 type Handler struct {
 	s      *Service
 	id     access.Identifier
@@ -57,6 +59,10 @@ func NewHandler(s *Service, id access.Identifier) (*Handler, error) {
 	h.mux.HandleFunc("POST "+FeedPath, h.newFeed)
 	h.mux.HandleFunc("DELETE "+FeedPath, h.deleteFeed)
 	h.mux.HandleFunc("GET "+ICSPrefix+"/{token}", h.ics)
+	h.mux.HandleFunc("POST "+EventsPrefix, h.createEvent)
+	h.mux.HandleFunc("GET "+EventsPrefix+"/{id}", h.getEvent)
+	h.mux.HandleFunc("PUT "+EventsPrefix+"/{id}", h.putEvent)
+	h.mux.HandleFunc("DELETE "+EventsPrefix+"/{id}", h.deleteEvent)
 	return h, nil
 }
 
@@ -77,6 +83,11 @@ type eventJSON struct {
 	End       *time.Time        `json:"end,omitempty"`
 	StartDate string            `json:"startDate,omitempty"`
 	EndDate   string            `json:"endDate,omitempty"`
+	// To only in GET EventsPrefix/{id}.
+	To *toJSON `json:"to,omitempty"`
+	// Editable marks an event of CoreSource for an account with
+	// access.CalendarManage.
+	Editable bool `json:"editable,omitempty"`
 }
 
 type sourceJSON struct {
@@ -136,14 +147,16 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := listJSON{Events: make([]eventJSON, 0, len(events)), Sources: make([]sourceJSON, 0, len(sources)), More: more, TZ: loc.String()}
-	for _, e := range events {
-		ej := eventJSON{ID: e.ID, Source: e.Source, Title: e.Title, Text: e.Text, Location: e.Location, URL: e.URL, AllDay: e.AllDay}
-		if e.AllDay {
-			ej.StartDate, ej.EndDate = e.StartDate, e.EndDate
-		} else {
-			start, end := e.Start, e.End
-			ej.Start, ej.End = &start, &end
+	manage := false
+	if slices.ContainsFunc(events, func(e Event) bool { return e.Source == CoreSource }) {
+		if manage, err = h.s.rights.HasRight(r.Context(), p.ID, access.CalendarManage); err != nil {
+			h.fail(w, r, err)
+			return
 		}
+	}
+	for _, e := range events {
+		ej := toEventJSON(e)
+		ej.Editable = manage && e.Source == CoreSource
 		out.Events = append(out.Events, ej)
 	}
 	for _, s := range sources {

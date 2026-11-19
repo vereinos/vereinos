@@ -12,6 +12,7 @@ Manche Änderungen in der Verwaltung betreffen den ganzen Verein. Ein Fehltipp a
 - **Verein:** der Schalter **Gäste zulassen**. Die übrigen Angaben zum Verein bleiben frei.
 - **Terminal:** eine neue Sitzung öffnen. Eine laufende Sitzung bricht VereinOS nicht ab.
 - **Mitglieder:** ein Mitglied auf Antrag löschen.
+- **Backup:** den Backup-Schlüssel einrichten. Den Stand der Backups siehst du weiterhin.
 - **Gruppen:** bei einer Gruppe mit Rolle die Regel ändern, Mitglieder hinzufügen oder entfernen und die Gruppe löschen. Umbenennen bleibt frei, Gruppen ohne Rolle sind nicht gesperrt.
 
 ## Wann ein Gerät als Handy gilt {#handy}

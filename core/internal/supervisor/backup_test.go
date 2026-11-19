@@ -87,6 +87,7 @@ func TestBackupCreateAndRestore(t *testing.T) {
 	if want := filepath.Join(e.out, "vereinos-module-imkerei-20261023T100000Z.tar.age"); path != want {
 		t.Fatalf("stdout %q, want %s", r.stdout, want)
 	}
+	assertRuns(t, e.out, map[string]string{"imkerei": "ok"})
 	if got := e.execsWith("pg_dump"); !slices.Equal(got, []string{DBContainer("imkerei") + " pg_dump --format=custom -U postgres -d imkerei"}) {
 		t.Fatalf("pg_dump calls: %v", got)
 	}
@@ -159,29 +160,32 @@ func TestBackupCreateRefuses(t *testing.T) {
 		setup    func(e *backupEnv) []string
 		want     int
 		stderr   string
+		// run is the run marker of imkerei afterwards: "ok", a code or ""
+		// for none.
+		run string
 	}{
-		{"module without database", noDatabase, nil, exitUsage, "not supported yet"},
+		{"module without database", noDatabase, nil, exitUsage, "not supported yet", CodeFailed},
 		{"not installed", imkereiPG, func(e *backupEnv) []string {
 			return []string{"backup", "create", "other", "--dir", e.dir, "--out-dir", e.out, "--recipients", e.recipients}
-		}, exitUsage, "not installed"},
-		{"database not ready", imkereiPG, func(e *backupEnv) []string { e.d.dbHealth = "starting"; return nil }, exitRuntime, "vos-supervisor start imkerei"},
+		}, exitUsage, "not installed", ""},
+		{"database not ready", imkereiPG, func(e *backupEnv) []string { e.d.dbHealth = "starting"; return nil }, exitRuntime, "vos-supervisor start imkerei", CodeFailed},
 		{"missing recipients file", imkereiPG, func(e *backupEnv) []string {
 			return []string{"backup", "create", "imkerei", "--dir", e.dir, "--out-dir", e.out, "--recipients", filepath.Join(e.out, "none.txt")}
-		}, exitUsage, "keygen"},
+		}, exitUsage, "keygen", CodeNoRecipients},
 		{"backup directory 0755", imkereiPG, func(e *backupEnv) []string {
 			if err := os.Chmod(e.out, 0o755); err != nil {
 				panic(err)
 			}
 			return nil
-		}, exitUsage, "chmod 700"},
+		}, exitUsage, "chmod 700", ""},
 		{"pg_dump fails", imkereiPG, func(e *backupEnv) []string {
 			e.d.exec = func(_ string, _ io.Reader, stdout io.Writer, _ []string) error {
 				_, _ = io.WriteString(stdout, "PGDMP partial")
 				return &ExecError{Name: "docker exec pg_dump", Err: errors.New("exit status 1"), Stderr: "pg_dump: error: connection failed"}
 			}
 			return nil
-		}, exitRuntime, "connection failed"},
-		{"keep-days 0", imkereiPG, func(*backupEnv) []string { return []string{"--keep-days", "0"} }, exitUsage, "--keep-days"},
+		}, exitRuntime, "connection failed", CodeFailed},
+		{"keep-days 0", imkereiPG, func(*backupEnv) []string { return []string{"--keep-days", "0"} }, exitUsage, "--keep-days", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -206,6 +210,11 @@ func TestBackupCreateRefuses(t *testing.T) {
 			if entries, _ := filepath.Glob(filepath.Join(e.out, "vereinos-*")); len(entries) > 0 {
 				t.Fatalf("backup written: %v", entries)
 			}
+			want := map[string]string{}
+			if tc.run != "" {
+				want["imkerei"] = tc.run
+			}
+			assertRuns(t, e.out, want)
 		})
 	}
 }

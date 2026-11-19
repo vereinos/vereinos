@@ -230,18 +230,18 @@ func TestCoreUnitPaths(t *testing.T) {
 }
 
 // Every unit in systemd/ goes into the package and into the maintainer
-// scripts; the service of the core update only into prerm (on remove), as
-// its path unit starts it.
+// scripts; the services of the core update and of the backup key only into
+// prerm (on remove), as their path units start them.
 func TestUnitsInPackage(t *testing.T) {
 	files, err := filepath.Glob("systemd/*")
-	if err != nil || len(files) != 9 {
+	if err != nil || len(files) != 11 {
 		t.Fatalf("units: %v %v", files, err)
 	}
 	buildDeb, postinst, prerm, postrm := read(t, "build-deb"), read(t, "maintscripts/postinst"), read(t, "maintscripts/prerm"), read(t, "maintscripts/postrm")
 	for _, f := range files {
 		name := filepath.Base(f)
 		for script, content := range map[string]string{"build-deb": buildDeb, "postinst": postinst, "prerm": prerm, "postrm": postrm} {
-			if name == upgradeService && (script == "postinst" || script == "postrm") {
+			if (name == upgradeService || name == backupKeyService) && (script == "postinst" || script == "postrm") {
 				continue
 			}
 			if !strings.Contains(content, name) {
@@ -249,8 +249,8 @@ func TestUnitsInPackage(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer") {
-		t.Error("postinst does not start the timers")
+	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-core-upgrade.path vos-backup-key.path") {
+		t.Error("postinst does not start the timers and path units")
 	}
 }
 
@@ -749,5 +749,70 @@ func TestUpgradeProgramInPackage(t *testing.T) {
 	}
 	if !strings.Contains(read(t, "../core/internal/updateproto/updateproto.go"), `Updater = "/usr/lib/vereinos/vos-upgrade"`) {
 		t.Error("the core looks for vos-upgrade elsewhere")
+	}
+}
+
+// backupKeyService is the root service that writes the public key of the
+// web UI to the recipients file.
+const backupKeyService = "vos-backup-key.service"
+
+// vos-backup-key.path starts the service when vos-core leaves a public
+// key; the service runs install-recipient as root, oneshot, without
+// network, with only the request directory and /etc/vereinos writable.
+func TestBackupKeyUnits(t *testing.T) {
+	p := unit(t, "vos-backup-key.path")
+	if got := p["Path.PathExists"]; !slices.Equal(got, []string{"/var/lib/vereinos/backup-key/request.txt"}) {
+		t.Errorf("PathExists=%q", got)
+	}
+	if !slices.Equal(p["Path.Unit"], []string{backupKeyService}) || !slices.Equal(p["Install.WantedBy"], []string{"multi-user.target"}) {
+		t.Errorf("Unit=%q WantedBy=%q", p["Path.Unit"], p["Install.WantedBy"])
+	}
+	// The core writes the request where the path unit looks.
+	if !strings.Contains(read(t, "../core/internal/backupstatus/handler.go"), `RequestDir  = "backup-key"`) ||
+		!strings.Contains(read(t, "../core/internal/backupstatus/handler.go"), `RequestFile = "request.txt"`) {
+		t.Error("the core writes the key request elsewhere")
+	}
+	u := unit(t, backupKeyService)
+	for k, v := range map[string]string{
+		"Service.Type":                    "oneshot",
+		"Service.ExecStart":               "/usr/bin/vos-core backup install-recipient --request /var/lib/vereinos/backup-key/request.txt",
+		"Service.ProtectSystem":           "strict",
+		"Service.ReadWritePaths":          "/etc/vereinos /var/lib/vereinos/backup-key",
+		"Service.CapabilityBoundingSet":   "CAP_DAC_OVERRIDE",
+		"Service.NoNewPrivileges":         "yes",
+		"Service.PrivateNetwork":          "yes",
+		"Service.IPAddressDeny":           "any",
+		"Service.RestrictAddressFamilies": "AF_UNIX",
+		"Service.ProtectHome":             "yes",
+		"Service.PrivateTmp":              "yes",
+		"Service.PrivateDevices":          "yes",
+		"Service.ProtectKernelTunables":   "yes",
+		"Service.ProtectKernelModules":    "yes",
+		"Service.ProtectKernelLogs":       "yes",
+		"Service.ProtectClock":            "yes",
+		"Service.ProtectHostname":         "yes",
+		"Service.RestrictRealtime":        "yes",
+		"Service.LockPersonality":         "yes",
+		"Service.SystemCallArchitectures": "native",
+		"Service.UMask":                   "0022",
+	} {
+		if !slices.Equal(u[k], []string{v}) {
+			t.Errorf("%s=%q, want %s", k, u[k], v)
+		}
+	}
+	// root: the backups refuse a recipients file of another owner.
+	for _, k := range []string{"Service.User", "Service.Group", "Install.WantedBy"} {
+		if len(u[k]) > 0 {
+			t.Errorf("%s=%q", k, u[k])
+		}
+	}
+	// The path unit is enabled and started like that of the core update,
+	// its service is stopped on remove only.
+	postinst := read(t, "maintscripts/postinst")
+	if !strings.Contains(postinst, "vos-core-upgrade.path vos-backup-key.path; do") {
+		t.Error("postinst does not enable vos-backup-key.path")
+	}
+	if !strings.Contains(read(t, "maintscripts/prerm"), backupKeyService) || !strings.Contains(read(t, "check-units"), backupKeyService) {
+		t.Error("prerm or check-units do not name the service of the backup key")
 	}
 }
