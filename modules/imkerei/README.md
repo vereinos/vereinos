@@ -565,7 +565,7 @@ Etappe 3d (`internal/files`, `internal/store/attachments.go`, `internal/api/atta
 
 ## Verkauf
 
-Etappe 3e-i (`internal/store/sales.go`, `internal/store/customers.go`, `internal/api/sales.go`, `internal/ui/salescsv.go`, Migration `0018_sales.sql`), nach `apps/backend/src/sales` von Stockkarte (Kanäle, Felder der Kunden, Verteilung auf Lose, Preis am Posten). Nur das Backend; die Oberfläche folgt mit 3e-ii. Bewusst schlank (Entscheidung 2026-11-19): über 98 % der Imkerinnen und Imker verkaufen als Hobby, Gewerbliche haben eine eigene Buchhaltung. Es gibt deshalb keine Kasse, keine Rechnungen und keine Prüfkette.
+Etappe 3e-i (`internal/store/sales.go`, `internal/store/customers.go`, `internal/api/sales.go`, `internal/ui/salescsv.go`, Migration `0018_sales.sql`), nach `apps/backend/src/sales` von Stockkarte (Kanäle, Felder der Kunden, Verteilung auf Lose, Preis am Posten); die Oberfläche kam mit 3e-ii (siehe [Bedienung](#verkauf-bedienung)). Bewusst schlank (Entscheidung 2026-11-19): über 98 % der Imkerinnen und Imker verkaufen als Hobby, Gewerbliche haben eine eigene Buchhaltung. Es gibt deshalb keine Kasse, keine Rechnungen und keine Prüfkette.
 
 Alle Routen brauchen das Recht „verkaufen“ (`imkerei.verkauf`), auch `GET`; es steht im Rollenvorschlag `imker` und nie in `guest_rights`. Helfer und Gäste verkaufen nicht im Auftrag (E2): Ohne das Recht `403`, fremde Verkäufe, Kunden und Posten `404`. Verkäufe gehören der Person (`owner_sub`), nie einem Stand.
 
@@ -574,13 +574,14 @@ Alle Routen brauchen das Recht „verkaufen“ (`imkerei.verkauf`), auch `GET`; 
 | `GET /api/sales/products` | `[{itemId, name, category, unit, quantity, salePriceCents, vatRateBp, vatRateDefault, lots:[{lotNumber, expiryDate, quantity}]}]`: verkaufbare Posten (`HONEY`, `OTHER`, nicht archiviert) mit Bestand je Los/MHD |
 | `PUT /api/sales/products/{itemId}` | Body `{"salePriceCents"?, "vatRateBp"?}`, fehlend oder `null` leert; Bruttopreis 0–10 000 000 Cent, Steuersatz 0–2700 Basispunkte (700 = 7 %); nur `HONEY` und `OTHER` (`400`) |
 | `GET`, `PUT /api/sales/settings` | `{"commercial": bool}`; ohne Eintrag `false` |
-| `GET /api/sales?from=&to=` | `[Sale]`, neueste zuerst; `from`/`to` optional (ISO 8601) |
-| `POST /api/sales` | `201`, `Sale` mit `stockWarnings`; Wiederholung derselben `clientId` mit gleichem Inhalt `200` mit demselben Verkauf, mit anderem `409` |
+| `GET /api/sales?from=&to=` | `[Sale]`, neueste zuerst; `from`/`to` optional (ISO 8601), ohne `from` heute − 365 Tage, ohne `to` das Ende von heute (`VOS_TIMEZONE`); höchstens 1000, die neuesten, dann mit Header `X-Imkerei-Truncated: 1` |
+| `GET /api/sales/summary?year=` | `{year, reversals, months:[{month, count, grossCents, vatCents}], channels:[{channel, …}], payments:[{payment, …}]}`: je Monat (alle zwölf), Kanal und Zahlart die Belege, Brutto und USt des Jahres in `VOS_TIMEZONE` (ohne `year` das laufende); ein Storno zählt `−1` mit negativen Beträgen, mit Überlaufprüfung; nur die eigenen Verkäufe |
+| `POST /api/sales` | `201`, `Sale` mit `stockWarnings`; Wiederholung derselben `clientId` mit gleichem Inhalt `200` mit demselben Verkauf, auch wenn das Datum inzwischen mehr als 14 Tage zurückliegt (die Regeln gelten nur für neue Verkäufe), mit anderem Inhalt `409` |
 | `GET /api/sales/{id}` | `Sale` |
 | `POST /api/sales/{id}/reverse` | `201`, das Storno; zweites Storno und Storno eines Stornos `409` |
 | `PATCH`, `DELETE /api/sales/{id}` | `405` mit `Allow: GET`: Verkäufe ändern sich nie |
 | `GET /api/sales/trace?lot=` | `{lot, sales:[{saleId, receiptNumber, date, channel, itemId, item, unit, quantity, anonymous, buyer, reversesReceiptNumber, reversedByReceiptNumber}]}`: der Verkaufsteil der Rückverfolgung; ein fremdes oder unbekanntes Los hat keine Verkäufe |
-| `GET /api/sales/csv?from=&to=` | `text/csv`, eine Zeile je Position, Format wie die [Rückverfolgung als CSV](#honig-druck) |
+| `GET /api/sales/csv?from=&to=` | `text/csv`, eine Zeile je Position, Format wie die [Rückverfolgung als CSV](#honig-druck); Zeitraum wie die Liste, höchstens 366 Kalendertage (`400`) |
 | `GET`, `POST /api/customers` | `[Customer]` nach Name bzw. `201` |
 | `GET`, `PATCH`, `DELETE /api/customers/{id}` | `Customer` bzw. `{salesWithBuyerCopy, retainedUntil}` |
 | `GET /api/customers/{id}/export` | `{customer, sales:[{saleId, receiptNumber, date, buyer, retainUntil}]}`: Stammsatz und alle Käufer-Kopien (Auskunft für die Kundin oder den Kunden) |
@@ -598,6 +599,20 @@ Alle Routen brauchen das Recht „verkaufen“ (`imkerei.verkauf`), auch `GET`; 
 - **CSV:** eine Zeile je Position, älteste zuerst: Belegnummer, Datum (`VOS_TIMEZONE`), Kanal, Zahlart, Käufer (Name und Anschrift oder „anonym“), Artikel, Los, Menge, Einheit, Einzelpreis, USt-Satz, Brutto, USt, „storniert durch …“/„Storno von …“; UTF-8 mit BOM, CRLF, Formelschutz, Deutsch mit `;` und Dezimalkomma, Englisch mit `,` und Punkt.
 - **`/vos/erase`** löscht Kunden, Verknüpfungen, den Schalter und mit den Posten die Preise; Verkäufe bleiben bis `retain_until` an Ort und Stelle und stehen in `retained` als `"sales"`. `/vos/export` enthält `salesSettings`, `sales` (mit Positionen, Käufer-Kopie und `retainUntil`) und `customers`.
 - **Nicht hier:** Kasse und Kassenbericht, Rechnungen, Prüfkette, Steuerform und Steuernummer, Belege an Verkäufen, DATEV (3e-iii), Helfer verkaufen im Auftrag (E2), Vereinshonig (E10), freie Positionen ohne Lagerposten.
+
+### Verkauf: Bedienung
+
+Etappe 3e-ii (`web/imkerei/src/pages/sales/`, `lib/sales.ts`, `api/sales-hooks.ts`). Der Menüpunkt „Verkauf“ erscheint mit `imkerei.verkauf`; eine Zeile oben führt zu Schnellverkauf (`/sales`), Verkäufen (`/sales/list`, Beleg `/sales/:id`), Kunden (`/sales/customers`), Preisen, Auswertung und Einstellungen. Wer nur dieses Recht hat, landet auf `/` beim Schnellverkauf und sieht nur „Verkauf“; `GET /api/me` lässt jede Sitzung mit `staende.lesen`, `helfen` oder `verkauf` zu (es liefert nur Name, Rechte, Kern-Adresse, Konto-Hash und Karten-Konfiguration), Stände und Runden lädt die Oberfläche ohne Leserecht nicht.
+
+- **Schnellverkauf** (am Handy zuerst): eine Kachel je Ware aus `GET /api/sales/products` mit Name, Preis, Steuersatz („bitte prüfen“ bei der Vorgabe) und Bestand; Tippen zählt +1, „−“ eins weniger. Darunter Bezahlung **Bar** (`CASH`) oder **Unbar** (`CARD`), „Verkauft am“ (Vorgabe Hoftor, das Gerät merkt sich die letzte Wahl; Geschenk und Eigenverbrauch gehen mit `NONE` und 0 €) und ein Kunde (nur mit Netz; Wiederverkäufer brauchen einen). Summe und „Verkaufen“ bleiben unten sichtbar; die Summe ist nur Anzeige, verbindlich rechnet der Server. Mehr als im Bestand ist eine Warnung, keine Sperre. Danach ein Bon mit Belegnummer und den Lagerwarnungen des Servers. Die Oberfläche sendet immer `date` (Zeitpunkt der Eingabe) und `unitPriceCents` (den angezeigten Preis), damit ein später gesendeter Verkauf so gebucht wird, wie er kassiert wurde.
+- **Ohne Netz:** Ein Verkauf ohne Kunde geht als `sale.create` in die Offline-Warteschlange (Gruppe `sale`, `clientId` = ID des Befehls, 14 Tage, Kontobindung, höchstens `MAX_ENTRIES` Einträge) und zeigt „Nummer folgt beim Abgleich“; der Bestand der Kacheln sinkt auf dem Gerät. Die Waren liegen als Schnappschuss `sales.products` (7 Tage, ohne Personendaten) auf dem Gerät. Die Warteschlange zeigt „Verkauf: n Positionen, Summe“, nie einen Kunden. Kunden, Preise, Storno, Einstellungen und Auswertung gehen nur mit Netz und sagen ohne Netz, warum.
+- **Einrichtung:** Solange keine Ware einen Preis hat, öffnet der Schnellverkauf den Assistenten (Schritt 1 Preise, Schritt 2 „gewerblich“) mit „Später“ (bis zum nächsten Aufruf) und „Jetzt nicht“ (bis zum nächsten Tag; das Gerät merkt sich nur den Zeitpunkt).
+- **Verkäufe:** Zeitraum (Vorgabe dieser Monat), Kanal und Zahlart (die letzten beiden filtert der Browser), Hinweis bei gekürzter Liste, „CSV herunterladen“ für den Zeitraum. Ein Beleg zeigt Positionen mit Los, USt je Satz und Käufer oder „anonym“; „Stornieren“ fragt nach („Es entsteht ein Gegenbeleg, die Ware geht zurück ins Lager. Das lässt sich nicht rückgängig machen.“), danach zeigen beide Belege den Bezug.
+- **Kunden:** anlegen, ändern (das Notizfeld bittet um keine sensiblen Angaben), „Daten exportieren“ (JSON von `/export`) und „Löschen“: Der Dialog nennt vorher die Folgen, danach die Liste die Zahlen der Antwort („Name und Anschrift bleiben in X Verkäufen bis …“). Die Seite nennt den Tag der automatischen Löschung (`deleteAfter`).
+- **Preise:** je Ware Bruttopreis in € (Komma oder Punkt) und Steuersatz 0, 7, 19 % oder frei (0–27 %); Speichern bestätigt auch den vorgegebenen Satz.
+- **Einstellungen:** Schalter „Ich verkaufe gewerblich“ mit Erklärung der Fristen (Hobby 3, gewerblich 10 Jahre ab Ende des Belegjahres; geschriebene Verkäufe behalten ihre Frist; bei Unsicherheit die Steuerberatung).
+- **Auswertung:** Jahr wählen, drei Tabellen (je Monat, Verkaufsweg und Bezahlung) mit Belegen, Brutto und USt aus `summary`, ohne Diagramm.
+- **Rückverfolgung:** An der Charge steht mit dem Verkaufsrecht der Abschnitt „Verkäufe“ aus `GET /api/sales/trace` (Datum, Beleg, Menge, Käufer oder „anonym“, Storno-Bezug); Wiederverkäufer sind hervorgehoben.
 
 ## Rollen
 

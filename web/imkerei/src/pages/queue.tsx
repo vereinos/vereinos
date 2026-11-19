@@ -10,16 +10,19 @@
 // the same way (2g-ii-c-ii-b-iii) offers "Server-Stand übernehmen" and
 // "Trotzdem löschen", which asks first and, for an inspection with a
 // treatment, points to its page instead.
+import type { TFunction } from 'i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { keys, useTakeServer } from '@/api/hooks';
+import { keys, useMe, useTakeServer } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { salesOnly } from '@/lib/nav';
+import { formatMoney } from '@/lib/sales';
 import { changedFields, type EditField, inspectionOf } from '@/lib/insp-local';
 import { useOnline } from '@/lib/online';
 import { groupOf, type QueueEntry, useQueue } from '@/lib/queue';
@@ -63,6 +66,15 @@ const kindKey = (e: QueueEntry) => (isEdit(e) ? 'queue.kind.inspection.edit' : `
 /** Create and start name the batch instead of a hive. */
 const ofBatch = (e: QueueEntry) => e.kind === 'batch.create' || e.kind === 'batch.start';
 
+/** A sale of the quick sale: lines and sum, never a customer, no hive. */
+const ofSale = (e: QueueEntry) => e.kind === 'sale.create';
+
+/** "2 Positionen, 13,00 €" of a waiting sale. */
+function saleText(e: QueueEntry, t: TFunction, lang: string): string {
+  const s = e.label.sale;
+  return s ? t('queue.sale', { count: s.lines, total: formatMoney(s.totalCents, lang) }) : '';
+}
+
 /**
  * "Neu erfassen": the page where the input was made (the hive for its
  * plans), the batch inspection for its steps; a new inspection and a
@@ -71,6 +83,7 @@ const ofBatch = (e: QueueEntry) => e.kind === 'batch.create' || e.kind === 'batc
  * own, and the refused entry goes.
  */
 function againPath(e: QueueEntry): { to: string; state?: InspectionCreateState } {
+  if (e.kind === 'sale.create') return { to: '/sales' };
   const batch = e.group?.startsWith('batch:') ? e.group.slice('batch:'.length) : null;
   if (batch !== null) return { to: `/batch-inspections/${encodeURIComponent(batch)}/inspect` };
   if (e.kind === 'inspection.create' || e.kind === 'plan.record') {
@@ -104,14 +117,23 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
             <dd className="min-w-0 break-words">{entry.label.batchName}</dd>
           </>
         )}
-        {!ofBatch(entry) && (
+        {ofSale(entry) ? (
           <>
-            <dt className="text-on-surface-variant">{t('nav.hive')}</dt>
-            <dd className="min-w-0 break-words">{entry.label.hiveName}</dd>
+            <dt className="text-on-surface-variant">{t('queue.saleTerm')}</dt>
+            <dd className="min-w-0 break-words">{saleText(entry, t, i18n.language)}</dd>
+          </>
+        ) : (
+          <>
+            {!ofBatch(entry) && (
+              <>
+                <dt className="text-on-surface-variant">{t('nav.hive')}</dt>
+                <dd className="min-w-0 break-words">{entry.label.hiveName}</dd>
+              </>
+            )}
+            <dt className="text-on-surface-variant">{t('nav.apiary')}</dt>
+            <dd className="min-w-0 break-words">{entry.label.apiaryName}</dd>
           </>
         )}
-        <dt className="text-on-surface-variant">{t('nav.apiary')}</dt>
-        <dd className="min-w-0 break-words">{entry.label.apiaryName}</dd>
         <dt className="text-on-surface-variant">{t('queue.createdAt')}</dt>
         <dd>{formatDateTime(entry.createdAt, i18n.language)}</dd>
         <dt className="text-on-surface-variant">{t('queue.state')}</dt>
@@ -293,7 +315,8 @@ function DeleteConflict({ entry, online }: { entry: QueueEntry; online: boolean 
 }
 
 export function QueuePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const rights = useMe().data?.rights ?? [];
   const { entries, paused, wrongAccount, available } = useQueue();
   const online = useOnline();
   const qc = useQueryClient();
@@ -302,10 +325,18 @@ export function QueuePage() {
   const discarding = wrongAccount ? null : chosen;
   // Discarding a create drops the later steps of its batch inspection too.
   const more = discarding?.kind === 'batch.create' ? entries.filter((e) => e.id !== discarding.id && groupOf(e) === groupOf(discarding)).length : 0;
-  const discardName = discarding ? (ofBatch(discarding) ? (discarding.label.batchName ?? '') : discarding.label.hiveName) : '';
+  const discardName = discarding
+    ? ofSale(discarding)
+      ? saleText(discarding, t, i18n.language)
+      : ofBatch(discarding)
+        ? (discarding.label.batchName ?? '')
+        : discarding.label.hiveName
+    : '';
+  // A person who only sells comes from the quick sale.
+  const home = salesOnly(rights) ? { label: t('nav.sales'), to: '/sales' } : { label: t('nav.apiaries'), to: '/apiaries' };
   return (
     <>
-      <PageHeader title={t('queue.title')} crumbs={[{ label: t('nav.apiaries'), to: '/apiaries' }, { label: t('queue.title') }]} />
+      <PageHeader title={t('queue.title')} crumbs={[home, { label: t('queue.title') }]} />
       <p className="text-body-medium text-on-surface-variant">{t('queue.hint')}</p>
       {!online && <p className="text-body-medium text-on-surface-variant">{t('queue.offline')}</p>}
       {paused && <p className="text-body-medium text-on-surface-variant">{t(wrongAccount ? 'queue.wrongAccount' : 'queue.paused')}</p>}

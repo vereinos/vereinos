@@ -87,13 +87,14 @@ outhost=$(hostpath "$out")
 
 if [ "$core_mode" = 0 ]; then
 	# The module and its test person: the rights of the flows, from provides.rights.
-	# imkerei.nachweise.drucken: the flow bestandsbuch opens the medicine record.
+	# imkerei.nachweise.drucken: the flow bestandsbuch opens the medicine record;
+	# imkerei.verkauf: the flow verkauf sells.
 	# The chat has no rights: every account may chat. It calls the member
 	# directory only when someone looks for a person, so the probe does not
 	# wait for that call, and a wrong secret shows only in the flows.
 	probe_args=""
 	case $module in
-	imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben,imkerei.nachweise.drucken" ;;
+	imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben,imkerei.nachweise.drucken,imkerei.verkauf" ;;
 	chat)
 		rights=""
 		probe_args="-members-optional"

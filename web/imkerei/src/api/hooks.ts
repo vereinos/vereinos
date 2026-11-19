@@ -196,6 +196,8 @@ export const keys = {
   honeyLot: (id: string) => ['honey', 'lot', id] as const,
   lotTrace: (id: string) => ['honey', 'trace', id] as const,
   jarTypes: ['honey', 'jar-types'] as const,
+  /** Sales, customers, prices and the summary (api/sales-hooks.ts); only the items of the quick sale go on the device. */
+  sales: ['sales'] as const,
 };
 
 /**
@@ -944,6 +946,8 @@ export function invalidateSynced(qc: QueryClient) {
     invalidateSaved(qc),
     qc.invalidateQueries({ queryKey: keys.batchCurrents }),
     qc.invalidateQueries({ queryKey: keys.localPlans }),
+    // A sale of the queue went through: numbers, stock and the list.
+    qc.invalidateQueries({ queryKey: keys.sales }),
   ]);
 }
 

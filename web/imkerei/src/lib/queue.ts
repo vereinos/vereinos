@@ -33,6 +33,7 @@ export const QUEUE_KINDS = [
   'plan.reschedule',
   'plan.cancel',
   'plan.record',
+  'sale.create',
 ] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 export const queueable = (kind: SaveKind): kind is QueueKind => (QUEUE_KINDS as readonly string[]).includes(kind);
@@ -45,6 +46,8 @@ export interface QueueLabel {
   apiaryName: string;
   /** For the steps of a batch inspection its name. */
   batchName?: string;
+  /** For a sale of the quick sale: how many lines and the sum shown, never a customer. */
+  sale?: { lines: number; totalCents: number };
 }
 
 /** A command as lib/save.ts built it, plus where it stands. */
@@ -153,6 +156,8 @@ export const groupOf = (e: Pick<QueueEntry, 'group' | 'hiveId'>): string => e.gr
 export const batchGroup = (batchId: string) => `batch:${batchId}`;
 /** The snapshot of the base; the same string as the group, which prune relies on. */
 export const batchKey = (batchId: string) => `batch:${batchId}`;
+/** The group of the sales of the quick sale: they go one after the other, by their input. */
+export const SALE_GROUP = 'sale';
 
 const byTime = (a: QueueEntry, b: QueueEntry) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 

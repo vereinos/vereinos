@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
-import { activeItem, helpOnly, navItems } from './nav';
+import { activeItem, helpOnly, navItems, salesOnly } from './nav';
 
 const READ = 'imkerei.staende.lesen';
 const WRITE = 'imkerei.staende.schreiben';
 const PRINT = 'imkerei.nachweise.drucken';
 const HELP = 'imkerei.helfen';
+const SALES = 'imkerei.verkauf';
 
 describe('navItems', () => {
   it.each([
@@ -20,6 +21,9 @@ describe('navItems', () => {
     ['write and print', [WRITE, PRINT], ['/honey', '/medicine-records']],
     ['help only', [HELP], ['/', '/apiaries']],
     ['read and help', [READ, HELP], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types']],
+    ['sales only', [SALES], ['/sales']],
+    ['help and sales', [HELP, SALES], ['/', '/apiaries', '/sales']],
+    ['keeper who sells', [READ, WRITE, PRINT, SALES], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/sales', '/feed-types', '/medicine-records']],
   ])('%s', (_, rights, want) => {
     expect(navItems(rights).map((i) => i.to)).toEqual(want);
   });
@@ -57,6 +61,20 @@ describe('helpOnly', () => {
   });
 });
 
+describe('salesOnly', () => {
+  it.each([
+    [[SALES], true],
+    [[SALES, WRITE], true],
+    [[SALES, PRINT], true],
+    [[SALES, READ], false],
+    [[SALES, HELP], false],
+    [[READ], false],
+    [[], false],
+  ])('%j → %s', (rights, want) => {
+    expect(salesOnly(rights)).toBe(want);
+  });
+});
+
 describe('activeItem', () => {
   it.each([
     ['/', '/'],
@@ -88,6 +106,10 @@ describe('activeItem', () => {
     ['/honey/lots/l1', '/honey'],
     ['/honey/jar-types', '/honey'],
     ['/honeyx', null],
+    ['/sales', '/sales'],
+    ['/sales/list', '/sales'],
+    ['/sales/customers/c1', '/sales'],
+    ['/salesx', null],
     ['/medicine-records', '/medicine-records'],
     ['/medicine-records/keeper-profile', '/medicine-records'],
     ['/medicine-recordsx', null],
@@ -106,8 +128,8 @@ describe('labels', () => {
     key.split('.').reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], locale);
   for (const [name, locale] of Object.entries({ de, en })) {
     it(`${name}: every menu label has at most 12 characters`, () => {
-      const labels = navItems([READ, WRITE, PRINT]).map((i) => lookup(locale, i.labelKey));
-      expect(labels.length).toBe(8);
+      const labels = navItems([READ, WRITE, PRINT, SALES]).map((i) => lookup(locale, i.labelKey));
+      expect(labels.length).toBe(9);
       expect(labels.every((l) => typeof l === 'string')).toBe(true);
       expect(labels.filter((l) => [...(l as string)].length > 12)).toEqual([]);
     });
