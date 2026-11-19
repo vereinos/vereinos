@@ -299,7 +299,7 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c, err := newCalendar(st, rolesSvc, nil, config.Defaults().PublicURL)
+	c, err := newCalendar(st, log, rolesSvc, nil, config.Defaults().PublicURL)
 	if err != nil {
 		t.Fatal(err)
 	}

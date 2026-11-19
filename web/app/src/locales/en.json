@@ -684,7 +684,8 @@
       "core_departments_write": "Manage departments and fee types: create, rename, move and delete them; recommended for the board and the administration only",
       "core_guests_invite": "Invite guests and helpers: invite people without membership with a one-time link to work together in modules and send them a new sign-in link; members only",
       "core_groups_read": "View groups and their members: manual groups and rule groups with their members and the groups of a member",
-      "core_groups_write": "Manage groups: create, rename and delete them, change the rule of a rule group and add members to or remove them from manual groups"
+      "core_groups_write": "Manage groups: create, rename and delete them, change the rule of a rule group and add members to or remove them from manual groups",
+      "core_calendar_manage": "Manage events: create, change and delete club events in the calendar for one person, a role or everybody; choosing a person also needs “See accounts”"
     },
     "rightShort": {
       "core_members_read": "Read members",
@@ -706,7 +707,8 @@
       "core_departments_write": "Manage departments",
       "core_guests_invite": "Invite guests and helpers",
       "core_groups_read": "View groups",
-      "core_groups_write": "Manage groups"
+      "core_groups_write": "Manage groups",
+      "core_calendar_manage": "Manage events"
     },
     "account": {
       "label": "Roles",
@@ -1274,7 +1276,7 @@
   },
   "calendar": {
     "title": "Calendar",
-    "intro": "Here are the events of all modules you may see.",
+    "intro": "Here are the events of the club and of all modules you may see.",
     "weekNav": "Choose a week",
     "week": "{{from}} to {{to}}",
     "previous": "Previous week",
@@ -1315,6 +1317,93 @@
       "stopError": "The subscription could not be ended. Please try again.",
       "ready": "Your subscription link has been created.",
       "stopped": "The subscription has ended."
+    },
+    "help": "Help on the calendar",
+    "view": "Choose view",
+    "viewWeek": "Week",
+    "viewMonth": "Month",
+    "monthNav": "Choose month",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "emptyMonth": "Nothing is planned for this month.",
+    "emptySourceMonth": "There are no events from “{{source}}” this month.",
+    "emptyDay": "Nothing is planned on {{day}}.",
+    "moreMonth": "There are more events this month than fit here.",
+    "dayEvents_one": "{{count}} event",
+    "dayEvents_other": "{{count}} events",
+    "moreInDay": "+{{count}} more",
+    "event": {
+      "new": "Create event",
+      "newTitle": "Create event",
+      "editTitle": "Change event",
+      "edit": "Change",
+      "editLabel": "Change “{{title}}”",
+      "delete": "Delete",
+      "deleteLabel": "Delete “{{title}}”",
+      "deleteTitle": "Delete event?",
+      "deleteText": "“{{title}}” disappears for everybody from the calendar and the calendar subscriptions. This cannot be undone.",
+      "deleteError": "The event could not be deleted. Please try again.",
+      "deleted": "The event is deleted.",
+      "created": "The event is created.",
+      "saved": "The event is saved.",
+      "create": "Create",
+      "save": "Save",
+      "loadError": "The event cannot be loaded right now. Please try again.",
+      "saveError": "That did not work. Please try again.",
+      "forbidden": "You lack the right “Manage events”.",
+      "forbiddenAccount": "An event for one person also needs the right “See accounts”.",
+      "tooMany": "The club already keeps as many events as possible. Delete old events first.",
+      "gone": "This event no longer exists.",
+      "titleDe": "Title in German",
+      "titleEn": "Title in English (optional)",
+      "titleEnHint": "For members who use VereinOS in English.",
+      "text": "Description (optional)",
+      "location": "Place (optional)",
+      "allDay": "All day",
+      "firstDay": "First day",
+      "lastDay": "Last day",
+      "start": "Start",
+      "end": "End",
+      "audience": "Who sees the event?",
+      "toAll": "All members with an account",
+      "toRole": "Holders of a role",
+      "toAccount": "One person",
+      "accountsNeeded": "Only with the right “See accounts”.",
+      "role": "Role",
+      "account": "Person",
+      "choose": "Please choose",
+      "somebody": "One person",
+      "errors": {
+        "invalid": "Please check this entry.",
+        "title": {
+          "required": "Enter a title.",
+          "invalid": "The title is too long: at most 120 characters."
+        },
+        "text": {
+          "invalid": "The description is too long: at most 300 characters."
+        },
+        "location": {
+          "invalid": "The place is too long: at most 200 characters."
+        },
+        "start": {
+          "required": "Enter the start.",
+          "too_late": "An event may start at most two years ahead."
+        },
+        "end": {
+          "required": "Enter the end.",
+          "before_start": "The end must be after the start.",
+          "too_long": "An event lasts at most 31 days."
+        },
+        "role": {
+          "required": "Choose a role."
+        },
+        "account": {
+          "required": "Choose a person."
+        },
+        "audience": {
+          "unknown": "This role or person no longer exists. Choose another one."
+        }
+      }
     }
   },
   "notifications": {

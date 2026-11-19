@@ -1,6 +1,8 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CALENDAR_PATH, onDay, parseCalendar, weekStart } from '@/lib/calendar';
-import { calls, click, flush, jsonResponse, renderApp, stubApi } from '@/test/render';
+import { CALENDAR_PATH, isoDay, monthDays, onDay, parseCalendar, weekStart } from '@/lib/calendar';
+import { type } from '@/test/members';
+import { calls, click, flush, jsonResponse, renderApp, rightsOnly, RIGHTS_NONE, stubApi } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const LIST = '/api/v1/calendar';
@@ -43,10 +45,13 @@ function stubCalendar({
   events = WEEK as unknown[],
   feed = { active: false } as Record<string, unknown>,
   routes = {} as Record<string, (init?: RequestInit) => Response | Promise<Response>>,
+  rights = undefined as unknown,
+  sources = SOURCES as unknown[],
 } = {}) {
   return stubApi({
+    ...(rights ? { rights } : {}),
     routes: {
-      [`GET ${LIST}`]: () => jsonResponse({ events, sources: SOURCES, more: false, tz: 'UTC' }),
+      [`GET ${LIST}`]: () => jsonResponse({ events, sources, more: false, tz: 'UTC' }),
       [`GET ${FEED}`]: () => jsonResponse(feed),
       ...routes,
     },
@@ -334,5 +339,251 @@ describe('calendar helpers', () => {
     const e = parseCalendar({ events: [allDay('c', 'b', '2026-11-01', '2026-11-03')] }).events[0]!;
     expect(onDay(e, new Date(2026, 10, 2))).toBe(true);
     expect(onDay(e, new Date(2026, 10, 3))).toBe(false);
+  });
+});
+
+const EVENTS = '/api/v1/calendar/events';
+const CLUB_SOURCES = [{ id: 'core', name: { de: 'Verein', en: 'Club' } }, ...SOURCES];
+const CLUB = timed('k1', 'core', '2026-10-28T17:00:00Z', '2026-10-28T19:00:00Z', { location: 'Vereinsheim', editable: true });
+const dialog = () => [...document.querySelectorAll('dialog')].find((d) => d.hasAttribute('open'));
+const field = (root: ParentNode, name: string) => root.querySelector<HTMLInputElement>(`[name="${name}"]`);
+const lists = (mock: ReturnType<typeof stubApi>) => calls(mock).filter((c) => c.startsWith(`GET ${LIST}?`));
+
+describe('month view', () => {
+  it('shows the month as a grid of whole weeks in one call, a multi-day event on every day', async () => {
+    const fetchMock = stubCalendar({ events: [allDay('m', 'brett', '2026-11-10', '2026-11-13')] });
+    const app = await renderApp({ path: `${CALENDAR_PATH}?ansicht=monat&datum=2026-11-11` });
+    await flush();
+    expect(lists(fetchMock)).toHaveLength(1);
+    expect(lists(fetchMock)[0]).toMatch(/from=2026-10-26&to=2026-12-07/);
+    const cells = [...app.container.querySelectorAll<HTMLButtonElement>('[data-month] button[data-date]')];
+    expect(cells).toHaveLength(42);
+    const withEvent = cells.filter((c) => c.textContent?.includes('1 Termin')).map((c) => c.dataset.date);
+    expect(withEvent).toEqual(['2026-11-10', '2026-11-11', '2026-11-12']);
+    // The chosen day shows its events below the grid.
+    expect(app.container.querySelector('[data-date="2026-11-11"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(days(app.container)).toEqual(['2026-11-11']);
+    await click(app.container.querySelector('[data-date="2026-11-20"]'));
+    await flush();
+    expect(app.text()).toContain('Am Freitag, 20. November steht nichts an.');
+    expect(lists(fetchMock)).toHaveLength(1);
+    await click(app.container.querySelector('[data-date="2026-11-12"]'));
+    await flush();
+    expect(titles(app.container)).toEqual(['Titel m']);
+  });
+
+  it('moves back, forward and to today', async () => {
+    const fetchMock = stubCalendar({ events: [] });
+    const app = await renderApp({ path: `${CALENDAR_PATH}?ansicht=monat&datum=2026-11-11` });
+    await flush();
+    expect(app.text()).toContain('November 2026');
+    expect(app.text()).toContain('In diesem Monat steht nichts an.');
+    expect(button(app.container, 'Monat').getAttribute('aria-pressed')).toBe('true');
+    await click(button(app.container, 'Nächster Monat'));
+    await flush();
+    expect(lists(fetchMock).at(-1)).toMatch(/from=2026-11-30&to=2027-01-04/);
+    await click(button(app.container, 'Vorheriger Monat'));
+    await click(button(app.container, 'Vorheriger Monat'));
+    await flush();
+    expect(lists(fetchMock).at(-1)).toMatch(/from=2026-09-28&to=2026-11-02/);
+    await click(button(app.container, 'Heute'));
+    await flush();
+    expect(app.text()).toContain('Oktober 2026');
+  });
+
+  it('the toggle switches between week and month', async () => {
+    const fetchMock = stubCalendar({ events: [] });
+    const app = await renderApp({ path: `${CALENDAR_PATH}?ansicht=monat` });
+    await flush();
+    await click(button(app.container, 'Woche'));
+    await flush();
+    expect(button(app.container, 'Woche').getAttribute('aria-pressed')).toBe('true');
+    expect(app.container.querySelector('[data-month]')).toBeNull();
+    expect(lists(fetchMock).at(-1)).toMatch(/from=2026-10-26&to=2026-11-02/);
+    await click(button(app.container, 'Monat'));
+    await flush();
+    expect(app.container.querySelector('[data-month]')).not.toBeNull();
+  });
+
+  it('an empty month offers "Termin anlegen" only with the right', async () => {
+    stubCalendar({ events: [], rights: rightsOnly('core.calendar.manage') });
+    let app = await renderApp({ path: `${CALENDAR_PATH}?ansicht=monat` });
+    await flush();
+    expect([...app.container.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Termin anlegen')).toHaveLength(2);
+    app.root.unmount();
+    stubCalendar({ events: [], rights: RIGHTS_NONE });
+    app = await renderApp({ path: `${CALENDAR_PATH}?ansicht=monat` });
+    await flush();
+    expect(app.text()).toContain('In diesem Monat steht nichts an.');
+    expect(app.text()).not.toContain('Termin anlegen');
+  });
+
+  it('builds whole weeks: 28 to 42 days', () => {
+    expect(monthDays(new Date(2027, 1, 10)).map(isoDay)).toHaveLength(28);
+    const nov = monthDays(new Date(2026, 10, 30));
+    expect([isoDay(nov[0]!), isoDay(nov.at(-1)!), nov.length]).toEqual(['2026-10-26', '2026-12-06', 42]);
+  });
+});
+
+describe('club events', () => {
+  it('creates an event for a role; errors of the core stand at the field', async () => {
+    const bodies: unknown[] = [];
+    let fail = true;
+    const fetchMock = stubCalendar({
+      events: [],
+      sources: CLUB_SOURCES,
+      routes: {
+        'GET /api/v1/roles': () => jsonResponse({ roles: [{ id: 'vorstand', name: 'Vorstand', builtin: false, rights: [] }] }),
+        'GET /api/v1/accounts': () => jsonResponse({ accounts: [] }),
+        [`POST ${EVENTS}`]: (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          if (fail) return jsonResponse({ error: 'invalid', fields: { end: 'too_long', to: 'unknown' } }, 400);
+          return jsonResponse({ id: '00000000-0000-4000-8000-000000000001' }, 201);
+        },
+      },
+    });
+    const app = await renderApp({ path: CALENDAR_PATH });
+    await flush();
+    expect(button(app.container, 'Verein')).toBeTruthy();
+    const open = button(app.container, 'Termin anlegen');
+    open.focus();
+    await click(open);
+    await flush();
+    const d = dialog()!;
+    expect(d.textContent).toContain('Wer sieht den Termin?');
+    // The title is required in the browser already.
+    await click(button(d, 'Anlegen'));
+    expect(bodies).toHaveLength(0);
+    expect(field(d, 'titleDe')?.getAttribute('aria-invalid')).toBe('true');
+    expect(d.textContent).toContain('Gib einen Titel ein.');
+    await type(field(d, 'titleDe'), 'Vorstandssitzung');
+    await type(field(d, 'location'), 'Vereinsheim');
+    await click(d.querySelector('input[value="role"]'));
+    await flush();
+    const select = d.querySelector<HTMLSelectElement>('select[name="role"]')!;
+    await act(async () => {
+      select.value = 'vorstand';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(button(d, 'Anlegen'));
+    await flush();
+    expect(bodies[0]).toEqual({
+      to: { role: 'vorstand' },
+      title: { de: 'Vorstandssitzung' },
+      location: 'Vereinsheim',
+      allDay: false,
+      start: new Date(2026, 9, 28, 19, 0).toISOString(),
+      end: new Date(2026, 9, 28, 21, 0).toISOString(),
+    });
+    expect(field(d, 'end')?.getAttribute('aria-invalid')).toBe('true');
+    expect(d.textContent).toContain('Ein Termin dauert höchstens 31 Tage.');
+    expect(d.textContent).toContain('Diese Rolle oder Person gibt es nicht mehr.');
+    fail = false;
+    await click(button(d, 'Anlegen'));
+    await flush();
+    expect(dialog()).toBeUndefined();
+    expect(document.activeElement).toBe(open);
+    expect(app.text()).toContain('Der Termin ist angelegt.');
+    expect(lists(fetchMock)).toHaveLength(2);
+  });
+
+  it('an all-day event sends the day after the last', async () => {
+    const bodies: unknown[] = [];
+    stubCalendar({
+      events: [],
+      rights: rightsOnly('core.calendar.manage'),
+      routes: {
+        [`POST ${EVENTS}`]: (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ id: 'x' }, 201);
+        },
+      },
+    });
+    const app = await renderApp({ path: `${CALENDAR_PATH}?datum=2026-11-02` });
+    await flush();
+    await click(button(app.container, 'Termin anlegen'));
+    const d = dialog()!;
+    // Without core.roles.read and core.accounts.read only "all".
+    expect(d.querySelectorAll('input[name="kind"]')).toHaveLength(1);
+    await type(field(d, 'titleDe'), 'Arbeitseinsatz');
+    await type(field(d, 'titleEn'), 'Work day');
+    await click(field(d, 'allDay'));
+    await type(field(d, 'lastDay'), '2026-11-03');
+    await click(button(d, 'Anlegen'));
+    await flush();
+    expect(bodies[0]).toEqual({
+      to: { all: true },
+      title: { de: 'Arbeitseinsatz', en: 'Work day' },
+      allDay: true,
+      startDate: '2026-11-02',
+      endDate: '2026-11-04',
+    });
+  });
+
+  it('changes an event under the same id and deletes it after asking', async () => {
+    let puts: unknown[] = [];
+    let events: unknown[] = [CLUB, WEEK[1]];
+    const fetchMock = stubCalendar({
+      sources: CLUB_SOURCES,
+      routes: {
+        [`GET ${LIST}`]: () => jsonResponse({ events, sources: CLUB_SOURCES, more: false }),
+        [`GET ${EVENTS}/k1`]: () => jsonResponse({ ...CLUB, to: { all: true } }),
+        [`PUT ${EVENTS}/k1`]: (init) => {
+          puts = [...puts, JSON.parse(String(init?.body))];
+          return jsonResponse({ id: 'k1' });
+        },
+        [`DELETE ${EVENTS}/k1`]: () => {
+          events = [WEEK[1]];
+          return new Response(null, { status: 204 });
+        },
+      },
+    });
+    const app = await renderApp({ path: CALENDAR_PATH });
+    await flush();
+    // Only the club event can be changed.
+    expect(app.container.querySelectorAll('main section[data-day] button')).toHaveLength(2);
+    const edit = app.container.querySelector<HTMLButtonElement>('button[aria-label="„Titel k1“ ändern"]')!;
+    await click(edit);
+    await flush();
+    const d = dialog()!;
+    expect(field(d, 'titleDe')?.value).toBe('Titel k1');
+    expect(field(d, 'titleEn')?.value).toBe('Title k1');
+    expect(field(d, 'location')?.value).toBe('Vereinsheim');
+    await type(field(d, 'titleDe'), 'Neuer Titel');
+    await click(button(d, 'Speichern'));
+    await flush();
+    expect(puts).toHaveLength(1);
+    expect((puts[0] as { title: unknown }).title).toEqual({ de: 'Neuer Titel', en: 'Title k1' });
+    expect(dialog()).toBeUndefined();
+    expect(app.text()).toContain('Der Termin ist gespeichert.');
+
+    await click(app.container.querySelector('button[aria-label="„Titel k1“ löschen"]'));
+    expect(dialog()?.textContent).toContain('Termin löschen?');
+    await click(button(dialog()!, 'Abbrechen'));
+    expect(calls(fetchMock)).not.toContain(`DELETE ${EVENTS}/k1`);
+    await click(app.container.querySelector('button[aria-label="„Titel k1“ löschen"]'));
+    await click(button(dialog()!, 'Löschen'));
+    await flush();
+    expect(calls(fetchMock)).toContain(`DELETE ${EVENTS}/k1`);
+    expect(dialog()).toBeUndefined();
+    expect(titles(app.container)).toEqual(['Titel b']);
+    expect(app.text()).toContain('Der Termin ist gelöscht.');
+    expect(document.activeElement).toBe(button(app.container, 'Termin anlegen'));
+  });
+
+  it('without the right there are no buttons, even for an editable event', async () => {
+    stubCalendar({ events: [CLUB], sources: CLUB_SOURCES, rights: RIGHTS_NONE });
+    const app = await renderApp({ path: CALENDAR_PATH });
+    await flush();
+    expect(titles(app.container)).toEqual(['Titel k1']);
+    expect(app.text()).not.toContain('Termin anlegen');
+    expect(app.container.querySelectorAll('main section[data-day] button')).toHaveLength(0);
+  });
+
+  it('links to its help page', async () => {
+    stubCalendar({ events: [] });
+    const app = await renderApp({ path: CALENDAR_PATH });
+    await flush();
+    expect(app.container.querySelector('a[href="/hilfe/kalender"]')?.textContent).toContain('Hilfe zum Kalender');
   });
 });
