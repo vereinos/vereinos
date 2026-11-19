@@ -112,7 +112,7 @@ Nach dem Erfolg geht die Oberfläche zur Mitgliederliste und meldet „Mitglied 
 
 ## API
 
-Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`; das Löschen auf Antrag und seine Vorschau brauchen stattdessen `core.privacy.manage` (geprüft vor dem Routing und noch einmal in der Route selbst). Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt.
+Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`; das Löschen auf Antrag und seine Vorschau brauchen stattdessen `core.privacy.manage` (geprüft vor dem Routing und noch einmal in der Route selbst). Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt. Wer `core.members.read` nur mit Geltungsbereich hat, liest Liste und einzelne Mitglieder nur in seinem Bereich, außerhalb antwortet der Kern wie „gibt es nicht“; Schreiben braucht das Recht vereinsweit (siehe [Rollen mit Geltungsbereich](rollen.md#rollen-mit-geltungsbereich)).
 
 | Aufruf | Recht | Ergebnis |
 |--------|-------|----------|

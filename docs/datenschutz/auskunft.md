@@ -17,6 +17,7 @@ Wer im Verein ein Konto hat, fordert unter *Konto → Meine Daten* (`/konto/mein
      - **Verbundene KI-Anwendungen** (`core/mcp.json`): je Verbindung Adresse, Name und Host der Anwendung, Zeitpunkt der Zustimmung und der letzten Nutzung, Zahl der Aufrufe; nie Token oder Prüfwerte (siehe [MCP-Gateway](mcp.md)).
      - **Abteilungen** (`core/department_memberships.json`, für ein Mitglied, auch ohne Konto): je Zugehörigkeit Kennung, Abteilungspfad (z. B. „Rehasport / Herzgruppe“), Beitragsart, Beginn, Ende und Status `current`/`future`/`past` (siehe [Abteilungen](abteilungen.md)).
      - **Gruppen** (`core/groups.json`, für ein Mitglied, auch ohne Konto): je Gruppe von Hand Kennung, Name und Zeitpunkt der Aufnahme (`source: "manual"`, `added_at`), dazu die Regelgruppen, deren Regel am Tag der Auskunft zutrifft (`source: "rule"`, „aus Regel“; siehe [Gruppen](gruppen.md)).
+     - **Rollen mit Geltungsbereich** (`core/scoped_roles.json`, nur mit Konto): je Zuweisung Kennung und Name der Rolle, Kennung und Name der Abteilung und Zeitpunkt der Zuweisung (siehe [Rollen mit Geltungsbereich](rollen-geltungsbereich.md)).
      - **E-Mail:** Der Kern führt kein Versandprotokoll je Person (die Einrichtung des Vereinspostfachs betrifft den Verein, Test-Empfänger werden nicht gespeichert). Es gibt deshalb keine Datei; `core/records.json` und der Bericht sagen das ausdrücklich. Änderungen an der Einrichtung (`mail.*`) stehen im Prüfprotokoll-Teil.
 
      Ohne Konto entfallen alle Bereiche außer dem Postfach. Scheitert ein Bereich, steht er mit eigenem Status im Bericht und in `manifest.json`, und der Auftrag wird trotzdem `ready`; der Teil `core` der API bekommt den schlechtesten Status seiner Bereiche. Nur wenn die Kerndaten (Mitglied, Konto, Rollen, Prüfprotokoll) nicht lesbar sind, endet der Auftrag mit `failed`.
@@ -69,6 +70,7 @@ Liefert ein Modul kein gültiges Verarbeitungsverzeichnis, nimmt der Kern die Da
 | `core/mcp.json` | Verbindungen zu KI-Anwendungen (MCP-Gateway), ohne Token |
 | `core/department_memberships.json` | Zugehörigkeiten zu Abteilungen mit Pfad, Beitragsart, Beginn, Ende und Status |
 | `core/groups.json` | Gruppen von Hand mit Zeitpunkt der Aufnahme und die heute greifenden Regelgruppen |
+| `core/scoped_roles.json` | Rollen mit Geltungsbereich: Rolle, Abteilung, Zeitpunkt |
 | `modules/<id>/export.json` | Antwort des Moduls, byteweise unverändert |
 | `modules/<id>/records.json` | Verarbeitungsverzeichnis des Moduls |
 | `modules/<id>/files/<datei-id>` | Dateien des Moduls |

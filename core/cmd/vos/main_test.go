@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -316,17 +317,24 @@ func TestRoles(t *testing.T) {
 		"GET /api/v1/roles": reply(http.StatusOK, map[string]any{"roles": []map[string]any{
 			{"id": "admin", "name": "Administration", "builtin": true, "rights": []string{}},
 			{"id": "kasse", "name": "Kasse", "builtin": false, "rights": []string{"core.members.read", "core.roles.read"}},
+			{"id": "leitung", "name": "Leitung", "builtin": false, "rights": []string{"core.members.read"}},
 		}}),
 		"GET /api/v1/roles/rights": reply(http.StatusOK, map[string]any{"rights": []string{"core.members.read", "core.roles.read"}}),
+		// Only roles that can be assigned with a scope are asked.
+		"GET /api/v1/roles/leitung/scoped": reply(http.StatusOK, map[string]any{"scoped": []map[string]string{{"principal": "acc-7", "department": "dep-1"}}}),
 	})
 	env := signIn(t, f)
 	r := runCLI(t, env, "", "roles", "list")
 	if r.code != 0 || !strings.Contains(r.stdout, "all (built-in)") || !strings.Contains(r.stdout, "core.members.read, core.roles.read") {
 		t.Fatalf("roles list = %+v", r)
 	}
+	scoped := regexp.MustCompile(`(?s)With a scope.*\nROLE\s+PRINCIPAL\s+DEPARTMENT\s*\nleitung\s+acc-7\s+dep-1\s*\n$`)
+	if !scoped.MatchString(r.stdout) {
+		t.Fatalf("roles list does not show the assignment with a scope apart:\n%s", r.stdout)
+	}
 	r = runCLI(t, env, "", "roles", "list", "--json")
 	var roles []map[string]any
-	if err := json.Unmarshal([]byte(r.stdout), &roles); err != nil || len(roles) != 2 {
+	if err := json.Unmarshal([]byte(r.stdout), &roles); err != nil || len(roles) != 3 {
 		t.Fatalf("roles list --json = %+v", r)
 	}
 	r = runCLI(t, env, "", "roles", "rights")
@@ -464,6 +472,13 @@ func TestUnassignAndErrors(t *testing.T) {
 		"PUT /api/v1/roles/kasse/principals/acc-2": func(w http.ResponseWriter, _ *http.Request) {
 			writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"principal": "member_leaving"}})
 		},
+		"PUT /api/v1/roles/leitung/scoped/acc-2/dep-1":    reply(http.StatusNoContent, nil),
+		"DELETE /api/v1/roles/leitung/scoped/acc-2/dep-1": reply(http.StatusNoContent, nil),
+		"PUT /api/v1/roles/kasse/scoped/acc-2/dep-1":      reply(http.StatusBadRequest, map[string]string{"error": "not_scopable"}),
+		"PUT /api/v1/roles/admin/scoped/acc-2/dep-1":      reply(http.StatusBadRequest, map[string]string{"error": "admin_not_allowed"}),
+		"PUT /api/v1/roles/leitung/scoped/acc-2/dep-9": func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"department": "unknown"}})
+		},
 	})
 	env := signIn(t, f)
 	for _, tc := range []struct {
@@ -480,6 +495,11 @@ func TestUnassignAndErrors(t *testing.T) {
 		{[]string{"members", "leave", "m-2", "--on", "2026-10-01"}, 1, "vos: not allowed: this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving\n"},
 		{[]string{"members", "leave", "m-3", "--on", "2026-10-01"}, 1, "vos: not allowed: this needs the right core.members.write; ask an administrator\n"},
 		{[]string{"roles", "assign", "kasse", "acc-2"}, 1, "vos: not assigned: this person has a leaving date; their account gets no new role, because its roles end on that day\n"},
+		{[]string{"roles", "assign", "leitung", "acc-2", "--department", "dep-1"}, 0, "Role leitung assigned to acc-2 for department dep-1."},
+		{[]string{"roles", "unassign", "leitung", "acc-2", "--department", "dep-1"}, 0, "Role leitung withdrawn from acc-2 for department dep-1."},
+		{[]string{"roles", "assign", "kasse", "acc-2", "--department", "dep-1"}, 1, "acts club-wide only"},
+		{[]string{"roles", "assign", "admin", "acc-2", "--department", "dep-1"}, 1, "admin is assigned only directly and club-wide"},
+		{[]string{"roles", "assign", "leitung", "acc-2", "--department", "dep-9"}, 1, "no such department"},
 		{[]string{"roles", "assign", "kasse"}, 2, "want 2 argument(s)"},
 		{[]string{"roles", "create", "x"}, 2, "unknown command"},
 		{[]string{"nothing"}, 2, "vos – VereinOS administration"},

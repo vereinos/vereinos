@@ -56,7 +56,7 @@ func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service,
 		Caller:    modcall.New(signer, modcall.Options{Logger: slog.Default()}),
 		Subjects:  o,
 		Club:      func(ctx context.Context) (dataexport.Club, error) { return exportClub(ctx, cl, ml) },
-		Sections:  exportSections(st, ib, d, g),
+		Sections:  append(exportSections(st, ib, d, g), scopedRolesSection(r, d)),
 		Logger:    slog.Default(),
 	})
 }

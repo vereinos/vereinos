@@ -834,6 +834,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	wireReachGuards(reach, departmentsSvc, groupsSvc, guestsSvc)
+	wireScopedRoles(rolesSvc, departmentsSvc)
 	membersSvc.SetBeforeErase(withGuestsErase(guestsSvc, eraseHooks(authSvc, inboxSvc, erasureSvc)))
 	membersSvc.SetPrepareEraseNow(prepareEraseNow(authSvc))
 	membersSvc.SetBeforeEraseNow(withGuestsEraseNow(guestsSvc, eraseNowHook(authSvc, inboxSvc, erasureSvc)))
