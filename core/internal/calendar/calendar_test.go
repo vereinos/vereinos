@@ -95,21 +95,23 @@ func TestVisibility(t *testing.T) {
 			t.Errorf("feed of %s = %v, want %v", acc, ics, titles)
 		}
 	}
-	// The sources of the filters: what the account may see, with the name
-	// from provides.calendar or else the module name.
+	// The sources of the filters: the club first, then what the account
+	// may see, with the name from provides.calendar or else the module name.
 	r = serve(t, h, "GET", Prefix+"?"+q, imker, nil)
 	srcs, _ := r.body["sources"].([]any)
-	if len(srcs) != 2 {
+	if len(srcs) != 3 {
 		t.Fatalf("sources = %v", srcs)
 	}
-	first, _ := srcs[0].(map[string]any)
-	second, _ := srcs[1].(map[string]any)
-	if first["id"] != "brett" || first["name"].(map[string]any)["de"] != "Aushang" ||
+	club, _ := srcs[0].(map[string]any)
+	first, _ := srcs[1].(map[string]any)
+	second, _ := srcs[2].(map[string]any)
+	if club["id"] != CoreSource || club["name"].(map[string]any)["de"] != "Verein" || club["name"].(map[string]any)["en"] != "Club" ||
+		first["id"] != "brett" || first["name"].(map[string]any)["de"] != "Aushang" ||
 		second["id"] != "imkerei" || second["name"].(map[string]any)["de"] != "Imkertermine" {
 		t.Fatalf("sources = %v", srcs)
 	}
 	r = serve(t, h, "GET", Prefix+"?"+q, blind, nil)
-	if srcs, _ := r.body["sources"].([]any); len(srcs) != 1 {
+	if srcs, _ := r.body["sources"].([]any); len(srcs) != 2 {
 		t.Fatalf("sources of blind = %v", srcs)
 	}
 	// ?source= filters.

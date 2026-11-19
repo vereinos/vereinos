@@ -51,6 +51,7 @@ Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: o
 | `member.department_remove` | System `departments` | `member/<id>` | `reason=retention`, `department`, `membership`: Löschung nach Fristablauf |
 | `group.create`, `group.update`, `group.delete` | Person mit `core.groups.write` | `group/<id>` | `fields`: geänderte Felder aus `key`, `kind`, `name`, `rule` (bei `delete` keine) |
 | `group.member_add`, `group.member_remove` | Person mit `core.groups.write` | `group/<id>` | `member` = Kennung des Mitglieds (siehe [Gruppen](gruppen.md)) |
+| `calendar.event.create`, `calendar.event.update`, `calendar.event.delete` | Person mit `core.calendar.manage` | `calendar_event/<id>` | `audience` = `account`, `role` oder `all`; nie Titel, Text, Ort oder Konto-ID (siehe [Kalender](kalender.md)) |
 
 Diese Einträge verknüpfen Mitglieds- und Abteilungs-Kennung bis zum Ende der Frist des Prüfprotokolls, wie die Einträge `member.*`. Abgelehnte Aufrufe und der Stand des Assistenten „Abteilungen einrichten“ erzeugen keinen Eintrag.
 
