@@ -17,6 +17,25 @@ export interface ApiMember {
   left_on: string | null;
   status: 'active' | 'left';
   erase_after?: string;
+  /** Optional fields (docs/mitglieder.md); only the turned-on ones are present. */
+  member_number?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  street?: string | null;
+  postal_code?: string | null;
+  city?: string | null;
+  country?: string | null;
+  birth_date?: string | null;
+}
+
+/** State of the optional fields in stubMembersApi; changed by PUT …/fields and …/fields/wizard. */
+export interface FieldsStub {
+  fields: string[];
+  birthDateAllowed: boolean;
+  wizard: string;
+  nextNumber: string;
+  /** Members a dry run reports as affected. */
+  affected: number;
 }
 
 export const TODAY = '2026-10-22';
@@ -57,8 +76,10 @@ export function stubMembersApi({
   status = SIGNED_IN,
   rights = RIGHTS_ADMIN,
   override,
-}: { members?: ApiMember[]; status?: unknown; rights?: unknown; override?: Override } = {}) {
+  fields: fieldsInit = {},
+}: { members?: ApiMember[]; status?: unknown; rights?: unknown; override?: Override; fields?: Partial<FieldsStub> } = {}) {
   const db = new Map(members.map((m) => [m.id, { ...m }]));
+  const fieldState: FieldsStub = { fields: [], birthDateAllowed: true, wizard: 'done', nextNumber: '1', affected: 0, ...fieldsInit };
   const created = { n: 900 };
   const body = (init?: RequestInit) => JSON.parse(String(init?.body ?? '{}')) as Record<string, string>;
 
@@ -72,6 +93,27 @@ export function stubMembersApi({
     if (url === ME_RIGHTS && method === 'GET') return jsonResponse(rights);
 
     const u = new URL(url, 'http://localhost');
+    if (u.pathname === '/api/v1/members/fields' && method === 'GET') {
+      return jsonResponse({ fields: fieldState.fields, birth_date_allowed: fieldState.birthDateAllowed });
+    }
+    if (u.pathname === '/api/v1/members/fields' && method === 'PUT') {
+      const b = JSON.parse(String(init?.body ?? '{}')) as { fields: string[]; dry_run: boolean };
+      const disabled = fieldState.fields.filter((f) => !b.fields.includes(f));
+      const enabled = b.fields.filter((f) => !fieldState.fields.includes(f));
+      const answer = { fields: b.fields, enabled, disabled, affected: disabled.length ? fieldState.affected : 0, dry_run: b.dry_run };
+      if (!b.dry_run) {
+        fieldState.fields = b.fields;
+        if (fieldState.wizard !== 'dismissed') fieldState.wizard = 'done';
+      }
+      return jsonResponse(answer);
+    }
+    if (u.pathname === '/api/v1/members/fields/wizard') {
+      if (method === 'PUT') fieldState.wizard = (JSON.parse(String(init?.body ?? '{}')) as { state: string }).state;
+      return jsonResponse({ state: fieldState.wizard });
+    }
+    if (u.pathname === '/api/v1/members/next-number' && method === 'GET') {
+      return jsonResponse({ number: fieldState.nextNumber });
+    }
     if (u.pathname === '/api/v1/members' && method === 'GET') {
       const filter = u.searchParams.get('status') ?? 'active';
       const limit = Number(u.searchParams.get('limit') ?? 100);
@@ -92,6 +134,7 @@ export function stubMembersApi({
         left_on: null,
         status: 'active',
       });
+      for (const f of fieldState.fields) (m as unknown as Record<string, string | null>)[f] = b[f] ?? null;
       db.set(m.id, m);
       return jsonResponse(m, 201);
     }
@@ -121,7 +164,7 @@ export function stubMembersApi({
     return jsonResponse({ error: 'not_found' }, 404);
   });
   vi.stubGlobal('fetch', mock);
-  return { mock, db };
+  return { mock, db, fields: fieldState };
 }
 
 /** "METHOD url" of every fetch call. */
@@ -129,8 +172,11 @@ export function requests(mock: ReturnType<typeof stubMembersApi>['mock']): strin
   return mock.mock.calls.map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`);
 }
 
+/** Requests for members, without those of the optional fields' setup (…/fields, …/next-number). */
 export function memberRequests(mock: ReturnType<typeof stubMembersApi>['mock']): string[] {
-  return requests(mock).filter((r) => r.includes('/api/v1/members'));
+  return requests(mock).filter(
+    (r) => r.includes('/api/v1/members') && !r.includes('/api/v1/members/fields') && !r.includes('/api/v1/members/next-number'),
+  );
 }
 
 /** Renders the app like renderApp and records every location it visits. */

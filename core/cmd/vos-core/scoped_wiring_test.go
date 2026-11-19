@@ -343,3 +343,76 @@ func TestScopedStructureThroughHandler(t *testing.T) {
 	}
 	e.admin.want(e.admin.do("DELETE", departments.Prefix+"/"+other, nil), http.StatusNoContent)
 }
+
+// A scope opens no optional field beyond what members.read shows: the
+// date of birth stays with core.members.birthdate club-wide, which no
+// role with a scope can hold (merge with K4).
+func TestScopedOpensNoBirthDateThroughHandler(t *testing.T) {
+	e := newScopeEnv(t)
+	lead := e.lead
+	e.admin.want(e.admin.do("PUT", members.Prefix+"/fields", map[string]any{"fields": []string{"email", "birth_date"}}), http.StatusOK)
+	e.admin.want(e.admin.do("PATCH", members.Prefix+"/"+e.mFB, map[string]string{"email": "fritz@example.org", "birth_date": "2010-05-01"}), http.StatusOK)
+	if r := e.admin.want(e.admin.do("GET", members.Prefix+"/"+e.mFB, nil), http.StatusOK); r.str("birth_date") != "2010-05-01" {
+		t.Fatalf("admin reads %v", r.body)
+	}
+
+	r := lead.want(lead.do("GET", members.Prefix+"/"+e.mFB, nil), http.StatusOK)
+	if _, ok := r.body["birth_date"]; ok || r.str("email") != "fritz@example.org" {
+		t.Fatalf("lead reads %v, want the email without the date of birth", r.body)
+	}
+	r = lead.want(lead.do("GET", members.Prefix, nil), http.StatusOK)
+	for _, m := range r.body["members"].([]any) {
+		if _, ok := m.(map[string]any)["birth_date"]; ok {
+			t.Fatalf("lead lists %v", m)
+		}
+	}
+	if r := lead.want(lead.do("GET", members.Prefix+"/fields", nil), http.StatusOK); r.body["birth_date_allowed"] != false {
+		t.Fatalf("lead fields = %v", r.body)
+	}
+	lead.want(lead.do("GET", members.Prefix+"/"+e.mTennis, nil), http.StatusNotFound)
+
+	e.role("geburt", access.MembersRead, access.MembersBirthdate)
+	if r := e.admin.do("PUT", e.scopedPath("geburt", e.leadID, e.fb), nil); r.status != http.StatusBadRequest || r.str("error") != "not_scopable" {
+		t.Fatalf("assign geburt with a scope = %d %v", r.status, r.body)
+	}
+	r = e.admin.do("PUT", roles.Prefix+"/leitung/rights", map[string]any{"rights": []string{string(access.MembersRead), string(access.MembersWrite), string(access.MembersBirthdate)}})
+	if r.status != http.StatusBadRequest || fmt.Sprint(r.body["fields"]) != "map[rights:not_scopable]" {
+		t.Fatalf("give leitung the date of birth = %d %v", r.status, r.body)
+	}
+	if r := lead.want(lead.do("GET", members.Prefix+"/"+e.mFB, nil), http.StatusOK); r.body["birth_date"] != nil {
+		t.Fatalf("lead reads %v after the refused changes", r.body)
+	}
+}
+
+// An earlier joined_on does not tell the date of birth through
+// after_joined to someone without core.members.birthdate club-wide, also
+// not with a role assigned with a scope (merge with K4).
+func TestScopedJoinedOnNoBirthDateOracleThroughHandler(t *testing.T) {
+	e := newScopeEnv(t)
+	e.admin.want(e.admin.do("PUT", members.Prefix+"/fields", map[string]any{"fields": []string{"birth_date"}}), http.StatusOK)
+	e.admin.want(e.admin.do("PATCH", members.Prefix+"/"+e.mFB, map[string]string{"birth_date": "2010-05-01"}), http.StatusOK)
+	e.role("schreiben", access.MembersRead, access.MembersWrite)
+	writer, writerID, _ := e.account("Wilma", "schreiben")
+	e.admin.want(e.admin.do("PUT", e.scopedPath("leitung", writerID, e.fb), nil), http.StatusNoContent)
+
+	earlier := map[string]string{"joined_on": "2009-01-01"}
+	for _, c := range []struct {
+		name  string
+		b     *browser
+		right access.Right
+	}{
+		{"scope only", e.lead, access.MembersWrite},
+		{"club-wide writer with a scope", writer, access.MembersBirthdate},
+	} {
+		r := c.b.do("PATCH", members.Prefix+"/"+e.mFB, earlier)
+		if r.status != http.StatusForbidden || fmt.Sprint(r.body["rights"]) != "["+string(c.right)+"]" || strings.Contains(fmt.Sprint(r.body), "after_joined") {
+			t.Errorf("%s: earlier joined_on = %d %v, want 403 naming %s", c.name, r.status, r.body, c.right)
+		}
+	}
+	if r := e.admin.do("PATCH", members.Prefix+"/"+e.mFB, earlier); r.status != http.StatusBadRequest || fmt.Sprint(r.body["fields"]) != "map[birth_date:after_joined]" {
+		t.Fatalf("admin: earlier joined_on = %d %v", r.status, r.body)
+	}
+	if r := e.admin.want(e.admin.do("GET", members.Prefix+"/"+e.mFB, nil), http.StatusOK); r.str("joined_on") != "2020-01-01" {
+		t.Fatalf("joined_on changed: %v", r.body)
+	}
+}

@@ -225,6 +225,32 @@ type hiveExportJSON struct {
 	// Actions are all actions of the hive, those at inspections too,
 	// oldest first.
 	Actions []actionExportJSON `json:"actions"`
+	// VarroaCounts are the varroa counts of the hive, oldest first.
+	VarroaCounts []varroaCountExportJSON `json:"varroaCounts"`
+}
+
+// varroaCountExportJSON is a varroa count with every stored field;
+// instead of the creator whether the subject made it.
+type varroaCountExportJSON struct {
+	ID               string  `json:"id"`
+	Method           string  `json:"method"`
+	Date             string  `json:"date"`
+	BoardInsertedAt  *string `json:"boardInsertedAt"`
+	Mites            int     `json:"mites"`
+	BeeGrams         *int    `json:"beeGrams"`
+	Note             *string `json:"note"`
+	CreatedBySubject bool    `json:"createdBySubject"`
+	CreatedAt        string  `json:"createdAt"`
+	UpdatedAt        string  `json:"updatedAt"`
+}
+
+// authoredVarroaCountJSON is a varroa count the subject made at an apiary
+// of someone else: only the link, the content belongs to the keeper.
+type authoredVarroaCountJSON struct {
+	ID       string `json:"id"`
+	ApiaryID string `json:"apiaryId"`
+	HiveID   string `json:"hiveId"`
+	Date     string `json:"date"`
 }
 
 // actionExportJSON is an action with every stored field, its details as
@@ -449,8 +475,13 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		AuthoredInspections []authoredJSON           `json:"authoredInspections"`
 		AuthoredActions     []authoredActionJSON     `json:"authoredActions"`
 		AuthoredQuickChecks []authoredQuickCheckJSON `json:"authoredQuickChecks"`
+		// AuthoredVarroaCounts are the varroa counts it made at apiaries
+		// of others; VarroaThresholds its own thresholds, null if it never
+		// stored or confirmed any.
+		AuthoredVarroaCounts []authoredVarroaCountJSON `json:"authoredVarroaCounts"`
+		VarroaThresholds     *varroaThresholdsJSON     `json:"varroaThresholds"`
 		// AuthorMissingSince is set while the subject, as the creator of
-		// inspections, actions or quick checks at apiaries of others, is
+		// inspections, actions, quick checks or varroa counts at apiaries of others, is
 		// not in the directory.
 		AuthorMissingSince *string `json:"authorMissingSince"`
 		// FeedTypes are its own feed types, TreatmentProducts its own
@@ -479,20 +510,21 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		Sales         []saleJSON               `json:"sales"`
 		Customers     []customerJSON           `json:"customers"`
 	}{
-		Attachments:         make([]attachmentExportJSON, 0, len(data.Attachments)),
-		Sales:               make([]saleJSON, 0, len(data.Sales)),
-		Customers:           make([]customerJSON, 0, len(data.Customers)),
-		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
-		TreatmentProducts:   make([]productJSON, 0, len(data.TreatmentProducts)),
-		StockItems:          make([]stockItemExportJSON, 0, len(data.StockItems)),
-		HoneyLots:           make([]honeyLotExportJSON, 0, len(data.HoneyLots)),
-		JarTypes:            make([]jarTypeExportJSON, 0, len(data.JarTypes)),
-		HeldMedicineRecords: make([]heldRecordJSON, 0, len(data.HeldRecords)),
-		Apiaries:            make([]apiaryExportJSON, 0, len(data.Apiaries)),
-		Memberships:         make([]membershipExportJSON, 0, len(data.Memberships)),
-		AuthoredInspections: make([]authoredJSON, 0, len(data.Authored)),
-		AuthoredActions:     make([]authoredActionJSON, 0, len(data.AuthoredActions)),
-		AuthoredQuickChecks: make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
+		Attachments:          make([]attachmentExportJSON, 0, len(data.Attachments)),
+		Sales:                make([]saleJSON, 0, len(data.Sales)),
+		Customers:            make([]customerJSON, 0, len(data.Customers)),
+		FeedTypes:            make([]feedTypeJSON, 0, len(data.FeedTypes)),
+		TreatmentProducts:    make([]productJSON, 0, len(data.TreatmentProducts)),
+		StockItems:           make([]stockItemExportJSON, 0, len(data.StockItems)),
+		HoneyLots:            make([]honeyLotExportJSON, 0, len(data.HoneyLots)),
+		JarTypes:             make([]jarTypeExportJSON, 0, len(data.JarTypes)),
+		HeldMedicineRecords:  make([]heldRecordJSON, 0, len(data.HeldRecords)),
+		Apiaries:             make([]apiaryExportJSON, 0, len(data.Apiaries)),
+		Memberships:          make([]membershipExportJSON, 0, len(data.Memberships)),
+		AuthoredInspections:  make([]authoredJSON, 0, len(data.Authored)),
+		AuthoredActions:      make([]authoredActionJSON, 0, len(data.AuthoredActions)),
+		AuthoredQuickChecks:  make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
+		AuthoredVarroaCounts: make([]authoredVarroaCountJSON, 0, len(data.AuthoredVarroaCounts)),
 	}
 	for _, a := range data.Apiaries {
 		e := apiaryExportJSON{
@@ -523,7 +555,14 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 				ID: h.ID, Name: h.Name, Notes: h.Notes, Status: h.Status, PositionRow: h.PositionRow, PositionCol: h.PositionCol,
 				Settings: h.Settings, ParentHiveID: h.ParentHiveID, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 				Boxes: boxesOut(h.Boxes, false), Inspections: make([]inspectionExportJSON, 0, len(h.Inspections)),
-				Actions: make([]actionExportJSON, 0, len(h.Actions)),
+				Actions: make([]actionExportJSON, 0, len(h.Actions)), VarroaCounts: make([]varroaCountExportJSON, 0, len(h.VarroaCounts)),
+			}
+			for _, c := range h.VarroaCounts {
+				he.VarroaCounts = append(he.VarroaCounts, varroaCountExportJSON{
+					ID: c.ID, Method: c.Method, Date: c.Date, BoardInsertedAt: c.BoardInsertedAt, Mites: c.Mites, BeeGrams: c.BeeGrams,
+					Note: c.Note, CreatedBySubject: c.CreatedBy != nil && *c.CreatedBy == sub,
+					CreatedAt: store.FormatTime(c.CreatedAt), UpdatedAt: store.FormatTime(c.UpdatedAt),
+				})
 			}
 			if h.InstallationDate != nil {
 				d := store.FormatTime(*h.InstallationDate)
@@ -580,6 +619,13 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		out.AuthoredQuickChecks = append(out.AuthoredQuickChecks, authoredQuickCheckJSON{
 			ID: c.ID, ApiaryID: c.ApiaryID, HiveID: c.HiveID, Date: store.FormatTime(c.Date),
 		})
+	}
+	for _, c := range data.AuthoredVarroaCounts {
+		out.AuthoredVarroaCounts = append(out.AuthoredVarroaCounts, authoredVarroaCountJSON(c))
+	}
+	if data.VarroaThresholds != nil {
+		t := varroaThresholdsOut(*data.VarroaThresholds)
+		out.VarroaThresholds = &t
 	}
 	if data.AuthorMissingSince != nil {
 		t := store.FormatTime(*data.AuthorMissingSince)
@@ -798,7 +844,7 @@ var toms = []i18n{
 	},
 	{
 		De: "Helfer sehen nur freigegebene Stände; vom Lager nur Einheit und offene Chargen des Mittels, das sie bei einer Behandlung wählen, ohne Lieferant, Preis und Bestand; Bestandsbuch und Betriebsdaten der Halterin oder des Halters nie.",
-		En: "Helpers see only apiaries shared with them; of the stock only the unit and open lots of the medicine they choose for a treatment, without supplier, price and stock; never the keeper's medicine record or business details.",
+		En: "Helpers see only apiaries shared with them; of the stock only the unit and open medicine batches of the product they choose for a treatment, without supplier, price and stock; never the keeper's medicine record or business details.",
 	},
 	{
 		De: "Ohne Netz erfasste Daten bleiben nur im Browser der Modul-Subdomain, wartende Eingaben höchstens 14 Tage, Schnappschüsse höchstens 7 Tage; Schnappschüsse werden verworfen, sobald ein anderes Konto das Modul auf dem Gerät öffnet.",
@@ -846,8 +892,8 @@ var (
 	}
 	// honeyKeeping is the purpose of lots, fillings and jar types.
 	honeyKeeping = i18n{
-		De: "Bestandsführung und Rückverfolgung des eigenen Honigs: Chargen aus Ernten, Abfüllung in Gebinde, Rückverfolgung jedes Loses zu Ernten, Völkern und Behandlungen (Art. 18 VO (EG) 178/2002)",
-		En: "Keeping stock and tracing one's own honey: lots from harvests, filling into containers, tracing each lot back to harvests, hives and treatments (Art. 18 Regulation (EC) 178/2002)",
+		De: "Bestandsführung und Rückverfolgung des eigenen Honigs: Honigchargen aus Ernten, Abfüllung in Gebinde, Rückverfolgung jedes Loses zu Ernten, Völkern und Behandlungen (Art. 18 VO (EG) 178/2002)",
+		En: "Keeping stock and tracing one's own honey: honey batches from harvests, filling into containers, tracing each lot back to harvests, hives and treatments (Art. 18 Regulation (EC) 178/2002)",
 	}
 	// keeperOnly: lots, fillings and jar types are for the keeper alone.
 	keeperOnly = i18n{
@@ -1084,6 +1130,63 @@ var (
 			},
 		},
 		{
+			ID: "varroa_counts", Storage: "varroa_counts", Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
+			Purpose: i18n{
+				De: "Bestandsgesundheit/Varroa-Überwachung: Befall eines Volks mit der Varroamilbe verfolgen und anzeigen, wann die Schadschwelle des Monats überschritten ist",
+				En: "Colony health/varroa monitoring: following the infestation of a hive with the varroa mite and showing when the threshold of the month is exceeded",
+			},
+			Categories: i18n{
+				De: "Varroa-Zählungen eines Volks: Methode (natürlicher Milbenfall, Puderzucker- oder Auswaschprobe), Zähltag, Tag des Einschiebens der Windel, Zahl der Milben, Gewicht der Bienenprobe, Notiz (Freitext, kann Personenbezug enthalten), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die gezählt hat, kein Name",
+				En: "Varroa counts of a hive: method (natural mite fall, sugar roll or alcohol wash), day of the count, day the board went in, number of mites, weight of the bee sample, note (free text, may hold personal data), timestamps; pseudonymous identifier (per module) of the person who counted, no name",
+			},
+			Retention: i18n{
+				De: "Wie Durchsichten: bis die Zählung einzeln gelöscht wird (die Halterin oder der Halter jede, ein Helfer nur die eigene), das Volk oder der Stand endgültig gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Person, die an fremden Ständen gezählt hat, endet mit ihrem /vos/erase oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht; die Zählung bleibt beim Volk",
+				En: "As inspections: until the count is deleted on its own (the keeper any, a helper only their own), the hive or the apiary is deleted for good, or /vos/erase of the keeper runs. The identifier of the person who counted at apiaries of others ends with their /vos/erase or 30 days after going missing from the member directory once no share is left; the count stays with the hive",
+			},
+		},
+		{
+			ID: "varroa_thresholds", Storage: "varroa_thresholds", Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Purpose: i18n{
+				De: "Eigene Varroa-Schadschwellen je Monat statt der Vorgaben des Moduls; Zeitpunkt der Prüfung (varroa_threshold_reviews)",
+				En: "Own varroa thresholds per month instead of the defaults of the module; time they were checked (varroa_threshold_reviews)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Monat, Schwelle Milbenfall je Tag, Schwelle Milben je 10 g Bienen",
+				En: "Pseudonymous identifier of the keeper (per module), month, threshold of the mite fall per day, threshold of mites per 10 g of bees",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter sie auf die Vorgaben zurücksetzt oder /vos/erase läuft",
+				En: "Until the keeper resets them to the defaults or /vos/erase runs",
+			},
+			Recipients: i18n{
+				De: "Die Halterin oder der Halter; Helfer an ihren oder seinen Ständen nur die Schwellen selbst, um ihre Zählung zu bewerten; Auskunft über /vos/export",
+				En: "The keeper; helpers at the keeper's apiaries only the thresholds themselves, to assess their count; access requests through /vos/export",
+			},
+		},
+		{
+			ID: "varroa_threshold_reviews", Storage: "varroa_threshold_reviews", Subjects: members, LegalBasis: contract,
+			RecipientCategories: noRecipients,
+			Purpose: i18n{
+				De: "Hinweis „Vorgabe – bitte prüfen“ ausblenden, sobald die Halterin oder der Halter die Schwellen gespeichert hat",
+				En: "Hiding the hint \"default – please check\" once the keeper saved the thresholds",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Zeitpunkt des Speicherns",
+				En: "Pseudonymous identifier of the keeper (per module), time of saving",
+			},
+			Retention: i18n{
+				De: "Bis zum Zurücksetzen auf die Vorgaben oder /vos/erase",
+				En: "Until the reset to the defaults or /vos/erase",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter; Auskunft über /vos/export",
+				En: "Only the keeper; access requests through /vos/export",
+			},
+		},
+		{
 			ID: "harvests", Storage: "harvests", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly,
 			Recipients:          keeperAndHelpers,
@@ -1195,8 +1298,8 @@ var (
 			RecipientCategories: internalOnly,
 			Recipients:          keeperAndHelpers,
 			Categories: i18n{
-				De: "Behandlungen eines Volks: Mittel und kopierte Wartezeit, Menge und Einheit, Charge, Dauer (Freitext), Milbenzählung; Personenbezug über den Stand, die Verfasser-Kennung der Aktion und die Freitexte",
-				En: "Treatments of a hive: product and copied withdrawal period, quantity and unit, lot, duration (free text), mite count; personal through the apiary, the creator identifier of the action and the free texts",
+				De: "Behandlungen eines Volks: Mittel und kopierte Wartezeit, Menge und Einheit, Charge des Mittels, Dauer (Freitext), Milbenzählung; Personenbezug über den Stand, die Verfasser-Kennung der Aktion und die Freitexte",
+				En: "Treatments of a hive: product and copied withdrawal period, quantity and unit, medicine batch, duration (free text), mite count; personal through the apiary, the creator identifier of the action and the free texts",
 			},
 			Retention: i18n{
 				De: "Mit der Aktion wie andere Aktionen; wird das Volk, der Stand oder die Halterin oder der Halter (/vos/erase) gelöscht, bleibt der Eintrag gesperrt (medicine_record_holds), bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags im Bestandsbuch der Person vergangen sind. Die Verfasser-Kennung endet wie bei Aktionen",
@@ -1219,36 +1322,36 @@ var (
 			ID: "stock_movements", Storage: "stock_movements", Purpose: stockKeeping, Subjects: members, LegalBasis: recordDuty,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Erwerb, Korrektur, Verbrauch, Abfüllung und Verkauf: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge oder Los, Ablaufdatum oder Mindesthaltbarkeit, Preis, Notiz (Freitext), die Behandlung, Fütterung, Abfüllung oder Verkaufsposition der Bewegung; pseudonyme Kennung der Person, die gebucht hat, nur bei Abfüllungen und Verkäufen (immer die Halterin oder der Halter)",
-				En: "Acquisition, correction, consumption, filling and sale: type, quantity, date, supplier (free text, may be a natural person), lot, expiry or best-before date, price, note (free text), the treatment, feeding, filling or line of a sale of the movement; pseudonymous identifier of the person who booked it for fillings and sales only (always the keeper)",
+				De: "Erwerb, Korrektur, Verbrauch, Abfüllung und Verkauf: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge des Mittels oder Los, Ablaufdatum oder Mindesthaltbarkeit, Preis, Notiz (Freitext), die Behandlung, Fütterung, Abfüllung oder Verkaufsposition der Bewegung; pseudonyme Kennung der Person, die gebucht hat, nur bei Abfüllungen und Verkäufen (immer die Halterin oder der Halter)",
+				En: "Acquisition, correction, consumption, filling and sale: type, quantity, date, supplier (free text, may be a natural person), medicine batch or lot, expiry or best-before date, price, note (free text), the treatment, feeding, filling or line of a sale of the movement; pseudonymous identifier of the person who booked it for fillings and sales only (always the keeper)",
 			},
 			Retention: i18n{
 				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung, Fütterung oder Abfüllung. Erwerb und Korrekturen von Tierarzneimitteln bleiben nach /vos/erase gesperrt (medicine_record_holds), solange das Bestandsbuch der Person läuft: bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; Arbeitsmaterial wird nicht gesperrt",
 				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment, feeding or filling. Acquisitions and corrections of veterinary medicines stay held after /vos/erase (medicine_record_holds) while the keeper's medicine record lasts: until five years after the end of the calendar year of the latest entry; working material is not held",
 			},
 			Recipients: i18n{
-				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen Charge, Rest und Ablauf der offenen Chargen nur zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Lieferant, Preis, Bestand, Bewegungen und andere Posten; Auskunft über /vos/export",
-				En: "The keeper; helpers with the edit role (EDITOR) at the keeper's apiaries lot, quantity left and expiry of the open lots only for the product they choose for a treatment (/api/apiaries/{id}/treatment-lots), without supplier, price, stock, movements and other items; access requests through /vos/export",
+				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur Nummer, Rest und Ablauf der offenen Chargen des Mittels, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Lieferant, Preis, Bestand, Bewegungen und andere Posten; Auskunft über /vos/export",
+				En: "The keeper; helpers with the edit role (EDITOR) at the keeper's apiaries only number, quantity left and expiry of the open medicine batches of the product they choose for a treatment (/api/apiaries/{id}/treatment-lots), without supplier, price, stock, movements and other items; access requests through /vos/export",
 			},
 		},
 		{
 			ID: "honey_lots", Storage: "honey_lots", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract, Retention: byKeeperOrErase,
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Categories: i18n{
-				De: "Honigchargen: pseudonyme Kennung der Halterin oder des Halters (je Modul), Losnummer, Sorte, Erntedatum, Menge, Gebinde, Wassergehalt, Notizen (Freitext, kann Personenbezug enthalten), geschlossen, Bestätigung der Wartezeit-Konflikte (Zeitpunkt, Notiz als Freitext, pseudonyme Kennung der bestätigenden Person), Zeitstempel; die Ernten der Charge verweisen auf sie",
-				En: "Honey lots: pseudonymous identifier of the keeper (per module), lot number, honey type, harvest date, quantity, container, water content, notes (free text, may hold personal data), closed, confirmation of the withdrawal conflicts (time, note as free text, pseudonymous identifier of the person who confirmed), timestamps; the harvests of the lot refer to it",
+				De: "Honigchargen: pseudonyme Kennung der Halterin oder des Halters (je Modul), Losnummer, Sorte, Erntedatum, Menge, Gebinde, Wassergehalt, Notizen (Freitext, kann Personenbezug enthalten), geschlossen, Bestätigung der Wartezeit-Konflikte (Zeitpunkt, Notiz als Freitext, pseudonyme Kennung der bestätigenden Person), Zeitstempel; die Ernten der Honigcharge verweisen auf sie",
+				En: "Honey batches: pseudonymous identifier of the keeper (per module), lot number, honey type, harvest date, quantity, container, water content, notes (free text, may hold personal data), closed, confirmation of the withdrawal conflicts (time, note as free text, pseudonymous identifier of the person who confirmed), timestamps; the harvests of the honey batch refer to it",
 			},
 		},
 		{
 			ID: "honey_fillings", Storage: "honey_fillings", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Categories: i18n{
-				De: "Abfüllungen einer Charge: Gebinde, Fertigware-Posten, Datum, Stückzahl, Honigmenge, Mindesthaltbarkeit, Notiz (Freitext), pseudonyme Kennung der Person, die abgefüllt hat (immer die Halterin oder der Halter), Zeitstempel; die Lagerbewegungen der Abfüllung verweisen auf sie",
-				En: "Fillings of a lot: container, finished goods item, date, number of items, amount of honey, best-before date, note (free text), pseudonymous identifier of the person who filled (always the keeper), timestamps; the stock movements of the filling refer to it",
+				De: "Abfüllungen einer Honigcharge: Gebinde, Fertigware-Posten, Datum, Stückzahl, Honigmenge, Mindesthaltbarkeit, Notiz (Freitext), pseudonyme Kennung der Person, die abgefüllt hat (immer die Halterin oder der Halter), Zeitstempel; die Lagerbewegungen der Abfüllung verweisen auf sie",
+				En: "Fillings of a honey batch: container, finished goods item, date, number of items, amount of honey, best-before date, note (free text), pseudonymous identifier of the person who filled (always the keeper), timestamps; the stock movements of the filling refer to it",
 			},
 			Retention: i18n{
-				De: "Mit der Charge; einzeln, solange alle Stück der Abfüllung noch im Lager sind; /vos/erase. Die Lagerbewegungen der Abfüllung gehen mit ihr",
-				En: "With the lot; on its own while all items of the filling are still in stock; /vos/erase. The stock movements of the filling go with it",
+				De: "Mit der Honigcharge; einzeln, solange alle Stück der Abfüllung noch im Lager sind; /vos/erase. Die Lagerbewegungen der Abfüllung gehen mit ihr",
+				En: "With the honey batch; on its own while all items of the filling are still in stock; /vos/erase. The stock movements of the filling go with it",
 			},
 		},
 		{
@@ -1280,15 +1383,15 @@ var (
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Purpose: i18n{
 				De: "Belege zu Lagerbewegungen und Honigchargen (Rechnung, Lieferschein, Untersuchungsbefund): Nachweis von Erwerb und Herkunft; beim Erwerb von Tierarzneimitteln Nachweis zum Bestandsbuch (Art. 108 VO (EU) 2019/6)",
-				En: "Receipts of stock movements and honey lots (invoice, delivery note, analysis report): proof of acquisition and origin; for veterinary medicines proof for the medicine record (Art. 108 Regulation (EU) 2019/6)",
+				En: "Receipts of stock movements and honey batches (invoice, delivery note, analysis report): proof of acquisition and origin; for veterinary medicines proof for the medicine record (Art. 108 Regulation (EU) 2019/6)",
 			},
 			Categories: i18n{
-				De: "Datei (PDF, JPEG, PNG oder WebP, höchstens 10 MB; Bilder ohne Exif und XMP, also ohne GPS-Position) mit Name, Typ, Größe und Prüfsumme, die Bewegung oder Charge, geschützt ja/nein, pseudonyme Kennung der Halterin oder des Halters (je Modul), Zeitstempel; der Inhalt kann Personen nennen (Lieferant, Tierärztin oder Tierarzt)",
-				En: "File (PDF, JPEG, PNG or WebP, at most 10 MB; images without Exif and XMP, so without GPS position) with name, type, size and checksum, the movement or lot, protected or not, pseudonymous identifier of the keeper (per module), timestamps; the content may name persons (supplier, veterinarian)",
+				De: "Datei (PDF, JPEG, PNG oder WebP, höchstens 10 MB; Bilder ohne Exif und XMP, also ohne GPS-Position) mit Name, Typ, Größe und Prüfsumme, die Bewegung oder Honigcharge, geschützt ja/nein, pseudonyme Kennung der Halterin oder des Halters (je Modul), Zeitstempel; der Inhalt kann Personen nennen (Lieferant, Tierärztin oder Tierarzt)",
+				En: "File (PDF, JPEG, PNG or WebP, at most 10 MB; images without Exif and XMP, so without GPS position) with name, type, size and checksum, the movement or honey batch, protected or not, pseudonymous identifier of the keeper (per module), timestamps; the content may name persons (supplier, veterinarian)",
 			},
 			Retention: i18n{
-				De: "Mit der Bewegung oder Charge, auf Wunsch einzeln oder über /vos/erase. Belege zum Erwerb oder zur Korrektur von Tierarzneimitteln sind geschützt: nicht einzeln löschbar und nach /vos/erase gesperrt wie der Eintrag im Bestandsbuch (medicine_record_holds), bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; dann automatisch gelöscht (beim Start und stündlich). Die Datei geht nach dem Löschen der letzten Zeile mit derselben Prüfsumme",
-				En: "With the movement or lot, one by one on request or through /vos/erase. Receipts of acquisitions or corrections of veterinary medicines are protected: they cannot be deleted one by one and stay held after /vos/erase like the entry of the medicine record (medicine_record_holds), until five years after the end of the calendar year of the latest entry; then deleted automatically (at start and every hour). The file goes once the last row with the same checksum is deleted",
+				De: "Mit der Bewegung oder Honigcharge, auf Wunsch einzeln oder über /vos/erase. Belege zum Erwerb oder zur Korrektur von Tierarzneimitteln sind geschützt: nicht einzeln löschbar und nach /vos/erase gesperrt wie der Eintrag im Bestandsbuch (medicine_record_holds), bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; dann automatisch gelöscht (beim Start und stündlich). Die Datei geht nach dem Löschen der letzten Zeile mit derselben Prüfsumme",
+				En: "With the movement or honey batch, one by one on request or through /vos/erase. Receipts of acquisitions or corrections of veterinary medicines are protected: they cannot be deleted one by one and stay held after /vos/erase like the entry of the medicine record (medicine_record_holds), until five years after the end of the calendar year of the latest entry; then deleted automatically (at start and every hour). The file goes once the last row with the same checksum is deleted",
 			},
 		},
 		{
@@ -1319,8 +1422,8 @@ var (
 				En: "Art. 6(1)(c) GDPR in conjunction with Art. 108(4) Regulation (EU) 2019/6",
 			},
 			Categories: i18n{
-				De: "Nur die Pflichtangaben nach Art. 108 Abs. 2: pseudonyme Kennung der Halterin oder des Halters (je Modul), Datum, Art der Bewegung, Mittel, Menge, Einheit, Charge, Lieferant, Ablaufdatum, Volk (Kennung und Name) und Name des Stands, Wartezeit, Dauer; keine Notizen, kein Verfasser, keine Koordinaten",
-				En: "Only what Art. 108(2) asks for: pseudonymous identifier of the keeper (per module), date, type of movement, product, quantity, unit, lot, supplier, expiry date, hive (identifier and name) and name of the apiary, withdrawal period, duration; no notes, no creator, no coordinates",
+				De: "Nur die Pflichtangaben nach Art. 108 Abs. 2: pseudonyme Kennung der Halterin oder des Halters (je Modul), Datum, Art der Bewegung, Mittel, Menge, Einheit, Charge des Mittels, Lieferant, Ablaufdatum, Volk (Kennung und Name) und Name des Stands, Wartezeit, Dauer; keine Notizen, kein Verfasser, keine Koordinaten",
+				En: "Only what Art. 108(2) asks for: pseudonymous identifier of the keeper (per module), date, type of movement, product, quantity, unit, medicine batch, supplier, expiry date, hive (identifier and name) and name of the apiary, withdrawal period, duration; no notes, no creator, no coordinates",
 			},
 			Retention: i18n{
 				De: "Fünf Jahre nach dem Ende des Kalenderjahres, in dem der letzte Eintrag im Bestandsbuch der Person vorgenommen wurde (lebend oder gesperrt), also am 1. Januar des sechsten Folgejahres, 00:00 in der Zeitzone des Vereins (Standard Europe/Berlin, `VOS_TIMEZONE`); ein neuer Eintrag verlängert die Frist. Dann automatisch gelöscht (beim Start und stündlich)",

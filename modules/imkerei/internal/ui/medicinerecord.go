@@ -82,7 +82,7 @@ var recordCatalog = map[string]recordTexts{
 	"de": {
 		Title: "Bestandsbuch über Tierarzneimittel", Keeper: "Betrieb", Name: "Name", Address: "Anschrift",
 		Registration: "Registriernummer", Acquisitions: "Erwerb", Administrations: "Anwendung", None: "Keine Einträge",
-		Date: "Datum", Type: "Art", Product: "Mittel", Quantity: "Menge", Supplier: "Lieferant", Lot: "Charge",
+		Date: "Datum", Type: "Art", Product: "Mittel", Quantity: "Menge", Supplier: "Lieferant", Lot: "Ch.-B.",
 		Expiry: "Ablaufdatum", Unit: "Einheit", Apiary: "Stand", Hive: "Volk", ApiaryHive: "Stand und Volk", Duration: "Dauer",
 		WithdrawalDays: "Wartezeit (Tage)", WithdrawalUntil: "Wartezeit bis", By: "angewendet von", Vet: "Tierärztin/Tierarzt",
 		HeldHead: "aufbewahrt", Purchase: "Erwerb", Adjustment: "Korrektur", Administration: "Anwendung",
@@ -91,7 +91,7 @@ var recordCatalog = map[string]recordTexts{
 		Receipts: "Erwerbsbelege (Rechnungen, Lieferscheine) sind getrennt aufzubewahren, mindestens fünf Jahre (Art. 108 Abs. 4 VO (EU) 2019/6).",
 		Yes:      "ja", No: "nein",
 		ZoneNote:   "Datumsangaben gelten in der Zeitzone des Vereins",
-		ExpiryNote: "Das Ablaufdatum der Charge ist ein Kalenderdatum (UTC) und wird nicht umgerechnet.",
+		ExpiryNote: "Das Ablaufdatum der Charge des Mittels ist ein Kalenderdatum (UTC) und wird nicht umgerechnet.",
 		HowToPrint: "Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg+P). " +
 			"Dieser Hinweis steht nicht auf dem Ausdruck. Fehlende Angaben tragen Sie auf dem Ausdruck von Hand ein.",
 		KeeperMissing: "Name, Anschrift oder Registriernummer des Betriebs fehlen. Hinterlegen lassen sie sich künftig im Modul unter " +
@@ -111,7 +111,7 @@ var recordCatalog = map[string]recordTexts{
 		Receipts: "Keep the proofs of acquisition (invoices, delivery notes) separately, for at least five years (Art. 108(4) Regulation (EU) 2019/6).",
 		Yes:      "yes", No: "no",
 		ZoneNote:   "Dates are in the time zone of the club",
-		ExpiryNote: "The expiry date of a batch is a calendar date (UTC) and is not converted.",
+		ExpiryNote: "The expiry date of a medicine batch is a calendar date (UTC) and is not converted.",
 		HowToPrint: "To print or save as PDF, choose “Print” in the browser menu (Ctrl+P on a computer). " +
 			"This note is not part of the printout. Fill in missing details by hand on the printout.",
 		KeeperMissing: "The name, address or registration number of the holding is missing. You will be able to store them in the module " +

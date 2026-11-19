@@ -68,6 +68,11 @@ type eventRequest struct {
 		Role    *string `json:"role"`
 		All     *bool   `json:"all"`
 	} `json:"to"`
+	eventFields
+}
+
+// eventFields are the fields of calendar-event.v1 besides the audience.
+type eventFields struct {
 	Title     map[string]string `json:"title"`
 	Text      map[string]string `json:"text"`
 	Location  string            `json:"location"`
@@ -161,7 +166,7 @@ func (h *ModuleHandler) put(w, raw http.ResponseWriter, r *http.Request, m *mani
 	default:
 		in.To.All = true
 	}
-	parseTimes(&body, &in, fields)
+	parseTimes(&body.eventFields, &in, fields)
 	if body.To != nil && body.To.Subject != nil {
 		// A placeholder, so check sees one recipient; the account comes
 		// below, after all checks.
@@ -210,7 +215,7 @@ func (h *ModuleHandler) put(w, raw http.ResponseWriter, r *http.Request, m *mani
 
 // parseTimes fills the times of in from body: start and end with offset,
 // or allDay with startDate and endDate, never both.
-func parseTimes(body *eventRequest, in *Input, fields map[string]string) {
+func parseTimes(body *eventFields, in *Input, fields map[string]string) {
 	if body.AllDay {
 		if body.Start != nil {
 			fields["start"] = "not_allowed"

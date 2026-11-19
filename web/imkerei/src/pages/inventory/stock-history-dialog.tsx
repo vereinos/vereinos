@@ -17,6 +17,11 @@ import { lotState } from '@/lib/inventory';
 import { formatDay, useStockQuantity } from '@/lib/stock-units';
 import type { StockItem, StockLot, StockMovement } from '@/types';
 
+// A medicine has batches (Ch.-B.), finished goods count per lot (L).
+function lotKey(item: StockItem) {
+  return item.category === 'TREATMENT' ? 'inventory.detail.lot' : 'inventory.honeyLots.lot';
+}
+
 function LotLine({ lot, item }: { lot: StockLot; item: StockItem }) {
   const { t, i18n } = useTranslation();
   const quantity = useStockQuantity();
@@ -24,7 +29,7 @@ function LotLine({ lot, item }: { lot: StockLot; item: StockItem }) {
   return (
     <li className="bg-surface-container flex flex-wrap items-center justify-between gap-2 rounded-medium px-3 py-2">
       <span className="flex min-w-0 flex-col">
-        <span className="text-body-large break-words">{t('inventory.detail.lot', { lot: lot.lotNumber })}</span>
+        <span className="text-body-large break-words">{t(lotKey(item), { lot: lot.lotNumber })}</span>
         <span className="text-body-medium text-on-surface-variant">
           {[
             t('inventory.detail.rest', { quantity: quantity(lot.quantity, item.unit) }),
@@ -42,7 +47,7 @@ function MovementLine({ movement: m, item }: { movement: StockMovement; item: St
   const { t, i18n } = useTranslation();
   const quantity = useStockQuantity();
   const details = [
-    m.lotNumber ? t('inventory.detail.lot', { lot: m.lotNumber }) : '',
+    m.lotNumber ? t(lotKey(item), { lot: m.lotNumber }) : '',
     m.supplier ? t('inventory.detail.supplier', { supplier: m.supplier }) : '',
     m.expiryDate ? t('inventory.detail.expires', { date: formatDay(m.expiryDate, i18n.language) }) : '',
   ].filter(Boolean);
@@ -81,20 +86,21 @@ export function StockHistory({ item, titleId, onClose }: { item: StockItem; titl
   const { t } = useTranslation();
   const movements = useStockMovements(item.id);
   const lots = useStockLots(item.id);
-  const showLots = item.category === 'TREATMENT' || !lots.isSuccess || lots.data.length > 0;
+  const medicine = item.category === 'TREATMENT';
+  const showLots = medicine || !lots.isSuccess || lots.data.length > 0;
   return (
     <div className="flex flex-col gap-4">
       {showLots && (
         <section className="flex flex-col gap-2" aria-labelledby={`${titleId}-lots`}>
           <h3 id={`${titleId}-lots`} className="text-title-medium">
-            {t('inventory.detail.lotsTitle')}
+            {medicine ? t('inventory.detail.lotsTitle') : t('inventory.honeyLots.title', { name: item.name })}
           </h3>
           {lots.isPending ? (
             <Loading />
           ) : lots.isError ? (
             <ErrorView error={lots.error} retry={() => void lots.refetch()} />
           ) : lots.data.length === 0 ? (
-            <p className="text-body-medium text-on-surface-variant">{t('inventory.detail.noLots')}</p>
+            <p className="text-body-medium text-on-surface-variant">{t(medicine ? 'inventory.detail.noLots' : 'inventory.honeyLots.none')}</p>
           ) : (
             <ul className="flex flex-col gap-2">
               {lots.data.map((l, i) => (

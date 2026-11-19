@@ -109,7 +109,7 @@ describe('honey page', () => {
     seed([RIGHT_READ]);
     const app = await renderApp({ path: '/honey' });
     expect(app.text()).toContain('Keine Berechtigung');
-    expect(controls(app.container)).not.toContain('Neue Charge');
+    expect(controls(app.container)).not.toContain('Neue Honigcharge');
   });
 
   it('lists open lots with what is left and their mark, closed ones folded away', async () => {
@@ -118,7 +118,7 @@ describe('honey page', () => {
     lot(server);
     lot(server, { id: 'lot2', lotNumber: '2025-LI-03', honeyType: 'Linde', closed: true, harvestIds: [] });
     const app = await renderApp({ path: '/honey' });
-    await until(() => app.text().includes('Charge 2026-FT-01'));
+    await until(() => app.text().includes('Honigcharge 2026-FT-01'));
     const open = app.container.querySelector('section ul')!;
     expect(open.textContent).toContain('Frühtracht');
     expect(open.textContent).toContain('12,5 kg übrig');
@@ -126,8 +126,8 @@ describe('honey page', () => {
     expect(open.textContent).not.toContain('2025-LI-03');
     const closed = app.container.querySelector('details')!;
     expect(closed.open).toBe(false);
-    expect(closed.querySelector('summary')!.textContent).toBe('1 geschlossene Charge');
-    expect(closed.textContent).toContain('Charge 2025-LI-03');
+    expect(closed.querySelector('summary')!.textContent).toBe('1 geschlossene Honigcharge');
+    expect(closed.textContent).toContain('Honigcharge 2025-LI-03');
     expect(app.text()).not.toContain('So kommt der Honig ins Gebinde');
     await click(app.container.querySelector('a[href="/honey/lots/lot1"]'));
     expect(app.path()).toBe('/honey/lots/lot1');
@@ -140,7 +140,7 @@ describe('honey page', () => {
     expect(app.text()).toContain('Gebinde anlegen: Art, Füllgewicht und was je Gebinde aus dem Lager geht, etwa Glas, Deckel, Etikett.');
     await click(button(app.container, 'Später'));
     expect(app.text()).not.toContain('So kommt der Honig ins Gebinde');
-    expect(app.text()).toContain('Noch keine Charge.');
+    expect(app.text()).toContain('Noch keine Honigcharge.');
     unmountAll();
     app = await renderApp({ path: '/honey' });
     await until(() => app.text().includes('So kommt der Honig ins Gebinde'));
@@ -148,7 +148,7 @@ describe('honey page', () => {
     expect(app.text()).not.toContain('So kommt der Honig ins Gebinde');
     unmountAll();
     app = await renderApp({ path: '/honey' });
-    await until(() => app.text().includes('Noch keine Charge.'));
+    await until(() => app.text().includes('Noch keine Honigcharge.'));
     expect(app.text()).not.toContain('So kommt der Honig ins Gebinde');
   });
 });
@@ -157,8 +157,8 @@ describe('new lot', () => {
   it('takes two completed own harvests, the suggested lot number and their sum; shared ones are not offered', async () => {
     const server = seed();
     const app = await renderApp({ path: '/honey' });
-    await until(() => !!queryButton(app.container, 'Neue Charge'));
-    await click(button(app.container, 'Neue Charge'));
+    await until(() => !!queryButton(app.container, 'Neue Honigcharge'));
+    await click(button(app.container, 'Neue Honigcharge'));
     await until(() => !!dialog().querySelector('input[type="checkbox"]'));
     const boxes = [...dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     // Newest first: hv2 (20 July), hv1 (15 July); not the shared hv3 nor hv4 in progress.
@@ -175,7 +175,7 @@ describe('new lot', () => {
     await type(field(dialog(), 'Lagerbehälter (optional)'), 'Hobbock 1');
     await type(field(dialog(), 'Wassergehalt in % (optional)'), '18,5');
     expect(dialog().textContent).toContain('Über der Qualitätsgrenze (DIB)');
-    await submit(dialog(), 'Charge anlegen');
+    await submit(dialog(), 'Honigcharge anlegen');
     await until(() => app.path().startsWith('/honey/lots/'));
     expect(server.lastBody('POST', '/api/honey/lots')).toEqual({
       lotNumber: '2026-FT-01',
@@ -186,29 +186,29 @@ describe('new lot', () => {
       waterContent: 18.5,
       harvestIds: ['hv2', 'hv1'],
     });
-    await until(() => app.text().includes('Charge 2026-FT-01'));
+    await until(() => app.text().includes('Honigcharge 2026-FT-01'));
   });
 
   it('says why the server refused and keeps the dialog', async () => {
     const server = seed();
     server.honeyLots.push({ ...lot(new FakeServer()), id: 'other' });
     const app = await renderApp({ path: '/honey' });
-    await until(() => !!queryButton(app.container, 'Neue Charge'));
-    await click(button(app.container, 'Neue Charge'));
+    await until(() => !!queryButton(app.container, 'Neue Honigcharge'));
+    await click(button(app.container, 'Neue Honigcharge'));
     await until(() => !!dialog().querySelector('input[type="checkbox"]'));
     // hv1, the older one, brings the honey type and so the suggestion.
     await click(dialog().querySelectorAll('input[type="checkbox"]')[1]);
     await until(() => field(dialog(), 'Losnummer').value === '2026-FT-01');
-    await submit(dialog(), 'Charge anlegen');
+    await submit(dialog(), 'Honigcharge anlegen');
     await until(() => dialog().textContent!.includes('Diese Losnummer gibt es schon.'));
     expect(app.path()).toBe('/honey');
   });
 
-  it('"Als Charge einlagern" stands at a completed harvest of the keeper only, and starts with it', async () => {
+  it('"Als Honigcharge einlagern" stands at a completed harvest of the keeper only, and starts with it', async () => {
     const server = seed();
     let app = await renderApp({ path: '/harvests/hv1' });
-    await until(() => !!queryButton(app.container, 'Als Charge einlagern'));
-    await click(button(app.container, 'Als Charge einlagern'));
+    await until(() => !!queryButton(app.container, 'Als Honigcharge einlagern'));
+    await click(button(app.container, 'Als Honigcharge einlagern'));
     await until(() => !!dialog().querySelector('input[type="checkbox"]'));
     const checked = [...dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].filter((b) => b.checked);
     expect(checked.map((b) => b.closest('label')!.textContent)).toEqual([expect.stringContaining('15.07.2026')]);
@@ -217,12 +217,12 @@ describe('new lot', () => {
     // At the shared apiary (EDITOR) the helper may reopen, but never store.
     app = await renderApp({ path: '/harvests/hv3' });
     await until(() => !!queryButton(app.container, 'Wiedereröffnen'));
-    expect(queryButton(app.container, 'Als Charge einlagern')).toBeUndefined();
+    expect(queryButton(app.container, 'Als Honigcharge einlagern')).toBeUndefined();
     unmountAll();
     // In a lot: neither, and the helper learns no number.
     lot(server, { harvestIds: ['hv3'] });
     app = await renderApp({ path: '/harvests/hv3' });
-    await until(() => app.text().includes('In einer Charge eingelagert'));
+    await until(() => app.text().includes('In einer Honigcharge eingelagert'));
     expect(app.text()).not.toContain('2026-FT-01');
     expect(queryButton(app.container, 'Wiedereröffnen')).toBeUndefined();
   });
@@ -330,7 +330,7 @@ describe('filling', () => {
     await openFilling(server);
     await type(field(dialog(), 'Gebinde 1'), 'jt1');
     await type(field(dialog(), 'Anzahl 1'), '30');
-    expect(dialog().textContent).toContain('mehr als in der Charge übrig ist');
+    expect(dialog().textContent).toContain('mehr als in der Honigcharge übrig ist');
     await submit(dialog(), 'Buchen');
     expect(writes(server)).toEqual([]);
   });
@@ -344,7 +344,7 @@ describe('trace', () => {
     const app = await renderApp({ path: '/honey/lots/lot1' });
     await until(() => app.text().includes('CheckMite+ am'));
     expect(app.text()).toContain('Ernte am 15.07.2026 · Garten am Bach');
-    expect(app.text()).toContain('Ernten der Charge');
+    expect(app.text()).toContain('Ernten der Honigcharge');
     const print = [...app.container.querySelectorAll('a')].find((a) => a.textContent === 'Drucken')!;
     const csv = [...app.container.querySelectorAll('a')].find((a) => a.textContent === 'CSV herunterladen')!;
     expect(print.getAttribute('href')).toBe('/api/honey/lots/lot1/trace/print');
@@ -402,16 +402,29 @@ describe('finished goods in the stock', () => {
     await click(button(app.container, 'Buchen für DIB 500 g Frühtracht'));
     const kinds = [...dialog().querySelectorAll<HTMLInputElement>('input[type="radio"][name="type"]')].map((r) => r.value);
     expect(kinds).toEqual(['CONSUMPTION', 'ADJUSTMENT']);
-    await until(() => field<HTMLSelectElement>(dialog(), 'Charge').options.length === 3);
-    expect([...field<HTMLSelectElement>(dialog(), 'Charge').options].map((o) => o.value)).toEqual(['', '2025-LI-03', '2026-FT-01']);
+    await until(() => field<HTMLSelectElement>(dialog(), 'Losnummer').options.length === 3);
+    expect([...field<HTMLSelectElement>(dialog(), 'Losnummer').options].map((o) => o.value)).toEqual(['', '2025-LI-03', '2026-FT-01']);
     await type(field(dialog(), 'Menge'), '2');
     await submit(dialog(), 'Buchen');
     expect(dialog().textContent).toContain('Bitte ausfüllen.');
     expect(writes(server)).toEqual([]);
-    await type(field(dialog(), 'Charge'), '2026-FT-01');
+    await type(field(dialog(), 'Losnummer'), '2026-FT-01');
     await submit(dialog(), 'Buchen');
     await until(() => server.sent.length === 1);
     expect(server.lastBody('POST', '/api/inventory/items/honey1/movements')).toMatchObject({ type: 'CONSUMPTION', quantity: 2, lotNumber: '2026-FT-01' });
+  });
+
+  it('the history of finished goods names lots (L), not the batch of a medicine', async () => {
+    const server = seed();
+    honeyStock(server);
+    const app = await renderApp({ path: '/inventory' });
+    await until(() => !!queryButton(app.container, 'Verlauf von DIB 500 g Frühtracht'));
+    await click(button(app.container, 'Verlauf von DIB 500 g Frühtracht'));
+    await until(() => dialog().textContent!.includes('Lose von DIB 500 g Frühtracht'));
+    const text = dialog().textContent!;
+    expect(text).toContain('L 2026-FT-01Rest 12 Stk.');
+    expect(text).not.toContain('Ch.-B.');
+    expect(text).not.toContain('Charge');
   });
 
   it('an empty "Fertigware" points to the honey instead of a create button', async () => {
@@ -419,7 +432,7 @@ describe('finished goods in the stock', () => {
     const app = await renderApp({ path: '/inventory' });
     await until(() => !!queryButton(app.container, 'Fertigware'));
     await click(button(app.container, 'Fertigware'));
-    expect(app.text()).toContain('Sie kommt beim Abfüllen einer Charge hinzu.');
+    expect(app.text()).toContain('Sie kommt beim Abfüllen einer Honigcharge hinzu.');
     expect(queryButton(app.container, 'Zum Honig')).toBeDefined();
   });
 });

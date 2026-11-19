@@ -28,3 +28,12 @@ func checkFileOwner(path string, info os.FileInfo, euid int) error {
 
 // writableModes reports whether mode bits tell who may change a file.
 func writableModes() bool { return true }
+
+// fileUID returns the owner's uid of a file.
+func fileUID(info os.FileInfo) (int, bool) {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	return int(st.Uid), true
+}

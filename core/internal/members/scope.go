@@ -3,6 +3,7 @@ package members
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -66,7 +67,16 @@ type scopeKey struct{}
 func (h *handler) authorize(r *http.Request) (access.Principal, access.Scope, error) {
 	right := rightFor(r)
 	if right == access.MembersRead {
-		return access.AuthorizeScope(h.auth, r, right)
+		p, sc, err := access.AuthorizeScope(h.auth, r, right)
+		if errors.Is(err, access.ErrForbidden) && fieldsListRead(r) {
+			// The settings page of the fields needs them without
+			// members.read. The empty scope shows no member.
+			if p, err = h.auth.Authorize(r, access.ClubWrite); errors.Is(err, access.ErrForbidden) {
+				err = access.ForbiddenAny(access.MembersRead, access.ClubWrite)
+			}
+			return p, access.Scope{}, err
+		}
+		return p, sc, err
 	}
 	p, err := h.auth.Authorize(r, right)
 	if err != nil {

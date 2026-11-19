@@ -23,7 +23,7 @@ const VARROMED = BUILTIN_PRODUCTS[0]!.id;
 const MINE = treatmentProduct();
 const KEEPERS = treatmentProduct({ id: '55555555-2222-4333-8444-555555555555', name: 'Thymovar vom Halter', userId: 'sub-keeper' });
 const ITEM = stockItem({ id: 'si-1', treatmentProductId: MINE.id, unit: 'ml' });
-const LOT = 'Charge (optional)';
+const LOT = 'Charge des Mittels (optional)';
 
 function dialog(): HTMLDialogElement {
   const d = document.querySelector<HTMLDialogElement>('dialog[open]');
@@ -90,12 +90,12 @@ describe('the lot of a treatment at an own apiary', () => {
     const lot = field<HTMLSelectElement>(d, LOT);
     expect(lot.tagName).toBe('SELECT');
     expect([...lot.options].map((o) => o.text)).toEqual([
-      'Ohne Charge',
+      'Ohne Charge des Mittels',
       'B2 · noch 45 ml · bis 02.12.2026',
       'A1 · noch 1,5 l',
-      'Andere Charge eingeben …',
+      'Andere Charge des Mittels eingeben …',
     ]);
-    expect(reason(lot)).toBe('Im Lager: 1,545 l. Ohne Charge fehlt sie im Bestandsbuch.');
+    expect(reason(lot)).toBe('Im Lager: 1,545 l. Ohne Charge des Mittels fehlt sie im Bestandsbuch.');
     await type(lot, 'A1');
     expect(reason(field(d, LOT))).toBe('Im Lager: 1,545 l.');
     await submit(d, 'Speichern');
@@ -106,7 +106,7 @@ describe('the lot of a treatment at an own apiary', () => {
     expect(calls.slice(posted)).toEqual(expect.arrayContaining(['GET /api/inventory/items', `GET /api/inventory/items/${ITEM.id}/lots`]));
   });
 
-  it('"Andere Charge eingeben" gives an empty text field with the focus; what is typed is sent', async () => {
+  it('"Andere Charge des Mittels eingeben" gives an empty text field with the focus; what is typed is sent', async () => {
     const server = new FakeServer().install();
     seed(server);
     const { d } = await newTreatment();
@@ -138,7 +138,7 @@ describe('the lot of a treatment at an own apiary', () => {
     });
     seed(server, [stored, open]);
     const app = await renderApp({ path: '/hives/h1' });
-    await click(button(app.container, 'Behandlung 5 ml Oxalsäure 3,5 % Ch. ALT bearbeiten'));
+    await click(button(app.container, 'Behandlung 5 ml Oxalsäure 3,5 % Ch.-B. ALT bearbeiten'));
     await flush();
     let d = dialog();
     const lot = field(d, LOT);
@@ -148,7 +148,7 @@ describe('the lot of a treatment at an own apiary', () => {
     await submit(d, 'Speichern');
     expect(server.lastBody('PUT', '/api/actions/x1').details).toEqual({ ...toActionInput(stored).details });
 
-    await click(button(app.container, 'Behandlung 5 ml Oxalsäure 3,5 % Ch. B2 bearbeiten'));
+    await click(button(app.container, 'Behandlung 5 ml Oxalsäure 3,5 % Ch.-B. B2 bearbeiten'));
     await flush();
     d = dialog();
     const chosen = field<HTMLSelectElement>(d, LOT);
@@ -172,7 +172,7 @@ describe('the lot of a treatment at an own apiary', () => {
     await choose(d, MINE.id);
     const lot = field(d, LOT);
     expect(lot.tagName).toBe('INPUT');
-    expect(reason(lot)).toBe('Keine offene Charge im Lager. Ohne Charge fehlt sie im Bestandsbuch.');
+    expect(reason(lot)).toBe('Keine offene Charge des Mittels im Lager. Ohne Charge des Mittels fehlt sie im Bestandsbuch.');
   });
 
   it('a failed load shows no error, only the text field', async () => {
@@ -183,7 +183,7 @@ describe('the lot of a treatment at an own apiary', () => {
     await choose(d, MINE.id);
     const lot = field(d, LOT);
     expect(lot.tagName).toBe('INPUT');
-    expect(reason(lot)).toBe('Ohne Charge fehlt sie im Bestandsbuch.');
+    expect(reason(lot)).toBe('Ohne Charge des Mittels fehlt sie im Bestandsbuch.');
     expect(d.querySelector('[role="alert"]')).toBeNull();
   });
 });
@@ -228,7 +228,7 @@ describe('the lot of a treatment elsewhere', () => {
     const app = await renderApp({ path: '/inspections/i1/edit' });
     setOnline(false);
     await flush();
-    await click(button(app.container, 'Behandlung 5 ml Oxalsäure 3,5 % Ch. B2 bearbeiten'));
+    await click(button(app.container, 'Behandlung 5 ml Oxalsäure 3,5 % Ch.-B. B2 bearbeiten'));
     await flush();
     const d = dialog();
     const lot = field(d, LOT);

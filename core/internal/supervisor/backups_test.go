@@ -58,9 +58,9 @@ func TestServeBackups(t *testing.T) {
 			writeFile(t, filepath.Join(dir, chat), 20)
 			writeFile(t, filepath.Join(dir, imkerei(t3)), 30)
 		}, []BackupInfo{
-			{"imkerei", imkerei(t3), 30, t3},
-			{"chat", chat, 20, t2},
-			{"imkerei", imkerei(t1), 10, t1},
+			{"imkerei", imkerei(t3), 30, t3, false},
+			{"chat", chat, 20, t2, false},
+			{"imkerei", imkerei(t1), 10, t1, false},
 		}},
 		{"only valid names of regular files", func(t *testing.T, dir string) {
 			writeFile(t, filepath.Join(dir, imkerei(t1)), 1)
@@ -78,7 +78,7 @@ func TestServeBackups(t *testing.T) {
 			if err := os.Symlink(target, filepath.Join(dir, backup.FileName(backup.ModuleKind("link"), t3))); err != nil {
 				t.Skipf("no symlinks here: %v", err)
 			}
-		}, []BackupInfo{{"imkerei", imkerei(t1), 1, t1}}},
+		}, []BackupInfo{{"imkerei", imkerei(t1), 1, t1, true}}},
 		{"empty directory", func(*testing.T, string) {}, []BackupInfo{}},
 		{"no directory", func(t *testing.T, dir string) {
 			if err := os.Remove(dir); err != nil {
@@ -111,6 +111,41 @@ func TestServeBackups(t *testing.T) {
 				t.Errorf("got %+v\nwant %+v", out.Backups, c.want)
 			}
 		})
+	}
+}
+
+// The run markers come with the backups: valid ones of modules only,
+// sorted, without path or message.
+func TestServeBackupsLastRuns(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Date(2026, 11, 19, 3, 15, 0, 0, time.UTC)
+	for kind, r := range map[string]backup.Run{
+		backup.ModuleKind("imkerei"): backup.FailedRun(at, CodeNoRecipients),
+		backup.ModuleKind("chat"):    backup.OKRun(at),
+		backup.KindCore:              backup.OKRun(at),
+	} {
+		if err := backup.WriteRun(dir, kind, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(dir, backup.StatusDir, "module-bad.json"), 3)
+	api, _ := backupsAPI(dir)
+	code, body := getBackups(t, api, http.MethodGet, Host)
+	if code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	var out struct {
+		LastRuns []RunInfo `json:"last_runs"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := []RunInfo{{"chat", at, backup.RunOK, ""}, {"imkerei", at, backup.RunFailed, CodeNoRecipients}}
+	if !slices.Equal(out.LastRuns, want) {
+		t.Errorf("got %+v, want %+v", out.LastRuns, want)
+	}
+	if strings.Contains(string(body), dir) {
+		t.Errorf("the answer names a path: %s", body)
 	}
 }
 

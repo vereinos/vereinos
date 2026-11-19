@@ -107,7 +107,17 @@ func goldenRegisters(lang string) map[string]Register {
 		Modules:    []ModulePart{},
 		TOMs:       toms,
 	}
-	return map[string]Register{"full": full, "empty": empty}
+	// fields: a core with records "members" and "mail" and the member
+	// fields email, address and date of birth turned on, with their real
+	// texts.
+	fields := empty
+	fields.Controller = full.Controller
+	fields.Core = records.WithMemberFields(&records.Doc{Contract: "vos-records.v2", Module: "core", Records: []records.Record{
+		{ID: "members", Storage: "members", Purpose: t("Mitglieder"), DataCategories: t("Name"), DataSubjects: t("Mitglieder"), LegalBasis: t("Art. 6"),
+			Retention: t("Austritt"), Recipients: t("Niemand"), RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []records.Transfer{}},
+		goldenCore.Records[1],
+	}}, records.MemberFields([]string{"email", "postal_code", "city", "birth_date"}))
+	return map[string]Register{"full": full, "empty": empty, "fields": fields}
 }
 
 // TestRegisterGolden keeps Markdown and JSON of the register byte for byte
@@ -126,6 +136,7 @@ func TestRegisterGolden(t *testing.T) {
 			{"register-" + lang + ".golden.md", func() ([]byte, error) { return Markdown(regs["full"]), nil }},
 			{"register-" + lang + ".golden.json", func() ([]byte, error) { return json.Marshal(regs["full"]) }},
 			{"register-empty-" + lang + ".golden.md", func() ([]byte, error) { return Markdown(regs["empty"]), nil }},
+			{"register-fields-" + lang + ".golden.md", func() ([]byte, error) { return Markdown(regs["fields"]), nil }},
 		}
 		for _, f := range files {
 			t.Run(f.name, func(t *testing.T) {

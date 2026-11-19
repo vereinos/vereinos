@@ -31,7 +31,7 @@ function api(id: number, family = 'Muster', given = 'Max') {
 }
 
 function member(family: string, given: string, id = family + given): Member {
-  return { id, givenName: given, familyName: family, joinedOn: '2020-01-01', leftOn: null, status: 'active' };
+  return { id, givenName: given, familyName: family, joinedOn: '2020-01-01', leftOn: null, status: 'active', details: {} };
 }
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {

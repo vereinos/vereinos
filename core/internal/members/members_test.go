@@ -157,10 +157,10 @@ func TestSchemaChecksBackUpTheService(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
 	for _, q := range []string{
-		`INSERT INTO members VALUES ('a', '', 'B', '2020-01-01', NULL, 'x', 'x')`,
-		`INSERT INTO members VALUES ('a', 'A', 'B', '2020-1-1', NULL, 'x', 'x')`,
-		`INSERT INTO members VALUES ('a', 'A', 'B', '2020-01-01', '2019-12-31', 'x', 'x')`,
-		`INSERT INTO members VALUES (NULL, 'A', 'B', '2020-01-01', NULL, 'x', 'x')`,
+		`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at) VALUES ('a', '', 'B', '2020-01-01', NULL, 'x', 'x')`,
+		`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at) VALUES ('a', 'A', 'B', '2020-1-1', NULL, 'x', 'x')`,
+		`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at) VALUES ('a', 'A', 'B', '2020-01-01', '2019-12-31', 'x', 'x')`,
+		`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at) VALUES (NULL, 'A', 'B', '2020-01-01', NULL, 'x', 'x')`,
 	} {
 		if _, err := st.DB().ExecContext(ctx, q); err == nil {
 			t.Errorf("accepted: %s", q)
@@ -202,25 +202,25 @@ func TestCreate(t *testing.T) {
 		wantFields map[string]string
 		wantGiven  string
 	}{
-		{"valid", NewMember{"Erika", "Mustermann", "2020-02-29"}, nil, "Erika"},
-		{"trimmed", NewMember{"  Erika \t", " Mustermann ", "2020-01-01"}, nil, "Erika"},
-		{"100 runes", NewMember{long, "M", "2020-01-01"}, nil, long},
-		{"joiner allowed", NewMember{"Mehr‌noush", "M", "2020-01-01"}, nil, "Mehr‌noush"},
+		{"valid", NewMember{GivenName: "Erika", FamilyName: "Mustermann", JoinedOn: "2020-02-29"}, nil, "Erika"},
+		{"trimmed", NewMember{GivenName: "  Erika \t", FamilyName: " Mustermann ", JoinedOn: "2020-01-01"}, nil, "Erika"},
+		{"100 runes", NewMember{GivenName: long, FamilyName: "M", JoinedOn: "2020-01-01"}, nil, long},
+		{"joiner allowed", NewMember{GivenName: "Mehr‌noush", FamilyName: "M", JoinedOn: "2020-01-01"}, nil, "Mehr‌noush"},
 		{"all missing", NewMember{}, map[string]string{"given_name": "required", "family_name": "required", "joined_on": "required"}, ""},
-		{"blank names", NewMember{"   ", "\t", "2020-01-01"}, map[string]string{"given_name": "required", "family_name": "required"}, ""},
-		{"101 runes", NewMember{long + "x", "M", "2020-01-01"}, map[string]string{"given_name": "too_long"}, ""},
-		{"newline", NewMember{"Eri\nka", "M", "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
-		{"nul", NewMember{"E", "Muster\x00mann", "2020-01-01"}, map[string]string{"family_name": "invalid_chars"}, ""},
-		{"bidi override", NewMember{"E", "‮M", "2020-01-01"}, map[string]string{"family_name": "invalid_chars"}, ""},
-		{"line separator", NewMember{"E x", "M", "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
-		{"invalid utf-8", NewMember{"E\xff", "M", "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
-		{"zero width space only", NewMember{"\u200b", "\u200b", "2020-01-01"}, map[string]string{"given_name": "invalid_chars", "family_name": "invalid_chars"}, ""},
-		{"zero width space inside", NewMember{"Er\u200bika", "M", "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
-		{"no letter", NewMember{"E", "123", "2020-01-01"}, map[string]string{"family_name": "invalid_chars"}, ""},
-		{"no leap day", NewMember{"E", "M", "2021-02-29"}, map[string]string{"joined_on": "invalid_date"}, ""},
-		{"short date", NewMember{"E", "M", "2021-2-1"}, map[string]string{"joined_on": "invalid_date"}, ""},
-		{"date with time", NewMember{"E", "M", "2021-02-01T00:00:00Z"}, map[string]string{"joined_on": "invalid_date"}, ""},
-		{"german date", NewMember{"E", "M", "01.02.2021"}, map[string]string{"joined_on": "invalid_date"}, ""},
+		{"blank names", NewMember{GivenName: "   ", FamilyName: "\t", JoinedOn: "2020-01-01"}, map[string]string{"given_name": "required", "family_name": "required"}, ""},
+		{"101 runes", NewMember{GivenName: long + "x", FamilyName: "M", JoinedOn: "2020-01-01"}, map[string]string{"given_name": "too_long"}, ""},
+		{"newline", NewMember{GivenName: "Eri\nka", FamilyName: "M", JoinedOn: "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
+		{"nul", NewMember{GivenName: "E", FamilyName: "Muster\x00mann", JoinedOn: "2020-01-01"}, map[string]string{"family_name": "invalid_chars"}, ""},
+		{"bidi override", NewMember{GivenName: "E", FamilyName: "‮M", JoinedOn: "2020-01-01"}, map[string]string{"family_name": "invalid_chars"}, ""},
+		{"line separator", NewMember{GivenName: "E x", FamilyName: "M", JoinedOn: "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
+		{"invalid utf-8", NewMember{GivenName: "E\xff", FamilyName: "M", JoinedOn: "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
+		{"zero width space only", NewMember{GivenName: "\u200b", FamilyName: "\u200b", JoinedOn: "2020-01-01"}, map[string]string{"given_name": "invalid_chars", "family_name": "invalid_chars"}, ""},
+		{"zero width space inside", NewMember{GivenName: "Er\u200bika", FamilyName: "M", JoinedOn: "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
+		{"no letter", NewMember{GivenName: "E", FamilyName: "123", JoinedOn: "2020-01-01"}, map[string]string{"family_name": "invalid_chars"}, ""},
+		{"no leap day", NewMember{GivenName: "E", FamilyName: "M", JoinedOn: "2021-02-29"}, map[string]string{"joined_on": "invalid_date"}, ""},
+		{"short date", NewMember{GivenName: "E", FamilyName: "M", JoinedOn: "2021-2-1"}, map[string]string{"joined_on": "invalid_date"}, ""},
+		{"date with time", NewMember{GivenName: "E", FamilyName: "M", JoinedOn: "2021-02-01T00:00:00Z"}, map[string]string{"joined_on": "invalid_date"}, ""},
+		{"german date", NewMember{GivenName: "E", FamilyName: "M", JoinedOn: "01.02.2021"}, map[string]string{"joined_on": "invalid_date"}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -336,7 +336,7 @@ func TestUpdate(t *testing.T) {
 			func(m Member) Member { m.FamilyName = "Musterfrau"; return m }},
 		{"joined only", "", Changes{JoinedOn: ptr("2019-03-01")}, nil,
 			func(m Member) Member { m.JoinedOn = "2019-03-01"; return m }},
-		{"all three", "", Changes{ptr("A"), ptr("B"), ptr("2018-01-01")}, nil,
+		{"all three", "", Changes{GivenName: ptr("A"), FamilyName: ptr("B"), JoinedOn: ptr("2018-01-01")}, nil,
 			func(m Member) Member { m.GivenName, m.FamilyName, m.JoinedOn = "A", "B", "2018-01-01"; return m }},
 		{"joined up to left", "2024-06-30", Changes{JoinedOn: ptr("2024-06-30")}, nil,
 			func(m Member) Member { m.JoinedOn = "2024-06-30"; return m }},
@@ -547,7 +547,7 @@ func TestListLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 600 {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO members VALUES (?, 'A', ?, '2020-01-01', NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at) VALUES (?, 'A', ?, '2020-01-01', NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
 			newID(), fmt.Sprintf("N%03d", i)); err != nil {
 			t.Fatal(err)
 		}
@@ -648,7 +648,13 @@ func TestPurgeLeavesNoTraceOnDisk(t *testing.T) {
 	c.set(t, "2026-05-01")
 	svc.now = c.now
 	marker := "Zebulon-Quirinius-Purgetest"
-	m := mustCreate(t, svc, marker, marker, "2000-01-01")
+	// The optional fields go with the row.
+	enable(t, svc, FieldEmail, FieldCity)
+	m, err := svc.Create(ctx, testActor, NewMember{GivenName: marker, FamilyName: marker, JoinedOn: "2000-01-01",
+		Optional: map[string]string{FieldEmail: marker + "@example.org", FieldCity: marker + "stadt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	mustLeave(t, svc, m.ID, "2025-06-30")
 
 	if n, err := svc.PurgeExpired(ctx); err != nil || n != 1 {
@@ -704,11 +710,11 @@ func TestAuditUpdateRecordsChangedFields(t *testing.T) {
 		changes    Changes
 		wantFields string // "" = no entry and no write
 	}{
-		{"family and joined, given unchanged", Changes{ptr("Erika"), ptr("Musterfrau"), ptr("2019-03-01")}, "family_name,joined_on"},
+		{"family and joined, given unchanged", Changes{GivenName: ptr("Erika"), FamilyName: ptr("Musterfrau"), JoinedOn: ptr("2019-03-01")}, "family_name,joined_on"},
 		{"given only", Changes{GivenName: ptr("Erika-Maria")}, "given_name"},
 		{"joined only", Changes{JoinedOn: ptr("2019-03-01")}, "joined_on"},
-		{"all three", Changes{ptr("A"), ptr("B"), ptr("2018-01-01")}, "family_name,given_name,joined_on"},
-		{"same values", Changes{ptr("Erika"), ptr("Mustermann"), ptr("2020-01-01")}, ""},
+		{"all three", Changes{GivenName: ptr("A"), FamilyName: ptr("B"), JoinedOn: ptr("2018-01-01")}, "family_name,given_name,joined_on"},
+		{"same values", Changes{GivenName: ptr("Erika"), FamilyName: ptr("Mustermann"), JoinedOn: ptr("2020-01-01")}, ""},
 		{"same after trimming", Changes{GivenName: ptr("  Erika ")}, ""},
 		{"no fields", Changes{}, ""},
 	}
@@ -811,7 +817,7 @@ func TestAuditFailureRollsBack(t *testing.T) {
 		call func(svc *Service, by audit.Actor, id string) error
 	}{
 		{"create", func(svc *Service, by audit.Actor, _ string) error {
-			_, err := svc.Create(context.Background(), by, NewMember{"Erika", "Mustermann", "2020-01-01"})
+			_, err := svc.Create(context.Background(), by, NewMember{GivenName: "Erika", FamilyName: "Mustermann", JoinedOn: "2020-01-01"})
 			return err
 		}},
 		{"update", func(svc *Service, by audit.Actor, id string) error {
@@ -873,7 +879,7 @@ func TestAuditFailsClosedOnBrokenStore(t *testing.T) {
 	ctx := context.Background()
 	for name, err := range map[string]error{
 		"create": func() error {
-			_, err := svc.Create(ctx, testActor, NewMember{"Max", "Muster", "2010-01-01"})
+			_, err := svc.Create(ctx, testActor, NewMember{GivenName: "Max", FamilyName: "Muster", JoinedOn: "2010-01-01"})
 			return err
 		}(),
 		"update": func() error {

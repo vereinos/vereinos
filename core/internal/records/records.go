@@ -382,17 +382,20 @@ var Core = &Doc{
 		{
 			ID:      "calendar_events",
 			Storage: "calendar_events",
-			Purpose: Text{De: "Termine aus den Modulen an einer Stelle zeigen.", En: "Showing the events of the modules in one place."},
+			Purpose: Text{
+				De: "Termine aus den Modulen und Termine, die der Verein selbst einträgt (Herkunft „Verwaltung des Vereins“), an einer Stelle zeigen.",
+				En: "Showing the events of the modules and those the club enters itself (origin “administration of the club”) in one place.",
+			},
 			DataCategories: Text{
-				De: "Termine nur für dieses Konto: Modul, Schlüssel, Titel und Text je Sprache, Ort, Link, Beginn und Ende, Zeitpunkt der letzten Änderung. Termine für Rollen oder alle sind keine Daten über die Person und fehlen hier.",
-				En: "Events for this account alone: module, key, title and text per language, place, link, start and end, time of the last change. Events for roles or everybody are no data about the person and are left out here.",
+				De: "Termine nur für dieses Konto: Modul oder „core“ für Vereinstermine, Schlüssel, Titel und Text je Sprache, Ort, Link, Beginn und Ende, Zeitpunkt der letzten Änderung. Termine für Rollen oder alle sind keine Daten über die Person und fehlen hier.",
+				En: "Events for this account alone: module or “core” for club events, key, title and text per language, place, link, start and end, time of the last change. Events for roles or everybody are no data about the person and are left out here.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
 			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
 			Retention:    Text{De: "90 Tage nach Ende; sofort mit dem Konto.", En: "90 days after the end; at once with the account."},
 			Recipients: Text{
-				De: "Das Konto selbst, wer seinen Abo-Link kennt, und KI-Anwendungen, die das Konto selbst verbindet.",
-				En: "The account itself, whoever knows its subscription link, and AI applications the account connects itself.",
+				De: "Das Konto selbst, bei Vereinsterminen Personen mit dem Recht „Termine pflegen“, wer seinen Abo-Link kennt, und KI-Anwendungen, die das Konto selbst verbindet.",
+				En: "The account itself, for club events persons with the right “Manage events”, whoever knows its subscription link, and AI applications the account connects itself.",
 			},
 			RecipientCategories:   []string{CategoryThirdParty},
 			ThirdCountryTransfers: []Transfer{},
@@ -843,3 +846,107 @@ var Core = &Doc{
 
 // AIRecordID is the record of the calls of the AI gateway.
 const AIRecordID = "ai_requests"
+
+// memberRetention is the retention of every optional field of a member
+// (docs/datenschutz/mitglieder-angaben.md).
+var memberRetention = Text{
+	De: "Wie das Mitglied: bis zum Austritt, danach so viele volle Kalenderjahre nach dem Austrittsjahr, wie der Verein eingestellt hat; auf Antrag sofort. Schaltet der Verein die Angabe aus, wird sie bei allen Mitgliedern sofort gelöscht. Sicherungen enthalten sie bis zu 14 Tage länger.",
+	En: "Like the member: until leaving, then as many full calendar years after the year of leaving as the club has set; on request at once. If the club turns the field off, it is erased for every member at once. Backups hold it up to 14 days longer.",
+}
+
+func memberField(id string, purpose, categories, recipients Text) Record {
+	return Record{
+		ID:                    id,
+		Storage:               "members",
+		Purpose:               purpose,
+		DataCategories:        categories,
+		DataSubjects:          Text{De: "Mitglieder des Vereins.", En: "Members of the club."},
+		LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung).", En: "Art. 6(1)(b) GDPR (membership under the statutes)."},
+		Retention:             memberRetention,
+		Recipients:            recipients,
+		RecipientCategories:   []string{CategoryInternal},
+		ThirdCountryTransfers: []Transfer{},
+	}
+}
+
+var (
+	memberFieldRecipients = Text{
+		De: "Keine. Einsicht nur für berechtigte Personen im Verein (core.members.read); Module erhalten die Angabe nicht.",
+		En: "None. Only authorised persons in the club can see it (core.members.read); modules do not receive it.",
+	}
+	// memberFieldRecords are the optional fields of a member, one record
+	// per field or group of fields, in the order of the member form.
+	memberFieldRecords = []Record{
+		memberField("member_number",
+			Text{De: "Mitgliedsnummer: das Mitglied in Listen, auf Papier und im Schriftverkehr eindeutig finden.", En: "Membership number: finding the member unambiguously in lists, on paper and in letters."},
+			Text{De: "Mitgliedsnummer.", En: "Membership number."}, memberFieldRecipients),
+		memberField("member_email",
+			Text{De: "Kontakt per E-Mail: Einladungen (z. B. zur Mitgliederversammlung) und Mitteilungen des Vereins.", En: "Contact by e-mail: invitations (e.g. to the general meeting) and notices of the club."},
+			Text{De: "E-Mail-Adresse.", En: "E-mail address."}, memberFieldRecipients),
+		memberField("member_phone",
+			Text{De: "Kontakt per Telefon, z. B. bei kurzfristigen Änderungen.", En: "Contact by phone, e.g. for short-notice changes."},
+			Text{De: "Telefonnummer.", En: "Phone number."}, memberFieldRecipients),
+		memberField("member_address",
+			Text{De: "Postanschrift: Einladungen und Schreiben des Vereins per Brief.", En: "Postal address: invitations and letters of the club by post."},
+			Text{De: "Straße und Hausnummer, Postleitzahl, Ort, Land (soweit eingeschaltet).", En: "Street and house number, postal code, city, country (as far as turned on)."}, memberFieldRecipients),
+		memberField("member_birth_date",
+			Text{De: "Geburtsdatum: Zuordnung zu Jugend- und Altersgruppen, Ehrungen.", En: "Date of birth: assignment to youth and age groups, honours."},
+			Text{De: "Geburtsdatum.", En: "Date of birth."},
+			Text{
+				De: "Keine. Einsicht nur für berechtigte Personen im Verein mit dem eigenen Recht core.members.birthdate; Module erhalten die Angabe nicht.",
+				En: "None. Only authorised persons in the club with the separate right core.members.birthdate can see it; modules do not receive it.",
+			}),
+	}
+	// memberFieldRecord is the record of each optional field.
+	memberFieldRecord = map[string]string{
+		"member_number": "member_number",
+		"email":         "member_email",
+		"phone":         "member_phone",
+		"street":        "member_address",
+		"postal_code":   "member_address",
+		"city":          "member_address",
+		"country":       "member_address",
+		"birth_date":    "member_birth_date",
+	}
+)
+
+// MemberFields returns the records of the optional member fields among
+// fields (names of members.OptionalFields), once each, in the order of the
+// member form; unknown names are left out. The record of processing
+// activities shows those turned on, the access report those with a value.
+func MemberFields(fields []string) []Record {
+	want := map[string]bool{}
+	for _, f := range fields {
+		if id, ok := memberFieldRecord[f]; ok {
+			want[id] = true
+		}
+	}
+	out := []Record{}
+	for _, r := range memberFieldRecords {
+		if want[r.ID] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// WithMemberFields returns a copy of doc with recs after the record
+// "members" (at the start without it); doc itself stays.
+func WithMemberFields(doc *Doc, recs []Record) *Doc {
+	if len(recs) == 0 {
+		return doc
+	}
+	out := *doc
+	at := 0
+	for i, r := range doc.Records {
+		if r.ID == "members" {
+			at = i + 1
+			break
+		}
+	}
+	out.Records = make([]Record, 0, len(doc.Records)+len(recs))
+	out.Records = append(out.Records, doc.Records[:at]...)
+	out.Records = append(out.Records, recs...)
+	out.Records = append(out.Records, doc.Records[at:]...)
+	return &out
+}

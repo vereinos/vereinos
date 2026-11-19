@@ -143,6 +143,7 @@ export const RIGHTS_ADMIN = {
     'core.groups.read',
     'core.groups.write',
     'core.inbox.manage',
+    'core.members.birthdate',
     'core.members.read',
     'core.members.write',
     'core.modules.manage',

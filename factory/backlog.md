@@ -251,6 +251,10 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei 3e-i: Verkauf im Kern – 5bc56e4 – Migration Modul 0018, Nutzerdaten (Kunden, Käufer-Kopie, Fristen 3/10 Jahre, Schalter gewerblich), Zugang (Recht imkerei.verkauf), Deployment (Imkerei 2026.11.16)
 - [ ] Vereinsstruktur Teil 3b-ii: Transport-Oberfläche – 8a0b9cf – Zugang (Bestätigung im Web-Terminal: confirm_structure/confirm_reach, RunConfirmed, release prüft im Tx); Handprüfung offen: Transport Test→Produktiv mit Gruppen auf zwei Installationen
 - [ ] Imkerei 3e-ii: Verkauf in der Oberfläche – 8b8cad3 – Zugang (GET /api/me über apiAnyRight inkl. imkerei.verkauf), Deployment (Imkerei 2026.11.17); Handprüfung offen: Schnellverkauf am Handy auch ohne Netz, Storno, Kunde, Schalter gewerblich
+- [ ] Kalender Vereinstermine – df97bb6 – Zugang und Rechte (neues Recht core.calendar.manage), Nutzerdaten (persönliche Termine in Auskunft/Löschung)
+- [ ] Backup ab Werk (K1) – c9d804e – Deployment (neue systemd-Units vos-backup-key.path/.service als root, install-recipient), Supervisor (Laufmarker), Zugang (keygen/recipient); AK 4 auf der VM prüfen: Assistent → systemctl start vos-core-backup → verify --identity
+- [ ] Imkerei W1 Varroa – d64194c – Migration imkerei 0019 (varroa_counts, Schwellen), Nutzerdaten (Export/Erase)
+- [ ] Kern K4 Stammdaten – 87cb6cc – Migration 0045 (Mitgliedsangaben), Zugang und Rechte (core.members.birthdate), Nutzerdaten (Felder ausschalten löscht, Auskunft, Verzeichnis)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -492,7 +496,8 @@ Entscheidung 2026-11-17 (Maintainer, Verwaltung am Handy): Kritische Verwaltungs
 - [x] Test: web/imkerei/src/batch.test.tsx scheitert unter Last sporadisch („Label nicht gefunden“) – stabil machen (findBy/waitFor, Zeitlimits), ohne Abdeckung zu verlieren (job flaky-batch-test-7412)
 - [x] Rollen-Editor in der Oberfläche (#50) (job rollen-editor-c8d2)
 - [x] Kleinkram aus rollen-editor-c8d2 (niedrig): Umbenennen-Icon eindeutiger; „Alle zuklappen“ bei vielen Rechte-Gruppen; Gruppenname gleich Modul-ID wird als Fallback unterdrückt (catalog.go:76) (job sammeljob-8-texte-360e)
-- [~] Kalender: Modul „Termine“ (anlegen/ändern/löschen für Person, Rolle, später Gruppe) und Monatsansicht im Kern (#51) (job kalender-termine-5717)
+- [x] Kalender: Modul „Termine“ (anlegen/ändern/löschen für Person, Rolle, später Gruppe) und Monatsansicht im Kern (#51) (job kalender-termine-5717)
+  - [ ] Kleinkram Kalender: Termin-Liste markiert persönliche Termine als editable, obwohl ohne core.accounts.read 404 kommt (http.go:159); Hinweis per aria-describedby statt Label; CoreEventByID fragt doppelt ab; Hilfe: persönliche Termine nur mit „Konten sehen“; „Rückgängig“ statt Rückfrage beim Löschen (später)
 - [x] Konzept Systemlandschaft Test/Produktion mit Transportaufträgen, Sperre der Produktion, Rückweg Produktion → Test, Umschalter in der Oberfläche (#52) – Konzept in docs/konzept-systemlandschaft.md, geprüft; Entscheidungen E1–E14 am 2026-11-16 nach Empfehlung, E1 mit dringendem Weg (Rückgängig/Korrektur ohne Wartezeit), E8 Abstand frei einstellbar; nächster Schritt: Job 1 (Markierung, Umschalter) (job systemlandschaft-konzept-f1c2)
 
 ## Kern 3 – Daten, KI, Recht
@@ -517,6 +522,7 @@ Entscheidung 2026-11-17 (Maintainer, Verwaltung am Handy): Kritische Verwaltungs
 - [x] Vereinsstruktur Teil 3b-ii: Transport-Oberfläche für Struktur – Plan-Schritte Abteilungen/Beitragsarten/Gruppen/Bindungen in der Vorschau, Hinweise key_missing usw., „wirkt für N Personen“ je Bindung mit Bestätigung (confirm_reach/confirm_structure), Option „mit Abteilungen“, Web-Terminal-Bestätigung; Hilfe (aus Spec 3b-i) (job vereinsstruktur-3b-ii-ui-a269)
 - [ ] Kleinkram (aus vereinsstruktur-3b-ii, niedrig): Grenze confirm_reach in readAction (200) passt nicht zu ask (Struktur-Schritte + role:<id> bis 64) – in ask gegen plan.reaches() prüfen; Namen von Abteilungen/Beitragsarten/Gruppen in der Stand-Datei begrenzen (sonst verwirft parseConfirm >256 Zeichen stumm); key_missing-Text „Verbindungen zu Rollen werden übersprungen“; Fokusring an Kästchen/Schalter; Body-Limit 64 KiB prüfen
 - [~] Vereinsstruktur Teil 4: Rechte mit Geltungsbereich – Abteilungsleitung verwaltet nur ihre Abteilung (Kern-Rechteprüfung, Mitglieder-API, Module über SDK) (Entscheidung 2026-11-13) (job vereinsstruktur-4-geltungsbereich-3f8c)
+- [ ] Vereinsstruktur Teil 4-ii: Oberfläche und Schreibpfade für Rechte mit Geltungsbereich (Zuweisung mit Abteilung im Rollen-/Konten-Dialog, Schreibhandler Mitglieder auf Scope, Hilfe, i18n, Browserprüfung); Teil 4b: Module über SDK (aus Spec 4-i)
 - [ ] Vereinsstruktur Teil 5: Gruppen für Module (Chat, Kalender-Zielgruppen, Postfach-Verteiler) über die Kern-API (Entscheidung 2026-11-13)
 - [ ] Module: Einrichtungs-Assistent (provides.setup, GET /vos/setup, vos-setup.v1, Komponente in web/ui) – Teil 2 aus rollen-vorschlaege-9d69
 - [x] Module: Rechte beim Hinzufügen vorschlagen – Manifest-Angabe für empfohlene Rollen je Recht (provides.roleHints o. ä.), Vorschlag im Zustimmungsdialog, Übernahme nur nach Bestätigung mit Eskalationsregeln; dazu SDK-Muster „Einrichtungs-Assistent“ für Module mit Pflicht-Einstellungen (Entscheidung 2026-11-13) (job rollen-vorschlaege-9d69)
@@ -706,20 +712,45 @@ Entscheidung 2026-11-19 (Maintainer): R6–R9 und R12 freigegeben. Verkauf bewus
 - [ ] Kleinkram (aus imkerei-verkauf-3e-i, niedrig): clientId-Wiederholung vor der 14-Tage-Datumsprüfung prüfen (später Offline-Retry bekommt sonst 400 statt 200); Listen/CSV ohne from/to begrenzen; Belege an Verkaufs-Lagerbewegungen bewusst erlauben oder sperren; Konto nur mit imkerei.verkauf bekommt /api/me 403 (mit 3e-ii klären)
 - [x] Imkerei 3e-ii: Verkauf – Oberfläche: Schnellverkauf (offline), Verkaufsliste, Storno, Kunden mit Export/Löschen, Preise je Fertigware, Schalter „gewerblich“ mit Erklärung der Fristen, Auswertung (aus Spec 3e-i) (job imkerei-verkauf-3e-ii-5858)
 - [ ] Kleinkram (aus imkerei-verkauf-3e-ii, niedrig): „Später/Jetzt nicht“ im Preis-Assistenten verwerfen ungespeicherte Preise ohne Warnung; CSV-Spaltenköpfe „Kanal/Zahlart“ an Oberfläche angleichen („Verkaufsweg/Bezahlung“); SalesSummary unbegrenzt im Speicher (für gewerbliche Großbetriebe ggf. SQL-Aggregation); Geschenk/Eigenverbrauch 0 € mit NONE in Konzept festhalten
-- [ ] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19)
+Entscheidung 2026-11-19 (Maintainer): R10/R11 entfallen – Rechnungen (Job 3f) baut VereinOS nicht; gewerbliche Imker nutzen eigene Buchungsprogramme, VereinOS liefert dafür die DATEV-Schnittstelle (3e-iii).
+- [~] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19) (job imkerei-datev-c1cf)
 Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
-- [~] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
+- [x] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
+  - [ ] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft)
 - [~] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme) (job imkerei-offline-aktionen-6ac5)
 - [~] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
 - [~] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
 - [~] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
-- [~] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
-- [~] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
+- [x] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
+- [x] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
+  - [ ] Kleinkram K1: Hilfe de/backup.md nennt noch „Kern und Supervisor“ und „Journal“; „Gesichert“ zählt Speichern/Drucken auch bei verworfenem Download; Audit-Eintrag vor Anfrage kann ohne Anfrage bleiben
+  - [ ] K2-Anbindung: nach Merge von K2 syshealth.BackupSource über Adapter auf K1 backupstatus.Source verdrahten (newBackupStatus(c) → Report(ctx).Summary() → Configured/LastSuccess/LastFailure/FailureCode)
 - [~] Kern K2: Systemzustand-Seite mit Warnungen an Admins (Backup, Zertifikat, Platte, Modul gestört, Update verfügbar) über Kern-Benachrichtigungen; Server-Updates: Hinweis „neue Version“, unattended-upgrades und Firewall in install.sh (job kern-systemzustand-4e23)
+- [ ] Kern K1 Teil 2: Notfallblatt zum Ausdrucken; Wiederherstellungsprobe (verify mit Identität) mit vierteljährlicher Erinnerung (Migration für Datum der letzten Probe); Schlüssel wechseln/weitere Empfänger in der Oberfläche (aus Spec K1)
+- [ ] Kern K2-ii: signierte Release-Info release.json mit kind security|feature (CRA) und echte UpdateSource in coreupdate – Hinweis „neue Kern-Version verfügbar“ (aus Spec K2)
+- [ ] Kern K2-iii: install.sh richtet unattended-upgrades und Firewall (nftables) nach Rückfrage ein, --no-… zum Abwählen, idempotent, vorhandene Regeln nicht überschreiben (aus Spec K2)
 - [ ] Kern K3: Backup automatisch außer Haus (SFTP/WebDAV/S3, Anzeige letzte Übertragung)
-- [~] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
+- [x] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
+  - [ ] K4 Teil 2: Import prüft joined_on gegen birth_date zeilenweise (ohne Wert preiszugeben); Suche über neue Felder; Kleinkram: Fristsatz nicht unter jedem Schalter wiederholen, 403 beim Eintrittsdatum mit Handlungshinweis, Anschrift als Gruppe (optional), M3-Switch in web/ui, Checkpoint-Fehlerpfad testen
+- [ ] Kern K4 Teil 2: Stammdaten in Import/Export (clubimport/clubexport) sowie Spaltenwahl, Suche und Filter in der Mitgliederliste (aus Spec K4)
 - [ ] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen
-- [~] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
+- [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
+- [ ] Beiträge V1: Kern Rückweg-API departments/memberships/register, Mitglieds-Pseudonym, subject_kind=member mit allen Auslösern (docs/konzept-beitraege.md Abschnitt 10; ≤ 12 AK, sonst V1-1/V1-2)
+- [ ] Beiträge V3a: Kern leitet Modul-Datenschlüssel ab (deriveKey, HKDF), Supervisor legt ihn in moduleSecretsDir ab; Markierung restored_at bei Restore/Update-Schnappschuss (docs/konzept-beitraege.md Abschnitt 9/10; ≤ 12 AK)
+- [ ] Beiträge V3b: kein stiller neuer core.key bei Moduldaten (--new-core-key), docs/backup.md Datenverlust und Wiederherstellung – nach V3a (≤ 12 AK)
+- [ ] Beiträge B1a: Modul-Gerüst modules/beitraege, settings ohne Gläubiger, Sätze, Ermäßigungen, Zahler – nach V1 (docs/konzept-beitraege.md; ≤ 12 AK)
+- [ ] Beiträge B1b: Sollstellung mit Vorschau und Pseudonym-Sperre, Storno/Korrektur, Zahlungen von Hand, Guthaben, offene Posten, Erase/Export – nach B1a; Mensch-Prüfpunkt R6 vor Merge (≤ 12 AK)
+- [ ] Beiträge B2a: Mandate Backend (Verschlüsselung, key_check, IBAN-Prüfung, holder_member, audit IBAN_SHOWN, Fristlauf) – nach B1b, V3a, V3b; Mensch-Prüfpunkte R5, R7 (≤ 12 AK)
+- [ ] Beiträge B2b: Gläubiger-Felder, Änderung/Widerruf/Verfall, Mandatsformular mit prenotices, Kontoinhaber-Auskunft – nach B2a; Mensch-Prüfpunkte R1, R2, R3 (≤ 12 AK)
+- [ ] Beiträge B3a: Einzugslauf, pain.008.001.08 deterministisch mit XSD-Test, Bankarbeitstage, Download-Regeln, Restore-Sperre – nach B2b; Mensch-Prüfpunkt R4 (≤ 12 AK, sonst B3a-1/B3a-2)
+- [ ] Beiträge B3b: Vorabankündigung, Rücklastschrift je Posten, Erstattung, Wiedereinzug, Kassenprüfungsliste – nach B3a; R8 (≤ 12 AK)
+- [ ] Beiträge B4a: Oberfläche Sollliste, Sätze, Ermäßigungen, Zahler mit Browserprüfung – nach B1b (≤ 12 AK)
+- [ ] Beiträge B4b: Oberfläche Zahlungen, offene Posten, Einrichtungs-Assistent (provides.setup) – nach B4a, B2b, V2 (≤ 12 AK)
+- [ ] Beiträge B5: Oberfläche Mandate, Einzugslauf, Rücklastschriften – nach B3b, B4b (≤ 12 AK)
+- [ ] Beiträge B6: Abrechnung je Abteilung (Soll/Ist/offen, CSV), DATEV optional nach Muster Imkerei 3e-iii – nach B3b (≤ 12 AK)
+- [ ] Beiträge B7: Vorabankündigung und Erinnerung per E-Mail – nach B3b, K4, K5; R9 (≤ 12 AK)
+- [ ] Beiträge B8: Zahlungsabgleich aus CAMT.053 und Bank-CSV (Vorschlag, Bestätigung durch Mensch) – nach B3b (≤ 12 AK)
+- [ ] Kern: core.key rotieren (zweiphasig, TOTP, Prüfprotokoll-Kette, JWKS alt/neu, Pseudonyme und sub je Modul, /vos/rekey) – später, nach V1 und V3b (docs/konzept-beitraege.md Abschnitt 10 „Später“)
 - [ ] Imkerei Etappe 3: Lager, Honig, Verkauf, Nachweise vollständig (Bestandsregister, Wanderschild, Stockkarte je Volk), Kalender, Königinnen, Ernten
 - [ ] Imkerei Etappe 4: KI-Funktionen (Diktat, Wabenfoto) über das KI-Gateway des Kerns (#26), Daten aus Stockkarte importieren (Umzug bestehender Installationen)
 - [x] Supervisor: Backup und Wiederherstellung für Module mit `database: sqlite` (Volume konsistent sichern, z. B. SQLite-Backup-API oder kurzes Anhalten) – Voraussetzung für Chat und Imkerei mit SQLite (job sqlite-backup-0f24)
