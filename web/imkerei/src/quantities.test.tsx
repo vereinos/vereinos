@@ -146,10 +146,10 @@ describe('hints of the treatment dialog', () => {
   it('a chosen product without lot says the medicine record misses it; saving works with and without', async () => {
     const server = new FakeServer().install();
     const d = await newTreatment(server);
-    const lot = field(d, 'Charge (optional)');
-    expect(reason(lot)).not.toContain('Ohne Charge');
+    const lot = field(d, 'Charge des Mittels (optional)');
+    expect(reason(lot)).not.toContain('Ohne Charge des Mittels');
     await type(field<HTMLSelectElement>(d, 'Mittel'), VARROMED);
-    expect(reason(lot)).toContain('Ohne Charge fehlt sie im Bestandsbuch.');
+    expect(reason(lot)).toContain('Ohne Charge des Mittels fehlt sie im Bestandsbuch.');
     await submit(d, 'Speichern');
     expect(server.lastBody('POST', '/api/actions').details).toEqual({ type: 'TREATMENT', product: 'VarroMed', productId: VARROMED, quantity: null, unit: 'ml' });
 
@@ -158,8 +158,8 @@ describe('hints of the treatment dialog', () => {
     const again = dialog();
     await type(field<HTMLSelectElement>(again, 'Art'), 'TREATMENT');
     await type(field<HTMLSelectElement>(again, 'Mittel'), VARROMED);
-    await type(field(again, 'Charge (optional)'), 'AB12');
-    expect(reason(field(again, 'Charge (optional)'))).not.toContain('Ohne Charge');
+    await type(field(again, 'Charge des Mittels (optional)'), 'AB12');
+    expect(reason(field(again, 'Charge des Mittels (optional)'))).not.toContain('Ohne Charge des Mittels');
     await submit(again, 'Speichern');
     expect(server.lastBody('POST', '/api/actions').details).toMatchObject({ lotNumber: 'AB12' });
   });
@@ -187,7 +187,7 @@ describe('the stock', () => {
     await click(button(app.container, 'Buchen für Varroxal'));
     const d = dialog();
     await type(field(d, 'Lieferant'), 'Apotheke');
-    await type(field(d, 'Charge'), 'AB12');
+    await type(field(d, 'Charge des Mittels'), 'AB12');
     await type(field<HTMLSelectElement>(d, 'Einheit'), 'kg');
     await type(field(d, 'Menge'), '1000000,001');
     await submit(d, 'Buchen');
