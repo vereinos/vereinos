@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -18,7 +19,7 @@ import (
 // endpoint for the back channel.
 func wireCalendar(c *core, deskAPI *desk.Handler) ([]server.Option, http.Handler, error) {
 	if c.calendar == nil {
-		svc, err := newCalendar(c.st, c.roles, c.mods.urls, c.publicURL)
+		svc, err := newCalendar(c.st, c.audit, c.roles, c.mods.urls, c.publicURL)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -42,10 +43,12 @@ func wireCalendar(c *core, deskAPI *desk.Handler) ([]server.Option, http.Handler
 
 // newCalendar builds the calendar service: its sources are the registered
 // OIDC clients, read at every call, so a module set later shows up without
-// a restart; a module links only to the address urls returns for it.
-func newCalendar(st *store.Store, rights calendar.Rights, urls func() map[string]string, publicURL string) (*calendar.Service, error) {
+// a restart; a module links only to the address urls returns for it. log
+// records the changes of the club events.
+func newCalendar(st *store.Store, log *audit.Log, rights calendar.Rights, urls func() map[string]string, publicURL string) (*calendar.Service, error) {
 	return calendar.New(calendar.Options{
 		Store:      st,
+		Audit:      log,
 		Rights:     rights,
 		Clients:    func(ctx context.Context) ([]oidc.Client, error) { return oidc.ListClients(ctx, st) },
 		ModuleURLs: urls,

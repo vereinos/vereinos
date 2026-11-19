@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
@@ -86,6 +87,7 @@ type env struct {
 	rights  rightsMap
 	modules map[string]*manifest.Manifest
 	logs    *bytes.Buffer
+	audit   *audit.Log
 	n       int
 }
 
@@ -101,14 +103,19 @@ func imkerei() *manifest.Manifest {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, st: storetest.New(t), now: time.Date(2026, 10, 25, 8, 0, 0, 0, time.UTC), rights: rightsMap{}, logs: &bytes.Buffer{}}
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{Key: bytes.Repeat([]byte{0x5a}, audit.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, st: st, audit: log, now: time.Date(2026, 10, 25, 8, 0, 0, 0, time.UTC), rights: rightsMap{}, logs: &bytes.Buffer{}}
 	brett := imkerei()
 	brett.ID, brett.Name, brett.Provides.Rights, brett.Provides.Calendar = "brett", map[string]string{"de": "Aushang", "en": "Notice board"}, nil, nil
 	quiet := imkerei()
 	quiet.ID, quiet.Permissions, quiet.Provides.Calendar = "still", nil, nil
 	e.modules = map[string]*manifest.Manifest{"imkerei": imkerei(), "brett": brett, "still": quiet}
 	s, err := New(Options{
-		Store: e.st, Rights: e.rights,
+		Store: e.st, Rights: e.rights, Audit: log,
 		Clients: func(context.Context) ([]oidc.Client, error) {
 			out := []oidc.Client{}
 			for _, id := range []string{"brett", "imkerei", "still"} {
