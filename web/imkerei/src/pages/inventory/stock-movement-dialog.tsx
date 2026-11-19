@@ -213,7 +213,7 @@ export function StockMovementForm({
         </Field>
       )}
       {honey && (
-        <Field label={t('inventory.movement.lot')} hint={t('inventory.movement.honeyLotHint')} error={errors.lotNumber}>
+        <Field label={t('honey.field.lotNumber')} hint={t('inventory.movement.honeyLotHint')} error={errors.lotNumber}>
           <select className={selectClass()} {...register('lotNumber')}>
             <option value="">{t('inventory.field.choose')}</option>
             {(lots.data ?? []).map((l) => (
