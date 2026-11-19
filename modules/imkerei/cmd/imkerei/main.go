@@ -44,6 +44,9 @@ type config struct {
 	// geocoder is the base URL of the address search online (Nominatim)
 	// or "off".
 	geocoder string
+	// minFree is the free space in MB below which uploads of receipts
+	// stop (507); "" is the default.
+	minFree string
 }
 
 func configFromEnv(getenv func(string) string) config {
@@ -71,6 +74,7 @@ func configFromEnv(getenv func(string) string) config {
 		// The same operator as the default tiles (decision of the
 		// maintainer, 2026-11-03).
 		geocoder: or("IMKEREI_GEOCODER", "https://nominatim.openstreetmap.org"),
+		minFree:  getenv("IMKEREI_MIN_FREE_MB"),
 	}
 }
 
@@ -191,6 +195,19 @@ func loopback(host string) bool {
 // loadZone loads the time zone of the club. A wrong one would move when
 // the medicine record is deleted, so there is no fallback; "Local" is
 // refused because it depends on the host.
+// minFreeBytes reads IMKEREI_MIN_FREE_MB: whole megabytes (MiB) from 1
+// to 1 048 576; "" is api.DefaultMinFreeBytes.
+func minFreeBytes(mb string) (uint64, error) {
+	if mb == "" {
+		return api.DefaultMinFreeBytes, nil
+	}
+	n, err := strconv.ParseUint(mb, 10, 64)
+	if err != nil || n < 1 || n > 1<<20 {
+		return 0, fmt.Errorf("IMKEREI_MIN_FREE_MB must be a whole number of megabytes from 1 to 1048576")
+	}
+	return n << 20, nil
+}
+
 func loadZone(name string) (*time.Location, error) {
 	if name == "Local" {
 		return nil, fmt.Errorf("imkerei: VOS_TIMEZONE %q: not an IANA time zone", name)
@@ -323,6 +340,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	minFree, err := minFreeBytes(cfg.minFree)
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "imkerei.db"), store.Options{Location: loc})
 	if err != nil {
 		return err
@@ -349,7 +370,7 @@ func run(log *slog.Logger) error {
 	client := coreClient()
 	// The issuer is the public address of the core, where the UI loads the
 	// top bar from.
-	apiCfg := api.Config{Store: st, Files: dir, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer, Map: mapCfg, Geocoder: geoCfg}
+	apiCfg := api.Config{Store: st, Files: dir, Uploads: api.UploadLimits{MinFreeBytes: minFree}, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer, Map: mapCfg, Geocoder: geoCfg}
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("imkerei: loading the JWKS of the core failed", "err", err)

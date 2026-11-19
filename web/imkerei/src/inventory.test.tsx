@@ -375,10 +375,11 @@ describe('the stock page', () => {
       'Charge D4Rest 1 ml · ohne Ablaufdatum',
     ]);
     const moves = [...d.querySelectorAll('section')[1]!.querySelectorAll('li')].map((l) => l.textContent);
+    // Each movement ends with its receipts (Belege), closed.
     expect(moves).toEqual([
-      'Korrektur · 28.10.2026-2,5 ml',
-      'Verbrauch · 25.10.2026-5 mlVolk 1Charge B2',
-      'Erwerb · 01.09.2026+1 lCharge A1 · Lieferant: Apotheke am Markt · Ablauf 31.10.2026',
+      'Korrektur · 28.10.2026-2,5 mlBelege',
+      'Verbrauch · 25.10.2026-5 mlVolk 1Charge B2Belege',
+      'Erwerb · 01.09.2026+1 lCharge A1 · Lieferant: Apotheke am Markt · Ablauf 31.10.2026Belege',
     ]);
     expect(button(d, 'Volk 1').getAttribute('href')).toBe('/hives/h1');
     expect(controls(d).filter((n) => /löschen|bearbeiten/i.test(n))).toEqual([]);

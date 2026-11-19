@@ -353,6 +353,8 @@ else
 	# from tile.openstreetmap.org, and the address search asks the test core
 	# (GeocoderHost in geocoder.go), never nominatim.openstreetmap.org. Other
 	# modules (the chat) ignore IMKEREI_MAP_TILES and IMKEREI_GEOCODER.
+	# Receipts need free space in /data (IMKEREI_MIN_FREE_MB, default 512),
+	# the tmpfs has 64 MB.
 	docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
 		--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \
 		--memory "${memory:-64}m" --memory-swap "${memory:-64}m" --cpus "${cpus:-0.5}" \
@@ -361,7 +363,7 @@ else
 		-e VOS_OIDC_ISSUER=http://localhost:8399 -e VOS_OIDC_CLIENT_ID="$module" \
 		-e VOS_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret -e VOS_CORE_URL=http://127.0.0.1:8399 \
 		-e IMKEREI_MAP_TILES='http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png' \
-		-e IMKEREI_GEOCODER='http://geocoder-test2345.localhost:8399' \
+		-e IMKEREI_GEOCODER='http://geocoder-test2345.localhost:8399' -e IMKEREI_MIN_FREE_MB=1 \
 		-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" \
 		"$image_module" >/dev/null 2>>"$out/build.log" ||
 		setup_failed "Das Modul $module ließ sich nicht starten (siehe build.log)."

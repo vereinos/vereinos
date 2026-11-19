@@ -385,3 +385,19 @@ func TestRunRefusesGeocoder(t *testing.T) {
 		t.Errorf("database opened before the check: %v", entries)
 	}
 }
+
+func TestMinFreeBytes(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want uint64
+		ok   bool
+	}{
+		{"", 512 << 20, true}, {"1", 1 << 20, true}, {"2048", 2048 << 20, true}, {"1048576", 1 << 40, true},
+		{"0", 0, false}, {"-1", 0, false}, {"1.5", 0, false}, {"512MB", 0, false}, {"1048577", 0, false},
+	} {
+		got, err := minFreeBytes(tc.in)
+		if (err == nil) != tc.ok || got != tc.want {
+			t.Errorf("minFreeBytes(%q) = %d, %v", tc.in, got, err)
+		}
+	}
+}

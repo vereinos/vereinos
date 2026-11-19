@@ -6,7 +6,7 @@ import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signI
 // einlagern" → fill 4 jars (the preview takes 4 glasses) → labels from the
 // page of the server in a new tab → the trace with print and CSV → the
 // finished goods with their lot in the stock, booked by hand only with a
-// lot. Lot numbers and names are unique per person and all projects share
+// lot; a receipt at the lot (3d). Lot numbers and names are unique per person and all projects share
 // one: each project has its own.
 test('Honig', async ({ page, vos }, info) => {
   const n = names(info, 'Honig');
@@ -143,6 +143,22 @@ test('Honig', async ({ page, vos }, info) => {
   expect(file.type).toContain('text/csv');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await vos.check('Charge mit Abfüllung und Rückverfolgung');
+
+  // 3d: a receipt at the lot (an image, shown inline), deleted again after asking.
+  const receipts = page.locator('details').filter({ has: page.getByText(t('attachments.title'), { exact: true }) });
+  await receipts.getByText(t('attachments.title'), { exact: true }).click();
+  await receipts.locator('input[type="file"]:not([capture])').setInputFiles({
+    name: 'Befund Wassergehalt.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await expect(receipts.getByRole('link', { name: 'Befund Wassergehalt.png', exact: true })).toBeVisible();
+  await vos.check('Beleg an der Charge');
+  await receipts.getByRole('button', { name: t('attachments.delete', { name: 'Befund Wassergehalt.png' }), exact: true }).click();
+  const removeReceipt = page.getByRole('dialog', { name: t('attachments.deleteTitle', { name: 'Befund Wassergehalt.png' }) });
+  await vos.check('Beleg löschen');
+  await removeReceipt.getByRole('button', { name: t('action.delete'), exact: true }).click();
+  await expect(receipts.getByText(t('attachments.empty'), { exact: true })).toBeVisible();
 
   // The list of lots.
   await openMenuEntry(page, 'nav.honey');

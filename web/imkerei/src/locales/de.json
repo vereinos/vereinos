@@ -720,6 +720,38 @@
       "withdrawalHint": "Aus der Packungsbeilage. Leer lassen, wenn es keine gibt."
     }
   },
+  "attachments": {
+    "title": "Belege",
+    "empty": "Noch keine Belege.",
+    "hint": "PDF, JPEG, PNG oder WebP, höchstens 10 MB.",
+    "takePhoto": "Foto aufnehmen",
+    "chooseFile": "Datei wählen",
+    "uploading": "Beleg wird hochgeladen …",
+    "delete": "Beleg „{{name}}“ löschen",
+    "deleteTitle": "Beleg „{{name}}“ löschen?",
+    "deleteText": "Die Datei ist danach weg.",
+    "protected": "Aufbewahrt wie das Bestandsbuch",
+    "offline": "Belege gehen nur mit Netz.",
+    "heic": "Dieses Foto lässt sich hier nicht umwandeln. Stelle die Kamera auf „Maximale Kompatibilität“ (Einstellungen → Kamera → Formate) und nimm es noch einmal auf.",
+    "type": {
+      "pdf": "PDF",
+      "jpeg": "JPEG-Bild",
+      "png": "PNG-Bild",
+      "webp": "WebP-Bild"
+    },
+    "error": {
+      "tooLarge": "Die Datei ist größer als 10 MB.",
+      "quota": "Der Platz für deine Belege ist voll. Lösche Belege, die du nicht mehr brauchst.",
+      "type": "Diese Datei geht nicht. Erlaubt sind PDF, JPEG, PNG und WebP.",
+      "busy": "Es laden gerade schon zwei Belege hoch. Warte kurz und versuche es noch einmal.",
+      "storage": "Auf dem Server ist gerade kein Platz frei. Bitte gib der Vereinsverwaltung Bescheid.",
+      "limit": "Hier hängen schon 20 Belege, mehr geht nicht.",
+      "name": "Der Dateiname geht nicht. Benenne die Datei um (1 bis 200 Zeichen).",
+      "protected": "Dieser Beleg wird aufbewahrt wie das Bestandsbuch und lässt sich nicht löschen.",
+      "network": "Keine Verbindung. Versuche es noch einmal, wenn du Netz hast.",
+      "generic": "Das hat nicht geklappt. Versuche es noch einmal."
+    }
+  },
   "inventory": {
     "title": "Lager",
     "manageProducts": "Eigene Mittel verwalten",
