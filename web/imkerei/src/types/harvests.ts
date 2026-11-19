@@ -45,8 +45,11 @@ interface HarvestBase {
   waterContent: number | null;
   /** Computed by the server, honey type "heide" included; null without water content. */
   waterContentRating: WaterRating | null;
+  /** ID and number of the lot only for the keeper (role OWNER); null for helpers. */
   honeyLotId: string | null;
   honeyLotNumber: string | null;
+  /** Whether the harvest went into a lot, for everyone who reads it. */
+  inLot: boolean;
   withdrawalConflicts: WithdrawalConflict[];
   createdAt: string;
 }

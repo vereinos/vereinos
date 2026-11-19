@@ -42,8 +42,8 @@ COPY modules/chat ./modules/chat
 RUN rm -rf ./modules/chat/internal/webui/static
 COPY --from=web /src/modules/chat/internal/webui/static ./modules/chat/internal/webui/static
 ARG TARGETARCH
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o /out/vos-chat ./modules/chat/cmd/vos-chat \
- && mkdir -m 0700 /out/data
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o /out/vos-chat ./modules/chat/cmd/vos-chat
+RUN mkdir -m 0700 /out/data
 # Licence texts of the Go modules and npm packages in the image, from the
 # module cache and node_modules (packaging/notices, docs/installation.md).
 COPY packaging/notices ./packaging/notices
@@ -58,8 +58,7 @@ ARG VERSION=dev
 ARG SOURCE_DATE_EPOCH=0
 COPY packaging/sbom ./packaging/sbom
 COPY --from=web /src/web/pnpm-lock.yaml /src/web/pnpm-lock.yaml
-RUN CGO_ENABLED=0 go run ./packaging/sbom -name vos-chat -version "$VERSION" -time "$SOURCE_DATE_EPOCH" \
-	go /out/vos-chat npm /src/npm-list.json -lock /src/web/pnpm-lock.yaml >/out/sbom.cdx.json
+RUN CGO_ENABLED=0 go run ./packaging/sbom -name vos-chat -version "$VERSION" -time "$SOURCE_DATE_EPOCH" go /out/vos-chat npm /src/npm-list.json -lock /src/web/pnpm-lock.yaml >/out/sbom.cdx.json
 
 FROM scratch
 COPY --from=build /out/vos-chat /vos-chat

@@ -279,9 +279,15 @@ export function reachToConfirm(err: unknown): number | null {
   return typeof reach === 'number' && Number.isInteger(reach) && reach >= 0 ? reach : null;
 }
 
-/** Rights that make binding to a rule group need a confirmation of its reach (roles.Sensitive). */
-export function isSensitiveRight(right: string): boolean {
-  return right === RIGHT_ROLES_WRITE || right.startsWith('core.accounts.');
+/**
+ * The sensitive rights that make the core ask to confirm the reach (409
+ * confirmation_required with rights, roles.Sensitive), in its order; []
+ * for any other error or an answer without them.
+ */
+export function rightsToConfirm(err: unknown): string[] {
+  if (reachToConfirm(err) === null) return [];
+  const rights = ((err as ApiError).body as { rights?: unknown } | undefined)?.rights;
+  return Array.isArray(rights) ? rights.filter((r): r is string => typeof r === 'string') : [];
 }
 
 /** Deletes the role; the core takes it from every account and records that. */

@@ -854,7 +854,7 @@
       "title": "Reichweite bestätigen",
       "count_one": "Diese Rolle wirkt dann für {{count}} Person.",
       "count_other": "Diese Rolle wirkt dann für {{count}} Personen.",
-      "why": "Die Rolle hängt an einer Regelgruppe. Wer künftig unter die Regel fällt, bekommt die Rolle ohne weitere Rückfrage.",
+      "why": "Die Rolle ist mit einer Regelgruppe verbunden. Wer künftig unter die Regel fällt, bekommt die Rolle ohne weitere Rückfrage.",
       "rights": "Sensible Rechte der Rolle: {{rights}}",
       "help": "Hilfe: Rollen über Gruppen",
       "cancel": "Abbrechen",
@@ -863,22 +863,22 @@
     },
     "groups": {
       "title": "Gruppen",
-      "count_one": "An {{count}} Gruppe gebunden",
-      "count_other": "An {{count}} Gruppen gebunden",
-      "countNone": "An keine Gruppe gebunden",
+      "count_one": "Mit {{count}} Gruppe verbunden",
+      "count_other": "Mit {{count}} Gruppen verbunden",
+      "countNone": "Mit keiner Gruppe verbunden",
       "loading": "Gruppen werden geladen …",
       "loadErrorShort": "Gruppen konnten nicht geladen werden",
       "loadError": "Die Gruppen dieser Rolle konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
-      "intro": "Wer heute in einer dieser Gruppen ist und ein Konto hat, hat die Rolle. Binden und Lösen gelten sofort, ohne „Speichern“.",
-      "noRead_one": "Die Rolle ist an {{count}} Gruppe gebunden. Welche das ist, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe binden.",
-      "noRead_other": "Die Rolle ist an {{count}} Gruppen gebunden. Welche das sind, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe binden.",
-      "empty": "Diese Rolle ist an keine Gruppe gebunden.",
+      "intro": "Wer heute in einer dieser Gruppen ist und ein Konto hat, hat die Rolle. Verbinden und Trennen gelten sofort, ohne „Speichern“.",
+      "noRead_one": "Die Rolle ist mit {{count}} Gruppe verbunden. Welche das ist, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe verbinden.",
+      "noRead_other": "Die Rolle ist mit {{count}} Gruppen verbunden. Welche das sind, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe verbinden.",
+      "empty": "Diese Rolle ist mit keiner Gruppe verbunden.",
       "unknownGroup": "Unbekannte Gruppe",
       "reach_one": "wirkt für {{count}} Person",
       "reach_other": "wirkt für {{count}} Personen",
-      "unbind": "Lösen",
-      "unbindTitle": "Gruppe lösen?",
+      "unbind": "Trennen",
+      "unbindTitle": "Gruppe trennen?",
       "unbindText": "Wer die Rolle „{{role}}“ nur über die Gruppe „{{group}}“ hat, verliert sie sofort und damit alle Rechte, die nur diese Rolle gibt.",
       "add": "Gruppe hinzufügen",
       "addTitle": "Gruppe hinzufügen",
@@ -890,17 +890,17 @@
         "manual": "{{name}} (von Hand)",
         "rule": "{{name}} (nach Regel)"
       },
-      "bind": "Binden",
-      "noCandidates": "Es gibt keine Gruppe, an die die Rolle noch nicht gebunden ist. Lege Gruppen unter „Verwaltung → Struktur → Gruppen“ an.",
+      "bind": "Verbinden",
+      "noCandidates": "Es gibt keine Gruppe, mit der die Rolle noch nicht verbunden ist. Lege Gruppen unter „Verwaltung → Struktur → Gruppen“ an.",
       "help": "Hilfe: Rollen über Gruppen",
       "notice": {
-        "bound": "Die Rolle ist an „{{name}}“ gebunden.",
-        "unbound": "Die Rolle ist von „{{name}}“ gelöst."
+        "bound": "Die Rolle ist mit „{{name}}“ verbunden.",
+        "unbound": "Die Rolle ist von „{{name}}“ getrennt."
       },
       "error": {
-        "adminNotAllowed": "Die Administration lässt sich nicht an eine Gruppe binden. Vergib sie direkt an einzelne Konten.",
-        "tooMany": "An diese Gruppe sind schon 10 Rollen gebunden. Löse zuerst eine andere Rolle von ihr.",
-        "forbidden": "Das darfst du nicht: Binden und Lösen kann nur, wer alle Rechte der Rolle selbst hat.",
+        "adminNotAllowed": "Die Administration lässt sich nicht mit einer Gruppe verbinden. Vergib sie direkt an einzelne Konten.",
+        "tooMany": "Mit dieser Gruppe sind schon 10 Rollen verbunden. Trenne zuerst eine andere Rolle von ihr.",
+        "forbidden": "Das darfst du nicht: Verbinden und trennen kann nur, wer alle Rechte der Rolle selbst hat.",
         "notFound": "Diese Gruppe oder Rolle gibt es nicht mehr. Die Liste ist neu geladen.",
         "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
       }
@@ -912,7 +912,7 @@
       "retry": "Erneut versuchen",
       "none": "Keine Rollen.",
       "direct": "direkt",
-      "viaGroupPrefix": "über Gruppe",
+      "viaGroup": "über Gruppe <a>{{group}}</a>",
       "viaHidden_one": "über eine Gruppe",
       "viaHidden_other": "über {{count}} Gruppen"
     }
@@ -3966,11 +3966,12 @@
     },
     "roles": {
       "title": "Rollen dieser Gruppe",
-      "intro": "Wer in der Gruppe ist und ein Konto hat, hat diese Rollen. Binden und lösen kannst du sie auf der Seite der Rolle.",
-      "count_one": "An diese Gruppe ist {{count}} Rolle gebunden.",
-      "count_other": "An diese Gruppe sind {{count}} Rollen gebunden.",
+      "intro": "Wer in der Gruppe ist und ein Konto hat, hat diese Rollen. Verbinden und trennen kannst du sie auf der Seite der Rolle.",
+      "count_one": "Mit dieser Gruppe ist {{count}} Rolle verbunden.",
+      "count_other": "Mit dieser Gruppe sind {{count}} Rollen verbunden.",
       "loading": "Rollen werden geladen …",
       "loadError": "Die Rollen konnten nicht geladen werden.",
+      "unknown": "Unbekannte Rolle",
       "help": "Hilfe: Rollen einer Gruppe",
       "lockedDelete": "An „{{name}}“ hängen Rollen. Löschen geht deshalb nur am Computer."
     }

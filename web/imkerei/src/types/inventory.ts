@@ -23,9 +23,12 @@ export const MAX_SUPPLIER = 200;
 export const MAX_STOCK_LOT = 100;
 export const MAX_STOCK_QUANTITY = 1_000_000_000;
 
-/** The categories items are kept in, in the order of the page; HONEY comes later. */
-export const STOCK_CATEGORIES = ['FEED', 'TREATMENT', 'SUPPLIES', 'PACKAGING', 'OTHER'] as const;
+/** The categories items are kept in, in the order of the page; HONEY is the finished goods of fillings. */
+export const STOCK_CATEGORIES = ['FEED', 'TREATMENT', 'SUPPLIES', 'PACKAGING', 'OTHER', 'HONEY'] as const;
 export type StockCategory = (typeof STOCK_CATEGORIES)[number];
+/** The categories a person creates items in: HONEY items come from fillings only. */
+export const CREATABLE_CATEGORIES = ['FEED', 'TREATMENT', 'SUPPLIES', 'PACKAGING', 'OTHER'] as const satisfies readonly StockCategory[];
+export type CreatableCategory = (typeof CREATABLE_CATEGORIES)[number];
 /** Working material: an item changes only among these, never to or from TREATMENT. */
 export const MATERIAL_CATEGORIES = ['FEED', 'SUPPLIES', 'PACKAGING', 'OTHER'] as const satisfies readonly StockCategory[];
 

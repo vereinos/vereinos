@@ -68,9 +68,11 @@ var (
 // ConfirmationError means a change gives a sensitive right
 // (access.RolesWrite or core.accounts.*) through a rule group and needs the
 // number of accounts it reaches as confirmation (HTTP 409
-// confirmation_required with reach).
+// confirmation_required with reach and rights). Rights are the sensitive
+// rights that ask for it, sorted.
 type ConfirmationError struct {
-	Reach int
+	Reach  int
+	Rights []access.Right
 }
 
 func (e *ConfirmationError) Error() string {
@@ -220,8 +222,10 @@ func (s *Service) rolesWithOrigins(ctx context.Context, q Querier, principal str
 		return []HeldRole{}, err
 	}
 	ids := make([]string, 0, len(held))
+	origins := make(map[string][]string, len(held))
 	for _, h := range held {
 		ids = append(ids, h.ID)
+		origins[h.ID] = h.Origins
 	}
 	rs, err := rolesByID(ctx, q, ids)
 	if err != nil {
@@ -229,8 +233,7 @@ func (s *Service) rolesWithOrigins(ctx context.Context, q Querier, principal str
 	}
 	out := make([]HeldRole, 0, len(rs))
 	for _, r := range rs {
-		i := slices.IndexFunc(held, func(h heldRole) bool { return h.ID == r.ID })
-		out = append(out, HeldRole{Role: r, Origins: held[i].Origins})
+		out = append(out, HeldRole{Role: r, Origins: origins[r.ID]})
 	}
 	return out, nil
 }
@@ -518,22 +521,30 @@ func Sensitive(r access.Right) bool {
 	return r == access.RolesWrite || strings.HasPrefix(string(r), "core.accounts.")
 }
 
-// confirmReach returns a ConfirmationError unless confirm equals the
-// reach of groups.
-func (s *Service) confirmReach(ctx context.Context, q Querier, groups []string, confirm *int) error {
+// confirmReach returns a ConfirmationError for the sensitive rights
+// unless confirm equals the reach of groups.
+func (s *Service) confirmReach(ctx context.Context, q Querier, groups []string, sensitive []access.Right, confirm *int) error {
 	reached, err := s.reachOf(ctx, q, groups)
 	if err != nil {
 		return err
 	}
 	if confirm == nil || *confirm != len(reached) {
-		return &ConfirmationError{Reach: len(reached)}
+		return &ConfirmationError{Reach: len(reached), Rights: sensitive}
 	}
 	return nil
 }
 
-// addsSensitive reports whether next holds a sensitive right old does not.
-func addsSensitive(next, old []access.Right) bool {
-	return slices.ContainsFunc(next, func(r access.Right) bool { return Sensitive(r) && !slices.Contains(old, r) })
+// addedSensitive returns the sensitive rights in next that old does not
+// hold, sorted.
+func addedSensitive(next, old []access.Right) []access.Right {
+	var out []access.Right
+	for _, r := range next {
+		if Sensitive(r) && !slices.Contains(old, r) {
+			out = append(out, r)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // BindGroup binds the role roleID to the group groupID on behalf of by:
@@ -597,8 +608,8 @@ func (s *Service) bindIn(ctx context.Context, tx *sql.Tx, by audit.Actor, origin
 	if n >= MaxGroupRoles {
 		return &ValidationError{Fields: map[string]string{"group": CodeTooMany}}
 	}
-	if kind == "rule" && slices.ContainsFunc(role.Rights, Sensitive) {
-		if err := s.confirmReach(ctx, tx, []string{groupID}, confirmReach); err != nil {
+	if sensitive := addedSensitive(role.Rights, nil); kind == "rule" && len(sensitive) > 0 {
+		if err := s.confirmReach(ctx, tx, []string{groupID}, sensitive, confirmReach); err != nil {
 			return err
 		}
 	}

@@ -50,8 +50,12 @@ type Open = { kind: 'create' } | { kind: 'rename'; group: Group } | { kind: 'del
 export interface GroupsState {
   notice?: 'deleted' | 'created' | 'wizardDone';
   id?: string;
-  /** "New group" with "By rule": the assistant continues at the rule; the name comes by handOverGroupName. */
-  start?: { key: string; kind: GroupKind };
+  /**
+   * "New group" with "By rule": the assistant continues at the rule; the
+   * name comes by handOverGroupName, the key is suggested from it again,
+   * as it could hint at the name.
+   */
+  start?: { kind: GroupKind };
 }
 
 /** The kind of a group as a chip. */
@@ -269,7 +273,7 @@ export function AdminGroupsPage() {
           if (kind === 'rule') {
             // A rule group needs its rule before it can exist: the assistant asks for it.
             handOverGroupName(v.name);
-            const state: GroupsState = { start: { key: v.key, kind } };
+            const state: GroupsState = { start: { kind } };
             navigate(GROUPS_WIZARD_PATH, { state });
             return { message: '' };
           }

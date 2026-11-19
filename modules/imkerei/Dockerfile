@@ -46,8 +46,8 @@ COPY modules/imkerei ./modules/imkerei
 RUN rm -rf ./modules/imkerei/internal/webui/static
 COPY --from=web /src/modules/imkerei/internal/webui/static ./modules/imkerei/internal/webui/static
 ARG TARGETARCH
-RUN GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -buildid=" -o /out/imkerei ./modules/imkerei/cmd/imkerei \
-	&& mkdir -p /out/data
+RUN GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -buildid=" -o /out/imkerei ./modules/imkerei/cmd/imkerei
+RUN mkdir -p /out/data
 # Licence texts of the Go modules and npm packages in the image, from the
 # module cache and node_modules (packaging/notices, docs/installation.md).
 COPY packaging/notices ./packaging/notices
@@ -62,8 +62,7 @@ ARG VERSION=dev
 ARG SOURCE_DATE_EPOCH=0
 COPY packaging/sbom ./packaging/sbom
 COPY --from=web /src/web/pnpm-lock.yaml /src/web/pnpm-lock.yaml
-RUN go run ./packaging/sbom -name vos-imkerei -version "$VERSION" -time "$SOURCE_DATE_EPOCH" \
-	go /out/imkerei npm /src/npm-list.json -lock /src/web/pnpm-lock.yaml >/out/sbom.cdx.json
+RUN go run ./packaging/sbom -name vos-imkerei -version "$VERSION" -time "$SOURCE_DATE_EPOCH" go /out/imkerei npm /src/npm-list.json -lock /src/web/pnpm-lock.yaml >/out/sbom.cdx.json
 
 FROM scratch
 COPY --from=build /out/imkerei /imkerei

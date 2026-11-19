@@ -71,7 +71,7 @@ export function RoleGroupsSection({
   open: boolean;
   onToggleOpen: () => void;
   withReauth: <T>(action: () => Promise<T>) => Promise<T>;
-  withReach: <T>(send: (confirmReach?: number) => Promise<T>, rights: readonly string[]) => Promise<T>;
+  withReach: <T>(send: (confirmReach?: number) => Promise<T>) => Promise<T>;
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
@@ -122,7 +122,7 @@ export function RoleGroupsSection({
   async function bind(groupId: string): Promise<string> {
     setNotice('');
     try {
-      await withReauth(() => withReach((n) => bindGroup(role.id, groupId, n), role.rights));
+      await withReauth(() => withReach((n) => bindGroup(role.id, groupId, n)));
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) void reload();
       return errorText(err);

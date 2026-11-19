@@ -2,9 +2,7 @@ package ui
 
 import (
 	"bytes"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/base64"
 	"encoding/csv"
 	"html/template"
 	"net/http"
@@ -24,10 +22,7 @@ import (
 var recordCSS string
 
 // recordCSP is the CSP of the printed record, with the hash of its style.
-var recordCSP = func() string {
-	sum := sha256.Sum256([]byte(recordCSS))
-	return "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}()
+var recordCSP = styleCSP(recordCSS)
 
 // Keeper is the keeper data in the head of the record; nil values get a
 // line to fill in.
@@ -314,16 +309,7 @@ var recordTemplate = template.Must(template.New("record").Parse(`<!doctype html>
 // RenderMedicineRecord writes the record as a page to print, in the
 // language of r.
 func RenderMedicineRecord(w http.ResponseWriter, r *http.Request, rec MedicineRecord) error {
-	var buf bytes.Buffer
-	if err := recordTemplate.Execute(&buf, rec.page(Lang(r))); err != nil {
-		return err
-	}
-	h := w.Header()
-	SetHTMLHeaders(h)
-	h.Set("Content-Security-Policy", recordCSP)
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(buf.Bytes())
-	return nil
+	return renderStyled(w, recordTemplate, recordCSP, rec.page(Lang(r)))
 }
 
 // csvText guards a text cell against formulas in spreadsheets: a cell

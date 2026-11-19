@@ -48,8 +48,8 @@ func TestAPIGroupBindings(t *testing.T) {
 		{"unknown role", acct("root"), "PUT", Prefix + "/missing/groups/" + ruleGroup, "", false, 404, `{"error":"not_found"}`},
 		{"unknown group", acct("root"), "PUT", Prefix + "/lesen/groups/" + noGroup, "", false, 404, `{"error":"not_found"}`},
 		{"admin", acct("root"), "PUT", Prefix + "/admin/groups/" + ruleGroup, "", false, 400, `{"error":"admin_not_allowed"}`},
-		{"sensitive role without confirmation", acct("kw"), "PUT", bind, "", false, 409, `{"error":"confirmation_required","reach":1}`},
-		{"sensitive role with a wrong reach", acct("kw"), "PUT", bind, `{"confirm_reach":2}`, false, 409, `{"error":"confirmation_required","reach":1}`},
+		{"sensitive role without confirmation", acct("kw"), "PUT", bind, "", false, 409, `{"error":"confirmation_required","reach":1,"rights":["core.roles.write"]}`},
+		{"sensitive role with a wrong reach", acct("kw"), "PUT", bind, `{"confirm_reach":2}`, false, 409, `{"error":"confirmation_required","reach":1,"rights":["core.roles.write"]}`},
 		{"invalid body", acct("kw"), "PUT", bind, `{"confirm_reach":"1"}`, false, 400, `{"error":"invalid_body"}`},
 		{"unknown field", acct("kw"), "PUT", bind, `{"reach":1}`, false, 400, `{"error":"invalid_body"}`},
 		{"unbind a role it may not withdraw", acct("kw"), "DELETE", Prefix + "/imker/groups/" + manGroup, "", false, 403, `{"error":"forbidden"}`},
@@ -128,11 +128,13 @@ func TestAPISetRightsConfirmation(t *testing.T) {
 	a := newGroupAPI(t)
 	a.must(a.svc.BindGroup(a.ctx, root, "lesen", ruleGroup, nil))
 	path := Prefix + "/lesen/rights"
-	rec := a.do(acct("root"), "PUT", path, `{"rights":["core.accounts.read","core.members.read"]}`)
-	if rec.Code != http.StatusConflict || strings.TrimSpace(rec.Body.String()) != `{"error":"confirmation_required","reach":1}` {
+	// Only the new sensitive rights, sorted: core.roles.read is not one.
+	const rights = `"rights":["core.roles.write","core.members.read","core.roles.read","core.accounts.read"]`
+	rec := a.do(acct("root"), "PUT", path, `{`+rights+`}`)
+	if rec.Code != http.StatusConflict || strings.TrimSpace(rec.Body.String()) != `{"error":"confirmation_required","reach":1,"rights":["core.accounts.read","core.roles.write"]}` {
 		t.Fatalf("without confirmation = %d %s", rec.Code, rec.Body)
 	}
-	rec = a.do(acct("root"), "PUT", path, `{"rights":["core.accounts.read","core.members.read"],"confirm_reach":1}`)
+	rec = a.do(acct("root"), "PUT", path, `{`+rights+`,"confirm_reach":1}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("with confirmation = %d %s", rec.Code, rec.Body)
 	}

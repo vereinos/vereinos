@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { click, flush, jsonResponse, rightsOnly } from '@/test/render';
 import { PHONE, setDevice } from '@/test/media';
-import { apiMember, byText, renderMembersApp, requests } from '@/test/members';
+import { apiMember, byText, renderMembersApp, requests, type } from '@/test/members';
 import { dept, deptId } from '@/test/departments';
 import { manualGroup, ruleGroup, stubGroupsApi } from '@/test/groups';
 import { apiRole, KASSE } from '@/test/roles';
@@ -66,10 +66,64 @@ describe('roles of a group', () => {
     const { mock } = stub({ rights: rightsOnly('core.members.read', 'core.groups.read', 'core.groups.write') });
     const app = await open(trainers.id);
     const s = rolesSection(app.container)!;
-    expect(s.querySelector('[data-group-roles-count]')?.textContent).toBe('An diese Gruppe sind 2 Rollen gebunden.');
+    expect(s.querySelector('[data-group-roles-count]')?.textContent).toBe('Mit dieser Gruppe sind 2 Rollen verbunden.');
     expect(s.querySelector('a[data-group-role]')).toBeNull();
     expect(s.textContent).not.toContain('Kassenwart');
     expect(requests(mock)).not.toContain('GET /api/v1/roles');
+  });
+
+  it('names a role it does not know "Unknown role", never by its id, and without a link', async () => {
+    stub({ roleIds: { [trainers.id]: ['trainer', 'geheim-123'] } });
+    const app = await open(trainers.id);
+    const s = rolesSection(app.container)!;
+    const unknown = s.querySelector<HTMLElement>('[data-group-role="geheim-123"]')!;
+    expect(unknown.textContent).toBe('Unbekannte Rolle');
+    expect(unknown.tagName).not.toBe('A');
+    expect(s.textContent).not.toContain('geheim-123');
+    expect([...s.querySelectorAll('a[data-group-role]')].map((a) => a.textContent)).toEqual(['Übungsleitung']);
+  });
+
+  it('offers to load the roles again with a plain button', async () => {
+    let fail = true;
+    stubGroupsApi({
+      groups: [trainers],
+      roleIds: { [trainers.id]: ['trainer'] },
+      fail: (method, path) => {
+        if (path === '/api/v1/roles' && method === 'GET') return fail ? jsonResponse({ error: 'internal' }, 500) : jsonResponse({ roles: [TRAINER] });
+        return undefined;
+      },
+    });
+    const app = await open(trainers.id);
+    const s = rolesSection(app.container)!;
+    expect(s.querySelector('[role="alert"]')?.textContent).toBe('Die Rollen konnten nicht geladen werden.');
+    const retry = byText(s, 'button', 'Erneut versuchen');
+    expect(retry.getAttribute('type')).toBe('button');
+    fail = false;
+    await click(retry);
+    await flush();
+    expect([...s.querySelectorAll('a[data-group-role]')].map((a) => a.textContent)).toEqual(['Übungsleitung']);
+  });
+
+  it('loads no list of groups and shows a key the core finds taken at its field', async () => {
+    const { mock } = stubGroupsApi({
+      groups: [trainers, board],
+      fail: (method, path) =>
+        method === 'PATCH' && path === `/api/v1/groups/${trainers.id}` ? jsonResponse({ error: 'exists', fields: { key: 'exists' } }, 409) : undefined,
+    });
+    const app = await open(trainers.id);
+    expect(requests(mock)).not.toContain('GET /api/v1/groups');
+    await click(app.container.querySelector('button[aria-label="Aktionen für Übungsleiter"]'));
+    await click(byText(app.container, '[role="menuitem"]', 'Umbenennen'));
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    const key = dialog.querySelector<HTMLInputElement>('input[name="key"]')!;
+    await type(key, board.key);
+    await click(dialog.querySelector('button[type="submit"]'));
+    await flush();
+    expect(dialog.querySelector('details')?.open).toBe(true);
+    const described = key.getAttribute('aria-describedby') ?? '';
+    const texts = described.split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(texts).toContain('Diesen Schlüssel hat schon eine andere Gruppe.');
+    expect(key.getAttribute('aria-invalid')).toBe('true');
   });
 
   it('has no such section without a role', async () => {

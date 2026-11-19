@@ -37,7 +37,7 @@ Auf der Kommandozeile zeigt `vos groups list` alle Gruppen mit Schlüssel, Name,
 
 ## Rollen der Gruppe {#rollen}
 
-An eine Gruppe lassen sich Rollen binden: Dann hat jedes Konto eines Mitglieds der Gruppe diese Rollen (siehe [Rollen über Gruppen](/hilfe/rollen#gruppen)). Auf der Seite einer Gruppe stehen sie unter **Rollen dieser Gruppe**, mit dem Recht „Rollen sehen“ mit Namen und Link, sonst nur als Zahl. Binden und lösen kannst du sie nur auf der Seite der Rolle.
+Mit einer Gruppe lassen sich Rollen verbinden: Dann hat jedes Konto eines Mitglieds der Gruppe diese Rollen (siehe [Rollen über Gruppen](/hilfe/rollen#gruppen)). Auf der Seite einer Gruppe stehen sie unter **Rollen dieser Gruppe**, mit dem Recht „Rollen sehen“ mit Namen und Link, sonst nur als Zahl. Verbinden und trennen kannst du sie nur auf der Seite der Rolle.
 
 Weil eine solche Gruppe Rechte verteilt, ist auf dem Handy bei ihr gesperrt, was Rechte bewegt: die Regel ändern, Mitglieder hinzufügen oder entfernen und die Gruppe löschen (siehe [Nur am Computer](/hilfe/am-computer)). Umbenennen und den Schlüssel ändern bleiben frei. Gruppen ohne Rolle sind auf dem Handy nicht gesperrt.
 

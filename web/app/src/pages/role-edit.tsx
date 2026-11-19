@@ -314,7 +314,7 @@ function RoleForm({
     const result = await run(async () => {
       if (!role) return createRole(id, trimmed, rights);
       let saved = role;
-      if (!sameSet(new Set(rights), role.rights)) saved = await withReach((n) => setRoleRights(role.id, rights, n), rights);
+      if (!sameSet(new Set(rights), role.rights)) saved = await withReach((n) => setRoleRights(role.id, rights, n));
       if (trimmed !== role.name) saved = await renameRole(role.id, trimmed);
       return saved;
     });

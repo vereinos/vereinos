@@ -198,6 +198,7 @@ type harvestJSON struct {
 	WaterContentRating  *string                  `json:"waterContentRating"`
 	HoneyLotID          *string                  `json:"honeyLotId"`
 	HoneyLotNumber      *string                  `json:"honeyLotNumber"`
+	InLot               bool                     `json:"inLot"`
 	HarvestHives        []harvestHiveJSON        `json:"harvestHives"`
 	WithdrawalConflicts []withdrawalConflictJSON `json:"withdrawalConflicts"`
 	CreatedAt           string                   `json:"createdAt"`
@@ -220,6 +221,7 @@ type harvestListJSON struct {
 	WaterContentRating  *string                  `json:"waterContentRating"`
 	HoneyLotID          *string                  `json:"honeyLotId"`
 	HoneyLotNumber      *string                  `json:"honeyLotNumber"`
+	InLot               bool                     `json:"inLot"`
 	WithdrawalConflicts []withdrawalConflictJSON `json:"withdrawalConflicts"`
 	CreatedAt           string                   `json:"createdAt"`
 }
@@ -235,6 +237,16 @@ func waterRating(h store.Harvest) *string {
 	}
 	r := store.RateWaterContent(*h.WaterContent, honeyType)
 	return &r
+}
+
+// harvestLot is the lot of h as the reader may see it: ID and number for
+// the keeper only, since lots are hers alone; whether h is in a lot for
+// everyone who reads h.
+func harvestLot(h store.Harvest) (id, number *string, inLot bool) {
+	if h.Role == store.RoleOwner {
+		id, number = h.HoneyLotID, h.HoneyLotNumber
+	}
+	return id, number, h.HoneyLotID != nil
 }
 
 func harvestHivesOut(list []store.HarvestHive) []harvestHiveJSON {
@@ -260,10 +272,11 @@ func conflictsOut(list []store.WithdrawalConflict) []withdrawalConflictJSON {
 }
 
 func harvestOut(h store.Harvest) harvestJSON {
+	lotID, lotNumber, inLot := harvestLot(h)
 	return harvestJSON{
 		ID: h.ID, ApiaryID: h.ApiaryID, Date: store.FormatTime(h.Date), Status: h.Status, TotalWeight: h.TotalWeight,
 		TotalWeightUnit: h.TotalWeightUnit, Notes: h.Notes, HoneyType: h.HoneyType, WaterContent: h.WaterContent,
-		WaterContentRating: waterRating(h), HoneyLotID: h.HoneyLotID, HoneyLotNumber: h.HoneyLotNumber, HarvestHives: harvestHivesOut(h.Hives),
+		WaterContentRating: waterRating(h), HoneyLotID: lotID, HoneyLotNumber: lotNumber, InLot: inLot, HarvestHives: harvestHivesOut(h.Hives),
 		WithdrawalConflicts: conflictsOut(h.Conflicts), CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 	}
 }
@@ -273,10 +286,11 @@ func harvestListOut(h store.Harvest) harvestListJSON {
 	for _, hh := range h.Hives {
 		frames += hh.FramesTaken
 	}
+	lotID, lotNumber, inLot := harvestLot(h)
 	return harvestListJSON{
 		ID: h.ID, ApiaryID: h.ApiaryID, Date: store.FormatTime(h.Date), Status: h.Status, TotalWeight: h.TotalWeight,
 		TotalWeightUnit: h.TotalWeightUnit, HiveCount: len(h.Hives), TotalFrames: frames, HoneyType: h.HoneyType,
-		WaterContent: h.WaterContent, WaterContentRating: waterRating(h), HoneyLotID: h.HoneyLotID, HoneyLotNumber: h.HoneyLotNumber,
+		WaterContent: h.WaterContent, WaterContentRating: waterRating(h), HoneyLotID: lotID, HoneyLotNumber: lotNumber, InLot: inLot,
 		WithdrawalConflicts: conflictsOut(h.Conflicts), CreatedAt: store.FormatTime(h.CreatedAt),
 	}
 }

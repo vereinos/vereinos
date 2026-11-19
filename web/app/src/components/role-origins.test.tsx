@@ -117,6 +117,41 @@ describe('where the roles of an account come from', () => {
     expect(document.querySelector('dialog[open] [data-unassign-stays]')).toBeNull();
   });
 
+  it.each([
+    ['de', 'über Gruppe '],
+    ['en', 'through group '],
+  ] as const)('renders "through group" with the group as link from one sentence (%s)', async (language, prefix) => {
+    stub(BOTH);
+    await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}`, language });
+    await flush();
+    await flush();
+    const origin = document.querySelector<HTMLElement>('main [data-role-origins="acc-2"] [data-origin-role="kassenwart"] [data-origin="group:g1"]')!;
+    expect(origin.textContent).toBe(`${prefix}Übungsleiter`);
+    const link = origin.querySelector('a')!;
+    expect([link.textContent, link.getAttribute('href')]).toEqual(['Übungsleiter', '/verwaltung/gruppen/g1']);
+    expect(origin.firstChild?.textContent).toBe(prefix);
+  });
+
+  it('shows a group name with markup as text', async () => {
+    const odd = { held: { admin: [ME] }, viaGroups: { 'acc-2': { leser: ['g2'] } } };
+    const api = rolesApi(odd);
+    stubMembersApi({
+      members: [member],
+      override: (method, url) => {
+        if (url === '/api/v1/accounts') return jsonResponse({ accounts: ACCOUNTS });
+        if (url === '/api/v1/accounts/invites') return jsonResponse({ invites: [] });
+        if (url === '/api/v1/groups') return jsonResponse({ groups: [{ ...GROUPS[0], id: 'g2', name: '<b>A & B</b> <link>x</link>' }] });
+        return api.handle(method, url);
+      },
+    });
+    await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
+    await flush();
+    await flush();
+    const origin = document.querySelector<HTMLElement>('main [data-origin="group:g2"]')!;
+    expect(origin.querySelector('a')?.textContent).toBe('<b>A & B</b> <link>x</link>');
+    expect(origin.querySelector('b')).toBeNull();
+  });
+
   it('shows on the member page open, for the account of the member', async () => {
     const mock = stub(BOTH);
     await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });

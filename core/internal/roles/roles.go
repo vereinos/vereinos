@@ -578,7 +578,7 @@ func (s *Service) SetRightsConfirmed(ctx context.Context, by audit.Actor, id str
 		if slices.Equal(role.Rights, rights) {
 			return nil
 		}
-		if addsSensitive(rights, role.Rights) {
+		if sensitive := addedSensitive(rights, role.Rights); len(sensitive) > 0 {
 			ruleGroups, err := ruleGroupsOf(ctx, tx, id)
 			if err != nil {
 				return err
@@ -588,7 +588,7 @@ func (s *Service) SetRightsConfirmed(ctx context.Context, by audit.Actor, id str
 				if err != nil {
 					return err
 				}
-				if err := s.confirmReach(ctx, tx, all, confirmReach); err != nil {
+				if err := s.confirmReach(ctx, tx, all, sensitive, confirmReach); err != nil {
 					return err
 				}
 			}
@@ -787,7 +787,7 @@ func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, orig
 	if role.Name == c.Name && slices.Equal(role.Rights, c.Rights) {
 		return nil
 	}
-	if addsSensitive(c.Rights, role.Rights) {
+	if sensitive := addedSensitive(c.Rights, role.Rights); len(sensitive) > 0 {
 		ruleGroups, err := ruleGroupsOf(ctx, tx, c.ID)
 		if err != nil {
 			return err
@@ -801,7 +801,7 @@ func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, orig
 			if err != nil {
 				return err
 			}
-			if err := s.confirmReach(ctx, tx, all, c.ConfirmReach); err != nil {
+			if err := s.confirmReach(ctx, tx, all, sensitive, c.ConfirmReach); err != nil {
 				return err
 			}
 		}

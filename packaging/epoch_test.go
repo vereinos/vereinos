@@ -44,16 +44,30 @@ func buildInputs(data []byte) (include, exclude []string, err error) {
 // copySources returns the sources of the COPY instructions of a
 // Dockerfile that read the build context (not --from=<stage>). It refuses
 // the other ways into the context that the list could not follow: ADD
-// (also fetches URLs and unpacks archives) and RUN --mount of type bind.
+// (also fetches URLs and unpacks archives), RUN --mount of type bind, and
+// what would hide either from this line-by-line reading: a RUN continued
+// on the next line and an escape parser directive.
 func copySources(dockerfile []byte) ([]string, error) {
 	var srcs []string
 	sc := bufio.NewScanner(bytes.NewReader(dockerfile))
+	header := true
 	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if header && strings.HasPrefix(line, "#") {
+			if escapeDirective.MatchString(line) {
+				return nil, fmt.Errorf("parser directive escape is not supported: %q", sc.Text())
+			}
+			continue
+		}
+		header = false
 		fields := strings.Fields(sc.Text())
 		if len(fields) > 0 && strings.EqualFold(fields[0], "ADD") {
 			return nil, fmt.Errorf("ADD reads the build context unchecked; use COPY: %q", sc.Text())
 		}
 		if len(fields) > 0 && strings.EqualFold(fields[0], "RUN") {
+			if strings.HasSuffix(line, "\\") {
+				return nil, fmt.Errorf("RUN over several lines is not supported: %q", sc.Text())
+			}
 			if err := checkRunMounts(fields[1:]); err != nil {
 				return nil, fmt.Errorf("%w: %q", err, sc.Text())
 			}
@@ -87,13 +101,14 @@ func copySources(dockerfile []byte) ([]string, error) {
 	return srcs, sc.Err()
 }
 
+// escapeDirective matches the parser directive that changes the escape
+// character; Docker reads it in any case and with spaces around "=".
+var escapeDirective = regexp.MustCompile(`(?i)^#\s*escape\s*=`)
+
 // checkRunMounts refuses a RUN whose flags mount the build context: a
 // --mount of type bind, which is Docker's default without type=.
 func checkRunMounts(args []string) error {
 	for _, arg := range args {
-		if arg == "\\" {
-			return errors.New("RUN with its command or flags on the next line is not supported")
-		}
 		if !strings.HasPrefix(arg, "--") {
 			return nil
 		}
@@ -106,11 +121,11 @@ func checkRunMounts(args []string) error {
 		}
 		kind := "bind"
 		for _, opt := range strings.Split(opts, ",") {
-			if v, ok := strings.CutPrefix(opt, "type="); ok {
+			if k, v, ok := strings.Cut(opt, "="); ok && strings.EqualFold(k, "type") {
 				kind = v
 			}
 		}
-		if kind == "bind" {
+		if strings.EqualFold(kind, "bind") {
 			return errors.New("RUN --mount of type bind reads the build context unchecked; use COPY")
 		}
 	}
@@ -335,7 +350,16 @@ COPY --chmod=0644 LICENSE /LICENSE
 		{"RUN --mount with a space", dockerfile + "RUN --mount type=cache,target=/x true\n", good, "without ="},
 		{"RUN with a cache mount", dockerfile + "RUN --mount=type=cache,target=/root/.cache go build\n", good, ""},
 		{"RUN with secret and tmpfs mounts", dockerfile + "RUN --mount=type=secret,id=k --mount=type=tmpfs,target=/t true\n", good, ""},
-		{"RUN with flags on the next line", dockerfile + "RUN --mount=type=cache,target=/c \\\n  --mount=type=bind,target=/x true\n", good, "next line"},
+		{"RUN with flags on the next line", dockerfile + "RUN --mount=type=cache,target=/c \\\n  --mount=type=bind,target=/x true\n", good, "several lines"},
+		{"RUN with a command on the next line", dockerfile + "RUN a \\\n  b\n", good, "several lines"},
+		{"RUN continued without a space", dockerfile + "RUN echo a\\\n  b\n", good, "several lines"},
+		{"RUN with a mount type in upper case", dockerfile + "RUN --mount=type=BIND,target=/x true\n", good, "type bind"},
+		{"RUN with the type key in upper case", dockerfile + "RUN --mount=TYPE=bind,target=/x true\n", good, "type bind"},
+		{"RUN with a cache mount in upper case", dockerfile + "RUN --mount=TYPE=Cache,target=/c true\n", good, ""},
+		{"escape directive", "# escape=`\n" + dockerfile, good, "escape"},
+		{"escape directive with spaces in upper case", "#ESCAPE = `\n" + dockerfile, good, "escape"},
+		{"syntax directive", "# syntax=docker/dockerfile:1\n" + dockerfile, good, ""},
+		{"escape later in a comment", dockerfile + "# escape=`\n", good, ""},
 		{"RUN with --mount in the command", dockerfile + "RUN mount --mount=type=bind x\n", good, ""},
 		{"own Dockerfile", strings.Replace(dockerfile, "COPY ./modules/a/ ./modules/a\n", "COPY modules/a/cmd ./modules/a/cmd\n", 1),
 			strings.Replace(good, "modules/a\n", "modules/a/cmd\n", 1), "modules/a/Dockerfile is read by the build"},
