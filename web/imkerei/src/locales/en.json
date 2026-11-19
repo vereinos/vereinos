@@ -37,7 +37,7 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive, planned inspections and the quick sale without a customer save on this device and send later; everything else needs the network again.",
+    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive, varroa counts, planned inspections and the quick sale without a customer save on this device and send later; everything else needs the network again.",
     "reason": "Without a network, saving and deleting are not possible.",
     "snapshot": "Offline – as of {{time}}",
     "noRound": "The round of this apiary is not stored on this device.",
@@ -1217,7 +1217,7 @@
     "note": "Note",
     "result": "Result",
     "perDay": "{{value}} mites per day",
-    "per10g": "{{value}} mites per 10 g (about {{value}} % infestation, 10 g ≈ 100 bees)",
+    "per10g": "{{value}} mites per 10 g, about {{value}} % infestation",
     "thresholdPerDay": "Threshold in {{month}}: {{value}} mites per day",
     "thresholdPer10g": "Threshold in {{month}}: {{value}} mites per 10 g",
     "noThreshold": "There is no threshold in {{month}}; the count is not assessed.",
@@ -1253,7 +1253,8 @@
     },
     "notEnough": "A course needs two counts with a result.",
     "treatmentNeeded": "Treatment needed",
-    "treatmentNeededText": "The latest count of {{date}} is {{value}}, above the threshold of {{threshold}}. A treatment at the hive on that day or later removes the hint.",
+    "treatmentNeededText": "The latest count of {{date}} is {{value}}, above the threshold of {{threshold}}. Once you record a treatment on that day or later, the hint goes away.",
+    "treatmentRecord": "Record a treatment",
     "aboveShort": "Above the threshold",
     "hint": {
       "kindVarroa": "Varroa",
@@ -1275,7 +1276,7 @@
       "defaultValue": "Default {{value}}",
       "defaultNone": "Default: none",
       "reviewTitle": "Please check the defaults",
-      "reviewText": "The values are defaults after the varroa concept of Dr. Pia Aumeier, Dr. Gerhard Liebig and Dr. Otto Boecking (July to September, November, December). May, June and October and the thresholds for samples are estimates. Check and save them; then they count as yours.",
+      "reviewText": "The values are defaults after common recommendations of bee research. Check them, adjust them and tap Save; then they count as yours.",
       "later": "Later",
       "notNow": "Not now",
       "laterHint": "\"Later\" keeps the hint on the overview, \"Not now\" hides it. The page stays reachable under Stock.",

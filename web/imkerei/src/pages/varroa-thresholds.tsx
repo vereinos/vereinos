@@ -1,8 +1,9 @@
 // The own varroa thresholds (W1), next to the treatment products under the
 // stock: twelve months with the mite fall per day and the mites per 10 g
-// of a sample. Until they are saved once, every month says "Vorgabe –
-// bitte prüfen"; the card on top has "Später" (the hint stays on the
-// overview) and "Jetzt nicht" (it goes there, only on this device).
+// of a sample. Until they are saved once, the page says "Vorgabe – bitte
+// prüfen" once (in the card on top, else above the months); the card has
+// "Später" (the hint stays on the overview) and "Jetzt nicht" (it goes
+// there, only on this device).
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -73,7 +74,10 @@ function Form({ data }: { data: VarroaThresholds }) {
     <>
       {card && unconfirmed && (
         <Alert>
-          <AlertTitle>{t('varroa.thresholds.reviewTitle')}</AlertTitle>
+          <AlertTitle className="flex flex-wrap items-center gap-2">
+            {t('varroa.thresholds.reviewTitle')}
+            <Badge variant="tertiary">{t('varroa.thresholds.unconfirmed')}</Badge>
+          </AlertTitle>
           <AlertDescription className="flex flex-col items-start gap-2">
             <p>{t('varroa.thresholds.reviewText')}</p>
             <p className="text-body-small">{t('varroa.thresholds.laterHint')}</p>
@@ -95,6 +99,11 @@ function Form({ data }: { data: VarroaThresholds }) {
           </AlertDescription>
         </Alert>
       )}
+      {!card && unconfirmed && (
+        <div>
+          <Badge variant="tertiary">{t('varroa.thresholds.unconfirmed')}</Badge>
+        </div>
+      )}
       <p role="status" className="text-body-large empty:hidden">
         {announcement}
       </p>
@@ -112,11 +121,8 @@ function Form({ data }: { data: VarroaThresholds }) {
             const bad = (v: number | null | undefined) => tried && v === undefined;
             return (
               <li key={m.month} className="flex flex-col gap-2 px-4 py-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-title-medium">{name}</h2>
-                  {unconfirmed && <Badge variant="tertiary">{t('varroa.thresholds.unconfirmed')}</Badge>}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
+                <h2 className="text-title-medium">{name}</h2>
+                <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                   {(
                     [
                       ['fall', 'fallNamed', 'fall', m.defaultFallPerDay, parsed[i]!.fall],

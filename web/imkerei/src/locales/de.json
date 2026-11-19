@@ -37,7 +37,7 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen, geplante Durchsichten und der Schnellverkauf ohne Kunde speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen, Varroa-Zählungen, geplante Durchsichten und der Schnellverkauf ohne Kunde speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
     "reason": "Ohne Netz geht Speichern und Löschen nicht.",
     "snapshot": "Ohne Netz – Stand vom {{time}}",
     "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert.",
@@ -1217,7 +1217,7 @@
     "note": "Notiz",
     "result": "Ergebnis",
     "perDay": "{{value}} Milben je Tag",
-    "per10g": "{{value}} Milben je 10 g (etwa {{value}} % Befall, 10 g ≈ 100 Bienen)",
+    "per10g": "{{value}} Milben je 10 g, etwa {{value}} % Befall",
     "thresholdPerDay": "Schwelle im {{month}}: {{value}} Milben je Tag",
     "thresholdPer10g": "Schwelle im {{month}}: {{value}} Milben je 10 g",
     "noThreshold": "Im {{month}} gibt es keine Schwelle, die Zählung wird nicht bewertet.",
@@ -1253,7 +1253,8 @@
     },
     "notEnough": "Für eine Kurve braucht es zwei Zählungen mit Ergebnis.",
     "treatmentNeeded": "Behandlung nötig",
-    "treatmentNeededText": "Die letzte Zählung vom {{date}} liegt mit {{value}} über der Schwelle von {{threshold}}. Eine Behandlung am Volk an diesem Tag oder danach nimmt den Hinweis weg.",
+    "treatmentNeededText": "Die letzte Zählung vom {{date}} liegt mit {{value}} über der Schwelle von {{threshold}}. Trägst du eine Behandlung an diesem Tag oder danach ein, verschwindet der Hinweis.",
+    "treatmentRecord": "Behandlung eintragen",
     "aboveShort": "Über der Schwelle",
     "hint": {
       "kindVarroa": "Varroa",
@@ -1275,7 +1276,7 @@
       "defaultValue": "Vorgabe {{value}}",
       "defaultNone": "Vorgabe: keine",
       "reviewTitle": "Vorgaben bitte prüfen",
-      "reviewText": "Die Werte sind Vorgaben nach dem Varroa-Konzept von Dr. Pia Aumeier, Dr. Gerhard Liebig und Dr. Otto Boecking (Juli bis September, November, Dezember). Mai, Juni und Oktober sowie die Schwellen für Proben sind Schätzungen. Prüfe sie und speichere sie; dann gelten sie als deine.",
+      "reviewText": "Die Werte sind Vorgaben nach gängigen Empfehlungen der Bienenforschung. Prüfe sie, passe sie an und tippe auf Speichern; dann gelten sie als deine.",
       "later": "Später",
       "notNow": "Jetzt nicht",
       "laterHint": "„Später“ lässt den Hinweis auf der Übersicht stehen, „Jetzt nicht“ blendet ihn aus. Die Seite bleibt unter Lager erreichbar.",

@@ -85,13 +85,16 @@ const whole = (v: string, min: number, max: number): number | null => {
 
 const err = (message: string): FieldError => ({ type: 'custom', message });
 
-/** The segmented buttons of the method. */
+/**
+ * The segmented buttons of the method: always one row of equal thirds, a
+ * long name wraps inside its segment, so the rounded ends stay at the ends.
+ */
 function MethodSegments({ value, onChange }: { value: VarroaMethod; onChange: (m: VarroaMethod) => void }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-title-small">{t('varroa.method')}</span>
-      <div role="group" aria-label={t('varroa.method')} className="flex flex-wrap">
+      <div role="group" aria-label={t('varroa.method')} className="grid grid-cols-3">
         {VARROA_METHODS.map((m, i) => (
           <button
             key={m}
@@ -99,7 +102,7 @@ function MethodSegments({ value, onChange }: { value: VarroaMethod; onChange: (m
             aria-pressed={value === m}
             onClick={() => onChange(m)}
             className={cn(
-              'border-outline text-label-large inline-flex min-h-12 items-center border px-4 focus-visible:z-10 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring',
+              'border-outline text-label-large inline-flex min-h-12 min-w-0 items-center justify-center border px-2 py-1 text-center hyphens-auto wrap-anywhere focus-visible:z-10 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring',
               value === m ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface',
               i === 0 ? 'rounded-l-full' : '-ml-px',
               i === VARROA_METHODS.length - 1 && 'rounded-r-full',
@@ -230,14 +233,14 @@ export function VarroaCountDialog({
         <Field label={t('varroa.mites')} error={tried && nMites === null ? err('varroa.invalid.mites') : undefined}>
           <Input inputMode="numeric" autoComplete="off" data-autofocus value={mites} onChange={(e) => setMites(e.target.value)} />
         </Field>
-        <section aria-labelledby={resultId} className="bg-surface-container flex flex-col gap-1 rounded-medium p-3" aria-live="polite">
+        <section aria-labelledby={resultId} className="bg-surface-container flex flex-col gap-1 rounded-medium p-3">
           <h3 id={resultId} className="text-title-small">
             {t('varroa.result')}
           </h3>
           {value === null ? (
             <p className="text-body-medium text-on-surface-variant">{t('varroa.resultMissing')}</p>
           ) : (
-            <>
+            <div aria-live="polite" className="flex flex-col gap-1">
               <p className="text-body-large font-medium">{valueText(t, method, value, lang)}</p>
               <p className="text-body-medium text-on-surface-variant">
                 {thresholdText(t, method, thresholds.isPending && open ? undefined : threshold, date, lang)}
@@ -247,7 +250,7 @@ export function VarroaCountDialog({
                   {t(value > threshold ? 'varroa.above' : 'varroa.notAbove')}
                 </p>
               )}
-            </>
+            </div>
           )}
         </section>
         <Field label={t('varroa.note')}>
@@ -385,12 +388,22 @@ export function VarroaSection({ hive, apiaryName, canEdit }: { hive: VarroaHive;
       {needed && needed.threshold !== null && (
         <Alert variant="destructive">
           <AlertTitle>{t('varroa.treatmentNeeded')}</AlertTitle>
-          <AlertDescription>
-            {t('varroa.treatmentNeededText', {
-              date: showDay(needed.date, lang),
-              value: valueText(t, needed.method, needed.value, lang),
-              threshold: formatNumber(needed.threshold, lang),
-            })}
+          <AlertDescription className="flex flex-col items-start gap-1">
+            <p>
+              {t('varroa.treatmentNeededText', {
+                date: showDay(needed.date, lang),
+                value: valueText(t, needed.method, needed.value, lang),
+                threshold: formatNumber(needed.threshold, lang),
+              })}
+            </p>
+            {canEdit && (
+              <Link
+                to={`/hives/${hive.id}/inspections/create`}
+                className="text-body-large inline-flex min-h-12 items-center font-medium break-words underline underline-offset-4"
+              >
+                {t('varroa.treatmentRecord')}
+              </Link>
+            )}
           </AlertDescription>
         </Alert>
       )}

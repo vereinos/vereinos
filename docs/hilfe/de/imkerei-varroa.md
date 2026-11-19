@@ -12,11 +12,11 @@ Am Bienenstand ohne Netz speichert das Gerät die Zählung und überträgt sie, 
 
 ## Behandlung nötig {#behandlung}
 
-Die Imkerei nimmt je Volk die letzte Zählung der letzten 45 Tage. Liegt ihr Wert über der Schwelle des Monats, in dem gezählt wurde, steht **Behandlung nötig** am Volk, in der Völkerliste, am Stand, unter **Hinweise** der Übersicht und für Helfer auf **Heute**. Eine Behandlung am Volk am Tag der Zählung oder danach nimmt den Hinweis weg. Die Imkerei empfiehlt kein Mittel.
+Die Imkerei nimmt je Volk die letzte Zählung der letzten 45 Tage. Liegt ihr Wert über der Schwelle des Monats, in dem gezählt wurde, steht **Behandlung nötig** am Volk, in der Völkerliste, am Stand, unter **Hinweise** der Übersicht und für Helfer auf **Heute**. Am Volk führt **Behandlung eintragen** zu einer neuen Durchsicht, in der du die Behandlung als Aktion einträgst. Eine Behandlung am Tag der Zählung oder danach nimmt den Hinweis weg. Die Imkerei empfiehlt kein Mittel.
 
 ## Schwellen {#schwellen}
 
-Unter **Lager → Varroa-Schwellen** stehen die Schwellen je Monat. Die Vorgaben folgen dem Varroa-Konzept von Dr. Pia Aumeier, Dr. Gerhard Liebig und Dr. Otto Boecking: Milbenfall je Tag Mai 3, Juni 5, Juli und August 10, September 5, Oktober 3, November und Dezember 1, Januar bis April keine; Proben Juni bis September 3 Milben je 10 g. Leer heißt: keine Bewertung. Bis du sie einmal speicherst, steht an jedem Monat „Vorgabe – bitte prüfen“. **Später** lässt den Hinweis auf der Übersicht stehen, **Jetzt nicht** blendet ihn aus. Deine Schwellen gelten an allen deinen Ständen, auch wenn Helfer dort zählen. **Auf Vorgaben zurücksetzen** stellt die Vorgaben wieder her.
+Unter **Lager → Varroa-Schwellen** stehen die Schwellen je Monat. Die Vorgaben folgen dem Varroa-Konzept von Dr. Pia Aumeier, Dr. Gerhard Liebig und Dr. Otto Boecking: Milbenfall je Tag Mai 3, Juni 5, Juli und August 10, September 5, Oktober 3, November und Dezember 1, Januar bis April keine; Proben Juni bis September 3 Milben je 10 g. Die Werte für Mai, Juni und Oktober sowie die Schwellen für Proben sind Schätzungen. Leer heißt: keine Bewertung. Bis du sie einmal speicherst, steht oben „Vorgabe – bitte prüfen“, an jedem Feld die Vorgabe des Monats. **Später** lässt den Hinweis auf der Übersicht stehen, **Jetzt nicht** blendet ihn aus. Deine Schwellen gelten an allen deinen Ständen, auch wenn Helfer dort zählen. **Auf Vorgaben zurücksetzen** stellt die Vorgaben wieder her.
 
 ## Wer darf was {#rechte}
 

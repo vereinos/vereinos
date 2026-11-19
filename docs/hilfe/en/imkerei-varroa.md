@@ -12,11 +12,11 @@ At the apiary without network the device stores the count and sends it once the 
 
 ## Treatment needed {#behandlung}
 
-The module takes the latest count of the last 45 days per hive. When its value is above the threshold of the month of the count, **Treatment needed** shows at the hive, in the list of hives, at the apiary, under **Alerts** of the overview and for helpers on **Today**. A treatment at the hive on the day of the count or later removes the hint. The module recommends no product.
+The module takes the latest count of the last 45 days per hive. When its value is above the threshold of the month of the count, **Treatment needed** shows at the hive, in the list of hives, at the apiary, under **Alerts** of the overview and for helpers on **Today**. At the hive, **Record a treatment** leads to a new inspection in which you enter the treatment as an action. A treatment on the day of the count or later removes the hint. The module recommends no product.
 
 ## Thresholds {#schwellen}
 
-Under **Stock → Varroa thresholds** you find the thresholds per month. The defaults follow the varroa concept of Dr. Pia Aumeier, Dr. Gerhard Liebig and Dr. Otto Boecking: mite fall per day May 3, June 5, July and August 10, September 5, October 3, November and December 1, January to April none; samples June to September 3 mites per 10 g. Empty means no assessment. Until you save them once, every month says "Default – please check". **Later** keeps the hint on the overview, **Not now** hides it. Your thresholds hold at all your apiaries, also when helpers count there. **Reset to defaults** brings the defaults back.
+Under **Stock → Varroa thresholds** you find the thresholds per month. The defaults follow the varroa concept of Dr. Pia Aumeier, Dr. Gerhard Liebig and Dr. Otto Boecking: mite fall per day May 3, June 5, July and August 10, September 5, October 3, November and December 1, January to April none; samples June to September 3 mites per 10 g. The values for May, June and October and the thresholds for samples are estimates. Empty means no assessment. Until you save them once, the top says "Default – please check", each field shows the default of its month. **Later** keeps the hint on the overview, **Not now** hides it. Your thresholds hold at all your apiaries, also when helpers count there. **Reset to defaults** brings the defaults back.
 
 ## Who may do what {#rechte}
 

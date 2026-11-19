@@ -119,7 +119,7 @@ describe('the varroa count', () => {
     await click(button(d, 'Puderzucker'));
     await type(field(d, 'Bienen in der Probe in g'), '50');
     await type(field(d, 'Gezählte Milben'), '6');
-    await until(() => d.textContent?.includes('1,2 Milben je 10 g (etwa 1,2 % Befall, 10 g ≈ 100 Bienen)') === true);
+    await until(() => d.textContent?.includes('1,2 Milben je 10 g, etwa 1,2 % Befall') === true);
     expect(d.textContent).toContain('Nicht über der Schwelle');
     await submit(d, 'Speichern');
     await until(() => server.varroaCounts.length === 1);
@@ -158,6 +158,8 @@ describe('the hive page', () => {
     expect(shownTimes(app.container, 'Natürlicher Milbenfall (Windel): 12 Milben je Tag')).toBe(1);
     expect(shownTimes(app.container, 'Puderzuckerprobe: 1,2 Milben je 10 g')).toBe(1);
     await until(() => app.text().includes('Die letzte Zählung vom 18.07.2026 liegt mit 12 Milben je Tag über der Schwelle von 10.'));
+    const record = [...app.container.querySelectorAll('a')].find((a) => a.textContent === 'Behandlung eintragen');
+    expect(record?.getAttribute('href')).toBe('/hives/h1/inspections/create');
     // A helper's own counts only; this one is the keeper's.
     expect(queryButton(app.container, 'Zählung vom 19.07.2026 löschen')).toBeUndefined();
     await click(button(app.container, 'Zählung vom 10.07.2026 löschen'));
@@ -209,6 +211,8 @@ describe('without network', () => {
     setOnline(false);
     const app = await renderApp({ path: '/hives/h1' });
     await until(() => !!queryButton(app.container, 'Zählung erfassen'));
+    // The banner names the counts among what saves on the device.
+    expect(app.text()).toContain('Schnellkontrollen, Varroa-Zählungen, geplante Durchsichten');
     await click(button(app.container, 'Zählung erfassen'));
     await type(field(dialog(), 'Gezählte Milben'), '21');
     expect(dialog().textContent).toContain('Die Schwelle ist ohne Netz nicht bekannt.');
@@ -245,7 +249,8 @@ describe('the thresholds page', () => {
     const app = await renderApp({ path: '/varroa-thresholds' });
     await until(() => app.text().includes('Vorgaben bitte prüfen'));
     const marks = () => app.text().split('Vorgabe – bitte prüfen').length - 1;
-    expect(marks()).toBe(12);
+    // Once in the card, not at every month.
+    expect(marks()).toBe(1);
     expect(input(app.container, 'Milbenfall je Tag im Juli').value).toBe('10');
     expect(input(app.container, 'Milbenfall je Tag im April').value).toBe('');
     expect(input(app.container, 'Milben je 10 g im Juni').value).toBe('3');
@@ -265,7 +270,7 @@ describe('the thresholds page', () => {
 
     await click(button(app.container, 'Auf Vorgaben zurücksetzen'));
     await click(button(dialog(), 'Auf Vorgaben zurücksetzen'));
-    await until(() => marks() === 12);
+    await until(() => marks() === 1);
     expect(input(app.container, 'Milbenfall je Tag im Juli').value).toBe('10');
   });
 
@@ -279,6 +284,8 @@ describe('the thresholds page', () => {
     await until(() => !!queryButton(app.container, 'Später'));
     await click(button(app.container, 'Später'));
     expect(queryButton(app.container, 'Später')).toBeUndefined();
+    // Without the card the page still says once that the values are defaults.
+    expect(app.text().split('Vorgabe – bitte prüfen').length - 1).toBe(1);
     app = await renderApp({ path: '/' });
     await until(() => app.text().includes('Varroa-Schwellen: Vorgaben bitte prüfen'));
     app = await renderApp({ path: '/varroa-thresholds' });
