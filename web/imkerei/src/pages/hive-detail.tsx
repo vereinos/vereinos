@@ -31,6 +31,7 @@ import { PlanNext, type PlanNextState } from '@/components/plan-next';
 import { OfflinePlanned, PlannedInspections } from '@/components/planning';
 import { QuickCheckButton, QuickChecks } from '@/components/quick-check';
 import { ScoreList } from '@/components/score';
+import { VarroaSection } from '@/components/varroa-count';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
 import { dropSplitDraft, loadSplitDraft, type SplitDraft } from '@/lib/drafts';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
@@ -201,6 +202,7 @@ function OfflineHiveView({
       )}
       {apiary && <OfflinePlanned hive={hive} apiaryName={apiary.name} canEdit={canEdit} />}
       <RecentInspections hiveId={hive.id} />
+      <VarroaSection hive={hive} apiaryName={apiary?.name ?? ''} canEdit={canEdit && !!apiary} />
       <HiveChartsOffline />
       <p className="text-body-medium text-on-surface-variant">{t('hive.offline.onlyOnline')}</p>
     </>
@@ -508,6 +510,8 @@ export function HiveDetailPage() {
       {!inspections.data && lost && <HiveChartsOffline />}
 
       <QuickChecks hiveId={h.id} canEdit={editHives(a?.role)} />
+
+      <VarroaSection hive={h} apiaryName={a?.name ?? ''} canEdit={canEdit} />
 
       <Lineage hive={h} />
 

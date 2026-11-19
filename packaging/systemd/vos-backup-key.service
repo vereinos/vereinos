@@ -1,0 +1,45 @@
+[Unit]
+Description=VereinOS backup key: writes the public key from the web UI to the recipients file
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#einrichten-in-der-verwaltung
+# Started by vos-backup-key.path only.
+
+[Service]
+Type=oneshot
+# root: the recipients file must belong to root, or the backups refuse it.
+# The program takes exactly one public key from a regular file of the
+# service user vereinos (no symlink, at most 8 KiB), never changes an
+# existing recipients file (O_EXCL) and removes the request in any case.
+ExecStart=/usr/bin/vos-core backup install-recipient --request /var/lib/vereinos/backup-key/request.txt
+TimeoutStartSec=1min
+UMask=0022
+# Reads and removes the request in a directory of vereinos, writes one
+# file to /etc/vereinos: nothing else is writable.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+ProtectSystem=strict
+ReadWritePaths=/etc/vereinos /var/lib/vereinos/backup-key
+NoNewPrivileges=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

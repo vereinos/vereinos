@@ -311,14 +311,16 @@ func TestBackupCreateRefuses(t *testing.T) {
 		euid int
 		args []string
 		want int
+		// code is that of the run marker; "" for none.
+		code string
 	}{
-		{"wrong user", os.Geteuid() + 1, nil, exitConfig},
-		{"backup directory 0755", os.Geteuid(), []string{"--out-dir", open}, exitConfig},
-		{"backup directory is a symlink", os.Geteuid(), []string{"--out-dir", link}, exitConfig},
-		{"missing backup directory", os.Geteuid(), []string{"--out-dir", filepath.Join(f.outDir, "missing")}, exitConfig},
-		{"missing recipients file", os.Geteuid(), []string{"--recipients", filepath.Join(t.TempDir(), "none.txt")}, exitConfig},
-		{"empty recipients file", os.Geteuid(), []string{"--recipients", empty}, exitConfig},
-		{"keep-days 0", os.Geteuid(), []string{"--keep-days", "0"}, exitConfig},
+		{"wrong user", os.Geteuid() + 1, nil, exitConfig, ""},
+		{"backup directory 0755", os.Geteuid(), []string{"--out-dir", open}, exitConfig, ""},
+		{"backup directory is a symlink", os.Geteuid(), []string{"--out-dir", link}, exitConfig, ""},
+		{"missing backup directory", os.Geteuid(), []string{"--out-dir", filepath.Join(f.outDir, "missing")}, exitConfig, ""},
+		{"missing recipients file", os.Geteuid(), []string{"--recipients", filepath.Join(t.TempDir(), "none.txt")}, exitConfig, backup.CodeNoRecipients},
+		{"empty recipients file", os.Geteuid(), []string{"--recipients", empty}, exitConfig, backup.CodeNoRecipients},
+		{"keep-days 0", os.Geteuid(), []string{"--keep-days", "0"}, exitConfig, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -331,9 +333,17 @@ func TestBackupCreateRefuses(t *testing.T) {
 				t.Errorf("no hint on keygen: %s", stderr)
 			}
 			f.assertNoLeftovers()
-			if entries, _ := os.ReadDir(f.outDir); len(entries) != 0 {
+			entries, _ := os.ReadDir(f.outDir)
+			entries = slices.DeleteFunc(entries, func(e os.DirEntry) bool { return e.Name() == backup.StatusDir })
+			if len(entries) != 0 {
 				t.Fatalf("backup directory not empty: %v", entries)
 			}
+			// Once the backup directory is fine, every run leaves its marker.
+			run := readRuns(t, f.outDir)[backup.KindCore]
+			if want := tc.code; want != "" && (run.Result != backup.RunFailed || run.Code != want) {
+				t.Errorf("run marker %+v, want failed %s", run, want)
+			}
+			_ = os.RemoveAll(filepath.Join(f.outDir, backup.StatusDir))
 		})
 	}
 
@@ -1026,5 +1036,100 @@ func TestQueueReplaysSameSecond(t *testing.T) {
 				t.Fatalf("erasure_replays = %d, %v, want %d", got, err, tc.want)
 			}
 		})
+	}
+}
+
+func readRuns(t *testing.T, dir string) map[string]backup.Run {
+	t.Helper()
+	runs, err := backup.ReadRuns(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return runs
+}
+
+// Every run of create leaves the marker of its result in the backup
+// directory: ok after a backup, failed with a code after none.
+func TestBackupCreateRunMarker(t *testing.T) {
+	f := newBackupFixture(t)
+	f.create()
+	if got, want := readRuns(t, f.outDir)[backup.KindCore], backup.OKRun(f.now); got != want {
+		t.Fatalf("after a backup: %+v, want %+v", got, want)
+	}
+	info, err := os.Stat(filepath.Join(f.outDir, backup.StatusDir, backup.KindCore+".json"))
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
+		t.Fatalf("marker: %v %v", info, err)
+	}
+	if !backup.LockSupported {
+		return
+	}
+	unlock, err := backup.TryLock(filepath.Join(f.dataDir, backupLockFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unlock() }()
+	f.now = f.now.Add(time.Hour)
+	if code, _, stderr := f.run("", "create", "--recipients", f.recipients); code != exitRuntime {
+		t.Fatalf("locked: exit %d %s", code, stderr)
+	}
+	if got, want := readRuns(t, f.outDir)[backup.KindCore], backup.FailedRun(f.now, backup.CodeLocked); got != want {
+		t.Fatalf("after a locked run: %+v, want %+v", got, want)
+	}
+}
+
+// install-recipient creates the recipients file from a request of the
+// owner given and removes the request; anything else is exit 2.
+func TestBackupInstallRecipient(t *testing.T) {
+	k, err := backup.GenerateKeyPair(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name    string
+		content string
+		owner   int
+		want    int
+	}{
+		{"valid", k.Recipient + "\n", os.Geteuid(), 0},
+		{"two keys", k.Recipient + "\n" + k.Recipient + "\n", os.Geteuid(), exitConfig},
+		{"other owner", k.Recipient + "\n", os.Geteuid() + 1, exitConfig},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.owner != os.Geteuid() && runtime.GOOS == "windows" {
+				t.Skip("no owners on Windows")
+			}
+			dir := privateTempDir(t)
+			request := filepath.Join(dir, "request.txt")
+			if err := os.WriteFile(request, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			recipients := filepath.Join(t.TempDir(), "backup-recipients.txt")
+			var out, errOut bytes.Buffer
+			code := runBackup(context.Background(), []string{"install-recipient", "--request", request, "--recipients", recipients, "--owner", fmt.Sprint(tc.owner)},
+				recoverEnv{stdout: &out, stderr: &errOut, euid: os.Geteuid, now: time.Now})
+			if code != tc.want || out.Len() != 0 {
+				t.Fatalf("exit %d, want %d; %q %s", code, tc.want, out.String(), errOut.String())
+			}
+			if strings.Contains(errOut.String(), k.Recipient) {
+				t.Errorf("the key is in the output: %s", errOut.String())
+			}
+			if tc.want == 0 {
+				if state := backup.RecipientsState(recipients); state != backup.RecipientsOK {
+					t.Errorf("recipients file %s", state)
+				}
+			} else if _, err := os.Stat(recipients); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("recipients file written: %v", err)
+			}
+			if tc.owner == os.Geteuid() {
+				if _, err := os.Stat(request); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("request still there: %v", err)
+				}
+			}
+		})
+	}
+	var errOut bytes.Buffer
+	if code := runBackup(context.Background(), []string{"install-recipient"}, recoverEnv{stdout: io.Discard, stderr: &errOut, euid: os.Geteuid, now: time.Now}); code != exitConfig {
+		t.Errorf("without --request: exit %d", code)
 	}
 }

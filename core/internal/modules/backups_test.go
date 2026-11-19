@@ -78,6 +78,50 @@ func TestClientBackups(t *testing.T) {
 	})
 }
 
+// The run markers come checked; one invalid marker refuses the whole
+// answer, as an invalid file name does.
+func TestClientBackupOverview(t *testing.T) {
+	logger, _ := newLogger()
+	run := `{"module":"imkerei","at":"2026-11-19T03:15:00Z","result":"failed","code":"no_recipients"}`
+	ok := `{"module":"chat","at":"2026-11-19T03:15:00Z","result":"ok","code":""}`
+	withSum := strings.Replace(backupEntry, `"size"`, `"checksum":true,"size"`, 1)
+	body := func(runs ...string) string {
+		return `{"backups":[` + withSum + `],"last_runs":[` + strings.Join(runs, ",") + `]}`
+	}
+	c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/backups": fixed(200, body(run, ok))})), logger)
+	got, err := c.BackupOverview(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 19, 3, 15, 0, 0, time.UTC)
+	if len(got.Backups) != 1 || !got.Backups[0].Checksum || len(got.LastRuns) != 2 ||
+		got.LastRuns[0].Module != "imkerei" || got.LastRuns[0].Code != "no_recipients" || !got.LastRuns[0].At.Equal(at) ||
+		got.LastRuns[1].Module != "chat" || got.LastRuns[1].Result != "ok" {
+		t.Fatalf("%+v", got)
+	}
+	cases := []struct{ name, body string }{
+		{"invalid module", body(strings.Replace(run, "imkerei", "Imkerei", 1))},
+		{"invalid result", body(strings.Replace(run, `"failed"`, `"maybe"`, 1))},
+		{"failed without code", body(strings.Replace(run, "no_recipients", "", 1))},
+		{"ok with code", body(strings.Replace(ok, `"code":""`, `"code":"x"`, 1))},
+		{"code with text", body(strings.Replace(run, "no_recipients", "open /etc/vereinos: permission denied", 1))},
+		{"no time", body(strings.Replace(run, `"at":"2026-11-19T03:15:00Z",`, "", 1))},
+		{"two markers of one module", body(run, run)},
+		{"more than 200", body(strings.TrimSuffix(strings.Repeat(run+",", MaxBackups+1), ","))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/backups": fixed(200, tc.body)})), logger)
+			if _, err := c.BackupOverview(context.Background()); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("err %v", err)
+			}
+			if _, err := c.Backups(context.Background()); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Backups: err %v", err)
+			}
+		})
+	}
+}
+
 func getBackupsAnswer(t *testing.T, h http.Handler, who, query string) (*httptest.ResponseRecorder, []map[string]any) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, BackupsPath+query, nil)

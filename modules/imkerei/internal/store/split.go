@@ -29,6 +29,7 @@ const (
 	ReasonInspections     = "inspections"
 	ReasonActions         = "actions"
 	ReasonQuickChecks     = "quickChecks"
+	ReasonVarroaCounts    = "varroaCounts"
 	ReasonOffspring       = "offspring"
 	ReasonBatches         = "batches"
 	ReasonDaughterChanged = "daughterChanged"
@@ -372,18 +373,19 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 // daughter is hive, nil if nothing stands in the way; source and daughter
 // are the two SPLIT actions, which do not count.
 func undoConflict(ctx context.Context, tx *sql.Tx, hive, source, daughter string) (*SplitError, error) {
-	var inspections, actions, quickChecks, offspring, batches int
+	var inspections, actions, quickChecks, varroaCounts, offspring, batches int
 	var created, updated string
 	err := tx.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM inspections WHERE hive_id = :hive),
 		(SELECT count(*) FROM actions WHERE hive_id = :hive AND id NOT IN (:source, :new)),
 		(SELECT count(*) FROM quick_checks WHERE hive_id = :hive),
+		(SELECT count(*) FROM varroa_counts WHERE hive_id = :hive),
 		(SELECT count(*) FROM hives WHERE parent_hive_id = :hive),
 		(SELECT count(*) FROM batch_inspection_hives WHERE hive_id = :hive AND (status <> 'PENDING' OR skipped_count > 0)),
 		created_at, updated_at
 		FROM hives WHERE id = :hive`,
 		sql.Named("hive", hive), sql.Named("source", source), sql.Named("new", daughter)).
-		Scan(&inspections, &actions, &quickChecks, &offspring, &batches, &created, &updated)
+		Scan(&inspections, &actions, &quickChecks, &varroaCounts, &offspring, &batches, &created, &updated)
 	if err != nil {
 		return nil, fmt.Errorf("store: undo split: %w", err)
 	}
@@ -395,6 +397,7 @@ func undoConflict(ctx context.Context, tx *sql.Tx, hive, source, daughter string
 		{inspections, ReasonInspections},
 		{actions, ReasonActions},
 		{quickChecks, ReasonQuickChecks},
+		{varroaCounts, ReasonVarroaCounts},
 		{offspring, ReasonOffspring},
 		{batches, ReasonBatches},
 	} {

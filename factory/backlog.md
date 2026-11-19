@@ -252,6 +252,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Vereinsstruktur Teil 3b-ii: Transport-Oberfläche – 8a0b9cf – Zugang (Bestätigung im Web-Terminal: confirm_structure/confirm_reach, RunConfirmed, release prüft im Tx); Handprüfung offen: Transport Test→Produktiv mit Gruppen auf zwei Installationen
 - [ ] Imkerei 3e-ii: Verkauf in der Oberfläche – 8b8cad3 – Zugang (GET /api/me über apiAnyRight inkl. imkerei.verkauf), Deployment (Imkerei 2026.11.17); Handprüfung offen: Schnellverkauf am Handy auch ohne Netz, Storno, Kunde, Schalter gewerblich
 - [ ] Kalender Vereinstermine – df97bb6 – Zugang und Rechte (neues Recht core.calendar.manage), Nutzerdaten (persönliche Termine in Auskunft/Löschung)
+- [ ] Backup ab Werk (K1) – c9d804e – Deployment (neue systemd-Units vos-backup-key.path/.service als root, install-recipient), Supervisor (Laufmarker), Zugang (keygen/recipient); AK 4 auf der VM prüfen: Assistent → systemctl start vos-core-backup → verify --identity
+- [ ] Imkerei W1 Varroa – d64194c – Migration imkerei 0019 (varroa_counts, Schwellen), Nutzerdaten (Export/Erase)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -712,13 +714,16 @@ Entscheidung 2026-11-19 (Maintainer): R6–R9 und R12 freigegeben. Verkauf bewus
 Entscheidung 2026-11-19 (Maintainer): R10/R11 entfallen – Rechnungen (Job 3f) baut VereinOS nicht; gewerbliche Imker nutzen eigene Buchungsprogramme, VereinOS liefert dafür die DATEV-Schnittstelle (3e-iii).
 - [~] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19) (job imkerei-datev-c1cf)
 Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
-- [~] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
+- [x] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
+  - [ ] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft)
 - [~] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme) (job imkerei-offline-aktionen-6ac5)
 - [~] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
 - [~] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
 - [~] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
 - [x] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
-- [~] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
+- [x] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
+  - [ ] Kleinkram K1: Hilfe de/backup.md nennt noch „Kern und Supervisor“ und „Journal“; „Gesichert“ zählt Speichern/Drucken auch bei verworfenem Download; Audit-Eintrag vor Anfrage kann ohne Anfrage bleiben
+  - [ ] K2-Anbindung: nach Merge von K2 syshealth.BackupSource über Adapter auf K1 backupstatus.Source verdrahten (newBackupStatus(c) → Report(ctx).Summary() → Configured/LastSuccess/LastFailure/FailureCode)
 - [~] Kern K2: Systemzustand-Seite mit Warnungen an Admins (Backup, Zertifikat, Platte, Modul gestört, Update verfügbar) über Kern-Benachrichtigungen; Server-Updates: Hinweis „neue Version“, unattended-upgrades und Firewall in install.sh (job kern-systemzustand-4e23)
 - [ ] Kern K1 Teil 2: Notfallblatt zum Ausdrucken; Wiederherstellungsprobe (verify mit Identität) mit vierteljährlicher Erinnerung (Migration für Datum der letzten Probe); Schlüssel wechseln/weitere Empfänger in der Oberfläche (aus Spec K1)
 - [ ] Kern K2-ii: signierte Release-Info release.json mit kind security|feature (CRA) und echte UpdateSource in coreupdate – Hinweis „neue Kern-Version verfügbar“ (aus Spec K2)

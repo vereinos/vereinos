@@ -225,6 +225,32 @@ type hiveExportJSON struct {
 	// Actions are all actions of the hive, those at inspections too,
 	// oldest first.
 	Actions []actionExportJSON `json:"actions"`
+	// VarroaCounts are the varroa counts of the hive, oldest first.
+	VarroaCounts []varroaCountExportJSON `json:"varroaCounts"`
+}
+
+// varroaCountExportJSON is a varroa count with every stored field;
+// instead of the creator whether the subject made it.
+type varroaCountExportJSON struct {
+	ID               string  `json:"id"`
+	Method           string  `json:"method"`
+	Date             string  `json:"date"`
+	BoardInsertedAt  *string `json:"boardInsertedAt"`
+	Mites            int     `json:"mites"`
+	BeeGrams         *int    `json:"beeGrams"`
+	Note             *string `json:"note"`
+	CreatedBySubject bool    `json:"createdBySubject"`
+	CreatedAt        string  `json:"createdAt"`
+	UpdatedAt        string  `json:"updatedAt"`
+}
+
+// authoredVarroaCountJSON is a varroa count the subject made at an apiary
+// of someone else: only the link, the content belongs to the keeper.
+type authoredVarroaCountJSON struct {
+	ID       string `json:"id"`
+	ApiaryID string `json:"apiaryId"`
+	HiveID   string `json:"hiveId"`
+	Date     string `json:"date"`
 }
 
 // actionExportJSON is an action with every stored field, its details as
@@ -449,8 +475,13 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		AuthoredInspections []authoredJSON           `json:"authoredInspections"`
 		AuthoredActions     []authoredActionJSON     `json:"authoredActions"`
 		AuthoredQuickChecks []authoredQuickCheckJSON `json:"authoredQuickChecks"`
+		// AuthoredVarroaCounts are the varroa counts it made at apiaries
+		// of others; VarroaThresholds its own thresholds, null if it never
+		// stored or confirmed any.
+		AuthoredVarroaCounts []authoredVarroaCountJSON `json:"authoredVarroaCounts"`
+		VarroaThresholds     *varroaThresholdsJSON     `json:"varroaThresholds"`
 		// AuthorMissingSince is set while the subject, as the creator of
-		// inspections, actions or quick checks at apiaries of others, is
+		// inspections, actions, quick checks or varroa counts at apiaries of others, is
 		// not in the directory.
 		AuthorMissingSince *string `json:"authorMissingSince"`
 		// FeedTypes are its own feed types, TreatmentProducts its own
@@ -479,20 +510,21 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		Sales         []saleJSON               `json:"sales"`
 		Customers     []customerJSON           `json:"customers"`
 	}{
-		Attachments:         make([]attachmentExportJSON, 0, len(data.Attachments)),
-		Sales:               make([]saleJSON, 0, len(data.Sales)),
-		Customers:           make([]customerJSON, 0, len(data.Customers)),
-		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
-		TreatmentProducts:   make([]productJSON, 0, len(data.TreatmentProducts)),
-		StockItems:          make([]stockItemExportJSON, 0, len(data.StockItems)),
-		HoneyLots:           make([]honeyLotExportJSON, 0, len(data.HoneyLots)),
-		JarTypes:            make([]jarTypeExportJSON, 0, len(data.JarTypes)),
-		HeldMedicineRecords: make([]heldRecordJSON, 0, len(data.HeldRecords)),
-		Apiaries:            make([]apiaryExportJSON, 0, len(data.Apiaries)),
-		Memberships:         make([]membershipExportJSON, 0, len(data.Memberships)),
-		AuthoredInspections: make([]authoredJSON, 0, len(data.Authored)),
-		AuthoredActions:     make([]authoredActionJSON, 0, len(data.AuthoredActions)),
-		AuthoredQuickChecks: make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
+		Attachments:          make([]attachmentExportJSON, 0, len(data.Attachments)),
+		Sales:                make([]saleJSON, 0, len(data.Sales)),
+		Customers:            make([]customerJSON, 0, len(data.Customers)),
+		FeedTypes:            make([]feedTypeJSON, 0, len(data.FeedTypes)),
+		TreatmentProducts:    make([]productJSON, 0, len(data.TreatmentProducts)),
+		StockItems:           make([]stockItemExportJSON, 0, len(data.StockItems)),
+		HoneyLots:            make([]honeyLotExportJSON, 0, len(data.HoneyLots)),
+		JarTypes:             make([]jarTypeExportJSON, 0, len(data.JarTypes)),
+		HeldMedicineRecords:  make([]heldRecordJSON, 0, len(data.HeldRecords)),
+		Apiaries:             make([]apiaryExportJSON, 0, len(data.Apiaries)),
+		Memberships:          make([]membershipExportJSON, 0, len(data.Memberships)),
+		AuthoredInspections:  make([]authoredJSON, 0, len(data.Authored)),
+		AuthoredActions:      make([]authoredActionJSON, 0, len(data.AuthoredActions)),
+		AuthoredQuickChecks:  make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
+		AuthoredVarroaCounts: make([]authoredVarroaCountJSON, 0, len(data.AuthoredVarroaCounts)),
 	}
 	for _, a := range data.Apiaries {
 		e := apiaryExportJSON{
@@ -523,7 +555,14 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 				ID: h.ID, Name: h.Name, Notes: h.Notes, Status: h.Status, PositionRow: h.PositionRow, PositionCol: h.PositionCol,
 				Settings: h.Settings, ParentHiveID: h.ParentHiveID, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 				Boxes: boxesOut(h.Boxes, false), Inspections: make([]inspectionExportJSON, 0, len(h.Inspections)),
-				Actions: make([]actionExportJSON, 0, len(h.Actions)),
+				Actions: make([]actionExportJSON, 0, len(h.Actions)), VarroaCounts: make([]varroaCountExportJSON, 0, len(h.VarroaCounts)),
+			}
+			for _, c := range h.VarroaCounts {
+				he.VarroaCounts = append(he.VarroaCounts, varroaCountExportJSON{
+					ID: c.ID, Method: c.Method, Date: c.Date, BoardInsertedAt: c.BoardInsertedAt, Mites: c.Mites, BeeGrams: c.BeeGrams,
+					Note: c.Note, CreatedBySubject: c.CreatedBy != nil && *c.CreatedBy == sub,
+					CreatedAt: store.FormatTime(c.CreatedAt), UpdatedAt: store.FormatTime(c.UpdatedAt),
+				})
 			}
 			if h.InstallationDate != nil {
 				d := store.FormatTime(*h.InstallationDate)
@@ -580,6 +619,13 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		out.AuthoredQuickChecks = append(out.AuthoredQuickChecks, authoredQuickCheckJSON{
 			ID: c.ID, ApiaryID: c.ApiaryID, HiveID: c.HiveID, Date: store.FormatTime(c.Date),
 		})
+	}
+	for _, c := range data.AuthoredVarroaCounts {
+		out.AuthoredVarroaCounts = append(out.AuthoredVarroaCounts, authoredVarroaCountJSON(c))
+	}
+	if data.VarroaThresholds != nil {
+		t := varroaThresholdsOut(*data.VarroaThresholds)
+		out.VarroaThresholds = &t
 	}
 	if data.AuthorMissingSince != nil {
 		t := store.FormatTime(*data.AuthorMissingSince)
@@ -1081,6 +1127,63 @@ var (
 			Retention: i18n{
 				De: "Bis die Schnellkontrolle einzeln, mit dem Volk oder dem Stand gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Verfasserin oder des Verfassers an fremden Ständen endet wie bei Durchsichten mit ihrem oder seinem /vos/erase oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht; an eigenen Ständen mit dem /vos/erase. Notizen eines Helfers gehören zur Stockkarte der Halterin oder des Halters",
 				En: "Until the quick check is deleted on its own, with the hive or the apiary, or /vos/erase of the keeper runs. The identifier of the creator at apiaries of others ends, as for inspections, with the creator's /vos/erase or 30 days after going missing from the member directory once no share is left; at own apiaries with the /vos/erase. Notes of a helper belong to the keeper's hive record",
+			},
+		},
+		{
+			ID: "varroa_counts", Storage: "varroa_counts", Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
+			Purpose: i18n{
+				De: "Bestandsgesundheit/Varroa-Überwachung: Befall eines Volks mit der Varroamilbe verfolgen und anzeigen, wann die Schadschwelle des Monats überschritten ist",
+				En: "Colony health/varroa monitoring: following the infestation of a hive with the varroa mite and showing when the threshold of the month is exceeded",
+			},
+			Categories: i18n{
+				De: "Varroa-Zählungen eines Volks: Methode (natürlicher Milbenfall, Puderzucker- oder Auswaschprobe), Zähltag, Tag des Einschiebens der Windel, Zahl der Milben, Gewicht der Bienenprobe, Notiz (Freitext, kann Personenbezug enthalten), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die gezählt hat, kein Name",
+				En: "Varroa counts of a hive: method (natural mite fall, sugar roll or alcohol wash), day of the count, day the board went in, number of mites, weight of the bee sample, note (free text, may hold personal data), timestamps; pseudonymous identifier (per module) of the person who counted, no name",
+			},
+			Retention: i18n{
+				De: "Wie Durchsichten: bis die Zählung einzeln gelöscht wird (die Halterin oder der Halter jede, ein Helfer nur die eigene), das Volk oder der Stand endgültig gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Person, die an fremden Ständen gezählt hat, endet mit ihrem /vos/erase oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht; die Zählung bleibt beim Volk",
+				En: "As inspections: until the count is deleted on its own (the keeper any, a helper only their own), the hive or the apiary is deleted for good, or /vos/erase of the keeper runs. The identifier of the person who counted at apiaries of others ends with their /vos/erase or 30 days after going missing from the member directory once no share is left; the count stays with the hive",
+			},
+		},
+		{
+			ID: "varroa_thresholds", Storage: "varroa_thresholds", Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Purpose: i18n{
+				De: "Eigene Varroa-Schadschwellen je Monat statt der Vorgaben des Moduls; Zeitpunkt der Prüfung (varroa_threshold_reviews)",
+				En: "Own varroa thresholds per month instead of the defaults of the module; time they were checked (varroa_threshold_reviews)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Monat, Schwelle Milbenfall je Tag, Schwelle Milben je 10 g Bienen",
+				En: "Pseudonymous identifier of the keeper (per module), month, threshold of the mite fall per day, threshold of mites per 10 g of bees",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter sie auf die Vorgaben zurücksetzt oder /vos/erase läuft",
+				En: "Until the keeper resets them to the defaults or /vos/erase runs",
+			},
+			Recipients: i18n{
+				De: "Die Halterin oder der Halter; Helfer an ihren oder seinen Ständen nur die Schwellen selbst, um ihre Zählung zu bewerten; Auskunft über /vos/export",
+				En: "The keeper; helpers at the keeper's apiaries only the thresholds themselves, to assess their count; access requests through /vos/export",
+			},
+		},
+		{
+			ID: "varroa_threshold_reviews", Storage: "varroa_threshold_reviews", Subjects: members, LegalBasis: contract,
+			RecipientCategories: noRecipients,
+			Purpose: i18n{
+				De: "Hinweis „Vorgabe – bitte prüfen“ ausblenden, sobald die Halterin oder der Halter die Schwellen gespeichert hat",
+				En: "Hiding the hint \"default – please check\" once the keeper saved the thresholds",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Zeitpunkt des Speicherns",
+				En: "Pseudonymous identifier of the keeper (per module), time of saving",
+			},
+			Retention: i18n{
+				De: "Bis zum Zurücksetzen auf die Vorgaben oder /vos/erase",
+				En: "Until the reset to the defaults or /vos/erase",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter; Auskunft über /vos/export",
+				En: "Only the keeper; access requests through /vos/export",
 			},
 		},
 		{

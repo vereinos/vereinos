@@ -130,6 +130,10 @@ var (
 	// key: backups need a key pair first (vos-core backup keygen). Errors
 	// wrapping it also wrap ErrUsage.
 	ErrNoRecipients = errors.New("no backup recipients")
+	// ErrRecipientsExist means a new recipients file was refused because
+	// one exists already; it is never changed. Errors wrapping it also
+	// wrap ErrUsage.
+	ErrRecipientsExist = errors.New("recipients file exists")
 )
 
 func corruptf(format string, args ...any) error {

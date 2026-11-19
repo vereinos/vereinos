@@ -24,6 +24,7 @@ export const QUEUE_KINDS = [
   'inspection.update',
   'inspection.delete',
   'quickCheck.create',
+  'varroaCount.create',
   'batch.create',
   'batch.start',
   'batch.skip',

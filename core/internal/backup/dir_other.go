@@ -11,3 +11,6 @@ func checkOwner(string, os.FileInfo, int) error { return nil }
 func checkFileOwner(string, os.FileInfo, int) error { return nil }
 
 func writableModes() bool { return false }
+
+// fileUID knows no owner outside Unix.
+func fileUID(os.FileInfo) (int, bool) { return 0, false }
