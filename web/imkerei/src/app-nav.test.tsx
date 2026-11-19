@@ -60,7 +60,7 @@ describe('module menu', () => {
       { label: 'Ernten', href: '/harvests', icon: 'chart', current: null },
       { label: 'Honig', href: '/honey', icon: 'drop', current: null },
       { label: 'Futtersorten', href: '/feed-types', icon: 'drop', current: null },
-      { label: 'Jahreszahlen', href: '/year-report', icon: 'chart', current: null },
+      { label: 'Jahresbilanz', href: '/year-report', icon: 'chart', current: null },
     ]);
   });
 
@@ -72,9 +72,9 @@ describe('module menu', () => {
   });
 
   it.each([
-    ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Honig', 'Futtersorten', 'Jahreszahlen']],
-    ['read only', [RIGHT_READ], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Futtersorten', 'Jahreszahlen']],
-    ['read and print', [RIGHT_READ, PRINT], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Futtersorten', 'Jahreszahlen', 'Bestandsbuch']],
+    ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Honig', 'Futtersorten', 'Jahresbilanz']],
+    ['read only', [RIGHT_READ], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Futtersorten', 'Jahresbilanz']],
+    ['read and print', [RIGHT_READ, PRINT], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Ernten', 'Futtersorten', 'Jahresbilanz', 'Bestandsbuch']],
     ['print without the right to read', [RIGHT_WRITE, PRINT], ['Honig', 'Bestandsbuch']],
     ['no rights', [], []],
   ])('entries follow the rights: %s', async (_, rights, want) => {

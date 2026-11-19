@@ -15,7 +15,8 @@ import (
 const maxMoveHives = 100
 
 // moveJSON is a move of a hive. An apiary the reader does not reach has
-// neither ID nor name; one deleted since has its name and no ID.
+// neither ID nor name; one deleted since has no ID, and its name shows to
+// the keeper only.
 type moveJSON struct {
 	ID             string  `json:"id"`
 	HiveID         string  `json:"hiveId"`
@@ -161,4 +162,21 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// moveConflictOut is a refused move or undo: reason is openHarvest,
+// notLatest or sourceGone; harvestId names the unfinished harvest of
+// openHarvest, which the caller reaches through the hive.
+type moveConflictOut struct {
+	apiError
+	Reason    string `json:"reason"`
+	HarvestID string `json:"harvestId,omitempty"`
+}
+
+func writeMoveConflict(w http.ResponseWriter, e *store.MoveError) {
+	writeJSON(w, http.StatusConflict, moveConflictOut{
+		apiError:  apiError{StatusCode: http.StatusConflict, Message: e.Msg, Error: http.StatusText(http.StatusConflict)},
+		Reason:    e.Reason,
+		HarvestID: e.HarvestID,
+	})
 }

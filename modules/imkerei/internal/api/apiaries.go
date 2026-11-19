@@ -331,7 +331,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &sale):
 		writeError(w, http.StatusBadRequest, sale.Msg)
 	case errors.As(err, &move) && move.Conflict:
-		writeError(w, http.StatusConflict, move.Msg)
+		writeMoveConflict(w, move)
 	case errors.As(err, &move):
 		writeError(w, http.StatusBadRequest, move.Msg)
 	case errors.Is(err, store.ErrHarvestAction):

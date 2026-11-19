@@ -216,6 +216,22 @@ func TestMoveOpenHarvest(t *testing.T) {
 	if err != nil || len(moves) != 1 || moves[0].FromName != nil || moves[0].FromApiaryID != nil || *moves[0].ToName != "Heide" {
 		t.Fatalf("moves seen by a helper of B: %+v, %v", moves, err)
 	}
+	// Once A is deleted, its name copy shows to the owner only.
+	if _, err := s.DeleteApiary(ctx, f.owner, f.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		actor Actor
+		name  *string
+	}{{f.owner, ref("Garten")}, {f.editor, nil}, {f.stranger, nil}} {
+		moves, err := s.HiveMoves(ctx, tc.actor, f.hive.ID)
+		if err != nil || len(moves) != 1 || moves[0].FromApiaryID != nil || *moves[0].ToName != "Heide" {
+			t.Fatalf("%s: moves after A was deleted: %+v, %v", tc.actor.Sub, moves, err)
+		}
+		if got := moves[0].FromName; (got == nil) != (tc.name == nil) || got != nil && *got != *tc.name {
+			t.Errorf("%s: name of the deleted apiary %v, want %v", tc.actor.Sub, got, tc.name)
+		}
+	}
 }
 
 // TestUpdateHiveWritesMove: a new apiary by UpdateHive is a move of

@@ -35,13 +35,22 @@ type Move struct {
 }
 
 // MoveError is a move the module refuses; Conflict ones answer 409, the
-// others 400. Msg names no IDs or values.
+// others 400. Msg names no IDs or values; Reason tells the client which
+// conflict it is, HarvestID the unfinished harvest of ErrMoveOpenHarvest.
 type MoveError struct {
-	Msg      string
-	Conflict bool
+	Msg       string
+	Conflict  bool
+	Reason    string
+	HarvestID string
 }
 
 func (e *MoveError) Error() string { return "store: " + e.Msg }
+
+// Is matches the sentinel of the same message, whatever the harvest.
+func (e *MoveError) Is(target error) bool {
+	t, ok := target.(*MoveError)
+	return ok && t.Msg == e.Msg && t.Conflict == e.Conflict
+}
 
 var (
 	// ErrMoveFuture means the date of a move lies after today.
@@ -53,11 +62,11 @@ var (
 	ErrMoveSameApiary = &MoveError{Msg: "the hive stands at this apiary already"}
 	// ErrMoveOpenHarvest means the hive is part of a harvest at its
 	// apiary that is not finished: its honey belongs to that apiary.
-	ErrMoveOpenHarvest = &MoveError{Msg: "the hive is part of an unfinished harvest at its apiary", Conflict: true}
+	ErrMoveOpenHarvest = &MoveError{Msg: "the hive is part of an unfinished harvest at its apiary", Conflict: true, Reason: "openHarvest"}
 	// ErrMoveNotLatest means a move to undo is not the newest of its hive.
-	ErrMoveNotLatest = &MoveError{Msg: "only the latest move of a hive can be undone", Conflict: true}
+	ErrMoveNotLatest = &MoveError{Msg: "only the latest move of a hive can be undone", Conflict: true, Reason: "notLatest"}
 	// ErrMoveSourceGone means the apiary a move came from was deleted.
-	ErrMoveSourceGone = &MoveError{Msg: "the apiary the hive came from no longer exists", Conflict: true}
+	ErrMoveSourceGone = &MoveError{Msg: "the apiary the hive came from no longer exists", Conflict: true, Reason: "sourceGone"}
 )
 
 // MoveHives moves the hives hiveIDs to apiary to on the day of date (in
@@ -93,7 +102,11 @@ func (s *Store) MoveHives(ctx context.Context, actor Actor, hiveIDs []string, to
 	if err != nil {
 		return nil, err
 	}
-	return list, s.hideApiaries(ctx, actor, list)
+	role, err := s.Role(ctx, actor, to)
+	if err != nil {
+		return nil, err
+	}
+	return list, s.hideApiaries(ctx, actor, role == RoleOwner, list)
 }
 
 // moveHive moves hive id, which stands at from and where the caller
@@ -156,16 +169,18 @@ func relocateHive(ctx context.Context, tx *sql.Tx, id, apiary string, now time.T
 // notInOpenHarvest returns ErrMoveOpenHarvest if hive id is part of a
 // harvest at apiary that is not finished.
 func notInOpenHarvest(ctx context.Context, tx *sql.Tx, id, apiary string) error {
-	var open bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM harvest_hives hh JOIN harvests hv ON hv.id = hh.harvest_id
-		WHERE hh.hive_id = ? AND hv.apiary_id = ? AND hv.status <> ?)`, id, apiary, HarvestCompleted).Scan(&open)
+	var harvest string
+	err := tx.QueryRowContext(ctx, `SELECT hv.id FROM harvest_hives hh JOIN harvests hv ON hv.id = hh.harvest_id
+		WHERE hh.hive_id = ? AND hv.apiary_id = ? AND hv.status <> ? ORDER BY hv.date LIMIT 1`, id, apiary, HarvestCompleted).Scan(&harvest)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("store: open harvests of a hive: %w", err)
 	}
-	if open {
-		return ErrMoveOpenHarvest
-	}
-	return nil
+	e := *ErrMoveOpenHarvest
+	e.HarvestID = harvest
+	return &e
 }
 
 // UndoMove undoes move moveID of hive hiveID: the hive goes back to the
@@ -219,7 +234,8 @@ func (s *Store) UndoMove(ctx context.Context, actor Actor, hiveID, moveID string
 // its apiary (else ErrNotFound). Apiaries the actor does not reach show
 // neither ID nor name.
 func (s *Store) HiveMoves(ctx context.Context, actor Actor, id string) ([]Move, error) {
-	if _, err := getHive(ctx, s.db, actor, id); err != nil {
+	h, err := getHive(ctx, s.db, actor, id)
+	if err != nil {
 		return nil, err
 	}
 	list, err := queryMoves(ctx, s.db, `SELECT `+moveColumns+` FROM hive_moves m WHERE m.hive_id = ? ORDER BY m.date DESC, m.rowid DESC`, id)
@@ -229,14 +245,15 @@ func (s *Store) HiveMoves(ctx context.Context, actor Actor, id string) ([]Move, 
 	if len(list) > 0 {
 		list[0].Latest = true
 	}
-	return list, s.hideApiaries(ctx, actor, list)
+	return list, s.hideApiaries(ctx, actor, h.Role == RoleOwner, list)
 }
 
 // hideApiaries drops ID and name of every apiary of the moves in list
 // that actor does not reach, with one query: the name of an apiary a
 // helper was never shared must not show. The copy of the name of a
-// deleted apiary stays.
-func (s *Store) hideApiaries(ctx context.Context, actor Actor, list []Move) error {
+// deleted apiary shows only to the owner of the hive, since nobody can
+// tell any more whether it was shared with a helper.
+func (s *Store) hideApiaries(ctx context.Context, actor Actor, owner bool, list []Move) error {
 	if len(list) == 0 {
 		return nil
 	}
@@ -246,10 +263,10 @@ func (s *Store) hideApiaries(ctx context.Context, actor Actor, list []Move) erro
 	}
 	for i := range list {
 		m := &list[i]
-		if m.FromApiaryID != nil && !reached[*m.FromApiaryID] {
+		if m.FromApiaryID == nil && !owner || m.FromApiaryID != nil && !reached[*m.FromApiaryID] {
 			m.FromApiaryID, m.FromName = nil, nil
 		}
-		if m.ToApiaryID != nil && !reached[*m.ToApiaryID] {
+		if m.ToApiaryID == nil && !owner || m.ToApiaryID != nil && !reached[*m.ToApiaryID] {
 			m.ToApiaryID, m.ToName = nil, nil
 		}
 	}

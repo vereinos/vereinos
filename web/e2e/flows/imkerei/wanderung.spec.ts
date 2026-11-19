@@ -5,7 +5,7 @@ import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signI
 // the history shows the move and undoes it; two hives move together from
 // the page of the apiary; the year report from the menu with print view
 // and CSV of the server.
-test('Wanderung und Jahresübersicht', async ({ page, vos }, info) => {
+test('Wanderung und Jahresbilanz', async ({ page, vos }, info) => {
   const n = names(info, 'Wanderung');
   const target = `${n.apiary} Heide`;
   const second = `${n.hive} B`;
@@ -58,7 +58,7 @@ test('Wanderung und Jahresübersicht', async ({ page, vos }, info) => {
   await expect(page.getByRole('heading', { level: 2, name: t('yearReport.total'), exact: true })).toBeVisible();
   await expect(page.getByRole('row', { name: new RegExp(`^${second} ${target}`) })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await vos.check('Jahresübersicht');
+  await vos.check('Jahresbilanz');
 
   const year = new Date().getFullYear();
   await page.getByLabel(t('yearReport.basis'), { exact: true }).selectOption('beeyear');
@@ -66,7 +66,7 @@ test('Wanderung und Jahresübersicht', async ({ page, vos }, info) => {
   const csv = page.getByRole('link', { name: t('yearReport.csv'), exact: true });
   await expect(print).toHaveAttribute('href', `/api/reports/year/print?basis=beeyear&year=${year}`);
   await expect(csv).toHaveAttribute('download', '');
-  await vos.check('Jahresübersicht Bienenjahr');
+  await vos.check('Jahresbilanz Bienenjahr');
   const file = await page.evaluate(async (path) => {
     const r = await fetch(path, { credentials: 'same-origin' });
     return { status: r.status, type: r.headers.get('Content-Type') ?? '' };

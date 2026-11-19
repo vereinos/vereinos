@@ -8,7 +8,7 @@ import { bar as topbarText, createApiary, createHive, menu, menuEntry, moreButto
 // Futtersorten and back to Stände, without loading the page again; the
 // head of Stände has no link to Futtersorten, the menu is the only way.
 // The test person may write, sell and print: ten entries, so the first four
-// and "Mehr" with Ernten, Honig, Verkauf, Futtersorten, Jahreszahlen and
+// and "Mehr" with Ernten, Honig, Verkauf, Futtersorten, Jahresbilanz and
 // Bestandsbuch (sdk/nav.md; flows verkauf, wanderung and bestandsbuch).
 const ENTRIES = ['nav.overview', 'nav.apiaries', 'nav.hives', 'nav.inventory'];
 const UNDER_MORE = ['nav.harvests', 'nav.honey', 'nav.sales', 'nav.feedTypes', 'nav.yearReport', 'nav.medicineRecords'];

@@ -1068,7 +1068,9 @@
     "dateHint": "Today is preset. A date in the future or before the last move is not possible.",
     "notes": "Note (optional)",
     "submit": "Move",
-    "openHarvest": "A harvest at this apiary is not finished yet. Hives in it can only move once it is finished, so that the honey counts for the right apiary.",
+    "openHarvest": "A chosen hive is still part of a harvest at this apiary that is not finished. Finish the harvest first or untick the hive, so that the honey counts for the right apiary.",
+    "openHarvestOne": "The hive is still part of a harvest at this apiary that is not finished. Finish the harvest first, so that the honey counts for the right apiary.",
+    "toHarvest": "Go to the harvest",
     "action": "Moved",
     "route": "{{from}} → {{to}}",
     "otherApiary": "another apiary",
@@ -1084,7 +1086,12 @@
       "named": "Undo move {{route}}",
       "title": "Undo the move?",
       "text": "The hive goes back to the apiary {{name}}, and the move disappears from the history.",
-      "conflict": "This is no longer possible: there is a newer move, the earlier apiary was deleted, or the hive is part of an open harvest."
+      "conflict": {
+        "notLatest": "Only the latest move can be undone. Undo the newer move first.",
+        "sourceGone": "The earlier apiary was deleted, so the hive cannot go back there. Move it to another apiary with “Move” instead.",
+        "openHarvest": "The hive is part of a harvest that is not finished. Finish the harvest first, then undo the move.",
+        "other": "This is not possible right now because the history changed. Reload the page and try again."
+      }
     }
   },
   "overview": {
@@ -1466,6 +1473,7 @@
     "winterInfo": "The bee year starts on 1 August. Wintered counts the active hives on 1 November, overwintered those on 1 May, losses the hives that died in between. A bee year has its own winter, a calendar year the winter that ends in it.",
     "print": "Open print view",
     "csv": "Download CSV",
+    "csvHint": "Open the CSV in a spreadsheet such as LibreOffice Calc or Excel.",
     "offline": "The year report needs a connection to the server.",
     "period": "Period {{from}} to {{to}}.",
     "winterDays": "Winter from {{start}} to {{end}}.",
@@ -1492,12 +1500,12 @@
       "honeyKg": "Honey kg",
       "feedKg": "Feed kg",
       "feedUnweighed": "No weight",
-      "treatments": "Treatm.",
-      "inspections": "Inspect.",
+      "treatments": "Treatments",
+      "inspections": "Inspections",
       "wintered": "Wintered",
-      "overwintered": "Overwint.",
+      "overwintered": "Overwintered",
       "losses": "Losses",
-      "active": "Cutoff"
+      "active": "On cutoff"
     }
   },
   "charts": {

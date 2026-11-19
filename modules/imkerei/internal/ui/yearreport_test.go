@@ -31,8 +31,8 @@ func TestYearPage(t *testing.T) {
 	for _, tc := range []struct {
 		basis, lang, title, period string
 	}{
-		{store.BasisCalendar, "de", "Jahresübersicht 2026", "Zeitraum 01.01.2026 bis 31.12.2026"},
-		{store.BasisBeeYear, "de", "Jahresübersicht Bienenjahr 2026/27", "Zeitraum 01.08.2026 bis 31.07.2027"},
+		{store.BasisCalendar, "de", "Jahresbilanz 2026", "Zeitraum 01.01.2026 bis 31.12.2026"},
+		{store.BasisBeeYear, "de", "Jahresbilanz Bienenjahr 2026/27", "Zeitraum 01.08.2026 bis 31.07.2027"},
 		{store.BasisBeeYear, "en", "Year report bee year 2026/27", "Period 2026-08-01 to 2027-07-31"},
 	} {
 		p, err := store.NewYearPeriod(tc.basis, 2026, time.Time{}, loc)

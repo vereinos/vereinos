@@ -75,6 +75,14 @@ func TestMovesAPI(t *testing.T) {
 	harvest := s.create(s.anna, "/api/harvests", harvestBody(wiese, map[string]int{s.h.ID: 2}))
 	w = s.call(s.anna, "POST", "/api/hives/moves", body(s.a.ID, "2026-10-26"))
 	mustStatus(t, w, http.StatusConflict)
+	var conflict struct {
+		Reason    string `json:"reason"`
+		HarvestID string `json:"harvestId"`
+	}
+	decodeBody(t, w, &conflict)
+	if conflict.Reason != "openHarvest" || conflict.HarvestID != harvest {
+		t.Errorf("conflict of an open harvest: %+v", conflict)
+	}
 	mustStatus(t, s.call(s.anna, "PATCH", "/api/hives/"+s.h.ID, map[string]any{"apiaryId": s.a.ID}), http.StatusConflict)
 	mustStatus(t, s.call(s.anna, "DELETE", "/api/harvests/"+harvest, nil), http.StatusOK)
 
@@ -86,7 +94,13 @@ func TestMovesAPI(t *testing.T) {
 		t.Fatalf("moves after PATCH: %+v", list)
 	}
 
-	mustStatus(t, s.call(s.anna, "DELETE", "/api/hives/"+s.h.ID+"/moves/"+list[1].ID, nil), http.StatusConflict)
+	w = s.call(s.anna, "DELETE", "/api/hives/"+s.h.ID+"/moves/"+list[1].ID, nil)
+	mustStatus(t, w, http.StatusConflict)
+	conflict.Reason, conflict.HarvestID = "", ""
+	decodeBody(t, w, &conflict)
+	if conflict.Reason != "notLatest" || conflict.HarvestID != "" {
+		t.Errorf("conflict of an older move: %+v", conflict)
+	}
 	mustStatus(t, s.call(s.anna, "DELETE", "/api/hives/"+s.h.ID+"/moves/nope", nil), http.StatusNotFound)
 	mustStatus(t, s.call(s.clara, "DELETE", "/api/hives/"+s.h.ID+"/moves/"+list[0].ID, nil), http.StatusForbidden)
 	w = s.call(s.bernd, "DELETE", "/api/hives/"+s.h.ID+"/moves/"+list[0].ID, nil)
@@ -215,7 +229,7 @@ func TestYearReportAPI(t *testing.T) {
 		w = s.getLang(s.anna, "/api/reports/year/csv?year=2026", lang)
 		mustStatus(t, w, http.StatusOK)
 		h = w.Header()
-		file := map[string]string{"de": "jahresuebersicht-2026.csv", "en": "year-report-2026.csv"}[lang]
+		file := map[string]string{"de": "jahresbilanz-2026.csv", "en": "year-report-2026.csv"}[lang]
 		if h.Get("Content-Type") != "text/csv; charset=utf-8" || h.Get("Content-Disposition") != `attachment; filename="`+file+`"` ||
 			h.Get("Cache-Control") != "no-store" || h.Get("Content-Security-Policy") != "default-src 'none'" {
 			t.Errorf("%s: CSV headers %v", lang, h)

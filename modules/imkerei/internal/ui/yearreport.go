@@ -47,7 +47,7 @@ type yearTexts struct {
 
 var yearCatalog = map[string]yearTexts{
 	"de": {
-		Calendar: "Jahresübersicht %d", BeeYear: "Jahresübersicht Bienenjahr %d/%02d", Period: "Zeitraum %s bis %s",
+		Calendar: "Jahresbilanz %d", BeeYear: "Jahresbilanz Bienenjahr %d/%02d", Period: "Zeitraum %s bis %s",
 		Total: "Insgesamt", ByHive: "Je Volk", HoneyByApiary: "Honig je Stand der Ernte", ActiveByApiary: "Völker am Stichtag je Stand",
 		Hive: "Volk", Apiary: "Stand", Honey: "Honig (kg)", Feed: "Futter (kg)", FeedUnweighed: "Fütterungen ohne Gewicht",
 		Treatments: "Behandlungen", Inspections: "Durchsichten", Wintered: "Eingewintert", Overwintered: "Ausgewintert",
@@ -58,7 +58,7 @@ var yearCatalog = map[string]yearTexts{
 		ZoneNote: "Datumsangaben gelten in der Zeitzone des Vereins",
 		HowToPrint: "Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg+P). " +
 			"Dieser Hinweis steht nicht auf dem Ausdruck.",
-		dateFormat: "02.01.2006", comma: true, sep: ';', file: "jahresuebersicht",
+		dateFormat: "02.01.2006", comma: true, sep: ';', file: "jahresbilanz",
 	},
 	"en": {
 		Calendar: "Year report %d", BeeYear: "Year report bee year %d/%02d", Period: "Period %s to %s",
