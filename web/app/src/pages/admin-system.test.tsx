@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
 import { ADMIN_PATH } from '@/lib/admin';
+import { BACKUP_PATH } from '@/lib/backup';
 import { AREAS, CHECK_IDS, CODES, LEVELS, SYSTEM_PATH } from '@/lib/system';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 
 const API = '/api/v1/system/health';
+const BACKUP_API = '/api/v1/system/backup';
 const SINCE = '2026-11-18T11:00:00Z';
 
 function health(status: string, checks: { id: string; level: string; code: string; detail?: Record<string, string> }[], events: unknown[] = []) {
@@ -69,7 +71,7 @@ describe('system page', () => {
     expect(m.querySelector('[data-system-status="warn"]')?.textContent).toContain('Warnung');
     const backup = m.querySelector('[data-check="backup"]')!;
     expect(backup.textContent).toContain('3 Tage alt');
-    expect(backup.querySelector('a[href="/hilfe/backup#schluessel"]')).not.toBeNull();
+    expect(backup.querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toBe('Zum Backup');
     expect(m.querySelector('[data-check="tls"] a[href="/verwaltung/verein/domain"]')).not.toBeNull();
     const mod = m.querySelector('[data-check="modules"]')!;
     expect(mod.textContent).toContain('Module: chat – Warnung');
@@ -129,24 +131,40 @@ describe('system page', () => {
     expect(items.join('|')).toContain('Der Speicherplatz wurde knapp.');
   });
 
-  it('offers Later and Not now without a backup; Later reminds on the start page', async () => {
+  it('offers the backup assistant, Later and Not now without a backup', async () => {
     const missing = health('warn', [{ id: 'backup', level: 'warn', code: 'backup_missing' }]);
-    const { app } = await open(missing);
-    const hint = main(app.container).querySelector('[data-backup-hint]')!;
+    const off = { level: 'off', key: 'missing', supervisor: 'off', grace: false, parts: [] };
+    const rights = rightsOnly('core.system.read', 'core.modules.manage');
+    stubApi({ rights, routes: { [`GET ${API}`]: () => jsonResponse(missing), [`GET ${BACKUP_API}`]: () => jsonResponse(off) } });
+    const app = await renderApp({ path: SYSTEM_PATH });
+    await flush();
+    await flush();
+    let hint = main(app.container).querySelector('[data-backup-hint]')!;
     expect(hint.textContent).toContain('Noch kein Backup');
-    const later = [...hint.querySelectorAll('button')].find((b) => b.textContent === 'Später')!;
-    expect([...hint.querySelectorAll('button')].some((b) => b.textContent === 'Jetzt nicht')).toBe(true);
-    await click(later);
+    expect(hint.querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toBe('Backup einrichten');
+    await click([...hint.querySelectorAll('button')].find((b) => b.textContent === 'Später')!);
     expect(main(app.container).querySelector('[data-backup-hint]')).toBeNull();
 
+    // Later: the start page keeps one reminder, the one of the backup assistant.
     const home = await renderApp({ path: ADMIN_PATH });
     await flush();
     await flush();
-    const reminder = main(home.container).querySelector('[data-backup-reminder]')!;
-    expect(reminder.textContent).toContain('Noch kein Backup');
+    expect(main(home.container).querySelectorAll('[data-backup-reminder]')).toHaveLength(1);
+    expect(main(home.container).querySelector('[data-backup-reminder]')?.textContent).toContain('Noch keine Backups');
     expect(main(home.container).textContent).toContain('Warnung – bitte ansehen');
-    await click([...reminder.querySelectorAll('button')].find((b) => b.textContent === 'Jetzt nicht')!);
-    expect(main(home.container).querySelector('[data-backup-reminder]')).toBeNull();
+
+    // Not now hides the reminder of the start page too.
+    window.localStorage.clear();
+    const again = await renderApp({ path: SYSTEM_PATH });
+    await flush();
+    await flush();
+    hint = main(again.container).querySelector('[data-backup-hint]')!;
+    await click([...hint.querySelectorAll('button')].find((b) => b.textContent === 'Jetzt nicht')!);
+    expect(main(again.container).querySelector('[data-backup-hint]')).toBeNull();
+    const after = await renderApp({ path: ADMIN_PATH });
+    await flush();
+    await flush();
+    expect(main(after.container).querySelector('[data-backup-reminder]')).toBeNull();
   });
 
   it('shows the page for missing rights on 403', async () => {

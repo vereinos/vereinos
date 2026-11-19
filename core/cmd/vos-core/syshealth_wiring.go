@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
@@ -20,13 +21,28 @@ const dockerDataDir = "/var/lib/vereinos-docker"
 // sysHealthTestOptions lets tests replace sources; nil in production.
 var sysHealthTestOptions func(*syshealth.Options)
 
+// backupStatus is the backup state of the check from the backup status
+// of Administration → Backup (backupstatus).
+type backupStatus struct {
+	src *backupstatus.Source
+}
+
+func (b backupStatus) BackupState(ctx context.Context) (syshealth.BackupState, error) {
+	s := b.src.Report(ctx).Summary()
+	return syshealth.BackupState{Configured: s.Configured, LastSuccess: s.LastSuccess, LastFailure: s.LastFailure, FailureCode: s.FailureCode}, nil
+}
+
 // newSysHealth builds the checks of Administration → System
-// (docs/systemzustand.md): backups from the audit log until K1 brings its
-// own source, certificates of the core, disk space of the data folder and
-// of Docker, modules from the supervisor; the notifications go to admin.
+// (docs/systemzustand.md): backups from the backup status, certificates
+// of the core, disk space of the data folder and of Docker, modules from
+// the supervisor; the notifications go to admin.
 func newSysHealth(c *core) (*syshealth.Service, error) {
+	backups, err := newBackupStatus(c)
+	if err != nil {
+		return nil, err
+	}
 	opts := syshealth.Options{
-		Backup: syshealth.AuditBackups{Log: c.audit},
+		Backup: backupStatus{src: backups},
 		TLSOff: c.tlsMode != config.TLSACME,
 		Certs:  func(ctx context.Context) ([]certs.HostStatus, error) { return certs.Status(ctx, c.st) },
 		Disks: []syshealth.Disk{

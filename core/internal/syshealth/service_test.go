@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/i18n"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
@@ -483,47 +482,17 @@ func TestHandler(t *testing.T) {
 	}
 }
 
-// Acceptance 2: the source from the audit log gives the newest
-// backup.create; a fake replaces it without further change.
-func TestAuditBackups(t *testing.T) {
-	st := storetest.New(t)
-	log, err := audit.New(st, audit.Options{Key: bytes.Repeat([]byte{0x5a}, audit.KeySize)})
+// Acceptance 2: a failure after the last success of the source is an
+// error, whatever source tells it.
+func TestBackupSource(t *testing.T) {
+	ctx := context.Background()
+	src := &fakeBackups{st: BackupState{Configured: true, LastSuccess: time.Now().Add(-time.Hour), LastFailure: time.Now(), FailureCode: "disk_full"}}
+	s, err := New(Options{Backup: src})
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := AuditBackups{Log: log}
-	ctx := context.Background()
-	if got, err := src.BackupState(ctx); err != nil || got != (BackupState{}) {
-		t.Fatalf("empty log: %+v, %v", got, err)
-	}
-	for _, e := range []audit.Entry{
-		{Actor: audit.Actor{Type: audit.ActorSystem, ID: "cli"}, Action: ActionBackupCreate, Target: audit.Target{Type: "backup", ID: "core-1.tar.age"}},
-		{Actor: audit.Actor{Type: audit.ActorSystem, ID: "cli"}, Action: "backup.restore", Target: audit.Target{Type: "backup", ID: "core-1.tar.age"}},
-	} {
-		if _, err := log.Append(ctx, e); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := src.BackupState(ctx)
-	if err != nil || !got.Configured || time.Since(got.LastSuccess) > time.Minute || !got.LastFailure.IsZero() {
-		t.Fatalf("after a backup: %+v, %v", got, err)
-	}
-
-	for _, tt := range []struct {
-		name string
-		src  BackupSource
-		code string
-	}{
-		{"audit log", src, CodeOK},
-		{"fake of K1", &fakeBackups{st: BackupState{Configured: true, LastSuccess: time.Now().Add(-time.Hour), LastFailure: time.Now(), FailureCode: "disk_full"}}, CodeBackupFailed},
-	} {
-		s, err := New(Options{Backup: tt.src})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if c := find(s.RunOnce(ctx), CheckBackup); c.Code != tt.code {
-			t.Errorf("%s: %+v", tt.name, c)
-		}
+	if c := find(s.RunOnce(ctx), CheckBackup); c.Code != CodeBackupFailed {
+		t.Errorf("%+v", c)
 	}
 }
 

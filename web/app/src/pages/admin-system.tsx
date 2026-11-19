@@ -8,6 +8,7 @@ import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { BACKUP_PATH, dismissReminder } from '@/lib/backup';
 import { DOMAIN_PATH } from '@/lib/domain';
 import { helpHref } from '@/lib/help';
 import { MODULES_PATH } from '@/lib/modules';
@@ -36,7 +37,7 @@ function actionOf(c: Check): { to: string; help: boolean; label: string } | null
   if (c.level === 'ok' && c.code !== 'tls_off') return null;
   switch (c.id) {
     case 'backup':
-      return { to: helpHref('backup', 'schluessel'), help: true, label: 'system.action.backup' };
+      return { to: BACKUP_PATH, help: false, label: 'system.action.backup' };
     case 'tls':
       return { to: DOMAIN_PATH, help: false, label: 'system.action.domain' };
     case 'modules':
@@ -73,7 +74,8 @@ export function useEventText() {
  * traffic light, one row per check with symbol, text, since when and what
  * to do, and the error list since the last start of the core. "Check now"
  * asks the core to check again (at most once a minute). Without a backup a
- * hint offers "Later" (reminder on the start page) and "Not now".
+ * hint offers the backup assistant, "Later" (the reminder on the start
+ * page stays) and "Not now" (hides that reminder too).
  */
 export function AdminSystemPage() {
   const { t, i18n } = useTranslation();
@@ -112,6 +114,8 @@ export function AdminSystemPage() {
 
   function choose(v: BackupHint) {
     saveBackupHint(v);
+    // "Not now" also hides the reminder of the start page; "Later" keeps it.
+    if (v === 'dismissed') dismissReminder();
     setHint(v);
   }
 
@@ -164,10 +168,9 @@ export function AdminSystemPage() {
               <p className="text-body-large">{t('system.backupHint.text')}</p>
               <div className="flex max-w-full flex-wrap gap-2">
                 <Button asChild className={wrapButtonClass}>
-                  <a href={helpHref('backup', 'schluessel')} target="_blank" rel="noopener noreferrer" aria-describedby="system-backup-hint">
+                  <Link to={BACKUP_PATH} state={{ setup: true }} aria-describedby="system-backup-hint">
                     {t('system.backupHint.open')}
-                    <span className="sr-only">{` (${t('help.newTab')})`}</span>
-                  </a>
+                  </Link>
                 </Button>
                 <Button variant="outline" className={wrapButtonClass} aria-describedby="system-backup-hint" onClick={() => choose('later')}>
                   {t('system.backupHint.later')}
@@ -255,48 +258,5 @@ function CheckRow({ check, since, text }: { check: Check; since: string; text: s
           ))}
       </div>
     </div>
-  );
-}
-
-/**
- * Reminder on the start page of the administration after "Later" on the
- * hint about the missing backup, while there is still none; "Not now"
- * hides it.
- */
-export function SystemBackupReminder({ health }: { health: Health | null }) {
-  const { t } = useTranslation();
-  const [hint, setHint] = useState<BackupHint>(readBackupHint);
-  const missing = health?.checks.some((c) => c.id === 'backup' && c.code === 'backup_missing') ?? false;
-  if (!missing || hint !== 'later') return null;
-  return (
-    <section
-      aria-labelledby="admin-backup-reminder"
-      className="flex flex-col items-start gap-3 rounded-medium bg-secondary-container p-4 text-on-secondary-container"
-      data-backup-reminder=""
-    >
-      <h2 id="admin-backup-reminder" className="text-title-medium">
-        {t('system.backupHint.title')}
-      </h2>
-      <p className="text-body-large">{t('system.backupHint.text')}</p>
-      <div className="flex max-w-full flex-wrap gap-2">
-        <Button asChild className={wrapButtonClass}>
-          <a href={helpHref('backup', 'schluessel')} target="_blank" rel="noopener noreferrer" aria-describedby="admin-backup-reminder">
-            {t('system.backupHint.open')}
-            <span className="sr-only">{` (${t('help.newTab')})`}</span>
-          </a>
-        </Button>
-        <Button
-          variant="ghost"
-          className={wrapButtonClass}
-          aria-describedby="admin-backup-reminder"
-          onClick={() => {
-            saveBackupHint('dismissed');
-            setHint('dismissed');
-          }}
-        >
-          {t('system.backupHint.notNow')}
-        </Button>
-      </div>
-    </section>
   );
 }

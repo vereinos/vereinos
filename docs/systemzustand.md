@@ -8,7 +8,7 @@ Jede Prüfung liefert `Check{ID, Level, Code, Since, Detail}`. `Level` ist `ok`,
 
 | Prüfung | Quelle | Stufen und Codes |
 |---|---|---|
-| `backup` | `BackupSource` (Übergang: letzter `backup.create` im Prüfprotokoll, `AuditBackups`) | nie gelaufen oder nicht eingerichtet: warn `backup_missing`; älter als 48 h: warn `backup_stale`, älter als 7 Tage: error `backup_stale`; letzter Fehlschlag nach dem letzten Erfolg: error `backup_failed`; Quelle nicht lesbar: unknown `backup_unreadable` |
+| `backup` | `BackupSource` (Backup-Status aus K1, `backupstatus.Report.Summary`) | nie gelaufen oder nicht eingerichtet: warn `backup_missing`; älter als 48 h: warn `backup_stale`, älter als 7 Tage: error `backup_stale`; letzter Fehlschlag nach dem letzten Erfolg: error `backup_failed`; Quelle nicht lesbar: unknown `backup_unreadable` |
 | `tls` | `certs.Status` | `tls: "off"`: ok `tls_off` (eigener Reverse-Proxy); ein Host `paused`: error `tls_paused`; Zertifikat endet in unter 14 Tagen: warn `tls_expiring`, unter 3 Tagen oder abgelaufen: error; bestellt ohne Zertifikat: ok `tls_pending` |
 | `disk` | `statfs` auf `data_dir` und `/var/lib/vereinos-docker` (Datenordner des rootless Docker aus `vos-docker.service`) | ab 85 % belegt oder unter 2 GiB frei: warn `disk_low`; ab 95 % oder unter 500 MiB: error. Es zählt das Dateisystem, dem es am schlechtesten geht. Fehlt der Docker-Ordner (Entwicklung), entfällt er; ist ein Pfad nicht lesbar: unknown `disk_unreadable`; ohne `statfs` (Windows): unknown `disk_unsupported` |
 | `modules` | Supervisor (`/v1/modules`, Katalog) | je Modul, das nicht läuft oder `unhealthy` ist: error `module_down` mit Modul-ID; je Modul mit `update_available`: warn `module_update`; Supervisor nicht erreichbar: error `supervisor_unreachable`; ohne `supervisor_socket`: unknown `supervisor_off`. Ein Modul mitten im Update oder im Zustand `starting` zählt nicht (Startschonfrist); bleibt ein Modul dauerhaft in `starting`, meldet die Systemseite das nicht – das zeigt nur *Verwaltung → Module* |
@@ -48,8 +48,8 @@ Die Entprellung braucht keine Migration: Der Idempotenz-Schlüssel ist `system.<
 
 ## Oberfläche
 
-`web/app/src/pages/admin-system.tsx`: Gesamtampel mit Symbol und Text, je Prüfung eine Zeile mit Symbol, Stufe, Text, „Seit“ und Link (Backup → Hilfe, Zertifikate → Domain, Module → Module, Supervisor, Speicherplatz und VereinOS-Update → Hilfe), darunter die Fehlerliste. Ohne Backup ein Hinweis mit „Später“ (Erinnerung auf der Startseite der Verwaltung) und „Jetzt nicht“; die Wahl liegt im `localStorage` des Geräts, und der Hinweis sagt das. „Jetzt prüfen“ meldet über eine Statuszeile „Wird geprüft …“, danach „Geprüft.“ oder innerhalb der Minutensperre „Gerade erst geprüft.“ (gleiches `checked_at`). Die Kachel „System“ auf der Startseite der Verwaltung trägt die Gesamtstufe als Text.
+`web/app/src/pages/admin-system.tsx`: Gesamtampel mit Symbol und Text, je Prüfung eine Zeile mit Symbol, Stufe, Text, „Seit“ und Link (Backup → Backup-Seite, Zertifikate → Domain, Module → Module, Supervisor, Speicherplatz und VereinOS-Update → Hilfe), darunter die Fehlerliste. Ohne Backup ein Hinweis mit „Backup einrichten“ (Assistent der Backup-Seite), „Später“ (die Erinnerung des Backup-Assistenten auf der Startseite der Verwaltung bleibt) und „Jetzt nicht“ (blendet auch diese Erinnerung aus); die Wahl liegt im `localStorage` des Geräts, und der Hinweis sagt das. „Jetzt prüfen“ meldet über eine Statuszeile „Wird geprüft …“, danach „Geprüft.“ oder innerhalb der Minutensperre „Gerade erst geprüft.“ (gleiches `checked_at`). Die Kachel „System“ auf der Startseite der Verwaltung trägt die Gesamtstufe als Text.
 
 ## Später
 
-Quelle des Backup-Assistenten (K1) statt des Prüfprotokolls, Kern-Updates aus einer signierten Release-Info (K2-ii), dauerhafte Fehlerliste, einstellbare Schwellen, Mail an Admins.
+Kern-Updates aus einer signierten Release-Info (K2-ii), dauerhafte Fehlerliste, einstellbare Schwellen, Mail an Admins.

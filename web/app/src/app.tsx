@@ -27,6 +27,7 @@ import { CONNECT_PATH } from '@/lib/mcp';
 import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { MEMBERS_PATH } from '@/lib/members';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
+import { BACKUP_PATH } from '@/lib/backup';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
@@ -50,6 +51,7 @@ import { AdminInboxDeliverPage } from '@/pages/admin-inbox-deliver';
 import { AdminInboxProtocolPage } from '@/pages/admin-inbox-protocol';
 import { AdminMailPage } from '@/pages/admin-mail';
 import { AdminModulesPage } from '@/pages/admin-modules';
+import { AdminBackupPage } from '@/pages/admin-backup';
 import { AdminPrintListPage } from '@/pages/admin-print-list';
 import { AdminRecordsPage } from '@/pages/admin-records';
 import { AdminTransportPage } from '@/pages/admin-transport';
@@ -224,6 +226,7 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ, RIGHT_MODULES_MANAGE]} />}>
                 <Route path={MODULES_PATH} element={<AdminModulesPage />} />
+                <Route path={BACKUP_PATH} element={<AdminBackupPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ACCOUNTS_MANAGE]} />}>
                 <Route path={ERASURES_PATH} element={<AdminErasuresPage />} />

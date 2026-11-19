@@ -58,3 +58,24 @@
     border-color: CanvasText;
   }
 }
+
+/*
+ * The print view of the backup key: only the key sheet goes on paper, dark
+ * on light; the page and the open assistant stay off it.
+ */
+@media print {
+  :root:has([data-print-backup-key]) {
+    color-scheme: light;
+  }
+  body:has([data-print-backup-key]) > :not([data-print-backup-key]) {
+    display: none !important;
+  }
+  [data-print-backup-key] {
+    display: flex !important;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1rem;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

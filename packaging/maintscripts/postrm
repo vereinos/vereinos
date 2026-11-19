@@ -4,8 +4,9 @@
 set -e
 
 # Every unit of the package, the backup services without [Install] too. The
-# service of the core update is static and started only by its path unit.
-UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer vos-core-upgrade.path"
+# services of the core update and of the backup key are static and started
+# only by their path units.
+UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer vos-core-upgrade.path vos-backup-key.path"
 
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	systemctl --system daemon-reload >/dev/null || true

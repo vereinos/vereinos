@@ -16,7 +16,7 @@ When a check shows a warning or a problem, every account with the role `admin` g
 
 ## Backup {#backup}
 
-While there is no backup yet, the page shows a hint with **Set up backups**, **Later** (reminds on the start page of the administration) and **Not now** (hides it on this device). How to create the key is under [Backups](/hilfe/backup#schluessel). A warning after 48 hours without a backup, a problem after 7 days or when the last backup failed.
+While there is no backup yet, the page shows a hint with **Set up backups** (opens the assistant under Administration → Backup), **Later** (the reminder on the start page of the administration stays) and **Not now** (hides the hint and the reminder on this device). More about the key is under [Backups](/hilfe/backup#schluessel). A warning after 48 hours without a backup, a problem after 7 days or when the last backup failed.
 
 ## Certificates {#zertifikate}
 

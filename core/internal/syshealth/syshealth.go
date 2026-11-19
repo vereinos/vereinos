@@ -134,8 +134,7 @@ func clean(d map[string]string) map[string]string {
 // Options configures New. Every source is optional: without one the check
 // is unknown, except Modules (see there) and TLSOff.
 type Options struct {
-	// Backup tells the state of the backups; K1 replaces the source from
-	// the audit log (AuditBackups) with its own.
+	// Backup tells the state of the backups.
 	Backup BackupSource
 	// TLSOff: the core does not serve TLS itself (own reverse proxy);
 	// Certs is not asked then.

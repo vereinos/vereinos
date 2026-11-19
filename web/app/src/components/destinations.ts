@@ -1,7 +1,8 @@
-import { Activity, ArrowRightLeft, Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, Network, ScrollText, ShieldCheck, SquareTerminal, Users, UsersRound, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowRightLeft, Bell, Blocks, Building2, CalendarDays, DatabaseBackup, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, Network, ScrollText, ShieldCheck, SquareTerminal, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { RIGHT_AI_MANAGE } from '@/lib/ai';
+import { BACKUP_PATH } from '@/lib/backup';
 import { CALENDAR_PATH } from '@/lib/calendar';
 import { DEPARTMENTS_PATH, RIGHT_DEPARTMENTS_WRITE } from '@/lib/departments';
 import { EXPORT_PATH } from '@/lib/club-export';
@@ -100,6 +101,7 @@ export const ADMIN_TILES: Destination[] = [
     anyOf: [RIGHT_SYSTEM_READ, RIGHT_MODULES_MANAGE],
     hint: 'admin.home.modules',
   },
+  { to: BACKUP_PATH, label: 'nav.backup', icon: DatabaseBackup, anyOf: [RIGHT_SYSTEM_READ, RIGHT_MODULES_MANAGE], hint: 'admin.home.backup' },
   { to: ERASURES_PATH, label: 'nav.erasures', icon: Eraser, anyOf: [RIGHT_ACCOUNTS_MANAGE], hint: 'admin.home.erasures' },
   { to: RECORDS_PATH, label: 'nav.records', icon: ScrollText, anyOf: [RIGHT_PRIVACY_MANAGE], hint: 'admin.home.records' },
   { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, exportAccess: true, hint: 'admin.home.export' },

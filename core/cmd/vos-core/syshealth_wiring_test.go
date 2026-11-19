@@ -7,6 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
 
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 	"codeberg.org/oerm/vereinos/core/internal/syshealth"
@@ -37,7 +41,7 @@ func TestSysHealthWiring(t *testing.T) {
 		ch, _ := raw.(map[string]any)
 		got[ch["id"].(string)] = ch["level"].(string) + " " + ch["code"].(string)
 	}
-	// No backup in the audit log, TLS off in tests, no supervisor.
+	// No backup key in tests, TLS off, no supervisor.
 	if got["backup"] != "warn backup_missing" || got["tls"] != "ok tls_off" || got["modules"] != "unknown supervisor_off" ||
 		got["core_update"] != "unknown update_not_configured" || r.str("status") != "warn" || r.header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("checks %v, status %s", got, r.str("status"))
@@ -54,6 +58,55 @@ func TestSysHealthWiring(t *testing.T) {
 	events, _ := r.body["events"].([]any)
 	if first, _ := events[0].(map[string]any); first["area"] != "transport" || first["code"] != "structure_conflict" || first["at"] == "" {
 		t.Fatalf("events %v", events)
+	}
+}
+
+// The check "backup" gets the summary of the backup status unchanged.
+func TestBackupStatusAdapter(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, tt := range []struct {
+		name   string
+		key    bool
+		backup bool
+		run    *backup.Run
+		want   syshealth.BackupState
+	}{
+		{name: "nothing set up"},
+		{name: "key, no backup yet", key: true, want: syshealth.BackupState{Configured: true}},
+		{name: "backup", key: true, backup: true, want: syshealth.BackupState{Configured: true, LastSuccess: now.Add(-time.Hour)}},
+		{name: "failure after the backup", key: true, backup: true, run: &backup.Run{At: now, Result: backup.RunFailed, Code: "locked"},
+			want: syshealth.BackupState{Configured: true, LastSuccess: now.Add(-time.Hour), LastFailure: now, FailureCode: "locked"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			recipients, dir := filepath.Join(t.TempDir(), "backup-recipients.txt"), t.TempDir()
+			if tt.key {
+				if _, _, err := backup.Keygen(recipients, now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.backup {
+				name := backup.FileName(backup.KindCore, now.Add(-time.Hour))
+				for _, n := range []string{name, name + backup.SumSuffix} {
+					if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if tt.run != nil {
+				if err := backup.WriteRun(dir, backup.KindCore, *tt.run); err != nil {
+					t.Fatal(err)
+				}
+			}
+			src, err := backupstatus.New(backupstatus.Options{Recipients: recipients, CoreDir: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := backupStatus{src: src}.BackupState(context.Background())
+			if err != nil || !got.LastSuccess.Equal(tt.want.LastSuccess) || !got.LastFailure.Equal(tt.want.LastFailure) ||
+				got.Configured != tt.want.Configured || got.FailureCode != tt.want.FailureCode {
+				t.Fatalf("got %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
 	}
 }
 

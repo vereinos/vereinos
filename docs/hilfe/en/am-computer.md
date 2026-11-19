@@ -12,6 +12,7 @@ Some changes in the administration affect the whole club. A slip of the finger o
 - **Club:** the switch **Allow guests**. The other details of the club stay open.
 - **Terminal:** opening a new session. VereinOS does not cut off a running session.
 - **Members:** erasing a member on request.
+- **Backup:** setting up the backup key. You still see the state of the backups.
 - **Groups:** for a group with a role, changing the rule, adding or removing members and deleting the group. Renaming stays open; groups without a role are not locked.
 
 ## When a device counts as a phone {#handy}

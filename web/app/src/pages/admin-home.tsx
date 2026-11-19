@@ -17,14 +17,15 @@ import {
   RIGHT_DEPARTMENTS_WRITE,
   saveDepartmentsWizard,
 } from '@/lib/departments';
+import { BACKUP_PATH, dismissReminder, getBackupReport, reminderDismissed } from '@/lib/backup';
 import { coreFailedUnseen, coreTone, getCoreUpdate, type CoreUpdate } from '@/lib/core-update';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
 import { countPrintOpen, INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
+import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
 import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { getHealth, SYSTEM_PATH, type Health } from '@/lib/system';
-import { SystemBackupReminder } from './admin-system';
 
 export const adminTileClass =
   'flex min-h-24 items-start gap-4 rounded-medium bg-surface-container p-4 text-on-surface hover:bg-surface-container-high focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -39,7 +40,9 @@ export const adminTileClass =
  * how many entries of the print list are open, or quietly that it could
  * not count them. A core update that did not bring the new core shows as
  * a card in the colour of an error until someone confirms it on the
- * transport page.
+ * transport page. While no backup key is set up, a card offers the
+ * assistant "Set up backup" to whoever manages the modules, until "Not now"
+ * hides it in this browser.
  */
 export function AdminHomePage() {
   const { t } = useTranslation();
@@ -59,6 +62,7 @@ export function AdminHomePage() {
     grantsHave(grants, RIGHT_CLUB_WRITE) && (wizard?.state === 'open' || wizard?.state === 'later');
   const structure = useStructureReminder(grantsHave(grants, RIGHT_DEPARTMENTS_WRITE));
   const health = useSystemHealth(grantsHave(grants, RIGHT_SYSTEM_READ));
+  const backupReminder = useBackupReminder(grantsHave(grants, RIGHT_MODULES_MANAGE));
 
   return (
     <div className="flex flex-col gap-6">
@@ -81,6 +85,30 @@ export function AdminHomePage() {
               {t('admin.home.wizardContinue')}
             </Link>
           </Button>
+        </section>
+      )}
+
+      {backupReminder.show && (
+        <section
+          aria-labelledby="admin-backup-title"
+          className="flex flex-col items-start gap-3 rounded-medium bg-error-container p-4 text-on-error-container"
+          data-backup-reminder=""
+        >
+          <h2 id="admin-backup-title" className="flex items-start gap-2 text-title-medium">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <span>{t('admin.home.backupTitle')}</span>
+          </h2>
+          <p className="text-body-large">{t('admin.home.backupText')}</p>
+          <div className="flex max-w-full flex-wrap gap-2">
+            <Button asChild className={wrapButtonClass}>
+              <Link to={BACKUP_PATH} state={{ setup: true }} aria-describedby="admin-backup-title">
+                {t('admin.home.backupStart')}
+              </Link>
+            </Button>
+            <Button variant="ghost" className={wrapButtonClass} aria-describedby="admin-backup-title" onClick={backupReminder.dismiss}>
+              {t('admin.home.backupNotNow')}
+            </Button>
+          </div>
         </section>
       )}
 
@@ -137,8 +165,6 @@ export function AdminHomePage() {
           </Button>
         </section>
       )}
-
-      <SystemBackupReminder health={health} />
 
       {grants.state === 'ready' && areas.length > 0 ? (
         <AreaTiles
@@ -215,6 +241,30 @@ function useStructureReminder(allowed: boolean): { show: boolean; failed: boolea
 }
 
 /**
+ * Whether to remind of the backup key: none is set up and "Not now" did
+ * not hide the card in this browser. Quietly without a card when the state
+ * cannot be read.
+ */
+function useBackupReminder(allowed: boolean): { show: boolean; dismiss: () => void } {
+  const [off, setOff] = useState(false);
+  const [dismissed, setDismissed] = useState(reminderDismissed);
+  useEffect(() => {
+    if (!allowed || dismissed) return;
+    const controller = new AbortController();
+    getBackupReport(controller.signal).then(
+      (r) => !controller.signal.aborted && setOff(r.level === 'off'),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [allowed, dismissed]);
+  const dismiss = () => {
+    dismissReminder();
+    setDismissed(true);
+  };
+  return { show: allowed && !dismissed && off, dismiss };
+}
+
+/**
  * The last core update when it did not bring the new core and nobody
  * confirmed it yet; null without the right or when it cannot be read.
  */
@@ -234,8 +284,7 @@ function useCoreFailed(allowed: boolean): CoreUpdate | null {
 
 /**
  * The last state of the server for the tile "System" (its overall state
- * as text) and the backup reminder; null without the right or when it
- * cannot be read.
+ * as text); null without the right or when it cannot be read.
  */
 function useSystemHealth(allowed: boolean): Health | null {
   const [health, setHealth] = useState<Health | null>(null);

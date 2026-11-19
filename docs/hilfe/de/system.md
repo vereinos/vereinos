@@ -16,7 +16,7 @@ Steht eine Prüfung auf Warnung oder Störung, bekommen alle Konten mit der Roll
 
 ## Backup {#backup}
 
-Gibt es noch kein Backup, zeigt die Seite einen Hinweis mit **Backup einrichten**, **Später** (erinnert auf der Startseite der Verwaltung) und **Jetzt nicht** (blendet ihn auf diesem Gerät aus). Wie du den Schlüssel anlegst, steht unter [Backups](/hilfe/backup#schluessel). Warnung ab 48 Stunden ohne Backup, Störung ab 7 Tagen oder wenn das letzte Backup fehlgeschlagen ist.
+Gibt es noch kein Backup, zeigt die Seite einen Hinweis mit **Backup einrichten** (öffnet den Assistenten unter Verwaltung → Backup), **Später** (die Erinnerung auf der Startseite der Verwaltung bleibt) und **Jetzt nicht** (blendet Hinweis und Erinnerung auf diesem Gerät aus). Mehr zum Schlüssel steht unter [Backups](/hilfe/backup#schluessel). Warnung ab 48 Stunden ohne Backup, Störung ab 7 Tagen oder wenn das letzte Backup fehlgeschlagen ist.
 
 ## Zertifikate {#zertifikate}
 
