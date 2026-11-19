@@ -1,5 +1,5 @@
 {
-  "format": "vereinos-stand/1",
+  "format": "vereinos-stand/2",
   "core": {
     "version": "2026.10.3",
     "schema": 36
@@ -42,5 +42,7 @@
         "kasse.bookings.read"
       ]
     }
-  ]
+  ],
+  "departments": [],
+  "groups": []
 }

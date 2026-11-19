@@ -1,17 +1,18 @@
 package transport
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/departments"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 )
 
-// A role step that adds a sensitive right to a role bound to a rule group
-// is refused: only the role editor can confirm its reach (part 3).
-func TestRolesRefusal(t *testing.T) {
+func TestApplyRefusal(t *testing.T) {
 	for _, tc := range []struct {
 		err    error
 		status int
@@ -21,9 +22,20 @@ func TestRolesRefusal(t *testing.T) {
 		{&roles.ValidationError{Fields: map[string]string{"rights": roles.CodeMissingRequirement}}, http.StatusConflict, RefusalMissingRequirement},
 		{access.ErrForbidden, http.StatusForbidden, "roles_forbidden"},
 		{&roles.ValidationError{Fields: map[string]string{"name": roles.CodeRequired}}, http.StatusBadRequest, "invalid_stand"},
+		{fmt.Errorf("group guard: %w", access.ErrForbidden), http.StatusForbidden, "roles_forbidden"},
+		{roles.ErrAdminNotAllowed, http.StatusForbidden, "roles_forbidden"},
+		{&roles.ConfirmationError{Reach: 3}, http.StatusConflict, "plan_changed"},
+		{errPlanChanged, http.StatusConflict, "plan_changed"},
+		{fmt.Errorf("x: %w", roles.ErrNotFound), http.StatusConflict, "plan_changed"},
+		{fmt.Errorf("x: %w", groups.ErrNotFound), http.StatusConflict, "plan_changed"},
+		{&departments.ConflictError{Fields: map[string]string{"name": "exists"}}, http.StatusConflict, CodeStructureConflict},
+		{&groups.ConflictError{Fields: map[string]string{"name": "exists"}}, http.StatusConflict, CodeStructureConflict},
+		{&departments.ValidationError{Fields: map[string]string{"name": "too_long"}}, http.StatusConflict, CodeStructureInvalid},
+		{&groups.ValidationError{Fields: map[string]string{"groups": "too_many"}}, http.StatusConflict, CodeStructureInvalid},
+		{errors.New("database locked"), http.StatusInternalServerError, "internal"},
 	} {
-		if status, code := rolesRefusal(tc.err); status != tc.status || code != tc.code {
-			t.Errorf("rolesRefusal(%v) = %d %s, want %d %s", tc.err, status, code, tc.status, tc.code)
+		if status, code := applyRefusal(tc.err); status != tc.status || code != tc.code {
+			t.Errorf("applyRefusal(%v) = %d %s, want %d %s", tc.err, status, code, tc.status, tc.code)
 		}
 	}
 }

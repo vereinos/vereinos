@@ -25,6 +25,9 @@ const (
 
 var planIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// withDepartmentsHelp is the help of --with-departments of plan and apply.
+const withDepartmentsHelp = "also transport departments and fee types (off by default: many clubs maintain them in production)"
+
 // corePlan is the answer of POST transportPlanPath.
 type corePlan struct {
 	PlanID     string     `json:"plan_id"`
@@ -41,15 +44,26 @@ type corePlan struct {
 
 // planStep is a step of the core's plan; role steps have role, name, add
 // and remove, and holders when the role loses rights; a config_set has
-// key, from and to.
+// key, from and to; structure steps have the keys of what they change,
+// and reach and confirm when they hand out roles through a group.
 type planStep struct {
 	Kind, Module, From, To, Role, Name, Key string
 	Add, Remove                             []string
 	Holders                                 *int
+	Department                              string           `json:"department"`
+	FeeType                                 string           `json:"fee_type"`
+	Group                                   string           `json:"group"`
+	Parent                                  string           `json:"parent"`
+	GroupKind                               string           `json:"group_kind"`
+	Rule                                    []stand.RuleLine `json:"rule"`
+	Reach                                   *int             `json:"reach"`
+	Confirm                                 string           `json:"confirm"`
 }
 
 func (s planStep) step() stand.Step {
-	return stand.Step{Kind: s.Kind, Module: s.Module, From: s.From, To: s.To, Role: s.Role, Name: s.Name, Add: s.Add, Remove: s.Remove, Key: s.Key}
+	return stand.Step{Kind: s.Kind, Module: s.Module, From: s.From, To: s.To, Role: s.Role, Name: s.Name, Add: s.Add, Remove: s.Remove, Key: s.Key,
+		Department: s.Department, FeeType: s.FeeType, Group: s.Group, Parent: s.Parent, GroupKind: s.GroupKind, Rule: s.Rule,
+		Reach: s.Reach, Confirm: s.Confirm}
 }
 
 // check refuses an answer whose ids or versions do not look like ones: a
@@ -101,9 +115,18 @@ func (p corePlan) roles() int {
 	return n
 }
 
-// releasedLine tells what happens after the release of a plan with a job.
-func releasedLine(roles bool) string {
-	if roles {
+// hasStructure reports whether p has a step of the club structure.
+func (p corePlan) hasStructure() bool {
+	return slices.ContainsFunc(p.Steps, func(s planStep) bool { return s.step().IsStructure() })
+}
+
+// releasedLine tells what happens after the release of plan p with a
+// job.
+func releasedLine(p corePlan) string {
+	switch {
+	case p.hasStructure():
+		return "Released; the role and structure steps are applied, the supervisor backs up every module, then updates them one after the other …"
+	case p.roles() > 0:
 		return "Released; the role steps are applied, the supervisor backs up every module, then updates them one after the other …"
 	}
 	return "Released; the supervisor backs up every module, then updates them one after the other …"
@@ -115,6 +138,9 @@ func applyStepLine(s planStep) string {
 	switch kind {
 	case stand.StepRoleCreate, stand.StepRoleUpdate:
 		return roleLine(s.step(), "", s.Holders)
+	case stand.StepDepartmentCreate, stand.StepDepartmentUpdate, stand.StepFeeTypeCreate, stand.StepFeeTypeUpdate,
+		stand.StepGroupCreate, stand.StepGroupUpdate, stand.StepRoleGroupBind:
+		return structureLine(s.step(), "")
 	case stand.StepBackup:
 		return "backup: the supervisor backs up every module first"
 	case stand.StepCoreUpdate:
@@ -151,6 +177,18 @@ func refusalLines(code string) string {
 		return "refused: a role of the stand file lacks a right another of its rights needs, such as \"read members\" for \"change members\" (docs/rollen.md).\nAdd the missing right to the role in the other installation, take the stand file again and run vos stand apply again; nothing was done."
 	case "too_many_roles":
 		return fmt.Sprintf("refused: the plan has more than %d role steps; change some roles by hand in Administration → Roles and run vos stand apply again", maxRoleSteps)
+	case "confirmation_required":
+		return "refused: the plan creates or changes departments, fee types or groups, or hands out roles through groups.\n" +
+			"Each such step needs a confirmation with the number of people it affects, which the web interface cannot give yet;\n" +
+			"until it can, a transport does not apply these steps, neither here nor on the transport page (docs/stand.md).\n" +
+			"What works today: make the structure steps above by hand in " + adminStructure + " and bind the roles in " + adminRoles + ",\n" +
+			"then run vos stand apply again for the roles and modules; nothing was done"
+	case "structure_conflict":
+		return "refused: production has a department, fee type or group of the same name under another key; rename one of them and run vos stand apply again;\n" +
+			"the log of the core names the step (journalctl -u vos-core); nothing was done"
+	case "structure_invalid":
+		return "refused: production does not take a step of the club structure, such as a name it does not allow or one entry too many;\n" +
+			"the log of the core names the step (journalctl -u vos-core); nothing was done"
 	}
 	return fmt.Sprintf("refused (%s); nothing was done", printable(code))
 }
@@ -173,6 +211,7 @@ type transportJob struct {
 func (c *cli) standApply(args []string) error {
 	set, flagURL := flags("stand apply")
 	withLog := set.Bool("log", false, "after an update of the core, print the log of vos-upgrade")
+	withDepts := set.Bool("with-departments", false, withDepartmentsHelp)
 	pos, err := parse(set, args, 1)
 	if err != nil {
 		return err
@@ -186,8 +225,15 @@ func (c *cli) standApply(args []string) error {
 		return err
 	}
 	body := json.RawMessage(stand.Encode(target))
+	var planBody any = body
+	if *withDepts {
+		planBody = struct {
+			Stand           json.RawMessage `json:"stand"`
+			WithDepartments bool            `json:"with_departments"`
+		}{body, true}
+	}
 	var p corePlan
-	if err := cl.do(c.ctx, http.MethodPost, transportPlanPath, body, &p); err != nil {
+	if err := cl.do(c.ctx, http.MethodPost, transportPlanPath, planBody, &p); err != nil {
 		return transportAPIError(err)
 	}
 	if err := p.check(); err != nil {
@@ -202,6 +248,9 @@ func (c *cli) standApply(args []string) error {
 	shorter := hasNote(notes, stand.NoteRetentionShorter)
 	for i, s := range p.Steps {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, applyStepLine(s))
+		if rights := sensitiveRights(s.step(), stand.Stand{}, target); len(rights) > 0 {
+			fmt.Fprintf(&b, "   warning: everyone in group %s gets the sensitive %s\n", s.Group, strings.Join(rights, ", "))
+		}
 		if s.Kind == stand.StepConfigSet {
 			for _, l := range configCommands(s.step(), shorter) {
 				fmt.Fprintf(&b, "   %s\n", l)
@@ -216,7 +265,7 @@ func (c *cli) standApply(args []string) error {
 	for _, bl := range p.Blockers {
 		fmt.Fprintf(&b, "blocked: %s\n", blockerLine(stand.Blocker{Code: bl.Code, Module: bl.Module, Side: bl.Side, From: bl.From, To: bl.To, Key: bl.Key}))
 	}
-	writeNotes(&b, notes, len(p.Steps) > 0)
+	writeNotes(&b, notes, len(p.Steps) > 0, *withDepts)
 	switch {
 	case p.Refusal == "nothing_to_transport":
 		b.WriteString("nothing to transport\n")
@@ -231,7 +280,7 @@ func (c *cli) standApply(args []string) error {
 	case "nothing_to_transport":
 		return nil
 	case "core_update_required":
-		return c.updateCore(cl, body, p, *withLog)
+		return c.updateCore(cl, body, p, *withLog, *withDepts)
 	default:
 		return exitBlocked
 	}
@@ -242,9 +291,10 @@ func (c *cli) standApply(args []string) error {
 		RolesApplied bool              `json:"roles_applied"`
 	}
 	in := struct {
-		Stand  json.RawMessage `json:"stand"`
-		PlanID string          `json:"plan_id"`
-	}{body, p.PlanID}
+		Stand           json.RawMessage `json:"stand"`
+		PlanID          string          `json:"plan_id"`
+		WithDepartments bool            `json:"with_departments,omitempty"`
+	}{body, p.PlanID, *withDepts}
 	if err := cl.do(c.ctx, http.MethodPost, transportApplyPath, in, &ans); err != nil {
 		return c.applyRefused(err)
 	}
@@ -267,37 +317,42 @@ func (c *cli) standApply(args []string) error {
 	}
 	switch {
 	case jobID != "":
-		fmt.Fprintln(c.stderr, releasedLine(p.roles() > 0))
+		fmt.Fprintln(c.stderr, releasedLine(p))
 		if err := c.waitTransport(cl, jobID, p.updates()); err != nil {
 			return err
 		}
 	case p.updates() > 0:
 		return errors.New("unexpected answer from the core")
+	case p.hasStructure():
+		fmt.Fprintln(c.stdout, "Role and structure steps applied.")
 	default:
 		fmt.Fprintln(c.stdout, "Role steps applied.")
 	}
 	// The core checks the same in its audit log entry; this tells it here.
 	var after corePlan
-	if err := cl.do(c.ctx, http.MethodPost, transportPlanPath, body, &after); err != nil {
+	if err := cl.do(c.ctx, http.MethodPost, transportPlanPath, planBody, &after); err != nil {
 		return fmt.Errorf("the transport is done, but the check afterwards failed: %s", describe(transportAPIError(err)))
 	}
 	if after.Refusal != "nothing_to_transport" {
 		return fmt.Errorf("the transport is done, but the plan of the core is not empty yet (%s); run vos stand apply %s again to see it", printable(after.Refusal), printable(pos[0]))
 	}
-	fmt.Fprintln(c.stdout, "verified: production has the versions and roles of the target")
+	fmt.Fprintln(c.stdout, "verified: production has the versions, roles and structure of the target")
 	return nil
 }
 
 // applyRefused explains a refused release; a refusal of the plan ends
 // with exit 3.
 func (c *cli) applyRefused(err error) error {
-	for _, code := range []string{"blocked", "core_update_required", "config_by_hand", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "missing_requirement", "too_many_roles"} {
+	for _, code := range []string{"blocked", "core_update_required", "config_by_hand", "install_by_hand", "nothing_to_transport", "too_many_updates", "unknown_right", "missing_requirement", "too_many_roles",
+		"confirmation_required", "structure_conflict", "structure_invalid"} {
 		if isAPIError(err, http.StatusConflict, code) {
 			fmt.Fprintln(c.stdout, refusalLines(code))
 			return exitBlocked
 		}
 	}
 	switch {
+	case isAPIError(err, http.StatusForbidden, "roles_forbidden"):
+		return rolesForbidden(err)
 	case isAPIError(err, http.StatusConflict, "plan_changed"):
 		return errors.New("the stand of production changed while the plan was shown; nothing was done, run vos stand apply again")
 	case isAPIError(err, http.StatusConflict, "busy"):
@@ -311,6 +366,21 @@ func (c *cli) applyRefused(err error) error {
 		return errors.New("vos stand apply works only in the web terminal, with a confirmation in the browser next to it")
 	}
 	return transportAPIError(err)
+}
+
+// rolesForbidden explains 403 roles_forbidden: the missing rights for the
+// structure when the core names them, else the rules against privilege
+// escalation.
+func rolesForbidden(err error) error {
+	var ae *apiError
+	var rights []string
+	if errors.As(err, &ae) {
+		rights = slices.DeleteFunc(slices.Clone(ae.rights), func(r string) bool { return !stand.IsRight(r) })
+	}
+	if len(rights) > 0 {
+		return fmt.Errorf("refused: the structure steps need the right %s, which you do not have; ask an administrator; nothing was done", listRights(rights, "and"))
+	}
+	return errors.New("refused: you may not grant rights you do not hold yourself or hand out a role you may not assign (docs/rollen.md); nothing was done")
 }
 
 func transportAPIError(err error) error {

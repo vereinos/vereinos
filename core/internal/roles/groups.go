@@ -51,8 +51,9 @@ const (
 	// CodeTooMany: the group gives MaxGroupRoles roles already.
 	CodeTooMany = "too_many"
 	// CodeConfirmationRequired: a sensitive right would reach the holders
-	// through a rule group; only SetRightsConfirmed can confirm that, not
-	// ApplyDefinitions (transport, suggested roles).
+	// through a rule group; SetRightsConfirmed confirms that, and
+	// ApplyDefinitions only with Change.ConfirmReach (a transport), never
+	// for suggested roles.
 	CodeConfirmationRequired = "confirmation_required"
 )
 
@@ -447,6 +448,41 @@ func (s *Service) reachOf(ctx context.Context, q Querier, groups []string) (map[
 	return out, nil
 }
 
+// Today is the current date in the server's time zone, the day from which
+// a reach counts.
+func (s *Service) Today() string { return s.today() }
+
+// ReachIn returns the reach of groups as BindGroup and SetRightsConfirmed
+// count it, read in q (*sql.DB or *sql.Tx): the number of eligible
+// accounts whose member is in one of the groups today or on a later day.
+func (s *Service) ReachIn(ctx context.Context, q Querier, groups []string) (int, error) {
+	reached, err := s.reachOf(ctx, q, groups)
+	if err != nil {
+		return 0, fmt.Errorf("roles: reach: %w", err)
+	}
+	return len(reached), nil
+}
+
+// ReachOfMembers returns the number of distinct eligible accounts of
+// members, read in q, as ReachIn counts the members of a group: for a
+// group as a plan will leave it, whose members the caller computes.
+func (s *Service) ReachOfMembers(ctx context.Context, q Querier, members []string) (int, error) {
+	if len(members) == 0 {
+		return 0, nil
+	}
+	accounts, err := eligibleAccounts(ctx, q, s.today())
+	if err != nil {
+		return 0, fmt.Errorf("roles: reach: %w", err)
+	}
+	reached := map[string]bool{}
+	for _, m := range members {
+		if acc, ok := accounts[m]; ok {
+			reached[acc] = true
+		}
+	}
+	return len(reached), nil
+}
+
 // groupKind returns the kind of the group id; ErrGroupNotFound if there
 // is none. It reads id and kind of groups (package groups).
 func groupKind(ctx context.Context, q Querier, id string) (string, error) {
@@ -524,50 +560,64 @@ func (s *Service) BindGroup(ctx context.Context, by audit.Actor, roleID, groupID
 	if err := checkActor(by); err != nil {
 		return err
 	}
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		role, err := getRole(ctx, tx, roleID)
-		if err != nil {
-			return err
-		}
-		if role.ID == AdminRole {
-			return ErrAdminNotAllowed
-		}
-		if err := s.mayManage(ctx, tx, by, role); err != nil {
-			return err
-		}
-		kind, err := groupKind(ctx, tx, groupID)
-		if err != nil {
-			return err
-		}
-		var bound bool
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT
-				EXISTS (SELECT 1 FROM role_group_assignments WHERE role_id = ? AND group_id = ?),
-				(SELECT COUNT(*) FROM role_group_assignments WHERE group_id = ?)`,
-			roleID, groupID, groupID).Scan(&bound, &n); err != nil {
-			return err
-		}
-		if bound {
-			return nil
-		}
-		if n >= MaxGroupRoles {
-			return &ValidationError{Fields: map[string]string{"group": CodeTooMany}}
-		}
-		if sensitive := addedSensitive(role.Rights, nil); kind == "rule" && len(sensitive) > 0 {
-			if err := s.confirmReach(ctx, tx, []string{groupID}, sensitive, confirmReach); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO role_group_assignments (role_id, group_id, created_at) VALUES (?, ?, ?)`,
-			roleID, groupID, s.timestamp()); err != nil {
-			return err
-		}
-		return s.record(ctx, tx, by, ActionGroupBind, roleTarget(roleID), map[string]string{"group": groupID})
-	})
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error { return s.bindIn(ctx, tx, by, Origin{}, roleID, groupID, confirmReach) })
 	if err != nil {
 		return fmt.Errorf("roles: bind group: %w", err)
 	}
 	return nil
+}
+
+// BindGroupTx is BindGroup in the caller's write transaction tx, with
+// origin in the details of its audit entry (a transport).
+func (s *Service) BindGroupTx(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, roleID, groupID string, confirmReach *int) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	if err := s.bindIn(ctx, tx, by, origin, roleID, groupID, confirmReach); err != nil {
+		return fmt.Errorf("roles: bind group: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) bindIn(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, roleID, groupID string, confirmReach *int) error {
+	role, err := getRole(ctx, tx, roleID)
+	if err != nil {
+		return err
+	}
+	if role.ID == AdminRole {
+		return ErrAdminNotAllowed
+	}
+	if err := s.mayManage(ctx, tx, by, role); err != nil {
+		return err
+	}
+	kind, err := groupKind(ctx, tx, groupID)
+	if err != nil {
+		return err
+	}
+	var bound bool
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT
+			EXISTS (SELECT 1 FROM role_group_assignments WHERE role_id = ? AND group_id = ?),
+			(SELECT COUNT(*) FROM role_group_assignments WHERE group_id = ?)`,
+		roleID, groupID, groupID).Scan(&bound, &n); err != nil {
+		return err
+	}
+	if bound {
+		return nil
+	}
+	if n >= MaxGroupRoles {
+		return &ValidationError{Fields: map[string]string{"group": CodeTooMany}}
+	}
+	if sensitive := addedSensitive(role.Rights, nil); kind == "rule" && len(sensitive) > 0 {
+		if err := s.confirmReach(ctx, tx, []string{groupID}, sensitive, confirmReach); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO role_group_assignments (role_id, group_id, created_at) VALUES (?, ?, ?)`,
+		roleID, groupID, s.timestamp()); err != nil {
+		return err
+	}
+	return s.record(ctx, tx, by, ActionGroupBind, roleTarget(roleID), origin.details(map[string]string{"group": groupID}))
 }
 
 // UnbindGroup removes the binding of the role roleID to the group groupID

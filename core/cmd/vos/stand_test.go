@@ -68,7 +68,7 @@ func TestStandDiffExitCodes(t *testing.T) {
 		{"one file", []string{test}, 2, "", "want 2 argument(s), got 1"},
 		{"three files", []string{test, same, other}, 2, "", "want 2 argument(s), got 3"},
 		{"missing file", []string{test, filepath.Join(dir, "none.json")}, 2, "", "none.json"},
-		{"other format", []string{format, test}, 2, "", "stand diff: " + format + ": not a vereinos-stand/1 file"},
+		{"other format", []string{format, test}, 2, "", "stand diff: " + format + ": not a vereinos-stand/2 file"},
 		{"unknown field", []string{test, unknown}, 2, "", "unknown field"},
 		{"too large", []string{large, test}, 2, "", "larger than"},
 		{"unknown flag", []string{"--url", "https://x.example", test, same}, 2, "", "flag provided but not defined"},
@@ -194,6 +194,10 @@ func TestStandPlanGolden(t *testing.T) {
 	}{
 		{"stand-plan.golden", []string{"testdata/stand-test.json", "testdata/stand-prod.json"}, 1},
 		{"stand-plan-blocked.golden", []string{"testdata/stand-prod.json", "testdata/stand-test.json"}, 3},
+		// Every kind of structure step and note.
+		{"stand-plan-structure.golden", []string{"--with-departments", "testdata/stand-struct-test.json", "testdata/stand-struct-prod.json"}, 1},
+		// Without departments, rules on new ones are key_missing.
+		{"stand-plan-structure-without.golden", []string{"testdata/stand-struct-test.json", "testdata/stand-struct-prod.json"}, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.golden, func(t *testing.T) {
@@ -223,7 +227,7 @@ func TestStandPlanGolden(t *testing.T) {
 				t.Fatalf("a path of the call in the plan:\n%s", body)
 			}
 			for _, line := range strings.Split(r.stdout, "\n") {
-				if len(line) > 100 && !strings.Contains(line, ". role_") {
+				if len(line) > 100 && !strings.Contains(line, ". role_") && !strings.Contains(line, ". group_") && !strings.HasPrefix(line, "note: ") {
 					t.Errorf("long line: %s", line)
 				}
 				// Role names from the file never go into a command.
@@ -339,7 +343,7 @@ func TestStandPlanExitCodes(t *testing.T) {
 		{"one file", []string{test}, 2, nil, nil, "want 2 argument(s), got 1"},
 		{"three files", []string{test, test, test}, 2, nil, nil, "want 2 argument(s), got 3"},
 		{"missing file", []string{test, filepath.Join(dir, "none.json")}, 2, nil, nil, "stand plan: "},
-		{"invalid file", []string{invalid, test}, 2, nil, nil, "stand plan: " + invalid + ": not a vereinos-stand/1 file"},
+		{"invalid file", []string{invalid, test}, 2, nil, nil, "stand plan: " + invalid + ": not a vereinos-stand/2 file"},
 		{"unknown flag", []string{"--url", "https://x.example", test, test}, 2, nil, nil, "flag provided but not defined"},
 	}
 	for _, tc := range cases {
@@ -369,5 +373,33 @@ func TestStandPlanExitCodes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAffects(t *testing.T) {
+	for n, want := range map[int]string{0: "affects nobody yet", 1: "affects 1 person", 2: "affects 2 people", 40: "affects 40 people"} {
+		if got := affects(n); got != want {
+			t.Errorf("affects(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestMissingKey(t *testing.T) {
+	cases := []struct {
+		path      string
+		withDepts bool
+		want      string
+	}{
+		{"groups.tennis.rule.tennis", false, "production has no department tennis; --with-departments brings it, or create it in Administration → Structure"},
+		{"groups.jugend.rule.fussball.familie", false, "production has no fee type familie of department fussball; --with-departments brings it"},
+		{"groups.tennis.rule.tennis", true, "neither production nor the stand file has the department tennis; fix the rule in the test installation"},
+	}
+	for _, tc := range cases {
+		if got := missingKey(tc.path, tc.withDepts); !strings.HasPrefix(got, tc.want) {
+			t.Errorf("missingKey(%q, %v) = %q, want %q", tc.path, tc.withDepts, got, tc.want)
+		}
+		if got := missingKey(tc.path, tc.withDepts); tc.withDepts && strings.Contains(got, "--with-departments") {
+			t.Errorf("missingKey with the flag recommends it: %q", got)
+		}
 	}
 }

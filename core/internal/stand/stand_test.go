@@ -12,7 +12,7 @@ const digestA = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 // sorted is the file of unsorted() and of sample().
 const sorted = `{
-  "format": "vereinos-stand/1",
+  "format": "vereinos-stand/2",
   "core": {
     "version": "2026.11.0",
     "schema": 42
@@ -49,6 +49,59 @@ const sorted = `{
       "builtin": false,
       "rights": []
     }
+  ],
+  "departments": [
+    {
+      "key": "fussball",
+      "name": "Fußball",
+      "parent": "",
+      "fee_types": [
+        {
+          "key": "erwachsene",
+          "name": "Erwachsene"
+        },
+        {
+          "key": "jugend",
+          "name": "Jugend"
+        }
+      ]
+    },
+    {
+      "key": "fussball-a",
+      "name": "A-Jugend",
+      "parent": "fussball",
+      "fee_types": []
+    }
+  ],
+  "groups": [
+    {
+      "key": "helfer",
+      "name": "Helfer",
+      "kind": "manual",
+      "rule": [],
+      "roles": []
+    },
+    {
+      "key": "jugend",
+      "name": "Jugend <alle>",
+      "kind": "rule",
+      "rule": [
+        {
+          "department": "fussball",
+          "subtree": false,
+          "fee_type": "jugend"
+        },
+        {
+          "department": "fussball-a",
+          "subtree": true,
+          "fee_type": ""
+        }
+      ],
+      "roles": [
+        "admin",
+        "kasse"
+      ]
+    }
   ]
 }
 `
@@ -65,6 +118,15 @@ func sample() Stand {
 			{ID: "kasse", Name: "Kasse & <Bank>"},
 			{ID: "admin", Name: "Administration", Builtin: true, Rights: []string{"core.system.read", "core.members.read", "core.system.read"}},
 		},
+		Departments: []Department{
+			{Key: "fussball-a", Name: "A-Jugend", Parent: "fussball"},
+			{Key: "fussball", Name: "Fußball", FeeTypes: []FeeType{{Key: "jugend", Name: "Jugend"}, {Key: "erwachsene", Name: "Erwachsene"}}},
+		},
+		Groups: []Group{
+			{Key: "jugend", Name: "Jugend <alle>", Kind: KindRule, Roles: []string{"kasse", "admin"},
+				Rule: []RuleLine{{Department: "fussball-a", Subtree: true}, {Department: "fussball", FeeType: "jugend"}}},
+			{Key: "helfer", Name: "Helfer", Kind: KindManual},
+		},
 	}
 }
 
@@ -72,6 +134,8 @@ func TestEncode(t *testing.T) {
 	sortedIn := sample()
 	slices.Reverse(sortedIn.Modules)
 	slices.Reverse(sortedIn.Roles)
+	slices.Reverse(sortedIn.Departments)
+	slices.Reverse(sortedIn.Groups)
 	cases := []struct {
 		name string
 		in   Stand
@@ -80,25 +144,29 @@ func TestEncode(t *testing.T) {
 		{"unsorted", sample(), sorted},
 		{"sorted", sortedIn, sorted},
 		{"no supervisor", Stand{Format: "other", Core: Core{Version: "dev"}}, `{
-  "format": "vereinos-stand/1",
+  "format": "vereinos-stand/2",
   "core": {
     "version": "dev",
     "schema": 0
   },
   "config": {},
   "modules": null,
-  "roles": []
+  "roles": [],
+  "departments": [],
+  "groups": []
 }
 `},
 		{"no modules", Stand{Modules: []Module{}}, `{
-  "format": "vereinos-stand/1",
+  "format": "vereinos-stand/2",
   "core": {
     "version": "",
     "schema": 0
   },
   "config": {},
   "modules": [],
-  "roles": []
+  "roles": [],
+  "departments": [],
+  "groups": []
 }
 `},
 	}
@@ -122,7 +190,8 @@ func TestEncode(t *testing.T) {
 func TestEncodeKeepsInput(t *testing.T) {
 	in := sample()
 	Encode(in)
-	if in.Modules[0].ID != "kasse" || in.Roles[1].Rights[0] != "core.system.read" || in.Format != "" {
+	if in.Modules[0].ID != "kasse" || in.Roles[1].Rights[0] != "core.system.read" || in.Format != "" ||
+		in.Groups[0].Rule[0].Department != "fussball-a" || in.Departments[1].FeeTypes[0].Key != "jugend" {
 		t.Fatalf("Encode changed its input: %+v", in)
 	}
 }
@@ -134,7 +203,8 @@ func TestDecodeRefuses(t *testing.T) {
 		data string
 		want error
 	}{
-		{"other format", strings.Replace(string(valid), Format, "vereinos-stand/2", 1), ErrFormat},
+		{"other format", strings.Replace(string(valid), Format, "vereinos-stand/3", 1), ErrFormat},
+		{"format 1 with structure", strings.Replace(string(valid), Format, FormatV1, 1), nil},
 		{"no format", `{"core": {"version": "x", "schema": 1}}`, ErrFormat},
 		{"too large", string(valid) + strings.Repeat(" ", MaxSize), ErrTooLarge},
 		{"unknown field", strings.Replace(string(valid), `"schema": 42`, `"schema": 42, "host": "srv1"`, 1), nil},

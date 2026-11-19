@@ -151,7 +151,7 @@ func (u *coreUpdateResult) exitFor() error {
 
 // updateCore asks after the plan p with a step core_update whether to
 // update the core, releases the update and waits for its end.
-func (c *cli) updateCore(cl *client, body json.RawMessage, p corePlan, withLog bool) error {
+func (c *cli) updateCore(cl *client, body json.RawMessage, p corePlan, withLog, withDepts bool) error {
 	var from, to string
 	for _, s := range p.Steps {
 		if s.Kind == stand.StepCoreUpdate {
@@ -180,9 +180,10 @@ func (c *cli) updateCore(cl *client, body json.RawMessage, p corePlan, withLog b
 		return exitBlocked
 	}
 	in := struct {
-		Stand  json.RawMessage `json:"stand"`
-		PlanID string          `json:"plan_id"`
-	}{body, p.PlanID}
+		Stand           json.RawMessage `json:"stand"`
+		PlanID          string          `json:"plan_id"`
+		WithDepartments bool            `json:"with_departments,omitempty"`
+	}{body, p.PlanID, withDepts}
 	var ans struct {
 		ID string `json:"id"`
 	}
