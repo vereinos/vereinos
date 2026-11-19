@@ -30,7 +30,8 @@
     "departments": "Abteilungen",
     "structure": "Struktur",
     "groups": "Gruppen",
-    "structureTabs": "Abteilungen und Gruppen"
+    "structureTabs": "Abteilungen und Gruppen",
+    "backup": "Backup"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1438,7 +1439,12 @@
       "structureStart": "Abteilungen einrichten",
       "structureNotNow": "Jetzt nicht",
       "structureFailed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal.",
-      "groups": "Gruppen von Hand oder nach Regel, quer zu den Abteilungen."
+      "groups": "Gruppen von Hand oder nach Regel, quer zu den Abteilungen.",
+      "backup": "Stand der Backups und Backup-Schlüssel",
+      "backupTitle": "Noch keine Backups",
+      "backupText": "Der Server sichert nichts, solange kein Backup-Schlüssel eingerichtet ist. Das dauert etwa fünf Minuten.",
+      "backupStart": "Backup einrichten",
+      "backupNotNow": "Jetzt nicht"
     },
     "club": {
       "title": "Verein",
@@ -4076,6 +4082,120 @@
       "members": "Mitglieder",
       "noMembers": "Noch keine; du fügst sie später hinzu.",
       "exists": "Die Gruppe ist schon angelegt; es fehlen nur noch Mitglieder."
+    }
+  },
+  "backup": {
+    "title": "Backup",
+    "intro": "Jede Nacht sichert der Server den Kern und jedes Modul mit eigener Datenbank, verschlüsselt. Hier siehst du, wann das zuletzt geklappt hat.",
+    "help": "Hilfe zu Backups",
+    "loading": "Wird geladen …",
+    "error": "Der Stand der Backups lässt sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "refresh": "Aktualisieren",
+    "setUp": "Backup einrichten",
+    "banner": {
+      "offTitle": "Backups sind aus",
+      "offText": "Es ist noch kein Backup-Schlüssel eingerichtet. Ohne ihn sichert der Server nichts.",
+      "key": {
+        "unreadable": "Der Server kann die Schlüsseldatei /etc/vereinos/backup-recipients.txt nicht lesen. Im Terminal des Servers hilft: sudo chmod 644 /etc/vereinos/backup-recipients.txt",
+        "invalid": "Die Schlüsseldatei /etc/vereinos/backup-recipients.txt auf dem Server ist ungültig. Wie du sie prüfst, steht in der Hilfe."
+      },
+      "warningTitle": "Ein Backup fehlt",
+      "warningText": "Für mindestens einen Teil gibt es kein Backup, das jünger als {{hours}} Stunden ist, oder sein letzter Lauf ist fehlgeschlagen. Die Tabelle zeigt, welcher."
+    },
+    "level": {
+      "ok": "Backups sind aktuell",
+      "warning": "Backups brauchen Aufmerksamkeit",
+      "off": "Backups sind aus",
+      "unknown": "Stand der Module unbekannt"
+    },
+    "levelText": {
+      "ok": "Jeder Teil hat ein Backup, das jünger als {{hours}} Stunden ist.",
+      "warning": "Die markierten Zeilen unten zeigen, wo etwas fehlt.",
+      "off": "Ohne Backup-Schlüssel sichert der Server nichts.",
+      "unknown": "Der Supervisor antwortet gerade nicht. Der Kern ist geprüft, die Module nicht."
+    },
+    "grace": "Der Schlüssel ist neu: Das erste nächtliche Backup kommt noch. Gewarnt wird frühestens nach {{hours}} Stunden.",
+    "supervisorOff": "Auf diesem Server laufen keine Module: Gesichert wird nur der Kern.",
+    "parts": {
+      "title": "Je Teil",
+      "part": "Teil",
+      "state": "Letzter Lauf",
+      "age": "Alter",
+      "core": "Kern (Mitglieder, Konten, Postfach)",
+      "ok": "OK",
+      "none": "Noch keins",
+      "failed": "Fehler: {{reason}}",
+      "lastOk": "Letztes Backup: {{date}}"
+    },
+    "code": {
+      "no_recipients": "kein Schlüssel",
+      "recipients_unreadable": "Schlüsseldatei nicht lesbar",
+      "locked": "lief schon",
+      "interrupted": "abgebrochen",
+      "failed": "Grund im Journal des Servers",
+      "other": "Grund im Journal des Servers"
+    },
+    "age": {
+      "lessThanHour": "unter 1 Stunde",
+      "hours_one": "{{count}} Stunde",
+      "hours_other": "{{count}} Stunden",
+      "days_one": "{{count}} Tag",
+      "days_other": "{{count}} Tage"
+    },
+    "setup": {
+      "title": {
+        "intro": "Backup einrichten",
+        "key": "Schlüssel erzeugen",
+        "confirm": "Aufbewahrung bestätigen",
+        "install": "Schlüssel eintragen"
+      },
+      "intro": {
+        "text": "Der Server verschlüsselt jedes Backup mit einem öffentlichen Schlüssel. Öffnen kann es nur, wer den geheimen Schlüssel hat, die Identität.",
+        "point": {
+          "key": "Gleich entsteht ein Schlüsselpaar. Die Identität siehst du nur einmal.",
+          "places": "Bewahre sie an zwei Orten auf: im Passwortmanager des Vereins und auf Papier beim Vorstand.",
+          "lost": "Ohne Identität sind alle Backups wertlos. Auf dem Server bleibt sie nicht."
+        }
+      },
+      "notNow": "Jetzt nicht",
+      "later": "Später",
+      "next": "Weiter",
+      "back": "Zurück",
+      "finish": "Fertig",
+      "key": {
+        "text": "Der Server erzeugt das Paar nur im Arbeitsspeicher und speichert nichts davon.",
+        "generate": "Schlüssel erzeugen",
+        "warning": "Die Identität geht verloren, wenn du dieses Fenster schließt. Speichere und drucke sie jetzt.",
+        "keep": "Lege die Datei in den Passwortmanager des Vereins und gib den Ausdruck dem Vorstand. Nicht per E-Mail verschicken.",
+        "label": "Identität (geheimer Schlüssel)",
+        "save": "Als Datei speichern",
+        "print": "Drucken"
+      },
+      "confirm": {
+        "text": "Damit nichts verloren geht: Tippe die letzten 4 Zeichen der Schlüsselzeile ab, aus der Datei oder vom Ausdruck.",
+        "label": "Letzte 4 Zeichen",
+        "hint": "Groß- und Kleinschreibung zählt nicht.",
+        "wrong": "Die Zeichen passen nicht. Sieh in der gespeicherten Datei oder auf dem Ausdruck nach."
+      },
+      "install": {
+        "text": "Jetzt trägt der Server den öffentlichen Schlüssel ein. Dafür bestätigst du dich noch einmal.",
+        "enter": "Eintragen",
+        "waiting": "Der Server trägt den Schlüssel ein …",
+        "done": "Fertig: Ab der nächsten Nacht sichert der Server verschlüsselt."
+      },
+      "error": {
+        "keyExists": "Auf dem Server ist schon ein Backup-Schlüssel eingerichtet. Lade die Seite neu.",
+        "invalid": "Der Schlüssel wurde nicht angenommen. Fang bitte von vorn an.",
+        "failed": "Das hat nicht geklappt. Versuch es gleich noch einmal.",
+        "timeout": "Der Server hat den Schlüssel nach 30 Sekunden noch nicht übernommen. Sieh später auf dieser Seite nach. Klappt es nicht, richte den Schlüssel im Terminal des Servers ein; dann gilt die Identität, die dieser Befehl zeigt, nicht diese:"
+      },
+      "reauthDetail": "Der öffentliche Backup-Schlüssel wird auf dem Server eingetragen."
+    },
+    "print": {
+      "title": "VereinOS: Backup-Identität",
+      "created": "Erzeugt am {{date}}",
+      "note": "Geheim halten. Nur mit dieser Zeile lassen sich die Backups des Vereins öffnen. Aufbewahren beim Vorstand, nicht beim Server."
     }
   }
 }

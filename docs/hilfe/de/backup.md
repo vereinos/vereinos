@@ -2,9 +2,15 @@
 
 VereinOS sichert jede Nacht den Kern (Mitglieder, Konten, Postfach) und die Datenbanken der Module, verschlüsselt. Damit das losgeht, braucht es einmal einen Schlüssel. Ohne ihn sichert VereinOS nichts.
 
-## Schlüssel anlegen {#schluessel}
+## In der Verwaltung einrichten {#einrichten}
 
-Tippe im Terminal des Servers (wie das geht: [Eine Einstellung ändern](/hilfe/konfiguration#config-set)):
+Am einfachsten geht es am Computer unter **Verwaltung → Backup** mit **Backup einrichten**. Der Assistent erzeugt den Schlüssel und zeigt dir die **Identität** einmal. Speichere sie als Datei und drucke sie aus. Dann tippst du ihre letzten 4 Zeichen ab, damit sicher ist, dass du sie hast. Mit **Eintragen** und deinem Passkey übernimmt der Server den öffentlichen Schlüssel. Ab der nächsten Nacht sichert er.
+
+Schließt du das Fenster vorher, ist die Identität weg, und nichts ist eingetragen. Fang dann einfach neu an. Übernimmt der Server den Schlüssel nicht innerhalb von 30 Sekunden, lege ihn im Terminal an, wie unten beschrieben.
+
+## Schlüssel im Terminal anlegen {#schluessel}
+
+Ohne Verwaltung geht es so. Tippe im Terminal des Servers (wie das geht: [Eine Einstellung ändern](/hilfe/konfiguration#config-set)):
 
 ```
 sudo vos-core backup keygen
@@ -39,6 +45,8 @@ sudo systemctl start vos-core-backup vos-supervisor-backup
 Der Befehl kehrt zurück, wenn beide Backups fertig sind. Das kann einige Minuten dauern.
 
 ## Stand prüfen {#stand}
+
+Unter **Verwaltung → Backup** siehst du für den Kern und jedes Modul mit eigener Datenbank, ob der letzte Lauf geklappt hat und wie alt das neueste Backup ist. Ist eines älter als 48 Stunden oder ist der letzte Lauf fehlgeschlagen, warnt die Seite. In den ersten 48 Stunden nach dem Einrichten warnt sie noch nicht. Mehr zeigt das Terminal:
 
 ```
 systemctl list-timers 'vos-*'

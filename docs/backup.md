@@ -7,9 +7,30 @@ Ein Plattenschaden, ein Bedienfehler oder ein missglücktes Update dürfen den V
 
 Die Sicherungen sind **verschlüsselt**, und der Server selbst kann sie nicht entschlüsseln. Dafür gibt es ein Schlüsselpaar: Mit dem öffentlichen Teil (Empfänger, `age1pq1…`) verschlüsselt der Server; den geheimen Teil (Identität, `AGE-SECRET-KEY-PQ-1…`) bewahrt der Vorstand auf, **nie auf dem Server**. Wer den Server übernimmt, kann also auch keine alten Sicherungen lesen.
 
-Mit dem Debian-Paket sichern zwei systemd-Timer Kern und Module jede Nacht (siehe [Zeitplan](#zeitplan)); dafür braucht es nur einmal den Schlüssel. Ablage außer Haus (SFTP, S3) und eine Anzeige in der Oberfläche folgen später. Bis dahin die Dateien von Hand außer Haus kopieren (siehe unten).
+Mit dem Debian-Paket sichern zwei systemd-Timer Kern und Module jede Nacht (siehe [Zeitplan](#zeitplan)); dafür braucht es nur einmal den Schlüssel. Den richtet die Administration in der Oberfläche ein (**Verwaltung → Backup**, siehe [Einrichten in der Verwaltung](#einrichten-in-der-verwaltung)) oder im Terminal; dieselbe Seite zeigt den [Stand](#status-in-der-verwaltung) und warnt, wenn ein Backup fehlt. Ablage außer Haus (SFTP, S3) folgt später. Bis dahin die Dateien von Hand außer Haus kopieren (siehe unten).
 
 ## Einmalig: Schlüssel einrichten
+
+### Einrichten in der Verwaltung
+
+Wer `core.modules.manage` hat, findet unter **Verwaltung → Backup** den Assistenten „Backup einrichten“, solange es `/etc/vereinos/backup-recipients.txt` nicht gibt (auf dem Handy gesperrt, siehe [Nur am Computer](nur-am-computer.md)). Er hat vier Schritte:
+
+1. **Erklärung:** was die Identität ist und warum sie in den Passwortmanager und auf Papier gehört. „Später“ schließt den Assistenten, die Karte auf der Startseite der Verwaltung bleibt; „Jetzt nicht“ blendet diese Karte in diesem Browser aus (`localStorage`), das Warnbanner der Backup-Seite bleibt.
+2. **Schlüssel erzeugen:** `POST /api/v1/system/backup/keygen` erzeugt mit `backup.GenerateKeyPair` ein hybrides Paar nur im Arbeitsspeicher und antwortet einmal mit `{identity, recipient, created}` (`Cache-Control: no-store`). Der Kern speichert nichts davon, nicht in der Datenbank, keiner Datei, keinem Log und nicht im Prüfprotokoll (der Aufruf ändert nichts). Erlaubt nur, solange die Empfängerdatei fehlt (sonst `409 key_exists`), nie aus einem Web-Terminal (`403 not_in_terminal`). Die Oberfläche zeigt die Identität mit der Warnung, dass sie beim Schließen verloren geht, und bietet „Als Datei speichern“ (`vereinos-backup-identitaet-<datum>.txt`, im Browser erzeugt, Inhalt wie bei `keygen`) und „Drucken“ (nur Schlüsselzeile, Datum und Hinweis). Die Identität liegt nur im Zustand des Assistenten, nie in `localStorage`, `sessionStorage` oder der Adresse.
+3. **Bestätigen:** die letzten 4 Zeichen der Schlüsselzeile abtippen (Groß- und Kleinschreibung egal). Bis hierher hat der Browser nichts an den Server geschickt.
+4. **Eintragen** mit frischer Bestätigung (Passkey): `POST /api/v1/system/backup/recipient {recipient}` prüft, dass genau ein öffentlicher Schlüssel von age kommt (`age1pq1…` oder `age1…`, eine Zeile, sonst `400 invalid_recipient`), schreibt `backup.key_requested` ins Prüfprotokoll (Akteur das Konto, Ziel `backup/recipients`, Detail `type` = `pq` oder `x25519`, nie der Schlüssel) und legt ihn dann atomar als `<data_dir>/backup-key/request.txt` ab (Ordner `0700`, Datei `0600`). Ohne frische Bestätigung `403 reauth_required`, mit vorhandener Empfängerdatei `409 key_exists`. Danach fragt die Oberfläche jede Sekunde `GET /api/v1/system/backup`, bis `key` = `ok` ist; nach 30 Sekunden ohne `ok` meldet sie, dass der Server den Schlüssel nicht übernommen hat, und nennt `sudo vos-core backup keygen` als Ausweg.
+
+**Root-Teil:** Den Kern lässt das Paket nicht in `/etc` schreiben, und eine Empfängerdatei, die nicht `root` gehört, lehnen die Backups ab. Deshalb wartet `vos-backup-key.path` (`PathExists=/var/lib/vereinos/backup-key/request.txt`) auf die Anfrage und startet `vos-backup-key.service` (root, `oneshot`, ohne Netz, `ProtectSystem=strict`, schreiben nur in `/etc/vereinos` und den Anfrageordner, einzige Capability `CAP_DAC_OVERRIDE`). Der ruft `vos-core backup install-recipient --request /var/lib/vereinos/backup-key/request.txt` auf; das prüft streng:
+
+- Der Anfrageordner ist ein echtes Verzeichnis (kein Symlink) des Dienstbenutzers `vereinos` (`--owner`); gelesen und gelöscht wird nur darin (`os.Root`), auch wenn der Kern dort Symlinks anlegt.
+- Die Anfrage ist eine reguläre Datei, kein Symlink, gehört `vereinos`, ist höchstens 8 KiB groß und enthält genau eine Empfängerzeile ohne Kommentar.
+- `/etc/vereinos/backup-recipients.txt` entsteht mit `O_EXCL`, Rechten `0644` und `root` als Besitzer, mit demselben Inhalt und Kommentar wie bei `keygen`. Gibt es die Datei schon, bleibt sie bytegleich.
+
+Die Anfrage wird in jedem Fall gelöscht, sobald ihr Ordner geprüft ist, auch nach einer Ablehnung (Exit-Code 2). Der Supervisor-Socket wird dafür nicht genutzt: Der Supervisor läuft als `vereinos-supervisor`, nicht als root.
+
+**Restrisiko:** Ein übernommener Kern kann auf diesem Weg einen eigenen öffentlichen Schlüssel eintragen, aber nur, solange es noch **keine** Empfängerdatei gibt; eine vorhandene ändert der Root-Teil nie. Wer den Kern übernommen hat, liest die Live-Daten ohnehin. Ein Schlüssel, der nicht aus dem eigenen Assistenten stammt, fällt spätestens beim [Prüfen](#prüfen) eines Backups mit der eigenen Identität auf.
+
+### Im Terminal
 
 ```sh
 sudo vos-core backup keygen
@@ -40,6 +61,30 @@ Die Empfängerdatei muss `root` (oder dem ausführenden Benutzer) gehören und d
 
 **Lesbar für Kern und Supervisor:** Beide laufen als eigene Benutzer (`vereinos`, `vereinos-supervisor`) und lesen die Datei für ihre Backups. Sie enthält nur öffentliche Schlüssel, `0644` ist deshalb richtig. Wurde sie von Hand mit strengeren Rechten angelegt (etwa `0600`), scheitert das Backup vor einem Modul-Update: Der Auftrag endet mit dem Code `recipients_unreadable`, und die Verwaltung zeigt den Befehl `sudo chmod 644 /etc/vereinos/backup-recipients.txt`. Fehlt die Datei oder enthält sie keinen Schlüssel, heißt der Code weiter `no_recipients`. Schon vorher prüft der Kern die Datei mit seinen eigenen Rechten: Die Modulübersicht (`GET /api/v1/modules`) nennt den Zustand als `backup_key` (`ok`, `missing`, `unreadable` oder `invalid`, nie Inhalt oder Pfad), und der Dialog „Auf … aktualisieren“ zeigt bei einem Modul mit eigenen Daten vorab einen Hinweis mit dem passenden Befehl. Starten lässt sich das Update trotzdem; ob das Backup klappt, entscheidet der Supervisor.
 
+## Status in der Verwaltung
+
+**Verwaltung → Backup** (`core.system.read` oder `core.modules.manage`, auf dem Handy lesbar) zeigt je Teil, dem Kern und jedem Modul mit eigener Datenbank, das letzte Ergebnis, das Alter des neuesten vollständigen Backups und ein Warnbanner. Die Daten kommen aus `GET /api/v1/system/backup` (Paket `core/internal/backupstatus`):
+
+```json
+{"level": "warning", "key": "ok", "supervisor": "ok", "grace": false,
+ "parts": [{"part": "core", "last_ok": "2026-11-19T03:15:00Z", "last_run": "2026-11-19T03:15:00Z",
+            "result": "ok", "code": "", "age_hours": 9, "warning": false},
+           {"part": "imkerei", "last_ok": null, "last_run": "2026-11-19T03:40:00Z",
+            "result": "failed", "code": "failed", "age_hours": null, "warning": true}]}
+```
+
+- `last_ok` ist die Zeit des neuesten Backups, dessen `.sha256` daneben liegt; `last_run`, `result` und `code` stammen aus dem Laufmarker (unten). Nur Modul-IDs, Zeiten und Codes, keine Pfade, keine personenbezogenen Daten.
+- `level` = `off`, solange die Empfängerdatei nicht `ok` ist (`key` ist `backup.RecipientsState`); `warning`, wenn ein Teil kein vollständiges Backup jünger als **48 Stunden** hat oder sein letzter Lauf `failed` ist; `unknown`, wenn der Supervisor nicht antwortet (der Kern wird trotzdem bewertet, eine Warnung des Kerns geht vor); sonst `ok`.
+- **Schonfrist:** Ist die Empfängerdatei jünger als 48 Stunden (`grace`), warnt kein Teil: Das erste nächtliche Backup kommt erst noch.
+- Module: jedes installierte mit `database: "postgres"`, SQLite-Module, sobald es ein Backup oder einen Laufmarker gibt. Backups entfernter Module zählen nicht.
+- Kernordner: `VOS_BACKUP_DIR`, sonst `/var/backups/vereinos/core`.
+
+Solange die Backups `off` sind, zeigt die Startseite der Verwaltung denen mit `core.modules.manage` eine Karte „Noch keine Backups“ mit „Backup einrichten“ und „Jetzt nicht“.
+
+**Laufmarker:** `vos-core backup create` und `vos-supervisor backup create` (auch `--all`, je Modul) schreiben nach jedem Versuch `<out_dir>/.status/<core|module-<id>>.json` = `{"at": "…", "result": "ok|failed", "code": "…"}` (Ordner `0700`, Datei `0600`, atomar, kein Pfad, kein Fehlertext). Codes des Kerns: `no_recipients`, `recipients_unreadable`, `locked`, `interrupted`, `failed`; der Supervisor nimmt die Codes seiner Aufträge. Ein Marker entsteht erst, wenn der Zielordner geprüft ist; übersprungene Module (gestoppte Datenbank, keine eigene) und ein Lauf ohne Empfängerdatei, den `ExecCondition=` gar nicht startet, hinterlassen keinen. Bei `--all` mit falscher Empfängerdatei endet der Lauf vor dem ersten Modul, ebenfalls ohne Marker. Ein Marker, der sich nicht schreiben lässt, steht im Log und ändert den Exit-Code nicht.
+
+**Für die Übersicht des Systems** fasst `Report.Summary()` den Bericht in vier Werte: `Configured` (Empfängerdatei `ok`), `LastSuccess` (das neueste vollständige Backup des Teils, dessen neuestes am ältesten ist; leer, solange ein Teil keins hat), `LastFailure` und `FailureCode` (der jüngste fehlgeschlagene Lauf eines Teils).
+
 ## Ablageorte
 
 Kern und Supervisor laufen unter verschiedenen Benutzern und sehen die Daten des anderen nicht. Darum gibt es zwei Ordner:
@@ -57,7 +102,7 @@ sudo install -d -m 0700 -o vereinos /var/backups/vereinos/core
 sudo install -d -m 0700 -o vereinos-supervisor /var/backups/vereinos/modules
 ```
 
-Ein anderer Ordner geht mit `--out-dir <ordner>` oder der Umgebungsvariable `VOS_BACKUP_DIR`. Die Befehle legen den Ordner nie selbst an und prüfen ihn wie den Zustandsordner des Supervisors: ein echtes Verzeichnis (kein Symlink), das dem ausführenden Benutzer gehört und Gruppe und anderen keine Rechte gibt. Sonst Exit-Code 2 mit dem passenden `chmod`.
+Ein anderer Ordner geht mit `--out-dir <ordner>` oder der Umgebungsvariable `VOS_BACKUP_DIR` (die Statusanzeige liest nur `VOS_BACKUP_DIR`, siehe [Status](#status-in-der-verwaltung)). Die Befehle legen den Ordner nie selbst an und prüfen ihn wie den Zustandsordner des Supervisors: ein echtes Verzeichnis (kein Symlink), das dem ausführenden Benutzer gehört und Gruppe und anderen keine Rechte gibt. Sonst Exit-Code 2 mit dem passenden `chmod`.
 
 ## Sichern
 

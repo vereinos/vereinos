@@ -30,7 +30,8 @@
     "departments": "Departments",
     "structure": "Structure",
     "groups": "Groups",
-    "structureTabs": "Departments and groups"
+    "structureTabs": "Departments and groups",
+    "backup": "Backup"
   },
   "settings": {
     "title": "Settings",
@@ -1438,7 +1439,12 @@
       "structureStart": "Set up departments",
       "structureNotNow": "Not now",
       "structureFailed": "That could not be saved just now. Please try again.",
-      "groups": "Groups by hand or by rule, across the departments."
+      "groups": "Groups by hand or by rule, across the departments.",
+      "backup": "State of the backups and the backup key",
+      "backupTitle": "No backups yet",
+      "backupText": "The server backs up nothing while no backup key is set up. It takes about five minutes.",
+      "backupStart": "Set up backup",
+      "backupNotNow": "Not now"
     },
     "club": {
       "title": "Club",
@@ -4076,6 +4082,120 @@
       "members": "Members",
       "noMembers": "None yet; you add them later.",
       "exists": "The group is created already; only members are missing."
+    }
+  },
+  "backup": {
+    "title": "Backup",
+    "intro": "Every night the server backs up the core and each module with a database of its own, encrypted. Here you see when that last worked.",
+    "help": "Help on backups",
+    "loading": "Loading …",
+    "error": "The state of the backups cannot be loaded right now.",
+    "retry": "Try again",
+    "refresh": "Refresh",
+    "setUp": "Set up backup",
+    "banner": {
+      "offTitle": "Backups are off",
+      "offText": "No backup key is set up yet. Without it, the server backs up nothing.",
+      "key": {
+        "unreadable": "The server cannot read the key file /etc/vereinos/backup-recipients.txt. In the terminal of the server, this helps: sudo chmod 644 /etc/vereinos/backup-recipients.txt",
+        "invalid": "The key file /etc/vereinos/backup-recipients.txt on the server is invalid. The help explains how to check it."
+      },
+      "warningTitle": "A backup is missing",
+      "warningText": "At least one part has no backup younger than {{hours}} hours, or its last run failed. The table shows which."
+    },
+    "level": {
+      "ok": "Backups are up to date",
+      "warning": "Backups need attention",
+      "off": "Backups are off",
+      "unknown": "State of the modules unknown"
+    },
+    "levelText": {
+      "ok": "Every part has a backup younger than {{hours}} hours.",
+      "warning": "The marked rows below show what is missing.",
+      "off": "Without a backup key, the server backs up nothing.",
+      "unknown": "The supervisor does not answer right now. The core is checked, the modules are not."
+    },
+    "grace": "The key is new: the first nightly backup is still to come. Warnings start after {{hours}} hours at the earliest.",
+    "supervisorOff": "No modules run on this server: only the core is backed up.",
+    "parts": {
+      "title": "Per part",
+      "part": "Part",
+      "state": "Last run",
+      "age": "Age",
+      "core": "Core (members, accounts, inbox)",
+      "ok": "OK",
+      "none": "None yet",
+      "failed": "Failed: {{reason}}",
+      "lastOk": "Last backup: {{date}}"
+    },
+    "code": {
+      "no_recipients": "no key",
+      "recipients_unreadable": "key file not readable",
+      "locked": "was already running",
+      "interrupted": "interrupted",
+      "failed": "reason in the journal of the server",
+      "other": "reason in the journal of the server"
+    },
+    "age": {
+      "lessThanHour": "less than 1 hour",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "setup": {
+      "title": {
+        "intro": "Set up backup",
+        "key": "Create the key",
+        "confirm": "Confirm you kept it",
+        "install": "Enter the key"
+      },
+      "intro": {
+        "text": "The server encrypts every backup with a public key. Only whoever has the secret key, the identity, can open it.",
+        "point": {
+          "key": "A key pair is created next. You see the identity only once.",
+          "places": "Keep it in two places: in the password manager of the club and on paper with the board.",
+          "lost": "Without the identity, every backup is worthless. It does not stay on the server."
+        }
+      },
+      "notNow": "Not now",
+      "later": "Later",
+      "next": "Next",
+      "back": "Back",
+      "finish": "Done",
+      "key": {
+        "text": "The server creates the pair in memory only and stores none of it.",
+        "generate": "Create the key",
+        "warning": "The identity is lost when you close this window. Save and print it now.",
+        "keep": "Put the file into the password manager of the club and give the printout to the board. Do not send it by email.",
+        "label": "Identity (secret key)",
+        "save": "Save as file",
+        "print": "Print"
+      },
+      "confirm": {
+        "text": "So that nothing gets lost: type the last 4 characters of the key line, from the file or the printout.",
+        "label": "Last 4 characters",
+        "hint": "Upper and lower case do not matter.",
+        "wrong": "The characters do not match. Look in the saved file or on the printout."
+      },
+      "install": {
+        "text": "Now the server enters the public key. For that you confirm it is you once more.",
+        "enter": "Enter",
+        "waiting": "The server is entering the key …",
+        "done": "Done: from the next night on, the server backs up encrypted."
+      },
+      "error": {
+        "keyExists": "A backup key is already set up on the server. Reload the page.",
+        "invalid": "The key was not accepted. Please start again.",
+        "failed": "That did not work. Please try again in a moment.",
+        "timeout": "The server has not taken the key after 30 seconds. Look at this page again later. If it does not work, set up the key in the terminal of the server; then the identity that command shows counts, not this one:"
+      },
+      "reauthDetail": "The public backup key is entered on the server."
+    },
+    "print": {
+      "title": "VereinOS: backup identity",
+      "created": "Created on {{date}}",
+      "note": "Keep it secret. Only with this line can the backups of the club be opened. Keep it with the board, not with the server."
     }
   }
 }
