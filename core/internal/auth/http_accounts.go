@@ -39,6 +39,7 @@ func NewAccountsHandler(s *Service, authz access.Authorizer) (http.Handler, erro
 	h.mux.HandleFunc("GET "+AccountsPrefix, h.list)
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/notices", h.notices)
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/invites", h.invites)
+	h.mux.HandleFunc("GET "+AccountsPrefix+"/invites/mail", h.inviteMail)
 	h.mux.HandleFunc("POST "+AccountsPrefix+"/invites", h.createInvite)
 	h.mux.HandleFunc("DELETE "+AccountsPrefix+"/invites/{id}", h.revokeInvite)
 	h.mux.HandleFunc("POST "+AccountsPrefix+"/{id}/lock", h.lock)
@@ -68,10 +69,13 @@ func (h *accountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // rightFor is the right a request needs, from method and path alone: GET
 // and HEAD access.AccountsRead, invitations (POST …/invites, DELETE
-// …/invites/{id}) access.AccountsInvite, everything else (lock, unlock,
-// delete an account) access.AccountsManage.
+// …/invites/{id}, and GET …/invites/mail, which only an inviting account
+// needs) access.AccountsInvite, everything else (lock, unlock, delete an
+// account) access.AccountsManage.
 func rightFor(r *http.Request) access.Right {
 	switch {
+	case r.URL.Path == AccountsPrefix+"/invites/mail":
+		return access.AccountsInvite
 	case r.Method == http.MethodGet || r.Method == http.MethodHead:
 		return access.AccountsRead
 	case r.URL.Path == AccountsPrefix+"/invites" || strings.HasPrefix(r.URL.Path, AccountsPrefix+"/invites/"):
@@ -285,6 +289,10 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		MemberID string `json:"member_id"`
+		// SendMail sends the link to the address stored with the member
+		// once the invitation is stored; lang is the language of the mail.
+		SendMail bool   `json:"send_mail"`
+		Lang     string `json:"lang"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -318,11 +326,44 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, struct {
+	out := struct {
 		inviteJSON
 		Link string `json:"link"`
 		QR   QR     `json:"qr"`
-	}{toInviteJSON(issued.Invite), issued.Link, issued.QR})
+		// Mail is the result of send_mail, absent without it.
+		Mail string `json:"mail,omitempty"`
+	}{inviteJSON: toInviteJSON(issued.Invite), Link: issued.Link, QR: issued.QR}
+	if in.SendMail {
+		out.Mail = h.s.MailInvite(r.Context(), sess.AccountID, issued, in.Lang)
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+// inviteMail answers GET …/invites/mail?member_id=<id>: whether an
+// invitation of the member can go by mail. It never shows the address.
+func (h *accountsHandler) inviteMail(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("member_id")
+	switch {
+	case id == "":
+		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"member_id": "required"})
+		return
+	case !validUUID(id):
+		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"member_id": "invalid"})
+		return
+	}
+	reason, err := h.s.InviteMailStatus(r.Context(), id)
+	if err != nil {
+		h.internal(w, r, err)
+		return
+	}
+	out := struct {
+		Available bool    `json:"available"`
+		Reason    *string `json:"reason"`
+	}{Available: reason == ""}
+	if reason != "" {
+		out.Reason = &reason
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *accountsHandler) revokeInvite(w http.ResponseWriter, r *http.Request) {

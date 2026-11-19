@@ -37,7 +37,7 @@ Unter *Verwaltung → Verein → Angaben zu Mitgliedern* schaltet die Administra
 | Feld | Regel | Zweck |
 |------|-------|-------|
 | `member_number` | 1–20 Zeichen aus Buchstaben, Ziffern, `-`, `.`, `/`; eindeutig ohne Unterschied von Groß- und Kleinschreibung (`a-1` = `A-1`) | das Mitglied in Listen, auf Papier und in Schreiben eindeutig finden |
-| `email` | höchstens 254 Zeichen, genau ein `@` mit etwas davor und danach, keine Leer- oder Steuerzeichen; die Domain wird klein gespeichert | Einladungen (z. B. zur Mitgliederversammlung) und Mitteilungen |
+| `email` | höchstens 254 Zeichen, genau ein `@` mit etwas davor und danach, keine Leer- oder Steuerzeichen; die Domain wird klein gespeichert | Einladungen (z. B. zur Mitgliederversammlung, auch der Einladungslink zum eigenen Konto, siehe [E-Mail](e-mail.md#einladungen)) und Mitteilungen |
 | `phone` | höchstens 30 Zeichen aus Ziffern, Leerzeichen und `+-/()`, mindestens eine Ziffer | bei kurzfristigen Änderungen erreichen |
 | `street`, `city` | wie Namen: 1–100 Zeichen, mindestens ein Buchstabe, keine Steuer- oder unsichtbaren Zeichen | Briefe |
 | `postal_code` | höchstens 10 Zeichen aus Buchstaben, Ziffern, Leerzeichen und `-` | Briefe |

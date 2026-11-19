@@ -3,6 +3,13 @@
     "test": {
       "subject": "VereinOS: Test-Mail",
       "body": "Diese Nachricht bestätigt, dass VereinOS über dieses Postfach senden kann."
+    },
+    "invite": {
+      "subject": "Einladung zu {{club}}",
+      "subjectNoClub": "Einladung zu VereinOS",
+      "intro": "du bist eingeladen, dein Konto bei {{club}} anzulegen.",
+      "introNoClub": "du bist eingeladen, dein Konto in VereinOS anzulegen.",
+      "body": "Hallo,\n\n{{intro}} Öffne dazu diesen Link und folge den Schritten:\n\n{{link}}\n\nDer Link gilt bis {{date}} um {{time}} Uhr und nur einmal. Gib ihn nicht weiter.\n\nWenn du das nicht erwartest, ignoriere diese Nachricht."
     }
   },
   "dataexport": {
