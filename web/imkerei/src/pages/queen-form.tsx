@@ -367,8 +367,9 @@ export function QueenFormPage() {
         ]}
         subtitle={t('queen.form.subtitle', { name: h.name })}
       />
+      {/* Not keyed by mode: after saving, the hive loads anew with the new queen, and a new form would lose the navigation of the save. */}
       <QueenForm
-        key={`${mode}:${editing?.id ?? ''}`}
+        key={editing?.id ?? 'new'}
         hiveId={h.id}
         queenId={editing?.id ?? ''}
         start={start}
