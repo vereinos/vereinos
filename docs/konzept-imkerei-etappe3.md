@@ -14,9 +14,9 @@ Eine Imkerin führt den Weg ihres Honigs vollständig im Modul: Ernte je Volk un
 |---|---|
 | **Ernte** (`Harvest`) | Honigentnahme an einem Stand an einem Tag, mit beteiligten Völkern (Waben je Volk), Gesamtgewicht, Verteilung auf die Völker. Status `DRAFT` → `IN_PROGRESS` (Gewicht gesetzt) → `COMPLETED` (abgeschlossen; erzeugt `HARVEST`-Aktionen je Volk). |
 | **Wartezeit-Konflikt** | Ein Volk der Ernte wurde mit einem Mittel behandelt, dessen Wartezeit am Erntetag noch lief. |
-| **Honigcharge / Los** (`HoneyLot`) | Honig gleicher Sorte und Herkunft aus einer oder mehreren abgeschlossenen Ernten, mit Losnummer (Vorschlag `2026-FT-01`), Menge, Wassergehalt, Gebinde. |
-| **Glasart** (`JarType`) | Gebinde mit Füllmenge (g) und Stückliste aus Lagerposten (Glas, Deckel, Etikett, Gewährverschluss). |
-| **Abfüllung** (`HoneyFilling`) | n Gläser einer Glasart aus einer Charge mit MHD; bucht Material ab und Fertigware (Kategorie `HONEY`, je Los mit MHD) zu. |
+| **Honigcharge / Los** (`HoneyLot`) | Honig gleicher Sorte und Herkunft aus einer oder mehreren abgeschlossenen Ernten, mit Losnummer (Vorschlag `2026-FT-01`), Menge, Wassergehalt, Lagerbehälter. |
+| **Gebinde** (`JarType`, im Modul seit 2026.11.14; vorher „Glasart“) | Gebindeart (Glas, Eimer, Hobbock, Kunststoffflasche, Sonstiges) mit Füllmenge (10 g bis 40 kg) und Stückliste aus Lagerposten (Glas, Deckel, Etikett, Gewährverschluss). |
+| **Abfüllung** (`HoneyFilling`) | n Stück eines Gebindes aus einer Charge mit MHD; bucht Material ab und Fertigware (Kategorie `HONEY`, je Los mit MHD) zu. |
 | **Lagerposten / Bewegung** | wie heute (`stock_items`, `stock_movements`), neu für alle Kategorien; Bewegungen `PURCHASE`, `CONSUMPTION`, `ADJUSTMENT`, neu `PRODUCTION`, `SALE`, `REVERSAL`. |
 | **Beleg / Anhang** | Datei (PDF, JPEG, PNG, WebP) an einer Bewegung, einem Verkauf, einer Rechnung, einem Kassenbericht oder einer Charge. |
 | **Verkauf** (`Sale`) | abgeschlossener Vorgang mit Positionen, Zahlart, Kanal; **anonym** (ohne Kunde) oder **mit Kunde**. Unveränderbar; Korrektur nur per **Storno**. |
@@ -32,7 +32,7 @@ Eine Imkerin führt den Weg ihres Honigs vollständig im Modul: Ernte je Volk un
 | Teil | Aus Stockkarte | Abweichung in VereinOS |
 |---|---|---|
 | Ernte | `Harvest`, `HarvestHive`, `HarvestAction`, Status, `PUT …/weight` mit Verteilung nach Waben, `finalize`/`reopen`, Pfade `/api/harvests` | Ernte trägt optional Sorte/Tracht und Wassergehalt; `withdrawalConflicts` schon an der Ernte (Stockkarte erst an der Charge); Wartezeit zählt den Behandlungstag mit; Volk-Name wird kopiert, damit Rückverfolgung ein gelöschtes Volk überlebt; Einheiten nur `kg`/`g`. |
-| Charge, Glasart, Abfüllung | `HoneyLot`, `JarType`, `JarTypeComponent`, `HoneyFilling`, Losnummer-Regel `YYYY-CODE-NN`, Sorten-Codes, Wassergehalt-Ampel (HonigV 20 %/23 %, DIB 18 %/21,4 %), Füll-Toleranz 3 %, MHD-Vorgabe +2 Jahre, Fertigware je Sorte×Glasart, Abfüllung löschen nur solange Gläser im Lager | Rückverfolgungs-Endpunkt; Charge mit Wartezeit-Konflikt nur nach ausdrücklicher Bestätigung abfüllbar/verkaufbar (E1); Herkunftsland und Betriebsdaten für Etiketten aus `keeper_profiles`. |
+| Charge, Gebinde, Abfüllung | `HoneyLot`, `JarType`, `JarTypeComponent`, `HoneyFilling`, Losnummer-Regel `YYYY-CODE-NN`, Sorten-Codes, Wassergehalt-Ampel (HonigV 20 %/23 %, DIB 18 %/21,4 %), Füll-Toleranz 3 %, MHD-Vorgabe +2 Jahre, Fertigware je Sorte×Gebinde, Abfüllung löschen nur solange alle Stück im Lager | Rückverfolgungs-Endpunkt; Charge mit Wartezeit-Konflikt nur nach ausdrücklicher Bestätigung abfüllbar/verkaufbar (E1); Herkunftsland und Betriebsdaten für Etiketten aus `keeper_profiles`. |
 | Lager | `StockItem`, `StockMovement`, Kategorien `FEED`, `TREATMENT`, `SUPPLIES`, `PACKAGING`, `HONEY`, `OTHER`; Futter-Abbuchung bei Fütterung | heute nur `TREATMENT` – Etappe 3 öffnet die übrigen; manueller Verbrauch für Material; Mindestbestand als Hinweis (später Kern-Benachrichtigung). Kein Verfasser an Bewegungen wie bisher, außer bei Verkauf/Abfüllung. |
 | Belege | `Document`/`Photo` mit `storageKey`, PDF/JPEG/PNG bis 20 MB, S3 oder lokal | an Bewegung/Verkauf/Rechnung/Kassenbericht/Charge statt an Stand/Volk; Speicher im Modul-Volume nach SHA-256 mit Referenzzählung (Muster `modules/chat/internal/files`); Sniffing statt Client-MIME; Belege zu Buchungen und Arzneimittel-Erwerb nicht löschbar; Export über `files` in `vos-export.v1`. |
 | Verkauf | `Sale`, `SaleLine`, Kanäle, USt-Schemata (`SMALL_BUSINESS`, `FLAT_RATE`, `STANDARD`), USt-Vorschläge DE/AT, FIFO nach MHD, Schnellverkauf-Kacheln, Auswertung, Preiskalkulator | Stockkarte **löscht** Verkäufe und nummeriert Rechnungen mit Lücken-Risiko: hier unveränderbar mit Storno, Belegnummer je Verkauf, Zahlart, Verfasser, Käufer-Kopie. Anonym ist Standard; Kunde nur wo nötig (Pflicht bei Kanal `RESELLER` wegen Art. 18 VO 178/2002). |
@@ -98,11 +98,11 @@ purge_clock       eine Zeile `now` – nur während des Fristlaufs vorhanden
 
 ## 5. Abläufe in der Oberfläche
 
-Neue Menüpunkte: **Ernten** (am Stand und gesamt), **Honig** (Chargen, Glasarten, Etiketten), **Lager** (alle Kategorien), **Verkauf** (Schnellverkauf, Verkäufe, Kunden, Rechnungen, Kasse, Auswertung, Einstellungen). Alle Texte über i18n (de, en), Material-3-Tokens aus `web/ui`. Druckvorlagen der Oberfläche ohne `dangerouslySetInnerHTML`.
+Neue Menüpunkte: **Ernten** (am Stand und gesamt), **Honig** (Chargen, Gebinde, Etiketten), **Lager** (alle Kategorien), **Verkauf** (Schnellverkauf, Verkäufe, Kunden, Rechnungen, Kasse, Auswertung, Einstellungen). Alle Texte über i18n (de, en), Material-3-Tokens aus `web/ui`. Druckvorlagen der Oberfläche ohne `dangerouslySetInnerHTML`.
 
 1. **Ernte (Assistent am Stand):** Völker wählen (Vorbelegung: Völker mit Honigraum) → Waben je Volk → Datum, Sorte/Tracht → *Später* (Entwurf bleibt `DRAFT`) oder Gewicht eintragen (Verteilung nach Waben, je Volk änderbar) → Wassergehalt (Ampel) → Abschließen. Wartezeit-Konflikte stehen rot über dem Abschluss mit Volk, Mittel, Behandlungstag, „Wartezeit bis“. „Wiedereröffnen“ solange keine Charge.
-2. **Charge anlegen:** aus abgeschlossenen Ernten ohne Charge („Als Charge einlagern“), Losnummer vorgeschlagen, Menge = Summe, Gebinde. Konflikte der Ernten erscheinen an der Charge; Abfüllen/Verkaufen erst nach „Ich habe geprüft: Rückstandsanalyse liegt vor / Honig stammt nicht aus behandelten Waben“ mit Notiz, Verfasser und Zeitpunkt (E1).
-3. **Abfüllen:** Charge → Glasarten mit Anzahl → MHD (Vorgabe +2 Jahre) → Vorschau der Abbuchungen (Gläser, Deckel, Etiketten; fehlender Bestand als Warnung, nicht als Sperre) → Buchen → **Etiketten drucken** (Bogenformate aus Stockkarte; Bezeichnung, Nettofüllmenge, MHD, Los, Herkunftsland, Name/Anschrift aus Betriebsdaten).
+2. **Charge anlegen:** aus abgeschlossenen Ernten ohne Charge („Als Charge einlagern“), Losnummer vorgeschlagen, Menge = Summe, Lagerbehälter. Konflikte der Ernten erscheinen an der Charge; Abfüllen/Verkaufen erst nach „Ich habe geprüft: Rückstandsanalyse liegt vor / Honig stammt nicht aus behandelten Waben“ mit Notiz, Verfasser und Zeitpunkt (E1).
+3. **Abfüllen:** Charge → Gebinde × Anzahl → MHD (Vorgabe +2 Jahre) → Vorschau der Abbuchungen (Gläser, Deckel, Etiketten; fehlender Bestand als Warnung, nicht als Sperre) → Buchen → **Etiketten drucken** (Bogenformate aus Stockkarte; Bezeichnung, Nettofüllmenge, MHD, Los, Herkunftsland, Name/Anschrift aus Betriebsdaten).
 4. **Lager:** Liste nach Kategorie mit Bestand und Mindestbestand-Hinweis; Zugang (mit Beleg-Foto), Verbrauch (manuell für Material), Korrektur; Verlauf je Posten; Futter-Posten an eigene Futtersorte gekoppelt (Fütterung bucht ab).
 5. **Rückverfolgung:** an Charge und an jedem Fertigware-Los: Ernten → Völker (mit Stand) → Behandlungen im Zeitraum; Abfüllungen (Recht `imkerei.staende.schreiben`). Der Teil **Verkäufe mit Käufer** erscheint nur mit `imkerei.verkauf` (aus der Käufer-Kopie, überlebt das Löschen des Kunden). Druck/CSV.
 6. **Schnellverkauf (Handy, Markt):** Kacheln je Fertigware mit Preis, Zahlart Bar/Karte, Summe, „Verkaufen“. Anonym, ohne Netz möglich (Warteschlange, Belegnummer beim Abgleich, E11). Optional Bon-Ansicht zum Zeigen.
@@ -124,7 +124,7 @@ Manifest: neues Recht **`imkerei.verkauf`** („Honig verkaufen, Kunden, Rechnun
 |---|---|---|---|---|
 | Ernten am Stand lesen (inkl. Wartezeit-Konflikte) | ja | ja | ja | nach Freigabe-Rolle |
 | Ernte anlegen, ändern, Gewicht, abschließen, wiedereröffnen, Entwurf löschen | ja | ja | 403 | nach Freigabe-Rolle |
-| Charge, Glasart, Abfüllung, Etiketten, Rückverfolgung (ohne Verkäufe) | ja (eigen) | 404 | 404 | 403 |
+| Charge, Gebinde, Abfüllung, Etiketten, Rückverfolgung (ohne Verkäufe) | ja (eigen) | 404 | 404 | 403 |
 | Lager (alle Kategorien) | ja (eigen) | nur Abbuchung durch Fütterung/Behandlung | – | 403 |
 | Verkauf, Kunden, Rechnungen, Kasse, Verkaufsteil der Rückverfolgung (`imkerei.verkauf`) | ja (eigen) | 404 | 404 | 403 |
 | Belege | an eigenen Einträgen, Recht des Ziels | – | – | 403 |
@@ -166,7 +166,7 @@ Zusätzlich als Hinweis (kein Bau): Registrierung als Lebensmittelunternehmer (A
 **`/vos/erase` der Halterin – Reihenfolge in einer Transaktion:**
 1. Verfasser-Kennungen eines Helfers wie heute (`NULL` bzw. 30-Tage-Regel).
 2. `sale_customers` und `customers` löschen (Verkäufe bleiben unberührt: keine FK, Käufer-Kopie im Verkauf).
-3. Ernten, Chargen, Glasarten, Abfüllungen, Lager, `sales_settings`, offene `cash_entries` (ohne Bericht, nach dem letzten geschlossenen Tag) löschen; Arzneimittel-Bewegungen wie heute in `medicine_record_holds` kopieren. Deren geschützte Anhänge bleiben mit unverändertem `target_id` stehen: die Sperr-Zeile trägt als `source_id` die Bewegungs-ID, der Anhang wird darüber aufgelöst (umgehängt ohne `UPDATE`).
+3. Ernten, Chargen, Gebinde, Abfüllungen, Lager, `sales_settings`, offene `cash_entries` (ohne Bericht, nach dem letzten geschlossenen Tag) löschen; Arzneimittel-Bewegungen wie heute in `medicine_record_holds` kopieren. Deren geschützte Anhänge bleiben mit unverändertem `target_id` stehen: die Sperr-Zeile trägt als `source_id` die Bewegungs-ID, der Anhang wird darüber aufgelöst (umgehängt ohne `UPDATE`).
 4. Ungeschützte Anhänge löschen; Dateien erst nach dem Commit über Referenzzählung (alle Halterinnen, inkl. geschützter Anhänge) entfernen – Keep/Collect unter einem Lock wie `modules/chat/internal/files`, `Sweep` verwaister Temp-Dateien beim Start.
 5. Verkäufe, Rechnungen, Kassenberichte, geschlossene Kassenbuch-Einträge, geschützte Anhänge bleiben **an Ort und Stelle**; `retention_holds` bekommt `owner_sub` und `held_until` = spätestes `retain_until` (beim Fristlauf neu berechnet wie beim Bestandsbuch) und schaltet die Sichtbarkeit ab. Keine Kopie, Kette und `verify` bleiben intakt.
 
@@ -194,7 +194,7 @@ Vorher weist die Oberfläche auf den Export hin. **Akzeptanzkriterium für 3e-i,
 | **3a-i** | **Ernte – Backend:** Tabellen, `/api/harvests` wie Stockkarte, `HARVEST`-Aktionen, Wartezeit-Konflikte, Export/Erase/Records | – (Spec `spec.md`) |
 | 3a-ii | Ernte – Oberfläche: Liste am Stand, Assistent, Konflikt-Anzeige, Stockkarte zeigt HARVEST; Entwurf offline | 3a-i |
 | 3b | Lager für Arbeitsmaterial: Kategorien `FEED`/`SUPPLIES`/`PACKAGING`/`OTHER`, Futter-Kopplung, manueller Verbrauch, Mindestbestand; Backend + Oberfläche | – (parallel zu 3a möglich) |
-| 3c-i | Honig – Backend: Chargen, Glasarten, Abfüllung (Abbuchung/Zubuchung), Losnummer, Wartezeit-Bestätigung, Rückverfolgung (ohne Verkaufsteil) | 3a-i, 3b |
+| 3c-i | Honig – Backend: Chargen, Gebinde, Abfüllung (Abbuchung/Zubuchung), Losnummer, Wartezeit-Bestätigung, Rückverfolgung (ohne Verkaufsteil) | 3a-i, 3b |
 | 3c-ii | Honig – Oberfläche, Etiketten-Druck, Rückverfolgungs-Druck/CSV | 3c-i |
 | 3d | Belege: Dateispeicher mit Referenzzählung, Anhänge an Bewegungen (Arzneimittel-Erwerb geschützt) und Charge, Exif-Entfernung; Export `files` | 3b |
 | 3e-i | Verkauf – Backend: Einstellungen, Verkauf anonym/mit Kunde und Käufer-Kopie, Storno, Belegnummern, Trigger, Prüfkette mit Anker und `verify`, Fristlauf, Recht `imkerei.verkauf`, Sperre an Ort und Stelle, Verkaufsteil der Rückverfolgung; Erase-Test (Abschnitt 8) | 3c-i |
