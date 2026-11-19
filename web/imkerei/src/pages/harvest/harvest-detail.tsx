@@ -3,10 +3,10 @@
 // components/harvest-weight-field.tsx: hives and frames, the total weight
 // with its share per hive, finish and reopen. New: withdrawal conflicts
 // before the finish (a warning, no lock), honey type and water content
-// with the rating of the server, delete a draft. Without honey lots (3c)
-// and without toasts; only with network.
+// with the rating of the server, delete a draft, "Als Charge einlagern"
+// for the keeper. Without toasts; only with network.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock, Plus, RotateCcw, Save, Trash2, TriangleAlert } from 'lucide-react';
+import { Archive, Lock, Plus, RotateCcw, Save, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +44,7 @@ import {
   WEIGHT_UNITS,
   type WeightUnit,
 } from '@/types';
+import { LotCreateDialog } from '../honey/lot-create-dialog';
 import { HarvestErrorText } from './harvest-error';
 import { formatWeight, HarvestStatusBadge, useLeaveGuard, WaterRatingText } from './harvest-parts';
 
@@ -451,8 +452,9 @@ function DetailsSection({ harvest, editable, offline }: { harvest: Harvest; edit
 }
 
 /** Finish (asks first when withdrawal periods run), reopen, delete a draft. */
-function ActionsSection({ harvest, offline }: { harvest: Harvest; offline: Offline }) {
+function ActionsSection({ harvest, offline, keeper }: { harvest: Harvest; offline: Offline; keeper: boolean }) {
   const { t } = useTranslation();
+  const [storing, setStoring] = useState(false);
   const navigate = useNavigate();
   const finalize = useFinalizeHarvest(harvest.id);
   const reopen = useReopenHarvest(harvest.id);
@@ -476,8 +478,16 @@ function ActionsSection({ harvest, offline }: { harvest: Harvest; offline: Offli
           {t('harvest.actions.noWeight')}
         </p>
       )}
-      {completed && harvest.honeyLotId !== null && (
-        <p className="text-body-medium text-on-surface-variant">{t('harvest.actions.inLot', { lot: harvest.honeyLotNumber ?? '' })}</p>
+      {completed && harvest.inLot && (
+        <p className="text-body-medium text-on-surface-variant">
+          {harvest.honeyLotId !== null ? (
+            <Link to={`/honey/lots/${harvest.honeyLotId}`} className="text-primary underline-offset-4 hover:underline">
+              {t('harvest.actions.inLot', { lot: harvest.honeyLotNumber ?? '' })}
+            </Link>
+          ) : (
+            t('harvest.actions.inSomeLot')
+          )}
+        </p>
       )}
       <HarvestErrorText error={error} />
       <div className="flex flex-wrap gap-2">
@@ -492,7 +502,18 @@ function ActionsSection({ harvest, offline }: { harvest: Harvest; offline: Offli
             {t('harvest.actions.finalize')}
           </Button>
         )}
-        {completed && harvest.honeyLotId === null && (
+        {completed && !harvest.inLot && keeper && (
+          <Button
+            type="button"
+            disabled={!offline.online}
+            aria-describedby={offline.describedBy}
+            onClick={() => setStoring(true)}
+          >
+            <Archive aria-hidden="true" />
+            {t('harvest.actions.toLot')}
+          </Button>
+        )}
+        {completed && !harvest.inLot && (
           <Button
             type="button"
             variant="outline"
@@ -517,6 +538,7 @@ function ActionsSection({ harvest, offline }: { harvest: Harvest; offline: Offli
           </Button>
         )}
       </div>
+      {keeper && <LotCreateDialog open={storing} preselect={harvest.id} onClose={() => setStoring(false)} />}
       <ConfirmDialog
         open={asking}
         title={t('harvest.actions.confirmTitle')}
@@ -552,7 +574,7 @@ export function HarvestDetailPage() {
   const { id = '' } = useParams();
   const harvest = useHarvest(id);
   const apiary = useApiary(harvest.data?.apiaryId);
-  const { editHives } = usePermissions();
+  const { editHives, write } = usePermissions();
   const offline = useOfflineReason({ text: t('harvest.offline') });
 
   if (harvest.isPending) return <Loading />;
@@ -594,7 +616,7 @@ export function HarvestDetailPage() {
       <HivesSection key={hivesKey} harvest={h} editable={editable} offline={offline} />
       <WeightSection key={weightKey} harvest={h} editable={editable} offline={offline} />
       <DetailsSection key={detailsKey} harvest={h} editable={editable} offline={offline} />
-      {canEdit && <ActionsSection harvest={h} offline={offline} />}
+      {canEdit && <ActionsSection harvest={h} offline={offline} keeper={a?.role === 'OWNER' && write} />}
     </>
   );
 }

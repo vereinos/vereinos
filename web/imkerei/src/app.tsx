@@ -22,6 +22,9 @@ import { HarvestListPage } from '@/pages/harvest/harvest-list';
 import { HarvestWizardPage } from '@/pages/harvest/harvest-wizard';
 import { HelperHomePage } from '@/pages/helper-home';
 import { HiveCreatePage, HiveEditPage } from '@/pages/hive-form';
+import { HoneyPage } from '@/pages/honey/honey-page';
+import { JarTypesPage } from '@/pages/honey/jar-types';
+import { LotDetailPage } from '@/pages/honey/lot-detail';
 import { HiveDetailPage } from '@/pages/hive-detail';
 import { HiveListPage } from '@/pages/hive-list';
 import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
@@ -88,6 +91,9 @@ export function App() {
         <Route path="/apiaries/:id/harvests/new" element={<HarvestWizardPage />} />
         <Route path="/harvests" element={<HarvestListPage />} />
         <Route path="/harvests/:id" element={<HarvestDetailPage />} />
+        <Route path="/honey" element={<HoneyPage />} />
+        <Route path="/honey/lots/:id" element={<LotDetailPage />} />
+        <Route path="/honey/jar-types" element={<JarTypesPage />} />
         <Route path="/batch-inspections/:id/inspect" element={<BatchInspectPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
         <Route path="/treatment-products" element={<TreatmentProductsPage />} />

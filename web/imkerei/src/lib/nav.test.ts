@@ -12,12 +12,12 @@ describe('navItems', () => {
   it.each([
     ['nothing', [], []],
     ['read', [READ], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types']],
-    ['read and write', [READ, WRITE], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types']],
-    ['write only', [WRITE], []],
+    ['read and write', [READ, WRITE], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/feed-types']],
+    ['write only', [WRITE], ['/honey']],
     ['print only', [PRINT], ['/medicine-records']],
     ['read and print', [READ, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/medicine-records']],
-    ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/medicine-records']],
-    ['write and print', [WRITE, PRINT], ['/medicine-records']],
+    ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/feed-types', '/medicine-records']],
+    ['write and print', [WRITE, PRINT], ['/honey', '/medicine-records']],
     ['help only', [HELP], ['/', '/apiaries']],
     ['read and help', [READ, HELP], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types']],
   ])('%s', (_, rights, want) => {
@@ -84,6 +84,10 @@ describe('activeItem', () => {
     ['/apiaries/a1/harvests/new', '/harvests'],
     ['/apiaries/a1/harvests', '/apiaries'],
     ['/harvestsx', null],
+    ['/honey', '/honey'],
+    ['/honey/lots/l1', '/honey'],
+    ['/honey/jar-types', '/honey'],
+    ['/honeyx', null],
     ['/medicine-records', '/medicine-records'],
     ['/medicine-records/keeper-profile', '/medicine-records'],
     ['/medicine-recordsx', null],
@@ -103,7 +107,7 @@ describe('labels', () => {
   for (const [name, locale] of Object.entries({ de, en })) {
     it(`${name}: every menu label has at most 12 characters`, () => {
       const labels = navItems([READ, WRITE, PRINT]).map((i) => lookup(locale, i.labelKey));
-      expect(labels.length).toBe(7);
+      expect(labels.length).toBe(8);
       expect(labels.every((l) => typeof l === 'string')).toBe(true);
       expect(labels.filter((l) => [...(l as string)].length > 12)).toEqual([]);
     });

@@ -31,6 +31,8 @@ import {
   MAX_STOCK_QUANTITY,
   MAX_WITHDRAWAL_DAYS,
   MIN_STOCK_NAME,
+  CREATABLE_CATEGORIES,
+  type CreatableCategory,
   STOCK_CATEGORIES,
   STOCK_UNITS,
   type DisplayUnit,
@@ -113,7 +115,7 @@ function stockUnitOf(unit: string | null): StockUnit | '' {
 
 const createSchema = z
   .object({
-    category: z.enum(['', ...STOCK_CATEGORIES]),
+    category: z.enum(['', ...CREATABLE_CATEGORIES]),
     feedTypeId: z.string(),
     origin: z.enum(['catalog', 'product']),
     catalogId: z.string(),
@@ -230,7 +232,7 @@ export function StockItemCreateForm({
   onClose,
 }: {
   /** Preselected: the category of the filter or of the empty list the button stood in. */
-  initialCategory?: StockCategory;
+  initialCategory?: CreatableCategory;
   busy: boolean;
   error: unknown;
   onSave: (input: StockItemInput, onConflict: () => void) => void;
@@ -401,7 +403,7 @@ export function StockItemCreateForm({
       <Field label={t('inventory.field.category')} error={errors.category}>
         <select className={selectClass()} {...register('category')}>
           <option value="">{t('inventory.field.choose')}</option>
-          {STOCK_CATEGORIES.map((c) => (
+          {CREATABLE_CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {t(`inventory.category.${c}`)}
             </option>
@@ -482,7 +484,8 @@ export function StockItemEditForm({
     resolver: zodResolver(schema),
     defaultValues: { name: item.name, category: item.category, feedTypeId: item.feedTypeId ?? '', ...initial, notes: item.notes ?? '' },
   });
-  const material = item.category !== 'TREATMENT';
+  // Medicines and finished honey keep their category.
+  const material = (MATERIAL_CATEGORIES as readonly string[]).includes(item.category);
   const category = watch('category');
 
   const submit = (v: EditValues) => {
