@@ -9,7 +9,6 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/rolereach"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 )
 
@@ -24,14 +23,16 @@ import (
 // the system and the account itself pass these checks.
 //
 // Roles through groups end on the leaving day as well, and a later date or
-// cancelling can bring roles the member reaches only then: reach (package
-// rolereach) checks those for the new date leftOn ("" when cancelling).
+// cancelling can bring roles the member reaches only then: those are
+// checked in the writing transaction (rolereach.Checker.CheckLeave through
+// members.Service.SetLeaveCheckTx), so a membership written in between
+// cannot slip past.
 //
 // Then, for every actor, recording a leaving fails with
 // members.ErrLastAdmin if the account is the last effective administrator
 // (roles.Service.LastEffectiveAdmin). The rights come first, so only who
 // may record the leaving learns that the account is an administrator.
-func leaveGuard(a *auth.Service, r *roles.Service, reach *rolereach.Checker) func(ctx context.Context, by audit.Actor, memberID, leftOn string) error {
+func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by audit.Actor, memberID, leftOn string) error {
 	return func(ctx context.Context, by audit.Actor, memberID, leftOn string) error {
 		acc, err := a.AccountOfMember(ctx, memberID)
 		if errors.Is(err, auth.ErrNotFound) {
@@ -55,9 +56,6 @@ func leaveGuard(a *auth.Service, r *roles.Service, reach *rolereach.Checker) fun
 					return err
 				}
 			}
-		}
-		if err := reach.CheckLeave(ctx, by, memberID, leftOn); err != nil {
-			return err
 		}
 		if leftOn == "" {
 			// Cancelling can only add an effective administrator.

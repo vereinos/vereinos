@@ -154,11 +154,11 @@ func (s *Service) Memberships(ctx context.Context, memberID string) ([]Membershi
 	db := s.st.DB()
 	m, err := memberIn(ctx, db, memberID)
 	if err != nil {
-		return nil, fmt.Errorf("departments: memberships of %s: %w", memberID, err)
+		return nil, fmt.Errorf("departments: memberships of a member: %w", err)
 	}
 	out, err := membershipsOf(ctx, db, memberID, s.today(), m.LeftOn)
 	if err != nil {
-		return nil, fmt.Errorf("departments: memberships of %s: %w", memberID, err)
+		return nil, fmt.Errorf("departments: memberships of a member: %w", err)
 	}
 	return out, nil
 }
@@ -704,7 +704,7 @@ func membersWhere(ctx context.Context, q Querier, cond string, deptIDs, feeTypeI
 func MembershipsIn(ctx context.Context, q Querier, memberID string) ([]Membership, error) {
 	ms, err := membershipsOf(ctx, q, memberID, "", "")
 	if err != nil {
-		return nil, fmt.Errorf("departments: memberships of %s: %w", memberID, err)
+		return nil, fmt.Errorf("departments: memberships of a member: %w", err)
 	}
 	return ms, nil
 }

@@ -250,6 +250,96 @@ func TestLeaveAndGroupRoles(t *testing.T) {
 	e.admin.want(e.admin.do("DELETE", members.Prefix+"/"+member+"/leave", nil), http.StatusOK)
 }
 
+// The race of way 3: a leaving date is recorded, moved or taken back while
+// a membership that brings vorstand is written. Roles through groups end
+// on the leaving day, so whoever changes the date must be able to manage
+// them. In either order the step of verwaltung is refused; when the
+// membership commits between the leave guard and the transaction of the
+// leaving, the check in that transaction sees it and refuses as well
+// (AC 7). A membership from the leaving day on cannot be written at all
+// (after_left), so it cannot hide behind the old date.
+func TestLeaveRaceWithMembership(t *testing.T) {
+	ctx := context.Background()
+	e := newGroupEnv(t)
+	root := audit.Actor{Type: audit.ActorUser, ID: e.adminID}
+	path := func(member string) string { return strings.Replace(departments.MemberPrefix, "{id}", member, 1) }
+	joinOn := func(b *browser, member, on string) reply {
+		return b.do("POST", path(member), map[string]string{"department_id": e.dept, "started_on": on})
+	}
+	memberships := func(member string) int {
+		ms, err := departments.MembershipsIn(ctx, e.c.st.DB(), member)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(ms)
+	}
+	leaving := func(name string) string {
+		_, _, member := e.account(name)
+		e.secrets = append(e.secrets, name, member)
+		e.admin.want(e.leave(e.admin, member, day(10)), http.StatusOK)
+		return member
+	}
+	cancel := func(member string) reply { return e.mgr.do("DELETE", members.Prefix+"/"+member+"/leave", nil) }
+	later := func(member string) reply { return e.leave(e.mgr, member, day(30)) }
+	earlier := func(member string) reply { return e.leave(e.mgr, member, day(5)) }
+
+	// The membership first, then the leaving date.
+	a := leaving("Anton")
+	if r := joinOn(e.mgr, a, day(10)); r.status != http.StatusBadRequest {
+		t.Fatalf("membership from the leaving day = %d %v, want 400", r.status, r.body)
+	}
+	e.admin.want(joinOn(e.admin, a, day(5)), http.StatusCreated)
+	for _, change := range []func(string) reply{cancel, later, earlier} {
+		e.forbidden(change(a))
+	}
+	if got := e.leftOn(a); got != day(10) {
+		t.Fatalf("left_on = %q after refused changes", got)
+	}
+
+	// The leaving date first, then the membership.
+	b := leaving("Berta")
+	e.mgr.want(cancel(b), http.StatusOK)
+	e.forbidden(joinOn(e.mgr, b, day(5)))
+	if n := memberships(b); n != 0 {
+		t.Fatalf("%d memberships after a refused join", n)
+	}
+
+	// The membership commits between the leave guard and the transaction.
+	guard := leaveGuard(e.c.auth, e.c.roles)
+	var between string
+	e.c.members.SetLeaveGuard(func(ctx context.Context, by audit.Actor, member, leftOn string) error {
+		if err := guard(ctx, by, member, leftOn); err != nil {
+			return err
+		}
+		if member == between {
+			between = ""
+			if _, err := e.c.departments.Add(ctx, root, member, departments.NewMembership{DepartmentID: e.dept, StartedOn: day(5)}); err != nil {
+				t.Errorf("membership between guard and leaving: %v", err)
+			}
+		}
+		return nil
+	})
+	for _, tc := range []struct {
+		name   string
+		change func(string) reply
+	}{
+		{"Carla", cancel},
+		{"Dora", later},
+		{"Emil", earlier},
+	} {
+		member := leaving(tc.name)
+		between = member
+		e.forbidden(tc.change(member))
+		if between != "" {
+			t.Fatalf("%s: the membership was not written in between", tc.name)
+		}
+		if got, n := e.leftOn(member), memberships(member); got != day(10) || n != 1 {
+			t.Fatalf("%s: left_on = %q, %d memberships; want %q and the membership", tc.name, got, n, day(10))
+		}
+	}
+	e.noSecretsLogged()
+}
+
 // The module learns the rights of roles through groups in the ID token
 // and UserInfo (AC 3).
 func TestOIDCRightsThroughGroup(t *testing.T) {

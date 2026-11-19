@@ -39,22 +39,20 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
-	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
 // Checker runs the checks against the roles of r.
 type Checker struct {
-	st    *store.Store
 	roles *roles.Service
 	now   func() time.Time
 }
 
-// New returns a checker on st with the escalation rules of r.
-func New(st *store.Store, r *roles.Service) (*Checker, error) {
-	if st == nil || r == nil {
-		return nil, errors.New("rolereach: store and roles are required")
+// New returns a checker with the escalation rules of r.
+func New(r *roles.Service) (*Checker, error) {
+	if r == nil {
+		return nil, errors.New("rolereach: roles are required")
 	}
-	return &Checker{st: st, roles: r, now: time.Now}, nil
+	return &Checker{roles: r, now: time.Now}, nil
 }
 
 // today is the current date in the server's time zone, as members.Status.
@@ -220,38 +218,42 @@ func (c *Checker) CheckMember(ctx context.Context, tx *sql.Tx, by audit.Actor, m
 	return c.mayAssign(ctx, tx, by, reached)
 }
 
-// CheckLeave checks a new leaving date leftOn ("" when it is taken back)
-// of the member memberID on behalf of by (way 3). Roles through groups end
-// on the leaving day without a further check, so unless by is the system
-// or the account itself, by must be allowed to manage every role through
-// groups the account reaches before or after the change. Roles that only
-// the change brings (taking back a leaving, a later date) need the right
-// to assign them, whoever acts. A member without an active account
-// passes; unlocking checks later.
-func (c *Checker) CheckLeave(ctx context.Context, by audit.Actor, memberID, leftOn string) error {
-	err := c.st.Tx(ctx, func(tx *sql.Tx) error {
-		account, err := activeAccountID(ctx, tx, memberID)
-		if err != nil || account == "" {
-			return err
+// CheckLeave checks, in the writing transaction tx, the leaving date of
+// the member memberID that by has just changed (way 3); oldLeftOn is the
+// date before ("" for none). It fits members.Service.SetLeaveCheckTx.
+// Roles through groups end on the leaving day without a further check, so
+// unless by is the system or the account itself, by must be allowed to
+// manage every role through groups the account reaches before or after
+// the change. Roles that only the change brings (taking back a leaving, a
+// later date) need the right to assign them, whoever acts. Both read the
+// memberships and groups of tx, so a write that commits before is seen
+// and one after checks against the new date. A member without an active
+// account passes; unlocking checks later.
+func (c *Checker) CheckLeave(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID, oldLeftOn string) error {
+	account, err := activeAccountID(ctx, tx, memberID)
+	if err != nil || account == "" {
+		return wrapLeave(err)
+	}
+	after, err := c.reached(ctx, tx, memberID, state{})
+	if err != nil {
+		return wrapLeave(err)
+	}
+	before, err := c.reached(ctx, tx, memberID, state{leftOn: &oldLeftOn})
+	if err != nil {
+		return wrapLeave(err)
+	}
+	self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == account)
+	if !self {
+		all := maps.Clone(before)
+		maps.Copy(all, after)
+		if err := c.mayAssign(ctx, tx, by, all); err != nil {
+			return wrapLeave(err)
 		}
-		after, err := c.reached(ctx, tx, memberID, state{leftOn: &leftOn})
-		if err != nil {
-			return err
-		}
-		before, err := c.reached(ctx, tx, memberID, state{})
-		if err != nil {
-			return err
-		}
-		self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == account)
-		if !self {
-			all := maps.Clone(before)
-			maps.Copy(all, after)
-			if err := c.mayAssign(ctx, tx, by, all); err != nil {
-				return err
-			}
-		}
-		return c.mayAssign(ctx, tx, by, minus(after, before))
-	})
+	}
+	return wrapLeave(c.mayAssign(ctx, tx, by, minus(after, before)))
+}
+
+func wrapLeave(err error) error {
 	if err != nil {
 		return fmt.Errorf("rolereach: leave: %w", err)
 	}

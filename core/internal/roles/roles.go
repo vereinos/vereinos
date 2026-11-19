@@ -272,7 +272,7 @@ func (s *Service) Principals(ctx context.Context, id string) ([]string, error) {
 }
 
 // principalsOf returns the principals holding the role id, sorted.
-func principalsOf(ctx context.Context, q querier, id string) ([]string, error) {
+func principalsOf(ctx context.Context, q Querier, id string) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT principal_id FROM role_assignments WHERE role_id = ? ORDER BY principal_id`, id)
 	if err != nil {
 		return nil, err
@@ -302,7 +302,7 @@ func (s *Service) HasRightTx(ctx context.Context, tx *sql.Tx, principalID string
 	return s.hasRight(ctx, tx, principalID, right)
 }
 
-func (s *Service) hasRight(ctx context.Context, q querier, principalID string, right access.Right) (bool, error) {
+func (s *Service) hasRight(ctx context.Context, q Querier, principalID string, right access.Right) (bool, error) {
 	if !s.Catalog().Has(right) || !validPrincipal(principalID) {
 		return false, nil
 	}
@@ -1270,7 +1270,7 @@ func (s *Service) LastEffectiveAdmin(ctx context.Context, accountID string) (boo
 	return last, nil
 }
 
-func lastEffectiveAdmin(ctx context.Context, q querier, accountID string) (bool, error) {
+func lastEffectiveAdmin(ctx context.Context, q Querier, accountID string) (bool, error) {
 	var last bool
 	err := q.QueryRowContext(ctx,
 		`SELECT EXISTS (SELECT 1 FROM effective_admins WHERE account_id = ?)
@@ -1294,7 +1294,7 @@ type accountInfo struct {
 // no role (trigger role_assignments_no_disabled_account, 0009), nor does
 // one whose member is leaving (role_assignments_no_leaving_member, 0026)
 // or a guest (role_assignments_no_guest, 0042).
-func accountState(ctx context.Context, q querier, principalID string) (accountInfo, error) {
+func accountState(ctx context.Context, q Querier, principalID string) (accountInfo, error) {
 	a := accountInfo{exists: true}
 	err := q.QueryRowContext(ctx,
 		`SELECT a.disabled_at IS NOT NULL,
@@ -1312,7 +1312,7 @@ func accountState(ctx context.Context, q querier, principalID string) (accountIn
 
 const selectRole = `SELECT id, name, builtin, created_at, updated_at FROM roles`
 
-func getRole(ctx context.Context, q querier, id string) (Role, error) {
+func getRole(ctx context.Context, q Querier, id string) (Role, error) {
 	if !roleIDPattern.MatchString(id) {
 		return Role{}, ErrNotFound
 	}
@@ -1334,7 +1334,7 @@ func getRole(ctx context.Context, q querier, id string) (Role, error) {
 }
 
 // listRoles returns all roles, or only those of principal if it is set.
-func listRoles(ctx context.Context, q querier, principal string) ([]Role, error) {
+func listRoles(ctx context.Context, q Querier, principal string) ([]Role, error) {
 	query, rightsWhere, args := selectRole, "", []any{}
 	if principal != "" {
 		const held = `(SELECT role_id FROM role_assignments WHERE principal_id = ?)`
@@ -1382,7 +1382,7 @@ func scanRoles(rows *sql.Rows) ([]Role, error) {
 
 // attachRights loads the rights of the roles in rs, selected from
 // role_rights by where.
-func attachRights(ctx context.Context, q querier, rs []Role, where string, args ...any) error {
+func attachRights(ctx context.Context, q Querier, rs []Role, where string, args ...any) error {
 	if len(rs) == 0 {
 		return nil
 	}

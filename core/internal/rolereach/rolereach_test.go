@@ -76,7 +76,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := New(st, r)
+	c, err := New(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -645,12 +645,43 @@ func TestCheckLeave(t *testing.T) {
 		{"moving the date earlier, kw", later, e.kw, day(5), allowed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := e.reach.CheckLeave(e.ctx, tc.by, tc.member, tc.leftOn)
+			err := e.leave(tc.by, tc.member, tc.leftOn)
 			if got := errors.Is(err, access.ErrForbidden); got != (tc.want == forbidden) || (!got && err != nil) {
 				t.Fatalf("CheckLeave = %v", err)
 			}
 		})
 	}
+}
+
+// errRollback undoes a change that a test only checks.
+var errRollback = errors.New("rollback")
+
+// leave stores the leaving date leftOn ("" for none) of the member and
+// runs CheckLeave in the same transaction, as members does; the change is
+// rolled back in any case.
+func (e *env) leave(by audit.Actor, member, leftOn string) error {
+	e.t.Helper()
+	err := e.st.Tx(e.ctx, func(tx *sql.Tx) error {
+		var old sql.NullString
+		if err := tx.QueryRowContext(e.ctx, `SELECT left_on FROM members WHERE id = ?`, member).Scan(&old); err != nil {
+			return err
+		}
+		var left any
+		if leftOn != "" {
+			left = leftOn
+		}
+		if _, err := tx.ExecContext(e.ctx, `UPDATE members SET left_on = ? WHERE id = ?`, left, member); err != nil {
+			return err
+		}
+		if err := e.reach.CheckLeave(e.ctx, tx, by, member, old.String); err != nil {
+			return err
+		}
+		return errRollback
+	})
+	if errors.Is(err, errRollback) {
+		return nil
+	}
+	return err
 }
 
 // The days that matter: today, later starts, the day after each end, none

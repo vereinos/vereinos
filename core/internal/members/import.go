@@ -365,7 +365,8 @@ func allMembers(ctx context.Context, q querier) ([]Member, error) {
 // and every update with the rules of Update and Leave; it refuses two
 // members with the same ImportKey or two updates of the same id
 // (CodeDuplicateInFile). For every update with a leaving date the hook of
-// SetLeaveGuard runs, as for Leave; its error stops the import.
+// SetLeaveGuard runs, as for Leave; its error stops the import. The hook of
+// SetLeaveCheckTx runs in the transaction for every changed leaving date.
 //
 // Then one transaction reads the register, refuses an update whose member
 // is gone (ErrNotFound) or no longer has the values of Expect
@@ -554,6 +555,11 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 					return ErrLastAdmin
 				}
 				return err
+			}
+			if s.leaveCheckTx != nil {
+				if err := s.leaveCheckTx(ctx, tx, by, c.m.ID, c.old.LeftOn); err != nil {
+					return err
+				}
 			}
 			details := map[string]string{DetailSource: SourceImport}
 			if c.old.LeftOn != "" {

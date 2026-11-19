@@ -38,9 +38,9 @@ func (groupResolver) MembersReached(ctx context.Context, q roles.Querier, groupI
 // groups: nobody gains a role through them that they could not assign.
 // It returns the checker for the leave guard and the account checks of
 // auth.
-func wireRoleGroups(st *store.Store, r *roles.Service, d *departments.Service, g *groups.Service) (*rolereach.Checker, error) {
+func wireRoleGroups(r *roles.Service, d *departments.Service, g *groups.Service) (*rolereach.Checker, error) {
 	r.SetGroupRoles(groupResolver{})
-	reach, err := rolereach.New(st, r)
+	reach, err := rolereach.New(r)
 	if err != nil {
 		return nil, err
 	}

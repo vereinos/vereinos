@@ -82,8 +82,6 @@ type Querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-type querier = Querier
-
 // GroupResolver tells which members are in which group on a day (package
 // groups, wired in vos-core so that roles does not import groups). Every
 // method reads in q, the transaction of the check where there is one.
@@ -127,7 +125,7 @@ const eligibleMember = `a.kind = 'regular' AND a.disabled_at IS NULL AND a.membe
 // through groups, sorted by id. It is the one reader of the roles of an
 // account: rights checks, escalation rules and the answers about own
 // rights all go through it.
-func (s *Service) effectiveRoles(ctx context.Context, q querier, principal string) ([]heldRole, error) {
+func (s *Service) effectiveRoles(ctx context.Context, q Querier, principal string) ([]heldRole, error) {
 	origins := map[string][]string{}
 	rows, err := q.QueryContext(ctx, `SELECT role_id FROM role_assignments WHERE principal_id = ?`, principal)
 	if err != nil {
@@ -159,7 +157,7 @@ func (s *Service) effectiveRoles(ctx context.Context, q querier, principal strin
 // groupRolesOf returns per role the groups, sorted, through which the
 // account principal holds it today; nil without a resolver, without any
 // binding or for an account that is not eligible.
-func (s *Service) groupRolesOf(ctx context.Context, q querier, principal string) (map[string][]string, error) {
+func (s *Service) groupRolesOf(ctx context.Context, q Querier, principal string) (map[string][]string, error) {
 	if s.groups == nil {
 		return nil, nil
 	}
@@ -207,7 +205,7 @@ func (s *Service) groupRolesOf(ctx context.Context, q querier, principal string)
 
 // anyBinding reports whether a role is bound to a group at all; without
 // one, the roles of an account are its direct ones.
-func anyBinding(ctx context.Context, q querier) (bool, error) {
+func anyBinding(ctx context.Context, q Querier) (bool, error) {
 	var bound bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM role_group_assignments)`).Scan(&bound)
 	return bound, err
@@ -215,7 +213,7 @@ func anyBinding(ctx context.Context, q querier) (bool, error) {
 
 // rolesWithOrigins returns the roles principal holds today with their
 // rights and origins, sorted by id.
-func (s *Service) rolesWithOrigins(ctx context.Context, q querier, principal string) ([]HeldRole, error) {
+func (s *Service) rolesWithOrigins(ctx context.Context, q Querier, principal string) ([]HeldRole, error) {
 	held, err := s.effectiveRoles(ctx, q, principal)
 	if err != nil || len(held) == 0 {
 		return []HeldRole{}, err
@@ -251,7 +249,7 @@ func (s *Service) RolesWithOrigins(ctx context.Context, principalID string) ([]H
 
 // rolesByID returns the roles ids with their rights, sorted by id; ids
 // without a role are left out.
-func rolesByID(ctx context.Context, q querier, ids []string) ([]Role, error) {
+func rolesByID(ctx context.Context, q Querier, ids []string) ([]Role, error) {
 	list, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err
@@ -273,7 +271,7 @@ func rolesByID(ctx context.Context, q querier, ids []string) ([]Role, error) {
 
 // groupHolders returns per role the eligible accounts holding it through
 // a group today, for the roles only unless roleIDs is nil.
-func (s *Service) groupHolders(ctx context.Context, q querier, roleIDs []string) (map[string]map[string]bool, error) {
+func (s *Service) groupHolders(ctx context.Context, q Querier, roleIDs []string) (map[string]map[string]bool, error) {
 	out := map[string]map[string]bool{}
 	if s.groups == nil {
 		return out, nil
@@ -336,7 +334,7 @@ func (s *Service) groupHolders(ctx context.Context, q querier, roleIDs []string)
 
 // eligibleAccounts returns per member the account that counts for group
 // roles on day.
-func eligibleAccounts(ctx context.Context, q querier, day string) (map[string]string, error) {
+func eligibleAccounts(ctx context.Context, q Querier, day string) (map[string]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT a.member_id, a.id FROM accounts a JOIN members m ON m.id = a.member_id
 		WHERE `+eligibleMember, day)
 	if err != nil {
@@ -422,7 +420,7 @@ func (s *Service) GroupsOfRole(ctx context.Context, id string) ([]GroupBinding, 
 // reachOf returns the eligible accounts whose member is in one of groups
 // today or on a later day. Eligible is judged today: an account locked
 // today reaches nothing until it is unlocked, which checks again.
-func (s *Service) reachOf(ctx context.Context, q querier, groups []string) (map[string]bool, error) {
+func (s *Service) reachOf(ctx context.Context, q Querier, groups []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if s.groups == nil || len(groups) == 0 {
 		return out, nil
@@ -448,7 +446,7 @@ func (s *Service) reachOf(ctx context.Context, q querier, groups []string) (map[
 
 // groupKind returns the kind of the group id; ErrGroupNotFound if there
 // is none. It reads id and kind of groups (package groups).
-func groupKind(ctx context.Context, q querier, id string) (string, error) {
+func groupKind(ctx context.Context, q Querier, id string) (string, error) {
 	var kind string
 	err := q.QueryRowContext(ctx, `SELECT kind FROM groups WHERE id = ?`, id).Scan(&kind)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -458,7 +456,7 @@ func groupKind(ctx context.Context, q querier, id string) (string, error) {
 }
 
 // ruleGroupsOf returns the rule groups the role id is bound to.
-func ruleGroupsOf(ctx context.Context, q querier, id string) ([]string, error) {
+func ruleGroupsOf(ctx context.Context, q Querier, id string) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT b.group_id FROM role_group_assignments b JOIN groups g ON g.id = b.group_id
 		WHERE b.role_id = ? AND g.kind = 'rule' ORDER BY b.group_id`, id)
 	if err != nil {
@@ -468,7 +466,7 @@ func ruleGroupsOf(ctx context.Context, q querier, id string) ([]string, error) {
 }
 
 // groupsOf returns all groups the role id is bound to.
-func groupsOf(ctx context.Context, q querier, id string) ([]string, error) {
+func groupsOf(ctx context.Context, q Querier, id string) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT group_id FROM role_group_assignments WHERE role_id = ? ORDER BY group_id`, id)
 	if err != nil {
 		return nil, err
@@ -486,7 +484,7 @@ func Sensitive(r access.Right) bool {
 
 // confirmReach returns a ConfirmationError unless confirm equals the
 // reach of groups.
-func (s *Service) confirmReach(ctx context.Context, q querier, groups []string, confirm *int) error {
+func (s *Service) confirmReach(ctx context.Context, q Querier, groups []string, confirm *int) error {
 	reached, err := s.reachOf(ctx, q, groups)
 	if err != nil {
 		return err
