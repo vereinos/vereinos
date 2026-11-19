@@ -1,27 +1,34 @@
 # Kalender
 
-Der **Kalender** sammelt die Termine aller Module an einer Stelle. Module melden ihre Termine beim Kern an ([sdk/calendar.md](../sdk/calendar.md)); jedes Konto sieht auf der Seite **Kalender** (`/kalender`) alle Termine, die es sehen darf, heute fällige auch auf dem [Schreibtisch](schreibtisch.md), und auf Wunsch in der eigenen Kalender-App über einen geheimen Abo-Link. Das Vorbild ist Home Assistant (Kalender verschiedener Integrationen in einer Ansicht) und die „geheime iCal-Adresse“ von Nextcloud und Google mit Zurücksetzen.
+Der **Kalender** sammelt die Termine aller Module und die **Vereinstermine** an einer Stelle. Module melden ihre Termine beim Kern an ([sdk/calendar.md](../sdk/calendar.md)); Vereinstermine (Versammlung, Training, Gespräch) trägt ein, wer das Recht **Termine pflegen** hat, direkt im Kalender. Jedes Konto sieht auf der Seite **Kalender** (`/kalender`) alle Termine, die es sehen darf, heute fällige auch auf dem [Schreibtisch](schreibtisch.md), und auf Wunsch in der eigenen Kalender-App über einen geheimen Abo-Link. Das Vorbild ist Home Assistant (Kalender verschiedener Integrationen in einer Ansicht) und die „geheime iCal-Adresse“ von Nextcloud und Google mit Zurücksetzen.
 
-Nicht enthalten (noch): Wiederholungen, Einladungen und Zusagen, eigene Termine von Mitgliedern, Monats- oder Wochenraster, Erinnerungen, CalDAV.
+Nicht enthalten (noch): Zielgruppe Gruppe, Wiederholungen, Einladungen und Zusagen, eigene Termine von Mitgliedern, Erinnerungen und Benachrichtigungen beim Anlegen, CalDAV, Termine per CLI.
 
 ## Wer was sieht
 
 Der Kern prüft bei **jedem Lesen** (Liste, Schreibtisch, Abo):
 
 1. Das Konto ist aktiv (nicht gesperrt).
-2. Das Konto darf das Modul sehen, wie in der [oberen Leiste](../sdk/topbar.md): ein Recht aus `provides.rights` des Moduls, `admin` alle, ohne `provides.rights` jedes Konto. Das Modul ist als OIDC-Client registriert und hat `core.calendar.write`.
+2. Das Konto darf das Modul sehen, wie in der [oberen Leiste](../sdk/topbar.md): ein Recht aus `provides.rights` des Moduls, `admin` alle, ohne `provides.rights` jedes Konto. Das Modul ist als OIDC-Client registriert und hat `core.calendar.write`. Vereinstermine (Quelle `core`) sieht jedes Konto, das kein Gast ist.
 3. Die Zielgruppe passt: `account` (genau dieses Konto), `role` (das Konto hat die Rolle **jetzt**) oder `all`.
 
 Bekommt ein Konto später eine Rolle, sieht es deren Termine sofort; verliert es sie, sind sie weg.
 
 ## Oberfläche
 
-Die Seite **Kalender** steht in der Navigation des Mitgliederbereichs (Symbol Kalender). Sie zeigt eine Woche als Agenda, einspaltig nach Tagen; ein mehrtägiger Termin steht an jedem seiner Tage. „Vorherige Woche“, „Heute“ und „Nächste Woche“ blättern. Hat das Konto Termine aus mehreren Modulen, filtern Chips je Modul („Alle“ hebt den Filter auf).
+Die Seite **Kalender** steht in der Navigation des Mitgliederbereichs (Symbol Kalender). Der Umschalter **Woche**/**Monat** wählt die Ansicht. Die Woche zeigt eine Agenda, einspaltig nach Tagen; ein mehrtägiger Termin steht an jedem seiner Tage. „Vorherige Woche“, „Heute“ und „Nächste Woche“ blättern. Der Monat zeigt ein Raster ganzer Wochen ab Montag (28 bis 42 Tage, in **einem** Aufruf geladen); jeder Tag ist ein Knopf, darunter stehen die Termine des gewählten Tages (Vorbild: Monatsraster und Tagesliste von Nextcloud Calendar und Google Kalender). Auf schmalen Bildschirmen zeigt das Raster je Termin einen Punkt, ab 600 px bis zu drei Titel. „Vorheriger Monat“, „Heute“ und „Nächster Monat“ blättern. Filter-Chips je Quelle („Verein“ und je Modul; „Alle“ hebt den Filter auf). Ein Link „Hilfe zum Kalender“ führt zur [Hilfe-Seite](hilfe/de/kalender.md).
 
-- `?quelle=<modul-id>` setzt den Filter. Module verlinken so auf „ihre“ Termine im Kalender.
-- `?datum=YYYY-MM-DD` zeigt die Woche dieses Tages; der Schreibtisch verlinkt Termine ohne eigenen Link so.
-- Leerzustand: „In dieser Woche steht nichts an.“ Ist ein Filter gewählt, steht dort „In dieser Woche gibt es von „<Modul>“ keine Termine.“ mit dem Knopf „Alle anzeigen“.
+- `?ansicht=monat` zeigt den Monat, ohne den Parameter die Woche.
+- `?quelle=<modul-id>` setzt den Filter (`core` für Vereinstermine). Module verlinken so auf „ihre“ Termine im Kalender.
+- `?datum=YYYY-MM-DD` zeigt die Woche bzw. den Monat dieses Tages und wählt im Monat den Tag; der Schreibtisch verlinkt Termine ohne eigenen Link so.
+- Leerzustand: „In dieser Woche steht nichts an.“ bzw. „In diesem Monat steht nichts an.“, mit dem Recht darunter „Termin anlegen“. Ist ein Filter gewählt, steht dort „In dieser Woche gibt es von „<Modul>“ keine Termine.“ mit dem Knopf „Alle anzeigen“.
 - Der gewählte Chip zeigt ein Häkchen (nicht nur eine andere Farbe); Terminlinks sind mindestens 48 px hoch, Links auf andere Seiten tragen `rel="noopener noreferrer"`.
+
+### Vereinstermine pflegen
+
+Mit dem Recht `core.calendar.manage` („Termine pflegen“) steht oben der Knopf **Termin anlegen**, und bei jedem Vereinstermin (`editable`) **Ändern** und **Löschen**. Anlegen und Ändern öffnen einen Dialog: Titel (Deutsch, Englisch freiwillig), Beschreibung, Ort, **Ganztägig** mit erstem und letztem Tag oder Beginn und Ende, und **Wer sieht den Termin?**: alle Mitglieder mit Konto, wer eine Rolle hat (Auswahl aus den Rollen, braucht `core.roles.read`) oder eine Person (Auswahl aus den aktiven Konten ohne Gäste, braucht `core.accounts.read`); ohne das jeweilige Recht ist die Wahl sichtbar, aber gesperrt, mit dem Hinweis auf das Recht. Fehler des Kerns stehen am Feld. Löschen fragt vorher nach. Nach dem Schließen geht der Fokus zurück auf den auslösenden Knopf, nach dem Löschen auf „Termin anlegen“; eine Statusmeldung sagt, was geschehen ist. Ohne das Recht gibt es die Knöpfe nicht. Kein Assistent: Es ist ein einzelner Dialog.
+
+**Warum im Kern und kein Modul:** Der Kalender ist ein Kern-Dienst (Entscheidung 2026-10-24); Speicher, Zielgruppen, Abo, Export und Auskunft gibt es dort schon. Ein Modul „Termine“ bräuchte Container, Datenbank, OIDC-Client und Pflicht-Endpunkte, nur um dieselben Zeilen noch einmal zu speichern. Vorbild im eigenen Haus ist das Postfach (Module stellen zu, der Vorstand kann selbst zustellen); für Zielgruppen nach Rolle hitobito (Anlässe je Gruppe/Rolle). Fachliche Termine melden weiter die Module.
 
 ### Kalender-Abo
 
@@ -52,7 +59,23 @@ Die Termine der Tage `from` (einschließlich) bis `to` (ausschließlich) in der 
 }
 ```
 
-`sources` sind die Module, deren Termine das Konto sehen darf, mit dem Namen aus `provides.calendar` (sonst dem Modulnamen), für die Filter. Fehler: `400 invalid` mit `fields` (`from`, `to`: `invalid`, `before_from`, `too_long`; `source`: `invalid`).
+`sources` sind die Quellen, deren Termine das Konto sehen darf, für die Filter: zuerst `core` („Verein“/„Club“, nicht für Gäste), dann die Module mit dem Namen aus `provides.calendar` (sonst dem Modulnamen). Ein Vereinstermin trägt `"editable": true`, wenn das Konto `core.calendar.manage` hat; er hat nie `url`. Fehler: `400 invalid` mit `fields` (`from`, `to`: `invalid`, `before_from`, `too_long`; `source`: `invalid`).
+
+### Vereinstermine: `POST /api/v1/calendar/events`, `GET | PUT | DELETE /api/v1/calendar/events/{id}`
+
+Braucht `core.calendar.manage` (sonst `403 forbidden` mit `rights`), geprüft vor dem Lesen des Inhalts; Schreiben nur vom eigenen Ursprung. Der Inhalt ist wie [`calendar-event.v1`](../sdk/calendar.md), aber `to` ist `{"account": "<konto-id>"}`, `{"role": "<rolle>"}` oder `{"all": true}`, und `url` muss fehlen oder leer sein (höchstens 16 KiB, keine unbekannten Felder).
+
+```json
+{"to": {"role": "vorstand"}, "title": {"de": "Vorstandssitzung"}, "location": "Vereinsheim",
+ "start": "2026-11-05T19:00:00+01:00", "end": "2026-11-05T21:00:00+01:00"}
+```
+
+- `POST` legt einen Termin an: `201 {"id"}`. Der Kern erzeugt einen zufälligen Schlüssel (`key`), Quelle ist `core`.
+- `GET …/{id}` liefert den Termin wie in der Liste, zusätzlich `"to"` und `"editable": true`.
+- `PUT …/{id}` ersetzt ihn ganz, die ID bleibt: `200 {"id"}`.
+- `DELETE …/{id}`: `204`.
+
+Eine ID eines Modultermins, eine unbekannte oder kaputte ID: `404 not_found`, ohne Änderung. Die Zielgruppe `account` braucht zusätzlich `core.accounts.read` (sonst `403` mit `rights: ["core.accounts.read"]`), damit „Termine pflegen“ keine Kontenliste öffnet; das Konto muss aktiv und kein Gast sein. Ein bestehender Termin für eine Person ist ohne `core.accounts.read` für `GET`, `PUT` und `DELETE` nicht vorhanden (`404 not_found`), damit weder Konto-ID noch Inhalt sichtbar werden und er nicht für alle umgestellt werden kann. Die Zielgruppe `role` muss eine bestehende Rolle sein. Sonst `400 invalid` mit `fields.to = unknown`. Alle anderen Prüfungen und Codes sind die des Modul-Endpunkts (`title`, `text`, `location`, `start`/`end`/`startDate`/`endDate` mit `required`, `invalid`, `before_start`, `too_long`, `too_late`, `not_allowed`; `to`, `to.role`, `to.account`, `to.all`; `url = invalid`). Der Verein hält wie jedes Modul höchstens 5 000 Termine (`409 too_many`). Jede Änderung schreibt `calendar.event.create|update|delete` ins [Prüfprotokoll](datenschutz/pruefprotokoll.md) – mit Termin-ID und Art der Zielgruppe, ohne Titel, Text, Ort und Konto-ID – in derselben Transaktion. Keine Migration: `source`, `audience`, `account_id` und `role_id` reichen.
 
 ### `GET | POST | DELETE /api/v1/calendar/feed`
 
@@ -78,6 +101,6 @@ Die Quelle `core.calendar` füllt den Abschnitt **Heute**: Termine, die heute (i
 
 ## Daten und Datenschutz
 
-Tabellen `calendar_events` und `calendar_feeds` (Migration `0021_calendar.sql`). Zweck, Fristen und Empfänger: [Verarbeitungsverzeichnis: Kalender](datenschutz/kalender.md). Die tägliche Bereinigung des Kerns löscht Termine 90 Tage nach ihrem Ende und Termine von Modulen ohne OIDC-Client. Feed-Aktionen kommen nicht ins Prüfprotokoll (persönliche Einstellung, wie die Kacheln des Schreibtischs).
+Tabellen `calendar_events` und `calendar_feeds` (Migration `0021_calendar.sql`). Zweck, Fristen und Empfänger: [Verarbeitungsverzeichnis: Kalender](datenschutz/kalender.md). Die tägliche Bereinigung des Kerns löscht Termine 90 Tage nach ihrem Ende und Termine von Modulen ohne OIDC-Client; Vereinstermine (`core`) haben keinen OIDC-Client und bleiben bis zu ihrer Frist. Vereinstermine erscheinen ohne Sonderweg im Abo, auf dem Schreibtisch, in `my_events`, im Export (nur für alle) und in der Auskunft (nur für das Konto allein). Feed-Aktionen kommen nicht ins Prüfprotokoll (persönliche Einstellung, wie die Kacheln des Schreibtischs).
 
 Technisch: Paket `core/internal/calendar`, Verdrahtung in `core/cmd/vos-core/calendar_wiring.go`.
