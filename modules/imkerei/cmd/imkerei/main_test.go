@@ -144,6 +144,8 @@ func (p *countingPurger) PurgeHolds(context.Context) (int, error) {
 	return p.n, p.err
 }
 
+func (p *countingPurger) CollectFiles(context.Context) (int, error) { return 0, nil }
+
 func (p *countingPurger) PurgeDeletions(context.Context) (int, error) {
 	if p.deletions != nil {
 		p.deletions <- 1

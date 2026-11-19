@@ -275,6 +275,28 @@ func (f failingStore) Export(context.Context, string) (store.Export, error) {
 	return store.Export{}, f.touched()
 }
 func (f failingStore) Erase(context.Context, string) error { return f.touched() }
+func (f failingStore) AttachmentTarget(context.Context, store.Actor, string, string) error {
+	return f.touched()
+}
+func (f failingStore) CreateAttachment(context.Context, store.Actor, string, string, store.Attachment, store.AttachmentQuota) (store.Attachment, error) {
+	return store.Attachment{}, f.touched()
+}
+func (f failingStore) Attachments(context.Context, store.Actor, string, string) ([]store.Attachment, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Attachment(context.Context, store.Actor, string, string, string) (store.Attachment, error) {
+	return store.Attachment{}, f.touched()
+}
+func (f failingStore) DeleteAttachment(context.Context, store.Actor, string, string, string) error {
+	return f.touched()
+}
+func (f failingStore) ExportAttachment(context.Context, string, string) (store.Attachment, error) {
+	return store.Attachment{}, f.touched()
+}
+func (f failingStore) DeleteUnreferencedBlobs(context.Context) ([]string, error) {
+	return nil, f.touched()
+}
+func (f failingStore) HasBlob(context.Context, string) (bool, error) { return false, f.touched() }
 func (f failingStore) HiveExport(context.Context, store.Actor, []string, string, int) (store.ExportPage, error) {
 	return store.ExportPage{}, f.touched()
 }
@@ -381,7 +403,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null}}`+"\n" {
+	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[]},"files":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	w = e.vosCall("GET", "/vos/export")
@@ -690,9 +712,13 @@ func TestVosConformance(t *testing.T) {
 		mustStatus(t, m.call(m.anna, "POST", "/api/inventory/items/"+m.item+"/movements", m.purchase), http.StatusCreated)
 		mustStatus(t, m.call(m.anna, "POST", "/api/actions", treatmentBody(m.hive, "2026-10-01T10:00:00.000Z", map[string]any{"product": "Oxalsäure",
 			"productId": m.product, "quantity": 10, "unit": "ml"})), http.StatusCreated)
+		// Receipts: the one of the purchase stays held with the record, the
+		// one of the glasses goes; both are in files before.
+		m.attach(m.anna, movementAttachments(m.movementOf(m.anna, m.item)), "Rechnung.pdf", pdfOf("Rechnung"))
+		m.attach(m.anna, movementAttachments(m.movementOf(m.anna, m.packaging(m.anna, "Glas", 10))), "Lieferschein.pdf", pdfOf("Gläser"))
 		opts := m.conformOptions()
 		opts.Retained = []string{"medicine_record_holds"}
-		opts.RetainedData = map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}}
+		opts.RetainedData = map[string][]string{"medicine_record_holds": {"heldMedicineRecords", "attachments"}}
 		conformtest.Run(t, m.conformCall(), opts)
 		w := m.vosExport(anna.sub)
 		var ex struct {

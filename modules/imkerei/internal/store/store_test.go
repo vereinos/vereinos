@@ -60,7 +60,7 @@ func latest(t *testing.T) int {
 func TestMigrations(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "imkerei.db")
 	s := open(t, path)
-	want := 15
+	want := 17
 	if n := latest(t); n != want {
 		t.Fatalf("%d migrations, want %d", n, want)
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/files"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/places"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
@@ -153,6 +154,13 @@ type Store interface {
 	HiveExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int) (store.ExportPage, error)
 	MedicineExport(ctx context.Context, actor store.Actor, columns []string, cursor string, limit int, name func(sub string) (string, bool)) (store.ExportPage, error)
 	Erase(ctx context.Context, sub string) error
+	AttachmentTarget(ctx context.Context, actor store.Actor, kind, id string) error
+	CreateAttachment(ctx context.Context, actor store.Actor, kind, id string, a store.Attachment, quota store.AttachmentQuota) (store.Attachment, error)
+	Attachments(ctx context.Context, actor store.Actor, kind, id string) ([]store.Attachment, error)
+	Attachment(ctx context.Context, actor store.Actor, kind, id, attID string) (store.Attachment, error)
+	DeleteAttachment(ctx context.Context, actor store.Actor, kind, id, attID string) error
+	ExportAttachment(ctx context.Context, sub, id string) (store.Attachment, error)
+	files.Store
 }
 
 // Config wires the handler.
@@ -187,11 +195,17 @@ type Config struct {
 	Logger *slog.Logger
 	// Now is the clock of the printed medicine record; nil is time.Now.
 	Now func() time.Time
+	// Files is the storage of receipts in the volume; nil answers 503 on
+	// their routes.
+	Files *files.Dir
+	// Uploads are the limits of receipts; zero values take the defaults.
+	Uploads UploadLimits
 }
 
 type server struct {
 	Config
-	log *slog.Logger
+	log   *slog.Logger
+	slots *uploadSlots
 }
 
 // uiCSP is the CSP of the shell: the core from its public address (as
@@ -226,6 +240,8 @@ func New(cfg Config) http.Handler {
 	if s.Now == nil {
 		s.Now = time.Now
 	}
+	s.Uploads = s.Uploads.withDefaults(s.Files)
+	s.slots = newUploadSlots()
 	if s.UI == nil {
 		s.UI = webui.Handler(uiCSP(s.CorePublicURL, s.Map, s.Geocoder))
 	}
@@ -332,6 +348,14 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/honey/jar-types", s.apiRight(RightWrite, s.createJarType))
 	mux.HandleFunc("PATCH /api/honey/jar-types/{id}", s.apiRight(RightWrite, s.updateJarType))
 	mux.HandleFunc("DELETE /api/honey/jar-types/{id}", s.apiRight(RightWrite, s.deleteJarType))
+	// Receipts are the keeper's own like honey: the write right also for
+	// reading, never for helpers.
+	for _, t := range attachmentTargets {
+		mux.HandleFunc("GET "+t.path, s.apiRight(RightWrite, s.listAttachments(t.kind)))
+		mux.HandleFunc("POST "+t.path, s.apiUpload(s.uploadAttachment(t.kind)))
+		mux.HandleFunc("GET "+t.path+"/{attId}", s.apiRight(RightWrite, s.getAttachment(t.kind)))
+		mux.HandleFunc("DELETE "+t.path+"/{attId}", s.apiRight(RightWrite, s.deleteAttachment(t.kind)))
+	}
 	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
 	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
 	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))
@@ -348,6 +372,7 @@ func New(cfg Config) http.Handler {
 	vos := http.NewServeMux()
 	vos.HandleFunc("/vos/health", vosMethod(http.MethodGet, s.health))
 	vos.HandleFunc("/vos/export", vosMethod(http.MethodGet, s.export))
+	vos.HandleFunc("/vos/export/files/{id}", vosMethod(http.MethodGet, s.exportFile))
 	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
 	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
 	vos.HandleFunc("/vos/club-export/{kind}", vosMethod(http.MethodGet, s.clubExport))
@@ -432,17 +457,35 @@ func (s *server) api(h func(http.ResponseWriter, *http.Request, *session.Session
 // apiRight is api with the right given instead of taken from the method;
 // "" takes it from the method.
 func (s *server) apiRight(need string, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
-	return s.apiWith(need, false, h)
+	return s.apiWith(need, bodyJSON, h)
 }
 
 // apiNoBody is api for a POST whose body may be empty, such as the start
 // or skip of a batch inspection: an empty body needs no Content-Type. A
 // body still must be JSON; the handler decides whether it reads it.
 func (s *server) apiNoBody(h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
-	return s.apiWith("", true, h)
+	return s.apiWith("", bodyOptional, h)
 }
 
-func (s *server) apiWith(need string, noBody bool, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+// apiUpload is api for the upload of a receipt: the write right,
+// multipart/form-data (415 otherwise) and no JSON size limit; the
+// handler sets its own.
+func (s *server) apiUpload(h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+	return s.apiWith(RightWrite, bodyMultipart, h)
+}
+
+// bodyKind is what apiWith asks of the body of POST, PATCH and PUT.
+type bodyKind int
+
+const (
+	bodyJSON bodyKind = iota
+	// bodyOptional: JSON or nothing.
+	bodyOptional
+	// bodyMultipart: multipart/form-data, read by the handler.
+	bodyMultipart
+)
+
+func (s *server) apiWith(need string, body bodyKind, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Sessions == nil {
 			writeError(w, http.StatusServiceUnavailable, codeNotConfigured)
@@ -475,14 +518,24 @@ func (s *server) apiWith(need string, noBody bool, h func(http.ResponseWriter, *
 			}
 			r = r.WithContext(context.WithValue(r.Context(), sharesOnlyKey{}, true))
 		}
-		if r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut {
+		switch {
+		case r.Method != http.MethodPost && r.Method != http.MethodPatch && r.Method != http.MethodPut:
+		case body == bodyMultipart:
+			if !isMultipart(r) {
+				writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be multipart/form-data")
+				return
+			}
+		default:
 			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
-			if !(noBody && emptyBody(r)) && !isJSON(r) {
+			if !(body == bodyOptional && emptyBody(r)) && !isJSON(r) {
 				writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 				return
 			}
 		}
 		h(w, r, sess)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			s.collectFiles(r.Context())
+		}
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/files"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
@@ -71,12 +72,15 @@ type grant struct {
 
 // env is the module wired to a fake core and a real database.
 type env struct {
-	t        *testing.T
-	key      vosauthtest.Key
-	core     *httptest.Server
-	h        http.Handler
-	st       *store.Store
-	dbPath   string
+	t      *testing.T
+	key    vosauthtest.Key
+	core   *httptest.Server
+	h      http.Handler
+	st     *store.Store
+	dbPath string
+	// files is the storage of receipts under dataDir.
+	files    *files.Dir
+	dataDir  string
 	sessions *session.Manager
 	dir      *directory.Client
 	now      time.Time
@@ -118,7 +122,8 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	e.core = httptest.NewServer(http.HandlerFunc(e.serveCore))
 	t.Cleanup(e.core.Close)
 	clock := func() time.Time { return e.now }
-	e.dbPath = filepath.Join(t.TempDir(), "imkerei.db")
+	e.dataDir = t.TempDir()
+	e.dbPath = filepath.Join(e.dataDir, "imkerei.db")
 	st, err := store.Open(t.Context(), e.dbPath, store.Options{
 		Now: clock,
 		NewID: func() string {
@@ -133,6 +138,9 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	e.st = st
+	if e.files, err = files.Open(e.dataDir); err != nil {
+		t.Fatal(err)
+	}
 	log := slog.New(slog.NewTextHandler(&lockedWriter{w: e.logs}, logOptions))
 	keys := vosauth.NewCache(e.core.URL+"/oidc/jwks", e.core.Client(), clock, nil)
 	e.sessions = session.New(session.Config{
@@ -145,8 +153,8 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	})
 	cfg := api.Config{
 		Store: st, Sessions: e.sessions, Directory: e.dir, ModuleID: clientID, Version: "2026.10.0", Logger: log, Now: clock,
-		CorePublicURL: issuer,
-		Calls:         vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: clock},
+		CorePublicURL: issuer, Files: e.files,
+		Calls: vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: clock},
 	}
 	for _, opt := range opts {
 		opt(&cfg)
