@@ -1,9 +1,9 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
-// apps/frontend/src/pages/honey/jar-types-dialog.tsx as a page: jar types
-// with their fill weight and the parts a filling takes from the stock
-// (items of packaging, supplies or other). The fill weight stays once
-// jars were filled; such a jar type is archived instead of deleted. Only
-// with network.
+// apps/frontend/src/pages/honey/jar-types-dialog.tsx as a page: containers
+// (jar types: jars, buckets, hobbocks, bottles) with their kind, fill
+// weight and the parts a filling takes from the stock (items of packaging,
+// supplies or other). The fill weight stays once honey was filled into
+// it; such a container is archived instead of deleted. Only with network.
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,8 +19,12 @@ import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading } from '@/components/states';
 import { formatNumber, numberText } from '@/lib/format';
 import { parseDecimal } from '@/lib/harvests';
+import { formatFillWeight } from '@/lib/honey';
 import { usePermissions } from '@/lib/permissions';
+import { quantityTextIn, toBaseQuantity } from '@/lib/stock-units';
 import {
+  CONTAINER_KINDS,
+  type ContainerKind,
   type JarType,
   type JarTypeInput,
   MAX_FILL_WEIGHT_G,
@@ -37,12 +41,12 @@ interface Part {
   quantity: string;
 }
 
-/** A fill weight the server takes: whole grams from 10 to 5000; else null. */
-export function fillWeightOf(text: string): number | null {
-  const v = text.trim();
-  if (!/^\d+$/.test(v)) return null;
-  const n = Number(v);
-  return n >= MIN_FILL_WEIGHT_G && n <= MAX_FILL_WEIGHT_G ? n : null;
+type WeightUnit = 'g' | 'kg';
+
+/** A fill weight typed in g or kg as the server takes it: whole grams from 10 g to 40 kg; else null. */
+export function fillWeightOf(text: string, unit: WeightUnit = 'g'): number | null {
+  const n = toBaseQuantity(text, unit);
+  return n !== null && Number.isInteger(n) && n >= MIN_FILL_WEIGHT_G && n <= MAX_FILL_WEIGHT_G ? n : null;
 }
 
 /** A quantity of a part per jar: more than 0, at most 1000; else null. */
@@ -57,8 +61,10 @@ function JarTypeForm({ jarType, titleId, onClose }: { jarType: JarType | null; t
   const create = useCreateJarType();
   const update = useUpdateJarType();
   const offline = useOfflineReason({ text: t('honey.offline') });
+  const [kind, setKind] = useState<ContainerKind>(jarType?.kind ?? 'jar');
   const [name, setName] = useState(jarType?.name ?? '');
-  const [weight, setWeight] = useState(jarType ? String(jarType.fillWeightG) : '');
+  const [unit, setUnit] = useState<WeightUnit>(jarType && jarType.fillWeightG >= 1000 ? 'kg' : 'g');
+  const [weight, setWeight] = useState(jarType ? quantityTextIn(jarType.fillWeightG, unit, i18n.language) : '');
   const [parts, setParts] = useState<Part[]>(
     jarType?.components.map((c) => ({ itemId: c.itemId, quantity: numberText(c.quantity, i18n.language) })) ?? [],
   );
@@ -73,7 +79,7 @@ function JarTypeForm({ jarType, titleId, onClose }: { jarType: JarType | null; t
   const nameOf = (id: string) => choices.find((i) => i.id === id)?.name ?? jarType?.components.find((c) => c.itemId === id)?.itemName ?? '';
   const errors = {
     name: (name.trim() === '' && 'validation.required') || ([...name.trim()].length > MAX_JAR_TYPE_NAME && 'validation.tooLong'),
-    weight: !fixed && fillWeightOf(weight) === null && 'honey.validation.fillWeight',
+    weight: !fixed && fillWeightOf(weight, unit) === null && 'honey.validation.fillWeight',
   };
   const partErrors = parts.map((p, i) => ({
     item: (p.itemId === '' && 'validation.required') || (parts.findIndex((x) => x.itemId === p.itemId) !== i && 'honey.validation.partTwice'),
@@ -86,10 +92,11 @@ function JarTypeForm({ jarType, titleId, onClose }: { jarType: JarType | null; t
     setTried(true);
     if (invalid) return;
     const input: JarTypeInput = {
+      kind,
       name: name.trim(),
       components: parts.map((p) => ({ itemId: p.itemId, quantity: partQuantityOf(p.quantity)! })),
     };
-    if (!fixed) input.fillWeightG = fillWeightOf(weight)!;
+    if (!fixed) input.fillWeightG = fillWeightOf(weight, unit)!;
     if (jarType) update.mutate({ id: jarType.id, input }, { onSuccess: onClose });
     else create.mutate(input, { onSuccess: onClose });
   };
@@ -106,16 +113,43 @@ function JarTypeForm({ jarType, titleId, onClose }: { jarType: JarType | null; t
       <h2 id={titleId} className="text-headline-small break-words">
         {jarType ? t('honey.jarType.editTitle', { name: jarType.name }) : t('honey.jarType.createTitle')}
       </h2>
+      <Field label={t('honey.jarType.kind')}>
+        <select className={selectClass()} value={kind} onChange={(e) => setKind(e.target.value as ContainerKind)}>
+          {CONTAINER_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {t(`honey.jarType.kinds.${k}`)}
+            </option>
+          ))}
+        </select>
+      </Field>
       <Field label={t('honey.jarType.name')} hint={t('honey.jarType.nameHint')} error={fieldError(tried && errors.name)}>
         <Input autoComplete="off" maxLength={MAX_JAR_TYPE_NAME} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field
-        label={t('honey.jarType.fillWeight')}
-        hint={fixed ? t('honey.jarType.fillWeightFixed') : t('honey.jarType.fillWeightHint', { min: MIN_FILL_WEIGHT_G, max: MAX_FILL_WEIGHT_G })}
-        error={fieldError(tried && errors.weight)}
-      >
-        <Input inputMode="numeric" autoComplete="off" value={weight} disabled={fixed} onChange={(e) => setWeight(e.target.value)} />
-      </Field>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <Field
+          label={t('honey.jarType.fillWeight')}
+          hint={
+            fixed
+              ? t('honey.jarType.fillWeightFixed')
+              : t('honey.jarType.fillWeightHint', {
+                  min: formatFillWeight(MIN_FILL_WEIGHT_G, i18n.language),
+                  max: formatFillWeight(MAX_FILL_WEIGHT_G, i18n.language),
+                })
+          }
+          error={fieldError(tried && errors.weight)}
+        >
+          <Input inputMode="decimal" autoComplete="off" value={weight} disabled={fixed} onChange={(e) => setWeight(e.target.value)} />
+        </Field>
+        <Field label={t('honey.jarType.unit')}>
+          <select className={selectClass()} value={unit} disabled={fixed} onChange={(e) => setUnit(e.target.value as WeightUnit)}>
+            {(['g', 'kg'] as const).map((u) => (
+              <option key={u} value={u}>
+                {t(`inventory.unit.${u}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
       <fieldset className="flex flex-col gap-3">
         <legend className="text-title-small mb-1">{t('honey.jarType.parts')}</legend>
         <p className="text-body-small text-on-surface-variant">{t('honey.jarType.partsHint')}</p>
@@ -191,7 +225,15 @@ function JarTypeCard({
   return (
     <li className="bg-surface-container-low flex flex-col gap-2 rounded-large p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="text-title-medium break-words">{t('honey.jarType.option', { name: jarType.name, g: jarType.fillWeightG })}</h3>
+        <div className="flex min-w-0 flex-col">
+          <h3 className="text-title-medium break-words">{jarType.name}</h3>
+          <p className="text-body-medium text-on-surface-variant">
+            {t('honey.jarType.meta', {
+              kind: t(`honey.jarType.kinds.${jarType.kind}`),
+              weight: formatFillWeight(jarType.fillWeightG, i18n.language),
+            })}
+          </p>
+        </div>
         <span className="flex flex-wrap gap-1">
           {jarType.archived && <Badge variant="outline">{t('honey.jarType.archivedBadge')}</Badge>}
           {jarType.inUse && <Badge variant="secondary">{t('honey.jarType.inUse')}</Badge>}

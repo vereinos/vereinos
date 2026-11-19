@@ -43,7 +43,7 @@ var (
 	ErrUnknownMedicine = errors.New("store: unknown veterinary medicine")
 	// ErrStockItemLinked means an item that is part of a jar type or was
 	// filled would be deleted.
-	ErrStockItemLinked = errors.New("store: the stock item is part of a jar type or was filled")
+	ErrStockItemLinked = errors.New("store: the stock item is part of a container or was filled")
 )
 
 // StockError is an item or movement that breaks a rule of its category:

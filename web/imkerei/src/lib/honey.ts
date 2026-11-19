@@ -7,6 +7,7 @@ import { toKg } from '@/lib/harvests';
 import {
   type ApiaryRole,
   BEST_BEFORE_YEARS,
+  type ContainerKind,
   type HarvestListItem,
   type JarType,
   LABEL_FORMATS,
@@ -49,6 +50,12 @@ export function rateWater(percent: number | null, honeyType: string): WaterRatin
 export function validLotNumber(text: string): boolean {
   const v = text.trim();
   return [...v].length >= 1 && [...v].length <= MAX_HONEY_LOT_NUMBER && LOT_NUMBER_PATTERN.test(v);
+}
+
+/** A fill weight for people: below 1000 g in g, else in kg with at most 3 decimals ("2,5 kg"). */
+export function formatFillWeight(g: number, lang: string): string {
+  if (g < 1000) return `${new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(g)} g`;
+  return `${new Intl.NumberFormat(lang, { maximumFractionDigits: 3, useGrouping: false }).format(g / 1000)} kg`;
 }
 
 /** The default best-before day of a filling on day (yyyy-mm-dd): two years later. */
@@ -135,6 +142,14 @@ export function storedLabelFormat(): LabelFormat {
   }
 }
 
+/** Kinds of container whose labels default to the large sheet. */
+const LARGE_LABEL_KINDS: readonly ContainerKind[] = ['bucket', 'hobbock'];
+
+/** The label sheet a filling into a container of kind starts with: large for buckets and hobbocks, else the last one chosen. */
+export function defaultLabelFormat(kind: ContainerKind | undefined): LabelFormat {
+  return kind !== undefined && LARGE_LABEL_KINDS.includes(kind) ? '105x74' : storedLabelFormat();
+}
+
 export function storeLabelFormat(format: LabelFormat): void {
   try {
     storage()?.setItem(FORMAT_KEY, format);
@@ -205,12 +220,12 @@ const KNOWN: Record<string, string> = {
   'The quantity is less than the honey already filled into jars': 'honey.error.quantity',
   'Jars were filled from this lot; close it instead of deleting it': 'honey.error.lotFilled',
   'The lot is closed': 'honey.error.closed',
-  'Unknown or archived jar type': 'honey.error.jarType',
+  'Unknown or archived container': 'honey.error.jarType',
   'Not enough honey left in the lot': 'honey.error.notEnough',
   'Jars of this filling are no longer in stock': 'honey.error.fillingOutOfStock',
-  'A jar type with this name already exists': 'honey.error.jarTypeTaken',
-  'The fill weight cannot be changed once jars were filled': 'honey.error.fillWeightFixed',
-  'Jars were filled in this jar type; archive it instead of deleting it': 'honey.error.jarTypeUsed',
+  'A container with this name already exists': 'honey.error.jarTypeTaken',
+  'The fill weight cannot be changed once honey was filled into the container': 'honey.error.fillWeightFixed',
+  'Honey was filled into this container; archive it instead of deleting it': 'honey.error.jarTypeUsed',
   withdrawal_unconfirmed: 'honey.error.unconfirmed',
 };
 

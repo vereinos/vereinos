@@ -127,13 +127,22 @@ export interface JarTypePart {
   itemArchived: boolean;
 }
 
+/** The kinds of container (Gebinde), in the order of the form. */
+export const CONTAINER_KINDS = ['jar', 'bucket', 'hobbock', 'bottle', 'other'] as const;
+export type ContainerKind = (typeof CONTAINER_KINDS)[number];
+
+/**
+ * A container (Gebinde) honey is filled into: jar type = container. The
+ * name JarType stays as in Stockkarte, the routes and the JSON.
+ */
 export interface JarType {
   id: string;
+  kind: ContainerKind;
   name: string;
   fillWeightG: number;
   archived: boolean;
   components: JarTypePart[];
-  /** Jars were filled in it: the fill weight is fixed, it cannot be deleted. */
+  /** Honey was filled into it: the fill weight is fixed (the kind is not), it cannot be deleted. */
   inUse: boolean;
   createdAt: string;
   updatedAt: string;
@@ -141,6 +150,8 @@ export interface JarType {
 
 /** POST and PATCH /api/honey/jar-types; archived only for PATCH. */
 export interface JarTypeInput {
+  /** Without it, POST takes jar. */
+  kind?: ContainerKind;
   name?: string;
   fillWeightG?: number;
   components?: { itemId: string; quantity: number }[];
@@ -186,7 +197,7 @@ export const MAX_LOT_NOTES = 2000;
 export const MAX_ACK_NOTE = 500;
 export const MAX_JAR_TYPE_NAME = 60;
 export const MIN_FILL_WEIGHT_G = 10;
-export const MAX_FILL_WEIGHT_G = 5000;
+export const MAX_FILL_WEIGHT_G = 40000;
 export const MAX_PART_QUANTITY = 1000;
 export const MAX_JAR_COUNT = 10_000;
 export const MAX_FILLING_NOTE = 1000;
