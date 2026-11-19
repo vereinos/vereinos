@@ -1045,6 +1045,7 @@
         "inspections": "It already has inspections.",
         "actions": "It already has actions of its own.",
         "quickChecks": "It already has quick checks.",
+        "varroaCounts": "It already has varroa counts.",
         "offspring": "A split was already made from it.",
         "batches": "It was already worked on or left out in a batch inspection.",
         "daughterChanged": "It was changed after the split, such as its name or the date of the split.",
@@ -1190,6 +1191,104 @@
     "savedOffline": "Saved offline: {{name}}. It is sent once the network is back.",
     "quickCheckOffline": "Saved offline: quick check {{name}}."
   },
+  "varroa": {
+    "title": "Varroa",
+    "intro": "Count the natural mite fall on the board or take a bee sample. When the latest count is above the threshold of the month, the hive shows \"Treatment needed\".",
+    "count": "Record count",
+    "countMites": "Count mites",
+    "dialogTitle": "Varroa count: {{name}}",
+    "method": "Method",
+    "methods": {
+      "NATURAL_FALL": "Mite fall",
+      "SUGAR_ROLL": "Sugar roll",
+      "ALCOHOL_WASH": "Alcohol wash"
+    },
+    "methodNames": {
+      "NATURAL_FALL": "Natural mite fall (board)",
+      "SUGAR_ROLL": "Sugar roll",
+      "ALCOHOL_WASH": "Alcohol wash"
+    },
+    "date": "Day of the count",
+    "days": "Days on the board",
+    "daysHint": "From 1 to 30 days; 3 days are common.",
+    "mites": "Mites counted",
+    "grams": "Bees in the sample in g",
+    "gramsHint": "10 g are about 100 bees.",
+    "note": "Note",
+    "result": "Result",
+    "perDay": "{{value}} mites per day",
+    "per10g": "{{value}} mites per 10 g (about {{value}} % infestation, 10 g ≈ 100 bees)",
+    "thresholdPerDay": "Threshold in {{month}}: {{value}} mites per day",
+    "thresholdPer10g": "Threshold in {{month}}: {{value}} mites per 10 g",
+    "noThreshold": "There is no threshold in {{month}}; the count is not assessed.",
+    "thresholdUnknown": "Without network the threshold is not known.",
+    "above": "Above the threshold: treatment needed",
+    "notAbove": "Not above the threshold",
+    "resultMissing": "The result shows once the numbers are valid.",
+    "invalid": {
+      "mites": "Please enter a whole number from 0 to 100,000.",
+      "days": "Please enter a whole number from 1 to 30.",
+      "grams": "Please enter a whole number from 1 to 500.",
+      "date": "Please choose a day that is not in the future."
+    },
+    "queued": "The count at {{name}} is stored on this device and will be sent once the network is back.",
+    "saved": "The count at {{name}} is saved.",
+    "listTitle": "Counts",
+    "empty": "No count at this hive yet.",
+    "offline": "Without network the list shows only the counts waiting on this device.",
+    "unsent": "not sent",
+    "by": "by {{name}}",
+    "noValue": "no result",
+    "deleteNamed": "Delete count of {{date}}",
+    "deleteTitle": "Delete the count of {{date}}?",
+    "deleteText": "The count is deleted for good. Recorded wrongly? Delete it and record it again.",
+    "chartTitle": "Course",
+    "chartDesc_one": "{{count}} count. {{latest}}",
+    "chartDesc_other": "{{count}} counts. {{latest}}",
+    "chartLatest": "Latest on {{date}}: {{value}}",
+    "chartThreshold": "Threshold: {{value}}",
+    "series": {
+      "perDay": "Mites per day",
+      "per10g": "Mites per 10 g"
+    },
+    "notEnough": "A course needs two counts with a result.",
+    "treatmentNeeded": "Treatment needed",
+    "treatmentNeededText": "The latest count of {{date}} is {{value}}, above the threshold of {{threshold}}. A treatment at the hive on that day or later removes the hint.",
+    "aboveShort": "Above the threshold",
+    "hint": {
+      "kindVarroa": "Varroa",
+      "kindThresholds": "Varroa",
+      "treatment": "Treatment needed: {{hive}} ({{apiary}}), count of {{date}}",
+      "thresholds": "Varroa thresholds: please check the defaults"
+    },
+    "statusError": "The varroa status could not be loaded.",
+    "thresholds": {
+      "title": "Varroa thresholds",
+      "link": "Varroa thresholds",
+      "subtitle": "From which value a count shows \"Treatment needed\", per month. Empty means no assessment in that month. The thresholds hold at all your apiaries, for helpers too.",
+      "month": "Month",
+      "fall": "Mite fall per day",
+      "sample": "Mites per 10 g",
+      "fallNamed": "Mite fall per day in {{month}}",
+      "sampleNamed": "Mites per 10 g in {{month}}",
+      "unconfirmed": "Default – please check",
+      "defaultValue": "Default {{value}}",
+      "defaultNone": "Default: none",
+      "reviewTitle": "Please check the defaults",
+      "reviewText": "The values are defaults after the varroa concept of Dr. Pia Aumeier, Dr. Gerhard Liebig and Dr. Otto Boecking (July to September, November, December). May, June and October and the thresholds for samples are estimates. Check and save them; then they count as yours.",
+      "later": "Later",
+      "notNow": "Not now",
+      "laterHint": "\"Later\" keeps the hint on the overview, \"Not now\" hides it. The page stays reachable under Stock.",
+      "save": "Save",
+      "saved": "Saved. The thresholds now count as checked.",
+      "reset": "Reset to defaults",
+      "resetTitle": "Reset to defaults?",
+      "resetText": "Your own values are lost; the defaults hold again and are to be checked again.",
+      "resetDone": "The defaults hold again.",
+      "invalid": "Please enter a number from 0 to 1000 or leave the field empty.",
+      "offline": "Without network the thresholds cannot be changed."
+    }
+  },
   "quickCheck": {
     "open": "Quick check",
     "title": "Quick check: {{name}}",
@@ -1300,6 +1399,9 @@
       },
       "quickCheck": {
         "create": "Quick check"
+      },
+      "varroaCount": {
+        "create": "Varroa count"
       },
       "batch": {
         "create": "Create batch inspection",

@@ -5,6 +5,7 @@ import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { useApiaries, useCurrentHives } from '@/api/hooks';
 import { HiveStatusBadge } from '@/components/badges';
+import { TreatmentBadge } from '@/components/varroa-count';
 import { PageHeader } from '@/components/page';
 import { ErrorView, Loading } from '@/components/states';
 import { formatNumber } from '@/lib/format';
@@ -97,6 +98,7 @@ export function HiveListPage() {
                     </Link>
                     <span className="flex flex-wrap items-center gap-2">
                       <HiveStatusBadge status={h.status} />
+                      <TreatmentBadge hiveId={h.id} />
                       {score !== null && (
                         <Badge variant="outline">{t('score.overallValue', { value: formatNumber(score, i18n.language) })}</Badge>
                       )}

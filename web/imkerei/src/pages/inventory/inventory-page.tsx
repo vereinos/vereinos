@@ -6,7 +6,7 @@
 // fillings and is not created here. Only with network: it
 // reads through React Query, keeps nothing on the device and has no
 // offline queue.
-import { Check, Pill, Plus } from 'lucide-react';
+import { Bug, Check, Pill, Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -128,6 +128,14 @@ export function InventoryPage() {
       </Link>
     </Button>
   );
+  const thresholdsLink = write && (
+    <Button asChild variant="outline">
+      <Link to="/varroa-thresholds">
+        <Bug aria-hidden="true" />
+        {t('varroa.thresholds.link')}
+      </Link>
+    </Button>
+  );
 
   const honeyLink = (
     <Button asChild variant="outline">
@@ -177,6 +185,7 @@ export function InventoryPage() {
         actions={
           <>
             {manage}
+            {thresholdsLink}
             {/* Without items the button stands in the empty state instead. */}
             {write && active.length > 0 && createButton(creatable(filter))}
           </>
