@@ -35,6 +35,12 @@ Unter **Verwaltung → Export** gibt es die Datenarten **Gruppen** (Name, Art, R
 
 Auf der Kommandozeile zeigt `vos groups list` alle Gruppen mit Schlüssel, Name, Art und Zahl, `vos groups members <schlüssel>` die Mitglieder einer Gruppe; `vos export groups` und `vos export group-members` laden dieselben Dateien wie der Browser.
 
+## Rollen der Gruppe {#rollen}
+
+An eine Gruppe lassen sich Rollen binden: Dann hat jedes Konto eines Mitglieds der Gruppe diese Rollen (siehe [Rollen über Gruppen](/hilfe/rollen#gruppen)). Auf der Seite einer Gruppe stehen sie unter **Rollen dieser Gruppe**, mit dem Recht „Rollen sehen“ mit Namen und Link, sonst nur als Zahl. Binden und lösen kannst du sie nur auf der Seite der Rolle.
+
+Weil eine solche Gruppe Rechte verteilt, ist auf dem Handy bei ihr gesperrt, was Rechte bewegt: die Regel ändern, Mitglieder hinzufügen oder entfernen und die Gruppe löschen (siehe [Nur am Computer](/hilfe/am-computer)). Umbenennen und den Schlüssel ändern bleiben frei. Gruppen ohne Rolle sind auf dem Handy nicht gesperrt.
+
 ## Datenschutz {#datenschutz}
 
 Die Zugehörigkeit zu einer Gruppe ist eine personenbezogene Angabe. Manche Namen lassen auf Gesundheit schließen, etwa „Herzsport“; wähle Namen und Rechte mit Bedacht. In Adressen steht nur die Kennung einer Gruppe, nie ihr Name. Das Prüfprotokoll nennt nur Kennungen. Ausdrucke und Exportdateien enthalten Namen: Bewahre sie geschützt auf und vernichte oder lösche sie, wenn sie nicht mehr gebraucht werden. Die Vorschau einer Regel liefert nur eine Zahl und braucht das Recht „Gruppen verwalten“. Mehr steht im [Verarbeitungsverzeichnis](/hilfe/verarbeitungsverzeichnis).

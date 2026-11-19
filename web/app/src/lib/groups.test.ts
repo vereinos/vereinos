@@ -6,6 +6,7 @@ import { jsonResponse, render, stubApi } from '@/test/render';
 import { ApiError } from './auth';
 import { AuthProvider } from './auth-context';
 import {
+  getGroup,
   listGroups,
   memberIdsInGroup,
   previewRule,
@@ -69,6 +70,17 @@ describe('the client', () => {
     ]);
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ groups: [{ id: 'g', name: 'X', kind: 'auto', count: 1 }] })));
     await expect(listGroups()).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  it('reads one group with the ids of its roles', async () => {
+    const mock = vi.fn(async () => jsonResponse({ id: 'g1', key: 'k', name: 'Übungsleiter', kind: 'manual', rule: null, count: 2, role_ids: ['trainer'] }));
+    vi.stubGlobal('fetch', mock);
+    expect(await getGroup('g 1')).toEqual({ id: 'g1', key: 'k', name: 'Übungsleiter', kind: 'manual', rule: [], count: 2, roleIds: ['trainer'] });
+    expect(String((mock.mock.calls[0] as unknown[])[0])).toBe('/api/v1/groups/g%201');
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ id: 'g1', key: 'k', name: 'X', kind: 'manual', count: 2 })));
+    expect((await getGroup('g1')).roleIds).toEqual([]);
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ id: 'g1', key: 'k', name: 'X', kind: 'manual', count: 2, role_ids: [1] })));
+    await expect(getGroup('g1')).rejects.toMatchObject({ code: 'invalid_response' });
   });
 
   it('sends the rule for the preview and reads the count only', async () => {

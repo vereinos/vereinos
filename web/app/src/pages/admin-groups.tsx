@@ -5,7 +5,8 @@ import { Plus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ActionMenu, type MenuAction } from '@/components/action-menu';
-import { ConfirmDialog } from '@/components/department-dialogs';
+import { ConfirmDialog, DialogError } from '@/components/department-dialogs';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { GroupDialog, type GroupFields } from '@/components/group-dialogs';
 import { HelpLink } from '@/components/help-link';
@@ -17,6 +18,7 @@ import { grantsHave, useGrants } from '@/lib/grants-context';
 import {
   createGroup,
   deleteGroup,
+  getGroup,
   GROUP_PARAM,
   groupErrorField,
   GROUPS_PATH,
@@ -73,6 +75,8 @@ export function KindChip({ kind }: { kind: GroupKind }) {
  * core.groups.write: "New group", rename (name and key) and delete
  * (asked once more, Cancel focused). An empty page offers the assistant,
  * until "Not now" in this browser; the menu of the page starts it again.
+ * On a phone, deleting a group with a role shows the notice of "only on
+ * a computer" instead of the question.
  */
 export function AdminGroupsPage() {
   const { t } = useTranslation();
@@ -88,6 +92,15 @@ export function AdminGroupsPage() {
   const [notice, setNotice] = useState('');
   const [hint, setHint] = useState(() => readGroupsWizard() !== 'dismissed');
   const hasDepartments = useHasDepartments(write);
+  const desktop = useDesktopOnly('groups');
+  const [locked, setLocked] = useState(false);
+  const [problem, setProblem] = useState('');
+  // Opened anyway: the notice and its sentence are done.
+  useEffect(() => {
+    if (desktop.blocked || !locked) return;
+    setLocked(false);
+    setNotice('');
+  }, [desktop.blocked, locked]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -133,6 +146,26 @@ export function AdminGroupsPage() {
 
   if (view.state === 'forbidden') return <Forbidden />;
 
+  /** Deleting a group with a role takes rights away: on a phone the notice comes instead. */
+  async function requestDelete(group: Group) {
+    setNotice('');
+    setProblem('');
+    setLocked(false);
+    if (desktop.blocked) {
+      try {
+        if ((await getGroup(group.id)).roleIds.length > 0) {
+          setLocked(true);
+          setNotice(t('groups.roles.lockedDelete', { name: group.name }));
+          return;
+        }
+      } catch (err) {
+        setProblem(errorText(err));
+        return;
+      }
+    }
+    setOpen({ kind: 'delete', group });
+  }
+
   function later(state: 'later' | 'dismissed') {
     saveGroupsWizard(state);
     setHint(false);
@@ -157,6 +190,8 @@ export function AdminGroupsPage() {
       <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
         {notice}
       </p>
+      <DialogError message={problem} />
+      {locked && desktop.notice}
 
       {view.state === 'loading' && (
         <p role="status" className="text-body-large">
@@ -214,7 +249,7 @@ export function AdminGroupsPage() {
           {list.length > 0 && (
             <ul className="flex flex-col gap-3">
               {list.map((g) => (
-                <GroupItem key={g.id} group={g} write={write} onOpen={setOpen} />
+                <GroupItem key={g.id} group={g} write={write} onOpen={(o) => (o?.kind === 'delete' ? void requestDelete(o.group) : setOpen(o))} />
               ))}
             </ul>
           )}

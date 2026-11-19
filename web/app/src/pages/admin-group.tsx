@@ -5,6 +5,7 @@ import { ArrowLeft, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { ActionMenu, type MenuAction } from '@/components/action-menu';
 import { ConfirmDialog, DialogError } from '@/components/department-dialogs';
+import { useDesktopOnly } from '@/components/desktop-only';
 import { Dialog } from '@/components/dialog';
 import { Forbidden } from '@/components/forbidden';
 import { GroupDialog, type GroupFields } from '@/components/group-dialogs';
@@ -19,6 +20,7 @@ import { grantsHave, useGrants } from '@/lib/grants-context';
 import {
   addGroupMember,
   deleteGroup,
+  getGroup,
   GROUP_PARAM,
   groupErrorField,
   GROUPS_PATH,
@@ -30,16 +32,18 @@ import {
   updateGroup,
   useGroupErrorText,
   type Group,
+  type GroupDetail,
   type GroupMember,
 } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { MEMBERS_PATH, type Member } from '@/lib/members';
+import { listRoles, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, roleEditPath, ROLES_PATH } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { KindChip, type GroupsState } from './admin-groups';
 
 type View =
   | { state: 'loading' }
-  | { state: 'ready'; group: Group; members: GroupMember[]; departments: Department[]; otherKeys: Set<string> }
+  | { state: 'ready'; group: GroupDetail; members: GroupMember[]; departments: Department[]; otherKeys: Set<string> }
   | { state: 'notFound' }
   | { state: 'forbidden' }
   | { state: 'error' };
@@ -51,7 +55,10 @@ type Open = 'rename' | 'delete' | 'add' | null;
  * adds members (search among the active ones) and removes them; a rule
  * group shows its rule, and with core.groups.write the rule editor with
  * "Applies to N members today" before saving. The menu renames and
- * deletes the group.
+ * deletes the group. The roles bound to the group show by name. On a
+ * phone a group with a role keeps everything that moves rights (rule,
+ * members, delete) behind the notice of "only on a computer"; renaming
+ * stays.
  */
 export function AdminGroupPage() {
   const { t } = useTranslation();
@@ -62,6 +69,7 @@ export function AdminGroupPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const write = grantsHave(grants, RIGHT_GROUPS_WRITE);
+  const desktop = useDesktopOnly('groups');
   const [view, setView] = useState<View>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Open>(null);
@@ -71,9 +79,7 @@ export function AdminGroupPage() {
   const fetchAll = useCallback(
     async (signal?: AbortSignal): Promise<View> => {
       try {
-        const groups = await listGroups(signal);
-        const group = groups.find((g) => g.id === id);
-        if (!group) return { state: 'notFound' };
+        const [groups, group] = await Promise.all([listGroups(signal), getGroup(id, signal)]);
         const [members, departments] = await Promise.all([
           listGroupMembers(id, signal),
           // Departments name the lines of a rule; a manual group needs none.
@@ -157,6 +163,9 @@ export function AdminGroupPage() {
   }
 
   const g = view.group;
+  // A group with a role moves rights: on a phone only behind the notice.
+  const locked = desktop.blocked && g.roleIds.length > 0;
+  const change = write && !locked;
   const name = (m: { givenName: string; familyName: string }) => t('members.list.name', { family: m.familyName, given: m.givenName });
 
   async function remove(m: GroupMember) {
@@ -190,7 +199,7 @@ export function AdminGroupPage() {
     ...(write
       ? [
           { label: t('groups.action.rename'), onSelect: () => setOpen('rename') },
-          { label: t('groups.action.delete'), onSelect: () => setOpen('delete') },
+          ...(locked ? [] : [{ label: t('groups.action.delete'), onSelect: () => setOpen('delete') }]),
         ]
       : []),
   ];
@@ -220,13 +229,16 @@ export function AdminGroupPage() {
         {notice}
       </p>
       <DialogError message={problem} />
+      {locked && desktop.notice}
+
+      {g.roleIds.length > 0 && <GroupRolesSection roleIds={g.roleIds} />}
 
       {g.kind === 'rule' && (
         <RuleSection
           key={JSON.stringify(g.rule)}
           group={g}
           departments={view.departments}
-          write={write}
+          write={change}
           onSaved={async () => {
             await reload();
             setNotice(t('groups.notice.ruleSaved'));
@@ -238,7 +250,7 @@ export function AdminGroupPage() {
         <h2 id="group-members-title" className="text-title-large">
           {t('groups.detailMembers', { count: members.length })}
         </h2>
-        {g.kind === 'manual' && write && (
+        {g.kind === 'manual' && change && (
           <Button className={`self-start ${wrapButtonClass}`} onClick={() => setOpen('add')}>
             <UserPlus aria-hidden="true" />
             {t('groups.addMember')}
@@ -260,7 +272,7 @@ export function AdminGroupPage() {
                   </Link>
                   <span className="text-body-medium text-on-surface-variant">{t(`groups.source.${m.source}`)}</span>
                 </span>
-                {write && m.source === 'manual' && (
+                {change && m.source === 'manual' && (
                   <Button variant="ghost" className={wrapButtonClass} aria-describedby={`group-member-${m.id}`} onClick={() => void remove(m)}>
                     {t('groups.remove')}
                   </Button>
@@ -454,6 +466,80 @@ function RuleSection({
           })}
         </ul>
       )}
+    </section>
+  );
+}
+
+type RoleNames = { state: 'loading' } | { state: 'error' } | { state: 'ready'; names: Map<string, string> };
+
+/**
+ * "Roles of this group": read only, binding happens on the page of the
+ * role. With core.roles.read the names, linked; without only how many.
+ */
+function GroupRolesSection({ roleIds }: { roleIds: string[] }) {
+  const { t } = useTranslation();
+  const grants = useGrants();
+  const handleError = useApiError();
+  const titleId = useId();
+  const read = grantsHave(grants, RIGHT_ROLES_READ);
+  const edit = grantsHave(grants, RIGHT_ROLES_WRITE);
+  const [roles, setRoles] = useState<RoleNames>({ state: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!read) return;
+    const controller = new AbortController();
+    setRoles({ state: 'loading' });
+    listRoles(controller.signal).then(
+      (list) => !controller.signal.aborted && setRoles({ state: 'ready', names: new Map(list.map((r) => [r.id, r.name])) }),
+      (err: unknown) => {
+        if (controller.signal.aborted) return;
+        handleError(err);
+        setRoles({ state: 'error' });
+      },
+    );
+    return () => controller.abort();
+  }, [read, attempt, handleError]);
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4" data-group-roles="">
+      <h2 id={titleId} className="text-title-large">
+        {t('groups.roles.title')}
+      </h2>
+      <p className="text-body-medium text-on-surface-variant">{t('groups.roles.intro')}</p>
+      {!read ? (
+        <p className="text-body-large" data-group-roles-count="">
+          {t('groups.roles.count', { count: roleIds.length })}
+        </p>
+      ) : roles.state === 'loading' ? (
+        <p role="status" className="text-body-medium">
+          {t('groups.roles.loading')}
+        </p>
+      ) : roles.state === 'error' ? (
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="text-body-medium">
+            {t('groups.roles.loadError')}
+          </p>
+          <Button variant="outline" className={wrapButtonClass} onClick={() => setAttempt((n) => n + 1)}>
+            {t('groups.retry')}
+          </Button>
+        </div>
+      ) : (
+        <ul className="flex flex-col">
+          {roleIds.map((id) => (
+            <li key={id} className="border-b border-outline-variant last:border-b-0">
+              <Link
+                to={edit ? roleEditPath(id) : ROLES_PATH}
+                className="flex min-h-12 items-center rounded-small text-body-large text-primary wrap-anywhere underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+                data-group-role={id}
+              >
+                {roles.names.get(id) ?? id}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <HelpLink href={helpHref('gruppen', 'rollen')}>{t('groups.roles.help')}</HelpLink>
     </section>
   );
 }

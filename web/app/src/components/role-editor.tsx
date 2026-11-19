@@ -15,6 +15,7 @@ import {
   type RightGroup,
 } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
+import { ReachCancelled } from './reach-confirm-dialog';
 import { ReauthCancelled } from './reauth-dialog';
 
 /** Fields of a role a write can fail on. */
@@ -84,7 +85,8 @@ export function checkRoleFields(fields: { id?: string; name?: string }): Partial
 
 /**
  * Runs a write of the role API and turns its failure into a RoleProblem;
- * null when it worked, was cancelled at the confirmation or the session
+ * null when it worked, was cancelled at a confirmation (of the person or
+ * of the reach) or the session
  * is gone (the guard then sends to the sign-in page).
  */
 export function useRoleWrite(withReauth: <T>(action: () => Promise<T>) => Promise<T>) {
@@ -93,7 +95,7 @@ export function useRoleWrite(withReauth: <T>(action: () => Promise<T>) => Promis
     try {
       return { ok: await withReauth(action) };
     } catch (err) {
-      if (err instanceof ReauthCancelled || handleError(err) === 'unauthenticated') return { problem: null };
+      if (err instanceof ReauthCancelled || err instanceof ReachCancelled || handleError(err) === 'unauthenticated') return { problem: null };
       return { problem: roleProblem(err) };
     }
   };

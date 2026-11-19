@@ -37,6 +37,7 @@ Eine feste Liste, gleich in `DESKTOP_ONLY_AREAS` (Oberfläche) und `auth.Desktop
 | `club` | `pages/admin-club.tsx` | Schalter „Gäste zulassen“; die übrigen Vereinsangaben bleiben |
 | `terminal` | `pages/admin-terminal.tsx` | Sitzung öffnen und neu verbinden; eine laufende Sitzung bricht nicht ab. Eigener Hinweistext `desktopOnly.textTerminal`; der Handy-Hinweis `admin.terminal.mobile` erscheint nur ohne Sperrhinweis |
 | `members` | `components/member-erase-section.tsx` | Mitglied auf Antrag löschen |
+| `groups` | `pages/admin-group.tsx`, `pages/admin-groups.tsx` | Nur bei Gruppen mit gebundener Rolle (`role_ids` aus `GET /api/v1/groups/{id}`): Regel ändern, Mitglied hinzufügen und entfernen, Löschen. Die Gruppenliste lädt auf dem Handy vor der Lösch-Rückfrage die Gruppe und zeigt bei Rollen den Hinweis statt der Rückfrage. Umbenennen und Schlüssel bleiben frei, sie bewegen keine Rechte. Binden und Lösen auf der Rollenseite sperrt schon `roles` |
 
 ## Ausnahme
 

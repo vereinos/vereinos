@@ -45,6 +45,12 @@ export interface Group {
   count: number;
 }
 
+/** One group as GET /api/v1/groups/{id} answers it: with the roles bound to it. */
+export interface GroupDetail extends Group {
+  /** Ids of the roles bound to the group; never who holds them. */
+  roleIds: string[];
+}
+
 export interface GroupMember {
   id: string;
   givenName: string;
@@ -99,6 +105,16 @@ export async function listGroups(signal?: AbortSignal): Promise<Group[]> {
   const body = await apiCall('GET', BASE, undefined, signal);
   if (!isRecord(body) || !Array.isArray(body.groups)) throw invalid();
   return body.groups.map(toGroup);
+}
+
+/** One group with its count today and the ids of its roles. */
+export async function getGroup(id: string, signal?: AbortSignal): Promise<GroupDetail> {
+  const body = await apiCall('GET', `${BASE}/${enc(id)}`, undefined, signal);
+  const group = toGroup(body);
+  const roleIds = isRecord(body) ? body.role_ids : undefined;
+  // A core before roles over groups sends none.
+  if (roleIds !== undefined && !(Array.isArray(roleIds) && roleIds.every(isString))) throw invalid();
+  return { ...group, roleIds: roleIds ?? [] };
 }
 
 /** A new group; key '' lets the core suggest one. */

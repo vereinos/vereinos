@@ -734,7 +734,11 @@
       "title": "Take role?",
       "text": "{{name}} loses the role “{{role}}” and every right that only this role gives.",
       "self": "This is your own account: you lose these rights yourself right away. The page then reloads.",
-      "confirm": "Take"
+      "confirm": "Take",
+      "staysVia_one": "The role stays all the same through the group “{{groups}}”. Taking it only removes the direct role.",
+      "staysVia_other": "The role stays all the same through the groups “{{groups}}”. Taking it only removes the direct role.",
+      "staysHidden_one": "The role stays all the same through a group. Taking it only removes the direct role.",
+      "staysHidden_other": "The role stays all the same through {{count}} groups. Taking it only removes the direct role."
     },
     "notice": {
       "assigned": "{{name}} now has the role “{{role}}”.",
@@ -845,6 +849,72 @@
       "own": "You have this role yourself: you lose its rights at once unless another of your roles gives them. Your rights are loaded again afterwards.",
       "help": "Help: deleting roles",
       "confirm": "Delete"
+    },
+    "reach": {
+      "title": "Confirm the reach",
+      "count_one": "This role will then apply to {{count}} person.",
+      "count_other": "This role will then apply to {{count}} people.",
+      "why": "The role is bound to a rule group. Whoever falls under the rule later gets the role without being asked again.",
+      "rights": "Sensitive rights of the role: {{rights}}",
+      "help": "Help: roles through groups",
+      "cancel": "Cancel",
+      "confirm_one": "Grant to {{count}} person",
+      "confirm_other": "Grant to {{count}} people"
+    },
+    "groups": {
+      "title": "Groups",
+      "count_one": "Bound to {{count}} group",
+      "count_other": "Bound to {{count}} groups",
+      "countNone": "Not bound to any group",
+      "loading": "Loading groups …",
+      "loadErrorShort": "Groups could not be loaded",
+      "loadError": "The groups of this role could not be loaded.",
+      "retry": "Try again",
+      "intro": "Whoever is in one of these groups today and has an account holds the role. Binding and unbinding take effect at once, without “Save”.",
+      "noRead_one": "The role is bound to {{count}} group. Which one you only see with the right “View groups”. That is why you cannot bind a group here either.",
+      "noRead_other": "The role is bound to {{count}} groups. Which ones you only see with the right “View groups”. That is why you cannot bind a group here either.",
+      "empty": "This role is not bound to any group.",
+      "unknownGroup": "Unknown group",
+      "reach_one": "applies to {{count}} person",
+      "reach_other": "applies to {{count}} people",
+      "unbind": "Unbind",
+      "unbindTitle": "Unbind the group?",
+      "unbindText": "Whoever has the role “{{role}}” only through the group “{{group}}” loses it at once, and with it every right only this role gives.",
+      "add": "Add group",
+      "addTitle": "Add group",
+      "addIntro": "Everyone in the group with an account gets the role at once. For a rule group, people who join later get it by themselves.",
+      "choose": "Group",
+      "choosePlaceholder": "Choose a group",
+      "chooseRequired": "Choose a group.",
+      "option": {
+        "manual": "{{name}} (by hand)",
+        "rule": "{{name}} (by rule)"
+      },
+      "bind": "Bind",
+      "noCandidates": "There is no group the role is not bound to yet. Create groups under “Administration → Structure → Groups”.",
+      "help": "Help: roles through groups",
+      "notice": {
+        "bound": "The role is bound to “{{name}}”.",
+        "unbound": "The role is unbound from “{{name}}”."
+      },
+      "error": {
+        "adminNotAllowed": "The administration cannot be bound to a group. Give it to single accounts directly.",
+        "tooMany": "This group already has 10 roles. Unbind another role from it first.",
+        "forbidden": "You may not do this: only someone who holds every right of the role can bind and unbind it.",
+        "notFound": "This group or role no longer exists. The list has been loaded again.",
+        "general": "That did not work. Check the connection and try again."
+      }
+    },
+    "origins": {
+      "title": "Why does {{name}} have these roles?",
+      "loading": "Loading where the roles come from …",
+      "loadError": "Where the roles come from could not be loaded.",
+      "retry": "Try again",
+      "none": "No roles.",
+      "direct": "directly",
+      "viaGroupPrefix": "through group",
+      "viaHidden_one": "through a group",
+      "viaHidden_other": "through {{count}} groups"
     }
   },
   "clubWizard": {
@@ -2997,7 +3067,8 @@
       "too_many_roles": "The plan changes more than {{max}} roles. Adjust some of them by hand under “Administration → Roles” first.",
       "nothing_to_transport": "This installation has these versions and roles already. There is nothing to transport.",
       "unknown": "VereinOS cannot apply this plan.",
-      "config_by_hand": "The administration changes these settings on the server; then plan the transport again."
+      "config_by_hand": "The administration changes these settings on the server; then plan the transport again.",
+      "confirmation_required": "A role from the file is bound to a rule group here and would get a sensitive right. Someone has to confirm that in the role editor with the number of people affected. Add the right there and then choose the file again."
     },
     "blocker": {
       "core": "Core",
@@ -3047,7 +3118,8 @@
       "roles_forbidden": "You may not change these roles like this: you can only grant or take away rights you hold yourself. Nothing has changed.",
       "missing_requirement": "A role of the file would have a right without a right it needs, such as “Edit members” without “Read members”. Add the missing right in the other installation and download its stand again. Nothing has changed.",
       "storage": "This browser does not let the page remember the file. Choose it again later.",
-      "generic": "That did not work. Check the connection and try again."
+      "generic": "That did not work. Check the connection and try again.",
+      "confirmation_required": "A role is bound to a rule group here and would get a sensitive right. Add the right on the page of the role, where you confirm the number of people affected. Nothing has changed."
     },
     "progress": {
       "title": "Progress",
@@ -3182,7 +3254,8 @@
         "blocked": "VereinOS cannot apply this plan. The reasons are listed under “Obstacles”.",
         "core_update_running": "A core update is running already. Try again in a few minutes."
       }
-    }
+    },
+    "confirmationHelp": "Help: roles through groups"
   },
   "departments": {
     "title": "Departments",
@@ -3890,6 +3963,16 @@
           "invalid_date": "Please enter a valid date."
         }
       }
+    },
+    "roles": {
+      "title": "Roles of this group",
+      "intro": "Whoever is in the group and has an account holds these roles. You bind and unbind them on the page of the role.",
+      "count_one": "{{count}} role is bound to this group.",
+      "count_other": "{{count}} roles are bound to this group.",
+      "loading": "Loading roles …",
+      "loadError": "The roles could not be loaded.",
+      "help": "Help: roles of a group",
+      "lockedDelete": "Roles are bound to “{{name}}”. That is why it can only be deleted on a computer."
     }
   },
   "groupsWizard": {

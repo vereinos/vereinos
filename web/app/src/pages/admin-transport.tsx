@@ -79,7 +79,10 @@ const STEP_HELP = [
 ];
 
 /** Errors of plan and apply that have a text of their own under transport.error. */
-const ERRORS = ['busy', 'supervisor_off', 'supervisor_unavailable', 'too_large', 'invalid_stand', 'roles_forbidden', 'missing_requirement'];
+const ERRORS = ['busy', 'supervisor_off', 'supervisor_unavailable', 'too_large', 'invalid_stand', 'roles_forbidden', 'missing_requirement', 'confirmation_required'];
+
+/** A role bound to a rule group would get a sensitive right: only the role editor can confirm its reach. */
+const CONFIRMATION_REQUIRED = 'confirmation_required';
 
 /** Refusals that are solved under Verwaltung → Module. */
 const TO_MODULES = ['install_by_hand', 'unknown_right'];
@@ -737,6 +740,7 @@ export function AdminTransportPage() {
         <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-transport-message="">
           {message}
         </div>
+        {message === t(`transport.error.${CONFIRMATION_REQUIRED}`) && <HelpLink href={helpHref('rollen', 'gruppen')}>{t('transport.confirmationHelp')}</HelpLink>}
 
         <HelpLink href={coreMode && step === 3 ? helpHref('kern-update', 'ablauf') : STEP_HELP[step]!}>{t('transport.help')}</HelpLink>
 
@@ -844,6 +848,7 @@ function PlanDetails({
             </p>
           )}
           {refusal === 'config_by_hand' && <HelpLink href={helpHref('transport', 'konfiguration')}>{t('transport.config.help')}</HelpLink>}
+          {refusal === CONFIRMATION_REQUIRED && <HelpLink href={helpHref('rollen', 'gruppen')}>{t('transport.confirmationHelp')}</HelpLink>}
         </section>
       )}
       {/* The core comes first: its package brings the module versions. */}

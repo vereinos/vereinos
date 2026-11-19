@@ -195,9 +195,93 @@ export async function renameRole(id: string, name: string): Promise<Role> {
   return toRole(await apiCall('PATCH', rolePath(id), { name }));
 }
 
-/** Gives the role exactly these rights. */
-export async function setRoleRights(id: string, rights: readonly string[]): Promise<Role> {
-  return toRole(await apiCall('PUT', `${rolePath(id)}/rights`, { rights }));
+/**
+ * Gives the role exactly these rights. confirmReach confirms the reach the
+ * core named in its last 409 confirmation_required (reachToConfirm).
+ */
+export async function setRoleRights(id: string, rights: readonly string[], confirmReach?: number): Promise<Role> {
+  const body = confirmReach === undefined ? { rights } : { rights, confirm_reach: confirmReach };
+  return toRole(await apiCall('PUT', `${rolePath(id)}/rights`, body));
+}
+
+/** Where a role of an account comes from: given directly, or through a group. */
+export const ORIGIN_DIRECT = 'direct';
+export const ORIGIN_GROUP_PREFIX = 'group:';
+
+/** A role an account holds today, with where it comes from (direct and/or groups). */
+export interface HeldRole extends Role {
+  direct: boolean;
+  /** Ids of the groups that give the role. */
+  groupIds: string[];
+}
+
+/**
+ * The roles an account holds today, directly and through groups, each with
+ * its origins (GET /api/v1/roles?principal=).
+ */
+export async function rolesWithOrigins(principal: string, signal?: AbortSignal): Promise<HeldRole[]> {
+  const body = (await apiCall('GET', `${BASE}?principal=${encodeURIComponent(principal)}`, undefined, signal)) as { roles?: unknown };
+  if (!Array.isArray(body?.roles)) throw new ApiError(200, 'invalid_response');
+  return body.roles.map((v: unknown): HeldRole => {
+    const role = toRole(v);
+    const raw = (v as Record<string, unknown>).origins;
+    // A core before groups sends no origins: every role is direct then.
+    const origins = raw === undefined ? [ORIGIN_DIRECT] : toStrings(v, 'origins');
+    return {
+      ...role,
+      direct: origins.includes(ORIGIN_DIRECT),
+      groupIds: origins.filter((o) => o.startsWith(ORIGIN_GROUP_PREFIX)).map((o) => o.slice(ORIGIN_GROUP_PREFIX.length)),
+    };
+  });
+}
+
+/** A group a role is bound to, with how many accounts it reaches today or later. */
+export interface RoleGroupBinding {
+  groupId: string;
+  kind: 'manual' | 'rule';
+  reach: number;
+}
+
+const groupBindingPath = (id: string, group: string) => `${rolePath(id)}/groups/${encodeURIComponent(group)}`;
+
+/** The groups a role is bound to (GET /api/v1/roles/{id}/groups). */
+export async function roleGroups(id: string, signal?: AbortSignal): Promise<RoleGroupBinding[]> {
+  const body = (await apiCall('GET', `${rolePath(id)}/groups`, undefined, signal)) as { groups?: unknown };
+  if (!Array.isArray(body?.groups)) throw new ApiError(200, 'invalid_response');
+  return body.groups.map((v: unknown) => {
+    const g = (v ?? {}) as Record<string, unknown>;
+    if (!isString(g.group_id) || (g.kind !== 'manual' && g.kind !== 'rule') || typeof g.reach !== 'number') {
+      throw new ApiError(200, 'invalid_response');
+    }
+    return { groupId: g.group_id, kind: g.kind, reach: g.reach };
+  });
+}
+
+/**
+ * Binds the role to a group. Without confirmReach it sends no body; the
+ * core may answer 409 confirmation_required with the reach to confirm.
+ */
+export async function bindGroup(id: string, group: string, confirmReach?: number): Promise<void> {
+  await apiCall('PUT', groupBindingPath(id, group), confirmReach === undefined ? undefined : { confirm_reach: confirmReach });
+}
+
+export async function unbindGroup(id: string, group: string): Promise<void> {
+  await apiCall('DELETE', groupBindingPath(id, group));
+}
+
+/**
+ * The reach the core asks to confirm (409 confirmation_required with
+ * reach), or null for any other error. The client never makes it up.
+ */
+export function reachToConfirm(err: unknown): number | null {
+  if (!(err instanceof ApiError) || err.status !== 409 || err.code !== 'confirmation_required') return null;
+  const reach = (err.body as { reach?: unknown } | undefined)?.reach;
+  return typeof reach === 'number' && Number.isInteger(reach) && reach >= 0 ? reach : null;
+}
+
+/** Rights that make binding to a rule group need a confirmation of its reach (roles.Sensitive). */
+export function isSensitiveRight(right: string): boolean {
+  return right === RIGHT_ROLES_WRITE || right.startsWith('core.accounts.');
 }
 
 /** Deletes the role; the core takes it from every account and records that. */

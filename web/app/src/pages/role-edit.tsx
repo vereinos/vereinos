@@ -12,11 +12,14 @@ import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { TextField } from '@/components/text-field';
 import { PageHeading } from '@/components/page-heading';
+import { useReachConfirm } from '@/components/reach-confirm-dialog';
 import { useReauth } from '@/components/reauth-dialog';
+import { RoleGroupsSection } from '@/components/role-groups';
 import { checkRoleFields, groupTitle, RightId, rightName, useRoleWrite, type RoleField } from '@/components/role-editor';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
 import { useReloadGrants } from '@/lib/grants-context';
+import { RIGHT_GROUPS_READ } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import {
   catalogGrants,
@@ -26,6 +29,7 @@ import {
   EDIT_NEU_QUERY,
   fillGaps,
   getRole,
+  hasRight,
   isAdminRole,
   listRightGroups,
   localText,
@@ -179,6 +183,7 @@ function RoleForm({
   const navigate = useNavigate();
   const reloadGrants = useReloadGrants();
   const run = useRoleWrite(withReauth);
+  const { withReach, dialog: reachDialog } = useReachConfirm();
   const { role, grants, own } = data;
   const [groups, setGroups] = useState(data.groups);
   const reqs = requirementsOf(groups);
@@ -276,10 +281,12 @@ function RoleForm({
     });
   }
 
+  // An existing role other than admin also has the section of its groups, folded like the rights.
+  const withGroups = role !== null && !isAdminRole(role);
   // Many modules make a long list; from FOLD_ALL_FROM groups one button folds or unfolds them all.
-  const anyOpen = groups.some((g) => open.has(g.module));
+  const anyOpen = groups.some((g) => open.has(g.module)) || open.has(GROUPS_SECTION);
   function toggleAll() {
-    setOpen(anyOpen ? new Set() : new Set(groups.map((g) => g.module)));
+    setOpen(anyOpen ? new Set() : new Set([...groups.map((g) => g.module), ...(withGroups ? [GROUPS_SECTION] : [])]));
   }
 
   function go(next: number) {
@@ -307,7 +314,7 @@ function RoleForm({
     const result = await run(async () => {
       if (!role) return createRole(id, trimmed, rights);
       let saved = role;
-      if (!sameSet(new Set(rights), role.rights)) saved = await setRoleRights(role.id, rights);
+      if (!sameSet(new Set(rights), role.rights)) saved = await withReach((n) => setRoleRights(role.id, rights, n), rights);
       if (trimmed !== role.name) saved = await renameRole(role.id, trimmed);
       return saved;
     });
@@ -442,6 +449,17 @@ function RoleForm({
                 onToggle={toggle}
               />
             ))}
+            {withGroups && (
+              <RoleGroupsSection
+                role={role}
+                canReadGroups={hasRight(grants, RIGHT_GROUPS_READ)}
+                open={open.has(GROUPS_SECTION)}
+                onToggleOpen={() => toggleGroup(GROUPS_SECTION)}
+                withReauth={withReauth}
+                withReach={withReach}
+                onChanged={reloadGrants}
+              />
+            )}
             {removed.length > 0 && <Removed rights={removed} />}
             <HelpLink href={helpHref('rollen', 'voraussetzungen')}>{t('roles.editor.helpRequires')}</HelpLink>
             <HelpLink href={helpHref('rollen', 'ausweitung')}>{t('roles.editor.helpEscalation')}</HelpLink>
@@ -487,6 +505,7 @@ function RoleForm({
           return '';
         }}
       />
+      {reachDialog}
       <DiscardDialog open={discard} onKeep={() => setDiscard(false)} onDiscard={() => navigate(ROLES_PATH)} />
     </>
   );
@@ -497,6 +516,8 @@ const headerClass =
 
 /** From this many groups of rights the editor offers "Collapse all" / "Expand all". */
 const FOLD_ALL_FROM = 4;
+/** The key of the section "Groups" among the open sections; no module id has a colon. */
+const GROUPS_SECTION = 'vos:groups';
 
 /** One group of rights, folded at first; the header says how many are chosen. */
 function GroupBox({
