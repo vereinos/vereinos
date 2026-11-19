@@ -79,5 +79,9 @@ test('Wanderung und Jahresübersicht', async ({ page, vos }, info) => {
   expect(new URL(tab.url()).pathname).toBe('/api/reports/year/print');
   await expect(tab.locator('#root')).toHaveCount(0);
   await expect(tab.getByRole('heading', { level: 1 })).toContainText(String(year));
+  // The print preview: the hint for the screen goes, the tables stay.
+  await tab.emulateMedia({ media: 'print', colorScheme: 'light' });
+  await expect(tab.getByRole('note')).toBeHidden();
+  await expect(tab.getByRole('table').first()).toBeVisible();
   await tab.close();
 });
