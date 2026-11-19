@@ -721,7 +721,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	reach, err := wireRoleGroups(rolesSvc, departmentsSvc, groupsSvc)
+	reach, err := wireRoleGroups(rolesSvc)
 	if err != nil {
 		return nil, err
 	}
@@ -827,6 +827,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	wireReachGuards(reach, departmentsSvc, groupsSvc, guestsSvc)
 	membersSvc.SetBeforeErase(withGuestsErase(guestsSvc, eraseHooks(authSvc, inboxSvc, erasureSvc)))
 	membersSvc.SetPrepareEraseNow(prepareEraseNow(authSvc))
 	membersSvc.SetBeforeEraseNow(withGuestsEraseNow(guestsSvc, eraseNowHook(authSvc, inboxSvc, erasureSvc)))

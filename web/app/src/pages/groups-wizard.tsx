@@ -18,6 +18,8 @@ import {
   handedOverGroupName,
   listGroups,
   saveGroupsWizard,
+  suggestKey,
+  uniqueKey,
   useGroupErrorText,
   type Group,
   type GroupKind,
@@ -49,8 +51,8 @@ export function GroupsWizardPage() {
   // Without the name (it lives in memory only) the assistant asks for it again.
   const [step, setStep] = useState(start ? (startName ? 2 : 1) : 0);
   const [kind, setKind] = useState<GroupKind>(start?.kind ?? 'manual');
-  const [fields, setFields] = useState<GroupFields>({ name: startName, key: start?.key ?? '' });
-  const [follow, setFollow] = useState(!start?.key);
+  const [fields, setFields] = useState<GroupFields>({ name: startName, key: startName ? suggestKey(startName) : '' });
+  const [follow, setFollow] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; key?: string }>({});
   const [lines, setLines] = useState<DraftLine[]>(() => [draftLine()]);
   const [lineErrs, setLineErrs] = useState<Record<number, string>>({});
@@ -63,6 +65,12 @@ export function GroupsWizardPage() {
   const [taken, setTaken] = useState<Set<string>>(new Set());
   const nameRef = useRef<HTMLInputElement>(null);
   const rule = ruleOf(lines);
+
+  // A name handed over gets its key once the keys of the other groups are known.
+  useEffect(() => {
+    if (!follow) return;
+    setFields((f) => (f.name ? { ...f, key: uniqueKey(suggestKey(f.name), taken) } : f));
+  }, [taken, follow]);
   const preview = useRulePreview(kind === 'rule' && step >= 2 ? rule : null);
 
   useEffect(() => {

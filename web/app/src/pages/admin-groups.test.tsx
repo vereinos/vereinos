@@ -4,7 +4,7 @@ import { click, flush, rightsOnly } from '@/test/render';
 import { apiMember, byText, renderMembersApp, type } from '@/test/members';
 import { dept, writes } from '@/test/departments';
 import { groupId, manualGroup, ruleGroup, stubGroupsApi } from '@/test/groups';
-import { WIZARD_STORAGE_KEY } from '@/lib/groups';
+import { handedOverGroupName, WIZARD_STORAGE_KEY } from '@/lib/groups';
 
 const PATH = '/verwaltung/gruppen';
 const anna = apiMember('Anna', 'Abel');
@@ -192,25 +192,31 @@ describe('groups page', () => {
     expect(writes(mock)).toEqual([]);
   });
 
-  it('hands "By rule" to the assistant with name and key', async () => {
+  it('hands "By rule" to the assistant with the name, which suggests the key again', async () => {
     stubGroupsApi({ departments: [dept(1, 'Fußball')] });
     const app = await renderMembersApp({ path: PATH });
     await flush();
     await click(byText(main(app.container), 'button', 'Neue Gruppe'));
     const dialog = openDialog();
-    await type(dialog.querySelector('input[name="name"]'), 'Jugend');
+    await type(dialog.querySelector('input[name="name"]'), 'Jugend Fußball');
     await click(dialog.querySelector('input[value="rule"]'));
     expect(dialog.querySelector('button[type="submit"]')?.textContent).toBe('Weiter zur Regel');
     await click(dialog.querySelector('button[type="submit"]'));
     await flush();
     expect(app.current().pathname).toBe(`${PATH}/assistent`);
     expect(main(app.container).querySelector('h1')?.textContent).toBe('Nach welcher Regel?');
-    // The name stays in memory, never in the address or the router state; the key comes along.
+    // Name and key stay out of the address and the router state; the name is handed over once.
     expect(app.current().search).toBe('');
-    expect(states(app)).toContain('"key":"jugend"');
-    expect(states(app)).not.toContain('Jugend');
+    expect(states(app)).toContain('"start":{"kind":"rule"}');
+    expect(states(app)).not.toContain('key');
+    expect(states(app)).not.toMatch(/jugend/i);
+    expect(handedOverGroupName()).toBe('');
     await click(byText(main(app.container), 'button', 'Zurück'));
-    expect(main(app.container).querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe('Jugend');
+    const field = (name: string) => main(app.container).querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    expect(field('name').value).toBe('Jugend Fußball');
+    expect(field('key').value).toBe('jugend-fussball');
+    await type(field('name'), 'Jugend Handball');
+    expect(field('key').value).toBe('jugend-handball');
   });
 
   it('renames with name and key, and deletes after asking with Cancel focused', async () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -153,12 +153,11 @@ function OriginList({ origins }: { origins: Origins }) {
                   return (
                     <span key={id} data-origin={`group:${id}`}>
                       {group ? (
-                        <>
-                          {t('roles.origins.viaGroupPrefix')}{' '}
-                          <Link to={`${GROUPS_PATH}/${encodeURIComponent(id)}`} className={linkClass}>
-                            {group}
-                          </Link>
-                        </>
+                        <Trans
+                          i18nKey="roles.origins.viaGroup"
+                          values={{ group }}
+                          components={{ a: <Link to={`${GROUPS_PATH}/${encodeURIComponent(id)}`} className={linkClass} /> }}
+                        />
                       ) : (
                         t('roles.origins.viaHidden', { count: 1 })
                       )}

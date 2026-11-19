@@ -26,7 +26,6 @@ import {
   GROUPS_PATH,
   groupPrintPath,
   listGroupMembers,
-  listGroups,
   removeGroupMember,
   RIGHT_GROUPS_WRITE,
   updateGroup,
@@ -43,10 +42,16 @@ import { KindChip, type GroupsState } from './admin-groups';
 
 type View =
   | { state: 'loading' }
-  | { state: 'ready'; group: GroupDetail; members: GroupMember[]; departments: Department[]; otherKeys: Set<string> }
+  | { state: 'ready'; group: GroupDetail; members: GroupMember[]; departments: Department[] }
   | { state: 'notFound' }
   | { state: 'forbidden' }
   | { state: 'error' };
+
+/**
+ * Keys of the other groups for the rename dialog: none, the core reports a
+ * key that is taken at the field (409 exists).
+ */
+const NO_KEYS: ReadonlySet<string> = new Set();
 
 type Open = 'rename' | 'delete' | 'add' | null;
 
@@ -79,14 +84,13 @@ export function AdminGroupPage() {
   const fetchAll = useCallback(
     async (signal?: AbortSignal): Promise<View> => {
       try {
-        const [groups, group] = await Promise.all([listGroups(signal), getGroup(id, signal)]);
+        const group = await getGroup(id, signal);
         const [members, departments] = await Promise.all([
           listGroupMembers(id, signal),
           // Departments name the lines of a rule; a manual group needs none.
           group.kind === 'rule' ? listDepartments(signal) : Promise.resolve([]),
         ]);
-        const otherKeys = new Set(groups.filter((g) => g.id !== id).map((g) => g.key));
-        return { state: 'ready', group, members, departments, otherKeys };
+        return { state: 'ready', group, members, departments };
       } catch (err) {
         const p = handleError(err);
         if (p === 'forbidden') return { state: 'forbidden' };
@@ -289,7 +293,7 @@ export function AdminGroupPage() {
         title={t('groups.dialog.rename', { name: g.name })}
         initial={renameFields}
         withKind={false}
-        taken={view.otherKeys}
+        taken={NO_KEYS}
         submitLabel={() => t('groups.dialog.save')}
         onClose={() => setOpen(null)}
         onSubmit={async (v) => {
@@ -520,23 +524,32 @@ function GroupRolesSection({ roleIds }: { roleIds: string[] }) {
           <p role="alert" className="text-body-medium">
             {t('groups.roles.loadError')}
           </p>
-          <Button variant="outline" className={wrapButtonClass} onClick={() => setAttempt((n) => n + 1)}>
+          <Button type="button" variant="outline" className={wrapButtonClass} onClick={() => setAttempt((n) => n + 1)}>
             {t('groups.retry')}
           </Button>
         </div>
       ) : (
         <ul className="flex flex-col">
-          {roleIds.map((id) => (
-            <li key={id} className="border-b border-outline-variant last:border-b-0">
-              <Link
-                to={edit ? roleEditPath(id) : ROLES_PATH}
-                className="flex min-h-12 items-center rounded-small text-body-large text-primary wrap-anywhere underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
-                data-group-role={id}
-              >
-                {roles.names.get(id) ?? id}
-              </Link>
-            </li>
-          ))}
+          {roleIds.map((id) => {
+            const name = roles.names.get(id);
+            return (
+              <li key={id} className="border-b border-outline-variant last:border-b-0">
+                {name === undefined ? (
+                  <span className="flex min-h-12 items-center text-body-large text-on-surface-variant" data-group-role={id}>
+                    {t('groups.roles.unknown')}
+                  </span>
+                ) : (
+                  <Link
+                    to={edit ? roleEditPath(id) : ROLES_PATH}
+                    className="flex min-h-12 items-center rounded-small text-body-large text-primary wrap-anywhere underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    data-group-role={id}
+                  >
+                    {name}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       <HelpLink href={helpHref('gruppen', 'rollen')}>{t('groups.roles.help')}</HelpLink>

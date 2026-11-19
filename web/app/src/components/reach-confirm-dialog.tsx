@@ -7,7 +7,7 @@ import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { helpHref } from '@/lib/help';
-import { isSensitiveRight, reachToConfirm, rightShortKey } from '@/lib/roles';
+import { reachToConfirm, rightShortKey, rightsToConfirm } from '@/lib/roles';
 
 /** The person cancelled the confirmation of the reach; nothing was sent again. */
 export class ReachCancelled extends Error {
@@ -28,40 +28,39 @@ interface Pending {
  * The highlighted confirmation of the reach (docs/rollen.md, "Rollen über
  * Gruppen"): when the core answers a write with 409 confirmation_required,
  * a dialog in the colour of a warning names how many people the role then
- * reaches and its sensitive rights. Confirming sends the same request
+ * reaches and the sensitive rights the core named. Confirming sends the same request
  * again with the reach the core named, never a number of the client; a
  * new 409 shows the new reach. The core decides when to ask.
  */
 export function useReachConfirm(): {
   /** Runs send(); on 409 confirmation_required asks and runs send(reach). Rejects with ReachCancelled on Cancel. */
-  withReach: <T>(send: (confirmReach?: number) => Promise<T>, rights: readonly string[]) => Promise<T>;
+  withReach: <T>(send: (confirmReach?: number) => Promise<T>) => Promise<T>;
   dialog: ReactNode;
 } {
   const [pending, setPending] = useState<Pending | null>(null);
 
-  const withReach = useCallback(async <T,>(send: (confirmReach?: number) => Promise<T>, rights: readonly string[]): Promise<T> => {
-    let reach: number;
+  const withReach = useCallback(async <T,>(send: (confirmReach?: number) => Promise<T>): Promise<T> => {
+    let first: unknown;
     try {
       return await send();
     } catch (err) {
-      const n = reachToConfirm(err);
-      if (n === null) throw err;
-      reach = n;
+      if (reachToConfirm(err) === null) throw err;
+      first = err;
     }
     return new Promise<T>((resolve, reject) => {
-      const ask = (n: number): void =>
+      const ask = (answer: unknown): void => {
+        const n = reachToConfirm(answer)!;
         setPending({
           reach: n,
-          rights: rights.filter(isSensitiveRight),
+          rights: rightsToConfirm(answer),
           confirm: async (): Promise<void> => {
             try {
               const value = await send(n);
               setPending(null);
               resolve(value);
             } catch (err) {
-              const next = reachToConfirm(err);
-              if (next !== null) {
-                ask(next);
+              if (reachToConfirm(err) !== null) {
+                ask(err);
                 return;
               }
               setPending(null);
@@ -73,7 +72,8 @@ export function useReachConfirm(): {
             reject(new ReachCancelled());
           },
         });
-      ask(reach);
+      };
+      ask(first);
     });
   }, []);
 

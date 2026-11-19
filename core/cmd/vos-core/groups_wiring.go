@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
@@ -10,6 +11,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/groups"
+	"codeberg.org/oerm/vereinos/core/internal/guests"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/rolereach"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
@@ -33,22 +35,42 @@ func (groupResolver) MembersReached(ctx context.Context, q roles.Querier, groupI
 	return groups.MembersReached(ctx, q, groupID, day)
 }
 
-// wireRoleGroups gives roles the groups of members and sets the guards of
-// part 3 (package rolereach) on the writes of memberships, structure and
-// groups: nobody gains a role through them that they could not assign.
-// It returns the checker for the leave guard and the account checks of
-// auth.
-func wireRoleGroups(r *roles.Service, d *departments.Service, g *groups.Service) (*rolereach.Checker, error) {
+// wireRoleGroups gives roles the groups of members. It returns the
+// checker of part 3 (package rolereach) for the leave guard, the account
+// checks of auth and wireReachGuards.
+func wireRoleGroups(r *roles.Service) (*rolereach.Checker, error) {
 	r.SetGroupRoles(groupResolver{})
-	reach, err := rolereach.New(r)
-	if err != nil {
-		return nil, err
-	}
-	d.SetMembershipGuard(reach.MembershipGuard())
-	d.SetStructureGuard(reach.StructureGuard())
-	g.SetGroupGuard(reach.GroupGuard())
-	return reach, nil
+	return rolereach.New(r)
 }
+
+// wireReachGuards sets the guards on the writes of memberships, structure
+// and groups. First nobody gains a role through them that they could not
+// assign (rolereach); then, in the same transaction, the open guest links
+// of everyone who lost core.guests.invite through them are revoked
+// (guests.Service.RightsChangedTx), with the account by as actor.
+func wireReachGuards(reach *rolereach.Checker, d *departments.Service, g *groups.Service, gs *guests.Service) {
+	membership, structure, group := reach.MembershipGuard(), reach.StructureGuard(), reach.GroupGuard()
+	d.SetMembershipGuard(func(ctx context.Context, tx *sql.Tx, by, memberID string, before, after []departments.Membership) error {
+		if err := membership(ctx, tx, by, memberID, before, after); err != nil {
+			return err
+		}
+		return gs.RightsChangedTx(ctx, tx, userActor(by))
+	})
+	d.SetStructureGuard(func(ctx context.Context, tx *sql.Tx, by string, ch departments.StructureChange) error {
+		if err := structure(ctx, tx, by, ch); err != nil {
+			return err
+		}
+		return gs.RightsChangedTx(ctx, tx, userActor(by))
+	})
+	g.SetGroupGuard(func(ctx context.Context, tx *sql.Tx, by string, ch groups.GroupChange) error {
+		if err := group(ctx, tx, by, ch); err != nil {
+			return err
+		}
+		return gs.RightsChangedTx(ctx, tx, userActor(by))
+	})
+}
+
+func userActor(id string) audit.Actor { return audit.Actor{Type: audit.ActorUser, ID: id} }
 
 // newGroups builds the groups of members and gives the member register its
 // group filter, so members does not import groups.

@@ -11,7 +11,6 @@ import {
   fillGaps,
   getRole,
   hasRight,
-  isSensitiveRight,
   listRightGroups,
   listRights,
   listRoles,
@@ -21,6 +20,7 @@ import {
   prerequisites,
   principalsOf,
   reachToConfirm,
+  rightsToConfirm,
   renameRole,
   requirementsOf,
   rightLabelKey,
@@ -409,11 +409,18 @@ describe('roles over groups', () => {
     expect(reachToConfirm(err)).toBe(want);
   });
 
-  it('names the sensitive rights as the core does', () => {
-    expect(['core.roles.write', 'core.accounts.read', 'core.accounts.manage', 'core.roles.read', 'core.members.write'].filter(isSensitiveRight)).toEqual([
-      'core.roles.write',
-      'core.accounts.read',
-      'core.accounts.manage',
-    ]);
+  it.each([
+    [{ error: 'confirmation_required', reach: 7, rights: ['core.accounts.read', 'core.roles.write'] }, ['core.accounts.read', 'core.roles.write']],
+    [{ error: 'confirmation_required', reach: 7, rights: ['core.roles.write', 3] }, ['core.roles.write']],
+    [{ error: 'confirmation_required', reach: 7 }, []],
+    [{ error: 'confirmation_required', reach: 7, rights: 'core.roles.write' }, []],
+    [{ error: 'confirmation_required', rights: ['core.roles.write'] }, []],
+  ])('reads the rights to confirm from %o', (body, want) => {
+    expect(rightsToConfirm(new ApiError(409, 'confirmation_required', {}, undefined, body))).toEqual(want);
+  });
+
+  it('reads no rights from other errors', () => {
+    expect(rightsToConfirm(new ApiError(409, 'exists', {}, undefined, { error: 'exists', reach: 1, rights: ['core.roles.write'] }))).toEqual([]);
+    expect(rightsToConfirm(new Error('x'))).toEqual([]);
   });
 });
