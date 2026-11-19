@@ -3,6 +3,7 @@
 import { ADMIN_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
+import { DETAIL_FIELDS, type DetailField, type Details } from './member-fields';
 
 const BASE = '/api/v1/members';
 
@@ -27,12 +28,20 @@ export interface Member {
   status: MemberStatus;
   /** Last day the data is kept (YYYY-MM-DD); only set once a leaving date exists. */
   eraseAfter?: string;
+  /**
+   * The optional fields the core shows to this account (turned on; the date
+   * of birth only with its right), "" without a value. Fields that are off
+   * are missing.
+   */
+  details: Details;
 }
 
 export interface MemberInput {
   givenName: string;
   familyName: string;
   joinedOn: string;
+  /** Optional fields; only those given are sent. */
+  details?: Details;
 }
 
 export interface MemberList {
@@ -80,9 +89,29 @@ function toMember(v: unknown): Member {
     joinedOn: m.joined_on,
     leftOn: m.left_on ?? null,
     status: m.status,
+    details: {},
   };
   if (m.erase_after !== undefined) member.eraseAfter = m.erase_after;
+  for (const f of DETAIL_FIELDS) {
+    const v = m[f];
+    if (v === undefined) continue;
+    if (v !== null && typeof v !== 'string') throw new ApiError(200, 'invalid_response');
+    member.details[f] = v ?? '';
+  }
   return member;
+}
+
+/** The given optional fields for the API; "" erases (null), with erase false it is left out. */
+function detailsBody(details: Details | undefined, erase: boolean): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const f of DETAIL_FIELDS) {
+    const v = details?.[f];
+    if (v === undefined) continue;
+    const trimmed = v.trim();
+    if (trimmed) out[f] = trimmed;
+    else if (erase) out[f] = null;
+  }
+  return out;
 }
 
 /**
@@ -116,6 +145,7 @@ export async function createMember(input: MemberInput): Promise<Member> {
       given_name: input.givenName,
       family_name: input.familyName,
       joined_on: input.joinedOn,
+      ...detailsBody(input.details, false),
     }),
   );
 }
@@ -137,7 +167,7 @@ export async function createSelfMember(input: MemberInput): Promise<Member> {
 
 /** PATCH with exactly the given fields. */
 export async function updateMember(id: string, changes: Partial<MemberInput>): Promise<Member> {
-  const body: Record<string, string> = {};
+  const body: Record<string, string | null> = detailsBody(changes.details, true);
   if (changes.givenName !== undefined) body.given_name = changes.givenName;
   if (changes.familyName !== undefined) body.family_name = changes.familyName;
   if (changes.joinedOn !== undefined) body.joined_on = changes.joinedOn;
@@ -163,6 +193,11 @@ export function changedFields(member: Member, input: MemberInput): Partial<Membe
   for (const key of ['givenName', 'familyName', 'joinedOn'] as const) {
     if (input[key] !== member[key]) changes[key] = input[key];
   }
+  const details: Details = {};
+  for (const f of Object.keys(input.details ?? {}) as DetailField[]) {
+    if ((input.details?.[f] ?? '').trim() !== (member.details[f] ?? '')) details[f] = input.details?.[f] ?? '';
+  }
+  if (Object.keys(details).length > 0) changes.details = details;
   return changes;
 }
 

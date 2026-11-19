@@ -479,7 +479,10 @@
       "invalid_date": "Please enter a valid date.",
       "before_joined": "The leaving date must not be before the joining date.",
       "after_left": "The joining date must not be after the leaving date.",
-      "unknown": "Please check this entry."
+      "unknown": "Please check this entry.",
+      "taken": "Another member already has this value.",
+      "disabled": "This detail has been turned off in the meantime. Please reload the page.",
+      "invalid": "Please check this entry."
     },
     "notice": {
       "created": "Member added.",
@@ -673,7 +676,7 @@
       "core_accounts_read": "See accounts and open invitations",
       "core_accounts_invite": "Invite members and revoke invitations",
       "core_accounts_manage": "Lock, unlock and delete accounts (deleting is permanent)",
-      "core_club_write": "Set up the club: name, colour and setup wizard",
+      "core_club_write": "Set up the club: name, colour, setup wizard and which details are recorded about members",
       "core_system_read": "View and check the domain and certificates",
       "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
       "core_modules_manage": "Install and remove modules, with their data if asked",
@@ -686,7 +689,8 @@
       "core_guests_invite": "Invite guests and helpers: invite people without membership with a one-time link to work together in modules and send them a new sign-in link; members only",
       "core_groups_read": "View groups and their members: manual groups and rule groups with their members and the groups of a member",
       "core_groups_write": "Manage groups: create, rename and delete them, change the rule of a rule group and add members to or remove them from manual groups",
-      "core_calendar_manage": "Manage events: create, change and delete club events in the calendar for one person, a role or everybody; choosing a person also needs “See accounts”"
+      "core_calendar_manage": "Manage events: create, change and delete club events in the calendar for one person, a role or everybody; choosing a person also needs “See accounts”",
+      "core_members_birthdate": "See and change the date of birth of members, if the club records it; name, address and date of birth together need special protection, hence a right of its own"
     },
     "rightShort": {
       "core_members_read": "Read members",
@@ -709,7 +713,8 @@
       "core_guests_invite": "Invite guests and helpers",
       "core_groups_read": "View groups",
       "core_groups_write": "Manage groups",
-      "core_calendar_manage": "Manage events"
+      "core_calendar_manage": "Manage events",
+      "core_members_birthdate": "See date of birth"
     },
     "account": {
       "label": "Roles",
@@ -1552,7 +1557,8 @@
         "loadError": "The switch could not be loaded.",
         "error": "This could not be saved. Please try again.",
         "forbidden": "You do not have permission for this."
-      }
+      },
+      "memberFields": "Which details you record about members, such as email, address or date of birth."
     },
     "terminal": {
       "title": "Terminal",
@@ -4172,6 +4178,98 @@
       "members": "Members",
       "noMembers": "None yet; you add them later.",
       "exists": "The group is created already; only members are missing."
+    }
+  },
+  "memberFields": {
+    "menu": "Member details",
+    "label": {
+      "member_number": "Membership number",
+      "email": "Email address",
+      "phone": "Phone",
+      "street": "Street and house number",
+      "postal_code": "Postal code",
+      "city": "City",
+      "country": "Country",
+      "birth_date": "Date of birth"
+    },
+    "noCountry": "No country given",
+    "purpose": {
+      "member_number": "To find members unambiguously in lists, on paper and in letters. For a new member VereinOS suggests the next free number.",
+      "email": "For invitations, for example to the general meeting, and notices of the club.",
+      "phone": "To reach members when something changes at short notice.",
+      "street": "For invitations and letters by post.",
+      "postal_code": "For invitations and letters by post.",
+      "city": "For invitations and letters by post.",
+      "country": "For letters abroad.",
+      "birth_date": "For youth and age groups and honours. Only those with the right “See date of birth” may see and change it."
+    },
+    "errors": {
+      "member_number": {
+        "invalid_chars": "Only letters, digits and - . / without spaces.",
+        "too_long": "At most 20 characters.",
+        "taken": "Another member already has this number."
+      },
+      "email": {
+        "invalid": "Please enter an email address like name@example.org.",
+        "invalid_chars": "The address must not contain spaces.",
+        "too_long": "At most 254 characters."
+      },
+      "phone": {
+        "invalid": "The number needs at least one digit.",
+        "invalid_chars": "Only digits, spaces and + - / ( ).",
+        "too_long": "At most 30 characters."
+      },
+      "street": {
+        "invalid_chars": "Please use at least one letter and no line break.",
+        "too_long": "At most 100 characters."
+      },
+      "city": {
+        "invalid_chars": "Please use at least one letter and no line break.",
+        "too_long": "At most 100 characters."
+      },
+      "postal_code": {
+        "invalid_chars": "Only letters, digits, spaces and hyphens.",
+        "too_long": "At most 10 characters."
+      },
+      "country": {
+        "invalid": "Please choose a country from the list."
+      },
+      "birth_date": {
+        "invalid_date": "Please enter a valid date that is not in the future.",
+        "after_joined": "The date of birth must not be after joining."
+      }
+    },
+    "settings": {
+      "title": "Member details",
+      "intro": "Only turn on what your club really needs. What is off is shown nowhere and not stored.",
+      "retention": "Retention: erased with the member, that is when the retention period ends or on request. If you turn the detail off, VereinOS erases it for every member at once.",
+      "save": "Save",
+      "back": "Back to club",
+      "help": "Help on member details",
+      "saved": "Saved. Details that are on now appear when adding and editing a member and on each member's page.",
+      "savedErased_one": "Saved. The details turned off were erased for {{count}} member. Details that are on appear when adding and editing a member and on each member's page.",
+      "savedErased_other": "Saved. The details turned off were erased for {{count}} members. Details that are on appear when adding and editing a member and on each member's page.",
+      "loadError": "The details could not be loaded just now.",
+      "error": "That could not be saved just now. Please try again.",
+      "forbidden": "You lack the right “Set up the club” for this.",
+      "reauthCancelled": "Not saved: the confirmation was cancelled."
+    },
+    "confirm": {
+      "title": "Turn off and erase details?",
+      "text_one": "{{fields}}: these details will be erased for {{count}} member at once and for good. This cannot be undone.",
+      "text_other": "{{fields}}: these details will be erased for {{count}} members at once and for good. This cannot be undone.",
+      "submit": "Turn off and erase",
+      "titleNone": "Turn off details?",
+      "textNone": "{{fields}}: nothing is stored for any member yet. Once off, VereinOS no longer shows or stores these details.",
+      "submitNone": "Turn off"
+    },
+    "hint": {
+      "title": "Which details does your club need?",
+      "text": "So far VereinOS records only name, joining and leaving. You can turn on membership number, email, phone, address and date of birth one by one. Even after “Not now” you find this any time under Administration → Club → Member details.",
+      "setUp": "Set up",
+      "later": "Later",
+      "notNow": "Not now",
+      "failed": "That could not be saved just now. Please try again."
     }
   },
   "backup": {

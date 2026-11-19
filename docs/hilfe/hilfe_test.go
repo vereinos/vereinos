@@ -31,6 +31,7 @@ var required = map[string][]string{
 	"kern-update":              {"ablauf", "rueckweg"},
 	"ki-anwendungen":           {"einrichten", "werkzeuge", "trennen"},
 	"konfiguration":            {"config-set", "public-url", "umgebung", "neustart"},
+	"mitglieder-angaben":       {"einschalten", "mitgliedsnummer", "geburtsdatum", "ausschalten", "datenschutz"},
 	"mitteilungen":             {"einschalten", "verweigert", "blockiert", "iphone"},
 	"module":                   {"verbinden", "zustaende", "verbrauch", "anmeldung", "installieren", "nach-dem-installieren", "entfernen"},
 	"module-anbieter":          {"herausgeber", "nicht-von-vereinos", "vertrauen", "wechsel"},
@@ -101,7 +102,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei-varroa", "Counting varroa"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"supervisor", "Connecting the supervisor"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
+	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei-varroa", "Counting varroa"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"supervisor", "Connecting the supervisor"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, ADMIN_MEMBER, DEPARTMENTS, GROUPS, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
+import { ADMIN, ADMIN_MEMBER, DEPARTMENTS, GROUPS, MEMBER_DETAILS, MEMBER_FIELDS, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
 import { env } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -34,6 +34,12 @@ test('Kern einrichten', async ({ page, browser }) => {
   // The administrator is a member as well, so it can invite helpers (flow gaeste).
   await api(page, 'POST', '/api/v1/members/self', ADMIN_MEMBER);
   await api(page, 'POST', '/api/v1/roles', ROLE);
+
+  // Every optional member field on, with details of the first member; the
+  // hint on the member list stays open (setting the fields would end it).
+  await api(page, 'PUT', '/api/v1/members/fields', { fields: MEMBER_FIELDS });
+  await api(page, 'PATCH', `/api/v1/members/${members[0]!.id}`, MEMBER_DETAILS);
+  await api(page, 'PUT', '/api/v1/members/fields/wizard', { state: 'open' });
 
   // The departments, and the first member in the first of them.
   let membership: { department_id: string; fee_type_id: string } | undefined;

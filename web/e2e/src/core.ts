@@ -37,6 +37,22 @@ export const MEMBERS = [
   { given_name: 'Clara', family_name: 'Probe', joined_on: '2024-01-10' },
 ];
 /**
+ * Every optional member field, turned on by the set-up, and the invented
+ * details of the first member; the flow mitglieder looks for them. The
+ * hint on member details stays open, so the member list shows it.
+ */
+export const MEMBER_FIELDS = ['member_number', 'email', 'phone', 'street', 'postal_code', 'city', 'country', 'birth_date'];
+export const MEMBER_DETAILS = {
+  member_number: '17',
+  email: 'anna.beispiel@example.org',
+  phone: '0371 123456',
+  street: 'Lindenweg 1',
+  postal_code: '09111',
+  city: 'Chemnitz',
+  country: 'DE',
+  birth_date: '1990-05-17',
+};
+/**
  * Invented departments: Fußball with two fee types and Jugend below it,
  * and Turnen. The first member is in Fußball with the first fee type; the
  * flows abteilungen and mitglieder look for them.

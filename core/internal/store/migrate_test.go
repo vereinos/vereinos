@@ -1437,3 +1437,41 @@ func TestMigration0042Guests(t *testing.T) {
 		t.Error("second relation of the same pair accepted")
 	}
 }
+
+// Migration 0045 on a core with members (release 2026.11.11): every
+// optional field is off and empty, the rows are otherwise unchanged, and
+// the hint on the member list is open.
+func TestMigration0045MemberDetails(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0045")); err != nil {
+		t.Fatal(err)
+	}
+	const ts = "2026-11-16T08:00:00Z"
+	for _, q := range []string{
+		`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000001', 'Erika', 'Muster', '2020-01-01', '` + ts + `', '` + ts + `')`,
+		`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000002', 'Max', 'Muster', '2019-01-01', '2025-06-30', '` + ts + `', '` + ts + `')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatalf("migrate to 0045 with members: %v", err)
+	}
+	var n, empty int
+	if err := db.QueryRow(`SELECT count(*), sum(member_number IS NULL AND email IS NULL AND phone IS NULL AND street IS NULL AND postal_code IS NULL
+		AND city IS NULL AND country IS NULL AND birth_date IS NULL AND updated_at = '`+ts+`') FROM members`).Scan(&n, &empty); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 || empty != 2 {
+		t.Fatalf("members after 0045: %d, %d untouched", n, empty)
+	}
+	var fields, wizard string
+	if err := db.QueryRow(`SELECT fields, wizard FROM member_field_config`).Scan(&fields, &wizard); err != nil {
+		t.Fatal(err)
+	}
+	if fields != "" || wizard != "open" {
+		t.Fatalf("config after 0045: %q, %q", fields, wizard)
+	}
+}

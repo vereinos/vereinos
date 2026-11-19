@@ -23,6 +23,7 @@ import { GUEST_ACCESS_PATH, GUEST_SIGN_OUT_PATH, GUEST_PATH, GUEST_START_PATH, H
 import { HELP_PATH } from '@/lib/help';
 import { INBOX_PATH } from '@/lib/inbox';
 import { MAIL_PATH } from '@/lib/mail';
+import { MEMBER_FIELDS_PATH } from '@/lib/member-fields';
 import { CONNECT_PATH } from '@/lib/mcp';
 import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { MEMBERS_PATH } from '@/lib/members';
@@ -37,6 +38,7 @@ import { AccountDataPage } from '@/pages/account-data';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminAiPage } from '@/pages/admin-ai';
 import { AdminClubPage } from '@/pages/admin-club';
+import { AdminMemberFieldsPage } from '@/pages/admin-member-fields';
 import { AdminDepartmentsPage } from '@/pages/admin-departments';
 import { AdminErasuresPage } from '@/pages/admin-erasures';
 import { AdminExportPage } from '@/pages/admin-export';
@@ -217,6 +219,7 @@ export function App() {
               <Route element={<RequireRight anyOf={[RIGHT_CLUB_WRITE]} />}>
                 <Route path={CLUB_WIZARD_PATH} element={<ClubWizardPage />} />
                 <Route path={MAIL_PATH} element={<AdminMailPage />} />
+                <Route path={MEMBER_FIELDS_PATH} element={<AdminMemberFieldsPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ]} />}>
                 <Route path={DOMAIN_PATH} element={<DomainPage />} />
