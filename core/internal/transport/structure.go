@@ -288,9 +288,6 @@ func (p Plan) confirmed(structure bool, reach map[string]int) bool {
 	return true
 }
 
-// needsConfirmation reports whether p needs any confirmation.
-func (p Plan) needsConfirmation() bool { return !p.confirmed(false, nil) }
-
 // counts are the numbers of structure steps per area for the audit log.
 func (p Plan) counts() (depts, fees, grps, binds int) {
 	for _, s := range p.Steps {

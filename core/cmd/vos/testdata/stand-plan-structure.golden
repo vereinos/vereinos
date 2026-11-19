@@ -2,37 +2,37 @@ testdata/stand-struct-test.json -> testdata/stand-struct-prod.json
 1. role_create: trainer: name "Trainer \u202e"; rights +core.members.read +core.roles.read +core.roles.write
    no command by hand: vos stand apply TARGET.json, confirmed in the browser
 2. department_create: tennis: name "Tennis"; at the top
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply --with-departments TARGET.json, confirmed step by step in the browser
 3. department_create: tennis-jugend: name "Jugend"; below tennis
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply --with-departments TARGET.json, confirmed step by step in the browser
 4. department_update: fussball: name "Fußball" -> "Fußball e.V."
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply --with-departments TARGET.json, confirmed step by step in the browser
 5. fee_type_create: fussball/erwachsene: name "Erwachsene"
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply --with-departments TARGET.json, confirmed step by step in the browser
 6. fee_type_create: tennis/voll: name "Voll"
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply --with-departments TARGET.json, confirmed step by step in the browser
 7. fee_type_update: fussball/jugend: name "Jugend" -> "Jugendliche"
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply --with-departments TARGET.json, confirmed step by step in the browser
 8. group_create: ordner: manual group, name "Ordner"
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 9. group_create: tennis: rule group, name "Tennis"; rule fussball/erwachsene, tennis (with sub-departments)
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 10. group_create: vereinsheim: rule group, name "Vereinsheim"; rule tennis-jugend
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 11. group_update: aktive: name "Aktive" -> "Aktive Jugend"; rule -> fussball (with sub-departments)
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 12. role_group_bind: trainer: bound to group aktive
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   by vos stand apply TARGET.json, confirmed step by step in the browser
    warning: everyone in group aktive gets the sensitive core.roles.write
 13. role_group_bind: vorstand: bound to group aktive
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 14. role_group_bind: kasse: bound to group ordner
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 15. role_group_bind: trainer: bound to group tennis
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   by vos stand apply TARGET.json, confirmed step by step in the browser
    warning: everyone in group tennis gets the sensitive core.roles.write
 16. role_group_bind: vorstand: bound to group vereinsheim
-   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   by vos stand apply TARGET.json, confirmed step by step in the browser
 17. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
    vos stand show --out NEW.json
    vos stand plan TARGET.json NEW.json

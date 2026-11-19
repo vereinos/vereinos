@@ -1497,7 +1497,10 @@
         },
         "transport": {
           "step": "Modul {{module}}: {{from}} → {{to}}",
-          "backup": "Vorher sichert der Supervisor alle Module (Backup)."
+          "backup": "Vorher sichert der Supervisor alle Module (Backup).",
+          "structureTitle": "Vereinsstruktur",
+          "withDepartments": "Mit Abteilungen und Beitragsarten.",
+          "confirmFirst": "Bestätige zuerst bei jedem Schritt der Vereinsstruktur, für wie viele Personen er wirkt."
         },
         "intro": "Diese Aktion wurde im Terminal auf dieser Seite eingegeben. Bestätige sie nur, wenn du sie selbst eingegeben hast.",
         "until": "Gültig bis {{time}}.",
@@ -1512,7 +1515,9 @@
           "failed": "Das hat nicht geklappt. Prüf die Verbindung und versuche es erneut.",
           "planChanged": "Der Stand dieser Installation hat sich seit dem Plan geändert. Es ist nichts passiert; gib den Befehl im Terminal noch einmal ein.",
           "rolesForbidden": "Diese Rollen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es ist nichts passiert.",
-          "rolesAppliedOnly": "Die Rollen sind angepasst, aber der Supervisor hat die Modul-Updates nicht gestartet. Gib den Befehl später noch einmal ein."
+          "rolesAppliedOnly": "Die Rollen sind angepasst, aber der Supervisor hat die Modul-Updates nicht gestartet. Gib den Befehl später noch einmal ein.",
+          "confirmationRequired": "Die Zahlen haben sich seit der Anfrage geändert. Es ist nichts passiert; gib den Befehl im Terminal noch einmal ein.",
+          "structure": "Die Vereinsstruktur ließ sich hier nicht anwenden. Den Grund zeigt das Terminal. Es ist nichts passiert."
         },
         "outcome": {
           "confirmed": "Bestätigt. Das Ergebnis erscheint im Terminal.",
@@ -3068,7 +3073,7 @@
       "nothing_to_transport": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren.",
       "unknown": "Diesen Plan kann VereinOS nicht anwenden.",
       "config_by_hand": "Diese Einstellungen ändert die Administration auf dem Server; danach den Transport erneut planen.",
-      "confirmation_required": "Eine Rolle aus der Datei ist hier an eine Regelgruppe gebunden und bekäme ein sensibles Recht dazu. Das muss jemand im Rollen-Editor mit der Zahl der betroffenen Personen bestätigen. Ergänze das Recht dort und wähle die Datei danach noch einmal."
+      "confirmation_required": "Bestätige jeden Schritt der Vereinsstruktur mit der Zahl der Personen, für die er wirkt."
     },
     "blocker": {
       "core": "Kern",
@@ -3090,7 +3095,13 @@
       "role_only_current": "nur auf dieser Installation; ein Transport löscht nie Rollen",
       "role_builtin": "eingebaute Rolle; sie kommt mit der Version des Kerns",
       "unknown": "unterscheidet sich",
-      "retention_shorter": "Die kürzere Frist löscht beim Neustart sofort und endgültig alle Mitglieder, deren Frist dann abgelaufen ist. Vorher den Kern sichern: {{command}}"
+      "retention_shorter": "Die kürzere Frist löscht beim Neustart sofort und endgültig alle Mitglieder, deren Frist dann abgelaufen ist. Vorher den Kern sichern: {{command}}",
+      "department_moved": "Die Abteilung liegt in der Datei an anderer Stelle; ein Transport verschiebt nie Abteilungen.",
+      "group_kind_differs": "Die Gruppe ist hier von anderer Art als in der Datei; ein Transport wechselt nie die Art.",
+      "key_missing": "Diese Abteilung oder Beitragsart gibt es hier nicht; die Gruppe und ihre Rollen bleiben weg.",
+      "binding_only_current": "nur hier mit der Gruppe verbunden; ein Transport löst nie eine Verbindung.",
+      "binding_admin": "admin und eingebaute Rollen kommen nie über eine Gruppe; übersprungen.",
+      "binding_role_missing": "Diese Rolle gibt es weder hier noch in der Datei; die Verbindung bleibt weg."
     },
     "release": {
       "title": "Transport freigeben",
@@ -3106,7 +3117,11 @@
       "confirmDetailRoles_other": "Dieser Transport: {{count}} Rollen.",
       "confirmDetailBoth": "Dieser Transport: Modul-Updates ({{updates}}) und Rollen ({{roles}}).",
       "planChanged": "Diese Installation hat sich inzwischen geändert. Hier ist der neue Plan; prüfe ihn noch einmal.",
-      "rolesAppliedJobFailed": "Die Rollen sind angepasst, die Modul-Updates aber nicht gestartet. Der Plan unten enthält nur noch die Module."
+      "rolesAppliedJobFailed": "Die Rollen sind angepasst, die Modul-Updates aber nicht gestartet. Der Plan unten enthält nur noch die Module.",
+      "confirmDetailStructure_one": "Dazu {{count}} Schritt der Vereinsstruktur.",
+      "confirmDetailStructure_other": "Dazu {{count}} Schritte der Vereinsstruktur.",
+      "confirmDetailStructureOnly_one": "Dieser Transport: {{count}} Schritt der Vereinsstruktur.",
+      "confirmDetailStructureOnly_other": "Dieser Transport: {{count}} Schritte der Vereinsstruktur."
     },
     "error": {
       "busy": "Auf dem Server läuft gerade ein anderer Vorgang des Supervisors. Versuche es in ein paar Minuten noch einmal.",
@@ -3119,7 +3134,12 @@
       "missing_requirement": "Eine Rolle aus der Datei hätte ein Recht ohne ein Recht, das es braucht, etwa „Mitglieder ändern“ ohne „Mitglieder lesen“. Ergänze das fehlende Recht in der anderen Installation und lade ihren Stand neu. Es hat sich nichts geändert.",
       "storage": "Dieser Browser lässt die Datei nicht merken. Wähle sie später noch einmal aus.",
       "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.",
-      "confirmation_required": "Eine Rolle ist hier an eine Regelgruppe gebunden und bekäme ein sensibles Recht dazu. Ergänze das Recht auf der Seite der Rolle, dort bestätigst du die Zahl der betroffenen Personen. Es hat sich nichts geändert."
+      "confirmation_required": "Bestätige jeden Schritt der Vereinsstruktur mit der Zahl der Personen, für die er wirkt. Es hat sich nichts geändert.",
+      "groupsRead": "Dieser Plan zeigt die Vereinsstruktur; dafür brauchst du das Recht „{{right}}“. Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
+      "rolesForbiddenRights_one": "Für die Vereinsstruktur fehlt dir das Recht „{{rights}}“. Frag jemanden aus dem Vorstand, der die Rollen vergibt. Es hat sich nichts geändert.",
+      "rolesForbiddenRights_other": "Für die Vereinsstruktur fehlen dir die Rechte „{{rights}}“. Frag jemanden aus dem Vorstand, der die Rollen vergibt. Es hat sich nichts geändert.",
+      "structure_conflict": "Diese Installation hat schon eine Abteilung, Beitragsart oder Gruppe mit diesem Namen, aber anderem Schlüssel. Benenne eine davon um und plane neu. Wer den Server betreut, findet den Schritt im Protokoll des Kerns. Es hat sich nichts geändert.",
+      "structure_invalid": "Diese Installation nimmt einen Schritt der Vereinsstruktur nicht an, etwa einen Namen mit unerlaubten Zeichen oder eine Gruppe zu viel. Wer den Server betreut, findet den Schritt im Protokoll des Kerns. Es hat sich nichts geändert."
     },
     "progress": {
       "title": "Fortschritt",
@@ -3255,7 +3275,43 @@
         "core_update_running": "Es läuft schon ein Kern-Update. Versuche es in ein paar Minuten noch einmal."
       }
     },
-    "confirmationHelp": "Hilfe: Rollen über Gruppen"
+    "structure": {
+      "title_one": "Vereinsstruktur: {{count}} Schritt",
+      "title_other": "Vereinsstruktur: {{count}} Schritte",
+      "intro": "Gruppen, Regeln und Verbindungen von Rollen mit Gruppen, auf Wunsch auch Abteilungen und Beitragsarten. Mitglieder und Konten bleiben, wie sie sind.",
+      "help": "Hilfe: Vereinsstruktur transportieren",
+      "withDepartments": "Abteilungen und Beitragsarten mitnehmen",
+      "withDepartmentsHint": "Aus, wenn ihr Abteilungen direkt hier pflegt. Beim Umschalten plant VereinOS neu.",
+      "confirmFirst": "Bestätige zuerst bei jedem Schritt der Vereinsstruktur, für wie viele Personen er wirkt.",
+      "departmentCreate": "Neue Abteilung „{{name}}“ ({{department}}), ganz oben",
+      "departmentCreateBelow": "Neue Abteilung „{{name}}“ ({{department}}) unter {{parent}}",
+      "departmentUpdate": "Abteilung {{department}} heißt künftig „{{name}}“",
+      "feeTypeCreate": "Neue Beitragsart „{{name}}“ ({{department}}/{{feeType}})",
+      "feeTypeUpdate": "Beitragsart {{department}}/{{feeType}} heißt künftig „{{name}}“",
+      "groupCreateRule": "Neue Gruppe nach Regel „{{name}}“ ({{group}})",
+      "groupCreateManual": "Neue Gruppe von Hand „{{name}}“ ({{group}})",
+      "groupRename": "Gruppe {{group}} heißt künftig „{{name}}“",
+      "groupUpdate": "Gruppe {{group}}",
+      "bind": "Rolle {{role}} wird mit Gruppe {{group}} verbunden",
+      "roleSensitive": "Rolle {{role}} bekommt ein sensibles Recht und ist mit einer Gruppe nach Regel verbunden",
+      "unknown": "Ein Schritt, den diese Seite nicht kennt",
+      "rule": "Regel: {{rule}}",
+      "ruleEmpty": "niemand",
+      "subtree": "mit Unterabteilungen",
+      "feeType": "nur Beitragsart {{feeType}}",
+      "sensitive": "Sensible Rechte: {{rights}}. Wer unter die Regel fällt, bekommt sie ohne weitere Rückfrage.",
+      "reach_one": "Wirkt für {{count}} Person – bestätigt",
+      "reach_other": "Wirkt für {{count}} Personen – bestätigt",
+      "reachNone": "Wirkt noch für niemanden – bestätigt"
+    },
+    "noteAdvice": {
+      "department_moved": "Soll sie umziehen, verschiebe sie unter „Verwaltung → Struktur“.",
+      "group_kind_differs": "Lege bei Bedarf eine neue Gruppe mit anderem Schlüssel an.",
+      "key_missing": "Schalte oben „Abteilungen und Beitragsarten mitnehmen“ ein oder lege sie unter „Verwaltung → Struktur“ an.",
+      "binding_only_current": "Soll sie weg, löse sie unter „Verwaltung → Rollen“.",
+      "binding_admin": "Gib die Rolle bei Bedarf einzelnen Konten unter „Verwaltung → Rollen“.",
+      "binding_role_missing": "Prüfe die Rollen in der Datei der anderen Installation."
+    }
   },
   "departments": {
     "title": "Abteilungen",

@@ -1497,7 +1497,10 @@
         },
         "transport": {
           "step": "Module {{module}}: {{from}} → {{to}}",
-          "backup": "Before that, the supervisor backs up all modules."
+          "backup": "Before that, the supervisor backs up all modules.",
+          "structureTitle": "Club structure",
+          "withDepartments": "With departments and fee types.",
+          "confirmFirst": "First confirm for every step of the club structure how many people it affects."
         },
         "intro": "This action was typed into the terminal on this page. Confirm it only if you typed it yourself.",
         "until": "Valid until {{time}}.",
@@ -1512,7 +1515,9 @@
           "failed": "That did not work. Check the connection and try again.",
           "planChanged": "The state of this installation has changed since the plan. Nothing happened; type the command in the terminal again.",
           "rolesForbidden": "You may not change these roles like this: you can only grant or take away rights you hold yourself. Nothing happened.",
-          "rolesAppliedOnly": "The roles are adjusted, but the supervisor did not start the module updates. Type the command again later."
+          "rolesAppliedOnly": "The roles are adjusted, but the supervisor did not start the module updates. Type the command again later.",
+          "confirmationRequired": "The numbers changed since the request. Nothing happened; enter the command in the terminal again.",
+          "structure": "The club structure could not be applied here. The terminal shows why. Nothing happened."
         },
         "outcome": {
           "confirmed": "Confirmed. The result appears in the terminal.",
@@ -3068,7 +3073,7 @@
       "nothing_to_transport": "This installation has these versions and roles already. There is nothing to transport.",
       "unknown": "VereinOS cannot apply this plan.",
       "config_by_hand": "The administration changes these settings on the server; then plan the transport again.",
-      "confirmation_required": "A role from the file is bound to a rule group here and would get a sensitive right. Someone has to confirm that in the role editor with the number of people affected. Add the right there and then choose the file again."
+      "confirmation_required": "Confirm every step of the club structure with the number of people it affects."
     },
     "blocker": {
       "core": "Core",
@@ -3090,7 +3095,13 @@
       "role_only_current": "only on this installation; a transport never deletes roles",
       "role_builtin": "built-in role; it comes with the version of the core",
       "unknown": "differs",
-      "retention_shorter": "At the restart the shorter period erases at once and for good all members whose period has then ended. Back up the core first: {{command}}"
+      "retention_shorter": "At the restart the shorter period erases at once and for good all members whose period has then ended. Back up the core first: {{command}}",
+      "department_moved": "The department lies elsewhere in the file; a transport never moves departments.",
+      "group_kind_differs": "The group is of another kind here than in the file; a transport never changes the kind.",
+      "key_missing": "This department or fee type does not exist here; the group and its roles are left out.",
+      "binding_only_current": "linked to the group only here; a transport never removes a link.",
+      "binding_admin": "admin and built-in roles never come through a group; skipped.",
+      "binding_role_missing": "This role exists neither here nor in the file; the link is left out."
     },
     "release": {
       "title": "Release the transport",
@@ -3106,7 +3117,11 @@
       "confirmDetailRoles_other": "This transport: {{count}} roles.",
       "confirmDetailBoth": "This transport: module updates ({{updates}}) and roles ({{roles}}).",
       "planChanged": "This installation has changed in the meantime. Here is the new plan; review it once more.",
-      "rolesAppliedJobFailed": "The roles are adjusted, but the module updates did not start. The plan below has only the modules left."
+      "rolesAppliedJobFailed": "The roles are adjusted, but the module updates did not start. The plan below has only the modules left.",
+      "confirmDetailStructure_one": "Plus {{count}} step of the club structure.",
+      "confirmDetailStructure_other": "Plus {{count}} steps of the club structure.",
+      "confirmDetailStructureOnly_one": "This transport: {{count}} step of the club structure.",
+      "confirmDetailStructureOnly_other": "This transport: {{count}} steps of the club structure."
     },
     "error": {
       "busy": "The supervisor is running another task on the server right now. Try again in a few minutes.",
@@ -3119,7 +3134,12 @@
       "missing_requirement": "A role of the file would have a right without a right it needs, such as “Edit members” without “Read members”. Add the missing right in the other installation and download its stand again. Nothing has changed.",
       "storage": "This browser does not let the page remember the file. Choose it again later.",
       "generic": "That did not work. Check the connection and try again.",
-      "confirmation_required": "A role is bound to a rule group here and would get a sensitive right. Add the right on the page of the role, where you confirm the number of people affected. Nothing has changed."
+      "confirmation_required": "Confirm every step of the club structure with the number of people it affects. Nothing has changed.",
+      "groupsRead": "This plan shows the club structure; for that you need the right “{{right}}”. Ask someone on the board who hands out roles.",
+      "rolesForbiddenRights_one": "For the club structure you lack the right “{{rights}}”. Ask someone on the board who hands out roles. Nothing has changed.",
+      "rolesForbiddenRights_other": "For the club structure you lack the rights “{{rights}}”. Ask someone on the board who hands out roles. Nothing has changed.",
+      "structure_conflict": "This installation already has a department, fee type or group of this name with another key. Rename one of them and plan again. Whoever runs the server finds the step in the log of the core. Nothing has changed.",
+      "structure_invalid": "This installation does not take a step of the club structure, such as a name with characters it does not allow or one group too many. Whoever runs the server finds the step in the log of the core. Nothing has changed."
     },
     "progress": {
       "title": "Progress",
@@ -3255,7 +3275,43 @@
         "core_update_running": "A core update is running already. Try again in a few minutes."
       }
     },
-    "confirmationHelp": "Help: roles through groups"
+    "structure": {
+      "title_one": "Club structure: {{count}} step",
+      "title_other": "Club structure: {{count}} steps",
+      "intro": "Groups, rules and links of roles to groups, on request also departments and fee types. Members and accounts stay as they are.",
+      "help": "Help: transporting the club structure",
+      "withDepartments": "Bring departments and fee types",
+      "withDepartmentsHint": "Off if you maintain departments here. When you turn it, VereinOS plans again.",
+      "confirmFirst": "First confirm for every step of the club structure how many people it affects.",
+      "departmentCreate": "New department “{{name}}” ({{department}}), at the top",
+      "departmentCreateBelow": "New department “{{name}}” ({{department}}) below {{parent}}",
+      "departmentUpdate": "Department {{department}} will be called “{{name}}”",
+      "feeTypeCreate": "New fee type “{{name}}” ({{department}}/{{feeType}})",
+      "feeTypeUpdate": "Fee type {{department}}/{{feeType}} will be called “{{name}}”",
+      "groupCreateRule": "New group by rule “{{name}}” ({{group}})",
+      "groupCreateManual": "New group by hand “{{name}}” ({{group}})",
+      "groupRename": "Group {{group}} will be called “{{name}}”",
+      "groupUpdate": "Group {{group}}",
+      "bind": "Role {{role}} is linked to group {{group}}",
+      "roleSensitive": "Role {{role}} gets a sensitive right and is linked to a group by rule",
+      "unknown": "A step this page does not know",
+      "rule": "Rule: {{rule}}",
+      "ruleEmpty": "nobody",
+      "subtree": "with sub-departments",
+      "feeType": "fee type {{feeType}} only",
+      "sensitive": "Sensitive rights: {{rights}}. Whoever falls under the rule gets them without asking again.",
+      "reach_one": "Affects {{count}} person – confirmed",
+      "reach_other": "Affects {{count}} people – confirmed",
+      "reachNone": "Affects nobody yet – confirmed"
+    },
+    "noteAdvice": {
+      "department_moved": "If it should move, move it under “Administration → Structure”.",
+      "group_kind_differs": "If needed, create a new group with another key.",
+      "key_missing": "Turn on “Bring departments and fee types” above or create it under “Administration → Structure”.",
+      "binding_only_current": "If it should go, remove it under “Administration → Roles”.",
+      "binding_admin": "If needed, give the role to single accounts under “Administration → Roles”.",
+      "binding_role_missing": "Check the roles in the file of the other installation."
+    }
   },
   "departments": {
     "title": "Departments",
