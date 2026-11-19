@@ -1,4 +1,4 @@
-import { RIGHT_HELP, RIGHT_PRINT, RIGHT_READ, RIGHT_WRITE } from '@/types';
+import { RIGHT_HELP, RIGHT_PRINT, RIGHT_READ, RIGHT_SALES, RIGHT_WRITE } from '@/types';
 
 /** The symbols of <vos-nav> this app uses (sdk/nav.md). */
 export type NavIcon = 'home' | 'map' | 'list' | 'drop' | 'inventory' | 'chart' | 'description';
@@ -23,6 +23,8 @@ const ITEMS: readonly NavItem[] = [
   { to: '/harvests', labelKey: 'nav.harvests', icon: 'chart', rights: [RIGHT_READ] },
   // Lots, fillings and labels are the keeper's own: the right to write.
   { to: '/honey', labelKey: 'nav.honey', icon: 'drop', rights: [RIGHT_WRITE] },
+  // Sales, customers and prices: a right of their own, which a person may hold alone (the quick sale is the start then).
+  { to: '/sales', labelKey: 'nav.sales', icon: 'description', rights: [RIGHT_SALES] },
   { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', rights: [RIGHT_READ] },
   { to: '/medicine-records', labelKey: 'nav.medicineRecords', icon: 'description', rights: [RIGHT_PRINT] },
 ];
@@ -40,6 +42,11 @@ export function helpOnly(rights: readonly string[]): boolean {
   return !rights.includes(RIGHT_READ) && rights.includes(RIGHT_HELP);
 }
 
+/** Whether a person may only sell: the sales right without the read or the help right; the start is the quick sale. */
+export function salesOnly(rights: readonly string[]): boolean {
+  return rights.includes(RIGHT_SALES) && !rights.includes(RIGHT_READ) && !rights.includes(RIGHT_HELP);
+}
+
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
 /** The `to` of the entry a path belongs to; null for paths outside the menu (the 404 page). */
@@ -49,6 +56,7 @@ export function activeItem(pathname: string): string | null {
   if (under(pathname, '/harvests') || /^\/apiaries\/[^/]+\/harvests\/new$/.test(pathname)) return '/harvests';
   if (under(pathname, '/apiaries')) return '/apiaries';
   if (under(pathname, '/honey')) return '/honey';
+  if (under(pathname, '/sales')) return '/sales';
   // Inspections belong to their hive.
   if (under(pathname, '/hives') || pathname.startsWith('/inspections/')) return '/hives';
   if (pathname === '/feed-types') return '/feed-types';

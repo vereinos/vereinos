@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { forgetInspection, invalidateSynced, keepPlans, useMe } from '@/api/hooks';
 import { ForeignEntries } from '@/components/foreign-entries';
 import { Layout } from '@/components/layout';
 import { ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
-import { helpOnly } from '@/lib/nav';
+import { helpOnly, salesOnly } from '@/lib/nav';
 import { signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
 import { ApiaryCreatePage, ApiaryEditPage } from '@/pages/apiary-form';
@@ -35,6 +35,14 @@ import { MedicineRecordsPage } from '@/pages/medicine-records';
 import { OverviewPage } from '@/pages/overview';
 import { QueuePage } from '@/pages/queue';
 import { RoundPage } from '@/pages/round/round-page';
+import { CustomerDetailPage } from '@/pages/sales/customer-detail';
+import { CustomersPage } from '@/pages/sales/customers';
+import { PricesPage } from '@/pages/sales/prices';
+import { QuickSalePage } from '@/pages/sales/quick-sale';
+import { SalesReportPage } from '@/pages/sales/report';
+import { SaleDetailPage } from '@/pages/sales/sale-detail';
+import { SaleListPage } from '@/pages/sales/sale-list';
+import { SalesSettingsPage } from '@/pages/sales/settings';
 import { SplitWizardPage } from '@/pages/split-wizard';
 import { TreatmentProductsPage } from '@/pages/treatment-products';
 import { clearExpired } from '@/lib/drafts';
@@ -80,8 +88,11 @@ export function App() {
   else {
     body = (
       <Routes>
-        {/* With the help right alone the start is "Heute": the shared apiaries and what is due there. */}
-        <Route path="/" element={helpOnly(me.data.rights) ? <HelperHomePage /> : <OverviewPage />} />
+        {/* With the help right alone the start is "Heute": the shared apiaries and what is due there; with the sales right alone the quick sale. */}
+        <Route
+          path="/"
+          element={salesOnly(me.data.rights) ? <Navigate to="/sales" replace /> : helpOnly(me.data.rights) ? <HelperHomePage /> : <OverviewPage />}
+        />
         <Route path="/apiaries" element={<ApiaryListPage />} />
         <Route path="/apiaries/create" element={<ApiaryCreatePage />} />
         <Route path="/apiaries/:id" element={<ApiaryDetailPage />} />
@@ -101,6 +112,14 @@ export function App() {
         <Route path="/medicine-records" element={<MedicineRecordsPage />} />
         <Route path="/medicine-records/keeper-profile" element={<KeeperProfilePage />} />
         <Route path="/queue" element={<QueuePage />} />
+        <Route path="/sales" element={<QuickSalePage />} />
+        <Route path="/sales/list" element={<SaleListPage />} />
+        <Route path="/sales/customers" element={<CustomersPage />} />
+        <Route path="/sales/customers/:id" element={<CustomerDetailPage />} />
+        <Route path="/sales/prices" element={<PricesPage />} />
+        <Route path="/sales/report" element={<SalesReportPage />} />
+        <Route path="/sales/settings" element={<SalesSettingsPage />} />
+        <Route path="/sales/:id" element={<SaleDetailPage />} />
         <Route path="/hives" element={<HiveListPage />} />
         <Route path="/hives/create" element={<HiveCreatePage />} />
         <Route path="/hives/:id" element={<HiveDetailPage />} />

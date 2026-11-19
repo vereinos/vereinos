@@ -1,6 +1,6 @@
 import { useMe } from '@/api/hooks';
 import { canEditAt } from '@/lib/rights';
-import { type ApiaryRole, RIGHT_PRINT, RIGHT_WRITE } from '@/types';
+import { type ApiaryRole, RIGHT_PRINT, RIGHT_SALES, RIGHT_WRITE } from '@/types';
 
 // Only the server decides; the UI just hides what would be refused.
 
@@ -13,6 +13,8 @@ export interface Permissions {
   manageApiary: (role: ApiaryRole | undefined) => boolean;
   /** May see the medicine record and edit the keeper data of its head (always one's own). */
   print: boolean;
+  /** May sell, keep customers and see the sales of a lot. */
+  sales: boolean;
 }
 
 export function usePermissions(): Permissions {
@@ -21,6 +23,7 @@ export function usePermissions(): Permissions {
   return {
     write,
     print: rights.includes(RIGHT_PRINT),
+    sales: rights.includes(RIGHT_SALES),
     editHives: (role) => canEditAt(rights, role),
     manageApiary: (role) => write && role === 'OWNER',
   };

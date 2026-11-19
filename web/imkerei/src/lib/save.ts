@@ -4,7 +4,7 @@
 // gets its ID here, in the browser: the module takes a repeat of the same
 // command as the same record (200 instead of 201), so sending it again after
 // a lost answer never stores it twice.
-import type { Batch, InspectionInput, QuickCheckInput } from '@/types';
+import type { Batch, InspectionInput, QuickCheckInput, SaleInput } from '@/types';
 import { ACCOUNT_HEADER, ApiError, request } from './api';
 
 export type SaveKind =
@@ -20,7 +20,8 @@ export type SaveKind =
   | 'plan.create'
   | 'plan.reschedule'
   | 'plan.cancel'
-  | 'plan.record';
+  | 'plan.record'
+  | 'sale.create';
 
 export interface SaveCommand {
   /** The ID of the command itself, not of the record. */
@@ -175,6 +176,17 @@ export function batchInspectCommand(batchId: string, input: InspectionCreate): S
     `/api/batch-inspections/${encodeURIComponent(batchId)}/inspect`,
     plain({ ...input, id: input.id ?? newId() }),
   );
+}
+
+/**
+ * POST /api/sales of the quick sale: the ID of the command is the clientId,
+ * so a repeat from the offline queue, even days later, finds the sale
+ * written then instead of booking it twice. Only items, quantities,
+ * prices, channel, payment and day; a sale with a customer never waits.
+ */
+export function saleCreateCommand(input: Omit<SaleInput, 'clientId'>): SaveCommand {
+  const cmd = command('sale.create', 'POST', '/api/sales', {});
+  return { ...cmd, body: plain({ ...input, clientId: cmd.id }) };
 }
 
 const batchPath = (batchId: string) => `/api/batch-inspections/${encodeURIComponent(batchId)}`;

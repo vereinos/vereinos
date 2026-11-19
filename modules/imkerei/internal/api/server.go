@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -158,7 +159,8 @@ type Store interface {
 	SalesSettings(ctx context.Context, actor store.Actor) (bool, error)
 	PutSalesSettings(ctx context.Context, actor store.Actor, commercial bool) (bool, error)
 	CreateSale(ctx context.Context, actor store.Actor, in store.SaleInput) (store.Sale, []store.StockWarning, bool, error)
-	Sales(ctx context.Context, actor store.Actor, from, to *time.Time) ([]store.Sale, error)
+	Sales(ctx context.Context, actor store.Actor, from, to *time.Time, limit int) ([]store.Sale, bool, error)
+	SalesSummary(ctx context.Context, actor store.Actor, year int) (store.SalesSummary, error)
 	Sale(ctx context.Context, actor store.Actor, id string) (store.Sale, error)
 	ReverseSale(ctx context.Context, actor store.Actor, id string) (store.Sale, error)
 	SaleTrace(ctx context.Context, actor store.Actor, lot string) ([]store.SaleTraceLine, error)
@@ -273,7 +275,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("/api/", s.api(func(w http.ResponseWriter, r *http.Request, _ *session.Session) {
 		writeError(w, http.StatusNotFound, "Cannot "+r.Method+" route")
 	}))
-	mux.HandleFunc("GET /api/me", s.api(s.me))
+	mux.HandleFunc("GET /api/me", s.apiAnyRight(s.me, RightRead, RightHelp, RightSales))
 	mux.HandleFunc("GET /api/apiaries", s.api(s.listApiaries))
 	mux.HandleFunc("POST /api/apiaries", s.api(s.createApiary))
 	mux.HandleFunc("GET /api/apiaries/{id}", s.api(s.getApiary))
@@ -376,6 +378,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/sales", s.apiRight(RightSales, s.createSale))
 	mux.HandleFunc("GET /api/sales/trace", s.apiRight(RightSales, s.saleTrace))
 	mux.HandleFunc("GET /api/sales/csv", s.apiRight(RightSales, s.salesCSV))
+	mux.HandleFunc("GET /api/sales/summary", s.apiRight(RightSales, s.salesSummary))
 	mux.HandleFunc("GET /api/sales/{id}", s.apiRight(RightSales, s.getSale))
 	mux.HandleFunc("PATCH /api/sales/{id}", salesImmutable)
 	mux.HandleFunc("DELETE /api/sales/{id}", salesImmutable)
@@ -517,6 +520,33 @@ func (s *server) apiUpload(h func(http.ResponseWriter, *http.Request, *session.S
 	return s.apiWith(RightWrite, bodyMultipart, h)
 }
 
+// apiAnyRight wraps a GET of /api that needs one of rights: sign-in
+// configured (503), session (401), the account the offline queue names
+// (412), one of the rights (403). GET /api/me uses it: it hands out no
+// data of apiaries or sales, and the UI cannot start without it.
+func (s *server) apiAnyRight(h func(http.ResponseWriter, *http.Request, *session.Session), rights ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Sessions == nil {
+			writeError(w, http.StatusServiceUnavailable, codeNotConfigured)
+			return
+		}
+		sess, ok := s.Sessions.Lookup(r)
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "Unauthorized")
+			return
+		}
+		if !s.accountMatches(r, sess) {
+			writeError(w, http.StatusPreconditionFailed, codeAccountMismatch)
+			return
+		}
+		if !slices.ContainsFunc(rights, sess.Has) {
+			writeError(w, http.StatusForbidden, "Forbidden resource")
+			return
+		}
+		h(w, r, sess)
+	}
+}
+
 // bodyKind is what apiWith asks of the body of POST, PATCH and PUT.
 type bodyKind int
 
@@ -652,7 +682,6 @@ var helperPrefixes = []string{"/api/hives", "/api/inspections", "/api/actions", 
 // helperRoutes are the other routes RightHelp opens; true means only for
 // one apiary (apiaryScope: the keeper's feed types and products there).
 var helperRoutes = map[string]bool{
-	"GET /api/me":                           false,
 	"GET /api/apiaries":                     false,
 	"GET /api/apiaries/{id}":                false,
 	"GET /api/today/round/{apiaryId}":       false,

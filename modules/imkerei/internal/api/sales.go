@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
@@ -303,35 +304,59 @@ func (s *server) createSale(w http.ResponseWriter, r *http.Request, sess *sessio
 	}{out, ws})
 }
 
-// salePeriod reads the optional from and to of r.
-func salePeriod(r *http.Request) (from, to *time.Time, err error) {
+// Bounds of the list and the CSV of sales.
+const (
+	// salesDefaultDays is how far back the list and the CSV go without
+	// from.
+	salesDefaultDays = 365
+	// maxSalesList is the most sales the list returns, the newest; the
+	// header HeaderTruncated tells there were more.
+	maxSalesList = 1000
+	// maxSalesCSVDays is the longest period of the CSV in days.
+	maxSalesCSVDays = 366
+)
+
+// HeaderTruncated is set to 1 on a list that holds only the newest
+// entries.
+const HeaderTruncated = "X-Imkerei-Truncated"
+
+// salePeriod reads from and to of r: without from salesDefaultDays before
+// today, without to the end of today, both in the club time zone.
+func (s *server) salePeriod(r *http.Request) (from, to time.Time, err error) {
 	q := r.URL.Query()
-	var bounds [2]*time.Time
-	for i, name := range []string{"from", "to"} {
-		v := q.Get(name)
+	loc := s.Store.Location()
+	y, m, d := s.Now().In(loc).Date()
+	to = time.Date(y, m, d+1, 0, 0, 0, 0, loc).Add(-time.Millisecond)
+	from = time.Date(y, m, d-salesDefaultDays, 0, 0, 0, 0, loc)
+	for _, b := range []struct {
+		name string
+		dst  *time.Time
+	}{{"from", &from}, {"to", &to}} {
+		v := q.Get(b.name)
 		if v == "" {
 			continue
 		}
 		t, err := parseDate(v)
 		if err != nil {
-			return nil, nil, badRequest(name + " must be an ISO 8601 date-time")
+			return time.Time{}, time.Time{}, badRequest(b.name + " must be an ISO 8601 date-time")
 		}
-		bounds[i] = &t
+		*b.dst = t
 	}
-	if bounds[0] != nil && bounds[1] != nil && bounds[0].After(*bounds[1]) {
-		return nil, nil, badRequest("from must not be after to")
+	if from.After(to) {
+		return time.Time{}, time.Time{}, badRequest("from must not be after to")
 	}
-	return bounds[0], bounds[1], nil
+	return from, to, nil
 }
 
-// listSales is GET /api/sales?from=&to=: the sales, newest first.
+// listSales is GET /api/sales?from=&to=: the sales, newest first, at most
+// maxSalesList of them.
 func (s *server) listSales(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	from, to, err := salePeriod(r)
+	from, to, err := s.salePeriod(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	list, err := s.Store.Sales(r.Context(), s.actor(r, sess), from, to)
+	list, truncated, err := s.Store.Sales(r.Context(), s.actor(r, sess), &from, &to, maxSalesList)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -344,6 +369,68 @@ func (s *server) listSales(w http.ResponseWriter, r *http.Request, sess *session
 			return
 		}
 		out = append(out, j)
+	}
+	if truncated {
+		w.Header().Set(HeaderTruncated, "1")
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type salesSumJSON struct {
+	Count      int   `json:"count"`
+	GrossCents int64 `json:"grossCents"`
+	VatCents   int64 `json:"vatCents"`
+}
+
+// salesSummary is GET /api/sales/summary?year=: per month, channel and
+// payment the receipts, gross and tax of the year, reversals negative.
+func (s *server) salesSummary(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	year := s.Now().In(s.Store.Location()).Year()
+	if v := r.URL.Query().Get("year"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 2000 || n > 2200 {
+			s.fail(w, r, badRequest("year must be a year from 2000 to 2200"))
+			return
+		}
+		year = n
+	}
+	sum, err := s.Store.SalesSummary(r.Context(), s.actor(r, sess), year)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type monthJSON struct {
+		Month int `json:"month"`
+		salesSumJSON
+	}
+	type channelJSON struct {
+		Channel string `json:"channel"`
+		salesSumJSON
+	}
+	type paymentJSON struct {
+		Payment string `json:"payment"`
+		salesSumJSON
+	}
+	conv := func(x store.SalesSum) salesSumJSON { return salesSumJSON{x.Count, x.GrossCents, x.VatCents} }
+	out := struct {
+		Year      int           `json:"year"`
+		Reversals int           `json:"reversals"`
+		Months    []monthJSON   `json:"months"`
+		Channels  []channelJSON `json:"channels"`
+		Payments  []paymentJSON `json:"payments"`
+	}{Year: year, Reversals: sum.Reversals, Months: make([]monthJSON, 0, 12), Channels: []channelJSON{}, Payments: []paymentJSON{}}
+	for i, m := range sum.Months {
+		out.Months = append(out.Months, monthJSON{i + 1, conv(m)})
+	}
+	for _, c := range store.SaleChannels {
+		if x, ok := sum.Channels[c]; ok {
+			out.Channels = append(out.Channels, channelJSON{c, conv(x)})
+		}
+	}
+	for _, p := range store.SalePayments {
+		if x, ok := sum.Payments[p]; ok {
+			out.Payments = append(out.Payments, paymentJSON{p, conv(x)})
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -422,14 +509,20 @@ func (s *server) saleTrace(w http.ResponseWriter, r *http.Request, sess *session
 	writeJSON(w, http.StatusOK, out)
 }
 
-// salesCSV is GET /api/sales/csv?from=&to=: a row per line of a sale.
+// salesCSV is GET /api/sales/csv?from=&to=: a row per line of a sale,
+// for at most maxSalesCSVDays days.
 func (s *server) salesCSV(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	from, to, err := salePeriod(r)
+	from, to, err := s.salePeriod(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	list, err := s.Store.Sales(r.Context(), s.actor(r, sess), from, to)
+	loc := s.Store.Location()
+	if days := daysBetween(from.In(loc), to.In(loc)) + 1; days > maxSalesCSVDays {
+		s.fail(w, r, badRequest("the period of the CSV must be at most 366 days"))
+		return
+	}
+	list, _, err := s.Store.Sales(r.Context(), s.actor(r, sess), &from, &to, 0)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -630,4 +723,13 @@ func (s *server) exportCustomer(w http.ResponseWriter, r *http.Request, sess *se
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// daysBetween counts the calendar days from the day of a to that of b.
+// The dates are taken as they read in the club time zone and compared at
+// UTC midnight, so a day with a clock change still counts as one day.
+func daysBetween(a, b time.Time) int {
+	da := time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.UTC)
+	db := time.Date(b.Year(), b.Month(), b.Day(), 0, 0, 0, 0, time.UTC)
+	return int(db.Sub(da).Hours() / 24)
 }

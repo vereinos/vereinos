@@ -6,6 +6,15 @@ import type {
   ApiaryList,
   ApiaryMember,
   Batch,
+  Customer,
+  CustomerDeleted,
+  CustomerInput,
+  Sale,
+  SaleList,
+  SaleProduct,
+  SaleProductInput,
+  SalesSummary,
+  SaleTrace,
   BatchCurrent,
   BoxInput,
   Directory,
@@ -89,6 +98,16 @@ export async function request<T>(
   body?: unknown,
   options: { signIn?: boolean; headers?: Record<string, string> } = {},
 ): Promise<T> {
+  return (await requestWithHeaders<T>(method, path, body, options)).data;
+}
+
+/** request with the headers of the answer, for the few that carry more than the body (X-Imkerei-Truncated). */
+export async function requestWithHeaders<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options: { signIn?: boolean; headers?: Record<string, string> } = {},
+): Promise<{ data: T; headers: Headers }> {
   let resp: Response;
   try {
     resp = await fetch(path, {
@@ -106,9 +125,9 @@ export async function request<T>(
   }
   if (!resp.ok) throw new ApiError(resp.status, await errorBody(resp));
   if (resp.status === 204 || !(resp.headers.get('Content-Type') ?? '').includes('json')) {
-    return undefined as T;
+    return { data: undefined as T, headers: resp.headers };
   }
-  return (await resp.json()) as T;
+  return { data: (await resp.json()) as T, headers: resp.headers };
 }
 
 const id = encodeURIComponent;
@@ -358,4 +377,24 @@ export const api = {
   updateJarType: (jarTypeId: string, input: JarTypeInput) => request<JarType>('PATCH', `/api/honey/jar-types/${id(jarTypeId)}`, input),
   /** 409 once honey was filled into the container. */
   deleteJarType: (jarTypeId: string) => request<void>('DELETE', `/api/honey/jar-types/${id(jarTypeId)}`),
+
+  // Sales, online only but the quick sale (lib/save.ts saleCreateCommand).
+  saleProducts: (account?: string) => request<SaleProduct[]>('GET', '/api/sales/products', undefined, as(account)),
+  setSalePrice: (itemId: string, input: SaleProductInput) => request<SaleProduct>('PUT', `/api/sales/products/${id(itemId)}`, input),
+  salesSettings: () => request<{ commercial: boolean }>('GET', '/api/sales/settings'),
+  putSalesSettings: (commercial: boolean) => request<{ commercial: boolean }>('PUT', '/api/sales/settings', { commercial }),
+  /** The sales of the period (query of lib/sales.ts periodQuery), newest first, at most 1000. */
+  sales: async (query: string): Promise<SaleList> => {
+    const { data, headers } = await requestWithHeaders<Sale[]>('GET', `/api/sales?${query}`);
+    return { sales: data, truncated: headers.get('X-Imkerei-Truncated') === '1' };
+  },
+  sale: (saleId: string) => request<Sale>('GET', `/api/sales/${id(saleId)}`),
+  reverseSale: (saleId: string) => request<Sale>('POST', `/api/sales/${id(saleId)}/reverse`),
+  salesSummary: (year: number) => request<SalesSummary>('GET', `/api/sales/summary?year=${year}`),
+  saleTrace: (lotNumber: string) => request<SaleTrace>('GET', `/api/sales/trace?lot=${id(lotNumber)}`),
+  customers: () => request<Customer[]>('GET', '/api/customers'),
+  customer: (customerId: string) => request<Customer>('GET', `/api/customers/${id(customerId)}`),
+  createCustomer: (input: CustomerInput) => request<Customer>('POST', '/api/customers', input),
+  updateCustomer: (customerId: string, input: CustomerInput) => request<Customer>('PATCH', `/api/customers/${id(customerId)}`, input),
+  deleteCustomer: (customerId: string) => request<CustomerDeleted>('DELETE', `/api/customers/${id(customerId)}`),
 };

@@ -14,6 +14,7 @@ import {
   type OfflineApiary,
   type Round,
   type RoundHive,
+  type SaleProduct,
   type UserFeedType,
 } from '@/types';
 import { batchOnly, projectBatch, type StoredBatch } from './batch-local';
@@ -35,6 +36,7 @@ import {
   removeSnapshot,
   SNAPSHOT_MAX_AGE_MS,
   snapshotKeys,
+  updateSnapshot,
   withSyncLock,
 } from './queue';
 import { canEditAt, mayEdit } from './rights';
@@ -580,4 +582,35 @@ export async function localBatches(apiaryId: string, now = new Date()): Promise<
     if (local && local.batch.apiaryId === apiaryId) out.push(local);
   }
   return out.sort((a, b) => b.batch.createdAt.localeCompare(a.batch.createdAt));
+}
+
+/** The items of the quick sale (3e-ii): name, price, tax rate and stock, nothing about people. */
+export const SALE_PRODUCTS = 'sales.products';
+
+/** After GET /api/sales/products: only the fields the tiles show. */
+export async function saveSaleProducts(list: SaleProduct[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
+  const data: SaleProduct[] = list.map((p) => ({
+    itemId: p.itemId,
+    name: p.name,
+    category: p.category,
+    unit: p.unit,
+    quantity: p.quantity,
+    salePriceCents: p.salePriceCents,
+    vatRateBp: p.vatRateBp,
+    vatRateDefault: p.vatRateDefault,
+  }));
+  await putSnapshot({ key: SALE_PRODUCTS, at: now.toISOString(), data });
+}
+
+/** The items of the quick sale from the device, null without a fresh snapshot. */
+export async function offlineSaleProducts(now = new Date()): Promise<{ at: string; products: SaleProduct[] } | null> {
+  const snap = await freshSnapshot<SaleProduct[]>(SALE_PRODUCTS, now);
+  return snap ? { at: snap.at, products: snap.data } : null;
+}
+
+/** A sale went into the queue: the stock on the device goes down by it, so the tiles show what is left. */
+export async function takeSaleProducts(counts: Readonly<Record<string, number>>): Promise<void> {
+  if (!(await ownStore())) return;
+  await updateSnapshot<SaleProduct[]>(SALE_PRODUCTS, (list) => list.map((p) => ({ ...p, quantity: p.quantity - (counts[p.itemId] ?? 0) })));
 }

@@ -29,7 +29,8 @@ export function moreButton(page: Page): Locator {
 
 /**
  * Opens an entry of the module menu, through "Mehr" when it is there. The
- * test person may print, so Futtersorten and Bestandsbuch are under "Mehr".
+ * test person may sell and print, so Ernten, Honig, Verkauf, Futtersorten
+ * and Bestandsbuch are under "Mehr".
  */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
   await expect(menu(page)).toBeVisible();

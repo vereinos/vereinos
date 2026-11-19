@@ -35,9 +35,10 @@ describe('imkerei sources', () => {
   // without notes or persons, cleared at every 401 (lib/drafts.ts); queue.ts
   // the offline queue and its snapshots (2g-i), with fixed retention;
   // honey.ts the last label sheet and "Jetzt nicht" of the honey
-  // introduction, no data of the server (3c-ii).
+  // introduction, no data of the server (3c-ii); sales.ts the last channel
+  // of the quick sale and the time of "Jetzt nicht" of its setup (3e-ii).
   it('keep no API data in the browser', () => {
-    const allowed = ['./lib/session.ts', './lib/drafts.ts', './lib/queue.ts', './lib/honey.ts'];
+    const allowed = ['./lib/session.ts', './lib/drafts.ts', './lib/queue.ts', './lib/honey.ts', './lib/sales.ts'];
     for (const [file, content] of Object.entries(sources)) {
       if (file.startsWith('./test/') || allowed.includes(file)) continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient/);

@@ -19,7 +19,8 @@
     "inventory": "Lager",
     "harvests": "Ernten",
     "medicineRecords": "Bestandsbuch",
-    "honey": "Honig"
+    "honey": "Honig",
+    "sales": "Verkauf"
   },
   "notFound": {
     "title": "Nicht gefunden",
@@ -36,7 +37,7 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen und geplante Durchsichten speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen, geplante Durchsichten und der Schnellverkauf ohne Kunde speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
     "reason": "Ohne Netz geht Speichern und Löschen nicht.",
     "snapshot": "Ohne Netz – Stand vom {{time}}",
     "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert.",
@@ -1312,6 +1313,9 @@
         "reschedule": "Durchsicht verschieben",
         "cancel": "Durchsicht absagen",
         "record": "Geplante Durchsicht erfassen"
+      },
+      "sale": {
+        "create": "Verkauf"
       }
     },
     "createdAt": "Erfasst",
@@ -1366,7 +1370,10 @@
     "deleteAnywayTitle": "Durchsicht trotzdem löschen?",
     "deleteAnywayText": "Die Durchsicht wird so, wie sie jetzt auf dem Server steht, endgültig gelöscht – auch mit dem, was anderswo geändert wurde.",
     "deleteTreatment": "Die Durchsicht hat eine Behandlung. Löschen geht nur über die Durchsicht-Seite.",
-    "toInspection": "Zur Durchsicht"
+    "toInspection": "Zur Durchsicht",
+    "saleTerm": "Verkauf",
+    "sale_one": "{{count}} Position, {{total}}",
+    "sale_other": "{{count}} Positionen, {{total}}"
   },
   "foreignEntries": {
     "title": "Einträge eines anderen Kontos",
@@ -1877,6 +1884,224 @@
     "harvests": {
       "title": "Ernten der Charge",
       "none": "Keine Ernte in dieser Charge."
+    },
+    "sales": {
+      "title": "Verkäufe",
+      "empty": "Aus dieser Charge ist noch nichts verkauft.",
+      "quantity": "{{quantity}} × {{item}}",
+      "reseller": "Wiederverkäufer"
+    }
+  },
+  "sales": {
+    "anonymous": "anonym",
+    "offlineOnly": "Ohne Netz geht das nicht. Nur der Schnellverkauf ohne Kunde speichert auf dem Gerät.",
+    "nav": {
+      "label": "Verkauf",
+      "quick": "Schnellverkauf",
+      "list": "Verkäufe",
+      "customers": "Kunden",
+      "prices": "Preise",
+      "report": "Auswertung",
+      "settings": "Einstellungen"
+    },
+    "channel": {
+      "FARM_GATE": "Hoftor",
+      "MARKET": "Markt",
+      "RESELLER": "Wiederverkäufer",
+      "ONLINE": "Online",
+      "GIFT": "Geschenk",
+      "OWN_USE": "Eigenverbrauch",
+      "OTHER": "Sonstiges"
+    },
+    "payment": {
+      "CASH": "bar",
+      "CARD": "unbar",
+      "TRANSFER": "Überweisung",
+      "NONE": "ohne Bezahlung"
+    },
+    "error": {
+      "offline": "Keine Verbindung. Bitte versuche es mit Netz noch einmal.",
+      "invalid": "Das hat nicht geklappt: Eine Angabe passt nicht. Bitte prüfe die Eingaben.",
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "notFound": "Das gibt es nicht mehr. Lade die Seite neu.",
+      "conflict": "Das geht so nicht mehr, jemand hat es inzwischen geändert. Lade die Seite neu.",
+      "other": "Das hat nicht geklappt. Bitte versuche es gleich noch einmal."
+    },
+    "quick": {
+      "title": "Schnellverkauf",
+      "products": "Ware",
+      "addOne": "eins dazu",
+      "removeOne": "{{name}}: eins weniger",
+      "countOf_one": "{{name}}: {{count}} gewählt",
+      "countOf_other": "{{name}}: {{count}} gewählt",
+      "noPrice": "kein Preis",
+      "vat": "{{rate}} USt",
+      "stock": "Bestand: {{quantity}} {{unit}}",
+      "overStock": "Mehr als im Bestand",
+      "overStockSummary": "Mehr als im Bestand: {{items}}. Du kannst trotzdem verkaufen; der Bestand wird dann negativ.",
+      "empty": "Noch keine Ware zum Verkaufen. Fülle Honig in Gläser ab oder lege sonstige Artikel im Lager an.",
+      "toHoney": "Zum Honig",
+      "missingPrices": "Ware ohne Preis lässt sich nicht verkaufen.",
+      "payment": "Bezahlung",
+      "paymentCASH": "Bar",
+      "paymentCARD": "Unbar",
+      "noPayment": "Geschenk und Eigenverbrauch gehen ohne Bezahlung und ohne Erlös (0 €).",
+      "channel": "Verkaufsweg",
+      "customer": "Kunde (freiwillig)",
+      "customerNeeded": "Kunde (nötig bei Wiederverkäufern)",
+      "anonymous": "ohne Kunde (anonym)",
+      "customerOffline": "Kunden gibt es nur mit Netz. Ohne Kunde kannst du weiter verkaufen; der Verkauf wird später übertragen.",
+      "resellerHint": "Ein Verkauf an Wiederverkäufer braucht einen Kunden.",
+      "total": "Summe: {{total}}",
+      "totalHint": "Die verbindliche Summe rechnet der Server und zeigt sie auf dem Beleg.",
+      "sell": "Verkaufen",
+      "checkRates": "Bei Ware mit „bitte prüfen“ ist der Steuersatz nur vorgegeben.",
+      "toPrices": "Zu den Preisen"
+    },
+    "receipt": {
+      "title": "Verkauft",
+      "queuedTitle": "Auf dem Gerät gespeichert",
+      "number": "Beleg {{number}}",
+      "numberLater": "Nummer folgt beim Abgleich",
+      "queuedText": "Der Verkauf wird übertragen, sobald wieder Netz da ist. Dann bekommt er seine Belegnummer.",
+      "line": "{{quantity}} × {{name}}",
+      "total": "Summe",
+      "stockWarning": "Mehr verkauft als im Lager: {{items}}. Bitte prüfe den Bestand.",
+      "stockItem": "{{name}} (Bestand {{available}})",
+      "next": "Nächster Verkauf",
+      "open": "Beleg ansehen",
+      "reverse": "Falsch verkauft? Stornieren",
+      "reversed": "Storniert. Die Ware ist zurück im Lager.",
+      "reverseLater": "Falsch verkauft? Stornieren lässt sich der Verkauf, sobald er übertragen ist: unter „Verkäufe“ am Beleg."
+    },
+    "setup": {
+      "title": "Verkauf einrichten",
+      "step": "Schritt {{step}} von {{total}}",
+      "pricesTitle": "Preise",
+      "pricesText": "Trage für jede Ware den Bruttopreis ein, also den Preis, den die Kundschaft zahlt. Der Steuersatz ist vorgegeben (Honig 7 %, Sonstiges 19 %); bitte prüfe ihn.",
+      "commercialTitle": "Hobby oder gewerblich",
+      "next": "Weiter",
+      "back": "Zurück",
+      "done": "Fertig",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "unsavedOffline": "Ohne Netz lassen sich die eingetragenen Preise nicht speichern. Sie bleiben hier stehen; versuche es mit Netz noch einmal. „Später“ und „Jetzt nicht“ verwerfen sie.",
+      "unsavedFailed": "Nicht alle Preise ließen sich speichern. Bitte prüfe die markierten Zeilen; gespeicherte Preise bleiben erhalten.",
+      "noPrice": "Noch ist kein Preis gespeichert. Ohne Preis kannst du nichts verkaufen. Geh zurück zu Schritt 1 oder trage die Preise später unter „Preise“ ein."
+    },
+    "prices": {
+      "title": "Preise",
+      "subtitle": "Bruttopreis und Steuersatz je Ware. Der Schnellverkauf rechnet damit.",
+      "price": "Preis in €",
+      "priceHint": "Brutto, z. B. 6,50",
+      "priceInvalid": "Bitte einen Preis wie 6,50 eingeben (höchstens 100.000 €).",
+      "rate": "Steuersatz",
+      "rateFree": "anderer Satz",
+      "rateFreeValue": "Satz in %",
+      "rateFreeHint": "0 bis 27",
+      "rateInvalid": "Bitte einen Satz von 0 bis 27 % eingeben.",
+      "check": "bitte prüfen",
+      "defaultHoney": "Vorgabe für Honig: {{rate}}. Bitte prüfen und speichern.",
+      "defaultOther": "Vorgabe für sonstige Ware: {{rate}}. Bitte prüfen und speichern.",
+      "saveFor": "Preis von {{name}} speichern",
+      "saved": "Gespeichert.",
+      "empty": "Noch keine Ware. Abgefüllter Honig und sonstige Artikel aus dem Lager erscheinen hier."
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "retention": "Aufbewahrung der Verkäufe",
+      "commercial": "Ich verkaufe gewerblich",
+      "hobby": "Als Hobby: Verkäufe bleiben 3 Jahre gespeichert, damit sich verkaufter Honig zurückverfolgen lässt.",
+      "business": "Gewerblich: Verkäufe bleiben 10 Jahre gespeichert, wie es das Steuerrecht verlangt.",
+      "existing": "Beide Fristen zählen ab dem Ende des Jahres, in dem der Beleg geschrieben wurde. Der Schalter gilt für neue Verkäufe; bereits geschriebene behalten ihre Frist.",
+      "unsure": "Unsicher, was für dich gilt? Frag deine Steuerberatung.",
+      "savedOn": "Gespeichert: gewerblich.",
+      "savedOff": "Gespeichert: als Hobby."
+    },
+    "list": {
+      "title": "Verkäufe",
+      "filter": "Filter",
+      "from": "Von",
+      "to": "Bis",
+      "channel": "Verkaufsweg",
+      "payment": "Bezahlung",
+      "all": "alle",
+      "periodInvalid": "Der Zeitraum passt nicht: „Von“ muss vor „Bis“ liegen.",
+      "period": "Zeitraum: {{from}} bis {{to}}",
+      "csv": "CSV herunterladen",
+      "csvTooLong": "Die CSV-Datei umfasst höchstens {{days}} Tage. Bitte wähle einen kürzeren Zeitraum.",
+      "truncated": "Es gibt mehr Verkäufe, als hier stehen; gezeigt werden die neuesten 1000. Wähle einen kürzeren Zeitraum.",
+      "empty": "Keine Verkäufe in diesem Zeitraum.",
+      "reverses": "Storno von {{number}}",
+      "reversedBy": "storniert durch {{number}}"
+    },
+    "detail": {
+      "title": "Beleg {{number}}",
+      "reversalTitle": "Storno {{number}}",
+      "date": "Datum",
+      "channel": "Verkaufsweg",
+      "payment": "Bezahlung",
+      "buyer": "Käufer",
+      "note": "Notiz",
+      "reverses": "Storno von",
+      "reversedBy": "Storniert durch",
+      "gone": "gelöscht",
+      "retainUntil": "Aufbewahrt bis",
+      "lines": "Positionen",
+      "lineMeta": "Einzelpreis {{price}} · USt {{rate}} · Los {{lot}}",
+      "noLot": "ohne",
+      "vatTable": "Umsatzsteuer je Satz",
+      "rate": "Satz",
+      "gross": "Brutto",
+      "vat": "USt",
+      "reverse": "Stornieren",
+      "reverseTitle": "Beleg {{number}} stornieren?",
+      "reverseText": "Es entsteht ein Gegenbeleg, die Ware geht zurück ins Lager. Das lässt sich nicht rückgängig machen.",
+      "reversedAlready": "Dieser Verkauf ist schon storniert."
+    },
+    "customers": {
+      "title": "Kunden",
+      "hint": "Name und Anschrift eines Kunden stehen auch auf seinen Belegen. Kunden ohne Verkauf löscht das Modul nach 3 Jahren von selbst.",
+      "create": "Kunde anlegen",
+      "createTitle": "Neuer Kunde",
+      "editTitle": "{{name}} ändern",
+      "empty": "Noch keine Kunden. Für Wiederverkäufer und Stammkundschaft lohnt es sich.",
+      "field": {
+        "name": "Name",
+        "street": "Straße und Hausnummer",
+        "postalCode": "PLZ",
+        "city": "Ort",
+        "country": "Land",
+        "email": "E-Mail",
+        "phone": "Telefon",
+        "notes": "Notizen"
+      },
+      "notesHint": "Bitte keine sensiblen Angaben, etwa zu Gesundheit oder Religion.",
+      "place": "Ort",
+      "lastSale": "Letzter Verkauf",
+      "noSale": "noch keiner",
+      "deleteAfter": "Wird am {{date}} automatisch gelöscht, 3 Jahre nach dem letzten Verkauf.",
+      "export": "Daten exportieren",
+      "exportHint": "Der Export enthält die Kundendaten und Name und Anschrift auf allen Belegen, etwa wenn die Person Auskunft verlangt.",
+      "deleteTitle": "{{name}} löschen?",
+      "deleteText": "Kontaktdaten und Notizen werden gelöscht. Name und Anschrift bleiben auf bereits geschriebenen Belegen, solange diese aufbewahrt werden (Rückverfolgung, bei gewerblich auch Steuerrecht).",
+      "deletedKept_one": "Der Kunde ist gelöscht. Name und Anschrift bleiben in {{count}} Verkauf bis {{date}} erhalten (Rückverfolgung, bei gewerblich auch Steuerrecht). Kontaktdaten und Notizen sind gelöscht.",
+      "deletedKept_other": "Der Kunde ist gelöscht. Name und Anschrift bleiben in {{count}} Verkäufen bis {{date}} erhalten (Rückverfolgung, bei gewerblich auch Steuerrecht). Kontaktdaten und Notizen sind gelöscht.",
+      "deletedNone": "Der Kunde ist gelöscht. Auf keinem Beleg steht sein Name."
+    },
+    "report": {
+      "title": "Auswertung",
+      "year": "Jahr",
+      "hint_one": "Ein stornierter Verkauf zählt in den Summen nicht mehr mit: Der Storno-Beleg zieht Anzahl und Beträge wieder ab. In diesem Jahr gibt es {{count}} Storno.",
+      "hint_other": "Ein stornierter Verkauf zählt in den Summen nicht mehr mit: Der Storno-Beleg zieht Anzahl und Beträge wieder ab. In diesem Jahr gibt es {{count}} Stornos.",
+      "byMonth": "Je Monat",
+      "byChannel": "Je Verkaufsweg",
+      "byPayment": "Je Bezahlung",
+      "count": "Belege",
+      "gross": "Brutto",
+      "vat": "USt",
+      "total": "Gesamt",
+      "none": "Keine Verkäufe in diesem Jahr."
     }
   }
 }

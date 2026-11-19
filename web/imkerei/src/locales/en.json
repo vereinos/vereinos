@@ -19,7 +19,8 @@
     "inventory": "Stock",
     "harvests": "Harvests",
     "medicineRecords": "Records",
-    "honey": "Honey"
+    "honey": "Honey",
+    "sales": "Sales"
   },
   "notFound": {
     "title": "Not found",
@@ -36,7 +37,7 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive and planned inspections save on this device and send later; everything else needs the network again.",
+    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive, planned inspections and the quick sale without a customer save on this device and send later; everything else needs the network again.",
     "reason": "Without a network, saving and deleting are not possible.",
     "snapshot": "Offline – as of {{time}}",
     "noRound": "The round of this apiary is not stored on this device.",
@@ -1312,6 +1313,9 @@
         "reschedule": "Reschedule inspection",
         "cancel": "Cancel inspection",
         "record": "Record planned inspection"
+      },
+      "sale": {
+        "create": "Sale"
       }
     },
     "createdAt": "Recorded",
@@ -1366,7 +1370,10 @@
     "deleteAnywayTitle": "Delete the inspection anyway?",
     "deleteAnywayText": "The inspection is deleted for good as it stands on the server now – with what was changed elsewhere.",
     "deleteTreatment": "The inspection has a treatment. It can only be deleted on the page of the inspection.",
-    "toInspection": "Go to the inspection"
+    "toInspection": "Go to the inspection",
+    "saleTerm": "Sale",
+    "sale_one": "{{count}} line, {{total}}",
+    "sale_other": "{{count}} lines, {{total}}"
   },
   "foreignEntries": {
     "title": "Entries of another account",
@@ -1877,6 +1884,224 @@
     "harvests": {
       "title": "Harvests of the lot",
       "none": "No harvest in this lot."
+    },
+    "sales": {
+      "title": "Sales",
+      "empty": "Nothing of this lot is sold yet.",
+      "quantity": "{{quantity}} × {{item}}",
+      "reseller": "Reseller"
+    }
+  },
+  "sales": {
+    "anonymous": "anonymous",
+    "offlineOnly": "This needs a network. Only the quick sale without a customer saves on the device.",
+    "nav": {
+      "label": "Sales",
+      "quick": "Quick sale",
+      "list": "Sales",
+      "customers": "Customers",
+      "prices": "Prices",
+      "report": "Report",
+      "settings": "Settings"
+    },
+    "channel": {
+      "FARM_GATE": "Farm gate",
+      "MARKET": "Market",
+      "RESELLER": "Reseller",
+      "ONLINE": "Online",
+      "GIFT": "Gift",
+      "OWN_USE": "Own use",
+      "OTHER": "Other"
+    },
+    "payment": {
+      "CASH": "cash",
+      "CARD": "cashless",
+      "TRANSFER": "transfer",
+      "NONE": "no payment"
+    },
+    "error": {
+      "offline": "No connection. Please try again with a network.",
+      "invalid": "That did not work: something entered does not fit. Please check your input.",
+      "forbidden": "You are not allowed to do this.",
+      "notFound": "This no longer exists. Reload the page.",
+      "conflict": "This is no longer possible, someone changed it meanwhile. Reload the page.",
+      "other": "That did not work. Please try again in a moment."
+    },
+    "quick": {
+      "title": "Quick sale",
+      "products": "Goods",
+      "addOne": "one more",
+      "removeOne": "{{name}}: one less",
+      "countOf_one": "{{name}}: {{count}} chosen",
+      "countOf_other": "{{name}}: {{count}} chosen",
+      "noPrice": "no price",
+      "vat": "{{rate}} VAT",
+      "stock": "In stock: {{quantity}} {{unit}}",
+      "overStock": "More than in stock",
+      "overStockSummary": "More than in stock: {{items}}. You can still sell; the stock then goes negative.",
+      "empty": "Nothing to sell yet. Fill honey into jars or add other items to the stock.",
+      "toHoney": "To the honey",
+      "missingPrices": "Goods without a price cannot be sold.",
+      "payment": "Payment",
+      "paymentCASH": "Cash",
+      "paymentCARD": "Cashless",
+      "noPayment": "Gifts and own use go without payment and without proceeds (€0).",
+      "channel": "Channel",
+      "customer": "Customer (optional)",
+      "customerNeeded": "Customer (needed for resellers)",
+      "anonymous": "no customer (anonymous)",
+      "customerOffline": "Customers need a network. Without a customer you can keep selling; the sale goes out later.",
+      "resellerHint": "A sale to a reseller needs a customer.",
+      "total": "Total: {{total}}",
+      "totalHint": "The server computes the binding total and shows it on the receipt.",
+      "sell": "Sell",
+      "checkRates": "For goods marked “please check” the VAT rate is only preset.",
+      "toPrices": "To the prices"
+    },
+    "receipt": {
+      "title": "Sold",
+      "queuedTitle": "Saved on the device",
+      "number": "Receipt {{number}}",
+      "numberLater": "Number follows with the sync",
+      "queuedText": "The sale goes out as soon as there is a network again. Then it gets its receipt number.",
+      "line": "{{quantity}} × {{name}}",
+      "total": "Total",
+      "stockWarning": "Sold more than in stock: {{items}}. Please check the stock.",
+      "stockItem": "{{name}} (in stock {{available}})",
+      "next": "Next sale",
+      "open": "View receipt",
+      "reverse": "Sold by mistake? Reverse",
+      "reversed": "Reversed. The goods are back in stock.",
+      "reverseLater": "Sold by mistake? The sale can be reversed once it has gone out: under “Sales” at the receipt."
+    },
+    "setup": {
+      "title": "Set up selling",
+      "step": "Step {{step}} of {{total}}",
+      "pricesTitle": "Prices",
+      "pricesText": "Enter the gross price of each item, the price customers pay. The VAT rate is preset (honey 7 %, other 19 %); please check it.",
+      "commercialTitle": "Hobby or commercial",
+      "next": "Next",
+      "back": "Back",
+      "done": "Done",
+      "later": "Later",
+      "notNow": "Not now",
+      "unsavedOffline": "Without a network the prices you entered cannot be saved. They stay here; try again with a network. “Later” and “Not now” discard them.",
+      "unsavedFailed": "Not all prices could be saved. Please check the marked rows; saved prices are kept.",
+      "noPrice": "No price is saved yet. Without a price you cannot sell anything. Go back to step 1 or enter the prices later under “Prices”."
+    },
+    "prices": {
+      "title": "Prices",
+      "subtitle": "Gross price and VAT rate per item. The quick sale uses them.",
+      "price": "Price in €",
+      "priceHint": "Gross, e.g. 6.50",
+      "priceInvalid": "Please enter a price like 6.50 (at most €100,000).",
+      "rate": "VAT rate",
+      "rateFree": "other rate",
+      "rateFreeValue": "Rate in %",
+      "rateFreeHint": "0 to 27",
+      "rateInvalid": "Please enter a rate from 0 to 27 %.",
+      "check": "please check",
+      "defaultHoney": "Preset for honey: {{rate}}. Please check and save.",
+      "defaultOther": "Preset for other goods: {{rate}}. Please check and save.",
+      "saveFor": "Save the price of {{name}}",
+      "saved": "Saved.",
+      "empty": "No goods yet. Filled honey and other items of the stock show here."
+    },
+    "settings": {
+      "title": "Settings",
+      "retention": "Keeping sales",
+      "commercial": "I sell commercially",
+      "hobby": "As a hobby: sales are kept for 3 years, so sold honey can be traced.",
+      "business": "Commercially: sales are kept for 10 years, as tax law requires.",
+      "existing": "Both periods count from the end of the year the receipt was written in. The switch applies to new sales; sales already written keep their period.",
+      "unsure": "Not sure what applies to you? Ask your tax adviser.",
+      "savedOn": "Saved: commercial.",
+      "savedOff": "Saved: as a hobby."
+    },
+    "list": {
+      "title": "Sales",
+      "filter": "Filter",
+      "from": "From",
+      "to": "To",
+      "channel": "Channel",
+      "payment": "Payment",
+      "all": "all",
+      "periodInvalid": "The period does not fit: “From” must be before “To”.",
+      "period": "Period: {{from}} to {{to}}",
+      "csv": "Download CSV",
+      "csvTooLong": "The CSV file covers at most {{days}} days. Please choose a shorter period.",
+      "truncated": "There are more sales than shown here; these are the newest 1000. Choose a shorter period.",
+      "empty": "No sales in this period.",
+      "reverses": "Reversal of {{number}}",
+      "reversedBy": "reversed by {{number}}"
+    },
+    "detail": {
+      "title": "Receipt {{number}}",
+      "reversalTitle": "Reversal {{number}}",
+      "date": "Date",
+      "channel": "Channel",
+      "payment": "Payment",
+      "buyer": "Buyer",
+      "note": "Note",
+      "reverses": "Reversal of",
+      "reversedBy": "Reversed by",
+      "gone": "deleted",
+      "retainUntil": "Kept until",
+      "lines": "Lines",
+      "lineMeta": "Unit price {{price}} · VAT {{rate}} · Lot {{lot}}",
+      "noLot": "none",
+      "vatTable": "VAT per rate",
+      "rate": "Rate",
+      "gross": "Gross",
+      "vat": "VAT",
+      "reverse": "Reverse",
+      "reverseTitle": "Reverse receipt {{number}}?",
+      "reverseText": "A counter receipt is written and the goods go back into the stock. This cannot be undone.",
+      "reversedAlready": "This sale is reversed already."
+    },
+    "customers": {
+      "title": "Customers",
+      "hint": "A customer's name and address are also on their receipts. The module deletes customers without a sale after 3 years by itself.",
+      "create": "Add customer",
+      "createTitle": "New customer",
+      "editTitle": "Change {{name}}",
+      "empty": "No customers yet. They are worth it for resellers and regulars.",
+      "field": {
+        "name": "Name",
+        "street": "Street and number",
+        "postalCode": "Postcode",
+        "city": "Town",
+        "country": "Country",
+        "email": "Email",
+        "phone": "Phone",
+        "notes": "Notes"
+      },
+      "notesHint": "Please nothing sensitive, such as health or religion.",
+      "place": "Town",
+      "lastSale": "Last sale",
+      "noSale": "none yet",
+      "deleteAfter": "Deleted automatically on {{date}}, 3 years after the last sale.",
+      "export": "Export data",
+      "exportHint": "The export holds the customer data and the name and address on every receipt, for instance when the person asks for access.",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteText": "Contact details and notes are deleted. Name and address stay on receipts already written as long as they are kept (traceability, for commercial sellers tax law too).",
+      "deletedKept_one": "The customer is deleted. Name and address stay in {{count}} sale until {{date}} (traceability, for commercial sellers tax law too). Contact details and notes are deleted.",
+      "deletedKept_other": "The customer is deleted. Name and address stay in {{count}} sales until {{date}} (traceability, for commercial sellers tax law too). Contact details and notes are deleted.",
+      "deletedNone": "The customer is deleted. No receipt carries their name."
+    },
+    "report": {
+      "title": "Report",
+      "year": "Year",
+      "hint_one": "A reversed sale no longer counts in the totals: the reversal receipt takes its count and amounts off again. This year has {{count}} reversal.",
+      "hint_other": "A reversed sale no longer counts in the totals: the reversal receipt takes its count and amounts off again. This year has {{count}} reversals.",
+      "byMonth": "Per month",
+      "byChannel": "Per channel",
+      "byPayment": "Per payment",
+      "count": "Receipts",
+      "gross": "Gross",
+      "vat": "VAT",
+      "total": "Total",
+      "none": "No sales this year."
     }
   }
 }

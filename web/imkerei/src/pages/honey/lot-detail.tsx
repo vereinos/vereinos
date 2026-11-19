@@ -21,6 +21,7 @@ import {
   useLotTrace,
   useUpdateHoneyLot,
 } from '@/api/hooks';
+import { useSaleTrace } from '@/api/sales-hooks';
 import { AttachmentsPanel } from '@/components/attachments-panel';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field } from '@/components/field';
@@ -45,6 +46,7 @@ import {
   MIN_WATER_CONTENT,
 } from '@/types';
 import { WaterRatingText } from '../harvest/harvest-parts';
+import { buyerText } from '../sales/sales-parts';
 import { FillingDialog } from './filling-dialog';
 import { fieldError, HoneyErrorText, ServerLink, SHEET } from './honey-parts';
 import { LabelsDialog } from './labels-dialog';
@@ -475,6 +477,55 @@ function TraceSection({ lot, online }: { lot: HoneyLot; online: boolean }) {
   );
 }
 
+/**
+ * The sales of the lot (3e-ii), with the sales right only: day, receipt,
+ * quantity, the copy of the buyer or "anonym", reversals; resellers
+ * stand out, as the trace follows the goods to them.
+ */
+function SalesSection({ lot, online }: { lot: HoneyLot; online: boolean }) {
+  const { t, i18n } = useTranslation();
+  const trace = useSaleTrace(lot.lotNumber, online);
+  let body: ReactNode;
+  if (!online) body = <p className="text-body-medium text-on-surface-variant">{t('honey.trace.offline')}</p>;
+  else if (trace.isPending) body = <Loading />;
+  else if (trace.isError) body = <ErrorView error={trace.error} retry={() => void trace.refetch()} />;
+  else if (trace.data.sales.length === 0) body = <p className="text-body-medium text-on-surface-variant">{t('honey.sales.empty')}</p>;
+  else {
+    body = (
+      <ul className="bg-surface-container-low divide-outline-variant flex flex-col divide-y rounded-large">
+        {trace.data.sales.map((x, i) => (
+          <li key={`${x.saleId}-${i}`} className="flex flex-col gap-1 px-4 py-3">
+            <span className="text-body-large flex flex-wrap items-center gap-2 break-words">
+              <Link to={`/sales/${encodeURIComponent(x.saleId)}`} className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
+                {x.receiptNumber}
+              </Link>
+              <span>{formatDate(x.date, i18n.language)}</span>
+              <span>{t('honey.sales.quantity', { quantity: formatNumber(x.quantity, i18n.language, 3), item: x.item })}</span>
+            </span>
+            <span className="text-body-medium flex flex-wrap items-center gap-2 break-words">
+              {x.buyer ? (
+                x.channel === 'RESELLER' ? (
+                  <>
+                    <Badge variant="tertiary">{t('honey.sales.reseller')}</Badge>
+                    <strong className="font-medium">{buyerText(x.buyer)}</strong>
+                  </>
+                ) : (
+                  <span>{buyerText(x.buyer)}</span>
+                )
+              ) : (
+                <span className="text-on-surface-variant">{t('sales.anonymous')}</span>
+              )}
+              {x.reversesReceiptNumber && <Badge variant="outline">{t('sales.list.reverses', { number: x.reversesReceiptNumber })}</Badge>}
+              {x.reversedByReceiptNumber && <Badge variant="outline">{t('sales.list.reversedBy', { number: x.reversedByReceiptNumber })}</Badge>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return <Section title={t('honey.sales.title')}>{body}</Section>;
+}
+
 /** Close or open again, delete while nothing was filled. */
 function ActionsSection({ lot, offline }: { lot: HoneyLot; offline: Offline }) {
   const { t } = useTranslation();
@@ -529,6 +580,7 @@ function LotDetail() {
   const { id = '' } = useParams();
   const lot = useHoneyLot(id);
   const offline = useOfflineReason({ text: t('honey.offline') });
+  const { sales } = usePermissions();
 
   if (lot.isPending) return <Loading />;
   if (lot.isError) return <ErrorView error={lot.error} retry={() => void lot.refetch()} />;
@@ -553,6 +605,7 @@ function LotDetail() {
       <HarvestsSection lot={l} />
       <AttachmentsPanel target={{ kind: 'lot', id: l.id }} />
       <TraceSection lot={l} online={offline.online} />
+      {sales && <SalesSection lot={l} online={offline.online} />}
       <ActionsSection lot={l} offline={offline} />
     </>
   );

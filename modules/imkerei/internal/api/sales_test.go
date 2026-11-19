@@ -617,6 +617,7 @@ func TestSalesRoles(t *testing.T) {
 		{"GET", "/api/sales/" + x.ID, nil},
 		{"GET", "/api/sales/trace?lot=" + s.lotNumber, nil},
 		{"GET", "/api/sales/csv", nil},
+		{"GET", "/api/sales/summary?year=2026", nil},
 		{"GET", "/api/customers", nil},
 		{"POST", "/api/customers", map[string]any{"name": "Neu"}},
 		{"GET", "/api/customers/" + cust, nil},
