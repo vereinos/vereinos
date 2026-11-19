@@ -31,6 +31,8 @@ export const ACCEPTED_TYPES = 'application/pdf,image/jpeg,image/png,image/webp,i
 /** The limits of the server (modules/imkerei/internal/api/attachments.go). */
 export const MAX_FILE_BYTES = 10_000_000;
 export const MAX_FILE_NAME = 200;
+/** How many years the medicine record and its receipts are kept (HoldYears in modules/imkerei/internal/store/holds.go). */
+export const RECORD_HOLD_YEARS = 5;
 
 const id = encodeURIComponent;
 
@@ -45,6 +47,12 @@ export function attachmentUrl(t: AttachmentTarget, attachmentId: string): string
 
 const key = (t: AttachmentTarget) => ['attachments', t.kind, t.id] as const;
 
+/** After a change the list and, for a movement, the history with its numbers of receipts. */
+function refresh(qc: ReturnType<typeof useQueryClient>, t: AttachmentTarget) {
+  void qc.invalidateQueries({ queryKey: key(t) });
+  if (t.kind === 'movement') void qc.invalidateQueries({ queryKey: ['inventory', 'movements'] });
+}
+
 /** The receipts of target, loaded only while enabled (the list is open and there is network). */
 export function useAttachments(t: AttachmentTarget, enabled: boolean) {
   return useQuery({ queryKey: key(t), queryFn: () => request<Attachment[]>('GET', attachmentsPath(t)), enabled });
@@ -54,7 +62,7 @@ export function useDeleteAttachment(t: AttachmentTarget) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (attachmentId: string) => request<void>('DELETE', attachmentUrl(t, attachmentId)),
-    onSettled: () => qc.invalidateQueries({ queryKey: key(t) }),
+    onSettled: () => refresh(qc, t),
   });
 }
 
@@ -95,7 +103,7 @@ export function useUploadAttachment(t: AttachmentTarget, onProgress: (share: num
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (file: File) => uploadAttachment(t, file, onProgress),
-    onSettled: () => qc.invalidateQueries({ queryKey: key(t) }),
+    onSettled: () => refresh(qc, t),
   });
 }
 
@@ -106,24 +114,45 @@ export function isHeic(file: File): boolean {
   return file.type === 'image/heic' || file.type === 'image/heif' || HEIC.test(file.name);
 }
 
+/** Whether file is a photo the server takes as it is; one over MAX_FILE_BYTES is made smaller first. */
+export function isImage(file: File): boolean {
+  return file.type === 'image/jpeg' || file.type === 'image/png' || file.type === 'image/webp';
+}
+
+/** The longest side a photo that is too large gets first; each further try takes three quarters of it. */
+const FIRST_SIDE = 4000;
+const TRIES = 5;
+
 /**
- * Turns a HEIC photo into a JPEG in the browser (Safari can decode HEIC,
- * others mostly not); null where that fails. The JPEG has no metadata
- * left, the server would strip it anyway.
+ * Turns a photo into a JPEG of at most maxBytes in the browser: a HEIC
+ * (Safari can decode it, others mostly not) or one too large to send. It
+ * keeps the size where that fits, else it scales down step by step.
+ * null where that fails. The JPEG has no metadata left, the server would
+ * strip it anyway.
  */
-export async function heicToJpeg(file: File): Promise<File | null> {
+export async function toJpeg(file: File, maxBytes = MAX_FILE_BYTES): Promise<File | null> {
   try {
     const bitmap = await createImageBitmap(file);
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
-    if (!blob) return null;
-    return new File([blob], file.name.replace(HEIC, '') + '.jpg', { type: 'image/jpeg' });
+    try {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      let scale = 1;
+      for (let i = 0; i < TRIES; i++) {
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+        if (!blob) return null;
+        if (blob.size <= maxBytes) {
+          return new File([blob], file.name.replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' });
+        }
+        scale = i === 0 ? Math.min(0.75, FIRST_SIDE / Math.max(bitmap.width, bitmap.height)) : scale * 0.75;
+      }
+      return null;
+    } finally {
+      bitmap.close();
+    }
   } catch {
     return null;
   }

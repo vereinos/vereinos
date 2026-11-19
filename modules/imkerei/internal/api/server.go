@@ -384,7 +384,8 @@ func New(cfg Config) http.Handler {
 	return s.logged(mux)
 }
 
-// statusWriter remembers the status of the answer for the log.
+// statusWriter remembers the status of the answer: for the log, and
+// apiWith collects files only after a write that succeeded.
 type statusWriter struct {
 	http.ResponseWriter
 	status int
@@ -403,6 +404,10 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	}
 	return w.ResponseWriter.Write(b)
 }
+
+// Unwrap lets http.ResponseController reach the connection: an upload
+// sets its own deadlines.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // logged sets the common headers and logs method, route pattern (never
 // the path: it holds IDs, and the query of /vos/* a subject), status and
@@ -532,8 +537,13 @@ func (s *server) apiWith(need string, body bodyKind, h func(http.ResponseWriter,
 				return
 			}
 		}
-		h(w, r, sess)
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			h(w, r, sess)
+			return
+		}
+		sw := &statusWriter{ResponseWriter: w}
+		h(sw, r, sess)
+		if sw.status < http.StatusBadRequest {
 			s.collectFiles(r.Context())
 		}
 	}

@@ -68,7 +68,11 @@ function MovementLine({ movement: m, item }: { movement: StockMovement; item: St
         </span>
       )}
       {details.length > 0 && <span className="text-body-medium text-on-surface-variant break-words">{details.join(' · ')}</span>}
-      <AttachmentsPanel target={{ kind: 'movement', id: m.id }} />
+      <AttachmentsPanel
+        target={{ kind: 'movement', id: m.id }}
+        count={m.attachments ?? 0}
+        medicine={item.category === 'TREATMENT' && (m.type === 'PURCHASE' || m.type === 'ADJUSTMENT')}
+      />
     </li>
   );
 }

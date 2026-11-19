@@ -113,6 +113,7 @@ test('Lager', async ({ page, vos }, info) => {
   const purchase = history.getByRole('listitem').filter({ hasText: new RegExp(`^${t('inventory.movement.PURCHASE')} · `) }).first();
   await purchase.getByText(t('attachments.title'), { exact: true }).click();
   await expect(purchase.getByText(t('attachments.empty'), { exact: true })).toBeVisible();
+  await expect(purchase.getByText(t('attachments.medicineHint', { years: 5 }), { exact: true })).toBeVisible();
   await expect(purchase.getByRole('button', { name: t('attachments.takePhoto'), exact: true })).toHaveCount(info.project.name.startsWith('mobile') ? 1 : 0);
   await expect(purchase.getByRole('button', { name: t('attachments.chooseFile'), exact: true })).toBeVisible();
   await purchase.locator('input[type="file"][capture]').evaluate((el) => {
@@ -123,6 +124,11 @@ test('Lager', async ({ page, vos }, info) => {
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n'),
   });
+  // A receipt of a medicine cannot be deleted later, so the panel asks first.
+  const ask = page.getByRole('dialog', { name: t('attachments.attachTitle', { name: 'Rechnung Apotheke.pdf' }) });
+  await expect(ask).toBeVisible();
+  await vos.check('Beleg anhängen?');
+  await ask.getByRole('button', { name: t('attachments.attach'), exact: true }).click();
   const receipt = purchase.getByRole('link', { name: 'Rechnung Apotheke.pdf', exact: true });
   await expect(receipt).toBeVisible();
   await expect(receipt).toHaveAttribute('target', '_blank');

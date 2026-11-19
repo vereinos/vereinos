@@ -1132,7 +1132,8 @@ export class FakeServer {
     }
     if (sub === 'movements' && method === 'GET') {
       const list = this.stockMovements.filter((m) => m.itemId === it.id);
-      return json(list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)));
+      const sorted = list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+      return json(sorted.map((m) => ({ ...m, attachments: this.attachments[`movement:${m.id}`]?.length ?? 0 })));
     }
     if (sub === 'movements' && method === 'POST') {
       const b = body as Record<string, unknown>;

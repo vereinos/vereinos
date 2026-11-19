@@ -49,7 +49,7 @@ var (
 	// ErrTooLarge means an upload longer than its limit.
 	ErrTooLarge = errors.New("files: content too large")
 	// ErrUnsupported means a content that is no PDF, JPEG, PNG or WebP,
-	// or a JPEG that cannot be read.
+	// or an image whose structure cannot be read.
 	ErrUnsupported = errors.New("files: unsupported type")
 )
 
@@ -185,6 +185,15 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// WriteAt patches the file, which must be an io.WriterAt.
+func (c *countingWriter) WriteAt(p []byte, off int64) (int, error) {
+	n, err := c.w.(io.WriterAt).WriteAt(p, off)
+	if err != nil {
+		c.err = err
+	}
+	return n, err
+}
+
 // onlyWriter hides io.ReaderFrom, so io.CopyBuffer uses the pooled
 // buffer instead of a fresh one.
 type onlyWriter struct{ io.Writer }
@@ -193,9 +202,10 @@ type onlyReader struct{ io.Reader }
 // Receive streams src, at most max bytes, into a new synced temporary
 // file and returns it with the hash of what was written. The type is
 // sniffed from the first bytes before anything is written: anything but
-// PDF, JPEG, PNG and WebP is ErrUnsupported. A JPEG is written without
-// its APP1 segments (Exif, XMP: GPS position, camera, time) and without
-// anything after its end; the hash is that of the cleaned file. More
+// PDF, JPEG, PNG and WebP is ErrUnsupported. An image is written without
+// its metadata (Exif, XMP: GPS position, camera, time; StripJPEG,
+// StripPNG, StripWebP) and without anything after its end; the hash is
+// that of the cleaned file. More
 // than max bytes is ErrTooLarge, errors writing are *WriteError, and on
 // any error nothing is left behind.
 func (d *Dir) Receive(src io.Reader, max int64) (Temp, error) {
@@ -226,20 +236,34 @@ func (d *Dir) Receive(src io.Reader, max int64) (Temp, error) {
 	in := io.MultiReader(strings.NewReader(string(head)), lr)
 	buf := buffers.Get().(*[]byte)
 	defer buffers.Put(buf)
-	if typ == "image/jpeg" {
+	switch typ {
+	case "image/jpeg":
 		err = StripJPEG(out, in)
-		if err == nil {
-			// The rest after the end of the image is dropped, but it counts.
-			_, err = io.CopyBuffer(io.Discard, onlyReader{lr}, *buf)
-		}
-	} else {
+	case "image/png":
+		err = StripPNG(out, in)
+	case "image/webp":
+		// The size in the header changes at the end: hashed below.
+		err = StripWebP(cw, cw, in)
+	default:
 		_, err = io.CopyBuffer(onlyWriter{out}, onlyReader{in}, *buf)
+	}
+	if err == nil && typ != "application/pdf" {
+		// The rest after the end of the image is dropped, but it counts.
+		_, err = io.CopyBuffer(io.Discard, onlyReader{lr}, *buf)
 	}
 	if cw.err != nil {
 		return fail(&WriteError{pathless("write", cw.err)})
 	}
 	if err != nil {
 		return fail(err)
+	}
+	if typ == "image/webp" {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return fail(&WriteError{pathless("seek", err)})
+		}
+		if _, err := io.CopyBuffer(h, onlyReader{f}, *buf); err != nil {
+			return fail(&WriteError{pathless("read", err)})
+		}
 	}
 	if err := f.Sync(); err != nil {
 		return fail(&WriteError{pathless("sync", err)})

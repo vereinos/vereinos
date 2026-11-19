@@ -722,6 +722,7 @@
   },
   "attachments": {
     "title": "Receipts",
+    "titleCount": "Receipts ({{count}})",
     "empty": "No receipts yet.",
     "hint": "PDF, JPEG, PNG or WebP, at most 10 MB.",
     "takePhoto": "Take photo",
@@ -729,8 +730,8 @@
     "uploading": "Uploading receipt …",
     "delete": "Delete receipt “{{name}}”",
     "deleteTitle": "Delete receipt “{{name}}”?",
-    "deleteText": "The file will be gone.",
-    "protected": "Kept like the medicine record",
+    "deleteText": "The receipt will be deleted for good.",
+    "protected": "Kept by law, cannot be deleted",
     "offline": "Receipts need a network connection.",
     "heic": "This photo cannot be converted here. Set the camera to “Most Compatible” (Settings → Camera → Formats) and take it again.",
     "type": {
@@ -740,17 +741,25 @@
       "webp": "WebP image"
     },
     "error": {
-      "tooLarge": "The file is larger than 10 MB.",
-      "quota": "The space for your receipts is full. Delete receipts you no longer need.",
+      "tooLarge": "The file is larger than 10 MB. Take the photo at a lower resolution or make the PDF smaller.",
+      "quota": "The space for your receipts is full. Delete receipts you no longer need, also at other stock bookings and lots. Receipts for veterinary medicines cannot be deleted.",
       "type": "This file does not work. PDF, JPEG, PNG and WebP are allowed.",
       "busy": "Two receipts are uploading already. Wait a moment and try again.",
-      "storage": "The server has no free space right now. Please tell the club administration.",
+      "storage": "The server has no free space right now. Please tell the person who looks after VereinOS.",
       "limit": "There are 20 receipts here already, no more fit.",
       "name": "The file name does not work. Rename the file (1 to 200 characters).",
-      "protected": "This receipt is kept like the medicine record and cannot be deleted.",
+      "protected": "This receipt belongs to a veterinary medicine. The law requires keeping it for {{years}} years, so it cannot be deleted.",
       "network": "No connection. Try again when you have a network.",
       "generic": "That did not work. Please try again."
-    }
+    },
+    "deleteButton": "Delete",
+    "protectedText": "Receipts for veterinary medicines belong to the medicine record. The law requires keeping them for {{years}} years, so they cannot be deleted.",
+    "medicineHint": "Note: a receipt for this veterinary medicine cannot be deleted after uploading, because the law requires keeping it for {{years}} years.",
+    "attachTitle": "Attach receipt “{{name}}”?",
+    "attachText": "It cannot be deleted afterwards. Check that it is the right file.",
+    "attach": "Attach",
+    "preparing": "Preparing photo …",
+    "done": "Receipt attached."
   },
   "inventory": {
     "title": "Stock",

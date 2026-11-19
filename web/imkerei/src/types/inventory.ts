@@ -105,6 +105,8 @@ export interface StockMovement {
   hiveId: string | null;
   hiveName: string | null;
   createdAt: string;
+  /** The number of receipts; only in the history of an item. */
+  attachments?: number;
 }
 
 /** Body of POST …/movements (createStockMovementSchema). */

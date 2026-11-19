@@ -722,6 +722,7 @@
   },
   "attachments": {
     "title": "Belege",
+    "titleCount": "Belege ({{count}})",
     "empty": "Noch keine Belege.",
     "hint": "PDF, JPEG, PNG oder WebP, höchstens 10 MB.",
     "takePhoto": "Foto aufnehmen",
@@ -729,8 +730,8 @@
     "uploading": "Beleg wird hochgeladen …",
     "delete": "Beleg „{{name}}“ löschen",
     "deleteTitle": "Beleg „{{name}}“ löschen?",
-    "deleteText": "Die Datei ist danach weg.",
-    "protected": "Aufbewahrt wie das Bestandsbuch",
+    "deleteText": "Der Beleg wird endgültig gelöscht.",
+    "protected": "Gesetzlich aufbewahrt, nicht löschbar",
     "offline": "Belege gehen nur mit Netz.",
     "heic": "Dieses Foto lässt sich hier nicht umwandeln. Stelle die Kamera auf „Maximale Kompatibilität“ (Einstellungen → Kamera → Formate) und nimm es noch einmal auf.",
     "type": {
@@ -740,17 +741,25 @@
       "webp": "WebP-Bild"
     },
     "error": {
-      "tooLarge": "Die Datei ist größer als 10 MB.",
-      "quota": "Der Platz für deine Belege ist voll. Lösche Belege, die du nicht mehr brauchst.",
+      "tooLarge": "Die Datei ist größer als 10 MB. Mache das Foto mit niedrigerer Auflösung oder verkleinere das PDF.",
+      "quota": "Der Platz für deine Belege ist voll. Lösche Belege, die du nicht mehr brauchst, auch an anderen Lagerbuchungen und Chargen. Belege zu Tierarzneimitteln lassen sich nicht löschen.",
       "type": "Diese Datei geht nicht. Erlaubt sind PDF, JPEG, PNG und WebP.",
       "busy": "Es laden gerade schon zwei Belege hoch. Warte kurz und versuche es noch einmal.",
-      "storage": "Auf dem Server ist gerade kein Platz frei. Bitte gib der Vereinsverwaltung Bescheid.",
+      "storage": "Auf dem Server ist gerade kein Platz mehr. Bitte sag der Person Bescheid, die VereinOS betreut.",
       "limit": "Hier hängen schon 20 Belege, mehr geht nicht.",
       "name": "Der Dateiname geht nicht. Benenne die Datei um (1 bis 200 Zeichen).",
-      "protected": "Dieser Beleg wird aufbewahrt wie das Bestandsbuch und lässt sich nicht löschen.",
+      "protected": "Dieser Beleg gehört zu einem Tierarzneimittel. Das Gesetz verlangt, ihn {{years}} Jahre aufzubewahren, deshalb lässt er sich nicht löschen.",
       "network": "Keine Verbindung. Versuche es noch einmal, wenn du Netz hast.",
       "generic": "Das hat nicht geklappt. Versuche es noch einmal."
-    }
+    },
+    "deleteButton": "Löschen",
+    "protectedText": "Belege zu Tierarzneimitteln gehören zum Bestandsbuch. Das Gesetz verlangt, sie {{years}} Jahre aufzubewahren, deshalb lassen sie sich nicht löschen.",
+    "medicineHint": "Achtung: Ein Beleg zu diesem Tierarzneimittel lässt sich nach dem Hochladen nicht mehr löschen, weil das Gesetz {{years}} Jahre Aufbewahrung verlangt.",
+    "attachTitle": "Beleg „{{name}}“ anhängen?",
+    "attachText": "Er lässt sich danach nicht mehr löschen. Prüfe, ob es die richtige Datei ist.",
+    "attach": "Anhängen",
+    "preparing": "Foto wird vorbereitet …",
+    "done": "Beleg angehängt."
   },
   "inventory": {
     "title": "Lager",

@@ -1,7 +1,8 @@
 // The receipts (Belege) of a stock movement or a honey lot: a list to
 // open, list, view, attach (photo on a phone, file everywhere) and delete.
 // Loads only when opened and only with network; a protected receipt (the
-// purchase of a veterinary medicine) shows a lock instead of "Delete".
+// purchase of a veterinary medicine) shows a lock instead of "Delete",
+// and before attaching one there the panel warns and asks.
 import { Camera, FileUp, Lock, Paperclip, Trash2 } from 'lucide-react';
 import { type ChangeEvent, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,10 +12,12 @@ import {
   type Attachment,
   type AttachmentTarget,
   attachmentUrl,
-  heicToJpeg,
   isHeic,
+  isImage,
   MAX_FILE_BYTES,
   MAX_FILE_NAME,
+  RECORD_HOLD_YEARS,
+  toJpeg,
   useAttachments,
   useDeleteAttachment,
   useUploadAttachment,
@@ -24,6 +27,9 @@ import { formatDate, formatNumber } from '@/lib/format';
 import { useOnline } from '@/lib/online';
 import { ConfirmDialog } from './confirm-dialog';
 import { ErrorView, Loading } from './states';
+
+/** The values of the texts about receipts: the years of the medicine record. */
+const YEARS = { years: RECORD_HOLD_YEARS };
 
 const TOUCH = '(pointer: coarse)';
 
@@ -95,20 +101,21 @@ function Line({ target, a, onDelete }: { target: AttachmentTarget; a: Attachment
         </span>
       </span>
       {a.protected ? (
-        <span className="text-body-medium text-on-surface-variant inline-flex items-center gap-1">
-          <Lock aria-hidden="true" className="size-5" />
+        <span className="text-body-medium text-on-surface-variant inline-flex min-w-0 items-center gap-1 break-words" title={t('attachments.protectedText', YEARS)}>
+          <Lock aria-hidden="true" className="size-5 shrink-0" />
           {t('attachments.protected')}
         </span>
       ) : (
-        <Button type="button" variant="ghost" size="icon" aria-label={t('attachments.delete', { name: a.name })} onClick={() => onDelete(a)}>
+        <Button type="button" variant="ghost" aria-label={t('attachments.delete', { name: a.name })} onClick={() => onDelete(a)}>
           <Trash2 aria-hidden="true" />
+          {t('attachments.deleteButton')}
         </Button>
       )}
     </li>
   );
 }
 
-function Body({ target }: { target: AttachmentTarget }) {
+function Body({ target, medicine }: { target: AttachmentTarget; medicine: boolean }) {
   const { t } = useTranslation();
   const list = useAttachments(target, true);
   const [progress, setProgress] = useState(0);
@@ -116,22 +123,35 @@ function Body({ target }: { target: AttachmentTarget }) {
   const remove = useDeleteAttachment(target);
   const [deleting, setDeleting] = useState<Attachment | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // status is what the live region says: preparing a photo, or attached.
+  const [status, setStatus] = useState<'preparing' | 'done' | null>(null);
+  // asking is a file at a medicine waiting for "Attach".
+  const [asking, setAsking] = useState<File | null>(null);
   const touch = useTouch();
   const camera = useRef<HTMLInputElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const progressId = useId();
+
+  const start = (file: File) => {
+    setProgress(0);
+    upload.mutate(file, { onSuccess: () => setStatus('done'), onError: (err) => setProblem(attachmentErrorKey(err)) });
+  };
 
   const send = async (e: ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
     e.target.value = '';
     if (!picked) return;
     setProblem(null);
+    setStatus(null);
     remove.reset();
     let file: File | null = picked;
-    if (isHeic(picked)) {
-      file = await heicToJpeg(picked);
+    const heic = isHeic(picked);
+    if (heic || (isImage(picked) && picked.size > MAX_FILE_BYTES)) {
+      setStatus('preparing');
+      file = await toJpeg(picked);
+      setStatus(null);
       if (!file) {
-        setProblem('attachments.heic');
+        setProblem(heic ? 'attachments.heic' : 'attachments.error.tooLarge');
         return;
       }
     }
@@ -143,12 +163,15 @@ function Body({ target }: { target: AttachmentTarget }) {
       setProblem('attachments.error.name');
       return;
     }
-    setProgress(0);
-    upload.mutate(file, { onError: (err) => setProblem(attachmentErrorKey(err)) });
+    if (medicine) setAsking(file);
+    else start(file);
   };
+
+  const busy = upload.isPending || status === 'preparing';
 
   return (
     <div className="flex flex-col gap-2">
+      {medicine && <p className="text-body-medium">{t('attachments.medicineHint', YEARS)}</p>}
       {list.isPending ? (
         <Loading />
       ) : list.isError ? (
@@ -162,15 +185,16 @@ function Body({ target }: { target: AttachmentTarget }) {
           ))}
         </ul>
       )}
+      {list.data?.some((a) => a.protected) && <p className="text-body-small text-on-surface-variant">{t('attachments.protectedText', YEARS)}</p>}
       <p className="text-body-small text-on-surface-variant">{t('attachments.hint')}</p>
       <div className="flex flex-wrap gap-2">
         {touch && (
-          <Button type="button" variant="outline" disabled={upload.isPending} onClick={() => camera.current?.click()}>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => camera.current?.click()}>
             <Camera aria-hidden="true" />
             {t('attachments.takePhoto')}
           </Button>
         )}
-        <Button type="button" variant="outline" disabled={upload.isPending} onClick={() => chooser.current?.click()}>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => chooser.current?.click()}>
           <FileUp aria-hidden="true" />
           {t('attachments.chooseFile')}
         </Button>
@@ -186,11 +210,26 @@ function Body({ target }: { target: AttachmentTarget }) {
           <progress aria-labelledby={progressId} max={100} value={Math.round(progress * 100)} className="accent-primary h-2 w-full" />
         </div>
       )}
+      <p role="status" className="text-body-medium empty:hidden">
+        {status === 'preparing' ? t('attachments.preparing') : status === 'done' ? t('attachments.done') : ''}
+      </p>
       {(problem ?? (remove.error ? attachmentErrorKey(remove.error) : null)) && (
         <p role="alert" className="text-body-medium text-error">
-          {t(problem ?? attachmentErrorKey(remove.error))}
+          {t(problem ?? attachmentErrorKey(remove.error), YEARS)}
         </p>
       )}
+      <ConfirmDialog
+        open={asking !== null}
+        title={t('attachments.attachTitle', { name: asking?.name ?? '' })}
+        text={t('attachments.attachText')}
+        confirm={t('attachments.attach')}
+        tone="default"
+        onCancel={() => setAsking(null)}
+        onConfirm={() => {
+          if (asking) start(asking);
+          setAsking(null);
+        }}
+      />
       <ConfirmDialog
         open={deleting !== null}
         title={t('attachments.deleteTitle', { name: deleting?.name ?? '' })}
@@ -200,6 +239,7 @@ function Body({ target }: { target: AttachmentTarget }) {
         onCancel={() => setDeleting(null)}
         onConfirm={() => {
           setProblem(null);
+          setStatus(null);
           if (deleting) remove.mutate(deleting.id, { onSettled: () => setDeleting(null) });
         }}
       />
@@ -208,19 +248,25 @@ function Body({ target }: { target: AttachmentTarget }) {
 }
 
 /**
- * The receipts of target as a list to open. Without network the list
- * stays closed and says why.
+ * The receipts of target as a list to open, with their number where the
+ * caller knows it. medicine is the purchase or correction of a
+ * veterinary medicine: its receipts cannot be deleted, so the panel warns
+ * before and asks for each one. Without network the list stays closed and
+ * says why; without the right to see receipts (403) the panel goes away.
  */
-export function AttachmentsPanel({ target }: { target: AttachmentTarget }) {
+export function AttachmentsPanel({ target, count, medicine = false }: { target: AttachmentTarget; count?: number; medicine?: boolean }) {
   const { t } = useTranslation();
   const online = useOnline();
   const [open, setOpen] = useState(false);
+  const list = useAttachments(target, open && online);
+  if (list.error instanceof ApiError && list.error.status === 403) return null;
+  const title = count ? t('attachments.titleCount', { count }) : t('attachments.title');
   if (!online) {
     return (
       <div className="flex flex-col gap-1">
         <span className="text-label-large text-on-surface-variant inline-flex items-center gap-2">
           <Paperclip aria-hidden="true" className="size-5" />
-          {t('attachments.title')}
+          {title}
         </span>
         <p className="text-body-small text-on-surface-variant">{t('attachments.offline')}</p>
       </div>
@@ -228,11 +274,13 @@ export function AttachmentsPanel({ target }: { target: AttachmentTarget }) {
   }
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="flex flex-col gap-2">
-      <summary className="text-primary text-label-large inline-flex min-h-12 cursor-pointer items-center gap-2">
+      <summary
+        className={`${count === 0 ? 'text-on-surface-variant' : 'text-primary'} text-label-large focus-visible:outline-ring inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-small focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-solid`}
+      >
         <Paperclip aria-hidden="true" className="size-5" />
-        {t('attachments.title')}
+        {title}
       </summary>
-      {open && <Body target={target} />}
+      {open && <Body target={target} medicine={medicine} />}
     </details>
   );
 }

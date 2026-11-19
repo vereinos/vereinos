@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -554,5 +555,140 @@ func TestServe(t *testing.T) {
 	w = httptest.NewRecorder()
 	if err := e.dir.Serve(w, r, files.Download{ID: "x", SHA256: hash([]byte("nie")), Name: "x"}); !errors.Is(err, files.ErrMissing) || len(w.Header()) != 0 {
 		t.Fatalf("missing: %v %v", err, w.Header())
+	}
+}
+
+// pngChunk is a PNG chunk with its checksum.
+func pngChunk(typ, data string) []byte {
+	b := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+	b = append(b, typ...)
+	b = append(b, data...)
+	return binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE([]byte(typ+data)))
+}
+
+func TestStripPNG(t *testing.T) {
+	e := newEnv(t)
+	var enc bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	img.Set(1, 1, color.RGBA{R: 200, A: 255})
+	if err := png.Encode(&enc, img); err != nil {
+		t.Fatal(err)
+	}
+	plain := enc.Bytes()
+	// After the signature and IHDR (8 + 25 bytes) come the metadata.
+	var dirty []byte
+	dirty = append(dirty, plain[:33]...)
+	dirty = append(dirty, pngChunk("eXIf", "MM\x00*GPSLatitude 50.8312")...)
+	dirty = append(dirty, pngChunk("iTXt", "XML:com.adobe.xmp\x00\x00\x00\x00\x00<x:xmpmeta>Imkerhof Sonnenschein</x:xmpmeta>")...)
+	dirty = append(dirty, pngChunk("tEXt", "Comment\x00Bienenstadt")...)
+	dirty = append(dirty, pngChunk("zTXt", "Author\x00\x00x")...)
+	dirty = append(dirty, pngChunk("tIME", "\x07\xea\x09\x01\x0a\x00\x00")...)
+	dirty = append(dirty, plain[33:]...)
+	dirty = append(dirty, "trailing GPSLatitude"...)
+	tmp, err := e.dir.Receive(bytes.NewReader(dirty), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.dir.RemoveTemp(tmp)
+	got, err := os.ReadFile(tmp.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, plain) {
+		t.Fatalf("cleaned PNG differs from the image without metadata: %d bytes, want %d", len(got), len(plain))
+	}
+	if tmp.Type != "image/png" || tmp.SHA256 != hash(got) || tmp.Size != int64(len(got)) {
+		t.Fatalf("temp: %+v", tmp)
+	}
+	if _, err := png.Decode(bytes.NewReader(got)); err != nil {
+		t.Fatal(err)
+	}
+	for name, broken := range map[string][]byte{
+		"cut in a chunk":  plain[:40],
+		"no IEND":         plain[:len(plain)-12],
+		"bad signature":   append([]byte("\x89PNG\r\n\x1a\x00"), plain[8:]...),
+		"bad chunk name":  append(append([]byte{}, plain[:12]...), append([]byte("I\x00DR"), plain[16:]...)...),
+		"huge length":     append(append([]byte{}, plain[:8]...), append([]byte{0xff, 0xff, 0xff, 0xff}, plain[12:]...)...),
+		"cut in metadata": append(append([]byte{}, plain[:33]...), pngChunk("tEXt", "Comment\x00x")[:10]...),
+	} {
+		if err := files.StripPNG(io.Discard, bytes.NewReader(broken)); !errors.Is(err, files.ErrUnsupported) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// riffChunk is a chunk of a WebP, padded to an even length.
+func riffChunk(name, data string) []byte {
+	b := append([]byte(name), binary.LittleEndian.AppendUint32(nil, uint32(len(data)))...)
+	b = append(b, data...)
+	if len(data)%2 == 1 {
+		b = append(b, 0)
+	}
+	return b
+}
+
+func webpOf(chunks ...[]byte) []byte {
+	body := []byte("WEBP")
+	for _, c := range chunks {
+		body = append(body, c...)
+	}
+	return append(append([]byte("RIFF"), binary.LittleEndian.AppendUint32(nil, uint32(len(body)))...), body...)
+}
+
+// memFile is a file in memory for StripWebP.
+type memFile struct{ b []byte }
+
+func (m *memFile) Write(p []byte) (int, error) { m.b = append(m.b, p...); return len(p), nil }
+func (m *memFile) WriteAt(p []byte, off int64) (int, error) {
+	return copy(m.b[off:], p), nil
+}
+
+func TestStripWebP(t *testing.T) {
+	e := newEnv(t)
+	vp8x := "\x2c\x00\x00\x00" + "\x03\x00\x00\x03\x00\x00" // ICC, Exif, XMP; 4×4
+	plainX := "\x20\x00\x00\x00" + "\x03\x00\x00\x03\x00\x00"
+	icc := riffChunk("ICCP", "icc-profile")
+	frame := riffChunk("VP8L", "\x2f\x03\x00\x00pixels") // odd: padded
+	dirty := webpOf(riffChunk("VP8X", vp8x), icc, frame,
+		riffChunk("EXIF", "MM\x00*GPSLatitude 50.8312"), riffChunk("XMP ", "<x:xmpmeta>Imkerhof Sonnenschein</x:xmpmeta>"))
+	dirty = append(dirty, "trailing GPSLatitude"...)
+	want := webpOf(riffChunk("VP8X", plainX), icc, frame)
+	tmp, err := e.dir.Receive(bytes.NewReader(dirty), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.dir.RemoveTemp(tmp)
+	got, err := os.ReadFile(tmp.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("cleaned WebP:\n%q\nwant\n%q", got, want)
+	}
+	if tmp.Type != "image/webp" || tmp.SHA256 != hash(got) || tmp.Size != int64(len(got)) {
+		t.Fatalf("temp: %+v, want hash and size of the cleaned file", tmp)
+	}
+
+	// A simple WebP without metadata stays as it is.
+	simple := webpOf(riffChunk("VP8 ", "simple-frame"))
+	var m memFile
+	if err := files.StripWebP(&m, &m, bytes.NewReader(simple)); err != nil || !bytes.Equal(m.b, simple) {
+		t.Fatalf("simple: %v %q", err, m.b)
+	}
+
+	for name, broken := range map[string][]byte{
+		"cut in a chunk":    want[:len(want)-3],
+		"chunk too long":    webpOf(append(riffChunk("VP8 ", "ab")[:4], 0xff, 0, 0, 0, 'a', 'b')),
+		"not WEBP":          append([]byte("RIFF\x04\x00\x00\x00WAVE"), make([]byte, 8)...),
+		"bad chunk name":    webpOf(riffChunk("V\x00P8", "ab")),
+		"odd RIFF size":     append([]byte("RIFF\x0b\x00\x00\x00WEBP"), make([]byte, 8)...),
+		"empty container":   []byte("RIFF\x04\x00\x00\x00WEBP"),
+		"cut in metadata":   webpOf(riffChunk("VP8 ", "ab"), riffChunk("EXIF", "xxxx"))[:30],
+		"half chunk header": webpOf(riffChunk("VP8 ", "ab"), []byte("XXXX")),
+	} {
+		var m memFile
+		if err := files.StripWebP(&m, &m, bytes.NewReader(broken)); !errors.Is(err, files.ErrUnsupported) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

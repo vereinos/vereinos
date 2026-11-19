@@ -1224,8 +1224,8 @@ var (
 				En: "Receipts of stock movements and honey lots (invoice, delivery note, analysis report): proof of acquisition and origin; for veterinary medicines proof for the medicine record (Art. 108 Regulation (EU) 2019/6)",
 			},
 			Categories: i18n{
-				De: "Datei (PDF, JPEG, PNG oder WebP, höchstens 10 MB; bei JPEG ohne Exif und XMP, also ohne GPS-Position) mit Name, Typ, Größe und Prüfsumme, die Bewegung oder Charge, geschützt ja/nein, pseudonyme Kennung der Halterin oder des Halters (je Modul), Zeitstempel; der Inhalt kann Personen nennen (Lieferant, Tierärztin oder Tierarzt)",
-				En: "File (PDF, JPEG, PNG or WebP, at most 10 MB; a JPEG without Exif and XMP, so without GPS position) with name, type, size and checksum, the movement or lot, protected or not, pseudonymous identifier of the keeper (per module), timestamps; the content may name persons (supplier, veterinarian)",
+				De: "Datei (PDF, JPEG, PNG oder WebP, höchstens 10 MB; Bilder ohne Exif und XMP, also ohne GPS-Position) mit Name, Typ, Größe und Prüfsumme, die Bewegung oder Charge, geschützt ja/nein, pseudonyme Kennung der Halterin oder des Halters (je Modul), Zeitstempel; der Inhalt kann Personen nennen (Lieferant, Tierärztin oder Tierarzt)",
+				En: "File (PDF, JPEG, PNG or WebP, at most 10 MB; images without Exif and XMP, so without GPS position) with name, type, size and checksum, the movement or lot, protected or not, pseudonymous identifier of the keeper (per module), timestamps; the content may name persons (supplier, veterinarian)",
 			},
 			Retention: i18n{
 				De: "Mit der Bewegung oder Charge, auf Wunsch einzeln oder über /vos/erase. Belege zum Erwerb oder zur Korrektur von Tierarzneimitteln sind geschützt: nicht einzeln löschbar und nach /vos/erase gesperrt wie der Eintrag im Bestandsbuch (medicine_record_holds), bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags; dann automatisch gelöscht (beim Start und stündlich). Die Datei geht nach dem Löschen der letzten Zeile mit derselben Prüfsumme",

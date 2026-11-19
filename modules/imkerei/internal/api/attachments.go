@@ -35,6 +35,8 @@ const (
 	// uploadTime is how long the body of an upload may take on a slow
 	// line; the server's ReadTimeout is for everything else.
 	uploadTime = 5 * time.Minute
+	// answerTime is how long the answer of an upload may take after it.
+	answerTime = 30 * time.Second
 )
 
 // UploadLimits bound receipts; tests set them small.
@@ -158,7 +160,7 @@ func validName(name string) bool {
 		return false
 	}
 	for _, c := range name {
-		if unicode.IsControl(c) || unicode.Is(unicode.Bidi_Control, c) || c == ' ' || c == ' ' {
+		if unicode.IsControl(c) || unicode.Is(unicode.Bidi_Control, c) || c == '\u2028' || c == '\u2029' {
 			return false
 		}
 	}
@@ -256,8 +258,12 @@ func (s *server) uploadAttachment(kind string) func(http.ResponseWriter, *http.R
 				return
 			}
 		}
-		// A slow line may take longer than the ReadTimeout of the server.
-		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTime))
+		// A slow line may take longer than the ReadTimeout of the server;
+		// the WriteTimeout runs from the end of the headers, so without
+		// the second deadline the answer of a long upload would be lost.
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Now().Add(uploadTime))
+		_ = rc.SetWriteDeadline(time.Now().Add(uploadTime + answerTime))
 		r.Body = http.MaxBytesReader(w, r.Body, s.Uploads.MaxFileBytes+multipartFrame)
 		tmp, name, err := s.receive(r)
 		if err != nil {
@@ -319,8 +325,9 @@ func (s *server) receive(r *http.Request) (files.Temp, string, error) {
 
 // collectFiles deletes the files of receipts that went with a write
 // request: a movement, lot, filling, apiary or hive can take receipts
-// along through the triggers, so every write ends with it. It costs one
-// read while nothing went.
+// along through the triggers, so every successful write ends with it (a
+// failed one removed nothing; the hourly run catches any rest). It costs
+// one read while nothing went.
 func (s *server) collectFiles(ctx context.Context) {
 	if s.Files == nil {
 		return

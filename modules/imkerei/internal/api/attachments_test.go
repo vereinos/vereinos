@@ -653,3 +653,75 @@ func TestAttachmentLogs(t *testing.T) {
 		}
 	}
 }
+
+// slowReader hands out its data in pieces with a pause before each.
+type slowReader struct {
+	data  []byte
+	piece int
+	pause time.Duration
+}
+
+func (s *slowReader) Read(p []byte) (int, error) {
+	if len(s.data) == 0 {
+		return 0, io.EOF
+	}
+	time.Sleep(s.pause)
+	n := min(len(p), s.piece, len(s.data))
+	copy(p, s.data[:n])
+	s.data = s.data[n:]
+	return n, nil
+}
+
+// TestAttachmentSlowUpload: an upload taking longer than the read and
+// write timeouts of the server still gets its answer.
+func TestAttachmentSlowUpload(t *testing.T) {
+	r := newReceiptEnv(t)
+	srv := httptest.NewUnstartedServer(r.env.h)
+	srv.Config.ReadTimeout = 200 * time.Millisecond
+	srv.Config.WriteTimeout = 200 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+	ct, body := multipartBody(t, "langsam.pdf", "", pdfOf(strings.Repeat("Lieferschein ", 20)))
+	req, err := http.NewRequest("POST", srv.URL+movementAttachments(r.glasses), &slowReader{data: body, piece: len(body)/6 + 1, pause: 100 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = int64(len(body))
+	req.AddCookie(r.anna)
+	req.Header.Set("Origin", moduleURL)
+	req.Header.Set("Content-Type", ct)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("no answer: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("status %d: %s", resp.StatusCode, b)
+	}
+}
+
+// TestMovementAttachmentCount: the movements of an item tell how many
+// receipts each one has.
+func TestMovementAttachmentCount(t *testing.T) {
+	r := newReceiptEnv(t)
+	r.attach(r.anna, movementAttachments(r.glasses), "a.pdf", pdfOf("a"))
+	r.attach(r.anna, movementAttachments(r.glasses), "b.pdf", pdfOf("b"))
+	var list []struct {
+		ID          string `json:"id"`
+		Attachments *int   `json:"attachments"`
+	}
+	decodeBody(t, r.call(r.anna, "GET", "/api/inventory/items/"+r.glass+"/movements", nil), &list)
+	if len(list) == 0 {
+		t.Fatal("no movements")
+	}
+	for _, m := range list {
+		want := 0
+		if m.ID == r.glasses {
+			want = 2
+		}
+		if m.Attachments == nil || *m.Attachments != want {
+			t.Errorf("movement %s: attachments %v, want %d", m.ID, m.Attachments, want)
+		}
+	}
+}

@@ -192,9 +192,6 @@ func loopback(host string) bool {
 	return err == nil && ip.IsLoopback()
 }
 
-// loadZone loads the time zone of the club. A wrong one would move when
-// the medicine record is deleted, so there is no fallback; "Local" is
-// refused because it depends on the host.
 // minFreeBytes reads IMKEREI_MIN_FREE_MB: whole megabytes (MiB) from 1
 // to 1 048 576; "" is api.DefaultMinFreeBytes.
 func minFreeBytes(mb string) (uint64, error) {
@@ -208,6 +205,9 @@ func minFreeBytes(mb string) (uint64, error) {
 	return n << 20, nil
 }
 
+// loadZone loads the time zone of the club. A wrong one would move when
+// the medicine record is deleted, so there is no fallback; "Local" is
+// refused because it depends on the host.
 func loadZone(name string) (*time.Location, error) {
 	if name == "Local" {
 		return nil, fmt.Errorf("imkerei: VOS_TIMEZONE %q: not an IANA time zone", name)
