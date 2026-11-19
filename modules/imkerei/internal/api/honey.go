@@ -3,6 +3,7 @@ package api
 import (
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,7 @@ const (
 	maxAckNoteLen      = 500
 	maxJarTypeNameLen  = 60
 	minFillWeightG     = 10
-	maxFillWeightG     = 5000
+	maxFillWeightG     = 40000
 	maxPartQuantity    = 1000
 	maxJarCount        = 10000
 	maxFillingNoteLen  = 1000
@@ -504,7 +505,7 @@ func (in fillingInput) filling() (store.FillingInput, error) {
 		}
 		for _, o := range f.Lines {
 			if o.JarTypeID == id {
-				return f, badRequest("lines: each jar type at most once")
+				return f, badRequest("lines: each container at most once")
 			}
 		}
 		f.Lines = append(f.Lines, store.FillingLine{JarTypeID: id, JarCount: int(l.JarCount.V)})
@@ -640,8 +641,9 @@ func (s *server) traceLot(w http.ResponseWriter, r *http.Request, sess *session.
 }
 
 // jarTypeInput is createJarTypeSchema and updateJarTypeSchema of
-// Stockkarte; archived only for PATCH.
+// Stockkarte with the kind of container (new); archived only for PATCH.
 type jarTypeInput struct {
+	Kind        opt[string]  `json:"kind"`
 	Name        opt[string]  `json:"name"`
 	FillWeightG opt[float64] `json:"fillWeightG"`
 	Components  opt[[]struct {
@@ -652,6 +654,16 @@ type jarTypeInput struct {
 }
 
 func (in jarTypeInput) apply(dst *store.JarType) error {
+	if in.Kind.Set {
+		v, err := in.Kind.value("kind")
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(store.Kinds, v) {
+			return badRequest("kind must be one of " + strings.Join(store.Kinds, ", "))
+		}
+		dst.Kind = v
+	}
 	if in.Name.Set {
 		v, err := in.Name.value("name")
 		if err != nil {
@@ -727,6 +739,7 @@ type jarTypePartJSON struct {
 // a part a filling skips.
 type jarTypeJSON struct {
 	ID          string            `json:"id"`
+	Kind        string            `json:"kind"`
 	Name        string            `json:"name"`
 	FillWeightG int               `json:"fillWeightG"`
 	Archived    bool              `json:"archived"`
@@ -738,7 +751,7 @@ type jarTypeJSON struct {
 
 func jarTypeOut(j store.JarType) jarTypeJSON {
 	out := jarTypeJSON{
-		ID: j.ID, Name: j.Name, FillWeightG: j.FillWeightG, Archived: j.Archived, Components: make([]jarTypePartJSON, 0, len(j.Parts)),
+		ID: j.ID, Kind: j.Kind, Name: j.Name, FillWeightG: j.FillWeightG, Archived: j.Archived, Components: make([]jarTypePartJSON, 0, len(j.Parts)),
 		InUse: j.InUse, CreatedAt: store.FormatTime(j.CreatedAt), UpdatedAt: store.FormatTime(j.UpdatedAt),
 	}
 	for _, p := range j.Parts {
@@ -779,7 +792,7 @@ func (s *server) createJarType(w http.ResponseWriter, r *http.Request, sess *ses
 		s.fail(w, r, badRequest("archived can only be changed"))
 		return
 	}
-	var j store.JarType
+	j := store.JarType{Kind: store.KindJar}
 	if err := in.apply(&j); err != nil {
 		s.fail(w, r, err)
 		return
@@ -822,7 +835,7 @@ func (s *server) updateJarType(w http.ResponseWriter, r *http.Request, sess *ses
 }
 
 // deleteJarType is DELETE /api/honey/jar-types/{id}: 204, or 409 once
-// jars were filled in it.
+// honey was filled into the container.
 func (s *server) deleteJarType(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	if err := s.Store.DeleteJarType(r.Context(), s.actor(r, sess), r.PathValue("id")); err != nil {
 		s.fail(w, r, err)

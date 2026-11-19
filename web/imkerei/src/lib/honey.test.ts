@@ -3,8 +3,10 @@ import { ApiError } from '@/lib/api';
 import type { HarvestListItem, JarType, StockItem } from '@/types';
 import {
   defaultBestBefore,
+  defaultLabelFormat,
   fillingKg,
   fillingPreview,
+  formatFillWeight,
   harvestsKg,
   honeyErrorKey,
   labelsUrl,
@@ -95,6 +97,7 @@ const item = (id: string, quantity: number): StockItem =>
 
 const jar = (id: string, g: number, parts: [string, number, boolean?][]): JarType => ({
   id,
+  kind: 'jar',
   name: id,
   fillWeightG: g,
   archived: false,
@@ -156,5 +159,31 @@ describe('honeyErrorKey', () => {
     [new Error('x'), 'honey.error.save'],
   ])('%#', (error, key) => {
     expect(honeyErrorKey(error)).toBe(key);
+  });
+});
+
+describe('formatFillWeight', () => {
+  it.each([
+    [500, 'de', '500 g'],
+    [999, 'en', '999 g'],
+    [1000, 'de', '1 kg'],
+    [2500, 'de', '2,5 kg'],
+    [2500, 'en', '2.5 kg'],
+    [12000, 'de', '12 kg'],
+    [1005, 'de', '1,005 kg'],
+    [40000, 'en', '40 kg'],
+  ])('%i g in %s is %s', (g, lang, want) => {
+    expect(formatFillWeight(g, lang)).toBe(want);
+  });
+});
+
+describe('defaultLabelFormat', () => {
+  it('is the large sheet for buckets and hobbocks, else the one chosen last', () => {
+    window.localStorage.setItem('imkerei.honey-label-format', '70x42');
+    expect(defaultLabelFormat('bucket')).toBe('105x74');
+    expect(defaultLabelFormat('hobbock')).toBe('105x74');
+    expect(defaultLabelFormat('jar')).toBe('70x42');
+    expect(defaultLabelFormat('bottle')).toBe('70x42');
+    expect(defaultLabelFormat(undefined)).toBe('70x42');
   });
 });

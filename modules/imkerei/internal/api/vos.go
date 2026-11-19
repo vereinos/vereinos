@@ -311,9 +311,11 @@ type honeyLotExportJSON struct {
 	UpdatedAt     string                   `json:"updatedAt"`
 }
 
-// jarTypeExportJSON is a jar type with its parts.
+// jarTypeExportJSON is a container (jar type) with its parts; kind is
+// new in 2026.11.14, every other field stays.
 type jarTypeExportJSON struct {
 	ID          string `json:"id"`
+	Kind        string `json:"kind"`
 	Name        string `json:"name"`
 	FillWeightG int    `json:"fillWeightG"`
 	Archived    bool   `json:"archived"`
@@ -352,7 +354,7 @@ func honeyLotExportOut(l store.HoneyLot, sub string) honeyLotExportJSON {
 
 func jarTypeExportOut(j store.JarType) jarTypeExportJSON {
 	out := jarTypeExportJSON{
-		ID: j.ID, Name: j.Name, FillWeightG: j.FillWeightG, Archived: j.Archived, CreatedAt: store.FormatTime(j.CreatedAt),
+		ID: j.ID, Kind: j.Kind, Name: j.Name, FillWeightG: j.FillWeightG, Archived: j.Archived, CreatedAt: store.FormatTime(j.CreatedAt),
 		UpdatedAt: store.FormatTime(j.UpdatedAt),
 	}
 	out.Components = make([]struct {
@@ -811,8 +813,8 @@ var (
 	}
 	// honeyKeeping is the purpose of lots, fillings and jar types.
 	honeyKeeping = i18n{
-		De: "Bestandsführung und Rückverfolgung des eigenen Honigs: Chargen aus Ernten, Abfüllung in Gläser, Rückverfolgung jedes Loses zu Ernten, Völkern und Behandlungen (Art. 18 VO (EG) 178/2002)",
-		En: "Keeping stock and tracing one's own honey: lots from harvests, filling into jars, tracing each lot back to harvests, hives and treatments (Art. 18 Regulation (EC) 178/2002)",
+		De: "Bestandsführung und Rückverfolgung des eigenen Honigs: Chargen aus Ernten, Abfüllung in Gebinde, Rückverfolgung jedes Loses zu Ernten, Völkern und Behandlungen (Art. 18 VO (EG) 178/2002)",
+		En: "Keeping stock and tracing one's own honey: lots from harvests, filling into containers, tracing each lot back to harvests, hives and treatments (Art. 18 Regulation (EC) 178/2002)",
 	}
 	// keeperOnly: lots, fillings and jar types are for the keeper alone.
 	keeperOnly = i18n{
@@ -1146,8 +1148,8 @@ var (
 			ID: "stock_items", Storage: "stock_items", Purpose: stockKeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted,
 			RecipientCategories: internalOnly,
 			Categories: i18n{
-				De: "Lager an Tierarzneimitteln, Arbeitsmaterial und Fertigware Honig: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Sorte und Glasart der Fertigware, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
-				En: "Stock of veterinary medicines, working material and finished honey: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, honey type and jar type of finished goods, minimum quantity, notes (free text), archived, timestamps",
+				De: "Lager an Tierarzneimitteln, Arbeitsmaterial und Fertigware Honig: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Futtersorte, Sorte und Gebinde der Fertigware, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
+				En: "Stock of veterinary medicines, working material and finished honey: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, honey type and container of finished goods, minimum quantity, notes (free text), archived, timestamps",
 			},
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur die Einheit des Postens zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Name, Bestand und Kennung; Auskunft über /vos/export",
@@ -1182,20 +1184,20 @@ var (
 			ID: "honey_fillings", Storage: "honey_fillings", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Categories: i18n{
-				De: "Abfüllungen einer Charge: Glasart, Fertigware-Posten, Datum, Zahl der Gläser, Honigmenge, Mindesthaltbarkeit, Notiz (Freitext), pseudonyme Kennung der Person, die abgefüllt hat (immer die Halterin oder der Halter), Zeitstempel; die Lagerbewegungen der Abfüllung verweisen auf sie",
-				En: "Fillings of a lot: jar type, finished goods item, date, number of jars, amount of honey, best-before date, note (free text), pseudonymous identifier of the person who filled (always the keeper), timestamps; the stock movements of the filling refer to it",
+				De: "Abfüllungen einer Charge: Gebinde, Fertigware-Posten, Datum, Stückzahl, Honigmenge, Mindesthaltbarkeit, Notiz (Freitext), pseudonyme Kennung der Person, die abgefüllt hat (immer die Halterin oder der Halter), Zeitstempel; die Lagerbewegungen der Abfüllung verweisen auf sie",
+				En: "Fillings of a lot: container, finished goods item, date, number of items, amount of honey, best-before date, note (free text), pseudonymous identifier of the person who filled (always the keeper), timestamps; the stock movements of the filling refer to it",
 			},
 			Retention: i18n{
-				De: "Mit der Charge; einzeln, solange alle Gläser der Abfüllung noch im Lager sind; /vos/erase. Die Lagerbewegungen der Abfüllung gehen mit ihr",
-				En: "With the lot; on its own while all jars of the filling are still in stock; /vos/erase. The stock movements of the filling go with it",
+				De: "Mit der Charge; einzeln, solange alle Stück der Abfüllung noch im Lager sind; /vos/erase. Die Lagerbewegungen der Abfüllung gehen mit ihr",
+				En: "With the lot; on its own while all items of the filling are still in stock; /vos/erase. The stock movements of the filling go with it",
 			},
 		},
 		{
 			ID: "jar_types", Storage: "jar_types", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Categories: i18n{
-				De: "Glasarten: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Füllgewicht, archiviert, Zeitstempel",
-				En: "Jar types: pseudonymous identifier of the keeper (per module), name, fill weight, archived, timestamps",
+				De: "Gebinde: pseudonyme Kennung der Halterin oder des Halters (je Modul), Gebindeart, Name, Füllgewicht, archiviert, Zeitstempel",
+				En: "Containers: pseudonymous identifier of the keeper (per module), kind of container, name, fill weight, archived, timestamps",
 			},
 			Retention: i18n{
 				De: "Bis die Halterin oder der Halter sie löscht (nur ohne Abfüllung, sonst archivieren) oder /vos/erase läuft",
@@ -1206,12 +1208,12 @@ var (
 			ID: "jar_type_parts", Storage: "jar_type_parts", Purpose: honeyKeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly, Recipients: keeperOnly,
 			Categories: i18n{
-				De: "Teile einer Glasart: Lagerposten und Menge je Glas; Personenbezug nur über die Glasart",
-				En: "Parts of a jar type: stock item and quantity per jar; personal only through the jar type",
+				De: "Teile eines Gebindes: Lagerposten und Menge je Gebinde; Personenbezug nur über das Gebinde",
+				En: "Parts of a container: stock item and quantity per container; personal only through the container",
 			},
 			Retention: i18n{
-				De: "Mit der Glasart",
-				En: "With the jar type",
+				De: "Mit dem Gebinde",
+				En: "With the container",
 			},
 		},
 		{

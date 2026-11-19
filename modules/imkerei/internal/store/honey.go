@@ -55,15 +55,15 @@ var (
 	errNoConflicts       = &HoneyError{Msg: "The lot has no withdrawal conflicts to confirm"}
 	errLotClosed         = &HoneyError{Msg: "The lot is closed"}
 	errBestBefore        = &HoneyError{Msg: "The best-before date must follow the filling"}
-	errUnknownJarType    = &HoneyError{Msg: "Unknown or archived jar type"}
-	errJarTypeTwice      = &HoneyError{Msg: "lines: each jar type at most once"}
+	errUnknownJarType    = &HoneyError{Msg: "Unknown or archived container"}
+	errJarTypeTwice      = &HoneyError{Msg: "lines: each container at most once"}
 	errNotEnoughHoney    = &HoneyError{Msg: "Not enough honey left in the lot"}
 	errFillingOutOfStock = &HoneyError{Msg: "Jars of this filling are no longer in stock", Conflict: true}
-	errJarTypeTaken      = &HoneyError{Msg: "A jar type with this name already exists", Conflict: true}
+	errJarTypeTaken      = &HoneyError{Msg: "A container with this name already exists", Conflict: true}
 	errJarTypeParts      = &HoneyError{Msg: "components: each must be an own item of PACKAGING, SUPPLIES or OTHER that is not archived"}
 	errPartTwice         = &HoneyError{Msg: "components: each item at most once"}
-	errFillWeightFixed   = &HoneyError{Msg: "The fill weight cannot be changed once jars were filled"}
-	errJarTypeUsed       = &HoneyError{Msg: "Jars were filled in this jar type; archive it instead of deleting it", Conflict: true}
+	errFillWeightFixed   = &HoneyError{Msg: "The fill weight cannot be changed once honey was filled into the container"}
+	errJarTypeUsed       = &HoneyError{Msg: "Honey was filled into this container; archive it instead of deleting it", Conflict: true}
 	// ErrWithdrawalUnconfirmed: honey of a lot with withdrawal conflicts
 	// is filled only after the keeper confirmed it (E1).
 	ErrWithdrawalUnconfirmed = &HoneyError{Msg: "withdrawal_unconfirmed", Conflict: true}
@@ -660,21 +660,36 @@ type JarTypePart struct {
 	ItemArchived bool
 }
 
-// JarType is a jar size and its parts (JarType of Stockkarte).
+// Kinds of container.
+const (
+	KindJar     = "jar"
+	KindBucket  = "bucket"
+	KindHobbock = "hobbock"
+	KindBottle  = "bottle"
+	KindOther   = "other"
+)
+
+// Kinds are the kinds of container, in the order of the form.
+var Kinds = []string{KindJar, KindBucket, KindHobbock, KindBottle, KindOther}
+
+// JarType is a container (Gebinde: jar, bucket, hobbock, bottle) of a
+// fill weight and its parts (JarType of Stockkarte). jar type = container;
+// the name stays as in Stockkarte, the tables, routes and the export.
 type JarType struct {
 	ID          string
+	Kind        string
 	Name        string
 	FillWeightG int
 	Archived    bool
 	Parts       []JarTypePart
-	// InUse: jars were filled in it; its fill weight is fixed then
-	// (read only).
+	// InUse: honey was filled into it; its fill weight is fixed then,
+	// its kind is not (read only).
 	InUse     bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-const jarTypeColumns = `j.id, j.name, j.fill_weight_g, j.archived, EXISTS (SELECT 1 FROM honey_fillings f WHERE f.jar_type_id = j.id),
+const jarTypeColumns = `j.id, j.kind, j.name, j.fill_weight_g, j.archived, EXISTS (SELECT 1 FROM honey_fillings f WHERE f.jar_type_id = j.id),
 	j.created_at, j.updated_at`
 
 // queryJarTypes runs query, which selects jarTypeColumns, and loads the
@@ -688,7 +703,7 @@ func queryJarTypes(ctx context.Context, q querier, query string, args ...any) ([
 	for rows.Next() {
 		var j JarType
 		var created, updated string
-		if err := rows.Scan(&j.ID, &j.Name, &j.FillWeightG, &j.Archived, &j.InUse, &created, &updated); err != nil {
+		if err := rows.Scan(&j.ID, &j.Kind, &j.Name, &j.FillWeightG, &j.Archived, &j.InUse, &created, &updated); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("store: jar types: %w", err)
 		}
@@ -809,13 +824,16 @@ func writeParts(ctx context.Context, tx *sql.Tx, actor Actor, id string, parts [
 // already is a *HoneyError with Conflict.
 func (s *Store) CreateJarType(ctx context.Context, actor Actor, j JarType) (JarType, error) {
 	j.ID = s.newID()
+	if j.Kind == "" {
+		j.Kind = KindJar
+	}
 	now := FormatTime(s.now())
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if err := jarTypeNameFree(ctx, tx, actor.Sub, j.ID, j.Name); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO jar_types (id, owner_sub, name, fill_weight_g, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			j.ID, actor.Sub, j.Name, j.FillWeightG, now, now)
+		_, err := tx.ExecContext(ctx, `INSERT INTO jar_types (id, owner_sub, kind, name, fill_weight_g, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			j.ID, actor.Sub, j.Kind, j.Name, j.FillWeightG, now, now)
 		if err != nil {
 			return fmt.Errorf("store: create jar type: %w", err)
 		}
@@ -831,8 +849,8 @@ func (s *Store) CreateJarType(ctx context.Context, actor Actor, j JarType) (JarT
 // jarType.
 func productName(honeyType, jarType string) string { return honeyType + " · " + jarType }
 
-// UpdateJarType loads jar type id of actor, lets change edit name, fill
-// weight and archived, and stores the result (updateJarType of
+// UpdateJarType loads jar type id of actor, lets change edit kind, name,
+// fill weight and archived, and stores the result (updateJarType of
 // Stockkarte); parts, if not nil, replace its parts. The fill weight of a
 // jar type in use stays. A new name renames its finished goods
 // (ErrStockItemTaken if another item has that name).
@@ -857,8 +875,8 @@ func (s *Store) UpdateJarType(ctx context.Context, actor Actor, id string, parts
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE jar_types SET name = ?, fill_weight_g = ?, archived = ?, updated_at = ? WHERE id = ?`,
-			j.Name, j.FillWeightG, j.Archived, FormatTime(s.now()), id)
+		_, err = tx.ExecContext(ctx, `UPDATE jar_types SET kind = ?, name = ?, fill_weight_g = ?, archived = ?, updated_at = ? WHERE id = ?`,
+			j.Kind, j.Name, j.FillWeightG, j.Archived, FormatTime(s.now()), id)
 		if err != nil {
 			return fmt.Errorf("store: update jar type: %w", err)
 		}

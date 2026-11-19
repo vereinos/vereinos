@@ -3,9 +3,11 @@ package ui
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLabelSheets(t *testing.T) {
@@ -66,6 +68,39 @@ func TestFillWeightClass(t *testing.T) {
 		}
 		if !strings.Contains(labelsCSS, "."+want+" {") {
 			t.Errorf("no style for %s", want)
+		}
+	}
+}
+
+// TestLabelNetQuantity: the label page prints the net quantity in g
+// below 1000 g, else in kg with the decimal sign of the language, in the
+// figure height of R2.
+func TestLabelNetQuantity(t *testing.T) {
+	for _, c := range []struct {
+		g          int
+		lang, want string
+	}{
+		{500, "de", `<p class="qty w4">500 g</p>`},
+		{999, "en", `<p class="qty w4">999 g</p>`},
+		{1000, "de", `<p class="qty w4">1 kg</p>`},
+		{2500, "de", `<p class="qty w6">2,5 kg</p>`},
+		{2500, "en", `<p class="qty w6">2.5 kg</p>`},
+		{12000, "de", `<p class="qty w6">12 kg</p>`},
+		{12000, "en", `<p class="qty w6">12 kg</p>`},
+		{1250, "de", `<p class="qty w6">1,25 kg</p>`},
+		{40000, "en", `<p class="qty w6">40 kg</p>`},
+		{1005, "en", `<p class="qty w6">1.005 kg</p>`},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("Accept-Language", c.lang)
+		w := httptest.NewRecorder()
+		l := HoneyLabels{Format: LabelFormats[3], Count: 1, HoneyType: "Linde", LotNumber: "2026-1", FillWeightG: c.g,
+			BestBefore: time.Date(2028, 7, 1, 0, 0, 0, 0, time.UTC)}
+		if err := RenderHoneyLabels(w, r, l); err != nil {
+			t.Fatal(err)
+		}
+		if body := w.Body.String(); !strings.Contains(body, c.want) {
+			t.Errorf("%d g, %s: no %s in\n%s", c.g, c.lang, c.want, body)
 		}
 	}
 }

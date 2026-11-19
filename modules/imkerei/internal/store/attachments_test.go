@@ -4,33 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
 )
-
-// migrationsUpTo is the embedded migrations 1 to n.
-func migrationsUpTo(t *testing.T, n int) fstest.MapFS {
-	t.Helper()
-	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	slices.Sort(names)
-	out := fstest.MapFS{}
-	for _, name := range names[:n] {
-		body, err := fs.ReadFile(migrationFiles, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out[name] = &fstest.MapFile{Data: body}
-	}
-	return out
-}
 
 func noForeignKeyErrors(t *testing.T, s *Store) {
 	t.Helper()
