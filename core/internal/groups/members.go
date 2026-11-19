@@ -35,6 +35,41 @@ func MembersOf(ctx context.Context, q departments.Querier, groupID, day string) 
 }
 
 func membersOf(ctx context.Context, q departments.Querier, g Group, day string) ([]string, error) {
+	return membersBy(ctx, q, g, day, departments.MembersIn)
+}
+
+// MembersReached returns the members of the group groupID on any day from
+// day (YYYY-MM-DD) on, sorted, once each: those it has today or will have
+// by a membership that starts later, as far as they have not left by then.
+// Part 3 counts them as the reach of a role bound to the group. q is
+// *sql.DB or *sql.Tx; ErrNotFound if there is no group groupID.
+func MembersReached(ctx context.Context, q departments.Querier, groupID, day string) ([]string, error) {
+	g, err := groupIn(ctx, q, groupID)
+	if err != nil {
+		return nil, fmt.Errorf("groups: members reached by %s: %w", groupID, err)
+	}
+	ids, err := membersBy(ctx, q, g, day, departments.MembersFrom)
+	if err != nil {
+		return nil, fmt.Errorf("groups: members reached by %s: %w", groupID, err)
+	}
+	return ids, nil
+}
+
+// MembersReachedByRule is MembersReached for a rule group with rule, as
+// it is or as it was before a change.
+func MembersReachedByRule(ctx context.Context, q departments.Querier, rule []RuleLine, day string) ([]string, error) {
+	ids, err := membersBy(ctx, q, Group{Kind: KindRule, Rule: rule}, day, departments.MembersFrom)
+	if err != nil {
+		return nil, fmt.Errorf("groups: members reached by rule: %w", err)
+	}
+	return ids, nil
+}
+
+// membersBy returns the members of g: for a manual group its entries of
+// members active on day (and so on every day before they leave), for a
+// rule group the members in finds for one of its lines.
+func membersBy(ctx context.Context, q departments.Querier, g Group, day string,
+	in func(ctx context.Context, q departments.Querier, deptIDs, feeTypeIDs []string, day string) ([]string, error)) ([]string, error) {
 	if g.Kind == KindManual {
 		rows, err := q.QueryContext(ctx, `SELECT gm.member_id FROM group_members gm JOIN members m ON m.id = gm.member_id
 			WHERE gm.group_id = ?1 AND `+activeOn+` ORDER BY gm.member_id`, g.ID, day)
@@ -59,7 +94,7 @@ func membersOf(ctx context.Context, q departments.Querier, g Group, day string) 
 			plain = append(plain, depts...)
 			continue
 		}
-		ids, err := departments.MembersIn(ctx, q, depts, []string{l.FeeTypeID}, day)
+		ids, err := in(ctx, q, depts, []string{l.FeeTypeID}, day)
 		if err != nil {
 			return nil, err
 		}
@@ -68,7 +103,7 @@ func membersOf(ctx context.Context, q departments.Querier, g Group, day string) 
 		}
 	}
 	if len(plain) > 0 {
-		ids, err := departments.MembersIn(ctx, q, plain, nil, day)
+		ids, err := in(ctx, q, plain, nil, day)
 		if err != nil {
 			return nil, err
 		}
@@ -77,6 +112,23 @@ func membersOf(ctx context.Context, q departments.Querier, g Group, day string) 
 		}
 	}
 	return slices.Sorted(maps.Keys(set)), nil
+}
+
+// Rules returns the rule lines of every rule group in their order, read
+// in q (*sql.DB or *sql.Tx).
+func Rules(ctx context.Context, q departments.Querier) (map[string][]RuleLine, error) {
+	rules, err := loadRules(ctx, q, "")
+	if err != nil {
+		return nil, fmt.Errorf("groups: rules: %w", err)
+	}
+	return rules, nil
+}
+
+// RuleMatches reports whether one line of rule matches one of the
+// placements of a member on a day; within[d] are d and the departments
+// above it (departments.Ancestors) for each department of places.
+func RuleMatches(rule []RuleLine, places []departments.Placement, within map[string][]string) bool {
+	return slices.ContainsFunc(rule, func(l RuleLine) bool { return matches(l, places, within) })
 }
 
 // GroupsOfMember returns the groups the member memberID is in on day
@@ -124,7 +176,7 @@ func groupsOfMember(ctx context.Context, q departments.Querier, memberID, day st
 			return nil, err
 		}
 		for id, rule := range rules {
-			if slices.ContainsFunc(rule, func(l RuleLine) bool { return matches(l, places, within) }) {
+			if RuleMatches(rule, places, within) {
 				set[id] = true
 			}
 		}

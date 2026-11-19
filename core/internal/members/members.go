@@ -196,11 +196,14 @@ type Service struct {
 	now       func() time.Time
 	// leaveGuard runs before Leave or CancelLeave changes anything, see
 	// SetLeaveGuard.
-	leaveGuard func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error
+	leaveGuard func(ctx context.Context, by audit.Actor, memberID, leftOn string) error
 	// afterLeave runs after a committed Leave, see SetAfterLeave.
 	afterLeave func(ctx context.Context, memberID string) error
 	// leaveTx runs in the transaction of Leave, see SetLeaveTx.
 	leaveTx func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID string) error
+	// leaveCheckTx runs in every transaction that changes a leaving date,
+	// see SetLeaveCheckTx.
+	leaveCheckTx LeaveCheckFunc
 	// beforeErase runs inside the purge transaction, see SetBeforeErase.
 	beforeErase func(ctx context.Context, tx *sql.Tx, memberID string) error
 	// prepareEraseNow runs before the transaction of EraseNow, see
@@ -251,8 +254,24 @@ func (s *Service) SetLeaveTx(hook func(ctx context.Context, tx *sql.Tx, by audit
 	s.leaveTx = hook
 }
 
-// SetLeaveGuard sets a hook that every Leave (leaving true) and
-// CancelLeave (leaving false) runs with the actor and the member id after
+// LeaveCheckFunc checks, in the transaction tx, a leaving date of the
+// member memberID that by has just changed; oldLeftOn is the date before
+// ("" for none). See SetLeaveCheckTx.
+type LeaveCheckFunc func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID, oldLeftOn string) error
+
+// SetLeaveCheckTx sets a hook that Leave, CancelLeave and every import
+// that changes a leaving date run in their transaction right after the
+// new date is stored, so the hook reads the new date and everything that
+// was committed before it. An error rolls the call back: nothing is
+// stored or recorded. vos-core checks there the roles through groups the
+// change ends or brings (package rolereach). Call it before the service
+// is used.
+func (s *Service) SetLeaveCheckTx(hook LeaveCheckFunc) {
+	s.leaveCheckTx = hook
+}
+
+// SetLeaveGuard sets a hook that every Leave (leftOn the new date) and
+// CancelLeave (leftOn "") runs with the actor and the member id after
 // checking date and id, before it changes anything, also when Leave
 // replaces a date. An error stops the call: nothing is stored or recorded
 // and the hook of SetAfterLeave does not run; the call returns the error
@@ -261,7 +280,7 @@ func (s *Service) SetLeaveTx(hook func(ctx context.Context, tx *sql.Tx, by audit
 // roles from ending, so it needs the same right as setting the date. For
 // Leave it also returns ErrLastAdmin if the account is the last effective
 // administrator. Call it before the service is used.
-func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error) {
+func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, memberID, leftOn string) error) {
 	s.leaveGuard = hook
 }
 
@@ -631,7 +650,8 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 
 // Leave sets the leaving date; a second call replaces it. leftOn may lie in
 // the future but not before the joining date. The hook set with
-// SetLeaveGuard runs first, the one set with SetAfterLeave afterwards. The
+// SetLeaveGuard runs first, the one set with SetLeaveCheckTx in the
+// transaction, the one set with SetAfterLeave afterwards. The
 // member of the last effective administrator gets no leaving date
 // (ErrLastAdmin), whoever acts.
 func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) (Member, error) {
@@ -647,7 +667,7 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 		return Member{}, ErrNotFound
 	}
 	if s.leaveGuard != nil {
-		if err := s.leaveGuard(ctx, by, id, true); err != nil {
+		if err := s.leaveGuard(ctx, by, id, leftOn); err != nil {
 			return Member{}, fmt.Errorf("members: leave %s: %w", id, err)
 		}
 	}
@@ -665,6 +685,7 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 		if m.LeftOn != "" {
 			details = map[string]string{"replaced": "true"}
 		}
+		oldLeftOn := m.LeftOn
 		m.LeftOn = leftOn
 		ts := s.timestamp()
 		m.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
@@ -675,6 +696,11 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 				return ErrLastAdmin
 			}
 			return err
+		}
+		if s.leaveCheckTx != nil {
+			if err := s.leaveCheckTx(ctx, tx, by, id, oldLeftOn); err != nil {
+				return err
+			}
 		}
 		if s.leaveTx != nil {
 			if err := s.leaveTx(ctx, tx, by, id); err != nil {
@@ -701,8 +727,8 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 // stays without a leaving date. From the leaving day on the leaving has
 // taken effect (the account is locked for good) and CancelLeave returns
 // ErrAlreadyLeft. Without a leaving date it changes and records nothing. The
-// hook set with SetLeaveGuard runs first, the one set with SetAfterLeave
-// does not run.
+// hook set with SetLeaveGuard runs first, the one set with SetLeaveCheckTx
+// in the transaction, the one set with SetAfterLeave does not run.
 func (s *Service) CancelLeave(ctx context.Context, by audit.Actor, id string) (Member, error) {
 	if err := checkActor(by); err != nil {
 		return Member{}, err
@@ -711,7 +737,7 @@ func (s *Service) CancelLeave(ctx context.Context, by audit.Actor, id string) (M
 		return Member{}, ErrNotFound
 	}
 	if s.leaveGuard != nil {
-		if err := s.leaveGuard(ctx, by, id, false); err != nil {
+		if err := s.leaveGuard(ctx, by, id, ""); err != nil {
 			return Member{}, fmt.Errorf("members: cancel leave %s: %w", id, err)
 		}
 	}
@@ -728,11 +754,17 @@ func (s *Service) CancelLeave(ctx context.Context, by audit.Actor, id string) (M
 		if s.Status(m) == StatusLeft {
 			return ErrAlreadyLeft
 		}
+		oldLeftOn := m.LeftOn
 		m.LeftOn = ""
 		ts := s.timestamp()
 		m.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
 		if _, err = tx.ExecContext(ctx, `UPDATE members SET left_on = NULL, updated_at = ? WHERE id = ?`, ts, id); err != nil {
 			return err
+		}
+		if s.leaveCheckTx != nil {
+			if err := s.leaveCheckTx(ctx, tx, by, id, oldLeftOn); err != nil {
+				return err
+			}
 		}
 		return s.record(ctx, tx, by, ActionLeaveCancel, id, nil)
 	})

@@ -173,6 +173,7 @@
       "tooManyPasskeys": "More than 20 passkeys are not possible. Please remove one first.",
       "passkeyExists": "This device already has a passkey for your account.",
       "invalidLink": "This link is not valid (any more).",
+      "inviteRightsChanged": "This invitation can no longer be accepted because something in the club has changed since. Please ask your club for a new invitation. No account was created.",
       "notFound": "This no longer exists. Please reload the page.",
       "unknown": "Something went wrong. Please try again.",
       "externalFailed": "Signing in with the provider did not work. Please try again or sign in with your passkey.",
@@ -342,6 +343,7 @@
         "externalInUse": "Your account at this provider already belongs to another VereinOS account. Sign in with your passkey or choose another account at the provider.",
         "externalExists": "Your account is already linked with this provider. Unlink the old link first if you want to replace it.",
         "invalidToken": "This invitation link is not valid (any more). Please ask the person who invited you for a new link.",
+        "inviteRightsChanged": "This invitation can no longer be accepted because something in the club has changed since. Please ask your club for a new invitation. No account was created.",
         "general": "Something went wrong. Please try again or sign in with your passkey."
       }
     },

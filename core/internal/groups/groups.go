@@ -8,8 +8,8 @@
 // (Create, Update, Delete, AddMember, RemoveMember). It runs the guard set
 // with SetGroupGuard in the writing transaction, after the write and before
 // the commit, and records the change in the audit log in the same
-// transaction. The guard is unset in part 2; part 3 checks there that
-// nobody gains rights through a group.
+// transaction. vos-core sets package rolereach as the guard: nobody gains
+// a role bound to a group (part 3) they could not assign.
 //
 // Names of groups can hint at special categories of personal data (Art. 9
 // GDPR, e.g. a rehabilitation sports group) once they are tied to a
@@ -144,7 +144,8 @@ type Changes struct {
 // change (nil where there is none) and the members concerned: the member
 // added or removed, and for a deleted manual group every member it had.
 // For the rule of a rule group the guard derives the members itself
-// (MembersOf in tx).
+// (MembersOf in tx). RoleIDs are the roles bound to a deleted group
+// (part 3); the bindings are gone with the group when the guard runs.
 type GroupChange struct {
 	Action     string
 	GroupID    string
@@ -152,6 +153,7 @@ type GroupChange struct {
 	RuleBefore []RuleLine
 	RuleAfter  []RuleLine
 	Members    []string
+	RoleIDs    []string
 }
 
 // Guard runs in every transaction that writes a group, after the write and
@@ -288,6 +290,21 @@ func groupIn(ctx context.Context, q departments.Querier, id string) (Group, erro
 		}
 	}
 	return g, nil
+}
+
+// RoleIDsOf returns the ids of the roles bound to the group groupID
+// (table role_group_assignments of package roles, migration 0044),
+// sorted. It names no person. q is *sql.DB or *sql.Tx.
+func RoleIDsOf(ctx context.Context, q departments.Querier, groupID string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT role_id FROM role_group_assignments WHERE group_id = ? ORDER BY role_id`, groupID)
+	if err != nil {
+		return nil, fmt.Errorf("groups: roles of %s: %w", groupID, err)
+	}
+	ids, err := scanIDs(rows)
+	if err != nil {
+		return nil, fmt.Errorf("groups: roles of %s: %w", groupID, err)
+	}
+	return ids, nil
 }
 
 // List returns all groups with their rules, sorted by name.
@@ -532,13 +549,18 @@ func (s *Service) Delete(ctx context.Context, by audit.Actor, id string) error {
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
+		roleIDs, err := RoleIDsOf(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM groups WHERE id = ?`, id); err != nil {
 			return nil, err
 		}
-		if err := s.record(ctx, tx, by, ActionDelete, id, nil); err != nil {
+		// The bindings go by cascade; the entry keeps which they were.
+		if err := s.record(ctx, tx, by, ActionDelete, id, roleIDsDetails(roleIDs)); err != nil {
 			return nil, err
 		}
-		return &GroupChange{Action: ActionDelete, GroupID: id, Kind: g.Kind, RuleBefore: g.Rule, Members: entries}, nil
+		return &GroupChange{Action: ActionDelete, GroupID: id, Kind: g.Kind, RuleBefore: g.Rule, Members: entries, RoleIDs: roleIDs}, nil
 	})
 	if err != nil {
 		return fmt.Errorf("groups: delete %s: %w", id, err)
@@ -735,6 +757,30 @@ func writeRule(ctx context.Context, tx *sql.Tx, groupID string, rule []RuleLine)
 		}
 	}
 	return nil
+}
+
+// roleIDsDetails lists role ids for the entry group.delete: "role_ids"
+// holds as many comma-separated ids as fit into one value, "role_ids_2"
+// and on the rest; nil without any. roles.MaxGroupRoles keeps them few.
+func roleIDsDetails(ids []string) map[string]string {
+	if len(ids) == 0 {
+		return nil
+	}
+	d := map[string]string{}
+	key, n := "role_ids", 1
+	for _, id := range ids {
+		v := d[key]
+		if v != "" && len(v)+1+len(id) > audit.MaxDetailValue {
+			n++
+			key = "role_ids_" + strconv.Itoa(n)
+			v = ""
+		}
+		if v != "" {
+			v += ","
+		}
+		d[key] = v + id
+	}
+	return d
 }
 
 // record appends an audit entry inside tx, so that the change and its

@@ -6,9 +6,9 @@
 // departments and fee types, changeMemberships for memberships. Both run
 // the guard set for their kind (SetStructureGuard, SetMembershipGuard) in
 // the writing transaction, after the write and before the commit, and
-// record the change in the audit log in the same transaction. The guards
-// are unset in part 1; parts 3 and 4 check there that nobody gains rights
-// through the structure.
+// record the change in the audit log in the same transaction. vos-core
+// sets package rolereach as the guards (part 3): nobody gains a role bound
+// to a group through the structure that they could not assign.
 //
 // Names of departments and fee types can hint at special categories of
 // personal data (Art. 9 GDPR, e.g. a rehabilitation sports group) once

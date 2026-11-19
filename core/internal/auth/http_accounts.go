@@ -309,6 +309,11 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrHasAccount):
 		writeError(w, http.StatusConflict, "has_account", nil)
 		return
+	case errors.Is(err, access.ErrForbidden):
+		// The member reaches a role through groups the session may not
+		// assign: the bare refusal, no right named.
+		access.WriteForbidden(w, err)
+		return
 	default:
 		h.internal(w, r, err)
 		return

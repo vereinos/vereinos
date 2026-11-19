@@ -173,6 +173,7 @@
       "tooManyPasskeys": "Mehr als 20 Passkeys gehen nicht. Bitte entferne zuerst einen.",
       "passkeyExists": "Dieses Gerät hat schon einen Passkey für dein Konto.",
       "invalidLink": "Dieser Link gilt nicht (mehr).",
+      "inviteRightsChanged": "Diese Einladung lässt sich nicht mehr annehmen, weil sich im Verein seitdem etwas geändert hat. Bitte frag in deinem Verein nach einer neuen Einladung. Ein Konto wurde nicht angelegt.",
       "notFound": "Das gibt es nicht mehr. Bitte lade die Seite neu.",
       "unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
       "externalFailed": "Die Anmeldung über den Anbieter hat nicht geklappt. Bitte versuche es noch einmal oder melde dich mit deinem Passkey an.",
@@ -342,6 +343,7 @@
         "externalInUse": "Dein Konto bei diesem Anbieter gehört schon zu einem anderen Zugang in VereinOS. Melde dich mit dem Passkey an oder wähle beim Anbieter ein anderes Konto.",
         "externalExists": "Dein Konto ist mit diesem Anbieter schon verknüpft. Löse die alte Verknüpfung zuerst, wenn du sie ersetzen willst.",
         "invalidToken": "Dieser Einladungslink gilt nicht (mehr). Bitte die Person, die dich eingeladen hat, um einen neuen Link.",
+        "inviteRightsChanged": "Diese Einladung lässt sich nicht mehr annehmen, weil sich im Verein seitdem etwas geändert hat. Bitte frag in deinem Verein nach einer neuen Einladung. Ein Konto wurde nicht angelegt.",
         "general": "Etwas ist schiefgelaufen. Bitte versuche es noch einmal oder melde dich mit deinem Passkey an."
       }
     },

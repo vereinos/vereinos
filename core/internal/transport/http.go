@@ -449,6 +449,8 @@ func rolesRefusal(err error) (int, string) {
 		return http.StatusConflict, RefusalUnknownRight
 	case errors.As(err, &ve) && ve.Fields["rights"] == roles.CodeMissingRequirement:
 		return http.StatusConflict, RefusalMissingRequirement
+	case errors.As(err, &ve) && ve.Fields["rights"] == roles.CodeConfirmationRequired:
+		return http.StatusConflict, RefusalConfirmationRequired
 	case errors.As(err, &ve):
 		return http.StatusBadRequest, "invalid_stand"
 	}

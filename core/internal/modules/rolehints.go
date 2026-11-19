@@ -244,6 +244,10 @@ func (h *Handler) roleHints(w http.ResponseWriter, r *http.Request, p access.Pri
 		writeError(w, http.StatusConflict, "changed")
 	case errors.Is(err, access.ErrForbidden):
 		access.WriteForbidden(w, err)
+	case errors.As(err, &verr) && verr.Fields["rights"] == roles.CodeConfirmationRequired:
+		// A sensitive right on a role bound to a rule group: confirmed only
+		// in the role editor, with its reach.
+		writeJSON(w, http.StatusBadRequest, errorJSON{Error: "invalid_request", Fields: map[string]string{"rights": roles.CodeConfirmationRequired}})
 	case errors.As(err, &verr):
 		writeError(w, http.StatusBadRequest, "invalid_request")
 	default:

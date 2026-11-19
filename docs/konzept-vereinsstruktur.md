@@ -155,6 +155,7 @@ Alle Pfade nur über den Rückweg des Moduls (öffentlich `404`), mit dem Secret
 | E8 | Löschfrist beendeter Zugehörigkeiten eines aktiven Mitglieds? | `member_retention_years` volle Kalenderjahre nach dem Jahr des Endes. Zweck im Verzeichnis: „Nachweis der Zugehörigkeit (Abteilungsbeiträge, Ansprüche nach § 195 BGB)“. |
 | E9 | Namen von Mitgliedern ohne Konto an Module (`core.register.read`)? | Ja, nur als eigene, hervorgehobene Berechtigung, erst mit `subject_kind=member` samt allen Auslösern; Felder nur Name, Eintritt, Austritt, `sub`. |
 | E10 | Rollenvorschläge: bestehende Rollen erweitern? | Ja, einzeln abwählbar und hervorgehoben; Erweitern nur, wenn die bestätigende Person alle Rechte der Zielrolle hat (Regel 3), mit „wirkt für N Personen“. |
+| E11 | Wann enden Rollen über Gruppen eines Mitglieds mit Austrittsdatum? | **Entschieden 2026-11-19 (Maintainer): am Austrittstag**, wie direkte Rollen und wie die Gruppenzugehörigkeit, nicht schon beim Eintragen. Die Sperre `member_leaving` (Migration 0026) bleibt bei direkten Zuweisungen; Rollen über Gruppen eines Mitglieds mit Austrittsdatum laufen über die Prüfungen aus Abschnitt 6 (wer bindet oder aufnimmt, muss die Rolle vergeben dürfen; wer den Austritt einträgt, ändert oder zurücknimmt, muss sie verwalten dürfen). Umgesetzt in Teil 3-i, siehe [Rollen über Gruppen](rollen.md#rollen-über-gruppen). |
 
 ## 9. Teil 1 im Überblick
 

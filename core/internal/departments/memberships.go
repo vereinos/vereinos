@@ -154,11 +154,11 @@ func (s *Service) Memberships(ctx context.Context, memberID string) ([]Membershi
 	db := s.st.DB()
 	m, err := memberIn(ctx, db, memberID)
 	if err != nil {
-		return nil, fmt.Errorf("departments: memberships of %s: %w", memberID, err)
+		return nil, fmt.Errorf("departments: memberships of a member: %w", err)
 	}
 	out, err := membershipsOf(ctx, db, memberID, s.today(), m.LeftOn)
 	if err != nil {
-		return nil, fmt.Errorf("departments: memberships of %s: %w", memberID, err)
+		return nil, fmt.Errorf("departments: memberships of a member: %w", err)
 	}
 	return out, nil
 }
@@ -656,12 +656,28 @@ func Ancestors(ctx context.Context, q Querier, id string) ([]string, error) {
 // (YYYY-MM-DD) in one of the departments deptIDs, with one of the fee
 // types feeTypeIDs unless that is empty; sorted, once each.
 func MembersIn(ctx context.Context, q Querier, deptIDs, feeTypeIDs []string, day string) ([]string, error) {
+	return membersWhere(ctx, q, effectiveAt, deptIDs, feeTypeIDs, day)
+}
+
+// effectiveFrom is the condition "membership dm of member m is effective
+// on some day from ?1 on": not ended before ?1, and it starts before the
+// member leaves, who has not left by ?1.
+const effectiveFrom = `(dm.ended_on IS NULL OR dm.ended_on >= ?1) AND (m.left_on IS NULL OR (m.left_on > ?1 AND dm.started_on < m.left_on))`
+
+// MembersFrom is MembersIn for any day from day on instead of day alone:
+// the members a rule over these departments reaches today or later (part 3,
+// rights through groups).
+func MembersFrom(ctx context.Context, q Querier, deptIDs, feeTypeIDs []string, day string) ([]string, error) {
+	return membersWhere(ctx, q, effectiveFrom, deptIDs, feeTypeIDs, day)
+}
+
+func membersWhere(ctx context.Context, q Querier, cond string, deptIDs, feeTypeIDs []string, day string) ([]string, error) {
 	depts, err := json.Marshal(nonNil(deptIDs))
 	if err != nil {
 		return nil, err
 	}
 	query := `SELECT DISTINCT dm.member_id FROM department_memberships dm JOIN members m ON m.id = dm.member_id
-		WHERE ` + effectiveAt + ` AND dm.department_id IN (SELECT value FROM json_each(?2))`
+		WHERE ` + cond + ` AND dm.department_id IN (SELECT value FROM json_each(?2))`
 	args := []any{day, string(depts)}
 	if len(feeTypeIDs) > 0 {
 		fees, err := json.Marshal(feeTypeIDs)
@@ -680,6 +696,17 @@ func MembersIn(ctx context.Context, q Querier, deptIDs, feeTypeIDs []string, day
 		return nil, fmt.Errorf("departments: members in: %w", err)
 	}
 	return ids, nil
+}
+
+// MembershipsIn returns all memberships of the member memberID in q
+// (*sql.DB or *sql.Tx), by start, without status: the guards of part 3
+// derive the days themselves. A member that does not exist has none.
+func MembershipsIn(ctx context.Context, q Querier, memberID string) ([]Membership, error) {
+	ms, err := membershipsOf(ctx, q, memberID, "", "")
+	if err != nil {
+		return nil, fmt.Errorf("departments: memberships of a member: %w", err)
+	}
+	return ms, nil
 }
 
 // DepartmentsOf returns the departments the member memberID is in on day

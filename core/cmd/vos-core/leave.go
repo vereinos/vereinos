@@ -22,12 +22,18 @@ import (
 // from ending, so it needs the same right. A member without an account,
 // the system and the account itself pass these checks.
 //
+// Roles through groups end on the leaving day as well, and a later date or
+// cancelling can bring roles the member reaches only then: those are
+// checked in the writing transaction (rolereach.Checker.CheckLeave through
+// members.Service.SetLeaveCheckTx), so a membership written in between
+// cannot slip past.
+//
 // Then, for every actor, recording a leaving fails with
 // members.ErrLastAdmin if the account is the last effective administrator
-// (roles.Service.LastEffectiveAdmin). The right comes first, so only who
+// (roles.Service.LastEffectiveAdmin). The rights come first, so only who
 // may record the leaving learns that the account is an administrator.
-func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error {
-	return func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error {
+func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by audit.Actor, memberID, leftOn string) error {
+	return func(ctx context.Context, by audit.Actor, memberID, leftOn string) error {
 		acc, err := a.AccountOfMember(ctx, memberID)
 		if errors.Is(err, auth.ErrNotFound) {
 			return nil
@@ -51,7 +57,7 @@ func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by 
 				}
 			}
 		}
-		if !leaving {
+		if leftOn == "" {
 			// Cancelling can only add an effective administrator.
 			return nil
 		}

@@ -16,14 +16,21 @@ import (
 const MeRightsPath = "/api/v1/me/rights"
 
 // CoreGrants returns whether principalID holds the role admin and the core
-// rights it holds, sorted. Admin holds every core right except the
-// explicit ones (access.Explicit), which only a role that lists them
-// gives. Module rights are never part of the answer.
+// rights it holds, sorted, through roles held directly or through groups.
+// Admin holds every core right except the explicit ones
+// (access.Explicit), which only a role that lists them gives. Module
+// rights are never part of the answer.
 func (s *Service) CoreGrants(ctx context.Context, principalID string) (admin bool, rights []access.Right, err error) {
-	rs, err := s.RolesOf(ctx, principalID)
+	held, err := s.RolesWithOrigins(ctx, principalID)
 	if err != nil {
 		return false, nil, fmt.Errorf("roles: core grants: %w", err)
 	}
+	admin, rights = coreGrants(held)
+	return admin, rights, nil
+}
+
+// coreGrants derives what CoreGrants answers from the held roles.
+func coreGrants(rs []HeldRole) (admin bool, rights []access.Right) {
 	core := access.CoreRights()
 	held := map[access.Right]bool{}
 	for _, r := range rs {
@@ -41,7 +48,13 @@ func (s *Service) CoreGrants(ctx context.Context, principalID string) (admin boo
 		}
 	}
 	slices.Sort(rights)
-	return admin, rights, nil
+	return admin, rights
+}
+
+// heldRoleJSON is a held role by id with where it comes from.
+type heldRoleJSON struct {
+	ID      string   `json:"id"`
+	Origins []string `json:"origins"`
 }
 
 type meHandler struct {
@@ -50,7 +63,8 @@ type meHandler struct {
 }
 
 // NewMeHandler serves GET MeRightsPath: the core rights of the signed-in
-// account, so the UI can show what the account may use. It needs only a
+// account, so the UI can show what the account may use, and its roles
+// with where each comes from (OriginDirect, OriginGroupPrefix). It needs only a
 // session, never a right: an account that may read members but not roles
 // still learns its own rights. It sends no CORS headers, so modules cannot
 // read it.
@@ -82,14 +96,20 @@ func (h *meHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", nil)
 		return
 	}
-	admin, rights, err := h.svc.CoreGrants(r.Context(), p.ID)
+	held, err := h.svc.RolesWithOrigins(r.Context(), p.ID)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "me rights: request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", nil)
 		return
 	}
+	admin, rights := coreGrants(held)
+	roles := make([]heldRoleJSON, 0, len(held))
+	for _, h := range held {
+		roles = append(roles, heldRoleJSON{ID: h.ID, Origins: h.Origins})
+	}
 	writeJSON(w, http.StatusOK, struct {
-		Admin  bool     `json:"admin"`
-		Rights []string `json:"rights"`
-	}{admin, rightStrings(rights)})
+		Admin  bool           `json:"admin"`
+		Rights []string       `json:"rights"`
+		Roles  []heldRoleJSON `json:"roles"`
+	}{admin, rightStrings(rights), roles})
 }

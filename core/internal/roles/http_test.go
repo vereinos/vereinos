@@ -120,6 +120,10 @@ var apiRoutes = []struct{ method, path, body string }{
 	{"PUT", Prefix + "/lesen/rights", `{"rights":[]}`},
 	{"PUT", Prefix + "/lesen/principals/" + acct("p1"), ""},
 	{"DELETE", Prefix + "/lesen/principals/" + acct("p1"), ""},
+	{"GET", Prefix + "/lesen/groups", ""},
+	{"PUT", Prefix + "/lesen/groups/" + manGroup, ""},
+	{"PUT", Prefix + "/lesen/groups/" + manGroup, `{"confirm_reach":1}`},
+	{"DELETE", Prefix + "/lesen/groups/" + manGroup, ""},
 }
 
 func TestNewHandlerChecksArguments(t *testing.T) {

@@ -73,6 +73,11 @@ const (
 	// its prerequisites (docs/rollen.md, "Voraussetzungen"); the core does
 	// not add them, the stand file is fixed instead. Only applying finds it.
 	RefusalMissingRequirement = "missing_requirement"
+	// RefusalConfirmationRequired: a role step adds a sensitive right
+	// (roles.Sensitive) to a role bound to a rule group; that needs a
+	// confirmation of its reach in the role editor (part 3 of the club
+	// structure), which a transport cannot give.
+	RefusalConfirmationRequired = "confirmation_required"
 	// RefusalTooManyRoles: more than MaxRoleSteps role steps.
 	RefusalTooManyRoles = "too_many_roles"
 )

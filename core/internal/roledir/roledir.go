@@ -1,7 +1,9 @@
 // Package roledir serves the role directory for modules
 // (GET /api/v1/module/roles, sdk/kern-erreichen.md#rollenverzeichnis,
 // docs/datenschutz/rollenverzeichnis.md): every role the club created,
-// with ID, name and the pairwise subjects of its active holders. Built-in
+// with ID, name and the pairwise subjects of its active holders, directly
+// and through the groups of their members (part 3 of the club structure;
+// modules learn neither the groups nor where a role comes from). Built-in
 // roles (admin) are left out: who administers the installation stays
 // hidden from modules.
 //
@@ -35,16 +37,24 @@ const Path = "/api/v1/module/roles"
 // computes their pairwise subjects (oidc.Provider).
 type Clients = moduledir.Clients
 
-// Options configures New.
+// GroupHolders tells who holds a role through a group today
+// (roles.Service): per role the account ids.
+type GroupHolders interface {
+	GroupHolders(ctx context.Context) (map[string][]string, error)
+}
+
+// Options configures New. Without Groups only direct holders are listed.
 type Options struct {
 	Store   *store.Store
 	Clients Clients
+	Groups  GroupHolders
 	Logger  *slog.Logger
 }
 
 type handler struct {
 	db      *sql.DB
 	clients Clients
+	groups  GroupHolders
 	log     *slog.Logger
 }
 
@@ -53,7 +63,7 @@ func New(opts Options) (http.Handler, error) {
 	if opts.Store == nil || opts.Clients == nil {
 		return nil, errors.New("roledir: store and clients are required")
 	}
-	h := &handler{db: opts.Store.DB(), clients: opts.Clients, log: opts.Logger}
+	h := &handler{db: opts.Store.DB(), clients: opts.Clients, groups: opts.Groups, log: opts.Logger}
 	if h.log == nil {
 		h.log = slog.Default()
 	}
@@ -111,6 +121,7 @@ func (h *handler) list(ctx context.Context, module string) (body []byte, roles, 
 	}
 	defer rows.Close()
 	d := directory{Roles: []role{}}
+	accounts := map[string]map[string]bool{}
 	for rows.Next() {
 		var id, name string
 		var account sql.NullString
@@ -119,15 +130,35 @@ func (h *handler) list(ctx context.Context, module string) (body []byte, roles, 
 		}
 		if n := len(d.Roles); n == 0 || d.Roles[n-1].ID != id {
 			d.Roles = append(d.Roles, role{ID: id, Name: name, Members: []string{}})
+			accounts[id] = map[string]bool{}
 		}
 		if account.Valid {
-			cur := &d.Roles[len(d.Roles)-1]
-			cur.Members = append(cur.Members, h.clients.Subject(module, account.String))
-			holders++
+			accounts[id][account.String] = true
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, 0, fmt.Errorf("roledir: rows: %w", err)
+	}
+	if h.groups != nil {
+		viaGroups, err := h.groups.GroupHolders(ctx)
+		if err != nil {
+			return nil, 0, 0, fmt.Errorf("roledir: group holders: %w", err)
+		}
+		for id, ids := range viaGroups {
+			// Built-in roles are not listed; admin never comes through a group.
+			if accounts[id] == nil {
+				continue
+			}
+			for _, a := range ids {
+				accounts[id][a] = true
+			}
+		}
+	}
+	for i := range d.Roles {
+		for a := range accounts[d.Roles[i].ID] {
+			d.Roles[i].Members = append(d.Roles[i].Members, h.clients.Subject(module, a))
+			holders++
+		}
 	}
 	for _, r := range d.Roles {
 		slices.Sort(r.Members)
