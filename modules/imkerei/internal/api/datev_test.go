@@ -203,7 +203,12 @@ func TestSalesDatevRates(t *testing.T) {
 	s.sale(s.seller, market(line(s.candle, 1)), http.StatusCreated)
 	w := s.call(s.seller, "GET", "/api/sales/datev"+datevPeriod, nil)
 	mustStatus(t, w, http.StatusBadRequest)
-	if !strings.Contains(w.Body.String(), "B2026-00002") || strings.Contains(w.Body.String(), "B2026-00001") {
+	var out struct {
+		Message  string   `json:"message"`
+		Receipts []string `json:"receipts"`
+	}
+	decodeBody(t, w, &out)
+	if !slices.Equal(out.Receipts, []string{"B2026-00002"}) || !strings.Contains(out.Message, "B2026-00002") {
 		t.Errorf("body %s", w.Body.String())
 	}
 }

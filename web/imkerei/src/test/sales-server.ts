@@ -72,6 +72,10 @@ export class SalesFake {
   customers: Customer[] = [];
   commercial = false;
   datev: DatevSettings = datevSettings();
+  /** X-Imkerei-Skipped of the DATEV file. */
+  datevSkipped = 0;
+  /** A failed DATEV file instead of the file: status and JSON body. */
+  datevFailure: { status: number; body: unknown } | undefined;
   /** X-Imkerei-Truncated on the list. */
   truncated = false;
   summary: SalesSummary | undefined;
@@ -133,6 +137,17 @@ export class SalesFake {
       return json({ commercial: this.commercial });
     }
     if (key === 'GET /sales/datev/settings') return json(this.datev);
+    if (key === 'GET /sales/datev') {
+      if (this.datevFailure) return json(this.datevFailure.body, this.datevFailure.status);
+      return new Response('"EXTF";700;21;"Buchungsstapel";13;\r\n', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=windows-1252',
+          'Content-Disposition': 'attachment; filename="EXTF_Buchungsstapel_2026-10-01_2026-10-26.csv"',
+          'X-Imkerei-Skipped': String(this.datevSkipped),
+        },
+      });
+    }
     if (key === 'PUT /sales/datev/settings') {
       const input = body as unknown as DatevSettingsInput;
       const chart = input.chart;

@@ -2020,14 +2020,14 @@
     },
     "datev": {
       "link": "DATEV export",
-      "linkHint": "Booking batch for DATEV and compatible programs, with the accounts from the settings.",
+      "linkHint": "A file with the sales of the period for your tax office: it can read it straight into DATEV or a compatible program. The bookings use the accounts from the settings.",
       "oneYear": "The DATEV export covers at most one calendar year. Please choose a period within one year.",
       "skipped_one": "{{count}} sale without payment (gift, own use) is not in the DATEV export: settle with your tax office how it is booked and valued.",
       "skipped_other": "{{count}} sales without payment (gift, own use) are not in the DATEV export: settle with your tax office how they are booked and valued.",
       "title": "DATEV",
-      "intro": "For the DATEV export of sales. The revenue accounts are automatic accounts: the VAT follows from the account.",
+      "intro": "With the DATEV export your tax office gets your sales as a file it can read straight into its accounting program. The file needs the account numbers to book to. They are preset; ask your tax office whether they fit, and otherwise enter the numbers it gives you.",
       "chart": "Chart of accounts",
-      "chartHint": "Changing it puts all accounts back to the defaults of the new chart.",
+      "chartHint": "The chart of accounts is the list of account numbers your tax office works with. Ask them which one they use; if unsure: SKR03.",
       "cash": "Cash",
       "bank": "Bank (card and transfer)",
       "revenue0": "Revenue 0 % (small business)",
@@ -2044,7 +2044,22 @@
       "accountInvalid": "Please enter exactly 4 digits.",
       "advisorInvalid": "Please enter a number from 1001 to 9999999 or leave it empty.",
       "clientInvalid": "Please enter a number from 1 to 99999 or leave it empty.",
-      "sameAccount": "A revenue account must not be the cash or bank account."
+      "sameAccount": "A revenue account must not be the cash or bank account.",
+      "advisorHint": "Found on letters or invoices from your tax office. If you don't know it, leave it empty.",
+      "clientHint": "Your number at the tax office, also found on their documents. Can stay empty.",
+      "chartTitle": "Switch the chart of accounts to {{chart}}?",
+      "chartText": "The accounts are reset to the defaults of {{chart}}, and the confirmation “accounts checked” is dropped. Advisor and client number stay.",
+      "chartUnsaved": "Your unsaved changes to the accounts will be lost.",
+      "chartConfirm": "Switch",
+      "uncheckedList": "The accounts for the DATEV export have not been checked with your tax office yet.",
+      "checkAccounts": "Check the accounts in the settings",
+      "done": "The file is downloaded. Give it to your tax office.",
+      "error": {
+        "rates_one": "The export did not work: receipt {{receipts}} has a tax rate the DATEV export has no account for (only 0, 7 and 19 %). Check the tax rate of the receipt or ask your tax office.",
+        "rates_other": "The export did not work: receipts {{receipts}} have a tax rate the DATEV export has no account for (only 0, 7 and 19 %). Check the tax rates of the receipts or ask your tax office.",
+        "period": "The export did not work: the period must lie within one calendar year. Please choose it again.",
+        "other": "The export did not work. Please try again later."
+      }
     },
     "list": {
       "title": "Sales",

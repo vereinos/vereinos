@@ -4,7 +4,7 @@
 // as sale.create with its clientId. Customers never go on the device.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, requestFile, saveFile } from '@/lib/api';
 import { offlineSaleProducts, saveSaleProducts, takeSaleProducts } from '@/lib/offline';
 import { enqueue, type QueueLabel, queueState, SALE_GROUP } from '@/lib/queue';
 import { Commands, type SaveCommand, submit } from '@/lib/save';
@@ -189,3 +189,18 @@ export const salesCsvUrl = (query: string) => `/api/sales/csv?${query}`;
 
 /** The address of the DATEV booking batch of a period in one calendar year (query of lib/sales.ts periodQuery). */
 export const salesDatevUrl = (query: string) => `/api/sales/datev?${query}`;
+
+/**
+ * Fetches the DATEV file of the period and hands it to the browser; the
+ * answer is how many sales without payment it leaves out
+ * (X-Imkerei-Skipped). A failure stays on the page as ApiError.
+ */
+export function useDatevExport() {
+  return useMutation({
+    mutationFn: async (query: string) => {
+      const file = await requestFile(salesDatevUrl(query), 'EXTF_Buchungsstapel.csv');
+      saveFile(file.blob, file.fileName);
+      return { skipped: Number(file.headers.get('X-Imkerei-Skipped') ?? '0') || 0 };
+    },
+  });
+}

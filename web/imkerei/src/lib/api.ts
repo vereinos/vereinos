@@ -132,6 +132,51 @@ export async function requestWithHeaders<T>(
   return { data: (await resp.json()) as T, headers: resp.headers };
 }
 
+/** A file the module sends for download, with the headers of the answer. */
+export interface ServerFile {
+  blob: Blob;
+  /** The name from Content-Disposition, fallback when there is none. */
+  fileName: string;
+  headers: Headers;
+}
+
+/**
+ * GET of a file for download (not JSON): errors as with request, so the
+ * page can say what went wrong instead of the browser showing the raw answer.
+ */
+export async function requestFile(path: string, fallback: string): Promise<ServerFile> {
+  let resp: Response;
+  try {
+    resp = await fetch(path, { method: 'GET', credentials: 'same-origin' });
+  } catch {
+    throw new ApiError(0);
+  }
+  if (resp.status === 401) {
+    signIn();
+    throw new ApiError(401);
+  }
+  if (!resp.ok) throw new ApiError(resp.status, await errorBody(resp));
+  const name = /filename="([^"]+)"/.exec(resp.headers.get('Content-Disposition') ?? '')?.[1];
+  return { blob: await resp.blob(), fileName: name ?? fallback, headers: resp.headers };
+}
+
+/** Hands blob to the browser as a download named fileName. */
+export function saveFile(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.hidden = true;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  } finally {
+    // Revoked after the click has started the download.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+}
+
 const id = encodeURIComponent;
 
 /** Names the account the offline store was bound to; the module answers 412 to another one. */

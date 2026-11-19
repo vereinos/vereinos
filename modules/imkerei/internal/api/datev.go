@@ -110,6 +110,13 @@ func (s *server) putDatevSettings(w http.ResponseWriter, r *http.Request, sess *
 	writeJSON(w, http.StatusOK, datevSettingsOut(x))
 }
 
+// datevRatesOut is the 400 of sales with a tax rate the export has no
+// account for: the UI names their receipts.
+type datevRatesOut struct {
+	apiError
+	Receipts []string `json:"receipts"`
+}
+
 // salesDatev is GET /api/sales/datev?from=&to=: the sales of the period
 // as DATEV booking batch. The period lies in one calendar year: DATEV
 // takes one batch per fiscal year, which is taken to be the calendar year.
@@ -139,7 +146,10 @@ func (s *server) salesDatev(w http.ResponseWriter, r *http.Request, sess *sessio
 	bookings, skipped, err := datev.Bookings(list, settings.Accounts, loc)
 	var rates *datev.RateError
 	if errors.As(err, &rates) {
-		s.fail(w, r, badRequest(rates.Error()))
+		writeJSON(w, http.StatusBadRequest, datevRatesOut{
+			apiError: apiError{StatusCode: http.StatusBadRequest, Message: rates.Error(), Error: http.StatusText(http.StatusBadRequest)},
+			Receipts: rates.Receipts,
+		})
 		return
 	}
 	if err != nil {

@@ -1,14 +1,15 @@
 // "DATEV" in the settings: chart of accounts, the five accounts and the
 // numbers of the tax office for the DATEV export. The accounts are preset
 // from the chart and marked "bitte prüfen" until the keeper saves them as
-// checked. A new chart is saved at once: the module puts all accounts
-// back to its defaults. Only with network.
+// checked. A new chart is saved after asking: the module puts all
+// accounts back to its defaults. Only with network.
 import { type FormEvent, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { useDatevSettings, usePutDatevSettings } from '@/api/sales-hooks';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { ErrorView, Loading } from '@/components/states';
@@ -51,6 +52,9 @@ function DatevForm({ settings, put }: { settings: DatevSettings; put: Put }) {
   const [advisor, setAdvisor] = useState(settings.advisorNumber?.toString() ?? '');
   const [client, setClient] = useState(settings.clientNumber?.toString() ?? '');
   const [tried, setTried] = useState(false);
+  // The chart picked but not yet confirmed.
+  const [nextChart, setNextChart] = useState<DatevChart | null>(null);
+  const dirty = DATEV_ACCOUNTS.some((a) => accounts[a].trim() !== settings.accounts[a]);
   const errors = check(accounts, advisor, client);
   const disabled = !offline.online || put.isPending;
 
@@ -61,7 +65,10 @@ function DatevForm({ settings, put }: { settings: DatevSettings; put: Put }) {
     return { advisorNumber: a === null ? settings.advisorNumber : (a ?? null), clientNumber: c === null ? settings.clientNumber : (c ?? null) };
   };
 
-  const changeChart = (chart: DatevChart) => put.mutate({ chart, ...numbers(), confirmed: false });
+  const changeChart = (chart: DatevChart) => {
+    setNextChart(null);
+    put.mutate({ chart, ...numbers(), confirmed: false });
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -85,7 +92,7 @@ function DatevForm({ settings, put }: { settings: DatevSettings; put: Put }) {
         </Alert>
       )}
       <Field label={t('sales.datev.chart')} hint={t('sales.datev.chartHint')} className="medium:max-w-xs">
-        <select className={selectClass()} value={settings.chart} disabled={disabled} onChange={(e) => changeChart(e.target.value as DatevChart)}>
+        <select className={selectClass()} value={settings.chart} disabled={disabled} onChange={(e) => setNextChart(e.target.value as DatevChart)}>
           {DATEV_CHARTS.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -105,10 +112,10 @@ function DatevForm({ settings, put }: { settings: DatevSettings; put: Put }) {
             />
           </Field>
         ))}
-        <Field label={t('sales.datev.advisor')} error={fieldError(tried && errors.advisor)}>
+        <Field label={t('sales.datev.advisor')} hint={t('sales.datev.advisorHint')} error={fieldError(tried && errors.advisor)}>
           <Input inputMode="numeric" autoComplete="off" maxLength={7} value={advisor} onChange={(e) => setAdvisor(e.target.value)} />
         </Field>
-        <Field label={t('sales.datev.client')} error={fieldError(tried && errors.client)}>
+        <Field label={t('sales.datev.client')} hint={t('sales.datev.clientHint')} error={fieldError(tried && errors.client)}>
           <Input inputMode="numeric" autoComplete="off" maxLength={5} value={client} onChange={(e) => setClient(e.target.value)} />
         </Field>
       </div>
@@ -116,6 +123,18 @@ function DatevForm({ settings, put }: { settings: DatevSettings; put: Put }) {
         {t('sales.datev.save')}
       </Button>
       {offline.reason}
+      <ConfirmDialog
+        open={nextChart !== null}
+        title={t('sales.datev.chartTitle', { chart: nextChart ?? '' })}
+        text={t('sales.datev.chartText', { chart: nextChart ?? '' })}
+        confirm={t('sales.datev.chartConfirm')}
+        busy={put.isPending}
+        offlineText={t('sales.offlineOnly')}
+        onCancel={() => setNextChart(null)}
+        onConfirm={() => nextChart && changeChart(nextChart)}
+      >
+        {dirty && <p className="text-body-medium mb-6">{t('sales.datev.chartUnsaved')}</p>}
+      </ConfirmDialog>
     </form>
   );
 }

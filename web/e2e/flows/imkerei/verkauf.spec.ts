@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { startsWith } from '../../src/i18n.ts';
@@ -201,15 +202,13 @@ test('Verkauf', async ({ page, vos }, info) => {
   await expect(page.getByText(t('sales.datev.confirmed'), { exact: true })).toBeVisible();
   await vos.check('DATEV');
   await salesPage(page, 'sales.nav.list');
-  const datev = page.getByRole('link', { name: t('sales.datev.link'), exact: true });
-  await expect(datev).toHaveAttribute('href', /^\/api\/sales\/datev\?from=/);
-  const batch = await page.evaluate(async (path) => {
-    const r = await fetch(path, { credentials: 'same-origin' });
-    const head = new TextDecoder('windows-1252').decode((await r.arrayBuffer()).slice(0, 40));
-    return { status: r.status, type: r.headers.get('Content-Type'), head };
-  }, (await datev.getAttribute('href'))!);
-  expect(batch).toMatchObject({ status: 200, type: 'text/csv; charset=windows-1252' });
-  expect(batch.head.startsWith('"EXTF";700;21;"Buchungsstapel";13;')).toBe(true);
+  await expect(page.getByText(t('sales.datev.uncheckedList'))).toHaveCount(0);
+  const datev = page.getByRole('button', { name: t('sales.datev.link'), exact: true });
+  const [download] = await Promise.all([page.waitForEvent('download'), datev.click()]);
+  expect(download.suggestedFilename()).toMatch(/^EXTF_Buchungsstapel_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv$/);
+  const head = new TextDecoder('windows-1252').decode(readFileSync((await download.path())!).subarray(0, 40));
+  expect(head.startsWith('"EXTF";700;21;"Buchungsstapel";13;')).toBe(true);
+  await expect(page.getByText(t('sales.datev.done'), { exact: true })).toBeVisible();
   await vos.check('Verkäufe mit DATEV');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
