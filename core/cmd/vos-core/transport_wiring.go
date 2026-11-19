@@ -9,6 +9,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"codeberg.org/oerm/vereinos/core/internal/syshealth"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 	"codeberg.org/oerm/vereinos/core/internal/transport"
 )
@@ -30,6 +31,7 @@ func newTransportAPI(c *core, authz access.Authorizer) (*transport.Handler, erro
 		Groups:      c.groups,
 		Base:        ctx,
 		CoreUpdate:  c.coreUpdate,
+		Refused:     func(code string) { c.health.Record(syshealth.AreaTransport, code) },
 		Current: func(ctx context.Context) (stand.Stand, error) {
 			s, err := buildStand(ctx, c, sup)
 			if errors.Is(err, errSupervisor) {

@@ -252,5 +252,32 @@
         "text": "{{name}} hat auf {{device}} einen Passkey eingerichtet. Wenn das nicht {{name}} war, setze den Zugang unter Konto → Meine Helfer zurück."
       }
     }
+  },
+  "system": {
+    "check": {
+      "backup": "Backup",
+      "tls": "Zertifikate",
+      "disk": "Speicherplatz",
+      "modules": "Module",
+      "core_update": "Kern-Update"
+    },
+    "notify": {
+      "title": {
+        "warn": "Systemzustand: Warnung bei {{check}}",
+        "error": "Systemzustand: Störung bei {{check}}"
+      },
+      "text": {
+        "backup_missing": "Es gibt noch kein Backup des Kerns.",
+        "backup_stale": "Das letzte Backup des Kerns ist zu alt.",
+        "backup_failed": "Das letzte Backup ist fehlgeschlagen.",
+        "tls_paused": "VereinOS bestellt keine Zertifikate mehr, bis jemand den Fehler behebt.",
+        "tls_expiring": "Ein Zertifikat läuft bald ab.",
+        "disk_low": "Auf dem Server wird der Speicherplatz knapp.",
+        "module_down": "Das Modul {{module}} läuft nicht.",
+        "module_update": "Für das Modul {{module}} gibt es ein Update.",
+        "supervisor_unreachable": "Der Kern erreicht den Supervisor nicht; der Zustand der Module ist unbekannt.",
+        "core_update_available": "Es gibt ein neues Kern-Update."
+      }
+    }
   }
 }

@@ -408,6 +408,7 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request, tid string, target
 	}
 	structure := plan.terminalStructure(target)
 	if len(structure) > terminal.MaxStructureSteps {
+		h.refused(CodeTooManyStructureSteps)
 		writeError(w, http.StatusConflict, CodeTooManyStructureSteps)
 		return
 	}
@@ -580,6 +581,7 @@ func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand,
 		})
 		if err != nil {
 			status, code := applyRefusal(err)
+			h.refused(code)
 			if status == http.StatusInternalServerError {
 				h.log.ErrorContext(ctx, "transport: applying the role and structure steps failed; none was applied", "plan", plan.ID, "err", err)
 			} else {

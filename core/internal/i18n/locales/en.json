@@ -252,5 +252,32 @@
         "text": "{{name}} set up a passkey on {{device}}. If this was not {{name}}, reset the access under Account → My helpers."
       }
     }
+  },
+  "system": {
+    "check": {
+      "backup": "Backup",
+      "tls": "Certificates",
+      "disk": "Disk space",
+      "modules": "Modules",
+      "core_update": "Core update"
+    },
+    "notify": {
+      "title": {
+        "warn": "System state: warning about {{check}}",
+        "error": "System state: problem with {{check}}"
+      },
+      "text": {
+        "backup_missing": "There is no backup of the core yet.",
+        "backup_stale": "The last backup of the core is too old.",
+        "backup_failed": "The last backup failed.",
+        "tls_paused": "VereinOS no longer orders certificates until someone fixes the problem.",
+        "tls_expiring": "A certificate ends soon.",
+        "disk_low": "The server is running out of disk space.",
+        "module_down": "The module {{module}} is not running.",
+        "module_update": "There is an update for the module {{module}}.",
+        "supervisor_unreachable": "The core cannot reach the supervisor; the state of the modules is unknown.",
+        "core_update_available": "There is a new update of the core."
+      }
+    }
   }
 }

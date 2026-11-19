@@ -62,7 +62,7 @@ err := notifySvc.Send(ctx, notify.Notification{
 })
 ```
 
-`Send` gibt einen `*notify.ValidationError` mit den ungültigen Feldern zurück, `notify.ErrTooManyRecipients` oder einen Datenbankfehler. Arten des Kerns stehen (noch) nicht in den Einstellungen und lassen sich daher nicht stummschalten. Das gilt bewusst für die Hinweise des [Postfachs](postfach.md) (Quelle `core.inbox`, Art `document`): Ohne Hinweis gilt ein Dokument nicht als zugestellt.
+`Send` gibt einen `*notify.ValidationError` mit den ungültigen Feldern zurück, `notify.ErrTooManyRecipients` oder einen Datenbankfehler. Arten des Kerns stehen (noch) nicht in den Einstellungen und lassen sich daher nicht stummschalten. Das gilt bewusst für die Hinweise des [Postfachs](postfach.md) (Quelle `core.inbox`, Art `document`): Ohne Hinweis gilt ein Dokument nicht als zugestellt. Der [Systemzustand](systemzustand.md) meldet sich als `core.system` (Arten `system.backup`, `system.tls`, `system.disk`, `system.module`, `system.update`) an die Rolle `admin`, je Zustand höchstens einmal pro Woche.
 
 ## Senden aus einem Modul
 

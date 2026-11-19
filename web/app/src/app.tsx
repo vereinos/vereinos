@@ -31,6 +31,7 @@ import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notificati
 import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
+import { SYSTEM_PATH } from '@/lib/system';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, ROLE_NEW_PATH, ROLES_PATH } from '@/lib/roles';
 import { AccountDataPage } from '@/pages/account-data';
 import { AccountsPage } from '@/pages/accounts';
@@ -52,6 +53,7 @@ import { AdminModulesPage } from '@/pages/admin-modules';
 import { AdminPrintListPage } from '@/pages/admin-print-list';
 import { AdminRecordsPage } from '@/pages/admin-records';
 import { AdminTransportPage } from '@/pages/admin-transport';
+import { AdminSystemPage } from '@/pages/admin-system';
 import { CalendarPage } from '@/pages/calendar';
 import { ClubWizardPage } from '@/pages/club-wizard';
 import { ConnectPage } from '@/pages/connect';
@@ -218,6 +220,7 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ]} />}>
                 <Route path={DOMAIN_PATH} element={<DomainPage />} />
+                <Route path={SYSTEM_PATH} element={<AdminSystemPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ, RIGHT_MODULES_MANAGE]} />}>
                 <Route path={MODULES_PATH} element={<AdminModulesPage />} />

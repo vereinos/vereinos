@@ -93,6 +93,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/setupdomain"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/syshealth"
 	"codeberg.org/oerm/vereinos/core/internal/terminal"
 	"codeberg.org/oerm/vereinos/core/internal/tiles"
 	"codeberg.org/oerm/vereinos/core/internal/topbar"
@@ -335,6 +336,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.exports.Run(ctx) })
 	// Updates whose end the core missed while it was down.
 	wg.Go(func() { c.modulesAPI.SettleUpdates(ctx) })
+	wg.Go(func() { c.health.Run(ctx) })
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
@@ -678,6 +680,9 @@ type core struct {
 	// coreUpdate asks vos-upgrade for updates of the core
 	// (coreupdate_wiring.go).
 	coreUpdate *coreupdate.Manager
+	// health runs the checks of Administration → System
+	// (syshealth_wiring.go).
+	health *syshealth.Service
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -864,6 +869,9 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	if c.coreUpdate, err = newCoreUpdate(c); err != nil {
+		return nil, err
+	}
+	if c.health, err = newSysHealth(c); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -1144,6 +1152,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	healthAPIs, err := wireSysHealth(c, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The shell asks for start, stop, backup and a transport; the browser
 	// confirms them and the modules or the transport API runs them.
 	c.terminal.SetRunner(confirmedRunner(modulesAPI, transportAPI))
@@ -1182,7 +1194,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
 		server.WithAPI(terminal.Path, c.terminal),
 		server.WithCanonicalHost(c.publicURL, c.clients.TrustedPeer),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, groupsAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp))...)...))))
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, groupsAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp), healthAPIs)...)...))))
 	c.terminal.SetCoreHandler(h)
 	return h, back, nil
 }
