@@ -18,7 +18,7 @@ import { Modal } from '@/components/modal';
 import { useOfflineReason } from '@/components/offline-reason';
 import { ErrorView, Loading } from '@/components/states';
 import { formatNumber, localDay, toInstant } from '@/lib/format';
-import { defaultBestBefore, fillingKg, fillingPreview } from '@/lib/honey';
+import { defaultBestBefore, fillingKg, fillingPreview, formatFillWeight } from '@/lib/honey';
 import { useStockQuantity } from '@/lib/stock-units';
 import { type FillingResult, type HoneyLot, MAX_FILLING_LINES, MAX_FILLING_NOTE, MAX_JAR_COUNT, type StockUnit } from '@/types';
 import { fieldError, HoneyErrorText, SHEET } from './honey-parts';
@@ -177,7 +177,7 @@ function FillingForm({ lot, onLabels, onClose }: { lot: HoneyLot; onLabels: (id:
                 <option value="">{t('honey.filling.choose')}</option>
                 {active.map((j) => (
                   <option key={j.id} value={j.id}>
-                    {t('honey.jarType.option', { name: j.name, g: j.fillWeightG })}
+                    {t('honey.jarType.option', { name: j.name, weight: formatFillWeight(j.fillWeightG, i18n.language) })}
                   </option>
                 ))}
               </select>

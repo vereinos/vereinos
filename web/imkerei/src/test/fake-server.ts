@@ -21,6 +21,8 @@ import {
   type Hive,
   type HoneyFilling,
   type HoneyLot,
+  CONTAINER_KINDS,
+  type ContainerKind,
   type JarType,
   type LotTrace,
   type StockWarning,
@@ -1228,10 +1230,15 @@ export class FakeServer {
           return { itemId: c.itemId, itemName: it.name, unit: it.unit, quantity: c.quantity, itemArchived: it.archived };
         });
       if (!id && method === 'GET') return json(structuredClone(this.jarTypes));
+      const kindOk = (k: unknown) => (CONTAINER_KINDS as readonly unknown[]).includes(k);
+      const weightOk = (g: unknown) => typeof g === 'number' && Number.isInteger(g) && g >= 10 && g <= 40000;
       if (!id && method === 'POST') {
+        if ('kind' in b && !kindOk(b.kind)) return bad('kind must be one of jar, bucket, hobbock, bottle, other');
+        if (!weightOk(b.fillWeightG)) return bad('fillWeightG must be a whole number from 10 to 40000');
         const now = this.stamp();
         const j: JarType = {
           id: this.id('jt'),
+          kind: 'kind' in b ? (b.kind as ContainerKind) : 'jar',
           name: String(b.name),
           fillWeightG: b.fillWeightG as number,
           archived: false,
@@ -1246,7 +1253,10 @@ export class FakeServer {
       const j = this.jarTypes.find((x) => x.id === id);
       if (!j) return notFound;
       if (method === 'PATCH') {
-        if ('fillWeightG' in b && j.inUse && b.fillWeightG !== j.fillWeightG) return bad('The fill weight cannot be changed once jars were filled');
+        if ('kind' in b && !kindOk(b.kind)) return bad('kind must be one of jar, bucket, hobbock, bottle, other');
+        if ('fillWeightG' in b && !weightOk(b.fillWeightG)) return bad('fillWeightG must be a whole number from 10 to 40000');
+        if ('fillWeightG' in b && j.inUse && b.fillWeightG !== j.fillWeightG) return bad('The fill weight cannot be changed once honey was filled into the container');
+        if ('kind' in b) j.kind = b.kind as ContainerKind;
         if (typeof b.name === 'string') j.name = b.name;
         if (typeof b.fillWeightG === 'number') j.fillWeightG = b.fillWeightG;
         if (typeof b.archived === 'boolean') j.archived = b.archived;
@@ -1255,7 +1265,7 @@ export class FakeServer {
         return json(j);
       }
       if (method === 'DELETE') {
-        if (j.inUse) return json({ statusCode: 409, message: 'Jars were filled in this jar type; archive it instead of deleting it' }, 409);
+        if (j.inUse) return json({ statusCode: 409, message: 'Honey was filled into this container; archive it instead of deleting it' }, 409);
         this.jarTypes = this.jarTypes.filter((x) => x !== j);
         return new Response(null, { status: 204 });
       }
@@ -1366,7 +1376,7 @@ export class FakeServer {
       const warnings = new Map<string, StockWarning>();
       for (const line of b.lines as { jarTypeId: string; jarCount: number }[]) {
         const jt = this.jarTypes.find((x) => x.id === line.jarTypeId && !x.archived);
-        if (!jt) return bad('Unknown or archived jar type');
+        if (!jt) return bad('Unknown or archived container');
         let product = this.stockItems.find((x) => x.category === 'HONEY' && x.jarTypeId === jt.id && x.honeyType === l.honeyType);
         if (!product) {
           product = stockItem({

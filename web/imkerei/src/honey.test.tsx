@@ -85,6 +85,7 @@ function jarType(server: FakeServer, over: Partial<JarType> = {}): JarType {
   server.stockMovements.push(stockMovement({ id: 'm-glass', itemId: 'glass', type: 'PURCHASE', quantity: 10 }));
   const j: JarType = {
     id: 'jt1',
+    kind: 'jar',
     name: 'DIB 500 g',
     fillWeightG: 500,
     archived: false,
@@ -127,7 +128,7 @@ describe('honey page', () => {
     expect(closed.open).toBe(false);
     expect(closed.querySelector('summary')!.textContent).toBe('1 geschlossene Charge');
     expect(closed.textContent).toContain('Charge 2025-LI-03');
-    expect(app.text()).not.toContain('So kommt der Honig ins Glas');
+    expect(app.text()).not.toContain('So kommt der Honig ins Gebinde');
     await click(app.container.querySelector('a[href="/honey/lots/lot1"]'));
     expect(app.path()).toBe('/honey/lots/lot1');
   });
@@ -135,20 +136,20 @@ describe('honey page', () => {
   it('empty, introduces the steps; "Später" puts it away until the next visit, "Jetzt nicht" for good', async () => {
     seed();
     let app: Rendered = await renderApp({ path: '/honey' });
-    await until(() => app.text().includes('So kommt der Honig ins Glas'));
-    expect(app.text()).toContain('Glasart anlegen: Füllgewicht');
+    await until(() => app.text().includes('So kommt der Honig ins Gebinde'));
+    expect(app.text()).toContain('Gebinde anlegen: Art, Füllgewicht und was je Gebinde aus dem Lager geht, etwa Glas, Deckel, Etikett.');
     await click(button(app.container, 'Später'));
-    expect(app.text()).not.toContain('So kommt der Honig ins Glas');
+    expect(app.text()).not.toContain('So kommt der Honig ins Gebinde');
     expect(app.text()).toContain('Noch keine Charge.');
     unmountAll();
     app = await renderApp({ path: '/honey' });
-    await until(() => app.text().includes('So kommt der Honig ins Glas'));
+    await until(() => app.text().includes('So kommt der Honig ins Gebinde'));
     await click(button(app.container, 'Jetzt nicht'));
-    expect(app.text()).not.toContain('So kommt der Honig ins Glas');
+    expect(app.text()).not.toContain('So kommt der Honig ins Gebinde');
     unmountAll();
     app = await renderApp({ path: '/honey' });
     await until(() => app.text().includes('Noch keine Charge.'));
-    expect(app.text()).not.toContain('So kommt der Honig ins Glas');
+    expect(app.text()).not.toContain('So kommt der Honig ins Gebinde');
   });
 });
 
@@ -171,7 +172,7 @@ describe('new lot', () => {
     expect(field(dialog(), 'Sorte').value).toBe('Frühtracht');
     expect(field(dialog(), 'Menge (kg)').value).toBe('20,5');
     expect(field(dialog(), 'Erntedatum').value).toBe('2026-07-20');
-    await type(field(dialog(), 'Gebinde (optional)'), 'Hobbock 1');
+    await type(field(dialog(), 'Lagerbehälter (optional)'), 'Hobbock 1');
     await type(field(dialog(), 'Wassergehalt in % (optional)'), '18,5');
     expect(dialog().textContent).toContain('Über der Qualitätsgrenze (DIB)');
     await submit(dialog(), 'Charge anlegen');
@@ -265,7 +266,7 @@ describe('filling', () => {
     lot(server);
     jarType(server);
     const { app } = await openFilling(server);
-    await type(field(dialog(), 'Glasart 1'), 'jt1');
+    await type(field(dialog(), 'Gebinde 1'), 'jt1');
     await type(field(dialog(), 'Anzahl 1'), '12');
     expect(field(dialog(), 'Mindestens haltbar bis').value).toBe(
       `${Number(field(dialog(), 'Abfülldatum').value.slice(0, 4)) + 2}${field(dialog(), 'Abfülldatum').value.slice(4)}`,
@@ -312,7 +313,7 @@ describe('filling', () => {
     lot(server);
     jarType(server);
     await openFilling(server);
-    await type(field(dialog(), 'Glasart 1'), 'jt1');
+    await type(field(dialog(), 'Gebinde 1'), 'jt1');
     await type(field(dialog(), 'Anzahl 1'), '2');
     setOnline(false);
     await until(() => button(dialog(), 'Buchen').hasAttribute('disabled'));
@@ -327,7 +328,7 @@ describe('filling', () => {
     lot(server);
     jarType(server);
     await openFilling(server);
-    await type(field(dialog(), 'Glasart 1'), 'jt1');
+    await type(field(dialog(), 'Gebinde 1'), 'jt1');
     await type(field(dialog(), 'Anzahl 1'), '30');
     expect(dialog().textContent).toContain('mehr als in der Charge übrig ist');
     await submit(dialog(), 'Buchen');
@@ -384,8 +385,8 @@ describe('finished goods in the stock', () => {
     const section = [...app.container.querySelectorAll('h2')].find((h) => h.textContent === 'Fertigware')!.closest('section')!;
     expect(section.textContent).toContain('DIB 500 g Frühtracht');
     expect(section.textContent).toContain('Sorte: Frühtracht');
-    expect(section.textContent).toContain('12 Gläser');
-    expect(section.textContent).toContain('1 Glas');
+    expect(section.textContent).toContain('12 Stück');
+    expect(section.textContent).toContain('1 Stück');
     expect(section.textContent).toContain('mindestens haltbar bis 01.08.2028');
     await click(button(app.container, 'Posten anlegen'));
     const options = [...field<HTMLSelectElement>(dialog(), 'Kategorie').options].map((o) => o.value);
@@ -418,22 +419,23 @@ describe('finished goods in the stock', () => {
     const app = await renderApp({ path: '/inventory' });
     await until(() => !!queryButton(app.container, 'Fertigware'));
     await click(button(app.container, 'Fertigware'));
-    expect(app.text()).toContain('Gläser kommen beim Abfüllen einer Charge hinzu.');
+    expect(app.text()).toContain('Sie kommt beim Abfüllen einer Charge hinzu.');
     expect(queryButton(app.container, 'Zum Honig')).toBeDefined();
   });
 });
 
-describe('jar types', () => {
-  it('creates a jar type with parts of packaging', async () => {
+describe('containers', () => {
+  it('creates a jar with parts of packaging', async () => {
     const server = seed();
     jarType(server);
     server.jarTypes = [];
     const app = await renderApp({ path: '/honey/jar-types' });
-    await until(() => app.text().includes('Noch keine Glasart.'));
-    await click(button(app.container, 'Neue Glasart'));
+    await until(() => app.text().includes('Noch kein Gebinde.'));
+    await click(button(app.container, 'Neues Gebinde'));
     await until(() => !!queryButton(dialog(), 'Teil hinzufügen'));
+    expect(field(dialog(), 'Gebindeart').value).toBe('jar');
     await type(field(dialog(), 'Name'), 'DIB 250 g');
-    await type(field(dialog(), 'Füllgewicht in g'), '250');
+    await type(field(dialog(), 'Füllgewicht'), '250');
     await click(button(dialog(), 'Teil hinzufügen'));
     await click(button(dialog(), 'Teil hinzufügen'));
     await type(field(dialog(), 'Teil 1'), 'glass');
@@ -441,10 +443,11 @@ describe('jar types', () => {
     await submit(dialog(), 'Speichern');
     expect(dialog().textContent).toContain('Jeden Posten nur einmal.');
     await type(field(dialog(), 'Teil 2'), 'lid');
-    await type(field(dialog(), 'Menge je Glas 2'), '1,5');
+    await type(field(dialog(), 'Menge je Gebinde 2'), '1,5');
     await submit(dialog(), 'Speichern');
-    await until(() => app.text().includes('DIB 250 g (250 g)'));
+    await until(() => app.text().includes('Glas · 250 g'));
     expect(server.lastBody('POST', '/api/honey/jar-types')).toEqual({
+      kind: 'jar',
       name: 'DIB 250 g',
       fillWeightG: 250,
       components: [
@@ -459,15 +462,18 @@ describe('jar types', () => {
     jarType(server, { inUse: true });
     server.jarTypes.push({ ...server.jarTypes[0]!, id: 'jt2', name: 'Klein', fillWeightG: 50, inUse: false, components: [] });
     const app = await renderApp({ path: '/honey/jar-types' });
-    await until(() => app.text().includes('DIB 500 g (500 g)'));
+    await until(() => app.text().includes('DIB 500 g'));
     expect(queryButton(app.container, 'DIB 500 g löschen')).toBeUndefined();
     await click(button(app.container, 'DIB 500 g ändern'));
     await until(() => !!dialog().querySelector('input'));
-    expect(field(dialog(), 'Füllgewicht in g').disabled).toBe(true);
+    expect(field(dialog(), 'Füllgewicht').disabled).toBe(true);
+    expect(field(dialog(), 'Gebindeart').disabled).toBe(false);
     await type(field(dialog(), 'Name'), 'DIB 500');
+    await type(field(dialog(), 'Gebindeart'), 'bottle');
     await submit(dialog(), 'Speichern');
-    await until(() => app.text().includes('DIB 500 (500 g)'));
+    await until(() => app.text().includes('Kunststoffflasche (z. B. Bär) · 500 g'));
     expect(server.lastBody('PATCH', '/api/honey/jar-types/jt1')).toEqual({
+      kind: 'bottle',
       name: 'DIB 500',
       components: [
         { itemId: 'glass', quantity: 1 },
@@ -479,7 +485,74 @@ describe('jar types', () => {
     expect(server.lastBody('PATCH', '/api/honey/jar-types/jt1')).toEqual({ archived: true });
     await click(button(app.container, 'Klein löschen'));
     await click(button(dialog(), 'Löschen'));
-    await until(() => !app.text().includes('Klein (50 g)'));
+    await until(() => !queryButton(app.container, 'Klein löschen'));
     expect(writes(server).at(-1)).toBe('DELETE /api/honey/jar-types/jt2');
   });
+  it('creates a bucket of 12 kg, typed in kg, and lists kind and weight', async () => {
+    const server = seed();
+    const app = await renderApp({ path: '/honey/jar-types' });
+    await until(() => app.text().includes('Noch kein Gebinde.'));
+    await click(button(app.container, 'Neues Gebinde'));
+    await until(() => !!dialog().querySelector('input'));
+    await type(field(dialog(), 'Gebindeart'), 'bucket');
+    await type(field(dialog(), 'Name'), 'Eimer 12 kg');
+    await type(field(dialog(), 'Einheit'), 'kg');
+    await type(field(dialog(), 'Füllgewicht'), '40,5');
+    await submit(dialog(), 'Speichern');
+    expect(dialog().textContent).toContain('Von 10 g bis 40 kg, auf ganze Gramm.');
+    await type(field(dialog(), 'Füllgewicht'), '12');
+    await submit(dialog(), 'Speichern');
+    await until(() => app.text().includes('Eimer · 12 kg'));
+    expect(server.lastBody('POST', '/api/honey/jar-types')).toEqual({ kind: 'bucket', name: 'Eimer 12 kg', fillWeightG: 12000, components: [] });
+    await click(button(app.container, 'Eimer 12 kg ändern'));
+    await until(() => !!dialog().querySelector('input'));
+    expect(field(dialog(), 'Füllgewicht').value).toBe('12');
+    expect(field(dialog(), 'Einheit').value).toBe('kg');
+  });
 });
+
+describe('labels of containers', () => {
+  const filling = {
+    id: 'f1',
+    lotId: 'lot1',
+    jarTypeId: 'jt1',
+    jarTypeName: 'DIB 500 g',
+    fillWeightG: 500,
+    productItemId: 'p1',
+    date: '2026-08-01T10:00:00.000Z',
+    jarCount: 3,
+    honeyKg: 1.5,
+    bestBefore: '2028-08-01T10:00:00.000Z',
+    note: null,
+    createdAt: '2026-08-01T10:00:00.000Z',
+  };
+
+  async function openLabels() {
+    const app = await renderApp({ path: '/honey/lots/lot1' });
+    await until(() => !!queryButton(app.container, 'Etiketten für DIB 500 g vom 01.08.2026'));
+    await click(button(app.container, 'Etiketten für DIB 500 g vom 01.08.2026'));
+    await until(() => !!dialog().querySelector('select'));
+    return app;
+  }
+
+  it('starts with the large sheet for a hobbock and the count of the filling', async () => {
+    const server = seed();
+    window.localStorage.setItem('imkerei.honey-label-format', '63x38');
+    jarType(server, { kind: 'hobbock' });
+    lot(server, { fillings: [filling] });
+    await openLabels();
+    await until(() => field(dialog(), 'Etikettenbogen (A4)').value === '105x74');
+    expect(field(dialog(), 'Anzahl').value).toBe('3');
+  });
+
+  it('starts with the sheet chosen last for a jar', async () => {
+    const server = seed();
+    window.localStorage.setItem('imkerei.honey-label-format', '63x38');
+    jarType(server);
+    lot(server, { fillings: [filling] });
+    await openLabels();
+    expect(field(dialog(), 'Etikettenbogen (A4)').value).toBe('63x38');
+    expect(field(dialog(), 'Anzahl').value).toBe('3');
+  });
+});
+

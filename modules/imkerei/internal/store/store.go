@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"database/sql/driver"
 	"embed"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -196,19 +198,95 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		if err != nil {
 			return fmt.Errorf("store: migration %s: %w", names[i], err)
 		}
-		err = inTx(ctx, db, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, string(body)); err != nil {
-				return err
-			}
-			// PRAGMA takes no parameters; i+1 is a number of our own.
-			_, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, i+1))
-			return err
-		})
-		if err != nil {
+		if err := migrateOne(ctx, db, string(body), i+1); err != nil {
 			return fmt.Errorf("store: migration %s: %w", names[i], err)
 		}
 	}
 	return nil
+}
+
+// migrateOne runs migration body and sets user_version to version, on one
+// connection with foreign keys off: SQLite cannot change a CHECK, so a
+// migration may rebuild a table (sqlite.org/lang_altertable.html, section
+// 7), and with foreign keys on, its DROP TABLE would cascade to the rows
+// that refer to it. PRAGMA foreign_keys is a no-op inside a transaction,
+// hence before BEGIN; foreign_key_check before COMMIT keeps references
+// whole. The connection gets foreign keys back in any case; if that fails,
+// it is not put back into the pool.
+func migrateOne(ctx context.Context, db *sql.DB, body string, version int) (err error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("store: connection: %w", err)
+	}
+	defer func() {
+		// A fresh context: the foreign keys must come back even if ctx
+		// is done.
+		on := context.WithoutCancel(ctx)
+		var fk int
+		_, onErr := conn.ExecContext(on, `PRAGMA foreign_keys = ON`)
+		if onErr == nil {
+			onErr = conn.QueryRowContext(on, `PRAGMA foreign_keys`).Scan(&fk)
+		}
+		if onErr == nil && fk != 1 {
+			onErr = errors.New("still off")
+		}
+		if onErr != nil {
+			// driver.ErrBadConn makes database/sql close the connection
+			// instead of reusing it.
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			err = errors.Join(err, fmt.Errorf("store: foreign keys back on: %w", onErr))
+		}
+		_ = conn.Close()
+	}()
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return fmt.Errorf("store: foreign keys off: %w", err)
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: begin: %w", err)
+	}
+	if err := migrateTx(ctx, tx, body, version); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: commit: %w", err)
+	}
+	return nil
+}
+
+func migrateTx(ctx context.Context, tx *sql.Tx, body string, version int) error {
+	if _, err := tx.ExecContext(ctx, body); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return fmt.Errorf("store: foreign key check: %w", err)
+	}
+	var broken []string
+	for rows.Next() {
+		var table, parent string
+		var rowid sql.NullInt64
+		var fkid int
+		if err := rows.Scan(&table, &rowid, &parent, &fkid); err != nil {
+			rows.Close()
+			return fmt.Errorf("store: foreign key check: %w", err)
+		}
+		// Table names only; rows may hold personal data.
+		broken = append(broken, table+" -> "+parent)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return fmt.Errorf("store: foreign key check: %w", err)
+	}
+	if len(broken) > 0 {
+		slices.Sort(broken)
+		return fmt.Errorf("store: %d broken foreign keys: %s", len(broken), strings.Join(slices.Compact(broken), ", "))
+	}
+	// PRAGMA takes no parameters; version is a number of our own.
+	_, err = tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, version))
+	return err
 }
 
 func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
