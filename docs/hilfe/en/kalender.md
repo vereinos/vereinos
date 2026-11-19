@@ -8,7 +8,7 @@ At the top you choose **Week** or **Month**. The week lists the events day by da
 
 ## Creating an event {#anlegen}
 
-Club events are entered by people with the right **Manage events**. Tap **Create event**. Enter a title, if you like also an English title, a description and a place. Choose **All day** with first and last day, or start and end with a time. An event lasts at most 31 days and starts at most two years ahead. Then tap **Create**.
+Club events are entered by people with the right **Manage events**. Tap **Create event**. Enter a title, if you like also an English title, a description and a place. Choose **All day** with first and last day, or start and end with a time. An event lasts at most 31 days and starts at most two years ahead. Then tap **Create**. The description exists in German only: whoever uses VereinOS in English sees it as you wrote it.
 
 ## Who sees the event {#zielgruppe}
 
@@ -22,7 +22,7 @@ Guests do not see club events.
 
 ## Changing and deleting {#aendern}
 
-Club events show **Change** and **Delete** for you. Deleting asks first. A deleted event disappears from the calendar at once and from the calendar subscriptions with their next update. Events of modules are changed in the module.
+Club events show **Change** and **Delete** for you. Deleting asks first. A deleted event disappears from the calendar at once; in your calendar app it may take a while until it is gone there too. Events of modules are changed in the module.
 
 ## Calendar subscription {#abo}
 

@@ -276,10 +276,12 @@ export function ClubEventDialog({
   const roleChoices = form.role && !roles.some((r) => r.id === form.role) ? [{ id: form.role, label: form.role }, ...roles] : roles;
   const accountChoices =
     form.account && !accounts.some((a) => a.id === form.account) ? [{ id: form.account, label: t('calendar.event.somebody') }, ...accounts] : accounts;
-  const options = [{ value: 'all', label: t('calendar.event.toAll') }];
-  if (canRoles || form.kind === 'role') options.push({ value: 'role', label: t('calendar.event.toRole') });
-  if (canAccounts || form.kind === 'account')
-    options.push({ value: 'account', label: t('calendar.event.toAccount'), ...(canAccounts ? {} : { blocked: t('calendar.event.accountsNeeded') }) });
+  // Without the right to read the list an audience stays visible, blocked with the reason.
+  const options = [
+    { value: 'all', label: t('calendar.event.toAll') },
+    { value: 'role', label: t('calendar.event.toRole'), ...(canRoles ? {} : { blocked: t('calendar.event.rolesNeeded') }) },
+    { value: 'account', label: t('calendar.event.toAccount'), ...(canAccounts ? {} : { blocked: t('calendar.event.accountsNeeded') }) },
+  ];
 
   return (
     <Dialog open={open} title={t(event ? 'calendar.event.editTitle' : 'calendar.event.newTitle')} onClose={onClose} initialFocus={titleRef}>

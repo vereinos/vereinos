@@ -34,9 +34,10 @@ const (
 const maxBody = 16 << 10
 
 // Handler answers the session API (the own events, the feed link, the
-// club events for access.CalendarManage) and the feed itself, which has no session: the token is the key. No answer is
-// cached and none carries CORS headers; writes come only from the own
-// origin (the Identifier checks it).
+// club events for access.CalendarManage) and the feed itself, which has
+// no session: the token is the key. No answer is cached and none carries
+// CORS headers; writes come only from the own origin (the Identifier
+// checks it).
 type Handler struct {
 	s      *Service
 	id     access.Identifier

@@ -232,6 +232,29 @@ func TestManageInvalid(t *testing.T) {
 	if r := serve(t, h, "PUT", EventsPrefix+"/"+id, reader, clubBody(map[string]any{"to": map[string]any{"account": member}})); r.status != http.StatusOK {
 		t.Fatalf("PUT account: %d %s", r.status, r.raw)
 	}
+	// Without accounts.read an event for one account does not exist: no
+	// read, no change, no delete.
+	for _, tc := range []struct {
+		method string
+		body   any
+	}{
+		{"GET", nil},
+		{"PUT", clubBody(nil)},
+		{"DELETE", nil},
+	} {
+		if r := serve(t, h, tc.method, EventsPrefix+"/"+id, mgr, tc.body); r.status != http.StatusNotFound || strings.Contains(string(r.raw), member) {
+			t.Errorf("%s personal without accounts.read: %d %s", tc.method, r.status, r.raw)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM calendar_events WHERE audience = 'account'`); n != 1 {
+		t.Fatalf("personal event changed")
+	}
+	if r := serve(t, h, "GET", EventsPrefix+"/"+id, reader, nil); r.status != http.StatusOK || r.body["to"].(map[string]any)["account"] != member {
+		t.Fatalf("GET personal with accounts.read: %d %s", r.status, r.raw)
+	}
+	if r := serve(t, h, "DELETE", EventsPrefix+"/"+id, reader, nil); r.status != http.StatusNoContent {
+		t.Fatalf("DELETE personal with accounts.read: %d %s", r.status, r.raw)
+	}
 }
 
 // Acceptance 4: the club keeps at most MaxPerSource events, as a module.

@@ -8,7 +8,7 @@ Oben wählst du **Woche** oder **Monat**. Die Woche zeigt die Termine Tag für T
 
 ## Termin anlegen {#anlegen}
 
-Termine des Vereins trägt ein, wer das Recht **Termine pflegen** hat. Tippe auf **Termin anlegen**. Gib einen Titel ein, auf Wunsch auch einen englischen Titel, eine Beschreibung und einen Ort. Wähl **Ganztägig** mit erstem und letztem Tag oder Beginn und Ende mit Uhrzeit. Ein Termin dauert höchstens 31 Tage und beginnt höchstens zwei Jahre in der Zukunft. Tippe dann auf **Anlegen**.
+Termine des Vereins trägt ein, wer das Recht **Termine pflegen** hat. Tippe auf **Termin anlegen**. Gib einen Titel ein, auf Wunsch auch einen englischen Titel, eine Beschreibung und einen Ort. Wähl **Ganztägig** mit erstem und letztem Tag oder Beginn und Ende mit Uhrzeit. Ein Termin dauert höchstens 31 Tage und beginnt höchstens zwei Jahre in der Zukunft. Tippe dann auf **Anlegen**. Die Beschreibung gibt es nur auf Deutsch: Wer VereinOS auf Englisch nutzt, sieht sie so, wie du sie geschrieben hast.
 
 ## Wer den Termin sieht {#zielgruppe}
 
@@ -22,7 +22,7 @@ Gäste sehen keine Termine des Vereins.
 
 ## Ändern und löschen {#aendern}
 
-Bei Terminen des Vereins stehen für dich **Ändern** und **Löschen**. Löschen fragt vorher nach. Ein gelöschter Termin verschwindet sofort aus dem Kalender und beim nächsten Abgleich aus den Kalender-Abos. Termine aus Modulen änderst du im Modul.
+Bei Terminen des Vereins stehen für dich **Ändern** und **Löschen**. Löschen fragt vorher nach. Ein gelöschter Termin verschwindet sofort aus dem Kalender und in deiner Kalender-App kann es etwas dauern, bis er dort verschwindet. Termine aus Modulen änderst du im Modul.
 
 ## Kalender-Abo {#abo}
 

@@ -64,10 +64,11 @@ func (s *Service) CreateCoreEvent(ctx context.Context, by audit.Actor, in Input)
 
 // ReplaceCoreEvent replaces the event of CoreSource with id by in; the ID
 // stays. It returns ErrNotFound if there is none (also for the ID of a
-// module's event) and the errors of CreateCoreEvent.
-func (s *Service) ReplaceCoreEvent(ctx context.Context, by audit.Actor, id string, in Input) error {
+// module's event, and for an event for one account unless personal) and
+// the errors of CreateCoreEvent.
+func (s *Service) ReplaceCoreEvent(ctx context.Context, by audit.Actor, id string, in Input, personal bool) error {
 	return s.changeCore(ctx, func(tx *sql.Tx) (string, error) {
-		key, err := coreKey(ctx, tx, id)
+		key, err := coreKey(ctx, tx, id, personal)
 		if err != nil {
 			return "", err
 		}
@@ -80,11 +81,12 @@ func (s *Service) ReplaceCoreEvent(ctx context.Context, by audit.Actor, id strin
 }
 
 // DeleteCoreEvent deletes the event of CoreSource with id, ErrNotFound if
-// there is none.
-func (s *Service) DeleteCoreEvent(ctx context.Context, by audit.Actor, id string) error {
+// there is none or it is for one account and not personal.
+func (s *Service) DeleteCoreEvent(ctx context.Context, by audit.Actor, id string, personal bool) error {
 	return s.changeCore(ctx, func(tx *sql.Tx) (string, error) {
 		var audience string
-		err := tx.QueryRowContext(ctx, `DELETE FROM calendar_events WHERE id = ? AND source = ? RETURNING audience`, id, CoreSource).Scan(&audience)
+		err := tx.QueryRowContext(ctx, `DELETE FROM calendar_events WHERE id = ? AND source = ? AND (? OR audience <> 'account') RETURNING audience`,
+			id, CoreSource, personal).Scan(&audience)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", ErrNotFound
 		}
@@ -157,10 +159,12 @@ func (s *Service) record(ctx context.Context, tx *sql.Tx, by audit.Actor, action
 	return err
 }
 
-// coreKey returns the key of the event of CoreSource with id.
-func coreKey(ctx context.Context, tx *sql.Tx, id string) (string, error) {
+// coreKey returns the key of the event of CoreSource with id; an event for
+// one account counts only if personal.
+func coreKey(ctx context.Context, tx *sql.Tx, id string, personal bool) (string, error) {
 	var key string
-	err := tx.QueryRowContext(ctx, `SELECT key FROM calendar_events WHERE id = ? AND source = ?`, id, CoreSource).Scan(&key)
+	err := tx.QueryRowContext(ctx, `SELECT key FROM calendar_events WHERE id = ? AND source = ? AND (? OR audience <> 'account')`,
+		id, CoreSource, personal).Scan(&key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -246,8 +250,15 @@ func (h *Handler) createEvent(w http.ResponseWriter, r *http.Request) {
 	}{id})
 }
 
+// personal reports whether p may see and change events for one account:
+// that needs access.AccountsRead as well, else they do not exist for p.
+func (h *Handler) personal(r *http.Request, p access.Principal) (bool, error) {
+	return h.s.rights.HasRight(r.Context(), p.ID, access.AccountsRead)
+}
+
 func (h *Handler) getEvent(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.manager(w, r); !ok {
+	p, ok := h.manager(w, r)
+	if !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -256,6 +267,12 @@ func (h *Handler) getEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := h.s.CoreEventByID(r.Context(), id)
+	if err == nil && e.To.AccountID != "" {
+		var personal bool
+		if personal, err = h.personal(r, p); err == nil && !personal {
+			err = ErrNotFound
+		}
+	}
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", nil)
 		return
@@ -284,7 +301,12 @@ func (h *Handler) putEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if h.changeFailed(w, r, h.s.ReplaceCoreEvent(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, id, in)) {
+	personal, err := h.personal(r, p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if h.changeFailed(w, r, h.s.ReplaceCoreEvent(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, id, in, personal)) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -302,7 +324,12 @@ func (h *Handler) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", nil)
 		return
 	}
-	if h.changeFailed(w, r, h.s.DeleteCoreEvent(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, id)) {
+	personal, err := h.personal(r, p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if h.changeFailed(w, r, h.s.DeleteCoreEvent(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, id, personal)) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -324,7 +351,7 @@ func (h *Handler) readEvent(w http.ResponseWriter, r *http.Request, p access.Pri
 	case count(to.Account != nil, to.Role != nil, to.All != nil) != 1:
 		fields["to"] = "invalid"
 	case to.Account != nil:
-		ok, err := h.s.rights.HasRight(r.Context(), p.ID, access.AccountsRead)
+		ok, err := h.personal(r, p)
 		if err != nil {
 			h.fail(w, r, err)
 			return Input{}, false

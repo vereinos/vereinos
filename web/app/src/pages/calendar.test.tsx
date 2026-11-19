@@ -503,8 +503,16 @@ describe('club events', () => {
     await flush();
     await click(button(app.container, 'Termin anlegen'));
     const d = dialog()!;
-    // Without core.roles.read and core.accounts.read only "all".
-    expect(d.querySelectorAll('input[name="kind"]')).toHaveLength(1);
+    // Without core.roles.read and core.accounts.read role and person are
+    // there, but blocked with the reason.
+    const kinds = [...d.querySelectorAll<HTMLInputElement>('input[name="kind"]')];
+    expect(kinds.map((k) => [k.value, k.disabled])).toEqual([
+      ['all', false],
+      ['role', true],
+      ['account', true],
+    ]);
+    expect(d.textContent).toContain('Nur mit dem Recht „Rollen sehen“.');
+    expect(d.textContent).toContain('Nur mit dem Recht „Konten sehen“.');
     await type(field(d, 'titleDe'), 'Arbeitseinsatz');
     await type(field(d, 'titleEn'), 'Work day');
     await click(field(d, 'allDay'));
