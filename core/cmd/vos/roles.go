@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
 )
@@ -48,6 +49,7 @@ func (c *cli) rolesList(args []string) error {
 	}
 	tw := tabwriter.NewWriter(c.stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tNAME\tRIGHTS")
+	var scopable []string
 	for _, raw := range out.Roles {
 		var r struct {
 			ID      string   `json:"id"`
@@ -66,6 +68,40 @@ func (c *cli) rolesList(args []string) error {
 			rights = "-"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\n", r.ID, r.Name, rights)
+		if !r.Builtin && !slices.ContainsFunc(r.Rights, func(x string) bool { return x != "core.members.read" && x != "core.members.write" }) {
+			// Only such roles can be assigned with a scope.
+			scopable = append(scopable, r.ID)
+		}
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	return c.rolesScoped(cl, scopable)
+}
+
+// rolesScoped prints the assignments with a scope of the roles, apart from
+// the roles; nothing if there are none.
+func (c *cli) rolesScoped(cl *client, roleIDs []string) error {
+	tw := tabwriter.NewWriter(c.stdout, 0, 4, 2, ' ', 0)
+	found := false
+	for _, id := range roleIDs {
+		var out struct {
+			Scoped []struct {
+				Principal  string `json:"principal"`
+				Department string `json:"department"`
+			} `json:"scoped"`
+		}
+		if err := cl.do(c.ctx, "GET", rolesPath+"/"+url.PathEscape(id)+"/scoped", nil, &out); err != nil {
+			return err
+		}
+		for _, a := range out.Scoped {
+			if !found {
+				fmt.Fprintln(c.stdout, "\nWith a scope (department and its sub-departments):")
+				fmt.Fprintln(tw, "ROLE\tPRINCIPAL\tDEPARTMENT")
+				found = true
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", id, a.Principal, a.Department)
+		}
 	}
 	return tw.Flush()
 }
@@ -95,6 +131,13 @@ func (c *cli) rolesRights(args []string) error {
 // role, in the words of the web interface.
 var errAssignLeaving = errors.New("not assigned: this person has a leaving date; their account gets no new role, because its roles end on that day")
 
+// Answers to an assignment with a scope, in the words of the docs.
+var (
+	errNotScopable       = errors.New("not assigned: the role has a right that acts club-wide only; with a scope only roles with core.members.read and core.members.write")
+	errAdminScoped       = errors.New("not assigned: admin is assigned only directly and club-wide")
+	errUnknownDepartment = errors.New("not assigned: there is no such department")
+)
+
 // rolesAssign gives (PUT) or takes (DELETE) a role.
 func (c *cli) rolesAssign(args []string, method string) error {
 	name := "roles assign"
@@ -102,6 +145,7 @@ func (c *cli) rolesAssign(args []string, method string) error {
 		name = "roles unassign"
 	}
 	set, flagURL := flags(name)
+	dept := set.String("department", "", "only for this department and its sub-departments")
 	pos, err := parse(set, args, 2)
 	if err != nil {
 		return err
@@ -111,17 +155,31 @@ func (c *cli) rolesAssign(args []string, method string) error {
 		return err
 	}
 	path := rolesPath + "/" + url.PathEscape(pos[0]) + "/principals/" + url.PathEscape(pos[1])
+	scope := ""
+	if *dept != "" {
+		path = rolesPath + "/" + url.PathEscape(pos[0]) + "/scoped/" + url.PathEscape(pos[1]) + "/" + url.PathEscape(*dept)
+		scope = " for department " + *dept
+	}
 	if err := c.withReauth(cl, func() error { return cl.do(c.ctx, method, path, nil, nil) }); err != nil {
 		var ae *apiError
-		if errors.As(err, &ae) && ae.status == http.StatusBadRequest && ae.fields["principal"] == "member_leaving" {
-			return errAssignLeaving
+		if errors.As(err, &ae) && ae.status == http.StatusBadRequest {
+			switch {
+			case ae.fields["principal"] == "member_leaving":
+				return errAssignLeaving
+			case ae.code == "not_scopable":
+				return errNotScopable
+			case ae.code == "admin_not_allowed":
+				return errAdminScoped
+			case ae.fields["department"] == "unknown":
+				return errUnknownDepartment
+			}
 		}
 		return err
 	}
 	if method == "DELETE" {
-		fmt.Fprintf(c.stdout, "Role %s withdrawn from %s.\n", pos[0], pos[1])
+		fmt.Fprintf(c.stdout, "Role %s withdrawn from %s%s.\n", pos[0], pos[1], scope)
 	} else {
-		fmt.Fprintf(c.stdout, "Role %s assigned to %s.\n", pos[0], pos[1])
+		fmt.Fprintf(c.stdout, "Role %s assigned to %s%s.\n", pos[0], pos[1], scope)
 	}
 	return nil
 }

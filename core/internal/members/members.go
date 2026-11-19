@@ -186,6 +186,10 @@ type ListOptions struct {
 	Group      string
 	Limit      int
 	Offset     int
+	// Scoped keeps only the members a scope over ScopeDepartments covers
+	// (SetScopeFilter); an empty list covers none.
+	Scoped           bool
+	ScopeDepartments []string
 }
 
 // Service works on the members table of the core store.
@@ -219,6 +223,8 @@ type Service struct {
 	departmentFilter MemberFilter
 	// groupFilter backs ListOptions.Group, see SetGroupFilter.
 	groupFilter GroupFilter
+	// scopeFilter backs ListOptions.Scoped, see SetScopeFilter.
+	scopeFilter ScopeFilter
 	// linkAccount backs CreateSelf, see SetLinkAccount.
 	linkAccount LinkAccountFunc
 }
@@ -451,6 +457,14 @@ func (s *Service) filter(ctx context.Context, opt ListOptions) (string, []any, e
 	}
 	if opt.Group != "" {
 		cond, arg, err := s.groupCond(ctx, opt)
+		if err != nil {
+			return "", nil, err
+		}
+		conds = append(conds, cond)
+		args = append(args, arg)
+	}
+	if opt.Scoped {
+		cond, arg, err := s.scopeCond(ctx, opt)
 		if err != nil {
 			return "", nil, err
 		}

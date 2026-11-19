@@ -32,7 +32,8 @@ type handler struct {
 
 // NewHandler serves the member API under Prefix. Every request is
 // authorized first, before the path is parsed or the body is read: GET and
-// HEAD need access.MembersRead, all other methods access.MembersWrite. The
+// HEAD need access.MembersRead, club-wide or with a scope (scope.go), all
+// other methods access.MembersWrite club-wide. The
 // erasure on request (Prefix/{id}/erase and its preview) needs
 // access.PrivacyManage instead, and erasing a freshly confirmed session.
 func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
@@ -74,12 +75,13 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Personal data must not end up in shared or browser caches.
 	w.Header().Set("Cache-Control", "no-store")
 
-	p, err := h.auth.Authorize(r, rightFor(r))
+	p, sc, err := h.authorize(r)
 	if err != nil {
 		h.denied(w, r, err)
 		return
 	}
-	h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+	ctx := context.WithValue(context.WithValue(r.Context(), principalKey{}, p), scopeKey{}, sc)
+	h.mux.ServeHTTP(w, r.WithContext(ctx))
 }
 
 // require wraps next so that it runs only if the request has right.
@@ -201,6 +203,9 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid", fields)
 		return
 	}
+	if !h.limitList(w, r, &opt) {
+		return
+	}
 	ms, err := h.svc.List(r.Context(), opt)
 	if err != nil {
 		h.fail(w, r, "", err)
@@ -215,6 +220,9 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !h.visible(w, r, id) {
+		return
+	}
 	m, err := h.svc.Get(r.Context(), id)
 	if err != nil {
 		h.fail(w, r, id, err)

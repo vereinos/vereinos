@@ -58,9 +58,10 @@ const (
 )
 
 var (
-	// ErrAdminNotAllowed means "admin" cannot be bound to a group (HTTP
-	// 400 admin_not_allowed).
-	ErrAdminNotAllowed = errors.New("roles: admin cannot be bound to a group")
+	// ErrAdminNotAllowed means "admin" cannot be bound to a group or
+	// assigned with a scope: it is assigned only directly and club-wide
+	// (HTTP 400 admin_not_allowed).
+	ErrAdminNotAllowed = errors.New("roles: admin is assigned only directly and club-wide")
 	// ErrGroupNotFound means there is no group with the given id.
 	ErrGroupNotFound = errors.New("roles: group not found")
 )

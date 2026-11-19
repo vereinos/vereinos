@@ -187,6 +187,9 @@ Alle Pfade unter `/api/v1/roles`. Lesen (`GET`) braucht `core.roles.read`, alles
 | `GET /api/v1/roles/{id}/groups` | Gruppen, an die die Rolle gebunden ist: `{"groups": [{"group_id", "kind", "reach"}]}`, siehe [Rollen über Gruppen](#rollen-über-gruppen) |
 | `PUT /api/v1/roles/{id}/groups/{group}` optional `{"confirm_reach": N}` | `204`, Rolle an die Gruppe gebunden (mehrfach aufrufbar) |
 | `DELETE /api/v1/roles/{id}/groups/{group}` | `204`, Bindung gelöst (mehrfach aufrufbar) |
+| `GET /api/v1/roles/{id}/scoped` | Zuweisungen mit Geltungsbereich: `{"scoped": [{"principal", "department"}]}`, siehe [Rollen mit Geltungsbereich](#rollen-mit-geltungsbereich) |
+| `PUT /api/v1/roles/{id}/scoped/{principal}/{department}` | `204`, Rolle für die Abteilung samt Unterabteilungen zugewiesen (mehrfach aufrufbar) |
+| `DELETE /api/v1/roles/{id}/scoped/{principal}/{department}` | `204`, Zuweisung entzogen (mehrfach aufrufbar) |
 
 Eine Rolle in der Antwort:
 
@@ -222,7 +225,8 @@ Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur b
 |--------|---------|-----------|
 | 400 | `invalid` | ungültige Eingabe; `fields` nennt je Feld einen Code, siehe unten |
 | 400 | `invalid_body` | kein gültiges JSON-Objekt, unbekanntes Feld, falscher Typ oder Daten nach dem Objekt |
-| 400 | `admin_not_allowed` | `admin` lässt sich nicht an eine Gruppe binden |
+| 400 | `admin_not_allowed` | `admin` lässt sich nicht an eine Gruppe binden und nicht mit Geltungsbereich zuweisen |
+| 400 | `not_scopable` | die Rolle hat ein Recht (oder eine Voraussetzung), das nur vereinsweit wirkt; sie lässt sich nicht mit Geltungsbereich zuweisen |
 | 401 | `unauthenticated` | nicht angemeldet |
 | 403 | `forbidden` | angemeldet, aber ohne das nötige Recht (`rights` nennt es), oder Rechteausweitung (ohne `rights`, siehe [Antwort bei fehlendem Recht](#antwort-bei-fehlendem-recht)) |
 | 403 | `reauth_required` | schreibender Aufruf ohne Bestätigung mit Passkey oder Code in den letzten 10 Minuten |
@@ -248,6 +252,8 @@ Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur b
 | `account_disabled` | `principal` | beim Zuweisen: das Konto ist gesperrt |
 | `member_leaving` | `principal` | beim Zuweisen: für das Mitglied des Kontos ist ein Austritt eingetragen |
 | `too_many` | `group` | beim Binden: die Gruppe gibt schon 10 Rollen |
+| `unknown` | `department` | beim Zuweisen mit Geltungsbereich: diese Abteilung gibt es nicht |
+| `not_scopable` | `rights` | beim Rechte setzen: die Rolle ist mit Geltungsbereich zugewiesen und bekäme ein Recht, das nur vereinsweit wirkt |
 | `confirmation_required` | `rights` | nur bei vorgeschlagenen Rollen: ein sensibles Recht käme über eine Regelgruppe, das lässt sich dort nicht bestätigen (der Transport bestätigt mit `confirm_reach`, siehe [Transport](#transport)) |
 
 **Reihenfolge der Prüfungen.** Zuerst prüft der Handler das Recht (`401`/`403`), bei schreibenden Aufrufen dann die frische Bestätigung (`403 reauth_required`), dann Format und Inhalt der Anfrage (`415`, `413`, `400`). Danach gilt im Dienst: Eingaben (`400`) → Rolle vorhanden (`404`) → eingebaute Rolle (`409 builtin`) → Rechteausweitung (`403`) → letzte Administration (`409 last_admin`). Drei Ausnahmen:
@@ -334,6 +340,30 @@ Teil 3 der [Vereinsstruktur](konzept-vereinsstruktur.md): Eine Rolle lässt sich
 
 **Messung.** Kein Cache: Jede Rechteprüfung berechnet die Gruppen des Mitglieds neu. Gemessen nach [Tests unter Last](tests-unter-last.md#rollen-über-gruppen-hasright) mit 5 000 Mitgliedern, 200 Abteilungen und 50 Regelgruppen: rund 0,17–0,21 ms je `HasRight` mit Bindungen, rund 8 µs ohne. Das ist unkritisch.
 
+## Rollen mit Geltungsbereich
+
+Teil 4-i der [Vereinsstruktur](konzept-vereinsstruktur.md): Eine Rolle lässt sich einem Konto **für eine Abteilung samt Unterabteilungen** zuweisen, etwa „Abteilungsleitung“ für „Fußball“. Die Person liest dann nur die Mitglieder, Zugehörigkeiten und Abteilungen dieses Bereichs, nicht die der übrigen Abteilungen (Art. 9 DSGVO bei Abteilungen wie „Rehasport“). Vorbild hitobito: Bereich = Knoten samt Teilbaum, alles Übrige ausgeblendet. Gespeichert wird nur die Zuweisung (Tabelle `scoped_role_assignments`, Migration 0046); die Unterabteilungen ergeben sich aus dem Baum, wie er heute ist.
+
+- **Nur Mitglieder lesen und schreiben.** Mit Geltungsbereich zuweisbar ist eine Rolle nur, wenn **jedes** ihrer Rechte samt [Voraussetzungen](#rechtemodell) *scopable* ist (`access.Scopable`): in Teil 4-i genau `core.members.read` und `core.members.write`. Alle übrigen Kern-Rechte und alle Modul-Rechte wirken nur vereinsweit, sonst `400 not_scopable`. Ein Trigger setzt das in der Datenbank durch, auch wenn später ein Recht an die Rolle soll (`PUT …/rights` → `400`, `fields.rights = not_scopable`).
+- **Schreiben bleibt vereinsweit.** `core.members.write` im Bereich lässt sich vergeben, ergibt in Teil 4-i aber noch **kein** Schreibrecht: Anlegen, Ändern, Austritt, Zugehörigkeiten schreiben brauchen das Recht vereinsweit (`403`). Die Umstellung kommt mit Teil 4-ii.
+- **Nie `admin`.** `400 admin_not_allowed`, dahinter Trigger. [Immer ein Admin](#immer-ein-admin) bleibt unberührt.
+- **Vergeben und Entziehen** (`PUT`/`DELETE /api/v1/roles/{id}/scoped/{principal}/{department}`, `core.roles.write` mit frischer Bestätigung, `vos roles assign|unassign <rolle> <konto> --department <id>`): nach denselben Regeln wie Zuweisen, also nur, wer **alle Rechte der Rolle vereinsweit** hat (sonst `403 forbidden` ohne `rights`). Reihenfolge: Rolle vorhanden (`404`) → `admin_not_allowed` → Rechteausweitung (`403`) → `not_scopable` → Abteilung vorhanden (`400`, `fields.department = unknown`) → Konto wie beim Zuweisen (`unknown_account`, `guest`, `account_disabled`, `member_leaving`). Eine Zuweisung wird nie geändert, nur angelegt und gelöscht (Trigger). `vos roles list` zeigt die Zuweisungen mit Geltungsbereich unter den Rollen getrennt.
+- **Wann sie wirkt.** Wie bei Rollen über Gruppen nur für ein berechtigtes Konto: regulär, nicht gesperrt, mit einem Mitglied, das nicht gelöscht und nicht ausgetreten ist (am Austrittstag endet sie). Konten ohne Mitglied und Gäste bekommen nie einen Bereich. Sperren, Löschen des Kontos und Löschen des Mitglieds entziehen die Zuweisungen mit (`RemovePrincipal`, je ein `role.scope_unassign`); beim Entsperren kommen sie nicht zurück. Löschen der Rolle löscht sie mit.
+- **Fail-closed.** Nur `roles.Service.Scope` macht aus einer Zuweisung mit Geltungsbereich ein Recht; nur die Dateien `core/internal/roles/scoped*.go` lesen die Tabelle (ein Test prüft das). `HasRight`, die Rechteausweitung, `effective_admins`, die Rechte bei der Anmeldung an Modulen, das [Rollenverzeichnis](datenschutz/rollenverzeichnis.md), `GET /api/v1/me/rights`, `GET /api/v1/roles?principal=` und alle übrigen Handler sehen nur vereinsweite Rollen. Ein Fehler bei der Berechnung ergibt keinen Bereich.
+
+**Umgestellte Handler (nur lesend).** Außerhalb des Bereichs antwortet der Kern immer wie „gibt es nicht“, damit die Existenz von Mitgliedern und Abteilungen nicht durchsickert.
+
+| Aufruf | Mit Geltungsbereich |
+|--------|---------------------|
+| `GET /api/v1/members` | Mitglieder mit wirksamer **oder künftiger** Zugehörigkeit im Bereich, nicht ausgetreten; ehemalige Mitglieder und solche mit nur beendeter Zugehörigkeit nicht. `?department=` nur im Bereich, sonst `400`, `fields.department = unknown`; `?group=`, `status=left` und `status=all` → `403` |
+| `GET /api/v1/members/{id}` | außerhalb `404 not_found` |
+| `GET /api/v1/members/{id}/departments` | nur die Zugehörigkeiten in Abteilungen des Bereichs; Mitglied außerhalb `404 not_found` |
+| `GET /api/v1/departments` | nur die Abteilungen des Bereichs; die obersten haben `parent_id: null`; `current_members` nur für sie. Mit `core.departments.write` vereinsweit kommt der ganze Baum, gezählt wird nur im Bereich |
+
+**Schutz vor Ausweitung über die Struktur.** Wer eine Abteilung unter eine Abteilung mit Zuweisungen verschiebt, erweitert deren Bereich. Der Wächter `SetStructureGuard` (Paket `rolereach`) verlangt deshalb, dass die handelnde Person jede Rolle vergeben darf, die oberhalb des neuen Platzes mit Geltungsbereich zugewiesen ist, sonst `403 forbidden` ohne `rights`, und nichts ändert sich. Ein Transport verschiebt nie Abteilungen (Hinweis `department_moved`). Eine Abteilung mit Zuweisung lässt sich nicht löschen: `409 in_use`, `reason: scoped_roles`.
+
+**Datenschutz.** Die Verknüpfung Konto ↔ Abteilung ist personenbezogen, und der Name der Abteilung kann auf Art. 9 DSGVO hinweisen. Zweck Rechteverwaltung; gespeichert bis zum Entziehen bzw. bis zur Sperre oder Löschung des Kontos ([Rollen mit Geltungsbereich](datenschutz/rollen-geltungsbereich.md)). Logs nennen keine Kennungen oder Namen, das Prüfprotokoll nur Kennungen. Kein Transport, kein Cache. Die [Auskunft](datenschutz/auskunft.md) enthält die Zuweisungen in `core/scoped_roles.json` mit Rolle und Name der Abteilung.
+
 ## Prüfprotokoll
 
 Jede Änderung landet in derselben Transaktion im [Prüfprotokoll](datenschutz/pruefprotokoll.md). Eine abgelehnte oder gescheiterte Änderung und ein Aufruf ohne Wirkung (Rolle schon zugewiesen, gleicher Name) erzeugen keinen Eintrag.
@@ -346,6 +376,7 @@ Jede Änderung landet in derselben Transaktion im [Prüfprotokoll](datenschutz/p
 | `role.right_grant`, `role.right_revoke` | `role/<id>` | `right`: je geändertem Recht ein Eintrag |
 | `role.assign`, `role.unassign` | `principal/<id>` | `role`: Kennung der Rolle; beim Löschen einer Rolle zusätzlich `reason`: `role_deleted` |
 | `role.group_bind`, `role.group_unbind` | `role/<id>` | `group`: Kennung der Gruppe. Fallen Bindungen weg, weil die Gruppe gelöscht wird, nennt `group.delete` sie in `role_ids` (bei vielen auch `role_ids_2` …); löscht man die Rolle, steht `role.delete` |
+| `role.scope_assign`, `role.scope_unassign` | `principal/<id>` | `role`, `department`: Kennungen von Rolle und Abteilung (nie der Name der Abteilung); beim Löschen einer Rolle zusätzlich `reason`: `role_deleted` |
 
 Weil Zuweisungen die Person als Ziel haben, findet eine Auskunft nach Art. 15 DSGVO sie über `ListBySubject`. Wird eine Rolle gelöscht, schreibt der Kern vor `role.delete` für jede Person, die sie hatte, ein `role.unassign` mit `reason: role_deleted`; so zeigt die Auskunft auch dieses Ende einer Zuweisung.
 

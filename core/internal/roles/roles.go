@@ -856,7 +856,9 @@ func (s *Service) HolderCounts(ctx context.Context) (map[string]int, error) {
 }
 
 // DeleteRole deletes a role together with its rights and assignments and
-// records a role.unassign with reason ReasonRoleDeleted for each holder.
+// records a role.unassign with reason ReasonRoleDeleted for each holder
+// and a role.scope_unassign with that reason for each assignment with a
+// scope.
 func (s *Service) DeleteRole(ctx context.Context, by audit.Actor, id string) error {
 	if err := checkActor(by); err != nil {
 		return err
@@ -867,6 +869,9 @@ func (s *Service) DeleteRole(ctx context.Context, by audit.Actor, id string) err
 		}
 		holders, err := principalsOf(ctx, tx, id)
 		if err != nil {
+			return err
+		}
+		if err := s.recordRoleDeleted(ctx, tx, by, id); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM roles WHERE id = ?`, id); err != nil {
@@ -1022,8 +1027,8 @@ func (s *Service) UnassignAs(ctx context.Context, by audit.Actor, principalID, r
 	return nil
 }
 
-// RemovePrincipal withdraws all roles of principalID, e.g. when the
-// account is deleted (GDPR Art. 17). A principal acting on itself and the
+// RemovePrincipal withdraws all roles of principalID, those with a scope
+// included, e.g. when the account is deleted (GDPR Art. 17). A principal acting on itself and the
 // system need no rights; anyone else must be allowed to withdraw each of
 // the roles. The last admin account is never removed. Like UnassignAs it
 // accepts principals without an account.
@@ -1036,8 +1041,15 @@ func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principal
 	}
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		held, err := s.mayRemove(ctx, tx, by, principalID)
-		if err != nil || len(held) == 0 {
+		if err != nil {
 			return err
+		}
+		scoped, err := s.removeScoped(ctx, tx, by, principalID)
+		if err != nil {
+			return err
+		}
+		if len(held) == 0 && scoped == 0 {
+			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM role_assignments WHERE principal_id = ?`, principalID); err != nil {
 			return err
@@ -1079,13 +1091,20 @@ func (s *Service) MayRemove(ctx context.Context, by audit.Actor, principalID str
 // mayRemove returns the direct roles of principalID after checking the
 // rules of RemovePrincipal: a principal acting on itself and the system
 // need no rights, anyone else must be allowed to manage every role the
-// principal holds today, also those through groups (locking or deleting
-// the account ends them as well), and the last admin account keeps its
-// role.
+// principal holds today, also those through groups and with a scope
+// (locking or deleting the account ends them as well), and the last admin
+// account keeps its role.
 func (s *Service) mayRemove(ctx context.Context, tx *sql.Tx, by audit.Actor, principalID string) ([]Role, error) {
 	effective, err := s.rolesWithOrigins(ctx, tx, principalID)
-	if err != nil || len(effective) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	scoped, err := scopedRolesOf(ctx, tx, principalID)
+	if err != nil {
+		return nil, err
+	}
+	if len(effective) == 0 && len(scoped) == 0 {
+		return nil, nil
 	}
 	self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == principalID)
 	if !self {
@@ -1095,6 +1114,11 @@ func (s *Service) mayRemove(ctx context.Context, tx *sql.Tx, by audit.Actor, pri
 		}
 		for _, r := range effective {
 			if !g.mayManage(r.Role) {
+				return nil, access.ErrForbidden
+			}
+		}
+		for _, r := range scoped {
+			if !g.mayManage(r) {
 				return nil, access.ErrForbidden
 			}
 		}
@@ -1146,6 +1170,9 @@ func (s *Service) changeRights(ctx context.Context, tx *sql.Tx, by audit.Actor, 
 
 // changeRightsFrom is changeRights whose audit entries name origin.
 func (s *Service) changeRightsFrom(ctx context.Context, tx *sql.Tx, by audit.Actor, origin Origin, id string, next, old []access.Right) error {
+	if err := checkScopedRights(ctx, tx, id, next, old); err != nil {
+		return err
+	}
 	for _, r := range old {
 		if slices.Contains(next, r) {
 			continue
