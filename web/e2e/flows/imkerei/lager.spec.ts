@@ -168,10 +168,10 @@ test('Lager', async ({ page, vos }, info) => {
   await expect(treat.getByText(t('actionForm.treatment.inStock', { quantity: '1 l' }), { exact: false })).toBeVisible();
   await lot.selectOption('AB12');
   await treat.getByLabel(t('actionForm.treatment.amount'), { exact: true }).fill('10');
-  await vos.check('Behandlung mit Charge aus dem Lager');
+  await vos.check('Behandlung mit Charge des Mittels aus dem Lager');
   await treat.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(treat).toBeHidden();
-  await expect(page.getByText(`10 ml ${name} Ch. AB12`)).toBeVisible();
+  await expect(page.getByText(`10 ml ${name} Ch.-B. AB12`)).toBeVisible();
 
   // It books on the item, with the lot.
   await openMenuEntry(page, 'nav.inventory');

@@ -2,7 +2,7 @@ import { expect, test } from '../../src/check.ts';
 import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signIn, t, upToDate } from './steps.ts';
 
 // 3c-ii: honey in the surface. Glasses in the stock → a container (jar)
-// with the glass as its part, and a hobbock of 25 kg typed in kg → a completed harvest at an own apiary → "Als Charge
+// with the glass as its part, and a hobbock of 25 kg typed in kg → a completed harvest at an own apiary → "Als Honigcharge
 // einlagern" → fill 4 jars (the preview takes 4 glasses) → labels from the
 // page of the server in a new tab → the trace with print and CSV → the
 // finished goods with their lot in the stock, booked by hand only with a
@@ -85,7 +85,7 @@ test('Honig', async ({ page, vos }, info) => {
   await expect(page.getByRole('button', { name: t('harvest.actions.reopen'), exact: true })).toBeVisible();
   await vos.check('Ernte abgeschlossen, einlagern');
 
-  // "Als Charge einlagern": the harvest is chosen, the quantity its weight.
+  // "Als Honigcharge einlagern": the harvest is chosen, the quantity its weight.
   await page.getByRole('button', { name: t('harvest.actions.toLot'), exact: true }).click();
   const lotDialog = page.getByRole('dialog', { name: t('honey.create.title') });
   await expect(lotDialog.getByRole('checkbox', { checked: true })).toHaveCount(1);
@@ -94,11 +94,11 @@ test('Honig', async ({ page, vos }, info) => {
   await expect(lotDialog.getByLabel(t('honey.field.lotNumber'), { exact: true })).toHaveValue(/^\d{4}-LI-\d{2}$/);
   await lotDialog.getByLabel(t('honey.field.lotNumber'), { exact: true }).fill(lotNumber);
   await lotDialog.getByLabel(t('honey.field.water'), { exact: true }).fill('17,5');
-  await vos.check('Neue Charge');
+  await vos.check('Neue Honigcharge');
   await lotDialog.getByRole('button', { name: t('honey.create.save'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('honey.lot.number', { lot: lotNumber }) })).toBeVisible();
   await expectMenuActive(page, 'nav.honey');
-  await vos.check('Charge');
+  await vos.check('Honigcharge');
 
   // Fill 4 jars: the preview takes 4 glasses, then the labels.
   await page.getByRole('button', { name: t('honey.fillings.fill'), exact: true }).click();
@@ -142,7 +142,7 @@ test('Honig', async ({ page, vos }, info) => {
   expect(file.status).toBe(200);
   expect(file.type).toContain('text/csv');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await vos.check('Charge mit Abfüllung und Rückverfolgung');
+  await vos.check('Honigcharge mit Abfüllung und Rückverfolgung');
 
   // 3d: a receipt at the lot (an image, shown inline), deleted again after asking.
   const receipts = page.locator('details').filter({ has: page.getByText(t('attachments.title'), { exact: true }) });
@@ -153,7 +153,7 @@ test('Honig', async ({ page, vos }, info) => {
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
   });
   await expect(receipts.getByRole('link', { name: 'Befund Wassergehalt.png', exact: true })).toBeVisible();
-  await vos.check('Beleg an der Charge');
+  await vos.check('Beleg an der Honigcharge');
   await receipts.getByRole('button', { name: t('attachments.delete', { name: 'Befund Wassergehalt.png' }), exact: true }).click();
   const removeReceipt = page.getByRole('dialog', { name: t('attachments.deleteTitle', { name: 'Befund Wassergehalt.png' }) });
   await vos.check('Beleg löschen');
@@ -163,7 +163,7 @@ test('Honig', async ({ page, vos }, info) => {
   // The list of lots.
   await openMenuEntry(page, 'nav.honey');
   await expect(page.getByRole('link', { name: new RegExp(t('honey.lot.number', { lot: lotNumber })) })).toBeVisible();
-  await vos.check('Honig mit Charge');
+  await vos.check('Honig mit Honigcharge');
 
   // The finished goods in the stock: by hand only with a lot.
   await openMenuEntry(page, 'nav.inventory');
@@ -176,7 +176,7 @@ test('Honig', async ({ page, vos }, info) => {
   await page.getByRole('button', { name: t('inventory.bookFor', { name: goods }), exact: true }).click();
   const move = page.getByRole('dialog', { name: t('inventory.movement.title', { name: goods }) });
   await expect(move.getByLabel(t('inventory.movement.PURCHASE'), { exact: true })).toHaveCount(0);
-  await move.getByLabel(t('inventory.movement.lot'), { exact: true }).selectOption(lotNumber);
+  await move.getByLabel(t('honey.field.lotNumber'), { exact: true }).selectOption(lotNumber);
   await move.getByLabel(t('inventory.movement.quantity'), { exact: true }).fill('1');
   await vos.check('Fertigware buchen');
   await move.getByRole('button', { name: t('inventory.movement.save'), exact: true }).click();
