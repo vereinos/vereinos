@@ -13,11 +13,11 @@ import {
   useQueries,
   useQuery,
   useQueryClient,
-} from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError } from "@/lib/api";
-import { geocode } from "@/lib/geocoder";
-import { applyStep, currentOf, type StoredBatch } from "@/lib/batch-local";
+} from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, ApiError } from '@/lib/api';
+import { geocode } from '@/lib/geocoder';
+import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
 import {
   bindAccount,
   discardForeign,
@@ -43,20 +43,11 @@ import {
   saveInspections,
   savePlans,
   saveRound,
-} from "@/lib/offline";
-import {
-  deleteMarks,
-  followDelete,
-  followUpdate,
-  inspectionOf,
-  isCreateOf,
-  localInspection,
-  localInspections,
-  unsentInspection,
-} from "@/lib/insp-local";
-import { followPlan, isPlanStep, localPlans, planOf } from "@/lib/plan-local";
-import { useOnline } from "@/lib/online";
-import { usePermissions } from "@/lib/permissions";
+} from '@/lib/offline';
+import { deleteMarks, followDelete, followUpdate, inspectionOf, isCreateOf, localInspection, localInspections, unsentInspection } from '@/lib/insp-local';
+import { followPlan, isPlanStep, localPlans, planOf } from '@/lib/plan-local';
+import { useOnline } from '@/lib/online';
+import { usePermissions } from '@/lib/permissions';
 import {
   batchGroup,
   batchKey,
@@ -79,25 +70,10 @@ import {
   updateSnapshot,
   useOwnEntries,
   useQueue,
-} from "@/lib/queue";
-import {
-  batchOf,
-  Commands,
-  deleteInspectionCommand,
-  isEdit,
-  recordId,
-  type Saved,
-  type SaveCommand,
-  submit,
-} from "@/lib/save";
-import { signedIn } from "@/lib/session";
-import {
-  accountBound,
-  accountUnbound,
-  boundAccount,
-  discard,
-  syncNow,
-} from "@/lib/sync";
+} from '@/lib/queue';
+import { batchOf, Commands, deleteInspectionCommand, isEdit, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
+import { signedIn } from '@/lib/session';
+import { accountBound, accountUnbound, boundAccount, discard, syncNow } from '@/lib/sync';
 import type {
   ActionInput,
   Apiary,
@@ -132,118 +108,101 @@ import type {
   UserFeedTypeInput,
   HiveMoveInput,
   YearReportQuery,
-} from "@/types";
+} from '@/types';
 
 export const keys = {
-  me: ["me"] as const,
-  apiaries: ["apiaries"] as const,
-  apiary: (id: string) => ["apiaries", id] as const,
+  me: ['me'] as const,
+  apiaries: ['apiaries'] as const,
+  apiary: (id: string) => ['apiaries', id] as const,
   /** The apiaries of the snapshot only (the overview without network); 'stored' is no UUID. */
-  storedApiaries: ["apiaries", "stored"] as const,
-  hives: ["hives"] as const,
-  hivesOf: (apiaryId: string) => ["hives", "list", apiaryId] as const,
+  storedApiaries: ['apiaries', 'stored'] as const,
+  hives: ['hives'] as const,
+  hivesOf: (apiaryId: string) => ['hives', 'list', apiaryId] as const,
   /** Hive IDs are UUIDs, so 'all' never clashes with hive. */
-  allHives: ["hives", "all"] as const,
+  allHives: ['hives', 'all'] as const,
   /** Like allHives without the archived ones; 'current' is no UUID either. */
-  currentHives: ["hives", "current"] as const,
-  hive: (id: string) => ["hives", id] as const,
+  currentHives: ['hives', 'current'] as const,
+  hive: (id: string) => ['hives', id] as const,
   /**
    * The hive for its page and the inspection forms: offline a minimal one
    * from the snapshot, so not keys.hive (edit, boxes and split read that).
    */
-  formHive: (id: string) => ["hives", id, "form"] as const,
+  formHive: (id: string) => ['hives', id, 'form'] as const,
   /** The hives of an apiary from the snapshot only (the apiary page without network). */
-  offlineHivesOf: (apiaryId: string) => ["hives", "offline", apiaryId] as const,
-  inspections: ["inspections"] as const,
-  inspectionsOf: (hiveId: string) => ["inspections", "list", hiveId] as const,
-  inspection: (id: string) => ["inspections", id] as const,
+  offlineHivesOf: (apiaryId: string) => ['hives', 'offline', apiaryId] as const,
+  inspections: ['inspections'] as const,
+  inspectionsOf: (hiveId: string) => ['inspections', 'list', hiveId] as const,
+  inspection: (id: string) => ['inspections', id] as const,
   /**
    * The inspection for its page and the edit form: offline from the device
    * (lib/insp-local.ts), with the state of its waiting edit.
    */
-  localInspection: (id: string, queue: string) =>
-    ["inspections", id, "local", queue] as const,
+  localInspection: (id: string, queue: string) => ['inspections', id, 'local', queue] as const,
   /** The inspections of a hive on the device, for its page without network. */
-  localInspectionsOf: (hiveId: string, queue: string) =>
-    ["inspections", "local", hiveId, queue] as const,
+  localInspectionsOf: (hiveId: string, queue: string) => ['inspections', 'local', hiveId, queue] as const,
   /** Below keys.inspections, so every change of an inspection reaches it. */
-  dueOf: (apiaryId: string) => ["inspections", "due", apiaryId] as const,
+  dueOf: (apiaryId: string) => ['inspections', 'due', apiaryId] as const,
   /** The planned inspections of an apiary on the device (lib/plan-local.ts), with the state of the queue. */
-  localPlans: ["local-plans"] as const,
-  localPlansOf: (apiaryId: string, queue: string) =>
-    ["local-plans", apiaryId, queue] as const,
-  actions: ["actions"] as const,
-  actionsOf: (hiveId: string) => ["actions", "list", hiveId] as const,
+  localPlans: ['local-plans'] as const,
+  localPlansOf: (apiaryId: string, queue: string) => ['local-plans', apiaryId, queue] as const,
+  actions: ['actions'] as const,
+  actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
   /** Under actions: what changes actions reloads them too. */
-  movesOf: (hiveId: string) => ["actions", "moves", hiveId] as const,
-  yearReport: (q: YearReportQuery) =>
-    ["reports", "year", q.basis, q.year, q.cutoff] as const,
+  movesOf: (hiveId: string) => ['actions', 'moves', hiveId] as const,
+  yearReport: (q: YearReportQuery) => ['reports', 'year', q.basis, q.year, q.cutoff] as const,
   /** The treatments of the last year at every apiary, for the withdrawal periods on the overview. */
-  recentTreatments: ["actions", "treatments"] as const,
-  rounds: ["round"] as const,
+  recentTreatments: ['actions', 'treatments'] as const,
+  rounds: ['round'] as const,
   /** Whether round:<apiaryId> and hives:<apiaryId> are fresh on the device (useOfflineBatchReady). */
-  batchReady: (apiaryId: string) => ["batch-ready", apiaryId] as const,
-  round: (apiaryId: string) => ["round", apiaryId] as const,
-  quickChecks: ["quick-checks"] as const,
-  batches: ["batch-inspections"] as const,
-  batchesOf: (apiaryId: string) =>
-    ["batch-inspections", "list", apiaryId] as const,
-  batch: (id: string) => ["batch-inspections", id] as const,
+  batchReady: (apiaryId: string) => ['batch-ready', apiaryId] as const,
+  round: (apiaryId: string) => ['round', apiaryId] as const,
+  quickChecks: ['quick-checks'] as const,
+  batches: ['batch-inspections'] as const,
+  batchesOf: (apiaryId: string) => ['batch-inspections', 'list', apiaryId] as const,
+  batch: (id: string) => ['batch-inspections', id] as const,
   /**
    * Not below keys.batches: the page sets it from the answers of inspect
    * and skip, and a refetch after the last hive would only fail (400).
    */
-  batchCurrent: (id: string) => ["batch-current", id] as const,
-  batchCurrents: ["batch-current"] as const,
-  quickChecksOf: (hiveId: string) => ["quick-checks", "list", hiveId] as const,
-  frameSizes: ["frame-sizes"] as const,
-  feedTypes: ["feed-types"] as const,
-  feedTypesAt: (apiaryId: string) => ["feed-types", apiaryId] as const,
+  batchCurrent: (id: string) => ['batch-current', id] as const,
+  batchCurrents: ['batch-current'] as const,
+  quickChecksOf: (hiveId: string) => ['quick-checks', 'list', hiveId] as const,
+  frameSizes: ['frame-sizes'] as const,
+  feedTypes: ['feed-types'] as const,
+  feedTypesAt: (apiaryId: string) => ['feed-types', apiaryId] as const,
   /** Apiary IDs are UUIDs, so 'own' never clashes with feedTypesAt. */
-  ownFeedTypes: ["feed-types", "own"] as const,
-  places: (q: string) => ["places", q] as const,
-  treatmentProducts: ["treatment-products"] as const,
-  treatmentProductsAt: (apiaryId: string) =>
-    ["treatment-products", apiaryId] as const,
+  ownFeedTypes: ['feed-types', 'own'] as const,
+  places: (q: string) => ['places', q] as const,
+  treatmentProducts: ['treatment-products'] as const,
+  treatmentProductsAt: (apiaryId: string) => ['treatment-products', apiaryId] as const,
   /** Apiary IDs are UUIDs, so 'own' never clashes with treatmentProductsAt. */
-  ownTreatmentProducts: ["treatment-products", "own"] as const,
+  ownTreatmentProducts: ['treatment-products', 'own'] as const,
   /** The own stock: items, their movements and lots, only in the query cache. */
-  inventory: ["inventory"] as const,
-  stockItems: (includeArchived: boolean) =>
-    ["inventory", "items", includeArchived] as const,
-  stockMovements: (itemId: string) =>
-    ["inventory", "movements", itemId] as const,
-  stockLots: (itemId: string) => ["inventory", "lots", itemId] as const,
+  inventory: ['inventory'] as const,
+  stockItems: (includeArchived: boolean) => ['inventory', 'items', includeArchived] as const,
+  stockMovements: (itemId: string) => ['inventory', 'movements', itemId] as const,
+  stockLots: (itemId: string) => ['inventory', 'lots', itemId] as const,
   /** The lots of the keeper of an apiary for a product (helpers): only in memory while shown. */
-  keeperLots: (apiaryId: string, productId: string) =>
-    ["keeper-lots", apiaryId, productId] as const,
-  veterinaryMedicines: ["veterinary-medicines"] as const,
-  keeperProfile: ["keeper-profile"] as const,
+  keeperLots: (apiaryId: string, productId: string) => ['keeper-lots', apiaryId, productId] as const,
+  veterinaryMedicines: ['veterinary-medicines'] as const,
+  keeperProfile: ['keeper-profile'] as const,
   /** The shares of an apiary and the member directory: only in memory, never on the device. */
-  members: (apiaryId: string) => ["apiary-members", apiaryId] as const,
-  directory: ["directory"] as const,
+  members: (apiaryId: string) => ['apiary-members', apiaryId] as const,
+  directory: ['directory'] as const,
   /** Harvests: only in the query cache, never on the device (only with network). */
-  harvests: ["harvests"] as const,
-  harvestList: (f: HarvestFilter) =>
-    [
-      "harvests",
-      "list",
-      f.apiaryId ?? "all",
-      f.startDate ?? "",
-      f.endDate ?? "",
-    ] as const,
-  harvest: (id: string) => ["harvests", id] as const,
+  harvests: ['harvests'] as const,
+  harvestList: (f: HarvestFilter) => ['harvests', 'list', f.apiaryId ?? 'all', f.startDate ?? '', f.endDate ?? ''] as const,
+  harvest: (id: string) => ['harvests', id] as const,
   /** The active hives of an apiary with their boxes, for the harvest; below keys.hives. */
-  hivesWithBoxes: (apiaryId: string) => ["hives", "boxes", apiaryId] as const,
+  hivesWithBoxes: (apiaryId: string) => ['hives', 'boxes', apiaryId] as const,
   /** Honey: lots, jar types and traces, only in the query cache, never on the device. */
-  honey: ["honey"] as const,
-  honeyLots: (includeClosed: boolean) =>
-    ["honey", "lots", includeClosed] as const,
-  honeyLot: (id: string) => ["honey", "lot", id] as const,
-  lotTrace: (id: string) => ["honey", "trace", id] as const,
-  jarTypes: ["honey", "jar-types"] as const,
+  honey: ['honey'] as const,
+  honeyLots: (includeClosed: boolean) => ['honey', 'lots', includeClosed] as const,
+  honeyLot: (id: string) => ['honey', 'lot', id] as const,
+  lotTrace: (id: string) => ['honey', 'trace', id] as const,
+  jarTypes: ['honey', 'jar-types'] as const,
   /** Sales, customers, prices and the summary (api/sales-hooks.ts); only the items of the quick sale go on the device. */
-  sales: ["sales"] as const,
+  sales: ['sales'] as const,
 };
 
 /**
@@ -252,16 +211,12 @@ export const keys = {
  * queries load again when the network is back.
  */
 export function retry(count: number, error: unknown): boolean {
-  if (error instanceof ApiError && error.status >= 400 && error.status < 500)
-    return false;
-  if (error instanceof ApiError && error.status === 0 && !navigator.onLine)
-    return false;
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
+  if (error instanceof ApiError && error.status === 0 && !navigator.onLine) return false;
   return count < 2;
 }
 
-export function createQueryClient(
-  options: { retry?: boolean } = {},
-): QueryClient {
+export function createQueryClient(options: { retry?: boolean } = {}): QueryClient {
   // React Query takes itself as online at the start; started offline, the
   // "online" event would then change nothing and nothing would load again.
   onlineManager.setOnline(navigator.onLine);
@@ -270,20 +225,15 @@ export function createQueryClient(
       // 'always': without network a call fails at once (status 0) and the
       // UI says so, instead of waiting paused.
       // With 'always' React Query would not load again on "online" by itself.
-      queries: {
-        retry: options.retry === false ? false : retry,
-        networkMode: "always",
-        refetchOnReconnect: true,
-        staleTime: 10_000,
-      },
-      mutations: { retry: false, networkMode: "always" },
+      queries: { retry: options.retry === false ? false : retry, networkMode: 'always', refetchOnReconnect: true, staleTime: 10_000 },
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
 }
 
 /** Data from the offline store: it counts as stale at once, so the network replaces it as soon as it can. */
 function fromStore(data: unknown): boolean {
-  if (typeof data !== "object" || data === null) return false;
+  if (typeof data !== 'object' || data === null) return false;
   const d = data as { offlineAt?: string; offline?: object };
   return !!d.offlineAt || !!d.offline;
 }
@@ -339,14 +289,12 @@ export function useMe() {
           signedIn();
           // Sending waits until the store holds this account only.
           const binding = await bindAccount(me);
-          if (binding.state === "bound") {
-            accountBound(me.account ?? "");
+          if (binding.state === 'bound') {
+            accountBound(me.account ?? '');
             return me;
           }
           accountUnbound();
-          return binding.state === "foreign"
-            ? { ...me, foreignEntries: binding.count }
-            : me;
+          return binding.state === 'foreign' ? { ...me, foreignEntries: binding.count } : me;
         },
         offlineMe,
       ),
@@ -363,7 +311,7 @@ export function useDiscardForeign() {
   return useMutation({
     mutationFn: async (me: Me) => {
       await discardForeign(me);
-      accountBound(me.account ?? "");
+      accountBound(me.account ?? '');
     },
     // keys.me among them: bound now, it brings the routes back.
     onSuccess: () => qc.invalidateQueries(),
@@ -374,13 +322,8 @@ export function useDiscardForeign() {
  * Snapshots only of what was read with the account the tab still binds
  * (the module answered 412 otherwise); lib/offline.ts checks the store too.
  */
-function keepAs(
-  account: string | undefined,
-  save: () => Promise<void>,
-): Promise<void> {
-  return account !== undefined && boundAccount() === account
-    ? save()
-    : Promise.resolve();
+function keepAs(account: string | undefined, save: () => Promise<void>): Promise<void> {
+  return account !== undefined && boundAccount() === account ? save() : Promise.resolve();
 }
 
 /** The account to read snapshots with, undefined while the tab binds none. */
@@ -402,18 +345,12 @@ export function useApiaries() {
             .catch(() => undefined)
             .then(() =>
               keepAs(account, () =>
-                refreshRounds(
-                  list,
-                  (id) => api.round(id, account),
-                  new Date(),
-                  {
-                    hives: (id) => api.activeHives(id, account),
-                    plans: (id) => api.openOfApiary(id, account),
-                    inspections: (id, since) =>
-                      api.completedOfApiary(id, since, account),
-                    feedTypes: (id) => api.feedTypes(id, account),
-                  },
-                ),
+                refreshRounds(list, (id) => api.round(id, account), new Date(), {
+                  hives: (id) => api.activeHives(id, account),
+                  plans: (id) => api.openOfApiary(id, account),
+                  inspections: (id, since) => api.completedOfApiary(id, since, account),
+                  feedTypes: (id) => api.feedTypes(id, account),
+                }),
               ),
             );
           return list;
@@ -427,14 +364,8 @@ export function useApiaries() {
 export function useApiary(id: string | undefined) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: keys.apiary(id ?? ""),
-    queryFn: () =>
-      orOffline<Apiary>(
-        qc,
-        keys.apiary(id!),
-        () => api.apiary(id!).catch(forgetGone(id!)),
-        () => offlineApiary(id!),
-      ),
+    queryKey: keys.apiary(id ?? ''),
+    queryFn: () => orOffline<Apiary>(qc, keys.apiary(id!), () => api.apiary(id!).catch(forgetGone(id!)), () => offlineApiary(id!)),
     enabled: !!id,
     staleTime: fresh(10_000),
   });
@@ -443,19 +374,14 @@ export function useApiary(id: string | undefined) {
 /** A 404 of the apiary: out of reach now (share removed, left, deleted), so its copies leave the device at once. */
 function forgetGone(apiaryId: string) {
   return async (e: unknown): Promise<never> => {
-    if (e instanceof ApiError && e.status === 404)
-      await forgetApiary(apiaryId).catch(() => undefined);
+    if (e instanceof ApiError && e.status === 404) await forgetApiary(apiaryId).catch(() => undefined);
     throw e;
   };
 }
 
 /** The shares of an apiary, for its owner; gcTime 0: names stay in memory only while shown. */
 export function useMembers(apiaryId: string) {
-  return useQuery({
-    queryKey: keys.members(apiaryId),
-    queryFn: () => api.members(apiaryId),
-    gcTime: 0,
-  });
+  return useQuery({ queryKey: keys.members(apiaryId), queryFn: () => api.members(apiaryId), gcTime: 0 });
 }
 
 /**
@@ -468,47 +394,31 @@ export function useDirectory(enabled: boolean) {
     queryFn: api.directory,
     enabled,
     gcTime: 0,
-    retry: (count, error) =>
-      !(error instanceof ApiError && error.status === 503) &&
-      retry(count, error),
+    retry: (count, error) => !(error instanceof ApiError && error.status === 503) && retry(count, error),
   });
 }
 
-function useMemberMutation<V>(
-  apiaryId: string,
-  fn: (v: V) => Promise<unknown>,
-) {
+function useMemberMutation<V>(apiaryId: string, fn: (v: V) => Promise<unknown>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
     onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: keys.members(apiaryId) }),
-        qc.invalidateQueries({ queryKey: keys.apiaries }),
-      ]),
+      Promise.all([qc.invalidateQueries({ queryKey: keys.members(apiaryId) }), qc.invalidateQueries({ queryKey: keys.apiaries })]),
   });
 }
 
 export function useAddMember(apiaryId: string) {
-  return useMemberMutation(
-    apiaryId,
-    (input: { userId: string; role: ApiaryMember["role"] }) =>
-      api.addMember(apiaryId, input),
-  );
+  return useMemberMutation(apiaryId, (input: { userId: string; role: ApiaryMember['role'] }) => api.addMember(apiaryId, input));
 }
 
 export function useUpdateMember(apiaryId: string) {
-  return useMemberMutation(
-    apiaryId,
-    ({ memberId, role }: { memberId: string; role: ApiaryMember["role"] }) =>
-      api.updateMember(apiaryId, memberId, role),
+  return useMemberMutation(apiaryId, ({ memberId, role }: { memberId: string; role: ApiaryMember['role'] }) =>
+    api.updateMember(apiaryId, memberId, role),
   );
 }
 
 export function useRemoveMember(apiaryId: string) {
-  return useMemberMutation(apiaryId, (memberId: string) =>
-    api.removeMember(apiaryId, memberId),
-  );
+  return useMemberMutation(apiaryId, (memberId: string) => api.removeMember(apiaryId, memberId));
 }
 
 /** A helper leaves: the copies of the apiary leave the device and the query cache. */
@@ -564,7 +474,7 @@ export function useDeleteApiary(id: string) {
 
 export function useHives(apiaryId: string | undefined) {
   return useQuery({
-    queryKey: keys.hivesOf(apiaryId ?? ""),
+    queryKey: keys.hivesOf(apiaryId ?? ''),
     queryFn: () => api.hives(apiaryId!),
     enabled: !!apiaryId,
   });
@@ -580,11 +490,7 @@ export function useCurrentHives() {
 }
 
 export function useHive(id: string | undefined) {
-  return useQuery({
-    queryKey: keys.hive(id ?? ""),
-    queryFn: () => api.hive(id!),
-    enabled: !!id,
-  });
+  return useQuery({ queryKey: keys.hive(id ?? ''), queryFn: () => api.hive(id!), enabled: !!id });
 }
 
 /**
@@ -595,16 +501,13 @@ export function useHive(id: string | undefined) {
 export function useFormHive(id: string | undefined, apiaryId?: string) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: keys.formHive(id ?? ""),
+    queryKey: keys.formHive(id ?? ''),
     queryFn: () =>
       orOffline<Hive>(
         qc,
         keys.formHive(id!),
         () => api.hive(id!),
-        () =>
-          apiaryId === undefined
-            ? offlineHiveById(id!)
-            : offlineHive(apiaryId, id!),
+        () => (apiaryId === undefined ? offlineHiveById(id!) : offlineHive(apiaryId, id!)),
       ),
     enabled: !!id,
     staleTime: fresh(10_000),
@@ -612,17 +515,10 @@ export function useFormHive(id: string | undefined, apiaryId?: string) {
 }
 
 /** The active hives of an apiary as the device keeps them; enabled false skips reading. */
-export function useOfflineHives(
-  apiaryId: string | undefined,
-  enabled: boolean,
-) {
+export function useOfflineHives(apiaryId: string | undefined, enabled: boolean) {
   return useQuery({
-    queryKey: keys.offlineHivesOf(apiaryId ?? ""),
-    queryFn: async () =>
-      (await offlineHives(apiaryId!).catch(() => null)) ?? {
-        at: "",
-        hives: [],
-      },
+    queryKey: keys.offlineHivesOf(apiaryId ?? ''),
+    queryFn: async () => (await offlineHives(apiaryId!).catch(() => null)) ?? { at: '', hives: [] },
     enabled: enabled && !!apiaryId,
     staleTime: 0,
   });
@@ -637,15 +533,11 @@ export function useOfflineHives(
  * so the snapshots decide as without network. Reads IndexedDB only when
  * they decide and only when enabled; false when not enabled.
  */
-export function useOfflineBatchReady(
-  apiaryId: string | undefined,
-  enabled: boolean,
-  fromDevice = false,
-): boolean {
+export function useOfflineBatchReady(apiaryId: string | undefined, enabled: boolean, fromDevice = false): boolean {
   const network = useOnline();
   const snapshots = !network || fromDevice;
   const stored = useQuery({
-    queryKey: keys.batchReady(apiaryId ?? ""),
+    queryKey: keys.batchReady(apiaryId ?? ''),
     queryFn: async () => {
       const [round, hives] = await Promise.all([
         offlineRound(apiaryId!).catch(() => null),
@@ -681,26 +573,13 @@ export function useKeepHives(id: string | undefined) {
   useEffect(() => {
     if (!apiaryId || !navigator.onLine) return;
     const account = readAs();
-    const keep = <T>(
-      load: () => Promise<T>,
-      save: (data: T) => Promise<void>,
-    ) =>
+    const keep = <T>(load: () => Promise<T>, save: (data: T) => Promise<void>) =>
       void load()
         .then((data) => keepAs(account, () => save(data)))
         .catch(() => undefined);
-    keep(
-      () => api.activeHives(apiaryId, account),
-      (hives) => saveHives(apiaryId, hives),
-    );
-    keep(
-      () =>
-        api.completedOfApiary(apiaryId, inspectionsSince(new Date()), account),
-      (list) => saveInspections(apiaryId, list),
-    );
-    keep(
-      () => api.feedTypes(apiaryId, account),
-      (list) => saveFeedTypes(apiaryId, list),
-    );
+    keep(() => api.activeHives(apiaryId, account), (hives) => saveHives(apiaryId, hives));
+    keep(() => api.completedOfApiary(apiaryId, inspectionsSince(new Date()), account), (list) => saveInspections(apiaryId, list));
+    keep(() => api.feedTypes(apiaryId, account), (list) => saveFeedTypes(apiaryId, list));
   }, [apiaryId]);
 }
 
@@ -721,9 +600,7 @@ export function useKeepPlans(id: string | undefined) {
   const apiaryId = useKeepable(id);
   useEffect(() => {
     if (!apiaryId || !navigator.onLine) return;
-    void keepPlans(apiaryId).then(() =>
-      qc.invalidateQueries({ queryKey: keys.localPlans }),
-    );
+    void keepPlans(apiaryId).then(() => qc.invalidateQueries({ queryKey: keys.localPlans }));
   }, [apiaryId, qc]);
 }
 
@@ -734,11 +611,10 @@ export function useKeepPlans(id: string | undefined) {
  */
 export function useLocalPlans(apiaryId: string | undefined, enabled = true) {
   const { entries } = useQueue();
-  const queue = entries.map((e) => `${e.id}:${e.state}`).join(",");
+  const queue = entries.map((e) => `${e.id}:${e.state}`).join(',');
   return useQuery({
-    queryKey: keys.localPlansOf(apiaryId ?? "", queue),
-    queryFn: async () =>
-      (await localPlans(apiaryId!).catch(() => null)) ?? null,
+    queryKey: keys.localPlansOf(apiaryId ?? '', queue),
+    queryFn: async () => (await localPlans(apiaryId!).catch(() => null)) ?? null,
     enabled: enabled && !!apiaryId,
     staleTime: 0,
     // The list stays while the queue changes, so an open dialog is not unmounted before it says what it saved.
@@ -756,10 +632,7 @@ function invalidateHives(qc: QueryClient) {
 
 export function useCreateHive() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: HiveInput) => api.createHive(input),
-    onSuccess: () => invalidateHives(qc),
-  });
+  return useMutation({ mutationFn: (input: HiveInput) => api.createHive(input), onSuccess: () => invalidateHives(qc) });
 }
 
 export function useUpdateHive(id: string) {
@@ -772,26 +645,19 @@ export function useUpdateHive(id: string) {
 
 export function useArchiveHive(id: string) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.archiveHive(id),
-    onSuccess: () => invalidateHives(qc),
-  });
+  return useMutation({ mutationFn: () => api.archiveHive(id), onSuccess: () => invalidateHives(qc) });
 }
 
 export function useRestoreHive(id: string) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.restoreHive(id),
-    onSuccess: () => invalidateHives(qc),
-  });
+  return useMutation({ mutationFn: () => api.restoreHive(id), onSuccess: () => invalidateHives(qc) });
 }
 
 /** settings go whole: the PATCH replaces all of them. */
 export function useUpdateHiveSettings(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (settings: HiveSettings) =>
-      api.updateHiveSettings(id, settings),
+    mutationFn: (settings: HiveSettings) => api.updateHiveSettings(id, settings),
     onSuccess: () => invalidateHives(qc),
   });
 }
@@ -817,22 +683,17 @@ export function useDeleteHivePermanently(id: string) {
  * (useOwnEntries): another person's delete marks nothing.
  */
 function useDeleteMarks(): <T extends Inspection>(i: T) => T {
-  const deletes = useOwnEntries().filter((e) => e.kind === "inspection.delete");
+  const deletes = useOwnEntries().filter((e) => e.kind === 'inspection.delete');
   // The same function while the deletes stay the same: select runs again only then.
-  const state = deletes.map((e) => `${e.path}:${e.state}`).join(",");
-  return useMemo(
-    () =>
-      <T extends Inspection>(i: T): T =>
-        deletes.length === 0 ? i : { ...i, ...deleteMarks(deletes, i.id) },
-    [state],
-  );
+  const state = deletes.map((e) => `${e.path}:${e.state}`).join(',');
+  return useMemo(() => <T extends Inspection>(i: T): T => (deletes.length === 0 ? i : { ...i, ...deleteMarks(deletes, i.id) }), [state]);
 }
 
 export function useInspections(hiveId: string | undefined) {
   const mark = useDeleteMarks();
   const select = useCallback((list: Inspection[]) => list.map(mark), [mark]);
   return useQuery({
-    queryKey: keys.inspectionsOf(hiveId ?? ""),
+    queryKey: keys.inspectionsOf(hiveId ?? ''),
     queryFn: () => api.inspections(hiveId!),
     enabled: !!hiveId,
     select,
@@ -843,29 +704,24 @@ export function useInspections(hiveId: string | undefined) {
  * Whose the entries of the queue are, for query keys: '!' after a 412,
  * else the account bound to the store ('-' for none).
  */
-const entriesOwner = (wrongAccount: boolean) =>
-  wrongAccount ? "!" : (boundAccount() ?? "-");
+const entriesOwner = (wrongAccount: boolean) => (wrongAccount ? '!' : (boundAccount() ?? '-'));
 
 /**
  * What of the queue concerns the edits of inspection id and its waiting
  * creation (or of all, without id): read anew when it changes.
  */
-function editState(
-  { entries, wrongAccount }: Pick<QueueState, "entries" | "wrongAccount">,
-  id?: string,
-): string {
+function editState({ entries, wrongAccount }: Pick<QueueState, 'entries' | 'wrongAccount'>, id?: string): string {
   // Whose the entries are counts too: the waiting new ones show only while they are this tab's (ownEntries).
   return `${entriesOwner(wrongAccount)}|${entries
     .filter((e) =>
-      e.kind === "inspection.create"
+      e.kind === 'inspection.create'
         ? id === undefined || isCreateOf(e, id)
         : isPlanStep(e)
           ? id === undefined || planOf(e) === id
-          : (isEdit(e) || e.kind === "inspection.delete") &&
-            (id === undefined || inspectionOf(e.path) === id),
+          : (isEdit(e) || e.kind === 'inspection.delete') && (id === undefined || inspectionOf(e.path) === id),
     )
     .map((e) => `${e.id}:${e.state}:${e.createdAt}`)
-    .join(",")}`;
+    .join(',')}`;
 }
 
 /**
@@ -878,7 +734,7 @@ function editState(
 export function useInspection(id: string | undefined, enabled = true) {
   const qc = useQueryClient();
   const queue = useQueue();
-  const key = keys.localInspection(id ?? "", editState(queue, id));
+  const key = keys.localInspection(id ?? '', editState(queue, id));
   // With network too a waiting delete marks it.
   const select = useDeleteMarks();
   return useQuery({
@@ -886,13 +742,7 @@ export function useInspection(id: string | undefined, enabled = true) {
     select,
     queryFn: async () =>
       (await unsentInspection(id!).catch(() => null)) ??
-      orOffline<Inspection>(
-        qc,
-        key,
-        () => api.inspection(id!),
-        () => localInspection(id!),
-        { storeFirst: true },
-      ),
+      orOffline<Inspection>(qc, key, () => api.inspection(id!), () => localInspection(id!), { storeFirst: true }),
     enabled: enabled && !!id,
     // Without network it reads again on every visit: the device knows the edits that wait, the cache does not.
     staleTime: (q) => (navigator.onLine ? fresh(10_000)(q) : 0),
@@ -909,19 +759,11 @@ export function useInspection(id: string | undefined, enabled = true) {
 export function useReplaceCreate() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      body,
-      label,
-    }: {
-      id: string;
-      body: Record<string, unknown>;
-      label: QueueLabel;
-    }) => replaceCreate(id, body, label),
+    mutationFn: ({ id, body, label }: { id: string; body: Record<string, unknown>; label: QueueLabel }) => replaceCreate(id, body, label),
     onSuccess: (outcome) => {
-      if (outcome === "replaced") void syncNow({ added: true });
+      if (outcome === 'replaced') void syncNow({ added: true });
       // Nothing changed; the page says why instead of reading the inspection anew.
-      if (outcome === "foreign") return;
+      if (outcome === 'foreign') return;
       return qc.invalidateQueries({ queryKey: keys.inspections });
     },
   });
@@ -933,12 +775,8 @@ export function useReplaceCreate() {
  * command), without the preconditions.
  */
 function asCreate(e: QueueEntry): QueueEntry {
-  if (e.kind !== "plan.record") return e;
-  const body = Object.fromEntries(
-    Object.entries(e.body).filter(
-      ([k]) => k !== "ifOpen" && k !== "ifUpdatedAt",
-    ),
-  );
+  if (e.kind !== 'plan.record') return e;
+  const body = Object.fromEntries(Object.entries(e.body).filter(([k]) => k !== 'ifOpen' && k !== 'ifUpdatedAt'));
   return { ...e, body: { ...body, id: e.id, hiveId: e.hiveId } };
 }
 
@@ -952,14 +790,10 @@ export function useQueuedCreate(entryId: string | undefined) {
   const { wrongAccount } = useQueue();
   return useQuery({
     // Whose the entries are counts as in editState: after a 412 the form is read anew, empty.
-    queryKey: ["queue-entry", entryId ?? "", entriesOwner(wrongAccount)],
+    queryKey: ['queue-entry', entryId ?? '', entriesOwner(wrongAccount)],
     queryFn: async () => {
       if (!(await ownEntries().catch(() => false))) return null;
-      const e = (await listCommands().catch(() => [])).find(
-        (x) =>
-          x.id === entryId &&
-          (x.kind === "inspection.create" || x.kind === "plan.record"),
-      );
+      const e = (await listCommands().catch(() => [])).find((x) => x.id === entryId && (x.kind === 'inspection.create' || x.kind === 'plan.record'));
       return e ? asCreate(e) : null;
     },
     enabled: entryId !== undefined,
@@ -984,8 +818,7 @@ export function useTakeServer() {
         const current = await api.inspection(id, account);
         await keepAs(account, () => refreshInspection(id, current));
       } catch (e) {
-        if (e instanceof ApiError && e.status === 404)
-          await keepAs(account, () => refreshInspection(id, null));
+        if (e instanceof ApiError && e.status === 404) await keepAs(account, () => refreshInspection(id, null));
       }
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.inspections }),
@@ -993,13 +826,10 @@ export function useTakeServer() {
 }
 
 /** The inspections of a hive on the device, newest first, read anew whenever an edit or a new inspection in the queue changes. */
-export function useLocalInspections(
-  hiveId: string | undefined,
-  enabled = true,
-) {
+export function useLocalInspections(hiveId: string | undefined, enabled = true) {
   const queue = useQueue();
   return useQuery({
-    queryKey: keys.localInspectionsOf(hiveId ?? "", editState(queue)),
+    queryKey: keys.localInspectionsOf(hiveId ?? '', editState(queue)),
     queryFn: () => localInspections(hiveId!).catch(() => []),
     enabled: enabled && !!hiveId,
     staleTime: 0,
@@ -1018,9 +848,7 @@ function invalidateInspections(qc: QueryClient, except?: string) {
     qc.invalidateQueries({
       queryKey: keys.inspections,
       // The prefix also reaches the deleted inspection itself; it stays gone.
-      predicate: gone
-        ? (q) => !gone.every((k, i) => q.queryKey[i] === k)
-        : undefined,
+      predicate: gone ? (q) => !gone.every((k, i) => q.queryKey[i] === k) : undefined,
     }),
     qc.invalidateQueries({ queryKey: keys.hives }),
     qc.invalidateQueries({ queryKey: keys.actions }),
@@ -1033,10 +861,7 @@ function invalidateInspections(qc: QueryClient, except?: string) {
  * and actions loads anew. The page must let go of it first (navigate,
  * unhook its query): a page still watching would fetch it again (404).
  */
-export async function forgetInspection(
-  qc: QueryClient,
-  id: string,
-): Promise<void> {
+export async function forgetInspection(qc: QueryClient, id: string): Promise<void> {
   await qc.cancelQueries({ queryKey: keys.inspection(id) });
   qc.removeQueries({ queryKey: keys.inspection(id) });
   await invalidateInspections(qc, id);
@@ -1055,7 +880,7 @@ export interface DeleteVars {
 }
 
 /** What useDeleteInspection did: 'deleted' with network, else what lib/queue.ts queueDelete did. */
-export type DeleteResult = "deleted" | DeleteOutcome;
+export type DeleteResult = 'deleted' | DeleteOutcome;
 
 /**
  * Deletes an inspection (2g-ii-c-ii-b-iii). With network directly, with
@@ -1065,42 +890,18 @@ export type DeleteResult = "deleted" | DeleteOutcome;
  * (queueDelete). onDeleted runs first on 'deleted' and 'discarded', before
  * the cache lets go of the inspection: the page leaves it there.
  */
-export function useDeleteInspection(
-  id: string,
-  onDeleted?: (result: DeleteResult) => void,
-) {
+export function useDeleteInspection(id: string, onDeleted?: (result: DeleteResult) => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      revertFrames,
-      updatedAt,
-      local,
-      treatment,
-      hiveId,
-      label,
-    }: DeleteVars): Promise<DeleteResult> => {
+    mutationFn: async ({ revertFrames, updatedAt, local, treatment, hiveId, label }: DeleteVars): Promise<DeleteResult> => {
       const queue = (commandId?: string) => {
         if (queueState().available !== true || treatment) throw new ApiError(0);
-        return queueDelete(id, {
-          updatedAt,
-          revertFrames,
-          label,
-          hiveId,
-          commandId,
-        });
+        return queueDelete(id, { updatedAt, revertFrames, label, hiveId, commandId });
       };
       // Only this tab's entries count: another person's waiting edit neither holds back nor is dropped by this delete.
       const own = await ownEntries().catch(() => false);
-      if (
-        local ||
-        !navigator.onLine ||
-        (own && (await groupWaits(editGroup(id)).catch(() => false)))
-      )
-        return queue();
-      const cmd = deleteInspectionCommand(id, {
-        revertFrames,
-        ifUpdatedAt: updatedAt,
-      });
+      if (local || !navigator.onLine || (own && (await groupWaits(editGroup(id)).catch(() => false)))) return queue();
+      const cmd = deleteInspectionCommand(id, { revertFrames, ifUpdatedAt: updatedAt });
       try {
         await submit<void>(cmd);
       } catch (e) {
@@ -1108,11 +909,11 @@ export function useDeleteInspection(
         throw e;
       }
       await followDelete(cmd).catch(() => undefined);
-      return "deleted";
+      return 'deleted';
     },
     onSuccess: async (result) => {
-      if (result === "blocked" || result === "foreign") return;
-      if (result === "queued") {
+      if (result === 'blocked' || result === 'foreign') return;
+      if (result === 'queued') {
         // With network the run sends it right away, after what waits before it.
         void syncNow({ added: true });
         return qc.invalidateQueries({ queryKey: keys.inspections });
@@ -1135,7 +936,7 @@ export function useUndoDelete(id: string) {
 /** Overdue and due today at an apiary, split by the local day of the device. */
 export function useDueInspections(apiaryId: string | undefined) {
   return useQuery({
-    queryKey: keys.dueOf(apiaryId ?? ""),
+    queryKey: keys.dueOf(apiaryId ?? ''),
     queryFn: () => api.dueOfApiary(apiaryId!, new Date()),
     enabled: !!apiaryId,
   });
@@ -1162,15 +963,9 @@ export function invalidateSynced(qc: QueryClient) {
  */
 export function invalidateSaved(qc: QueryClient) {
   return Promise.all(
-    [
-      keys.inspections,
-      keys.hives,
-      keys.actions,
-      keys.rounds,
-      keys.quickChecks,
-      keys.batches,
-      keys.inventory,
-    ].map((queryKey) => qc.invalidateQueries({ queryKey })),
+    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches, keys.inventory].map((queryKey) =>
+      qc.invalidateQueries({ queryKey }),
+    ),
   );
 }
 
@@ -1192,52 +987,27 @@ export interface OfflineTarget {
 type SubmitVars = { scope: string; cmd: SaveCommand; offline?: OfflineTarget };
 export type SubmitOptions<T = Saved> = MutateOptions<T, unknown, SubmitVars>;
 
-const groupFor = (
-  cmd: SaveCommand,
-  target: OfflineTarget,
-): string | undefined => {
+const groupFor = (cmd: SaveCommand, target: OfflineTarget): string | undefined => {
   const batch = batchOf(cmd);
   return batch === null ? target.group : batchGroup(batch);
 };
 
 /** Puts cmd into the queue; a step of a batch inspection answers with the batch on the device. */
-async function queued<T>(
-  qc: QueryClient,
-  cmd: SaveCommand,
-  target: OfflineTarget,
-): Promise<T> {
+async function queued<T>(qc: QueryClient, cmd: SaveCommand, target: OfflineTarget): Promise<T> {
   if (!queueable(cmd.kind)) throw new ApiError(0);
   const group = groupFor(cmd, target);
-  const batchId = group?.startsWith("batch:")
-    ? group.slice("batch:".length)
-    : null;
-  const data =
-    typeof target.base === "function" ? target.base(cmd) : target.base;
-  const base =
-    batchId !== null && data
-      ? { key: batchKey(batchId), at: new Date().toISOString(), data }
-      : undefined;
-  const label = {
-    hiveName: target.hiveName,
-    apiaryName: target.apiaryName,
-    ...(target.batchName === undefined ? {} : { batchName: target.batchName }),
-  };
-  if (isEdit(cmd) || cmd.kind === "plan.record") {
+  const batchId = group?.startsWith('batch:') ? group.slice('batch:'.length) : null;
+  const data = typeof target.base === 'function' ? target.base(cmd) : target.base;
+  const base = batchId !== null && data ? { key: batchKey(batchId), at: new Date().toISOString(), data } : undefined;
+  const label = { hiveName: target.hiveName, apiaryName: target.apiaryName, ...(target.batchName === undefined ? {} : { batchName: target.batchName }) };
+  if (isEdit(cmd) || cmd.kind === 'plan.record') {
     // A second edit (or recording) replaces the waiting one; one the module refused locks the form (409).
-    const outcome = await replaceOrAdd(
-      { ...cmd, kind: cmd.kind },
-      label,
-      target.hiveId,
-      { group },
-    );
-    if (outcome === "conflict") throw new ApiError(409);
-    if (outcome === "foreign") throw new ForeignQueueError();
+    const outcome = await replaceOrAdd({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group });
+    if (outcome === 'conflict') throw new ApiError(409);
+    if (outcome === 'foreign') throw new ForeignQueueError();
     return { id: recordId(cmd), queued: true } as T;
   }
-  await enqueue({ ...cmd, kind: cmd.kind }, label, target.hiveId, {
-    group,
-    base,
-  });
+  await enqueue({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group, base });
   let batch: Batch | undefined;
   if (batchId !== null) {
     batch = (await localBatch(batchId).catch(() => null))?.batch;
@@ -1267,8 +1037,7 @@ export function useSubmit<T = Saved>() {
   const [commands] = useState(() => new Commands());
   const mutation = useMutation({
     mutationFn: async ({ cmd, offline }: SubmitVars) => {
-      if (!offline || !queueable(cmd.kind) || queueState().available !== true)
-        return submit<T>(cmd);
+      if (!offline || !queueable(cmd.kind) || queueState().available !== true) return submit<T>(cmd);
       const group = groupFor(cmd, offline);
       if (!navigator.onLine) return queued<T>(qc, cmd, offline);
       if (group !== undefined && (await groupWaits(group).catch(() => false))) {
@@ -1281,58 +1050,35 @@ export function useSubmit<T = Saved>() {
       try {
         answer = await submit<T>(cmd);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 0)
-          return queued<T>(qc, cmd, offline);
+        if (e instanceof ApiError && e.status === 0) return queued<T>(qc, cmd, offline);
         throw e;
       }
       // The step lands in the base too, should the next one go offline before the batch loads again.
       const batch = batchOf(cmd);
-      if (batch !== null)
-        await updateSnapshot<StoredBatch>(batchKey(batch), (b) =>
-          applyStep(b, cmd),
-        ).catch(() => undefined);
+      if (batch !== null) await updateSnapshot<StoredBatch>(batchKey(batch), (b) => applyStep(b, cmd)).catch(() => undefined);
       // A plan that went through: the plans on the device follow at once, then as the module has them, should the network go next.
       await followPlan(cmd, answer).catch(() => undefined);
-      if (cmd.kind.startsWith("plan.") && offline.apiaryId)
-        await keepPlans(offline.apiaryId);
+      if (cmd.kind.startsWith('plan.') && offline.apiaryId) await keepPlans(offline.apiaryId);
       // An edit that went through: so does the inspection on the device.
       await followUpdate(cmd, answer).catch(() => undefined);
       return answer;
     },
     onSuccess: (data, { cmd }) => {
-      if (cmd.kind.startsWith("plan."))
-        void qc.invalidateQueries({ queryKey: keys.localPlans });
+      if (cmd.kind.startsWith('plan.')) void qc.invalidateQueries({ queryKey: keys.localPlans });
       // The inspections of the device show what waits: an edit, a new inspection.
-      if (
-        (cmd.kind === "inspection.update" ||
-          cmd.kind === "inspection.create" ||
-          cmd.kind === "plan.record") &&
-        (data as Saved | undefined)?.queued
-      ) {
+      if ((cmd.kind === 'inspection.update' || cmd.kind === 'inspection.create' || cmd.kind === 'plan.record') && (data as Saved | undefined)?.queued) {
         void qc.invalidateQueries({ queryKey: keys.inspections });
       }
       return (data as Saved | undefined)?.queued
-        ? qc.invalidateQueries({
-            queryKey: keys.batchesOf((data as Saved).batch?.apiaryId ?? ""),
-          })
+        ? qc.invalidateQueries({ queryKey: keys.batchesOf((data as Saved).batch?.apiaryId ?? '') })
         : invalidateSaved(qc);
     },
-    onSettled: (_data, error, { scope }) =>
-      commands.settle(scope, error ?? undefined),
+    onSettled: (_data, error, { scope }) => commands.settle(scope, error ?? undefined),
   });
   return {
     ...mutation,
-    send: (
-      scope: string,
-      input: unknown,
-      build: () => SaveCommand,
-      options?: SubmitOptions<T>,
-      offline?: OfflineTarget,
-    ) =>
-      mutation.mutate(
-        { scope, cmd: commands.for(scope, input, build), offline },
-        options,
-      ),
+    send: (scope: string, input: unknown, build: () => SaveCommand, options?: SubmitOptions<T>, offline?: OfflineTarget) =>
+      mutation.mutate({ scope, cmd: commands.for(scope, input, build), offline }, options),
   };
 }
 
@@ -1347,21 +1093,14 @@ async function fetchRound(apiaryId: string): Promise<Round> {
 export function useRound(apiaryId: string | undefined) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: keys.round(apiaryId ?? ""),
-    queryFn: () =>
-      orOffline<Round>(
-        qc,
-        keys.round(apiaryId!),
-        () => fetchRound(apiaryId!),
-        () => offlineRound(apiaryId!),
-      ),
+    queryKey: keys.round(apiaryId ?? ''),
+    queryFn: () => orOffline<Round>(qc, keys.round(apiaryId!), () => fetchRound(apiaryId!), () => offlineRound(apiaryId!)),
     enabled: !!apiaryId,
     staleTime: fresh(10_000),
   });
 }
 
-const byNewest = (a: Batch, b: Batch) =>
-  b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+const byNewest = (a: Batch, b: Batch) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
 
 /**
  * The batch inspections of an apiary; enabled false skips the call (no
@@ -1370,30 +1109,20 @@ const byNewest = (a: Batch, b: Batch) =>
  */
 export function useBatches(apiaryId: string | undefined, enabled = true) {
   return useQuery({
-    queryKey: keys.batchesOf(apiaryId ?? ""),
+    queryKey: keys.batchesOf(apiaryId ?? ''),
     queryFn: async () => {
       let list: Batch[];
       const account = readAs();
       try {
         list = await api.batches(apiaryId!, account);
       } catch (e) {
-        if (
-          !(e instanceof ApiError && e.status === 0) ||
-          queueState().available !== true
-        )
-          throw e;
+        if (!(e instanceof ApiError && e.status === 0) || queueState().available !== true) throw e;
         return (await localBatches(apiaryId!)).map((l) => l.batch);
       }
-      await keepAs(account, () => saveBatches(apiaryId!, list)).catch(
-        () => undefined,
-      );
-      const waiting = (await localBatches(apiaryId!).catch(() => []))
-        .filter((l) => l.pending)
-        .map((l) => l.batch);
+      await keepAs(account, () => saveBatches(apiaryId!, list)).catch(() => undefined);
+      const waiting = (await localBatches(apiaryId!).catch(() => [])).filter((l) => l.pending).map((l) => l.batch);
       const local = new Map(waiting.map((b) => [b.id, b]));
-      return [...list.filter((b) => !local.has(b.id)), ...waiting].sort(
-        byNewest,
-      );
+      return [...list.filter((b) => !local.has(b.id)), ...waiting].sort(byNewest);
     },
     enabled: enabled && !!apiaryId,
     staleTime: 0,
@@ -1404,7 +1133,7 @@ export function useBatches(apiaryId: string | undefined, enabled = true) {
 export function useBatch(id: string | undefined) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: keys.batch(id ?? ""),
+    queryKey: keys.batch(id ?? ''),
     queryFn: async () => {
       const local = await localBatch(id!).catch(() => null);
       if (local?.pending) return local.batch;
@@ -1429,7 +1158,7 @@ export function useBatch(id: string | undefined) {
 export function useBatchCurrent(id: string | undefined, enabled: boolean) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: keys.batchCurrent(id ?? ""),
+    queryKey: keys.batchCurrent(id ?? ''),
     queryFn: async () => {
       const local = await localBatch(id!).catch(() => null);
       if (local?.pending) {
@@ -1462,11 +1191,7 @@ export function useDeleteBatch() {
 }
 
 export function useQuickChecks(hiveId: string | undefined) {
-  return useQuery({
-    queryKey: keys.quickChecksOf(hiveId ?? ""),
-    queryFn: () => api.quickChecks(hiveId!),
-    enabled: !!hiveId,
-  });
+  return useQuery({ queryKey: keys.quickChecksOf(hiveId ?? ''), queryFn: () => api.quickChecks(hiveId!), enabled: !!hiveId });
 }
 
 export function useDeleteQuickCheck() {
@@ -1484,7 +1209,7 @@ export function useDeleteQuickCheck() {
  */
 export function usePlaceSearch(q: string | null) {
   return useQuery({
-    queryKey: keys.places(q ?? ""),
+    queryKey: keys.places(q ?? ''),
     queryFn: () => api.places(q!),
     enabled: q !== null,
     staleTime: Infinity,
@@ -1499,21 +1224,13 @@ export function usePlaceSearch(q: string | null) {
  * networkMode "always", so a search without network fails at once instead
  * of going out later by itself.
  */
-export function useGeocoderSearch(base: string, language: "de" | "en") {
-  return useMutation({
-    mutationFn: (q: string) => geocode(base, q, language),
-    retry: false,
-    networkMode: "always",
-  });
+export function useGeocoderSearch(base: string, language: 'de' | 'en') {
+  return useMutation({ mutationFn: (q: string) => geocode(base, q, language), retry: false, networkMode: 'always' });
 }
 
 export function useFrameSizes() {
   // The built-in sizes do not change while the app runs.
-  return useQuery({
-    queryKey: keys.frameSizes,
-    queryFn: api.frameSizes,
-    staleTime: Infinity,
-  });
+  return useQuery({ queryKey: keys.frameSizes, queryFn: api.frameSizes, staleTime: Infinity });
 }
 
 /** The answer is the hive: it goes straight into the cache, the log of the boxes loads anew. */
@@ -1534,7 +1251,7 @@ export function useReplaceBoxes(hiveId: string) {
 
 export function useActions(hiveId: string | undefined) {
   return useQuery({
-    queryKey: keys.actionsOf(hiveId ?? ""),
+    queryKey: keys.actionsOf(hiveId ?? ''),
     queryFn: () => api.actions(hiveId!),
     enabled: !!hiveId,
   });
@@ -1558,8 +1275,7 @@ function invalidateActions(qc: QueryClient) {
 export function useCreateAction(hiveId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: ActionInput & { date?: string }) =>
-      api.createAction({ ...input, hiveId }),
+    mutationFn: (input: ActionInput & { date?: string }) => api.createAction({ ...input, hiveId }),
     onSuccess: () => invalidateActions(qc),
   });
 }
@@ -1567,13 +1283,7 @@ export function useCreateAction(hiveId: string) {
 export function useUpdateAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      input,
-    }: {
-      id: string;
-      input: ActionInput & { date?: string };
-    }) => api.updateAction(id, input),
+    mutationFn: ({ id, input }: { id: string; input: ActionInput & { date?: string } }) => api.updateAction(id, input),
     onSuccess: () => invalidateActions(qc),
   });
 }
@@ -1582,13 +1292,7 @@ export function useUpdateAction() {
 export function useUpdateSplitAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      input,
-    }: {
-      id: string;
-      input: { date: string; notes: string };
-    }) => api.updateSplitAction(id, input),
+    mutationFn: ({ id, input }: { id: string; input: { date: string; notes: string } }) => api.updateSplitAction(id, input),
     onSuccess: () => invalidateActions(qc),
   });
 }
@@ -1614,9 +1318,7 @@ export interface UndoSplit {
  * onUndone runs first, so a page of the daughter can leave before its
  * queries load again into a 404.
  */
-export function useUndoSplit({
-  onUndone,
-}: { onUndone?: (v: UndoSplit) => void } = {}) {
+export function useUndoSplit({ onUndone }: { onUndone?: (v: UndoSplit) => void } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: UndoSplit) => api.undoSplit(v.motherId, v.splitId, v.force),
@@ -1631,11 +1333,7 @@ export function useUndoSplit({
 }
 
 export function useHiveMoves(hiveId: string | undefined) {
-  return useQuery({
-    queryKey: keys.movesOf(hiveId ?? ""),
-    queryFn: () => api.hiveMoves(hiveId!),
-    enabled: !!hiveId,
-  });
+  return useQuery({ queryKey: keys.movesOf(hiveId ?? ''), queryFn: () => api.hiveMoves(hiveId!), enabled: !!hiveId });
 }
 
 function invalidateMoved(qc: QueryClient) {
@@ -1666,21 +1364,12 @@ export function useUndoMove(hiveId: string) {
 
 /** The year report; never kept: gcTime 0, as the keeper data. */
 export function useYearReport(q: YearReportQuery, enabled = true) {
-  return useQuery({
-    queryKey: keys.yearReport(q),
-    queryFn: () => api.yearReport(q),
-    gcTime: 0,
-    enabled,
-    placeholderData: keepPreviousData,
-  });
+  return useQuery({ queryKey: keys.yearReport(q), queryFn: () => api.yearReport(q), gcTime: 0, enabled, placeholderData: keepPreviousData });
 }
 
 export function useDeleteAction() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api.deleteAction(id),
-    onSuccess: () => invalidateActions(qc),
-  });
+  return useMutation({ mutationFn: (id: string) => api.deleteAction(id), onSuccess: () => invalidateActions(qc) });
 }
 
 /**
@@ -1690,15 +1379,10 @@ export function useDeleteAction() {
 export function useFeedTypes(apiaryId: string | undefined) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: keys.feedTypesAt(apiaryId ?? ""),
+    queryKey: keys.feedTypesAt(apiaryId ?? ''),
     // Without an answer those of feed:<apiaryId>, kept for editing an inspection without network.
     queryFn: () =>
-      orOffline(
-        qc,
-        keys.feedTypesAt(apiaryId!),
-        () => api.feedTypes(apiaryId!),
-        () => offlineFeedTypes(apiaryId!),
-      ),
+      orOffline(qc, keys.feedTypesAt(apiaryId!), () => api.feedTypes(apiaryId!), () => offlineFeedTypes(apiaryId!)),
     enabled: !!apiaryId,
     staleTime: 60_000,
   });
@@ -1725,23 +1409,14 @@ export function useCreateFeedType() {
 export function useUpdateFeedType() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      input,
-    }: {
-      id: string;
-      input: UserFeedTypeInput | { archived: boolean };
-    }) => api.updateFeedType(id, input),
+    mutationFn: ({ id, input }: { id: string; input: UserFeedTypeInput | { archived: boolean } }) => api.updateFeedType(id, input),
     onSuccess: () => invalidateFeedTypes(qc),
   });
 }
 
 export function useDeleteFeedType() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api.deleteFeedType(id),
-    onSuccess: () => invalidateFeedTypes(qc),
-  });
+  return useMutation({ mutationFn: (id: string) => api.deleteFeedType(id), onSuccess: () => invalidateFeedTypes(qc) });
 }
 
 /**
@@ -1750,7 +1425,7 @@ export function useDeleteFeedType() {
  */
 export function useTreatmentProducts(apiaryId: string | undefined) {
   return useQuery({
-    queryKey: keys.treatmentProductsAt(apiaryId ?? ""),
+    queryKey: keys.treatmentProductsAt(apiaryId ?? ''),
     queryFn: () => api.treatmentProducts(apiaryId!),
     enabled: !!apiaryId,
     staleTime: 60_000,
@@ -1759,11 +1434,7 @@ export function useTreatmentProducts(apiaryId: string | undefined) {
 
 /** The built-in and own products, for their page. */
 export function useOwnTreatmentProducts(enabled = true) {
-  return useQuery({
-    queryKey: keys.ownTreatmentProducts,
-    queryFn: api.ownTreatmentProducts,
-    enabled,
-  });
+  return useQuery({ queryKey: keys.ownTreatmentProducts, queryFn: api.ownTreatmentProducts, enabled });
 }
 
 /** Every change reaches the lists per apiary of the treatment dialog too. */
@@ -1774,8 +1445,7 @@ function invalidateTreatmentProducts(qc: QueryClient) {
 export function useCreateTreatmentProduct() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: TreatmentProductInput) =>
-      api.createTreatmentProduct(input),
+    mutationFn: (input: TreatmentProductInput) => api.createTreatmentProduct(input),
     onSuccess: () => invalidateTreatmentProducts(qc),
   });
 }
@@ -1783,8 +1453,7 @@ export function useCreateTreatmentProduct() {
 export function useUpdateTreatmentProduct() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: TreatmentProductInput }) =>
-      api.updateTreatmentProduct(id, input),
+    mutationFn: ({ id, input }: { id: string; input: TreatmentProductInput }) => api.updateTreatmentProduct(id, input),
     onSuccess: () => invalidateTreatmentProducts(qc),
   });
 }
@@ -1799,12 +1468,7 @@ export function useDeleteTreatmentProduct() {
 
 /** The catalog of approved varroa treatments; it changes only with the module. */
 export function useVeterinaryMedicines(enabled = true) {
-  return useQuery({
-    queryKey: keys.veterinaryMedicines,
-    queryFn: api.veterinaryMedicines,
-    enabled,
-    staleTime: 3_600_000,
-  });
+  return useQuery({ queryKey: keys.veterinaryMedicines, queryFn: api.veterinaryMedicines, enabled, staleTime: 3_600_000 });
 }
 
 /**
@@ -1824,20 +1488,12 @@ export function useStockItems(includeArchived: boolean, enabled = true) {
 
 /** The movements of an item, newest first; undefined loads nothing (the detail is closed). */
 export function useStockMovements(itemId: string | undefined) {
-  return useQuery({
-    queryKey: keys.stockMovements(itemId ?? ""),
-    queryFn: () => api.stockMovements(itemId!),
-    enabled: !!itemId,
-  });
+  return useQuery({ queryKey: keys.stockMovements(itemId ?? ''), queryFn: () => api.stockMovements(itemId!), enabled: !!itemId });
 }
 
 /** The lots of an item with stock left; undefined loads nothing. */
 export function useStockLots(itemId: string | undefined) {
-  return useQuery({
-    queryKey: keys.stockLots(itemId ?? ""),
-    queryFn: () => api.stockLots(itemId!),
-    enabled: !!itemId,
-  });
+  return useQuery({ queryKey: keys.stockLots(itemId ?? ''), queryFn: () => api.stockLots(itemId!), enabled: !!itemId });
 }
 
 /**
@@ -1845,12 +1501,9 @@ export function useStockLots(itemId: string | undefined) {
  * a helper with EDITOR; undefined for either loads nothing. gcTime 0 and no
  * snapshot: they never stay on the device or in memory once not shown.
  */
-export function useKeeperLots(
-  apiaryId: string | undefined,
-  productId: string | undefined,
-) {
+export function useKeeperLots(apiaryId: string | undefined, productId: string | undefined) {
   return useQuery({
-    queryKey: keys.keeperLots(apiaryId ?? "", productId ?? ""),
+    queryKey: keys.keeperLots(apiaryId ?? '', productId ?? ''),
     queryFn: () => api.keeperLots(apiaryId!, productId!),
     enabled: !!apiaryId && !!productId,
     gcTime: 0,
@@ -1862,25 +1515,18 @@ export function useKeeperLots(
  * catalog makes a product, archiving unlinks one: the products too.
  */
 function invalidateStock(qc: QueryClient) {
-  return Promise.all([
-    qc.invalidateQueries({ queryKey: keys.inventory }),
-    qc.invalidateQueries({ queryKey: keys.treatmentProducts }),
-  ]);
+  return Promise.all([qc.invalidateQueries({ queryKey: keys.inventory }), qc.invalidateQueries({ queryKey: keys.treatmentProducts })]);
 }
 
 export function useCreateStockItem() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: StockItemInput) => api.createStockItem(input),
-    onSuccess: () => invalidateStock(qc),
-  });
+  return useMutation({ mutationFn: (input: StockItemInput) => api.createStockItem(input), onSuccess: () => invalidateStock(qc) });
 }
 
 export function useUpdateStockItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, change }: { id: string; change: StockItemChange }) =>
-      api.updateStockItem(id, change),
+    mutationFn: ({ id, change }: { id: string; change: StockItemChange }) => api.updateStockItem(id, change),
     onSuccess: () => invalidateStock(qc),
   });
 }
@@ -1894,15 +1540,7 @@ export function useUpdateStockItem() {
 export function useRestoreStockItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      treatmentProductId,
-      feedTypeId,
-    }: {
-      id: string;
-      treatmentProductId?: string;
-      feedTypeId?: string;
-    }) =>
+    mutationFn: ({ id, treatmentProductId, feedTypeId }: { id: string; treatmentProductId?: string; feedTypeId?: string }) =>
       api.updateStockItem(id, {
         archived: false,
         ...(treatmentProductId ? { treatmentProductId } : {}),
@@ -1927,13 +1565,7 @@ export function useDeleteStockItem() {
 export function useCreateStockMovement() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      itemId,
-      input,
-    }: {
-      itemId: string;
-      input: StockMovementInput;
-    }) => api.createStockMovement(itemId, input),
+    mutationFn: ({ itemId, input }: { itemId: string; input: StockMovementInput }) => api.createStockMovement(itemId, input),
     onSuccess: () => invalidateStock(qc),
   });
 }
@@ -1943,15 +1575,8 @@ export function useCreateStockMovement() {
  * personal: gcTime 0 keeps them in memory only while a page shows them,
  * and nothing writes them to the offline store. Offline it does not load.
  */
-export function useKeeperProfile({
-  enabled = true,
-}: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: keys.keeperProfile,
-    queryFn: api.keeperProfile,
-    gcTime: 0,
-    enabled,
-  });
+export function useKeeperProfile({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: keys.keeperProfile, queryFn: api.keeperProfile, gcTime: 0, enabled });
 }
 
 /** Online only, never through the offline queue. */
@@ -1968,12 +1593,7 @@ export function useSaveKeeperProfile() {
 
 /** The lots of these items, each its own query (keys.stockLots), as the history dialog has them. */
 export function useStockLotsOf(itemIds: readonly string[]) {
-  return useQueries({
-    queries: itemIds.map((id) => ({
-      queryKey: keys.stockLots(id),
-      queryFn: () => api.stockLots(id),
-    })),
-  });
+  return useQueries({ queries: itemIds.map((id) => ({ queryKey: keys.stockLots(id), queryFn: () => api.stockLots(id) })) });
 }
 
 /** Days a withdrawal period may have at most (maxWithdrawalDays of the module). */
@@ -1983,10 +1603,7 @@ const MAX_WITHDRAWAL_DAYS = 365;
 export function useRecentTreatments(enabled = true) {
   return useQuery({
     queryKey: keys.recentTreatments,
-    queryFn: () =>
-      api.treatmentsSince(
-        new Date(Date.now() - MAX_WITHDRAWAL_DAYS * 24 * 60 * 60_000),
-      ),
+    queryFn: () => api.treatmentsSince(new Date(Date.now() - MAX_WITHDRAWAL_DAYS * 24 * 60 * 60_000)),
     enabled,
   });
 }
@@ -1995,8 +1612,7 @@ export function useRecentTreatments(enabled = true) {
 export function useStoredApiaries(enabled: boolean) {
   return useQuery({
     queryKey: keys.storedApiaries,
-    queryFn: async () =>
-      (await offlineApiaries().catch(() => null))?.offline ?? null,
+    queryFn: async () => (await offlineApiaries().catch(() => null))?.offline ?? null,
     enabled,
     staleTime: 0,
   });
@@ -2008,7 +1624,7 @@ export function useStoredApiaries(enabled: boolean) {
  */
 export function useDeviceDue(apiaryIds: readonly string[], enabled: boolean) {
   const { entries } = useQueue();
-  const queue = entries.map((e) => `${e.id}:${e.state}`).join(",");
+  const queue = entries.map((e) => `${e.id}:${e.state}`).join(',');
   const plans = useQueries({
     queries: apiaryIds.map((id) => ({
       queryKey: keys.localPlansOf(id, queue),
@@ -2021,30 +1637,17 @@ export function useDeviceDue(apiaryIds: readonly string[], enabled: boolean) {
   const hives = useQueries({
     queries: apiaryIds.map((id) => ({
       queryKey: keys.offlineHivesOf(id),
-      queryFn: async () =>
-        (await offlineHives(id).catch(() => null)) ?? { at: "", hives: [] },
+      queryFn: async () => (await offlineHives(id).catch(() => null)) ?? { at: '', hives: [] },
       enabled,
       staleTime: 0,
     })),
   });
-  if (
-    plans.some((q) => q.data === undefined) ||
-    hives.some((q) => q.data === undefined)
-  )
-    return undefined;
-  return apiaryIds.map((id, i) => ({
-    apiaryId: id,
-    plans: plans[i]!.data ?? null,
-    hives: hives[i]!.data!.hives,
-  }));
+  if (plans.some((q) => q.data === undefined) || hives.some((q) => q.data === undefined)) return undefined;
+  return apiaryIds.map((id, i) => ({ apiaryId: id, plans: plans[i]!.data ?? null, hives: hives[i]!.data!.hives }));
 }
 
 export function useHarvests(filter: HarvestFilter, enabled = true) {
-  return useQuery({
-    queryKey: keys.harvestList(filter),
-    queryFn: () => api.harvests(filter),
-    enabled,
-  });
+  return useQuery({ queryKey: keys.harvestList(filter), queryFn: () => api.harvests(filter), enabled });
 }
 
 /**
@@ -2053,35 +1656,22 @@ export function useHarvests(filter: HarvestFilter, enabled = true) {
  */
 export function useOpenHarvestHives(apiaryId: string): Map<string, string> {
   const list = useHarvests({ apiaryId });
-  const open = (list.data ?? []).filter((h) => h.status !== "COMPLETED");
-  const details = useQueries({
-    queries: open.map((h) => ({
-      queryKey: keys.harvest(h.id),
-      queryFn: () => api.harvest(h.id),
-    })),
-  });
+  const open = (list.data ?? []).filter((h) => h.status !== 'COMPLETED');
+  const details = useQueries({ queries: open.map((h) => ({ queryKey: keys.harvest(h.id), queryFn: () => api.harvest(h.id) })) });
   const out = new Map<string, string>();
   for (const d of details) {
-    for (const hh of d.data?.harvestHives ?? [])
-      if (hh.hiveId && !out.has(hh.hiveId)) out.set(hh.hiveId, d.data!.id);
+    for (const hh of d.data?.harvestHives ?? []) if (hh.hiveId && !out.has(hh.hiveId)) out.set(hh.hiveId, d.data!.id);
   }
   return out;
 }
 
 export function useHarvest(id: string | undefined) {
-  return useQuery({
-    queryKey: keys.harvest(id ?? ""),
-    queryFn: () => api.harvest(id!),
-    enabled: !!id,
-  });
+  return useQuery({ queryKey: keys.harvest(id ?? ''), queryFn: () => api.harvest(id!), enabled: !!id });
 }
 
-export function useHivesWithBoxes(
-  apiaryId: string | undefined,
-  enabled = true,
-) {
+export function useHivesWithBoxes(apiaryId: string | undefined, enabled = true) {
   return useQuery({
-    queryKey: keys.hivesWithBoxes(apiaryId ?? ""),
+    queryKey: keys.hivesWithBoxes(apiaryId ?? ''),
     queryFn: () => api.hivesWithBoxes(apiaryId!),
     enabled: enabled && !!apiaryId,
   });
@@ -2113,15 +1703,11 @@ export function useCreateHarvest() {
 }
 
 export function useUpdateHarvest(id: string) {
-  return useHarvestWrite((input: HarvestUpdate) =>
-    api.updateHarvest(id, input),
-  );
+  return useHarvestWrite((input: HarvestUpdate) => api.updateHarvest(id, input));
 }
 
 export function useSetHarvestWeight(id: string) {
-  return useHarvestWrite((input: HarvestWeight) =>
-    api.setHarvestWeight(id, input),
-  );
+  return useHarvestWrite((input: HarvestWeight) => api.setHarvestWeight(id, input));
 }
 
 export function useFinalizeHarvest(id: string) {
@@ -2145,27 +1731,15 @@ export function useDeleteHarvest(id: string) {
 }
 
 export function useHoneyLots(includeClosed: boolean, enabled = true) {
-  return useQuery({
-    queryKey: keys.honeyLots(includeClosed),
-    queryFn: () => api.honeyLots(includeClosed),
-    enabled,
-  });
+  return useQuery({ queryKey: keys.honeyLots(includeClosed), queryFn: () => api.honeyLots(includeClosed), enabled });
 }
 
 export function useHoneyLot(id: string | undefined) {
-  return useQuery({
-    queryKey: keys.honeyLot(id ?? ""),
-    queryFn: () => api.honeyLot(id!),
-    enabled: !!id,
-  });
+  return useQuery({ queryKey: keys.honeyLot(id ?? ''), queryFn: () => api.honeyLot(id!), enabled: !!id });
 }
 
 export function useLotTrace(id: string | undefined, enabled = true) {
-  return useQuery({
-    queryKey: keys.lotTrace(id ?? ""),
-    queryFn: () => api.lotTrace(id!),
-    enabled: enabled && !!id,
-  });
+  return useQuery({ queryKey: keys.lotTrace(id ?? ''), queryFn: () => api.lotTrace(id!), enabled: enabled && !!id });
 }
 
 export function useJarTypes(enabled = true) {
@@ -2173,14 +1747,11 @@ export function useJarTypes(enabled = true) {
 }
 
 /** The next free lot number for honey type and harvest date; none while either is missing. */
-export function useLotNumberSuggestion(
-  honeyType: string,
-  harvestDate: string | null,
-) {
+export function useLotNumberSuggestion(honeyType: string, harvestDate: string | null) {
   return useQuery({
-    queryKey: ["honey", "lot-number", honeyType, harvestDate ?? ""],
+    queryKey: ['honey', 'lot-number', honeyType, harvestDate ?? ''],
     queryFn: () => api.suggestLotNumber(honeyType, harvestDate!),
-    enabled: honeyType.trim() !== "" && harvestDate !== null,
+    enabled: honeyType.trim() !== '' && harvestDate !== null,
     staleTime: 0,
   });
 }
@@ -2198,9 +1769,7 @@ function invalidateHoney(qc: QueryClient) {
 }
 
 /** A write whose answer is the lot: its page shows it at once, the rest loads anew. */
-function useLotWrite<V, R extends HoneyLot = HoneyLot>(
-  fn: (v: V) => Promise<R>,
-) {
+function useLotWrite<V, R extends HoneyLot = HoneyLot>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -2216,9 +1785,7 @@ export function useCreateHoneyLot() {
 }
 
 export function useUpdateHoneyLot(id: string) {
-  return useLotWrite((change: HoneyLotChange) =>
-    api.updateHoneyLot(id, change),
-  );
+  return useLotWrite((change: HoneyLotChange) => api.updateHoneyLot(id, change));
 }
 
 export function useConfirmWithdrawal(id: string) {
@@ -2249,25 +1816,18 @@ export function useDeleteHoneyLot(id: string) {
 
 export function useCreateJarType() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: JarTypeInput) => api.createJarType(input),
-    onSuccess: () => invalidateHoney(qc),
-  });
+  return useMutation({ mutationFn: (input: JarTypeInput) => api.createJarType(input), onSuccess: () => invalidateHoney(qc) });
 }
 
 export function useUpdateJarType() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: JarTypeInput }) =>
-      api.updateJarType(id, input),
+    mutationFn: ({ id, input }: { id: string; input: JarTypeInput }) => api.updateJarType(id, input),
     onSuccess: () => invalidateHoney(qc),
   });
 }
 
 export function useDeleteJarType() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api.deleteJarType(id),
-    onSuccess: () => invalidateHoney(qc),
-  });
+  return useMutation({ mutationFn: (id: string) => api.deleteJarType(id), onSuccess: () => invalidateHoney(qc) });
 }
