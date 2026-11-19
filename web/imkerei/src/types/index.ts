@@ -9,6 +9,7 @@ import type { Box } from './boxes';
 export * from './actions';
 export * from './boxes';
 export * from './harvests';
+export * from './honey';
 export * from './inventory';
 export * from './records';
 export * from './treatments';

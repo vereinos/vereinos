@@ -1,0 +1,66 @@
+:root { color-scheme: light dark; }
+body {
+  margin: 0;
+  padding: 1rem;
+  font: 0.9rem/1.35 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+.hint { max-width: 210mm; margin: 0 auto 1rem; padding: 0.5rem 0.75rem; border: 1px solid GrayText; border-radius: 4px; }
+.hint h1 { font-size: 1.1rem; margin: 0.25rem 0 0.5rem; }
+.hint p { margin: 0.25rem 0; }
+.hint .warn { font-weight: 600; }
+.sheets { overflow-x: auto; }
+.sheet {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  width: 210mm;
+  height: 297mm;
+  margin: 0 auto 6mm;
+  overflow: hidden;
+  background: white;
+  color: black;
+  border: 1px solid GrayText;
+  font-family: system-ui, sans-serif;
+}
+.f70x37 { padding-top: 0.5mm; grid-template-columns: repeat(3, 70mm); grid-auto-rows: 37mm; }
+.f70x42 { padding-top: 0.45mm; grid-template-columns: repeat(3, 70mm); grid-auto-rows: 42.3mm; }
+.f63x38 { padding: 15.15mm 0 0 7.2mm; grid-template-columns: repeat(3, 63.5mm); column-gap: 2.5mm; grid-auto-rows: 38.1mm; }
+.f105x74 { grid-template-columns: repeat(2, 105mm); grid-auto-rows: 74.25mm; }
+.label {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 2.5mm;
+  font-size: 7.5pt;
+  line-height: 1.15;
+  text-align: center;
+}
+.label p { margin: 0; }
+.prefix { font-size: 8pt; }
+.name { font-size: 12pt; font-weight: 700; overflow-wrap: anywhere; }
+.middle { display: flex; align-items: flex-end; justify-content: space-between; gap: 2mm; text-align: left; }
+.middle .right { text-align: right; }
+.qty { font-weight: 700; white-space: nowrap; }
+.w2 { font-size: 9pt; }
+.w3 { font-size: 13pt; }
+.w4 { font-size: 17pt; }
+.w6 { font-size: 24pt; }
+.lot { font-family: ui-monospace, monospace; }
+.address { font-size: 7pt; overflow-wrap: anywhere; }
+.large .label { padding: 6mm; font-size: 10pt; }
+.large .prefix { font-size: 12pt; }
+.large .name { font-size: 20pt; }
+.large .address { font-size: 9pt; }
+@page { size: A4 portrait; margin: 0; }
+@media print {
+  :root { color-scheme: light; }
+  body { padding: 0; background: white; }
+  .hint { display: none; }
+  .sheets { overflow: visible; }
+  .sheet { margin: 0; border: 0; break-after: page; }
+  .sheet:last-child { break-after: auto; }
+}

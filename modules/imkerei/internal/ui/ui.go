@@ -1,8 +1,9 @@
 // Package ui renders the few HTML pages the server writes itself: the
-// pages of the sign-in, and the medicine record to print and as CSV. The
-// app lives in package webui. Texts are in
-// German and English; the language follows Accept-Language. The pages
-// have no scripts; only the medicine record has a style.
+// pages of the sign-in, the medicine record and the trace of a honey lot
+// to print and as CSV, and honey labels to print. The app lives in
+// package webui. Texts are in German and English; the language follows
+// Accept-Language. The pages have no scripts; the pages to print have one
+// style each, allowed by its hash.
 package ui
 
 import (

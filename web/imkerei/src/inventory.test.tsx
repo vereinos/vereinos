@@ -572,6 +572,7 @@ describe('the stock page', () => {
       'Material',
       'Verpackung',
       'Sonstiges',
+      'Fertigware',
       'Verlauf',
     ]);
     server.stockItems = [];

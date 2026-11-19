@@ -32,6 +32,7 @@ function item(over: Partial<HarvestListItem>): HarvestListItem {
     waterContentRating: null,
     honeyLotId: null,
     honeyLotNumber: null,
+    inLot: false,
     withdrawalConflicts: [],
     createdAt: '2026-07-15T10:00:00.000Z',
     hiveCount: 1,

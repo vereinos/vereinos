@@ -1,4 +1,4 @@
-import { RIGHT_HELP, RIGHT_PRINT, RIGHT_READ } from '@/types';
+import { RIGHT_HELP, RIGHT_PRINT, RIGHT_READ, RIGHT_WRITE } from '@/types';
 
 /** The symbols of <vos-nav> this app uses (sdk/nav.md). */
 export type NavIcon = 'home' | 'map' | 'list' | 'drop' | 'inventory' | 'chart' | 'description';
@@ -21,6 +21,8 @@ const ITEMS: readonly NavItem[] = [
   // Short: <vos-nav> has one text per entry and the mobile bar cuts long ones; the page carries the full name.
   { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', rights: [RIGHT_READ] },
   { to: '/harvests', labelKey: 'nav.harvests', icon: 'chart', rights: [RIGHT_READ] },
+  // Lots, fillings and labels are the keeper's own: the right to write.
+  { to: '/honey', labelKey: 'nav.honey', icon: 'drop', rights: [RIGHT_WRITE] },
   { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', rights: [RIGHT_READ] },
   { to: '/medicine-records', labelKey: 'nav.medicineRecords', icon: 'description', rights: [RIGHT_PRINT] },
 ];
@@ -46,6 +48,7 @@ export function activeItem(pathname: string): string | null {
   // The wizard starts at the apiary but belongs to the harvests.
   if (under(pathname, '/harvests') || /^\/apiaries\/[^/]+\/harvests\/new$/.test(pathname)) return '/harvests';
   if (under(pathname, '/apiaries')) return '/apiaries';
+  if (under(pathname, '/honey')) return '/honey';
   // Inspections belong to their hive.
   if (under(pathname, '/hives') || pathname.startsWith('/inspections/')) return '/hives';
   if (pathname === '/feed-types') return '/feed-types';

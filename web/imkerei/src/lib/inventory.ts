@@ -37,7 +37,12 @@ export function groupByCategory<T extends Pick<StockItem, 'category'>>(
   return shown.map((category) => ({ category, items: items.filter((i) => i.category === category) }));
 }
 
-/** What can be booked on an item by hand: a medicine is consumed by treatments only. */
+/**
+ * What can be booked on an item by hand: a medicine is consumed by
+ * treatments only, jars of honey come from fillings only.
+ */
 export function movementTypes(category: StockCategory): readonly StockMovementType[] {
-  return category === 'TREATMENT' ? ['PURCHASE', 'ADJUSTMENT'] : ['PURCHASE', 'CONSUMPTION', 'ADJUSTMENT'];
+  if (category === 'TREATMENT') return ['PURCHASE', 'ADJUSTMENT'];
+  if (category === 'HONEY') return ['CONSUMPTION', 'ADJUSTMENT'];
+  return ['PURCHASE', 'CONSUMPTION', 'ADJUSTMENT'];
 }

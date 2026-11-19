@@ -18,7 +18,8 @@
     "feedTypes": "Futtersorten",
     "inventory": "Lager",
     "harvests": "Ernten",
-    "medicineRecords": "Bestandsbuch"
+    "medicineRecords": "Bestandsbuch",
+    "honey": "Honig"
   },
   "notFound": {
     "title": "Nicht gefunden",
@@ -813,7 +814,11 @@
       "save": "Buchen",
       "consumptionHint": "Verbrauch von Hand, etwa Gläser für den Markt. Fütterungen mit Futtersorte buchen von selbst ab.",
       "supplierOptional": "Lieferant (optional)",
-      "supplierHintMaterial": "Wo du es gekauft hast. Bitte keine Privatpersonen mit Namen nennen."
+      "supplierHintMaterial": "Wo du es gekauft hast. Bitte keine Privatpersonen mit Namen nennen.",
+      "honeyLot": "L {{lot}} · {{quantity}} im Bestand · MHD {{date}}",
+      "honeyLotHint": "Gläser zählen je Los; wähle das Los der Gläser.",
+      "honeyConsumptionHint": "Verbrauch von Hand, etwa ein zerbrochenes Glas oder Gläser zum Probieren. Verkäufe kommen später.",
+      "PRODUCTION": "Abfüllung"
     },
     "detail": {
       "title": "Verlauf: {{name}}",
@@ -842,7 +847,8 @@
       "TREATMENT": "Arzneimittel",
       "SUPPLIES": "Material",
       "PACKAGING": "Verpackung",
-      "OTHER": "Sonstiges"
+      "OTHER": "Sonstiges",
+      "HONEY": "Fertigware"
     },
     "filter": {
       "label": "Kategorie",
@@ -851,14 +857,16 @@
       "TREATMENT": "Arzneimittel",
       "SUPPLIES": "Material",
       "PACKAGING": "Verpackung",
-      "OTHER": "Sonstiges"
+      "OTHER": "Sonstiges",
+      "HONEY": "Fertigware"
     },
     "emptyCategory": {
       "FEED": "Noch kein Futter im Lager. Mit einer Futtersorte bucht jede Fütterung automatisch ab.",
       "TREATMENT": "Noch keine Tierarzneimittel im Lager. Erwerb mit Lieferant und Charge gehört ins Bestandsbuch.",
       "SUPPLIES": "Noch kein Material im Lager, etwa Rähmchen oder Mittelwände.",
       "PACKAGING": "Noch keine Verpackung im Lager, etwa Gläser, Deckel oder Etiketten.",
-      "OTHER": "Noch nichts Sonstiges im Lager."
+      "OTHER": "Noch nichts Sonstiges im Lager.",
+      "HONEY": "Noch keine Fertigware im Lager. Gläser kommen beim Abfüllen einer Charge hinzu."
     },
     "feedType": "Futtersorte: {{name}}",
     "noFeedType": "Ohne Futtersorte – Fütterungen buchen hier nicht ab",
@@ -866,7 +874,18 @@
     "archiveTextMaterial": "Der Posten steht danach nur noch unter „Archiviert“.",
     "restoreTextFeed": "Der Posten steht wieder in der Liste. Wähle eine Futtersorte, wenn Fütterungen wieder abbuchen sollen.",
     "restoreTextMaterial": "Der Posten steht wieder in der Liste.",
-    "restoreFeedTaken": "Die Futtersorte gehört schon zu einem anderen Posten – den zuerst archivieren oder eine andere wählen."
+    "restoreFeedTaken": "Die Futtersorte gehört schon zu einem anderen Posten – den zuerst archivieren oder eine andere wählen.",
+    "toHoney": "Zum Honig",
+    "honeyType": "Sorte: {{type}}",
+    "honeyLots": {
+      "title": "Lose von {{name}}",
+      "lot": "L {{lot}}",
+      "jars_one": "{{quantity}} Glas",
+      "jars_other": "{{quantity}} Gläser",
+      "bestBefore": "mindestens haltbar bis {{date}}",
+      "none": "Kein Los mehr im Bestand.",
+      "error": "Die Lose ließen sich nicht laden."
+    }
   },
   "physicalForm": {
     "LIQUID": "flüssig",
@@ -1516,7 +1535,9 @@
       "confirmText_other": "Am Erntetag laufen noch {{count}} Wartezeiten (siehe oben). Die Ernte wird trotzdem an den Völkern eingetragen.",
       "confirm": "Trotzdem abschließen",
       "deleteTitle": "Entwurf löschen?",
-      "deleteText": "Die Ernte mit Völkern, Waben und Gewicht wird gelöscht."
+      "deleteText": "Die Ernte mit Völkern, Waben und Gewicht wird gelöscht.",
+      "inSomeLot": "In einer Charge eingelagert; Wiedereröffnen geht nicht mehr.",
+      "toLot": "Als Charge einlagern"
     },
     "error": {
       "unknownHive": "Ein Volk steht nicht mehr an diesem Stand. Nimm es aus der Ernte oder lade die Seite neu.",
@@ -1568,6 +1589,243 @@
       "toHarvest": "Zur Ernte",
       "toHarvestNamed": "Zur Ernte vom {{date}}",
       "changeAtHarvest": "Ändern über die Ernte"
+    }
+  },
+  "honey": {
+    "title": "Honig",
+    "jarTypes": "Glasarten",
+    "offline": "Ohne Netz geht hier nichts: Chargen, Abfüllungen und Lager brauchen den Server.",
+    "empty": "Noch keine Charge. Lege aus abgeschlossenen Ernten eine an.",
+    "open": "Offene Chargen",
+    "noOpen": "Keine offene Charge.",
+    "closed_one": "{{count}} geschlossene Charge",
+    "closed_other": "{{count}} geschlossene Chargen",
+    "intro": {
+      "title": "So kommt der Honig ins Glas",
+      "jarType": "Glasart anlegen: Füllgewicht und was je Glas aus dem Lager geht, etwa Glas, Deckel, Etikett.",
+      "lot": "Charge anlegen: abgeschlossene Ernten deiner Stände zusammenfassen, mit Losnummer.",
+      "filling": "Abfüllen: Gläser je Glasart buchen, danach Etiketten drucken.",
+      "toJarTypes": "Glasart anlegen",
+      "later": "Später",
+      "notNow": "Jetzt nicht"
+    },
+    "lot": {
+      "number": "Charge {{lot}}",
+      "remaining": "{{kg}} kg übrig",
+      "needsAck": "Wartezeit prüfen",
+      "closed": "Geschlossen"
+    },
+    "create": {
+      "button": "Neue Charge",
+      "title": "Neue Charge",
+      "harvests": "Ernten",
+      "harvestsHint": "Nur abgeschlossene Ernten deiner eigenen Stände, die noch in keiner Charge sind.",
+      "noHarvests": "Keine Ernte zum Einlagern. Schließe zuerst eine Ernte an einem eigenen Stand ab.",
+      "save": "Charge anlegen"
+    },
+    "field": {
+      "honeyType": "Sorte",
+      "harvestDate": "Erntedatum",
+      "lotNumber": "Losnummer",
+      "lotNumberHint": "Vorschlag aus Jahr und Sorte; 1 bis 40 Zeichen, Buchstaben, Ziffern, - / . _ und Leerzeichen.",
+      "quantity": "Menge (kg)",
+      "quantityHint": "Vorgabe ist die Summe der gewählten Ernten.",
+      "container": "Gebinde (optional)",
+      "containerHint": "Etwa Hobbock 1 oder Eimer blau.",
+      "water": "Wassergehalt in % (optional)",
+      "notes": "Notiz (optional)",
+      "notesHint": "Bitte keine Personen nennen."
+    },
+    "data": {
+      "title": "Daten der Charge",
+      "fixed": "Nach dem ersten Abfüllen nicht mehr änderbar.",
+      "quantityHint": "Schon abgefüllt: {{kg}} kg; weniger geht nicht.",
+      "save": "Daten speichern"
+    },
+    "conflicts": {
+      "title": "Wartezeit am Erntetag",
+      "text": "Honig dieser Charge stammt aus einer Ernte während einer Wartezeit. Abfüllen geht erst, wenn du bestätigst, dass du das geprüft hast, etwa mit einer Rückstandsanalyse.",
+      "confirmedText": "Honig dieser Charge stammt aus einer Ernte während einer Wartezeit. Die Prüfung ist bestätigt.",
+      "harvest": "Ernte am {{date}}",
+      "confirm": "Prüfung bestätigen",
+      "ack": "Bestätigt am {{date}}: {{note}}",
+      "ackBySelf": "Von dir bestätigt am {{date}}: {{note}}",
+      "dialogTitle": "Prüfung bestätigen",
+      "dialogText": "Ich habe geprüft: Eine Rückstandsanalyse liegt vor, oder der Honig stammt nicht aus behandelten Waben.",
+      "note": "Notiz",
+      "noteHint": "Was du geprüft hast, etwa Nummer des Prüfberichts. Bis 500 Zeichen, bitte keine Personen nennen.",
+      "dialogConfirm": "Bestätigen"
+    },
+    "fillings": {
+      "title": "Abfüllungen",
+      "summary": "Abgefüllt {{filled}} kg, übrig {{remaining}} kg.",
+      "fill": "Abfüllen",
+      "needsAck": "Abfüllen geht erst nach der Bestätigung der Wartezeit-Prüfung (oben).",
+      "closed": "Die Charge ist geschlossen; öffne sie wieder, um abzufüllen.",
+      "none": "Noch nichts abgefüllt.",
+      "row_one": "{{count}} × {{jar}} am {{date}}",
+      "row_other": "{{count}} × {{jar}} am {{date}}",
+      "rowMeta": "{{kg}} kg · mindestens haltbar bis {{date}}",
+      "labels": "Etiketten",
+      "labelsFor": "Etiketten für {{jar}} vom {{date}}",
+      "delete": "Abfüllung {{jar}} vom {{date}} löschen",
+      "deleteTitle": "Abfüllung löschen?",
+      "deleteText": "Die Gläser gehen aus dem Lager, die Teile kommen zurück. Das geht nur, solange alle Gläser noch im Bestand sind."
+    },
+    "filling": {
+      "title": "Abfüllen: Charge {{lot}}",
+      "remaining": "In der Charge sind noch {{kg}} kg.",
+      "lines": "Glasarten",
+      "jarType": "Glasart {{n}}",
+      "count": "Anzahl {{n}}",
+      "choose": "Bitte wählen",
+      "addLine": "Glasart hinzufügen",
+      "removeLine": "Glasart {{n}} entfernen",
+      "date": "Abfülldatum",
+      "bestBefore": "Mindestens haltbar bis",
+      "bestBeforeHint": "Vorgabe: zwei Jahre nach dem Abfüllen.",
+      "note": "Notiz (optional)",
+      "preview": "Vorschau der Abbuchungen",
+      "honey": "Honig: {{kg}} kg",
+      "honeyTooMuch": "Honig: {{kg}} kg – mehr als in der Charge übrig ist.",
+      "noParts": "Die Glasarten haben keine Teile; aus dem Lager geht nichts ab.",
+      "needed": "nötig",
+      "available": "im Lager",
+      "short": "zu wenig",
+      "notInStock": "nicht im Lager",
+      "shortHint": "Zu wenig im Lager ist nur ein Hinweis: gebucht wird trotzdem, der Bestand wird negativ.",
+      "book": "Buchen",
+      "offline": "Abfüllen geht nur mit Netz: Bestand und Lose rechnet der Server.",
+      "booked_one": "Abgefüllt und gebucht.",
+      "booked_other": "{{count}} Abfüllungen gebucht.",
+      "warningsTitle": "Zu wenig im Lager",
+      "warningsHint": "Buche den Erwerb im Lager nach, dann stimmt der Bestand wieder.",
+      "done": "Fertig",
+      "printLabels": "Etiketten drucken",
+      "noJarTypes": "Noch keine Glasart. Lege zuerst eine an.",
+      "toJarTypes": "Zu den Glasarten"
+    },
+    "labels": {
+      "title": "Etiketten: Charge {{lot}}",
+      "filling": "Abfüllung",
+      "fillingOption_one": "{{date}}: {{count}} × {{jar}}",
+      "fillingOption_other": "{{date}}: {{count}} × {{jar}}",
+      "format": "Etikettenbogen (A4)",
+      "formats": {
+        "70x37": "70 × 37 mm, 24 je Bogen",
+        "70x42": "70 × 42,3 mm, 21 je Bogen",
+        "63x38": "63,5 × 38,1 mm, 21 je Bogen",
+        "105x74": "105 × 74 mm, 8 je Bogen"
+      },
+      "count": "Anzahl",
+      "countHint": "0 bis {{max}}",
+      "skip": "Leer lassen",
+      "skipHint": "Schon benutzte Felder eines angefangenen Bogens, 0 bis {{max}}.",
+      "origin": "Ursprungsland",
+      "originDefault": "Deutschland",
+      "extra": "Zusatzzeile (optional)",
+      "extraHint": "Etwa: Trocken und unter 20 °C lagern.",
+      "template": "Der Inhalt der Etiketten ist eine Vorlage nach nicht geprüften Annahmen. Lass das Etikett vor dem ersten Druck von deinem Imkerverein oder der Lebensmittelüberwachung prüfen. Im Druckdialog „Ränder: keine“ und „Tatsächliche Größe“ wählen.",
+      "open": "Etiketten öffnen",
+      "offline": "Etiketten gehen nur mit Netz: der Server setzt die Bögen.",
+      "invalid": "Erst die markierten Felder berichtigen."
+    },
+    "trace": {
+      "title": "Rückverfolgung",
+      "window": "Behandlungen der Völker in den {{days}} Tagen bis zum Erntetag.",
+      "harvest": "Ernte am {{date}} · {{apiary}}",
+      "noTreatments": "Keine Behandlung in dieser Zeit.",
+      "treatment": "{{product}} am {{date}}",
+      "conflict": "Wartezeit",
+      "filling_one": "{{date}}: {{count}} × {{jar}}, davon {{left}} im Bestand",
+      "filling_other": "{{date}}: {{count}} × {{jar}}, davon {{left}} im Bestand",
+      "print": "Drucken",
+      "csv": "CSV herunterladen",
+      "offline": "Drucken und CSV gehen nur mit Netz."
+    },
+    "actions": {
+      "title": "Charge schließen oder löschen",
+      "closeHint": "Eine geschlossene Charge steht nicht mehr bei den offenen; abfüllen geht dann nicht.",
+      "closedHint": "Die Charge ist geschlossen.",
+      "close": "Charge schließen",
+      "reopen": "Wieder öffnen",
+      "delete": "Charge löschen",
+      "deleteTitle": "Charge {{lot}} löschen?",
+      "deleteText": "Die Charge wird gelöscht; ihre Ernten lassen sich wieder einlagern."
+    },
+    "jarType": {
+      "title": "Glasarten",
+      "subtitle": "Füllgewicht und was je Glas aus dem Lager geht.",
+      "create": "Neue Glasart",
+      "createTitle": "Neue Glasart",
+      "editTitle": "Glasart {{name}} ändern",
+      "empty": "Noch keine Glasart.",
+      "option": "{{name}} ({{g}} g)",
+      "name": "Name",
+      "nameHint": "Etwa DIB 500 g.",
+      "fillWeight": "Füllgewicht in g",
+      "fillWeightHint": "Ganze Gramm von {{min}} bis {{max}}.",
+      "fillWeightFixed": "In dieser Glasart wurde schon abgefüllt; das Füllgewicht bleibt.",
+      "parts": "Teile je Glas",
+      "partsHint": "Posten aus Verpackung, Material oder Sonstiges; das Abfüllen bucht sie ab.",
+      "noItems": "Noch kein Posten in Verpackung, Material oder Sonstiges im Lager.",
+      "part": "Teil {{n}}",
+      "quantity": "Menge je Glas {{n}}",
+      "choose": "Bitte wählen",
+      "addPart": "Teil hinzufügen",
+      "removePart": "Teil {{n}} entfernen",
+      "noParts": "Ohne Teile",
+      "inUse": "Abgefüllt",
+      "archivedBadge": "Archiviert",
+      "edit": "{{name}} ändern",
+      "editShort": "Ändern",
+      "archive": "{{name}} archivieren",
+      "archiveShort": "Archivieren",
+      "restore": "{{name}} wiederherstellen",
+      "restoreShort": "Wiederherstellen",
+      "delete": "{{name}} löschen",
+      "deleteTitle": "Glasart {{name}} löschen?",
+      "deleteText": "Die Glasart wird gelöscht. In ihr wurde noch nicht abgefüllt."
+    },
+    "validation": {
+      "lotNumber": "1 bis 40 Zeichen: Buchstaben, Ziffern, - / . _ und Leerzeichen, am Anfang ein Buchstabe oder eine Ziffer.",
+      "quantity": "Mehr als 0 und höchstens 100 000 kg.",
+      "tooManyHarvests": "Höchstens 50 Ernten je Charge.",
+      "jarCount": "Ganze Zahl von 1 bis 10 000.",
+      "jarTypeTwice": "Jede Glasart nur einmal.",
+      "bestBefore": "Muss nach dem Abfülldatum liegen.",
+      "labelCount": "Ganze Zahl von 0 bis 1000.",
+      "skip": "Ganze Zahl, weniger als Etiketten je Bogen.",
+      "labelText": "Zu lang oder mit Steuerzeichen.",
+      "fillWeight": "Ganze Gramm von 10 bis 5000.",
+      "partQuantity": "Mehr als 0 und höchstens 1000.",
+      "partTwice": "Jeden Posten nur einmal."
+    },
+    "error": {
+      "harvests": "Die Ernten passen nicht: nur abgeschlossene Ernten eigener Stände, die in keiner anderen Charge sind.",
+      "lotNumberTaken": "Diese Losnummer gibt es schon.",
+      "lotNumberFixed": "Nach dem ersten Abfüllen bleibt die Losnummer.",
+      "honeyTypeFixed": "Nach dem ersten Abfüllen bleibt die Sorte.",
+      "quantity": "Die Menge ist kleiner als der schon abgefüllte Honig.",
+      "lotFilled": "Aus dieser Charge wurde abgefüllt; schließe sie, statt sie zu löschen.",
+      "closed": "Die Charge ist geschlossen.",
+      "jarType": "Die Glasart gibt es nicht mehr oder sie ist archiviert.",
+      "notEnough": "So viel Honig ist in der Charge nicht mehr übrig.",
+      "fillingOutOfStock": "Gläser dieser Abfüllung sind nicht mehr im Bestand; löschen geht nicht mehr.",
+      "jarTypeTaken": "Eine Glasart mit diesem Namen gibt es schon.",
+      "fillWeightFixed": "In dieser Glasart wurde schon abgefüllt; das Füllgewicht bleibt.",
+      "jarTypeUsed": "In dieser Glasart wurde abgefüllt; archiviere sie, statt sie zu löschen.",
+      "unconfirmed": "Erst die Wartezeit-Prüfung bestätigen, dann abfüllen.",
+      "invalid": "Die Angaben passen nicht. Bitte prüfe die Felder.",
+      "offline": "Keine Verbindung. Versuche es mit Netz noch einmal.",
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "notFound": "Das gibt es nicht mehr.",
+      "conflict": "Das geht gerade nicht, weil sich inzwischen etwas geändert hat. Lade die Seite neu.",
+      "save": "Speichern hat nicht geklappt. Bitte versuche es noch einmal."
+    },
+    "harvests": {
+      "title": "Ernten der Charge",
+      "none": "Keine Ernte in dieser Charge."
     }
   }
 }
