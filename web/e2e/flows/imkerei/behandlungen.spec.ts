@@ -52,12 +52,12 @@ test('Behandlungen', async ({ page, vos }, info) => {
   await vos.check('Behandlung erfassen');
   await action.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(action).toBeHidden();
-  await expect(page.getByText(`2,5 ml ${product} Ch. AB12`)).toBeVisible();
+  await expect(page.getByText(`2,5 ml ${product} Ch.-B. AB12`)).toBeVisible();
   await vos.check('Volk mit Behandlung');
 
   // Only a new lot: the dialog starts from 2.5 ml, and so it stays.
   const amount = (d: typeof action) => d.getByLabel(t('actionForm.treatment.amount'), { exact: true });
-  const edit = (lot: string) => page.getByRole('button', { name: t('actionList.edit', { name: `Behandlung 2,5 ml ${product} Ch. ${lot}` }), exact: true });
+  const edit = (lot: string) => page.getByRole('button', { name: t('actionList.edit', { name: `Behandlung 2,5 ml ${product} Ch.-B. ${lot}` }), exact: true });
   await edit('AB12').click();
   const change = page.getByRole('dialog', { name: t('actionForm.editTitle') });
   await expect(amount(change)).toHaveValue('2,5');

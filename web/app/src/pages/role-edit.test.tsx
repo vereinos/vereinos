@@ -107,7 +107,7 @@ describe('role editor page: create', () => {
       expect(header(module).getAttribute('aria-expanded')).toBe('false');
       expect(document.getElementById(header(module).getAttribute('aria-controls')!)?.hidden).toBe(true);
     }
-    expect(header('core').textContent).toContain('0 von 20 ausgewählt');
+    expect(header('core').textContent).toContain('0 von 21 ausgewählt');
     expect(header('imkerei').textContent).toContain('0 von 3 ausgewählt');
     await unfold('core');
     expect(header('core').getAttribute('aria-expanded')).toBe('true');
@@ -118,9 +118,9 @@ describe('role editor page: create', () => {
     await click(box('core.members.write'));
     expect(box('core.members.write').checked).toBe(true);
     expect(box('core.members.read').checked).toBe(true);
-    expect(header('core').textContent).toContain('2 von 20 ausgewählt');
+    expect(header('core').textContent).toContain('2 von 21 ausgewählt');
     expect(announced()).toContain('Mit ausgewählt, weil benötigt: Mitglieder lesen');
-    expect(announced()).toContain('Verein (Kern): 2 von 20 ausgewählt');
+    expect(announced()).toContain('Verein (Kern): 2 von 21 ausgewählt');
     // Title and explanation.
     expect(row('core.members.write').textContent).toContain('Mitglieder ändern');
     expect(row('core.members.write').textContent).toContain('Mitglieder anlegen, ändern und Austritte eintragen');
@@ -171,7 +171,7 @@ describe('role editor page: create', () => {
     await flush();
     expect(box('core.members.read').checked).toBe(false);
     expect(box('core.members.write').checked).toBe(false);
-    expect(header('core').textContent).toContain('0 von 20 ausgewählt');
+    expect(header('core').textContent).toContain('0 von 21 ausgewählt');
     // A right nothing needs goes without asking.
     await click(box('core.club.write'));
     await click(box('core.club.write'));
@@ -311,7 +311,7 @@ describe('role editor page: edit', () => {
     expect(() => field('Kennung')).toThrow();
     await type(field('Name'), 'Kasse');
     await next();
-    expect(header('core').textContent).toContain('2 von 20 ausgewählt');
+    expect(header('core').textContent).toContain('2 von 21 ausgewählt');
     await unfold('core');
     expect(box('core.members.read').checked).toBe(true);
     await click(box('core.club.write'));
@@ -331,7 +331,7 @@ describe('role editor page: edit', () => {
     const note = main().querySelector('[data-role-gaps]')!;
     expect(note.textContent).toContain('Mitglieder lesen');
     expect(note.textContent).toContain('Stände und Völker ansehen');
-    expect(header('core').textContent).toContain('2 von 20 ausgewählt');
+    expect(header('core').textContent).toContain('2 von 21 ausgewählt');
     await next();
     expect(main().querySelector('[data-summary-right="core.members.read"] [data-auto]')).not.toBeNull();
     await next('Speichern');

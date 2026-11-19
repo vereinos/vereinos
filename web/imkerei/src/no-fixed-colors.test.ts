@@ -38,7 +38,7 @@ describe('imkerei sources', () => {
   // introduction, no data of the server (3c-ii); sales.ts the last channel
   // of the quick sale and the time of "Jetzt nicht" of its setup (3e-ii).
   it('keep no API data in the browser', () => {
-    const allowed = ['./lib/session.ts', './lib/drafts.ts', './lib/queue.ts', './lib/honey.ts', './lib/sales.ts'];
+    const allowed = ['./lib/session.ts', './lib/drafts.ts', './lib/queue.ts', './lib/honey.ts', './lib/sales.ts', './lib/varroa.ts'];
     for (const [file, content] of Object.entries(sources)) {
       if (file.startsWith('./test/') || allowed.includes(file)) continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient/);

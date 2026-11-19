@@ -13,6 +13,7 @@ import { useApiary, useDeleteApiary, useHives, useKeepHives, useKeepPlans, useMe
 import { ApiaryMap } from '@/components/apiary-map';
 import { ApiarySharing } from '@/components/apiary-sharing';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
+import { TreatmentBadge } from '@/components/varroa-count';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveLayout, LayoutSwitch, useLayoutView } from '@/components/hive-layout';
 import { OfflineRoundButton, SnapshotHint } from '@/components/offline-apiaries';
@@ -42,7 +43,10 @@ function HiveCard({ hive }: { hive: Hive }) {
               {hive.name}
             </Link>
           </CardTitle>
-          <HiveStatusBadge status={hive.status} />
+          <span className="flex flex-wrap items-center gap-2">
+            <HiveStatusBadge status={hive.status} />
+            <TreatmentBadge hiveId={hive.id} />
+          </span>
         </div>
       </CardHeader>
       <CardContent className="text-body-medium text-on-surface-variant flex flex-col gap-1">

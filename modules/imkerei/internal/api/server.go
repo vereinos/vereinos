@@ -115,6 +115,15 @@ type Store interface {
 	QuickCheck(ctx context.Context, actor store.Actor, id string) (store.QuickCheck, error)
 	CreateQuickCheck(ctx context.Context, actor store.Actor, c store.QuickCheck) (store.QuickCheck, error)
 	DeleteQuickCheck(ctx context.Context, actor store.Actor, id string) error
+	VarroaCounts(ctx context.Context, actor store.Actor, f store.VarroaCountFilter) ([]store.VarroaCount, error)
+	VarroaCount(ctx context.Context, actor store.Actor, id string) (store.VarroaCount, error)
+	CreateVarroaCount(ctx context.Context, actor store.Actor, c store.VarroaCount) (store.VarroaCount, error)
+	DeleteVarroaCount(ctx context.Context, actor store.Actor, id string) error
+	VarroaStatus(ctx context.Context, actor store.Actor, now time.Time) ([]store.VarroaHiveStatus, error)
+	VarroaThresholds(ctx context.Context, sub string) (store.VarroaThresholds, error)
+	ApiaryVarroaThresholds(ctx context.Context, actor store.Actor, id string) (store.VarroaThresholds, error)
+	SetVarroaThresholds(ctx context.Context, sub string, months [12]store.VarroaMonth) (store.VarroaThresholds, error)
+	ResetVarroaThresholds(ctx context.Context, sub string) (store.VarroaThresholds, error)
 	Round(ctx context.Context, actor store.Actor, apiary string) (store.Round, error)
 	FeedTypes(ctx context.Context, actor store.Actor, apiary string) ([]store.UserFeedType, error)
 	CreateFeedType(ctx context.Context, actor store.Actor, t store.UserFeedType) (store.UserFeedType, error)
@@ -213,7 +222,8 @@ type Config struct {
 	// Logger gets one line per request: method, route pattern, status and
 	// duration, nothing else.
 	Logger *slog.Logger
-	// Now is the clock of the printed medicine record; nil is time.Now.
+	// Now is the clock of the printed medicine record and the varroa
+	// status; nil is time.Now.
 	Now func() time.Time
 	// Files is the storage of receipts in the volume; nil answers 503 on
 	// their routes.
@@ -325,6 +335,16 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/quick-checks", s.api(s.createQuickCheck))
 	mux.HandleFunc("GET /api/quick-checks/{id}", s.api(s.getQuickCheck))
 	mux.HandleFunc("DELETE /api/quick-checks/{id}", s.api(s.deleteQuickCheck))
+	mux.HandleFunc("GET /api/varroa-counts", s.api(s.listVarroaCounts))
+	mux.HandleFunc("POST /api/varroa-counts", s.api(s.createVarroaCount))
+	mux.HandleFunc("GET /api/varroa-counts/{id}", s.api(s.getVarroaCount))
+	mux.HandleFunc("DELETE /api/varroa-counts/{id}", s.api(s.deleteVarroaCount))
+	mux.HandleFunc("GET /api/varroa/status", s.api(s.varroaStatus))
+	// Without apiaryId the own thresholds; the handler asks for the right
+	// to write then.
+	mux.HandleFunc("GET /api/varroa/thresholds", s.api(s.getVarroaThresholds))
+	mux.HandleFunc("PUT /api/varroa/thresholds", s.apiRight(RightWrite, s.putVarroaThresholds))
+	mux.HandleFunc("POST /api/varroa/thresholds/reset", s.apiWith(RightWrite, bodyOptional, s.resetVarroaThresholds))
 	mux.HandleFunc("GET /api/today/round/{apiaryId}", s.api(s.round))
 	mux.HandleFunc("GET /api/users/feed-types", s.api(s.listFeedTypes))
 	mux.HandleFunc("POST /api/users/feed-types", s.api(s.createFeedType))
@@ -677,7 +697,8 @@ type sharesOnlyKey struct{}
 
 // helperPrefixes are the routes below which RightHelp works for every
 // method: what happens at an apiary is up to the role there.
-var helperPrefixes = []string{"/api/hives", "/api/inspections", "/api/actions", "/api/harvests", "/api/batch-inspections", "/api/quick-checks"}
+var helperPrefixes = []string{"/api/hives", "/api/inspections", "/api/actions", "/api/harvests", "/api/batch-inspections", "/api/quick-checks",
+	"/api/varroa-counts"}
 
 // helperRoutes are the other routes RightHelp opens; true means only for
 // one apiary (apiaryScope: the keeper's feed types and products there).
@@ -692,6 +713,8 @@ var helperRoutes = map[string]bool{
 	"GET /api/apiaries/{id}/treatment-lots": false,
 	"GET /api/users/feed-types":             true,
 	"GET /api/treatment-products":           true,
+	"GET /api/varroa/status":                false,
+	"GET /api/varroa/thresholds":            true,
 }
 
 // helperRoute reports whether r is on a route RightHelp opens: an

@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const KEEPERS = treatmentProduct({ id: '55555555-2222-4333-8444-555555555555', name: 'Thymovar vom Halter', userId: 'sub-keeper' });
-const LOT = 'Charge (optional)';
+const LOT = 'Charge des Mittels (optional)';
 const ANNA = 'Anna Imkerin';
 
 function dialog(): HTMLDialogElement {
@@ -81,10 +81,10 @@ describe('the lot of a treatment for a helper with EDITOR', () => {
     const lot = field<HTMLSelectElement>(d, LOT);
     expect(lot.tagName).toBe('SELECT');
     expect([...lot.options].map((o) => o.text)).toEqual([
-      'Ohne Charge',
+      'Ohne Charge des Mittels',
       'B2 · noch 45 ml · bis 02.12.2026',
       'A1 · noch 1,5 l',
-      'Andere Charge eingeben …',
+      'Andere Charge des Mittels eingeben …',
     ]);
     expect(reason(lot)).not.toContain('Im Lager');
     await type(lot, 'A1');
@@ -94,7 +94,7 @@ describe('the lot of a treatment for a helper with EDITOR', () => {
     expect(stockCalls(server)).toEqual([]);
   });
 
-  it('"Andere Charge eingeben" gives the text field; what is typed is sent', async () => {
+  it('"Andere Charge des Mittels eingeben" gives the text field; what is typed is sent', async () => {
     const server = new FakeServer().install();
     seed(server);
     const { d } = await newTreatment();
@@ -118,7 +118,7 @@ describe('the lot of a treatment for a helper with EDITOR', () => {
     expect(keeperCalls(server)).toHaveLength(1);
     const lot = field(d, LOT);
     expect(lot.tagName).toBe('INPUT');
-    expect(d.textContent).not.toContain('Keine offene Charge');
+    expect(d.textContent).not.toContain('Keine offene Charge des Mittels');
     expect(d.textContent).not.toContain('Im Lager');
   });
 

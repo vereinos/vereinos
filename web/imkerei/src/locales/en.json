@@ -37,7 +37,7 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive, planned inspections and the quick sale without a customer save on this device and send later; everything else needs the network again.",
+    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive, varroa counts, actions on a hive, harvest drafts, planned inspections and the quick sale without a customer save on this device and send later; everything else needs the network again.",
     "reason": "Without a network, saving and deleting are not possible.",
     "snapshot": "Offline – as of {{time}}",
     "noRound": "The round of this apiary is not stored on this device.",
@@ -488,7 +488,7 @@
     "maintenance": "{{component}}: {{status}}",
     "statusFromTo": "{{from}} → {{to}}",
     "treatment": "{{amount}} {{unit}} {{product}}",
-    "lot": "Lot {{lot}}",
+    "lot": "Batch {{lot}}",
     "boxes_one": "Now {{count}} box, {{frames}} frames",
     "boxes_other": "Now {{count}} boxes, {{frames}} frames",
     "split_one": "{{count}} frame moved",
@@ -570,7 +570,7 @@
       "productName": "Product name",
       "amount": "Amount (optional)",
       "unit": "Unit",
-      "lot": "Lot (optional)",
+      "lot": "Medicine batch (optional)",
       "duration": "Duration (optional)",
       "durationHint": "For example “3 weeks” or “3 × every 7 days”.",
       "withdrawal_one": "Withdrawal period: {{count}} day",
@@ -578,16 +578,16 @@
       "withdrawalUntil_one": "Withdrawal period: {{count}} day, until {{date}}",
       "withdrawalUntil_other": "Withdrawal period: {{count}} days, until {{date}}",
       "withdrawalUnknown": "Withdrawal period unknown – please take it from the package leaflet.",
-      "lotMissing": "Without a lot number it is missing from the medicine record.",
+      "lotMissing": "Without the medicine batch it is missing from the medicine record.",
       "loading": "Loading products …",
       "failed": "The products could not be loaded. “Other product” is available.",
       "offline": "Treatments only with a network.",
-      "lotNone": "Without a lot number",
+      "lotNone": "Without a medicine batch",
       "lotOption": "{{lot}} · {{quantity}} left",
       "lotOptionUntil": "{{lot}} · {{quantity}} left · until {{date}}",
-      "lotOther": "Enter another lot …",
+      "lotOther": "Enter another medicine batch …",
       "inStock": "In stock: {{quantity}}.",
-      "noOpenLot": "No open lot in stock."
+      "noOpenLot": "No open medicine batch in stock."
     },
     "frames": {
       "direction": "Frames",
@@ -747,7 +747,7 @@
     },
     "error": {
       "tooLarge": "The file is larger than 10 MB. Take the photo at a lower resolution or make the PDF smaller.",
-      "quota": "The space for your receipts is full. Delete receipts you no longer need, also at other stock bookings and lots. Receipts for veterinary medicines cannot be deleted.",
+      "quota": "The space for your receipts is full. Delete receipts you no longer need, also at other stock bookings and honey batches. Receipts for veterinary medicines cannot be deleted.",
       "type": "This file does not work. PDF, JPEG, PNG and WebP are allowed.",
       "busy": "Two receipts are uploading already. Wait a moment and try again.",
       "storage": "The server has no free space right now. Please tell the person who looks after VereinOS.",
@@ -851,12 +851,12 @@
       "date": "Date",
       "supplier": "Supplier",
       "supplierHint": "Where you got the product, such as a pharmacy or veterinary practice.",
-      "lot": "Lot",
-      "lotOptional": "Lot (optional)",
+      "lot": "Medicine batch",
+      "lotOptional": "Medicine batch (optional)",
       "expiry": "Expiry date (optional)",
       "price": "Total price (optional)",
       "note": "Note (optional)",
-      "purchaseHint": "Supplier and lot document the purchase (Art. 108 Regulation (EU) 2019/6).",
+      "purchaseHint": "Supplier and medicine batch document the purchase (Art. 108 Regulation (EU) 2019/6).",
       "save": "Record",
       "consumptionHint": "Consumption by hand, e.g. jars for the market. Feedings with a feed type book on their own.",
       "supplierOptional": "Supplier (optional)",
@@ -868,9 +868,9 @@
     },
     "detail": {
       "title": "History: {{name}}",
-      "lotsTitle": "Open lots",
-      "noLots": "No lot with stock left.",
-      "lot": "Lot {{lot}}",
+      "lotsTitle": "Open medicine batches",
+      "noLots": "No medicine batch with stock left.",
+      "lot": "Batch {{lot}}",
       "rest": "{{quantity}} left",
       "expires": "Expires {{date}}",
       "noExpiry": "no expiry date",
@@ -908,11 +908,11 @@
     },
     "emptyCategory": {
       "FEED": "No feed in stock yet. With a feed type, every feeding books its consumption.",
-      "TREATMENT": "No veterinary medicines in stock yet. Purchases with supplier and lot go into the medicine record.",
+      "TREATMENT": "No veterinary medicines in stock yet. Purchases with supplier and medicine batch go into the medicine record.",
       "SUPPLIES": "No supplies in stock yet, such as frames or foundation.",
       "PACKAGING": "No packaging in stock yet, such as jars, lids or labels.",
       "OTHER": "Nothing else in stock yet.",
-      "HONEY": "No finished goods in stock yet. They come in when you fill a lot."
+      "HONEY": "No finished goods in stock yet. They come in when you fill a honey batch."
     },
     "feedType": "Feed type: {{name}}",
     "noFeedType": "No feed type – feedings do not book here",
@@ -1049,6 +1049,7 @@
         "inspections": "It already has inspections.",
         "actions": "It already has actions of its own.",
         "quickChecks": "It already has quick checks.",
+        "varroaCounts": "It already has varroa counts.",
         "offspring": "A split was already made from it.",
         "batches": "It was already worked on or left out in a batch inspection.",
         "daughterChanged": "It was changed after the split, such as its name or the date of the split.",
@@ -1072,8 +1073,8 @@
       "withdrawal": "Withdrawal"
     },
     "hint": {
-      "expired": "{{item}}: lot {{lot}} expired on {{date}}",
-      "soon": "{{item}}: lot {{lot}} expires on {{date}}",
+      "expired": "{{item}}: medicine batch {{lot}} expired on {{date}}",
+      "soon": "{{item}}: medicine batch {{lot}} expires on {{date}}",
       "minimum": "{{item}}: stock {{quantity}}, minimum {{minimum}}",
       "withdrawal": "{{hive}} ({{apiary}}): withdrawal period until {{date}} – no honey harvest"
     }
@@ -1194,6 +1195,105 @@
     "savedOffline": "Saved offline: {{name}}. It is sent once the network is back.",
     "quickCheckOffline": "Saved offline: quick check {{name}}."
   },
+  "varroa": {
+    "title": "Varroa",
+    "intro": "Count the natural mite fall on the board or take a bee sample. When the latest count is above the threshold of the month, the hive shows \"Treatment needed\".",
+    "count": "Record count",
+    "countMites": "Count mites",
+    "dialogTitle": "Varroa count: {{name}}",
+    "method": "Method",
+    "methods": {
+      "NATURAL_FALL": "Mite fall",
+      "SUGAR_ROLL": "Sugar roll",
+      "ALCOHOL_WASH": "Alcohol wash"
+    },
+    "methodNames": {
+      "NATURAL_FALL": "Natural mite fall (board)",
+      "SUGAR_ROLL": "Sugar roll",
+      "ALCOHOL_WASH": "Alcohol wash"
+    },
+    "date": "Day of the count",
+    "days": "Days on the board",
+    "daysHint": "From 1 to 30 days; 3 days are common.",
+    "mites": "Mites counted",
+    "grams": "Bees in the sample in g",
+    "gramsHint": "10 g are about 100 bees.",
+    "note": "Note",
+    "result": "Result",
+    "perDay": "{{value}} mites per day",
+    "per10g": "{{value}} mites per 10 g, about {{value}} % infestation",
+    "thresholdPerDay": "Threshold in {{month}}: {{value}} mites per day",
+    "thresholdPer10g": "Threshold in {{month}}: {{value}} mites per 10 g",
+    "noThreshold": "There is no threshold in {{month}}; the count is not assessed.",
+    "thresholdUnknown": "Without network the threshold is not known.",
+    "above": "Above the threshold: treatment needed",
+    "notAbove": "Not above the threshold",
+    "resultMissing": "The result shows once the numbers are valid.",
+    "invalid": {
+      "mites": "Please enter a whole number from 0 to 100,000.",
+      "days": "Please enter a whole number from 1 to 30.",
+      "grams": "Please enter a whole number from 1 to 500.",
+      "date": "Please choose a day that is not in the future."
+    },
+    "queued": "The count at {{name}} is stored on this device and will be sent once the network is back.",
+    "saved": "The count at {{name}} is saved.",
+    "listTitle": "Counts",
+    "empty": "No count at this hive yet.",
+    "offline": "Without network the list shows only the counts waiting on this device.",
+    "unsent": "not sent",
+    "by": "by {{name}}",
+    "noValue": "no result",
+    "deleteNamed": "Delete count of {{date}}",
+    "deleteTitle": "Delete the count of {{date}}?",
+    "deleteText": "The count is deleted for good. Recorded wrongly? Delete it and record it again.",
+    "chartTitle": "Course",
+    "chartDesc_one": "{{count}} count. {{latest}}",
+    "chartDesc_other": "{{count}} counts. {{latest}}",
+    "chartLatest": "Latest on {{date}}: {{value}}",
+    "chartThreshold": "Threshold: {{value}}",
+    "series": {
+      "perDay": "Mites per day",
+      "per10g": "Mites per 10 g"
+    },
+    "notEnough": "A course needs two counts with a result.",
+    "treatmentNeeded": "Treatment needed",
+    "treatmentNeededText": "The latest count of {{date}} is {{value}}, above the threshold of {{threshold}}. Once you record a treatment on that day or later, the hint goes away.",
+    "treatmentRecord": "Record a treatment",
+    "aboveShort": "Above the threshold",
+    "hint": {
+      "kindVarroa": "Varroa",
+      "kindThresholds": "Varroa",
+      "treatment": "Treatment needed: {{hive}} ({{apiary}}), count of {{date}}",
+      "thresholds": "Varroa thresholds: please check the defaults"
+    },
+    "statusError": "The varroa status could not be loaded.",
+    "thresholds": {
+      "title": "Varroa thresholds",
+      "link": "Varroa thresholds",
+      "subtitle": "From which value a count shows \"Treatment needed\", per month. Empty means no assessment in that month. The thresholds hold at all your apiaries, for helpers too.",
+      "month": "Month",
+      "fall": "Mite fall per day",
+      "sample": "Mites per 10 g",
+      "fallNamed": "Mite fall per day in {{month}}",
+      "sampleNamed": "Mites per 10 g in {{month}}",
+      "unconfirmed": "Default – please check",
+      "defaultValue": "Default {{value}}",
+      "defaultNone": "Default: none",
+      "reviewTitle": "Please check the defaults",
+      "reviewText": "The values are defaults after common recommendations of bee research. Check them, adjust them and tap Save; then they count as yours.",
+      "later": "Later",
+      "notNow": "Not now",
+      "laterHint": "\"Later\" keeps the hint on the overview, \"Not now\" hides it. The page stays reachable under Stock.",
+      "save": "Save",
+      "saved": "Saved. The thresholds now count as checked.",
+      "reset": "Reset to defaults",
+      "resetTitle": "Reset to defaults?",
+      "resetText": "Your own values are lost; the defaults hold again and are to be checked again.",
+      "resetDone": "The defaults hold again.",
+      "invalid": "Please enter a number from 0 to 1000 or leave the field empty.",
+      "offline": "Without network the thresholds cannot be changed."
+    }
+  },
   "quickCheck": {
     "open": "Quick check",
     "title": "Quick check: {{name}}",
@@ -1304,6 +1404,9 @@
       },
       "quickCheck": {
         "create": "Quick check"
+      },
+      "varroaCount": {
+        "create": "Varroa count"
       },
       "batch": {
         "create": "Create batch inspection",
@@ -1596,7 +1699,7 @@
     "actions": {
       "title": "Finish",
       "noWeight": "You can finish once the total weight is saved.",
-      "inLot": "Stored as lot {{lot}}; it cannot be reopened any more.",
+      "inLot": "Stored as honey batch {{lot}}; it cannot be reopened any more.",
       "finalize": "Finish",
       "reopen": "Reopen",
       "delete": "Delete draft",
@@ -1606,8 +1709,8 @@
       "confirm": "Finish anyway",
       "deleteTitle": "Delete draft?",
       "deleteText": "The harvest with its hives, frames and weight will be deleted.",
-      "inSomeLot": "Stored in a lot; it cannot be reopened any more.",
-      "toLot": "Store as a lot"
+      "inSomeLot": "Stored in a honey batch; it cannot be reopened any more.",
+      "toLot": "Store as a honey batch"
     },
     "error": {
       "unknownHive": "A hive is no longer at this apiary. Take it out of the harvest or reload the page.",
@@ -1666,34 +1769,34 @@
   "honey": {
     "title": "Honey",
     "jarTypes": "Containers",
-    "offline": "Nothing works here without a network: lots, fillings and stock need the server.",
-    "empty": "No lot yet. Create one from completed harvests.",
-    "open": "Open lots",
-    "noOpen": "No open lot.",
-    "closed_one": "{{count}} closed lot",
-    "closed_other": "{{count}} closed lots",
+    "offline": "Nothing works here without a network: honey batches, fillings and stock need the server.",
+    "empty": "No honey batch yet. Create one from completed harvests.",
+    "open": "Open honey batches",
+    "noOpen": "No open honey batch.",
+    "closed_one": "{{count}} closed honey batch",
+    "closed_other": "{{count}} closed honey batches",
     "intro": {
       "title": "How honey gets into its container",
       "jarType": "Create a container: kind, fill weight and what each container takes from the stock, such as jar, lid, label.",
-      "lot": "Create a lot: put completed harvests of your apiaries together, with a lot number.",
+      "lot": "Create a honey batch: put completed harvests of your apiaries together, with a lot number.",
       "filling": "Fill: record container × number, then print labels.",
       "toJarTypes": "Create a container",
       "later": "Later",
       "notNow": "Not now"
     },
     "lot": {
-      "number": "Lot {{lot}}",
+      "number": "Honey batch {{lot}}",
       "remaining": "{{kg}} kg left",
       "needsAck": "Check withdrawal",
       "closed": "Closed"
     },
     "create": {
-      "button": "New lot",
-      "title": "New lot",
+      "button": "New honey batch",
+      "title": "New honey batch",
       "harvests": "Harvests",
-      "harvestsHint": "Only completed harvests of your own apiaries that are in no lot yet.",
+      "harvestsHint": "Only completed harvests of your own apiaries that are in no honey batch yet.",
       "noHarvests": "No harvest to store. First finish a harvest at an apiary of your own.",
-      "save": "Create lot"
+      "save": "Create honey batch"
     },
     "field": {
       "honeyType": "Honey type",
@@ -1709,15 +1812,15 @@
       "notesHint": "Please do not name people."
     },
     "data": {
-      "title": "Lot data",
+      "title": "Honey batch data",
       "fixed": "Fixed after the first filling.",
       "quantityHint": "Filled already: {{kg}} kg; it cannot be less.",
       "save": "Save data"
     },
     "conflicts": {
       "title": "Withdrawal period on the day of the harvest",
-      "text": "Honey of this lot comes from a harvest during a withdrawal period. You can fill once you confirm that you checked it, for instance with a residue analysis.",
-      "confirmedText": "Honey of this lot comes from a harvest during a withdrawal period. The check is confirmed.",
+      "text": "This honey batch comes from a harvest during a withdrawal period. You can fill once you confirm that you checked it, for instance with a residue analysis.",
+      "confirmedText": "This honey batch comes from a harvest during a withdrawal period. The check is confirmed.",
       "harvest": "Harvest on {{date}}",
       "confirm": "Confirm check",
       "ack": "Confirmed on {{date}}: {{note}}",
@@ -1733,7 +1836,7 @@
       "summary": "Filled {{filled}} kg, {{remaining}} kg left.",
       "fill": "Fill",
       "needsAck": "Filling waits for the confirmation of the withdrawal check (above).",
-      "closed": "The lot is closed; open it again to fill.",
+      "closed": "The honey batch is closed; open it again to fill.",
       "none": "Nothing filled yet.",
       "row_one": "{{count}} × {{jar}} on {{date}}",
       "row_other": "{{count}} × {{jar}} on {{date}}",
@@ -1745,8 +1848,8 @@
       "deleteText": "The filled items leave the stock, the parts come back. This works only while all of them are still in stock."
     },
     "filling": {
-      "title": "Fill: lot {{lot}}",
-      "remaining": "{{kg}} kg are left in the lot.",
+      "title": "Fill: honey batch {{lot}}",
+      "remaining": "{{kg}} kg are left in the honey batch.",
       "lines": "Container × number",
       "jarType": "Container {{n}}",
       "count": "Number {{n}}",
@@ -1759,7 +1862,7 @@
       "note": "Note (optional)",
       "preview": "Preview of the bookings",
       "honey": "Honey: {{kg}} kg",
-      "honeyTooMuch": "Honey: {{kg}} kg – more than is left in the lot.",
+      "honeyTooMuch": "Honey: {{kg}} kg – more than is left in the honey batch.",
       "noParts": "The containers have no parts; nothing leaves the stock.",
       "needed": "needed",
       "available": "in stock",
@@ -1778,7 +1881,7 @@
       "toJarTypes": "To the containers"
     },
     "labels": {
-      "title": "Labels: lot {{lot}}",
+      "title": "Labels: honey batch {{lot}}",
       "filling": "Filling",
       "fillingOption_one": "{{date}}: {{count}} × {{jar}}",
       "fillingOption_other": "{{date}}: {{count}} × {{jar}}",
@@ -1816,14 +1919,14 @@
       "offline": "Printing and CSV need a network."
     },
     "actions": {
-      "title": "Close or delete the lot",
-      "closeHint": "A closed lot is no longer among the open ones; it cannot be filled then.",
-      "closedHint": "The lot is closed.",
-      "close": "Close lot",
+      "title": "Close or delete the honey batch",
+      "closeHint": "A closed honey batch is no longer among the open ones; it cannot be filled then.",
+      "closedHint": "The honey batch is closed.",
+      "close": "Close honey batch",
       "reopen": "Open again",
-      "delete": "Delete lot",
-      "deleteTitle": "Delete lot {{lot}}?",
-      "deleteText": "The lot is deleted; its harvests can be stored again."
+      "delete": "Delete honey batch",
+      "deleteTitle": "Delete honey batch {{lot}}?",
+      "deleteText": "The honey batch is deleted; its harvests can be stored again."
     },
     "jarType": {
       "title": "Containers",
@@ -1872,7 +1975,7 @@
     "validation": {
       "lotNumber": "1 to 40 characters: letters, digits, - / . _ and spaces, starting with a letter or digit.",
       "quantity": "More than 0 and at most 100,000 kg.",
-      "tooManyHarvests": "At most 50 harvests per lot.",
+      "tooManyHarvests": "At most 50 harvests per honey batch.",
       "jarCount": "A whole number from 1 to 10,000.",
       "jarTypeTwice": "Each container only once.",
       "bestBefore": "Must be after the filling date.",
@@ -1884,15 +1987,15 @@
       "partTwice": "Each item only once."
     },
     "error": {
-      "harvests": "The harvests do not fit: only completed harvests of your own apiaries that are in no other lot.",
+      "harvests": "The harvests do not fit: only completed harvests of your own apiaries that are in no other honey batch.",
       "lotNumberTaken": "This lot number exists already.",
       "lotNumberFixed": "After the first filling the lot number stays.",
       "honeyTypeFixed": "After the first filling the honey type stays.",
       "quantity": "The quantity is less than the honey filled already.",
-      "lotFilled": "Honey was filled from this lot; close it instead of deleting it.",
-      "closed": "The lot is closed.",
+      "lotFilled": "Honey was filled from this honey batch; close it instead of deleting it.",
+      "closed": "The honey batch is closed.",
       "jarType": "The container is gone or archived.",
-      "notEnough": "That much honey is no longer left in the lot.",
+      "notEnough": "That much honey is no longer left in the honey batch.",
       "fillingOutOfStock": "Items of this filling are no longer in stock; it cannot be deleted any more.",
       "jarTypeTaken": "A container with this name exists already.",
       "fillWeightFixed": "Honey was filled into this container; the fill weight stays.",
@@ -1906,12 +2009,12 @@
       "save": "Saving did not work. Please try again."
     },
     "harvests": {
-      "title": "Harvests of the lot",
-      "none": "No harvest in this lot."
+      "title": "Harvests of the honey batch",
+      "none": "No harvest in this honey batch."
     },
     "sales": {
       "title": "Sales",
-      "empty": "Nothing of this lot is sold yet.",
+      "empty": "Nothing of this honey batch is sold yet.",
       "quantity": "{{quantity}} × {{item}}",
       "reseller": "Reseller"
     }

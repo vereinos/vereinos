@@ -1,10 +1,11 @@
-// The one place that writes inspections and quick checks (deleting an
+// The one place that writes inspections, quick checks, varroa counts, actions and harvest drafts (deleting an
 // inspection too), and every step of a batch inspection but deleting it. A command is plain
 // JSON, so the offline queue (lib/queue.ts) keeps it as it is. A new record
 // gets its ID here, in the browser: the module takes a repeat of the same
 // command as the same record (200 instead of 201), so sending it again after
 // a lost answer never stores it twice.
 import type { ActionInput, Batch, HarvestCreate, InspectionInput, QuickCheckInput, SaleInput } from '@/types';
+import type { VarroaCountInput } from '@/types/varroa';
 import { ACCOUNT_HEADER, ApiError, request } from './api';
 
 export type SaveKind =
@@ -12,6 +13,7 @@ export type SaveKind =
   | 'inspection.update'
   | 'inspection.delete'
   | 'quickCheck.create'
+  | 'varroaCount.create'
   | 'batch.create'
   | 'batch.start'
   | 'batch.skip'
@@ -165,6 +167,11 @@ export function planRecordCommand(id: string, input: Partial<Omit<InspectionInpu
 /** POST /api/quick-checks with an ID of its own, like an inspection. */
 export function createQuickCheckCommand(input: QuickCheckInput & { id?: string }): SaveCommand {
   return command('quickCheck.create', 'POST', '/api/quick-checks', plain({ ...input, id: input.id ?? newId() }));
+}
+
+/** POST /api/varroa-counts; the ID comes with the input, so a repeat finds the stored count. */
+export function createVarroaCountCommand(input: VarroaCountInput): SaveCommand {
+  return command('varroaCount.create', 'POST', '/api/varroa-counts', plain(input));
 }
 
 /**

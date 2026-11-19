@@ -1,0 +1,13 @@
+[Unit]
+Description=VereinOS backup key: waits for a public key from the web UI
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#einrichten-in-der-verwaltung
+
+[Path]
+# vos-core writes request.txt (0600) when a person sets up the backup key
+# in the administration; vos-backup-key.service creates the recipients
+# file from it once and removes it in any case.
+PathExists=/var/lib/vereinos/backup-key/request.txt
+Unit=vos-backup-key.service
+
+[Install]
+WantedBy=multi-user.target

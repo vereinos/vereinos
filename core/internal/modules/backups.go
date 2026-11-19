@@ -23,43 +23,84 @@ const backupsURL = "http://supervisor/v1/backups"
 const MaxBackups = 200
 
 // Backup is one module backup in the backup directory of the supervisor,
-// checked. CreatedAt comes from the file name.
+// checked. CreatedAt comes from the file name; Checksum tells whether its
+// checksum file is there.
 type Backup struct {
 	Module    string
 	File      string
 	Size      int64
 	CreatedAt time.Time
+	Checksum  bool
 }
 
-// Backups returns the module backups of the supervisor, newest first. The
-// whole answer is refused (ErrInvalid) if one entry fails a check: a file
-// name that is no backup of its module, a negative size, or more than
-// MaxBackups entries. Other fields, such as a path, are never passed on.
+// BackupRun is the marker of the last backup attempt of a module, checked
+// (backup.Run).
+type BackupRun struct {
+	Module string
+	backup.Run
+}
+
+// BackupOverview is the answer of GET /v1/backups of the supervisor.
+type BackupOverview struct {
+	Backups  []Backup
+	LastRuns []BackupRun
+}
+
+// Backups returns the module backups of the supervisor, newest first
+// (BackupOverview).
 func (c *Client) Backups(ctx context.Context) ([]Backup, error) {
+	o, err := c.BackupOverview(ctx)
+	return o.Backups, err
+}
+
+// BackupOverview returns the module backups of the supervisor, newest
+// first, and the markers of the last runs. The whole answer is refused
+// (ErrInvalid) if one entry fails a check: a file name that is no backup
+// of its module, a negative size, a marker of an invalid module, result,
+// code or time, two markers of one module, or more than MaxBackups
+// entries of either. Other fields, such as a path, are never passed on.
+// An answer without last_runs has no markers.
+func (c *Client) BackupOverview(ctx context.Context) (BackupOverview, error) {
 	status, body, err := c.call(ctx, http.MethodGet, backupsURL, nil)
 	if err != nil {
-		return nil, err
+		return BackupOverview{}, err
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("%w %d", ErrStatus, status)
+		return BackupOverview{}, fmt.Errorf("%w %d", ErrStatus, status)
 	}
 	var top struct {
 		Backups *[]struct {
-			Module string `json:"module"`
-			File   string `json:"file"`
-			Size   *int64 `json:"size"`
+			Module   string `json:"module"`
+			File     string `json:"file"`
+			Size     *int64 `json:"size"`
+			Checksum bool   `json:"checksum"`
 		} `json:"backups"`
+		LastRuns []struct {
+			Module string    `json:"module"`
+			At     time.Time `json:"at"`
+			Result string    `json:"result"`
+			Code   string    `json:"code"`
+		} `json:"last_runs"`
 	}
-	if err := json.Unmarshal(body, &top); err != nil || top.Backups == nil || len(*top.Backups) > MaxBackups {
-		return nil, ErrInvalid
+	if err := json.Unmarshal(body, &top); err != nil || top.Backups == nil || len(*top.Backups) > MaxBackups || len(top.LastRuns) > MaxBackups {
+		return BackupOverview{}, ErrInvalid
 	}
-	out := make([]Backup, 0, len(*top.Backups))
+	out := BackupOverview{Backups: make([]Backup, 0, len(*top.Backups)), LastRuns: make([]BackupRun, 0, len(top.LastRuns))}
 	for _, w := range *top.Backups {
 		kind, at, ok := backup.ParseFileName(w.File)
 		if !ok || !manifest.ValidID(w.Module) || kind != backup.ModuleKind(w.Module) || w.Size == nil || *w.Size < 0 {
-			return nil, ErrInvalid
+			return BackupOverview{}, ErrInvalid
 		}
-		out = append(out, Backup{Module: w.Module, File: w.File, Size: *w.Size, CreatedAt: at})
+		out.Backups = append(out.Backups, Backup{Module: w.Module, File: w.File, Size: *w.Size, CreatedAt: at, Checksum: w.Checksum})
+	}
+	seen := map[string]bool{}
+	for _, w := range top.LastRuns {
+		r := backup.Run{At: w.At, Result: w.Result, Code: w.Code}
+		if !manifest.ValidID(w.Module) || seen[w.Module] || !r.Valid() {
+			return BackupOverview{}, ErrInvalid
+		}
+		seen[w.Module] = true
+		out.LastRuns = append(out.LastRuns, BackupRun{Module: w.Module, Run: r})
 	}
 	return out, nil
 }

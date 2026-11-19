@@ -2,9 +2,15 @@
 
 Every night VereinOS backs up the core (members, accounts, mailbox) and the databases of the modules, encrypted. For that it needs a key, once. Without it, VereinOS backs up nothing.
 
-## Create the key {#schluessel}
+## Set up in the administration {#einrichten}
 
-Type in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)):
+The easiest way is on a computer under **Administration → Backup** with **Set up backup**. The assistant creates the key and shows you the **identity** once. Save it as a file and print it. Then you type its last 4 characters, so it is sure you have it. With **Enter** and your passkey the server takes the public key. From the next night on, it backs up. If the server does not take the key within 30 seconds, wait a moment and reload the page. If it still says “Backups are off”, create the key in the terminal as described below. Then only the new identity the command shows counts. Destroy the file you just saved and the printout.
+
+**Later** closes the assistant in every step. If you have neither saved nor printed the identity, it asks first. If you close before **Enter**, the identity is gone and nothing is entered. Then simply start again. The assistant remembers nothing; you can start it again any time under **Administration → Backup**. On the start page of the administration, a card reminds you to set it up until a key is entered. **Not now** hides it, but only in this browser; the warning on the **Backup** page stays. You see the card on a phone, too, but setting up only works on a computer.
+
+## Create the key in the terminal {#schluessel}
+
+Without the administration, it works like this. Type in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)):
 
 ```
 sudo vos-core backup keygen
@@ -39,6 +45,8 @@ sudo systemctl start vos-core-backup vos-supervisor-backup
 The command returns when both backups are done. That can take a few minutes.
 
 ## Check the state {#stand}
+
+Under **Administration → Backup** you see for the core and each module with a database of its own whether the last run worked and how old the newest backup is. If one is older than 48 hours or the last run failed, the page warns. In the first 48 hours after the setup it does not warn yet. The terminal shows more:
 
 ```
 systemctl list-timers 'vos-*'

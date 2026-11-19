@@ -101,7 +101,7 @@ describe('a treatment at a hive', () => {
     await type(product, VARROMED);
     expect(field<HTMLSelectElement>(d, 'Einheit').value).toBe('ml');
     await type(field(d, 'Menge (optional)'), '2,5');
-    await type(field(d, 'Charge (optional)'), ' AB12 ');
+    await type(field(d, 'Charge des Mittels (optional)'), ' AB12 ');
     await submit(d, 'Speichern');
     const body = server.lastBody('POST', '/api/actions');
     expect(body.type).toBe('TREATMENT');
@@ -117,8 +117,8 @@ describe('a treatment at a hive', () => {
     });
     expect(document.querySelector('dialog[open]')).toBeNull();
     // The list shows the quantity as entered, not the 3 ml the module rounds it to.
-    expect(app.text()).toContain('2,5 ml VarroMed Ch. AB12');
-    expect(controls(app.container)).toContain('Behandlung 2,5 ml VarroMed Ch. AB12 bearbeiten');
+    expect(app.text()).toContain('2,5 ml VarroMed Ch.-B. AB12');
+    expect(controls(app.container)).toContain('Behandlung 2,5 ml VarroMed Ch.-B. AB12 bearbeiten');
   });
 
   it('"Anderes Mittel" needs a name, then sends productId null; without amount quantity is null', async () => {
@@ -157,7 +157,7 @@ describe('a treatment at a hive', () => {
       expect(d.textContent, bad).toContain('Bitte eine Menge größer als 0 angeben, z. B. 2,5.');
     }
     await type(field(d, 'Menge (optional)'), '1');
-    await type(field(d, 'Charge (optional)'), 'x'.repeat(101));
+    await type(field(d, 'Charge des Mittels (optional)'), 'x'.repeat(101));
     await type(field(d, 'Dauer (optional)'), 'y'.repeat(101));
     await submit(d, 'Speichern');
     expect(d.textContent).toContain('Das ist zu lang.');
@@ -206,11 +206,11 @@ describe('a treatment at a hive', () => {
     });
     seed(server, [stored]);
     const app = await renderApp({ path: '/hives/h1' });
-    await click(button(app.container, 'Behandlung 50 ml VarroMed Ch. L1 bearbeiten'));
+    await click(button(app.container, 'Behandlung 50 ml VarroMed Ch.-B. L1 bearbeiten'));
     let d = dialog();
     expect(field<HTMLSelectElement>(d, 'Mittel').value).toBe(VARROMED);
     expect(field(d, 'Menge (optional)').value).toBe('50');
-    expect(field(d, 'Charge (optional)').value).toBe('L1');
+    expect(field(d, 'Charge des Mittels (optional)').value).toBe('L1');
     expect(field(d, 'Dauer (optional)').value).toBe('3 Wochen');
     await type(field<HTMLTextAreaElement>(d, 'Notizen (optional)'), 'nur die Notiz');
     await submit(d, 'Speichern');
@@ -219,7 +219,7 @@ describe('a treatment at a hive', () => {
     expect(put.notes).toBe('nur die Notiz');
 
     // A changed amount sends new details; the mite counts stay as they were.
-    await click(button(app.container, 'Behandlung 50 ml VarroMed Ch. L1 bearbeiten'));
+    await click(button(app.container, 'Behandlung 50 ml VarroMed Ch.-B. L1 bearbeiten'));
     d = dialog();
     await type(field(d, 'Menge (optional)'), '40');
     await submit(d, 'Speichern');
@@ -256,14 +256,14 @@ describe('a treatment at a hive', () => {
       }),
     ]);
     const app = await renderApp({ path: '/hives/h1' });
-    await click(button(app.container, `Behandlung ${shown} VarroMed Ch. L1 bearbeiten`));
+    await click(button(app.container, `Behandlung ${shown} VarroMed Ch.-B. L1 bearbeiten`));
     const d = dialog();
     expect(field(d, 'Menge (optional)').value).toBe(dose);
-    await type(field(d, 'Charge (optional)'), 'L2');
+    await type(field(d, 'Charge des Mittels (optional)'), 'L2');
     await submit(d, 'Speichern');
     expect(server.lastBody('PUT', '/api/actions/x2').details).toMatchObject({ quantity: stored, unit: sent, enteredQuantity: stored, enteredUnit: sent, lotNumber: 'L2' });
     // The list still shows it as entered.
-    expect(controls(app.container)).toContain(`Behandlung ${shown} VarroMed Ch. L2 bearbeiten`);
+    expect(controls(app.container)).toContain(`Behandlung ${shown} VarroMed Ch.-B. L2 bearbeiten`);
   });
 
   it('2.5 ml set to 3 ml (what the module would round it to) goes as entered, so the module takes 3 ml', async () => {
@@ -296,10 +296,10 @@ describe('a treatment at a hive', () => {
       }),
     ]);
     const app = await renderApp({ path: '/hives/h1' });
-    await click(button(app.container, 'Behandlung 3 ml VarroMed Ch. L1 bearbeiten'));
+    await click(button(app.container, 'Behandlung 3 ml VarroMed Ch.-B. L1 bearbeiten'));
     const d = dialog();
     expect(field(d, 'Menge (optional)').value).toBe('3');
-    await type(field(d, 'Charge (optional)'), 'L2');
+    await type(field(d, 'Charge des Mittels (optional)'), 'L2');
     if (dose !== null) await type(field(d, 'Menge (optional)'), dose);
     await submit(d, 'Speichern');
     const sent = server.lastBody('PUT', '/api/actions/x2').details as Record<string, unknown>;
@@ -434,7 +434,7 @@ describe('a treatment at an inspection', () => {
     server.inspections = [inspection({ actions: [treatment] })];
     let app = await renderApp({ path: '/inspections/i1/edit' });
     await click(button(app.container, 'Behandlung 50 ml VarroMed bearbeiten'));
-    await type(field(dialog(), 'Charge (optional)'), 'C7');
+    await type(field(dialog(), 'Charge des Mittels (optional)'), 'C7');
     await submit(dialog(), 'Übernehmen');
     await submit(app.container, 'Speichern');
     // Read without enteredQuantity and not changed: the quantity goes without it.
