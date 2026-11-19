@@ -594,6 +594,9 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 		if err := s.bookConsumption(ctx, tx, a); err != nil {
 			return err
 		}
+		if err := s.syncWithdrawalTask(ctx, tx, a.ID); err != nil {
+			return err
+		}
 		if isStatusChange(a) {
 			return recomputeStatus(ctx, tx, s.now(), a.HiveID)
 		}
@@ -690,6 +693,9 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 			return err
 		}
 		if err := s.syncConsumption(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := s.syncWithdrawalTask(ctx, tx, id); err != nil {
 			return err
 		}
 		if isStatusChange(a) || isStatusChange(old) {
@@ -802,6 +808,11 @@ func (s *Store) insertInspectionActions(ctx context.Context, tx *sql.Tx, actor A
 		}
 		if err := s.bookConsumption(ctx, tx, a); err != nil {
 			return 0, err
+		}
+		if a.Type == ActionTreatment {
+			if err := s.syncWithdrawalTask(ctx, tx, a.ID); err != nil {
+				return 0, err
+			}
 		}
 		delta += a.frameDelta()
 	}

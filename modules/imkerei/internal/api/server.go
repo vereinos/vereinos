@@ -180,6 +180,11 @@ type Store interface {
 	Attachment(ctx context.Context, actor store.Actor, kind, id, attID string) (store.Attachment, error)
 	DeleteAttachment(ctx context.Context, actor store.Actor, kind, id, attID string) error
 	ExportAttachment(ctx context.Context, sub, id string) (store.Attachment, error)
+	Tasks(ctx context.Context, actor store.Actor, apiary string) ([]store.Task, error)
+	UpdateTask(ctx context.Context, actor store.Actor, id string, c store.TaskChange) (store.Task, error)
+	CreateHarvestTask(ctx context.Context, actor store.Actor, hive, kind, harvestID, due string) (store.Task, bool, error)
+	TaskSettings(ctx context.Context, sub string) (bool, error)
+	SetTaskSettings(ctx context.Context, sub string, notify bool) error
 	files.Store
 }
 
@@ -406,6 +411,12 @@ func New(cfg Config) http.Handler {
 	// The choice of helpers is for those who may share apiaries.
 	mux.HandleFunc("GET /api/directory", s.apiRight(RightWrite, s.listDirectory))
 	mux.HandleFunc("GET /api/places", s.api(s.searchPlaces))
+	mux.HandleFunc("GET /api/tasks", s.api(s.listTasks))
+	mux.HandleFunc("POST /api/tasks", s.api(s.createTask))
+	mux.HandleFunc("PATCH /api/tasks/{id}", s.api(s.updateTask))
+	// The setting is the keeper's own: notifications go to keepers only.
+	mux.HandleFunc("GET /api/tasks/settings", s.api(s.getTaskSettings))
+	mux.HandleFunc("PUT /api/tasks/settings", s.api(s.putTaskSettings))
 
 	// The token is checked before any routing below /vos/, so wrong
 	// methods and unknown paths without a valid token get the same 401 as
@@ -692,6 +703,9 @@ var helperRoutes = map[string]bool{
 	"GET /api/apiaries/{id}/treatment-lots": false,
 	"GET /api/users/feed-types":             true,
 	"GET /api/treatment-products":           true,
+	"GET /api/tasks":                        false,
+	"POST /api/tasks":                       false,
+	"PATCH /api/tasks/{id}":                 false,
 }
 
 // helperRoute reports whether r is on a route RightHelp opens: an

@@ -478,7 +478,12 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		SalesSettings *salesSettingsExportJSON `json:"salesSettings"`
 		Sales         []saleJSON               `json:"sales"`
 		Customers     []customerJSON           `json:"customers"`
+		// Tasks are the tasks at its own apiaries, TaskSettings its
+		// setting of notifications, null without one.
+		Tasks        []taskJSON        `json:"tasks"`
+		TaskSettings *taskSettingsJSON `json:"taskSettings"`
 	}{
+		Tasks:               make([]taskJSON, 0, len(data.Tasks)),
 		Attachments:         make([]attachmentExportJSON, 0, len(data.Attachments)),
 		Sales:               make([]saleJSON, 0, len(data.Sales)),
 		Customers:           make([]customerJSON, 0, len(data.Customers)),
@@ -635,6 +640,12 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, c := range data.Customers {
 		out.Customers = append(out.Customers, customerOut(c))
+	}
+	for _, t := range data.Tasks {
+		out.Tasks = append(out.Tasks, s.taskOut(t))
+	}
+	if data.TaskSettings != nil {
+		out.TaskSettings = &taskSettingsJSON{data.TaskSettings.Notify}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Contract string           `json:"contract"`
@@ -1430,6 +1441,41 @@ var (
 				De: "Nur die Halterin oder der Halter (Recht imkerei.verkauf); Auskunft über /vos/export",
 				En: "Only the keeper (right imkerei.verkauf); access requests through /vos/export",
 			},
+		},
+		{
+			ID: "tasks", Storage: "tasks", Subjects: members, LegalBasis: contract, RecipientCategories: internalOnly,
+			Purpose: i18n{
+				De: "Erinnerung an Arbeiten am Volk (Honigraum geben, behandeln, füttern, Königin prüfen, einwintern, Ende der Wartezeit, Folgeschritte einer Ernte); auf Wunsch eine Benachrichtigung am Fälligkeitstag",
+				En: "Reminding of work at the hive (add a super, treat, feed, check the queen, prepare for winter, end of the withdrawal period, follow-ups of a harvest); on request a notification on the day it is due",
+			},
+			Categories: i18n{
+				De: "Volk und Stand, Art, Quelle (Durchsicht, Behandlung, Ernte) mit Kennung, Fälligkeitstag, Status, Zeitpunkt des Schließens, Tag der Benachrichtigung, Zeitstempel; kein Verfasser, kein „erledigt von“, kein Freitext",
+				En: "Hive and apiary, kind, source (inspection, treatment, harvest) with identifier, due day, status, time of closing, day of the notification, timestamps; no author, no \"done by\", no free text",
+			},
+			Retention: i18n{
+				De: "Offene Aufgaben solange das Volk besteht (mit Volk, Stand oder /vos/erase der Halterin oder des Halters); erledigte oder als nicht nötig markierte 90 Tage nach dem Schließen automatisch gelöscht (beim Start und stündlich)",
+				En: "Open tasks as long as the hive exists (with the hive, the apiary or /vos/erase of the keeper); done or dismissed ones are deleted automatically 90 days after closing (at start and every hour)",
+			},
+			Recipients: i18n{
+				De: keeperAndHelpers.De + ". VereinOS-Kern (im Verein): bei eingeschalteter Benachrichtigung die Halterin oder der Halter als Empfänger von task.due mit neutralem Titel, Zahl der fälligen Aufgaben, Standname und Link; der Kern bewahrt sie 90 Tage auf",
+				En: keeperAndHelpers.En + ". VereinOS core (within the club): with notifications switched on, the keeper as the recipient of task.due with a neutral title, the number of tasks due, the name of the apiary and a link; the core keeps them for 90 days",
+			},
+		},
+		{
+			ID: "task_settings", Storage: "task_settings", Subjects: members, LegalBasis: contract, RecipientCategories: noRecipients,
+			Purpose: i18n{
+				De: "Fällige Aufgaben nur auf ausdrücklichen Wunsch als Benachrichtigung senden (Vorgabe: aus)",
+				En: "Sending due tasks as a notification only on explicit request (default: off)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung des Kontos (je Modul), Schalter „Benachrichtigung“",
+				En: "Pseudonymous identifier of the account (per module), switch \"notification\"",
+			},
+			Retention: i18n{
+				De: "Bis die Person den Schalter ausschaltet (dann gelöscht) oder /vos/erase läuft",
+				En: "Until the person switches it off (then deleted) or /vos/erase runs",
+			},
+			Recipients: i18n{De: "Niemand; nur das Modul entscheidet damit über Benachrichtigungen", En: "Nobody; only the module decides on notifications with it"},
 		},
 		{
 			ID: "directory", Storage: "memory", LegalBasis: contract, RetentionDays: days(0),

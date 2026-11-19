@@ -26,11 +26,13 @@ import {
   useUpdateHarvest,
 } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { HarvestFollowUp } from '@/components/harvest-follow-up';
 import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, Loading } from '@/components/states';
 import { formatDate, formatNumber, numberText } from '@/lib/format';
+import { offerFollowUp } from '@/lib/follow-up';
 import { framesOf, lastLockedDay, waterOf, weightOf } from '@/lib/harvests';
 import { usePermissions } from '@/lib/permissions';
 import {
@@ -466,7 +468,16 @@ function ActionsSection({ harvest, offline, keeper }: { harvest: Harvest; offlin
   const completed = harvest.status === 'COMPLETED';
   const noWeight = harvest.totalWeight === undefined;
   const error = finalize.error ?? reopen.error ?? remove.error;
-  const doFinalize = () => finalize.mutate(undefined, { onSettled: () => setAsking(false) });
+  // Renders again once the follow-up wizard is offered after the finish.
+  const [, setOffered] = useState(0);
+  const doFinalize = () =>
+    finalize.mutate(undefined, {
+      onSuccess: () => {
+        offerFollowUp(harvest.id);
+        setOffered((n) => n + 1);
+      },
+      onSettled: () => setAsking(false),
+    });
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="harvest-actions-title">
@@ -539,6 +550,7 @@ function ActionsSection({ harvest, offline, keeper }: { harvest: Harvest; offlin
         )}
       </div>
       {keeper && <LotCreateDialog open={storing} preselect={harvest.id} onClose={() => setStoring(false)} />}
+      <HarvestFollowUp harvest={harvest} />
       <ConfirmDialog
         open={asking}
         title={t('harvest.actions.confirmTitle')}

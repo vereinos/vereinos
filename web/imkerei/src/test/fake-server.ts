@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Attachment } from '@/api/attachments';
 import { ACCOUNT_HEADER } from '@/lib/api';
+import { taskRoute } from './tasks-server';
 import {
   type Action,
   type ActionDetails,
@@ -27,6 +28,7 @@ import {
   type JarType,
   type LotTrace,
   type StockWarning,
+  type Task,
   type HiveStatus,
   type Inspection,
   type KeeperProfile,
@@ -429,6 +431,9 @@ export class FakeServer {
   uploadFail: { status: number; message: string } | undefined = undefined;
   /** Uploads wait for this before they answer (progress shows meanwhile). */
   uploadGate: Promise<void> | undefined = undefined;
+  /** Tasks of every apiary (test/tasks-server.ts); taskNotify the setting of the session. */
+  tasks: Task[] = [];
+  taskNotify = false;
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -1662,6 +1667,7 @@ export class FakeServer {
     }
 
     if (kind === 'directory' && method === 'GET') return json({ helpers: this.helpers, members: this.directory });
+    if (kind === 'tasks') return taskRoute(this, method, url, body, (a) => this.role(a));
 
     if (kind === 'hives') {
       if (!id && method === 'GET') {

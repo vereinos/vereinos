@@ -104,6 +104,8 @@ describe('the overview', () => {
         'GET /api/hives?includeInactive=true',
         'GET /api/inspections/status/overdue?apiaryId=all',
         `GET /api/inspections?apiaryId=all&status=SCHEDULED&endDate=${encodeURIComponent('2026-10-31T22:59:59.999Z')}`,
+        // The tasks of every apiary (W3), one query.
+        'GET /api/tasks?apiaryId=all&status=open',
       ].sort(),
     );
     expect(server.calls().filter((c) => c === 'GET /api/apiaries')).toHaveLength(1);

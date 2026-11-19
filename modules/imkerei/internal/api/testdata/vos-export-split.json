@@ -180,5 +180,7 @@
   "attachments": [],
   "salesSettings": null,
   "sales": [],
-  "customers": []
+  "customers": [],
+  "tasks": [],
+  "taskSettings": null
 }

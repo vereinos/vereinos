@@ -1,12 +1,13 @@
 import { expect, test } from '../../src/check.ts';
-import { createApiary, createHive, names, signIn, t, upToDate } from './steps.ts';
+import { createApiary, createHive, names, openMenuEntry, signIn, t, upToDate } from './steps.ts';
 
 // 3a-ii: a harvest in the surface. An apiary with two hives, the first
 // treated today with CheckMite+ (42 days withdrawal period) → "Ernte
 // starten" at the apiary → both hives, one frame each → "Ernte anlegen" →
 // the withdrawal warning above all else → total weight 12,4 kg, shared
 // 6,2 kg each → water content 19,0 with the rating of the server → finish
-// after the dialog → the harvest at the hive → reopen.
+// after the dialog → "Wie geht es weiter?" makes the follow-ups tasks → the
+// harvest at the hive → reopen → the tasks in the overview.
 test('Ernte', async ({ page, vos }, info) => {
   const n = names(info, 'Ernte');
   const second = `${n.hive} B`;
@@ -68,6 +69,15 @@ test('Ernte', async ({ page, vos }, info) => {
   await vos.check('Trotzdem abschließen?');
   await confirm.getByRole('button', { name: t('harvest.actions.confirm'), exact: true }).click();
   await expect(confirm).toBeHidden();
+  // W3: "Wie geht es weiter?" offers the follow-ups, all chosen; "Übernehmen" makes them tasks.
+  const next = page.getByRole('dialog', { name: t('tasks.followUp.title') });
+  await expect(next).toBeVisible();
+  await expect(next.getByLabel(t('tasks.followUp.REMOVE_SUPERS'), { exact: true })).toBeChecked();
+  await expect(next.getByLabel(t('tasks.followUp.PLAN_FEEDING'), { exact: true })).toBeChecked();
+  await expect(next.getByLabel(t('tasks.followUp.PLAN_TREATMENT'), { exact: true })).toBeChecked();
+  await vos.check('Ernte: Wie geht es weiter?');
+  await next.getByRole('button', { name: t('tasks.followUp.accept'), exact: true }).click();
+  await expect(next).toBeHidden();
   await expect(page.getByRole('button', { name: t('harvest.actions.reopen'), exact: true })).toBeVisible();
   await expect(page.getByText(t('harvest.status.COMPLETED'), { exact: true })).toBeVisible();
   await vos.check('Ernte abgeschlossen');
@@ -83,4 +93,26 @@ test('Ernte', async ({ page, vos }, info) => {
   await page.getByRole('button', { name: t('harvest.actions.reopen'), exact: true }).click();
   await expect(page.getByRole('button', { name: t('harvest.actions.finalize'), exact: true })).toBeVisible();
   await vos.check('Ernte wiedereröffnet');
+
+  // The tasks of the harvest in the overview: done with "Rückgängig", moved, not needed.
+  await openMenuEntry(page, 'nav.overview');
+  const tasks = page.getByRole('region', { name: t('tasks.title'), exact: true });
+  const doneButton = tasks.getByRole('button', { name: t('tasks.doneNamed', { kind: t('tasks.kind.REMOVE_SUPERS'), hive: n.hive }), exact: true });
+  await expect(doneButton).toBeVisible();
+  await vos.check('Übersicht: Aufgaben');
+  await doneButton.click();
+  await expect(doneButton).toBeHidden();
+  await expect(tasks.getByRole('button', { name: t('tasks.undo'), exact: true })).toBeVisible();
+  await vos.check('Aufgabe erledigt');
+  await tasks.getByRole('button', { name: t('tasks.moreNamed', { kind: t('tasks.kind.PLAN_FEEDING'), hive: n.hive }), exact: true }).click();
+  const move = page.getByRole('dialog', { name: t('tasks.menuTitle', { kind: t('tasks.kind.PLAN_FEEDING'), hive: n.hive }) });
+  await move.getByRole('button', { name: t('tasks.inAWeek'), exact: true }).click();
+  await vos.check('Aufgabe verschieben');
+  await move.getByRole('button', { name: t('tasks.move'), exact: true }).click();
+  await expect(move).toBeHidden();
+  await tasks.getByRole('button', { name: t('tasks.moreNamed', { kind: t('tasks.kind.PLAN_TREATMENT'), hive: n.hive }), exact: true }).click();
+  const treat = page.getByRole('dialog', { name: t('tasks.menuTitle', { kind: t('tasks.kind.PLAN_TREATMENT'), hive: n.hive }) });
+  await treat.getByRole('button', { name: t('tasks.notNeeded'), exact: true }).click();
+  await expect(treat).toBeHidden();
+  await expect(tasks.getByRole('button', { name: t('tasks.moreNamed', { kind: t('tasks.kind.PLAN_TREATMENT'), hive: n.hive }), exact: true })).toBeHidden();
 });

@@ -13,6 +13,7 @@ export * from './honey';
 export * from './inventory';
 export * from './records';
 export * from './sales';
+export * from './tasks';
 export * from './treatments';
 
 export const RIGHT_READ = 'imkerei.staende.lesen';
