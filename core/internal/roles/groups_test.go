@@ -585,3 +585,19 @@ func isConfirmation(reach int) func(error) bool {
 		return errors.As(err, &cerr) && cerr.Reach == reach
 	}
 }
+
+// ReachOfMembers counts as ReachIn: distinct eligible accounts, a member
+// named twice or without an eligible account counts once or not at all.
+func TestReachOfMembersCountsLikeReachIn(t *testing.T) {
+	f := newGroupFixture(t)
+	a := f.add("a", person{start: "2026-01-01"})
+	b := f.add("b", person{start: "2026-01-01", manual: true})
+	c := f.add("c", person{start: "2026-01-01", disabled: true})
+	want, err := f.svc.ReachIn(f.ctx, f.st.DB(), []string{ruleGroup, manGroup})
+	f.must(err)
+	got, err := f.svc.ReachOfMembers(f.ctx, f.st.DB(), []string{a, b, b, c, noGroup})
+	f.must(err)
+	if want != 2 || got != want {
+		t.Fatalf("ReachOfMembers = %d, ReachIn = %d, want 2 each", got, want)
+	}
+}

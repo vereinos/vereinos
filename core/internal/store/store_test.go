@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func openTest(t *testing.T) (*Store, string) {
@@ -285,5 +286,48 @@ func TestDeletedDataLeavesNoTrace(t *testing.T) {
 		if bytes.Contains(b, marker) {
 			t.Errorf("%s still contains deleted data (%d bytes)", filepath.Base(f), len(b))
 		}
+	}
+}
+
+// TestReadTxDoesNotWaitForWriter reads while another transaction holds
+// the write lock: the read neither waits for it nor sees its rows.
+func TestReadTxDoesNotWaitForWriter(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	if _, err := s.DB().ExecContext(ctx, `CREATE TABLE t (x INTEGER) STRICT`); err != nil {
+		t.Fatal(err)
+	}
+	inside, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- s.Tx(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO t VALUES (1)`); err != nil {
+				return err
+			}
+			close(inside)
+			<-release
+			return nil
+		})
+	}()
+	<-inside
+	rctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	var n int
+	err := s.ReadTx(rctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(rctx, `SELECT COUNT(*) FROM t`).Scan(&n)
+	})
+	close(release)
+	if err != nil {
+		t.Fatalf("ReadTx: %v", err)
+	}
+	if n != 0 {
+		t.Fatalf("read %d rows of an open write transaction, want 0", n)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Tx: %v", err)
+	}
+	errBoom := errors.New("boom")
+	if err := s.ReadTx(ctx, func(*sql.Tx) error { return errBoom }); !errors.Is(err, errBoom) {
+		t.Fatalf("ReadTx error = %v, want wrapped %v", err, errBoom)
 	}
 }

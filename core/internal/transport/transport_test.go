@@ -1,11 +1,11 @@
 package transport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -43,19 +43,24 @@ const (
 )
 
 // fakeAuth lets the request through by its header X-Test: "admin" has
-// core.transport.apply with a fresh session, "stale" without one,
-// "limited" (account acc-2, not admin) and "planer" (acc-3) with a fresh
-// session, "member"
-// not at all, "broken" fails, anything else is not signed in.
+// core.transport.apply and core.groups.read with a fresh session, "stale"
+// without one, "limited" (account acc-2, not admin) and "planer" (acc-3)
+// with a fresh session, "nogroups" like admin but without
+// core.groups.read, "member" not at all, "broken" fails, anything else is
+// not signed in.
 type fakeAuth struct{}
 
 func (fakeAuth) Authorize(r *http.Request, right access.Right) (access.Principal, error) {
-	if right != access.TransportApply {
+	who := r.Header.Get("X-Test")
+	switch {
+	case right == access.GroupsRead && who == "nogroups":
+		return access.Principal{}, access.ErrForbidden
+	case right != access.TransportApply && right != access.GroupsRead:
 		return access.Principal{}, errors.New("unexpected right " + string(right))
 	}
-	switch who := r.Header.Get("X-Test"); who {
-	case "admin", "stale":
-		return access.Principal{ID: acc1, Fresh: who == "admin"}, nil
+	switch who {
+	case "admin", "stale", "nogroups":
+		return access.Principal{ID: acc1, Fresh: who != "stale"}, nil
 	case "limited":
 		return access.Principal{ID: acc2, Fresh: true}, nil
 	case "planer":
@@ -168,6 +173,8 @@ type env struct {
 	groups *groups.Service
 	log    *audit.Log
 	st     *store.Store
+	// logs has what the handler logs.
+	logs lockedBuffer
 
 	mu      sync.Mutex
 	current stand.Stand
@@ -188,6 +195,25 @@ func prod() stand.Stand {
 		}}
 }
 
+// lockedBuffer is a bytes.Buffer for the log of the handler, whose
+// watchers write from their own goroutines.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
 // test is prod with both modules in 2026.11.0 and another log level.
 func test() stand.Stand {
 	s := prod()
@@ -203,7 +229,7 @@ func newEnv(t *testing.T) *env {
 	ctx, cancel := context.WithCancel(context.Background())
 	h, err := NewHandler(Options{Supervisor: e.sup, Audit: e.audit, Store: e.st, Roles: e.roles, Departments: e.depts, Groups: e.groups,
 		Confirmations: e.conf, Base: ctx, Poll: 5 * time.Millisecond,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger: slog.New(slog.NewTextHandler(&e.logs, nil)),
 		Current: func(ctx context.Context) (stand.Stand, error) {
 			e.mu.Lock()
 			s, err, stale := e.current, e.curErr, e.staleRoles

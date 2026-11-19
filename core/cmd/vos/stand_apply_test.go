@@ -69,7 +69,7 @@ var structurePlan = withNote(planAnswer("",
 		"rule": []any{map[string]any{"department": "tennis", "subtree": true, "fee_type": ""}}}, -1, ""),
 	structureStep("group_update", map[string]any{"group": "aktive", "name": "", "rule": []any{map[string]any{"department": "fussball", "subtree": false, "fee_type": "jugend"}}}, 2, "group:aktive"),
 	structureStep("role_group_bind", map[string]any{"role": "trainer", "group": "tennis"}, 0, "trainer@tennis"),
-	step("verify", "", "", "")), "key_missing", "groups.vereinsheim.rule")
+	step("verify", "", "", "")), "key_missing", "groups.vereinsheim.rule.tennis-jugend")
 
 var rolesPlan = planAnswer("", roleStep("role_create", "jugend", "Jugendwart", []string{"core.members.read"}, []string{}, -1),
 	roleStep("role_update", "kasse", "Kasse\u202e", []string{"kasse.bookings.write"}, []string{"kasse.bookings.read"}, 3), step("verify", "", "", ""))
@@ -140,9 +140,23 @@ func TestStandApply(t *testing.T) {
 			"2. fee_type_update: fussball/jugend: name -> \"Jugend\\u202e\"\n",
 			"3. group_create: tennis: rule group, name \"Tennis\"; rule tennis (with sub-departments)\n",
 			"4. group_update: aktive: rule -> fussball/jugend (affects 2 people; confirm group:aktive)\n",
-			"5. role_group_bind: trainer: bound to group tennis (affects 0 people; confirm trainer@tennis)\n",
-			"note: groups.vereinsheim.rule: the rule names a department or fee type production does not have",
-			"refused: the plan changes the club structure or hands out roles through groups"}, []string{"\u202e"}, ""},
+			"5. role_group_bind: trainer: bound to group tennis (affects nobody yet; confirm trainer@tennis)\n",
+			"note: groups.vereinsheim.rule.tennis-jugend: production has no department tennis-jugend; --with-departments brings it",
+			"refused: the plan creates or changes departments, fee types or groups, or hands out roles through groups.\n",
+			"which the web interface cannot give yet", "What works today: make the structure steps above by hand in Administration → Structure",
+			"then run vos stand apply again for the roles and modules; nothing was done\n"}, []string{"\u202e", "affects 0"}, ""},
+		{"a structure step without a right", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, structurePlan),
+			"POST " + transportApplyPath: reply(http.StatusForbidden, map[string]any{"error": "roles_forbidden", "rights": []string{"core.groups.write", "x\x1b[2J"}}),
+		}, 1, nil, []string{"\x1b"}, "the structure steps need the right core.groups.write, which you do not have"},
+		{"escalation at release", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, rolesPlan),
+			"POST " + transportApplyPath: reply(http.StatusForbidden, map[string]any{"error": "roles_forbidden"}),
+		}, 1, nil, nil, "you may not grant rights you do not hold yourself or hand out a role you may not assign"},
+		{"a structure step production does not take", map[string]http.HandlerFunc{
+			"POST " + transportPlanPath:  reply(http.StatusOK, structurePlan),
+			"POST " + transportApplyPath: reply(http.StatusConflict, map[string]any{"error": "structure_invalid"}),
+		}, 3, []string{"refused: production does not take a step of the club structure", "the log of the core names the step (journalctl -u vos-core)"}, nil, ""},
 		{"structure applied", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  sequence(structurePlan, emptyPlan),
 			"POST " + transportApplyPath: reply(http.StatusOK, map[string]any{"roles_applied": true, "verified": true}),

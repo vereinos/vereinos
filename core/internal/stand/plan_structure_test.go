@@ -92,7 +92,7 @@ func TestPlanStructure(t *testing.T) {
 			},
 			curr:  same,
 			steps: []Step{{Kind: StepRoleGroupBind, Role: "vorstand", Group: "helfer"}, {Kind: StepVerify}},
-			notes: []Note{{NoteKeyMissing, "groups.tennis.rule"}},
+			notes: []Note{{NoteKeyMissing, "groups.tennis.rule.tennis"}},
 		},
 		{
 			name: "a new fee type is missing without departments",
@@ -102,7 +102,7 @@ func TestPlanStructure(t *testing.T) {
 				s.Groups[1].Roles = []string{"kasse", "vorstand"}
 			},
 			curr:  same,
-			notes: []Note{{NoteKeyMissing, "groups.jugend.rule"}},
+			notes: []Note{{NoteKeyMissing, "groups.jugend.rule.fussball.familie"}},
 		},
 		{
 			name: "notes, never deletions",

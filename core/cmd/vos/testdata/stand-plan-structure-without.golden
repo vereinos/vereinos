@@ -2,21 +2,24 @@ testdata/stand-struct-test.json -> testdata/stand-struct-prod.json
 1. role_create: trainer: name "Trainer \u202e"; rights +core.members.read +core.roles.read +core.roles.write
    no command by hand: vos stand apply TARGET.json, confirmed in the browser
 2. group_create: ordner: manual group, name "Ordner"
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 3. group_update: aktive: name "Aktive" -> "Aktive Jugend"; rule -> fussball (with sub-departments)
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 4. role_group_bind: trainer: bound to group aktive
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   warning: everyone in group aktive gets the sensitive core.roles.write
 5. role_group_bind: vorstand: bound to group aktive
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
 6. role_group_bind: kasse: bound to group ordner
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
 7. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
    vos stand show --out NEW.json
    vos stand plan TARGET.json NEW.json
    sudo -u vereinos-supervisor vos-supervisor list
-note: groups.aktive.roles.admin: admin and built-in roles never come through a group; skipped
-note: groups.aktive.roles.kasse: bound only in production; a transport never removes a binding
+note: groups.aktive.roles.admin: admin and built-in roles never come through a group; skipped; if intended, give the role to accounts in Administration → Roles
+note: groups.aktive.roles.kasse: bound only in production; a transport never removes a binding; if it should go, remove it in Administration → Roles
 note: groups.helfer.kind: the group is of another kind in the target; the kind never changes, the group and its roles are skipped
-note: groups.tennis.rule: the rule names a department or fee type production does not have (--with-departments brings them); the group and its roles are skipped
-note: groups.vereinsheim.rule: the rule names a department or fee type production does not have (--with-departments brings them); the group and its roles are skipped
+note: groups.tennis.rule.fussball.erwachsene: production has no fee type erwachsene of department fussball; --with-departments brings it, or create it in Administration → Structure; the group and its roles are skipped
+note: groups.tennis.rule.tennis: production has no department tennis; --with-departments brings it, or create it in Administration → Structure; the group and its roles are skipped
+note: groups.vereinsheim.rule.tennis-jugend: production has no department tennis-jugend; --with-departments brings it, or create it in Administration → Structure; the group and its roles are skipped
+note: only the core knows how many people the bindings and rules above affect; vos stand apply shows it

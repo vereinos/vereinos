@@ -463,9 +463,9 @@ func (s *Service) ReachIn(ctx context.Context, q Querier, groups []string) (int,
 	return len(reached), nil
 }
 
-// ReachOfMembers returns the number of eligible accounts of members, read
-// in q, as ReachIn counts the members of a group: for a group as a plan
-// will leave it, whose members the caller computes.
+// ReachOfMembers returns the number of distinct eligible accounts of
+// members, read in q, as ReachIn counts the members of a group: for a
+// group as a plan will leave it, whose members the caller computes.
 func (s *Service) ReachOfMembers(ctx context.Context, q Querier, members []string) (int, error) {
 	if len(members) == 0 {
 		return 0, nil
@@ -474,13 +474,13 @@ func (s *Service) ReachOfMembers(ctx context.Context, q Querier, members []strin
 	if err != nil {
 		return 0, fmt.Errorf("roles: reach: %w", err)
 	}
-	n := 0
-	for _, m := range slices.Compact(slices.Sorted(slices.Values(members))) {
-		if _, ok := accounts[m]; ok {
-			n++
+	reached := map[string]bool{}
+	for _, m := range members {
+		if acc, ok := accounts[m]; ok {
+			reached[acc] = true
 		}
 	}
-	return n, nil
+	return len(reached), nil
 }
 
 // groupKind returns the kind of the group id; ErrGroupNotFound if there

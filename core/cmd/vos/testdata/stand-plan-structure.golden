@@ -2,41 +2,44 @@ testdata/stand-struct-test.json -> testdata/stand-struct-prod.json
 1. role_create: trainer: name "Trainer \u202e"; rights +core.members.read +core.roles.read +core.roles.write
    no command by hand: vos stand apply TARGET.json, confirmed in the browser
 2. department_create: tennis: name "Tennis"; at the top
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 3. department_create: tennis-jugend: name "Jugend"; below tennis
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 4. department_update: fussball: name "Fußball" -> "Fußball e.V."
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 5. fee_type_create: fussball/erwachsene: name "Erwachsene"
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 6. fee_type_create: tennis/voll: name "Voll"
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 7. fee_type_update: fussball/jugend: name "Jugend" -> "Jugendliche"
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 8. group_create: ordner: manual group, name "Ordner"
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 9. group_create: tennis: rule group, name "Tennis"; rule fussball/erwachsene, tennis (with sub-departments)
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 10. group_create: vereinsheim: rule group, name "Vereinsheim"; rule tennis-jugend
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 11. group_update: aktive: name "Aktive" -> "Aktive Jugend"; rule -> fussball (with sub-departments)
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Structure
 12. role_group_bind: trainer: bound to group aktive
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   warning: everyone in group aktive gets the sensitive core.roles.write
 13. role_group_bind: vorstand: bound to group aktive
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
 14. role_group_bind: kasse: bound to group ordner
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
 15. role_group_bind: trainer: bound to group tennis
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
+   warning: everyone in group tennis gets the sensitive core.roles.write
 16. role_group_bind: vorstand: bound to group vereinsheim
-   no command by hand: vos stand apply TARGET.json, confirmed in the browser
+   not by vos stand apply yet (docs/stand.md): by hand in Administration → Roles, section Groups
 17. verify: the new plan says "nothing to transport"; vos-supervisor list shows all modules running
    vos stand show --out NEW.json
    vos stand plan TARGET.json NEW.json
    sudo -u vereinos-supervisor vos-supervisor list
 note: departments.fussball-a.parent: the department lies elsewhere in the target; a transport never moves departments, move it by hand
-note: groups.aktive.roles.admin: admin and built-in roles never come through a group; skipped
-note: groups.aktive.roles.kasse: bound only in production; a transport never removes a binding
+note: groups.aktive.roles.admin: admin and built-in roles never come through a group; skipped; if intended, give the role to accounts in Administration → Roles
+note: groups.aktive.roles.kasse: bound only in production; a transport never removes a binding; if it should go, remove it in Administration → Roles
 note: groups.helfer.kind: the group is of another kind in the target; the kind never changes, the group and its roles are skipped
-note: groups.tennis.roles.fehlt: the role is neither in production nor created by the plan; skipped
+note: groups.tennis.roles.fehlt: the role is neither in production nor in the stand file; skipped; create it in the test installation and take the stand file again
+note: only the core knows how many people the bindings and rules above affect; vos stand apply shows it

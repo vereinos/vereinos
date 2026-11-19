@@ -66,6 +66,21 @@ func (s *Store) Tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return inTx(ctx, s.db, fn)
 }
 
+// ReadTx runs fn in a read transaction (BEGIN DEFERRED): fn sees one
+// snapshot of the database without taking the write lock, so it never
+// waits for or holds up a writer. It always rolls back; fn must not write.
+func (s *Store) ReadTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("store: begin read transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx); err != nil {
+		return fmt.Errorf("store: read transaction: %w", err)
+	}
+	return nil
+}
+
 // SchemaVersion returns the highest applied migration version.
 func (s *Store) SchemaVersion(ctx context.Context) (int, error) {
 	return schemaVersion(ctx, s.db)

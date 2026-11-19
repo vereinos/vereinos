@@ -400,18 +400,27 @@ func stepList(p Plan) []string {
 		out = append(out, "role "+c.ID)
 	}
 	for _, s := range p.Steps {
-		switch s.Kind {
-		case stand.StepDepartmentCreate, stand.StepDepartmentUpdate:
-			out = append(out, "department "+s.Department)
-		case stand.StepFeeTypeCreate, stand.StepFeeTypeUpdate:
-			out = append(out, "fee_type "+s.Department+"/"+s.FeeType)
-		case stand.StepGroupCreate, stand.StepGroupUpdate:
-			out = append(out, "group "+s.Group)
-		case stand.StepRoleGroupBind:
-			out = append(out, "bind "+s.Role+"@"+s.Group)
+		if s.IsStructure() {
+			out = append(out, stepSubject(s))
 		}
 	}
 	return out
+}
+
+// stepSubject names structure step s by its keys: "department tennis",
+// "fee_type tennis/voll", "group aktive", "bind trainer@aktive".
+func stepSubject(s stand.Step) string {
+	switch s.Kind {
+	case stand.StepDepartmentCreate, stand.StepDepartmentUpdate:
+		return "department " + s.Department
+	case stand.StepFeeTypeCreate, stand.StepFeeTypeUpdate:
+		return "fee_type " + s.Department + "/" + s.FeeType
+	case stand.StepGroupCreate, stand.StepGroupUpdate:
+		return "group " + s.Group
+	case stand.StepRoleGroupBind:
+		return "bind " + s.Role + "@" + s.Group
+	}
+	return s.Kind
 }
 
 // split puts items, joined with ",", into details under key, key_2, …,

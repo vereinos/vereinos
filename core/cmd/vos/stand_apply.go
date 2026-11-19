@@ -25,6 +25,9 @@ const (
 
 var planIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// withDepartmentsHelp is the help of --with-departments of plan and apply.
+const withDepartmentsHelp = "also transport departments and fee types (off by default: many clubs maintain them in production)"
+
 // corePlan is the answer of POST transportPlanPath.
 type corePlan struct {
 	PlanID     string     `json:"plan_id"`
@@ -175,11 +178,17 @@ func refusalLines(code string) string {
 	case "too_many_roles":
 		return fmt.Sprintf("refused: the plan has more than %d role steps; change some roles by hand in Administration → Roles and run vos stand apply again", maxRoleSteps)
 	case "confirmation_required":
-		return "refused: the plan changes the club structure or hands out roles through groups (affects … people above);\nvos stand apply cannot confirm that, it needs the confirmation of each step on the transport page; nothing was done"
+		return "refused: the plan creates or changes departments, fee types or groups, or hands out roles through groups.\n" +
+			"Each such step needs a confirmation with the number of people it affects, which the web interface cannot give yet;\n" +
+			"until it can, a transport does not apply these steps, neither here nor on the transport page (docs/stand.md).\n" +
+			"What works today: make the structure steps above by hand in " + adminStructure + " and bind the roles in " + adminRoles + ",\n" +
+			"then run vos stand apply again for the roles and modules; nothing was done"
 	case "structure_conflict":
-		return "refused: production has a department, fee type or group of the same name under another key; rename one of them and run vos stand apply again; nothing was done"
+		return "refused: production has a department, fee type or group of the same name under another key; rename one of them and run vos stand apply again;\n" +
+			"the log of the core names the step (journalctl -u vos-core); nothing was done"
 	case "structure_invalid":
-		return "refused: production does not take a step of the club structure, such as a name it does not allow or one entry too many; nothing was done"
+		return "refused: production does not take a step of the club structure, such as a name it does not allow or one entry too many;\n" +
+			"the log of the core names the step (journalctl -u vos-core); nothing was done"
 	}
 	return fmt.Sprintf("refused (%s); nothing was done", printable(code))
 }
@@ -202,7 +211,7 @@ type transportJob struct {
 func (c *cli) standApply(args []string) error {
 	set, flagURL := flags("stand apply")
 	withLog := set.Bool("log", false, "after an update of the core, print the log of vos-upgrade")
-	withDepts := set.Bool("with-departments", false, "transport departments and fee types as well")
+	withDepts := set.Bool("with-departments", false, withDepartmentsHelp)
 	pos, err := parse(set, args, 1)
 	if err != nil {
 		return err
@@ -239,6 +248,9 @@ func (c *cli) standApply(args []string) error {
 	shorter := hasNote(notes, stand.NoteRetentionShorter)
 	for i, s := range p.Steps {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, applyStepLine(s))
+		if rights := sensitiveRights(s.step(), stand.Stand{}, target); len(rights) > 0 {
+			fmt.Fprintf(&b, "   warning: everyone in group %s gets the sensitive %s\n", s.Group, strings.Join(rights, ", "))
+		}
 		if s.Kind == stand.StepConfigSet {
 			for _, l := range configCommands(s.step(), shorter) {
 				fmt.Fprintf(&b, "   %s\n", l)
@@ -253,7 +265,7 @@ func (c *cli) standApply(args []string) error {
 	for _, bl := range p.Blockers {
 		fmt.Fprintf(&b, "blocked: %s\n", blockerLine(stand.Blocker{Code: bl.Code, Module: bl.Module, Side: bl.Side, From: bl.From, To: bl.To, Key: bl.Key}))
 	}
-	writeNotes(&b, notes, len(p.Steps) > 0)
+	writeNotes(&b, notes, len(p.Steps) > 0, *withDepts)
 	switch {
 	case p.Refusal == "nothing_to_transport":
 		b.WriteString("nothing to transport\n")
@@ -339,6 +351,8 @@ func (c *cli) applyRefused(err error) error {
 		}
 	}
 	switch {
+	case isAPIError(err, http.StatusForbidden, "roles_forbidden"):
+		return rolesForbidden(err)
 	case isAPIError(err, http.StatusConflict, "plan_changed"):
 		return errors.New("the stand of production changed while the plan was shown; nothing was done, run vos stand apply again")
 	case isAPIError(err, http.StatusConflict, "busy"):
@@ -352,6 +366,21 @@ func (c *cli) applyRefused(err error) error {
 		return errors.New("vos stand apply works only in the web terminal, with a confirmation in the browser next to it")
 	}
 	return transportAPIError(err)
+}
+
+// rolesForbidden explains 403 roles_forbidden: the missing rights for the
+// structure when the core names them, else the rules against privilege
+// escalation.
+func rolesForbidden(err error) error {
+	var ae *apiError
+	var rights []string
+	if errors.As(err, &ae) {
+		rights = slices.DeleteFunc(slices.Clone(ae.rights), func(r string) bool { return !stand.IsRight(r) })
+	}
+	if len(rights) > 0 {
+		return fmt.Errorf("refused: the structure steps need the right %s, which you do not have; ask an administrator; nothing was done", listRights(rights, "and"))
+	}
+	return errors.New("refused: you may not grant rights you do not hold yourself or hand out a role you may not assign (docs/rollen.md); nothing was done")
 }
 
 func transportAPIError(err error) error {

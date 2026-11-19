@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
@@ -161,7 +162,7 @@ func (h *Handler) addReach(ctx context.Context, q Querier, p *Plan, c club) erro
 	rules := map[string][]stand.RuleLine{}
 	created := map[string]bool{}
 	today := h.opts.Roles.Today()
-	reachOfGroup := func(key string) (int, error) {
+	countGroup := func(key string) (int, error) {
 		if rule, ok := rules[key]; ok {
 			lines, _ := in.rule(rule, true)
 			members, err := groups.MembersReachedByRule(ctx, q, lines, today)
@@ -178,6 +179,19 @@ func (h *Handler) addReach(ctx context.Context, q Querier, p *Plan, c club) erro
 			return 0, errPlanChanged
 		}
 		return h.opts.Roles.ReachIn(ctx, q, []string{g.ID})
+	}
+	// cache holds the reach per group key: all bindings of a group reach
+	// the same people. A new rule drops the entry.
+	cache := map[string]int{}
+	reachOfGroup := func(key string) (int, error) {
+		if n, ok := cache[key]; ok {
+			return n, nil
+		}
+		n, err := countGroup(key)
+		if err == nil {
+			cache[key] = n
+		}
+		return n, err
 	}
 	for i := range p.Steps {
 		s := &p.Steps[i]
@@ -209,6 +223,7 @@ func (h *Handler) addReach(ctx context.Context, q Querier, p *Plan, c club) erro
 		case stand.StepGroupUpdate:
 			if s.Rule != nil {
 				rules[s.Group] = s.Rule
+				delete(cache, s.Group)
 			}
 			if g, ok := in.group[s.Group]; !ok || len(c.bound[g.ID]) == 0 {
 				continue
@@ -249,6 +264,14 @@ func (p Plan) reaches() map[string]int {
 
 // hasStructure reports whether p has a step of the club structure.
 func (p Plan) hasStructure() bool { return slices.ContainsFunc(p.Steps, stand.Step.IsStructure) }
+
+// showsStructure reports whether p tells anything about the departments
+// and groups of production: a structure step or a note on them.
+func (p Plan) showsStructure() bool {
+	return p.hasStructure() || slices.ContainsFunc(p.Notes, func(n stand.Note) bool {
+		return strings.HasPrefix(n.Path, "departments.") || strings.HasPrefix(n.Path, "groups.")
+	})
+}
 
 // confirmed reports whether the release confirms p: confirm_structure for
 // a plan with structure steps, and the reach of every step that has one
@@ -302,19 +325,24 @@ func (p Plan) needs() []access.Right {
 }
 
 // applyIn applies the role and structure steps of p in tx as by, after
-// checking that by holds the rights p.needs. Every service runs its own
+// checking that by holds the rights p.needs (access.Forbidden with the
+// missing ones otherwise). Every service runs its own
 // checks and guards in tx; a reach that differs from the plan is
 // errPlanChanged. Any error leaves tx to be rolled back: nothing of the
 // plan stays.
 func (h *Handler) applyIn(ctx context.Context, tx *sql.Tx, by audit.Actor, p Plan) error {
+	var missing []access.Right
 	for _, right := range p.needs() {
 		ok, err := h.opts.Roles.HasRightTx(ctx, tx, by.ID, right)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			return access.ErrForbidden
+			missing = append(missing, right)
 		}
+	}
+	if len(missing) > 0 {
+		return access.Forbidden(missing...)
 	}
 	if len(p.changes) > 0 {
 		if err := h.opts.Roles.ApplyDefinitionsTx(ctx, tx, by, roles.Origin{Source: Source}, p.changes); err != nil {
@@ -329,95 +357,105 @@ func (h *Handler) applyIn(ctx context.Context, tx *sql.Tx, by audit.Actor, p Pla
 		return err
 	}
 	in := c.ids()
-	d, g := h.opts.Departments, h.opts.Groups
 	for _, s := range p.Steps {
-		switch s.Kind {
-		case stand.StepDepartmentCreate:
-			parent := ""
-			if s.Parent != "" {
-				var ok bool
-				if parent, ok = in.dept[s.Parent]; !ok {
-					return errPlanChanged
-				}
+		if err := h.applyStep(ctx, tx, by, in, s); err != nil {
+			// Kind and keys only: the log and the answer never carry names.
+			return fmt.Errorf("%s: %w", stepSubject(s), err)
+		}
+	}
+	return nil
+}
+
+// applyStep applies the structure step s in tx as by; in are the IDs of
+// the keys, which it updates for what it creates. Other steps do nothing.
+func (h *Handler) applyStep(ctx context.Context, tx *sql.Tx, by audit.Actor, in ids, s stand.Step) error {
+	d, g := h.opts.Departments, h.opts.Groups
+	switch s.Kind {
+	case stand.StepDepartmentCreate:
+		parent := ""
+		if s.Parent != "" {
+			var ok bool
+			if parent, ok = in.dept[s.Parent]; !ok {
+				return errPlanChanged
 			}
-			nd, err := d.CreateTx(ctx, tx, by, departments.NewDepartment{Name: s.Name, Key: s.Department, ParentID: parent}, Source)
-			if err != nil {
-				return err
-			}
-			in.dept[nd.Key], in.fee[nd.Key] = nd.ID, map[string]string{}
-		case stand.StepDepartmentUpdate:
-			id, ok := in.dept[s.Department]
+		}
+		nd, err := d.CreateTx(ctx, tx, by, departments.NewDepartment{Name: s.Name, Key: s.Department, ParentID: parent}, Source)
+		if err != nil {
+			return err
+		}
+		in.dept[nd.Key], in.fee[nd.Key] = nd.ID, map[string]string{}
+	case stand.StepDepartmentUpdate:
+		id, ok := in.dept[s.Department]
+		if !ok {
+			return errPlanChanged
+		}
+		if _, err := d.UpdateTx(ctx, tx, by, id, departments.DepartmentChanges{Name: &s.Name}, Source); err != nil {
+			return err
+		}
+	case stand.StepFeeTypeCreate:
+		id, ok := in.dept[s.Department]
+		if !ok {
+			return errPlanChanged
+		}
+		f, err := d.CreateFeeTypeTx(ctx, tx, by, id, departments.NewFeeType{Name: s.Name, Key: s.FeeType}, Source)
+		if err != nil {
+			return err
+		}
+		in.fee[s.Department][f.Key] = f.ID
+	case stand.StepFeeTypeUpdate:
+		id, ok := in.fee[s.Department][s.FeeType]
+		if !ok {
+			return errPlanChanged
+		}
+		if _, err := d.UpdateFeeTypeTx(ctx, tx, by, id, departments.FeeTypeChanges{Name: &s.Name}, Source); err != nil {
+			return err
+		}
+	case stand.StepGroupCreate:
+		ng := groups.NewGroup{Name: s.Name, Key: s.Group, Kind: groups.Kind(s.GroupKind)}
+		if ng.Kind == groups.KindRule {
+			rule, ok := in.rule(s.Rule, false)
 			if !ok {
 				return errPlanChanged
 			}
-			if _, err := d.UpdateTx(ctx, tx, by, id, departments.DepartmentChanges{Name: &s.Name}, Source); err != nil {
-				return err
-			}
-		case stand.StepFeeTypeCreate:
-			id, ok := in.dept[s.Department]
+			ng.Rule = rule
+		}
+		created, err := g.CreateTx(ctx, tx, by, ng, Source)
+		if err != nil {
+			return err
+		}
+		in.group[created.Key] = created
+	case stand.StepGroupUpdate:
+		cur, ok := in.group[s.Group]
+		if !ok {
+			return errPlanChanged
+		}
+		var ch groups.Changes
+		if s.Name != "" {
+			ch.Name = &s.Name
+		}
+		if s.Rule != nil {
+			rule, ok := in.rule(s.Rule, false)
 			if !ok {
 				return errPlanChanged
 			}
-			f, err := d.CreateFeeTypeTx(ctx, tx, by, id, departments.NewFeeType{Name: s.Name, Key: s.FeeType}, Source)
-			if err != nil {
-				return err
-			}
-			in.fee[s.Department][f.Key] = f.ID
-		case stand.StepFeeTypeUpdate:
-			id, ok := in.fee[s.Department][s.FeeType]
-			if !ok {
-				return errPlanChanged
-			}
-			if _, err := d.UpdateFeeTypeTx(ctx, tx, by, id, departments.FeeTypeChanges{Name: &s.Name}, Source); err != nil {
-				return err
-			}
-		case stand.StepGroupCreate:
-			ng := groups.NewGroup{Name: s.Name, Key: s.Group, Kind: groups.Kind(s.GroupKind)}
-			if ng.Kind == groups.KindRule {
-				rule, ok := in.rule(s.Rule, false)
-				if !ok {
-					return errPlanChanged
-				}
-				ng.Rule = rule
-			}
-			created, err := g.CreateTx(ctx, tx, by, ng, Source)
-			if err != nil {
-				return err
-			}
-			in.group[created.Key] = created
-		case stand.StepGroupUpdate:
-			cur, ok := in.group[s.Group]
-			if !ok {
-				return errPlanChanged
-			}
-			var ch groups.Changes
-			if s.Name != "" {
-				ch.Name = &s.Name
-			}
-			if s.Rule != nil {
-				rule, ok := in.rule(s.Rule, false)
-				if !ok {
-					return errPlanChanged
-				}
-				ch.Rule = &rule
-			}
-			if _, err := g.UpdateTx(ctx, tx, by, cur.ID, ch, Source); err != nil {
-				return err
-			}
-			if err := h.sameReach(ctx, tx, s, cur.ID); err != nil {
-				return err
-			}
-		case stand.StepRoleGroupBind:
-			grp, ok := in.group[s.Group]
-			if !ok {
-				return errPlanChanged
-			}
-			if err := h.opts.Roles.BindGroupTx(ctx, tx, by, roles.Origin{Source: Source}, s.Role, grp.ID, s.Reach); err != nil {
-				return err
-			}
-			if err := h.sameReach(ctx, tx, s, grp.ID); err != nil {
-				return err
-			}
+			ch.Rule = &rule
+		}
+		if _, err := g.UpdateTx(ctx, tx, by, cur.ID, ch, Source); err != nil {
+			return err
+		}
+		if err := h.sameReach(ctx, tx, s, cur.ID); err != nil {
+			return err
+		}
+	case stand.StepRoleGroupBind:
+		grp, ok := in.group[s.Group]
+		if !ok {
+			return errPlanChanged
+		}
+		if err := h.opts.Roles.BindGroupTx(ctx, tx, by, roles.Origin{Source: Source}, s.Role, grp.ID, s.Reach); err != nil {
+			return err
+		}
+		if err := h.sameReach(ctx, tx, s, grp.ID); err != nil {
+			return err
 		}
 	}
 	return nil

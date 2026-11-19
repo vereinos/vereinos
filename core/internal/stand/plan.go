@@ -82,7 +82,9 @@ const (
 	NoteGroupKindDiffers = "group_kind_differs"
 	// NoteKeyMissing: the rule of a group names a department or fee type
 	// production does not have and the plan does not create; the group and
-	// its bindings are skipped.
+	// its bindings are skipped. The path ends in the missing key:
+	// groups.<group>.rule.<department> or …rule.<department>.<fee type>,
+	// one note per missing line.
 	NoteKeyMissing = "key_missing"
 	// NoteBindingOnlyCurrent: a role is bound to the group only in
 	// production. A transport never removes bindings.
@@ -380,11 +382,20 @@ func structureSteps(target, current Stand, creates []Step, opts Options) (steps 
 			note(NoteGroupKindDiffers, path+".kind")
 			continue
 		}
-		if slices.ContainsFunc(t.Rule, func(l RuleLine) bool {
+		missing := false
+		for _, l := range t.Rule {
 			fs, ok := fees[l.Department]
-			return !ok || (l.FeeType != "" && !fs[l.FeeType])
-		}) {
-			note(NoteKeyMissing, path+".rule")
+			switch {
+			case !ok:
+				note(NoteKeyMissing, path+".rule."+l.Department)
+			case l.FeeType != "" && !fs[l.FeeType]:
+				note(NoteKeyMissing, path+".rule."+l.Department+"."+l.FeeType)
+			default:
+				continue
+			}
+			missing = true
+		}
+		if missing {
 			continue
 		}
 		switch {

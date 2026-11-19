@@ -218,6 +218,30 @@ func TestPlanStructureReach(t *testing.T) {
 	}
 }
 
+// A plan that tells about the departments and groups of production needs
+// core.groups.read as well, as GET /api/v1/stand: its keys, notes and
+// reach. A plan without them does not.
+func TestPlanStructureNeedsGroupsRead(t *testing.T) {
+	c := newClubEnv(t)
+	target := c.withGroup(t)
+	p := planWith(t, c.env, target, false)
+	if rec := c.do("nogroups", PlanPath, planBody(target, false)); rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "reach") {
+		t.Fatalf("plan without core.groups.read: %d %s", rec.Code, rec.Body)
+	}
+	if code, body := apply(c.env, "nogroups", target, p.PlanID, confirmAll(p)); code != http.StatusForbidden || strings.Contains(body, "reach") {
+		t.Fatalf("apply without core.groups.read: %d %s", code, body)
+	}
+	// A note on a group alone tells about production too.
+	kind := c.prodStand(t)
+	kind.Groups[0].Kind, kind.Groups[0].Rule = stand.KindManual, []stand.RuleLine{}
+	if rec := c.do("nogroups", PlanPath, planBody(kind, false)); rec.Code != http.StatusForbidden {
+		t.Fatalf("plan with a note on a group without core.groups.read: %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do("nogroups", PlanPath, planBody(c.prodStand(t), false)); rec.Code != http.StatusOK {
+		t.Fatalf("plan without structure without core.groups.read: %d %s", rec.Code, rec.Body)
+	}
+}
+
 // Without confirm_structure or with a wrong confirm_reach the core names
 // the reach; a reach that changes since the plan changes the plan.
 // Nothing changes in either case.
@@ -351,6 +375,10 @@ func TestApplyStructureAllOrNothing(t *testing.T) {
 		body != `{"error":"structure_invalid"}` {
 		t.Fatalf("%d %s", code, body)
 	}
+	// The log names the refused step by its keys, never by a name.
+	if logs := c.logs.String(); !strings.Contains(logs, "bind trainer@aktive") || strings.Contains(logs, "Tennis") {
+		t.Fatalf("log: %s", logs)
+	}
 	// Only the two entries of the transport itself, in the fake log.
 	if c.snapshot(t) != before || len(c.audit.all()) != 2 || c.audit.all()[1].Details["roles_applied"] != "false" {
 		t.Fatalf("something changed: %+v", c.audit.all())
@@ -376,11 +404,12 @@ func TestApplyStructureGuards(t *testing.T) {
 		name, who string
 		target    stand.Stand
 		with      bool
+		want      string
 	}{
-		{"binding a role the person may not assign", "planer", bind, false},
-		{"a rule that reaches new members", "planer", widen, false},
-		{"a group without core.groups.write", "limited", newGroup, false},
-		{"a department without core.departments.write", "limited", newDept, true},
+		{"binding a role the person may not assign", "planer", bind, false, `{"error":"roles_forbidden"}`},
+		{"a rule that reaches new members", "planer", widen, false, `{"error":"roles_forbidden"}`},
+		{"a group without core.groups.write", "limited", newGroup, false, `{"error":"roles_forbidden","rights":["core.groups.write"]}`},
+		{"a department without core.departments.write", "limited", newDept, true, `{"error":"roles_forbidden","rights":["core.departments.write"]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := planWith(t, c.env, tc.target, tc.with)
@@ -390,7 +419,7 @@ func TestApplyStructureGuards(t *testing.T) {
 			before := c.snapshot(t)
 			n := len(c.audit.all())
 			extra := fmt.Sprintf(`,"with_departments":%v`, tc.with) + confirmAll(p)
-			if code, body := apply(c.env, tc.who, tc.target, p.PlanID, extra); code != http.StatusForbidden || body != `{"error":"roles_forbidden"}` {
+			if code, body := apply(c.env, tc.who, tc.target, p.PlanID, extra); code != http.StatusForbidden || body != tc.want {
 				t.Fatalf("%d %s", code, body)
 			}
 			if c.snapshot(t) != before || len(c.audit.all()) != n+2 {

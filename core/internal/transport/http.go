@@ -123,7 +123,23 @@ func (h *Handler) known(right string) bool { return h.opts.Roles.Catalog().Has(a
 
 // authorize answers unless the request has access.TransportApply.
 func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
-	p, err := h.auth.Authorize(r, access.TransportApply)
+	return h.authorizeRight(w, r, access.TransportApply)
+}
+
+// mayReadStructure answers unless the request may see what plan tells
+// about the departments and groups of production: their keys, kinds,
+// bindings and reach need access.GroupsRead, as GET /api/v1/stand does.
+func (h *Handler) mayReadStructure(w http.ResponseWriter, r *http.Request, plan Plan) bool {
+	if !plan.showsStructure() {
+		return true
+	}
+	_, ok := h.authorizeRight(w, r, access.GroupsRead)
+	return ok
+}
+
+// authorizeRight answers unless the request has right.
+func (h *Handler) authorizeRight(w http.ResponseWriter, r *http.Request, right access.Right) (access.Principal, bool) {
+	p, err := h.auth.Authorize(r, right)
 	switch {
 	case err == nil:
 		return p, true
@@ -153,9 +169,6 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool
 	return body, true
 }
 
-// errRollback ends the transaction of a plan: it only reads.
-var errRollback = errors.New("transport: plan only")
-
 // planIn plans target against cur with the departments and groups read in
 // q, and adds the reach of its steps.
 func (h *Handler) planIn(ctx context.Context, q Querier, target, cur stand.Stand, opts stand.Options) (Plan, error) {
@@ -173,22 +186,21 @@ func (h *Handler) planIn(ctx context.Context, q Querier, target, cur stand.Stand
 	return p, nil
 }
 
-// planned plans target against the own stand in a transaction it rolls
-// back: it changes nothing.
+// planned plans target against the own stand in a read transaction: the
+// structure and the reach come from one snapshot, and no writer of the
+// core waits for the plan. release plans again in its write transaction.
 func (h *Handler) planned(ctx context.Context, target stand.Stand, opts stand.Options) (Plan, error) {
 	cur, err := h.opts.Current(ctx)
 	if err != nil {
 		return Plan{}, err
 	}
 	var p Plan
-	err = h.opts.Store.Tx(ctx, func(tx *sql.Tx) error {
+	err = h.opts.Store.ReadTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		if p, err = h.planIn(ctx, tx, target, cur, opts); err != nil {
-			return err
-		}
-		return errRollback
+		p, err = h.planIn(ctx, tx, target, cur, opts)
+		return err
 	})
-	if !errors.Is(err, errRollback) {
+	if err != nil {
 		return Plan{}, err
 	}
 	return p, nil
@@ -263,7 +275,7 @@ func (h *Handler) plan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, ok := h.current(w, r, target, opts)
-	if !ok {
+	if !ok || !h.mayReadStructure(w, r, p) {
 		return
 	}
 	holders, err := h.holders(r.Context(), p)
@@ -324,7 +336,7 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan, ok := h.current(w, r, target, stand.Options{WithDepartments: in.WithDepartments})
-	if !ok {
+	if !ok || !h.mayReadStructure(w, r, plan) {
 		return
 	}
 	if status, code := h.check(plan, *in.PlanID); code != "" {
@@ -350,6 +362,11 @@ func (h *Handler) apply(w http.ResponseWriter, r *http.Request) {
 			Error        string `json:"error"`
 			RolesApplied bool   `json:"roles_applied"`
 		}{out.code, true})
+	case out.code != "" && len(out.rights) > 0:
+		writeJSON(w, out.status, struct {
+			Error  string         `json:"error"`
+			Rights []access.Right `json:"rights"`
+		}{out.code, out.rights})
 	case out.code != "":
 		writeError(w, out.status, out.code)
 	case out.job != nil:
@@ -488,6 +505,9 @@ type outcome struct {
 	verified     bool
 	status       int
 	code         string
+	// rights are the missing rights of a structure step for
+	// roles_forbidden; none for the rules against privilege escalation.
+	rights []access.Right
 }
 
 // release runs plan: with module updates it first checks that the
@@ -545,7 +565,11 @@ func (h *Handler) release(ctx context.Context, rq requester, target stand.Stand,
 				h.log.InfoContext(ctx, "transport: role and structure steps refused; none was applied", "plan", plan.ID, "code", code, "err", err)
 			}
 			h.finished(dctx, actor, plan.ID, map[string]string{"result": modules.JobFailed, "code": code, "verified": "false", "roles_applied": "false"})
-			return outcome{status: status, code: code}
+			var fe *access.ForbiddenError
+			if !errors.As(err, &fe) {
+				fe = &access.ForbiddenError{}
+			}
+			return outcome{status: status, code: code, rights: fe.Rights}
 		}
 		out.rolesApplied = true
 		h.log.InfoContext(ctx, "transport: role and structure steps applied", "plan", plan.ID, "roles", len(plan.changes),

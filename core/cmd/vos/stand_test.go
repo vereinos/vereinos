@@ -375,3 +375,31 @@ func TestStandPlanExitCodes(t *testing.T) {
 		})
 	}
 }
+
+func TestAffects(t *testing.T) {
+	for n, want := range map[int]string{0: "affects nobody yet", 1: "affects 1 person", 2: "affects 2 people", 40: "affects 40 people"} {
+		if got := affects(n); got != want {
+			t.Errorf("affects(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestMissingKey(t *testing.T) {
+	cases := []struct {
+		path      string
+		withDepts bool
+		want      string
+	}{
+		{"groups.tennis.rule.tennis", false, "production has no department tennis; --with-departments brings it, or create it in Administration → Structure"},
+		{"groups.jugend.rule.fussball.familie", false, "production has no fee type familie of department fussball; --with-departments brings it"},
+		{"groups.tennis.rule.tennis", true, "neither production nor the stand file has the department tennis; fix the rule in the test installation"},
+	}
+	for _, tc := range cases {
+		if got := missingKey(tc.path, tc.withDepts); !strings.HasPrefix(got, tc.want) {
+			t.Errorf("missingKey(%q, %v) = %q, want %q", tc.path, tc.withDepts, got, tc.want)
+		}
+		if got := missingKey(tc.path, tc.withDepts); tc.withDepts && strings.Contains(got, "--with-departments") {
+			t.Errorf("missingKey with the flag recommends it: %q", got)
+		}
+	}
+}

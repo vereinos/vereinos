@@ -65,23 +65,27 @@ const usage = `vos – VereinOS administration
                                     plan the transport from test (target) to
                                     production (current) offline: backup,
                                     updates, installs, roles, groups and
-                                    their roles (with --with-departments
-                                    also departments and fee types),
-                                    verification, with the commands; exit 0
-                                    nothing to do, 1 a plan, 2 wrong usage or
-                                    an invalid file, 3 blocked (no plan)
+                                    their roles, verification, with the
+                                    commands; exit 0 nothing to do, 1 a
+                                    plan, 2 wrong usage or an invalid file,
+                                    3 blocked (no plan)
   vos stand apply [--with-departments] <target.json>
                                     show the plan of the core from its own
-                                    stand to the target, with how many
-                                    people each binding of a role to a group
-                                    affects, and apply its module updates: a
-                                    backup of every module, then one update
-                                    after the other; needs
-                                    core.transport.apply and a confirmation
-                                    in the browser next to the web terminal;
-                                    exit 0 done or nothing to do, 1 failed,
-                                    2 wrong usage or an invalid file,
-                                    3 refused, 130 Ctrl-C (it continues)
+                                    stand to the target and apply it: roles
+                                    at once, modules with a backup of every
+                                    module, then one update after the other;
+                                    needs core.transport.apply and a
+                                    confirmation in the browser next to the
+                                    web terminal; groups, departments and
+                                    bindings it shows with how many people
+                                    they affect, but cannot apply yet
+                                    (docs/stand.md); exit 0 done or nothing
+                                    to do, 1 failed, 2 wrong usage or an
+                                    invalid file, 3 refused, 130 Ctrl-C (it
+                                    continues)
+    --with-departments              also transport departments and fee
+                                    types (off by default: many clubs
+                                    maintain them in production)
 
   vos export members|roles|role-assignments|departments|
         department-memberships|groups|group-members|calendar|
