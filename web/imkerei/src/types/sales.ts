@@ -174,3 +174,33 @@ export interface SaleTrace {
   lot: string;
   sales: SaleTraceLine[];
 }
+
+export const DATEV_CHARTS = ['SKR03', 'SKR04'] as const;
+export type DatevChart = (typeof DATEV_CHARTS)[number];
+/** The accounts of the DATEV export, 4 digits each. */
+export const DATEV_ACCOUNTS = ['cash', 'bank', 'revenue0', 'revenue7', 'revenue19'] as const;
+export type DatevAccount = (typeof DATEV_ACCOUNTS)[number];
+export type DatevAccounts = Record<DatevAccount, string>;
+/** Bounds of advisor and client number in the header of the DATEV file. */
+export const DATEV_ADVISOR = { min: 1001, max: 9_999_999 } as const;
+export const DATEV_CLIENT = { min: 1, max: 99_999 } as const;
+
+/** GET /api/sales/datev/settings: defaults are those of the chart, updatedAt null without own settings. */
+export interface DatevSettings {
+  chart: DatevChart;
+  accounts: DatevAccounts;
+  defaults: DatevAccounts;
+  advisorNumber: number | null;
+  clientNumber: number | null;
+  confirmed: boolean;
+  updatedAt: string | null;
+}
+
+/** Body of PUT /api/sales/datev/settings; a new chart puts the accounts back to its defaults. */
+export interface DatevSettingsInput {
+  chart: DatevChart;
+  accounts?: DatevAccounts;
+  advisorNumber: number | null;
+  clientNumber: number | null;
+  confirmed: boolean;
+}

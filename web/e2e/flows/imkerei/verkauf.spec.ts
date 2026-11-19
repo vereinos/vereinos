@@ -8,7 +8,8 @@ import { expectMenuActive, openMenuEntry, signIn, t } from './steps.ts';
 // with more than in stock → two sales without network ("Nummer folgt"),
 // sent once the network is back, each booked once → the list, a reversal
 // after asking → a customer created, exported and deleted → report and
-// settings. Everything belongs to Anna, whom all projects share: names are
+// settings → 3e-iii: commercial, DATEV accounts checked, the DATEV file
+// of the list. Everything belongs to Anna, whom all projects share: names are
 // unique per project, and the tiles of the other projects show too.
 
 /** Creates an item of other goods in the stock and books quantity in. */
@@ -185,7 +186,30 @@ test('Verkauf', async ({ page, vos }, info) => {
   await expect(page.getByRole('heading', { level: 2, name: t('sales.report.byPayment'), exact: true })).toBeVisible();
   await vos.check('Auswertung');
   await salesPage(page, 'sales.nav.settings');
-  await expect(page.getByRole('switch', { name: t('sales.settings.commercial') })).toBeVisible();
+  const commercial = page.getByRole('switch', { name: t('sales.settings.commercial') });
+  await expect(commercial).toBeVisible();
   await vos.check('Einstellungen');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // 3e-iii: selling commercially, the DATEV accounts saved as checked, the
+  // DATEV file of the list (all projects share Anna: the switch may be on).
+  if (!(await commercial.isChecked())) await commercial.click();
+  await expect(commercial).toBeChecked();
+  await expect(page.getByRole('heading', { level: 2, name: t('sales.datev.title'), exact: true })).toBeVisible();
+  await expect(page.getByLabel(t('sales.datev.cash'), { exact: true })).toHaveValue('1000');
+  await page.getByRole('button', { name: t('sales.datev.save'), exact: true }).click();
+  await expect(page.getByText(t('sales.datev.confirmed'), { exact: true })).toBeVisible();
+  await vos.check('DATEV');
+  await salesPage(page, 'sales.nav.list');
+  const datev = page.getByRole('link', { name: t('sales.datev.link'), exact: true });
+  await expect(datev).toHaveAttribute('href', /^\/api\/sales\/datev\?from=/);
+  const batch = await page.evaluate(async (path) => {
+    const r = await fetch(path, { credentials: 'same-origin' });
+    const head = new TextDecoder('windows-1252').decode((await r.arrayBuffer()).slice(0, 40));
+    return { status: r.status, type: r.headers.get('Content-Type'), head };
+  }, (await datev.getAttribute('href'))!);
+  expect(batch).toMatchObject({ status: 200, type: 'text/csv; charset=windows-1252' });
+  expect(batch.head.startsWith('"EXTF";700;21;"Buchungsstapel";13;')).toBe(true);
+  await vos.check('Verkäufe mit DATEV');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

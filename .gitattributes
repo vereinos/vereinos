@@ -6,3 +6,5 @@
 *.woff2 binary
 # iCalendar needs CRLF line ends (RFC 5545); the golden files of the feed are compared byte for byte.
 *.ics -text
+# DATEV files are Windows-1252 with CRLF; the golden file is compared byte for byte.
+modules/imkerei/internal/datev/testdata/*.csv -text

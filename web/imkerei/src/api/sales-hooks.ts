@@ -9,12 +9,13 @@ import { offlineSaleProducts, saveSaleProducts, takeSaleProducts } from '@/lib/o
 import { enqueue, type QueueLabel, queueState, SALE_GROUP } from '@/lib/queue';
 import { Commands, type SaveCommand, submit } from '@/lib/save';
 import { boundAccount } from '@/lib/sync';
-import type { CreatedSale, CustomerInput, SaleInput, SaleProduct, SaleProductInput } from '@/types';
+import type { CreatedSale, CustomerInput, DatevSettingsInput, SaleInput, SaleProduct, SaleProductInput } from '@/types';
 import { keys } from './hooks';
 
 export const salesKeys = {
   products: [...keys.sales, 'products'] as const,
   settings: [...keys.sales, 'settings'] as const,
+  datev: [...keys.sales, 'datev'] as const,
   list: (query: string) => [...keys.sales, 'list', query] as const,
   sale: (id: string) => [...keys.sales, 'sale', id] as const,
   summary: (year: number) => [...keys.sales, 'summary', year] as const,
@@ -120,6 +121,18 @@ export function usePutSalesSettings() {
   });
 }
 
+export function useDatevSettings() {
+  return useQuery({ queryKey: salesKeys.datev, queryFn: api.datevSettings });
+}
+
+export function usePutDatevSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: DatevSettingsInput) => api.putDatevSettings(input),
+    onSuccess: (v) => qc.setQueryData(salesKeys.datev, v),
+  });
+}
+
 export function useSetSalePrice() {
   const qc = useQueryClient();
   return useMutation({
@@ -173,3 +186,6 @@ export const customerExportUrl = (id: string) => `/api/customers/${encodeURIComp
 
 /** The address of the CSV of a period (query of lib/sales.ts periodQuery). */
 export const salesCsvUrl = (query: string) => `/api/sales/csv?${query}`;
+
+/** The address of the DATEV booking batch of a period in one calendar year (query of lib/sales.ts periodQuery). */
+export const salesDatevUrl = (query: string) => `/api/sales/datev?${query}`;

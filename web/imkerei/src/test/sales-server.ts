@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { accountHeader, type FakeServer, json } from './fake-server';
-import type { Customer, Sale, SaleLine, SaleProduct, SalesSummary, SaleTraceLine } from '@/types';
+import type { Customer, DatevAccounts, DatevChart, DatevSettings, DatevSettingsInput, Sale, SaleLine, SaleProduct, SalesSummary, SaleTraceLine } from '@/types';
 
 type Body = Record<string, unknown>;
 
@@ -16,6 +16,25 @@ export function saleProduct(over: Partial<SaleProduct> = {}): SaleProduct {
     vatRateBp: 700,
     vatRateDefault: false,
     lots: [],
+    ...over,
+  };
+}
+
+/** The default accounts of the module (internal/store/datev.go). */
+export const DATEV_DEFAULTS: Record<DatevChart, DatevAccounts> = {
+  SKR03: { cash: '1000', bank: '1200', revenue0: '8192', revenue7: '8300', revenue19: '8400' },
+  SKR04: { cash: '1600', bank: '1800', revenue0: '4184', revenue7: '4300', revenue19: '4400' },
+};
+
+export function datevSettings(over: Partial<DatevSettings> = {}): DatevSettings {
+  return {
+    chart: 'SKR03',
+    accounts: { ...DATEV_DEFAULTS.SKR03 },
+    defaults: DATEV_DEFAULTS.SKR03,
+    advisorNumber: null,
+    clientNumber: null,
+    confirmed: false,
+    updatedAt: null,
     ...over,
   };
 }
@@ -52,6 +71,7 @@ export class SalesFake {
   sales: Sale[] = [];
   customers: Customer[] = [];
   commercial = false;
+  datev: DatevSettings = datevSettings();
   /** X-Imkerei-Truncated on the list. */
   truncated = false;
   summary: SalesSummary | undefined;
@@ -111,6 +131,22 @@ export class SalesFake {
     if (key === 'PUT /sales/settings') {
       this.commercial = body!.commercial as boolean;
       return json({ commercial: this.commercial });
+    }
+    if (key === 'GET /sales/datev/settings') return json(this.datev);
+    if (key === 'PUT /sales/datev/settings') {
+      const input = body as unknown as DatevSettingsInput;
+      const chart = input.chart;
+      const accounts = chart !== this.datev.chart ? DATEV_DEFAULTS[chart] : (input.accounts ?? this.datev.accounts);
+      this.datev = {
+        chart,
+        accounts: { ...accounts },
+        defaults: DATEV_DEFAULTS[chart],
+        advisorNumber: input.advisorNumber,
+        clientNumber: input.clientNumber,
+        confirmed: chart !== this.datev.chart ? false : input.confirmed,
+        updatedAt: new Date().toISOString(),
+      };
+      return json(this.datev);
     }
     if (key === 'GET /sales/summary') return this.summary ? json(this.summary) : json({ statusCode: 404 }, 404);
     if (key === 'GET /sales/trace') return json({ lot: url.searchParams.get('lot'), sales: this.trace[url.searchParams.get('lot') ?? ''] ?? [] });

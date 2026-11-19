@@ -9,6 +9,8 @@ import type {
   Customer,
   CustomerDeleted,
   CustomerInput,
+  DatevSettings,
+  DatevSettingsInput,
   Sale,
   SaleList,
   SaleProduct,
@@ -383,6 +385,8 @@ export const api = {
   setSalePrice: (itemId: string, input: SaleProductInput) => request<SaleProduct>('PUT', `/api/sales/products/${id(itemId)}`, input),
   salesSettings: () => request<{ commercial: boolean }>('GET', '/api/sales/settings'),
   putSalesSettings: (commercial: boolean) => request<{ commercial: boolean }>('PUT', '/api/sales/settings', { commercial }),
+  datevSettings: () => request<DatevSettings>('GET', '/api/sales/datev/settings'),
+  putDatevSettings: (input: DatevSettingsInput) => request<DatevSettings>('PUT', '/api/sales/datev/settings', input),
   /** The sales of the period (query of lib/sales.ts periodQuery), newest first, at most 1000. */
   sales: async (query: string): Promise<SaleList> => {
     const { data, headers } = await requestWithHeaders<Sale[]>('GET', `/api/sales?${query}`);
