@@ -146,9 +146,10 @@ function RecentInspections({ hiveId }: { hiveId: string }) {
 
 /**
  * The hive page without network, from the snapshot (hives:*): only name,
- * status, the steps that work offline, the plans and the latest
- * inspections on the device. Score, boxes, older inspections, actions, the
- * frequency, lineage, splits, editing and archiving need the network.
+ * status, the steps that work offline, the plans, the latest inspections
+ * on the device and new actions of their own (they wait in the queue).
+ * Score, boxes, older inspections, the stored actions, the frequency,
+ * lineage, splits, editing and archiving need the network.
  */
 function OfflineHiveView({
   hive,
@@ -204,6 +205,12 @@ function OfflineHiveView({
       <RecentInspections hiveId={hive.id} />
       <VarroaSection hive={hive} apiaryName={apiary?.name ?? ''} canEdit={canEdit && !!apiary} />
       <HiveChartsOffline />
+      <HiveActions
+        hive={hive}
+        canEdit={canEdit && hive.status !== 'ARCHIVED'}
+        foreign={apiary !== undefined && apiary.role !== 'OWNER'}
+        apiaryName={apiary?.name}
+      />
       <p className="text-body-medium text-on-surface-variant">{t('hive.offline.onlyOnline')}</p>
     </>
   );
@@ -523,6 +530,7 @@ export function HiveDetailPage() {
         canForce={manageApiary(a?.role)}
         foreign={a !== undefined && a.role !== 'OWNER'}
         stockAccess={stockAccessOf(a?.role)}
+        apiaryName={a?.name}
       />
 
       {canEdit && (

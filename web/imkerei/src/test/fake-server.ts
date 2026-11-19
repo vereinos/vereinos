@@ -452,6 +452,8 @@ export class FakeServer {
   uploadFail: { status: number; message: string } | undefined = undefined;
   /** Uploads wait for this before they answer (progress shows meanwhile). */
   uploadGate: Promise<void> | undefined = undefined;
+  /** "kind:scope:clientId" of new actions (scope the author) and harvests (scope the apiary): the record and the body it came with. */
+  clientIds = new Map<string, { id: string; body: string }>();
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -642,6 +644,19 @@ export class FakeServer {
   }
 
   /** An action as the module stores and answers it; feedings get what it derives. */
+  /**
+   * As repeatOf of the module: a clientId seen before with the same body is
+   * the record written then (200), with another 409 client_id_reused;
+   * undefined when it is new or there is none.
+   */
+  private repeat(key: string | undefined, body: Body | undefined, answer: (id: string) => unknown): Response | undefined {
+    if (key === undefined) return undefined;
+    const seen = this.clientIds.get(key);
+    if (!seen) return undefined;
+    if (seen.body !== JSON.stringify(body)) return json({ statusCode: 409, message: 'client_id_reused', error: 'Conflict' }, 409);
+    return json(answer(seen.id), 200);
+  }
+
   private stored(input: ActionInput, hive: Hive, at: { inspectionId: string | null; date: string }): Action {
     let details: ActionDetails = { ...input.details };
     if (input.type === 'FEEDING') {
@@ -1611,10 +1626,13 @@ export class FakeServer {
       return json(list.map((h) => this.harvestListOut(h)));
     }
     if (!id && method === 'POST') {
-      const b = body as { apiaryId: string; date: string; harvestHives: unknown; honeyType?: string; notes?: string };
+      const b = body as { apiaryId: string; date: string; harvestHives: unknown; honeyType?: string; notes?: string; clientId?: string };
       const role = this.role(b.apiaryId);
       if (!role) return json({ statusCode: 404, message: 'Not Found' }, 404);
       if (role === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+      const key = b.clientId === undefined ? undefined : `harvest:${b.apiaryId}:${b.clientId}`;
+      const again = this.repeat(key, body, (id) => this.harvestOut(this.harvests.find((x) => x.id === id)!));
+      if (again) return again;
       const hives = hivesOf(b.apiaryId, b.harvestHives);
       if (hives instanceof Response) return hives;
       const now = this.stamp();
@@ -1629,6 +1647,7 @@ export class FakeServer {
         updatedAt: now,
       });
       this.harvests.push(h);
+      if (key !== undefined) this.clientIds.set(key, { id: h.id, body: JSON.stringify(body) });
       return json(this.harvestOut(h), 201);
     }
     const h = this.harvests.find((x) => x.id === id);
@@ -2011,11 +2030,21 @@ export class FakeServer {
         return json(list.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)));
       }
       if (!id && method === 'POST') {
-        const { hiveId, date, ...input } = body as unknown as ActionInput & { hiveId: string; date?: string };
+        const { hiveId, date, clientId, ...input } = body as unknown as ActionInput & { hiveId: string; date?: string; clientId?: string };
         const h = this.hives.find((x) => x.id === hiveId);
-        if (!h || !this.role(h.apiaryId)) return notFound;
+        const role = h && this.role(h.apiaryId);
+        if (!h || !role) return notFound;
+        if (role === 'VIEWER') return json({ statusCode: 403, message: 'You have view-only access to this apiary' }, 403);
+        const key = clientId === undefined ? undefined : `action:${this.me.account}:${clientId}`;
+        const again = this.repeat(key, body, (id) => this.actions.find((x) => x.id === id));
+        if (again) return again;
+        if (input.type === 'TREATMENT' && typeof input.details.productId === 'string') {
+          const known = [...BUILTIN_PRODUCTS, ...this.treatmentProducts, ...this.keeperProducts].some((x) => x.id === input.details.productId);
+          if (!known) return json({ statusCode: 400, message: 'Unknown treatment product', error: 'Bad Request' }, 400);
+        }
         const a = this.stored(input, h, { inspectionId: null, date: date ?? '2026-10-30T12:00:00.000Z' });
         this.actions.push(a);
+        if (key !== undefined) this.clientIds.set(key, { id: a.id, body: JSON.stringify(body) });
         this.recomputeStatus(h);
         return json(a, 201);
       }

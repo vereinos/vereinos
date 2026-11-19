@@ -3,7 +3,7 @@
 // components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs;
 // the layout grid is components/hive-layout.tsx, sharing the section
 // "Helfer" (components/apiary-sharing.tsx).
-import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2, Weight } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -173,6 +173,12 @@ export function ApiaryDetailPage() {
             <Button type="button" variant="outline" onClick={() => navigate(`/apiaries/${a.id}/batch/new`)}>
               <ClipboardList aria-hidden="true" />
               {t('batch.start')}
+            </Button>
+          )}
+          {editHives(a.role) && a.offline.hives && (
+            <Button type="button" variant="outline" onClick={() => navigate(`/apiaries/${a.id}/harvests/new`)}>
+              <Weight aria-hidden="true" />
+              {t('harvest.apiary.start')}
             </Button>
           )}
         </div>

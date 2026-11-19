@@ -1,10 +1,10 @@
-// The one place that writes inspections, quick checks and varroa counts (deleting an
+// The one place that writes inspections, quick checks, varroa counts, actions and harvest drafts (deleting an
 // inspection too), and every step of a batch inspection but deleting it. A command is plain
 // JSON, so the offline queue (lib/queue.ts) keeps it as it is. A new record
 // gets its ID here, in the browser: the module takes a repeat of the same
 // command as the same record (200 instead of 201), so sending it again after
 // a lost answer never stores it twice.
-import type { Batch, InspectionInput, QuickCheckInput, SaleInput } from '@/types';
+import type { ActionInput, Batch, HarvestCreate, InspectionInput, QuickCheckInput, SaleInput } from '@/types';
 import type { VarroaCountInput } from '@/types/varroa';
 import { ACCOUNT_HEADER, ApiError, request } from './api';
 
@@ -23,7 +23,9 @@ export type SaveKind =
   | 'plan.reschedule'
   | 'plan.cancel'
   | 'plan.record'
-  | 'sale.create';
+  | 'sale.create'
+  | 'action.create'
+  | 'harvest.create';
 
 export interface SaveCommand {
   /** The ID of the command itself, not of the record. */
@@ -193,6 +195,25 @@ export function batchInspectCommand(batchId: string, input: InspectionCreate): S
  */
 export function saleCreateCommand(input: Omit<SaleInput, 'clientId'>): SaveCommand {
   const cmd = command('sale.create', 'POST', '/api/sales', {});
+  return { ...cmd, body: plain({ ...input, clientId: cmd.id }) };
+}
+
+/** A new action of its own at a hive (POST /api/actions); the date is that of the dialog. */
+export type ActionCreate = ActionInput & { hiveId: string; date?: string };
+
+/**
+ * POST /api/actions of an action of its own: the ID of the command is the
+ * clientId, as for a sale, so a repeat finds the action written then and
+ * books its stock once.
+ */
+export function actionCreateCommand(input: ActionCreate): SaveCommand {
+  const cmd = command('action.create', 'POST', '/api/actions', {});
+  return { ...cmd, body: plain({ ...input, clientId: cmd.id }) };
+}
+
+/** POST /api/harvests of a new draft, with the ID of the command as clientId. */
+export function harvestCreateCommand(input: HarvestCreate): SaveCommand {
+  const cmd = command('harvest.create', 'POST', '/api/harvests', {});
   return { ...cmd, body: plain({ ...input, clientId: cmd.id }) };
 }
 

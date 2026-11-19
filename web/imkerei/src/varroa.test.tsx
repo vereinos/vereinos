@@ -212,7 +212,7 @@ describe('without network', () => {
     const app = await renderApp({ path: '/hives/h1' });
     await until(() => !!queryButton(app.container, 'Zählung erfassen'));
     // The banner names the counts among what saves on the device.
-    expect(app.text()).toContain('Schnellkontrollen, Varroa-Zählungen, geplante Durchsichten');
+    expect(app.text()).toContain('Schnellkontrollen, Varroa-Zählungen, Aktionen am Volk, Ernte-Entwürfe, geplante Durchsichten');
     await click(button(app.container, 'Zählung erfassen'));
     await type(field(dialog(), 'Gezählte Milben'), '21');
     expect(dialog().textContent).toContain('Die Schwelle ist ohne Netz nicht bekannt.');
