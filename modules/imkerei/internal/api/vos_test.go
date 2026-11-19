@@ -286,8 +286,11 @@ func (f failingStore) PutSalesSettings(context.Context, store.Actor, bool) (bool
 func (f failingStore) CreateSale(context.Context, store.Actor, store.SaleInput) (store.Sale, []store.StockWarning, bool, error) {
 	return store.Sale{}, nil, false, f.touched()
 }
-func (f failingStore) Sales(context.Context, store.Actor, *time.Time, *time.Time) ([]store.Sale, error) {
-	return nil, f.touched()
+func (f failingStore) Sales(context.Context, store.Actor, *time.Time, *time.Time, int) ([]store.Sale, bool, error) {
+	return nil, false, f.touched()
+}
+func (f failingStore) SalesSummary(context.Context, store.Actor, int) (store.SalesSummary, error) {
+	return store.SalesSummary{}, f.touched()
 }
 func (f failingStore) Sale(context.Context, store.Actor, string) (store.Sale, error) {
 	return store.Sale{}, f.touched()

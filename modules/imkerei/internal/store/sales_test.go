@@ -316,7 +316,7 @@ func TestPurgeSales(t *testing.T) {
 	if err != nil || sales != 1 || customers != 1 {
 		t.Fatalf("purged %d sales, %d customers, %v", sales, customers, err)
 	}
-	list, err := f.s.Sales(ctx, f.owner, nil, nil)
+	list, _, err := f.s.Sales(ctx, f.owner, nil, nil, 0)
 	if err != nil || len(list) != 1 || list[0].ID != kept.ID {
 		t.Fatalf("sales left: %+v, %v", list, err)
 	}

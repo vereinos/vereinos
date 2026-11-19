@@ -513,17 +513,15 @@ func buyerJSON(b *Buyer) (*string, error) {
 // from the request or the item, the tax rate from the item. A customer
 // leaves the copy of name and address. Stock short of a line is a warning,
 // not a refusal (E13). A repeat of a clientId with the same content gives
-// the sale written then and created false; with other content a
-// *SaleError with Conflict. ErrNotFound for an item or customer of
+// the sale written then and created false, even once its date is out of
+// the bounds of a new sale; with other content a *SaleError with
+// Conflict. ErrNotFound for an item or customer of
 // someone else, a *SaleError for the other rules.
 func (s *Store) CreateSale(ctx context.Context, actor Actor, in SaleInput) (Sale, []StockWarning, bool, error) {
 	now := s.now()
 	date := now
 	if in.Date != nil {
 		date = *in.Date
-	}
-	if err := s.checkSale(in, date); err != nil {
-		return Sale{}, nil, false, err
 	}
 	id := s.newID()
 	warnings := []StockWarning{}
@@ -545,6 +543,11 @@ func (s *Store) CreateSale(ctx context.Context, actor Actor, in SaleInput) (Sale
 			case !errors.Is(err, sql.ErrNoRows):
 				return fmt.Errorf("store: create sale: %w", err)
 			}
+		}
+		// The rules hold for new sales only: a repeat sent late from the
+		// offline queue still finds the sale written then.
+		if err := s.checkSale(in, date); err != nil {
+			return err
 		}
 		var buyer *Buyer
 		if in.CustomerID != nil {
@@ -832,8 +835,9 @@ func (s *Store) Sale(ctx context.Context, actor Actor, id string) (Sale, error) 
 }
 
 // Sales returns the sales of actor dated from from to to (nil: open),
-// newest first.
-func (s *Store) Sales(ctx context.Context, actor Actor, from, to *time.Time) ([]Sale, error) {
+// newest first; with limit above 0 at most the newest limit of them and
+// whether there were more.
+func (s *Store) Sales(ctx context.Context, actor Actor, from, to *time.Time, limit int) ([]Sale, bool, error) {
 	query := `SELECT ` + saleColumns + salesFrom + `WHERE s.owner_sub = :sub`
 	args := []any{sql.Named("sub", actor.Sub)}
 	if from != nil {
@@ -844,7 +848,92 @@ func (s *Store) Sales(ctx context.Context, actor Actor, from, to *time.Time) ([]
 		query += ` AND s.date <= :to`
 		args = append(args, sql.Named("to", FormatTime(*to)))
 	}
-	return querySales(ctx, s.db, query+` ORDER BY s.date DESC, s.receipt_year DESC, s.receipt_seq DESC`, args...)
+	query += ` ORDER BY s.date DESC, s.receipt_year DESC, s.receipt_seq DESC`
+	if limit > 0 {
+		query += ` LIMIT :limit`
+		args = append(args, sql.Named("limit", limit+1))
+	}
+	list, err := querySales(ctx, s.db, query, args...)
+	if err != nil {
+		return nil, false, err
+	}
+	if limit > 0 && len(list) > limit {
+		return list[:limit], true, nil
+	}
+	return list, false, nil
+}
+
+// SalesSum is the count of receipts, gross and tax of a group of sales;
+// a reversal counts minus one with its negative amounts.
+type SalesSum struct {
+	Count      int
+	GrossCents int64
+	VatCents   int64
+}
+
+func (a *SalesSum) add(count int, gross, vat int64) error {
+	var err error
+	a.Count += count
+	if a.GrossCents, err = addChecked(a.GrossCents, gross); err != nil {
+		return err
+	}
+	a.VatCents, err = addChecked(a.VatCents, vat)
+	return err
+}
+
+// SalesSummary is the sales of a year by month (1 to 12), channel and
+// payment.
+type SalesSummary struct {
+	Year      int
+	Months    [12]SalesSum
+	Channels  map[string]SalesSum
+	Payments  map[string]SalesSum
+	Reversals int
+}
+
+// SalesSummary sums the sales of actor dated in year in the club time
+// zone: per month, channel and payment the receipts, gross and tax, the
+// reversals with negative amounts. An overflow is an error.
+func (s *Store) SalesSummary(ctx context.Context, actor Actor, year int) (SalesSummary, error) {
+	out := SalesSummary{Year: year, Channels: map[string]SalesSum{}, Payments: map[string]SalesSum{}}
+	from := time.Date(year, 1, 1, 0, 0, 0, 0, s.loc)
+	to := time.Date(year+1, 1, 1, 0, 0, 0, 0, s.loc)
+	list, err := querySales(ctx, s.db, `SELECT `+saleColumns+salesFrom+`WHERE s.owner_sub = ? AND s.date >= ? AND s.date < ?
+		ORDER BY s.date, s.receipt_year, s.receipt_seq`, actor.Sub, FormatTime(from), FormatTime(to))
+	if err != nil {
+		return SalesSummary{}, err
+	}
+	for _, x := range list {
+		gross, rates, err := x.Totals()
+		if err != nil {
+			return SalesSummary{}, err
+		}
+		var vat int64
+		for _, r := range rates {
+			if vat, err = addChecked(vat, r.VatCents); err != nil {
+				return SalesSummary{}, err
+			}
+		}
+		count := 1
+		if x.ReversesSaleID != nil {
+			count = -1
+			out.Reversals++
+		}
+		if err := out.Months[x.Date.In(s.loc).Month()-1].add(count, gross, vat); err != nil {
+			return SalesSummary{}, err
+		}
+		for _, g := range []struct {
+			m   map[string]SalesSum
+			key string
+		}{{out.Channels, x.Channel}, {out.Payments, x.Payment}} {
+			sum := g.m[g.key]
+			if err := sum.add(count, gross, vat); err != nil {
+				return SalesSummary{}, err
+			}
+			g.m[g.key] = sum
+		}
+	}
+	return out, nil
 }
 
 // SaleTraceLine is a line of a sale of a lot, for its trace.
