@@ -1,6 +1,7 @@
 // Calendar of the signed-in account (/api/v1/calendar, docs/kalender.md):
-// the events modules report, the sources for the filters and the secret
-// iCal link.
+// the events modules report and the club keeps itself, the sources for the
+// filters, the secret iCal link and, with core.calendar.manage, the club
+// events (/api/v1/calendar/events).
 import { apiCall } from './api';
 import { ApiError } from './auth';
 import { safeHref } from './desk';
@@ -12,6 +13,13 @@ export const CALENDAR_PATH = '/kalender';
 /** Query parameters of the page: the source filter (deep link for modules) and a day of the week shown. */
 export const SOURCE_PARAM = 'quelle';
 export const DATE_PARAM = 'datum';
+/** Query parameter of the view: MONTH_VIEW shows a month, anything else a week. */
+export const VIEW_PARAM = 'ansicht';
+export const MONTH_VIEW = 'monat';
+
+/** The source of the events the club keeps itself. */
+export const CORE_SOURCE = 'core';
+export const RIGHT_CALENDAR_MANAGE = 'core.calendar.manage';
 
 export interface CalendarEvent {
   id: string;
@@ -28,6 +36,8 @@ export interface CalendarEvent {
   /** All-day events: first day and the day after the last (YYYY-MM-DD). */
   startDate?: string;
   endDate?: string;
+  /** A club event the account may change and delete. */
+  editable?: boolean;
 }
 
 export interface CalendarSource {
@@ -90,6 +100,7 @@ function toEvent(v: unknown): CalendarEvent | undefined {
   if (typeof v.location === 'string' && v.location !== '') e.location = v.location;
   const url = safeHref(v.url);
   if (url) e.url = url;
+  if (v.editable === true) e.editable = true;
   return e;
 }
 
@@ -174,4 +185,75 @@ export async function createFeed(): Promise<Feed> {
 
 export async function deleteFeed(): Promise<void> {
   await apiCall('DELETE', `${BASE}/feed`);
+}
+
+/** The days of the month of d as whole weeks from Monday: 28 to 42 days, local midnights. */
+export function monthDays(d: Date): Date[] {
+  const first = new Date(d.getFullYear(), d.getMonth(), 1);
+  const next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  const start = weekStart(first);
+  const end = addDays(weekStart(addDays(next, -1)), 7);
+  const out: Date[] = [];
+  for (let day = start; day < end; day = addDays(day, 1)) out.push(day);
+  return out;
+}
+
+/** Who sees a club event: everybody, the holders of a role or one account. */
+export type Audience = { all: true } | { role: string } | { account: string };
+
+/** A club event as POST and PUT /api/v1/calendar/events take it. */
+export interface ClubEventInput {
+  to: Audience;
+  title: ByLang;
+  text?: ByLang;
+  location?: string;
+  allDay: boolean;
+  /** Timed events, RFC 3339. */
+  start?: string;
+  end?: string;
+  /** All-day events: first day and the day after the last (YYYY-MM-DD). */
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface ClubEvent extends CalendarEvent {
+  to: Audience;
+}
+
+function toAudience(v: unknown): Audience | undefined {
+  if (!isRecord(v)) return undefined;
+  if (v.all === true) return { all: true };
+  if (typeof v.role === 'string' && v.role !== '') return { role: v.role };
+  if (typeof v.account === 'string' && v.account !== '') return { account: v.account };
+  return undefined;
+}
+
+/** Reads an answer of GET /api/v1/calendar/events/{id}. */
+export function parseClubEvent(body: unknown): ClubEvent {
+  const e = toEvent(body);
+  const to = isRecord(body) ? toAudience(body.to) : undefined;
+  if (!e || !to) throw new ApiError(200, 'invalid_response');
+  return { ...e, to };
+}
+
+const eventPath = (id: string) => `${BASE}/events/${encodeURIComponent(id)}`;
+
+export async function getClubEvent(id: string, signal?: AbortSignal): Promise<ClubEvent> {
+  return parseClubEvent(await apiCall('GET', eventPath(id), undefined, signal));
+}
+
+/** Creates a club event and returns its id. */
+export async function createClubEvent(input: ClubEventInput): Promise<string> {
+  const body = await apiCall('POST', `${BASE}/events`, input);
+  if (!isRecord(body) || typeof body.id !== 'string') throw new ApiError(200, 'invalid_response');
+  return body.id;
+}
+
+/** Replaces the club event id; the id stays. */
+export async function replaceClubEvent(id: string, input: ClubEventInput): Promise<void> {
+  await apiCall('PUT', eventPath(id), input);
+}
+
+export async function deleteClubEvent(id: string): Promise<void> {
+  await apiCall('DELETE', eventPath(id));
 }

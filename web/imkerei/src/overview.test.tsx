@@ -178,8 +178,8 @@ describe('the overview', () => {
     const app = await renderApp({ path: '/' });
     await until(() => (hints(app.container)?.querySelectorAll('li').length ?? 0) > 0);
     expect(hintLines(app.container)).toEqual([
-      { text: 'AbgelaufenOxalsäure: Charge ALT ist am 20.10.2026 abgelaufen', href: '/inventory' },
-      { text: 'Läuft bald abOxalsäure: Charge BALD läuft am 10.11.2026 ab', href: '/inventory' },
+      { text: 'AbgelaufenOxalsäure: Charge des Mittels ALT ist am 20.10.2026 abgelaufen', href: '/inventory' },
+      { text: 'Läuft bald abOxalsäure: Charge des Mittels BALD läuft am 10.11.2026 ab', href: '/inventory' },
       { text: 'MindestbestandAmeisensäure: Bestand 1 l, Mindestbestand 2 l', href: '/inventory' },
       { text: 'WartezeitVolk 1 (Garten): Wartezeit bis 25.11.2026 – keine Honigentnahme', href: '/hives/h1' },
     ]);

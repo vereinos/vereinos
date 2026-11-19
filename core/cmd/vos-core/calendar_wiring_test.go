@@ -116,6 +116,21 @@ func TestCalendarWiring(t *testing.T) {
 
 	// The feed: the link once, writes only from the own origin.
 	evil := func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") }
+
+	// Club events: admin holds core.calendar.manage, Klaus does not; writes
+	// only from the own origin, every change in the audit log.
+	club := map[string]any{"to": map[string]any{"all": true}, "title": map[string]any{"de": "Mitgliederversammlung"},
+		"start": start.Format(time.RFC3339), "end": start.Add(time.Hour).Format(time.RFC3339)}
+	admin.want(admin.do("POST", calendar.EventsPrefix, club, evil), http.StatusUnauthorized)
+	klaus.want(klaus.do("POST", calendar.EventsPrefix, club), http.StatusForbidden)
+	clubID := admin.want(admin.do("POST", calendar.EventsPrefix, club), http.StatusCreated).str("id")
+	if ev, _ := erika.want(erika.do("GET", calendar.Prefix+q, nil), http.StatusOK).body["events"].([]any); len(ev) != 1 ||
+		ev[0].(map[string]any)["id"] != clubID || ev[0].(map[string]any)["editable"] != nil {
+		t.Fatalf("erika sees %v", ev)
+	}
+	if recs, err := c.audit.List(ctx, audit.Filter{Action: calendar.ActionEventCreate, TargetID: clubID}); err != nil || len(recs) != 1 {
+		t.Fatalf("audit = %v, %v", recs, err)
+	}
 	klaus.want(klaus.do("POST", calendar.FeedPath, nil, evil), http.StatusUnauthorized)
 	link := klaus.want(klaus.do("POST", calendar.FeedPath, nil), http.StatusOK).str("url")
 	if !strings.HasPrefix(link, config.Defaults().PublicURL+calendar.ICSPrefix+"/") {
