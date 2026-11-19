@@ -382,6 +382,12 @@ export interface ActionDialogProps {
   withDate: boolean;
   /** Whether frames change the brood boxes: at an inspection yes, alone no. */
   atInspection: boolean;
+  /**
+   * Whether a treatment needs the network (the default): at an inspection
+   * and when changing one. A new action of its own waits in the offline
+   * queue instead; its lot is free text then.
+   */
+  treatmentOnline?: boolean;
   feedTypes: UserFeedType[];
   /** Whether the feed types of the apiary are still loading or failed; the feeding says so. */
   feedTypesStatus?: FeedTypesStatus;
@@ -424,6 +430,7 @@ function ActionForm({
   date,
   withDate,
   atInspection,
+  treatmentOnline = true,
   feedTypes,
   feedTypesStatus = 'success',
   treatmentProducts = [],
@@ -454,8 +461,8 @@ function ActionForm({
     formState: { errors },
   } = form;
   const type = watch('type');
-  // Treatments never wait in the offline queue.
-  const treatmentOffline = type === 'TREATMENT' && !network;
+  // Treatments at an inspection never wait in the offline queue.
+  const treatmentOffline = treatmentOnline && type === 'TREATMENT' && !network;
 
   return (
     <form
@@ -531,8 +538,10 @@ function ActionForm({
         <Button type="button" variant="ghost" onClick={onClose}>
           {t('action.cancel')}
         </Button>
+        {/* The label without network is long: it wraps on a phone. */}
         <Button
           type="submit"
+          className="max-w-full whitespace-normal"
           disabled={busy || saveDisabled || treatmentOffline}
           aria-describedby={treatmentOffline ? offlineId : saveDescribedBy}
         >

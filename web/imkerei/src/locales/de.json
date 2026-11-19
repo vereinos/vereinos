@@ -37,7 +37,7 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen, Varroa-Zählungen, geplante Durchsichten und der Schnellverkauf ohne Kunde speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen, Varroa-Zählungen, Aktionen am Volk, Ernte-Entwürfe, geplante Durchsichten und der Schnellverkauf ohne Kunde speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
     "reason": "Ohne Netz geht Speichern und Löschen nicht.",
     "snapshot": "Ohne Netz – Stand vom {{time}}",
     "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert.",
@@ -473,7 +473,11 @@
     "delete": "{{name}} löschen",
     "deleteTitle": "Aktion löschen?",
     "deleteText": "„{{name}}“ wird endgültig gelöscht.",
-    "deleteFramesText": "„{{name}}“ wird endgültig gelöscht. Die Rähmchen gehen dabei von den Brutzargen zurück, weil die Aktion zu einer Durchsicht gehört."
+    "deleteFramesText": "„{{name}}“ wird endgültig gelöscht. Die Rähmchen gehen dabei von den Brutzargen zurück, weil die Aktion zu einer Durchsicht gehört.",
+    "saveOffline": "Speichern – wird übertragen, sobald Netz da ist",
+    "queued": "{{name}} ohne Netz gespeichert – wird übertragen, sobald Netz da ist.",
+    "waitingTitle": "Wartende Aktionen",
+    "onlyOnline": "Die gespeicherten Aktionen gibt es nur mit Netz."
   },
   "actionSummary": {
     "feeding": "{{amount}} {{unit}} {{feed}}",
@@ -1419,6 +1423,12 @@
       },
       "sale": {
         "create": "Verkauf"
+      },
+      "action": {
+        "create": "Aktion: {{type}}"
+      },
+      "harvest": {
+        "create": "Ernte-Entwurf"
       }
     },
     "createdAt": "Erfasst",
@@ -1443,7 +1453,15 @@
       "planChanged": "Die Planung wurde inzwischen erledigt, abgesagt oder geändert.",
       "inspectionChanged": "Die Durchsicht wurde inzwischen anderswo geändert",
       "inspectionGone": "Die Durchsicht gibt es nicht mehr",
-      "deleteGone": "Die Durchsicht gibt es nicht mehr (inzwischen anderswo gelöscht)"
+      "deleteGone": "Die Durchsicht gibt es nicht mehr (inzwischen anderswo gelöscht)",
+      "clientIdReused": "Dieser Eintrag wurde schon mit anderem Inhalt übertragen – bitte bearbeiten und neu speichern oder verwerfen.",
+      "unknownProduct": "Das Mittel gibt es auf diesem Stand nicht mehr – bitte ein anderes wählen.",
+      "unknownFeedType": "Die Futtersorte gibt es nicht mehr – bitte eine andere wählen.",
+      "unknownHive": "Ein Volk gehört nicht mehr zu diesem Stand – bitte die Völker prüfen.",
+      "createInvalid": "Die Angaben passen nicht mehr – bitte bearbeiten und neu speichern.",
+      "createForbidden": "Du darfst an diesem Stand nichts mehr erfassen – bitte verwerfen.",
+      "actionGone": "Das Volk gibt es nicht mehr – bitte verwerfen.",
+      "harvestGone": "Den Stand gibt es nicht mehr – bitte verwerfen."
     },
     "sendNow": "Jetzt senden",
     "again": "Neu erfassen",
@@ -1476,7 +1494,8 @@
     "toInspection": "Zur Durchsicht",
     "saleTerm": "Verkauf",
     "sale_one": "{{count}} Position, {{total}}",
-    "sale_other": "{{count}} Positionen, {{total}}"
+    "sale_other": "{{count}} Positionen, {{total}}",
+    "edit": "Bearbeiten"
   },
   "foreignEntries": {
     "title": "Einträge eines anderen Kontos",
@@ -1636,7 +1655,10 @@
       "submit": "Ernte anlegen",
       "later": "Später",
       "laterHint": "Später legt nichts an und merkt nichts; du kommst zurück zum Stand.",
-      "noHives": "An diesem Stand gibt es keine aktiven Völker."
+      "noHives": "An diesem Stand gibt es keine aktiven Völker.",
+      "submitOffline": "Speichern – wird übertragen, sobald Netz da ist",
+      "noSnapshot": "Die Völker dieses Stands sind auf diesem Gerät nicht gespeichert. Ohne Netz geht eine Ernte erst, wenn du den Stand einmal mit Netz geöffnet hast.",
+      "offlineHint": "Ohne Netz: Die Völker kommen vom Gerät, Honigräume sind nicht vorgewählt. Wiegen und Abschließen gehen später mit Netz."
     },
     "detail": {
       "title": "Ernte vom {{date}}",
@@ -1715,7 +1737,9 @@
       "hivesFrames_one": "{{count}} Volk, {{frames}} Waben",
       "hivesFrames_other": "{{count}} Völker, {{frames}} Waben",
       "unknownApiary": "Anderer Stand",
-      "allApiaries": "Alle Stände"
+      "allApiaries": "Alle Stände",
+      "queued": "Ernte wartet auf Übertragung.",
+      "waiting": "Wartet auf Übertragung"
     },
     "apiary": {
       "title": "Ernten",

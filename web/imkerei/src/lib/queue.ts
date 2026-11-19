@@ -35,11 +35,16 @@ export const QUEUE_KINDS = [
   'plan.cancel',
   'plan.record',
   'sale.create',
+  'action.create',
+  'harvest.create',
 ] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 export const queueable = (kind: SaveKind): kind is QueueKind => (QUEUE_KINDS as readonly string[]).includes(kind);
 
 export type EntryState = 'waiting' | 'sending' | 'conflict';
+
+/** What a refusal of a new action or harvest names: an unknown product, feed type or hive, or a clientId taken with other content. */
+export type RefusalReason = 'unknownProduct' | 'unknownFeedType' | 'unknownHive' | 'clientIdReused';
 
 /** What the queue page shows of an entry: names, never IDs. */
 export interface QueueLabel {
@@ -57,6 +62,8 @@ export interface QueueEntry extends SaveCommand {
   state: EntryState;
   /** The last answer of the module that was not success. */
   status?: number;
+  /** For a refusal of a new action or harvest: what the module named (reasonOf of lib/sync.ts), never its text. */
+  reason?: RefusalReason;
   label: QueueLabel;
   /** The hive of the entry; '' for create and start of a batch inspection. */
   hiveId: string;
@@ -157,6 +164,8 @@ export const groupOf = (e: Pick<QueueEntry, 'group' | 'hiveId'>): string => e.gr
 export const batchGroup = (batchId: string) => `batch:${batchId}`;
 /** The snapshot of the base; the same string as the group, which prune relies on. */
 export const batchKey = (batchId: string) => `batch:${batchId}`;
+/** The group of the harvest drafts of an apiary. */
+export const harvestGroup = (apiaryId: string) => `harvest:${apiaryId}`;
 /** The group of the sales of the quick sale: they go one after the other, by their input. */
 export const SALE_GROUP = 'sale';
 

@@ -254,5 +254,32 @@
         "text": "{{name}} hat auf {{device}} einen Passkey eingerichtet. Wenn das nicht {{name}} war, setze den Zugang unter Konto → Meine Helfer zurück."
       }
     }
+  },
+  "system": {
+    "check": {
+      "backup": "Backup",
+      "tls": "Zertifikate",
+      "disk": "Speicherplatz",
+      "modules": "Module",
+      "core_update": "VereinOS-Update"
+    },
+    "notify": {
+      "title": {
+        "warn": "Systemzustand: Warnung bei {{check}}",
+        "error": "Systemzustand: Störung bei {{check}}"
+      },
+      "text": {
+        "backup_missing": "Es gibt noch kein Backup. Unter Verwaltung → System steht, wie du es einrichtest.",
+        "backup_stale": "Das letzte Backup ist zu alt. Unter Verwaltung → System steht, was zu tun ist.",
+        "backup_failed": "Das letzte Backup ist fehlgeschlagen. Unter Verwaltung → System steht, was zu tun ist.",
+        "tls_paused": "VereinOS beantragt keine Zertifikate mehr, weil es Fehler gab. Behebe sie unter Verwaltung → Verein → Domain und Zertifikate.",
+        "tls_expiring": "Ein Zertifikat läuft bald ab. Unter Verwaltung → System steht, was zu tun ist.",
+        "disk_low": "Auf dem Server wird der Speicherplatz knapp. Unter Verwaltung → System steht, was zu tun ist.",
+        "module_down": "Das Modul {{module}} läuft nicht. Starte es unter Verwaltung → Module neu.",
+        "module_update": "Für das Modul {{module}} gibt es ein Update. Spiele es unter Verwaltung → Module ein.",
+        "supervisor_unreachable": "VereinOS erreicht den Dienst nicht, der die Module startet. Unter Verwaltung → System steht, was zu tun ist.",
+        "core_update_available": "Es gibt ein Update für VereinOS. Unter Verwaltung → System steht, wie du es einspielst."
+      }
+    }
   }
 }

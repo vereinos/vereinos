@@ -156,7 +156,7 @@ func TestStandApply(t *testing.T) {
 		{"a structure step production does not take", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  reply(http.StatusOK, structurePlan),
 			"POST " + transportApplyPath: reply(http.StatusConflict, map[string]any{"error": "structure_invalid"}),
-		}, 3, []string{"refused: production does not take a step of the club structure", "the log of the core names the step, ask whoever runs the server"}, []string{"journalctl"}, ""},
+		}, 3, []string{"refused: production does not take a step of the club structure", "Administration → System lists the refusal with its time"}, []string{"journalctl"}, ""},
 		{"structure applied", map[string]http.HandlerFunc{
 			"POST " + transportPlanPath:  sequence(structurePlan, emptyPlan),
 			"POST " + transportApplyPath: reply(http.StatusOK, map[string]any{"roles_applied": true, "verified": true}),

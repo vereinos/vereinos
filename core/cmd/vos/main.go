@@ -90,6 +90,16 @@ const usage = `vos – VereinOS administration
                                     types (off by default: many clubs
                                     maintain them in production)
 
+  vos system health [--refresh] [--json]
+                                    the state of the server as on
+                                    Administration → System: backup,
+                                    certificates, disk space, modules,
+                                    core update, and the error list since
+                                    the last start of the core; needs
+                                    core.system.read; --refresh checks
+                                    again (at most once a minute); exit 0
+                                    ok, 1 a warning or an error
+
   vos export members|roles|role-assignments|departments|
         department-memberships|groups|group-members|calendar|
         <module>.<kind>
@@ -131,7 +141,7 @@ the modules and their backups; start, stop and backup create ask for a
 confirmation in the browser next to the terminal (vos-supervisor help).
 
 Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage;
-vos stand diff, plan and apply as above.
+vos stand diff, plan and apply and vos system health as above.
 `
 
 func main() {
@@ -153,10 +163,10 @@ type cli struct {
 
 // commands are the first words vos knows; after one of them, -h or --help
 // as the only further argument shows the usage like the flag -h does.
-var commands = []string{"version", "module", "login", "logout", "account", "members", "roles", "groups", "stand", "export", "import"}
+var commands = []string{"version", "module", "login", "logout", "account", "members", "roles", "groups", "stand", "system", "export", "import"}
 
 // withSubcommand are the commands that need a subcommand.
-var withSubcommand = []string{"module", "account", "members", "roles", "groups", "stand"}
+var withSubcommand = []string{"module", "account", "members", "roles", "groups", "stand", "system"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -214,6 +224,8 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		err = c.groups(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "stand":
 		err = c.stand(args[1], args[2:])
+	case len(args) >= 2 && args[0] == "system":
+		err = c.system(args[1], args[2:])
 	case len(args) >= 1 && args[0] == "export":
 		err = c.export(args[1:])
 	case len(args) >= 1 && args[0] == "import":
