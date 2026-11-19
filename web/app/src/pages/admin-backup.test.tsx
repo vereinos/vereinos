@@ -1,0 +1,389 @@
+import { act } from 'react';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { SOURCE_LANGUAGES } from '@/i18n';
+import { BACKUP_PATH, identityFile, identityFileName, keyTail } from '@/lib/backup';
+import { PHONE, setDevice } from '@/test/media';
+import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp } from '@/test/render';
+
+const API = '/api/v1/system/backup';
+const IDENTITY = 'AGE-SECRET-KEY-PQ-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQX7K2';
+const PAIR = { identity: IDENTITY, recipient: 'age1pq1' + 'q'.repeat(60), created: '2026-11-19T10:00:00Z' };
+
+const part = (p: string, over: Record<string, unknown> = {}) => ({
+  part: p,
+  last_ok: '2026-11-19T03:15:00Z',
+  last_run: '2026-11-19T03:15:00Z',
+  result: 'ok',
+  code: '',
+  age_hours: 5,
+  warning: false,
+  ...over,
+});
+const report = (over: Record<string, unknown> = {}) => ({ level: 'ok', key: 'ok', supervisor: 'ok', grace: false, parts: [part('core'), part('imkerei')], ...over });
+const OFF = report({
+  level: 'off',
+  key: 'missing',
+  parts: [part('core', { last_ok: null, last_run: null, result: '', age_hours: null })],
+});
+
+const main = () => document.querySelector('main')!;
+function button(root: ParentNode, text: string): HTMLElement {
+  const b = [...root.querySelectorAll('button, a')].find((e) => e.textContent?.trim() === text);
+  if (!b) throw new Error(`no button "${text}" in ${root.textContent}`);
+  return b as HTMLElement;
+}
+function openDialog(): HTMLDialogElement {
+  const d = [...document.querySelectorAll('dialog')].find((e) => e.open);
+  if (!d) throw new Error('no open dialog');
+  return d;
+}
+async function settle() {
+  await flush();
+  await flush();
+  await flush();
+}
+
+/** Every value in localStorage and sessionStorage. */
+function stored(): string[] {
+  const out: string[] = [];
+  for (const s of [window.localStorage, window.sessionStorage]) {
+    for (let i = 0; i < s.length; i++) out.push(`${s.key(i)}=${s.getItem(s.key(i)!)}`);
+  }
+  return out;
+}
+
+beforeAll(async () => {
+  stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(report()) } });
+  await warmUp(BACKUP_PATH);
+});
+
+afterEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
+
+/** Opens the assistant and goes to the step "Enter the key" with the identity confirmed. */
+async function toInstall() {
+  await click(button(main(), 'Backup einrichten'));
+  await click(button(openDialog(), 'Weiter'));
+  await click(openDialog().querySelector('[data-backup-generate]'));
+  await settle();
+  await click(button(openDialog(), 'Weiter'));
+  const dialog = openDialog();
+  const field = dialog.querySelector('input')!;
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(field, keyTail(IDENTITY));
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => dialog.querySelector('form')!.requestSubmit());
+}
+
+describe('backup page', () => {
+  it('shows each part with its state and age, without a banner when all is well', async () => {
+    stubApi({
+      rights: rightsOnly('core.system.read'),
+      routes: {
+        [`GET ${API}`]: () =>
+          jsonResponse(report({ parts: [part('core', { age_hours: 0 }), part('chor', { age_hours: 50 }), part('kasse', { last_ok: null, last_run: null, result: '', age_hours: null })] })),
+      },
+    });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(document.querySelector('h1')?.textContent).toBe('Backup');
+    expect(main().querySelector('[data-backup-level="ok"]')?.textContent).toContain('Backups sind aktuell');
+    expect(main().querySelector('[data-backup-banner]')).toBeNull();
+    const row = (p: string) => main().querySelector(`[data-backup-part="${p}"]`)!;
+    expect(row('core').textContent).toContain('Kern');
+    expect(row('core').textContent).toContain('OK');
+    expect(row('core').textContent).toContain('unter 1 Stunde');
+    expect(row('chor').textContent).toContain('2 Tage');
+    expect(row('kasse').textContent).toContain('Noch keins');
+    expect(main().querySelector('a[href="/hilfe/backup"]')).not.toBeNull();
+    // Reading only: nothing to set up.
+    expect(main().querySelector('[data-backup-setup]')).toBeNull();
+  });
+
+  it('warns with a banner and names the failed run', async () => {
+    stubApi({
+      rights: rightsOnly('core.system.read'),
+      routes: {
+        [`GET ${API}`]: () =>
+          jsonResponse(report({ level: 'warning', parts: [part('core', { result: 'failed', code: 'locked', warning: true, age_hours: 49 }), part('imkerei', { result: 'failed', code: 'something_new', warning: true })] })),
+      },
+    });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    const banner = main().querySelector('[data-backup-banner="warning"]');
+    expect(banner?.textContent).toContain('Ein Backup fehlt');
+    expect(banner?.textContent).toContain('48 Stunden');
+    expect(main().querySelector('[data-backup-part="core"]')?.textContent).toContain('Fehler: lief schon');
+    expect(main().querySelector('[data-backup-part="core"]')?.textContent).toContain('2 Tage');
+    expect(main().querySelector('[data-backup-part="imkerei"]')?.textContent).toContain('Fehler: Grund steht im Protokoll des Servers');
+    expect(main().querySelector('a[href$="#stand"]')?.textContent).toContain('Wo das Protokoll des Servers steht');
+    expect(main().querySelector('[data-backup-level="warning"] svg')?.getAttribute('class')).toContain('text-error');
+  });
+
+  it('shows the banner while backups are off; an unusable key file needs the server, not the assistant', async () => {
+    stubApi({ routes: { [`GET ${API}`]: () => jsonResponse({ ...OFF, key: 'unreadable' }) } });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    const banner = main().querySelector('[data-backup-banner="off"]');
+    expect(banner?.textContent).toContain('Backups sind aus');
+    expect(banner?.textContent).toContain('sudo chmod 644');
+    expect(main().querySelector('[data-backup-setup]')).toBeNull();
+  });
+
+  it('sets up the key: the identity stays in the assistant, the last 4 characters confirm it, then the core takes the public key', async () => {
+    let installed = false;
+    const mock = stubApi({
+      routes: {
+        [`GET ${API}`]: () => jsonResponse(installed ? report({ grace: true }) : OFF),
+        [`POST ${API}/keygen`]: () => jsonResponse(PAIR),
+        [`POST ${API}/recipient`]: () => {
+          installed = true;
+          return jsonResponse({}, 202);
+        },
+      },
+    });
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(button(main(), 'Backup einrichten'));
+    let dialog = openDialog();
+    expect(dialog.textContent).toContain('Jetzt nicht');
+    expect(dialog.textContent).toContain('Später');
+    await click(button(dialog, 'Weiter'));
+    await click(dialog.querySelector('[data-backup-generate]'));
+    await settle();
+    dialog = openDialog();
+    expect(dialog.querySelector('[data-backup-identity]')?.textContent).toBe(IDENTITY);
+    expect(dialog.querySelector('[data-backup-warning]')?.textContent).toContain('verloren, wenn du dieses Fenster schließt');
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
+    expect(dialog.querySelector('[data-backup-later]')?.textContent).toBe('Später');
+    // The print view holds the key line only, outside the page.
+    const sheet = document.body.querySelector(':scope > [data-print-backup-key]');
+    expect(sheet?.textContent).toContain(IDENTITY);
+    expect(sheet?.textContent).not.toContain(PAIR.recipient);
+    expect(sheet?.textContent).toContain(`Server: ${window.location.host}`);
+    await click(button(dialog, 'Drucken'));
+    expect(print).toHaveBeenCalledOnce();
+    expect(stored().some((s) => s.includes('AGE-SECRET'))).toBe(false);
+
+    await click(button(dialog, 'Weiter'));
+    expect(dialog.querySelector('[data-backup-later]')).not.toBeNull();
+    const field = dialog.querySelector('input')!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(field, 'abcd');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => dialog.querySelector('form')!.requestSubmit());
+    expect(dialog.textContent).toContain('Die Zeichen passen nicht');
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(field, keyTail(IDENTITY).toLowerCase());
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => dialog.querySelector('form')!.requestSubmit());
+    expect(calls(mock).some((c) => c === `POST ${API}/recipient`)).toBe(false);
+
+    await click(dialog.querySelector('[data-backup-enter]'));
+    await settle();
+    await settle();
+    const body = mock.mock.calls.find(([url, init]) => String(url) === `${API}/recipient` && init?.method === 'POST')?.[1]?.body;
+    expect(JSON.parse(String(body))).toEqual({ recipient: PAIR.recipient });
+    expect(dialog.querySelector('[data-backup-install="done"]')?.textContent).toContain('Fertig');
+    expect(dialog.textContent).not.toContain(IDENTITY);
+    expect(stored().some((s) => s.includes('AGE-SECRET'))).toBe(false);
+    await click(button(dialog, 'Fertig'));
+    await settle();
+    expect(main().querySelector('[data-backup-banner]')).toBeNull();
+    expect(document.querySelector('[data-print-backup-key]')).toBeNull();
+  });
+
+  it('sends nothing when the assistant closes before "Enter", and drops the identity', async () => {
+    const mock = stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(OFF), [`POST ${API}/keygen`]: () => jsonResponse(PAIR) } });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(button(main(), 'Backup einrichten'));
+    await click(button(openDialog(), 'Weiter'));
+    await click(openDialog().querySelector('[data-backup-generate]'));
+    await settle();
+    // Escape with an identity neither saved nor printed asks first; "Back" keeps it.
+    await act(async () => {
+      openDialog().dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(openDialog().textContent).toContain('Identität verwerfen?');
+    await click(button(openDialog(), 'Zurück zur Identität'));
+    expect(openDialog().querySelector('[data-backup-identity]')?.textContent).toBe(IDENTITY);
+    // "Later" asks as well; "Discard and close" closes.
+    await click(openDialog().querySelector('[data-backup-later]'));
+    await click(openDialog().querySelector('[data-backup-discard]'));
+    expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
+    expect(document.body.textContent).not.toContain(IDENTITY);
+    expect(calls(mock).filter((c) => c.startsWith('POST'))).toEqual([`POST ${API}/keygen`]);
+    // Opened again, it starts from the beginning without the old key.
+    await click(button(main(), 'Backup einrichten'));
+    expect(openDialog().textContent).not.toContain(IDENTITY);
+  });
+
+  it('closes with "Later" at once once the identity is saved', async () => {
+    const mock = stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(OFF), [`POST ${API}/keygen`]: () => jsonResponse(PAIR) } });
+    const createObjectURL = vi.fn(() => 'blob:x');
+    const before = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    onTestFinished(() => {
+      Object.assign(URL, before);
+    });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(button(main(), 'Backup einrichten'));
+    await click(button(openDialog(), 'Weiter'));
+    expect(openDialog().querySelector('[data-backup-later]')).not.toBeNull();
+    await click(openDialog().querySelector('[data-backup-generate]'));
+    await settle();
+    await click(button(openDialog(), 'Als Datei speichern'));
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    await click(openDialog().querySelector('[data-backup-later]'));
+    expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
+    expect(calls(mock).filter((c) => c.startsWith('POST'))).toEqual([`POST ${API}/keygen`]);
+  });
+
+  for (const tc of [
+    { name: 'a short failure: only "Enter" again, no command', status: 500, code: 'failed', problem: 'failed', command: false, action: 'Eintragen' },
+    { name: 'a refused key: "Start again"', status: 400, code: 'invalid_recipient', problem: 'invalid', command: false, action: 'Neu beginnen' },
+    { name: 'a key already there: "Reload the page"', status: 409, code: 'key_exists', problem: 'keyExists', command: false, action: 'Seite neu laden' },
+  ]) {
+    it(`entering the key, ${tc.name}`, async () => {
+      stubApi({
+        routes: {
+          [`GET ${API}`]: () => jsonResponse(OFF),
+          [`POST ${API}/keygen`]: () => jsonResponse(PAIR),
+          [`POST ${API}/recipient`]: () => jsonResponse({ error: tc.code }, tc.status),
+        },
+      });
+      await renderApp({ path: BACKUP_PATH });
+      await settle();
+      await toInstall();
+      const dialog = openDialog();
+      await click(dialog.querySelector('[data-backup-enter]'));
+      await settle();
+      expect(dialog.querySelector('[data-backup-problem]')?.getAttribute('data-backup-problem')).toBe(tc.problem);
+      expect(dialog.textContent?.includes('sudo vos-core backup keygen')).toBe(tc.command);
+      expect(button(dialog, tc.action)).toBeTruthy();
+      expect(dialog.querySelector('[data-backup-later]')).not.toBeNull();
+      if (tc.problem === 'invalid') {
+        await click(button(dialog, 'Neu beginnen'));
+        expect(openDialog().querySelector('[data-backup-generate]')).not.toBeNull();
+        expect(openDialog().textContent).not.toContain(IDENTITY);
+      }
+    });
+  }
+
+  it('entering the key, after the time is up: the command, what it means and the help', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stubApi({
+        routes: {
+          [`GET ${API}`]: () => jsonResponse(OFF),
+          [`POST ${API}/keygen`]: () => jsonResponse(PAIR),
+          [`POST ${API}/recipient`]: () => jsonResponse({}, 202),
+        },
+      });
+      await renderApp({ path: BACKUP_PATH });
+      await settle();
+      await toInstall();
+      const dialog = openDialog();
+      await click(dialog.querySelector('[data-backup-enter]'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+      await settle();
+      expect(dialog.querySelector('[data-backup-problem]')?.getAttribute('data-backup-problem')).toBe('timeout');
+      expect(dialog.textContent).toContain('sudo vos-core backup keygen');
+      expect(dialog.textContent).toContain('Nur diese neue gilt dann');
+      expect(dialog.querySelector('a[href$="#schluessel"]')).not.toBeNull();
+      expect(button(dialog, 'Seite neu laden')).toBeTruthy();
+      expect(dialog.querySelector('[data-backup-enter]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('on a phone reads freely but locks "Set up"', async () => {
+    setDevice(PHONE);
+    stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(OFF) } });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(main().querySelector('[data-desktop-only="backup"]')?.textContent).toContain('Bitte am Computer erledigen');
+    expect(main().querySelector('[data-backup-banner="off"]')).not.toBeNull();
+    expect(main().querySelector('[data-backup-part="core"]')).not.toBeNull();
+    expect(main().querySelector('[data-backup-setup]')).toBeNull();
+  });
+
+  it('is forbidden without core.system.read or core.modules.manage', async () => {
+    const mock = stubApi({ rights: rightsOnly('core.members.read') });
+    const app = await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expectForbidden(app.container);
+    expect(calls(mock).some((c) => c.includes(API))).toBe(false);
+  });
+
+  for (const language of SOURCE_LANGUAGES) {
+    it(`renders every step in ${language} without missing keys`, async () => {
+      const missing: string[] = [];
+      stubApi({ routes: { [`GET ${API}`]: () => jsonResponse({ ...OFF, parts: [...OFF.parts, part('chor', { result: 'failed', code: 'no_recipients', warning: true })] }), [`POST ${API}/keygen`]: () => jsonResponse(PAIR) } });
+      await renderApp({
+        path: BACKUP_PATH,
+        settings: { scheme: 'system', language },
+        i18nOptions: {
+          fallbackLng: false,
+          parseMissingKeyHandler: (key: string) => {
+            missing.push(key);
+            return key;
+          },
+        },
+      });
+      await settle();
+      await click(main().querySelector('[data-backup-setup]'));
+      await click(openDialog().querySelectorAll('button')[2]!);
+      await click(openDialog().querySelector('[data-backup-generate]'));
+      await settle();
+      expect(missing).toEqual([]);
+    });
+  }
+});
+
+describe('backup reminder on the start page', () => {
+  it('offers the assistant while backups are off, until "Not now"', async () => {
+    stubApi({ rights: rightsOnly('core.modules.manage'), routes: { [`GET ${API}`]: () => jsonResponse(OFF) } });
+    await renderApp({ path: '/verwaltung' });
+    await settle();
+    const card = main().querySelector('[data-backup-reminder]');
+    expect(card?.textContent).toContain('Noch keine Backups');
+    expect(card?.querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toBe('Backup einrichten');
+    expect(main().querySelector(`a[href="${BACKUP_PATH}"][class]`)).not.toBeNull();
+    await click(button(card!, 'Jetzt nicht'));
+    expect(main().querySelector('[data-backup-reminder]')).toBeNull();
+    expect(stored()).toContain('vos.backupReminder.dismissed=1');
+  });
+
+  it('shows no card when backups run', async () => {
+    stubApi({ rights: rightsOnly('core.modules.manage'), routes: { [`GET ${API}`]: () => jsonResponse(report()) } });
+    await renderApp({ path: '/verwaltung' });
+    await settle();
+    expect(main().querySelector('[data-backup-reminder]')).toBeNull();
+    // The tile is there for whoever may read the state.
+    expect(main().querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toContain('Backup');
+  });
+});
+
+describe('identity file', () => {
+  it('has the date in its name and the key with a comment', () => {
+    expect(identityFileName(PAIR.created)).toBe('vereinos-backup-identitaet-2026-11-19.txt');
+    expect(identityFile(PAIR)).toBe(`# VereinOS backup identity, created: 2026-11-19T10:00:00Z\n${IDENTITY}\n`);
+    expect(identityFile(PAIR, 'verein.example:8300')).toBe(`# VereinOS backup identity, created: 2026-11-19T10:00:00Z\n# server: verein.example:8300\n${IDENTITY}\n`);
+  });
+});

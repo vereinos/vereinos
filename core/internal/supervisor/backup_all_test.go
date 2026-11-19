@@ -67,23 +67,25 @@ func TestBackupCreateAll(t *testing.T) {
 		// backedUp are the modules with a new backup, in this order.
 		backedUp []string
 		stderr   []string
+		// runs are the run markers afterwards: "ok" or the code.
+		runs map[string]string
 	}{
 		{"mixed modules", nil, 0, []string{"chor", "imkerei", "kasse"}, []string{
 			`msg="db not running, skipped; older backups kept" module=archiv db=exited`,
 			`msg="module has no database of its own, skipped" module=info`,
 			"vos-supervisor: backed up 3, skipped 2, failed: none",
-		}},
+		}, map[string]string{"chor": "ok", "imkerei": "ok", "kasse": "ok"}},
 		{"pg_dump of one module fails", func(e *backupEnv) []string {
 			e.d.exec = pgDumpFails("imkerei")
 			return nil
 		}, exitRuntime, []string{"chor", "kasse"}, []string{
 			"module=imkerei", "connection failed",
 			"vos-supervisor: backed up 2, skipped 2, failed: imkerei",
-		}},
+		}, map[string]string{"chor": "ok", "imkerei": CodeFailed, "kasse": "ok"}},
 		{"db running but not healthy", func(e *backupEnv) []string {
 			e.d.dbHealth = "starting"
 			return nil
-		}, exitRuntime, []string{"chor"}, []string{"vos-supervisor: backed up 1, skipped 2, failed: imkerei, kasse"}},
+		}, exitRuntime, []string{"chor"}, []string{"vos-supervisor: backed up 1, skipped 2, failed: imkerei, kasse"}, map[string]string{"chor": "ok", "imkerei": CodeFailed, "kasse": CodeFailed}},
 		{"module locked", func(e *backupEnv) []string {
 			// The lock of the state directory belongs to another run.
 			if err := os.WriteFile(lockPath(e.dir), []byte("1\n"), 0o600); err != nil {
@@ -91,18 +93,19 @@ func TestBackupCreateAll(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = os.Remove(lockPath(e.dir)) })
 			return nil
-		}, exitRuntime, nil, []string{"another vos-supervisor run is active", "backed up 0, skipped 1, failed: archiv, chor, imkerei, kasse"}},
+		}, exitRuntime, nil, []string{"another vos-supervisor run is active", "backed up 0, skipped 1, failed: archiv, chor, imkerei, kasse"},
+			map[string]string{"archiv": CodeLocked, "chor": CodeLocked, "imkerei": CodeLocked, "kasse": CodeLocked}},
 		{"missing recipients file", func(e *backupEnv) []string {
 			return []string{"--recipients", filepath.Join(e.out, "none.txt")}
-		}, exitUsage, nil, []string{"keygen"}},
+		}, exitUsage, nil, []string{"keygen"}, nil},
 		{"backup directory 0755", func(e *backupEnv) []string {
 			if err := os.Chmod(e.out, 0o755); err != nil {
 				t.Fatal(err)
 			}
 			return nil
-		}, exitUsage, nil, []string{"chmod 700"}},
-		{"--all with a module ID", func(*backupEnv) []string { return []string{"imkerei"} }, exitUsage, nil, []string{"either --all or one module ID"}},
-		{"keep-days 0", func(*backupEnv) []string { return []string{"--keep-days", "0"} }, exitUsage, nil, []string{"--keep-days"}},
+		}, exitUsage, nil, []string{"chmod 700"}, nil},
+		{"--all with a module ID", func(*backupEnv) []string { return []string{"imkerei"} }, exitUsage, nil, []string{"either --all or one module ID"}, nil},
+		{"keep-days 0", func(*backupEnv) []string { return []string{"--keep-days", "0"} }, exitUsage, nil, []string{"--keep-days"}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -165,6 +168,7 @@ func TestBackupCreateAll(t *testing.T) {
 			if tc.want == exitUsage && (len(e.d.execs) > 0 || e.d.psCalls != psBefore) {
 				t.Fatalf("docker touched after a failed check: execs %v, ps %d", e.d.execs, e.d.psCalls-psBefore)
 			}
+			assertRuns(t, e.out, tc.runs)
 		})
 	}
 }
@@ -196,5 +200,34 @@ func TestBackupCreateAllBrokenState(t *testing.T) {
 	r := runMain(t, e.d, "backup", "create", "--all", "--dir", e.dir, "--out-dir", e.out, "--recipients", e.recipients)
 	if r.code != exitRuntime || !strings.Contains(r.stderr, "backed up 1, skipped 0, failed: kasse") || strings.Count(r.stdout, "\n") != 1 {
 		t.Fatalf("exit %d, stdout %q\n%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+// assertRuns checks the run markers of the modules in out: want maps each
+// module to "ok" or the code of its failed run; others have none.
+func assertRuns(t *testing.T, out string, want map[string]string) {
+	t.Helper()
+	runs, err := backup.ReadRuns(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for kind, r := range runs {
+		id, _ := backup.ModuleID(kind)
+		if !r.At.Equal(time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)) {
+			t.Errorf("%s: marker at %v", id, r.At)
+		}
+		got[id] = r.Code
+		if r.Result == backup.RunOK {
+			got[id] = "ok"
+		}
+	}
+	if len(got) != len(want) {
+		t.Fatalf("run markers %v, want %v", got, want)
+	}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("run marker of %s: %q, want %q", id, got[id], w)
+		}
 	}
 }

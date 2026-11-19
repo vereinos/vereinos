@@ -95,11 +95,16 @@ const (
 	// a rule group and adds members to and removes them from a manual group.
 	// It requires GroupsRead.
 	GroupsWrite Right = "core.groups.write"
+	// CalendarManage creates, changes and deletes the events of the club
+	// itself in the calendar, for one account, the holders of a role or
+	// everybody (docs/kalender.md). Choosing an account as audience also
+	// needs AccountsRead. Every change is recorded in the audit log.
+	CalendarManage Right = "core.calendar.manage"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage}
 }
 
 // requires are the direct prerequisites of core rights: a role that holds

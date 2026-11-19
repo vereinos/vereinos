@@ -29,8 +29,8 @@
 // `vos-core config set|unset|get` changes one key of the configuration file
 // (see configcmd.go).
 //
-// `vos-core backup keygen|create|verify|restore` backs up and restores the
-// core data, encrypted (see backup.go).
+// `vos-core backup keygen|install-recipient|create|verify|restore` backs
+// up and restores the core data, encrypted (see backup.go).
 //
 // `vos-core update snapshot|restore-snapshot` copies core.db before an
 // update of the core and puts it back after a failed one; vos-upgrade
@@ -64,6 +64,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backchannel"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
@@ -169,7 +170,7 @@ const coreUsage = `vos-core – VereinOS core
   vos-core inbox verify             check the proof of the inbox
   vos-core tls status|retry         certificates the core orders itself
   vos-core config set|unset|get     change one key of the configuration file
-  vos-core backup keygen|create|verify|restore
+  vos-core backup keygen|install-recipient|create|verify|restore
                                     back up and restore the core data, encrypted
   vos-core update snapshot|restore-snapshot
                                     copy of core.db for an update of the core
@@ -857,7 +858,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	// The MCP gateway lists the events of the calendar (my_events).
-	if c.calendar, err = newCalendar(st, rolesSvc, mods.urls, cfg.PublicURL); err != nil {
+	if c.calendar, err = newCalendar(st, auditLog, rolesSvc, mods.urls, cfg.PublicURL); err != nil {
 		return nil, err
 	}
 	if c.mcp, err = newMCP(c); err != nil {
@@ -1144,6 +1145,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	backupAPI, err := newBackupAPI(c, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The shell asks for start, stop, backup and a transport; the browser
 	// confirms them and the modules or the transport API runs them.
 	c.terminal.SetRunner(confirmedRunner(modulesAPI, transportAPI))
@@ -1167,6 +1172,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(modules.Prefix, modulesAPI),
 		server.WithAPI(transport.Prefix, transportAPI),
+		server.WithAPI(backupstatus.Prefix, backupAPI),
 		server.WithAPI(dataexport.Prefix, exportsAPI),
 		server.WithAPI(erasure.Prefix, erasuresAPI),
 		server.WithAPI(ropa.Prefix, recordsAPI),

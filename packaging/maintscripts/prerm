@@ -8,6 +8,7 @@ if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	deb-systemd-invoke stop vos-core-backup.timer vos-supervisor-backup.timer \
 		vos-core-backup.service vos-supervisor-backup.service \
 		vos-core-upgrade.path vos-core-upgrade.service \
+		vos-backup-key.path vos-backup-key.service \
 		vos-core.service vos-supervisor.service vos-docker.service >/dev/null || true
 	# vos-docker started the user manager of vereinos-supervisor (see the unit).
 	if uid=$(id -u vereinos-supervisor 2>/dev/null); then
