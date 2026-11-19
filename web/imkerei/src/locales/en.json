@@ -1941,12 +1941,12 @@
       "overStockSummary": "More than in stock: {{items}}. You can still sell; the stock then goes negative.",
       "empty": "Nothing to sell yet. Fill honey into jars or add other items to the stock.",
       "toHoney": "To the honey",
-      "missingPrices": "Goods without a price cannot be sold. Enter the prices:",
+      "missingPrices": "Goods without a price cannot be sold.",
       "payment": "Payment",
       "paymentCASH": "Cash",
       "paymentCARD": "Cashless",
       "noPayment": "Gifts and own use go without payment and without proceeds (€0).",
-      "channel": "Sold at",
+      "channel": "Channel",
       "customer": "Customer (optional)",
       "customerNeeded": "Customer (needed for resellers)",
       "anonymous": "no customer (anonymous)",
@@ -1954,7 +1954,9 @@
       "resellerHint": "A sale to a reseller needs a customer.",
       "total": "Total: {{total}}",
       "totalHint": "The server computes the binding total and shows it on the receipt.",
-      "sell": "Sell"
+      "sell": "Sell",
+      "checkRates": "For goods marked “please check” the VAT rate is only preset.",
+      "toPrices": "To the prices"
     },
     "receipt": {
       "title": "Sold",
@@ -1967,19 +1969,25 @@
       "stockWarning": "Sold more than in stock: {{items}}. Please check the stock.",
       "stockItem": "{{name}} (in stock {{available}})",
       "next": "Next sale",
-      "open": "View receipt"
+      "open": "View receipt",
+      "reverse": "Sold by mistake? Reverse",
+      "reversed": "Reversed. The goods are back in stock.",
+      "reverseLater": "Sold by mistake? The sale can be reversed once it has gone out: under “Sales” at the receipt."
     },
     "setup": {
       "title": "Set up selling",
       "step": "Step {{step}} of {{total}}",
       "pricesTitle": "Prices",
       "pricesText": "Enter the gross price of each item, the price customers pay. The VAT rate is preset (honey 7 %, other 19 %); please check it.",
-      "commercialTitle": "Commercial or private",
+      "commercialTitle": "Hobby or commercial",
       "next": "Next",
       "back": "Back",
       "done": "Done",
       "later": "Later",
-      "notNow": "Not now"
+      "notNow": "Not now",
+      "unsavedOffline": "Without a network the prices you entered cannot be saved. They stay here; try again with a network. “Later” and “Not now” discard them.",
+      "unsavedFailed": "Not all prices could be saved. Please check the marked rows; saved prices are kept.",
+      "noPrice": "No price is saved yet. Without a price you cannot sell anything. Go back to step 1 or enter the prices later under “Prices”."
     },
     "prices": {
       "title": "Prices",
@@ -2015,7 +2023,7 @@
       "filter": "Filter",
       "from": "From",
       "to": "To",
-      "channel": "Sold at",
+      "channel": "Channel",
       "payment": "Payment",
       "all": "all",
       "periodInvalid": "The period does not fit: “From” must be before “To”.",
@@ -2031,7 +2039,7 @@
       "title": "Receipt {{number}}",
       "reversalTitle": "Reversal {{number}}",
       "date": "Date",
-      "channel": "Sold at",
+      "channel": "Channel",
       "payment": "Payment",
       "buyer": "Buyer",
       "note": "Note",
@@ -2084,8 +2092,8 @@
     "report": {
       "title": "Report",
       "year": "Year",
-      "hint_one": "Reversals count negative: as −1 receipt with negative amounts. This year has {{count}} reversal.",
-      "hint_other": "Reversals count negative: as −1 receipt with negative amounts. This year has {{count}} reversals.",
+      "hint_one": "A reversed sale no longer counts in the totals: the reversal receipt takes its count and amounts off again. This year has {{count}} reversal.",
+      "hint_other": "A reversed sale no longer counts in the totals: the reversal receipt takes its count and amounts off again. This year has {{count}} reversals.",
       "byMonth": "Per month",
       "byChannel": "Per channel",
       "byPayment": "Per payment",

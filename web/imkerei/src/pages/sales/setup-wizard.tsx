@@ -1,13 +1,17 @@
 // The setup of selling, in the quick sale while no finished good has a
-// price: step 1 the prices, step 2 the switch "gewerblich". "Später" puts
+// price: step 1 the prices, step 2 the switch "gewerblich". "Weiter" saves
+// every changed row first and stays when one cannot be saved, so typed
+// prices are never dropped unseen. "Fertig" only once a price is saved;
+// without one the step says that nothing can be sold yet. "Später" puts
 // it away until the next visit, "Jetzt nicht" for the rest of the day
 // (lib/sales.ts, only a time on the device).
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import type { SaleProducts } from '@/api/sales-hooks';
 import { useOfflineReason } from '@/components/offline-reason';
-import { PriceList } from './prices';
+import { PriceList, type PriceRegistry } from './prices';
 import { CommercialSwitch } from './settings';
 
 export function SetupWizard({ data, onLater, onNotNow }: { data: SaleProducts; onLater: () => void; onNotNow: () => void }) {
@@ -17,6 +21,22 @@ export function SetupWizard({ data, onLater, onNotNow }: { data: SaleProducts; o
   const offline = useOfflineReason({ text: t('sales.offlineOnly') });
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
+  const registry = useRef<PriceRegistry>(new Map()).current;
+  const [problem, setProblem] = useState<'offline' | 'failed' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const priced = data.products.some((p) => p.salePriceCents !== null);
+  const next = async () => {
+    const changed = [...registry.values()].filter((r) => r.dirty());
+    if (changed.length > 0) {
+      if (!offline.online) return setProblem('offline');
+      setSaving(true);
+      const ok = (await Promise.all(changed.map((r) => r.save()))).every(Boolean);
+      setSaving(false);
+      if (!ok) return setProblem('failed');
+    }
+    setProblem(null);
+    setStep(2);
+  };
   useEffect(() => {
     // The focus follows a change of step, not the first showing.
     if (moved.current) heading.current?.focus();
@@ -37,14 +57,22 @@ export function SetupWizard({ data, onLater, onNotNow }: { data: SaleProducts; o
         <>
           <p className="text-body-medium">{t('sales.setup.pricesText')}</p>
           {offline.reason}
-          <PriceList data={data} online={offline.online} describedBy={offline.describedBy} level={4} />
+          <PriceList data={data} online={offline.online} describedBy={offline.describedBy} level={4} registry={registry} />
+          {problem && (
+            <Alert role="alert" variant="destructive">
+              <AlertDescription>{t(problem === 'offline' ? 'sales.setup.unsavedOffline' : 'sales.setup.unsavedFailed')}</AlertDescription>
+            </Alert>
+          )}
         </>
       ) : (
-        <CommercialSwitch />
+        <>
+          <CommercialSwitch />
+          {!priced && <p className="text-body-medium text-on-surface-variant">{t('sales.setup.noPrice')}</p>}
+        </>
       )}
       <div className="flex flex-wrap gap-2">
         {step === 1 ? (
-          <Button type="button" onClick={() => setStep(2)}>
+          <Button type="button" onClick={() => void next()} disabled={saving}>
             {t('sales.setup.next')}
           </Button>
         ) : (
@@ -52,9 +80,11 @@ export function SetupWizard({ data, onLater, onNotNow }: { data: SaleProducts; o
             <Button type="button" variant="outline" onClick={() => setStep(1)}>
               {t('sales.setup.back')}
             </Button>
-            <Button type="button" onClick={onLater}>
-              {t('sales.setup.done')}
-            </Button>
+            {priced && (
+              <Button type="button" onClick={onLater}>
+                {t('sales.setup.done')}
+              </Button>
+            )}
           </>
         )}
         <Button type="button" variant="ghost" onClick={onLater}>

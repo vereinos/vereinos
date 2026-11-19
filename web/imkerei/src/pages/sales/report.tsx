@@ -32,47 +32,47 @@ function SumTable({ title, rows }: { title: string; rows: { key: string; label: 
       {rows.length === 0 ? (
         <p className="text-body-medium text-on-surface-variant">{t('sales.report.none')}</p>
       ) : (
-        <div className="overflow-x-auto">
-        <table className="text-body-medium w-full" aria-labelledby={id}>
-          <thead>
-            <tr className="text-on-surface-variant">
-              <th scope="col" className="py-1 text-start font-normal">
-                <span className="sr-only">{title}</span>
-              </th>
-              <th scope="col" className="py-1 text-end font-normal">
-                {t('sales.report.count')}
-              </th>
-              <th scope="col" className="py-1 text-end font-normal">
-                {t('sales.report.gross')}
-              </th>
-              <th scope="col" className="py-1 text-end font-normal">
-                {t('sales.report.vat')}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-outline-variant divide-y">
-            {rows.map((r) => (
-              <tr key={r.key}>
-                <th scope="row" className="py-2 pe-2 text-start font-normal break-words">
-                  {r.label}
+        <div role="region" tabIndex={0} aria-labelledby={id} className="focus-visible:outline-ring overflow-x-auto rounded-small focus-visible:outline-3 focus-visible:outline-solid">
+          <table className="text-body-medium w-full" aria-labelledby={id}>
+            <thead>
+              <tr className="text-on-surface-variant">
+                <th scope="col" className="py-1 text-start font-normal">
+                  <span className="sr-only">{title}</span>
                 </th>
-                <td className="py-2 text-end tabular-nums">{r.sum.count}</td>
-                <td className="py-2 text-end tabular-nums">{formatMoney(r.sum.grossCents, lang)}</td>
-                <td className="py-2 text-end tabular-nums">{formatMoney(r.sum.vatCents, lang)}</td>
+                <th scope="col" className="py-1 text-end font-normal">
+                  {t('sales.report.count')}
+                </th>
+                <th scope="col" className="py-1 text-end font-normal">
+                  {t('sales.report.gross')}
+                </th>
+                <th scope="col" className="py-1 text-end font-normal">
+                  {t('sales.report.vat')}
+                </th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="text-title-small">
-              <th scope="row" className="py-2 text-start">
-                {t('sales.report.total')}
-              </th>
-              <td className="py-2 text-end tabular-nums">{total.count}</td>
-              <td className="py-2 text-end tabular-nums">{formatMoney(total.grossCents, lang)}</td>
-              <td className="py-2 text-end tabular-nums">{formatMoney(total.vatCents, lang)}</td>
-            </tr>
-          </tfoot>
-        </table>
+            </thead>
+            <tbody className="divide-outline-variant divide-y">
+              {rows.map((r) => (
+                <tr key={r.key}>
+                  <th scope="row" className="py-2 pe-2 text-start font-normal break-words">
+                    {r.label}
+                  </th>
+                  <td className="py-2 text-end tabular-nums">{r.sum.count}</td>
+                  <td className="py-2 text-end tabular-nums">{formatMoney(r.sum.grossCents, lang)}</td>
+                  <td className="py-2 text-end tabular-nums">{formatMoney(r.sum.vatCents, lang)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="text-title-small">
+                <th scope="row" className="py-2 text-start">
+                  {t('sales.report.total')}
+                </th>
+                <td className="py-2 text-end tabular-nums">{total.count}</td>
+                <td className="py-2 text-end tabular-nums">{formatMoney(total.grossCents, lang)}</td>
+                <td className="py-2 text-end tabular-nums">{formatMoney(total.vatCents, lang)}</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       )}
     </section>

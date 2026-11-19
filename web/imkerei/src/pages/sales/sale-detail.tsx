@@ -26,7 +26,8 @@ function Row({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
-function Reverse({ sale }: { sale: Sale }) {
+/** "Stornieren" with its question; also on the receipt of the quick sale (label, and what shows once done). */
+export function Reverse({ sale, label, done }: { sale: Pick<Sale, 'id' | 'receiptNumber'>; label?: string; done?: string }) {
   const { t } = useTranslation();
   const reverse = useReverseSale(sale.id);
   const offline = useOfflineReason({ text: t('sales.offlineOnly') });
@@ -34,13 +35,21 @@ function Reverse({ sale }: { sale: Sale }) {
   return (
     <section className="flex flex-col gap-2">
       <SalesErrorText error={reverse.error} conflict="sales.detail.reversedAlready" />
-      {offline.reason}
-      <div>
-        <Button type="button" variant="outline" onClick={() => setAsking(true)} disabled={!offline.online} aria-describedby={offline.describedBy}>
-          <Undo2 aria-hidden="true" />
-          {t('sales.detail.reverse')}
-        </Button>
-      </div>
+      {done && reverse.isSuccess ? (
+        <p role="status" className="text-body-medium">
+          {done}
+        </p>
+      ) : (
+        <>
+          {offline.reason}
+          <div>
+            <Button type="button" variant="outline" onClick={() => setAsking(true)} disabled={!offline.online} aria-describedby={offline.describedBy}>
+              <Undo2 aria-hidden="true" />
+              {label ?? t('sales.detail.reverse')}
+            </Button>
+          </div>
+        </>
+      )}
       <ConfirmDialog
         open={asking}
         title={t('sales.detail.reverseTitle', { number: sale.receiptNumber })}

@@ -179,6 +179,21 @@ describe('quick sale', () => {
     expect(app.text()).toContain('Bestand: 2 Stk.');
   });
 
+  it('sold by mistake: the receipt reverses at once after asking; the stock comes back', async () => {
+    const { sales } = seed();
+    const app = await renderApp({ path: '/sales' });
+    await until(() => app.text().includes(honey));
+    await click(tile(app.container, honey));
+    await click(button(app.container, 'Verkaufen'));
+    await until(() => app.text().includes('Beleg B2026-00001'));
+    await click(button(app.container, 'Falsch verkauft? Stornieren'));
+    expect(dialog().textContent).toContain('Es entsteht ein Gegenbeleg');
+    await click(button(dialog(), 'Stornieren'));
+    await until(() => app.text().includes('Storniert. Die Ware ist zurück im Lager.'));
+    expect(sales.calls).toContain(`POST /api/sales/${sales.sales[0]!.id}/reverse`);
+    expect(queryButton(app.container, 'Falsch verkauft? Stornieren')).toBeUndefined();
+  });
+
   it('more than in stock warns and still sells', async () => {
     const { sales } = seed();
     const app = await renderApp({ path: '/sales' });
@@ -197,7 +212,7 @@ describe('quick sale', () => {
     sales.customers = [customer()];
     const app = await renderApp({ path: '/sales' });
     await until(() => app.text().includes(honey));
-    await type(field<HTMLSelectElement>(app.container, 'Verkauft am'), 'GIFT');
+    await type(field<HTMLSelectElement>(app.container, 'Verkaufsweg'), 'GIFT');
     await click(tile(app.container, honey));
     expect(app.text()).toContain('Summe: 0,00 €');
     expect(app.text()).toContain('ohne Bezahlung und ohne Erlös');
@@ -207,7 +222,7 @@ describe('quick sale', () => {
     expect(sales.sales[0]!.lines[0]!.unitPriceCents).toBe(0);
     await click(button(app.container, 'Nächster Verkauf'));
 
-    await type(field<HTMLSelectElement>(app.container, 'Verkauft am'), 'RESELLER');
+    await type(field<HTMLSelectElement>(app.container, 'Verkaufsweg'), 'RESELLER');
     await click(tile(app.container, honey));
     expect(app.text()).toContain('Ein Verkauf an Wiederverkäufer braucht einen Kunden.');
     expect((button(app.container, 'Verkaufen') as HTMLButtonElement).disabled).toBe(true);
@@ -243,6 +258,9 @@ describe('quick sale', () => {
     await click(button(app.container, 'Verkaufen'));
     await until(() => app.text().includes('Nummer folgt beim Abgleich'));
     expect(app.text()).toContain('Auf dem Gerät gespeichert');
+    // A waiting sale has no receipt yet to reverse: the receipt says where it can be done later.
+    expect(app.text()).toContain('sobald er übertragen ist');
+    expect(queryButton(app.container, 'Falsch verkauft? Stornieren')).toBeUndefined();
     await click(button(app.container, 'Nächster Verkauf'));
     // The stock on the device went down by the sale.
     await until(() => app.text().includes('Bestand: 9 Stk.'));
@@ -339,6 +357,53 @@ describe('quick sale', () => {
     await until(() => app.text().includes('6,50 €'));
     expect(app.text()).toContain('7 % USt');
     expect(app.text()).toContain('kein Preis');
+  });
+
+  it('the setup: "Weiter" saves typed prices, stays on wrong input or without network, and "Fertig" needs a price', async () => {
+    const { server, sales } = seed();
+    sales.products = sales.products.map((p) => ({ ...p, salePriceCents: null, vatRateDefault: true }));
+    const app = await renderApp({ path: '/sales' });
+    await until(() => app.text().includes('Verkauf einrichten'));
+    const row = (name: string) => [...app.container.querySelectorAll('li')].find((li) => li.querySelector('h4')?.textContent === name)!;
+
+    // Nothing typed: on to step 2, which says that nothing can be sold yet and offers no "Fertig".
+    await click(button(app.container, 'Weiter'));
+    await until(() => app.text().includes('Ich verkaufe gewerblich'));
+    expect(app.text()).toContain('Ohne Preis kannst du nichts verkaufen.');
+    expect(queryButton(app.container, 'Fertig')).toBeUndefined();
+    expect(queryButton(app.container, 'Später')).toBeDefined();
+    await click(button(app.container, 'Zurück'));
+    await until(() => app.text().includes('Kerze'));
+
+    // A wrong price: "Weiter" stays and the row says why; the right one is saved.
+    await type(row(honey).querySelector('input')!, '6,50');
+    await type(row('Kerze').querySelector('input')!, '4,555');
+    await click(button(app.container, 'Weiter'));
+    await until(() => app.text().includes('Nicht alle Preise ließen sich speichern.'));
+    expect(row('Kerze').textContent).toContain('Bitte einen Preis wie 6,50 eingeben');
+    expect(sales.products[0]!.salePriceCents).toBe(650);
+    expect(app.text()).toContain('Schritt 1 von 2');
+
+    // Without network the typed price stays and "Weiter" says so.
+    setOnline(false);
+    server.fail['*'] = 0;
+    await flush();
+    await type(row('Kerze').querySelector('input')!, '4,20');
+    await click(button(app.container, 'Weiter'));
+    expect(app.text()).toContain('Ohne Netz lassen sich die eingetragenen Preise nicht speichern.');
+    expect(row('Kerze').querySelector('input')!.value).toBe('4,20');
+    expect(sales.products[1]!.salePriceCents).toBeNull();
+
+    // With network "Weiter" saves the candle and moves on; now "Fertig" is offered.
+    delete server.fail['*'];
+    setOnline(true);
+    await flush();
+    await click(button(app.container, 'Weiter'));
+    await until(() => app.text().includes('Ich verkaufe gewerblich'));
+    expect(sales.products[1]).toMatchObject({ salePriceCents: 420, vatRateDefault: false });
+    expect(app.text()).not.toContain('Ohne Preis kannst du nichts verkaufen.');
+    await click(button(app.container, 'Fertig'));
+    await until(() => app.text().includes('4,20\u00a0€'));
   });
 });
 
@@ -497,6 +562,12 @@ describe('settings and report', () => {
     expect(row(tables[1]!, 'Wiederverkäufer')).toBe('Wiederverkäufer110,50 €1,07 €');
     expect(row(tables[2]!, 'Überweisung')).toBe('Überweisung110,50 €1,07 €');
     expect(app.text()).toContain('1 Storno');
+    expect(app.text()).toContain('Ein stornierter Verkauf zählt in den Summen nicht mehr mit');
+    // A table that may scroll sideways is a named region the keyboard reaches.
+    const region = tables[0]!.parentElement!;
+    expect(region.getAttribute('role')).toBe('region');
+    expect(region.tabIndex).toBe(0);
+    expect(document.getElementById(region.getAttribute('aria-labelledby')!)?.textContent).toBe('Je Monat');
     expect(sales.calls).toContain('GET /api/sales/summary?year=2026');
     expect(controls(app.container)).toContain('Auswertung');
   });
@@ -511,5 +582,8 @@ describe('products', () => {
     expect(tile(app.container, 'Wachs').disabled).toBe(true);
     expect(app.text()).toContain('19 % USt · bitte prüfen');
     expect(app.text()).toContain('Ware ohne Preis lässt sich nicht verkaufen.');
+    // Once above the tiles: the preset rate and the way to the prices.
+    expect(app.text()).toContain('Bei Ware mit „bitte prüfen“ ist der Steuersatz nur vorgegeben.');
+    expect(button(app.container, 'Zu den Preisen').getAttribute('href')).toBe('/sales/prices');
   });
 });

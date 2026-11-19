@@ -38,6 +38,7 @@ import {
 } from '@/lib/sales';
 import { saleCreateCommand } from '@/lib/save';
 import { SALE_CHANNELS, type SaleChannel, type SaleInput, type SaleProduct } from '@/types';
+import { Reverse } from './sale-detail';
 import { SalesErrorText, SalesNav, SalesOnly } from './sales-parts';
 import { SetupWizard } from './setup-wizard';
 
@@ -143,6 +144,7 @@ function ReceiptView({ receipt, onNext }: { receipt: Receipt; onNext: () => void
         </Alert>
       )}
       {outcome.queued && <p className="text-body-medium text-on-surface-variant">{t('sales.receipt.queuedText')}</p>}
+      {outcome.queued && <p className="text-body-medium text-on-surface-variant">{t('sales.receipt.reverseLater')}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={onNext}>
           {t('sales.receipt.next')}
@@ -153,6 +155,7 @@ function ReceiptView({ receipt, onNext }: { receipt: Receipt; onNext: () => void
           </Button>
         )}
       </div>
+      {sale && <Reverse sale={sale} label={t('sales.receipt.reverse')} done={t('sales.receipt.reversed')} />}
     </section>
   );
 }
@@ -172,6 +175,8 @@ function Cart({ data }: { data: SaleProducts }) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
 
   const free = isFree(channel);
+  const missing = data.products.some((p) => p.salePriceCents === null);
+  const unchecked = data.products.some((p) => p.vatRateDefault);
   const chosen = data.products.filter((p) => (counts[p.itemId] ?? 0) > 0);
   const total = cartTotal(data.products, counts, channel);
   const over = chosen.filter((p) => counts[p.itemId]! > p.quantity);
@@ -242,11 +247,11 @@ function Cart({ data }: { data: SaleProducts }) {
           ))}
         </ul>
       )}
-      {data.products.some((p) => p.salePriceCents === null) && (
+      {(missing || unchecked) && (
         <p className="text-body-medium text-on-surface-variant">
-          {t('sales.quick.missingPrices')}{' '}
+          {[missing && t('sales.quick.missingPrices'), unchecked && t('sales.quick.checkRates')].filter(Boolean).join(' ')}{' '}
           <Link to="/sales/prices" className="text-primary inline-flex min-h-12 min-w-12 items-center justify-center px-1 underline underline-offset-4">
-            {t('sales.nav.prices')}
+            {t('sales.quick.toPrices')}
           </Link>
         </p>
       )}
@@ -299,6 +304,7 @@ function Cart({ data }: { data: SaleProducts }) {
         </select>
       </Field>
       <SalesErrorText error={create.error} />
+      <p className="text-body-small text-on-surface-variant">{t('sales.quick.totalHint')}</p>
       <div className="bg-surface-container sticky bottom-[calc(var(--vos-nav-inset-bottom,0px)+0.5rem)] z-10 flex flex-col gap-2 rounded-large p-3 shadow-md">
         {over.length > 0 && (
           <p role="status" className="text-body-medium text-error">
@@ -314,7 +320,6 @@ function Cart({ data }: { data: SaleProducts }) {
             {t('sales.quick.sell')}
           </Button>
         </div>
-        <p className="text-body-small text-on-surface-variant">{t('sales.quick.totalHint')}</p>
       </div>
     </>
   );

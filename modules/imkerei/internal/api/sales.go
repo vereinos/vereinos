@@ -726,6 +726,8 @@ func (s *server) exportCustomer(w http.ResponseWriter, r *http.Request, sess *se
 }
 
 // daysBetween counts the calendar days from the day of a to that of b.
+// The dates are taken as they read in the club time zone and compared at
+// UTC midnight, so a day with a clock change still counts as one day.
 func daysBetween(a, b time.Time) int {
 	da := time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.UTC)
 	db := time.Date(b.Year(), b.Month(), b.Day(), 0, 0, 0, 0, time.UTC)

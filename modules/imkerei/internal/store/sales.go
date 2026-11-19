@@ -893,7 +893,9 @@ type SalesSummary struct {
 
 // SalesSummary sums the sales of actor dated in year in the club time
 // zone: per month, channel and payment the receipts, gross and tax, the
-// reversals with negative amounts. An overflow is an error.
+// reversals with negative amounts. An overflow is an error. It reads the
+// year's sales and sums them in Go: enough for a hobby or small business;
+// with thousands of receipts a year an SQL aggregation would be the step.
 func (s *Store) SalesSummary(ctx context.Context, actor Actor, year int) (SalesSummary, error) {
 	out := SalesSummary{Year: year, Channels: map[string]SalesSum{}, Payments: map[string]SalesSum{}}
 	from := time.Date(year, 1, 1, 0, 0, 0, 0, s.loc)

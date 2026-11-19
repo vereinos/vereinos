@@ -1941,12 +1941,12 @@
       "overStockSummary": "Mehr als im Bestand: {{items}}. Du kannst trotzdem verkaufen; der Bestand wird dann negativ.",
       "empty": "Noch keine Ware zum Verkaufen. Fülle Honig in Gläser ab oder lege sonstige Artikel im Lager an.",
       "toHoney": "Zum Honig",
-      "missingPrices": "Ware ohne Preis lässt sich nicht verkaufen. Trage die Preise ein:",
+      "missingPrices": "Ware ohne Preis lässt sich nicht verkaufen.",
       "payment": "Bezahlung",
       "paymentCASH": "Bar",
       "paymentCARD": "Unbar",
       "noPayment": "Geschenk und Eigenverbrauch gehen ohne Bezahlung und ohne Erlös (0 €).",
-      "channel": "Verkauft am",
+      "channel": "Verkaufsweg",
       "customer": "Kunde (freiwillig)",
       "customerNeeded": "Kunde (nötig bei Wiederverkäufern)",
       "anonymous": "ohne Kunde (anonym)",
@@ -1954,7 +1954,9 @@
       "resellerHint": "Ein Verkauf an Wiederverkäufer braucht einen Kunden.",
       "total": "Summe: {{total}}",
       "totalHint": "Die verbindliche Summe rechnet der Server und zeigt sie auf dem Beleg.",
-      "sell": "Verkaufen"
+      "sell": "Verkaufen",
+      "checkRates": "Bei Ware mit „bitte prüfen“ ist der Steuersatz nur vorgegeben.",
+      "toPrices": "Zu den Preisen"
     },
     "receipt": {
       "title": "Verkauft",
@@ -1967,19 +1969,25 @@
       "stockWarning": "Mehr verkauft als im Lager: {{items}}. Bitte prüfe den Bestand.",
       "stockItem": "{{name}} (Bestand {{available}})",
       "next": "Nächster Verkauf",
-      "open": "Beleg ansehen"
+      "open": "Beleg ansehen",
+      "reverse": "Falsch verkauft? Stornieren",
+      "reversed": "Storniert. Die Ware ist zurück im Lager.",
+      "reverseLater": "Falsch verkauft? Stornieren lässt sich der Verkauf, sobald er übertragen ist: unter „Verkäufe“ am Beleg."
     },
     "setup": {
       "title": "Verkauf einrichten",
       "step": "Schritt {{step}} von {{total}}",
       "pricesTitle": "Preise",
       "pricesText": "Trage für jede Ware den Bruttopreis ein, also den Preis, den die Kundschaft zahlt. Der Steuersatz ist vorgegeben (Honig 7 %, Sonstiges 19 %); bitte prüfe ihn.",
-      "commercialTitle": "Gewerblich oder privat",
+      "commercialTitle": "Hobby oder gewerblich",
       "next": "Weiter",
       "back": "Zurück",
       "done": "Fertig",
       "later": "Später",
-      "notNow": "Jetzt nicht"
+      "notNow": "Jetzt nicht",
+      "unsavedOffline": "Ohne Netz lassen sich die eingetragenen Preise nicht speichern. Sie bleiben hier stehen; versuche es mit Netz noch einmal. „Später“ und „Jetzt nicht“ verwerfen sie.",
+      "unsavedFailed": "Nicht alle Preise ließen sich speichern. Bitte prüfe die markierten Zeilen; gespeicherte Preise bleiben erhalten.",
+      "noPrice": "Noch ist kein Preis gespeichert. Ohne Preis kannst du nichts verkaufen. Geh zurück zu Schritt 1 oder trage die Preise später unter „Preise“ ein."
     },
     "prices": {
       "title": "Preise",
@@ -2015,7 +2023,7 @@
       "filter": "Filter",
       "from": "Von",
       "to": "Bis",
-      "channel": "Verkauft am",
+      "channel": "Verkaufsweg",
       "payment": "Bezahlung",
       "all": "alle",
       "periodInvalid": "Der Zeitraum passt nicht: „Von“ muss vor „Bis“ liegen.",
@@ -2031,7 +2039,7 @@
       "title": "Beleg {{number}}",
       "reversalTitle": "Storno {{number}}",
       "date": "Datum",
-      "channel": "Verkauft am",
+      "channel": "Verkaufsweg",
       "payment": "Bezahlung",
       "buyer": "Käufer",
       "note": "Notiz",
@@ -2084,8 +2092,8 @@
     "report": {
       "title": "Auswertung",
       "year": "Jahr",
-      "hint_one": "Stornos zählen negativ: als −1 Beleg mit negativen Beträgen. In diesem Jahr gibt es {{count}} Storno.",
-      "hint_other": "Stornos zählen negativ: als −1 Beleg mit negativen Beträgen. In diesem Jahr gibt es {{count}} Stornos.",
+      "hint_one": "Ein stornierter Verkauf zählt in den Summen nicht mehr mit: Der Storno-Beleg zieht Anzahl und Beträge wieder ab. In diesem Jahr gibt es {{count}} Storno.",
+      "hint_other": "Ein stornierter Verkauf zählt in den Summen nicht mehr mit: Der Storno-Beleg zieht Anzahl und Beträge wieder ab. In diesem Jahr gibt es {{count}} Stornos.",
       "byMonth": "Je Monat",
       "byChannel": "Je Verkaufsweg",
       "byPayment": "Je Bezahlung",

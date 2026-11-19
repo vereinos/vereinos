@@ -3,7 +3,7 @@
 // has the default of its category (honey 7 %, other 19 %), marked "bitte
 // prüfen". Only with network; the setup wizard of the quick sale uses the
 // same rows.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
@@ -22,8 +22,30 @@ type RateChoice = (typeof VAT_CHOICES)[number] | 'free';
 
 const choiceOf = (bp: number): RateChoice => ((VAT_CHOICES as readonly number[]).includes(bp) ? (bp as RateChoice) : 'free');
 
+/** A row whose input differs from what is saved, for the setup to save before it moves on. */
+export interface PendingPrice {
+  dirty(): boolean;
+  /** Checks and saves the row; false when the input is wrong or saving failed (the row shows why). */
+  save(): Promise<boolean>;
+}
+
+/** The rows of a PriceList by item. */
+export type PriceRegistry = Map<string, PendingPrice>;
+
 /** One item: price and rate, saved on their own. */
-export function PriceRow({ product, online, describedBy, level }: { product: SaleProduct; online: boolean; describedBy?: string; level: 2 | 4 }) {
+export function PriceRow({
+  product,
+  online,
+  describedBy,
+  level,
+  registry,
+}: {
+  product: SaleProduct;
+  online: boolean;
+  describedBy?: string;
+  level: 2 | 4;
+  registry?: PriceRegistry;
+}) {
   const Heading = level === 2 ? 'h2' : 'h4';
   const { t, i18n } = useTranslation();
   const save = useSetSalePrice();
@@ -35,12 +57,27 @@ export function PriceRow({ product, online, describedBy, level }: { product: Sal
   const cents = parsePrice(price);
   const rate = choice === 'free' ? parseRate(free) : choice;
   const errors = { price: cents === undefined && 'sales.prices.priceInvalid', rate: rate === undefined && 'sales.prices.rateInvalid' };
-  const submit = () => {
+  const submit = async () => {
     setTried(true);
     setSaved(false);
-    if (errors.price || errors.rate) return;
-    save.mutate({ itemId: product.itemId, input: { salePriceCents: cents ?? null, vatRateBp: rate! } }, { onSuccess: () => setSaved(true) });
+    if (errors.price || errors.rate) return false;
+    try {
+      await save.mutateAsync({ itemId: product.itemId, input: { salePriceCents: cents ?? null, vatRateBp: rate! } });
+    } catch {
+      return false;
+    }
+    setSaved(true);
+    return true;
   };
+  const pending = useRef<PendingPrice>({ dirty: () => false, save: submit });
+  pending.current = { dirty: () => cents !== product.salePriceCents || rate !== product.vatRateBp, save: submit };
+  useEffect(() => {
+    if (!registry) return;
+    registry.set(product.itemId, { dirty: () => pending.current.dirty(), save: () => pending.current.save() });
+    return () => {
+      registry.delete(product.itemId);
+    };
+  }, [registry, product.itemId]);
   return (
     <li className="bg-surface-container-low flex flex-col gap-3 rounded-large p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -57,7 +94,7 @@ export function PriceRow({ product, online, describedBy, level }: { product: Sal
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <Field className="w-36" label={t('sales.prices.price')} hint={t('sales.prices.priceHint')} error={fieldError(tried && errors.price)}>
@@ -90,15 +127,26 @@ export function PriceRow({ product, online, describedBy, level }: { product: Sal
   );
 }
 
-/** The rows of all items, or why there are none. */
-/** level is that of the names of the items: 2 on the page, 4 in the setup. */
-export function PriceList({ data, online, describedBy, level = 2 }: { data: SaleProducts; online: boolean; describedBy?: string; level?: 2 | 4 }) {
+/** The rows of all items, or why there are none. level is that of the names of the items: 2 on the page, 4 in the setup. */
+export function PriceList({
+  data,
+  online,
+  describedBy,
+  level = 2,
+  registry,
+}: {
+  data: SaleProducts;
+  online: boolean;
+  describedBy?: string;
+  level?: 2 | 4;
+  registry?: PriceRegistry;
+}) {
   const { t } = useTranslation();
   if (data.products.length === 0) return <p className="text-body-large text-on-surface-variant">{t('sales.prices.empty')}</p>;
   return (
     <ul className="flex flex-col gap-3">
       {data.products.map((p) => (
-        <PriceRow key={p.itemId} product={p} online={online} describedBy={describedBy} level={level} />
+        <PriceRow key={p.itemId} product={p} online={online} describedBy={describedBy} level={level} registry={registry} />
       ))}
     </ul>
   );
