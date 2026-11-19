@@ -51,6 +51,7 @@ export const CORE_RIGHTS = [
   'core.guests.invite',
   'core.groups.read',
   'core.groups.write',
+  'core.calendar.manage',
   'core.members.birthdate',
 ] as const;
 

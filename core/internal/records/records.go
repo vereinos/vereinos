@@ -382,17 +382,20 @@ var Core = &Doc{
 		{
 			ID:      "calendar_events",
 			Storage: "calendar_events",
-			Purpose: Text{De: "Termine aus den Modulen an einer Stelle zeigen.", En: "Showing the events of the modules in one place."},
+			Purpose: Text{
+				De: "Termine aus den Modulen und Termine, die der Verein selbst einträgt (Herkunft „Verwaltung des Vereins“), an einer Stelle zeigen.",
+				En: "Showing the events of the modules and those the club enters itself (origin “administration of the club”) in one place.",
+			},
 			DataCategories: Text{
-				De: "Termine nur für dieses Konto: Modul, Schlüssel, Titel und Text je Sprache, Ort, Link, Beginn und Ende, Zeitpunkt der letzten Änderung. Termine für Rollen oder alle sind keine Daten über die Person und fehlen hier.",
-				En: "Events for this account alone: module, key, title and text per language, place, link, start and end, time of the last change. Events for roles or everybody are no data about the person and are left out here.",
+				De: "Termine nur für dieses Konto: Modul oder „core“ für Vereinstermine, Schlüssel, Titel und Text je Sprache, Ort, Link, Beginn und Ende, Zeitpunkt der letzten Änderung. Termine für Rollen oder alle sind keine Daten über die Person und fehlen hier.",
+				En: "Events for this account alone: module or “core” for club events, key, title and text per language, place, link, start and end, time of the last change. Events for roles or everybody are no data about the person and are left out here.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
 			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
 			Retention:    Text{De: "90 Tage nach Ende; sofort mit dem Konto.", En: "90 days after the end; at once with the account."},
 			Recipients: Text{
-				De: "Das Konto selbst, wer seinen Abo-Link kennt, und KI-Anwendungen, die das Konto selbst verbindet.",
-				En: "The account itself, whoever knows its subscription link, and AI applications the account connects itself.",
+				De: "Das Konto selbst, bei Vereinsterminen Personen mit dem Recht „Termine pflegen“, wer seinen Abo-Link kennt, und KI-Anwendungen, die das Konto selbst verbindet.",
+				En: "The account itself, for club events persons with the right “Manage events”, whoever knows its subscription link, and AI applications the account connects itself.",
 			},
 			RecipientCategories:   []string{CategoryThirdParty},
 			ThirdCountryTransfers: []Transfer{},

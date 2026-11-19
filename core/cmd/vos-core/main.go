@@ -857,7 +857,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	// The MCP gateway lists the events of the calendar (my_events).
-	if c.calendar, err = newCalendar(st, rolesSvc, mods.urls, cfg.PublicURL); err != nil {
+	if c.calendar, err = newCalendar(st, auditLog, rolesSvc, mods.urls, cfg.PublicURL); err != nil {
 		return nil, err
 	}
 	if c.mcp, err = newMCP(c); err != nil {
