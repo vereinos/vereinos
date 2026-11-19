@@ -16,7 +16,7 @@ Name, address and date of birth together are enough for identity theft. That is 
 
 ## Turning off {#ausschalten}
 
-If you turn a detail off, VereinOS erases it for every member at once. Beforehand you see how many members are affected and confirm with your passkey. This cannot be undone; only backups still hold the values for up to 14 days.
+If you turn a detail off, VereinOS erases it for every member at once. Beforehand you see how many members are affected and confirm with your sign-in (passkey or confirmation code). This cannot be undone; only backups still hold the values for up to 14 days.
 
 ## Data protection {#datenschutz}
 

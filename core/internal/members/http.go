@@ -308,7 +308,16 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 	if !h.mayWriteDetails(w, r, in.detailsIn) {
 		return
 	}
-	m, err := h.svc.Update(r.Context(), actor(r), id, Changes{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn, Optional: in.values()})
+	c := Changes{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn, Optional: in.values()}
+	if in.JoinedOn != nil {
+		birth, err := h.mayBirthDate(r)
+		if err != nil {
+			h.denied(w, r, err)
+			return
+		}
+		c.BirthDateHidden = !birth
+	}
+	m, err := h.svc.Update(r.Context(), actor(r), id, c)
 	if err != nil {
 		h.fail(w, r, id, err)
 		return

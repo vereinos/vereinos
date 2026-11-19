@@ -16,7 +16,7 @@ Name, Anschrift und Geburtsdatum zusammen reichen für Identitätsmissbrauch. De
 
 ## Ausschalten {#ausschalten}
 
-Schaltest du eine Angabe aus, löscht VereinOS sie sofort bei allen Mitgliedern. Vorher siehst du, wie viele Mitglieder betroffen sind, und bestätigst mit deinem Passkey. Das lässt sich nicht rückgängig machen; nur Backups enthalten die Werte noch bis zu 14 Tage.
+Schaltest du eine Angabe aus, löscht VereinOS sie sofort bei allen Mitgliedern. Vorher siehst du, wie viele Mitglieder betroffen sind, und bestätigst mit deiner Anmeldung (Passkey oder Bestätigungscode). Das lässt sich nicht rückgängig machen; nur Backups enthalten die Werte noch bis zu 14 Tage.
 
 ## Datenschutz {#datenschutz}
 

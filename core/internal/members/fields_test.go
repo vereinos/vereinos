@@ -473,6 +473,76 @@ func TestBirthDateRight(t *testing.T) {
 	}
 }
 
+// Without the right, joined_on is no oracle for the date of birth: an
+// earlier joining date is refused alike, before or after the stored date
+// of birth and without any; a later one stays allowed.
+func TestBirthDateJoinedOnOracle(t *testing.T) {
+	a := newAPI(t)
+	enable(t, a.svc, FieldBirthDate)
+	withDate := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
+	if _, err := a.svc.Update(t.Context(), testActor, withDate.ID, Changes{Optional: map[string]string{FieldBirthDate: "2010-06-15"}}); err != nil {
+		t.Fatal(err)
+	}
+	without := mustCreate(t, a.svc, "Max", "Muster", "2020-01-01")
+	a.auth.lacking = access.MembersBirthdate
+
+	const forbidden = `{"error":"forbidden","rights":["core.members.birthdate"]}`
+	var answers []string
+	for _, tc := range []struct{ id, joined string }{
+		{withDate.ID, "2010-01-01"}, // before the date of birth
+		{withDate.ID, "2015-01-01"}, // after it
+		{without.ID, "2010-01-01"},
+		{without.ID, "2015-01-01"},
+	} {
+		rec := a.do("PATCH", Prefix+"/"+tc.id, `{"joined_on":"`+tc.joined+`"}`)
+		answers = append(answers, fmt.Sprint(rec.Code, " ", strings.TrimSpace(rec.Body.String())))
+	}
+	for i, got := range answers {
+		if got != "403 "+forbidden {
+			t.Errorf("answer %d = %s", i, got)
+		}
+	}
+	for _, id := range []string{withDate.ID, without.ID} {
+		if m, _ := a.svc.Get(t.Context(), id); m.JoinedOn != "2020-01-01" {
+			t.Errorf("joined_on of %s = %s", id, m.JoinedOn)
+		}
+	}
+
+	// Later and unchanged joining dates stay allowed.
+	for _, joined := range []string{"2021-03-01", "2021-03-01"} {
+		got := decodeBody[map[string]any](t, a.want(a.do("PATCH", Prefix+"/"+withDate.ID, `{"joined_on":"`+joined+`"}`), 200))
+		if _, ok := got["birth_date"]; ok || got["joined_on"] != joined {
+			t.Fatalf("later joining: %v", got)
+		}
+	}
+
+	// Creating without the right: no stored date to tell, so any joining
+	// date works, and the answer has no date of birth.
+	got := decodeBody[map[string]any](t, a.want(a.do("POST", Prefix, `{"given_name":"Lea","family_name":"Neu","joined_on":"1990-01-01"}`), 201))
+	if _, ok := got["birth_date"]; ok {
+		t.Fatalf("create without right: %v", got)
+	}
+
+	// With the field off (which erased the dates), the right does not matter.
+	a.auth.lacking = ""
+	if _, err := a.svc.SetFields(t.Context(), testActor, nil, false, true); err != nil {
+		t.Fatal(err)
+	}
+	a.auth.lacking = access.MembersBirthdate
+	a.want(a.do("PATCH", Prefix+"/"+withDate.ID, `{"joined_on":"2005-01-01"}`), 200)
+
+	// With the right, an earlier date is checked against the stored one.
+	a.auth.lacking = ""
+	enable(t, a.svc, FieldBirthDate)
+	if _, err := a.svc.Update(t.Context(), testActor, without.ID, Changes{Optional: map[string]string{FieldBirthDate: "2010-06-15"}}); err != nil {
+		t.Fatal(err)
+	}
+	a.want(a.do("PATCH", Prefix+"/"+without.ID, `{"joined_on":"2015-01-01"}`), 200)
+	if rec := a.do("PATCH", Prefix+"/"+without.ID, `{"joined_on":"2010-01-01"}`); rec.Code != 400 || !strings.Contains(rec.Body.String(), CodeAfterJoined) {
+		t.Fatalf("with right: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestBirthDateAfterJoined(t *testing.T) {
 	svc, _, _ := newService(t, 3, "2026-05-01")
 	enable(t, svc, FieldBirthDate)

@@ -23,6 +23,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
@@ -178,6 +179,11 @@ type Changes struct {
 	FamilyName *string
 	JoinedOn   *string
 	Optional   map[string]string
+	// BirthDateHidden is set when the caller may not see the date of
+	// birth. While that field is on, an earlier joined_on is then refused
+	// with access.Forbidden(access.MembersBirthdate), whatever date is
+	// stored: otherwise after_joined would tell it, one try at a time.
+	BirthDateHidden bool
 }
 
 // ListOptions filter and page List. A zero Limit means DefaultLimit; larger
@@ -650,6 +656,15 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 		}
 		if c.FamilyName != nil {
 			set("family_name", &m.FamilyName, family)
+		}
+		if c.JoinedOn != nil && c.BirthDateHidden && *c.JoinedOn < m.JoinedOn {
+			cfg, err := readFields(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if cfg.Has(FieldBirthDate) {
+				return access.Forbidden(access.MembersBirthdate)
+			}
 		}
 		if c.JoinedOn != nil {
 			set("joined_on", &m.JoinedOn, *c.JoinedOn)

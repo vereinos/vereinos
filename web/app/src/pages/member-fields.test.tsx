@@ -98,13 +98,33 @@ describe('settings page "Angaben zu Mitgliedern"', () => {
     expect(switches.map((s) => s.name)).toEqual([...DETAIL_FIELDS]);
     expect(switches.every((s) => !s.checked)).toBe(true);
     expect(main().textContent).toContain('Für Jugend- und Altersgruppen und Ehrungen.');
+    // Every field names its retention.
+    expect(main().textContent?.split('Frist: wird mit dem Mitglied gelöscht').length).toBe(DETAIL_FIELDS.length + 1);
     await click(input('email'));
     await click(input('birth_date'));
     await click(byText(main(), 'button', 'Speichern'));
     await flush();
     expect(bodies(mock, 'PUT', '/api/v1/members/fields')).toEqual([{ fields: ['email', 'birth_date'], dry_run: false }]);
     expect(fields.fields).toEqual(['email', 'birth_date']);
-    expect(main().textContent).toContain('Gespeichert.');
+    expect(main().textContent).toContain('Gespeichert. Eingeschaltete Angaben erscheinen jetzt beim Anlegen und Bearbeiten');
+  });
+
+  it('says nothing is erased when no member has a value', async () => {
+    const { mock, fields } = stubMembersApi({ fields: { fields: ['email', 'phone'], affected: 0 } });
+    await renderMembersApp({ path: '/verwaltung/verein/angaben-mitglieder' });
+    await flush();
+    await click(input('phone'));
+    await click(byText(main(), 'button', 'Speichern'));
+    await flush();
+    const dialog = document.querySelector('dialog[open]')!;
+    expect(dialog.textContent).toContain('Angaben ausschalten?');
+    expect(dialog.textContent).toContain('Telefon: Bei keinem Mitglied ist dazu etwas gespeichert.');
+    expect(dialog.textContent).not.toContain('0 Mitglieder');
+    await click(byText(dialog, 'button', 'Ausschalten'));
+    await flush();
+    expect(bodies(mock, 'PUT', '/api/v1/members/fields').at(-1)).toEqual({ fields: ['email'], dry_run: false });
+    expect(fields.fields).toEqual(['email']);
+    expect(main().textContent).toContain('Gespeichert. Eingeschaltete Angaben');
   });
 
   it('names how many members lose values before turning a field off, and asks', async () => {
@@ -165,6 +185,7 @@ describe('hint on the member list', () => {
     await flush();
     const card = hint()!;
     expect(card.querySelector('a[href="/verwaltung/verein/angaben-mitglieder"]')?.textContent).toBe('Einrichten');
+    expect(card.textContent).toContain('Auch nach „Jetzt nicht“ findest du das jederzeit unter Verwaltung → Verein → Angaben zu Mitgliedern.');
     await click(byText(card, 'button', 'Später'));
     await flush();
     expect(fields.wizard).toBe('later');

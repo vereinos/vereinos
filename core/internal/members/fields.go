@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"slices"
 	"strconv"
@@ -355,9 +356,10 @@ func (s *Service) SetFields(ctx context.Context, by audit.Actor, want []string, 
 	if !dryRun && out.Affected > 0 {
 		// secure_delete zeroes the old values in the database file; the
 		// checkpoint takes them out of the WAL. If readers keep it busy, a
-		// later checkpoint does it.
+		// later checkpoint does it. The change itself is committed, so a
+		// failed checkpoint is only logged.
 		if err := s.st.Checkpoint(ctx); err != nil && !errors.Is(err, store.ErrCheckpointBusy) {
-			return out, fmt.Errorf("members: set fields: %w", err)
+			slog.ErrorContext(ctx, "members: checkpoint after turning fields off failed", "err", err)
 		}
 	}
 	return out, nil

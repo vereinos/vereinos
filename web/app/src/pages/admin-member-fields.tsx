@@ -7,6 +7,7 @@ import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { CLUB_PATH } from '@/lib/admin';
 import { useAuth } from '@/lib/auth-context';
 import { helpHref } from '@/lib/help';
@@ -150,7 +151,6 @@ export function AdminMemberFieldsPage() {
               <FieldSwitch key={f} field={f} on={chosen.includes(f)} onChange={(on) => toggle(f, on)} />
             ))}
           </ul>
-          <p className="text-body-medium text-on-surface-variant">{t('memberFields.settings.retention')}</p>
           <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:sr-only">
             {status}
           </div>
@@ -162,12 +162,12 @@ export function AdminMemberFieldsPage() {
             <Button
               type="button"
               aria-disabled={busy || unchanged || undefined}
-              className={cn(unchanged && 'opacity-38')}
+              className={cn(wrapButtonClass, unchanged && 'opacity-38')}
               onClick={() => void save()}
             >
               {t('memberFields.settings.save')}
             </Button>
-            <Button asChild variant="ghost">
+            <Button asChild variant="ghost" className={wrapButtonClass}>
               <Link to={CLUB_PATH}>{t('memberFields.settings.back')}</Link>
             </Button>
           </div>
@@ -177,7 +177,7 @@ export function AdminMemberFieldsPage() {
 
       <Dialog
         open={pending !== null}
-        title={t('memberFields.confirm.title')}
+        title={t(pending?.affected === 0 ? 'memberFields.confirm.titleNone' : 'memberFields.confirm.title')}
         role="alertdialog"
         initialFocus={confirmCancel}
         onClose={() => setPending(null)}
@@ -185,21 +185,24 @@ export function AdminMemberFieldsPage() {
         {pending && (
           <>
             <p className="text-body-medium">
-              {t('memberFields.confirm.text', { count: pending.affected, fields: fieldNames(pending.disabled) })}
+              {pending.affected === 0
+                ? t('memberFields.confirm.textNone', { fields: fieldNames(pending.disabled) })
+                : t('memberFields.confirm.text', { count: pending.affected, fields: fieldNames(pending.disabled) })}
             </p>
             <div className="flex flex-wrap justify-end gap-2">
-              <Button ref={confirmCancel} variant="ghost" onClick={() => setPending(null)}>
+              <Button ref={confirmCancel} variant="ghost" className={wrapButtonClass} onClick={() => setPending(null)}>
                 {t('auth.cancel')}
               </Button>
               <Button
                 variant="destructive"
+                className={wrapButtonClass}
                 onClick={() => {
                   const next = pending.next;
                   setPending(null);
                   void apply(next);
                 }}
               >
-                {t('memberFields.confirm.submit')}
+                {t(pending.affected === 0 ? 'memberFields.confirm.submitNone' : 'memberFields.confirm.submit')}
               </Button>
             </div>
           </>
@@ -210,7 +213,7 @@ export function AdminMemberFieldsPage() {
   );
 }
 
-/** One switch with the field's name, purpose and, for the date of birth, its right. */
+/** One switch with the field's name, purpose (for the date of birth also its right) and retention. */
 function FieldSwitch({ field, on, onChange }: { field: DetailField; on: boolean; onChange: (on: boolean) => void }) {
   const { t } = useTranslation();
   const hintId = useId();
@@ -229,7 +232,7 @@ function FieldSwitch({ field, on, onChange }: { field: DetailField; on: boolean;
         />
       </label>
       <p id={hintId} className="text-body-medium text-on-surface-variant">
-        {t(`memberFields.purpose.${field}`)}
+        {t(`memberFields.purpose.${field}`)} {t('memberFields.settings.retention')}
       </p>
     </li>
   );
