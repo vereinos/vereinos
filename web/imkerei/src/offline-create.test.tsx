@@ -116,7 +116,7 @@ async function treatment(app: Rendered) {
   await until(() => [...field<HTMLSelectElement>(dialog(), 'Mittel').options].some((o) => o.value === OXAL.id));
   await type(field<HTMLSelectElement>(dialog(), 'Mittel'), OXAL.id);
   await type(field(dialog(), 'Menge (optional)'), '30');
-  await type(field(dialog(), 'Charge (optional)'), 'L-7');
+  await type(field(dialog(), 'Charge des Mittels (optional)'), 'L-7');
   await submit(dialog(), SAVE_OFFLINE);
 }
 

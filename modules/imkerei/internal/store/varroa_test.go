@@ -88,7 +88,7 @@ func TestMigration0019(t *testing.T) {
 	_ = db.Close()
 
 	s := open(t, path)
-	if v := userVersion(t, s); v != 19 {
+	if v := userVersion(t, s); v != latest(t) {
 		t.Fatalf("user_version = %d", v)
 	}
 	if got := dump(t, s, "hives"); got != was {
@@ -146,7 +146,7 @@ func TestMigration0019(t *testing.T) {
 	schemaAfter := schema(t, s)
 	_ = s.Close()
 	s = open(t, path)
-	if v := userVersion(t, s); v != 19 || schema(t, s) != schemaAfter {
+	if v := userVersion(t, s); v != latest(t) || schema(t, s) != schemaAfter {
 		t.Fatalf("second start: version %d", v)
 	}
 	// Counts go with their hive.

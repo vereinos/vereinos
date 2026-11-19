@@ -386,7 +386,7 @@ describe('a treatment at a hive', () => {
     expect(d.textContent).not.toContain('Behandlungen nur mit Netz.');
     await type(field<HTMLSelectElement>(d, 'Mittel'), '__OTHER__');
     await type(field(d, 'Name des Mittels'), 'Oxalsäure');
-    await type(field(d, 'Charge (optional)'), 'L-7');
+    await type(field(d, 'Charge des Mittels (optional)'), 'L-7');
     await submit(d, 'Speichern – wird übertragen, sobald Netz da ist');
     await until(async () => (await listCommands()).length === 1);
     const [e] = await listCommands();
