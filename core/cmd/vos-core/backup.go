@@ -54,6 +54,11 @@ const backupUsage = `usage:
       Creates a key pair: the public key goes into the recipients file
       (default /etc/vereinos/backup-recipients.txt, must not exist yet),
       the identity (private key) only to stdout. Usually run with sudo.
+  vos-core backup install-recipient --request <file> [--recipients <file>] [--owner <user>]
+      Run by vos-backup-key.service (root) only: creates the recipients
+      file with the one public key the web UI asked for in <file>, which
+      must belong to <owner> (default vereinos). An existing recipients
+      file is never changed. The request is removed in any case.
   vos-core backup create [--out-dir <dir>] [--keep-days N] [--recipients <file>]
       Backs up core.db, core.key and the inbox PDFs, encrypted, into
       <dir> (default VOS_BACKUP_DIR or /var/backups/vereinos/core) and
@@ -82,7 +87,7 @@ func runBackupMain(args []string, env recoverEnv) int {
 	return runBackup(ctx, args, env)
 }
 
-// runBackup is `vos-core backup keygen|create|verify|restore`.
+// runBackup is `vos-core backup keygen|install-recipient|create|verify|restore`.
 func runBackup(ctx context.Context, args []string, env recoverEnv) int {
 	if len(args) == 0 {
 		fmt.Fprint(env.stderr, backupUsage)
@@ -95,6 +100,8 @@ func runBackup(ctx context.Context, args []string, env recoverEnv) int {
 	switch args[0] {
 	case "keygen":
 		return runBackupKeygen(args[1:], env)
+	case "install-recipient":
+		return runBackupInstallRecipient(args[1:], env)
 	case "create":
 		return runBackupCreate(ctx, args[1:], env)
 	case "verify":
@@ -182,6 +189,51 @@ never on this server. Without it, every backup is worthless; with it, anyone can
 	return 0
 }
 
+// defaultKeyOwner is the service user of the core in the package.
+const defaultKeyOwner = "vereinos"
+
+// runBackupInstallRecipient is the root part of setting up the backup key
+// in the web UI (backup.InstallRecipient).
+func runBackupInstallRecipient(args []string, env recoverEnv) int {
+	errf := backupErrf(env, "install-recipient")
+	fset := newBackupFlags("install-recipient", env)
+	request := fset.String("request", "", "request file the core wrote")
+	recipients := fset.String("recipients", backup.DefaultRecipients, "recipients file to create")
+	owner := fset.String("owner", defaultKeyOwner, "user the request must belong to")
+	rest, err := parseBackupFlags(fset, args)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil || len(rest) > 0 || *request == "" {
+		fmt.Fprint(env.stderr, backupUsage)
+		return exitConfig
+	}
+	uid, err := lookupUID(*owner)
+	if err != nil {
+		errf("user %s: %v", *owner, err)
+		return exitConfig
+	}
+	kind, err := backup.InstallRecipient(*request, *recipients, uid, env.now())
+	if err != nil {
+		errf("%v", err)
+		return exitFor(err)
+	}
+	fmt.Fprintf(env.stderr, "vos-core backup install-recipient: wrote the public key (%s) to %s\n", kind, *recipients)
+	return 0
+}
+
+// lookupUID returns the uid of name, or name itself if it is a number.
+func lookupUID(name string) (int, error) {
+	if n, err := strconv.Atoi(name); err == nil && n >= 0 {
+		return n, nil
+	}
+	u, err := user.Lookup(name)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(u.Uid)
+}
+
 // getenv looks up key in environ.
 func getenv(environ []string) func(string) string {
 	return func(key string) string {
@@ -230,24 +282,6 @@ func runBackupCreate(ctx context.Context, args []string, env recoverEnv) int {
 		errf("--keep-days must be between 1 and %d", backup.MaxKeepDays)
 		return exitConfig
 	}
-	cfg, err := config.Load(env.environ)
-	if err != nil {
-		printConfigErrors(env.stderr, err)
-		return exitConfig
-	}
-	dbPath, code := checkDatabase(cfg, "backup create", env.euid(), errf)
-	if code != 0 {
-		return code
-	}
-	key, code := readCoreKey(cfg.DataDir, errf)
-	if code != 0 {
-		return code
-	}
-	rs, err := backup.ReadRecipients(*recipients)
-	if err != nil {
-		errf("%v", err)
-		return exitFor(err)
-	}
 	outDir, err := backup.OutDir(*outFlag, getenv(env.environ), backup.DefaultCoreDir)
 	if err == nil {
 		err = backup.CheckDir(outDir, env.euid())
@@ -256,15 +290,50 @@ func runBackupCreate(ctx context.Context, args []string, env recoverEnv) int {
 		errf("%v", err)
 		return exitFor(err)
 	}
+	code, runCode := createCore(ctx, env, errf, outDir, *recipients, *keepDays)
+	// The marker of the run (docs/backup.md, "Laufmarker"): the web UI
+	// warns from it. It never decides the exit code.
+	run := backup.OKRun(env.now())
+	if runCode != "" {
+		run = backup.FailedRun(env.now(), runCode)
+	}
+	if err := backup.WriteRun(outDir, backup.KindCore, run); err != nil {
+		errf("%v", err)
+	}
+	return code
+}
+
+// createCore is backup create after the flags and the backup directory
+// are checked. It returns the exit code and, if the backup failed, the
+// code of its run marker ("" for a backup that was written).
+func createCore(ctx context.Context, env recoverEnv, errf func(string, ...any), outDir, recipients string, keepDays int) (int, string) {
+	cfg, err := config.Load(env.environ)
+	if err != nil {
+		printConfigErrors(env.stderr, err)
+		return exitConfig, backup.CodeFailed
+	}
+	dbPath, code := checkDatabase(cfg, "backup create", env.euid(), errf)
+	if code != 0 {
+		return code, backup.CodeFailed
+	}
+	key, code := readCoreKey(cfg.DataDir, errf)
+	if code != 0 {
+		return code, backup.CodeFailed
+	}
+	rs, err := backup.ReadRecipients(recipients)
+	if err != nil {
+		errf("%v", err)
+		return exitFor(err), recipientsCode(err)
+	}
 
 	unlock, err := backup.TryLock(filepath.Join(cfg.DataDir, backupLockFile))
 	if errors.Is(err, backup.ErrLocked) {
 		errf("another vos-core backup create is running on %s; try again when it is done", cfg.DataDir)
-		return exitRuntime
+		return exitRuntime, backup.CodeLocked
 	}
 	if err != nil {
 		errf("%v", err)
-		return exitRuntime
+		return exitRuntime, backup.CodeFailed
 	}
 	defer func() { _ = unlock() }()
 	removeStale(cfg.DataDir, snapshotPrefix, errf)
@@ -273,10 +342,10 @@ func runBackupCreate(ctx context.Context, args []string, env recoverEnv) int {
 	if err != nil {
 		if errors.Is(err, store.ErrSchemaTooNew) {
 			errf("%v; update vos-core first, then back up", err)
-			return exitConfig
+			return exitConfig, backup.CodeFailed
 		}
 		errf("%v", err)
-		return exitRuntime
+		return exitRuntime, backup.CodeFailed
 	}
 	defer st.Close()
 
@@ -294,7 +363,7 @@ func runBackupCreate(ctx context.Context, args []string, env recoverEnv) int {
 		if errors.Is(err, errMissingFile) {
 			errf("files changed twice while the backup was written; run it again later")
 		}
-		return exitFor(err)
+		return exitFor(err), canceledCode(ctx)
 	}
 	name := filepath.Base(res.Path)
 	log, err := audit.New(st, audit.Options{Key: key})
@@ -308,17 +377,37 @@ func runBackupCreate(ctx context.Context, args []string, env recoverEnv) int {
 		_ = os.Remove(res.Path)
 		_ = os.Remove(res.Path + backup.SumSuffix)
 		errf("recording the backup in the audit log failed, the backup was deleted again: %v", err)
-		return exitRuntime
+		return exitRuntime, canceledCode(ctx)
 	}
-	removed, rerr := backup.Rotate(outDir, backup.KindCore, env.now(), *keepDays)
+	removed, rerr := backup.Rotate(outDir, backup.KindCore, env.now(), keepDays)
 	fmt.Fprintf(env.stderr, "vos-core backup create: wrote %s (%d bytes) in %s; deleted %d old backup(s)\n",
 		name, res.Size, time.Since(start).Round(time.Millisecond), len(removed))
 	fmt.Fprintln(env.stdout, res.Path)
 	if rerr != nil {
+		// The backup is there: the run counts as ok, the exit code tells.
 		errf("the backup is complete, but deleting old backups failed: %v", rerr)
-		return exitRuntime
+		return exitRuntime, ""
 	}
-	return 0
+	return 0, ""
+}
+
+// recipientsCode is the run code of an error of backup.ReadRecipients.
+func recipientsCode(err error) string {
+	switch {
+	case errors.Is(err, backup.ErrNoRecipients):
+		return backup.CodeNoRecipients
+	case errors.Is(err, fs.ErrPermission):
+		return backup.CodeRecipientsUnreadable
+	}
+	return backup.CodeFailed
+}
+
+// canceledCode is the run code of a backup that failed under ctx.
+func canceledCode(ctx context.Context) string {
+	if ctx.Err() != nil {
+		return backup.CodeInterrupted
+	}
+	return backup.CodeFailed
 }
 
 // createCoreBackup takes a snapshot of core.db with VACUUM INTO in a
