@@ -15,6 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"codeberg.org/oerm/vereinos/core/internal/transport"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
 
@@ -89,7 +90,9 @@ var errSupervisor = errors.New("stand: the supervisor did not answer")
 
 // buildStand collects the stand from the core: version, schema, the
 // configuration of the positive list, the modules of the supervisor (nil
-// without one) and the role definitions without their assignments.
+// without one), the role definitions without their assignments and the
+// club structure by keys: departments with fee types, groups with their
+// rule and bound roles, never who is in them.
 func buildStand(ctx context.Context, c *core, sup *modules.Client) (stand.Stand, error) {
 	schema, err := c.st.SchemaVersion(ctx)
 	if err != nil {
@@ -121,12 +124,16 @@ func buildStand(ctx context.Context, c *core, sup *modules.Client) (stand.Stand,
 		}
 		s.Roles = append(s.Roles, stand.Role{ID: r.ID, Name: r.Name, Builtin: r.Builtin, Rights: rights})
 	}
+	if s.Departments, s.Groups, err = transport.Structure(ctx, c.st.DB()); err != nil {
+		return stand.Stand{}, err
+	}
 	return s, nil
 }
 
-// wireStand serves GET standPath for core.system.read and core.roles.read:
-// the stand carries every role definition, which system.read alone does
-// not show. It changes nothing and never logs the content.
+// wireStand serves GET standPath for core.system.read, core.roles.read
+// and core.groups.read: the stand carries every role definition and the
+// groups with their bindings, which system.read alone does not show. It
+// changes nothing and never logs the content.
 func wireStand(c *core, authz access.Authorizer) []server.Option {
 	var sup *modules.Client
 	if c.supervisorSocket != "" {
@@ -134,7 +141,7 @@ func wireStand(c *core, authz access.Authorizer) []server.Option {
 	}
 	mux := routes.NewMux()
 	mux.HandleFunc("GET "+standPath, func(w http.ResponseWriter, r *http.Request) {
-		_, err := access.AuthorizeAll(authz, r, access.SystemRead, access.RolesRead)
+		_, err := access.AuthorizeAll(authz, r, access.SystemRead, access.RolesRead, access.GroupsRead)
 		switch {
 		case errors.Is(err, access.ErrUnauthenticated):
 			writeStandError(w, http.StatusUnauthorized, "unauthenticated")

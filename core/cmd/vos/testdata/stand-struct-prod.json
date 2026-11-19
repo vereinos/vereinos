@@ -1,0 +1,76 @@
+{
+  "format": "vereinos-stand/2",
+  "core": {
+    "version": "2026.11.1",
+    "schema": 44
+  },
+  "config": {},
+  "modules": [],
+  "roles": [
+    {
+      "id": "admin",
+      "name": "Administration",
+      "builtin": true,
+      "rights": []
+    },
+    {
+      "id": "kasse",
+      "name": "Kasse",
+      "builtin": false,
+      "rights": [
+        "core.members.read"
+      ]
+    },
+    {
+      "id": "vorstand",
+      "name": "Vorstand",
+      "builtin": false,
+      "rights": [
+        "core.members.read"
+      ]
+    }
+  ],
+  "departments": [
+    {
+      "key": "fussball",
+      "name": "Fußball",
+      "parent": "",
+      "fee_types": [
+        {
+          "key": "jugend",
+          "name": "Jugend"
+        }
+      ]
+    },
+    {
+      "key": "fussball-a",
+      "name": "A-Jugend",
+      "parent": "fussball",
+      "fee_types": []
+    }
+  ],
+  "groups": [
+    {
+      "key": "aktive",
+      "name": "Aktive",
+      "kind": "rule",
+      "rule": [
+        {
+          "department": "fussball",
+          "subtree": false,
+          "fee_type": "jugend"
+        }
+      ],
+      "roles": [
+        "kasse"
+      ]
+    },
+    {
+      "key": "helfer",
+      "name": "Helfer",
+      "kind": "manual",
+      "rule": [],
+      "roles": []
+    }
+  ]
+}

@@ -17,7 +17,16 @@ const (
 	StepModuleInstall = "module_install"
 	StepRoleCreate    = "role_create"
 	StepRoleUpdate    = "role_update"
-	StepVerify        = "verify"
+	// The steps of the club structure; departments and fee types only
+	// with Options.WithDepartments.
+	StepDepartmentCreate = "department_create"
+	StepDepartmentUpdate = "department_update"
+	StepFeeTypeCreate    = "fee_type_create"
+	StepFeeTypeUpdate    = "fee_type_update"
+	StepGroupCreate      = "group_create"
+	StepGroupUpdate      = "group_update"
+	StepRoleGroupBind    = "role_group_bind"
+	StepVerify           = "verify"
 )
 
 // Codes of a Blocker.
@@ -65,6 +74,27 @@ const (
 	// NoteRoleBuiltin: a built-in role differs, or the builtin flag; they
 	// come with the core version.
 	NoteRoleBuiltin = "role_builtin"
+	// NoteDepartmentMoved: a department has another parent in the target.
+	// A transport never moves departments; that is done by hand.
+	NoteDepartmentMoved = "department_moved"
+	// NoteGroupKindDiffers: a group has another kind in the target. The
+	// kind never changes; the group and its bindings are skipped.
+	NoteGroupKindDiffers = "group_kind_differs"
+	// NoteKeyMissing: the rule of a group names a department or fee type
+	// production does not have and the plan does not create; the group and
+	// its bindings are skipped. The path ends in the missing key:
+	// groups.<group>.rule.<department> or …rule.<department>.<fee type>,
+	// one note per missing line.
+	NoteKeyMissing = "key_missing"
+	// NoteBindingOnlyCurrent: a role is bound to the group only in
+	// production. A transport never removes bindings.
+	NoteBindingOnlyCurrent = "binding_only_current"
+	// NoteBindingAdmin: the target binds admin or another built-in role
+	// to a group; a transport never does, the binding is skipped.
+	NoteBindingAdmin = "binding_admin"
+	// NoteBindingRoleMissing: the target binds a role that is neither in
+	// production nor created by the plan; the binding is skipped.
+	NoteBindingRoleMissing = "binding_role_missing"
 )
 
 // Sides of a Blocker.
@@ -74,8 +104,9 @@ const (
 )
 
 // Step is one step of a transport. Module is "" for the core, the backup,
-// the verification and the role and configuration steps. From and To are
-// calendar versions Plan has parsed; From is "" for an install.
+// the verification and the role, configuration and structure steps. From
+// and To are calendar versions Plan has parsed; From is "" for an
+// install.
 //
 // A config_set step names a key of TransportableConfig in Key; From and
 // To are then its current and its target value, whole numbers in the
@@ -86,6 +117,18 @@ const (
 // file and may hold any character, so it is shown only as a JSON string.
 // Add and Remove are the rights the role gains and loses, sorted, nil if
 // none.
+//
+// A structure step names its entry by keys: Department for a department
+// and, with FeeType, for a fee type; Group for a group; Role and Group
+// for role_group_bind. Name is the name of a new entry or the new name of
+// a changed one, "" if it stays, and is shown only as a JSON string, as
+// for roles. Parent is the key of the department above a new one, "" at
+// the top. GroupKind and Rule are the kind and rule of a new group; Rule
+// of a group_update is the whole new rule, nil if it stays.
+//
+// Reach and Confirm are set by the core (package transport), never by
+// Plan: the number of accounts the step reaches and the key under which
+// it is confirmed.
 type Step struct {
 	Kind        string
 	Module      string
@@ -93,6 +136,29 @@ type Step struct {
 	Role, Name  string
 	Add, Remove []string
 	Key         string
+
+	Department, FeeType, Group string
+	Parent, GroupKind          string
+	Rule                       []RuleLine
+
+	Reach   *int
+	Confirm string
+}
+
+// IsStructure reports whether s is a step of the club structure.
+func (s Step) IsStructure() bool {
+	switch s.Kind {
+	case StepDepartmentCreate, StepDepartmentUpdate, StepFeeTypeCreate, StepFeeTypeUpdate, StepGroupCreate, StepGroupUpdate, StepRoleGroupBind:
+		return true
+	}
+	return false
+}
+
+// Options changes what Plan transports.
+type Options struct {
+	// WithDepartments plans departments and fee types as well; without
+	// it, a rule may name only departments and fee types of production.
+	WithDepartments bool
 }
 
 // Blocker is a reason why there is no plan. Module is "" for the core and
@@ -125,20 +191,24 @@ type Result struct {
 	Notes    []Note
 }
 
-// Plan returns the steps that bring the programs, the keys of
-// TransportableConfig and the own roles of current (production) to those
-// of target (test): backup, core_update, config_set (sorted by key),
-// module_update and module_install (each sorted by module id), role_create
-// and role_update (each sorted by role id), verify. Only a plan with a
+// Plan is PlanWith without options: no departments and fee types.
+func Plan(target, current Stand) Result { return PlanWith(target, current, Options{}) }
+
+// PlanWith returns the steps that bring the programs, the keys of
+// TransportableConfig, the own roles and the club structure of current
+// (production) to those of target (test): backup, core_update, config_set
+// (sorted by key), module_update and module_install (each sorted by module
+// id), role_create and role_update (each sorted by role id), the steps of
+// structureSteps, verify. Only a plan with a
 // program or configuration step has the backup: a shorter retention
 // erases for good. Other configuration keys, roles only in production
 // and built-in roles are notes. Every id and version in the result
 // matches namePattern or is a parsed calendar version, every key of a
 // step is on TransportableConfig and its values pass ConfigValue, so the
 // CLI may put them into a command line; rights match rightPattern; role
-// names never go into one. Plan is deterministic and changes neither
-// stand.
-func Plan(target, current Stand) Result {
+// names never go into one; keys of the structure match keyPattern. Plan
+// is deterministic, deletes nothing and changes neither stand.
+func PlanWith(target, current Stand, opts Options) Result {
 	target, current = normalize(target), normalize(current)
 	var r Result
 	block := func(b Blocker) { r.Blockers = append(r.Blockers, b) }
@@ -195,9 +265,14 @@ func Plan(target, current Stand) Result {
 
 	notes, configs, valid := settingNotes(target, current, block)
 	r.Notes = append(r.Notes, notes...)
-	var creates, changes []Step
+	var creates, changes, structure []Step
 	if valid {
 		creates, changes = roleSteps(target, current, block)
+	}
+	if valid && validStructure(target, current, block) {
+		var notes []Note
+		structure, notes = structureSteps(target, current, creates, opts)
+		r.Notes = append(r.Notes, notes...)
 	}
 	slices.SortFunc(r.Notes, func(a, b Note) int { return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Code, b.Code)) })
 	r.Blockers = slices.CompactFunc(r.Blockers, func(a, b Blocker) bool { return a == b })
@@ -205,7 +280,7 @@ func Plan(target, current Stand) Result {
 		return r
 	}
 	backup := coreStep != nil || len(configs) > 0 || len(updates) > 0 || len(installs) > 0
-	if !backup && len(creates) == 0 && len(changes) == 0 {
+	if !backup && len(creates) == 0 && len(changes) == 0 && len(structure) == 0 {
 		return r
 	}
 	if backup {
@@ -219,8 +294,158 @@ func Plan(target, current Stand) Result {
 	r.Steps = append(r.Steps, installs...)
 	r.Steps = append(r.Steps, creates...)
 	r.Steps = append(r.Steps, changes...)
+	r.Steps = append(r.Steps, structure...)
 	r.Steps = append(r.Steps, Step{Kind: StepVerify})
 	return r
+}
+
+// validStructure blocks with BlockInvalidID unless the structure of both
+// stands passes checkStructure, as Decode checks it; a stand built in the
+// core always does.
+func validStructure(target, current Stand, block func(Blocker)) bool {
+	ok := true
+	if checkStructure(target) != nil {
+		block(Blocker{Code: BlockInvalidID, Side: SideTarget})
+		ok = false
+	}
+	if checkStructure(current) != nil {
+		block(Blocker{Code: BlockInvalidID, Side: SideCurrent})
+		ok = false
+	}
+	return ok
+}
+
+// structureSteps returns the steps of the club structure, matched by key
+// only, in this order: department_create (parents first), department_update
+// (name only), fee_type_create, fee_type_update (name only), group_create,
+// group_update (name and/or the whole rule), role_group_bind. Departments
+// and fee types come only with opts.WithDepartments. creates are the
+// role_create steps of the plan: their roles may be bound. Nothing is ever
+// deleted, moved or unbound; what the plan skips is a note.
+func structureSteps(target, current Stand, creates []Step, opts Options) (steps []Step, notes []Note) {
+	note := func(code, path string) { notes = append(notes, Note{Code: code, Path: path}) }
+	have := byID(current.Departments, departmentKey)
+	want := byID(target.Departments, departmentKey)
+	// fees are the fee types per department key that production has or
+	// the plan creates; a department is there when it has an entry.
+	fees := map[string]map[string]bool{}
+	for _, d := range current.Departments {
+		fees[d.Key] = map[string]bool{}
+		for _, f := range d.FeeTypes {
+			fees[d.Key][f.Key] = true
+		}
+	}
+	if opts.WithDepartments {
+		var deptCreates, deptUpdates, feeCreates, feeUpdates []Step
+		for _, t := range target.Departments {
+			cur, ok := have[t.Key]
+			switch {
+			case !ok:
+				deptCreates = append(deptCreates, Step{Kind: StepDepartmentCreate, Department: t.Key, Name: t.Name, Parent: t.Parent})
+				fees[t.Key] = map[string]bool{}
+			case t.Name != cur.Name:
+				deptUpdates = append(deptUpdates, Step{Kind: StepDepartmentUpdate, Department: t.Key, Name: t.Name})
+			}
+			if ok && t.Parent != cur.Parent {
+				note(NoteDepartmentMoved, "departments."+t.Key+".parent")
+			}
+			curFees := byID(cur.FeeTypes, feeTypeKey)
+			for _, f := range t.FeeTypes {
+				cf, exists := curFees[f.Key]
+				switch {
+				case !exists:
+					feeCreates = append(feeCreates, Step{Kind: StepFeeTypeCreate, Department: t.Key, FeeType: f.Key, Name: f.Name})
+					fees[t.Key][f.Key] = true
+				case f.Name != cf.Name:
+					feeUpdates = append(feeUpdates, Step{Kind: StepFeeTypeUpdate, Department: t.Key, FeeType: f.Key, Name: f.Name})
+				}
+			}
+		}
+		// Parents first: by depth in the target, then by key.
+		slices.SortStableFunc(deptCreates, func(a, b Step) int {
+			return cmp.Compare(depth(want, a.Department), depth(want, b.Department))
+		})
+		steps = slices.Concat(deptCreates, deptUpdates, feeCreates, feeUpdates)
+	}
+
+	haveRoles, wantRoles := byID(current.Roles, roleID), byID(target.Roles, roleID)
+	created := map[string]bool{}
+	for _, c := range creates {
+		created[c.Role] = true
+	}
+	haveGroups := byID(current.Groups, groupKey)
+	var groupCreates, groupUpdates, binds []Step
+	for _, t := range target.Groups {
+		path := "groups." + t.Key
+		cur, exists := haveGroups[t.Key]
+		if exists && cur.Kind != t.Kind {
+			note(NoteGroupKindDiffers, path+".kind")
+			continue
+		}
+		missing := false
+		for _, l := range t.Rule {
+			fs, ok := fees[l.Department]
+			switch {
+			case !ok:
+				note(NoteKeyMissing, path+".rule."+l.Department)
+			case l.FeeType != "" && !fs[l.FeeType]:
+				note(NoteKeyMissing, path+".rule."+l.Department+"."+l.FeeType)
+			default:
+				continue
+			}
+			missing = true
+		}
+		if missing {
+			continue
+		}
+		switch {
+		case !exists:
+			groupCreates = append(groupCreates, Step{Kind: StepGroupCreate, Group: t.Key, Name: t.Name, GroupKind: t.Kind, Rule: listOrNilLines(t.Rule)})
+		default:
+			step := Step{Kind: StepGroupUpdate, Group: t.Key}
+			if t.Name != cur.Name {
+				step.Name = t.Name
+			}
+			if !slices.Equal(t.Rule, cur.Rule) {
+				step.Rule = listOrNilLines(t.Rule)
+			}
+			if step.Name != "" || step.Rule != nil {
+				groupUpdates = append(groupUpdates, step)
+			}
+		}
+		for _, id := range t.Roles {
+			if exists && slices.Contains(cur.Roles, id) {
+				continue
+			}
+			rolePath := path + ".roles." + id
+			hr, inCurrent := haveRoles[id]
+			switch {
+			case id == adminRoleID || wantRoles[id].Builtin || hr.Builtin:
+				note(NoteBindingAdmin, rolePath)
+			case inCurrent || created[id]:
+				binds = append(binds, Step{Kind: StepRoleGroupBind, Role: id, Group: t.Key})
+			default:
+				note(NoteBindingRoleMissing, rolePath)
+			}
+		}
+		for _, id := range cur.Roles {
+			if !slices.Contains(t.Roles, id) {
+				note(NoteBindingOnlyCurrent, path+".roles."+id)
+			}
+		}
+	}
+	return slices.Concat(steps, groupCreates, groupUpdates, binds), notes
+}
+
+// adminRoleID is the built-in role that never comes through a group
+// (trigger of migration 0044); roles.AdminRole in the core.
+const adminRoleID = "admin"
+
+func listOrNilLines(rule []RuleLine) []RuleLine {
+	if len(rule) == 0 {
+		return nil
+	}
+	return slices.Clone(rule)
 }
 
 // roleSteps returns role_create for every own role (not built in) only in

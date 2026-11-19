@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/stand"
@@ -407,4 +409,54 @@ type terminalRole struct {
 	Kind, Role, Name string
 	Add, Remove      []string
 	Holders          *int
+}
+
+// A role bound to a rule group that gets a sensitive right needs the
+// confirmation of its reach under role:<id>; with it the transport
+// applies it, without it nothing changes.
+func TestApplyRolesSensitiveReach(t *testing.T) {
+	c := newClubEnv(t)
+	ctx := context.Background()
+	g, err := c.groups.Create(ctx, root, groups.NewGroup{Name: "Alle", Key: "alle", Kind: groups.KindRule,
+		Rule: []groups.RuleLine{{DepartmentID: c.fussball, Subtree: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range []error{
+		c.roles.ApplyDefinitions(ctx, root, []roles.Change{{ID: "kassierer", Create: true, Name: "Kassierer", Rights: []access.Right{access.MembersRead}}}),
+		c.roles.BindGroup(ctx, root, "kassierer", g.ID, nil),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := c.prodStand(t)
+	for i, r := range target.Roles {
+		if r.ID == "kassierer" {
+			target.Roles[i].Rights = []string{"core.members.read", "core.roles.read", "core.roles.write"}
+		}
+	}
+	p := planOf(t, c.env, target)
+	want := steps(stepJSON{Kind: "role_update", Role: "kassierer", Add: []string{"core.roles.read", "core.roles.write"}, Reach: intp(3), Confirm: "role:kassierer"},
+		stepJSON{Kind: "verify"})
+	if !p.Applicable || !reflect.DeepEqual(p.Steps, want) {
+		t.Fatalf("plan %+v", p)
+	}
+	before := c.snapshot(t)
+	for _, extra := range []string{``, `,"confirm_reach":{"role:kassierer":2}`} {
+		if code, body := apply(c.env, "admin", target, p.PlanID, extra); code != http.StatusConflict ||
+			body != `{"error":"confirmation_required","reach":{"role:kassierer":3}}` {
+			t.Fatalf("%q: %d %s", extra, code, body)
+		}
+	}
+	if c.snapshot(t) != before {
+		t.Fatal("something changed")
+	}
+	if code, body := apply(c.env, "admin", target, p.PlanID, `,"confirm_reach":{"role:kassierer":3}`); code != http.StatusOK ||
+		body != `{"roles_applied":true,"verified":true}` {
+		t.Fatalf("%d %s", code, body)
+	}
+	if r, err := c.roles.GetRole(ctx, "kassierer"); err != nil || !slices.Contains(r.Rights, access.RolesWrite) {
+		t.Fatalf("role %+v %v", r, err)
+	}
 }

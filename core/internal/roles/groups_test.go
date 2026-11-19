@@ -2,6 +2,7 @@ package roles
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"reflect"
@@ -502,7 +503,8 @@ func TestDirectRolesAndRemoval(t *testing.T) {
 }
 
 // A new sensitive right on a role bound to a rule group needs the reach as
-// confirmation in SetRightsConfirmed; ApplyDefinitions cannot give it (AC 10).
+// confirmation in SetRightsConfirmed; ApplyDefinitions only with
+// Change.ConfirmReach (AC 10, transport).
 func TestSensitiveRightOnRuleBoundRole(t *testing.T) {
 	f := newGroupFixture(t)
 	f.add("a", person{start: "2026-01-01"})
@@ -529,6 +531,18 @@ func TestSensitiveRightOnRuleBoundRole(t *testing.T) {
 	var verr *ValidationError
 	if !errors.As(err, &verr) || verr.Fields["rights"] != CodeConfirmationRequired {
 		t.Fatalf("ApplyDefinitions = %v", err)
+	}
+	// A transport confirms with ConfirmReach, in the caller's transaction.
+	wrongChange := Change{ID: "trainer", Name: trainer.Name, Rights: append(slices.Clone(plus), access.AccountsRead),
+		FromName: trainer.Name, FromRights: trainer.Rights, ConfirmReach: &wrong}
+	err = f.st.Tx(f.ctx, func(tx *sql.Tx) error {
+		return f.svc.ApplyDefinitionsTx(f.ctx, tx, root, Origin{Source: "transport"}, []Change{wrongChange})
+	})
+	if !isConfirmation(2)(err) {
+		t.Fatalf("ApplyDefinitionsTx with a wrong reach = %v", err)
+	}
+	if n, err := f.svc.ReachIn(f.ctx, f.st.DB(), []string{ruleGroup, manGroup}); err != nil || n != 2 {
+		t.Fatalf("ReachIn = %d %v", n, err)
 	}
 	two := 2
 	if _, err := f.svc.SetRightsConfirmed(f.ctx, root, "trainer", append(slices.Clone(plus), access.AccountsRead), &two); err != nil {
@@ -569,5 +583,21 @@ func isConfirmation(reach int) func(error) bool {
 	return func(err error) bool {
 		var cerr *ConfirmationError
 		return errors.As(err, &cerr) && cerr.Reach == reach
+	}
+}
+
+// ReachOfMembers counts as ReachIn: distinct eligible accounts, a member
+// named twice or without an eligible account counts once or not at all.
+func TestReachOfMembersCountsLikeReachIn(t *testing.T) {
+	f := newGroupFixture(t)
+	a := f.add("a", person{start: "2026-01-01"})
+	b := f.add("b", person{start: "2026-01-01", manual: true})
+	c := f.add("c", person{start: "2026-01-01", disabled: true})
+	want, err := f.svc.ReachIn(f.ctx, f.st.DB(), []string{ruleGroup, manGroup})
+	f.must(err)
+	got, err := f.svc.ReachOfMembers(f.ctx, f.st.DB(), []string{a, b, b, c, noGroup})
+	f.must(err)
+	if want != 2 || got != want {
+		t.Fatalf("ReachOfMembers = %d, ReachIn = %d, want 2 each", got, want)
 	}
 }

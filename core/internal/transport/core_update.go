@@ -50,8 +50,9 @@ func (h *Handler) coreUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Stand  json.RawMessage `json:"stand"`
-		PlanID *string         `json:"plan_id"`
+		Stand           json.RawMessage `json:"stand"`
+		PlanID          *string         `json:"plan_id"`
+		WithDepartments bool            `json:"with_departments"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
@@ -68,7 +69,7 @@ func (h *Handler) coreUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_stand")
 		return
 	}
-	plan, ok := h.current(w, r, target)
+	plan, ok := h.current(w, r, target, stand.Options{WithDepartments: in.WithDepartments})
 	if !ok {
 		return
 	}
