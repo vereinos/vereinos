@@ -28,7 +28,7 @@ func TestNewCatalogWithImkerei(t *testing.T) {
 	}
 	want := []access.Right{
 		access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite, access.AccountsRead, access.AccountsInvite, access.AccountsManage, access.ClubWrite, access.SystemRead, access.InboxManage, access.ModulesManage, access.PrivacyManage, access.AIManage, access.TerminalUse, access.MCPUse, access.TransportApply, access.DepartmentsWrite, access.GuestsInvite, access.GroupsRead, access.GroupsWrite,
-		"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen",
+		"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen", "imkerei.verkauf",
 	}
 	if got := c.Rights(); !slices.Equal(got, want) {
 		t.Fatalf("Rights() = %v, want %v", got, want)
@@ -132,7 +132,7 @@ func TestCatalogGroups(t *testing.T) {
 			t.Errorf("right %s without name: %v", r.ID, r.Name)
 		}
 	}
-	if want := []access.Right{"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen"}; !slices.Equal(ids, want) {
+	if want := []access.Right{"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen", "imkerei.verkauf"}; !slices.Equal(ids, want) {
 		t.Fatalf("module rights = %v, want %v", ids, want)
 	}
 

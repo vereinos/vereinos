@@ -233,7 +233,7 @@ func TestCatalogRoleHints(t *testing.T) {
 		t.Fatalf("catalog %+v", mods)
 	}
 	hints := mods[0].RoleHints
-	if len(hints) != 3 || hints[0].Role != "imker" || hints[0].Name["de"] != "Imker" || len(hints[0].Rights) != 3 ||
+	if len(hints) != 3 || hints[0].Role != "imker" || hints[0].Name["de"] != "Imker" || len(hints[0].Rights) != 4 ||
 		hints[0].RightNames["imkerei.nachweise.drucken"]["en"] != "Print medicine records and proofs" || len(hints[1].RightNames) != 1 ||
 		hints[2].Role != "imkerei-helfer" || hints[2].RightNames["imkerei.helfen"]["de"] != "An freigegebenen Ständen mitarbeiten" {
 		t.Fatalf("role hints %+v", hints)

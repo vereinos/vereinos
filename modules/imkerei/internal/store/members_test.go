@@ -18,7 +18,8 @@ import (
 // of older stages compare the rows as they were.
 var laterColumns = map[string]bool{"hives.parent_hive_id": true, "batch_inspection_hives.last_skip_id": true, "actions.harvest_id": true,
 	"stock_items.feed_type_id": true, "stock_items.honey_type": true, "stock_items.jar_type_id": true, "stock_movements.filling_id": true,
-	"stock_movements.created_by_sub": true, "harvests.honey_lot_id": true}
+	"stock_movements.created_by_sub": true, "harvests.honey_lot_id": true, "stock_items.sale_price_cents": true, "stock_items.vat_rate_bp": true,
+	"stock_movements.sale_line_id": true}
 
 func dump(t *testing.T, s *Store, table string) string {
 	t.Helper()

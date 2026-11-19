@@ -512,7 +512,8 @@ func (in fillingInput) filling() (store.FillingInput, error) {
 	return f, nil
 }
 
-// stockWarningJSON is a part a filling took more of than was in stock.
+// stockWarningJSON is an item a filling or a sale took more of than was
+// in stock.
 type stockWarningJSON struct {
 	ItemID    string  `json:"itemId"`
 	ItemName  string  `json:"itemName"`

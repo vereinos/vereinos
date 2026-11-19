@@ -273,5 +273,8 @@
   "honeyLots": [],
   "jarTypes": [],
   "heldMedicineRecords": [],
-  "keeperProfile": null
+  "keeperProfile": null,
+  "salesSettings": null,
+  "sales": [],
+  "customers": []
 }

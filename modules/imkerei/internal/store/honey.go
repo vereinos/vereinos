@@ -1219,7 +1219,7 @@ type LotTrace struct {
 // treatments of those hives in the TraceWindowDays up to the day of the
 // harvest (in the time zone of the club) with withdrawal period and
 // conflict, and its fillings with the stock left. Only treatments of hives
-// at apiaries of actor count. No sales yet.
+// at apiaries of actor count. Sales are in SaleTrace.
 func (s *Store) Trace(ctx context.Context, actor Actor, id string) (LotTrace, error) {
 	lot, err := ownLot(ctx, s.db, s.loc, actor, id)
 	if err != nil {

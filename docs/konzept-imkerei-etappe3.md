@@ -197,12 +197,15 @@ Vorher weist die Oberfläche auf den Export hin. **Akzeptanzkriterium für 3e-i,
 | 3c-i | Honig – Backend: Chargen, Glasarten, Abfüllung (Abbuchung/Zubuchung), Losnummer, Wartezeit-Bestätigung, Rückverfolgung (ohne Verkaufsteil) | 3a-i, 3b |
 | 3c-ii | Honig – Oberfläche, Etiketten-Druck, Rückverfolgungs-Druck/CSV | 3c-i |
 | 3d | Belege: Dateispeicher mit Referenzzählung, Anhänge an Bewegungen (Arzneimittel-Erwerb geschützt) und Charge, Exif-Entfernung; Export `files` | 3b |
-| 3e-i | Verkauf – Backend: Einstellungen, Verkauf anonym/mit Kunde und Käufer-Kopie, Storno, Belegnummern, Trigger, Prüfkette mit Anker und `verify`, Fristlauf, Recht `imkerei.verkauf`, Sperre an Ort und Stelle, Verkaufsteil der Rückverfolgung; Erase-Test (Abschnitt 8) | 3c-i |
-| 3e-ii | Verkauf – Oberfläche: Einrichtungsassistent, Schnellverkauf (offline), Verkaufsliste, Auswertung, Kunden mit Export/Löschen | 3e-i |
+| 3e-i | Verkauf – Backend (schlank, siehe unten): Schalter „gewerblich“, Verkauf anonym/mit Kunde und Käufer-Kopie, Storno, Belegnummern, Trigger, Fristlauf, Recht `imkerei.verkauf`, Sperre an Ort und Stelle, Verkaufsteil der Rückverfolgung, CSV; Erase-Test (Abschnitt 8) | 3c-i |
+| 3e-ii | Verkauf – Oberfläche: Schnellverkauf (offline, `clientId`), Verkaufsliste, Kunden mit Export/Löschen (Löschdialog mit Fristtext), Preise, Schalter „gewerblich“ mit Erklärung der Fristen, Rückverfolgung mit Verkaufsteil in Druck/CSV | 3e-i |
+| 3e-iii | DATEV-Buchungsstapel (EXTF, CP1252 ohne neue Abhängigkeit), Kontenrahmen SKR03/SKR04 mit Vorbelegung „bitte prüfen“, kleine Einstellungen (Konten, Berater-/Mandantennummer), Formatprüfung | 3e-i |
 | 3f | Rechnungen: Nummernkreis, Snapshot, Druckansicht mit Kopf-Prüfsumme, Kleinbetrags- und Storno-Rechnung, „Nächste Nummer setzen“, Belege an Verkauf/Rechnung, Restore-Hinweis; Erase-Test | 3e-i, 3d |
 | 3g | Kasse: Kassenbuch mit Sperre geschlossener Tage, Kassenbericht mit Kopf-Prüfsumme, Offline-Nachzügler, CSV-Export (Datenzugriff), Verfahrensdoku-Vorlage im Wiki; Erase-Test | 3e-i |
 | 3h (optional) | XRechnung (UBL) aus dem Snapshot; Preiskalkulator aus Stockkarte | 3f |
 | – | Gäste in der Imkerei: Job 4 des Gastkonten-Konzepts (deckt Ernte über Freigaben ab) | Gäste 3 |
+
+**Vereinfachung vom 2026-11-19 (Entscheidung Maintainer):** Über 98 % der Imkerinnen und Imker verkaufen als Hobby; Gewerbliche nutzen eine eigene Buchhaltung. Der Verkauf bleibt deshalb schlank: keine Prüfkette mit Anker und `verify`, keine Kasse, keine Rechnungen, keine Steuerform-Einstellungen in 3e-i. Einzige Einstellung ist der Schalter **„gewerblich“** (`sales_settings.commercial`, Vorgabe aus): Verkäufe werden 3 Jahre ab Ende des Belegjahres aufbewahrt, bei eingeschaltetem Schalter 10 Jahre (R8). Die Frist steht beim Schreiben fest, ein späteres Umschalten ändert nichts, ein Storno hat mindestens die Frist seines Verkaufs. Abweichend von Abschnitt 8 gilt die 10-Jahres-Frist für anonyme Verkäufe und Käufer-Kopien damit nur noch bei gewerblichen Halterinnen und Haltern. Neue Jobfolge: 3e-i (Backend), 3e-ii (Oberfläche), 3e-iii (DATEV); Kasse (3g), Rechnungen (3f), Prüfkette und Steuerform-Einstellungen nur bei Bedarf gewerblicher Nutzer – R6/R7 sind für Hobbyimker nicht nötig.
 
 Mensch-Prüfpunkte R1–R12 vor dem Merge von 3c-ii (R1–R5), 3e-i (R6–R9, R12) und 3f (R10–R11).
 

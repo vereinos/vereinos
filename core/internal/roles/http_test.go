@@ -215,7 +215,7 @@ func TestAPIRoles(t *testing.T) {
 
 	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
-	if len(cat.Rights) != 24 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[18] != "core.groups.read" || cat.Rights[19] != "core.groups.write" || cat.Rights[22] != "imkerei.nachweise.drucken" {
+	if len(cat.Rights) != 25 || cat.Rights[0] != "core.members.read" || cat.Rights[10] != "core.modules.manage" || cat.Rights[11] != "core.privacy.manage" || cat.Rights[12] != "core.ai.manage" || cat.Rights[13] != "core.terminal.use" || cat.Rights[14] != "core.mcp.use" || cat.Rights[15] != "core.transport.apply" || cat.Rights[16] != "core.departments.write" || cat.Rights[17] != "core.guests.invite" || cat.Rights[18] != "core.groups.read" || cat.Rights[19] != "core.groups.write" || cat.Rights[22] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 
@@ -640,7 +640,8 @@ func TestAPIRightGroups(t *testing.T) {
 			`{"id":"imkerei.staende.lesen","name":{"de":"Stände und Völker ansehen","en":"View apiaries and hives"},"requires":[]},` +
 			`{"id":"imkerei.staende.schreiben","name":{"de":"Stände, Völker und Durchsichten pflegen","en":"Manage apiaries, hives and inspections"},"requires":["imkerei.staende.lesen"]},` +
 			`{"id":"imkerei.nachweise.drucken","requires":["imkerei.staende.lesen"]},` +
-			`{"id":"imkerei.helfen","name":{"de":"An freigegebenen Ständen mitarbeiten","en":"Help at shared apiaries"},"requires":[]}]}`,
+			`{"id":"imkerei.helfen","name":{"de":"An freigegebenen Ständen mitarbeiten","en":"Help at shared apiaries"},"requires":[]},` +
+			`{"id":"imkerei.verkauf","name":{"de":"Honig verkaufen und Kunden pflegen","en":"Sell honey and manage customers"},"requires":[]}]}`,
 	}
 	if len(got.Groups) != len(want) {
 		t.Fatalf("groups = %s", rec.Body)

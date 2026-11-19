@@ -141,7 +141,9 @@ type StockMovement struct {
 	// who booked it, set for fillings only (read only).
 	FillingID    *string
 	CreatedBySub *string
-	CreatedAt    time.Time
+	// SaleID is the sale (or reversal) that booked a SALE (read only).
+	SaleID    *string
+	CreatedAt time.Time
 }
 
 // StockLot is a lot of an item with stock left.
@@ -556,23 +558,23 @@ func (s *Store) DeleteStockItem(ctx context.Context, actor Actor, id string) err
 }
 
 const movementColumns = `m.id, m.item_id, m.type, m.quantity, m.date, m.supplier, m.lot_number, m.expiry_date, m.total_price, m.note,
-	m.action_id, h.id, h.name, m.filling_id, m.created_by_sub, m.created_at`
+	m.action_id, h.id, h.name, m.filling_id, m.created_by_sub, (SELECT sl.sale_id FROM sale_lines sl WHERE sl.id = m.sale_line_id), m.created_at`
 
 // movementsFrom joins a movement with the hive of its treatment.
 const movementsFrom = ` FROM stock_movements m LEFT JOIN actions ac ON ac.id = m.action_id LEFT JOIN hives h ON h.id = ac.hive_id `
 
 func scanMovement(row scanner) (StockMovement, error) {
 	var m StockMovement
-	var supplier, lot, expiry, note, action, hive, hiveName, filling, by sql.NullString
+	var supplier, lot, expiry, note, action, hive, hiveName, filling, by, sale sql.NullString
 	var price sql.NullFloat64
 	var date, created string
 	if err := row.Scan(&m.ID, &m.ItemID, &m.Type, &m.Quantity, &date, &supplier, &lot, &expiry, &price, &note, &action, &hive, &hiveName,
-		&filling, &by, &created); err != nil {
+		&filling, &by, &sale, &created); err != nil {
 		return StockMovement{}, err
 	}
 	m.Supplier, m.LotNumber, m.Note, m.TotalPrice = optString(supplier), optString(lot), optString(note), optFloat(price)
 	m.ActionID, m.HiveID, m.HiveName = optString(action), optString(hive), optString(hiveName)
-	m.FillingID, m.CreatedBySub = optString(filling), optString(by)
+	m.FillingID, m.CreatedBySub, m.SaleID = optString(filling), optString(by), optString(sale)
 	var err error
 	if m.Date, err = parseTime(date); err != nil {
 		return StockMovement{}, err

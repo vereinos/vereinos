@@ -164,7 +164,7 @@ func TestImkereiRoleHints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h, ok := m.RoleHint("imker"); !ok || len(h.Rights) != 3 {
+	if h, ok := m.RoleHint("imker"); !ok || len(h.Rights) != 4 {
 		t.Fatalf("imker = %+v, %v", h, ok)
 	}
 	if h, ok := m.RoleHint("imkerei-lesen"); !ok || !slices.Equal(h.Rights, []string{"imkerei.staende.lesen"}) {
