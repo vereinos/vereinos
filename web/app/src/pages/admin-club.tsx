@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Flag, Globe, Mail, Sparkles } from 'lucide-react';
+import { Flag, Globe, IdCard, Mail, Sparkles } from 'lucide-react';
 import { useDesktopOnly } from '@/components/desktop-only';
 import type { Destination } from '@/components/destinations';
 import { allowedDestinations } from '@/components/navigation';
@@ -11,6 +11,7 @@ import { CLUB_WIZARD_PATH, getClub, GUESTS_ANCHOR, RIGHT_CLUB_WRITE, saveGuestsE
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { useGrants } from '@/lib/grants-context';
 import { MAIL_PATH } from '@/lib/mail';
+import { MEMBER_FIELDS_PATH } from '@/lib/member-fields';
 import { hasRight } from '@/lib/roles';
 import { useSettings } from '@/lib/settings-context';
 import { useApiError } from '@/lib/use-api-error';
@@ -28,6 +29,13 @@ const CLUB_AREAS: Destination[] = [
     linkState: { restart: true } satisfies ClubWizardState,
   },
   { to: MAIL_PATH, label: 'mail.menu', icon: Mail, anyOf: [RIGHT_CLUB_WRITE], hint: 'admin.club.mail' },
+  {
+    to: MEMBER_FIELDS_PATH,
+    label: 'memberFields.menu',
+    icon: IdCard,
+    anyOf: [RIGHT_CLUB_WRITE],
+    hint: 'admin.club.memberFields',
+  },
   { to: DOMAIN_PATH, label: 'domain.menu', icon: Globe, anyOf: [RIGHT_SYSTEM_READ], hint: 'admin.club.domain' },
   { to: AI_PATH, label: 'ai.menu', icon: Sparkles, anyOf: [RIGHT_AI_MANAGE], hint: 'admin.club.ai' },
 ];

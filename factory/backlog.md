@@ -253,6 +253,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei 3e-ii: Verkauf in der Oberfläche – 8b8cad3 – Zugang (GET /api/me über apiAnyRight inkl. imkerei.verkauf), Deployment (Imkerei 2026.11.17); Handprüfung offen: Schnellverkauf am Handy auch ohne Netz, Storno, Kunde, Schalter gewerblich
 - [ ] Kalender Vereinstermine – df97bb6 – Zugang und Rechte (neues Recht core.calendar.manage), Nutzerdaten (persönliche Termine in Auskunft/Löschung)
 - [ ] Backup ab Werk (K1) – c9d804e – Deployment (neue systemd-Units vos-backup-key.path/.service als root, install-recipient), Supervisor (Laufmarker), Zugang (keygen/recipient); AK 4 auf der VM prüfen: Assistent → systemctl start vos-core-backup → verify --identity
+- [ ] Imkerei W1 Varroa – d64194c – Migration imkerei 0019 (varroa_counts, Schwellen), Nutzerdaten (Export/Erase)
+- [ ] Kern K4 Stammdaten – 87cb6cc – Migration 0045 (Mitgliedsangaben), Zugang und Rechte (core.members.birthdate), Nutzerdaten (Felder ausschalten löscht, Auskunft, Verzeichnis)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -713,7 +715,8 @@ Entscheidung 2026-11-19 (Maintainer): R6–R9 und R12 freigegeben. Verkauf bewus
 Entscheidung 2026-11-19 (Maintainer): R10/R11 entfallen – Rechnungen (Job 3f) baut VereinOS nicht; gewerbliche Imker nutzen eigene Buchungsprogramme, VereinOS liefert dafür die DATEV-Schnittstelle (3e-iii).
 - [~] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19) (job imkerei-datev-c1cf)
 Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
-- [~] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
+- [x] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
+  - [ ] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft)
 - [~] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme) (job imkerei-offline-aktionen-6ac5)
 - [~] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
 - [~] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
@@ -727,7 +730,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Kern K2-ii: signierte Release-Info release.json mit kind security|feature (CRA) und echte UpdateSource in coreupdate – Hinweis „neue Kern-Version verfügbar“ (aus Spec K2)
 - [ ] Kern K2-iii: install.sh richtet unattended-upgrades und Firewall (nftables) nach Rückfrage ein, --no-… zum Abwählen, idempotent, vorhandene Regeln nicht überschreiben (aus Spec K2)
 - [ ] Kern K3: Backup automatisch außer Haus (SFTP/WebDAV/S3, Anzeige letzte Übertragung)
-- [~] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
+- [x] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
+  - [ ] K4 Teil 2: Import prüft joined_on gegen birth_date zeilenweise (ohne Wert preiszugeben); Suche über neue Felder; Kleinkram: Fristsatz nicht unter jedem Schalter wiederholen, 403 beim Eintrittsdatum mit Handlungshinweis, Anschrift als Gruppe (optional), M3-Switch in web/ui, Checkpoint-Fehlerpfad testen
 - [ ] Kern K4 Teil 2: Stammdaten in Import/Export (clubimport/clubexport) sowie Spaltenwahl, Suche und Filter in der Mitgliederliste (aus Spec K4)
 - [ ] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen
 - [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)

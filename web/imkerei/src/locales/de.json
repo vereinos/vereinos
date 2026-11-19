@@ -37,7 +37,7 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen, geplante Durchsichten und der Schnellverkauf ohne Kunde speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen, Varroa-Zählungen, geplante Durchsichten und der Schnellverkauf ohne Kunde speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
     "reason": "Ohne Netz geht Speichern und Löschen nicht.",
     "snapshot": "Ohne Netz – Stand vom {{time}}",
     "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert.",
@@ -1045,6 +1045,7 @@
         "inspections": "Er hat schon Durchsichten.",
         "actions": "Er hat schon eigene Aktionen.",
         "quickChecks": "Er hat schon Schnellkontrollen.",
+        "varroaCounts": "Er hat schon Varroa-Zählungen.",
         "offspring": "Von ihm wurde schon ein Ableger gebildet.",
         "batches": "Er wurde in einer Sammel-Durchsicht schon bearbeitet oder ausgelassen.",
         "daughterChanged": "Er wurde nach dem Bilden geändert, etwa der Name oder das Datum des Ablegers.",
@@ -1190,6 +1191,105 @@
     "savedOffline": "Ohne Netz gespeichert: {{name}}. Wird übertragen, sobald wieder Netz da ist.",
     "quickCheckOffline": "Ohne Netz gespeichert: Schnellkontrolle {{name}}."
   },
+  "varroa": {
+    "title": "Varroa",
+    "intro": "Zähle den natürlichen Milbenfall auf der Windel oder nimm eine Bienenprobe. Liegt die letzte Zählung über der Schwelle des Monats, zeigt das Volk „Behandlung nötig“.",
+    "count": "Zählung erfassen",
+    "countMites": "Milben zählen",
+    "dialogTitle": "Varroa-Zählung: {{name}}",
+    "method": "Methode",
+    "methods": {
+      "NATURAL_FALL": "Milbenfall",
+      "SUGAR_ROLL": "Puderzucker",
+      "ALCOHOL_WASH": "Auswaschen"
+    },
+    "methodNames": {
+      "NATURAL_FALL": "Natürlicher Milbenfall (Windel)",
+      "SUGAR_ROLL": "Puderzuckerprobe",
+      "ALCOHOL_WASH": "Auswaschprobe"
+    },
+    "date": "Zähltag",
+    "days": "Tage auf der Windel",
+    "daysHint": "Von 1 bis 30 Tagen; üblich sind 3 Tage.",
+    "mites": "Gezählte Milben",
+    "grams": "Bienen in der Probe in g",
+    "gramsHint": "10 g sind etwa 100 Bienen.",
+    "note": "Notiz",
+    "result": "Ergebnis",
+    "perDay": "{{value}} Milben je Tag",
+    "per10g": "{{value}} Milben je 10 g, etwa {{value}} % Befall",
+    "thresholdPerDay": "Schwelle im {{month}}: {{value}} Milben je Tag",
+    "thresholdPer10g": "Schwelle im {{month}}: {{value}} Milben je 10 g",
+    "noThreshold": "Im {{month}} gibt es keine Schwelle, die Zählung wird nicht bewertet.",
+    "thresholdUnknown": "Die Schwelle ist ohne Netz nicht bekannt.",
+    "above": "Über der Schwelle: Behandlung nötig",
+    "notAbove": "Nicht über der Schwelle",
+    "resultMissing": "Das Ergebnis erscheint, sobald die Zahlen stimmen.",
+    "invalid": {
+      "mites": "Bitte eine ganze Zahl von 0 bis 100.000 eingeben.",
+      "days": "Bitte eine ganze Zahl von 1 bis 30 eingeben.",
+      "grams": "Bitte eine ganze Zahl von 1 bis 500 eingeben.",
+      "date": "Bitte einen Tag wählen, der nicht in der Zukunft liegt."
+    },
+    "queued": "Die Zählung an {{name}} ist auf dem Gerät gespeichert und wird übertragen, sobald Netz da ist.",
+    "saved": "Die Zählung an {{name}} ist gespeichert.",
+    "listTitle": "Zählungen",
+    "empty": "Noch keine Zählung an diesem Volk.",
+    "offline": "Ohne Netz zeigt die Liste nur die Zählungen, die auf diesem Gerät warten.",
+    "unsent": "nicht gesendet",
+    "by": "von {{name}}",
+    "noValue": "ohne Ergebnis",
+    "deleteNamed": "Zählung vom {{date}} löschen",
+    "deleteTitle": "Zählung vom {{date}} löschen?",
+    "deleteText": "Die Zählung wird endgültig gelöscht. Falsch erfasst? Lösche sie und erfasse sie neu.",
+    "chartTitle": "Verlauf",
+    "chartDesc_one": "{{count}} Zählung. {{latest}}",
+    "chartDesc_other": "{{count}} Zählungen. {{latest}}",
+    "chartLatest": "Zuletzt am {{date}}: {{value}}",
+    "chartThreshold": "Schwelle: {{value}}",
+    "series": {
+      "perDay": "Milben je Tag",
+      "per10g": "Milben je 10 g"
+    },
+    "notEnough": "Für eine Kurve braucht es zwei Zählungen mit Ergebnis.",
+    "treatmentNeeded": "Behandlung nötig",
+    "treatmentNeededText": "Die letzte Zählung vom {{date}} liegt mit {{value}} über der Schwelle von {{threshold}}. Trägst du eine Behandlung an diesem Tag oder danach ein, verschwindet der Hinweis.",
+    "treatmentRecord": "Behandlung eintragen",
+    "aboveShort": "Über der Schwelle",
+    "hint": {
+      "kindVarroa": "Varroa",
+      "kindThresholds": "Varroa",
+      "treatment": "Behandlung nötig: {{hive}} ({{apiary}}), Zählung vom {{date}}",
+      "thresholds": "Varroa-Schwellen: Vorgaben bitte prüfen"
+    },
+    "statusError": "Der Varroa-Stand ließ sich nicht laden.",
+    "thresholds": {
+      "title": "Varroa-Schwellen",
+      "link": "Varroa-Schwellen",
+      "subtitle": "Ab welchem Wert eine Zählung „Behandlung nötig“ zeigt, je Monat. Leer heißt: in diesem Monat keine Bewertung. Die Schwellen gelten an allen deinen Ständen, auch für Helfer.",
+      "month": "Monat",
+      "fall": "Milbenfall je Tag",
+      "sample": "Milben je 10 g",
+      "fallNamed": "Milbenfall je Tag im {{month}}",
+      "sampleNamed": "Milben je 10 g im {{month}}",
+      "unconfirmed": "Vorgabe – bitte prüfen",
+      "defaultValue": "Vorgabe {{value}}",
+      "defaultNone": "Vorgabe: keine",
+      "reviewTitle": "Vorgaben bitte prüfen",
+      "reviewText": "Die Werte sind Vorgaben nach gängigen Empfehlungen der Bienenforschung. Prüfe sie, passe sie an und tippe auf Speichern; dann gelten sie als deine.",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "laterHint": "„Später“ lässt den Hinweis auf der Übersicht stehen, „Jetzt nicht“ blendet ihn aus. Die Seite bleibt unter Lager erreichbar.",
+      "save": "Speichern",
+      "saved": "Gespeichert. Die Schwellen gelten jetzt als geprüft.",
+      "reset": "Auf Vorgaben zurücksetzen",
+      "resetTitle": "Auf Vorgaben zurücksetzen?",
+      "resetText": "Deine eigenen Werte gehen verloren, die Vorgaben gelten wieder und sind erneut zu prüfen.",
+      "resetDone": "Die Vorgaben gelten wieder.",
+      "invalid": "Bitte eine Zahl von 0 bis 1000 eingeben oder das Feld leer lassen.",
+      "offline": "Ohne Netz lassen sich die Schwellen nicht ändern."
+    }
+  },
   "quickCheck": {
     "open": "Schnellkontrolle",
     "title": "Schnellkontrolle: {{name}}",
@@ -1300,6 +1400,9 @@
       },
       "quickCheck": {
         "create": "Schnellkontrolle"
+      },
+      "varroaCount": {
+        "create": "Varroa-Zählung"
       },
       "batch": {
         "create": "Sammel-Durchsicht anlegen",

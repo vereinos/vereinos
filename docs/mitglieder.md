@@ -20,7 +20,7 @@ Dazu kommen intern Anlage- und Änderungszeitpunkt (UTC) für Betrieb und Suppor
 
 **Auskunft:** Alle Daten eines Mitglieds aus Kern und Modulen gibt es als ZIP-Datei mit Bericht, für die Person selbst unter *Meine Daten* und für die Administration im Abschnitt *Datenauskunft* der Mitgliedsseite (Recht `core.privacy.manage`, siehe [Auskunft](datenschutz/auskunft.md)).
 
-Bewusst **nicht** gespeichert: Kontaktdaten, Anschrift, Geburtsdatum, Bankdaten. Sie haben eigene Zwecke und kommen später jeweils mit eigener Begründung und Frist dazu (z. B. Beiträge als eigenes Modul).
+Mitgliedsnummer, E-Mail, Telefon, Anschrift und Geburtsdatum sind **aus**, bis die Administration sie einschaltet (siehe [Angaben zu Mitgliedern](#angaben-zu-mitgliedern)). Bewusst **nicht** gespeichert: Bankdaten; sie kommen mit dem Beitragsmodul und eigener Begründung und Frist.
 
 Regeln:
 
@@ -29,6 +29,30 @@ Regeln:
 - Der Austritt darf nicht vor dem Eintritt liegen, aber in der Zukunft (Kündigung zum Jahresende).
 - **Austritt zurücknehmen:** Ein künftiger Austritt lässt sich bis zum Vortag zurücknehmen (`DELETE …/leave`, etwa wenn sich jemand beim Datum vertan hat oder eine Kündigung zurückzieht); `left_on` ist danach leer. Ab dem Austrittstag ist der Austritt wirksam und bleibt (`409 member_left`): Das Konto ist dann endgültig gesperrt, ein Zurücknehmen ließe ein aktives Mitglied mit gesperrtem Konto zurück. Ein falsches Datum in der Vergangenheit lässt sich weiter ändern (`POST …/leave`). In der Oberfläche steht dafür „Austritt zurücknehmen“ im Abschnitt „Austritt“ eines aktiven Mitglieds; die Rückfrage („Abbrechen“ hat den Fokus) nennt das Datum und die Folge, das Konto aber nur, wenn das Mitglied eines hat und die Person Konten sehen darf (`core.accounts.read`).
 - **Status** wird nicht gespeichert, sondern berechnet: `active`, solange kein Austritt eingetragen ist oder der Austritt nach heute liegt; ab dem Austrittstag `left`. „Heute“ richtet sich nach der Zeitzone des Servers.
+
+## Angaben zu Mitgliedern
+
+Unter *Verwaltung → Verein → Angaben zu Mitgliedern* schaltet die Administration (`core.club.write`) einzeln ein, was der Verein zusätzlich braucht. Ab Werk ist **jedes Feld aus** (Privacy by Default, Migration 0045); was aus ist, zeigt der Kern nirgends und speichert es nicht. Jedes Feld ist optional; leer heißt `null`.
+
+| Feld | Regel | Zweck |
+|------|-------|-------|
+| `member_number` | 1–20 Zeichen aus Buchstaben, Ziffern, `-`, `.`, `/`; eindeutig ohne Unterschied von Groß- und Kleinschreibung (`a-1` = `A-1`) | das Mitglied in Listen, auf Papier und in Schreiben eindeutig finden |
+| `email` | höchstens 254 Zeichen, genau ein `@` mit etwas davor und danach, keine Leer- oder Steuerzeichen; die Domain wird klein gespeichert | Einladungen (z. B. zur Mitgliederversammlung) und Mitteilungen |
+| `phone` | höchstens 30 Zeichen aus Ziffern, Leerzeichen und `+-/()`, mindestens eine Ziffer | bei kurzfristigen Änderungen erreichen |
+| `street`, `city` | wie Namen: 1–100 Zeichen, mindestens ein Buchstabe, keine Steuer- oder unsichtbaren Zeichen | Briefe |
+| `postal_code` | höchstens 10 Zeichen aus Buchstaben, Ziffern, Leerzeichen und `-` | Briefe |
+| `country` | ISO 3166-1 alpha-2, groß gespeichert (`de` wird `DE`); die Oberfläche bietet eine Auswahl | Briefe ins Ausland |
+| `birth_date` | `JJJJ-MM-TT`, nicht in der Zukunft, nicht nach `joined_on` (`after_joined`); nur mit dem Recht `core.members.birthdate` | Jugend- und Altersgruppen, Ehrungen |
+
+**Rechte:** Kontakt- und Anschriftsfelder lesen alle mit `core.members.read`, schreiben alle mit `core.members.write`. Das **Geburtsdatum** braucht zusätzlich `core.members.birthdate` ([Rollen](rollen.md)): ohne das Recht fehlt `birth_date` in jeder Antwort, auch in der Liste; ein `POST` oder `PATCH` mit `birth_date` gibt `403 forbidden` mit `rights`. Ebenso ein `PATCH`, das `joined_on` früher setzt als bisher, solange das Geburtsdatum eingeschaltet ist – gleich, ob und welches Geburtsdatum gespeichert ist. Sonst ließe sich das Datum über `after_joined` Tag für Tag erfragen. Ein späterer Eintritt bleibt ohne das Recht möglich, er kann die Regel nie verletzen. Beim Anlegen gibt es noch kein Geburtsdatum, das sich verraten könnte. Name, Anschrift und Geburtsdatum zusammen sind der klassische Datensatz für Identitätsmissbrauch, und das Alter verrät mehr als nötig: Übungsleitung oder Kasse brauchen Kontaktdaten, kein Geburtsdatum.
+
+**Ausschalten löscht:** Wer ein Feld ausschaltet, leert es in derselben Transaktion bei **allen** Mitgliedern (SQLite `secure_delete`, danach ein WAL-Checkpoint wie beim Löschen). Das braucht eine frisch bestätigte Sitzung (`403 reauth_required`); `PUT …/fields` mit `"dry_run": true` nennt vorher die Zahl der betroffenen Mitglieder (`affected`). Einschalten braucht keine Bestätigung. Eintrag im Prüfprotokoll: `member.fields_set` mit Ziel `club/member_fields` und den Details `enabled`, `disabled` (Feldnamen) und `erased` (Zahl der Mitglieder) – nie Werte.
+
+**Frist:** wie das Mitglied ([Löschfrist](#löschfrist)); Backups enthalten die Werte bis zu 14 Tage länger. Im [Verarbeitungsverzeichnis](datenschutz/verzeichnis.md) steht je eingeschaltetem Feld bzw. Feldgruppe (Mitgliedsnummer, E-Mail, Telefon, Anschrift, Geburtsdatum) eine eigene Verarbeitung, siehe [Angaben zu Mitgliedern im Datenschutz](datenschutz/mitglieder-angaben.md). Die [Auskunft](datenschutz/auskunft.md) enthält gesetzte Felder in `core/person.json` und nennt ihre Verarbeitungen im Bericht.
+
+**Module** bekommen keines der Felder; das [Mitgliederverzeichnis](datenschutz/mitgliederverzeichnis.md) bleibt bei Kennung und Anzeigename. Import, Export, Spaltenwahl, Suche und Filter in der Liste kommen in Teil 2.
+
+**Hinweis auf der Mitgliederliste:** Wer `core.club.write` hat, sieht über der Liste „Welche Angaben braucht euer Verein?“ mit **Einrichten** (zur Einstellungsseite), **Später** (bis zur nächsten Anmeldung ausgeblendet; der Kern merkt sich `later`, der Browser-Tab, dass es verschoben ist) und **Jetzt nicht** (`dismissed`, dauerhaft). Speichern der Felder setzt ihn auf `done`, außer er war `dismissed`.
 
 ## Löschfrist
 
@@ -94,9 +118,13 @@ Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`,
 |--------|-------|----------|
 | `GET /api/v1/members?status=active\|left\|all&department=&subtree=1&group=&limit=&offset=` | read | Liste; Standard `status=active`, `limit=100` (höchstens 500), sortiert nach Nachname, Vorname, `id`. Mit `department=<id>` nur Mitglieder mit einer heute wirksamen Zugehörigkeit zu dieser Abteilung, mit `subtree=1` auch zu ihren Unterabteilungen (kombinierbar mit `status`; siehe [Abteilungen](abteilungen.md#wirksamkeit)). Mit `group=<id>` nur die Mitglieder der Gruppe heute, genau wie `groups.MembersOf` (kombinierbar mit `status`, nicht mit `department`); braucht zusätzlich `core.groups.read`, sonst `403` mit `rights` |
 | `GET /api/v1/members/{id}` | read | ein Mitglied |
-| `POST /api/v1/members` `{"given_name", "family_name", "joined_on"}` | write | `201` mit dem neuen Mitglied, `Location`-Header |
+| `POST /api/v1/members` `{"given_name", "family_name", "joined_on"}` und eingeschaltete [Angaben](#angaben-zu-mitgliedern) | write | `201` mit dem neuen Mitglied, `Location`-Header |
 | `POST /api/v1/members/self` `{"given_name", "family_name", "joined_on"}` | write | `201` mit dem neuen Mitglied: legt es an wie `POST /api/v1/members` und bindet in derselben Transaktion das **eigene** Konto der Sitzung daran (nie eine Konto-ID aus dem Inhalt). Gedacht für die erste Person nach der Einrichtung, die ein Konto, aber kein Mitglied hat (Schritt „Du im Verein“ des [Einrichtungsassistenten](verein.md#einrichtungsassistent)). Nur mit einer Sitzung im Browser: mit `Authorization`-Header (CLI) `403 session_required`. Hat das Konto schon ein Mitglied, ist es gesperrt oder wurde sein Mitglied gelöscht, `409 account_has_member`, und es bleibt kein Mitglied übrig. Prüfprotokoll: `member.create` und `account.member_link` (Ziel das Konto, Detail `member` = Mitglieds-ID, keine Namen) |
-| `PATCH /api/v1/members/{id}` mit einem oder mehreren dieser drei Felder | write | geändertes Mitglied |
+| `PATCH /api/v1/members/{id}` mit einem oder mehreren dieser drei Felder und der eingeschalteten [Angaben](#angaben-zu-mitgliedern) | write | geändertes Mitglied; `null` oder `""` löscht eine Angabe |
+| `GET /api/v1/members/next-number` | write | `{"number": "11"}`: größte rein numerische Mitgliedsnummer + 1, ohne Nummern `1`; `""`, wenn die nächste länger als 20 Zeichen wäre. Die Oberfläche trägt ihn bei „Neues Mitglied“ vor |
+| `GET /api/v1/members/fields` | read oder `core.club.write` | `{"fields": ["email", …], "birth_date_allowed": true}`: die eingeschalteten Felder in Formular-Reihenfolge und ob das Konto das Geburtsdatum sehen darf |
+| `PUT /api/v1/members/fields` `{"fields": [...], "dry_run"?}` | `core.club.write` | `{"fields", "enabled", "disabled", "affected", "dry_run"}`; schaltet genau diese Felder ein. Ausschalten löscht die Werte und braucht eine frische Bestätigung (`403 reauth_required`), außer mit `dry_run`. Unbekanntes Feld: `400` mit `fields.fields.<n> = invalid` |
+| `GET`/`PUT /api/v1/members/fields/wizard` `{"state"}` | `core.club.write` | Stand des Hinweises: `open`, `later`, `dismissed`, `done`; nicht im Prüfprotokoll |
 | `POST /api/v1/members/{id}/leave` `{"left_on"}` | write | Austritt eingetragen; ein erneuter Aufruf ändert das Datum. Hat das Mitglied ein Konto mit Rollen, die man nicht selbst entziehen darf, `403 forbidden` (siehe [Konto und Einladung](#löschfrist)) |
 | `DELETE /api/v1/members/{id}/leave` | write | `200` mit dem Mitglied (`left_on: null`): künftiger Austritt zurückgenommen; ohne Austrittsdatum ändert sich nichts. Ab dem Austrittstag `409 member_left`. Dieselbe Prüfung der Kontorollen wie beim Eintragen (`403 forbidden`); keine frische Bestätigung |
 | `GET /api/v1/members/{id}/erase-preview` | privacy | `{"account": true, "modules": ["chat", "imkerei"]}`: ob das Mitglied ein Konto hat und welche Module dann die Löschung bekommen (ohne Konto keine); keine Namen |
@@ -116,7 +144,7 @@ Ein Mitglied in der Antwort:
 }
 ```
 
-`left_on` ist `null`, solange kein Austritt eingetragen ist; `erase_after` fehlt dann. Die Liste kommt als `{"members": [...], "limit": 100, "offset": 0}`.
+`left_on` ist `null`, solange kein Austritt eingetragen ist; `erase_after` fehlt dann. Eingeschaltete [Angaben](#angaben-zu-mitgliedern) stehen mit ihrem Namen daneben (`"email": "erika@example.org"`, ohne Wert `null`); ausgeschaltete fehlen, ebenso `birth_date` ohne `core.members.birthdate`. Bei einer Installation ohne eingeschaltete Angaben sieht die Antwort aus wie vor Migration 0045. Die Liste kommt als `{"members": [...], "limit": 100, "offset": 0}`.
 
 Anfragen mit Inhalt brauchen `Content-Type: application/json`, sind höchstens 16 KiB groß und dürfen nur die genannten Felder enthalten.
 
@@ -153,6 +181,10 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | `invalid` | `status`, `limit`, `offset`, `department`, `subtree`, `group` | unbekannter Status, `limit` kleiner 1, `offset` negativ oder keine Zahl, `department` oder `group` keine Kennung, `subtree` nicht `1`/`0` |
 | `unknown` | `department`, `group` | keine Abteilung oder Gruppe mit dieser Kennung |
 | `conflict` | `group` | `group` zusammen mit `department` |
+| `invalid`, `too_long`, `invalid_chars`, `invalid_date` | [Angaben](#angaben-zu-mitgliedern) | Regel des Felds verletzt (siehe Tabelle dort) |
+| `taken` | `member_number` | ein anderes Mitglied hat diese Nummer schon (ohne Unterschied von Groß- und Kleinschreibung) |
+| `disabled` | Angaben | das Feld ist ausgeschaltet; gilt auch für `null` |
+| `after_joined` | `birth_date` | Geburtsdatum nach dem Eintritt, auch wenn ein geänderter Eintritt davor läge |
 
 ## Grenzen
 

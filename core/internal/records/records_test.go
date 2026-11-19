@@ -260,3 +260,60 @@ func TestHelpers(t *testing.T) {
 	}
 	t.Fatal("record helpers missing")
 }
+
+func TestMemberFields(t *testing.T) {
+	ids := func(recs []Record) []string {
+		out := []string{}
+		for _, r := range recs {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+	cases := []struct {
+		fields []string
+		want   []string
+	}{
+		{nil, []string{}},
+		{[]string{"nickname"}, []string{}},
+		{[]string{"birth_date", "city", "postal_code", "email"}, []string{"member_email", "member_address", "member_birth_date"}},
+		{[]string{"member_number", "email", "phone", "street", "postal_code", "city", "country", "birth_date"},
+			[]string{"member_number", "member_email", "member_phone", "member_address", "member_birth_date"}},
+	}
+	for _, tc := range cases {
+		if got := ids(MemberFields(tc.fields)); !slices.Equal(got, tc.want) {
+			t.Errorf("MemberFields(%v) = %v, want %v", tc.fields, got, tc.want)
+		}
+	}
+	all := MemberFields([]string{"member_number", "email", "phone", "street", "birth_date"})
+	doc := WithMemberFields(Core, all)
+	if doc == Core || len(Core.Records) == len(doc.Records) {
+		t.Fatal("Core changed or not copied")
+	}
+	got := ids(doc.Records)
+	at := slices.Index(got, "members")
+	if !slices.Equal(got[at+1:at+6], ids(all)) {
+		t.Fatalf("records %v", got)
+	}
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := vosconform.Validate(vosconform.RecordsV2, b); err != nil {
+		t.Fatalf("with member fields: %v", err)
+	}
+	if slices.ContainsFunc(Core.Records, func(r Record) bool { return slices.Contains(ids(all), r.ID) }) {
+		t.Fatal("records.Core holds member fields")
+	}
+	for _, r := range all {
+		if r.Purpose.De == "" || r.Purpose.En == "" || r.Retention.En == "" || r.DataCategories.En == "" {
+			t.Errorf("%s: texts missing", r.ID)
+		}
+	}
+	if WithMemberFields(Core, nil) != Core {
+		t.Fatal("no fields must keep the doc")
+	}
+	empty := &Doc{Records: []Record{{ID: "x"}}}
+	if got := ids(WithMemberFields(empty, all[:1]).Records); !slices.Equal(got, []string{"member_number", "x"}) {
+		t.Fatalf("without members: %v", got)
+	}
+}

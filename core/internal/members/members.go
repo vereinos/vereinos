@@ -23,6 +23,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
@@ -155,22 +156,34 @@ type Member struct {
 	FamilyName string
 	JoinedOn   string
 	LeftOn     string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// Details are the optional fields (OptionalFields).
+	Details   Details
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
-// NewMember holds the fields for Create.
+// NewMember holds the fields for Create. Optional sets optional fields
+// (OptionalFields); each must be turned on, "" means no value.
 type NewMember struct {
 	GivenName  string
 	FamilyName string
 	JoinedOn   string
+	Optional   map[string]string
 }
 
 // Changes holds the fields for Update; nil leaves a field as it is.
+// Optional sets the optional fields it names, "" erases the value; each
+// must be turned on.
 type Changes struct {
 	GivenName  *string
 	FamilyName *string
 	JoinedOn   *string
+	Optional   map[string]string
+	// BirthDateHidden is set when the caller may not see the date of
+	// birth. While that field is on, an earlier joined_on is then refused
+	// with access.Forbidden(access.MembersBirthdate), whatever date is
+	// stored: otherwise after_joined would tell it, one try at a time.
+	BirthDateHidden bool
 }
 
 // ListOptions filter and page List. A zero Limit means DefaultLimit; larger
@@ -393,22 +406,43 @@ func (s *Service) create(ctx context.Context, by audit.Actor, nm NewMember, then
 	given := checkName(fields, "given_name", nm.GivenName)
 	family := checkName(fields, "family_name", nm.FamilyName)
 	checkDate(fields, "joined_on", nm.JoinedOn)
+	optional, err := s.checkOptionals(ctx, fields, nm.Optional)
+	if err != nil {
+		return Member{}, err
+	}
 	if len(fields) > 0 {
 		return Member{}, &ValidationError{Fields: fields}
 	}
 	ts := s.timestamp()
 	m := Member{ID: newID(), GivenName: given, FamilyName: family, JoinedOn: nm.JoinedOn}
+	for f, v := range optional {
+		m.Details.set(f, v)
+	}
 	m.CreatedAt, _ = time.Parse(time.RFC3339, ts)
 	m.UpdatedAt = m.CreatedAt
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		if err := checkEnabled(ctx, tx, nm.Optional); err != nil {
+			return err
+		}
+		if err := checkBirthDate(m); err != nil {
+			return err
+		}
+		args := []any{m.ID, m.GivenName, m.FamilyName, m.JoinedOn, ts, ts}
+		args = append(args, optionalArgs(m)...)
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, NULL, ?, ?)`,
-			m.ID, m.GivenName, m.FamilyName, m.JoinedOn, ts, ts)
+			`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at, `+optionalColumns+`)
+			 VALUES (?, ?, ?, ?, NULL, ?, ?, `+optionalMarks+`)`, args...)
+		if isMemberNumberTaken(err) {
+			return &ValidationError{Fields: map[string]string{FieldMemberNumber: CodeTaken}}
+		}
 		if err != nil {
 			return err
 		}
-		if err := s.record(ctx, tx, by, ActionCreate, m.ID, nil); err != nil {
+		var details map[string]string
+		if names := m.Details.Set(); len(names) > 0 {
+			details = map[string]string{"fields": strings.Join(names, ",")}
+		}
+		if err := s.record(ctx, tx, by, ActionCreate, m.ID, details); err != nil {
 			return err
 		}
 		if then != nil {
@@ -589,10 +623,14 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 	if c.JoinedOn != nil {
 		checkDate(fields, "joined_on", *c.JoinedOn)
 	}
+	optional, err := s.checkOptionals(ctx, fields, c.Optional)
+	if err != nil {
+		return Member{}, err
+	}
 	if len(fields) > 0 {
 		return Member{}, &ValidationError{Fields: fields}
 	}
-	if c.GivenName == nil && c.FamilyName == nil && c.JoinedOn == nil {
+	if c.GivenName == nil && c.FamilyName == nil && c.JoinedOn == nil && len(c.Optional) == 0 {
 		return s.Get(ctx, id)
 	}
 	if !validID(id) {
@@ -600,7 +638,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 	}
 
 	var m Member
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
 		var err error
 		m, err = scanMember(tx.QueryRowContext(ctx, selectMember+` WHERE id = ?`, id))
 		if err != nil {
@@ -619,8 +657,28 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 		if c.FamilyName != nil {
 			set("family_name", &m.FamilyName, family)
 		}
+		if c.JoinedOn != nil && c.BirthDateHidden && *c.JoinedOn < m.JoinedOn {
+			cfg, err := readFields(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if cfg.Has(FieldBirthDate) {
+				return access.Forbidden(access.MembersBirthdate)
+			}
+		}
 		if c.JoinedOn != nil {
 			set("joined_on", &m.JoinedOn, *c.JoinedOn)
+		}
+		if err := checkEnabled(ctx, tx, c.Optional); err != nil {
+			return err
+		}
+		for _, f := range OptionalFields {
+			v, ok := optional[f]
+			if !ok || v == m.Details.Get(f) {
+				continue
+			}
+			m.Details.set(f, v)
+			changed = append(changed, f)
 		}
 		if len(changed) == 0 {
 			return nil
@@ -628,13 +686,20 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 		if m.LeftOn != "" && m.LeftOn < m.JoinedOn {
 			return &ValidationError{Fields: map[string]string{"joined_on": CodeAfterLeft}}
 		}
+		if err := checkBirthDate(m); err != nil {
+			return err
+		}
 		ts := s.timestamp()
 		m.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
+		args := append([]any{m.GivenName, m.FamilyName, m.JoinedOn, ts}, optionalArgs(m)...)
 		_, err = tx.ExecContext(ctx,
-			`UPDATE members SET given_name = ?, family_name = ?, joined_on = ?, updated_at = ? WHERE id = ?`,
-			m.GivenName, m.FamilyName, m.JoinedOn, ts, id)
+			`UPDATE members SET given_name = ?, family_name = ?, joined_on = ?, updated_at = ?, `+optionalSets+` WHERE id = ?`,
+			append(args, id)...)
 		if store.IsJoinedAfterDepartmentStart(err) {
 			return &ValidationError{Fields: map[string]string{"joined_on": CodeAfterDepartmentStart}}
+		}
+		if isMemberNumberTaken(err) {
+			return &ValidationError{Fields: map[string]string{FieldMemberNumber: CodeTaken}}
 		}
 		if err != nil {
 			return err
@@ -926,7 +991,7 @@ func checkActor(by audit.Actor) error {
 	return nil
 }
 
-const selectMember = `SELECT id, given_name, family_name, joined_on, left_on, created_at, updated_at FROM members`
+var selectMember = `SELECT id, given_name, family_name, joined_on, left_on, created_at, updated_at, ` + optionalColumns + ` FROM members`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -934,13 +999,21 @@ func scanMember(sc scanner) (Member, error) {
 	var m Member
 	var left sql.NullString
 	var created, updated string
-	if err := sc.Scan(&m.ID, &m.GivenName, &m.FamilyName, &m.JoinedOn, &left, &created, &updated); err != nil {
+	opt := make([]sql.NullString, len(OptionalFields))
+	dest := []any{&m.ID, &m.GivenName, &m.FamilyName, &m.JoinedOn, &left, &created, &updated}
+	for i := range opt {
+		dest = append(dest, &opt[i])
+	}
+	if err := sc.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Member{}, ErrNotFound
 		}
 		return Member{}, err
 	}
 	m.LeftOn = left.String
+	for i, f := range OptionalFields {
+		m.Details.set(f, opt[i].String)
+	}
 	var err error
 	if m.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
 		return Member{}, fmt.Errorf("member %s: created_at: %w", m.ID, err)

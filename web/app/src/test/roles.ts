@@ -42,6 +42,7 @@ const CORE_REQUIRES: Record<string, string[]> = {
   'core.accounts.manage': ['core.accounts.read'],
   'core.groups.read': ['core.members.read'],
   'core.groups.write': ['core.groups.read'],
+  'core.members.birthdate': ['core.members.read'],
 };
 
 /** The catalogue of the tests: the core rights, then the beekeeping module; one right has no name. */

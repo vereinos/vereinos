@@ -49,6 +49,7 @@ import {
   type Member,
   type MemberInput,
 } from '@/lib/members';
+import { DETAIL_FIELDS, type Details } from '@/lib/member-fields';
 import { useApiError } from '@/lib/use-api-error';
 import type { MemberEditState } from './member-new';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -105,12 +106,18 @@ export function MemberEditPage() {
   const member = page.state === 'ready' ? page.member : undefined;
   // Only a change of these fields resets the form, not a new leaving date.
   const [givenName, familyName, joinedOn] = [member?.givenName, member?.familyName, member?.joinedOn];
+  const detailsKey = member ? JSON.stringify(member.details) : '';
   const initial = useMemo<MemberInput | undefined>(
     () =>
       givenName === undefined || familyName === undefined || joinedOn === undefined
         ? undefined
-        : { givenName, familyName, joinedOn },
-    [givenName, familyName, joinedOn],
+        : { givenName, familyName, joinedOn, details: detailsKey ? (JSON.parse(detailsKey) as Details) : {} },
+    [givenName, familyName, joinedOn, detailsKey],
+  );
+  // The core sends exactly the fields this account may see.
+  const detailFields = useMemo(
+    () => DETAIL_FIELDS.filter((f) => detailsKey && f in (JSON.parse(detailsKey) as Details)),
+    [detailsKey],
   );
 
   async function save(values: MemberInput) {
@@ -226,6 +233,7 @@ export function MemberEditPage() {
             requireChange
             cancelTo={listPath}
             onSubmit={save}
+            detailFields={detailFields}
           />
           <MemberDepartmentsSection member={member} />
           <MemberGroupsSection member={member} />

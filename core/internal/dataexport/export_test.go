@@ -848,3 +848,44 @@ func TestJobDeadline(t *testing.T) {
 		t.Fatal("module after the deadline is missing in the report")
 	}
 }
+
+// The optional fields of a member with a value are in person.json, the
+// report names their processings; fields without a value are not
+// (docs/mitglieder.md, "Angaben zu Mitgliedern").
+func TestMemberFieldsInTheReport(t *testing.T) {
+	s := newSigner(t)
+	e := newEnv(t, s)
+	bert := Person{MemberID: "mem-bert", DisplayName: "Bert Beispiel"}
+	e.dirx.add(bert, CoreData{Member: &Member{ID: bert.MemberID, GivenName: "Bert", FamilyName: "Beispiel", JoinedOn: "2020-01-01",
+		MemberNumber: "17", Email: "bert@example.org", City: "Chemnitz", BirthDate: "1964-08-12"}})
+	_, entries := e.run(t, "acc-admin", bert)
+	var person struct {
+		Member map[string]any `json:"member"`
+	}
+	if err := json.Unmarshal(entries["core/person.json"], &person); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"member_number": "17", "email": "bert@example.org", "city": "Chemnitz", "birth_date": "1964-08-12"} {
+		if person.Member[k] != v {
+			t.Errorf("person.json %s = %v, want %q", k, person.Member[k], v)
+		}
+	}
+	for _, k := range []string{"phone", "street", "postal_code", "country"} {
+		if _, ok := person.Member[k]; ok {
+			t.Errorf("person.json has %s without a value", k)
+		}
+	}
+	for file, want := range map[string][]string{
+		"bericht.html": {"Mitgliedsnummer", "E-Mail-Adresse", "Straße und Hausnummer", "Geburtsdatum: Zuordnung"},
+		"report.html":  {"Membership number", "E-mail address", "Street and house number", "Date of birth: assignment"},
+	} {
+		for _, w := range want {
+			if !strings.Contains(string(entries[file]), w) {
+				t.Errorf("%s misses %q", file, w)
+			}
+		}
+		if strings.Contains(string(entries[file]), "Telefonnummer") || strings.Contains(string(entries[file]), "Phone number") {
+			t.Errorf("%s names the phone without a value", file)
+		}
+	}
+}
