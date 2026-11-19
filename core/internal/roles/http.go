@@ -352,9 +352,10 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
 	case errors.As(err, &cerr):
 		writeJSON(w, http.StatusConflict, struct {
-			Error string `json:"error"`
-			Reach int    `json:"reach"`
-		}{"confirmation_required", cerr.Reach})
+			Error  string         `json:"error"`
+			Reach  int            `json:"reach"`
+			Rights []access.Right `json:"rights"`
+		}{"confirmation_required", cerr.Reach, cerr.Rights})
 	case errors.Is(err, ErrAdminNotAllowed):
 		writeError(w, http.StatusBadRequest, "admin_not_allowed", nil)
 	case errors.Is(err, ErrGroupNotFound):

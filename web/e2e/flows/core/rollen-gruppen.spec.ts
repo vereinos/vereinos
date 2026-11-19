@@ -5,7 +5,7 @@ import { desktopView, onPhone } from '../../src/desktop.ts';
 import { texts } from '../../src/i18n.ts';
 
 // Roles through groups (docs/rollen.md, "Rollen über Gruppen"): the
-// section "Groups" of the role editor with binding and the highlighted
+// section "Groups" of the role editor with connecting and the highlighted
 // confirmation of the reach, the roles of a group with the lock on a
 // phone, and where the roles of an account come from. The flow plays the
 // bindings with page.route on top of the real core: binding for real
@@ -34,7 +34,7 @@ test('Rollen-Editor: Gruppen', async ({ page, vos }) => {
   await page.route(`**${bindings}`, (route) => route.fulfill({ json: { groups: [{ group_id: ids.manual, kind: 'manual', reach: 2 }] } }));
   // The core asks to confirm the reach of the rule group; nothing is bound.
   vos.expectAnswer(`${bindings}/${ids.rule}`, 409);
-  await page.route(`**${bindings}/*`, (route) => route.fulfill({ status: 409, json: { error: 'confirmation_required', reach: 7 } }));
+  await page.route(`**${bindings}/*`, (route) => route.fulfill({ status: 409, json: { error: 'confirmation_required', reach: 7, rights: ['core.roles.write'] } }));
 
   await page.goto(`/verwaltung/rollen/${ROLE.id}`);
   await expect(page.getByRole('heading', { level: 1, name: t('roles.editor.editTitle', { name: ROLE.name }) })).toBeVisible();
@@ -59,6 +59,7 @@ test('Rollen-Editor: Gruppen', async ({ page, vos }) => {
   const reach = page.getByRole('alertdialog', { name: t('roles.reach.title') });
   await expect(reach.getByText(t('roles.reach.count_other', { count: 7 }))).toBeVisible();
   await expect(reach.getByRole('button', { name: t('roles.reach.cancel') })).toBeFocused();
+  await expect(reach.locator('[data-reach-rights]')).toHaveText(t('roles.reach.rights', { rights: t('roles.rightShort.core_roles_write') }));
   await expect(reach.getByRole('button', { name: t('roles.reach.confirm_other', { count: 7 }) })).toBeVisible();
   await vos.check('Reichweite bestätigen');
   await reach.getByRole('button', { name: t('roles.reach.cancel') }).click();
@@ -68,7 +69,7 @@ test('Rollen-Editor: Gruppen', async ({ page, vos }) => {
   await bound.getByRole('button', { name: t('roles.groups.unbind') }).click();
   const unbind = page.getByRole('alertdialog', { name: t('roles.groups.unbindTitle') });
   await expect(unbind.getByRole('button', { name: t('departments.dialog.cancel') })).toBeFocused();
-  await vos.check('Gruppe lösen');
+  await vos.check('Gruppe trennen');
   await unbind.getByRole('button', { name: t('departments.dialog.cancel') }).click();
   await page.getByRole('button', { name: t('roles.editor.cancel') }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('roles.list.title') })).toBeVisible();

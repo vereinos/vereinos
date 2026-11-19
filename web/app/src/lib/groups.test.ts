@@ -7,6 +7,8 @@ import { ApiError } from './auth';
 import { AuthProvider } from './auth-context';
 import {
   getGroup,
+  handedOverGroupName,
+  handOverGroupName,
   listGroups,
   memberIdsInGroup,
   previewRule,
@@ -18,6 +20,14 @@ import {
   validKey,
   WIZARD_STORAGE_KEY,
 } from './groups';
+
+describe('handing a name to the assistant', () => {
+  it('gives the name once, so a reload starts without it', () => {
+    handOverGroupName('Jugend Fußball');
+    expect(handedOverGroupName()).toBe('Jugend Fußball');
+    expect(handedOverGroupName()).toBe('');
+  });
+});
 
 describe('suggestKey', () => {
   it('derives the key as the core does', () => {

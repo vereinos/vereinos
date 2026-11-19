@@ -259,9 +259,11 @@ export function handOverGroupName(name: string): void {
   startName = name;
 }
 
-/** The name handed over last with handOverGroupName. */
+/** The name handed over last with handOverGroupName, once: a reload starts without it. */
 export function handedOverGroupName(): string {
-  return startName;
+  const name = startName;
+  startName = '';
+  return name;
 }
 
 export const WIZARD_STORAGE_KEY = 'vos.groupsWizard';

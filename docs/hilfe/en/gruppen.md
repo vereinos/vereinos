@@ -37,7 +37,7 @@ On the command line, `vos groups list` shows all groups with key, name, kind and
 
 ## Roles of the group {#rollen}
 
-Roles can be bound to a group: then every account of a member of the group holds these roles (see [Roles through groups](/hilfe/rollen#gruppen)). The page of a group lists them under **Roles of this group**, by name with a link if you have the right “See roles”, otherwise only as a number. You bind and unbind them only on the page of the role.
+Roles can be connected to a group: then every account of a member of the group holds these roles (see [Roles through groups](/hilfe/rollen#gruppen)). The page of a group lists them under **Roles of this group**, by name with a link if you have the right “See roles”, otherwise only as a number. You connect and disconnect them only on the page of the role.
 
 Because such a group hands out rights, on a phone everything that moves rights is locked for it: changing the rule, adding or removing members and deleting the group (see [Only on a computer](/hilfe/am-computer)). Renaming and changing the key stay open. Groups without a role are not locked on a phone.
 
