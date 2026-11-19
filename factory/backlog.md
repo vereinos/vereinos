@@ -256,6 +256,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei W1 Varroa – d64194c – Migration imkerei 0019 (varroa_counts, Schwellen), Nutzerdaten (Export/Erase)
 - [ ] Kern K4 Stammdaten – 87cb6cc – Migration 0045 (Mitgliedsangaben), Zugang und Rechte (core.members.birthdate), Nutzerdaten (Felder ausschalten löscht, Auskunft, Verzeichnis)
 - [ ] Imkerei W2 Offline-Aktionen – 6dda96c – Migration imkerei 0020 (client_id), Nutzerdaten (Erase leert client ids)
+- [ ] Kern K2 Systemzustand – e8ea6e9 – Zugang (core.system.read), Benachrichtigungen an admin, Transport-Hook, Anbindung K1-Backupstatus
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -726,8 +727,9 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
 - [x] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
   - [ ] Kleinkram K1: Hilfe de/backup.md nennt noch „Kern und Supervisor“ und „Journal“; „Gesichert“ zählt Speichern/Drucken auch bei verworfenem Download; Audit-Eintrag vor Anfrage kann ohne Anfrage bleiben
-  - [ ] K2-Anbindung: nach Merge von K2 syshealth.BackupSource über Adapter auf K1 backupstatus.Source verdrahten (newBackupStatus(c) → Report(ctx).Summary() → Configured/LastSuccess/LastFailure/FailureCode)
-- [~] Kern K2: Systemzustand-Seite mit Warnungen an Admins (Backup, Zertifikat, Platte, Modul gestört, Update verfügbar) über Kern-Benachrichtigungen; Server-Updates: Hinweis „neue Version“, unattended-upgrades und Firewall in install.sh (job kern-systemzustand-4e23)
+  - [x] K2-Anbindung: syshealth.BackupSource über Adapter auf K1 backupstatus (im Merge von K2 erledigt)
+- [x] Kern K2: Systemzustand-Seite mit Warnungen an Admins (Backup, Zertifikat, Platte, Modul gestört, Update verfügbar) über Kern-Benachrichtigungen; Server-Updates: Hinweis „neue Version“, unattended-upgrades und Firewall in install.sh (job kern-systemzustand-4e23)
+  - [ ] Kleinkram K2: backupstatus loggt rohe Fehlertexte (backupstatus.go:136/170/176) – nur Fehlerart loggen; newBackupStatus wird zweimal gebaut (eine Quelle teilen); Transport-Texte system.code.structure_* ohne Fachbegriffe; Warn-Token in web/ui; Statuszeile sr-only-Muster
 - [ ] Kern K1 Teil 2: Notfallblatt zum Ausdrucken; Wiederherstellungsprobe (verify mit Identität) mit vierteljährlicher Erinnerung (Migration für Datum der letzten Probe); Schlüssel wechseln/weitere Empfänger in der Oberfläche (aus Spec K1)
 - [ ] Kern K2-ii: signierte Release-Info release.json mit kind security|feature (CRA) und echte UpdateSource in coreupdate – Hinweis „neue Kern-Version verfügbar“ (aus Spec K2)
 - [ ] Kern K2-iii: install.sh richtet unattended-upgrades und Firewall (nftables) nach Rückfrage ein, --no-… zum Abwählen, idempotent, vorhandene Regeln nicht überschreiben (aus Spec K2)
