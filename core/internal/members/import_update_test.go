@@ -122,8 +122,8 @@ func TestImportUpdates(t *testing.T) {
 	same := mustCreate(t, svc, "Otto", "Muster", "2023-01-01")
 	c.set(t, "2026-05-01")
 	var guarded, after []string
-	svc.SetLeaveGuard(func(_ context.Context, _ audit.Actor, id string, leaving bool) error {
-		guarded = append(guarded, fmt.Sprintf("%s %v", id, leaving))
+	svc.SetLeaveGuard(func(_ context.Context, _ audit.Actor, id string, leftOn string) error {
+		guarded = append(guarded, fmt.Sprintf("%s %v", id, leftOn != ""))
 		return nil
 	})
 	svc.SetAfterLeave(func(ctx context.Context, id string) error {
@@ -244,7 +244,7 @@ func TestImportUpdateRefused(t *testing.T) {
 			mustCreate(t, svc, "Max", "Muster", "2021-01-01")
 			left := mustLeave(t, svc, mustCreate(t, svc, "Ida", "Muster", "2022-01-01").ID, "2026-01-31")
 			c.set(t, "2026-05-01")
-			svc.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { return tt.guard })
+			svc.SetLeaveGuard(func(context.Context, audit.Actor, string, string) error { return tt.guard })
 			svc.SetAfterLeave(func(context.Context, string) error { t.Error("after-leave hook ran"); return nil })
 			before, entries := snapshot(t, st), records(t, svc)
 			_, err := svc.Import(ctx, testActor, append([]ImportMember{{"Neu", "Muster", "2024-01-01", ""}}, tt.ms...), tt.us(erika, left), nil)

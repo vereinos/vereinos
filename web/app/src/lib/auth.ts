@@ -417,6 +417,7 @@ export type AuthErrorKind =
   | 'tooManyPasskeys'
   | 'passkeyExists'
   | 'invalidLink'
+  | 'inviteRightsChanged'
   | 'notFound'
   | 'externalFailed'
   | 'externalUnknown'
@@ -464,6 +465,8 @@ export function errorKind(e: unknown): AuthErrorKind {
         return 'passkeyExists';
       case 'invalid_token':
         return 'invalidLink';
+      case 'invite_rights_changed':
+        return 'inviteRightsChanged';
       case 'not_found':
         return 'notFound';
       case 'provider_off':

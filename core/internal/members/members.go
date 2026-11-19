@@ -196,7 +196,7 @@ type Service struct {
 	now       func() time.Time
 	// leaveGuard runs before Leave or CancelLeave changes anything, see
 	// SetLeaveGuard.
-	leaveGuard func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error
+	leaveGuard func(ctx context.Context, by audit.Actor, memberID, leftOn string) error
 	// afterLeave runs after a committed Leave, see SetAfterLeave.
 	afterLeave func(ctx context.Context, memberID string) error
 	// leaveTx runs in the transaction of Leave, see SetLeaveTx.
@@ -251,8 +251,8 @@ func (s *Service) SetLeaveTx(hook func(ctx context.Context, tx *sql.Tx, by audit
 	s.leaveTx = hook
 }
 
-// SetLeaveGuard sets a hook that every Leave (leaving true) and
-// CancelLeave (leaving false) runs with the actor and the member id after
+// SetLeaveGuard sets a hook that every Leave (leftOn the new date) and
+// CancelLeave (leftOn "") runs with the actor and the member id after
 // checking date and id, before it changes anything, also when Leave
 // replaces a date. An error stops the call: nothing is stored or recorded
 // and the hook of SetAfterLeave does not run; the call returns the error
@@ -261,7 +261,7 @@ func (s *Service) SetLeaveTx(hook func(ctx context.Context, tx *sql.Tx, by audit
 // roles from ending, so it needs the same right as setting the date. For
 // Leave it also returns ErrLastAdmin if the account is the last effective
 // administrator. Call it before the service is used.
-func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error) {
+func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, memberID, leftOn string) error) {
 	s.leaveGuard = hook
 }
 
@@ -647,7 +647,7 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 		return Member{}, ErrNotFound
 	}
 	if s.leaveGuard != nil {
-		if err := s.leaveGuard(ctx, by, id, true); err != nil {
+		if err := s.leaveGuard(ctx, by, id, leftOn); err != nil {
 			return Member{}, fmt.Errorf("members: leave %s: %w", id, err)
 		}
 	}
@@ -711,7 +711,7 @@ func (s *Service) CancelLeave(ctx context.Context, by audit.Actor, id string) (M
 		return Member{}, ErrNotFound
 	}
 	if s.leaveGuard != nil {
-		if err := s.leaveGuard(ctx, by, id, false); err != nil {
+		if err := s.leaveGuard(ctx, by, id, ""); err != nil {
 			return Member{}, fmt.Errorf("members: cancel leave %s: %w", id, err)
 		}
 	}

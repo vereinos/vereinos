@@ -87,6 +87,26 @@ describe('invitation page', () => {
     expect(app.container.querySelector('form')).toBeNull();
   });
 
+  it('explains a refused invitation whose roles changed and keeps the form', async () => {
+    window.history.replaceState(null, '', '/einladung#tok');
+    stubApi({
+      status: SIGNED_OUT,
+      routes: {
+        'POST /api/v1/auth/invite/begin': () => jsonResponse({ ceremony: 'c1', options: { challenge: 'x' } }),
+        'POST /api/v1/auth/invite/finish': () => jsonResponse({ error: 'invite_rights_changed' }, 409),
+      },
+    });
+    stubWebAuthn();
+    const app = await renderMembersApp({ path: '/einladung' });
+    await flush();
+    await type(app.container.querySelector('input[name="display_name"]'), 'Kasse');
+    await submit(app.container.querySelector('form'));
+    await flush();
+    expect(app.text()).toContain('Bitte frag den Vorstand nach einer neuen Einladung');
+    expect(app.text()).toContain('Ein Konto wurde nicht angelegt');
+    expect(app.text()).not.toContain('invite_rights_changed');
+  });
+
   it('says so right away without a token', async () => {
     window.history.replaceState(null, '', '/einladung');
     stubApi({ status: SIGNED_OUT });

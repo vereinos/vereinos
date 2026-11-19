@@ -93,7 +93,8 @@ type RoleManager interface {
 	// MayRemove checks the rules of RemovePrincipal without changing
 	// anything and returns the same errors.
 	MayRemove(ctx context.Context, by audit.Actor, accountID string) error
-	// RolesOf returns the ids of the roles the account holds.
+	// RolesOf returns the ids of the roles assigned to the account itself,
+	// not those through the groups of its member.
 	RolesOf(ctx context.Context, accountID string) ([]string, error)
 	// MayAssign returns access.ErrForbidden if by may not assign one of
 	// the roles, without changing anything.
@@ -481,6 +482,10 @@ func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore [
 		return Account{}, &ValidationError{Fields: map[string]string{"restore_roles": codeMemberLeaving}}
 	}
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		// Active again, the account holds the roles of its member's groups.
+		if err := s.checkGroupRoles(ctx, tx, by, acc.MemberID); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_at = NULL, disabled_reason = NULL WHERE id = ? AND disabled_reason = ?`,
 			acc.ID, DisabledAdmin)
 		if err != nil {
@@ -506,6 +511,9 @@ func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore [
 			}
 		}
 		return acc, err
+	}
+	if errors.Is(err, access.ErrForbidden) {
+		return Account{}, err
 	}
 	if err != nil {
 		return Account{}, fmt.Errorf("auth: unlock account: %w", err)
@@ -835,7 +843,8 @@ var ErrMemberLinked = errors.New("auth: the account has a member already")
 // the member memberID in tx and records account.member_link with the
 // member's ID (no names). It returns ErrMemberLinked if the account has a
 // member, is locked, its member was erased or it is a guest (which never
-// belongs to a member, migration 0042). vos-core runs it from
+// belongs to a member, migration 0042), and access.ErrForbidden if the
+// member reaches a role through groups that by may not assign. vos-core runs it from
 // members.Service.CreateSelf (SetLinkAccount), in the transaction that
 // creates the member.
 func (s *Service) LinkMemberTx(ctx context.Context, tx *sql.Tx, by audit.Actor, accountID, memberID string) error {
@@ -849,6 +858,9 @@ func (s *Service) LinkMemberTx(ctx context.Context, tx *sql.Tx, by audit.Actor, 
 		return fmt.Errorf("auth: link member: %w", err)
 	} else if n == 0 {
 		return ErrMemberLinked
+	}
+	if err := s.checkGroupRoles(ctx, tx, by, memberID); err != nil {
+		return err
 	}
 	if _, err := s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountMemberLink, accountID,
 		map[string]string{"member": memberID})); err != nil {

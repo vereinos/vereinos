@@ -303,12 +303,12 @@ func (d exportDirectory) CoreData(ctx context.Context, p dataexport.Person) (dat
 		a.Sessions = append(a.Sessions, dataexport.Session{DeviceName: s.DeviceName, Remember: s.Remember, CreatedAt: s.CreatedAt.UTC(), LastSeenAt: s.LastSeenAt.UTC()})
 	}
 	out.Account = a
-	rs, err := d.r.RolesOf(ctx, acc.ID)
+	rs, err := d.r.RolesWithOrigins(ctx, acc.ID)
 	if err != nil {
 		return out, err
 	}
 	for _, r := range rs {
-		out.Roles = append(out.Roles, dataexport.Role{ID: r.ID, Name: r.Name})
+		out.Roles = append(out.Roles, dataexport.Role{ID: r.ID, Name: r.Name, Origins: r.Origins})
 	}
 	return out, nil
 }

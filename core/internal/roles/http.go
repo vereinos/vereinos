@@ -52,6 +52,9 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h.mux.HandleFunc("GET "+Prefix+"/{id}/principals", h.principals)
 	h.mux.HandleFunc("PUT "+Prefix+"/{id}/principals/{principal}", h.assign)
 	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/principals/{principal}", h.unassign)
+	h.mux.HandleFunc("GET "+Prefix+"/{id}/groups", h.groups)
+	h.mux.HandleFunc("PUT "+Prefix+"/{id}/groups/{group}", h.bindGroup)
+	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/groups/{group}", h.unbindGroup)
 	return h, nil
 }
 
@@ -96,6 +99,9 @@ type roleJSON struct {
 	Rights    []string `json:"rights"`
 	CreatedAt string   `json:"created_at"`
 	UpdatedAt string   `json:"updated_at"`
+	// Origins says, for the roles of one principal, where each comes from
+	// (OriginDirect, OriginGroupPrefix).
+	Origins []string `json:"origins,omitempty"`
 }
 
 func toJSON(r Role) roleJSON {
@@ -127,20 +133,30 @@ func toRights(ss []string) []access.Right {
 }
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
-	var rs []Role
-	var err error
+	out := struct {
+		Roles []roleJSON `json:"roles"`
+	}{}
 	if q := r.URL.Query(); q.Has("principal") {
-		rs, err = h.svc.RolesOf(r.Context(), q.Get("principal"))
-	} else {
-		rs, err = h.svc.ListRoles(r.Context())
+		held, err := h.svc.RolesWithOrigins(r.Context(), q.Get("principal"))
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		out.Roles = make([]roleJSON, 0, len(held))
+		for _, role := range held {
+			j := toJSON(role.Role)
+			j.Origins = role.Origins
+			out.Roles = append(out.Roles, j)
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
 	}
+	rs, err := h.svc.ListRoles(r.Context())
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	out := struct {
-		Roles []roleJSON `json:"roles"`
-	}{Roles: make([]roleJSON, 0, len(rs))}
+	out.Roles = make([]roleJSON, 0, len(rs))
 	for _, role := range rs {
 		out.Roles = append(out.Roles, toJSON(role))
 	}
@@ -234,7 +250,8 @@ func (h *handler) delete(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) setRights(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Rights *[]string `json:"rights"`
+		Rights       *[]string `json:"rights"`
+		ConfirmReach *int      `json:"confirm_reach"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -243,7 +260,7 @@ func (h *handler) setRights(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"rights": CodeRequired})
 		return
 	}
-	role, err := h.svc.SetRights(r.Context(), actor(r), r.PathValue("id"), toRights(*in.Rights))
+	role, err := h.svc.SetRightsConfirmed(r.Context(), actor(r), r.PathValue("id"), toRights(*in.Rights), in.ConfirmReach)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -278,13 +295,70 @@ func (h *handler) unassign(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// groupBindingJSON is a group a role is bound to; never who is in it.
+type groupBindingJSON struct {
+	GroupID string `json:"group_id"`
+	Kind    string `json:"kind"`
+	Reach   int    `json:"reach"`
+}
+
+func (h *handler) groups(w http.ResponseWriter, r *http.Request) {
+	bs, err := h.svc.GroupsOfRole(r.Context(), r.PathValue("id"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := make([]groupBindingJSON, 0, len(bs))
+	for _, b := range bs {
+		out = append(out, groupBindingJSON{GroupID: b.GroupID, Kind: b.Kind, Reach: b.Reach})
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Groups []groupBindingJSON `json:"groups"`
+	}{out})
+}
+
+// bindGroup binds a role to a group. The body is optional:
+// {"confirm_reach": N} confirms the reach of a rule group for a role with
+// a sensitive right.
+func (h *handler) bindGroup(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ConfirmReach *int `json:"confirm_reach"`
+	}
+	if r.ContentLength != 0 && !decode(w, r, &in) {
+		return
+	}
+	if err := h.svc.BindGroup(r.Context(), actor(r), r.PathValue("id"), r.PathValue("group"), in.ConfirmReach); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) unbindGroup(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.UnbindGroup(r.Context(), actor(r), r.PathValue("id"), r.PathValue("group")); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // fail answers a service error. The log names the route pattern, never the
 // path, which may hold a principal ID.
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var verr *ValidationError
+	var cerr *ConfirmationError
 	switch {
 	case errors.As(err, &verr):
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
+	case errors.As(err, &cerr):
+		writeJSON(w, http.StatusConflict, struct {
+			Error string `json:"error"`
+			Reach int    `json:"reach"`
+		}{"confirmation_required", cerr.Reach})
+	case errors.Is(err, ErrAdminNotAllowed):
+		writeError(w, http.StatusBadRequest, "admin_not_allowed", nil)
+	case errors.Is(err, ErrGroupNotFound):
+		writeError(w, http.StatusNotFound, "not_found", nil)
 	case errors.Is(err, access.ErrForbidden):
 		access.WriteForbidden(w, err)
 	case errors.Is(err, ErrNotFound):

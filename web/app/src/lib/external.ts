@@ -139,6 +139,7 @@ const CALLBACK_ERRORS = {
   external_in_use: 'externalInUse',
   external_exists: 'externalExists',
   invalid_token: 'invalidToken',
+  invite_rights_changed: 'inviteRightsChanged',
 } as const;
 
 export type CallbackError = (typeof CALLBACK_ERRORS)[keyof typeof CALLBACK_ERRORS] | 'general';

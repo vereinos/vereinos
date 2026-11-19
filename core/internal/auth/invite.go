@@ -12,13 +12,17 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
 
 // Invitations give a member an account of their own: the administration
 // creates a one-time link, and whoever redeems it gets an account with a
-// passkey, linked to the member and without a role. Auth reads only id and
-// left_on of members and does not import package members.
+// passkey, linked to the member and without a role of its own. The account
+// holds the roles bound to the member's groups at once, so creating and
+// redeeming check them against the inviting account (SetGroupRoleCheck).
+// Auth reads only id and left_on of members and does not import package
+// members.
 
 const (
 	// InviteTTL is how long an invitation link is valid.
@@ -36,7 +40,31 @@ const (
 	memberTargetType = "member"
 )
 
+// GroupRoleCheck fails with access.ErrForbidden unless by may assign every
+// role the member memberID reaches through groups (rolereach.Checker,
+// wired in vos-core). It runs in tx, the writing transaction.
+type GroupRoleCheck func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID string) error
+
+// SetGroupRoleCheck sets the check of the roles a member reaches through
+// groups, run when an invitation is created or redeemed (against the
+// inviting account), an account is unlocked or bound to a member. Without
+// it, nothing is checked. Call it before the service is used.
+func (s *Service) SetGroupRoleCheck(check GroupRoleCheck) { s.groupRoles = check }
+
+// checkGroupRoles runs the check of SetGroupRoleCheck, if any.
+func (s *Service) checkGroupRoles(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID string) error {
+	if s.groupRoles == nil || memberID == "" {
+		return nil
+	}
+	return s.groupRoles(ctx, tx, by, memberID)
+}
+
 var (
+	// ErrInviteRightsChanged means the member of an invitation reaches a
+	// role through groups that the inviting account may not assign (any
+	// more), or that account is gone (HTTP 409 invite_rights_changed). No
+	// account is created; a new invitation is needed.
+	ErrInviteRightsChanged = errors.New("auth: the invitation would give roles its creator may not assign")
 	// ErrMemberLeft means the member has left, so it gets no invitation
 	// (HTTP 409).
 	ErrMemberLeft = errors.New("auth: member has left")
@@ -158,7 +186,9 @@ func (s *Service) ListInvites(ctx context.Context) ([]Invite, error) {
 // the inviting account must be fresh: the link creates a lasting way in.
 // An open invitation of the same member is replaced (audit invite.revoke
 // with reason=replaced). It fails with a ValidationError for a malformed
-// or unknown member, ErrMemberLeft and ErrHasAccount.
+// or unknown member, ErrMemberLeft, ErrHasAccount and access.ErrForbidden
+// if the member reaches a role through groups the inviting account may not
+// assign.
 func (s *Service) CreateInvite(ctx context.Context, sess Session, memberID string) (IssuedInvite, error) {
 	switch {
 	case memberID == "":
@@ -177,6 +207,9 @@ func (s *Service) CreateInvite(ctx context.Context, sess Session, memberID strin
 	by := audit.Actor{Type: audit.ActorUser, ID: sess.AccountID}
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		if err := s.checkMember(ctx, tx, memberID); err != nil {
+			return err
+		}
+		if err := s.checkGroupRoles(ctx, tx, by, memberID); err != nil {
 			return err
 		}
 		var old string
@@ -198,8 +231,8 @@ func (s *Service) CreateInvite(ctx context.Context, sess Session, memberID strin
 			}
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
-			in.ID, hash[:], memberID, formatTime(in.CreatedAt), formatTime(in.ExpiresAt)); err != nil {
+			`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at, invited_by) VALUES (?, ?, ?, ?, ?, ?)`,
+			in.ID, hash[:], memberID, formatTime(in.CreatedAt), formatTime(in.ExpiresAt), sess.AccountID); err != nil {
 			return err
 		}
 		return s.recordInvite(ctx, tx, by, actionInviteCreate, memberID, in.ID, "")
@@ -208,7 +241,7 @@ func (s *Service) CreateInvite(ctx context.Context, sess Session, memberID strin
 	switch {
 	case errors.As(err, &verr):
 		return IssuedInvite{}, verr
-	case errors.Is(err, ErrMemberLeft), errors.Is(err, ErrHasAccount):
+	case errors.Is(err, ErrMemberLeft), errors.Is(err, ErrHasAccount), errors.Is(err, access.ErrForbidden):
 		return IssuedInvite{}, err
 	case err != nil:
 		return IssuedInvite{}, fmt.Errorf("auth: create invite: %w", err)
@@ -327,8 +360,12 @@ func (s *Service) InviteBegin(ctx context.Context, token, displayName string) (B
 // InviteFinish verifies the new passkey and, in one transaction, uses up
 // the invitation, checks that its member still exists and has not left,
 // creates the account linked to the member, stores the passkey and signs
-// the account in with a fresh session. The account gets no role. Of two
-// parallel calls with the same token only one creates an account.
+// the account in with a fresh session. The account gets no role of its
+// own. If the member reaches a role through groups that the inviting
+// account may not assign, or that account is gone, it fails with
+// ErrInviteRightsChanged and creates nothing: groups may have changed
+// since the invitation. Of two parallel calls with the same token only one
+// creates an account.
 func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credential json.RawMessage) (SignIn, error) {
 	c, ok := s.ceremonies.take(ceremonyID, kindInvite, s.now())
 	if !ok {
@@ -343,8 +380,9 @@ func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credentia
 	var in SignIn
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
 		var inviteID string
-		err := tx.QueryRowContext(ctx, `SELECT id, member_id FROM invitations WHERE token_hash = ? AND expires_at > ?`,
-			c.tokenHash[:], formatTime(now)).Scan(&inviteID, &acc.MemberID)
+		var invitedBy sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT id, member_id, invited_by FROM invitations WHERE token_hash = ? AND expires_at > ?`,
+			c.tokenHash[:], formatTime(now)).Scan(&inviteID, &acc.MemberID, &invitedBy)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrInvalidToken
 		}
@@ -363,6 +401,14 @@ func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credentia
 		var verr *ValidationError
 		if err := s.checkMember(ctx, tx, acc.MemberID); errors.As(err, &verr) || errors.Is(err, ErrMemberLeft) || errors.Is(err, ErrHasAccount) {
 			return ErrInvalidToken
+		} else if err != nil {
+			return err
+		}
+		// Without an inviting account (deleted, or an invitation from before
+		// migration 0044) the actor has no id and may assign no role.
+		inviter := audit.Actor{Type: audit.ActorUser, ID: invitedBy.String}
+		if err := s.checkGroupRoles(ctx, tx, inviter, acc.MemberID); errors.Is(err, access.ErrForbidden) {
+			return ErrInviteRightsChanged
 		} else if err != nil {
 			return err
 		}
@@ -389,7 +435,7 @@ func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credentia
 		_, err = s.log.AppendTx(ctx, tx, userEntry(acc.ID, actionPasskeyAdd, nil))
 		return err
 	})
-	for _, e := range []error{ErrInvalidToken, ErrPasskeyExists} {
+	for _, e := range []error{ErrInvalidToken, ErrPasskeyExists, ErrInviteRightsChanged} {
 		if errors.Is(err, e) {
 			return SignIn{}, e
 		}

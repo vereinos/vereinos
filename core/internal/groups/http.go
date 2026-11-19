@@ -49,6 +49,7 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("POST "+Prefix, h.create)
 	h.mux.HandleFunc("POST "+Prefix+"/preview", h.preview)
+	h.mux.HandleFunc("GET "+Prefix+"/{id}", h.get)
 	h.mux.HandleFunc("PATCH "+Prefix+"/{id}", h.update)
 	h.mux.HandleFunc("DELETE "+Prefix+"/{id}", h.delete)
 	h.mux.HandleFunc("GET "+Prefix+"/{id}/members", h.members)
@@ -103,6 +104,9 @@ type groupJSON struct {
 	Kind  Kind       `json:"kind"`
 	Rule  []ruleJSON `json:"rule"`
 	Count *int       `json:"count,omitempty"`
+	// RoleIDs are the roles bound to the group (part 3), only in the
+	// answer for one group; ids, never who holds them.
+	RoleIDs *[]string `json:"role_ids,omitempty"`
 }
 
 func groupOut(g Group) groupJSON {
@@ -143,6 +147,32 @@ func (h *handler) withCount(w http.ResponseWriter, r *http.Request, status int, 
 	n := counts[g.ID]
 	j.Count = &n
 	writeJSON(w, status, j)
+}
+
+// get answers one group with its number of members today and the ids of
+// the roles bound to it.
+func (h *handler) get(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	g, err := h.svc.Get(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	counts, err := h.svc.Counts(r.Context(), []Group{g}, h.svc.Today())
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	roleIDs, err := RoleIDsOf(r.Context(), h.svc.st.DB(), g.ID)
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	j := groupOut(g)
+	n := counts[g.ID]
+	j.Count = &n
+	j.RoleIDs = &roleIDs
+	writeJSON(w, http.StatusOK, j)
 }
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {

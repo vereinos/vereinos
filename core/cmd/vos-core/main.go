@@ -721,6 +721,10 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	reach, err := wireRoleGroups(st, rolesSvc, departmentsSvc, groupsSvc)
+	if err != nil {
+		return nil, err
+	}
 	// Push comes before auth: ending every session of an account also
 	// deletes its push devices.
 	pushSvc, err := newPush(st, key, cfg.PublicURL)
@@ -762,7 +766,8 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	// Only someone who may withdraw the roles of the member's account
 	// records a leaving. A member who leaves today loses access at once;
 	// for a later date the daily purge locks the account.
-	membersSvc.SetLeaveGuard(leaveGuard(authSvc, rolesSvc))
+	membersSvc.SetLeaveGuard(leaveGuard(authSvc, rolesSvc, reach))
+	authSvc.SetGroupRoleCheck(reach.CheckMember)
 	membersSvc.SetAfterLeave(func(ctx context.Context, _ string) error {
 		_, err := authSvc.LockLeftMembers(ctx)
 		return err
@@ -939,8 +944,11 @@ func lastAdmin(err error) error {
 	return err
 }
 
+// RolesOf returns the roles assigned to the account itself: a lock
+// remembers only those, roles through groups end and come back with the
+// account being active.
 func (a accountRoles) RolesOf(ctx context.Context, accountID string) ([]string, error) {
-	rs, err := a.r.RolesOf(ctx, accountID)
+	rs, err := a.r.DirectRolesOf(ctx, accountID)
 	if err != nil {
 		return nil, err
 	}

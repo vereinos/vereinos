@@ -339,6 +339,9 @@ type Service struct {
 	terms terminalTokens
 	// guests redeems guest links (SetGuests); nil without guests.
 	guests Guests
+	// groupRoles checks the roles a member reaches through groups, see
+	// SetGroupRoleCheck.
+	groupRoles GroupRoleCheck
 }
 
 // New returns a Service. If no account exists yet, it creates a setup code

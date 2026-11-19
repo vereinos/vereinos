@@ -168,8 +168,8 @@ var Core = &Doc{
 				En: "Access to the club administration for authorised persons only (Art. 32 GDPR): account, sign-in with passkey or authenticator app, sessions, roles.",
 			},
 			DataCategories: Text{
-				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen (Beginn, letzte Nutzung, bei „angemeldet bleiben“ eine grobe Gerätebezeichnung wie „Android · Chrome“), Rollen.",
-				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions (start, last use, with “stay signed in” a coarse device label such as “Android · Chrome”), roles.",
+				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen (Beginn, letzte Nutzung, bei „angemeldet bleiben“ eine grobe Gerätebezeichnung wie „Android · Chrome“), Rollen (direkt oder über eine Gruppe des Mitglieds, berechnet, nicht gespeichert). Offene Einladungen: Mitglied, Kennung des einladenden Kontos (beim Einlösen wird gegen dieses Konto erneut geprüft), Anlage und Ablauf; gelöscht mit dem Einlösen, Widerruf oder Ablauf.",
+				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions (start, last use, with “stay signed in” a coarse device label such as “Android · Chrome”), roles (directly or through a group of the member, computed, not stored). Open invitations: member, identifier of the inviting account (redeeming checks against that account again), creation and expiry; deleted when redeemed, revoked or expired.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
 			LegalBasis: Text{
@@ -815,8 +815,8 @@ var Core = &Doc{
 			ID:      "group_members",
 			Storage: "group_members",
 			Purpose: Text{
-				De: "Organisation des Vereins: Mitglieder zu Gruppen zusammenfassen, von Hand (z. B. Übungsleiter) oder per Regel aus Abteilung und Beitragsart (z. B. alle Jugendlichen im Fußball), etwa um sie gemeinsam anzusprechen oder ihnen später Rollen zu geben.",
-				En: "Organising the club: grouping members by hand (e.g. coaches) or by a rule over department and fee type (e.g. all young players in football), for instance to address them together or to give them roles later.",
+				De: "Organisation des Vereins: Mitglieder zu Gruppen zusammenfassen, von Hand (z. B. Übungsleiter) oder per Regel aus Abteilung und Beitragsart (z. B. alle Jugendlichen im Fußball), etwa um sie gemeinsam anzusprechen oder ihnen über die Gruppe Rollen zu geben.",
+				En: "Organising the club: grouping members by hand (e.g. coaches) or by a rule over department and fee type (e.g. all young players in football), for instance to address them together or to give them roles through the group.",
 			},
 			DataCategories: Text{
 				De: "Gruppen von Hand: Gruppe, Mitglied und Zeitpunkt der Aufnahme. Regelgruppen speichern keine Personendaten; wer dazugehört, berechnet der Kern bei jedem Abruf aus den Zugehörigkeiten zu Abteilungen. Hinweis: Der Name einer Gruppe kann auf besondere Kategorien personenbezogener Daten hindeuten (Art. 9 DSGVO, z. B. Rehasport); dann braucht der Verein eine Ausnahme nach Art. 9 Abs. 2 DSGVO, etwa die Einwilligung.",
@@ -832,8 +832,8 @@ var Core = &Doc{
 				En: "Removing a member from a manual group deletes the entry at once, without history. Otherwise the entry stays as long as the member is stored and is erased with it (after the retention set for members or on request), so that taking back a leaving loses nothing. Members who left no longer count from the day they leave. Deleting the group deletes its entries. The audit log links member and group until the end of its own period.",
 			},
 			Recipients: Text{
-				De: "Keine. Einsicht nur für berechtigte Personen im Verein (core.groups.read); Module sehen die Gruppen nicht.",
-				En: "None. Only authorised persons in the club can see the data (core.groups.read); modules do not see the groups.",
+				De: "Keine. Einsicht nur für berechtigte Personen im Verein (core.groups.read); Module sehen die Gruppen nicht, nur die Rollen, die ein Konto über sie hat (Rollenverzeichnis, Rechte bei der Anmeldung), ohne Gruppe und Herkunft.",
+				En: "None. Only authorised persons in the club can see the data (core.groups.read); modules do not see the groups, only the roles an account holds through them (role directory, rights at sign-in), without group or origin.",
 			},
 			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},

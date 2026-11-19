@@ -17,6 +17,11 @@
 // cannot lose it, nor can the last effective administrator (view
 // effective_admins, migration 0036), whoever acts.
 //
+// An account also holds the roles bound to the groups its member is in
+// today (groups.go, BindGroup); every reader of the roles of an account
+// goes through effectiveRoles, and the escalation rules count those roles
+// of the actor as well. "admin" is never bound to a group.
+//
 // Principals are account IDs, and roles are only assigned to existing,
 // active accounts whose member has no leaving date. The check reads the
 // accounts table and left_on of members in the assigning transaction,
@@ -32,6 +37,7 @@ package roles
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -150,6 +156,8 @@ type Service struct {
 	// afterChange runs in every transaction that may take a right away,
 	// see SetAfterChange.
 	afterChange func(ctx context.Context, tx *sql.Tx, by audit.Actor) error
+	// groups backs roles through groups, see SetGroupRoles.
+	groups GroupResolver
 }
 
 // SetAfterChange sets a hook that runs at the end of every transaction
@@ -221,14 +229,31 @@ func (s *Service) GetRole(ctx context.Context, id string) (Role, error) {
 	return r, nil
 }
 
-// RolesOf returns the roles of principalID sorted by id.
+// RolesOf returns the roles principalID holds today, directly and
+// through groups, sorted by id.
 func (s *Service) RolesOf(ctx context.Context, principalID string) ([]Role, error) {
+	held, err := s.RolesWithOrigins(ctx, principalID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Role, 0, len(held))
+	for _, h := range held {
+		out = append(out, h.Role)
+	}
+	return out, nil
+}
+
+// DirectRolesOf returns the roles assigned to principalID itself, sorted
+// by id, without those through groups: what a lock remembers and an
+// unlock may restore (package auth). Roles through groups come back by
+// themselves once the account is active again.
+func (s *Service) DirectRolesOf(ctx context.Context, principalID string) ([]Role, error) {
 	if !validPrincipal(principalID) {
 		return nil, invalidPrincipal()
 	}
 	rs, err := listRoles(ctx, s.st.DB(), principalID)
 	if err != nil {
-		return nil, fmt.Errorf("roles: roles of principal: %w", err)
+		return nil, fmt.Errorf("roles: direct roles of principal: %w", err)
 	}
 	return rs, nil
 }
@@ -264,8 +289,9 @@ func principalsOf(ctx context.Context, q querier, id string) ([]string, error) {
 	return out, rows.Err()
 }
 
-// HasRight reports whether principalID holds right through one of its
-// roles. A right outside the catalog is never held, not even by admin.
+// HasRight reports whether principalID holds right through one of the
+// roles it holds today, directly or through a group. A right outside the
+// catalog is never held, not even by admin. An error grants nothing.
 func (s *Service) HasRight(ctx context.Context, principalID string, right access.Right) (bool, error) {
 	return s.hasRight(ctx, s.st.DB(), principalID, right)
 }
@@ -280,20 +306,29 @@ func (s *Service) hasRight(ctx context.Context, q querier, principalID string, r
 	if !s.Catalog().Has(right) || !validPrincipal(principalID) {
 		return false, nil
 	}
-	// Admin holds every right except the explicit ones; an empty role ID
-	// matches no assignment.
-	implied := AdminRole
-	if access.Explicit(right) {
-		implied = ""
+	held, err := s.effectiveRoles(ctx, q, principalID)
+	if err != nil {
+		return false, fmt.Errorf("roles: has right: %w", err)
+	}
+	if len(held) == 0 {
+		return false, nil
+	}
+	ids := make([]string, 0, len(held))
+	for _, h := range held {
+		// Admin holds every right except the explicit ones.
+		if h.ID == AdminRole && !access.Explicit(right) {
+			return true, nil
+		}
+		ids = append(ids, h.ID)
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return false, fmt.Errorf("roles: has right: %w", err)
 	}
 	var ok bool
-	err := q.QueryRowContext(ctx,
-		`SELECT EXISTS (
-			SELECT 1 FROM role_assignments a
-			WHERE a.principal_id = ? AND (a.role_id = ? OR EXISTS (
-				SELECT 1 FROM role_rights r WHERE r.role_id = a.role_id AND r."right" = ?)))`,
-		principalID, implied, string(right)).Scan(&ok)
-	if err != nil {
+	if err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM role_rights WHERE role_id IN (SELECT value FROM json_each(?)) AND "right" = ?)`,
+		string(list), string(right)).Scan(&ok); err != nil {
 		return false, fmt.Errorf("roles: has right: %w", err)
 	}
 	return ok, nil
@@ -301,9 +336,9 @@ func (s *Service) hasRight(ctx context.Context, q querier, principalID string, r
 
 // HoldersOfAny returns the principals that hold at least one of rights
 // club-wide, by the rule of HasRight: only rights of the catalog count,
-// and admin holds every one of them except the explicit ones. It reads
-// the assignments once, for a whole list instead of one principal at a
-// time (package helperdir).
+// admin holds every one of them except the explicit ones, and roles
+// through groups count. It reads the assignments once, for a whole list
+// instead of one principal at a time (package helperdir).
 func (s *Service) HoldersOfAny(ctx context.Context, rights []access.Right) (map[string]bool, error) {
 	cat := s.Catalog()
 	var listed []any
@@ -342,6 +377,27 @@ func (s *Service) HoldersOfAny(ctx context.Context, rights []access.Right) (map[
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	rows, err = s.st.DB().QueryContext(ctx,
+		`SELECT DISTINCT role_id FROM role_rights WHERE "right" IN (?`+strings.Repeat(", ?", len(listed)-1)+`)`, listed...)
+	if err != nil {
+		return nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	roleIDs, err := scanStrings(rows)
+	if err != nil {
+		return nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	if len(roleIDs) == 0 {
+		return holders, nil
+	}
+	viaGroups, err := s.groupHolders(ctx, s.st.DB(), roleIDs)
+	if err != nil {
+		return nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	for _, accounts := range viaGroups {
+		for id := range accounts {
+			holders[id] = true
+		}
 	}
 	return holders, nil
 }
@@ -480,8 +536,19 @@ func (s *Service) RenameRole(ctx context.Context, by audit.Actor, id, name strin
 
 // SetRights replaces the rights of a role. New rights must be in the
 // catalog; stored rights outside the catalog may be kept. Unless by is
-// admin, by must hold every right of the role before and after.
+// admin, by must hold every right of the role before and after. A new
+// sensitive right (Sensitive) on a role bound to a rule group needs a
+// confirmation: SetRights fails with a ConfirmationError there, see
+// SetRightsConfirmed.
 func (s *Service) SetRights(ctx context.Context, by audit.Actor, id string, rights []access.Right) (Role, error) {
+	return s.SetRightsConfirmed(ctx, by, id, rights, nil)
+}
+
+// SetRightsConfirmed is SetRights with the confirmation for a new
+// sensitive right on a role bound to a rule group: confirmReach must equal
+// the number of eligible accounts the role reaches through all its groups
+// (GroupsOfRole), else it fails with a ConfirmationError naming it.
+func (s *Service) SetRightsConfirmed(ctx context.Context, by audit.Actor, id string, rights []access.Right, confirmReach *int) (Role, error) {
 	if err := checkActor(by); err != nil {
 		return Role{}, err
 	}
@@ -510,6 +577,21 @@ func (s *Service) SetRights(ctx context.Context, by audit.Actor, id string, righ
 		}
 		if slices.Equal(role.Rights, rights) {
 			return nil
+		}
+		if addsSensitive(rights, role.Rights) {
+			ruleGroups, err := ruleGroupsOf(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if len(ruleGroups) > 0 {
+				all, err := groupsOf(ctx, tx, id)
+				if err != nil {
+					return err
+				}
+				if err := s.confirmReach(ctx, tx, all, confirmReach); err != nil {
+					return err
+				}
+			}
 		}
 		if err := s.changeRights(ctx, tx, by, id, rights, role.Rights); err != nil {
 			return err
@@ -544,7 +626,9 @@ type Change struct {
 // ApplyDefinitions applies all changes in one transaction, or none. Each
 // passes the checks of CreateRole, RenameRole and SetRights: valid id and
 // name, rights from the catalog (rights of an existing role outside the
-// catalog may stay), and the escalation rules with by as actor. A name
+// catalog may stay), and the escalation rules with by as actor. A new
+// sensitive right on a role bound to a rule group cannot be confirmed
+// here: a ValidationError with rights=CodeConfirmationRequired. A name
 // must not have spaces around it, so the stored name is the given one.
 // A role to create that exists already, a role to change that is gone,
 // built in or not as expected fails with ErrChanged; built-in roles and
@@ -672,6 +756,15 @@ func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, orig
 	if role.Name == c.Name && slices.Equal(role.Rights, c.Rights) {
 		return nil
 	}
+	if addsSensitive(c.Rights, role.Rights) {
+		ruleGroups, err := ruleGroupsOf(ctx, tx, c.ID)
+		if err != nil {
+			return err
+		}
+		if len(ruleGroups) > 0 {
+			return &ValidationError{Fields: map[string]string{"rights": CodeConfirmationRequired}}
+		}
+	}
 	if role.Name != c.Name {
 		if _, err := tx.ExecContext(ctx, `UPDATE roles SET name = ? WHERE id = ?`, c.Name, c.ID); err != nil {
 			return err
@@ -688,24 +781,35 @@ func (s *Service) updateIn(ctx context.Context, tx *sql.Tx, by audit.Actor, orig
 }
 
 // HolderCounts returns for every role with at least one holder the number
-// of principals holding it; never who they are.
+// of principals holding it, directly or through a group today, each once;
+// never who they are.
 func (s *Service) HolderCounts(ctx context.Context) (map[string]int, error) {
-	rows, err := s.st.DB().QueryContext(ctx, `SELECT role_id, COUNT(*) FROM role_assignments GROUP BY role_id`)
+	db := s.st.DB()
+	holders, err := s.groupHolders(ctx, db, nil)
+	if err != nil {
+		return nil, fmt.Errorf("roles: holder counts: %w", err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT role_id, principal_id FROM role_assignments`)
 	if err != nil {
 		return nil, fmt.Errorf("roles: holder counts: %w", err)
 	}
 	defer rows.Close()
-	out := map[string]int{}
 	for rows.Next() {
-		var id string
-		var n int
-		if err := rows.Scan(&id, &n); err != nil {
+		var role, principal string
+		if err := rows.Scan(&role, &principal); err != nil {
 			return nil, fmt.Errorf("roles: holder counts: %w", err)
 		}
-		out[id] = n
+		if holders[role] == nil {
+			holders[role] = map[string]bool{}
+		}
+		holders[role][principal] = true
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("roles: holder counts: %w", err)
+	}
+	out := make(map[string]int, len(holders))
+	for role, ps := range holders {
+		out[role] = len(ps)
 	}
 	return out, nil
 }
@@ -824,22 +928,9 @@ func (s *Service) MayAssign(ctx context.Context, by audit.Actor, roleIDs []strin
 	if len(roleIDs) == 0 {
 		return nil
 	}
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		for _, id := range roleIDs {
-			role, err := getRole(ctx, tx, id)
-			if err != nil {
-				return err
-			}
-			if err := s.mayManage(ctx, tx, by, role); err != nil {
-				return err
-			}
-		}
-		return nil
+	return s.st.Tx(ctx, func(tx *sql.Tx) error {
+		return s.MayAssignTx(ctx, tx, by, roleIDs)
 	})
-	if err != nil {
-		return fmt.Errorf("roles: may assign: %w", err)
-	}
-	return nil
 }
 
 // UnassignAs withdraws the role from principalID on behalf of by.
@@ -944,12 +1035,15 @@ func (s *Service) MayRemove(ctx context.Context, by audit.Actor, principalID str
 	return nil
 }
 
-// mayRemove returns the roles of principalID after checking the rules of
-// RemovePrincipal: a principal acting on itself and the system need no
-// rights, and the last admin account keeps its role.
+// mayRemove returns the direct roles of principalID after checking the
+// rules of RemovePrincipal: a principal acting on itself and the system
+// need no rights, anyone else must be allowed to manage every role the
+// principal holds today, also those through groups (locking or deleting
+// the account ends them as well), and the last admin account keeps its
+// role.
 func (s *Service) mayRemove(ctx context.Context, tx *sql.Tx, by audit.Actor, principalID string) ([]Role, error) {
-	held, err := listRoles(ctx, tx, principalID)
-	if err != nil || len(held) == 0 {
+	effective, err := s.rolesWithOrigins(ctx, tx, principalID)
+	if err != nil || len(effective) == 0 {
 		return nil, err
 	}
 	self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == principalID)
@@ -958,11 +1052,15 @@ func (s *Service) mayRemove(ctx context.Context, tx *sql.Tx, by audit.Actor, pri
 		if err != nil {
 			return nil, err
 		}
-		for _, r := range held {
-			if !g.mayManage(r) {
+		for _, r := range effective {
+			if !g.mayManage(r.Role) {
 				return nil, access.ErrForbidden
 			}
 		}
+	}
+	held, err := listRoles(ctx, tx, principalID)
+	if err != nil {
+		return nil, err
 	}
 	if slices.ContainsFunc(held, func(r Role) bool { return r.ID == AdminRole }) {
 		if err := keepAnAdmin(ctx, tx, principalID); err != nil {
@@ -1089,35 +1187,44 @@ func (s *Service) Grants(ctx context.Context, by audit.Actor) (Grants, error) {
 	return out, nil
 }
 
-// grantsOf loads the effective rights of by. Only users hold roles; other
-// actors hold no rights.
+// grantsOf loads the effective rights of by: those of the roles it holds
+// today, directly and through groups. Only users hold roles; other actors
+// hold no rights.
 func (s *Service) grantsOf(ctx context.Context, tx *sql.Tx, by audit.Actor) (grants, error) {
 	g := grants{rights: map[access.Right]bool{}}
 	if by.Type != audit.ActorUser || !validPrincipal(by.ID) {
 		return g, nil
 	}
-	rows, err := tx.QueryContext(ctx,
-		`SELECT a.role_id, coalesce(r."right", '') FROM role_assignments a
-		 LEFT JOIN role_rights r ON r.role_id = a.role_id
-		 WHERE a.principal_id = ?`, by.ID)
+	held, err := s.effectiveRoles(ctx, tx, by.ID)
+	if err != nil || len(held) == 0 {
+		return g, err
+	}
+	ids := make([]string, 0, len(held))
+	for _, h := range held {
+		if h.ID == AdminRole {
+			g.admin = true
+		}
+		ids = append(ids, h.ID)
+	}
+	list, err := json.Marshal(ids)
 	if err != nil {
 		return grants{}, err
 	}
-	defer rows.Close()
+	rows, err := tx.QueryContext(ctx, `SELECT "right" FROM role_rights WHERE role_id IN (SELECT value FROM json_each(?))`, string(list))
+	if err != nil {
+		return grants{}, err
+	}
+	rights, err := scanStrings(rows)
+	if err != nil {
+		return grants{}, err
+	}
 	cat := s.Catalog()
-	for rows.Next() {
-		var roleID, right string
-		if err := rows.Scan(&roleID, &right); err != nil {
-			return grants{}, err
-		}
-		if roleID == AdminRole {
-			g.admin = true
-		}
+	for _, right := range rights {
 		if r := access.Right(right); cat.Has(r) {
 			g.rights[r] = true
 		}
 	}
-	return g, rows.Err()
+	return g, nil
 }
 
 // keepAnAdmin fails with ErrLastAdmin before principalID loses AdminRole
@@ -1201,11 +1308,6 @@ func accountState(ctx context.Context, q querier, principalID string) (accountIn
 		return accountInfo{}, err
 	}
 	return a, nil
-}
-
-type querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 const selectRole = `SELECT id, name, builtin, created_at, updated_at FROM roles`

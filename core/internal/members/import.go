@@ -433,7 +433,7 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 			if u.LeftOn == "" {
 				continue
 			}
-			if err := s.leaveGuard(ctx, by, u.ID, true); err != nil {
+			if err := s.leaveGuard(ctx, by, u.ID, u.LeftOn); err != nil {
 				return ImportResult{}, fmt.Errorf("members: import: leave guard: %w", err)
 			}
 		}

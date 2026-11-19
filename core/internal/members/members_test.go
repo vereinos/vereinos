@@ -1054,8 +1054,8 @@ func TestLeaveGuard(t *testing.T) {
 			}
 			before := records(t, svc)
 			var guarded []string
-			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string, leaving bool) error {
-				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, id, leaving))
+			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string, leftOn string) error {
+				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, id, leftOn != ""))
 				return tc.guardErr
 			})
 			var after int
@@ -1097,7 +1097,7 @@ func TestLeaveGuardAfterChecks(t *testing.T) {
 	svc, _, _ := newService(t, 3, "2026-05-01")
 	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
 	var calls int
-	svc.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { calls++; return nil })
+	svc.SetLeaveGuard(func(context.Context, audit.Actor, string, string) error { calls++; return nil })
 	if _, err := svc.Leave(ctx, testActor, m.ID, "2026-02-30"); err == nil {
 		t.Fatal("Leave with an invalid date succeeded")
 	}
@@ -1148,8 +1148,8 @@ func TestCancelLeave(t *testing.T) {
 			}
 			before := records(t, svc)
 			var guarded []string
-			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, gid string, leaving bool) error {
-				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, gid, leaving))
+			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, gid string, leftOn string) error {
+				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, gid, leftOn != ""))
 				return tc.guardErr
 			})
 			var after int

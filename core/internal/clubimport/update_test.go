@@ -282,7 +282,7 @@ func TestRegisterChangedAfterDigest(t *testing.T) {
 		t.Fatalf("preview: %+v", p)
 	}
 	var before string
-	e.members.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error {
+	e.members.SetLeaveGuard(func(context.Context, audit.Actor, string, string) error {
 		if _, err := e.members.Update(ctx, by, erika.ID, members.Changes{GivenName: ptr("Erike")}); err != nil {
 			t.Fatal(err)
 		}
@@ -318,8 +318,8 @@ func TestImportLeaveGuard(t *testing.T) {
 			erika := e.add("Erika", "Muster", "2020-01-01", "")
 			stay := e.add("Max", "Muster", "2021-01-01", "")
 			var guarded, after []string
-			e.members.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string, leaving bool) error {
-				guarded = append(guarded, fmt.Sprintf("%s %s %v", by.ID, id, leaving))
+			e.members.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string, leftOn string) error {
+				guarded = append(guarded, fmt.Sprintf("%s %s %v", by.ID, id, leftOn != ""))
 				return tt.guard
 			})
 			e.members.SetAfterLeave(func(_ context.Context, id string) error { after = append(after, id); return nil })
@@ -419,7 +419,7 @@ func TestUpdatesLeaveNoValuesInLogs(t *testing.T) {
 	bad := file + gone.ID + ";Ygritte;Wolkenstein;1998-07-06;\nE-" + unknown + ";Kunigunde;Pfefferkorn;1999-08-07;\n"
 	e.post(previewPath, form{file: bad})
 	e.post(importPath, form{file: bad, digest: p.Digest})
-	e.members.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { return members.ErrLastAdmin })
+	e.members.SetLeaveGuard(func(context.Context, audit.Actor, string, string) error { return members.ErrLastAdmin })
 	file2 := "id;Vorname;Nachname;Eintritt;Austritt\n" + ottokar.ID + ";Zebulon;Xanthippe;2001-02-03;" + year(1) + "-02-28\n"
 	e.importFile(form{file: file2})
 

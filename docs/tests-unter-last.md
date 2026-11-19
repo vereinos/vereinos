@@ -134,6 +134,24 @@ Mit einer einzelnen Datei war der Fehler auf diesem Rechner auch mit `LOAD=12` n
 | `LOAD=4 scripts/flaky-repeat app src/i18n.test.tsx 20` | 20/20 grün |
 | `LOAD=12 scripts/flaky-repeat imkerei src/i18n.test.tsx 10` | 10/10 grün (Last bis 15) |
 
+### Rollen über Gruppen: `HasRight`
+
+Keine flackernde Prüfung, sondern die Messung aus [Konzept Vereinsstruktur](konzept-vereinsstruktur.md), Risiko 8: Jede Rechteprüfung berechnet die [Rollen über Gruppen](rollen.md#rollen-über-gruppen) neu (Mitglied → Gruppen → Regeln), ohne Cache. Gemessen wird `roles.Service.HasRight` für ein Konto, dessen Mitglied in einigen Gruppen mit gebundener Rolle ist.
+
+```sh
+./scripts/go-run go test ./core/internal/roles/ -run '^$' -bench HasRight -benchtime 1000x -count 5
+```
+
+**Daten** (`benchClub` in `core/internal/roles/groups_bench_test.go`): 5 000 Mitglieder mit je einem Konto, 200 Abteilungen (20 oben mit je 9 darunter, je eine Beitragsart oben), jedes Mitglied in einer Abteilung, jedes dritte zusätzlich mit Beitragsart in einer zweiten, 50 Regelgruppen (je eine Zeile „mit Unterabteilungen“, jede zweite eine Zeile mit Beitragsart dazu), an jede eine eigene Rolle gebunden. Rechner: 24 Kerne, Linux, Last 0,3; Stand `8392d50` plus dieser Änderung.
+
+| Benchmark | Ergebnis (5 Läufe) |
+| --- | --- |
+| `BenchmarkHasRightThroughGroups` (Recht über eine Gruppe vorhanden) | 167–207 µs je Prüfung |
+| `BenchmarkHasRightMissingThroughGroups` (Recht fehlt, alle Gruppen werden ausgewertet) | 163–170 µs je Prüfung |
+| `BenchmarkHasRightWithoutBindings` (keine Bindung, nur direkte Rollen) | 8–9 µs je Prüfung |
+
+**Ergebnis:** Unter 0,25 ms je Prüfung, auch wenn das Recht fehlt. Ohne Bindung bleibt es bei einer Abfrage mehr als vorher. Ein Cache ist nicht nötig; ein Seitenaufruf mit einer Handvoll Prüfungen bleibt im einstelligen Millisekundenbereich.
+
 ### Nur geprüft
 
 | Datei | Befehl | Ergebnis |
