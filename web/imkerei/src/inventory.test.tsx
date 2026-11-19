@@ -160,11 +160,11 @@ describe('the stock page', () => {
     await type(field<HTMLSelectElement>(d, 'Einheit'), 'l');
     await submit(d, 'Buchen');
     expect(field(d, 'Lieferant').getAttribute('aria-invalid')).toBe('true');
-    expect(field(d, 'Charge').getAttribute('aria-invalid')).toBe('true');
+    expect(field(d, 'Charge des Mittels').getAttribute('aria-invalid')).toBe('true');
     expect(server.sent).toEqual([]);
 
     await type(field(d, 'Lieferant'), ' Apotheke am Markt ');
-    await type(field(d, 'Charge'), 'AB12');
+    await type(field(d, 'Charge des Mittels'), 'AB12');
     await type(field(d, 'Ablaufdatum (optional)'), '2027-05-31');
     await type(field(d, 'Gesamtpreis (optional)'), '12,50');
     await submit(d, 'Buchen');
@@ -191,7 +191,7 @@ describe('the stock page', () => {
     await click(button(app.container, 'Buchen für Oxalsäure 3,5 %'));
     const d = dialog();
     await type(field(d, 'Lieferant'), 'Apotheke');
-    await type(field(d, 'Charge'), 'AB12');
+    await type(field(d, 'Charge des Mittels'), 'AB12');
     for (const bad of ['0', '1,', 'abc', '-1']) {
       await type(field(d, 'Menge'), bad);
       await submit(d, 'Buchen');
@@ -239,7 +239,7 @@ describe('the stock page', () => {
     await click(field(dialog(), 'Zugang'));
     await type(field(dialog(), 'Menge'), '0,5');
     await type(field<HTMLSelectElement>(dialog(), 'Einheit'), 'kg');
-    await type(field(dialog(), 'Charge (optional)'), 'X9');
+    await type(field(dialog(), 'Charge des Mittels (optional)'), 'X9');
     await submit(dialog(), 'Buchen');
     expect(server.lastBody('POST', `/api/inventory/items/${POWDER.id}/movements`)).toEqual({
       type: 'ADJUSTMENT',
@@ -369,17 +369,17 @@ describe('the stock page', () => {
     expect(d.textContent).toContain('Verlauf: Oxalsäure 3,5 %');
     const lots = [...d.querySelectorAll('section')[0]!.querySelectorAll('li')].map((l) => l.textContent);
     expect(lots).toEqual([
-      'Charge A1Rest 1 l · Ablauf 31.10.2026abgelaufen',
-      'Charge B2Rest 45 ml · Ablauf 02.12.2026läuft bald ab',
-      'Charge C3Rest 10 ml · Ablauf 03.12.2026',
-      'Charge D4Rest 1 ml · ohne Ablaufdatum',
+      'Ch.-B. A1Rest 1 l · Ablauf 31.10.2026abgelaufen',
+      'Ch.-B. B2Rest 45 ml · Ablauf 02.12.2026läuft bald ab',
+      'Ch.-B. C3Rest 10 ml · Ablauf 03.12.2026',
+      'Ch.-B. D4Rest 1 ml · ohne Ablaufdatum',
     ]);
     const moves = [...d.querySelectorAll('section')[1]!.querySelectorAll('li')].map((l) => l.textContent);
     // Each movement ends with its receipts (Belege), closed.
     expect(moves).toEqual([
       'Korrektur · 28.10.2026-2,5 mlBelege',
-      'Verbrauch · 25.10.2026-5 mlVolk 1Charge B2Belege',
-      'Erwerb · 01.09.2026+1 lCharge A1 · Lieferant: Apotheke am Markt · Ablauf 31.10.2026Belege',
+      'Verbrauch · 25.10.2026-5 mlVolk 1Ch.-B. B2Belege',
+      'Erwerb · 01.09.2026+1 lCh.-B. A1 · Lieferant: Apotheke am Markt · Ablauf 31.10.2026Belege',
     ]);
     expect(button(d, 'Volk 1').getAttribute('href')).toBe('/hives/h1');
     expect(controls(d).filter((n) => /löschen|bearbeiten/i.test(n))).toEqual([]);
@@ -392,16 +392,16 @@ describe('the stock page', () => {
     seed(server);
     const app = await renderApp({ path: '/inventory' });
     await click(button(app.container, 'Verlauf von Oxalsäure 3,5 %'));
-    expect(dialog().textContent).toContain('Keine Charge mit Rest.');
+    expect(dialog().textContent).toContain('Keine Charge des Mittels mit Rest.');
     expect(dialog().textContent).toContain('Noch keine Bewegungen.');
     await click(button(dialog(), 'Schließen'));
     await click(button(app.container, 'Buchen für Oxalsäure 3,5 %'));
     await type(field(dialog(), 'Menge'), '250');
     await type(field(dialog(), 'Lieferant'), 'Apotheke');
-    await type(field(dialog(), 'Charge'), 'Z7');
+    await type(field(dialog(), 'Charge des Mittels'), 'Z7');
     await submit(dialog(), 'Buchen');
     await click(button(app.container, 'Verlauf von Oxalsäure 3,5 %'));
-    expect(dialog().textContent).toContain('Charge Z7Rest 250 ml · ohne Ablaufdatum');
+    expect(dialog().textContent).toContain('Ch.-B. Z7Rest 250 ml · ohne Ablaufdatum');
     expect(dialog().textContent).toContain('Erwerb · 02.11.2026+250 ml');
   });
 
