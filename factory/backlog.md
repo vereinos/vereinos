@@ -253,6 +253,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei 3e-ii: Verkauf in der Oberfläche – 8b8cad3 – Zugang (GET /api/me über apiAnyRight inkl. imkerei.verkauf), Deployment (Imkerei 2026.11.17); Handprüfung offen: Schnellverkauf am Handy auch ohne Netz, Storno, Kunde, Schalter gewerblich
 - [ ] Kalender Vereinstermine – df97bb6 – Zugang und Rechte (neues Recht core.calendar.manage), Nutzerdaten (persönliche Termine in Auskunft/Löschung)
 - [ ] Backup ab Werk (K1) – c9d804e – Deployment (neue systemd-Units vos-backup-key.path/.service als root, install-recipient), Supervisor (Laufmarker), Zugang (keygen/recipient); AK 4 auf der VM prüfen: Assistent → systemctl start vos-core-backup → verify --identity
+- [ ] Imkerei W1 Varroa – d64194c – Migration imkerei 0019 (varroa_counts, Schwellen), Nutzerdaten (Export/Erase)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -713,7 +714,8 @@ Entscheidung 2026-11-19 (Maintainer): R6–R9 und R12 freigegeben. Verkauf bewus
 Entscheidung 2026-11-19 (Maintainer): R10/R11 entfallen – Rechnungen (Job 3f) baut VereinOS nicht; gewerbliche Imker nutzen eigene Buchungsprogramme, VereinOS liefert dafür die DATEV-Schnittstelle (3e-iii).
 - [~] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19) (job imkerei-datev-c1cf)
 Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
-- [~] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
+- [x] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
+  - [ ] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft)
 - [~] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme) (job imkerei-offline-aktionen-6ac5)
 - [~] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
 - [~] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
