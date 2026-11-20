@@ -41,7 +41,8 @@ Der Supervisor schreibt die Datei, solange das Modul gestoppt ist, und bevor es 
 ## Was nicht abgedeckt ist
 
 - **Nicht im Backup:** Weder das Modul-Backup noch der Schnappschuss vor einem Update enthält `data_key` oder `restored_at`; beide liegen außerhalb des Volumes unter `secrets/<id>/` des Supervisors. Zum Wiederherstellen der verschlüsselten Felder auf einem anderen Server braucht es zusätzlich das Kern-Backup mit `core.key`.
-- **Schnappschüsse am Supervisor vorbei** (VM-Schnappschuss, Kopie des Volumes von Hand) erkennt die Markierung nicht.
+- **Schnappschüsse am Supervisor vorbei** (VM-Schnappschuss, Kopie des Volumes von Hand) erkennt die Markierung nicht (siehe [Backup](../docs/backup.md#schnappschüsse-am-supervisor-vorbei)).
+- **Verlust von `core.key`:** Ohne den alten `core.key` lassen sich die verschlüsselten Felder nicht mehr lesen. Der Kern legt darum nur beim ersten Start einen Schlüssel an; fehlt er später, startet er nicht und verweist auf das Kern-Backup. Ein neuer Schlüssel per `vos-core --new-core-key` ändert `data_key`, ein Update des Moduls endet dann mit `data_key_changed` (siehe [core.key verloren oder ersetzt](../docs/backup.md#corekey-verloren-oder-ersetzt)).
 - **Kein Schutz gegen einen übernommenen Server:** Wer den Server beherrscht, liest den Schlüssel wie das Modul.
 
 ## Entfernen

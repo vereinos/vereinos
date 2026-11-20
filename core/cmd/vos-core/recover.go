@@ -262,15 +262,25 @@ func checkDatabase(cfg config.Config, cmd string, euid int, errf func(string, ..
 	}
 	// As another user (root, say), SQLite would create -wal and -shm files
 	// the service user cannot open any more.
-	if uid, ok := fileOwner(info); ok && uid != euid {
-		name := "#" + strconv.Itoa(uid)
-		if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
-			name = u.Username
-		}
-		errf("%s belongs to %s (uid %d), but this runs as uid %d. Run it as the owner of the database:\n  sudo -u %s vos-core %s", dbPath, name, uid, euid, name, cmd)
-		return "", exitConfig
+	if code := checkOwner(dbPath, info, cmd, euid, errf); code != 0 {
+		return "", code
 	}
 	return dbPath, 0
+}
+
+// checkOwner returns exit code 2 after a message through errf if the file
+// at path (described by info) does not belong to euid, else 0.
+func checkOwner(path string, info fs.FileInfo, cmd string, euid int, errf func(string, ...any)) int {
+	uid, ok := fileOwner(info)
+	if !ok || uid == euid {
+		return 0
+	}
+	name := "#" + strconv.Itoa(uid)
+	if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
+		name = u.Username
+	}
+	errf("%s belongs to %s (uid %d), but this runs as uid %d. Run it as that user:\n  sudo -u %s vos-core %s", path, name, uid, euid, name, cmd)
+	return exitConfig
 }
 
 // readCoreKey reads the existing core.key; the local commands never create

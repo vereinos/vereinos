@@ -35,24 +35,67 @@ type KeyError struct {
 
 func (e *KeyError) Error() string { return fmt.Sprintf("%s: %s", e.Path, e.Problem) }
 
-// LoadKey reads <dataDir>/core.key. If the file does not exist, it creates
-// one with KeySize random bytes and mode 0600 (O_EXCL, so two starts at
-// once cannot each write their own). The key never reaches a log.
+// ErrKeyMissingWithData means core.key is missing although core.db exists.
+// LoadKey then creates no key: a new one would make the encrypted module
+// fields, TOTP secrets, the audit chain, the OIDC signature and the
+// pairwise subjects useless without a word. vos-core refuses to start
+// (exit code 2) and points to the backup and to `vos-core --new-core-key`.
+var ErrKeyMissingWithData = errors.New("core.key is missing, but core.db exists")
+
+// ErrKeyExists means CreateKey found a core.key and changed nothing.
+var ErrKeyExists = errors.New("core.key exists")
+
+// dbFile is the core database next to core.key. Its presence tells LoadKey
+// that this is not the first start.
+const dbFile = "core.db"
+
+// LoadKey reads <dataDir>/core.key. If the file does not exist and neither
+// does <dataDir>/core.db (first start), it creates one like CreateKey. If
+// core.db exists, it creates nothing and returns an error wrapping
+// ErrKeyMissingWithData. The key never reaches a log.
 func LoadKey(dataDir string) ([]byte, error) {
 	path := filepath.Join(dataDir, KeyFile)
 	key, err := readKey(path)
 	if !errors.Is(err, fs.ErrNotExist) {
 		return key, err
 	}
+	dbPath := filepath.Join(dataDir, dbFile)
+	switch _, err := os.Lstat(dbPath); {
+	case err == nil:
+		return nil, fmt.Errorf("auth: %s: %w", path, ErrKeyMissingWithData)
+	case !errors.Is(err, fs.ErrNotExist):
+		// Fail safe: without knowing whether there is data, create nothing.
+		return nil, fmt.Errorf("auth: check %s: %w", dbPath, err)
+	}
+	key, err = createKey(dataDir, path)
+	if errors.Is(err, fs.ErrExist) {
+		// Another start created it in between.
+		return readKey(path)
+	}
+	return key, err
+}
+
+// CreateKey creates <dataDir>/core.key with KeySize random bytes and mode
+// 0600, for `vos-core --new-core-key`. It never replaces an existing file:
+// then it changes nothing and returns an error wrapping ErrKeyExists.
+func CreateKey(dataDir string) error {
+	path := filepath.Join(dataDir, KeyFile)
+	_, err := createKey(dataDir, path)
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("auth: %s: %w", path, ErrKeyExists)
+	}
+	return err
+}
+
+// createKey writes a new key to path (O_EXCL, so two callers at once cannot
+// each write their own). If path exists, the error wraps fs.ErrExist.
+func createKey(dataDir, path string) ([]byte, error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("auth: create data directory: %w", err)
 	}
-	key = make([]byte, KeySize)
+	key := make([]byte, KeySize)
 	_, _ = rand.Read(key) // never fails; crashes the program if the OS has no randomness
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return readKey(path)
-	}
 	if err != nil {
 		return nil, fmt.Errorf("auth: create %s: %w", path, err)
 	}
