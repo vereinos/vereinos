@@ -265,6 +265,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei DATEV-Export – 7691f80 – Migration imkerei 0024 (datev_settings), Konten 8192/4184 (0 %, ab 2026) mit Steuerbüro abgleichen
 - [ ] Kern K3-i Backup außer Haus – 4e342d3 – Deployment (neuer Systembenutzer vereinos-offsite, vos-backup-offsite.service/.timer mit CAP_DAC_READ_SEARCH, LoadCredential), Nutzerdaten (Auftragsverarbeiter); VM-Abnahme docs/abnahme-debian-vm.md Abschnitt 9: LoadCredential, systemd-run gegen core.db und /etc/shadow, echter Upload Nextcloud/Storage Box, Overwrite: F → 412
 - [ ] Beiträge V1-1 Rückweg-API – aa4058b – Zugang (neue Modul-Berechtigung core.departments.read, Rückweg-Endpunkte), Modul-Isolation (Mitglieds-Pseudonym)
+- [ ] Beiträge V3a Modul-Datenschlüssel – cb96bd1 – Supervisor (secrets/<id>/data_key 0644 in 0700, restored_at), Manifest-Feld data_key; VM: Container uid 65532 liest Secrets unter rootless Docker, restored_at im laufenden Container sichtbar
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -762,7 +763,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Beiträge V1: Kern Rückweg-API departments/memberships/register, Mitglieds-Pseudonym, subject_kind=member mit allen Auslösern (docs/konzept-beitraege.md Abschnitt 10; ≤ 12 AK, sonst V1-1/V1-2) (job beitraege-v1-rueckweg-524f)
   - [ ] Kleinkram V1-1 (mit V1-2): sub für gesperrte Konten im Register in kern-erreichen.md/Datenschutz nennen; Seitenabruf liest alle Zeilen (quadratisch) beobachten; Berechtigungstext „keine Personendaten“; Fehlercode invalid vs. invalid_request vereinheitlichen; „V1-2“ aus Entwickler-Doku
   - [ ] Beiträge V1-2: subject_kind=member in Lösch-/Auskunftsverträgen, alle Auslöser (Antrag, Fristlauf, vos members erase, replayErasures nach Restore – auch ohne Mitgliedszeile), EnqueueTx mit Modul-Teilen, Auskunft für Mitglieder ohne Konto per Pseudonym, Freigabe core.memberships.read/core.register.read mit Datenschutz-Doku, vosconform; Migration für erasure_parts.subject_kind
-- [~] Beiträge V3a: Kern leitet Modul-Datenschlüssel ab (deriveKey, HKDF), Supervisor legt ihn in moduleSecretsDir ab; Markierung restored_at bei Restore/Update-Schnappschuss (docs/konzept-beitraege.md Abschnitt 9/10; ≤ 12 AK) (job beitraege-v3a-datenschluessel-abef)
+- [x] Beiträge V3a: Kern leitet Modul-Datenschlüssel ab (deriveKey, HKDF), Supervisor legt ihn in moduleSecretsDir ab; Markierung restored_at bei Restore/Update-Schnappschuss (docs/konzept-beitraege.md Abschnitt 9/10; ≤ 12 AK) (job beitraege-v3a-datenschluessel-abef)
+  - [ ] Kleinkram V3a: Fehlertext data_key_changed mit nächstem Schritt (Kern-Backup einspielen/technische Betreuung) und ohne Fachwörter; consent_required de/en angleichen; sdk/datenschluessel.md: Verhalten bei fehlendem/falsch langem Schlüssel; Kommentar state.go umbrechen
 - [ ] Beiträge V3b: kein stiller neuer core.key bei Moduldaten (--new-core-key), docs/backup.md Datenverlust und Wiederherstellung – nach V3a (≤ 12 AK)
 - [ ] Beiträge B1a: Modul-Gerüst modules/beitraege, settings ohne Gläubiger, Sätze, Ermäßigungen, Zahler – nach V1 (docs/konzept-beitraege.md; ≤ 12 AK)
 - [ ] Beiträge B1b: Sollstellung mit Vorschau und Pseudonym-Sperre, Storno/Korrektur, Zahlungen von Hand, Guthaben, offene Posten, Erase/Export – nach B1a; Mensch-Prüfpunkt R6 vor Merge (≤ 12 AK)
