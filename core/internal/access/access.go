@@ -157,7 +157,7 @@ func AdminRights() []Right {
 // new slice: the core filters what they show by the scope. Every other
 // right of AdminRights counts club-wide only. SCOPED_ADMIN_RIGHTS in the
 // web UI lists the same.
-func ScopedAdminRights() []Right { return []Right{MembersRead} }
+func ScopedAdminRights() []Right { return []Right{MembersRead, MailBroadcast} }
 
 // Principal is who made the request. The audit log will need it for "who".
 type Principal struct {

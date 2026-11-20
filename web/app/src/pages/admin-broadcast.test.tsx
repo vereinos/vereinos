@@ -234,4 +234,17 @@ describe('club mail page', () => {
     expect(hint?.querySelector('a')).toBeNull();
     expect(hint?.textContent).toContain('Bitte den Vorstand');
   });
+
+  it('opens for a department leader with the right only for a department', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    const scoped = { admin: false, rights: [], scoped: { 'core.mail.broadcast': ['d1'] } };
+    setup({ targets: { departments: [{ id: 'd1', name: 'Fußball' }], groups: [], mailbox: 'ready' }, runs: [], rights: scoped });
+    await open();
+    expect(main().querySelector('[data-forbidden]')).toBeNull();
+    expect(main().querySelector('select[name="target"]')).not.toBeNull();
+    await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(main().textContent).toContain('Rundmail');
+    expect(main().querySelector('[data-forbidden]')).toBeNull();
+  });
 });

@@ -255,7 +255,7 @@ export function App() {
               <Route element={<RequireRight anyOf={[RIGHT_TERMINAL_USE]} />}>
                 <Route path={TERMINAL_PATH} element={<LazyTerminal />} />
               </Route>
-              <Route element={<RequireRight anyOf={[RIGHT_MAIL_BROADCAST]} />}>
+              <Route element={<RequireRight anyOf={[RIGHT_MAIL_BROADCAST]} somewhere />}>
                 <Route path={BROADCAST_PATH} element={<AdminBroadcastPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_TRANSPORT_APPLY]} />}>

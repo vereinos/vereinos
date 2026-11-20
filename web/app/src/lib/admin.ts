@@ -45,14 +45,14 @@ export function hasAnyRight(grants: Grants, rights: readonly string[]): boolean 
  * right counts club-wide only. access.ScopedAdminRights in the core, which
  * shows the tile "Verwaltung" of the app grid by the same rule.
  */
-export const SCOPED_ADMIN_RIGHTS = ['core.members.read'] as const;
+export const SCOPED_ADMIN_RIGHTS = ['core.members.read', 'core.mail.broadcast'] as const;
 
 /** hasAnyRight, or one of rights held for at least one department (Grants.scoped). */
 export function hasAnyRightSomewhere(grants: Grants, rights: readonly string[]): boolean {
   return hasAnyRight(grants, rights) || rights.some((r) => (grants.scoped?.get(r)?.length ?? 0) > 0);
 }
 
-/** Whether the grants open the administration area: an admin right, or reading members within a scope. */
+/** Whether the grants open the administration area: an admin right, or a scoped admin right within a scope. */
 export function mayAdminister(grants: Grants): boolean {
   return hasAnyRight(grants, ADMIN_RIGHTS) || hasAnyRightSomewhere(grants, SCOPED_ADMIN_RIGHTS);
 }

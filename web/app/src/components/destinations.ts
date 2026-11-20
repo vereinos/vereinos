@@ -112,7 +112,7 @@ export const ADMIN_TILES: Destination[] = [
   { to: ERASURES_PATH, label: 'nav.erasures', icon: Eraser, anyOf: [RIGHT_ACCOUNTS_MANAGE], hint: 'admin.home.erasures' },
   { to: RECORDS_PATH, label: 'nav.records', icon: ScrollText, anyOf: [RIGHT_PRIVACY_MANAGE], hint: 'admin.home.records' },
   { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, exportAccess: true, hint: 'admin.home.export' },
-  { to: BROADCAST_PATH, label: 'nav.broadcast', icon: Mails, anyOf: [RIGHT_MAIL_BROADCAST], hint: 'admin.home.broadcast' },
+  { to: BROADCAST_PATH, label: 'nav.broadcast', icon: Mails, anyOf: [RIGHT_MAIL_BROADCAST], somewhere: true, hint: 'admin.home.broadcast' },
   { to: IMPORT_PATH, label: 'nav.import', icon: FileUp, anyOf: [RIGHT_MEMBERS_WRITE], hint: 'admin.home.import' },
   { to: SYSTEM_PATH, label: 'nav.system', icon: Activity, anyOf: [RIGHT_SYSTEM_READ], hint: 'admin.home.system' },
   { to: TERMINAL_PATH, label: 'nav.terminal', icon: SquareTerminal, anyOf: [RIGHT_TERMINAL_USE], hint: 'admin.terminal.hint' },
