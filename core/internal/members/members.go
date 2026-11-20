@@ -164,11 +164,16 @@ type Member struct {
 
 // NewMember holds the fields for Create. Optional sets optional fields
 // (OptionalFields); each must be turned on, "" means no value.
+// DepartmentID, if set, gives the member a membership there from JoinedOn
+// on, with the fee type FeeTypeID ("" for none), in the same transaction
+// (SetAddMembership).
 type NewMember struct {
-	GivenName  string
-	FamilyName string
-	JoinedOn   string
-	Optional   map[string]string
+	GivenName    string
+	FamilyName   string
+	JoinedOn     string
+	Optional     map[string]string
+	DepartmentID string
+	FeeTypeID    string
 }
 
 // Changes holds the fields for Update; nil leaves a field as it is.
@@ -238,6 +243,12 @@ type Service struct {
 	groupFilter GroupFilter
 	// scopeFilter backs ListOptions.Scoped, see SetScopeFilter.
 	scopeFilter ScopeFilter
+	// memberScope backs InScope and the writes with a scope, see
+	// SetMemberScope.
+	memberScope MemberScopeFunc
+	// addMembership adds the membership of a new member, see
+	// SetAddMembership.
+	addMembership AddMembershipFunc
 	// linkAccount backs CreateSelf, see SetLinkAccount.
 	linkAccount LinkAccountFunc
 }
@@ -384,7 +395,30 @@ func (s *Service) EraseAfter(m Member) string {
 // Create validates nm and stores a new member with a random id. by is
 // recorded as the actor.
 func (s *Service) Create(ctx context.Context, by audit.Actor, nm NewMember) (Member, error) {
-	return s.create(ctx, by, nm, nil)
+	return s.CreateIn(ctx, by, nm, access.Scope{All: true})
+}
+
+// CreateIn is Create for the holder of sc. With a scope that is not
+// club-wide nm needs a department, which must lie in the scope (duty a):
+// a member is created only together with a membership there, and if that
+// fails, nothing is stored.
+func (s *Service) CreateIn(ctx context.Context, by audit.Actor, nm NewMember, sc access.Scope) (Member, error) {
+	if sc.Empty() {
+		return Member{}, access.ErrForbidden
+	}
+	if nm.DepartmentID == "" && (!sc.All || nm.FeeTypeID != "") {
+		return Member{}, &ValidationError{Fields: map[string]string{"department_id": CodeRequired}}
+	}
+	var then func(tx *sql.Tx, m Member) error
+	if nm.DepartmentID != "" {
+		if s.addMembership == nil {
+			return Member{}, errors.New("members: create: no membership hook set")
+		}
+		then = func(tx *sql.Tx, m Member) error {
+			return s.addMembership(ctx, tx, by, sc, m.ID, nm.DepartmentID, nm.FeeTypeID, m.JoinedOn)
+		}
+	}
+	return s.create(ctx, by, nm, then)
 }
 
 // CreateSelf creates a member as Create does and binds the account
@@ -623,6 +657,17 @@ func (s *Service) List(ctx context.Context, opt ListOptions) ([]Member, error) {
 // changes, it writes nothing, records nothing and returns the member as it
 // is.
 func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Changes) (Member, error) {
+	return s.UpdateIn(ctx, by, id, c, access.Scope{All: true})
+}
+
+// UpdateIn is Update for the holder of sc. With a scope that is not
+// club-wide, the writing transaction checks first that the member is in
+// it, only in it and without an account (mayChange); a member outside it
+// answers ErrNotFound, even when nothing would change.
+func (s *Service) UpdateIn(ctx context.Context, by audit.Actor, id string, c Changes, sc access.Scope) (Member, error) {
+	if sc.Empty() {
+		return Member{}, access.ErrForbidden
+	}
 	if err := checkActor(by); err != nil {
 		return Member{}, err
 	}
@@ -644,7 +689,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 	if len(fields) > 0 {
 		return Member{}, &ValidationError{Fields: fields}
 	}
-	if c.GivenName == nil && c.FamilyName == nil && c.JoinedOn == nil && len(c.Optional) == 0 {
+	if sc.All && c.GivenName == nil && c.FamilyName == nil && c.JoinedOn == nil && len(c.Optional) == 0 {
 		return s.Get(ctx, id)
 	}
 	if !validID(id) {
@@ -653,6 +698,9 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 
 	var m Member
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		if err := s.mayChange(ctx, tx, id, sc); err != nil {
+			return err
+		}
 		var err error
 		m, err = scanMember(tx.QueryRowContext(ctx, selectMember+` WHERE id = ?`, id))
 		if err != nil {

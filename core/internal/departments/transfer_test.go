@@ -49,7 +49,7 @@ func TestMembershipRows(t *testing.T) {
 		{a, NewMembership{DepartmentID: foot.ID, StartedOn: "2027-01-01"}},
 		{left, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"}},
 	} {
-		if _, err := f.svc.Add(f.ctx, testActor, in.member, in.nm); err != nil {
+		if _, err := f.svc.Add(f.ctx, testActor, everywhere, in.member, in.nm); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -123,10 +123,10 @@ func TestImportView(t *testing.T) {
 	slash := f.dept("Kinder/Eltern", gym.ID)
 	adults := f.fee(foot.ID, "Erwachsene")
 	m := f.member("2020-01-01", "")
-	if _, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: gym.ID, StartedOn: "2021-03-01"}); err != nil {
+	if _, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: gym.ID, StartedOn: "2021-03-01"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-05-01"}); err != nil {
+	if _, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-05-01"}); err != nil {
 		t.Fatal(err)
 	}
 	v, err := f.svc.ImportView(f.ctx)

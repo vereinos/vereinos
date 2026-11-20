@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -17,8 +18,9 @@ import (
 )
 
 // newDepartments builds the club structure (docs/konzept-vereinsstruktur.md)
-// and gives the member register its department filter, so members does
-// not import departments.
+// and gives the member register its department filter, its scope checks
+// and the membership of a new member, so members does not import
+// departments.
 func newDepartments(st *store.Store, log *audit.Log, retentionYears int, m *members.Service) (*departments.Service, error) {
 	d, err := departments.New(st, log, retentionYears)
 	if err != nil {
@@ -26,7 +28,24 @@ func newDepartments(st *store.Store, log *audit.Log, retentionYears int, m *memb
 	}
 	m.SetDepartmentFilter(departmentFilter(d))
 	m.SetScopeFilter(d.MembersInScope)
+	m.SetMemberScope(func(ctx context.Context, q members.Querier, id string, deptIDs []string, day string) (bool, bool, error) {
+		return departments.MemberScope(ctx, q, id, deptIDs, day)
+	})
+	m.SetAddMembership(addMembership(d))
 	return d, nil
+}
+
+// addMembership adds the membership of a new member through the one
+// service function for memberships, membership guard included, and hands
+// a field error on as one of members.
+func addMembership(d *departments.Service) members.AddMembershipFunc {
+	return func(ctx context.Context, tx *sql.Tx, by audit.Actor, sc access.Scope, memberID, departmentID, feeTypeID, startedOn string) error {
+		_, err := d.AddNewTx(ctx, tx, by, sc, memberID, departments.NewMembership{DepartmentID: departmentID, FeeTypeID: feeTypeID, StartedOn: startedOn})
+		if verr := (*departments.ValidationError)(nil); errors.As(err, &verr) {
+			return &members.ValidationError{Fields: verr.Fields}
+		}
+		return err
+	}
 }
 
 // wireScopedRoles keeps a department with a role assigned with a scope

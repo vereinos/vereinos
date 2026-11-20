@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
 
@@ -42,7 +43,7 @@ func TestAddMembership(t *testing.T) {
 	m := f.member("2020-01-01", "")
 	leaving := f.member("2020-01-01", "2027-06-30")
 
-	first, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, FeeTypeID: adults.ID, StartedOn: "2021-01-01"})
+	first, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, FeeTypeID: adults.ID, StartedOn: "2021-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestAddMembership(t *testing.T) {
 		t.Fatalf("added %+v", first)
 	}
 	// A second department at the same time.
-	if _, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: tennis.ID, StartedOn: "2027-01-01"}); err != nil {
+	if _, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: tennis.ID, StartedOn: "2027-01-01"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,7 +76,7 @@ func TestAddMembership(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			before := f.countRecords()
-			_, err := f.svc.Add(f.ctx, testActor, c.member, c.in)
+			_, err := f.svc.Add(f.ctx, testActor, everywhere, c.member, c.in)
 			if got := fieldCode(err, c.field); got != c.code {
 				t.Fatalf("err = %v, %s = %q, want %q", err, c.field, got, c.code)
 			}
@@ -85,7 +86,7 @@ func TestAddMembership(t *testing.T) {
 		})
 	}
 	for _, id := range []string{NewID(), "x"} {
-		if _, err := f.svc.Add(f.ctx, testActor, id, NewMembership{DepartmentID: foot.ID, StartedOn: "2021-01-01"}); !errors.Is(err, ErrMemberNotFound) {
+		if _, err := f.svc.Add(f.ctx, testActor, everywhere, id, NewMembership{DepartmentID: foot.ID, StartedOn: "2021-01-01"}); !errors.Is(err, ErrMemberNotFound) {
 			t.Errorf("unknown member %s: %v", id, err)
 		}
 	}
@@ -111,16 +112,16 @@ func TestMembershipLimit(t *testing.T) {
 	m := f.member("1900-01-01", "")
 	for i := range MaxMemberships {
 		day := strings.Replace("19YY-01-01", "YY", string(rune('0'+i/10))+string(rune('0'+i%10)), 1)
-		ms, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, StartedOn: day})
+		ms, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, StartedOn: day})
 		if err != nil {
 			t.Fatalf("membership %d: %v", i, err)
 		}
 		end := strings.Replace(day, "-01-01", "-06-30", 1)
-		if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, ms.ID, MembershipChanges{EndedOn: &end}); err != nil {
+		if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, ms.ID, MembershipChanges{EndedOn: &end}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2000-01-01"}); fieldCode(err, "memberships") != CodeTooMany {
+	if _, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2000-01-01"}); fieldCode(err, "memberships") != CodeTooMany {
 		t.Fatalf("membership %d: %v", MaxMemberships+1, err)
 	}
 	if ms, _ := f.svc.Memberships(f.ctx, m); len(ms) != MaxMemberships {
@@ -135,14 +136,14 @@ func TestUpdateAndRemoveMembership(t *testing.T) {
 	tennis := f.dept("Tennis", "")
 	tennisFee := f.fee(tennis.ID, "Erwachsene")
 	m := f.member("2020-01-01", "2028-01-01")
-	old, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"})
+	old, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, old.ID, MembershipChanges{EndedOn: ptr("2022-12-31")}); err != nil {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, old.ID, MembershipChanges{EndedOn: ptr("2022-12-31")}); err != nil {
 		t.Fatal(err)
 	}
-	cur, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2024-01-01"})
+	cur, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2024-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +165,7 @@ func TestUpdateAndRemoveMembership(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			before := f.countRecords()
-			_, err := f.svc.UpdateMembership(f.ctx, testActor, m, cur.ID, c.c)
+			_, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, cur.ID, c.c)
 			if got := fieldCode(err, c.field); got != c.code {
 				t.Fatalf("err = %v, %s = %q, want %q", err, c.field, got, c.code)
 			}
@@ -174,12 +175,12 @@ func TestUpdateAndRemoveMembership(t *testing.T) {
 		})
 	}
 	// Opening the earlier period again overlaps the current one.
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, old.ID, MembershipChanges{EndedOn: ptr("")}); fieldCode(err, "ended_on") != CodeOverlap {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, old.ID, MembershipChanges{EndedOn: ptr("")}); fieldCode(err, "ended_on") != CodeOverlap {
 		t.Fatalf("reopen: %v", err)
 	}
 
 	before := f.countRecords()
-	got, err := f.svc.UpdateMembership(f.ctx, testActor, m, cur.ID, MembershipChanges{FeeTypeID: ptr(adults.ID), StartedOn: ptr("2023-01-01"), EndedOn: ptr("2026-12-31")})
+	got, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, cur.ID, MembershipChanges{FeeTypeID: ptr(adults.ID), StartedOn: ptr("2023-01-01"), EndedOn: ptr("2026-12-31")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,18 +191,18 @@ func TestUpdateAndRemoveMembership(t *testing.T) {
 	if len(r) != before+1 || r[before].Action != ActionMembershipUpdate || r[before].Details["fields"] != "fee_type_id,started_on,ended_on" || r[before].Details["membership"] != cur.ID {
 		t.Fatalf("entry %+v", r[before])
 	}
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, cur.ID, MembershipChanges{StartedOn: ptr("2023-01-01")}); err != nil || f.countRecords() != before+1 {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, cur.ID, MembershipChanges{StartedOn: ptr("2023-01-01")}); err != nil || f.countRecords() != before+1 {
 		t.Fatalf("unchanged correction: %v, %d entries", err, f.countRecords())
 	}
 
-	if err := f.svc.RemoveMembership(f.ctx, testActor, m, cur.ID); err != nil {
+	if err := f.svc.RemoveMembership(f.ctx, testActor, everywhere, m, cur.ID); err != nil {
 		t.Fatal(err)
 	}
 	r = f.records()
 	if a := r[len(r)-1]; a.Action != ActionMembershipRemove || a.Details["membership"] != cur.ID || a.Details["department"] != foot.ID || a.Details["reason"] != "" {
 		t.Fatalf("entry %+v", a)
 	}
-	if err := f.svc.RemoveMembership(f.ctx, testActor, m, cur.ID); !errors.Is(err, ErrNotFound) {
+	if err := f.svc.RemoveMembership(f.ctx, testActor, everywhere, m, cur.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("remove again: %v", err)
 	}
 }
@@ -216,11 +217,11 @@ func TestChangeFee(t *testing.T) {
 	tennis := f.dept("Tennis", "")
 	tennisFee := f.fee(tennis.ID, "Erwachsene")
 	m := f.member("2020-01-01", "")
-	ms, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, FeeTypeID: adults.ID, StartedOn: "2020-01-01"})
+	ms, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, FeeTypeID: adults.ID, StartedOn: "2020-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: tennis.ID, FeeTypeID: tennisFee.ID, StartedOn: "2022-04-01"}); err != nil {
+	if _, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: tennis.ID, FeeTypeID: tennisFee.ID, StartedOn: "2022-04-01"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -234,7 +235,7 @@ func TestChangeFee(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			before := f.countRecords()
-			_, err := f.svc.ChangeFee(f.ctx, testActor, m, ms.ID, c.fee, c.on)
+			_, err := f.svc.ChangeFee(f.ctx, testActor, everywhere, m, ms.ID, c.fee, c.on)
 			if got := fieldCode(err, c.field); got != c.code {
 				t.Fatalf("err = %v, %s = %q, want %q", err, c.field, got, c.code)
 			}
@@ -245,7 +246,7 @@ func TestChangeFee(t *testing.T) {
 	}
 
 	before := f.countRecords()
-	next, err := f.svc.ChangeFee(f.ctx, testActor, m, ms.ID, seniors.ID, "2027-01-01")
+	next, err := f.svc.ChangeFee(f.ctx, testActor, everywhere, m, ms.ID, seniors.ID, "2027-01-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +275,7 @@ func TestChangeFee(t *testing.T) {
 	}
 	// The old period ends before the change; another change after its end
 	// is refused.
-	if _, err := f.svc.ChangeFee(f.ctx, testActor, m, ms.ID, seniors.ID, "2027-06-01"); fieldCode(err, "on") != CodeAfterEnd {
+	if _, err := f.svc.ChangeFee(f.ctx, testActor, everywhere, m, ms.ID, seniors.ID, "2027-06-01"); fieldCode(err, "on") != CodeAfterEnd {
 		t.Fatalf("change after the end: %v", err)
 	}
 }
@@ -287,18 +288,18 @@ func TestMembershipBoundToMember(t *testing.T) {
 	fee := f.fee(foot.ID, "Erwachsene")
 	a := f.member("2020-01-01", "")
 	b := f.member("2020-01-01", "")
-	msB, err := f.svc.Add(f.ctx, testActor, b, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"})
+	msB, err := f.svc.Add(f.ctx, testActor, everywhere, b, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := f.countRecords()
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, a, msB.ID, MembershipChanges{EndedOn: ptr("2025-12-31")}); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, a, msB.ID, MembershipChanges{EndedOn: ptr("2025-12-31")}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("update: %v", err)
 	}
-	if err := f.svc.RemoveMembership(f.ctx, testActor, a, msB.ID); !errors.Is(err, ErrNotFound) {
+	if err := f.svc.RemoveMembership(f.ctx, testActor, everywhere, a, msB.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("remove: %v", err)
 	}
-	if _, err := f.svc.ChangeFee(f.ctx, testActor, a, msB.ID, fee.ID, "2027-01-01"); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.ChangeFee(f.ctx, testActor, everywhere, a, msB.ID, fee.ID, "2027-01-01"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("fee change: %v", err)
 	}
 	if f.countRecords() != before {
@@ -316,7 +317,7 @@ func TestLeavingMakesMembershipsPast(t *testing.T) {
 	f := newFixture(t, "2026-11-16")
 	foot := f.dept("Fußball", "")
 	m := f.member("2020-01-01", "")
-	ms, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"})
+	ms, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +379,7 @@ func TestMembershipGuard(t *testing.T) {
 		return fail
 	})
 
-	ms, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, FeeTypeID: adults.ID, StartedOn: "2027-03-01"})
+	ms, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, FeeTypeID: adults.ID, StartedOn: "2027-03-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,27 +387,27 @@ func TestMembershipGuard(t *testing.T) {
 		len(calls[0].after) != 1 || calls[0].after[0].StartedOn != "2027-03-01" || calls[0].after[0].Status != StatusFuture {
 		t.Fatalf("add: %+v", calls)
 	}
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, ms.ID, MembershipChanges{StartedOn: ptr("2021-01-01")}); err != nil {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, ms.ID, MembershipChanges{StartedOn: ptr("2021-01-01")}); err != nil {
 		t.Fatal(err)
 	}
 	if c := calls[1]; c.before[0].StartedOn != "2027-03-01" || c.after[0].StartedOn != "2021-01-01" {
 		t.Fatalf("update: %+v", c)
 	}
-	next, err := f.svc.ChangeFee(f.ctx, testActor, m, ms.ID, seniors.ID, "2027-01-01")
+	next, err := f.svc.ChangeFee(f.ctx, testActor, everywhere, m, ms.ID, seniors.ID, "2027-01-01")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c := calls[2]; len(c.before) != 1 || len(c.after) != 2 || c.after[1].ID != next.ID || c.after[0].EndedOn != "2026-12-31" {
 		t.Fatalf("fee change: %+v", c)
 	}
-	if err := f.svc.RemoveMembership(f.ctx, testActor, m, next.ID); err != nil {
+	if err := f.svc.RemoveMembership(f.ctx, testActor, everywhere, m, next.ID); err != nil {
 		t.Fatal(err)
 	}
 	if c := calls[3]; len(c.before) != 2 || len(c.after) != 1 {
 		t.Fatalf("remove: %+v", c)
 	}
 	// Nothing changes: no call.
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, ms.ID, MembershipChanges{StartedOn: ptr("2021-01-01")}); err != nil || len(calls) != 4 {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, ms.ID, MembershipChanges{StartedOn: ptr("2021-01-01")}); err != nil || len(calls) != 4 {
 		t.Fatalf("unchanged: %v, %d calls", err, len(calls))
 	}
 
@@ -415,18 +416,18 @@ func TestMembershipGuard(t *testing.T) {
 	snapshot, _ := f.svc.Memberships(f.ctx, m)
 	for name, run := range map[string]func() error{
 		"add": func() error {
-			_, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2030-01-01"})
+			_, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: foot.ID, StartedOn: "2030-01-01"})
 			return err
 		},
 		"update": func() error {
-			_, err := f.svc.UpdateMembership(f.ctx, testActor, m, ms.ID, MembershipChanges{EndedOn: ptr("2029-12-31")})
+			_, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, ms.ID, MembershipChanges{EndedOn: ptr("2029-12-31")})
 			return err
 		},
 		"fee change": func() error {
-			_, err := f.svc.ChangeFee(f.ctx, testActor, m, ms.ID, seniors.ID, "2025-01-01")
+			_, err := f.svc.ChangeFee(f.ctx, testActor, everywhere, m, ms.ID, seniors.ID, "2025-01-01")
 			return err
 		},
-		"remove": func() error { return f.svc.RemoveMembership(f.ctx, testActor, m, ms.ID) },
+		"remove": func() error { return f.svc.RemoveMembership(f.ctx, testActor, everywhere, m, ms.ID) },
 	} {
 		if err := run(); !errors.Is(err, fail) {
 			t.Errorf("%s: %v", name, err)
@@ -447,7 +448,7 @@ func TestMemberErasureCascades(t *testing.T) {
 	m := f.member("2020-01-01", "")
 	other := f.member("2020-01-01", "")
 	for _, id := range []string{m, other} {
-		if _, err := f.svc.Add(f.ctx, testActor, id, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"}); err != nil {
+		if _, err := f.svc.Add(f.ctx, testActor, everywhere, id, NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -480,12 +481,12 @@ func TestPurgeExpired(t *testing.T) {
 		{"open", active, "2023-01-02", ""},
 		{"left member, ended", left, "2010-01-01", "2015-12-31"},
 	} {
-		ms, err := f.svc.Add(f.ctx, testActor, r.member, NewMembership{DepartmentID: foot.ID, StartedOn: r.start})
+		ms, err := f.svc.Add(f.ctx, testActor, everywhere, r.member, NewMembership{DepartmentID: foot.ID, StartedOn: r.start})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if r.end != "" {
-			if _, err := f.svc.UpdateMembership(f.ctx, testActor, r.member, ms.ID, MembershipChanges{EndedOn: &r.end}); err != nil {
+			if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, r.member, ms.ID, MembershipChanges{EndedOn: &r.end}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -557,7 +558,7 @@ func TestHelpers(t *testing.T) {
 	future := f.member("2020-01-01", "")
 	add := func(member, dept, fee, start string) Membership {
 		t.Helper()
-		ms, err := f.svc.Add(f.ctx, testActor, member, NewMembership{DepartmentID: dept, FeeTypeID: fee, StartedOn: start})
+		ms, err := f.svc.Add(f.ctx, testActor, everywhere, member, NewMembership{DepartmentID: dept, FeeTypeID: fee, StartedOn: start})
 		if err != nil {
 			t.Fatalf("add %s: %v %v", start, err, fieldCode(err, "started_on")+fieldCode(err, "department_id")+fieldCode(err, "fee_type_id"))
 		}
@@ -568,7 +569,7 @@ func TestHelpers(t *testing.T) {
 	add(b, foot.ID, "", "2021-01-01")
 	add(gone, youth.ID, "", "2021-01-01")
 	e := add(ended, youth.ID, "", "2021-01-01")
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, ended, e.ID, MembershipChanges{EndedOn: ptr("2026-11-15")}); err != nil {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, ended, e.ID, MembershipChanges{EndedOn: ptr("2026-11-15")}); err != nil {
 		t.Fatal(err)
 	}
 	add(future, youth.ID, "", "2026-11-17")
@@ -633,10 +634,10 @@ func TestExportOf(t *testing.T) {
 	heart := f.dept("Herzgruppe", reha.ID)
 	fee := f.fee(heart.ID, "Ermäßigt")
 	m := f.member("2020-01-01", "")
-	if _, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: heart.ID, FeeTypeID: fee.ID, StartedOn: "2021-01-01"}); err != nil {
+	if _, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: heart.ID, FeeTypeID: fee.ID, StartedOn: "2021-01-01"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: reha.ID, StartedOn: "2027-01-01"}); err != nil {
+	if _, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: reha.ID, StartedOn: "2027-01-01"}); err != nil {
 		t.Fatal(err)
 	}
 	e, err := f.svc.ExportOf(f.ctx, m)
@@ -672,12 +673,12 @@ func TestNoNamesInLogsAndAudit(t *testing.T) {
 	heart := f.dept("Herzgruppe", reha.ID)
 	fee := f.fee(heart.ID, "Ermäßigt")
 	m := f.member("2020-01-01", "")
-	ms, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: heart.ID, FeeTypeID: fee.ID, StartedOn: "2021-01-01"})
+	ms, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: heart.ID, FeeTypeID: fee.ID, StartedOn: "2021-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	other := f.fee(heart.ID, "Vollzahler")
-	if _, err := f.svc.ChangeFee(f.ctx, testActor, m, ms.ID, other.ID, "2027-01-01"); err != nil {
+	if _, err := f.svc.ChangeFee(f.ctx, testActor, everywhere, m, ms.ID, other.ID, "2027-01-01"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.Update(f.ctx, testActor, heart.ID, DepartmentChanges{Name: ptr("Herzsport"), ParentID: ptr("")}); err != nil {
@@ -686,12 +687,12 @@ func TestNoNamesInLogsAndAudit(t *testing.T) {
 	if _, err := f.svc.UpdateFeeType(f.ctx, testActor, other.ID, FeeTypeChanges{Name: ptr("Voll")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, ms.ID, MembershipChanges{StartedOn: ptr("2020-06-01")}); err != nil {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, ms.ID, MembershipChanges{StartedOn: ptr("2020-06-01")}); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: heart.ID, StartedOn: "2019-01-01"})
+	_, _ = f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: heart.ID, StartedOn: "2019-01-01"})
 	f.clk.set(t, "2031-01-01")
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, ms.ID, MembershipChanges{EndedOn: ptr("2026-12-31")}); err != nil {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, ms.ID, MembershipChanges{EndedOn: ptr("2026-12-31")}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.PurgeExpired(f.ctx); err != nil {
@@ -720,3 +721,6 @@ func TestNoNamesInLogsAndAudit(t *testing.T) {
 		}
 	}
 }
+
+// everywhere is the club-wide scope of the tests that do not test scopes.
+var everywhere = access.Scope{All: true}

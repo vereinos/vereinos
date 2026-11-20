@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 )
@@ -83,7 +84,7 @@ func TestImportDepartments(t *testing.T) {
 	ctx := context.Background()
 	known := e.add("Anna", "Alt", "2020-01-01", "")
 	inside := e.add("Bert", "Bleibt", "2021-02-03", "")
-	if _, err := e.depts.Add(ctx, by, inside.ID, departments.NewMembership{DepartmentID: s.football, StartedOn: "2022-01-01"}); err != nil {
+	if _, err := e.depts.Add(ctx, by, access.Scope{All: true}, inside.ID, departments.NewMembership{DepartmentID: s.football, StartedOn: "2022-01-01"}); err != nil {
 		t.Fatal(err)
 	}
 	var guarded []string
@@ -202,7 +203,7 @@ func TestImportJoinedAfterDepartmentStart(t *testing.T) {
 	e := newEnv(t)
 	s := e.structure()
 	m := e.add("Anna", "Alt", "2020-01-01", "")
-	if _, err := e.depts.Add(context.Background(), by, m.ID, departments.NewMembership{DepartmentID: s.gym, StartedOn: "2020-06-01"}); err != nil {
+	if _, err := e.depts.Add(context.Background(), by, access.Scope{All: true}, m.ID, departments.NewMembership{DepartmentID: s.gym, StartedOn: "2020-06-01"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -230,7 +231,7 @@ func TestImportWithJoinedAfterDepartmentStart(t *testing.T) {
 	e := newEnv(t)
 	s := e.structure()
 	m := e.add("Anna", "Alt", "2020-01-01", "")
-	if _, err := e.depts.Add(context.Background(), by, m.ID, departments.NewMembership{DepartmentID: s.gym, StartedOn: "2020-06-01"}); err != nil {
+	if _, err := e.depts.Add(context.Background(), by, access.Scope{All: true}, m.ID, departments.NewMembership{DepartmentID: s.gym, StartedOn: "2020-06-01"}); err != nil {
 		t.Fatal(err)
 	}
 	later := "2021-01-01"

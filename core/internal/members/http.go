@@ -33,7 +33,8 @@ type handler struct {
 // NewHandler serves the member API under Prefix. Every request is
 // authorized first, before the path is parsed or the body is read: GET and
 // HEAD need access.MembersRead, club-wide or with a scope (scope.go), all
-// other methods access.MembersWrite club-wide. The
+// other methods access.MembersWrite, with a scope only to create and
+// change a member (scopedWrite), else club-wide. The
 // erasure on request (Prefix/{id}/erase and its preview) needs
 // access.PrivacyManage instead, and erasing a freshly confirmed session.
 func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
@@ -248,9 +249,11 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		GivenName  string `json:"given_name"`
-		FamilyName string `json:"family_name"`
-		JoinedOn   string `json:"joined_on"`
+		GivenName    string `json:"given_name"`
+		FamilyName   string `json:"family_name"`
+		JoinedOn     string `json:"joined_on"`
+		DepartmentID string `json:"department_id"`
+		FeeTypeID    string `json:"fee_type_id"`
 		detailsIn
 	}
 	if !decode(w, r, &in) {
@@ -259,7 +262,9 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 	if !h.mayWriteDetails(w, r, in.detailsIn) {
 		return
 	}
-	m, err := h.svc.Create(r.Context(), actor(r), NewMember{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn, Optional: in.values()})
+	nm := NewMember{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn, Optional: in.values(),
+		DepartmentID: in.DepartmentID, FeeTypeID: in.FeeTypeID}
+	m, err := h.svc.CreateIn(r.Context(), actor(r), nm, scopeOf(r))
 	if err != nil {
 		h.fail(w, r, "", err)
 		return
@@ -319,7 +324,7 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 		}
 		c.BirthDateHidden = !birth
 	}
-	m, err := h.svc.Update(r.Context(), actor(r), id, c)
+	m, err := h.svc.UpdateIn(r.Context(), actor(r), id, c, scopeOf(r))
 	if err != nil {
 		h.fail(w, r, id, err)
 		return

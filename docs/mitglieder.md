@@ -112,13 +112,13 @@ Nach dem Erfolg geht die Oberfläche zur Mitgliederliste und meldet „Mitglied 
 
 ## API
 
-Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`; das Löschen auf Antrag und seine Vorschau brauchen stattdessen `core.privacy.manage` (geprüft vor dem Routing und noch einmal in der Route selbst). Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt. Wer `core.members.read` nur mit Geltungsbereich hat, liest Liste und einzelne Mitglieder nur in seinem Bereich, außerhalb antwortet der Kern wie „gibt es nicht“; Schreiben braucht das Recht vereinsweit (siehe [Rollen mit Geltungsbereich](rollen.md#rollen-mit-geltungsbereich)).
+Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`; das Löschen auf Antrag und seine Vorschau brauchen stattdessen `core.privacy.manage` (geprüft vor dem Routing und noch einmal in der Route selbst). Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt. Wer `core.members.read` nur mit Geltungsbereich hat, liest Liste und einzelne Mitglieder nur in seinem Bereich, außerhalb antwortet der Kern wie „gibt es nicht“. Mit `core.members.write` nur im Bereich legt man Mitglieder nur mit einer Abteilung im Bereich an und ändert nur Mitglieder, die ausschließlich im Bereich sind und kein Konto haben; alle anderen Schreibaufrufe brauchen das Recht vereinsweit (siehe [Schreiben mit Geltungsbereich](rollen.md#schreiben-mit-geltungsbereich)).
 
 | Aufruf | Recht | Ergebnis |
 |--------|-------|----------|
 | `GET /api/v1/members?status=active\|left\|all&department=&subtree=1&group=&limit=&offset=` | read | Liste; Standard `status=active`, `limit=100` (höchstens 500), sortiert nach Nachname, Vorname, `id`. Mit `department=<id>` nur Mitglieder mit einer heute wirksamen Zugehörigkeit zu dieser Abteilung, mit `subtree=1` auch zu ihren Unterabteilungen (kombinierbar mit `status`; siehe [Abteilungen](abteilungen.md#wirksamkeit)). Mit `group=<id>` nur die Mitglieder der Gruppe heute, genau wie `groups.MembersOf` (kombinierbar mit `status`, nicht mit `department`); braucht zusätzlich `core.groups.read`, sonst `403` mit `rights` |
 | `GET /api/v1/members/{id}` | read | ein Mitglied |
-| `POST /api/v1/members` `{"given_name", "family_name", "joined_on"}` und eingeschaltete [Angaben](#angaben-zu-mitgliedern) | write | `201` mit dem neuen Mitglied, `Location`-Header |
+| `POST /api/v1/members` `{"given_name", "family_name", "joined_on", "department_id"?, "fee_type_id"?}` und eingeschaltete [Angaben](#angaben-zu-mitgliedern) | write | `201` mit dem neuen Mitglied, `Location`-Header. Mit `department_id` entsteht in **derselben** Transaktion eine Zugehörigkeit zu dieser [Abteilung](abteilungen.md) ab `joined_on`, mit `fee_type_id` dieser Beitragsart (über dieselbe Dienstfunktion wie `POST /api/v1/members/{id}/departments`, Wächter eingeschlossen). Scheitert sie, gibt es auch kein Mitglied; die Fehlerfelder heißen dann `department_id` bzw. `fee_type_id` wie dort. `fee_type_id` ohne `department_id`: `fields.department_id = required`. Mit Geltungsbereich ist `department_id` Pflicht und muss im Bereich liegen |
 | `POST /api/v1/members/self` `{"given_name", "family_name", "joined_on"}` | write | `201` mit dem neuen Mitglied: legt es an wie `POST /api/v1/members` und bindet in derselben Transaktion das **eigene** Konto der Sitzung daran (nie eine Konto-ID aus dem Inhalt). Gedacht für die erste Person nach der Einrichtung, die ein Konto, aber kein Mitglied hat (Schritt „Du im Verein“ des [Einrichtungsassistenten](verein.md#einrichtungsassistent)). Nur mit einer Sitzung im Browser: mit `Authorization`-Header (CLI) `403 session_required`. Hat das Konto schon ein Mitglied, ist es gesperrt oder wurde sein Mitglied gelöscht, `409 account_has_member`, und es bleibt kein Mitglied übrig. Prüfprotokoll: `member.create` und `account.member_link` (Ziel das Konto, Detail `member` = Mitglieds-ID, keine Namen) |
 | `PATCH /api/v1/members/{id}` mit einem oder mehreren dieser drei Felder und der eingeschalteten [Angaben](#angaben-zu-mitgliedern) | write | geändertes Mitglied; `null` oder `""` löscht eine Angabe |
 | `GET /api/v1/members/next-number` | write | `{"number": "11"}`: größte rein numerische Mitgliedsnummer + 1, ohne Nummern `1`; `""`, wenn die nächste länger als 20 Zeichen wäre. Die Oberfläche trägt ihn bei „Neues Mitglied“ vor |
@@ -158,7 +158,7 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | 400 | `{"error":"invalid_body"}` | kein gültiges JSON-Objekt, unbekanntes Feld oder falscher Typ |
 | 401 | `{"error":"unauthenticated"}` | nicht angemeldet |
 | 403 | `{"error":"forbidden","rights":[…]}` | angemeldet, aber ohne das nötige Recht; `rights` nennt es ([Antwort bei fehlendem Recht](rollen.md#antwort-bei-fehlendem-recht)) |
-| 403 | `{"error":"forbidden"}` | beim Austritt und beim Löschen auf Antrag: Das Konto des Mitglieds hat Rollen, die man nicht entziehen darf (ohne `rights`) |
+| 403 | `{"error":"forbidden"}` | beim Austritt und beim Löschen auf Antrag: Das Konto des Mitglieds hat Rollen, die man nicht entziehen darf (ohne `rights`). Beim Anlegen mit Abteilung: die Zugehörigkeit brächte eine Rolle über eine Gruppe, die man nicht vergeben darf. Mit Geltungsbereich bei `PATCH`: das Mitglied hat eine Zugehörigkeit außerhalb des Bereichs oder ein Konto |
 | 403 | `{"error":"reauth_required"}` | Löschen auf Antrag: die Sitzung ist nicht frisch bestätigt |
 | 403 | `{"error":"session_required"}` | `POST …/self` mit `Authorization`-Header statt Sitzung im Browser |
 | 404 | `{"error":"not_found"}` | kein Mitglied mit dieser `id` |
@@ -168,6 +168,8 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | 409 | `{"error":"last_admin"}` | Austritt eintragen oder Löschen auf Antrag: das Konto des Mitglieds ist die letzte (wirksame) Administration, siehe [Immer ein Admin](rollen.md#immer-ein-admin) |
 | 413 | `{"error":"too_large"}` | Inhalt größer als 16 KiB |
 | 415 | `{"error":"unsupported_media_type"}` | Inhalt nicht als `application/json` gesendet |
+
+Eine Abteilungsleitung, deren Rolle nur für einige Abteilungen gilt, legt neue Mitglieder nur mit einer dieser Abteilungen an; daher die Codes zu `department_id` und `fee_type_id` unten. Was bei Ablehnungen zu tun ist: [Meldungen und was zu tun ist](rollen.md#schreiben-mit-geltungsbereich).
 
 | Code | Feld | Bedeutung |
 |------|------|-----------|
@@ -180,6 +182,9 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | `after_department_start` | `joined_on` | geänderter Eintritt läge nach dem Beginn einer Zugehörigkeit zu einer Abteilung |
 | `invalid` | `status`, `limit`, `offset`, `department`, `subtree`, `group` | unbekannter Status, `limit` kleiner 1, `offset` negativ oder keine Zahl, `department` oder `group` keine Kennung, `subtree` nicht `1`/`0` |
 | `unknown` | `department`, `group` | keine Abteilung oder Gruppe mit dieser Kennung |
+| `required` | `department_id` | `POST` mit Geltungsbereich ohne Abteilung, oder `fee_type_id` ohne `department_id` |
+| `unknown` | `department_id`, `fee_type_id` | `POST` mit Abteilung: keine Abteilung (oder keine im Bereich) bzw. keine Beitragsart mit dieser Kennung |
+| `other_department` | `fee_type_id` | `POST` mit Abteilung: die Beitragsart gehört zu einer anderen Abteilung (mit Geltungsbereich: zu einer anderen Abteilung im Bereich; eine Beitragsart außerhalb ergibt `unknown`) |
 | `conflict` | `group` | `group` zusammen mit `department` |
 | `invalid`, `too_long`, `invalid_chars`, `invalid_date` | [Angaben](#angaben-zu-mitgliedern) | Regel des Felds verletzt (siehe Tabelle dort) |
 | `taken` | `member_number` | ein anderes Mitglied hat diese Nummer schon (ohne Unterschied von Groß- und Kleinschreibung) |

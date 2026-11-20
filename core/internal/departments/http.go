@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
-	"slices"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -43,7 +42,8 @@ type handler struct {
 // access.DepartmentsWrite (with MembersRead it also counts the members),
 // every other request on departments and fee types DepartmentsWrite; the
 // memberships of a member need MembersRead to read and MembersWrite to
-// change.
+// change, each club-wide or with a scope (part 4-iii: the service checks
+// the scope again in the writing transaction).
 func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	if svc == nil {
 		return nil, errors.New("departments: handler needs a service")
@@ -90,9 +90,8 @@ func (h *handler) authorize(r *http.Request) (principal, error) {
 		p, sc, err := access.AuthorizeScope(h.auth, r, access.MembersRead)
 		return principal{Principal: p, scope: sc}, err
 	case strings.HasPrefix(r.URL.Path, membersRoot):
-		// Writing stays club-wide until part 4-ii: a scope gives no write.
-		p, err := h.auth.Authorize(r, access.MembersWrite)
-		return principal{Principal: p, scope: access.Scope{All: true}}, err
+		p, sc, err := access.AuthorizeScope(h.auth, r, access.MembersWrite)
+		return principal{Principal: p, scope: sc}, err
 	case read && r.URL.Path == Prefix:
 		p, sc, err := access.AuthorizeScope(h.auth, r, access.MembersRead)
 		if err == nil && sc.All {
@@ -356,12 +355,12 @@ func (h *handler) memberships(w http.ResponseWriter, r *http.Request) {
 	sc := principalOf(r).scope
 	if !sc.All {
 		// Outside the scope a member answers as if it did not exist.
-		in, err := h.svc.MembersInScope(r.Context(), sc.Departments)
+		in, _, err := h.svc.MemberScope(r.Context(), id, sc.Departments)
 		if err != nil {
 			h.fail(w, r, id, err)
 			return
 		}
-		if !slices.Contains(in, id) {
+		if !in {
 			h.fail(w, r, id, ErrMemberNotFound)
 			return
 		}
@@ -395,7 +394,7 @@ func (h *handler) addMembership(w http.ResponseWriter, r *http.Request) {
 	if in.FeeTypeID != nil {
 		nm.FeeTypeID = *in.FeeTypeID
 	}
-	m, err := h.svc.Add(r.Context(), actor(r), id, nm)
+	m, err := h.svc.Add(r.Context(), actor(r), principalOf(r).scope, id, nm)
 	if err != nil {
 		h.fail(w, r, id, err)
 		return
@@ -426,7 +425,7 @@ func (h *handler) updateMembership(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid", fields)
 		return
 	}
-	m, err := h.svc.UpdateMembership(r.Context(), actor(r), id, mid, MembershipChanges{FeeTypeID: fee, StartedOn: in.StartedOn, EndedOn: ended})
+	m, err := h.svc.UpdateMembership(r.Context(), actor(r), principalOf(r).scope, id, mid, MembershipChanges{FeeTypeID: fee, StartedOn: in.StartedOn, EndedOn: ended})
 	if err != nil {
 		h.fail(w, r, id, err)
 		return
@@ -436,7 +435,7 @@ func (h *handler) updateMembership(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) removeMembership(w http.ResponseWriter, r *http.Request) {
 	id, mid := r.PathValue("id"), r.PathValue("mid")
-	if err := h.svc.RemoveMembership(r.Context(), actor(r), id, mid); err != nil {
+	if err := h.svc.RemoveMembership(r.Context(), actor(r), principalOf(r).scope, id, mid); err != nil {
 		h.fail(w, r, id, err)
 		return
 	}
@@ -452,7 +451,7 @@ func (h *handler) changeFee(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	m, err := h.svc.ChangeFee(r.Context(), actor(r), id, mid, in.FeeTypeID, in.On)
+	m, err := h.svc.ChangeFee(r.Context(), actor(r), principalOf(r).scope, id, mid, in.FeeTypeID, in.On)
 	if err != nil {
 		h.fail(w, r, id, err)
 		return

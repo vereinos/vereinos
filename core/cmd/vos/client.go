@@ -297,6 +297,15 @@ func (e *netError) Error() string {
 
 func (e *netError) Unwrap() error { return e.err }
 
+// bareForbidden explains a 403 that names no right. The core refuses that
+// way for the rules against privilege escalation and, with a role for
+// some departments only, for a member who also belongs to a department
+// outside them or has an account; it does not say which, so that nothing
+// about other departments leaks (docs/rollen.md).
+const bareForbidden = "not allowed: your roles do not permit this here; ask an administrator. " +
+	"With a role for some departments only, the member may also belong to a department outside yours " +
+	"or have an account; that needs someone with the right for the whole club"
+
 // describe turns an error into a message for people.
 func describe(err error) string {
 	var ae *apiError
@@ -323,7 +332,7 @@ func describe(err error) string {
 	case ae.status == http.StatusForbidden && ae.code == "forbidden" && len(ae.rights) > 1:
 		return "not allowed: this needs the rights " + listRights(ae.rights, "and") + "; ask an administrator"
 	case ae.status == http.StatusForbidden:
-		return "not allowed: your roles do not permit this; ask an administrator for the right"
+		return bareForbidden
 	case ae.status == http.StatusNotFound:
 		return "not found"
 	case ae.status == http.StatusConflict && ae.code == "last_admin":

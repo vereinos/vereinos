@@ -51,7 +51,9 @@ Alle Anfragen und Antworten als JSON, höchstens 16 KiB, `Cache-Control: no-stor
 | `DELETE /api/v1/members/{id}/departments/{mid}` | `core.members.write` | `204`: Fehleintrag gelöscht |
 | `POST /api/v1/members/{id}/departments/{mid}/fee-change` `{"fee_type_id", "on"}` | `core.members.write` | `201` mit der neuen Zugehörigkeit |
 
-`{mid}` gehört immer zu `{id}`: Der Kern liest eine Zugehörigkeit nur mit `WHERE id = ? AND member_id = ?`; eine Zugehörigkeit eines anderen Mitglieds ist `404`. Mitglieder einer Abteilung listet `GET /api/v1/members?department=<id>&subtree=1` (siehe [Mitglieder – API](mitglieder.md#api)).
+`{mid}` gehört immer zu `{id}`: Der Kern liest eine Zugehörigkeit nur mit `WHERE id = ? AND member_id = ?`; eine Zugehörigkeit eines anderen Mitglieds ist `404`.
+
+**Mit Geltungsbereich:** Die vier schreibenden Aufrufe unter `/api/v1/members/{id}/departments` gehen auch mit `core.members.write` nur für eine Abteilung samt Unterabteilungen. Die Dienstfunktionen (`Add`, `UpdateMembership`, `RemoveMembership`, `ChangeFee`) bekommen den Bereich und prüfen in der schreibenden Transaktion: Das Mitglied ist schon im Bereich (sonst `404`), die Abteilung liegt im Bereich (sonst `400`, `fields.department_id = unknown`, ebenso für eine Beitragsart einer Abteilung außerhalb: `fields.fee_type_id = unknown`), und `{mid}` liegt im Bereich (sonst `404`). Zugehörigkeiten außerhalb tauchen weder in Antworten noch in Fehlerfeldern auf. Ein neues Mitglied legt man mit `POST /api/v1/members` und `department_id` an ([Mitglieder – API](mitglieder.md#api)); dafür gibt es `AddNewTx`, dieselbe Schreibfunktion wie `AddTx` beim Import. Einzelheiten: [Schreiben mit Geltungsbereich](rollen.md#schreiben-mit-geltungsbereich). Eine Beitragsart lässt sich löschen, auch wenn ihre Abteilung eine Zuweisung mit Geltungsbereich hat: Zuweisungen hängen an Abteilungen, nicht an Beitragsarten. Mitglieder einer Abteilung listet `GET /api/v1/members?department=<id>&subtree=1` (siehe [Mitglieder – API](mitglieder.md#api)).
 
 | Status | Antwort | Bedeutung |
 |--------|---------|-----------|

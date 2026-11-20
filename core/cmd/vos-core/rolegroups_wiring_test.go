@@ -313,7 +313,7 @@ func TestLeaveRaceWithMembership(t *testing.T) {
 		}
 		if member == between {
 			between = ""
-			if _, err := e.c.departments.Add(ctx, root, member, departments.NewMembership{DepartmentID: e.dept, StartedOn: day(5)}); err != nil {
+			if _, err := e.c.departments.Add(ctx, root, access.Scope{All: true}, member, departments.NewMembership{DepartmentID: e.dept, StartedOn: day(5)}); err != nil {
 				t.Errorf("membership between guard and leaving: %v", err)
 			}
 		}

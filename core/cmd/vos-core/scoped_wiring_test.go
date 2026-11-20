@@ -180,19 +180,16 @@ func TestScopedReadThroughHandler(t *testing.T) {
 }
 
 // The account with leitung for Fußball holds no right club-wide: every
-// other handler refuses it, writing included, until part 4-ii (AC 2, 9).
+// other handler refuses it. Since part 4-iii it creates and changes
+// members and memberships within the scope (scoped_write_wiring_test.go);
+// every write that stays club-wide is here and there.
 func TestScopedGivesNoClubWideRightThroughHandler(t *testing.T) {
 	e := newScopeEnv(t)
 	lead := e.lead
 	for _, c := range []struct{ method, path string }{
-		{"POST", members.Prefix},
-		{"PATCH", members.Prefix + "/" + e.mFB},
 		{"POST", members.Prefix + "/" + e.mFB + "/leave"},
 		{"DELETE", members.Prefix + "/" + e.mFB + "/leave"},
 		{"GET", members.Prefix + "/" + e.mFB + "/erase-preview"},
-		{"POST", e.membershipPath(e.mFB)},
-		{"PATCH", e.membershipPath(e.mBoth) + "/" + e.fbMembershipOfBoth},
-		{"DELETE", e.membershipPath(e.mBoth) + "/" + e.fbMembershipOfBoth},
 		{"POST", departments.Prefix},
 		{"PATCH", departments.Prefix + "/" + e.jugend},
 		{"GET", groups.Prefix},
@@ -401,7 +398,7 @@ func TestScopedJoinedOnNoBirthDateOracleThroughHandler(t *testing.T) {
 		b     *browser
 		right access.Right
 	}{
-		{"scope only", e.lead, access.MembersWrite},
+		{"scope only", e.lead, access.MembersBirthdate},
 		{"club-wide writer with a scope", writer, access.MembersBirthdate},
 	} {
 		r := c.b.do("PATCH", members.Prefix+"/"+e.mFB, earlier)

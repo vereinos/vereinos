@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
@@ -247,8 +248,10 @@ func mapTrigger(err error) error {
 	return err
 }
 
-// checkFeeType checks that fee is a fee type of department.
-func checkFeeType(ctx context.Context, tx *sql.Tx, fields map[string]string, fee, department string) error {
+// checkFeeType checks that fee is a fee type of department. A fee type of
+// a department outside sc answers like one that does not exist, so its
+// id gives nothing away.
+func checkFeeType(ctx context.Context, tx *sql.Tx, sc access.Scope, fields map[string]string, fee, department string) error {
 	if fee == "" {
 		return nil
 	}
@@ -262,6 +265,8 @@ func checkFeeType(ctx context.Context, tx *sql.Tx, fields map[string]string, fee
 		fields["fee_type_id"] = CodeUnknown
 	case err != nil:
 		return err
+	case !sc.Has(f.DepartmentID):
+		fields["fee_type_id"] = CodeUnknown
 	case f.DepartmentID != department:
 		fields["fee_type_id"] = CodeOtherDepartment
 	}
@@ -303,13 +308,22 @@ func overlaps(a, b Membership) bool {
 }
 
 // Add gives the member memberID a membership in a department from
-// StartedOn on, open-ended.
-func (s *Service) Add(ctx context.Context, by audit.Actor, memberID string, nm NewMembership) (Membership, error) {
+// StartedOn on, open-ended. With a scope that is not club-wide the member
+// must already be in it (duty a, else ErrMemberNotFound) and the
+// department must lie in it (else department_id unknown), both checked in
+// the writing transaction.
+func (s *Service) Add(ctx context.Context, by audit.Actor, sc access.Scope, memberID string, nm NewMembership) (Membership, error) {
 	if err := checkNew(nm); err != nil {
 		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
 	}
 	ms := Membership{ID: NewID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
-	after, err := s.changeMemberships(ctx, by, memberID, s.add(ctx, ms, false))
+	add := s.add(ctx, ms, false, sc)
+	after, err := s.changeMemberships(ctx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
+		if err := s.inScope(ctx, w, memberID, sc); err != nil {
+			return "", nil, err
+		}
+		return add(w)
+	})
 	if err != nil {
 		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
 	}
@@ -331,11 +345,41 @@ func (s *Service) AddTx(ctx context.Context, tx *sql.Tx, by audit.Actor, memberI
 		return false, fmt.Errorf("departments: add membership: %w", err)
 	}
 	ms := Membership{ID: NewID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
-	after, err := s.changeMembershipsTx(ctx, tx, by, memberID, s.add(ctx, ms, onlyIfNone))
+	after, err := s.changeMembershipsTx(ctx, tx, by, memberID, s.add(ctx, ms, onlyIfNone, access.Scope{All: true}))
 	if err != nil {
 		return false, fmt.Errorf("departments: add membership: %w", err)
 	}
 	return find(after, ms.ID).ID != "", nil
+}
+
+// AddNewTx is AddTx for "new member with a department": the member
+// memberID was created in tx just now and gets its first membership. A
+// new member is in no scope yet, so with a scope only the department must
+// lie in it (else department_id unknown, duty a). A member that has a
+// membership already is refused as unknown: this is no way to pull an
+// existing member into a scope.
+func (s *Service) AddNewTx(ctx context.Context, tx *sql.Tx, by audit.Actor, sc access.Scope, memberID string, nm NewMembership) (Membership, error) {
+	if err := checkActor(by); err != nil {
+		return Membership{}, err
+	}
+	if !ValidID(memberID) {
+		return Membership{}, ErrMemberNotFound
+	}
+	if err := checkNew(nm); err != nil {
+		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
+	}
+	ms := Membership{ID: NewID(), MemberID: memberID, DepartmentID: nm.DepartmentID, FeeTypeID: nm.FeeTypeID, StartedOn: nm.StartedOn}
+	add := s.add(ctx, ms, false, sc)
+	after, err := s.changeMembershipsTx(ctx, tx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
+		if len(w.before) > 0 {
+			return "", nil, ErrMemberNotFound
+		}
+		return add(w)
+	})
+	if err != nil {
+		return Membership{}, fmt.Errorf("departments: add membership: %w", err)
+	}
+	return find(after, ms.ID), nil
 }
 
 // checkNew checks the fields of nm that need no transaction.
@@ -355,8 +399,12 @@ func checkNew(nm NewMembership) error {
 }
 
 // add returns the write of Add for changeMemberships.
-func (s *Service) add(ctx context.Context, ms Membership, onlyIfNone bool) func(w membershipWrite) (string, map[string]string, error) {
+// A department outside sc answers like one that does not exist.
+func (s *Service) add(ctx context.Context, ms Membership, onlyIfNone bool, sc access.Scope) func(w membershipWrite) (string, map[string]string, error) {
 	return func(w membershipWrite) (string, map[string]string, error) {
+		if !sc.Has(ms.DepartmentID) {
+			return "", nil, &ValidationError{Fields: map[string]string{"department_id": CodeUnknown}}
+		}
 		if onlyIfNone && slices.ContainsFunc(w.before, func(o Membership) bool { return o.DepartmentID == ms.DepartmentID }) {
 			return "", nil, nil
 		}
@@ -368,7 +416,7 @@ func (s *Service) add(ctx context.Context, ms Membership, onlyIfNone bool) func(
 			return "", nil, &ValidationError{Fields: map[string]string{"department_id": CodeUnknown}}
 		}
 		fields := map[string]string{}
-		if err := checkFeeType(ctx, w.tx, fields, ms.FeeTypeID, ms.DepartmentID); err != nil {
+		if err := checkFeeType(ctx, w.tx, sc, fields, ms.FeeTypeID, ms.DepartmentID); err != nil {
 			return "", nil, err
 		}
 		checkPeriod(fields, w.member, ms, w.before, "started_on")
@@ -389,8 +437,10 @@ func (s *Service) add(ctx context.Context, ms Membership, onlyIfNone bool) func(
 
 // UpdateMembership corrects fee type, start or end of the membership id
 // of the member memberID. If nothing changes, it writes and records
-// nothing.
-func (s *Service) UpdateMembership(ctx context.Context, by audit.Actor, memberID, id string, c MembershipChanges) (Membership, error) {
+// nothing. With a scope that is not club-wide the member must be in it
+// (duty a) and the membership must lie in it (duty b), else
+// ErrMemberNotFound or ErrNotFound, checked in the writing transaction.
+func (s *Service) UpdateMembership(ctx context.Context, by audit.Actor, sc access.Scope, memberID, id string, c MembershipChanges) (Membership, error) {
 	fields := map[string]string{}
 	if c.StartedOn != nil {
 		checkDate(fields, "started_on", *c.StartedOn)
@@ -405,7 +455,10 @@ func (s *Service) UpdateMembership(ctx context.Context, by audit.Actor, memberID
 		return Membership{}, ErrNotFound
 	}
 	after, err := s.changeMemberships(ctx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
-		ms, err := membershipIn(ctx, w.tx, id, memberID, "", "")
+		if err := s.inScope(ctx, w, memberID, sc); err != nil {
+			return "", nil, err
+		}
+		ms, err := scopedMembership(ctx, w.tx, id, memberID, sc)
 		if err != nil {
 			return "", nil, err
 		}
@@ -424,7 +477,7 @@ func (s *Service) UpdateMembership(ctx context.Context, by audit.Actor, memberID
 		}
 		fields := map[string]string{}
 		if c.FeeTypeID != nil {
-			if err := checkFeeType(ctx, w.tx, fields, ms.FeeTypeID, ms.DepartmentID); err != nil {
+			if err := checkFeeType(ctx, w.tx, sc, fields, ms.FeeTypeID, ms.DepartmentID); err != nil {
 				return "", nil, err
 			}
 		}
@@ -450,12 +503,16 @@ func (s *Service) UpdateMembership(ctx context.Context, by audit.Actor, memberID
 
 // RemoveMembership deletes the membership id of the member memberID, an
 // entry made by mistake. A membership that ended is ended, not removed.
-func (s *Service) RemoveMembership(ctx context.Context, by audit.Actor, memberID, id string) error {
+// sc limits it as in UpdateMembership.
+func (s *Service) RemoveMembership(ctx context.Context, by audit.Actor, sc access.Scope, memberID, id string) error {
 	if !ValidID(id) {
 		return ErrNotFound
 	}
 	_, err := s.changeMemberships(ctx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
-		ms, err := membershipIn(ctx, w.tx, id, memberID, "", "")
+		if err := s.inScope(ctx, w, memberID, sc); err != nil {
+			return "", nil, err
+		}
+		ms, err := scopedMembership(ctx, w.tx, id, memberID, sc)
 		if err != nil {
 			return "", nil, err
 		}
@@ -474,8 +531,8 @@ func (s *Service) RemoveMembership(ctx context.Context, by audit.Actor, memberID
 // type feeTypeID from the day on: the membership ends the day before, a
 // new one of the same department starts on with the new fee type and the
 // old end. Both happen in one transaction with one audit entry. It returns
-// the new membership.
-func (s *Service) ChangeFee(ctx context.Context, by audit.Actor, memberID, id, feeTypeID, on string) (Membership, error) {
+// the new membership. sc limits it as in UpdateMembership.
+func (s *Service) ChangeFee(ctx context.Context, by audit.Actor, sc access.Scope, memberID, id, feeTypeID, on string) (Membership, error) {
 	fields := map[string]string{}
 	switch {
 	case feeTypeID == "":
@@ -492,12 +549,15 @@ func (s *Service) ChangeFee(ctx context.Context, by audit.Actor, memberID, id, f
 	}
 	succID := NewID()
 	after, err := s.changeMemberships(ctx, by, memberID, func(w membershipWrite) (string, map[string]string, error) {
-		old, err := membershipIn(ctx, w.tx, id, memberID, "", "")
+		if err := s.inScope(ctx, w, memberID, sc); err != nil {
+			return "", nil, err
+		}
+		old, err := scopedMembership(ctx, w.tx, id, memberID, sc)
 		if err != nil {
 			return "", nil, err
 		}
 		fields := map[string]string{}
-		if err := checkFeeType(ctx, w.tx, fields, feeTypeID, old.DepartmentID); err != nil {
+		if err := checkFeeType(ctx, w.tx, sc, fields, feeTypeID, old.DepartmentID); err != nil {
 			return "", nil, err
 		}
 		switch {
@@ -683,6 +743,67 @@ func MembersInScope(ctx context.Context, q Querier, deptIDs []string, day string
 // MembersInScope is MembersInScope on today.
 func (s *Service) MembersInScope(ctx context.Context, deptIDs []string) ([]string, error) {
 	return MembersInScope(ctx, s.st.DB(), deptIDs, s.today())
+}
+
+// MemberScope tells, in one query in q (*sql.DB or the writing *sql.Tx),
+// how the member memberID stands to a scope over the departments deptIDs
+// (sub-departments already included) on day (YYYY-MM-DD). in: the scope
+// covers the member as MembersInScope does. outside: some membership of
+// the member, an ended one included, lies in a department outside deptIDs;
+// such a member is not only in the scope (duty c). A member that does not
+// exist is neither.
+func MemberScope(ctx context.Context, q Querier, memberID string, deptIDs []string, day string) (in, outside bool, err error) {
+	depts, err := json.Marshal(nonNil(deptIDs))
+	if err != nil {
+		return false, false, err
+	}
+	err = q.QueryRowContext(ctx, `SELECT
+		EXISTS (SELECT 1 FROM department_memberships dm JOIN members m ON m.id = dm.member_id
+			WHERE `+effectiveFrom+` AND dm.member_id = ?3 AND dm.department_id IN (SELECT value FROM json_each(?2))),
+		EXISTS (SELECT 1 FROM department_memberships dm
+			WHERE dm.member_id = ?3 AND dm.department_id NOT IN (SELECT value FROM json_each(?2)))`,
+		day, string(depts), memberID).Scan(&in, &outside)
+	if err != nil {
+		return false, false, fmt.Errorf("departments: scope of a member: %w", err)
+	}
+	return in, outside, nil
+}
+
+// MemberScope is MemberScope on today in the database.
+func (s *Service) MemberScope(ctx context.Context, memberID string, deptIDs []string) (in, outside bool, err error) {
+	return MemberScope(ctx, s.st.DB(), memberID, deptIDs, s.today())
+}
+
+// inScope checks duty (a) in the writing transaction: with a scope, the
+// member must already be in it, otherwise it answers like a member that
+// does not exist. Club-wide it checks nothing.
+func (s *Service) inScope(ctx context.Context, w membershipWrite, memberID string, sc access.Scope) error {
+	if sc.All {
+		return nil
+	}
+	in, _, err := MemberScope(ctx, w.tx, memberID, sc.Departments, s.today())
+	if err != nil {
+		return err
+	}
+	if !in {
+		return ErrMemberNotFound
+	}
+	return nil
+}
+
+// scopedMembership loads the membership id of the member memberID in the
+// writing transaction (duty b): bound to its member, and with a scope only
+// if its department lies in it; otherwise ErrNotFound, as for one that
+// does not exist.
+func scopedMembership(ctx context.Context, tx *sql.Tx, id, memberID string, sc access.Scope) (Membership, error) {
+	ms, err := membershipIn(ctx, tx, id, memberID, "", "")
+	if err != nil {
+		return Membership{}, err
+	}
+	if !sc.Has(ms.DepartmentID) {
+		return Membership{}, ErrNotFound
+	}
+	return ms, nil
 }
 
 func membersWhere(ctx context.Context, q Querier, cond string, deptIDs, feeTypeIDs []string, day string) ([]string, error) {

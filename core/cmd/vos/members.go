@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"text/tabwriter"
@@ -95,11 +96,16 @@ func (c *cli) membersAdd(args []string) error {
 	given := set.String("given-name", "", "given name")
 	family := set.String("family-name", "", "family name")
 	joined := set.String("joined-on", "", "date of joining, YYYY-MM-DD")
+	dept := set.String("department", "", "id of a department the member belongs to from --joined-on (vos departments list)")
+	fee := set.String("fee-type", "", "id of a fee type of --department")
 	if _, err := parse(set, args, 0); err != nil {
 		return err
 	}
 	if *given == "" || *family == "" || *joined == "" {
 		return usagef("members add: --given-name, --family-name and --joined-on are required")
+	}
+	if *fee != "" && *dept == "" {
+		return usagef("members add: --fee-type needs --department")
 	}
 	if err := checkDate("--joined-on", *joined); err != nil {
 		return err
@@ -110,7 +116,16 @@ func (c *cli) membersAdd(args []string) error {
 	}
 	var m member
 	body := map[string]string{"given_name": *given, "family_name": *family, "joined_on": *joined}
+	if *dept != "" {
+		body["department_id"] = *dept
+	}
+	if *fee != "" {
+		body["fee_type_id"] = *fee
+	}
 	if err := cl.do(c.ctx, "POST", membersPath, body, &m); err != nil {
+		if fieldCode(err, "department_id") == "required" {
+			return errDepartmentRequired
+		}
 		return err
 	}
 	fmt.Fprintln(c.stdout, m.ID)
@@ -145,6 +160,21 @@ func (c *cli) membersLeave(args []string) error {
 	}
 	fmt.Fprintf(c.stdout, "Member %s leaves on %s (status: %s).\n", m.ID, *on, m.Status)
 	return nil
+}
+
+// errDepartmentRequired explains a 400 with department_id = required: the
+// account may write members only for some departments, so a new member
+// needs one of them.
+var errDepartmentRequired = errors.New("a department is needed: your role lets you add members only to some departments; " +
+	"add --department <id> (see vos departments list)")
+
+// fieldCode returns the code the core gave for field in a 400, or "".
+func fieldCode(err error, field string) string {
+	var ae *apiError
+	if errors.As(err, &ae) && ae.status == http.StatusBadRequest {
+		return ae.fields[field]
+	}
+	return ""
 }
 
 // errLeaveForbidden explains a 403 of leaving that names no right, in the
