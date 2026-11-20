@@ -2,7 +2,8 @@
  * Material 3 design tokens for Tailwind 4 and shadcn/ui.
  * Import after tailwindcss: @import "tailwindcss"; @import "@vereinos/ui/tokens.css";
  * Colours come only from --md-sys-color-*, which applyTheme() sets at runtime
- * from the club colour. This file holds no colour values of its own.
+ * from the club colour. The only colour values of this file are the subject
+ * colours below: fixed by their trade, not by the club colour.
  */
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -38,6 +39,26 @@
   --md-sys-shape-corner-large: 16px;
   --md-sys-shape-corner-extra-large: 28px;
   --md-sys-shape-corner-full: 9999px;
+
+  /*
+   * Subject colours: the international marking colours of queens by year
+   * (1/6 white, 2/7 yellow, 3/8 red, 4/9 green, 5/0 blue). A dot in such a
+   * colour always has its name as text beside it and an outline, so it
+   * never carries meaning alone.
+   */
+  --vos-queen-white: #ffffff;
+  --vos-queen-yellow: #f2c200;
+  --vos-queen-red: #d32f2f;
+  --vos-queen-green: #2e7d32;
+  --vos-queen-blue: #1565c0;
+}
+
+.dark {
+  --vos-queen-white: #ececec;
+  --vos-queen-yellow: #f5d04a;
+  --vos-queen-red: #ef6c6c;
+  --vos-queen-green: #66bb6a;
+  --vos-queen-blue: #64a5f0;
 }
 
 @theme inline {
@@ -99,6 +120,13 @@
   /* QR codes stay dark on light in both modes, see applyTheme() */
   --color-qr-fg: var(--vos-qr-fg);
   --color-qr-bg: var(--vos-qr-bg);
+
+  /* Queen marking colours: bg-queen-white … bg-queen-blue */
+  --color-queen-white: var(--vos-queen-white);
+  --color-queen-yellow: var(--vos-queen-yellow);
+  --color-queen-red: var(--vos-queen-red);
+  --color-queen-green: var(--vos-queen-green);
+  --color-queen-blue: var(--vos-queen-blue);
 
   /* M3 shapes: rounded-extra-small … rounded-extra-large */
   --radius-extra-small: var(--md-sys-shape-corner-extra-small);

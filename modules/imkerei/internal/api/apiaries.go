@@ -302,7 +302,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var stock *store.StockError
 	var honey *store.HoneyError
 	var sale *store.SaleError
+	var queen *store.QueenError
 	switch {
+	case errors.As(err, &queen):
+		writeError(w, http.StatusBadRequest, queen.Msg)
+	case errors.Is(err, store.ErrQueenOtherOwner):
+		writeError(w, http.StatusForbidden, "A queen can only move between hives of the same owner")
+	case errors.Is(err, store.ErrQueenWithoutHive):
+		writeError(w, http.StatusForbidden, "A queen without a hive belongs to a keeper")
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
 	case errors.As(err, &split) && split.Missing:

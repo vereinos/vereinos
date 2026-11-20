@@ -396,5 +396,6 @@
       "role": "OWNER"
     }
   ],
-  "taskSettings": null
+  "taskSettings": null,
+  "queens": []
 }

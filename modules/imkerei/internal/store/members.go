@@ -505,6 +505,8 @@ type Export struct {
 	SalesSettings *SalesSettingsExport
 	Sales         []Sale
 	Customers     []Customer
+	// Queens are its queens with their events, oldest first.
+	Queens []QueenExport
 	// Tasks are the tasks at its own apiaries, oldest first;
 	// TaskSettings its setting of notifications, nil without one.
 	Tasks        []Task
@@ -666,6 +668,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if out.SalesSettings, out.Sales, out.Customers, err = s.salesExport(ctx, sub); err != nil {
 		return Export{}, err
 	}
+	if out.Queens, err = s.ownQueens(ctx, sub); err != nil {
+		return Export{}, err
+	}
 	var missing string
 	err = s.db.QueryRowContext(ctx, `SELECT missing_since FROM missing_authors WHERE sub = ?`, sub).Scan(&missing)
 	switch {
@@ -746,7 +751,7 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 // apiaries of others, and the link to it as the creator of inspections,
 // actions, quick checks and varroa counts there (they stay with their keeper) with the
 // time it went missing, its keeper data, its customers with their links to
-// sales and its setting of sales. Its sales stay until their
+// sales, its setting of sales and its queens with their events. Its sales stay until their
 // retain_until (Art. 17(3)(b) GDPR). Its purchases of veterinary medicines and the
 // treatments at its hives are held for the medicine record first, as long
 // as the record lasts (holdEnd, Art. 17(3)(b) GDPR); the held entries stay,
@@ -765,6 +770,10 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE owner_sub = ?`, sub); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
+		// Queens without a hive are left; those in hives went with them.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM queens WHERE owner_sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		// R4 (open): lots and fillings go with the keeper like everything

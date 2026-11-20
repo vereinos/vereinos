@@ -72,6 +72,9 @@ type Hive struct {
 	Boxes []Box
 	// Last is what the last two completed inspections tell (read only).
 	Last InspectionStats
+	// ActiveQueen is the current queen (ACTIVE or VIRGIN), nil without
+	// one (read only).
+	ActiveQueen *Queen
 }
 
 // InspectionStats sums up the last two completed inspections of a hive.
@@ -175,7 +178,7 @@ func (s *Store) Hives(ctx context.Context, actor Actor, f HiveFilter) ([]Hive, e
 	return list, nil
 }
 
-// fillHives loads the inspection stats and, if boxes, the boxes of
+// fillHives loads the inspection stats, the current queens and, if boxes, the boxes of
 // hives, with a constant number of queries.
 func fillHives(ctx context.Context, q querier, hives []Hive, boxes bool) error {
 	if len(hives) == 0 {
@@ -189,6 +192,10 @@ func fillHives(ctx context.Context, q querier, hives []Hive, boxes bool) error {
 	if err != nil {
 		return err
 	}
+	queens, err := currentQueens(ctx, q, ids)
+	if err != nil {
+		return err
+	}
 	var byHive map[string][]Box
 	if boxes {
 		if byHive, err = boxesOf(ctx, q, ids); err != nil {
@@ -198,6 +205,9 @@ func fillHives(ctx context.Context, q querier, hives []Hive, boxes bool) error {
 	for i := range hives {
 		h := &hives[i]
 		h.Last = stats[h.ID]
+		if qu, ok := queens[h.ID]; ok {
+			h.ActiveQueen = &qu
+		}
 		if boxes {
 			h.Boxes = byHive[h.ID]
 			if h.Boxes == nil {

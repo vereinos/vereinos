@@ -995,7 +995,8 @@
       "title": "Königin und Notiz",
       "queen": "Verbleib der Königin",
       "notes": "Notiz (optional)",
-      "notesHint": "Steht an beiden Völkern."
+      "notesHint": "Steht an beiden Völkern.",
+      "withQueen": "{{option}} – {{queen}}"
     },
     "summary": {
       "title": "Zusammenfassung",
@@ -1054,7 +1055,8 @@
         "batches": "Er wurde in einer Sammel-Durchsicht schon bearbeitet oder ausgelassen.",
         "daughterChanged": "Er wurde nach dem Bilden geändert, etwa der Name oder das Datum des Ablegers.",
         "daughterChangedAt": "Er wurde am {{date}} geändert, etwa der Name oder das Datum des Ablegers.",
-        "unknown": "Er hat schon eigene Einträge."
+        "unknown": "Er hat schon eigene Einträge.",
+        "queens": "In ihm ist schon eine andere Königin eingetragen."
       }
     }
   },
@@ -2287,6 +2289,131 @@
       "none": "Wähle mindestens einen Schritt, oder schließe mit „Jetzt nicht“.",
       "plan": "Folgeschritte planen",
       "added": "Aufgaben angelegt. Du findest sie auf „Heute“ und in der Übersicht."
+    }
+  },
+  "queen": {
+    "title": "Königin",
+    "none": "Für dieses Volk ist keine Königin eingetragen.",
+    "offline": "Die Königin ist nur mit Netz zu sehen.",
+    "add": "Königin eintragen",
+    "requeen": "Umweiseln",
+    "edit": "Bearbeiten",
+    "remove": "Entfernen",
+    "yes": "Ja",
+    "no": "Nein",
+    "notSet": "Keine Angabe",
+    "field": {
+      "year": "Jahrgang",
+      "marked": "Gezeichnet",
+      "clipped": "Geschnitten",
+      "source": "Herkunft",
+      "line": "Linie",
+      "since": "Seit",
+      "status": "Status",
+      "markColor": "Zeichenfarbe",
+      "yearColor": "Farbe des Jahrgangs"
+    },
+    "color": {
+      "WHITE": "Weiß",
+      "YELLOW": "Gelb",
+      "RED": "Rot",
+      "GREEN": "Grün",
+      "BLUE": "Blau"
+    },
+    "colorLower": {
+      "WHITE": "weiß",
+      "YELLOW": "gelb",
+      "RED": "rot",
+      "GREEN": "grün",
+      "BLUE": "blau"
+    },
+    "noColor": "Ohne Jahrgang keine Farbe",
+    "status": {
+      "VIRGIN": "Unbegattet",
+      "ACTIVE": "Aktiv",
+      "REPLACED": "Ersetzt",
+      "DEAD": "Tot",
+      "UNKNOWN": "Unbekannt"
+    },
+    "source": {
+      "OWN_REARING": "Eigene Nachzucht",
+      "PURCHASED": "Gekauft",
+      "SWARM": "Schwarm",
+      "SUPERSEDURE": "Stille Umweiselung"
+    },
+    "hint": {
+      "label": "Gesuchte Königin",
+      "markedColor": "Gezeichnet, {{color}} ({{year}})",
+      "markedNoYear": "Gezeichnet, Jahrgang unbekannt",
+      "unmarked": "Nicht gezeichnet ({{year}})",
+      "unmarkedNoYear": "Nicht gezeichnet"
+    },
+    "history": {
+      "title": "Verlauf",
+      "empty": "Noch nichts im Verlauf.",
+      "queen": "Königin {{year}}",
+      "queenNoYear": "Königin ohne Jahrgang",
+      "event": {
+        "INSTALL": "Eingeweiselt",
+        "REQUEEN": "Umgeweiselt",
+        "SPLIT": "Mit dem Ableger umgezogen",
+        "SPLIT_UNDO": "Zurück ins Volk (Ableger rückgängig)",
+        "REMOVED": "Aus dem Volk genommen"
+      },
+      "removed": {
+        "DEAD": "Aus dem Volk genommen – tot",
+        "UNKNOWN": "Aus dem Volk genommen – Verbleib unbekannt"
+      },
+      "transferTo": "In das Volk „{{name}}“ gesetzt",
+      "transferOut": "In ein anderes Volk gesetzt",
+      "transferFrom": "Aus dem Volk „{{name}}“ hierher gesetzt",
+      "transferIn": "Aus einem anderen Volk hierher gesetzt"
+    },
+    "removeDialog": {
+      "title": "Königin entfernen?",
+      "text": "Die Königin wird aus dem Volk genommen und bleibt nur im Verlauf. Danach ist für das Volk keine Königin eingetragen.",
+      "legend": "Was ist mit ihr?",
+      "DEAD": "Sie ist tot",
+      "UNKNOWN": "Verbleib unbekannt"
+    },
+    "reminder": {
+      "title": "Angefangene Königin vom {{date}}",
+      "text": "Du hast hier eine Königin angefangen und gemerkt.",
+      "resume": "Fortsetzen",
+      "drop": "Jetzt nicht"
+    },
+    "form": {
+      "titleNew": "Königin eintragen",
+      "titleRequeen": "Umweiseln",
+      "titleEdit": "Königin bearbeiten",
+      "subtitle": "Volk: {{name}}",
+      "requeenHint": "Die bisherige Königin ({{queen}}) gilt danach als ersetzt.",
+      "steps": "Schritte",
+      "stepOf": "Schritt {{n}} von {{total}}",
+      "step1": "Königin",
+      "step2": "Einweiselung",
+      "year": "Jahrgang",
+      "yearHint": "Leer lassen, wenn er nicht bekannt ist.",
+      "yearError": "Bitte einen Jahrgang zwischen 1900 und 2200 oder nichts.",
+      "colorLive": "Zeichenfarbe: {{color}}",
+      "marked": "Gezeichnet",
+      "clipped": "Flügel geschnitten",
+      "source": "Herkunft",
+      "day": "Datum der Einweiselung",
+      "dayError": "Bitte ein Datum.",
+      "line": "Linie (optional)",
+      "notes": "Notiz (optional)",
+      "notesHint": "Linie und Notiz können Personen nennen, etwa die Züchterin oder den Züchter.",
+      "summary": "Zusammenfassung",
+      "back": "Zurück",
+      "next": "Weiter",
+      "save": "Speichern",
+      "later": "Später",
+      "laterHint": "Später merkt sich Jahrgang, Merkmale, Herkunft und Datum auf diesem Gerät für höchstens 7 Tage. Linie und Notiz werden nicht gemerkt.",
+      "laterFailed": "Dieser Browser kann nichts merken. Trage die Königin jetzt ein oder fange später neu an.",
+      "notNow": "Jetzt nicht",
+      "yearColorLive": "Farbe des Jahrgangs: {{color}}",
+      "dayFuture": "Das Datum liegt in der Zukunft. Bitte heute oder früher."
     }
   }
 }

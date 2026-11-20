@@ -43,6 +43,7 @@ import { SalesReportPage } from '@/pages/sales/report';
 import { SaleDetailPage } from '@/pages/sales/sale-detail';
 import { SaleListPage } from '@/pages/sales/sale-list';
 import { SalesSettingsPage } from '@/pages/sales/settings';
+import { QueenFormPage } from '@/pages/queen-form';
 import { SplitWizardPage } from '@/pages/split-wizard';
 import { TreatmentProductsPage } from '@/pages/treatment-products';
 import { VarroaThresholdsPage } from '@/pages/varroa-thresholds';
@@ -128,6 +129,7 @@ export function App() {
         <Route path="/hives/:id/edit" element={<HiveEditPage />} />
         <Route path="/hives/:id/boxes" element={<BoxConfiguratorPage />} />
         <Route path="/hives/:id/split" element={<SplitWizardPage />} />
+        <Route path="/hives/:id/queen" element={<QueenFormPage />} />
         <Route path="/hives/:hiveId/inspections/create" element={<InspectionCreatePage />} />
         <Route path="/inspections/:id" element={<InspectionDetailPage />} />
         {/* The keys force a fresh mount: record redirects to edit (<Navigate replace>), and React

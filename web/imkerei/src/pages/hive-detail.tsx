@@ -1,8 +1,8 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/hive/hive-detail-page (page.tsx, hive-header-stats.tsx,
 // hive-status.tsx, box-configurator/BoxStack.tsx as a compact stack to
-// read) and the charts below the inspections; without queens and timeline
-// (later stages).
+// read) and the charts below the inspections; the queen in her own section
+// (components/queen.tsx); without timeline (a later stage).
 import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,6 +29,7 @@ import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PlanNext, type PlanNextState } from '@/components/plan-next';
 import { OfflinePlanned, PlannedInspections } from '@/components/planning';
+import { QueenSection } from '@/components/queen';
 import { QuickCheckButton, QuickChecks } from '@/components/quick-check';
 import { ScoreList } from '@/components/score';
 import { VarroaSection } from '@/components/varroa-count';
@@ -418,6 +419,8 @@ export function HiveDetailPage() {
       </dl>
 
       <ScoreList score={{ ...h.hiveScore, warnings: h.lastInspectionWarnings }} title={t('score.hiveTitle')} />
+
+      <QueenSection hive={h} canEdit={canEdit} />
 
       <section className="flex flex-col gap-3" aria-labelledby="boxes-title">
         <div className="flex flex-wrap items-center justify-between gap-2">

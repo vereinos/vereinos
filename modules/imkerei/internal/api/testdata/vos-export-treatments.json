@@ -282,5 +282,6 @@
   "sales": [],
   "customers": [],
   "tasks": [],
-  "taskSettings": null
+  "taskSettings": null,
+  "queens": []
 }

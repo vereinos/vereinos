@@ -38,6 +38,8 @@ type roundHiveJSON struct {
 	LastTreatment    *string        `json:"lastTreatment"`
 	OpenInspectionID *string        `json:"openInspectionId"`
 	DoneInspectionID *string        `json:"doneInspectionId"`
+	// ActiveQueen is the queen to look for, null without one.
+	ActiveQueen *activeQueenJSON `json:"activeQueen"`
 }
 
 type roundJSON struct {
@@ -55,7 +57,7 @@ func roundOut(r store.Round) roundJSON {
 	for _, h := range r.Hives {
 		rh := roundHiveJSON{
 			ID: h.ID, Name: h.Name, Status: levelOK, Alerts: []string{},
-			OpenInspectionID: h.OpenInspection, DoneInspectionID: h.DoneInspection,
+			OpenInspectionID: h.OpenInspection, DoneInspectionID: h.DoneInspection, ActiveQueen: activeQueenOut(h.ActiveQueen),
 		}
 		if h.Warn {
 			rh.Status = levelWarn

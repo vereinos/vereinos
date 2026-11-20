@@ -3,7 +3,8 @@
 // apps/backend/src/hives/split.service.ts for the fields: frames per brood
 // box, the new hive, what happened to the queen and a note. A page of
 // three steps instead of a dialog (architecture 7), without the choice of
-// a queen (stage 3), without followUpDays and without Radix. "Später"
+// a queen (the current queen of the mother moves with MOVED_TO_NEW; the
+// options name her), without followUpDays and without Radix. "Später"
 // keeps the steps on this device (lib/drafts.ts), never the note.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, Bookmark, Split } from 'lucide-react';
@@ -20,11 +21,13 @@ import { useApiaries, useApiary, useHive, useSplitHive } from '@/api/hooks';
 import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
+import { useQueenHintText } from '@/components/queen';
 import { ErrorView, ForbiddenPage, Loading, MutationError, statusOf } from '@/components/states';
 import { dropSplitDraft, loadSplitDraft, saveSplitDraft, type SplitDraft, type SplitStep } from '@/lib/drafts';
 import { formatDate, localDay, toInstant } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
 import {
+  type ActiveQueen,
   type Apiary,
   type Box,
   type Hive,
@@ -248,10 +251,14 @@ function HiveStep({ form, targets }: { form: UseFormReturn<Values>; targets: Api
   );
 }
 
-function QueenStep({ form }: { form: UseFormReturn<Values> }) {
+/** The options name the current queen of the mother where she stays or moves. */
+function QueenStep({ form, queen }: { form: UseFormReturn<Values>; queen: ActiveQueen | null }) {
   const { t } = useTranslation();
+  const hint = useQueenHintText();
   const id = useId();
   const errors = form.formState.errors;
+  const label = (q: QueenDisposition) =>
+    queen && q !== 'NEW_IS_QUEENLESS' ? t('split.step3.withQueen', { option: t(`queenDisposition.${q}`), queen: hint(queen) }) : t(`queenDisposition.${q}`);
   return (
     <div className="flex flex-col gap-4">
       <fieldset
@@ -263,7 +270,7 @@ function QueenStep({ form }: { form: UseFormReturn<Values> }) {
         {QUEEN_DISPOSITIONS.map((q) => (
           <label key={q} className="text-body-large flex min-h-12 items-center gap-3">
             <input type="radio" value={q} className="accent-primary size-5" {...form.register('queenDisposition')} />
-            {t(`queenDisposition.${q}`)}
+            {label(q)}
           </label>
         ))}
         {errors.queenDisposition?.message && (
@@ -417,7 +424,7 @@ function SplitForm({
       )}
       {step === 1 && <FramesStep form={form} totalError={totalError} />}
       {step === 2 && <HiveStep form={form} targets={targets} />}
-      {step === 3 && <QueenStep form={form} />}
+      {step === 3 && <QueenStep form={form} queen={hive.activeQueen ?? null} />}
       {step === 4 && <Summary form={form} targets={targets} />}
       <SplitError error={split.error} />
       {step === 4 && offline.reason}
