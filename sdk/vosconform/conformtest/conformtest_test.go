@@ -24,7 +24,10 @@ import (
 type refModule struct {
 	// records is the contract of /vos/records, vosconform.Records if empty.
 	records string
-	mu      sync.Mutex
+	// members makes it know members (subject_kind=member) under the key
+	// "member:" + pseudonym; the others break that in one way each.
+	members, ignoreKind, noReport, acceptUnknown bool
+	mu                                           sync.Mutex
 	notes   map[string][]string
 	held    map[string][]string
 	file    map[string]string
@@ -38,13 +41,33 @@ func (m *refModule) write(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func (m *refModule) subject(w http.ResponseWriter, r *http.Request) (string, bool) {
+// subject returns the key of the subject of r and whether it is a member.
+func (m *refModule) subject(w http.ResponseWriter, r *http.Request) (string, bool, bool) {
 	s := r.URL.Query()["subject"]
 	if len(s) != 1 || s[0] == "" || len(s[0]) > 256 {
 		m.write(w, http.StatusBadRequest, map[string]string{"error": "subject_required"})
-		return "", false
+		return "", false, false
 	}
-	return s[0], true
+	kind := r.URL.Query()["subject_kind"]
+	switch {
+	case !m.members || m.ignoreKind || len(kind) == 0 || (len(kind) == 1 && kind[0] == "account"):
+		return s[0], false, true
+	case len(kind) == 1 && kind[0] == "member":
+		return "member:" + s[0], true, true
+	case m.acceptUnknown:
+		return s[0], false, true
+	}
+	m.write(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
+	return "", false, false
+}
+
+// envelope is the start of an answer of export or erase for a member or not.
+func (m *refModule) envelope(contract string, member bool) map[string]any {
+	doc := map[string]any{"contract": contract, "module": "ref"}
+	if member && !m.noReport {
+		doc["subject_kind"] = "member"
+	}
+	return doc
 }
 
 func (m *refModule) only(method string, h http.HandlerFunc) http.HandlerFunc {
@@ -77,7 +100,7 @@ func (m *refModule) handler() http.Handler {
 		m.write(w, 200, doc)
 	}))
 	mux.HandleFunc("/vos/export", m.only("GET", func(w http.ResponseWriter, r *http.Request) {
-		s, ok := m.subject(w, r)
+		s, member, ok := m.subject(w, r)
 		if !ok {
 			return
 		}
@@ -89,10 +112,12 @@ func (m *refModule) handler() http.Handler {
 			files = append(files, map[string]any{"id": "f-1", "name": "a.txt", "type": "text/plain", "size": len(c), "sha256": hex.EncodeToString(sum[:])})
 		}
 		data := map[string]any{"notes": append([]string{}, m.notes[s]...), "held": append([]string{}, m.held[s]...)}
-		m.write(w, 200, map[string]any{"contract": vosconform.Export, "module": "ref", "data": data, "files": files})
+		doc := m.envelope(vosconform.Export, member)
+		doc["data"], doc["files"] = data, files
+		m.write(w, 200, doc)
 	}))
 	mux.HandleFunc("/vos/export/files/{id}", m.only("GET", func(w http.ResponseWriter, r *http.Request) {
-		s, ok := m.subject(w, r)
+		s, _, ok := m.subject(w, r)
 		if !ok {
 			return
 		}
@@ -107,7 +132,7 @@ func (m *refModule) handler() http.Handler {
 		_, _ = w.Write([]byte(c))
 	}))
 	mux.HandleFunc("/vos/erase", m.only("POST", func(w http.ResponseWriter, r *http.Request) {
-		s, ok := m.subject(w, r)
+		s, member, ok := m.subject(w, r)
 		if !ok {
 			return
 		}
@@ -119,7 +144,9 @@ func (m *refModule) handler() http.Handler {
 		if len(m.held[s]) > 0 {
 			retained = append(retained, "held")
 		}
-		m.write(w, 200, map[string]any{"contract": vosconform.Erase, "module": "ref", "status": "erased", "retained": retained})
+		doc := m.envelope(vosconform.Erase, member)
+		doc["status"], doc["retained"] = "erased", retained
+		m.write(w, 200, doc)
 	}))
 	mux.HandleFunc("/vos/", func(w http.ResponseWriter, r *http.Request) {
 		m.write(w, http.StatusNotFound, map[string]string{"error": "not_found"})
@@ -148,23 +175,33 @@ func TestRunReferenceModule(t *testing.T) {
 		{"records v2, held entry retained", vosconform.RecordsV2, []string{"2026-01-02 Oxalsäure"}, []string{"held"}},
 	}
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			const ada = "pairwise-ada"
-			m := &refModule{
-				records: tc.records,
-				notes:   map[string][]string{ada: {"Notiz"}},
-				held:    map[string][]string{ada: tc.held},
-				file:    map[string]string{ada: strings.Repeat("x", 10)},
-			}
-			Run(t, callOf(m.handler()), Options{
-				ModuleID: "ref", Subject: ada, UnknownSubject: "never-seen",
-				Retained: tc.retained, RetainedData: map[string][]string{"held": {"held"}},
-				RequireRecordsV2: tc.records == vosconform.RecordsV2,
+		for _, members := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, members %v", tc.name, members), func(t *testing.T) {
+				const ada, bert = "pairwise-ada", "member:pseudo-bert"
+				m := &refModule{
+					records: tc.records,
+					members: members,
+					notes:   map[string][]string{ada: {"Notiz"}, bert: {"Beitrag"}},
+					held:    map[string][]string{ada: tc.held, bert: tc.held},
+					file:    map[string]string{ada: strings.Repeat("x", 10), bert: "y"},
+				}
+				opts := Options{
+					ModuleID: "ref", Subject: ada, UnknownSubject: "never-seen",
+					Retained: tc.retained, RetainedData: map[string][]string{"held": {"held"}},
+					RequireRecordsV2: tc.records == vosconform.RecordsV2,
+				}
+				if members {
+					opts.MemberSubject, opts.UnknownMemberSubject = "pseudo-bert", "pseudo-never-seen"
+				}
+				Run(t, callOf(m.handler()), opts)
+				if len(m.notes[ada]) != 0 || m.file[ada] != "" {
+					t.Fatal("Run did not erase the subject")
+				}
+				if members && (len(m.notes[bert]) != 0 || m.file[bert] != "") {
+					t.Fatal("Run did not erase the member")
+				}
 			})
-			if len(m.notes[ada]) != 0 || m.file[ada] != "" {
-				t.Fatal("Run did not erase the subject")
-			}
-		})
+		}
 	}
 }
 
@@ -386,5 +423,47 @@ func TestIsEmpty(t *testing.T) {
 		if got := isEmpty(v); got != tc.empty {
 			t.Errorf("isEmpty(%s) = %v, want %v", tc.json, got, tc.empty)
 		}
+	}
+}
+
+// AC 9: with MemberSubject, a module that ignores subject_kind, does not
+// report it or takes an unknown one fails; one that keeps the contract
+// passes.
+func TestCheckMember(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		module *refModule
+		want   string
+	}{
+		{"keeps the contract", &refModule{members: true}, ""},
+		{"ignores subject_kind", &refModule{members: true, ignoreKind: true}, "subject_kind"},
+		{"does not report subject_kind", &refModule{members: true, noReport: true}, `subject_kind "", want "member"`},
+		{"takes an unknown subject_kind", &refModule{members: true, acceptUnknown: true}, "unknown subject_kind: status 200, want 400"},
+		{"knows no members", &refModule{}, "subject_kind"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := tc.module
+			m.notes = map[string][]string{"pairwise-ada": {"Notiz"}, "member:pseudo-bert": {"Beitrag"}}
+			m.held, m.file = map[string][]string{}, map[string]string{"member:pseudo-bert": "y"}
+			var r recorder
+			checkMember(&r, callOf(m.handler()), Options{ModuleID: "ref", MemberSubject: "pseudo-bert", UnknownMemberSubject: "pseudo-never-seen"})
+			if tc.want == "" {
+				if len(r.errs) > 0 {
+					t.Fatalf("failures: %q", r.errs)
+				}
+				if len(m.notes["member:pseudo-bert"]) != 0 || len(m.notes["pairwise-ada"]) != 1 {
+					t.Fatalf("notes after the checks: %v", m.notes)
+				}
+				return
+			}
+			if !strings.Contains(strings.Join(r.errs, "\n"), tc.want) {
+				t.Fatalf("failures %q, want one with %q", r.errs, tc.want)
+			}
+		})
+	}
+	var r recorder
+	checkMember(&r, callOf((&refModule{members: true}).handler()), Options{ModuleID: "ref", MemberSubject: "pseudo-bert"})
+	if len(r.errs) != 1 || !strings.Contains(r.errs[0], "go together") {
+		t.Fatalf("without UnknownMemberSubject: %q", r.errs)
 	}
 }

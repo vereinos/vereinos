@@ -35,7 +35,7 @@ func TestErase(t *testing.T) {
 	c := New(s, Options{})
 	ctx := context.Background()
 
-	res, err := c.Erase(ctx, vecModule, srv.URL, subject)
+	res, err := c.Erase(ctx, vecModule, srv.URL, subject, SubjectAccount)
 	if err != nil || res.Status != http.StatusOK || string(res.Body) != `{"ok":true}` {
 		t.Fatalf("erase: %+v, %v", res, err)
 	}
@@ -43,8 +43,13 @@ func TestErase(t *testing.T) {
 		t.Fatalf("request: %+v", got)
 	}
 
+	if _, err := c.Erase(ctx, vecModule, srv.URL, subject, SubjectMember); err != nil || got.target != EraseTarget(subject, SubjectMember) ||
+		got.subject != subject {
+		t.Fatalf("erase member: %+v, %v", got, err)
+	}
+
 	big = true
-	if _, err := c.Erase(ctx, vecModule, srv.URL, subject); !errors.Is(err, ErrTooLarge) || strings.Contains(err.Error(), "subject") {
+	if _, err := c.Erase(ctx, vecModule, srv.URL, subject, SubjectAccount); !errors.Is(err, ErrTooLarge) || strings.Contains(err.Error(), "subject") {
 		t.Fatalf("answer over %d bytes: %v", MaxEraseBody, err)
 	}
 }

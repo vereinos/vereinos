@@ -2255,7 +2255,9 @@
       "core_tiles_write": "Show tiles on the desk",
       "core_inbox_deliver": "Deliver documents to the inbox",
       "core_helpers_read": "See the helpers of its users: who works with whom, guests included",
-      "core_departments_read": "Read departments and fee types"
+      "core_departments_read": "Read departments and fee types (no personal data)",
+      "core_memberships_read": "Read the department memberships of members: who is in which department, with fee type, joining and leaving",
+      "core_register_read": "Read the member register: names, joining/leaving and membership number of all members"
     },
     "update": {
       "available": "Version {{version}} available",
@@ -2325,7 +2327,8 @@
     "delete": "Delete now",
     "deleted": "The report has been deleted.",
     "readyHint": "You can download the ZIP file as often as you like within the 24 hours. After that, VereinOS deletes it by itself. Keep the downloaded file safe: it holds all your data.",
-    "noAccount": "This member has no account, so modules do not know them; the report holds the data of the core only.",
+    "noAccount": "This member has no account. The report holds the data of the core and of the modules that know members also without an account (such as for fees).",
+    "memberPart": "{{module}} (data about the member)",
     "problems_one": "There was a problem with {{count}} part. The report in the ZIP file names it:",
     "problems_other": "There were problems with {{count}} parts. The report in the ZIP file names them:",
     "problem": "{{module}}: {{status}}",

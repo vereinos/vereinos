@@ -116,8 +116,10 @@ func (h *Handler) other(of func(ctx context.Context, id string) (Person, error),
 type partJSON struct {
 	Part   string `json:"part"`
 	Module string `json:"module,omitempty"`
-	Status string `json:"status"`
-	Error  string `json:"error,omitempty"`
+	// SubjectKind is "member" for the part of a module about the member.
+	SubjectKind string `json:"subject_kind,omitempty"`
+	Status      string `json:"status"`
+	Error       string `json:"error,omitempty"`
 }
 
 type statusJSON struct {
@@ -142,7 +144,7 @@ func toJSON(st Status) statusJSON {
 	for _, p := range st.Parts {
 		pj := partJSON{Part: "core", Status: p.Status, Error: p.Error}
 		if p.Module != "" {
-			pj.Part, pj.Module = "module", p.Module
+			pj.Part, pj.Module, pj.SubjectKind = "module", p.Module, p.SubjectKind
 		}
 		out.Parts = append(out.Parts, pj)
 	}

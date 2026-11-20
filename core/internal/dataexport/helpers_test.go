@@ -80,6 +80,9 @@ type fakeModule struct {
 	block chan struct{}
 	// hangExport and hangFiles hold those calls until the caller gives up.
 	hangExport, hangFiles bool
+	// ignoreKind answers a call for a member without reporting
+	// subject_kind, like a module that does not know members.
+	ignoreKind bool
 }
 
 func newFakeModule(t *testing.T, s *testSigner, id string) *fakeModule {
@@ -102,8 +105,13 @@ func (fm *fakeModule) calls() []string {
 	return append([]string(nil), fm.targets...)
 }
 
-// exportBody is the answer of /vos/export as the fake module sends it.
-func (fm *fakeModule) exportBody() []byte {
+// exportBody is the answer of /vos/export for an account as the fake
+// module sends it.
+func (fm *fakeModule) exportBody() []byte { return fm.exportBodyFor("") }
+
+// exportBodyFor is the answer of /vos/export for the subject_kind of the
+// call: a member is reported back unless ignoreKind.
+func (fm *fakeModule) exportBodyFor(kind string) []byte {
 	type file struct {
 		ID     string `json:"id"`
 		Name   string `json:"name"`
@@ -121,6 +129,9 @@ func (fm *fakeModule) exportBody() []byte {
 		files = append(files, file{ID: f.ID, Name: f.Name, Type: "application/octet-stream", Size: len(f.Body), SHA256: h})
 	}
 	doc := map[string]any{"contract": "vos-export.v1", "module": fm.id, "data": json.RawMessage(fm.data)}
+	if kind == modcall.SubjectMember && !fm.ignoreKind {
+		doc["subject_kind"] = kind
+	}
 	if files != nil {
 		doc["files"] = files
 	}
@@ -170,7 +181,7 @@ func (fm *fakeModule) serve(w http.ResponseWriter, r *http.Request) {
 			fm.export(w)
 			return
 		}
-		jsonAnswer(http.StatusOK, fm.exportBody())
+		jsonAnswer(http.StatusOK, fm.exportBodyFor(r.URL.Query().Get("subject_kind")))
 	case r.URL.Path == modcall.RecordsPath:
 		if fm.records != nil {
 			fm.records(w)
@@ -245,6 +256,12 @@ func (subjects) Subject(clientID, accountID string) string {
 	return "sub " + clientID + "+" + accountID + "/=&"
 }
 
+// MemberPseudonym holds neither module nor member ID, as the real one.
+func (subjects) MemberPseudonym(moduleID, memberID string) string {
+	sum := sha256.Sum256([]byte(moduleID + "/" + memberID))
+	return "pseudo " + hex.EncodeToString(sum[:8]) + "+/=&"
+}
+
 // clock is a settable time.
 type clock struct {
 	mu sync.Mutex
@@ -271,6 +288,8 @@ type env struct {
 	clock *clock
 	logs  *syncWriter
 	mods  []Module
+	// memberMods are the modules that may know members without an account.
+	memberMods []string
 }
 
 var testKey = bytes.Repeat([]byte{0x5a}, audit.KeySize)
@@ -295,9 +314,10 @@ func newEnvWith(t *testing.T, s *testSigner, sections []Section, mods ...Module)
 		clock: &clock{t: time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)}, logs: logs, mods: mods}
 	e.m, err = New(Options{
 		Dir: e.dir, Directory: e.dirx, Audit: log,
-		Modules:  func(context.Context) ([]Module, error) { return e.mods, nil },
-		Caller:   modcall.New(s, modcall.Options{Logger: logger, TotalTimeout: 5 * time.Second}),
-		Subjects: subjects{},
+		Modules:       func(context.Context) ([]Module, error) { return e.mods, nil },
+		MemberModules: func(context.Context) ([]string, error) { return e.memberMods, nil },
+		Caller:        modcall.New(s, modcall.Options{Logger: logger, TotalTimeout: 5 * time.Second}),
+		Subjects:      subjects{},
 		Club: func(context.Context) (Club, error) {
 			return Club{Name: "Imkerverein Test", Contact: "vorstand@verein.test"}, nil
 		},

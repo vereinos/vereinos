@@ -165,7 +165,8 @@ func (c *cli) membersErase(args []string) error {
 	}
 	if !*yes {
 		return usagef("members erase deletes member %s for good: the member, its account and the account's data in "+
-			"every module, except what a module must keep by law. It cannot be undone. Run it again with --yes", pos[0])
+			"every module, and the member's data in every module that knows members without an account, "+
+			"except what a module must keep by law. It cannot be undone. Run it again with --yes", pos[0])
 	}
 	cl, err := c.signedIn(*flagURL)
 	if err != nil {

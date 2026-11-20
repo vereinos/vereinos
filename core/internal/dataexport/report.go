@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/i18n"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/records"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
@@ -33,6 +34,7 @@ var reportTemplate = template.Must(template.New("report").Funcs(template.FuncMap
 	"tv":      textWith,
 	"in":      func(lang string, t records.Text) string { return t.In(lang) },
 	"name":    moduleName,
+	"part":    partName,
 	"pair": func(lang string, d *records.Doc) recordsCtx {
 		return recordsCtx{Lang: lang, Doc: d, V2: d.Contract == vosconform.RecordsV2}
 	},
@@ -76,7 +78,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}d
 <tbody>
 <tr><td>{{t .Lang "core"}}</td><td>{{t .Lang "status.ok"}}</td></tr>
 {{range .Sections}}<tr><td>{{t $.Lang (printf "section.%s" .Name)}}</td><td>{{t $.Lang (printf "sstatus.%s" .Status)}}</td></tr>
-{{end}}{{range .Modules}}<tr><td>{{name $.Lang .Module}}</td><td>{{t $.Lang (printf "status.%s" .Status)}}{{if .Error}} ({{t $.Lang "errorCode"}} <code>{{.Error}}</code>){{end}}</td></tr>
+{{end}}{{range .Modules}}<tr><td>{{part $.Lang .}}</td><td>{{t $.Lang (printf "status.%s" .Status)}}{{if .Error}} ({{t $.Lang "errorCode"}} <code>{{.Error}}</code>){{end}}</td></tr>
 {{end}}</tbody>
 </table>
 {{if .NoAccount}}<p class="note">{{t .Lang "noAccount"}}</p>{{end}}
@@ -111,7 +113,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}d
 {{template "records" (pair .Lang (records (of "email")))}}
 
 {{range .Modules}}
-<h2>{{name $.Lang .Module}}</h2>
+<h2>{{part $.Lang .}}</h2>
 <p>{{t $.Lang "state"}}: {{t $.Lang (printf "status.%s" .Status)}}{{if .Error}} ({{t $.Lang "errorCode"}} <code>{{.Error}}</code>){{end}}</p>
 {{if or .ExportPath .RecordsPath}}<p>{{t $.Lang "data"}}:</p>
 <ul>{{if .ExportPath}}<li><code>{{.ExportPath}}</code> ({{t $.Lang "yourData"}})</li>{{end}}{{if .RecordsPath}}<li><code>{{.RecordsPath}}</code> ({{t $.Lang "record"}})</li>{{end}}</ul>{{else}}<p>{{t $.Lang "noData"}}</p>{{end}}
@@ -152,6 +154,16 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}d
 </dl>
 </div>
 {{end}}{{end}}`))
+
+// partName is the name of the module in lang with its ID, for the part
+// about the member followed by what it is.
+func partName(lang string, mp modulePart) string {
+	n := moduleName(lang, mp.Module)
+	if mp.Kind == modcall.SubjectMember {
+		n += " – " + i18n.T(lang, textPrefix+"memberPart", nil)
+	}
+	return n
+}
 
 // moduleName is the name of the module in lang with its ID.
 func moduleName(lang string, m Module) string {

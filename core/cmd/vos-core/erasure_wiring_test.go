@@ -17,6 +17,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/erasure"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
@@ -32,6 +33,7 @@ type eraseModule struct {
 	status   int
 	retained []string
 	subjects []string
+	targets  []string
 	refused  int
 }
 
@@ -44,11 +46,16 @@ func (m *eraseModule) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.subjects = append(m.subjects, r.URL.Query().Get("subject"))
+	m.targets = append(m.targets, r.URL.RequestURI())
 	if m.status != 0 {
 		w.WriteHeader(m.status)
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"contract": "vos-erase.v1", "module": m.id, "status": "erased", "retained": append([]string{}, m.retained...)})
+	doc := map[string]any{"contract": "vos-erase.v1", "module": m.id, "status": "erased", "retained": append([]string{}, m.retained...)}
+	if k := r.URL.Query().Get("subject_kind"); k != "" {
+		doc["subject_kind"] = k
+	}
+	_ = json.NewEncoder(w).Encode(doc)
 }
 
 // calls returns the subjects of the accepted calls and the number of
@@ -63,6 +70,13 @@ func (m *eraseModule) calls() ([]string, int) {
 // module.
 func addEraseModule(t *testing.T, c *core, id string, retained ...string) *eraseModule {
 	t.Helper()
+	return addEraseModuleWith(t, c, moduleManifest(id), retained...)
+}
+
+// addEraseModuleWith is addEraseModule with the manifest man.
+func addEraseModuleWith(t *testing.T, c *core, man *manifest.Manifest, retained ...string) *eraseModule {
+	t.Helper()
+	id := man.ID
 	ctx := context.Background()
 	rec := httptest.NewRecorder()
 	c.oidc.Handler().ServeHTTP(rec, httptest.NewRequest("GET", oidc.JWKSPath, nil))
@@ -73,7 +87,7 @@ func addEraseModule(t *testing.T, c *core, id string, retained ...string) *erase
 	m := &eraseModule{id: id, keys: keys, retained: retained}
 	srv := httptest.NewServer(m)
 	t.Cleanup(srv.Close)
-	if _, err := oidc.SetClient(ctx, c.st, c.audit, cliActor, moduleManifest(id), []string{redirectOf(id)}, time.Now()); err != nil {
+	if _, err := oidc.SetClient(ctx, c.st, c.audit, cliActor, man, []string{redirectOf(id)}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ingress.Set(ctx, c.st, c.audit, cliActor, id, srv.URL, time.Now()); err != nil {

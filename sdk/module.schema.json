@@ -68,7 +68,9 @@
           "core.inbox.deliver",
           "core.counters.write",
           "core.helpers.read",
-          "core.departments.read"
+          "core.departments.read",
+          "core.memberships.read",
+          "core.register.read"
         ]
       }
     },

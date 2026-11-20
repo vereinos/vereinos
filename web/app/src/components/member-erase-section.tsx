@@ -18,7 +18,8 @@ import type { MembersNotice } from '@/pages/members';
 
 /**
  * "Erase on request" (Art. 17 GDPR): erases the member, its account and
- * the account's data in the modules at once. A question first names what
+ * its data in the modules at once, also of a member without an account in
+ * the modules that know members. A question first names what
  * goes and what stays (from erase-preview), Cancel has the focus; then the
  * core asks for a fresh confirmation. Only with core.privacy.manage.
  */
@@ -132,13 +133,13 @@ function EraseDialog({
           <ul className="list-disc ps-6 text-body-medium" data-erase-goes="">
             <li>{t('members.erase.member')}</li>
             {preview.account && <li>{t('members.erase.account')}</li>}
-            {preview.account && preview.modules.length > 0 && (
+            {preview.modules.length > 0 && (
               <li className="wrap-anywhere">{t('members.erase.modules', { modules: preview.modules.join(', ') })}</li>
             )}
           </ul>
           <p className="text-body-medium">{t('members.erase.stays')}</p>
           <ul className="list-disc ps-6 text-body-medium" data-erase-stays="">
-            {preview.account && preview.modules.length > 0 && <li>{t('members.erase.retained')}</li>}
+            {preview.modules.length > 0 && <li>{t('members.erase.retained')}</li>}
             <li>{t('members.erase.audit')}</li>
           </ul>
           <p className="text-body-medium font-medium">{t('members.erase.final')}</p>

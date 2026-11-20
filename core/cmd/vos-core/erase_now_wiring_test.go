@@ -284,14 +284,17 @@ func TestErasureProtocolAPI(t *testing.T) {
 
 // After a restore the core erases again at its start, as system/erasure
 // with reason restore: an account still there, a member with its account,
-// an account already gone (queued only), a member already gone (nothing).
-// The last admin account stays with its row.
+// an account already gone and a member already gone (queued only, the
+// member with its parts in the modules that know members; AC 5). The last
+// admin account stays with its row.
 func TestReplayErasures(t *testing.T) {
 	ctx := context.Background()
+	logs := debugLog(t)
 	e := newLeaveEnv(t)
 	_, kaiID, _ := e.account("Kai")
 	_, maxID, maxMember := e.account("Max")
 	addEraseModule(t, e.c, "chat")
+	addMemberModule(t, e.c, "beitraege")
 	gone := erasure.Target{Type: erasure.TargetAccount, ID: "bbbbbbbb-0000-4000-8000-00000000000e"}
 	goneMember := erasure.Target{Type: erasure.TargetMember, ID: "aaaaaaaa-0000-4000-8000-00000000000e"}
 	queue := map[erasure.Target]time.Time{
@@ -326,11 +329,21 @@ func TestReplayErasures(t *testing.T) {
 		got = append(got, s)
 	}
 	_ = rows.Close()
-	want := []string{"account/" + gone.ID + ":restore", "account/" + kaiID + ":restore", "account/" + maxID + ":restore", "member/" + maxMember + ":restore"}
+	want := []string{"account/" + gone.ID + ":restore", "account/" + kaiID + ":restore", "account/" + maxID + ":restore",
+		"member/" + maxMember + ":restore", "member/" + goneMember.ID + ":restore"}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("erasures = %q, want %q", got, want)
 	}
+	for _, id := range []string{maxMember, goneMember.ID} {
+		if got := memberParts(t, e.c, id); !slices.Equal(got, []string{"beitraege member " + e.c.oidc.MemberPseudonym("beitraege", id), "core account"}) {
+			t.Fatalf("parts of member %s = %q", id, got)
+		}
+	}
+	if !strings.Contains(logs.String(), "erasures since the backup carried out again") {
+		t.Fatalf("the log of the replay was not captured:\n%s", logs)
+	}
+	noPersonInLog(t, logs.String(), e.c, kaiID, maxID, maxMember, gone.ID, goneMember.ID)
 	for _, q := range []struct{ action, target string }{{"member.erase", maxMember}, {"account.delete", kaiID}, {"account.delete", maxID}} {
 		recs, err := e.c.audit.List(ctx, audit.Filter{Action: q.action, TargetID: q.target})
 		if err != nil || len(recs) != 1 || recs[0].Details["reason"] != "restore" || recs[0].Actor != replayActor {

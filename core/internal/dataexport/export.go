@@ -44,6 +44,10 @@ const (
 	PartFilesIncomplete = "files_incomplete"
 )
 
+// ErrSubjectKind is the error of a part with status "error" whose module
+// did not report the subject_kind it was asked about.
+const ErrSubjectKind = "subject_kind"
+
 // Limits of a job.
 const (
 	// TTL is how long a finished ZIP can be downloaded.
@@ -151,10 +155,11 @@ type Caller interface {
 	Do(ctx context.Context, req modcall.Request) (*modcall.Response, error)
 }
 
-// Subjects returns the pairwise subject of an account for a module
-// (oidc.Provider).
+// Subjects returns the pairwise subject of an account and the pseudonym
+// of a member for a module (oidc.Provider).
 type Subjects interface {
 	Subject(clientID, accountID string) string
+	MemberPseudonym(moduleID, memberID string) string
 }
 
 // Club is what the report says about the club.
@@ -171,10 +176,14 @@ type Options struct {
 	Directory Directory
 	Audit     AuditLog
 	// Modules lists every installed module, also stopped ones.
-	Modules  func(ctx context.Context) ([]Module, error)
-	Caller   Caller
-	Subjects Subjects
-	Club     func(ctx context.Context) (Club, error)
+	Modules func(ctx context.Context) ([]Module, error)
+	// MemberModules lists the modules that may hold data of members under
+	// their pseudonym (erasure.Service.MemberModules); of them, the
+	// installed ones are asked for a member.
+	MemberModules func(ctx context.Context) ([]string, error)
+	Caller        Caller
+	Subjects      Subjects
+	Club          func(ctx context.Context) (Club, error)
 	// Sections are the further parts of the core data, in their order.
 	Sections []Section
 	// Now returns the current time; nil means time.Now.
@@ -187,7 +196,10 @@ type Options struct {
 type Part struct {
 	// Module is "" for the core.
 	Module string `json:"module,omitempty"`
-	Status string `json:"status"`
+	// SubjectKind is modcall.SubjectMember for the part of a module about
+	// the member, "" otherwise.
+	SubjectKind string `json:"subject_kind,omitempty"`
+	Status      string `json:"status"`
 	// Error is the code of vos-error.v1 with status "error".
 	Error string `json:"error,omitempty"`
 }
@@ -200,7 +212,8 @@ type Status struct {
 	CreatedAt  time.Time
 	FinishedAt time.Time
 	ExpiresAt  time.Time
-	// NoAccount: the person has no account, so no module was asked.
+	// NoAccount: the person has no account, so only the modules that
+	// know members without an account were asked.
 	NoAccount bool
 	Parts     []Part
 }
@@ -245,8 +258,8 @@ type start struct {
 
 // New returns a Manager. It touches no file: Prepare does that.
 func New(opts Options) (*Manager, error) {
-	if opts.Dir == "" || opts.Directory == nil || opts.Audit == nil || opts.Modules == nil || opts.Caller == nil || opts.Subjects == nil || opts.Club == nil {
-		return nil, errors.New("dataexport: dir, directory, audit, modules, caller, subjects and club are required")
+	if opts.Dir == "" || opts.Directory == nil || opts.Audit == nil || opts.Modules == nil || opts.MemberModules == nil || opts.Caller == nil || opts.Subjects == nil || opts.Club == nil {
+		return nil, errors.New("dataexport: dir, directory, audit, modules, member modules, caller, subjects and club are required")
 	}
 	if err := checkSections(opts.Sections); err != nil {
 		return nil, err

@@ -40,6 +40,14 @@ type Options struct {
 	Subject string
 	// UnknownSubject has no data in the module.
 	UnknownSubject string
+	// MemberSubject, for a module that knows members without an account
+	// (core.memberships.read or core.register.read), is the pseudonym of a
+	// member with data in the module. Run then checks export, files, erase
+	// and errors also with subject_kind=member, and erases it.
+	MemberSubject string
+	// UnknownMemberSubject is the pseudonym of a member without data; it
+	// is required with MemberSubject.
+	UnknownMemberSubject string
 	// Retained is the answer /vos/erase must give for Subject: the record
 	// ids whose data stays. Nil means none.
 	Retained []string
@@ -73,8 +81,9 @@ var overlong = strings.Repeat("a", 300)
 // refusal of calls without a valid call token, then forms of records,
 // export and erase, the same form for an unknown subject, errors for a
 // wrong subject, method or path, an idempotent erasure that leaves only
-// the retained data, and the files of the export. It erases
-// opts.Subject on the way.
+// the retained data, and the files of the export. With
+// opts.MemberSubject it does the same for members (checkMember). It
+// erases opts.Subject and opts.MemberSubject on the way.
 func Run(t *testing.T, call Call, opts Options) {
 	t.Helper()
 	if opts.Raw != nil {
@@ -133,6 +142,9 @@ func Run(t *testing.T, call Call, opts Options) {
 	}
 	if e := checkErase(t, call, opts, opts.UnknownSubject); len(e.retained) != 0 {
 		t.Errorf("POST /vos/erase of an unknown subject: retained = %v, want []", e.retained)
+	}
+	if opts.MemberSubject != "" || opts.UnknownMemberSubject != "" {
+		checkMember(t, call, opts)
 	}
 }
 
@@ -255,14 +267,18 @@ func checkExport(t *testing.T, call Call, opts Options, subject string) export {
 		return ex
 	}
 	var doc struct {
-		Module string         `json:"module"`
-		Data   map[string]any `json:"data"`
-		Files  []exportFile   `json:"files"`
+		Module      string         `json:"module"`
+		SubjectKind string         `json:"subject_kind"`
+		Data        map[string]any `json:"data"`
+		Files       []exportFile   `json:"files"`
 	}
 	_ = json.Unmarshal([]byte(a.body), &ex.envelope)
 	_ = json.Unmarshal([]byte(a.body), &doc)
 	if doc.Module != opts.ModuleID {
 		t.Errorf("GET /vos/export: module %q, want %q", doc.Module, opts.ModuleID)
+	}
+	if doc.SubjectKind == memberKind {
+		t.Errorf("GET /vos/export of an account: subject_kind %q", doc.SubjectKind)
 	}
 	ex.data, ex.files = doc.Data, doc.Files
 	return ex
@@ -406,12 +422,16 @@ func checkErase(t *testing.T, call Call, opts Options, subject string) erasure {
 		return e
 	}
 	var doc struct {
-		Module   string   `json:"module"`
-		Retained []string `json:"retained"`
+		Module      string   `json:"module"`
+		SubjectKind string   `json:"subject_kind"`
+		Retained    []string `json:"retained"`
 	}
 	_ = json.Unmarshal([]byte(a.body), &doc)
 	if doc.Module != opts.ModuleID {
 		t.Errorf("POST /vos/erase: module %q, want %q", doc.Module, opts.ModuleID)
+	}
+	if doc.SubjectKind == memberKind {
+		t.Errorf("POST /vos/erase of an account: subject_kind %q", doc.SubjectKind)
 	}
 	e.retained = doc.Retained
 	return e

@@ -2255,7 +2255,9 @@
       "core_tiles_write": "Kacheln auf dem Schreibtisch zeigen",
       "core_inbox_deliver": "Dokumente ins Postfach zustellen",
       "core_helpers_read": "Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste",
-      "core_departments_read": "Abteilungen und Beitragsarten lesen"
+      "core_departments_read": "Abteilungen und Beitragsarten lesen (keine Personendaten)",
+      "core_memberships_read": "Abteilungszugehörigkeiten der Mitglieder lesen: wer in welcher Abteilung ist, mit Beitragsart, Ein- und Austritt",
+      "core_register_read": "Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder"
     },
     "update": {
       "available": "Version {{version}} verfügbar",
@@ -2325,7 +2327,8 @@
     "delete": "Jetzt löschen",
     "deleted": "Die Auskunft ist gelöscht.",
     "readyHint": "Du kannst die ZIP-Datei innerhalb der 24 Stunden beliebig oft herunterladen. Danach löscht VereinOS sie von selbst. Bewahre die heruntergeladene Datei sicher auf: Sie enthält alle deine Daten.",
-    "noAccount": "Dieses Mitglied hat kein Konto. Module kennen es daher nicht; die Auskunft enthält nur die Daten des Kerns.",
+    "noAccount": "Dieses Mitglied hat kein Konto. Die Auskunft enthält die Daten des Kerns und der Module, die Mitglieder auch ohne Konto kennen (etwa für Beiträge).",
+    "memberPart": "{{module}} (Daten zum Mitglied)",
     "problems_one": "Bei {{count}} Teil gab es ein Problem. Der Bericht in der ZIP-Datei nennt es:",
     "problems_other": "Bei {{count}} Teilen gab es Probleme. Der Bericht in der ZIP-Datei nennt sie:",
     "problem": "{{module}}: {{status}}",

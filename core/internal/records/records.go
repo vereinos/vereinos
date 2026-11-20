@@ -593,6 +593,31 @@ var Core = &Doc{
 			ThirdCountryTransfers: []Transfer{},
 		},
 		{
+			ID:      "member_register",
+			Storage: "memory",
+			Purpose: Text{
+				De: "Beiträge und Abteilungen über die Module: Ein Modul mit „Mitgliederregister lesen“ oder „Abteilungszugehörigkeiten lesen“ kennt alle Mitglieder, auch die ohne Konto, etwa um Beiträge zu berechnen.",
+				En: "Fees and departments through the modules: a module with \"read the member register\" or \"read department memberships\" knows all members, also those without an account, for example to calculate fees.",
+			},
+			DataCategories: Text{
+				De: "Je Mitglied das Pseudonym beim Modul, Vor- und Nachname, Ein- und Austritt, Mitgliedsnummer und die pseudonyme Kennung des verknüpften Kontos (auch eines gesperrten); je Zugehörigkeit Abteilung, Beitragsart, Beginn und Ende. Nicht: E-Mail, Telefon, Anschrift, Geburtsdatum, Kennungen im Kern.",
+				En: "Per member the pseudonym at the module, given and family name, joining and leaving, membership number and the pseudonymous identifier of the linked account (a locked one too); per membership department, fee type, start and end. Not: e-mail, phone, address, date of birth, identifiers in the core.",
+			},
+			DataSubjects: Text{De: "Mitglieder des Vereins, mit oder ohne Konto.", En: "Members of the club, with or without an account."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung, etwa Beiträge).", En: "Art. 6(1)(b) GDPR (membership under the statutes, such as fees)."},
+			Retention: Text{
+				De: "Im Kern nicht gespeichert, bei jedem Abruf neu berechnet. Was ein Modul davon speichert, steht in seinem Beitrag. Wird ein Mitglied gelöscht, löscht jedes Modul, das eine der Berechtigungen je hatte, seine Daten unter dem Pseudonym; der Kern merkt sich diese Module, bis ihre Daten gelöscht sind.",
+				En: "Not stored in the core, computed anew on every call. What a module stores of it is in its part. When a member is erased, every module that ever had one of the permissions erases its data under the pseudonym; the core keeps these modules in mind until their data is deleted.",
+			},
+			RetentionDays: days(0),
+			Recipients: Text{
+				De: "Nur installierte Module mit der Berechtigung „Mitgliederregister lesen“ (core.register.read) oder „Abteilungszugehörigkeiten lesen“ (core.memberships.read).",
+				En: "Only installed modules with the permission \"read the member register\" (core.register.read) or \"read department memberships\" (core.memberships.read).",
+			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
 			ID:      "role_directory",
 			Storage: "memory",
 			Purpose: Text{

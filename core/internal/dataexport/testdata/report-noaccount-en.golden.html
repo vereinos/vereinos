@@ -31,9 +31,10 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}d
 <thead><tr><th scope="col">Part</th><th scope="col">Status</th></tr></thead>
 <tbody>
 <tr><td>Core: basic data (account, membership, audit log)</td><td>complete</td></tr>
+<tr><td>Fees (beitraege) – Data about the member</td><td>error in the module (error code <code>subject_kind</code>)</td></tr>
 </tbody>
 </table>
-<p class="note">No account – modules do not know this person. No module was asked.</p>
+<p class="note">No account – only modules that know members without an account (such as for fees) were asked.</p>
 
 <h2>Core: basic data (account, membership, audit log)</h2>
 <p>Data in the ZIP file:</p>
@@ -69,6 +70,13 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}d
 </dl>
 </div>
 
+
+
+<h2>Fees (beitraege) – Data about the member</h2>
+<p>Status: error in the module (error code <code>subject_kind</code>)</p>
+<p>No data from this module in the ZIP file.</p>
+<h3>Processing activities</h3>
+<p class="note">Purposes/retention not available: the module did not deliver its record of processing activities.</p>
 
 
 

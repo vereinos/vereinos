@@ -18,6 +18,8 @@ export type PartStatus = 'ok' | 'unreachable' | 'error' | 'invalid' | 'too_large
 export interface ExportPart {
   /** "" for the core. */
   module: string;
+  /** The part of the module about the member, not about the account. */
+  member: boolean;
   status: PartStatus;
   /** Error code of the module with status "error". */
   error?: string;
@@ -30,7 +32,7 @@ export interface DataExport {
   createdAt: Date;
   finishedAt?: Date;
   expiresAt?: Date;
-  /** The person has no account: no module was asked. */
+  /** The person has no account: only modules that know members were asked. */
   noAccount: boolean;
   parts: ExportPart[];
 }
@@ -56,7 +58,11 @@ export function parseExport(v: unknown): DataExport {
   const parts: ExportPart[] = [];
   for (const p of Array.isArray(v.parts) ? v.parts : []) {
     if (!isRecord(p) || !PART_STATES.includes(p.status as PartStatus)) continue;
-    const part: ExportPart = { module: typeof p.module === 'string' ? p.module : '', status: p.status as PartStatus };
+    const part: ExportPart = {
+      module: typeof p.module === 'string' ? p.module : '',
+      member: p.subject_kind === 'member',
+      status: p.status as PartStatus,
+    };
     if (typeof p.error === 'string' && p.error !== '') part.error = p.error;
     parts.push(part);
   }
