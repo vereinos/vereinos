@@ -7,7 +7,7 @@ Ein Plattenschaden, ein Bedienfehler oder ein missglücktes Update dürfen den V
 
 Die Sicherungen sind **verschlüsselt**, und der Server selbst kann sie nicht entschlüsseln. Dafür gibt es ein Schlüsselpaar: Mit dem öffentlichen Teil (Empfänger, `age1pq1…`) verschlüsselt der Server; den geheimen Teil (Identität, `AGE-SECRET-KEY-PQ-1…`) bewahrt der Vorstand auf, **nie auf dem Server**. Wer den Server übernimmt, kann also auch keine alten Sicherungen lesen.
 
-Mit dem Debian-Paket sichern zwei systemd-Timer Kern und Module jede Nacht (siehe [Zeitplan](#zeitplan)); dafür braucht es nur einmal den Schlüssel. Den richtet die Administration in der Oberfläche ein (**Verwaltung → Backup**, siehe [Einrichten in der Verwaltung](#einrichten-in-der-verwaltung)) oder im Terminal; dieselbe Seite zeigt den [Stand](#status-in-der-verwaltung) und warnt, wenn ein Backup fehlt. Eine [Kopie außer Haus](#kopie-außer-haus) per WebDAV überträgt der Server jede Nacht selbst, wenn sie einmal im Terminal eingerichtet ist; SFTP und S3 folgen später. Ohne sie die Dateien von Hand außer Haus kopieren (siehe unten).
+Mit dem Debian-Paket sichern zwei systemd-Timer Kern und Module jede Nacht (siehe [Zeitplan](#zeitplan)); dafür braucht es nur einmal den Schlüssel. Den richtet die Administration in der Oberfläche ein (**Verwaltung → Backup**, siehe [Einrichten in der Verwaltung](#einrichten-in-der-verwaltung)) oder im Terminal; dieselbe Seite zeigt den [Stand](#status-in-der-verwaltung) und warnt, wenn ein Backup fehlt. Eine [Kopie außer Haus](#kopie-außer-haus) per WebDAV überträgt der Server jede Nacht selbst, wenn sie einmal eingerichtet ist (im Browser unter **Verwaltung → Backup** oder im Terminal); SFTP und S3 folgen später. Ohne sie die Dateien von Hand außer Haus kopieren (siehe unten).
 
 ## Einmalig: Schlüssel einrichten
 
@@ -190,7 +190,26 @@ Bei anderen Installationen (ohne Paket) die Befehle oben per eigenem Timer oder 
 
 Die Backups liegen zunächst auf derselben Platte wie die Daten. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server jede Nacht alle vollständigen Backups (Kern und Module, je mit `.sha256`) selbst auf einen **WebDAV-Speicher** an einem anderen Ort: eine Nextcloud, eine Hetzner Storage Box, ein NAS (Synology u. a.). Die Dateien sind mit age verschlüsselt; der Speicheranbieter kann sie so wenig lesen wie der Server selbst. SFTP und S3 folgen später.
 
-### Einrichten
+### Einrichten im Browser
+
+Wer `core.modules.manage` hat, richtet die Kopie unter **Verwaltung → Backup**, Abschnitt „Kopie außer Haus“, mit einem Assistenten ein: Adresse des Ordners → Benutzer und Passwort → „Verbindung testen“ (mit der Aufbewahrung, Standard 30 Tage, eingeklappt) → „Speichern“ mit frischer Bestätigung (Passkey) → „Wird übernommen …“ bis zum Ergebnis. „Speichern“ geht erst nach einem gelungenen Test mit genau diesen Angaben. „Ziel ändern“ verlangt alle Angaben neu (das Passwortfeld ist immer leer), „Abschalten“ fragt vorher. „Später“ merkt Adresse, Benutzer und Aufbewahrung in `sessionStorage` des Tabs, nie das Passwort; „Jetzt nicht“ blendet den Hinweis aus (`localStorage`), der Assistent bleibt erreichbar. Die [Hilfeseite](hilfe/de/backup-ausser-haus.md) erklärt das für Nicht-Techniker.
+
+Ablauf auf dem Server, nach dem Muster des Backup-Schlüssels (`vos-backup-key.path`):
+
+1. **Verbindungstest im Kern** (`POST /api/v1/system/backup/offsite/test` mit `{url, user, password}` → `{code}`): `offsite.NewClient` und `PROPFIND` mit `Depth: 0`, Codes wie unten, `ok` bei `207`. Der Kern hat das Passwort für diese Anfrage ohnehin im Speicher und hat Netz; der root-Dienst bleibt ohne Netz. **SSRF-Schutz:** Die Ziel-IP wird beim Verbinden geprüft (`net.Dialer.Control`, nach der Namensauflösung und vor `connect`, also auch gegen DNS-Rebinding): Loopback, Link-Local (auch `169.254.169.254`), unspezifiziert, `0.0.0.0/8`, Broadcast und Multicast ergeben `address_refused`, ohne dass eine Verbindung entsteht. Private Netze (ein NAS im Vereinsheim) bleiben erlaubt. Höchstens 10 Tests je Konto und Minute (`429 rate_limited`). Die Antwort ist nur ein Code, nie Text oder Body des Ziels. Höchstens 20 Sekunden.
+2. **Speichern** (`POST …/offsite` mit `{url, user, password, keep_days, replace}`, frische Bestätigung, nicht aus dem Web-Terminal, sonst `403 reauth_required`): Sperrdatei vorhanden → `409 locked`; eine Anfrage läuft → `409 pending`; Ziel eingerichtet und `replace: false` → `409 exists`. Dann testet der Kern erneut (gescheitert → `422` mit dem Code) und schreibt die Anfrage `{"v":1,"id","action":"set","url","user","password","keep_days","replace"}` (`id` 128 bit Zufall) als `/run/vereinos/offsite-setup/request.json`, `0600`, höchstens 8 KiB. `/run/vereinos` ist das `RuntimeDirectory=` von `vos-core.service` (`0700`, tmpfs): Das Passwort kommt nie auf eine Platte. Die Datei erscheint auf einmal und vollständig (temporäre Datei, dann `link(2)`, das wie `O_EXCL|O_NOFOLLOW` scheitert, wenn der Name schon existiert). Antwort `202 {id}`. **Abschalten** (`POST …/offsite/off`) ebenso mit `{"v":1,"id","action":"off"}`; ohne Einrichtung `409 not_configured`.
+3. **`vos-backup-offsite-setup.path`** startet `vos-backup-offsite-setup.service` (root, `oneshot`, ohne Netz), also `vos-core backup offsite install-request --request /run/vereinos/offsite-setup/request.json`. Er prüft die Anfrage wie aus fremder Hand: reguläre Datei, kein Symlink, Ordner und Datei gehören `vereinos`, höchstens 8 KiB, strenges JSON ohne unbekannte Felder, `Config.Check`. Die Anfrage entfernt er **in jedem Fall**. Mit Sperrdatei lehnt er ab (`locked`). `set` schreibt `/etc/vereinos/backup-offsite.json` atomar `0600`, eine vorhandene nur mit `replace: true` (sonst `exists`), dazu die Zielübersicht; `off` entfernt Einrichtung und Übersicht. Bei beiden entfernt er `/var/lib/vereinos-offsite/status.json`: Der alte Stand gehört zum alten Ziel. Ergebnis in `/run/vos-backup-offsite-setup/result.json` (`0644`): `{"id","at","action","result":"ok|failed","code":"ok|invalid|exists|locked|failed"}`.
+4. **Ergebnis:** `GET /api/v1/system/backup` zeigt `offsite.setup = {id, state, code}` der letzten Anfrage seit dem Start des Kerns (nur im Speicher). `state` wird erst `ok` oder `failed`, wenn `result.json` dieselbe `id` trägt. Holt der Dienst die Anfrage nicht innerhalb von 60 Sekunden ab, löscht der Kern sie (`not_taken`). Eine liegen gebliebene Anfrage von vor einem Neustart des Kerns ersetzt er nach 60 Sekunden.
+
+Ohne systemd (Entwicklung, Browserprüfung) fehlt `$RUNTIME_DIRECTORY`; der Kern nimmt dann `<data_dir>/run/` und warnt beim Start einmal im Log, dass das kein RAM-Dateisystem ist. Dort holt kein root-Dienst ab: Eine Anfrage endet nach 60 Sekunden als `not_taken`.
+
+**Zielübersicht** `/etc/vereinos/backup-offsite.target.json` (root, `0644`): `{"host","keep_days","at"}`, kein Pfad, kein Benutzer (er kann personenbezogen sein), kein Passwort. Sie schreiben `install-request` und `vos-core backup offsite setup`. Der Kern zeigt daraus Host und Aufbewahrung.
+
+**Sperrdatei:** Existiert `/etc/vereinos/backup-offsite.lock` (`sudo touch /etc/vereinos/backup-offsite.lock`), lehnt der root-Dienst jede Anfrage aus dem Browser mit `locked` ab; der Kern sieht sie per `Lstat` und zeigt den Assistenten nicht, nur einen Hinweis auf die Sperre. Das Terminal bleibt der Weg.
+
+**Prüfprotokoll:** `backup.offsite_requested` (Akteur das Konto, Ziel `backup/offsite`, Details `action`, `replace`) und `backup.offsite_result` (Details `action`, `code`). Nie URL, Benutzer oder Passwort.
+
+### Einrichten im Terminal
 
 Einmal im Terminal des Servers, als root. Den Zielordner vorher auf dem Speicher anlegen (bei Nextcloud am besten mit einem eigenen App-Passwort, bei der Storage Box mit einem Unterkonto, das nur diesen Ordner sieht):
 
@@ -214,9 +233,9 @@ Beispiele für `--url` (der Ordner muss schon existieren):
 - Hetzner Storage Box (WebDAV im Konto eingeschaltet): `https://u12345.your-storagebox.de/vereinos-backups/` bzw. für ein Unterkonto `https://u12345-sub1.your-storagebox.de/vereinos-backups/`
 - NAS, etwa Synology (WebDAV-Server, HTTPS-Port 5006): `https://nas.example.org:5006/vereinos-backups/`
 
-Im Browser einrichten geht in K3-i noch nicht; ein Assistent folgt (er braucht wie `vos-backup-key.path` einen Root-Teil). Die Hilfeseite [Kopie außer Haus](hilfe/de/backup-ausser-haus.md) erklärt das Einrichten, die Codes mit Handgriffen und das Abschalten für Nicht-Techniker.
+Der Befehl schreibt auch die Zielübersicht (siehe oben). Die Hilfeseite [Kopie außer Haus](hilfe/de/backup-ausser-haus.md) erklärt das Einrichten, die Codes mit Handgriffen und das Abschalten für Nicht-Techniker.
 
-Der Befehl prüft die Verbindung (`PROPFIND` mit `Depth: 0` auf den Ordner, Antwort `207` nötig) und schreibt erst dann `/etc/vereinos/backup-offsite.json` (root, `0600`, atomar) mit `{type: "webdav", url, user, password, keep_days}`. Gelingt die Verbindung nicht, endet er mit Exit-Code `1`, nennt den Code (Tabelle unten) und schreibt nichts. Falscher Aufruf, nicht root, `http://` oder eine vorhandene Datei ohne `--replace`: Exit-Code `2`. Ausschalten: `sudo rm /etc/vereinos/backup-offsite.json` (die Kopien auf dem Speicher bleiben).
+Der Befehl prüft die Verbindung (`PROPFIND` mit `Depth: 0` auf den Ordner, Antwort `207` nötig) und schreibt erst dann `/etc/vereinos/backup-offsite.json` (root, `0600`, atomar) mit `{type: "webdav", url, user, password, keep_days}`. Gelingt die Verbindung nicht, endet er mit Exit-Code `1`, nennt den Code (Tabelle unten) und schreibt nichts. Falscher Aufruf, nicht root, `http://` oder eine vorhandene Datei ohne `--replace`: Exit-Code `2`. Ausschalten: im Browser „Abschalten“, oder `sudo rm /etc/vereinos/backup-offsite.json /etc/vereinos/backup-offsite.target.json` (die Kopien auf dem Speicher bleiben).
 
 ### Ablauf
 
@@ -254,17 +273,26 @@ Ohne `/etc/vereinos/backup-offsite.json` gilt ein Lauf als übersprungen (`Condi
 | `server` | HTTP 5xx, unlesbare oder über 8 MiB große `PROPFIND`-Antwort |
 | `local_read` | Backup-Ordner oder Datei lokal nicht lesbar |
 | `remote_conflict` | Ein Name liegt auf dem Ziel schon mit anderer Größe (oder `MOVE` meldet HTTP 412); nichts übertragen, nichts ersetzt |
+| `address_refused` | nur beim Test im Browser: Die Adresse löst auf Loopback, Link-Local, unspezifiziert oder Multicast auf |
 | `failed` | alles andere |
 
-**Anzeige:** `GET /api/v1/system/backup` enthält `offsite = {configured, last_run, result, code, last_ok, unreadable}`. `configured` heißt: Die Einrichtungsdatei existiert als reguläre Datei; der Kern schaut sie nur an (`Lstat`), lesen kann und darf er sie nicht. Verwaltung → Backup zeigt den Abschnitt „Kopie außer Haus“, der Systemzustand die Prüfung `backup_offsite` ([Systemzustand](systemzustand.md)). Auf die Stufe `level` der Backups wirkt die Kopie nicht.
+**Anzeige:** `GET /api/v1/system/backup` enthält `offsite = {configured, last_run, result, code, last_ok, unreadable, target, locked, setup}`; `target = {host, keep_days}` oder `null`. `configured` heißt: Die Einrichtungsdatei existiert als reguläre Datei; der Kern schaut sie nur an (`Lstat`), lesen kann und darf er sie nicht. Verwaltung → Backup zeigt den Abschnitt „Kopie außer Haus“, der Systemzustand die Prüfung `backup_offsite` ([Systemzustand](systemzustand.md)). Auf die Stufe `level` der Backups wirkt die Kopie nicht.
 
 ### Sicherheit
 
-- **Zugangsdaten** stehen nur in der root-Datei `0600`. systemd gibt sie dem Dienst per `LoadCredential=` (als `$CREDENTIALS_DIRECTORY/offsite`); nie in Datenbank, Kern-Prozess, Argumenten, Umgebung, Logs, Prüfprotokoll oder Statusdatei. Ein übernommener `vos-core` kann die Kopien außer Haus also weder lesen noch löschen.
+- **Zugangsdaten** stehen nur in der root-Datei `0600`. Der Kern behält das Passwort nach dem Einrichten im Browser nicht und kann es nie zurücklesen: Es lebt nur im Arbeitsspeicher während der Anfrage und höchstens 60 Sekunden in `/run/vereinos` (tmpfs, `0600`), überall als `offsite.Secret` (gibt sich in Logs und Fehlertexten als `[redacted]` aus); nie in Datenbank, Logs, Prüfprotokoll oder Antworten. systemd gibt sie dem Dienst per `LoadCredential=` (als `$CREDENTIALS_DIRECTORY/offsite`); nie in Datenbank, Kern-Prozess, Argumenten, Umgebung, Logs, Prüfprotokoll oder Statusdatei. Ein übernommener `vos-core` kann die Kopien außer Haus also weder lesen noch löschen.
 - **Eigener Benutzer** `vereinos-offsite` mit genau einer Capability, `CAP_DAC_READ_SEARCH`, damit er die Backup-Ordner (`0700` von `vereinos` bzw. `vereinos-supervisor`) lesen kann, ohne Mitglied einer Gruppe zu sein. Weil diese Capability jede Datei lesbar macht, sieht der Dienst sonst fast nichts: `/var` ist ein leeres tmpfs mit nur den beiden Backup-Ordnern (nur lesend) und seinem Statusordner; `/home`, `/root`, `/etc/shadow`, `/etc/gshadow`, `/etc/sudoers`, `/etc/ssh`, `/etc/ssl/private`, `/etc/vereinos`, `/etc/credstore` und die Sockets von Supervisor und Docker sind verborgen. Sichtbar bleiben CA-Zertifikate und Namensauflösung. Netz nur `AF_INET`/`AF_INET6` (und `AF_UNIX` fürs Journal).
 - **HTTP:** Weiterleitungen werden nie verfolgt; das Passwort (Basic-Auth) geht nur an Schema, Host und Port der eingerichteten URL; kein Proxy aus der Umgebung. `PROPFIND`-Antworten höchstens 8 MiB, XML ohne DTD und externe Entitäten (`encoding/xml`).
 - **Logs** nur Art, Anzahl, Bytes, Dauer und Code; Fehlertexte nennen nur Vorgang, Code und HTTP-Status, nie URL, Benutzer oder Passwort.
 - **Restrisiko:** Wer root auf dem Server hat, kann die Einrichtungsdatei lesen und die Kopien außer Haus löschen. Wer Kern oder Supervisor übernimmt, kann die echten Kopien über die Rotation verdrängen: Er legt jede Nacht gültig benannte, unbrauchbare Backups in die Backup-Ordner; nach `keep_days` sind auf dem Ziel nur noch diese übrig. (Namen mit einer Zeit in der Zukunft zählen bei der Rotation nicht zu den neuesten und werden nicht hochgeladen; überschrieben wird nie.) Gegen beides hilft nur ein Ziel mit Versionierung oder Papierkorb (Nextcloud) bzw. Schnappschüssen (Storage Box), deren Dauer der Server nicht ändern kann. **Empfehlung:** einschalten.
+
+#### Was ein übernommener Kern sieht
+
+Ehrlich: **Während des Einrichtens im Browser** schützt nichts das Passwort vor einem bereits übernommenen Kern. TLS endet im Kern, die Seite liefert der Kern aus, und der Kern testet selbst. Er kann außerdem jederzeit das Ziel abschalten oder auf ein eigenes umstellen; künftige Kopien bleiben age-verschlüsselt, alte Kopien am alten Ziel bleiben unberührt.
+
+Geschützt ist: Ein **später** übernommener Kern kann gespeicherte Zugangsdaten nicht lesen (root-Datei, Kern mit `ProtectSystem=strict`, kein Rücklesen per API) und keine Kopie außer Haus löschen.
+
+Empfehlungen: ein eigenes Unterkonto nur für den Backup-Ordner (Storage-Box-Unterkonto, Nextcloud-App-Passwort) und Versionierung oder Papierkorb am Ziel. Wer dem Kern das nicht zutraut, richtet im Terminal ein und legt die Sperrdatei an.
 
 **Ohne Paket oder ohne WebDAV** bleibt der Weg von Hand, etwa vom Laptop des Vorstands:
 

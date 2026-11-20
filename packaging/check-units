@@ -2,8 +2,9 @@
 # Checks the systemd units of the package as Debian 13 sees them:
 # systemd-analyze verify finds nothing in any unit, the backup services
 # are rated at least as safe as vos-core.service (systemd-analyze security),
-# the off-site copy keeps its user, capability and hidden paths, and the root services of the core update and of the backup key keep
-# their sandbox.
+# the off-site copy keeps its user, capability and hidden paths, and the
+# root services of the core update, the backup key and the off-site setup
+# keep their sandbox.
 # Runs as root in a throwaway debian:13 container with the package systemd
 # (scripts/release), because it unpacks the package into /.
 #
@@ -20,7 +21,7 @@ command -v systemd-analyze >/dev/null 2>&1 || die "systemd-analyze is missing (p
 dpkg-deb -x "$1" /
 dir=/usr/lib/systemd/system
 units=$(cd "$dir" && ls vos-*.service vos-*.timer vos-*.path)
-[ "$(printf '%s\n' "$units" | wc -l)" -eq 13 ] || die "expected 13 units in the package, found: $units"
+[ "$(printf '%s\n' "$units" | wc -l)" -eq 15 ] || die "expected 15 units in the package, found: $units"
 [ -x /usr/lib/vereinos/vos-upgrade ] || die "/usr/lib/vereinos/vos-upgrade is missing or not executable"
 
 paths=""
@@ -101,3 +102,22 @@ level=$(exposure vos-backup-offsite.service)
 awk -v a="$level" -v b="$core" 'BEGIN { exit !(a + 0 <= b + 0) }' ||
 	die "vos-backup-offsite.service has exposure $level, worse than vos-core.service ($core)"
 echo "systemd-analyze security: vos-backup-offsite.service $level (own user, CAP_DAC_READ_SEARCH, network; vos-core.service $core)"
+
+# vos-backup-offsite-setup.service runs as root to write the config with
+# the password, but needs no network, one capability and only the request,
+# /etc/vereinos and the state of the copy writable.
+setup=$dir/vos-backup-offsite-setup.service
+for line in PrivateNetwork=yes IPAddressDeny=any RestrictAddressFamilies=AF_UNIX ProtectSystem=strict NoNewPrivileges=yes \
+	'ReadWritePaths=/etc/vereinos /run/vereinos/offsite-setup -/var/lib/vereinos-offsite' CapabilityBoundingSet=CAP_DAC_OVERRIDE \
+	RuntimeDirectory=vos-backup-offsite-setup RuntimeDirectoryPreserve=yes ProtectHome=yes PrivateTmp=yes \
+	'ExecStart=/usr/bin/vos-core backup offsite install-request --request /run/vereinos/offsite-setup/request.json'; do
+	grep -qx "$line" "$setup" || die "vos-backup-offsite-setup.service lacks $line"
+done
+grep -q '^User=\|^Group=' "$setup" && die "vos-backup-offsite-setup.service must run as root: the config belongs to root"
+grep -qx 'Unit=vos-backup-offsite-setup.service' "$dir/vos-backup-offsite-setup.path" || die "vos-backup-offsite-setup.path does not start vos-backup-offsite-setup.service"
+grep -qx 'RuntimeDirectory=vereinos' "$dir/vos-core.service" || die "vos-core.service lacks RuntimeDirectory=vereinos (the request stays in RAM)"
+level=$(exposure vos-backup-offsite-setup.service)
+[ -n "$level" ] || die "no exposure level for vos-backup-offsite-setup.service"
+awk -v a="$level" -v b="$core" 'BEGIN { exit !(a + 0 <= b + 0) }' ||
+	die "vos-backup-offsite-setup.service has exposure $level, worse than vos-core.service ($core)"
+echo "systemd-analyze security: vos-backup-offsite-setup.service $level (root; vos-core.service $core)"

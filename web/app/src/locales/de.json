@@ -4454,7 +4454,7 @@
     },
     "offsite": {
       "title": "Kopie außer Haus",
-      "off": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud oder eine Storage Box. Einrichten geht vorerst nur im Terminal des Servers; bitte darum die Person, die euren Server betreut. Ein Assistent hier in der Oberfläche ist geplant.",
+      "off": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud oder eine Storage Box. Einrichten kann, wer die Module verwaltet, hier unter Verwaltung → Backup, oder die Person, die euren Server betreut, im Terminal.",
       "setupHelp": "So richtest du die Kopie außer Haus ein",
       "help": "Hilfe zur Kopie außer Haus",
       "unknown": "Der Stand der Kopie außer Haus lässt sich gerade nicht lesen.",
@@ -4483,7 +4483,94 @@
         "server": "Der Speicher hat einen Fehler gemeldet. Das ist meist vorübergehend, der nächste Lauf versucht es erneut. Bleibt es, frag beim Anbieter nach.",
         "local_read": "Der Server konnte seine Backups nicht lesen. Der nächste Lauf versucht es erneut; bleibt es, zeigt das Protokoll die Einzelheiten.",
         "remote_conflict": "Auf dem Speicher liegt schon ein Backup gleichen Namens mit anderer Größe. Der Server ersetzt es nicht und hat nichts übertragen. Lass prüfen, ob jemand die Backups am Server verändert hat; die Hilfe erklärt die Schritte.",
-        "failed": "Der Grund steht im Protokoll des Servers; den Befehl dafür findest du hier darunter."
+        "failed": "Der Grund steht im Protokoll des Servers; den Befehl dafür findest du hier darunter.",
+        "address_refused": "Die Adresse zeigt auf den Server selbst oder auf ein Netz, das nicht erlaubt ist. Richte die Kopie mit der Adresse des Speichers neu ein."
+      },
+      "offWizard": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud, eine Storage Box oder ein NAS. Die Dateien bleiben verschlüsselt. Richte die Kopie jetzt ein; du brauchst die Adresse eines Ordners dort, einen Benutzer und ein Passwort.",
+      "offShort": "Noch keine Kopie außer Haus eingerichtet.",
+      "setUp": "Kopie außer Haus einrichten",
+      "change": "Ziel ändern",
+      "switchOff": "Abschalten",
+      "target_one": "Ziel: {{host}}. Kopien dort bleiben {{count}} Tag.",
+      "target_other": "Ziel: {{host}}. Kopien dort bleiben {{count}} Tage.",
+      "locked": "Auf dem Server ist das Ändern im Browser gesperrt. Ziel ändern oder abschalten geht nur im Terminal des Servers; die Hilfe erklärt die Sperre.",
+      "offDialog": {
+        "title": "Kopie außer Haus abschalten?",
+        "text": "Der Server kopiert die Backups dann nicht mehr außer Haus; die gespeicherten Zugangsdaten löscht er. Was schon auf dem Speicher liegt, bleibt dort; lösche es dort von Hand, wenn du es nicht mehr brauchst.",
+        "cancel": "Abbrechen",
+        "confirm": "Abschalten"
+      },
+      "wizard": {
+        "title": {
+          "target": "Kopie außer Haus: Ziel",
+          "change": "Ziel ändern",
+          "access": "Kopie außer Haus: Zugang",
+          "test": "Kopie außer Haus: Verbindung testen",
+          "save": "Kopie außer Haus: Speichern"
+        },
+        "target": {
+          "text": "Der Server kopiert die verschlüsselten Backups jede Nacht in einen Ordner auf einem Speicher mit WebDAV. Lege den Ordner dort zuerst an, am besten mit einem eigenen Benutzer oder App-Passwort nur dafür. Geeignet sind zum Beispiel:",
+          "changeText": "Gib das neue Ziel vollständig an, auch Benutzer und Passwort. Was schon auf dem alten Ziel liegt, bleibt dort. Geeignet sind zum Beispiel:",
+          "nextcloud": "Nextcloud: https://cloud.example.org/remote.php/dav/files/BENUTZER/vereinos-backups/",
+          "storagebox": "Hetzner Storage Box (WebDAV eingeschaltet): https://u12345.your-storagebox.de/vereinos-backups/",
+          "nas": "NAS mit WebDAV über HTTPS, etwa Synology: https://nas.example.org:5006/vereinos-backups/",
+          "label": "Adresse des Ordners",
+          "hint": "Beginnt mit https://, ohne Benutzer oder Passwort darin.",
+          "https": "Die Adresse muss mit https:// beginnen.",
+          "noUser": "Benutzer und Passwort gehören nicht in die Adresse; du gibst sie im nächsten Schritt ein."
+        },
+        "access": {
+          "text": "Mit diesem Zugang meldet sich der Server beim Speicher an. Am sichersten ist ein Konto, das nur diesen Ordner sieht: ein Unterkonto der Storage Box oder ein App-Passwort der Nextcloud.",
+          "user": "Benutzer",
+          "password": "Passwort",
+          "passwordHint": "Der Server zeigt es danach nie wieder an. Ändern heißt: neu eingeben.",
+          "missing": "Gib Benutzer und Passwort ein."
+        },
+        "keep": {
+          "summary_one": "Aufbewahrung: {{count}} Tag",
+          "summary_other": "Aufbewahrung: {{count}} Tage",
+          "text": "Ältere Kopien löscht der Server auf dem Speicher; die 3 neuesten bleiben immer.",
+          "label": "Tage",
+          "invalid": "Gib eine ganze Zahl von 1 bis {{max}} ein."
+        },
+        "test": {
+          "text": "Der Server meldet sich jetzt beim Speicher an und schaut nach dem Ordner. Er schreibt dabei nichts.",
+          "run": "Verbindung testen",
+          "running": "Wird getestet …",
+          "ok": "Die Verbindung klappt. Du kannst jetzt speichern.",
+          "first": "Speichern geht nach einem gelungenen Test mit genau diesen Angaben."
+        },
+        "save": "Speichern",
+        "saving": {
+          "waiting": "Wird übernommen …",
+          "done": "Gespeichert. Die erste Übertragung folgt beim nächsten Lauf, jeden Morgen zwischen 5 und 6 Uhr."
+        },
+        "code": {
+          "config_invalid": "Die Angaben sind so nicht gültig. Prüfe die Adresse (https://, ohne Benutzer darin), den Benutzer und das Passwort.",
+          "unreachable": "Der Speicher ist nicht erreichbar. Prüfe die Adresse und ob der Speicher online ist.",
+          "tls": "Das Zertifikat des Speichers ist nicht gültig. Prüfe die Adresse; ein NAS braucht ein gültiges Zertifikat, etwa von Let’s Encrypt.",
+          "timeout": "Der Speicher hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal.",
+          "auth": "Der Speicher hat die Anmeldung abgelehnt. Prüfe Benutzer und Passwort und ob der Benutzer den Ordner sehen darf.",
+          "not_found": "Den Ordner gibt es dort nicht. Lege ihn auf dem Speicher an oder prüfe die Adresse.",
+          "quota": "Der Speicher ist voll. Schaffe dort Platz oder buche mehr Speicher.",
+          "redirect": "Der Speicher leitet auf eine andere Adresse um. Gib die endgültige Adresse des Ordners an, oft mit / am Ende.",
+          "server": "Der Speicher hat einen Fehler gemeldet. Versuche es später noch einmal.",
+          "address_refused": "Diese Adresse zeigt auf den Server selbst oder auf ein Netz, das der Test nicht erreichen darf. Nimm die Adresse des Speichers.",
+          "rate_limited": "Zu viele Tests in kurzer Zeit. Warte eine Minute und teste dann noch einmal.",
+          "pending": "Eine andere Änderung wird gerade übernommen. Warte einen Moment und lade die Seite neu.",
+          "locked": "Auf dem Server ist das Ändern im Browser gesperrt. Ändern geht nur im Terminal des Servers.",
+          "exists": "Inzwischen ist schon ein Ziel eingerichtet. Lade die Seite neu und wähle „Ziel ändern“.",
+          "invalid": "Der Server hat die Angaben abgelehnt. Prüfe sie und versuche es noch einmal.",
+          "not_taken": "Der Server hat die Änderung nicht übernommen. Vermutlich fehlt der Dienst dafür; die Person, die euren Server betreut, kann die Kopie im Terminal einrichten. Die Hilfe erklärt den Befehl.",
+          "failed": "Das hat nicht geklappt. Versuche es noch einmal; bleibt es, steht der Grund im Protokoll des Servers."
+        },
+        "later": "Später",
+        "notNow": "Jetzt nicht",
+        "next": "Weiter",
+        "back": "Zurück",
+        "finish": "Fertig",
+        "help": "Hilfe zum Einrichten",
+        "reauthDetail": "Zum Speichern oder Abschalten der Kopie außer Haus bestätige kurz, dass du es bist."
       }
     }
   },

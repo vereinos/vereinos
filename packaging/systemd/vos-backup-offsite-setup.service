@@ -1,0 +1,53 @@
+[Unit]
+Description=VereinOS off-site copy: carries out the setup request from the web UI
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+# Started by vos-backup-offsite-setup.path only.
+
+[Service]
+Type=oneshot
+# root: the config with the password belongs to root (0600), so neither
+# the core nor the upload service can read it back. The program takes one
+# request from a regular file of the service user vereinos (no symlink, at
+# most 8 KiB), checks it like input from a stranger, refuses everything
+# while /etc/vereinos/backup-offsite.lock exists and removes the request
+# in any case. It never connects anywhere: the core tested the target.
+ExecStart=/usr/bin/vos-core backup offsite install-request --request /run/vereinos/offsite-setup/request.json
+TimeoutStartSec=1min
+UMask=0022
+# result.json (0644) for the core; kept after the run until the next boot.
+RuntimeDirectory=vos-backup-offsite-setup
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# Reads and removes the request in the runtime directory of vereinos,
+# writes the config and the overview to /etc/vereinos and removes the
+# status file of the old target: nothing else is writable. The state
+# directory exists only after the first copy, hence "-".
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+ProtectSystem=strict
+ReadWritePaths=/etc/vereinos /run/vereinos/offsite-setup -/var/lib/vereinos-offsite
+NoNewPrivileges=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
