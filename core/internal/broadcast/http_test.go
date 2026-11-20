@@ -269,6 +269,16 @@ func TestMessageGolden(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := messageID.ReplaceAllString(string(b), "Message-ID: <00000000000000000000000000000000@")
+			for _, h := range []string{"List-Unsubscribe: <" + api + ">\r\n", "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"} {
+				if !strings.Contains(got, h) {
+					t.Errorf("missing %q", h)
+				}
+			}
+			if strings.Contains(strings.ReplaceAll(got, "\r\n", ""), "\n") {
+				t.Error("a line ends without CR")
+			}
+			// The file has LF line ends (.gitattributes); the mail has CRLF.
+			got = strings.ReplaceAll(got, "\r\n", "\n")
 			path := filepath.Join("testdata", "broadcast-"+lang+".golden.eml")
 			if *update {
 				if err := os.MkdirAll("testdata", 0o755); err != nil {
@@ -284,11 +294,6 @@ func TestMessageGolden(t *testing.T) {
 			}
 			if got != string(want) {
 				t.Errorf("mail differs from %s:\n%s", path, got)
-			}
-			for _, h := range []string{"List-Unsubscribe: <" + api + ">\r\n", "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"} {
-				if !strings.Contains(got, h) {
-					t.Errorf("missing %q", h)
-				}
 			}
 		})
 	}
