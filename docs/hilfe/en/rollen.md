@@ -40,7 +40,7 @@ A role can be connected to a [group](/hilfe/gruppen), for example “Coaching”
 
 A role can also be given **for one department only**, for example “Department lead” only for “Football”. It then applies to the department and its sub-departments (“Football / Youth”).
 
-**What it allows.** With the right “Read members” the person sees under **Members** only the members of these departments; at the top it says “You see the members of: …”. Members of other departments, former members, groups and dates of birth stay hidden. For now they cannot change anything, not even with “Edit members”; that comes later.
+**What it allows.** With the right “Read members” the person sees under **Members** only the members of these departments; at the top it says “You see the members of: …”. The way there is the app grid at the top: **Apps → Administration → Members**. Members of other departments, former members, groups and dates of birth stay hidden. For now they cannot change anything, not even with “Edit members”; that comes later.
 
 **What only works club-wide.** Only roles that contain nothing but “Read members” and “Edit members” can be given for one department. Every other right – such as managing roles, viewing groups, accounts or rights of modules – always applies to the whole club. Administration is never given for one department only. Once a role is given for a department, it cannot get such a right; take it away there first.
 

@@ -171,6 +171,7 @@ export function MembersPage() {
   if (list.state === 'forbidden') return <Forbidden />;
 
   // The top departments of the scope: the others are their sub-departments.
+  // The filter beside the list names all of them.
   const scopeNames = departments
     .filter((n) => scope.includes(n.department.id) && !(n.department.parentId && scope.includes(n.department.parentId)))
     .map((n) => pathText(n.path));
@@ -196,7 +197,7 @@ export function MembersPage() {
       {scoped && (
         <p role="note" className="rounded-large bg-secondary-container p-4 text-body-medium text-on-secondary-container" data-members-scope="">
           {scopeNames.length > 0
-            ? t('members.scope.names', { names: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(scopeNames) })
+            ? t('members.scope.names', { names: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(shortList(scopeNames, (count) => t('members.scope.more', { count }))) })
             : t('members.scope.some')}
         </p>
       )}
@@ -466,4 +467,12 @@ function DepartmentFilter({
       )}
     </div>
   );
+}
+
+const SCOPE_NAMES = 3;
+
+/** The first SCOPE_NAMES of names and "N more" for the rest; all if only one would be left over. */
+function shortList(names: string[], more: (count: number) => string): string[] {
+  if (names.length <= SCOPE_NAMES + 1) return names;
+  return [...names.slice(0, SCOPE_NAMES), more(names.length - SCOPE_NAMES)];
 }

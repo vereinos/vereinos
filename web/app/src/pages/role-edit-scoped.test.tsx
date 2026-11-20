@@ -4,6 +4,9 @@ import { renderMembersApp, requests, stubMembersApi } from '@/test/members';
 import { dept, deptId } from '@/test/departments';
 import { ADMIN, KASSE, LEITUNG, rolesApi } from '@/test/roles';
 
+const RULE =
+  'Für eine Abteilung lassen sich nur Rollen vergeben, die nichts als „Mitglieder lesen“ und „Mitglieder ändern“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.';
+
 // "Given for departments" in the role editor (part 4-ii, AC 6).
 
 const ME = 'acc-1';
@@ -76,9 +79,8 @@ describe('roles given for departments in the editor', () => {
     await toRights();
     expect(section()!.textContent).toContain('Nur für den ganzen Verein');
     await unfold();
-    expect(section()!.querySelector('[data-role-scoped-club-only]')?.textContent).toContain(
-      'Diese Rolle gilt nur für den ganzen Verein: Sie enthält Rechte, die sich nicht auf eine Abteilung beschränken lassen.',
-    );
+    // The rule in the words of the accounts dialog, with the names of the rights as the editor shows them.
+    expect(section()!.querySelector('[data-role-scoped-club-only]')?.textContent).toBe(`Diese Rolle gilt nur für den ganzen Verein. ${RULE}`);
     expect(requests(mock)).not.toContain('GET /api/v1/roles/kassenwart/scoped');
   });
 
@@ -98,6 +100,7 @@ describe('roles given for departments in the editor', () => {
     await flush();
     const error = main().querySelector('form [aria-live="assertive"]')?.textContent ?? '';
     expect(error).toContain('Nicht gespeichert: Diese Rolle ist für eine Abteilung vergeben.');
+    expect(error).toContain(RULE);
     expect(main().textContent).not.toContain('not_scopable');
   });
 });

@@ -20,9 +20,11 @@ import {
   listRoles,
   mayManage,
   principalsOf,
+  RIGHT_MEMBERS_WRITE,
   RIGHT_ROLES_WRITE,
   rolesOf,
   scopedOfRole,
+  scopeRuleText,
   unassignRole,
   unassignScoped,
   type Grants,
@@ -230,7 +232,7 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
       }
       if (err.status === 409 && err.code === 'last_admin') return { text: t('roles.error.lastAdmin') };
       if (action.department !== undefined) {
-        if (err.status === 400 && err.code === 'not_scopable') return { text: t('roles.error.notScopable', { role: action.role.name }) };
+        if (err.status === 400 && err.code === 'not_scopable') return { text: `${t('roles.error.notScopable', { role: action.role.name })} ${scopeRuleText(t)}` };
         if (err.status === 400 && err.code === 'admin_not_allowed') return { text: t('roles.error.adminNotAllowed') };
         if (err.status === 400 && err.fields.department === 'unknown') {
           reload();
@@ -676,6 +678,11 @@ function AssignDialog({
                   <p id={`${baseId}-department-hint`} className="text-body-small text-on-surface-variant">
                     {t('roles.assign.departmentHint')}
                   </p>
+                  {role.rights.includes(RIGHT_MEMBERS_WRITE) && (
+                    <p role="note" className="text-body-small text-on-surface-variant" data-scope-write-later="">
+                      {t('roles.assign.writeLater')}
+                    </p>
+                  )}
                 </div>
               )}
               <HelpLink href={helpHref('rollen', 'abteilung')}>{t('roles.assign.scopeHelp')}</HelpLink>

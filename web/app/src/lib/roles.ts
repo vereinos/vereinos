@@ -1,6 +1,7 @@
 // Roles of the core (/api/v1/roles): which role bundles which rights and
 // which account holds which role. The rules in mayManage only explain what
 // the core will refuse; the core decides (docs/rollen.md).
+import type { TFunction } from 'i18next';
 import { ADMIN_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
@@ -487,6 +488,15 @@ export function rightLabelKey(right: string): string | null {
 /** i18n key of a right's short title, or null for rights without one (module rights). */
 export function rightShortKey(right: string): string | null {
   return isCoreRight(right) ? `roles.rightShort.${right.replaceAll('.', '_')}` : null;
+}
+
+/**
+ * The one explanation which roles can be given for a department, with the
+ * names of the rights as the role editor shows them. Dialog, editor and
+ * error texts append it instead of saying it each in their own words.
+ */
+export function scopeRuleText(t: TFunction): string {
+  return t('roles.scopeRule', { read: t(rightShortKey(RIGHT_MEMBERS_READ)!), write: t(rightShortKey(RIGHT_MEMBERS_WRITE)!) });
 }
 
 /** The direct prerequisites of every right of the catalogue. */

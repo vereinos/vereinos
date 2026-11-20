@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
-import { calls, click, flush, healthResponse, jsonResponse, renderApp, stubApi } from '@/test/render';
+import { calls, click, flush, healthResponse, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 
 describe('home page', () => {
   it('shows a loading state, then the core version', async () => {
@@ -85,5 +85,13 @@ describe('home page notices', () => {
     expect(app.container.querySelector('[role="alert"]')).toBeNull();
     expect(app.text()).not.toContain('Zu den Konten');
     expect(app.text()).toContain('Der Kern läuft');
+  });
+
+  it('does not ask without the right to read accounts', async () => {
+    const fetchMock = stubApi({ rights: rightsOnly('core.members.read'), routes: { 'GET /api/v1/accounts/notices': notice('member_left') } });
+    const app = await renderApp();
+    await flush();
+    expect(calls(fetchMock)).not.toContain('GET /api/v1/accounts/notices');
+    expect(app.container.querySelector('[role="alert"]')).toBeNull();
   });
 });

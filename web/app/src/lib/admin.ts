@@ -41,7 +41,8 @@ export function hasAnyRight(grants: Grants, rights: readonly string[]): boolean 
 /**
  * Rights that also open the administration when held only for some
  * departments: the core filters the members by the scope. Every other
- * right counts club-wide only.
+ * right counts club-wide only. access.ScopedAdminRights in the core, which
+ * shows the tile "Verwaltung" of the app grid by the same rule.
  */
 export const SCOPED_ADMIN_RIGHTS = ['core.members.read'] as const;
 

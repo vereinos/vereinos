@@ -10,7 +10,7 @@ import { ACCOUNTS_PATH, listAccounts, type AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { listDepartments, type Department } from '@/lib/departments';
 import { helpHref } from '@/lib/help';
-import { scopedOfRole, type Role, type ScopedAssignment } from '@/lib/roles';
+import { scopeRuleText, scopedOfRole, type Role, type ScopedAssignment } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { departmentLabel, useDepartmentNodes } from './account-roles';
 
@@ -99,7 +99,7 @@ export function RoleScopedSection({ role, open, onToggleOpen }: { role: Role; op
       <div id={panel} hidden={!open} className="flex flex-col gap-3 px-4 pb-4">
         {!scopable ? (
           <p className="text-body-medium" data-role-scoped-club-only="">
-            {t('roles.scoped.clubOnly')}
+            {t('roles.scoped.clubOnly')} {scopeRuleText(t)}
           </p>
         ) : (
           <>

@@ -44,6 +44,7 @@ import {
   ROLE_NAME_MAX,
   ROLES_PATH,
   rolesOf,
+  scopeRuleText,
   setRoleRights,
   suggestRoleId,
   type CatalogRight,
@@ -334,7 +335,7 @@ function RoleForm({
       // Load the catalogue again; the choice stays for the person to check.
       listRightGroups().then(setGroups, () => undefined);
     }
-    setMessage(p.message ? t(p.message) : '');
+    setMessage(p.message ? (p.scopeRule ? `${t(p.message)} ${scopeRuleText(t)}` : t(p.message)) : '');
     setRetry(p.retry === true);
     if (p.fields.name || p.fields.id) {
       setFields(p.fields);

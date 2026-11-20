@@ -9,12 +9,14 @@ import { texts } from '../../src/i18n.ts';
 // gives the department leader of the set-up (Clara Probe) the role of this
 // project only for Fußball on the accounts page, with a fresh
 // confirmation. The leader, signed in in a browser context of its own,
-// sees under "Mitglieder" only the members of Fußball (Anna Beispiel) and
+// finds "Mitglieder" the way a person would (app grid → Verwaltung →
+// Mitglieder), sees there only the members of Fußball (Anna Beispiel) and
 // no answer 403; the same view is checked in the watched page with the
 // cookies of the leader. Then the administrator takes the role away again.
 // Every project has a role of its own (leadRole), so the projects running
 // side by side never take away each other's assignment.
 const t = texts('app');
+const bar = texts('topbar');
 
 type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>;
 
@@ -100,7 +102,11 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
     p.on('response', (resp) => {
       if (resp.status() >= 400) problems.push(`${resp.request().method()} ${new URL(resp.url()).pathname}: ${resp.status()}`);
     });
-    await p.goto('/verwaltung/mitglieder');
+    // The way in: app grid of the bar → tile "Verwaltung" → "Mitglieder".
+    await p.goto('/');
+    await p.getByRole('button', { name: bar('apps'), exact: true }).click();
+    await p.getByRole('dialog', { name: bar('apps') }).getByRole('link', { name: bar('admin') }).click();
+    await p.getByRole('navigation', { name: t('nav.adminLabel') }).getByRole('link', { name: t('nav.members') }).click();
     await expect(p.getByRole('heading', { level: 1, name: t('members.list.title') })).toBeVisible();
     await expect(p.locator('[data-members-scope]')).toContainText(fussball);
     const list = p.getByRole('list', { name: t('members.list.title') });

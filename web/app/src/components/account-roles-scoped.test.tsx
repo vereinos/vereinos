@@ -27,6 +27,9 @@ const ACCOUNTS = [account(ME, 'Vorstand'), account('acc-2', 'Klaus')];
 const FB = deptId(1);
 const JUGEND = deptId(2);
 const DEPARTMENTS = [dept(1, 'Fußball'), dept(2, 'Jugend', 1), dept(3, 'Tennis')];
+/** The one explanation of roles.scopeRule, with the short names of the rights as the role editor shows them. */
+const RULE = de.roles.scopeRule.replace('{{read}}', de.roles.rightShort.core_members_read).replace('{{write}}', de.roles.rightShort.core_members_write);
+const WRITER = { ...LEITUNG, id: 'trainer', name: 'Trainer', rights: ['core.members.read', 'core.members.write'] };
 
 type Options = Parameters<typeof rolesApi>[0] & {
   status?: unknown;
@@ -194,6 +197,19 @@ describe('roles for one department on the accounts page', () => {
     expect(reloadPage).not.toHaveBeenCalled();
   });
 
+  it('says where the members are, and that changing them is not possible for a department yet', async () => {
+    await open({ held: { admin: [ME] }, roles: [ADMIN, KASSE, LESER, LEITUNG, WRITER] });
+    await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+    const dialog = openDialog();
+    await choose(dialog, 'Abteilungsleitung');
+    await choose(dialog, 'Nur für eine Abteilung (mit Unterabteilungen)');
+    expect(dialog.textContent).toContain('„Apps“ → „Verwaltung“ → „Mitglieder“');
+    expect(dialog.querySelector('[data-scope-write-later]')).toBeNull();
+    await choose(dialog, 'Trainer');
+    await choose(dialog, 'Nur für eine Abteilung (mit Unterabteilungen)');
+    expect(dialog.querySelector('[data-scope-write-later]')?.textContent).toBe(de.roles.assign.writeLater);
+  });
+
   it('offers no department without the right to read them, and hides their names', async () => {
     const { mock } = await open({ held: { admin: [ME] }, departments: 403, scoped: { leitung: [{ principal: 'acc-2', department: FB }] } });
     expect(scopedChips(row('Klaus'))).toEqual(['Abteilungsleitung · Abteilung (nicht sichtbar)']);
@@ -208,7 +224,7 @@ describe('roles for one department on the accounts page', () => {
 
   describe('explains what the core refuses', () => {
     it.each([
-      { name: 'not scopable', answer: { error: 'not_scopable' }, status: 400, text: de.roles.error.notScopable.replace('{{role}}', 'Abteilungsleitung') },
+      { name: 'not scopable', answer: { error: 'not_scopable' }, status: 400, text: `${de.roles.error.notScopable.replace('{{role}}', 'Abteilungsleitung')} ${RULE}` },
       { name: 'admin', answer: { error: 'admin_not_allowed' }, status: 400, text: de.roles.error.adminNotAllowed },
       { name: 'leaving', answer: { error: 'invalid', fields: { principal: 'member_leaving' } }, status: 400, text: de.roles.error.memberLeaving },
       { name: 'forbidden', answer: { error: 'forbidden' }, status: 403, text: de.roles.error.forbiddenScoped },

@@ -30,6 +30,8 @@ export interface RoleProblem {
   fields: Partial<Record<RoleField, string>>;
   message?: string;
   retry?: boolean;
+  /** The message is followed by scopeRuleText. */
+  scopeRule?: boolean;
   /** roles: the role is gone (404); catalog: a right is gone (unknown_right). */
   stale?: 'roles' | 'catalog';
 }
@@ -62,6 +64,7 @@ export function roleProblem(err: unknown): RoleProblem {
         p.message = 'roles.editor.error.missingRequirement';
       } else if (err.fields.rights === 'not_scopable') {
         p.message = 'roles.editor.error.notScopable';
+        p.scopeRule = true;
       }
       if (Object.keys(p.fields).length > 0 || p.message) return p;
     }

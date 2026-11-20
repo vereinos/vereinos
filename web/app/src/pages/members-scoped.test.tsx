@@ -29,18 +29,24 @@ function clubWideOnly(method: string, url: string): boolean {
   );
 }
 
-async function open(path: string) {
+const TOP = ['Fußball', 'Handball', 'Tennis', 'Turnen', 'Volleyball'];
+
+/** Opens path as a department leader; tops gives the scope that many top departments of TOP instead of Fußball. */
+async function open(path: string, tops?: number) {
   const refused: string[] = [];
+  const many = tops === undefined ? undefined : TOP.slice(0, tops).map((name, i) => dept(i + 10, name));
   const { mock } = stubMembersApi({
     members: [FRITZ, JULE],
-    rights: SCOPED,
+    rights: many ? { ...SCOPED, scoped: { 'core.members.read': many.map((d) => d.id) } } : SCOPED,
     override: (method, url) => {
       if (url.startsWith('/api/v1/') && clubWideOnly(method, url)) {
         refused.push(`${method} ${url}`);
         return jsonResponse({ error: 'forbidden', rights: ['core.members.read'] }, 403);
       }
       const u = new URL(url, 'http://localhost');
-      if (u.pathname === '/api/v1/departments') return jsonResponse({ departments: [dept(1, 'Fußball', null, [], 1), dept(2, 'Jugend', 1)] });
+      if (u.pathname === '/api/v1/departments') {
+        return jsonResponse({ departments: many ?? [dept(1, 'Fußball', null, [], 1), dept(2, 'Jugend', 1)] });
+      }
       if (u.pathname === '/api/v1/members' && u.searchParams.get('department') === JUGEND) {
         return jsonResponse({ members: [JULE], limit: 500, offset: 0 });
       }
@@ -92,6 +98,15 @@ describe('the members of a department leader', () => {
     const options = [...page.querySelectorAll<HTMLOptionElement>('select[name="department"] option')].map((o) => o.textContent);
     expect(options).toEqual(['Alle Abteilungen', 'Fußball', 'Fußball / Jugend']);
     expect(requests(mock)).toContain('GET /api/v1/members?status=active&limit=500&offset=0');
+    expect(refused).toEqual([]);
+  });
+
+  it.each([
+    { tops: 4, hint: 'Fußball, Handball, Tennis und Turnen –' },
+    { tops: 5, hint: 'Fußball, Handball, Tennis und 2 weitere –' },
+  ])('shortens the hint for $tops departments', async ({ tops, hint }) => {
+    const { app, refused } = await open('/verwaltung/mitglieder', tops);
+    expect(main(app.container).querySelector('[data-members-scope]')?.textContent).toContain(`Du siehst die Mitglieder von: ${hint}`);
     expect(refused).toEqual([]);
   });
 

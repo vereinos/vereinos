@@ -520,6 +520,8 @@
     },
     "scope": {
       "names": "You see the members of: {{names}} – each with its sub-departments. Former members and other departments stay hidden.",
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more",
       "some": "You only see the members of your departments, each with its sub-departments.",
       "empty": "There are no members in your departments right now.",
       "back": "Back to the list",
@@ -673,6 +675,7 @@
     }
   },
   "roles": {
+    "scopeRule": "Only roles with nothing but “{{read}}” and “{{write}}” can be given for one department; every other right always applies to the whole club.",
     "list": {
       "title": "Roles",
       "intro": "A role bundles rights. Whoever holds a role may do everything its rights allow; without a role, nothing can be seen or changed.",
@@ -772,7 +775,8 @@
       "scopeDepartment": "Only for one department (with sub-departments)",
       "department": "Department",
       "departmentChoose": "Choose a department",
-      "departmentHint": "Also applies to all sub-departments. The person then sees only the members of these departments.",
+      "departmentHint": "Also applies to all sub-departments. The person then sees only the members of these departments, at the top under “Apps” → “Administration” → “Members”.",
+      "writeLater": "Editing does not work for departments yet: for now, the person can only view the members of their departments.",
       "departmentRequired": "Please choose a department.",
       "scopeHelp": "What a role for one department allows"
     },
@@ -804,7 +808,7 @@
       "roleGone": "This role no longer exists. The view is up to date now.",
       "general": "That did not work. Please check the connection and try again.",
       "retry": "Try again",
-      "notScopable": "The role “{{role}}” cannot be given for one department only: it contains rights that always apply to the whole club. For one department, a role may only contain “Read members” and “Edit members”.",
+      "notScopable": "The role “{{role}}” cannot be given for one department only.",
       "adminNotAllowed": "Administration always applies to the whole club and cannot be given for one department only.",
       "departmentUnknown": "This department no longer exists. The view is up to date now.",
       "forbiddenScoped": "You are not allowed to do that. Whoever gives or takes a role for a department needs every right of the role themselves – for the whole club, not just for one department."
@@ -833,7 +837,7 @@
         "forbidden": "You may not do that: nobody grants more than they have. You can only change roles whose rights you all have yourself, and only give or take rights you have yourself.",
         "unknownRight": "A chosen right no longer exists, for example because a module was removed. The list of rights is up to date now; please check the choice and save again.",
         "missingRequirement": "A chosen right lacks a right it needs. Please check the choice; the editor chooses such rights along with it.",
-        "notScopable": "Not saved: this role is given for a department. There it may only contain “Read members” and “Edit members”. Take it away for the departments under Accounts first, or leave the new right out."
+        "notScopable": "Not saved: this role is given for a department. Take it away for the departments under Accounts first, or leave the new right out."
       },
       "loading": "Loading the role …",
       "loadError": "The role could not be loaded. Please check the connection and try again.",
@@ -972,7 +976,7 @@
     "scoped": {
       "title": "Given for departments",
       "intro": "Who holds this role for one department only (with sub-departments). You give and take it under Accounts.",
-      "clubOnly": "This role applies to the whole club only: it contains rights that cannot be limited to one department. Only roles with nothing but “Read members” and “Edit members” can be given for one department.",
+      "clubOnly": "This role applies to the whole club only.",
       "clubOnlyShort": "Whole club only",
       "countNone": "Not given for any department",
       "count_one": "Given {{count}} time for a department",

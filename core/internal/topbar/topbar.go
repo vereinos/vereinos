@@ -93,13 +93,21 @@ type Rights interface {
 	access.ModuleViewer
 }
 
+// Scoper tells where an account holds a right (roles.Service). If Rights
+// also implements it, the tile "Verwaltung" appears for a right of
+// access.ScopedAdminRights held only for some departments.
+type Scoper interface {
+	Scope(ctx context.Context, principalID string, right access.Right) (access.Scope, error)
+}
+
 // Options configures NewHandler.
 type Options struct {
 	// CoreURL is public_url; the answer carries its origin as coreUrl.
 	CoreURL string
 	// AdminURL is where the administration area of the core opens
 	// (<public_url>/verwaltung). The answer carries it as admin.url for
-	// accounts that hold at least one of access.AdminRights; empty leaves
+	// accounts that hold at least one of access.AdminRights, or one of
+	// access.ScopedAdminRights for some department (Scoper); empty leaves
 	// the field out for everyone.
 	AdminURL string
 	// Modules are the modules of the app grid, unless Current is set:
@@ -399,7 +407,9 @@ func (h *Handler) visible(ctx context.Context, set *ModuleSet, accountID string)
 }
 
 // admin returns the administration tile if accountID holds any of
-// access.AdminRights, else nil.
+// access.AdminRights, or one of access.ScopedAdminRights for at least one
+// department, else nil. The tile only shows the way; every page of the
+// administration checks its own right.
 func (h *Handler) admin(ctx context.Context, accountID string) (*AdminEntry, error) {
 	if h.adminURL == "" {
 		return nil, nil
@@ -410,6 +420,22 @@ func (h *Handler) admin(ctx context.Context, accountID string) (*AdminEntry, err
 			return nil, fmt.Errorf("topbar: administration rights: %w", err)
 		}
 		if has {
+			return &AdminEntry{URL: h.adminURL}, nil
+		}
+	}
+	sc, ok := h.rights.(Scoper)
+	if !ok {
+		return nil, nil
+	}
+	for _, right := range access.ScopedAdminRights() {
+		scope, err := sc.Scope(ctx, accountID, right)
+		if err != nil {
+			// Fail closed: without the scope the tile stays away, the
+			// rest of the bar still answers.
+			h.log.WarnContext(ctx, "topbar: scope of an administration right", "err", err)
+			return nil, nil
+		}
+		if !scope.Empty() {
 			return &AdminEntry{URL: h.adminURL}, nil
 		}
 	}
