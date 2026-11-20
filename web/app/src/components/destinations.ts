@@ -30,6 +30,12 @@ export interface Destination {
   icon: LucideIcon;
   /** Shown only with at least one of these rights; without anyOf for every signed-in account. */
   anyOf?: readonly string[];
+  /**
+   * anyOf counts also when held only for some departments
+   * (hasAnyRightSomewhere): only for pages whose API the core filters by
+   * the scope.
+   */
+  somewhere?: true;
   /** Shown by the export access (useExportAccess) instead of anyOf. */
   exportAccess?: true;
   /** i18n key of a sentence for the tile on the start page of the administration. */
@@ -75,7 +81,7 @@ export const MEMBER_DESTINATIONS: Destination[] = [
  */
 export const ADMIN_DESTINATIONS: Destination[] = [
   { to: ADMIN_PATH, label: 'nav.overview', icon: LayoutGrid },
-  { to: MEMBERS_PATH, label: 'nav.members', icon: Users, anyOf: [RIGHT_MEMBERS_READ], hint: 'admin.home.members' },
+  { to: MEMBERS_PATH, label: 'nav.members', icon: Users, anyOf: [RIGHT_MEMBERS_READ], somewhere: true, hint: 'admin.home.members' },
   {
     to: DEPARTMENTS_PATH,
     label: 'nav.structure',

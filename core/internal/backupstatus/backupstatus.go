@@ -72,6 +72,12 @@ type Options struct {
 	// OffsiteStatus is the status file of vos-backup-offsite; empty means
 	// offsite.DefaultStatusDir/offsite.StatusFile.
 	OffsiteStatus string
+	// OffsiteTarget is the overview of the target (host, retention); empty
+	// means offsite.DefaultTarget.
+	OffsiteTarget string
+	// OffsiteLock is the lock file that keeps the web UI from changing the
+	// target, only looked at; empty means offsite.DefaultLock.
+	OffsiteLock string
 	// Supervisor is nil without supervisor_socket.
 	Supervisor Supervisor
 	// Now nil means time.Now.
@@ -94,6 +100,8 @@ func New(opts Options) (*Source, error) {
 	opts.Recipients = cmp.Or(opts.Recipients, backup.DefaultRecipients)
 	opts.OffsiteConfig = cmp.Or(opts.OffsiteConfig, offsite.DefaultConfig)
 	opts.OffsiteStatus = cmp.Or(opts.OffsiteStatus, filepath.Join(offsite.DefaultStatusDir, offsite.StatusFile))
+	opts.OffsiteTarget = cmp.Or(opts.OffsiteTarget, offsite.DefaultTarget)
+	opts.OffsiteLock = cmp.Or(opts.OffsiteLock, offsite.DefaultLock)
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
@@ -119,15 +127,28 @@ type Part struct {
 // Haus"): Configured tells that its config file exists; LastRun, Result
 // and Code are the last run of vos-backup-offsite, LastOK its last
 // success, each nil or "" if there is none. Unreadable tells that the
-// status file exists but cannot be read. It never affects Level: the copy
-// off-site is optional and has its own check in the system state.
+// status file exists but cannot be read. Target is the host and the
+// retention of the target if the overview exists, Locked tells that the
+// lock file keeps the web UI from changing it, Setup is the last request
+// of the web UI since the start of the core (only the API fills it). It
+// never affects Level: the copy off-site is optional and has its own
+// check in the system state.
 type Offsite struct {
-	Configured bool       `json:"configured"`
-	LastRun    *time.Time `json:"last_run"`
-	Result     string     `json:"result"`
-	Code       string     `json:"code"`
-	LastOK     *time.Time `json:"last_ok"`
-	Unreadable bool       `json:"unreadable"`
+	Configured bool           `json:"configured"`
+	LastRun    *time.Time     `json:"last_run"`
+	Result     string         `json:"result"`
+	Code       string         `json:"code"`
+	LastOK     *time.Time     `json:"last_ok"`
+	Unreadable bool           `json:"unreadable"`
+	Target     *OffsiteTarget `json:"target"`
+	Locked     bool           `json:"locked"`
+	Setup      *SetupState    `json:"setup"`
+}
+
+// OffsiteTarget is the target as the web UI shows it: no path, no user.
+type OffsiteTarget struct {
+	Host     string `json:"host"`
+	KeepDays int    `json:"keep_days"`
 }
 
 // Report is the state of all backups. Key is backup.RecipientsState of
@@ -193,7 +214,12 @@ func (s *Source) Report(ctx context.Context) Report {
 // Offsite reads the state of the copy off-site; the error tells that the
 // status file exists but cannot be read (Unreadable is set then).
 func (s *Source) Offsite(ctx context.Context) (Offsite, error) {
-	o := Offsite{Configured: offsite.Configured(s.opts.OffsiteConfig)}
+	o := Offsite{Configured: offsite.Configured(s.opts.OffsiteConfig), Locked: offsite.Locked(s.opts.OffsiteLock)}
+	if t, ok, err := offsite.ReadTarget(s.opts.OffsiteTarget); err != nil {
+		s.log.WarnContext(ctx, "backup status: the overview of the off-site target is unreadable")
+	} else if ok {
+		o.Target = &OffsiteTarget{Host: t.Host, KeepDays: t.KeepDays}
+	}
 	st, ok, err := offsite.ReadStatus(s.opts.OffsiteStatus)
 	if err != nil {
 		s.log.WarnContext(ctx, "backup status: the status of the off-site copy is unreadable")

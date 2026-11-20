@@ -517,6 +517,16 @@
         "forbidden": "Not erased: this person's account holds roles you may not withdraw, such as administration. Ask a person with administration to erase the member.",
         "gone": "This member no longer exists."
       }
+    },
+    "scope": {
+      "names": "You see the members of: {{names}} – each with its sub-departments. Former members and other departments stay hidden.",
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more",
+      "some": "You only see the members of your departments, each with its sub-departments.",
+      "empty": "There are no members in your departments right now.",
+      "back": "Back to the list",
+      "details": "Details",
+      "readOnly": "You can only view these details. Someone who may edit members for the whole club can change them."
     }
   },
   "accounts": {
@@ -665,6 +675,7 @@
     }
   },
   "roles": {
+    "scopeRule": "Only roles with nothing but “{{read}}” and “{{write}}” can be given for one department; every other right always applies to the whole club.",
     "list": {
       "title": "Roles",
       "intro": "A role bundles rights. Whoever holds a role may do everything its rights allow; without a role, nothing can be seen or changed.",
@@ -743,7 +754,10 @@
       "assignLabel": "Give role to {{name}}",
       "disabled": "The account is locked. Its roles can only be changed after unlocking it.",
       "loadError": "The roles of the accounts could not be loaded.",
-      "leaving": "No new role: this person has a leaving date of {{date}}. Their roles end when they leave. Once the leaving is undone, roles can be given again."
+      "leaving": "No new role: this person has a leaving date of {{date}}. Their roles end when they leave. Once the leaving is undone, roles can be given again.",
+      "scopedLabel": "For one department only",
+      "scopedName": "{{role}} · {{department}}",
+      "departmentHidden": "Department (not visible)"
     },
     "reason": {
       "onlyAdmin": "Only someone with administration can give or take administration.",
@@ -755,7 +769,16 @@
       "intro": "Which role should {{name}} get?",
       "adminHint": "Whoever holds administration gets every right except “Connect AI applications”, including those of modules installed later, and can give roles themselves. Give it only to people your association fully trusts.",
       "required": "Please choose a role.",
-      "confirm": "Give"
+      "confirm": "Give",
+      "scopeLegend": "Where should “{{role}}” apply?",
+      "scopeClub": "For the whole club",
+      "scopeDepartment": "Only for one department (with sub-departments)",
+      "department": "Department",
+      "departmentChoose": "Choose a department",
+      "departmentHint": "Also applies to all sub-departments. The person then sees only the members of these departments, at the top under “Apps” → “Administration” → “Members”.",
+      "writeLater": "Editing does not work for departments yet: for now, the person can only view the members of their departments.",
+      "departmentRequired": "Please choose a department.",
+      "scopeHelp": "What a role for one department allows"
     },
     "unassign": {
       "title": "Take role?",
@@ -773,7 +796,9 @@
       "created": "The role “{{role}}” has been created. You can give it on the accounts page.",
       "saved": "The role “{{role}}” is saved.",
       "renamed": "The role is now called “{{role}}”.",
-      "deleted": "The role “{{role}}” has been deleted."
+      "deleted": "The role “{{role}}” has been deleted.",
+      "assignedScoped": "{{name}} now has the role “{{role}}” for “{{department}}”.",
+      "unassignedScoped": "{{name}} no longer has the role “{{role}}” for “{{department}}”."
     },
     "error": {
       "lastAdmin": "Last account with administration – give administration to a second account first, then you can take it here.",
@@ -782,7 +807,11 @@
       "forbidden": "You are not allowed to do that. Nobody gives or takes more than they have: roles only if you hold all their rights yourself, and administration only if you hold it yourself.",
       "roleGone": "This role no longer exists. The view is up to date now.",
       "general": "That did not work. Please check the connection and try again.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "notScopable": "The role “{{role}}” cannot be given for one department only.",
+      "adminNotAllowed": "Administration always applies to the whole club and cannot be given for one department only.",
+      "departmentUnknown": "This department no longer exists. The view is up to date now.",
+      "forbiddenScoped": "You are not allowed to do that. Whoever gives or takes a role for a department needs every right of the role themselves – for the whole club, not just for one department."
     },
     "editor": {
       "createTitle": "Create role",
@@ -807,7 +836,8 @@
         "builtin": "A built-in role cannot be changed.",
         "forbidden": "You may not do that: nobody grants more than they have. You can only change roles whose rights you all have yourself, and only give or take rights you have yourself.",
         "unknownRight": "A chosen right no longer exists, for example because a module was removed. The list of rights is up to date now; please check the choice and save again.",
-        "missingRequirement": "A chosen right lacks a right it needs. Please check the choice; the editor chooses such rights along with it."
+        "missingRequirement": "A chosen right lacks a right it needs. Please check the choice; the editor chooses such rights along with it.",
+        "notScopable": "Not saved: this role is given for a department. Take it away for the departments under Accounts first, or leave the new right out."
       },
       "loading": "Loading the role …",
       "loadError": "The role could not be loaded. Please check the connection and try again.",
@@ -942,6 +972,23 @@
       "viaGroup": "through group <a>{{group}}</a>",
       "viaHidden_one": "through a group",
       "viaHidden_other": "through {{count}} groups"
+    },
+    "scoped": {
+      "title": "Given for departments",
+      "intro": "Who holds this role for one department only (with sub-departments). You give and take it under Accounts.",
+      "clubOnly": "This role applies to the whole club only.",
+      "clubOnlyShort": "Whole club only",
+      "countNone": "Not given for any department",
+      "count_one": "Given {{count}} time for a department",
+      "count_other": "Given {{count}} times for a department",
+      "loading": "Loading …",
+      "loadErrorShort": "Not loaded",
+      "loadError": "The assignments for departments could not be loaded.",
+      "retry": "Try again",
+      "empty": "This role is not given for any department yet.",
+      "accountHidden": "Account (not visible)",
+      "toAccounts": "To the accounts",
+      "help": "Role for one department only"
     }
   },
   "clubWizard": {
@@ -4456,7 +4503,7 @@
     },
     "offsite": {
       "title": "Off-site copy",
-      "off": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage at another place, such as a Nextcloud or a Storage Box. For now, it is set up only in the terminal of the server; ask the person who looks after your server. An assistant here in the interface is planned.",
+      "off": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage in another place, such as a Nextcloud or a Storage Box. Whoever manages the modules can set it up here under Administration → Backup, or the person who looks after your server in the terminal.",
       "setupHelp": "How to set up the off-site copy",
       "help": "Help on the off-site copy",
       "unknown": "The state of the off-site copy cannot be read right now.",
@@ -4485,7 +4532,94 @@
         "server": "The storage reported an error. This is mostly passing; the next run tries again. If it stays, ask the provider.",
         "local_read": "The server could not read its backups. The next run tries again; if it stays, the log shows the details.",
         "remote_conflict": "The storage already holds a backup of the same name with another size. The server does not replace it and uploaded nothing. Have someone check whether the backups on the server were changed; the help explains the steps.",
-        "failed": "The reason is in the log of the server; the command for it is below."
+        "failed": "The reason is in the log of the server; the command for it is below.",
+        "address_refused": "The address points to the server itself or to a network that is not allowed. Set up the copy again with the address of the storage."
+      },
+      "offWizard": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage in another place, such as a Nextcloud, a Storage Box or a NAS. The files stay encrypted. Set up the copy now; you need the address of a folder there, a user and a password.",
+      "offShort": "No off-site copy set up yet.",
+      "setUp": "Set up off-site copy",
+      "change": "Change target",
+      "switchOff": "Switch off",
+      "target_one": "Target: {{host}}. Copies there are kept for {{count}} day.",
+      "target_other": "Target: {{host}}. Copies there are kept for {{count}} days.",
+      "locked": "Changing it in the browser is locked on the server. Changing the target or switching it off only works in the terminal of the server; the help explains the lock.",
+      "offDialog": {
+        "title": "Switch off the off-site copy?",
+        "text": "The server then no longer copies the backups off-site and deletes the stored access data. What is already on the storage stays there; delete it there by hand if you no longer need it.",
+        "cancel": "Cancel",
+        "confirm": "Switch off"
+      },
+      "wizard": {
+        "title": {
+          "target": "Off-site copy: target",
+          "change": "Change target",
+          "access": "Off-site copy: access",
+          "test": "Off-site copy: test the connection",
+          "save": "Off-site copy: save"
+        },
+        "target": {
+          "text": "Every night the server copies the encrypted backups into a folder on storage with WebDAV. Create the folder there first, ideally with a user or app password just for this. Suitable are, for example:",
+          "changeText": "Enter the new target completely, user and password too. What is already on the old target stays there. Suitable are, for example:",
+          "nextcloud": "Nextcloud: https://cloud.example.org/remote.php/dav/files/USER/vereinos-backups/",
+          "storagebox": "Hetzner Storage Box (WebDAV switched on): https://u12345.your-storagebox.de/vereinos-backups/",
+          "nas": "NAS with WebDAV over HTTPS, such as Synology: https://nas.example.org:5006/vereinos-backups/",
+          "label": "Address of the folder",
+          "hint": "Starts with https://, without user or password in it.",
+          "https": "The address must start with https://.",
+          "noUser": "User and password do not belong in the address; you enter them in the next step."
+        },
+        "access": {
+          "text": "The server signs in to the storage with this access. Safest is an account that sees only this folder: a sub-account of the Storage Box or an app password of the Nextcloud.",
+          "user": "User",
+          "password": "Password",
+          "passwordHint": "The server never shows it again. Changing it means entering it again.",
+          "missing": "Enter user and password."
+        },
+        "keep": {
+          "summary_one": "Retention: {{count}} day",
+          "summary_other": "Retention: {{count}} days",
+          "text": "The server deletes older copies on the storage; the 3 newest always stay.",
+          "label": "Days",
+          "invalid": "Enter a whole number from 1 to {{max}}."
+        },
+        "test": {
+          "text": "The server now signs in to the storage and looks for the folder. It writes nothing.",
+          "run": "Test connection",
+          "running": "Testing …",
+          "ok": "The connection works. You can save now.",
+          "first": "Saving works after a successful test with exactly these entries."
+        },
+        "save": "Save",
+        "saving": {
+          "waiting": "Being applied …",
+          "done": "Saved. The first transfer follows with the next run, every morning between 5 and 6."
+        },
+        "code": {
+          "config_invalid": "These entries are not valid. Check the address (https://, no user in it), the user and the password.",
+          "unreachable": "The storage cannot be reached. Check the address and whether the storage is online.",
+          "tls": "The certificate of the storage is not valid. Check the address; a NAS needs a valid certificate, for example from Let’s Encrypt.",
+          "timeout": "The storage did not answer in time. Try again in a moment.",
+          "auth": "The storage refused the sign-in. Check user and password and whether the user may see the folder.",
+          "not_found": "The folder does not exist there. Create it on the storage or check the address.",
+          "quota": "The storage is full. Free up space there or book more storage.",
+          "redirect": "The storage redirects to another address. Enter the final address of the folder, often with / at the end.",
+          "server": "The storage reported an error. Try again later.",
+          "address_refused": "This address points to the server itself or to a network the test must not reach. Use the address of the storage.",
+          "rate_limited": "Too many tests in a short time. Wait a minute, then test again.",
+          "pending": "Another change is being applied right now. Wait a moment and reload the page.",
+          "locked": "Changing it in the browser is locked on the server. It can only be changed in the terminal of the server.",
+          "exists": "A target has been set up in the meantime. Reload the page and choose “Change target”.",
+          "invalid": "The server refused the entries. Check them and try again.",
+          "not_taken": "The server did not apply the change. Probably the service for it is missing; the person who looks after your server can set up the copy in the terminal. The help explains the command.",
+          "failed": "That did not work. Try again; if it stays, the reason is in the log of the server."
+        },
+        "later": "Later",
+        "notNow": "Not now",
+        "next": "Next",
+        "back": "Back",
+        "finish": "Done",
+        "help": "Help with setting up",
+        "reauthDetail": "To save or switch off the off-site copy, briefly confirm that it is you."
       }
     }
   },

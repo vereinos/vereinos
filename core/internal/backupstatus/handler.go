@@ -11,12 +11,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/offsite"
 	"codeberg.org/oerm/vereinos/core/internal/routes"
 )
 
@@ -63,6 +65,16 @@ type HandlerOptions struct {
 	Audit Auditor
 	// DataDir is data_dir; RequestDir is made in it. Required.
 	DataDir string
+	// RunDir is the runtime directory of the core ($RUNTIME_DIRECTORY,
+	// /run/vereinos); the request for the copy off-site goes into
+	// offsite.RequestDirName in it. Empty means DataDir/run.
+	RunDir string
+	// SetupResult is the result file of the root service; empty means
+	// offsite.DefaultResultDir/offsite.ResultFile.
+	SetupResult string
+	// Offsite configures the client of the connection test. CheckAddress
+	// nil means offsite.CheckPublicAddress; tests trust their own server.
+	Offsite offsite.ClientOptions
 	// Now nil means time.Now.
 	Now func() time.Time
 	// Logger nil means slog.Default().
@@ -75,11 +87,17 @@ type handler struct {
 	auth access.Authorizer
 	log  *slog.Logger
 	mux  *routes.Mux
+
+	// mu guards setup and tests (offsite.go).
+	mu    sync.Mutex
+	setup *setupRun
+	tests map[string][]time.Time
 }
 
 // NewHandler serves GET Prefix for access.SystemRead or
-// access.ModulesManage, and KeygenPath and RecipientPath for
-// access.ModulesManage; RecipientPath needs a fresh confirmation too.
+// access.ModulesManage, and KeygenPath, RecipientPath and the Offsite…
+// paths for access.ModulesManage; RecipientPath, OffsitePath and
+// OffsiteOffPath need a fresh confirmation too.
 func NewHandler(src *Source, opts HandlerOptions, authz access.Authorizer) (http.Handler, error) {
 	switch {
 	case src == nil:
@@ -94,10 +112,21 @@ func NewHandler(src *Source, opts HandlerOptions, authz access.Authorizer) (http
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	h := &handler{src: src, opts: opts, auth: authz, log: cmp.Or(opts.Logger, slog.Default()), mux: routes.NewMux()}
+	opts.RunDir = cmp.Or(opts.RunDir, filepath.Join(opts.DataDir, "run"))
+	opts.SetupResult = cmp.Or(opts.SetupResult, filepath.Join(offsite.DefaultResultDir, offsite.ResultFile))
+	if opts.Offsite.CheckAddress == nil {
+		opts.Offsite.CheckAddress = offsite.CheckPublicAddress
+	}
+	if opts.Offsite.OpTimeout == 0 {
+		opts.Offsite.OpTimeout = offsiteTestTimeout
+	}
+	h := &handler{src: src, opts: opts, auth: authz, log: cmp.Or(opts.Logger, slog.Default()), mux: routes.NewMux(), tests: map[string][]time.Time{}}
 	h.mux.HandleFunc("GET "+Prefix, h.report)
 	h.mux.HandleFunc("POST "+KeygenPath, h.keygen)
 	h.mux.HandleFunc("POST "+RecipientPath, h.recipient)
+	h.mux.HandleFunc("POST "+OffsiteTestPath, h.offsiteTest)
+	h.mux.HandleFunc("POST "+OffsitePath, h.offsiteSet)
+	h.mux.HandleFunc("POST "+OffsiteOffPath, h.offsiteOff)
 	return h, nil
 }
 
@@ -113,7 +142,10 @@ func (h *handler) report(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.authorize(w, r, access.SystemRead, access.ModulesManage); !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, h.src.Report(r.Context()))
+	h.sweep()
+	rep := h.src.Report(r.Context())
+	rep.Offsite.Setup = h.setupState()
+	writeJSON(w, http.StatusOK, rep)
 }
 
 // keygen answers POST KeygenPath with a new key pair {identity,

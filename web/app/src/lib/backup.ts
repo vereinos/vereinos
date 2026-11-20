@@ -52,7 +52,25 @@ export const OFFSITE_CODES = [
   'local_read',
   'failed',
   'remote_conflict',
+  'address_refused',
 ] as const;
+
+/** The target of the copy as the core shows it: no path, no user, never the password. */
+export interface OffsiteTarget {
+  host: string;
+  keep_days: number;
+}
+
+/** States of the last setup request of the web UI. */
+export type OffsiteSetupState = 'pending' | 'ok' | 'failed' | 'not_taken';
+
+/** The last setup request since the start of the core. */
+export interface OffsiteSetup {
+  id: string;
+  state: OffsiteSetupState;
+  /** Of the root service: ok, invalid, exists, locked, failed; "" while pending. */
+  code: string;
+}
 
 /** The copy of the backups off-site (vos-backup-offsite). */
 export interface BackupOffsite {
@@ -64,6 +82,11 @@ export interface BackupOffsite {
   last_ok: string | null;
   /** The status file exists but cannot be read. */
   unreadable: boolean;
+  /** Missing from a core older than K3-ii; null without the overview. */
+  target?: OffsiteTarget | null;
+  /** The lock file keeps the web UI from changing the target. */
+  locked?: boolean;
+  setup?: OffsiteSetup | null;
 }
 
 /** How the page shows the copy off-site. */
@@ -116,7 +139,21 @@ function isOffsite(v: unknown): v is BackupOffsite {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
   const time = (x: unknown) => x === null || typeof x === 'string';
-  return typeof o.configured === 'boolean' && typeof o.unreadable === 'boolean' && time(o.last_run) && time(o.last_ok) && typeof o.result === 'string' && typeof o.code === 'string';
+  const target = (x: unknown) =>
+    x === undefined || x === null || (typeof x === 'object' && typeof (x as OffsiteTarget).host === 'string' && typeof (x as OffsiteTarget).keep_days === 'number');
+  const setup = (x: unknown) =>
+    x === undefined || x === null || (typeof x === 'object' && typeof (x as OffsiteSetup).id === 'string' && typeof (x as OffsiteSetup).state === 'string' && typeof (x as OffsiteSetup).code === 'string');
+  return (
+    typeof o.configured === 'boolean' &&
+    typeof o.unreadable === 'boolean' &&
+    time(o.last_run) &&
+    time(o.last_ok) &&
+    typeof o.result === 'string' &&
+    typeof o.code === 'string' &&
+    target(o.target) &&
+    setup(o.setup) &&
+    (o.locked === undefined || typeof o.locked === 'boolean')
+  );
 }
 
 /** GET the state of the backups; needs core.system.read or core.modules.manage. */
@@ -209,5 +246,117 @@ export function dismissReminder(): void {
     window.localStorage.setItem(DISMISS_KEY, '1');
   } catch {
     // Without storage the reminder comes back with the next visit.
+  }
+}
+
+/** The default retention of the copies off-site (offsite.DefaultKeepDays). */
+export const OFFSITE_KEEP_DAYS = 30;
+export const OFFSITE_MAX_KEEP_DAYS = 3650;
+
+/** What the assistant sends; the password lives only in its state. */
+export interface OffsiteAccess {
+  url: string;
+  user: string;
+  password: string;
+}
+
+/**
+ * Tests the connection from the server (PROPFIND on the folder); writes
+ * nothing. "ok" or a code of OFFSITE_CODES; 429 rate_limited after 10 tests
+ * in a minute.
+ */
+export async function testOffsite(a: OffsiteAccess): Promise<string> {
+  const r = (await apiCall('POST', `${BASE}/offsite/test`, { url: a.url, user: a.user, password: a.password })) as { code?: unknown } | null;
+  if (typeof r?.code !== 'string') throw new ApiError(0, 'invalid_response');
+  return r.code;
+}
+
+/**
+ * Saves the target: the server tests again and hands it to its root
+ * service. 403 reauth_required without a fresh confirmation (useReauth);
+ * 409 pending, locked or exists; 422 with the code of a failed test.
+ */
+export async function saveOffsite(a: OffsiteAccess, keepDays: number, replace: boolean): Promise<string> {
+  const r = (await apiCall('POST', `${BASE}/offsite`, { url: a.url, user: a.user, password: a.password, keep_days: keepDays, replace })) as { id?: unknown } | null;
+  if (typeof r?.id !== 'string') throw new ApiError(0, 'invalid_response');
+  return r.id;
+}
+
+/** Switches the copy off-site off through the root service; like saveOffsite. */
+export async function switchOffsiteOff(): Promise<string> {
+  const r = (await apiCall('POST', `${BASE}/offsite/off`, {})) as { id?: unknown } | null;
+  if (typeof r?.id !== 'string') throw new ApiError(0, 'invalid_response');
+  return r.id;
+}
+
+/** How long the page waits for the root service (the core gives up after 60 s). */
+export const OFFSITE_TIMEOUT_MS = 65_000;
+
+/**
+ * Asks for the state of the backups until the request id is no longer
+ * pending, at most OFFSITE_TIMEOUT_MS; null if it stays pending. A failed
+ * question counts as "not yet".
+ */
+export async function waitForOffsite(id: string, signal?: AbortSignal): Promise<{ setup: OffsiteSetup; report: BackupReport } | null> {
+  const end = Date.now() + OFFSITE_TIMEOUT_MS;
+  while (Date.now() < end && !signal?.aborted) {
+    try {
+      const report = await getBackupReport(signal);
+      const setup = report.offsite?.setup;
+      if (setup && setup.id === id && setup.state !== 'pending') return { setup, report };
+    } catch {
+      // The next question may work.
+    }
+    await new Promise((r) => setTimeout(r, INSTALL_POLL_MS));
+  }
+  return null;
+}
+
+/** "Later" of the assistant: where it stood, without the password. */
+export interface OffsiteDraft {
+  url: string;
+  user: string;
+  keepDays: number;
+}
+
+const DRAFT_KEY = 'vos.offsiteDraft';
+const OFFSITE_DISMISS_KEY = 'vos.offsiteHint.dismissed';
+
+/** The draft of "Later" in this tab, or null. */
+export function loadOffsiteDraft(): OffsiteDraft | null {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<OffsiteDraft> | null;
+    if (v && typeof v.url === 'string' && typeof v.user === 'string' && typeof v.keepDays === 'number') return { url: v.url, user: v.user, keepDays: v.keepDays };
+  } catch {
+    // No storage, no draft.
+  }
+  return null;
+}
+
+/** Keeps the draft for this tab only; never the password. */
+export function saveOffsiteDraft(d: OffsiteDraft | null): void {
+  try {
+    if (d) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ url: d.url, user: d.user, keepDays: d.keepDays }));
+    else window.sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Without storage "Later" starts empty again.
+  }
+}
+
+/** Whether "Not now" hid the hint to set up the copy off-site in this browser. */
+export function offsiteHintDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(OFFSITE_DISMISS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** "Not now": hides the hint; the assistant stays reachable in Administration → Backup. */
+export function dismissOffsiteHint(): void {
+  try {
+    window.localStorage.setItem(OFFSITE_DISMISS_KEY, '1');
+  } catch {
+    // Without storage the hint comes back with the next visit.
   }
 }

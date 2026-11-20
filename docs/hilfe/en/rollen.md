@@ -36,6 +36,18 @@ A role can be connected to a [group](/hilfe/gruppen), for example “Coaching”
 
 **Origin.** Under **Accounts**, **Why does … have these roles?** unfolds every role of an account with “directly”, “through group …” or both. The page of a member shows the same under **Access to the administration**. Without the right “View groups” it only says “through a group”. The role chips under accounts still show only the roles given directly. If you take away a direct role the account also has through a group, the question tells you that it stays through the group.
 
+## Role for one department only {#abteilung}
+
+A role can also be given **for one department only**, for example “Department lead” only for “Football”. It then applies to the department and its sub-departments (“Football / Youth”).
+
+**What it allows.** With the right “Read members” the person sees under **Members** only the members of these departments; at the top it says “You see the members of: …”. The way there is the app grid at the top: **Apps → Administration → Members**. Members of other departments, former members, groups and dates of birth stay hidden. For now they cannot change anything, not even with “Edit members”; that comes later.
+
+**What only works club-wide.** Only roles that contain nothing but “Read members” and “Edit members” can be given for one department. Every other right – such as managing roles, viewing groups, accounts or rights of modules – always applies to the whole club. Administration is never given for one department only. Once a role is given for a department, it cannot get such a right; take it away there first.
+
+**How to give it.** Under **Accounts** choose **Give role**, then the role, **Only for one department (with sub-departments)** and the department. After confirming with a passkey or code, the account shows “Department lead · Football”; the cross next to it takes it away again, after asking. In the role editor, **Given for departments** shows who holds the role for which department.
+
+**Who may give it.** Someone who may manage roles and holds **every right of the role for the whole club** themselves. Otherwise a department lead could give themselves more departments. If you may not see departments, the choice is missing and given entries show “Department (not visible)”.
+
 ## Delete a role {#loeschen}
 
 Before deleting, VereinOS asks and says how many accounts have the role. These accounts lose the role and every right no other of their roles gives. If you have the role yourself, an extra notice warns you; after deleting, your rights are loaded again. The audit log records the deletion and every removal. It cannot be undone: create the role again if needed and give it out again.

@@ -517,6 +517,16 @@
         "forbidden": "Nicht gelöscht: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, die Löschung auszuführen.",
         "gone": "Dieses Mitglied gibt es nicht mehr."
       }
+    },
+    "scope": {
+      "names": "Du siehst die Mitglieder von: {{names}} – jeweils mit Unterabteilungen. Ehemalige Mitglieder und andere Abteilungen siehst du nicht.",
+      "some": "Du siehst nur die Mitglieder deiner Abteilungen, jeweils mit Unterabteilungen.",
+      "more_one": "{{count}} weitere",
+      "more_other": "{{count}} weitere",
+      "empty": "In deinen Abteilungen gibt es gerade keine Mitglieder.",
+      "back": "Zurück zur Liste",
+      "details": "Angaben",
+      "readOnly": "Du kannst diese Angaben nur ansehen. Ändern kann sie, wer Mitglieder für den ganzen Verein bearbeiten darf."
     }
   },
   "accounts": {
@@ -665,6 +675,7 @@
     }
   },
   "roles": {
+    "scopeRule": "Für eine Abteilung lassen sich nur Rollen vergeben, die nichts als „{{read}}“ und „{{write}}“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.",
     "list": {
       "title": "Rollen",
       "intro": "Eine Rolle bündelt Rechte. Wer eine Rolle hat, darf alles, was ihre Rechte erlauben; wer keine hat, kann nichts sehen oder ändern.",
@@ -743,7 +754,10 @@
       "assignLabel": "Rolle vergeben an {{name}}",
       "disabled": "Das Konto ist gesperrt. Rollen lassen sich erst nach dem Entsperren ändern.",
       "loadError": "Die Rollen der Konten konnten nicht geladen werden.",
-      "leaving": "Keine neue Rolle: Für diese Person ist der Austritt zum {{date}} eingetragen. Mit dem Austritt enden ihre Rollen. Wird der Austritt zurückgenommen, lassen sich wieder Rollen vergeben."
+      "leaving": "Keine neue Rolle: Für diese Person ist der Austritt zum {{date}} eingetragen. Mit dem Austritt enden ihre Rollen. Wird der Austritt zurückgenommen, lassen sich wieder Rollen vergeben.",
+      "scopedLabel": "Nur für eine Abteilung",
+      "scopedName": "{{role}} · {{department}}",
+      "departmentHidden": "Abteilung (nicht sichtbar)"
     },
     "reason": {
       "onlyAdmin": "Die Administration kann nur vergeben oder entziehen, wer sie selbst hat.",
@@ -755,7 +769,16 @@
       "intro": "Welche Rolle soll {{name}} bekommen?",
       "adminHint": "Wer die Administration hat, erhält alle Rechte außer „KI-Anwendungen verbinden“, auch die künftig installierter Module, und kann selbst Rollen vergeben. Vergib sie nur an Personen, denen der Verein voll vertraut.",
       "required": "Bitte wähle eine Rolle.",
-      "confirm": "Vergeben"
+      "confirm": "Vergeben",
+      "scopeLegend": "Wofür soll „{{role}}“ gelten?",
+      "scopeClub": "Für den ganzen Verein",
+      "scopeDepartment": "Nur für eine Abteilung (mit Unterabteilungen)",
+      "department": "Abteilung",
+      "departmentChoose": "Abteilung wählen",
+      "departmentHint": "Gilt auch für alle Unterabteilungen. Die Person sieht dann nur die Mitglieder dieser Abteilungen, oben unter „Apps“ → „Verwaltung“ → „Mitglieder“.",
+      "writeLater": "Ändern geht für Abteilungen noch nicht: Die Person kann die Mitglieder ihrer Abteilungen vorerst nur ansehen.",
+      "departmentRequired": "Bitte wähle eine Abteilung.",
+      "scopeHelp": "Was eine Rolle für eine Abteilung darf"
     },
     "unassign": {
       "title": "Rolle entziehen?",
@@ -773,7 +796,9 @@
       "created": "Die Rolle „{{role}}“ ist angelegt. Vergeben kannst du sie bei den Konten.",
       "saved": "Die Rolle „{{role}}“ ist gespeichert.",
       "renamed": "Die Rolle heißt jetzt „{{role}}“.",
-      "deleted": "Die Rolle „{{role}}“ ist gelöscht."
+      "deleted": "Die Rolle „{{role}}“ ist gelöscht.",
+      "assignedScoped": "{{name}} hat jetzt die Rolle „{{role}}“ für „{{department}}“.",
+      "unassignedScoped": "{{name}} hat die Rolle „{{role}}“ für „{{department}}“ nicht mehr."
     },
     "error": {
       "lastAdmin": "Letztes Konto mit Administration – erst einem zweiten Konto die Administration vergeben, dann kannst du sie hier entziehen.",
@@ -782,7 +807,11 @@
       "forbidden": "Das darfst du nicht. Niemand vergibt oder entzieht mehr, als er selbst hat: Rollen nur, wenn du alle ihre Rechte selbst hast, und die Administration nur, wenn du sie selbst hast.",
       "roleGone": "Diese Rolle gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
       "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut.",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "notScopable": "Die Rolle „{{role}}“ lässt sich nicht nur für eine Abteilung vergeben.",
+      "adminNotAllowed": "Die Administration gilt immer für den ganzen Verein und lässt sich nicht nur für eine Abteilung vergeben.",
+      "departmentUnknown": "Diese Abteilung gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
+      "forbiddenScoped": "Das darfst du nicht. Wer eine Rolle für eine Abteilung vergibt oder entzieht, braucht alle Rechte der Rolle selbst – und zwar für den ganzen Verein, nicht nur für eine Abteilung."
     },
     "editor": {
       "createTitle": "Rolle anlegen",
@@ -807,7 +836,8 @@
         "builtin": "Eingebaute Rolle kann nicht geändert werden.",
         "forbidden": "Das darfst du nicht: Niemand vergibt mehr, als er selbst hat. Du kannst nur Rollen ändern, deren Rechte du alle selbst hast, und nur Rechte geben oder nehmen, die du selbst hast.",
         "unknownRight": "Ein gewähltes Recht gibt es nicht mehr, etwa weil ein Modul entfernt wurde. Die Liste der Rechte ist jetzt aktuell; bitte prüfe die Auswahl und speichere erneut.",
-        "missingRequirement": "Einem gewählten Recht fehlt ein Recht, das es braucht. Bitte prüfe die Auswahl; der Editor wählt solche Rechte mit aus."
+        "missingRequirement": "Einem gewählten Recht fehlt ein Recht, das es braucht. Bitte prüfe die Auswahl; der Editor wählt solche Rechte mit aus.",
+        "notScopable": "Nicht gespeichert: Diese Rolle ist für eine Abteilung vergeben. Entziehe sie bei den Konten erst für die Abteilungen, oder lass das neue Recht weg."
       },
       "loading": "Rolle wird geladen …",
       "loadError": "Die Rolle konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
@@ -942,6 +972,23 @@
       "viaGroup": "über Gruppe <a>{{group}}</a>",
       "viaHidden_one": "über eine Gruppe",
       "viaHidden_other": "über {{count}} Gruppen"
+    },
+    "scoped": {
+      "title": "Für Abteilungen vergeben",
+      "intro": "Wem diese Rolle nur für eine Abteilung (mit Unterabteilungen) gegeben ist. Vergeben und entziehen kannst du sie bei den Konten.",
+      "clubOnly": "Diese Rolle gilt nur für den ganzen Verein.",
+      "clubOnlyShort": "Nur für den ganzen Verein",
+      "countNone": "Für keine Abteilung vergeben",
+      "count_one": "{{count}}-mal für eine Abteilung vergeben",
+      "count_other": "{{count}}-mal für eine Abteilung vergeben",
+      "loading": "Wird geladen …",
+      "loadErrorShort": "Nicht geladen",
+      "loadError": "Die Vergaben für Abteilungen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "empty": "Diese Rolle ist noch für keine Abteilung vergeben.",
+      "accountHidden": "Konto (nicht sichtbar)",
+      "toAccounts": "Zu den Konten",
+      "help": "Rolle nur für eine Abteilung"
     }
   },
   "clubWizard": {
@@ -4456,7 +4503,7 @@
     },
     "offsite": {
       "title": "Kopie außer Haus",
-      "off": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud oder eine Storage Box. Einrichten geht vorerst nur im Terminal des Servers; bitte darum die Person, die euren Server betreut. Ein Assistent hier in der Oberfläche ist geplant.",
+      "off": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud oder eine Storage Box. Einrichten kann, wer die Module verwaltet, hier unter Verwaltung → Backup, oder die Person, die euren Server betreut, im Terminal.",
       "setupHelp": "So richtest du die Kopie außer Haus ein",
       "help": "Hilfe zur Kopie außer Haus",
       "unknown": "Der Stand der Kopie außer Haus lässt sich gerade nicht lesen.",
@@ -4485,7 +4532,94 @@
         "server": "Der Speicher hat einen Fehler gemeldet. Das ist meist vorübergehend, der nächste Lauf versucht es erneut. Bleibt es, frag beim Anbieter nach.",
         "local_read": "Der Server konnte seine Backups nicht lesen. Der nächste Lauf versucht es erneut; bleibt es, zeigt das Protokoll die Einzelheiten.",
         "remote_conflict": "Auf dem Speicher liegt schon ein Backup gleichen Namens mit anderer Größe. Der Server ersetzt es nicht und hat nichts übertragen. Lass prüfen, ob jemand die Backups am Server verändert hat; die Hilfe erklärt die Schritte.",
-        "failed": "Der Grund steht im Protokoll des Servers; den Befehl dafür findest du hier darunter."
+        "failed": "Der Grund steht im Protokoll des Servers; den Befehl dafür findest du hier darunter.",
+        "address_refused": "Die Adresse zeigt auf den Server selbst oder auf ein Netz, das nicht erlaubt ist. Richte die Kopie mit der Adresse des Speichers neu ein."
+      },
+      "offWizard": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud, eine Storage Box oder ein NAS. Die Dateien bleiben verschlüsselt. Richte die Kopie jetzt ein; du brauchst die Adresse eines Ordners dort, einen Benutzer und ein Passwort.",
+      "offShort": "Noch keine Kopie außer Haus eingerichtet.",
+      "setUp": "Kopie außer Haus einrichten",
+      "change": "Ziel ändern",
+      "switchOff": "Abschalten",
+      "target_one": "Ziel: {{host}}. Kopien dort bleiben {{count}} Tag.",
+      "target_other": "Ziel: {{host}}. Kopien dort bleiben {{count}} Tage.",
+      "locked": "Auf dem Server ist das Ändern im Browser gesperrt. Ziel ändern oder abschalten geht nur im Terminal des Servers; die Hilfe erklärt die Sperre.",
+      "offDialog": {
+        "title": "Kopie außer Haus abschalten?",
+        "text": "Der Server kopiert die Backups dann nicht mehr außer Haus; die gespeicherten Zugangsdaten löscht er. Was schon auf dem Speicher liegt, bleibt dort; lösche es dort von Hand, wenn du es nicht mehr brauchst.",
+        "cancel": "Abbrechen",
+        "confirm": "Abschalten"
+      },
+      "wizard": {
+        "title": {
+          "target": "Kopie außer Haus: Ziel",
+          "change": "Ziel ändern",
+          "access": "Kopie außer Haus: Zugang",
+          "test": "Kopie außer Haus: Verbindung testen",
+          "save": "Kopie außer Haus: Speichern"
+        },
+        "target": {
+          "text": "Der Server kopiert die verschlüsselten Backups jede Nacht in einen Ordner auf einem Speicher mit WebDAV. Lege den Ordner dort zuerst an, am besten mit einem eigenen Benutzer oder App-Passwort nur dafür. Geeignet sind zum Beispiel:",
+          "changeText": "Gib das neue Ziel vollständig an, auch Benutzer und Passwort. Was schon auf dem alten Ziel liegt, bleibt dort. Geeignet sind zum Beispiel:",
+          "nextcloud": "Nextcloud: https://cloud.example.org/remote.php/dav/files/BENUTZER/vereinos-backups/",
+          "storagebox": "Hetzner Storage Box (WebDAV eingeschaltet): https://u12345.your-storagebox.de/vereinos-backups/",
+          "nas": "NAS mit WebDAV über HTTPS, etwa Synology: https://nas.example.org:5006/vereinos-backups/",
+          "label": "Adresse des Ordners",
+          "hint": "Beginnt mit https://, ohne Benutzer oder Passwort darin.",
+          "https": "Die Adresse muss mit https:// beginnen.",
+          "noUser": "Benutzer und Passwort gehören nicht in die Adresse; du gibst sie im nächsten Schritt ein."
+        },
+        "access": {
+          "text": "Mit diesem Zugang meldet sich der Server beim Speicher an. Am sichersten ist ein Konto, das nur diesen Ordner sieht: ein Unterkonto der Storage Box oder ein App-Passwort der Nextcloud.",
+          "user": "Benutzer",
+          "password": "Passwort",
+          "passwordHint": "Der Server zeigt es danach nie wieder an. Ändern heißt: neu eingeben.",
+          "missing": "Gib Benutzer und Passwort ein."
+        },
+        "keep": {
+          "summary_one": "Aufbewahrung: {{count}} Tag",
+          "summary_other": "Aufbewahrung: {{count}} Tage",
+          "text": "Ältere Kopien löscht der Server auf dem Speicher; die 3 neuesten bleiben immer.",
+          "label": "Tage",
+          "invalid": "Gib eine ganze Zahl von 1 bis {{max}} ein."
+        },
+        "test": {
+          "text": "Der Server meldet sich jetzt beim Speicher an und schaut nach dem Ordner. Er schreibt dabei nichts.",
+          "run": "Verbindung testen",
+          "running": "Wird getestet …",
+          "ok": "Die Verbindung klappt. Du kannst jetzt speichern.",
+          "first": "Speichern geht nach einem gelungenen Test mit genau diesen Angaben."
+        },
+        "save": "Speichern",
+        "saving": {
+          "waiting": "Wird übernommen …",
+          "done": "Gespeichert. Die erste Übertragung folgt beim nächsten Lauf, jeden Morgen zwischen 5 und 6 Uhr."
+        },
+        "code": {
+          "config_invalid": "Die Angaben sind so nicht gültig. Prüfe die Adresse (https://, ohne Benutzer darin), den Benutzer und das Passwort.",
+          "unreachable": "Der Speicher ist nicht erreichbar. Prüfe die Adresse und ob der Speicher online ist.",
+          "tls": "Das Zertifikat des Speichers ist nicht gültig. Prüfe die Adresse; ein NAS braucht ein gültiges Zertifikat, etwa von Let’s Encrypt.",
+          "timeout": "Der Speicher hat nicht rechtzeitig geantwortet. Versuche es gleich noch einmal.",
+          "auth": "Der Speicher hat die Anmeldung abgelehnt. Prüfe Benutzer und Passwort und ob der Benutzer den Ordner sehen darf.",
+          "not_found": "Den Ordner gibt es dort nicht. Lege ihn auf dem Speicher an oder prüfe die Adresse.",
+          "quota": "Der Speicher ist voll. Schaffe dort Platz oder buche mehr Speicher.",
+          "redirect": "Der Speicher leitet auf eine andere Adresse um. Gib die endgültige Adresse des Ordners an, oft mit / am Ende.",
+          "server": "Der Speicher hat einen Fehler gemeldet. Versuche es später noch einmal.",
+          "address_refused": "Diese Adresse zeigt auf den Server selbst oder auf ein Netz, das der Test nicht erreichen darf. Nimm die Adresse des Speichers.",
+          "rate_limited": "Zu viele Tests in kurzer Zeit. Warte eine Minute und teste dann noch einmal.",
+          "pending": "Eine andere Änderung wird gerade übernommen. Warte einen Moment und lade die Seite neu.",
+          "locked": "Auf dem Server ist das Ändern im Browser gesperrt. Ändern geht nur im Terminal des Servers.",
+          "exists": "Inzwischen ist schon ein Ziel eingerichtet. Lade die Seite neu und wähle „Ziel ändern“.",
+          "invalid": "Der Server hat die Angaben abgelehnt. Prüfe sie und versuche es noch einmal.",
+          "not_taken": "Der Server hat die Änderung nicht übernommen. Vermutlich fehlt der Dienst dafür; die Person, die euren Server betreut, kann die Kopie im Terminal einrichten. Die Hilfe erklärt den Befehl.",
+          "failed": "Das hat nicht geklappt. Versuche es noch einmal; bleibt es, steht der Grund im Protokoll des Servers."
+        },
+        "later": "Später",
+        "notNow": "Jetzt nicht",
+        "next": "Weiter",
+        "back": "Zurück",
+        "finish": "Fertig",
+        "help": "Hilfe zum Einrichten",
+        "reauthDetail": "Zum Speichern oder Abschalten der Kopie außer Haus bestätige kurz, dass du es bist."
       }
     }
   },

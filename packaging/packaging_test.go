@@ -234,14 +234,14 @@ func TestCoreUnitPaths(t *testing.T) {
 // prerm (on remove), as their path units start them.
 func TestUnitsInPackage(t *testing.T) {
 	files, err := filepath.Glob("systemd/*")
-	if err != nil || len(files) != 13 {
+	if err != nil || len(files) != 15 {
 		t.Fatalf("units: %v %v", files, err)
 	}
 	buildDeb, postinst, prerm, postrm := read(t, "build-deb"), read(t, "maintscripts/postinst"), read(t, "maintscripts/prerm"), read(t, "maintscripts/postrm")
 	for _, f := range files {
 		name := filepath.Base(f)
 		for script, content := range map[string]string{"build-deb": buildDeb, "postinst": postinst, "prerm": prerm, "postrm": postrm} {
-			if (name == upgradeService || name == backupKeyService) && (script == "postinst" || script == "postrm") {
+			if (name == upgradeService || name == backupKeyService || name == offsiteSetupService) && (script == "postinst" || script == "postrm") {
 				continue
 			}
 			if !strings.Contains(content, name) {
@@ -249,7 +249,7 @@ func TestUnitsInPackage(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path") {
+	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path vos-backup-offsite-setup.path") {
 		t.Error("postinst does not start the timers and path units")
 	}
 }
@@ -809,7 +809,7 @@ func TestBackupKeyUnits(t *testing.T) {
 	// The path unit is enabled and started like that of the core update,
 	// its service is stopped on remove only.
 	postinst := read(t, "maintscripts/postinst")
-	if !strings.Contains(postinst, "vos-core-upgrade.path vos-backup-key.path; do") {
+	if !strings.Contains(postinst, "vos-core-upgrade.path vos-backup-key.path vos-backup-offsite-setup.path; do") {
 		t.Error("postinst does not enable vos-backup-key.path")
 	}
 	if !strings.Contains(read(t, "maintscripts/prerm"), backupKeyService) || !strings.Contains(read(t, "check-units"), backupKeyService) {
@@ -993,12 +993,85 @@ func testOffsiteCondition(t *testing.T, cond string) {
 // names the new units.
 func TestOffsiteInPackage(t *testing.T) {
 	postinst := read(t, "maintscripts/postinst")
-	for _, s := range []string{"deb-systemd-helper unmask vos-backup-offsite.service", "vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path; do"} {
+	for _, s := range []string{"deb-systemd-helper unmask vos-backup-offsite.service", "vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path vos-backup-offsite-setup.path; do"} {
 		if !strings.Contains(postinst, s) {
 			t.Errorf("postinst lacks %q", s)
 		}
 	}
 	if !strings.Contains(read(t, "check-units"), offsiteService) {
 		t.Error("check-units does not check " + offsiteService)
+	}
+}
+
+// offsiteSetupService is the root service that carries out the setup of
+// the copy off-site from the web UI.
+const offsiteSetupService = "vos-backup-offsite-setup.service"
+
+// vos-backup-offsite-setup.path starts the service when vos-core leaves a
+// request in its RAM runtime directory; the service runs install-request
+// as root, oneshot, without network, with one capability and only the
+// request, /etc/vereinos and the state of the copy writable.
+func TestOffsiteSetupUnits(t *testing.T) {
+	const request = "/run/vereinos/offsite-setup/request.json"
+	p := unit(t, "vos-backup-offsite-setup.path")
+	if got := p["Path.PathExists"]; !slices.Equal(got, []string{request}) {
+		t.Errorf("PathExists=%q", got)
+	}
+	if !slices.Equal(p["Path.Unit"], []string{offsiteSetupService}) || !slices.Equal(p["Install.WantedBy"], []string{"multi-user.target"}) {
+		t.Errorf("Unit=%q WantedBy=%q", p["Path.Unit"], p["Install.WantedBy"])
+	}
+	// The core and the root service name the same paths.
+	src := read(t, "../core/internal/offsite/request.go")
+	for _, s := range []string{`RequestDirName = "offsite-setup"`, `RequestFile = "request.json"`, `DefaultRequest = "/run/vereinos/" + RequestDirName + "/" + RequestFile`,
+		`DefaultResultDir = "/run/vos-backup-offsite-setup"`, `ResultFile = "result.json"`, `DefaultTarget = "/etc/vereinos/backup-offsite.target.json"`, `DefaultLock = "/etc/vereinos/backup-offsite.lock"`} {
+		if !strings.Contains(src, s) {
+			t.Errorf("core/internal/offsite/request.go lacks %s", s)
+		}
+	}
+	u := unit(t, offsiteSetupService)
+	for k, v := range map[string]string{
+		"Service.Type":                     "oneshot",
+		"Service.ExecStart":                "/usr/bin/vos-core backup offsite install-request --request " + request,
+		"Service.ProtectSystem":            "strict",
+		"Service.ReadWritePaths":           "/etc/vereinos /run/vereinos/offsite-setup -/var/lib/vereinos-offsite",
+		"Service.CapabilityBoundingSet":    "CAP_DAC_OVERRIDE",
+		"Service.RuntimeDirectory":         "vos-backup-offsite-setup",
+		"Service.RuntimeDirectoryMode":     "0755",
+		"Service.RuntimeDirectoryPreserve": "yes",
+		"Service.NoNewPrivileges":          "yes",
+		"Service.PrivateNetwork":           "yes",
+		"Service.IPAddressDeny":            "any",
+		"Service.RestrictAddressFamilies":  "AF_UNIX",
+		"Service.ProtectHome":              "yes",
+		"Service.PrivateTmp":               "yes",
+		"Service.PrivateDevices":           "yes",
+		"Service.ProtectKernelTunables":    "yes",
+		"Service.ProtectKernelModules":     "yes",
+		"Service.ProtectKernelLogs":        "yes",
+		"Service.ProtectClock":             "yes",
+		"Service.ProtectHostname":          "yes",
+		"Service.RestrictRealtime":         "yes",
+		"Service.LockPersonality":          "yes",
+		"Service.MemoryDenyWriteExecute":   "yes",
+		"Service.SystemCallArchitectures":  "native",
+		"Service.UMask":                    "0022",
+	} {
+		if !slices.Equal(u[k], []string{v}) {
+			t.Errorf("%s=%q, want %s", k, u[k], v)
+		}
+	}
+	// root, without ambient capabilities or credentials.
+	for _, k := range []string{"Service.User", "Service.Group", "Install.WantedBy", "Service.AmbientCapabilities", "Service.LoadCredential", "Service.ReadOnlyPaths"} {
+		if len(u[k]) > 0 {
+			t.Errorf("%s=%q", k, u[k])
+		}
+	}
+	// The core keeps the request in RAM, readable by itself only.
+	c := unit(t, "vos-core.service")
+	if !slices.Equal(c["Service.RuntimeDirectory"], []string{"vereinos"}) || !slices.Equal(c["Service.RuntimeDirectoryMode"], []string{"0700"}) {
+		t.Errorf("vos-core.service RuntimeDirectory=%q mode %q", c["Service.RuntimeDirectory"], c["Service.RuntimeDirectoryMode"])
+	}
+	if !strings.Contains(read(t, "maintscripts/prerm"), offsiteSetupService) || !strings.Contains(read(t, "check-units"), offsiteSetupService) {
+		t.Error("prerm or check-units do not name the service of the off-site setup")
 	}
 }

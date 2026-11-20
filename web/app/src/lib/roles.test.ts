@@ -11,6 +11,12 @@ import {
   fillGaps,
   getRole,
   hasRight,
+  hasRightSomewhere,
+  assignScoped,
+  scopedOf,
+  scopedOfRole,
+  scopeOf,
+  unassignScoped,
   listRightGroups,
   listRights,
   listRoles,
@@ -182,6 +188,71 @@ describe('prerequisites', () => {
     expect(fillGaps(['a.print', 'a.other'], reqs)).toEqual({ rights: new Set(['a.print', 'a.other', 'a.write', 'a.read']), added: ['a.write', 'a.read'] });
     expect(fillGaps(['a.read', 'a.write'], reqs).added).toEqual([]);
     expect(fillGaps(['b.write'], reqs).added).toEqual([]);
+  });
+});
+
+describe('scoped rights', () => {
+  it('reads scoped from GET /api/v1/me/rights, never for a right held club-wide', async () => {
+    stubFetch(() =>
+      jsonResponse({
+        admin: false,
+        rights: ['core.members.read'],
+        scoped: { 'core.members.read': ['d0'], 'core.members.write': ['d1', 'd2'], 'core.x': [] },
+      }),
+    );
+    const g = await ownGrants();
+    expect([...(g.scoped ?? new Map())]).toEqual([['core.members.write', ['d1', 'd2']]]);
+    expect(hasRight(g, 'core.members.write')).toBe(false);
+    expect(hasRightSomewhere(g, 'core.members.write')).toBe(true);
+    expect(hasRightSomewhere(g, 'core.members.read')).toBe(true);
+    expect(hasRightSomewhere(g, 'core.x')).toBe(false);
+    expect(scopeOf(g, 'core.members.write')).toEqual(['d1', 'd2']);
+    expect(scopeOf(g, 'core.members.read')).toEqual([]);
+  });
+
+  it.each([{ scoped: [] }, { scoped: { 'core.members.read': 'd1' } }, { scoped: { 'core.members.read': [1] } }])(
+    'refuses %j',
+    async (extra) => {
+      stubFetch(() => jsonResponse({ admin: false, rights: [], ...extra }));
+      await expect(ownGrants()).rejects.toMatchObject({ code: 'invalid_response' });
+    },
+  );
+
+  it('holds nothing somewhere without a scope', () => {
+    expect(hasRightSomewhere({ admin: false, rights: new Set() }, 'core.members.read')).toBe(false);
+    expect(hasRightSomewhere({ admin: true, rights: new Set() }, 'core.members.read')).toBe(true);
+  });
+
+  it('assigns and unassigns for a department and reads the assignments', async () => {
+    const mock = stubFetch((url) => {
+      if (url.endsWith('/scoped')) return jsonResponse({ scoped: [{ principal: 'acc-1', department: 'd1' }] });
+      if (url.includes('?principal=')) return jsonResponse({ roles: [], scoped: [{ role: 'leitung', department: 'd1' }] });
+      return new Response(null, { status: 204 });
+    });
+    await assignScoped('leitung', 'acc/1', 'd 1');
+    await unassignScoped('leitung', 'acc/1', 'd 1');
+    expect(await scopedOfRole('leitung')).toEqual([{ role: 'leitung', principal: 'acc-1', department: 'd1' }]);
+    expect(await scopedOf('acc-1')).toEqual([{ role: 'leitung', principal: 'acc-1', department: 'd1' }]);
+    expect(mock.mock.calls.map(([u, init]) => `${init?.method} ${String(u)}`)).toEqual([
+      'PUT /api/v1/roles/leitung/scoped/acc%2F1/d%201',
+      'DELETE /api/v1/roles/leitung/scoped/acc%2F1/d%201',
+      'GET /api/v1/roles/leitung/scoped',
+      'GET /api/v1/roles?principal=acc-1',
+    ]);
+
+    stubFetch(() => jsonResponse({ roles: [] }));
+    expect(await scopedOf('acc-1')).toEqual([]);
+    stubFetch(() => jsonResponse({ scoped: [{ principal: 1 }] }));
+    await expect(scopedOfRole('leitung')).rejects.toMatchObject({ code: 'invalid_response' });
+    stubFetch(() => jsonResponse({}));
+    await expect(scopedOfRole('leitung')).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  it('reads scopable of a role', async () => {
+    stubFetch(() => jsonResponse({ roles: [{ ...apiRole(KASSE), scopable: true }] }));
+    expect((await listRoles())[0]!.scopable).toBe(true);
+    stubFetch(() => jsonResponse({ roles: [{ ...apiRole(KASSE), scopable: 'yes' }] }));
+    await expect(listRoles()).rejects.toMatchObject({ code: 'invalid_response' });
   });
 });
 

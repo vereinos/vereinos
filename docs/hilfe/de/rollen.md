@@ -36,6 +36,18 @@ Eine Rolle lässt sich mit einer [Gruppe](/hilfe/gruppen) verbinden, etwa „Üb
 
 **Herkunft.** Bei den **Konten** klappt **Warum hat … diese Rollen?** alle Rollen eines Kontos auf, mit „direkt“, „über Gruppe …“ oder beidem. Auf der Seite eines Mitglieds steht dasselbe unter **Zugang zur Verwaltung**. Ohne das Recht „Gruppen ansehen“ steht dort nur „über eine Gruppe“. Die Rollen-Chips bei den Konten zeigen weiter nur die direkt vergebenen Rollen. Entziehst du eine direkte Rolle, die das Konto auch über eine Gruppe hat, sagt dir die Rückfrage, dass sie über die Gruppe bleibt.
 
+## Rolle nur für eine Abteilung {#abteilung}
+
+Eine Rolle lässt sich auch **nur für eine Abteilung** vergeben, etwa „Abteilungsleitung“ nur für „Fußball“. Sie gilt dann für die Abteilung samt ihren Unterabteilungen („Fußball / Jugend“).
+
+**Was sie darf.** Mit dem Recht „Mitglieder lesen“ sieht die Person unter **Mitglieder** nur die Mitglieder dieser Abteilungen, oben steht „Du siehst die Mitglieder von: …“. Den Weg dorthin zeigt das App-Raster oben: **Apps → Verwaltung → Mitglieder**. Mitglieder anderer Abteilungen, ehemalige Mitglieder, Gruppen und Geburtsdaten sieht sie nicht. Ändern kann sie im Moment noch nichts, auch nicht mit „Mitglieder ändern“; das kommt später.
+
+**Was nur vereinsweit geht.** Nur Rollen, die nichts anderes enthalten als „Mitglieder lesen“ und „Mitglieder ändern“, lassen sich für eine Abteilung vergeben. Jedes andere Recht – etwa Rollen verwalten, Gruppen ansehen, Konten oder Rechte von Modulen – wirkt immer für den ganzen Verein. Die Administration wird nie nur für eine Abteilung vergeben. Ist eine Rolle schon für eine Abteilung vergeben, kann sie kein solches Recht dazubekommen; entziehe sie dort vorher.
+
+**So vergibst du sie.** Bei den **Konten** wählst du **Rolle vergeben**, dann die Rolle und **Nur für eine Abteilung (mit Unterabteilungen)** und die Abteilung. Nach der Bestätigung mit Passkey oder Code steht am Konto „Abteilungsleitung · Fußball“; das Kreuz daneben entzieht sie wieder, nach einer Rückfrage. Im Rollen-Editor siehst du unter **Für Abteilungen vergeben**, wem die Rolle für welche Abteilung gegeben ist.
+
+**Wer vergeben darf.** Wer Rollen verwalten darf und **alle Rechte der Rolle für den ganzen Verein** selbst hat. Sonst könnte sich eine Abteilungsleitung selbst weitere Abteilungen geben. Darfst du Abteilungen nicht sehen, fehlt die Wahl, und vergebene Einträge zeigen „Abteilung (nicht sichtbar)“.
+
 ## Rolle löschen {#loeschen}
 
 Vor dem Löschen fragt VereinOS nach und nennt, wie viele Konten die Rolle haben. Diese Konten verlieren die Rolle und damit alle Rechte, die keine andere ihrer Rollen gibt. Hast du die Rolle selbst, warnt ein zusätzlicher Hinweis; nach dem Löschen werden deine Rechte neu geladen. Das Prüfprotokoll hält das Löschen und jedes Entziehen fest. Rückgängig machen geht nicht: Lege die Rolle bei Bedarf neu an und vergib sie wieder.

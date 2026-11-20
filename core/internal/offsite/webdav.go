@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path"
 	"strconv"
@@ -36,11 +37,14 @@ const (
 	// CodeRemoteConflict: a final name exists on the target with another
 	// size; it is never replaced.
 	CodeRemoteConflict = "remote_conflict"
+	// CodeAddressRefused: the target resolves to an address the test of
+	// the web UI may not connect to (CheckPublicAddress).
+	CodeAddressRefused = "address_refused"
 )
 
 // Codes lists every code.
 var Codes = []string{CodeConfigInvalid, CodeUnreachable, CodeTLS, CodeTimeout, CodeAuth, CodeNotFound, CodeQuota,
-	CodeRedirect, CodeSizeMismatch, CodeServer, CodeLocalRead, CodeFailed, CodeRemoteConflict}
+	CodeRedirect, CodeSizeMismatch, CodeServer, CodeLocalRead, CodeFailed, CodeRemoteConflict, CodeAddressRefused}
 
 // Error is a failure with its code. Its text has the operation, the code
 // and the HTTP status; never a URL, a user, a path or a password.
@@ -109,6 +113,8 @@ func transportCode(err error) string {
 		alertErr tls.AlertError
 	)
 	switch {
+	case errors.Is(err, ErrAddressRefused):
+		return CodeAddressRefused
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, errStalled):
 		return CodeTimeout
 	case errors.As(err, &certErr), errors.As(err, &unknown), errors.As(err, &hostErr), errors.As(err, &invalid),
@@ -142,6 +148,39 @@ type ClientOptions struct {
 	// OpTimeout and StallTimeout zero mean opTimeout and stallTimeout.
 	OpTimeout    time.Duration
 	StallTimeout time.Duration
+	// CheckAddress nil allows every address. Else it runs for each
+	// address the client is about to connect to, after name resolution
+	// and before connect, so a name that resolves differently later
+	// (DNS rebinding) is checked too; an error ends that attempt.
+	CheckAddress func(netip.AddrPort) error
+}
+
+// ErrAddressRefused is the error of CheckPublicAddress.
+var ErrAddressRefused = errors.New("offsite: address refused")
+
+// CheckPublicAddress refuses what a test from the web UI must never
+// reach: loopback, link-local (169.254.169.254 of cloud metadata among
+// them), unspecified, "this network" 0.0.0.0/8, broadcast and multicast.
+// Private networks stay allowed: a NAS in the club house is one.
+func CheckPublicAddress(ap netip.AddrPort) error {
+	a := ap.Addr().Unmap()
+	switch {
+	case !a.IsValid(), a.IsLoopback(), a.IsLinkLocalUnicast(), a.IsLinkLocalMulticast(), a.IsInterfaceLocalMulticast(),
+		a.IsMulticast(), a.IsUnspecified():
+		return ErrAddressRefused
+	case a.Is4() && (a.As4()[0] == 0 || a == netip.AddrFrom4([4]byte{255, 255, 255, 255})):
+		return ErrAddressRefused
+	}
+	return nil
+}
+
+// control checks the address of a connection before it is made.
+func (o ClientOptions) control(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return ErrAddressRefused
+	}
+	return o.CheckAddress(ap)
 }
 
 // Client speaks WebDAV with one folder (Config.URL). It never follows a
@@ -171,11 +210,15 @@ func NewClient(c Config, opts ClientOptions) (*Client, error) {
 	if opts.StallTimeout == 0 {
 		opts.StallTimeout = stallTimeout
 	}
+	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	if opts.CheckAddress != nil {
+		dialer.Control = opts.control
+	}
 	tr := &http.Transport{
 		// No proxy from the environment: the service has none, and a proxy
-		// would see the password.
+		// would see the password (and connect where CheckAddress cannot see).
 		Proxy:                 nil,
-		DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext:           dialer.DialContext,
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: opts.RootCAs},
 		TLSHandshakeTimeout:   30 * time.Second,
 		ResponseHeaderTimeout: opts.StallTimeout,

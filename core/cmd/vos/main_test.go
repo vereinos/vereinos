@@ -497,7 +497,7 @@ func TestUnassignAndErrors(t *testing.T) {
 		{[]string{"roles", "assign", "kasse", "acc-2"}, 1, "vos: not assigned: this person has a leaving date; their account gets no new role, because its roles end on that day\n"},
 		{[]string{"roles", "assign", "leitung", "acc-2", "--department", "dep-1"}, 0, "Role leitung assigned to acc-2 for department dep-1."},
 		{[]string{"roles", "unassign", "leitung", "acc-2", "--department", "dep-1"}, 0, "Role leitung withdrawn from acc-2 for department dep-1."},
-		{[]string{"roles", "assign", "kasse", "acc-2", "--department", "dep-1"}, 1, "acts club-wide only"},
+		{[]string{"roles", "assign", "kasse", "acc-2", "--department", "dep-1"}, 1, "vos: not assigned: the role kasse cannot be given for one department only, because it contains rights that always apply to the whole club"},
 		{[]string{"roles", "assign", "admin", "acc-2", "--department", "dep-1"}, 1, "admin is assigned only directly and club-wide"},
 		{[]string{"roles", "assign", "leitung", "acc-2", "--department", "dep-9"}, 1, "no such department"},
 		{[]string{"roles", "assign", "kasse"}, 2, "want 2 argument(s)"},

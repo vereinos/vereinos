@@ -47,7 +47,7 @@
     },
     "admin": {
       "type": "object",
-      "description": "The tile \"Verwaltung\" (administration area of the core). Only present when the account holds at least one administration right of the core; it says nothing about which. Readers that do not know it ignore it.",
+      "description": "The tile \"Verwaltung\" (administration area of the core). Only present when the account holds at least one administration right of the core, club-wide or (reading members) for some departments; it says nothing about which. Readers that do not know it ignore it.",
       "required": ["url"],
       "properties": {
         "url": { "type": "string", "format": "uri", "pattern": "^https?://", "description": "<public_url>/verwaltung" }
