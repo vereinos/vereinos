@@ -46,13 +46,16 @@ const (
 	// publisher than the one in its state.json, or than the one its kept
 	// data belongs to (secrets/<id>/publisher).
 	CodePublisherDiffers = "publisher_differs"
+	// CodeDataKeyChanged: secrets/<id>/data_key holds another key than
+	// the one the core sent; it is never overwritten.
+	CodeDataKeyChanged = "data_key_changed"
 )
 
 // JobCodes lists every code a failed job can have.
 var JobCodes = []string{
 	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound, CodeNotPinned,
 	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeNoRecipients, CodeRecipientsUnreadable, CodeInterrupted, CodeFailed,
-	CodeCatalogDiffers, CodeNotNewer, CodeConsentRequired, CodeUpdateUnsupported, CodePublisherDiffers,
+	CodeCatalogDiffers, CodeNotNewer, CodeConsentRequired, CodeUpdateUnsupported, CodePublisherDiffers, CodeDataKeyChanged,
 }
 
 // imageMissing are parts of the messages a registry answers with when the

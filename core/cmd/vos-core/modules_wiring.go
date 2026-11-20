@@ -48,6 +48,8 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 	if c.supervisorSocket != "" {
 		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())
 		opts.Provisioner = provisioner{c: c, ingressDir: ingressDirOf(c.supervisorSocket)}
+		// Only the key of the module asked for leaves the core, never core.key.
+		opts.DataKey = c.moduleDataKey
 		opts.Confirmations = c.terminal
 	}
 	return modules.NewHandler(opts, authz)

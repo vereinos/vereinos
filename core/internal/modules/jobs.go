@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -52,7 +53,7 @@ var (
 	jobCodes = map[string]bool{
 		"locked": true, "docker_unavailable": true, "rootful": true, "pull_failed": true, "image_not_found": true, "not_pinned": true,
 		"digest_mismatch": true, "update_not_supported": true, "foreign_object": true, "start_timeout": true, "not_installed": true, "updating": true, "no_recipients": true, "recipients_unreadable": true, "interrupted": true, "failed": true,
-		"catalog_differs": true, "not_newer": true, "consent_required": true, "update_unsupported": true, "publisher_differs": true,
+		"catalog_differs": true, "not_newer": true, "consent_required": true, "update_unsupported": true, "publisher_differs": true, "data_key_changed": true,
 	}
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// publisherRe is the shape of the name of a publisher other than
@@ -272,7 +273,9 @@ type Update struct {
 // who publishes it; the supervisor checks all three. Consent, only
 // for update, is what the administration agreed the update may change
 // (ConsentKinds); the supervisor runs it only if that is exactly what it
-// changes.
+// changes. DataKey, only for install and update of a module with
+// "data_key": true, is the module's key derived from core.key; it is
+// never stored or logged.
 type JobRequest struct {
 	Action         string
 	Module         string
@@ -285,6 +288,7 @@ type JobRequest struct {
 	ManifestSHA256 string
 	Publisher      string
 	Consent        []string
+	DataKey        []byte
 }
 
 // SignIn is what the supervisor hands a module so that it can sign
@@ -528,6 +532,9 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 		if in.Purge {
 			req["confirm"] = in.Confirm
 		}
+	}
+	if (in.Action == ActionInstall || in.Action == ActionUpdate) && in.DataKey != nil {
+		req["data_key"] = base64.RawURLEncoding.EncodeToString(in.DataKey)
 	}
 	if in.Action == ActionInstall && in.SignIn != nil {
 		req["module_url"], req["issuer"], req["client_secret"] = in.SignIn.ModuleURL, in.SignIn.Issuer, in.SignIn.ClientSecret

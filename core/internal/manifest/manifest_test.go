@@ -33,6 +33,21 @@ func TestParseValid(t *testing.T) {
 	}
 }
 
+func TestParseDataKey(t *testing.T) {
+	m, err := Parse([]byte(valid))
+	if err != nil || m.DataKey {
+		t.Fatalf("without data_key: DataKey = %v, err %v", m != nil && m.DataKey, err)
+	}
+	m, err = Parse([]byte(strings.Replace(valid, `"egress": false`, `"egress": false, "data_key": true`, 1)))
+	if err != nil || !m.DataKey {
+		t.Fatalf("with data_key: DataKey = %v, err %v", m != nil && m.DataKey, err)
+	}
+	out, err := json.Marshal(&Manifest{ID: "x"})
+	if err != nil || strings.Contains(string(out), "data_key") {
+		t.Fatalf("a manifest without data key writes %s (err %v)", out, err)
+	}
+}
+
 func TestParseRejects(t *testing.T) {
 	cases := []struct {
 		name, from, to, wantErr string
@@ -53,6 +68,8 @@ func TestParseRejects(t *testing.T) {
 		{"protocol-relative ingress path", `"path": "/"`, `"path": "//evil.example"`, "ingress.path"},
 		{"backslash ingress path", `"path": "/"`, `"path": "/\\evil.example"`, "ingress.path"},
 		{"control character in ingress path", `"path": "/"`, `"path": "/a\nb"`, "ingress.path"},
+		{"data key not a boolean", `"egress": false`, `"egress": false, "data_key": "yes"`, "data_key"},
+		{"data key a number", `"egress": false`, `"egress": false, "data_key": 1`, "data_key"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

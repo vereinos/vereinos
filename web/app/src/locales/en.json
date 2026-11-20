@@ -2189,7 +2189,8 @@
       "consent_required": "The new version now changes other things than you agreed to. Nothing was changed; the installed version stays as it is. Open “Update to …” on the card again and check what changes.",
       "update_unsupported": "The new version needs another database, or it adds or removes its own interface. An update cannot do that; the installed version stays as it is.",
       "not_newer": "This version is installed already; an update needs a newer one. Nothing was changed.",
-      "publisher_differs": "The module or its kept data belong to another publisher than the one in the catalog. Nothing was changed; no job changes the publisher of a module on its own."
+      "publisher_differs": "The module or its kept data belong to another publisher than the one in the catalog. Nothing was changed; no job changes the publisher of a module on its own.",
+      "data_key_changed": "The data key of the module no longer matches the key of the core, for example after the core was restored with another key. Nothing was changed. The person who runs the server must sort this out first."
     },
     "errors": {
       "busy": "The supervisor is busy with another module. Wait until it is done.",
@@ -2245,7 +2246,8 @@
       "core_calendar_write": "Add dates to the calendar",
       "core_tiles_write": "Show tiles on the desk",
       "core_inbox_deliver": "Deliver documents to the inbox",
-      "core_helpers_read": "See the helpers of its users: who works with whom, guests included"
+      "core_helpers_read": "See the helpers of its users: who works with whom, guests included",
+      "core_departments_read": "Read departments and fee types"
     },
     "update": {
       "available": "Version {{version}} available",

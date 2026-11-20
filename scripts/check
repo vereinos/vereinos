@@ -28,6 +28,11 @@ if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [
 fi
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
+# Permissions a manifest may and may not ask for yet (sdk/testdata/permissions).
+$run go run ./core/cmd/vos module validate sdk/testdata/permissions/ok/*.json
+for f in sdk/testdata/permissions/refused/*.json; do
+  if $run go run ./core/cmd/vos module validate "$f" >/dev/null 2>&1; then echo "accepted, should be refused: $f"; exit 1; fi
+done
 echo "→ i18n"
 $run go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/topbar/src/locales core/internal/i18n/locales
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.

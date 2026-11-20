@@ -124,7 +124,7 @@ func TestComposeRefresh(t *testing.T) {
 					t.Fatal(err)
 				}
 				// What install writes is what Compose returns for these inputs.
-				want, err := Compose(parseManifest(t, imkerei(t)), st.Image, DBFiles{}, nil)
+				want, err := Compose(parseManifest(t, imkerei(t)), st.Image, DBFiles{}, nil, nil)
 				if err != nil || !bytes.Equal(want, installedFile) {
 					t.Fatalf("install wrote another file than Compose: %v", err)
 				}

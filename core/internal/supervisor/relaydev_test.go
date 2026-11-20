@@ -177,7 +177,7 @@ func composeServices(t *testing.T, out []byte) (map[string]json.RawMessage, map[
 func TestComposeRelayTCP(t *testing.T) {
 	m := parseManifest(t, imkereiIngress(t))
 	image := m.Image + "@" + testDigest
-	tcp, err := Compose(m, image, DBFiles{}, &Ingress{RelayImage: otherDigest, Port: 18400})
+	tcp, err := Compose(m, image, DBFiles{}, &Ingress{RelayImage: otherDigest, Port: 18400}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestComposeRelayTCP(t *testing.T) {
 		t.Errorf("testdata/compose-relay-tcp.golden.json differs:\n%s", tcp)
 	}
 	sockIng := &Ingress{RelayImage: otherDigest, Dir: filepath.Join(t.TempDir(), "ingress", "imkerei")}
-	sock, err := Compose(m, image, DBFiles{}, sockIng)
+	sock, err := Compose(m, image, DBFiles{}, sockIng, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestComposeRelayTCP(t *testing.T) {
 		{RelayImage: otherDigest, Port: 1023},
 		{RelayImage: otherDigest, Port: 65535},
 	} {
-		if _, err := Compose(m, image, DBFiles{}, bad); err == nil {
+		if _, err := Compose(m, image, DBFiles{}, bad, nil); err == nil {
 			t.Errorf("%+v: want error", bad)
 		}
 	}
