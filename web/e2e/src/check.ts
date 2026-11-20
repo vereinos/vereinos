@@ -285,6 +285,22 @@ export class Vos {
     // Let a click settle: pending fetches, then a frame.
     await this.page.waitForLoadState('networkidle').catch(() => {});
     await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    // A colour transition still running (the hover of the button just
+    // clicked, say) gives axe a colour in between and a contrast finding
+    // only now and then. Endless animations (a spinner) are left out.
+    await this.page
+      .evaluate(() =>
+        Promise.race([
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+              .map((a) => a.finished.catch(() => null)),
+          ),
+          new Promise((r) => setTimeout(r, 2_000)),
+        ]),
+      )
+      .catch(() => {});
     const where = pathOf(this.page.url());
 
     await this.shoot(shot);
