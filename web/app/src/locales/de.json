@@ -2143,10 +2143,11 @@
       "interrupted": "Der Supervisor wurde beendet, bevor er fertig war. Versuche es noch einmal, er macht dort weiter.",
       "failed": "Auf dem Server ist ein Fehler aufgetreten. Genaueres steht im Log des Supervisors.",
       "catalog_differs": "Der Katalog hat sich geändert, nachdem das Modul angezeigt wurde. Es wurde nichts geändert. Lade die Seite neu und prüfe die neue Version.",
-      "consent_required": "Die neue Version ändert inzwischen anderes, als du zugestimmt hast. Es wurde nichts geändert; die installierte Version bleibt, wie sie ist. Öffne „Auf … aktualisieren“ auf der Karte noch einmal und prüfe, was sich ändert.",
+      "consent_required": "Die neue Version ändert inzwischen anderes, als du zugestimmt hast. Es wurde nichts geändert. Öffne „Auf … aktualisieren“ auf der Karte noch einmal und prüfe, was sich ändert.",
       "update_unsupported": "Die neue Version braucht eine andere Datenbank oder bringt eine eigene Oberfläche mit bzw. entfernt sie. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.",
       "not_newer": "Diese Version ist schon installiert, ein Update braucht eine neuere. Es wurde nichts geändert.",
-      "publisher_differs": "Das Modul oder seine behaltenen Daten gehören zu einem anderen Herausgeber als dem im Katalog. Es wurde nichts geändert; den Herausgeber eines Moduls wechselt kein Auftrag von selbst."
+      "publisher_differs": "Das Modul oder seine behaltenen Daten gehören zu einem anderen Herausgeber als dem im Katalog. Es wurde nichts geändert; den Herausgeber eines Moduls wechselt kein Auftrag von selbst.",
+      "data_key_changed": "Der Datenschlüssel des Moduls passt nicht mehr zum Schlüssel des Kerns, zum Beispiel nachdem der Kern mit einem anderen Schlüssel wiederhergestellt wurde. Es wurde nichts geändert. Die Person, die den Server betreibt, muss das zuerst klären."
     },
     "errors": {
       "busy": "Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.",

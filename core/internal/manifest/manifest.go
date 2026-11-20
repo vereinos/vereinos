@@ -124,6 +124,9 @@ type Manifest struct {
 	Database    string            `json:"database"`
 	Resources   Resources         `json:"resources"`
 	Egress      bool              `json:"egress"`
+	// DataKey asks for a data key derived from core.key and the restore
+	// mark (sdk/datenschluessel.md).
+	DataKey bool `json:"data_key,omitempty"`
 }
 
 type Ingress struct {

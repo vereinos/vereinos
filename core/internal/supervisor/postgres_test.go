@@ -377,11 +377,11 @@ func TestInstallPostgresIDdb(t *testing.T) {
 	if r.code != 2 || !strings.Contains(r.stderr, "database service") || len(d.pulls) != 0 {
 		t.Fatalf("exit %d, pulls %v: %s", r.code, d.pulls, r.stderr)
 	}
-	if _, err := Compose(parseManifest(t, []byte(raw)), testDigest, DBFiles{}, nil); err == nil {
+	if _, err := Compose(parseManifest(t, []byte(raw)), testDigest, DBFiles{}, nil, nil); err == nil {
 		t.Fatal("Compose accepted a postgres module with ID db")
 	}
 	sqlite := strings.Replace(raw, `"database": "postgres"`, `"database": "sqlite"`, 1)
-	if _, err := Compose(parseManifest(t, []byte(sqlite)), testDigest, DBFiles{}, nil); err != nil {
+	if _, err := Compose(parseManifest(t, []byte(sqlite)), testDigest, DBFiles{}, nil, nil); err != nil {
 		t.Fatalf("sqlite module db: %v", err)
 	}
 }

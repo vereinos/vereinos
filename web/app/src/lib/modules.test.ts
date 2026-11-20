@@ -216,6 +216,15 @@ describe('publisher', () => {
   });
 });
 
+describe('data_key_changed', () => {
+  it('is read as the code of a failed job', () => {
+    expect(JOB_CODES).toContain('data_key_changed');
+    expect(toJob({ ...JOB, action: 'update', state: 'failed', code: 'data_key_changed', finished_at: '2026-11-11T09:01:00Z' }).code).toBe(
+      'data_key_changed',
+    );
+  });
+});
+
 describe('not_newer', () => {
   it('is read as the code of a failed job', () => {
     expect(JOB_CODES).toContain('not_newer');

@@ -728,7 +728,7 @@ func interrupt(t *testing.T, e *updateEnv, installed []byte, backupPath string) 
 	}
 	newRaw := withVersion(installed, newVersion)
 	old, _ := os.ReadFile(composePath(e.dir, "imkerei"))
-	compose, _, err := updatedCompose(old, parseManifest(t, newRaw), newRef)
+	compose, _, err := updatedCompose(old, parseManifest(t, newRaw), newRef, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1122,12 +1122,12 @@ func TestUpdatedCompose(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			oldM := parseManifest(t, tc.raw)
-			old, err := Compose(oldM, imkereiRepo+"@"+testDigest, tc.db, tc.ing)
+			old, err := Compose(oldM, imkereiRepo+"@"+testDigest, tc.db, tc.ing, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if tc.old == nil {
-				same, stale, err := updatedCompose(old, oldM, imkereiRepo+"@"+testDigest)
+				same, stale, err := updatedCompose(old, oldM, imkereiRepo+"@"+testDigest, nil)
 				if err != nil || stale != nil || !bytes.Equal(same, old) {
 					t.Fatalf("round trip: %v %v\n%s\n%s", err, stale, old, same)
 				}
@@ -1136,11 +1136,11 @@ func TestUpdatedCompose(t *testing.T) {
 			}
 			newRaw := []byte(strings.Replace(string(withVersion(tc.raw, newVersion)), `"memory_mb": 384, "cpu": 1`, `"memory_mb": 128, "cpu": 0.25`, 1))
 			newM := parseManifest(t, newRaw)
-			want, err := Compose(newM, newRef, tc.db, tc.ing)
+			want, err := Compose(newM, newRef, tc.db, tc.ing, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, stale, err := updatedCompose(old, newM, newRef)
+			got, stale, err := updatedCompose(old, newM, newRef, nil)
 			if err != nil || stale != nil || !bytes.Equal(got, want) {
 				t.Fatalf("updated: %v %v\n%s\nwant\n%s", err, stale, got, want)
 			}
@@ -1148,13 +1148,13 @@ func TestUpdatedCompose(t *testing.T) {
 	}
 	t.Run("db image stays", func(t *testing.T) {
 		oldM := parseManifest(t, imkereiPG(t))
-		old, err := Compose(oldM, imkereiRepo+"@"+testDigest, testDBFiles(t), nil)
+		old, err := Compose(oldM, imkereiRepo+"@"+testDigest, testDBFiles(t), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		const olderPG = postgresRepo + ":18-alpine@" + otherDigest
 		old = bytes.Replace(old, []byte(PostgresImage), []byte(olderPG), 1)
-		got, stale, err := updatedCompose(old, parseManifest(t, withVersion(imkereiPG(t), newVersion)), newRef)
+		got, stale, err := updatedCompose(old, parseManifest(t, withVersion(imkereiPG(t), newVersion)), newRef, nil)
 		var f composeFile
 		if err == nil {
 			err = json.Unmarshal(got, &f)
@@ -1167,7 +1167,7 @@ func TestUpdatedCompose(t *testing.T) {
 	// old file, which keeps its settings, and says why.
 	t.Run("inputs unreadable", func(t *testing.T) {
 		oldM := parseManifest(t, imkereiPG(t))
-		old, err := Compose(oldM, imkereiRepo+"@"+testDigest, testDBFiles(t), nil)
+		old, err := Compose(oldM, imkereiRepo+"@"+testDigest, testDBFiles(t), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1179,19 +1179,19 @@ func TestUpdatedCompose(t *testing.T) {
 		delete(f["services"].(map[string]any)["imkerei"].(map[string]any), "pids_limit")
 		old, _ = json.MarshalIndent(f, "", "  ")
 		newM := parseManifest(t, withVersion(imkereiPG(t), newVersion))
-		got, stale, err := updatedCompose(old, newM, newRef)
-		want, derr := derivedCompose(old, newM, newRef)
+		got, stale, err := updatedCompose(old, newM, newRef, nil)
+		want, derr := derivedCompose(old, newM, newRef, nil)
 		if err != nil || derr != nil || stale == nil || !strings.Contains(stale.Error(), "lacks a file of the database") || !bytes.Equal(got, want) {
 			t.Fatalf("%v %v %v\n%s", err, derr, stale, got)
 		}
 	})
-	if _, _, err := updatedCompose([]byte(`{"name": "x", "services": {}, "extra": 1}`), parseManifest(t, imkerei(t)), newRef); err == nil {
+	if _, _, err := updatedCompose([]byte(`{"name": "x", "services": {}, "extra": 1}`), parseManifest(t, imkerei(t)), newRef, nil); err == nil {
 		t.Fatal("unknown field accepted")
 	}
-	if _, _, err := updatedCompose([]byte(`{"name": "x", "services": {}}`), parseManifest(t, imkerei(t)), newRef); err == nil {
+	if _, _, err := updatedCompose([]byte(`{"name": "x", "services": {}}`), parseManifest(t, imkerei(t)), newRef, nil); err == nil {
 		t.Fatal("compose without the module accepted")
 	}
-	if _, _, err := updatedCompose([]byte(`{}`), parseManifest(t, imkerei(t)), imkereiRepo+":"+newVersion); err == nil {
+	if _, _, err := updatedCompose([]byte(`{}`), parseManifest(t, imkerei(t)), imkereiRepo+":"+newVersion, nil); err == nil {
 		t.Fatal("tag accepted")
 	}
 }

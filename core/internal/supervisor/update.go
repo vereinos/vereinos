@@ -147,6 +147,10 @@ type updateOptions struct {
 	// (consentKinds), only from the core over the socket; it must be
 	// exactly what the update changes.
 	consent []string
+	// dataKey is the data key the core derived for a module with
+	// "data_key": true; nil from the command line and in a transport,
+	// which keep the file there is.
+	dataKey []byte
 }
 
 // update brings an installed module to the version of the catalog: an
@@ -299,6 +303,13 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	if err != nil {
 		return fmt.Errorf("module %s: %w", id, err)
 	}
+	var keys *DataKeyFiles
+	if nm.DataKey {
+		// Before Docker and the backup: a key that differs changes nothing.
+		if keys, err = updateDataKey(dir, id, oldCompose, o.dataKey); err != nil {
+			return err
+		}
+	}
 
 	info, err := env.Docker.Info(ctx)
 	if err != nil {
@@ -325,7 +336,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		}
 		return sameVersion(digest)
 	}
-	newCompose, stale, err := updatedCompose(oldCompose, nm, ref)
+	newCompose, stale, err := updatedCompose(oldCompose, nm, ref, keys)
 	if err != nil {
 		return fmt.Errorf("module %s: %w", id, err)
 	}
@@ -486,24 +497,32 @@ const codeHardeningNotRefreshed = "hardening_not_refreshed"
 // (composeInputs); so does the image of db, so an update never changes
 // PostgreSQL. If raw does not give them, stale says why, and the file is
 // derived from raw as before (derivedCompose).
-func updatedCompose(raw []byte, nm *manifest.Manifest, image string) (out []byte, stale, err error) {
+func updatedCompose(raw []byte, nm *manifest.Manifest, image string, keys *DataKeyFiles) (out []byte, stale, err error) {
 	if !pinned(image) {
 		return nil, nil, fmt.Errorf("image %q is not pinned to a digest", image)
 	}
-	if out, stale = refreshedCompose(raw, nm, image); stale == nil {
+	if out, stale = refreshedCompose(raw, nm, image, keys); stale == nil {
 		return out, nil, nil
 	}
-	out, err = derivedCompose(raw, nm, image)
+	out, err = derivedCompose(raw, nm, image, keys)
 	return out, stale, err
 }
 
 // refreshedCompose is the file of Compose for nm with the inputs from raw.
-func refreshedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, error) {
-	db, ing, err := composeInputs(raw, nm.ID)
+// The files of the data key are keys, or nil for those in raw; a module
+// without "data_key" gets none.
+func refreshedCompose(raw []byte, nm *manifest.Manifest, image string, keys *DataKeyFiles) ([]byte, error) {
+	db, ing, kept, err := composeInputs(raw, nm.ID)
 	if err != nil {
 		return nil, err
 	}
-	out, err := Compose(nm, image, db, ing)
+	switch {
+	case !nm.DataKey:
+		keys = nil
+	case keys == nil:
+		keys = kept
+	}
+	out, err := Compose(nm, image, db, ing, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -531,39 +550,46 @@ func refreshedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, 
 // composeInputs reads from the Compose file raw of module id what Compose
 // needs besides manifest and image: the files of the database, and the
 // relay (image, socket directory or port) with the sign-in (secret file,
-// URLs, revision).
-func composeInputs(raw []byte, id string) (DBFiles, *Ingress, error) {
+// URLs, revision), and the files of the data key.
+func composeInputs(raw []byte, id string) (DBFiles, *Ingress, *DataKeyFiles, error) {
 	var f composeFile
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return DBFiles{}, nil, fmt.Errorf("its compose.json cannot be read: %w", err)
+		return DBFiles{}, nil, nil, fmt.Errorf("its compose.json cannot be read: %w", err)
 	}
 	svc, ok := f.Services[id]
 	if !ok {
-		return DBFiles{}, nil, errors.New("its compose.json has no service of the module")
+		return DBFiles{}, nil, nil, errors.New("its compose.json has no service of the module")
+	}
+	var keys *DataKeyFiles
+	if k, ok := f.Secrets[dataKeyName]; ok {
+		keys = &DataKeyFiles{DataKey: plainPath(k.File), RestoredAt: plainPath(f.Secrets[restoredAtName].File)}
+		if keys.DataKey == "" || keys.RestoredAt == "" {
+			return DBFiles{}, nil, nil, errors.New("its compose.json has an incomplete data key")
+		}
 	}
 	var db DBFiles
 	if _, ok := f.Services[dbService]; ok {
 		db = DBFiles{AdminPassword: plainPath(f.Secrets[adminPasswordName].File), Password: plainPath(f.Secrets[passwordName].File),
 			InitScript: plainPath(f.Configs["initdb"].File)}
 		if db.AdminPassword == "" || db.Password == "" || db.InitScript == "" {
-			return DBFiles{}, nil, errors.New("its compose.json lacks a file of the database")
+			return DBFiles{}, nil, nil, errors.New("its compose.json lacks a file of the database")
 		}
 	}
 	rel, ok := f.Services[relayService]
 	if !ok {
-		return db, nil, nil
+		return db, nil, keys, nil
 	}
 	ing := &Ingress{RelayImage: rel.Image}
 	if len(rel.Ports) > 0 {
 		p, err := strconv.Atoi(rel.Ports[0].Published)
 		if err != nil {
-			return DBFiles{}, nil, errors.New("its compose.json has a relay port that is no number")
+			return DBFiles{}, nil, nil, errors.New("its compose.json has a relay port that is no number")
 		}
 		ing.Port = p
 	} else {
 		i := slices.IndexFunc(rel.Volumes, func(v composeMount) bool { return v.Type == "bind" && v.Target == relayMount })
 		if i < 0 {
-			return DBFiles{}, nil, errors.New("its compose.json has a relay without its socket directory")
+			return DBFiles{}, nil, nil, errors.New("its compose.json has a relay without its socket directory")
 		}
 		ing.Dir = plainPath(rel.Volumes[i].Source)
 	}
@@ -571,10 +597,10 @@ func composeInputs(raw []byte, id string) (DBFiles, *Ingress, error) {
 		ing.SignIn = &SignInFiles{ModuleURL: svc.Environment["VOS_MODULE_URL"], Issuer: svc.Environment["VOS_OIDC_ISSUER"],
 			SecretFile: plainPath(s.File), Rev: svc.Labels["org.vereinos.sign-in"]}
 		if ing.SignIn.ModuleURL == "" || ing.SignIn.Issuer == "" || ing.SignIn.Rev == "" {
-			return DBFiles{}, nil, errors.New("its compose.json has an incomplete sign-in")
+			return DBFiles{}, nil, nil, errors.New("its compose.json has an incomplete sign-in")
 		}
 	}
-	return db, ing, nil
+	return db, ing, keys, nil
 }
 
 // plainPath undoes composeLiteral.
@@ -585,7 +611,7 @@ func plainPath(s string) string { return strings.ReplaceAll(s, "$$", "$") }
 // network (egress) and the port of the module its relay forwards to
 // (ingress.port). Everything else stays as it was, the container
 // settings included.
-func derivedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, error) {
+func derivedCompose(raw []byte, nm *manifest.Manifest, image string, keys *DataKeyFiles) ([]byte, error) {
 	var f composeFile
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -598,6 +624,11 @@ func derivedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, er
 	}
 	mem := int64(nm.Resources.MemoryMB) * 1024 * 1024
 	svc.Image, svc.MemLimit, svc.MemswapLimit, svc.CPUs = image, mem, mem, nm.Resources.CPU
+	if nm.DataKey && keys != nil {
+		if err := addDataKey(&f, &svc, nm.ID, keys); err != nil {
+			return nil, err
+		}
+	}
 	f.Services[nm.ID] = svc
 	net, ok := f.Networks[Network(nm.ID)]
 	if !ok {
@@ -631,6 +662,34 @@ func derivedCompose(raw []byte, nm *manifest.Manifest, image string) ([]byte, er
 		return nil, err
 	}
 	return append(out, '\n'), nil
+}
+
+// updateDataKey makes sure module id has the data key and restore mark
+// version nm needs and returns the files for its Compose file: those of
+// oldCompose, if it has them. With key (from the core) it writes the key
+// unless the same is there; without, the file there must be kept.
+func updateDataKey(dir, id string, oldCompose, key []byte) (*DataKeyFiles, error) {
+	if key == nil {
+		if err := checkKeptDataKey(dir, id); err != nil {
+			return nil, err
+		}
+	} else {
+		for _, d := range []string{secretsDir(dir), moduleSecretsDir(dir, id)} {
+			if err := ensurePrivateDir(d); err != nil {
+				return nil, err
+			}
+		}
+		if err := writeDataKey(dir, id, key); err != nil {
+			return nil, err
+		}
+	}
+	if err := ensureRestoredAt(dir, id); err != nil {
+		return nil, err
+	}
+	if _, _, kept, err := composeInputs(oldCompose, id); err == nil && kept != nil {
+		return kept, nil
+	}
+	return dataKeyFiles(dir, id), nil
 }
 
 // backupBeforeUpdate writes the backup of module st (database kind),
@@ -935,6 +994,10 @@ func rollbackUpdate(ctx context.Context, env Env, log *slog.Logger, dir string, 
 // an orphaned snapshot is left (removeOrphanSnapshot).
 func rollbackWithData(ctx context.Context, env Env, log *slog.Logger, dir string, st *State, mk *updateMarker, retry string) error {
 	id := mk.ID
+	// The data is that of the start of the update.
+	if err := markRestored(dir, id, mk.StartedAt); err != nil {
+		return markedRestored(id, retry, err)
+	}
 	if err := startModule(ctx, env, dir, st); err != nil {
 		return fmt.Errorf("roll back module %s: the files and data of version %s are back, but it did not start; %s: %w", id, mk.From, retry, err)
 	}

@@ -296,6 +296,7 @@
         "cpu": { "type": "number", "exclusiveMinimum": 0, "maximum": 4 }
       }
     },
-    "egress": { "type": "boolean" }
+    "egress": { "type": "boolean" },
+    "data_key": { "type": "boolean", "description": "The module gets a data key derived from core.key as /run/secrets/data_key and learns of a restore of its data from /run/secrets/restored_at (sdk/datenschluessel.md)." }
   }
 }
