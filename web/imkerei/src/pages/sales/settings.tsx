@@ -1,13 +1,16 @@
 // "Einstellungen": the switch "Ich verkaufe gewerblich" with what it
 // changes: how long new sales are kept (hobby 3 years for the trace,
 // commercial 10 years for tax law, from the end of the year of the
-// receipt). Sales already written keep their period. Only with network.
+// receipt). Sales already written keep their period. Below it, for a
+// commercial keeper, the accounts of the DATEV export (datev-settings.tsx).
+// Only with network.
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePutSalesSettings, useSalesSettings } from '@/api/sales-hooks';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, Loading } from '@/components/states';
+import { DatevSection } from './datev-settings';
 import { SalesErrorText, SalesNav, SalesOnly } from './sales-parts';
 
 /** The switch, saved at once, and its explanation. */
@@ -55,11 +58,14 @@ export function CommercialSwitch() {
 
 export function SalesSettingsPage() {
   const { t } = useTranslation();
+  // The DATEV export is for commercial sales only.
+  const commercial = useSalesSettings().data?.commercial === true;
   return (
     <SalesOnly>
       <PageHeader title={t('sales.settings.title')} />
       <SalesNav />
       <CommercialSwitch />
+      {commercial && <DatevSection />}
     </SalesOnly>
   );
 }

@@ -12,18 +12,18 @@ const SALES = 'imkerei.verkauf';
 describe('navItems', () => {
   it.each([
     ['nothing', [], []],
-    ['read', [READ], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types']],
-    ['read and write', [READ, WRITE], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/feed-types']],
+    ['read', [READ], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/year-report']],
+    ['read and write', [READ, WRITE], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/feed-types', '/year-report']],
     ['write only', [WRITE], ['/honey']],
     ['print only', [PRINT], ['/medicine-records']],
-    ['read and print', [READ, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/medicine-records']],
-    ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/feed-types', '/medicine-records']],
+    ['read and print', [READ, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/year-report', '/medicine-records']],
+    ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/feed-types', '/year-report', '/medicine-records']],
     ['write and print', [WRITE, PRINT], ['/honey', '/medicine-records']],
     ['help only', [HELP], ['/', '/apiaries']],
-    ['read and help', [READ, HELP], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types']],
+    ['read and help', [READ, HELP], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/feed-types', '/year-report']],
     ['sales only', [SALES], ['/sales']],
     ['help and sales', [HELP, SALES], ['/', '/apiaries', '/sales']],
-    ['keeper who sells', [READ, WRITE, PRINT, SALES], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/sales', '/feed-types', '/medicine-records']],
+    ['keeper who sells', [READ, WRITE, PRINT, SALES], ['/', '/apiaries', '/hives', '/inventory', '/harvests', '/honey', '/sales', '/feed-types', '/year-report', '/medicine-records']],
   ])('%s', (_, rights, want) => {
     expect(navItems(rights).map((i) => i.to)).toEqual(want);
   });
@@ -36,6 +36,7 @@ describe('navItems', () => {
       { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', rights: [READ] },
       { to: '/harvests', labelKey: 'nav.harvests', icon: 'chart', rights: [READ] },
       { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', rights: [READ] },
+      { to: '/year-report', labelKey: 'nav.yearReport', icon: 'chart', rights: [READ] },
     ]);
     expect(navItems([READ, HELP])[0]!.labelKey).toBe('nav.overview');
     expect(navItems([HELP]).map((i) => i.labelKey)).toEqual(['nav.today', 'nav.apiaries']);
@@ -92,6 +93,8 @@ describe('activeItem', () => {
     ['/inspections/i1', '/hives'],
     ['/inspections/i1/edit', '/hives'],
     ['/feed-types', '/feed-types'],
+    ['/year-report', '/year-report'],
+    ['/year-report/x', null],
     ['/feed-types/x', null],
     ['/inventory', '/inventory'],
     ['/inventory/x', null],
@@ -129,7 +132,7 @@ describe('labels', () => {
   for (const [name, locale] of Object.entries({ de, en })) {
     it(`${name}: every menu label has at most 12 characters`, () => {
       const labels = navItems([READ, WRITE, PRINT, SALES]).map((i) => lookup(locale, i.labelKey));
-      expect(labels.length).toBe(9);
+      expect(labels.length).toBe(10);
       expect(labels.every((l) => typeof l === 'string')).toBe(true);
       expect(labels.filter((l) => [...(l as string)].length > 12)).toEqual([]);
     });

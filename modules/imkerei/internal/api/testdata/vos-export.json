@@ -58,6 +58,7 @@
               "updatedAt": "2026-10-26T12:30:00.000Z"
             }
           ],
+          "moves": [],
           "varroaCounts": []
         }
       ],
@@ -106,6 +107,7 @@
   "authoredInspections": [],
   "authoredActions": [],
   "authoredQuickChecks": [],
+  "authoredMoves": [],
   "authoredVarroaCounts": [],
   "varroaThresholds": null,
   "authorMissingSince": null,
@@ -129,6 +131,8 @@
   "salesSettings": null,
   "sales": [],
   "customers": [],
+  "datevSettings": null,
   "tasks": [],
-  "taskSettings": null
+  "taskSettings": null,
+  "queens": []
 }

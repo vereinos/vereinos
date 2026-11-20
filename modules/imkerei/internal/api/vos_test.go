@@ -70,6 +70,42 @@ func (f failingStore) SplitHive(context.Context, store.Actor, string, store.Spli
 func (f failingStore) UndoSplit(context.Context, store.Actor, string, string, bool) error {
 	return f.touched()
 }
+func (f failingStore) MoveHives(context.Context, store.Actor, []string, string, time.Time, *string) ([]store.Move, error) {
+	return nil, f.touched()
+}
+func (f failingStore) HiveMoves(context.Context, store.Actor, string) ([]store.Move, error) {
+	return nil, f.touched()
+}
+func (f failingStore) UndoMove(context.Context, store.Actor, string, string) error {
+	return f.touched()
+}
+func (f failingStore) YearReport(context.Context, store.Actor, store.YearPeriod) (store.YearReport, error) {
+	return store.YearReport{}, f.touched()
+}
+func (f failingStore) Queens(context.Context, store.Actor, store.QueenFilter) ([]store.Queen, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Queen(context.Context, store.Actor, string) (store.Queen, error) {
+	return store.Queen{}, f.touched()
+}
+func (f failingStore) QueenHistory(context.Context, store.Actor, string) (store.Queen, []store.QueenEvent, error) {
+	return store.Queen{}, nil, f.touched()
+}
+func (f failingStore) HiveQueenHistory(context.Context, store.Actor, string) ([]store.HiveQueen, error) {
+	return nil, f.touched()
+}
+func (f failingStore) CreateQueen(context.Context, store.Actor, store.Queen) (store.Queen, error) {
+	return store.Queen{}, f.touched()
+}
+func (f failingStore) UpdateQueen(context.Context, store.Actor, string, func(*store.Queen) error) (store.Queen, error) {
+	return store.Queen{}, f.touched()
+}
+func (f failingStore) DeleteQueen(context.Context, store.Actor, string) error {
+	return f.touched()
+}
+func (f failingStore) TransferQueen(context.Context, store.Actor, string, store.QueenMove) (store.Queen, []store.QueenEvent, error) {
+	return store.Queen{}, nil, f.touched()
+}
 func (f failingStore) Inspections(context.Context, store.Actor, store.InspectionFilter) ([]store.Inspection, error) {
 	return nil, f.touched()
 }
@@ -310,6 +346,12 @@ func (f failingStore) SalesSettings(context.Context, store.Actor) (bool, error) 
 func (f failingStore) PutSalesSettings(context.Context, store.Actor, bool) (bool, error) {
 	return false, f.touched()
 }
+func (f failingStore) DatevSettings(context.Context, store.Actor) (store.DatevSettings, error) {
+	return store.DatevSettings{}, f.touched()
+}
+func (f failingStore) PutDatevSettings(context.Context, store.Actor, store.DatevSettings) (store.DatevSettings, error) {
+	return store.DatevSettings{}, f.touched()
+}
 func (f failingStore) CreateSale(context.Context, store.Actor, store.SaleInput) (store.Sale, []store.StockWarning, bool, error) {
 	return store.Sale{}, nil, false, f.touched()
 }
@@ -478,7 +520,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authoredVarroaCounts":[],"varroaThresholds":null,"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[],"tasks":[],"taskSettings":null},"files":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authoredMoves":[],"authoredVarroaCounts":[],"varroaThresholds":null,"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[],"datevSettings":null,"tasks":[],"taskSettings":null,"queens":[]},"files":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	w = e.vosCall("GET", "/vos/export")

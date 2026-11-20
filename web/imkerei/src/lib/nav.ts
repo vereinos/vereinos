@@ -26,6 +26,8 @@ const ITEMS: readonly NavItem[] = [
   // Sales, customers and prices: a right of their own, which a person may hold alone (the quick sale is the start then).
   { to: '/sales', labelKey: 'nav.sales', icon: 'description', rights: [RIGHT_SALES] },
   { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', rights: [RIGHT_READ] },
+  // The keeper's own apiaries only: never with the help right alone.
+  { to: '/year-report', labelKey: 'nav.yearReport', icon: 'chart', rights: [RIGHT_READ] },
   { to: '/medicine-records', labelKey: 'nav.medicineRecords', icon: 'description', rights: [RIGHT_PRINT] },
 ];
 
@@ -64,5 +66,6 @@ export function activeItem(pathname: string): string | null {
   if (pathname === '/inventory' || pathname === '/treatment-products' || pathname === '/varroa-thresholds') return '/inventory';
   // The keeper data form belongs to the medicine record.
   if (under(pathname, '/medicine-records')) return '/medicine-records';
+  if (pathname === '/year-report') return '/year-report';
   return null;
 }

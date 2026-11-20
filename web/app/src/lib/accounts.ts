@@ -73,6 +73,18 @@ export interface Invite {
 export interface IssuedInvite extends Invite {
   link: string;
   qr: { size: number; modules: string };
+  /**
+   * The result of sending it by mail, only if asked for: sent,
+   * no_address, not_configured, password_missing, rate_limited or a code of
+   * a failed delivery (SEND_ERRORS in lib/mail).
+   */
+  mail?: string;
+}
+
+/** Whether an invitation can go by mail; never the address itself. */
+export interface InviteMailStatus {
+  available: boolean;
+  reason: 'not_configured' | 'no_address' | null;
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -138,14 +150,28 @@ export async function listInvites(signal?: AbortSignal): Promise<Invite[]> {
  * Creates an invitation for a member; an open one of the same member stops
  * working. Needs a fresh confirmation (403 reauth_required, see useReauth).
  */
-export async function createInvite(memberId: string): Promise<IssuedInvite> {
-  const body = (await apiCall('POST', `${BASE}/invites`, { member_id: memberId })) as Record<string, unknown>;
+export async function createInvite(memberId: string, mail?: { lang: string }): Promise<IssuedInvite> {
+  const req = mail ? { member_id: memberId, send_mail: true, lang: mail.lang } : { member_id: memberId };
+  // Sending waits for the mail server, up to its time limits in the core.
+  const body = (await apiCall('POST', `${BASE}/invites`, req, undefined, mail ? 45_000 : undefined)) as Record<string, unknown>;
   const invite = toInvite(body);
   const qr = body.qr as { size?: unknown; modules?: unknown } | undefined;
-  if (!isString(body.link) || typeof qr?.size !== 'number' || !isString(qr.modules)) {
+  if (!isString(body.link) || typeof qr?.size !== 'number' || !isString(qr.modules) || !(body.mail === undefined || isString(body.mail))) {
     throw new ApiError(200, 'invalid_response');
   }
-  return { ...invite, link: body.link, qr: { size: qr.size, modules: qr.modules } };
+  const issued: IssuedInvite = { ...invite, link: body.link, qr: { size: qr.size, modules: qr.modules } };
+  if (isString(body.mail)) issued.mail = body.mail;
+  return issued;
+}
+
+/** Whether an invitation of the member can go by mail (core.accounts.invite). */
+export async function inviteMailStatus(memberId: string, signal?: AbortSignal): Promise<InviteMailStatus> {
+  const body = (await apiCall('GET', `${BASE}/invites/mail?member_id=${encodeURIComponent(memberId)}`, undefined, signal)) as Record<string, unknown>;
+  const reason = body.reason;
+  if (typeof body.available !== 'boolean' || !(reason === null || reason === 'not_configured' || reason === 'no_address')) {
+    throw new ApiError(200, 'invalid_response');
+  }
+  return { available: body.available, reason };
 }
 
 export async function revokeInvite(id: string): Promise<void> {

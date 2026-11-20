@@ -20,7 +20,8 @@
     "harvests": "Ernten",
     "medicineRecords": "Bestandsbuch",
     "honey": "Honig",
-    "sales": "Verkauf"
+    "sales": "Verkauf",
+    "yearReport": "Jahresbilanz"
   },
   "notFound": {
     "title": "Nicht gefunden",
@@ -995,7 +996,8 @@
       "title": "Königin und Notiz",
       "queen": "Verbleib der Königin",
       "notes": "Notiz (optional)",
-      "notesHint": "Steht an beiden Völkern."
+      "notesHint": "Steht an beiden Völkern.",
+      "withQueen": "{{option}} – {{queen}}"
     },
     "summary": {
       "title": "Zusammenfassung",
@@ -1054,7 +1056,48 @@
         "batches": "Er wurde in einer Sammel-Durchsicht schon bearbeitet oder ausgelassen.",
         "daughterChanged": "Er wurde nach dem Bilden geändert, etwa der Name oder das Datum des Ablegers.",
         "daughterChangedAt": "Er wurde am {{date}} geändert, etwa der Name oder das Datum des Ablegers.",
-        "unknown": "Er hat schon eigene Einträge."
+        "unknown": "Er hat schon eigene Einträge.",
+        "queens": "In ihm ist schon eine andere Königin eingetragen."
+      }
+    }
+  },
+  "move": {
+    "button": "Umsetzen",
+    "buttonMany": "Völker umsetzen",
+    "titleOne": "{{name}} umsetzen",
+    "titleMany": "Völker umsetzen",
+    "hives": "Welche Völker?",
+    "from": "Bisher am Stand {{name}}",
+    "to": "Neuer Stand",
+    "choose": "Stand wählen",
+    "noTargets": "Es gibt keinen anderen Stand, auf den du diese Völker umsetzen darfst. Lege zuerst einen Stand an.",
+    "date": "Datum des Umzugs",
+    "dateHint": "Heute ist vorbelegt. Ein Datum in der Zukunft oder vor dem letzten Umzug geht nicht.",
+    "notes": "Notiz (freiwillig)",
+    "submit": "Umsetzen",
+    "openHarvest": "Ein gewähltes Volk steht noch in einer Ernte an diesem Stand, die nicht abgeschlossen ist. Schließe zuerst die Ernte ab oder nimm das Volk aus der Auswahl, damit der Honig beim richtigen Stand zählt.",
+    "openHarvestOne": "Das Volk steht noch in einer Ernte an diesem Stand, die nicht abgeschlossen ist. Schließe zuerst die Ernte ab, damit der Honig beim richtigen Stand zählt.",
+    "toHarvest": "Zur Ernte",
+    "action": "Umgesetzt",
+    "route": "{{from}} → {{to}}",
+    "otherApiary": "anderer Stand",
+    "harvestAt": "Stand der Ernte: {{name}}",
+    "formHint": "Den Stand änderst du mit „Umsetzen“ auf der Seite des Volks. So bleibt im Verlauf, wann es wo stand.",
+    "error": {
+      "future": "Das Datum darf nicht in der Zukunft liegen.",
+      "noHive": "Wähle mindestens ein Volk.",
+      "conflict": "Ein Volk steht noch in einer Ernte, die nicht abgeschlossen ist. Schließe die Ernte ab und setze es dann um."
+    },
+    "undo": {
+      "button": "Rückgängig",
+      "named": "Umzug {{route}} rückgängig machen",
+      "title": "Umzug rückgängig machen?",
+      "text": "Das Volk kommt zurück an den Stand {{name}}, und der Umzug verschwindet aus dem Verlauf.",
+      "conflict": {
+        "notLatest": "Nur der jüngste Umzug lässt sich rückgängig machen. Mache zuerst den neueren Umzug rückgängig.",
+        "sourceGone": "Der frühere Stand ist gelöscht, dorthin kann das Volk nicht zurück. Setze es stattdessen mit „Umsetzen“ auf einen anderen Stand.",
+        "openHarvest": "Das Volk steht in einer Ernte, die nicht abgeschlossen ist. Schließe zuerst die Ernte ab und mache den Umzug dann rückgängig.",
+        "other": "Das geht gerade nicht, weil sich der Verlauf geändert hat. Lade die Seite neu und versuche es noch einmal."
       }
     }
   },
@@ -1540,6 +1583,54 @@
     "emptyHint": "Alle Felder sind freiwillig. Bleiben alle leer, werden die Betriebsdaten gelöscht, und der Ausdruck trägt Linien zum Ausfüllen von Hand.",
     "offline": "Ohne Netz lassen sich die Betriebsdaten weder laden noch speichern.",
     "back": "Zurück zum Bestandsbuch"
+  },
+  "yearReport": {
+    "title": "Jahresbilanz",
+    "intro": "Honig, Futter, Behandlungen, Durchsichten, Überwinterung und Völkerzahl deiner eigenen Stände, etwa für die Tierseuchenkasse oder die Vereinsstatistik.",
+    "choice": "Zeitraum wählen",
+    "basis": "Zeitraum",
+    "calendar": "Kalenderjahr",
+    "beeYear": "Bienenjahr (1. August bis 31. Juli)",
+    "year": "Jahr",
+    "cutoff": "Stichtag der Völkerzahl",
+    "cutoffHint": "Vorgabe ist der 1. Januar des Jahres. Gezählt werden aktive Völker.",
+    "winterInfo": "Das Bienenjahr beginnt am 1. August. Eingewintert zählt die aktiven Völker am 1. November, ausgewintert die am 1. Mai, Verluste die Völker, die dazwischen eingegangen sind. Beim Bienenjahr gilt sein eigener Winter, beim Kalenderjahr der Winter, der in diesem Jahr endet.",
+    "print": "Druckansicht öffnen",
+    "csv": "CSV herunterladen",
+    "csvHint": "Die CSV öffnest du in einer Tabellenkalkulation wie LibreOffice Calc oder Excel.",
+    "offline": "Die Jahresbilanz braucht eine Verbindung zum Server.",
+    "period": "Zeitraum {{from}} bis {{to}}.",
+    "winterDays": "Winter vom {{start}} bis {{end}}.",
+    "total": "Insgesamt",
+    "honeyByApiary": "Honig je Stand der Ernte",
+    "activeByApiary": "Völker am {{date}} je Stand",
+    "hiveCount": "Völker",
+    "byHive": "Je Volk",
+    "hive": "Volk",
+    "apiary": "Stand",
+    "none": "Keine Einträge",
+    "figure": {
+      "honeyKg": "Honig (kg)",
+      "feedKg": "Futter (kg)",
+      "feedUnweighed": "Fütterungen ohne Gewicht",
+      "treatments": "Behandlungen",
+      "inspections": "Durchsichten",
+      "wintered": "Eingewintert",
+      "overwintered": "Ausgewintert",
+      "losses": "Winterverluste",
+      "active": "Aktive Völker am {{date}}"
+    },
+    "short": {
+      "honeyKg": "Honig kg",
+      "feedKg": "Futter kg",
+      "feedUnweighed": "ohne Gewicht",
+      "treatments": "Behandlungen",
+      "inspections": "Durchsichten",
+      "wintered": "Eingewintert",
+      "overwintered": "Ausgewintert",
+      "losses": "Verluste",
+      "active": "Am Stichtag"
+    }
   },
   "charts": {
     "title": "Verlauf",
@@ -2145,6 +2236,49 @@
       "savedOn": "Gespeichert: gewerblich.",
       "savedOff": "Gespeichert: als Hobby."
     },
+    "datev": {
+      "link": "DATEV-Export",
+      "linkHint": "Eine Datei mit den Verkäufen des Zeitraums für dein Steuerbüro: Es kann sie direkt in DATEV oder ein kompatibles Programm einlesen. Gebucht wird auf die Konten aus den Einstellungen.",
+      "oneYear": "Der DATEV-Export umfasst höchstens ein Kalenderjahr. Bitte wähle einen Zeitraum innerhalb eines Jahres.",
+      "skipped_one": "{{count}} Verkauf ohne Bezahlung (Geschenk, Eigenverbrauch) ist nicht im DATEV-Export: Wie er gebucht und bewertet wird, klärst du mit deinem Steuerbüro.",
+      "skipped_other": "{{count}} Verkäufe ohne Bezahlung (Geschenk, Eigenverbrauch) sind nicht im DATEV-Export: Wie sie gebucht und bewertet werden, klärst du mit deinem Steuerbüro.",
+      "title": "DATEV",
+      "intro": "Mit dem DATEV-Export bekommt dein Steuerbüro deine Verkäufe als Datei, die es direkt in sein Buchhaltungsprogramm einlesen kann. Dafür braucht die Datei die Kontonummern, auf die gebucht wird. Sie sind vorbelegt; frag dein Steuerbüro, ob sie passen, und trag sonst die Nummern ein, die es dir nennt.",
+      "chart": "Kontenrahmen",
+      "chartHint": "Der Kontenrahmen ist die Liste der Kontonummern, mit der dein Steuerbüro arbeitet. Frag dort nach, welchen es nutzt; wenn das unklar ist: SKR03.",
+      "cash": "Kasse (bar)",
+      "bank": "Bank (unbar und Überweisung)",
+      "revenue0": "Erlöse 0 % (Kleinunternehmer)",
+      "revenue7": "Erlöse 7 %",
+      "revenue19": "Erlöse 19 %",
+      "default": "Vorgabe: {{account}}",
+      "advisor": "Beraternummer (freiwillig)",
+      "client": "Mandantennummer (freiwillig)",
+      "unconfirmed": "Vorbelegt – bitte mit dem Steuerbüro prüfen.",
+      "confirmed": "Die Konten sind geprüft.",
+      "save": "Konten geprüft, speichern",
+      "saved": "Gespeichert.",
+      "chartChanged": "Kontenrahmen gewechselt: Alle Konten stehen wieder auf den Vorgaben von {{chart}}.",
+      "accountInvalid": "Bitte genau 4 Ziffern eingeben.",
+      "advisorInvalid": "Bitte eine Zahl von 1001 bis 9999999 eingeben oder leer lassen.",
+      "clientInvalid": "Bitte eine Zahl von 1 bis 99999 eingeben oder leer lassen.",
+      "sameAccount": "Ein Erlöskonto darf nicht gleich Kasse oder Bank sein.",
+      "advisorHint": "Steht auf Schreiben oder Rechnungen deines Steuerbüros. Kennst du sie nicht, lass das Feld leer.",
+      "clientHint": "Deine Nummer beim Steuerbüro, steht ebenfalls auf dessen Unterlagen. Kann leer bleiben.",
+      "chartTitle": "Kontenrahmen auf {{chart}} wechseln?",
+      "chartText": "Die Konten werden auf die Vorgaben von {{chart}} zurückgesetzt, die Bestätigung „Konten geprüft“ entfällt. Berater- und Mandantennummer bleiben.",
+      "chartUnsaved": "Deine noch nicht gespeicherten Änderungen an den Konten gehen dabei verloren.",
+      "chartConfirm": "Wechseln",
+      "uncheckedList": "Die Konten für den DATEV-Export sind noch nicht mit dem Steuerbüro geprüft.",
+      "checkAccounts": "Konten in den Einstellungen prüfen",
+      "done": "Die Datei ist heruntergeladen. Gib sie deinem Steuerbüro.",
+      "error": {
+        "rates_one": "Der Export hat nicht geklappt: Beleg {{receipts}} hat einen Steuersatz, für den der DATEV-Export kein Konto kennt (nur 0, 7 und 19 %). Prüf den Steuersatz des Belegs oder frag dein Steuerbüro.",
+        "rates_other": "Der Export hat nicht geklappt: Die Belege {{receipts}} haben einen Steuersatz, für den der DATEV-Export kein Konto kennt (nur 0, 7 und 19 %). Prüf die Steuersätze der Belege oder frag dein Steuerbüro.",
+        "period": "Der Export hat nicht geklappt: Der Zeitraum muss innerhalb eines Kalenderjahres liegen. Bitte wähle ihn neu.",
+        "other": "Der Export hat nicht geklappt. Bitte versuch es später noch einmal."
+      }
+    },
     "list": {
       "title": "Verkäufe",
       "filter": "Filter",
@@ -2287,6 +2421,131 @@
       "none": "Wähle mindestens einen Schritt, oder schließe mit „Jetzt nicht“.",
       "plan": "Folgeschritte planen",
       "added": "Aufgaben angelegt. Du findest sie auf „Heute“ und in der Übersicht."
+    }
+  },
+  "queen": {
+    "title": "Königin",
+    "none": "Für dieses Volk ist keine Königin eingetragen.",
+    "offline": "Die Königin ist nur mit Netz zu sehen.",
+    "add": "Königin eintragen",
+    "requeen": "Umweiseln",
+    "edit": "Bearbeiten",
+    "remove": "Entfernen",
+    "yes": "Ja",
+    "no": "Nein",
+    "notSet": "Keine Angabe",
+    "field": {
+      "year": "Jahrgang",
+      "marked": "Gezeichnet",
+      "clipped": "Geschnitten",
+      "source": "Herkunft",
+      "line": "Linie",
+      "since": "Seit",
+      "status": "Status",
+      "markColor": "Zeichenfarbe",
+      "yearColor": "Farbe des Jahrgangs"
+    },
+    "color": {
+      "WHITE": "Weiß",
+      "YELLOW": "Gelb",
+      "RED": "Rot",
+      "GREEN": "Grün",
+      "BLUE": "Blau"
+    },
+    "colorLower": {
+      "WHITE": "weiß",
+      "YELLOW": "gelb",
+      "RED": "rot",
+      "GREEN": "grün",
+      "BLUE": "blau"
+    },
+    "noColor": "Ohne Jahrgang keine Farbe",
+    "status": {
+      "VIRGIN": "Unbegattet",
+      "ACTIVE": "Aktiv",
+      "REPLACED": "Ersetzt",
+      "DEAD": "Tot",
+      "UNKNOWN": "Unbekannt"
+    },
+    "source": {
+      "OWN_REARING": "Eigene Nachzucht",
+      "PURCHASED": "Gekauft",
+      "SWARM": "Schwarm",
+      "SUPERSEDURE": "Stille Umweiselung"
+    },
+    "hint": {
+      "label": "Gesuchte Königin",
+      "markedColor": "Gezeichnet, {{color}} ({{year}})",
+      "markedNoYear": "Gezeichnet, Jahrgang unbekannt",
+      "unmarked": "Nicht gezeichnet ({{year}})",
+      "unmarkedNoYear": "Nicht gezeichnet"
+    },
+    "history": {
+      "title": "Verlauf",
+      "empty": "Noch nichts im Verlauf.",
+      "queen": "Königin {{year}}",
+      "queenNoYear": "Königin ohne Jahrgang",
+      "event": {
+        "INSTALL": "Eingeweiselt",
+        "REQUEEN": "Umgeweiselt",
+        "SPLIT": "Mit dem Ableger umgezogen",
+        "SPLIT_UNDO": "Zurück ins Volk (Ableger rückgängig)",
+        "REMOVED": "Aus dem Volk genommen"
+      },
+      "removed": {
+        "DEAD": "Aus dem Volk genommen – tot",
+        "UNKNOWN": "Aus dem Volk genommen – Verbleib unbekannt"
+      },
+      "transferTo": "In das Volk „{{name}}“ gesetzt",
+      "transferOut": "In ein anderes Volk gesetzt",
+      "transferFrom": "Aus dem Volk „{{name}}“ hierher gesetzt",
+      "transferIn": "Aus einem anderen Volk hierher gesetzt"
+    },
+    "removeDialog": {
+      "title": "Königin entfernen?",
+      "text": "Die Königin wird aus dem Volk genommen und bleibt nur im Verlauf. Danach ist für das Volk keine Königin eingetragen.",
+      "legend": "Was ist mit ihr?",
+      "DEAD": "Sie ist tot",
+      "UNKNOWN": "Verbleib unbekannt"
+    },
+    "reminder": {
+      "title": "Angefangene Königin vom {{date}}",
+      "text": "Du hast hier eine Königin angefangen und gemerkt.",
+      "resume": "Fortsetzen",
+      "drop": "Jetzt nicht"
+    },
+    "form": {
+      "titleNew": "Königin eintragen",
+      "titleRequeen": "Umweiseln",
+      "titleEdit": "Königin bearbeiten",
+      "subtitle": "Volk: {{name}}",
+      "requeenHint": "Die bisherige Königin ({{queen}}) gilt danach als ersetzt.",
+      "steps": "Schritte",
+      "stepOf": "Schritt {{n}} von {{total}}",
+      "step1": "Königin",
+      "step2": "Einweiselung",
+      "year": "Jahrgang",
+      "yearHint": "Leer lassen, wenn er nicht bekannt ist.",
+      "yearError": "Bitte einen Jahrgang zwischen 1900 und 2200 oder nichts.",
+      "colorLive": "Zeichenfarbe: {{color}}",
+      "marked": "Gezeichnet",
+      "clipped": "Flügel geschnitten",
+      "source": "Herkunft",
+      "day": "Datum der Einweiselung",
+      "dayError": "Bitte ein Datum.",
+      "line": "Linie (optional)",
+      "notes": "Notiz (optional)",
+      "notesHint": "Linie und Notiz können Personen nennen, etwa die Züchterin oder den Züchter.",
+      "summary": "Zusammenfassung",
+      "back": "Zurück",
+      "next": "Weiter",
+      "save": "Speichern",
+      "later": "Später",
+      "laterHint": "Später merkt sich Jahrgang, Merkmale, Herkunft und Datum auf diesem Gerät für höchstens 7 Tage. Linie und Notiz werden nicht gemerkt.",
+      "laterFailed": "Dieser Browser kann nichts merken. Trage die Königin jetzt ein oder fange später neu an.",
+      "notNow": "Jetzt nicht",
+      "yearColorLive": "Farbe des Jahrgangs: {{color}}",
+      "dayFuture": "Das Datum liegt in der Zukunft. Bitte heute oder früher."
     }
   }
 }

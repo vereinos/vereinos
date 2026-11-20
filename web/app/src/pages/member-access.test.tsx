@@ -13,6 +13,10 @@ interface Accounts {
   status?: number;
   /** Answers POST /invites; default: 201 with LINK. */
   create?: (n: number) => Response;
+  /** Answer of GET /invites/mail; without it 404 (a core from before). */
+  mail?: { available: boolean; reason: string | null };
+  /** The mail result the core reports for send_mail; default sent. */
+  mailResult?: string;
 }
 
 /** Member API plus an account API with the given state. */
@@ -21,7 +25,7 @@ function stub(member: ApiMember, a: Accounts = {}) {
   const api = stubMembersApi({
     members: [member],
     status: { ...SIGNED_IN, account: { ...SIGNED_IN.account, factors: { passkeys: 1, totp: false } } },
-    override: (method, url) => {
+    override: (method, url, init) => {
       if (!url.startsWith('/api/v1/accounts')) {
         if (url === '/api/v1/auth/reauth/begin') return jsonResponse({ ceremony: 'r1', options: {} });
         if (url === '/api/v1/auth/reauth/finish') return jsonResponse({});
@@ -30,6 +34,7 @@ function stub(member: ApiMember, a: Accounts = {}) {
       if (a.status) return jsonResponse({ error: a.status === 403 ? 'forbidden' : 'internal' }, a.status);
       if (method === 'GET' && url === '/api/v1/accounts') return jsonResponse({ accounts: state.accounts });
       if (method === 'GET' && url === '/api/v1/accounts/invites') return jsonResponse({ invites: state.invites });
+      if (method === 'GET' && url === `/api/v1/accounts/invites/mail?member_id=${member.id}` && a.mail) return jsonResponse(a.mail);
       if (method === 'POST' && url === '/api/v1/accounts/invites') {
         state.posts++;
         if (a.create) return a.create(state.posts);
@@ -40,7 +45,8 @@ function stub(member: ApiMember, a: Accounts = {}) {
           expires_at: '2026-10-29T09:00:00Z',
         };
         state.invites = [invite];
-        return jsonResponse({ ...invite, link: LINK, qr: QR }, 201);
+        const mail = (JSON.parse(String(init?.body ?? '{}')) as { send_mail?: boolean }).send_mail ? { mail: a.mailResult ?? 'sent' } : {};
+        return jsonResponse({ ...invite, link: LINK, qr: QR, ...mail }, 201);
       }
       const revoke = /^\/api\/v1\/accounts\/invites\/(.+)$/.exec(url);
       if (method === 'DELETE' && revoke) {
@@ -107,6 +113,70 @@ describe('access to the administration on the member page', () => {
     expect(button(s, 'Neuen Link erzeugen')).toBeDefined();
     // The token never reaches a URL.
     expect(requests(mock).join('\n')).not.toContain('secret-token');
+  });
+
+  it('asks whether the link goes by mail and sends it with the language', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    const { mock } = stub(m, { mail: { available: true, reason: null } });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    await flush();
+    await click(button(section(app.container)!, 'Einladen'));
+    await flush();
+    expect(requests(mock)).not.toContain('POST /api/v1/accounts/invites');
+    const ask = openDialog()!;
+    expect(ask.querySelector('h2')?.textContent).toBe('Mitglied einladen');
+    expect(ask.querySelector<HTMLInputElement>('input[role="switch"]')?.checked).toBe(true);
+    await click(button(ask, 'Erstellen und senden'));
+    await flush();
+    const body = mock.mock.calls.find(([u, i]) => u === '/api/v1/accounts/invites' && i?.method === 'POST')?.[1]?.body;
+    expect(JSON.parse(String(body))).toEqual({ member_id: m.id, send_mail: true, lang: 'de' });
+    const done = openDialog()!;
+    expect(done.querySelector('[role="status"]')?.textContent).toBe('Die Einladung ist per E-Mail an die hinterlegte Adresse gegangen.');
+    expect(done.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
+    expect(done.querySelector('svg[role="img"]')).not.toBeNull();
+  });
+
+  it('creates without mail when the switch is off', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    const { mock } = stub(m, { mail: { available: true, reason: null } });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    await flush();
+    await click(button(section(app.container)!, 'Einladen'));
+    await flush();
+    await click(openDialog()!.querySelector<HTMLInputElement>('input[role="switch"]')!);
+    await click(button(openDialog()!, 'Link erstellen'));
+    await flush();
+    const body = mock.mock.calls.find(([u, i]) => u === '/api/v1/accounts/invites' && i?.method === 'POST')?.[1]?.body;
+    expect(JSON.parse(String(body))).toEqual({ member_id: m.id });
+    expect(openDialog()!.querySelector('[role="status"], [role="alert"]')).toBeNull();
+  });
+
+  it('keeps the link when the mail fails', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    stub(m, { mail: { available: true, reason: null }, mailResult: 'unreachable' });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    await flush();
+    await click(button(section(app.container)!, 'Einladen'));
+    await flush();
+    await click(button(openDialog()!, 'Erstellen und senden'));
+    await flush();
+    const done = openDialog()!;
+    expect(done.querySelector('[role="alert"]')?.textContent).toContain('Die E-Mail wurde nicht gesendet.');
+    expect(done.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
+  });
+
+  it('creates at once and names the missing address without a switch', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    const { mock } = stub(m, { mail: { available: false, reason: 'no_address' } });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    await flush();
+    await click(button(section(app.container)!, 'Einladen'));
+    await flush();
+    expect(requests(mock)).toContain('POST /api/v1/accounts/invites');
+    const done = openDialog()!;
+    expect(done.querySelector('input[role="switch"]')).toBeNull();
+    expect(done.querySelector('[role="alert"]')?.textContent).toContain('keine E-Mail-Adresse hinterlegt');
+    expect(done.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
   });
 
   it('shows an open invitation, makes a new link and revokes it', async () => {

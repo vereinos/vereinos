@@ -28,6 +28,7 @@
       "date": "2026-10-25T16:30:00.000Z"
     }
   ],
+  "authoredMoves": [],
   "authoredVarroaCounts": [],
   "varroaThresholds": null,
   "authorMissingSince": null,
@@ -42,6 +43,8 @@
   "salesSettings": null,
   "sales": [],
   "customers": [],
+  "datevSettings": null,
   "tasks": [],
-  "taskSettings": null
+  "taskSettings": null,
+  "queens": []
 }

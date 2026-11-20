@@ -160,7 +160,7 @@ export interface SplitResult {
 }
 
 /** Why the server refuses to undo a split without force (store.Reason* of the module), in its order. */
-export const SPLIT_CONFLICT_REASONS = ['inspections', 'actions', 'quickChecks', 'varroaCounts', 'offspring', 'batches', 'daughterChanged'] as const;
+export const SPLIT_CONFLICT_REASONS = ['inspections', 'actions', 'quickChecks', 'varroaCounts', 'offspring', 'batches', 'queens', 'daughterChanged'] as const;
 export type SplitConflictReason = (typeof SPLIT_CONFLICT_REASONS)[number];
 
 /** The reasons of a 409 of an undo; unknown ones are left out, a stamp only with daughterChanged. */
@@ -202,6 +202,8 @@ export interface Action {
   inspectionId?: string | null;
   /** The harvest that made a HARVEST action; null for one of an older harvest gone since. */
   harvestId?: string | null;
+  /** The apiary of that harvest, where its honey comes from; id and name null where the reader does not reach it. */
+  harvestApiary?: { id: string | null; name: string | null };
   date: string;
   type: string;
   notes?: string;

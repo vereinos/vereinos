@@ -259,6 +259,10 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern K2 Systemzustand – e8ea6e9 – Zugang (core.system.read), Benachrichtigungen an admin, Transport-Hook, Anbindung K1-Backupstatus
 - [ ] Vereinsstruktur Teil 4-i Geltungsbereich – 80e7667 – Migration 0046 (scoped role assignments, Trigger), Zugang und Rechte (roles/members: Bereich nur members.read/write), Nutzerdaten (Auskunft)
 - [ ] Imkerei W3 Aufgaben – 420bb74 – Migration imkerei 0021 (tasks, Trigger), Nutzerdaten (Export/Erase, Löschen nach 90 Tagen), neues Recht im Manifest (core.notifications.send)
+- [ ] Kern K5-i Einladung per Mail – 74d182b – Zugang (core.accounts.invite, Vorab-Abfrage), Nutzerdaten (E-Mail-Adresse an Postfach-Anbieter, Verzeichnis)
+- [ ] Imkerei W4 Königinnen – e1f605d – Migration imkerei 0022 (queens, queen_events), Nutzerdaten (Export/Erase)
+- [ ] Imkerei W5 Wanderung – 029fc4a – Migration imkerei 0023 (hive_moves), Nutzerdaten (Export/Erase, Standnamen gelöschter Stände)
+- [ ] Imkerei DATEV-Export – 7691f80 – Migration imkerei 0024 (datev_settings), Konten 8192/4184 (0 %, ab 2026) mit Steuerbüro abgleichen
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -718,7 +722,8 @@ Entscheidung 2026-11-19 (Maintainer): R6–R9 und R12 freigegeben. Verkauf bewus
 - [x] Imkerei 3e-ii: Verkauf – Oberfläche: Schnellverkauf (offline), Verkaufsliste, Storno, Kunden mit Export/Löschen, Preise je Fertigware, Schalter „gewerblich“ mit Erklärung der Fristen, Auswertung (aus Spec 3e-i) (job imkerei-verkauf-3e-ii-5858)
 - [ ] Kleinkram (aus imkerei-verkauf-3e-ii, niedrig): „Später/Jetzt nicht“ im Preis-Assistenten verwerfen ungespeicherte Preise ohne Warnung; CSV-Spaltenköpfe „Kanal/Zahlart“ an Oberfläche angleichen („Verkaufsweg/Bezahlung“); SalesSummary unbegrenzt im Speicher (für gewerbliche Großbetriebe ggf. SQL-Aggregation); Geschenk/Eigenverbrauch 0 € mit NONE in Konzept festhalten
 Entscheidung 2026-11-19 (Maintainer): R10/R11 entfallen – Rechnungen (Job 3f) baut VereinOS nicht; gewerbliche Imker nutzen eigene Buchungsprogramme, VereinOS liefert dafür die DATEV-Schnittstelle (3e-iii).
-- [~] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19) (job imkerei-datev-c1cf)
+- [x] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19) (job imkerei-datev-c1cf)
+  - [ ] Kleinkram DATEV: Schnellwahl Vorjahr/dieses Jahr und Hinweis „keine Verkäufe im Zeitraum“; requestFile eigene Tests (401, Fallback-Dateiname); Spalte 121 Bezeichnung „Abrechnungsreferent“ prüfen
 Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
 - [x] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
   - [ ] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft)
@@ -726,8 +731,11 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
   - [ ] Kleinkram W2: Browsercheck für /queue mit Bearbeiten/Verwerfen im Konfliktfall; Ernteliste offline zeigt unter wartender Ernte weiter „Keine Verbindung“; freundlicher Text, wenn offline kein Snapshot treat: vorliegt; Fingerabdruck ändert sich bei neuen Feldern (altes Duplikat → 409); client_id im INSERT statt Extra-UPDATE
 - [x] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
   - [ ] Kleinkram W3: zweite Behandlung mit längerer Wartezeit verschiebt offene WITHDRAWAL_END-Aufgabe (später); „Folgeschritte planen“ meldet „Aufgaben angelegt“ auch ohne neue; Hinweis „Aufgaben angelegt“ bleibt stehen; aria-describedby bei gesperrtem Übernehmen nennt Offline-Grund; GROUP_CONCAT-Trenner; Gesamtlauf browsercheck bei normaler Last
-- [~] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
-- [~] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
+- [x] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
+  - [ ] Kleinkram W4: Entfernen-Knopf destruktiv absetzen; Fake-Server liefert 409-Gründe varroaCounts/queens; Kontrast Weiß/Gelb im hellen Modus (nur dekorativ)
+- [x] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
+  - [ ] Hilfeseite Imkerei Wanderung/Jahresbilanz unter docs/hilfe (W5 hat Hilfe nur in Oberfläche/README)
+  - [ ] Kleinkram W5: Rückgängig des Umzugs ohne Rückfrage; Kartenansicht der Tabelle auf schmalen Bildschirmen; Link „Umsetzen“ aus dem Formular-Hinweis
 - [x] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
 - [x] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
   - [ ] Kleinkram K1: Hilfe de/backup.md nennt noch „Kern und Supervisor“ und „Journal“; „Gesichert“ zählt Speichern/Drucken auch bei verworfenem Download; Audit-Eintrag vor Anfrage kann ohne Anfrage bleiben
@@ -741,7 +749,9 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
   - [ ] K4 Teil 2: Import prüft joined_on gegen birth_date zeilenweise (ohne Wert preiszugeben); Suche über neue Felder; Kleinkram: Fristsatz nicht unter jedem Schalter wiederholen, 403 beim Eintrittsdatum mit Handlungshinweis, Anschrift als Gruppe (optional), M3-Switch in web/ui, Checkpoint-Fehlerpfad testen
 - [ ] Kern K4 Teil 2: Stammdaten in Import/Export (clubimport/clubexport) sowie Spaltenwahl, Suche und Filter in der Mitgliederliste (aus Spec K4)
-- [~] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen (job kern-email-alltag-52bf)
+- [x] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen (job kern-email-alltag-52bf)
+  - [ ] Kleinkram K5-i: Vorab-Abfrage meldet bei unlesbarem Passwort not_configured; Hinweis bei fehlender Adresse genauer; rate_limited mit Zeitangabe; Hilfe: Einladungsmail vorher ankündigen (Phishing-Eindruck); Wartetext „… und gesendet“; Versand asynchron (mit K5-ii)
+  - [~] Browsercheck core/backup im Gesamtlauf rot: axe-Kontrast (desktop-hell) und Schritt „Server übernimmt den Schlüssel nicht“ zeitabhängig unter Last – stabilisieren (job backup-flow-stabil-0b7a)
   - [ ] Kern K5-ii: Rundmail an Gruppen/Abteilungen – Geltungsbereich aus Teil 4-i, Einzelversand je Empfänger, Widerspruch/Abmeldelink (Art. 21), Versandlauf mit Zählern ohne Inhalte/Adressen, Warteschlange, Recht core.mail.broadcast, eigene Migration; danach core.mail.send für Module (Voraussetzung Beiträge B7)
 - [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
 - [ ] Beiträge V1: Kern Rückweg-API departments/memberships/register, Mitglieds-Pseudonym, subject_kind=member mit allen Auslösern (docs/konzept-beitraege.md Abschnitt 10; ≤ 12 AK, sonst V1-1/V1-2)

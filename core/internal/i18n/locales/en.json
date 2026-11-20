@@ -3,6 +3,13 @@
     "test": {
       "subject": "VereinOS: test email",
       "body": "This message confirms that VereinOS can send through this mailbox."
+    },
+    "invite": {
+      "subject": "Invitation to {{club}}",
+      "subjectNoClub": "Invitation to VereinOS",
+      "intro": "you are invited to create your account at {{club}}.",
+      "introNoClub": "you are invited to create your account in VereinOS.",
+      "body": "Hello,\n\n{{intro}} Open this link and follow the steps:\n\n{{link}}\n\nThe link is valid until {{date}} at {{time}} and only once. Do not pass it on.\n\nIf you did not expect this, ignore this message."
     }
   },
   "dataexport": {

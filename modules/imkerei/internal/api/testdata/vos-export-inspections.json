@@ -266,6 +266,7 @@
               "updatedAt": "2026-10-26T12:30:00.000Z"
             }
           ],
+          "moves": [],
           "varroaCounts": []
         }
       ],
@@ -310,6 +311,7 @@
     }
   ],
   "authoredQuickChecks": [],
+  "authoredMoves": [],
   "authoredVarroaCounts": [],
   "varroaThresholds": null,
   "authorMissingSince": null,
@@ -324,6 +326,7 @@
   "salesSettings": null,
   "sales": [],
   "customers": [],
+  "datevSettings": null,
   "tasks": [
     {
       "id": "00000000-0000-4000-8000-000000000053",
@@ -396,5 +399,6 @@
       "role": "OWNER"
     }
   ],
-  "taskSettings": null
+  "taskSettings": null,
+  "queens": []
 }

@@ -97,6 +97,8 @@ type RoundHive struct {
 	// OpenInspection is the latest open inspection up to the end of today,
 	// DoneInspection the latest completed one of today.
 	OpenInspection, DoneInspection *string
+	// ActiveQueen is the current queen, nil without one.
+	ActiveQueen *Queen
 }
 
 // Round is the round at an apiary (getRound of Stockkarte): its active
@@ -172,6 +174,19 @@ func round(ctx context.Context, q querier, actor Actor, apiary string, now time.
 	rows.Close()
 	if err != nil {
 		return Round{}, fmt.Errorf("store: round: %w", err)
+	}
+	hiveIDs := make([]string, len(r.Hives))
+	for i, h := range r.Hives {
+		hiveIDs[i] = h.ID
+	}
+	queens, err := currentQueens(ctx, q, hiveIDs)
+	if err != nil {
+		return Round{}, err
+	}
+	for i := range r.Hives {
+		if qu, ok := queens[r.Hives[i].ID]; ok {
+			r.Hives[i].ActiveQueen = &qu
+		}
 	}
 	if len(lastOf) == 0 {
 		return r, nil

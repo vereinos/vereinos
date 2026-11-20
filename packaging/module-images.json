@@ -1,3 +1,4 @@
 {
-  "chat": {"version": "2026.11.7", "digest": "sha256:b5088f3d704bea759179f08d09e8bd5e719f32e6646c97dee297ccf207b3ff88"}
+  "chat": {"version": "2026.11.8", "digest": "sha256:a2132c252aadd22cfcaa84aa7a886a77e0bc8688bdba130952921fdac033a532"},
+  "imkerei": {"version": "2026.11.18", "digest": "sha256:3b1e0bc13193b720180b37de45a71dbbe78396ea0337470dafbda2241c613791"}
 }

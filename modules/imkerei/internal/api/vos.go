@@ -225,8 +225,34 @@ type hiveExportJSON struct {
 	// Actions are all actions of the hive, those at inspections too,
 	// oldest first.
 	Actions []actionExportJSON `json:"actions"`
+	// Moves are the moves of the hive between apiaries, oldest first.
+	Moves []moveExportJSON `json:"moves"`
 	// VarroaCounts are the varroa counts of the hive, oldest first.
 	VarroaCounts []varroaCountExportJSON `json:"varroaCounts"`
+}
+
+// moveExportJSON is a move with every stored field. Instead of the
+// subject of its creator it tells whether the subject of the export moved
+// the hive.
+type moveExportJSON struct {
+	ID               string  `json:"id"`
+	GroupID          string  `json:"groupId"`
+	Date             string  `json:"date"`
+	FromApiaryID     *string `json:"fromApiaryId"`
+	FromApiaryName   string  `json:"fromApiaryName"`
+	ToApiaryID       *string `json:"toApiaryId"`
+	ToApiaryName     string  `json:"toApiaryName"`
+	Notes            *string `json:"notes"`
+	CreatedBySubject bool    `json:"createdBySubject"`
+	CreatedAt        string  `json:"createdAt"`
+}
+
+// authoredMoveJSON is a move the subject made at an apiary of someone
+// else: the link only, the content belongs to the keeper.
+type authoredMoveJSON struct {
+	ID     string `json:"id"`
+	HiveID string `json:"hiveId"`
+	Date   string `json:"date"`
 }
 
 // varroaCountExportJSON is a varroa count with every stored field;
@@ -456,8 +482,8 @@ type authoredJSON struct {
 // inspections, quick checks and harvests, its shares of apiaries of others and the
 // inspections, actions and quick checks it created there, its feed types,
 // its treatment products, its stock, its honey lots with their fillings,
-// its jar types, its held entries of the medicine record and its keeper
-// data.
+// its jar types, its held entries of the medicine record, its keeper
+// data and its queens with their events.
 // An unknown subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -475,13 +501,14 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		AuthoredInspections []authoredJSON           `json:"authoredInspections"`
 		AuthoredActions     []authoredActionJSON     `json:"authoredActions"`
 		AuthoredQuickChecks []authoredQuickCheckJSON `json:"authoredQuickChecks"`
+		AuthoredMoves       []authoredMoveJSON       `json:"authoredMoves"`
 		// AuthoredVarroaCounts are the varroa counts it made at apiaries
 		// of others; VarroaThresholds its own thresholds, null if it never
 		// stored or confirmed any.
 		AuthoredVarroaCounts []authoredVarroaCountJSON `json:"authoredVarroaCounts"`
 		VarroaThresholds     *varroaThresholdsJSON     `json:"varroaThresholds"`
 		// AuthorMissingSince is set while the subject, as the creator of
-		// inspections, actions, quick checks or varroa counts at apiaries of others, is
+		// inspections, actions, moves, quick checks or varroa counts at apiaries of others, is
 		// not in the directory.
 		AuthorMissingSince *string `json:"authorMissingSince"`
 		// FeedTypes are its own feed types, TreatmentProducts its own
@@ -509,12 +536,18 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		SalesSettings *salesSettingsExportJSON `json:"salesSettings"`
 		Sales         []saleJSON               `json:"sales"`
 		Customers     []customerJSON           `json:"customers"`
+		// DatevSettings are its accounts and numbers of the DATEV export,
+		// null without its own.
+		DatevSettings *datevSettingsJSON `json:"datevSettings"`
 		// Tasks are the tasks at its own apiaries, TaskSettings its
 		// setting of notifications, null without one.
 		Tasks        []taskJSON        `json:"tasks"`
 		TaskSettings *taskSettingsJSON `json:"taskSettings"`
+		// Queens are its queens with their events, oldest first.
+		Queens []queenExportJSON `json:"queens"`
 	}{
 		Tasks:                make([]taskJSON, 0, len(data.Tasks)),
+		Queens:               make([]queenExportJSON, 0, len(data.Queens)),
 		Attachments:          make([]attachmentExportJSON, 0, len(data.Attachments)),
 		Sales:                make([]saleJSON, 0, len(data.Sales)),
 		Customers:            make([]customerJSON, 0, len(data.Customers)),
@@ -529,6 +562,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		AuthoredInspections:  make([]authoredJSON, 0, len(data.Authored)),
 		AuthoredActions:      make([]authoredActionJSON, 0, len(data.AuthoredActions)),
 		AuthoredQuickChecks:  make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
+		AuthoredMoves:        make([]authoredMoveJSON, 0, len(data.AuthoredMoves)),
 		AuthoredVarroaCounts: make([]authoredVarroaCountJSON, 0, len(data.AuthoredVarroaCounts)),
 	}
 	for _, a := range data.Apiaries {
@@ -560,7 +594,15 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 				ID: h.ID, Name: h.Name, Notes: h.Notes, Status: h.Status, PositionRow: h.PositionRow, PositionCol: h.PositionCol,
 				Settings: h.Settings, ParentHiveID: h.ParentHiveID, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 				Boxes: boxesOut(h.Boxes, false), Inspections: make([]inspectionExportJSON, 0, len(h.Inspections)),
-				Actions: make([]actionExportJSON, 0, len(h.Actions)), VarroaCounts: make([]varroaCountExportJSON, 0, len(h.VarroaCounts)),
+				Actions: make([]actionExportJSON, 0, len(h.Actions)), Moves: make([]moveExportJSON, 0, len(h.Moves)),
+				VarroaCounts: make([]varroaCountExportJSON, 0, len(h.VarroaCounts)),
+			}
+			for _, m := range h.Moves {
+				he.Moves = append(he.Moves, moveExportJSON{
+					ID: m.ID, GroupID: m.GroupID, Date: store.FormatTime(m.Date), FromApiaryID: m.FromApiaryID, FromApiaryName: deref(m.FromName),
+					ToApiaryID: m.ToApiaryID, ToApiaryName: deref(m.ToName), Notes: m.Notes,
+					CreatedBySubject: m.CreatedBy != nil && *m.CreatedBy == sub, CreatedAt: store.FormatTime(m.CreatedAt),
+				})
 			}
 			for _, c := range h.VarroaCounts {
 				he.VarroaCounts = append(he.VarroaCounts, varroaCountExportJSON{
@@ -625,6 +667,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			ID: c.ID, ApiaryID: c.ApiaryID, HiveID: c.HiveID, Date: store.FormatTime(c.Date),
 		})
 	}
+	for _, m := range data.AuthoredMoves {
+		out.AuthoredMoves = append(out.AuthoredMoves, authoredMoveJSON{ID: m.ID, HiveID: m.HiveID, Date: store.FormatTime(m.Date)})
+	}
 	for _, c := range data.AuthoredVarroaCounts {
 		out.AuthoredVarroaCounts = append(out.AuthoredVarroaCounts, authoredVarroaCountJSON(c))
 	}
@@ -676,6 +721,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	if data.SalesSettings != nil {
 		out.SalesSettings = &salesSettingsExportJSON{data.SalesSettings.Commercial, store.FormatTime(data.SalesSettings.UpdatedAt)}
 	}
+	if data.DatevSettings != nil {
+		d := datevSettingsOut(*data.DatevSettings)
+		out.DatevSettings = &d
+	}
 	for _, x := range data.Sales {
 		j, err := saleOut(x)
 		if err != nil {
@@ -693,12 +742,52 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	if data.TaskSettings != nil {
 		out.TaskSettings = &taskSettingsJSON{data.TaskSettings.Notify}
 	}
+	for _, q := range data.Queens {
+		e := queenExportJSON{ID: q.ID, HiveID: q.HiveID, Year: q.Year, Color: colorOf(q.Year), Marked: q.Marked, Clipped: q.Clipped,
+			Source: q.Source, Status: q.Status, Line: q.Line, Notes: q.Notes, InstalledAt: optTime(q.InstalledAt),
+			ReplacedAt: optTime(q.ReplacedAt), StatusChangedAt: store.FormatTime(q.StatusChangedAt),
+			CreatedAt: store.FormatTime(q.CreatedAt), UpdatedAt: store.FormatTime(q.UpdatedAt), Events: make([]queenEventExportJSON, 0, len(q.Events))}
+		for _, ev := range q.Events {
+			e.Events = append(e.Events, queenEventExportJSON{ID: ev.ID, FromHiveID: ev.FromHiveID, ToHiveID: ev.ToHiveID,
+				Date: store.FormatTime(ev.Date), Kind: ev.Kind, Notes: ev.Notes})
+		}
+		out.Queens = append(out.Queens, e)
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Contract string           `json:"contract"`
 		Module   string           `json:"module"`
 		Data     any              `json:"data"`
 		Files    []exportFileJSON `json:"files"`
 	}{"vos-export.v1", s.ModuleID, out, exported})
+}
+
+// queenExportJSON is an own queen in the export with all her events.
+type queenExportJSON struct {
+	ID              string                 `json:"id"`
+	HiveID          *string                `json:"hiveId"`
+	Year            *int                   `json:"year"`
+	Color           *string                `json:"color"`
+	Marked          bool                   `json:"marked"`
+	Clipped         bool                   `json:"clipped"`
+	Source          *string                `json:"source"`
+	Status          string                 `json:"status"`
+	Line            *string                `json:"line"`
+	Notes           *string                `json:"notes"`
+	InstalledAt     *string                `json:"installedAt"`
+	ReplacedAt      *string                `json:"replacedAt"`
+	StatusChangedAt string                 `json:"statusChangedAt"`
+	CreatedAt       string                 `json:"createdAt"`
+	UpdatedAt       string                 `json:"updatedAt"`
+	Events          []queenEventExportJSON `json:"events"`
+}
+
+type queenEventExportJSON struct {
+	ID         string  `json:"id"`
+	FromHiveID *string `json:"fromHiveId"`
+	ToHiveID   *string `json:"toHiveId"`
+	Date       string  `json:"date"`
+	Kind       string  `json:"kind"`
+	Notes      *string `json:"notes"`
 }
 
 // attachmentExportJSON is a receipt in the export with its target.
@@ -724,8 +813,8 @@ type exportFileJSON struct {
 // checks, harvests and shares, its honey lots, fillings and jar types, its
 // feed types, treatment products and stock, its shares of
 // apiaries of others, its link as the creator of inspections, actions
-// and quick checks there, its keeper data, its customers and its setting
-// of sales, and ends the subject's sessions. The entries of its medicine
+// and quick checks there, its keeper data, its customers, its setting of
+// sales and its queens, and ends the subject's sessions. The entries of its medicine
 // record are held first while the record lasts (store.Erase); then
 // retained names medicine_record_holds, without content. The protected
 // receipts of the held purchases stay with them (attachments, held); the
@@ -1089,6 +1178,30 @@ var (
 			},
 		},
 		{
+			ID: "queens", Storage: "queens", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Categories: i18n{
+				De: "Königinnen der Völker: Volk, Jahrgang (die Farbe wird daraus berechnet, nicht gespeichert), gezeichnet, geschnitten, Herkunft und Status als feste Codes, Linie und Notizen (Freitext, kann Personen wie Züchterinnen und Züchter nennen), Daten der Einweiselung, Umweiselung und des Statuswechsels, Zeitstempel; pseudonyme Kennung (je Modul) der Halterin oder des Halters, keine Kennung der Person, die sie eingetragen hat",
+				En: "Queens of the hives: hive, year (the colour is derived from it, not stored), marked, clipped, source and status as fixed codes, line and notes (free text, may name persons such as breeders), dates of installation, replacement and status change, timestamps; pseudonymous identifier (per module) of the keeper, no identifier of the person who entered them",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin, der Halter oder ein Helfer mit Schreibrecht die Königin löscht, das Volk, in dem sie ist, oder der Stand endgültig gelöscht wird oder /vos/erase der Halterin oder des Halters läuft",
+				En: "Until the keeper or a helper who may write deletes the queen, the hive she is in or the apiary is deleted for good, or /vos/erase of the keeper runs",
+			},
+		},
+		{
+			ID: "queen_events", Storage: "queen_events", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Categories: i18n{
+				De: "Verlauf einer Königin: Art als fester Code (Einweiselung, Umweiselung, Ableger, Rückgängig, Umzug, entfernt), Datum, Volk vorher und nachher, Notiz (Freitext, kann Personenbezug enthalten); Personenbezug sonst nur über die Königin",
+				En: "History of a queen: kind as a fixed code (installation, requeening, split, undo, transfer, removed), date, hive before and after, note (free text, may hold personal data); otherwise personal only through the queen",
+			},
+			Retention: i18n{
+				De: "Mit der Königin; der Verweis auf ein Volk endet, wenn das Volk gelöscht wird",
+				En: "With the queen; the link to a hive ends when the hive is deleted",
+			},
+		},
+		{
 			ID: "hives.parent_hive_id", Storage: "hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
 			RecipientCategories: internalOnly,
 			Recipients:          keeperAndHelpers,
@@ -1221,6 +1334,19 @@ var (
 			Retention: i18n{
 				De: "Mit der Ernte; wird das Volk endgültig gelöscht, bleibt die Zeile mit der Kopie des Namens ohne Verweis",
 				En: "With the harvest; if the hive is deleted for good, the row stays with the copy of the name and without the link",
+			},
+		},
+		{
+			ID: "hive_moves", Storage: "hive_moves", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
+			Categories: i18n{
+				De: "Umzüge (Wanderung) eines Volks zwischen Ständen derselben Halterin oder desselben Halters: Tag, Kennung der gemeinsamen Wanderung, Stand vorher und nachher mit einer Kopie ihrer Namen, Notiz (Freitext, kann Personenbezug enthalten), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die das Volk umgesetzt hat, kein Name",
+				En: "Moves of a hive between apiaries of the same keeper: day, identifier of the joint move, apiary before and after with a copy of their names, note (free text, may hold personal data), timestamps; pseudonymous identifier (per module) of the person who moved the hive, no name",
+			},
+			Retention: i18n{
+				De: "Mit dem Volk; das Rückgängigmachen löscht den jüngsten Umzug. Wird ein Stand gelöscht, bleibt die Kopie seines Namens ohne Verweis. Die Kennung der Verfasserin oder des Verfassers endet wie bei Aktionen",
+				En: "With the hive; undoing deletes the latest move. If an apiary is deleted, the copy of its name stays without the link. The identifier of the creator ends as for actions",
 			},
 		},
 		{
@@ -1543,6 +1669,26 @@ var (
 			Recipients: i18n{
 				De: "Nur die Halterin oder der Halter (Recht imkerei.verkauf); Auskunft über /vos/export",
 				En: "Only the keeper (right imkerei.verkauf); access requests through /vos/export",
+			},
+		},
+		{
+			ID: "datev_settings", Storage: "datev_settings", Subjects: members, LegalBasis: contract,
+			RecipientCategories: noRecipients,
+			Purpose: i18n{
+				De: "DATEV-Export der Verkäufe: Kontenrahmen, Konten und Berater-/Mandantennummer für den Kopf der Datei",
+				En: "DATEV export of sales: chart of accounts, accounts and advisor and client number for the header of the file",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Kontenrahmen, fünf Konten, Berater- und Mandantennummer (optional), ob die Konten geprüft sind, Zeitpunkt der letzten Änderung",
+				En: "Pseudonymous identifier of the keeper (per module), chart of accounts, five accounts, advisor and client number (optional), whether the accounts are checked, time of the last change",
+			},
+			Retention: i18n{
+				De: "Bis /vos/erase der Halterin oder des Halters; ohne Eintrag gelten die Vorgaben von SKR03",
+				En: "Until /vos/erase of the keeper; without a row the defaults of SKR03 hold",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter (Recht imkerei.verkauf); sie gibt die Datei selbst an ihr Steuerbüro; Auskunft über /vos/export",
+				En: "Only the keeper (right imkerei.verkauf); she hands the file to her tax office herself; access requests through /vos/export",
 			},
 		},
 		{

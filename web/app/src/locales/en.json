@@ -570,7 +570,25 @@
       "copyFailed": "Copying did not work. Please select the link and copy it yourself.",
       "qrLabel": "QR code with the invitation link",
       "expires": "Valid until {{date}}.",
-      "done": "Done"
+      "done": "Done",
+      "askTitle": "Invite member",
+      "sendMail": "Send link by e-mail",
+      "sendMailHint": "To the address stored with the member, through the club's mailbox. You still see the link afterwards.",
+      "cancel": "Cancel",
+      "create": "Create link",
+      "createAndSend": "Create and send",
+      "creating": "Creating …",
+      "mail": {
+        "sent": "The invitation went by e-mail to the stored address.",
+        "noAddress": "No e-mail address is stored for this member. Add one to the member, then the next invitation can go by e-mail.",
+        "notConfigured": "The club's mailbox is not set up, so no invitation goes by e-mail.",
+        "passwordMissing": "The password of the club's mailbox can no longer be read, so no e-mail went out.",
+        "rateLimited": "Very many invitations went out by e-mail just now. The e-mail was not sent.",
+        "failed": "The e-mail was not sent.",
+        "passOn": "The invitation is valid all the same: pass on the link below yourself.",
+        "setup": "Set up the club's mailbox",
+        "check": "Check the club's mailbox"
+      }
     },
     "notice": {
       "revoked": "Invitation revoked. The link no longer works.",
@@ -3865,6 +3883,15 @@
       "textNoClub": {
         "invite": "{{host}} invites you to help. Tap the link and then “Accept”.",
         "signin": "Your new sign-in link from {{host}}. Tap it to sign in."
+      },
+      "mail": "By e-mail",
+      "subject": {
+        "invite": "Invitation to help at {{club}}",
+        "signin": "Your sign-in link for {{club}}"
+      },
+      "subjectNoClub": {
+        "invite": "Invitation to help",
+        "signin": "Your sign-in link"
       }
     },
     "newLink": {

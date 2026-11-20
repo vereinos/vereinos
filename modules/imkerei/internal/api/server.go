@@ -82,6 +82,18 @@ type Store interface {
 	ReplaceBoxes(ctx context.Context, actor store.Actor, id string, boxes []store.Box) (store.Hive, error)
 	SplitHive(ctx context.Context, actor store.Actor, id string, in store.SplitInput) (store.SplitResult, error)
 	UndoSplit(ctx context.Context, actor store.Actor, id, split string, force bool) error
+	MoveHives(ctx context.Context, actor store.Actor, hiveIDs []string, to string, date time.Time, notes *string) ([]store.Move, error)
+	HiveMoves(ctx context.Context, actor store.Actor, id string) ([]store.Move, error)
+	UndoMove(ctx context.Context, actor store.Actor, hiveID, moveID string) error
+	YearReport(ctx context.Context, actor store.Actor, p store.YearPeriod) (store.YearReport, error)
+	Queens(ctx context.Context, actor store.Actor, f store.QueenFilter) ([]store.Queen, error)
+	Queen(ctx context.Context, actor store.Actor, id string) (store.Queen, error)
+	QueenHistory(ctx context.Context, actor store.Actor, id string) (store.Queen, []store.QueenEvent, error)
+	HiveQueenHistory(ctx context.Context, actor store.Actor, id string) ([]store.HiveQueen, error)
+	CreateQueen(ctx context.Context, actor store.Actor, q store.Queen) (store.Queen, error)
+	UpdateQueen(ctx context.Context, actor store.Actor, id string, change func(*store.Queen) error) (store.Queen, error)
+	DeleteQueen(ctx context.Context, actor store.Actor, id string) error
+	TransferQueen(ctx context.Context, actor store.Actor, id string, m store.QueenMove) (store.Queen, []store.QueenEvent, error)
 	Inspections(ctx context.Context, actor store.Actor, f store.InspectionFilter) ([]store.Inspection, error)
 	Inspection(ctx context.Context, actor store.Actor, id string) (store.Inspection, error)
 	CompletedInspections(ctx context.Context, actor store.Actor, hiveID string, limit int) ([]store.Inspection, error)
@@ -167,6 +179,8 @@ type Store interface {
 	SetSalePrice(ctx context.Context, actor store.Actor, id string, price *int64, vat *int) (store.SaleProduct, error)
 	SalesSettings(ctx context.Context, actor store.Actor) (bool, error)
 	PutSalesSettings(ctx context.Context, actor store.Actor, commercial bool) (bool, error)
+	DatevSettings(ctx context.Context, actor store.Actor) (store.DatevSettings, error)
+	PutDatevSettings(ctx context.Context, actor store.Actor, in store.DatevSettings) (store.DatevSettings, error)
 	CreateSale(ctx context.Context, actor store.Actor, in store.SaleInput) (store.Sale, []store.StockWarning, bool, error)
 	Sales(ctx context.Context, actor store.Actor, from, to *time.Time, limit int) ([]store.Sale, bool, error)
 	SalesSummary(ctx context.Context, actor store.Actor, year int) (store.SalesSummary, error)
@@ -305,6 +319,17 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("PUT /api/hives/{id}/boxes", s.api(s.replaceBoxes))
 	mux.HandleFunc("POST /api/hives/{id}/split", s.api(s.splitHive))
 	mux.HandleFunc("DELETE /api/hives/{id}/splits/{splitId}", s.api(s.undoSplit))
+	mux.HandleFunc("POST /api/hives/moves", s.api(s.moveHives))
+	mux.HandleFunc("GET /api/hives/{id}/moves", s.api(s.listMoves))
+	mux.HandleFunc("DELETE /api/hives/{id}/moves/{moveId}", s.api(s.undoMove))
+	mux.HandleFunc("GET /api/queens", s.api(s.listQueens))
+	mux.HandleFunc("POST /api/queens", s.api(s.createQueen))
+	mux.HandleFunc("GET /api/queens/hive/{hiveId}/history", s.api(s.hiveQueenHistory))
+	mux.HandleFunc("GET /api/queens/{id}", s.api(s.getQueen))
+	mux.HandleFunc("PATCH /api/queens/{id}", s.api(s.updateQueen))
+	mux.HandleFunc("DELETE /api/queens/{id}", s.api(s.deleteQueen))
+	mux.HandleFunc("GET /api/queens/{id}/history", s.api(s.queenHistory))
+	mux.HandleFunc("POST /api/queens/{id}/transfer", s.api(s.transferQueen))
 	mux.HandleFunc("GET /api/frame-sizes", s.api(s.listFrameSizes))
 	mux.HandleFunc("GET /api/inspections", s.api(s.listInspections))
 	mux.HandleFunc("POST /api/inspections", s.api(s.createInspection))
@@ -370,6 +395,10 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/inventory/medicine-records", s.apiRight(RightRecords, s.medicineRecords))
 	mux.HandleFunc("GET /api/inventory/medicine-records/{year}/print", s.apiRight(RightRecords, s.printMedicineRecord))
 	mux.HandleFunc("GET /api/inventory/medicine-records/{year}/csv", s.apiRight(RightRecords, s.medicineRecordCSV))
+	// The year report covers the own apiaries only, never helpers.
+	mux.HandleFunc("GET /api/reports/year", s.apiRight(RightRead, s.yearReport))
+	mux.HandleFunc("GET /api/reports/year/print", s.apiRight(RightRead, s.printYearReport))
+	mux.HandleFunc("GET /api/reports/year/csv", s.apiRight(RightRead, s.yearReportCSV))
 	// The keeper data is for the head of the own record only.
 	mux.HandleFunc("GET /api/users/keeper-profile", s.apiRight(RightRecords, s.getKeeperProfile))
 	mux.HandleFunc("PUT /api/users/keeper-profile", s.apiRight(RightRecords, s.putKeeperProfile))
@@ -404,6 +433,9 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/sales/trace", s.apiRight(RightSales, s.saleTrace))
 	mux.HandleFunc("GET /api/sales/csv", s.apiRight(RightSales, s.salesCSV))
 	mux.HandleFunc("GET /api/sales/summary", s.apiRight(RightSales, s.salesSummary))
+	mux.HandleFunc("GET /api/sales/datev/settings", s.apiRight(RightSales, s.getDatevSettings))
+	mux.HandleFunc("PUT /api/sales/datev/settings", s.apiRight(RightSales, s.putDatevSettings))
+	mux.HandleFunc("GET /api/sales/datev", s.apiRight(RightSales, s.salesDatev))
 	mux.HandleFunc("GET /api/sales/{id}", s.apiRight(RightSales, s.getSale))
 	mux.HandleFunc("PATCH /api/sales/{id}", salesImmutable)
 	mux.HandleFunc("DELETE /api/sales/{id}", salesImmutable)
@@ -709,7 +741,7 @@ type sharesOnlyKey struct{}
 // helperPrefixes are the routes below which RightHelp works for every
 // method: what happens at an apiary is up to the role there.
 var helperPrefixes = []string{"/api/hives", "/api/inspections", "/api/actions", "/api/harvests", "/api/batch-inspections", "/api/quick-checks",
-	"/api/varroa-counts"}
+	"/api/varroa-counts", "/api/queens"}
 
 // helperRoutes are the other routes RightHelp opens; true means only for
 // one apiary (apiaryScope: the keeper's feed types and products there).
