@@ -326,7 +326,7 @@ func TestDeleteDepartmentAndFeeType(t *testing.T) {
 	youth := f.dept("Jugend", foot.ID)
 	adults := f.fee(youth.ID, "Erwachsene")
 	m := f.member("2020-01-01", "")
-	ms, err := f.svc.Add(f.ctx, testActor, m, NewMembership{DepartmentID: youth.ID, FeeTypeID: adults.ID, StartedOn: "2021-01-01"})
+	ms, err := f.svc.Add(f.ctx, testActor, everywhere, m, NewMembership{DepartmentID: youth.ID, FeeTypeID: adults.ID, StartedOn: "2021-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestDeleteDepartmentAndFeeType(t *testing.T) {
 	if err := f.svc.Delete(f.ctx, testActor, youth.ID); inUse(err) != InUseFeeTypes {
 		t.Fatalf("with fee type: %v", err)
 	}
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, m, ms.ID, MembershipChanges{FeeTypeID: ptr("")}); err != nil {
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, everywhere, m, ms.ID, MembershipChanges{FeeTypeID: ptr("")}); err != nil {
 		t.Fatal(err)
 	}
 	before := f.countRecords()
@@ -361,7 +361,7 @@ func TestDeleteDepartmentAndFeeType(t *testing.T) {
 	if err := f.svc.Delete(f.ctx, testActor, youth.ID); inUse(err) != InUseMemberships {
 		t.Fatalf("with membership: %v", err)
 	}
-	if err := f.svc.RemoveMembership(f.ctx, testActor, m, ms.ID); err != nil {
+	if err := f.svc.RemoveMembership(f.ctx, testActor, everywhere, m, ms.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.svc.Delete(f.ctx, testActor, youth.ID); err != nil {
@@ -525,7 +525,7 @@ func TestActorIsChecked(t *testing.T) {
 		if _, err := f.svc.Create(f.ctx, by, NewDepartment{Name: "A"}); err == nil {
 			t.Errorf("actor %+v accepted", by)
 		}
-		if _, err := f.svc.Add(f.ctx, by, f.member("2020-01-01", ""), NewMembership{DepartmentID: NewID(), StartedOn: "2020-01-01"}); err == nil {
+		if _, err := f.svc.Add(f.ctx, by, everywhere, f.member("2020-01-01", ""), NewMembership{DepartmentID: NewID(), StartedOn: "2020-01-01"}); err == nil {
 			t.Errorf("actor %+v accepted for a membership", by)
 		}
 	}

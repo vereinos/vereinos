@@ -193,7 +193,7 @@ func (e *env) bind(role, group string) {
 
 func (e *env) join(member, dept, fee, start string) string {
 	e.t.Helper()
-	m, err := e.depts.Add(e.ctx, e.root, member, departments.NewMembership{DepartmentID: dept, FeeTypeID: fee, StartedOn: start})
+	m, err := e.depts.Add(e.ctx, e.root, access.Scope{All: true}, member, departments.NewMembership{DepartmentID: dept, FeeTypeID: fee, StartedOn: start})
 	e.must(err)
 	return m.ID
 }
@@ -303,59 +303,59 @@ func TestMembershipGuard(t *testing.T) {
 		root outcome
 	}{
 		{"add a current membership", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.Add(s.e.ctx, by, s.member, departments.NewMembership{DepartmentID: s.fb, StartedOn: "2025-01-01"})
+			_, err := s.e.depts.Add(s.e.ctx, by, access.Scope{All: true}, s.member, departments.NewMembership{DepartmentID: s.fb, StartedOn: "2025-01-01"})
 			return err
 		}, forbidden, allowed},
 		{"add a membership in a sub-department (subtree)", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.Add(s.e.ctx, by, s.member, departments.NewMembership{DepartmentID: s.sub, StartedOn: day(0)})
+			_, err := s.e.depts.Add(s.e.ctx, by, access.Scope{All: true}, s.member, departments.NewMembership{DepartmentID: s.sub, StartedOn: day(0)})
 			return err
 		}, forbidden, allowed},
 		{"add a membership that starts next month", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.Add(s.e.ctx, by, s.member, departments.NewMembership{DepartmentID: s.fb, StartedOn: day(30)})
+			_, err := s.e.depts.Add(s.e.ctx, by, access.Scope{All: true}, s.member, departments.NewMembership{DepartmentID: s.fb, StartedOn: day(30)})
 			return err
 		}, forbidden, allowed},
 		{"reopen a past membership (PATCH ended_on)", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.UpdateMembership(s.e.ctx, by, s.member, s.past, departments.MembershipChanges{EndedOn: ptr("")})
+			_, err := s.e.depts.UpdateMembership(s.e.ctx, by, access.Scope{All: true}, s.member, s.past, departments.MembershipChanges{EndedOn: ptr("")})
 			return err
 		}, forbidden, allowed},
 		{"move a past membership into the future (PATCH started_on)", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.UpdateMembership(s.e.ctx, by, s.member, s.past, departments.MembershipChanges{StartedOn: ptr(day(20)), EndedOn: ptr("")})
+			_, err := s.e.depts.UpdateMembership(s.e.ctx, by, access.Scope{All: true}, s.member, s.past, departments.MembershipChanges{StartedOn: ptr(day(20)), EndedOn: ptr("")})
 			return err
 		}, forbidden, allowed},
 		{"end a membership in another department", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.UpdateMembership(s.e.ctx, by, s.member, s.otherMembership, departments.MembershipChanges{EndedOn: ptr(day(5))})
+			_, err := s.e.depts.UpdateMembership(s.e.ctx, by, access.Scope{All: true}, s.member, s.otherMembership, departments.MembershipChanges{EndedOn: ptr(day(5))})
 			return err
 		}, allowed, allowed},
 		{"fee change to a fee type of vorstand from next week", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.ChangeFee(s.e.ctx, by, s.member, s.otherMembership, s.tennisVorstand, day(7))
+			_, err := s.e.depts.ChangeFee(s.e.ctx, by, access.Scope{All: true}, s.member, s.otherMembership, s.tennisVorstand, day(7))
 			return err
 		}, forbidden, allowed},
 		{"fee change to Aktive from next week (lesen, kw may assign it)", func(s *setup, by audit.Actor) error {
 			// The membership in FB reaches vorstand already; Aktive adds lesen.
 			id := s.e.join(s.member, s.fb, s.jugend, "2024-01-01")
-			_, err := s.e.depts.ChangeFee(s.e.ctx, by, s.member, id, s.aktive, day(7))
+			_, err := s.e.depts.ChangeFee(s.e.ctx, by, access.Scope{All: true}, s.member, id, s.aktive, day(7))
 			return err
 		}, allowed, allowed},
 		{"remove a membership", func(s *setup, by audit.Actor) error {
 			id := s.e.join(s.member, s.fb, "", "2024-01-01")
-			return s.e.depts.RemoveMembership(s.e.ctx, by, s.member, id)
+			return s.e.depts.RemoveMembership(s.e.ctx, by, access.Scope{All: true}, s.member, id)
 		}, allowed, allowed},
 		{"member without account", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.Add(s.e.ctx, by, s.memberNoAccount, departments.NewMembership{DepartmentID: s.fb, StartedOn: day(0)})
+			_, err := s.e.depts.Add(s.e.ctx, by, access.Scope{All: true}, s.memberNoAccount, departments.NewMembership{DepartmentID: s.fb, StartedOn: day(0)})
 			return err
 		}, allowed, allowed},
 		{"role reached before already", func(s *setup, by audit.Actor) error {
 			s.e.join(s.member, s.fb, "", "2024-01-01")
-			_, err := s.e.depts.Add(s.e.ctx, by, s.member, departments.NewMembership{DepartmentID: s.sub, StartedOn: day(0)})
+			_, err := s.e.depts.Add(s.e.ctx, by, access.Scope{All: true}, s.member, departments.NewMembership{DepartmentID: s.sub, StartedOn: day(0)})
 			return err
 		}, allowed, allowed},
 		{"locked account (unlocking checks)", func(s *setup, by audit.Actor) error {
 			s.e.exec(`UPDATE accounts SET disabled_at = ?, disabled_reason = 'admin' WHERE id = ?`, stamp, s.acc)
-			_, err := s.e.depts.Add(s.e.ctx, by, s.member, departments.NewMembership{DepartmentID: s.fb, StartedOn: day(0)})
+			_, err := s.e.depts.Add(s.e.ctx, by, access.Scope{All: true}, s.member, departments.NewMembership{DepartmentID: s.fb, StartedOn: day(0)})
 			return err
 		}, allowed, allowed},
 		{"member leaving later: reached until then", func(s *setup, by audit.Actor) error {
-			_, err := s.e.depts.Add(s.e.ctx, by, s.leaving, departments.NewMembership{DepartmentID: s.fb, StartedOn: day(10)})
+			_, err := s.e.depts.Add(s.e.ctx, by, access.Scope{All: true}, s.leaving, departments.NewMembership{DepartmentID: s.fb, StartedOn: day(10)})
 			return err
 		}, forbidden, allowed},
 		{"in the transaction of an import (AddTx)", func(s *setup, by audit.Actor) error {
@@ -384,7 +384,7 @@ func TestMembershipGuard(t *testing.T) {
 func (e *env) joinAsRoot(member, dept, fee, start, end string) string {
 	e.t.Helper()
 	id := e.join(member, dept, fee, start)
-	_, err := e.depts.UpdateMembership(e.ctx, e.root, member, id, departments.MembershipChanges{EndedOn: &end})
+	_, err := e.depts.UpdateMembership(e.ctx, e.root, access.Scope{All: true}, member, id, departments.MembershipChanges{EndedOn: &end})
 	e.must(err)
 	return id
 }
@@ -714,7 +714,7 @@ func TestGuardErrorRollsBack(t *testing.T) {
 	m, _ := e.member(true, "")
 	before := e.snapshot()
 	e.exec(`ALTER TABLE role_group_assignments RENAME TO role_group_assignments_gone`)
-	_, err := e.depts.Add(e.ctx, e.root, m, departments.NewMembership{DepartmentID: fb, StartedOn: day(0)})
+	_, err := e.depts.Add(e.ctx, e.root, access.Scope{All: true}, m, departments.NewMembership{DepartmentID: fb, StartedOn: day(0)})
 	e.exec(`ALTER TABLE role_group_assignments_gone RENAME TO role_group_assignments`)
 	if err == nil {
 		t.Fatal("a failing guard let the write pass")

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 )
 
@@ -50,7 +51,7 @@ func (e *env) tree() (football, youth string) {
 		{anna.ID, departments.NewMembership{DepartmentID: gym, StartedOn: "2099-01-01"}},
 		{bert.ID, departments.NewMembership{DepartmentID: gym, StartedOn: "2018-03-04"}},
 	} {
-		if _, err := e.depts.Add(ctx, by, in.member, in.nm); err != nil {
+		if _, err := e.depts.Add(ctx, by, access.Scope{All: true}, in.member, in.nm); err != nil {
 			e.t.Fatal(err)
 		}
 	}

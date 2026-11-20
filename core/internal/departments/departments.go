@@ -886,15 +886,6 @@ func (s *Service) DeleteFeeType(ctx context.Context, by audit.Actor, id string) 
 				return nil, &InUseError{Reason: c.reason}
 			}
 		}
-		if s.scopedRoles != nil {
-			used, err := s.scopedRoles(ctx, tx, id)
-			if err != nil {
-				return nil, err
-			}
-			if used {
-				return nil, &InUseError{Reason: InUseScopedRoles}
-			}
-		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM fee_types WHERE id = ?`, id); err != nil {
 			return nil, err
 		}

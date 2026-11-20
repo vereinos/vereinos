@@ -208,7 +208,7 @@ func TestStandWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.departments.Add(ctx, by, memberID, departments.NewMembership{DepartmentID: dept.ID, FeeTypeID: fee.ID, StartedOn: "2020-01-01"}); err != nil {
+	if _, err := c.departments.Add(ctx, by, access.Scope{All: true}, memberID, departments.NewMembership{DepartmentID: dept.ID, FeeTypeID: fee.ID, StartedOn: "2020-01-01"}); err != nil {
 		t.Fatal(err)
 	}
 	rule, err := c.groups.Create(ctx, by, groups.NewGroup{Name: "Jugend", Key: "jugend", Kind: groups.KindRule,

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/store"
@@ -90,12 +91,12 @@ func (f *fixture) fee(dept, name string) string {
 // start, ended on end unless that is "".
 func (f *fixture) join(member, dept, fee, start, end string) string {
 	f.t.Helper()
-	m, err := f.depts.Add(f.ctx, testActor, member, departments.NewMembership{DepartmentID: dept, FeeTypeID: fee, StartedOn: start})
+	m, err := f.depts.Add(f.ctx, testActor, access.Scope{All: true}, member, departments.NewMembership{DepartmentID: dept, FeeTypeID: fee, StartedOn: start})
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	if end != "" {
-		if _, err := f.depts.UpdateMembership(f.ctx, testActor, member, m.ID, departments.MembershipChanges{EndedOn: &end}); err != nil {
+		if _, err := f.depts.UpdateMembership(f.ctx, testActor, access.Scope{All: true}, member, m.ID, departments.MembershipChanges{EndedOn: &end}); err != nil {
 			f.t.Fatal(err)
 		}
 	}
@@ -520,7 +521,7 @@ func TestRuleFollowsStructure(t *testing.T) {
 	if got := f.membersOf(young.ID, today); !slices.Equal(got, []string{anna}) {
 		t.Fatalf("after joining = %v", got)
 	}
-	if _, err := f.depts.ChangeFee(f.ctx, testActor, anna, ms, feeAdult, "2026-11-01"); err != nil {
+	if _, err := f.depts.ChangeFee(f.ctx, testActor, access.Scope{All: true}, anna, ms, feeAdult, "2026-11-01"); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.membersOf(young.ID, today); len(got) != 0 {

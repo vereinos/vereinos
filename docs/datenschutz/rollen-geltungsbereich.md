@@ -13,7 +13,7 @@
 
 **Besondere Kategorien (Art. 9 DSGVO):** Der Name einer Abteilung (z. B. „Rehasport“) kann zusammen mit dem Konto auf besondere Kategorien hinweisen. Darum stehen in Logs weder Kennungen noch Namen, im Prüfprotokoll nur Kennungen, nie der Name der Abteilung. Wer die Rolle in der Abteilung hat, wird nicht an Module weitergegeben und nie transportiert ([Transport](../stand.md)); es gibt keinen Cache.
 
-**Was die Person sieht:** Nur Mitglieder mit einer wirksamen oder künftigen Zugehörigkeit im Bereich, die nicht ausgetreten sind, deren Zugehörigkeiten im Bereich und die Abteilungen des Bereichs. Alles außerhalb antwortet wie „gibt es nicht“. Schreiben bleibt in Teil 4-i vereinsweit.
+**Was die Person sieht:** Nur Mitglieder mit einer wirksamen oder künftigen Zugehörigkeit im Bereich, die nicht ausgetreten sind, deren Zugehörigkeiten im Bereich und die Abteilungen des Bereichs. Alles außerhalb antwortet wie „gibt es nicht“. Seit Teil 4-iii schreibt sie mit `core.members.write` im Bereich: neue Mitglieder nur mit einer Zugehörigkeit im Bereich, Änderungen nur an Mitgliedern, die ausschließlich im Bereich sind und kein Konto haben, und Zugehörigkeiten nur im Bereich ([Schreiben mit Geltungsbereich](../rollen.md#schreiben-mit-geltungsbereich)). Neue Datenarten entstehen dadurch nicht.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Amt nach Satzung) und lit. f (berechtigtes Interesse an einer auf das Nötige beschränkten Verwaltung), Art. 32 DSGVO.
 

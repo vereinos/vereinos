@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
@@ -99,7 +100,7 @@ func TestDataExportWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.departments.Add(ctx, by, member.ID, departments.NewMembership{DepartmentID: heart.ID, FeeTypeID: fee.ID, StartedOn: "2021-01-01"}); err != nil {
+	if _, err := c.departments.Add(ctx, by, access.Scope{All: true}, member.ID, departments.NewMembership{DepartmentID: heart.ID, FeeTypeID: fee.ID, StartedOn: "2021-01-01"}); err != nil {
 		t.Fatal(err)
 	}
 	// A manual group and a rule group over the sub-department.

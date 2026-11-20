@@ -2,18 +2,22 @@ package members
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
 
-// Reading members with a scope (docs/konzept-vereinsstruktur.md, part 4-i):
-// a principal who holds access.MembersRead only for some departments reads
-// only the members those departments cover. Writing stays club-wide.
+// Members with a scope (docs/konzept-vereinsstruktur.md, part 4): a
+// principal who holds access.MembersRead only for some departments reads
+// only the members those departments cover (4-i); with access.MembersWrite
+// for them it creates members with a membership there and changes the
+// members only there (4-iii). Everything else stays club-wide.
 
 // ScopeFilter returns the ids of the members a scope over the departments
 // deptIDs (sub-departments included) covers today: a membership there
@@ -21,9 +25,39 @@ import (
 // departments (MembersInScope), so this package does not depend on it.
 type ScopeFilter func(ctx context.Context, deptIDs []string) ([]string, error)
 
-// SetScopeFilter sets the filter behind ListOptions.Scoped and InScope.
-// Without it a scope covers no member. Call it before the service is used.
+// SetScopeFilter sets the filter behind ListOptions.Scoped. Without it a
+// scope lists no member. Call it before the service is used.
 func (s *Service) SetScopeFilter(f ScopeFilter) { s.scopeFilter = f }
+
+// Querier is *sql.DB or *sql.Tx.
+type Querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// MemberScopeFunc tells, read in q, how the member memberID stands to a
+// scope over deptIDs on day (YYYY-MM-DD): in, the scope covers it as
+// ScopeFilter does; outside, some membership of it, an ended one included,
+// lies outside deptIDs. vos-core sets departments.MemberScope.
+type MemberScopeFunc func(ctx context.Context, q Querier, memberID string, deptIDs []string, day string) (in, outside bool, err error)
+
+// SetMemberScope sets the check behind InScope and the writes with a
+// scope. Without it a scope covers no member. Call it before the service
+// is used.
+func (s *Service) SetMemberScope(f MemberScopeFunc) { s.memberScope = f }
+
+// AddMembershipFunc gives the member memberID, created in tx just now, its
+// first membership: in departmentID with the fee type feeTypeID ("" for
+// none) from startedOn on, the department within sc. vos-core sets
+// departments.Service.AddNewTx, the one service function that writes
+// memberships, with its membership guard; a field error comes back as a
+// ValidationError.
+type AddMembershipFunc func(ctx context.Context, tx *sql.Tx, by audit.Actor, sc access.Scope, memberID, departmentID, feeTypeID, startedOn string) error
+
+// SetAddMembership sets how Create and CreateIn add the membership of
+// NewMember.DepartmentID. Without it a department is refused. Call it
+// before the service is used.
+func (s *Service) SetAddMembership(f AddMembershipFunc) { s.addMembership = f }
 
 // inScope returns the members the scope over deptIDs covers; none without
 // a filter.
@@ -41,10 +75,52 @@ func (s *Service) inScope(ctx context.Context, deptIDs []string) ([]string, erro
 	return ids, nil
 }
 
+// scopeOfMember is the MemberScopeFunc on today; neither in nor outside
+// without the check or departments.
+func (s *Service) scopeOfMember(ctx context.Context, q Querier, id string, deptIDs []string) (in, outside bool, err error) {
+	if s.memberScope == nil || len(deptIDs) == 0 {
+		return false, false, nil
+	}
+	in, outside, err = s.memberScope(ctx, q, id, deptIDs, s.today())
+	if err != nil {
+		return false, false, fmt.Errorf("members: scope of a member: %w", err)
+	}
+	return in, outside, nil
+}
+
 // InScope reports whether the scope over deptIDs covers the member id.
 func (s *Service) InScope(ctx context.Context, id string, deptIDs []string) (bool, error) {
-	ids, err := s.inScope(ctx, deptIDs)
-	return err == nil && slices.Contains(ids, id), err
+	in, _, err := s.scopeOfMember(ctx, s.st.DB(), id, deptIDs)
+	return err == nil && in, err
+}
+
+// mayChange checks in the writing transaction tx that sc lets its holder
+// change the member id: club-wide always. With a scope the member must be
+// in it (else ErrNotFound, as for a member that does not exist), only in it
+// with every membership, ended ones included (duty c), and without an
+// account: its name and address decide on invitation and sign-in, which
+// stay club-wide. Both refuse with the bare access.ErrForbidden.
+func (s *Service) mayChange(ctx context.Context, tx *sql.Tx, id string, sc access.Scope) error {
+	if sc.All {
+		return nil
+	}
+	in, outside, err := s.scopeOfMember(ctx, tx, id, sc.Departments)
+	switch {
+	case err != nil:
+		return err
+	case !in:
+		return ErrNotFound
+	case outside:
+		return access.ErrForbidden
+	}
+	var account bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE member_id = ?)`, id).Scan(&account); err != nil {
+		return err
+	}
+	if account {
+		return access.ErrForbidden
+	}
+	return nil
 }
 
 // scopeCond is the condition of filter for opt.Scoped.
@@ -62,10 +138,13 @@ func (s *Service) scopeCond(ctx context.Context, opt ListOptions) (string, any, 
 
 type scopeKey struct{}
 
-// authorize checks the right of r: reading with its scope, everything
-// else club-wide.
+// authorize checks the right of r: reading, creating and changing a
+// member with its scope, everything else club-wide.
 func (h *handler) authorize(r *http.Request) (access.Principal, access.Scope, error) {
 	right := rightFor(r)
+	if right == access.MembersWrite && scopedWrite(r) {
+		return access.AuthorizeScope(h.auth, r, right)
+	}
 	if right == access.MembersRead {
 		p, sc, err := access.AuthorizeScope(h.auth, r, right)
 		if errors.Is(err, access.ErrForbidden) && fieldsListRead(r) {
@@ -83,6 +162,21 @@ func (h *handler) authorize(r *http.Request) (access.Principal, access.Scope, er
 		return access.Principal{}, access.Scope{}, err
 	}
 	return p, access.Scope{All: true}, nil
+}
+
+// scopedWrite reports whether r is a write a scope may make: creating a
+// member (POST Prefix) and changing one (PATCH Prefix/{id}). Leaving,
+// the first member of the setup, the number suggestion, the fields,
+// erasure, import and export stay club-wide (duty c).
+func scopedWrite(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodPost:
+		return r.URL.Path == Prefix
+	case http.MethodPatch:
+		rest, ok := strings.CutPrefix(r.URL.Path, Prefix+"/")
+		return ok && rest != "" && !strings.Contains(rest, "/")
+	}
+	return false
 }
 
 func scopeOf(r *http.Request) access.Scope {

@@ -428,7 +428,7 @@ func TestExportGroupsLikeBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := depts.Add(ctx, by, anna.ID, departments.NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"}); err != nil {
+	if _, err := depts.Add(ctx, by, access.Scope{All: true}, anna.ID, departments.NewMembership{DepartmentID: foot.ID, StartedOn: "2020-01-01"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := gs.Create(ctx, by, groups.NewGroup{Name: "Fußballer", Kind: groups.KindRule, Rule: []groups.RuleLine{{DepartmentID: foot.ID, Subtree: true}}}); err != nil {
