@@ -518,6 +518,16 @@
         "forbidden": "Nicht gelöscht: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, die Löschung auszuführen.",
         "gone": "Dieses Mitglied gibt es nicht mehr."
       }
+    },
+    "scope": {
+      "names": "Du siehst die Mitglieder von: {{names}} – jeweils mit Unterabteilungen. Ehemalige Mitglieder und andere Abteilungen siehst du nicht.",
+      "some": "Du siehst nur die Mitglieder deiner Abteilungen, jeweils mit Unterabteilungen.",
+      "more_one": "{{count}} weitere",
+      "more_other": "{{count}} weitere",
+      "empty": "In deinen Abteilungen gibt es gerade keine Mitglieder.",
+      "back": "Zurück zur Liste",
+      "details": "Angaben",
+      "readOnly": "Du kannst diese Angaben nur ansehen. Ändern kann sie, wer Mitglieder für den ganzen Verein bearbeiten darf."
     }
   },
   "accounts": {
@@ -666,6 +676,7 @@
     }
   },
   "roles": {
+    "scopeRule": "Für eine Abteilung lassen sich nur Rollen vergeben, die nichts als „{{read}}“ und „{{write}}“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.",
     "list": {
       "title": "Rollen",
       "intro": "Eine Rolle bündelt Rechte. Wer eine Rolle hat, darf alles, was ihre Rechte erlauben; wer keine hat, kann nichts sehen oder ändern.",
@@ -746,7 +757,10 @@
       "assignLabel": "Rolle vergeben an {{name}}",
       "disabled": "Das Konto ist gesperrt. Rollen lassen sich erst nach dem Entsperren ändern.",
       "loadError": "Die Rollen der Konten konnten nicht geladen werden.",
-      "leaving": "Keine neue Rolle: Für diese Person ist der Austritt zum {{date}} eingetragen. Mit dem Austritt enden ihre Rollen. Wird der Austritt zurückgenommen, lassen sich wieder Rollen vergeben."
+      "leaving": "Keine neue Rolle: Für diese Person ist der Austritt zum {{date}} eingetragen. Mit dem Austritt enden ihre Rollen. Wird der Austritt zurückgenommen, lassen sich wieder Rollen vergeben.",
+      "scopedLabel": "Nur für eine Abteilung",
+      "scopedName": "{{role}} · {{department}}",
+      "departmentHidden": "Abteilung (nicht sichtbar)"
     },
     "reason": {
       "onlyAdmin": "Die Administration kann nur vergeben oder entziehen, wer sie selbst hat.",
@@ -758,7 +772,16 @@
       "intro": "Welche Rolle soll {{name}} bekommen?",
       "adminHint": "Wer die Administration hat, erhält alle Rechte außer „KI-Anwendungen verbinden“, auch die künftig installierter Module, und kann selbst Rollen vergeben. Vergib sie nur an Personen, denen der Verein voll vertraut.",
       "required": "Bitte wähle eine Rolle.",
-      "confirm": "Vergeben"
+      "confirm": "Vergeben",
+      "scopeLegend": "Wofür soll „{{role}}“ gelten?",
+      "scopeClub": "Für den ganzen Verein",
+      "scopeDepartment": "Nur für eine Abteilung (mit Unterabteilungen)",
+      "department": "Abteilung",
+      "departmentChoose": "Abteilung wählen",
+      "departmentHint": "Gilt auch für alle Unterabteilungen. Die Person sieht dann nur die Mitglieder dieser Abteilungen, oben unter „Apps“ → „Verwaltung“ → „Mitglieder“.",
+      "writeLater": "Ändern geht für Abteilungen noch nicht: Die Person kann die Mitglieder ihrer Abteilungen vorerst nur ansehen.",
+      "departmentRequired": "Bitte wähle eine Abteilung.",
+      "scopeHelp": "Was eine Rolle für eine Abteilung darf"
     },
     "unassign": {
       "title": "Rolle entziehen?",
@@ -776,7 +799,9 @@
       "created": "Die Rolle „{{role}}“ ist angelegt. Vergeben kannst du sie bei den Konten.",
       "saved": "Die Rolle „{{role}}“ ist gespeichert.",
       "renamed": "Die Rolle heißt jetzt „{{role}}“.",
-      "deleted": "Die Rolle „{{role}}“ ist gelöscht."
+      "deleted": "Die Rolle „{{role}}“ ist gelöscht.",
+      "assignedScoped": "{{name}} hat jetzt die Rolle „{{role}}“ für „{{department}}“.",
+      "unassignedScoped": "{{name}} hat die Rolle „{{role}}“ für „{{department}}“ nicht mehr."
     },
     "error": {
       "lastAdmin": "Letztes Konto mit Administration – erst einem zweiten Konto die Administration vergeben, dann kannst du sie hier entziehen.",
@@ -785,7 +810,11 @@
       "forbidden": "Das darfst du nicht. Niemand vergibt oder entzieht mehr, als er selbst hat: Rollen nur, wenn du alle ihre Rechte selbst hast, und die Administration nur, wenn du sie selbst hast.",
       "roleGone": "Diese Rolle gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
       "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut.",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "notScopable": "Die Rolle „{{role}}“ lässt sich nicht nur für eine Abteilung vergeben.",
+      "adminNotAllowed": "Die Administration gilt immer für den ganzen Verein und lässt sich nicht nur für eine Abteilung vergeben.",
+      "departmentUnknown": "Diese Abteilung gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
+      "forbiddenScoped": "Das darfst du nicht. Wer eine Rolle für eine Abteilung vergibt oder entzieht, braucht alle Rechte der Rolle selbst – und zwar für den ganzen Verein, nicht nur für eine Abteilung."
     },
     "editor": {
       "createTitle": "Rolle anlegen",
@@ -810,7 +839,8 @@
         "builtin": "Eingebaute Rolle kann nicht geändert werden.",
         "forbidden": "Das darfst du nicht: Niemand vergibt mehr, als er selbst hat. Du kannst nur Rollen ändern, deren Rechte du alle selbst hast, und nur Rechte geben oder nehmen, die du selbst hast.",
         "unknownRight": "Ein gewähltes Recht gibt es nicht mehr, etwa weil ein Modul entfernt wurde. Die Liste der Rechte ist jetzt aktuell; bitte prüfe die Auswahl und speichere erneut.",
-        "missingRequirement": "Einem gewählten Recht fehlt ein Recht, das es braucht. Bitte prüfe die Auswahl; der Editor wählt solche Rechte mit aus."
+        "missingRequirement": "Einem gewählten Recht fehlt ein Recht, das es braucht. Bitte prüfe die Auswahl; der Editor wählt solche Rechte mit aus.",
+        "notScopable": "Nicht gespeichert: Diese Rolle ist für eine Abteilung vergeben. Entziehe sie bei den Konten erst für die Abteilungen, oder lass das neue Recht weg."
       },
       "loading": "Rolle wird geladen …",
       "loadError": "Die Rolle konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
@@ -945,6 +975,23 @@
       "viaGroup": "über Gruppe <a>{{group}}</a>",
       "viaHidden_one": "über eine Gruppe",
       "viaHidden_other": "über {{count}} Gruppen"
+    },
+    "scoped": {
+      "title": "Für Abteilungen vergeben",
+      "intro": "Wem diese Rolle nur für eine Abteilung (mit Unterabteilungen) gegeben ist. Vergeben und entziehen kannst du sie bei den Konten.",
+      "clubOnly": "Diese Rolle gilt nur für den ganzen Verein.",
+      "clubOnlyShort": "Nur für den ganzen Verein",
+      "countNone": "Für keine Abteilung vergeben",
+      "count_one": "{{count}}-mal für eine Abteilung vergeben",
+      "count_other": "{{count}}-mal für eine Abteilung vergeben",
+      "loading": "Wird geladen …",
+      "loadErrorShort": "Nicht geladen",
+      "loadError": "Die Vergaben für Abteilungen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "empty": "Diese Rolle ist noch für keine Abteilung vergeben.",
+      "accountHidden": "Konto (nicht sichtbar)",
+      "toAccounts": "Zu den Konten",
+      "help": "Rolle nur für eine Abteilung"
     }
   },
   "clubWizard": {

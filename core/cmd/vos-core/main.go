@@ -29,6 +29,9 @@
 // `vos-core config set|unset|get` changes one key of the configuration file
 // (see configcmd.go).
 //
+// `vos-core --new-core-key` creates a new core.key after the old one is
+// lost, with data loss (see newcorekey.go).
+//
 // `vos-core backup keygen|install-recipient|create|verify|restore` backs
 // up and restores the core data, encrypted (see backup.go).
 //
@@ -135,13 +138,9 @@ func main() {
 	if code != 0 {
 		os.Exit(code)
 	}
-	key, err := auth.LoadKey(cfg.DataDir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "vos-core: %v\n", err)
-		if kerr := (*auth.KeyError)(nil); errors.As(err, &kerr) {
-			os.Exit(exitConfig)
-		}
-		os.Exit(exitRuntime)
+	key, code := loadCoreKey(cfg.DataDir, os.Stderr)
+	if code != 0 {
+		os.Exit(code)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -162,6 +161,8 @@ const coreUsage = `vos-core – VereinOS core
   vos-core version                  show the version
   vos-core help                     show this help
   vos-core recover [--account <id>] print a one-time link for a new passkey
+  vos-core --new-core-key           create a new core.key after losing it, with
+                                    data loss (docs/backup.md); vos-core stopped
   vos-core oidc-client set|list|remove
                                     sign-in through the core for modules
   vos-core ingress set|list|remove  reach module surfaces under a subdomain
@@ -240,10 +241,45 @@ func dispatch(args []string, env recoverEnv) (code int, serve bool) {
 	case len(args) == 1 && (args[0] == "help" || isFlagHelp(args[0])):
 		fmt.Fprint(env.stdout, coreUsage)
 		return 0, false
+	case len(args) == 1 && args[0] == newCoreKeyArg:
+		return runNewCoreKey(env), false
 	}
 	fmt.Fprintf(env.stderr, "vos-core: unknown command %q\n\n%s", args[0], coreUsage)
 	return exitUsage, false
 }
+
+// loadCoreKey loads core.key for the server with auth.LoadKey. It returns
+// an exit code other than 0 after a message on w: 2 for a missing key next
+// to core.db and for an unusable key, where a restart does not help.
+func loadCoreKey(dataDir string, w io.Writer) ([]byte, int) {
+	key, err := auth.LoadKey(dataDir)
+	switch kerr := (*auth.KeyError)(nil); {
+	case err == nil:
+		return key, 0
+	case errors.Is(err, auth.ErrKeyMissingWithData):
+		fmt.Fprintf(w, missingKeyHint, filepath.Join(dataDir, auth.KeyFile), filepath.Join(dataDir, "core.db"), newCoreKeyArg)
+		return nil, exitConfig
+	case errors.As(err, &kerr):
+		fmt.Fprintf(w, "vos-core: %v\n", err)
+		return nil, exitConfig
+	default:
+		fmt.Fprintf(w, "vos-core: %v\n", err)
+		return nil, exitRuntime
+	}
+}
+
+// missingKeyHint is printed when core.key is gone but core.db is there:
+// paths of key and database, then the --new-core-key argument.
+const missingKeyHint = `vos-core: %s is missing, but %s exists, so this is not the first start.
+vos-core does not create a new key: without the old one, encrypted module data
+(such as IBANs), TOTP, the audit chain and the sign-in to modules are lost.
+Restore core.key from the core backup, see docs/backup.md, section
+"core.key verloren oder ersetzt".
+Only as a last resort, if no backup holds it: stop vos-core and run
+  vos-core %s
+as the owner of the data directory. It creates a new key; the data above is
+then lost for good.
+`
 
 // lockDataDir creates data_dir if needed and holds <data_dir>/core.lock
 // until unlock, so `vos-core backup restore` and a second vos-core cannot
@@ -1090,6 +1126,9 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	// roles.Service is a topbar.Scoper: the tile "Verwaltung" also
+	// appears for reading members within a department.
+	var _ topbar.Scoper = c.roles
 	topbarAPI, err := topbar.NewHandler(topbar.Options{
 		CoreURL: c.publicURL, AdminURL: strings.TrimSuffix(c.publicURL, "/") + AdminPath,
 		Current:    c.mods.bar,

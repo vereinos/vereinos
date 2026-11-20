@@ -96,23 +96,27 @@ func actor(r *http.Request) audit.Actor {
 // roleJSON is the API representation of a role. A built-in role holds
 // every right of the catalog; rights lists only stored rights.
 type roleJSON struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Builtin   bool     `json:"builtin"`
-	Rights    []string `json:"rights"`
-	CreatedAt string   `json:"created_at"`
-	UpdatedAt string   `json:"updated_at"`
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Builtin bool     `json:"builtin"`
+	Rights  []string `json:"rights"`
+	// Scopable says whether the role can be assigned for one department
+	// (AssignScoped): never admin, and every right is scopable.
+	Scopable  bool   `json:"scopable"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 	// Origins says, for the roles of one principal, where each comes from
 	// (OriginDirect, OriginGroupPrefix).
 	Origins []string `json:"origins,omitempty"`
 }
 
-func toJSON(r Role) roleJSON {
+func (h *handler) toJSON(r Role) roleJSON {
 	j := roleJSON{
 		ID:        r.ID,
 		Name:      r.Name,
 		Builtin:   r.Builtin,
 		Rights:    rightStrings(r.Rights),
+		Scopable:  r.ID != AdminRole && !r.Builtin && h.svc.scopable(r),
 		CreatedAt: r.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: r.UpdatedAt.UTC().Format(time.RFC3339),
 	}
@@ -138,19 +142,32 @@ func toRights(ss []string) []access.Right {
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Roles []roleJSON `json:"roles"`
+		// Scoped are, for one principal, its roles assigned with a scope.
+		Scoped *[]principalScopedJSON `json:"scoped,omitempty"`
 	}{}
 	if q := r.URL.Query(); q.Has("principal") {
-		held, err := h.svc.RolesWithOrigins(r.Context(), q.Get("principal"))
+		principal := q.Get("principal")
+		held, err := h.svc.RolesWithOrigins(r.Context(), principal)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		scoped, err := h.svc.ScopedOfPrincipal(r.Context(), principal)
 		if err != nil {
 			h.fail(w, r, err)
 			return
 		}
 		out.Roles = make([]roleJSON, 0, len(held))
 		for _, role := range held {
-			j := toJSON(role.Role)
+			j := h.toJSON(role.Role)
 			j.Origins = role.Origins
 			out.Roles = append(out.Roles, j)
 		}
+		list := make([]principalScopedJSON, 0, len(scoped))
+		for _, a := range scoped {
+			list = append(list, principalScopedJSON{Role: a.RoleID, Department: a.DepartmentID})
+		}
+		out.Scoped = &list
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
@@ -161,7 +178,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Roles = make([]roleJSON, 0, len(rs))
 	for _, role := range rs {
-		out.Roles = append(out.Roles, toJSON(role))
+		out.Roles = append(out.Roles, h.toJSON(role))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -207,7 +224,7 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toJSON(role))
+	writeJSON(w, http.StatusOK, h.toJSON(role))
 }
 
 func (h *handler) create(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +242,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Location", Prefix+"/"+role.ID)
-	writeJSON(w, http.StatusCreated, toJSON(role))
+	writeJSON(w, http.StatusCreated, h.toJSON(role))
 }
 
 func (h *handler) rename(w http.ResponseWriter, r *http.Request) {
@@ -240,7 +257,7 @@ func (h *handler) rename(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toJSON(role))
+	writeJSON(w, http.StatusOK, h.toJSON(role))
 }
 
 func (h *handler) delete(w http.ResponseWriter, r *http.Request) {
@@ -268,7 +285,7 @@ func (h *handler) setRights(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toJSON(role))
+	writeJSON(w, http.StatusOK, h.toJSON(role))
 }
 
 func (h *handler) principals(w http.ResponseWriter, r *http.Request) {
@@ -352,6 +369,13 @@ type scopedJSON struct {
 	Department string `json:"department"`
 }
 
+// principalScopedJSON is a role an account holds with a scope: the role
+// and the department at the top of the scope.
+type principalScopedJSON struct {
+	Role       string `json:"role"`
+	Department string `json:"department"`
+}
+
 func (h *handler) scoped(w http.ResponseWriter, r *http.Request) {
 	as, err := h.svc.ScopedOf(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -388,6 +412,7 @@ func (h *handler) unassignScoped(w http.ResponseWriter, r *http.Request) {
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var verr *ValidationError
 	var cerr *ConfirmationError
+	var nerr *NotScopableError
 	switch {
 	case errors.As(err, &verr):
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
@@ -399,6 +424,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		}{"confirmation_required", cerr.Reach, cerr.Rights})
 	case errors.Is(err, ErrAdminNotAllowed):
 		writeError(w, http.StatusBadRequest, "admin_not_allowed", nil)
+	case errors.As(err, &nerr):
+		writeJSON(w, http.StatusBadRequest, errorJSON{Error: "not_scopable", Message: nerr.Message()})
 	case errors.Is(err, ErrNotScopable):
 		writeError(w, http.StatusBadRequest, "not_scopable", nil)
 	case errors.Is(err, ErrGroupNotFound):
@@ -450,6 +477,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 type errorJSON struct {
 	Error  string            `json:"error"`
 	Fields map[string]string `json:"fields,omitempty"`
+	// Message explains the error to people where the code alone does not.
+	Message string `json:"message,omitempty"`
 }
 
 func writeError(w http.ResponseWriter, status int, code string, fields map[string]string) {

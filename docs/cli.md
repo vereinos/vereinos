@@ -246,3 +246,17 @@ sudo systemctl start vereinos
 - Exit-Codes: `0` Erfolg, `1` Laufzeitfehler (Platte, Kern läuft), `2` Aufruf, Konfiguration, Benutzer, Rechte, Version, keine passende Identität, fehlende oder leere Empfängerdatei, `3` Backup beschädigt.
 
 `vos-core update snapshot` und `vos-core update restore-snapshot --sha256 <hash>` ruft beim [Kern-Update mit Rückweg](installation.md#automatisch-mit-rückweg) der root-Dienst `vos-upgrade` als `vereinos` bei gestopptem Kern auf; von Hand nur nach einem gescheiterten Rückweg (die Befehle stehen dann im Protokoll von `vos-upgrade status`). Einzelheiten: [Backup, Kopie vor einem Kern-Update](backup.md#kopie-vor-einem-kern-update).
+
+## Server-Befehl: neuer core.key
+
+Fehlt `<data_dir>/core.key`, obwohl es `core.db` schon gibt, startet der Kern nicht (Exit-Code 2) und verweist auf das Kern-Backup. Nur wenn kein Backup den Schlüssel hat, legt dieser Einmal-Befehl einen neuen an; verschlüsselte Felder in Modulen, TOTP, die Kette des Prüfprotokolls und die Anmeldung bei Modulen sind dann verloren ([core.key verloren oder ersetzt](backup.md#corekey-verloren-oder-ersetzt)).
+
+```sh
+sudo systemctl stop vereinos
+sudo -u vereinos vos-core --new-core-key
+sudo systemctl start vereinos
+```
+
+- Läuft als Besitzer von `core.db` (vor dem ersten Start: von `data_dir`), wie `vos-core recover`, und nur bei angehaltenem Kern (Sperre `core.lock`). Startet keinen Server.
+- Überschreibt nie einen vorhandenen `core.key`; es gibt keine Rotation. Die Folgen und nächsten Schritte stehen auf stderr; der Schlüssel erscheint nirgends.
+- Exit-Codes: `0` Schlüssel angelegt, `1` Kern läuft, kein `data_dir`, Fehler der Platte, `2` ungültige Konfiguration, falscher Benutzer, `core.key` gibt es schon (nichts geändert).

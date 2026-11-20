@@ -152,6 +152,13 @@ func AdminRights() []Right {
 	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply, DepartmentsWrite, GroupsRead, GroupsWrite, MailBroadcast}
 }
 
+// ScopedAdminRights returns the administration rights that also open the
+// administration area when held only for some departments (Scope), in a
+// new slice: the core filters what they show by the scope. Every other
+// right of AdminRights counts club-wide only. SCOPED_ADMIN_RIGHTS in the
+// web UI lists the same.
+func ScopedAdminRights() []Right { return []Right{MembersRead} }
+
 // Principal is who made the request. The audit log will need it for "who".
 type Principal struct {
 	ID string

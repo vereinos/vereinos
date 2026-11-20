@@ -124,6 +124,69 @@ func TestAdminEntryRightsFail(t *testing.T) {
 	}
 }
 
+// scopedRights is fakeRights with access.Scope: scopes holds the
+// departments per account and right; fail makes Scope fail.
+type scopedRights struct {
+	fakeRights
+	scopes map[string]map[access.Right][]string
+	fail   bool
+}
+
+func (s scopedRights) Scope(_ context.Context, id string, r access.Right) (access.Scope, error) {
+	if s.fail {
+		return access.Scope{}, errors.New("db gone")
+	}
+	if has, _ := s.HasRight(context.Background(), id, r); has {
+		return access.Scope{All: true}, nil
+	}
+	return access.Scope{Departments: s.scopes[id][r]}, nil
+}
+
+func TestAdminEntryScoped(t *testing.T) {
+	base := fakeRights{"erika": {"imkerei.voelker.lesen"}, "maria": {string(access.MembersRead)}}
+	scopes := map[string]map[access.Right][]string{
+		// Klaus leads football: reading members there opens the way.
+		"klaus": {access.MembersRead: {"d-fussball", "d-fussball-jugend"}},
+		// Writing alone within a scope is not in ScopedAdminRights.
+		"erika": {access.MembersWrite: {"d-fussball"}},
+	}
+	tests := []struct {
+		name    string
+		rights  Rights
+		account string
+		want    bool
+	}{
+		{"members read for a department", scopedRights{base, scopes, false}, "klaus", true},
+		{"only another scoped right", scopedRights{base, scopes, false}, "erika", false},
+		{"no scope", scopedRights{base, scopes, false}, "kassierer", false},
+		{"club-wide right", scopedRights{base, scopes, false}, "maria", true},
+		{"scope fails: no tile, still 200", scopedRights{base, scopes, true}, "klaus", false},
+		{"rights without Scope", base, "klaus", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := get(newAdminHandler(t, tt.rights), tt.account)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body)
+			}
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+				t.Fatal(err)
+			}
+			if _, has := raw["admin"]; has != tt.want {
+				t.Fatalf("admin present = %v, want %v: %s", has, tt.want, rec.Body)
+			}
+			// Neither rights nor departments leave the core here.
+			for _, leak := range []string{"core.", "d-fussball"} {
+				if strings.Contains(rec.Body.String(), leak) {
+					t.Errorf("answer contains %q: %s", leak, rec.Body)
+				}
+			}
+			validateContract(t, rec.Body.Bytes())
+		})
+	}
+}
+
 // validateContract checks body against sdk/contracts/topbar.v1.json with
 // the few JSON Schema keywords the contract uses.
 func validateContract(t *testing.T, body []byte) {

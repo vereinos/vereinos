@@ -133,10 +133,15 @@ var errAssignLeaving = errors.New("not assigned: this person has a leaving date;
 
 // Answers to an assignment with a scope, in the words of the docs.
 var (
-	errNotScopable       = errors.New("not assigned: the role has a right that acts club-wide only; with a scope only roles with core.members.read and core.members.write")
 	errAdminScoped       = errors.New("not assigned: admin is assigned only directly and club-wide")
 	errUnknownDepartment = errors.New("not assigned: there is no such department")
 )
+
+// errNotScopable explains why the role cannot be given for one department.
+func errNotScopable(role string) error {
+	return fmt.Errorf("not assigned: the role %s cannot be given for one department only, because it contains rights that always apply to the whole club; "+
+		"for one department a role may hold nothing but core.members.read and core.members.write", role)
+}
 
 // rolesAssign gives (PUT) or takes (DELETE) a role.
 func (c *cli) rolesAssign(args []string, method string) error {
@@ -167,7 +172,7 @@ func (c *cli) rolesAssign(args []string, method string) error {
 			case ae.fields["principal"] == "member_leaving":
 				return errAssignLeaving
 			case ae.code == "not_scopable":
-				return errNotScopable
+				return errNotScopable(pos[0])
 			case ae.code == "admin_not_allowed":
 				return errAdminScoped
 			case ae.fields["department"] == "unknown":
