@@ -15,6 +15,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +48,10 @@ type Message struct {
 	To      string
 	Subject string
 	Text    string
+	// Unsubscribe is an https URL that ends club mail for the recipient
+	// with one POST (RFC 8058); "" for none. With it the message gets the
+	// headers List-Unsubscribe and List-Unsubscribe-Post.
+	Unsubscribe string
 }
 
 // Sender sends mail through the mailbox of the club. Send returns
@@ -152,6 +157,13 @@ func (s *Service) SendTest(ctx context.Context, by audit.Actor, to, lang string)
 	return sendErr
 }
 
+// Format returns m from the sender from as Send hands it to the server,
+// header and body, with a random Message-ID. Golden tests of other
+// packages use it; nothing is sent.
+func Format(from mail.Address, m Message, now time.Time) ([]byte, error) {
+	return buildMessage(from, m, now)
+}
+
 // buildMessage returns the message with its header. It refuses line breaks
 // in addresses and subject (header injection) before anything connects.
 func buildMessage(from mail.Address, m Message, now time.Time) ([]byte, error) {
@@ -164,6 +176,9 @@ func buildMessage(from mail.Address, m Message, now time.Time) ([]byte, error) {
 	if strings.ContainsAny(m.Subject, "\r\n") || strings.ContainsFunc(m.Subject, forbiddenRune) {
 		return nil, fmt.Errorf("%w: subject", ErrInvalidMessage)
 	}
+	if m.Unsubscribe != "" && !validUnsubscribe(m.Unsubscribe) {
+		return nil, fmt.Errorf("%w: unsubscribe", ErrInvalidMessage)
+	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id) // never fails; crashes the program if the OS has no randomness
 	domain := from.Address[strings.IndexByte(from.Address, '@')+1:]
@@ -175,6 +190,10 @@ func buildMessage(from mail.Address, m Message, now time.Time) ([]byte, error) {
 	header("Subject", mime.QEncoding.Encode("utf-8", m.Subject))
 	header("Date", now.Format(time.RFC1123Z))
 	header("Message-ID", "<"+hex.EncodeToString(id)+"@"+domain+">")
+	if m.Unsubscribe != "" {
+		header("List-Unsubscribe", "<"+m.Unsubscribe+">")
+		header("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
+	}
 	header("MIME-Version", "1.0")
 	header("Content-Type", "text/plain; charset=utf-8")
 	header("Content-Transfer-Encoding", "quoted-printable")
@@ -189,6 +208,22 @@ func buildMessage(from mail.Address, m Message, now time.Time) ([]byte, error) {
 	}
 	b.WriteString("\r\n")
 	return b.Bytes(), nil
+}
+
+// validUnsubscribe accepts an absolute https URL of printable ASCII
+// without white space and angle brackets, short enough for one header
+// line (RFC 8058 requires https).
+func validUnsubscribe(u string) bool {
+	if len(u) > 900 || !strings.HasPrefix(u, "https://") {
+		return false
+	}
+	for _, r := range u {
+		if r <= ' ' || r > '~' || r == '<' || r == '>' {
+			return false
+		}
+	}
+	p, err := url.Parse(u)
+	return err == nil && p.Host != ""
 }
 
 // stage is the step of the session an error happened in; it decides the

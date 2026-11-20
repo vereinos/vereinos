@@ -73,7 +73,7 @@ func TestRecordsWiring(t *testing.T) {
 	view := get(ropa.Prefix + "?lang=de").Body.String()
 	md := get(ropa.Prefix + "/download?format=md&lang=de").Body.String()
 	for name, out := range map[string]string{"register": view, "markdown": md} {
-		if !strings.Contains(out, "Imkerverein Musterstadt") || !strings.Contains(out, "member_directory") || !strings.Contains(out, "imkerei") {
+		if !strings.Contains(out, "Imkerverein Musterstadt") || !strings.Contains(out, "member_directory") || !strings.Contains(out, "mail_broadcast") || !strings.Contains(out, "imkerei") {
 			t.Errorf("%s misses club, core records or module:\n%s", name, out)
 		}
 		for _, personal := range []string{given, family, display, admin} {

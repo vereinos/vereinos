@@ -1,10 +1,13 @@
 package mail
 
 import (
+	"errors"
 	"flag"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +65,37 @@ func TestTestMailTextsExist(t *testing.T) {
 			if !i18n.Has(lang, key) {
 				t.Errorf("%s.json misses %s", lang, key)
 			}
+		}
+	}
+}
+
+// A message with an unsubscribe URL gets the headers of RFC 8058; one
+// with a line break in it or without https is refused.
+func TestUnsubscribeHeaders(t *testing.T) {
+	from := mail.Address{Name: "Verein", Address: "verein@verein.example"}
+	now := time.Date(2026, 3, 7, 9, 5, 0, 0, time.UTC)
+	got, err := Format(from, Message{To: testRecipient, Subject: "Hallo", Text: "Text", Unsubscribe: "https://verein.example/api/v1/mail/unsubscribe/abc"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"List-Unsubscribe: <https://verein.example/api/v1/mail/unsubscribe/abc>\r\n",
+		"List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n",
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	plain, err := Format(from, Message{To: testRecipient, Subject: "Hallo", Text: "Text"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(plain), "List-Unsubscribe") {
+		t.Error("List-Unsubscribe without an URL")
+	}
+	for _, u := range []string{"http://verein.example/x", "https://verein.example/x\r\nBcc: a@b.example", "https://", "https://verein.example/<x>", "mailto:a@b.example"} {
+		if _, err := Format(from, Message{To: testRecipient, Subject: "Hallo", Text: "Text", Unsubscribe: u}, now); !errors.Is(err, ErrInvalidMessage) {
+			t.Errorf("%q: err = %v", u, err)
 		}
 	}
 }

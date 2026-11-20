@@ -1,0 +1,20 @@
+From: "TSV Musterstadt" <verein@verein.example>
+To: <anna@example.net>
+Subject: Training am Samstag
+Date: Fri, 20 Nov 2026 09:00:00 +0000
+Message-ID: <00000000000000000000000000000000@verein.example>
+List-Unsubscribe: <https://verein.example/api/v1/mail/unsubscribe/TOKEN>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Hallo,
+
+das Training beginnt um 10 Uhr.
+
+--=20
+Du bekommst diese Rundmail als Mitglied von TSV Musterstadt, Fu=C3=9Fball /=
+ Jugend.
+Keine Rundmails mehr bekommen: https://verein.example/abmelden#TOKEN
+

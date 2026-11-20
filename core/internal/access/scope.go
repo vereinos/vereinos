@@ -9,7 +9,7 @@ import (
 // sub-departments (docs/konzept-vereinsstruktur.md, T4 c). Every other core
 // right and every module right acts club-wide only. A trigger of
 // migration 0046 lists the same rights; change both together.
-var scopable = []Right{MembersRead, MembersWrite}
+var scopable = []Right{MembersRead, MembersWrite, MailBroadcast}
 
 // Scopable reports whether right may be given with a scope: a role is
 // assigned with a scope only if each of its rights and their prerequisites

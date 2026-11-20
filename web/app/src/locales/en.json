@@ -32,7 +32,8 @@
     "groups": "Groups",
     "structureTabs": "Departments and groups",
     "system": "System",
-    "backup": "Backup"
+    "backup": "Backup",
+    "broadcast": "Club mail"
   },
   "settings": {
     "title": "Settings",
@@ -709,7 +710,8 @@
       "core_groups_read": "View groups and their members: manual groups and rule groups with their members and the groups of a member",
       "core_groups_write": "Manage groups: create, rename and delete them, change the rule of a rule group and add members to or remove them from manual groups",
       "core_calendar_manage": "Manage events: create, change and delete club events in the calendar for one person, a role or everybody; choosing a person also needs “See accounts”",
-      "core_members_birthdate": "See and change the date of birth of members, if the club records it; name, address and date of birth together need special protection, hence a right of its own"
+      "core_members_birthdate": "See and change the date of birth of members, if the club records it; name, address and date of birth together need special protection, hence a right of its own",
+      "core_mail_broadcast": "Send club mail: write to the members of a department (with sub-departments) or of a group through the club mailbox and see the own runs; can be given for one department only, groups only club-wide"
     },
     "rightShort": {
       "core_members_read": "Read members",
@@ -733,7 +735,8 @@
       "core_groups_read": "View groups",
       "core_groups_write": "Manage groups",
       "core_calendar_manage": "Manage events",
-      "core_members_birthdate": "See date of birth"
+      "core_members_birthdate": "See date of birth",
+      "core_mail_broadcast": "Send club mail"
     },
     "account": {
       "label": "Roles",
@@ -1559,7 +1562,8 @@
       "backupTitle": "No backups yet",
       "backupText": "The server backs up nothing while no backup key is set up. Setting it up only works on a computer.",
       "backupStart": "Set up backup",
-      "backupNotNow": "Not now"
+      "backupNotNow": "Not now",
+      "broadcast": "Write to the members of a department or group, one mail per member."
     },
     "club": {
       "title": "Club",
@@ -4578,5 +4582,125 @@
       "notNow": "Not now",
       "failed": "That could not be saved just now. Please try again."
     }
+  },
+  "broadcast": {
+    "title": "Club mail",
+    "intro": "Write to the members of a department or group. Every member gets a mail of their own, to the address the club has on file.",
+    "help": "How club mail works",
+    "loading": "Loading club mail …",
+    "retry": "Try again",
+    "step": "Step {{n}} of {{of}}",
+    "next": "Next",
+    "back": "Back",
+    "toPreview": "See preview",
+    "send": "Send",
+    "cancel": "Cancel",
+    "sent": "The club mail is on its way. Below you see how far sending has got.",
+    "wizard": {
+      "title": "Before you write a club mail",
+      "single": "Every member gets a mail of their own. Nobody sees the addresses of the others.",
+      "objection": "Every club mail has a link to unsubscribe. Whoever unsubscribes gets no more club mail.",
+      "stored": "Subject and text are deleted after sending. Only numbers stay: how many mails went out.",
+      "scope": "You can only write to the departments you have the right for. Groups need the right for the whole club.",
+      "start": "Got it, let's start",
+      "later": "Later",
+      "notNow": "Not now",
+      "laterNote": "The explanation comes back the next time you open this page.",
+      "notNowNote": "The explanation no longer comes up by itself. You find it any time under “Show the rules”.",
+      "show": "Show the rules"
+    },
+    "mailbox": {
+      "notConfigured": "The club has not set up a mailbox yet. Without one VereinOS cannot send club mail.",
+      "passwordMissing": "The password of the club's mailbox is missing. Without it VereinOS cannot send club mail.",
+      "setUp": "Set up the mailbox",
+      "askBoard": "Ask the board to set up the mailbox under Administration → Club → E-mail."
+    },
+    "target": {
+      "title": "Who gets the club mail?",
+      "label": "Recipients",
+      "choose": "Please choose",
+      "departments": "Departments (with sub-departments)",
+      "groups": "Groups",
+      "hint": "Members who have left get nothing.",
+      "none": "There is no department and no group you can write to."
+    },
+    "text": {
+      "title": "What do you want to write?",
+      "to": "To: {{target}}",
+      "subject": "Subject",
+      "text": "Text",
+      "textHint": "Plain text only, no pictures or attachments. VereinOS adds a note with an unsubscribe link at the end."
+    },
+    "preview": {
+      "title": "Preview",
+      "recipients_one": "{{count}} member of {{target}} gets the club mail.",
+      "recipients_other": "{{count}} members of {{target}} get the club mail.",
+      "noAddress_one": "{{count}} member has no e-mail address and gets nothing.",
+      "noAddress_other": "{{count}} members have no e-mail address and get nothing.",
+      "objected_one": "{{count}} member has unsubscribed from club mail.",
+      "objected_other": "{{count}} members have unsubscribed from club mail.",
+      "footerLabel": "VereinOS adds this note at the end:",
+      "nobody": "Nobody would get the club mail. Choose another department or group."
+    },
+    "footer": {
+      "member": "You get this club mail as a member of {{club}}, {{target}}.",
+      "memberNoClub": "You get this club mail as a member, {{target}}.",
+      "unsubscribe": "Stop getting club mails: <personal link>"
+    },
+    "confirm": {
+      "title": "Send the club mail?",
+      "text_one": "The club mail goes to {{count}} member of {{target}}. This cannot be undone; only mails not sent yet can be cancelled.",
+      "text_other": "The club mail goes to {{count}} members of {{target}}. This cannot be undone; only mails not sent yet can be cancelled.",
+      "send": "Send now"
+    },
+    "field": {
+      "required": "Please fill this in.",
+      "too_long": "This is too long.",
+      "invalid": "This does not fit.",
+      "invalid_chars": "Please use one line only and no control characters.",
+      "chooseTarget": "Please choose a department or group."
+    },
+    "error": {
+      "load": "Club mail could not be loaded. Please check the connection and try again.",
+      "forbidden": "You lack the right “Send club mail”.",
+      "fields": "Please check subject and text.",
+      "not_found": "This department or group does not exist or is outside your area.",
+      "rate_limited": "No further club mail right now: at most 5 a day per person, 3 may wait at a time, and at most 2,000 recipients. Please try again later.",
+      "no_recipients": "Nobody would get the club mail.",
+      "not_configured": "The club has not set up a mailbox.",
+      "password_missing": "The password of the club's mailbox is missing.",
+      "network": "No connection to the server. Please try again.",
+      "generic": "That did not work. Please try again."
+    },
+    "status": {
+      "queued": "Waiting",
+      "sending": "Sending",
+      "done": "Done",
+      "cancelled": "Cancelled",
+      "aborted": "Stopped after errors"
+    },
+    "runs": {
+      "title": "Club mails so far",
+      "none": "No club mail yet.",
+      "deletedTarget": "Deleted department or group",
+      "counters": "{{sent}} of {{recipients}} sent · {{failed}} failed · {{objected}} unsubscribed · {{noAddress}} without address",
+      "cancel": "Cancel",
+      "cancelTitle": "Cancel the club mail?",
+      "cancelText": "Mails already sent stay sent. The others no longer go out, and subject and text are deleted.",
+      "cancelConfirm": "Cancel club mail",
+      "cancelFailed": "Cancelling did not work. Please try again."
+    }
+  },
+  "unsubscribe": {
+    "title": "Unsubscribe from club mail",
+    "text": "You get no more club mail from {{club}} once you press the button.",
+    "textNoClub": "You get no more club mail from your club once you press the button.",
+    "note": "Personal messages, such as invitations to your account, still come.",
+    "confirm": "Stop getting club mails",
+    "done": "Done. You get no more club mail from {{club}}. If you want it again, tell the board.",
+    "doneNoClub": "Done. You get no more club mail. If you want it again, tell the board.",
+    "noToken": "The link is incomplete. Please open it straight from the mail.",
+    "error": "That did not work. Please try again.",
+    "rateLimited": "Too many attempts. Please wait a minute and try again."
   }
 }

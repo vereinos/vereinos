@@ -73,10 +73,24 @@ func TestRightNames(t *testing.T) {
 	if CalendarManage != "core.calendar.manage" {
 		t.Fatalf("right name changed: %q", CalendarManage)
 	}
+	if MailBroadcast != "core.mail.broadcast" {
+		t.Fatalf("right name changed: %q", MailBroadcast)
+	}
+}
+
+// core.mail.broadcast may be given with a scope and has no prerequisite;
+// core.groups.read stays club-wide only.
+func TestMailBroadcastScopable(t *testing.T) {
+	if !Scopable(MailBroadcast) || len(Requires(MailBroadcast)) != 0 {
+		t.Fatalf("core.mail.broadcast: scopable %v, requires %v", Scopable(MailBroadcast), Requires(MailBroadcast))
+	}
+	if Scopable(GroupsRead) {
+		t.Fatal("core.groups.read is scopable")
+	}
 }
 
 func TestCoreRights(t *testing.T) {
-	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate}
+	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate, MailBroadcast}
 	got := CoreRights()
 	if !slices.Equal(got, want) {
 		t.Fatalf("CoreRights() = %v, want %v", got, want)

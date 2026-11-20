@@ -12,7 +12,7 @@ const BASE = '/api/v1/hilfe';
 
 export const HELP_PATH = '/hilfe';
 
-export const HELP_PAGES = ['abteilungen', 'am-computer', 'angemeldet-bleiben', 'backup', 'backup-ausser-haus', 'domain', 'e-mail', 'gaeste', 'gruppen', 'imkerei', 'kalender', 'kern-update', 'ki', 'ki-anwendungen', 'konfiguration', 'mitglieder-angaben', 'mitteilungen', 'module', 'module-anbieter', 'rollen', 'supervisor', 'system', 'transport', 'transport-struktur', 'verarbeitungsverzeichnis'] as const;
+export const HELP_PAGES = ['abteilungen', 'am-computer', 'angemeldet-bleiben', 'backup', 'backup-ausser-haus', 'domain', 'e-mail', 'gaeste', 'gruppen', 'imkerei', 'kalender', 'kern-update', 'ki', 'ki-anwendungen', 'konfiguration', 'mitglieder-angaben', 'mitteilungen', 'module', 'module-anbieter', 'rollen', 'rundmail', 'supervisor', 'system', 'transport', 'transport-struktur', 'verarbeitungsverzeichnis'] as const;
 export type HelpPageId = (typeof HELP_PAGES)[number];
 
 /** Path of a help page, with a section as #fragment. */
