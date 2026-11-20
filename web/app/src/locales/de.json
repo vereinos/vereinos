@@ -2202,7 +2202,8 @@
       "core_calendar_write": "Termine in den Kalender eintragen",
       "core_tiles_write": "Kacheln auf dem Schreibtisch zeigen",
       "core_inbox_deliver": "Dokumente ins Postfach zustellen",
-      "core_helpers_read": "Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste"
+      "core_helpers_read": "Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste",
+      "core_departments_read": "Abteilungen und Beitragsarten lesen"
     },
     "update": {
       "available": "Version {{version}} verfügbar",

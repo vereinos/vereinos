@@ -96,6 +96,42 @@ func TestAuthorize(t *testing.T) {
 	}
 }
 
+// With a list of parameters, those are allowed once each; anything else
+// is 400 as without a list.
+func TestAuthorizeParams(t *testing.T) {
+	granted := fakeClients{perms: []string{manifest.MembersRead}}
+	for _, tc := range []struct {
+		target string
+		ok     bool
+	}{
+		{"/dir", true},
+		{"/dir?", true},
+		{"/dir?cursor=abc", true},
+		{"/dir?cursor=abc&department=d1", true},
+		{"/dir?cursor=", true},
+		{"/dir?since=1", false},
+		{"/dir?cursor=a&cursor=b", false},
+		{"/dir?cursor=a&since=1", false},
+		{"/dir?cursor=%zz", false},
+		{"/dir?cursor=a;department=b", false},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			var logs bytes.Buffer
+			r := httptest.NewRequest(http.MethodGet, tc.target, nil)
+			r = r.WithContext(oidc.WithModule(r.Context(), "imkerei"))
+			r.SetBasicAuth("imkerei", "s3cret")
+			w := httptest.NewRecorder()
+			_, allowed := Authorize(w, r, granted, slog.New(slog.NewTextHandler(&logs, nil)), "dir", manifest.MembersRead, "cursor", "department")
+			if allowed != tc.ok {
+				t.Fatalf("allowed %v, status %d", allowed, w.Code)
+			}
+			if !tc.ok && (w.Code != http.StatusBadRequest || !strings.Contains(logs.String(), "reason=query") || strings.Contains(logs.String(), "abc")) {
+				t.Fatalf("status %d, log %q", w.Code, &logs)
+			}
+		})
+	}
+}
+
 func TestWriteJSON(t *testing.T) {
 	body := []byte(`{"members":[]}` + "\n")
 	// SHA-256 of body, first 16 bytes, base64url without padding.

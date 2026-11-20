@@ -1,7 +1,7 @@
 // Package moduledir holds what the directories for modules share
-// (packages memberdir and roledir): the checks before a module may read,
-// and the answer with ETag. It writes no log line that names a subject, a
-// name, an account or a role ID.
+// (packages memberdir, roledir, helperdir and structdir): the checks
+// before a module may read, and the answer with ETag. It writes no log
+// line that names a subject, a name, an account or a role ID.
 package moduledir
 
 import (
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,11 +33,12 @@ type Clients interface {
 
 // Authorize checks a request to a directory in this order: back channel
 // (404, so others do not see the endpoint), method (405), client secret
-// (401, or 500 when the check fails), the permission perm (403) and no
-// query (400). It returns the client of the module, or false when it has
-// written the answer already. name ("memberdir", "roledir") starts the
-// log messages.
-func Authorize(w http.ResponseWriter, r *http.Request, clients Clients, log *slog.Logger, name, perm string) (oidc.Client, bool) {
+// (401, or 500 when the check fails), the permission perm (403) and the
+// query (400): without params no query at all, with params each of them
+// at most once and nothing else. It returns the client of the module, or
+// false when it has written the answer already. name ("memberdir",
+// "roledir") starts the log messages.
+func Authorize(w http.ResponseWriter, r *http.Request, clients Clients, log *slog.Logger, name, perm string, params ...string) (oidc.Client, bool) {
 	ctx := r.Context()
 	mod, ok := oidc.ModuleFrom(ctx)
 	if !ok {
@@ -74,12 +76,30 @@ func Authorize(w http.ResponseWriter, r *http.Request, clients Clients, log *slo
 	}
 	// A later parameter such as "since" must not be ignored silently by
 	// an older core.
-	if r.URL.RawQuery != "" || r.URL.ForceQuery {
+	if !queryAllowed(r.URL, params) {
 		log.WarnContext(ctx, name+": refused", "module", c.ID, "reason", "query")
 		WriteError(w, http.StatusBadRequest, "invalid_request")
 		return oidc.Client{}, false
 	}
 	return c, true
+}
+
+// queryAllowed reports whether u has no query or, with params, only
+// parameters of params, each once.
+func queryAllowed(u *url.URL, params []string) bool {
+	if len(params) == 0 {
+		return u.RawQuery == "" && !u.ForceQuery
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return false
+	}
+	for k, v := range q {
+		if !slices.Contains(params, k) || len(v) != 1 {
+			return false
+		}
+	}
+	return true
 }
 
 // WriteJSON answers with body, a JSON document, and its ETag; a matching

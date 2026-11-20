@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-departments.v1.json",
+  "title": "VereinOS departments and fee types for modules (vos-departments.v1)",
+  "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/departments (sdk/kern-erreichen.md, \"Abteilungen und Beitragsarten\"): every department of the club as a tree and every fee type, each list sorted by id. Organisation data without personal reference. Unknown properties are refused; a new field gets vos-departments.v2 beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["departments", "fee_types"],
+  "properties": {
+    "departments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "parent_id", "key", "name"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Stable ID of the department." },
+          "parent_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 64, "description": "ID of the parent department; null at the top." },
+          "key": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$", "description": "Short key, unique in the club." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Display name chosen by the club." }
+        }
+      }
+    },
+    "fee_types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "department_id", "key", "name"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Stable ID of the fee type." },
+          "department_id": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Department the fee type belongs to; it never changes." },
+          "key": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$", "description": "Short key, unique within the department." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Display name, e.g. \"Jugend\". Amounts belong to the module." }
+        }
+      }
+    }
+  }
+}

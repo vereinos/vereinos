@@ -110,8 +110,10 @@ type Provider struct {
 	now      func() time.Time
 	logger   *slog.Logger
 	subKey   []byte
-	aead     cipher.AEAD
-	key      *signingKey
+	// memberKey derives the member pseudonyms (MemberPseudonym).
+	memberKey []byte
+	aead      cipher.AEAD
+	key       *signingKey
 }
 
 // New returns a Provider and creates the signing key if there is none.
@@ -149,6 +151,9 @@ func New(ctx context.Context, st *store.Store, log *audit.Log, opts Options) (*P
 		p.logger = slog.Default()
 	}
 	if p.subKey, err = deriveKey(opts.Key, pairwiseInfo); err != nil {
+		return nil, err
+	}
+	if p.memberKey, err = deriveKey(opts.Key, memberPseudonymInfo); err != nil {
 		return nil, err
 	}
 	if p.aead, err = newKeyCipher(opts.Key); err != nil {

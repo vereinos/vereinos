@@ -1178,7 +1178,8 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	moduleTilesAPI := newTiles(c, deskAPI)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
-		counters: moduleCountersAPI, members: newMemberDir(c), roles: newRoleDir(c), helpers: newHelperDir(c)})
+		counters: moduleCountersAPI, members: newMemberDir(c), roles: newRoleDir(c), helpers: newHelperDir(c),
+		structure: newStructDir(c)})
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers. RotateCookies lets a device
 	// session hand out its new token with any answer of the core.
