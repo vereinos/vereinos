@@ -128,8 +128,13 @@ test('Backup: Server übernimmt den Schlüssel nicht', async ({ page, vos }) => 
   await confirm.getByLabel(t('backup.setup.confirm.label')).fill(line.slice(-4));
   await confirm.getByRole('button', { name: t('backup.setup.next') }).click();
   const install = page.getByRole('dialog', { name: t('backup.setup.title.install') });
+  // "Waiting" shows while the POST is still on its way. Jumping 31 s then
+  // would fire the 15 s limit of that request and end in the general error;
+  // the first question for the state comes only once the POST is answered.
+  const polled = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === API);
   await install.getByRole('button', { name: t('backup.setup.install.enter') }).click();
   await expect(install.locator('[data-backup-install="waiting"]')).toBeVisible();
+  await polled;
   await page.clock.fastForward(31_000);
   await expect(install.locator('[data-backup-problem="timeout"]')).toHaveText(t('backup.setup.error.timeout'));
   await expect(install.getByText('sudo vos-core backup keygen')).toBeVisible();

@@ -751,7 +751,7 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Kern K4 Teil 2: Stammdaten in Import/Export (clubimport/clubexport) sowie Spaltenwahl, Suche und Filter in der Mitgliederliste (aus Spec K4)
 - [x] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen (job kern-email-alltag-52bf)
   - [ ] Kleinkram K5-i: Vorab-Abfrage meldet bei unlesbarem Passwort not_configured; Hinweis bei fehlender Adresse genauer; rate_limited mit Zeitangabe; Hilfe: Einladungsmail vorher ankündigen (Phishing-Eindruck); Wartetext „… und gesendet“; Versand asynchron (mit K5-ii)
-  - [~] Browsercheck core/backup im Gesamtlauf rot: axe-Kontrast (desktop-hell) und Schritt „Server übernimmt den Schlüssel nicht“ zeitabhängig unter Last – stabilisieren (job backup-flow-stabil-0b7a)
+  - [x] Browsercheck core/backup im Gesamtlauf rot: axe-Kontrast (desktop-hell) und Schritt „Server übernimmt den Schlüssel nicht“ zeitabhängig unter Last – stabilisieren (job backup-flow-stabil-0b7a)
   - [ ] Kern K5-ii: Rundmail an Gruppen/Abteilungen – Geltungsbereich aus Teil 4-i, Einzelversand je Empfänger, Widerspruch/Abmeldelink (Art. 21), Versandlauf mit Zählern ohne Inhalte/Adressen, Warteschlange, Recht core.mail.broadcast, eigene Migration; danach core.mail.send für Module (Voraussetzung Beiträge B7)
 - [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
 - [ ] Beiträge V1: Kern Rückweg-API departments/memberships/register, Mitglieds-Pseudonym, subject_kind=member mit allen Auslösern (docs/konzept-beitraege.md Abschnitt 10; ≤ 12 AK, sonst V1-1/V1-2)
