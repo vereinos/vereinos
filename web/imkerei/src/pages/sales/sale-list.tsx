@@ -1,7 +1,8 @@
 // "Verkäufe": the receipts of a period (this month at first), filtered by
 // channel and payment in the browser, with the CSV of the server for the
-// period. The module sends at most 1000, the newest; the page says when it
-// left some out. Only with network.
+// period and, for a commercial keeper, the DATEV export (datev-export.tsx).
+// The module sends at most 1000, the newest; the page says when it left
+// some out. Only with network.
 import { ChevronRight, Download } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,7 @@ import { Link } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Input } from '@vereinos/ui/components/input';
-import { salesCsvUrl, useSales } from '@/api/sales-hooks';
+import { salesCsvUrl, useSales, useSalesSettings } from '@/api/sales-hooks';
 import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
@@ -18,6 +19,7 @@ import { formatDate } from '@/lib/format';
 import { filterSales, formatMoney, periodQuery, thisMonth } from '@/lib/sales';
 import { type Sale, SALE_CHANNELS, SALE_PAYMENTS, type SaleChannel, type SalePayment } from '@/types';
 import { ServerLink } from '../honey/honey-parts';
+import { DatevExport } from './datev-export';
 import { SalesNav, SalesOnly } from './sales-parts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,6 +75,7 @@ function SaleList() {
   const query = periodQuery(shown.from, shown.to);
   const sales = useSales(query);
   const offline = useOfflineReason({ text: t('sales.offlineOnly') });
+  const commercial = useSalesSettings().data?.commercial === true;
 
   let body;
   if (sales.isPending) body = <Loading />;
@@ -140,6 +143,14 @@ function SaleList() {
             <Download aria-hidden="true" />
             {t('sales.list.csv')}
           </ServerLink>
+        )}
+        {commercial && (
+          <DatevExport
+            key={query}
+            query={query}
+            oneYear={shown.from.slice(0, 4) === shown.to.slice(0, 4)}
+            offlineReason={offline.online ? undefined : `${id}-csv`}
+          />
         )}
         {!offline.online && (
           <p id={`${id}-csv`} className="text-body-medium text-on-surface-variant">

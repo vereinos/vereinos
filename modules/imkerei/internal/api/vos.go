@@ -536,6 +536,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		SalesSettings *salesSettingsExportJSON `json:"salesSettings"`
 		Sales         []saleJSON               `json:"sales"`
 		Customers     []customerJSON           `json:"customers"`
+		// DatevSettings are its accounts and numbers of the DATEV export,
+		// null without its own.
+		DatevSettings *datevSettingsJSON `json:"datevSettings"`
 		// Tasks are the tasks at its own apiaries, TaskSettings its
 		// setting of notifications, null without one.
 		Tasks        []taskJSON        `json:"tasks"`
@@ -717,6 +720,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.SalesSettings != nil {
 		out.SalesSettings = &salesSettingsExportJSON{data.SalesSettings.Commercial, store.FormatTime(data.SalesSettings.UpdatedAt)}
+	}
+	if data.DatevSettings != nil {
+		d := datevSettingsOut(*data.DatevSettings)
+		out.DatevSettings = &d
 	}
 	for _, x := range data.Sales {
 		j, err := saleOut(x)
@@ -1662,6 +1669,26 @@ var (
 			Recipients: i18n{
 				De: "Nur die Halterin oder der Halter (Recht imkerei.verkauf); Auskunft über /vos/export",
 				En: "Only the keeper (right imkerei.verkauf); access requests through /vos/export",
+			},
+		},
+		{
+			ID: "datev_settings", Storage: "datev_settings", Subjects: members, LegalBasis: contract,
+			RecipientCategories: noRecipients,
+			Purpose: i18n{
+				De: "DATEV-Export der Verkäufe: Kontenrahmen, Konten und Berater-/Mandantennummer für den Kopf der Datei",
+				En: "DATEV export of sales: chart of accounts, accounts and advisor and client number for the header of the file",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Kontenrahmen, fünf Konten, Berater- und Mandantennummer (optional), ob die Konten geprüft sind, Zeitpunkt der letzten Änderung",
+				En: "Pseudonymous identifier of the keeper (per module), chart of accounts, five accounts, advisor and client number (optional), whether the accounts are checked, time of the last change",
+			},
+			Retention: i18n{
+				De: "Bis /vos/erase der Halterin oder des Halters; ohne Eintrag gelten die Vorgaben von SKR03",
+				En: "Until /vos/erase of the keeper; without a row the defaults of SKR03 hold",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter (Recht imkerei.verkauf); sie gibt die Datei selbst an ihr Steuerbüro; Auskunft über /vos/export",
+				En: "Only the keeper (right imkerei.verkauf); she hands the file to her tax office herself; access requests through /vos/export",
 			},
 		},
 		{

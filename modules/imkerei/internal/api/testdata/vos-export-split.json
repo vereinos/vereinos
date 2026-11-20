@@ -188,6 +188,7 @@
   "salesSettings": null,
   "sales": [],
   "customers": [],
+  "datevSettings": null,
   "tasks": [],
   "taskSettings": null,
   "queens": []

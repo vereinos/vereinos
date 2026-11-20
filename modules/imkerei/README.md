@@ -657,6 +657,8 @@ Alle Routen brauchen das Recht „verkaufen“ (`imkerei.verkauf`), auch `GET`; 
 | `POST /api/sales/{id}/reverse` | `201`, das Storno; zweites Storno und Storno eines Stornos `409` |
 | `PATCH`, `DELETE /api/sales/{id}` | `405` mit `Allow: GET`: Verkäufe ändern sich nie |
 | `GET /api/sales/trace?lot=` | `{lot, sales:[{saleId, receiptNumber, date, channel, itemId, item, unit, quantity, anonymous, buyer, reversesReceiptNumber, reversedByReceiptNumber}]}`: der Verkaufsteil der Rückverfolgung; ein fremdes oder unbekanntes Los hat keine Verkäufe |
+| `GET`, `PUT /api/sales/datev/settings` | `{chart, accounts:{cash, bank, revenue0, revenue7, revenue19}, defaults:{…}, advisorNumber, clientNumber, confirmed, updatedAt}`, siehe [DATEV-Export](#datev-export) |
+| `GET /api/sales/datev?from=&to=` | `text/csv; charset=windows-1252`, DATEV-Buchungsstapel des Zeitraums (höchstens ein Kalenderjahr, sonst `400`), Header `X-Imkerei-Skipped` |
 | `GET /api/sales/csv?from=&to=` | `text/csv`, eine Zeile je Position, Format wie die [Rückverfolgung als CSV](#honig-druck); Zeitraum wie die Liste, höchstens 366 Kalendertage (`400`) |
 | `GET`, `POST /api/customers` | `[Customer]` nach Name bzw. `201` |
 | `GET`, `PATCH`, `DELETE /api/customers/{id}` | `Customer` bzw. `{salesWithBuyerCopy, retainedUntil}` |
@@ -674,7 +676,31 @@ Alle Routen brauchen das Recht „verkaufen“ (`imkerei.verkauf`), auch `GET`; 
 - **Fristlauf:** beim Start und stündlich mit der Sperre des Bestandsbuchs (`cmd/imkerei`): Verkäufe mit abgelaufenem `retain_until` samt Positionen (die Bewegungen bleiben, ohne Verweis) und fällige Kunden; ins Log kommen nur Anzahlen.
 - **CSV:** eine Zeile je Position, älteste zuerst: Belegnummer, Datum (`VOS_TIMEZONE`), Kanal, Zahlart, Käufer (Name und Anschrift oder „anonym“), Artikel, Los, Menge, Einheit, Einzelpreis, USt-Satz, Brutto, USt, „storniert durch …“/„Storno von …“; UTF-8 mit BOM, CRLF, Formelschutz, Deutsch mit `;` und Dezimalkomma, Englisch mit `,` und Punkt.
 - **`/vos/erase`** löscht Kunden, Verknüpfungen, den Schalter und mit den Posten die Preise; Verkäufe bleiben bis `retain_until` an Ort und Stelle und stehen in `retained` als `"sales"`. `/vos/export` enthält `salesSettings`, `sales` (mit Positionen, Käufer-Kopie und `retainUntil`) und `customers`.
-- **Nicht hier:** Kasse und Kassenbericht, Rechnungen, Prüfkette, Steuerform und Steuernummer, Belege an Verkäufen, DATEV (3e-iii), Helfer verkaufen im Auftrag (E2), Vereinshonig (E10), freie Positionen ohne Lagerposten.
+- **Nicht hier:** Kasse und Kassenbericht, Rechnungen, Prüfkette, Steuerform und Steuernummer, Belege an Verkäufen, Helfer verkaufen im Auftrag (E2), Vereinshonig (E10), freie Positionen ohne Lagerposten.
+
+### DATEV-Export
+
+Etappe 3e-iii (`internal/datev/`, `internal/store/datev.go`, `internal/api/datev.go`, Migration `0024_datev_settings.sql`). VereinOS schreibt keine Rechnungen (Entscheidung 2026-11-19); wer gewerblich verkauft, gibt die Verkäufe als **DATEV-Buchungsstapel** (`EXTF`, DATEV-Format 700, Kategorie 21, Formatversion 13) an das eigene Programm oder das Steuerbüro.
+
+- **Datei:** Zeile 1 der Kopf mit 31 Feldern (erzeugt am, Berater- und Mandantennummer oder leer, Wirtschaftsjahr = Kalenderjahr ab 1.1., Sachkontenlänge 4, Datum von/bis, Bezeichnung „VereinOS Imkerei“, Buchungstyp 1, Festschreibung 0, `EUR`, Kontenrahmen `03`/`04`), Zeile 2 die 125 Spaltenüberschriften, danach je Verkauf und Steuersatz eine Buchung mit 125 Feldern. Windows-1252 ohne BOM (eigene Tabelle, nicht abbildbare Zeichen werden `_`), Trenner `;`, Text in `"`, Dezimalkomma, CRLF. Dateiname `EXTF_Buchungsstapel_<von>_<bis>.csv`.
+- **Buchung:** Umsatz = Brutto des Satzes, `S`, Konto = Kasse (`CASH`) oder Bank (`CARD`, `TRANSFER`), Gegenkonto = Erlöskonto des Satzes (Automatikkonto, kein BU-Schlüssel), Belegdatum `TTMM` in `VOS_TIMEZONE`, Belegfeld 1 die Belegnummer, Buchungstext „Verkauf B2026-00012“. Keine Käuferdaten. Ein Satz mit 0 € Brutto ergibt keine Buchung.
+- **Storno:** Gegenbuchung am Tag des Stornos mit denselben Konten und `H`, Betrag positiv, Text „Storno <Beleg> zu <Original>“; Soll − Haben je Konto ist über Original und Storno 0.
+- **Ohne Bezahlung** (`NONE`: Geschenk, Eigenverbrauch) bleibt draußen: Wert (Teilwert oder Selbstkosten, § 6 Abs. 1 Nr. 4 EStG, § 10 Abs. 4 UStG) und ob Entnahme oder Geschenk an Kunden, lässt sich aus den Daten nicht ableiten. `X-Imkerei-Skipped` nennt die Anzahl.
+- **Steuersätze** außer 0, 7 und 19 % → `400` mit den Belegnummern (in `message` und als Liste `receipts`, für die Meldung der Oberfläche). Zeitraum über einen Jahreswechsel (in `VOS_TIMEZONE`) oder `from` nach `to` → `400`: DATEV nimmt einen Stapel je Wirtschaftsjahr.
+- **Einstellungen** (`datev_settings`, je Person): `PUT` braucht `chart` und `confirmed`; fehlende Konten bleiben, fehlende oder `null` Nummern sind leer. Konten genau 4 Ziffern, ein Erlöskonto ungleich Kasse und Bank, Beraternummer 1001–9999999, Mandantennummer 1–99999, sonst `400`. Ein anderer Kontenrahmen setzt alle Konten auf dessen Vorgaben zurück und nimmt die Bestätigung zurück.
+- **Vorgaben – bitte prüfen:**
+
+  | | SKR03 | SKR04 | Quelle |
+  | --- | --- | --- | --- |
+  | Kasse | 1000 | 1600 | taxfix.de (SKR03), selbststaendigkeit.de (SKR04) |
+  | Bank | 1200 | 1800 | wie oben |
+  | Erlöse 19 % USt | 8400 | 4400 | wie oben |
+  | Erlöse 7 % USt | 8300 | 4300 | NWB-Datenbank (Kontenrahmen SKR03/SKR04) |
+  | Erlöse 0 % (Kleinunternehmer, § 19 Abs. 1 UStG) | 8192 | 4184 | Lexware-Hilfe „Änderungen des Kontenrahmens 2026“, eurodata Update-Info 2.53 |
+
+  Für Kleinunternehmer gilt seit dem DATEV-Kontenrahmen 2026 8192/4184 („Steuerfreie Erlöse Kleinunternehmer nach § 19 Abs. 1 UStG“); das frühere 8195/4185 heißt nun „a. F.“ und gilt für Umsätze bis 2025. Verkäufe gibt es im Modul erst seit 2026.
+- **Format-Quellen:** DATEV-Entwicklerportal (developer.datev.de, „DATEV-Format“, Header, Schnittstellenvorgaben dtvf), geprüft an zwei offenen Umsetzungen: Ruby-Gem `datev` (ledermann, Formatversion 13, 125 Spalten) und der DATEV-Export von ERPNext (gleicher Kopf, Spalten 1–120). Die Quellen stehen bei den Konstanten in `internal/datev/datev.go` und `internal/store/datev.go`.
+- **Nicht hier:** Rechnungen, Debitoren und offene Posten, Geldtransitkonto für Karte, Buchung von Entnahmen und Geschenken, Wirtschaftsjahr ≠ Kalenderjahr, Belegbilder, DATEV-Schnittstelle online.
 
 ### Verkauf: Bedienung
 
@@ -686,7 +712,8 @@ Etappe 3e-ii (`web/imkerei/src/pages/sales/`, `lib/sales.ts`, `api/sales-hooks.t
 - **Verkäufe:** Zeitraum (Vorgabe dieser Monat), Verkaufsweg und Bezahlung (die letzten beiden filtert der Browser), Hinweis bei gekürzter Liste, „CSV herunterladen“ für den Zeitraum. Ein Beleg zeigt Positionen mit Los, USt je Satz und Käufer oder „anonym“; „Stornieren“ fragt nach („Es entsteht ein Gegenbeleg, die Ware geht zurück ins Lager. Das lässt sich nicht rückgängig machen.“), danach zeigen beide Belege den Bezug.
 - **Kunden:** anlegen, ändern (das Notizfeld bittet um keine sensiblen Angaben), „Daten exportieren“ (JSON von `/export`) und „Löschen“: Der Dialog nennt vorher die Folgen, danach die Liste die Zahlen der Antwort („Name und Anschrift bleiben in X Verkäufen bis …“). Die Seite nennt den Tag der automatischen Löschung (`deleteAfter`).
 - **Preise:** je Ware Bruttopreis in € (Komma oder Punkt) und Steuersatz 0, 7, 19 % oder frei (0–27 %); Speichern bestätigt auch den vorgegebenen Satz.
-- **Einstellungen:** Schalter „Ich verkaufe gewerblich“ mit Erklärung der Fristen (Hobby 3, gewerblich 10 Jahre ab Ende des Belegjahres; geschriebene Verkäufe behalten ihre Frist; bei Unsicherheit die Steuerberatung).
+- **Einstellungen:** Schalter „Ich verkaufe gewerblich“ mit Erklärung der Fristen (Hobby 3, gewerblich 10 Jahre ab Ende des Belegjahres; geschriebene Verkäufe behalten ihre Frist; bei Unsicherheit die Steuerberatung). Darunter, nur wer gewerblich verkauft, der Abschnitt „DATEV“: Einleitung in einfachen Worten (eine Datei für das Steuerbüro), Kontenrahmen mit Auswahlhilfe (beim Steuerbüro fragen, im Zweifel SKR03), die fünf Konten (je mit der Vorgabe darunter), Berater- und Mandantennummer (freiwillig, mit Hinweis, woher man sie hat), bis zur Bestätigung der Hinweis „Vorbelegt – bitte mit dem Steuerbüro prüfen“ und der Knopf „Konten geprüft, speichern“. Ein anderer Kontenrahmen fragt erst nach („Konten werden auf die Vorgaben zurückgesetzt, die Bestätigung entfällt“, bei ungespeicherten Eingaben mit dem Hinweis, dass sie verloren gehen), speichert dann und setzt die Konten auf dessen Vorgaben zurück; Berater- und Mandantennummer bleiben.
+- **DATEV-Export:** Wer gewerblich verkauft, sieht unter „Verkäufe“ neben „CSV herunterladen“ den Knopf „DATEV-Export“ für den Zeitraum der Liste (ohne Netz aus, mit Grund; über einen Jahreswechsel statt des Knopfs ein Hinweis). Die Seite lädt die Datei selbst (fetch) und gibt sie als Download weiter; Fehler (unbekannter Steuersatz mit Belegnummern, Zeitraum, Serverfehler) erscheinen als Satz auf der Seite statt als rohe Antwort. Nach dem Download nennt sie die Zahl der Verkäufe ohne Bezahlung aus `X-Imkerei-Skipped`: Sie fehlen in der Datei. Solange die Konten nicht bestätigt sind, steht über dem Knopf ein Hinweis mit Weg zu den Einstellungen; der Download bleibt möglich.
 - **Auswertung:** Jahr wählen, drei Tabellen (je Monat, Verkaufsweg und Bezahlung) mit Belegen, Brutto und USt aus `summary`, ohne Diagramm; ein stornierter Verkauf zählt nicht mehr mit (der Storno-Beleg zieht Anzahl und Beträge ab). Die Tabellen scrollen bei Bedarf seitlich in einem benannten, per Tastatur erreichbaren Bereich.
 - **Rückverfolgung:** An der Honigcharge steht mit dem Verkaufsrecht der Abschnitt „Verkäufe“ aus `GET /api/sales/trace` (Datum, Beleg, Menge, Käufer oder „anonym“, Storno-Bezug); Wiederverkäufer sind hervorgehoben.
 
@@ -818,6 +845,7 @@ Zusammenfassung mit Zweck, Betroffenen, Fristen und Empfängern: [Verarbeitungsv
 | Tabelle `customers` | Kundenstamm: `owner_sub`, Name, Straße, PLZ, Ort, Land, E-Mail, Telefon, Notizen (Freitext), `last_sale_at`, Zeitstempel; die Halterin oder der Halter ist Verantwortliche, der Verein Auftragsverarbeiter (R12) | Lieferung und Kontakt; Art. 6 Abs. 1 lit. b und f DSGVO | durch die Person jederzeit, automatisch 3 Jahre nach dem letzten Verkauf oder dem Anlegen (E9), `/vos/erase` sofort |
 | Tabelle `sale_customers` | Verknüpfung Verkauf – Kunde (Kennungen) | wie oben | mit dem Kunden oder dem Verkauf |
 | Tabelle `sales_settings` | `owner_sub`, Schalter `commercial`, `updated_at` | Frist der Verkäufe berechnen; Art. 6 Abs. 1 lit. b DSGVO | `/vos/erase`; ohne Zeile gilt „nicht gewerblich“ |
+| Tabelle `datev_settings` | `owner_sub`, Kontenrahmen, fünf Konten, Berater- und Mandantennummer (freiwillig), `confirmed`, `updated_at`; nie in Logs | DATEV-Export der Verkäufe; Art. 6 Abs. 1 lit. b DSGVO | `/vos/erase`; ohne Zeile gelten die Vorgaben von SKR03 |
 | Tabelle `tasks` | Volk, Stand, Art, Quelle mit Kennung, Fälligkeitstag, Status, `closed_at`, `notified_on`, `created_at`; kein Verfasser, kein Freitext | Erinnerung an Arbeiten am Volk; Art. 6 Abs. 1 lit. b DSGVO | offen mit dem Volk (CASCADE); geschlossen 90 Tage nach `closed_at` (stündlicher Lösch-Lauf); `/vos/erase` mit den Ständen |
 | Tabelle `task_settings` | `sub`, Schalter `notify` | Benachrichtigung über fällige Aufgaben nur auf Wunsch; Art. 6 Abs. 1 lit. b DSGVO | Ausschalten löscht die Zeile; `/vos/erase` |
 | Spalten `stock_items.sale_price_cents`, `stock_items.vat_rate_bp`, `stock_movements.sale_line_id` | Verkaufspreis und Steuersatz eines Postens; die Verkaufsposition einer Bewegung `SALE` | wie Lager | mit dem Posten; der Verweis wird leer, wenn die Position geht |

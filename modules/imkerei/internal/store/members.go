@@ -508,6 +508,8 @@ type Export struct {
 	SalesSettings *SalesSettingsExport
 	Sales         []Sale
 	Customers     []Customer
+	// DatevSettings are its settings of the DATEV export, nil without.
+	DatevSettings *DatevSettings
 	// Queens are its queens with their events, oldest first.
 	Queens []QueenExport
 	// Tasks are the tasks at its own apiaries, oldest first;
@@ -684,6 +686,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if out.SalesSettings, out.Sales, out.Customers, err = s.salesExport(ctx, sub); err != nil {
 		return Export{}, err
 	}
+	if out.DatevSettings, err = datevExport(ctx, s.db, sub); err != nil {
+		return Export{}, err
+	}
 	if out.Queens, err = s.ownQueens(ctx, sub); err != nil {
 		return Export{}, err
 	}
@@ -839,7 +844,7 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		// Sales keep the copy of the buyer; prices go with the items.
-		for _, table := range []string{"customers", "sales_settings"} {
+		for _, table := range []string{"customers", "sales_settings", "datev_settings"} {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE owner_sub = ?`, sub); err != nil {
 				return fmt.Errorf("store: erase: %w", err)
 			}

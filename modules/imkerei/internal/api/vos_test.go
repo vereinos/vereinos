@@ -346,6 +346,12 @@ func (f failingStore) SalesSettings(context.Context, store.Actor) (bool, error) 
 func (f failingStore) PutSalesSettings(context.Context, store.Actor, bool) (bool, error) {
 	return false, f.touched()
 }
+func (f failingStore) DatevSettings(context.Context, store.Actor) (store.DatevSettings, error) {
+	return store.DatevSettings{}, f.touched()
+}
+func (f failingStore) PutDatevSettings(context.Context, store.Actor, store.DatevSettings) (store.DatevSettings, error) {
+	return store.DatevSettings{}, f.touched()
+}
 func (f failingStore) CreateSale(context.Context, store.Actor, store.SaleInput) (store.Sale, []store.StockWarning, bool, error) {
 	return store.Sale{}, nil, false, f.touched()
 }
@@ -514,7 +520,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authoredMoves":[],"authoredVarroaCounts":[],"varroaThresholds":null,"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[],"tasks":[],"taskSettings":null,"queens":[]},"files":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authoredMoves":[],"authoredVarroaCounts":[],"varroaThresholds":null,"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[],"datevSettings":null,"tasks":[],"taskSettings":null,"queens":[]},"files":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	w = e.vosCall("GET", "/vos/export")
