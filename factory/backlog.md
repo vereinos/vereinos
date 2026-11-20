@@ -269,6 +269,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern K3-ii Assistent Backup außer Haus – b372bb36 – Deployment (vos-backup-offsite-setup.path/.service root mit CAP_DAC_OVERRIDE, RuntimeDirectory=vereinos in vos-core.service), Zugang (Verbindungstest, SSRF-Schutz); VM-Schritte in docs/abnahme-debian-vm.md
 - [ ] Vereinsstruktur Teil 4-ii – 0c2d8486 – Zugang und Rechte (/me/rights.scoped, roles?principal=.scoped, topbar-Kachel über Scope)
 - [ ] Beiträge V3b core.key-Schutz – fdf1f3e4 – Start des Kerns (Exit 2 ohne core.key bei vorhandener core.db), neuer Befehl --new-core-key; VM: Verhalten bei fehlendem core.key und Wiederherstellung nach docs/backup.md einmal durchspielen
+- [ ] Kern K5-ii-a Rundmail – 8fb9e777 – Migration 0047 (mail_objections, mail_broadcasts, Warteschlange, Scopable-Trigger neu), Zugang und Rechte (core.mail.broadcast scopable), Nutzerdaten (Widerspruch Art. 21, Auskunft, Verarbeitungsverzeichnis)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -763,7 +764,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen (job kern-email-alltag-52bf)
   - [ ] Kleinkram K5-i: Vorab-Abfrage meldet bei unlesbarem Passwort not_configured; Hinweis bei fehlender Adresse genauer; rate_limited mit Zeitangabe; Hilfe: Einladungsmail vorher ankündigen (Phishing-Eindruck); Wartetext „… und gesendet“; Versand asynchron (mit K5-ii)
   - [x] Browsercheck core/backup im Gesamtlauf rot: axe-Kontrast (desktop-hell) und Schritt „Server übernimmt den Schlüssel nicht“ zeitabhängig unter Last – stabilisieren (job backup-flow-stabil-0b7a)
-  - [~] Kern K5-ii: Rundmail an Gruppen/Abteilungen – Geltungsbereich aus Teil 4-i, Einzelversand je Empfänger, Widerspruch/Abmeldelink (Art. 21), Versandlauf mit Zählern ohne Inhalte/Adressen, Warteschlange, Recht core.mail.broadcast, eigene Migration; danach core.mail.send für Module (Voraussetzung Beiträge B7) (job kern-rundmail-f6c1)
+  - [x] Kern K5-ii: Rundmail an Gruppen/Abteilungen – Geltungsbereich aus Teil 4-i, Einzelversand je Empfänger, Widerspruch/Abmeldelink (Art. 21), Versandlauf mit Zählern ohne Inhalte/Adressen, Warteschlange, Recht core.mail.broadcast, eigene Migration; danach core.mail.send für Module (Voraussetzung Beiträge B7) (job kern-rundmail-f6c1)
+  - [ ] Kern K5-ii-b: Wiederholung mit Backoff, Pausieren, Drosselung je Anbieter; Widerspruch im Profil zurücknehmen und am Mitglied anzeigen; Pflichtmitteilungen nach Satzung ohne Widerspruchsfilter; core.mail.send für Module (B7); CLI vos mail broadcast; Kleinkram: feste Zahlen in Limit-Texten, Fußtext break-words, Select-Bauteil
 - [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
 - [x] Beiträge V1: Kern Rückweg-API departments/memberships/register, Mitglieds-Pseudonym, subject_kind=member mit allen Auslösern (docs/konzept-beitraege.md Abschnitt 10; ≤ 12 AK, sonst V1-1/V1-2) (job beitraege-v1-rueckweg-524f)
   - [ ] Kleinkram V1-1 (mit V1-2): sub für gesperrte Konten im Register in kern-erreichen.md/Datenschutz nennen; Seitenabruf liest alle Zeilen (quadratisch) beobachten; Berechtigungstext „keine Personendaten“; Fehlercode invalid vs. invalid_request vereinheitlichen; „V1-2“ aus Entwickler-Doku
