@@ -30,6 +30,7 @@ var CorePermissions = map[string]bool{
 	InboxDeliver:            true,
 	CountersWrite:           true,
 	HelpersRead:             true,
+	DepartmentsRead:         true,
 }
 
 // MembersRead lets a module read the member directory over the back
@@ -39,6 +40,20 @@ const MembersRead = "core.members.read"
 // RolesRead lets a module read the role directory over the back channel
 // (GET /api/v1/module/roles, sdk/kern-erreichen.md).
 const RolesRead = "core.roles.read"
+
+// DepartmentsRead lets a module read the departments and fee types over
+// the back channel (GET /api/v1/module/departments, sdk/kern-erreichen.md).
+const DepartmentsRead = "core.departments.read"
+
+// MembershipsRead and RegisterRead let a module read the department
+// memberships and the member register over the back channel
+// (GET /api/v1/module/memberships and /register, sdk/kern-erreichen.md).
+// They are not in CorePermissions, so no manifest can ask for them yet:
+// they come with the erasure for members without an account (V1-2).
+const (
+	MembershipsRead = "core.memberships.read"
+	RegisterRead    = "core.register.read"
+)
 
 // CalendarWrite lets a module report events to the calendar of the core
 // (PUT /api/v1/module/calendar/events/{key}, docs/kalender.md).

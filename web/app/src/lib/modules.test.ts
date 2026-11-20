@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/render';
+import de from '@/locales/de.json';
+import en from '@/locales/en.json';
 import {
   backupAllModules,
   backupModule,
@@ -8,6 +10,8 @@ import {
   getJobs,
   installModule,
   JOB_CODES,
+  MODULE_PERMISSIONS,
+  permissionLabelKey,
   startModule,
   stopModule,
   toCatalog,
@@ -260,5 +264,23 @@ describe('toOverview', () => {
     [undefined, undefined],
   ])('takes backup_key %s as %s', (key, want) => {
     expect(toOverview({ supervisor: 'ok', backup_key: key, modules: [] }).backupKey).toBe(want);
+  });
+});
+
+describe('permissionLabelKey', () => {
+  it('names core.departments.read in de and en, and no permission V1-2 brings', () => {
+    expect(permissionLabelKey('core.departments.read')).toBe('modules.permissions.core_departments_read');
+    expect(de.modules.permissions.core_departments_read).toBe('Abteilungen und Beitragsarten lesen');
+    expect(en.modules.permissions.core_departments_read).toBe('Read departments and fee types');
+    expect(permissionLabelKey('core.memberships.read')).toBeNull();
+    expect(permissionLabelKey('core.register.read')).toBeNull();
+  });
+
+  it('has a text for every permission in de and en', () => {
+    for (const p of MODULE_PERMISSIONS) {
+      const key = p.replaceAll('.', '_') as keyof typeof de.modules.permissions;
+      expect(de.modules.permissions[key], p).toBeTruthy();
+      expect(en.modules.permissions[key], p).toBeTruthy();
+    }
   });
 });
