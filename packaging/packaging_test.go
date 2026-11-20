@@ -176,7 +176,7 @@ func testCondition(t *testing.T, cond string) {
 }
 
 func TestBackupTimers(t *testing.T) {
-	for name, at := range map[string]string{"vos-core-backup.timer": "*-*-* 03:00", "vos-supervisor-backup.timer": "*-*-* 03:30"} {
+	for name, at := range map[string]string{"vos-core-backup.timer": "*-*-* 03:00", "vos-supervisor-backup.timer": "*-*-* 03:30", offsiteTimer: "*-*-* 05:00"} {
 		u := unit(t, name)
 		want := map[string]string{
 			"Timer.OnCalendar":         at,
@@ -234,7 +234,7 @@ func TestCoreUnitPaths(t *testing.T) {
 // prerm (on remove), as their path units start them.
 func TestUnitsInPackage(t *testing.T) {
 	files, err := filepath.Glob("systemd/*")
-	if err != nil || len(files) != 11 {
+	if err != nil || len(files) != 13 {
 		t.Fatalf("units: %v %v", files, err)
 	}
 	buildDeb, postinst, prerm, postrm := read(t, "build-deb"), read(t, "maintscripts/postinst"), read(t, "maintscripts/prerm"), read(t, "maintscripts/postrm")
@@ -249,7 +249,7 @@ func TestUnitsInPackage(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-core-upgrade.path vos-backup-key.path") {
+	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path") {
 		t.Error("postinst does not start the timers and path units")
 	}
 }
@@ -814,5 +814,191 @@ func TestBackupKeyUnits(t *testing.T) {
 	}
 	if !strings.Contains(read(t, "maintscripts/prerm"), backupKeyService) || !strings.Contains(read(t, "check-units"), backupKeyService) {
 		t.Error("prerm or check-units do not name the service of the backup key")
+	}
+}
+
+// The copy off-site (docs/backup.md, "Kopie außer Haus").
+const (
+	offsiteService = "vos-backup-offsite.service"
+	offsiteTimer   = "vos-backup-offsite.timer"
+	offsiteConfig  = "/etc/vereinos/backup-offsite.json"
+)
+
+// vos-backup-offsite.service runs as its own user with one capability,
+// gets the access data only as a credential and sees nothing but the
+// backups, its state, CA certificates and name resolution.
+func TestOffsiteUnit(t *testing.T) {
+	u := unit(t, offsiteService)
+	want := map[string]string{
+		"Unit.ConditionPathExists":        offsiteConfig,
+		"Service.Type":                    "oneshot",
+		"Service.User":                    "vereinos-offsite",
+		"Service.Group":                   "vereinos-offsite",
+		"Service.AmbientCapabilities":     "CAP_DAC_READ_SEARCH",
+		"Service.CapabilityBoundingSet":   "CAP_DAC_READ_SEARCH",
+		"Service.LoadCredential":          "offsite:" + offsiteConfig,
+		"Service.ExecStart":               "/usr/bin/vos-core backup offsite push",
+		"Service.TimeoutStartSec":         "6h",
+		"Service.Nice":                    "10",
+		"Service.IOSchedulingClass":       "idle",
+		"Service.RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6",
+		"Service.StateDirectory":          "vereinos-offsite",
+		"Service.StateDirectoryMode":      "0755",
+		"Service.TemporaryFileSystem":     "/var:ro",
+		"Service.BindReadOnlyPaths":       "/var/backups/vereinos/core /var/backups/vereinos/modules",
+		"Service.BindPaths":               "/var/lib/vereinos-offsite",
+		"Service.NoNewPrivileges":         "yes",
+		"Service.ProtectSystem":           "strict",
+		"Service.ProtectHome":             "yes",
+		"Service.PrivateTmp":              "yes",
+		"Service.PrivateDevices":          "yes",
+		"Service.ProtectProc":             "invisible",
+	}
+	for k, v := range want {
+		if !slices.Equal(u[k], []string{v}) {
+			t.Errorf("%s=%q, want %s", k, u[k], v)
+		}
+	}
+	// PrivateUsers= would take the capability its effect on the files of
+	// vereinos; ReadWritePaths= is not needed beside the state directory.
+	for _, k := range []string{"Service.PrivateUsers", "Service.ReadWritePaths", "Service.ReadOnlyPaths", "Service.Environment", "Install.WantedBy", "Service.SetCredential"} {
+		if len(u[k]) > 0 {
+			t.Errorf("%s=%q", k, u[k])
+		}
+	}
+	// The constants of the core name the same paths.
+	src := read(t, "../core/internal/offsite/config.go")
+	for _, s := range []string{`DefaultConfig = "` + offsiteConfig + `"`, `CredentialName = "offsite"`, `DefaultStatusDir = "/var/lib/vereinos-offsite"`} {
+		if !strings.Contains(src, s) {
+			t.Errorf("core/internal/offsite/config.go lacks %s", s)
+		}
+	}
+	if !regexp.MustCompile(`(?m)^u vereinos-offsite +- "[^"]+" +/var/lib/vereinos-offsite +/usr/sbin/nologin$`).MatchString(read(t, "sysusers.conf")) {
+		t.Error("sysusers.conf lacks the user vereinos-offsite")
+	}
+
+	var hidden []string
+	for _, v := range u["Service.InaccessiblePaths"] {
+		for _, p := range strings.Fields(v) {
+			hidden = append(hidden, strings.TrimPrefix(p, "-"))
+		}
+	}
+	binds := strings.Fields(strings.Join(append(slices.Clone(u["Service.BindReadOnlyPaths"]), u["Service.BindPaths"]...), " "))
+	under := func(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
+	visible := func(p string) bool {
+		for _, h := range hidden {
+			if under(p, h) {
+				return false
+			}
+		}
+		if under(p, "/home") || under(p, "/root") || under(p, "/run/user") {
+			return false // ProtectHome=yes
+		}
+		if under(p, "/var") {
+			for _, b := range binds {
+				if under(p, b) {
+					return true
+				}
+			}
+			return false // TemporaryFileSystem=/var:ro
+		}
+		return true
+	}
+	for p, want := range map[string]bool{
+		"/var/lib/vereinos/core.db":                                    false,
+		"/var/lib/vereinos/core.key":                                   false,
+		"/var/lib/vereinos-supervisor/secrets/chat":                    false,
+		"/var/lib/vereinos-docker/volumes":                             false,
+		"/var/cache/vereinos-supervisor/docker/config.json":            false,
+		"/var/lib/vos-core-upgrade/state.json":                         false,
+		"/etc/shadow":                                                  false,
+		"/etc/gshadow":                                                 false,
+		"/etc/ssh/ssh_host_ed25519_key":                                false,
+		"/etc/ssl/private/key.pem":                                     false,
+		offsiteConfig:                                                  false,
+		"/etc/vereinos/core.json":                                      false,
+		"/home/admin/.ssh/id_ed25519":                                  false,
+		"/root/.bash_history":                                          false,
+		"/run/vereinos-supervisor/supervisor.sock":                     false,
+		"/var/backups/vereinos/core/vereinos-core-x.tar.age":           true,
+		"/var/backups/vereinos/modules/vereinos-module-chat-x.tar.age": true,
+		"/var/lib/vereinos-offsite/status.json":                        true,
+		"/etc/ssl/certs/ca-certificates.crt":                           true,
+		"/etc/resolv.conf":                                             true,
+		"/etc/hosts":                                                   true,
+	} {
+		if visible(p) != want {
+			t.Errorf("%s visible: %v, want %v", p, visible(p), want)
+		}
+	}
+
+	conds := u["Service.ExecCondition"]
+	if len(conds) != 1 {
+		t.Fatalf("ExecCondition=%q", conds)
+	}
+	testOffsiteCondition(t, conds[0])
+}
+
+// testOffsiteCondition runs the shell of ExecCondition against a
+// credentials directory (%d): exit 0 only for a credential with content,
+// exit 1 (skipped) with the setup hint otherwise.
+func testOffsiteCondition(t *testing.T, cond string) {
+	t.Helper()
+	script, ok := strings.CutPrefix(cond, "/bin/sh -c '")
+	script, ok2 := strings.CutSuffix(script, "'")
+	if !ok || !ok2 || strings.Contains(script, "'") || strings.ContainsAny(script, "$\\") || strings.Count(script, "%") != 1 || !strings.Contains(script, "test -s %d/offsite") {
+		t.Fatalf("ExecCondition is not /bin/sh -c 'test -s %%d/offsite …' without other specifiers: %s", cond)
+	}
+	if !strings.Contains(script, "sudo vos-core backup offsite setup (docs/backup.md)") {
+		t.Errorf("hint missing: %s", script)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	dir := t.TempDir()
+	script = strings.ReplaceAll(script, "%d", dir)
+	for _, tc := range []struct {
+		name    string
+		content *string
+		code    int
+	}{
+		{"missing", nil, 1},
+		{"empty", new(""), 1},
+		{"with a config", new(`{"type":"webdav"}`), 0},
+	} {
+		file := filepath.Join(dir, "offsite")
+		_ = os.Remove(file)
+		if tc.content != nil {
+			if err := os.WriteFile(file, []byte(*tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var stderr bytes.Buffer
+		cmd := exec.Command("sh", "-c", script)
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if code != tc.code || (code != 0) != strings.Contains(stderr.String(), "offsite setup") {
+			t.Errorf("%s: exit %d, want %d; stderr %q", tc.name, code, tc.code, stderr.String())
+		}
+	}
+}
+
+// The timer is switched on like those of the backups, and every script
+// names the new units.
+func TestOffsiteInPackage(t *testing.T) {
+	postinst := read(t, "maintscripts/postinst")
+	for _, s := range []string{"deb-systemd-helper unmask vos-backup-offsite.service", "vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path; do"} {
+		if !strings.Contains(postinst, s) {
+			t.Errorf("postinst lacks %q", s)
+		}
+	}
+	if !strings.Contains(read(t, "check-units"), offsiteService) {
+		t.Error("check-units does not check " + offsiteService)
 	}
 }

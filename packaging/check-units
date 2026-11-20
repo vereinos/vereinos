@@ -2,7 +2,7 @@
 # Checks the systemd units of the package as Debian 13 sees them:
 # systemd-analyze verify finds nothing in any unit, the backup services
 # are rated at least as safe as vos-core.service (systemd-analyze security),
-# and the root services of the core update and of the backup key keep
+# the off-site copy keeps its user, capability and hidden paths, and the root services of the core update and of the backup key keep
 # their sandbox.
 # Runs as root in a throwaway debian:13 container with the package systemd
 # (scripts/release), because it unpacks the package into /.
@@ -20,7 +20,7 @@ command -v systemd-analyze >/dev/null 2>&1 || die "systemd-analyze is missing (p
 dpkg-deb -x "$1" /
 dir=/usr/lib/systemd/system
 units=$(cd "$dir" && ls vos-*.service vos-*.timer vos-*.path)
-[ "$(printf '%s\n' "$units" | wc -l)" -eq 11 ] || die "expected 11 units in the package, found: $units"
+[ "$(printf '%s\n' "$units" | wc -l)" -eq 13 ] || die "expected 13 units in the package, found: $units"
 [ -x /usr/lib/vereinos/vos-upgrade ] || die "/usr/lib/vereinos/vos-upgrade is missing or not executable"
 
 paths=""
@@ -84,3 +84,20 @@ level=$(exposure vos-backup-key.service)
 awk -v a="$level" -v b="$core" 'BEGIN { exit !(a + 0 <= b + 0) }' ||
 	die "vos-backup-key.service has exposure $level, worse than vos-core.service ($core)"
 echo "systemd-analyze security: vos-backup-key.service $level (root; vos-core.service $core)"
+
+# vos-backup-offsite.service has network and one capability that reads any
+# file: its own user, the credential and the hidden paths must stay.
+offsite=$dir/vos-backup-offsite.service
+for line in User=vereinos-offsite AmbientCapabilities=CAP_DAC_READ_SEARCH CapabilityBoundingSet=CAP_DAC_READ_SEARCH \
+	LoadCredential=offsite:/etc/vereinos/backup-offsite.json ConditionPathExists=/etc/vereinos/backup-offsite.json \
+	TemporaryFileSystem=/var:ro 'BindReadOnlyPaths=/var/backups/vereinos/core /var/backups/vereinos/modules' \
+	ProtectSystem=strict ProtectHome=yes NoNewPrivileges=yes 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6'; do
+	grep -qx "$line" "$offsite" || die "vos-backup-offsite.service lacks $line"
+done
+grep -q '^InaccessiblePaths=.*-/etc/shadow ' "$offsite" || die "vos-backup-offsite.service does not hide /etc/shadow"
+grep -q '^PrivateUsers=' "$offsite" && die "vos-backup-offsite.service must not have PrivateUsers= (the capability would not reach the backups)"
+level=$(exposure vos-backup-offsite.service)
+[ -n "$level" ] || die "no exposure level for vos-backup-offsite.service"
+awk -v a="$level" -v b="$core" 'BEGIN { exit !(a + 0 <= b + 0) }' ||
+	die "vos-backup-offsite.service has exposure $level, worse than vos-core.service ($core)"
+echo "systemd-analyze security: vos-backup-offsite.service $level (own user, CAP_DAC_READ_SEARCH, network; vos-core.service $core)"

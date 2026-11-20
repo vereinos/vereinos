@@ -32,7 +32,7 @@ Only the identity opens the backups. Keep it **right away** in two places: in th
 
 ## Nightly schedule {#zeitplan}
 
-The core is backed up every night between 3 and 4 am, the modules between 3:30 and 4:30 am (time of the server). If the server was off at that time, it catches up at the next start. Backups older than 14 days are deleted; the 3 newest always stay. A stopped module is skipped and keeps its last backups.
+The core is backed up every night between 3 and 4 am, the modules between 3:30 and 4:30 am (time of the server). If the server was off at that time, it catches up at the next start. Backups older than 14 days are deleted; the 3 newest always stay. A stopped module is skipped and keeps its last backups. How to set up the copy of the backups off-site is in [Off-site copy](/hilfe/backup-ausser-haus).
 
 ## Back up now {#jetzt-sichern}
 
@@ -57,4 +57,4 @@ The first line shows when the next backup runs and when the last one ran. The jo
 
 ## Restore {#wiederherstellen}
 
-How to check a backup, copy it off site and restore it is in the guide [Backup and restore](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md) (German). Best check one backup a month with the identity: only a checked backup is a backup.
+How to check and restore a backup is in the guide [Backup and restore](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md) (German). Best check one backup a month with the identity: only a checked backup is a backup.

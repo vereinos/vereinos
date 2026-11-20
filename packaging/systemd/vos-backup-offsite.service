@@ -1,0 +1,70 @@
+[Unit]
+Description=VereinOS copy of the backups off-site (WebDAV, nightly)
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+# Started by vos-backup-offsite.timer; by hand: systemctl start vos-backup-offsite
+After=network-online.target vos-core-backup.service vos-supervisor-backup.service
+Wants=network-online.target
+# Not set up: skipped, before LoadCredential= would fail on the missing
+# file. Set up with: sudo vos-core backup offsite setup (docs/backup.md).
+ConditionPathExists=/etc/vereinos/backup-offsite.json
+
+[Service]
+Type=oneshot
+# Its own user: it reads the backups through one capability and sees
+# nothing of the core, the supervisor or Docker.
+User=vereinos-offsite
+Group=vereinos-offsite
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+# The access data reach the service only as a credential; the root file
+# itself stays hidden below.
+LoadCredential=offsite:/etc/vereinos/backup-offsite.json
+# An empty file is skipped too, with the hint in the journal.
+ExecCondition=/bin/sh -c 'test -s %d/offsite || { echo "off-site copy is off: /etc/vereinos/backup-offsite.json is empty; set it up with: sudo vos-core backup offsite setup (docs/backup.md)" >&2; exit 1; }'
+ExecStart=/usr/bin/vos-core backup offsite push
+SyslogIdentifier=vos-backup-offsite
+TimeoutStartSec=6h
+# Small servers: the copy gives way to the running services.
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+UMask=0022
+# Status file for the web UI: folder 0755, file 0644.
+StateDirectory=vereinos-offsite
+StateDirectoryMode=0755
+# What it sees of /var: the two backup folders (read only) and its state.
+# With CAP_DAC_READ_SEARCH it could read any file, so whatever it does not
+# need is hidden: the data of the core and the supervisor, Docker, the
+# shadow files, host keys, private TLS keys and the config of VereinOS.
+TemporaryFileSystem=/var:ro
+BindReadOnlyPaths=/var/backups/vereinos/core /var/backups/vereinos/modules
+BindPaths=/var/lib/vereinos-offsite
+InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/shadow- -/etc/gshadow- -/etc/sudoers -/etc/sudoers.d
+InaccessiblePaths=-/etc/ssh -/etc/ssl/private -/etc/vereinos -/etc/credstore -/etc/credstore.encrypted
+InaccessiblePaths=-/run/vereinos-supervisor -/run/vereinos-docker -/run/docker.sock -/run/user
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# Journal (stdout) and DNS; no netlink, no raw sockets.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

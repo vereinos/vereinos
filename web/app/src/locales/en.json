@@ -4208,6 +4208,7 @@
     },
     "check": {
       "backup": "Backup",
+      "backup_offsite": "Off-site backup",
       "tls": "Certificates",
       "disk": "Disk space",
       "modules": "Modules",
@@ -4215,6 +4216,7 @@
     },
     "area": {
       "backup": "Backup",
+      "backup_offsite": "Off-site backup",
       "tls": "Certificates",
       "disk": "Disk space",
       "modules": "Modules",
@@ -4227,6 +4229,10 @@
       "backup_stale": "The last backup is {{days}} days old. The guide shows how to check that backups still run.",
       "backup_failed": "The last backup failed. The guide shows how to find the cause.",
       "backup_unreadable": "VereinOS could not look up when the last backup ran. Try again in a moment with “Check now”.",
+      "offsite_off": "The off-site copy is not set up. It is optional, but protects against disk failure, theft and fire.",
+      "offsite_missing": "The off-site copy is set up but has never worked.",
+      "offsite_stale": "The last off-site copy is {{days}} days old.",
+      "offsite_failed": "The last off-site copy failed. Backup shows the reason.",
       "tls_off": "Another program on your server manages the certificates for the secure connection (https). Check there that they are renewed in time.",
       "tls_pending": "A certificate for the secure connection is requested and will arrive shortly. Check again in a few minutes.",
       "tls_paused": "VereinOS stopped requesting certificates because of errors. Open domain and certificates and fix the error there.",
@@ -4275,6 +4281,7 @@
       "backup_stale": "The last backup was too old.",
       "backup_failed": "A backup failed.",
       "backup_unreadable": "The state of the backups could not be checked.",
+      "offsite_stale": "The last off-site copy was too old.",
       "tls_off": "Another program manages the certificates.",
       "tls_pending": "A certificate was requested.",
       "tls_paused": "VereinOS stopped requesting certificates.",
@@ -4417,6 +4424,39 @@
       "created": "Created on {{date}}",
       "note": "Keep it secret. Only with this line can the backups of the club be opened. Keep it with the board, not with the server.",
       "server": "Server: {{server}}"
+    },
+    "offsite": {
+      "title": "Off-site copy",
+      "off": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage at another place, such as a Nextcloud or a Storage Box. It is set up once in the terminal of the server.",
+      "setupHelp": "How to set up the off-site copy",
+      "help": "Help on the off-site copy",
+      "unknown": "The state of the off-site copy cannot be read right now.",
+      "pending": "The off-site copy is set up. The first upload runs tonight.",
+      "failed": "The last upload failed: {{reason}}",
+      "lastOk": "Last successful upload: {{ago}} ({{date}})",
+      "stale": "No upload has succeeded for more than {{hours}} hours.",
+      "journal": "Details are shown in the terminal of the server by:",
+      "ago": {
+        "lessThanHour": "less than an hour ago",
+        "hours_one": "{{count}} hour ago",
+        "hours_other": "{{count}} hours ago",
+        "days_one": "{{count}} day ago",
+        "days_other": "{{count}} days ago"
+      },
+      "code": {
+        "config_invalid": "The settings on the server are invalid. Set up the copy again.",
+        "unreachable": "The storage cannot be reached. Is the address right, and is it online?",
+        "tls": "The certificate of the storage is not valid.",
+        "timeout": "The storage did not answer in time.",
+        "auth": "The storage refused the sign-in. Are user and password right, and may the user write to the folder?",
+        "not_found": "The folder does not exist on the storage.",
+        "quota": "The storage is full.",
+        "redirect": "The storage redirects to another address. Set up the copy again with the final address of the folder.",
+        "size_mismatch": "A file did not arrive complete on the storage. The next night tries again.",
+        "server": "The storage reported an error.",
+        "local_read": "The server could not read its backups.",
+        "failed": "The reason is in the log of the server."
+      }
     }
   },
   "memberFields": {

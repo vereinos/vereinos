@@ -460,7 +460,7 @@ func TestHandler(t *testing.T) {
 			t.Errorf("check %+v", ch)
 		}
 	}
-	want := []string{"backup:warn:backup_missing", "tls:ok:tls_off", "disk:unknown:disk_unreadable", "modules:unknown:supervisor_off", "core_update:unknown:update_not_configured"}
+	want := []string{"backup:warn:backup_missing", "backup_offsite:unknown:backup_unreadable", "tls:ok:tls_off", "disk:unknown:disk_unreadable", "modules:unknown:supervisor_off", "core_update:unknown:update_not_configured"}
 	if body.Status != "warn" || !body.CheckedAt.Equal(t0) || !slices.Equal(ids, want) || len(body.Events) != 1 || body.Events[0].Code != CodeBackupMissing {
 		t.Fatalf("body %+v", body)
 	}
@@ -516,7 +516,7 @@ func TestKey(t *testing.T) {
 // Every check and every code that can be warn or error has its texts in
 // de and en.
 func TestNotificationTexts(t *testing.T) {
-	codes := []string{CodeBackupMissing, CodeBackupStale, CodeBackupFailed, CodeTLSPaused, CodeTLSExpiring, CodeDiskLow,
+	codes := []string{CodeBackupMissing, CodeBackupStale, CodeBackupFailed, CodeOffsiteMissing, CodeOffsiteStale, CodeOffsiteFailed, CodeTLSPaused, CodeTLSExpiring, CodeDiskLow,
 		CodeModuleDown, CodeModuleUpdate, CodeSupervisorDown, CodeUpdateAvailable}
 	for _, lang := range notifyLangs {
 		var keys []string

@@ -25,11 +25,12 @@ type Notifier interface {
 
 // kinds are the kinds of notification by check.
 var kinds = map[string]string{
-	CheckBackup:     "system.backup",
-	CheckTLS:        "system.tls",
-	CheckDisk:       "system.disk",
-	CheckModules:    "system.module",
-	CheckCoreUpdate: "system.update",
+	CheckBackup:        "system.backup",
+	CheckBackupOffsite: "system.backup",
+	CheckTLS:           "system.tls",
+	CheckDisk:          "system.disk",
+	CheckModules:       "system.module",
+	CheckCoreUpdate:    "system.update",
 }
 
 // notifyLangs are the languages of title and text.

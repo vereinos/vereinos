@@ -167,3 +167,33 @@ test('Backup: Stand', async ({ page, vos }) => {
   await expect(page.locator('[data-desktop-only]')).toHaveCount(0);
   await vos.check('Warnung je Teil');
 });
+
+test('Backup: Kopie außer Haus', async ({ page, vos }) => {
+  // The core of --core has no backup-offsite.json: its real answer is "off".
+  await page.goto('/verwaltung/backup');
+  const section = page.locator('[data-offsite]');
+  await expect(section).toHaveAttribute('data-offsite', 'off');
+  await expect(section.getByRole('heading', { name: t('backup.offsite.title') })).toBeVisible();
+  await expect(section.getByRole('link', { name: startsWith(t('backup.offsite.setupHelp')) })).toHaveAttribute('href', '/hilfe/backup-ausser-haus');
+  await vos.check('Außer Haus: nicht eingerichtet');
+
+  // A failed upload after a success, played.
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  await page.route(`**${API}`, (route) =>
+    route.fulfill({
+      json: {
+        level: 'ok',
+        key: 'ok',
+        supervisor: 'ok',
+        grace: false,
+        parts: [part('core', { age_hours: 2 })],
+        offsite: { configured: true, last_run: ago(1), result: 'failed', code: 'quota', last_ok: ago(25), unreadable: false },
+      },
+    }),
+  );
+  await page.reload();
+  await expect(section).toHaveAttribute('data-offsite', 'failed');
+  await expect(section.getByRole('alert')).toHaveText(t('backup.offsite.failed', { reason: t('backup.offsite.code.quota') }));
+  await expect(section.getByText('sudo journalctl -u vos-backup-offsite')).toBeVisible();
+  await vos.check('Außer Haus: Fehler');
+});

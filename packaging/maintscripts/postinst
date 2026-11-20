@@ -57,7 +57,8 @@ if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigur
 	# them on remove.
 	deb-systemd-helper unmask vos-core-backup.service >/dev/null || true
 	deb-systemd-helper unmask vos-supervisor-backup.service >/dev/null || true
-	for unit in vos-docker.service vos-supervisor.service vos-core.service vos-core-backup.timer vos-supervisor-backup.timer vos-core-upgrade.path vos-backup-key.path; do
+	deb-systemd-helper unmask vos-backup-offsite.service >/dev/null || true
+	for unit in vos-docker.service vos-supervisor.service vos-core.service vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path; do
 		deb-systemd-helper unmask "$unit" >/dev/null || true
 		# was-enabled is true on a first installation, so enable runs once
 		# and a unit the administration disabled stays disabled.
@@ -81,7 +82,7 @@ if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigur
 		# the core update and of the backup key start, their services
 		# never: during an update the running one finishes it, and the key
 		# service runs only for a request of vos-core.
-		deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-core-upgrade.path vos-backup-key.path >/dev/null || true
+		deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path >/dev/null || true
 	fi
 fi
 

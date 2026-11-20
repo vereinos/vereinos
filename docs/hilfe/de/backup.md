@@ -32,7 +32,7 @@ Nur mit der Identität lassen sich die Backups öffnen. Bewahre sie **sofort** a
 
 ## Nächtlicher Zeitplan {#zeitplan}
 
-Der Kern wird jede Nacht zwischen 3 und 4 Uhr gesichert, die Module zwischen 3:30 und 4:30 Uhr (Uhrzeit des Servers). War der Server zu dieser Zeit aus, holt er das Backup beim nächsten Start nach. Backups, die älter als 14 Tage sind, löscht er; die 3 neuesten bleiben immer. Ein angehaltenes Modul wird übersprungen und behält seine letzten Backups.
+Der Kern wird jede Nacht zwischen 3 und 4 Uhr gesichert, die Module zwischen 3:30 und 4:30 Uhr (Uhrzeit des Servers). War der Server zu dieser Zeit aus, holt er das Backup beim nächsten Start nach. Backups, die älter als 14 Tage sind, löscht er; die 3 neuesten bleiben immer. Ein angehaltenes Modul wird übersprungen und behält seine letzten Backups. Wie die Kopie der Backups außer Haus eingerichtet wird, steht unter [Kopie außer Haus](/hilfe/backup-ausser-haus).
 
 ## Jetzt sichern {#jetzt-sichern}
 
@@ -57,4 +57,4 @@ Die erste Zeile zeigt, wann das nächste Backup läuft und wann das letzte lief.
 
 ## Wiederherstellen {#wiederherstellen}
 
-Wie du ein Backup prüfst, außer Haus kopierst und wiederherstellst, steht in der Anleitung [Backup und Wiederherstellung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md). Prüfe am besten einmal im Monat ein Backup mit der Identität: Nur ein geprüftes Backup ist ein Backup.
+Wie du ein Backup prüfst und wiederherstellst, steht in der Anleitung [Backup und Wiederherstellung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md). Prüfe am besten einmal im Monat ein Backup mit der Identität: Nur ein geprüftes Backup ist ein Backup.

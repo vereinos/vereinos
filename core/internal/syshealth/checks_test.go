@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"reflect"
 	"syscall"
@@ -49,6 +50,54 @@ func TestBackupCheck(t *testing.T) {
 				t.Fatalf("got %+v, want %s %s days %q", c, tt.level, tt.code, tt.days)
 			}
 		})
+	}
+}
+
+// Criterion 11 of K3-i: the off-site copy.
+func TestOffsiteCheck(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		st    OffsiteState
+		level Level
+		code  string
+		days  string
+	}{
+		{"not set up", OffsiteState{}, OK, CodeOffsiteOff, ""},
+		{"not set up, old status", OffsiteState{LastOK: t0.Add(-30 * day)}, OK, CodeOffsiteOff, ""},
+		{"set up, never ran", OffsiteState{Configured: true}, Warn, CodeOffsiteMissing, ""},
+		{"fresh", OffsiteState{Configured: true, LastRun: t0.Add(-hour), LastOK: t0.Add(-hour)}, OK, CodeOK, "0"},
+		{"exactly 48 h", OffsiteState{Configured: true, LastOK: t0.Add(-48 * hour)}, OK, CodeOK, "2"},
+		{"just over 48 h", OffsiteState{Configured: true, LastOK: t0.Add(-48*hour - time.Second)}, Warn, CodeOffsiteStale, "2"},
+		{"just over 7 days", OffsiteState{Configured: true, LastOK: t0.Add(-7*day - time.Second)}, Error, CodeOffsiteStale, "7"},
+		{"failed after success", OffsiteState{Configured: true, LastOK: t0.Add(-2 * day), LastRun: t0.Add(-hour), Failed: true, Code: "quota"}, Error, CodeOffsiteFailed, "2"},
+		{"failed, never succeeded", OffsiteState{Configured: true, LastRun: t0.Add(-hour), Failed: true, Code: "auth"}, Error, CodeOffsiteFailed, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := offsiteCheck(tt.st, t0)[0]
+			if c.ID != CheckBackupOffsite || c.Level != tt.level || c.Code != tt.code || c.Detail["days"] != tt.days {
+				t.Fatalf("got %+v, want %s %s days %q", c, tt.level, tt.code, tt.days)
+			}
+			if tt.code == CodeOffsiteFailed && c.Detail["code"] != tt.st.Code {
+				t.Errorf("detail %v", c.Detail)
+			}
+		})
+	}
+}
+
+type offsiteFunc func() (OffsiteState, error)
+
+func (f offsiteFunc) OffsiteState(context.Context) (OffsiteState, error) { return f() }
+
+func TestOffsiteUnreadable(t *testing.T) {
+	s, err := New(Options{Offsite: offsiteFunc(func() (OffsiteState, error) { return OffsiteState{}, errors.New("x") }), Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range []*Service{s, {log: slog.New(slog.DiscardHandler)}} {
+		c := src.offsite(context.Background(), t0)[0]
+		if c.ID != CheckBackupOffsite || c.Level != Unknown || c.Code != CodeBackupUnreadable {
+			t.Errorf("%+v", c)
+		}
 	}
 }
 

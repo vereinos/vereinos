@@ -36,6 +36,10 @@ const (
 	CodeBackupStale         = "backup_stale"
 	CodeBackupFailed        = "backup_failed"
 	CodeBackupUnreadable    = "backup_unreadable"
+	CodeOffsiteOff          = "offsite_off"
+	CodeOffsiteMissing      = "offsite_missing"
+	CodeOffsiteStale        = "offsite_stale"
+	CodeOffsiteFailed       = "offsite_failed"
 	CodeTLSOff              = "tls_off"
 	CodeTLSPending          = "tls_pending"
 	CodeTLSPaused           = "tls_paused"
@@ -66,6 +70,24 @@ type BackupState struct {
 // BackupSource tells the state of the backups of the core.
 type BackupSource interface {
 	BackupState(ctx context.Context) (BackupState, error)
+}
+
+// OffsiteState is what the source of the off-site copy knows (the status
+// file of vos-backup-offsite). Configured is false without its config; a
+// zero time means never.
+type OffsiteState struct {
+	Configured bool
+	LastRun    time.Time
+	LastOK     time.Time
+	// Failed tells that the last run failed, with the short code Code.
+	Failed bool
+	Code   string
+}
+
+// OffsiteSource tells the state of the copy of the backups off-site; an
+// error means its status file could not be read.
+type OffsiteSource interface {
+	OffsiteState(ctx context.Context) (OffsiteState, error)
 }
 
 // CertSource lists the hosts of the certificate manager (certs.Status).
@@ -187,6 +209,44 @@ func backupCheck(st BackupState, now time.Time) []Check {
 		return one(CheckBackup, Warn, CodeBackupStale, d)
 	}
 	return one(CheckBackup, OK, CodeOK, d)
+}
+
+func (s *Service) offsite(ctx context.Context, now time.Time) []Check {
+	if s.opts.Offsite == nil {
+		return one(CheckBackupOffsite, Unknown, CodeBackupUnreadable, nil)
+	}
+	st, err := s.opts.Offsite.OffsiteState(ctx)
+	if err != nil {
+		s.log.WarnContext(ctx, "syshealth: reading the state of the off-site copy failed", "err", errKind(err))
+		return one(CheckBackupOffsite, Unknown, CodeBackupUnreadable, nil)
+	}
+	return offsiteCheck(st, now)
+}
+
+// offsiteCheck judges the copy off-site with the thresholds of the
+// backups; not set up is fine, as it is optional.
+func offsiteCheck(st OffsiteState, now time.Time) []Check {
+	switch {
+	case !st.Configured:
+		return one(CheckBackupOffsite, OK, CodeOffsiteOff, nil)
+	case st.Failed && st.LastRun.After(st.LastOK):
+		d := map[string]string{"code": st.Code}
+		if !st.LastOK.IsZero() {
+			d["days"] = days(now.Sub(st.LastOK))
+		}
+		return one(CheckBackupOffsite, Error, CodeOffsiteFailed, d)
+	case st.LastOK.IsZero():
+		return one(CheckBackupOffsite, Warn, CodeOffsiteMissing, nil)
+	}
+	age := now.Sub(st.LastOK)
+	d := map[string]string{"days": days(age)}
+	switch {
+	case age > BackupErrorAge:
+		return one(CheckBackupOffsite, Error, CodeOffsiteStale, d)
+	case age > BackupWarnAge:
+		return one(CheckBackupOffsite, Warn, CodeOffsiteStale, d)
+	}
+	return one(CheckBackupOffsite, OK, CodeOK, d)
 }
 
 func (s *Service) tls(ctx context.Context, now time.Time) []Check {

@@ -47,11 +47,13 @@ func rank(l Level) int {
 
 // IDs of the checks; area of the events of each check.
 const (
-	CheckBackup     = "backup"
-	CheckTLS        = "tls"
-	CheckDisk       = "disk"
-	CheckModules    = "modules"
-	CheckCoreUpdate = "core_update"
+	CheckBackup = "backup"
+	// CheckBackupOffsite is the copy of the backups off-site.
+	CheckBackupOffsite = "backup_offsite"
+	CheckTLS           = "tls"
+	CheckDisk          = "disk"
+	CheckModules       = "modules"
+	CheckCoreUpdate    = "core_update"
 )
 
 // AreaTransport is the area of the refusals of a transport (Record).
@@ -136,6 +138,8 @@ func clean(d map[string]string) map[string]string {
 type Options struct {
 	// Backup tells the state of the backups.
 	Backup BackupSource
+	// Offsite tells the state of the copy of the backups off-site.
+	Offsite OffsiteSource
 	// TLSOff: the core does not serve TLS itself (own reverse proxy);
 	// Certs is not asked then.
 	TLSOff bool
@@ -289,7 +293,7 @@ func (s *Service) withEvents(r Report) Report {
 func (s *Service) compute(ctx context.Context, send bool) Report {
 	now := s.now().UTC()
 	var checks []Check
-	for _, run := range []func(context.Context, time.Time) []Check{s.backup, s.tls, s.disk, s.modules, s.coreUpdate} {
+	for _, run := range []func(context.Context, time.Time) []Check{s.backup, s.offsite, s.tls, s.disk, s.modules, s.coreUpdate} {
 		cctx, cancel := context.WithTimeout(ctx, s.opts.CheckTimeout)
 		checks = append(checks, run(cctx, now)...)
 		cancel()

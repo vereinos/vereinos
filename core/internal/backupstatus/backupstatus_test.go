@@ -28,12 +28,15 @@ func (f *fakeSup) BackupOverview(context.Context) (modules.BackupOverview, error
 // env is a recipients file made age ago (none for age 0) and an empty
 // backup directory of the core.
 type env struct {
-	recipients, coreDir string
+	recipients, coreDir         string
+	offsiteConfig, offsiteState string
 }
 
 func newEnv(t *testing.T, age time.Duration) env {
 	t.Helper()
-	e := env{recipients: filepath.Join(t.TempDir(), "backup-recipients.txt"), coreDir: t.TempDir()}
+	etc, state := t.TempDir(), t.TempDir()
+	e := env{recipients: filepath.Join(etc, "backup-recipients.txt"), coreDir: t.TempDir(),
+		offsiteConfig: filepath.Join(etc, "backup-offsite.json"), offsiteState: filepath.Join(state, "status.json")}
 	if age > 0 {
 		if _, _, err := backup.Keygen(e.recipients, now.Add(-age)); err != nil {
 			t.Fatal(err)
@@ -158,7 +161,7 @@ func TestReport(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			e, sup := tc.setup(t)
-			src, err := New(Options{Recipients: e.recipients, CoreDir: e.coreDir, Supervisor: sup, Now: func() time.Time { return now }})
+			src, err := New(Options{Recipients: e.recipients, CoreDir: e.coreDir, OffsiteConfig: e.offsiteConfig, OffsiteStatus: e.offsiteState, Supervisor: sup, Now: func() time.Time { return now }})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -189,7 +192,7 @@ func TestReportDetails(t *testing.T) {
 	e := newEnv(t, 10*24*time.Hour)
 	e.coreBackup(t, 47*time.Hour+59*time.Minute, true)
 	e.run(t, backup.FailedRun(now.Add(-time.Hour), backup.CodeNoRecipients))
-	src, _ := New(Options{Recipients: e.recipients, CoreDir: e.coreDir, Now: func() time.Time { return now }})
+	src, _ := New(Options{Recipients: e.recipients, CoreDir: e.coreDir, OffsiteConfig: e.offsiteConfig, OffsiteStatus: e.offsiteState, Now: func() time.Time { return now }})
 	p := src.Report(context.Background()).Parts[0]
 	if *p.AgeHours != 47 || !p.LastOK.Equal(now.Add(-47*time.Hour-59*time.Minute)) || !p.LastRun.Equal(now.Add(-time.Hour)) ||
 		p.Result != backup.RunFailed || p.Code != backup.CodeNoRecipients || !p.Warning {
