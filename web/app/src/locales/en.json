@@ -2327,7 +2327,7 @@
     "delete": "Delete now",
     "deleted": "The report has been deleted.",
     "readyHint": "You can download the ZIP file as often as you like within the 24 hours. After that, VereinOS deletes it by itself. Keep the downloaded file safe: it holds all your data.",
-    "noAccount": "This member has no account. The report holds the data of the core and of the modules that know members also without an account (such as for fees).",
+    "noAccount": "This member has no account. The report holds the data of the core and of the modules that know members also without an account (such as a fee management module).",
     "memberPart": "{{module}} (data about the member)",
     "problems_one": "There was a problem with {{count}} part. The report in the ZIP file names it:",
     "problems_other": "There were problems with {{count}} parts. The report in the ZIP file names them:",

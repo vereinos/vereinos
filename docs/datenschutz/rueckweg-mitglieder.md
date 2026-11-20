@@ -1,5 +1,7 @@
 # Verarbeitungsverzeichnis: Mitgliederregister und Zugehörigkeiten für Module (Kern)
 
+**Kurz für den Vorstand:** Module wie eine Beitragsverwaltung dürfen nach Ihrer Freigabe Namen, Ein- und Austritt, Mitgliedsnummer und Abteilungen aller Mitglieder lesen, auch derer ohne Konto. Wird ein Mitglied gelöscht oder bittet es um Auskunft, fragt der Kern diese Module automatisch mit.
+
 **Zweck:** Module, die mit allen Mitgliedern arbeiten, auch mit denen ohne Konto, etwa Beiträge oder eine Abteilungsverwaltung. Dafür liest ein Modul über den Rückweg das Mitgliederregister (`GET http://core:8080/api/v1/module/register`) und die Zugehörigkeiten zu Abteilungen (`GET http://core:8080/api/v1/module/memberships`), siehe [sdk/kern-erreichen.md](../../sdk/kern-erreichen.md#zugehörigkeiten). Eintrag im Verzeichnis: `member_register`.
 
 **Betroffene:** alle Mitglieder im Register des Kerns, mit oder ohne Konto: aktive und ausgetretene innerhalb der [Löschfrist](../mitglieder.md#löschfrist). Ein gelöschtes Mitglied fehlt ab dem nächsten Abruf.

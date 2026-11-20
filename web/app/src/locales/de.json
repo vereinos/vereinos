@@ -2327,7 +2327,7 @@
     "delete": "Jetzt löschen",
     "deleted": "Die Auskunft ist gelöscht.",
     "readyHint": "Du kannst die ZIP-Datei innerhalb der 24 Stunden beliebig oft herunterladen. Danach löscht VereinOS sie von selbst. Bewahre die heruntergeladene Datei sicher auf: Sie enthält alle deine Daten.",
-    "noAccount": "Dieses Mitglied hat kein Konto. Die Auskunft enthält die Daten des Kerns und der Module, die Mitglieder auch ohne Konto kennen (etwa für Beiträge).",
+    "noAccount": "Dieses Mitglied hat kein Konto. Die Auskunft enthält die Daten des Kerns und der Module, die Mitglieder auch ohne Konto kennen (etwa eine Beitragsverwaltung).",
     "memberPart": "{{module}} (Daten zum Mitglied)",
     "problems_one": "Bei {{count}} Teil gab es ein Problem. Der Bericht in der ZIP-Datei nennt es:",
     "problems_other": "Bei {{count}} Teilen gab es Probleme. Der Bericht in der ZIP-Datei nennt sie:",

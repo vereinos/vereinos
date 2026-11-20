@@ -91,9 +91,9 @@ func erasePreview(a *auth.Service, er *erasure.Service) func(ctx context.Context
 // deleted and its erasure queued; one gone is only queued, so the modules
 // erase it. A member still there is erased with its account; one gone is
 // only queued as well, so the modules that know members erase it under
-// its pseudonym, which needs no row of the member. A row goes with its erasure; the last account holding
-// admin stays, with its member, until a later start. Errors are joined;
-// the other rows go on.
+// its pseudonym, which needs no row of the member. A row goes with its
+// erasure; the last account holding admin stays, with its member, until a
+// later start. Errors are joined; the other rows go on.
 func replayErasures(ctx context.Context, m *members.Service, a *auth.Service, er *erasure.Service) error {
 	targets, err := er.Replays(ctx)
 	if err != nil || len(targets) == 0 {

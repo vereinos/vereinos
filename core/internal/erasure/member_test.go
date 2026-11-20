@@ -175,3 +175,35 @@ func TestMemberModulePurged(t *testing.T) {
 	}
 	e.noSecrets()
 }
+
+// A module reinstalled in the second its purge finished keeps its row: since
+// has whole seconds, so it cannot tell whether the manifest came after.
+func TestMemberModulePurgedSameSecond(t *testing.T) {
+	e := newEnv(t)
+	e.addModuleWith("beitraege", withRegister, erased("beitraege"))
+	var since string
+	if err := e.st.DB().QueryRow(`SELECT since FROM erasure_member_modules WHERE module_id = 'beitraege'`).Scan(&since); err != nil {
+		t.Fatal(err)
+	}
+	at, err := time.Parse(time.RFC3339, since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, c := range []struct {
+		name     string
+		finished time.Time
+		want     int
+	}{
+		{"same second", at.Add(999 * time.Millisecond), 1},
+		{"second before", at.Add(-time.Second), 1},
+		{"next second", at.Add(time.Second), 0},
+	} {
+		if err := e.svc.ModulePurged(ctx, "beitraege", c.finished); err != nil {
+			t.Fatal(err)
+		}
+		if n := e.count("erasure_member_modules"); n != c.want {
+			t.Fatalf("%s: %d member modules, want %d", c.name, n, c.want)
+		}
+	}
+}

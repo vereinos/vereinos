@@ -253,7 +253,7 @@ function CatalogEntry({
           <ul className="list-disc ps-5 text-body-medium" data-permissions="">
             {m.permissions.map((p) => {
               const key = permissionLabelKey(p);
-              return <li key={p}>{key ? t(key) : <code className="wrap-anywhere">{p}</code>}</li>;
+              return <li key={p} className="wrap-anywhere">{key ? t(key) : <code>{p}</code>}</li>;
             })}
           </ul>
         </div>

@@ -673,7 +673,10 @@ func (s *Service) ModulePurged(ctx context.Context, module string, finished time
 		if _, err := tx.ExecContext(ctx, `DELETE FROM erasure_kept_modules WHERE module_id = ? AND since <= ?`, module, formatTime(finished)); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM erasure_member_modules WHERE module_id = ? AND since <= ?`, module, formatTime(finished))
+		// Strictly before: since has whole seconds, and a reinstall in the
+		// second the purge finished must keep its row. A row kept too long
+		// costs only a waiting part.
+		_, err = tx.ExecContext(ctx, `DELETE FROM erasure_member_modules WHERE module_id = ? AND since < ?`, module, formatTime(finished))
 		return err
 	})
 	if err != nil {
