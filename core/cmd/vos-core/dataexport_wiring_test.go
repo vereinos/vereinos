@@ -43,7 +43,7 @@ func TestDataExportWiring(t *testing.T) {
 	if c.inbox, err = newInbox(st, c.audit, testKey, dataDir, 0, c.notify); err != nil {
 		t.Fatal(err)
 	}
-	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.departments, c.groups, c.oidc, c.audit)
+	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.departments, c.groups, c.broadcast, c.oidc, c.audit)
 	if err != nil {
 		t.Fatal(err)
 	}

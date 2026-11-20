@@ -29,6 +29,7 @@ import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } f
 import { MEMBERS_PATH } from '@/lib/members';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { BACKUP_PATH } from '@/lib/backup';
+import { BROADCAST_PATH, RIGHT_MAIL_BROADCAST, UNSUBSCRIBE_PATH } from '@/lib/broadcast';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
@@ -54,6 +55,7 @@ import { AdminInboxProtocolPage } from '@/pages/admin-inbox-protocol';
 import { AdminMailPage } from '@/pages/admin-mail';
 import { AdminModulesPage } from '@/pages/admin-modules';
 import { AdminBackupPage } from '@/pages/admin-backup';
+import { AdminBroadcastPage } from '@/pages/admin-broadcast';
 import { AdminPrintListPage } from '@/pages/admin-print-list';
 import { AdminRecordsPage } from '@/pages/admin-records';
 import { AdminTransportPage } from '@/pages/admin-transport';
@@ -86,6 +88,7 @@ import { RolesPage } from '@/pages/roles';
 import { SECURITY_PATH, SecurityPage } from '@/pages/security';
 import { SetupPage } from '@/pages/setup';
 import { SignInPage } from '@/pages/sign-in';
+import { UnsubscribePage } from '@/pages/unsubscribe';
 
 // xterm is large and only for a few accounts: the terminal page and xterm
 // come in a chunk of their own, loaded when the page opens.
@@ -148,6 +151,8 @@ export function App() {
           <Route path={GUEST_PATH} element={<GuestAcceptPage />} />
           {/* Outside the guard: the help is needed when signing in does not work yet (domain, certificate). */}
           <Route path={HELP_PATH} element={<HelpPage />} />
+          {/* Outside the guard: the link in a club mail, for members with or without an account. */}
+          <Route path={UNSUBSCRIBE_PATH} element={<UnsubscribePage />} />
           <Route path={`${HELP_PATH}/:id`} element={<HelpPage />} />
           <Route path="/sicherheit" element={<ToSecurity />} />
           {MOVED.map((m) => (
@@ -249,6 +254,9 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_TERMINAL_USE]} />}>
                 <Route path={TERMINAL_PATH} element={<LazyTerminal />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_MAIL_BROADCAST]} somewhere />}>
+                <Route path={BROADCAST_PATH} element={<AdminBroadcastPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_TRANSPORT_APPLY]} />}>
                 <Route path={TRANSPORT_PATH} element={<AdminTransportPage />} />

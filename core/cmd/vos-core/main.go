@@ -68,6 +68,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/backchannel"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
+	"codeberg.org/oerm/vereinos/core/internal/broadcast"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
@@ -359,7 +360,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() {
-		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), guestsPurgeJob(c.guests), departmentsPurgeJob(c.departments), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp), coreUpdatePurgeJob(c.coreUpdate)))
+		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), guestsPurgeJob(c.guests), departmentsPurgeJob(c.departments), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp), coreUpdatePurgeJob(c.coreUpdate), broadcastPurgeJob(c.broadcast)))
 	})
 	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
@@ -375,6 +376,8 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	// Updates whose end the core missed while it was down.
 	wg.Go(func() { c.modulesAPI.SettleUpdates(ctx) })
 	wg.Go(func() { c.health.Run(ctx) })
+	// Runs left open by a stop go on with the first step.
+	wg.Go(func() { c.broadcast.Run(ctx) })
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
@@ -654,6 +657,9 @@ type core struct {
 	club *club.Service
 	// mail is the mailbox of the club (SMTP sender).
 	mail *mail.Service
+	// broadcast sends club mail to departments and groups
+	// (broadcast_wiring.go).
+	broadcast *broadcast.Service
 	// ai is the AI provider of the assistants and its setup.
 	ai *ai.Service
 	// clients finds the client address of requests (trusted_proxies).
@@ -837,6 +843,10 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	authSvc.SetInviteMailer(inviteMailer)
+	broadcastSvc, err := newBroadcast(st, auditLog, key, cfg.PublicURL, membersSvc, mailSvc, clubSvc)
+	if err != nil {
+		return nil, err
+	}
 	oidcProvider, err := oidc.New(context.Background(), st, auditLog, oidc.Options{
 		Issuer:   cfg.PublicURL,
 		Key:      key,
@@ -889,7 +899,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	membersSvc.SetBeforeEraseNow(withGuestsEraseNow(guestsSvc, eraseNowHook(authSvc, inboxSvc, erasureSvc)))
 	membersSvc.SetErasePreview(erasePreview(authSvc, erasureSvc))
 	authSvc.SetBeforeAccountDelete(withGuestsDelete(guestsSvc, accountDeleteHook(erasureSvc)))
-	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, inboxSvc, departmentsSvc, groupsSvc, oidcProvider, auditLog)
+	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, inboxSvc, departmentsSvc, groupsSvc, broadcastSvc, oidcProvider, auditLog)
 	if err != nil {
 		return nil, err
 	}
@@ -909,7 +919,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, broadcast: broadcastSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	// The MCP gateway lists the events of the calendar (my_events).
@@ -1173,6 +1183,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	broadcastAPIs, err := wireBroadcast(c.broadcast, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	guestsAPIs, err := guestsAPI(c, authz)
 	if err != nil {
 		return nil, nil, err
@@ -1254,7 +1268,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
 		server.WithAPI(terminal.Path, c.terminal),
 		server.WithCanonicalHost(c.publicURL, c.clients.TrustedPeer),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, groupsAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp), healthAPIs)...)...))))
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, departmentsAPIs, groupsAPIs, broadcastAPIs, guestsAPIs, wireStand(c, authz), mcpAPIs(c.mcp), healthAPIs)...)...))))
 	c.terminal.SetCoreHandler(h)
 	return h, back, nil
 }

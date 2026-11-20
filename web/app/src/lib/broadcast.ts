@@ -1,0 +1,167 @@
+// Club mail to a department or a group (/api/v1/mail/broadcasts,
+// docs/e-mail.md "Rundmail"). Needs core.mail.broadcast, for a group
+// club-wide; sending needs a freshly confirmed session. The core sends one
+// mail per member and never returns addresses, names or contents.
+import { ADMIN_PATH } from './admin';
+import { apiCall } from './api';
+import { ApiError } from './auth';
+
+const BASE = '/api/v1/mail/broadcasts';
+const UNSUBSCRIBE = '/api/v1/mail/unsubscribe';
+
+export const BROADCAST_PATH = `${ADMIN_PATH}/rundmail`;
+/** The page of the link in every club mail; reachable without signing in. */
+export const UNSUBSCRIBE_PATH = '/abmelden';
+
+export const RIGHT_MAIL_BROADCAST = 'core.mail.broadcast';
+
+/** Limits of the core (broadcast.MaxSubjectLen, MaxTextLen). */
+export const MAX_SUBJECT = 200;
+export const MAX_TEXT = 20_000;
+
+export type TargetKind = 'department' | 'group';
+export interface Target {
+  kind: TargetKind;
+  id: string;
+}
+export interface TargetOption {
+  id: string;
+  /** For a department its path from the top, "Fußball / Jugend". */
+  name: string;
+}
+export type MailboxState = 'ready' | 'not_configured' | 'password_missing';
+export interface Targets {
+  departments: TargetOption[];
+  /** Only with the right club-wide. */
+  groups: TargetOption[];
+  mailbox: MailboxState;
+}
+export interface Preview {
+  recipients: number;
+  noAddress: number;
+  objected: number;
+}
+export const RUN_STATUSES = ['queued', 'sending', 'done', 'cancelled', 'aborted'] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+export interface Run {
+  id: string;
+  target: Target;
+  /** "" once the target was deleted. */
+  targetName: string;
+  status: RunStatus;
+  recipients: number;
+  sent: number;
+  failed: number;
+  skippedObjection: number;
+  skippedNoAddress: number;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+const isString = (v: unknown): v is string => typeof v === 'string';
+const isNumber = (v: unknown): v is number => typeof v === 'number';
+const bad = () => new ApiError(200, 'invalid_response');
+
+function toOptions(v: unknown): TargetOption[] {
+  if (!Array.isArray(v)) throw bad();
+  return v.map((o) => {
+    const r = (o ?? {}) as Record<string, unknown>;
+    if (!isString(r.id) || !isString(r.name)) throw bad();
+    return { id: r.id, name: r.name };
+  });
+}
+
+export async function getTargets(signal?: AbortSignal): Promise<Targets> {
+  const b = ((await apiCall('GET', `${BASE}/targets`, undefined, signal)) ?? {}) as Record<string, unknown>;
+  const mailbox = b.mailbox;
+  if (mailbox !== 'ready' && mailbox !== 'not_configured' && mailbox !== 'password_missing') throw bad();
+  return { departments: toOptions(b.departments), groups: toOptions(b.groups), mailbox };
+}
+
+export async function previewBroadcast(target: Target): Promise<Preview> {
+  const b = ((await apiCall('POST', `${BASE}/preview`, { target })) ?? {}) as Record<string, unknown>;
+  if (!isNumber(b.recipients) || !isNumber(b.no_address) || !isNumber(b.objected)) throw bad();
+  return { recipients: b.recipients, noAddress: b.no_address, objected: b.objected };
+}
+
+/** Queues the run; 403 reauth_required without a fresh session. */
+export async function sendBroadcast(input: { target: Target; subject: string; text: string; lang: 'de' | 'en' }): Promise<string> {
+  const b = ((await apiCall('POST', BASE, input)) ?? {}) as Record<string, unknown>;
+  if (!isString(b.id)) throw bad();
+  return b.id;
+}
+
+function toRun(v: unknown): Run {
+  const r = (v ?? {}) as Record<string, unknown>;
+  const t = (r.target ?? {}) as Record<string, unknown>;
+  if (
+    !isString(r.id) ||
+    (t.kind !== 'department' && t.kind !== 'group') ||
+    !isString(t.id) ||
+    !isString(r.target_name) ||
+    !RUN_STATUSES.includes(r.status as RunStatus) ||
+    !isNumber(r.recipients) ||
+    !isNumber(r.sent) ||
+    !isNumber(r.failed) ||
+    !isNumber(r.skipped_objection) ||
+    !isNumber(r.skipped_no_address) ||
+    !isString(r.created_at) ||
+    !(r.finished_at === null || isString(r.finished_at))
+  ) {
+    throw bad();
+  }
+  return {
+    id: r.id,
+    target: { kind: t.kind, id: t.id },
+    targetName: r.target_name,
+    status: r.status as RunStatus,
+    recipients: r.recipients,
+    sent: r.sent,
+    failed: r.failed,
+    skippedObjection: r.skipped_objection,
+    skippedNoAddress: r.skipped_no_address,
+    createdAt: r.created_at,
+    finishedAt: r.finished_at,
+  };
+}
+
+export async function listBroadcasts(signal?: AbortSignal): Promise<Run[]> {
+  const b = ((await apiCall('GET', BASE, undefined, signal)) ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(b.runs)) throw bad();
+  return b.runs.map(toRun);
+}
+
+export async function cancelBroadcast(id: string): Promise<void> {
+  await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/cancel`);
+}
+
+/** Records the objection of the member of token; the core answers the same for any token. */
+export async function unsubscribe(token: string): Promise<void> {
+  await apiCall('POST', UNSUBSCRIBE, { token });
+}
+
+/** Whether the run is still open. */
+export const isOpen = (r: Run) => r.status === 'queued' || r.status === 'sending';
+
+// The introduction of the page: "later" hides it for this visit, "not now"
+// for good in this browser; the page has a button to show it again. Only a
+// flag, no personal data.
+const INTRO_KEY = 'vereinos.broadcastIntro';
+export type IntroState = 'open' | 'dismissed';
+
+export function loadIntro(): IntroState {
+  try {
+    return window.localStorage.getItem(INTRO_KEY) === 'dismissed' ? 'dismissed' : 'open';
+  } catch {
+    return 'open';
+  }
+}
+
+export function saveIntro(state: IntroState): void {
+  try {
+    if (state === 'dismissed') window.localStorage.setItem(INTRO_KEY, state);
+    else window.localStorage.removeItem(INTRO_KEY);
+  } catch {
+    // Blocked storage: the choice holds for this visit.
+  }
+}

@@ -126,15 +126,25 @@ func TestMigration0046ScopedRoles(t *testing.T) {
 }
 
 func TestScopedRoleTriggerMessages(t *testing.T) {
-	sqlText, err := fs.ReadFile(embeddedMigrations(), "0046_scoped_roles.sql")
-	if err != nil {
-		t.Fatal(err)
+	// 0047 created the triggers of the scopable rights again; their
+	// messages stay those of 0046.
+	texts := map[string]string{}
+	for _, name := range []string{"0046_scoped_roles.sql", "0047_mail_broadcast.sql"} {
+		b, err := fs.ReadFile(embeddedMigrations(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[name] = string(b)
 	}
 	for _, msg := range []string{msgScopedAdmin, msgScopedNotScoped, msgScopedFixed, msgScopedLeaving, msgScopedNoAccount,
 		msgScopedLocked, msgScopedGuest, msgScopedDeleteAcct, msgScopedLockAcct} {
-		if !strings.Contains(string(sqlText), "'"+msg+"'") {
+		if !strings.Contains(texts["0046_scoped_roles.sql"], "'"+msg+"'") {
 			t.Errorf("%q is not a message of 0046", msg)
 		}
+	}
+	latest := texts["0047_mail_broadcast.sql"]
+	if n := strings.Count(latest, "'"+msgScopedNotScoped+"'"); n != 3 {
+		t.Errorf("0047 raises %q %d times, want 3", msgScopedNotScoped, n)
 	}
 	// The triggers list exactly the scopable rights of package access.
 	var quoted []string
@@ -142,10 +152,59 @@ func TestScopedRoleTriggerMessages(t *testing.T) {
 		quoted = append(quoted, "'"+string(r)+"'")
 	}
 	list := `NOT IN (` + strings.Join(quoted, ", ") + `)`
-	if n := strings.Count(string(sqlText), list); n != 3 {
-		t.Errorf("%s appears %d times in 0046, want 3 (one per trigger)", list, n)
+	if n := strings.Count(latest, list); n != 3 {
+		t.Errorf("%s appears %d times in 0047, want 3 (one per trigger)", list, n)
 	}
-	if strings.Count(string(sqlText), "NOT IN (") != 3 {
-		t.Error("0046 lists rights in a trigger that does not match access.ScopableRights")
+	if strings.Count(latest, "NOT IN (") != 3 {
+		t.Error("0047 lists rights in a trigger that does not match access.ScopableRights")
+	}
+}
+
+// Migration 0047 on a database at 0046 that already has a scoped role:
+// a role with core.mail.broadcast can be assigned with a scope and get the
+// right later, core.groups.read still cannot (AC 2).
+func TestMigration0047ScopableMailBroadcast(t *testing.T) {
+	const (
+		mem    = "00000000-0000-4000-8000-0000000000a1"
+		acc    = "00000000-0000-4000-8000-0000000000c1"
+		dept   = "00000000-0000-4000-8000-0000000000d1"
+		stamp  = "'2026-11-19T08:00:00Z'"
+		insert = `INSERT INTO scoped_role_assignments (principal_id, role_id, department_id, created_at) VALUES `
+	)
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0047")); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db,
+		`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES ('`+mem+`', 'A', 'A', '2020-01-01', `+stamp+`, `+stamp+`)`,
+		`INSERT INTO accounts (id, display_name, created_at, member_id) VALUES ('`+acc+`', 'A', `+stamp+`, '`+mem+`')`,
+		`INSERT INTO departments (id, key, name, created_at, updated_at) VALUES ('`+dept+`', 'fussball', 'Fußball', `+stamp+`, `+stamp+`)`,
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('leitung', 'Leitung', 0, `+stamp+`, `+stamp+`)`,
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('rundmail', 'Rundmail', 0, `+stamp+`, `+stamp+`)`,
+		`INSERT INTO role_rights (role_id, "right") VALUES ('leitung', 'core.members.read')`,
+		`INSERT INTO role_rights (role_id, "right") VALUES ('rundmail', 'core.mail.broadcast')`,
+		insert+`('`+acc+`', 'leitung', '`+dept+`', `+stamp+`)`)
+	if _, err := db.Exec(insert + `('` + acc + `', 'rundmail', '` + dept + `', ` + stamp + `)`); !hasMsg(err, msgScopedNotScoped) {
+		t.Fatalf("before 0047: err = %v", err)
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db,
+		insert+`('`+acc+`', 'rundmail', '`+dept+`', `+stamp+`)`,
+		`INSERT INTO role_rights (role_id, "right") VALUES ('leitung', 'core.mail.broadcast')`)
+	for _, q := range []string{
+		`INSERT INTO role_rights (role_id, "right") VALUES ('rundmail', 'core.groups.read')`,
+		`UPDATE role_rights SET "right" = 'core.groups.read' WHERE role_id = 'leitung' AND "right" = 'core.mail.broadcast'`,
+	} {
+		if _, err := db.Exec(q); !hasMsg(err, msgScopedNotScoped) {
+			t.Errorf("%s: err = %v", q, err)
+		}
+	}
+	for _, table := range []string{"mail_objections", "mail_broadcasts", "mail_broadcast_recipients"} {
+		if !tableExists(t, db, table) {
+			t.Errorf("no table %s after 0047", table)
+		}
 	}
 }

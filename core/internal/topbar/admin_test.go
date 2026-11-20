@@ -150,6 +150,8 @@ func TestAdminEntryScoped(t *testing.T) {
 		// Writing alone within a scope is not in ScopedAdminRights.
 		"erika": {access.MembersWrite: {"d-fussball"}},
 	}
+	// Club mail to a department is administration, too.
+	mailScopes := map[string]map[access.Right][]string{"erika": {access.MailBroadcast: {"d-tennis"}}}
 	tests := []struct {
 		name    string
 		rights  Rights
@@ -158,6 +160,7 @@ func TestAdminEntryScoped(t *testing.T) {
 	}{
 		{"members read for a department", scopedRights{base, scopes, false}, "klaus", true},
 		{"only another scoped right", scopedRights{base, scopes, false}, "erika", false},
+		{"club mail for a department", scopedRights{base, mailScopes, false}, "erika", true},
 		{"no scope", scopedRights{base, scopes, false}, "kassierer", false},
 		{"club-wide right", scopedRights{base, scopes, false}, "maria", true},
 		{"scope fails: no tile, still 200", scopedRights{base, scopes, true}, "klaus", false},

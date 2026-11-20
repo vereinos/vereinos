@@ -36,6 +36,10 @@ If the mailbox is set up and an email address is stored with the member, the **I
 
 VereinOS sends invitations only to the address stored with the member, never to another one. The email names the club, the link and until when it is valid, but not who invited. At most 30 invitations per account and 100 in all go out by email per hour. If the address is missing, add it to the member; the administration turns on the field Email under the member details.
 
+## Club mail {#rundmail}
+
+How to write to the members of a department or group is under [Club mail](/hilfe/rundmail).
+
 ## If it does not work {#fehler}
 
 - **Server unreachable:** server or port are wrong, or a firewall blocks the port.

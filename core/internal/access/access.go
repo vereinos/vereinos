@@ -107,11 +107,17 @@ const (
 	// needs, and the age tells more than most tasks need. It requires
 	// MembersRead.
 	MembersBirthdate Right = "core.members.birthdate"
+	// MailBroadcast sends a club mail through the mailbox of the club to a
+	// department with its sub-departments or to a group, and shows the
+	// own runs (docs/e-mail.md, "Rundmail"). It may be given with a scope;
+	// groups as target and the runs of others need it club-wide. Sending
+	// needs a freshly confirmed session.
+	MailBroadcast Right = "core.mail.broadcast"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate, MailBroadcast}
 }
 
 // requires are the direct prerequisites of core rights: a role that holds
@@ -143,7 +149,7 @@ func Explicit(right Right) bool { return right == MCPUse }
 // (clubexport, GET /api/v1/club-export/kinds "wizard"), nothing else. The UI
 // only follows this list: every API still checks its own right.
 func AdminRights() []Right {
-	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply, DepartmentsWrite, GroupsRead, GroupsWrite}
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply, DepartmentsWrite, GroupsRead, GroupsWrite, MailBroadcast}
 }
 
 // ScopedAdminRights returns the administration rights that also open the
@@ -151,7 +157,7 @@ func AdminRights() []Right {
 // new slice: the core filters what they show by the scope. Every other
 // right of AdminRights counts club-wide only. SCOPED_ADMIN_RIGHTS in the
 // web UI lists the same.
-func ScopedAdminRights() []Right { return []Right{MembersRead} }
+func ScopedAdminRights() []Right { return []Right{MembersRead, MailBroadcast} }
 
 // Principal is who made the request. The audit log will need it for "who".
 type Principal struct {

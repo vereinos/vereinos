@@ -476,6 +476,34 @@ var Core = &Doc{
 			ThirdCountryTransfers: []Transfer{},
 		},
 		{
+			ID:      "mail_broadcast",
+			Storage: "mail_broadcasts",
+			Purpose: Text{
+				De: "Rundmails des Vereins an die Mitglieder einer Abteilung (mit Unterabteilungen) oder einer Gruppe, je Mitglied eine eigene Nachricht über das Vereinspostfach, und der Widerspruch eines Mitglieds gegen solche Rundmails (Art. 21 DSGVO).",
+				En: "Club mail to the members of a department (with its sub-departments) or of a group, one message per member through the club's mailbox, and the objection of a member to such mail (Art. 21 GDPR).",
+			},
+			DataCategories: Text{
+				De: "Je Versandlauf: Ziel (Abteilung oder Gruppe), Kennung des sendenden Kontos, Sprache, Status, Zähler (Empfänger, gesendet, fehlgeschlagen, ausgelassen wegen Widerspruch oder fehlender Adresse), Anlage- und Endzeitpunkt. Betreff und Text nur, bis der Lauf endet; die Warteschlange enthält nur Kennungen der Mitglieder. Die Adresse liest der Kern erst beim Versand jeder Mail aus dem Mitgliedsfeld E-Mail (member_email) und speichert sie nicht. Widerspruch: Mitglied, Zeitpunkt und Weg (Link in der Mail oder Vorstand). Hinweis: Der Name einer Abteilung oder Gruppe kann auf besondere Kategorien hindeuten (Art. 9 DSGVO).",
+				En: "Per run: target (department or group), identifier of the sending account, language, status, counters (recipients, sent, failed, left out for an objection or a missing address), times of creation and end. Subject and text only until the run ends; the queue holds identifiers of members only. The core reads the address from the member field e-mail (member_email) only when it sends each mail and does not store it. Objection: member, time and way (link in the mail or board). Note: the name of a department or group can hint at special categories (Art. 9 GDPR).",
+			},
+			DataSubjects: Text{De: "Mitglieder der Abteilung oder Gruppe; die sendende Person.", En: "Members of the department or group; the sending person."},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an der Organisation des Vereins), soweit nicht schon Mitgliedschaftspflicht (lit. b); Widerspruch nach Art. 21 jederzeit über den Link in jeder Rundmail. Widerspruch: Art. 6 Abs. 1 lit. c (Art. 21 Abs. 3).",
+				En: "Art. 6(1)(f) GDPR (legitimate interest in organising the club), where it is not already a duty of membership ((b)); objection under Art. 21 at any time through the link in every club mail. Objection: Art. 6(1)(c) (Art. 21(3)).",
+			},
+			Retention: Text{
+				De: "Betreff und Text bis zum Ende des Laufs, die Warteschlange ebenso; Läufe mit Zählern 1 Jahr. Der Widerspruch bleibt, solange das Mitglied gespeichert ist, und wird mit ihm gelöscht. Einträge im Prüfprotokoll (mail.broadcast*, mail.objection) folgen dessen Frist. Sicherungen enthalten die Daten bis zu 14 Tage länger.",
+				En: "Subject and text until the run ends, the queue as well; runs with counters 1 year. The objection stays as long as the member is stored and is erased with it. Entries of the audit log (mail.broadcast*, mail.objection) follow its retention. Backups hold the data up to 14 days longer.",
+			},
+			RetentionDays: days(365),
+			Recipients: Text{
+				De: "Der Anbieter des Vereinspostfachs (eingetragener SMTP-Server) erhält je Mail Adresse, Betreff und Text. Im Verein sieht die sendende Person nur Zahlen, keine Namen oder Adressen.",
+				En: "The provider of the club's mailbox (the SMTP server set up) receives address, subject and text of each mail. In the club the sending person sees numbers only, no names or addresses.",
+			},
+			RecipientCategories:   []string{CategoryProcessor},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
 			ID:      "backups",
 			Storage: "backups",
 			Purpose: Text{

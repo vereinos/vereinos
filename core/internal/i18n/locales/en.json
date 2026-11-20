@@ -10,6 +10,12 @@
       "intro": "you are invited to create your account at {{club}}.",
       "introNoClub": "you are invited to create your account in VereinOS.",
       "body": "Hello,\n\n{{intro}} Open this link and follow the steps:\n\n{{link}}\n\nThe link is valid until {{date}} at {{time}} and only once. Do not pass it on.\n\nIf you did not expect this, ignore this message."
+    },
+    "broadcast": {
+      "footer": "You get this club mail as a member of {{club}}, {{target}}.",
+      "footerNoClub": "You get this club mail as a member, {{target}}.",
+      "unsubscribe": "Stop getting club mails: {{link}}",
+      "unknownTarget": "recipients deleted"
     }
   },
   "dataexport": {
@@ -89,7 +95,8 @@
       "department_memberships": "Core: departments",
       "helpers": "Core: helpers and hosts",
       "groups": "Core: groups",
-      "scoped_roles": "Core: roles with a scope"
+      "scoped_roles": "Core: roles with a scope",
+      "mail_objection": "Core: objection to club mail"
     },
     "sstatus": {
       "ok": "complete",

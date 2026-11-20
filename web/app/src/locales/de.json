@@ -32,7 +32,8 @@
     "groups": "Gruppen",
     "structureTabs": "Abteilungen und Gruppen",
     "system": "System",
-    "backup": "Backup"
+    "backup": "Backup",
+    "broadcast": "Rundmail"
   },
   "settings": {
     "title": "Einstellungen",
@@ -720,7 +721,8 @@
       "core_groups_read": "Gruppen und ihre Mitglieder ansehen: Gruppen von Hand und Regelgruppen mit ihren Mitgliedern und die Gruppen eines Mitglieds",
       "core_groups_write": "Gruppen verwalten: anlegen, umbenennen und löschen, die Regel einer Regelgruppe ändern und Mitglieder in Gruppen von Hand aufnehmen und entfernen",
       "core_calendar_manage": "Termine pflegen: Vereinstermine im Kalender für eine Person, eine Rolle oder alle anlegen, ändern und löschen; Personen auswählen geht nur zusätzlich mit „Konten sehen“",
-      "core_members_birthdate": "Geburtsdatum von Mitgliedern sehen und ändern, wenn der Verein es erfasst; Name, Anschrift und Geburtsdatum zusammen sind besonders schutzbedürftig, deshalb ein eigenes Recht"
+      "core_members_birthdate": "Geburtsdatum von Mitgliedern sehen und ändern, wenn der Verein es erfasst; Name, Anschrift und Geburtsdatum zusammen sind besonders schutzbedürftig, deshalb ein eigenes Recht",
+      "core_mail_broadcast": "Rundmail senden: den Mitgliedern einer Abteilung (mit Unterabteilungen) oder einer Gruppe über das Vereinspostfach schreiben und die eigenen Versandläufe sehen; auch nur für eine Abteilung vergebbar, Gruppen nur vereinsweit"
     },
     "rightShort": {
       "core_members_read": "Mitglieder lesen",
@@ -744,7 +746,8 @@
       "core_groups_read": "Gruppen ansehen",
       "core_groups_write": "Gruppen verwalten",
       "core_calendar_manage": "Termine pflegen",
-      "core_members_birthdate": "Geburtsdatum sehen"
+      "core_members_birthdate": "Geburtsdatum sehen",
+      "core_mail_broadcast": "Rundmail senden"
     },
     "account": {
       "label": "Rollen",
@@ -1606,7 +1609,8 @@
       "backupTitle": "Noch keine Backups",
       "backupText": "Der Server sichert nichts, solange kein Backup-Schlüssel eingerichtet ist. Das Einrichten geht nur am Computer.",
       "backupStart": "Backup einrichten",
-      "backupNotNow": "Jetzt nicht"
+      "backupNotNow": "Jetzt nicht",
+      "broadcast": "Den Mitgliedern einer Abteilung oder Gruppe schreiben, je Mitglied eine eigene E-Mail."
     },
     "club": {
       "title": "Verein",
@@ -4714,5 +4718,132 @@
       "notNow": "Jetzt nicht",
       "failed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal."
     }
+  },
+  "broadcast": {
+    "title": "Rundmail",
+    "intro": "Schreib den Mitgliedern einer Abteilung oder Gruppe. Jedes Mitglied bekommt eine eigene E-Mail an die Adresse, die beim Verein hinterlegt ist.",
+    "help": "So funktioniert die Rundmail",
+    "loading": "Rundmail wird geladen …",
+    "retry": "Erneut versuchen",
+    "step": "Schritt {{n}} von {{of}}",
+    "next": "Weiter",
+    "back": "Zurück",
+    "toPreview": "Vorschau ansehen",
+    "send": "Senden",
+    "cancel": "Abbrechen",
+    "sent": "Die Rundmail ist unterwegs. Unten siehst du, wie weit der Versand ist.",
+    "wizard": {
+      "title": "Bevor du eine Rundmail schreibst",
+      "single": "Jedes Mitglied bekommt eine eigene E-Mail. Niemand sieht die Adressen der anderen.",
+      "objection": "Unter jeder Rundmail steht ein Link zum Abmelden. Wer sich abmeldet, bekommt keine Rundmails mehr.",
+      "stored": "Betreff und Text werden nach dem Versand gelöscht. Es bleiben nur Zahlen: wie viele E-Mails rausgingen.",
+      "scope": "Du kannst nur an die Abteilungen schreiben, für die du das Recht hast. Gruppen gehen nur mit dem Recht für den ganzen Verein.",
+      "mandatory": "Die Rundmail ist für freiwillige Mitteilungen. Einladungen zur Mitgliederversammlung und andere Mitteilungen, die die Satzung vorschreibt, schickst du bitte auf dem Weg, den die Satzung vorsieht: Wer Rundmails abbestellt hat, bekommt sie hier nicht.",
+      "start": "Verstanden, los geht's",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "laterNote": "Die Erklärung kommt beim nächsten Öffnen wieder.",
+      "notNowNote": "Die Erklärung kommt nicht mehr von selbst. Du findest sie jederzeit unter „Regeln anzeigen“.",
+      "show": "Regeln anzeigen"
+    },
+    "mailbox": {
+      "notConfigured": "Der Verein hat noch kein E-Mail-Postfach eingerichtet. Ohne Postfach kann VereinOS keine Rundmail verschicken.",
+      "passwordMissing": "Das Passwort des Vereinspostfachs fehlt. Ohne Passwort kann VereinOS keine Rundmail verschicken.",
+      "setUp": "Postfach einrichten",
+      "askBoard": "Bitte den Vorstand, das Postfach unter Verwaltung → Verein → E-Mail einzurichten."
+    },
+    "target": {
+      "title": "An wen geht die Rundmail?",
+      "label": "Empfänger",
+      "choose": "Bitte wählen",
+      "departments": "Abteilungen (mit Unterabteilungen)",
+      "groups": "Gruppen",
+      "hint": "Ausgetretene Mitglieder bekommen nichts.",
+      "none": "Es gibt keine Abteilung und keine Gruppe, an die du schreiben kannst."
+    },
+    "text": {
+      "title": "Was möchtest du schreiben?",
+      "to": "An: {{target}}",
+      "subject": "Betreff",
+      "text": "Text",
+      "textHint": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis mit Abmeldelink an."
+    },
+    "preview": {
+      "title": "Vorschau",
+      "recipients_one": "{{count}} Mitglied von {{target}} bekommt die Rundmail.",
+      "recipients_other": "{{count}} Mitglieder von {{target}} bekommen die Rundmail.",
+      "noAddress_one": "{{count}} Mitglied hat keine E-Mail-Adresse und bekommt nichts.",
+      "noAddress_other": "{{count}} Mitglieder haben keine E-Mail-Adresse und bekommen nichts.",
+      "objected_one": "{{count}} Mitglied hat Rundmails abbestellt.",
+      "objected_other": "{{count}} Mitglieder haben Rundmails abbestellt.",
+      "objectedNote": "Wer abbestellt hat, bekommt auch diese Rundmail nicht. Ist sie wichtig, erreiche diese Mitglieder auf anderem Weg, etwa per Brief oder Telefon.",
+      "footerLabel": "Diesen Hinweis fügt VereinOS unten an:",
+      "nobody": "Niemand würde die Rundmail bekommen. Wähle eine andere Abteilung oder Gruppe."
+    },
+    "footer": {
+      "member": "Du bekommst diese Rundmail als Mitglied von {{club}}, {{target}}.",
+      "memberNoClub": "Du bekommst diese Rundmail als Mitglied, {{target}}.",
+      "unsubscribe": "Keine Rundmails mehr bekommen: <persönlicher Link>"
+    },
+    "confirm": {
+      "title": "Rundmail senden?",
+      "text_one": "Die Rundmail geht an {{count}} Mitglied von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
+      "text_other": "Die Rundmail geht an {{count}} Mitglieder von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
+      "send": "Jetzt senden"
+    },
+    "field": {
+      "required": "Bitte ausfüllen.",
+      "too_long": "Das ist zu lang.",
+      "invalid": "Das passt so nicht.",
+      "invalid_chars": "Bitte nur eine Zeile und keine Steuerzeichen.",
+      "chooseTarget": "Bitte wähle eine Abteilung oder Gruppe."
+    },
+    "error": {
+      "load": "Die Rundmail konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "forbidden": "Dir fehlt das Recht „Rundmail senden“.",
+      "fields": "Bitte prüfe Betreff und Text.",
+      "not_found": "Diese Abteilung oder Gruppe gibt es nicht oder sie liegt nicht in deinem Bereich.",
+      "rate_limited": "Gerade geht keine weitere Rundmail: höchstens 5 am Tag je Person, 3 dürfen gleichzeitig warten, und höchstens 2 000 Empfänger. Versuche es später erneut.",
+      "limit": {
+        "recipients": "An so viele Mitglieder geht keine Rundmail: höchstens 2 000 Empfänger. Wähle eine kleinere Abteilung oder Gruppe.",
+        "per_day": "Du hast in den letzten 24 Stunden schon 5 Rundmails angelegt. Mehr geht nicht, versuche es morgen erneut.",
+        "queued": "Gerade warten schon 3 Rundmails auf den Versand. Versuche es in ein paar Minuten erneut."
+      },
+      "no_recipients": "Niemand würde die Rundmail bekommen.",
+      "not_configured": "Der Verein hat kein E-Mail-Postfach eingerichtet.",
+      "password_missing": "Das Passwort des Vereinspostfachs fehlt.",
+      "network": "Keine Verbindung zum Server. Bitte versuche es erneut.",
+      "generic": "Das hat nicht geklappt. Bitte versuche es erneut."
+    },
+    "status": {
+      "queued": "Wartet",
+      "sending": "Wird gesendet",
+      "done": "Fertig",
+      "cancelled": "Abgebrochen",
+      "aborted": "Abgebrochen wegen Fehlern"
+    },
+    "runs": {
+      "title": "Bisherige Rundmails",
+      "none": "Noch keine Rundmail.",
+      "deletedTarget": "Gelöschte Abteilung oder Gruppe",
+      "counters": "{{sent}} von {{recipients}} gesendet · {{failed}} fehlgeschlagen · {{objected}} abbestellt · {{noAddress}} ohne Adresse",
+      "cancel": "Abbrechen",
+      "cancelTitle": "Rundmail abbrechen?",
+      "cancelText": "Bereits verschickte E-Mails bleiben verschickt. Die übrigen gehen nicht mehr raus, Betreff und Text werden gelöscht.",
+      "cancelConfirm": "Rundmail abbrechen",
+      "cancelFailed": "Abbrechen hat nicht geklappt. Bitte versuche es erneut."
+    }
+  },
+  "unsubscribe": {
+    "title": "Rundmails abbestellen",
+    "text": "Du bekommst keine Rundmails mehr von {{club}}, sobald du auf den Knopf drückst.",
+    "textNoClub": "Du bekommst keine Rundmails deines Vereins mehr, sobald du auf den Knopf drückst.",
+    "note": "Persönliche Nachrichten, etwa Einladungen zu deinem Konto, kommen weiterhin.",
+    "confirm": "Keine Rundmails mehr bekommen",
+    "done": "Erledigt. Du bekommst keine Rundmails mehr von {{club}}. Möchtest du sie wieder bekommen, antworte auf eine Rundmail oder sprich jemanden aus dem Vorstand an.",
+    "doneNoClub": "Erledigt. Du bekommst keine Rundmails mehr. Möchtest du sie wieder bekommen, antworte auf eine Rundmail oder sprich jemanden aus dem Vorstand an.",
+    "noToken": "Der Link ist unvollständig. Öffne ihn bitte direkt aus der E-Mail.",
+    "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
+    "rateLimited": "Zu viele Versuche. Bitte warte eine Minute und versuche es erneut."
   }
 }

@@ -10,6 +10,12 @@
       "intro": "du bist eingeladen, dein Konto bei {{club}} anzulegen.",
       "introNoClub": "du bist eingeladen, dein Konto in VereinOS anzulegen.",
       "body": "Hallo,\n\n{{intro}} Öffne dazu diesen Link und folge den Schritten:\n\n{{link}}\n\nDer Link gilt bis {{date}} um {{time}} Uhr und nur einmal. Gib ihn nicht weiter.\n\nWenn du das nicht erwartest, ignoriere diese Nachricht."
+    },
+    "broadcast": {
+      "footer": "Du bekommst diese Rundmail als Mitglied von {{club}}, {{target}}.",
+      "footerNoClub": "Du bekommst diese Rundmail als Mitglied, {{target}}.",
+      "unsubscribe": "Keine Rundmails mehr bekommen: {{link}}",
+      "unknownTarget": "Empfängerkreis gelöscht"
     }
   },
   "dataexport": {
@@ -89,7 +95,8 @@
       "department_memberships": "Kern: Abteilungen",
       "helpers": "Kern: Helfer und Gastgeber",
       "groups": "Kern: Gruppen",
-      "scoped_roles": "Kern: Rollen mit Geltungsbereich"
+      "scoped_roles": "Kern: Rollen mit Geltungsbereich",
+      "mail_objection": "Kern: Widerspruch gegen Rundmails"
     },
     "sstatus": {
       "ok": "vollständig",

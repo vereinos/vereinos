@@ -36,6 +36,10 @@ Ist das Postfach eingerichtet und beim Mitglied eine E-Mail-Adresse hinterlegt, 
 
 VereinOS schickt Einladungen nur an die Adresse, die beim Mitglied steht, nie an eine andere. Die E-Mail nennt den Verein, den Link und bis wann er gilt, aber nicht, wer eingeladen hat. Pro Stunde gehen höchstens 30 Einladungen je Konto und 100 insgesamt per E-Mail. Fehlt die Adresse, trägst du sie am Mitglied ein; das Feld E-Mail schaltet die Verwaltung unter den Angaben zu Mitgliedern ein.
 
+## Rundmail {#rundmail}
+
+Wie du den Mitgliedern einer Abteilung oder Gruppe schreibst, steht unter [Rundmail](/hilfe/rundmail).
+
 ## Wenn es nicht klappt {#fehler}
 
 - **Server nicht erreichbar:** Server oder Port stimmen nicht, oder eine Firewall sperrt den Port.
