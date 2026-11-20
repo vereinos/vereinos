@@ -220,6 +220,7 @@ export const MODULE_PERMISSIONS = [
   'core.tiles.write',
   'core.inbox.deliver',
   'core.helpers.read',
+  'core.departments.read',
 ] as const;
 
 /** i18n key of a permission's text, or null for one this UI does not know. */

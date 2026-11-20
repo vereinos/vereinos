@@ -2203,7 +2203,8 @@
       "core_calendar_write": "Add dates to the calendar",
       "core_tiles_write": "Show tiles on the desk",
       "core_inbox_deliver": "Deliver documents to the inbox",
-      "core_helpers_read": "See the helpers of its users: who works with whom, guests included"
+      "core_helpers_read": "See the helpers of its users: who works with whom, guests included",
+      "core_departments_read": "Read departments and fee types"
     },
     "update": {
       "available": "Version {{version}} available",

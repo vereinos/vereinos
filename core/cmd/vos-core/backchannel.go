@@ -18,13 +18,14 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roledir"
 	"codeberg.org/oerm/vereinos/core/internal/routes"
+	"codeberg.org/oerm/vereinos/core/internal/structdir"
 	"codeberg.org/oerm/vereinos/core/internal/tiles"
 )
 
 // backRoutes are the handlers a module reaches over the back channel,
 // the same instances the main handler mounts; members only here.
 type backRoutes struct {
-	oidc, notify, tiles, calendar, inbox, counters, members, roles, helpers http.Handler
+	oidc, notify, tiles, calendar, inbox, counters, members, roles, helpers, structure http.Handler
 }
 
 // newBackHandler is the allowlist of the back channel: the endpoints of
@@ -56,6 +57,9 @@ func newBackHandler(r backRoutes) http.Handler {
 		{memberdir.Path, r.members},
 		{roledir.Path, r.roles},
 		{helperdir.Path, r.helpers},
+		{structdir.DepartmentsPath, r.structure},
+		{structdir.MembershipsPath, r.structure},
+		{structdir.RegisterPath, r.structure},
 	} {
 		mux.Handle(m.prefix, m.h)
 		mux.Handle(m.prefix+"/", m.h)
