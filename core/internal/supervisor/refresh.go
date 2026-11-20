@@ -132,7 +132,7 @@ func refreshModule(ctx context.Context, env Env, log *slog.Logger, dir, id strin
 	if err != nil {
 		return fmt.Errorf("module %s: the stored module.json does not validate: %w", id, err)
 	}
-	next, err := refreshedCompose(old, m, moduleImage(old, id))
+	next, err := refreshedCompose(old, m, moduleImage(old, id), nil)
 	if err != nil {
 		log.Warn("hardening not refreshed", "module", id, "code", codeHardeningNotRefreshed)
 		return fmt.Errorf("module %s: its container settings (hardening) cannot be refreshed, nothing was changed: %w", id, err)

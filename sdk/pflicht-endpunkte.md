@@ -313,3 +313,5 @@ Module mit `provides.tools` rufen je Werkzeug `conformtest.MCPTool(t, call, conf
 ## Schlüssel
 
 Der Signaturschlüssel ist der der Anmeldung. Wird `core.key` ersetzt, erzeugt der Kern beim Start einen neuen Schlüssel mit neuem `kid`; Module laden den JWKS dann nach (Schritt 2). Tokens laufen nach 60 Sekunden ab, gespeichert wird keines.
+
+Einen eigenen Schlüssel für verschlüsselte Felder (etwa IBANs) bekommt ein Modul mit `"data_key": true` vom Kern, abgeleitet aus `core.key`; dazu die Markierung, ob seine Daten zurückgespielt wurden. Vertrag: [Datenschlüssel und Restore-Markierung](datenschluessel.md).

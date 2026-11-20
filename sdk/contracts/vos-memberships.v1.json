@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-memberships.v1.json",
+  "title": "VereinOS department memberships for modules (vos-memberships.v1)",
+  "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/memberships (sdk/kern-erreichen.md, \"Zugehörigkeiten\"): one page of the department memberships, sorted by member, department_id, started_on, at most 1000 entries. Members appear under the pseudonym of the module only. Unknown properties are refused; adding a field is a decision about personal data and gets vos-memberships.v2 beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["memberships", "next"],
+  "properties": {
+    "memberships": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["member", "department_id", "fee_type_id", "started_on", "ended_on"],
+        "properties": {
+          "member": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "Pseudonym of the member, the same as in the register of this module, different per module." },
+          "department_id": { "type": "string", "minLength": 1, "maxLength": 64, "description": "ID of the department (vos-departments.v1)." },
+          "fee_type_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 64, "description": "ID of the fee type; null without one." },
+          "started_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "First day (YYYY-MM-DD)." },
+          "ended_on": { "type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Effective last day (YYYY-MM-DD): the earlier of the end of the membership and the member's leaving; null while open." }
+        }
+      }
+    },
+    "next": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]+$", "description": "Cursor of the next page, to pass as ?cursor=; null on the last page." }
+  }
+}

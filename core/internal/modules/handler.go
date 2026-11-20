@@ -105,6 +105,10 @@ type Options struct {
 	// Provisioner sets up address, sign-in and upstream of the modules
 	// the handler installs; nil means the core sets up nothing.
 	Provisioner Provisioner
+	// DataKey derives the data key of module id from core.key; install
+	// and update of a module with "data_key": true send it to the
+	// supervisor. Nil sends none.
+	DataKey func(id string) ([]byte, error)
 	// Disturbed reports whether the circuit breaker of a module is open;
 	// nil means never.
 	Disturbed func(id string) bool

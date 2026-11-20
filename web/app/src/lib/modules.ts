@@ -202,6 +202,7 @@ export const JOB_CODES = [
   'update_unsupported',
   'not_newer',
   'publisher_differs',
+  'data_key_changed',
 ] as const;
 export type JobCode = (typeof JOB_CODES)[number];
 
@@ -219,6 +220,7 @@ export const MODULE_PERMISSIONS = [
   'core.tiles.write',
   'core.inbox.deliver',
   'core.helpers.read',
+  'core.departments.read',
 ] as const;
 
 /** i18n key of a permission's text, or null for one this UI does not know. */

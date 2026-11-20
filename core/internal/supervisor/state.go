@@ -183,7 +183,7 @@ func existingSecretsDir(dir, id string) (bool, error) {
 }
 
 // removeSecretsDir deletes secrets/<id> with the credentials, the client
-// secret and the publisher mark in it; a directory that is already gone
+// secret, the publisher mark, the data key and the restore mark in it; a directory that is already gone
 // is no error.
 func removeSecretsDir(dir, id string) error {
 	path := moduleSecretsDir(dir, id)
@@ -191,7 +191,7 @@ func removeSecretsDir(dir, id string) error {
 	if err != nil || !exists {
 		return err
 	}
-	return removeOwnDir(path, append(slices.Clone(secretFiles), oidcSecretName, publisherMarkName))
+	return removeOwnDir(path, append(slices.Clone(secretFiles), oidcSecretName, publisherMarkName, dataKeyName, restoredAtName))
 }
 
 // publisherMarkName is the file in secrets/<id> that remove without

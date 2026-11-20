@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -27,7 +28,20 @@ const keySize = 32
 const (
 	pairwiseInfo   = "vereinos oidc pairwise v1"
 	signingKeyInfo = "vereinos oidc signing key v1"
+	// moduleDataInfo is followed by 0x00 and the module ID; another label
+	// would make the data a module encrypted unreadable.
+	moduleDataInfo = "vereinos module data v1"
 )
+
+// ModuleDataKey returns the 32-byte data key of module moduleID, derived
+// from coreKey: the same for the same core.key and ID, different for every
+// module (sdk/datenschluessel.md).
+func ModuleDataKey(coreKey []byte, moduleID string) ([]byte, error) {
+	if !manifest.ValidID(moduleID) {
+		return nil, fmt.Errorf("oidc: %q is not a module ID", moduleID)
+	}
+	return deriveKey(coreKey, moduleDataInfo+"\x00"+moduleID)
+}
 
 func deriveKey(coreKey []byte, info string) ([]byte, error) {
 	if len(coreKey) != keySize {

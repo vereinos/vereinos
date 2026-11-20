@@ -384,7 +384,7 @@ describe('off-site copy', () => {
   const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
   const offsite = (over: Record<string, unknown> = {}) => ({ configured: true, last_run: null, result: '', code: '', last_ok: null, unreadable: false, ...over });
   const cases: { name: string; offsite: ReturnType<typeof offsite>; view: string; text: string[]; journal: boolean }[] = [
-    { name: 'not set up', offsite: offsite({ configured: false }), view: 'off', text: ['Noch keine Kopie außer Haus', 'vorerst nur im Terminal', 'So richtest du die Kopie außer Haus ein'], journal: false },
+    { name: 'not set up', offsite: offsite({ configured: false }), view: 'off', text: ['Noch keine Kopie außer Haus', 'Einrichten kann, wer die Module verwaltet', 'So richtest du die Kopie außer Haus ein'], journal: false },
     { name: 'status unreadable', offsite: offsite({ unreadable: true }), view: 'unknown', text: ['lässt sich gerade nicht lesen'], journal: false },
     { name: 'set up, no run yet', offsite: offsite(), view: 'pending', text: ['zwischen 5 und 6 Uhr'], journal: false },
     {

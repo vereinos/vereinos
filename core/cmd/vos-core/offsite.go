@@ -32,6 +32,13 @@ const offsiteUsage = `usage:
       config from $CREDENTIALS_DIRECTORY/offsite.
   vos-core backup offsite status
       Prints the result of the last copy.
+  vos-core backup offsite install-request --request <file> [--owner <user>]
+      Run by vos-backup-offsite-setup.service (root) only: carries out the
+      setup the web UI asked for in <file> (set a target or switch the
+      copy off), which must belong to <owner> (default vereinos). Refuses
+      everything while /etc/vereinos/backup-offsite.lock exists. The
+      request is removed in any case; the result goes to
+      $RUNTIME_DIRECTORY/result.json.
 
 Exit codes: 0 success, 1 connection or copy failed (with a code),
 2 usage, configuration or not root. See docs/backup.md.
@@ -43,8 +50,9 @@ var offsiteClientOptions offsite.ClientOptions
 
 // offsiteEnv are the paths of the copy off-site; tests set their own.
 var offsiteEnv = struct {
-	config, statusDir, coreDir, modulesDir string
-}{offsite.DefaultConfig, offsite.DefaultStatusDir, backup.DefaultCoreDir, backup.DefaultModulesDir}
+	config, statusDir, coreDir, modulesDir, target, lock, resultDir string
+}{offsite.DefaultConfig, offsite.DefaultStatusDir, backup.DefaultCoreDir, backup.DefaultModulesDir,
+	offsite.DefaultTarget, offsite.DefaultLock, offsite.DefaultResultDir}
 
 // maxPasswordLine bounds the line read from stdin.
 const maxPasswordLine = 4 << 10
@@ -65,6 +73,8 @@ func runBackupOffsite(ctx context.Context, args []string, env recoverEnv) int {
 		return runOffsitePush(ctx, args[1:], env)
 	case "status":
 		return runOffsiteStatus(args[1:], env)
+	case "install-request":
+		return runOffsiteInstallRequest(args[1:], env)
 	}
 	fmt.Fprint(env.stderr, offsiteUsage)
 	return exitConfig
@@ -149,6 +159,12 @@ func runOffsiteSetup(ctx context.Context, args []string, env recoverEnv) int {
 		}
 		errf("writing %s failed: %v", offsiteEnv.config, errors.Unwrap(err))
 		return exitRuntime
+	}
+	// The overview for the web UI: host and retention, nothing else.
+	if t, err := offsite.TargetOf(cfg, env.now()); err == nil {
+		if err := offsite.WriteTarget(offsiteEnv.target, t); err != nil {
+			errf("warning: writing %s failed, the web UI shows no host: %v", offsiteEnv.target, errors.Unwrap(err))
+		}
 	}
 	fmt.Fprintf(env.stderr, `vos-core backup offsite setup: the connection works; wrote %s (root, 0600).
 The next copy runs tonight (vos-backup-offsite.timer, 5:00 to 6:00); now: sudo systemctl start vos-backup-offsite
@@ -283,5 +299,44 @@ func runOffsiteStatus(args []string, env recoverEnv) int {
 		fmt.Fprintln(w, "last success: never")
 	}
 	fmt.Fprintf(w, "uploaded:     %d\n", st.Uploaded)
+	return 0
+}
+
+// runOffsiteInstallRequest is the root part of setting up the copy in the
+// web UI (offsite.InstallRequest).
+func runOffsiteInstallRequest(args []string, env recoverEnv) int {
+	errf := backupErrf(env, "offsite install-request")
+	fset := newOffsiteFlags("install-request", env)
+	request := fset.String("request", "", "request file the core wrote")
+	owner := fset.String("owner", defaultKeyOwner, "user the request must belong to")
+	rest, err := parseBackupFlags(fset, args)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil || len(rest) > 0 || *request == "" {
+		fmt.Fprint(env.stderr, offsiteUsage)
+		return exitConfig
+	}
+	if env.euid() != 0 {
+		errf("run by vos-backup-offsite-setup.service (root) only")
+		return exitConfig
+	}
+	uid, err := lookupUID(*owner)
+	if err != nil {
+		errf("user %s: %v", *owner, err)
+		return exitConfig
+	}
+	res, err := offsite.InstallRequest(offsite.InstallPaths{
+		Request: *request, Config: offsiteEnv.config, Lock: offsiteEnv.lock, Target: offsiteEnv.target,
+		ResultDir: cmp.Or(getenv(env.environ)("RUNTIME_DIRECTORY"), offsiteEnv.resultDir), StatusDir: offsiteEnv.statusDir,
+	}, uid, env.now())
+	if err != nil {
+		errf("%s %s: %v", cmp.Or(res.Action, "request"), res.Code, err)
+		if res.Code == offsite.SetupFailed {
+			return exitRuntime
+		}
+		return exitConfig
+	}
+	fmt.Fprintf(env.stderr, "vos-core backup offsite install-request: %s done\n", res.Action)
 	return 0
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +31,8 @@ func newOffsiteWorld(t *testing.T) offsiteWorld {
 	oldEnv, oldOpts := offsiteEnv, offsiteClientOptions
 	offsiteEnv.config = filepath.Join(w.etc, "backup-offsite.json")
 	offsiteEnv.statusDir, offsiteEnv.coreDir, offsiteEnv.modulesDir = w.state, w.core, w.mods
+	offsiteEnv.target, offsiteEnv.lock = filepath.Join(w.etc, "backup-offsite.target.json"), filepath.Join(w.etc, "backup-offsite.lock")
+	offsiteEnv.resultDir = t.TempDir()
 	offsiteClientOptions = offsite.ClientOptions{RootCAs: w.dav.RootCAs()}
 	t.Cleanup(func() { offsiteEnv, offsiteClientOptions = oldEnv, oldOpts })
 	return w
@@ -149,9 +152,16 @@ func TestOffsiteSetup(t *testing.T) {
 	if cfg, _ := offsite.ReadConfig(offsiteEnv.config); cfg.KeepDays != 7 {
 		t.Errorf("not replaced: %d", cfg.KeepDays)
 	}
-	if entries, _ := os.ReadDir(w.etc); len(entries) != 1 {
+	if entries, _ := os.ReadDir(w.etc); len(entries) != 2 {
 		t.Errorf("files left in the folder: %v", entries)
 	}
+	// The overview for the web UI: host and retention only.
+	tg, ok, err := offsite.ReadTarget(offsiteEnv.target)
+	data, _ := os.ReadFile(offsiteEnv.target)
+	if err != nil || !ok || tg.KeepDays != 7 || !strings.HasPrefix(w.dav.URL(), "https://"+tg.Host+"/") || strings.Contains(string(data), w.dav.User) {
+		t.Errorf("target %s %v", data, err)
+	}
+	w.noSecret(t, "target", string(data))
 }
 
 func (w offsiteWorld) writeCredential(t *testing.T, cfg offsite.Config) []string {
@@ -282,5 +292,60 @@ func TestOffsiteStatusCommand(t *testing.T) {
 	}
 	if code, out := w.run(t, 1000, "", nil, "--help"); code != 0 || !strings.Contains(out, "--password-stdin") {
 		t.Errorf("help: %d %s", code, out)
+	}
+}
+
+// install-request runs as root only and carries out a request of the web
+// UI; the result file has its id, never the password.
+func TestOffsiteInstallRequest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("owners of files")
+	}
+	w := newOffsiteWorld(t)
+	reqDir := filepath.Join(t.TempDir(), offsite.RequestDirName)
+	id, err := offsite.NewRequestID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := offsite.Request{V: 1, ID: id, Action: offsite.ActionSet, URL: w.dav.URL(), User: w.dav.User, Password: offsite.Secret(w.dav.Password), KeepDays: 30}
+	if err := offsite.WriteRequest(reqDir, req); err != nil {
+		t.Fatal(err)
+	}
+	reqFile := filepath.Join(reqDir, offsite.RequestFile)
+	me := strconv.Itoa(os.Getuid())
+	if code, out := w.run(t, 1000, "", nil, "install-request", "--request", reqFile, "--owner", me); code != exitConfig || !strings.Contains(out, "root") {
+		t.Fatalf("not root: exit %d: %s", code, out)
+	}
+	if !offsite.Configured(reqFile) {
+		t.Fatal("the request went without root")
+	}
+	resultDir := t.TempDir()
+	code, out := w.run(t, 0, "", []string{"RUNTIME_DIRECTORY=" + resultDir}, "install-request", "--request", reqFile, "--owner", me)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	w.noSecret(t, "output", out)
+	if cfg, err := offsite.ReadConfig(offsiteEnv.config); err != nil || string(cfg.Password) != w.dav.Password {
+		t.Fatalf("config: %v", err)
+	}
+	res, ok, err := offsite.ReadSetupResult(filepath.Join(resultDir, offsite.ResultFile))
+	if err != nil || !ok || res.ID != id || res.Code != offsite.SetupOK {
+		t.Fatalf("result %+v %v", res, err)
+	}
+	data, _ := os.ReadFile(filepath.Join(resultDir, offsite.ResultFile))
+	w.noSecret(t, "result", string(data))
+
+	// Again without replace: exists, exit 2.
+	req.ID = strings.Repeat("b", 32)
+	if err := offsite.WriteRequest(reqDir, req); err != nil {
+		t.Fatal(err)
+	}
+	code, out = w.run(t, 0, "", []string{"RUNTIME_DIRECTORY=" + resultDir}, "install-request", "--request", reqFile, "--owner", me)
+	if code != exitConfig || !strings.Contains(out, "exists") {
+		t.Fatalf("exists: exit %d: %s", code, out)
+	}
+	w.noSecret(t, "output", out)
+	if offsite.Configured(reqFile) {
+		t.Error("the request is still there")
 	}
 }

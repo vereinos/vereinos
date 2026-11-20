@@ -2150,7 +2150,8 @@
       "consent_required": "The new version now changes other things than you agreed to. Nothing was changed; the installed version stays as it is. Open “Update to …” on the card again and check what changes.",
       "update_unsupported": "The new version needs another database, or it adds or removes its own interface. An update cannot do that; the installed version stays as it is.",
       "not_newer": "This version is installed already; an update needs a newer one. Nothing was changed.",
-      "publisher_differs": "The module or its kept data belong to another publisher than the one in the catalog. Nothing was changed; no job changes the publisher of a module on its own."
+      "publisher_differs": "The module or its kept data belong to another publisher than the one in the catalog. Nothing was changed; no job changes the publisher of a module on its own.",
+      "data_key_changed": "The data key of the module no longer matches the key of the core, for example after the core was restored with another key. Nothing was changed. The person who runs the server must sort this out first."
     },
     "errors": {
       "busy": "The supervisor is busy with another module. Wait until it is done.",
@@ -2206,7 +2207,8 @@
       "core_calendar_write": "Add dates to the calendar",
       "core_tiles_write": "Show tiles on the desk",
       "core_inbox_deliver": "Deliver documents to the inbox",
-      "core_helpers_read": "See the helpers of its users: who works with whom, guests included"
+      "core_helpers_read": "See the helpers of its users: who works with whom, guests included",
+      "core_departments_read": "Read departments and fee types"
     },
     "update": {
       "available": "Version {{version}} available",
@@ -4458,7 +4460,7 @@
     },
     "offsite": {
       "title": "Off-site copy",
-      "off": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage at another place, such as a Nextcloud or a Storage Box. For now, it is set up only in the terminal of the server; ask the person who looks after your server. An assistant here in the interface is planned.",
+      "off": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage in another place, such as a Nextcloud or a Storage Box. Whoever manages the modules can set it up here under Administration → Backup, or the person who looks after your server in the terminal.",
       "setupHelp": "How to set up the off-site copy",
       "help": "Help on the off-site copy",
       "unknown": "The state of the off-site copy cannot be read right now.",
@@ -4487,7 +4489,94 @@
         "server": "The storage reported an error. This is mostly passing; the next run tries again. If it stays, ask the provider.",
         "local_read": "The server could not read its backups. The next run tries again; if it stays, the log shows the details.",
         "remote_conflict": "The storage already holds a backup of the same name with another size. The server does not replace it and uploaded nothing. Have someone check whether the backups on the server were changed; the help explains the steps.",
-        "failed": "The reason is in the log of the server; the command for it is below."
+        "failed": "The reason is in the log of the server; the command for it is below.",
+        "address_refused": "The address points to the server itself or to a network that is not allowed. Set up the copy again with the address of the storage."
+      },
+      "offWizard": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage in another place, such as a Nextcloud, a Storage Box or a NAS. The files stay encrypted. Set up the copy now; you need the address of a folder there, a user and a password.",
+      "offShort": "No off-site copy set up yet.",
+      "setUp": "Set up off-site copy",
+      "change": "Change target",
+      "switchOff": "Switch off",
+      "target_one": "Target: {{host}}. Copies there are kept for {{count}} day.",
+      "target_other": "Target: {{host}}. Copies there are kept for {{count}} days.",
+      "locked": "Changing it in the browser is locked on the server. Changing the target or switching it off only works in the terminal of the server; the help explains the lock.",
+      "offDialog": {
+        "title": "Switch off the off-site copy?",
+        "text": "The server then no longer copies the backups off-site and deletes the stored access data. What is already on the storage stays there; delete it there by hand if you no longer need it.",
+        "cancel": "Cancel",
+        "confirm": "Switch off"
+      },
+      "wizard": {
+        "title": {
+          "target": "Off-site copy: target",
+          "change": "Change target",
+          "access": "Off-site copy: access",
+          "test": "Off-site copy: test the connection",
+          "save": "Off-site copy: save"
+        },
+        "target": {
+          "text": "Every night the server copies the encrypted backups into a folder on storage with WebDAV. Create the folder there first, ideally with a user or app password just for this. Suitable are, for example:",
+          "changeText": "Enter the new target completely, user and password too. What is already on the old target stays there. Suitable are, for example:",
+          "nextcloud": "Nextcloud: https://cloud.example.org/remote.php/dav/files/USER/vereinos-backups/",
+          "storagebox": "Hetzner Storage Box (WebDAV switched on): https://u12345.your-storagebox.de/vereinos-backups/",
+          "nas": "NAS with WebDAV over HTTPS, such as Synology: https://nas.example.org:5006/vereinos-backups/",
+          "label": "Address of the folder",
+          "hint": "Starts with https://, without user or password in it.",
+          "https": "The address must start with https://.",
+          "noUser": "User and password do not belong in the address; you enter them in the next step."
+        },
+        "access": {
+          "text": "The server signs in to the storage with this access. Safest is an account that sees only this folder: a sub-account of the Storage Box or an app password of the Nextcloud.",
+          "user": "User",
+          "password": "Password",
+          "passwordHint": "The server never shows it again. Changing it means entering it again.",
+          "missing": "Enter user and password."
+        },
+        "keep": {
+          "summary_one": "Retention: {{count}} day",
+          "summary_other": "Retention: {{count}} days",
+          "text": "The server deletes older copies on the storage; the 3 newest always stay.",
+          "label": "Days",
+          "invalid": "Enter a whole number from 1 to {{max}}."
+        },
+        "test": {
+          "text": "The server now signs in to the storage and looks for the folder. It writes nothing.",
+          "run": "Test connection",
+          "running": "Testing …",
+          "ok": "The connection works. You can save now.",
+          "first": "Saving works after a successful test with exactly these entries."
+        },
+        "save": "Save",
+        "saving": {
+          "waiting": "Being applied …",
+          "done": "Saved. The first transfer follows with the next run, every morning between 5 and 6."
+        },
+        "code": {
+          "config_invalid": "These entries are not valid. Check the address (https://, no user in it), the user and the password.",
+          "unreachable": "The storage cannot be reached. Check the address and whether the storage is online.",
+          "tls": "The certificate of the storage is not valid. Check the address; a NAS needs a valid certificate, for example from Let’s Encrypt.",
+          "timeout": "The storage did not answer in time. Try again in a moment.",
+          "auth": "The storage refused the sign-in. Check user and password and whether the user may see the folder.",
+          "not_found": "The folder does not exist there. Create it on the storage or check the address.",
+          "quota": "The storage is full. Free up space there or book more storage.",
+          "redirect": "The storage redirects to another address. Enter the final address of the folder, often with / at the end.",
+          "server": "The storage reported an error. Try again later.",
+          "address_refused": "This address points to the server itself or to a network the test must not reach. Use the address of the storage.",
+          "rate_limited": "Too many tests in a short time. Wait a minute, then test again.",
+          "pending": "Another change is being applied right now. Wait a moment and reload the page.",
+          "locked": "Changing it in the browser is locked on the server. It can only be changed in the terminal of the server.",
+          "exists": "A target has been set up in the meantime. Reload the page and choose “Change target”.",
+          "invalid": "The server refused the entries. Check them and try again.",
+          "not_taken": "The server did not apply the change. Probably the service for it is missing; the person who looks after your server can set up the copy in the terminal. The help explains the command.",
+          "failed": "That did not work. Try again; if it stays, the reason is in the log of the server."
+        },
+        "later": "Later",
+        "notNow": "Not now",
+        "next": "Next",
+        "back": "Back",
+        "finish": "Done",
+        "help": "Help with setting up",
+        "reauthDetail": "To save or switch off the off-site copy, briefly confirm that it is you."
       }
     }
   },

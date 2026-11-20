@@ -58,7 +58,7 @@ install -d -m 0755 "$pkg/usr/lib/systemd/system" "$pkg/usr/lib/sysusers.d" "$pkg
 for unit in vos-core.service vos-supervisor.service vos-docker.service \
 	vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer \
 	vos-core-upgrade.path vos-core-upgrade.service vos-backup-key.path vos-backup-key.service \
-	vos-backup-offsite.service vos-backup-offsite.timer; do
+	vos-backup-offsite.service vos-backup-offsite.timer vos-backup-offsite-setup.path vos-backup-offsite-setup.service; do
 	install -m 0644 "$here/systemd/$unit" "$pkg/usr/lib/systemd/system/$unit"
 done
 install -m 0644 "$here/sysusers.conf" "$pkg/usr/lib/sysusers.d/vereinos.conf"
