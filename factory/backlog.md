@@ -271,6 +271,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge V3b core.key-Schutz – fdf1f3e4 – Start des Kerns (Exit 2 ohne core.key bei vorhandener core.db), neuer Befehl --new-core-key; VM: Verhalten bei fehlendem core.key und Wiederherstellung nach docs/backup.md einmal durchspielen
 - [ ] Kern K5-ii-a Rundmail – 8fb9e777 – Migration 0047 (mail_objections, mail_broadcasts, Warteschlange, Scopable-Trigger neu), Zugang und Rechte (core.mail.broadcast scopable), Nutzerdaten (Widerspruch Art. 21, Auskunft, Verarbeitungsverzeichnis)
 - [ ] Beiträge V1-2 Löschung/Auskunft Mitglieder – 5ebc1b05 – Migration 0048 (erasure_parts.subject_kind, erasure_member_modules, Trigger auf oidc_clients), Nutzerdaten (Löschung/Auskunft per Pseudonym), Freigabe core.memberships.read/core.register.read
+- [ ] Vereinsstruktur Teil 4-iii Schreiben im Bereich – 0c65989f – Zugang und Rechte (core.members.write im Geltungsbereich, Pflichten a–c), Nutzerdaten (Mitglieder anlegen/ändern durch Abteilungsleitungen)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -541,7 +542,7 @@ Entscheidung 2026-11-17 (Maintainer, Verwaltung am Handy): Kritische Verwaltungs
   - [ ] Kleinkram 4-i: CLI listet keine Abteilungs-IDs (vos departments list oder Hinweis in docs/cli.md); errNotScopable-Text laienverständlich mit Rollenname; 403 bei Zuweisung mit Bereich erklärt Voraussetzung; Beispiel in docs/rollen.md; members.InScope/departments.memberships einzeln prüfen statt ganze Liste laden; DeleteFeeType ruft Zuweisungsprüfung mit falscher ID (entfernen)
 - [x] Vereinsstruktur Teil 4-ii: Oberfläche und Schreibpfade für Rechte mit Geltungsbereich (Zuweisung mit Abteilung im Rollen-/Konten-Dialog, Schreibhandler Mitglieder auf Scope, Hilfe, i18n, Browserprüfung); Teil 4b: Module über SDK (aus Spec 4-i) (job vereinsstruktur-4ii-oberflaeche-ead7)
   - [ ] Kleinkram 4-ii: departmentHint kürzen; Scope für topbar kurz zwischenspeichern; Scoper-Zusicherung an Typdefinition; Select als gemeinsames Bauteil in web/ui (auch Rundmail, admin-mail, admin-ai)
-  - [~] Vereinsstruktur Teil 4-iii: Schreibpfade für Mitglieder im Geltungsbereich (core.members.write im Bereich: anlegen/ändern/Zugehörigkeiten, Pflichten a–c aus 4-i), sicherheitskritisch, nach Beiträge V1 (departments/http.go); dazu 4-i-Kleinkram vos departments list, InScope/memberships einzeln, DeleteFeeType (job vereinsstruktur-4iii-schreiben-d834)
+  - [x] Vereinsstruktur Teil 4-iii: Schreibpfade für Mitglieder im Geltungsbereich (core.members.write im Bereich: anlegen/ändern/Zugehörigkeiten, Pflichten a–c aus 4-i), sicherheitskritisch, nach Beiträge V1 (departments/http.go); dazu 4-i-Kleinkram vos departments list, InScope/memberships einzeln, DeleteFeeType (job vereinsstruktur-4iii-schreiben-d834)
   - [ ] Vereinsstruktur Teil 4-iv: Oberfläche zum Bearbeiten und „Neues Mitglied“ für Abteilungsleitungen (Pflichtfeld Abteilung, Zugehörigkeiten im Bereich), Hinweis im Einladungsdialog zu von Abteilungsleitung gesetzten Adressen, Hilfe, Browserprüfung
 - [ ] Vereinsstruktur Teil 5: Gruppen für Module (Chat, Kalender-Zielgruppen, Postfach-Verteiler) über die Kern-API (Entscheidung 2026-11-13)
 - [ ] Module: Einrichtungs-Assistent (provides.setup, GET /vos/setup, vos-setup.v1, Komponente in web/ui) – Teil 2 aus rollen-vorschlaege-9d69
