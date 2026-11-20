@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Share2 } from 'lucide-react';
+import { Copy, Mail, Share2 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import type { IssuedLink } from '@/lib/guests';
 import { formatDateTime } from './invite-dialog';
@@ -9,6 +9,15 @@ import { QRCode } from './qr-code';
 /** Whether the browser offers the share sheet of the system (WhatsApp, SMS …). */
 function canShare(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+}
+
+/**
+ * A mailto: link that opens the host's own mail program with subject and
+ * text, without a recipient: the host picks the guest's address there, and
+ * the core never learns it (docs/konzept-gastkonten.md, E2).
+ */
+export function mailtoHref(subject: string, body: string): string {
+  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 /** Who shares the link and for which club, for the text of the share sheet. */
@@ -33,11 +42,13 @@ export function ShareLink({ link, kind, host, club }: { link: IssuedLink; kind: 
   const linkId = useId();
   const share = canShare();
 
+  const text = club ? t(`helpers.share.text.${kind}`, { host, club }) : t(`helpers.share.textNoClub.${kind}`, { host });
+  const subject = club ? t(`helpers.share.subject.${kind}`, { club }) : t(`helpers.share.subjectNoClub.${kind}`);
+
   async function shareLink() {
     setFeedback('');
     setError('');
     try {
-      const text = club ? t(`helpers.share.text.${kind}`, { host, club }) : t(`helpers.share.textNoClub.${kind}`, { host });
       await navigator.share({ text, url: link.link });
     } catch (err) {
       // Closing the share sheet is no error.
@@ -84,6 +95,12 @@ export function ShareLink({ link, kind, host, club }: { link: IssuedLink; kind: 
         <Button variant={share ? 'outline' : 'default'} className="w-full medium:w-auto" onClick={() => void copy()}>
           <Copy aria-hidden="true" />
           {t('helpers.share.copy')}
+        </Button>
+        <Button asChild variant="outline" className="w-full medium:w-auto">
+          <a href={mailtoHref(subject, `${text}\n\n${link.link}`)}>
+            <Mail aria-hidden="true" />
+            {t('helpers.share.mail')}
+          </a>
         </Button>
       </div>
       <p aria-live="polite" className="text-body-medium empty:hidden">

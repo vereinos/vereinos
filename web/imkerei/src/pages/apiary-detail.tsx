@@ -3,7 +3,7 @@
 // components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs;
 // the layout grid is components/hive-layout.tsx, sharing the section
 // "Helfer" (components/apiary-sharing.tsx).
-import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2, Truck } from 'lucide-react';
+import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2, Truck, Weight } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -13,6 +13,7 @@ import { useApiary, useDeleteApiary, useHives, useKeepHives, useKeepPlans, useMe
 import { ApiaryMap } from '@/components/apiary-map';
 import { ApiarySharing } from '@/components/apiary-sharing';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
+import { TreatmentBadge } from '@/components/varroa-count';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveLayout, LayoutSwitch, useLayoutView } from '@/components/hive-layout';
 import { MoveDialog } from '@/components/move-dialog';
@@ -43,7 +44,10 @@ function HiveCard({ hive }: { hive: Hive }) {
               {hive.name}
             </Link>
           </CardTitle>
-          <HiveStatusBadge status={hive.status} />
+          <span className="flex flex-wrap items-center gap-2">
+            <HiveStatusBadge status={hive.status} />
+            <TreatmentBadge hiveId={hive.id} />
+          </span>
         </div>
       </CardHeader>
       <CardContent className="text-body-medium text-on-surface-variant flex flex-col gap-1">
@@ -173,6 +177,12 @@ export function ApiaryDetailPage() {
             <Button type="button" variant="outline" onClick={() => navigate(`/apiaries/${a.id}/batch/new`)}>
               <ClipboardList aria-hidden="true" />
               {t('batch.start')}
+            </Button>
+          )}
+          {editHives(a.role) && a.offline.hives && (
+            <Button type="button" variant="outline" onClick={() => navigate(`/apiaries/${a.id}/harvests/new`)}>
+              <Weight aria-hidden="true" />
+              {t('harvest.apiary.start')}
             </Button>
           )}
         </div>

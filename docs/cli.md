@@ -39,10 +39,10 @@ Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus de
 | `vos members add --given-name … --family-name … --joined-on JJJJ-MM-TT` | legt ein Mitglied an und gibt seine ID aus |
 | `vos members leave <id> --on JJJJ-MM-TT` | trägt den Austritt ein |
 | `vos members erase <id> --yes` | löscht ein Mitglied sofort auf Antrag, mit Konto und dessen Daten in den Modulen ([Löschen auf Antrag](mitglieder.md#löschen-auf-antrag)); gibt „erasure queued“ aus. Ohne `--yes` nennt der Befehl, was gelöscht wird, und endet mit Exit-Code 2, ohne den Kern aufzurufen. Recht `core.privacy.manage`; `409 self` für das eigene Mitglied |
-| `vos roles list [--json]` | Rollen mit ihren Rechten |
+| `vos roles list [--json]` | Rollen mit ihren Rechten; darunter getrennt die [Zuweisungen mit Geltungsbereich](rollen.md#rollen-mit-geltungsbereich) (Rolle, Konto, Abteilung; nicht in `--json`) |
 | `vos roles rights` | Rechtekatalog |
-| `vos roles assign <rolle> <principal>` | vergibt eine Rolle an ein Konto |
-| `vos roles unassign <rolle> <principal>` | entzieht sie |
+| `vos roles assign <rolle> <principal> [--department <id>]` | vergibt eine Rolle an ein Konto; mit `--department` nur für diese Abteilung samt Unterabteilungen |
+| `vos roles unassign <rolle> <principal> [--department <id>]` | entzieht sie (mit `--department` die Zuweisung mit Geltungsbereich) |
 | `vos groups list [--json]` | alle [Gruppen](hilfe/de/gruppen.md); Tabelle mit Schlüssel, Name, Art (`manual`, `rule`) und Zahl der Mitglieder heute. Recht `core.groups.read` |
 | `vos groups members <schlüssel\|id> [--json]` | Mitglieder einer Gruppe heute; Tabelle mit Nachname, Vorname und Herkunft (`manual` von Hand, `rule` aus Regel). Den Schlüssel löst `vos` über `GET /api/v1/groups` auf; ein unbekannter endet mit Exit-Code 2, ohne ihn zu wiederholen. Recht `core.groups.read` |
 | `vos stand show [--out <datei>]` | holt den [Stand](stand.md) des Kerns (Versionen, Module, Konfiguration, Rollen, Abteilungen und Gruppen; ohne Geheimnisse und personenbezogene Daten), Rechte `core.system.read`, `core.roles.read` und `core.groups.read`; ohne `--out` nach stdout, `--out` legt die Datei mit `0600` neu an und überschreibt nie. Erreicht der Kern den Supervisor nicht, gibt es keinen Stand (Exit-Code 1). Bei `403` nennt die Meldung die fehlenden Rechte aus der Antwort des Kerns |

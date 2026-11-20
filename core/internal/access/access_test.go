@@ -76,7 +76,7 @@ func TestRightNames(t *testing.T) {
 }
 
 func TestCoreRights(t *testing.T) {
-	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage}
+	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate}
 	got := CoreRights()
 	if !slices.Equal(got, want) {
 		t.Fatalf("CoreRights() = %v, want %v", got, want)
@@ -321,6 +321,7 @@ func TestRequires(t *testing.T) {
 		{AccountsManage, []Right{AccountsRead}},
 		{GroupsRead, []Right{MembersRead}},
 		{GroupsWrite, []Right{GroupsRead}},
+		{MembersBirthdate, []Right{MembersRead}},
 		{MembersRead, nil},
 		{MCPUse, nil},
 		{"imkerei.staende.schreiben", nil},

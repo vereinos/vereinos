@@ -58,7 +58,8 @@
               "updatedAt": "2026-10-26T12:30:00.000Z"
             }
           ],
-          "moves": []
+          "moves": [],
+          "varroaCounts": []
         }
       ],
       "members": [],
@@ -107,6 +108,8 @@
   "authoredActions": [],
   "authoredQuickChecks": [],
   "authoredMoves": [],
+  "authoredVarroaCounts": [],
+  "varroaThresholds": null,
   "authorMissingSince": null,
   "feedTypes": [
     {
@@ -127,5 +130,8 @@
   "attachments": [],
   "salesSettings": null,
   "sales": [],
-  "customers": []
+  "customers": [],
+  "tasks": [],
+  "taskSettings": null,
+  "queens": []
 }

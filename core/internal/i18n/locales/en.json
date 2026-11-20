@@ -3,6 +3,13 @@
     "test": {
       "subject": "VereinOS: test email",
       "body": "This message confirms that VereinOS can send through this mailbox."
+    },
+    "invite": {
+      "subject": "Invitation to {{club}}",
+      "subjectNoClub": "Invitation to VereinOS",
+      "intro": "you are invited to create your account at {{club}}.",
+      "introNoClub": "you are invited to create your account in VereinOS.",
+      "body": "Hello,\n\n{{intro}} Open this link and follow the steps:\n\n{{link}}\n\nThe link is valid until {{date}} at {{time}} and only once. Do not pass it on.\n\nIf you did not expect this, ignore this message."
     }
   },
   "dataexport": {
@@ -81,7 +88,8 @@
       "mcp": "Core: connected AI applications",
       "department_memberships": "Core: departments",
       "helpers": "Core: helpers and hosts",
-      "groups": "Core: groups"
+      "groups": "Core: groups",
+      "scoped_roles": "Core: roles with a scope"
     },
     "sstatus": {
       "ok": "complete",
@@ -106,7 +114,8 @@
       "department_memberships": "memberships in departments",
       "groups": "groups (manual and today from a rule)",
       "helpers": "helpers",
-      "hosts": "hosts"
+      "hosts": "hosts",
+      "scoped_roles": "roles with a scope (role and department)"
     },
     "noMailLog": "The core keeps no sending log per person: it stores no e-mails to you and no recipient addresses. So there is no file for it. Changes to the setup of the club's mailbox are in the audit log (entries mail.*) in core/person.json."
   },
@@ -250,6 +259,33 @@
       "passkey": {
         "title": "Guest set up a passkey",
         "text": "{{name}} set up a passkey on {{device}}. If this was not {{name}}, reset the access under Account → My helpers."
+      }
+    }
+  },
+  "system": {
+    "check": {
+      "backup": "Backup",
+      "tls": "Certificates",
+      "disk": "Disk space",
+      "modules": "Modules",
+      "core_update": "VereinOS update"
+    },
+    "notify": {
+      "title": {
+        "warn": "System state: warning about {{check}}",
+        "error": "System state: problem with {{check}}"
+      },
+      "text": {
+        "backup_missing": "There is no backup yet. Administration → System shows how to set it up.",
+        "backup_stale": "The last backup is too old. Administration → System shows what to do.",
+        "backup_failed": "The last backup failed. Administration → System shows what to do.",
+        "tls_paused": "VereinOS stopped requesting certificates because of errors. Fix them under Administration → Club → Domain and certificates.",
+        "tls_expiring": "A certificate ends soon. Administration → System shows what to do.",
+        "disk_low": "The server is running out of disk space. Administration → System shows what to do.",
+        "module_down": "The module {{module}} is not running. Restart it under Administration → Modules.",
+        "module_update": "There is an update for the module {{module}}. Install it under Administration → Modules.",
+        "supervisor_unreachable": "VereinOS cannot reach the service that starts the modules. Administration → System shows what to do.",
+        "core_update_available": "There is an update of VereinOS. Administration → System shows how to install it."
       }
     }
   }

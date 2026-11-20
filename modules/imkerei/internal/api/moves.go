@@ -47,9 +47,9 @@ func movesOut(list []store.Move) []moveJSON {
 	return out
 }
 
-// parseDay reads a day: YYYY-MM-DD as that day in loc, or an ISO 8601
+// parseLocalDay reads a day: YYYY-MM-DD as that day in loc, or an ISO 8601
 // date-time.
-func parseDay(s string, loc *time.Location) (time.Time, error) {
+func parseLocalDay(s string, loc *time.Location) (time.Time, error) {
 	if len(s) == len("2006-01-02") {
 		t, err := time.ParseInLocation("2006-01-02", s, loc)
 		if err != nil {
@@ -101,7 +101,7 @@ func (s *server) moveHives(w http.ResponseWriter, r *http.Request, sess *session
 	}
 	date := s.Now()
 	if in.Date != nil {
-		d, err := parseDay(*in.Date, s.Store.Location())
+		d, err := parseLocalDay(*in.Date, s.Store.Location())
 		if err != nil {
 			s.fail(w, r, badRequest("date must be a day (YYYY-MM-DD) or an ISO 8601 date-time"))
 			return

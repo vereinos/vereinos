@@ -266,7 +266,8 @@
               "updatedAt": "2026-10-26T12:30:00.000Z"
             }
           ],
-          "moves": []
+          "moves": [],
+          "varroaCounts": []
         }
       ],
       "members": [
@@ -283,7 +284,7 @@
   ],
   "memberships": [
     {
-      "apiaryId": "00000000-0000-4000-8000-000000000053",
+      "apiaryId": "00000000-0000-4000-8000-000000000058",
       "role": "EDITOR",
       "status": "ACTIVE",
       "joinedAt": "2026-10-26T12:31:00.000Z",
@@ -292,25 +293,27 @@
   ],
   "authoredInspections": [
     {
-      "id": "00000000-0000-4000-8000-000000000056",
-      "apiaryId": "00000000-0000-4000-8000-000000000053",
-      "hiveId": "00000000-0000-4000-8000-000000000054",
+      "id": "00000000-0000-4000-8000-000000000061",
+      "apiaryId": "00000000-0000-4000-8000-000000000058",
+      "hiveId": "00000000-0000-4000-8000-000000000059",
       "date": "2026-10-24T10:00:00.000Z",
       "status": "COMPLETED"
     }
   ],
   "authoredActions": [
     {
-      "id": "00000000-0000-4000-8000-000000000057",
-      "apiaryId": "00000000-0000-4000-8000-000000000053",
-      "hiveId": "00000000-0000-4000-8000-000000000054",
-      "inspectionId": "00000000-0000-4000-8000-000000000056",
+      "id": "00000000-0000-4000-8000-000000000062",
+      "apiaryId": "00000000-0000-4000-8000-000000000058",
+      "hiveId": "00000000-0000-4000-8000-000000000059",
+      "inspectionId": "00000000-0000-4000-8000-000000000061",
       "date": "2026-10-24T10:00:00.000Z",
       "type": "OTHER"
     }
   ],
   "authoredQuickChecks": [],
   "authoredMoves": [],
+  "authoredVarroaCounts": [],
+  "varroaThresholds": null,
   "authorMissingSince": null,
   "feedTypes": [],
   "treatmentProducts": [],
@@ -322,5 +325,79 @@
   "attachments": [],
   "salesSettings": null,
   "sales": [],
-  "customers": []
+  "customers": [],
+  "tasks": [
+    {
+      "id": "00000000-0000-4000-8000-000000000053",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "hiveName": "Volk 1",
+      "apiaryId": "00000000-0000-4000-8000-000000000001",
+      "kind": "ADD_SUPER",
+      "source": "inspection",
+      "sourceId": "00000000-0000-4000-8000-000000000010",
+      "dueDate": "2026-10-25",
+      "status": "OPEN",
+      "closedAt": null,
+      "overdue": true,
+      "role": "OWNER"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000054",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "hiveName": "Volk 1",
+      "apiaryId": "00000000-0000-4000-8000-000000000001",
+      "kind": "TREAT",
+      "source": "inspection",
+      "sourceId": "00000000-0000-4000-8000-000000000010",
+      "dueDate": "2026-10-25",
+      "status": "OPEN",
+      "closedAt": null,
+      "overdue": true,
+      "role": "OWNER"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000055",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "hiveName": "Volk 1",
+      "apiaryId": "00000000-0000-4000-8000-000000000001",
+      "kind": "FEED",
+      "source": "inspection",
+      "sourceId": "00000000-0000-4000-8000-000000000010",
+      "dueDate": "2026-10-25",
+      "status": "OPEN",
+      "closedAt": null,
+      "overdue": true,
+      "role": "OWNER"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000056",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "hiveName": "Volk 1",
+      "apiaryId": "00000000-0000-4000-8000-000000000001",
+      "kind": "CHECK_QUEEN",
+      "source": "inspection",
+      "sourceId": "00000000-0000-4000-8000-000000000010",
+      "dueDate": "2026-10-25",
+      "status": "OPEN",
+      "closedAt": null,
+      "overdue": true,
+      "role": "OWNER"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000057",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "hiveName": "Volk 1",
+      "apiaryId": "00000000-0000-4000-8000-000000000001",
+      "kind": "WINTER_PREP",
+      "source": "inspection",
+      "sourceId": "00000000-0000-4000-8000-000000000010",
+      "dueDate": "2026-10-25",
+      "status": "OPEN",
+      "closedAt": null,
+      "overdue": true,
+      "role": "OWNER"
+    }
+  ],
+  "taskSettings": null,
+  "queens": []
 }

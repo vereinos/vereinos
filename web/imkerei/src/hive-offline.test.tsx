@@ -119,7 +119,7 @@ describe('offlineHiveById', () => {
 });
 
 describe('the hive page without network', () => {
-  it('shows name, status, the two steps and the hint from the snapshot, nothing that needs the network', async () => {
+  it('shows name, status, the steps that work offline and the hint from the snapshot, nothing that needs the network', async () => {
     await stored();
     offline();
     const app = await renderApp({ path: '/hives/h1' });
@@ -130,7 +130,10 @@ describe('the hive page without network', () => {
     expect(button(app.container, 'Garten am Bach').getAttribute('href')).toBe('/apiaries/a1');
     expect(button(app.container, 'Durchsicht erfassen').getAttribute('href')).toBe('/hives/h1/inspections/create');
     expect(controls(app.container)).toContain('Schnellkontrolle');
-    for (const gone of ['Durchsichten', 'Zargen', 'Bewertung', 'Geplante Durchsichten', 'Aktionen', 'Herkunft']) {
+    // New actions of their own wait in the queue; the stored ones need the network.
+    await until(() => app.text().includes('Die gespeicherten Aktionen gibt es nur mit Netz.'));
+    expect(controls(app.container)).toContain('Aktion erfassen');
+    for (const gone of ['Durchsichten', 'Zargen', 'Bewertung', 'Geplante Durchsichten', 'Herkunft']) {
       expect(app.container.querySelector(`h2`)?.textContent).not.toBe(gone);
       expect([...app.container.querySelectorAll('h2')].map((h) => h.textContent)).not.toContain(gone);
     }

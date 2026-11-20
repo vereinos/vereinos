@@ -38,7 +38,7 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive, planned inspections and the quick sale without a customer save on this device and send later; everything else needs the network again.",
+    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive, varroa counts, actions on a hive, harvest drafts, planned inspections and the quick sale without a customer save on this device and send later; everything else needs the network again.",
     "reason": "Without a network, saving and deleting are not possible.",
     "snapshot": "Offline – as of {{time}}",
     "noRound": "The round of this apiary is not stored on this device.",
@@ -474,7 +474,11 @@
     "delete": "Delete {{name}}",
     "deleteTitle": "Delete action?",
     "deleteText": "“{{name}}” will be deleted for good.",
-    "deleteFramesText": "“{{name}}” will be deleted for good. Its frames go back off the brood boxes, because the action belongs to an inspection."
+    "deleteFramesText": "“{{name}}” will be deleted for good. Its frames go back off the brood boxes, because the action belongs to an inspection.",
+    "saveOffline": "Save – sent once the network is back",
+    "queued": "{{name}} saved offline – it will be sent once the network is back.",
+    "waitingTitle": "Waiting actions",
+    "onlyOnline": "The saved actions need the network."
   },
   "actionSummary": {
     "feeding": "{{amount}} {{unit}} {{feed}}",
@@ -992,7 +996,8 @@
       "title": "Queen and note",
       "queen": "Whereabouts of the queen",
       "notes": "Note (optional)",
-      "notesHint": "Shows at both hives."
+      "notesHint": "Shows at both hives.",
+      "withQueen": "{{option}} – {{queen}}"
     },
     "summary": {
       "title": "Summary",
@@ -1046,11 +1051,13 @@
         "inspections": "It already has inspections.",
         "actions": "It already has actions of its own.",
         "quickChecks": "It already has quick checks.",
+        "varroaCounts": "It already has varroa counts.",
         "offspring": "A split was already made from it.",
         "batches": "It was already worked on or left out in a batch inspection.",
         "daughterChanged": "It was changed after the split, such as its name or the date of the split.",
         "daughterChangedAt": "It was changed on {{date}}, such as its name or the date of the split.",
-        "unknown": "It already has records of its own."
+        "unknown": "It already has records of its own.",
+        "queens": "Another queen is already recorded in it."
       }
     }
   },
@@ -1231,6 +1238,105 @@
     "savedOffline": "Saved offline: {{name}}. It is sent once the network is back.",
     "quickCheckOffline": "Saved offline: quick check {{name}}."
   },
+  "varroa": {
+    "title": "Varroa",
+    "intro": "Count the natural mite fall on the board or take a bee sample. When the latest count is above the threshold of the month, the hive shows \"Treatment needed\".",
+    "count": "Record count",
+    "countMites": "Count mites",
+    "dialogTitle": "Varroa count: {{name}}",
+    "method": "Method",
+    "methods": {
+      "NATURAL_FALL": "Mite fall",
+      "SUGAR_ROLL": "Sugar roll",
+      "ALCOHOL_WASH": "Alcohol wash"
+    },
+    "methodNames": {
+      "NATURAL_FALL": "Natural mite fall (board)",
+      "SUGAR_ROLL": "Sugar roll",
+      "ALCOHOL_WASH": "Alcohol wash"
+    },
+    "date": "Day of the count",
+    "days": "Days on the board",
+    "daysHint": "From 1 to 30 days; 3 days are common.",
+    "mites": "Mites counted",
+    "grams": "Bees in the sample in g",
+    "gramsHint": "10 g are about 100 bees.",
+    "note": "Note",
+    "result": "Result",
+    "perDay": "{{value}} mites per day",
+    "per10g": "{{value}} mites per 10 g, about {{value}} % infestation",
+    "thresholdPerDay": "Threshold in {{month}}: {{value}} mites per day",
+    "thresholdPer10g": "Threshold in {{month}}: {{value}} mites per 10 g",
+    "noThreshold": "There is no threshold in {{month}}; the count is not assessed.",
+    "thresholdUnknown": "Without network the threshold is not known.",
+    "above": "Above the threshold: treatment needed",
+    "notAbove": "Not above the threshold",
+    "resultMissing": "The result shows once the numbers are valid.",
+    "invalid": {
+      "mites": "Please enter a whole number from 0 to 100,000.",
+      "days": "Please enter a whole number from 1 to 30.",
+      "grams": "Please enter a whole number from 1 to 500.",
+      "date": "Please choose a day that is not in the future."
+    },
+    "queued": "The count at {{name}} is stored on this device and will be sent once the network is back.",
+    "saved": "The count at {{name}} is saved.",
+    "listTitle": "Counts",
+    "empty": "No count at this hive yet.",
+    "offline": "Without network the list shows only the counts waiting on this device.",
+    "unsent": "not sent",
+    "by": "by {{name}}",
+    "noValue": "no result",
+    "deleteNamed": "Delete count of {{date}}",
+    "deleteTitle": "Delete the count of {{date}}?",
+    "deleteText": "The count is deleted for good. Recorded wrongly? Delete it and record it again.",
+    "chartTitle": "Course",
+    "chartDesc_one": "{{count}} count. {{latest}}",
+    "chartDesc_other": "{{count}} counts. {{latest}}",
+    "chartLatest": "Latest on {{date}}: {{value}}",
+    "chartThreshold": "Threshold: {{value}}",
+    "series": {
+      "perDay": "Mites per day",
+      "per10g": "Mites per 10 g"
+    },
+    "notEnough": "A course needs two counts with a result.",
+    "treatmentNeeded": "Treatment needed",
+    "treatmentNeededText": "The latest count of {{date}} is {{value}}, above the threshold of {{threshold}}. Once you record a treatment on that day or later, the hint goes away.",
+    "treatmentRecord": "Record a treatment",
+    "aboveShort": "Above the threshold",
+    "hint": {
+      "kindVarroa": "Varroa",
+      "kindThresholds": "Varroa",
+      "treatment": "Treatment needed: {{hive}} ({{apiary}}), count of {{date}}",
+      "thresholds": "Varroa thresholds: please check the defaults"
+    },
+    "statusError": "The varroa status could not be loaded.",
+    "thresholds": {
+      "title": "Varroa thresholds",
+      "link": "Varroa thresholds",
+      "subtitle": "From which value a count shows \"Treatment needed\", per month. Empty means no assessment in that month. The thresholds hold at all your apiaries, for helpers too.",
+      "month": "Month",
+      "fall": "Mite fall per day",
+      "sample": "Mites per 10 g",
+      "fallNamed": "Mite fall per day in {{month}}",
+      "sampleNamed": "Mites per 10 g in {{month}}",
+      "unconfirmed": "Default – please check",
+      "defaultValue": "Default {{value}}",
+      "defaultNone": "Default: none",
+      "reviewTitle": "Please check the defaults",
+      "reviewText": "The values are defaults after common recommendations of bee research. Check them, adjust them and tap Save; then they count as yours.",
+      "later": "Later",
+      "notNow": "Not now",
+      "laterHint": "\"Later\" keeps the hint on the overview, \"Not now\" hides it. The page stays reachable under Stock.",
+      "save": "Save",
+      "saved": "Saved. The thresholds now count as checked.",
+      "reset": "Reset to defaults",
+      "resetTitle": "Reset to defaults?",
+      "resetText": "Your own values are lost; the defaults hold again and are to be checked again.",
+      "resetDone": "The defaults hold again.",
+      "invalid": "Please enter a number from 0 to 1000 or leave the field empty.",
+      "offline": "Without network the thresholds cannot be changed."
+    }
+  },
   "quickCheck": {
     "open": "Quick check",
     "title": "Quick check: {{name}}",
@@ -1342,6 +1448,9 @@
       "quickCheck": {
         "create": "Quick check"
       },
+      "varroaCount": {
+        "create": "Varroa count"
+      },
       "batch": {
         "create": "Create batch inspection",
         "start": "Start batch inspection",
@@ -1357,6 +1466,12 @@
       },
       "sale": {
         "create": "Sale"
+      },
+      "action": {
+        "create": "Action: {{type}}"
+      },
+      "harvest": {
+        "create": "Harvest draft"
       }
     },
     "createdAt": "Recorded",
@@ -1381,7 +1496,15 @@
       "planChanged": "The plan has been completed, cancelled or changed meanwhile.",
       "inspectionChanged": "The inspection was changed elsewhere meanwhile",
       "inspectionGone": "The inspection no longer exists",
-      "deleteGone": "The inspection no longer exists (deleted elsewhere meanwhile)"
+      "deleteGone": "The inspection no longer exists (deleted elsewhere meanwhile)",
+      "clientIdReused": "This entry was sent before with other content – please edit and save it again, or discard it.",
+      "unknownProduct": "This product is no longer available at this apiary – please choose another one.",
+      "unknownFeedType": "This feed type no longer exists – please choose another one.",
+      "unknownHive": "A hive no longer belongs to this apiary – please check the hives.",
+      "createInvalid": "The details no longer fit – please edit and save again.",
+      "createForbidden": "You may no longer record anything at this apiary – please discard it.",
+      "actionGone": "The hive no longer exists – please discard it.",
+      "harvestGone": "The apiary no longer exists – please discard it."
     },
     "sendNow": "Send now",
     "again": "Record again",
@@ -1414,7 +1537,8 @@
     "toInspection": "Go to the inspection",
     "saleTerm": "Sale",
     "sale_one": "{{count}} line, {{total}}",
-    "sale_other": "{{count}} lines, {{total}}"
+    "sale_other": "{{count}} lines, {{total}}",
+    "edit": "Edit"
   },
   "foreignEntries": {
     "title": "Entries of another account",
@@ -1622,7 +1746,10 @@
       "submit": "Create harvest",
       "later": "Later",
       "laterHint": "Later creates nothing and keeps nothing; you go back to the apiary.",
-      "noHives": "This apiary has no active hives."
+      "noHives": "This apiary has no active hives.",
+      "submitOffline": "Save – sent once the network is back",
+      "noSnapshot": "The hives of this apiary are not stored on this device. A harvest without network needs the apiary opened once with network.",
+      "offlineHint": "Offline: the hives come from the device, honey boxes are not preselected. Weighing and finishing need the network later."
     },
     "detail": {
       "title": "Harvest of {{date}}",
@@ -1701,7 +1828,9 @@
       "hivesFrames_one": "{{count}} hive, {{frames}} frames",
       "hivesFrames_other": "{{count}} hives, {{frames}} frames",
       "unknownApiary": "Other apiary",
-      "allApiaries": "All apiaries"
+      "allApiaries": "All apiaries",
+      "queued": "Harvest waits to be sent.",
+      "waiting": "Waiting to be sent"
     },
     "apiary": {
       "title": "Harvests",
@@ -2191,6 +2320,189 @@
       "vat": "VAT",
       "total": "Total",
       "none": "No sales this year."
+    }
+  },
+  "tasks": {
+    "title": "Tasks",
+    "kind": {
+      "ADD_SUPER": "Add a super",
+      "TREAT": "Treat",
+      "FEED": "Feed",
+      "CHECK_QUEEN": "Check the queen",
+      "WINTER_PREP": "Prepare for winter",
+      "WITHDRAWAL_END": "Withdrawal period ends",
+      "REMOVE_SUPERS": "Remove honey supers",
+      "PLAN_FEEDING": "Plan the feeding",
+      "PLAN_TREATMENT": "Plan the summer treatment",
+      "other": "Task"
+    },
+    "hiveAt": "{{hive}} · {{apiary}}",
+    "due": "due {{date}}",
+    "overdue": "Overdue",
+    "done": "Done",
+    "doneNamed": "Done: {{kind}} at {{hive}}",
+    "change": "Change",
+    "changeNamed": "Change: {{kind}} at {{hive}}",
+    "menuTitle": "{{kind}} at {{hive}}",
+    "newDay": "New date",
+    "tomorrow": "Tomorrow",
+    "inAWeek": "In 1 week",
+    "move": "Move",
+    "notNeeded": "Not needed",
+    "dayInvalid": "Choose a day from today, at most one year ahead.",
+    "doneMessage": "“{{kind}}” at {{hive}} done.",
+    "undo": "Undo",
+    "undone": "“{{kind}}” at {{hive}} is open again.",
+    "moved": "“{{kind}}” at {{hive}} moved to {{date}}.",
+    "dismissed": "“{{kind}}” at {{hive}} marked as not needed.",
+    "none": "No open tasks.",
+    "offline": "Tasks need an internet connection. As soon as you are back online, they show up here.",
+    "notify": "Due tasks as a notification",
+    "notifyPush": "You switch on push on your phone in VereinOS under Notifications.",
+    "notifySettings": "Go to notifications",
+    "notifyOn": "You get a notification when tasks are due.",
+    "notifyOff": "No notifications about tasks.",
+    "notifyFailed": "The notification setting could not be loaded.",
+    "followUp": {
+      "title": "What's next?",
+      "text_one": "These steps become tasks for the hive of the harvest.",
+      "text_other": "These steps become tasks for the {{count}} hives of the harvest.",
+      "legend": "Next steps",
+      "REMOVE_SUPERS": "Remove honey supers",
+      "PLAN_FEEDING": "Plan the feeding",
+      "PLAN_TREATMENT": "Plan the summer treatment",
+      "dayOf": "Date: {{what}}",
+      "accept": "Accept",
+      "later": "Later",
+      "notNow": "Not now",
+      "none": "Choose at least one step, or close with “Not now”.",
+      "plan": "Plan next steps",
+      "added": "Tasks added. You find them on “Today” and in the overview."
+    }
+  },
+  "queen": {
+    "title": "Queen",
+    "none": "No queen is recorded for this hive.",
+    "offline": "The queen can only be seen with a network.",
+    "add": "Add queen",
+    "requeen": "Requeen",
+    "edit": "Edit",
+    "remove": "Remove",
+    "yes": "Yes",
+    "no": "No",
+    "notSet": "Not given",
+    "field": {
+      "year": "Year",
+      "marked": "Marked",
+      "clipped": "Clipped",
+      "source": "Source",
+      "line": "Line",
+      "since": "Since",
+      "status": "Status",
+      "markColor": "Marking colour",
+      "yearColor": "Colour of the year"
+    },
+    "color": {
+      "WHITE": "White",
+      "YELLOW": "Yellow",
+      "RED": "Red",
+      "GREEN": "Green",
+      "BLUE": "Blue"
+    },
+    "colorLower": {
+      "WHITE": "white",
+      "YELLOW": "yellow",
+      "RED": "red",
+      "GREEN": "green",
+      "BLUE": "blue"
+    },
+    "noColor": "No colour without a year",
+    "status": {
+      "VIRGIN": "Virgin",
+      "ACTIVE": "Active",
+      "REPLACED": "Replaced",
+      "DEAD": "Dead",
+      "UNKNOWN": "Unknown"
+    },
+    "source": {
+      "OWN_REARING": "Own rearing",
+      "PURCHASED": "Purchased",
+      "SWARM": "Swarm",
+      "SUPERSEDURE": "Silent supersedure"
+    },
+    "hint": {
+      "label": "Queen to look for",
+      "markedColor": "Marked, {{color}} ({{year}})",
+      "markedNoYear": "Marked, year unknown",
+      "unmarked": "Not marked ({{year}})",
+      "unmarkedNoYear": "Not marked"
+    },
+    "history": {
+      "title": "History",
+      "empty": "Nothing in the history yet.",
+      "queen": "Queen {{year}}",
+      "queenNoYear": "Queen without year",
+      "event": {
+        "INSTALL": "Installed",
+        "REQUEEN": "Requeened",
+        "SPLIT": "Moved with the split",
+        "SPLIT_UNDO": "Back in the hive (split undone)",
+        "REMOVED": "Taken out of the hive"
+      },
+      "removed": {
+        "DEAD": "Taken out of the hive – dead",
+        "UNKNOWN": "Taken out of the hive – whereabouts unknown"
+      },
+      "transferTo": "Moved to the hive “{{name}}”",
+      "transferOut": "Moved to another hive",
+      "transferFrom": "Moved here from the hive “{{name}}”",
+      "transferIn": "Moved here from another hive"
+    },
+    "removeDialog": {
+      "title": "Remove the queen?",
+      "text": "The queen is taken out of the hive and stays in the history only. Afterwards no queen is recorded for the hive.",
+      "legend": "What happened to her?",
+      "DEAD": "She is dead",
+      "UNKNOWN": "Whereabouts unknown"
+    },
+    "reminder": {
+      "title": "Queen begun on {{date}}",
+      "text": "You began entering a queen here and kept it for later.",
+      "resume": "Continue",
+      "drop": "Not now"
+    },
+    "form": {
+      "titleNew": "Add queen",
+      "titleRequeen": "Requeen",
+      "titleEdit": "Edit queen",
+      "subtitle": "Hive: {{name}}",
+      "requeenHint": "The previous queen ({{queen}}) then counts as replaced.",
+      "steps": "Steps",
+      "stepOf": "Step {{n}} of {{total}}",
+      "step1": "Queen",
+      "step2": "Installation",
+      "year": "Year",
+      "yearHint": "Leave empty if it is not known.",
+      "yearError": "Please enter a year between 1900 and 2200, or leave it empty.",
+      "colorLive": "Marking colour: {{color}}",
+      "marked": "Marked",
+      "clipped": "Wings clipped",
+      "source": "Source",
+      "day": "Date of installation",
+      "dayError": "Please enter a date.",
+      "line": "Line (optional)",
+      "notes": "Note (optional)",
+      "notesHint": "Line and note may name people, such as the breeder.",
+      "summary": "Summary",
+      "back": "Back",
+      "next": "Next",
+      "save": "Save",
+      "later": "Later",
+      "laterHint": "Later keeps year, features, source and date on this device for at most 7 days. Line and note are not kept.",
+      "laterFailed": "This browser cannot keep anything. Add the queen now or start again later.",
+      "notNow": "Not now",
+      "yearColorLive": "Colour of the year: {{color}}",
+      "dayFuture": "The date is in the future. Please choose today or earlier."
     }
   }
 }

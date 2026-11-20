@@ -168,8 +168,8 @@ var Core = &Doc{
 				En: "Access to the club administration for authorised persons only (Art. 32 GDPR): account, sign-in with passkey or authenticator app, sessions, roles.",
 			},
 			DataCategories: Text{
-				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen (Beginn, letzte Nutzung, bei „angemeldet bleiben“ eine grobe Gerätebezeichnung wie „Android · Chrome“), Rollen (direkt oder über eine Gruppe des Mitglieds, berechnet, nicht gespeichert). Offene Einladungen: Mitglied, Kennung des einladenden Kontos (beim Einlösen wird gegen dieses Konto erneut geprüft), Anlage und Ablauf; gelöscht mit dem Einlösen, Widerruf oder Ablauf.",
-				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions (start, last use, with “stay signed in” a coarse device label such as “Android · Chrome”), roles (directly or through a group of the member, computed, not stored). Open invitations: member, identifier of the inviting account (redeeming checks against that account again), creation and expiry; deleted when redeemed, revoked or expired.",
+				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen (Beginn, letzte Nutzung, bei „angemeldet bleiben“ eine grobe Gerätebezeichnung wie „Android · Chrome“), Rollen (direkt oder über eine Gruppe des Mitglieds, berechnet, nicht gespeichert), Rollen mit Geltungsbereich (Rolle, Abteilung und Zeitpunkt der Vergabe; gelten für die Mitglieder der Abteilung und ihrer Unterabteilungen, gespeichert bis zum Entziehen oder bis zur Sperre oder Löschung des Kontos; der Name der Abteilung kann auf besondere Kategorien nach Art. 9 DSGVO hinweisen). Offene Einladungen: Mitglied, Kennung des einladenden Kontos (beim Einlösen wird gegen dieses Konto erneut geprüft), Anlage und Ablauf; gelöscht mit dem Einlösen, Widerruf oder Ablauf.",
+				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions (start, last use, with “stay signed in” a coarse device label such as “Android · Chrome”), roles (directly or through a group of the member, computed, not stored), roles with a scope (role, department and time of assignment; they apply to the members of the department and its sub-departments, stored until withdrawn or until the account is locked or deleted; the name of the department can hint at special categories under Art. 9 GDPR). Open invitations: member, identifier of the inviting account (redeeming checks against that account again), creation and expiry; deleted when redeemed, revoked or expired.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
 			LegalBasis: Text{
@@ -463,15 +463,15 @@ var Core = &Doc{
 		{
 			ID:      "mail",
 			Storage: "mail_settings",
-			Purpose: Text{De: "Versand von Hinweisen des Vereins über sein eigenes E-Mail-Postfach (heute nur die Test-Mail).", En: "Sending notices of the club through its own mailbox (today only the test mail)."},
+			Purpose: Text{De: "Versand von Nachrichten des Vereins über sein eigenes E-Mail-Postfach: Einladungslinks an die beim Mitglied hinterlegte Adresse und die Test-Mail.", En: "Sending messages of the club through its own mailbox: invitation links to the address stored with the member, and the test mail."},
 			DataCategories: Text{
-				De: "Kein Versandprotokoll je Person: Der Kern speichert weder Empfänger noch versandte Nachrichten; die Adresse einer Test-Mail wird nicht gespeichert. Gespeichert ist nur die Einrichtung des Vereinspostfachs. Wer sie geändert hat, steht im Prüfprotokoll (mail.*).",
-				En: "No sending log per person: the core stores neither recipients nor sent messages; the address of a test mail is not stored. Only the setup of the club's mailbox is stored. Who changed it is in the audit log (mail.*).",
+				De: "Gespeichert ist die Einrichtung des Vereinspostfachs; wer sie geändert hat, steht im Prüfprotokoll (mail.*). Für eine Einladungs-Mail liest der Kern die Adresse aus dem Mitgliedsfeld E-Mail (member_email) und gibt sie mit Einladungslink, Vereinsname und Ablaufdatum an das Postfach weiter. Der Kern speichert weder Empfänger noch Nachrichten; das Prüfprotokoll vermerkt nur, wer welches Mitglied eingeladen hat, und das Ergebnis des Versands (invite.mail). Die Adresse einer Test-Mail wird nicht gespeichert.",
+				En: "Stored is the setup of the club's mailbox; who changed it is in the audit log (mail.*). For an invitation mail the core reads the address from the member field e-mail (member_email) and hands it with the invitation link, club name and expiry to the mailbox. The core stores neither recipients nor messages; the audit log notes only who invited which member and the result of the delivery (invite.mail). The address of a test mail is not stored.",
 			},
-			DataSubjects:          Text{De: "Die Person, deren Postfach oder Name eingetragen ist.", En: "The person whose mailbox or name is set up."},
-			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
-			Retention:             Text{De: "Bis die Einrichtung gelöscht wird.", En: "Until the setup is deleted."},
-			Recipients:            Text{De: "Der eingetragene SMTP-Server.", En: "The SMTP server set up."},
+			DataSubjects:          Text{De: "Die Person, deren Postfach oder Name eingetragen ist; eingeladene Mitglieder.", En: "The person whose mailbox or name is set up; invited members."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. b und f DSGVO (Einladung zum eigenen Zugang des Mitglieds).", En: "Art. 6(1)(b) and (f) GDPR (invitation to the member's own access)."},
+			Retention:             Text{De: "Einrichtung: bis sie gelöscht wird. Nachrichten werden nicht gespeichert; der Eintrag invite.mail folgt der Frist des Prüfprotokolls.", En: "Setup: until it is deleted. Messages are not stored; the entry invite.mail follows the retention of the audit log."},
+			Recipients:            Text{De: "Der Anbieter des Vereinspostfachs (eingetragener SMTP-Server).", En: "The provider of the club's mailbox (the SMTP server set up)."},
 			RecipientCategories:   []string{CategoryProcessor},
 			ThirdCountryTransfers: []Transfer{},
 		},
@@ -846,3 +846,107 @@ var Core = &Doc{
 
 // AIRecordID is the record of the calls of the AI gateway.
 const AIRecordID = "ai_requests"
+
+// memberRetention is the retention of every optional field of a member
+// (docs/datenschutz/mitglieder-angaben.md).
+var memberRetention = Text{
+	De: "Wie das Mitglied: bis zum Austritt, danach so viele volle Kalenderjahre nach dem Austrittsjahr, wie der Verein eingestellt hat; auf Antrag sofort. Schaltet der Verein die Angabe aus, wird sie bei allen Mitgliedern sofort gelöscht. Sicherungen enthalten sie bis zu 14 Tage länger.",
+	En: "Like the member: until leaving, then as many full calendar years after the year of leaving as the club has set; on request at once. If the club turns the field off, it is erased for every member at once. Backups hold it up to 14 days longer.",
+}
+
+func memberField(id string, purpose, categories, recipients Text) Record {
+	return Record{
+		ID:                    id,
+		Storage:               "members",
+		Purpose:               purpose,
+		DataCategories:        categories,
+		DataSubjects:          Text{De: "Mitglieder des Vereins.", En: "Members of the club."},
+		LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung).", En: "Art. 6(1)(b) GDPR (membership under the statutes)."},
+		Retention:             memberRetention,
+		Recipients:            recipients,
+		RecipientCategories:   []string{CategoryInternal},
+		ThirdCountryTransfers: []Transfer{},
+	}
+}
+
+var (
+	memberFieldRecipients = Text{
+		De: "Keine. Einsicht nur für berechtigte Personen im Verein (core.members.read); Module erhalten die Angabe nicht.",
+		En: "None. Only authorised persons in the club can see it (core.members.read); modules do not receive it.",
+	}
+	// memberFieldRecords are the optional fields of a member, one record
+	// per field or group of fields, in the order of the member form.
+	memberFieldRecords = []Record{
+		memberField("member_number",
+			Text{De: "Mitgliedsnummer: das Mitglied in Listen, auf Papier und im Schriftverkehr eindeutig finden.", En: "Membership number: finding the member unambiguously in lists, on paper and in letters."},
+			Text{De: "Mitgliedsnummer.", En: "Membership number."}, memberFieldRecipients),
+		memberField("member_email",
+			Text{De: "Kontakt per E-Mail: Einladungen (z. B. zur Mitgliederversammlung) und Mitteilungen des Vereins.", En: "Contact by e-mail: invitations (e.g. to the general meeting) and notices of the club."},
+			Text{De: "E-Mail-Adresse.", En: "E-mail address."}, memberFieldRecipients),
+		memberField("member_phone",
+			Text{De: "Kontakt per Telefon, z. B. bei kurzfristigen Änderungen.", En: "Contact by phone, e.g. for short-notice changes."},
+			Text{De: "Telefonnummer.", En: "Phone number."}, memberFieldRecipients),
+		memberField("member_address",
+			Text{De: "Postanschrift: Einladungen und Schreiben des Vereins per Brief.", En: "Postal address: invitations and letters of the club by post."},
+			Text{De: "Straße und Hausnummer, Postleitzahl, Ort, Land (soweit eingeschaltet).", En: "Street and house number, postal code, city, country (as far as turned on)."}, memberFieldRecipients),
+		memberField("member_birth_date",
+			Text{De: "Geburtsdatum: Zuordnung zu Jugend- und Altersgruppen, Ehrungen.", En: "Date of birth: assignment to youth and age groups, honours."},
+			Text{De: "Geburtsdatum.", En: "Date of birth."},
+			Text{
+				De: "Keine. Einsicht nur für berechtigte Personen im Verein mit dem eigenen Recht core.members.birthdate; Module erhalten die Angabe nicht.",
+				En: "None. Only authorised persons in the club with the separate right core.members.birthdate can see it; modules do not receive it.",
+			}),
+	}
+	// memberFieldRecord is the record of each optional field.
+	memberFieldRecord = map[string]string{
+		"member_number": "member_number",
+		"email":         "member_email",
+		"phone":         "member_phone",
+		"street":        "member_address",
+		"postal_code":   "member_address",
+		"city":          "member_address",
+		"country":       "member_address",
+		"birth_date":    "member_birth_date",
+	}
+)
+
+// MemberFields returns the records of the optional member fields among
+// fields (names of members.OptionalFields), once each, in the order of the
+// member form; unknown names are left out. The record of processing
+// activities shows those turned on, the access report those with a value.
+func MemberFields(fields []string) []Record {
+	want := map[string]bool{}
+	for _, f := range fields {
+		if id, ok := memberFieldRecord[f]; ok {
+			want[id] = true
+		}
+	}
+	out := []Record{}
+	for _, r := range memberFieldRecords {
+		if want[r.ID] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// WithMemberFields returns a copy of doc with recs after the record
+// "members" (at the start without it); doc itself stays.
+func WithMemberFields(doc *Doc, recs []Record) *Doc {
+	if len(recs) == 0 {
+		return doc
+	}
+	out := *doc
+	at := 0
+	for i, r := range doc.Records {
+		if r.ID == "members" {
+			at = i + 1
+			break
+		}
+	}
+	out.Records = make([]Record, 0, len(doc.Records)+len(recs))
+	out.Records = append(out.Records, doc.Records[:at]...)
+	out.Records = append(out.Records, recs...)
+	out.Records = append(out.Records, doc.Records[at:]...)
+	return &out
+}

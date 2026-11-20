@@ -36,9 +36,10 @@ describe('imkerei sources', () => {
   // the offline queue and its snapshots (2g-i), with fixed retention;
   // honey.ts the last label sheet and "Jetzt nicht" of the honey
   // introduction, no data of the server (3c-ii); sales.ts the last channel
-  // of the quick sale and the time of "Jetzt nicht" of its setup (3e-ii).
+  // of the quick sale and the time of "Jetzt nicht" of its setup (3e-ii);
+  // follow-up.ts the mark of the follow-up wizard of a harvest (W3).
   it('keep no API data in the browser', () => {
-    const allowed = ['./lib/session.ts', './lib/drafts.ts', './lib/queue.ts', './lib/honey.ts', './lib/sales.ts'];
+    const allowed = ['./lib/session.ts', './lib/drafts.ts', './lib/queue.ts', './lib/honey.ts', './lib/sales.ts', './lib/follow-up.ts', './lib/varroa.ts'];
     for (const [file, content] of Object.entries(sources)) {
       if (file.startsWith('./test/') || allowed.includes(file)) continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient/);

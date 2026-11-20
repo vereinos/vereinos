@@ -47,9 +47,13 @@ func (in splitInput) split() (store.SplitInput, error) {
 		return out, badRequest("framesMoved is required")
 	case !in.QueenDisposition.Set:
 		return out, badRequest("queenDisposition is required")
-	case in.QueenID.Set:
-		// Queens come with stage 3; until then the disposition is only stored.
-		return out, badRequest("queens are not supported yet")
+	}
+	if in.QueenID.Set && !in.QueenID.Null {
+		id := strings.ToLower(in.QueenID.V)
+		if !store.IsUUID(id) {
+			return out, badRequest("queenId must be a UUID")
+		}
+		out.QueenID = id
 	}
 	date, err := in.Date.value("date")
 	if err != nil {

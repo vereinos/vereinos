@@ -1,8 +1,9 @@
 // Package mail keeps the mailbox of the club: the SMTP server the core
 // sends through, the login and the sender (docs/e-mail.md). It has no mail
-// server of its own and sends nothing on its own yet; later jobs build on
-// Sender. The password is stored only encrypted with a key derived from
-// core.key and never leaves the package. Modules do not see this package.
+// server of its own; package invitemail sends invitations through Sender,
+// later jobs build on it too. The password is stored only encrypted with a
+// key derived from core.key and never leaves the package. Modules do not
+// see this package.
 package mail
 
 import (

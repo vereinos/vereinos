@@ -43,6 +43,8 @@ type harvestInput struct {
 	HarvestHives opt[[]harvestHiveInput] `json:"harvestHives"`
 	HoneyType    opt[string]             `json:"honeyType"`
 	WaterContent opt[float64]            `json:"waterContent"`
+	// ClientID is the id of an entry of the offline queue, on create only.
+	ClientID opt[string] `json:"clientId"`
 }
 
 // hives validates harvestHives: 1 to maxHarvestHives entries, each hive
@@ -349,7 +351,8 @@ func (s *server) getHarvest(w http.ResponseWriter, r *http.Request, sess *sessio
 }
 
 // createHarvest is POST /api/harvests: a DRAFT at the apiary of the
-// header x-apiary-id or of apiaryId.
+// header x-apiary-id or of apiaryId. A repeat of a clientId with the same
+// content is 200 with the same harvest, other content 409.
 func (s *server) createHarvest(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in harvestInput
 	if err := decode(r, &in); err != nil {
@@ -379,12 +382,16 @@ func (s *server) createHarvest(w http.ResponseWriter, r *http.Request, sess *ses
 		return
 	}
 	nh.Date, nh.Notes, nh.HoneyType, nh.WaterContent = h.Date, h.Notes, h.HoneyType, h.WaterContent
-	h, err = s.Store.CreateHarvest(r.Context(), s.actor(r, sess), nh)
+	if nh.ClientID, err = clientID(in.ClientID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	h, created, err := s.Store.CreateHarvestOnce(r.Context(), s.actor(r, sess), nh)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, harvestOut(h))
+	writeJSON(w, createdStatus(created), harvestOut(h))
 }
 
 // updateHarvest is PUT /api/harvests/{id}: date, notes, honey type, water
@@ -397,6 +404,10 @@ func (s *server) updateHarvest(w http.ResponseWriter, r *http.Request, sess *ses
 	}
 	if in.ApiaryID.Set {
 		s.fail(w, r, badRequest("apiaryId of a harvest cannot change"))
+		return
+	}
+	if in.ClientID.Set {
+		s.fail(w, r, badRequest("clientId is only for a new harvest"))
 		return
 	}
 	var hives []store.HarvestHiveInput

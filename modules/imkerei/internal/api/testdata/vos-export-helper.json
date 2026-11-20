@@ -29,6 +29,8 @@
     }
   ],
   "authoredMoves": [],
+  "authoredVarroaCounts": [],
+  "varroaThresholds": null,
   "authorMissingSince": null,
   "feedTypes": [],
   "treatmentProducts": [],
@@ -40,5 +42,8 @@
   "attachments": [],
   "salesSettings": null,
   "sales": [],
-  "customers": []
+  "customers": [],
+  "tasks": [],
+  "taskSettings": null,
+  "queens": []
 }

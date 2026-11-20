@@ -110,7 +110,7 @@ func (s *server) yearReportOf(r *http.Request, sess *session.Session) (store.Yea
 		if len(c) != len("2006-01-02") {
 			return store.YearReport{}, badRequest("cutoff must be a day (YYYY-MM-DD)")
 		}
-		if cutoff, err = parseDay(c, loc); err != nil {
+		if cutoff, err = parseLocalDay(c, loc); err != nil {
 			return store.YearReport{}, badRequest("cutoff must be a day (YYYY-MM-DD)")
 		}
 	}

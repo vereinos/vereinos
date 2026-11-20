@@ -30,7 +30,9 @@
     "departments": "Abteilungen",
     "structure": "Struktur",
     "groups": "Gruppen",
-    "structureTabs": "Abteilungen und Gruppen"
+    "structureTabs": "Abteilungen und Gruppen",
+    "system": "System",
+    "backup": "Backup"
   },
   "settings": {
     "title": "Einstellungen",
@@ -478,7 +480,10 @@
       "invalid_date": "Bitte gib ein gültiges Datum ein.",
       "before_joined": "Der Austritt darf nicht vor dem Eintritt liegen.",
       "after_left": "Der Eintritt darf nicht nach dem Austritt liegen.",
-      "unknown": "Bitte prüfe diese Eingabe."
+      "unknown": "Bitte prüfe diese Eingabe.",
+      "taken": "Diesen Wert hat schon ein anderes Mitglied.",
+      "disabled": "Diese Angabe ist inzwischen ausgeschaltet. Lade die Seite bitte neu.",
+      "invalid": "Bitte prüfe diese Eingabe."
     },
     "notice": {
       "created": "Mitglied angelegt.",
@@ -565,7 +570,25 @@
       "copyFailed": "Kopieren ging nicht. Bitte markiere den Link und kopiere ihn selbst.",
       "qrLabel": "QR-Code mit dem Einladungslink",
       "expires": "Gültig bis {{date}}.",
-      "done": "Fertig"
+      "done": "Fertig",
+      "askTitle": "Mitglied einladen",
+      "sendMail": "Link per E-Mail senden",
+      "sendMailHint": "An die beim Mitglied hinterlegte Adresse, über das Vereinspostfach. Den Link siehst du danach trotzdem.",
+      "cancel": "Abbrechen",
+      "create": "Link erstellen",
+      "createAndSend": "Erstellen und senden",
+      "creating": "Wird erstellt …",
+      "mail": {
+        "sent": "Die Einladung ist per E-Mail an die hinterlegte Adresse gegangen.",
+        "noAddress": "Für dieses Mitglied ist keine E-Mail-Adresse hinterlegt. Trag sie am Mitglied ein, dann kann die nächste Einladung per E-Mail gehen.",
+        "notConfigured": "Das Vereinspostfach ist nicht eingerichtet, darum geht keine Einladung per E-Mail.",
+        "passwordMissing": "Das Passwort des Vereinspostfachs lässt sich nicht mehr lesen, darum ging keine E-Mail.",
+        "rateLimited": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet.",
+        "failed": "Die E-Mail wurde nicht gesendet.",
+        "passOn": "Die Einladung gilt trotzdem: Gib den Link unten selbst weiter.",
+        "setup": "Vereinspostfach einrichten",
+        "check": "Vereinspostfach prüfen"
+      }
     },
     "notice": {
       "revoked": "Einladung widerrufen. Der Link funktioniert nicht mehr.",
@@ -672,7 +695,7 @@
       "core_accounts_read": "Konten und offene Einladungen sehen",
       "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen",
       "core_accounts_manage": "Konten sperren, entsperren und löschen (Löschen ist endgültig)",
-      "core_club_write": "Verein einrichten: Name, Farbe und Einrichtungsassistent",
+      "core_club_write": "Verein einrichten: Name, Farbe, Einrichtungsassistent und welche Angaben zu Mitgliedern erfasst werden",
       "core_system_read": "Domain und Zertifikate ansehen und prüfen",
       "core_inbox_manage": "Postfach verwalten: Druckliste, Zustellprotokolle, Dokumente und Einwilligungen vom Papierformular",
       "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten",
@@ -685,7 +708,8 @@
       "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder",
       "core_groups_read": "Gruppen und ihre Mitglieder ansehen: Gruppen von Hand und Regelgruppen mit ihren Mitgliedern und die Gruppen eines Mitglieds",
       "core_groups_write": "Gruppen verwalten: anlegen, umbenennen und löschen, die Regel einer Regelgruppe ändern und Mitglieder in Gruppen von Hand aufnehmen und entfernen",
-      "core_calendar_manage": "Termine pflegen: Vereinstermine im Kalender für eine Person, eine Rolle oder alle anlegen, ändern und löschen; Personen auswählen geht nur zusätzlich mit „Konten sehen“"
+      "core_calendar_manage": "Termine pflegen: Vereinstermine im Kalender für eine Person, eine Rolle oder alle anlegen, ändern und löschen; Personen auswählen geht nur zusätzlich mit „Konten sehen“",
+      "core_members_birthdate": "Geburtsdatum von Mitgliedern sehen und ändern, wenn der Verein es erfasst; Name, Anschrift und Geburtsdatum zusammen sind besonders schutzbedürftig, deshalb ein eigenes Recht"
     },
     "rightShort": {
       "core_members_read": "Mitglieder lesen",
@@ -708,7 +732,8 @@
       "core_guests_invite": "Gäste und Helfer einladen",
       "core_groups_read": "Gruppen ansehen",
       "core_groups_write": "Gruppen verwalten",
-      "core_calendar_manage": "Termine pflegen"
+      "core_calendar_manage": "Termine pflegen",
+      "core_members_birthdate": "Geburtsdatum sehen"
     },
     "account": {
       "label": "Rollen",
@@ -1528,7 +1553,13 @@
       "structureStart": "Abteilungen einrichten",
       "structureNotNow": "Jetzt nicht",
       "structureFailed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal.",
-      "groups": "Gruppen von Hand oder nach Regel, quer zu den Abteilungen."
+      "groups": "Gruppen von Hand oder nach Regel, quer zu den Abteilungen.",
+      "system": "Ampel für Backup, Zertifikate, Speicherplatz und Module.",
+      "backup": "Stand der Backups und Backup-Schlüssel",
+      "backupTitle": "Noch keine Backups",
+      "backupText": "Der Server sichert nichts, solange kein Backup-Schlüssel eingerichtet ist. Das Einrichten geht nur am Computer.",
+      "backupStart": "Backup einrichten",
+      "backupNotNow": "Jetzt nicht"
     },
     "club": {
       "title": "Verein",
@@ -1546,7 +1577,8 @@
         "loadError": "Der Schalter ließ sich nicht laden.",
         "error": "Das ließ sich nicht speichern. Bitte versuche es erneut.",
         "forbidden": "Dafür fehlt dir die Berechtigung."
-      }
+      },
+      "memberFields": "Welche Angaben ihr zu Mitgliedern erfasst, etwa E-Mail, Anschrift oder Geburtsdatum."
     },
     "terminal": {
       "title": "Terminal",
@@ -3851,6 +3883,15 @@
       "textNoClub": {
         "invite": "{{host}} lädt dich ein mitzuhelfen. Tippe auf den Link und dann auf „Annehmen“.",
         "signin": "Dein neuer Anmeldelink von {{host}}. Tippe darauf, um dich anzumelden."
+      },
+      "mail": "Per E-Mail",
+      "subject": {
+        "invite": "Einladung zum Mithelfen bei {{club}}",
+        "signin": "Dein Anmeldelink für {{club}}"
+      },
+      "subjectNoClub": {
+        "invite": "Einladung zum Mithelfen",
+        "signin": "Dein Anmeldelink"
       }
     },
     "newLink": {
@@ -4166,6 +4207,335 @@
       "members": "Mitglieder",
       "noMembers": "Noch keine; du fügst sie später hinzu.",
       "exists": "Die Gruppe ist schon angelegt; es fehlen nur noch Mitglieder."
+    }
+  },
+  "system": {
+    "title": "System",
+    "intro": "Hier siehst du, wie es dem Server geht: Backup, Zertifikate, Speicherplatz, Module und Updates von VereinOS. VereinOS prüft alle 15 Minuten und benachrichtigt die Administration, wenn etwas nicht stimmt – höchstens einmal pro Woche für dasselbe Problem.",
+    "help": "Hilfe zum Systemzustand",
+    "loading": "Zustand wird geladen …",
+    "loadError": "Der Zustand ließ sich nicht laden.",
+    "refresh": "Jetzt prüfen",
+    "refreshError": "Die Prüfung ließ sich nicht starten. Versuche es gleich noch einmal.",
+    "checkedAt": "Zuletzt geprüft: {{time}}",
+    "checks": "Prüfungen",
+    "since": "Seit {{time}}",
+    "checkModule": "{{name}}: {{module}}",
+    "status": {
+      "ok": "Alles in Ordnung",
+      "warn": "Warnung – bitte ansehen",
+      "error": "Störung – bitte handeln",
+      "unknown": "Zustand unbekannt"
+    },
+    "level": {
+      "ok": "in Ordnung",
+      "warn": "Warnung",
+      "error": "Störung",
+      "unknown": "unbekannt"
+    },
+    "check": {
+      "backup": "Backup",
+      "tls": "Zertifikate",
+      "disk": "Speicherplatz",
+      "modules": "Module",
+      "core_update": "VereinOS-Update"
+    },
+    "area": {
+      "backup": "Backup",
+      "tls": "Zertifikate",
+      "disk": "Speicherplatz",
+      "modules": "Module",
+      "core_update": "VereinOS-Update",
+      "transport": "Transport"
+    },
+    "code": {
+      "ok": "Alles in Ordnung.",
+      "backup_missing": "Es gibt noch kein Backup. Richte es ein, damit die Vereinsdaten gesichert sind; die Anleitung zeigt wie.",
+      "backup_stale": "Das letzte Backup ist {{days}} Tage alt. Die Anleitung zeigt, wie du prüfst, ob die Sicherung noch läuft.",
+      "backup_failed": "Das letzte Backup ist fehlgeschlagen. Die Anleitung zeigt, wie du die Ursache findest.",
+      "backup_unreadable": "VereinOS konnte nicht nachsehen, wann zuletzt gesichert wurde. Prüfe gleich noch einmal mit „Jetzt prüfen“.",
+      "tls_off": "Die Zertifikate für die verschlüsselte Verbindung (https) verwaltet ein anderes Programm auf deinem Server. Prüfe dort, dass sie rechtzeitig erneuert werden.",
+      "tls_pending": "Ein Zertifikat für die verschlüsselte Verbindung ist beantragt und kommt gleich. Prüfe in ein paar Minuten noch einmal.",
+      "tls_paused": "VereinOS beantragt keine Zertifikate mehr, weil es dabei Fehler gab. Öffne Domain und Zertifikate und behebe dort den Fehler.",
+      "tls_expiring": "Ein Zertifikat läuft in {{days}} Tagen ab. Öffne Domain und Zertifikate und prüfe, ob die Domain noch auf diesen Server zeigt.",
+      "tls_unreadable": "VereinOS konnte die Zertifikate nicht prüfen. Prüfe gleich noch einmal mit „Jetzt prüfen“.",
+      "disk_low": "Der Speicherplatz ist zu {{percent}} % belegt. Lösche alte Dateien oder vergrößere die Festplatte; die Anleitung zeigt wie.",
+      "disk_unreadable": "VereinOS konnte den Speicherplatz nicht prüfen. Prüfe gleich noch einmal mit „Jetzt prüfen“.",
+      "disk_unsupported": "Auf diesem Server kann VereinOS den Speicherplatz nicht prüfen. Behalte ihn bei deinem Anbieter im Blick.",
+      "module_down": "Das Modul {{module}} läuft nicht. Starte es unter Module neu.",
+      "module_update": "Für das Modul {{module}} gibt es ein Update. Spiele es unter Module ein.",
+      "supervisor_unreachable": "VereinOS erreicht den Dienst nicht, der die Module startet. Darum ist unklar, ob die Module laufen. Die Anleitung zeigt, wie du ihn prüfst.",
+      "supervisor_off": "Der Dienst, der die Module startet, ist nicht eingerichtet. Darum lässt sich nicht prüfen, ob die Module laufen. Die Anleitung zeigt, wie du ihn einrichtest.",
+      "update_not_configured": "Die Suche nach Updates für VereinOS ist noch nicht eingerichtet. Du musst nichts tun; die Anleitung erklärt, wie Updates ablaufen.",
+      "core_update_available": "Es gibt ein Update für VereinOS: {{version}}. Die Anleitung zeigt, wie du es einspielst.",
+      "update_check_failed": "Die Suche nach Updates für VereinOS ist fehlgeschlagen. Prüfe später noch einmal mit „Jetzt prüfen“.",
+      "structure_conflict": "Ein Transport von Einstellungen wurde abgelehnt: Hier gibt es schon eine Abteilung, Beitragsart oder Gruppe mit demselben Namen, die aber nicht dieselbe ist. Benenne eine davon um und übertrage dann noch einmal.",
+      "structure_invalid": "Ein Transport von Einstellungen wurde abgelehnt: Er ändert die Vereinsstruktur auf eine Art, die diese Installation nicht annimmt. Die Hilfe zum Transport zeigt, was du tun kannst.",
+      "too_many_structure_steps": "Ein Transport aus dem Web-Terminal wurde abgelehnt, weil er zu viel an der Vereinsstruktur ändert. Gib ihn auf der Seite Transport frei."
+    },
+    "action": {
+      "backup": "Zum Backup",
+      "domain": "Zu Domain und Zertifikaten",
+      "modules": "Zu den Modulen",
+      "supervisor": "Dienst für die Module prüfen",
+      "disk": "Was tun, wenn der Platz knapp wird",
+      "coreUpdate": "Wie ein Update von VereinOS abläuft"
+    },
+    "events": {
+      "title": "Fehlerliste",
+      "intro": "Die letzten 100 Ereignisse seit dem letzten Neustart von VereinOS, neueste zuerst. Nach einem Neustart ist die Liste leer. Wie es jetzt aussieht und was zu tun ist, steht oben unter Prüfungen.",
+      "none": "Seit dem letzten Start ist nichts passiert."
+    },
+    "backupHint": {
+      "title": "Noch kein Backup",
+      "text": "VereinOS sichert erst, wenn du das Backup eingerichtet hast. Das dauert wenige Minuten. „Später“ und „Jetzt nicht“ gelten nur für dieses Gerät.",
+      "open": "Backup einrichten",
+      "later": "Später",
+      "notNow": "Jetzt nicht"
+    },
+    "refreshing": "Wird geprüft …",
+    "refreshed": "Geprüft.",
+    "refreshTooSoon": "Gerade erst geprüft. Neu prüfen geht einmal pro Minute.",
+    "event": {
+      "ok": "Wieder in Ordnung.",
+      "backup_missing": "Es gab noch kein Backup.",
+      "backup_stale": "Das letzte Backup war zu alt.",
+      "backup_failed": "Ein Backup ist fehlgeschlagen.",
+      "backup_unreadable": "Der Stand der Backups ließ sich nicht prüfen.",
+      "tls_off": "Die Zertifikate verwaltet ein anderes Programm.",
+      "tls_pending": "Ein Zertifikat war beantragt.",
+      "tls_paused": "VereinOS hat aufgehört, Zertifikate zu beantragen.",
+      "tls_expiring": "Ein Zertifikat lief bald ab.",
+      "tls_unreadable": "Die Zertifikate ließen sich nicht prüfen.",
+      "disk_low": "Der Speicherplatz wurde knapp.",
+      "disk_unreadable": "Der Speicherplatz ließ sich nicht prüfen.",
+      "disk_unsupported": "Der Speicherplatz lässt sich auf diesem Server nicht prüfen.",
+      "module_down": "Ein Modul lief nicht.",
+      "module_update": "Für ein Modul gab es ein Update.",
+      "supervisor_unreachable": "VereinOS erreichte den Dienst nicht, der die Module startet.",
+      "supervisor_off": "Der Dienst, der die Module startet, war nicht eingerichtet.",
+      "update_not_configured": "Die Suche nach Updates für VereinOS war nicht eingerichtet.",
+      "core_update_available": "Es gab ein Update für VereinOS.",
+      "update_check_failed": "Die Suche nach Updates für VereinOS ist fehlgeschlagen."
+    }
+  },
+  "backup": {
+    "title": "Backup",
+    "intro": "Jede Nacht sichert der Server den Kern und jedes Modul mit eigener Datenbank, verschlüsselt. Hier siehst du, wann das zuletzt geklappt hat.",
+    "help": "Hilfe zu Backups",
+    "loading": "Wird geladen …",
+    "error": "Der Stand der Backups lässt sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "refresh": "Aktualisieren",
+    "setUp": "Backup einrichten",
+    "banner": {
+      "offTitle": "Backups sind aus",
+      "offText": "Es ist noch kein Backup-Schlüssel eingerichtet. Ohne ihn sichert der Server nichts.",
+      "key": {
+        "unreadable": "Der Server kann die Schlüsseldatei /etc/vereinos/backup-recipients.txt nicht lesen. Im Terminal des Servers hilft: sudo chmod 644 /etc/vereinos/backup-recipients.txt",
+        "invalid": "Die Schlüsseldatei /etc/vereinos/backup-recipients.txt auf dem Server ist ungültig. Wie du sie prüfst, steht in der Hilfe."
+      },
+      "warningTitle": "Ein Backup fehlt",
+      "warningText": "Für mindestens einen Teil gibt es kein Backup, das jünger als {{hours}} Stunden ist, oder sein letzter Lauf ist fehlgeschlagen. Die Tabelle zeigt, welcher."
+    },
+    "level": {
+      "ok": "Backups sind aktuell",
+      "warning": "Backups brauchen Aufmerksamkeit",
+      "off": "Backups sind aus",
+      "unknown": "Stand der Module unbekannt"
+    },
+    "levelText": {
+      "ok": "Jeder Teil hat ein Backup, das jünger als {{hours}} Stunden ist.",
+      "warning": "Die markierten Zeilen unten zeigen, wo etwas fehlt.",
+      "off": "Ohne Backup-Schlüssel sichert der Server nichts.",
+      "unknown": "Die Module lassen sich gerade nicht abfragen. Der Kern ist geprüft, die Module nicht."
+    },
+    "grace": "Der Schlüssel ist neu: Das erste nächtliche Backup kommt noch. Gewarnt wird frühestens nach {{hours}} Stunden.",
+    "supervisorOff": "Auf diesem Server laufen keine Module: Gesichert wird nur der Kern.",
+    "parts": {
+      "title": "Je Teil",
+      "part": "Teil",
+      "state": "Letzter Lauf",
+      "age": "Alter",
+      "core": "Kern (Mitglieder, Konten, Postfach)",
+      "ok": "OK",
+      "none": "Noch keins",
+      "failed": "Fehler: {{reason}}",
+      "lastOk": "Letztes Backup: {{date}}",
+      "reasonHelp": "Wo das Protokoll des Servers steht"
+    },
+    "code": {
+      "no_recipients": "kein Schlüssel",
+      "recipients_unreadable": "Schlüsseldatei nicht lesbar",
+      "locked": "lief schon",
+      "interrupted": "abgebrochen",
+      "failed": "Grund steht im Protokoll des Servers",
+      "other": "Grund steht im Protokoll des Servers"
+    },
+    "age": {
+      "lessThanHour": "unter 1 Stunde",
+      "hours_one": "{{count}} Stunde",
+      "hours_other": "{{count}} Stunden",
+      "days_one": "{{count}} Tag",
+      "days_other": "{{count}} Tage"
+    },
+    "setup": {
+      "title": {
+        "intro": "Backup einrichten",
+        "key": "Schlüssel erzeugen",
+        "confirm": "Aufbewahrung bestätigen",
+        "install": "Schlüssel eintragen",
+        "discard": "Identität verwerfen?"
+      },
+      "intro": {
+        "text": "Der Server verschlüsselt jedes Backup mit einem öffentlichen Schlüssel. Öffnen kann es nur, wer den geheimen Schlüssel hat, die Identität.",
+        "point": {
+          "key": "Gleich entsteht ein Schlüsselpaar. Die Identität siehst du nur einmal.",
+          "places": "Bewahre sie an zwei Orten auf: im Passwortmanager des Vereins und auf Papier beim Vorstand.",
+          "lost": "Ohne Identität sind alle Backups wertlos. Auf dem Server bleibt sie nicht."
+        }
+      },
+      "notNow": "Jetzt nicht",
+      "later": "Später",
+      "next": "Weiter",
+      "back": "Zurück",
+      "finish": "Fertig",
+      "key": {
+        "text": "Der Server erzeugt das Paar nur im Arbeitsspeicher und speichert nichts davon.",
+        "generate": "Schlüssel erzeugen",
+        "warning": "Die Identität geht verloren, wenn du dieses Fenster schließt. Speichere und drucke sie jetzt.",
+        "keep": "Lege die Datei in den Passwortmanager des Vereins und gib den Ausdruck dem Vorstand. Nicht per E-Mail verschicken.",
+        "label": "Identität (geheimer Schlüssel)",
+        "save": "Als Datei speichern",
+        "print": "Drucken"
+      },
+      "confirm": {
+        "text": "Damit nichts verloren geht: Tippe die letzten 4 Zeichen der Schlüsselzeile ab, aus der Datei oder vom Ausdruck.",
+        "label": "Letzte 4 Zeichen",
+        "hint": "Groß- und Kleinschreibung zählt nicht.",
+        "wrong": "Die Zeichen passen nicht. Sieh in der gespeicherten Datei oder auf dem Ausdruck nach."
+      },
+      "install": {
+        "text": "Jetzt trägt der Server den öffentlichen Schlüssel ein. Dafür bestätigst du dich noch einmal.",
+        "enter": "Eintragen",
+        "waiting": "Der Server trägt den Schlüssel ein …",
+        "done": "Fertig: Ab der nächsten Nacht sichert der Server verschlüsselt."
+      },
+      "error": {
+        "keyExists": "Auf dem Server ist schon ein Backup-Schlüssel eingerichtet.",
+        "invalid": "Der Server hat den Schlüssel nicht angenommen. Beginne mit einem neuen Schlüssel. Die eben gespeicherte Datei und den Ausdruck kannst du vernichten.",
+        "failed": "Das hat nicht geklappt. Versuch es gleich noch einmal.",
+        "timeout": "Der Server hat den Schlüssel noch nicht übernommen. Warte kurz und lade die Seite neu.",
+        "timeoutCommand": "Steht danach immer noch „Backups sind aus“, öffne das Terminal des Servers und gib diesen Befehl ein:",
+        "timeoutNew": "Er zeigt eine neue Identität. Nur diese neue gilt dann. Die eben gespeicherte Datei und den Ausdruck kannst du vernichten.",
+        "timeoutHelp": "Hilfe: Schlüssel im Terminal anlegen"
+      },
+      "reauthDetail": "Der öffentliche Backup-Schlüssel wird auf dem Server eingetragen.",
+      "discard": {
+        "text": "Du hast die Identität noch nicht gespeichert und nicht gedruckt. Schließt du jetzt, ist sie weg, und es ist nichts eingetragen. Beim nächsten Mal entsteht ein neuer Schlüssel.",
+        "close": "Verwerfen und schließen",
+        "back": "Zurück zur Identität"
+      },
+      "reload": "Seite neu laden",
+      "restart": "Neu beginnen"
+    },
+    "print": {
+      "title": "VereinOS: Backup-Identität",
+      "created": "Erzeugt am {{date}}",
+      "note": "Geheim halten. Nur mit dieser Zeile lassen sich die Backups des Vereins öffnen. Aufbewahren beim Vorstand, nicht beim Server.",
+      "server": "Server: {{server}}"
+    }
+  },
+  "memberFields": {
+    "menu": "Angaben zu Mitgliedern",
+    "label": {
+      "member_number": "Mitgliedsnummer",
+      "email": "E-Mail-Adresse",
+      "phone": "Telefon",
+      "street": "Straße und Hausnummer",
+      "postal_code": "Postleitzahl",
+      "city": "Ort",
+      "country": "Land",
+      "birth_date": "Geburtsdatum"
+    },
+    "noCountry": "Kein Land angegeben",
+    "purpose": {
+      "member_number": "Um Mitglieder in Listen, auf Papier und in Schreiben eindeutig zu finden. Für ein neues Mitglied schlägt VereinOS die nächste freie Nummer vor.",
+      "email": "Für Einladungen, etwa zur Mitgliederversammlung, und Mitteilungen des Vereins.",
+      "phone": "Um Mitglieder bei kurzfristigen Änderungen zu erreichen.",
+      "street": "Für Einladungen und Schreiben per Brief.",
+      "postal_code": "Für Einladungen und Schreiben per Brief.",
+      "city": "Für Einladungen und Schreiben per Brief.",
+      "country": "Für Briefe ins Ausland.",
+      "birth_date": "Für Jugend- und Altersgruppen und Ehrungen. Sehen und ändern darf es nur, wer das Recht „Geburtsdatum sehen“ hat."
+    },
+    "errors": {
+      "member_number": {
+        "invalid_chars": "Nur Buchstaben, Ziffern und - . / ohne Leerzeichen.",
+        "too_long": "Höchstens 20 Zeichen.",
+        "taken": "Diese Nummer hat schon ein anderes Mitglied."
+      },
+      "email": {
+        "invalid": "Bitte gib eine E-Mail-Adresse wie name@beispiel.de ein.",
+        "invalid_chars": "Die Adresse darf keine Leerzeichen enthalten.",
+        "too_long": "Höchstens 254 Zeichen."
+      },
+      "phone": {
+        "invalid": "Die Nummer braucht mindestens eine Ziffer.",
+        "invalid_chars": "Nur Ziffern, Leerzeichen und + - / ( ).",
+        "too_long": "Höchstens 30 Zeichen."
+      },
+      "street": {
+        "invalid_chars": "Bitte mit mindestens einem Buchstaben und ohne Zeilenumbruch.",
+        "too_long": "Höchstens 100 Zeichen."
+      },
+      "city": {
+        "invalid_chars": "Bitte mit mindestens einem Buchstaben und ohne Zeilenumbruch.",
+        "too_long": "Höchstens 100 Zeichen."
+      },
+      "postal_code": {
+        "invalid_chars": "Nur Buchstaben, Ziffern, Leerzeichen und Bindestrich.",
+        "too_long": "Höchstens 10 Zeichen."
+      },
+      "country": {
+        "invalid": "Bitte wähle ein Land aus der Liste."
+      },
+      "birth_date": {
+        "invalid_date": "Bitte gib ein gültiges Datum ein, das nicht in der Zukunft liegt.",
+        "after_joined": "Das Geburtsdatum darf nicht nach dem Eintritt liegen."
+      }
+    },
+    "settings": {
+      "title": "Angaben zu Mitgliedern",
+      "intro": "Schalte nur ein, was euer Verein wirklich braucht. Was aus ist, zeigt VereinOS nirgends und speichert es nicht.",
+      "retention": "Frist: wird mit dem Mitglied gelöscht, also nach Ablauf der Aufbewahrungsfrist oder auf Antrag. Schaltest du die Angabe aus, löscht VereinOS sie sofort bei allen Mitgliedern.",
+      "save": "Speichern",
+      "back": "Zurück zu Verein",
+      "help": "Hilfe zu den Angaben",
+      "saved": "Gespeichert. Eingeschaltete Angaben erscheinen jetzt beim Anlegen und Bearbeiten und auf der Seite jedes Mitglieds.",
+      "savedErased_one": "Gespeichert. Die ausgeschalteten Angaben wurden bei {{count}} Mitglied gelöscht. Eingeschaltete Angaben erscheinen beim Anlegen und Bearbeiten und auf der Seite jedes Mitglieds.",
+      "savedErased_other": "Gespeichert. Die ausgeschalteten Angaben wurden bei {{count}} Mitgliedern gelöscht. Eingeschaltete Angaben erscheinen beim Anlegen und Bearbeiten und auf der Seite jedes Mitglieds.",
+      "loadError": "Die Angaben ließen sich gerade nicht laden.",
+      "error": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal.",
+      "forbidden": "Dafür fehlt dir das Recht „Verein einrichten“.",
+      "reauthCancelled": "Nicht gespeichert: Die Bestätigung wurde abgebrochen."
+    },
+    "confirm": {
+      "title": "Angaben ausschalten und löschen?",
+      "text_one": "{{fields}}: Diese Angaben werden bei {{count}} Mitglied sofort und endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+      "text_other": "{{fields}}: Diese Angaben werden bei {{count}} Mitgliedern sofort und endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+      "submit": "Ausschalten und löschen",
+      "titleNone": "Angaben ausschalten?",
+      "textNone": "{{fields}}: Bei keinem Mitglied ist dazu etwas gespeichert. Ausgeschaltet zeigt und speichert VereinOS diese Angaben nicht mehr.",
+      "submitNone": "Ausschalten"
+    },
+    "hint": {
+      "title": "Welche Angaben braucht euer Verein?",
+      "text": "Bisher erfasst VereinOS nur Name, Eintritt und Austritt. Ihr könnt Mitgliedsnummer, E-Mail, Telefon, Anschrift und Geburtsdatum einzeln einschalten. Auch nach „Jetzt nicht“ findest du das jederzeit unter Verwaltung → Verein → Angaben zu Mitgliedern.",
+      "setUp": "Einrichten",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "failed": "Das ließ sich gerade nicht speichern. Versuch es bitte noch einmal."
     }
   }
 }

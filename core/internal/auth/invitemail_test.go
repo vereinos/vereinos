@@ -1,0 +1,226 @@
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+)
+
+const testAddress = "erika.test@example.net"
+
+// fakeMailer stands in for package invitemail. On each send it records
+// whether the invitation was already committed, read through the store's
+// pool and not the writing transaction.
+type fakeMailer struct {
+	db     *sql.DB
+	mu     sync.Mutex
+	result string
+	status string
+	calls  []mailCall
+}
+
+type mailCall struct {
+	by, member, link, lang string
+	expires                time.Time
+	committed              bool
+}
+
+func (f *fakeMailer) InviteMailStatus(context.Context, string) (string, error) { return f.status, nil }
+
+func (f *fakeMailer) SendInvite(ctx context.Context, by, memberID, link string, expiresAt time.Time, lang string) string {
+	var n int
+	_ = f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM invitations WHERE member_id = ?`, memberID).Scan(&n)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, mailCall{by: by, member: memberID, link: link, lang: lang, expires: expiresAt, committed: n == 1})
+	return f.result
+}
+
+func newMailEnv(t *testing.T, result string) (*invEnv, *fakeMailer) {
+	t.Helper()
+	e := newInvEnv(t)
+	m := &fakeMailer{db: e.st.DB(), result: result}
+	e.svc.SetInviteMailer(m)
+	return e, m
+}
+
+func (e *invEnv) inviteMail(member string, body map[string]any) response {
+	e.t.Helper()
+	if body == nil {
+		body = map[string]any{}
+	}
+	body["member_id"] = member
+	return e.accounts("POST", "/invites", body, e.admin)
+}
+
+// AC 1 and 7: the mail goes once, after the commit, with link and expiry
+// of the new invitation, and is recorded once without address or token.
+func TestInviteSendMail(t *testing.T) {
+	logs := captureSlog(t)
+	e, m := newMailEnv(t, InviteMailSent)
+	r := e.inviteMail(memberA, map[string]any{"send_mail": true, "lang": "en"})
+	wantStatus(t, r, http.StatusCreated, "")
+	if r.str("mail") != InviteMailSent {
+		t.Fatalf("mail = %v", r.body["mail"])
+	}
+	if len(m.calls) != 1 {
+		t.Fatalf("mailer called %d times", len(m.calls))
+	}
+	c := m.calls[0]
+	if !c.committed || c.by != e.id || c.member != memberA || c.lang != "en" || c.link != r.str("link") ||
+		formatTime(c.expires) != r.str("expires_at") {
+		t.Fatalf("call = %+v, answer %v", c, r.body)
+	}
+	token := r.str("link")[strings.IndexByte(r.str("link"), '#')+1:]
+
+	mails := e.entries(actionInviteMail)
+	want := []audit.Entry{{Actor: audit.Actor{Type: audit.ActorUser, ID: e.id}, Action: actionInviteMail,
+		Target: audit.Target{Type: "member", ID: memberA}, Details: map[string]string{"invite": r.str("id"), "result": "sent"}}}
+	wantEntries(t, mails, want)
+	dump, _ := json.Marshal(e.entries(""))
+	for _, secret := range []string{token, testAddress} {
+		if strings.Contains(string(dump), secret) || strings.Contains(logs.String(), secret) || strings.Contains(e.logs.String(), secret) {
+			t.Fatalf("audit log or log output contains %q", secret)
+		}
+	}
+}
+
+// AC 2: without send_mail, or with false, there is no mail and no field.
+func TestInviteWithoutMail(t *testing.T) {
+	for _, body := range []map[string]any{nil, {"send_mail": false}, {"send_mail": false, "lang": "de"}} {
+		e, m := newMailEnv(t, InviteMailSent)
+		r := e.inviteMail(memberA, body)
+		wantStatus(t, r, http.StatusCreated, "")
+		if _, ok := r.body["mail"]; ok || len(m.calls) != 0 || len(e.entries(actionInviteMail)) != 0 {
+			t.Fatalf("body %v: answer %v, calls %v", body, r.body, m.calls)
+		}
+	}
+}
+
+// AC 3 and 5: a failed or limited mail leaves the invitation valid and
+// the link in the answer.
+func TestInviteMailFailureKeepsInvitation(t *testing.T) {
+	for _, result := range []string{"timeout", InviteMailRateLimited, InviteMailNoAddress, InviteMailNotConfigured, InviteMailPasswordMissing} {
+		t.Run(result, func(t *testing.T) {
+			e, _ := newMailEnv(t, result)
+			r := e.inviteMail(memberA, map[string]any{"send_mail": true})
+			wantStatus(t, r, http.StatusCreated, "")
+			if r.str("mail") != result || r.str("link") == "" {
+				t.Fatalf("answer %v", r.body)
+			}
+			list := e.accounts("GET", "/invites", nil, e.admin)
+			if fmt.Sprint(list.body["invites"]) == "[]" {
+				t.Fatal("the invitation is gone")
+			}
+			if got := e.entries(actionInviteMail); len(got) != 1 || got[0].Details["result"] != result {
+				t.Fatalf("invite.mail entries %v", got)
+			}
+		})
+	}
+}
+
+func TestInviteMailWithoutMailer(t *testing.T) {
+	e := newInvEnv(t)
+	r := e.inviteMail(memberA, map[string]any{"send_mail": true})
+	wantStatus(t, r, http.StatusCreated, "")
+	if r.str("mail") != InviteMailNotConfigured {
+		t.Fatalf("mail = %v", r.body["mail"])
+	}
+	s := e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin)
+	wantStatus(t, s, http.StatusOK, "")
+	if fmt.Sprint(s.body) != "map[available:false reason:not_configured]" {
+		t.Fatalf("status %v", s.body)
+	}
+}
+
+// AC 4: no refusal sends a mail.
+func TestInviteRefusalsSendNoMail(t *testing.T) {
+	e, m := newMailEnv(t, InviteMailSent)
+	const (
+		left   = "aaaaaaaa-0000-4000-8000-000000000003"
+		linked = "aaaaaaaa-0000-4000-8000-000000000005"
+	)
+	e.addMember(left, "2026-10-22")
+	e.addMember(linked, "")
+	if _, err := e.st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at, member_id) VALUES (?, 'K', ?, ?)`,
+		otherAccount, formatTime(e.clock.now()), linked); err != nil {
+		t.Fatal(err)
+	}
+	g := &groupCheck{refuse: map[string]bool{memberB: true}}
+	e.svc.SetGroupRoleCheck(g.check)
+	send := map[string]any{"send_mail": true}
+
+	wantStatus(t, e.inviteMail(left, send), http.StatusConflict, "member_left")
+	wantStatus(t, e.inviteMail(linked, send), http.StatusConflict, "has_account")
+	wantStatus(t, e.inviteMail(memberB, send), http.StatusForbidden, "forbidden")
+	// Without the right.
+	e.authz.rights[e.id] = []access.Right{access.AccountsRead}
+	wantStatus(t, e.inviteMail(memberA, send), http.StatusForbidden, "forbidden")
+	e.authz.rights[e.id] = []access.Right{access.AccountsRead, access.AccountsInvite}
+	// Without a fresh confirmation.
+	e.clock.advance(ReauthWindow + time.Minute)
+	wantStatus(t, e.inviteMail(memberA, send), http.StatusForbidden, "reauth_required")
+
+	if len(m.calls) != 0 || len(e.entries(actionInviteMail)) != 0 || e.count("invitations") != 0 {
+		t.Fatalf("calls %v, invitations %d", m.calls, e.count("invitations"))
+	}
+}
+
+// AC 8: the advance query tells only whether a mail can go.
+func TestInviteMailStatus(t *testing.T) {
+	e, m := newMailEnv(t, InviteMailSent)
+	for _, tc := range []struct {
+		status, want string
+	}{
+		{"", `{"available":true,"reason":null}`},
+		{InviteMailNoAddress, `{"available":false,"reason":"no_address"}`},
+		{InviteMailNotConfigured, `{"available":false,"reason":"not_configured"}`},
+	} {
+		m.status = tc.status
+		r := e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin)
+		wantStatus(t, r, http.StatusOK, "")
+		if got := strings.TrimSpace(r.Body.String()); got != tc.want {
+			t.Fatalf("status %q: %s, want %s", tc.status, got, tc.want)
+		}
+		if strings.Contains(r.Body.String(), "@") {
+			t.Fatal("the answer holds an address")
+		}
+		if r.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("the answer may be cached")
+		}
+	}
+	wantStatus(t, e.accounts("GET", "/invites/mail", nil, e.admin), http.StatusBadRequest, "invalid")
+	wantStatus(t, e.accounts("GET", "/invites/mail?member_id=x", nil, e.admin), http.StatusBadRequest, "invalid")
+	// Reading accounts is not enough: the query is for inviting.
+	e.authz.rights[e.id] = []access.Right{access.AccountsRead}
+	wantStatus(t, e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin), http.StatusForbidden, "forbidden")
+	if len(m.calls) != 0 {
+		t.Fatal("the query sent a mail")
+	}
+}
+
+func TestRightForInviteMail(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		want         access.Right
+	}{
+		{"GET", AccountsPrefix + "/invites/mail", access.AccountsInvite},
+		{"HEAD", AccountsPrefix + "/invites/mail", access.AccountsInvite},
+		{"GET", AccountsPrefix + "/invites", access.AccountsRead},
+		{"POST", AccountsPrefix + "/invites", access.AccountsInvite},
+	} {
+		r, _ := http.NewRequest(tc.method, tc.path, nil)
+		if got := rightFor(r); got != tc.want {
+			t.Errorf("%s %s = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+	}
+}

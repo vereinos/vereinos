@@ -13,7 +13,8 @@
       "lastFeeding": null,
       "lastTreatment": null,
       "openInspectionId": "00000000-0000-4000-8000-000000000019",
-      "doneInspectionId": null
+      "doneInspectionId": null,
+      "activeQueen": null
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -32,7 +33,8 @@
       "lastFeeding": "2026-10-22T17:00:00.000Z",
       "lastTreatment": "2026-10-24T07:00:00.000Z",
       "openInspectionId": null,
-      "doneInspectionId": "00000000-0000-4000-8000-000000000017"
+      "doneInspectionId": "00000000-0000-4000-8000-000000000017",
+      "activeQueen": null
     },
     {
       "id": "00000000-0000-4000-8000-000000000004",
@@ -43,7 +45,8 @@
       "lastFeeding": null,
       "lastTreatment": null,
       "openInspectionId": "00000000-0000-4000-8000-000000000020",
-      "doneInspectionId": null
+      "doneInspectionId": null,
+      "activeQueen": null
     }
   ]
 }

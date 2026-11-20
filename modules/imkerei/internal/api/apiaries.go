@@ -303,7 +303,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var honey *store.HoneyError
 	var sale *store.SaleError
 	var move *store.MoveError
+	var queen *store.QueenError
 	switch {
+	case errors.As(err, &queen):
+		writeError(w, http.StatusBadRequest, queen.Msg)
+	case errors.Is(err, store.ErrQueenOtherOwner):
+		writeError(w, http.StatusForbidden, "A queen can only move between hives of the same owner")
+	case errors.Is(err, store.ErrQueenWithoutHive):
+		writeError(w, http.StatusForbidden, "A queen without a hive belongs to a keeper")
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
 	case errors.As(err, &split) && split.Missing:
@@ -334,6 +341,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeMoveConflict(w, move)
 	case errors.As(err, &move):
 		writeError(w, http.StatusBadRequest, move.Msg)
+	case errors.Is(err, store.ErrClientIDReused):
+		writeError(w, http.StatusConflict, "client_id_reused")
 	case errors.Is(err, store.ErrHarvestAction):
 		writeError(w, http.StatusConflict, "HARVEST actions change with their harvest; reopen the harvest instead")
 	case errors.As(err, &batch) && batch.Missing:

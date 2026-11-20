@@ -13,9 +13,11 @@ import { Button } from '@vereinos/ui/components/button';
 import { useAllHives, useApiaries, useDeviceDue, useDueInspections, useStoredApiaries } from '@/api/hooks';
 import { RoleBadge } from '@/components/badges';
 import { SnapshotHint } from '@/components/offline-apiaries';
+import { ApiaryTasks } from '@/components/task-list';
 import { PageHeader } from '@/components/page';
 import { type DueEntry, dueOfModule, dueOnDevice } from '@/components/planning';
 import { ErrorView, Loading, statusOf } from '@/components/states';
+import { VarroaApiaryHint } from '@/components/varroa-count';
 import { formatDateTime } from '@/lib/format';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
@@ -38,6 +40,8 @@ export interface HomeApiary {
 
 interface Card {
   apiary: HomeApiary;
+  /** The names of its hives by id, for the hives that need a treatment (with network only). */
+  hiveNames?: Map<string, string>;
   canEdit: boolean;
   /** The earliest plan per hive due today or overdue, oldest first. */
   due: DueEntry[];
@@ -103,6 +107,7 @@ function ApiaryCard({ card, network }: { card: Card; network: boolean }) {
         <RoleBadge role={apiary.role} />
       </div>
       {network && apiary.ownerName && <p className="text-body-medium text-on-surface-variant">{t('today.owner', { name: apiary.ownerName })}</p>}
+      {network && card.hiveNames && <VarroaApiaryHint apiaryId={apiary.id} hiveNames={card.hiveNames} />}
       {canEdit ? (
         <>
           <div className="flex flex-wrap gap-2">
@@ -150,6 +155,7 @@ function ApiaryCard({ card, network }: { card: Card; network: boolean }) {
           </Button>
         </>
       )}
+      <ApiaryTasks apiaryId={apiary.id} network={network} />
     </section>
   );
 }
@@ -207,9 +213,10 @@ function OnlineCards({ apiaries }: { apiaries: HomeApiary[] }) {
   if (hives.isError) return <ErrorView error={hives.error} retry={() => void hives.refetch()} />;
   const entries = dueOfModule(due.data, hives.data);
   const now = new Date();
+  const hiveNames = new Map(hives.data.map((h) => [h.id, h.name]));
   const cards = apiaries.map((a) => {
     const canEdit = editHives(a.role);
-    return { apiary: a, canEdit, due: canEdit ? duePerHive(entries.filter((e) => e.hive.apiaryId === a.id), now) : [] };
+    return { apiary: a, canEdit, hiveNames, due: canEdit ? duePerHive(entries.filter((e) => e.hive.apiaryId === a.id), now) : [] };
   });
   return <Cards cards={cards} network />;
 }

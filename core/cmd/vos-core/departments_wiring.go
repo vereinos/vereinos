@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
@@ -23,7 +25,17 @@ func newDepartments(st *store.Store, log *audit.Log, retentionYears int, m *memb
 		return nil, err
 	}
 	m.SetDepartmentFilter(departmentFilter(d))
+	m.SetScopeFilter(d.MembersInScope)
 	return d, nil
+}
+
+// wireScopedRoles keeps a department with a role assigned with a scope
+// from being deleted (409 in_use), without departments reading the
+// assignments (part 4-i).
+func wireScopedRoles(r *roles.Service, d *departments.Service) {
+	d.SetScopedRolesCheck(func(ctx context.Context, q departments.Querier, id string) (bool, error) {
+		return r.DepartmentHasScopedRoles(ctx, q, id)
+	})
 }
 
 func departmentFilter(d *departments.Service) members.MemberFilter {
@@ -71,3 +83,46 @@ func departmentsSection(d *departments.Service) dataexport.Section {
 
 // The report counts the memberships.
 var _ dataexport.Counted = (*departments.Export)(nil)
+
+// scopedRoleExport is one entry of core/scoped_roles.json of the access
+// report: a role the account holds for a department and its
+// sub-departments, with the names as they are today.
+type scopedRoleExport struct {
+	Role           string    `json:"role"`
+	RoleName       string    `json:"role_name"`
+	Department     string    `json:"department"`
+	DepartmentName string    `json:"department_name"`
+	AssignedAt     time.Time `json:"assigned_at"`
+}
+
+// scopedRolesExport is core/scoped_roles.json; the report counts it.
+type scopedRolesExport []scopedRoleExport
+
+func (e scopedRolesExport) Counts() map[string]int { return map[string]int{"scoped_roles": len(e)} }
+
+var _ dataexport.Counted = scopedRolesExport(nil)
+
+// scopedRolesSection is core/scoped_roles.json of the access report: the
+// roles the account holds with a scope (part 4-i).
+func scopedRolesSection(r *roles.Service, d *departments.Service) dataexport.Section {
+	return dataexport.Section{Name: "scoped_roles", AccountOnly: true, Collect: func(ctx context.Context, p dataexport.Person) (any, []dataexport.SectionFile, error) {
+		as, err := r.ScopedOfPrincipal(ctx, p.AccountID)
+		if err != nil || len(as) == 0 {
+			return nil, nil, err
+		}
+		ds, err := d.List(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		names := make(map[string]string, len(ds))
+		for _, dep := range ds {
+			names[dep.ID] = dep.Name
+		}
+		out := make(scopedRolesExport, 0, len(as))
+		for _, a := range as {
+			out = append(out, scopedRoleExport{Role: a.RoleID, RoleName: a.RoleName, Department: a.DepartmentID,
+				DepartmentName: names[a.DepartmentID], AssignedAt: a.CreatedAt.UTC()})
+		}
+		return out, nil, nil
+	}}
+}

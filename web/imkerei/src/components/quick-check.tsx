@@ -2,7 +2,7 @@
 // apps/frontend/src/pages/hive/hive-detail-page/quick-check-dialog.tsx, as a
 // native <dialog> without photos; saved through lib/save.ts with an ID of
 // its own.
-import { ClipboardCheck, Trash2 } from 'lucide-react';
+import { Bug, ClipboardCheck, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@vereinos/ui/components/badge';
@@ -18,6 +18,7 @@ import { Field } from './field';
 import { Modal } from './modal';
 import { useOfflineReason } from './offline-reason';
 import { ErrorView, Loading, SaveError, statusOf } from './states';
+import { VarroaCountDialog } from './varroa-count';
 
 /** The label of a tag: the same as in the inspection form. */
 export function tagLabelKey(tag: QuickCheckTag): string {
@@ -90,6 +91,7 @@ export function QuickCheckDialog({
   const save = useSubmit();
   const [tags, setTags] = useState<QuickCheckTag[]>([]);
   const [note, setNote] = useState('');
+  const [counting, setCounting] = useState(false);
   const trimmed = note.trim();
   const ready = tags.length > 0 || trimmed !== '';
 
@@ -131,6 +133,11 @@ export function QuickCheckDialog({
         </h2>
         <p className="text-body-medium text-on-surface-variant">{t('quickCheck.hint')}</p>
         <Chips legend={t('observation.additionalTitle')} tags={ADDITIONAL_OBSERVATIONS} selected={tags} onToggle={toggle} />
+        {/* Next to "Varroa vorhanden": how many, in a dialog of its own on top. */}
+        <Button type="button" variant="outline" className="self-start" onClick={() => setCounting(true)}>
+          <Bug aria-hidden="true" />
+          {t('varroa.countMites')}
+        </Button>
         <Chips legend={t('observation.reminderTitle')} tags={REMINDER_OBSERVATIONS} selected={tags} onToggle={toggle} />
         <Field label={t('quickCheck.note')}>
           <Textarea rows={3} maxLength={MAX_QUICK_CHECK_NOTE} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -146,6 +153,12 @@ export function QuickCheckDialog({
           </Button>
         </div>
       </form>
+      <VarroaCountDialog
+        open={counting}
+        hive={{ id: hiveId, name: hiveName, apiaryId }}
+        apiaryName={apiaryName ?? ''}
+        onClose={() => setCounting(false)}
+      />
     </Modal>
   );
 }

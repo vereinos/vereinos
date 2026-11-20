@@ -153,15 +153,19 @@ func (s *Store) moveHive(ctx context.Context, tx *sql.Tx, actor Actor, id, from,
 	return m, relocateHive(ctx, tx, id, to, now)
 }
 
-// relocateHive sets the apiary of hive id to apiary. Quick checks go
-// along, or helpers of the old apiary would still see them; the hive
-// leaves the queues of batches elsewhere.
+// relocateHive sets the apiary of hive id to apiary. Quick checks and
+// varroa counts go along, or helpers of the old apiary would still see
+// them (tasks follow by the trigger tasks_follow_hive, queens through the
+// hive); the hive leaves the queues of batches elsewhere.
 func relocateHive(ctx context.Context, tx *sql.Tx, id, apiary string, now time.Time) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE hives SET apiary_id = ?, updated_at = ? WHERE id = ?`, apiary, FormatTime(now), id); err != nil {
 		return fmt.Errorf("store: move hive: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE quick_checks SET apiary_id = ? WHERE hive_id = ?`, apiary, id); err != nil {
-		return fmt.Errorf("store: move hive: %w", err)
+	for _, table := range []string{"quick_checks", "varroa_counts"} {
+		// The table names are constants of this package.
+		if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET apiary_id = ? WHERE hive_id = ?`, apiary, id); err != nil {
+			return fmt.Errorf("store: move hive: %w", err)
+		}
 	}
 	return leaveBatchesElsewhere(ctx, tx, id, apiary, now)
 }

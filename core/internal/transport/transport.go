@@ -170,6 +170,10 @@ type Options struct {
 	// Base ends the watchers of running jobs when the core stops; nil
 	// means context.Background.
 	Base context.Context
+	// Refused, if set, gets the code of every refusal of a structure
+	// step (structure_conflict, structure_invalid,
+	// too_many_structure_steps) for the error list of the system state.
+	Refused func(code string)
 	// Poll is how often a watcher asks for its job; 0 means 5 s.
 	Poll time.Duration
 	// Logger nil means slog.Default().
@@ -209,6 +213,16 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("GET "+CoreUpdatePath, h.coreUpdateStatus)
 	h.mux.HandleFunc("POST "+CoreUpdateAckPath, h.coreUpdateAck)
 	return h, nil
+}
+
+// refused hands code to Options.Refused if it is a structure code.
+func (h *Handler) refused(code string) {
+	switch code {
+	case CodeStructureConflict, CodeStructureInvalid, CodeTooManyStructureSteps:
+		if h.opts.Refused != nil {
+			h.opts.Refused(code)
+		}
+	}
 }
 
 // Wait returns when every watcher has ended; call it after Base ended.

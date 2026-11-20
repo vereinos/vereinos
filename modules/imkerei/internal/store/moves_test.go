@@ -345,3 +345,68 @@ func TestMovesExportErase(t *testing.T) {
 		t.Errorf("moves after erasing the keeper: %d, %v", n, err)
 	}
 }
+
+// TestMoveTakesAlong: an open task, the varroa counts and the queen of a
+// hive follow it to the new apiary, by a move, its undo and a change of
+// the apiary in UpdateHive; helpers of the old apiary lose them.
+func TestMoveTakesAlong(t *testing.T) {
+	ctx := context.Background()
+	f := newMoveFixture(t)
+	s := f.s
+	hive := f.hive.ID
+	if _, err := s.CreateInspection(ctx, f.owner, Inspection{HiveID: hive, Date: f.now.Add(-time.Hour), Observations: flags("low_stores")}); err != nil {
+		t.Fatal(err)
+	}
+	count, err := s.CreateVarroaCount(ctx, f.owner, fall(hive, "2026-10-25", 3, 6))
+	if err != nil {
+		t.Fatal(err)
+	}
+	queen, err := s.CreateQueen(ctx, f.owner, Queen{HiveID: &hive})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(step, apiary string) {
+		t.Helper()
+		tasks, err := s.Tasks(ctx, f.owner, "")
+		if err != nil || len(tasks) != 1 || tasks[0].ApiaryID != apiary || tasks[0].Status != "OPEN" {
+			t.Fatalf("%s: tasks %+v, %v", step, tasks, err)
+		}
+		c, err := s.VarroaCount(ctx, f.owner, count.ID)
+		if err != nil || c.ApiaryID != apiary {
+			t.Fatalf("%s: varroa count %+v, %v", step, c, err)
+		}
+		q, err := s.Queen(ctx, f.owner, queen.ID)
+		if err != nil || q.ApiaryID == nil || *q.ApiaryID != apiary || q.HiveID == nil || *q.HiveID != hive || q.Status != QueenActive {
+			t.Fatalf("%s: queen %+v, %v", step, q, err)
+		}
+		h, err := s.Hive(ctx, f.owner, hive)
+		if err != nil || h.ActiveQueen == nil || h.ActiveQueen.ID != queen.ID {
+			t.Fatalf("%s: hive %+v, %v", step, h, err)
+		}
+		// The viewer has a share of A only.
+		viewerSees := apiary == f.a.ID
+		if tasks, err := s.Tasks(ctx, f.viewer, ""); err != nil || (len(tasks) == 1) != viewerSees {
+			t.Errorf("%s: tasks of the viewer %+v, %v", step, tasks, err)
+		}
+		if _, err := s.VarroaCount(ctx, f.viewer, count.ID); (err == nil) != viewerSees {
+			t.Errorf("%s: varroa count for the viewer: %v", step, err)
+		}
+		if _, err := s.Queen(ctx, f.viewer, queen.ID); (err == nil) != viewerSees {
+			t.Errorf("%s: queen for the viewer: %v", step, err)
+		}
+	}
+	at("before", f.a.ID)
+	moves, err := s.MoveHives(ctx, f.editor, []string{hive}, f.b.ID, *f.now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at("moved", f.b.ID)
+	if err := s.UndoMove(ctx, f.owner, hive, moves[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	at("undone", f.a.ID)
+	if _, err := s.UpdateHive(ctx, f.owner, hive, func(h *Hive) error { h.ApiaryID = f.b.ID; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	at("changed in the form", f.b.ID)
+}

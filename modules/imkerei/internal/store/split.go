@@ -29,8 +29,10 @@ const (
 	ReasonInspections     = "inspections"
 	ReasonActions         = "actions"
 	ReasonQuickChecks     = "quickChecks"
+	ReasonVarroaCounts    = "varroaCounts"
 	ReasonOffspring       = "offspring"
 	ReasonBatches         = "batches"
+	ReasonQueens          = "queens"
 	ReasonDaughterChanged = "daughterChanged"
 )
 
@@ -68,7 +70,10 @@ type SplitInput struct {
 	ApiaryID         string
 	Frames           []FramesMove
 	QueenDisposition string
-	Notes            *string
+	// QueenID is the queen that moves with MOVED_TO_NEW; empty is the
+	// current queen of the mother, if any.
+	QueenID string
+	Notes   *string
 }
 
 // SplitResult names the split and its two hives.
@@ -92,6 +97,9 @@ func (s *Store) SplitHive(ctx context.Context, actor Actor, id string, in SplitI
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		mother, err := writableHive(ctx, tx, actor, id, RoleEditor)
 		if err != nil {
+			return err
+		}
+		if err := checkSplitQueen(ctx, tx, id, in); err != nil {
 			return err
 		}
 		apiary := in.ApiaryID
@@ -170,6 +178,9 @@ func (s *Store) SplitHive(ctx context.Context, actor Actor, id string, in SplitI
 			if err != nil {
 				return err
 			}
+		}
+		if in.QueenDisposition == "MOVED_TO_NEW" {
+			return s.moveQueenOnSplit(ctx, tx, id, res.NewHiveID, in.QueenID, in.Date, now)
 		}
 		return nil
 	})
@@ -333,7 +344,7 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 			}
 			return err
 		}
-		conflict, err := undoConflict(ctx, tx, daughter.hiveID, source.actionID, daughter.actionID)
+		conflict, err := undoConflict(ctx, tx, id, daughter.hiveID, source.actionID, daughter.actionID)
 		if err != nil {
 			return err
 		}
@@ -358,6 +369,9 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id IN (?, ?)`, source.actionID, daughter.actionID); err != nil {
 			return fmt.Errorf("store: undo split: %w", err)
 		}
+		if err := s.returnQueenOnUndo(ctx, tx, id, daughter.hiveID, s.now()); err != nil {
+			return err
+		}
 		if err := holdAdministrations(ctx, tx, s.loc, s.now(), actor.Sub, `h.id = :hive`, sql.Named("hive", daughter.hiveID)); err != nil {
 			return err
 		}
@@ -368,22 +382,26 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 	})
 }
 
-// undoConflict is the conflicting *SplitError of undoing a split whose
-// daughter is hive, nil if nothing stands in the way; source and daughter
-// are the two SPLIT actions, which do not count.
-func undoConflict(ctx context.Context, tx *sql.Tx, hive, source, daughter string) (*SplitError, error) {
-	var inspections, actions, quickChecks, offspring, batches int
+// undoConflict is the conflicting *SplitError of undoing a split of
+// mother whose daughter is hive, nil if nothing stands in the way; source
+// and daughter are the two SPLIT actions, which do not count, nor does the
+// queen the split moved: returnQueenOnUndo brings her back.
+func undoConflict(ctx context.Context, tx *sql.Tx, mother, hive, source, daughter string) (*SplitError, error) {
+	var inspections, actions, quickChecks, varroaCounts, offspring, batches, queens int
 	var created, updated string
 	err := tx.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM inspections WHERE hive_id = :hive),
 		(SELECT count(*) FROM actions WHERE hive_id = :hive AND id NOT IN (:source, :new)),
 		(SELECT count(*) FROM quick_checks WHERE hive_id = :hive),
+		(SELECT count(*) FROM varroa_counts WHERE hive_id = :hive),
 		(SELECT count(*) FROM hives WHERE parent_hive_id = :hive),
 		(SELECT count(*) FROM batch_inspection_hives WHERE hive_id = :hive AND (status <> 'PENDING' OR skipped_count > 0)),
+		(SELECT count(*) FROM queens WHERE hive_id = :hive AND id NOT IN (SELECT queen_id FROM queen_events WHERE kind = 'SPLIT'
+			AND from_hive_id = :mother AND to_hive_id = :hive)),
 		created_at, updated_at
 		FROM hives WHERE id = :hive`,
-		sql.Named("hive", hive), sql.Named("source", source), sql.Named("new", daughter)).
-		Scan(&inspections, &actions, &quickChecks, &offspring, &batches, &created, &updated)
+		sql.Named("hive", hive), sql.Named("source", source), sql.Named("new", daughter), sql.Named("mother", mother)).
+		Scan(&inspections, &actions, &quickChecks, &varroaCounts, &offspring, &batches, &queens, &created, &updated)
 	if err != nil {
 		return nil, fmt.Errorf("store: undo split: %w", err)
 	}
@@ -395,8 +413,10 @@ func undoConflict(ctx context.Context, tx *sql.Tx, hive, source, daughter string
 		{inspections, ReasonInspections},
 		{actions, ReasonActions},
 		{quickChecks, ReasonQuickChecks},
+		{varroaCounts, ReasonVarroaCounts},
 		{offspring, ReasonOffspring},
 		{batches, ReasonBatches},
+		{queens, ReasonQueens},
 	} {
 		if c.n > 0 {
 			e.Reasons = append(e.Reasons, c.reason)

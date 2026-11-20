@@ -41,8 +41,9 @@ type actionInput struct {
 // /api/actions).
 type standaloneActionInput struct {
 	actionInput
-	HiveID opt[string] `json:"hiveId"`
-	Date   opt[string] `json:"date"`
+	HiveID   opt[string] `json:"hiveId"`
+	Date     opt[string] `json:"date"`
+	ClientID opt[string] `json:"clientId"`
 }
 
 // actionUpdateInput is updateActionSchema (PUT /api/actions/{id}):
@@ -532,7 +533,9 @@ func (s *server) listActions(w http.ResponseWriter, r *http.Request, sess *sessi
 }
 
 // createAction is POST /api/actions: an action of its own at a hive,
-// dated now without date. Frames do not change the boxes.
+// dated now without date. Frames do not change the boxes. A repeat of a
+// clientId with the same content is 200 with the same action, other
+// content 409.
 func (s *server) createAction(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in standaloneActionInput
 	if err := decode(r, &in); err != nil {
@@ -565,13 +568,17 @@ func (s *server) createAction(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, err)
 		return
 	}
+	if a.ClientID, err = clientID(in.ClientID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	actor, au := s.reader(r, sess)
-	a, err = s.Store.CreateAction(r.Context(), actor, a)
+	a, created, err := s.Store.CreateActionOnce(r.Context(), actor, a)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, actionOut(a, au))
+	writeJSON(w, createdStatus(created), actionOut(a, au))
 }
 
 // applyDate sets the date of dst if in is given.

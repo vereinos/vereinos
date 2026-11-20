@@ -20,7 +20,6 @@ import type {
   Directory,
   FrameSize,
   Harvest,
-  HarvestCreate,
   HarvestFilter,
   HarvestListItem,
   HarvestUpdate,
@@ -262,7 +261,6 @@ export const api = {
   /** The treatments at every apiary the person reaches since since, newest first; each with withdrawalUntil when it has a withdrawal period. */
   treatmentsSince: (since: Date) =>
     request<Action[]>('GET', `/api/actions?apiaryId=all&type=TREATMENT&startDate=${id(since.toISOString())}`),
-  createAction: (input: ActionInput & { hiveId: string; date?: string }) => request<Action>('POST', '/api/actions', input),
   updateAction: (actionId: string, input: ActionInput & { date?: string }) =>
     request<Action>('PUT', `/api/actions/${id(actionId)}`, input),
   deleteAction: (actionId: string) => request<void>('DELETE', `/api/actions/${id(actionId)}`),
@@ -298,8 +296,8 @@ export const api = {
   deleteFeedType: (feedTypeId: string) => request<void>('DELETE', `/api/users/feed-types/${id(feedTypeId)}`),
 
   /** Built-in and own products; at someone else's apiary from EDITOR on those of its keeper too. */
-  treatmentProducts: (apiaryId: string) =>
-    request<TreatmentProduct[]>('GET', `/api/treatment-products?apiaryId=${id(apiaryId)}`),
+  treatmentProducts: (apiaryId: string, account?: string) =>
+    request<TreatmentProduct[]>('GET', `/api/treatment-products?apiaryId=${id(apiaryId)}`, undefined, as(account)),
   /** Built-in and own products only (no apiaryId). */
   ownTreatmentProducts: () => request<TreatmentProduct[]>('GET', '/api/treatment-products'),
   createTreatmentProduct: (input: TreatmentProductInput) =>
@@ -354,7 +352,6 @@ export const api = {
   },
   harvest: (harvestId: string) => request<Harvest>('GET', `/api/harvests/${id(harvestId)}`),
   /** No client id: a repeat would make a second harvest, so this never goes through the offline queue. */
-  createHarvest: (input: HarvestCreate) => request<Harvest>('POST', '/api/harvests', input),
   updateHarvest: (harvestId: string, input: HarvestUpdate) => request<Harvest>('PUT', `/api/harvests/${id(harvestId)}`, input),
   /** Shares the weight among the hives by frames; the harvest is IN_PROGRESS then. */
   setHarvestWeight: (harvestId: string, input: HarvestWeight) =>

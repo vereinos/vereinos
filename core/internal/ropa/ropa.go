@@ -76,6 +76,10 @@ type Options struct {
 	// AI returns the record of the AI gateway from its setup (ai.Service.
 	// Record); ok false or a nil AI keep the record of records.Core.
 	AI func(ctx context.Context) (rec records.Record, ok bool, err error)
+	// MemberFields returns the optional member fields the club has turned
+	// on (members.Service.Fields); their records follow the record
+	// "members". Nil shows none.
+	MemberFields func(ctx context.Context) ([]string, error)
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger gets failures with module IDs only; nil discards them.
@@ -249,9 +253,24 @@ func (b *Builder) build(ctx context.Context, lang string) (Register, error) {
 	return Register{GeneratedAt: b.now().UTC(), Lang: lang, Controller: head, Core: core, Modules: parts, TOMs: toms}, nil
 }
 
-// core returns records.Core, or with the setup of the AI gateway a copy
-// with its record replaced; records.Core itself is shared and stays.
+// core returns records.Core with the records of the turned-on member
+// fields and, with the setup of the AI gateway, its record replaced;
+// records.Core itself is shared and stays.
 func (b *Builder) core(ctx context.Context) (*records.Doc, error) {
+	doc, err := b.coreAI(ctx)
+	if err != nil || b.opts.MemberFields == nil {
+		return doc, err
+	}
+	fields, err := b.opts.MemberFields(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("ropa: member fields: %w", err)
+	}
+	return records.WithMemberFields(doc, records.MemberFields(fields)), nil
+}
+
+// coreAI returns records.Core, or with the setup of the AI gateway a copy
+// with its record replaced.
+func (b *Builder) coreAI(ctx context.Context) (*records.Doc, error) {
 	if b.opts.AI == nil {
 		return records.Core, nil
 	}

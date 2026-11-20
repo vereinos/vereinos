@@ -671,6 +671,20 @@ func MembersFrom(ctx context.Context, q Querier, deptIDs, feeTypeIDs []string, d
 	return membersWhere(ctx, q, effectiveFrom, deptIDs, feeTypeIDs, day)
 }
 
+// MembersInScope returns the members a scope over the departments deptIDs
+// (sub-departments already included) covers on day (YYYY-MM-DD): those with
+// a membership there effective on day or later, who have not left by day
+// (docs/konzept-vereinsstruktur.md, E6). Past members and members with
+// ended memberships only are outside; sorted, once each.
+func MembersInScope(ctx context.Context, q Querier, deptIDs []string, day string) ([]string, error) {
+	return membersWhere(ctx, q, effectiveFrom, deptIDs, nil, day)
+}
+
+// MembersInScope is MembersInScope on today.
+func (s *Service) MembersInScope(ctx context.Context, deptIDs []string) ([]string, error) {
+	return MembersInScope(ctx, s.st.DB(), deptIDs, s.today())
+}
+
 func membersWhere(ctx context.Context, q Querier, cond string, deptIDs, feeTypeIDs []string, day string) ([]string, error) {
 	depts, err := json.Marshal(nonNil(deptIDs))
 	if err != nil {

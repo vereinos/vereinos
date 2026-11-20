@@ -226,7 +226,7 @@ type Reconciled struct {
 	// Missing shares stopped counting, Back ones count again, Deleted
 	// ones were removed after MissingRetention.
 	Missing, Back, Deleted int
-	// Unlinked inspections, actions and quick checks forgot a creator
+	// Unlinked inspections, actions, moves, quick checks and varroa counts forgot a creator
 	// missing for MissingRetention.
 	Unlinked int
 }
@@ -251,7 +251,7 @@ type Directory interface {
 // someone else goes by the subject, not by the apiary, so it does not
 // depend on where the hive stands today: once the creator has been missing
 // from the directory (dir.Known) for MissingRetention and no share of it is
-// left, its inspections, actions and quick checks at apiaries of others
+// left, its inspections, actions, moves, quick checks and varroa counts at apiaries of others
 // forget it; they stay with the hive. The time it went missing is kept in
 // missing_authors, also for helpers who left or were removed before.
 func (s *Store) Reconcile(ctx context.Context, dir Directory) (Reconciled, error) {
@@ -310,21 +310,28 @@ func (s *Store) Reconcile(ctx context.Context, dir Directory) (Reconciled, error
 // otherAuthors selects the rows of one of authoredTables at an apiary of
 // someone else than their creator, with the alias t for the table.
 // Inspections, actions and moves reach their apiary through their hive,
-// quick checks directly.
+// quick checks and varroa counts directly.
 func otherAuthors(table string) string {
 	apiary := `JOIN hives h ON h.id = t.hive_id JOIN apiaries a ON a.id = h.apiary_id`
-	if table == "quick_checks" {
+	if table == "quick_checks" || table == "varroa_counts" {
 		apiary = `JOIN apiaries a ON a.id = t.apiary_id`
 	}
 	return `FROM ` + table + ` t ` + apiary + `
 	WHERE t.created_by_sub IS NOT NULL AND a.owner_sub <> t.created_by_sub`
 }
 
-// authoredTables are the tables with a link to their creator.
-var authoredTables = []string{"inspections", "actions", "quick_checks", "hive_moves"}
+// dropUnlinkedClientIDs clears the client ids of actions that lost their
+// author: no repeat can find them any more.
+func dropUnlinkedClientIDs(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `UPDATE actions SET client_id = NULL, client_hash = NULL WHERE created_by_sub IS NULL AND client_id IS NOT NULL`)
+	return err
+}
 
-// unlinkMissingAuthors notes the creators of inspections, actions and
-// quick checks at apiaries of others that are missing from the directory
+// authoredTables are the tables with a link to their creator.
+var authoredTables = []string{"inspections", "actions", "quick_checks", "varroa_counts", "hive_moves"}
+
+// unlinkMissingAuthors notes the creators of inspections, actions,
+// moves, quick checks and varroa counts at apiaries of others that are missing from the directory
 // (present is false) and unlinks those missing for MissingRetention
 // without a share left. It returns the number of unlinked rows.
 func unlinkMissingAuthors(ctx context.Context, tx *sql.Tx, present func(sub string) bool, now time.Time) (int, error) {
@@ -371,6 +378,9 @@ func unlinkMissingAuthors(ctx context.Context, tx *sql.Tx, present func(sub stri
 			return 0, fmt.Errorf("store: reconcile: %w", err)
 		}
 		unlinked += int(n)
+	}
+	if err := dropUnlinkedClientIDs(ctx, tx); err != nil {
+		return 0, fmt.Errorf("store: reconcile: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM missing_authors WHERE sub IN (`+due+`)`, expired); err != nil {
 		return 0, fmt.Errorf("store: reconcile: %w", err)
@@ -433,13 +443,14 @@ type ApiaryExport struct {
 	Harvests    []Harvest
 }
 
-// HiveExport is a hive with its boxes and all its inspections and
-// actions (those at inspections too), oldest first.
+// HiveExport is a hive with its boxes and all its inspections, actions
+// (those at inspections too), moves and varroa counts, oldest first.
 type HiveExport struct {
 	Hive
-	Inspections []Inspection
-	Actions     []Action
-	Moves       []Move
+	Inspections  []Inspection
+	Actions      []Action
+	Moves        []Move
+	VarroaCounts []VarroaCount
 }
 
 // AuthoredInspection is an inspection a subject created at an apiary of
@@ -465,8 +476,14 @@ type Export struct {
 	AuthoredQuickChecks []AuthoredQuickCheck
 	// AuthoredMoves are the moves of hives it made at apiaries of others.
 	AuthoredMoves []AuthoredMove
+	// AuthoredVarroaCounts are the varroa counts it made at apiaries of
+	// others.
+	AuthoredVarroaCounts []AuthoredVarroaCount
+	// VarroaThresholds are its own varroa thresholds, nil if it never
+	// stored or confirmed any.
+	VarroaThresholds *VarroaThresholds
 	// AuthorMissingSince is when it went missing from the directory as
-	// the creator of inspections, actions or quick checks at apiaries of
+	// the creator of inspections, actions, moves, quick checks or varroa counts at apiaries of
 	// others, nil if not.
 	AuthorMissingSince *time.Time
 	// FeedTypes are its own feed types, by label.
@@ -491,7 +508,16 @@ type Export struct {
 	SalesSettings *SalesSettingsExport
 	Sales         []Sale
 	Customers     []Customer
+	// Queens are its queens with their events, oldest first.
+	Queens []QueenExport
+	// Tasks are the tasks at its own apiaries, oldest first;
+	// TaskSettings its setting of notifications, nil without one.
+	Tasks        []Task
+	TaskSettings *TaskSettingsExport
 }
+
+// TaskSettingsExport is the stored setting of tasks of a subject.
+type TaskSettingsExport struct{ Notify bool }
 
 // StockItemExport is an item with all its movements.
 type StockItemExport struct {
@@ -549,6 +575,10 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
+	counts, err := s.ownVarroaCounts(ctx, sub)
+	if err != nil {
+		return Export{}, err
+	}
 	out := Export{Apiaries: make([]ApiaryExport, 0, len(apiaries))}
 	for _, a := range apiaries {
 		e := ApiaryExport{Apiary: a, Hives: []HiveExport{}, Members: []Member{}, Batches: []Batch{}, QuickChecks: []QuickCheck{},
@@ -572,10 +602,15 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 			if h.ApiaryID != a.ID {
 				continue
 			}
-			he := HiveExport{Hive: h, Inspections: []Inspection{}, Actions: []Action{}, Moves: []Move{}}
+			he := HiveExport{Hive: h, Inspections: []Inspection{}, Actions: []Action{}, Moves: []Move{}, VarroaCounts: []VarroaCount{}}
 			for _, m := range moves {
 				if m.HiveID == h.ID {
 					he.Moves = append(he.Moves, m)
+				}
+			}
+			for _, c := range counts {
+				if c.HiveID == h.ID {
+					he.VarroaCounts = append(he.VarroaCounts, c)
 				}
 			}
 			for _, in := range inspections {
@@ -614,6 +649,23 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if out.AuthoredMoves, err = s.authoredMoves(ctx, sub); err != nil {
 		return Export{}, err
 	}
+	if out.Tasks, err = s.ownTasks(ctx, sub); err != nil {
+		return Export{}, err
+	}
+	var notify bool
+	err = s.db.QueryRowContext(ctx, `SELECT notify FROM task_settings WHERE sub = ?`, sub).Scan(&notify)
+	switch {
+	case err == nil:
+		out.TaskSettings = &TaskSettingsExport{Notify: notify}
+	case !errors.Is(err, sql.ErrNoRows):
+		return Export{}, fmt.Errorf("store: export task settings: %w", err)
+	}
+	if out.AuthoredVarroaCounts, err = s.authoredVarroaCounts(ctx, sub); err != nil {
+		return Export{}, err
+	}
+	if out.VarroaThresholds, err = s.ownVarroaThresholds(ctx, sub); err != nil {
+		return Export{}, err
+	}
 	if out.FeedTypes, err = ownerFeedTypes(ctx, s.db, sub); err != nil {
 		return Export{}, err
 	}
@@ -630,6 +682,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 		return Export{}, err
 	}
 	if out.SalesSettings, out.Sales, out.Customers, err = s.salesExport(ctx, sub); err != nil {
+		return Export{}, err
+	}
+	if out.Queens, err = s.ownQueens(ctx, sub); err != nil {
 		return Export{}, err
 	}
 	var missing string
@@ -707,12 +762,12 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 
 // Erase deletes everything stored for sub (/vos/erase): its apiaries with
 // their hives, boxes, inspections, actions, batch inspections, quick
-// checks, harvests and shares, its honey lots with their fillings, its jar
+// checks, varroa counts, harvests and shares, its varroa thresholds, its honey lots with their fillings, its jar
 // types, its feed types, treatment products and stock, its shares of
 // apiaries of others, and the link to it as the creator of inspections,
-// actions, moves and quick checks there (they stay with their keeper) with the
+// actions, moves, quick checks and varroa counts there (they stay with their keeper) with the
 // time it went missing, its keeper data, its customers with their links to
-// sales and its setting of sales. Its sales stay until their
+// sales, its setting of sales and its queens with their events. Its sales stay until their
 // retain_until (Art. 17(3)(b) GDPR). Its purchases of veterinary medicines and the
 // treatments at its hives are held for the medicine record first, as long
 // as the record lasts (holdEnd, Art. 17(3)(b) GDPR); the held entries stay,
@@ -731,6 +786,10 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE owner_sub = ?`, sub); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
+		// Queens without a hive are left; those in hives went with them.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM queens WHERE owner_sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		// R4 (open): lots and fillings go with the keeper like everything
@@ -761,12 +820,22 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 				return fmt.Errorf("store: erase: %w", err)
 			}
 		}
+		if err := dropUnlinkedClientIDs(ctx, tx); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM missing_authors WHERE sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
+		}
+		if err := eraseVarroaThresholds(ctx, tx, sub); err != nil {
+			return err
 		}
 		// The keeper data is not held with the record: Art. 108(2) does
 		// not ask for it as an entry.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM keeper_profiles WHERE owner_sub = ?`, sub); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
+		// Tasks go with the apiaries.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM task_settings WHERE sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		// Sales keep the copy of the buyer; prices go with the items.

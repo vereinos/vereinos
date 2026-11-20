@@ -19,7 +19,7 @@ const maxPosition = 1000
 // change) in one form. boxes is missing in a list without includeBoxes.
 // parentHiveId and parentHive are only in the answer for one hive, and
 // only there offspring is filled. What this module does not have yet
-// comes empty: no queen, alerts or photo.
+// comes empty: no alerts or photo.
 type hiveJSON struct {
 	ID                         string             `json:"id"`
 	Name                       string             `json:"name"`
@@ -33,7 +33,7 @@ type hiveJSON struct {
 	InspectionType             string             `json:"inspectionType"`
 	Boxes                      *[]boxJSON         `json:"boxes,omitempty"`
 	Alerts                     []struct{}         `json:"alerts"`
-	ActiveQueen                *struct{}          `json:"activeQueen"`
+	ActiveQueen                *activeQueenJSON   `json:"activeQueen"`
 	HiveScore                  scoreJSON          `json:"hiveScore"`
 	Offspring                  []hiveRefJSON      `json:"offspring"`
 	LastInspectionDate         *string            `json:"lastInspectionDate,omitempty"`
@@ -65,7 +65,7 @@ func hiveOut(h store.Hive) hiveJSON {
 		Alerts: []struct{}{}, Offspring: []hiveRefJSON{}, LastInspectionWarnings: []string{},
 		LastInspectionStrength: h.Last.Strength, LastInspectionTotalFrames: h.Last.TotalFrames,
 		LastInspectionOverallScore: h.Last.Scores.Overall, PreviousInspectionStrength: h.Last.PreviousStrength,
-		HiveScore: noScore(), UpdatedAt: store.FormatTime(h.UpdatedAt),
+		HiveScore: noScore(), UpdatedAt: store.FormatTime(h.UpdatedAt), ActiveQueen: activeQueenOut(h.ActiveQueen),
 	}
 	// The score is the one of the last completed inspection, none at a
 	// subjective apiary; there the stored overall score still shows.

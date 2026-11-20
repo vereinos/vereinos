@@ -36,6 +36,7 @@ import { ActionButtons, ActionItem } from '@/components/action-list';
 import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
+import { QueenHint, useKnownActiveQueen } from '@/components/queen';
 import { ErrorView, ForbiddenPage, Loading, MutationError, statusOf } from '@/components/states';
 import { formatDate, formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { actionSummary, hasNewTreatment, isEditable, toActionInput } from '@/lib/actions';
@@ -372,6 +373,7 @@ export function InspectionForm({
   const treatmentOffline = !network && actions.newTreatment;
   const treatmentId = useId();
   const mode = hive.inspectionType;
+  const activeQueen = useKnownActiveQueen(hive);
   const schema = useMemo(() => schemaFor(mode), [mode]);
   // Read once: the form keeps its start while the list of inspections loads anew.
   const [carried] = useState(() => shownCarried(mode, record));
@@ -456,7 +458,10 @@ export function InspectionForm({
         </h2>
         <p className="text-body-medium text-on-surface-variant">{t(`inspection.modeHint.${mode}`)}</p>
         <div className="medium:grid-cols-2 grid gap-4">
-          <FlagSelect name="queenSeen" label={t('observation.queenSeen')} register={register} />
+          <div className="flex flex-col gap-1">
+            <FlagSelect name="queenSeen" label={t('observation.queenSeen')} register={register} />
+            <QueenHint queen={activeQueen} />
+          </div>
           <NumberInput
             name="strength"
             label={t('observation.strength')}

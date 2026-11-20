@@ -15,7 +15,7 @@ func TestListAssignments(t *testing.T) {
 		{"m-zoe", "Zoe", "Abel", "leser"},
 		{"m-anna", "Anna", "Abel", "leser2"},
 	} {
-		if _, err := f.st.DB().ExecContext(f.ctx, `INSERT INTO members VALUES (?, ?, ?, '2020-01-01', NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`, m.id, m.given, m.family); err != nil {
+		if _, err := f.st.DB().ExecContext(f.ctx, `INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at) VALUES (?, ?, ?, '2020-01-01', NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`, m.id, m.given, m.family); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.st.DB().ExecContext(f.ctx, `UPDATE accounts SET member_id = ? WHERE id = ?`, m.id, acct(m.account)); err != nil {

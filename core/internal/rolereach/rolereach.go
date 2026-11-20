@@ -22,6 +22,11 @@
 // allowed to assign every role bound to a rule group whose rule names a
 // department on the old or new path to the top.
 //
+// Roles with a scope (part 4-i) cover a department with all its
+// sub-departments, so moving a department below one widens the scope: the
+// actor must be allowed to assign every role assigned with a scope above
+// the new place (StructureGuard).
+//
 // The package logs nothing; errors name no member, group or person.
 package rolereach
 
@@ -119,6 +124,13 @@ func (c *Checker) StructureGuard() departments.StructureGuard {
 			return err
 		}
 		need := map[string]bool{}
+		if ch.Kind == departments.StructureMove {
+			// Part 4-i: the department and its sub-departments join the scope
+			// of every role assigned with a scope above its new place.
+			if err := c.scopedAbove(ctx, tx, ch.DepartmentID, need); err != nil {
+				return err
+			}
+		}
 		for group, rule := range rules {
 			if slices.ContainsFunc(rule, func(l groups.RuleLine) bool { return path[l.DepartmentID] }) {
 				for _, r := range bound[group] {
@@ -128,6 +140,25 @@ func (c *Checker) StructureGuard() departments.StructureGuard {
 		}
 		return c.mayAssign(ctx, tx, user(by), need)
 	}
+}
+
+// scopedAbove adds to need the roles assigned with a scope for a
+// department above id, read in tx after the move. A department with such
+// an assignment is never deleted (departments.InUseScopedRoles), so only a
+// move widens a scope.
+func (c *Checker) scopedAbove(ctx context.Context, tx *sql.Tx, id string, need map[string]bool) error {
+	up, err := departments.Ancestors(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	rs, err := c.roles.ScopedRolesOn(ctx, tx, up[1:])
+	if err != nil {
+		return err
+	}
+	for _, r := range rs {
+		need[r] = true
+	}
+	return nil
 }
 
 // GroupGuard checks every write of a group (groups.SetGroupGuard), way 5:

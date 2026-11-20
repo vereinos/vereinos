@@ -15,7 +15,9 @@ import {
   type Round,
   type RoundHive,
   type SaleProduct,
+  type TreatmentProduct,
   type UserFeedType,
+  keeperProducts,
 } from '@/types';
 import { batchOnly, projectBatch, type StoredBatch } from './batch-local';
 import { localDay } from './format';
@@ -48,6 +50,7 @@ const hivesKey = (apiaryId: string) => `hives:${apiaryId}`;
 export const plansKey = (apiaryId: string) => `plan:${apiaryId}`;
 export { inspKey };
 export const feedKey = (apiaryId: string) => `feed:${apiaryId}`;
+export const treatKey = (apiaryId: string) => `treat:${apiaryId}`;
 /** Of each hive the newest completed inspections, at most this many … */
 export const INSPECTIONS_PER_HIVE = 3;
 /** … from this many days back … */
@@ -171,10 +174,13 @@ export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<
   const apiaries: StoredApiary[] = list.apiaries.map(({ id, name, role }) => ({ id, name, role }));
   await putSnapshot({ key: APIARIES, at: now.toISOString(), data: apiaries });
   const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id), plansKey(a.id), inspKey(a.id), feedKey(a.id)]));
+  // The treatment products stay only where the person may still write.
+  const rights = (await getMeta())?.rights ?? [];
+  for (const a of apiaries) if (canEditAt(rights, a.role)) listed.add(treatKey(a.id));
   const ids = new Set(apiaries.map((a) => a.id));
   let busy: Set<string> | undefined;
   for (const key of await snapshotKeys()) {
-    if (/^(round|hives|plan|insp|feed):/.test(key) && !listed.has(key)) await removeSnapshot(key);
+    if (/^(round|hives|plan|insp|feed|treat):/.test(key) && !listed.has(key)) await removeSnapshot(key);
     if (!key.startsWith('batch:')) continue;
     const snap = await getSnapshot<StoredBatch>(key);
     if (!snap || ids.has(snap.data.apiaryId)) continue;
@@ -196,7 +202,7 @@ export async function forgetApiary(apiaryId: string): Promise<void> {
   if (list?.data.some((a) => a.id === apiaryId)) {
     await putSnapshot({ ...list, data: list.data.filter((a) => a.id !== apiaryId) });
   }
-  for (const key of [roundKey, hivesKey, plansKey, inspKey, feedKey].map((k) => k(apiaryId))) await removeSnapshot(key);
+  for (const key of [roundKey, hivesKey, plansKey, inspKey, feedKey, treatKey].map((k) => k(apiaryId))) await removeSnapshot(key);
   let busy: Set<string> | undefined;
   for (const key of await snapshotKeys()) {
     if (!key.startsWith('batch:')) continue;
@@ -303,6 +309,7 @@ export interface RoundLoaders {
   /** The completed inspections since the date given (INSPECTION_DAYS back). */
   inspections?: (apiaryId: string, since: Date) => Promise<Inspection[]>;
   feedTypes?: (apiaryId: string) => Promise<UserFeedType[]>;
+  treatmentProducts?: (apiaryId: string) => Promise<TreatmentProduct[]>;
 }
 
 /** The day INSPECTION_DAYS before now: older inspections are not kept. */
@@ -331,6 +338,7 @@ export async function refreshRounds(
         if (loaders.plans) await savePlans(a.id, await loaders.plans(a.id), now);
         if (loaders.inspections) await saveInspections(a.id, await loaders.inspections(a.id, inspectionsSince(now)), now);
         if (loaders.feedTypes) await saveFeedTypes(a.id, await loaders.feedTypes(a.id), now);
+        if (loaders.treatmentProducts) await saveTreatmentProducts(a.id, a.role, await loaders.treatmentProducts(a.id), now);
       } catch {
         return;
       }
@@ -461,6 +469,57 @@ export async function saveFeedTypes(apiaryId: string, list: UserFeedType[], now 
 /** The feed types of an apiary from feed:<apiaryId>, null without a fresh snapshot. */
 export async function offlineFeedTypes(apiaryId: string, now = new Date()): Promise<UserFeedType[] | null> {
   return (await freshSnapshot<UserFeedType[]>(feedKey(apiaryId), now))?.data ?? null;
+}
+
+/** A treatment product as treat:<apiaryId> keeps it: no stock, no lots. */
+export interface StoredProduct {
+  id: string;
+  name: string;
+  unit: string | null;
+  withdrawalPeriodDays: number | null;
+  /** Built in; else one of the keeper of the apiary. */
+  builtIn: boolean;
+}
+
+/**
+ * The products a treatment at the apiary may name (keeperProducts): the
+ * built-in ones and the keeper's, with role the person's role there.
+ */
+export async function saveTreatmentProducts(apiaryId: string, role: string, list: TreatmentProduct[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
+  const { builtin, keeper } = keeperProducts(list, role !== 'OWNER');
+  const data: StoredProduct[] = [...builtin, ...keeper].map((p) => ({
+    id: p.id,
+    name: p.name,
+    unit: p.defaultUnit,
+    withdrawalPeriodDays: p.withdrawalPeriodDays,
+    builtIn: p.isBuiltIn,
+  }));
+  await putSnapshot({ key: treatKey(apiaryId), at: now.toISOString(), data });
+}
+
+/**
+ * The products of treat:<apiaryId> as the dialog takes them, null without
+ * a fresh snapshot. foreign as keeperProducts: the keeper's come back
+ * without userId at someone else's apiary, with one at the own.
+ */
+export async function offlineTreatmentProducts(apiaryId: string, foreign: boolean, now = new Date()): Promise<TreatmentProduct[] | null> {
+  const snap = await freshSnapshot<StoredProduct[]>(treatKey(apiaryId), now);
+  if (!snap) return null;
+  return snap.data.map((p) => ({
+    id: p.id,
+    userId: p.builtIn || foreign ? null : 'own',
+    name: p.name,
+    physicalForm: 'LIQUID',
+    applicationMethod: null,
+    defaultUnit: p.unit,
+    density: null,
+    withdrawalPeriodDays: p.withdrawalPeriodDays,
+    isBuiltIn: p.builtIn,
+    ingredients: [],
+    createdAt: snap.at,
+    updatedAt: snap.at,
+  }));
 }
 
 /** The minimal hive of the snapshot: the stored fields, an empty score and when the snapshot was taken. */

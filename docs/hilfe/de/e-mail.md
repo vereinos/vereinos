@@ -30,6 +30,12 @@ Unter „Test-Mail senden“ gibst du eine Adresse ein, an die VereinOS eine kur
 
 Die Test-Mail nutzt die **gespeicherten** Angaben. Hast du etwas geändert, speichere zuerst. Vor dem ersten Speichern gibt es die Test-Mail noch nicht.
 
+## Einladungen per E-Mail {#einladungen}
+
+Ist das Postfach eingerichtet und beim Mitglied eine E-Mail-Adresse hinterlegt, fragt der Dialog **Einladen** (Mitglied bearbeiten → Zugang zur Verwaltung) mit dem Schalter **Link per E-Mail senden**, ob VereinOS den Einladungslink gleich an diese Adresse schickt. Der Schalter ist an. Danach zeigt der Dialog, ob die E-Mail gegangen ist, und immer auch den Link und den QR-Code. Ging keine E-Mail, gilt die Einladung trotzdem: Gib den Link selbst weiter.
+
+VereinOS schickt Einladungen nur an die Adresse, die beim Mitglied steht, nie an eine andere. Die E-Mail nennt den Verein, den Link und bis wann er gilt, aber nicht, wer eingeladen hat. Pro Stunde gehen höchstens 30 Einladungen je Konto und 100 insgesamt per E-Mail. Fehlt die Adresse, trägst du sie am Mitglied ein; das Feld E-Mail schaltet die Verwaltung unter den Angaben zu Mitgliedern ein.
+
 ## Wenn es nicht klappt {#fehler}
 
 - **Server nicht erreichbar:** Server oder Port stimmen nicht, oder eine Firewall sperrt den Port.

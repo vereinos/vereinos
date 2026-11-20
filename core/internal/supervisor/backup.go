@@ -114,13 +114,36 @@ func createBackups(ctx context.Context, env Env, log *slog.Logger, dir, id strin
 	// Recipients and backup directory are checked once, before any module.
 	t, err := newBackupTarget(dir, o.outDir, o.recipients, env)
 	if err != nil {
+		if !all {
+			if outDir, derr := backup.OutDir(o.outDir, env.Getenv, backup.DefaultModulesDir); derr == nil && backup.CheckDir(outDir, os.Getuid()) == nil {
+				markRun(ctx, env, log, outDir, id, err)
+			}
+		}
 		return err
 	}
 	t.keepDays, t.paths = o.keepDays, o.paths
 	if all {
 		return backupAll(ctx, env, log, t)
 	}
-	return backupModule(ctx, env, log, t, id, withCode(CodeNotInstalled, usagef("module %s is not installed (installed modules: vos-supervisor list)", id)))
+	err = backupModule(ctx, env, log, t, id, withCode(CodeNotInstalled, usagef("module %s is not installed (installed modules: vos-supervisor list)", id)))
+	if jobCode(ctx, err) != CodeNotInstalled {
+		markRun(ctx, env, log, t.outDir, id, err)
+	}
+	return err
+}
+
+// markRun writes the run marker of module id into outDir (docs/backup.md,
+// "Laufmarker"): ok for err nil, else failed with the code a job would
+// report. A marker that cannot be written is logged; it never fails the
+// backup.
+func markRun(ctx context.Context, env Env, log *slog.Logger, outDir, id string, err error) {
+	run := backup.OKRun(env.Now())
+	if err != nil {
+		run = backup.FailedRun(env.Now(), jobCode(ctx, err))
+	}
+	if werr := backup.WriteRun(outDir, backup.ModuleKind(id), run); werr != nil {
+		log.Warn("writing the run marker failed", "module", id, "err", werr)
+	}
 }
 
 // backupTarget is what every module backup of one run shares.
@@ -227,6 +250,7 @@ func backupAll(ctx context.Context, env Env, log *slog.Logger, t backupTarget) e
 		var nr *dbNotReadyError
 		switch {
 		case err == nil:
+			markRun(ctx, env, log, t.outDir, id, nil)
 			done++
 		case errors.As(err, &nr) && nr.db.State != "running":
 			log.Warn("db not running, skipped; older backups kept", "module", id, "db", nr.db.State)
@@ -236,6 +260,7 @@ func backupAll(ctx context.Context, env Env, log *slog.Logger, t backupTarget) e
 			skipped++
 		default:
 			log.Error("module backup failed", "module", id, "err", err)
+			markRun(ctx, env, log, t.outDir, id, err)
 			failed = append(failed, id)
 		}
 	}

@@ -30,7 +30,9 @@
     "departments": "Departments",
     "structure": "Structure",
     "groups": "Groups",
-    "structureTabs": "Departments and groups"
+    "structureTabs": "Departments and groups",
+    "system": "System",
+    "backup": "Backup"
   },
   "settings": {
     "title": "Settings",
@@ -478,7 +480,10 @@
       "invalid_date": "Please enter a valid date.",
       "before_joined": "The leaving date must not be before the joining date.",
       "after_left": "The joining date must not be after the leaving date.",
-      "unknown": "Please check this entry."
+      "unknown": "Please check this entry.",
+      "taken": "Another member already has this value.",
+      "disabled": "This detail has been turned off in the meantime. Please reload the page.",
+      "invalid": "Please check this entry."
     },
     "notice": {
       "created": "Member added.",
@@ -565,7 +570,25 @@
       "copyFailed": "Copying did not work. Please select the link and copy it yourself.",
       "qrLabel": "QR code with the invitation link",
       "expires": "Valid until {{date}}.",
-      "done": "Done"
+      "done": "Done",
+      "askTitle": "Invite member",
+      "sendMail": "Send link by e-mail",
+      "sendMailHint": "To the address stored with the member, through the club's mailbox. You still see the link afterwards.",
+      "cancel": "Cancel",
+      "create": "Create link",
+      "createAndSend": "Create and send",
+      "creating": "Creating …",
+      "mail": {
+        "sent": "The invitation went by e-mail to the stored address.",
+        "noAddress": "No e-mail address is stored for this member. Add one to the member, then the next invitation can go by e-mail.",
+        "notConfigured": "The club's mailbox is not set up, so no invitation goes by e-mail.",
+        "passwordMissing": "The password of the club's mailbox can no longer be read, so no e-mail went out.",
+        "rateLimited": "Very many invitations went out by e-mail just now. The e-mail was not sent.",
+        "failed": "The e-mail was not sent.",
+        "passOn": "The invitation is valid all the same: pass on the link below yourself.",
+        "setup": "Set up the club's mailbox",
+        "check": "Check the club's mailbox"
+      }
     },
     "notice": {
       "revoked": "Invitation revoked. The link no longer works.",
@@ -672,7 +695,7 @@
       "core_accounts_read": "See accounts and open invitations",
       "core_accounts_invite": "Invite members and revoke invitations",
       "core_accounts_manage": "Lock, unlock and delete accounts (deleting is permanent)",
-      "core_club_write": "Set up the club: name, colour and setup wizard",
+      "core_club_write": "Set up the club: name, colour, setup wizard and which details are recorded about members",
       "core_system_read": "View and check the domain and certificates",
       "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
       "core_modules_manage": "Install and remove modules, with their data if asked",
@@ -685,7 +708,8 @@
       "core_guests_invite": "Invite guests and helpers: invite people without membership with a one-time link to work together in modules and send them a new sign-in link; members only",
       "core_groups_read": "View groups and their members: manual groups and rule groups with their members and the groups of a member",
       "core_groups_write": "Manage groups: create, rename and delete them, change the rule of a rule group and add members to or remove them from manual groups",
-      "core_calendar_manage": "Manage events: create, change and delete club events in the calendar for one person, a role or everybody; choosing a person also needs “See accounts”"
+      "core_calendar_manage": "Manage events: create, change and delete club events in the calendar for one person, a role or everybody; choosing a person also needs “See accounts”",
+      "core_members_birthdate": "See and change the date of birth of members, if the club records it; name, address and date of birth together need special protection, hence a right of its own"
     },
     "rightShort": {
       "core_members_read": "Read members",
@@ -708,7 +732,8 @@
       "core_guests_invite": "Invite guests and helpers",
       "core_groups_read": "View groups",
       "core_groups_write": "Manage groups",
-      "core_calendar_manage": "Manage events"
+      "core_calendar_manage": "Manage events",
+      "core_members_birthdate": "See date of birth"
     },
     "account": {
       "label": "Roles",
@@ -1528,7 +1553,13 @@
       "structureStart": "Set up departments",
       "structureNotNow": "Not now",
       "structureFailed": "That could not be saved just now. Please try again.",
-      "groups": "Groups by hand or by rule, across the departments."
+      "groups": "Groups by hand or by rule, across the departments.",
+      "system": "Traffic light for backup, certificates, disk space and modules.",
+      "backup": "State of the backups and the backup key",
+      "backupTitle": "No backups yet",
+      "backupText": "The server backs up nothing while no backup key is set up. Setting it up only works on a computer.",
+      "backupStart": "Set up backup",
+      "backupNotNow": "Not now"
     },
     "club": {
       "title": "Club",
@@ -1546,7 +1577,8 @@
         "loadError": "The switch could not be loaded.",
         "error": "This could not be saved. Please try again.",
         "forbidden": "You do not have permission for this."
-      }
+      },
+      "memberFields": "Which details you record about members, such as email, address or date of birth."
     },
     "terminal": {
       "title": "Terminal",
@@ -3851,6 +3883,15 @@
       "textNoClub": {
         "invite": "{{host}} invites you to help. Tap the link and then “Accept”.",
         "signin": "Your new sign-in link from {{host}}. Tap it to sign in."
+      },
+      "mail": "By e-mail",
+      "subject": {
+        "invite": "Invitation to help at {{club}}",
+        "signin": "Your sign-in link for {{club}}"
+      },
+      "subjectNoClub": {
+        "invite": "Invitation to help",
+        "signin": "Your sign-in link"
       }
     },
     "newLink": {
@@ -4166,6 +4207,335 @@
       "members": "Members",
       "noMembers": "None yet; you add them later.",
       "exists": "The group is created already; only members are missing."
+    }
+  },
+  "system": {
+    "title": "System",
+    "intro": "How the server is doing: backup, certificates, disk space, modules and updates of VereinOS. VereinOS checks every 15 minutes and notifies the administration when something is wrong – at most once a week for the same problem.",
+    "help": "Help on the system state",
+    "loading": "Loading the state …",
+    "loadError": "The state could not be loaded.",
+    "refresh": "Check now",
+    "refreshError": "The check could not be started. Try again in a moment.",
+    "checkedAt": "Last checked: {{time}}",
+    "checks": "Checks",
+    "since": "Since {{time}}",
+    "checkModule": "{{name}}: {{module}}",
+    "status": {
+      "ok": "All is well",
+      "warn": "Warning – please look",
+      "error": "Problem – please act",
+      "unknown": "State unknown"
+    },
+    "level": {
+      "ok": "fine",
+      "warn": "warning",
+      "error": "problem",
+      "unknown": "unknown"
+    },
+    "check": {
+      "backup": "Backup",
+      "tls": "Certificates",
+      "disk": "Disk space",
+      "modules": "Modules",
+      "core_update": "VereinOS update"
+    },
+    "area": {
+      "backup": "Backup",
+      "tls": "Certificates",
+      "disk": "Disk space",
+      "modules": "Modules",
+      "core_update": "VereinOS update",
+      "transport": "Transport"
+    },
+    "code": {
+      "ok": "All is well.",
+      "backup_missing": "There is no backup yet. Set it up so the club data is safe; the guide shows how.",
+      "backup_stale": "The last backup is {{days}} days old. The guide shows how to check that backups still run.",
+      "backup_failed": "The last backup failed. The guide shows how to find the cause.",
+      "backup_unreadable": "VereinOS could not look up when the last backup ran. Try again in a moment with “Check now”.",
+      "tls_off": "Another program on your server manages the certificates for the secure connection (https). Check there that they are renewed in time.",
+      "tls_pending": "A certificate for the secure connection is requested and will arrive shortly. Check again in a few minutes.",
+      "tls_paused": "VereinOS stopped requesting certificates because of errors. Open domain and certificates and fix the error there.",
+      "tls_expiring": "A certificate ends in {{days}} days. Open domain and certificates and check that the domain still points to this server.",
+      "tls_unreadable": "VereinOS could not check the certificates. Try again in a moment with “Check now”.",
+      "disk_low": "{{percent}} % of the disk space is in use. Delete old files or enlarge the disk; the guide shows how.",
+      "disk_unreadable": "VereinOS could not check the disk space. Try again in a moment with “Check now”.",
+      "disk_unsupported": "VereinOS cannot check the disk space on this server. Keep an eye on it at your provider.",
+      "module_down": "The module {{module}} is not running. Restart it under Modules.",
+      "module_update": "There is an update for the module {{module}}. Install it under Modules.",
+      "supervisor_unreachable": "VereinOS cannot reach the service that starts the modules, so it is unclear whether they run. The guide shows how to check it.",
+      "supervisor_off": "The service that starts the modules is not set up, so VereinOS cannot check whether they run. The guide shows how to set it up.",
+      "update_not_configured": "The search for updates of VereinOS is not set up yet. You need not do anything; the guide explains how updates work.",
+      "core_update_available": "There is an update of VereinOS: {{version}}. The guide shows how to install it.",
+      "update_check_failed": "The search for updates of VereinOS failed. Check again later with “Check now”.",
+      "structure_conflict": "A transport of settings was refused: there already is a department, fee type or group with the same name here, but it is a different one. Rename one of them and transfer again.",
+      "structure_invalid": "A transport of settings was refused: it changes the club structure in a way this installation does not accept. The help on transport shows what you can do.",
+      "too_many_structure_steps": "A transport from the web terminal was refused because it changes too much of the club structure. Release it on the transport page."
+    },
+    "action": {
+      "backup": "To the backups",
+      "domain": "To domain and certificates",
+      "modules": "To the modules",
+      "supervisor": "Check the service for the modules",
+      "disk": "What to do when space runs low",
+      "coreUpdate": "How an update of VereinOS works"
+    },
+    "events": {
+      "title": "Error list",
+      "intro": "The last 100 events since VereinOS last restarted, newest first. After a restart the list is empty. How things are now and what to do is shown above under Checks.",
+      "none": "Nothing happened since the last start."
+    },
+    "backupHint": {
+      "title": "No backup yet",
+      "text": "VereinOS backs up only once you have set up the backup. It takes a few minutes. “Later” and “Not now” apply to this device only.",
+      "open": "Set up backups",
+      "later": "Later",
+      "notNow": "Not now"
+    },
+    "refreshing": "Checking …",
+    "refreshed": "Checked.",
+    "refreshTooSoon": "Checked just now. You can check again once a minute.",
+    "event": {
+      "ok": "Fine again.",
+      "backup_missing": "There was no backup yet.",
+      "backup_stale": "The last backup was too old.",
+      "backup_failed": "A backup failed.",
+      "backup_unreadable": "The state of the backups could not be checked.",
+      "tls_off": "Another program manages the certificates.",
+      "tls_pending": "A certificate was requested.",
+      "tls_paused": "VereinOS stopped requesting certificates.",
+      "tls_expiring": "A certificate was about to end.",
+      "tls_unreadable": "The certificates could not be checked.",
+      "disk_low": "Disk space ran low.",
+      "disk_unreadable": "The disk space could not be checked.",
+      "disk_unsupported": "The disk space cannot be checked on this server.",
+      "module_down": "A module was not running.",
+      "module_update": "There was an update for a module.",
+      "supervisor_unreachable": "VereinOS could not reach the service that starts the modules.",
+      "supervisor_off": "The service that starts the modules was not set up.",
+      "update_not_configured": "The search for updates of VereinOS was not set up.",
+      "core_update_available": "There was an update of VereinOS.",
+      "update_check_failed": "The search for updates of VereinOS failed."
+    }
+  },
+  "backup": {
+    "title": "Backup",
+    "intro": "Every night the server backs up the core and each module with a database of its own, encrypted. Here you see when that last worked.",
+    "help": "Help on backups",
+    "loading": "Loading …",
+    "error": "The state of the backups cannot be loaded right now.",
+    "retry": "Try again",
+    "refresh": "Refresh",
+    "setUp": "Set up backup",
+    "banner": {
+      "offTitle": "Backups are off",
+      "offText": "No backup key is set up yet. Without it, the server backs up nothing.",
+      "key": {
+        "unreadable": "The server cannot read the key file /etc/vereinos/backup-recipients.txt. In the terminal of the server, this helps: sudo chmod 644 /etc/vereinos/backup-recipients.txt",
+        "invalid": "The key file /etc/vereinos/backup-recipients.txt on the server is invalid. The help explains how to check it."
+      },
+      "warningTitle": "A backup is missing",
+      "warningText": "At least one part has no backup younger than {{hours}} hours, or its last run failed. The table shows which."
+    },
+    "level": {
+      "ok": "Backups are up to date",
+      "warning": "Backups need attention",
+      "off": "Backups are off",
+      "unknown": "State of the modules unknown"
+    },
+    "levelText": {
+      "ok": "Every part has a backup younger than {{hours}} hours.",
+      "warning": "The marked rows below show what is missing.",
+      "off": "Without a backup key, the server backs up nothing.",
+      "unknown": "The modules cannot be asked right now. The core is checked, the modules are not."
+    },
+    "grace": "The key is new: the first nightly backup is still to come. Warnings start after {{hours}} hours at the earliest.",
+    "supervisorOff": "No modules run on this server: only the core is backed up.",
+    "parts": {
+      "title": "Per part",
+      "part": "Part",
+      "state": "Last run",
+      "age": "Age",
+      "core": "Core (members, accounts, inbox)",
+      "ok": "OK",
+      "none": "None yet",
+      "failed": "Failed: {{reason}}",
+      "lastOk": "Last backup: {{date}}",
+      "reasonHelp": "Where to find the log of the server"
+    },
+    "code": {
+      "no_recipients": "no key",
+      "recipients_unreadable": "key file not readable",
+      "locked": "was already running",
+      "interrupted": "interrupted",
+      "failed": "the reason is in the log of the server",
+      "other": "the reason is in the log of the server"
+    },
+    "age": {
+      "lessThanHour": "less than 1 hour",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "setup": {
+      "title": {
+        "intro": "Set up backup",
+        "key": "Create the key",
+        "confirm": "Confirm you kept it",
+        "install": "Enter the key",
+        "discard": "Discard the identity?"
+      },
+      "intro": {
+        "text": "The server encrypts every backup with a public key. Only whoever has the secret key, the identity, can open it.",
+        "point": {
+          "key": "A key pair is created next. You see the identity only once.",
+          "places": "Keep it in two places: in the password manager of the club and on paper with the board.",
+          "lost": "Without the identity, every backup is worthless. It does not stay on the server."
+        }
+      },
+      "notNow": "Not now",
+      "later": "Later",
+      "next": "Next",
+      "back": "Back",
+      "finish": "Done",
+      "key": {
+        "text": "The server creates the pair in memory only and stores none of it.",
+        "generate": "Create the key",
+        "warning": "The identity is lost when you close this window. Save and print it now.",
+        "keep": "Put the file into the password manager of the club and give the printout to the board. Do not send it by email.",
+        "label": "Identity (secret key)",
+        "save": "Save as file",
+        "print": "Print"
+      },
+      "confirm": {
+        "text": "So that nothing gets lost: type the last 4 characters of the key line, from the file or the printout.",
+        "label": "Last 4 characters",
+        "hint": "Upper and lower case do not matter.",
+        "wrong": "The characters do not match. Look in the saved file or on the printout."
+      },
+      "install": {
+        "text": "Now the server enters the public key. For that you confirm it is you once more.",
+        "enter": "Enter",
+        "waiting": "The server is entering the key …",
+        "done": "Done: from the next night on, the server backs up encrypted."
+      },
+      "error": {
+        "keyExists": "A backup key is already set up on the server.",
+        "invalid": "The server did not accept the key. Start again with a new key. You can destroy the file you just saved and the printout.",
+        "failed": "That did not work. Please try again in a moment.",
+        "timeout": "The server has not taken the key yet. Wait a moment and reload the page.",
+        "timeoutCommand": "If it still says “Backups are off” after that, open the terminal of the server and type this command:",
+        "timeoutNew": "It shows a new identity. Only this new one counts then. You can destroy the file you just saved and the printout.",
+        "timeoutHelp": "Help: Creating the key in the terminal"
+      },
+      "reauthDetail": "The public backup key is entered on the server.",
+      "discard": {
+        "text": "You have neither saved nor printed the identity. If you close now, it is gone and nothing is entered. Next time, a new key is created.",
+        "close": "Discard and close",
+        "back": "Back to the identity"
+      },
+      "reload": "Reload the page",
+      "restart": "Start again"
+    },
+    "print": {
+      "title": "VereinOS: backup identity",
+      "created": "Created on {{date}}",
+      "note": "Keep it secret. Only with this line can the backups of the club be opened. Keep it with the board, not with the server.",
+      "server": "Server: {{server}}"
+    }
+  },
+  "memberFields": {
+    "menu": "Member details",
+    "label": {
+      "member_number": "Membership number",
+      "email": "Email address",
+      "phone": "Phone",
+      "street": "Street and house number",
+      "postal_code": "Postal code",
+      "city": "City",
+      "country": "Country",
+      "birth_date": "Date of birth"
+    },
+    "noCountry": "No country given",
+    "purpose": {
+      "member_number": "To find members unambiguously in lists, on paper and in letters. For a new member VereinOS suggests the next free number.",
+      "email": "For invitations, for example to the general meeting, and notices of the club.",
+      "phone": "To reach members when something changes at short notice.",
+      "street": "For invitations and letters by post.",
+      "postal_code": "For invitations and letters by post.",
+      "city": "For invitations and letters by post.",
+      "country": "For letters abroad.",
+      "birth_date": "For youth and age groups and honours. Only those with the right “See date of birth” may see and change it."
+    },
+    "errors": {
+      "member_number": {
+        "invalid_chars": "Only letters, digits and - . / without spaces.",
+        "too_long": "At most 20 characters.",
+        "taken": "Another member already has this number."
+      },
+      "email": {
+        "invalid": "Please enter an email address like name@example.org.",
+        "invalid_chars": "The address must not contain spaces.",
+        "too_long": "At most 254 characters."
+      },
+      "phone": {
+        "invalid": "The number needs at least one digit.",
+        "invalid_chars": "Only digits, spaces and + - / ( ).",
+        "too_long": "At most 30 characters."
+      },
+      "street": {
+        "invalid_chars": "Please use at least one letter and no line break.",
+        "too_long": "At most 100 characters."
+      },
+      "city": {
+        "invalid_chars": "Please use at least one letter and no line break.",
+        "too_long": "At most 100 characters."
+      },
+      "postal_code": {
+        "invalid_chars": "Only letters, digits, spaces and hyphens.",
+        "too_long": "At most 10 characters."
+      },
+      "country": {
+        "invalid": "Please choose a country from the list."
+      },
+      "birth_date": {
+        "invalid_date": "Please enter a valid date that is not in the future.",
+        "after_joined": "The date of birth must not be after joining."
+      }
+    },
+    "settings": {
+      "title": "Member details",
+      "intro": "Only turn on what your club really needs. What is off is shown nowhere and not stored.",
+      "retention": "Retention: erased with the member, that is when the retention period ends or on request. If you turn the detail off, VereinOS erases it for every member at once.",
+      "save": "Save",
+      "back": "Back to club",
+      "help": "Help on member details",
+      "saved": "Saved. Details that are on now appear when adding and editing a member and on each member's page.",
+      "savedErased_one": "Saved. The details turned off were erased for {{count}} member. Details that are on appear when adding and editing a member and on each member's page.",
+      "savedErased_other": "Saved. The details turned off were erased for {{count}} members. Details that are on appear when adding and editing a member and on each member's page.",
+      "loadError": "The details could not be loaded just now.",
+      "error": "That could not be saved just now. Please try again.",
+      "forbidden": "You lack the right “Set up the club” for this.",
+      "reauthCancelled": "Not saved: the confirmation was cancelled."
+    },
+    "confirm": {
+      "title": "Turn off and erase details?",
+      "text_one": "{{fields}}: these details will be erased for {{count}} member at once and for good. This cannot be undone.",
+      "text_other": "{{fields}}: these details will be erased for {{count}} members at once and for good. This cannot be undone.",
+      "submit": "Turn off and erase",
+      "titleNone": "Turn off details?",
+      "textNone": "{{fields}}: nothing is stored for any member yet. Once off, VereinOS no longer shows or stores these details.",
+      "submitNone": "Turn off"
+    },
+    "hint": {
+      "title": "Which details does your club need?",
+      "text": "So far VereinOS records only name, joining and leaving. You can turn on membership number, email, phone, address and date of birth one by one. Even after “Not now” you find this any time under Administration → Club → Member details.",
+      "setUp": "Set up",
+      "later": "Later",
+      "notNow": "Not now",
+      "failed": "That could not be saved just now. Please try again."
     }
   }
 }

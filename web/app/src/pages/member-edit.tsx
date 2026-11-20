@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { FileText, Link2Off, Send, UserCheck } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { formatDateTime, InviteDialog } from '@/components/invite-dialog';
+import { formatDateTime, InviteDialog, type InviteStep } from '@/components/invite-dialog';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
 import { DataExportPanel } from '@/components/data-export-panel';
 import { MemberDepartmentsSection } from '@/components/member-departments';
@@ -16,17 +16,19 @@ import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { RoleOrigins } from '@/components/role-origins';
 import {
   createInvite,
+  inviteMailStatus,
   listAccounts,
   listInvites,
   revokeInvite,
   type AdminAccount,
   type Invite,
-  type IssuedInvite,
+  type InviteMailStatus,
 } from '@/lib/accounts';
 import { ApiError, errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { grantsHave, useGrants } from '@/lib/grants-context';
+import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { RIGHT_GROUPS_READ } from '@/lib/groups';
 import { RIGHT_ROLES_READ } from '@/lib/roles';
 import {
@@ -49,6 +51,7 @@ import {
   type Member,
   type MemberInput,
 } from '@/lib/members';
+import { DETAIL_FIELDS, type Details } from '@/lib/member-fields';
 import { useApiError } from '@/lib/use-api-error';
 import type { MemberEditState } from './member-new';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -105,12 +108,18 @@ export function MemberEditPage() {
   const member = page.state === 'ready' ? page.member : undefined;
   // Only a change of these fields resets the form, not a new leaving date.
   const [givenName, familyName, joinedOn] = [member?.givenName, member?.familyName, member?.joinedOn];
+  const detailsKey = member ? JSON.stringify(member.details) : '';
   const initial = useMemo<MemberInput | undefined>(
     () =>
       givenName === undefined || familyName === undefined || joinedOn === undefined
         ? undefined
-        : { givenName, familyName, joinedOn },
-    [givenName, familyName, joinedOn],
+        : { givenName, familyName, joinedOn, details: detailsKey ? (JSON.parse(detailsKey) as Details) : {} },
+    [givenName, familyName, joinedOn, detailsKey],
+  );
+  // The core sends exactly the fields this account may see.
+  const detailFields = useMemo(
+    () => DETAIL_FIELDS.filter((f) => detailsKey && f in (JSON.parse(detailsKey) as Details)),
+    [detailsKey],
   );
 
   async function save(values: MemberInput) {
@@ -226,6 +235,7 @@ export function MemberEditPage() {
             requireChange
             cancelTo={listPath}
             onSubmit={save}
+            detailFields={detailFields}
           />
           <MemberDepartmentsSection member={member} />
           <MemberGroupsSection member={member} />
@@ -319,7 +329,7 @@ function AccessSection({
   const titleId = useId();
   const [access, setAccess] = useState<Access>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [issued, setIssued] = useState<IssuedInvite | null>(null);
+  const [inviteStep, setInviteStep] = useState<InviteStep | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -381,11 +391,36 @@ function AccessSection({
     }
   }
 
+  // Without a mailbox or an address the link is created at once, as
+  // before; else the dialog first asks whether it goes by mail.
   const invite = () =>
     run(async () => {
+      let mail: InviteMailStatus | null = null;
+      try {
+        mail = await inviteMailStatus(member.id);
+      } catch {
+        // An older core or a failed query: no offer, the link as before.
+      }
+      if (mail?.available) {
+        setInviteStep({ step: 'ask' });
+        return;
+      }
       const created = await withReauth(() => createInvite(member.id));
-      setIssued(created);
+      setInviteStep({ step: 'issued', invite: created, reason: mail?.reason ?? null });
       setAccess({ state: 'ready', invite: created });
+    });
+
+  const create = (sendMail: boolean) =>
+    run(async () => {
+      try {
+        const created = await withReauth(() => createInvite(member.id, sendMail ? { lang: i18n.language } : undefined));
+        setInviteStep({ step: 'issued', invite: created });
+        setAccess({ state: 'ready', invite: created });
+      } catch (err) {
+        // The error shows in the section; a cancelled confirmation keeps the question open.
+        if (!(err instanceof ReauthCancelled)) setInviteStep(null);
+        throw err;
+      }
     });
 
   const revoke = (id: string) =>
@@ -478,7 +513,13 @@ function AccessSection({
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {error}
       </div>
-      <InviteDialog invite={issued} onClose={() => setIssued(null)} />
+      <InviteDialog
+        state={inviteStep}
+        busy={busy}
+        canSetupMail={grantsHave(grants, RIGHT_CLUB_WRITE)}
+        onCreate={(sendMail) => void create(sendMail)}
+        onClose={() => setInviteStep(null)}
+      />
       {dialog}
     </section>
   );

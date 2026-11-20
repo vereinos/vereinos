@@ -4,6 +4,7 @@ import { reportYears, yearLabel } from './pages/year-report';
 import { action, apiary, FakeServer, harvest, hive } from './test/fake-server';
 import { button, click, eventually, field, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
+import { task } from './test/tasks-server';
 import { type HiveMove, RIGHT_HELP, RIGHT_READ, RIGHT_WRITE, type YearReport } from './types';
 
 // Node without @types/node in this package.
@@ -105,6 +106,25 @@ describe('move dialog at the hive', () => {
     });
     expect(history.textContent).toContain('Umgesetzt');
     expect(history.textContent).toContain('Raps');
+  });
+
+  it('takes the open task and the queen of the hive along', async () => {
+    const server = seed();
+    server.tasks = [task({ hiveId: 'h1', apiaryId: 'a1' })];
+    const queen = server.addQueen('h1');
+    server.syncQueens();
+    const app = await renderApp({ path: '/hives/h1' });
+    await click(button(app.container, 'Umsetzen'));
+    const d = dialog();
+    await type(field<HTMLSelectElement>(d, 'Neuer Stand'), 'a2');
+    await submit(d, 'Umsetzen');
+    await eventually(() => {
+      if (!section(app.container, 'Aktionen').textContent?.includes('Garten am Bach → Waldrand')) throw new Error('no move yet');
+    });
+    expect(server.tasks.map((t) => [t.id, t.apiaryId, t.status])).toEqual([['t1', 'a2', 'OPEN']]);
+    expect(server.queens.map((q) => [q.id, q.hiveId, q.status])).toEqual([[queen.id, 'h1', 'ACTIVE']]);
+    const queenSection = section(app.container, 'Königin');
+    expect(queenSection.textContent).not.toContain('Für dieses Volk ist keine Königin eingetragen.');
   });
 
   it('refuses a day in the future and a missing apiary on the device', async () => {

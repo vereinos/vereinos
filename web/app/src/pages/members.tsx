@@ -5,6 +5,7 @@ import { Check, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Forbidden } from '@/components/forbidden';
+import { MemberFieldsHint } from '@/components/member-fields-hint';
 import { SelectField } from '@/components/member-departments';
 import { PageHeading } from '@/components/page-heading';
 import {
@@ -169,6 +170,8 @@ export function MembersPage() {
       <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
         {notice}
       </p>
+
+      <MemberFieldsHint />
 
       <StatusFilterButtons value={status} onChange={chooseFilter} />
 
