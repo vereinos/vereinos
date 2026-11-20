@@ -33,11 +33,14 @@ const (
 	CodeServer        = "server"
 	CodeLocalRead     = "local_read"
 	CodeFailed        = "failed"
+	// CodeRemoteConflict: a final name exists on the target with another
+	// size; it is never replaced.
+	CodeRemoteConflict = "remote_conflict"
 )
 
 // Codes lists every code.
 var Codes = []string{CodeConfigInvalid, CodeUnreachable, CodeTLS, CodeTimeout, CodeAuth, CodeNotFound, CodeQuota,
-	CodeRedirect, CodeSizeMismatch, CodeServer, CodeLocalRead, CodeFailed}
+	CodeRedirect, CodeSizeMismatch, CodeServer, CodeLocalRead, CodeFailed, CodeRemoteConflict}
 
 // Error is a failure with its code. Its text has the operation, the code
 // and the HTTP status; never a URL, a user, a path or a password.
@@ -82,6 +85,8 @@ func statusCode(status int) string {
 		return CodeNotFound
 	case status == http.StatusInsufficientStorage || status == http.StatusRequestEntityTooLarge:
 		return CodeQuota
+	case status == http.StatusPreconditionFailed:
+		return CodeRemoteConflict
 	case status >= 300 && status < 400:
 		return CodeRedirect
 	case status >= 500:
@@ -427,7 +432,8 @@ func (c *Client) Put(ctx context.Context, name string, r io.Reader, size int64) 
 	return resp.Body.Close()
 }
 
-// Move renames from to to in the folder, replacing to.
+// Move renames from to to in the folder. An existing to is never replaced
+// (Overwrite: F); the server answers 412, CodeRemoteConflict.
 func (c *Client) Move(ctx context.Context, from, to string) error {
 	ctx, cancel := context.WithTimeout(ctx, c.opts.OpTimeout)
 	defer cancel()
@@ -436,7 +442,7 @@ func (c *Client) Move(ctx context.Context, from, to string) error {
 		return err
 	}
 	req.Header.Set("Destination", c.urlOf(to).String())
-	req.Header.Set("Overwrite", "T")
+	req.Header.Set("Overwrite", "F")
 	resp, err := c.do(req, "move", http.StatusCreated, http.StatusNoContent, http.StatusOK)
 	if err != nil {
 		return err

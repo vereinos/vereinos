@@ -11,7 +11,7 @@ import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
-import { dismissReminder, getBackupReport, MAX_AGE_HOURS, OFFSITE_CODES, offsiteView, RUN_CODES, type BackupOffsite, type BackupPart, type BackupReport } from '@/lib/backup';
+import { dismissReminder, getBackupReport, OFFSITE_CODES, offsiteView, RUN_CODES, type BackupOffsite, type BackupPart, type BackupReport } from '@/lib/backup';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
@@ -266,7 +266,7 @@ function OffsiteSection({ offsite }: { offsite: BackupOffsite | undefined }) {
           {t('backup.offsite.lastOk', { ago: agoText(t, Date.now() - Date.parse(lastOk)), date: date(lastOk) })}
         </p>
       )}
-      {view === 'stale' && <p className="text-body-large">{t('backup.offsite.stale', { hours: MAX_AGE_HOURS })}</p>}
+      {view === 'stale' && <p className="text-body-large">{t('backup.offsite.stale')}</p>}
       {bad && (
         <p className="text-body-medium">
           {t('backup.offsite.journal')} <code className="font-mono wrap-anywhere">sudo journalctl -u vos-backup-offsite</code>

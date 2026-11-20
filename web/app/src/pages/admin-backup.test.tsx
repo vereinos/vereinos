@@ -384,9 +384,9 @@ describe('off-site copy', () => {
   const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
   const offsite = (over: Record<string, unknown> = {}) => ({ configured: true, last_run: null, result: '', code: '', last_ok: null, unreadable: false, ...over });
   const cases: { name: string; offsite: ReturnType<typeof offsite>; view: string; text: string[]; journal: boolean }[] = [
-    { name: 'not set up', offsite: offsite({ configured: false }), view: 'off', text: ['Noch keine Kopie außer Haus', 'So richtest du die Kopie außer Haus ein'], journal: false },
+    { name: 'not set up', offsite: offsite({ configured: false }), view: 'off', text: ['Noch keine Kopie außer Haus', 'vorerst nur im Terminal', 'So richtest du die Kopie außer Haus ein'], journal: false },
     { name: 'status unreadable', offsite: offsite({ unreadable: true }), view: 'unknown', text: ['lässt sich gerade nicht lesen'], journal: false },
-    { name: 'set up, no run yet', offsite: offsite(), view: 'pending', text: ['erste Übertragung läuft in der kommenden Nacht'], journal: false },
+    { name: 'set up, no run yet', offsite: offsite(), view: 'pending', text: ['zwischen 5 und 6 Uhr'], journal: false },
     {
       name: 'failed after a success',
       offsite: offsite({ last_run: ago(2), result: 'failed', code: 'auth', last_ok: ago(26) }),
@@ -394,8 +394,15 @@ describe('off-site copy', () => {
       text: ['Die letzte Übertragung ist fehlgeschlagen: Der Speicher hat die Anmeldung abgelehnt', 'vor 26 Stunden'],
       journal: true,
     },
+    {
+      name: 'failed on a name taken on the target',
+      offsite: offsite({ last_run: ago(2), result: 'failed', code: 'remote_conflict', last_ok: ago(26) }),
+      view: 'failed',
+      text: ['Der Server ersetzt es nicht', 'Lass prüfen'],
+      journal: true,
+    },
     { name: 'failed, never succeeded, unknown code', offsite: offsite({ last_run: ago(2), result: 'failed', code: 'new_code' }), view: 'failed', text: ['Der Grund steht im Protokoll des Servers'], journal: true },
-    { name: 'older than 48 hours', offsite: offsite({ last_run: ago(72), result: 'ok', last_ok: ago(72) }), view: 'stale', text: ['vor 3 Tagen', 'Seit mehr als 48 Stunden'], journal: true },
+    { name: 'older than 48 hours', offsite: offsite({ last_run: ago(72), result: 'ok', last_ok: ago(72) }), view: 'stale', text: ['vor 3 Tagen', 'Die letzte gelungene Übertragung ist zu alt'], journal: true },
     { name: 'fresh', offsite: offsite({ last_run: ago(6), result: 'ok', last_ok: ago(6) }), view: 'ok', text: ['Letzte gelungene Übertragung: vor 6 Stunden'], journal: false },
   ];
   for (const c of cases) {

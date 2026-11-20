@@ -265,7 +265,7 @@
   "system": {
     "check": {
       "backup": "Backup",
-      "backup_offsite": "Off-site backup",
+      "backup_offsite": "Off-site copy",
       "tls": "Certificates",
       "disk": "Disk space",
       "modules": "Modules",

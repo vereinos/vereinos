@@ -4235,7 +4235,7 @@
     },
     "check": {
       "backup": "Backup",
-      "backup_offsite": "Backup außer Haus",
+      "backup_offsite": "Kopie außer Haus",
       "tls": "Zertifikate",
       "disk": "Speicherplatz",
       "modules": "Module",
@@ -4243,7 +4243,7 @@
     },
     "area": {
       "backup": "Backup",
-      "backup_offsite": "Backup außer Haus",
+      "backup_offsite": "Kopie außer Haus",
       "tls": "Zertifikate",
       "disk": "Speicherplatz",
       "modules": "Module",
@@ -4454,14 +4454,14 @@
     },
     "offsite": {
       "title": "Kopie außer Haus",
-      "off": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud oder eine Storage Box. Eingerichtet wird das einmal im Terminal des Servers.",
+      "off": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud oder eine Storage Box. Einrichten geht vorerst nur im Terminal des Servers; bitte darum die Person, die euren Server betreut. Ein Assistent hier in der Oberfläche ist geplant.",
       "setupHelp": "So richtest du die Kopie außer Haus ein",
       "help": "Hilfe zur Kopie außer Haus",
       "unknown": "Der Stand der Kopie außer Haus lässt sich gerade nicht lesen.",
-      "pending": "Die Kopie außer Haus ist eingerichtet. Die erste Übertragung läuft in der kommenden Nacht.",
+      "pending": "Die Kopie außer Haus ist eingerichtet. Die erste Übertragung folgt beim nächsten Lauf; der Server überträgt jeden Morgen zwischen 5 und 6 Uhr.",
       "failed": "Die letzte Übertragung ist fehlgeschlagen: {{reason}}",
       "lastOk": "Letzte gelungene Übertragung: {{ago}} ({{date}})",
-      "stale": "Seit mehr als {{hours}} Stunden ist keine Übertragung gelungen.",
+      "stale": "Die letzte gelungene Übertragung ist zu alt; sie sollte jeden Morgen gelingen.",
       "journal": "Einzelheiten zeigt im Terminal des Servers:",
       "ago": {
         "lessThanHour": "vor weniger als einer Stunde",
@@ -4472,17 +4472,18 @@
       },
       "code": {
         "config_invalid": "Die Einstellungen auf dem Server sind ungültig. Richte die Kopie neu ein.",
-        "unreachable": "Der Speicher ist nicht erreichbar. Stimmt die Adresse, und ist der Server online?",
-        "tls": "Das Zertifikat des Speichers ist nicht gültig.",
-        "timeout": "Der Speicher hat nicht rechtzeitig geantwortet.",
+        "unreachable": "Der Speicher ist nicht erreichbar. Prüfe, ob er online ist und die Adresse stimmt; der nächste Lauf versucht es erneut.",
+        "tls": "Das Zertifikat des Speichers ist nicht gültig. Prüfe, ob die Adresse stimmt und das Zertifikat des Anbieters nicht abgelaufen ist.",
+        "timeout": "Der Speicher hat nicht rechtzeitig geantwortet. Das ist meist vorübergehend, der nächste Lauf versucht es erneut. Bleibt es, frag beim Anbieter nach.",
         "auth": "Der Speicher hat die Anmeldung abgelehnt. Stimmen Benutzer und Passwort, und darf der Benutzer in den Ordner schreiben?",
-        "not_found": "Den Ordner gibt es auf dem Speicher nicht.",
-        "quota": "Der Speicher ist voll.",
+        "not_found": "Den Ordner gibt es auf dem Speicher nicht. Lege ihn dort an oder richte die Kopie mit der richtigen Adresse neu ein.",
+        "quota": "Der Speicher ist voll. Schaffe dort Platz, buche mehr Speicher oder richte die Kopie mit einer kürzeren Frist neu ein.",
         "redirect": "Der Speicher leitet auf eine andere Adresse um. Richte die Kopie mit der endgültigen Adresse des Ordners neu ein.",
-        "size_mismatch": "Eine Datei kam auf dem Speicher nicht vollständig an. Die nächste Nacht versucht es erneut.",
-        "server": "Der Speicher hat einen Fehler gemeldet.",
-        "local_read": "Der Server konnte seine Backups nicht lesen.",
-        "failed": "Der Grund steht im Protokoll des Servers."
+        "size_mismatch": "Eine Datei kam auf dem Speicher nicht vollständig an. Der nächste Lauf versucht es erneut. Passiert das öfter, frag beim Anbieter nach.",
+        "server": "Der Speicher hat einen Fehler gemeldet. Das ist meist vorübergehend, der nächste Lauf versucht es erneut. Bleibt es, frag beim Anbieter nach.",
+        "local_read": "Der Server konnte seine Backups nicht lesen. Der nächste Lauf versucht es erneut; bleibt es, zeigt das Protokoll die Einzelheiten.",
+        "remote_conflict": "Auf dem Speicher liegt schon ein Backup gleichen Namens mit anderer Größe. Der Server ersetzt es nicht und hat nichts übertragen. Lass prüfen, ob jemand die Backups am Server verändert hat; die Hilfe erklärt die Schritte.",
+        "failed": "Der Grund steht im Protokoll des Servers; den Befehl dafür findest du hier darunter."
       }
     }
   },

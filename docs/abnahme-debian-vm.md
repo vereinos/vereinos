@@ -158,7 +158,7 @@ sudo journalctl -u vos-backup-offsite | grep -c "<passwort>"        # 0
 sudo systemctl start vos-backup-offsite && vos-core backup offsite status   # zweiter Lauf: uploaded 0
 ```
 
-Erwartet: Auf dem Ziel liegen alle `vereinos-*.tar.age` mit `.sha256`, keine `.vos-upload`; Verwaltung → Backup zeigt „Letzte gelungene Übertragung: vor weniger als einer Stunde“, Verwaltung → System die Prüfung „Backup außer Haus“ grün. Mit falschem Passwort (von Hand in der Datei geändert, denn `setup` prüft die Verbindung vorher) zeigt die Seite die Fehlerkarte „Anmeldung abgelehnt“ und der Systemzustand error `offsite_failed`.
+Erwartet: Auf dem Ziel liegen alle `vereinos-*.tar.age` mit `.sha256`, keine `.vos-upload`; Verwaltung → Backup zeigt „Letzte gelungene Übertragung: vor weniger als einer Stunde“, Verwaltung → System die Prüfung „Kopie außer Haus“ grün. Mit falschem Passwort (von Hand in der Datei geändert, denn `setup` prüft die Verbindung vorher) zeigt die Seite die Fehlerkarte „Anmeldung abgelehnt“ und der Systemzustand error `offsite_failed`.
 
 Sandbox des Upload-Dienstes (dieselben Pfad-Einstellungen wie die Unit, Kopie aus `systemctl cat vos-backup-offsite`):
 

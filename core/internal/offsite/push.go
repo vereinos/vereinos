@@ -25,7 +25,8 @@ type Result struct {
 	Uploaded int
 	// Bytes is what was sent, checksum files included.
 	Bytes int64
-	// Deleted is the number of backups the rotation removed on the target.
+	// Deleted is the number of backups the rotation removed on the target,
+	// leftover checksum files without their backup included.
 	Deleted int
 }
 
@@ -64,9 +65,15 @@ func localBackups(dirs []string) ([]local, error) {
 	return out, nil
 }
 
+// FutureSlack is how far a backup may be dated ahead of now. Later ones
+// are neither uploaded nor counted among the newest by the rotation, so
+// names dated far ahead cannot push the real backups out.
+const FutureSlack = 24 * time.Hour
+
 // keep returns the backup names out of names (each a backup name) that
 // stay after the rotation: per kind the backup.KeepNewest newest, and all
 // not older than keepDays before now. backup.Rotate does the same locally.
+// Names dated more than FutureSlack ahead stay but do not count.
 func keep(names []string, now time.Time, keepDays int) map[string]bool {
 	type item struct {
 		name string
@@ -79,26 +86,36 @@ func keep(names []string, now time.Time, keepDays int) map[string]bool {
 		}
 	}
 	cutoff := now.Add(-time.Duration(keepDays) * 24 * time.Hour)
+	future := now.Add(FutureSlack)
 	out := map[string]bool{}
 	for _, items := range byKind {
 		slices.SortFunc(items, func(a, b item) int { return cmp.Or(b.at.Compare(a.at), cmp.Compare(b.name, a.name)) })
-		for i, it := range items {
-			if i < backup.KeepNewest || !it.at.Before(cutoff) {
+		newest := 0
+		for _, it := range items {
+			if it.at.After(future) {
+				out[it.name] = true
+				continue
+			}
+			if newest < backup.KeepNewest || !it.at.Before(cutoff) {
 				out[it.name] = true
 			}
+			newest++
 		}
 	}
 	return out
 }
 
 // Push copies the complete backups in dirs to the target of c, oldest
-// first: each that is missing there or has another size goes up as
-// <name>.vos-upload, its size is checked and it is moved to its name; its
-// checksum file follows the same way. Leftover *.vos-upload of an earlier
-// run go first. Only after every upload succeeded, the rotation removes
-// the backups on the target older than keepDays (the 3 newest of each
-// kind stay; other files are never touched). Backups the rotation would
-// remove at once are not uploaded.
+// first: each that is missing there goes up as <name>.vos-upload, its
+// size is checked and it is moved to its name; its checksum file follows
+// the same way. A name that exists on the target is never replaced: if
+// one has another size there, nothing is uploaded and Push fails with
+// CodeRemoteConflict. Leftover *.vos-upload of an earlier run go first.
+// Only after every upload succeeded, the rotation removes the backups on
+// the target older than keepDays (the 3 newest of each kind stay; other
+// files are never touched) and checksum files whose backup is gone.
+// Backups the rotation would remove at once, and backups dated more than
+// FutureSlack ahead, are not uploaded.
 func Push(ctx context.Context, c *Client, dirs []string, keepDays int, now time.Time, log *slog.Logger) (Result, error) {
 	var res Result
 	if err := CheckKeepDays(keepDays); err != nil {
@@ -138,54 +155,81 @@ func Push(ctx context.Context, c *Client, dirs []string, keepDays int, now time.
 	}
 	kept := keep(all, now, keepDays)
 
+	// What to send, decided before anything goes up: a conflict anywhere
+	// ends the run without a single upload.
+	type job struct {
+		l                         local
+		size, sumSize             int64
+		sendArchive, sendChecksum bool
+	}
+	var jobs []job
+	future := now.Add(FutureSlack)
 	for _, l := range locals {
 		if !kept[l.name] {
 			continue
 		}
+		if l.at.After(future) {
+			log.WarnContext(ctx, "offsite: skipped a backup dated in the future", "kind", l.kind)
+			continue
+		}
 		archive := filepath.Join(l.dir, l.name)
-		sum := archive + backup.SumSuffix
-		size, sumSize, err := sizes(archive, sum)
+		size, sumSize, err := sizes(archive, archive+backup.SumSuffix)
 		if err != nil {
 			return res, err
 		}
-		archiveThere := remote[l.name] == size && hasKey(remote, l.name)
-		sumThere := remote[l.name+backup.SumSuffix] == sumSize && hasKey(remote, l.name+backup.SumSuffix)
-		if archiveThere && sumThere {
-			continue
+		got, archiveThere := remote[l.name]
+		gotSum, sumThere := remote[l.name+backup.SumSuffix]
+		if (archiveThere && got != size) || (sumThere && gotSum != sumSize) {
+			return res, &Error{Op: "compare", Code: CodeRemoteConflict}
 		}
+		if !archiveThere || !sumThere {
+			jobs = append(jobs, job{l, size, sumSize, !archiveThere, !sumThere})
+		}
+	}
+
+	for _, j := range jobs {
+		archive := filepath.Join(j.l.dir, j.l.name)
 		start := time.Now()
 		var sent int64
-		if !archiveThere {
-			if err := upload(ctx, c, archive, l.name); err != nil {
+		if j.sendArchive {
+			if err := upload(ctx, c, archive, j.l.name); err != nil {
 				return res, err
 			}
-			sent += size
+			sent += j.size
+			remote[j.l.name] = j.size
 		}
 		// After the archive, so a checksum file on the target always means
 		// a complete archive beside it.
-		if !archiveThere || !sumThere {
-			if err := upload(ctx, c, sum, l.name+backup.SumSuffix); err != nil {
+		if j.sendChecksum {
+			if err := upload(ctx, c, archive+backup.SumSuffix, j.l.name+backup.SumSuffix); err != nil {
 				return res, err
 			}
-			sent += sumSize
+			sent += j.sumSize
+			remote[j.l.name+backup.SumSuffix] = j.sumSize
 		}
 		res.Uploaded++
 		res.Bytes += sent
-		log.InfoContext(ctx, "offsite: uploaded a backup", "kind", l.kind, "bytes", sent, "duration", time.Since(start).Round(time.Millisecond).String())
-		remote[l.name], remote[l.name+backup.SumSuffix] = size, sumSize
+		log.InfoContext(ctx, "offsite: uploaded a backup", "kind", j.l.kind, "bytes", sent, "duration", time.Since(start).Round(time.Millisecond).String())
 	}
 
-	// Rotation: only names that are backups, with their checksum files.
+	// Rotation: only backups and checksum files of backups; a checksum
+	// file whose backup is gone goes as well.
 	var names []string
 	for n := range remote {
 		if _, _, ok := backup.ParseFileName(n); ok && !kept[n] {
 			names = append(names, n)
 		}
+		if base, ok := strings.CutSuffix(n, backup.SumSuffix); ok {
+			_, archiveThere := remote[base]
+			if _, _, isBackup := backup.ParseFileName(base); isBackup && !archiveThere && !kept[base] {
+				names = append(names, base)
+			}
+		}
 	}
 	slices.Sort(names)
 	for _, n := range names {
 		for _, f := range []string{n + backup.SumSuffix, n} {
-			if hasKey(remote, f) {
+			if _, ok := remote[f]; ok {
 				if err := c.Delete(ctx, f); err != nil {
 					return res, err
 				}
@@ -193,12 +237,10 @@ func Push(ctx context.Context, c *Client, dirs []string, keepDays int, now time.
 		}
 		res.Deleted++
 	}
+	if res.Deleted > 0 {
+		log.InfoContext(ctx, "offsite: rotation removed backups", "count", res.Deleted)
+	}
 	return res, nil
-}
-
-func hasKey(m map[string]int64, k string) bool {
-	_, ok := m[k]
-	return ok
 }
 
 // sizes returns the sizes of the archive and its checksum file.

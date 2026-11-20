@@ -51,6 +51,7 @@ export const OFFSITE_CODES = [
   'server',
   'local_read',
   'failed',
+  'remote_conflict',
 ] as const;
 
 /** The copy of the backups off-site (vos-backup-offsite). */

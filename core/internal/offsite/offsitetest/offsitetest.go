@@ -158,16 +158,22 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.mu.Lock()
 		data, have := f.files[name]
-		if have && ok2 {
+		_, exists := f.files[to]
+		// RFC 4918 9.9.3: without "Overwrite: F" the server replaces.
+		conflict := exists && r.Header.Get("Overwrite") == "F"
+		if have && ok2 && !conflict {
 			f.files[to] = data
 			delete(f.files, name)
 		}
 		f.mu.Unlock()
-		if !have || !ok2 {
+		switch {
+		case !have || !ok2:
 			w.WriteHeader(http.StatusNotFound)
-			return
+		case conflict:
+			w.WriteHeader(http.StatusPreconditionFailed)
+		default:
+			w.WriteHeader(http.StatusCreated)
 		}
-		w.WriteHeader(http.StatusCreated)
 	case http.MethodDelete:
 		f.mu.Lock()
 		_, have := f.files[name]

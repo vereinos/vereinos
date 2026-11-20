@@ -379,6 +379,56 @@ func TestRotation(t *testing.T) {
 		}
 	})
 
+	t.Run("leftover checksum files", func(t *testing.T) {
+		f := offsitetest.New(t)
+		gone := backup.FileName("core", now.Add(-40*24*time.Hour))
+		young := backup.FileName("core", now.Add(-24*time.Hour))
+		f.Put(gone+backup.SumSuffix, "y")
+		f.Put(young+backup.SumSuffix, "y")
+		f.Put("notes.txt"+backup.SumSuffix, "y")
+		var buf bytes.Buffer
+		res, err := Push(context.Background(), client(t, f), []string{t.TempDir()}, 30, now, slog.New(slog.NewTextHandler(&buf, nil)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := f.Names()
+		want := []string{"notes.txt" + backup.SumSuffix}
+		if !slices.Equal(got, want) {
+			t.Errorf("target %v, want %v", got, want)
+		}
+		if res.Deleted != 2 || !strings.Contains(buf.String(), "count=2") {
+			t.Errorf("result %+v, log %s", res, buf.String())
+		}
+	})
+
+	t.Run("dated in the future", func(t *testing.T) {
+		f := offsitetest.New(t)
+		var real []string
+		for _, age := range []int{40, 35, 31} {
+			n := backup.FileName("core", now.Add(-time.Duration(age)*24*time.Hour))
+			f.Put(n, "x")
+			real = append(real, n)
+		}
+		// Names far ahead must not count as the 3 newest.
+		for _, ahead := range []int{100, 200, 300} {
+			f.Put(backup.FileName("core", now.Add(time.Duration(ahead)*24*time.Hour)), "junk")
+		}
+		dir := t.TempDir()
+		local := writeBackup(t, dir, "core", now.Add(48*time.Hour), false)
+		if _, err := Push(context.Background(), client(t, f), []string{dir}, 30, now, discard()); err != nil {
+			t.Fatal(err)
+		}
+		got := f.Names()
+		for _, n := range real {
+			if !slices.Contains(got, n) {
+				t.Errorf("%s removed: names in the future counted among the newest", n)
+			}
+		}
+		if slices.Contains(got, local) {
+			t.Error("a backup dated in the future was uploaded")
+		}
+	})
+
 	t.Run("not after a failure", func(t *testing.T) {
 		f := offsitetest.New(t)
 		seed(f)
@@ -401,6 +451,65 @@ func TestRotation(t *testing.T) {
 	})
 }
 
+// A name on the target is never replaced: a backup put locally under a
+// name already sent, with another size, ends the run before any upload,
+// and the copy off-site stays as it was.
+func TestRemoteConflict(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		file func(n string) string
+	}{
+		{"archive", func(n string) string { return n }},
+		{"checksum file", func(n string) string { return n + backup.SumSuffix }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := offsitetest.New(t)
+			dir := t.TempDir()
+			sent := writeBackup(t, dir, "core", now.Add(-2*24*time.Hour), false)
+			c := client(t, f)
+			if _, err := Push(context.Background(), c, []string{dir}, 30, now, discard()); err != nil {
+				t.Fatal(err)
+			}
+			before := map[string][]byte{}
+			for _, n := range f.Names() {
+				before[n], _ = f.File(n)
+			}
+			if err := os.WriteFile(filepath.Join(dir, tc.file(sent)), []byte("garbage of another size"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			writeBackup(t, dir, "core", now.Add(-time.Hour), false)
+			f.TakeOps()
+			res, err := Push(context.Background(), c, []string{dir}, 30, now, discard())
+			if CodeOf(err) != CodeRemoteConflict || res.Uploaded != 0 {
+				t.Fatalf("result %+v, err %v", res, err)
+			}
+			if ops := f.TakeOps(); !slices.Equal(ops, []string{"PROPFIND "}) {
+				t.Errorf("operations %q, want only the listing", ops)
+			}
+			if got := f.Names(); len(got) != len(before) {
+				t.Errorf("target %v", got)
+			}
+			for n, data := range before {
+				if got, _ := f.File(n); !bytes.Equal(got, data) {
+					t.Errorf("%s changed on the target", n)
+				}
+			}
+		})
+	}
+
+	t.Run("move never replaces", func(t *testing.T) {
+		f := offsitetest.New(t)
+		f.Put("a", "original")
+		f.Put("b", "other")
+		if err := client(t, f).Move(context.Background(), "b", "a"); CodeOf(err) != CodeRemoteConflict {
+			t.Fatalf("err %v", err)
+		}
+		if got, _ := f.File("a"); string(got) != "original" {
+			t.Errorf("a is %q", got)
+		}
+	})
+}
+
 // Criterion 6: codes per failure; redirects are never followed and the
 // password goes only to the configured origin.
 func TestErrorCodes(t *testing.T) {
@@ -410,7 +519,7 @@ func TestErrorCodes(t *testing.T) {
 	}{
 		{401, CodeAuth}, {403, CodeAuth}, {404, CodeNotFound}, {409, CodeNotFound}, {507, CodeQuota}, {413, CodeQuota},
 		{500, CodeServer}, {502, CodeServer}, {503, CodeServer}, {301, CodeRedirect}, {302, CodeRedirect},
-		{307, CodeRedirect}, {308, CodeRedirect}, {400, CodeFailed}, {405, CodeFailed},
+		{307, CodeRedirect}, {308, CodeRedirect}, {412, CodeRemoteConflict}, {400, CodeFailed}, {405, CodeFailed},
 	} {
 		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			f := offsitetest.New(t)
