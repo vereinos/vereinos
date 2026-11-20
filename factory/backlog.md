@@ -263,6 +263,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei W4 Königinnen – e1f605d – Migration imkerei 0022 (queens, queen_events), Nutzerdaten (Export/Erase)
 - [ ] Imkerei W5 Wanderung – 029fc4a – Migration imkerei 0023 (hive_moves), Nutzerdaten (Export/Erase, Standnamen gelöschter Stände)
 - [ ] Imkerei DATEV-Export – 7691f80 – Migration imkerei 0024 (datev_settings), Konten 8192/4184 (0 %, ab 2026) mit Steuerbüro abgleichen
+- [ ] Kern K3-i Backup außer Haus – 4e342d3 – Deployment (neuer Systembenutzer vereinos-offsite, vos-backup-offsite.service/.timer mit CAP_DAC_READ_SEARCH, LoadCredential), Nutzerdaten (Auftragsverarbeiter); VM-Abnahme docs/abnahme-debian-vm.md Abschnitt 9: LoadCredential, systemd-run gegen core.db und /etc/shadow, echter Upload Nextcloud/Storage Box, Overwrite: F → 412
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -745,7 +746,9 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Kern K1 Teil 2: Notfallblatt zum Ausdrucken; Wiederherstellungsprobe (verify mit Identität) mit vierteljährlicher Erinnerung (Migration für Datum der letzten Probe); Schlüssel wechseln/weitere Empfänger in der Oberfläche (aus Spec K1)
 - [ ] Kern K2-ii: signierte Release-Info release.json mit kind security|feature (CRA) und echte UpdateSource in coreupdate – Hinweis „neue Kern-Version verfügbar“ (aus Spec K2)
 - [ ] Kern K2-iii: install.sh richtet unattended-upgrades und Firewall (nftables) nach Rückfrage ein, --no-… zum Abwählen, idempotent, vorhandene Regeln nicht überschreiben (aus Spec K2)
-- [~] Kern K3: Backup automatisch außer Haus (SFTP/WebDAV/S3, Anzeige letzte Übertragung) (job kern-backup-ausser-haus-1e6a)
+- [x] Kern K3: Backup automatisch außer Haus (SFTP/WebDAV/S3, Anzeige letzte Übertragung) (job kern-backup-ausser-haus-1e6a)
+  - [ ] Kern K3-ii: Assistent im Browser für Backup außer Haus (Root-Teil wie vos-backup-key.path), danach SFTP und S3
+  - [ ] Kleinkram K3-i: Hilfe nennt bei --replace den vollen Befehl; code.failed „darunter“ positionsunabhängig formulieren; Prüfsumme am Ziel (gleiche Größe, anderer Inhalt)
 - [x] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
   - [ ] K4 Teil 2: Import prüft joined_on gegen birth_date zeilenweise (ohne Wert preiszugeben); Suche über neue Felder; Kleinkram: Fristsatz nicht unter jedem Schalter wiederholen, 403 beim Eintrittsdatum mit Handlungshinweis, Anschrift als Gruppe (optional), M3-Switch in web/ui, Checkpoint-Fehlerpfad testen
 - [ ] Kern K4 Teil 2: Stammdaten in Import/Export (clubimport/clubexport) sowie Spaltenwahl, Suche und Filter in der Mitgliederliste (aus Spec K4)
