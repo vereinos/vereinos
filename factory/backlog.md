@@ -260,6 +260,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Vereinsstruktur Teil 4-i Geltungsbereich – 80e7667 – Migration 0046 (scoped role assignments, Trigger), Zugang und Rechte (roles/members: Bereich nur members.read/write), Nutzerdaten (Auskunft)
 - [ ] Imkerei W3 Aufgaben – 420bb74 – Migration imkerei 0021 (tasks, Trigger), Nutzerdaten (Export/Erase, Löschen nach 90 Tagen), neues Recht im Manifest (core.notifications.send)
 - [ ] Kern K5-i Einladung per Mail – 74d182b – Zugang (core.accounts.invite, Vorab-Abfrage), Nutzerdaten (E-Mail-Adresse an Postfach-Anbieter, Verzeichnis)
+- [ ] Imkerei W4 Königinnen – e1f605d – Migration imkerei 0022 (queens, queen_events), Nutzerdaten (Export/Erase)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -727,7 +728,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
   - [ ] Kleinkram W2: Browsercheck für /queue mit Bearbeiten/Verwerfen im Konfliktfall; Ernteliste offline zeigt unter wartender Ernte weiter „Keine Verbindung“; freundlicher Text, wenn offline kein Snapshot treat: vorliegt; Fingerabdruck ändert sich bei neuen Feldern (altes Duplikat → 409); client_id im INSERT statt Extra-UPDATE
 - [x] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
   - [ ] Kleinkram W3: zweite Behandlung mit längerer Wartezeit verschiebt offene WITHDRAWAL_END-Aufgabe (später); „Folgeschritte planen“ meldet „Aufgaben angelegt“ auch ohne neue; Hinweis „Aufgaben angelegt“ bleibt stehen; aria-describedby bei gesperrtem Übernehmen nennt Offline-Grund; GROUP_CONCAT-Trenner; Gesamtlauf browsercheck bei normaler Last
-- [~] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
+- [x] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
+  - [ ] Kleinkram W4: Entfernen-Knopf destruktiv absetzen; Fake-Server liefert 409-Gründe varroaCounts/queens; Kontrast Weiß/Gelb im hellen Modus (nur dekorativ)
 - [~] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
 - [x] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
 - [x] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
