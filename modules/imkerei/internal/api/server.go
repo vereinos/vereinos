@@ -82,6 +82,18 @@ type Store interface {
 	ReplaceBoxes(ctx context.Context, actor store.Actor, id string, boxes []store.Box) (store.Hive, error)
 	SplitHive(ctx context.Context, actor store.Actor, id string, in store.SplitInput) (store.SplitResult, error)
 	UndoSplit(ctx context.Context, actor store.Actor, id, split string, force bool) error
+	MoveHives(ctx context.Context, actor store.Actor, hiveIDs []string, to string, date time.Time, notes *string) ([]store.Move, error)
+	HiveMoves(ctx context.Context, actor store.Actor, id string) ([]store.Move, error)
+	UndoMove(ctx context.Context, actor store.Actor, hiveID, moveID string) error
+	YearReport(ctx context.Context, actor store.Actor, p store.YearPeriod) (store.YearReport, error)
+	Queens(ctx context.Context, actor store.Actor, f store.QueenFilter) ([]store.Queen, error)
+	Queen(ctx context.Context, actor store.Actor, id string) (store.Queen, error)
+	QueenHistory(ctx context.Context, actor store.Actor, id string) (store.Queen, []store.QueenEvent, error)
+	HiveQueenHistory(ctx context.Context, actor store.Actor, id string) ([]store.HiveQueen, error)
+	CreateQueen(ctx context.Context, actor store.Actor, q store.Queen) (store.Queen, error)
+	UpdateQueen(ctx context.Context, actor store.Actor, id string, change func(*store.Queen) error) (store.Queen, error)
+	DeleteQueen(ctx context.Context, actor store.Actor, id string) error
+	TransferQueen(ctx context.Context, actor store.Actor, id string, m store.QueenMove) (store.Queen, []store.QueenEvent, error)
 	Inspections(ctx context.Context, actor store.Actor, f store.InspectionFilter) ([]store.Inspection, error)
 	Inspection(ctx context.Context, actor store.Actor, id string) (store.Inspection, error)
 	CompletedInspections(ctx context.Context, actor store.Actor, hiveID string, limit int) ([]store.Inspection, error)
@@ -89,12 +101,12 @@ type Store interface {
 	UpdateInspection(ctx context.Context, actor store.Actor, id string, change func(*store.Inspection) error) (store.Inspection, error)
 	DeleteInspection(ctx context.Context, actor store.Actor, id string, o store.DeleteOptions) error
 	Actions(ctx context.Context, actor store.Actor, f store.ActionFilter) ([]store.Action, error)
-	CreateAction(ctx context.Context, actor store.Actor, a store.Action) (store.Action, error)
+	CreateActionOnce(ctx context.Context, actor store.Actor, a store.Action) (store.Action, bool, error)
 	UpdateAction(ctx context.Context, actor store.Actor, id string, change func(*store.Action) error) (store.Action, error)
 	DeleteAction(ctx context.Context, actor store.Actor, id string) error
 	Harvests(ctx context.Context, actor store.Actor, f store.HarvestFilter) ([]store.Harvest, error)
 	Harvest(ctx context.Context, actor store.Actor, id string) (store.Harvest, error)
-	CreateHarvest(ctx context.Context, actor store.Actor, in store.HarvestInput) (store.Harvest, error)
+	CreateHarvestOnce(ctx context.Context, actor store.Actor, in store.HarvestInput) (store.Harvest, bool, error)
 	UpdateHarvest(ctx context.Context, actor store.Actor, id string, hives []store.HarvestHiveInput, change func(*store.Harvest) error) (store.Harvest, error)
 	SetHarvestWeight(ctx context.Context, actor store.Actor, id string, weight float64, unit string) (store.Harvest, error)
 	FinalizeHarvest(ctx context.Context, actor store.Actor, id string) (store.Harvest, error)
@@ -115,6 +127,15 @@ type Store interface {
 	QuickCheck(ctx context.Context, actor store.Actor, id string) (store.QuickCheck, error)
 	CreateQuickCheck(ctx context.Context, actor store.Actor, c store.QuickCheck) (store.QuickCheck, error)
 	DeleteQuickCheck(ctx context.Context, actor store.Actor, id string) error
+	VarroaCounts(ctx context.Context, actor store.Actor, f store.VarroaCountFilter) ([]store.VarroaCount, error)
+	VarroaCount(ctx context.Context, actor store.Actor, id string) (store.VarroaCount, error)
+	CreateVarroaCount(ctx context.Context, actor store.Actor, c store.VarroaCount) (store.VarroaCount, error)
+	DeleteVarroaCount(ctx context.Context, actor store.Actor, id string) error
+	VarroaStatus(ctx context.Context, actor store.Actor, now time.Time) ([]store.VarroaHiveStatus, error)
+	VarroaThresholds(ctx context.Context, sub string) (store.VarroaThresholds, error)
+	ApiaryVarroaThresholds(ctx context.Context, actor store.Actor, id string) (store.VarroaThresholds, error)
+	SetVarroaThresholds(ctx context.Context, sub string, months [12]store.VarroaMonth) (store.VarroaThresholds, error)
+	ResetVarroaThresholds(ctx context.Context, sub string) (store.VarroaThresholds, error)
 	Round(ctx context.Context, actor store.Actor, apiary string) (store.Round, error)
 	FeedTypes(ctx context.Context, actor store.Actor, apiary string) ([]store.UserFeedType, error)
 	CreateFeedType(ctx context.Context, actor store.Actor, t store.UserFeedType) (store.UserFeedType, error)
@@ -182,6 +203,11 @@ type Store interface {
 	Attachment(ctx context.Context, actor store.Actor, kind, id, attID string) (store.Attachment, error)
 	DeleteAttachment(ctx context.Context, actor store.Actor, kind, id, attID string) error
 	ExportAttachment(ctx context.Context, sub, id string) (store.Attachment, error)
+	Tasks(ctx context.Context, actor store.Actor, apiary string) ([]store.Task, error)
+	UpdateTask(ctx context.Context, actor store.Actor, id string, c store.TaskChange) (store.Task, error)
+	CreateHarvestTask(ctx context.Context, actor store.Actor, hive, kind, harvestID, due string) (store.Task, bool, error)
+	TaskSettings(ctx context.Context, sub string) (bool, error)
+	SetTaskSettings(ctx context.Context, sub string, notify bool) error
 	files.Store
 }
 
@@ -215,7 +241,8 @@ type Config struct {
 	// Logger gets one line per request: method, route pattern, status and
 	// duration, nothing else.
 	Logger *slog.Logger
-	// Now is the clock of the printed medicine record; nil is time.Now.
+	// Now is the clock of the printed medicine record and the varroa
+	// status; nil is time.Now.
 	Now func() time.Time
 	// Files is the storage of receipts in the volume; nil answers 503 on
 	// their routes.
@@ -292,6 +319,17 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("PUT /api/hives/{id}/boxes", s.api(s.replaceBoxes))
 	mux.HandleFunc("POST /api/hives/{id}/split", s.api(s.splitHive))
 	mux.HandleFunc("DELETE /api/hives/{id}/splits/{splitId}", s.api(s.undoSplit))
+	mux.HandleFunc("POST /api/hives/moves", s.api(s.moveHives))
+	mux.HandleFunc("GET /api/hives/{id}/moves", s.api(s.listMoves))
+	mux.HandleFunc("DELETE /api/hives/{id}/moves/{moveId}", s.api(s.undoMove))
+	mux.HandleFunc("GET /api/queens", s.api(s.listQueens))
+	mux.HandleFunc("POST /api/queens", s.api(s.createQueen))
+	mux.HandleFunc("GET /api/queens/hive/{hiveId}/history", s.api(s.hiveQueenHistory))
+	mux.HandleFunc("GET /api/queens/{id}", s.api(s.getQueen))
+	mux.HandleFunc("PATCH /api/queens/{id}", s.api(s.updateQueen))
+	mux.HandleFunc("DELETE /api/queens/{id}", s.api(s.deleteQueen))
+	mux.HandleFunc("GET /api/queens/{id}/history", s.api(s.queenHistory))
+	mux.HandleFunc("POST /api/queens/{id}/transfer", s.api(s.transferQueen))
 	mux.HandleFunc("GET /api/frame-sizes", s.api(s.listFrameSizes))
 	mux.HandleFunc("GET /api/inspections", s.api(s.listInspections))
 	mux.HandleFunc("POST /api/inspections", s.api(s.createInspection))
@@ -327,6 +365,16 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/quick-checks", s.api(s.createQuickCheck))
 	mux.HandleFunc("GET /api/quick-checks/{id}", s.api(s.getQuickCheck))
 	mux.HandleFunc("DELETE /api/quick-checks/{id}", s.api(s.deleteQuickCheck))
+	mux.HandleFunc("GET /api/varroa-counts", s.api(s.listVarroaCounts))
+	mux.HandleFunc("POST /api/varroa-counts", s.api(s.createVarroaCount))
+	mux.HandleFunc("GET /api/varroa-counts/{id}", s.api(s.getVarroaCount))
+	mux.HandleFunc("DELETE /api/varroa-counts/{id}", s.api(s.deleteVarroaCount))
+	mux.HandleFunc("GET /api/varroa/status", s.api(s.varroaStatus))
+	// Without apiaryId the own thresholds; the handler asks for the right
+	// to write then.
+	mux.HandleFunc("GET /api/varroa/thresholds", s.api(s.getVarroaThresholds))
+	mux.HandleFunc("PUT /api/varroa/thresholds", s.apiRight(RightWrite, s.putVarroaThresholds))
+	mux.HandleFunc("POST /api/varroa/thresholds/reset", s.apiWith(RightWrite, bodyOptional, s.resetVarroaThresholds))
 	mux.HandleFunc("GET /api/today/round/{apiaryId}", s.api(s.round))
 	mux.HandleFunc("GET /api/users/feed-types", s.api(s.listFeedTypes))
 	mux.HandleFunc("POST /api/users/feed-types", s.api(s.createFeedType))
@@ -347,6 +395,10 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/inventory/medicine-records", s.apiRight(RightRecords, s.medicineRecords))
 	mux.HandleFunc("GET /api/inventory/medicine-records/{year}/print", s.apiRight(RightRecords, s.printMedicineRecord))
 	mux.HandleFunc("GET /api/inventory/medicine-records/{year}/csv", s.apiRight(RightRecords, s.medicineRecordCSV))
+	// The year report covers the own apiaries only, never helpers.
+	mux.HandleFunc("GET /api/reports/year", s.apiRight(RightRead, s.yearReport))
+	mux.HandleFunc("GET /api/reports/year/print", s.apiRight(RightRead, s.printYearReport))
+	mux.HandleFunc("GET /api/reports/year/csv", s.apiRight(RightRead, s.yearReportCSV))
 	// The keeper data is for the head of the own record only.
 	mux.HandleFunc("GET /api/users/keeper-profile", s.apiRight(RightRecords, s.getKeeperProfile))
 	mux.HandleFunc("PUT /api/users/keeper-profile", s.apiRight(RightRecords, s.putKeeperProfile))
@@ -411,6 +463,12 @@ func New(cfg Config) http.Handler {
 	// The choice of helpers is for those who may share apiaries.
 	mux.HandleFunc("GET /api/directory", s.apiRight(RightWrite, s.listDirectory))
 	mux.HandleFunc("GET /api/places", s.api(s.searchPlaces))
+	mux.HandleFunc("GET /api/tasks", s.api(s.listTasks))
+	mux.HandleFunc("POST /api/tasks", s.api(s.createTask))
+	mux.HandleFunc("PATCH /api/tasks/{id}", s.api(s.updateTask))
+	// The setting is the keeper's own: notifications go to keepers only.
+	mux.HandleFunc("GET /api/tasks/settings", s.api(s.getTaskSettings))
+	mux.HandleFunc("PUT /api/tasks/settings", s.api(s.putTaskSettings))
 
 	// The token is checked before any routing below /vos/, so wrong
 	// methods and unknown paths without a valid token get the same 401 as
@@ -682,7 +740,8 @@ type sharesOnlyKey struct{}
 
 // helperPrefixes are the routes below which RightHelp works for every
 // method: what happens at an apiary is up to the role there.
-var helperPrefixes = []string{"/api/hives", "/api/inspections", "/api/actions", "/api/harvests", "/api/batch-inspections", "/api/quick-checks"}
+var helperPrefixes = []string{"/api/hives", "/api/inspections", "/api/actions", "/api/harvests", "/api/batch-inspections", "/api/quick-checks",
+	"/api/varroa-counts", "/api/queens"}
 
 // helperRoutes are the other routes RightHelp opens; true means only for
 // one apiary (apiaryScope: the keeper's feed types and products there).
@@ -697,6 +756,11 @@ var helperRoutes = map[string]bool{
 	"GET /api/apiaries/{id}/treatment-lots": false,
 	"GET /api/users/feed-types":             true,
 	"GET /api/treatment-products":           true,
+	"GET /api/tasks":                        false,
+	"POST /api/tasks":                       false,
+	"PATCH /api/tasks/{id}":                 false,
+	"GET /api/varroa/status":                false,
+	"GET /api/varroa/thresholds":            true,
 }
 
 // helperRoute reports whether r is on a route RightHelp opens: an

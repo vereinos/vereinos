@@ -70,6 +70,42 @@ func (f failingStore) SplitHive(context.Context, store.Actor, string, store.Spli
 func (f failingStore) UndoSplit(context.Context, store.Actor, string, string, bool) error {
 	return f.touched()
 }
+func (f failingStore) MoveHives(context.Context, store.Actor, []string, string, time.Time, *string) ([]store.Move, error) {
+	return nil, f.touched()
+}
+func (f failingStore) HiveMoves(context.Context, store.Actor, string) ([]store.Move, error) {
+	return nil, f.touched()
+}
+func (f failingStore) UndoMove(context.Context, store.Actor, string, string) error {
+	return f.touched()
+}
+func (f failingStore) YearReport(context.Context, store.Actor, store.YearPeriod) (store.YearReport, error) {
+	return store.YearReport{}, f.touched()
+}
+func (f failingStore) Queens(context.Context, store.Actor, store.QueenFilter) ([]store.Queen, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Queen(context.Context, store.Actor, string) (store.Queen, error) {
+	return store.Queen{}, f.touched()
+}
+func (f failingStore) QueenHistory(context.Context, store.Actor, string) (store.Queen, []store.QueenEvent, error) {
+	return store.Queen{}, nil, f.touched()
+}
+func (f failingStore) HiveQueenHistory(context.Context, store.Actor, string) ([]store.HiveQueen, error) {
+	return nil, f.touched()
+}
+func (f failingStore) CreateQueen(context.Context, store.Actor, store.Queen) (store.Queen, error) {
+	return store.Queen{}, f.touched()
+}
+func (f failingStore) UpdateQueen(context.Context, store.Actor, string, func(*store.Queen) error) (store.Queen, error) {
+	return store.Queen{}, f.touched()
+}
+func (f failingStore) DeleteQueen(context.Context, store.Actor, string) error {
+	return f.touched()
+}
+func (f failingStore) TransferQueen(context.Context, store.Actor, string, store.QueenMove) (store.Queen, []store.QueenEvent, error) {
+	return store.Queen{}, nil, f.touched()
+}
 func (f failingStore) Inspections(context.Context, store.Actor, store.InspectionFilter) ([]store.Inspection, error) {
 	return nil, f.touched()
 }
@@ -88,8 +124,8 @@ func (f failingStore) UpdateInspection(context.Context, store.Actor, string, fun
 func (f failingStore) Actions(context.Context, store.Actor, store.ActionFilter) ([]store.Action, error) {
 	return nil, f.touched()
 }
-func (f failingStore) CreateAction(context.Context, store.Actor, store.Action) (store.Action, error) {
-	return store.Action{}, f.touched()
+func (f failingStore) CreateActionOnce(context.Context, store.Actor, store.Action) (store.Action, bool, error) {
+	return store.Action{}, false, f.touched()
 }
 func (f failingStore) UpdateAction(context.Context, store.Actor, string, func(*store.Action) error) (store.Action, error) {
 	return store.Action{}, f.touched()
@@ -101,8 +137,8 @@ func (f failingStore) Harvests(context.Context, store.Actor, store.HarvestFilter
 func (f failingStore) Harvest(context.Context, store.Actor, string) (store.Harvest, error) {
 	return store.Harvest{}, f.touched()
 }
-func (f failingStore) CreateHarvest(context.Context, store.Actor, store.HarvestInput) (store.Harvest, error) {
-	return store.Harvest{}, f.touched()
+func (f failingStore) CreateHarvestOnce(context.Context, store.Actor, store.HarvestInput) (store.Harvest, bool, error) {
+	return store.Harvest{}, false, f.touched()
 }
 func (f failingStore) UpdateHarvest(context.Context, store.Actor, string, []store.HarvestHiveInput, func(*store.Harvest) error) (store.Harvest, error) {
 	return store.Harvest{}, f.touched()
@@ -162,6 +198,33 @@ func (f failingStore) CreateQuickCheck(context.Context, store.Actor, store.Quick
 }
 func (f failingStore) DeleteQuickCheck(context.Context, store.Actor, string) error {
 	return f.touched()
+}
+func (f failingStore) VarroaCounts(context.Context, store.Actor, store.VarroaCountFilter) ([]store.VarroaCount, error) {
+	return nil, f.touched()
+}
+func (f failingStore) VarroaCount(context.Context, store.Actor, string) (store.VarroaCount, error) {
+	return store.VarroaCount{}, f.touched()
+}
+func (f failingStore) CreateVarroaCount(context.Context, store.Actor, store.VarroaCount) (store.VarroaCount, error) {
+	return store.VarroaCount{}, f.touched()
+}
+func (f failingStore) DeleteVarroaCount(context.Context, store.Actor, string) error {
+	return f.touched()
+}
+func (f failingStore) VarroaStatus(context.Context, store.Actor, time.Time) ([]store.VarroaHiveStatus, error) {
+	return nil, f.touched()
+}
+func (f failingStore) VarroaThresholds(context.Context, string) (store.VarroaThresholds, error) {
+	return store.VarroaThresholds{}, f.touched()
+}
+func (f failingStore) ApiaryVarroaThresholds(context.Context, store.Actor, string) (store.VarroaThresholds, error) {
+	return store.VarroaThresholds{}, f.touched()
+}
+func (f failingStore) SetVarroaThresholds(context.Context, string, [12]store.VarroaMonth) (store.VarroaThresholds, error) {
+	return store.VarroaThresholds{}, f.touched()
+}
+func (f failingStore) ResetVarroaThresholds(context.Context, string) (store.VarroaThresholds, error) {
+	return store.VarroaThresholds{}, f.touched()
 }
 func (f failingStore) Round(context.Context, store.Actor, string) (store.Round, error) {
 	return store.Round{}, f.touched()
@@ -457,7 +520,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[],"datevSettings":null},"files":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authoredMoves":[],"authoredVarroaCounts":[],"varroaThresholds":null,"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"honeyLots":[],"jarTypes":[],"heldMedicineRecords":[],"keeperProfile":null,"attachments":[],"salesSettings":null,"sales":[],"customers":[],"datevSettings":null,"tasks":[],"taskSettings":null,"queens":[]},"files":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	w = e.vosCall("GET", "/vos/export")

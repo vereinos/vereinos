@@ -8,7 +8,7 @@ Under **Profile and settings → My helpers** tap **Invite a helper**. The assis
 
 ## Sharing the link {#teilen}
 
-**Share** opens the share menu of your phone, for example for WhatsApp or SMS. VereinOS adds a short text with your name and the name of the club. Without that menu you copy the link with **Copy**. If the person sits next to you, they scan the QR code. The link is shown only once, is valid for 7 days and can be redeemed only once. Open invitations are listed under **My helpers**; **Revoke** makes a link stop working.
+**Share** opens the share menu of your phone, for example for WhatsApp or SMS. VereinOS adds a short text with your name and the name of the club. Without that menu you copy the link with **Copy**. **By e-mail** opens your email program with subject, text and link; you enter the address there yourself. VereinOS sends nothing and does not learn the address. If the person sits next to you, they scan the QR code. The link is shown only once, is valid for 7 days and can be redeemed only once. Open invitations are listed under **My helpers**; **Revoke** makes a link stop working.
 
 ## Accepting an invitation {#annehmen}
 

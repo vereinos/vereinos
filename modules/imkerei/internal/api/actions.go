@@ -41,8 +41,9 @@ type actionInput struct {
 // /api/actions).
 type standaloneActionInput struct {
 	actionInput
-	HiveID opt[string] `json:"hiveId"`
-	Date   opt[string] `json:"date"`
+	HiveID   opt[string] `json:"hiveId"`
+	Date     opt[string] `json:"date"`
+	ClientID opt[string] `json:"clientId"`
 }
 
 // actionUpdateInput is updateActionSchema (PUT /api/actions/{id}):
@@ -357,6 +358,14 @@ type actionJSON struct {
 	Notes             *string `json:"notes,omitempty"`
 	Details           any     `json:"details"`
 	CreatedByUserName *string `json:"createdByUserName"`
+	// HarvestApiary is the apiary of the harvest of a HARVEST action,
+	// with id and name null where the reader does not reach it.
+	HarvestApiary *apiaryRefJSON `json:"harvestApiary,omitempty"`
+}
+
+type apiaryRefJSON struct {
+	ID   *string `json:"id"`
+	Name *string `json:"name"`
 }
 
 type frameJSON struct {
@@ -459,10 +468,14 @@ func actionDetailsOut(a store.Action, convert bool) (string, any) {
 
 func actionOut(a store.Action, au author) actionJSON {
 	typ, details := actionDetailsOut(a, true)
-	return actionJSON{
+	out := actionJSON{
 		ID: a.ID, HiveID: a.HiveID, InspectionID: a.InspectionID, HarvestID: a.HarvestID, Date: store.FormatTime(a.Date), Type: typ, Notes: a.Notes,
 		Details: details, CreatedByUserName: au.name(a.OwnerSub, a.CreatedBy),
 	}
+	if h := a.HarvestApiary; h != nil {
+		out.HarvestApiary = &apiaryRefJSON{ID: h.ID, Name: h.Name}
+	}
+	return out
 }
 
 func actionsOut(list []store.Action, au author) []actionJSON {
@@ -520,7 +533,9 @@ func (s *server) listActions(w http.ResponseWriter, r *http.Request, sess *sessi
 }
 
 // createAction is POST /api/actions: an action of its own at a hive,
-// dated now without date. Frames do not change the boxes.
+// dated now without date. Frames do not change the boxes. A repeat of a
+// clientId with the same content is 200 with the same action, other
+// content 409.
 func (s *server) createAction(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in standaloneActionInput
 	if err := decode(r, &in); err != nil {
@@ -553,13 +568,17 @@ func (s *server) createAction(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, err)
 		return
 	}
+	if a.ClientID, err = clientID(in.ClientID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	actor, au := s.reader(r, sess)
-	a, err = s.Store.CreateAction(r.Context(), actor, a)
+	a, created, err := s.Store.CreateActionOnce(r.Context(), actor, a)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, actionOut(a, au))
+	writeJSON(w, createdStatus(created), actionOut(a, au))
 }
 
 // applyDate sets the date of dst if in is given.

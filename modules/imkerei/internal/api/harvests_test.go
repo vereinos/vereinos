@@ -345,10 +345,11 @@ func TestHarvestFlow(t *testing.T) {
 	}
 }
 
-// TestHarvestMovedHive: a hive that moves to another apiary of its owner
-// after the harvest was made is never written to by an editor of the
-// harvest's apiary only: finalize refuses it with the 400 of an unknown
-// hive and copies no new name, reopen leaves its action alone.
+// TestHarvestMovedHive: a hive in an unfinished harvest does not move
+// (409). One that moved before that rule, or after the harvest was
+// finished, is never written to by an editor of the harvest's apiary
+// only: finalize refuses it with the 400 of an unknown hive and copies no
+// new name, reopen leaves its action alone.
 func TestHarvestMovedHive(t *testing.T) {
 	s := newShared(t)
 	wiese := s.create(s.anna, "/api/apiaries", map[string]any{"name": "Wiese"})
@@ -375,7 +376,8 @@ func TestHarvestMovedHive(t *testing.T) {
 		return ""
 	}
 
-	move(wiese, "Wiesenvolk")
+	mustStatus(t, s.call(s.anna, "PATCH", "/api/hives/"+h2, map[string]any{"apiaryId": wiese, "name": "Wiesenvolk"}), http.StatusConflict)
+	s.exec(`UPDATE hives SET apiary_id = ?, name = 'Wiesenvolk' WHERE id = ?`, wiese, h2)
 	w := s.call(s.bernd, "POST", p+"/finalize", nil)
 	mustStatus(t, w, http.StatusBadRequest)
 	if body := w.Body.String(); !strings.Contains(body, "harvestHives: unknown hive") || strings.Contains(body, h2) {

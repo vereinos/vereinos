@@ -29,7 +29,7 @@ export interface MemberStep {
   on: boolean;
   setOn: (on: boolean) => void;
   values: MemberInput;
-  set: (field: keyof MemberInput, value: string) => void;
+  set: (field: Exclude<keyof MemberInput, 'details'>, value: string) => void;
   errors: FieldErrors;
   message: string;
   busy: boolean;
@@ -52,7 +52,7 @@ export function useMemberStep(displayName: string): MemberStep {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
-  function set(field: keyof MemberInput, value: string) {
+  function set(field: Exclude<keyof MemberInput, 'details'>, value: string) {
     setValues((v) => ({ ...v, [field]: value }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
   }

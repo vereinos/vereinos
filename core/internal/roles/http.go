@@ -55,6 +55,9 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h.mux.HandleFunc("GET "+Prefix+"/{id}/groups", h.groups)
 	h.mux.HandleFunc("PUT "+Prefix+"/{id}/groups/{group}", h.bindGroup)
 	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/groups/{group}", h.unbindGroup)
+	h.mux.HandleFunc("GET "+Prefix+"/{id}/scoped", h.scoped)
+	h.mux.HandleFunc("PUT "+Prefix+"/{id}/scoped/{principal}/{department}", h.assignScoped)
+	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/scoped/{principal}/{department}", h.unassignScoped)
 	return h, nil
 }
 
@@ -342,6 +345,44 @@ func (h *handler) unbindGroup(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// scopedJSON is an assignment of a role with a scope: the account and the
+// department at the top of the scope.
+type scopedJSON struct {
+	Principal  string `json:"principal"`
+	Department string `json:"department"`
+}
+
+func (h *handler) scoped(w http.ResponseWriter, r *http.Request) {
+	as, err := h.svc.ScopedOf(r.Context(), r.PathValue("id"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := make([]scopedJSON, 0, len(as))
+	for _, a := range as {
+		out = append(out, scopedJSON{Principal: a.Principal, Department: a.DepartmentID})
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Scoped []scopedJSON `json:"scoped"`
+	}{out})
+}
+
+func (h *handler) assignScoped(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.AssignScoped(r.Context(), actor(r), r.PathValue("principal"), r.PathValue("id"), r.PathValue("department")); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) unassignScoped(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.UnassignScoped(r.Context(), actor(r), r.PathValue("principal"), r.PathValue("id"), r.PathValue("department")); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // fail answers a service error. The log names the route pattern, never the
 // path, which may hold a principal ID.
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -358,6 +399,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		}{"confirmation_required", cerr.Reach, cerr.Rights})
 	case errors.Is(err, ErrAdminNotAllowed):
 		writeError(w, http.StatusBadRequest, "admin_not_allowed", nil)
+	case errors.Is(err, ErrNotScopable):
+		writeError(w, http.StatusBadRequest, "not_scopable", nil)
 	case errors.Is(err, ErrGroupNotFound):
 		writeError(w, http.StatusNotFound, "not_found", nil)
 	case errors.Is(err, access.ErrForbidden):

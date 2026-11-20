@@ -3,7 +3,7 @@
 // components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs;
 // the layout grid is components/hive-layout.tsx, sharing the section
 // "Helfer" (components/apiary-sharing.tsx).
-import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2, Truck, Weight } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -13,8 +13,10 @@ import { useApiary, useDeleteApiary, useHives, useKeepHives, useKeepPlans, useMe
 import { ApiaryMap } from '@/components/apiary-map';
 import { ApiarySharing } from '@/components/apiary-sharing';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
+import { TreatmentBadge } from '@/components/varroa-count';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveLayout, LayoutSwitch, useLayoutView } from '@/components/hive-layout';
+import { MoveDialog } from '@/components/move-dialog';
 import { OfflineRoundButton, SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
@@ -42,7 +44,10 @@ function HiveCard({ hive }: { hive: Hive }) {
               {hive.name}
             </Link>
           </CardTitle>
-          <HiveStatusBadge status={hive.status} />
+          <span className="flex flex-wrap items-center gap-2">
+            <HiveStatusBadge status={hive.status} />
+            <TreatmentBadge hiveId={hive.id} />
+          </span>
         </div>
       </CardHeader>
       <CardContent className="text-body-medium text-on-surface-variant flex flex-col gap-1">
@@ -141,6 +146,8 @@ export function ApiaryDetailPage() {
   const online = offline.online;
   // The archived hives have their own reason: an id may show only once.
   const archivedOffline = useOfflineReason();
+  // Moving needs the network; helpers who may write see its reason too.
+  const moveOffline = useOfflineReason();
   // Round and batch inspection work offline too (lib/queue.ts): one reason for both.
   const roundOffline = useOfflineReason({ queue: true });
   const apiary = useApiary(id);
@@ -150,6 +157,7 @@ export function ApiaryDetailPage() {
   // Without network (offline me) or with the map off there is no map.
   const mapConfig = useMe().data?.map ?? null;
   const [confirming, setConfirming] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [plan, choosePlan] = useLayoutView();
   // With network: the hives and their plans go on the device for the pages without network.
   useKeepHives(id);
@@ -169,6 +177,12 @@ export function ApiaryDetailPage() {
             <Button type="button" variant="outline" onClick={() => navigate(`/apiaries/${a.id}/batch/new`)}>
               <ClipboardList aria-hidden="true" />
               {t('batch.start')}
+            </Button>
+          )}
+          {editHives(a.role) && a.offline.hives && (
+            <Button type="button" variant="outline" onClick={() => navigate(`/apiaries/${a.id}/harvests/new`)}>
+              <Weight aria-hidden="true" />
+              {t('harvest.apiary.start')}
             </Button>
           )}
         </div>
@@ -282,6 +296,12 @@ export function ApiaryDetailPage() {
                   {t('hive.create')}
                 </Link>
               </Button>
+              {current.length > 0 && (
+                <Button type="button" variant="outline" onClick={() => setMoving(true)} disabled={!moveOffline.online} aria-describedby={moveOffline.describedBy}>
+                  <Truck aria-hidden="true" />
+                  {t('move.buttonMany')}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -289,6 +309,7 @@ export function ApiaryDetailPage() {
           <p className="text-body-medium text-on-surface-variant">{t('batch.roundOrBatch')}</p>
         )}
         {inspectHere && roundOffline.reason}
+        {editHives(a.role) && current.length > 0 && moveOffline.reason}
         {inspectHere && <BatchSection apiaryId={a.id} apiaryName={a.name} />}
         {hives.isPending ? (
           <Loading />
@@ -359,6 +380,7 @@ export function ApiaryDetailPage() {
           }
         />
       )}
+      {editHives(a.role) && moving && <MoveDialog open apiary={a} hives={current} onClose={() => setMoving(false)} />}
       <ApiarySharing apiary={a} />
     </>
   );

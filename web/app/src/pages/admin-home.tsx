@@ -24,6 +24,8 @@ import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
 import { countPrintOpen, INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
+import { RIGHT_SYSTEM_READ } from '@/lib/domain';
+import { getHealth, SYSTEM_PATH, type Health } from '@/lib/system';
 
 export const adminTileClass =
   'flex min-h-24 items-start gap-4 rounded-medium bg-surface-container p-4 text-on-surface hover:bg-surface-container-high focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -59,6 +61,7 @@ export function AdminHomePage() {
   const remind =
     grantsHave(grants, RIGHT_CLUB_WRITE) && (wizard?.state === 'open' || wizard?.state === 'later');
   const structure = useStructureReminder(grantsHave(grants, RIGHT_DEPARTMENTS_WRITE));
+  const health = useSystemHealth(grantsHave(grants, RIGHT_SYSTEM_READ));
   const backupReminder = useBackupReminder(grantsHave(grants, RIGHT_MODULES_MANAGE));
 
   return (
@@ -166,11 +169,10 @@ export function AdminHomePage() {
       {grants.state === 'ready' && areas.length > 0 ? (
         <AreaTiles
           areas={areas}
-          badges={
-            typeof printOpen === 'number' && printOpen > 0
-              ? { [INBOX_ADMIN_PATH]: t('admin.home.printOpen', { count: printOpen }) }
-              : undefined
-          }
+          badges={{
+            ...(typeof printOpen === 'number' && printOpen > 0 ? { [INBOX_ADMIN_PATH]: t('admin.home.printOpen', { count: printOpen }) } : {}),
+            ...(health ? { [SYSTEM_PATH]: t(`system.status.${health.status}`) } : {}),
+          }}
           notes={printOpen === 'error' ? { [INBOX_ADMIN_PATH]: t('admin.home.printOpenError') } : undefined}
         />
       ) : (
@@ -278,6 +280,24 @@ function useCoreFailed(allowed: boolean): CoreUpdate | null {
     return () => controller.abort();
   }, [allowed]);
   return allowed ? failed : null;
+}
+
+/**
+ * The last state of the server for the tile "System" (its overall state
+ * as text); null without the right or when it cannot be read.
+ */
+function useSystemHealth(allowed: boolean): Health | null {
+  const [health, setHealth] = useState<Health | null>(null);
+  useEffect(() => {
+    if (!allowed) return;
+    const controller = new AbortController();
+    getHealth(false, controller.signal).then(
+      (h) => !controller.signal.aborted && setHealth(h),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [allowed]);
+  return allowed ? health : null;
 }
 
 /**

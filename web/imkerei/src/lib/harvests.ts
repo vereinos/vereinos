@@ -25,14 +25,14 @@ export interface HarvestPick {
   frames: string;
 }
 
-const honeyBoxes = (h: Hive) => (h.boxes ?? []).filter((b) => b.type === 'HONEY');
+const honeyBoxes = (h: Pick<Hive, 'boxes'>) => (h.boxes ?? []).filter((b) => b.type === 'HONEY');
 
 /**
  * The active hives of an apiary for a new harvest, by name: those with a
  * honey box are picked, with the frames of their honey boxes (1 to 100),
  * the others start with 1 frame.
  */
-export function prefillHives(hives: Hive[]): HarvestPick[] {
+export function prefillHives(hives: Pick<Hive, 'id' | 'name' | 'status' | 'boxes'>[]): HarvestPick[] {
   return hives
     .filter((h) => h.status === 'ACTIVE')
     .sort((a, b) => a.name.localeCompare(b.name))

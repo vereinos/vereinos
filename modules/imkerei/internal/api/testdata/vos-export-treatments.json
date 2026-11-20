@@ -100,7 +100,9 @@
               "createdAt": "2026-10-26T12:02:00.000Z",
               "updatedAt": "2026-10-26T12:02:00.000Z"
             }
-          ]
+          ],
+          "moves": [],
+          "varroaCounts": []
         }
       ],
       "members": [
@@ -119,6 +121,9 @@
   "authoredInspections": [],
   "authoredActions": [],
   "authoredQuickChecks": [],
+  "authoredMoves": [],
+  "authoredVarroaCounts": [],
+  "varroaThresholds": null,
   "authorMissingSince": null,
   "feedTypes": [],
   "treatmentProducts": [
@@ -278,5 +283,8 @@
   "salesSettings": null,
   "sales": [],
   "customers": [],
-  "datevSettings": null
+  "datevSettings": null,
+  "tasks": [],
+  "taskSettings": null,
+  "queens": []
 }

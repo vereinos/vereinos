@@ -1,9 +1,9 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/hive/hive-detail-page (page.tsx, hive-header-stats.tsx,
 // hive-status.tsx, box-configurator/BoxStack.tsx as a compact stack to
-// read) and the charts below the inspections; without queens and timeline
-// (later stages).
-import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2 } from 'lucide-react';
+// read) and the charts below the inspections; the queen in her own section
+// (components/queen.tsx); without timeline (a later stage).
+import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2, Truck } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -23,14 +23,17 @@ import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveActions } from '@/components/hive-actions';
 import { HiveCharts, HiveChartsOffline } from '@/components/hive-charts';
+import { MoveDialog } from '@/components/move-dialog';
 import { usePositionText } from '@/components/hive-layout';
 import { SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PlanNext, type PlanNextState } from '@/components/plan-next';
 import { OfflinePlanned, PlannedInspections } from '@/components/planning';
+import { QueenSection } from '@/components/queen';
 import { QuickCheckButton, QuickChecks } from '@/components/quick-check';
 import { ScoreList } from '@/components/score';
+import { VarroaSection } from '@/components/varroa-count';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
 import { dropSplitDraft, loadSplitDraft, type SplitDraft } from '@/lib/drafts';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
@@ -145,9 +148,10 @@ function RecentInspections({ hiveId }: { hiveId: string }) {
 
 /**
  * The hive page without network, from the snapshot (hives:*): only name,
- * status, the steps that work offline, the plans and the latest
- * inspections on the device. Score, boxes, older inspections, actions, the
- * frequency, lineage, splits, editing and archiving need the network.
+ * status, the steps that work offline, the plans, the latest inspections
+ * on the device and new actions of their own (they wait in the queue).
+ * Score, boxes, older inspections, the stored actions, the frequency,
+ * lineage, splits, editing and archiving need the network.
  */
 function OfflineHiveView({
   hive,
@@ -201,7 +205,14 @@ function OfflineHiveView({
       )}
       {apiary && <OfflinePlanned hive={hive} apiaryName={apiary.name} canEdit={canEdit} />}
       <RecentInspections hiveId={hive.id} />
+      <VarroaSection hive={hive} apiaryName={apiary?.name ?? ''} canEdit={canEdit && !!apiary} />
       <HiveChartsOffline />
+      <HiveActions
+        hive={hive}
+        canEdit={canEdit && hive.status !== 'ARCHIVED'}
+        foreign={apiary !== undefined && apiary.role !== 'OWNER'}
+        apiaryName={apiary?.name}
+      />
       <p className="text-body-medium text-on-surface-variant">{t('hive.offline.onlyOnline')}</p>
     </>
   );
@@ -230,6 +241,7 @@ export function HiveDetailPage() {
   const { editHives, manageApiary } = usePermissions();
   const [confirming, setConfirming] = useState(false);
   const [purging, setPurging] = useState(false);
+  const [moving, setMoving] = useState(false);
   const noBroodId = useId();
   // The local draft of a split; after dropping it, it is read again.
   const [draftVersion, setDraftVersion] = useState(0);
@@ -344,6 +356,12 @@ export function HiveDetailPage() {
                     {t('split.start')}
                   </Button>
                 )}
+                {a && (
+                  <Button variant="outline" onClick={() => setMoving(true)} disabled={!online} aria-describedby={offline.describedBy}>
+                    <Truck aria-hidden="true" />
+                    {t('move.button')}
+                  </Button>
+                )}
                 <Button asChild variant="outline">
                   <Link to={`/hives/${h.id}/edit`}>
                     <Pencil aria-hidden="true" />
@@ -409,6 +427,8 @@ export function HiveDetailPage() {
       </dl>
 
       <ScoreList score={{ ...h.hiveScore, warnings: h.lastInspectionWarnings }} title={t('score.hiveTitle')} />
+
+      <QueenSection hive={h} canEdit={canEdit} />
 
       <section className="flex flex-col gap-3" aria-labelledby="boxes-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -509,6 +529,8 @@ export function HiveDetailPage() {
 
       <QuickChecks hiveId={h.id} canEdit={editHives(a?.role)} />
 
+      <VarroaSection hive={h} apiaryName={a?.name ?? ''} canEdit={canEdit} />
+
       <Lineage hive={h} />
 
       <HiveHarvests hiveId={h.id} />
@@ -519,8 +541,10 @@ export function HiveDetailPage() {
         canForce={manageApiary(a?.role)}
         foreign={a !== undefined && a.role !== 'OWNER'}
         stockAccess={stockAccessOf(a?.role)}
+        apiaryName={a?.name}
       />
 
+      {canEdit && a && moving && <MoveDialog open apiary={a} hives={[h]} onClose={() => setMoving(false)} />}
       {canEdit && (
         <ConfirmDialog
           open={confirming}

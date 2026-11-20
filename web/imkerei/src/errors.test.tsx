@@ -171,6 +171,7 @@ describe('write controls', () => {
       'Archivieren',
       'Zargen einrichten',
       'Durchsicht erfassen',
+      'Zählung erfassen',
       'Aktion erfassen',
     ]);
   });

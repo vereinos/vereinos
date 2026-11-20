@@ -100,6 +100,9 @@ type HarvestInput struct {
 	HoneyType    *string
 	WaterContent *float64
 	Hives        []HarvestHiveInput
+	// ClientID is the id the offline queue gave the draft: a repeat finds
+	// the harvest written then.
+	ClientID *string
 }
 
 // HarvestFilter selects harvests an actor reaches.
@@ -422,22 +425,49 @@ func writeDistribution(ctx context.Context, tx *sql.Tx, h Harvest) error {
 // else a *ForbiddenError), with the hives of in, which must be hives of
 // that apiary (ErrUnknownHarvestHive).
 func (s *Store) CreateHarvest(ctx context.Context, actor Actor, in HarvestInput) (Harvest, error) {
+	h, _, err := s.CreateHarvestOnce(ctx, actor, in)
+	return h, err
+}
+
+// CreateHarvestOnce is CreateHarvest that reports whether it wrote the
+// harvest. With in.ClientID, after the rights at the apiary, a harvest of
+// the apiary under the same client id comes back with created false if
+// the request is the same, else ErrClientIDReused.
+func (s *Store) CreateHarvestOnce(ctx context.Context, actor Actor, in HarvestInput) (Harvest, bool, error) {
 	id, now := s.newID(), FormatTime(s.now())
+	var hash *string
+	if in.ClientID != nil {
+		h := fingerprintOf(in)
+		hash = &h
+	}
+	created := true
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := requireRole(ctx, tx, actor, in.ApiaryID, RoleEditor); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO harvests (id, apiary_id, date, status, honey_type, water_content, notes, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.ApiaryID, FormatTime(in.Date), HarvestDraft, in.HoneyType, in.WaterContent, in.Notes, now, now)
+		if hash != nil {
+			found, err := repeatOf(ctx, tx, "harvests", "apiary_id", in.ApiaryID, *in.ClientID, *hash)
+			if err != nil {
+				return err
+			}
+			if found != "" {
+				id, created = found, false
+				return nil
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO harvests (id, apiary_id, date, status, honey_type, water_content, notes, client_id, client_hash,
+			created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, in.ApiaryID, FormatTime(in.Date), HarvestDraft, in.HoneyType, in.WaterContent, in.Notes, in.ClientID, hash, now, now)
 		if err != nil {
 			return fmt.Errorf("store: create harvest: %w", err)
 		}
 		return s.writeHarvestHives(ctx, tx, id, in.ApiaryID, in.Hives)
 	})
 	if err != nil {
-		return Harvest{}, err
+		return Harvest{}, false, err
 	}
-	return s.Harvest(ctx, actor, id)
+	h, err := s.Harvest(ctx, actor, id)
+	return h, created, err
 }
 
 // UpdateHarvest loads harvest id, where actor must be owner or editor,

@@ -1,0 +1,11 @@
+Subject: Invitation to VereinOS
+
+Hello,
+
+you are invited to create your account in VereinOS. Open this link and follow the steps:
+
+https://verein.example.org/einladung#c2VjcmV0LXRva2VuLWZvci10ZXN0cw
+
+The link is valid until 2026-11-26 at 09:30 and only once. Do not pass it on.
+
+If you did not expect this, ignore this message.

@@ -97,6 +97,9 @@ const (
 	// InUseGroupRules: a rule of a group (package groups) names the
 	// department or fee type.
 	InUseGroupRules = "group_rules"
+	// InUseScopedRoles: a role is assigned with a scope for the department
+	// (package roles, SetScopedRolesCheck).
+	InUseScopedRoles = "scoped_roles"
 )
 
 var (
@@ -223,6 +226,8 @@ type Service struct {
 	now             func() time.Time
 	membershipGuard MembershipGuard
 	structureGuard  StructureGuard
+	// scopedRoles backs InUseScopedRoles, see SetScopedRolesCheck.
+	scopedRoles func(ctx context.Context, q Querier, departmentID string) (bool, error)
 }
 
 // New returns a service that erases ended memberships of active members
@@ -248,6 +253,15 @@ func (s *Service) SetMembershipGuard(g MembershipGuard) { s.membershipGuard = g 
 // SetStructureGuard sets the guard of moving and deleting departments and
 // deleting fee types. Call it before the service is used.
 func (s *Service) SetStructureGuard(g StructureGuard) { s.structureGuard = g }
+
+// SetScopedRolesCheck sets how Delete learns that a role is assigned with
+// a scope for a department (roles.Service.DepartmentHasScopedRoles), so
+// this package does not read the assignments. Without it the foreign key
+// still refuses the deletion, only with a generic error. Call it before
+// the service is used.
+func (s *Service) SetScopedRolesCheck(check func(ctx context.Context, q Querier, departmentID string) (bool, error)) {
+	s.scopedRoles = check
+}
 
 // today is the current date in the server's time zone, as members.Status.
 func (s *Service) today() string { return s.now().Format(time.DateOnly) }
@@ -677,6 +691,15 @@ func (s *Service) Delete(ctx context.Context, by audit.Actor, id string) error {
 				return nil, &InUseError{Reason: c.reason}
 			}
 		}
+		if s.scopedRoles != nil {
+			used, err := s.scopedRoles(ctx, tx, id)
+			if err != nil {
+				return nil, err
+			}
+			if used {
+				return nil, &InUseError{Reason: InUseScopedRoles}
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM departments WHERE id = ?`, id); err != nil {
 			return nil, err
 		}
@@ -861,6 +884,15 @@ func (s *Service) DeleteFeeType(ctx context.Context, by audit.Actor, id string) 
 			}
 			if used {
 				return nil, &InUseError{Reason: c.reason}
+			}
+		}
+		if s.scopedRoles != nil {
+			used, err := s.scopedRoles(ctx, tx, id)
+			if err != nil {
+				return nil, err
+			}
+			if used {
+				return nil, &InUseError{Reason: InUseScopedRoles}
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM fee_types WHERE id = ?`, id); err != nil {

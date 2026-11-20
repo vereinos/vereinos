@@ -196,7 +196,7 @@ func TestManyMembersInPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 10_000 {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO members VALUES (?, 'A', ?, '2020-01-01', NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at) VALUES (?, 'A', ?, '2020-01-01', NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
 			fmt.Sprintf("%08x-0000-4000-8000-000000000000", i), fmt.Sprintf("N%05d", i)); err != nil {
 			t.Fatal(err)
 		}

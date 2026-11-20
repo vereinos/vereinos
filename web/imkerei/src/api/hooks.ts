@@ -33,6 +33,7 @@ import {
   offlineHives,
   offlineMe,
   offlineRound,
+  offlineTreatmentProducts,
   refreshInspection,
   refreshRounds,
   saveApiaries,
@@ -43,6 +44,7 @@ import {
   saveInspections,
   savePlans,
   saveRound,
+  saveTreatmentProducts,
 } from '@/lib/offline';
 import { deleteMarks, followDelete, followUpdate, inspectionOf, isCreateOf, localInspection, localInspections, unsentInspection } from '@/lib/insp-local';
 import { followPlan, isPlanStep, localPlans, planOf } from '@/lib/plan-local';
@@ -84,7 +86,6 @@ import type {
   BatchCurrent,
   BoxInput,
   Harvest,
-  HarvestCreate,
   HarvestFilter,
   HarvestUpdate,
   HarvestWeight,
@@ -106,7 +107,11 @@ import type {
   StockMovementInput,
   TreatmentProductInput,
   UserFeedTypeInput,
+  HiveMoveInput,
+  YearReportQuery,
 } from '@/types';
+import { taskKeys } from './task-hooks';
+import { varroaKeys } from './varroa-hooks';
 
 export const keys = {
   me: ['me'] as const,
@@ -145,6 +150,9 @@ export const keys = {
   localPlansOf: (apiaryId: string, queue: string) => ['local-plans', apiaryId, queue] as const,
   actions: ['actions'] as const,
   actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
+  /** Under actions: what changes actions reloads them too. */
+  movesOf: (hiveId: string) => ['actions', 'moves', hiveId] as const,
+  yearReport: (q: YearReportQuery) => ['reports', 'year', q.basis, q.year, q.cutoff] as const,
   /** The treatments of the last year at every apiary, for the withdrawal periods on the overview. */
   recentTreatments: ['actions', 'treatments'] as const,
   rounds: ['round'] as const,
@@ -345,6 +353,7 @@ export function useApiaries() {
                   plans: (id) => api.openOfApiary(id, account),
                   inspections: (id, since) => api.completedOfApiary(id, since, account),
                   feedTypes: (id) => api.feedTypes(id, account),
+                  treatmentProducts: (id) => api.treatmentProducts(id, account),
                 }),
               ),
             );
@@ -552,21 +561,29 @@ export function useOfflineBatchReady(apiaryId: string | undefined, enabled: bool
  * the device, whichever page (or direct link) asks first.
  */
 function useKeepable(apiaryId: string | undefined): string | undefined {
+  return useKeepableApiary(apiaryId)?.id;
+}
+
+/** The apiary as useKeepable decides, with its role. */
+function useKeepableApiary(apiaryId: string | undefined): { id: string; role: string } | undefined {
   const apiary = useApiary(apiaryId);
   const { editHives } = usePermissions();
   const a = apiary.data;
-  return a && !a.offline && editHives(a.role) ? apiaryId : undefined;
+  return a && apiaryId && !a.offline && editHives(a.role) ? { id: apiaryId, role: a.role } : undefined;
 }
 
 /**
  * With network: keeps the active hives of the apiary for the batch
- * inspection without network, and its latest inspections and feed types
- * to edit them without network. Only for those who may edit its hives.
+ * inspection without network, its latest inspections and feed types to
+ * edit them without network, and its treatment products for treatments
+ * without network. Only for those who may edit its hives.
  */
 export function useKeepHives(id: string | undefined) {
-  const apiaryId = useKeepable(id);
+  const keepable = useKeepableApiary(id);
+  const apiaryId = keepable?.id;
+  const role = keepable?.role;
   useEffect(() => {
-    if (!apiaryId || !navigator.onLine) return;
+    if (!apiaryId || !role || !navigator.onLine) return;
     const account = readAs();
     const keep = <T>(load: () => Promise<T>, save: (data: T) => Promise<void>) =>
       void load()
@@ -575,7 +592,8 @@ export function useKeepHives(id: string | undefined) {
     keep(() => api.activeHives(apiaryId, account), (hives) => saveHives(apiaryId, hives));
     keep(() => api.completedOfApiary(apiaryId, inspectionsSince(new Date()), account), (list) => saveInspections(apiaryId, list));
     keep(() => api.feedTypes(apiaryId, account), (list) => saveFeedTypes(apiaryId, list));
-  }, [apiaryId]);
+    keep(() => api.treatmentProducts(apiaryId, account), (list) => saveTreatmentProducts(apiaryId, role, list));
+  }, [apiaryId, role]);
 }
 
 /** Reads the planned inspections of an apiary anew into plan:<apiaryId>; failures leave the old snapshot. */
@@ -952,13 +970,14 @@ export function invalidateSynced(qc: QueryClient) {
 }
 
 /**
- * Everything a saved inspection or quick check may change: score, boxes and
- * status of the hive, the actions, the round, the quick checks, the batch
- * inspections and (treatments book consumption) the stock.
+ * Everything a saved inspection, quick check, action or harvest draft may
+ * change: score, boxes and status of the hive, the actions, the round, the
+ * quick checks, the batch inspections, (treatments book consumption) the
+ * stock and the harvests.
  */
 export function invalidateSaved(qc: QueryClient) {
   return Promise.all(
-    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches, keys.inventory].map((queryKey) =>
+    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches, keys.inventory, keys.harvests].map((queryKey) =>
       qc.invalidateQueries({ queryKey }),
     ),
   );
@@ -1267,14 +1286,6 @@ function invalidateActions(qc: QueryClient) {
   ]);
 }
 
-export function useCreateAction(hiveId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: ActionInput & { date?: string }) => api.createAction({ ...input, hiveId }),
-    onSuccess: () => invalidateActions(qc),
-  });
-}
-
 export function useUpdateAction() {
   const qc = useQueryClient();
   return useMutation({
@@ -1325,6 +1336,46 @@ export function useUndoSplit({ onUndone }: { onUndone?: (v: UndoSplit) => void }
       await invalidateActions(qc);
     },
   });
+}
+
+export function useHiveMoves(hiveId: string | undefined) {
+  return useQuery({ queryKey: keys.movesOf(hiveId ?? ''), queryFn: () => api.hiveMoves(hiveId!), enabled: !!hiveId });
+}
+
+function invalidateMoved(qc: QueryClient) {
+  return Promise.all([
+    invalidateActions(qc),
+    qc.invalidateQueries({ queryKey: keys.quickChecks }),
+    qc.invalidateQueries({ queryKey: keys.batches }),
+    qc.invalidateQueries({ queryKey: keys.harvests }),
+    // Tasks, varroa counts and queens carry the apiary of their hive.
+    qc.invalidateQueries({ queryKey: taskKeys.all }),
+    qc.invalidateQueries({ queryKey: varroaKeys.all }),
+    // queenKeys.all; queen-hooks.ts imports this file.
+    qc.invalidateQueries({ queryKey: ['queens'] }),
+  ]);
+}
+
+/** Online only: a move changes apiaries, quick checks and batches, so everything of hives loads anew. */
+export function useMoveHives() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: HiveMoveInput) => api.moveHives(input),
+    onSuccess: () => invalidateMoved(qc),
+  });
+}
+
+export function useUndoMove(hiveId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (moveId: string) => api.undoMove(hiveId, moveId),
+    onSuccess: () => invalidateMoved(qc),
+  });
+}
+
+/** The year report; never kept: gcTime 0, as the keeper data. */
+export function useYearReport(q: YearReportQuery, enabled = true) {
+  return useQuery({ queryKey: keys.yearReport(q), queryFn: () => api.yearReport(q), gcTime: 0, enabled, placeholderData: keepPreviousData });
 }
 
 export function useDeleteAction() {
@@ -1381,12 +1432,20 @@ export function useDeleteFeedType() {
 
 /**
  * The treatment products for a treatment at an apiary (see keeperProducts).
- * Only in the query cache, never on the device: treatments need the network.
+ * Without an answer those of treat:<apiaryId> (lib/offline.ts), kept for a
+ * treatment of its own without network; foreign as keeperProducts.
  */
-export function useTreatmentProducts(apiaryId: string | undefined) {
+export function useTreatmentProducts(apiaryId: string | undefined, foreign = false) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: keys.treatmentProductsAt(apiaryId ?? ''),
-    queryFn: () => api.treatmentProducts(apiaryId!),
+    queryFn: () =>
+      orOffline(
+        qc,
+        keys.treatmentProductsAt(apiaryId!),
+        () => api.treatmentProducts(apiaryId!),
+        () => offlineTreatmentProducts(apiaryId!, foreign),
+      ),
     enabled: !!apiaryId,
     staleTime: 60_000,
   });
@@ -1610,6 +1669,21 @@ export function useHarvests(filter: HarvestFilter, enabled = true) {
   return useQuery({ queryKey: keys.harvestList(filter), queryFn: () => api.harvests(filter), enabled });
 }
 
+/**
+ * The hives in an unfinished harvest at apiary: hive ID → harvest ID. A
+ * move of such a hive is refused (409), its honey belongs to the apiary.
+ */
+export function useOpenHarvestHives(apiaryId: string): Map<string, string> {
+  const list = useHarvests({ apiaryId });
+  const open = (list.data ?? []).filter((h) => h.status !== 'COMPLETED');
+  const details = useQueries({ queries: open.map((h) => ({ queryKey: keys.harvest(h.id), queryFn: () => api.harvest(h.id) })) });
+  const out = new Map<string, string>();
+  for (const d of details) {
+    for (const hh of d.data?.harvestHives ?? []) if (hh.hiveId && !out.has(hh.hiveId)) out.set(hh.hiveId, d.data!.id);
+  }
+  return out;
+}
+
 export function useHarvest(id: string | undefined) {
   return useQuery({ queryKey: keys.harvest(id ?? ''), queryFn: () => api.harvest(id!), enabled: !!id });
 }
@@ -1641,10 +1715,6 @@ function useHarvestWrite<V>(fn: (v: V) => Promise<Harvest>) {
       return invalidateHarvests(qc);
     },
   });
-}
-
-export function useCreateHarvest() {
-  return useHarvestWrite((input: HarvestCreate) => api.createHarvest(input));
 }
 
 export function useUpdateHarvest(id: string) {

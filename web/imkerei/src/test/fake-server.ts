@@ -1,6 +1,10 @@
 import { vi } from 'vitest';
 import type { Attachment } from '@/api/attachments';
 import { ACCOUNT_HEADER } from '@/lib/api';
+import { queenColor } from '@/lib/queens';
+import { taskRoute } from './tasks-server';
+import { daysBetween, varroaValue } from '@/lib/varroa';
+import type { VarroaCount, VarroaCountInput, VarroaMonth, VarroaStatus, VarroaThresholds } from '@/types/varroa';
 import {
   type Action,
   type ActionDetails,
@@ -20,6 +24,8 @@ import {
   type HarvestHive,
   type HarvestListItem,
   type Hive,
+  type HiveMove,
+  type YearReport,
   type HoneyFilling,
   type HoneyLot,
   CONTAINER_KINDS,
@@ -27,12 +33,16 @@ import {
   type JarType,
   type LotTrace,
   type StockWarning,
+  type Task,
   type HiveStatus,
   type Inspection,
   type KeeperProfile,
   type Me,
   type Observations,
   type Place,
+  type QueenDetail,
+  type QueenEvent,
+  type QueenInput,
   type QuickCheck,
   RIGHT_HELP,
   RIGHT_PRINT,
@@ -357,6 +367,22 @@ export function shownTreatmentQuantity(q: number, unit: string): { quantity: num
   return shown === 0 && q > 0 ? { quantity: q, unit } : { quantity: shown, unit: shownUnit };
 }
 
+const DEFAULT_FALL = [null, null, null, null, 3, 5, 10, 10, 5, 3, 1, 1];
+const DEFAULT_SAMPLE = [null, null, null, null, null, 3, 3, 3, 3, null, null, null];
+
+/** The defaults of store/varroa_defaults.go, not yet checked. */
+export function defaultVarroaThresholds(): VarroaThresholds {
+  const months: VarroaMonth[] = DEFAULT_FALL.map((fall, i) => ({
+    month: i + 1,
+    fallPerDay: fall,
+    per10g: DEFAULT_SAMPLE[i]!,
+    defaultFallPerDay: fall,
+    defaultPer10g: DEFAULT_SAMPLE[i]!,
+    custom: false,
+  }));
+  return { months, confirmedAt: null };
+}
+
 export class FakeServer {
   me: Me = { ...ME };
   apiaries: Apiary[] = [];
@@ -367,6 +393,11 @@ export class FakeServer {
   /** Answers of GET /api/today/round/{apiaryId}; without one, the active hives of the apiary with nothing seen yet. */
   rounds: Record<string, Round> = {};
   quickChecks: QuickCheck[] = [];
+  /** Varroa counts as stored; GET /api/varroa/status answers varroaStatus as set by the test. */
+  varroaCounts: VarroaCount[] = [];
+  varroaStatus: VarroaStatus[] = [];
+  /** The own thresholds, checked already; a test sets confirmedAt null for the defaults to check. */
+  varroaThresholds: VarroaThresholds = { ...defaultVarroaThresholds(), confirmedAt: '2026-10-01T10:00:00.000Z' };
   /** Batch inspections; the hive of an entry is resolved when answering (null once it stands elsewhere). */
   batches: Batch[] = [];
   /** The last action id of a skip per entry (last_skip_id of the module). */
@@ -404,6 +435,10 @@ export class FakeServer {
    * the split).
    */
   splits: Record<string, { motherId: string; daughterId: string; frames: { boxId: string; count: number }[]; changedAt?: string }> = {};
+  /** Moves of hives (GET/POST/DELETE …/moves), oldest first. */
+  moves: HiveMove[] = [];
+  /** The answer of GET /api/reports/year; the period of the query is filled in. */
+  yearReport: YearReport | undefined = undefined;
   /** The keeper of an apiary; without an entry an own apiary (OWNER) is "me", any other one of someone else. */
   keepers: Record<string, string> = {};
   /** The tombstones of inspections deleted with a command id: inspection id to command id. */
@@ -429,6 +464,13 @@ export class FakeServer {
   uploadFail: { status: number; message: string } | undefined = undefined;
   /** Uploads wait for this before they answer (progress shows meanwhile). */
   uploadGate: Promise<void> | undefined = undefined;
+  /** Queens with all their events, newest event first; activeQueen of the hives follows them (syncQueens). */
+  queens: QueenDetail[] = [];
+  /** Tasks of every apiary (test/tasks-server.ts); taskNotify the setting of the session. */
+  tasks: Task[] = [];
+  taskNotify = false;
+  /** "kind:scope:clientId" of new actions (scope the author) and harvests (scope the apiary): the record and the body it came with. */
+  clientIds = new Map<string, { id: string; body: string }>();
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -537,6 +579,72 @@ export class FakeServer {
     return hit.body;
   }
 
+  private varroaCountRoute(method: string, url: URL, id: string | undefined, body: Body | undefined): Response | undefined {
+    if (!id && method === 'GET') {
+      const hiveId = url.searchParams.get('hiveId');
+      return json(
+        this.varroaCounts.filter((c) => hiveId === null || c.hiveId === hiveId).sort((a, b) => b.date.localeCompare(a.date)),
+      );
+    }
+    if (!id && method === 'POST') {
+      const b = body as unknown as VarroaCountInput;
+      const taken = this.varroaCounts.find((c) => c.id === b.id);
+      if (taken && taken.hiveId !== b.hiveId) return json({ statusCode: 409, message: 'taken' }, 409);
+      if (taken) return json(taken);
+      const h = this.hives.find((x) => x.id === b.hiveId);
+      if (!h) return json({ statusCode: 404, message: 'Not Found' }, 404);
+      const days = b.boardInsertedAt ? daysBetween(b.boardInsertedAt, b.date) : null;
+      const at = this.stamp();
+      const c: VarroaCount = {
+        id: b.id,
+        hiveId: b.hiveId,
+        apiaryId: h.apiaryId,
+        method: b.method,
+        date: b.date,
+        boardInsertedAt: b.boardInsertedAt ?? null,
+        days,
+        mites: b.mites,
+        beeGrams: b.beeGrams ?? null,
+        value: varroaValue(b.method, b.mites, days ?? 0, b.beeGrams ?? 0),
+        note: b.note ?? null,
+        createdAt: at,
+        updatedAt: at,
+        createdByUserName: this.me.name,
+        canDelete: true,
+      };
+      this.varroaCounts.push(c);
+      return json(c, 201);
+    }
+    const c = this.varroaCounts.find((x) => x.id === id);
+    if (c && method === 'DELETE') {
+      this.varroaCounts = this.varroaCounts.filter((x) => x !== c);
+      return json(null, 204);
+    }
+    return undefined;
+  }
+
+  private varroaRoute(method: string, p: string[], body: Body | undefined): Response | undefined {
+    if (p[2] === 'status' && method === 'GET') return json(this.varroaStatus);
+    if (p[2] !== 'thresholds') return undefined;
+    if (p[3] === 'reset' && method === 'POST') {
+      this.varroaThresholds = defaultVarroaThresholds();
+      return json(this.varroaThresholds);
+    }
+    if (method === 'GET') return json(this.varroaThresholds);
+    if (method === 'PUT') {
+      const months = (body as unknown as { months: { month: number; fallPerDay: number | null; per10g: number | null }[] }).months;
+      this.varroaThresholds = {
+        confirmedAt: this.stamp(),
+        months: this.varroaThresholds.months.map((m) => {
+          const n = months.find((x) => x.month === m.month)!;
+          return { ...m, fallPerDay: n.fallPerDay, per10g: n.per10g, custom: true };
+        }),
+      };
+      return json(this.varroaThresholds);
+    }
+    return undefined;
+  }
+
   private id(prefix: string) {
     return `${prefix}${this.next++}`;
   }
@@ -553,6 +661,19 @@ export class FakeServer {
   }
 
   /** An action as the module stores and answers it; feedings get what it derives. */
+  /**
+   * As repeatOf of the module: a clientId seen before with the same body is
+   * the record written then (200), with another 409 client_id_reused;
+   * undefined when it is new or there is none.
+   */
+  private repeat(key: string | undefined, body: Body | undefined, answer: (id: string) => unknown): Response | undefined {
+    if (key === undefined) return undefined;
+    const seen = this.clientIds.get(key);
+    if (!seen) return undefined;
+    if (seen.body !== JSON.stringify(body)) return json({ statusCode: 409, message: 'client_id_reused', error: 'Conflict' }, 409);
+    return json(answer(seen.id), 200);
+  }
+
   private stored(input: ActionInput, hive: Hive, at: { inspectionId: string | null; date: string }): Action {
     let details: ActionDetails = { ...input.details };
     if (input.type === 'FEEDING') {
@@ -813,6 +934,138 @@ export class FakeServer {
     return this.keepers[apiaryId] ?? (this.role(apiaryId) === 'OWNER' ? 'me' : `keeper-of-${apiaryId}`);
   }
 
+  private currentQueen(hiveId: string): QueenDetail | undefined {
+    return this.queens.find((q) => q.hiveId === hiveId && (q.status === 'ACTIVE' || q.status === 'VIRGIN'));
+  }
+
+  private queenEvent(q: QueenDetail, from: string | null, to: string | null, date: string, kind: QueenEvent['kind']) {
+    const name = (id: string | null) => (id ? (this.hives.find((h) => h.id === id)?.name ?? null) : null);
+    q.movements.unshift({
+      id: this.id('qe'),
+      queenId: q.id,
+      fromHiveId: from,
+      fromHiveName: name(from),
+      toHiveId: to,
+      toHiveName: name(to),
+      movedAt: date,
+      kind,
+      notes: null,
+    });
+  }
+
+  /** activeQueen of every hive from the queens, as fillHives in store/hives.go. */
+  syncQueens() {
+    for (const h of this.hives) {
+      const q = this.currentQueen(h.id);
+      h.activeQueen = q
+        ? { id: q.id, hiveId: h.id, year: q.year, color: q.color, marked: q.marked, clipped: q.clipped, status: q.status, source: q.source, installedAt: q.installedAt }
+        : null;
+    }
+  }
+
+  /** Adds a queen in hiveId as the module stores one (INSTALL); for the set-up of tests. */
+  addQueen(hiveId: string, over: Partial<QueenDetail> = {}): QueenDetail {
+    const at = over.installedAt ?? '2025-05-01T12:00:00.000Z';
+    const year = over.year === undefined ? 2025 : over.year;
+    const q: QueenDetail = {
+      id: this.id('q'),
+      hiveId,
+      hiveName: null,
+      apiaryId: null,
+      apiaryName: null,
+      year,
+      color: queenColor(year),
+      marked: true,
+      clipped: false,
+      source: null,
+      status: 'ACTIVE',
+      line: null,
+      notes: null,
+      installedAt: at,
+      replacedAt: null,
+      statusChangedAt: at,
+      createdAt: at,
+      updatedAt: at,
+      movements: [],
+      ...over,
+    };
+    this.queens.push(q);
+    this.queenEvent(q, null, hiveId, at, 'INSTALL');
+    this.syncQueens();
+    return q;
+  }
+
+  /** /api/queens as internal/api/queens.go, for the calls of this UI. */
+  private queenRoute(method: string, p: string[], body: Body | undefined): Response {
+    const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
+    const forbidden = json({ statusCode: 403, message: 'You have view-only access to this apiary' }, 403);
+    const roleOf = (hiveId: string | null) => {
+      const h = hiveId ? this.hives.find((x) => x.id === hiveId) : undefined;
+      return h ? this.role(h.apiaryId) : undefined;
+    };
+    const out = ({ movements: _, ...q }: QueenDetail) => q;
+    if (p[2] === 'hive' && p[4] === 'history' && method === 'GET') {
+      if (!roleOf(p[3]!)) return notFound;
+      const list = this.queens
+        .filter((q) => q.hiveId === p[3] || q.movements.some((m) => m.fromHiveId === p[3] || m.toHiveId === p[3]))
+        .map((q) => ({ ...q, movements: q.movements.filter((m) => m.fromHiveId === p[3] || m.toHiveId === p[3]) }));
+      return json(list.sort((a, b) => Date.parse(b.movements[0]?.movedAt ?? '') - Date.parse(a.movements[0]?.movedAt ?? '')));
+    }
+    const b = (body ?? {}) as unknown as Partial<QueenInput> & { toHiveId?: string | null; status?: 'DEAD' | 'UNKNOWN' };
+    if (!p[2] && method === 'POST') {
+      const role = roleOf(b.hiveId ?? null);
+      if (!role) return notFound;
+      if (role === 'VIEWER') return forbidden;
+      const at = b.installedAt ?? new Date().toISOString();
+      const old = this.currentQueen(b.hiveId!);
+      if (old) Object.assign(old, { status: 'REPLACED', replacedAt: at, statusChangedAt: at });
+      const q: QueenDetail = {
+        id: this.id('q'),
+        hiveId: b.hiveId!,
+        hiveName: null,
+        apiaryId: null,
+        apiaryName: null,
+        year: b.year ?? null,
+        color: queenColor(b.year ?? null),
+        marked: b.marked ?? false,
+        clipped: b.clipped ?? false,
+        source: b.source ?? null,
+        status: 'ACTIVE',
+        line: b.line ?? null,
+        notes: b.notes ?? null,
+        installedAt: at,
+        replacedAt: null,
+        statusChangedAt: at,
+        createdAt: at,
+        updatedAt: at,
+        movements: [],
+      };
+      this.queens.push(q);
+      this.queenEvent(q, null, q.hiveId, at, old ? 'REQUEEN' : 'INSTALL');
+      this.syncQueens();
+      return json(out(q), 201);
+    }
+    const q = this.queens.find((x) => x.id === p[2]);
+    const role = q && roleOf(q.hiveId);
+    if (!q || !role) return notFound;
+    if (method === 'GET') return json(p[3] === 'history' ? q : out(q));
+    if (role === 'VIEWER') return forbidden;
+    if (method === 'PATCH') {
+      Object.assign(q, b, { color: queenColor(b.year === undefined ? q.year : b.year) });
+      this.syncQueens();
+      return json(out(q));
+    }
+    if (p[3] === 'transfer' && method === 'POST' && b.toHiveId === null) {
+      if (b.status !== 'DEAD' && b.status !== 'UNKNOWN') return json({ statusCode: 400, message: 'status' }, 400);
+      const from = q.hiveId;
+      Object.assign(q, { hiveId: null, status: b.status });
+      this.queenEvent(q, from, null, new Date().toISOString(), 'REMOVED');
+      this.syncQueens();
+      return json(q);
+    }
+    return notFound;
+  }
+
   /** POST /api/hives/{id}/split, as SplitHive in store/split.go. */
   private split(mother: Hive, body: Body | undefined): Response {
     const bad = (message: string) => json({ statusCode: 400, message }, 400);
@@ -825,7 +1078,7 @@ export class FakeServer {
       notes?: string;
       queenId?: string;
     };
-    if (b.queenId !== undefined) return bad('queens are not supported yet');
+    if (b.queenId !== undefined) return bad('this UI sends no queenId');
     if (!b.date || !b.newHiveName?.trim() || !b.queenDisposition) return bad('missing field');
     if (!['STAYED_WITH_SOURCE', 'MOVED_TO_NEW', 'NEW_IS_QUEENLESS'].includes(b.queenDisposition)) return bad('queenDisposition');
     if (!Array.isArray(b.framesMoved) || b.framesMoved.length === 0) return bad('framesMoved');
@@ -873,7 +1126,104 @@ export class FakeServer {
       createdByUserName: this.me.name,
     });
     this.actions.push(half(mother, 'SOURCE', daughter), half(daughter, 'NEW', mother));
+    const q = this.currentQueen(mother.id);
+    if (b.queenDisposition === 'MOVED_TO_NEW' && q) {
+      q.hiveId = daughter.id;
+      q.installedAt = b.date;
+      this.queenEvent(q, mother.id, daughter.id, b.date, 'SPLIT');
+      this.syncQueens();
+    }
     return json({ splitId, sourceHiveId: mother.id, newHiveId: daughter.id }, 201);
+  }
+
+  /** POST /api/hives/moves as api/moves.go: role EDITOR at both apiaries, no future day, 409 in an unfinished harvest. */
+  private moveHives(body: Body | undefined): Response {
+    const b = body as { hiveIds: string[]; toApiaryId: string; date: string; notes?: string };
+    const to = this.apiaries.find((a) => a.id === b.toApiaryId);
+    if (!to) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (to.role === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    const today = new Date();
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date) || b.date > day) return json({ statusCode: 400, message: 'date must not be in the future' }, 400);
+    const group = this.id('g');
+    const out: HiveMove[] = [];
+    for (const hiveId of b.hiveIds) {
+      const h = this.hives.find((x) => x.id === hiveId);
+      if (!h || !this.role(h.apiaryId)) return json({ statusCode: 404, message: 'Not Found' }, 404);
+      if (this.role(h.apiaryId) === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+      const open = this.openHarvestOf(h);
+      if (open) return json({ statusCode: 409, message: 'the hive is part of an unfinished harvest at its apiary', reason: 'openHarvest', harvestId: open.id }, 409);
+      const from = this.apiaries.find((a) => a.id === h.apiaryId)!;
+      const m: HiveMove = {
+        id: this.id('m'),
+        hiveId: h.id,
+        groupId: group,
+        date: `${b.date}T00:00:00.000Z`,
+        fromApiaryId: from.id,
+        fromApiaryName: from.name,
+        toApiaryId: to.id,
+        toApiaryName: to.name,
+        notes: b.notes ?? null,
+        latest: true,
+        createdAt: this.stamp(),
+      };
+      this.moves.push(m);
+      this.relocate(h, to.id);
+      out.push(m);
+    }
+    return json(out, 201);
+  }
+
+  /** The unfinished harvest at the apiary of hive h that holds it, as notInOpenHarvest. */
+  private openHarvestOf(h: Hive): Harvest | undefined {
+    return this.harvests.find((x) => x.apiaryId === h.apiaryId && x.status !== 'COMPLETED' && x.harvestHives.some((hh) => hh.hiveId === h.id));
+  }
+
+  /** DELETE /api/hives/{id}/moves/{moveId}: only the latest, back to an apiary that exists, not in an open harvest; 409 with the reason otherwise. */
+  private undoMove(h: Hive, moveId: string): Response {
+    const mine = this.moves.filter((m) => m.hiveId === h.id);
+    const m = mine.find((x) => x.id === moveId);
+    if (!m) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (this.role(h.apiaryId) === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    if (mine[mine.length - 1] !== m) return json({ statusCode: 409, message: 'only the latest move of a hive can be undone', reason: 'notLatest' }, 409);
+    if (!m.fromApiaryId) return json({ statusCode: 409, message: 'the apiary the hive came from no longer exists', reason: 'sourceGone' }, 409);
+    const open = this.openHarvestOf(h);
+    if (open) return json({ statusCode: 409, message: 'the hive is part of an unfinished harvest at its apiary', reason: 'openHarvest', harvestId: open.id }, 409);
+    this.moves = this.moves.filter((x) => x !== m);
+    this.relocate(h, m.fromApiaryId!);
+    return json(h);
+  }
+
+  /** Hive h goes to apiary; its tasks follow as by the trigger tasks_follow_hive. */
+  private relocate(h: Hive, apiaryId: string) {
+    h.apiaryId = apiaryId;
+    for (const t of this.tasks) if (t.hiveId === h.id) t.apiaryId = apiaryId;
+  }
+
+  /** GET /api/reports/year as apiRight(RightRead): the report of the test with the period of the query. */
+  private yearReportRoute(url: URL): Response {
+    if (!this.me.rights.includes(RIGHT_READ)) return json({ statusCode: 403, message: 'Forbidden resource' }, 403);
+    const q = url.searchParams;
+    const basis = (q.get('basis') ?? 'calendar') as YearReport['basis'];
+    const year = Number(q.get('year'));
+    const from = basis === 'beeyear' ? `${year}-08-01` : `${year}-01-01`;
+    const to = basis === 'beeyear' ? `${year + 1}-07-31` : `${year}-12-31`;
+    const winter = basis === 'beeyear' ? year : year - 1;
+    const zero = { honeyKg: 0, feedKg: 0, feedUnweighed: 0, treatments: 0, inspections: 0, wintered: 0, overwintered: 0, losses: 0, active: 0 };
+    return json({
+      total: zero,
+      honeyByApiary: [],
+      activeByApiary: [],
+      hives: [],
+      ...this.yearReport,
+      basis,
+      year,
+      from,
+      to,
+      winterStart: `${winter}-11-01`,
+      winterEnd: `${winter + 1}-05-01`,
+      cutoff: q.get('cutoff') ?? `${year}-01-01`,
+    });
   }
 
   /** DELETE /api/hives/{id}/splits/{splitId}: 409 when the daughter has records, force with them only for owners. */
@@ -1522,10 +1872,13 @@ export class FakeServer {
       return json(list.map((h) => this.harvestListOut(h)));
     }
     if (!id && method === 'POST') {
-      const b = body as { apiaryId: string; date: string; harvestHives: unknown; honeyType?: string; notes?: string };
+      const b = body as { apiaryId: string; date: string; harvestHives: unknown; honeyType?: string; notes?: string; clientId?: string };
       const role = this.role(b.apiaryId);
       if (!role) return json({ statusCode: 404, message: 'Not Found' }, 404);
       if (role === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+      const key = b.clientId === undefined ? undefined : `harvest:${b.apiaryId}:${b.clientId}`;
+      const again = this.repeat(key, body, (id) => this.harvestOut(this.harvests.find((x) => x.id === id)!));
+      if (again) return again;
       const hives = hivesOf(b.apiaryId, b.harvestHives);
       if (hives instanceof Response) return hives;
       const now = this.stamp();
@@ -1540,6 +1893,7 @@ export class FakeServer {
         updatedAt: now,
       });
       this.harvests.push(h);
+      if (key !== undefined) this.clientIds.set(key, { id: h.id, body: JSON.stringify(body) });
       return json(this.harvestOut(h), 201);
     }
     const h = this.harvests.find((x) => x.id === id);
@@ -1661,8 +2015,12 @@ export class FakeServer {
       }
     }
 
-    if (kind === 'directory' && method === 'GET') return json({ helpers: this.helpers, members: this.directory });
+    if (kind === 'reports' && id === 'year' && !p[3] && method === 'GET') return this.yearReportRoute(url);
 
+    if (kind === 'directory' && method === 'GET') return json({ helpers: this.helpers, members: this.directory });
+    if (kind === 'tasks') return taskRoute(this, method, url, body, (a) => this.role(a));
+
+    if (kind === 'queens') return this.queenRoute(method, p, body);
     if (kind === 'hives') {
       if (!id && method === 'GET') {
         const apiaryId = url.searchParams.get('apiaryId');
@@ -1680,8 +2038,14 @@ export class FakeServer {
         this.hives.push(h);
         return json({ id: h.id, status: h.status }, 201);
       }
+      if (id === 'moves' && method === 'POST') return this.moveHives(body);
       const h = this.hives.find((x) => x.id === id);
       if (!h || !this.role(h.apiaryId)) return notFound;
+      if (p[3] === 'moves' && !p[4] && method === 'GET') {
+        const list = this.moves.filter((m) => m.hiveId === h.id).reverse();
+        return json(list.map((m, i) => ({ ...m, latest: i === 0 })));
+      }
+      if (p[3] === 'moves' && p[4] && method === 'DELETE') return this.undoMove(h, p[4]);
       if (p[3] === 'boxes' && method === 'PUT') {
         const old = h.boxes ?? [];
         h.boxes = (body as unknown as { boxes: BoxInput[] }).boxes.map((b) => ({
@@ -1891,6 +2255,9 @@ export class FakeServer {
       }
     }
 
+    if (kind === 'varroa-counts') return this.varroaCountRoute(method, url, id, body) ?? notFound;
+    if (kind === 'varroa') return this.varroaRoute(method, p, body) ?? notFound;
+
     if (kind === 'frame-sizes' && method === 'GET') return json(FRAME_SIZES);
     if (kind === 'places' && method === 'GET') {
       const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
@@ -1919,11 +2286,21 @@ export class FakeServer {
         return json(list.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)));
       }
       if (!id && method === 'POST') {
-        const { hiveId, date, ...input } = body as unknown as ActionInput & { hiveId: string; date?: string };
+        const { hiveId, date, clientId, ...input } = body as unknown as ActionInput & { hiveId: string; date?: string; clientId?: string };
         const h = this.hives.find((x) => x.id === hiveId);
-        if (!h || !this.role(h.apiaryId)) return notFound;
+        const role = h && this.role(h.apiaryId);
+        if (!h || !role) return notFound;
+        if (role === 'VIEWER') return json({ statusCode: 403, message: 'You have view-only access to this apiary' }, 403);
+        const key = clientId === undefined ? undefined : `action:${this.me.account}:${clientId}`;
+        const again = this.repeat(key, body, (id) => this.actions.find((x) => x.id === id));
+        if (again) return again;
+        if (input.type === 'TREATMENT' && typeof input.details.productId === 'string') {
+          const known = [...BUILTIN_PRODUCTS, ...this.treatmentProducts, ...this.keeperProducts].some((x) => x.id === input.details.productId);
+          if (!known) return json({ statusCode: 400, message: 'Unknown treatment product', error: 'Bad Request' }, 400);
+        }
         const a = this.stored(input, h, { inspectionId: null, date: date ?? '2026-10-30T12:00:00.000Z' });
         this.actions.push(a);
+        if (key !== undefined) this.clientIds.set(key, { id: a.id, body: JSON.stringify(body) });
         this.recomputeStatus(h);
         return json(a, 201);
       }

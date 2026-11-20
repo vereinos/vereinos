@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -85,35 +86,46 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *handler) authorize(r *http.Request) (principal, error) {
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
 	switch {
+	case strings.HasPrefix(r.URL.Path, membersRoot) && read:
+		p, sc, err := access.AuthorizeScope(h.auth, r, access.MembersRead)
+		return principal{Principal: p, scope: sc}, err
 	case strings.HasPrefix(r.URL.Path, membersRoot):
-		right := access.MembersWrite
-		if read {
-			right = access.MembersRead
-		}
-		p, err := h.auth.Authorize(r, right)
-		return principal{Principal: p}, err
+		// Writing stays club-wide until part 4-ii: a scope gives no write.
+		p, err := h.auth.Authorize(r, access.MembersWrite)
+		return principal{Principal: p, scope: access.Scope{All: true}}, err
 	case read && r.URL.Path == Prefix:
-		p, err := h.auth.Authorize(r, access.MembersRead)
-		if err == nil {
-			return principal{Principal: p, membersRead: true}, nil
+		p, sc, err := access.AuthorizeScope(h.auth, r, access.MembersRead)
+		if err == nil && sc.All {
+			return principal{Principal: p, membersRead: true, scope: sc}, nil
 		}
-		if !errors.Is(err, access.ErrForbidden) {
+		if err != nil && !errors.Is(err, access.ErrForbidden) {
 			return principal{}, err
 		}
-		p, err = h.auth.Authorize(r, access.DepartmentsWrite)
-		if errors.Is(err, access.ErrForbidden) {
-			err = access.ForbiddenAny(access.MembersRead, access.DepartmentsWrite)
+		// DepartmentsWrite shows the whole tree; members are counted only
+		// within a scope of MembersRead, if any.
+		pw, werr := h.auth.Authorize(r, access.DepartmentsWrite)
+		switch {
+		case werr == nil:
+			return principal{Principal: pw, membersRead: !sc.Empty(), scope: sc, wholeTree: true}, nil
+		case !errors.Is(werr, access.ErrForbidden):
+			return principal{}, werr
+		case err == nil:
+			return principal{Principal: p, membersRead: true, scope: sc}, nil
 		}
-		return principal{Principal: p}, err
+		return principal{}, access.ForbiddenAny(access.MembersRead, access.DepartmentsWrite)
 	}
 	p, err := h.auth.Authorize(r, access.DepartmentsWrite)
 	return principal{Principal: p}, err
 }
 
 // principal is the authorized principal and whether it may read members.
+// scope is where it reads them; wholeTree lists every department even
+// with a scope (DepartmentsWrite).
 type principal struct {
 	access.Principal
 	membersRead bool
+	scope       access.Scope
+	wholeTree   bool
 }
 
 func (h *handler) denied(w http.ResponseWriter, r *http.Request, err error) {
@@ -191,8 +203,9 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, "", err)
 		return
 	}
+	p := principalOf(r)
 	var counts map[string]int
-	if principalOf(r).membersRead {
+	if p.membersRead {
 		if counts, err = h.svc.CurrentMembers(r.Context()); err != nil {
 			h.fail(w, r, "", err)
 			return
@@ -200,8 +213,16 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]departmentJSON, 0, len(ds))
 	for _, d := range ds {
+		in := p.scope.Has(d.ID)
+		if !in && !p.wholeTree {
+			continue
+		}
 		j := departmentOut(d)
-		if counts != nil {
+		// The top of a scope shows no parent: it lies outside.
+		if !p.wholeTree && !p.scope.Has(d.ParentID) {
+			j.ParentID = nil
+		}
+		if counts != nil && in {
 			n := counts[d.ID]
 			j.CurrentMembers = &n
 		}
@@ -332,6 +353,19 @@ func (h *handler) setWizard(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) memberships(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	sc := principalOf(r).scope
+	if !sc.All {
+		// Outside the scope a member answers as if it did not exist.
+		in, err := h.svc.MembersInScope(r.Context(), sc.Departments)
+		if err != nil {
+			h.fail(w, r, id, err)
+			return
+		}
+		if !slices.Contains(in, id) {
+			h.fail(w, r, id, ErrMemberNotFound)
+			return
+		}
+	}
 	ms, err := h.svc.Memberships(r.Context(), id)
 	if err != nil {
 		h.fail(w, r, id, err)
@@ -339,7 +373,10 @@ func (h *handler) memberships(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]membershipJSON, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, membershipOut(m))
+		// Memberships outside the scope stay hidden (T4, duty b).
+		if sc.Has(m.DepartmentID) {
+			out = append(out, membershipOut(m))
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"memberships": out})
 }

@@ -32,7 +32,8 @@ type handler struct {
 
 // NewHandler serves the member API under Prefix. Every request is
 // authorized first, before the path is parsed or the body is read: GET and
-// HEAD need access.MembersRead, all other methods access.MembersWrite. The
+// HEAD need access.MembersRead, club-wide or with a scope (scope.go), all
+// other methods access.MembersWrite club-wide. The
 // erasure on request (Prefix/{id}/erase and its preview) needs
 // access.PrivacyManage instead, and erasing a freshly confirmed session.
 func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
@@ -54,11 +55,20 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	// checks it again, so path parsing and routing cannot drift apart.
 	h.mux.HandleFunc("GET "+Prefix+"/{id}/erase-preview", h.require(access.PrivacyManage, h.erasePreview))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/erase", h.require(access.PrivacyManage, h.erase))
+	// Optional fields (fields_http.go); rightFor asks for these rights too.
+	h.mux.HandleFunc("GET "+Prefix+"/next-number", h.require(access.MembersWrite, h.nextNumber))
+	h.mux.HandleFunc("GET "+Prefix+"/fields", h.fields)
+	h.mux.HandleFunc("PUT "+Prefix+"/fields", h.require(access.ClubWrite, h.setFields))
+	h.mux.HandleFunc("GET "+Prefix+"/fields/wizard", h.require(access.ClubWrite, h.fieldsWizard))
+	h.mux.HandleFunc("PUT "+Prefix+"/fields/wizard", h.require(access.ClubWrite, h.setFieldsWizard))
 	return h, nil
 }
 
 // rightFor is the right a request needs, read from method and path alone.
 func rightFor(r *http.Request) access.Right {
+	if right, ok := fieldsRightFor(r); ok {
+		return right
+	}
 	if rest, ok := strings.CutPrefix(r.URL.Path, Prefix+"/"); ok {
 		if _, action, ok := strings.Cut(rest, "/"); ok && (action == "erase" || action == "erase-preview") {
 			return access.PrivacyManage
@@ -74,12 +84,13 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Personal data must not end up in shared or browser caches.
 	w.Header().Set("Cache-Control", "no-store")
 
-	p, err := h.auth.Authorize(r, rightFor(r))
+	p, sc, err := h.authorize(r)
 	if err != nil {
 		h.denied(w, r, err)
 		return
 	}
-	h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+	ctx := context.WithValue(context.WithValue(r.Context(), principalKey{}, p), scopeKey{}, sc)
+	h.mux.ServeHTTP(w, r.WithContext(ctx))
 }
 
 // require wraps next so that it runs only if the request has right.
@@ -125,9 +136,10 @@ type memberJSON struct {
 	LeftOn     *string `json:"left_on"`
 	Status     Status  `json:"status"`
 	EraseAfter string  `json:"erase_after,omitempty"`
+	detailsJSON
 }
 
-func (h *handler) toJSON(m Member) memberJSON {
+func (h *handler) toJSON(m Member, v view) memberJSON {
 	j := memberJSON{
 		ID:         m.ID,
 		GivenName:  m.GivenName,
@@ -139,6 +151,7 @@ func (h *handler) toJSON(m Member) memberJSON {
 	if m.LeftOn != "" {
 		j.LeftOn = &m.LeftOn
 	}
+	j.detailsJSON = v.details(m.Details)
 	return j
 }
 
@@ -201,26 +214,36 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid", fields)
 		return
 	}
+	if !h.limitList(w, r, &opt) {
+		return
+	}
 	ms, err := h.svc.List(r.Context(), opt)
 	if err != nil {
 		h.fail(w, r, "", err)
 		return
 	}
+	v, ok := h.view(w, r)
+	if !ok {
+		return
+	}
 	out := listJSON{Members: make([]memberJSON, 0, len(ms)), Limit: opt.Limit, Offset: opt.Offset}
 	for _, m := range ms {
-		out.Members = append(out.Members, h.toJSON(m))
+		out.Members = append(out.Members, h.toJSON(m, v))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !h.visible(w, r, id) {
+		return
+	}
 	m, err := h.svc.Get(r.Context(), id)
 	if err != nil {
 		h.fail(w, r, id, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.toJSON(m))
+	h.writeMember(w, r, http.StatusOK, m)
 }
 
 func (h *handler) create(w http.ResponseWriter, r *http.Request) {
@@ -228,17 +251,21 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		GivenName  string `json:"given_name"`
 		FamilyName string `json:"family_name"`
 		JoinedOn   string `json:"joined_on"`
+		detailsIn
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	m, err := h.svc.Create(r.Context(), actor(r), NewMember{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
+	if !h.mayWriteDetails(w, r, in.detailsIn) {
+		return
+	}
+	m, err := h.svc.Create(r.Context(), actor(r), NewMember{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn, Optional: in.values()})
 	if err != nil {
 		h.fail(w, r, "", err)
 		return
 	}
 	w.Header().Set("Location", Prefix+"/"+m.ID)
-	writeJSON(w, http.StatusCreated, h.toJSON(m))
+	h.writeMember(w, r, http.StatusCreated, m)
 }
 
 // createSelf creates a member for the account of the session and binds
@@ -266,7 +293,7 @@ func (h *handler) createSelf(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Location", Prefix+"/"+m.ID)
-	writeJSON(w, http.StatusCreated, h.toJSON(m))
+	h.writeMember(w, r, http.StatusCreated, m)
 }
 
 func (h *handler) update(w http.ResponseWriter, r *http.Request) {
@@ -275,16 +302,29 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 		GivenName  *string `json:"given_name"`
 		FamilyName *string `json:"family_name"`
 		JoinedOn   *string `json:"joined_on"`
+		detailsIn
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	m, err := h.svc.Update(r.Context(), actor(r), id, Changes{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
+	if !h.mayWriteDetails(w, r, in.detailsIn) {
+		return
+	}
+	c := Changes{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn, Optional: in.values()}
+	if in.JoinedOn != nil {
+		birth, err := h.mayBirthDate(r)
+		if err != nil {
+			h.denied(w, r, err)
+			return
+		}
+		c.BirthDateHidden = !birth
+	}
+	m, err := h.svc.Update(r.Context(), actor(r), id, c)
 	if err != nil {
 		h.fail(w, r, id, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.toJSON(m))
+	h.writeMember(w, r, http.StatusOK, m)
 }
 
 func (h *handler) leave(w http.ResponseWriter, r *http.Request) {
@@ -300,7 +340,7 @@ func (h *handler) leave(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, id, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.toJSON(m))
+	h.writeMember(w, r, http.StatusOK, m)
 }
 
 func (h *handler) cancelLeave(w http.ResponseWriter, r *http.Request) {
@@ -310,7 +350,7 @@ func (h *handler) cancelLeave(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, id, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.toJSON(m))
+	h.writeMember(w, r, http.StatusOK, m)
 }
 
 func (h *handler) erasePreview(w http.ResponseWriter, r *http.Request) {

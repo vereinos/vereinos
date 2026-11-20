@@ -25,6 +25,8 @@ Was ein Transport nicht ändert, steht unter **Hinweise**, je mit einem Vorschla
 - `admin` und eingebaute Rollen kommen nie über eine Gruppe.
 - Eine Rolle der Verbindung gibt es weder hier noch in der Datei.
 
+Lehnt diese Installation einen Schritt ab (Name schon vergeben, Schritt nicht erlaubt, zu viele Schritte im Web-Terminal), steht das mit Zeit in der [Fehlerliste](/hilfe/system#fehlerliste) unter **Verwaltung → System**. Einen Zugang zum Server brauchst du dafür nicht.
+
 ## Reichweite bestätigen {#reichweite}
 
 Jeder Schritt, der Rollen über eine Gruppe vergibt, hat ein Kästchen **Wirkt für N Personen – bestätigt**. Die Zahl rechnet VereinOS selbst aus: aktive Konten, die die Rolle dadurch bekommen. Bekommt die Rolle ein sensibles Recht wie „Rollen verwalten“, steht eine Warnung dabei. **Transport starten** geht erst, wenn alle Kästchen gesetzt sind.
