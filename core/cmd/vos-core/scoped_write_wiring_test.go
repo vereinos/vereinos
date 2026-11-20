@@ -119,6 +119,7 @@ func TestScopedCreateThroughHandler(t *testing.T) {
 	lead := e.lead
 	feeFB := e.feeType(e.fb, "Aktive")
 	feeJugend := e.feeType(e.jugend, "Jugend")
+	feeTennisCreate := e.feeType(e.tennis, "Tennis")
 	body := func(dept, fee string) map[string]string {
 		b := map[string]string{"given_name": "Neu", "family_name": "X", "joined_on": "2024-03-01", "department_id": dept}
 		if fee != "" {
@@ -136,6 +137,7 @@ func TestScopedCreateThroughHandler(t *testing.T) {
 		{"Tennis", body(e.tennis, ""), "map[department_id:unknown]"},
 		{"no such department", body("00000000-0000-4000-8000-0000000000ff", ""), "map[department_id:unknown]"},
 		{"fee type of another department", body(e.jugend, feeFB), "map[fee_type_id:other_department]"},
+		{"fee type outside the scope", body(e.jugend, feeTennisCreate), "map[fee_type_id:unknown]"},
 		{"invalid name", map[string]string{"given_name": "", "family_name": "X", "joined_on": "2024-03-01", "department_id": e.fb}, "map[given_name:required]"},
 	} {
 		r := lead.do("POST", members.Prefix, c.body)
@@ -338,7 +340,7 @@ func TestScopedMembershipsThroughHandler(t *testing.T) {
 		want string
 	}{
 		{map[string]any{"started_on": "2019-01-01"}, "map[started_on:before_joined]"},
-		{map[string]any{"fee_type_id": feeTennis}, "map[fee_type_id:other_department]"},
+		{map[string]any{"fee_type_id": feeTennis}, "map[fee_type_id:unknown]"},
 		{map[string]any{"ended_on": "2023-01-01"}, "map[ended_on:before_start]"},
 	} {
 		if r := noTennis(lead.do("PATCH", fbPath, c.body)); r.status != http.StatusBadRequest || fields(r) != c.want {

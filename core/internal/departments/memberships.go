@@ -248,8 +248,10 @@ func mapTrigger(err error) error {
 	return err
 }
 
-// checkFeeType checks that fee is a fee type of department.
-func checkFeeType(ctx context.Context, tx *sql.Tx, fields map[string]string, fee, department string) error {
+// checkFeeType checks that fee is a fee type of department. A fee type of
+// a department outside sc answers like one that does not exist, so its
+// id gives nothing away.
+func checkFeeType(ctx context.Context, tx *sql.Tx, sc access.Scope, fields map[string]string, fee, department string) error {
 	if fee == "" {
 		return nil
 	}
@@ -263,6 +265,8 @@ func checkFeeType(ctx context.Context, tx *sql.Tx, fields map[string]string, fee
 		fields["fee_type_id"] = CodeUnknown
 	case err != nil:
 		return err
+	case !sc.Has(f.DepartmentID):
+		fields["fee_type_id"] = CodeUnknown
 	case f.DepartmentID != department:
 		fields["fee_type_id"] = CodeOtherDepartment
 	}
@@ -412,7 +416,7 @@ func (s *Service) add(ctx context.Context, ms Membership, onlyIfNone bool, sc ac
 			return "", nil, &ValidationError{Fields: map[string]string{"department_id": CodeUnknown}}
 		}
 		fields := map[string]string{}
-		if err := checkFeeType(ctx, w.tx, fields, ms.FeeTypeID, ms.DepartmentID); err != nil {
+		if err := checkFeeType(ctx, w.tx, sc, fields, ms.FeeTypeID, ms.DepartmentID); err != nil {
 			return "", nil, err
 		}
 		checkPeriod(fields, w.member, ms, w.before, "started_on")
@@ -473,7 +477,7 @@ func (s *Service) UpdateMembership(ctx context.Context, by audit.Actor, sc acces
 		}
 		fields := map[string]string{}
 		if c.FeeTypeID != nil {
-			if err := checkFeeType(ctx, w.tx, fields, ms.FeeTypeID, ms.DepartmentID); err != nil {
+			if err := checkFeeType(ctx, w.tx, sc, fields, ms.FeeTypeID, ms.DepartmentID); err != nil {
 				return "", nil, err
 			}
 		}
@@ -553,7 +557,7 @@ func (s *Service) ChangeFee(ctx context.Context, by audit.Actor, sc access.Scope
 			return "", nil, err
 		}
 		fields := map[string]string{}
-		if err := checkFeeType(ctx, w.tx, fields, feeTypeID, old.DepartmentID); err != nil {
+		if err := checkFeeType(ctx, w.tx, sc, fields, feeTypeID, old.DepartmentID); err != nil {
 			return "", nil, err
 		}
 		switch {

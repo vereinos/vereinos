@@ -178,6 +178,24 @@ func TestMembershipWritesInScope(t *testing.T) {
 		{"empty scope", func() error {
 			return f.svc.RemoveMembership(f.ctx, testActor, access.Scope{}, both, fbOfBoth)
 		}, "member"},
+		// A fee type of a department outside answers like one that does
+		// not exist, never other_department.
+		{"add with the Tennis fee", func() error {
+			_, err := f.svc.Add(f.ctx, testActor, sc, both, NewMembership{DepartmentID: f.jugend.ID, FeeTypeID: feeTennis.ID, StartedOn: "2026-12-01"})
+			return err
+		}, "fee_type_id:unknown"},
+		{"set the Tennis fee", func() error {
+			_, err := f.svc.UpdateMembership(f.ctx, testActor, sc, both, fbOfBoth, MembershipChanges{FeeTypeID: ptr(feeTennis.ID)})
+			return err
+		}, "fee_type_id:unknown"},
+		{"change to the Tennis fee", func() error {
+			_, err := f.svc.ChangeFee(f.ctx, testActor, sc, both, fbOfBoth, feeTennis.ID, "2026-12-01")
+			return err
+		}, "fee_type_id:unknown"},
+		{"a fee type that does not exist", func() error {
+			_, err := f.svc.ChangeFee(f.ctx, testActor, sc, both, fbOfBoth, NewID(), "2026-12-01")
+			return err
+		}, "fee_type_id:unknown"},
 	}
 	before := f.state()
 	for _, c := range refusals {
@@ -204,8 +222,13 @@ func TestMembershipWritesInScope(t *testing.T) {
 	if _, err := f.svc.Add(f.ctx, testActor, sc, both, NewMembership{DepartmentID: f.jugend.ID, StartedOn: "2026-12-01"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.UpdateMembership(f.ctx, testActor, sc, both, fbOfBoth, MembershipChanges{FeeTypeID: ptr(feeTennis.ID)}); fieldCode(err, "fee_type_id") != CodeOtherDepartment {
-		t.Fatalf("Tennis fee for Fußball = %v", err)
+	feeJugend := f.fee(f.jugend.ID, "Jugend")
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, sc, both, fbOfBoth, MembershipChanges{FeeTypeID: ptr(feeJugend.ID)}); fieldCode(err, "fee_type_id") != CodeOtherDepartment {
+		t.Fatalf("Jugend fee for Fußball = %v", err)
+	}
+	// Club-wide, a fee type of any other department is other_department.
+	if _, err := f.svc.UpdateMembership(f.ctx, testActor, access.Scope{All: true}, both, fbOfBoth, MembershipChanges{FeeTypeID: ptr(feeTennis.ID)}); fieldCode(err, "fee_type_id") != CodeOtherDepartment {
+		t.Fatalf("club-wide Tennis fee for Fußball = %v", err)
 	}
 	next, err := f.svc.ChangeFee(f.ctx, testActor, sc, both, fbOfBoth, feeFB.ID, "2026-12-01")
 	if err != nil || next.DepartmentID != f.fb.ID {

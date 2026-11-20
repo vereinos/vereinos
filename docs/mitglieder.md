@@ -169,6 +169,8 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | 413 | `{"error":"too_large"}` | Inhalt größer als 16 KiB |
 | 415 | `{"error":"unsupported_media_type"}` | Inhalt nicht als `application/json` gesendet |
 
+Eine Abteilungsleitung, deren Rolle nur für einige Abteilungen gilt, legt neue Mitglieder nur mit einer dieser Abteilungen an; daher die Codes zu `department_id` und `fee_type_id` unten. Was bei Ablehnungen zu tun ist: [Meldungen und was zu tun ist](rollen.md#schreiben-mit-geltungsbereich).
+
 | Code | Feld | Bedeutung |
 |------|------|-----------|
 | `required` | Namen, Daten | fehlt oder leer |
@@ -182,7 +184,7 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | `unknown` | `department`, `group` | keine Abteilung oder Gruppe mit dieser Kennung |
 | `required` | `department_id` | `POST` mit Geltungsbereich ohne Abteilung, oder `fee_type_id` ohne `department_id` |
 | `unknown` | `department_id`, `fee_type_id` | `POST` mit Abteilung: keine Abteilung (oder keine im Bereich) bzw. keine Beitragsart mit dieser Kennung |
-| `other_department` | `fee_type_id` | `POST` mit Abteilung: die Beitragsart gehört zu einer anderen Abteilung |
+| `other_department` | `fee_type_id` | `POST` mit Abteilung: die Beitragsart gehört zu einer anderen Abteilung (mit Geltungsbereich: zu einer anderen Abteilung im Bereich; eine Beitragsart außerhalb ergibt `unknown`) |
 | `conflict` | `group` | `group` zusammen mit `department` |
 | `invalid`, `too_long`, `invalid_chars`, `invalid_date` | [Angaben](#angaben-zu-mitgliedern) | Regel des Felds verletzt (siehe Tabelle dort) |
 | `taken` | `member_number` | ein anderes Mitglied hat diese Nummer schon (ohne Unterschied von Groß- und Kleinschreibung) |

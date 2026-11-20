@@ -36,7 +36,10 @@ const usage = `vos – VereinOS administration
 
   vos members list [--status active|left|all] [--json]
   vos members add --given-name <name> --family-name <name>
-        --joined-on YYYY-MM-DD
+        --joined-on YYYY-MM-DD [--department <id> [--fee-type <id>]]
+                                    with --department also a membership
+                                    from the day of joining; needed with
+                                    a role for some departments only
   vos members leave <id> --on YYYY-MM-DD
   vos members erase <id> --yes      erase a member at once, on request, with
                                     its account and its data in the modules
@@ -57,7 +60,8 @@ const usage = `vos – VereinOS administration
 
   vos departments list [--json]     departments with id, path ("Fußball /
                                     Jugend") and the number of members
-                                    today if the account may read them
+                                    today; "-" where the core does not
+                                    count them for your account
 
   vos stand show [--out <file>]     the stand of the core: versions, modules,
                                     configuration, roles, departments and

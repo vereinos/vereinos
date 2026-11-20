@@ -294,7 +294,18 @@ func TestMembersAddLeave(t *testing.T) {
 		t.Fatalf("leave body = %v, want %v", got, want)
 	}
 
+	r = runCLI(t, env, "", "members", "add", "--given-name", "Erika", "--family-name", "Mustermann", "--joined-on", "2026-10-01",
+		"--department", "d-1", "--fee-type", "f-1")
+	if r.code != 0 || r.stdout != "new-id\n" {
+		t.Fatalf("members add --department = %+v", r)
+	}
+	if got, want := f.bodies["POST /api/v1/members"][1], map[string]any{"given_name": "Erika", "family_name": "Mustermann",
+		"joined_on": "2026-10-01", "department_id": "d-1", "fee_type_id": "f-1"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("add body with department = %v, want %v", got, want)
+	}
+
 	for _, args := range [][]string{
+		{"members", "add", "--given-name", "Erika", "--family-name", "M", "--joined-on", "2026-10-01", "--fee-type", "f-1"},
 		{"members", "add", "--given-name", "Erika", "--family-name", "M"},
 		{"members", "add", "--given-name", "Erika", "--family-name", "M", "--joined-on", "1.10.2026"},
 		{"members", "leave", "m1"},
@@ -306,8 +317,31 @@ func TestMembersAddLeave(t *testing.T) {
 			t.Errorf("%v = %+v, want exit 2", args, r)
 		}
 	}
-	if n := len(f.callList()); n != 2 {
+	if n := len(f.callList()); n != 3 {
 		t.Fatalf("wrong invocations reached the core: %v", f.callList())
+	}
+}
+
+// With a role for some departments only, the core asks for a department;
+// the CLI says which flag gives it. Other field codes stay as they are.
+func TestMembersAddDepartmentRequired(t *testing.T) {
+	for _, c := range []struct {
+		fields map[string]string
+		want   string
+	}{
+		{map[string]string{"department_id": "required"}, "vos: " + errDepartmentRequired.Error() + "\n"},
+		{map[string]string{"department_id": "unknown"}, "vos: invalid input (department_id: unknown)\n"},
+		{map[string]string{"fee_type_id": "other_department"}, "vos: invalid input (fee_type_id: other_department)\n"},
+	} {
+		configDir(t)
+		f := newFakeCore(t, map[string]http.HandlerFunc{
+			"POST /api/v1/members": reply(http.StatusBadRequest, map[string]any{"error": "invalid", "fields": c.fields}),
+		})
+		env := signIn(t, f)
+		r := runCLI(t, env, "", "members", "add", "--given-name", "Erika", "--family-name", "M", "--joined-on", "2026-10-01")
+		if r.code != 1 || r.stderr != c.want {
+			t.Errorf("%v = %+v, want %q", c.fields, r, c.want)
+		}
 	}
 }
 
@@ -431,9 +465,9 @@ func TestForbiddenNamesRights(t *testing.T) {
 		{"any with one right", `{"error":"forbidden","rights":["core.roles.read"],"any":true}`,
 			"vos: not allowed: this needs the right core.roles.read; ask an administrator\n"},
 		{"without rights", `{"error":"forbidden"}`,
-			"vos: not allowed: your roles do not permit this; ask an administrator for the right\n"},
+			"vos: " + bareForbidden + "\n"},
 		{"empty rights", `{"error":"forbidden","rights":[]}`,
-			"vos: not allowed: your roles do not permit this; ask an administrator for the right\n"},
+			"vos: " + bareForbidden + "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			configDir(t)
@@ -490,7 +524,7 @@ func TestUnassignAndErrors(t *testing.T) {
 		{[]string{"roles", "unassign", "admin", "acc-1"}, 1, "no account with the admin role"},
 		{[]string{"members", "add", "--given-name", "E", "--family-name", "M", "--joined-on", "2099-01-01"}, 1, "invalid input (family_name: too_long, joined_on: in_future)"},
 		{[]string{"roles", "rights"}, 1, "try again in 42 seconds"},
-		{[]string{"roles", "list"}, 1, "not allowed: your roles do not permit this; ask an administrator"},
+		{[]string{"roles", "list"}, 1, "not allowed: your roles do not permit this here; ask an administrator"},
 		{[]string{"members", "leave", "m-1", "--on", "2026-10-01"}, 1, "needs a fresh confirmation"},
 		{[]string{"members", "leave", "m-2", "--on", "2026-10-01"}, 1, "vos: not allowed: this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving\n"},
 		{[]string{"members", "leave", "m-3", "--on", "2026-10-01"}, 1, "vos: not allowed: this needs the right core.members.write; ask an administrator\n"},
