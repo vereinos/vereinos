@@ -267,6 +267,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge V1-1 Rückweg-API – aa4058b – Zugang (neue Modul-Berechtigung core.departments.read, Rückweg-Endpunkte), Modul-Isolation (Mitglieds-Pseudonym)
 - [ ] Beiträge V3a Modul-Datenschlüssel – cb96bd1 – Supervisor (secrets/<id>/data_key 0644 in 0700, restored_at), Manifest-Feld data_key; VM: Container uid 65532 liest Secrets unter rootless Docker, restored_at im laufenden Container sichtbar
 - [ ] Kern K3-ii Assistent Backup außer Haus – b372bb36 – Deployment (vos-backup-offsite-setup.path/.service root mit CAP_DAC_OVERRIDE, RuntimeDirectory=vereinos in vos-core.service), Zugang (Verbindungstest, SSRF-Schutz); VM-Schritte in docs/abnahme-debian-vm.md
+- [ ] Vereinsstruktur Teil 4-ii – 0c2d8486 – Zugang und Rechte (/me/rights.scoped, roles?principal=.scoped, topbar-Kachel über Scope)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -535,7 +536,8 @@ Entscheidung 2026-11-17 (Maintainer, Verwaltung am Handy): Kritische Verwaltungs
 - [ ] Kleinkram (aus vereinsstruktur-3b-ii, niedrig): Grenze confirm_reach in readAction (200) passt nicht zu ask (Struktur-Schritte + role:<id> bis 64) – in ask gegen plan.reaches() prüfen; Namen von Abteilungen/Beitragsarten/Gruppen in der Stand-Datei begrenzen (sonst verwirft parseConfirm >256 Zeichen stumm); key_missing-Text „Verbindungen zu Rollen werden übersprungen“; Fokusring an Kästchen/Schalter; Body-Limit 64 KiB prüfen
 - [x] Vereinsstruktur Teil 4: Rechte mit Geltungsbereich – Abteilungsleitung verwaltet nur ihre Abteilung (Kern-Rechteprüfung, Mitglieder-API, Module über SDK) (Entscheidung 2026-11-13) (job vereinsstruktur-4-geltungsbereich-3f8c)
   - [ ] Kleinkram 4-i: CLI listet keine Abteilungs-IDs (vos departments list oder Hinweis in docs/cli.md); errNotScopable-Text laienverständlich mit Rollenname; 403 bei Zuweisung mit Bereich erklärt Voraussetzung; Beispiel in docs/rollen.md; members.InScope/departments.memberships einzeln prüfen statt ganze Liste laden; DeleteFeeType ruft Zuweisungsprüfung mit falscher ID (entfernen)
-- [~] Vereinsstruktur Teil 4-ii: Oberfläche und Schreibpfade für Rechte mit Geltungsbereich (Zuweisung mit Abteilung im Rollen-/Konten-Dialog, Schreibhandler Mitglieder auf Scope, Hilfe, i18n, Browserprüfung); Teil 4b: Module über SDK (aus Spec 4-i) (job vereinsstruktur-4ii-oberflaeche-ead7)
+- [x] Vereinsstruktur Teil 4-ii: Oberfläche und Schreibpfade für Rechte mit Geltungsbereich (Zuweisung mit Abteilung im Rollen-/Konten-Dialog, Schreibhandler Mitglieder auf Scope, Hilfe, i18n, Browserprüfung); Teil 4b: Module über SDK (aus Spec 4-i) (job vereinsstruktur-4ii-oberflaeche-ead7)
+  - [ ] Kleinkram 4-ii: departmentHint kürzen; Scope für topbar kurz zwischenspeichern; Scoper-Zusicherung an Typdefinition; Select als gemeinsames Bauteil in web/ui (auch Rundmail, admin-mail, admin-ai)
   - [ ] Vereinsstruktur Teil 4-iii: Schreibpfade für Mitglieder im Geltungsbereich (core.members.write im Bereich: anlegen/ändern/Zugehörigkeiten, Pflichten a–c aus 4-i), sicherheitskritisch, nach Beiträge V1 (departments/http.go); dazu 4-i-Kleinkram vos departments list, InScope/memberships einzeln, DeleteFeeType
 - [ ] Vereinsstruktur Teil 5: Gruppen für Module (Chat, Kalender-Zielgruppen, Postfach-Verteiler) über die Kern-API (Entscheidung 2026-11-13)
 - [ ] Module: Einrichtungs-Assistent (provides.setup, GET /vos/setup, vos-setup.v1, Komponente in web/ui) – Teil 2 aus rollen-vorschlaege-9d69
