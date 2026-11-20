@@ -196,7 +196,16 @@ func TestHiveExportColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 	long := strings.Repeat("ä", MaxExportCell+10)
-	if _, err := s.CreateHive(ctx, f.owner, Hive{ApiaryID: f.a.ID, Name: "Zweites", Notes: long}); err != nil {
+	heide, err := s.CreateApiary(ctx, f.owner, Apiary{Name: "Heide"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.CreateHive(ctx, f.owner, Hive{ApiaryID: heide.ID, Name: "Zweites", Notes: long})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 22:30 UTC is the next day in Berlin.
+	if _, err := s.MoveHives(ctx, f.owner, []string{second.ID}, f.a.ID, time.Date(2026, 10, 19, 22, 30, 0, 0, time.UTC), nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -204,8 +213,8 @@ func TestHiveExportColumns(t *testing.T) {
 		want    [][]any
 	}{
 		{HiveExportColumns, [][]any{
-			{"Garten", "Volk", "SOLD", "2026-05-01", "Sanft, Königin von Anna"},
-			{"Garten", "Zweites", "ACTIVE", nil, strings.Repeat("ä", MaxExportCell-1) + "…"},
+			{"Garten", "Volk", "SOLD", "2026-05-01", nil, "Sanft, Königin von Anna"},
+			{"Garten", "Zweites", "ACTIVE", nil, "2026-10-20", strings.Repeat("ä", MaxExportCell-1) + "…"},
 		}},
 		{[]string{"notes", "installation_date", "status", "name", "apiary"}, [][]any{
 			{"Sanft, Königin von Anna", "2026-05-01", "SOLD", "Volk", "Garten"},

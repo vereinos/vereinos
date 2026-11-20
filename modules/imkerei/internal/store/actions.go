@@ -128,7 +128,12 @@ type Action struct {
 	// HarvestID is the harvest that made a HARVEST action when it was
 	// finished, nil for every other action (read only).
 	HarvestID *string
-	Type      string
+	// HarvestApiary is the apiary of that harvest, where its honey comes
+	// from also after the hive moved; nil without a harvest, and its ID
+	// and name nil if the actor does not reach it (read only, filled by
+	// Actions).
+	HarvestApiary *ApiaryRef
+	Type          string
 	// Notes holds the content of a NOTE.
 	Notes            *string
 	Date             time.Time
@@ -493,7 +498,58 @@ func (s *Store) Actions(ctx context.Context, actor Actor, f ActionFilter) ([]Act
 	if err := hideCounterparts(ctx, s.db, actor, list); err != nil {
 		return nil, err
 	}
+	if err := harvestApiaries(ctx, s.db, actor, list); err != nil {
+		return nil, err
+	}
 	return list, nil
+}
+
+// ApiaryRef names an apiary; ID and Name are nil where the reader does
+// not reach it.
+type ApiaryRef struct {
+	ID, Name *string
+}
+
+// harvestApiaries fills HarvestApiary of the actions in list that a
+// harvest made, with one query.
+func harvestApiaries(ctx context.Context, q querier, actor Actor, list []Action) error {
+	var ids []string
+	for _, a := range list {
+		if a.HarvestID != nil {
+			ids = append(ids, *a.HarvestID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.QueryContext(ctx, accessCTE+`SELECT hv.id, CASE WHEN x.role IS NULL THEN NULL ELSE a.id END,
+		CASE WHEN x.role IS NULL THEN NULL ELSE a.name END
+		FROM harvests hv JOIN apiaries a ON a.id = hv.apiary_id LEFT JOIN access x ON x.apiary_id = a.id
+		WHERE hv.id IN (SELECT value FROM json_each(:ids))`, actor.args(sql.Named("ids", idList(ids)))...)
+	if err != nil {
+		return fmt.Errorf("store: apiaries of harvests: %w", err)
+	}
+	defer rows.Close()
+	refs := map[string]ApiaryRef{}
+	for rows.Next() {
+		var id string
+		var apiary, name sql.NullString
+		if err := rows.Scan(&id, &apiary, &name); err != nil {
+			return fmt.Errorf("store: apiaries of harvests: %w", err)
+		}
+		refs[id] = ApiaryRef{ID: optString(apiary), Name: optString(name)}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("store: apiaries of harvests: %w", err)
+	}
+	for i := range list {
+		if a := list[i]; a.HarvestID != nil {
+			if ref, ok := refs[*a.HarvestID]; ok {
+				list[i].HarvestApiary = &ref
+			}
+		}
+	}
+	return nil
 }
 
 // hideCounterparts drops the counterpart of every split in list that

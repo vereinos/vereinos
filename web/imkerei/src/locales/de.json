@@ -20,7 +20,8 @@
     "harvests": "Ernten",
     "medicineRecords": "Bestandsbuch",
     "honey": "Honig",
-    "sales": "Verkauf"
+    "sales": "Verkauf",
+    "yearReport": "Jahresbilanz"
   },
   "notFound": {
     "title": "Nicht gefunden",
@@ -1060,6 +1061,46 @@
       }
     }
   },
+  "move": {
+    "button": "Umsetzen",
+    "buttonMany": "Völker umsetzen",
+    "titleOne": "{{name}} umsetzen",
+    "titleMany": "Völker umsetzen",
+    "hives": "Welche Völker?",
+    "from": "Bisher am Stand {{name}}",
+    "to": "Neuer Stand",
+    "choose": "Stand wählen",
+    "noTargets": "Es gibt keinen anderen Stand, auf den du diese Völker umsetzen darfst. Lege zuerst einen Stand an.",
+    "date": "Datum des Umzugs",
+    "dateHint": "Heute ist vorbelegt. Ein Datum in der Zukunft oder vor dem letzten Umzug geht nicht.",
+    "notes": "Notiz (freiwillig)",
+    "submit": "Umsetzen",
+    "openHarvest": "Ein gewähltes Volk steht noch in einer Ernte an diesem Stand, die nicht abgeschlossen ist. Schließe zuerst die Ernte ab oder nimm das Volk aus der Auswahl, damit der Honig beim richtigen Stand zählt.",
+    "openHarvestOne": "Das Volk steht noch in einer Ernte an diesem Stand, die nicht abgeschlossen ist. Schließe zuerst die Ernte ab, damit der Honig beim richtigen Stand zählt.",
+    "toHarvest": "Zur Ernte",
+    "action": "Umgesetzt",
+    "route": "{{from}} → {{to}}",
+    "otherApiary": "anderer Stand",
+    "harvestAt": "Stand der Ernte: {{name}}",
+    "formHint": "Den Stand änderst du mit „Umsetzen“ auf der Seite des Volks. So bleibt im Verlauf, wann es wo stand.",
+    "error": {
+      "future": "Das Datum darf nicht in der Zukunft liegen.",
+      "noHive": "Wähle mindestens ein Volk.",
+      "conflict": "Ein Volk steht noch in einer Ernte, die nicht abgeschlossen ist. Schließe die Ernte ab und setze es dann um."
+    },
+    "undo": {
+      "button": "Rückgängig",
+      "named": "Umzug {{route}} rückgängig machen",
+      "title": "Umzug rückgängig machen?",
+      "text": "Das Volk kommt zurück an den Stand {{name}}, und der Umzug verschwindet aus dem Verlauf.",
+      "conflict": {
+        "notLatest": "Nur der jüngste Umzug lässt sich rückgängig machen. Mache zuerst den neueren Umzug rückgängig.",
+        "sourceGone": "Der frühere Stand ist gelöscht, dorthin kann das Volk nicht zurück. Setze es stattdessen mit „Umsetzen“ auf einen anderen Stand.",
+        "openHarvest": "Das Volk steht in einer Ernte, die nicht abgeschlossen ist. Schließe zuerst die Ernte ab und mache den Umzug dann rückgängig.",
+        "other": "Das geht gerade nicht, weil sich der Verlauf geändert hat. Lade die Seite neu und versuche es noch einmal."
+      }
+    }
+  },
   "overview": {
     "title": "Übersicht",
     "hintsTitle": "Hinweise",
@@ -1542,6 +1583,54 @@
     "emptyHint": "Alle Felder sind freiwillig. Bleiben alle leer, werden die Betriebsdaten gelöscht, und der Ausdruck trägt Linien zum Ausfüllen von Hand.",
     "offline": "Ohne Netz lassen sich die Betriebsdaten weder laden noch speichern.",
     "back": "Zurück zum Bestandsbuch"
+  },
+  "yearReport": {
+    "title": "Jahresbilanz",
+    "intro": "Honig, Futter, Behandlungen, Durchsichten, Überwinterung und Völkerzahl deiner eigenen Stände, etwa für die Tierseuchenkasse oder die Vereinsstatistik.",
+    "choice": "Zeitraum wählen",
+    "basis": "Zeitraum",
+    "calendar": "Kalenderjahr",
+    "beeYear": "Bienenjahr (1. August bis 31. Juli)",
+    "year": "Jahr",
+    "cutoff": "Stichtag der Völkerzahl",
+    "cutoffHint": "Vorgabe ist der 1. Januar des Jahres. Gezählt werden aktive Völker.",
+    "winterInfo": "Das Bienenjahr beginnt am 1. August. Eingewintert zählt die aktiven Völker am 1. November, ausgewintert die am 1. Mai, Verluste die Völker, die dazwischen eingegangen sind. Beim Bienenjahr gilt sein eigener Winter, beim Kalenderjahr der Winter, der in diesem Jahr endet.",
+    "print": "Druckansicht öffnen",
+    "csv": "CSV herunterladen",
+    "csvHint": "Die CSV öffnest du in einer Tabellenkalkulation wie LibreOffice Calc oder Excel.",
+    "offline": "Die Jahresbilanz braucht eine Verbindung zum Server.",
+    "period": "Zeitraum {{from}} bis {{to}}.",
+    "winterDays": "Winter vom {{start}} bis {{end}}.",
+    "total": "Insgesamt",
+    "honeyByApiary": "Honig je Stand der Ernte",
+    "activeByApiary": "Völker am {{date}} je Stand",
+    "hiveCount": "Völker",
+    "byHive": "Je Volk",
+    "hive": "Volk",
+    "apiary": "Stand",
+    "none": "Keine Einträge",
+    "figure": {
+      "honeyKg": "Honig (kg)",
+      "feedKg": "Futter (kg)",
+      "feedUnweighed": "Fütterungen ohne Gewicht",
+      "treatments": "Behandlungen",
+      "inspections": "Durchsichten",
+      "wintered": "Eingewintert",
+      "overwintered": "Ausgewintert",
+      "losses": "Winterverluste",
+      "active": "Aktive Völker am {{date}}"
+    },
+    "short": {
+      "honeyKg": "Honig kg",
+      "feedKg": "Futter kg",
+      "feedUnweighed": "ohne Gewicht",
+      "treatments": "Behandlungen",
+      "inspections": "Durchsichten",
+      "wintered": "Eingewintert",
+      "overwintered": "Ausgewintert",
+      "losses": "Verluste",
+      "active": "Am Stichtag"
+    }
   },
   "charts": {
     "title": "Verlauf",

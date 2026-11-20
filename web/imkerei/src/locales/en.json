@@ -20,7 +20,8 @@
     "harvests": "Harvests",
     "medicineRecords": "Records",
     "honey": "Honey",
-    "sales": "Sales"
+    "sales": "Sales",
+    "yearReport": "Year report"
   },
   "notFound": {
     "title": "Not found",
@@ -1060,6 +1061,46 @@
       }
     }
   },
+  "move": {
+    "button": "Move",
+    "buttonMany": "Move hives",
+    "titleOne": "Move {{name}}",
+    "titleMany": "Move hives",
+    "hives": "Which hives?",
+    "from": "Now at the apiary {{name}}",
+    "to": "New apiary",
+    "choose": "Choose an apiary",
+    "noTargets": "There is no other apiary you may move these hives to. Create an apiary first.",
+    "date": "Date of the move",
+    "dateHint": "Today is preset. A date in the future or before the last move is not possible.",
+    "notes": "Note (optional)",
+    "submit": "Move",
+    "openHarvest": "A chosen hive is still part of a harvest at this apiary that is not finished. Finish the harvest first or untick the hive, so that the honey counts for the right apiary.",
+    "openHarvestOne": "The hive is still part of a harvest at this apiary that is not finished. Finish the harvest first, so that the honey counts for the right apiary.",
+    "toHarvest": "Go to the harvest",
+    "action": "Moved",
+    "route": "{{from}} → {{to}}",
+    "otherApiary": "another apiary",
+    "harvestAt": "Apiary of the harvest: {{name}}",
+    "formHint": "To change the apiary, use “Move” on the page of the hive. That way the history keeps when it stood where.",
+    "error": {
+      "future": "The date must not be in the future.",
+      "noHive": "Choose at least one hive.",
+      "conflict": "A hive is still part of a harvest that is not finished. Finish the harvest, then move the hive."
+    },
+    "undo": {
+      "button": "Undo",
+      "named": "Undo move {{route}}",
+      "title": "Undo the move?",
+      "text": "The hive goes back to the apiary {{name}}, and the move disappears from the history.",
+      "conflict": {
+        "notLatest": "Only the latest move can be undone. Undo the newer move first.",
+        "sourceGone": "The earlier apiary was deleted, so the hive cannot go back there. Move it to another apiary with “Move” instead.",
+        "openHarvest": "The hive is part of a harvest that is not finished. Finish the harvest first, then undo the move.",
+        "other": "This is not possible right now because the history changed. Reload the page and try again."
+      }
+    }
+  },
   "overview": {
     "title": "Overview",
     "hintsTitle": "Alerts",
@@ -1542,6 +1583,54 @@
     "emptyHint": "All fields are optional. If all stay empty, the keeper details are deleted and the printout has lines to fill in by hand.",
     "offline": "Without a network the keeper details can be neither loaded nor saved.",
     "back": "Back to the record"
+  },
+  "yearReport": {
+    "title": "Year report",
+    "intro": "Honey, feed, treatments, inspections, wintering and the number of hives of your own apiaries, for example for the animal disease fund or the statistics of the club.",
+    "choice": "Choose the period",
+    "basis": "Period",
+    "calendar": "Calendar year",
+    "beeYear": "Bee year (1 August to 31 July)",
+    "year": "Year",
+    "cutoff": "Cutoff day of the hive count",
+    "cutoffHint": "The default is 1 January of the year. Active hives are counted.",
+    "winterInfo": "The bee year starts on 1 August. Wintered counts the active hives on 1 November, overwintered those on 1 May, losses the hives that died in between. A bee year has its own winter, a calendar year the winter that ends in it.",
+    "print": "Open print view",
+    "csv": "Download CSV",
+    "csvHint": "Open the CSV in a spreadsheet such as LibreOffice Calc or Excel.",
+    "offline": "The year report needs a connection to the server.",
+    "period": "Period {{from}} to {{to}}.",
+    "winterDays": "Winter from {{start}} to {{end}}.",
+    "total": "Total",
+    "honeyByApiary": "Honey by apiary of the harvest",
+    "activeByApiary": "Hives on {{date}} by apiary",
+    "hiveCount": "Hives",
+    "byHive": "By hive",
+    "hive": "Hive",
+    "apiary": "Apiary",
+    "none": "No entries",
+    "figure": {
+      "honeyKg": "Honey (kg)",
+      "feedKg": "Feed (kg)",
+      "feedUnweighed": "Feedings without weight",
+      "treatments": "Treatments",
+      "inspections": "Inspections",
+      "wintered": "Wintered",
+      "overwintered": "Overwintered",
+      "losses": "Winter losses",
+      "active": "Active hives on {{date}}"
+    },
+    "short": {
+      "honeyKg": "Honey kg",
+      "feedKg": "Feed kg",
+      "feedUnweighed": "No weight",
+      "treatments": "Treatments",
+      "inspections": "Inspections",
+      "wintered": "Wintered",
+      "overwintered": "Overwintered",
+      "losses": "Losses",
+      "active": "On cutoff"
+    }
   },
   "charts": {
     "title": "History",

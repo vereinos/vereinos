@@ -202,6 +202,8 @@ export interface Action {
   inspectionId?: string | null;
   /** The harvest that made a HARVEST action; null for one of an older harvest gone since. */
   harvestId?: string | null;
+  /** The apiary of that harvest, where its honey comes from; id and name null where the reader does not reach it. */
+  harvestApiary?: { id: string | null; name: string | null };
   date: string;
   type: string;
   notes?: string;

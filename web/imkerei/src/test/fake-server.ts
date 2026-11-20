@@ -24,6 +24,8 @@ import {
   type HarvestHive,
   type HarvestListItem,
   type Hive,
+  type HiveMove,
+  type YearReport,
   type HoneyFilling,
   type HoneyLot,
   CONTAINER_KINDS,
@@ -433,6 +435,10 @@ export class FakeServer {
    * the split).
    */
   splits: Record<string, { motherId: string; daughterId: string; frames: { boxId: string; count: number }[]; changedAt?: string }> = {};
+  /** Moves of hives (GET/POST/DELETE …/moves), oldest first. */
+  moves: HiveMove[] = [];
+  /** The answer of GET /api/reports/year; the period of the query is filled in. */
+  yearReport: YearReport | undefined = undefined;
   /** The keeper of an apiary; without an entry an own apiary (OWNER) is "me", any other one of someone else. */
   keepers: Record<string, string> = {};
   /** The tombstones of inspections deleted with a command id: inspection id to command id. */
@@ -1128,6 +1134,96 @@ export class FakeServer {
       this.syncQueens();
     }
     return json({ splitId, sourceHiveId: mother.id, newHiveId: daughter.id }, 201);
+  }
+
+  /** POST /api/hives/moves as api/moves.go: role EDITOR at both apiaries, no future day, 409 in an unfinished harvest. */
+  private moveHives(body: Body | undefined): Response {
+    const b = body as { hiveIds: string[]; toApiaryId: string; date: string; notes?: string };
+    const to = this.apiaries.find((a) => a.id === b.toApiaryId);
+    if (!to) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (to.role === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    const today = new Date();
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date) || b.date > day) return json({ statusCode: 400, message: 'date must not be in the future' }, 400);
+    const group = this.id('g');
+    const out: HiveMove[] = [];
+    for (const hiveId of b.hiveIds) {
+      const h = this.hives.find((x) => x.id === hiveId);
+      if (!h || !this.role(h.apiaryId)) return json({ statusCode: 404, message: 'Not Found' }, 404);
+      if (this.role(h.apiaryId) === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+      const open = this.openHarvestOf(h);
+      if (open) return json({ statusCode: 409, message: 'the hive is part of an unfinished harvest at its apiary', reason: 'openHarvest', harvestId: open.id }, 409);
+      const from = this.apiaries.find((a) => a.id === h.apiaryId)!;
+      const m: HiveMove = {
+        id: this.id('m'),
+        hiveId: h.id,
+        groupId: group,
+        date: `${b.date}T00:00:00.000Z`,
+        fromApiaryId: from.id,
+        fromApiaryName: from.name,
+        toApiaryId: to.id,
+        toApiaryName: to.name,
+        notes: b.notes ?? null,
+        latest: true,
+        createdAt: this.stamp(),
+      };
+      this.moves.push(m);
+      this.relocate(h, to.id);
+      out.push(m);
+    }
+    return json(out, 201);
+  }
+
+  /** The unfinished harvest at the apiary of hive h that holds it, as notInOpenHarvest. */
+  private openHarvestOf(h: Hive): Harvest | undefined {
+    return this.harvests.find((x) => x.apiaryId === h.apiaryId && x.status !== 'COMPLETED' && x.harvestHives.some((hh) => hh.hiveId === h.id));
+  }
+
+  /** DELETE /api/hives/{id}/moves/{moveId}: only the latest, back to an apiary that exists, not in an open harvest; 409 with the reason otherwise. */
+  private undoMove(h: Hive, moveId: string): Response {
+    const mine = this.moves.filter((m) => m.hiveId === h.id);
+    const m = mine.find((x) => x.id === moveId);
+    if (!m) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (this.role(h.apiaryId) === 'VIEWER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    if (mine[mine.length - 1] !== m) return json({ statusCode: 409, message: 'only the latest move of a hive can be undone', reason: 'notLatest' }, 409);
+    if (!m.fromApiaryId) return json({ statusCode: 409, message: 'the apiary the hive came from no longer exists', reason: 'sourceGone' }, 409);
+    const open = this.openHarvestOf(h);
+    if (open) return json({ statusCode: 409, message: 'the hive is part of an unfinished harvest at its apiary', reason: 'openHarvest', harvestId: open.id }, 409);
+    this.moves = this.moves.filter((x) => x !== m);
+    this.relocate(h, m.fromApiaryId!);
+    return json(h);
+  }
+
+  /** Hive h goes to apiary; its tasks follow as by the trigger tasks_follow_hive. */
+  private relocate(h: Hive, apiaryId: string) {
+    h.apiaryId = apiaryId;
+    for (const t of this.tasks) if (t.hiveId === h.id) t.apiaryId = apiaryId;
+  }
+
+  /** GET /api/reports/year as apiRight(RightRead): the report of the test with the period of the query. */
+  private yearReportRoute(url: URL): Response {
+    if (!this.me.rights.includes(RIGHT_READ)) return json({ statusCode: 403, message: 'Forbidden resource' }, 403);
+    const q = url.searchParams;
+    const basis = (q.get('basis') ?? 'calendar') as YearReport['basis'];
+    const year = Number(q.get('year'));
+    const from = basis === 'beeyear' ? `${year}-08-01` : `${year}-01-01`;
+    const to = basis === 'beeyear' ? `${year + 1}-07-31` : `${year}-12-31`;
+    const winter = basis === 'beeyear' ? year : year - 1;
+    const zero = { honeyKg: 0, feedKg: 0, feedUnweighed: 0, treatments: 0, inspections: 0, wintered: 0, overwintered: 0, losses: 0, active: 0 };
+    return json({
+      total: zero,
+      honeyByApiary: [],
+      activeByApiary: [],
+      hives: [],
+      ...this.yearReport,
+      basis,
+      year,
+      from,
+      to,
+      winterStart: `${winter}-11-01`,
+      winterEnd: `${winter + 1}-05-01`,
+      cutoff: q.get('cutoff') ?? `${year}-01-01`,
+    });
   }
 
   /** DELETE /api/hives/{id}/splits/{splitId}: 409 when the daughter has records, force with them only for owners. */
@@ -1919,6 +2015,8 @@ export class FakeServer {
       }
     }
 
+    if (kind === 'reports' && id === 'year' && !p[3] && method === 'GET') return this.yearReportRoute(url);
+
     if (kind === 'directory' && method === 'GET') return json({ helpers: this.helpers, members: this.directory });
     if (kind === 'tasks') return taskRoute(this, method, url, body, (a) => this.role(a));
 
@@ -1940,8 +2038,14 @@ export class FakeServer {
         this.hives.push(h);
         return json({ id: h.id, status: h.status }, 201);
       }
+      if (id === 'moves' && method === 'POST') return this.moveHives(body);
       const h = this.hives.find((x) => x.id === id);
       if (!h || !this.role(h.apiaryId)) return notFound;
+      if (p[3] === 'moves' && !p[4] && method === 'GET') {
+        const list = this.moves.filter((m) => m.hiveId === h.id).reverse();
+        return json(list.map((m, i) => ({ ...m, latest: i === 0 })));
+      }
+      if (p[3] === 'moves' && p[4] && method === 'DELETE') return this.undoMove(h, p[4]);
       if (p[3] === 'boxes' && method === 'PUT') {
         const old = h.boxes ?? [];
         h.boxes = (body as unknown as { boxes: BoxInput[] }).boxes.map((b) => ({

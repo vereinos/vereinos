@@ -107,7 +107,11 @@ import type {
   StockMovementInput,
   TreatmentProductInput,
   UserFeedTypeInput,
+  HiveMoveInput,
+  YearReportQuery,
 } from '@/types';
+import { taskKeys } from './task-hooks';
+import { varroaKeys } from './varroa-hooks';
 
 export const keys = {
   me: ['me'] as const,
@@ -146,6 +150,9 @@ export const keys = {
   localPlansOf: (apiaryId: string, queue: string) => ['local-plans', apiaryId, queue] as const,
   actions: ['actions'] as const,
   actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
+  /** Under actions: what changes actions reloads them too. */
+  movesOf: (hiveId: string) => ['actions', 'moves', hiveId] as const,
+  yearReport: (q: YearReportQuery) => ['reports', 'year', q.basis, q.year, q.cutoff] as const,
   /** The treatments of the last year at every apiary, for the withdrawal periods on the overview. */
   recentTreatments: ['actions', 'treatments'] as const,
   rounds: ['round'] as const,
@@ -1331,6 +1338,46 @@ export function useUndoSplit({ onUndone }: { onUndone?: (v: UndoSplit) => void }
   });
 }
 
+export function useHiveMoves(hiveId: string | undefined) {
+  return useQuery({ queryKey: keys.movesOf(hiveId ?? ''), queryFn: () => api.hiveMoves(hiveId!), enabled: !!hiveId });
+}
+
+function invalidateMoved(qc: QueryClient) {
+  return Promise.all([
+    invalidateActions(qc),
+    qc.invalidateQueries({ queryKey: keys.quickChecks }),
+    qc.invalidateQueries({ queryKey: keys.batches }),
+    qc.invalidateQueries({ queryKey: keys.harvests }),
+    // Tasks, varroa counts and queens carry the apiary of their hive.
+    qc.invalidateQueries({ queryKey: taskKeys.all }),
+    qc.invalidateQueries({ queryKey: varroaKeys.all }),
+    // queenKeys.all; queen-hooks.ts imports this file.
+    qc.invalidateQueries({ queryKey: ['queens'] }),
+  ]);
+}
+
+/** Online only: a move changes apiaries, quick checks and batches, so everything of hives loads anew. */
+export function useMoveHives() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: HiveMoveInput) => api.moveHives(input),
+    onSuccess: () => invalidateMoved(qc),
+  });
+}
+
+export function useUndoMove(hiveId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (moveId: string) => api.undoMove(hiveId, moveId),
+    onSuccess: () => invalidateMoved(qc),
+  });
+}
+
+/** The year report; never kept: gcTime 0, as the keeper data. */
+export function useYearReport(q: YearReportQuery, enabled = true) {
+  return useQuery({ queryKey: keys.yearReport(q), queryFn: () => api.yearReport(q), gcTime: 0, enabled, placeholderData: keepPreviousData });
+}
+
 export function useDeleteAction() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.deleteAction(id), onSuccess: () => invalidateActions(qc) });
@@ -1620,6 +1667,21 @@ export function useDeviceDue(apiaryIds: readonly string[], enabled: boolean) {
 
 export function useHarvests(filter: HarvestFilter, enabled = true) {
   return useQuery({ queryKey: keys.harvestList(filter), queryFn: () => api.harvests(filter), enabled });
+}
+
+/**
+ * The hives in an unfinished harvest at apiary: hive ID → harvest ID. A
+ * move of such a hive is refused (409), its honey belongs to the apiary.
+ */
+export function useOpenHarvestHives(apiaryId: string): Map<string, string> {
+  const list = useHarvests({ apiaryId });
+  const open = (list.data ?? []).filter((h) => h.status !== 'COMPLETED');
+  const details = useQueries({ queries: open.map((h) => ({ queryKey: keys.harvest(h.id), queryFn: () => api.harvest(h.id) })) });
+  const out = new Map<string, string>();
+  for (const d of details) {
+    for (const hh of d.data?.harvestHives ?? []) if (hh.hiveId && !out.has(hh.hiveId)) out.set(hh.hiveId, d.data!.id);
+  }
+  return out;
 }
 
 export function useHarvest(id: string | undefined) {

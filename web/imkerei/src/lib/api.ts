@@ -57,6 +57,10 @@ import type {
   UserFeedType,
   UserFeedTypeInput,
   VeterinaryMedicineCatalog,
+  HiveMove,
+  HiveMoveInput,
+  YearReport,
+  YearReportQuery,
 } from '@/types';
 import { endOfLocalDay } from './schedule';
 import { signIn } from './session';
@@ -270,6 +274,15 @@ export const api = {
   undoSplit: (motherId: string, splitId: string, force = false) =>
     request<unknown>('DELETE', `/api/hives/${id(motherId)}/splits/${id(splitId)}${force ? '?force=true' : ''}`),
 
+  /** Hives moved together to another apiary of their keeper. */
+  moveHives: (input: HiveMoveInput) => request<HiveMove[]>('POST', '/api/hives/moves', input),
+  /** The moves of a hive, newest first. */
+  hiveMoves: (hiveId: string) => request<HiveMove[]>('GET', `/api/hives/${id(hiveId)}/moves`),
+  /** Only the latest move of a hive goes; the answer is the hive back at its apiary before. */
+  undoMove: (hiveId: string, moveId: string) => request<Hive>('DELETE', `/api/hives/${id(hiveId)}/moves/${id(moveId)}`),
+  /** The year report of the own apiaries. */
+  yearReport: (q: YearReportQuery) => request<YearReport>('GET', `/api/reports/year?${yearReportParams(q)}`),
+
   /** At an apiary of someone else: the feed types of its keeper (from EDITOR on, else []). */
   feedTypes: (apiaryId: string, account?: string) =>
     request<UserFeedType[]>('GET', `/api/users/feed-types?apiaryId=${id(apiaryId)}`, undefined, as(account)),
@@ -395,3 +408,10 @@ export const api = {
   updateCustomer: (customerId: string, input: CustomerInput) => request<Customer>('PATCH', `/api/customers/${id(customerId)}`, input),
   deleteCustomer: (customerId: string) => request<CustomerDeleted>('DELETE', `/api/customers/${id(customerId)}`),
 };
+
+/** The query of the year report, for the JSON and the links to print and CSV. */
+export function yearReportParams(q: YearReportQuery): string {
+  const p = new URLSearchParams({ basis: q.basis, year: String(q.year) });
+  if (q.cutoff) p.set('cutoff', q.cutoff);
+  return p.toString();
+}

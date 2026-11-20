@@ -266,6 +266,7 @@
               "updatedAt": "2026-10-26T12:30:00.000Z"
             }
           ],
+          "moves": [],
           "varroaCounts": []
         }
       ],
@@ -310,6 +311,7 @@
     }
   ],
   "authoredQuickChecks": [],
+  "authoredMoves": [],
   "authoredVarroaCounts": [],
   "varroaThresholds": null,
   "authorMissingSince": null,

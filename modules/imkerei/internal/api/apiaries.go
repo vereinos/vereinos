@@ -302,6 +302,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var stock *store.StockError
 	var honey *store.HoneyError
 	var sale *store.SaleError
+	var move *store.MoveError
 	var queen *store.QueenError
 	switch {
 	case errors.As(err, &queen):
@@ -336,6 +337,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, sale.Msg)
 	case errors.As(err, &sale):
 		writeError(w, http.StatusBadRequest, sale.Msg)
+	case errors.As(err, &move) && move.Conflict:
+		writeMoveConflict(w, move)
+	case errors.As(err, &move):
+		writeError(w, http.StatusBadRequest, move.Msg)
 	case errors.Is(err, store.ErrClientIDReused):
 		writeError(w, http.StatusConflict, "client_id_reused")
 	case errors.Is(err, store.ErrHarvestAction):

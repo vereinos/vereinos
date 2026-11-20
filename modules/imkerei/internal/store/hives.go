@@ -403,10 +403,9 @@ func (s *Store) CreateHive(ctx context.Context, actor Actor, h Hive) (Hive, erro
 // UpdateHive loads hive id, where actor must be owner or editor, lets
 // change edit it and stores the result. A new ApiaryID needs the same role
 // there (ErrNotFound if the actor does not reach it, else a
-// *ForbiddenError) and the same owner (else ErrOtherOwner); the quick
-// checks of the hive move with it, and its pending entries in batches of
-// other apiaries are cancelled. An error of change is returned as it is
-// and nothing is stored.
+// *ForbiddenError) and the same owner (else ErrOtherOwner) and is a move
+// of today (moveFromUpdate). An error of change is returned as it is and
+// nothing is stored.
 func (s *Store) UpdateHive(ctx context.Context, actor Actor, id string, change func(*Hive) error) (Hive, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		h, err := writableHive(ctx, tx, actor, id, RoleEditor)
@@ -418,10 +417,7 @@ func (s *Store) UpdateHive(ctx context.Context, actor Actor, id string, change f
 			return err
 		}
 		if h.ApiaryID != apiary {
-			if _, err := requireRole(ctx, tx, actor, h.ApiaryID, RoleEditor); err != nil {
-				return err
-			}
-			if err := sameOwner(ctx, tx, apiary, h.ApiaryID); err != nil {
+			if err := s.moveFromUpdate(ctx, tx, actor, id, apiary, h.ApiaryID); err != nil {
 				return err
 			}
 		}
@@ -438,19 +434,7 @@ func (s *Store) UpdateHive(ctx context.Context, actor Actor, id string, change f
 		if err != nil {
 			return fmt.Errorf("store: update hive: %w", err)
 		}
-		if h.ApiaryID == apiary {
-			return nil
-		}
-		// Quick checks and varroa counts go along, or helpers of the old
-		// apiary would still see them; the hive leaves the queues of
-		// batches there.
-		for _, table := range []string{"quick_checks", "varroa_counts"} {
-			// The table names are constants of this package.
-			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET apiary_id = ? WHERE hive_id = ?`, h.ApiaryID, id); err != nil {
-				return fmt.Errorf("store: update hive: %w", err)
-			}
-		}
-		return leaveBatchesElsewhere(ctx, tx, id, h.ApiaryID, s.now())
+		return nil
 	})
 	if err != nil {
 		return Hive{}, err

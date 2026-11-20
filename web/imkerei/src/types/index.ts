@@ -12,6 +12,7 @@ export * from './boxes';
 export * from './harvests';
 export * from './honey';
 export * from './inventory';
+export * from './moves';
 export * from './queens';
 export * from './records';
 export * from './sales';

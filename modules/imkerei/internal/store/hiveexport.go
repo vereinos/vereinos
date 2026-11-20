@@ -14,7 +14,7 @@ import (
 
 // HiveExportColumns are the columns of the export kind hives
 // (provides.exports of the manifest), in the order of the manifest.
-var HiveExportColumns = []string{"apiary", "name", "status", "installation_date", "notes"}
+var HiveExportColumns = []string{"apiary", "name", "status", "installation_date", "since", "notes"}
 
 // hiveExportExprs are the expressions behind HiveExportColumns; only the
 // columns asked for are read.
@@ -23,7 +23,10 @@ var hiveExportExprs = map[string]string{
 	"name":              "h.name",
 	"status":            "h.status",
 	"installation_date": "h.installation_date",
-	"notes":             "h.notes",
+	// The day of the last move, when the hive came to its apiary; NULL
+	// without a move written since moves are recorded.
+	"since": "(SELECT MAX(m.date) FROM hive_moves m WHERE m.hive_id = h.id)",
+	"notes": "h.notes",
 }
 
 // MaxExportCell is the most runes of a text cell of vos-club-export.v1;
@@ -143,15 +146,15 @@ func checkExportColumns(columns, known []string) error {
 	return nil
 }
 
-// exportCell is the cell of column c: the date of installation as a day
-// of the club time zone, notes cut to MaxExportCell runes, the rest as
+// exportCell is the cell of column c: the date of installation and of
+// the last move as a day of the club time zone, notes cut to MaxExportCell runes, the rest as
 // stored.
 func (s *Store) exportCell(c string, v sql.NullString) (any, error) {
 	if !v.Valid {
 		return nil, nil
 	}
 	switch c {
-	case "installation_date":
+	case "installation_date", "since":
 		t, err := parseTime(v.String)
 		if err != nil {
 			return nil, err
