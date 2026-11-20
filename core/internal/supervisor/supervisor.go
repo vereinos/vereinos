@@ -362,6 +362,9 @@ type installOptions struct {
 	ingressDir string
 	// signIn is set by serve when the core set up sign-in; never by the CLI.
 	signIn *SignIn
+	// dataKey is the data key the core derived for a module with
+	// "data_key": true; never set by the CLI.
+	dataKey []byte
 	// relayPort is h of the relay over TCP (development), 0 for the
 	// sockets in ingressDir.
 	relayPort int
@@ -500,6 +503,12 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	case o.relayPort != 0:
 		return usagef("module %s has no surface (ingress), so it has no relay; leave out --dev-relay-port", m.ID)
 	}
+	switch {
+	case m.DataKey && o.dataKey == nil:
+		return needsCore(m.ID)
+	case !m.DataKey && o.dataKey != nil:
+		return usagef("module %s asks for no data key (data_key); nothing was installed", m.ID)
+	}
 
 	if err := ensurePrivateDir(dir); err != nil {
 		return err
@@ -518,7 +527,7 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	pg := m.Database == "postgres"
 	dirs := []string{modulesDir(dir), mdir}
 	sdir := moduleSecretsDir(dir, m.ID)
-	if pg || o.signIn != nil {
+	if pg || o.signIn != nil || m.DataKey {
 		dirs = append(dirs, secretsDir(dir), sdir)
 	}
 	for _, d := range dirs {
@@ -565,6 +574,17 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	}
 	if prev != nil && prev.Version != m.Version {
 		return withCode(CodeUpdateNotSupported, usagef("module %s: version %s is installed; installing %s would be an update, which install does not do: vos-supervisor update %s", m.ID, prev.Version, m.Version, m.ID))
+	}
+	var keys *DataKeyFiles
+	if m.DataKey {
+		// Before Docker: a key that differs stops the install before any change.
+		if err := writeDataKey(dir, m.ID, o.dataKey); err != nil {
+			return err
+		}
+		if err := ensureRestoredAt(dir, m.ID); err != nil {
+			return err
+		}
+		keys = dataKeyFiles(dir, m.ID)
 	}
 
 	info, err := env.Docker.Info(ctx)
@@ -629,7 +649,7 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 		}
 	}
 
-	compose, err := Compose(m, pinnedRef, db, ing)
+	compose, err := Compose(m, pinnedRef, db, ing, keys)
 	if err != nil {
 		return err
 	}
@@ -1298,6 +1318,11 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, ingressDi
 		return err
 	}
 	if err := removeSignInSecret(dir, id); err != nil {
+		return err
+	}
+	// Derived from core.key, the same at the next install; the restore
+	// mark stays with the data.
+	if err := removeSecretFile(dir, id, dataKeyName); err != nil {
 		return err
 	}
 	if err := clearStopMark(dir, id); err != nil {

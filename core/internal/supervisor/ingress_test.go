@@ -31,7 +31,7 @@ func testIngress(t *testing.T) *Ingress {
 func TestComposeRelay(t *testing.T) {
 	m := parseManifest(t, imkereiIngress(t))
 	ing := testIngress(t)
-	out, err := Compose(m, m.Image+"@"+testDigest, DBFiles{}, ing)
+	out, err := Compose(m, m.Image+"@"+testDigest, DBFiles{}, ing, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,14 +109,14 @@ func TestComposeRelay(t *testing.T) {
 		t.Error("secrets without sign-in")
 	}
 	// Neither a missing relay nor one for a module without surface.
-	if _, err := Compose(m, m.Image+"@"+testDigest, DBFiles{}, nil); err == nil {
+	if _, err := Compose(m, m.Image+"@"+testDigest, DBFiles{}, nil, nil); err == nil {
 		t.Error("module with ingress without relay: want error")
 	}
 	plain := parseManifest(t, imkerei(t))
-	if _, err := Compose(plain, plain.Image+"@"+testDigest, DBFiles{}, ing); err == nil {
+	if _, err := Compose(plain, plain.Image+"@"+testDigest, DBFiles{}, ing, nil); err == nil {
 		t.Error("relay for a module without ingress: want error")
 	}
-	if _, err := Compose(m, m.Image+"@"+testDigest, DBFiles{}, &Ingress{RelayImage: "vos-relay:abc", Dir: ing.Dir}); err == nil {
+	if _, err := Compose(m, m.Image+"@"+testDigest, DBFiles{}, &Ingress{RelayImage: "vos-relay:abc", Dir: ing.Dir}, nil); err == nil {
 		t.Error("relay image without ID: want error")
 	}
 }
@@ -129,7 +129,7 @@ func TestComposeCoreURL(t *testing.T) {
 		"postgres": imkereiPGIngress(t),
 	} {
 		m := parseManifest(t, raw)
-		out, err := Compose(m, m.Image+"@"+testDigest, testDBFiles(t), testIngress(t))
+		out, err := Compose(m, m.Image+"@"+testDigest, testDBFiles(t), testIngress(t), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +168,7 @@ func TestComposeCoreURL(t *testing.T) {
 	}
 	// Without ingress nothing of it.
 	plain := parseManifest(t, imkerei(t))
-	out, err := Compose(plain, plain.Image+"@"+testDigest, DBFiles{}, nil)
+	out, err := Compose(plain, plain.Image+"@"+testDigest, DBFiles{}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestComposeSignIn(t *testing.T) {
 	ing := testIngress(t)
 	secretFile := filepath.Join(filepath.Dir(db.Password), "oidc_client_secret")
 	ing.SignIn = &SignInFiles{ModuleURL: testModuleURL, Issuer: testIssuer, SecretFile: secretFile, Rev: "0123456789abcdef"}
-	out, err := Compose(m, m.Image+"@"+testDigest, db, ing)
+	out, err := Compose(m, m.Image+"@"+testDigest, db, ing, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -283,8 +283,10 @@ type composeDepends struct {
 // its own PostgreSQL instance, using the files in db; other modules ignore
 // db. A module with a surface (ingress) gets the relay service vos_relay
 // described by ing, which it requires; a module without one must get nil.
-// It refuses an image reference without a digest.
-func Compose(m *manifest.Manifest, image string, db DBFiles, ing *Ingress) ([]byte, error) {
+// So does a module with "data_key": true need keys, its data key and
+// restore mark, and a module without must get nil. It refuses an image
+// reference without a digest.
+func Compose(m *manifest.Manifest, image string, db DBFiles, ing *Ingress, keys *DataKeyFiles) ([]byte, error) {
 	if err := checkDatabase(m); err != nil {
 		return nil, err
 	}
@@ -293,6 +295,9 @@ func Compose(m *manifest.Manifest, image string, db DBFiles, ing *Ingress) ([]by
 	}
 	if (m.Ingress != nil) != (ing != nil) {
 		return nil, fmt.Errorf("module %s: the relay of the surface (ingress) must be given exactly for a module with ingress", m.ID)
+	}
+	if m.DataKey != (keys != nil) {
+		return nil, fmt.Errorf("module %s: the files of the data key must be given exactly for a module with data_key", m.ID)
 	}
 	mem := int64(m.Resources.MemoryMB) * 1024 * 1024
 	svc := composeService{
@@ -337,6 +342,11 @@ func Compose(m *manifest.Manifest, image string, db DBFiles, ing *Ingress) ([]by
 	}
 	if ing != nil {
 		if err := addRelay(&f, &svc, m, ing); err != nil {
+			return nil, err
+		}
+	}
+	if keys != nil {
+		if err := addDataKey(&f, &svc, m.ID, keys); err != nil {
 			return nil, err
 		}
 	}
@@ -433,6 +443,31 @@ func addPostgres(f *composeFile, svc *composeService, m *manifest.Manifest, db D
 	svc.Environment["VOS_DB_NAME"] = name
 	svc.Environment["VOS_DB_USER"] = name
 	svc.Environment["VOS_DB_PASSWORD_FILE"] = "/run/secrets/" + passwordName
+	return nil
+}
+
+// addDataKey gives the module service svc its data key and restore mark
+// as Compose secrets (sdk/datenschluessel.md). It goes after addPostgres
+// and addRelay, which set f.Secrets.
+func addDataKey(f *composeFile, svc *composeService, id string, keys *DataKeyFiles) error {
+	if !filepath.IsAbs(keys.DataKey) || !filepath.IsAbs(keys.RestoredAt) {
+		return fmt.Errorf("module %s: a file of the data key is not an absolute path", id)
+	}
+	if f.Secrets == nil {
+		f.Secrets = map[string]composeSource{}
+	}
+	f.Secrets[dataKeyName] = composeSource{File: composeLiteral(keys.DataKey)}
+	f.Secrets[restoredAtName] = composeSource{File: composeLiteral(keys.RestoredAt)}
+	for _, name := range []string{dataKeyName, restoredAtName} {
+		if !slices.Contains(svc.Secrets, name) {
+			svc.Secrets = append(svc.Secrets, name)
+		}
+	}
+	if svc.Environment == nil {
+		svc.Environment = map[string]string{}
+	}
+	svc.Environment["VOS_DATA_KEY_FILE"] = "/run/secrets/" + dataKeyName
+	svc.Environment["VOS_RESTORED_AT_FILE"] = "/run/secrets/" + restoredAtName
 	return nil
 }
 

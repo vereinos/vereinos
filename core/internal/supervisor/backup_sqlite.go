@@ -681,6 +681,9 @@ func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarge
 		return fmt.Errorf("restore of module %s failed after its data volume was removed (%v). The module stays stopped, so it does not start with empty data. Running the same restore again is safe; to go back to the data from before instead: vos-supervisor backup restore %s --identity <file>",
 			id, err, before.Path)
 	}
+	if err := markRestored(t.dir, id, m.CreatedAt); err != nil {
+		return markedRestored(id, "run the same restore again", err)
+	}
 	if err := startModule(ctx, env, t.dir, st); err != nil {
 		return fmt.Errorf("the data of module %s is restored, but the module did not start: %w", id, err)
 	}

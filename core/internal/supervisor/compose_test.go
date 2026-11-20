@@ -93,7 +93,7 @@ func TestComposeHardening(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := parseManifest(t, tc.manifest)
 			image := m.Image + "@" + testDigest
-			out, err := Compose(m, image, DBFiles{}, nil)
+			out, err := Compose(m, image, DBFiles{}, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -157,7 +157,7 @@ func TestComposeGolden(t *testing.T) {
 	}
 	for golden, raw := range cases {
 		m := parseManifest(t, raw)
-		out, err := Compose(m, m.Image+"@"+testDigest, testDBFiles(t), nil)
+		out, err := Compose(m, m.Image+"@"+testDigest, testDBFiles(t), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,7 @@ func TestComposeGolden(t *testing.T) {
 func TestComposePostgres(t *testing.T) {
 	db := testDBFiles(t)
 	m := parseManifest(t, imkereiPG(t))
-	out, err := Compose(m, m.Image+"@"+testDigest, db, nil)
+	out, err := Compose(m, m.Image+"@"+testDigest, db, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestComposePostgres(t *testing.T) {
 
 	// Egress opens only the module network; the database stays internal.
 	m.Egress = true
-	out, err = Compose(m, m.Image+"@"+testDigest, db, nil)
+	out, err = Compose(m, m.Image+"@"+testDigest, db, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestComposeEscapesDollar(t *testing.T) {
 	db := testDBFiles(t)
 	db.Password = filepath.Join(filepath.Dir(db.Password), "a$b", "db_password")
 	m := parseManifest(t, imkereiPG(t))
-	out, err := Compose(m, m.Image+"@"+testDigest, db, nil)
+	out, err := Compose(m, m.Image+"@"+testDigest, db, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,24 +308,24 @@ func TestComposeEscapesDollar(t *testing.T) {
 func TestComposeRefuses(t *testing.T) {
 	m := parseManifest(t, imkerei(t))
 	for _, image := range []string{"codeberg.org/oerm/vereinos-imkerei", "codeberg.org/oerm/vereinos-imkerei:2026.10.0", "x@sha256:abc"} {
-		if _, err := Compose(m, image, DBFiles{}, nil); err == nil {
+		if _, err := Compose(m, image, DBFiles{}, nil, nil); err == nil {
 			t.Errorf("Compose(%q): want error for an image without digest", image)
 		}
 	}
-	if _, err := Compose(m, testDigest, DBFiles{}, nil); err != nil {
+	if _, err := Compose(m, testDigest, DBFiles{}, nil, nil); err != nil {
 		t.Errorf("image ID: %v", err)
 	}
 	m.Database = "postgres"
-	if _, err := Compose(m, "x@"+testDigest, DBFiles{}, nil); err == nil {
+	if _, err := Compose(m, "x@"+testDigest, DBFiles{}, nil, nil); err == nil {
 		t.Error("postgres without database files: want error")
 	}
 	db := testDBFiles(t)
 	db.Password = "secrets/imkerei/db_password"
-	if _, err := Compose(m, "x@"+testDigest, db, nil); err == nil {
+	if _, err := Compose(m, "x@"+testDigest, db, nil, nil); err == nil {
 		t.Error("postgres with a relative path: want error")
 	}
 	m.ID = "pg-stat"
-	if _, err := Compose(m, "x@"+testDigest, testDBFiles(t), nil); err == nil {
+	if _, err := Compose(m, "x@"+testDigest, testDBFiles(t), nil, nil); err == nil {
 		t.Error("reserved name: want error")
 	}
 }

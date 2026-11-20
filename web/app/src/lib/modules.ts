@@ -202,6 +202,7 @@ export const JOB_CODES = [
   'update_unsupported',
   'not_newer',
   'publisher_differs',
+  'data_key_changed',
 ] as const;
 export type JobCode = (typeof JOB_CODES)[number];
 

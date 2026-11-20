@@ -227,6 +227,19 @@ type jobRequest struct {
 	ManifestSHA256 *string            `json:"manifest_sha256"`
 	Publisher      *string            `json:"publisher"`
 	Consent        *[]string          `json:"consent"`
+	// DataKey is the data key of a module with "data_key": true,
+	// base64url; only for install and update. Never logged.
+	DataKey *string `json:"data_key"`
+}
+
+// dataKey returns the decoded data key, nil without one; decodeJobRequest
+// has checked it.
+func (in jobRequest) dataKey() []byte {
+	if in.DataKey == nil {
+		return nil
+	}
+	k, _ := decodeDataKey(*in.DataKey)
+	return k
 }
 
 // bound reports whether the request names a version, manifest hash or
@@ -318,12 +331,13 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		signIn := in.signIn()
 		// Sign-in needs a surface: the module opens at module_url. The
 		// port of a relay over TCP comes from the range of serve only.
-		if (signIn != nil && entry.m.Ingress == nil) || !checkRelayPort(h.devRelayPorts, entry.m.Ingress != nil, in.RelayPort) {
+		if (signIn != nil && entry.m.Ingress == nil) || !checkRelayPort(h.devRelayPorts, entry.m.Ingress != nil, in.RelayPort) ||
+			(in.DataKey != nil && !entry.m.DataKey) {
 			writeStatusError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
 		opts := installOptions{manifest: entry.path, noPull: h.noPull, allowRootful: h.allowRootful, dir: h.dir,
-			ingressDir: h.ingressDir, signIn: signIn, fromCatalog: true, imagePin: entry.pin}
+			ingressDir: h.ingressDir, signIn: signIn, fromCatalog: true, imagePin: entry.pin, dataKey: in.dataKey()}
 		if p := entry.publisherName(); p != catalogPublisher {
 			opts.publisher = p
 		}
@@ -355,11 +369,16 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 			return createBackups(ctx, h.env, h.log, h.dir, id, all, backupOptions{keepDays: backup.DefaultKeepDays, recipients: h.recipients})
 		}
 	case ActionUpdate:
-		if _, ok := h.boundEntry(w, in); !ok {
+		entry, ok := h.boundEntry(w, in)
+		if !ok {
+			return
+		}
+		if in.DataKey != nil && !entry.m.DataKey {
+			writeStatusError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
 		o := updateOptions{catalog: h.catalog, recipients: h.recipients, noPull: h.noPull, allowRootful: h.allowRootful,
-			version: *in.Version, manifestSHA256: *in.ManifestSHA256}
+			version: *in.Version, manifestSHA256: *in.ManifestSHA256, dataKey: in.dataKey()}
 		if in.Consent != nil {
 			o.consent = slices.Clone(*in.Consent)
 		}
@@ -469,6 +488,11 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 	}
 	if in.Consent != nil && in.Action != ActionUpdate {
 		return in, http.StatusBadRequest, "invalid_request"
+	}
+	if in.DataKey != nil {
+		if _, ok := decodeDataKey(*in.DataKey); !ok || (in.Action != ActionInstall && in.Action != ActionUpdate) {
+			return in, http.StatusBadRequest, "invalid_request"
+		}
 	}
 	if in.Action == ActionTransport {
 		return in, http.StatusBadRequest, checkTransport(in)
