@@ -268,6 +268,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge V3a Modul-Datenschlüssel – cb96bd1 – Supervisor (secrets/<id>/data_key 0644 in 0700, restored_at), Manifest-Feld data_key; VM: Container uid 65532 liest Secrets unter rootless Docker, restored_at im laufenden Container sichtbar
 - [ ] Kern K3-ii Assistent Backup außer Haus – b372bb36 – Deployment (vos-backup-offsite-setup.path/.service root mit CAP_DAC_OVERRIDE, RuntimeDirectory=vereinos in vos-core.service), Zugang (Verbindungstest, SSRF-Schutz); VM-Schritte in docs/abnahme-debian-vm.md
 - [ ] Vereinsstruktur Teil 4-ii – 0c2d8486 – Zugang und Rechte (/me/rights.scoped, roles?principal=.scoped, topbar-Kachel über Scope)
+- [ ] Beiträge V3b core.key-Schutz – fdf1f3e4 – Start des Kerns (Exit 2 ohne core.key bei vorhandener core.db), neuer Befehl --new-core-key; VM: Verhalten bei fehlendem core.key und Wiederherstellung nach docs/backup.md einmal durchspielen
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -769,7 +770,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
   - [ ] Beiträge V1-2: subject_kind=member in Lösch-/Auskunftsverträgen, alle Auslöser (Antrag, Fristlauf, vos members erase, replayErasures nach Restore – auch ohne Mitgliedszeile), EnqueueTx mit Modul-Teilen, Auskunft für Mitglieder ohne Konto per Pseudonym, Freigabe core.memberships.read/core.register.read mit Datenschutz-Doku, vosconform; Migration für erasure_parts.subject_kind
 - [x] Beiträge V3a: Kern leitet Modul-Datenschlüssel ab (deriveKey, HKDF), Supervisor legt ihn in moduleSecretsDir ab; Markierung restored_at bei Restore/Update-Schnappschuss (docs/konzept-beitraege.md Abschnitt 9/10; ≤ 12 AK) (job beitraege-v3a-datenschluessel-abef)
   - [ ] Kleinkram V3a: Fehlertext data_key_changed mit nächstem Schritt (Kern-Backup einspielen/technische Betreuung) und ohne Fachwörter; consent_required de/en angleichen; sdk/datenschluessel.md: Verhalten bei fehlendem/falsch langem Schlüssel; Kommentar state.go umbrechen
-- [~] Beiträge V3b: kein stiller neuer core.key bei Moduldaten (--new-core-key), docs/backup.md Datenverlust und Wiederherstellung – nach V3a (≤ 12 AK) (job beitraege-v3b-corekey-schutz-3a78)
+- [x] Beiträge V3b: kein stiller neuer core.key bei Moduldaten (--new-core-key), docs/backup.md Datenverlust und Wiederherstellung – nach V3a (≤ 12 AK) (job beitraege-v3b-corekey-schutz-3a78)
+  - [ ] Kleinkram V3b: docs/backup.md Weg (b) – Schlüssel in lokalem, nicht synchronisiertem Temp-Verzeichnis entpacken und gleich nach install löschen; Prüfprotokoll-Eintrag bei --new-core-key (später); backup restore --key-only
 - [ ] Beiträge B1a: Modul-Gerüst modules/beitraege, settings ohne Gläubiger, Sätze, Ermäßigungen, Zahler – nach V1 (docs/konzept-beitraege.md; ≤ 12 AK)
 - [ ] Beiträge B1b: Sollstellung mit Vorschau und Pseudonym-Sperre, Storno/Korrektur, Zahlungen von Hand, Guthaben, offene Posten, Erase/Export – nach B1a; Mensch-Prüfpunkt R6 vor Merge (≤ 12 AK)
 - [ ] Beiträge B2a: Mandate Backend (Verschlüsselung, key_check, IBAN-Prüfung, holder_member, audit IBAN_SHOWN, Fristlauf) – nach B1b, V3a, V3b; Mensch-Prüfpunkte R5, R7 (≤ 12 AK)
