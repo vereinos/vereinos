@@ -340,7 +340,7 @@ func TestLimits(t *testing.T) {
 		if err := tx.Commit(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: Target{TargetDepartment, top}, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, ErrRateLimited) {
+		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: Target{TargetDepartment, top}, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitRecipients) {
 			t.Fatalf("2001 recipients: %v", err)
 		}
 	})
@@ -351,7 +351,7 @@ func TestLimits(t *testing.T) {
 		for range MaxQueued {
 			f.create(everyone, target)
 		}
-		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, ErrRateLimited) {
+		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitQueued) {
 			t.Fatalf("4th waiting run: %v", err)
 		}
 		f.drain(f.svc)
@@ -359,7 +359,7 @@ func TestLimits(t *testing.T) {
 			f.create(everyone, target)
 		}
 		f.drain(f.svc)
-		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, ErrRateLimited) {
+		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitPerDay) {
 			t.Fatalf("6th run of the day: %v", err)
 		}
 		other := audit.Actor{Type: audit.ActorUser, ID: "acc-other"}
@@ -448,4 +448,88 @@ func TestObject(t *testing.T) {
 	if es := entries(t, f, ActionObjection); len(es) != 1 || es[0].Target != (audit.Target{Type: "member", ID: m}) || es[0].Details["source"] != SourceLink {
 		t.Fatalf("audit = %+v", es)
 	}
+}
+
+func TestLimiterFull(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	for _, tc := range []struct {
+		name     string
+		openFull bool
+		want     bool
+	}{
+		{"closed", false, false},
+		{"open", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newLimiter(1, clock, tc.openFull)
+			l.maxKeys = 1
+			if ok, _ := l.allow("a"); !ok {
+				t.Fatal("first key refused")
+			}
+			if ok, _ := l.allow("b"); ok != tc.want {
+				t.Fatalf("new key when full = %v, want %v", ok, tc.want)
+			}
+			if ok, _ := l.allow("a"); ok {
+				t.Fatal("known key over its limit passed")
+			}
+		})
+	}
+}
+
+// Skipped members do not wait for the pace; an objection that comes in
+// during the wait still counts.
+func TestPaceSkipsAndRechecks(t *testing.T) {
+	setup := func(t *testing.T) (*fixture, string, []string) {
+		f := newFixture(t)
+		top := f.dept("Alle", "")
+		var mailed []string
+		for i := range 12 {
+			email := ""
+			if i < 2 {
+				email = "m" + string(rune('a'+i)) + "@example.net"
+			}
+			m := f.member("M", email, "")
+			f.join(m, top)
+			switch {
+			case i < 2:
+				mailed = append(mailed, m)
+			case i%2 == 0:
+				f.object(m)
+			}
+		}
+		return f, f.create(everyone, Target{TargetDepartment, top}), mailed
+	}
+	t.Run("no wait for skipped", func(t *testing.T) {
+		f, id, _ := setup(t)
+		start := f.clock.now()
+		f.drain(f.svc)
+		// After a start the first mail waits a full gap, too.
+		if d := f.clock.now().Sub(start); d != 2*gap {
+			t.Fatalf("waited %v for 2 mails, want %v", d, 2*gap)
+		}
+		if r := f.run(id); r.Sent != 2 || r.SkippedObjection != 5 || r.SkippedNoAddress != 5 {
+			t.Fatalf("run = %+v", r)
+		}
+	})
+	t.Run("objection during the wait", func(t *testing.T) {
+		f, id, mailed := setup(t)
+		f.svc.sleep = func(ctx context.Context, d time.Duration) error {
+			if len(f.box.mails()) == 1 {
+				for _, m := range mailed {
+					f.object(m)
+				}
+			}
+			return f.clock.sleep(ctx, d)
+		}
+		f.drain(f.svc)
+		if r := f.run(id); r.Sent != 1 || r.SkippedObjection != 6 || len(f.box.mails()) != 1 {
+			t.Fatalf("run = %+v, %d mails", r, len(f.box.mails()))
+		}
+	})
+}
+
+func isLimit(err error, limit string) bool {
+	var rerr *RateLimitError
+	return errors.Is(err, ErrRateLimited) && errors.As(err, &rerr) && rerr.Limit == limit
 }

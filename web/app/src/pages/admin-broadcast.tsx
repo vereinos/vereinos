@@ -197,6 +197,7 @@ function IntroCard({ onDone, onLater, onNotNow }: { onDone: () => void; onLater:
         <li>{t('broadcast.wizard.objection')}</li>
         <li>{t('broadcast.wizard.stored')}</li>
         <li>{t('broadcast.wizard.scope')}</li>
+        <li>{t('broadcast.wizard.mandatory')}</li>
       </ul>
       <div className="flex flex-wrap gap-3">
         <Button onClick={onDone}>{t('broadcast.wizard.start')}</Button>
@@ -287,6 +288,9 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
         return '';
       }
       const known = ['not_found', 'rate_limited', 'no_recipients', 'not_configured', 'password_missing', 'forbidden', 'network'];
+      if (err.code === 'rate_limited' && ['recipients', 'per_day', 'queued'].includes(err.fields.limit ?? '')) {
+        return t(`broadcast.error.limit.${err.fields.limit}`);
+      }
       if (known.includes(err.code)) return t(`broadcast.error.${err.code}`);
     }
     return t('broadcast.error.generic');
@@ -470,6 +474,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
             <li>{t('broadcast.preview.noAddress', { count: preview.noAddress })}</li>
             <li>{t('broadcast.preview.objected', { count: preview.objected })}</li>
           </ul>
+          {preview.objected > 0 && <p className="text-body-large">{t('broadcast.preview.objectedNote')}</p>}
           <div className="flex flex-col gap-2 rounded-medium border border-outline-variant p-4">
             <p className="text-title-medium break-words">{draft.subject}</p>
             <p className="text-body-medium break-words whitespace-pre-wrap">{draft.text}</p>

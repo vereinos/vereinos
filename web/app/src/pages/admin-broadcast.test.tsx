@@ -35,7 +35,13 @@ const RUN = {
   finished_at: null,
 };
 
-function setup({ targets = TARGETS as Record<string, unknown>, runs = [RUN] as unknown[], fresh = true, rights }: { targets?: Record<string, unknown>; runs?: unknown[]; fresh?: boolean; rights?: unknown } = {}) {
+function setup({
+  targets = TARGETS as Record<string, unknown>,
+  runs = [RUN] as unknown[],
+  fresh = true,
+  rights,
+  create,
+}: { targets?: Record<string, unknown>; runs?: unknown[]; fresh?: boolean; rights?: unknown; create?: () => Response } = {}) {
   let confirmed = fresh;
   let current = runs;
   const bodies: Record<string, unknown>[] = [];
@@ -52,6 +58,7 @@ function setup({ targets = TARGETS as Record<string, unknown>, runs = [RUN] as u
       },
       'POST /api/v1/mail/broadcasts': (init) => {
         if (!confirmed) return jsonResponse({ error: 'reauth_required' }, 403);
+        if (create) return create();
         bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
         current = [{ ...RUN, id: 'r2', status: 'queued', sent: 0 }, ...current];
         return jsonResponse({ id: 'r2' }, 202);
@@ -113,6 +120,7 @@ describe('club mail page', () => {
     expect(main().querySelector('h1')?.textContent).toBe('Rundmail');
     const intro = main().querySelector('[data-intro]');
     expect(intro?.textContent).toContain('Jedes Mitglied bekommt eine eigene E-Mail.');
+    expect(intro?.textContent).toContain('Einladungen zur Mitgliederversammlung');
     expect(main().querySelector('select[name="target"]')).toBeNull();
     await click(button(main(), 'Später'));
     expect(main().querySelector('[data-intro]')).toBeNull();
@@ -150,6 +158,7 @@ describe('club mail page', () => {
     expect(counts).toContain('12 Mitglieder von Fußball bekommen die Rundmail.');
     expect(counts).toContain('3 Mitglieder haben keine E-Mail-Adresse und bekommen nichts.');
     expect(counts).toContain('2 Mitglieder haben Rundmails abbestellt.');
+    expect(main().textContent).toContain('Wer abbestellt hat, bekommt auch diese Rundmail nicht.');
     expect(main().textContent).toContain('Du bekommst diese Rundmail als Mitglied von TSV Musterstadt, Fußball.');
     expect(main().textContent).toContain('Keine Rundmails mehr bekommen');
     // Nothing went out so far.
@@ -169,6 +178,23 @@ describe('club mail page', () => {
     expect(main().querySelector('[data-message]')?.textContent).toContain('Die Rundmail ist unterwegs.');
     expect(main().querySelectorAll('[data-run]')).toHaveLength(2);
     expect(main().textContent).toContain('Schritt 1 von 3');
+  });
+
+  it('names the limit that was reached', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    setup({ create: () => jsonResponse({ error: 'rate_limited', fields: { limit: 'per_day' } }, 429) });
+    await open();
+    await choose(main().querySelector<HTMLSelectElement>('select[name="target"]'), 'department:d1');
+    await click(button(main(), 'Weiter'));
+    await type(main().querySelector('input[name="subject"]'), 'Training fällt aus');
+    await typeArea(main().querySelector('textarea[name="text"]'), 'Hallo');
+    await click(button(main(), 'Vorschau ansehen'));
+    await flush();
+    await click(button(main(), 'Senden'));
+    await click(button(openDialog(), 'Jetzt senden'));
+    await flush();
+    expect(main().textContent).toContain('Du hast in den letzten 24 Stunden schon 5 Rundmails angelegt.');
+    expect(main().textContent).not.toContain('3 dürfen gleichzeitig warten');
   });
 
   it('lists the runs with their counters and cancels an open one', async () => {

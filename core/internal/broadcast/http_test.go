@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -195,18 +196,68 @@ func TestUnsubscribe(t *testing.T) {
 	if es := entries(t, f, ActionObjection); len(es) != 1 || es[0].Details["source"] != SourceLink || es[0].Target.ID != m {
 		t.Fatalf("audit = %+v", es)
 	}
-	// 8 requests so far; the 9th and 10th pass, the 11th not.
-	for i := 9; i <= 10; i++ {
+	// Invalid tokens count per address: 5 so far (goneToken is valid), the
+	// 6th to 10th pass, the 11th not.
+	for i := 6; i <= 10; i++ {
 		if status, _ := a.do("POST", UnsubscribePath+"/x", nil); status != 204 {
 			t.Fatalf("request %d: %d", i, status)
 		}
 	}
-	if status, body := a.do("POST", UnsubscribePath+"/"+token, nil); status != 429 || body["error"] != "too_many_requests" {
+	if status, body := a.do("POST", UnsubscribePath+"/x", nil); status != 429 || body["error"] != "too_many_requests" {
 		t.Fatalf("11th: %d %v", status, body)
+	}
+	// A valid token from the same address still passes; it counts per
+	// member: 2 so far, the 3rd to 10th pass, the 11th not.
+	for i := 3; i <= 10; i++ {
+		if status, _ := a.do("POST", UnsubscribePath+"/"+token, nil); status != 204 {
+			t.Fatalf("valid %d: %d", i, status)
+		}
+	}
+	if status, body := a.do("POST", UnsubscribePath+"/"+token, nil); status != 429 || body["error"] != "too_many_requests" {
+		t.Fatalf("valid 11th: %d %v", status, body)
+	}
+	if es := entries(t, f, ActionObjection); len(es) != 1 {
+		t.Fatalf("repeated tokens: %d audit entries", len(es))
 	}
 	f.clock.advance(time.Minute)
 	if status, _ := a.do("POST", UnsubscribePath+"/x", nil); status != 204 {
 		t.Fatalf("a minute later: %d", status)
+	}
+}
+
+// Many members of one mail provider unsubscribe at once from the same
+// address; a flood of invalid tokens from other addresses fills the
+// address limiter. Neither refuses a valid token.
+func TestUnsubscribeValidNotLimitedPerAddress(t *testing.T) {
+	f := newFixture(t)
+	h, err := NewHandler(f.svc, auth{err: access.ErrUnauthenticated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := api{t: t, h: h}
+	hh := h.(*handler)
+	hh.addrs.maxKeys, hh.members.maxKeys = 3, 3
+	for i := range 3 {
+		r := httptest.NewRequest("POST", UnsubscribePath+"/x", nil)
+		r.RemoteAddr = fmt.Sprintf("198.51.100.%d:1234", i+1)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 204 {
+			t.Fatalf("invalid %d: %d", i, w.Code)
+		}
+	}
+	// Full: a new address with an invalid token is refused.
+	if status, _ := a.do("POST", UnsubscribePath+"/x", nil); status != 429 {
+		t.Fatalf("invalid with full limiter: %d", status)
+	}
+	for i := range 2 * unsubscribePerMin {
+		m := f.member(fmt.Sprintf("M%d", i), fmt.Sprintf("m%d@example.net", i), "")
+		if status, _ := a.do("POST", UnsubscribePath+"/"+f.svc.Token(m), nil); status != 204 {
+			t.Fatalf("member %d: %d", i, status)
+		}
+		if o, err := f.svc.ObjectionOf(f.ctx, m); err != nil || o == nil {
+			t.Fatalf("member %d: no objection (%v)", i, err)
+		}
 	}
 }
 
@@ -301,5 +352,21 @@ func TestMessageGolden(t *testing.T) {
 	m := Compose("de", "", "", "s", "t", "http://127.0.0.1:8300/abmelden#T", "")
 	if m.Unsubscribe != "" || !strings.Contains(m.Text, "http://127.0.0.1:8300/abmelden#T") || !strings.Contains(m.Text, "Empfängerkreis gelöscht") {
 		t.Fatalf("message = %+v", m)
+	}
+}
+
+// The answer to a reached limit names that limit.
+func TestCreateRateLimitedNamesLimit(t *testing.T) {
+	f := newFixture(t)
+	c := f.club()
+	for range MaxQueued {
+		f.create(everyone, Target{TargetDepartment, c.top})
+	}
+	a := f.api(fresh(sender.ID, everyone))
+	status, body := a.do("POST", Prefix, map[string]any{"target": map[string]string{"kind": "department", "id": c.top},
+		"subject": "s", "text": "t", "lang": "de"})
+	fields, _ := body["fields"].(map[string]any)
+	if status != 429 || body["error"] != "rate_limited" || fields["limit"] != LimitQueued {
+		t.Fatalf("%d %v", status, body)
 	}
 }

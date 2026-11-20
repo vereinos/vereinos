@@ -4691,6 +4691,7 @@
       "objection": "Unter jeder Rundmail steht ein Link zum Abmelden. Wer sich abmeldet, bekommt keine Rundmails mehr.",
       "stored": "Betreff und Text werden nach dem Versand gelöscht. Es bleiben nur Zahlen: wie viele E-Mails rausgingen.",
       "scope": "Du kannst nur an die Abteilungen schreiben, für die du das Recht hast. Gruppen gehen nur mit dem Recht für den ganzen Verein.",
+      "mandatory": "Die Rundmail ist für freiwillige Mitteilungen. Einladungen zur Mitgliederversammlung und andere Mitteilungen, die die Satzung vorschreibt, schickst du bitte auf dem Weg, den die Satzung vorsieht: Wer Rundmails abbestellt hat, bekommt sie hier nicht.",
       "start": "Verstanden, los geht's",
       "later": "Später",
       "notNow": "Jetzt nicht",
@@ -4728,6 +4729,7 @@
       "noAddress_other": "{{count}} Mitglieder haben keine E-Mail-Adresse und bekommen nichts.",
       "objected_one": "{{count}} Mitglied hat Rundmails abbestellt.",
       "objected_other": "{{count}} Mitglieder haben Rundmails abbestellt.",
+      "objectedNote": "Wer abbestellt hat, bekommt auch diese Rundmail nicht. Ist sie wichtig, erreiche diese Mitglieder auf anderem Weg, etwa per Brief oder Telefon.",
       "footerLabel": "Diesen Hinweis fügt VereinOS unten an:",
       "nobody": "Niemand würde die Rundmail bekommen. Wähle eine andere Abteilung oder Gruppe."
     },
@@ -4755,6 +4757,11 @@
       "fields": "Bitte prüfe Betreff und Text.",
       "not_found": "Diese Abteilung oder Gruppe gibt es nicht oder sie liegt nicht in deinem Bereich.",
       "rate_limited": "Gerade geht keine weitere Rundmail: höchstens 5 am Tag je Person, 3 dürfen gleichzeitig warten, und höchstens 2 000 Empfänger. Versuche es später erneut.",
+      "limit": {
+        "recipients": "An so viele Mitglieder geht keine Rundmail: höchstens 2 000 Empfänger. Wähle eine kleinere Abteilung oder Gruppe.",
+        "per_day": "Du hast in den letzten 24 Stunden schon 5 Rundmails angelegt. Mehr geht nicht, versuche es morgen erneut.",
+        "queued": "Gerade warten schon 3 Rundmails auf den Versand. Versuche es in ein paar Minuten erneut."
+      },
       "no_recipients": "Niemand würde die Rundmail bekommen.",
       "not_configured": "Der Verein hat kein E-Mail-Postfach eingerichtet.",
       "password_missing": "Das Passwort des Vereinspostfachs fehlt.",
@@ -4786,8 +4793,8 @@
     "textNoClub": "Du bekommst keine Rundmails deines Vereins mehr, sobald du auf den Knopf drückst.",
     "note": "Persönliche Nachrichten, etwa Einladungen zu deinem Konto, kommen weiterhin.",
     "confirm": "Keine Rundmails mehr bekommen",
-    "done": "Erledigt. Du bekommst keine Rundmails mehr von {{club}}. Möchtest du sie wieder bekommen, sag dem Vorstand Bescheid.",
-    "doneNoClub": "Erledigt. Du bekommst keine Rundmails mehr. Möchtest du sie wieder bekommen, sag dem Vorstand Bescheid.",
+    "done": "Erledigt. Du bekommst keine Rundmails mehr von {{club}}. Möchtest du sie wieder bekommen, antworte auf eine Rundmail oder sprich jemanden aus dem Vorstand an.",
+    "doneNoClub": "Erledigt. Du bekommst keine Rundmails mehr. Möchtest du sie wieder bekommen, antworte auf eine Rundmail oder sprich jemanden aus dem Vorstand an.",
     "noToken": "Der Link ist unvollständig. Öffne ihn bitte direkt aus der E-Mail.",
     "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
     "rateLimited": "Zu viele Versuche. Bitte warte eine Minute und versuche es erneut."

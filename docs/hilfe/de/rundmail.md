@@ -10,11 +10,13 @@ So geht es:
 2. Schreib Betreff und Text. Nur Text, keine Bilder oder Anhänge.
 3. Sieh dir die Vorschau an: wie viele Mitglieder die Rundmail bekommen, wie vielen eine Adresse fehlt und wie viele Rundmails abbestellt haben. Erst **Senden** verschickt etwas. VereinOS fragt dann noch einmal nach deinem Passkey oder Code.
 
-Jedes Mitglied bekommt eine eigene E-Mail, niemand sieht die Adressen der anderen. Ausgetretene Mitglieder bekommen nichts. VereinOS schickt höchstens 20 E-Mails pro Minute; bei vielen Empfängern dauert es also eine Weile. Unten auf der Seite siehst du, wie weit der Versand ist, und kannst ihn abbrechen. Betreff und Text löscht VereinOS, sobald der Versand vorbei ist.
+Jedes Mitglied bekommt eine eigene E-Mail, niemand sieht die Adressen der anderen. Ausgetretene Mitglieder bekommen nichts. VereinOS schickt höchstens 20 E-Mails pro Minute; bei vielen Empfängern dauert es also eine Weile. Unten auf der Seite siehst du, wie weit der Versand ist, und kannst ihn abbrechen. Bricht der Versand ab, zählen alle noch nicht verschickten E-Mails als fehlgeschlagen; die Zahlen können dann zusammen mehr ergeben als die Empfänger beim Anlegen. Betreff und Text löscht VereinOS, sobald der Versand vorbei ist.
 
 ## Abmelden {#abmelden}
 
-Unter jeder Rundmail steht ein Link **Keine Rundmails mehr bekommen**. Wer ihn öffnet und auf den Knopf drückt, bekommt keine Rundmails mehr. Wer sie wieder bekommen möchte, sagt dem Vorstand Bescheid.
+Unter jeder Rundmail steht ein Link **Keine Rundmails mehr bekommen**. Wer ihn öffnet und auf den Knopf drückt, bekommt keine Rundmails mehr. Wer sie wieder bekommen möchte, antwortet auf eine Rundmail oder spricht jemanden aus dem Vorstand an.
+
+Die Rundmail ist deshalb nur für freiwillige Mitteilungen. Einladungen zur Mitgliederversammlung und andere Mitteilungen, die die Satzung vorschreibt, schickst du bitte auf dem Weg, den die Satzung vorsieht: Wer Rundmails abbestellt hat, bekommt sie hier nicht. Die Vorschau zeigt, wie viele das sind.
 
 ## Grenzen {#grenzen}
 

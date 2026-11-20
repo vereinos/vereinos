@@ -96,24 +96,21 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("broadcast: next member: %w", err)
 	}
-	if err := s.pace(ctx); err != nil {
+	// A skipped member does not wait for the pace; one who gets a mail is
+	// checked again after the wait, so objection and address count as they
+	// are right before the mail.
+	skip, to, err := s.check(ctx, member)
+	if err == nil && skip == "" {
+		var waited bool
+		if waited, err = s.pace(ctx); err == nil && waited {
+			skip, to, err = s.check(ctx, member)
+		}
+	}
+	if err != nil {
 		return false, err
 	}
-	// Objection and address count as they are now, right before the mail.
-	var objected bool
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mail_objections WHERE member_id = ?)`, member).Scan(&objected); err != nil {
-		return false, fmt.Errorf("broadcast: objection: %w", err)
-	}
-	if objected {
-		_, err := s.take(ctx, r.id, member, "skipped_objection")
-		return true, err
-	}
-	to, err := s.addresses.EmailOf(ctx, member)
-	if err != nil {
-		return false, fmt.Errorf("broadcast: address: %w", err)
-	}
-	if to == "" {
-		_, err := s.take(ctx, r.id, member, "skipped_no_address")
+	if skip != "" {
+		_, err := s.take(ctx, r.id, member, skip)
 		return true, err
 	}
 	msg, err := s.message(ctx, r, member)
@@ -149,15 +146,36 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// pace waits until gap has passed since the last mail.
-func (s *Service) pace(ctx context.Context) error {
+// check returns the column a member is skipped in (objection or no
+// address), or the address to send to.
+func (s *Service) check(ctx context.Context, member string) (skip, to string, err error) {
+	var objected bool
+	if err := s.st.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mail_objections WHERE member_id = ?)`, member).Scan(&objected); err != nil {
+		return "", "", fmt.Errorf("broadcast: objection: %w", err)
+	}
+	if objected {
+		return "skipped_objection", "", nil
+	}
+	to, err = s.addresses.EmailOf(ctx, member)
+	if err != nil {
+		return "", "", fmt.Errorf("broadcast: address: %w", err)
+	}
+	if to == "" {
+		return "skipped_no_address", "", nil
+	}
+	return "", to, nil
+}
+
+// pace waits until gap has passed since the last mail and reports whether
+// it waited.
+func (s *Service) pace(ctx context.Context) (bool, error) {
 	if s.lastSend.IsZero() {
-		return nil
+		return false, nil
 	}
 	if wait := s.lastSend.Add(gap).Sub(s.now()); wait > 0 {
-		return s.sleep(ctx, wait)
+		return true, s.sleep(ctx, wait)
 	}
-	return nil
+	return false, nil
 }
 
 // take removes member from the queue of run and counts it in column; it

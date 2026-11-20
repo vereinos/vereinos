@@ -110,6 +110,22 @@ func (e *ValidationError) Error() string {
 	return fmt.Sprintf("broadcast: invalid input in %d field(s)", len(e.Fields))
 }
 
+// The limits a RateLimitError names.
+const (
+	LimitRecipients = "recipients"
+	LimitPerDay     = "per_day"
+	LimitQueued     = "queued"
+)
+
+// RateLimitError names the limit that was reached; it is ErrRateLimited.
+type RateLimitError struct {
+	Limit string
+}
+
+func (e *RateLimitError) Error() string { return "broadcast: rate limited: " + e.Limit }
+
+func (e *RateLimitError) Is(target error) bool { return target == ErrRateLimited }
+
 // Addresses reads the address stored with a member: "" if there is none or
 // the field is turned off (members.Service.EmailOf).
 type Addresses interface {
@@ -444,7 +460,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, i
 	}
 	switch {
 	case c.Recipients > MaxRecipients:
-		return "", ErrRateLimited
+		return "", &RateLimitError{LimitRecipients}
 	case c.Recipients == 0:
 		return "", ErrNoRecipients
 	}
@@ -458,8 +474,11 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, i
 			by.ID, now.Add(-24*time.Hour).UTC().Format(time.RFC3339)).Scan(&mine, &queued); err != nil {
 			return fmt.Errorf("broadcast: limits: %w", err)
 		}
-		if mine >= MaxPerDay || queued >= MaxQueued {
-			return ErrRateLimited
+		if mine >= MaxPerDay {
+			return &RateLimitError{LimitPerDay}
+		}
+		if queued >= MaxQueued {
+			return &RateLimitError{LimitQueued}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO mail_broadcasts
 			(id, created_by, target_kind, target_id, lang, subject, text, status, recipients, created_at)

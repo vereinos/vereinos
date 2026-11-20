@@ -1,7 +1,6 @@
 package broadcast
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -34,20 +33,25 @@ const maxBody = 160 << 10
 var unsubscriber = audit.Actor{Type: audit.ActorSystem, ID: "mail.unsubscribe"}
 
 type handler struct {
-	svc   *Service
-	auth  access.Authorizer
-	mux   *routes.Mux
-	addrs *limiter
+	svc  *Service
+	auth access.Authorizer
+	mux  *routes.Mux
+	// addrs limits invalid unsubscribe tokens per client address,
+	// members limits valid ones per member.
+	addrs   *limiter
+	members *limiter
 }
 
 // NewHandler serves the runs under Prefix (core.mail.broadcast with its
 // scope; sending needs a freshly confirmed session) and the unsubscribe
-// link under UnsubscribePath (no session, rate-limited per address).
+// link under UnsubscribePath (no session; invalid tokens are rate-limited
+// per address, valid ones per member).
 func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	if svc == nil || auth == nil {
 		return nil, errors.New("broadcast: handler needs a service and an authorizer")
 	}
-	h := &handler{svc: svc, auth: auth, mux: routes.NewMux(), addrs: newLimiter(unsubscribePerMin, svc.now)}
+	h := &handler{svc: svc, auth: auth, mux: routes.NewMux(), addrs: newLimiter(unsubscribePerMin, svc.now, false),
+		members: newLimiter(unsubscribePerMin, svc.now, true)}
 	h.mux.HandleFunc("GET "+Prefix+"/targets", h.authorized(h.targets))
 	h.mux.HandleFunc("POST "+Prefix+"/preview", h.authorized(h.preview))
 	h.mux.HandleFunc("POST "+Prefix, h.authorized(h.create))
@@ -222,28 +226,13 @@ func (h *handler) cancel(w http.ResponseWriter, r *http.Request, c caller) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Unsubscribe sets the objection of the member of token. A token that is
-// not valid, of a member that no longer exists or who objected before
-// changes nothing; the caller cannot tell these apart.
-func (s *Service) Unsubscribe(ctx context.Context, token string) error {
-	id, ok := s.memberOf(token)
-	if !ok {
-		return nil
-	}
-	_, err := s.Object(ctx, unsubscriber, id, SourceLink)
-	return err
-}
-
-// unsubscribePerMin is how many unsubscribe requests one address may send
-// per minute, as for signing in.
+// unsubscribePerMin is how many unsubscribe requests with an invalid token
+// one address, and with a valid token one member, may send per minute.
 const unsubscribePerMin = 10
 
 // unsubscribeJSON answers POST UnsubscribePath {"token": "…"} from the page
 // of the web app with 204, whatever the token.
 func (h *handler) unsubscribeJSON(w http.ResponseWriter, r *http.Request) {
-	if !h.allow(w, r) {
-		return
-	}
 	var in struct {
 		Token string `json:"token"`
 	}
@@ -257,15 +246,28 @@ func (h *handler) unsubscribeJSON(w http.ResponseWriter, r *http.Request) {
 // URL of List-Unsubscribe with 204, whatever the token. The body
 // ("List-Unsubscribe=One-Click") is not needed.
 func (h *handler) unsubscribeOneClick(w http.ResponseWriter, r *http.Request) {
-	if !h.allow(w, r) {
-		return
-	}
 	_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 1<<10))
 	h.unsubscribe(w, r, r.PathValue("token"))
 }
 
+// unsubscribe checks the MAC before any limit. One-click requests of a
+// large mail provider come from few addresses, so a valid token is only
+// limited per member (it is idempotent and cannot be forged without the
+// key); only invalid tokens count against the client address. A token that
+// is not valid, of a member that no longer exists or who objected before
+// changes nothing; the caller cannot tell these apart.
 func (h *handler) unsubscribe(w http.ResponseWriter, r *http.Request, token string) {
-	if err := h.svc.Unsubscribe(r.Context(), token); err != nil {
+	id, valid := h.svc.memberOf(token)
+	if !valid {
+		if h.allow(w, h.addrs, addrKey(clientaddr.From(r))) {
+			w.WriteHeader(http.StatusNoContent)
+		}
+		return
+	}
+	if !h.allow(w, h.members, id) {
+		return
+	}
+	if _, err := h.svc.Object(r.Context(), unsubscriber, id, SourceLink); err != nil {
 		// Neither path nor token: the path holds the token.
 		slog.ErrorContext(r.Context(), "broadcast: recording an objection failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", nil)
@@ -274,8 +276,8 @@ func (h *handler) unsubscribe(w http.ResponseWriter, r *http.Request, token stri
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *handler) allow(w http.ResponseWriter, r *http.Request) bool {
-	ok, wait := h.addrs.allow(addrKey(clientaddr.From(r)))
+func (h *handler) allow(w http.ResponseWriter, l *limiter, key string) bool {
+	ok, wait := l.allow(key)
 	if !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 		writeError(w, http.StatusTooManyRequests, "too_many_requests", nil)
@@ -293,7 +295,12 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", nil)
 	case errors.Is(err, ErrRateLimited):
-		writeError(w, http.StatusTooManyRequests, "rate_limited", nil)
+		var fields map[string]string
+		var rerr *RateLimitError
+		if errors.As(err, &rerr) {
+			fields = map[string]string{"limit": rerr.Limit}
+		}
+		writeError(w, http.StatusTooManyRequests, "rate_limited", fields)
 	case errors.Is(err, ErrNoRecipients):
 		writeError(w, http.StatusConflict, "no_recipients", nil)
 	case errors.Is(err, ErrFinished):

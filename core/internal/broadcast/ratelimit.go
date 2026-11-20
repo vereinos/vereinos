@@ -33,15 +33,18 @@ type limiter struct {
 	perSec    float64
 	burst     float64
 	maxKeys   int
+	openFull  bool
 	keys      map[string]*bucket
 	lastSweep time.Time
 }
 
 // newLimiter allows perMin requests per minute and key, all of them at
-// once after a quiet minute.
-func newLimiter(perMin int, now func() time.Time) *limiter {
+// once after a quiet minute. When it holds maxLimiterKeys keys, a new key
+// is refused, or let through untracked with openFull (for keys that cannot
+// be made up, such as members of valid tokens).
+func newLimiter(perMin int, now func() time.Time, openFull bool) *limiter {
 	return &limiter{now: now, perSec: float64(perMin) / 60, burst: float64(perMin), maxKeys: maxLimiterKeys,
-		keys: map[string]*bucket{}, lastSweep: now()}
+		openFull: openFull, keys: map[string]*bucket{}, lastSweep: now()}
 }
 
 // allow takes one token for key. If it may not proceed, allow returns
@@ -59,7 +62,10 @@ func (l *limiter) allow(key string) (bool, time.Duration) {
 			l.sweep(now)
 		}
 		if len(l.keys) >= l.maxKeys {
-			// Fail closed: a flood of keys must not grow memory.
+			// A flood of keys must not grow memory.
+			if l.openFull {
+				return true, 0
+			}
 			return false, time.Duration(l.burst / l.perSec * float64(time.Second))
 		}
 		b = &bucket{tokens: l.burst, last: now}

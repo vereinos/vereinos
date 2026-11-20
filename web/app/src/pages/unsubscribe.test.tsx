@@ -38,6 +38,7 @@ describe('unsubscribe page', () => {
     expect(changing(mock)).toEqual(['POST /api/v1/mail/unsubscribe']);
     expect(bodies).toEqual([{ token: 'TOKEN123' }]);
     expect(main().querySelector('[data-done]')?.textContent).toContain('Du bekommst keine Rundmails mehr von TSV Musterstadt.');
+    expect(main().querySelector('[data-done]')?.textContent).toContain('antworte auf eine Rundmail');
   });
 
   it('says so when there are too many attempts', async () => {

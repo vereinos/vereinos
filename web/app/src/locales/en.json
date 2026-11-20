@@ -4691,6 +4691,7 @@
       "objection": "Every club mail has a link to unsubscribe. Whoever unsubscribes gets no more club mail.",
       "stored": "Subject and text are deleted after sending. Only numbers stay: how many mails went out.",
       "scope": "You can only write to the departments you have the right for. Groups need the right for the whole club.",
+      "mandatory": "Club mail is for voluntary news. Please send invitations to the general meeting and other notices your statutes require the way your statutes say: whoever unsubscribed from club mail does not get them here.",
       "start": "Got it, let's start",
       "later": "Later",
       "notNow": "Not now",
@@ -4728,6 +4729,7 @@
       "noAddress_other": "{{count}} members have no e-mail address and get nothing.",
       "objected_one": "{{count}} member has unsubscribed from club mail.",
       "objected_other": "{{count}} members have unsubscribed from club mail.",
+      "objectedNote": "Whoever unsubscribed does not get this club mail either. If it matters, reach these members another way, such as by letter or phone.",
       "footerLabel": "VereinOS adds this note at the end:",
       "nobody": "Nobody would get the club mail. Choose another department or group."
     },
@@ -4755,6 +4757,11 @@
       "fields": "Please check subject and text.",
       "not_found": "This department or group does not exist or is outside your area.",
       "rate_limited": "No further club mail right now: at most 5 a day per person, 3 may wait at a time, and at most 2,000 recipients. Please try again later.",
+      "limit": {
+        "recipients": "Club mail cannot go to that many members: at most 2,000 recipients. Choose a smaller department or group.",
+        "per_day": "You already created 5 club mails in the last 24 hours. No more are possible; please try again tomorrow.",
+        "queued": "3 club mails are already waiting to be sent. Please try again in a few minutes."
+      },
       "no_recipients": "Nobody would get the club mail.",
       "not_configured": "The club has not set up a mailbox.",
       "password_missing": "The password of the club's mailbox is missing.",
@@ -4786,8 +4793,8 @@
     "textNoClub": "You get no more club mail from your club once you press the button.",
     "note": "Personal messages, such as invitations to your account, still come.",
     "confirm": "Stop getting club mails",
-    "done": "Done. You get no more club mail from {{club}}. If you want it again, tell the board.",
-    "doneNoClub": "Done. You get no more club mail. If you want it again, tell the board.",
+    "done": "Done. You get no more club mail from {{club}}. If you want it again, reply to a club mail or talk to someone on the board.",
+    "doneNoClub": "Done. You get no more club mail. If you want it again, reply to a club mail or talk to someone on the board.",
     "noToken": "The link is incomplete. Please open it straight from the mail.",
     "error": "That did not work. Please try again.",
     "rateLimited": "Too many attempts. Please wait a minute and try again."
