@@ -261,6 +261,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei W3 Aufgaben – 420bb74 – Migration imkerei 0021 (tasks, Trigger), Nutzerdaten (Export/Erase, Löschen nach 90 Tagen), neues Recht im Manifest (core.notifications.send)
 - [ ] Kern K5-i Einladung per Mail – 74d182b – Zugang (core.accounts.invite, Vorab-Abfrage), Nutzerdaten (E-Mail-Adresse an Postfach-Anbieter, Verzeichnis)
 - [ ] Imkerei W4 Königinnen – e1f605d – Migration imkerei 0022 (queens, queen_events), Nutzerdaten (Export/Erase)
+- [ ] Imkerei W5 Wanderung – 029fc4a – Migration imkerei 0023 (hive_moves), Nutzerdaten (Export/Erase, Standnamen gelöschter Stände)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -730,7 +731,9 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
   - [ ] Kleinkram W3: zweite Behandlung mit längerer Wartezeit verschiebt offene WITHDRAWAL_END-Aufgabe (später); „Folgeschritte planen“ meldet „Aufgaben angelegt“ auch ohne neue; Hinweis „Aufgaben angelegt“ bleibt stehen; aria-describedby bei gesperrtem Übernehmen nennt Offline-Grund; GROUP_CONCAT-Trenner; Gesamtlauf browsercheck bei normaler Last
 - [x] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
   - [ ] Kleinkram W4: Entfernen-Knopf destruktiv absetzen; Fake-Server liefert 409-Gründe varroaCounts/queens; Kontrast Weiß/Gelb im hellen Modus (nur dekorativ)
-- [~] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
+- [x] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
+  - [ ] Hilfeseite Imkerei Wanderung/Jahresbilanz unter docs/hilfe (W5 hat Hilfe nur in Oberfläche/README)
+  - [ ] Kleinkram W5: Rückgängig des Umzugs ohne Rückfrage; Kartenansicht der Tabelle auf schmalen Bildschirmen; Link „Umsetzen“ aus dem Formular-Hinweis
 - [x] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
 - [x] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
   - [ ] Kleinkram K1: Hilfe de/backup.md nennt noch „Kern und Supervisor“ und „Journal“; „Gesichert“ zählt Speichern/Drucken auch bei verworfenem Download; Audit-Eintrag vor Anfrage kann ohne Anfrage bleiben
