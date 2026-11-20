@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { Ellipsis } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@vereinos/ui/lib/utils';
-import { ADMIN_PATH, hasAnyRight, isAdminPath } from '@/lib/admin';
+import { ADMIN_PATH, hasAnyRight, hasAnyRightSomewhere, isAdminPath } from '@/lib/admin';
 import { useGrants, type GrantsState } from '@/lib/grants-context';
 import { ADMIN_DESTINATIONS, MEMBER_DESTINATIONS, type Destination } from './destinations';
 import { navIndicatorClass, navItemClass } from './nav-styles';
@@ -15,7 +15,9 @@ import { navIndicatorClass, navItemClass } from './nav-styles';
  */
 export function allowedDestinations(list: Destination[], grants: GrantsState, exportAccess = false): Destination[] {
   const allowed = (d: Destination) =>
-    d.exportAccess ? exportAccess : !d.anyOf || (grants.state === 'ready' && hasAnyRight(grants.grants, d.anyOf));
+    d.exportAccess
+      ? exportAccess
+      : !d.anyOf || (grants.state === 'ready' && (d.somewhere ? hasAnyRightSomewhere : hasAnyRight)(grants.grants, d.anyOf));
   return list.flatMap((d) => {
     if (!d.sections) return allowed(d) ? [d] : [];
     const sections = d.sections.filter(allowed);

@@ -11,7 +11,9 @@ import { SecondFactorReminder } from '@/components/second-factor-notice';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
 import { getDesk, getModules, mergeTiles, type Desk } from '@/lib/desk';
+import { grantsHave, useGrants } from '@/lib/grants-context';
 import { fetchHealth, type Health } from '@/lib/health';
+import { RIGHT_ACCOUNTS_READ } from '@/lib/roles';
 import { useSettings } from '@/lib/settings-context';
 
 /**
@@ -147,13 +149,18 @@ function CoreStatus() {
 /**
  * Notices of the core for the administration. They stay until the cause is
  * gone and cannot be dismissed. Without the right to read accounts (403),
- * signed out or offline the section is simply not there.
+ * signed out or offline the section is simply not there. Known rights
+ * without core.accounts.read ask nothing: the core would answer 403.
  */
 function Notices() {
   const { t } = useTranslation();
-  const [notices, setNotices] = useState<Notice[]>([]);
+  const grants = useGrants();
+  const ask = grants.state === 'error' || grantsHave(grants, RIGHT_ACCOUNTS_READ);
+  const [loaded, setNotices] = useState<Notice[]>([]);
+  const notices = ask ? loaded : [];
 
   useEffect(() => {
+    if (!ask) return;
     const controller = new AbortController();
     listNotices(controller.signal).then(
       (list) => {
@@ -164,7 +171,7 @@ function Notices() {
       },
     );
     return () => controller.abort();
-  }, []);
+  }, [ask]);
 
   if (notices.length === 0) return null;
   return (

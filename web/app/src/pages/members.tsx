@@ -20,7 +20,8 @@ import {
   type StatusFilter,
 } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
-import { grantsHave, useGrants } from '@/lib/grants-context';
+import { grantsHave, useGrants, type GrantsState } from '@/lib/grants-context';
+import { RIGHT_MEMBERS_READ, scopeOf } from '@/lib/roles';
 import { GROUP_PARAM, listGroups, memberIdsInGroup, RIGHT_GROUPS_READ, type Group } from '@/lib/groups';
 import {
   buildTree,
@@ -56,20 +57,33 @@ export function MemberDates({ member }: { member: Member }) {
   return <>{t('members.dates.since', { date: date(member.joinedOn) })}</>;
 }
 
+/**
+ * The departments where the account reads members only within a scope
+ * (each with its sub-departments); [] when it reads them club-wide or the
+ * rights are not known. The core filters; the page only leaves out what
+ * a scope cannot ask for (former members, groups, writing).
+ */
+export function useMembersScope(grants: GrantsState): readonly string[] {
+  return grants.state === 'ready' ? scopeOf(grants.grants, RIGHT_MEMBERS_READ) : NO_SCOPE;
+}
+const NO_SCOPE: readonly string[] = [];
+
 export function MembersPage() {
   const { t, i18n } = useTranslation();
   const handleError = useApiError();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const status: StatusFilter = isStatusFilter(params.get('status')) ? (params.get('status') as StatusFilter) : 'active';
   const grants = useGrants();
+  const scope = useMembersScope(grants);
+  const scoped = scope.length > 0;
+  const status: StatusFilter = !scoped && isStatusFilter(params.get('status')) ? (params.get('status') as StatusFilter) : 'active';
   const groupsRead = grantsHave(grants, RIGHT_GROUPS_READ);
   // One of the two filters at a time; the core refuses both together.
   const group = groupsRead ? (params.get(GROUP_PARAM) ?? '') : '';
   const department = group ? '' : (params.get(DEPARTMENT_PARAM) ?? '');
   const subtree = params.get(SUBTREE_PARAM) !== '0';
-  const inDepartment = useFilterMembers(department, subtree);
+  const inDepartment = useFilterMembers(department, subtree, scoped);
   const inGroup = useGroupMembers(group);
   const departments = useDepartmentOptions();
   const groups = useGroupOptions(groupsRead);
@@ -85,7 +99,8 @@ export function MembersPage() {
   useEffect(() => {
     const controller = new AbortController();
     setList({ state: 'loading' });
-    listAllMembers(controller.signal).then(
+    // Within a scope only current members: former ones need the right club-wide.
+    listAllMembers(controller.signal, scoped ? 'active' : 'all').then(
       ({ members, truncated }) => {
         if (!controller.signal.aborted) setList({ state: 'ready', members, truncated });
       },
@@ -97,7 +112,7 @@ export function MembersPage() {
       },
     );
     return () => controller.abort();
-  }, [attempt, handleError]);
+  }, [attempt, handleError, scoped]);
 
   // Shows a notice from the previous page once, after the live region exists,
   // and drops it from the history entry so a reload does not repeat it.
@@ -155,25 +170,41 @@ export function MembersPage() {
 
   if (list.state === 'forbidden') return <Forbidden />;
 
+  // The top departments of the scope: the others are their sub-departments.
+  // The filter beside the list names all of them.
+  const scopeNames = departments
+    .filter((n) => scope.includes(n.department.id) && !(n.department.parentId && scope.includes(n.department.parentId)))
+    .map((n) => pathText(n.path));
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <PageHeading>{t('members.list.title')}</PageHeading>
-        <Button asChild>
-          <Link to={`${MEMBERS_PATH}/neu`}>
-            <UserPlus aria-hidden="true" />
-            {t('members.list.add')}
-          </Link>
-        </Button>
+        {!scoped && (
+          <Button asChild>
+            <Link to={`${MEMBERS_PATH}/neu`}>
+              <UserPlus aria-hidden="true" />
+              {t('members.list.add')}
+            </Link>
+          </Button>
+        )}
       </header>
 
       <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
         {notice}
       </p>
 
+      {scoped && (
+        <p role="note" className="rounded-large bg-secondary-container p-4 text-body-medium text-on-secondary-container" data-members-scope="">
+          {scopeNames.length > 0
+            ? t('members.scope.names', { names: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(shortList(scopeNames, (count) => t('members.scope.more', { count }))) })
+            : t('members.scope.some')}
+        </p>
+      )}
+
       <MemberFieldsHint />
 
-      <StatusFilterButtons value={status} onChange={chooseFilter} />
+      {!scoped && <StatusFilterButtons value={status} onChange={chooseFilter} />}
 
       <div className="flex flex-col gap-4 medium:flex-row medium:items-start">
         {(departments.length > 0 || department) && (
@@ -224,7 +255,9 @@ export function MembersPage() {
         </p>
       )}
 
-      {list.state === 'ready' && list.members.length === 0 && (
+      {list.state === 'ready' && list.members.length === 0 && scoped && <p className="text-body-large">{t('members.scope.empty')}</p>}
+
+      {list.state === 'ready' && list.members.length === 0 && !scoped && (
         <section className="flex flex-col items-start gap-4 rounded-large bg-surface-container-low p-4">
           <p className="text-body-large">{t('members.list.empty')}</p>
           <Button asChild>
@@ -314,18 +347,18 @@ function StatusFilterButtons({ value, onChange }: { value: StatusFilter; onChang
 type FilterMembers = { state: 'loading' } | { state: 'error' } | { state: 'ready'; ids: Set<string> };
 
 /** The members in the department today (with subtree: or below it); loading without a department. */
-function useFilterMembers(department: string, subtree: boolean): FilterMembers {
+function useFilterMembers(department: string, subtree: boolean, scoped: boolean): FilterMembers {
   const [result, setResult] = useState<{ key: string; value: FilterMembers }>({ key: '', value: { state: 'loading' } });
-  const key = `${department}/${subtree}`;
+  const key = `${department}/${subtree}/${scoped}`;
   useEffect(() => {
     if (!department) return;
     const controller = new AbortController();
-    memberIdsIn(department, subtree, controller.signal).then(
+    memberIdsIn(department, subtree, controller.signal, scoped ? 'active' : 'all').then(
       (ids) => !controller.signal.aborted && setResult({ key, value: { state: 'ready', ids } }),
       () => !controller.signal.aborted && setResult({ key, value: { state: 'error' } }),
     );
     return () => controller.abort();
-  }, [department, subtree, key]);
+  }, [department, subtree, scoped, key]);
   return result.key === key ? result.value : { state: 'loading' };
 }
 
@@ -434,4 +467,12 @@ function DepartmentFilter({
       )}
     </div>
   );
+}
+
+const SCOPE_NAMES = 3;
+
+/** The first SCOPE_NAMES of names and "N more" for the rest; all if only one would be left over. */
+function shortList(names: string[], more: (count: number) => string): string[] {
+  if (names.length <= SCOPE_NAMES + 1) return names;
+  return [...names.slice(0, SCOPE_NAMES), more(names.length - SCOPE_NAMES)];
 }

@@ -15,6 +15,7 @@ import { PageHeading } from '@/components/page-heading';
 import { useReachConfirm } from '@/components/reach-confirm-dialog';
 import { useReauth } from '@/components/reauth-dialog';
 import { RoleGroupsSection } from '@/components/role-groups';
+import { RoleScopedSection } from '@/components/role-scoped';
 import { checkRoleFields, groupTitle, RightId, rightName, useRoleWrite, type RoleField } from '@/components/role-editor';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
@@ -43,6 +44,7 @@ import {
   ROLE_NAME_MAX,
   ROLES_PATH,
   rolesOf,
+  scopeRuleText,
   setRoleRights,
   suggestRoleId,
   type CatalogRight,
@@ -284,9 +286,9 @@ function RoleForm({
   // An existing role other than admin also has the section of its groups, folded like the rights.
   const withGroups = role !== null && !isAdminRole(role);
   // Many modules make a long list; from FOLD_ALL_FROM groups one button folds or unfolds them all.
-  const anyOpen = groups.some((g) => open.has(g.module)) || open.has(GROUPS_SECTION);
+  const anyOpen = groups.some((g) => open.has(g.module)) || open.has(GROUPS_SECTION) || open.has(SCOPED_SECTION);
   function toggleAll() {
-    setOpen(anyOpen ? new Set() : new Set([...groups.map((g) => g.module), ...(withGroups ? [GROUPS_SECTION] : [])]));
+    setOpen(anyOpen ? new Set() : new Set([...groups.map((g) => g.module), ...(withGroups ? [GROUPS_SECTION, SCOPED_SECTION] : [])]));
   }
 
   function go(next: number) {
@@ -333,7 +335,7 @@ function RoleForm({
       // Load the catalogue again; the choice stays for the person to check.
       listRightGroups().then(setGroups, () => undefined);
     }
-    setMessage(p.message ? t(p.message) : '');
+    setMessage(p.message ? (p.scopeRule ? `${t(p.message)} ${scopeRuleText(t)}` : t(p.message)) : '');
     setRetry(p.retry === true);
     if (p.fields.name || p.fields.id) {
       setFields(p.fields);
@@ -460,6 +462,9 @@ function RoleForm({
                 onChanged={reloadGrants}
               />
             )}
+            {withGroups && (
+              <RoleScopedSection role={role} open={open.has(SCOPED_SECTION)} onToggleOpen={() => toggleGroup(SCOPED_SECTION)} />
+            )}
             {removed.length > 0 && <Removed rights={removed} />}
             <HelpLink href={helpHref('rollen', 'voraussetzungen')}>{t('roles.editor.helpRequires')}</HelpLink>
             <HelpLink href={helpHref('rollen', 'ausweitung')}>{t('roles.editor.helpEscalation')}</HelpLink>
@@ -518,6 +523,7 @@ const headerClass =
 const FOLD_ALL_FROM = 4;
 /** The key of the section "Groups" among the open sections; no module id has a colon. */
 const GROUPS_SECTION = 'vos:groups';
+const SCOPED_SECTION = 'vos:scoped';
 
 /** One group of rights, folded at first; the header says how many are chosen. */
 function GroupBox({

@@ -1080,6 +1080,9 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	// roles.Service is a topbar.Scoper: the tile "Verwaltung" also
+	// appears for reading members within a department.
+	var _ topbar.Scoper = c.roles
 	topbarAPI, err := topbar.NewHandler(topbar.Options{
 		CoreURL: c.publicURL, AdminURL: strings.TrimSuffix(c.publicURL, "/") + AdminPath,
 		Current:    c.mods.bar,

@@ -110,28 +110,51 @@ func TestAdminRights(t *testing.T) {
 }
 
 // The web UI opens its administration with the same rights: ADMIN_RIGHTS
-// in web/app/src/lib/admin.ts equals AdminRights.
+// in web/app/src/lib/admin.ts equals AdminRights, SCOPED_ADMIN_RIGHTS
+// equals ScopedAdminRights.
 func TestAdminRightsMatchWebUI(t *testing.T) {
 	src, err := os.ReadFile("../../../web/app/src/lib/admin.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?s)export const ADMIN_RIGHTS = \[(.*?)\] as const;`).FindSubmatch(src)
-	if m == nil {
-		t.Fatal("ADMIN_RIGHTS not found in admin.ts")
+	for _, tt := range []struct {
+		name string
+		core []Right
+	}{
+		{"ADMIN_RIGHTS", AdminRights()},
+		{"SCOPED_ADMIN_RIGHTS", ScopedAdminRights()},
+	} {
+		m := regexp.MustCompile(`(?s)export const ` + tt.name + ` = \[(.*?)\] as const;`).FindSubmatch(src)
+		if m == nil {
+			t.Fatalf("%s not found in admin.ts", tt.name)
+		}
+		var web []string
+		for _, q := range regexp.MustCompile(`'([a-z0-9_.]+)'`).FindAllSubmatch(m[1], -1) {
+			web = append(web, string(q[1]))
+		}
+		var want []string
+		for _, r := range tt.core {
+			want = append(want, string(r))
+		}
+		slices.Sort(web)
+		slices.Sort(want)
+		if !slices.Equal(web, want) {
+			t.Errorf("%s = %v, want %v", tt.name, web, want)
+		}
 	}
-	var web []string
-	for _, q := range regexp.MustCompile(`'([a-z0-9_.]+)'`).FindAllSubmatch(m[1], -1) {
-		web = append(web, string(q[1]))
+}
+
+// A scoped administration right is an administration right that a role
+// may give for a department.
+func TestScopedAdminRights(t *testing.T) {
+	got := ScopedAdminRights()
+	if len(got) == 0 {
+		t.Fatal("no scoped admin rights")
 	}
-	var want []string
-	for _, r := range AdminRights() {
-		want = append(want, string(r))
-	}
-	slices.Sort(web)
-	slices.Sort(want)
-	if !slices.Equal(web, want) {
-		t.Fatalf("ADMIN_RIGHTS = %v, want %v", web, want)
+	for _, r := range got {
+		if !slices.Contains(AdminRights(), r) || !Scopable(r) {
+			t.Errorf("scoped admin right %q is no scopable admin right", r)
+		}
 	}
 }
 

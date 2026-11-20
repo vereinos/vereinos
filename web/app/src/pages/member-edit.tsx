@@ -51,9 +51,10 @@ import {
   type Member,
   type MemberInput,
 } from '@/lib/members';
-import { DETAIL_FIELDS, type Details } from '@/lib/member-fields';
+import { DETAIL_FIELDS, type DetailField, type Details } from '@/lib/member-fields';
 import { useApiError } from '@/lib/use-api-error';
 import type { MemberEditState } from './member-new';
+import { useMembersScope } from './members';
 import { wrapButtonClass } from '@/components/wrap-button';
 
 type PageState =
@@ -73,6 +74,8 @@ export function MemberEditPage() {
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState('');
   const [hasAccount, setHasAccount] = useState<boolean | undefined>(undefined);
+  // Within a scope the page only reads; sections that need rights club-wide are not loaded.
+  const scoped = useMembersScope(useGrants()).length > 0;
 
   // A new member whose department could not be added: say so once.
   const navigate = useNavigate();
@@ -226,7 +229,18 @@ export function MemberEditPage() {
         </div>
       )}
 
-      {member && initial && (
+      {member && initial && scoped && (
+        <>
+          <MemberSummary member={member} />
+          <MemberReadOnly member={member} detailFields={detailFields} />
+          <MemberDepartmentsSection member={member} />
+          <Button asChild variant="outline" className="self-start">
+            <Link to={listPath}>{t('members.scope.back')}</Link>
+          </Button>
+        </>
+      )}
+
+      {member && initial && !scoped && (
         <>
           <MemberSummary member={member} />
           <MemberForm
@@ -253,6 +267,32 @@ export function MemberEditPage() {
         </>
       )}
     </div>
+  );
+}
+
+/** Name and further details as text, for whoever may only read the member. */
+function MemberReadOnly({ member, detailFields }: { member: Member; detailFields: readonly DetailField[] }) {
+  const { t } = useTranslation();
+  const rows: [string, string][] = [
+    [t('members.form.givenName'), member.givenName],
+    [t('members.form.familyName'), member.familyName],
+    ...detailFields.flatMap((f): [string, string][] => {
+      const v = member.details[f];
+      return v ? [[t(`memberFields.label.${f}`), v]] : [];
+    }),
+  ];
+  return (
+    <section aria-label={t('members.scope.details')} className="rounded-large bg-surface-container-low p-4" data-member-read-only="">
+      <dl className="flex flex-col gap-3">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex flex-col">
+            <dt className="text-body-medium text-on-surface-variant">{label}</dt>
+            <dd className="text-body-large wrap-anywhere">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-body-small text-on-surface-variant">{t('members.scope.readOnly')}</p>
+    </section>
   );
 }
 

@@ -185,11 +185,20 @@ export async function changeFee(memberId: string, id: string, feeTypeId: string,
 const PAGE = 500;
 const MAX_PAGES = 20;
 
-/** The ids of the members with a membership effective today in the department (and, with subtree, below it). */
-export async function memberIdsIn(departmentId: string, subtree: boolean, signal?: AbortSignal): Promise<Set<string>> {
+/**
+ * The ids of the members with a membership effective today in the
+ * department (and, with subtree, below it); status 'active' leaves former
+ * members out, as a scope must (they need core.members.read club-wide).
+ */
+export async function memberIdsIn(
+  departmentId: string,
+  subtree: boolean,
+  signal?: AbortSignal,
+  status: 'all' | 'active' = 'all',
+): Promise<Set<string>> {
   const ids = new Set<string>();
   for (let page = 0; page < MAX_PAGES; page++) {
-    const query = new URLSearchParams({ status: 'all', department: departmentId, limit: String(PAGE), offset: String(page * PAGE) });
+    const query = new URLSearchParams({ status, department: departmentId, limit: String(PAGE), offset: String(page * PAGE) });
     if (subtree) query.set('subtree', '1');
     const body = await apiCall('GET', `/api/v1/members?${query.toString()}`, undefined, signal);
     if (!isRecord(body) || !Array.isArray(body.members)) throw invalid();

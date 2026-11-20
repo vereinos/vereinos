@@ -517,6 +517,16 @@
         "forbidden": "Not erased: this person's account holds roles you may not withdraw, such as administration. Ask a person with administration to erase the member.",
         "gone": "This member no longer exists."
       }
+    },
+    "scope": {
+      "names": "You see the members of: {{names}} – each with its sub-departments. Former members and other departments stay hidden.",
+      "more_one": "{{count}} more",
+      "more_other": "{{count}} more",
+      "some": "You only see the members of your departments, each with its sub-departments.",
+      "empty": "There are no members in your departments right now.",
+      "back": "Back to the list",
+      "details": "Details",
+      "readOnly": "You can only view these details. Someone who may edit members for the whole club can change them."
     }
   },
   "accounts": {
@@ -665,6 +675,7 @@
     }
   },
   "roles": {
+    "scopeRule": "Only roles with nothing but “{{read}}” and “{{write}}” can be given for one department; every other right always applies to the whole club.",
     "list": {
       "title": "Roles",
       "intro": "A role bundles rights. Whoever holds a role may do everything its rights allow; without a role, nothing can be seen or changed.",
@@ -743,7 +754,10 @@
       "assignLabel": "Give role to {{name}}",
       "disabled": "The account is locked. Its roles can only be changed after unlocking it.",
       "loadError": "The roles of the accounts could not be loaded.",
-      "leaving": "No new role: this person has a leaving date of {{date}}. Their roles end when they leave. Once the leaving is undone, roles can be given again."
+      "leaving": "No new role: this person has a leaving date of {{date}}. Their roles end when they leave. Once the leaving is undone, roles can be given again.",
+      "scopedLabel": "For one department only",
+      "scopedName": "{{role}} · {{department}}",
+      "departmentHidden": "Department (not visible)"
     },
     "reason": {
       "onlyAdmin": "Only someone with administration can give or take administration.",
@@ -755,7 +769,16 @@
       "intro": "Which role should {{name}} get?",
       "adminHint": "Whoever holds administration gets every right except “Connect AI applications”, including those of modules installed later, and can give roles themselves. Give it only to people your association fully trusts.",
       "required": "Please choose a role.",
-      "confirm": "Give"
+      "confirm": "Give",
+      "scopeLegend": "Where should “{{role}}” apply?",
+      "scopeClub": "For the whole club",
+      "scopeDepartment": "Only for one department (with sub-departments)",
+      "department": "Department",
+      "departmentChoose": "Choose a department",
+      "departmentHint": "Also applies to all sub-departments. The person then sees only the members of these departments, at the top under “Apps” → “Administration” → “Members”.",
+      "writeLater": "Editing does not work for departments yet: for now, the person can only view the members of their departments.",
+      "departmentRequired": "Please choose a department.",
+      "scopeHelp": "What a role for one department allows"
     },
     "unassign": {
       "title": "Take role?",
@@ -773,7 +796,9 @@
       "created": "The role “{{role}}” has been created. You can give it on the accounts page.",
       "saved": "The role “{{role}}” is saved.",
       "renamed": "The role is now called “{{role}}”.",
-      "deleted": "The role “{{role}}” has been deleted."
+      "deleted": "The role “{{role}}” has been deleted.",
+      "assignedScoped": "{{name}} now has the role “{{role}}” for “{{department}}”.",
+      "unassignedScoped": "{{name}} no longer has the role “{{role}}” for “{{department}}”."
     },
     "error": {
       "lastAdmin": "Last account with administration – give administration to a second account first, then you can take it here.",
@@ -782,7 +807,11 @@
       "forbidden": "You are not allowed to do that. Nobody gives or takes more than they have: roles only if you hold all their rights yourself, and administration only if you hold it yourself.",
       "roleGone": "This role no longer exists. The view is up to date now.",
       "general": "That did not work. Please check the connection and try again.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "notScopable": "The role “{{role}}” cannot be given for one department only.",
+      "adminNotAllowed": "Administration always applies to the whole club and cannot be given for one department only.",
+      "departmentUnknown": "This department no longer exists. The view is up to date now.",
+      "forbiddenScoped": "You are not allowed to do that. Whoever gives or takes a role for a department needs every right of the role themselves – for the whole club, not just for one department."
     },
     "editor": {
       "createTitle": "Create role",
@@ -807,7 +836,8 @@
         "builtin": "A built-in role cannot be changed.",
         "forbidden": "You may not do that: nobody grants more than they have. You can only change roles whose rights you all have yourself, and only give or take rights you have yourself.",
         "unknownRight": "A chosen right no longer exists, for example because a module was removed. The list of rights is up to date now; please check the choice and save again.",
-        "missingRequirement": "A chosen right lacks a right it needs. Please check the choice; the editor chooses such rights along with it."
+        "missingRequirement": "A chosen right lacks a right it needs. Please check the choice; the editor chooses such rights along with it.",
+        "notScopable": "Not saved: this role is given for a department. Take it away for the departments under Accounts first, or leave the new right out."
       },
       "loading": "Loading the role …",
       "loadError": "The role could not be loaded. Please check the connection and try again.",
@@ -942,6 +972,23 @@
       "viaGroup": "through group <a>{{group}}</a>",
       "viaHidden_one": "through a group",
       "viaHidden_other": "through {{count}} groups"
+    },
+    "scoped": {
+      "title": "Given for departments",
+      "intro": "Who holds this role for one department only (with sub-departments). You give and take it under Accounts.",
+      "clubOnly": "This role applies to the whole club only.",
+      "clubOnlyShort": "Whole club only",
+      "countNone": "Not given for any department",
+      "count_one": "Given {{count}} time for a department",
+      "count_other": "Given {{count}} times for a department",
+      "loading": "Loading …",
+      "loadErrorShort": "Not loaded",
+      "loadError": "The assignments for departments could not be loaded.",
+      "retry": "Try again",
+      "empty": "This role is not given for any department yet.",
+      "accountHidden": "Account (not visible)",
+      "toAccounts": "To the accounts",
+      "help": "Role for one department only"
     }
   },
   "clubWizard": {

@@ -107,9 +107,38 @@ func (h *meHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, h := range held {
 		roles = append(roles, heldRoleJSON{ID: h.ID, Origins: h.Origins})
 	}
+	scoped, err := h.svc.scopedGrants(r.Context(), p.ID, rights)
+	if err != nil {
+		// Fail closed: without the field the UI offers nothing within a scope.
+		slog.ErrorContext(r.Context(), "me rights: scope failed", "err", err)
+		scoped = nil
+	}
 	writeJSON(w, http.StatusOK, struct {
-		Admin  bool           `json:"admin"`
-		Rights []string       `json:"rights"`
-		Roles  []heldRoleJSON `json:"roles"`
-	}{admin, rightStrings(rights), roles})
+		Admin  bool                `json:"admin"`
+		Rights []string            `json:"rights"`
+		Roles  []heldRoleJSON      `json:"roles"`
+		Scoped map[string][]string `json:"scoped,omitempty"`
+	}{admin, rightStrings(rights), roles, scoped})
+}
+
+// scopedGrants returns, for each scopable right principalID does not hold
+// club-wide (clubWide), the departments where it holds it (Scope), each
+// with its sub-departments; rights without departments are left out. The
+// UI reads it to offer what a scope allows; rights stays club-wide.
+func (s *Service) scopedGrants(ctx context.Context, principalID string, clubWide []access.Right) (map[string][]string, error) {
+	out := map[string][]string{}
+	for _, right := range access.ScopableRights() {
+		if slices.Contains(clubWide, right) {
+			continue
+		}
+		sc, err := s.Scope(ctx, principalID, right)
+		if err != nil {
+			return nil, fmt.Errorf("roles: scoped grants: %w", err)
+		}
+		if sc.All || len(sc.Departments) == 0 {
+			continue
+		}
+		out[string(right)] = sc.Departments
+	}
+	return out, nil
 }

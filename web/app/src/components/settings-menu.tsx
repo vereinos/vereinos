@@ -6,7 +6,7 @@ import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { OFFERED, type Language } from '@/i18n';
 import { saveAccountLanguage } from '@/lib/account-language';
-import { ADMIN_PATH, ADMIN_RIGHTS, hasAnyRight } from '@/lib/admin';
+import { ADMIN_PATH, mayAdminister } from '@/lib/admin';
 import { errorKind } from '@/lib/auth';
 import { MY_DATA_PATH } from '@/lib/data-export';
 import { useAuth } from '@/lib/auth-context';
@@ -55,7 +55,7 @@ export function SettingsMenu({
   // Setup wizard and domain live in the administration now (Verwaltung → Verein).
   const grants = useGrants();
   const exportAccess = useExportAccess();
-  const canAdminister = (grants.state === 'ready' && hasAnyRight(grants.grants, ADMIN_RIGHTS)) || exportAccess === true;
+  const canAdminister = (grants.state === 'ready' && mayAdminister(grants.grants)) || exportAccess === true;
 
   async function leave(everywhere: boolean) {
     if (signingOut) return;

@@ -1,6 +1,7 @@
 // Roles of the core (/api/v1/roles): which role bundles which rights and
 // which account holds which role. The rules in mayManage only explain what
 // the core will refuse; the core decides (docs/rollen.md).
+import type { TFunction } from 'i18next';
 import { ADMIN_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
@@ -64,12 +65,20 @@ export interface Role {
   builtin: boolean;
   /** Empty for admin, which holds every right implicitly. */
   rights: string[];
+  /** Can be given for one department only (assignScoped); false when the core does not say. */
+  scopable?: boolean;
 }
 
 /** The effective rights of an account. */
 export interface Grants {
   admin: boolean;
+  /** Held club-wide. */
   rights: ReadonlySet<string>;
+  /**
+   * Rights held only for some departments (each with its sub-departments),
+   * never one of rights. Only hasRightSomewhere reads it.
+   */
+  scoped?: ReadonlyMap<string, readonly string[]>;
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -85,7 +94,12 @@ function toRole(v: unknown): Role {
   ) {
     throw new ApiError(200, 'invalid_response');
   }
-  return { id: r.id, name: r.name, builtin: r.builtin, rights: r.rights };
+  const role: Role = { id: r.id, name: r.name, builtin: r.builtin, rights: r.rights };
+  if (r.scopable !== undefined) {
+    if (typeof r.scopable !== 'boolean') throw new ApiError(200, 'invalid_response');
+    role.scopable = r.scopable;
+  }
+  return role;
 }
 
 function toRoles(body: unknown): Role[] {
@@ -347,6 +361,53 @@ export async function unassignRole(roleId: string, principal: string): Promise<v
   await apiCall('DELETE', principalPath(roleId, principal));
 }
 
+/** A role given to an account for one department and its sub-departments. */
+export interface ScopedAssignment {
+  role: string;
+  principal: string;
+  department: string;
+}
+
+const scopedPath = (roleId: string, principal: string, department: string) =>
+  `${rolePath(roleId)}/scoped/${encodeURIComponent(principal)}/${encodeURIComponent(department)}`;
+
+/** Gives the role to the account for the department and its sub-departments; doing it twice changes nothing. */
+export async function assignScoped(roleId: string, principal: string, department: string): Promise<void> {
+  await apiCall('PUT', scopedPath(roleId, principal, department));
+}
+
+/** Takes the role for the department from the account; doing it twice changes nothing. */
+export async function unassignScoped(roleId: string, principal: string, department: string): Promise<void> {
+  await apiCall('DELETE', scopedPath(roleId, principal, department));
+}
+
+function toScoped(body: unknown, fill: (o: Record<string, unknown>) => ScopedAssignment | null): ScopedAssignment[] {
+  const list = ((body ?? {}) as Record<string, unknown>).scoped;
+  // A core before part 4-ii sends no scoped with the roles of an account.
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) throw new ApiError(200, 'invalid_response');
+  return list.map((v: unknown) => {
+    const a = fill((v ?? {}) as Record<string, unknown>);
+    if (!a) throw new ApiError(200, 'invalid_response');
+    return a;
+  });
+}
+
+/** The roles an account holds for one department (GET /api/v1/roles?principal=). */
+export async function scopedOf(principal: string, signal?: AbortSignal): Promise<ScopedAssignment[]> {
+  const body = await apiCall('GET', `${BASE}?principal=${encodeURIComponent(principal)}`, undefined, signal);
+  return toScoped(body, (o) => (isString(o.role) && isString(o.department) ? { role: o.role, principal, department: o.department } : null));
+}
+
+/** Who holds the role for which department (GET /api/v1/roles/{id}/scoped). */
+export async function scopedOfRole(roleId: string, signal?: AbortSignal): Promise<ScopedAssignment[]> {
+  const body = await apiCall('GET', `${rolePath(roleId)}/scoped`, undefined, signal);
+  if (!Array.isArray((body as { scoped?: unknown } | undefined)?.scoped)) throw new ApiError(200, 'invalid_response');
+  return toScoped(body, (o) =>
+    isString(o.principal) && isString(o.department) ? { role: roleId, principal: o.principal, department: o.department } : null,
+  );
+}
+
 /**
  * The core rights of the signed-in account (GET /api/v1/me/rights). Unlike
  * rolesOf it needs no right, so every account can learn what it may use.
@@ -354,7 +415,16 @@ export async function unassignRole(roleId: string, principal: string): Promise<v
 export async function ownGrants(signal?: AbortSignal): Promise<Grants> {
   const b = ((await apiCall('GET', ME_RIGHTS, undefined, signal)) ?? {}) as Record<string, unknown>;
   if (typeof b.admin !== 'boolean') throw new ApiError(200, 'invalid_response');
-  return { admin: b.admin, rights: new Set(toStrings(b, 'rights')) };
+  const grants: Grants = { admin: b.admin, rights: new Set(toStrings(b, 'rights')) };
+  if (b.scoped === undefined) return grants;
+  if (typeof b.scoped !== 'object' || b.scoped === null || Array.isArray(b.scoped)) throw new ApiError(200, 'invalid_response');
+  const scoped = new Map<string, string[]>();
+  for (const [right, depts] of Object.entries(b.scoped)) {
+    if (!Array.isArray(depts) || !depts.every(isString)) throw new ApiError(200, 'invalid_response');
+    // A right held club-wide is never narrowed by a scope.
+    if (depts.length > 0 && !grants.rights.has(right)) scoped.set(right, depts);
+  }
+  return { ...grants, scoped };
 }
 
 /** admin holds every right but the explicit ones; otherwise the union of the rights of the roles. */
@@ -376,8 +446,23 @@ export function catalogGrants(own: readonly Role[], groups: readonly RightGroup[
   return { admin: g.admin, rights: new Set([...g.rights].filter((r) => catalog.has(r))) };
 }
 
+/** Whether the grants hold right club-wide. */
 export function hasRight(grants: Grants, right: string): boolean {
   return (grants.admin && !EXPLICIT_RIGHTS.includes(right)) || grants.rights.has(right);
+}
+
+/**
+ * Whether the grants hold right club-wide or for at least one department.
+ * Only the places that the core filters by scope ask this; every other
+ * place stays with hasRight.
+ */
+export function hasRightSomewhere(grants: Grants, right: string): boolean {
+  return hasRight(grants, right) || (grants.scoped?.get(right)?.length ?? 0) > 0;
+}
+
+/** The departments where the grants hold right only within a scope; [] when held club-wide or not at all. */
+export function scopeOf(grants: Grants, right: string): readonly string[] {
+  return hasRight(grants, right) ? [] : (grants.scoped?.get(right) ?? []);
 }
 
 export const isAdminRole = (role: Role) => role.builtin || role.id === ADMIN_ROLE;
@@ -403,6 +488,15 @@ export function rightLabelKey(right: string): string | null {
 /** i18n key of a right's short title, or null for rights without one (module rights). */
 export function rightShortKey(right: string): string | null {
   return isCoreRight(right) ? `roles.rightShort.${right.replaceAll('.', '_')}` : null;
+}
+
+/**
+ * The one explanation which roles can be given for a department, with the
+ * names of the rights as the role editor shows them. Dialog, editor and
+ * error texts append it instead of saying it each in their own words.
+ */
+export function scopeRuleText(t: TFunction): string {
+  return t('roles.scopeRule', { read: t(rightShortKey(RIGHT_MEMBERS_READ)!), write: t(rightShortKey(RIGHT_MEMBERS_WRITE)!) });
 }
 
 /** The direct prerequisites of every right of the catalogue. */

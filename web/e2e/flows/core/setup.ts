@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, ADMIN_MEMBER, DEPARTMENTS, GROUPS, MEMBER_DETAILS, MEMBER_FIELDS, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
+import { ADMIN, ADMIN_MEMBER, DEPARTMENTS, GROUPS, LEAD, LEAD_SESSION, MEMBER_DETAILS, MEMBER_FIELDS, MEMBERS, ROLE, SESSION, VIEWS, acceptInvite, api, authenticator, leadRole, pace, request, savePasskey } from '../../src/core.ts';
 import { env } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -79,6 +79,21 @@ test('Kern einrichten', async ({ page, browser }) => {
   await api(page, 'POST', `/api/v1/members/${encodeURIComponent(leaving.id)}/erase`);
   const protocol = (await api(page, 'GET', '/api/v1/erasures?limit=50')) as { open_total: number };
   expect(protocol.open_total, 'open erasures after the erasure on request').toBeGreaterThan(0);
+
+  // The department leader (flow abteilungsleitung): an account for the
+  // third member, signed in in a context of its own, and a role for one
+  // department per project.
+  for (const v of VIEWS) await api(page, 'POST', '/api/v1/roles', leadRole(v));
+  const leadInvite = (await api(page, 'POST', '/api/v1/accounts/invites', { member_id: members[2]!.id })) as { link: string };
+  const leadContext = await browser.newContext({ baseURL: env.coreURL });
+  try {
+    const p = await leadContext.newPage();
+    await p.goto('/');
+    await acceptInvite(p, leadInvite.link, LEAD);
+    await leadContext.storageState({ path: LEAD_SESSION });
+  } finally {
+    await leadContext.close();
+  }
 
   // The passkey for the flow anmelden, with the counter it has now.
   await savePasskey(admin, 'admin');

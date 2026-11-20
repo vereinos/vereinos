@@ -119,12 +119,12 @@ function detailsBody(details: Details | undefined, erase: boolean): Record<strin
  * MAX_PAGES and reports truncated then. Filtering and sorting happen in the
  * UI (see sortMembers), because the API has neither a total nor a collation.
  */
-export async function listAllMembers(signal?: AbortSignal): Promise<MemberList> {
+export async function listAllMembers(signal?: AbortSignal, status: 'all' | 'active' = 'all'): Promise<MemberList> {
   const members: Member[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     const body = (await call(
       'GET',
-      `?status=all&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
+      `?status=${status}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
       undefined,
       signal,
     )) as { members?: unknown };
