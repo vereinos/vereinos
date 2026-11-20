@@ -685,6 +685,9 @@ type core struct {
 	// health runs the checks of Administration → System
 	// (syshealth_wiring.go).
 	health *syshealth.Service
+	// moduleDataKey derives the data key of a module from core.key
+	// (oidc.ModuleDataKey); install and update jobs hand it on.
+	moduleDataKey func(id string) ([]byte, error)
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -870,7 +873,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	c := &core{st: st, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	// The MCP gateway lists the events of the calendar (my_events).
@@ -1178,7 +1181,8 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	moduleTilesAPI := newTiles(c, deskAPI)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
-		counters: moduleCountersAPI, members: newMemberDir(c), roles: newRoleDir(c), helpers: newHelperDir(c)})
+		counters: moduleCountersAPI, members: newMemberDir(c), roles: newRoleDir(c), helpers: newHelperDir(c),
+		structure: newStructDir(c)})
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers. RotateCookies lets a device
 	// session hand out its new token with any answer of the core.

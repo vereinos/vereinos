@@ -578,6 +578,12 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 				"action", in.Action, "version", in.Version, "manifest_sha256", in.ManifestSHA256)
 			return startedJob{}, http.StatusConflict, "catalog_differs"
 		}
+		if m.DataKey && h.opts.DataKey != nil {
+			if in.DataKey, err = h.opts.DataKey(m.ID); err != nil {
+				h.log.ErrorContext(ctx, "modules api: deriving the data key of a module failed; the job was not started", "module", in.Module, "err", err)
+				return startedJob{}, http.StatusInternalServerError, "internal"
+			}
+		}
 		if in.Action == ActionUpdate {
 			from, status, code := h.installedVersion(ctx, in)
 			if code != "" {

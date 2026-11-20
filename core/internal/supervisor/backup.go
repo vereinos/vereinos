@@ -656,6 +656,9 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 		}
 		return errors.Join(failed, cleanup, startModule(cctx, env, dir, st))
 	}
+	if err := markRestored(dir, id, m.CreatedAt); err != nil {
+		return markedRestored(id, "run the same restore again", err)
+	}
 	if err := startModule(ctx, env, dir, st); err != nil {
 		return fmt.Errorf("the database of module %s is restored, but the module did not start: %w", id, err)
 	}

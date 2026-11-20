@@ -344,16 +344,16 @@ func TestUpdatedComposeEgressAndPort(t *testing.T) {
 				} else {
 					oldRaw = replaceIn(t, oldRaw, `"egress": false`, `"egress": true`)
 				}
-				old, err := Compose(parseManifest(t, oldRaw), imkereiRepo+"@"+testDigest, tc.db, tc.ing)
+				old, err := Compose(parseManifest(t, oldRaw), imkereiRepo+"@"+testDigest, tc.db, tc.ing, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
 				newM := parseManifest(t, newRaw)
-				want, err := Compose(newM, newRef, tc.db, tc.ing)
+				want, err := Compose(newM, newRef, tc.db, tc.ing, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
-				got, stale, err := updatedCompose(old, newM, newRef)
+				got, stale, err := updatedCompose(old, newM, newRef, nil)
 				if err != nil || stale != nil || !bytes.Equal(got, want) {
 					t.Fatalf("updated: %v %v\n%s\nwant\n%s", err, stale, got, want)
 				}
@@ -373,19 +373,19 @@ func TestUpdatedComposeEgressAndPort(t *testing.T) {
 	}
 	// A relay the new version has no surface for, or one without --to.
 	oldM := parseManifest(t, imkereiIngress(t))
-	old, err := Compose(oldM, imkereiRepo+"@"+testDigest, DBFiles{}, &Ingress{RelayImage: otherDigest, Dir: "/run/ingress/imkerei"})
+	old, err := Compose(oldM, imkereiRepo+"@"+testDigest, DBFiles{}, &Ingress{RelayImage: otherDigest, Dir: "/run/ingress/imkerei"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := updatedCompose(old, parseManifest(t, imkerei(t)), newRef); err == nil {
+	if _, _, err := updatedCompose(old, parseManifest(t, imkerei(t)), newRef, nil); err == nil {
 		t.Fatal("relay without surface accepted")
 	}
 	// The derivation needs --to; the file Compose writes has it anyway.
 	broken := bytes.Replace(old, []byte(`"--to"`), []byte(`"--from"`), 1)
-	if _, err := derivedCompose(broken, oldM, newRef); err == nil {
+	if _, err := derivedCompose(broken, oldM, newRef, nil); err == nil {
 		t.Fatal("relay without --to accepted")
 	}
-	if got, stale, err := updatedCompose(broken, oldM, newRef); err != nil || stale != nil || !bytes.Contains(got, []byte(`"--to"`)) {
+	if got, stale, err := updatedCompose(broken, oldM, newRef, nil); err != nil || stale != nil || !bytes.Contains(got, []byte(`"--to"`)) {
 		t.Fatalf("relay without --to not refreshed: %v %v", err, stale)
 	}
 }
