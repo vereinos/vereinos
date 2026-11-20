@@ -80,6 +80,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/guests"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/invitemail"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/mcp"
@@ -788,6 +789,15 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	inviteMailer, err := invitemail.New(invitemail.Options{Addresses: membersSvc, Mailbox: mailSvc,
+		ClubName: func(ctx context.Context) (string, error) {
+			cl, err := clubSvc.Get(ctx)
+			return cl.Name, err
+		}})
+	if err != nil {
+		return nil, err
+	}
+	authSvc.SetInviteMailer(inviteMailer)
 	oidcProvider, err := oidc.New(context.Background(), st, auditLog, oidc.Options{
 		Issuer:   cfg.PublicURL,
 		Key:      key,

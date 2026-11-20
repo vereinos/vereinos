@@ -514,3 +514,29 @@ var (
 	// optionalSets sets every optional field from optionalArgs in an UPDATE.
 	optionalSets = strings.Join(OptionalFields, " = ?, ") + " = ?"
 )
+
+// EmailOf returns the e-mail address of member id, or "" if the field
+// email is turned off, the member has none or there is no such member. It
+// reads nothing else of the member (invitations by mail, package
+// invitemail).
+func (s *Service) EmailOf(ctx context.Context, id string) (string, error) {
+	if !validID(id) {
+		return "", nil
+	}
+	cfg, err := s.Fields(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !cfg.Has(FieldEmail) {
+		return "", nil
+	}
+	var email sql.NullString
+	err = s.st.DB().QueryRowContext(ctx, `SELECT email FROM members WHERE id = ?`, id).Scan(&email)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("members: email of %s: %w", id, err)
+	}
+	return email.String, nil
+}

@@ -342,6 +342,8 @@ type Service struct {
 	// groupRoles checks the roles a member reaches through groups, see
 	// SetGroupRoleCheck.
 	groupRoles GroupRoleCheck
+	// inviteMailer sends invitations by mail, see SetInviteMailer.
+	inviteMailer InviteMailer
 }
 
 // New returns a Service. If no account exists yet, it creates a setup code

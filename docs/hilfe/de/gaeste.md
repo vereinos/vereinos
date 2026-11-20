@@ -8,7 +8,7 @@ Unter **Profil und Einstellungen → Meine Helfer** tippst du auf **Helfer einla
 
 ## Link teilen {#teilen}
 
-Mit **Teilen** öffnet sich das Teilen-Menü deines Handys, etwa für WhatsApp oder SMS. Dazu schreibt VereinOS einen kurzen Text mit deinem Namen und dem Namen des Vereins. Ohne dieses Menü kopierst du den Link mit **Kopieren**. Sitzt die Person neben dir, scannt sie den QR-Code. Der Link wird nur einmal angezeigt, gilt 7 Tage und lässt sich nur einmal einlösen. Offene Einladungen stehen unter **Meine Helfer**; mit **Widerrufen** funktioniert ein Link nicht mehr.
+Mit **Teilen** öffnet sich das Teilen-Menü deines Handys, etwa für WhatsApp oder SMS. Dazu schreibt VereinOS einen kurzen Text mit deinem Namen und dem Namen des Vereins. Ohne dieses Menü kopierst du den Link mit **Kopieren**. **Per E-Mail** öffnet dein E-Mail-Programm mit Betreff, Text und Link; die Adresse trägst du dort selbst ein. VereinOS verschickt dabei nichts und erfährt die Adresse nicht. Sitzt die Person neben dir, scannt sie den QR-Code. Der Link wird nur einmal angezeigt, gilt 7 Tage und lässt sich nur einmal einlösen. Offene Einladungen stehen unter **Meine Helfer**; mit **Widerrufen** funktioniert ein Link nicht mehr.
 
 ## Einladung annehmen {#annehmen}
 

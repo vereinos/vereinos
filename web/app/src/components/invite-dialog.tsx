@@ -1,8 +1,10 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy } from 'lucide-react';
+import { Link } from 'react-router';
+import { Copy, Send } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
-import type { IssuedInvite } from '@/lib/accounts';
+import type { InviteMailStatus, IssuedInvite } from '@/lib/accounts';
+import { MAIL_PATH, SEND_ERRORS, type SendErrorCode } from '@/lib/mail';
 import { Dialog } from './dialog';
 import { QRCode } from './qr-code';
 
@@ -12,16 +14,74 @@ export function formatDateTime(iso: string, language: string): string {
 }
 
 /**
- * Shows a new invitation link once: to copy or to scan. The core keeps
- * only its hash, so closing the dialog loses the link for good.
+ * The step of the invitation dialog: ask whether the link goes by mail
+ * (only when it can), or show the new link with the result of the mail.
+ * reason says why no mail was offered.
  */
-export function InviteDialog({ invite, onClose }: { invite: IssuedInvite | null; onClose: () => void }) {
+export type InviteStep = { step: 'ask' } | { step: 'issued'; invite: IssuedInvite; reason?: InviteMailStatus['reason'] };
+
+/**
+ * What the dialog says about the mail: the text, whether it worked and
+ * which link to the mailbox page fits (for core.club.write only). The
+ * server's error goes into the text only for those who can fix it.
+ */
+function mailOutcome(
+  t: (key: string) => string,
+  mail: string | undefined,
+  reason: InviteMailStatus['reason'] | undefined,
+  canSetupMail: boolean,
+): { ok: boolean; text: string; setup?: 'setup' | 'check' } | null {
+  const why = mail ?? reason ?? undefined;
+  switch (why) {
+    case undefined:
+      return null;
+    case 'sent':
+      return { ok: true, text: t('accounts.inviteDialog.mail.sent') };
+    case 'no_address':
+      return { ok: false, text: t('accounts.inviteDialog.mail.noAddress') };
+    case 'not_configured':
+      return { ok: false, text: t('accounts.inviteDialog.mail.notConfigured'), setup: 'setup' };
+    case 'password_missing':
+      return { ok: false, text: t('accounts.inviteDialog.mail.passwordMissing'), setup: 'check' };
+    case 'rate_limited':
+      return { ok: false, text: t('accounts.inviteDialog.mail.rateLimited') };
+  }
+  const code: SendErrorCode = SEND_ERRORS.includes(why as SendErrorCode) ? (why as SendErrorCode) : 'failed';
+  const failed = t('accounts.inviteDialog.mail.failed');
+  return { ok: false, text: canSetupMail ? `${failed} ${t(`mail.test.error.${code}`)}` : failed, setup: 'check' };
+}
+
+/**
+ * Creates and shows a new invitation link once: to copy or to scan. When
+ * the club's mailbox and the member's address are there, it first offers
+ * to send the link by mail (on by default). The core keeps only the
+ * link's hash, so closing the dialog loses the link for good.
+ */
+export function InviteDialog({
+  state,
+  busy,
+  canSetupMail,
+  onCreate,
+  onClose,
+}: {
+  state: InviteStep | null;
+  busy: boolean;
+  /** Whether the account may set up the club's mailbox (core.club.write): then the dialog links there. */
+  canSetupMail: boolean;
+  /** Creates the invitation, sent by mail or not. */
+  onCreate: (sendMail: boolean) => void;
+  onClose: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const [copied, setCopied] = useState('');
+  const [sendMail, setSendMail] = useState(true);
   const linkId = useId();
+  const hintId = useId();
+  const invite = state?.step === 'issued' ? state.invite : null;
 
   function close() {
     setCopied('');
+    setSendMail(true);
     onClose();
   }
 
@@ -35,10 +95,66 @@ export function InviteDialog({ invite, onClose }: { invite: IssuedInvite | null;
     }
   }
 
+  const outcome = state?.step === 'issued' ? mailOutcome(t, state.invite.mail, state.reason, canSetupMail) : null;
+
   return (
-    <Dialog open={invite !== null} title={t('accounts.inviteDialog.title')} onClose={close}>
+    <Dialog
+      open={state !== null}
+      title={t(state?.step === 'ask' ? 'accounts.inviteDialog.askTitle' : 'accounts.inviteDialog.title')}
+      onClose={close}
+      step={state?.step}
+    >
+      {state?.step === 'ask' && (
+        <>
+          <p className="text-body-medium">{t('accounts.inviteDialog.intro')}</p>
+          <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small px-2 hover:bg-on-surface/8">
+            <span className="text-body-large">{t('accounts.inviteDialog.sendMail')}</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={sendMail}
+              aria-describedby={hintId}
+              onChange={() => setSendMail((v) => !v)}
+              className="size-5 shrink-0 accent-primary"
+            />
+          </label>
+          <p id={hintId} className="px-2 text-body-medium text-on-surface-variant">
+            {t('accounts.inviteDialog.sendMailHint')}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={close}>
+              {t('accounts.inviteDialog.cancel')}
+            </Button>
+            <Button aria-disabled={busy || undefined} onClick={() => !busy && onCreate(sendMail)}>
+              <Send aria-hidden="true" />
+              {t(sendMail ? 'accounts.inviteDialog.createAndSend' : 'accounts.inviteDialog.create')}
+            </Button>
+          </div>
+          <p role="status" className="text-body-medium empty:hidden">
+            {busy ? t('accounts.inviteDialog.creating') : ''}
+          </p>
+        </>
+      )}
       {invite && (
         <>
+          {outcome && (
+            <div
+              role={outcome.ok ? 'status' : 'alert'}
+              className={
+                outcome.ok
+                  ? 'flex flex-col gap-1 rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container'
+                  : 'flex flex-col gap-1 rounded-medium bg-error-container p-3 text-body-medium text-on-error-container'
+              }
+            >
+              <p>{outcome.text}</p>
+              {!outcome.ok && <p>{t('accounts.inviteDialog.mail.passOn')}</p>}
+              {outcome.setup && canSetupMail && (
+                <Link to={MAIL_PATH} className="inline-flex min-h-12 items-center underline underline-offset-4">
+                  {t(outcome.setup === 'setup' ? 'accounts.inviteDialog.mail.setup' : 'accounts.inviteDialog.mail.check')}
+                </Link>
+              )}
+            </div>
+          )}
           <p className="text-body-medium">{t('accounts.inviteDialog.intro')}</p>
           <p role="note" className="rounded-medium bg-tertiary-container p-3 text-body-medium text-on-tertiary-container">
             {t('accounts.inviteDialog.once')}

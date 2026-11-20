@@ -570,7 +570,25 @@
       "copyFailed": "Kopieren ging nicht. Bitte markiere den Link und kopiere ihn selbst.",
       "qrLabel": "QR-Code mit dem Einladungslink",
       "expires": "Gültig bis {{date}}.",
-      "done": "Fertig"
+      "done": "Fertig",
+      "askTitle": "Mitglied einladen",
+      "sendMail": "Link per E-Mail senden",
+      "sendMailHint": "An die beim Mitglied hinterlegte Adresse, über das Vereinspostfach. Den Link siehst du danach trotzdem.",
+      "cancel": "Abbrechen",
+      "create": "Link erstellen",
+      "createAndSend": "Erstellen und senden",
+      "creating": "Wird erstellt …",
+      "mail": {
+        "sent": "Die Einladung ist per E-Mail an die hinterlegte Adresse gegangen.",
+        "noAddress": "Für dieses Mitglied ist keine E-Mail-Adresse hinterlegt. Trag sie am Mitglied ein, dann kann die nächste Einladung per E-Mail gehen.",
+        "notConfigured": "Das Vereinspostfach ist nicht eingerichtet, darum geht keine Einladung per E-Mail.",
+        "passwordMissing": "Das Passwort des Vereinspostfachs lässt sich nicht mehr lesen, darum ging keine E-Mail.",
+        "rateLimited": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet.",
+        "failed": "Die E-Mail wurde nicht gesendet.",
+        "passOn": "Die Einladung gilt trotzdem: Gib den Link unten selbst weiter.",
+        "setup": "Vereinspostfach einrichten",
+        "check": "Vereinspostfach prüfen"
+      }
     },
     "notice": {
       "revoked": "Einladung widerrufen. Der Link funktioniert nicht mehr.",
@@ -3865,6 +3883,15 @@
       "textNoClub": {
         "invite": "{{host}} lädt dich ein mitzuhelfen. Tippe auf den Link und dann auf „Annehmen“.",
         "signin": "Dein neuer Anmeldelink von {{host}}. Tippe darauf, um dich anzumelden."
+      },
+      "mail": "Per E-Mail",
+      "subject": {
+        "invite": "Einladung zum Mithelfen bei {{club}}",
+        "signin": "Dein Anmeldelink für {{club}}"
+      },
+      "subjectNoClub": {
+        "invite": "Einladung zum Mithelfen",
+        "signin": "Dein Anmeldelink"
       }
     },
     "newLink": {
