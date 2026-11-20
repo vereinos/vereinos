@@ -39,7 +39,8 @@ const usage = `vos – VereinOS administration
         --joined-on YYYY-MM-DD
   vos members leave <id> --on YYYY-MM-DD
   vos members erase <id> --yes      erase a member at once, on request, with
-                                    its account and its data in the modules
+                                    its account and its data in the modules,
+                                    also of a member without an account
 
   vos roles list [--json]           roles with their rights, then the
                                     assignments with a scope

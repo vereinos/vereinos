@@ -83,7 +83,25 @@ describe('erase on request', () => {
     expect(calls(mock)).not.toContain(ERASE);
   });
 
-  it('without an account names no module and nothing a module keeps', async () => {
+  it('without an account names the modules that know members and what they keep', async () => {
+    stubApi({
+      rights: RIGHTS,
+      routes: {
+        'GET /api/v1/members/m-1': () => jsonResponse(MEMBER),
+        [PREVIEW]: () => jsonResponse({ account: false, modules: ['beitraege'] }),
+      },
+    });
+    const app = await openPage();
+    await click(button(section(app.container), 'Mitglied löschen …'));
+    await flush();
+    const dialog = openDialog();
+    const goes = dialog.querySelector('[data-erase-goes]')?.textContent;
+    expect(goes).not.toContain('Konto');
+    expect(goes).toContain('beitraege');
+    expect(dialog.querySelector('[data-erase-stays]')?.textContent).toContain('aufbewahren');
+  });
+
+  it('without an account and without such modules names no module and nothing a module keeps', async () => {
     stubApi({
       rights: RIGHTS,
       routes: {

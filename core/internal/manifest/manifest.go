@@ -31,6 +31,8 @@ var CorePermissions = map[string]bool{
 	CountersWrite:           true,
 	HelpersRead:             true,
 	DepartmentsRead:         true,
+	MembershipsRead:         true,
+	RegisterRead:            true,
 }
 
 // MembersRead lets a module read the member directory over the back
@@ -48,8 +50,8 @@ const DepartmentsRead = "core.departments.read"
 // MembershipsRead and RegisterRead let a module read the department
 // memberships and the member register over the back channel
 // (GET /api/v1/module/memberships and /register, sdk/kern-erreichen.md).
-// They are not in CorePermissions, so no manifest can ask for them yet:
-// they come with the erasure for members without an account (V1-2).
+// A module that ever had one of them gets the erasure and the data export
+// of members under their pseudonym (erasure_member_modules).
 const (
 	MembershipsRead = "core.memberships.read"
 	RegisterRead    = "core.register.read"

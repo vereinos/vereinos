@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/records"
 )
 
@@ -98,6 +99,8 @@ func goldenReports() map[string]reportData {
 		Modules: []modulePart{
 			{Module: Module{ID: "alpha", Name: map[string]string{"de": "Alpha <de>", "en": "Alpha <en>"}}, Status: PartOK,
 				Records: v1, ExportPath: "modules/alpha/export.json", RecordsPath: "modules/alpha/records.json", Files: files},
+			{Module: Module{ID: "alpha", Name: map[string]string{"de": "Alpha <de>", "en": "Alpha <en>"}}, Kind: modcall.SubjectMember, Status: PartOK,
+				Records: v1, ExportPath: "modules/alpha/member/export.json", RecordsPath: "modules/alpha/member/records.json"},
 			{Module: Module{ID: "beta", Name: map[string]string{"en": "Beta"}}, Status: PartFilesIncomplete,
 				Records: v2, RecordsPath: "modules/beta/records.json"},
 			{Module: Module{ID: "gamma", Name: map[string]string{"de": "gamma"}}, Status: PartError, Error: "db_<down>"},
@@ -113,6 +116,8 @@ func goldenReports() map[string]reportData {
 		NoAccount:  true,
 		Core:       &records.Doc{Contract: "vos-records.v2", Module: "core", Records: goldenCore.Records[2:]},
 		CoreStatus: PartOK,
+		Modules: []modulePart{{Module: Module{ID: "beitraege", Name: map[string]string{"de": "Beiträge", "en": "Fees"}}, Kind: modcall.SubjectMember,
+			Status: PartError, Error: ErrSubjectKind}},
 	}
 	return map[string]reportData{"full": full, "noaccount": none}
 }

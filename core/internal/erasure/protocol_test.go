@@ -158,14 +158,14 @@ func TestReplays(t *testing.T) {
 	if _, err := e.svc.Enqueue(ctx, other, "restore"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.DropReplay(ctx, member); err != nil {
+	if _, err := e.svc.Enqueue(ctx, member, "restore"); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.count("erasure_replays"); n != 0 {
 		t.Fatalf("%d replays left", n)
 	}
-	if n := e.count("erasures"); n != 2 {
-		t.Fatalf("%d erasures, want 2", n)
+	if n := e.count("erasures"); n != 3 {
+		t.Fatalf("%d erasures, want 3", n)
 	}
 }
 

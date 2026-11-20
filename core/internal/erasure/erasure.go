@@ -3,10 +3,14 @@
 // docs/datenschutz/loeschung.md).
 //
 // The deleting transaction calls EnqueueTx: one erasure with the part
-// "core" (a WAL checkpoint) and, for an account, one part per module that
-// may hold its data (a route now, or a route that went away without the
-// data being deleted), holding the pairwise subject of the account at that
-// module. A single worker (Run) works off the due parts: it calls POST
+// "core" (a WAL checkpoint) and one part per module that may hold data of
+// the target. For an account these are the modules with a route now or
+// with a route that went away without the data being deleted, each part
+// holding the pairwise subject of the account at that module. For a
+// member these are the modules that ever had core.memberships.read or
+// core.register.read (erasure_member_modules), each part holding the
+// pseudonym of the member at that module, called with subject_kind=member.
+// A single worker (Run) works off the due parts: it calls POST
 // /vos/erase of the module through modcall and retries a failure with a
 // growing pause, without ever giving up. A part of a module without route
 // waits until the module is back, or until ModulePurged reports that its
@@ -95,15 +99,17 @@ const (
 // only counted in retained_more.
 const maxRetainedKeys = 5
 
-// Subjects returns the pairwise subject of an account at a module
-// (oidc.Provider).
+// Subjects returns the pairwise subject of an account and the pseudonym
+// of a member at a module (oidc.Provider).
 type Subjects interface {
 	Subject(clientID, accountID string) string
+	MemberPseudonym(moduleID, memberID string) string
 }
 
-// Caller calls /vos/erase of a module (modcall.Client).
+// Caller calls /vos/erase of a module (modcall.Client); kind is
+// modcall.SubjectAccount or modcall.SubjectMember.
 type Caller interface {
-	Erase(ctx context.Context, module, upstream, subject string) (*modcall.Response, error)
+	Erase(ctx context.Context, module, upstream, subject, kind string) (*modcall.Response, error)
 }
 
 // Target is the deleted account or member.
@@ -168,8 +174,10 @@ func New(opts Options) (*Service, error) {
 var errTarget = errors.New("erasure: invalid target")
 
 // EnqueueTx adds the erasure of t in tx, the transaction that deletes it:
-// the part core and, for an account, one part per module that may hold
-// its data, read in tx, with the pairwise subject. It records
+// the part core and one part per module that may hold its data, read in
+// tx: for an account with the pairwise subject (modulesWithDataTx), for a
+// member with its pseudonym (memberModulesTx). A member with an account is
+// two erasures: its account is erased on its own. It records
 // erasure.start with reason and the number of modules, and wakes the
 // worker. An error must abort tx, so nothing is deleted without its
 // erasure. A replay of t left by a restore (erasure_replays) is done with
@@ -179,11 +187,16 @@ func (s *Service) EnqueueTx(ctx context.Context, tx *sql.Tx, t Target, reason st
 		return "", err
 	}
 	var modules []string
-	if t.Type == TargetAccount {
-		var err error
-		if modules, err = modulesWithDataTx(ctx, tx); err != nil {
-			return "", fmt.Errorf("erasure: enqueue: %w", err)
-		}
+	var err error
+	subject, kind := s.subjects.Subject, modcall.SubjectAccount
+	if t.Type == TargetMember {
+		subject, kind = s.subjects.MemberPseudonym, modcall.SubjectMember
+		modules, err = memberModulesTx(ctx, tx)
+	} else {
+		modules, err = modulesWithDataTx(ctx, tx)
+	}
+	if err != nil {
+		return "", fmt.Errorf("erasure: enqueue: %w", err)
 	}
 	id, now := newID(), formatTime(s.now())
 	if _, err := tx.ExecContext(ctx, `INSERT INTO erasures (id, target_type, target_id, reason, created_at) VALUES (?, ?, ?, ?, ?)`,
@@ -194,8 +207,8 @@ func (s *Service) EnqueueTx(ctx context.Context, tx *sql.Tx, t Target, reason st
 		return "", fmt.Errorf("erasure: enqueue: %w", err)
 	}
 	for _, m := range modules {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO erasure_parts (erasure_id, part, subject, next_attempt_at) VALUES (?, ?, ?, ?)`,
-			id, m, s.subjects.Subject(m, t.ID), now); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO erasure_parts (erasure_id, part, subject, subject_kind, next_attempt_at) VALUES (?, ?, ?, ?, ?)`,
+			id, m, subject(m, t.ID), kind, now); err != nil {
 			return "", fmt.Errorf("erasure: enqueue: %w", err)
 		}
 	}
@@ -230,6 +243,47 @@ func (s *Service) ModulesWithData(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("erasure: modules with data: %w", err)
 	}
 	return out, nil
+}
+
+// MemberModules returns, sorted, the modules an erasure of a member queued
+// now would get a part for: those that ever had core.memberships.read or
+// core.register.read and were not removed with their data since.
+func (s *Service) MemberModules(ctx context.Context) ([]string, error) {
+	return ListMemberModules(ctx, s.st)
+}
+
+// ListMemberModules is Service.MemberModules for the access report, which
+// is built before the erasure service.
+func ListMemberModules(ctx context.Context, st *store.Store) ([]string, error) {
+	var out []string
+	err := st.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = memberModulesTx(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("erasure: member modules: %w", err)
+	}
+	return out, nil
+}
+
+// memberModulesTx returns, sorted, the modules in erasure_member_modules
+// (filled by a trigger on the manifests of the clients).
+func memberModulesTx(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT module_id FROM erasure_member_modules ORDER BY module_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // modulesWithDataTx returns, sorted, the modules that may hold data of an
@@ -308,6 +362,7 @@ type part struct {
 	erasure      string
 	part         string
 	subject      string
+	kind         string
 	attempts     int
 	failedBefore bool
 	target       Target
@@ -407,7 +462,7 @@ func (s *Service) due(ctx context.Context, now time.Time, routed []string) ([]pa
 	at := formatTime(now)
 	var parts []part
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT p.erasure_id, p.part, coalesce(p.subject, ''), p.attempts, p.first_failed_at IS NOT NULL,
+		rows, err := tx.QueryContext(ctx, `SELECT p.erasure_id, p.part, coalesce(p.subject, ''), p.subject_kind, p.attempts, p.first_failed_at IS NOT NULL,
 				e.target_type, e.target_id
 			FROM erasure_parts p JOIN erasures e ON e.id = p.erasure_id
 			WHERE p.next_attempt_at <= ?
@@ -422,7 +477,7 @@ func (s *Service) due(ctx context.Context, now time.Time, routed []string) ([]pa
 		defer rows.Close()
 		for rows.Next() {
 			var p part
-			if err := rows.Scan(&p.erasure, &p.part, &p.subject, &p.attempts, &p.failedBefore, &p.target.Type, &p.target.ID); err != nil {
+			if err := rows.Scan(&p.erasure, &p.part, &p.subject, &p.kind, &p.attempts, &p.failedBefore, &p.target.Type, &p.target.ID); err != nil {
 				return err
 			}
 			parts = append(parts, p)
@@ -448,11 +503,13 @@ func (s *Service) checkpoint(ctx context.Context) outcome {
 }
 
 // call asks the module to erase the subject. Only 200 with a valid
-// vos-erase.v1 of this module counts.
+// vos-erase.v1 of this module counts, for a member only one that reports
+// subject_kind member: a module that took the pseudonym for a subject of
+// an account would report an erasure without erasing anything.
 func (s *Service) call(ctx context.Context, p part, upstream string) outcome {
 	cctx, cancel := context.WithTimeout(ctx, CallTimeout)
 	defer cancel()
-	res, err := s.caller.Erase(cctx, p.part, upstream, p.subject)
+	res, err := s.caller.Erase(cctx, p.part, upstream, p.subject, p.kind)
 	if err != nil {
 		var ne net.Error
 		switch {
@@ -475,10 +532,11 @@ func (s *Service) call(ctx context.Context, p part, upstream string) outcome {
 		return failed(ErrInvalidResponse)
 	}
 	var doc struct {
-		Module   string   `json:"module"`
-		Retained []string `json:"retained"`
+		Module      string   `json:"module"`
+		SubjectKind string   `json:"subject_kind"`
+		Retained    []string `json:"retained"`
 	}
-	if err := json.Unmarshal(res.Body, &doc); err != nil || doc.Module != p.part {
+	if err := json.Unmarshal(res.Body, &doc); err != nil || doc.Module != p.part || !modcall.KindReported(p.kind, doc.SubjectKind) {
 		return failed(ErrInvalidResponse)
 	}
 	return outcome{result: ResultErased, retained: doc.Retained}
@@ -576,7 +634,9 @@ func (s *Service) checkpointDone(ctx context.Context) (busy bool, err error) {
 // finished, when the core learned that a remove with purge finished: the
 // data of the module is gone, so each part ends as removed. A part queued
 // later belongs to a new install of the module and stays. The module
-// leaves erasure_kept_modules unless its route went away after finished.
+// leaves erasure_kept_modules unless its route went away after finished,
+// and erasure_member_modules unless a manifest with a member permission
+// was stored after finished.
 func (s *Service) ModulePurged(ctx context.Context, module string, finished time.Time) error {
 	if module == PartCore || module == "" {
 		return errTarget
@@ -610,7 +670,13 @@ func (s *Service) ModulePurged(ctx context.Context, module string, finished time
 			}
 		}
 		closed = len(parts)
-		_, err = tx.ExecContext(ctx, `DELETE FROM erasure_kept_modules WHERE module_id = ? AND since <= ?`, module, formatTime(finished))
+		if _, err := tx.ExecContext(ctx, `DELETE FROM erasure_kept_modules WHERE module_id = ? AND since <= ?`, module, formatTime(finished)); err != nil {
+			return err
+		}
+		// Strictly before: since has whole seconds, and a reinstall in the
+		// second the purge finished must keep its row. A row kept too long
+		// costs only a waiting part.
+		_, err = tx.ExecContext(ctx, `DELETE FROM erasure_member_modules WHERE module_id = ? AND since < ?`, module, formatTime(finished))
 		return err
 	})
 	if err != nil {

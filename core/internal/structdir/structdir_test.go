@@ -56,8 +56,8 @@ func (noRights) Guest(context.Context, string) (bool, error) { return false, nil
 
 func (noRights) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
 
-// granting is the real provider, but it adds permissions no manifest can
-// ask for in V1-1 to the stored manifest of some modules.
+// granting is the real provider, but it adds permissions to the stored
+// manifest of some modules, without registering them again.
 type granting struct {
 	*oidc.Provider
 	extra map[string][]string
@@ -569,11 +569,11 @@ func TestPaging(t *testing.T) {
 		"member ID inside": enc([]byte("00000000-0000-4000-8000-000000000001" + cursorSep + parts[1] + cursorSep + parts[2])),
 		"changed byte":     cursors[0][:len(cursors[0])-2] + "@@",
 	} {
-		if r := e.do("imkerei", http.MethodGet, MembershipsPath+"?cursor="+bad); r.status != http.StatusBadRequest || r.raw != `{"error":"invalid"}`+"\n" {
+		if r := e.do("imkerei", http.MethodGet, MembershipsPath+"?cursor="+bad); r.status != http.StatusBadRequest || r.raw != `{"error":"invalid_request"}`+"\n" {
 			t.Errorf("%s: %d %s", name, r.status, r.raw)
 		}
 	}
-	if r := e.do("imkerei", http.MethodGet, RegisterPath+"?cursor="+cursors[0]); r.status != http.StatusBadRequest {
+	if r := e.do("imkerei", http.MethodGet, RegisterPath+"?cursor="+cursors[0]); r.status != http.StatusBadRequest || r.raw != `{"error":"invalid_request"}`+"\n" {
 		t.Errorf("memberships cursor at the register: %d", r.status)
 	}
 }

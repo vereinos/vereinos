@@ -41,6 +41,7 @@ func TestReportTextsExist(t *testing.T) {
 	add("status.", PartOK, PartUnreachable, PartError, PartInvalid, PartTooLarge, PartFilesIncomplete)
 	add("file.", PartTooLarge, PartFilesIncomplete)
 	add("count.", countKeys...)
+	add("", "memberPart")
 	add("cat.", "internal", "core", "processor", "third_party", "authority")
 	add("sg.", "adequacy", "scc", "bcr", "derogation")
 	for _, k := range keys {

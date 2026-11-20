@@ -93,7 +93,7 @@ Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, version
 | `GET /vos/mcp-tool/{name}?subject=…&input=…` (optional, nur mit `provides.tools`) | `{"contract":"vos-mcp-tool.v1","module":"<id>","tool":"<name>","result":{…},"is_error":false}` | [`vos-mcp-tool.v1.json`](contracts/vos-mcp-tool.v1.json) |
 | jeder Fehler (außer `401`) | `{"error":"<code>"}` | [`vos-error.v1.json`](contracts/vos-error.v1.json) |
 
-`module` ist die ID aus dem Manifest. Die Hüllen lassen keine weiteren Felder zu.
+`module` ist die ID aus dem Manifest. Die Hüllen lassen keine weiteren Felder zu, außer dem optionalen `subject_kind` bei Export und Löschung (siehe [Mitglieder ohne Konto](#mitglieder-ohne-konto)).
 
 - **Export:** `data` ist ein Objekt in der Form des Moduls (Schlüssel in camelCase oder snake_case), der Kern prüft den Inhalt nicht. Ein unbekanntes Subject bekommt dieselbe Form mit leerem Gerüst (leere Listen, `null`). `files` ist optional: je Datei `id` (`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$`, also nie `.` oder `..`), `name`, `type`, `size` (Byte) und `sha256` (hex, klein); den Inhalt liefert `GET /vos/export/files/{id}?subject=…`, eine fremde oder unbekannte ID ergibt `404 not_found`. Der Kern setzt `id` nur escapt als Pfadsegment ein und nimmt `name` nie ungeprüft als Dateipfad oder ZIP-Eintrag: `name` ist der Anzeigename, den die Person vergeben hat, und darf `/`, `\` oder `..` enthalten. Der Export enthält keine Kennungen anderer Personen.
 - **Löschung:** synchron und idempotent. `200` kommt erst, wenn gelöscht ist; ein zweiter Aufruf liefert byteweise dieselbe Antwort, ein unbekanntes Subject ebenso. `retained` (Pflicht, sonst leer) nennt die IDs aus `/vos/records`, deren Daten zum Subject wegen einer gesetzlichen Pflicht bleiben (Art. 17 Abs. 3 DSGVO), ohne Inhalte oder Mengen. Danach liefert der Export nur noch die Daten dieser Einträge. Scheitert die Löschung, antwortet das Modul `500 internal`, und der Kern darf wiederholen.
@@ -252,6 +252,22 @@ Der Kern ruft das Werkzeug mit `GET /vos/mcp-tool/{name}?subject=…&input=…` 
 - Fehler: kaputtes `input` (kein base64url, kein JSON-Objekt) oder eine Eingabe, die nicht zum Schema passt, `400 {"error":"invalid"}`; ein unbekanntes Werkzeug `404 not_found`; eine andere Methode `405`; die Prüfung des Tokens kommt wie immer zuerst (`401`).
 - Der Kern prüft jede Antwort (`vosconform.ValidateMCPTool`: Vertrag, `module`, `tool`, Objekt, Meldung, Größe) und wartet höchstens 8 Sekunden. Ist das Modul nicht erreichbar, zu langsam oder die Antwort ungültig, bekommt die Anwendung nur „module unavailable“.
 
+### Mitglieder ohne Konto
+
+Ein Modul mit `core.memberships.read` oder `core.register.read` kennt Mitglieder auch ohne Konto, unter ihrem Pseudonym für dieses Modul ([Kern erreichen](kern-erreichen.md#zugehörigkeiten)). Für sie ruft der Kern Export, Dateien und Löschung mit einem zweiten Parameter auf:
+
+```
+GET  /vos/export?subject=<pseudonym>&subject_kind=member
+GET  /vos/export/files/{id}?subject=<pseudonym>&subject_kind=member
+POST /vos/erase?subject=<pseudonym>&subject_kind=member
+```
+
+- **Vorgabe:** Fehlt `subject_kind`, ist `subject` das paarweise Subject eines Kontos (`account`), wie bei jedem Modul. Für Konten schickt der Kern den Parameter nie; die Aufrufe sind dieselben wie ohne Mitglieder.
+- **Unbekannter Wert:** Ein anderer Wert als `account` oder `member`, oder `subject_kind` mehrfach, ergibt `400 {"error":"invalid"}`.
+- **Rückmeldung:** Die Antwort auf einen Aufruf mit `subject_kind=member` enthält `"subject_kind":"member"` in der Hülle (`vos-export.v1`, `vos-erase.v1`). Fehlt es, wertet der Kern die Löschung als `invalid_response` und wiederholt sie, die Auskunft zeigt den Teil mit dem Status `error` (Code `subject_kind`). So meldet kein Modul „gelöscht“, das das Pseudonym als Subject eines Kontos gedeutet und darum nichts gefunden hat. Bei einem Konto darf die Antwort `"subject_kind":"account"` enthalten oder es weglassen.
+- **Welche Module:** Der Kern merkt sich jedes Modul, das eine der beiden Berechtigungen je angefordert hat, bis es mit seinen Daten entfernt ist (`remove --purge`). Es bekommt die Löschung jedes Mitglieds, auch nachdem die Berechtigung entzogen oder das Modul ohne `--purge` entfernt wurde. Ein Mitglied mit Konto wird zweimal gelöscht: das Konto mit seinem `sub`, das Mitglied mit seinem Pseudonym.
+- Ein Modul ohne diese Berechtigungen bekommt nie `subject_kind=member` und muss den Parameter nicht kennen.
+
 ### Methoden, Subject und Fehler
 
 Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ablehnung](#ablehnung) mit `401`, auch für falsche Methoden und unbekannte Pfade. Mit gültigem Token:
@@ -261,6 +277,7 @@ Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ab
 | andere Methode als oben | `405 {"error":"method_not_allowed"}` mit `Allow` |
 | unbekannter Pfad unter `/vos/` | `404 {"error":"not_found"}` |
 | `subject` fehlt, ist leer, länger als 256 Zeichen oder mehrfach da | `400 {"error":"subject_required"}` |
+| `subject_kind` weder `account` noch `member` oder mehrfach da | `400 {"error":"invalid"}` |
 | `/vos/club-export/{kind}`: Spalte unbekannt oder doppelt | `400 {"error":"invalid"}` |
 | `/vos/mcp-tool/{name}`: `input` kaputt oder passt nicht zum Schema | `400 {"error":"invalid"}` |
 | unbekanntes oder unmöglich geformtes Subject | `200` mit derselben Form wie bei einem bekannten (kein Rückschluss auf die Existenz) |
@@ -277,7 +294,7 @@ Fehler tragen nur den Code: nie das Subject, Inhalte oder einen Grund in Worten.
 
 ### Versionen
 
-`contract` ist Pflicht. Eine inkompatible Änderung bekommt ein neues Schema `…v2` daneben, `v1` bleibt gültig. Neue Felder kommen nur in `data`, nie in die Hüllen. So kam `vos-records.v2` neben `vos-records.v1`: alle Felder von v1 und dazu `toms`, `recipient_categories` und `third_country_transfers`.
+`contract` ist Pflicht. Eine inkompatible Änderung bekommt ein neues Schema `…v2` daneben, `v1` bleibt gültig. Neue Felder kommen nur in `data`, nie in die Hüllen; einzige Ausnahme ist das optionale `subject_kind` von `vos-export.v1` und `vos-erase.v1`, das ältere Antworten nicht ungültig macht. So kam `vos-records.v2` neben `vos-records.v1`: alle Felder von v1 und dazu `toms`, `recipient_categories` und `third_country_transfers`.
 
 ### Konformitätsprüfung
 
@@ -286,7 +303,7 @@ Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar)
 - `vosconform.Validate(contract, body)` prüft eine Antwort gegen das eingebettete Schema (die von den Verträgen genutzte Teilmenge von JSON Schema; ein Schema mit anderen Schlüsselwörtern lehnt es ab, statt es ungeprüft durchzulassen) und bei `vos-records` die Eindeutigkeit der IDs. Fehler nennen Stelle und Regel, nie Werte. Die Konstanten `vosconform.Records` und `vosconform.RecordsV2` nennen die beiden Verträge des Verzeichnisses; `vosconform.RecordsContract(body)` liest `contract` einer Antwort von `/vos/records` und gibt `vos-records.v1` oder `vos-records.v2` zurück, für alles andere einen Fehler.
 - `vosconform.ValidateClubExport(body, module, kind, columns)` prüft eine Seite von `/vos/club-export/{kind}`: höchstens 4 MiB, Schema `vos-club-export.v1`, `module` und `kind` wie verlangt und `columns` Zellen je Zeile.
 - `vosconform.ValidateMCPTool(body, module, tool)` prüft eine Antwort von `/vos/mcp-tool/{name}`: höchstens 64 KiB, Schema `vos-mcp-tool.v1`, `module` und `tool` wie verlangt und bei `is_error` nur eine Meldung von 1–500 Zeichen.
-- `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Mit `Raw` (schickt Methode und Ziel mit genau dem übergebenen `Authorization`-Header, leer: keiner) prüft es vorher `GET /vos/health`, `/vos/records`, `/vos/export?subject=…` und `POST /vos/erase?subject=…` ohne Token und mit einem gefälschten: jeweils `401`, `WWW-Authenticate: Bearer` und genau `vosauth.RejectBody`; danach hat der Export des Subjects noch Daten, die abgelehnte Löschung hat also nichts gelöscht. Nennt `opts` dazu `Issuer` und `Kid` des Test-Kerns, unterscheidet sich das gefälschte Token nur in der Signatur. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
+- `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Mit `Raw` (schickt Methode und Ziel mit genau dem übergebenen `Authorization`-Header, leer: keiner) prüft es vorher `GET /vos/health`, `/vos/records`, `/vos/export?subject=…` und `POST /vos/erase?subject=…` ohne Token und mit einem gefälschten: jeweils `401`, `WWW-Authenticate: Bearer` und genau `vosauth.RejectBody`; danach hat der Export des Subjects noch Daten, die abgelehnte Löschung hat also nichts gelöscht. Nennt `opts` dazu `Issuer` und `Kid` des Test-Kerns, unterscheidet sich das gefälschte Token nur in der Signatur. Ein Modul, das Mitglieder ohne Konto kennt, setzt `MemberSubject` (Pseudonym mit Testdaten, es wird gelöscht) und `UnknownMemberSubject` (eines ohne): Dann laufen Export, Dateien, gleiche Form, zweifache Löschung und Export danach auch mit `subject_kind=member`, jede Antwort muss `"subject_kind":"member"` zurückmelden, und ein unbekannter oder doppelter `subject_kind` muss `400 invalid` ergeben. Ein Modul, das den Parameter übergeht, fällt durch: Es findet unter dem Pseudonym keine Daten und meldet nichts zurück. Ohne die beiden Optionen läuft alles wie bisher; die Antworten für Konten dürfen dann nur nie `"subject_kind":"member"` enthalten. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
 
 ```go
 conformtest.Run(t, call, conformtest.Options{

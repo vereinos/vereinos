@@ -3,7 +3,6 @@ package modcall
 import (
 	"context"
 	"net/http"
-	"net/url"
 )
 
 const (
@@ -14,11 +13,18 @@ const (
 )
 
 // Erase calls POST /vos/erase?subject=… of module at upstream, without a
-// body. The subject is personal data: it is only in the request target,
-// which never reaches a log or an error.
-func (c *Client) Erase(ctx context.Context, module, upstream, subject string) (*Response, error) {
+// body, with subject_kind=member for a member (EraseTarget). The subject
+// is personal data: it is only in the request target, which never reaches
+// a log or an error.
+func (c *Client) Erase(ctx context.Context, module, upstream, subject, kind string) (*Response, error) {
 	return c.Do(ctx, Request{
 		Module: module, Upstream: upstream, Method: http.MethodPost,
-		Target: ErasePath + "?subject=" + url.QueryEscape(subject), MaxBody: MaxEraseBody,
+		Target: EraseTarget(subject, kind), MaxBody: MaxEraseBody,
 	})
+}
+
+// EraseTarget returns the request target of POST /vos/erase for subject
+// of kind.
+func EraseTarget(subject, kind string) string {
+	return ErasePath + subjectQuery(subject, kind)
 }

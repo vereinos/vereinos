@@ -376,7 +376,7 @@ func TestTargetsAreEscaped(t *testing.T) {
 	if got := alpha.calls(); !slices.Equal(got, want) {
 		t.Fatalf("raw targets = %q, want %q", got, want)
 	}
-	if want[0] != modcall.ExportTarget(sub) || want[2] != modcall.ExportFileTarget("doc-1.v2_x", sub) {
+	if want[0] != modcall.ExportTarget(sub, modcall.SubjectAccount) || want[2] != modcall.ExportFileTarget("doc-1.v2_x", sub, modcall.SubjectAccount) {
 		t.Fatal("targets differ from the modcall helpers")
 	}
 }
@@ -428,7 +428,7 @@ func TestMemberWithoutAccount(t *testing.T) {
 	if !st.NoAccount || len(st.Parts) != 1 || st.Total != 1 {
 		t.Fatalf("status = %+v", st)
 	}
-	if !strings.Contains(string(entries["bericht.html"]), "Kein Konto – Module kennen diese Person nicht") || !strings.Contains(string(entries["report.html"]), "No account") {
+	if !strings.Contains(string(entries["bericht.html"]), "Kein Konto – nur Module, die Mitglieder auch ohne Konto kennen") || !strings.Contains(string(entries["report.html"]), "No account") {
 		t.Fatal("report misses the note")
 	}
 	var person struct {

@@ -9,6 +9,7 @@
   "properties": {
     "contract": { "const": "vos-export.v1" },
     "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The id of the module from its manifest." },
+    "subject_kind": { "enum": ["account", "member"], "description": "Optional: the kind of subject of the call, as given in its subject_kind; left out means account. A call for a member must be answered with \"member\"." },
     "data": {
       "type": "object",
       "description": "The data of the subject in the module's own form; keys in camelCase or snake_case. The core does not check its content."
