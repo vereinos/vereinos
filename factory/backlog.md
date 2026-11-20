@@ -266,6 +266,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern K3-i Backup außer Haus – 4e342d3 – Deployment (neuer Systembenutzer vereinos-offsite, vos-backup-offsite.service/.timer mit CAP_DAC_READ_SEARCH, LoadCredential), Nutzerdaten (Auftragsverarbeiter); VM-Abnahme docs/abnahme-debian-vm.md Abschnitt 9: LoadCredential, systemd-run gegen core.db und /etc/shadow, echter Upload Nextcloud/Storage Box, Overwrite: F → 412
 - [ ] Beiträge V1-1 Rückweg-API – aa4058b – Zugang (neue Modul-Berechtigung core.departments.read, Rückweg-Endpunkte), Modul-Isolation (Mitglieds-Pseudonym)
 - [ ] Beiträge V3a Modul-Datenschlüssel – cb96bd1 – Supervisor (secrets/<id>/data_key 0644 in 0700, restored_at), Manifest-Feld data_key; VM: Container uid 65532 liest Secrets unter rootless Docker, restored_at im laufenden Container sichtbar
+- [ ] Kern K3-ii Assistent Backup außer Haus – b372bb36 – Deployment (vos-backup-offsite-setup.path/.service root mit CAP_DAC_OVERRIDE, RuntimeDirectory=vereinos in vos-core.service), Zugang (Verbindungstest, SSRF-Schutz); VM-Schritte in docs/abnahme-debian-vm.md
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -750,7 +751,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Kern K2-ii: signierte Release-Info release.json mit kind security|feature (CRA) und echte UpdateSource in coreupdate – Hinweis „neue Kern-Version verfügbar“ (aus Spec K2)
 - [ ] Kern K2-iii: install.sh richtet unattended-upgrades und Firewall (nftables) nach Rückfrage ein, --no-… zum Abwählen, idempotent, vorhandene Regeln nicht überschreiben (aus Spec K2)
 - [x] Kern K3: Backup automatisch außer Haus (SFTP/WebDAV/S3, Anzeige letzte Übertragung) (job kern-backup-ausser-haus-1e6a)
-  - [~] Kern K3-ii: Assistent im Browser für Backup außer Haus (Root-Teil wie vos-backup-key.path), danach SFTP und S3 (job kern-backup-assistent-k3ii-79f9)
+  - [x] Kern K3-ii: Assistent im Browser für Backup außer Haus (Root-Teil wie vos-backup-key.path), danach SFTP und S3 (job kern-backup-assistent-k3ii-79f9)
+  - [ ] Kleinkram K3-ii: IPAddressDeny=localhost link-local multicast in vos-backup-offsite.service (DNS-Rebinding beim nächtlichen Upload); verwaiste .request.json.* mit Passwort im tmpfs beim Start aufräumen; Hilfe de ohne englische CLI-Meldung; Hinweis „Passwort nach Später neu eingeben“; Aufbewahrung bei Fehler aufklappen; langer Host umbrechen; danach K3-iii SFTP, K3-iv S3
   - [ ] Kleinkram K3-i: Hilfe nennt bei --replace den vollen Befehl; code.failed „darunter“ positionsunabhängig formulieren; Prüfsumme am Ziel (gleiche Größe, anderer Inhalt)
 - [x] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
   - [ ] K4 Teil 2: Import prüft joined_on gegen birth_date zeilenweise (ohne Wert preiszugeben); Suche über neue Felder; Kleinkram: Fristsatz nicht unter jedem Schalter wiederholen, 403 beim Eintrittsdatum mit Handlungshinweis, Anschrift als Gruppe (optional), M3-Switch in web/ui, Checkpoint-Fehlerpfad testen

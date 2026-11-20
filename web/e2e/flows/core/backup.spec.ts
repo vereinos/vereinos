@@ -202,3 +202,79 @@ test('Backup: Kopie außer Haus', async ({ page, vos }) => {
   await expect(section.getByText('sudo journalctl -u vos-backup-offsite')).toBeVisible();
   await vos.check('Außer Haus: Fehler');
 });
+
+test('Backup: Kopie außer Haus einrichten', async ({ page, vos }) => {
+  // The connection test of the core is real as long as it refuses the
+  // address itself (loopback); a working fake target and the root service
+  // vos-backup-offsite-setup.path, which the container lacks, are played
+  // with page.route.
+  const run = { saved: 0, body: {} as Record<string, unknown> };
+  await page.route(`**${API}/offsite`, async (route) => {
+    run.saved++;
+    run.body = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({ status: 202, json: { id: 'f'.repeat(32) } });
+  });
+  await page.route(`**${API}`, async (route) => {
+    if (run.saved === 0) return route.fallback();
+    const response = await route.fetch();
+    const real = (await response.json()) as Record<string, unknown>;
+    return route.fulfill({
+      json: {
+        ...real,
+        offsite: {
+          ...(real.offsite as object),
+          configured: true,
+          target: { host: 'cloud.example.org', keep_days: 30 },
+          setup: { id: 'f'.repeat(32), state: 'ok', code: 'ok' },
+        },
+      },
+    });
+  });
+  await page.goto('/verwaltung/backup');
+  const section = page.locator('[data-offsite]');
+  await expect(section).toHaveAttribute('data-offsite', 'off');
+  await section.locator('[data-offsite-setup]').click();
+
+  const target = page.getByRole('dialog', { name: t('backup.offsite.wizard.title.target') });
+  await expect(target.getByRole('button', { name: t('backup.offsite.wizard.later') })).toBeVisible();
+  await expect(target.getByRole('button', { name: t('backup.offsite.wizard.notNow') })).toBeVisible();
+  await vos.check('Außer Haus: Ziel');
+  await target.getByLabel(t('backup.offsite.wizard.target.label')).fill('https://127.0.0.1/vereinos-backups/');
+  await target.getByRole('button', { name: t('backup.offsite.wizard.next') }).click();
+
+  const access = page.getByRole('dialog', { name: t('backup.offsite.wizard.title.access') });
+  await access.getByLabel(t('backup.offsite.wizard.access.user')).fill('verein');
+  await access.getByLabel(t('backup.offsite.wizard.access.password'), { exact: true }).fill('nur-ein-Test-Passwort');
+  await vos.check('Außer Haus: Zugang');
+  await access.getByRole('button', { name: t('backup.offsite.wizard.next') }).click();
+
+  const testStep = page.getByRole('dialog', { name: t('backup.offsite.wizard.title.test') });
+  await expect(testStep.locator('[data-offsite-save]')).toHaveAttribute('aria-disabled', 'true');
+  // The real core refuses loopback before it connects.
+  await testStep.getByRole('button', { name: t('backup.offsite.wizard.test.run') }).click();
+  await expect(testStep.locator('[data-offsite-problem="address_refused"]')).toHaveText(t('backup.offsite.wizard.code.address_refused'));
+  await vos.check('Außer Haus: Adresse abgelehnt');
+
+  // A target that answers, played.
+  await page.route(`**${API}/offsite/test`, (route) => route.fulfill({ json: { code: 'ok' } }));
+  await testStep.getByRole('button', { name: t('backup.offsite.wizard.test.run') }).click();
+  await expect(testStep.locator('[data-offsite-test="ok"]')).toHaveText(t('backup.offsite.wizard.test.ok'));
+  await expect(testStep.locator('[data-offsite-save]')).not.toHaveAttribute('aria-disabled');
+  await vos.check('Außer Haus: Test gelungen');
+  expect(run.saved).toBe(0);
+  await testStep.locator('[data-offsite-save]').click();
+
+  const save = page.getByRole('dialog', { name: t('backup.offsite.wizard.title.save') });
+  await expect(save.locator('[data-offsite-saving="done"]')).toHaveText(t('backup.offsite.wizard.saving.done'));
+  expect(run.saved).toBe(1);
+  expect(run.body).toMatchObject({ user: 'verein', keep_days: 30, replace: false });
+  const stored = await page.evaluate(() => JSON.stringify({ ...window.localStorage, ...window.sessionStorage }));
+  expect(stored).not.toContain('nur-ein-Test-Passwort');
+  await vos.check('Außer Haus: gespeichert');
+  await save.getByRole('button', { name: t('backup.offsite.wizard.finish') }).click();
+  await expect(section.locator('[data-offsite-target]')).toHaveText(t('backup.offsite.target_other', { host: 'cloud.example.org', count: 30 }));
+  await expect(section.locator('[data-offsite-change]')).toBeVisible();
+  await section.locator('[data-offsite-off]').click();
+  await expect(page.getByRole('alertdialog', { name: t('backup.offsite.offDialog.title') })).toBeVisible();
+  await vos.check('Außer Haus: Abschalten fragen');
+});

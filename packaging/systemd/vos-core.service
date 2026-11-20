@@ -14,6 +14,11 @@ Restart=on-failure
 RestartPreventExitStatus=2
 StateDirectory=vereinos
 StateDirectoryMode=0700
+# RAM only: the request of the off-site setup in the web UI, with the
+# password of the target, lives here until vos-backup-offsite-setup.path
+# hands it to root (at most a minute; docs/backup.md).
+RuntimeDirectory=vereinos
+RuntimeDirectoryMode=0700
 UMask=0077
 # Backups that the running service writes; everything else but the
 # StateDirectory (with core.db and core.lock) stays read-only. "-": a

@@ -171,6 +171,32 @@ eval sudo systemd-run --wait --pipe -q $p ls /var/backups/vereinos/core         
 
 Erwartet: `core.db` und `/etc/shadow` sind nicht lesbar (fehlen bzw. leer), die Backups schon.
 
+**Kopie außer Haus im Browser einrichten** (K3-ii; dasselbe WebDAV-Ziel, vorher `sudo rm /etc/vereinos/backup-offsite.json /etc/vereinos/backup-offsite.target.json`; [Backup](backup.md#einrichten-im-browser)):
+
+```sh
+systemctl is-enabled vos-backup-offsite-setup.path; systemctl is-active vos-backup-offsite-setup.path   # enabled, active
+sudo ls -ld /run/vereinos                                          # drwx------ vereinos vereinos (tmpfs)
+```
+
+1. Verwaltung → Backup → „Kopie außer Haus einrichten“: Adresse, Benutzer, Passwort; „Verbindung testen“ mit falschem Passwort → Hinweis „Anmeldung abgelehnt“, „Speichern“ bleibt aus; mit richtigem → „Die Verbindung klappt“; „Speichern“ mit Passkey → „Gespeichert“. Die Seite zeigt Host und „30 Tage“.
+2. Adresse `https://127.0.0.1/x/` bzw. `https://169.254.169.254/` testen → „zeigt auf den Server selbst …“ (`address_refused`).
+
+```sh
+sudo ls -l /etc/vereinos/backup-offsite.json /etc/vereinos/backup-offsite.target.json   # -rw------- root, -rw-r--r-- root
+sudo -u vereinos cat /etc/vereinos/backup-offsite.json             # Permission denied
+sudo cat /etc/vereinos/backup-offsite.target.json                  # nur host, keep_days, at
+ls /run/vereinos/offsite-setup/; cat /run/vos-backup-offsite-setup/result.json   # leer; "result":"ok" mit der id
+sudo journalctl -u vos-backup-offsite-setup -u vos-core | grep -c "<passwort>"   # 0
+sudo grep -c "<passwort>" /var/lib/vereinos/core.db                # 0
+sudo systemctl start vos-backup-offsite && vos-core backup offsite status   # result ok
+```
+
+3. „Abschalten“ → Rückfrage → bestätigen: Abschnitt zeigt „nicht eingerichtet“. `sudo systemctl start vos-backup-offsite; systemctl show -p ConditionResult vos-backup-offsite` → `ConditionResult=no` (übersprungen).
+4. `sudo touch /etc/vereinos/backup-offsite.lock`, Seite neu laden: nur der Hinweis auf die Sperre, kein Assistent. Den Browser-Weg trotzdem probieren (`curl` mit Sitzungs-Cookie auf `POST /api/v1/system/backup/offsite/off` nach frischer Bestätigung) → `409 locked`; eine von Hand gelegte Anfrage lehnt der Dienst ab: `cat /run/vos-backup-offsite-setup/result.json` → `"code":"locked"`. Danach `sudo rm /etc/vereinos/backup-offsite.lock`.
+5. Dienst angehalten (`sudo systemctl stop vos-backup-offsite-setup.path`), „Ziel ändern“ speichern → nach etwa einer Minute „Der Server hat die Änderung nicht übernommen“, `/run/vereinos/offsite-setup/request.json` ist weg. Danach `sudo systemctl start vos-backup-offsite-setup.path`.
+
+`systemd-analyze security vos-backup-offsite-setup.service` darf nicht schlechter sein als `vos-core.service`.
+
 ## 10. Neustart, Update, Entfernen
 
 1. `sudo reboot` – danach laufen alle drei Dienste, die Oberfläche ist erreichbar.
