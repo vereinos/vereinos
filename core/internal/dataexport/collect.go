@@ -146,9 +146,11 @@ type fileResult struct {
 	Path   string // entry in the ZIP when included
 }
 
-// modulePart is what the report knows about one module.
+// modulePart is what the report knows about one part of a module: the
+// data of the account, or of the member (Kind modcall.SubjectMember).
 type modulePart struct {
 	Module  Module
+	Kind    string
 	Status  string
 	Error   string
 	Records *records.Doc
@@ -158,8 +160,9 @@ type modulePart struct {
 }
 
 type exportDoc struct {
-	Module string `json:"module"`
-	Files  []struct {
+	Module      string `json:"module"`
+	SubjectKind string `json:"subject_kind"`
+	Files       []struct {
 		ID     string `json:"id"`
 		Name   string `json:"name"`
 		Size   int64  `json:"size"`
@@ -205,23 +208,20 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 	if err != nil {
 		return "", nil, err
 	}
-	var mods []Module
-	if j.person.AccountID != "" {
-		if mods, err = m.opts.Modules(ctx); err != nil {
-			return "", nil, fmt.Errorf("dataexport: modules: %w", err)
-		}
-		slices.SortFunc(mods, func(a, b Module) int { return strings.Compare(a.ID, b.ID) })
+	calls, err := m.moduleCalls(ctx, j.person)
+	if err != nil {
+		return "", nil, err
 	}
-	total := 1 + len(mods)
+	total := 1 + len(calls)
 	progress(1, total)
 
 	// The deadline of the job ends the module calls only; a deleted job or a
 	// stopping core still ends the whole build below.
 	mctx, cancel := context.WithTimeout(ctx, m.jobTimeout)
 	defer cancel()
-	parts := make([]modulePart, 0, len(mods))
-	for i, mod := range mods {
-		mp, err := m.collectModule(mctx, z, mod, j.person.AccountID)
+	parts := make([]modulePart, 0, len(calls))
+	for i, c := range calls {
+		mp, err := m.collectModule(mctx, z, c.mod, c.kind, c.id)
 		if err != nil {
 			return "", nil, err
 		}
@@ -245,7 +245,11 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 	}
 	out := []Part{{Status: worst(sections)}}
 	for _, mp := range parts {
-		out = append(out, Part{Module: mp.Module.ID, Status: mp.Status, Error: mp.Error})
+		p := Part{Module: mp.Module.ID, Status: mp.Status, Error: mp.Error}
+		if mp.Kind == modcall.SubjectMember {
+			p.SubjectKind = mp.Kind
+		}
+		out = append(out, p)
 	}
 	man, err := manifestJSON(created, j.person.AccountID == "", out, sections, parts, z.entries)
 	if err != nil {
@@ -272,6 +276,43 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 }
 
 var reportName = map[string]string{"de": "bericht.html", "en": "report.html"}
+
+// moduleCall is one part of a module to ask: for the account or for the
+// member of the person, id being the ID of that account or member.
+type moduleCall struct {
+	mod      Module
+	kind, id string
+}
+
+// moduleCalls returns the parts of modules to ask about p, by module: every
+// installed module about its account, and every installed module that may
+// know members without an account (Options.MemberModules) about its member.
+func (m *Manager) moduleCalls(ctx context.Context, p Person) ([]moduleCall, error) {
+	if p.AccountID == "" && p.MemberID == "" {
+		return nil, nil
+	}
+	mods, err := m.opts.Modules(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("dataexport: modules: %w", err)
+	}
+	slices.SortFunc(mods, func(a, b Module) int { return strings.Compare(a.ID, b.ID) })
+	var member []string
+	if p.MemberID != "" {
+		if member, err = m.opts.MemberModules(ctx); err != nil {
+			return nil, fmt.Errorf("dataexport: member modules: %w", err)
+		}
+	}
+	var out []moduleCall
+	for _, mod := range mods {
+		if p.AccountID != "" {
+			out = append(out, moduleCall{mod: mod, kind: modcall.SubjectAccount, id: p.AccountID})
+		}
+		if slices.Contains(member, mod.ID) {
+			out = append(out, moduleCall{mod: mod, kind: modcall.SubjectMember, id: p.MemberID})
+		}
+	}
+	return out, nil
+}
 
 // corePerson returns core/person.json of p and the member in it, nil
 // without one.
@@ -349,11 +390,13 @@ func (m *Manager) auditOf(ctx context.Context, p Person) ([]auditEntry, error) {
 	return out, nil
 }
 
-// collectModule asks one module for the export of the account and adds
-// what it answers to z, within the module's deadline. Only a failure of z
-// itself is an error; every failure of the module ends up in the part.
-func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, accountID string) (modulePart, error) {
-	mp := modulePart{Module: mod}
+// collectModule asks one module for the export of the account or the
+// member id (kind) and adds what it answers to z, below modules/<id>/ for
+// an account and modules/<id>/member/ for a member, within the module's
+// deadline. Only a failure of z itself is an error; every failure of the
+// module ends up in the part.
+func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, kind, id string) (modulePart, error) {
+	mp := modulePart{Module: mod, Kind: kind}
 	if !manifest.ValidID(mod.ID) {
 		mp.Status = PartInvalid
 		return mp, nil
@@ -364,12 +407,17 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.moduleTimeout)
 	defer cancel()
-	subject := m.opts.Subjects.Subject(mod.ID, accountID)
+	subject, prefix := "", "modules/"+mod.ID+"/"
+	if kind == modcall.SubjectMember {
+		subject, prefix = m.opts.Subjects.MemberPseudonym(mod.ID, id), prefix+"member/"
+	} else {
+		subject = m.opts.Subjects.Subject(mod.ID, id)
+	}
 	call := func(target string, max int64) (*modcall.Response, error) {
 		return m.opts.Caller.Do(ctx, modcall.Request{Module: mod.ID, Upstream: mod.Upstream, Method: http.MethodGet, Target: target, MaxBody: max})
 	}
 
-	res, err := call(modcall.ExportTarget(subject), modcall.MaxExportBody)
+	res, err := call(modcall.ExportTarget(subject, kind), modcall.MaxExportBody)
 	var export []byte
 	var doc exportDoc
 	switch {
@@ -381,6 +429,11 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 		return mp, nil
 	default:
 		mp.Status, mp.Error = classify(mod.ID, res, vosconform.Export, &doc)
+		if mp.Status == PartOK && !modcall.KindReported(kind, doc.SubjectKind) {
+			// A module that took the pseudonym for the subject of an account
+			// would answer with nothing, as if it knew nothing.
+			mp.Status, mp.Error = PartError, ErrSubjectKind
+		}
 		if mp.Status == PartOK {
 			export = res.Body
 		}
@@ -406,13 +459,13 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 			mp.Status = PartTooLarge
 			return mp, nil
 		}
-		mp.ExportPath = "modules/" + mod.ID + "/export.json"
+		mp.ExportPath = prefix + "export.json"
 		if err := z.add(mp.ExportPath, export); err != nil {
 			return mp, err
 		}
 	}
 	if recordsBody != nil && z.fits(int64(len(recordsBody))) {
-		mp.RecordsPath = "modules/" + mod.ID + "/records.json"
+		mp.RecordsPath = prefix + "records.json"
 		if err := z.add(mp.RecordsPath, recordsBody); err != nil {
 			return mp, err
 		}
@@ -435,9 +488,9 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 			// One file did not come: the module is not asked for the rest.
 			fr.Status = PartFilesIncomplete
 		default:
-			fr.Status, gone = m.fetchFile(ctx, z, call, mod.ID, subject, f.ID, f.Size, f.SHA256)
+			fr.Status, gone = m.fetchFile(ctx, z, call, prefix+"files/"+f.ID, modcall.ExportFileTarget(f.ID, subject, kind), f.Size, f.SHA256)
 			if fr.Status == PartOK {
-				fr.Path = "modules/" + mod.ID + "/files/" + f.ID
+				fr.Path = prefix + "files/" + f.ID
 				used += f.Size
 			}
 		}
@@ -458,11 +511,11 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 	return mp, nil
 }
 
-// fetchFile loads one file and adds it to z if size and hash match. It
-// returns "" only when z fails, and unreachable when the module did not
-// answer at all.
-func (m *Manager) fetchFile(ctx context.Context, z *zipper, call func(string, int64) (*modcall.Response, error), module, subject, id string, size int64, sum string) (status string, unreachable bool) {
-	res, err := call(modcall.ExportFileTarget(id, subject), size)
+// fetchFile loads one file from target and adds it to z as entry if size
+// and hash match. It returns "" only when z fails, and unreachable when the
+// module did not answer at all.
+func (m *Manager) fetchFile(ctx context.Context, z *zipper, call func(string, int64) (*modcall.Response, error), entry, target string, size int64, sum string) (status string, unreachable bool) {
+	res, err := call(target, size)
 	if err != nil {
 		return PartFilesIncomplete, !errors.Is(err, modcall.ErrTooLarge)
 	}
@@ -473,7 +526,7 @@ func (m *Manager) fetchFile(ctx context.Context, z *zipper, call func(string, in
 	if hex.EncodeToString(got[:]) != sum {
 		return PartFilesIncomplete, false
 	}
-	if err := z.add("modules/"+module+"/files/"+id, res.Body); err != nil {
+	if err := z.add(entry, res.Body); err != nil {
 		m.log.ErrorContext(ctx, "dataexport: writing the ZIP failed", "err", err)
 		return "", false
 	}
@@ -591,6 +644,9 @@ func manifestJSON(created time.Time, noAccount bool, parts []Part, sections []se
 	for _, mp := range mods {
 		has := mp.Records != nil
 		p := manifestPart{Part: "modules/" + mp.Module.ID, Status: mp.Status, Error: mp.Error, Records: &has}
+		if mp.Kind == modcall.SubjectMember {
+			p.Part += "/member"
+		}
 		for _, f := range mp.Files {
 			p.Files = append(p.Files, manifestFilePart{ID: f.ID, Status: f.Status, Path: f.Path})
 		}

@@ -234,6 +234,21 @@ describe('my data page', () => {
     expect(downloadUrl({ account: 'a-1' })).toBe(`${API}/accounts/a-1/download`);
   });
 
+  it('names the part of a module about the member apart from the one about the account', async () => {
+    const parts = [
+      { part: 'core', status: 'ok' },
+      { part: 'module', module: 'beitraege', status: 'unreachable' },
+      { part: 'module', module: 'beitraege', subject_kind: 'member', status: 'error', error: 'subject_kind' },
+    ];
+    stubApi({ routes: exportApi([() => jsonResponse({ ...READY, parts })]) });
+    const app = await renderApp({ path: MY_DATA_PATH });
+    await flush();
+    const items = [...main(app.container).querySelectorAll('ul li')].map((li) => li.textContent);
+    expect(items).toEqual(['beitraege: nicht erreichbar', 'beitraege (Daten zum Mitglied): Fehler im Modul']);
+    expect(parseExport({ ...READY, parts }).parts.map((p) => p.member)).toEqual([false, false, true]);
+    app.root.unmount();
+  });
+
   it('reads the API defensively', () => {
     expect(() => parseExport({ status: 'odd' })).toThrow();
     const p = parseExport({ ...READY, parts: [...READY.parts, { part: 'module', module: 'x', status: 'nonsense' }] });

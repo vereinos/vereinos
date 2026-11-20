@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -55,6 +56,10 @@ func (subjects) Subject(clientID, accountID string) string {
 	return "pairwise-" + clientID + "-" + accountID + "-secret"
 }
 
+func (subjects) MemberPseudonym(moduleID, memberID string) string {
+	return "pseudonym-" + moduleID + "-" + memberID + "-secret"
+}
+
 // noSigner signs nothing; the test modules do not check tokens (the
 // wiring test of vos-core does).
 type noSigner struct{}
@@ -69,11 +74,13 @@ type module struct {
 	mu       sync.Mutex
 	answer   func(w http.ResponseWriter, r *http.Request)
 	subjects []string
+	targets  []string
 }
 
 func (m *module) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	m.subjects = append(m.subjects, r.URL.Query().Get("subject"))
+	m.targets = append(m.targets, r.URL.RequestURI())
 	answer := m.answer
 	m.mu.Unlock()
 	if r.Method != http.MethodPost || r.URL.Path != modcall.ErasePath {
@@ -95,14 +102,25 @@ func (m *module) calls() []string {
 	return slices.Clone(m.subjects)
 }
 
+// requestTargets are the raw targets of the calls, oldest first.
+func (m *module) requestTargets() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.targets)
+}
+
 func erased(id string, retained ...string) func(w http.ResponseWriter, r *http.Request) {
 	list := `[]`
 	if len(retained) > 0 {
 		list = `["` + strings.Join(retained, `","`) + `"]`
 	}
-	return func(w http.ResponseWriter, _ *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"contract":"vos-erase.v1","module":%q,"status":"erased","retained":%s}`, id, list)
+		kind := ""
+		if k := r.URL.Query().Get("subject_kind"); k != "" {
+			kind = `"subject_kind":` + strconv.Quote(k) + `,`
+		}
+		fmt.Fprintf(w, `{"contract":"vos-erase.v1","module":%q,%s"status":"erased","retained":%s}`, id, kind, list)
 	}
 }
 
@@ -175,11 +193,17 @@ func (e *env) logText() string {
 // addModule registers a module with a route to a test server.
 func (e *env) addModule(id string, answer func(w http.ResponseWriter, r *http.Request)) *module {
 	e.t.Helper()
+	return e.addModuleWith(id, `{}`, answer)
+}
+
+// addModuleWith is addModule with the manifest of the client.
+func (e *env) addModuleWith(id, manifest string, answer func(w http.ResponseWriter, r *http.Request)) *module {
+	e.t.Helper()
 	m := &module{id: id, answer: answer}
 	m.srv = httptest.NewServer(m)
 	e.t.Cleanup(m.srv.Close)
 	e.exec(`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
-		VALUES (?, '{}', '["https://x.verein.example/callback"]', zeroblob(32), '2026-10-24T09:00:00Z', '2026-10-24T09:00:00Z')`, id)
+		VALUES (?, ?, '["https://x.verein.example/callback"]', zeroblob(32), '2026-10-24T09:00:00Z', '2026-10-24T09:00:00Z')`, id, manifest)
 	e.exec(`INSERT INTO module_ingress (module_id, upstream, created_at, updated_at) VALUES (?, ?, '2026-10-24T09:00:00Z', '2026-10-24T09:00:00Z')`, id, m.srv.URL)
 	return m
 }
@@ -668,7 +692,7 @@ func TestKick(t *testing.T) {
 // panicker panics on every call.
 type panicker struct{}
 
-func (panicker) Erase(context.Context, string, string, string) (*modcall.Response, error) {
+func (panicker) Erase(context.Context, string, string, string, string) (*modcall.Response, error) {
 	panic("pairwise-secret")
 }
 

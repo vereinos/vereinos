@@ -240,10 +240,15 @@ func TestExportTargets(t *testing.T) {
 	tests := []struct {
 		name, got, want string
 	}{
-		{"export plain", ExportTarget("abc"), "/vos/export?subject=abc"},
-		{"export escaped", ExportTarget("a b&c=d/é+"), "/vos/export?subject=a+b%26c%3Dd%2F%C3%A9%2B"},
-		{"file plain", ExportFileTarget("f-1.pdf", "abc"), "/vos/export/files/f-1.pdf?subject=abc"},
-		{"file escaped", ExportFileTarget("a b/c?d", "x&y"), "/vos/export/files/a%20b%2Fc%3Fd?subject=x%26y"},
+		{"export plain", ExportTarget("abc", SubjectAccount), "/vos/export?subject=abc"},
+		{"export escaped", ExportTarget("a b&c=d/é+", SubjectAccount), "/vos/export?subject=a+b%26c%3Dd%2F%C3%A9%2B"},
+		{"export member", ExportTarget("a b", SubjectMember), "/vos/export?subject=a+b&subject_kind=member"},
+		{"export unknown kind as account", ExportTarget("abc", ""), "/vos/export?subject=abc"},
+		{"file plain", ExportFileTarget("f-1.pdf", "abc", SubjectAccount), "/vos/export/files/f-1.pdf?subject=abc"},
+		{"file escaped", ExportFileTarget("a b/c?d", "x&y", SubjectAccount), "/vos/export/files/a%20b%2Fc%3Fd?subject=x%26y"},
+		{"file member", ExportFileTarget("f-1.pdf", "x&y", SubjectMember), "/vos/export/files/f-1.pdf?subject=x%26y&subject_kind=member"},
+		{"erase account", EraseTarget("a+b/c", SubjectAccount), "/vos/erase?subject=a%2Bb%2Fc"},
+		{"erase member", EraseTarget("a+b/c", SubjectMember), "/vos/erase?subject=a%2Bb%2Fc&subject_kind=member"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -259,5 +264,24 @@ func TestExportTargets(t *testing.T) {
 				t.Fatalf("targetURL(%q): %v", tt.got, err)
 			}
 		})
+	}
+}
+
+func TestKindReported(t *testing.T) {
+	for _, tc := range []struct {
+		kind, reported string
+		want           bool
+	}{
+		{SubjectAccount, "", true},
+		{SubjectAccount, SubjectAccount, true},
+		{SubjectAccount, SubjectMember, false},
+		{SubjectMember, SubjectMember, true},
+		{SubjectMember, "", false},
+		{SubjectMember, SubjectAccount, false},
+		{SubjectMember, "Member", false},
+	} {
+		if got := KindReported(tc.kind, tc.reported); got != tc.want {
+			t.Errorf("KindReported(%q, %q) = %v", tc.kind, tc.reported, got)
+		}
 	}
 }

@@ -33,9 +33,9 @@ func newInbox(st *store.Store, log *audit.Log, key []byte, dataDir string, quota
 
 // eraseHooks chains what must go with a member the purge erases, in its
 // transaction: the account is marked (auth), the consent to digital
-// delivery goes (inbox), and the erasure is queued with the part core only,
-// for modules know accounts, not members (erasure). Deliveries stay until
-// their retain_until.
+// delivery goes (inbox), and the erasure is queued with the part core and a
+// part for each module that knows members, under the member's pseudonym
+// (erasure). Deliveries stay until their retain_until.
 func eraseHooks(a *auth.Service, ib *inbox.Service, er *erasure.Service) func(ctx context.Context, tx *sql.Tx, memberID string) error {
 	return func(ctx context.Context, tx *sql.Tx, memberID string) error {
 		if err := a.MemberErasedTx(ctx, tx, memberID); err != nil {

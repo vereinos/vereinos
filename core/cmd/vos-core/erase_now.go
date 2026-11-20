@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
@@ -54,23 +55,33 @@ func eraseNowHook(a *auth.Service, ib *inbox.Service, er *erasure.Service) func(
 	}
 }
 
-// erasePreview tells whether the member has an account and, if so, the
-// modules that would erase its data (members.Service.SetErasePreview).
-// Modules know no members, only accounts.
+// erasePreview tells whether the member has an account and the modules
+// that would erase its data (members.Service.SetErasePreview): those
+// that know members without an account (erasure.Service.MemberModules)
+// and, with an account, those that may hold data of the account
+// (erasure.Service.ModulesWithData), sorted, each once.
 func erasePreview(a *auth.Service, er *erasure.Service) func(ctx context.Context, memberID string) (members.ErasePreview, error) {
 	return func(ctx context.Context, memberID string) (members.ErasePreview, error) {
-		_, err := a.AccountOfMember(ctx, memberID)
-		if errors.Is(err, auth.ErrNotFound) {
-			return members.ErasePreview{Modules: []string{}}, nil
-		}
+		mods, err := er.MemberModules(ctx)
 		if err != nil {
 			return members.ErasePreview{}, err
 		}
-		mods, err := er.ModulesWithData(ctx)
+		p := members.ErasePreview{Modules: append([]string{}, mods...)}
+		_, err = a.AccountOfMember(ctx, memberID)
+		switch {
+		case errors.Is(err, auth.ErrNotFound):
+			return p, nil
+		case err != nil:
+			return members.ErasePreview{}, err
+		}
+		acc, err := er.ModulesWithData(ctx)
 		if err != nil {
 			return members.ErasePreview{}, err
 		}
-		return members.ErasePreview{Account: true, Modules: mods}, nil
+		p.Account, p.Modules = true, append(p.Modules, acc...)
+		slices.Sort(p.Modules)
+		p.Modules = slices.Compact(p.Modules)
+		return p, nil
 	}
 }
 
@@ -78,10 +89,11 @@ func erasePreview(a *auth.Service, er *erasure.Service) func(ctx context.Context
 // (erasure_replays, filled by vos-core backup restore), as system/erasure
 // with reason restore, before the worker runs. An account still there is
 // deleted and its erasure queued; one gone is only queued, so the modules
-// erase it. A member still there is erased with its account; one gone
-// needs nothing. A row goes with its erasure; the last account holding
-// admin stays, with its member, until a later start. Errors are joined;
-// the other rows go on.
+// erase it. A member still there is erased with its account; one gone is
+// only queued as well, so the modules that know members erase it under
+// its pseudonym, which needs no row of the member. A row goes with its
+// erasure; the last account holding admin stays, with its member, until a
+// later start. Errors are joined; the other rows go on.
 func replayErasures(ctx context.Context, m *members.Service, a *auth.Service, er *erasure.Service) error {
 	targets, err := er.Replays(ctx)
 	if err != nil || len(targets) == 0 {
@@ -100,7 +112,7 @@ func replayErasures(ctx context.Context, m *members.Service, a *auth.Service, er
 		case erasure.TargetMember:
 			_, err = m.EraseNow(ctx, replayActor, t.ID, members.EraseReasonRestore)
 			if errors.Is(err, members.ErrNotFound) {
-				err = er.DropReplay(ctx, t)
+				_, err = er.Enqueue(ctx, t, members.EraseReasonRestore)
 			}
 		}
 		switch {

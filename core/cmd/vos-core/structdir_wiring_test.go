@@ -14,8 +14,8 @@ import (
 )
 
 // Through the real core: the back channel serves the departments, the
-// main handler none of the three paths; memberships and register cannot
-// be granted in V1-1, so they answer 403.
+// main handler none of the three paths; memberships and register answer
+// 403 without their permission and serve once the manifest asks for it.
 func TestStructDirWiring(t *testing.T) {
 	overBoth(t, testStructDirWiring)
 }
@@ -46,6 +46,16 @@ func testStructDirWiring(t *testing.T, f *backFixture) {
 	for _, p := range []string{structdir.MembershipsPath, structdir.RegisterPath} {
 		if r := f.over("imkerei", "GET", p, nil, basic("imkerei", secret)); r.status != http.StatusForbidden {
 			t.Errorf("%s: %d %s", p, r.status, r.body)
+		}
+	}
+	m.Permissions = append(m.Permissions, manifest.MembershipsRead, manifest.RegisterRead)
+	if secret, err = oidc.SetClient(ctx, f.c.st, f.c.audit, cliActor, m, []string{redirectOf("imkerei")}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.secrets["imkerei"] = secret
+	for _, p := range []string{structdir.MembershipsPath, structdir.RegisterPath} {
+		if r := f.over("imkerei", "GET", p, nil, basic("imkerei", secret)); r.status != http.StatusOK {
+			t.Errorf("%s with the permission: %d %s", p, r.status, r.body)
 		}
 	}
 	for _, p := range []string{structdir.DepartmentsPath, structdir.MembershipsPath, structdir.RegisterPath} {

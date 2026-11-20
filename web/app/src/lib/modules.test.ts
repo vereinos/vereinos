@@ -277,12 +277,14 @@ describe('toOverview', () => {
 });
 
 describe('permissionLabelKey', () => {
-  it('names core.departments.read in de and en, and no permission V1-2 brings', () => {
+  it('names the structure permissions in de and en, the register with what it reveals', () => {
     expect(permissionLabelKey('core.departments.read')).toBe('modules.permissions.core_departments_read');
-    expect(de.modules.permissions.core_departments_read).toBe('Abteilungen und Beitragsarten lesen');
-    expect(en.modules.permissions.core_departments_read).toBe('Read departments and fee types');
-    expect(permissionLabelKey('core.memberships.read')).toBeNull();
-    expect(permissionLabelKey('core.register.read')).toBeNull();
+    expect(de.modules.permissions.core_departments_read).toBe('Abteilungen und Beitragsarten lesen (keine Personendaten)');
+    expect(en.modules.permissions.core_departments_read).toBe('Read departments and fee types (no personal data)');
+    expect(permissionLabelKey('core.memberships.read')).toBe('modules.permissions.core_memberships_read');
+    expect(permissionLabelKey('core.register.read')).toBe('modules.permissions.core_register_read');
+    expect(de.modules.permissions.core_register_read).toContain('Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder');
+    expect(en.modules.permissions.core_register_read).toContain('names, joining/leaving and membership number of all members');
   });
 
   it('has a text for every permission in de and en', () => {

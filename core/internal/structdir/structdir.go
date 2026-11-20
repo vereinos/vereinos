@@ -11,9 +11,9 @@
 //
 // Members appear only under their pseudonym (oidc.Provider.MemberPseudonym),
 // different per module; a module never sees a member or account ID, and
-// contact details are not in it. The two personal permissions are not in
-// manifest.CorePermissions yet, so no module holds them until the erasure
-// for members without an account exists (V1-2).
+// contact details are not in it. A module with one of the two personal
+// permissions gets the erasure and the access report of members under the
+// same pseudonym (package erasure, erasure_member_modules).
 //
 // Like package memberdir the handler belongs on the back channel only and
 // answers 404 to a request that did not come in over a module's socket.
@@ -204,7 +204,7 @@ func (h *handler) memberships(w http.ResponseWriter, r *http.Request) {
 	after, ok := decodeCursor(q.Get("cursor"), 3)
 	if !ok {
 		h.log.WarnContext(ctx, "structdir: refused", "module", c.ID, "reason", "cursor")
-		moduledir.WriteError(w, http.StatusBadRequest, "invalid")
+		moduledir.WriteError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	dept := q.Get("department")
@@ -303,7 +303,7 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 	after, ok := decodeCursor(r.URL.Query().Get("cursor"), 1)
 	if !ok {
 		h.log.WarnContext(ctx, "structdir: refused", "module", c.ID, "reason", "cursor")
-		moduledir.WriteError(w, http.StatusBadRequest, "invalid")
+		moduledir.WriteError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	all, err := h.allMembers(ctx, c.ID)

@@ -20,6 +20,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/departments"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"codeberg.org/oerm/vereinos/core/internal/erasure"
 	"codeberg.org/oerm/vereinos/core/internal/groups"
 	"codeberg.org/oerm/vereinos/core/internal/guests"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
@@ -50,15 +51,16 @@ func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service,
 		return nil, fmt.Errorf("access reports: %w", err)
 	}
 	return dataexport.New(dataexport.Options{
-		Dir:       exportsDir(cfg.dataDir),
-		Directory: exportDirectory{a: a, m: m, r: r},
-		Audit:     log,
-		Modules:   func(ctx context.Context) ([]dataexport.Module, error) { return exportModules(ctx, st) },
-		Caller:    modcall.New(signer, modcall.Options{Logger: slog.Default()}),
-		Subjects:  o,
-		Club:      func(ctx context.Context) (dataexport.Club, error) { return exportClub(ctx, cl, ml) },
-		Sections:  append(exportSections(st, ib, d, g), scopedRolesSection(r, d), broadcastSection(b)),
-		Logger:    slog.Default(),
+		Dir:           exportsDir(cfg.dataDir),
+		Directory:     exportDirectory{a: a, m: m, r: r},
+		Audit:         log,
+		Modules:       func(ctx context.Context) ([]dataexport.Module, error) { return exportModules(ctx, st) },
+		MemberModules: func(ctx context.Context) ([]string, error) { return erasure.ListMemberModules(ctx, st) },
+		Caller:        modcall.New(signer, modcall.Options{Logger: slog.Default()}),
+		Subjects:      o,
+		Club:          func(ctx context.Context) (dataexport.Club, error) { return exportClub(ctx, cl, ml) },
+		Sections:      append(exportSections(st, ib, d, g), scopedRolesSection(r, d), broadcastSection(b)),
+		Logger:        slog.Default(),
 	})
 }
 

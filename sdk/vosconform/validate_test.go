@@ -56,6 +56,10 @@ func TestValidate(t *testing.T) {
 		{"export with an invalid module", Export, `{"contract":"vos-export.v1","module":"Chat","data":{}}`, false},
 		{"export with two values", Export, `{"contract":"vos-export.v1","module":"chat","data":{}} {}`, false},
 		{"export not JSON", Export, `{"contract"`, false},
+		{"export for a member", Export, `{"contract":"vos-export.v1","module":"chat","subject_kind":"member","data":{}}`, true},
+		{"export for an account", Export, `{"contract":"vos-export.v1","module":"chat","subject_kind":"account","data":{}}`, true},
+		{"export with another subject_kind", Export, `{"contract":"vos-export.v1","module":"chat","subject_kind":"guest","data":{}}`, false},
+		{"export with subject_kind not a string", Export, `{"contract":"vos-export.v1","module":"chat","subject_kind":null,"data":{}}`, false},
 
 		{"erase", Erase, `{"contract":"vos-erase.v1","module":"imkerei","status":"erased","retained":[]}`, true},
 		{"erase with retained", Erase, `{"contract":"vos-erase.v1","module":"imkerei","status":"erased","retained":["medicine_record_holds"]}`, true},
@@ -63,6 +67,9 @@ func TestValidate(t *testing.T) {
 		{"erase with status ok", Erase, `{"contract":"vos-erase.v1","module":"imkerei","status":"ok","retained":[]}`, false},
 		{"erase with retained twice", Erase, `{"contract":"vos-erase.v1","module":"imkerei","status":"erased","retained":["a","a"]}`, false},
 		{"erase without contract", Erase, `{"module":"imkerei","status":"erased","retained":[]}`, false},
+		{"erase for a member", Erase, `{"contract":"vos-erase.v1","module":"imkerei","subject_kind":"member","status":"erased","retained":[]}`, true},
+		{"erase for an account", Erase, `{"contract":"vos-erase.v1","module":"imkerei","subject_kind":"account","status":"erased","retained":[]}`, true},
+		{"erase with another subject_kind", Erase, `{"contract":"vos-erase.v1","module":"imkerei","subject_kind":"Member","status":"erased","retained":[]}`, false},
 		{"erase with another field", Erase, `{"contract":"vos-erase.v1","module":"imkerei","status":"erased","retained":[],"count":3}`, false},
 
 		{"records", Records, `{"contract":"vos-records.v1","module":"chat","records":[` + record("messages") + `,` + record("files.content") + `]}`, true},

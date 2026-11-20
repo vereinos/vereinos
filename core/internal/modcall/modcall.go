@@ -46,16 +46,47 @@ const (
 	MaxRecordsBody = 1 << 20
 )
 
-// ExportTarget returns the request target of GET /vos/export for subject,
-// with the subject escaped as a query value.
-func ExportTarget(subject string) string {
-	return ExportPath + "?subject=" + url.QueryEscape(subject)
+// Kinds of subject of /vos/export and /vos/erase (sdk/pflicht-endpunkte.md):
+// the pairwise subject of an account, or the pseudonym of a member.
+const (
+	SubjectAccount = "account"
+	SubjectMember  = "member"
+)
+
+// subjectQuery returns the query of a call for subject of kind: for an
+// account only the subject, as before members were known, for a member
+// also subject_kind=member.
+func subjectQuery(subject, kind string) string {
+	q := "?subject=" + url.QueryEscape(subject)
+	if kind == SubjectMember {
+		q += "&subject_kind=" + SubjectMember
+	}
+	return q
+}
+
+// KindReported tells whether the subject_kind a module reported in its
+// answer fits a call for a subject of kind: a member must be reported as
+// such, so a module that took the pseudonym for the subject of an account
+// cannot report success; an account may be reported or not, as before
+// members were known.
+func KindReported(kind, reported string) bool {
+	if kind == SubjectMember {
+		return reported == SubjectMember
+	}
+	return reported == "" || reported == SubjectAccount
+}
+
+// ExportTarget returns the request target of GET /vos/export for subject
+// of kind, with the subject escaped as a query value.
+func ExportTarget(subject, kind string) string {
+	return ExportPath + subjectQuery(subject, kind)
 }
 
 // ExportFileTarget returns the request target of the export file id of
-// subject: id escaped as one path segment, subject as a query value.
-func ExportFileTarget(id, subject string) string {
-	return ExportPath + "/files/" + url.PathEscape(id) + "?subject=" + url.QueryEscape(subject)
+// subject of kind: id escaped as one path segment, subject as a query
+// value.
+func ExportFileTarget(id, subject, kind string) string {
+	return ExportPath + "/files/" + url.PathEscape(id) + subjectQuery(subject, kind)
 }
 
 var (

@@ -725,7 +725,7 @@ func TestMembersErase(t *testing.T) {
 	env := signIn(t, f)
 
 	r := runCLI(t, env, "", "members", "erase", "m-1")
-	if r.code != 2 || !strings.Contains(r.stderr, "--yes") || !strings.Contains(r.stderr, "account") || !strings.Contains(r.stderr, "cannot be undone") {
+	if r.code != 2 || !strings.Contains(r.stderr, "--yes") || !strings.Contains(r.stderr, "account") || !strings.Contains(r.stderr, "members without an account") || !strings.Contains(r.stderr, "cannot be undone") {
 		t.Fatalf("without --yes = %+v", r)
 	}
 	if calls := f.callList(); len(calls) != 0 {

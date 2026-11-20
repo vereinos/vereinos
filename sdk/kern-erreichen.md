@@ -25,8 +25,8 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `GET /api/v1/module/roles` | [Rollenverzeichnis](#rollenverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 | `GET /api/v1/module/helpers` | [Helferverzeichnis](#helferverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 | `GET /api/v1/module/departments` | [Abteilungen und Beitragsarten](#abteilungen-und-beitragsarten) (nur hier, nicht über die öffentliche Adresse) |
-| `GET /api/v1/module/memberships` | [Zugehörigkeiten](#zugehörigkeiten) (nur hier; ab V1-2 erteilbar) |
-| `GET /api/v1/module/register` | [Mitgliederregister](#mitgliederregister) (nur hier; ab V1-2 erteilbar) |
+| `GET /api/v1/module/memberships` | [Zugehörigkeiten](#zugehörigkeiten) (nur hier) |
+| `GET /api/v1/module/register` | [Mitgliederregister](#mitgliederregister) (nur hier) |
 
 Alles andere ergibt `404` mit `{"error":"not_found"}`: `/oidc/authorize` (dorthin geht der Browser über die öffentliche Adresse), die Verwaltung, die übrige API des Kerns und `/vos/*`.
 
@@ -142,11 +142,11 @@ Authorization: Basic <client_id:client_secret>
 - **Reihenfolge:** beide Listen nach `id` sortiert. **Vollständig:** ohne Seiten; jeder Query-Parameter ergibt `400 invalid_request`.
 - Keine personenbezogenen Daten. Schema: [contracts/vos-departments.v1.json](contracts/vos-departments.v1.json).
 
-**ETag, Häufigkeit und Fehler** wie beim [Mitgliederverzeichnis](#mitgliederverzeichnis), mit `403 forbidden` ohne `core.departments.read`. Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Abteilungen und Beitragsarten lesen“).
+**ETag, Häufigkeit und Fehler** wie beim [Mitgliederverzeichnis](#mitgliederverzeichnis), mit `403 forbidden` ohne `core.departments.read`. Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Abteilungen und Beitragsarten lesen (keine Personendaten)“).
 
 ## Zugehörigkeiten
 
-> **Ab V1-2 erteilbar.** `core.memberships.read` steht noch nicht im Manifest-Schema; jede Manifest-Prüfung lehnt die Berechtigung ab, der Pfad antwortet also bis dahin `403 forbidden`. Erst V1-2 liefert Löschung und Auskunft für Mitglieder ohne Konto (`subject_kind=member`) und gibt sie frei.
+> **Pflicht für Module mit dieser Berechtigung:** Löschung und Auskunft auch für Mitglieder ohne Konto, unter ihrem Pseudonym mit `subject_kind=member` ([Pflicht-Endpunkte](pflicht-endpunkte.md#mitglieder-ohne-konto)). Der Kern schickt sie jedem Modul, das `core.memberships.read` oder `core.register.read` je hatte, bis es mit seinen Daten entfernt ist. Zweck, Empfänger und Frist: [Rückweg der Mitgliederdaten](../docs/datenschutz/rueckweg-mitglieder.md).
 
 Mit `core.memberships.read` holt ein Modul, wer wann zu welcher Abteilung gehört, seitenweise:
 
@@ -162,12 +162,12 @@ Authorization: Basic <client_id:client_secret>
 - **`member`** ist das Pseudonym des Mitglieds für dieses Modul (43 Zeichen base64url), dasselbe wie im [Mitgliederregister](#mitgliederregister), für jedes Modul verschieden und nie gleich einem `sub`. Mitglieds- oder Konto-IDs gibt es nicht.
 - **`fee_type_id`** ist `null` ohne Beitragsart. **`ended_on`** ist das wirksame Ende: das frühere von Ende der Zugehörigkeit und Austritt des Mitglieds, `null` solange beides offen ist.
 - **Welche:** alle Zugehörigkeiten der Mitglieder im Register; ein gelöschtes Mitglied fehlt mit allen seinen Zugehörigkeiten. `department=<id>` filtert genau diese Abteilung (ohne Unterabteilungen); eine unbekannte ID ergibt `404 not_found`.
-- **Reihenfolge und Seiten:** sortiert nach `member`, `department_id`, `started_on`; je Seite höchstens 1 000 Einträge. `next` ist der Cursor der nächsten Seite, `null` auf der letzten. Das Modul schickt ihn unverändert als `cursor` mit (und denselben Filter). Ein ungültiger Cursor ergibt `400 invalid`.
+- **Reihenfolge und Seiten:** sortiert nach `member`, `department_id`, `started_on`; je Seite höchstens 1 000 Einträge. `next` ist der Cursor der nächsten Seite, `null` auf der letzten. Das Modul schickt ihn unverändert als `cursor` mit (und denselben Filter). Ein ungültiger Cursor ergibt `400 invalid_request`.
 - Schema: [contracts/vos-memberships.v1.json](contracts/vos-memberships.v1.json).
 
 ## Mitgliederregister
 
-> **Ab V1-2 erteilbar**, wie [Zugehörigkeiten](#zugehörigkeiten).
+> **Pflicht** wie bei den [Zugehörigkeiten](#zugehörigkeiten): Löschung und Auskunft für Mitglieder ohne Konto mit `subject_kind=member`.
 
 Mit `core.register.read` holt ein Modul alle Mitglieder des Vereins, auch die ohne Konto, seitenweise:
 
@@ -180,13 +180,13 @@ Authorization: Basic <client_id:client_secret>
 {"members":[{"member":"Qm3…","given_name":"Erika","family_name":"Mustermann","joined_on":"2020-01-01","left_on":null,"member_number":"A-17","sub":"3q2-…"}],"next":null}
 ```
 
-- **`member`** ist das Pseudonym wie bei den [Zugehörigkeiten](#zugehörigkeiten). **`sub`** ist die Kennung des verknüpften Kontos, dieselbe wie im ID-Token des Moduls, oder `null` für ein Mitglied ohne Konto.
+- **`member`** ist das Pseudonym wie bei den [Zugehörigkeiten](#zugehörigkeiten). **`sub`** ist die Kennung des verknüpften Kontos, dieselbe wie im ID-Token des Moduls, oder `null` für ein Mitglied ohne Konto. Auch ein gesperrtes Konto (etwa nach dem Austritt) hat hier seinen `sub`; das Modul erfährt nicht, ob es gesperrt ist.
 - **`left_on`** kann in der Zukunft liegen (Kündigung zu einem Datum), **`member_number`** ist `null` ohne Mitgliedsnummer.
 - **Welche:** alle Zeilen des Registers, also aktive Mitglieder und ausgetretene innerhalb der Aufbewahrungsfrist des Kerns. Ein gelöschtes Mitglied fehlt. E-Mail, Telefon, Anschrift und Geburtsdatum gibt es nicht.
-- **Reihenfolge und Seiten:** sortiert nach `member`, je Seite höchstens 1 000 Einträge, `next` und `cursor` wie bei den Zugehörigkeiten; ein ungültiger Cursor ergibt `400 invalid`.
+- **Reihenfolge und Seiten:** sortiert nach `member`, je Seite höchstens 1 000 Einträge, `next` und `cursor` wie bei den Zugehörigkeiten; ein ungültiger Cursor ergibt `400 invalid_request`.
 - Schema: [contracts/vos-register.v1.json](contracts/vos-register.v1.json).
 
-**Für beide gilt:** ETag je Seite und `Cache-Control: private, no-cache` wie beim Mitgliederverzeichnis; `401 invalid_client`, `403 forbidden` ohne die Berechtigung, `400 invalid_request` bei einem anderen Query-Parameter oder einem doppelten, `405` mit `Allow: GET, HEAD`. Einzelne Abrufe kommen nicht ins Prüfprotokoll.
+**Für beide gilt:** Die Berechtigung erteilt die Administration bei der Installation; der Dialog zeigt „Abteilungszugehörigkeiten der Mitglieder lesen …“ bzw. „Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder“. ETag je Seite und `Cache-Control: private, no-cache` wie beim Mitgliederverzeichnis; `401 invalid_client`, `403 forbidden` ohne die Berechtigung, `400 invalid_request` bei einem anderen Query-Parameter oder einem doppelten, `405` mit `Allow: GET, HEAD`. Einzelne Abrufe kommen nicht ins Prüfprotokoll.
 
 ## Anmeldung mit Discovery
 

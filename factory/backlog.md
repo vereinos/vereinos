@@ -270,6 +270,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Vereinsstruktur Teil 4-ii – 0c2d8486 – Zugang und Rechte (/me/rights.scoped, roles?principal=.scoped, topbar-Kachel über Scope)
 - [ ] Beiträge V3b core.key-Schutz – fdf1f3e4 – Start des Kerns (Exit 2 ohne core.key bei vorhandener core.db), neuer Befehl --new-core-key; VM: Verhalten bei fehlendem core.key und Wiederherstellung nach docs/backup.md einmal durchspielen
 - [ ] Kern K5-ii-a Rundmail – 8fb9e777 – Migration 0047 (mail_objections, mail_broadcasts, Warteschlange, Scopable-Trigger neu), Zugang und Rechte (core.mail.broadcast scopable), Nutzerdaten (Widerspruch Art. 21, Auskunft, Verarbeitungsverzeichnis)
+- [ ] Beiträge V1-2 Löschung/Auskunft Mitglieder – 5ebc1b05 – Migration 0048 (erasure_parts.subject_kind, erasure_member_modules, Trigger auf oidc_clients), Nutzerdaten (Löschung/Auskunft per Pseudonym), Freigabe core.memberships.read/core.register.read
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -770,7 +771,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
 - [x] Beiträge V1: Kern Rückweg-API departments/memberships/register, Mitglieds-Pseudonym, subject_kind=member mit allen Auslösern (docs/konzept-beitraege.md Abschnitt 10; ≤ 12 AK, sonst V1-1/V1-2) (job beitraege-v1-rueckweg-524f)
   - [ ] Kleinkram V1-1 (mit V1-2): sub für gesperrte Konten im Register in kern-erreichen.md/Datenschutz nennen; Seitenabruf liest alle Zeilen (quadratisch) beobachten; Berechtigungstext „keine Personendaten“; Fehlercode invalid vs. invalid_request vereinheitlichen; „V1-2“ aus Entwickler-Doku
-  - [~] Beiträge V1-2: subject_kind=member in Lösch-/Auskunftsverträgen, alle Auslöser (Antrag, Fristlauf, vos members erase, replayErasures nach Restore – auch ohne Mitgliedszeile), EnqueueTx mit Modul-Teilen, Auskunft für Mitglieder ohne Konto per Pseudonym, Freigabe core.memberships.read/core.register.read mit Datenschutz-Doku, vosconform; Migration für erasure_parts.subject_kind (job beitraege-v1-2-loeschung-5990)
+  - [x] Beiträge V1-2: subject_kind=member in Lösch-/Auskunftsverträgen, alle Auslöser (Antrag, Fristlauf, vos members erase, replayErasures nach Restore – auch ohne Mitgliedszeile), EnqueueTx mit Modul-Teilen, Auskunft für Mitglieder ohne Konto per Pseudonym, Freigabe core.memberships.read/core.register.read mit Datenschutz-Doku, vosconform; Migration für erasure_parts.subject_kind (job beitraege-v1-2-loeschung-5990)
+  - [ ] Kleinkram V1-2: Löschdialog zeigt Modul-Anzeigenamen statt IDs; /vos/records bei Mitglied mit Konto doppelt geholt; quadratischer Seitenabruf im Register beobachten
 - [x] Beiträge V3a: Kern leitet Modul-Datenschlüssel ab (deriveKey, HKDF), Supervisor legt ihn in moduleSecretsDir ab; Markierung restored_at bei Restore/Update-Schnappschuss (docs/konzept-beitraege.md Abschnitt 9/10; ≤ 12 AK) (job beitraege-v3a-datenschluessel-abef)
   - [ ] Kleinkram V3a: Fehlertext data_key_changed mit nächstem Schritt (Kern-Backup einspielen/technische Betreuung) und ohne Fachwörter; consent_required de/en angleichen; sdk/datenschluessel.md: Verhalten bei fehlendem/falsch langem Schlüssel; Kommentar state.go umbrechen
 - [x] Beiträge V3b: kein stiller neuer core.key bei Moduldaten (--new-core-key), docs/backup.md Datenverlust und Wiederherstellung – nach V3a (≤ 12 AK) (job beitraege-v3b-corekey-schutz-3a78)

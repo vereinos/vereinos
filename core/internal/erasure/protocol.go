@@ -209,18 +209,9 @@ func (s *Service) Replays(ctx context.Context) ([]Target, error) {
 	return out, nil
 }
 
-// DropReplay deletes the replay of t without an erasure: the target is
-// gone already. EnqueueTx drops it with the erasure.
-func (s *Service) DropReplay(ctx context.Context, t Target) error {
-	if _, err := s.st.DB().ExecContext(ctx, `DELETE FROM erasure_replays WHERE target_type = ? AND target_id = ?`, t.Type, t.ID); err != nil {
-		return fmt.Errorf("erasure: drop replay: %w", err)
-	}
-	return nil
-}
-
 // Enqueue queues the erasure of t in a transaction of its own, for a
-// target that is already gone from the core (a replayed account): the
-// modules still erase it.
+// target that is already gone from the core (a replayed account or
+// member): the modules still erase it.
 func (s *Service) Enqueue(ctx context.Context, t Target, reason string) (string, error) {
 	var id string
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {

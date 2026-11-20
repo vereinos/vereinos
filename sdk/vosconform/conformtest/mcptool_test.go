@@ -22,7 +22,7 @@ func (m *toolModule) handler() http.Handler {
 	ref := &refModule{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/vos/mcp-tool/{name}", ref.only("GET", func(w http.ResponseWriter, r *http.Request) {
-		subject, ok := ref.subject(w, r)
+		subject, _, ok := ref.subject(w, r)
 		if !ok {
 			return
 		}

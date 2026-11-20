@@ -196,9 +196,12 @@ export function DataExportPanel({ target, withReauth }: { target?: ExportTarget;
               <p className="text-body-medium">{t('dataExport.problems', { count: problems.length })}</p>
               <ul className="list-disc ps-5 text-body-medium">
                 {problems.map((p) => (
-                  <li key={p.module || 'core'} className="wrap-anywhere">
+                  <li key={`${p.module || 'core'}${p.member ? '/member' : ''}`} className="wrap-anywhere">
                     {p.module
-                      ? t('dataExport.problem', { module: p.module, status: t(`dataExport.status.${p.status}`) })
+                      ? t('dataExport.problem', {
+                          module: p.member ? t('dataExport.memberPart', { module: p.module }) : p.module,
+                          status: t(`dataExport.status.${p.status}`),
+                        })
                       : t('dataExport.problem', {
                           module: t('dataExport.core'),
                           status: t([`dataExport.coreStatus.${p.status}`, `dataExport.status.${p.status}`]),

@@ -6,28 +6,30 @@ import (
 	"testing"
 )
 
-// Acceptance 9 (V1-1): core.departments.read can be asked for; the
-// personal core.memberships.read and core.register.read cannot until
-// V1-2 brings the erasure for members without an account. The files in
+// The structure permissions can be asked for, the personal
+// core.memberships.read and core.register.read as well since the erasure
+// and the data export reach members without an account. The files in
 // sdk/testdata/permissions are the same scripts/check runs vos module
 // validate on.
 func TestStructurePermissions(t *testing.T) {
-	if !CorePermissions[DepartmentsRead] || CorePermissions[MembershipsRead] || CorePermissions[RegisterRead] {
-		t.Fatalf("CorePermissions: departments %v, memberships %v, register %v",
-			CorePermissions[DepartmentsRead], CorePermissions[MembershipsRead], CorePermissions[RegisterRead])
+	for _, p := range []string{DepartmentsRead, MembershipsRead, RegisterRead} {
+		if !CorePermissions[p] {
+			t.Errorf("CorePermissions[%s] = false", p)
+		}
 	}
 	dir := filepath.Join("..", "..", "..", "sdk", "testdata", "permissions")
 	for _, tc := range []struct {
-		file, wantErr string
+		file, want, wantErr string
 	}{
-		{filepath.Join("ok", "departments.json"), ""},
-		{filepath.Join("refused", "memberships.json"), `unknown core permission "core.memberships.read"`},
-		{filepath.Join("refused", "register.json"), `unknown core permission "core.register.read"`},
+		{filepath.Join("ok", "departments.json"), DepartmentsRead, ""},
+		{filepath.Join("ok", "memberships.json"), MembershipsRead, ""},
+		{filepath.Join("ok", "register.json"), RegisterRead, ""},
+		{filepath.Join("refused", "unknown.json"), "", `unknown core permission "core.members.erase"`},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			m, err := Load(filepath.Join(dir, tc.file))
 			if tc.wantErr == "" {
-				if err != nil || len(m.Permissions) != 1 || m.Permissions[0] != DepartmentsRead {
+				if err != nil || len(m.Permissions) != 1 || m.Permissions[0] != tc.want {
 					t.Fatalf("Load: %v", err)
 				}
 				return
@@ -38,7 +40,7 @@ func TestStructurePermissions(t *testing.T) {
 		})
 	}
 	matches, err := filepath.Glob(filepath.Join(dir, "*", "*.json"))
-	if err != nil || len(matches) != 3 {
+	if err != nil || len(matches) != 4 {
 		t.Fatalf("testdata %v: %v", matches, err)
 	}
 }
