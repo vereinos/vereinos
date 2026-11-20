@@ -21,7 +21,7 @@ Grenzen des Schutzes:
 - Die Kette erkennt Änderungen, eingefügte und fehlende Einträge in Kopien der Datenbank und durch alle, die `core.key` nicht haben.
 - Wer den laufenden Server samt Datenordner übernimmt, kann die Kette neu berechnen.
 - Wer nur die neuesten Einträge löscht, fällt nicht auf.
-- Geht `core.key` verloren, ist der alte Bestand nicht mehr prüfbar. Der Kern legt dann einen neuen Schlüssel an, und die Prüfung bricht schon am ältesten Eintrag, der noch mit dem alten Schlüssel verkettet ist, bis dieser Bestand mit der Frist wegfällt.
+- Geht `core.key` verloren, ist der alte Bestand nicht mehr prüfbar. Mit einem neuen Schlüssel (`vos-core --new-core-key`, siehe [Backup](../backup.md#corekey-verloren-oder-ersetzt)) bricht die Prüfung schon am ältesten Eintrag, der noch mit dem alten Schlüssel verkettet ist, bis dieser Bestand mit der Frist wegfällt.
 - Einträge von vor der Verkettung (vor Migration `0012`) haben keinen Prüfwert. Sie dürfen nur am Anfang stehen und fallen mit der Frist weg.
 
 **Auskunft (Art. 15):** Alle Einträge, in denen die Kennung einer Person Auslöser oder Ziel ist, werden vollständig ausgegeben (seitenweise abgerufen, ohne Obergrenze).

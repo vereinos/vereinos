@@ -380,6 +380,78 @@ Nach einem Totalausfall in dieser Reihenfolge:
 
 Ohne VereinOS lässt sich ein Backup im Notfall mit dem Programm [age](https://age-encryption.org) (ab Version 1.3 für `age1pq1…`) entpacken: `age -d -i identitaet.txt vereinos-core-….tar.age | tar x`. Darin liegen `manifest.json`, die Daten und `checksums.json`.
 
+## core.key verloren oder ersetzt
+
+`<data_dir>/core.key` legt der Kern nur beim **ersten Start** an, also wenn es noch keine `core.db` gibt. Fehlt der Schlüssel später, startet der Kern nicht (Exit-Code 2, systemd versucht es nicht erneut) und nennt diesen Abschnitt:
+
+```
+vos-core: /var/lib/vereinos/core.key is missing, but /var/lib/vereinos/core.db exists, so this is not the first start.
+```
+
+Ein stiller neuer Schlüssel würde ohne Warnung die Daten unten unbrauchbar machen. Darum zuerst den alten zurückholen; einen neuen gibt es nur ausdrücklich mit `vos-core --new-core-key`.
+
+### Was ein neuer Schlüssel kostet
+
+Mit einem neuen `core.key` gehen verloren bzw. müssen neu eingerichtet werden:
+
+- **Verschlüsselte Felder in Modulen mit `data_key`** sind unlesbar, z. B. die IBAN im Beitragsmodul (siehe [Datenschlüssel für Module](../sdk/datenschluessel.md)). SEPA-Mandate müssen neu erfasst werden.
+- **Belege unter alten Pseudonymen** lassen sich keinem Mitglied mehr zuordnen.
+- **TOTP:** Jede Authenticator-App muss neu eingerichtet werden (*Einstellungen → Konto → Sicherheit*: entfernen, dann neu einrichten).
+- **Prüfprotokoll:** Die Kette ist ab hier gebrochen; `vos-core audit verify` meldet den Bruch am ältesten Eintrag, der noch mit dem alten Schlüssel verkettet ist (siehe [Konfiguration](konfiguration.md#corekey-und-backup)).
+- **Anmeldung bei Modulen:** Der Kern signiert mit einem neuen OIDC-Schlüssel und vergibt neue paarweise `sub`. Module sehen also neue Konten.
+- **Externe Anmeldung:** Die Client-Secrets externer Anbieter müssen neu gesetzt werden (`vos-core external-login set`).
+- Ein **Update eines Moduls mit `data_key`** endet mit `data_key_changed`.
+
+Passkeys, Sitzungen, Mitglieder und alle übrigen Daten in `core.db` bleiben erhalten.
+
+### Den alten Schlüssel zurückholen
+
+Jedes Kern-Backup enthält `core.key`. Weil sich der Schlüssel nie ändert (es gibt keine Rotation), passt der aus dem neuesten Kern-Backup.
+
+**(a) Ganzes Kern-Backup einspielen.** Einfach, aber alles seit dem Backup fehlt danach (siehe [Wiederherstellen, Kern](#kern)):
+
+```sh
+sudo -u vereinos vos-core backup restore /var/backups/vereinos/core/vereinos-core-<zeit>.tar.age --identity - --replace
+sudo systemctl start vereinos
+```
+
+**(b) Nur den Schlüssel aus dem neuesten Kern-Backup holen.** `core.db` bleibt, wie sie ist. Auf dem Rechner mit der Identität (nie auf dem Server):
+
+```sh
+vos-core backup verify vereinos-core-<zeit>.tar.age --identity ~/identitaet.txt   # erst prüfen
+age -d -i ~/identitaet.txt vereinos-core-<zeit>.tar.age | tar x core.key
+```
+
+Dann `core.key` auf den Server kopieren (z. B. mit `scp` in das eigene Home) und dort einsetzen:
+
+```sh
+sudo install -m 600 -o vereinos core.key /var/lib/vereinos/core.key
+rm core.key                     # auf dem Server und auf dem Rechner mit der Identität
+sudo systemctl start vereinos
+```
+
+`/var/lib/vereinos` ist `data_dir` des Debian-Pakets; bei anderen Installationen den eigenen Ordner nehmen. Die Datei muss genau 32 Bytes haben und `vereinos` gehören (Rechte `0600`), sonst startet der Kern nicht.
+
+**Nach einem Totalausfall** gilt die Reihenfolge aus [Auf einem leeren System](#auf-einem-leeren-system): das Kern-Backup einspielen, **bevor** der Kern zum ersten Mal startet. Sonst legt er als Erststart einen neuen Schlüssel an; Module mit `data_key` meldet der Supervisor dann mit `data_key_changed`.
+
+### Letzter Ausweg: neuer Schlüssel
+
+Nur wenn kein Backup den Schlüssel hat:
+
+```sh
+sudo systemctl stop vereinos
+sudo -u vereinos vos-core --new-core-key
+sudo systemctl start vereinos
+```
+
+Der Befehl läuft nur als Besitzer von `core.db` (sonst Exit-Code 2 mit dem passenden `sudo -u`) und nur bei angehaltenem Kern (Sperre `core.lock`, sonst Exit-Code 1 „stop vos-core first“). Einen vorhandenen `core.key` überschreibt er nie (Exit-Code 2 „core.key exists; nothing changed“). Auf stderr nennt er die Folgen von oben und die nächsten Schritte: Kern starten, TOTP neu einrichten, Module mit `data_key` neu installieren oder ihre Daten neu erfassen, Client-Secrets externer Anbieter neu setzen.
+
+**Achtung:** Ein `--new-core-key` lässt sich nicht einfach rückgängig machen. Taucht der alte Schlüssel später doch auf, bringt er die alten Daten zurück, aber alles, was inzwischen mit dem neuen eingerichtet wurde (neu eingerichtetes TOTP, neu erfasste Mandate, neue Client-Secrets), geht dann seinerseits verloren.
+
+### Schnappschüsse am Supervisor vorbei
+
+VM- und Volume-Schnappschüsse (etwa in Proxmox) setzen keine Restore-Markierung `restored_at` für die Module, denn sie laufen am Supervisor vorbei. Nach dem Zurückspielen eines solchen Schnappschusses erkennt VereinOS also nicht, dass Daten älter sind als zuvor: Beiträge und Lastschriften dann von Hand gegen den Kontoauszug prüfen.
+
 ## Kopie vor einem Kern-Update
 
 Ein [Kern-Update mit Rückweg](installation.md#automatisch-mit-rückweg) braucht zusätzlich zum verschlüsselten Vorher-Backup (`preinst`) eine Kopie von `core.db`, die der Server **ohne** die Identität wieder einsetzen kann. Dafür ruft `vos-upgrade` bei gestopptem Kern als `vereinos` auf:

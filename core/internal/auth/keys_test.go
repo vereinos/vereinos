@@ -133,3 +133,88 @@ func TestAuditKeySize(t *testing.T) {
 		t.Fatalf("audit.KeySize = %d, auth.KeySize = %d", audit.KeySize, KeySize)
 	}
 }
+
+func TestLoadKeyRefusesWithDatabase(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, dbFile), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := LoadKey(dir)
+	if !errors.Is(err, ErrKeyMissingWithData) || key != nil {
+		t.Fatalf("LoadKey = %x, %v; want ErrKeyMissingWithData", key, err)
+	}
+	if !strings.Contains(err.Error(), filepath.Join(dir, KeyFile)) {
+		t.Errorf("error %q lacks the path", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, KeyFile)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("core.key after the refusal: %v, want none", err)
+	}
+}
+
+func TestLoadKeyReadsExisting(t *testing.T) {
+	for _, withDB := range []bool{false, true} {
+		t.Run(map[bool]string{false: "without core.db", true: "with core.db"}[withDB], func(t *testing.T) {
+			dir := t.TempDir()
+			want := bytes.Repeat([]byte{7}, KeySize)
+			if err := os.WriteFile(filepath.Join(dir, KeyFile), want, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if withDB {
+				if err := os.WriteFile(filepath.Join(dir, dbFile), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := LoadKey(dir)
+			if err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("LoadKey = %x, %v; want %x", got, err, want)
+			}
+			if data, _ := os.ReadFile(filepath.Join(dir, KeyFile)); !bytes.Equal(data, want) {
+				t.Fatal("LoadKey changed core.key")
+			}
+		})
+	}
+}
+
+func TestLoadKeyRejectsWithDatabase(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, dbFile), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, KeyFile), make([]byte, 31), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var kerr *KeyError
+	if _, err := LoadKey(dir); !errors.As(err, &kerr) || errors.Is(err, ErrKeyMissingWithData) {
+		t.Fatalf("LoadKey = %v, want a KeyError", err)
+	}
+}
+
+func TestCreateKey(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := CreateKey(dir); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, KeyFile)
+	key, err := os.ReadFile(path)
+	if err != nil || len(key) != KeySize || bytes.Equal(key, make([]byte, KeySize)) {
+		t.Fatalf("core.key = %d bytes, %v; want %d random bytes", len(key), err, KeySize)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("core.key mode %04o, want 0600", info.Mode().Perm())
+	}
+	if got, err := LoadKey(dir); err != nil || !bytes.Equal(got, key) {
+		t.Fatalf("LoadKey after CreateKey = %x, %v; want the created key", got, err)
+	}
+
+	err = CreateKey(dir)
+	if !errors.Is(err, ErrKeyExists) {
+		t.Fatalf("second CreateKey = %v, want ErrKeyExists", err)
+	}
+	if again, _ := os.ReadFile(path); !bytes.Equal(again, key) {
+		t.Fatal("second CreateKey changed core.key")
+	}
+}
