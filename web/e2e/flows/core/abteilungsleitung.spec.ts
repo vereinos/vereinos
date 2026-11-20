@@ -1,0 +1,139 @@
+import type { BrowserContext, Locator, Page } from '@playwright/test';
+import { expect, test } from '../../src/check.ts';
+import { DEPARTMENTS, LEAD, LEAD_SESSION, MEMBERS, leadRole, pace, removeAuthenticator, savePasskey, usePasskey, withLock } from '../../src/core.ts';
+import { desktopView, onPhone } from '../../src/desktop.ts';
+import { baseURL } from '../../src/env.ts';
+import { texts } from '../../src/i18n.ts';
+
+// A role for one department (part 4-ii, docs/rollen.md): the administrator
+// gives the department leader of the set-up (Clara Probe) the role of this
+// project only for Fußball on the accounts page, with a fresh
+// confirmation. The leader, signed in in a browser context of its own,
+// sees under "Mitglieder" only the members of Fußball (Anna Beispiel) and
+// no answer 403; the same view is checked in the watched page with the
+// cookies of the leader. Then the administrator takes the role away again.
+// Every project has a role of its own (leadRole), so the projects running
+// side by side never take away each other's assignment.
+const t = texts('app');
+
+type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>;
+
+/** Puts next in place of the cookies of page's context and returns the old ones. */
+async function swapCookies(page: Page, next: Cookies): Promise<Cookies> {
+  const before = await page.context().cookies();
+  await page.context().clearCookies();
+  if (next.length > 0) await page.context().addCookies(next);
+  return before;
+}
+
+/** Clicks action, confirms with the passkey of the administrator if the page asks, then waits for done. */
+async function withFreshConfirmation(page: Page, action: () => Promise<void>, result: Locator) {
+  await withLock('passkey-admin', async () => {
+    const passkey = await usePasskey(page, 'admin');
+    try {
+      await action();
+      const confirm = page.getByRole('button', { name: t('auth.security.reauth.passkey') });
+      await expect(confirm.or(result).first()).toBeVisible();
+      if (await confirm.isVisible()) {
+        await pace(2);
+        await confirm.click();
+      }
+      await expect(result).toBeVisible();
+      await savePasskey(passkey, 'admin');
+    } finally {
+      await removeAuthenticator(passkey);
+    }
+  });
+}
+
+/** The accounts page with the exception for phones, unless the tab has it already. */
+async function openAccounts(page: Page) {
+  await page.goto('/verwaltung/konten');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const notice = page.locator('[data-desktop-only="accounts"]');
+  if (!onPhone() || (await notice.count()) > 0) await desktopView(page, 'accounts');
+}
+
+const fussball = DEPARTMENTS[0]!.name;
+const [anna, bernd] = [MEMBERS[0]!, MEMBERS[1]!];
+const memberLink = (m: { given_name: string; family_name: string }) => t('members.list.name', { family: m.family_name, given: m.given_name });
+
+test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
+  const role = leadRole(info.project.name);
+  const scopedName = t('roles.account.scopedName', { role: role.name, department: fussball });
+
+  // 1. Give the role for Fußball only.
+  await openAccounts(page);
+  const account = page.getByRole('listitem').filter({ hasText: LEAD }).first();
+  await account.getByRole('button', { name: t('roles.account.assignLabel', { name: LEAD }) }).click();
+  const dialog = page.getByRole('dialog', { name: t('roles.assign.title') });
+  await dialog.getByRole('radio', { name: role.name, exact: true }).check();
+  await expect(dialog.getByRole('radio', { name: t('roles.assign.scopeClub') })).toBeChecked();
+  await dialog.getByRole('radio', { name: t('roles.assign.scopeDepartment') }).check();
+  await dialog.getByLabel(t('roles.assign.department'), { exact: true }).selectOption({ label: fussball });
+  await expect(dialog.getByText(t('roles.assign.departmentHint'))).toBeVisible();
+  await vos.check('Rolle nur für eine Abteilung');
+  const chip = account.getByText(scopedName, { exact: true });
+  await withFreshConfirmation(page, () => dialog.getByRole('button', { name: t('roles.assign.confirm') }).click(), chip);
+  await vos.check('Rolle · Abteilung am Konto');
+
+  // 2. The leader in a browser context of its own: only Fußball, no 403.
+  const use = info.project.use;
+  const lead = await browser.newContext({
+    baseURL: baseURL(),
+    storageState: LEAD_SESSION,
+    viewport: use.viewport,
+    isMobile: use.isMobile,
+    hasTouch: use.hasTouch,
+    deviceScaleFactor: use.deviceScaleFactor,
+    colorScheme: use.colorScheme,
+    locale: 'de-DE',
+    timezoneId: 'Europe/Berlin',
+  });
+  try {
+    const p = await lead.newPage();
+    const problems: string[] = [];
+    p.on('console', (msg) => {
+      if (msg.type() === 'error') problems.push(`console: ${msg.text()}`);
+    });
+    p.on('response', (resp) => {
+      if (resp.status() >= 400) problems.push(`${resp.request().method()} ${new URL(resp.url()).pathname}: ${resp.status()}`);
+    });
+    await p.goto('/verwaltung/mitglieder');
+    await expect(p.getByRole('heading', { level: 1, name: t('members.list.title') })).toBeVisible();
+    await expect(p.locator('[data-members-scope]')).toContainText(fussball);
+    const list = p.getByRole('list', { name: t('members.list.title') });
+    await expect(list.getByRole('link', { name: memberLink(anna) })).toBeVisible();
+    await expect(list.getByRole('link', { name: memberLink(bernd) })).toHaveCount(0);
+    await expect(p.getByRole('radiogroup', { name: t('members.filter.label') })).toHaveCount(0);
+    await p.waitForLoadState('networkidle');
+    expect(problems).toEqual([]);
+
+    // The same view in the watched page, for screenshots, axe and the console.
+    const admin = await swapCookies(page, await lead.cookies());
+    try {
+      await page.goto('/verwaltung/mitglieder');
+      await expect(page.locator('[data-members-scope]')).toContainText(fussball);
+      await vos.check('Mitglieder als Abteilungsleitung');
+      await page.getByRole('list', { name: t('members.list.title') }).getByRole('link', { name: memberLink(anna) }).click();
+      await expect(page.locator('[data-member-read-only]')).toContainText(anna.given_name);
+      await expect(page.getByRole('textbox')).toHaveCount(0);
+      await vos.check('Mitglied nur lesend');
+    } finally {
+      await swapCookies(page, admin);
+    }
+  } finally {
+    await lead.close();
+  }
+
+  // 3. Take the role away again, after asking.
+  await openAccounts(page);
+  await account.getByRole('button', { name: t('roles.account.unassignLabel', { role: scopedName, name: LEAD }) }).click();
+  const ask = page.getByRole('dialog', { name: t('roles.unassign.title') });
+  await expect(ask.getByRole('button', { name: t('auth.cancel') })).toBeFocused();
+  await vos.check('Rolle für die Abteilung entziehen?');
+  const gone = page.getByText(t('roles.notice.unassignedScoped', { name: LEAD, role: role.name, department: fussball }));
+  await withFreshConfirmation(page, () => ask.getByRole('button', { name: t('roles.unassign.confirm') }).click(), gone);
+  await expect(chip).toHaveCount(0);
+});

@@ -6,7 +6,7 @@ import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
 import { RequireExport } from '@/components/export-access';
 import { RequireRight } from '@/components/require-right';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
-import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
+import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
@@ -174,13 +174,16 @@ export function App() {
               <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
               <Route path={NOTIFICATION_SETTINGS_PATH} element={<NotificationSettingsPage />} />
               {/* Administration: each route with its right; the APIs check again. A module right of an export kind opens overview and export only. */}
-              <Route element={<RequireExport orAnyOf={ADMIN_RIGHTS} />}>
+              <Route element={<RequireExport orAdminister />}>
                 <Route path={ADMIN_PATH} element={<AdminHomePage />} />
               </Route>
-              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ]} />}>
+              {/* Also within a scope: the core shows the members of its departments only (docs/rollen.md). */}
+              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ]} somewhere />}>
                 <Route path={MEMBERS_PATH} element={<MembersPage />} />
-                <Route path={`${MEMBERS_PATH}/neu`} element={<MemberNewPage />} />
                 <Route path={`${MEMBERS_PATH}/:id`} element={<MemberEditPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ]} />}>
+                <Route path={`${MEMBERS_PATH}/neu`} element={<MemberNewPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ, RIGHT_DEPARTMENTS_WRITE]} />}>
                 <Route path={DEPARTMENTS_PATH} element={<AdminDepartmentsPage />} />

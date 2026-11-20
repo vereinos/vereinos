@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { hasAnyRight } from '@/lib/admin';
+import { hasAnyRight, mayAdminister } from '@/lib/admin';
 import { EXPORT_RIGHTS, wizardAccess } from '@/lib/club-export';
 import { useGrants, type GrantsState } from '@/lib/grants-context';
 import { Forbidden } from './forbidden';
@@ -71,11 +71,12 @@ export function useExportAccess(): ExportAccess {
  * (useExportAccess). Like RequireRight it only spares the round trip;
  * every API checks its own right.
  */
-export function RequireExport({ orAnyOf }: { orAnyOf?: readonly string[] }) {
+export function RequireExport({ orAnyOf, orAdminister = false }: { orAnyOf?: readonly string[]; orAdminister?: boolean }) {
   const { t } = useTranslation();
   const grants = useGrants();
   const access = useExportAccess();
   if (grants.state === 'ready' && orAnyOf && hasAnyRight(grants.grants, orAnyOf)) return <Outlet />;
+  if (grants.state === 'ready' && orAdminister && mayAdminister(grants.grants)) return <Outlet />;
   if (access === 'loading') {
     return (
       <p role="status" className="text-body-large">

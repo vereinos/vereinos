@@ -7,6 +7,7 @@ export interface ApiRole {
   name: string;
   builtin: boolean;
   rights: string[];
+  scopable?: boolean;
 }
 
 export const apiRole = (id: string, name: string, rights: string[] = [], builtin = false): ApiRole => ({
@@ -21,6 +22,16 @@ export const KASSE = apiRole('kassenwart', 'Kassenwart', ['core.members.read', '
 export const ROLLEN = apiRole('rollenwart', 'Rollenwart', ['core.roles.read', 'core.roles.write', 'core.members.read']);
 export const LESER = apiRole('leser', 'Leser', ['core.roles.read']);
 export const IMKER = apiRole('imker', 'Imker', ['core.members.read', 'imkerei.staende.lesen']);
+/** Can be given for one department only. */
+export const LEITUNG: ApiRole = { ...apiRole('leitung', 'Abteilungsleitung', ['core.members.read']), scopable: true };
+
+/** A role given for one department, as GET /api/v1/roles/{id}/scoped sends it. */
+export interface ApiScoped {
+  principal: string;
+  department: string;
+}
+/** May answer PUT or DELETE /api/v1/roles/{id}/scoped/{principal}/{department} first. */
+type ScopedWrite = (method: 'PUT' | 'DELETE', role: string, principal: string, department: string) => Response | undefined;
 
 type Write = (method: 'PUT' | 'DELETE', role: string, principal: string) => Response | undefined;
 /** May answer a write to a role itself first: POST, PATCH, PUT …/rights, DELETE. */
@@ -76,6 +87,8 @@ export function rolesApi({
   bindings = {},
   bind,
   viaGroups = {},
+  scoped = {},
+  scopedWrite,
 }: {
   roles?: ApiRole[];
   held?: Record<string, string[]>;
@@ -87,7 +100,11 @@ export function rolesApi({
   bindings?: Record<string, ApiBinding[]>;
   bind?: Bind;
   viaGroups?: Record<string, Record<string, string[]>>;
+  /** Assignments for one department per role id. */
+  scoped?: Record<string, ApiScoped[]>;
+  scopedWrite?: ScopedWrite;
 } = {}) {
+  const given = new Map(Object.entries(structuredClone(scoped)));
   const bound = new Map(Object.entries(structuredClone(bindings)));
   const all = roles.map((r) => ({ ...r }));
   const holders = new Map(all.map((r) => [r.id, new Set(held[r.id] ?? [])]));
@@ -130,6 +147,7 @@ export function rolesApi({
 
   return {
     holders,
+    given,
     roles: all,
     bound,
     handle(method: string, url: string, init?: RequestInit): Response | undefined {
@@ -146,7 +164,27 @@ export function rolesApi({
           const origins = [...(holders.get(r.id)!.has(p) ? ['direct'] : []), ...(viaGroups[p]?.[r.id] ?? []).map((g) => `group:${g}`)];
           return { ...r, ...stamp, origins };
         };
-        return jsonResponse({ roles: all.map(stamp2).filter((r) => r.origins.length > 0) });
+        const mine = [...given].flatMap(([role, list]) =>
+          list.filter((a) => a.principal === p).map((a) => ({ role, department: a.department })),
+        );
+        return jsonResponse({ roles: all.map(stamp2).filter((r) => r.origins.length > 0), scoped: mine });
+      }
+      const sc = /^\/api\/v1\/roles\/([^/]+)\/scoped(?:\/([^/]+)\/([^/]+))?$/.exec(u.pathname);
+      if (sc) {
+        const id = decodeURIComponent(sc[1]!);
+        if (!all.some((r) => r.id === id)) return jsonResponse({ error: 'not_found' }, 404);
+        const list = given.get(id) ?? [];
+        if (method === 'GET' && !sc[2]) return jsonResponse({ scoped: list });
+        const principal = decodeURIComponent(sc[2] ?? '');
+        const department = decodeURIComponent(sc[3] ?? '');
+        if (method === 'PUT' || method === 'DELETE') {
+          const answer = scopedWrite?.(method, id, principal, department);
+          if (answer) return answer;
+          const others = list.filter((a) => a.principal !== principal || a.department !== department);
+          given.set(id, method === 'PUT' ? [...others, { principal, department }] : others);
+          return new Response(null, { status: 204 });
+        }
+        return jsonResponse({ error: 'not_found' }, 404);
       }
       const g = /^\/api\/v1\/roles\/([^/]+)\/groups(?:\/([^/]+))?$/.exec(u.pathname);
       if (g) {

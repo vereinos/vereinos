@@ -41,6 +41,24 @@ const CodeNotScopable = "not_scopable"
 // with a scope (HTTP 400 not_scopable).
 var ErrNotScopable = errors.New("roles: the role has a right that acts club-wide only")
 
+// NotScopableError is ErrNotScopable for one role, so the answer can name
+// it (errors.Is(err, ErrNotScopable) holds).
+type NotScopableError struct {
+	RoleID, RoleName string
+}
+
+func (e *NotScopableError) Error() string {
+	return fmt.Sprintf("roles: the role %q has a right that acts club-wide only", e.RoleID)
+}
+
+func (e *NotScopableError) Is(target error) bool { return target == ErrNotScopable }
+
+// Message explains the refusal to people, naming the role.
+func (e *NotScopableError) Message() string {
+	return fmt.Sprintf("The role %q cannot be given for one department only: it contains rights that always apply to the whole club. "+
+		"For one department, a role may hold nothing but reading and editing members (core.members.read, core.members.write).", e.RoleName)
+}
+
 // ScopedAssignment is a role assigned to an account for a department and
 // its sub-departments.
 type ScopedAssignment struct {
@@ -143,7 +161,7 @@ func (s *Service) AssignScoped(ctx context.Context, by audit.Actor, principalID,
 			return err
 		}
 		if !s.scopable(role) {
-			return ErrNotScopable
+			return &NotScopableError{RoleID: role.ID, RoleName: role.Name}
 		}
 		if err := departmentExists(ctx, tx, departmentID); err != nil {
 			return err

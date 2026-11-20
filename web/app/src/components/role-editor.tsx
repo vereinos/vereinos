@@ -60,6 +60,8 @@ export function roleProblem(err: unknown): RoleProblem {
         p.stale = 'catalog';
       } else if (err.fields.rights === 'missing_requirement') {
         p.message = 'roles.editor.error.missingRequirement';
+      } else if (err.fields.rights === 'not_scopable') {
+        p.message = 'roles.editor.error.notScopable';
       }
       if (Object.keys(p.fields).length > 0 || p.message) return p;
     }
