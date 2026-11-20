@@ -1,5 +1,5 @@
 // The state of the server (GET /api/v1/system/health, docs/systemzustand.md):
-// one check each for backup, certificates, disk space, modules and core
+// one check each for backup, its copy off-site, certificates, disk space, modules and core
 // update with level, code and since when, and the error list since the
 // last start of the core. Needs core.system.read.
 import { ADMIN_PATH } from './admin';
@@ -13,7 +13,7 @@ export const LEVELS = ['ok', 'warn', 'error', 'unknown'] as const;
 export type Level = (typeof LEVELS)[number];
 
 /** IDs of the checks; each has a name under system.check.<id>. */
-export const CHECK_IDS = ['backup', 'tls', 'disk', 'modules', 'core_update'] as const;
+export const CHECK_IDS = ['backup', 'backup_offsite', 'tls', 'disk', 'modules', 'core_update'] as const;
 
 /**
  * Every code of the core (package syshealth) and of the error list; each
@@ -27,6 +27,10 @@ export const CODES = [
   'backup_stale',
   'backup_failed',
   'backup_unreadable',
+  'offsite_off',
+  'offsite_missing',
+  'offsite_stale',
+  'offsite_failed',
   'tls_off',
   'tls_pending',
   'tls_paused',

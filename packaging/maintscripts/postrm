@@ -6,7 +6,7 @@ set -e
 # Every unit of the package, the backup services without [Install] too. The
 # services of the core update and of the backup key are static and started
 # only by their path units.
-UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer vos-core-upgrade.path vos-backup-key.path"
+UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer vos-core-upgrade.path vos-backup-key.path vos-backup-offsite.service vos-backup-offsite.timer"
 
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	systemctl --system daemon-reload >/dev/null || true
@@ -27,9 +27,10 @@ if [ "$1" = purge ]; then
 		deb-systemd-helper unmask $UNITS >/dev/null || true
 	fi
 	# Persistent=true remembers the last run here; systemd state, no data.
-	rm -f /var/lib/systemd/timers/stamp-vos-core-backup.timer /var/lib/systemd/timers/stamp-vos-supervisor-backup.timer
+	rm -f /var/lib/systemd/timers/stamp-vos-core-backup.timer /var/lib/systemd/timers/stamp-vos-supervisor-backup.timer \
+		/var/lib/systemd/timers/stamp-vos-backup-offsite.timer
 	kept=""
-	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/lib/vos-core-upgrade /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do
+	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/lib/vos-core-upgrade /var/lib/vereinos-offsite /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do
 		if [ -e "$path" ]; then
 			kept="$kept $path"
 		fi
@@ -38,14 +39,14 @@ if [ "$1" = purge ]; then
 
 vereinos was purged. Kept on purpose, the package never deletes data:
   directories:$kept
-  (core.json and backup-recipients.txt are in /etc/vereinos)
-  users vereinos and vereinos-supervisor, their entries in /etc/subuid and /etc/subgid
+  (core.json, backup-recipients.txt and backup-offsite.json are in /etc/vereinos)
+  users vereinos, vereinos-supervisor and vereinos-offsite, the entries in /etc/subuid and /etc/subgid
 KEPT
 	echo "After a backup, delete them by hand:"
 	if [ -n "$kept" ]; then
 		echo "  sudo rm -rf$kept"
 	fi
-	echo "  sudo userdel vereinos && sudo userdel vereinos-supervisor"
+	echo "  sudo userdel vereinos && sudo userdel vereinos-supervisor && sudo userdel vereinos-offsite"
 	echo "  (userdel also removes the entries in /etc/subuid and /etc/subgid)"
 	echo
 fi

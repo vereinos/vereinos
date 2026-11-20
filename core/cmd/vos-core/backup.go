@@ -70,6 +70,9 @@ const backupUsage = `usage:
   vos-core backup restore <file> --identity <file>|- [--replace]
       Restores a core backup into data_dir while vos-core is stopped. The
       data it replaces moves to <data_dir>/before-restore-<time>/.
+  vos-core backup offsite setup|push|status
+      The nightly copy of the backups to a WebDAV folder; see
+      vos-core backup offsite --help.
 
 Exit codes: 0 success, 1 runtime error (disk, vos-core running), 2 usage,
 configuration, user, rights, version or no matching identity, 3 damaged
@@ -87,7 +90,7 @@ func runBackupMain(args []string, env recoverEnv) int {
 	return runBackup(ctx, args, env)
 }
 
-// runBackup is `vos-core backup keygen|install-recipient|create|verify|restore`.
+// runBackup is `vos-core backup keygen|install-recipient|create|verify|restore|offsite`.
 func runBackup(ctx context.Context, args []string, env recoverEnv) int {
 	if len(args) == 0 {
 		fmt.Fprint(env.stderr, backupUsage)
@@ -108,6 +111,8 @@ func runBackup(ctx context.Context, args []string, env recoverEnv) int {
 		return runBackupVerify(ctx, args[1:], env)
 	case "restore":
 		return runBackupRestore(ctx, args[1:], env)
+	case "offsite":
+		return runBackupOffsite(ctx, args[1:], env)
 	}
 	fmt.Fprint(env.stderr, backupUsage)
 	return exitConfig

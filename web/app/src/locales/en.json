@@ -4235,6 +4235,7 @@
     },
     "check": {
       "backup": "Backup",
+      "backup_offsite": "Off-site copy",
       "tls": "Certificates",
       "disk": "Disk space",
       "modules": "Modules",
@@ -4242,6 +4243,7 @@
     },
     "area": {
       "backup": "Backup",
+      "backup_offsite": "Off-site copy",
       "tls": "Certificates",
       "disk": "Disk space",
       "modules": "Modules",
@@ -4254,6 +4256,10 @@
       "backup_stale": "The last backup is {{days}} days old. The guide shows how to check that backups still run.",
       "backup_failed": "The last backup failed. The guide shows how to find the cause.",
       "backup_unreadable": "VereinOS could not look up when the last backup ran. Try again in a moment with “Check now”.",
+      "offsite_off": "The off-site copy is not set up. It is optional, but protects against disk failure, theft and fire.",
+      "offsite_missing": "The off-site copy is set up but has never worked.",
+      "offsite_stale": "The last off-site copy is {{days}} days old.",
+      "offsite_failed": "The last off-site copy failed. Backup shows the reason.",
       "tls_off": "Another program on your server manages the certificates for the secure connection (https). Check there that they are renewed in time.",
       "tls_pending": "A certificate for the secure connection is requested and will arrive shortly. Check again in a few minutes.",
       "tls_paused": "VereinOS stopped requesting certificates because of errors. Open domain and certificates and fix the error there.",
@@ -4302,6 +4308,7 @@
       "backup_stale": "The last backup was too old.",
       "backup_failed": "A backup failed.",
       "backup_unreadable": "The state of the backups could not be checked.",
+      "offsite_stale": "The last off-site copy was too old.",
       "tls_off": "Another program manages the certificates.",
       "tls_pending": "A certificate was requested.",
       "tls_paused": "VereinOS stopped requesting certificates.",
@@ -4444,6 +4451,40 @@
       "created": "Created on {{date}}",
       "note": "Keep it secret. Only with this line can the backups of the club be opened. Keep it with the board, not with the server.",
       "server": "Server: {{server}}"
+    },
+    "offsite": {
+      "title": "Off-site copy",
+      "off": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage at another place, such as a Nextcloud or a Storage Box. For now, it is set up only in the terminal of the server; ask the person who looks after your server. An assistant here in the interface is planned.",
+      "setupHelp": "How to set up the off-site copy",
+      "help": "Help on the off-site copy",
+      "unknown": "The state of the off-site copy cannot be read right now.",
+      "pending": "The off-site copy is set up. The first upload follows with the next run; the server uploads every morning between 5 and 6 am.",
+      "failed": "The last upload failed: {{reason}}",
+      "lastOk": "Last successful upload: {{ago}} ({{date}})",
+      "stale": "The last successful upload is too old; it should succeed every morning.",
+      "journal": "Details are shown in the terminal of the server by:",
+      "ago": {
+        "lessThanHour": "less than an hour ago",
+        "hours_one": "{{count}} hour ago",
+        "hours_other": "{{count}} hours ago",
+        "days_one": "{{count}} day ago",
+        "days_other": "{{count}} days ago"
+      },
+      "code": {
+        "config_invalid": "The settings on the server are invalid. Set up the copy again.",
+        "unreachable": "The storage cannot be reached. Check that it is online and the address is right; the next run tries again.",
+        "tls": "The certificate of the storage is not valid. Check that the address is right and the certificate of the provider has not expired.",
+        "timeout": "The storage did not answer in time. This is mostly passing; the next run tries again. If it stays, ask the provider.",
+        "auth": "The storage refused the sign-in. Are user and password right, and may the user write to the folder?",
+        "not_found": "The folder does not exist on the storage. Create it there or set up the copy again with the right address.",
+        "quota": "The storage is full. Make room there, book more storage or set up the copy again with a shorter period.",
+        "redirect": "The storage redirects to another address. Set up the copy again with the final address of the folder.",
+        "size_mismatch": "A file did not arrive complete on the storage. The next run tries again. If this happens often, ask the provider.",
+        "server": "The storage reported an error. This is mostly passing; the next run tries again. If it stays, ask the provider.",
+        "local_read": "The server could not read its backups. The next run tries again; if it stays, the log shows the details.",
+        "remote_conflict": "The storage already holds a backup of the same name with another size. The server does not replace it and uploaded nothing. Have someone check whether the backups on the server were changed; the help explains the steps.",
+        "failed": "The reason is in the log of the server; the command for it is below."
+      }
     }
   },
   "memberFields": {

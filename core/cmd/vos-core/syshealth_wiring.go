@@ -9,6 +9,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"codeberg.org/oerm/vereinos/core/internal/offsite"
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/syshealth"
 )
@@ -32,8 +33,28 @@ func (b backupStatus) BackupState(ctx context.Context) (syshealth.BackupState, e
 	return syshealth.BackupState{Configured: s.Configured, LastSuccess: s.LastSuccess, LastFailure: s.LastFailure, FailureCode: s.FailureCode}, nil
 }
 
+// offsiteStatus is the state of the copy off-site from the same source.
+type offsiteStatus struct {
+	src *backupstatus.Source
+}
+
+func (o offsiteStatus) OffsiteState(ctx context.Context) (syshealth.OffsiteState, error) {
+	r, err := o.src.Offsite(ctx)
+	if err != nil {
+		return syshealth.OffsiteState{}, err
+	}
+	st := syshealth.OffsiteState{Configured: r.Configured, Failed: r.Result == offsite.ResultFailed, Code: r.Code}
+	if r.LastRun != nil {
+		st.LastRun = *r.LastRun
+	}
+	if r.LastOK != nil {
+		st.LastOK = *r.LastOK
+	}
+	return st, nil
+}
+
 // newSysHealth builds the checks of Administration → System
-// (docs/systemzustand.md): backups from the backup status, certificates
+// (docs/systemzustand.md): backups and their copy off-site from the backup status, certificates
 // of the core, disk space of the data folder and of Docker, modules from
 // the supervisor; the notifications go to admin.
 func newSysHealth(c *core) (*syshealth.Service, error) {
@@ -42,9 +63,10 @@ func newSysHealth(c *core) (*syshealth.Service, error) {
 		return nil, err
 	}
 	opts := syshealth.Options{
-		Backup: backupStatus{src: backups},
-		TLSOff: c.tlsMode != config.TLSACME,
-		Certs:  func(ctx context.Context) ([]certs.HostStatus, error) { return certs.Status(ctx, c.st) },
+		Backup:  backupStatus{src: backups},
+		Offsite: offsiteStatus{src: backups},
+		TLSOff:  c.tlsMode != config.TLSACME,
+		Certs:   func(ctx context.Context) ([]certs.HostStatus, error) { return certs.Status(ctx, c.st) },
 		Disks: []syshealth.Disk{
 			{Area: "data", Path: c.cfg.DataDir},
 			{Area: "docker", Path: dockerDataDir},

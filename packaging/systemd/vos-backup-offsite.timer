@@ -1,0 +1,17 @@
+[Unit]
+Description=Nightly copy of the backups of VereinOS off-site
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+
+[Timer]
+# Local time of the server, after the backups (3:00 to 4:30). The random
+# delay is fixed per server, so the servers of one provider do not all
+# upload at the same minute.
+OnCalendar=*-*-* 05:00
+RandomizedDelaySec=1h
+FixedRandomDelay=yes
+AccuracySec=1min
+# Catch up on a run missed while the server was off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

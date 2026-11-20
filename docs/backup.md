@@ -7,7 +7,7 @@ Ein Plattenschaden, ein Bedienfehler oder ein missglücktes Update dürfen den V
 
 Die Sicherungen sind **verschlüsselt**, und der Server selbst kann sie nicht entschlüsseln. Dafür gibt es ein Schlüsselpaar: Mit dem öffentlichen Teil (Empfänger, `age1pq1…`) verschlüsselt der Server; den geheimen Teil (Identität, `AGE-SECRET-KEY-PQ-1…`) bewahrt der Vorstand auf, **nie auf dem Server**. Wer den Server übernimmt, kann also auch keine alten Sicherungen lesen.
 
-Mit dem Debian-Paket sichern zwei systemd-Timer Kern und Module jede Nacht (siehe [Zeitplan](#zeitplan)); dafür braucht es nur einmal den Schlüssel. Den richtet die Administration in der Oberfläche ein (**Verwaltung → Backup**, siehe [Einrichten in der Verwaltung](#einrichten-in-der-verwaltung)) oder im Terminal; dieselbe Seite zeigt den [Stand](#status-in-der-verwaltung) und warnt, wenn ein Backup fehlt. Ablage außer Haus (SFTP, S3) folgt später. Bis dahin die Dateien von Hand außer Haus kopieren (siehe unten).
+Mit dem Debian-Paket sichern zwei systemd-Timer Kern und Module jede Nacht (siehe [Zeitplan](#zeitplan)); dafür braucht es nur einmal den Schlüssel. Den richtet die Administration in der Oberfläche ein (**Verwaltung → Backup**, siehe [Einrichten in der Verwaltung](#einrichten-in-der-verwaltung)) oder im Terminal; dieselbe Seite zeigt den [Stand](#status-in-der-verwaltung) und warnt, wenn ein Backup fehlt. Eine [Kopie außer Haus](#kopie-außer-haus) per WebDAV überträgt der Server jede Nacht selbst, wenn sie einmal im Terminal eingerichtet ist; SFTP und S3 folgen später. Ohne sie die Dateien von Hand außer Haus kopieren (siehe unten).
 
 ## Einmalig: Schlüssel einrichten
 
@@ -70,7 +70,9 @@ Die Empfängerdatei muss `root` (oder dem ausführenden Benutzer) gehören und d
  "parts": [{"part": "core", "last_ok": "2026-11-19T03:15:00Z", "last_run": "2026-11-19T03:15:00Z",
             "result": "ok", "code": "", "age_hours": 9, "warning": false},
            {"part": "imkerei", "last_ok": null, "last_run": "2026-11-19T03:40:00Z",
-            "result": "failed", "code": "failed", "age_hours": null, "warning": true}]}
+            "result": "failed", "code": "failed", "age_hours": null, "warning": true}],
+ "offsite": {"configured": true, "last_run": "2026-11-19T05:20:00Z", "result": "ok", "code": "",
+             "last_ok": "2026-11-19T05:20:00Z", "unreadable": false}}
 ```
 
 - `last_ok` ist die Zeit des neuesten Backups, dessen `.sha256` daneben liegt; `last_run`, `result` und `code` stammen aus dem Laufmarker (unten). Nur Modul-IDs, Zeiten und Codes, keine Pfade, keine personenbezogenen Daten.
@@ -78,6 +80,7 @@ Die Empfängerdatei muss `root` (oder dem ausführenden Benutzer) gehören und d
 - **Schonfrist:** Ist die Empfängerdatei jünger als 48 Stunden (`grace`), warnt kein Teil: Das erste nächtliche Backup kommt erst noch.
 - Module: jedes installierte mit `database: "postgres"`, SQLite-Module, sobald es ein Backup oder einen Laufmarker gibt. Backups entfernter Module zählen nicht.
 - Kernordner: `VOS_BACKUP_DIR`, sonst `/var/backups/vereinos/core`.
+- `offsite`: Stand der [Kopie außer Haus](#kopie-außer-haus); beeinflusst `level` nicht.
 
 Solange die Backups `off` sind, zeigt die Startseite der Verwaltung denen mit `core.modules.manage` eine Karte „Noch keine Backups“ mit „Backup einrichten“ und „Jetzt nicht“.
 
@@ -147,12 +150,13 @@ Das Modul ist also für die Dauer der lokalen Kopie nicht erreichbar, bei 5 GB (
 
 ## Zeitplan
 
-Das Debian-Paket bringt zwei Timer mit, die bei der Installation eingeschaltet werden:
+Das Debian-Paket bringt drei Timer mit, die bei der Installation eingeschaltet werden:
 
 | Timer | startet | Uhrzeit (Ortszeit des Servers) |
 | --- | --- | --- |
 | `vos-core-backup.timer` | `vos-core-backup.service`: `vos-core backup create` als `vereinos` | 3:00 bis 4:00 |
 | `vos-supervisor-backup.timer` | `vos-supervisor-backup.service`: `vos-supervisor backup create --all` als `vereinos-supervisor` | 3:30 bis 4:30 |
+| `vos-backup-offsite.timer` | `vos-backup-offsite.service`: `vos-core backup offsite push` als `vereinos-offsite`, nur wenn eingerichtet ([Kopie außer Haus](#kopie-außer-haus)) | 5:00 bis 6:00 |
 
 Jeder Server wartet nach der vollen Stunde eine feste, zufällige Zeit bis zu einer Stunde (`RandomizedDelaySec=1h`, `FixedRandomDelay=yes`), damit nicht alle Server eines Anbieters in derselben Minute sichern. War der Server zur geplanten Zeit aus, holt systemd den Lauf nach dem Start nach (`Persistent=true`). Die Läufe geben dem Betrieb Vorrang (`Nice=10`, `IOSchedulingClass=idle`, `CPUWeight=20`).
 
@@ -184,15 +188,92 @@ Bei anderen Installationen (ohne Paket) die Befehle oben per eigenem Timer oder 
 
 ## Kopie außer Haus
 
-Die Backups liegen zunächst auf derselben Platte wie die Daten. Gegen einen Plattenschaden, Diebstahl oder Brand hilft nur eine Kopie an einem anderen Ort. Bis die automatische Ablage kommt, regelmäßig von einem anderen Rechner holen, z. B. vom Laptop des Vorstands:
+Die Backups liegen zunächst auf derselben Platte wie die Daten. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server jede Nacht alle vollständigen Backups (Kern und Module, je mit `.sha256`) selbst auf einen **WebDAV-Speicher** an einem anderen Ort: eine Nextcloud, eine Hetzner Storage Box, ein NAS (Synology u. a.). Die Dateien sind mit age verschlüsselt; der Speicheranbieter kann sie so wenig lesen wie der Server selbst. SFTP und S3 folgen später.
+
+### Einrichten
+
+Einmal im Terminal des Servers, als root. Den Zielordner vorher auf dem Speicher anlegen (bei Nextcloud am besten mit einem eigenen App-Passwort, bei der Storage Box mit einem Unterkonto, das nur diesen Ordner sieht):
+
+```sh
+read -rs PW && printf '%s\n' "$PW" | sudo vos-core backup offsite setup \
+  --url https://cloud.example.org/remote.php/dav/files/verein/vereinos-backups/ \
+  --user verein --password-stdin --keep-days 30; unset PW
+```
+
+| Option | Wirkung |
+| --- | --- |
+| `--url <https-url>` | WebDAV-Ordner, nur `https://`, ohne Benutzer, Passwort, `?…` und `#…` in der Adresse |
+| `--user <name>` | Benutzer beim Speicher |
+| `--password-stdin` | Passwort als eine Zeile von der Standardeingabe; als Argument geht es nie (es stünde sonst in der Prozessliste und der Shell-Historie) |
+| `--keep-days N` | Kopien außer Haus älter als N Tage löschen (Standard 30, 1 bis 3650) |
+| `--replace` | eine vorhandene Einrichtung ersetzen; ohne bleibt sie Byte für Byte, wie sie ist |
+
+Beispiele für `--url` (der Ordner muss schon existieren):
+
+- Nextcloud: `https://cloud.example.org/remote.php/dav/files/<benutzer>/vereinos-backups/`
+- Hetzner Storage Box (WebDAV im Konto eingeschaltet): `https://u12345.your-storagebox.de/vereinos-backups/` bzw. für ein Unterkonto `https://u12345-sub1.your-storagebox.de/vereinos-backups/`
+- NAS, etwa Synology (WebDAV-Server, HTTPS-Port 5006): `https://nas.example.org:5006/vereinos-backups/`
+
+Im Browser einrichten geht in K3-i noch nicht; ein Assistent folgt (er braucht wie `vos-backup-key.path` einen Root-Teil). Die Hilfeseite [Kopie außer Haus](hilfe/de/backup-ausser-haus.md) erklärt das Einrichten, die Codes mit Handgriffen und das Abschalten für Nicht-Techniker.
+
+Der Befehl prüft die Verbindung (`PROPFIND` mit `Depth: 0` auf den Ordner, Antwort `207` nötig) und schreibt erst dann `/etc/vereinos/backup-offsite.json` (root, `0600`, atomar) mit `{type: "webdav", url, user, password, keep_days}`. Gelingt die Verbindung nicht, endet er mit Exit-Code `1`, nennt den Code (Tabelle unten) und schreibt nichts. Falscher Aufruf, nicht root, `http://` oder eine vorhandene Datei ohne `--replace`: Exit-Code `2`. Ausschalten: `sudo rm /etc/vereinos/backup-offsite.json` (die Kopien auf dem Speicher bleiben).
+
+### Ablauf
+
+`vos-backup-offsite.timer` startet jede Nacht zwischen **5:00 und 6:00 Uhr** (Ortszeit, fester Zufallsversatz je Server, Nachholen nach dem Einschalten wie bei den Backups) `vos-backup-offsite.service`, also `vos-core backup offsite push`:
+
+1. Beide Ordner lesen (`/var/backups/vereinos/core` und `/modules`). Genommen werden nur reguläre Dateien, deren Name ein Backup-Name ist und deren `.sha256` daneben liegt: keine Symlinks, keine `.part`, keine fremden Namen.
+2. Den Zielordner auflisten (`PROPFIND` mit `Depth: 1`). Reste eines abgebrochenen Laufs (`<backup>.vos-upload`) löscht er zuerst.
+3. **Nie überschreiben:** Liegt ein Backup oder seine `.sha256` auf dem Ziel schon mit anderer Größe, überträgt er gar nichts, rotiert nicht und endet mit `remote_conflict`. Im normalen Ablauf kommt das nicht vor (ein endgültiger Name entsteht nur nach geprüfter Größe); es deutet auf ein lokal ausgetauschtes Backup hin. Auch `MOVE` ersetzt nie (`Overwrite: F`).
+4. Älteste zuerst: Fehlt ein Backup auf dem Ziel, lädt er es als `<name>.vos-upload` hoch (gestreamt, mit `Content-Length`), prüft dessen Größe per `PROPFIND` und benennt es mit `MOVE` um; danach dieselbe Folge für die `.sha256`. So gibt es unter dem endgültigen Namen nie eine halbe Datei. Nicht `.part`: Diesen Namen sperrt Nextcloud. Ein Backup, das die Rotation (5.) sofort wieder löschen würde, und eines mit einer Zeit mehr als einen Tag in der Zukunft lädt er gar nicht erst hoch.
+5. **Erst wenn alle Übertragungen gelungen sind**, rotiert er auf dem Ziel je Art (Kern, je Modul) wie lokal: Backups samt `.sha256`, deren Zeit im Namen älter als `keep_days` ist, löscht er; die **3 neuesten bleiben immer**. Backups mit einer Zeit mehr als einen Tag in der Zukunft bleiben liegen, zählen aber nicht zu den neuesten. Eine `.sha256`, deren Backup fehlt, löscht er mit. Fremde Dateien im Ordner fasst er nie an. Nach einem Fehler im selben Lauf rotiert er nicht. Die Anzahl gelöschter Backups steht im Journal.
+
+Bricht ein Lauf ab, holt der nächste alles nach, was fehlt. Prüfsummen auf dem Ziel rechnet er nicht nach (WebDAV kann das nicht einheitlich); die Größe prüft er nach jeder Datei, die `.sha256` liegt daneben, und `sha256sum -c` prüft eine heruntergeladene Kopie ohne Schlüssel.
+
+```sh
+sudo systemctl start vos-backup-offsite     # jetzt übertragen, kehrt nach dem Lauf zurück
+vos-core backup offsite status              # letzter Lauf, letzte gelungene Übertragung
+sudo journalctl -u vos-backup-offsite       # Art, Anzahl, Bytes, Dauer, Code
+```
+
+Ohne `/etc/vereinos/backup-offsite.json` gilt ein Lauf als übersprungen (`ConditionPathExists=`; ohne die Bedingung würde schon `LoadCredential=` an der fehlenden Datei scheitern), bei einer leeren Datei ebenso mit dem Hinweis im Journal.
+
+**Status:** Nach jedem Lauf mit Einrichtung schreibt der Dienst `/var/lib/vereinos-offsite/status.json` (Ordner `0755`, Datei `0644`, atomar): `{"at": "…", "result": "ok|failed", "code": "…", "last_ok": "…|null", "uploaded": N}`. `last_ok` bleibt nach einem Fehlschlag erhalten. Keine URL, kein Benutzer, kein Pfad. Codes:
+
+| Code | Bedeutung |
+| --- | --- |
+| `config_invalid` | Einrichtung fehlt im Dienst, ist unlesbar oder ungültig (Exit-Code 2) |
+| `unreachable` | Name nicht auflösbar, Verbindung abgelehnt, kein Netz |
+| `tls` | Zertifikat ungültig (nur System-CAs; abschalten lässt sich die Prüfung nicht) |
+| `timeout` | keine Antwort in 2 Minuten, oder ein Upload kam 5 Minuten nicht voran |
+| `auth` | HTTP 401 oder 403 |
+| `not_found` | HTTP 404 oder 409 (Ordner fehlt) |
+| `quota` | HTTP 507 oder 413 |
+| `redirect` | HTTP 3xx; Weiterleitungen folgt er nie |
+| `size_mismatch` | Größe nach dem Upload falsch; die `.vos-upload` wird gelöscht |
+| `server` | HTTP 5xx, unlesbare oder über 8 MiB große `PROPFIND`-Antwort |
+| `local_read` | Backup-Ordner oder Datei lokal nicht lesbar |
+| `remote_conflict` | Ein Name liegt auf dem Ziel schon mit anderer Größe (oder `MOVE` meldet HTTP 412); nichts übertragen, nichts ersetzt |
+| `failed` | alles andere |
+
+**Anzeige:** `GET /api/v1/system/backup` enthält `offsite = {configured, last_run, result, code, last_ok, unreadable}`. `configured` heißt: Die Einrichtungsdatei existiert als reguläre Datei; der Kern schaut sie nur an (`Lstat`), lesen kann und darf er sie nicht. Verwaltung → Backup zeigt den Abschnitt „Kopie außer Haus“, der Systemzustand die Prüfung `backup_offsite` ([Systemzustand](systemzustand.md)). Auf die Stufe `level` der Backups wirkt die Kopie nicht.
+
+### Sicherheit
+
+- **Zugangsdaten** stehen nur in der root-Datei `0600`. systemd gibt sie dem Dienst per `LoadCredential=` (als `$CREDENTIALS_DIRECTORY/offsite`); nie in Datenbank, Kern-Prozess, Argumenten, Umgebung, Logs, Prüfprotokoll oder Statusdatei. Ein übernommener `vos-core` kann die Kopien außer Haus also weder lesen noch löschen.
+- **Eigener Benutzer** `vereinos-offsite` mit genau einer Capability, `CAP_DAC_READ_SEARCH`, damit er die Backup-Ordner (`0700` von `vereinos` bzw. `vereinos-supervisor`) lesen kann, ohne Mitglied einer Gruppe zu sein. Weil diese Capability jede Datei lesbar macht, sieht der Dienst sonst fast nichts: `/var` ist ein leeres tmpfs mit nur den beiden Backup-Ordnern (nur lesend) und seinem Statusordner; `/home`, `/root`, `/etc/shadow`, `/etc/gshadow`, `/etc/sudoers`, `/etc/ssh`, `/etc/ssl/private`, `/etc/vereinos`, `/etc/credstore` und die Sockets von Supervisor und Docker sind verborgen. Sichtbar bleiben CA-Zertifikate und Namensauflösung. Netz nur `AF_INET`/`AF_INET6` (und `AF_UNIX` fürs Journal).
+- **HTTP:** Weiterleitungen werden nie verfolgt; das Passwort (Basic-Auth) geht nur an Schema, Host und Port der eingerichteten URL; kein Proxy aus der Umgebung. `PROPFIND`-Antworten höchstens 8 MiB, XML ohne DTD und externe Entitäten (`encoding/xml`).
+- **Logs** nur Art, Anzahl, Bytes, Dauer und Code; Fehlertexte nennen nur Vorgang, Code und HTTP-Status, nie URL, Benutzer oder Passwort.
+- **Restrisiko:** Wer root auf dem Server hat, kann die Einrichtungsdatei lesen und die Kopien außer Haus löschen. Wer Kern oder Supervisor übernimmt, kann die echten Kopien über die Rotation verdrängen: Er legt jede Nacht gültig benannte, unbrauchbare Backups in die Backup-Ordner; nach `keep_days` sind auf dem Ziel nur noch diese übrig. (Namen mit einer Zeit in der Zukunft zählen bei der Rotation nicht zu den neuesten und werden nicht hochgeladen; überschrieben wird nie.) Gegen beides hilft nur ein Ziel mit Versionierung oder Papierkorb (Nextcloud) bzw. Schnappschüssen (Storage Box), deren Dauer der Server nicht ändern kann. **Empfehlung:** einschalten.
+
+**Ohne Paket oder ohne WebDAV** bleibt der Weg von Hand, etwa vom Laptop des Vorstands:
 
 ```sh
 scp 'admin@verein.example:/var/backups/vereinos/core/vereinos-core-*' ./vereinos-backups/
-scp 'admin@verein.example:/var/backups/vereinos/modules/vereinos-module-*' ./vereinos-backups/
 cd vereinos-backups && sha256sum -c vereinos-core-20261026T031500Z.tar.age.sha256
 ```
 
-Der Benutzer `admin` braucht Leserechte auf die Ordner (z. B. per `sudo` beim Kopieren in sein Heimatverzeichnis). Weil die Dateien verschlüsselt sind, dürfen sie auch auf einem Cloud-Speicher liegen. `sha256sum -c` prüft die Übertragung ohne Schlüssel. Alte Kopien außer Haus löscht der Verein selbst nach seiner Frist (siehe [Datenschutz](datenschutz/backup.md)).
+Solche Kopien löscht der Verein selbst nach seiner Frist (siehe [Datenschutz](datenschutz/backup.md)).
 
 ## Prüfen
 
@@ -303,4 +384,4 @@ Wie bei `vos-core audit verify`: `0` Erfolg, `1` Laufzeitfehler (Docker, Platte,
 
 ## Logs
 
-Ins Log (stderr) kommen nur Art, Modul-ID, Dateiname, Größe, Dauer, bei SQLite-Modulen die Ausfalldauer (`downtime`) und die Anzahl übersprungener Einträge, und die Art eines Fehlers; nie Inhalte, Pfade oder Dateinamen aus einem Volume, Pfade von Zugangsdaten oder Schlüssel. Meldungen von `docker cp` gibt der Supervisor darum nicht aus. Die Identität steht in keiner Datei, die die Befehle schreiben, in keinem Log und nicht auf stderr. Datenschutz: [Verarbeitungsverzeichnis Backup](datenschutz/backup.md).
+Die Kopie außer Haus loggt nur Art, Anzahl, Bytes, Dauer und Code (siehe [Kopie außer Haus](#sicherheit)). Ins Log (stderr) der Backups kommen nur Art, Modul-ID, Dateiname, Größe, Dauer, bei SQLite-Modulen die Ausfalldauer (`downtime`) und die Anzahl übersprungener Einträge, und die Art eines Fehlers; nie Inhalte, Pfade oder Dateinamen aus einem Volume, Pfade von Zugangsdaten oder Schlüssel. Meldungen von `docker cp` gibt der Supervisor darum nicht aus. Die Identität steht in keiner Datei, die die Befehle schreiben, in keinem Log und nicht auf stderr. Datenschutz: [Verarbeitungsverzeichnis Backup](datenschutz/backup.md).

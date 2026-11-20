@@ -13,11 +13,13 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"codeberg.org/oerm/vereinos/core/internal/offsite"
 )
 
 // Levels of a report.
@@ -64,6 +66,12 @@ type Options struct {
 	// CoreDir is the backup directory of the core (backup.OutDir with
 	// VOS_BACKUP_DIR); required.
 	CoreDir string
+	// OffsiteConfig is the config of the copy off-site, only looked at
+	// (never read); empty means offsite.DefaultConfig.
+	OffsiteConfig string
+	// OffsiteStatus is the status file of vos-backup-offsite; empty means
+	// offsite.DefaultStatusDir/offsite.StatusFile.
+	OffsiteStatus string
 	// Supervisor is nil without supervisor_socket.
 	Supervisor Supervisor
 	// Now nil means time.Now.
@@ -84,6 +92,8 @@ func New(opts Options) (*Source, error) {
 		return nil, errors.New("backupstatus: needs the backup directory of the core")
 	}
 	opts.Recipients = cmp.Or(opts.Recipients, backup.DefaultRecipients)
+	opts.OffsiteConfig = cmp.Or(opts.OffsiteConfig, offsite.DefaultConfig)
+	opts.OffsiteStatus = cmp.Or(opts.OffsiteStatus, filepath.Join(offsite.DefaultStatusDir, offsite.StatusFile))
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
@@ -105,17 +115,33 @@ type Part struct {
 	Warning  bool       `json:"warning"`
 }
 
+// Offsite is the state of the copy off-site (docs/backup.md, "Kopie außer
+// Haus"): Configured tells that its config file exists; LastRun, Result
+// and Code are the last run of vos-backup-offsite, LastOK its last
+// success, each nil or "" if there is none. Unreadable tells that the
+// status file exists but cannot be read. It never affects Level: the copy
+// off-site is optional and has its own check in the system state.
+type Offsite struct {
+	Configured bool       `json:"configured"`
+	LastRun    *time.Time `json:"last_run"`
+	Result     string     `json:"result"`
+	Code       string     `json:"code"`
+	LastOK     *time.Time `json:"last_ok"`
+	Unreadable bool       `json:"unreadable"`
+}
+
 // Report is the state of all backups. Key is backup.RecipientsState of
 // the recipients file, Supervisor whether the module parts could be read.
 // Grace tells that the recipients file is younger than MaxAge, so no part
 // warns yet. Parts holds the core first, then the modules by ID. Only
 // IDs, times and codes: no path, no key, no personal data.
 type Report struct {
-	Level      string `json:"level"`
-	Key        string `json:"key"`
-	Supervisor string `json:"supervisor"`
-	Grace      bool   `json:"grace"`
-	Parts      []Part `json:"parts"`
+	Level      string  `json:"level"`
+	Key        string  `json:"key"`
+	Supervisor string  `json:"supervisor"`
+	Grace      bool    `json:"grace"`
+	Parts      []Part  `json:"parts"`
+	Offsite    Offsite `json:"offsite"`
 }
 
 // Report reads the state now. It never fails: what cannot be read counts
@@ -128,6 +154,7 @@ func (s *Source) Report(ctx context.Context) Report {
 			r.Grace = true
 		}
 	}
+	r.Offsite, _ = s.Offsite(ctx)
 	r.Parts = append(r.Parts, s.corePart(ctx))
 	if s.opts.Supervisor != nil {
 		mods, err := s.moduleParts(ctx)
@@ -161,6 +188,23 @@ func (s *Source) Report(ctx context.Context) Report {
 		r.Level = LevelOK
 	}
 	return r
+}
+
+// Offsite reads the state of the copy off-site; the error tells that the
+// status file exists but cannot be read (Unreadable is set then).
+func (s *Source) Offsite(ctx context.Context) (Offsite, error) {
+	o := Offsite{Configured: offsite.Configured(s.opts.OffsiteConfig)}
+	st, ok, err := offsite.ReadStatus(s.opts.OffsiteStatus)
+	if err != nil {
+		s.log.WarnContext(ctx, "backup status: the status of the off-site copy is unreadable")
+		o.Unreadable = true
+		return o, err
+	}
+	if ok {
+		at := st.At
+		o.LastRun, o.Result, o.Code, o.LastOK = &at, st.Result, st.Code, st.LastOK
+	}
+	return o, nil
 }
 
 func (s *Source) corePart(ctx context.Context) Part {

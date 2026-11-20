@@ -146,6 +146,31 @@ sudo -u vereinos vos-core audit verify
 
 Erwartet: Anmeldung wie vorher, alle Mitglieder da, `audit verify` ohne Bruch.
 
+**Kopie außer Haus** (K3-i, braucht einen WebDAV-Ordner, z. B. ein Unterkonto einer Storage Box oder eine Test-Nextcloud mit App-Passwort; [Backup](backup.md#kopie-außer-haus)):
+
+```sh
+systemctl list-timers vos-backup-offsite.timer                     # eingeschaltet, nächster Lauf 5:00–6:00
+sudo systemctl start vos-backup-offsite; systemctl show -p ConditionResult vos-backup-offsite   # ohne Einrichtung: ConditionResult=no (übersprungen)
+read -rs PW && printf '%s\n' "$PW" | sudo vos-core backup offsite setup --url https://<host>/<ordner>/ --user <benutzer> --password-stdin; unset PW
+sudo ls -l /etc/vereinos/backup-offsite.json                       # -rw------- root root
+sudo systemctl start vos-backup-offsite && vos-core backup offsite status   # result ok, uploaded = Zahl der Backups
+sudo journalctl -u vos-backup-offsite | grep -c "<passwort>"        # 0
+sudo systemctl start vos-backup-offsite && vos-core backup offsite status   # zweiter Lauf: uploaded 0
+```
+
+Erwartet: Auf dem Ziel liegen alle `vereinos-*.tar.age` mit `.sha256`, keine `.vos-upload`; Verwaltung → Backup zeigt „Letzte gelungene Übertragung: vor weniger als einer Stunde“, Verwaltung → System die Prüfung „Kopie außer Haus“ grün. Mit falschem Passwort (von Hand in der Datei geändert, denn `setup` prüft die Verbindung vorher) zeigt die Seite die Fehlerkarte „Anmeldung abgelehnt“ und der Systemzustand error `offsite_failed`.
+
+Sandbox des Upload-Dienstes (dieselben Pfad-Einstellungen wie die Unit, Kopie aus `systemctl cat vos-backup-offsite`):
+
+```sh
+p='-p User=vereinos-offsite -p AmbientCapabilities=CAP_DAC_READ_SEARCH -p CapabilityBoundingSet=CAP_DAC_READ_SEARCH -p ProtectSystem=strict -p ProtectHome=yes -p TemporaryFileSystem=/var:ro -p "BindReadOnlyPaths=/var/backups/vereinos/core /var/backups/vereinos/modules" -p "InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/ssh -/etc/ssl/private -/etc/vereinos"'
+eval sudo systemd-run --wait --pipe -q $p cat /var/lib/vereinos/core.db | wc -c     # 0 bzw. "No such file"
+eval sudo systemd-run --wait --pipe -q $p cat /etc/shadow | wc -c                   # 0
+eval sudo systemd-run --wait --pipe -q $p ls /var/backups/vereinos/core            # die Backups
+```
+
+Erwartet: `core.db` und `/etc/shadow` sind nicht lesbar (fehlen bzw. leer), die Backups schon.
+
 ## 10. Neustart, Update, Entfernen
 
 1. `sudo reboot` – danach laufen alle drei Dienste, die Oberfläche ist erreichbar.

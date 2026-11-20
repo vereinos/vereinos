@@ -14,6 +14,8 @@ test('System', async ({ page, vos }) => {
   // The hint leads to the assistant of Administration → Backup.
   await expect(page.locator('[data-backup-hint]').getByRole('link', { name: t('system.backupHint.open') })).toHaveAttribute('href', '/verwaltung/backup');
   await expect(page.locator('[data-check="backup"]').getByText(t('system.code.backup_missing'))).toBeVisible();
+  // Without backup-offsite.json the copy off-site is optional and fine.
+  await expect(page.locator('[data-check="backup_offsite"][data-level="ok"]').getByText(t('system.code.offsite_off'))).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: t('system.events.title') })).toBeVisible();
   await vos.check('Systemzustand');
 });

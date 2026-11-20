@@ -22,6 +22,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/offsite"
 )
 
 // fakeAuth lets the request through by its header X-Test: "admin" has
@@ -66,6 +67,7 @@ type testAPI struct {
 	dataDir    string
 	recipients string
 	logs       *bytes.Buffer
+	env        env
 }
 
 func newAPI(t *testing.T, withRecipients bool) testAPI {
@@ -78,7 +80,7 @@ func newAPI(t *testing.T, withRecipients bool) testAPI {
 	}
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	src, err := New(Options{Recipients: e.recipients, CoreDir: e.coreDir, Now: func() time.Time { return now }, Logger: log})
+	src, err := New(Options{Recipients: e.recipients, CoreDir: e.coreDir, OffsiteConfig: e.offsiteConfig, OffsiteStatus: e.offsiteState, Now: func() time.Time { return now }, Logger: log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +90,7 @@ func newAPI(t *testing.T, withRecipients bool) testAPI {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testAPI{h, a, dataDir, e.recipients, &logs}
+	return testAPI{h, a, dataDir, e.recipients, &logs, e}
 }
 
 func (a testAPI) do(t *testing.T, method, path, who, body string, ctx ...context.Context) *httptest.ResponseRecorder {
@@ -160,6 +162,58 @@ func TestReportEndpoint(t *testing.T) {
 	}
 	if rec := a.do(t, http.MethodGet, Prefix, "member", ""); !strings.Contains(rec.Body.String(), `"any":true`) {
 		t.Errorf("forbidden without the rights: %s", rec.Body)
+	}
+}
+
+// Criterion 10 of K3-i: the report has "offsite"; configured only with
+// the config file, last_run null without status file.
+func TestReportOffsite(t *testing.T) {
+	a := newAPI(t, true)
+	get := func() map[string]any {
+		t.Helper()
+		rec := a.do(t, http.MethodGet, Prefix, "viewer", "")
+		var out struct {
+			Offsite map[string]any `json:"offsite"`
+		}
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Offsite == nil {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		if strings.Contains(rec.Body.String(), "/") {
+			t.Errorf("the report names a path: %s", rec.Body)
+		}
+		return out.Offsite
+	}
+	o := get()
+	if o["configured"] != false || o["last_run"] != nil || o["last_ok"] != nil || o["result"] != "" || o["unreadable"] != false {
+		t.Errorf("without config: %v", o)
+	}
+	// Only looked at, never read: a file nobody may read counts.
+	if err := os.WriteFile(a.env.offsiteConfig, []byte("{}"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if o := get(); o["configured"] != true || o["last_run"] != nil {
+		t.Errorf("with config, without status: %v", o)
+	}
+	ok := offsite.NewStatus(now.Add(-30*time.Hour), nil, 1, nil)
+	failed := offsite.NewStatus(now.Add(-6*time.Hour), &offsite.Error{Op: "put", Code: offsite.CodeAuth}, 0, &ok)
+	if err := offsite.WriteStatus(filepath.Dir(a.env.offsiteState), failed); err != nil {
+		t.Fatal(err)
+	}
+	o = get()
+	if o["result"] != "failed" || o["code"] != "auth" || o["last_run"] != "2026-11-19T06:00:00Z" || o["last_ok"] != "2026-11-18T06:00:00Z" {
+		t.Errorf("after a failure: %v", o)
+	}
+	if err := os.WriteFile(a.env.offsiteState, []byte("not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if o := get(); o["unreadable"] != true || o["last_run"] != nil {
+		t.Errorf("unreadable: %v", o)
+	}
+	// The copy off-site never changes the level of the backups.
+	var r Report
+	_ = json.Unmarshal(a.do(t, http.MethodGet, Prefix, "viewer", "").Body.Bytes(), &r)
+	if r.Level != LevelOK && r.Level != LevelWarning {
+		t.Errorf("level %s", r.Level)
 	}
 }
 

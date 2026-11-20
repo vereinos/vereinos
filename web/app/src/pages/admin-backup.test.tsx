@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SOURCE_LANGUAGES } from '@/i18n';
-import { BACKUP_PATH, identityFile, identityFileName, keyTail } from '@/lib/backup';
+import { BACKUP_PATH, identityFile, identityFileName, keyTail, offsiteView } from '@/lib/backup';
 import { PHONE, setDevice } from '@/test/media';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp } from '@/test/render';
 
@@ -377,6 +377,53 @@ describe('backup reminder on the start page', () => {
     expect(main().querySelector('[data-backup-reminder]')).toBeNull();
     // The tile is there for whoever may read the state.
     expect(main().querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toContain('Backup');
+  });
+});
+
+describe('off-site copy', () => {
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const offsite = (over: Record<string, unknown> = {}) => ({ configured: true, last_run: null, result: '', code: '', last_ok: null, unreadable: false, ...over });
+  const cases: { name: string; offsite: ReturnType<typeof offsite>; view: string; text: string[]; journal: boolean }[] = [
+    { name: 'not set up', offsite: offsite({ configured: false }), view: 'off', text: ['Noch keine Kopie außer Haus', 'vorerst nur im Terminal', 'So richtest du die Kopie außer Haus ein'], journal: false },
+    { name: 'status unreadable', offsite: offsite({ unreadable: true }), view: 'unknown', text: ['lässt sich gerade nicht lesen'], journal: false },
+    { name: 'set up, no run yet', offsite: offsite(), view: 'pending', text: ['zwischen 5 und 6 Uhr'], journal: false },
+    {
+      name: 'failed after a success',
+      offsite: offsite({ last_run: ago(2), result: 'failed', code: 'auth', last_ok: ago(26) }),
+      view: 'failed',
+      text: ['Die letzte Übertragung ist fehlgeschlagen: Der Speicher hat die Anmeldung abgelehnt', 'vor 26 Stunden'],
+      journal: true,
+    },
+    {
+      name: 'failed on a name taken on the target',
+      offsite: offsite({ last_run: ago(2), result: 'failed', code: 'remote_conflict', last_ok: ago(26) }),
+      view: 'failed',
+      text: ['Der Server ersetzt es nicht', 'Lass prüfen'],
+      journal: true,
+    },
+    { name: 'failed, never succeeded, unknown code', offsite: offsite({ last_run: ago(2), result: 'failed', code: 'new_code' }), view: 'failed', text: ['Der Grund steht im Protokoll des Servers'], journal: true },
+    { name: 'older than 48 hours', offsite: offsite({ last_run: ago(72), result: 'ok', last_ok: ago(72) }), view: 'stale', text: ['vor 3 Tagen', 'Die letzte gelungene Übertragung ist zu alt'], journal: true },
+    { name: 'fresh', offsite: offsite({ last_run: ago(6), result: 'ok', last_ok: ago(6) }), view: 'ok', text: ['Letzte gelungene Übertragung: vor 6 Stunden'], journal: false },
+  ];
+  for (const c of cases) {
+    it(`shows the state: ${c.name}`, async () => {
+      stubApi({ rights: rightsOnly('core.system.read'), routes: { [`GET ${API}`]: () => jsonResponse(report({ offsite: c.offsite })) } });
+      await renderApp({ path: BACKUP_PATH });
+      await settle();
+      const section = main().querySelector('[data-offsite]');
+      expect(section?.getAttribute('data-offsite')).toBe(c.view);
+      expect(section?.querySelector('h2')?.textContent).toBe('Kopie außer Haus');
+      for (const text of c.text) expect(section?.textContent).toContain(text);
+      expect(section?.textContent?.includes('sudo journalctl -u vos-backup-offsite')).toBe(c.journal);
+      expect(section?.querySelector('a[href="/hilfe/backup-ausser-haus"]')).not.toBeNull();
+      // The level of the backups stays as it is.
+      expect(main().querySelector('[data-backup-level="ok"]')).not.toBeNull();
+    });
+  }
+
+  it('judges an older core as unknown and a failure before the last success as history', () => {
+    expect(offsiteView(undefined, Date.now())).toBe('unknown');
+    expect(offsiteView({ configured: true, last_run: '2026-11-19T05:00:00Z', result: 'failed', code: 'auth', last_ok: '2026-11-19T05:10:00Z', unreadable: false }, Date.parse('2026-11-19T06:00:00Z'))).toBe('ok');
   });
 });
 

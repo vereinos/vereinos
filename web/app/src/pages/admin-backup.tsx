@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, Info, RefreshCw, ShieldOff, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CloudOff, CloudUpload, Info, RefreshCw, ShieldOff, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { BackupSetupDialog } from '@/components/backup-setup-dialog';
@@ -11,7 +11,7 @@ import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
-import { dismissReminder, getBackupReport, RUN_CODES, type BackupPart, type BackupReport } from '@/lib/backup';
+import { dismissReminder, getBackupReport, OFFSITE_CODES, offsiteView, RUN_CODES, type BackupOffsite, type BackupPart, type BackupReport } from '@/lib/backup';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
@@ -28,7 +28,7 @@ export interface BackupLinkState {
  * Administration → Backup (docs/backup.md): the state of the backups as a
  * card, one row per part (the core and each module with a database) with
  * the result of its last backup and its age, and a banner while backups
- * are off or too old. Who manages the modules sets up the backup key here
+ * are off or too old, and the copy off-site. Who manages the modules sets up the backup key here
  * (BackupSetupDialog), on a computer only; reading is free on a phone.
  */
 export function AdminBackupPage() {
@@ -109,6 +109,7 @@ export function AdminBackupPage() {
           <Banner report={report} canSetUp={canSetUp && !desktop.blocked} onSetUp={() => setSetup(true)} />
           <StatusCard report={report} />
           <PartsTable parts={report.parts} />
+          <OffsiteSection offsite={report.offsite} />
           <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => void refresh()} aria-disabled={busy || undefined}>
             <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />
             {t('backup.refresh')}
@@ -230,7 +231,66 @@ function PartsTable({ parts }: { parts: BackupPart[] }) {
   );
 }
 
+/**
+ * The copy of the backups off-site (docs/backup.md, "Kopie außer Haus"):
+ * when it last worked, why it failed, or how to set it up. It is set up in
+ * the terminal of the server only, so the page only links the help.
+ */
+function OffsiteSection({ offsite }: { offsite: BackupOffsite | undefined }) {
+  const { t, i18n } = useTranslation();
+  const view = offsiteView(offsite, Date.now());
+  const date = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+  const bad = view === 'failed' || view === 'stale';
+  const Icon = view === 'off' ? CloudOff : bad ? TriangleAlert : view === 'unknown' ? Info : CloudUpload;
+  const lastOk = offsite?.last_ok ?? null;
+  return (
+    <section
+      aria-labelledby="backup-offsite-title"
+      className={cn('flex flex-col items-start gap-2 rounded-large p-4', bad ? 'bg-error-container text-on-error-container' : 'bg-surface-container-low')}
+      data-offsite={view}
+    >
+      <h2 id="backup-offsite-title" className="flex items-start gap-2 text-title-large">
+        <Icon aria-hidden="true" className={cn('mt-0.5 size-6 shrink-0', !bad && 'text-primary')} />
+        <span>{t('backup.offsite.title')}</span>
+      </h2>
+      {view === 'off' && <p className="text-body-large">{t('backup.offsite.off')}</p>}
+      {view === 'unknown' && <p className="text-body-large">{t('backup.offsite.unknown')}</p>}
+      {view === 'pending' && <p className="text-body-large">{t('backup.offsite.pending')}</p>}
+      {view === 'failed' && (
+        <p role="alert" className="text-body-large">
+          {t('backup.offsite.failed', { reason: t(`backup.offsite.code.${offsiteCode(offsite?.code ?? '')}`) })}
+        </p>
+      )}
+      {lastOk && (view === 'ok' || view === 'stale' || view === 'failed') && (
+        <p className={view === 'ok' ? 'text-body-large' : 'text-body-medium'}>
+          {t('backup.offsite.lastOk', { ago: agoText(t, Date.now() - Date.parse(lastOk)), date: date(lastOk) })}
+        </p>
+      )}
+      {view === 'stale' && <p className="text-body-large">{t('backup.offsite.stale')}</p>}
+      {bad && (
+        <p className="text-body-medium">
+          {t('backup.offsite.journal')} <code className="font-mono wrap-anywhere">sudo journalctl -u vos-backup-offsite</code>
+        </p>
+      )}
+      <HelpLink href={helpHref('backup-ausser-haus')}>{t(view === 'off' ? 'backup.offsite.setupHelp' : 'backup.offsite.help')}</HelpLink>
+    </section>
+  );
+}
+
+/** The code of a failed copy as the page names it; unknown codes are "failed". */
+function offsiteCode(code: string): string {
+  return (OFFSITE_CODES as readonly string[]).includes(code) ? code : 'failed';
+}
+
 type T = (key: string, options?: Record<string, unknown>) => string;
+
+/** How long ago, from milliseconds. */
+function agoText(t: T, ms: number): string {
+  const hours = Math.max(0, Math.floor(ms / 3_600_000));
+  if (hours < 1) return t('backup.offsite.ago.lessThanHour');
+  if (hours < 48) return t('backup.offsite.ago.hours', { count: hours });
+  return t('backup.offsite.ago.days', { count: Math.floor(hours / 24) });
+}
 
 function stateText(t: T, p: BackupPart): string {
   if (p.result === 'failed') {

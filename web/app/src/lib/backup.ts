@@ -34,6 +34,53 @@ export interface BackupPart {
   warning: boolean;
 }
 
+/**
+ * Codes of a failed copy off-site (package offsite) with their own text
+ * under backup.offsite.code.<code>; any other shows backup.offsite.code.failed.
+ */
+export const OFFSITE_CODES = [
+  'config_invalid',
+  'unreachable',
+  'tls',
+  'timeout',
+  'auth',
+  'not_found',
+  'quota',
+  'redirect',
+  'size_mismatch',
+  'server',
+  'local_read',
+  'failed',
+  'remote_conflict',
+] as const;
+
+/** The copy of the backups off-site (vos-backup-offsite). */
+export interface BackupOffsite {
+  /** Whether /etc/vereinos/backup-offsite.json exists. */
+  configured: boolean;
+  last_run: string | null;
+  result: '' | 'ok' | 'failed';
+  code: string;
+  last_ok: string | null;
+  /** The status file exists but cannot be read. */
+  unreadable: boolean;
+}
+
+/** How the page shows the copy off-site. */
+export type OffsiteView = 'off' | 'unknown' | 'failed' | 'pending' | 'stale' | 'ok';
+
+/** The view of the copy off-site at now, with the thresholds of the system state (48 hours). */
+export function offsiteView(o: BackupOffsite | undefined, now: number): OffsiteView {
+  if (!o) return 'unknown';
+  if (!o.configured) return 'off';
+  if (o.unreadable) return 'unknown';
+  const lastOk = o.last_ok ? Date.parse(o.last_ok) : NaN;
+  const lastRun = o.last_run ? Date.parse(o.last_run) : NaN;
+  if (o.result === 'failed' && (Number.isNaN(lastOk) || lastRun > lastOk)) return 'failed';
+  if (Number.isNaN(lastOk)) return 'pending';
+  return now - lastOk > MAX_AGE_HOURS * 3_600_000 ? 'stale' : 'ok';
+}
+
 export interface BackupReport {
   level: BackupLevel;
   /** State of the recipients file: ok, missing, unreadable, invalid. */
@@ -41,6 +88,8 @@ export interface BackupReport {
   supervisor: 'ok' | 'off' | 'unavailable';
   grace: boolean;
   parts: BackupPart[];
+  /** Missing from a core older than K3-i. */
+  offsite?: BackupOffsite;
 }
 
 export interface KeyPair {
@@ -58,8 +107,16 @@ function isReport(v: unknown): v is BackupReport {
     typeof r.supervisor === 'string' &&
     typeof r.grace === 'boolean' &&
     Array.isArray(r.parts) &&
-    r.parts.every((p) => typeof p === 'object' && p !== null && typeof (p as BackupPart).part === 'string')
+    r.parts.every((p) => typeof p === 'object' && p !== null && typeof (p as BackupPart).part === 'string') &&
+    (r.offsite === undefined || isOffsite(r.offsite))
   );
+}
+
+function isOffsite(v: unknown): v is BackupOffsite {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  const time = (x: unknown) => x === null || typeof x === 'string';
+  return typeof o.configured === 'boolean' && typeof o.unreadable === 'boolean' && time(o.last_run) && time(o.last_ok) && typeof o.result === 'string' && typeof o.code === 'string';
 }
 
 /** GET the state of the backups; needs core.system.read or core.modules.manage. */

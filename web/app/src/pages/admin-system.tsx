@@ -37,6 +37,7 @@ function actionOf(c: Check): { to: string; help: boolean; label: string } | null
   if (c.level === 'ok' && c.code !== 'tls_off') return null;
   switch (c.id) {
     case 'backup':
+    case 'backup_offsite':
       return { to: BACKUP_PATH, help: false, label: 'system.action.backup' };
     case 'tls':
       return { to: DOMAIN_PATH, help: false, label: 'system.action.domain' };

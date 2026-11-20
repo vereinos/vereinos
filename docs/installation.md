@@ -264,11 +264,11 @@ sudo apt-get remove vereinos    # stoppt und deaktiviert Dienste und Backup-Time
 sudo apt-get purge vereinos     # löscht ebenfalls keine Daten und nennt, was übrig ist
 ```
 
-`purge` entfernt die Einträge des Pakets (Dienst-Verknüpfungen, die Zeitstempel der Backup-Timer in `/var/lib/systemd/timers/`), aber nie Daten: `/var/lib/vereinos`, `/var/lib/vereinos-supervisor`, `/var/lib/vereinos-docker`, `/var/cache/vereinos-supervisor`, `/var/backups/vereinos`, `/etc/vereinos` (mit `core.json` und der `backup-recipients.txt`, die nur die Administration anlegt), die Benutzer und ihre Einträge in `/etc/subuid` und `/etc/subgid` bleiben. Die Ausgabe nennt die verbliebenen Ordner und die Befehle zum Löschen. Wer wirklich alles entfernen will, macht **erst ein Backup** und dann von Hand:
+`purge` entfernt die Einträge des Pakets (Dienst-Verknüpfungen, die Zeitstempel der Backup-Timer in `/var/lib/systemd/timers/`), aber nie Daten: `/var/lib/vereinos`, `/var/lib/vereinos-supervisor`, `/var/lib/vereinos-docker`, `/var/lib/vereinos-offsite`, `/var/cache/vereinos-supervisor`, `/var/backups/vereinos`, `/etc/vereinos` (mit `core.json`, der `backup-recipients.txt` und der `backup-offsite.json`, die nur die Administration anlegt), die Benutzer und ihre Einträge in `/etc/subuid` und `/etc/subgid` bleiben. Die Ausgabe nennt die verbliebenen Ordner und die Befehle zum Löschen. Wer wirklich alles entfernen will, macht **erst ein Backup** und dann von Hand:
 
 ```sh
-sudo rm -rf /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos
-sudo userdel vereinos && sudo userdel vereinos-supervisor   # entfernt auch die Einträge in /etc/subuid und /etc/subgid
+sudo rm -rf /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/lib/vereinos-offsite /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos
+sudo userdel vereinos && sudo userdel vereinos-supervisor && sudo userdel vereinos-offsite   # entfernt auch die Einträge in /etc/subuid und /etc/subgid
 ```
 
 Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.

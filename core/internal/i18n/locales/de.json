@@ -265,6 +265,7 @@
   "system": {
     "check": {
       "backup": "Backup",
+      "backup_offsite": "Kopie außer Haus",
       "tls": "Zertifikate",
       "disk": "Speicherplatz",
       "modules": "Module",
@@ -279,6 +280,9 @@
         "backup_missing": "Es gibt noch kein Backup. Unter Verwaltung → System steht, wie du es einrichtest.",
         "backup_stale": "Das letzte Backup ist zu alt. Unter Verwaltung → System steht, was zu tun ist.",
         "backup_failed": "Das letzte Backup ist fehlgeschlagen. Unter Verwaltung → System steht, was zu tun ist.",
+        "offsite_missing": "Die Kopie der Backups außer Haus ist eingerichtet, hat aber noch nie geklappt. Unter Verwaltung → Backup steht, was zu tun ist.",
+        "offsite_stale": "Die letzte Kopie der Backups außer Haus ist zu alt. Unter Verwaltung → Backup steht, was zu tun ist.",
+        "offsite_failed": "Die Kopie der Backups außer Haus ist fehlgeschlagen. Unter Verwaltung → Backup steht, was zu tun ist.",
         "tls_paused": "VereinOS beantragt keine Zertifikate mehr, weil es Fehler gab. Behebe sie unter Verwaltung → Verein → Domain und Zertifikate.",
         "tls_expiring": "Ein Zertifikat läuft bald ab. Unter Verwaltung → System steht, was zu tun ist.",
         "disk_low": "Auf dem Server wird der Speicherplatz knapp. Unter Verwaltung → System steht, was zu tun ist.",
