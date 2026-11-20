@@ -262,6 +262,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern K5-i Einladung per Mail – 74d182b – Zugang (core.accounts.invite, Vorab-Abfrage), Nutzerdaten (E-Mail-Adresse an Postfach-Anbieter, Verzeichnis)
 - [ ] Imkerei W4 Königinnen – e1f605d – Migration imkerei 0022 (queens, queen_events), Nutzerdaten (Export/Erase)
 - [ ] Imkerei W5 Wanderung – 029fc4a – Migration imkerei 0023 (hive_moves), Nutzerdaten (Export/Erase, Standnamen gelöschter Stände)
+- [ ] Imkerei DATEV-Export – 7691f80 – Migration imkerei 0024 (datev_settings), Konten 8192/4184 (0 %, ab 2026) mit Steuerbüro abgleichen
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -721,7 +722,8 @@ Entscheidung 2026-11-19 (Maintainer): R6–R9 und R12 freigegeben. Verkauf bewus
 - [x] Imkerei 3e-ii: Verkauf – Oberfläche: Schnellverkauf (offline), Verkaufsliste, Storno, Kunden mit Export/Löschen, Preise je Fertigware, Schalter „gewerblich“ mit Erklärung der Fristen, Auswertung (aus Spec 3e-i) (job imkerei-verkauf-3e-ii-5858)
 - [ ] Kleinkram (aus imkerei-verkauf-3e-ii, niedrig): „Später/Jetzt nicht“ im Preis-Assistenten verwerfen ungespeicherte Preise ohne Warnung; CSV-Spaltenköpfe „Kanal/Zahlart“ an Oberfläche angleichen („Verkaufsweg/Bezahlung“); SalesSummary unbegrenzt im Speicher (für gewerbliche Großbetriebe ggf. SQL-Aggregation); Geschenk/Eigenverbrauch 0 € mit NONE in Konzept festhalten
 Entscheidung 2026-11-19 (Maintainer): R10/R11 entfallen – Rechnungen (Job 3f) baut VereinOS nicht; gewerbliche Imker nutzen eigene Buchungsprogramme, VereinOS liefert dafür die DATEV-Schnittstelle (3e-iii).
-- [~] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19) (job imkerei-datev-c1cf)
+- [x] Imkerei 3e-iii: DATEV-Export – EXTF-Buchungsstapel CP1252, SKR03/SKR04 wählbar, Konten vorbelegt (Erlöse 7 %, Kasse, Bank) „bitte prüfen“, Prüfung gegen DATEV-Formatbeschreibung (Wunsch Maintainer 2026-11-19) (job imkerei-datev-c1cf)
+  - [ ] Kleinkram DATEV: Schnellwahl Vorjahr/dieses Jahr und Hinweis „keine Verkäufe im Zeitraum“; requestFile eigene Tests (401, Fallback-Dateiname); Spalte 121 Bezeichnung „Abrechnungsreferent“ prüfen
 Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
 - [x] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
   - [ ] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft)
