@@ -1,8 +1,8 @@
 # E-Mail (Vereinspostfach)
 
-Der Kern kann über ein **vorhandenes Postfach des Vereins** E-Mails verschicken, etwa beim Webhoster oder bei einem E-Mail-Anbieter. Einen eigenen Mailserver betreibt VereinOS nicht (Entscheidung 2026-10-24, Vorbild hitobito: Versand über ein konfiguriertes SMTP-Relay). Heute gibt es nur die Einrichtung und eine Test-Mail; Hinweise per E-Mail baut ein späterer Job auf der internen Schnittstelle `mail.Sender` auf (Paket `core/internal/mail`).
+Der Kern kann über ein **vorhandenes Postfach des Vereins** E-Mails verschicken, etwa beim Webhoster oder bei einem E-Mail-Anbieter. Einen eigenen Mailserver betreibt VereinOS nicht (Entscheidung 2026-10-24, Vorbild hitobito: Versand über ein konfiguriertes SMTP-Relay). Heute gibt es die Einrichtung, eine Test-Mail und [Einladungen per E-Mail](#einladungen); weitere Nachrichten bauen spätere Jobs auf der internen Schnittstelle `mail.Sender` auf (Paket `core/internal/mail`).
 
-Nicht im Umfang: Versand von Benachrichtigungen, ein Recht für Module, Warteschlange und Wiederholung, HTML-Mails, Anhänge, OAuth2, Empfang (IMAP), unverschlüsselte Verbindungen und ein Schalter „Zertifikat nicht prüfen“.
+Nicht im Umfang: Versand von Benachrichtigungen und Rundmails, ein Recht für Module, Warteschlange und Wiederholung, HTML-Mails, Anhänge, OAuth2, Empfang (IMAP), unverschlüsselte Verbindungen und ein Schalter „Zertifikat nicht prüfen“.
 
 ## Daten
 
@@ -66,11 +66,26 @@ Feldfehler: `400 {"error": "invalid", "fields": {...}}` mit `required`, `too_lon
 
 **Test-Mail:** Betreff „VereinOS: Test-Mail“, Text „Diese Nachricht bestätigt, dass VereinOS über dieses Postfach senden kann.“ (englisch mit `lang=en`), ohne Vereins- oder Personendaten außer dem Absender. Höchstens 5 pro Stunde je Konto und 20 pro Stunde insgesamt (Token-Bucket im Speicher, nach einem Neustart wieder voll). Die Empfängeradresse wird weder gespeichert noch geloggt noch protokolliert.
 
+## Einladungen {#einladungen}
+
+Wer Mitglieder einladen darf (`core.accounts.invite`, frische Sitzung), kann den Einladungslink direkt über das Vereinspostfach an die **beim Mitglied hinterlegte Adresse** schicken lassen (Feld `email`, siehe [Mitglieder](mitglieder.md)). An eine frei eingegebene Adresse sendet der Kern nie; so taugt er nicht als Spam-Relay. Vorbild hitobito: Versand nach dem Speichern, der Link bleibt in der Oberfläche sichtbar.
+
+- **Anfrage:** `POST /api/v1/accounts/invites` mit zusätzlich `"send_mail": true` und `"lang"` (BCP-47-Code wie `de` oder `de-AT`; unbekannte Sprachen bekommen den Rückfall von `i18n.T`, also Englisch). Die Einladung entsteht wie bisher (Rechte, frische Sitzung, Prüfung der Gruppen-Rollen); erst **nach dem Commit** wird versendet.
+- **Antwort:** `201` mit `link`, `qr` und zusätzlich `"mail"`: `sent`, `no_address` (Feld aus oder leer), `not_configured`, `password_missing`, `rate_limited` oder einer der Fehlercodes aus [Versand](#versand). Ohne `send_mail` fehlt das Feld. Scheitert der Versand, bleibt die Einladung gültig; der Link wird wie bisher zum Kopieren und als QR-Code gezeigt.
+- **Vorab-Abfrage:** `GET /api/v1/accounts/invites/mail?member_id=<id>` (Recht `core.accounts.invite`, nicht nur Lesen) → `{"available": bool, "reason": "not_configured" | "no_address" | null}`, **ohne** die Adresse. Ein Postfach mit unlesbarem Passwort zählt hier als `not_configured`.
+- **Nachricht:** Betreff „Einladung zu <Verein>“ (ohne Vereinsnamen „Einladung zu VereinOS“), Text mit Vereinsname, Link (`<public_url>/einladung#<token>`), Ablaufdatum in der Zeitzone des Servers und dem Hinweis „Wenn du das nicht erwartest, ignoriere diese Nachricht.“ Texte aus `core/internal/i18n/locales/{de,en}.json` (`mail.invite.*`). Nur Text, ein Empfänger; kein Name der einladenden Person, keine weiteren Mitgliedsdaten. Steuerzeichen und Zeilenumbrüche im Vereinsnamen werden zu Leerzeichen, damit er keine Kopfzeile einschleusen kann.
+- **Ratenbegrenzung:** höchstens 30 Einladungs-Mails pro Stunde je Konto und 100 insgesamt (Token-Bucket im Speicher). Darüber `rate_limited`; die Einladung entsteht trotzdem. Mails ohne Adresse oder Postfach zählen nicht.
+- **Verdrahtung:** `auth` kennt nur die Schnittstelle `auth.InviteMailer` (gesetzt in `vos-core` wie `SetGroupRoleCheck`) und liest weiter nur `id` und `left_on` von `members`. Die Umsetzung im Paket `core/internal/invitemail` liest die Adresse über `members.Service.EmailOf` und sendet über `mail.Sender`.
+- **Log:** Fehlschläge nur mit Code, nie Adresse, Betreff oder Link.
+
+Kein eigenes Recht: Wer einladen darf, darf die Einladung auch zustellen lassen. Ein Recht `core.mail.send` für Module kommt erst mit einer Mail-Schnittstelle für Module.
+
 ## Prüfprotokoll
 
 - `mail.update` – Ziel `mail/mail`, Detail `fields` mit den Namen der geänderten Felder (ein neues oder entferntes Passwort als `password`), nie Werte. Ein `PUT` ohne Änderung schreibt keinen Eintrag.
 - `mail.delete` – wenn eine Einrichtung gelöscht wurde.
 - `mail.test` – Detail `result`: `ok` oder einer der Fehlercodes, **keine** Empfängeradresse. Abgelehnte Eingaben und das Rate-Limit schreiben keinen Eintrag.
+- `invite.mail` – Versandprotokoll der Einladungen: Ziel `member/<id>`, Details `invite` (ID der Einladung) und `result` (Wert aus `"mail"`), nie Adresse, Betreff oder Link. Genau ein Eintrag je Einladung mit `send_mail: true`.
 
 Zweck und Frist folgen dem [Prüfprotokoll](datenschutz/pruefprotokoll.md).
 
@@ -78,6 +93,10 @@ Zweck und Frist folgen dem [Prüfprotokoll](datenschutz/pruefprotokoll.md).
 
 Verwaltung → Verein → „E-Mail“ (`/verwaltung/verein/e-mail`, Recht `core.club.write`). Der Pfad heißt „e-mail“, weil `/postfach` schon das [Postfach der Mitglieder](postfach.md) ist. Eine Seite mit Formular (Host, Port, Verschlüsselung, Benutzer, Passwort, Absendername, Absenderadresse) und dem Bereich „Test-Mail senden“. Beim Wechsel der Verschlüsselung schlägt die Seite den üblichen Port vor. Das Passwortfeld bleibt leer; „gesetzt“ zeigt, dass eins gespeichert ist, und leer lassen heißt unverändert. „Einrichtung entfernen“ fragt nach. Hilfe: [E-Mail-Postfach](hilfe/de/e-mail.md).
 
+Einladungsdialog (Mitglied bearbeiten → „Einladen“): Ist das Postfach eingerichtet und beim Mitglied eine Adresse hinterlegt, fragt der Dialog zuerst mit dem Schalter „Link per E-Mail senden“ (Standard an) und zeigt danach das Ergebnis. Fehlt Postfach oder Adresse, nennt er den Grund und, nur mit `core.club.write`, einen Link zur Einrichtung; sonst „Gib den Link selbst weiter“. Link, QR-Code und Kopieren sind immer sichtbar.
+
+Gast-Links (Gastgeber): Der Knopf „Per E-Mail“ öffnet das E-Mail-Programm des Gastgebers mit Betreff, Text und Link (`mailto:` ohne Empfänger). Der Kern versendet nichts und erfährt keine Adresse ([Gastkonten](konzept-gastkonten.md), E2).
+
 ## Später
 
-Job „E-Mail-Hinweis“ (nutzt `mail.Sender`), Recht `core.mail.send` für Module, CLI `vos mail set|test`, Einbindung in den Einrichtungsassistenten, Übernahme in den Stand/Transport (ohne Passwort).
+**K5-ii Rundmail an Gruppen/Abteilungen** (Empfänger im Geltungsbereich, Einzelversand, Widerspruch/Abmeldelink je Mitglied, Warteschlange mit Drosselung, eigenes Recht, braucht eine Migration), „Einladung erneut senden“, CLI `vos accounts invite --mail`, Job „E-Mail-Hinweis“ (nutzt `mail.Sender`), Recht `core.mail.send` für Module mit Rückweg-API, CLI `vos mail set|test`, Einbindung in den Einrichtungsassistenten, Übernahme in den Stand/Transport (ohne Passwort).

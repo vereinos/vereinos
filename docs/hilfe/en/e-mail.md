@@ -30,6 +30,12 @@ Under "Send a test email" you enter an address VereinOS sends a short, neutral m
 
 The test email uses the **saved** details. If you changed something, save first. Before the first save there is no test email yet.
 
+## Invitations by email {#einladungen}
+
+If the mailbox is set up and an email address is stored with the member, the **Invite** dialog (edit member → access to the administration) asks with the switch **Send link by e-mail** whether VereinOS sends the invitation link to that address right away. The switch is on. Afterwards the dialog shows whether the email went out, and always the link and the QR code as well. If no email went out, the invitation is valid all the same: pass on the link yourself.
+
+VereinOS sends invitations only to the address stored with the member, never to another one. The email names the club, the link and until when it is valid, but not who invited. At most 30 invitations per account and 100 in all go out by email per hour. If the address is missing, add it to the member; the administration turns on the field Email under the member details.
+
 ## If it does not work {#fehler}
 
 - **Server unreachable:** server or port are wrong, or a firewall blocks the port.

@@ -259,6 +259,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern K2 Systemzustand – e8ea6e9 – Zugang (core.system.read), Benachrichtigungen an admin, Transport-Hook, Anbindung K1-Backupstatus
 - [ ] Vereinsstruktur Teil 4-i Geltungsbereich – 80e7667 – Migration 0046 (scoped role assignments, Trigger), Zugang und Rechte (roles/members: Bereich nur members.read/write), Nutzerdaten (Auskunft)
 - [ ] Imkerei W3 Aufgaben – 420bb74 – Migration imkerei 0021 (tasks, Trigger), Nutzerdaten (Export/Erase, Löschen nach 90 Tagen), neues Recht im Manifest (core.notifications.send)
+- [ ] Kern K5-i Einladung per Mail – 74d182b – Zugang (core.accounts.invite, Vorab-Abfrage), Nutzerdaten (E-Mail-Adresse an Postfach-Anbieter, Verzeichnis)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -741,7 +742,9 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Kern K4: Mitglieder-Stammdaten – E-Mail, Anschrift, Telefon, Geburtsdatum, Mitgliedsnummer, je mit Zweck und Löschfrist, Import/Export/Auskunft (job kern-stammdaten-f28a)
   - [ ] K4 Teil 2: Import prüft joined_on gegen birth_date zeilenweise (ohne Wert preiszugeben); Suche über neue Felder; Kleinkram: Fristsatz nicht unter jedem Schalter wiederholen, 403 beim Eintrittsdatum mit Handlungshinweis, Anschrift als Gruppe (optional), M3-Switch in web/ui, Checkpoint-Fehlerpfad testen
 - [ ] Kern K4 Teil 2: Stammdaten in Import/Export (clubimport/clubexport) sowie Spaltenwahl, Suche und Filter in der Mitgliederliste (aus Spec K4)
-- [~] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen (job kern-email-alltag-52bf)
+- [x] Kern K5: E-Mail im Alltag – Einladungen und Gast-Links per Mail, Rundmail an Gruppen/Abteilungen (job kern-email-alltag-52bf)
+  - [ ] Kleinkram K5-i: Vorab-Abfrage meldet bei unlesbarem Passwort not_configured; Hinweis bei fehlender Adresse genauer; rate_limited mit Zeitangabe; Hilfe: Einladungsmail vorher ankündigen (Phishing-Eindruck); Wartetext „… und gesendet“; Versand asynchron (mit K5-ii)
+  - [ ] Browsercheck core/backup im Gesamtlauf rot: axe-Kontrast (desktop-hell) und Schritt „Server übernimmt den Schlüssel nicht“ zeitabhängig unter Last – stabilisieren
   - [ ] Kern K5-ii: Rundmail an Gruppen/Abteilungen – Geltungsbereich aus Teil 4-i, Einzelversand je Empfänger, Widerspruch/Abmeldelink (Art. 21), Versandlauf mit Zählern ohne Inhalte/Adressen, Warteschlange, Recht core.mail.broadcast, eigene Migration; danach core.mail.send für Module (Voraussetzung Beiträge B7)
 - [x] Kern K6: Beiträge und SEPA – Konzept, dann Sollliste je Mitglied und Lastschrift-Export (pain.008) (job kern-beitraege-konzept-6b1a)
 - [ ] Beiträge V1: Kern Rückweg-API departments/memberships/register, Mitglieds-Pseudonym, subject_kind=member mit allen Auslösern (docs/konzept-beitraege.md Abschnitt 10; ≤ 12 AK, sonst V1-1/V1-2)

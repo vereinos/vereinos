@@ -17,7 +17,7 @@ Der Kern entscheidet bei jedem API-Aufruf, ob die angemeldete Person das nötige
 | `core.roles.read` | Rollen, Rechtekatalog und Zuweisungen lesen |
 | `core.roles.write` | Rollen anlegen, ändern, löschen, zuweisen und entziehen (nach den Regeln unten) |
 | `core.accounts.read` | Konten und offene Einladungen lesen (`GET /api/v1/accounts`, siehe [Konten einladen](datenschutz/anmeldung.md)) |
-| `core.accounts.invite` | Einladungen für Mitglieder erzeugen und widerrufen; **nur für die Administration empfohlen** (siehe unten) |
+| `core.accounts.invite` | Einladungen für Mitglieder erzeugen und widerrufen, auch per E-Mail an die beim Mitglied hinterlegte Adresse zustellen lassen und vorher abfragen, ob das geht (`GET /api/v1/accounts/invites/mail`, siehe [E-Mail](e-mail.md#einladungen)); **nur für die Administration empfohlen** (siehe unten) |
 | `core.accounts.manage` | Konten sperren, entsperren und löschen (siehe [Konten sperren und löschen](datenschutz/anmeldung.md)); **nur für die Administration empfohlen** (siehe unten) |
 | `core.club.write` | Name und Farbe des Vereins ändern, Einrichtungsassistent lesen und setzen (siehe [Verein](verein.md)), [Angaben zu Mitgliedern](mitglieder.md#angaben-zu-mitgliedern) ein- und ausschalten; Name und Farbe lesen braucht kein Recht |
 | `core.system.read` | Domain und Zertifikate ansehen und prüfen: Soll-Einträge im DNS mit den öffentlichen Adressen des Servers, Zertifikatsstand je Host und der begrenzte Selbsttest der Einträge (siehe [TLS](tls.md#in-der-oberfläche)). Zusammen mit `core.roles.read` auch den [Stand](stand.md) der Installation. Ändert nichts |

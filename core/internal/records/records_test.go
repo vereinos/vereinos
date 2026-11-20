@@ -317,3 +317,20 @@ func TestMemberFields(t *testing.T) {
 		t.Fatalf("without members: %v", got)
 	}
 }
+
+// The mail record names invitations as purpose and the provider of the
+// club's mailbox as recipient (K5-i).
+func TestMailRecord(t *testing.T) {
+	for _, r := range Core.Records {
+		if r.ID != "mail" {
+			continue
+		}
+		if !strings.Contains(r.Purpose.De, "Einladung") || !strings.Contains(r.Purpose.En, "invitation") ||
+			!strings.Contains(r.Recipients.De, "Anbieter des Vereinspostfachs") || !strings.Contains(r.Recipients.En, "provider of the club's mailbox") ||
+			!strings.Contains(r.DataCategories.De, "invite.mail") {
+			t.Fatalf("mail record %+v", r)
+		}
+		return
+	}
+	t.Fatal("no mail record")
+}
