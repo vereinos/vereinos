@@ -1,17 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, CloudOff, CloudUpload, Info, RefreshCw, ShieldOff, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CloudOff, CloudUpload, Info, Lock, Pencil, RefreshCw, ShieldOff, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { BackupSetupDialog } from '@/components/backup-setup-dialog';
+import { OffsiteOffDialog, OffsiteWizard } from '@/components/offsite-wizard';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
-import { dismissReminder, getBackupReport, OFFSITE_CODES, offsiteView, RUN_CODES, type BackupOffsite, type BackupPart, type BackupReport } from '@/lib/backup';
+import {
+  dismissOffsiteHint,
+  dismissReminder,
+  getBackupReport,
+  OFFSITE_CODES,
+  offsiteHintDismissed,
+  offsiteView,
+  RUN_CODES,
+  type BackupOffsite,
+  type BackupPart,
+  type BackupReport,
+} from '@/lib/backup';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
@@ -44,6 +56,10 @@ export function AdminBackupPage() {
   const desktop = useDesktopOnly('backup');
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp, t('backup.setup.reauthDetail'));
+  const offsiteReauth = useReauth(totp, t('backup.offsite.wizard.reauthDetail'));
+  const [wizard, setWizard] = useState<'closed' | 'new' | 'change'>('closed');
+  const [switchOff, setSwitchOff] = useState(false);
+  const [hintHidden, setHintHidden] = useState(offsiteHintDismissed);
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
@@ -109,7 +125,14 @@ export function AdminBackupPage() {
           <Banner report={report} canSetUp={canSetUp && !desktop.blocked} onSetUp={() => setSetup(true)} />
           <StatusCard report={report} />
           <PartsTable parts={report.parts} />
-          <OffsiteSection offsite={report.offsite} />
+          <OffsiteSection
+            offsite={report.offsite}
+            canManage={grantsHave(grants, RIGHT_MODULES_MANAGE)}
+            hintHidden={hintHidden}
+            onSetUp={() => setWizard('new')}
+            onChange={() => setWizard('change')}
+            onSwitchOff={() => setSwitchOff(true)}
+          />
           <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => void refresh()} aria-disabled={busy || undefined}>
             <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />
             {t('backup.refresh')}
@@ -131,6 +154,31 @@ export function AdminBackupPage() {
         }}
       />
       {dialog}
+      <OffsiteWizard
+        open={wizard !== 'closed'}
+        replace={wizard === 'change'}
+        withReauth={offsiteReauth.withReauth}
+        onLater={() => setWizard('closed')}
+        onNotNow={() => {
+          dismissOffsiteHint();
+          setHintHidden(true);
+          setWizard('closed');
+        }}
+        onDone={() => {
+          setWizard('closed');
+          void refresh();
+        }}
+      />
+      <OffsiteOffDialog
+        open={switchOff}
+        withReauth={offsiteReauth.withReauth}
+        onClose={() => setSwitchOff(false)}
+        onDone={() => {
+          setSwitchOff(false);
+          void refresh();
+        }}
+      />
+      {offsiteReauth.dialog}
     </div>
   );
 }
@@ -233,16 +281,36 @@ function PartsTable({ parts }: { parts: BackupPart[] }) {
 
 /**
  * The copy of the backups off-site (docs/backup.md, "Kopie außer Haus"):
- * when it last worked, why it failed, or how to set it up. It is set up in
- * the terminal of the server only, so the page only links the help.
+ * when it last worked, why it failed, the target, and for who manages the
+ * modules the assistant to set it up, change or switch it off. With the
+ * lock file on the server only a note about the lock.
  */
-function OffsiteSection({ offsite }: { offsite: BackupOffsite | undefined }) {
+function OffsiteSection({
+  offsite,
+  canManage,
+  hintHidden,
+  onSetUp,
+  onChange,
+  onSwitchOff,
+}: {
+  offsite: BackupOffsite | undefined;
+  canManage: boolean;
+  hintHidden: boolean;
+  onSetUp: () => void;
+  onChange: () => void;
+  onSwitchOff: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const view = offsiteView(offsite, Date.now());
   const date = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
   const bad = view === 'failed' || view === 'stale';
   const Icon = view === 'off' ? CloudOff : bad ? TriangleAlert : view === 'unknown' ? Info : CloudUpload;
   const lastOk = offsite?.last_ok ?? null;
+  const locked = offsite?.locked === true;
+  // A core older than K3-ii has no wizard: it does not send "locked".
+  const wizard = canManage && !locked && offsite?.locked !== undefined;
+  const pending = offsite?.setup?.state === 'pending';
+  const target = offsite?.target ?? null;
   return (
     <section
       aria-labelledby="backup-offsite-title"
@@ -253,7 +321,7 @@ function OffsiteSection({ offsite }: { offsite: BackupOffsite | undefined }) {
         <Icon aria-hidden="true" className={cn('mt-0.5 size-6 shrink-0', !bad && 'text-primary')} />
         <span>{t('backup.offsite.title')}</span>
       </h2>
-      {view === 'off' && <p className="text-body-large">{t('backup.offsite.off')}</p>}
+      {view === 'off' && <p className="text-body-large">{t(wizard ? (hintHidden ? 'backup.offsite.offShort' : 'backup.offsite.offWizard') : locked ? 'backup.offsite.offShort' : 'backup.offsite.off')}</p>}
       {view === 'unknown' && <p className="text-body-large">{t('backup.offsite.unknown')}</p>}
       {view === 'pending' && <p className="text-body-large">{t('backup.offsite.pending')}</p>}
       {view === 'failed' && (
@@ -271,6 +339,43 @@ function OffsiteSection({ offsite }: { offsite: BackupOffsite | undefined }) {
         <p className="text-body-medium">
           {t('backup.offsite.journal')} <code className="font-mono wrap-anywhere">sudo journalctl -u vos-backup-offsite</code>
         </p>
+      )}
+      {offsite?.configured && target && (
+        <p className="text-body-medium" data-offsite-target="">
+          {t('backup.offsite.target', { host: target.host, count: target.keep_days })}
+        </p>
+      )}
+      {pending && (
+        <p role="status" className="text-body-medium">
+          {t('backup.offsite.wizard.saving.waiting')}
+        </p>
+      )}
+      {locked && (
+        <p className="flex items-start gap-2 text-body-medium" data-offsite-locked="">
+          <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>{t('backup.offsite.locked')}</span>
+        </p>
+      )}
+      {wizard && !pending && (
+        <div className="flex flex-wrap gap-2">
+          {offsite?.configured ? (
+            <>
+              <Button variant="outline" className={wrapButtonClass} onClick={onChange} data-offsite-change="">
+                <Pencil aria-hidden="true" />
+                {t('backup.offsite.change')}
+              </Button>
+              <Button variant="outline" className={wrapButtonClass} onClick={onSwitchOff} data-offsite-off="">
+                <CloudOff aria-hidden="true" />
+                {t('backup.offsite.switchOff')}
+              </Button>
+            </>
+          ) : (
+            <Button variant={hintHidden ? 'outline' : 'default'} className={wrapButtonClass} onClick={onSetUp} data-offsite-setup="">
+              <CloudUpload aria-hidden="true" />
+              {t('backup.offsite.setUp')}
+            </Button>
+          )}
+        </div>
       )}
       <HelpLink href={helpHref('backup-ausser-haus')}>{t(view === 'off' ? 'backup.offsite.setupHelp' : 'backup.offsite.help')}</HelpLink>
     </section>
