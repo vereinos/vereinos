@@ -109,6 +109,8 @@ export interface HiveDetailState {
   discardedInspection?: boolean;
   /** A planned inspection was recorded (sent or waiting): the card suggests the next one, once. */
   planNext?: PlanNextState;
+  /** "Umsetzen" in the form of the hive: the dialog opens, for whoever may edit. */
+  move?: boolean;
 }
 
 /** The inspections of the hive on the device (insp: and the new ones that wait) with links, each with the state of its waiting edit. */
@@ -190,7 +192,7 @@ function OfflineHiveView({
       {canEdit && apiary && (
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <Link to={`/hives/${hive.id}/inspections/create`}>
+            <Link to={`/hives/${encodeURIComponent(hive.id)}/inspections/create`}>
               <ClipboardPlus aria-hidden="true" />
               {t('inspection.create')}
             </Link>
@@ -241,7 +243,9 @@ export function HiveDetailPage() {
   const { editHives, manageApiary } = usePermissions();
   const [confirming, setConfirming] = useState(false);
   const [purging, setPurging] = useState(false);
-  const [moving, setMoving] = useState(false);
+  // From the link in the form of the hive; the dialog shows only to whoever may edit.
+  const [moving, setMoving] = useState(() => online && (location.state as HiveDetailState | null)?.move === true);
+  const moveState = (location.state as HiveDetailState | null)?.move !== undefined;
   const noBroodId = useId();
   // The local draft of a split; after dropping it, it is read again.
   const [draftVersion, setDraftVersion] = useState(0);
@@ -267,9 +271,9 @@ export function HiveDetailPage() {
   }, [queuedInspection, hiveName, t, navigate, location.pathname]);
   useEffect(() => {
     // Together with the announcement above, once the hive is there.
-    if (!planNextState || hiveName === undefined) return;
+    if (!(planNextState || moveState) || hiveName === undefined) return;
     void navigate(location.pathname, { replace: true, state: null });
-  }, [planNextState, hiveName, navigate, location.pathname]);
+  }, [planNextState, moveState, hiveName, navigate, location.pathname]);
   const onQuickCheck = (queued: boolean) => setAnnouncement(queued ? t('hive.offline.quickCheckQueued', { name: hiveName }) : '');
   const gone = hive.isError && statusOf(hive.error) === 404;
   const archived = hive.data?.status === 'ARCHIVED';
@@ -473,7 +477,7 @@ export function HiveDetailPage() {
           </h2>
           {canEdit && (
             <Button asChild>
-              <Link to={`/hives/${h.id}/inspections/create`}>
+              <Link to={`/hives/${encodeURIComponent(h.id)}/inspections/create`}>
                 <ClipboardPlus aria-hidden="true" />
                 {t('inspection.create')}
               </Link>

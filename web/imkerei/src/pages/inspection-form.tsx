@@ -341,6 +341,7 @@ export function InspectionForm({
   foreign = false,
   stockAccess = 'none',
   record,
+  startAction,
 }: {
   hive: Hive;
   initial?: Inspection;
@@ -360,13 +361,15 @@ export function InspectionForm({
   foreign?: boolean;
   /** Which stock the lot of a treatment offers (lib/permissions stockAccessOf). */
   stockAccess?: StockAccess;
+  /** The form opens with the dialog of a new action of this kind ("Behandlung eintragen"). */
+  startAction?: 'TREATMENT';
 }) {
   const { t, i18n } = useTranslation();
   const offline = useOfflineReason({ queue });
   const feedTypes = useFeedTypes(hive.apiaryId);
   const start = initial ?? prefill;
   const actions = useActionItems(start);
-  const [editing, setEditing] = useState<{ key?: string } | null>(null);
+  const [editing, setEditing] = useState<{ key?: string; type?: 'TREATMENT' } | null>(() => (startAction ? { type: startAction } : null));
   // Loaded when the dialog opens: most inspections record no treatment.
   const products = useTreatmentProducts(editing !== null ? hive.apiaryId : undefined);
   const network = useOnline();
@@ -583,6 +586,7 @@ export function InspectionForm({
       key={editingItem?.key ?? 'new'}
       open={editing !== null}
       initial={editingItem?.input}
+      newType={editing?.type}
       withDate={false}
       atInspection
       feedTypes={feedTypes.data ?? []}
@@ -629,9 +633,14 @@ function useCarried(hiveId: string | undefined, excludeId: string): RecordPrefil
   return kept.current?.prefill;
 }
 
-/** Router state of the create form from "Neu erfassen" in /queue: the refused inspection.create it starts from. */
+/**
+ * Router state of the create form: from "Neu erfassen" in /queue the
+ * refused inspection.create it starts from; from "Behandlung eintragen"
+ * the kind of the action whose dialog opens first.
+ */
 export interface InspectionCreateState {
   from?: string;
+  action?: 'TREATMENT';
 }
 
 /** What a body carries that the form has no field for, kept for the new inspection. */
@@ -653,6 +662,10 @@ export function InspectionCreatePage() {
   const save = useSubmit();
   const { editHives } = usePermissions();
   const from = (location.state as InspectionCreateState | null)?.from;
+  // Read once: the dialog opens when the form first shows, not again later. Any other value is ignored.
+  const [startAction] = useState<InspectionCreateState['action']>(() =>
+    (location.state as InspectionCreateState | null)?.action === 'TREATMENT' ? 'TREATMENT' : undefined,
+  );
   const source = useQueuedCreate(from);
   // From the queue the refused inspection is the start, else the last one of the hive.
   const record = useCarried(from === undefined ? hiveId : undefined, '');
@@ -686,6 +699,7 @@ export function InspectionCreatePage() {
         record={record}
         foreign={a.role !== 'OWNER'}
         stockAccess={stockAccessOf(a.role)}
+        startAction={startAction}
         submitLabel={t('action.save')}
         busy={save.isPending}
         onSubmit={(input) => {

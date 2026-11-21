@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveApiaries, saveHives } from './lib/offline';
 import { listCommands, queueState } from './lib/queue';
 import { apiary, defaultVarroaThresholds, FakeServer, hive, ME } from './test/fake-server';
-import { bindTab, button, click, field, flush, queryButton, renderApp, submit, type, until } from './test/helpers';
+import { bindTab, button, click, field, flush, queryButton, renderApp, submit, type, unmountAll, until } from './test/helpers';
 import { setOnline } from './test/setup';
 import { type Me, RIGHT_HELP } from './types';
 import type { VarroaCount, VarroaStatus } from './types/varroa';
@@ -139,6 +139,38 @@ describe('the varroa count', () => {
 });
 
 describe('the hive page', () => {
+  it('"Behandlung eintragen" opens a new inspection with the dialog of a treatment; without the state none opens', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    server.varroaCounts = [count({ id: 'c2', date: '2026-07-18', boardInsertedAt: '2026-07-15', mites: 36, value: 12 })];
+    server.varroaStatus = [NEEDED];
+    const app = await renderApp({ path: '/hives/h1' });
+    await until(() => [...app.container.querySelectorAll('a')].some((a) => a.textContent === 'Behandlung eintragen'));
+    await click([...app.container.querySelectorAll('a')].find((a) => a.textContent === 'Behandlung eintragen'));
+    await until(() => app.path() === '/hives/h1/inspections/create' && document.querySelector('dialog[open]') !== null);
+    const d = dialog();
+    expect(d.querySelector('h2')?.textContent).toBe('Aktion erfassen');
+    expect(field<HTMLSelectElement>(d, 'Art').value).toBe('TREATMENT');
+    // Cancelling leaves the empty inspection.
+    await click(button(d, 'Abbrechen'));
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(app.path()).toBe('/hives/h1/inspections/create');
+    expect(app.text()).toContain('Noch keine Aktionen');
+    unmountAll();
+
+    const plain = await renderApp({ path: '/hives/h1/inspections/create' });
+    await until(() => !!queryButton(plain.container, 'Speichern'));
+    expect(document.querySelectorAll('dialog[open]')).toHaveLength(0);
+  });
+
+  it('ignores an unknown action in the router state', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    const app = await renderApp({ path: '/hives/h1/inspections/create', state: { action: 'FEEDING' } });
+    await until(() => !!queryButton(app.container, 'Speichern'));
+    expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
   it('shows the course and the list, the hint while the status says so, and deletes', async () => {
     const server = new FakeServer().install();
     seed(server);

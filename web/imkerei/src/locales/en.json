@@ -1083,6 +1083,7 @@
     "otherApiary": "another apiary",
     "harvestAt": "Apiary of the harvest: {{name}}",
     "formHint": "To change the apiary, use “Move” on the page of the hive. That way the history keeps when it stood where.",
+    "formLink": "Move",
     "error": {
       "future": "The date must not be in the future.",
       "noHive": "Choose at least one hive.",
@@ -1091,8 +1092,7 @@
     "undo": {
       "button": "Undo",
       "named": "Undo move {{route}}",
-      "title": "Undo the move?",
-      "text": "The hive goes back to the apiary {{name}}, and the move disappears from the history.",
+      "done": "Move undone. {{hive}} is back at {{apiary}}.",
       "conflict": {
         "notLatest": "Only the latest move can be undone. Undo the newer move first.",
         "sourceGone": "The earlier apiary was deleted, so the hive cannot go back there. Move it to another apiary with “Move” instead.",
