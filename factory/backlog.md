@@ -273,6 +273,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge V1-2 Löschung/Auskunft Mitglieder – 5ebc1b05 – Migration 0048 (erasure_parts.subject_kind, erasure_member_modules, Trigger auf oidc_clients), Nutzerdaten (Löschung/Auskunft per Pseudonym), Freigabe core.memberships.read/core.register.read
 - [ ] Vereinsstruktur Teil 4-iii Schreiben im Bereich – 0c65989f – Zugang und Rechte (core.members.write im Geltungsbereich, Pflichten a–c), Nutzerdaten (Mitglieder anlegen/ändern durch Abteilungsleitungen)
 - [ ] Imkerei: Hilfe Wanderung/Jahresbilanz und Kleinkram W1/W4/W5 – a35a3594 – Deployment (Imkerei 2026.11.19, Imkerei-Pin entfernt)
+- [ ] Beiträge B1a: Modul-Gerüst – debd1d04 – neues Modul mit Nutzerdaten (Sätze, Ermäßigungen mit Nachweisdatum, Zahler; Pseudonyme aus dem Register, Erase/Export für Konto und Mitglied), Zugang (OIDC-Client, Sitzungen als Kopie der Imkerei, Rechte beitraege.*), Deployment (packaging/unreleased-modules: Modul ohne Image/Katalog bis B4a; write-catalog, write-pins, scripts/release)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -780,7 +781,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
   - [ ] Kleinkram V3a: Fehlertext data_key_changed mit nächstem Schritt (Kern-Backup einspielen/technische Betreuung) und ohne Fachwörter; consent_required de/en angleichen; sdk/datenschluessel.md: Verhalten bei fehlendem/falsch langem Schlüssel; Kommentar state.go umbrechen
 - [x] Beiträge V3b: kein stiller neuer core.key bei Moduldaten (--new-core-key), docs/backup.md Datenverlust und Wiederherstellung – nach V3a (≤ 12 AK) (job beitraege-v3b-corekey-schutz-3a78)
   - [ ] Kleinkram V3b: docs/backup.md Weg (b) – Schlüssel in lokalem, nicht synchronisiertem Temp-Verzeichnis entpacken und gleich nach install löschen; Prüfprotokoll-Eintrag bei --new-core-key (später); backup restore --key-only
-- [~] Beiträge B1a: Modul-Gerüst modules/beitraege, settings ohne Gläubiger, Sätze, Ermäßigungen, Zahler – nach V1 (docs/konzept-beitraege.md; ≤ 12 AK) (job beitraege-b1a-geruest-af6b)
+- [x] Beiträge B1a: Modul-Gerüst modules/beitraege, settings ohne Gläubiger, Sätze, Ermäßigungen, Zahler – nach V1 (docs/konzept-beitraege.md; ≤ 12 AK) (job beitraege-b1a-geruest-af6b)
+  - [ ] Kleinkram B1a (niedrig, mit B1b): Wettlauf checkMembers außerhalb der Schreib-Transaktion gegen gleichzeitiges /vos/erase (Erase-Zähler im Store); gelöschtes Zahler-Mitglied leert payer_member – ‚Zahler fehlt‘ von ‚zahlt selbst‘ unterscheiden; unreleased() dreifach in write-catalog/write-pins/scripts/release – mit B4a samt packaging/unreleased-modules entfernen; Sitzungen nach sdk/ holen (eigener Job)
 - [ ] Beiträge B1b: Sollstellung mit Vorschau und Pseudonym-Sperre, Storno/Korrektur, Zahlungen von Hand, Guthaben, offene Posten, Erase/Export – nach B1a; Mensch-Prüfpunkt R6 vor Merge (≤ 12 AK)
 - [ ] Beiträge B2a: Mandate Backend (Verschlüsselung, key_check, IBAN-Prüfung, holder_member, audit IBAN_SHOWN, Fristlauf) – nach B1b, V3a, V3b; Mensch-Prüfpunkte R5, R7 (≤ 12 AK)
 - [ ] Beiträge B2b: Gläubiger-Felder, Änderung/Widerruf/Verfall, Mandatsformular mit prenotices, Kontoinhaber-Auskunft – nach B2a; Mensch-Prüfpunkte R1, R2, R3 (≤ 12 AK)
