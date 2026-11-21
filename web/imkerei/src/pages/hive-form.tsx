@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useId } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
@@ -18,6 +18,7 @@ import { ErrorView, ForbiddenPage, Loading, MutationError, NotFoundPage } from '
 import { dayToISO, isoToDay } from '@/lib/format';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
+import type { HiveDetailState } from '@/pages/hive-detail';
 import { type Apiary, type Hive, HIVE_STATUSES, type HiveInput } from '@/types';
 
 /** Rows and places count from 1 for people; the API keeps 0–1000. */
@@ -118,7 +119,16 @@ function HiveForm({
       </Field>
       {/* A hive changes its apiary with "Umsetzen" on its page, which writes the history. */}
       {initial ? (
-        <p className="text-body-medium text-on-surface-variant">{t('move.formHint')}</p>
+        <div className="flex flex-col items-start">
+          <p className="text-body-medium text-on-surface-variant">{t('move.formHint')}</p>
+          <Link
+            to={`/hives/${encodeURIComponent(initial.id)}`}
+            state={{ move: true } satisfies HiveDetailState}
+            className="text-primary inline-flex min-h-12 items-center font-medium underline underline-offset-4"
+          >
+            {t('move.formLink')}
+          </Link>
+        </div>
       ) : (
         <Field label={t('hive.field.apiary')} error={errors.apiaryId}>
           <select className={selectClass()} {...register('apiaryId')}>

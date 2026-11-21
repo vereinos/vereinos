@@ -2,9 +2,9 @@ import { expect, test } from '../../src/check.ts';
 import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signIn, t } from './steps.ts';
 
 // W5: a hive moves from one apiary to another with the dialog "Umsetzen",
-// the history shows the move and undoes it; two hives move together from
-// the page of the apiary; the year report from the menu with print view
-// and CSV of the server.
+// the history shows the move and undoes it at once; two hives move together
+// from the page of the apiary; the year report from the menu with print
+// view and CSV of the server, a card per hive on a phone.
 test('Wanderung und Jahresbilanz', async ({ page, vos }, info) => {
   const n = names(info, 'Wanderung');
   const target = `${n.apiary} Heide`;
@@ -33,11 +33,18 @@ test('Wanderung und Jahresbilanz', async ({ page, vos }, info) => {
   await vos.check('Volk mit Umzug');
 
   await history.getByRole('button', { name: t('move.undo.named', { route }), exact: true }).click();
-  const undo = page.getByRole('dialog', { name: t('move.undo.title') });
-  await vos.check('Umzug rückgängig machen?');
-  await undo.getByRole('button', { name: t('move.undo.button'), exact: true }).click();
-  await expect(undo).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(history.getByRole('status')).toHaveText(t('move.undo.done', { hive: n.hive, apiary: n.apiary }));
   await expect(history.getByText(route, { exact: true })).toHaveCount(0);
+  await vos.check('Umzug rückgängig gemacht');
+
+  // The hint in the form of the hive leads to the dialog.
+  await page.getByRole('link', { name: t('action.edit'), exact: true }).first().click();
+  await page.getByRole('link', { name: t('move.formLink'), exact: true }).click();
+  const fromForm = page.getByRole('dialog', { name: t('move.titleOne', { name: n.hive }) });
+  await expect(fromForm).toBeVisible();
+  await fromForm.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+  await expect(fromForm).toBeHidden();
 
   await page.getByRole('link', { name: n.apiary, exact: true }).click();
   await createHive(page, vos, second);
@@ -56,7 +63,13 @@ test('Wanderung und Jahresbilanz', async ({ page, vos }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: t('yearReport.title') })).toBeVisible();
   await expectMenuActive(page, 'nav.yearReport');
   await expect(page.getByRole('heading', { level: 2, name: t('yearReport.total'), exact: true })).toBeVisible();
-  await expect(page.getByRole('row', { name: new RegExp(`^${second} ${target}`) })).toBeVisible();
+  // Below md a card per hive, from md the table.
+  if (page.viewportSize()!.width < 768) {
+    await expect(page.getByRole('heading', { level: 3, name: second, exact: true })).toBeVisible();
+    await expect(page.getByRole('row', { name: new RegExp(`^${second} ${target}`) })).toBeHidden();
+  } else {
+    await expect(page.getByRole('row', { name: new RegExp(`^${second} ${target}`) })).toBeVisible();
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await vos.check('Jahresbilanz');
 
