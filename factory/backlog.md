@@ -272,6 +272,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern K5-ii-a Rundmail – 8fb9e777 – Migration 0047 (mail_objections, mail_broadcasts, Warteschlange, Scopable-Trigger neu), Zugang und Rechte (core.mail.broadcast scopable), Nutzerdaten (Widerspruch Art. 21, Auskunft, Verarbeitungsverzeichnis)
 - [ ] Beiträge V1-2 Löschung/Auskunft Mitglieder – 5ebc1b05 – Migration 0048 (erasure_parts.subject_kind, erasure_member_modules, Trigger auf oidc_clients), Nutzerdaten (Löschung/Auskunft per Pseudonym), Freigabe core.memberships.read/core.register.read
 - [ ] Vereinsstruktur Teil 4-iii Schreiben im Bereich – 0c65989f – Zugang und Rechte (core.members.write im Geltungsbereich, Pflichten a–c), Nutzerdaten (Mitglieder anlegen/ändern durch Abteilungsleitungen)
+- [ ] Imkerei: Hilfe Wanderung/Jahresbilanz und Kleinkram W1/W4/W5 – a35a3594 – Deployment (Imkerei 2026.11.19, Imkerei-Pin entfernt)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -738,16 +739,17 @@ Entscheidung 2026-11-19 (Maintainer): R10/R11 entfallen – Rechnungen (Job 3f) 
   - [ ] Kleinkram DATEV: Schnellwahl Vorjahr/dieses Jahr und Hinweis „keine Verkäufe im Zeitraum“; requestFile eigene Tests (401, Fallback-Dateiname); Spalte 121 Bezeichnung „Abrechnungsreferent“ prüfen
 Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetzen (Imkerei 1–9, Kern/Betrieb 1–10), Tempo mindestens verdoppeln (mehr Jobs parallel).
 - [x] Imkerei W1: Varroa-Zählung – natürlicher Milbenfall je Tag (Windel), Puderzucker-/Auswaschprobe, Schadschwelle je Monat, Kurve am Volk, Hinweis „Behandlung nötig“ (job imkerei-varroa-6204)
-  - [~] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft) (job imkerei-kleinkram-w-5793)
+  - [x] Kleinkram W1: Link „Behandlung eintragen“ mit vorgewählter Aktion „Behandlung“ (inspection-form.tsx); hive.id im Link mit encodeURIComponent; Achsentexte im Diagramm Kontrast (axe ungeprüft) (job imkerei-kleinkram-w-5793)
 - [x] Imkerei W2: Ohne Netz – Fütterung/Behandlung/Aktion ohne Durchsicht offline (action.create mit Client-id), Ernte-Entwurf ohne Netz (Backend nimmt Kennung vom Browser, einmalige Annahme) (job imkerei-offline-aktionen-6ac5)
   - [ ] Kleinkram W2: Browsercheck für /queue mit Bearbeiten/Verwerfen im Konfliktfall; Ernteliste offline zeigt unter wartender Ernte weiter „Keine Verbindung“; freundlicher Text, wenn offline kein Snapshot treat: vorliegt; Fingerabdruck ändert sich bei neuen Feldern (altes Duplikat → 409); client_id im INSERT statt Extra-UPDATE
 - [x] Imkerei W3: Erinnerungen – aus Haken der Durchsicht (Honigraum geben, Behandlung nötig) und Ende der Wartezeit Aufgaben auf „Heute“, optional Push über Kern-Benachrichtigungen; nach Ernte-Abschluss Folgeschritte (Honigräume abnehmen, Auffütterung/Behandlung planen) (job imkerei-erinnerungen-ac3b)
   - [ ] Kleinkram W3: zweite Behandlung mit längerer Wartezeit verschiebt offene WITHDRAWAL_END-Aufgabe (später); „Folgeschritte planen“ meldet „Aufgaben angelegt“ auch ohne neue; Hinweis „Aufgaben angelegt“ bleibt stehen; aria-describedby bei gesperrtem Übernehmen nennt Offline-Grund; GROUP_CONCAT-Trenner; Gesamtlauf browsercheck bei normaler Last
 - [x] Imkerei W4: Königinnen – Jahrgang mit Farbe, gezeichnet, Herkunft, Umweiselung, Verbleib aus Ableger-Assistent (queenId) (job imkerei-koeniginnen-c75f)
-  - [~] Kleinkram W4: Entfernen-Knopf destruktiv absetzen; Fake-Server liefert 409-Gründe varroaCounts/queens; Kontrast Weiß/Gelb im hellen Modus (nur dekorativ) (job imkerei-kleinkram-w-5793)
+  - [x] Kleinkram W4: Entfernen-Knopf destruktiv absetzen; Fake-Server liefert 409-Gründe varroaCounts/queens; Kontrast Weiß/Gelb im hellen Modus (nur dekorativ) (job imkerei-kleinkram-w-5793)
 - [x] Imkerei W5: Jahresübersicht je Volk und gesamt (kg Honig, kg Futter, Behandlungen, Winterverluste, Völkerzahl zum Stichtag) und Wanderung mit Verlauf (Umzug als Aktion mit Datum, Herkunft des Honigs) (job imkerei-jahr-wanderung-03e0)
-  - [~] Hilfeseite Imkerei Wanderung/Jahresbilanz unter docs/hilfe (W5 hat Hilfe nur in Oberfläche/README) (job imkerei-kleinkram-w-5793)
-  - [~] Kleinkram W5: Rückgängig des Umzugs ohne Rückfrage; Kartenansicht der Tabelle auf schmalen Bildschirmen; Link „Umsetzen“ aus dem Formular-Hinweis (job imkerei-kleinkram-w-5793)
+  - [x] Hilfeseite Imkerei Wanderung/Jahresbilanz unter docs/hilfe (W5 hat Hilfe nur in Oberfläche/README) (job imkerei-kleinkram-w-5793)
+  - [x] Kleinkram W5: Rückgängig des Umzugs ohne Rückfrage; Kartenansicht der Tabelle auf schmalen Bildschirmen; Link „Umsetzen“ aus dem Formular-Hinweis (job imkerei-kleinkram-w-5793)
+  - [ ] Kleinkram (aus imkerei-kleinkram-w, niedrig): Druck der Jahresbilanz zeigt bei schmalem Fenster Karten statt Tabelle (beide im DOM; print:-Klassen); Karten mit ausgeschriebenen Begriffen statt Tabellenkürzeln; Link „Umsetzen“ ohne Recht/Netz erklärt nicht, warum nichts passiert; Rückgängig-Knopf: Doppelklick-Schutz nur im onClick, Fehler bleibt bis zum nächsten Klick; Aktionsdialog öffnet beim Neuladen erneut (Router-State action leeren); Imkerei-Oberfläche verlinkt die Hilfeseite imkerei-wanderung
 - [x] Imkerei W6: Begriffe „Charge“ entwirren (Honigcharge, Ch.-B. Arzneimittel, Los im Lager) in allen Sprachen (job imkerei-begriffe-2245)
 - [x] Kern K1: Backup ab Werk – Einrichtungsassistent erzeugt Schlüssel und übergibt Identität sicher, Verwaltung zeigt letzten Lauf mit Warnung ab 48 h, Notfallblatt zum Ausdrucken, Wiederherstellungsprobe mit Erinnerung (job kern-backup-ab-werk-af0c)
   - [ ] Kleinkram K1: Hilfe de/backup.md nennt noch „Kern und Supervisor“ und „Journal“; „Gesichert“ zählt Speichern/Drucken auch bei verworfenem Download; Audit-Eintrag vor Anfrage kann ohne Anfrage bleiben
