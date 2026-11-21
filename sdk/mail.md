@@ -62,9 +62,9 @@ Authorization: Basic base64(client_id:client_secret)
 
 Antwort `200` nach [`mail-status.v1`](contracts/mail-status.v1.json): `{"status": "queued" | "sent" | "failed" | "no_address", "code": null | "<code>"}`. Nur für eigene Nachrichten; eine fremde oder unbekannte `id` ist `404`. Der Status bleibt 90 Tage.
 
-- `queued`: wartet, auch nach einem vorübergehenden Fehler (der Kern versucht es nach 1, 5, 15 und 60 Minuten erneut).
+- `queued`: wartet, auch nach einem vorübergehenden Fehler (der Kern versucht es nach 1, 5, 15 und 60 Minuten erneut; scheitert auch der fünfte Versuch, wird daraus `failed`).
 - `sent`: der Server des Vereinspostfachs hat die Mail angenommen. Ob sie ankommt, weiß der Kern nicht.
-- `failed`: endgültig gescheitert; `code` sagt warum (`recipient_rejected`, `timeout`, `unreachable`, `auth_failed`, `not_configured`, `failed` …).
+- `failed`: endgültig gescheitert; `code` sagt warum (`recipient_rejected`, `timeout`, `unreachable`, `auth_failed`, `not_configured`, `module_removed` – das Modul wurde entfernt oder hat `core.mail.send` nicht mehr –, `failed` …).
 - `no_address`: Das Mitglied hat keine Adresse, oder der Verein hat das Feld E-Mail ausgeschaltet. Das Modul kann dann einen Brief vorschlagen.
 
 ## Grenzen und Datenschutz

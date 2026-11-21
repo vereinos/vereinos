@@ -8,6 +8,6 @@
   "required": ["status", "code"],
   "properties": {
     "status": { "enum": ["queued", "sent", "failed", "no_address"], "description": "queued: waiting or tried again later after a temporary failure; sent: the server of the club's mailbox took it; failed: final failure; no_address: the member has no address the core may use (the module may send a letter instead)." },
-    "code": { "type": ["string", "null"], "pattern": "^[a-z_]{1,32}$", "description": "For failed the reason, e.g. recipient_rejected, timeout, unreachable, auth_failed, not_configured; null otherwise." }
+    "code": { "type": ["string", "null"], "pattern": "^[a-z_]{1,32}$", "description": "For failed the reason, e.g. recipient_rejected, timeout, unreachable, auth_failed, not_configured, module_removed (the module was removed or lost core.mail.send before the mail went out); null otherwise." }
   }
 }

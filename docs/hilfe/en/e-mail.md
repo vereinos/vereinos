@@ -28,7 +28,7 @@ The password field stays empty after saving. "Password set" shows that one is st
 
 Under **Advanced** you set how many emails VereinOS sends through your mailbox at most per minute (1 to 60, default 20) and per hour (0 means no limit). This counts club mail and mail from modules together. Many providers limit how much a mailbox may send: web hosts often 100 to 500 emails an hour, free email providers often just a few hundred a day. Check your provider's terms and set the hourly limit a little below. A large club mail then takes longer, but your mailbox does not get blocked.
 
-If the server is briefly in trouble or slows down (for instance "too many connections"), VereinOS tries the email again later: after 1, 5, 15 and 60 minutes. Meanwhile all sending waits. If it still fails after five tries, the email counts as failed. If the server rejects an address for good, there is no new try.
+If the server is briefly in trouble or slows down (for instance "too many connections"), VereinOS tries the email again later: after 1, 5, 15 and 60 minutes. If the fifth try fails too, the email counts as not delivered. If the whole server is in trouble, VereinOS pauses all sending for at most 5 minutes each time. If only one mailbox is full or only one recipient slows down, only that email waits; the others go on. If the server rejects an address for good, there is no new try.
 
 ## Test email {#test}
 

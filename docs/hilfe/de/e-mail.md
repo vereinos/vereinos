@@ -28,7 +28,7 @@ Das Passwortfeld bleibt nach dem Speichern leer. „Passwort gesetzt“ zeigt, d
 
 Unter **Erweitert** stellst du ein, wie viele E-Mails VereinOS höchstens pro Minute (1 bis 60, Standard 20) und pro Stunde (0 heißt: keine Grenze) über dein Postfach schickt. Das gilt für Rundmails und für E-Mails von Modulen zusammen. Viele Anbieter begrenzen, wie viel ein Postfach verschicken darf: bei Webhostern oft 100 bis 500 E-Mails pro Stunde, bei Freemail-Anbietern oft nur einige hundert pro Tag. Schau in den Bedingungen deines Anbieters nach und stell die Stundengrenze etwas darunter ein. Dann dauert eine große Rundmail länger, aber dein Postfach wird nicht gesperrt.
 
-Ist der Server kurz gestört oder bremst er (etwa „zu viele Verbindungen“), versucht VereinOS die E-Mail später noch einmal: nach 1, 5, 15 und 60 Minuten. Solange wartet der ganze Versand. Klappt es nach fünf Versuchen nicht, zählt die E-Mail als fehlgeschlagen. Lehnt der Server eine Adresse endgültig ab, gibt es keinen neuen Versuch.
+Ist der Server kurz gestört oder bremst er (etwa „zu viele Verbindungen“), versucht VereinOS die E-Mail später noch einmal: nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht, gilt die E-Mail als nicht zugestellt. Ist der ganze Server gestört, pausiert VereinOS jedes Mal höchstens 5 Minuten lang den gesamten Versand. Ist nur ein Postfach voll oder bremst nur ein Empfänger, wartet nur diese E-Mail, die anderen gehen weiter raus. Lehnt der Server eine Adresse endgültig ab, gibt es keinen neuen Versuch.
 
 ## Test-Mail {#test}
 

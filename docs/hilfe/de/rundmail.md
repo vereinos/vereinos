@@ -18,7 +18,7 @@ Unter jeder Rundmail steht ein Link **Keine Rundmails mehr bekommen**. Wer ihn �
 
 ## Pflichtmitteilung nach Satzung {#pflicht}
 
-Einladungen zur Mitgliederversammlung und andere Mitteilungen, die die Satzung vorschreibt, müssen alle Mitglieder erreichen. Hast du das Recht **Rundmail senden** für den ganzen Verein, schaltest du dafür **Pflichtmitteilung nach Satzung** ein und wählst **Alle Mitglieder**. Dann bekommen auch Mitglieder die E-Mail, die Rundmails abbestellt haben; unter der E-Mail steht, warum. Nutze das nur für solche Mitteilungen: Wer es sendet, steht im Prüfprotokoll. Mitgliedern ohne Adresse schickst du die Einladung bitte auf dem Weg, den die Satzung vorsieht.
+Einladungen zur Mitgliederversammlung und andere Mitteilungen, die die Satzung vorschreibt, müssen alle Mitglieder erreichen. Hast du das Recht **Rundmail senden** für den ganzen Verein, schaltest du dafür **Pflichtmitteilung nach Satzung** ein und wählst **Alle Mitglieder**. Dann bekommen auch Mitglieder die E-Mail, die Rundmails abbestellt haben; unter der E-Mail steht, warum. (Rechtsgrundlage ist die Mitgliedschaft nach Art. 6 Abs. 1 lit. b DSGVO, deshalb gilt die Abbestellung hier nicht.) Nutze das nur für solche Mitteilungen: Wer es sendet, steht im Prüfprotokoll. Mitgliedern ohne Adresse schickst du die Einladung bitte auf dem Weg, den die Satzung vorsieht.
 
 ## Grenzen {#grenzen}
 

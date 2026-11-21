@@ -18,7 +18,7 @@ Every club mail ends with a link **Stop getting club mails**. Whoever opens it a
 
 ## Mandatory notice under the statutes {#pflicht}
 
-Invitations to the general meeting and other notices your statutes require must reach all members. If you have the right **Send club mail** for the whole club, turn on **Mandatory notice under the statutes** and choose **All members**. Then members who unsubscribed from club mail get the email too; the email says why. Use this for such notices only: who sends it is in the audit log. Please send the invitation to members without an address the way your statutes say.
+Invitations to the general meeting and other notices your statutes require must reach all members. If you have the right **Send club mail** for the whole club, turn on **Mandatory notice under the statutes** and choose **All members**. Then members who unsubscribed from club mail get the email too; the email says why. (The legal basis is the membership under Art. 6(1)(b) GDPR, so unsubscribing does not apply here.) Use this for such notices only: who sends it is in the audit log. Please send the invitation to members without an address the way your statutes say.
 
 ## Limits {#grenzen}
 
