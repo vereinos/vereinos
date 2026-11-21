@@ -843,6 +843,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	authSvc.SetInviteMailer(inviteMailer)
+	authSvc.SetAddressFromScope(membersSvc.AddressFromScope)
 	broadcastSvc, err := newBroadcast(st, auditLog, key, cfg.PublicURL, membersSvc, mailSvc, clubSvc)
 	if err != nil {
 		return nil, err
