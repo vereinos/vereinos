@@ -2,7 +2,7 @@
 // apps/frontend/src/pages/hive/hive-detail-page/actions (add-action-dialog.tsx,
 // edit-action-dialog.tsx) and the action list of the hive, newest first.
 import { Plus, Undo2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
@@ -18,7 +18,7 @@ import { ActionDialog } from './action-form';
 import { ActionButtons, ActionItem, ActionMeta } from './action-list';
 import { EditMark } from './badges';
 import { ConfirmDialog } from './confirm-dialog';
-import { MoveItem, MoveUndo, useMoveApiary } from './hive-moves';
+import { MoveItem, useMoveApiary, useMoveUndo } from './hive-moves';
 import { useOfflineReason } from './offline-reason';
 import { SplitEditDialog, SplitUndo } from './split-action';
 import { ErrorView, Loading, MutationError, statusOf } from './states';
@@ -100,8 +100,13 @@ export function HiveActions({
   const [deleting, setDeleting] = useState<Action | null>(null);
   const [editingSplit, setEditingSplit] = useState<Action | null>(null);
   const [undoing, setUndoing] = useState<Action | null>(null);
-  const [undoingMove, setUndoingMove] = useState<HiveMove | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // The undone move leaves the list with its button; the focus stays in the history.
+  const moveUndo = useMoveUndo(hive, (text) => {
+    setAnnouncement(text);
+    titleRef.current?.focus();
+  });
 
   // "Bearbeiten" of the queue page: the dialog opens with the refused entry, once.
   const editId = (location.state as HiveActionsState | null)?.editAction;
@@ -157,7 +162,12 @@ export function HiveActions({
                   key={move.id}
                   move={move}
                   canUndo={canEdit}
-                  onUndo={() => setUndoingMove(move)}
+                  onUndo={() => {
+                    setAnnouncement('');
+                    moveUndo.undo(move);
+                  }}
+                  undoBusy={moveUndo.busy(move)}
+                  undoError={moveUndo.error(move)}
                   undoDisabled={!offline.online}
                   undoDescribedBy={offline.describedBy}
                 />
@@ -234,7 +244,7 @@ export function HiveActions({
   return (
     <section className="flex flex-col gap-3" aria-labelledby="hive-actions-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="hive-actions-title" className="text-title-large">
+        <h2 id="hive-actions-title" ref={titleRef} tabIndex={-1} className="text-title-large outline-none">
           {t('actionList.hiveTitle')}
         </h2>
         {canEdit && (
@@ -309,7 +319,6 @@ export function HiveActions({
           />
           <SplitEditDialog action={editingSplit} onClose={() => setEditingSplit(null)} />
           <SplitUndo hive={hive} action={undoing} canForce={canForce} onClose={() => setUndoing(null)} />
-          <MoveUndo hiveId={hive.id} move={undoingMove} onClose={() => setUndoingMove(null)} />
           <ConfirmDialog
             open={deleting !== null}
             title={t('actionList.deleteTitle')}

@@ -440,7 +440,8 @@
     },
     "new": {
       "title": "Mitglied anlegen",
-      "submit": "Anlegen"
+      "submit": "Anlegen",
+      "scopeIntro": "Neue Mitglieder legst du in einer deiner Abteilungen an."
     },
     "edit": {
       "title": "Mitglied bearbeiten",
@@ -527,7 +528,10 @@
       "empty": "In deinen Abteilungen gibt es gerade keine Mitglieder.",
       "back": "Zurück zur Liste",
       "details": "Angaben",
-      "readOnly": "Du kannst diese Angaben nur ansehen. Ändern kann sie, wer Mitglieder für den ganzen Verein bearbeiten darf."
+      "readOnly": "Du kannst diese Angaben nur ansehen. Ändern kann sie, wer Mitglieder für den ganzen Verein bearbeiten darf.",
+      "notEditable": "Ändern kann hier nur jemand mit dem Recht für den ganzen Verein.",
+      "joinedOnBirthdate": "Ein früheres Eintrittsdatum kann nur eintragen, wer auch Geburtsdaten sehen darf. Bitte jemanden mit diesem Recht darum.",
+      "help": "Was eine Abteilungsleitung ändern kann"
     }
   },
   "accounts": {
@@ -574,6 +578,7 @@
     "inviteDialog": {
       "title": "Einladungslink",
       "intro": "Mit diesem Link legt das Mitglied sein Konto an. Er ist 7 Tage gültig und funktioniert nur einmal.",
+      "addressFromScope": "Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Prüfe sie, bevor du den Link schickst.",
       "once": "Der Link wird nur jetzt angezeigt. Gib ihn nur der Person selbst.",
       "linkLabel": "Link",
       "copy": "Link kopieren",
@@ -783,7 +788,7 @@
       "department": "Abteilung",
       "departmentChoose": "Abteilung wählen",
       "departmentHint": "Gilt auch für alle Unterabteilungen. Die Person sieht dann nur die Mitglieder dieser Abteilungen, oben unter „Apps“ → „Verwaltung“ → „Mitglieder“.",
-      "writeLater": "Ändern geht für Abteilungen noch nicht: Die Person kann die Mitglieder ihrer Abteilungen vorerst nur ansehen.",
+      "scopeWrite": "Mit „Mitglieder ändern“ legt die Person Mitglieder ihrer Abteilungen an und ändert sie, aber keine Mitglieder mit Konto oder mit weiterer Abteilung.",
       "departmentRequired": "Bitte wähle eine Abteilung.",
       "scopeHelp": "Was eine Rolle für eine Abteilung darf"
     },
@@ -3637,6 +3642,7 @@
       "addSubmit": "Hinzufügen",
       "department": "Abteilung",
       "departmentOptional": "Abteilung (freiwillig)",
+      "departmentRequired": "Abteilung (Pflicht)",
       "chooseDepartment": "Abteilung wählen",
       "noDepartment": "Keine",
       "feeType": "Beitragsart",
@@ -3669,8 +3675,7 @@
         "feeChanged": "Die Beitragsart ist gewechselt.",
         "ended": "Die Zugehörigkeit ist beendet.",
         "corrected": "Die Zugehörigkeit ist korrigiert.",
-        "removed": "Die Zugehörigkeit ist gelöscht.",
-        "newFailed": "Das Mitglied ist angelegt, die Abteilung aber nicht eingetragen. Trag sie unten unter „Abteilungen“ ein."
+        "removed": "Die Zugehörigkeit ist gelöscht."
       }
     },
     "help": "Hilfe zu Abteilungen"

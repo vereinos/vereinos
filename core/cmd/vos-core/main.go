@@ -847,6 +847,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	authSvc.SetInviteMailer(inviteMailer)
+	authSvc.SetAddressFromScope(membersSvc.AddressFromScope)
 	// One pace for all mail of the core, as the mailbox allows it.
 	mailPacer := mail.NewPacer(mailSvc.Limits, nil)
 	broadcastSvc, err := newBroadcast(st, auditLog, key, cfg.PublicURL, membersSvc, mailSvc, clubSvc, mailPacer)

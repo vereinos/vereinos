@@ -32,8 +32,8 @@ Grenzen des Schutzes:
 
 | Aktion | Auslöser | Details |
 |--------|----------|---------|
-| `member.create` | Person | keine; beim [Import](../import.md) `source` = `import` |
-| `member.update` | Person | `fields`: Namen der tatsächlich geänderten Felder, keine Werte |
+| `member.create` | Person | keine; beim [Import](../import.md) `source` = `import`; geschrieben mit [Geltungsbereich](../rollen.md#schreiben-mit-geltungsbereich) `scope` = `department` |
+| `member.update` | Person | `fields`: Namen der tatsächlich geänderten Felder, keine Werte; mit Geltungsbereich `scope` = `department` |
 | `member.fields_set` | Person mit `core.club.write` | Ziel `club/member_fields`; `enabled` und `disabled`: Namen der ein- und ausgeschalteten [Angaben zu Mitgliedern](../mitglieder.md#angaben-zu-mitgliedern), `erased`: Zahl der Mitglieder, deren Werte dabei gelöscht wurden. Nie Werte |
 | `member.leave` | Person | `replaced=true`, wenn ein Austrittsdatum ersetzt wird |
 | `member.leave_cancel` | Person | keine (kein Datum); ein künftiger Austritt wurde zurückgenommen |

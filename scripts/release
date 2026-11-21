@@ -87,6 +87,13 @@ cache="${VOS_GO_CACHE:-$HOME/.cache/vereinos/go}"
 mkdir -p "$cache"
 cache=$(hostpath "$cache")
 
+# Whether packaging/unreleased-modules of <root> $1 lists the module $2:
+# such a module is not released yet (that file says what it means).
+unreleased() {
+	[ -f "$1/packaging/unreleased-modules" ] || return 1
+	sed 's/#.*//' "$1/packaging/unreleased-modules" | tr -d ' \t\r' | grep -qxF "$2"
+}
+
 # A top-level line "<key>": "<value>", of a module.json (as write-catalog
 # reads the version).
 manifest_field() {
@@ -159,6 +166,10 @@ for manifest in "$work"/src/modules/*/module.json; do
 	image=$(manifest_field "$manifest" image)
 	[ -n "$image" ] || continue
 	id=$(basename "$(dirname "$manifest")")
+	if unreleased "$work/src" "$id"; then
+		echo "  $id: not released yet (packaging/unreleased-modules), no image"
+		continue
+	fi
 	mversion=$(manifest_field "$manifest" version)
 	[ -n "$mversion" ] || die "modules/$id/module.json has no version"
 	mepoch=$(module_epoch "$id") ||

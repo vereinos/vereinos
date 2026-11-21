@@ -12,7 +12,12 @@ import { texts } from '../../src/i18n.ts';
 // finds "Mitglieder" the way a person would (app grid → Verwaltung →
 // Mitglieder), sees there only the members of Fußball (Anna Beispiel) and
 // no answer 403; the same view is checked in the watched page with the
-// cookies of the leader. Then the administrator takes the role away again.
+// cookies of the leader. The role also writes members (part 4-iv): the
+// leader adds a member in "Fußball / Jugend" and changes Anna Beispiel.
+// page.route answers both writes, and a second look at Anna with
+// "editable": false, as the core answers for a member also in another
+// department: a real new member would change what the flows mitglieder
+// and gruppen count. Then the administrator takes the role away again.
 // Every project has a role of its own (leadRole), so the projects running
 // side by side never take away each other's assignment.
 const t = texts('app');
@@ -58,8 +63,53 @@ async function openAccounts(page: Page) {
 }
 
 const fussball = DEPARTMENTS[0]!.name;
+const jugend = DEPARTMENTS[0]!.children[0]!.name;
 const [anna, bernd] = [MEMBERS[0]!, MEMBERS[1]!];
 const memberLink = (m: { given_name: string; family_name: string }) => t('members.list.name', { family: m.family_name, given: m.given_name });
+
+/** Adds a member in "Fußball / Jugend" as the leader; the core's answer to the POST is played. */
+async function addMember(page: Page) {
+  let sent: Record<string, unknown> | undefined;
+  await page.route('**/api/v1/members', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    sent = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({
+      status: 201,
+      json: { id: '00000000-0000-4000-8000-0000000000f1', given_name: 'Nele', family_name: 'Neu', joined_on: sent.joined_on, left_on: null, status: 'active' },
+    });
+  });
+  await page.goto('/verwaltung/mitglieder');
+  await page.getByRole('link', { name: t('members.list.add') }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('members.new.title') })).toBeVisible();
+  const department = page.getByLabel(t('departments.member.departmentRequired'), { exact: true });
+  await expect(department.locator('option')).toHaveText([t('departments.member.chooseDepartment'), fussball, `${fussball} / ${jugend}`]);
+  await page.getByLabel(t('members.form.givenName'), { exact: true }).fill('Nele');
+  await page.getByLabel(t('members.form.familyName'), { exact: true }).fill('Neu');
+  await page.getByRole('button', { name: t('members.new.submit') }).click();
+  await expect(department).toHaveAttribute('aria-invalid', 'true');
+  await department.selectOption({ label: `${fussball} / ${jugend}` });
+  await page.getByRole('button', { name: t('members.new.submit') }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('members.list.title') })).toBeVisible();
+  await expect(page.getByText(t('members.notice.created'))).toBeVisible();
+  expect(sent?.department_id, 'the department goes with the new member').toBeTruthy();
+  await page.unroute('**/api/v1/members');
+}
+
+/** Changes the given name of Anna as the leader; the core's answer to the PATCH is played, nothing is stored. */
+async function changeAnna(page: Page) {
+  await page.route(/\/api\/v1\/members\/[0-9a-f-]+$/, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const current = await page.request.get(route.request().url());
+    return route.fulfill({ json: { ...(await current.json()), ...(route.request().postDataJSON() as object) } });
+  });
+  await page.getByRole('list', { name: t('members.list.title') }).getByRole('link', { name: memberLink(anna) }).click();
+  const given = page.getByLabel(t('members.form.givenName'), { exact: true });
+  await expect(given).toHaveValue(anna.given_name);
+  await given.fill('Annika');
+  await page.getByRole('button', { name: t('members.edit.submit') }).click();
+  await expect(page.getByText(t('members.notice.saved'))).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
+}
 
 test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
   const role = leadRole(info.project.name);
@@ -122,10 +172,21 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
       await page.goto('/verwaltung/mitglieder');
       await expect(page.locator('[data-members-scope]')).toContainText(fussball);
       await vos.check('Mitglieder als Abteilungsleitung');
+      await addMember(page);
+      await vos.check('Neues Mitglied als Abteilungsleitung');
+      await changeAnna(page);
+      await vos.check('Mitglied ändern als Abteilungsleitung');
+      await page.route(/\/api\/v1\/members\/[0-9a-f-]+$/, async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const answer = await route.fetch();
+        return route.fulfill({ response: answer, json: { ...(await answer.json()), editable: false } });
+      });
+      await page.goto('/verwaltung/mitglieder');
       await page.getByRole('list', { name: t('members.list.title') }).getByRole('link', { name: memberLink(anna) }).click();
-      await expect(page.locator('[data-member-read-only]')).toContainText(anna.given_name);
+      await expect(page.locator('[data-member-read-only]')).toContainText(t('members.scope.notEditable'));
       await expect(page.getByRole('textbox')).toHaveCount(0);
       await vos.check('Mitglied nur lesend');
+      await page.unrouteAll({ behavior: 'wait' });
     } finally {
       await swapCookies(page, admin);
     }

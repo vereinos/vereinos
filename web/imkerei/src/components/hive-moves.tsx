@@ -1,6 +1,6 @@
 // The moves of a hive in its history, shown as the action "Umgesetzt":
 // from where to where, the day and the note. The latest one can be
-// undone; the hive goes back to where it came from.
+// undone at once; the hive goes back to where it came from.
 import { Undo2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -9,7 +9,6 @@ import { useUndoMove } from '@/api/hooks';
 import { ApiError } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import type { HiveMove } from '@/types';
-import { ConfirmDialog } from './confirm-dialog';
 import { statusOf } from './states';
 
 /** The name of an apiary of a move; one the reader does not reach is "anderer Stand". */
@@ -43,18 +42,23 @@ export function HarvestLink({ id }: { id: string }) {
   );
 }
 
-/** One move as an entry of the history; undo only for the latest. */
+/** One move as an entry of the history; undo only for the latest, with the reason under it when it was refused. */
 export function MoveItem({
   move,
   canUndo,
   undoDisabled,
   undoDescribedBy,
+  undoBusy = false,
+  undoError,
   onUndo,
 }: {
   move: HiveMove;
   canUndo: boolean;
   undoDisabled?: boolean;
   undoDescribedBy?: string;
+  undoBusy?: boolean;
+  /** Why the last undo of this move failed; nothing when it did not. */
+  undoError?: unknown;
   onUndo: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -74,8 +78,12 @@ export function MoveItem({
             type="button"
             variant="outline"
             aria-label={t('move.undo.named', { route })}
-            onClick={onUndo}
+            // Off while it runs, but focusable (aria-disabled): the focus stays here for the result.
+            className="aria-disabled:opacity-38"
+            onClick={() => !undoBusy && onUndo()}
             disabled={undoDisabled}
+            aria-disabled={undoBusy || undefined}
+            aria-busy={undoBusy || undefined}
             aria-describedby={undoDescribedBy}
           >
             <Undo2 aria-hidden="true" />
@@ -83,39 +91,40 @@ export function MoveItem({
           </Button>
         </div>
       )}
+      {canUndo && undoError != null && <MoveUndoError error={undoError} />}
     </li>
   );
 }
 
-/** Asks before the latest move of the hive is undone. */
-export function MoveUndo({ hiveId, move, onClose }: { hiveId: string; move: HiveMove | null; onClose: () => void }) {
+/** Why an undo was refused, with the way to the harvest that keeps the hive. */
+function MoveUndoError({ error }: { error: unknown }) {
+  const { t } = useTranslation();
+  const status = statusOf(error);
+  const conflict = moveConflict(error);
+  return (
+    <div role="alert" className="flex basis-full flex-col gap-1">
+      <p className="text-body-medium text-error">
+        {t(conflict ? `move.undo.conflict.${conflict.reason ?? 'other'}` : status === 0 ? 'error.offline' : 'error.save')}
+      </p>
+      {conflict?.harvestId && <HarvestLink id={conflict.harvestId} />}
+    </div>
+  );
+}
+
+/**
+ * Undoing the latest move of a hive at once, without asking: the move can be
+ * set again any time. onDone hears the text that says where the hive stands now.
+ */
+export function useMoveUndo(hive: { id: string; name: string }, onDone: (text: string) => void) {
   const { t } = useTranslation();
   const apiary = useMoveApiary();
-  const undo = useUndoMove(hiveId);
-  const status = undo.error ? statusOf(undo.error) : null;
-  const conflict = moveConflict(undo.error);
-  return (
-    <ConfirmDialog
-      open={move !== null}
-      title={t('move.undo.title')}
-      text={move ? t('move.undo.text', { name: apiary(move.fromApiaryName) }) : ''}
-      confirm={t('move.undo.button')}
-      tone="default"
-      busy={undo.isPending}
-      onCancel={() => {
-        undo.reset();
-        onClose();
-      }}
-      onConfirm={() => move && undo.mutate(move.id, { onSuccess: onClose })}
-    >
-      {status !== null && (
-        <div role="alert" className="flex flex-col gap-1">
-          <p className="text-body-medium text-error">
-            {t(conflict ? `move.undo.conflict.${conflict.reason ?? 'other'}` : status === 0 ? 'error.offline' : 'error.save')}
-          </p>
-          {conflict?.harvestId && <HarvestLink id={conflict.harvestId} />}
-        </div>
-      )}
-    </ConfirmDialog>
-  );
+  const undo = useUndoMove(hive.id);
+  return {
+    undo: (move: HiveMove) =>
+      undo.mutate(move.id, {
+        onSuccess: () => onDone(t('move.undo.done', { hive: hive.name, apiary: apiary(move.fromApiaryName) })),
+      }),
+    busy: (move: HiveMove) => undo.isPending && undo.variables === move.id,
+    error: (move: HiveMove) => (undo.variables === move.id && !undo.isPending ? (undo.error ?? undefined) : undefined),
+  };
 }

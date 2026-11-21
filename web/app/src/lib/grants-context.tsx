@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from './auth-context';
-import { hasRight, ownGrants, type Grants } from './roles';
+import { hasRight, hasRightSomewhere, ownGrants, type Grants } from './roles';
 
 /**
  * The core rights of the signed-in account:
@@ -97,4 +97,9 @@ function noop() {}
 /** Whether the loaded rights hold right; false while they are not known. */
 export function grantsHave(state: GrantsState, right: string): boolean {
   return state.state === 'ready' && hasRight(state.grants, right);
+}
+
+/** Whether the loaded rights hold right club-wide or for some departments; false while they are not known. */
+export function grantsHaveSomewhere(state: GrantsState, right: string): boolean {
+  return state.state === 'ready' && hasRightSomewhere(state.grants, right);
 }

@@ -210,6 +210,44 @@ describe('queen of a hive', () => {
   });
 });
 
+describe('removing and the colour dots', () => {
+  it('sets "Entfernen" off in the error colour as the last button and still asks', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    server.addQueen('h1');
+    const app = await renderApp({ path: '/hives/h1' });
+    const remove = button(section(app), 'Entfernen');
+    expect(remove.className.split(' ')).toEqual(expect.arrayContaining(['text-error', 'hover:bg-error/8']));
+    expect(remove.className).not.toMatch(/\btext-primary\b|\bbg-destructive\b|\bborder\b/);
+    expect(remove.parentElement!.lastElementChild).toBe(remove);
+    await click(remove);
+    expect(dialog().textContent).toContain('Verbleib unbekannt');
+    expect(server.sent.some((s) => s.method === 'POST' && s.path.startsWith('/api/queens/'))).toBe(false);
+  });
+
+  // White and yellow lack contrast to the surface (tokens in web/ui stay): outline and name carry them.
+  it.each([
+    [2021, 'Weiß'],
+    [2022, 'Gelb'],
+    [2023, 'Rot'],
+    [2024, 'Grün'],
+    [2025, 'Blau'],
+  ])('the dot of %s is hidden, outlined and named "%s" beside it', async (year, name) => {
+    const server = new FakeServer().install();
+    seed(server);
+    server.addQueen('h1', { year });
+    const app = await renderApp({ path: '/hives/h1' });
+    const dots = [...section(app).querySelectorAll('span.rounded-full')];
+    expect(dots.length).toBeGreaterThan(0);
+    for (const dot of dots) {
+      expect(dot.getAttribute('aria-hidden')).toBe('true');
+      expect(dot.className.split(' ')).toEqual(expect.arrayContaining(['border', 'border-outline']));
+      expect(dot.textContent).toBe('');
+      expect(dot.parentElement!.textContent).toContain(name);
+    }
+  });
+});
+
 describe('queen hint', () => {
   it('stands beside "Königin gesehen" in the inspection form, not without a queen', async () => {
     const server = new FakeServer().install();

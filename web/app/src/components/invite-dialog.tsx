@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Copy, Send } from 'lucide-react';
@@ -17,9 +17,12 @@ export function formatDateTime(iso: string, language: string): string {
 /**
  * The step of the invitation dialog: ask whether the link goes by mail
  * (only when it can), or show the new link with the result of the mail.
- * reason says why no mail was offered.
+ * reason says why no mail was offered; addressFromScope that a department
+ * leader set the address last, so the dialog asks to check it first.
  */
-export type InviteStep = { step: 'ask' } | { step: 'issued'; invite: IssuedInvite; reason?: InviteMailStatus['reason'] };
+export type InviteStep =
+  | { step: 'ask'; addressFromScope?: boolean }
+  | { step: 'issued'; invite: IssuedInvite; reason?: InviteMailStatus['reason'] };
 
 /**
  * What the dialog says about the mail: the text, whether it worked and
@@ -67,7 +70,8 @@ function mailOutcome(
 /**
  * Creates and shows a new invitation link once: to copy or to scan. When
  * the club's mailbox and the member's address are there, it first offers
- * to send the link by mail (on by default). The core keeps only the
+ * to send the link by mail: on by default, off when a department leader
+ * set the address last (see InviteStep). The core keeps only the
  * link's hash, so closing the dialog loses the link for good.
  */
 export function InviteDialog({
@@ -91,6 +95,11 @@ export function InviteDialog({
   const linkId = useId();
   const hintId = useId();
   const invite = state?.step === 'issued' ? state.invite : null;
+  const fromScope = state?.step === 'ask' && state.addressFromScope === true;
+
+  useEffect(() => {
+    if (fromScope) setSendMail(false);
+  }, [fromScope]);
 
   function close() {
     setCopied('');
@@ -123,6 +132,11 @@ export function InviteDialog({
       {state?.step === 'ask' && (
         <>
           <p className="text-body-medium">{t('accounts.inviteDialog.intro')}</p>
+          {fromScope && (
+            <p role="note" className="rounded-medium bg-tertiary-container p-3 text-body-medium text-on-tertiary-container" data-address-from-scope="">
+              {t('accounts.inviteDialog.addressFromScope')}
+            </p>
+          )}
           <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small px-2 hover:bg-on-surface/8">
             <span className="text-body-large">{t('accounts.inviteDialog.sendMail')}</span>
             <input

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -148,7 +149,7 @@ func TestInviteMailWithoutMailer(t *testing.T) {
 	}
 	s := e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin)
 	wantStatus(t, s, http.StatusOK, "")
-	if fmt.Sprint(s.body) != "map[available:false reason:not_configured]" {
+	if fmt.Sprint(s.body) != "map[address_from_scope:false available:false reason:not_configured]" {
 		t.Fatalf("status %v", s.body)
 	}
 }
@@ -192,9 +193,9 @@ func TestInviteMailStatus(t *testing.T) {
 	for _, tc := range []struct {
 		status, want string
 	}{
-		{"", `{"available":true,"reason":null}`},
-		{InviteMailNoAddress, `{"available":false,"reason":"no_address"}`},
-		{InviteMailNotConfigured, `{"available":false,"reason":"not_configured"}`},
+		{"", `{"available":true,"reason":null,"address_from_scope":false}`},
+		{InviteMailNoAddress, `{"available":false,"reason":"no_address","address_from_scope":false}`},
+		{InviteMailNotConfigured, `{"available":false,"reason":"not_configured","address_from_scope":false}`},
 	} {
 		m.status = tc.status
 		r := e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin)
@@ -211,6 +212,17 @@ func TestInviteMailStatus(t *testing.T) {
 	}
 	wantStatus(t, e.accounts("GET", "/invites/mail", nil, e.admin), http.StatusBadRequest, "invalid")
 	wantStatus(t, e.accounts("GET", "/invites/mail?member_id=x", nil, e.admin), http.StatusBadRequest, "invalid")
+
+	// Part 4-iv: the marking of an address a department leader set last.
+	m.status = ""
+	var asked string
+	e.svc.SetAddressFromScope(func(_ context.Context, id string) (bool, error) { asked = id; return true, nil })
+	r := e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin)
+	if got := strings.TrimSpace(r.Body.String()); got != `{"available":true,"reason":null,"address_from_scope":true}` || asked != memberA {
+		t.Fatalf("from scope: %s for %q", got, asked)
+	}
+	e.svc.SetAddressFromScope(func(context.Context, string) (bool, error) { return false, errors.New("audit down") })
+	wantStatus(t, e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin), http.StatusInternalServerError, "internal")
 	// Reading accounts is not enough: the query is for inviting.
 	e.authz.rights[e.id] = []access.Right{access.AccountsRead}
 	wantStatus(t, e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin), http.StatusForbidden, "forbidden")

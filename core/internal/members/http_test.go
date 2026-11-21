@@ -342,6 +342,9 @@ func TestAPIAsksForTheRightRight(t *testing.T) {
 				if deny {
 					want = want[:1]
 				}
+			case (r.method == "GET" || r.method == "HEAD") && r.path == Prefix+"/"+m.ID && !deny:
+				// The member itself asks for the write scope too (editable).
+				want = []access.Right{access.MembersRead, access.MembersWrite}
 			case r.method == "GET" || r.method == "HEAD":
 				want = []access.Right{access.MembersRead}
 			}

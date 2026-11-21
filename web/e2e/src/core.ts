@@ -76,13 +76,13 @@ export const ROLE = { id: 'kassenpruefung', name: 'Kassenprüfung', rights: ['co
  * The department leader of the flow abteilungsleitung: the set-up gives
  * the third member (Clara Probe, in no department) an account and keeps
  * its session in LEAD_SESSION. Each project gives it a role of its own for
- * Fußball only (leadRole, created by the set-up), so the projects do not
- * take each other's assignment away.
+ * Fußball only (leadRole, created by the set-up, reading and writing
+ * members), so the projects do not take each other's assignment away.
  */
 export const LEAD = `${MEMBERS[2]!.given_name} ${MEMBERS[2]!.family_name}`;
 export const LEAD_SESSION = path.join(CORE_DIR, 'lead-session.json');
 export function leadRole(project: string): { id: string; name: string; rights: string[] } {
-  return { id: `leitung-${project}`, name: `Abteilungsleitung ${project}`, rights: ['core.members.read'] };
+  return { id: `leitung-${project}`, name: `Abteilungsleitung ${project}`, rights: ['core.members.read', 'core.members.write'] };
 }
 
 /** A credential as WebAuthn.getCredentials returns it and WebAuthn.addCredential takes it. */

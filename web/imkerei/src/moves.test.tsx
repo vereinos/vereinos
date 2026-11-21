@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moveTargets } from './components/move-dialog';
 import { reportYears, yearLabel } from './pages/year-report';
 import { action, apiary, FakeServer, harvest, hive } from './test/fake-server';
-import { button, click, eventually, field, queryButton, renderApp, submit, type } from './test/helpers';
+import { button, click, eventually, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
 import { task } from './test/tasks-server';
 import { type HiveMove, RIGHT_HELP, RIGHT_READ, RIGHT_WRITE, type YearReport } from './types';
@@ -207,10 +207,39 @@ describe('move dialog at the hive', () => {
     expect(() => field(app.container, 'Stand')).toThrow();
     expect(app.text()).toContain('Den Stand änderst du mit „Umsetzen“ auf der Seite des Volks.');
   });
+
+  it('"Umsetzen" in the form of the hive opens the dialog on its page', async () => {
+    seed();
+    const app = await renderApp({ path: '/hives/h1/edit' });
+    const link = await eventually(() => {
+      const a = [...app.container.querySelectorAll('a')].find((x) => x.textContent === 'Umsetzen');
+      if (!a) throw new Error('no link yet');
+      return a;
+    });
+    expect(link.getAttribute('href')).toBe('/hives/h1');
+    await click(link);
+    expect(app.path()).toBe('/hives/h1');
+    await eventually(() => {
+      if (!dialog().textContent?.includes('Volk 1 umsetzen')) throw new Error('no dialog yet');
+    });
+    // Said once: the router state is gone, back or a reload shows no dialog.
+    expect(app.state()).toBeNull();
+  });
+
+  it('opens no dialog for whoever may only view', async () => {
+    const server = seed();
+    server.apiaries[0] = apiary({ id: 'a1', name: 'Garten am Bach', role: 'VIEWER', isShared: true });
+    const app = await renderApp({ path: '/hives/h1', state: { move: true } });
+    await eventually(() => {
+      if (!app.text().includes('Volk 1')) throw new Error('no hive yet');
+    });
+    await flush();
+    expect(document.querySelector('dialog[open]')).toBeNull();
+  });
 });
 
 describe('history of the hive', () => {
-  it('shows the moves among the actions, another apiary without its name, and undoes only the latest', async () => {
+  it('shows the moves among the actions, another apiary without its name, and undoes only the latest at once', async () => {
     const server = seed();
     server.moves = [
       move({ id: 'm1', date: '2026-09-01T22:00:00.000Z', fromApiaryId: null, fromApiaryName: null, toApiaryId: 'a2', toApiaryName: 'Waldrand' }),
@@ -240,13 +269,46 @@ describe('history of the hive', () => {
     expect(undo).toHaveLength(1);
     expect(undo[0]!.getAttribute('aria-label')).toBe('Umzug Waldrand → Garten am Bach rückgängig machen');
     await click(undo[0]);
-    expect(dialog().textContent).toContain('Das Volk kommt zurück an den Stand Waldrand');
-    await click(button(dialog(), 'Rückgängig'));
+    expect(document.querySelector('dialog[open]')).toBeNull();
     expect(server.sent.filter((s) => s.method === 'DELETE')).toEqual([{ method: 'DELETE', path: '/api/hives/h1/moves/m2', body: undefined }]);
     await eventually(() => {
       if (history.textContent?.includes('Waldrand → Garten am Bach')) throw new Error('still there');
     });
     expect(server.hives.find((h) => h.id === 'h1')!.apiaryId).toBe('a2');
+    expect(history.querySelector('[role="status"]')?.textContent).toBe('Umzug rückgängig gemacht. Volk 1 steht wieder auf Waldrand.');
+    // The button went with the move; the focus stays in the history.
+    expect(document.activeElement?.textContent).toBe('Aktionen');
+  });
+
+  it('is busy while the undo runs and keeps the focus on it', async () => {
+    const server = seed();
+    server.moves = [move({ id: 'm2', latest: true })];
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let deletes = 0;
+    const fetch = server.fetch.getMockImplementation()!;
+    server.fetch.mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') {
+        deletes++;
+        await gate;
+      }
+      return fetch(input, init);
+    });
+    const app = await renderApp({ path: '/hives/h1' });
+    const history = section(app.container, 'Aktionen');
+    const undo = await eventually(() => button(history, 'Rückgängig'));
+    undo.focus();
+    await click(undo);
+    expect(undo.getAttribute('aria-busy')).toBe('true');
+    expect(undo.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(undo);
+    // A second click while it runs sends nothing more.
+    await click(undo);
+    expect(deletes).toBe(1);
+    release();
+    await eventually(() => {
+      if (!history.querySelector('[role="status"]')?.textContent) throw new Error('not done');
+    });
   });
 
   it.each([
@@ -262,12 +324,30 @@ describe('history of the hive', () => {
       if (!queryButton(history, 'Rückgängig')) throw new Error('no undo yet');
     });
     await click(button(history, 'Rückgängig'));
-    await click(button(dialog(), 'Rückgängig'));
-    await eventually(() => {
-      if (!dialog().textContent?.includes(text)) throw new Error('no reason yet');
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    const alert = await eventually(() => {
+      const a = history.querySelector('li [role="alert"]');
+      if (!a?.textContent?.includes(text)) throw new Error('no reason yet');
+      return a;
     });
-    expect(dialog().querySelector('a')?.getAttribute('href') ?? null).toBe(link);
+    expect(alert.closest('li')?.textContent).toContain('Umgesetzt');
+    expect(alert.querySelector('a')?.getAttribute('href') ?? null).toBe(link);
     expect(server.hives.find((h) => h.id === 'h1')!.apiaryId).toBe('a1');
+    expect(history.querySelector('[role="status"]')?.textContent).toBe('');
+  });
+
+  it('says so when a newer move came meanwhile (notLatest)', async () => {
+    const server = seed();
+    server.moves = [move({ id: 'm2', latest: true })];
+    const app = await renderApp({ path: '/hives/h1' });
+    const history = section(app.container, 'Aktionen');
+    const undo = await eventually(() => button(history, 'Rückgängig'));
+    server.moves.push(move({ id: 'm3', date: '2026-11-01T22:00:00.000Z', fromApiaryId: 'a1', fromApiaryName: 'Garten am Bach', toApiaryId: 'a2', toApiaryName: 'Waldrand' }));
+    await click(undo);
+    await eventually(() => {
+      const a = history.querySelector('li [role="alert"]');
+      if (!a?.textContent?.includes('Nur der jüngste Umzug lässt sich rückgängig machen.')) throw new Error('no reason yet');
+    });
   });
 
   it('offers no undo to a viewer', async () => {
@@ -377,6 +457,38 @@ describe('year report', () => {
     await type(field<HTMLSelectElement>(app.container, 'Jahr'), '2024');
     expect(field(app.container, 'Stichtag der Völkerzahl').value).toBe('2024-01-01');
     expect(csv.getAttribute('href')).toBe('/api/reports/year/csv?basis=beeyear&year=2024');
+  });
+
+  it('shows each hive as a card below md and as a table row from md, by CSS alone', async () => {
+    const server = seed();
+    server.yearReport = REPORT as YearReport;
+    const app = await renderApp({ path: '/year-report' });
+    const hives = await eventually(() => section(app.container, 'Je Volk'));
+    await eventually(() => {
+      if (!hives.querySelector('dl')) throw new Error('no cards yet');
+    });
+    const cards = hives.querySelector('ul')!;
+    expect(cards.className.split(' ')).toContain('md:hidden');
+    expect(hives.querySelector('[role="region"]')!.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'md:block']));
+    const card = cards.querySelector('li')!;
+    expect(card.querySelector('h3')?.textContent).toBe('Volk 1');
+    const pairs = [...card.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(pairs).toEqual([
+      ['Stand', 'Waldrand'],
+      ['Honig kg', '12,5'],
+      ['Futter kg', '5,12'],
+      ['ohne Gewicht', '1'],
+      ['Behandlungen', '2'],
+      ['Durchsichten', '7'],
+      ['Eingewintert', '1'],
+      ['Ausgewintert', '1'],
+      ['Verluste', '0'],
+      ['Am Stichtag', '1'],
+    ]);
+    // The same terms as the heads of the table.
+    const heads = [...hives.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(heads.slice(1)).toEqual(pairs.map(([term]) => term));
+    expect(hives.querySelectorAll('tbody tr')).toHaveLength(1);
   });
 
   it('is in the menu for the keeper, not for a helper, who gets no report', async () => {

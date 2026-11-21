@@ -418,7 +418,7 @@ func (s *Service) CreateIn(ctx context.Context, by audit.Actor, nm NewMember, sc
 			return s.addMembership(ctx, tx, by, sc, m.ID, nm.DepartmentID, nm.FeeTypeID, m.JoinedOn)
 		}
 	}
-	return s.create(ctx, by, nm, then)
+	return s.create(ctx, by, nm, !sc.All, then)
 }
 
 // CreateSelf creates a member as Create does and binds the account
@@ -432,13 +432,14 @@ func (s *Service) CreateSelf(ctx context.Context, by audit.Actor, accountID stri
 	if accountID == "" {
 		return Member{}, errors.New("members: create self: no account")
 	}
-	return s.create(ctx, by, nm, func(tx *sql.Tx, m Member) error {
+	return s.create(ctx, by, nm, false, func(tx *sql.Tx, m Member) error {
 		return s.linkAccount(ctx, tx, by, accountID, m.ID)
 	})
 }
 
 // create inserts the member and runs then, if set, in the same transaction.
-func (s *Service) create(ctx context.Context, by audit.Actor, nm NewMember, then func(tx *sql.Tx, m Member) error) (Member, error) {
+// scoped marks the record as a write with a scope (markScope).
+func (s *Service) create(ctx context.Context, by audit.Actor, nm NewMember, scoped bool, then func(tx *sql.Tx, m Member) error) (Member, error) {
 	if err := checkActor(by); err != nil {
 		return Member{}, err
 	}
@@ -482,7 +483,7 @@ func (s *Service) create(ctx context.Context, by audit.Actor, nm NewMember, then
 		if names := m.Details.Set(); len(names) > 0 {
 			details = map[string]string{"fields": strings.Join(names, ",")}
 		}
-		if err := s.record(ctx, tx, by, ActionCreate, m.ID, details); err != nil {
+		if err := s.record(ctx, tx, by, ActionCreate, m.ID, markScope(details, scoped)); err != nil {
 			return err
 		}
 		if then != nil {
@@ -662,7 +663,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 
 // UpdateIn is Update for the holder of sc. With a scope that is not
 // club-wide, the writing transaction checks first that the member is in
-// it, only in it and without an account (mayChange); a member outside it
+// it, only in it and without an account (changeable); a member outside it
 // answers ErrNotFound, even when nothing would change.
 func (s *Service) UpdateIn(ctx context.Context, by audit.Actor, id string, c Changes, sc access.Scope) (Member, error) {
 	if sc.Empty() {
@@ -698,7 +699,7 @@ func (s *Service) UpdateIn(ctx context.Context, by audit.Actor, id string, c Cha
 
 	var m Member
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
-		if err := s.mayChange(ctx, tx, id, sc); err != nil {
+		if err := s.changeable(ctx, tx, id, sc); err != nil {
 			return err
 		}
 		var err error
@@ -767,7 +768,7 @@ func (s *Service) UpdateIn(ctx context.Context, by audit.Actor, id string, c Cha
 			return err
 		}
 		slices.Sort(changed)
-		return s.record(ctx, tx, by, ActionUpdate, id, map[string]string{"fields": strings.Join(changed, ",")})
+		return s.record(ctx, tx, by, ActionUpdate, id, markScope(map[string]string{"fields": strings.Join(changed, ",")}, !sc.All))
 	})
 	if err != nil {
 		return Member{}, fmt.Errorf("members: update %s: %w", id, err)

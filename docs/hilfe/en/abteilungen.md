@@ -20,6 +20,18 @@ The page of a member has the section **Departments**. Add a department with fee 
 
 When a member leaves the club, their memberships end on the leaving day by themselves. VereinOS deletes ended memberships after the same retention period as members, see [Record of processing](/hilfe/verarbeitungsverzeichnis).
 
+## As a department leader {#abteilungsleitung}
+
+If you hold a role with “Edit members” for one department only (see [Role for one department only](/hilfe/rollen#abteilung)), you look after the members of your departments yourself:
+- **New member:** Under **Members → Add member** you choose one of your departments right after the name; it is required. If you have only one, it is already chosen. You enter the membership number yourself; there is no suggestion here.
+- **Edit a member:** You change name, joining date and the other details on the member’s page, and also their memberships in your departments.
+
+Leaving, groups, access and invitation, delivery, access report, erasure, import and export are not for you: whoever holds the right for the whole club does that.
+
+**Why can a member not be changed?** Then it says “Only someone with the right for the whole club can change this member here.” That is the case when a member is or was also in another department or has an account of their own. VereinOS deliberately does not say which, so that memberships of other departments stay hidden (such as rehabilitation sport). Ask someone with the right for the whole club in that case. An earlier joining date can also only be entered by someone who may see dates of birth.
+
+If someone invites the member later and you entered the email address last, the invitation dialog points this out and does not send the link by email on its own.
+
 ## Filter, export and import {#export-import}
 
 The member list filters by department, with or without sub-departments. Under **Administration → Export** the departments and the memberships are kinds of data of their own, and the member list has a column “Departments”. The **import** of a member list takes the columns “Department” (name or path such as “Football / Youth”) and “Fee type”: new members, and members who have never been in the department, join it from their joining date. The import never adds departments; the preview shows an unknown department as an error with its line.

@@ -1237,7 +1237,11 @@ export class FakeServer {
       if (this.inspections.some((i) => i.hiveId === daughter.id)) reasons.push('inspections');
       if (this.actions.some((a) => a.hiveId === daughter.id && a.details?.splitId !== splitId)) reasons.push('actions');
       if (this.quickChecks.some((q) => q.hiveId === daughter.id)) reasons.push('quickChecks');
+      if (this.varroaCounts.some((c) => c.hiveId === daughter.id)) reasons.push('varroaCounts');
       if ((daughter.offspring ?? []).length > 0) reasons.push('offspring');
+      // As store/split.go: the queen the split moved does not count, she goes back.
+      const moved = (q: QueenDetail) => q.movements.some((m) => m.kind === 'SPLIT' && m.fromHiveId === mother.id && m.toHiveId === daughter.id);
+      if (this.queens.some((q) => q.hiveId === daughter.id && !moved(q))) reasons.push('queens');
       if (s.changedAt) reasons.push('daughterChanged');
     }
     const records = reasons.length > 0;
@@ -1967,7 +1971,8 @@ export class FakeServer {
   }
 
   private route(method: string, url: URL, body: Body | undefined): Response {
-    const p = url.pathname.split('/').filter(Boolean);
+    // Decoded per segment, as the module reads path values: an encoded ID finds its record.
+    const p = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
     // As the module: the session ends and a page (not JSON) answers.
     if (url.pathname === '/logout' && method === 'POST') {

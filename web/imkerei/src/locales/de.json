@@ -1083,6 +1083,7 @@
     "otherApiary": "anderer Stand",
     "harvestAt": "Stand der Ernte: {{name}}",
     "formHint": "Den Stand änderst du mit „Umsetzen“ auf der Seite des Volks. So bleibt im Verlauf, wann es wo stand.",
+    "formLink": "Umsetzen",
     "error": {
       "future": "Das Datum darf nicht in der Zukunft liegen.",
       "noHive": "Wähle mindestens ein Volk.",
@@ -1091,8 +1092,7 @@
     "undo": {
       "button": "Rückgängig",
       "named": "Umzug {{route}} rückgängig machen",
-      "title": "Umzug rückgängig machen?",
-      "text": "Das Volk kommt zurück an den Stand {{name}}, und der Umzug verschwindet aus dem Verlauf.",
+      "done": "Umzug rückgängig gemacht. {{hive}} steht wieder auf {{apiary}}.",
       "conflict": {
         "notLatest": "Nur der jüngste Umzug lässt sich rückgängig machen. Mache zuerst den neueren Umzug rückgängig.",
         "sourceGone": "Der frühere Stand ist gelöscht, dorthin kann das Volk nicht zurück. Setze es stattdessen mit „Umsetzen“ auf einen anderen Stand.",

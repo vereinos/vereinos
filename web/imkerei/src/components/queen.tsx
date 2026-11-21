@@ -29,7 +29,11 @@ const DOT: Record<QueenColor, string> = {
   BLUE: 'bg-queen-blue',
 };
 
-/** A dot in the marking colour; decorative, the name always stands beside it. */
+/**
+ * A dot in the marking colour; decorative, the name always stands beside it.
+ * White and yellow lack contrast to the surface, so the outline carries the
+ * shape (queens.test.tsx checks it; the tokens in web/ui stay as they are).
+ */
 export function QueenColorDot({ color }: { color: QueenColor }) {
   return <span aria-hidden="true" className={`border-outline inline-block size-4 shrink-0 rounded-full border ${DOT[color]}`} />;
 }
@@ -263,7 +267,14 @@ export function QueenSection({ hive, canEdit }: { hive: Hive; canEdit: boolean }
                   icon={<Pencil aria-hidden="true" />}
                   label={t('queen.edit')}
                 />
-                <Button variant="outline" onClick={() => setRemoving(true)} disabled={!online} aria-describedby={offline.describedBy}>
+                {/* Destructive as text only; the filled variant is the confirmation in the dialog. Stays last. */}
+                <Button
+                  variant="ghost"
+                  className="text-error hover:bg-error/8"
+                  onClick={() => setRemoving(true)}
+                  disabled={!online}
+                  aria-describedby={offline.describedBy}
+                >
                   <Trash2 aria-hidden="true" />
                   {t('queen.remove')}
                 </Button>

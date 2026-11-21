@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { FileText, Link2Off, Send, UserCheck } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -12,6 +12,7 @@ import { MemberGroupsSection } from '@/components/member-groups';
 import { MemberEraseSection } from '@/components/member-erase-section';
 import { MemberMailObjection } from '@/components/mail-objection';
 import { Forbidden } from '@/components/forbidden';
+import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { RoleOrigins } from '@/components/role-origins';
@@ -30,6 +31,7 @@ import { useAuth } from '@/lib/auth-context';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
+import { helpHref } from '@/lib/help';
 import { RIGHT_GROUPS_READ } from '@/lib/groups';
 import { RIGHT_ROLES_READ } from '@/lib/roles';
 import {
@@ -52,10 +54,9 @@ import {
   type Member,
   type MemberInput,
 } from '@/lib/members';
-import { DETAIL_FIELDS, type DetailField, type Details } from '@/lib/member-fields';
+import { DETAIL_FIELDS, RIGHT_BIRTHDATE, type DetailField, type Details } from '@/lib/member-fields';
 import { useApiError } from '@/lib/use-api-error';
-import type { MemberEditState } from './member-new';
-import { useMembersScope } from './members';
+import { useMembersScope, useMembersWriteScope } from './members';
 import { wrapButtonClass } from '@/components/wrap-button';
 
 type PageState =
@@ -75,18 +76,12 @@ export function MemberEditPage() {
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState('');
   const [hasAccount, setHasAccount] = useState<boolean | undefined>(undefined);
-  // Within a scope the page only reads; sections that need rights club-wide are not loaded.
-  const scoped = useMembersScope(useGrants()).length > 0;
-
-  // A new member whose department could not be added: say so once.
-  const navigate = useNavigate();
-  const incoming = (location.state as MemberEditState | null)?.notice;
-  useEffect(() => {
-    if (incoming !== 'departmentFailed') return;
-    setNotice(t('departments.member.notice.newFailed'));
-    // Not again after a reload.
-    navigate({ pathname: location.pathname }, { replace: true, state: null });
-  }, [incoming, location.pathname, navigate, t]);
+  // Within a scope the sections that need rights club-wide are not loaded.
+  // Writing there needs the member only in the scope and without an account:
+  // the core says so in editable, without a reason.
+  const grants = useGrants();
+  const writeScoped = useMembersWriteScope(grants).length > 0;
+  const scoped = useMembersScope(grants).length > 0 || writeScoped;
 
   // Back to the list with the filter the person came from.
   const from = (location.state as { status?: unknown } | null)?.status;
@@ -130,11 +125,19 @@ export function MemberEditPage() {
     if (!member) return;
     setNotice('');
     try {
-      setPage({ state: 'ready', member: await updateMember(member.id, changedFields(member, values)) });
+      const updated = await updateMember(member.id, changedFields(member, values));
+      // A PATCH answers without editable; having saved, the member stays editable.
+      setPage({ state: 'ready', member: { ...updated, editable: updated.editable ?? member.editable } });
       setNotice(t('members.notice.saved'));
     } catch (err) {
       const { problem, result } = submitError(err);
       if (problem === 'notFound') setPage({ state: 'notFound' });
+      if (scoped && err instanceof ApiError && err.status === 403) {
+        // The core gives no reason, except for an earlier joining date (date of birth).
+        const rights = (err.body as { rights?: unknown } | undefined)?.rights;
+        if (Array.isArray(rights) && rights.includes(RIGHT_BIRTHDATE)) return { message: t('members.scope.joinedOnBirthdate') };
+        return { message: t('members.scope.notEditable') };
+      }
       return result;
     }
   }
@@ -230,11 +233,26 @@ export function MemberEditPage() {
         </div>
       )}
 
-      {member && initial && scoped && (
+      {member && initial && scoped && writeScoped && member.editable === true && (
         <>
           <MemberSummary member={member} />
-          <MemberReadOnly member={member} detailFields={detailFields} />
+          <MemberForm
+            initial={initial}
+            submitLabel={t('members.edit.submit')}
+            requireChange
+            cancelTo={listPath}
+            onSubmit={save}
+            detailFields={detailFields}
+          />
           <MemberDepartmentsSection member={member} />
+        </>
+      )}
+
+      {member && initial && scoped && !(writeScoped && member.editable === true) && (
+        <>
+          <MemberSummary member={member} />
+          <MemberReadOnly member={member} detailFields={detailFields} writeScoped={writeScoped} />
+          <MemberDepartmentsSection member={member} readOnly />
           <Button asChild variant="outline" className="self-start">
             <Link to={listPath}>{t('members.scope.back')}</Link>
           </Button>
@@ -271,8 +289,20 @@ export function MemberEditPage() {
   );
 }
 
-/** Name and further details as text, for whoever may only read the member. */
-function MemberReadOnly({ member, detailFields }: { member: Member; detailFields: readonly DetailField[] }) {
+/**
+ * Name and further details as text, for whoever may only read the member.
+ * writeScoped: the account writes within a scope, but not this member; the
+ * text says who can, never why (another department or an account stay hidden).
+ */
+function MemberReadOnly({
+  member,
+  detailFields,
+  writeScoped,
+}: {
+  member: Member;
+  detailFields: readonly DetailField[];
+  writeScoped: boolean;
+}) {
   const { t } = useTranslation();
   const rows: [string, string][] = [
     [t('members.form.givenName'), member.givenName],
@@ -292,7 +322,12 @@ function MemberReadOnly({ member, detailFields }: { member: Member; detailFields
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-body-small text-on-surface-variant">{t('members.scope.readOnly')}</p>
+      <p className="mt-3 text-body-small text-on-surface-variant">
+        {t(writeScoped ? 'members.scope.notEditable' : 'members.scope.readOnly')}
+      </p>
+      <div className="mt-2">
+        <HelpLink href={helpHref('abteilungen', 'abteilungsleitung')}>{t('members.scope.help')}</HelpLink>
+      </div>
     </section>
   );
 }
@@ -444,7 +479,7 @@ function AccessSection({
         // An older core or a failed query: no offer, the link as before.
       }
       if (mail?.available) {
-        setInviteStep({ step: 'ask' });
+        setInviteStep({ step: 'ask', addressFromScope: mail.addressFromScope });
         return;
       }
       const created = await withReauth(() => createInvite(member.id));

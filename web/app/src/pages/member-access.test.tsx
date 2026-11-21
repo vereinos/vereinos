@@ -14,7 +14,7 @@ interface Accounts {
   /** Answers POST /invites; default: 201 with LINK. */
   create?: (n: number) => Response;
   /** Answer of GET /invites/mail; without it 404 (a core from before). */
-  mail?: { available: boolean; reason: string | null };
+  mail?: { available: boolean; reason: string | null; address_from_scope?: boolean };
   /** The mail result the core reports for send_mail; default sent. */
   mailResult?: string;
 }
@@ -149,6 +149,29 @@ describe('access to the administration on the member page', () => {
     const body = mock.mock.calls.find(([u, i]) => u === '/api/v1/accounts/invites' && i?.method === 'POST')?.[1]?.body;
     expect(JSON.parse(String(body))).toEqual({ member_id: m.id });
     expect(openDialog()!.querySelector('[role="status"], [role="alert"]')).toBeNull();
+  });
+
+  it.each([
+    { from: true, note: true, on: false },
+    { from: false, note: false, on: true },
+  ])('asks to check an address a department leader set (address_from_scope $from)', async ({ from, note, on }) => {
+    const m = apiMember('Klaus', 'Kasse');
+    const { mock } = stub(m, { mail: { available: true, reason: null, address_from_scope: from } });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    await flush();
+    await click(button(section(app.container)!, 'Einladen'));
+    await flush();
+    const ask = openDialog()!;
+    expect(ask.querySelector('[data-address-from-scope]')?.textContent ?? null).toBe(
+      note ? 'Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Prüfe sie, bevor du den Link schickst.' : null,
+    );
+    expect(ask.querySelector<HTMLInputElement>('input[role="switch"]')?.checked).toBe(on);
+    if (from) {
+      await click(button(ask, 'Link erstellen'));
+      await flush();
+      const body = mock.mock.calls.find(([u, i]) => u === '/api/v1/accounts/invites' && i?.method === 'POST')?.[1]?.body;
+      expect(JSON.parse(String(body))).toEqual({ member_id: m.id });
+    }
   });
 
   it('keeps the link when the mail fails', async () => {

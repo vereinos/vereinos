@@ -198,6 +198,6 @@ describe('invitation by mail (API)', () => {
     stubApi({
       routes: { 'GET /api/v1/accounts/invites/mail': () => jsonResponse({ available: false, reason: 'password_missing' }) },
     });
-    expect(await inviteMailStatus('m1')).toEqual({ available: false, reason: 'password_missing' });
+    expect(await inviteMailStatus('m1')).toEqual({ available: false, reason: 'password_missing', addressFromScope: false });
   });
 });

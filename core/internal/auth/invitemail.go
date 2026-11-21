@@ -66,6 +66,24 @@ func (s *Service) InviteMailStatus(ctx context.Context, memberID string) (string
 	return s.inviteMailer.InviteMailStatus(ctx, memberID)
 }
 
+// SetAddressFromScope sets how AddressFromScope learns whether someone
+// who writes members only in departments set the address of a member last
+// (vos-core: members.Service.AddressFromScope). Without it the answer is
+// false. Call it before the service is used.
+func (s *Service) SetAddressFromScope(f func(ctx context.Context, memberID string) (bool, error)) {
+	s.addressFromScope = f
+}
+
+// AddressFromScope reports whether someone who writes members only in
+// departments set the email address of memberID last, see
+// SetAddressFromScope.
+func (s *Service) AddressFromScope(ctx context.Context, memberID string) (bool, error) {
+	if s.addressFromScope == nil {
+		return false, nil
+	}
+	return s.addressFromScope(ctx, memberID)
+}
+
 // MailInvite sends the new invitation in by mail for the account by and
 // records the result as invite.mail. Call it only after CreateInvite has
 // committed: whatever happens here, the invitation stays valid and its

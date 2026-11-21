@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -94,17 +95,30 @@ func (s *Service) InScope(ctx context.Context, id string, deptIDs []string) (boo
 	return err == nil && in, err
 }
 
-// mayChange checks in the writing transaction tx that sc lets its holder
-// change the member id: club-wide always. With a scope the member must be
-// in it (else ErrNotFound, as for a member that does not exist), only in it
-// with every membership, ended ones included (duty c), and without an
-// account: its name and address decide on invitation and sign-in, which
-// stay club-wide. Both refuse with the bare access.ErrForbidden.
-func (s *Service) mayChange(ctx context.Context, tx *sql.Tx, id string, sc access.Scope) error {
+// Editable reports whether the holder of sc may change the member id, the
+// same check as the writes make (changeable). It does not say why not.
+func (s *Service) Editable(ctx context.Context, id string, sc access.Scope) (bool, error) {
+	err := s.changeable(ctx, s.st.DB(), id, sc)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, ErrNotFound), errors.Is(err, access.ErrForbidden):
+		return false, nil
+	}
+	return false, err
+}
+
+// changeable checks, read in q (for a write its transaction), that sc
+// lets its holder change the member id: club-wide always. With a scope the member must be in it (else
+// ErrNotFound, as for a member that does not exist), only in it with every
+// membership, ended ones included (duty c), and without an account: its
+// name and address decide on invitation and sign-in, which stay
+// club-wide. Both refuse with the bare access.ErrForbidden.
+func (s *Service) changeable(ctx context.Context, q Querier, id string, sc access.Scope) error {
 	if sc.All {
 		return nil
 	}
-	in, outside, err := s.scopeOfMember(ctx, tx, id, sc.Departments)
+	in, outside, err := s.scopeOfMember(ctx, q, id, sc.Departments)
 	switch {
 	case err != nil:
 		return err
@@ -114,7 +128,7 @@ func (s *Service) mayChange(ctx context.Context, tx *sql.Tx, id string, sc acces
 		return access.ErrForbidden
 	}
 	var account bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE member_id = ?)`, id).Scan(&account); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE member_id = ?)`, id).Scan(&account); err != nil {
 		return err
 	}
 	if account {
@@ -222,4 +236,51 @@ func (h *handler) visible(w http.ResponseWriter, r *http.Request, id string) boo
 		writeError(w, http.StatusNotFound, "not_found", nil)
 	}
 	return ok
+}
+
+// DetailScope and ScopeDepartment mark the record of member.create and
+// member.update written with a scope that is not club-wide:
+// details "scope":"department".
+const (
+	DetailScope     = "scope"
+	ScopeDepartment = "department"
+)
+
+// markScope adds the scope marking to details if scoped.
+func markScope(details map[string]string, scoped bool) map[string]string {
+	if !scoped {
+		return details
+	}
+	if details == nil {
+		details = map[string]string{}
+	}
+	details[DetailScope] = ScopeDepartment
+	return details
+}
+
+// AddressFromScope reports whether the newest record of member.create or
+// member.update for the member id that set the email address carries the
+// scope marking: someone who writes only in departments set it last. A
+// record already purged by the retention of the audit log counts as none
+// (false).
+func (s *Service) AddressFromScope(ctx context.Context, id string) (bool, error) {
+	var before int64
+	for {
+		recs, err := s.log.List(ctx, audit.Filter{TargetType: TargetType, TargetID: id, ActionPrefix: "member.", BeforeSeq: before, Limit: audit.MaxLimit})
+		if err != nil {
+			return false, fmt.Errorf("members: address from scope: %w", err)
+		}
+		for _, rec := range recs {
+			if rec.Action != ActionCreate && rec.Action != ActionUpdate {
+				continue
+			}
+			if slices.Contains(strings.Split(rec.Details["fields"], ","), FieldEmail) {
+				return rec.Details[DetailScope] == ScopeDepartment, nil
+			}
+		}
+		if len(recs) < audit.MaxLimit {
+			return false, nil
+		}
+		before = recs[len(recs)-1].Seq
+	}
 }

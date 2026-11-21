@@ -4,7 +4,7 @@
 // it as for the medicine record. The page takes no input to keep, so it
 // has no "Später" or "Jetzt nicht".
 import { Download, Printer } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { Fragment, type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
@@ -202,45 +202,65 @@ function ReportView({ report, lang }: { report: YearReport; lang: string }) {
         {report.hives.length === 0 ? (
           <p className="text-body-medium text-on-surface-variant">{t('yearReport.none')}</p>
         ) : (
-          <div
-            role="region"
-            tabIndex={0}
-            aria-labelledby={`${id}-hives`}
-            className="focus-visible:outline-ring overflow-x-auto rounded-small focus-visible:outline-3 focus-visible:outline-solid"
-          >
-            <table className="text-body-medium w-full min-w-[56rem]" aria-labelledby={`${id}-hives`}>
-              <thead>
-                <tr className="text-on-surface-variant">
-                  <th scope="col" className="py-1 pe-2 text-start font-normal">
-                    {t('yearReport.hive')}
-                  </th>
-                  <th scope="col" className="py-1 pe-2 text-start font-normal">
-                    {t('yearReport.apiary')}
-                  </th>
-                  {FIGURES.map((key) => (
-                    <th key={key} scope="col" className="py-1 ps-2 text-end font-normal">
-                      {t(`yearReport.short.${key}`)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-outline-variant divide-y">
-                {report.hives.map((h) => (
-                  <tr key={h.hiveId}>
-                    <th scope="row" className="py-2 pe-2 text-start font-normal break-words">
-                      {h.name}
-                    </th>
-                    <td className="py-2 pe-2 break-words">{h.apiaryName}</td>
+          <>
+            {/* Compact widths: a card per hive instead of the wide table (CSS only, both are in the DOM). */}
+            <ul className="flex flex-col gap-2 md:hidden" aria-labelledby={`${id}-hives`}>
+              {report.hives.map((h) => (
+                <li key={h.hiveId} className="bg-surface-container-low flex flex-col gap-2 rounded-medium px-4 py-3" data-testid="year-hive-card">
+                  <h3 className="text-title-medium break-words">{h.name}</h3>
+                  <dl className="text-body-medium grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+                    <dt className="text-on-surface-variant">{t('yearReport.apiary')}</dt>
+                    <dd className="text-end break-words">{h.apiaryName}</dd>
                     {FIGURES.map((key) => (
-                      <td key={key} className="py-2 ps-2 text-end tabular-nums">
-                        {figure(h, key, lang)}
-                      </td>
+                      <Fragment key={key}>
+                        <dt className="text-on-surface-variant">{t(`yearReport.short.${key}`)}</dt>
+                        <dd className="text-end tabular-nums">{figure(h, key, lang)}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <div
+              role="region"
+              tabIndex={0}
+              aria-labelledby={`${id}-hives`}
+              className="focus-visible:outline-ring hidden overflow-x-auto rounded-small focus-visible:outline-3 focus-visible:outline-solid md:block"
+            >
+              <table className="text-body-medium w-full min-w-[56rem]" aria-labelledby={`${id}-hives`}>
+                <thead>
+                  <tr className="text-on-surface-variant">
+                    <th scope="col" className="py-1 pe-2 text-start font-normal">
+                      {t('yearReport.hive')}
+                    </th>
+                    <th scope="col" className="py-1 pe-2 text-start font-normal">
+                      {t('yearReport.apiary')}
+                    </th>
+                    {FIGURES.map((key) => (
+                      <th key={key} scope="col" className="py-1 ps-2 text-end font-normal">
+                        {t(`yearReport.short.${key}`)}
+                      </th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-outline-variant divide-y">
+                  {report.hives.map((h) => (
+                    <tr key={h.hiveId}>
+                      <th scope="row" className="py-2 pe-2 text-start font-normal break-words">
+                        {h.name}
+                      </th>
+                      <td className="py-2 pe-2 break-words">{h.apiaryName}</td>
+                      {FIGURES.map((key) => (
+                        <td key={key} className="py-2 ps-2 text-end tabular-nums">
+                          {figure(h, key, lang)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </>

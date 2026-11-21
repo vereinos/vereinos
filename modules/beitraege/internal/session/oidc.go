@@ -1,0 +1,133 @@
+package session
+
+import (
+	"net/http"
+	"regexp"
+	"time"
+
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
+)
+
+const maxCodeLen = 512
+
+// errorCode is the form of an OAuth error code worth showing.
+var errorCode = regexp.MustCompile(`^[a-z_]{1,64}$`)
+
+// Login starts the sign-in: it keeps state, nonce and PKCE verifier under
+// a fresh cookie and sends the browser to the authorization endpoint of
+// the core.
+func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
+	p := &pending{state: vosauth.NewSecret(), nonce: vosauth.NewSecret(), verifier: vosauth.NewSecret(), expires: m.now().Add(LoginTTL)}
+	m.mu.Lock()
+	id := m.addLogin(p)
+	m.mu.Unlock()
+	http.SetCookie(w, m.newCookie(m.loginCookie, id, LoginTTL))
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, vosauth.AuthorizeURL(m.authorizeURL, vosauth.AuthRequest{
+		ClientID: m.cfg.ClientID, RedirectURI: m.redirectURI, State: p.state, Nonce: p.nonce, Verifier: p.verifier,
+	}), http.StatusFound)
+}
+
+// Callback finishes the sign-in at <VOS_MODULE_URL>/callback: same browser
+// (cookie), same state, then the code goes to the token endpoint of the
+// core with HTTP Basic, and only a valid ID token with the right nonce
+// makes a session.
+func (m *Manager) Callback(w http.ResponseWriter, r *http.Request) {
+	// The module has no pages yet (B4a): the browser gets the code of
+	// the failure as plain text.
+	fail := func(reason, code string) {
+		m.log.WarnContext(r.Context(), "session: sign-in failed", "reason", reason)
+		if code == "" {
+			code = "sign_in_failed"
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Error(w, code, http.StatusBadRequest)
+	}
+	c, err := r.Cookie(m.loginCookie)
+	http.SetCookie(w, m.newCookie(m.loginCookie, "", -1))
+	if err != nil {
+		fail("no sign-in cookie", "")
+		return
+	}
+	p, ok := m.takeLogin(c.Value)
+	if !ok {
+		fail("unknown or expired sign-in", "")
+		return
+	}
+	q := r.URL.Query()
+	if len(q["state"]) != 1 || !equal(q.Get("state"), p.state) {
+		fail("state", "")
+		return
+	}
+	if iss, ok := q["iss"]; ok && (len(iss) != 1 || iss[0] != m.cfg.Issuer) {
+		fail("iss of the answer", "")
+		return
+	}
+	if e := q.Get("error"); e != "" {
+		if !errorCode.MatchString(e) {
+			e = ""
+		}
+		fail("error from the core", e)
+		return
+	}
+	code := q.Get("code")
+	if len(q["code"]) != 1 || code == "" || len(code) > maxCodeLen {
+		fail("code", "")
+		return
+	}
+	idToken, err := vosauth.ExchangeCode(r.Context(), m.cfg.Client, m.tokenURL,
+		vosauth.ClientCredentials{ID: m.cfg.ClientID, Secret: m.cfg.ClientSecret}, code, m.redirectURI, p.verifier)
+	if err != nil {
+		// err names no token and no code, see vosauth.ExchangeCode.
+		m.log.WarnContext(r.Context(), "session: token endpoint", "err", err)
+		fail("token endpoint", "")
+		return
+	}
+	id, err := vosauth.VerifyIDToken(r.Context(), idToken, vosauth.IDTokenCheck{
+		Keys: m.cfg.Keys, Issuer: m.cfg.Issuer, ClientID: m.cfg.ClientID, Nonce: p.nonce, Now: m.now(),
+	})
+	if err != nil {
+		fail("id token", "")
+		return
+	}
+	s := &Session{Sub: id.Sub, Rights: id.Rights, Expires: m.now().Add(TTL)}
+	m.mu.Lock()
+	sid := m.add(s)
+	m.mu.Unlock()
+	http.SetCookie(w, m.newCookie(m.cookie, sid, TTL))
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// Logout ends the session of r. Only a page of the module may do so
+// (Origin), so other sites cannot sign people out.
+func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) {
+	if !m.SameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if c, err := r.Cookie(m.cookie); err == nil {
+		m.mu.Lock()
+		delete(m.sessions, c.Value)
+		m.mu.Unlock()
+	}
+	http.SetCookie(w, m.newCookie(m.cookie, "", -1))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// newCookie returns a cookie for the whole module; maxAge < 0 deletes it.
+func (m *Manager) newCookie(name, value string, maxAge time.Duration) *http.Cookie {
+	c := &http.Cookie{
+		Name:     name,
+		Value:    value,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   m.secure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(maxAge / time.Second),
+	}
+	if maxAge < 0 {
+		c.MaxAge = -1
+	}
+	return c
+}
