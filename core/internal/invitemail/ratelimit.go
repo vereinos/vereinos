@@ -74,6 +74,26 @@ func (l *limiter) allow(account string) bool {
 	return true
 }
 
+// wait returns how long until account may send again, 0 if it may now.
+// It takes no token.
+func (l *limiter) wait(account string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	l.global.refill(now, allPerSec, allPerHour)
+	wait := time.Duration(0)
+	if l.global.tokens < 1 {
+		wait = time.Duration((1 - l.global.tokens) / allPerSec * float64(time.Second))
+	}
+	if b, ok := l.accounts[account]; ok {
+		b.refill(now, accountPerSec, perAccountPerHour)
+		if b.tokens < 1 {
+			wait = max(wait, time.Duration((1-b.tokens)/accountPerSec*float64(time.Second)))
+		}
+	}
+	return wait
+}
+
 func (l *limiter) sweep(now time.Time) {
 	for k, b := range l.accounts {
 		b.refill(now, accountPerSec, perAccountPerHour)

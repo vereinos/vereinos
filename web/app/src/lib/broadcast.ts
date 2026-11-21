@@ -3,7 +3,7 @@
 // club-wide; sending needs a freshly confirmed session. The core sends one
 // mail per member and never returns addresses, names or contents.
 import { ADMIN_PATH } from './admin';
-import { apiCall } from './api';
+import { apiCall, apiGetOrNull } from './api';
 import { ApiError } from './auth';
 
 const BASE = '/api/v1/mail/broadcasts';
@@ -19,7 +19,8 @@ export const RIGHT_MAIL_BROADCAST = 'core.mail.broadcast';
 export const MAX_SUBJECT = 200;
 export const MAX_TEXT = 20_000;
 
-export type TargetKind = 'department' | 'group';
+/** 'club' (all active members) only for a mandatory notice, with id "". */
+export type TargetKind = 'department' | 'group' | 'club';
 export interface Target {
   kind: TargetKind;
   id: string;
@@ -56,6 +57,10 @@ export interface Run {
   skippedNoAddress: number;
   createdAt: string;
   finishedAt: string | null;
+  /** A mandatory notice under the statutes; false from an older core. */
+  mandatory: boolean;
+  /** RFC 3339: the earliest time a member waits after a temporary failure; null when nobody waits. */
+  retryAt: string | null;
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -78,15 +83,26 @@ export async function getTargets(signal?: AbortSignal): Promise<Targets> {
   return { departments: toOptions(b.departments), groups: toOptions(b.groups), mailbox };
 }
 
-export async function previewBroadcast(target: Target): Promise<Preview> {
-  const b = ((await apiCall('POST', `${BASE}/preview`, { target })) ?? {}) as Record<string, unknown>;
+export async function previewBroadcast(target: Target, mandatory = false): Promise<Preview> {
+  const req = mandatory ? { target, mandatory: true } : { target };
+  const b = ((await apiCall('POST', `${BASE}/preview`, req)) ?? {}) as Record<string, unknown>;
   if (!isNumber(b.recipients) || !isNumber(b.no_address) || !isNumber(b.objected)) throw bad();
   return { recipients: b.recipients, noAddress: b.no_address, objected: b.objected };
 }
 
-/** Queues the run; 403 reauth_required without a fresh session. */
-export async function sendBroadcast(input: { target: Target; subject: string; text: string; lang: 'de' | 'en' }): Promise<string> {
-  const b = ((await apiCall('POST', BASE, input)) ?? {}) as Record<string, unknown>;
+/**
+ * Queues the run; 403 reauth_required without a fresh session. A mandatory
+ * notice needs the right club-wide and also reaches members who objected.
+ */
+export async function sendBroadcast(input: {
+  target: Target;
+  subject: string;
+  text: string;
+  lang: 'de' | 'en';
+  mandatory?: boolean;
+}): Promise<string> {
+  const { mandatory, ...rest } = input;
+  const b = ((await apiCall('POST', BASE, mandatory ? { ...rest, mandatory: true } : rest)) ?? {}) as Record<string, unknown>;
   if (!isString(b.id)) throw bad();
   return b.id;
 }
@@ -96,7 +112,7 @@ function toRun(v: unknown): Run {
   const t = (r.target ?? {}) as Record<string, unknown>;
   if (
     !isString(r.id) ||
-    (t.kind !== 'department' && t.kind !== 'group') ||
+    (t.kind !== 'department' && t.kind !== 'group' && t.kind !== 'club') ||
     !isString(t.id) ||
     !isString(r.target_name) ||
     !RUN_STATUSES.includes(r.status as RunStatus) ||
@@ -106,7 +122,9 @@ function toRun(v: unknown): Run {
     !isNumber(r.skipped_objection) ||
     !isNumber(r.skipped_no_address) ||
     !isString(r.created_at) ||
-    !(r.finished_at === null || isString(r.finished_at))
+    !(r.finished_at === null || isString(r.finished_at)) ||
+    !(r.mandatory === undefined || typeof r.mandatory === 'boolean') ||
+    !(r.retry_at === undefined || r.retry_at === null || isString(r.retry_at))
   ) {
     throw bad();
   }
@@ -122,6 +140,8 @@ function toRun(v: unknown): Run {
     skippedNoAddress: r.skipped_no_address,
     createdAt: r.created_at,
     finishedAt: r.finished_at,
+    mandatory: r.mandatory === true,
+    retryAt: isString(r.retry_at) ? r.retry_at : null,
   };
 }
 
@@ -138,6 +158,44 @@ export async function cancelBroadcast(id: string): Promise<void> {
 /** Records the objection of the member of token; the core answers the same for any token. */
 export async function unsubscribe(token: string): Promise<void> {
   await apiCall('POST', UNSUBSCRIBE, { token });
+}
+
+/** An objection to club mail (Art. 21 GDPR): since when and who recorded it. */
+export interface Objection {
+  /** RFC 3339 */
+  since: string;
+  source: 'link' | 'admin' | 'self';
+}
+
+function toObjection(v: unknown): Objection | null {
+  if (v === null) return null;
+  const o = (v ?? {}) as Record<string, unknown>;
+  if (!isString(o.since) || (o.source !== 'link' && o.source !== 'admin' && o.source !== 'self')) throw bad();
+  return { since: o.since, source: o.source };
+}
+
+const OWN_OBJECTION = '/api/v1/me/mail-objection';
+
+/** The own objection; 404 not_found when the account is not linked to a member. */
+export async function getOwnObjection(signal?: AbortSignal): Promise<Objection | null> {
+  return toObjection(await apiGetOrNull(OWN_OBJECTION, signal));
+}
+
+/** Objects to club mail for the own member. */
+export async function objectOwn(): Promise<Objection> {
+  const o = toObjection(await apiCall('PUT', OWN_OBJECTION));
+  if (!o) throw bad();
+  return o;
+}
+
+/** Withdraws the own objection. */
+export async function withdrawOwnObjection(): Promise<void> {
+  await apiCall('DELETE', OWN_OBJECTION);
+}
+
+/** The objection of a member (core.members.read in scope; 403 without, 404 outside). */
+export async function getMemberObjection(memberId: string, signal?: AbortSignal): Promise<Objection | null> {
+  return toObjection(await apiGetOrNull(`/api/v1/mail/objections/${encodeURIComponent(memberId)}`, signal));
 }
 
 /** Whether the run is still open. */

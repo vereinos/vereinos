@@ -23,7 +23,7 @@ var CorePermissions = map[string]bool{
 	"core.events.publish":   true,
 	"core.events.subscribe": true,
 	"core.ai.use":           true,
-	"core.mail.send":        true,
+	MailSend:                true,
 	NotificationsSend:       true,
 	CalendarWrite:           true,
 	TilesWrite:              true,
@@ -56,6 +56,10 @@ const (
 	MembershipsRead = "core.memberships.read"
 	RegisterRead    = "core.register.read"
 )
+
+// MailSend lets a module send mail to a member by pseudonym through the
+// mailbox of the club (POST /api/v1/module/mail, sdk/mail.md).
+const MailSend = "core.mail.send"
 
 // CalendarWrite lets a module report events to the calendar of the core
 // (PUT /api/v1/module/calendar/events/{key}, docs/kalender.md).

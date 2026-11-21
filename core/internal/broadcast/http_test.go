@@ -30,7 +30,7 @@ type api struct {
 
 func (f *fixture) api(a auth) api {
 	f.t.Helper()
-	h, err := NewHandler(f.svc, a)
+	h, err := NewHandler(f.svc, a, a)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestUnsubscribe(t *testing.T) {
 // address limiter. Neither refuses a valid token.
 func TestUnsubscribeValidNotLimitedPerAddress(t *testing.T) {
 	f := newFixture(t)
-	h, err := NewHandler(f.svc, auth{err: access.ErrUnauthenticated})
+	h, err := NewHandler(f.svc, auth{err: access.ErrUnauthenticated}, auth{err: access.ErrUnauthenticated})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,7 @@ import { DataExportPanel } from '@/components/data-export-panel';
 import { MemberDepartmentsSection } from '@/components/member-departments';
 import { MemberGroupsSection } from '@/components/member-groups';
 import { MemberEraseSection } from '@/components/member-erase-section';
+import { MemberMailObjection } from '@/components/mail-objection';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
@@ -363,6 +364,7 @@ function MemberSummary({ member }: { member: Member }) {
           {t('members.detail.erase', { date: date(member.eraseAfter) })}
         </p>
       )}
+      <MemberMailObjection memberId={member.id} />
     </section>
   );
 }

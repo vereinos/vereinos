@@ -120,7 +120,8 @@ describe('club mail page', () => {
     expect(main().querySelector('h1')?.textContent).toBe('Rundmail');
     const intro = main().querySelector('[data-intro]');
     expect(intro?.textContent).toContain('Jedes Mitglied bekommt eine eigene E-Mail.');
-    expect(intro?.textContent).toContain('Einladungen zur Mitgliederversammlung');
+    expect(intro?.textContent).toContain('Einladung zur Mitgliederversammlung');
+    expect(intro?.textContent).toContain('nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht');
     expect(main().querySelector('select[name="target"]')).toBeNull();
     await click(button(main(), 'Später'));
     expect(main().querySelector('[data-intro]')).toBeNull();
@@ -182,7 +183,7 @@ describe('club mail page', () => {
 
   it('names the limit that was reached', async () => {
     window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
-    setup({ create: () => jsonResponse({ error: 'rate_limited', fields: { limit: 'per_day' } }, 429) });
+    setup({ create: () => jsonResponse({ error: 'rate_limited', fields: { limit: 'per_day', max: 7 } }, 429) });
     await open();
     await choose(main().querySelector<HTMLSelectElement>('select[name="target"]'), 'department:d1');
     await click(button(main(), 'Weiter'));
@@ -193,8 +194,117 @@ describe('club mail page', () => {
     await click(button(main(), 'Senden'));
     await click(button(openDialog(), 'Jetzt senden'));
     await flush();
-    expect(main().textContent).toContain('Du hast in den letzten 24 Stunden schon 5 Rundmails angelegt.');
+    expect(main().textContent).toContain('Du hast in den letzten 24 Stunden schon 7 Rundmails angelegt.');
     expect(main().textContent).not.toContain('3 dürfen gleichzeitig warten');
+  });
+
+  it.each([
+    ['recipients', 2000, 'höchstens 2.000 Empfänger'],
+    ['queued', 4, 'Gerade warten schon 4 Rundmails'],
+  ])('takes the number of the limit %s from the API', async (limit, max, text) => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    setup({ create: () => jsonResponse({ error: 'rate_limited', fields: { limit, max } }, 429) });
+    await open();
+    await choose(main().querySelector<HTMLSelectElement>('select[name="target"]'), 'department:d1');
+    await click(button(main(), 'Weiter'));
+    await type(main().querySelector('input[name="subject"]'), 'Training fällt aus');
+    await typeArea(main().querySelector('textarea[name="text"]'), 'Hallo');
+    await click(button(main(), 'Vorschau ansehen'));
+    await flush();
+    await click(button(main(), 'Senden'));
+    await click(button(openDialog(), 'Jetzt senden'));
+    await flush();
+    expect(main().querySelector('[data-message]')?.textContent).toContain(text);
+  });
+
+  it('sends a mandatory notice to all members, with its own footer', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    const { bodies } = setup({ rights: rightsOnly('core.mail.broadcast') });
+    await open();
+    const box = main().querySelector('[data-mandatory]');
+    expect(box?.textContent).toContain('Pflichtmitteilung nach Satzung');
+    expect(box?.textContent).toContain('auch an Mitglieder, die Rundmails abbestellt haben');
+    const select = () => main().querySelector<HTMLSelectElement>('select[name="target"]')!;
+    expect([...select().options].map((o) => o.value)).not.toContain('club:');
+    const sw = box!.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    await click(sw);
+    expect([...select().options].find((o) => o.value === 'club:')?.textContent).toBe('Alle Mitglieder');
+    await choose(select(), 'club:');
+    await click(button(main(), 'Weiter'));
+    expect(main().textContent).toContain('An: Alle Mitglieder');
+    await type(main().querySelector('input[name="subject"]'), 'Einladung zur Mitgliederversammlung');
+    await typeArea(main().querySelector('textarea[name="text"]'), 'Hallo');
+    await click(button(main(), 'Vorschau ansehen'));
+    await flush();
+    expect(bodies[0]).toEqual({ target: { kind: 'club', id: '' }, mandatory: true });
+    const preview = main().querySelector('[data-preview]')!;
+    expect(preview.textContent).toContain('12 Mitglieder bekommen die Pflichtmitteilung.');
+    expect(preview.textContent).toContain('2 Mitglieder haben Rundmails abbestellt.');
+    expect(preview.querySelector('[data-objected-note]')?.textContent).toContain('bekommen diese Pflichtmitteilung trotzdem');
+    const footer = preview.querySelector('[data-footer-text]')!;
+    expect(footer.textContent).toBe(
+      'Diese Mitteilung bekommst du als Mitglied von TSV Musterstadt nach der Satzung, auch wenn du Rundmails abbestellt hast.',
+    );
+    expect(footer.className).toContain('break-words');
+    expect(footer.textContent).not.toContain('Link');
+    await click(button(main(), 'Senden'));
+    await click(button(openDialog(), 'Jetzt senden'));
+    await flush();
+    expect(bodies[1]).toMatchObject({ target: { kind: 'club', id: '' }, mandatory: true, subject: 'Einladung zur Mitgliederversammlung' });
+  });
+
+  it('turning the mandatory switch off drops "All members"', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    setup();
+    await open();
+    const sw = main().querySelector<HTMLInputElement>('[data-mandatory] input[role="switch"]')!;
+    await click(sw);
+    const select = () => main().querySelector<HTMLSelectElement>('select[name="target"]')!;
+    await choose(select(), 'club:');
+    await click(sw);
+    expect(select().value).toBe('');
+    expect([...select().options].map((o) => o.value)).not.toContain('club:');
+  });
+
+  it('offers no mandatory notice with the right only for a department', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    const scoped = { admin: false, rights: [], scoped: { 'core.mail.broadcast': ['d1'] } };
+    setup({ targets: { departments: [{ id: 'd1', name: 'Fußball' }], groups: [], mailbox: 'ready' }, runs: [], rights: scoped });
+    await open();
+    expect(main().querySelector('select[name="target"]')).not.toBeNull();
+    expect(main().querySelector('[data-mandatory]')).toBeNull();
+    expect(main().textContent).not.toContain('Pflichtmitteilung nach Satzung');
+  });
+
+  it('marks mandatory runs and says when mails are retried', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    const retryAt = '2026-11-20T10:15:00Z';
+    setup({ runs: [{ ...RUN, target: { kind: 'club', id: '' }, target_name: '', mandatory: true, retry_at: retryAt }] });
+    await open();
+    const run = main().querySelector('[data-run]')!;
+    expect(run.textContent).toContain('Alle Mitglieder');
+    expect(run.querySelector('[data-run-mandatory]')?.textContent).toBe('Pflichtmitteilung');
+    const when = new Intl.DateTimeFormat('de', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(retryAt));
+    expect(run.querySelector('[data-run-retry]')?.textContent).toBe(`Einige E-Mails werden ab ${when} erneut versucht.`);
+  });
+
+  it('shows neither marker nor retry for a plain run', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    setup({ runs: [{ ...RUN, mandatory: false, retry_at: null }] });
+    await open();
+    const run = main().querySelector('[data-run]')!;
+    expect(run.querySelector('[data-run-mandatory]')).toBeNull();
+    expect(run.querySelector('[data-run-retry]')).toBeNull();
+  });
+
+  it('has the new texts in English', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    setup({ runs: [{ ...RUN, mandatory: true, retry_at: '2026-11-20T10:15:00Z' }] });
+    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    expect(main().textContent).toContain('Mandatory notice under the statutes');
+    expect(main().textContent).toContain('Some mails will be retried from');
+    expect(main().textContent).not.toMatch(/broadcast\./);
   });
 
   it('lists the runs with their counters and cancels an open one', async () => {

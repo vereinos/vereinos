@@ -64,9 +64,22 @@ type Sender interface {
 
 // SendError is a failed delivery with one of the Code* constants. Its
 // message holds only the code: the server's answer may name the recipient.
+// Temporary marks a failure worth another try later: a timeout, a server
+// out of reach or an answer 4xx of the server (Backoff); every other one
+// is final.
 type SendError struct {
-	Code string
-	err  error
+	Code      string
+	Temporary bool
+	// Server marks a temporary failure of the server or the connection
+	// rather than of the recipient: a timeout, a server out of reach, 421
+	// or any 4xx before RCPT. Only such a failure holds all mail (HoldFor);
+	// a full mailbox or greylisting (4xx at RCPT or DATA) delays only its
+	// recipient.
+	Server bool
+	// MaybeAccepted marks a failure after the end of the data was sent:
+	// the server may have taken the mail all the same.
+	MaybeAccepted bool
+	err           error
 }
 
 func (e *SendError) Error() string { return "mail: send failed: " + e.Code }
@@ -238,6 +251,9 @@ const (
 	stageMail
 	stageRcpt
 	stageData
+	// stageDataEnd waits for the answer to the end of the data; from here
+	// on the server may have taken the mail.
+	stageDataEnd
 )
 
 // deliver runs one SMTP session. The connection is always encrypted with
@@ -307,7 +323,7 @@ func (s *Service) deliver(ctx context.Context, cfg Settings, password, from, to 
 		return fail(ctx, stageData, err)
 	}
 	if err := w.Close(); err != nil {
-		return fail(ctx, stageData, err)
+		return fail(ctx, stageDataEnd, err)
 	}
 	_ = c.Quit()
 	return nil
@@ -341,10 +357,27 @@ func (c *limitedConn) Read(p []byte) (int, error) {
 
 // fail classifies err into a SendError.
 func fail(ctx context.Context, st stage, err error) *SendError {
-	return &SendError{Code: classify(ctx, st, err), err: err}
+	code, temporary := classify(ctx, st, err)
+	var protoErr *textproto.Error
+	server := temporary && (code == CodeTimeout || code == CodeUnreachable || st < stageRcpt ||
+		errors.As(err, &protoErr) && protoErr.Code == 421)
+	return &SendError{Code: code, Temporary: temporary, Server: server, MaybeAccepted: st == stageDataEnd, err: err}
 }
 
-func classify(ctx context.Context, st stage, err error) string {
+// classify returns the code of err and whether it is temporary.
+func classify(ctx context.Context, st stage, err error) (string, bool) {
+	code := classifyCode(ctx, st, err)
+	if code == CodeTimeout || code == CodeUnreachable {
+		return code, true
+	}
+	var protoErr *textproto.Error
+	if errors.As(err, &protoErr) && protoErr.Code >= 400 && protoErr.Code <= 499 {
+		return code, true
+	}
+	return code, false
+}
+
+func classifyCode(ctx context.Context, st stage, err error) string {
 	var (
 		certErr  *tls.CertificateVerificationError
 		unknown  x509.UnknownAuthorityError

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/mail-status.v1.json",
+  "title": "VereinOS status of a module mail (mail-status.v1)",
+  "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/mail/{id} (sdk/mail.md) for a message of the asking module; any other id is 404. No address, subject or text. The core keeps the status 90 days after the message was queued.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "code"],
+  "properties": {
+    "status": { "enum": ["queued", "sent", "failed", "no_address"], "description": "queued: waiting or tried again later after a temporary failure; sent: the server of the club's mailbox took it; failed: final failure; no_address: the member has no address the core may use (the module may send a letter instead)." },
+    "code": { "type": ["string", "null"], "pattern": "^[a-z_]{1,32}$", "description": "For failed the reason, e.g. recipient_rejected, timeout, unreachable, auth_failed, not_configured, module_removed (the module was removed or lost core.mail.send before the mail went out); null otherwise." }
+  }
+}

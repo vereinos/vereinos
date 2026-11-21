@@ -30,6 +30,8 @@ test('Mitglieder', async ({ page, vos }) => {
   await expect(list.getByRole('link')).toHaveCount(MEMBERS.length + 1);
 
   const anna = MEMBERS[0]!;
+  // An objection to club mail, played: the hint at the member.
+  await page.route('**/api/v1/mail/objections/*', (route) => route.fulfill({ json: { since: '2026-11-01T09:00:00Z', source: 'self' } }));
   await list.getByRole('link', { name: t('members.list.name', { family: anna.family_name, given: anna.given_name }) }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('members.edit.title') })).toBeVisible();
   await expect(page.getByLabel(t('members.form.givenName'))).toHaveValue(anna.given_name);

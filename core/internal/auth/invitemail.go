@@ -27,13 +27,29 @@ const actionInviteMail = "invite.mail"
 // reads no address.
 type InviteMailer interface {
 	// InviteMailStatus tells whether an invitation of memberID can go by
-	// mail: "" if so, else InviteMailNotConfigured or InviteMailNoAddress.
+	// mail: "" if so, else InviteMailNotConfigured, InviteMailPasswordMissing
+	// or InviteMailNoAddress.
 	InviteMailStatus(ctx context.Context, memberID string) (string, error)
 	// SendInvite sends link, valid until expiresAt, in lang to the member
 	// for the account by and returns one of the InviteMail* results or a
 	// code of mail.SendError. It logs nothing that names the member, the
 	// address or the link.
 	SendInvite(ctx context.Context, by, memberID, link string, expiresAt time.Time, lang string) string
+}
+
+// InviteRetrier is an InviteMailer that also tells how long an account
+// waits after InviteMailRateLimited (invitemail.Mailer).
+type InviteRetrier interface {
+	InviteRetryAfter(by string) time.Duration
+}
+
+// InviteMailRetryAfter returns how long the account by waits until its
+// next invitation mail may go; 0 if unknown.
+func (s *Service) InviteMailRetryAfter(by string) time.Duration {
+	if r, ok := s.inviteMailer.(InviteRetrier); ok {
+		return r.InviteRetryAfter(by)
+	}
+	return 0
 }
 
 // SetInviteMailer sets the mailer of invitations. Without one, every

@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DataExportPanel } from '@/components/data-export-panel';
+import { OwnMailObjection } from '@/components/mail-objection';
 import { PageHeading } from '@/components/page-heading';
 
 /**
@@ -23,6 +24,7 @@ export function MyDataPage() {
         <p className="text-body-medium">{t('dataExport.page.what')}</p>
         <DataExportPanel />
       </section>
+      <OwnMailObjection />
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
   MAX_SUBJECT,
   MAX_TEXT,
   previewBroadcast,
+  RIGHT_MAIL_BROADCAST,
   saveIntro,
   sendBroadcast,
   type Preview,
@@ -41,15 +42,19 @@ type Load =
 type Step = 'target' | 'text' | 'preview';
 
 interface Draft {
-  /** "department:<id>" or "group:<id>"; "" while none is chosen. */
+  /** "department:<id>", "group:<id>" or CLUB (only mandatory); "" while none is chosen. */
   target: string;
   subject: string;
   text: string;
+  /** A mandatory notice under the statutes: also to members who objected. */
+  mandatory: boolean;
 }
 
-const EMPTY: Draft = { target: '', subject: '', text: '' };
+const EMPTY: Draft = { target: '', subject: '', text: '', mandatory: false };
+const CLUB = 'club:';
 
-function parseTarget(value: string): Target | null {
+function parseTarget(value: string, mandatory: boolean): Target | null {
+  if (value === CLUB) return mandatory ? { kind: 'club', id: '' } : null;
   const [kind, id] = value.split(':', 2);
   if ((kind !== 'department' && kind !== 'group') || !id) return null;
   return { kind, id };
@@ -198,6 +203,7 @@ function IntroCard({ onDone, onLater, onNotNow }: { onDone: () => void; onLater:
         <li>{t('broadcast.wizard.stored')}</li>
         <li>{t('broadcast.wizard.scope')}</li>
         <li>{t('broadcast.wizard.mandatory')}</li>
+        <li>{t('broadcast.wizard.retry')}</li>
       </ul>
       <div className="flex flex-wrap gap-3">
         <Button onClick={onDone}>{t('broadcast.wizard.start')}</Button>
@@ -238,6 +244,8 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp);
+  // Mandatory notices only with the right club-wide, not within a scope.
+  const clubWide = grantsHave(useGrants(), RIGHT_MAIL_BROADCAST);
   const [step, setStep] = useState<Step>('target');
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({});
@@ -248,6 +256,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const lang = sourceLanguage(i18n.language);
   const targetId = useId();
+  const mandatoryHintId = useId();
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
 
@@ -270,7 +279,9 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
     stepHeading.current?.focus();
   }, [step]);
 
+  const mandatory = clubWide && draft.mandatory;
   const options = [
+    ...(mandatory ? [{ value: CLUB, name: t('broadcast.target.club'), kind: 'club' as const }] : []),
     ...targets.departments.map((d) => ({ value: `department:${d.id}`, name: d.name, kind: 'department' as const })),
     ...targets.groups.map((g) => ({ value: `group:${g.id}`, name: g.name, kind: 'group' as const })),
   ];
@@ -281,6 +292,12 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
     setErrors((e) => ({ ...e, [key]: undefined }));
   }
 
+  function setMandatory(on: boolean) {
+    // "All members" exists only for a mandatory notice.
+    setDraft((d) => ({ ...d, mandatory: on, target: !on && d.target === CLUB ? '' : d.target }));
+    setErrors((e) => ({ ...e, target: undefined }));
+  }
+
   function errorText(err: unknown): string {
     if (err instanceof ApiError) {
       if (err.status === 401) {
@@ -288,9 +305,15 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
         return '';
       }
       const known = ['not_found', 'rate_limited', 'no_recipients', 'not_configured', 'password_missing', 'forbidden', 'network'];
-      if (err.code === 'rate_limited' && ['recipients', 'per_day', 'queued'].includes(err.fields.limit ?? '')) {
-        return t(`broadcast.error.limit.${err.fields.limit}`);
+      const max: unknown = (err.fields as Record<string, unknown>).max;
+      if (
+        err.code === 'rate_limited' &&
+        ['recipients', 'per_day', 'queued'].includes(err.fields.limit ?? '') &&
+        typeof max === 'number'
+      ) {
+        return t(`broadcast.error.limit.${err.fields.limit}`, { max: new Intl.NumberFormat(i18n.language).format(max) });
       }
+      if (err.code === 'forbidden' && mandatory) return t('broadcast.error.mandatoryForbidden');
       if (known.includes(err.code)) return t(`broadcast.error.${err.code}`);
     }
     return t('broadcast.error.generic');
@@ -310,6 +333,12 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
         for (const [field, code] of Object.entries(err.fields)) {
           if (field === 'subject' || field === 'text') next[field] = t(`broadcast.field.${code}`, t('broadcast.field.invalid'));
         }
+        if (err.fields.target && !next.subject && !next.text) {
+          setErrors({ target: t('broadcast.field.chooseTarget') });
+          setStep('target');
+          setMessage({ ok: false, text: t('broadcast.error.target') });
+          return;
+        }
         setErrors(next);
         setStep('text');
         setMessage({ ok: false, text: t('broadcast.error.fields') });
@@ -324,7 +353,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
 
   function toText(e: FormEvent) {
     e.preventDefault();
-    if (!parseTarget(draft.target)) {
+    if (!parseTarget(draft.target, mandatory)) {
       setErrors({ target: t('broadcast.field.chooseTarget') });
       return;
     }
@@ -341,20 +370,20 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
       setErrors(next);
       return;
     }
-    const target = parseTarget(draft.target);
+    const target = parseTarget(draft.target, mandatory);
     if (!target) return;
     void run(async () => {
-      setPreview(await previewBroadcast(target));
+      setPreview(await previewBroadcast(target, mandatory));
       setStep('preview');
     });
   }
 
   function send() {
     setConfirm(false);
-    const target = parseTarget(draft.target);
+    const target = parseTarget(draft.target, mandatory);
     if (!target) return;
     void run(async () => {
-      await withReauth(() => sendBroadcast({ target, subject: draft.subject, text: draft.text, lang }));
+      await withReauth(() => sendBroadcast({ target, subject: draft.subject, text: draft.text, lang, mandatory }));
       setDraft(EMPTY);
       setPreview(null);
       setStep('target');
@@ -364,10 +393,13 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
   }
 
   const stepNumber = { target: 1, text: 2, preview: 3 }[step];
-  const footer = [
-    t(club ? 'broadcast.footer.member' : 'broadcast.footer.memberNoClub', { club, target: targetName }),
-    t('broadcast.footer.unsubscribe'),
-  ];
+  const footer = mandatory
+    ? [t(club ? 'broadcast.footer.mandatory' : 'broadcast.footer.mandatoryNoClub', { club })]
+    : [
+        t(club ? 'broadcast.footer.member' : 'broadcast.footer.memberNoClub', { club, target: targetName }),
+        t('broadcast.footer.unsubscribe'),
+      ];
+  const toClub = draft.target === CLUB;
   return (
     <section aria-labelledby={`${targetId}-h`} className="flex flex-col gap-4">
       <p className="text-body-medium text-on-surface-variant">{t('broadcast.step', { n: stepNumber, of: 3 })}</p>
@@ -376,6 +408,25 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
           <h2 id={`${targetId}-h`} ref={stepHeading} tabIndex={-1} className="text-title-large focus:outline-hidden">
             {t('broadcast.target.title')}
           </h2>
+          {clubWide && (
+            <div className="flex flex-col gap-1" data-mandatory>
+              <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small px-2 hover:bg-on-surface/8">
+                <span className="text-body-large">{t('broadcast.mandatory.label')}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  name="mandatory"
+                  checked={draft.mandatory}
+                  aria-describedby={mandatoryHintId}
+                  onChange={(e) => setMandatory(e.target.checked)}
+                  className="size-5 shrink-0 accent-primary"
+                />
+              </label>
+              <p id={mandatoryHintId} className="px-2 text-body-medium text-on-surface-variant">
+                {t('broadcast.mandatory.hint')}
+              </p>
+            </div>
+          )}
           {options.length === 0 ? (
             <p className="text-body-large" data-no-targets>
               {t('broadcast.target.none')}
@@ -395,6 +446,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
                 className={selectClass}
               >
                 <option value="">{t('broadcast.target.choose')}</option>
+                {mandatory && <option value={CLUB}>{t('broadcast.target.club')}</option>}
                 {targets.departments.length > 0 && (
                   <optgroup label={t('broadcast.target.departments')}>
                     {options
@@ -446,7 +498,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
           />
           <TextAreaField
             label={t('broadcast.text.text')}
-            hint={t('broadcast.text.textHint')}
+            hint={t(mandatory ? 'broadcast.text.textHintMandatory' : 'broadcast.text.textHint')}
             name="text"
             rows={10}
             maxLength={MAX_TEXT}
@@ -470,18 +522,28 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
             {t('broadcast.preview.title')}
           </h2>
           <ul className="flex flex-col gap-1 text-body-large" data-counts>
-            <li>{t('broadcast.preview.recipients', { count: preview.recipients, target: targetName })}</li>
+            <li>
+              {toClub
+                ? t('broadcast.preview.recipientsClub', { count: preview.recipients })
+                : t('broadcast.preview.recipients', { count: preview.recipients, target: targetName })}
+            </li>
             <li>{t('broadcast.preview.noAddress', { count: preview.noAddress })}</li>
             <li>{t('broadcast.preview.objected', { count: preview.objected })}</li>
           </ul>
-          {preview.objected > 0 && <p className="text-body-large">{t('broadcast.preview.objectedNote')}</p>}
+          {preview.objected > 0 && (
+            <p className="text-body-large" data-objected-note>
+              {t(mandatory ? 'broadcast.preview.objectedMandatory' : 'broadcast.preview.objectedNote')}
+            </p>
+          )}
           <div className="flex flex-col gap-2 rounded-medium border border-outline-variant p-4">
             <p className="text-title-medium break-words">{draft.subject}</p>
             <p className="text-body-medium break-words whitespace-pre-wrap">{draft.text}</p>
             <p className="text-body-small text-on-surface-variant" data-footer>
               {t('broadcast.preview.footerLabel')}
             </p>
-            <p className="text-body-medium whitespace-pre-wrap text-on-surface-variant">{footer.join('\n')}</p>
+            <p className="text-body-medium break-words whitespace-pre-wrap text-on-surface-variant" data-footer-text>
+              {footer.join('\n')}
+            </p>
           </div>
           {preview.recipients === 0 && <p className="text-body-large">{t('broadcast.preview.nobody')}</p>}
           <div className="flex flex-wrap gap-3">
@@ -507,7 +569,9 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
       </div>
       <Dialog open={confirm} title={t('broadcast.confirm.title')} onClose={() => setConfirm(false)} role="alertdialog">
         <p className="text-body-medium">
-          {t('broadcast.confirm.text', { count: preview?.recipients ?? 0, target: targetName })}
+          {toClub
+            ? t('broadcast.confirm.textClub', { count: preview?.recipients ?? 0 })
+            : t('broadcast.confirm.text', { count: preview?.recipients ?? 0, target: targetName })}
         </p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirm(false)}>
@@ -560,8 +624,13 @@ function RunList({ runs, onChanged }: { runs: Run[]; onChanged: () => Promise<vo
             <li key={r.id} className="flex flex-col gap-2 rounded-medium border border-outline-variant p-4" data-run>
               <p className="flex items-start gap-2 text-title-medium break-words">
                 <Mail aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
-                {r.targetName || t('broadcast.runs.deletedTarget')}
+                {r.target.kind === 'club' ? t('broadcast.target.club') : r.targetName || t('broadcast.runs.deletedTarget')}
               </p>
+              {r.mandatory && (
+                <p className="self-start rounded-small bg-tertiary-container px-3 py-1 text-label-large text-on-tertiary-container" data-run-mandatory>
+                  {t('broadcast.runs.mandatory')}
+                </p>
+              )}
               <p className="text-body-medium">
                 {t(`broadcast.status.${r.status}`)} · {when.format(new Date(r.createdAt))}
               </p>
@@ -574,6 +643,11 @@ function RunList({ runs, onChanged }: { runs: Run[]; onChanged: () => Promise<vo
                   noAddress: r.skippedNoAddress,
                 })}
               </p>
+              {r.retryAt && (
+                <p className="text-body-medium" data-run-retry>
+                  {t('broadcast.runs.retry', { time: when.format(new Date(r.retryAt)) })}
+                </p>
+              )}
               {isOpen(r) && (
                 <Button variant="outline" className="self-start" onClick={() => setCancelling(r)}>
                   {t('broadcast.runs.cancel')}

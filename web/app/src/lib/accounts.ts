@@ -79,12 +79,14 @@ export interface IssuedInvite extends Invite {
    * a failed delivery (SEND_ERRORS in lib/mail).
    */
   mail?: string;
+  /** With mail rate_limited: seconds until the next mail may go. */
+  retryAfter?: number;
 }
 
 /** Whether an invitation can go by mail; never the address itself. */
 export interface InviteMailStatus {
   available: boolean;
-  reason: 'not_configured' | 'no_address' | null;
+  reason: 'not_configured' | 'password_missing' | 'no_address' | null;
   /** A department leader set the address last; false from an older core. */
   addressFromScope: boolean;
 }
@@ -163,6 +165,8 @@ export async function createInvite(memberId: string, mail?: { lang: string }): P
   }
   const issued: IssuedInvite = { ...invite, link: body.link, qr: { size: qr.size, modules: qr.modules } };
   if (isString(body.mail)) issued.mail = body.mail;
+  const retry = ((body.fields ?? {}) as Record<string, unknown>).retry_after;
+  if (typeof retry === 'number' && retry > 0) issued.retryAfter = retry;
   return issued;
 }
 
@@ -170,7 +174,7 @@ export async function createInvite(memberId: string, mail?: { lang: string }): P
 export async function inviteMailStatus(memberId: string, signal?: AbortSignal): Promise<InviteMailStatus> {
   const body = (await apiCall('GET', `${BASE}/invites/mail?member_id=${encodeURIComponent(memberId)}`, undefined, signal)) as Record<string, unknown>;
   const reason = body.reason;
-  if (typeof body.available !== 'boolean' || !(reason === null || reason === 'not_configured' || reason === 'no_address')) {
+  if (typeof body.available !== 'boolean' || !(reason === null || reason === 'not_configured' || reason === 'password_missing' || reason === 'no_address')) {
     throw new ApiError(200, 'invalid_response');
   }
   return { available: body.available, reason, addressFromScope: body.address_from_scope === true };

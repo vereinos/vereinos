@@ -24,6 +24,12 @@ When you switch the encryption, the page suggests the usual port. If your provid
 
 The password field stays empty after saving. "Password set" shows that one is stored. If you leave the field empty, it stays unchanged.
 
+## How fast VereinOS sends {#drosselung}
+
+Under **Advanced** you set how many emails VereinOS sends through your mailbox at most per minute (1 to 60, default 20) and per hour (0 means no limit). This counts club mail and mail from modules together. Many providers limit how much a mailbox may send: web hosts often 100 to 500 emails an hour, free email providers often just a few hundred a day. Check your provider's terms and set the hourly limit a little below. A large club mail then takes longer, but your mailbox does not get blocked.
+
+If the server is briefly in trouble or slows down (for instance "too many connections"), VereinOS tries the email again later: after 1, 5, 15 and 60 minutes. If the fifth try fails too, the email counts as not delivered. If the whole server is in trouble, VereinOS pauses all sending for at most 5 minutes each time. If only one mailbox is full or only one recipient slows down, only that email waits; the others go on. If the server rejects an address for good, there is no new try.
+
 ## Test email {#test}
 
 Under "Send a test email" you enter an address VereinOS sends a short, neutral message to. If it arrives, the mailbox works. Check the spam folder too. You can send up to five test emails per hour.
@@ -34,11 +40,11 @@ The test email uses the **saved** details. If you changed something, save first.
 
 If the mailbox is set up and an email address is stored with the member, the **Invite** dialog (edit member → access to the administration) asks with the switch **Send link by e-mail** whether VereinOS sends the invitation link to that address right away. The switch is on. Afterwards the dialog shows whether the email went out, and always the link and the QR code as well. If no email went out, the invitation is valid all the same: pass on the link yourself.
 
-VereinOS sends invitations only to the address stored with the member, never to another one. The email names the club, the link and until when it is valid, but not who invited. At most 30 invitations per account and 100 in all go out by email per hour. If the address is missing, add it to the member; the administration turns on the field Email under the member details.
+VereinOS sends invitations only to the address stored with the member, never to another one. The email names the club, the link and until when it is valid, but not who invited. At most 30 invitations per account and 100 in all go out by email per hour; when the limit is reached, the dialog says in how many minutes it works again. If the address is missing, there are two reasons: none is entered at the member (add it there), or the field Email is turned off for the club (the administration turns it on under the member details). **Announce the invitation beforehand,** for instance at training, in the group or by phone. An unexpected email with a link easily looks like phishing, and some people delete it unread.
 
 ## Club mail {#rundmail}
 
-How to write to the members of a department or group is under [Club mail](/hilfe/rundmail).
+How to write to the members of a department or group is under [Club mail](/hilfe/rundmail), including the mandatory notice to all members. Modules such as fee management can write to single members through your mailbox, for instance to announce a direct debit. The module needs the permission **Send e-mails**, which you see when you install it. The module never sees the addresses; VereinOS fills them in only when sending and adds which module the email comes from. Such emails are single notices and also reach members who unsubscribed from club mail.
 
 ## If it does not work {#fehler}
 

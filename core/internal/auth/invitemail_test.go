@@ -37,6 +37,8 @@ type mailCall struct {
 
 func (f *fakeMailer) InviteMailStatus(context.Context, string) (string, error) { return f.status, nil }
 
+func (f *fakeMailer) InviteRetryAfter(string) time.Duration { return 90*time.Second + time.Millisecond }
+
 func (f *fakeMailer) SendInvite(ctx context.Context, by, memberID, link string, expiresAt time.Time, lang string) string {
 	var n int
 	_ = f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM invitations WHERE member_id = ?`, memberID).Scan(&n)
@@ -124,6 +126,15 @@ func TestInviteMailFailureKeepsInvitation(t *testing.T) {
 			}
 			if got := e.entries(actionInviteMail); len(got) != 1 || got[0].Details["result"] != result {
 				t.Fatalf("invite.mail entries %v", got)
+			}
+			// AC 10: a limited mail says when the next one may go.
+			fields, _ := r.body["fields"].(map[string]any)
+			if result == InviteMailRateLimited {
+				if r.Header().Get("Retry-After") != "91" || fields["retry_after"] != 91.0 {
+					t.Fatalf("Retry-After %q, fields %v", r.Header().Get("Retry-After"), fields)
+				}
+			} else if fields != nil || r.Header().Get("Retry-After") != "" {
+				t.Fatalf("retry_after without limit: %v", r.body)
 			}
 		})
 	}

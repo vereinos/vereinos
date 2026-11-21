@@ -596,15 +596,19 @@
       "creating": "Wird erstellt …",
       "mail": {
         "sent": "Die Einladung ist per E-Mail an die hinterlegte Adresse gegangen.",
-        "noAddress": "Für dieses Mitglied ist keine E-Mail-Adresse hinterlegt. Trag sie am Mitglied ein, dann kann die nächste Einladung per E-Mail gehen.",
+        "noAddress": "Für dieses Mitglied geht keine E-Mail: Entweder ist am Mitglied keine E-Mail-Adresse eingetragen, oder das Feld E-Mail ist für den Verein ausgeschaltet. Trag die Adresse am Mitglied ein, dann kann die nächste Einladung per E-Mail gehen.",
         "notConfigured": "Das Vereinspostfach ist nicht eingerichtet, darum geht keine Einladung per E-Mail.",
-        "passwordMissing": "Das Passwort des Vereinspostfachs lässt sich nicht mehr lesen, darum ging keine E-Mail.",
+        "passwordMissing": "Das Passwort des Vereinspostfachs lässt sich nicht mehr lesen, darum geht keine E-Mail. Es muss unter {{path}} neu eingegeben werden.",
         "rateLimited": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet.",
         "failed": "Die E-Mail wurde nicht gesendet.",
         "passOn": "Die Einladung gilt trotzdem: Gib den Link unten selbst weiter.",
         "setup": "Vereinspostfach einrichten",
-        "check": "Vereinspostfach prüfen"
-      }
+        "check": "Vereinspostfach prüfen",
+        "toMember": "Zum Mitglied",
+        "rateLimitedWait_one": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet, in etwa {{count}} Minute ist es erneut möglich.",
+        "rateLimitedWait_other": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet, in etwa {{count}} Minuten ist es erneut möglich."
+      },
+      "creatingAndSending": "Einladung wird erstellt und gesendet …"
     },
     "notice": {
       "revoked": "Einladung widerrufen. Der Link funktioniert nicht mehr.",
@@ -1996,6 +2000,12 @@
       "sender_name": {
         "too_long": "Bitte höchstens 100 Zeichen.",
         "invalid_chars": "Bitte ohne Zeilenumbrüche oder Steuerzeichen."
+      },
+      "per_minute": {
+        "invalid": "Bitte eine ganze Zahl von 1 bis 60."
+      },
+      "per_hour": {
+        "invalid": "Bitte eine ganze Zahl von 0 bis 3600."
       }
     },
     "error": {
@@ -2037,7 +2047,15 @@
       "passwordMissing": "Das gespeicherte Passwort lässt sich nicht mehr lesen. Gib es oben neu ein, speichere und sende die Test-Mail noch einmal."
     },
     "empty": "Noch nichts eingerichtet. Die Angaben bekommst du von deinem E-Mail-Anbieter, meist im Kundenmenü unter „E-Mail“ oder „Postfach“.",
-    "saveHint": "Beim Speichern fragt VereinOS noch einmal nach deinem Passkey oder Code."
+    "saveHint": "Beim Speichern fragt VereinOS noch einmal nach deinem Passkey oder Code.",
+    "advanced": {
+      "title": "Erweitert",
+      "intro": "Anbieter begrenzen, wie viele E-Mails ein Postfach senden darf, viele geteilte Postfächer etwa 100 bis 500 pro Stunde. Prüfe die Grenzen deines Anbieters und bleib etwas darunter, sonst lehnt der Server E-Mails ab.",
+      "perMinute": "E-Mails pro Minute",
+      "perMinuteHint": "1 bis 60. Standard: 20.",
+      "perHour": "E-Mails pro Stunde",
+      "perHourHint": "0 bis 3600. 0 heißt: keine Grenze pro Stunde."
+    }
   },
   "modules": {
     "title": "Module",
@@ -4746,13 +4764,14 @@
       "objection": "Unter jeder Rundmail steht ein Link zum Abmelden. Wer sich abmeldet, bekommt keine Rundmails mehr.",
       "stored": "Betreff und Text werden nach dem Versand gelöscht. Es bleiben nur Zahlen: wie viele E-Mails rausgingen.",
       "scope": "Du kannst nur an die Abteilungen schreiben, für die du das Recht hast. Gruppen gehen nur mit dem Recht für den ganzen Verein.",
-      "mandatory": "Die Rundmail ist für freiwillige Mitteilungen. Einladungen zur Mitgliederversammlung und andere Mitteilungen, die die Satzung vorschreibt, schickst du bitte auf dem Weg, den die Satzung vorsieht: Wer Rundmails abbestellt hat, bekommt sie hier nicht.",
+      "mandatory": "Die Rundmail ist für freiwillige Mitteilungen; wer abbestellt hat, bekommt sie nicht. Mitteilungen, die die Satzung vorschreibt, etwa die Einladung zur Mitgliederversammlung, schickst du mit dem Recht für den ganzen Verein als „Pflichtmitteilung nach Satzung“: Die bekommen alle Mitglieder mit Adresse. Ohne dieses Recht schick sie bitte auf dem Weg, den die Satzung vorsieht.",
       "start": "Verstanden, los geht's",
       "later": "Später",
       "notNow": "Jetzt nicht",
       "laterNote": "Die Erklärung kommt beim nächsten Öffnen wieder.",
       "notNowNote": "Die Erklärung kommt nicht mehr von selbst. Du findest sie jederzeit unter „Regeln anzeigen“.",
-      "show": "Regeln anzeigen"
+      "show": "Regeln anzeigen",
+      "retry": "Hakt der Mailserver kurz, versucht VereinOS die betroffenen E-Mails automatisch erneut, nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht, gilt die E-Mail als nicht zugestellt. VereinOS sendet nur so schnell, wie es in den E-Mail-Einstellungen festgelegt ist, große Rundmails brauchen darum eine Weile."
     },
     "mailbox": {
       "notConfigured": "Der Verein hat noch kein E-Mail-Postfach eingerichtet. Ohne Postfach kann VereinOS keine Rundmail verschicken.",
@@ -4767,14 +4786,16 @@
       "departments": "Abteilungen (mit Unterabteilungen)",
       "groups": "Gruppen",
       "hint": "Ausgetretene Mitglieder bekommen nichts.",
-      "none": "Es gibt keine Abteilung und keine Gruppe, an die du schreiben kannst."
+      "none": "Es gibt keine Abteilung und keine Gruppe, an die du schreiben kannst.",
+      "club": "Alle Mitglieder"
     },
     "text": {
       "title": "Was möchtest du schreiben?",
       "to": "An: {{target}}",
       "subject": "Betreff",
       "text": "Text",
-      "textHint": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis mit Abmeldelink an."
+      "textHint": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis mit Abmeldelink an.",
+      "textHintMandatory": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis an, dass dies eine Pflichtmitteilung nach Satzung ist."
     },
     "preview": {
       "title": "Vorschau",
@@ -4786,18 +4807,25 @@
       "objected_other": "{{count}} Mitglieder haben Rundmails abbestellt.",
       "objectedNote": "Wer abbestellt hat, bekommt auch diese Rundmail nicht. Ist sie wichtig, erreiche diese Mitglieder auf anderem Weg, etwa per Brief oder Telefon.",
       "footerLabel": "Diesen Hinweis fügt VereinOS unten an:",
-      "nobody": "Niemand würde die Rundmail bekommen. Wähle eine andere Abteilung oder Gruppe."
+      "nobody": "Niemand würde die Rundmail bekommen. Wähle eine andere Abteilung oder Gruppe.",
+      "recipientsClub_one": "{{count}} Mitglied bekommt die Pflichtmitteilung.",
+      "recipientsClub_other": "{{count}} Mitglieder bekommen die Pflichtmitteilung.",
+      "objectedMandatory": "Sie bekommen diese Pflichtmitteilung trotzdem, die Zahl ist oben schon mitgezählt."
     },
     "footer": {
       "member": "Du bekommst diese Rundmail als Mitglied von {{club}}, {{target}}.",
       "memberNoClub": "Du bekommst diese Rundmail als Mitglied, {{target}}.",
-      "unsubscribe": "Keine Rundmails mehr bekommen: <persönlicher Link>"
+      "unsubscribe": "Keine Rundmails mehr bekommen: <persönlicher Link>",
+      "mandatory": "Diese Mitteilung bekommst du als Mitglied von {{club}} nach der Satzung, auch wenn du Rundmails abbestellt hast.",
+      "mandatoryNoClub": "Diese Mitteilung bekommst du als Mitglied nach der Satzung, auch wenn du Rundmails abbestellt hast."
     },
     "confirm": {
       "title": "Rundmail senden?",
       "text_one": "Die Rundmail geht an {{count}} Mitglied von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
       "text_other": "Die Rundmail geht an {{count}} Mitglieder von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
-      "send": "Jetzt senden"
+      "send": "Jetzt senden",
+      "textClub_one": "Die Pflichtmitteilung geht an {{count}} Mitglied. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
+      "textClub_other": "Die Pflichtmitteilung geht an {{count}} Mitglieder. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen."
     },
     "field": {
       "required": "Bitte ausfüllen.",
@@ -4811,17 +4839,19 @@
       "forbidden": "Dir fehlt das Recht „Rundmail senden“.",
       "fields": "Bitte prüfe Betreff und Text.",
       "not_found": "Diese Abteilung oder Gruppe gibt es nicht oder sie liegt nicht in deinem Bereich.",
-      "rate_limited": "Gerade geht keine weitere Rundmail: höchstens 5 am Tag je Person, 3 dürfen gleichzeitig warten, und höchstens 2 000 Empfänger. Versuche es später erneut.",
+      "rate_limited": "Gerade geht keine weitere Rundmail, eine Grenze ist erreicht. Versuche es später erneut.",
       "limit": {
-        "recipients": "An so viele Mitglieder geht keine Rundmail: höchstens 2 000 Empfänger. Wähle eine kleinere Abteilung oder Gruppe.",
-        "per_day": "Du hast in den letzten 24 Stunden schon 5 Rundmails angelegt. Mehr geht nicht, versuche es morgen erneut.",
-        "queued": "Gerade warten schon 3 Rundmails auf den Versand. Versuche es in ein paar Minuten erneut."
+        "recipients": "An so viele Mitglieder geht keine Rundmail: höchstens {{max}} Empfänger. Wähle eine kleinere Abteilung oder Gruppe.",
+        "per_day": "Du hast in den letzten 24 Stunden schon {{max}} Rundmails angelegt. Mehr geht nicht, versuche es morgen erneut.",
+        "queued": "Gerade warten schon {{max}} Rundmails auf den Versand. Versuche es in ein paar Minuten erneut."
       },
       "no_recipients": "Niemand würde die Rundmail bekommen.",
       "not_configured": "Der Verein hat kein E-Mail-Postfach eingerichtet.",
       "password_missing": "Das Passwort des Vereinspostfachs fehlt.",
       "network": "Keine Verbindung zum Server. Bitte versuche es erneut.",
-      "generic": "Das hat nicht geklappt. Bitte versuche es erneut."
+      "generic": "Das hat nicht geklappt. Bitte versuche es erneut.",
+      "mandatoryForbidden": "Pflichtmitteilungen brauchen das Recht „Rundmail senden“ für den ganzen Verein.",
+      "target": "Bitte wähle, an wen die Rundmail geht."
     },
     "status": {
       "queued": "Wartet",
@@ -4839,7 +4869,26 @@
       "cancelTitle": "Rundmail abbrechen?",
       "cancelText": "Bereits verschickte E-Mails bleiben verschickt. Die übrigen gehen nicht mehr raus, Betreff und Text werden gelöscht.",
       "cancelConfirm": "Rundmail abbrechen",
-      "cancelFailed": "Abbrechen hat nicht geklappt. Bitte versuche es erneut."
+      "cancelFailed": "Abbrechen hat nicht geklappt. Bitte versuche es erneut.",
+      "mandatory": "Pflichtmitteilung",
+      "retry": "Einige E-Mails werden ab {{time}} erneut versucht."
+    },
+    "mandatory": {
+      "label": "Pflichtmitteilung nach Satzung",
+      "hint": "Etwa die Einladung zur Mitgliederversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn die Satzung verlangt sie. Nur für solche Mitteilungen nutzen."
+    },
+    "objection": {
+      "title": "Rundmails",
+      "label": "Rundmails bekommen",
+      "hint": "Rundmails sind Nachrichten des Vereins an eine Abteilung oder Gruppe. Pflichtmitteilungen nach Satzung, etwa die Einladung zur Mitgliederversammlung, bekommst du auch ohne Rundmails.",
+      "since": "Abbestellt seit {{date}}.",
+      "on": "Du bekommst wieder Rundmails.",
+      "off": "Du bekommst keine Rundmails mehr.",
+      "loading": "Wird geladen …",
+      "loadError": "Ob du Rundmails bekommst, ließ sich nicht laden.",
+      "retry": "Erneut versuchen",
+      "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
+      "member": "Hat Rundmails abbestellt seit {{date}}."
     }
   },
   "unsubscribe": {

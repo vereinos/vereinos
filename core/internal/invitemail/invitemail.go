@@ -95,15 +95,15 @@ func (m *Mailer) mailboxReady(ctx context.Context) (string, error) {
 }
 
 // InviteMailStatus implements auth.InviteMailer. A mailbox whose password
-// cannot be used counts as not configured: the admin sets it up again on
-// the same page.
+// cannot be used is InviteMailPasswordMissing, so the page can say what
+// to do.
 func (m *Mailer) InviteMailStatus(ctx context.Context, memberID string) (string, error) {
 	reason, err := m.mailboxReady(ctx)
 	if err != nil {
 		return "", err
 	}
 	if reason != "" {
-		return auth.InviteMailNotConfigured, nil
+		return reason, nil
 	}
 	to, err := m.addresses.EmailOf(ctx, memberID)
 	if err != nil {
@@ -114,6 +114,10 @@ func (m *Mailer) InviteMailStatus(ctx context.Context, memberID string) (string,
 	}
 	return "", nil
 }
+
+// InviteRetryAfter implements auth.InviteRetrier: how long the account by
+// waits until its next invitation mail may go.
+func (m *Mailer) InviteRetryAfter(by string) time.Duration { return m.limit.wait(by) }
 
 // SendInvite implements auth.InviteMailer.
 func (m *Mailer) SendInvite(ctx context.Context, by, memberID, link string, expiresAt time.Time, lang string) string {

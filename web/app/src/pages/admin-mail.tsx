@@ -14,8 +14,12 @@ import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { helpHref } from '@/lib/help';
 import {
+  DEFAULT_PER_HOUR,
+  DEFAULT_PER_MINUTE,
   DEFAULT_PORTS,
   deleteMail,
+  MAX_PER_HOUR,
+  MAX_PER_MINUTE,
   getMail,
   saveMail,
   SECURITIES,
@@ -36,6 +40,8 @@ interface Form {
   password: string;
   senderName: string;
   senderAddress: string;
+  perMinute: string;
+  perHour: string;
 }
 
 const EMPTY: Form = {
@@ -46,6 +52,8 @@ const EMPTY: Form = {
   password: '',
   senderName: '',
   senderAddress: '',
+  perMinute: String(DEFAULT_PER_MINUTE),
+  perHour: String(DEFAULT_PER_HOUR),
 };
 
 function toForm(s: MailSettings | null): Form {
@@ -58,6 +66,8 @@ function toForm(s: MailSettings | null): Form {
     password: '',
     senderName: s.senderName,
     senderAddress: s.senderAddress,
+    perMinute: String(s.perMinute),
+    perHour: String(s.perHour),
   };
 }
 
@@ -70,6 +80,8 @@ const FIELD: Record<string, keyof Form> = {
   password: 'password',
   sender_name: 'senderName',
   sender_address: 'senderAddress',
+  per_minute: 'perMinute',
+  per_hour: 'perHour',
 };
 
 /** Form fields in the order of the page, with their input names. */
@@ -81,7 +93,19 @@ const ORDER: [keyof Form, string][] = [
   ['password', 'password'],
   ['senderName', 'sender_name'],
   ['senderAddress', 'sender_address'],
+  ['perMinute', 'per_minute'],
+  ['perHour', 'per_hour'],
 ];
+
+/** The fields under "Advanced", which opens when one of them has an error. */
+const ADVANCED: (keyof Form)[] = ['perMinute', 'perHour'];
+
+/** A whole number from min to max, or undefined. */
+function wholeIn(value: string, min: number, max: number): number | undefined {
+  if (!/^\d{1,4}$/.test(value)) return undefined;
+  const n = Number(value);
+  return n >= min && n <= max ? n : undefined;
+}
 
 const FIELD_CODES = ['required', 'too_long', 'invalid', 'invalid_chars'] as const;
 
@@ -112,6 +136,7 @@ export function AdminMailPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
   const inFlight = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const securityId = useId();
@@ -174,6 +199,12 @@ export function AdminMailPage() {
   function showFieldErrors(next: Partial<Record<keyof Form, string>>) {
     setFieldErrors(next);
     setError(t('mail.error.fields'));
+    if (ADVANCED.some((key) => next[key])) {
+      // Open it now, so the focus below can reach the field.
+      const details = formRef.current?.querySelector<HTMLDetailsElement>('details[data-advanced]');
+      if (details) details.open = true;
+      setAdvanced(true);
+    }
     const first = ORDER.find(([key]) => next[key]);
     if (first) formRef.current?.querySelector<HTMLElement>(`[name="${first[1]}"]`)?.focus();
   }
@@ -211,6 +242,15 @@ export function AdminMailPage() {
       showFieldErrors({ port: t('mail.field.port.invalid') });
       return;
     }
+    const perMinute = wholeIn(form.perMinute, 1, MAX_PER_MINUTE);
+    const perHour = wholeIn(form.perHour, 0, MAX_PER_HOUR);
+    if (perMinute === undefined || perHour === undefined) {
+      showFieldErrors({
+        perMinute: perMinute === undefined ? t('mail.field.per_minute.invalid') : undefined,
+        perHour: perHour === undefined ? t('mail.field.per_hour.invalid') : undefined,
+      });
+      return;
+    }
     void run(async () => {
       const saved = await withReauth(() =>
         saveMail({
@@ -221,6 +261,8 @@ export function AdminMailPage() {
           password: form.password === '' ? undefined : form.password,
           senderName: form.senderName.trim(),
           senderAddress: form.senderAddress.trim(),
+          perMinute,
+          perHour,
         }),
       );
       setLoad({ state: 'ready', settings: saved });
@@ -377,6 +419,39 @@ export function AdminMailPage() {
           error={fieldErrors.senderAddress}
           onChange={(e) => set('senderAddress')(e.target.value)}
         />
+        <details
+          open={advanced}
+          onToggle={(e) => setAdvanced(e.currentTarget.open)}
+          className="rounded-medium bg-surface-container-low"
+          data-advanced=""
+        >
+          <summary className="min-h-12 cursor-pointer content-center rounded-medium px-4 text-label-large text-primary focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring">
+            {t('mail.advanced.title')}
+          </summary>
+          <div className="flex flex-col gap-4 px-4 pb-4">
+            <p className="text-body-medium text-on-surface-variant">{t('mail.advanced.intro')}</p>
+            <TextField
+              label={t('mail.advanced.perMinute')}
+              hint={t('mail.advanced.perMinuteHint')}
+              name="per_minute"
+              inputMode="numeric"
+              maxLength={2}
+              value={form.perMinute}
+              error={fieldErrors.perMinute}
+              onChange={(e) => set('perMinute')(e.target.value.trim())}
+            />
+            <TextField
+              label={t('mail.advanced.perHour')}
+              hint={t('mail.advanced.perHourHint')}
+              name="per_hour"
+              inputMode="numeric"
+              maxLength={4}
+              value={form.perHour}
+              error={fieldErrors.perHour}
+              onChange={(e) => set('perHour')(e.target.value.trim())}
+            />
+          </div>
+        </details>
         <div aria-live="polite" className="text-body-medium empty:hidden">
           {status}
         </div>

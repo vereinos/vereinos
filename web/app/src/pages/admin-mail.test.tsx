@@ -141,12 +141,57 @@ describe('admin mail page', () => {
       sender_address: 'verein@verein.example',
       sender_name: 'TSV',
       password: PASSWORD,
+      per_minute: 20,
+      per_hour: 0,
     });
     expect(main().textContent).toContain('Gespeichert. Schicke jetzt eine Test-Mail');
     expect(main().querySelector('[data-password-set]')?.textContent).toBe('Passwort gesetzt');
     expect(field('password')?.value).toBe('');
     expect(main().innerHTML).not.toContain(PASSWORD);
     expect(main().textContent).toContain('Test-Mail senden');
+  });
+
+  it('loads and saves the throttle under "Advanced"', async () => {
+    const { bodies } = setup({ settings: { ...CONFIGURED, per_minute: 10, per_hour: 300 } });
+    await open();
+    const details = main().querySelector<HTMLDetailsElement>('details[data-advanced]');
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('summary')?.textContent).toBe('Erweitert');
+    expect(details?.textContent).toContain('100 bis 500 pro Stunde');
+    expect(details?.textContent).toContain('0 heißt: keine Grenze pro Stunde.');
+    expect(field('per_minute')?.value).toBe('10');
+    expect(field('per_hour')?.value).toBe('300');
+    await type(field('per_minute'), '5');
+    await type(field('per_hour'), '0');
+    await submit(field('host')?.form);
+    expect(bodies[0]).toMatchObject({ per_minute: 5, per_hour: 0 });
+    expect(main().textContent).toContain('Gespeichert');
+    expect(field('per_minute')?.value).toBe('5');
+  });
+
+  it('opens "Advanced" and names a throttle field the core refuses', async () => {
+    const mock = stubApi({
+      status: STATUS,
+      routes: {
+        'GET /api/v1/mail': () => jsonResponse({ ...CONFIGURED, per_minute: 20, per_hour: 0 }),
+        'PUT /api/v1/mail': () => jsonResponse({ error: 'invalid', fields: { per_hour: 'invalid' } }, 400),
+      },
+    });
+    await open();
+    await submit(field('host')?.form);
+    expect(calls(mock)).toContain('PUT /api/v1/mail');
+    expect(main().querySelector<HTMLDetailsElement>('details[data-advanced]')?.open).toBe(true);
+    expect(main().textContent).toContain('Bitte eine ganze Zahl von 0 bis 3600.');
+    expect(document.activeElement).toBe(field('per_hour'));
+  });
+
+  it('checks the throttle before saving', async () => {
+    const { bodies } = setup({ settings: CONFIGURED });
+    await open();
+    await type(field('per_minute'), '61');
+    await submit(field('host')?.form);
+    expect(bodies).toHaveLength(0);
+    expect(main().textContent).toContain('Bitte eine ganze Zahl von 1 bis 60.');
   });
 
   it('keeps the password when the field stays empty and suggests the port of the encryption', async () => {

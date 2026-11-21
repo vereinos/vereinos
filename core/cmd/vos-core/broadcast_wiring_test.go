@@ -57,4 +57,20 @@ func TestBroadcastWiring(t *testing.T) {
 	if o, err := e.c.broadcast.ObjectionOf(t.Context(), e.mFB); err != nil || o == nil {
 		t.Fatalf("objection = %v, %v", o, err)
 	}
+	// K5-ii-b: a mandatory notice needs the right club-wide; the objection
+	// shows at the member with core.members.read; the own objection needs
+	// a session.
+	r = lead.do("POST", broadcast.Prefix+"/preview", map[string]any{"target": map[string]string{"kind": "department", "id": e.fb}, "mandatory": true})
+	if r.status != http.StatusForbidden {
+		t.Fatalf("mandatory with a scope = %d %v", r.status, r.body)
+	}
+	e.admin.want(e.admin.do("POST", broadcast.Prefix+"/preview", map[string]any{"target": map[string]string{"kind": "club"}, "mandatory": true}), http.StatusOK)
+	if r := e.admin.want(e.admin.do("GET", broadcast.ObjectionsPrefix+"/"+e.mFB, nil), http.StatusOK); r.body["source"] != "link" {
+		t.Fatalf("objection at the member = %v", r.body)
+	}
+	// The lead reads members within the scope only.
+	lead.want(lead.do("GET", broadcast.ObjectionsPrefix+"/"+e.mFB, nil), http.StatusOK)
+	lead.want(lead.do("GET", broadcast.ObjectionsPrefix+"/"+e.mTennis, nil), http.StatusNotFound)
+	other.want(other.do("GET", broadcast.ObjectionsPrefix+"/"+e.mFB, nil), http.StatusForbidden)
+	anon.want(anon.do("GET", broadcast.MyObjectionPath, nil), http.StatusUnauthorized)
 }

@@ -46,6 +46,15 @@ const (
 	MaxPasswordLen = 1024
 )
 
+// Pace of the mailbox, as in the migration 0049_mail_delivery.sql: mails
+// per minute and per hour (0 = no hourly limit).
+const (
+	DefaultPerMinute = 20
+	DefaultPerHour   = 0
+	MaxPerMinute     = 60
+	MaxPerHour       = 3600
+)
+
 // KeySize is the length of the core key in bytes (auth.KeySize).
 const KeySize = 32
 
@@ -87,7 +96,10 @@ type Settings struct {
 	SenderAddress string
 	SenderName    string
 	PasswordSet   bool
-	UpdatedAt     time.Time
+	// PerMinute and PerHour pace all mail of the core (Pacer).
+	PerMinute int
+	PerHour   int
+	UpdatedAt time.Time
 }
 
 // Input is what Update stores. Password nil keeps the stored password; a
@@ -100,6 +112,10 @@ type Input struct {
 	SenderAddress string
 	SenderName    string
 	Password      *string
+	// PerMinute and PerHour nil keep the stored values, or the defaults
+	// for a new mailbox.
+	PerMinute *int
+	PerHour   *int
 }
 
 var (
@@ -219,8 +235,9 @@ type stored struct {
 func load(ctx context.Context, q queryRower) (stored, error) {
 	var r stored
 	var updated string
-	err := q.QueryRowContext(ctx, `SELECT host, port, security, username, sender_address, sender_name, password_enc, updated_at
-		FROM mail_settings WHERE id = 1`).Scan(&r.Host, &r.Port, &r.Security, &r.Username, &r.SenderAddress, &r.SenderName, &r.sealed, &updated)
+	err := q.QueryRowContext(ctx, `SELECT host, port, security, username, sender_address, sender_name, password_enc, per_minute, per_hour, updated_at
+		FROM mail_settings WHERE id = 1`).Scan(&r.Host, &r.Port, &r.Security, &r.Username, &r.SenderAddress, &r.SenderName, &r.sealed,
+		&r.PerMinute, &r.PerHour, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return stored{}, ErrNotConfigured
 	}
@@ -283,6 +300,16 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, in Input) (Setting
 		case sealed == nil:
 			return &ValidationError{Fields: map[string]string{"password": CodeRequired}}
 		}
+		perMinute, perHour := DefaultPerMinute, DefaultPerHour
+		if configured {
+			perMinute, perHour = old.PerMinute, old.PerHour
+		}
+		if in.PerMinute != nil {
+			perMinute = *in.PerMinute
+		}
+		if in.PerHour != nil {
+			perHour = *in.PerHour
+		}
 		var changed []string
 		for _, f := range []struct {
 			name string
@@ -295,6 +322,8 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, in Input) (Setting
 			{"sender_address", !configured || old.SenderAddress != in.SenderAddress},
 			{"sender_name", old.SenderName != in.SenderName},
 			{"password", passwordChanged},
+			{"per_minute", configured && old.PerMinute != perMinute},
+			{"per_hour", configured && old.PerHour != perHour},
 		} {
 			if f.diff {
 				changed = append(changed, f.name)
@@ -302,18 +331,19 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, in Input) (Setting
 		}
 		now := s.now().UTC().Truncate(time.Second)
 		out = Settings{Host: in.Host, Port: in.Port, Security: in.Security, Username: in.Username,
-			SenderAddress: in.SenderAddress, SenderName: in.SenderName, UpdatedAt: now}
+			SenderAddress: in.SenderAddress, SenderName: in.SenderName, PerMinute: perMinute, PerHour: perHour, UpdatedAt: now}
 		if len(changed) == 0 {
 			out.UpdatedAt = old.UpdatedAt
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO mail_settings
-			(id, host, port, security, username, sender_address, sender_name, password_enc, updated_at)
-			VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+			(id, host, port, security, username, sender_address, sender_name, password_enc, per_minute, per_hour, updated_at)
+			VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET host = excluded.host, port = excluded.port, security = excluded.security,
 				username = excluded.username, sender_address = excluded.sender_address, sender_name = excluded.sender_name,
-				password_enc = excluded.password_enc, updated_at = excluded.updated_at`,
-			in.Host, in.Port, string(in.Security), in.Username, in.SenderAddress, in.SenderName, sealed, now.Format(time.RFC3339)); err != nil {
+				password_enc = excluded.password_enc, per_minute = excluded.per_minute, per_hour = excluded.per_hour,
+				updated_at = excluded.updated_at`,
+			in.Host, in.Port, string(in.Security), in.Username, in.SenderAddress, in.SenderName, sealed, perMinute, perHour, now.Format(time.RFC3339)); err != nil {
 			return fmt.Errorf("mail: update: %w", err)
 		}
 		_, err = s.log.AppendTx(ctx, tx, audit.Entry{
@@ -409,6 +439,12 @@ func validate(in Input) (Input, error) {
 		case !utf8.ValidString(p) || strings.ContainsAny(p, "\x00\r\n"):
 			fields["password"] = CodeInvalidChars
 		}
+	}
+	if in.PerMinute != nil && (*in.PerMinute < 1 || *in.PerMinute > MaxPerMinute) {
+		fields["per_minute"] = CodeInvalid
+	}
+	if in.PerHour != nil && (*in.PerHour < 0 || *in.PerHour > MaxPerHour) {
+		fields["per_hour"] = CodeInvalid
 	}
 	if len(fields) > 0 {
 		return Input{}, &ValidationError{Fields: fields}

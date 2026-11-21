@@ -38,6 +38,10 @@ export interface MailSettings {
   senderAddress: string;
   senderName: string;
   passwordSet: boolean;
+  /** Mails per minute over all senders (1–60). */
+  perMinute: number;
+  /** Mails per hour; 0 means no hourly limit (0–3600). */
+  perHour: number;
 }
 
 /** What the page saves; password undefined keeps the stored one. */
@@ -46,6 +50,12 @@ export interface MailInput extends Omit<MailSettings, 'passwordSet'> {
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
+
+/** Throttle of the core when the club set nothing else. */
+export const DEFAULT_PER_MINUTE = 20;
+export const DEFAULT_PER_HOUR = 0;
+export const MAX_PER_MINUTE = 60;
+export const MAX_PER_HOUR = 3600;
 
 /** null when nothing is set up. */
 export function toMailSettings(body: unknown): MailSettings | null {
@@ -71,6 +81,9 @@ export function toMailSettings(body: unknown): MailSettings | null {
     senderAddress: b.sender_address,
     senderName: b.sender_name,
     passwordSet: b.password_set,
+    // An older core sends no throttle.
+    perMinute: typeof b.per_minute === 'number' ? b.per_minute : DEFAULT_PER_MINUTE,
+    perHour: typeof b.per_hour === 'number' ? b.per_hour : DEFAULT_PER_HOUR,
   };
 }
 
@@ -86,6 +99,8 @@ export async function saveMail(input: MailInput): Promise<MailSettings> {
     username: input.username,
     sender_address: input.senderAddress,
     sender_name: input.senderName,
+    per_minute: input.perMinute,
+    per_hour: input.perHour,
   };
   if (input.password !== undefined) body.password = input.password;
   const s = toMailSettings(await apiCall('PUT', BASE, body));

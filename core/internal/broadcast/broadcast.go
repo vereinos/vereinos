@@ -2,10 +2,13 @@
 // department with its sub-departments or of a group, one mail per member
 // through the mailbox of the club (docs/e-mail.md, "Rundmail"). It reads
 // each address from the member only when it sends that mail, honours
-// objections (Art. 21 GDPR) set through the link in every mail, keeps
-// subject and text only while a run is open and keeps runs with their
-// counters for a year. It never logs or audits an address, a subject, a
-// text or a token.
+// objections (Art. 21 GDPR) set through the link in every mail or by the
+// member itself, keeps subject and text only while a run is open and keeps
+// runs with their counters for a year. A mandatory notice under the
+// statutes goes to every active member of the club, objection or not.
+// Temporary failures are tried again later (mail.Backoff), at the pace of
+// the mailbox (mail.Pacer). It never logs or audits an address, a subject,
+// a text or a token.
 package broadcast
 
 import (
@@ -18,6 +21,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +42,8 @@ const (
 	ActionDone      = "mail.broadcast_done"
 	ActionCancel    = "mail.broadcast_cancel"
 	ActionObjection = "mail.objection"
+	// ActionObjectionWithdrawn: the member took its objection back.
+	ActionObjectionWithdrawn = "mail.objection_withdrawn"
 )
 
 // Limits of a run.
@@ -49,10 +55,8 @@ const (
 	MaxPerDay = 5
 	// MaxQueued runs may wait for the worker at a time, of all accounts.
 	MaxQueued = 3
-	// PerMinute mails at most go out; the worker keeps the gap between
-	// two of them.
-	PerMinute = 20
-	// MaxFailuresInRow failed mails in a row end a run as aborted.
+	// MaxFailuresInRow final failures in a row end a run as aborted;
+	// temporary ones are tried again and do not count.
 	MaxFailuresInRow = 5
 	// Retention is how long a run with its counters is kept.
 	Retention = 365 * 24 * time.Hour
@@ -62,6 +66,8 @@ const (
 const (
 	TargetDepartment = "department"
 	TargetGroup      = "group"
+	// TargetClub is every active member, for a mandatory notice only.
+	TargetClub = "club"
 )
 
 // Status of a run.
@@ -77,6 +83,8 @@ const (
 const (
 	SourceLink  = "link"
 	SourceAdmin = "admin"
+	// SourceSelf: the member through its own account; it alone withdraws.
+	SourceSelf = "self"
 )
 
 // Field error codes of a ValidationError.
@@ -99,6 +107,11 @@ var (
 	ErrNoRecipients = errors.New("broadcast: no recipients")
 	// ErrFinished means the run has already ended (HTTP 409).
 	ErrFinished = errors.New("broadcast: run has ended")
+	// ErrMandatoryScoped means a mandatory notice from a caller who holds
+	// core.mail.broadcast within a scope only (HTTP 403).
+	ErrMandatoryScoped = errors.New("broadcast: a mandatory notice needs core.mail.broadcast club-wide")
+	// ErrNoMember means the account is linked to no member (HTTP 404).
+	ErrNoMember = errors.New("broadcast: account without member")
 )
 
 // ValidationError lists invalid fields with a code each, never the values.
@@ -117,9 +130,11 @@ const (
 	LimitQueued     = "queued"
 )
 
-// RateLimitError names the limit that was reached; it is ErrRateLimited.
+// RateLimitError names the limit that was reached and its value; it is
+// ErrRateLimited.
 type RateLimitError struct {
 	Limit string
+	Max   int
 }
 
 func (e *RateLimitError) Error() string { return "broadcast: rate limited: " + e.Limit }
@@ -154,6 +169,9 @@ type Options struct {
 	// Sleep waits d or until ctx ends; nil means a timer. Tests advance
 	// their clock with it.
 	Sleep func(ctx context.Context, d time.Duration) error
+	// Pacer is the pace of the mailbox, shared with every other sender of
+	// the core; nil means one of its own at the default pace.
+	Pacer *mail.Pacer
 	// Logger gets failures with codes only; nil means slog.Default().
 	Logger *slog.Logger
 }
@@ -172,10 +190,10 @@ type Service struct {
 	sleep     func(ctx context.Context, d time.Duration) error
 	logger    *slog.Logger
 	kick      chan struct{}
+	pacer     *mail.Pacer
 
 	// run serialises the steps of the worker; the fields below belong to it.
 	run      sync.Mutex
-	lastSend time.Time
 	failsRow map[string]int
 	names    map[string]string
 }
@@ -196,7 +214,7 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 	}
 	s := &Service{st: st, log: log, addresses: opts.Addresses, mailbox: opts.Mailbox, clubName: opts.ClubName,
 		tokenKey: k, publicURL: strings.TrimSuffix(opts.PublicURL, "/"), now: opts.Now, sleep: opts.Sleep, logger: opts.Logger,
-		kick: make(chan struct{}, 1), failsRow: map[string]int{}, names: map[string]string{}}
+		kick: make(chan struct{}, 1), pacer: opts.Pacer, failsRow: map[string]int{}, names: map[string]string{}}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -206,9 +224,9 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 	if s.logger == nil {
 		s.logger = slog.Default()
 	}
-	// After a restart the time of the last mail is unknown: the first one
-	// waits a full gap.
-	s.lastSend = s.now()
+	if s.pacer == nil {
+		s.pacer = mail.NewPacer(nil, s.now)
+	}
 	return s, nil
 }
 
@@ -227,7 +245,8 @@ func (s *Service) today() string { return s.now().Format(time.DateOnly) }
 
 func (s *Service) timestamp() string { return s.now().UTC().Format(time.RFC3339) }
 
-// Target is a department (with its sub-departments) or a group.
+// Target is a department (with its sub-departments), a group or, for a
+// mandatory notice, the club (ID "").
 type Target struct {
 	Kind string
 	ID   string
@@ -311,28 +330,57 @@ func (s *Service) candidates(ctx context.Context, q departments.Querier, sc acce
 			return nil, ErrNotFound
 		}
 		return ids, err
+	case t.Kind == TargetClub && t.ID == "" && sc.All:
+		return activeMembers(ctx, q, s.today())
 	}
 	return nil, ErrNotFound
 }
 
+// activeMembers returns every member who has not left on day.
+func activeMembers(ctx context.Context, q departments.Querier, day string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM members WHERE left_on IS NULL OR left_on > ? ORDER BY id`, day)
+	if err != nil {
+		return nil, fmt.Errorf("broadcast: members: %w", err)
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("broadcast: members: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // Counts is what a run would reach now: members who get the mail, and
-// those left out for want of an address or for their objection.
+// those left out for want of an address or for their objection. For a
+// mandatory notice Objected counts the members who objected, and they are
+// among Recipients or NoAddress all the same.
 type Counts struct {
 	Recipients int
 	NoAddress  int
 	Objected   int
 }
 
-// Preview counts the members of t as a run would treat them now.
-func (s *Service) Preview(ctx context.Context, sc access.Scope, t Target) (Counts, error) {
+// Preview counts the members of t as a run would treat them now; with
+// mandatory as a mandatory notice, which needs a club-wide scope.
+func (s *Service) Preview(ctx context.Context, sc access.Scope, t Target, mandatory bool) (Counts, error) {
+	if mandatory && !sc.All {
+		return Counts{}, ErrMandatoryScoped
+	}
+	if t.Kind == TargetClub && !mandatory {
+		return Counts{}, &ValidationError{Fields: map[string]string{"target": CodeInvalid}}
+	}
 	ids, err := s.candidates(ctx, s.st.DB(), sc, t)
 	if err != nil {
 		return Counts{}, err
 	}
-	return s.count(ctx, ids)
+	return s.count(ctx, ids, mandatory)
 }
 
-func (s *Service) count(ctx context.Context, ids []string) (Counts, error) {
+func (s *Service) count(ctx context.Context, ids []string, mandatory bool) (Counts, error) {
 	objected, err := s.objections(ctx)
 	if err != nil {
 		return Counts{}, err
@@ -341,7 +389,9 @@ func (s *Service) count(ctx context.Context, ids []string) (Counts, error) {
 	for _, id := range ids {
 		if objected[id] {
 			c.Objected++
-			continue
+			if !mandatory {
+				continue
+			}
 		}
 		addr, err := s.addresses.EmailOf(ctx, id)
 		if err != nil {
@@ -379,6 +429,9 @@ type NewRun struct {
 	Subject string
 	Text    string
 	Lang    string
+	// Mandatory sends a notice under the statutes: no objection filter,
+	// no unsubscribe link; it needs a club-wide scope.
+	Mandatory bool
 }
 
 // Validate checks subject, text and language: a subject of one line and
@@ -406,6 +459,11 @@ func Validate(in NewRun) error {
 		fields["lang"] = CodeInvalid
 	}
 	switch {
+	case in.Target.Kind == TargetClub:
+		// The whole club only for a mandatory notice.
+		if !in.Mandatory || in.Target.ID != "" {
+			fields["target"] = CodeInvalid
+		}
 	case in.Target.Kind != TargetDepartment && in.Target.Kind != TargetGroup:
 		fields["target"] = CodeInvalid
 	case in.Target.ID == "" || len(in.Target.ID) > 64:
@@ -441,9 +499,12 @@ func forbiddenTextRune(r rune) bool {
 
 // Create checks in, the scope sc of the account by, the mailbox and the
 // limits, queues the members of the target and wakes the worker. It
-// returns the ID of the run. The audit entry names target and number of
-// recipients only.
+// returns the ID of the run. The audit entry names target, number of
+// recipients and whether it is a mandatory notice only.
 func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, in NewRun) (string, error) {
+	if in.Mandatory && !sc.All {
+		return "", ErrMandatoryScoped
+	}
 	if err := Validate(in); err != nil {
 		return "", err
 	}
@@ -454,13 +515,13 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, i
 	if err != nil {
 		return "", err
 	}
-	c, err := s.count(ctx, ids)
+	c, err := s.count(ctx, ids, in.Mandatory)
 	if err != nil {
 		return "", err
 	}
 	switch {
 	case c.Recipients > MaxRecipients:
-		return "", &RateLimitError{LimitRecipients}
+		return "", &RateLimitError{Limit: LimitRecipients, Max: MaxRecipients}
 	case c.Recipients == 0:
 		return "", ErrNoRecipients
 	}
@@ -475,15 +536,15 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, i
 			return fmt.Errorf("broadcast: limits: %w", err)
 		}
 		if mine >= MaxPerDay {
-			return &RateLimitError{LimitPerDay}
+			return &RateLimitError{Limit: LimitPerDay, Max: MaxPerDay}
 		}
 		if queued >= MaxQueued {
-			return &RateLimitError{LimitQueued}
+			return &RateLimitError{Limit: LimitQueued, Max: MaxQueued}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO mail_broadcasts
-			(id, created_by, target_kind, target_id, lang, subject, text, status, recipients, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
-			id, by.ID, in.Target.Kind, in.Target.ID, in.Lang, in.Subject, in.Text, c.Recipients, now.UTC().Format(time.RFC3339)); err != nil {
+			(id, created_by, target_kind, target_id, mandatory, lang, subject, text, status, recipients, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+			id, by.ID, in.Target.Kind, in.Target.ID, in.Mandatory, in.Lang, in.Subject, in.Text, c.Recipients, now.UTC().Format(time.RFC3339)); err != nil {
 			return fmt.Errorf("broadcast: create: %w", err)
 		}
 		for _, m := range ids {
@@ -492,7 +553,8 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, i
 			}
 		}
 		_, err := s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionBroadcast, Target: runTarget(id),
-			Details: map[string]string{"target_kind": in.Target.Kind, "target_id": in.Target.ID, "recipients": fmt.Sprint(c.Recipients)}})
+			Details: map[string]string{"target_kind": in.Target.Kind, "target_id": in.Target.ID, "recipients": fmt.Sprint(c.Recipients),
+				"mandatory": strconv.FormatBool(in.Mandatory)}})
 		return err
 	})
 	if err != nil {
@@ -517,12 +579,15 @@ func (s *Service) mailboxReady(ctx context.Context) error {
 	return nil
 }
 
-// Run is a run as listed: never subject or text.
+// Run is a run as listed: never subject or text. RetryAt is the earliest
+// time a member waits for after a temporary failure, zero if none waits.
 type Run struct {
 	ID               string
 	CreatedBy        string
 	Target           Target
 	TargetName       string
+	Mandatory        bool
+	RetryAt          time.Time
 	Lang             string
 	Status           string
 	Recipients       int
@@ -537,8 +602,10 @@ type Run struct {
 // List returns the runs newest first: all of them for a club-wide scope,
 // else those of principal.
 func (s *Service) List(ctx context.Context, sc access.Scope, principal string) ([]Run, error) {
-	q := `SELECT id, created_by, target_kind, target_id, lang, status, recipients, sent, failed,
-		skipped_objection, skipped_no_address, created_at, COALESCE(finished_at, '') FROM mail_broadcasts`
+	q := `SELECT id, created_by, target_kind, target_id, mandatory, lang, status, recipients, sent, failed,
+		skipped_objection, skipped_no_address, created_at, COALESCE(finished_at, ''),
+		COALESCE((SELECT MIN(not_before) FROM mail_broadcast_recipients r WHERE r.broadcast_id = mail_broadcasts.id), '')
+		FROM mail_broadcasts`
 	var args []any
 	if !sc.All {
 		q += ` WHERE created_by = ?`
@@ -552,14 +619,17 @@ func (s *Service) List(ctx context.Context, sc access.Scope, principal string) (
 	out := []Run{}
 	for rows.Next() {
 		var r Run
-		var created, finished string
-		if err := rows.Scan(&r.ID, &r.CreatedBy, &r.Target.Kind, &r.Target.ID, &r.Lang, &r.Status, &r.Recipients, &r.Sent, &r.Failed,
-			&r.SkippedObjection, &r.SkippedNoAddress, &created, &finished); err != nil {
+		var created, finished, retry string
+		if err := rows.Scan(&r.ID, &r.CreatedBy, &r.Target.Kind, &r.Target.ID, &r.Mandatory, &r.Lang, &r.Status, &r.Recipients, &r.Sent, &r.Failed,
+			&r.SkippedObjection, &r.SkippedNoAddress, &created, &finished, &retry); err != nil {
 			return nil, fmt.Errorf("broadcast: list: %w", err)
 		}
 		r.CreatedAt, _ = time.Parse(time.RFC3339, created)
 		if finished != "" {
 			r.FinishedAt, _ = time.Parse(time.RFC3339, finished)
+		}
+		if retry != "" {
+			r.RetryAt, _ = time.Parse(time.RFC3339, retry)
 		}
 		out = append(out, r)
 	}
@@ -642,7 +712,7 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 // member or one who objected before changes nothing and writes no audit
 // entry.
 func (s *Service) Object(ctx context.Context, by audit.Actor, memberID, source string) (bool, error) {
-	if source != SourceLink && source != SourceAdmin {
+	if source != SourceLink && source != SourceAdmin && source != SourceSelf {
 		return false, fmt.Errorf("broadcast: unknown source %q", source)
 	}
 	added := false
@@ -662,6 +732,53 @@ func (s *Service) Object(ctx context.Context, by audit.Actor, memberID, source s
 		return err
 	})
 	return added, err
+}
+
+// Withdraw deletes the objection of member memberID on behalf of by and
+// reports whether there was one; only then it writes the audit entry
+// ActionObjectionWithdrawn.
+func (s *Service) Withdraw(ctx context.Context, by audit.Actor, memberID string) (bool, error) {
+	removed := false
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM mail_objections WHERE member_id = ?`, memberID)
+		if err != nil {
+			return fmt.Errorf("broadcast: withdraw objection: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		removed = true
+		_, err = s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionObjectionWithdrawn,
+			Target: audit.Target{Type: "member", ID: memberID}})
+		return err
+	})
+	return removed, err
+}
+
+// MemberOfAccount returns the member the account accountID is linked to,
+// or ErrNoMember.
+func (s *Service) MemberOfAccount(ctx context.Context, accountID string) (string, error) {
+	var member sql.NullString
+	err := s.st.DB().QueryRowContext(ctx, `SELECT member_id FROM accounts WHERE id = ?`, accountID).Scan(&member)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !member.Valid) {
+		return "", ErrNoMember
+	}
+	if err != nil {
+		return "", fmt.Errorf("broadcast: member of account: %w", err)
+	}
+	return member.String, nil
+}
+
+// InScope reports whether the member memberID lies within sc today, as
+// the member register sees it; a member that does not exist does not.
+func (s *Service) InScope(ctx context.Context, sc access.Scope, memberID string) (bool, error) {
+	if sc.All {
+		var ok bool
+		err := s.st.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM members WHERE id = ?)`, memberID).Scan(&ok)
+		return ok, err
+	}
+	in, _, err := departments.MemberScope(ctx, s.st.DB(), memberID, sc.Departments, s.today())
+	return in, err
 }
 
 // Objection is the objection of a member, for the access report.
