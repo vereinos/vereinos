@@ -23,6 +23,8 @@ const RUN = {
   skipped_no_address: 3,
   created_at: '2026-11-20T10:00:00Z',
   finished_at: null,
+  mandatory: true,
+  retry_at: '2026-11-20T10:05:00Z',
 };
 
 test('Rundmail', async ({ page, vos }) => {
@@ -58,6 +60,12 @@ test('Rundmail', async ({ page, vos }) => {
   const target = page.getByLabel(t('broadcast.target.label'));
   await expect(target).toBeVisible();
   await vos.check('Schritt 1: Ziel');
+  // The administrator holds the right club-wide: the mandatory notice.
+  const mandatory = page.getByRole('switch', { name: t('broadcast.mandatory.label') });
+  await mandatory.check();
+  await expect(target.locator('option', { hasText: t('broadcast.target.club') })).toHaveCount(1);
+  await vos.check('Pflichtmitteilung');
+  await mandatory.uncheck();
   const first = await target.locator('option').nth(1).getAttribute('value');
   await target.selectOption(first ?? '');
   await page.getByRole('button', { name: t('broadcast.next') }).click();
