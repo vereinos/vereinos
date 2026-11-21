@@ -17,11 +17,14 @@ const invite: IssuedInvite = {
   qr: { size: 21, modules: '0'.repeat(441) },
 };
 
-function render(state: InviteStep, opts: { lang?: 'de' | 'en'; canSetupMail?: boolean; onCreate?: (b: boolean) => void } = {}) {
+function render(
+  state: InviteStep,
+  opts: { lang?: 'de' | 'en'; canSetupMail?: boolean; onCreate?: (b: boolean) => void; busy?: boolean } = {},
+) {
   const node: ReactNode = (
     <I18nextProvider i18n={createI18n(opts.lang ?? 'de')}>
       <MemoryRouter>
-        <InviteDialog state={state} busy={false} canSetupMail={opts.canSetupMail ?? false} onCreate={opts.onCreate ?? (() => {})} onClose={() => {}} />
+        <InviteDialog state={state} busy={opts.busy ?? false} canSetupMail={opts.canSetupMail ?? false} onCreate={opts.onCreate ?? (() => {})} onClose={() => {}} />
       </MemoryRouter>
     </I18nextProvider>
   );
@@ -68,7 +71,7 @@ describe('InviteDialog', () => {
   it.each([
     ['timeout', 'Die E-Mail wurde nicht gesendet.'],
     ['rate_limited', 'Gerade gingen sehr viele Einladungen per E-Mail.'],
-    ['no_address', 'keine E-Mail-Adresse hinterlegt'],
+    ['no_address', 'oder das Feld E-Mail ist für den Verein ausgeschaltet'],
     ['password_missing', 'Passwort des Vereinspostfachs'],
     ['something_new', 'Die E-Mail wurde nicht gesendet.'],
   ])('names the reason of a failed mail (%s) and keeps the link', async (code, text) => {
@@ -101,6 +104,39 @@ describe('InviteDialog', () => {
     await render({ step: 'issued', invite, reason: 'not_configured' }, { canSetupMail: true });
     const a = dialog().querySelector('a[href="/verwaltung/verein/e-mail"]');
     expect(a?.textContent).toBe('Vereinspostfach einrichten');
+  });
+
+  it('names both causes of a missing address and links to the member', async () => {
+    await render({ step: 'issued', invite, reason: 'no_address' });
+    const alert = dialog().querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('keine E-Mail-Adresse eingetragen');
+    expect(alert.textContent).toContain('Feld E-Mail ist für den Verein ausgeschaltet');
+    expect(alert.querySelector('a[href="/verwaltung/mitglieder/m1"]')?.textContent).toBe('Zum Mitglied');
+  });
+
+  it('says the password of the mailbox must be entered again', async () => {
+    await render({ step: 'issued', invite, reason: 'password_missing' }, { canSetupMail: true });
+    const alert = dialog().querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('Verwaltung → Verein → E-Mail neu eingegeben werden');
+    expect(alert.querySelector('a[href="/verwaltung/verein/e-mail"]')).not.toBeNull();
+  });
+
+  it.each([
+    [90, 'in etwa 2 Minuten ist es erneut möglich'],
+    [20, 'in etwa 1 Minute ist es erneut möglich'],
+  ])('says when mail is possible again after %i seconds', async (retryAfter, text) => {
+    await render({ step: 'issued', invite: { ...invite, mail: 'rate_limited', retryAfter } });
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toContain(text);
+  });
+
+  it('says the invitation is created and sent while it waits', async () => {
+    await render({ step: 'ask' }, { busy: true });
+    expect(dialog().querySelector('[role="status"]')?.textContent).toBe('Einladung wird erstellt und gesendet …');
+  });
+
+  it('speaks English about waiting and the address', async () => {
+    await render({ step: 'issued', invite: { ...invite, mail: 'rate_limited', retryAfter: 300 } }, { lang: 'en' });
+    expect(dialog().textContent).toContain('possible again in about 5 minutes');
   });
 
   it('speaks English', async () => {

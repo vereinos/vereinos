@@ -591,15 +591,19 @@
       "creating": "Creating …",
       "mail": {
         "sent": "The invitation went by e-mail to the stored address.",
-        "noAddress": "No e-mail address is stored for this member. Add one to the member, then the next invitation can go by e-mail.",
+        "noAddress": "No e-mail can go to this member: either no e-mail address is entered at the member, or the e-mail field is turned off for the club. Add the address to the member, then the next invitation can go by e-mail.",
         "notConfigured": "The club's mailbox is not set up, so no invitation goes by e-mail.",
-        "passwordMissing": "The password of the club's mailbox can no longer be read, so no e-mail went out.",
+        "passwordMissing": "The password of the club's mailbox can no longer be read, so no e-mail goes out. It must be entered again under Administration → Club → E-mail.",
         "rateLimited": "Very many invitations went out by e-mail just now. The e-mail was not sent.",
         "failed": "The e-mail was not sent.",
         "passOn": "The invitation is valid all the same: pass on the link below yourself.",
         "setup": "Set up the club's mailbox",
-        "check": "Check the club's mailbox"
-      }
+        "check": "Check the club's mailbox",
+        "toMember": "Go to the member",
+        "rateLimitedWait_one": "Very many invitations went out by e-mail just now. The e-mail was not sent; it is possible again in about {{count}} minute.",
+        "rateLimitedWait_other": "Very many invitations went out by e-mail just now. The e-mail was not sent; it is possible again in about {{count}} minutes."
+      },
+      "creatingAndSending": "Creating and sending the invitation …"
     },
     "notice": {
       "revoked": "Invitation revoked. The link no longer works.",
@@ -1991,6 +1995,12 @@
       "sender_name": {
         "too_long": "At most 100 characters, please.",
         "invalid_chars": "Please without line breaks or control characters."
+      },
+      "per_minute": {
+        "invalid": "Please a whole number from 1 to 60."
+      },
+      "per_hour": {
+        "invalid": "Please a whole number from 0 to 3600."
       }
     },
     "error": {
@@ -2032,7 +2042,15 @@
       "passwordMissing": "The stored password can no longer be read. Enter it again above, save, and send the test email once more."
     },
     "empty": "Nothing set up yet. You get the details from your email provider, usually in the customer menu under “Email” or “Mailbox”.",
-    "saveHint": "When you save, VereinOS asks for your passkey or code once more."
+    "saveHint": "When you save, VereinOS asks for your passkey or code once more.",
+    "advanced": {
+      "title": "Advanced",
+      "intro": "Providers limit how many mails a mailbox may send; many shared mailboxes allow around 100 to 500 per hour. Check your provider's limits and stay a little below them, or the server refuses mails.",
+      "perMinute": "Mails per minute",
+      "perMinuteHint": "1 to 60. Default: 20.",
+      "perHour": "Mails per hour",
+      "perHourHint": "0 to 3600. 0 means no hourly limit."
+    }
   },
   "modules": {
     "title": "Modules",
@@ -4741,13 +4759,14 @@
       "objection": "Every club mail has a link to unsubscribe. Whoever unsubscribes gets no more club mail.",
       "stored": "Subject and text are deleted after sending. Only numbers stay: how many mails went out.",
       "scope": "You can only write to the departments you have the right for. Groups need the right for the whole club.",
-      "mandatory": "Club mail is for voluntary news. Please send invitations to the general meeting and other notices your statutes require the way your statutes say: whoever unsubscribed from club mail does not get them here.",
+      "mandatory": "Club mail is for voluntary news; whoever unsubscribed does not get it. With the right for the whole club you send notices your statutes require, such as the invitation to the general meeting, as a “Mandatory notice under the statutes”: every member with an address gets it. Without that right, please send them the way your statutes say.",
       "start": "Got it, let's start",
       "later": "Later",
       "notNow": "Not now",
       "laterNote": "The explanation comes back the next time you open this page.",
       "notNowNote": "The explanation no longer comes up by itself. You find it any time under “Show the rules”.",
-      "show": "Show the rules"
+      "show": "Show the rules",
+      "retry": "If the mail server has a short hiccup, VereinOS tries the affected mails again by itself, after 1, 5, 15, 60 and 240 minutes. VereinOS sends only as fast as the e-mail settings allow, so large club mails take a while."
     },
     "mailbox": {
       "notConfigured": "The club has not set up a mailbox yet. Without one VereinOS cannot send club mail.",
@@ -4762,14 +4781,16 @@
       "departments": "Departments (with sub-departments)",
       "groups": "Groups",
       "hint": "Members who have left get nothing.",
-      "none": "There is no department and no group you can write to."
+      "none": "There is no department and no group you can write to.",
+      "club": "All members"
     },
     "text": {
       "title": "What do you want to write?",
       "to": "To: {{target}}",
       "subject": "Subject",
       "text": "Text",
-      "textHint": "Plain text only, no pictures or attachments. VereinOS adds a note with an unsubscribe link at the end."
+      "textHint": "Plain text only, no pictures or attachments. VereinOS adds a note with an unsubscribe link at the end.",
+      "textHintMandatory": "Plain text only, no pictures or attachments. VereinOS adds a note at the end that this is a mandatory notice under the statutes."
     },
     "preview": {
       "title": "Preview",
@@ -4781,18 +4802,25 @@
       "objected_other": "{{count}} members have unsubscribed from club mail.",
       "objectedNote": "Whoever unsubscribed does not get this club mail either. If it matters, reach these members another way, such as by letter or phone.",
       "footerLabel": "VereinOS adds this note at the end:",
-      "nobody": "Nobody would get the club mail. Choose another department or group."
+      "nobody": "Nobody would get the club mail. Choose another department or group.",
+      "recipientsClub_one": "{{count}} member gets the mandatory notice.",
+      "recipientsClub_other": "{{count}} members get the mandatory notice.",
+      "objectedMandatory": "They get this mandatory notice anyway; the number above already counts them."
     },
     "footer": {
       "member": "You get this club mail as a member of {{club}}, {{target}}.",
       "memberNoClub": "You get this club mail as a member, {{target}}.",
-      "unsubscribe": "Stop getting club mails: <personal link>"
+      "unsubscribe": "Stop getting club mails: <personal link>",
+      "mandatory": "You get this notice as a member of {{club}} under the statutes, even if you unsubscribed from club mails.",
+      "mandatoryNoClub": "You get this notice as a member under the statutes, even if you unsubscribed from club mails."
     },
     "confirm": {
       "title": "Send the club mail?",
       "text_one": "The club mail goes to {{count}} member of {{target}}. This cannot be undone; only mails not sent yet can be cancelled.",
       "text_other": "The club mail goes to {{count}} members of {{target}}. This cannot be undone; only mails not sent yet can be cancelled.",
-      "send": "Send now"
+      "send": "Send now",
+      "textClub_one": "The mandatory notice goes to {{count}} member. This cannot be undone; only mails not sent yet can be cancelled.",
+      "textClub_other": "The mandatory notice goes to {{count}} members. This cannot be undone; only mails not sent yet can be cancelled."
     },
     "field": {
       "required": "Please fill this in.",
@@ -4808,15 +4836,17 @@
       "not_found": "This department or group does not exist or is outside your area.",
       "rate_limited": "No further club mail right now: at most 5 a day per person, 3 may wait at a time, and at most 2,000 recipients. Please try again later.",
       "limit": {
-        "recipients": "Club mail cannot go to that many members: at most 2,000 recipients. Choose a smaller department or group.",
-        "per_day": "You already created 5 club mails in the last 24 hours. No more are possible; please try again tomorrow.",
-        "queued": "3 club mails are already waiting to be sent. Please try again in a few minutes."
+        "recipients": "Club mail cannot go to that many members: at most {{max}} recipients. Choose a smaller department or group.",
+        "per_day": "You already created {{max}} club mails in the last 24 hours. No more are possible; please try again tomorrow.",
+        "queued": "{{max}} club mails are already waiting to be sent. Please try again in a few minutes."
       },
       "no_recipients": "Nobody would get the club mail.",
       "not_configured": "The club has not set up a mailbox.",
       "password_missing": "The password of the club's mailbox is missing.",
       "network": "No connection to the server. Please try again.",
-      "generic": "That did not work. Please try again."
+      "generic": "That did not work. Please try again.",
+      "mandatoryForbidden": "Mandatory notices need the right “Send club mail” for the whole club.",
+      "target": "Please choose who gets the club mail."
     },
     "status": {
       "queued": "Waiting",
@@ -4834,7 +4864,25 @@
       "cancelTitle": "Cancel the club mail?",
       "cancelText": "Mails already sent stay sent. The others no longer go out, and subject and text are deleted.",
       "cancelConfirm": "Cancel club mail",
-      "cancelFailed": "Cancelling did not work. Please try again."
+      "cancelFailed": "Cancelling did not work. Please try again.",
+      "mandatory": "Mandatory notice",
+      "retry": "Some mails will be retried from {{time}}."
+    },
+    "mandatory": {
+      "label": "Mandatory notice under the statutes",
+      "hint": "Such as the invitation to the general meeting. It also goes to members who unsubscribed from club mail, because the statutes require it (Art. 6(1)(b) GDPR). Use it only for such notices."
+    },
+    "objection": {
+      "title": "Club mail",
+      "label": "Get club mail",
+      "hint": "Club mails are messages of the club to a department or group. You get mandatory notices under the statutes, such as the invitation to the general meeting, even without club mail.",
+      "since": "Unsubscribed since {{date}}.",
+      "on": "You get club mail again.",
+      "off": "You no longer get club mail.",
+      "loading": "Loading …",
+      "loadError": "Whether you get club mail could not be loaded.",
+      "error": "That did not work. Please try again.",
+      "member": "Objected to club mail since {{date}}."
     }
   },
   "unsubscribe": {

@@ -175,7 +175,7 @@ describe('access to the administration on the member page', () => {
     expect(requests(mock)).toContain('POST /api/v1/accounts/invites');
     const done = openDialog()!;
     expect(done.querySelector('input[role="switch"]')).toBeNull();
-    expect(done.querySelector('[role="alert"]')?.textContent).toContain('keine E-Mail-Adresse hinterlegt');
+    expect(done.querySelector('[role="alert"]')?.textContent).toContain('keine E-Mail-Adresse eingetragen');
     expect(done.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
   });
 

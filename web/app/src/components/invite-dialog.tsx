@@ -5,6 +5,7 @@ import { Copy, Send } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import type { InviteMailStatus, IssuedInvite } from '@/lib/accounts';
 import { MAIL_PATH, SEND_ERRORS, type SendErrorCode } from '@/lib/mail';
+import { MEMBERS_PATH } from '@/lib/members';
 import { Dialog } from './dialog';
 import { QRCode } from './qr-code';
 
@@ -26,11 +27,12 @@ export type InviteStep = { step: 'ask' } | { step: 'issued'; invite: IssuedInvit
  * server's error goes into the text only for those who can fix it.
  */
 function mailOutcome(
-  t: (key: string) => string,
+  t: (key: string, options?: Record<string, unknown>) => string,
   mail: string | undefined,
   reason: InviteMailStatus['reason'] | undefined,
   canSetupMail: boolean,
-): { ok: boolean; text: string; setup?: 'setup' | 'check' } | null {
+  retryAfter: number | undefined,
+): { ok: boolean; text: string; setup?: 'setup' | 'check'; member?: boolean } | null {
   const why = mail ?? reason ?? undefined;
   switch (why) {
     case undefined:
@@ -38,13 +40,18 @@ function mailOutcome(
     case 'sent':
       return { ok: true, text: t('accounts.inviteDialog.mail.sent') };
     case 'no_address':
-      return { ok: false, text: t('accounts.inviteDialog.mail.noAddress') };
+      return { ok: false, text: t('accounts.inviteDialog.mail.noAddress'), member: true };
     case 'not_configured':
       return { ok: false, text: t('accounts.inviteDialog.mail.notConfigured'), setup: 'setup' };
     case 'password_missing':
       return { ok: false, text: t('accounts.inviteDialog.mail.passwordMissing'), setup: 'check' };
     case 'rate_limited':
-      return { ok: false, text: t('accounts.inviteDialog.mail.rateLimited') };
+      return {
+        ok: false,
+        text: retryAfter
+          ? t('accounts.inviteDialog.mail.rateLimitedWait', { count: Math.max(1, Math.ceil(retryAfter / 60)) })
+          : t('accounts.inviteDialog.mail.rateLimited'),
+      };
   }
   const code: SendErrorCode = SEND_ERRORS.includes(why as SendErrorCode) ? (why as SendErrorCode) : 'failed';
   const failed = t('accounts.inviteDialog.mail.failed');
@@ -95,7 +102,10 @@ export function InviteDialog({
     }
   }
 
-  const outcome = state?.step === 'issued' ? mailOutcome(t, state.invite.mail, state.reason, canSetupMail) : null;
+  const outcome =
+    state?.step === 'issued'
+      ? mailOutcome(t, state.invite.mail, state.reason, canSetupMail, state.invite.retryAfter)
+      : null;
 
   return (
     <Dialog
@@ -131,7 +141,7 @@ export function InviteDialog({
             </Button>
           </div>
           <p role="status" className="text-body-medium empty:hidden">
-            {busy ? t('accounts.inviteDialog.creating') : ''}
+            {busy ? t(sendMail ? 'accounts.inviteDialog.creatingAndSending' : 'accounts.inviteDialog.creating') : ''}
           </p>
         </>
       )}
@@ -148,6 +158,15 @@ export function InviteDialog({
             >
               <p>{outcome.text}</p>
               {!outcome.ok && <p>{t('accounts.inviteDialog.mail.passOn')}</p>}
+              {outcome.member && (
+                <Link
+                  to={`${MEMBERS_PATH}/${encodeURIComponent(invite.memberId)}`}
+                  onClick={close}
+                  className="inline-flex min-h-12 items-center underline underline-offset-4"
+                >
+                  {t('accounts.inviteDialog.mail.toMember')}
+                </Link>
+              )}
               {outcome.setup && canSetupMail && (
                 <Link to={MAIL_PATH} className="inline-flex min-h-12 items-center underline underline-offset-4">
                   {t(outcome.setup === 'setup' ? 'accounts.inviteDialog.mail.setup' : 'accounts.inviteDialog.mail.check')}
