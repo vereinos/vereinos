@@ -137,6 +137,8 @@ type memberJSON struct {
 	LeftOn     *string `json:"left_on"`
 	Status     Status  `json:"status"`
 	EraseAfter string  `json:"erase_after,omitempty"`
+	// Editable is set only for a principal who writes only with a scope.
+	Editable *bool `json:"editable,omitempty"`
 	detailsJSON
 }
 
@@ -244,7 +246,38 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, id, err)
 		return
 	}
-	h.writeMember(w, r, http.StatusOK, m)
+	editable, err := h.editable(r, id)
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	v, ok := h.view(w, r)
+	if !ok {
+		return
+	}
+	j := h.toJSON(m, v)
+	j.Editable = editable
+	writeJSON(w, http.StatusOK, j)
+}
+
+// editable tells a principal who holds access.MembersWrite only with a
+// scope whether it may change the member id (Service.Editable); nil for
+// everyone else, who learns it from the right alone.
+func (h *handler) editable(r *http.Request, id string) (*bool, error) {
+	_, sc, err := access.AuthorizeScope(h.auth, r, access.MembersWrite)
+	switch {
+	case errors.Is(err, access.ErrForbidden):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case sc.All:
+		return nil, nil
+	}
+	ok, err := h.svc.Editable(r.Context(), id, sc)
+	if err != nil {
+		return nil, err
+	}
+	return &ok, nil
 }
 
 func (h *handler) create(w http.ResponseWriter, r *http.Request) {

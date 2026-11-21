@@ -21,7 +21,7 @@ import {
 } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
 import { grantsHave, useGrants, type GrantsState } from '@/lib/grants-context';
-import { RIGHT_MEMBERS_READ, scopeOf } from '@/lib/roles';
+import { hasRightSomewhere, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, scopeOf } from '@/lib/roles';
 import { GROUP_PARAM, listGroups, memberIdsInGroup, RIGHT_GROUPS_READ, type Group } from '@/lib/groups';
 import {
   buildTree,
@@ -67,6 +67,16 @@ export function useMembersScope(grants: GrantsState): readonly string[] {
   return grants.state === 'ready' ? scopeOf(grants.grants, RIGHT_MEMBERS_READ) : NO_SCOPE;
 }
 const NO_SCOPE: readonly string[] = [];
+
+/**
+ * The departments where the account writes members only within a scope
+ * (each with its sub-departments); [] when it writes them club-wide, not
+ * at all or the rights are not known. Reading and writing scope may differ;
+ * the core checks either way.
+ */
+export function useMembersWriteScope(grants: GrantsState): readonly string[] {
+  return grants.state === 'ready' ? scopeOf(grants.grants, RIGHT_MEMBERS_WRITE) : NO_SCOPE;
+}
 
 export function MembersPage() {
   const { t, i18n } = useTranslation();
@@ -180,7 +190,7 @@ export function MembersPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <PageHeading>{t('members.list.title')}</PageHeading>
-        {!scoped && (
+        {(grants.state !== 'ready' || hasRightSomewhere(grants.grants, RIGHT_MEMBERS_WRITE)) && (
           <Button asChild>
             <Link to={`${MEMBERS_PATH}/neu`}>
               <UserPlus aria-hidden="true" />

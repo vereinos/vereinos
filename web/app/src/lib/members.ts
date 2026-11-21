@@ -34,6 +34,11 @@ export interface Member {
    * are missing.
    */
   details: Details;
+  /**
+   * Only for an account that writes members only within a scope: whether
+   * it may change this member (GET of one member). The core gives no reason.
+   */
+  editable?: boolean;
 }
 
 export interface MemberInput {
@@ -56,6 +61,8 @@ export const FIELD_NAMES = {
   family_name: 'familyName',
   joined_on: 'joinedOn',
   left_on: 'leftOn',
+  department_id: 'departmentId',
+  fee_type_id: 'feeTypeId',
 } as const;
 
 export function isStatusFilter(v: unknown): v is StatusFilter {
@@ -78,7 +85,8 @@ function toMember(v: unknown): Member {
     !isDate(m.joined_on) ||
     !(m.left_on === null || m.left_on === undefined || isDate(m.left_on)) ||
     (m.status !== 'active' && m.status !== 'left') ||
-    !(m.erase_after === undefined || isDate(m.erase_after))
+    !(m.erase_after === undefined || isDate(m.erase_after)) ||
+    !(m.editable === undefined || typeof m.editable === 'boolean')
   ) {
     throw new ApiError(200, 'invalid_response');
   }
@@ -92,6 +100,7 @@ function toMember(v: unknown): Member {
     details: {},
   };
   if (m.erase_after !== undefined) member.eraseAfter = m.erase_after;
+  if (m.editable !== undefined) member.editable = m.editable;
   for (const f of DETAIL_FIELDS) {
     const v = m[f];
     if (v === undefined) continue;
@@ -139,13 +148,19 @@ export async function getMember(id: string, signal?: AbortSignal): Promise<Membe
   return toMember(await call('GET', `/${encodeURIComponent(id)}`, undefined, signal));
 }
 
-export async function createMember(input: MemberInput): Promise<Member> {
+/**
+ * POST /members. With membership the member gets it from the joining day
+ * in the same transaction; if it fails, there is no member either.
+ */
+export async function createMember(input: MemberInput, membership?: { departmentId: string; feeTypeId: string | null }): Promise<Member> {
   return toMember(
     await call('POST', '', {
       given_name: input.givenName,
       family_name: input.familyName,
       joined_on: input.joinedOn,
       ...detailsBody(input.details, false),
+      ...(membership && { department_id: membership.departmentId }),
+      ...(membership?.feeTypeId && { fee_type_id: membership.feeTypeId }),
     }),
   );
 }

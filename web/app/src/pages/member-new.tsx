@@ -1,31 +1,32 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { DepartmentFields } from '@/components/member-departments';
-import { MemberForm, useSubmitError } from '@/components/member-form';
+import { HelpLink } from '@/components/help-link';
+import { DepartmentFields, onlyFee } from '@/components/member-departments';
+import { MemberForm, useSubmitError, type FieldErrors } from '@/components/member-form';
 import { PageHeading } from '@/components/page-heading';
-import { addMembership, buildTree, flatten, listDepartments, type TreeNode } from '@/lib/departments';
+import { buildTree, flatten, listDepartments, type TreeNode } from '@/lib/departments';
+import { useGrants } from '@/lib/grants-context';
+import { helpHref } from '@/lib/help';
 import { formFields, getMemberFields, nextMemberNumber, type DetailField } from '@/lib/member-fields';
 import { createMember, MEMBERS_PATH, today, type MemberInput } from '@/lib/members';
-import type { MembersNotice } from './members';
-
-/** Router state of the member page after "new" when the department could not be added. */
-export interface MemberEditState {
-  notice?: 'departmentFailed';
-}
+import { useMembersWriteScope, type MembersNotice } from './members';
 
 /**
- * One step, three fields: no wizard, see the spec. While the club has
- * departments, a department and fee type can be chosen too; the membership
- * starts on the joining day and is added by a second request after the
- * member exists, the same as on the member page. If only that fails, the
- * member page opens and says so.
+ * One step, no wizard, see the spec. While the club has departments, a
+ * department and fee type can be chosen too; the membership starts on the
+ * joining day and goes with the same request, so member and membership
+ * exist together or not at all. Whoever writes members only within a
+ * scope must choose one of its departments (right after the names) and
+ * gets no number suggestion, which needs the right club-wide.
  */
 export function MemberNewPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const submitError = useSubmitError();
-  const details = useDetailFields();
+  const scope = useMembersWriteScope(useGrants());
+  const scoped = scope.length > 0;
+  const details = useDetailFields(!scoped);
   const initial = useMemo<MemberInput | undefined>(
     () =>
       details && {
@@ -36,43 +37,63 @@ export function MemberNewPage() {
       },
     [details],
   );
-  const [tree, setTree] = useState<TreeNode[]>([]);
+  const [all, setAll] = useState<TreeNode[]>([]);
   const [department, setDepartment] = useState('');
   const [fee, setFee] = useState('');
+  // Within a scope only its departments; the core checks again.
+  const tree = useMemo(() => (scoped ? all.filter((n) => scope.includes(n.department.id)) : all), [all, scope, scoped]);
 
   useEffect(() => {
     const controller = new AbortController();
     listDepartments(controller.signal).then(
-      (list) => !controller.signal.aborted && setTree(flatten(buildTree(list, i18n.language))),
-      // Without departments (or the right to read them) the form has three fields.
+      (list) => !controller.signal.aborted && setAll(flatten(buildTree(list, i18n.language))),
+      // Without departments (or the right to read them) the form has no department field.
       () => undefined,
     );
     return () => controller.abort();
   }, [i18n.language]);
 
+  // One department in the scope: nothing to choose.
+  useEffect(() => {
+    if (!scoped || tree.length !== 1) return;
+    setDepartment(tree[0]!.department.id);
+    setFee(onlyFee(tree[0]));
+  }, [scoped, tree]);
+
   async function save(values: MemberInput) {
-    let id: string;
     try {
-      id = (await createMember(values)).id;
+      await createMember(values, department ? { departmentId: department, feeTypeId: fee || null } : undefined);
     } catch (err) {
       return submitError(err).result;
-    }
-    if (department) {
-      try {
-        await addMembership(id, { departmentId: department, feeTypeId: fee || null, startedOn: values.joinedOn });
-      } catch {
-        const state: MemberEditState = { notice: 'departmentFailed' };
-        navigate(`${MEMBERS_PATH}/${id}`, { state });
-        return;
-      }
     }
     const notice: MembersNotice = 'created';
     navigate(MEMBERS_PATH, { state: { notice } });
   }
 
+  function departmentError(code: string | undefined): string | undefined {
+    switch (code) {
+      case undefined:
+        return undefined;
+      case 'required':
+        return t('departments.errors.departmentRequired');
+      case 'unknown':
+      case 'other_department':
+        return t(`departments.errors.${code}`);
+    }
+    return t('departments.errors.invalid');
+  }
+
+  const showDepartments = scoped || tree.length > 0;
+
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <PageHeading>{t('members.new.title')}</PageHeading>
+      {scoped && (
+        <div className="flex flex-col gap-1">
+          <p className="text-body-medium">{t('members.new.scopeIntro')}</p>
+          <HelpLink href={helpHref('abteilungen', 'abteilungsleitung')}>{t('members.scope.help')}</HelpLink>
+        </div>
+      )}
       {!initial && (
         <p role="status" className="text-body-large">
           {t('admin.loading')}
@@ -85,35 +106,56 @@ export function MemberNewPage() {
           cancelTo={MEMBERS_PATH}
           onSubmit={save}
           detailFields={details?.fields}
-        >
-          {tree.length > 0 && (
-            <fieldset className="flex flex-col gap-4">
-              <legend className="mb-1 text-title-small text-on-surface-variant">{t('departments.member.newLegend')}</legend>
-              <DepartmentFields
-                tree={tree}
-                department={department}
-                fee={fee}
-                optional
-                onChange={(d, f) => {
-                  setDepartment(d);
-                  setFee(f);
-                }}
-              />
-              {department && <p className="text-body-medium text-on-surface-variant">{t('departments.member.newHint')}</p>}
-            </fieldset>
-          )}
-        </MemberForm>
+          validate={(): FieldErrors => (scoped && !department ? { departmentId: 'required' } : {})}
+          departments={
+            showDepartments
+              ? {
+                  first: scoped,
+                  render: (errors, clear) => {
+                    const fields = (
+                      <>
+                        <DepartmentFields
+                          tree={tree}
+                          department={department}
+                          fee={fee}
+                          optional={!scoped}
+                          required={scoped}
+                          departmentError={departmentError(errors.departmentId)}
+                          feeError={departmentError(errors.feeTypeId)}
+                          onChange={(d, f) => {
+                            setDepartment(d);
+                            setFee(f);
+                            clear('departmentId');
+                            clear('feeTypeId');
+                          }}
+                        />
+                        {department && <p className="text-body-medium text-on-surface-variant">{t('departments.member.newHint')}</p>}
+                      </>
+                    );
+                    return scoped ? (
+                      fields
+                    ) : (
+                      <fieldset className="flex flex-col gap-4">
+                        <legend className="mb-1 text-title-small text-on-surface-variant">{t('departments.member.newLegend')}</legend>
+                        {fields}
+                      </fieldset>
+                    );
+                  },
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );
 }
 
 /**
- * The optional fields of the form and, with the membership number, the
- * suggestion of the core; undefined while loading. If they cannot be read,
- * the form has the three fields.
+ * The optional fields of the form and, with the membership number and
+ * suggest, the suggestion of the core; undefined while loading. If they
+ * cannot be read, the form has the three fields.
  */
-function useDetailFields(): { fields: DetailField[]; number: string } | undefined {
+function useDetailFields(suggest: boolean): { fields: DetailField[]; number: string } | undefined {
   const [result, setResult] = useState<{ fields: DetailField[]; number: string }>();
   useEffect(() => {
     const controller = new AbortController();
@@ -122,13 +164,13 @@ function useDetailFields(): { fields: DetailField[]; number: string } | undefine
       let number = '';
       try {
         fields = formFields(await getMemberFields(controller.signal));
-        if (fields.includes('member_number')) number = await nextMemberNumber(controller.signal);
+        if (suggest && fields.includes('member_number')) number = await nextMemberNumber(controller.signal);
       } catch {
         // The fields stay as far as they were read; a missing suggestion leaves the number empty.
       }
       if (!controller.signal.aborted) setResult({ fields, number });
     })();
     return () => controller.abort();
-  }, []);
+  }, [suggest]);
   return result;
 }

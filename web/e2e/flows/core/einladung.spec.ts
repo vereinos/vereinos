@@ -6,13 +6,18 @@ import { texts } from '../../src/i18n.ts';
 // senden" and then the result with link and QR code. page.route answers
 // the advance query and the creation, so nothing is stored and no mail
 // leaves: the set-up has no mailbox, and a real invitation would need a
-// fresh confirmation and change what other flows read.
+// fresh confirmation and change what other flows read. A second round
+// plays "address_from_scope": a department leader set the address last,
+// so the dialog asks to check it and the switch starts off.
 const t = texts('app');
 
 const LINK = 'http://localhost:8300/einladung#browsercheck-not-a-real-token';
 
 test('Einladung per E-Mail', async ({ page, vos }) => {
-  await page.route('**/api/v1/accounts/invites/mail?*', (route) => route.fulfill({ json: { available: true, reason: null } }));
+  let fromScope = false;
+  await page.route('**/api/v1/accounts/invites/mail?*', (route) =>
+    route.fulfill({ json: { available: true, reason: null, address_from_scope: fromScope } }),
+  );
   await page.route('**/api/v1/accounts/invites', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     const now = new Date();
@@ -42,6 +47,7 @@ test('Einladung per E-Mail', async ({ page, vos }) => {
   await page.getByRole('button', { name: t('accounts.access.invite'), exact: true }).click();
   const ask = page.getByRole('dialog', { name: t('accounts.inviteDialog.askTitle') });
   await expect(ask.getByRole('switch', { name: t('accounts.inviteDialog.sendMail') })).toBeChecked();
+  await expect(ask.getByText(t('accounts.inviteDialog.addressFromScope'))).toHaveCount(0);
   await vos.check('Frage mit Schalter');
 
   await ask.getByRole('button', { name: t('accounts.inviteDialog.createAndSend') }).click();
@@ -52,4 +58,13 @@ test('Einladung per E-Mail', async ({ page, vos }) => {
   await vos.check('Ergebnis mit Link');
   await issued.getByRole('button', { name: t('accounts.inviteDialog.done') }).click();
   await expect(issued).toBeHidden();
+
+  // The address came from a department leader: a note, and the switch is off.
+  fromScope = true;
+  await page.getByRole('button', { name: t('accounts.access.newLink'), exact: true }).click();
+  await expect(ask.getByText(t('accounts.inviteDialog.addressFromScope'))).toBeVisible();
+  await expect(ask.getByRole('switch', { name: t('accounts.inviteDialog.sendMail') })).not.toBeChecked();
+  await vos.check('Adresse von der Abteilungsleitung');
+  await ask.getByRole('button', { name: t('accounts.inviteDialog.cancel') }).click();
+  await expect(ask).toBeHidden();
 });

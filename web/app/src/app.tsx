@@ -187,7 +187,8 @@ export function App() {
                 <Route path={MEMBERS_PATH} element={<MembersPage />} />
                 <Route path={`${MEMBERS_PATH}/:id`} element={<MemberEditPage />} />
               </Route>
-              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ]} />}>
+              {/* Within a scope too: the new member needs a department of it. */}
+              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_WRITE]} somewhere />}>
                 <Route path={`${MEMBERS_PATH}/neu`} element={<MemberNewPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ, RIGHT_DEPARTMENTS_WRITE]} />}>

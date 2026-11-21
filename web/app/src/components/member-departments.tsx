@@ -21,9 +21,9 @@ import {
   type Membership,
   type TreeNode,
 } from '@/lib/departments';
-import { grantsHave, useGrants } from '@/lib/grants-context';
+import { grantsHaveSomewhere, useGrants } from '@/lib/grants-context';
 import { formatDate, today, type Member } from '@/lib/members';
-import { RIGHT_MEMBERS_WRITE } from '@/lib/roles';
+import { RIGHT_MEMBERS_WRITE, scopeOf } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
 type Load =
@@ -31,6 +31,8 @@ type Load =
   | { state: 'hidden' }
   | { state: 'error' }
   | { state: 'ready'; departments: Department[]; memberships: Membership[] };
+
+const NONE: readonly string[] = [];
 
 type Open =
   | { kind: 'add' }
@@ -47,18 +49,20 @@ export function defaultStart(member: Member, now = today()): string {
 
 /**
  * "Departments" of a member: where the member is, was or will be, with
- * department path, fee type and period. With core.members.write: add,
- * change the fee type from a day on, end, correct, and delete an entry
- * made by mistake (asked once more, Cancel focused). Without any
- * department in the club, or on a core without departments, the section
- * stays away.
+ * department path, fee type and period. With core.members.write, also
+ * within a scope: add (within a scope only its departments), change the
+ * fee type from a day on, end, correct, and delete an entry made by
+ * mistake (asked once more, Cancel focused). readOnly leaves the buttons
+ * out, for a member the account may not change. Without any department in
+ * the club, or on a core without departments, the section stays away.
  */
-export function MemberDepartmentsSection({ member }: { member: Member }) {
+export function MemberDepartmentsSection({ member, readOnly = false }: { member: Member; readOnly?: boolean }) {
   const { t, i18n } = useTranslation();
   const grants = useGrants();
   const handleError = useApiError();
   const errorText = useDepartmentError();
-  const write = grantsHave(grants, RIGHT_MEMBERS_WRITE);
+  const write = !readOnly && grantsHaveSomewhere(grants, RIGHT_MEMBERS_WRITE);
+  const writeScope = grants.state === 'ready' ? scopeOf(grants.grants, RIGHT_MEMBERS_WRITE) : NONE;
   const titleId = useId();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -87,6 +91,11 @@ export function MemberDepartmentsSection({ member }: { member: Member }) {
 
   const tree = useMemo(() => (load.state === 'ready' ? flatten(buildTree(load.departments, i18n.language)) : []), [load, i18n.language]);
   const nodeOf = (id: string) => tree.find((n) => n.department.id === id);
+  // Within a scope a membership can be added only there; the core checks again.
+  const addTree = useMemo(
+    () => (writeScope.length > 0 ? tree.filter((n) => writeScope.includes(n.department.id)) : tree),
+    [tree, writeScope],
+  );
 
   async function change(action: () => Promise<unknown>, done: string): Promise<string> {
     setNotice('');
@@ -223,7 +232,7 @@ export function MemberDepartmentsSection({ member }: { member: Member }) {
 
       <AddDialog
         open={open?.kind === 'add'}
-        tree={tree}
+        tree={addTree}
         start={defaultStart(member)}
         onClose={() => setOpen(null)}
         onSubmit={(input) => change(() => addMembership(member.id, input), t('departments.member.notice.added'))}
@@ -305,19 +314,23 @@ function FormDialog({
   );
 }
 
-/** A select with a visible label. */
+/** A select with a visible label and, while there is one, an error below. */
 export function SelectField({
   label,
   value,
   onChange,
   children,
   name,
+  error,
+  required,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   children: ReactNode;
   name: string;
+  error?: string;
+  required?: boolean;
 }) {
   const id = useId();
   return (
@@ -325,9 +338,23 @@ export function SelectField({
       <label htmlFor={id} className="text-body-medium text-on-surface-variant">
         {label}
       </label>
-      <select id={id} name={name} value={value} onChange={(e) => onChange(e.target.value)} className={selectClass}>
+      <select
+        id={id}
+        name={name}
+        value={value}
+        required={required}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+        className={selectClass}
+      >
         {children}
       </select>
+      {error && (
+        <p id={`${id}-error`} className="text-body-small text-error">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -344,6 +371,9 @@ export function DepartmentFields({
   fee,
   onChange,
   optional,
+  required,
+  departmentError,
+  feeError,
 }: {
   tree: TreeNode[];
   department: string;
@@ -351,15 +381,22 @@ export function DepartmentFields({
   onChange: (department: string, fee: string) => void;
   /** Offers "no department" (new member). */
   optional?: boolean;
+  /** Says in the label that the department is required (new member within a scope). */
+  required?: boolean;
+  departmentError?: string;
+  feeError?: string;
 }) {
   const { t } = useTranslation();
   const node = tree.find((n) => n.department.id === department);
+  const label = optional ? 'departments.member.departmentOptional' : required ? 'departments.member.departmentRequired' : 'departments.member.department';
   return (
     <>
       <SelectField
-        label={t(optional ? 'departments.member.departmentOptional' : 'departments.member.department')}
+        label={t(label)}
         name="department_id"
         value={department}
+        required={required}
+        error={departmentError}
         onChange={(d) => onChange(d, onlyFee(tree.find((n) => n.department.id === d)))}
       >
         <option value="">{t(optional ? 'departments.member.noDepartment' : 'departments.member.chooseDepartment')}</option>
@@ -370,7 +407,7 @@ export function DepartmentFields({
         ))}
       </SelectField>
       {node && node.department.feeTypes.length > 0 && (
-        <SelectField label={t('departments.member.feeType')} name="fee_type_id" value={fee} onChange={(f) => onChange(department, f)}>
+        <SelectField label={t('departments.member.feeType')} name="fee_type_id" value={fee} error={feeError} onChange={(f) => onChange(department, f)}>
           <option value="">{t('departments.member.noFee')}</option>
           {node.department.feeTypes.map((f) => (
             <option key={f.id} value={f.id}>

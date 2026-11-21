@@ -40,7 +40,7 @@ Eine Rolle lässt sich mit einer [Gruppe](/hilfe/gruppen) verbinden, etwa „Üb
 
 Eine Rolle lässt sich auch **nur für eine Abteilung** vergeben, etwa „Abteilungsleitung“ nur für „Fußball“. Sie gilt dann für die Abteilung samt ihren Unterabteilungen („Fußball / Jugend“).
 
-**Was sie darf.** Mit dem Recht „Mitglieder lesen“ sieht die Person unter **Mitglieder** nur die Mitglieder dieser Abteilungen, oben steht „Du siehst die Mitglieder von: …“. Den Weg dorthin zeigt das App-Raster oben: **Apps → Verwaltung → Mitglieder**. Mitglieder anderer Abteilungen, ehemalige Mitglieder, Gruppen und Geburtsdaten sieht sie nicht. Ändern kann sie im Moment noch nichts, auch nicht mit „Mitglieder ändern“; das kommt später.
+**Was sie darf.** Mit dem Recht „Mitglieder lesen“ sieht die Person unter **Mitglieder** nur die Mitglieder dieser Abteilungen, oben steht „Du siehst die Mitglieder von: …“. Den Weg dorthin zeigt das App-Raster oben: **Apps → Verwaltung → Mitglieder**. Mitglieder anderer Abteilungen, ehemalige Mitglieder, Gruppen und Geburtsdaten sieht sie nicht. Mit „Mitglieder ändern“ legt sie Mitglieder ihrer Abteilungen an und ändert sie, aber keine Mitglieder mit Konto oder mit weiterer Abteilung, siehe [Als Abteilungsleitung](/hilfe/abteilungen#abteilungsleitung).
 
 **Was nur vereinsweit geht.** Nur Rollen, die nichts anderes enthalten als „Mitglieder lesen“ und „Mitglieder ändern“, lassen sich für eine Abteilung vergeben. Jedes andere Recht – etwa Rollen verwalten, Gruppen ansehen, Konten oder Rechte von Modulen – wirkt immer für den ganzen Verein. Die Administration wird nie nur für eine Abteilung vergeben. Ist eine Rolle schon für eine Abteilung vergeben, kann sie kein solches Recht dazubekommen; entziehe sie dort vorher.
 

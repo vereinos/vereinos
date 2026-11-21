@@ -295,3 +295,39 @@ func TestScopedWrite(t *testing.T) {
 		}
 	}
 }
+
+// AddressFromScope follows the newest record that set the address, past a
+// full page of other records, and reads false without one (part 4-iv).
+func TestAddressFromScope(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 1, "2026-11-21")
+	const id = "aaaaaaaa-0000-4000-8000-000000000001"
+	by := audit.Actor{Type: audit.ActorUser, ID: "lead"}
+	add := func(action string, details map[string]string) {
+		t.Helper()
+		if _, err := svc.log.Append(ctx, audit.Entry{Actor: by, Action: action, Target: audit.Target{Type: TargetType, ID: id}, Details: details}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(name string, w bool) {
+		t.Helper()
+		got, err := svc.AddressFromScope(ctx, id)
+		if err != nil || got != w {
+			t.Fatalf("%s: %v %v, want %v", name, got, err, w)
+		}
+	}
+	want("no record", false)
+	add(ActionCreate, map[string]string{"fields": "email,phone", DetailScope: ScopeDepartment})
+	want("created with a scope", true)
+	add(ActionUpdate, map[string]string{"fields": "phone"})
+	add(ActionLeave, nil)
+	want("other fields club-wide", true)
+	for range audit.MaxLimit {
+		add(ActionUpdate, map[string]string{"fields": "city", DetailScope: ScopeDepartment})
+	}
+	want("past a full page", true)
+	add(ActionUpdate, map[string]string{"fields": "email"})
+	want("club-wide address", false)
+	add(ActionUpdate, map[string]string{"fields": "email_x", DetailScope: ScopeDepartment})
+	want("a field that only starts like email", false)
+}

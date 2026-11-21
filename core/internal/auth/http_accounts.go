@@ -340,7 +340,8 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 // inviteMail answers GET …/invites/mail?member_id=<id>: whether an
-// invitation of the member can go by mail. It never shows the address.
+// invitation of the member can go by mail, and whether someone who writes
+// only in departments set its address last. It never shows the address.
 func (h *accountsHandler) inviteMail(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("member_id")
 	switch {
@@ -356,10 +357,18 @@ func (h *accountsHandler) inviteMail(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, r, err)
 		return
 	}
+	fromScope, err := h.s.AddressFromScope(r.Context(), id)
+	if err != nil {
+		h.internal(w, r, err)
+		return
+	}
 	out := struct {
 		Available bool    `json:"available"`
 		Reason    *string `json:"reason"`
-	}{Available: reason == ""}
+		// AddressFromScope: someone who writes members only in
+		// departments set the address last; neither address nor actor.
+		AddressFromScope bool `json:"address_from_scope"`
+	}{Available: reason == "", AddressFromScope: fromScope}
 	if reason != "" {
 		out.Reason = &reason
 	}
