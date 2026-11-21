@@ -668,6 +668,53 @@ describe('undoing a split', () => {
     expect(server.hives.some((h) => h.id === newHiveId)).toBe(true);
   });
 
+  it('on 409 names the varroa counts and the queen of the daughter, as the module does', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    const { newHiveId } = await makeSplit(server);
+    server.varroaCounts = [
+      {
+        id: 'v9',
+        hiveId: newHiveId,
+        apiaryId: 'a1',
+        method: 'NATURAL_FALL',
+        date: '2026-10-26',
+        boardInsertedAt: '2026-10-23',
+        days: 3,
+        mites: 6,
+        beeGrams: null,
+        value: 2,
+        note: null,
+        createdAt: '2026-10-26T08:00:00.000Z',
+        updatedAt: '2026-10-26T08:00:00.000Z',
+        createdByUserName: 'Bernd',
+        canDelete: true,
+      },
+    ];
+    server.addQueen(newHiveId);
+    const app = await renderApp({ path: '/hives/m1' });
+    await click(button(app.container, 'Rückgängig: Ableger 2 Rähmchen umgesetzt'));
+    await click(button(dialog(), 'Rückgängig machen'));
+    expect([...dialog().querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Er hat schon Varroa-Zählungen.',
+      'In ihm ist schon eine andere Königin eingetragen.',
+    ]);
+    expect(server.hives.some((h) => h.id === newHiveId)).toBe(true);
+  });
+
+  it('a queen the split moved into the daughter is no reason', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    server.addQueen('m1');
+    const { splitId, newHiveId } = await makeSplit(server, { queenDisposition: 'MOVED_TO_NEW' });
+    expect(server.queens[0]!.hiveId).toBe(newHiveId);
+    const app = await renderApp({ path: '/hives/m1' });
+    await click(button(app.container, 'Rückgängig: Ableger 2 Rähmchen umgesetzt'));
+    await click(button(dialog(), 'Rückgängig machen'));
+    expect(server.calls()).toContain(`DELETE /api/hives/m1/splits/${splitId}`);
+    expect(server.hives.some((h) => h.id === newHiveId)).toBe(false);
+  });
+
   it('at the daughter goes to the mother afterwards', async () => {
     const server = new FakeServer().install();
     seed(server);

@@ -1,0 +1,303 @@
+// Package api is the HTTP surface of the module: the sign-in routes, the
+// REST API under /api and the endpoints /vos/* for the core. There is no
+// web UI yet (B4a); every other path is 404.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
+)
+
+// The rights of the module (provides.rights in module.json).
+const (
+	RightRead   = "beitraege.lesen"
+	RightManage = "beitraege.verwalten"
+	// RightCollect is for mandates and direct debits (B2a); no route of
+	// B1a needs it.
+	RightCollect = "beitraege.einziehen"
+	RightSetup   = "beitraege.einrichten"
+)
+
+// MaxBody bounds the body of a request to /api.
+const MaxBody = 64 << 10
+
+// Store is what the handlers need from the database (*store.Store).
+type Store interface {
+	Ping(ctx context.Context) error
+	Settings(ctx context.Context) (store.Settings, error)
+	PutSettings(ctx context.Context, in store.Settings) error
+	FeeRates(ctx context.Context) ([]store.FeeRate, error)
+	CreateFeeRate(ctx context.Context, r store.FeeRate) (store.FeeRate, error)
+	UpdateFeeRate(ctx context.Context, r store.FeeRate) (store.FeeRate, error)
+	DeleteFeeRate(ctx context.Context, id string) error
+	Reductions(ctx context.Context) ([]store.Reduction, error)
+	CreateReduction(ctx context.Context, r store.Reduction) (store.Reduction, error)
+	UpdateReduction(ctx context.Context, r store.Reduction) (store.Reduction, error)
+	DeleteReduction(ctx context.Context, id string) error
+	MemberReductions(ctx context.Context, member string) ([]store.MemberReduction, error)
+	CreateMemberReduction(ctx context.Context, m store.MemberReduction) (store.MemberReduction, error)
+	UpdateMemberReduction(ctx context.Context, m store.MemberReduction) (store.MemberReduction, error)
+	DeleteMemberReduction(ctx context.Context, id string) error
+	Payers(ctx context.Context, member string) ([]store.Payer, error)
+	PutPayer(ctx context.Context, p store.Payer, sub string) (store.Payer, error)
+	DeletePayer(ctx context.Context, member string) error
+	ExportMember(ctx context.Context, member string) (store.MemberExport, error)
+	EraseMember(ctx context.Context, member string) (int64, error)
+	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
+	EraseAccount(ctx context.Context, sub string) (int64, error)
+}
+
+// Directory checks IDs of the core over the back channel
+// (*coredir.Client).
+type Directory interface {
+	FeeTypeKnown(ctx context.Context, id string) (bool, error)
+	MembersKnown(ctx context.Context, ids ...string) (bool, error)
+	ForgetMember(member string)
+}
+
+// Config wires the handler.
+type Config struct {
+	Store Store
+	// Sessions is nil when sign-in is not configured; /login and /api/*
+	// then answer 503.
+	Sessions *session.Manager
+	// Directory is nil when sign-in is not configured; writes that check
+	// against the core then answer 503 core_unavailable.
+	Directory Directory
+	// Calls guards /vos/*.
+	Calls    vosauth.CallGuard
+	ModuleID string
+	Version  string
+	// Logger gets one line per request: method, route pattern, status and
+	// duration, nothing else.
+	Logger *slog.Logger
+}
+
+type server struct {
+	Config
+	log *slog.Logger
+}
+
+// New returns the handler of the module.
+func New(cfg Config) http.Handler {
+	s := &server{Config: cfg, log: cfg.Logger}
+	if s.log == nil {
+		s.log = slog.New(slog.DiscardHandler)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
+	mux.HandleFunc("GET /login", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Login }))
+	mux.HandleFunc("GET /callback", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Callback }))
+	mux.HandleFunc("POST /logout", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Logout }))
+
+	for _, rt := range s.routes() {
+		mux.HandleFunc(rt.pattern, s.api(rt.right, rt.handler))
+	}
+
+	// The token is checked before any routing below /vos/, so wrong
+	// methods and unknown paths without a valid token get the same 401 as
+	// everything else; with one, the answers of vos-error.v1.
+	vos := http.NewServeMux()
+	vos.HandleFunc("/vos/health", vosMethod(http.MethodGet, s.health))
+	vos.HandleFunc("/vos/export", vosMethod(http.MethodGet, s.export))
+	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
+	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
+	vos.HandleFunc("/vos/", func(w http.ResponseWriter, r *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
+	mux.Handle("/vos/", s.Calls.Wrap(vos))
+	return s.logged(mux)
+}
+
+// route is a route of /api with the right it needs.
+type route struct {
+	pattern string
+	right   string
+	handler func(http.ResponseWriter, *http.Request, *session.Session)
+}
+
+// routes are every route of /api. Reading needs beitraege.lesen, writing
+// beitraege.verwalten, the settings beitraege.einrichten.
+func (s *server) routes() []route {
+	return []route{
+		{"GET /api/settings", RightRead, s.getSettings},
+		{"PUT /api/settings", RightSetup, s.putSettings},
+		{"GET /api/fee-rates", RightRead, s.listFeeRates},
+		{"POST /api/fee-rates", RightManage, s.createFeeRate},
+		{"PUT /api/fee-rates/{id}", RightManage, s.updateFeeRate},
+		{"DELETE /api/fee-rates/{id}", RightManage, s.deleteFeeRate},
+		{"GET /api/reductions", RightRead, s.listReductions},
+		{"POST /api/reductions", RightManage, s.createReduction},
+		{"PUT /api/reductions/{id}", RightManage, s.updateReduction},
+		{"DELETE /api/reductions/{id}", RightManage, s.deleteReduction},
+		{"GET /api/member-reductions", RightRead, s.listMemberReductions},
+		{"POST /api/member-reductions", RightManage, s.createMemberReduction},
+		{"PUT /api/member-reductions/{id}", RightManage, s.updateMemberReduction},
+		{"DELETE /api/member-reductions/{id}", RightManage, s.deleteMemberReduction},
+		{"GET /api/payers", RightRead, s.listPayers},
+		{"PUT /api/payers/{member}", RightManage, s.putPayer},
+		{"DELETE /api/payers/{member}", RightManage, s.deletePayer},
+	}
+}
+
+// statusWriter remembers the status of the answer for the log.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// logged sets the common headers and logs method, route pattern (never
+// the path: it holds pseudonyms, and the query of /vos/* a subject),
+// status and duration.
+func (s *server) logged(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cache-Control", "no-store")
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		if sw.status == 0 {
+			sw.status = http.StatusOK
+		}
+		route := r.Pattern
+		if _, p, ok := strings.Cut(route, " "); ok {
+			route = p
+		}
+		if route == "" {
+			route = "(none)"
+		}
+		s.log.InfoContext(r.Context(), "request", "method", r.Method, "route", route, "status", sw.status,
+			"duration_ms", time.Since(start).Milliseconds())
+	})
+}
+
+// signIn routes to a handler of the session manager, or answers 503 when
+// sign-in is not configured.
+func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Sessions == nil {
+			apiError(w, http.StatusServiceUnavailable, "not_configured")
+			return
+		}
+		h(s.Sessions)(w, r)
+	}
+}
+
+// api wraps a handler of /api: sign-in configured (503), session (401),
+// Origin of writing requests (403, CSRF), right (403), JSON body for POST
+// and PUT (415) of at most MaxBody (413 when read).
+func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Sessions == nil {
+			apiError(w, http.StatusServiceUnavailable, "not_configured")
+			return
+		}
+		sess, ok := s.Sessions.Lookup(r)
+		if !ok {
+			apiError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !s.Sessions.SameOrigin(r) {
+			apiError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		if !sess.Has(right) {
+			apiError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		if r.Method == http.MethodPost || r.Method == http.MethodPut {
+			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+			if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
+				apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
+				return
+			}
+		}
+		h(w, r, sess)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// apiError answers {"error":"<code>"}, never a reason in words.
+func apiError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
+}
+
+// errTooLarge marks a body over MaxBody.
+var errTooLarge = errors.New("body too large")
+
+// decode reads exactly one JSON value into v; unknown fields are an
+// error.
+func decode(r *http.Request, v any) error {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	if err == nil {
+		if _, err = dec.Token(); errors.Is(err, io.EOF) {
+			return nil
+		}
+		err = errors.New("more than one JSON value")
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return errTooLarge
+	}
+	return store.ErrInvalid
+}
+
+// fail answers err of the store or of decode with its code; anything else
+// is logged without values and answers 500.
+func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, errTooLarge):
+		apiError(w, http.StatusRequestEntityTooLarge, "too_large")
+	case errors.Is(err, store.ErrInvalid):
+		apiError(w, http.StatusBadRequest, "invalid")
+	case errors.Is(err, store.ErrNotFound):
+		apiError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, store.ErrConflict):
+		apiError(w, http.StatusConflict, "conflict")
+	case errors.Is(err, store.ErrInUse):
+		apiError(w, http.StatusConflict, "in_use")
+	case errors.Is(err, store.ErrOverlap):
+		apiError(w, http.StatusConflict, "overlap")
+	case errors.Is(err, store.ErrPayerChain):
+		apiError(w, http.StatusConflict, "payer_chain")
+	case errors.Is(err, store.ErrUnknownReduction):
+		apiError(w, http.StatusUnprocessableEntity, "unknown_reduction")
+	case errors.Is(err, errCoreUnavailable):
+		s.log.WarnContext(r.Context(), "core unavailable", "route", r.Pattern, "err", err)
+		apiError(w, http.StatusServiceUnavailable, "core_unavailable")
+	default:
+		s.log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
+		apiError(w, http.StatusInternalServerError, "internal")
+	}
+}

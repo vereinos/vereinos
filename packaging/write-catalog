@@ -1,10 +1,12 @@
 #!/bin/sh
 # Writes the module catalog of the package into <dest>: <dest>/<id>/module.json
-# for every module in <root>/modules and, for the modules listed in
+# for every module in <root>/modules but those in
+# <root>/packaging/unreleased-modules and, for the modules listed in
 # <root>/packaging/module-images.json, <dest>/<id>/image.json with the version
 # and the digest the supervisor pulls (docs/supervisor.md, Katalog). Fails if a
 # pin names no module or another version than its module.json, or a line is
-# not in the form packaging/pins_test.go checks. build-deb calls it.
+# not in the form packaging/pins_test.go checks, or a pin names a module not
+# released yet. build-deb calls it.
 #
 # Usage: packaging/write-catalog <root> <dest>
 set -eu
@@ -20,6 +22,13 @@ fail() {
 	exit 1
 }
 
+# Whether packaging/unreleased-modules of <root> $1 lists the module $2:
+# such a module is not released yet (that file says what it means).
+unreleased() {
+	[ -f "$1/packaging/unreleased-modules" ] || return 1
+	sed 's/#.*//' "$1/packaging/unreleased-modules" | tr -d ' \t\r' | grep -qxF "$2"
+}
+
 # The version of a module.json: its single top-level line "version": "…",.
 manifest_version() {
 	v=$(sed -n 's/^  "version": "\([0-9.]*\)",$/\1/p' "$1")
@@ -29,6 +38,7 @@ manifest_version() {
 
 for manifest in "$root"/modules/*/module.json; do
 	id=$(basename "$(dirname "$manifest")")
+	unreleased "$root" "$id" && continue
 	install -d -m 0755 "$dest/$id"
 	install -m 0644 "$manifest" "$dest/$id/module.json"
 done
@@ -46,6 +56,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 	version=${rest%% *}
 	digest=${rest#* }
 	[ -f "$root/modules/$id/module.json" ] || fail "$pins: $id is not a module under modules/"
+	unreleased "$root" "$id" && fail "$pins: $id is pinned, but packaging/unreleased-modules says it is not released yet"
 	want=$(manifest_version "$root/modules/$id/module.json")
 	[ "$version" = "$want" ] || fail "$pins: $id is pinned for version $version, but modules/$id/module.json has $want"
 	printf '{"version": "%s", "digest": "%s"}\n' "$version" "$digest" >"$dest/$id/image.json"

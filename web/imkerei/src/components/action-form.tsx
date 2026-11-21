@@ -24,6 +24,7 @@ import {
   type ActionInput,
   BUILTIN_FEED_TYPES,
   EDITABLE_ACTION_TYPES,
+  type EditableActionType,
   FEED_ENTRY_UNITS,
   type FeedEntryUnit,
   getBuiltinFeedType,
@@ -137,9 +138,15 @@ function unitsFor(feed: string, own: { id: string; density: number | null }[]): 
   return FEED_ENTRY_UNITS.filter((u) => !isVolumeFeedUnit(u) || (density !== null && density !== undefined));
 }
 
-function defaults(initial: ActionInput | undefined, date: string | undefined, withDate: boolean, lang: string): Values {
+function defaults(
+  initial: ActionInput | undefined,
+  date: string | undefined,
+  withDate: boolean,
+  lang: string,
+  newType: EditableActionType = 'FEEDING',
+): Values {
   const d = initial?.details ?? { type: '' };
-  const type = initial && isEditable(initial.type) ? initial.type : 'FEEDING';
+  const type = initial ? (isEditable(initial.type) ? initial.type : 'FEEDING') : newType;
   const feedTypeId = str(d.feedTypeId);
   const entered = d.enteredAmount ?? d.amount;
   const unit = str(d.enteredUnit ?? d.unit).toLowerCase();
@@ -377,6 +384,8 @@ export interface ActionDialogProps {
   open: boolean;
   /** The action to change; without one a new action. */
   initial?: ActionInput;
+  /** The kind a new action starts with; feeding by default. */
+  newType?: EditableActionType;
   /** The date of the action alone; at an inspection there is none (it has the inspection's). */
   date?: string;
   withDate: boolean;
@@ -427,6 +436,7 @@ export function ActionDialog(props: ActionDialogProps) {
 
 function ActionForm({
   initial,
+  newType,
   date,
   withDate,
   atInspection,
@@ -450,7 +460,7 @@ function ActionForm({
   const { t, i18n } = useTranslation();
   const own = useMemo(() => feedOptions(feedTypes, initial?.details), [feedTypes, initial]);
   const groups = useMemo(() => keeperProducts(treatmentProducts, foreign), [treatmentProducts, foreign]);
-  const [start] = useState(() => defaults(initial, date, withDate, i18n.language));
+  const [start] = useState(() => defaults(initial, date, withDate, i18n.language, newType));
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: start });
   const network = useOnline();
   const offlineId = useId();
