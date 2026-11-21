@@ -24,6 +24,7 @@ import { formatNumber } from '@/lib/format';
 import { createVarroaCountCommand, newId } from '@/lib/save';
 import { formatDay } from '@/lib/stock-units';
 import { addDays, dayOf, monthOf, type ShownCount, thresholdFor, varroaValue } from '@/lib/varroa';
+import type { InspectionCreateState } from '@/pages/inspection-form';
 import {
   MAX_VARROA_DAYS,
   MAX_VARROA_GRAMS,
@@ -398,7 +399,8 @@ export function VarroaSection({ hive, apiaryName, canEdit }: { hive: VarroaHive;
             </p>
             {canEdit && (
               <Link
-                to={`/hives/${hive.id}/inspections/create`}
+                to={`/hives/${encodeURIComponent(hive.id)}/inspections/create`}
+                state={{ action: 'TREATMENT' } satisfies InspectionCreateState}
                 className="text-body-large inline-flex min-h-12 items-center font-medium break-words underline underline-offset-4"
               >
                 {t('varroa.treatmentRecord')}
