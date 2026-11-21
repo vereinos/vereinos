@@ -440,7 +440,8 @@
     },
     "new": {
       "title": "Add member",
-      "submit": "Add"
+      "submit": "Add",
+      "scopeIntro": "You add new members in one of your departments."
     },
     "edit": {
       "title": "Edit member",
@@ -527,7 +528,10 @@
       "empty": "There are no members in your departments right now.",
       "back": "Back to the list",
       "details": "Details",
-      "readOnly": "You can only view these details. Someone who may edit members for the whole club can change them."
+      "readOnly": "You can only view these details. Someone who may edit members for the whole club can change them.",
+      "notEditable": "Only someone with the right for the whole club can change this member here.",
+      "joinedOnBirthdate": "Only someone who may also see dates of birth can enter an earlier joining date. Ask someone with that right.",
+      "help": "What a department leader can change"
     }
   },
   "accounts": {
@@ -574,6 +578,7 @@
     "inviteDialog": {
       "title": "Invitation link",
       "intro": "With this link, the member creates their account. It is valid for 7 days and works only once.",
+      "addressFromScope": "A department leader entered this email address last. Check it before you send the link.",
       "once": "The link is shown only now. Give it only to the person themselves.",
       "linkLabel": "Link",
       "copy": "Copy link",
@@ -779,7 +784,7 @@
       "department": "Department",
       "departmentChoose": "Choose a department",
       "departmentHint": "Also applies to all sub-departments. The person then sees only the members of these departments, at the top under “Apps” → “Administration” → “Members”.",
-      "writeLater": "Editing does not work for departments yet: for now, the person can only view the members of their departments.",
+      "scopeWrite": "With “Edit members” the person adds and edits members of their departments, but not members with an account or with another department.",
       "departmentRequired": "Please choose a department.",
       "scopeHelp": "What a role for one department allows"
     },
@@ -3619,6 +3624,7 @@
       "addSubmit": "Add",
       "department": "Department",
       "departmentOptional": "Department (optional)",
+      "departmentRequired": "Department (required)",
       "chooseDepartment": "Choose a department",
       "noDepartment": "None",
       "feeType": "Fee type",
@@ -3651,8 +3657,7 @@
         "feeChanged": "The fee type has been changed.",
         "ended": "The membership has ended.",
         "corrected": "The membership has been corrected.",
-        "removed": "The membership has been deleted.",
-        "newFailed": "The member has been added, but not to the department. Add it below under “Departments”."
+        "removed": "The membership has been deleted."
       }
     },
     "help": "Help on departments"

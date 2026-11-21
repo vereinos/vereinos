@@ -52,6 +52,26 @@ describe('InviteDialog', () => {
     expect(onCreate).toHaveBeenLastCalledWith(false);
   });
 
+  it.each([
+    { lang: 'de' as const, text: 'Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Prüfe sie, bevor du den Link schickst.' },
+    { lang: 'en' as const, text: 'A department leader entered this email address last. Check it before you send the link.' },
+  ])('asks to check an address a department leader set, with the switch off ($lang)', async ({ lang, text }) => {
+    const onCreate = vi.fn();
+    await render({ step: 'ask', addressFromScope: true }, { lang, onCreate });
+    expect(dialog().querySelector('[data-address-from-scope]')?.textContent).toBe(text);
+    const sw = dialog().querySelector<HTMLInputElement>('input[role="switch"]')!;
+    expect(sw.checked).toBe(false);
+    const create = [...dialog().querySelectorAll('button')].at(-1)!;
+    await act(async () => create.click());
+    expect(onCreate).toHaveBeenLastCalledWith(false);
+  });
+
+  it('keeps the switch on without the marking', async () => {
+    await render({ step: 'ask', addressFromScope: false });
+    expect(dialog().querySelector('[data-address-from-scope]')).toBeNull();
+    expect(dialog().querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true);
+  });
+
   it('shows no switch once the link is there', async () => {
     await render({ step: 'issued', invite });
     expect(dialog().querySelector('input[role="switch"]')).toBeNull();

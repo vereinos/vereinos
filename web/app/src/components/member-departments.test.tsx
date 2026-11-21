@@ -210,11 +210,12 @@ describe('member list and new member', () => {
     expect(names()).toHaveLength(3);
   });
 
-  it('adds the department of a new member with a second request from the joining day', async () => {
+  it('sends the department of a new member with the same request, from the joining day', async () => {
     const { mock } = stubDepartmentsApi({ departments: [dept(3, 'Turnen', null, ['Erwachsene'])] });
     const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
     const form = app.container.querySelector('main form')!;
+    expect(byText(form, 'label', 'Abteilung (freiwillig)')).toBeTruthy();
     await type(form.querySelector('input[name="given_name"]'), 'Dora');
     await type(form.querySelector('input[name="family_name"]'), 'Dahl');
     await type(form.querySelector('input[name="joined_on"]'), '2026-03-01');
@@ -223,18 +224,19 @@ describe('member list and new member', () => {
     expect(form.querySelector<HTMLSelectElement>('select[name="fee_type_id"]')?.value).toBe(deptId(301));
     await click(form.querySelector('button[type="submit"]'));
     await flush();
-    const posts = writes(mock);
-    expect(posts).toHaveLength(2);
-    expect(posts[1]).toMatch(
-      new RegExp(`^POST /api/v1/members/[0-9a-f-]+/departments \\{"department_id":"${deptId(3)}","fee_type_id":"${deptId(301)}","started_on":"2026-03-01"\\}$`),
-    );
+    expect(writes(mock)).toEqual([
+      `POST /api/v1/members {"given_name":"Dora","family_name":"Dahl","joined_on":"2026-03-01","department_id":"${deptId(3)}","fee_type_id":"${deptId(301)}"}`,
+    ]);
     expect(app.current().pathname).toBe('/verwaltung/mitglieder');
   });
 
-  it('opens the new member when only the department fails', async () => {
-    stubDepartmentsApi({
+  it('creates a member without a department club-wide, and shows a refused department at the field', async () => {
+    const { mock } = stubDepartmentsApi({
       departments: [dept(3, 'Turnen')],
-      fail: (method, path) => (method === 'POST' && path.endsWith('/departments') ? jsonResponse({ error: 'internal' }, 500) : undefined),
+      fail: (method, path, b) =>
+        method === 'POST' && path === '/api/v1/members' && b.department_id
+          ? jsonResponse({ error: 'invalid', fields: { department_id: 'unknown' } }, 400)
+          : undefined,
     });
     const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
@@ -244,7 +246,20 @@ describe('member list and new member', () => {
     await choose(form.querySelector('select[name="department_id"]'), deptId(3));
     await click(form.querySelector('button[type="submit"]'));
     await flush();
-    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]+$/);
-    expect(app.text()).toContain('Das Mitglied ist angelegt, die Abteilung aber nicht eingetragen.');
+    const select = form.querySelector<HTMLSelectElement>('select[name="department_id"]')!;
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(select.getAttribute('aria-describedby')!)?.textContent).toBe('Das gibt es nicht mehr. Lade die Seite neu.');
+    expect(document.activeElement).toBe(select);
+    expect(app.current().pathname).toBe('/verwaltung/mitglieder/neu');
+
+    await choose(select, '');
+    expect(select.hasAttribute('aria-invalid')).toBe(false);
+    await click(form.querySelector('button[type="submit"]'));
+    await flush();
+    const posts = writes(mock);
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).not.toContain('department_id');
+    expect(posts.some((p) => p.includes('/departments'))).toBe(false);
+    expect(app.current().pathname).toBe('/verwaltung/mitglieder');
   });
 });

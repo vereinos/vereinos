@@ -20,6 +20,18 @@ Auf der Seite eines Mitglieds steht der Abschnitt **Abteilungen**. Dort fügst d
 
 Tritt ein Mitglied aus dem Verein aus, enden seine Zugehörigkeiten am Austrittstag von selbst. Beendete Zugehörigkeiten löscht VereinOS nach derselben Frist wie Mitglieder, siehe [Verarbeitungsverzeichnis](/hilfe/verarbeitungsverzeichnis).
 
+## Als Abteilungsleitung {#abteilungsleitung}
+
+Hast du eine Rolle mit „Mitglieder ändern“ nur für eine Abteilung (siehe [Rolle nur für eine Abteilung](/hilfe/rollen#abteilung)), pflegst du die Mitglieder deiner Abteilungen selbst:
+- **Neues Mitglied:** Unter **Mitglieder → Mitglied anlegen** wählst du gleich nach dem Namen eine deiner Abteilungen; sie ist Pflicht. Hast du nur eine, ist sie schon gewählt. Die Mitgliedsnummer trägst du selbst ein, einen Vorschlag gibt es hier nicht.
+- **Mitglied ändern:** Name, Eintrittsdatum und die übrigen Angaben änderst du auf der Seite des Mitglieds, ebenso seine Zugehörigkeiten zu deinen Abteilungen.
+
+Nicht für dich gedacht sind Austritt, Gruppen, Zugang und Einladung, Zustellung, Auskunft, Löschen, Import und Export: Das macht, wer das Recht für den ganzen Verein hat.
+
+**Warum lässt sich ein Mitglied nicht ändern?** Dann steht dort „Ändern kann hier nur jemand mit dem Recht für den ganzen Verein.“ Das ist so, wenn ein Mitglied auch in einer anderen Abteilung ist oder war oder ein eigenes Konto hat. Welcher Fall es ist, sagt VereinOS bewusst nicht, damit Zugehörigkeiten zu anderen Abteilungen verborgen bleiben (etwa zu Rehasport). Bitte in diesem Fall jemanden mit dem Recht für den ganzen Verein. Ein früheres Eintrittsdatum kann außerdem nur eintragen, wer auch Geburtsdaten sehen darf.
+
+Lädt danach jemand das Mitglied ein und hast du die E-Mail-Adresse zuletzt eingetragen, weist der Einladungsdialog darauf hin und schickt den Link nicht von selbst per E-Mail.
+
 ## Filtern, Export und Import {#export-import}
 
 Die Mitgliederliste filtert nach Abteilung, wahlweise mit Unterabteilungen. Unter **Verwaltung → Export** gibt es die Abteilungen und die Zugehörigkeiten als eigene Datenarten, die Mitgliederliste hat eine Spalte „Abteilungen“. Der **Import** einer Mitgliederliste nimmt die Spalten „Abteilung“ (Name oder Pfad wie „Fußball / Jugend“) und „Beitragsart“ mit: Neue Mitglieder und Mitglieder, die noch nie in der Abteilung waren, kommen ab ihrem Eintrittsdatum hinein. Abteilungen legt der Import nie an; eine unbekannte Abteilung zeigt die Vorschau als Fehler mit der Zeile.

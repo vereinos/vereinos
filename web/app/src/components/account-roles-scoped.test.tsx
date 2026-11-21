@@ -197,17 +197,21 @@ describe('roles for one department on the accounts page', () => {
     expect(reloadPage).not.toHaveBeenCalled();
   });
 
-  it('says where the members are, and that changing them is not possible for a department yet', async () => {
+  it('says where the members are, and what changing them allows within a department', async () => {
     await open({ held: { admin: [ME] }, roles: [ADMIN, KASSE, LESER, LEITUNG, WRITER] });
     await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
     const dialog = openDialog();
     await choose(dialog, 'Abteilungsleitung');
     await choose(dialog, 'Nur für eine Abteilung (mit Unterabteilungen)');
     expect(dialog.textContent).toContain('„Apps“ → „Verwaltung“ → „Mitglieder“');
-    expect(dialog.querySelector('[data-scope-write-later]')).toBeNull();
+    expect(dialog.querySelector('[data-scope-write]')).toBeNull();
     await choose(dialog, 'Trainer');
     await choose(dialog, 'Nur für eine Abteilung (mit Unterabteilungen)');
-    expect(dialog.querySelector('[data-scope-write-later]')?.textContent).toBe(de.roles.assign.writeLater);
+    expect(dialog.querySelector('[data-scope-write]')?.textContent).toBe(de.roles.assign.scopeWrite);
+    for (const lang of [de, en]) {
+      expect(lang.roles.assign).not.toHaveProperty('writeLater');
+      expect(lang.roles.assign.scopeWrite).toMatch(/(Konto|account).*(Abteilung|department)/);
+    }
   });
 
   it('offers no department without the right to read them, and hides their names', async () => {

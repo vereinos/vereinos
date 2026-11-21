@@ -85,6 +85,8 @@ export interface IssuedInvite extends Invite {
 export interface InviteMailStatus {
   available: boolean;
   reason: 'not_configured' | 'no_address' | null;
+  /** A department leader set the address last; false from an older core. */
+  addressFromScope: boolean;
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -171,7 +173,7 @@ export async function inviteMailStatus(memberId: string, signal?: AbortSignal): 
   if (typeof body.available !== 'boolean' || !(reason === null || reason === 'not_configured' || reason === 'no_address')) {
     throw new ApiError(200, 'invalid_response');
   }
-  return { available: body.available, reason };
+  return { available: body.available, reason, addressFromScope: body.address_from_scope === true };
 }
 
 export async function revokeInvite(id: string): Promise<void> {

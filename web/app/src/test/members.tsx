@@ -26,6 +26,8 @@ export interface ApiMember {
   city?: string | null;
   country?: string | null;
   birth_date?: string | null;
+  /** Only for an account that writes members only within a scope (GET of one member). */
+  editable?: boolean;
 }
 
 /** State of the optional fields in stubMembersApi; changed by PUT …/fields and …/fields/wizard. */

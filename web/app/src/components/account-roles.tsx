@@ -679,8 +679,8 @@ function AssignDialog({
                     {t('roles.assign.departmentHint')}
                   </p>
                   {role.rights.includes(RIGHT_MEMBERS_WRITE) && (
-                    <p role="note" className="text-body-small text-on-surface-variant" data-scope-write-later="">
-                      {t('roles.assign.writeLater')}
+                    <p role="note" className="text-body-small text-on-surface-variant" data-scope-write="">
+                      {t('roles.assign.scopeWrite')}
                     </p>
                   )}
                 </div>

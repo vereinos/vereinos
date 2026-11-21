@@ -12,7 +12,9 @@ import { isDetailField, type DetailField, type Details } from '@/lib/member-fiel
 import { FIELD_NAMES, formatDate, today, type MemberInput, type MemberStatus } from '@/lib/members';
 import { useApiError, type ApiProblem } from '@/lib/use-api-error';
 
-type Field = Exclude<keyof MemberInput, 'details'> | 'leftOn' | DetailField;
+type Field = Exclude<keyof MemberInput, 'details'> | 'leftOn' | DetailField | DepartmentField;
+/** The department of a new member and its fee type. */
+export type DepartmentField = 'departmentId' | 'feeTypeId';
 /** Field → error code of the API (required, too_long, invalid_chars, …). */
 export type FieldErrors = Partial<Record<Field, string>>;
 
@@ -99,12 +101,29 @@ interface MemberFormProps {
   onSubmit: (values: MemberInput) => Promise<SubmitResult>;
   /** Optional fields to show after the joining date, in this order. */
   detailFields?: readonly DetailField[];
-  /** Further fields after the joining date (department of a new member). */
-  children?: ReactNode;
+  /**
+   * Department and fee type of a new member, with their errors: after the
+   * names (first) or after the further fields. clear drops an error on change.
+   */
+  departments?: {
+    first: boolean;
+    render: (errors: FieldErrors, clear: (field: DepartmentField) => void) => ReactNode;
+  };
+  /** Field errors found before sending, besides the required names and date. */
+  validate?: () => FieldErrors;
 }
 
 /** Given name, family name and joining date; shared by "new" and "edit". */
-export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSubmit, detailFields = [], children }: MemberFormProps) {
+export function MemberForm({
+  initial,
+  submitLabel,
+  requireChange,
+  cancelTo,
+  onSubmit,
+  detailFields = [],
+  departments,
+  validate,
+}: MemberFormProps) {
   const { t } = useTranslation();
   const errorText = useFieldErrorText();
   const formRef = useRef<HTMLFormElement>(null);
@@ -134,10 +153,15 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
   }
 
+  const clear = (field: DepartmentField) => {
+    if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
+  };
+  const departmentFields = departments?.render(errors, clear);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || unchanged) return;
-    const missing: FieldErrors = {};
+    const missing: FieldErrors = validate?.() ?? {};
     if (!values.givenName.trim()) missing.givenName = 'required';
     if (!values.familyName.trim()) missing.familyName = 'required';
     if (!values.joinedOn) missing.joinedOn = 'required';
@@ -184,6 +208,7 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
         onChange={(e) => set('familyName', e.target.value)}
         {...nameProps}
       />
+      {departments?.first && departmentFields}
       <TextField
         label={t('members.form.joinedOn')}
         name="joined_on"
@@ -203,7 +228,7 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
           onChange={(v) => setDetail(f, v)}
         />
       ))}
-      {children}
+      {departments && !departments.first && departmentFields}
       {/* empty:sr-only, not empty:hidden: a live region with display:none is not in the
           accessibility tree, and some screen readers miss text that appears together with it. */}
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:sr-only">
