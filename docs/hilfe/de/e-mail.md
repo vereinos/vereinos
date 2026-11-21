@@ -24,6 +24,12 @@ Wechselst du die Verschlüsselung, schlägt die Seite den üblichen Port vor. We
 
 Das Passwortfeld bleibt nach dem Speichern leer. „Passwort gesetzt“ zeigt, dass eins gespeichert ist. Lässt du das Feld leer, bleibt es unverändert.
 
+## Wie schnell VereinOS sendet {#drosselung}
+
+Unter **Erweitert** stellst du ein, wie viele E-Mails VereinOS höchstens pro Minute (1 bis 60, Standard 20) und pro Stunde (0 heißt: keine Grenze) über dein Postfach schickt. Das gilt für Rundmails und für E-Mails von Modulen zusammen. Viele Anbieter begrenzen, wie viel ein Postfach verschicken darf: bei Webhostern oft 100 bis 500 E-Mails pro Stunde, bei Freemail-Anbietern oft nur einige hundert pro Tag. Schau in den Bedingungen deines Anbieters nach und stell die Stundengrenze etwas darunter ein. Dann dauert eine große Rundmail länger, aber dein Postfach wird nicht gesperrt.
+
+Ist der Server kurz gestört oder bremst er (etwa „zu viele Verbindungen“), versucht VereinOS die E-Mail später noch einmal: nach 1, 5, 15 und 60 Minuten. Solange wartet der ganze Versand. Klappt es nach fünf Versuchen nicht, zählt die E-Mail als fehlgeschlagen. Lehnt der Server eine Adresse endgültig ab, gibt es keinen neuen Versuch.
+
 ## Test-Mail {#test}
 
 Unter „Test-Mail senden“ gibst du eine Adresse ein, an die VereinOS eine kurze, neutrale Nachricht schickt. Kommt sie an, funktioniert das Postfach. Schau auch im Spam-Ordner nach. Du kannst bis zu fünf Test-Mails pro Stunde senden.
@@ -34,11 +40,11 @@ Die Test-Mail nutzt die **gespeicherten** Angaben. Hast du etwas geändert, spei
 
 Ist das Postfach eingerichtet und beim Mitglied eine E-Mail-Adresse hinterlegt, fragt der Dialog **Einladen** (Mitglied bearbeiten → Zugang zur Verwaltung) mit dem Schalter **Link per E-Mail senden**, ob VereinOS den Einladungslink gleich an diese Adresse schickt. Der Schalter ist an. Danach zeigt der Dialog, ob die E-Mail gegangen ist, und immer auch den Link und den QR-Code. Ging keine E-Mail, gilt die Einladung trotzdem: Gib den Link selbst weiter.
 
-VereinOS schickt Einladungen nur an die Adresse, die beim Mitglied steht, nie an eine andere. Die E-Mail nennt den Verein, den Link und bis wann er gilt, aber nicht, wer eingeladen hat. Pro Stunde gehen höchstens 30 Einladungen je Konto und 100 insgesamt per E-Mail. Fehlt die Adresse, trägst du sie am Mitglied ein; das Feld E-Mail schaltet die Verwaltung unter den Angaben zu Mitgliedern ein.
+VereinOS schickt Einladungen nur an die Adresse, die beim Mitglied steht, nie an eine andere. Die E-Mail nennt den Verein, den Link und bis wann er gilt, aber nicht, wer eingeladen hat. Pro Stunde gehen höchstens 30 Einladungen je Konto und 100 insgesamt per E-Mail; ist die Grenze erreicht, sagt der Dialog, in wie vielen Minuten es wieder geht. Fehlt die Adresse, gibt es zwei Gründe: Beim Mitglied ist keine eingetragen (trag sie am Mitglied ein), oder das Feld E-Mail ist für den Verein ausgeschaltet (die Verwaltung schaltet es unter den Angaben zu Mitgliedern ein). **Kündige die Einladung vorher an,** etwa im Training, in der Gruppe oder per Telefon. Eine unerwartete E-Mail mit einem Link wirkt sonst schnell wie Phishing, und manche löschen sie ungelesen.
 
 ## Rundmail {#rundmail}
 
-Wie du den Mitgliedern einer Abteilung oder Gruppe schreibst, steht unter [Rundmail](/hilfe/rundmail).
+Wie du den Mitgliedern einer Abteilung oder Gruppe schreibst, steht unter [Rundmail](/hilfe/rundmail), auch die Pflichtmitteilung an alle Mitglieder. Module wie die Beitragsverwaltung können einzelnen Mitgliedern über euer Postfach schreiben, etwa um eine Lastschrift anzukündigen. Dafür braucht das Modul die Berechtigung **E-Mails senden**, die du bei der Installation siehst. Das Modul sieht die Adressen nie; VereinOS setzt sie erst beim Versand ein und schreibt unter jede E-Mail, von welchem Modul sie kommt. Solche E-Mails sind Einzelmitteilungen und gehen auch an Mitglieder, die Rundmails abbestellt haben.
 
 ## Wenn es nicht klappt {#fehler}
 

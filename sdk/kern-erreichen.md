@@ -21,6 +21,7 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `POST /api/v1/module/counters` | [Zähler der oberen Leiste](counters.md) |
 | `/api/v1/module/calendar/…` | [Termine](calendar.md) |
 | `/api/v1/module/inbox/…` | [Postfach](inbox.md) |
+| `/api/v1/module/mail/…` | [E-Mail an Mitglieder](mail.md) (nur hier) |
 | `GET /api/v1/module/members` | [Mitgliederverzeichnis](#mitgliederverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 | `GET /api/v1/module/roles` | [Rollenverzeichnis](#rollenverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 | `GET /api/v1/module/helpers` | [Helferverzeichnis](#helferverzeichnis) (nur hier, nicht über die öffentliche Adresse) |

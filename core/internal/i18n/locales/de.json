@@ -132,7 +132,7 @@
       "hosts": "Gastgeber",
       "scoped_roles": "Rollen mit Geltungsbereich (Rolle und Abteilung)"
     },
-    "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine E-Mails an Sie und keine Empfängeradressen. Deshalb gibt es hierzu keine Datei. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
+    "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine Inhalte von E-Mails an Sie und keine Empfängeradressen. Nur von E-Mails, die Module Ihnen geschickt haben, stehen Modul, Zeitpunkt und Status in core/module_mails.json. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
   },
   "ropa": {
     "title": "Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO)",
