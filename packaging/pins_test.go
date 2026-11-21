@@ -238,9 +238,14 @@ func TestWriteCatalogRepository(t *testing.T) {
 	if err != nil || len(mods) == 0 {
 		t.Fatalf("modules: %v %v", mods, err)
 	}
+	unreleased := unreleasedModules(t, root)
 	for _, m := range mods {
 		id := filepath.Base(filepath.Dir(m))
-		if _, err := os.Stat(filepath.Join(dest, id, "module.json")); err != nil {
+		_, err := os.Stat(filepath.Join(dest, id))
+		switch {
+		case unreleased[id] && !errors.Is(err, os.ErrNotExist):
+			t.Errorf("catalog has %s, which is not released yet: %v", id, err)
+		case !unreleased[id] && err != nil:
 			t.Errorf("catalog lacks %s: %v", id, err)
 		}
 	}

@@ -1,0 +1,9 @@
+Modul Beiträge von VereinOS
+===========================
+
+Dieses Modul steht unter der EUPL-1.2 (siehe LICENSE in der Wurzel des
+Repositorys). Es übernimmt keinen Code und keine Daten aus einer Vorlage;
+fachliches Vorbild für Beitragssätze und Zahler ist OpenJVerein.
+
+Die Lizenztexte der Go-Module, die im Image stecken, stehen in
+/LICENSE-3RD-PARTY (erzeugt mit packaging/notices).

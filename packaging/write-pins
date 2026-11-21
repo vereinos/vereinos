@@ -3,9 +3,10 @@
 # stdout: one line per module, sorted by ID, the version from
 # <root>/modules/<id>/module.json, in the form packaging/pins_test.go checks
 # and write-catalog reads. <digests> has one line "<id> <digest>" per module.
+# Modules in <root>/packaging/unreleased-modules have no pin.
 # Fails if a module with "image" in its module.json has no digest, a digest
 # is not sha256:<64 lower-case hex digits>, an ID is not a module with an
-# image, or an ID comes twice. scripts/release calls it.
+# image, an ID comes twice or a digest is for a module not released yet. scripts/release calls it.
 #
 # Usage: packaging/write-pins <root> <digests>
 set -eu
@@ -20,6 +21,13 @@ fail() {
 }
 
 [ -f "$digests" ] || fail "$digests is missing"
+
+# Whether packaging/unreleased-modules of <root> $1 lists the module $2:
+# such a module is not released yet (that file says what it means).
+unreleased() {
+	[ -f "$1/packaging/unreleased-modules" ] || return 1
+	sed 's/#.*//' "$1/packaging/unreleased-modules" | tr -d ' \t\r' | grep -qxF "$2"
+}
 
 # A top-level line "<key>": "<value>", of a module.json, as write-catalog
 # reads the version.
@@ -39,6 +47,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 	manifest=$root/modules/$id/module.json
 	[ -f "$manifest" ] || fail "$id is not a module under modules/"
 	[ -n "$(manifest_field "$manifest" image)" ] || fail "$id has no \"image\" in modules/$id/module.json"
+	unreleased "$root" "$id" && fail "$id has a digest, but packaging/unreleased-modules says it is not released yet"
 	case $seen in
 	*" $id "*) fail "$id has more than one digest" ;;
 	esac
@@ -55,6 +64,7 @@ for manifest in "$root"/modules/*/module.json; do
 	[ -f "$manifest" ] || continue
 	id=$(basename "$(dirname "$manifest")")
 	[ -n "$(manifest_field "$manifest" image)" ] || continue
+	unreleased "$root" "$id" && continue
 	case $seen in
 	*" $id "*) ;;
 	*) fail "$id has an image in modules/$id/module.json but no digest" ;;

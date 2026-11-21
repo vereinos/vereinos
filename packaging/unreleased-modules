@@ -1,0 +1,7 @@
+# Modules under modules/ that are not released yet: packaging/write-catalog
+# leaves them out of the catalog of the package, scripts/release builds and
+# publishes no image for them, and packaging/write-pins wants no digest
+# (and refuses one) for them. ./scripts/check still validates their
+# manifests and runs their tests. One module ID per line; "#" starts a
+# comment (packaging/pins_test.go checks the file).
+beitraege # until B4a: no web UI yet
