@@ -593,7 +593,7 @@
         "sent": "Die Einladung ist per E-Mail an die hinterlegte Adresse gegangen.",
         "noAddress": "Für dieses Mitglied geht keine E-Mail: Entweder ist am Mitglied keine E-Mail-Adresse eingetragen, oder das Feld E-Mail ist für den Verein ausgeschaltet. Trag die Adresse am Mitglied ein, dann kann die nächste Einladung per E-Mail gehen.",
         "notConfigured": "Das Vereinspostfach ist nicht eingerichtet, darum geht keine Einladung per E-Mail.",
-        "passwordMissing": "Das Passwort des Vereinspostfachs lässt sich nicht mehr lesen, darum geht keine E-Mail. Es muss unter Verwaltung → Verein → E-Mail neu eingegeben werden.",
+        "passwordMissing": "Das Passwort des Vereinspostfachs lässt sich nicht mehr lesen, darum geht keine E-Mail. Es muss unter {{path}} neu eingegeben werden.",
         "rateLimited": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet.",
         "failed": "Die E-Mail wurde nicht gesendet.",
         "passOn": "Die Einladung gilt trotzdem: Gib den Link unten selbst weiter.",
@@ -4766,7 +4766,7 @@
       "laterNote": "Die Erklärung kommt beim nächsten Öffnen wieder.",
       "notNowNote": "Die Erklärung kommt nicht mehr von selbst. Du findest sie jederzeit unter „Regeln anzeigen“.",
       "show": "Regeln anzeigen",
-      "retry": "Hakt der Mailserver kurz, versucht VereinOS die betroffenen E-Mails automatisch erneut, nach 1, 5, 15, 60 und 240 Minuten. VereinOS sendet nur so schnell, wie es in den E-Mail-Einstellungen festgelegt ist, große Rundmails brauchen darum eine Weile."
+      "retry": "Hakt der Mailserver kurz, versucht VereinOS die betroffenen E-Mails automatisch erneut, nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht, gilt die E-Mail als nicht zugestellt. VereinOS sendet nur so schnell, wie es in den E-Mail-Einstellungen festgelegt ist, große Rundmails brauchen darum eine Weile."
     },
     "mailbox": {
       "notConfigured": "Der Verein hat noch kein E-Mail-Postfach eingerichtet. Ohne Postfach kann VereinOS keine Rundmail verschicken.",
@@ -4834,7 +4834,7 @@
       "forbidden": "Dir fehlt das Recht „Rundmail senden“.",
       "fields": "Bitte prüfe Betreff und Text.",
       "not_found": "Diese Abteilung oder Gruppe gibt es nicht oder sie liegt nicht in deinem Bereich.",
-      "rate_limited": "Gerade geht keine weitere Rundmail: höchstens 5 am Tag je Person, 3 dürfen gleichzeitig warten, und höchstens 2 000 Empfänger. Versuche es später erneut.",
+      "rate_limited": "Gerade geht keine weitere Rundmail, eine Grenze ist erreicht. Versuche es später erneut.",
       "limit": {
         "recipients": "An so viele Mitglieder geht keine Rundmail: höchstens {{max}} Empfänger. Wähle eine kleinere Abteilung oder Gruppe.",
         "per_day": "Du hast in den letzten 24 Stunden schon {{max}} Rundmails angelegt. Mehr geht nicht, versuche es morgen erneut.",
@@ -4870,7 +4870,7 @@
     },
     "mandatory": {
       "label": "Pflichtmitteilung nach Satzung",
-      "hint": "Etwa die Einladung zur Mitgliederversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn die Satzung verlangt sie (Art. 6 Abs. 1 lit. b DSGVO). Nur für solche Mitteilungen nutzen."
+      "hint": "Etwa die Einladung zur Mitgliederversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn die Satzung verlangt sie. Nur für solche Mitteilungen nutzen."
     },
     "objection": {
       "title": "Rundmails",
@@ -4881,8 +4881,9 @@
       "off": "Du bekommst keine Rundmails mehr.",
       "loading": "Wird geladen …",
       "loadError": "Ob du Rundmails bekommst, ließ sich nicht laden.",
+      "retry": "Erneut versuchen",
       "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
-      "member": "Hat Rundmails widersprochen seit {{date}}."
+      "member": "Hat Rundmails abbestellt seit {{date}}."
     }
   },
   "unsubscribe": {

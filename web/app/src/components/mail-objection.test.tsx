@@ -77,6 +77,25 @@ describe('club mail on "My data"', () => {
     expect(section()).toBeNull();
   });
 
+  it('offers to load again when loading fails', async () => {
+    let fail = true;
+    stubApi({
+      routes: {
+        'GET /api/v1/data-export': () => jsonResponse(null),
+        [`GET ${OWN}`]: () => (fail ? jsonResponse({ error: 'internal' }, 500) : jsonResponse(null)),
+      },
+    });
+    await renderApp({ path: MY_DATA_PATH });
+    await flush();
+    expect(section()?.querySelector('[role="alert"]')?.textContent).toBe('Ob du Rundmails bekommst, ließ sich nicht laden.');
+    const again = [...section()!.querySelectorAll('button')].find((b) => b.textContent === 'Erneut versuchen')!;
+    fail = false;
+    await click(again);
+    await flush();
+    expect(section()?.querySelector('[role="alert"]')).toBeNull();
+    expect(toggle().checked).toBe(true);
+  });
+
   it('says so when a change fails', async () => {
     stubApi({
       routes: {
@@ -133,7 +152,7 @@ describe('objection on the member page', () => {
   it('says since when the member objected, without a button', async () => {
     const mock = await memberPage(() => jsonResponse(OBJECTION));
     const hint = main().querySelector('[data-mail-objection]');
-    expect(hint?.textContent).toBe(`Hat Rundmails widersprochen seit ${day(OBJECTION.since)}.`);
+    expect(hint?.textContent).toBe(`Hat Rundmails abbestellt seit ${day(OBJECTION.since)}.`);
     expect(hint?.querySelector('button, input')).toBeNull();
     expect(calls(mock)).toContain('GET /api/v1/mail/objections/m-1');
   });

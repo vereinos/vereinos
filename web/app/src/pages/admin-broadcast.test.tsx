@@ -121,7 +121,7 @@ describe('club mail page', () => {
     const intro = main().querySelector('[data-intro]');
     expect(intro?.textContent).toContain('Jedes Mitglied bekommt eine eigene E-Mail.');
     expect(intro?.textContent).toContain('Einladung zur Mitgliederversammlung');
-    expect(intro?.textContent).toContain('nach 1, 5, 15, 60 und 240 Minuten');
+    expect(intro?.textContent).toContain('nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht');
     expect(main().querySelector('select[name="target"]')).toBeNull();
     await click(button(main(), 'Später'));
     expect(main().querySelector('[data-intro]')).toBeNull();

@@ -1,6 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MailX } from 'lucide-react';
+import { Button } from '@vereinos/ui/components/button';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
 import { getMemberObjection, getOwnObjection, objectOwn, withdrawOwnObjection, type Objection } from '@/lib/broadcast';
 import { useApiError } from '@/lib/use-api-error';
@@ -21,11 +23,13 @@ export function OwnMailObjection() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const titleId = useId();
   const hintId = useId();
 
   useEffect(() => {
     const controller = new AbortController();
+    setOwn({ state: 'loading' });
     getOwnObjection(controller.signal).then(
       (objection) => !controller.signal.aborted && setOwn({ state: 'ready', objection }),
       (err: unknown) => {
@@ -39,7 +43,7 @@ export function OwnMailObjection() {
       },
     );
     return () => controller.abort();
-  }, [handleError]);
+  }, [handleError, attempt]);
 
   async function toggle(receive: boolean) {
     if (busy) return;
@@ -74,9 +78,14 @@ export function OwnMailObjection() {
         </p>
       )}
       {own.state === 'error' && (
-        <p role="alert" className="text-body-medium text-error">
-          {t('broadcast.objection.loadError')}
-        </p>
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="text-body-medium text-error">
+            {t('broadcast.objection.loadError')}
+          </p>
+          <Button variant="outline" className={wrapButtonClass} onClick={() => setAttempt((n) => n + 1)}>
+            {t('broadcast.objection.retry')}
+          </Button>
+        </div>
       )}
       {own.state === 'ready' && (
         <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small px-2 hover:bg-on-surface/8">
@@ -109,7 +118,7 @@ export function OwnMailObjection() {
 }
 
 /**
- * "Objected to club mail since …" on the member page, display only. Says
+ * "Unsubscribed from club mail since …" on the member page, display only. Says
  * nothing without the right or outside the scope (403/404) or on errors.
  */
 export function MemberMailObjection({ memberId }: { memberId: string }) {

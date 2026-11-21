@@ -44,7 +44,13 @@ function mailOutcome(
     case 'not_configured':
       return { ok: false, text: t('accounts.inviteDialog.mail.notConfigured'), setup: 'setup' };
     case 'password_missing':
-      return { ok: false, text: t('accounts.inviteDialog.mail.passwordMissing'), setup: 'check' };
+      return {
+        ok: false,
+        text: t('accounts.inviteDialog.mail.passwordMissing', {
+          path: [t('nav.admin'), t('nav.club'), t('mail.menu')].join(' → '),
+        }),
+        setup: 'check',
+      };
     case 'rate_limited':
       return {
         ok: false,
