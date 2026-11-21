@@ -138,6 +138,7 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 		return true, err
 	}
 	sendErr := s.mailbox.Send(ctx, msg)
+	stopped := ctx.Err() != nil
 	// The result counts even if ctx ended meanwhile.
 	ctx = context.WithoutCancel(ctx)
 	if sendErr == nil {
@@ -149,9 +150,9 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 	code := sendCode(sendErr)
-	if mail.Temporary(sendErr) && attempts+1 < mail.MaxAttempts {
+	if mail.Retry(sendErr, attempts+1, stopped) {
 		s.logger.WarnContext(ctx, "broadcast: a mail of a club mail failed for now; it is tried again later", "code", code, "attempt", attempts+1)
-		return true, s.retry(ctx, r.id, member, attempts+1)
+		return true, s.retry(ctx, r.id, member, attempts+1, mail.HoldFor(sendErr, attempts+1))
 	}
 	s.logger.WarnContext(ctx, "broadcast: a mail of a club mail failed", "code", code)
 	s.failsRow[r.id]++
@@ -164,11 +165,15 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 
 // retry puts member back into the queue of run after its attempts-th
 // temporary failure, to wait mail.Backoff(attempts); the pacer holds every
-// mail of the core as long. The member no longer counts as failed. A run
-// that ended meanwhile, or a member erased meanwhile, gets nothing back.
-func (s *Service) retry(ctx context.Context, run, member string, attempts int) error {
-	until := s.now().Add(mail.Backoff(attempts))
-	s.pacer.Hold(until)
+// mail of the core for hold (mail.HoldFor). The member no longer counts as
+// failed. A run that ended meanwhile, or a member erased meanwhile, gets
+// nothing back.
+func (s *Service) retry(ctx context.Context, run, member string, attempts int, hold time.Duration) error {
+	now := s.now()
+	until := now.Add(mail.Backoff(attempts))
+	if hold > 0 {
+		s.pacer.Hold(now.Add(hold))
+	}
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO mail_broadcast_recipients (broadcast_id, member_id, attempts, not_before)
 			SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM mail_broadcasts WHERE id = ? AND status IN ('queued', 'sending'))

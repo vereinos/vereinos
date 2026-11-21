@@ -7,9 +7,15 @@ import (
 	"time"
 )
 
-// MaxAttempts is how many temporary failures a mail may have; the next
-// one counts as final.
+// MaxAttempts is how many tries a mail gets: after the 1st to 4th
+// temporary failure it waits Backoff, the 5th counts as final. Backoff(5)
+// exists only because the contract names five waits; no mail uses it.
 const MaxAttempts = 5
+
+// MaxHold is the longest Hold after one failure of the server: long
+// enough for a server to recover from a short outage, short enough that
+// mandatory notices and other recipients do not wait for an hour.
+const MaxHold = 5 * time.Minute
 
 // backoff is the wait after the 1st to 5th temporary failure, like the
 // deferred queue of Postfix.
@@ -23,6 +29,31 @@ func Backoff(attempt int) time.Duration {
 		return 0
 	}
 	return backoff[attempt-1]
+}
+
+// HoldFor returns how long all mail of the core waits after err, the
+// attempts-th temporary failure of one mail: 0 unless the server or the
+// connection failed (SendError.Server), else Backoff(attempts) but at most
+// MaxHold.
+func HoldFor(err error, attempts int) time.Duration {
+	var se *SendError
+	if !errors.As(err, &se) || !se.Temporary || !se.Server {
+		return 0
+	}
+	return min(Backoff(attempts), MaxHold)
+}
+
+// Retry reports whether the attempts-th failure err of a mail is worth
+// another try: a temporary failure before the last attempt. stopped means
+// the worker was stopped during the send (shutdown); then only a failure
+// before the end of the data counts, since the server may have taken the
+// mail otherwise and a second try would send it twice.
+func Retry(err error, attempts int, stopped bool) bool {
+	var se *SendError
+	if !errors.As(err, &se) || !se.Temporary || attempts >= MaxAttempts {
+		return false
+	}
+	return !stopped || !se.MaybeAccepted
 }
 
 // Temporary reports whether err is a failure worth another try later
@@ -54,9 +85,9 @@ func (s *Service) Limits(ctx context.Context) Limits {
 
 // Pacer keeps the pace of the mailbox for every worker of the core that
 // sends through it (club mail, module mail): mails per minute as an even
-// gap, mails per hour over the last hour. After a temporary failure Hold
-// stops all of them for a while: if the server is in trouble, the core
-// waits instead of burning its queues. It lives in memory only; after a
+// gap, mails per hour over the last hour. After a failure of the server
+// Hold stops all of them for a while (HoldFor, at most MaxHold): if the
+// server is in trouble, the core waits instead of burning its queues. It lives in memory only; after a
 // restart the first mail waits one gap and the count of the hour starts
 // anew. It is safe for concurrent use.
 type Pacer struct {

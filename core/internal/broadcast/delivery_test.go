@@ -46,13 +46,16 @@ func (f *fixture) queued(run, member string) (attempts int, notBefore string, ok
 	return attempts, notBefore, true
 }
 
+// smtpError is an answer code of the server at RCPT, as mail.deliver
+// gives it: 4xx temporary, 421 a failure of the server.
 func smtpError(code int) error {
-	return &vmail.SendError{Code: vmail.CodeRecipientRejected, Temporary: code >= 400 && code < 500}
+	return &vmail.SendError{Code: vmail.CodeRecipientRejected, Temporary: code >= 400 && code < 500, Server: code == 421}
 }
 
 // AC 2: a 451 at the 2nd member puts it back with attempts 1 and
-// not_before one minute ahead and holds all mail for that minute; then it
-// gets its mail exactly once and counts as sent.
+// not_before one minute ahead; it delays only that member (no hold, a
+// deviation from the spec, see build.md). Then it gets its mail exactly
+// once and counts as sent.
 func TestTemporaryFailureRetried(t *testing.T) {
 	f := newFixture(t)
 	dept, ms := f.threeMembers()
@@ -79,14 +82,16 @@ func TestTemporaryFailureRetried(t *testing.T) {
 	if r.Sent != 1 || r.Failed != 0 || r.Status != StatusSending || !r.RetryAt.Equal(failedAt.Add(time.Minute).Truncate(time.Second)) {
 		t.Fatalf("run after 451 = %+v", r)
 	}
-	// The hold: the 3rd member waits until the minute is over.
+	// No hold: the 3rd member gets the mail after one gap of the pace.
 	if _, err := f.svc.Step(f.ctx); err != nil {
 		t.Fatal(err)
 	}
 	mails := f.box.mails()
-	if len(mails) != 2 || mails[1].msg.To != "cleo@example.net" || mails[1].at.Before(failedAt.Add(time.Minute)) {
-		t.Fatalf("mails after the hold = %+v", mails)
+	if len(mails) != 2 || mails[1].msg.To != "cleo@example.net" || !mails[1].at.Before(failedAt.Add(time.Minute)) {
+		t.Fatalf("mails after the 451 = %+v", mails)
 	}
+	f.drain(f.svc)
+	f.clock.advance(time.Minute)
 	f.drain(f.svc)
 	mails = f.box.mails()
 	ben := 0
@@ -97,6 +102,115 @@ func TestTemporaryFailureRetried(t *testing.T) {
 	}
 	if r := f.run(id); ben != 1 || len(mails) != 3 || r.Status != StatusDone || r.Sent != 3 || r.Failed != 0 || !r.RetryAt.IsZero() {
 		t.Fatalf("run = %+v, %d mails, %d to ben", r, len(mails), ben)
+	}
+}
+
+// A failure of the server (421, timeout, out of reach) holds all mail, at
+// most mail.MaxHold even when the member itself waits an hour.
+func TestServerFailureHolds(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"421", smtpError(421)},
+		{"unreachable", &vmail.SendError{Code: vmail.CodeUnreachable, Temporary: true, Server: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			dept, ms := f.threeMembers()
+			id := f.create(everyone, Target{TargetDepartment, dept})
+			// Ben failed three times already; the 4th failure makes him wait 60 min.
+			if _, err := f.st.DB().Exec(`UPDATE mail_broadcast_recipients SET attempts = 3 WHERE member_id = ?`, ms[1]); err != nil {
+				t.Fatal(err)
+			}
+			f.box.fail = func(m vmail.Message) error {
+				if m.To == "ben@example.net" {
+					return tc.err
+				}
+				return nil
+			}
+			for range 2 {
+				if _, err := f.svc.Step(f.ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			failedAt := f.clock.now()
+			if attempts, nb, _ := f.queued(id, ms[1]); attempts != 4 || nb != failedAt.Add(time.Hour).UTC().Format(time.RFC3339) {
+				t.Fatalf("ben: %d %q", attempts, nb)
+			}
+			if _, err := f.svc.Step(f.ctx); err != nil {
+				t.Fatal(err)
+			}
+			mails := f.box.mails()
+			if len(mails) != 2 || mails[1].msg.To != "cleo@example.net" ||
+				mails[1].at.Before(failedAt.Add(vmail.MaxHold)) || mails[1].at.After(failedAt.Add(vmail.MaxHold+time.Minute)) {
+				t.Fatalf("mails after the hold = %+v (failed at %v)", mails, failedAt)
+			}
+		})
+	}
+}
+
+// A member whose mailbox is full (452 at RCPT) holds neither the other
+// members nor a mandatory notice.
+func TestRecipientFailureHoldsNothing(t *testing.T) {
+	f := newFixture(t)
+	dept, _ := f.threeMembers()
+	start := f.clock.now()
+	run := f.create(everyone, Target{TargetDepartment, dept})
+	notice, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: Target{Kind: TargetClub}, Subject: "Einladung", Text: "Hallo", Lang: "de", Mandatory: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.box.fail = func(m vmail.Message) error {
+		if m.To == "ben@example.net" {
+			return smtpError(452)
+		}
+		return nil
+	}
+	f.drain(f.svc)
+	if n := len(f.box.mails()); n != 4 {
+		t.Fatalf("%d mails, want 4", n)
+	}
+	if f.clock.now().Sub(start) >= time.Minute {
+		t.Fatalf("the others waited %v", f.clock.now().Sub(start))
+	}
+	for _, id := range []string{run, notice} {
+		if r := f.run(id); r.Sent != 2 || r.Failed != 0 || r.Status != StatusSending || r.RetryAt.IsZero() {
+			t.Fatalf("run = %+v", r)
+		}
+	}
+}
+
+// A stop of the core during a mail tries it again only if it surely ended
+// before the end of the data; else the server may have taken it, and the
+// member counts as failed as before, without a second mail.
+func TestStopDuringSend(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		maybeAccepted bool
+		again         bool
+	}{
+		{"before the end of the data", false, true},
+		{"after the end of the data", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			dept, ms := f.threeMembers()
+			id := f.create(everyone, Target{TargetDepartment, dept})
+			ctx, cancel := context.WithCancel(f.ctx)
+			defer cancel()
+			f.box.fail = func(vmail.Message) error {
+				cancel()
+				return &vmail.SendError{Code: vmail.CodeTimeout, Temporary: true, Server: true, MaybeAccepted: tc.maybeAccepted}
+			}
+			if _, err := f.svc.Step(ctx); err != nil {
+				t.Fatal(err)
+			}
+			_, _, queued := f.queued(id, ms[0])
+			if r := f.run(id); queued != tc.again || (r.Failed == 1) == tc.again {
+				t.Fatalf("queued %v, run = %+v", queued, r)
+			}
+		})
 	}
 }
 
@@ -155,11 +269,11 @@ func TestFinalFailures(t *testing.T) {
 		f.box.fail = func(vmail.Message) error {
 			tries++
 			if f.clock.now().Before(up) {
-				return &vmail.SendError{Code: vmail.CodeUnreachable, Temporary: true}
+				return &vmail.SendError{Code: vmail.CodeUnreachable, Temporary: true, Server: true}
 			}
 			return nil
 		}
-		for range 10 {
+		for range 60 {
 			f.drain(f.svc)
 			f.clock.advance(time.Minute)
 		}

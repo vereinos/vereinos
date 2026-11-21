@@ -340,6 +340,66 @@ func TestRetry(t *testing.T) {
 	}
 }
 
+// A full mailbox of one member holds no other message; a failure of the
+// server holds all of them, at most mail.MaxHold.
+func TestHoldOnlyForTheServer(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		hold time.Duration
+	}{
+		{"452", &mail.SendError{Code: mail.CodeRecipientRejected, Temporary: true}, 0},
+		{"timeout", &mail.SendError{Code: mail.CodeTimeout, Temporary: true, Server: true}, time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			anna := f.member("Anna", "anna@example.net")
+			ben := f.member("Ben", "ben@example.net")
+			f.box.fail = func(m mail.Message) error {
+				if m.To == "anna@example.net" {
+					return tc.err
+				}
+				return nil
+			}
+			f.do(asModule, "POST", ModulePath, body(anna, "a"))
+			f.clock.advance(time.Second)
+			f.do(asModule, "POST", ModulePath, body(ben, "b"))
+			if _, err := f.svc.Step(f.ctx); err != nil {
+				t.Fatal(err)
+			}
+			failedAt := f.clock.now()
+			f.drain(f.svc)
+			mails := f.box.mails()
+			if len(mails) != 1 || mails[0].msg.To != "ben@example.net" {
+				t.Fatalf("mails = %+v", mails)
+			}
+			if wait := mails[0].at.Sub(failedAt); wait < tc.hold || wait >= tc.hold+time.Minute {
+				t.Fatalf("ben waited %v, want a hold of %v", wait, tc.hold)
+			}
+		})
+	}
+}
+
+// A module removed, or updated without core.mail.send, while its messages
+// wait sends none of them: they fail with module_removed and lose their
+// content.
+func TestModuleRemoved(t *testing.T) {
+	f := newFixture(t)
+	anna := f.member("Anna", "anna@example.net")
+	_, out := f.do(asModule, "POST", ModulePath, body(anna, "a"))
+	f.removed["beitraege"] = true
+	f.drain(f.svc)
+	if len(f.box.mails()) != 0 {
+		t.Fatal("a mail of a removed module")
+	}
+	if st, _ := f.svc.StatusOf(f.ctx, "beitraege", out["id"].(string)); st != (Status{StatusFailed, CodeModuleRemoved}) {
+		t.Fatalf("status = %+v", st)
+	}
+	if n := f.count(`WHERE subject = '' AND text = ''`); n != 1 {
+		t.Fatal("the content is still there")
+	}
+}
+
 // A restart between taking a message and its mail sends nothing twice.
 func TestRestartBetweenTakeAndSend(t *testing.T) {
 	f := newFixture(t)

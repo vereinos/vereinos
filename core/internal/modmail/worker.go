@@ -74,6 +74,16 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("modmail: next message: %w", err)
 	}
+	// A module removed or updated without core.mail.send meanwhile sends
+	// nothing more.
+	permitted, err := s.maySend(ctx, q.module)
+	if err != nil {
+		return false, fmt.Errorf("modmail: right of the module: %w", err)
+	}
+	if !permitted {
+		s.logger.WarnContext(ctx, "modmail: a mail of a module no longer allowed to send is dropped", "module", q.module)
+		return true, s.finish(ctx, q, StatusFailed, CodeModuleRemoved)
+	}
 	// The address counts as it is right before the mail.
 	to, err := s.addresses.EmailOf(ctx, q.member)
 	if err == nil && to != "" {
@@ -96,15 +106,16 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 		return true, err
 	}
 	sendErr := s.mailbox.Send(ctx, msg)
+	stopped := ctx.Err() != nil
 	// The result counts even if ctx ended meanwhile.
 	ctx = context.WithoutCancel(ctx)
 	if sendErr == nil {
 		return true, s.finish(ctx, q, StatusSent, "")
 	}
 	code := sendCode(sendErr)
-	if mail.Temporary(sendErr) && q.attempts+1 < mail.MaxAttempts {
+	if mail.Retry(sendErr, q.attempts+1, stopped) {
 		s.logger.WarnContext(ctx, "modmail: a mail of a module failed for now; it is tried again later", "module", q.module, "code", code, "attempt", q.attempts+1)
-		return true, s.retry(ctx, q)
+		return true, s.retry(ctx, q, mail.HoldFor(sendErr, q.attempts+1))
 	}
 	s.logger.WarnContext(ctx, "modmail: a mail of a module failed", "module", q.module, "code", code)
 	return true, s.finish(ctx, q, StatusFailed, code)
@@ -141,11 +152,14 @@ func (s *Service) take(ctx context.Context, id string) (bool, error) {
 }
 
 // retry queues q again after a temporary failure, to wait mail.Backoff;
-// the pacer holds every mail of the core as long.
-func (s *Service) retry(ctx context.Context, q queued) error {
+// the pacer holds every mail of the core for hold (mail.HoldFor).
+func (s *Service) retry(ctx context.Context, q queued, hold time.Duration) error {
 	attempts := q.attempts + 1
-	until := s.now().Add(mail.Backoff(attempts))
-	s.pacer.Hold(until)
+	now := s.now()
+	until := now.Add(mail.Backoff(attempts))
+	if hold > 0 {
+		s.pacer.Hold(now.Add(hold))
+	}
 	if _, err := s.st.DB().ExecContext(ctx, `UPDATE mail_module_messages SET status = 'queued', code = '', subject = ?, text = ?,
 		attempts = ?, not_before = ?, finished_at = NULL WHERE id = ?`, q.subject, q.text, attempts, s.stamp(until), q.id); err != nil {
 		return fmt.Errorf("modmail: retry later: %w", err)

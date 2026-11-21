@@ -237,6 +237,92 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+// A temporary failure is one of the server, and holds all mail, only for
+// a timeout, a server out of reach, 421 or before RCPT; a failure while
+// waiting for the answer to the end of the data may have delivered.
+func TestFailScope(t *testing.T) {
+	ctx := t.Context()
+	proto := func(code int) error { return &textproto.Error{Code: code, Msg: "x"} }
+	for _, tc := range []struct {
+		name                  string
+		st                    stage
+		err                   error
+		server, maybeAccepted bool
+	}{
+		{"unreachable", stageDial, errors.New("connection refused"), true, false},
+		{"421 at greeting", stageHandshake, proto(421), true, false},
+		{"451 at mail from", stageMail, proto(451), true, false},
+		{"421 at rcpt", stageRcpt, proto(421), true, false},
+		{"452 at rcpt", stageRcpt, proto(452), false, false},
+		{"450 at rcpt", stageRcpt, proto(450), false, false},
+		{"451 at data", stageData, proto(451), false, false},
+		{"452 after the data", stageDataEnd, proto(452), false, true},
+		{"timeout after the data", stageDataEnd, context.DeadlineExceeded, true, true},
+		{"550 at rcpt", stageRcpt, proto(550), false, false},
+		{"554 after the data", stageDataEnd, proto(554), false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			se := fail(ctx, tc.st, tc.err)
+			if se.Server != tc.server || se.MaybeAccepted != tc.maybeAccepted {
+				t.Fatalf("fail = %+v", se)
+			}
+		})
+	}
+}
+
+// The hold after a failure of the server is the backoff of the mail, at
+// most MaxHold; a failure of the recipient holds nothing.
+func TestHoldFor(t *testing.T) {
+	server := &SendError{Code: CodeTimeout, Temporary: true, Server: true}
+	recipient := &SendError{Code: CodeRecipientRejected, Temporary: true}
+	for _, tc := range []struct {
+		err      error
+		attempts int
+		want     time.Duration
+	}{
+		{server, 1, time.Minute},
+		{server, 2, 5 * time.Minute},
+		{server, 3, MaxHold},
+		{server, 4, MaxHold},
+		{recipient, 1, 0},
+		{&SendError{Code: CodeRecipientRejected}, 1, 0},
+		{errors.New("other"), 1, 0},
+	} {
+		if got := HoldFor(tc.err, tc.attempts); got != tc.want {
+			t.Errorf("HoldFor(%v, %d) = %v, want %v", tc.err, tc.attempts, got, tc.want)
+		}
+	}
+}
+
+// A temporary failure is tried again up to the 4th; a stop during the send
+// only if it ended before the end of the data.
+func TestRetry(t *testing.T) {
+	temp := &SendError{Code: CodeTimeout, Temporary: true, Server: true}
+	late := &SendError{Code: CodeTimeout, Temporary: true, Server: true, MaybeAccepted: true}
+	for _, tc := range []struct {
+		name     string
+		err      error
+		attempts int
+		stopped  bool
+		want     bool
+	}{
+		{"1st", temp, 1, false, true},
+		{"4th", temp, 4, false, true},
+		{"5th", temp, MaxAttempts, false, false},
+		{"final", &SendError{Code: CodeRecipientRejected}, 1, false, false},
+		{"not a send error", errors.New("x"), 1, false, false},
+		{"stop before the end of the data", temp, 1, true, true},
+		{"stop after the end of the data", late, 1, true, false},
+		{"timeout after the end of the data", late, 1, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Retry(tc.err, tc.attempts, tc.stopped); got != tc.want {
+				t.Fatalf("Retry = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // AC 1: the waits after the 1st to 5th temporary failure.
 func TestBackoff(t *testing.T) {
 	want := []time.Duration{0, time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 4 * time.Hour, 0}

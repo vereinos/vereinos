@@ -117,6 +117,8 @@ type fixture struct {
 	clock   *clock
 	box     *mailbox
 	logs    *bytes.Buffer
+	// removed lists modules no longer installed with core.mail.send.
+	removed map[string]bool
 	svc     *Service
 	h       http.Handler
 }
@@ -147,7 +149,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	c := &clock{t: time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)}
-	f := &fixture{t: t, ctx: context.Background(), st: st, log: log, members: ms, clock: c, box: &mailbox{clock: c}, logs: &bytes.Buffer{}}
+	f := &fixture{t: t, ctx: context.Background(), st: st, log: log, members: ms, clock: c, box: &mailbox{clock: c}, logs: &bytes.Buffer{}, removed: map[string]bool{}}
 	f.svc = f.newService(nil)
 	return f
 }
@@ -162,7 +164,8 @@ func (f *fixture) newService(p *mail.Pacer) *Service {
 			}
 			return ""
 		},
-		Now: f.clock.now, Sleep: f.clock.sleep, Logger: slog.New(slog.NewTextHandler(&syncWriter{b: f.logs}, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+		MaySend: func(_ context.Context, id string) (bool, error) { return !f.removed[id], nil },
+		Now:     f.clock.now, Sleep: f.clock.sleep, Logger: slog.New(slog.NewTextHandler(&syncWriter{b: f.logs}, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	if err != nil {
 		f.t.Fatal(err)
 	}

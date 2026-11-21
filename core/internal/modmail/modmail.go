@@ -55,6 +55,10 @@ const (
 	StatusNoAddress = "no_address"
 )
 
+// CodeModuleRemoved is the code of a message whose module was removed, or
+// lost core.mail.send, before the message went out.
+const CodeModuleRemoved = "module_removed"
+
 // The limits a RateLimitError names.
 const (
 	LimitOpen   = "open"
@@ -102,6 +106,9 @@ type Options struct {
 	// ModuleName returns the name of a module in lang for the footer;
 	// nil or "" means its ID.
 	ModuleName func(ctx context.Context, moduleID, lang string) string
+	// MaySend reports whether a module is still installed with the right
+	// core.mail.send; the worker asks it before every mail.
+	MaySend func(ctx context.Context, moduleID string) (bool, error)
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 	// Sleep waits d or until ctx ends; nil means a timer.
@@ -121,6 +128,7 @@ type Service struct {
 	pacer      *mail.Pacer
 	clubName   func(ctx context.Context) (string, error)
 	moduleName func(ctx context.Context, moduleID, lang string) string
+	maySend    func(ctx context.Context, moduleID string) (bool, error)
 	now        func() time.Time
 	sleep      func(ctx context.Context, d time.Duration) error
 	logger     *slog.Logger
@@ -131,11 +139,11 @@ type Service struct {
 
 // New returns a Service.
 func New(opts Options) (*Service, error) {
-	if opts.Store == nil || opts.Log == nil || opts.Pseudonyms == nil || opts.Addresses == nil || opts.Mailbox == nil || opts.ClubName == nil {
-		return nil, errors.New("modmail: needs a store, an audit log, pseudonyms, addresses, a mailbox and the club name")
+	if opts.Store == nil || opts.Log == nil || opts.Pseudonyms == nil || opts.Addresses == nil || opts.Mailbox == nil || opts.ClubName == nil || opts.MaySend == nil {
+		return nil, errors.New("modmail: needs a store, an audit log, pseudonyms, addresses, a mailbox, the club name and the rights of modules")
 	}
 	s := &Service{st: opts.Store, log: opts.Log, pseudonyms: opts.Pseudonyms, addresses: opts.Addresses, mailbox: opts.Mailbox,
-		pacer: opts.Pacer, clubName: opts.ClubName, moduleName: opts.ModuleName, now: opts.Now, sleep: opts.Sleep,
+		pacer: opts.Pacer, clubName: opts.ClubName, moduleName: opts.ModuleName, maySend: opts.MaySend, now: opts.Now, sleep: opts.Sleep,
 		logger: opts.Logger, kick: make(chan struct{}, 1)}
 	if s.now == nil {
 		s.now = time.Now

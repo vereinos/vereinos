@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modmail"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -18,7 +20,8 @@ import (
 // newModmail builds the mail of modules to members (core.mail.send,
 // sdk/mail.md) at the pace p it shares with the club mail; its worker
 // starts in run. The footer names the module as its registered manifest
-// does.
+// does; a module no longer registered with core.mail.send sends nothing
+// more.
 func newModmail(st *store.Store, log *audit.Log, o *oidc.Provider, m *members.Service, ml *mail.Service, cl *club.Service, p *mail.Pacer) (*modmail.Service, error) {
 	return modmail.New(modmail.Options{Store: st, Log: log, Pseudonyms: o, Addresses: m, Mailbox: ml, Pacer: p,
 		ClubName: func(ctx context.Context) (string, error) {
@@ -41,6 +44,18 @@ func newModmail(st *store.Store, log *audit.Log, o *oidc.Provider, m *members.Se
 				}
 			}
 			return ""
+		},
+		MaySend: func(ctx context.Context, id string) (bool, error) {
+			clients, err := oidc.ListClients(ctx, st)
+			if err != nil {
+				return false, err
+			}
+			for _, c := range clients {
+				if c.ID == id {
+					return c.Manifest != nil && slices.Contains(c.Manifest.Permissions, manifest.MailSend), nil
+				}
+			}
+			return false, nil
 		}})
 }
 

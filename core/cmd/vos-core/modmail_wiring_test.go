@@ -49,4 +49,14 @@ func testModmailWiring(t *testing.T, f *backFixture) {
 			t.Errorf("main handler %s: %d %s", p, r.status, r.body)
 		}
 	}
+	// Removed before the worker came by: the message goes nowhere.
+	if err := oidc.RemoveClient(ctx, f.c.st, f.c.audit, cliActor, "imkerei"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.c.modmail.Step(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := f.c.modmail.StatusOf(ctx, "imkerei", id); err != nil || st != (modmail.Status{Status: modmail.StatusFailed, Code: modmail.CodeModuleRemoved}) {
+		t.Fatalf("after removal: %+v %v", st, err)
+	}
 }
