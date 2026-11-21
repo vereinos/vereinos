@@ -15,9 +15,6 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/mail"
 )
 
-// gap is the least time between two mails (PerMinute).
-const gap = time.Minute / PerMinute
-
 // idleWait is how long the worker waits without a kick before it looks
 // for open runs again.
 const idleWait = time.Minute
@@ -35,7 +32,9 @@ func (s *Service) Kick() {
 
 // Run sends the open runs one after the other, oldest first, until ctx
 // ends. Runs left open by a stop go on where they were: every member is
-// taken from the queue before the mail goes out, so none gets it twice.
+// taken from the queue before the mail goes out, so none gets it twice. A
+// member whose mail failed for a while waits in the queue (not_before);
+// meanwhile the next run goes on.
 func (s *Service) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		busy, err := s.safeStep(ctx)
@@ -66,17 +65,23 @@ func (s *Service) safeStep(ctx context.Context) (busy bool, err error) {
 // openRun is the run the worker is on.
 type openRun struct {
 	id, kind, target, lang, subject, text, status string
+	mandatory                                     bool
 }
 
-// Step does one thing for the oldest open run: try the next member of its
-// queue, or end the run. It reports false when no run is open.
+// Step does one thing for the oldest open run that has a member ready or
+// an empty queue: try the next member of its queue, or end the run. It
+// reports false when no run has anything to do now.
 func (s *Service) Step(ctx context.Context) (bool, error) {
 	s.run.Lock()
 	defer s.run.Unlock()
 	db := s.st.DB()
+	now := s.timestamp()
 	var r openRun
-	err := db.QueryRowContext(ctx, `SELECT id, target_kind, target_id, lang, subject, text, status FROM mail_broadcasts
-		WHERE status IN ('queued', 'sending') ORDER BY created_at, id LIMIT 1`).Scan(&r.id, &r.kind, &r.target, &r.lang, &r.subject, &r.text, &r.status)
+	err := db.QueryRowContext(ctx, `SELECT id, target_kind, target_id, lang, subject, text, status, mandatory FROM mail_broadcasts b
+		WHERE status IN ('queued', 'sending') AND (
+			NOT EXISTS (SELECT 1 FROM mail_broadcast_recipients q WHERE q.broadcast_id = b.id)
+			OR EXISTS (SELECT 1 FROM mail_broadcast_recipients q WHERE q.broadcast_id = b.id AND (q.not_before IS NULL OR q.not_before <= ?)))
+		ORDER BY created_at, id LIMIT 1`, now).Scan(&r.id, &r.kind, &r.target, &r.lang, &r.subject, &r.text, &r.status, &r.mandatory)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -89,8 +94,16 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 		}
 	}
 	var member string
-	err = db.QueryRowContext(ctx, `SELECT member_id FROM mail_broadcast_recipients WHERE broadcast_id = ? ORDER BY member_id LIMIT 1`, r.id).Scan(&member)
+	err = db.QueryRowContext(ctx, `SELECT member_id FROM mail_broadcast_recipients WHERE broadcast_id = ? AND (not_before IS NULL OR not_before <= ?)
+		ORDER BY member_id LIMIT 1`, r.id, now).Scan(&member)
 	if errors.Is(err, sql.ErrNoRows) {
+		var waiting bool
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mail_broadcast_recipients WHERE broadcast_id = ?)`, r.id).Scan(&waiting); err != nil {
+			return false, fmt.Errorf("broadcast: queue: %w", err)
+		}
+		if waiting {
+			return false, nil
+		}
 		return true, s.finish(ctx, r.id, StatusDone)
 	}
 	if err != nil {
@@ -99,18 +112,18 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 	// A skipped member does not wait for the pace; one who gets a mail is
 	// checked again after the wait, so objection and address count as they
 	// are right before the mail.
-	skip, to, err := s.check(ctx, member)
+	skip, to, err := s.check(ctx, member, r.mandatory)
 	if err == nil && skip == "" {
 		var waited bool
-		if waited, err = s.pace(ctx); err == nil && waited {
-			skip, to, err = s.check(ctx, member)
+		if waited, err = s.pacer.Wait(ctx, s.sleep); err == nil && waited {
+			skip, to, err = s.check(ctx, member, r.mandatory)
 		}
 	}
 	if err != nil {
 		return false, err
 	}
 	if skip != "" {
-		_, err := s.take(ctx, r.id, member, skip)
+		_, _, err := s.take(ctx, r.id, member, skip)
 		return true, err
 	}
 	msg, err := s.message(ctx, r, member)
@@ -120,12 +133,11 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 	msg.To = to
 	// Counted as failed until the server took it: after a crash in
 	// between the member counts as failed and gets no second mail.
-	taken, err := s.take(ctx, r.id, member, "failed")
+	taken, attempts, err := s.take(ctx, r.id, member, "failed")
 	if err != nil || !taken {
 		return true, err
 	}
 	sendErr := s.mailbox.Send(ctx, msg)
-	s.lastSend = s.now()
 	// The result counts even if ctx ended meanwhile.
 	ctx = context.WithoutCancel(ctx)
 	if sendErr == nil {
@@ -137,6 +149,10 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 	code := sendCode(sendErr)
+	if mail.Temporary(sendErr) && attempts+1 < mail.MaxAttempts {
+		s.logger.WarnContext(ctx, "broadcast: a mail of a club mail failed for now; it is tried again later", "code", code, "attempt", attempts+1)
+		return true, s.retry(ctx, r.id, member, attempts+1)
+	}
 	s.logger.WarnContext(ctx, "broadcast: a mail of a club mail failed", "code", code)
 	s.failsRow[r.id]++
 	if fatal(sendErr) || s.failsRow[r.id] >= MaxFailuresInRow {
@@ -146,14 +162,42 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// retry puts member back into the queue of run after its attempts-th
+// temporary failure, to wait mail.Backoff(attempts); the pacer holds every
+// mail of the core as long. The member no longer counts as failed. A run
+// that ended meanwhile, or a member erased meanwhile, gets nothing back.
+func (s *Service) retry(ctx context.Context, run, member string, attempts int) error {
+	until := s.now().Add(mail.Backoff(attempts))
+	s.pacer.Hold(until)
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO mail_broadcast_recipients (broadcast_id, member_id, attempts, not_before)
+			SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM mail_broadcasts WHERE id = ? AND status IN ('queued', 'sending'))
+				AND EXISTS (SELECT 1 FROM members WHERE id = ?)`,
+			run, member, attempts, until.UTC().Format(time.RFC3339), run, member)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE mail_broadcasts SET failed = failed - 1 WHERE id = ?`, run)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("broadcast: retry later: %w", err)
+	}
+	return nil
+}
+
 // check returns the column a member is skipped in (objection or no
-// address), or the address to send to.
-func (s *Service) check(ctx context.Context, member string) (skip, to string, err error) {
+// address), or the address to send to. A mandatory notice skips no one
+// for an objection.
+func (s *Service) check(ctx context.Context, member string, mandatory bool) (skip, to string, err error) {
 	var objected bool
 	if err := s.st.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mail_objections WHERE member_id = ?)`, member).Scan(&objected); err != nil {
 		return "", "", fmt.Errorf("broadcast: objection: %w", err)
 	}
-	if objected {
+	if objected && !mandatory {
 		return "skipped_objection", "", nil
 	}
 	to, err = s.addresses.EmailOf(ctx, member)
@@ -166,29 +210,19 @@ func (s *Service) check(ctx context.Context, member string) (skip, to string, er
 	return "", to, nil
 }
 
-// pace waits until gap has passed since the last mail and reports whether
-// it waited.
-func (s *Service) pace(ctx context.Context) (bool, error) {
-	if s.lastSend.IsZero() {
-		return false, nil
-	}
-	if wait := s.lastSend.Add(gap).Sub(s.now()); wait > 0 {
-		return true, s.sleep(ctx, wait)
-	}
-	return false, nil
-}
-
 // take removes member from the queue of run and counts it in column; it
-// reports false if the member was no longer there (the run was cancelled).
-func (s *Service) take(ctx context.Context, run, member, column string) (bool, error) {
-	taken := false
+// reports false if the member was no longer there (the run was cancelled),
+// else the temporary failures the member had so far.
+func (s *Service) take(ctx context.Context, run, member, column string) (bool, int, error) {
+	taken, attempts := false, 0
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM mail_broadcast_recipients WHERE broadcast_id = ? AND member_id = ?`, run, member)
+		err := tx.QueryRowContext(ctx, `DELETE FROM mail_broadcast_recipients WHERE broadcast_id = ? AND member_id = ? RETURNING attempts`,
+			run, member).Scan(&attempts)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
 		if err != nil {
 			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return nil
 		}
 		taken = true
 		// column is one of the counters, never input.
@@ -196,9 +230,9 @@ func (s *Service) take(ctx context.Context, run, member, column string) (bool, e
 		return err
 	})
 	if err != nil {
-		return false, fmt.Errorf("broadcast: take from queue: %w", err)
+		return false, 0, fmt.Errorf("broadcast: take from queue: %w", err)
 	}
-	return taken, nil
+	return taken, attempts, nil
 }
 
 // finish ends run with status: what is left in the queue counts as failed,
@@ -234,11 +268,11 @@ func (s *Service) finish(ctx context.Context, run, status string) error {
 }
 
 // fatal reports whether err stops the whole run: no mailbox, no usable
-// password or a login the server refuses.
+// password or a login the server refuses for good.
 func fatal(err error) bool {
 	var se *mail.SendError
 	return errors.Is(err, mail.ErrNotConfigured) || errors.Is(err, mail.ErrPasswordMissing) ||
-		(errors.As(err, &se) && se.Code == mail.CodeAuthFailed)
+		(errors.As(err, &se) && se.Code == mail.CodeAuthFailed && !se.Temporary)
 }
 
 // sendCode is the code of a failed mail for the log, never its text.
@@ -274,6 +308,9 @@ func (s *Service) message(ctx context.Context, r openRun, member string) (mail.M
 		s.logger.WarnContext(ctx, "broadcast: reading the club name failed", "err", err)
 		club = ""
 	}
+	if r.mandatory {
+		return ComposeMandatory(r.lang, club, r.subject, r.text), nil
+	}
 	token := s.Token(member)
 	page, api := s.publicURL+UnsubscribePagePath+"#"+token, s.publicURL+UnsubscribePath+"/"+token
 	if !strings.HasPrefix(api, "https://") {
@@ -303,6 +340,20 @@ func Compose(lang, club, target, subject, text, page, api string) mail.Message {
 	body := strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n") + "\n\n-- \n" +
 		i18n.T(lang, footer, vars) + "\n" + i18n.T(lang, "mail.broadcast.unsubscribe", vars) + "\n"
 	return mail.Message{Subject: subject, Text: body, Unsubscribe: api}
+}
+
+// ComposeMandatory returns the mandatory notice of a run in lang: subject
+// and text as written, then the footer that says why it comes despite an
+// objection. It has no unsubscribe link and no List-Unsubscribe header.
+func ComposeMandatory(lang, club, subject, text string) mail.Message {
+	club = oneLine(club)
+	footer := "mail.broadcast.mandatoryFooter"
+	if club == "" {
+		footer = "mail.broadcast.mandatoryFooterNoClub"
+	}
+	body := strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n") + "\n\n-- \n" +
+		i18n.T(lang, footer, map[string]string{"club": club}) + "\n"
+	return mail.Message{Subject: subject, Text: body}
 }
 
 // oneLine replaces control, line separator and invisible format characters

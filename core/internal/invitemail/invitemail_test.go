@@ -135,7 +135,7 @@ func TestInviteMailStatus(t *testing.T) {
 		{"available", fakeAddresses{addr: address}, &fakeMailbox{}, "", false},
 		{"no address", fakeAddresses{}, &fakeMailbox{}, auth.InviteMailNoAddress, false},
 		{"not configured", fakeAddresses{addr: address}, &fakeMailbox{getErr: mail.ErrNotConfigured}, auth.InviteMailNotConfigured, false},
-		{"password missing", fakeAddresses{addr: address}, &fakeMailbox{settings: mail.Settings{Username: "u"}}, auth.InviteMailNotConfigured, false},
+		{"password missing", fakeAddresses{addr: address}, &fakeMailbox{settings: mail.Settings{Username: "u"}}, auth.InviteMailPasswordMissing, false},
 		{"mailbox error", fakeAddresses{addr: address}, &fakeMailbox{getErr: errors.New("db down")}, "", true},
 		{"address error", fakeAddresses{err: errors.New("db down")}, &fakeMailbox{}, "", true},
 	} {
@@ -163,6 +163,13 @@ func TestRateLimit(t *testing.T) {
 	}
 	if got := f.send(); got != auth.InviteMailRateLimited {
 		t.Fatalf("mail 31 = %q, want rate_limited", got)
+	}
+	// AC 10: one token comes back after an hour / 30.
+	if d := f.m.InviteRetryAfter(account); d < 119*time.Second || d > 120*time.Second {
+		t.Fatalf("retry after = %v", d)
+	}
+	if d := f.m.InviteRetryAfter("acc-unknown"); d != 0 {
+		t.Fatalf("retry after of a fresh account = %v", d)
 	}
 	if len(box.sent) != perAccountPerHour {
 		t.Fatalf("sent %d mails", len(box.sent))

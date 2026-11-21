@@ -44,7 +44,7 @@ func TestDataExportWiring(t *testing.T) {
 	if c.inbox, err = newInbox(st, c.audit, testKey, dataDir, 0, c.notify); err != nil {
 		t.Fatal(err)
 	}
-	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.departments, c.groups, c.broadcast, c.oidc, c.audit)
+	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.departments, c.groups, c.broadcast, c.modmail, c.oidc, c.audit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,6 +205,11 @@ func TestDataExportWiring(t *testing.T) {
 		t.Error("own report has an inbox without a member")
 	}
 
+	// A mail a module sent the member: module, time and status only.
+	if _, err := st.DB().Exec(`INSERT INTO mail_module_messages (id, module_id, member_id, key, lang, subject, text, status, created_at, finished_at)
+		VALUES ('00000000-0000-4000-8000-0000000000e1', 'beitraege', ?, 'sepa-key', 'de', '', '', 'sent', '2026-11-20T08:00:00Z', '2026-11-20T08:01:00Z')`, member.ID); err != nil {
+		t.Fatal(err)
+	}
 	path := dataexport.Prefix + "/members/" + member.ID
 	b.want(b.do("POST", path, nil), http.StatusAccepted)
 	if body := wait(path); body["no_account"] != true {
@@ -248,8 +253,12 @@ func TestDataExportWiring(t *testing.T) {
 	if !strings.Contains(string(files["bericht.html"]), "Kern: Gruppen") || !strings.Contains(string(files["report.html"]), "groups (manual and today from a rule)") {
 		t.Error("report does not show the groups")
 	}
+	if mm := string(files["core/module_mails.json"]); !strings.Contains(mm, `"module": "beitraege"`) || !strings.Contains(mm, `"status": "sent"`) || strings.Contains(mm, "sepa-key") ||
+		!strings.Contains(string(files["bericht.html"]), "Kern: E-Mails von Modulen") {
+		t.Fatalf("module_mails.json = %s", mm)
+	}
 	for name := range files {
-		if strings.HasPrefix(name, "core/") && !strings.HasPrefix(name, "core/inbox") && name != "core/person.json" && name != "core/records.json" && name != "core/department_memberships.json" && name != "core/groups.json" {
+		if strings.HasPrefix(name, "core/") && !strings.HasPrefix(name, "core/inbox") && name != "core/person.json" && name != "core/records.json" && name != "core/department_memberships.json" && name != "core/groups.json" && name != "core/module_mails.json" {
 			t.Errorf("member report has %s", name)
 		}
 	}

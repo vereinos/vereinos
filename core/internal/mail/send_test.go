@@ -2,12 +2,14 @@ package mail
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"io"
 	"mime"
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
+	"net/textproto"
 	"slices"
 	"strings"
 	"testing"
@@ -192,15 +194,55 @@ func TestBuildMessage(t *testing.T) {
 	}
 }
 
+// AC 1: timeouts, a server out of reach and answers 4xx are temporary;
+// 5xx, a refused login and a bad certificate are final.
 func TestClassify(t *testing.T) {
 	ctx := t.Context()
-	if got := classify(ctx, stageDial, &net.DNSError{Err: "no such host", Name: "x"}); got != CodeUnreachable {
-		t.Errorf("dns: %s", got)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	proto := func(code int) error { return &textproto.Error{Code: code, Msg: "x"} }
+	for _, tc := range []struct {
+		name      string
+		ctx       context.Context
+		st        stage
+		err       error
+		code      string
+		temporary bool
+	}{
+		{"dns", ctx, stageDial, &net.DNSError{Err: "no such host", Name: "x"}, CodeUnreachable, true},
+		{"refused", ctx, stageDial, errors.New("connection refused"), CodeUnreachable, true},
+		{"timeout", ctx, stageData, context.DeadlineExceeded, CodeTimeout, true},
+		{"cancelled", cancelled, stageRcpt, errors.New("closed"), CodeTimeout, true},
+		{"421 at greeting", ctx, stageHandshake, proto(421), CodeFailed, true},
+		{"450 at rcpt", ctx, stageRcpt, proto(450), CodeRecipientRejected, true},
+		{"451 at data", ctx, stageData, proto(451), CodeFailed, true},
+		{"550 at rcpt", ctx, stageRcpt, proto(550), CodeRecipientRejected, false},
+		{"553 at mail", ctx, stageMail, proto(553), CodeSenderRejected, false},
+		{"535 at auth", ctx, stageAuth, proto(535), CodeAuthFailed, false},
+		{"no auth", ctx, stageAuth, errors.New("smtp: server doesn't support AUTH"), CodeAuthFailed, false},
+		{"certificate", ctx, stageHandshake, x509.UnknownAuthorityError{}, CodeCertificateInvalid, false},
+		{"eof", ctx, stageData, io.ErrUnexpectedEOF, CodeFailed, false},
+		{"too much", ctx, stageData, errResponseTooLarge, CodeFailed, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, temporary := classify(tc.ctx, tc.st, tc.err)
+			if code != tc.code || temporary != tc.temporary {
+				t.Fatalf("classify = %s, %v; want %s, %v", code, temporary, tc.code, tc.temporary)
+			}
+			se := fail(tc.ctx, tc.st, tc.err)
+			if se.Temporary != tc.temporary || Temporary(se) != tc.temporary {
+				t.Fatalf("fail = %+v", se)
+			}
+		})
 	}
-	if got := classify(ctx, stageAuth, errors.New("smtp: server doesn't support AUTH")); got != CodeAuthFailed {
-		t.Errorf("no auth: %s", got)
-	}
-	if got := classify(ctx, stageData, io.ErrUnexpectedEOF); got != CodeFailed {
-		t.Errorf("eof: %s", got)
+}
+
+// AC 1: the waits after the 1st to 5th temporary failure.
+func TestBackoff(t *testing.T) {
+	want := []time.Duration{0, time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 4 * time.Hour, 0}
+	for attempt, w := range want {
+		if got := Backoff(attempt); got != w {
+			t.Errorf("Backoff(%d) = %v, want %v", attempt, got, w)
+		}
 	}
 }

@@ -23,6 +23,10 @@ import (
 const (
 	Prefix          = "/api/v1/mail/broadcasts"
 	UnsubscribePath = "/api/v1/mail/unsubscribe"
+	// ObjectionsPrefix shows the objection of a member to the register.
+	ObjectionsPrefix = "/api/v1/mail/objections"
+	// MyObjectionPath is the objection of the signed-in member itself.
+	MyObjectionPath = "/api/v1/me/mail-objection"
 )
 
 // maxBody limits the request bodies (a text of MaxTextLen characters in
@@ -35,6 +39,7 @@ var unsubscriber = audit.Actor{Type: audit.ActorSystem, ID: "mail.unsubscribe"}
 type handler struct {
 	svc  *Service
 	auth access.Authorizer
+	id   access.Identifier
 	mux  *routes.Mux
 	// addrs limits invalid unsubscribe tokens per client address,
 	// members limits valid ones per member.
@@ -43,14 +48,17 @@ type handler struct {
 }
 
 // NewHandler serves the runs under Prefix (core.mail.broadcast with its
-// scope; sending needs a freshly confirmed session) and the unsubscribe
-// link under UnsubscribePath (no session; invalid tokens are rate-limited
-// per address, valid ones per member).
-func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
-	if svc == nil || auth == nil {
-		return nil, errors.New("broadcast: handler needs a service and an authorizer")
+// scope; sending needs a freshly confirmed session, a mandatory notice the
+// right club-wide), the unsubscribe link under UnsubscribePath (no
+// session; invalid tokens are rate-limited per address, valid ones per
+// member), the objection of a member under ObjectionsPrefix (read only,
+// core.members.read with its scope) and the own objection under
+// MyObjectionPath (a session of an account linked to a member).
+func NewHandler(svc *Service, auth access.Authorizer, id access.Identifier) (http.Handler, error) {
+	if svc == nil || auth == nil || id == nil {
+		return nil, errors.New("broadcast: handler needs a service, an authorizer and an identifier")
 	}
-	h := &handler{svc: svc, auth: auth, mux: routes.NewMux(), addrs: newLimiter(unsubscribePerMin, svc.now, false),
+	h := &handler{svc: svc, auth: auth, id: id, mux: routes.NewMux(), addrs: newLimiter(unsubscribePerMin, svc.now, false),
 		members: newLimiter(unsubscribePerMin, svc.now, true)}
 	h.mux.HandleFunc("GET "+Prefix+"/targets", h.authorized(h.targets))
 	h.mux.HandleFunc("POST "+Prefix+"/preview", h.authorized(h.preview))
@@ -59,6 +67,10 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/cancel", h.authorized(h.cancel))
 	h.mux.HandleFunc("POST "+UnsubscribePath, h.unsubscribeJSON)
 	h.mux.HandleFunc("POST "+UnsubscribePath+"/{token}", h.unsubscribeOneClick)
+	h.mux.HandleFunc("GET "+ObjectionsPrefix+"/{member_id}", h.memberObjection)
+	h.mux.HandleFunc("GET "+MyObjectionPath, h.mine(h.myObjection))
+	h.mux.HandleFunc("PUT "+MyObjectionPath, h.mine(h.objectMyself))
+	h.mux.HandleFunc("DELETE "+MyObjectionPath, h.mine(h.withdrawMine))
 	return h, nil
 }
 
@@ -134,6 +146,7 @@ func (h *handler) targets(w http.ResponseWriter, r *http.Request, c caller) {
 	}{options(depts), options(grps), mailbox})
 }
 
+// targetJSON is {"kind":"department"|"group","id":…} or {"kind":"club","id":""}.
 type targetJSON struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
@@ -141,16 +154,17 @@ type targetJSON struct {
 
 func (h *handler) preview(w http.ResponseWriter, r *http.Request, c caller) {
 	var in struct {
-		Target *targetJSON `json:"target"`
+		Target    *targetJSON `json:"target"`
+		Mandatory bool        `json:"mandatory"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	if in.Target == nil {
-		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"target": CodeRequired})
+		writeError(w, http.StatusBadRequest, "invalid", map[string]any{"target": CodeRequired})
 		return
 	}
-	n, err := h.svc.Preview(r.Context(), c.sc, Target(*in.Target))
+	n, err := h.svc.Preview(r.Context(), c.sc, Target(*in.Target), in.Mandatory)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -164,10 +178,11 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request, c caller) {
 		return
 	}
 	var in struct {
-		Target  *targetJSON `json:"target"`
-		Subject string      `json:"subject"`
-		Text    string      `json:"text"`
-		Lang    string      `json:"lang"`
+		Target    *targetJSON `json:"target"`
+		Subject   string      `json:"subject"`
+		Text      string      `json:"text"`
+		Lang      string      `json:"lang"`
+		Mandatory bool        `json:"mandatory"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -175,7 +190,8 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request, c caller) {
 	if in.Target == nil {
 		in.Target = &targetJSON{}
 	}
-	id, err := h.svc.Create(r.Context(), c.actor(), c.sc, NewRun{Target: Target(*in.Target), Subject: in.Subject, Text: in.Text, Lang: in.Lang})
+	id, err := h.svc.Create(r.Context(), c.actor(), c.sc, NewRun{Target: Target(*in.Target), Subject: in.Subject, Text: in.Text, Lang: in.Lang,
+		Mandatory: in.Mandatory})
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -188,6 +204,7 @@ type runJSON struct {
 	CreatedBy        string     `json:"created_by"`
 	Target           targetJSON `json:"target"`
 	TargetName       string     `json:"target_name"`
+	Mandatory        bool       `json:"mandatory"`
 	Lang             string     `json:"lang"`
 	Status           string     `json:"status"`
 	Recipients       int        `json:"recipients"`
@@ -197,6 +214,9 @@ type runJSON struct {
 	SkippedNoAddress int        `json:"skipped_no_address"`
 	CreatedAt        time.Time  `json:"created_at"`
 	FinishedAt       *time.Time `json:"finished_at"`
+	// RetryAt is when the next member waiting after a temporary failure
+	// is tried again; null if none waits.
+	RetryAt *time.Time `json:"retry_at"`
 }
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request, c caller) {
@@ -207,11 +227,14 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request, c caller) {
 	}
 	out := make([]runJSON, 0, len(runs))
 	for _, run := range runs {
-		j := runJSON{ID: run.ID, CreatedBy: run.CreatedBy, Target: targetJSON(run.Target), TargetName: run.TargetName, Lang: run.Lang,
+		j := runJSON{ID: run.ID, CreatedBy: run.CreatedBy, Target: targetJSON(run.Target), TargetName: run.TargetName, Mandatory: run.Mandatory, Lang: run.Lang,
 			Status: run.Status, Recipients: run.Recipients, Sent: run.Sent, Failed: run.Failed, SkippedObjection: run.SkippedObjection,
 			SkippedNoAddress: run.SkippedNoAddress, CreatedAt: run.CreatedAt}
 		if !run.FinishedAt.IsZero() {
 			j.FinishedAt = &run.FinishedAt
+		}
+		if !run.RetryAt.IsZero() {
+			j.RetryAt = &run.RetryAt
 		}
 		out = append(out, j)
 	}
@@ -291,14 +314,21 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var verr *ValidationError
 	switch {
 	case errors.As(err, &verr):
-		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
-	case errors.Is(err, ErrNotFound):
+		fields := make(map[string]any, len(verr.Fields))
+		for k, v := range verr.Fields {
+			fields[k] = v
+		}
+		writeError(w, http.StatusBadRequest, "invalid", fields)
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNoMember):
 		writeError(w, http.StatusNotFound, "not_found", nil)
+	case errors.Is(err, ErrMandatoryScoped):
+		// The right club-wide is what is missing.
+		access.WriteForbidden(w, access.Forbidden(access.MailBroadcast))
 	case errors.Is(err, ErrRateLimited):
-		var fields map[string]string
+		var fields map[string]any
 		var rerr *RateLimitError
 		if errors.As(err, &rerr) {
-			fields = map[string]string{"limit": rerr.Limit}
+			fields = map[string]any{"limit": rerr.Limit, "max": rerr.Max}
 		}
 		writeError(w, http.StatusTooManyRequests, "rate_limited", fields)
 	case errors.Is(err, ErrNoRecipients):
@@ -343,11 +373,11 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 type errorJSON struct {
-	Error  string            `json:"error"`
-	Fields map[string]string `json:"fields,omitempty"`
+	Error  string         `json:"error"`
+	Fields map[string]any `json:"fields,omitempty"`
 }
 
-func writeError(w http.ResponseWriter, status int, code string, fields map[string]string) {
+func writeError(w http.ResponseWriter, status int, code string, fields map[string]any) {
 	writeJSON(w, status, errorJSON{Error: code, Fields: fields})
 }
 
@@ -369,4 +399,102 @@ func addrKey(addr netip.Addr) string {
 		return p.String()
 	}
 	return addr.String()
+}
+
+// objectionJSON is the objection of a member: since when and how it came
+// in (link, admin or self).
+type objectionJSON struct {
+	Since  time.Time `json:"since"`
+	Source string    `json:"source"`
+}
+
+func objectionOf(o *Objection) *objectionJSON {
+	if o == nil {
+		return nil
+	}
+	return &objectionJSON{Since: o.CreatedAt, Source: o.Source}
+}
+
+// memberObjection answers GET ObjectionsPrefix/{member_id} with the
+// objection of the member or null, for core.members.read with a scope
+// that covers the member; any other member is 404, as in the register.
+func (h *handler) memberObjection(w http.ResponseWriter, r *http.Request) {
+	_, sc, err := access.AuthorizeScope(h.auth, r, access.MembersRead)
+	switch {
+	case err == nil:
+	case errors.Is(err, access.ErrForbidden):
+		access.WriteForbidden(w, err)
+		return
+	case errors.Is(err, access.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
+		return
+	default:
+		h.fail(w, r, err)
+		return
+	}
+	id := r.PathValue("member_id")
+	in, err := h.svc.InScope(r.Context(), sc, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if !in {
+		writeError(w, http.StatusNotFound, "not_found", nil)
+		return
+	}
+	o, err := h.svc.ObjectionOf(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, objectionOf(o))
+}
+
+// mine runs next for a signed-in account with the member it is linked
+// to; an account without member gets 404.
+func (h *handler) mine(next func(http.ResponseWriter, *http.Request, audit.Actor, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := h.id.Identify(r)
+		if errors.Is(err, access.ErrUnauthenticated) {
+			writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
+			return
+		}
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		member, err := h.svc.MemberOfAccount(r.Context(), p.ID)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		next(w, r, audit.Actor{Type: audit.ActorUser, ID: p.ID}, member)
+	}
+}
+
+func (h *handler) myObjection(w http.ResponseWriter, r *http.Request, _ audit.Actor, member string) {
+	o, err := h.svc.ObjectionOf(r.Context(), member)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, objectionOf(o))
+}
+
+// objectMyself sets the objection with source self; an objection that
+// is there already stays as it is.
+func (h *handler) objectMyself(w http.ResponseWriter, r *http.Request, by audit.Actor, member string) {
+	if _, err := h.svc.Object(r.Context(), by, member, SourceSelf); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.myObjection(w, r, by, member)
+}
+
+func (h *handler) withdrawMine(w http.ResponseWriter, r *http.Request, by audit.Actor, member string) {
+	if _, err := h.svc.Withdraw(r.Context(), by, member); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

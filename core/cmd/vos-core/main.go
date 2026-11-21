@@ -90,6 +90,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/mcp"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/modmail"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -360,7 +361,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() {
-		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), guestsPurgeJob(c.guests), departmentsPurgeJob(c.departments), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp), coreUpdatePurgeJob(c.coreUpdate), broadcastPurgeJob(c.broadcast)))
+		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), guestsPurgeJob(c.guests), departmentsPurgeJob(c.departments), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp), coreUpdatePurgeJob(c.coreUpdate), broadcastPurgeJob(c.broadcast), modmailPurgeJob(c.modmail)))
 	})
 	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
@@ -378,6 +379,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.health.Run(ctx) })
 	// Runs left open by a stop go on with the first step.
 	wg.Go(func() { c.broadcast.Run(ctx) })
+	wg.Go(func() { c.modmail.Run(ctx) })
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
@@ -660,6 +662,8 @@ type core struct {
 	// broadcast sends club mail to departments and groups
 	// (broadcast_wiring.go).
 	broadcast *broadcast.Service
+	// modmail sends mail of modules to members (modmail_wiring.go).
+	modmail *modmail.Service
 	// ai is the AI provider of the assistants and its setup.
 	ai *ai.Service
 	// clients finds the client address of requests (trusted_proxies).
@@ -843,7 +847,9 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	authSvc.SetInviteMailer(inviteMailer)
-	broadcastSvc, err := newBroadcast(st, auditLog, key, cfg.PublicURL, membersSvc, mailSvc, clubSvc)
+	// One pace for all mail of the core, as the mailbox allows it.
+	mailPacer := mail.NewPacer(mailSvc.Limits, nil)
+	broadcastSvc, err := newBroadcast(st, auditLog, key, cfg.PublicURL, membersSvc, mailSvc, clubSvc, mailPacer)
 	if err != nil {
 		return nil, err
 	}
@@ -899,7 +905,11 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	membersSvc.SetBeforeEraseNow(withGuestsEraseNow(guestsSvc, eraseNowHook(authSvc, inboxSvc, erasureSvc)))
 	membersSvc.SetErasePreview(erasePreview(authSvc, erasureSvc))
 	authSvc.SetBeforeAccountDelete(withGuestsDelete(guestsSvc, accountDeleteHook(erasureSvc)))
-	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, inboxSvc, departmentsSvc, groupsSvc, broadcastSvc, oidcProvider, auditLog)
+	modmailSvc, err := newModmail(st, auditLog, oidcProvider, membersSvc, mailSvc, clubSvc, mailPacer)
+	if err != nil {
+		return nil, err
+	}
+	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, inboxSvc, departmentsSvc, groupsSvc, broadcastSvc, modmailSvc, oidcProvider, auditLog)
 	if err != nil {
 		return nil, err
 	}
@@ -919,7 +929,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, broadcast: broadcastSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, broadcast: broadcastSvc, modmail: modmailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	// The MCP gateway lists the events of the calendar (my_events).
@@ -1183,7 +1193,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	broadcastAPIs, err := wireBroadcast(c.broadcast, authz)
+	broadcastAPIs, err := wireBroadcast(c.broadcast, authz, c.auth)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1235,7 +1245,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
 		counters: moduleCountersAPI, members: newMemberDir(c), roles: newRoleDir(c), helpers: newHelperDir(c),
-		structure: newStructDir(c)})
+		structure: newStructDir(c), mail: newModmailAPI(c)})
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers. RotateCookies lets a device
 	// session hand out its new token with any answer of the core.

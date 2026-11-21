@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -332,9 +334,16 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 		QR   QR     `json:"qr"`
 		// Mail is the result of send_mail, absent without it.
 		Mail string `json:"mail,omitempty"`
+		// Fields holds retry_after (seconds) when Mail is rate_limited.
+		Fields map[string]int `json:"fields,omitempty"`
 	}{inviteJSON: toInviteJSON(issued.Invite), Link: issued.Link, QR: issued.QR}
 	if in.SendMail {
 		out.Mail = h.s.MailInvite(r.Context(), sess.AccountID, issued, in.Lang)
+		if out.Mail == InviteMailRateLimited {
+			secs := max(1, int(math.Ceil(h.s.InviteMailRetryAfter(sess.AccountID).Seconds())))
+			w.Header().Set("Retry-After", strconv.Itoa(secs))
+			out.Fields = map[string]int{"retry_after": secs}
+		}
 	}
 	writeJSON(w, http.StatusCreated, out)
 }

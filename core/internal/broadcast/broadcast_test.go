@@ -20,7 +20,7 @@ func TestDepartmentRun(t *testing.T) {
 	f := newFixture(t)
 	c := f.club()
 	target := Target{Kind: TargetDepartment, ID: c.top}
-	got, err := f.svc.Preview(f.ctx, everyone, target)
+	got, err := f.svc.Preview(f.ctx, everyone, target, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestScope(t *testing.T) {
 		{"other department club-wide", everyone, Target{TargetDepartment, other}, 0, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := f.svc.Preview(f.ctx, tc.sc, tc.t)
+			got, err := f.svc.Preview(f.ctx, tc.sc, tc.t, false)
 			if !errors.Is(err, tc.err) || got.Recipients != tc.want {
 				t.Fatalf("preview = %+v, %v", got, err)
 			}
@@ -167,7 +167,7 @@ func TestCheckedAtSend(t *testing.T) {
 	})
 }
 
-// AC 4: at most PerMinute mails a minute; after a restart a run in
+// AC 4: at most mail.DefaultPerMinute mails a minute; after a restart a run in
 // sending goes on without a second mail to anyone.
 func TestPaceAndRestart(t *testing.T) {
 	f := newFixture(t)
@@ -200,8 +200,8 @@ func TestPaceAndRestart(t *testing.T) {
 			t.Errorf("%s got two mails", m.msg.To)
 		}
 		seen[m.msg.To] = true
-		if i >= PerMinute && m.at.Sub(mails[i-PerMinute].at) < time.Minute {
-			t.Errorf("mails %d to %d within %v", i-PerMinute, i, m.at.Sub(mails[i-PerMinute].at))
+		if i >= mail.DefaultPerMinute && m.at.Sub(mails[i-mail.DefaultPerMinute].at) < time.Minute {
+			t.Errorf("mails %d to %d within %v", i-mail.DefaultPerMinute, i, m.at.Sub(mails[i-mail.DefaultPerMinute].at))
 		}
 	}
 	if r := f.run(id); r.Status != StatusDone || r.Sent+r.Failed != n || len(seen) != r.Sent {
@@ -378,13 +378,15 @@ func TestLimits(t *testing.T) {
 			field string
 			code  string
 		}{
-			{"subject with a line break", NewRun{target, "a\nb", "t", "de"}, "subject", CodeInvalidChars},
-			{"subject too long", NewRun{target, strings.Repeat("ä", MaxSubjectLen+1), "t", "de"}, "subject", CodeTooLong},
-			{"no subject", NewRun{target, " ", "t", "de"}, "subject", CodeRequired},
-			{"text too long", NewRun{target, "s", strings.Repeat("ä", MaxTextLen+1), "de"}, "text", CodeTooLong},
-			{"text with control characters", NewRun{target, "s", "a\x00b", "de"}, "text", CodeInvalidChars},
-			{"language", NewRun{target, "s", "t", "fr"}, "lang", CodeInvalid},
-			{"target kind", NewRun{Target{"member", "x"}, "s", "t", "de"}, "target", CodeInvalid},
+			{"subject with a line break", NewRun{target, "a\nb", "t", "de", false}, "subject", CodeInvalidChars},
+			{"subject too long", NewRun{target, strings.Repeat("ä", MaxSubjectLen+1), "t", "de", false}, "subject", CodeTooLong},
+			{"no subject", NewRun{target, " ", "t", "de", false}, "subject", CodeRequired},
+			{"text too long", NewRun{target, "s", strings.Repeat("ä", MaxTextLen+1), "de", false}, "text", CodeTooLong},
+			{"text with control characters", NewRun{target, "s", "a\x00b", "de", false}, "text", CodeInvalidChars},
+			{"language", NewRun{target, "s", "t", "fr", false}, "lang", CodeInvalid},
+			{"target kind", NewRun{Target{"member", "x"}, "s", "t", "de", false}, "target", CodeInvalid},
+			{"club without mandatory", NewRun{Target{TargetClub, ""}, "s", "t", "de", false}, "target", CodeInvalid},
+			{"club with an id", NewRun{Target{TargetClub, "x"}, "s", "t", "de", true}, "target", CodeInvalid},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				var verr *ValidationError
@@ -393,7 +395,7 @@ func TestLimits(t *testing.T) {
 				}
 			})
 		}
-		ok := NewRun{target, strings.Repeat("ä", MaxSubjectLen), "Zeile 1\r\nZeile 2\n\tEnde " + strings.Repeat("x", MaxTextLen-30), "en"}
+		ok := NewRun{target, strings.Repeat("ä", MaxSubjectLen), "Zeile 1\r\nZeile 2\n\tEnde " + strings.Repeat("x", MaxTextLen-30), "en", false}
 		if err := Validate(ok); err != nil {
 			t.Fatal(err)
 		}

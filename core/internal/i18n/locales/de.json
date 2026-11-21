@@ -15,7 +15,13 @@
       "footer": "Du bekommst diese Rundmail als Mitglied von {{club}}, {{target}}.",
       "footerNoClub": "Du bekommst diese Rundmail als Mitglied, {{target}}.",
       "unsubscribe": "Keine Rundmails mehr bekommen: {{link}}",
-      "unknownTarget": "Empfängerkreis gelöscht"
+      "unknownTarget": "Empfängerkreis gelöscht",
+      "mandatoryFooter": "Diese Mitteilung bekommst du als Mitglied von {{club}} nach der Satzung, auch wenn du Rundmails abbestellt hast.",
+      "mandatoryFooterNoClub": "Diese Mitteilung bekommst du als Mitglied nach der Satzung, auch wenn du Rundmails abbestellt hast."
+    },
+    "module": {
+      "footer": "Gesendet vom Modul {{module}} für {{club}}.",
+      "footerNoClub": "Gesendet vom Modul {{module}} von VereinOS."
     }
   },
   "dataexport": {
@@ -97,7 +103,8 @@
       "helpers": "Kern: Helfer und Gastgeber",
       "groups": "Kern: Gruppen",
       "scoped_roles": "Kern: Rollen mit Geltungsbereich",
-      "mail_objection": "Kern: Widerspruch gegen Rundmails"
+      "mail_objection": "Kern: Widerspruch gegen Rundmails",
+      "module_mails": "Kern: E-Mails von Modulen"
     },
     "sstatus": {
       "ok": "vollständig",

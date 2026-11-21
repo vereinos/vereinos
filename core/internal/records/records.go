@@ -479,17 +479,17 @@ var Core = &Doc{
 			ID:      "mail_broadcast",
 			Storage: "mail_broadcasts",
 			Purpose: Text{
-				De: "Rundmails des Vereins an die Mitglieder einer Abteilung (mit Unterabteilungen) oder einer Gruppe, je Mitglied eine eigene Nachricht über das Vereinspostfach, und der Widerspruch eines Mitglieds gegen solche Rundmails (Art. 21 DSGVO).",
-				En: "Club mail to the members of a department (with its sub-departments) or of a group, one message per member through the club's mailbox, and the objection of a member to such mail (Art. 21 GDPR).",
+				De: "Rundmails des Vereins an die Mitglieder einer Abteilung (mit Unterabteilungen) oder einer Gruppe, je Mitglied eine eigene Nachricht über das Vereinspostfach; Pflichtmitteilungen nach der Satzung (etwa die Einladung zur Mitgliederversammlung) an alle aktiven Mitglieder; der Widerspruch eines Mitglieds gegen Rundmails (Art. 21 DSGVO).",
+				En: "Club mail to the members of a department (with its sub-departments) or of a group, one message per member through the club's mailbox; mandatory notices under the statutes (such as the invitation to the general meeting) to every active member; the objection of a member to club mail (Art. 21 GDPR).",
 			},
 			DataCategories: Text{
-				De: "Je Versandlauf: Ziel (Abteilung oder Gruppe), Kennung des sendenden Kontos, Sprache, Status, Zähler (Empfänger, gesendet, fehlgeschlagen, ausgelassen wegen Widerspruch oder fehlender Adresse), Anlage- und Endzeitpunkt. Betreff und Text nur, bis der Lauf endet; die Warteschlange enthält nur Kennungen der Mitglieder. Die Adresse liest der Kern erst beim Versand jeder Mail aus dem Mitgliedsfeld E-Mail (member_email) und speichert sie nicht. Widerspruch: Mitglied, Zeitpunkt und Weg (Link in der Mail oder Vorstand). Hinweis: Der Name einer Abteilung oder Gruppe kann auf besondere Kategorien hindeuten (Art. 9 DSGVO).",
-				En: "Per run: target (department or group), identifier of the sending account, language, status, counters (recipients, sent, failed, left out for an objection or a missing address), times of creation and end. Subject and text only until the run ends; the queue holds identifiers of members only. The core reads the address from the member field e-mail (member_email) only when it sends each mail and does not store it. Objection: member, time and way (link in the mail or board). Note: the name of a department or group can hint at special categories (Art. 9 GDPR).",
+				De: "Je Versandlauf: Ziel (Abteilung, Gruppe oder ganzer Verein), ob Pflichtmitteilung, Kennung des sendenden Kontos, Sprache, Status, Zähler (Empfänger, gesendet, fehlgeschlagen, ausgelassen wegen Widerspruch oder fehlender Adresse), Anlage- und Endzeitpunkt. Betreff und Text nur, bis der Lauf endet; die Warteschlange enthält nur Kennungen der Mitglieder, nach einem vorübergehenden Fehler mit Zahl der Versuche und frühestem neuen Versuch. Die Adresse liest der Kern erst beim Versand jeder Mail aus dem Mitgliedsfeld E-Mail (member_email) und speichert sie nicht. Widerspruch: Mitglied, Zeitpunkt und Weg (Link in der Mail, Vorstand oder das Mitglied selbst unter Meine Daten). Hinweis: Der Name einer Abteilung oder Gruppe kann auf besondere Kategorien hindeuten (Art. 9 DSGVO).",
+				En: "Per run: target (department, group or the whole club), whether it is a mandatory notice, identifier of the sending account, language, status, counters (recipients, sent, failed, left out for an objection or a missing address), times of creation and end. Subject and text only until the run ends; the queue holds identifiers of members only, after a temporary failure with the number of tries and the earliest next try. The core reads the address from the member field e-mail (member_email) only when it sends each mail and does not store it. Objection: member, time and way (link in the mail, board or the member itself under My data). Note: the name of a department or group can hint at special categories (Art. 9 GDPR).",
 			},
 			DataSubjects: Text{De: "Mitglieder der Abteilung oder Gruppe; die sendende Person.", En: "Members of the department or group; the sending person."},
 			LegalBasis: Text{
-				De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an der Organisation des Vereins), soweit nicht schon Mitgliedschaftspflicht (lit. b); Widerspruch nach Art. 21 jederzeit über den Link in jeder Rundmail. Widerspruch: Art. 6 Abs. 1 lit. c (Art. 21 Abs. 3).",
-				En: "Art. 6(1)(f) GDPR (legitimate interest in organising the club), where it is not already a duty of membership ((b)); objection under Art. 21 at any time through the link in every club mail. Objection: Art. 6(1)(c) (Art. 21(3)).",
+				De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an der Organisation des Vereins), soweit nicht schon Mitgliedschaftspflicht (lit. b); Widerspruch nach Art. 21 jederzeit über den Link in jeder Rundmail oder unter Meine Daten. Pflichtmitteilungen nach der Satzung: Art. 6 Abs. 1 lit. b (Mitgliedschaft), deshalb ohne Widerspruchsfilter. Widerspruch: Art. 6 Abs. 1 lit. c (Art. 21 Abs. 3).",
+				En: "Art. 6(1)(f) GDPR (legitimate interest in organising the club), where it is not already a duty of membership ((b)); objection under Art. 21 at any time through the link in every club mail or under My data. Mandatory notices under the statutes: Art. 6(1)(b) (membership), hence without the objection filter. Objection: Art. 6(1)(c) (Art. 21(3)).",
 			},
 			Retention: Text{
 				De: "Betreff und Text bis zum Ende des Laufs, die Warteschlange ebenso; Läufe mit Zählern 1 Jahr. Der Widerspruch bleibt, solange das Mitglied gespeichert ist, und wird mit ihm gelöscht. Einträge im Prüfprotokoll (mail.broadcast*, mail.objection) folgen dessen Frist. Sicherungen enthalten die Daten bis zu 14 Tage länger.",
@@ -499,6 +499,34 @@ var Core = &Doc{
 			Recipients: Text{
 				De: "Der Anbieter des Vereinspostfachs (eingetragener SMTP-Server) erhält je Mail Adresse, Betreff und Text. Im Verein sieht die sendende Person nur Zahlen, keine Namen oder Adressen.",
 				En: "The provider of the club's mailbox (the SMTP server set up) receives address, subject and text of each mail. In the club the sending person sees numbers only, no names or addresses.",
+			},
+			RecipientCategories:   []string{CategoryProcessor},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
+			ID:      "mail_module",
+			Storage: "mail_module_messages",
+			Purpose: Text{
+				De: "E-Mails von Modulen an einzelne Mitglieder über das Vereinspostfach (Recht core.mail.send), etwa Vorabankündigung und Zahlungserinnerung eines Beitragsmoduls; das Modul nennt das Mitglied nur unter seinem Pseudonym und sieht die Adresse nie.",
+				En: "Mail of modules to single members through the club's mailbox (permission core.mail.send), such as the pre-notification and payment reminder of a fee module; the module names the member by its pseudonym only and never sees the address.",
+			},
+			DataCategories: Text{
+				De: "Je Nachricht: Modul, Mitglied, Schlüssel des Moduls, Sprache, Status (wartend, gesendet, fehlgeschlagen, keine Adresse), Fehlercode, Zahl der Versuche, Anlage- und Endzeitpunkt. Betreff und Text nur, bis die Nachricht erledigt ist. Die Adresse liest der Kern erst beim Versand aus dem Mitgliedsfeld E-Mail (member_email) und speichert sie nicht.",
+				En: "Per message: module, member, key of the module, language, status (queued, sent, failed, no address), error code, number of tries, times of creation and end. Subject and text only until the message is done. The core reads the address from the member field e-mail (member_email) only when it sends and does not store it.",
+			},
+			DataSubjects: Text{De: "Mitglieder, denen ein Modul schreibt.", En: "Members a module writes to."},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft oder Vertrag, etwa Beitragseinzug) und lit. c (Vorabankündigung einer Lastschrift); den Zweck nennt das Verarbeitungsverzeichnis des Moduls. Rundmail-Widersprüche gelten nicht, es sind Einzelmitteilungen.",
+				En: "Art. 6(1)(b) GDPR (membership or contract, such as fee collection) and (c) (pre-notification of a direct debit); the record of the module names the purpose. Objections to club mail do not apply; these are single notices.",
+			},
+			Retention: Text{
+				De: "Betreff und Text bis die Nachricht gesendet ist oder endgültig scheitert; die Statuszeile 90 Tage, mit dem Mitglied sofort. Einträge im Prüfprotokoll (mail.module_send) folgen dessen Frist. Sicherungen enthalten die Daten bis zu 14 Tage länger.",
+				En: "Subject and text until the message is sent or fails for good; the status row 90 days, with the member at once. Entries of the audit log (mail.module_send) follow its retention. Backups hold the data up to 14 days longer.",
+			},
+			RetentionDays: days(90),
+			Recipients: Text{
+				De: "Der Anbieter des Vereinspostfachs (eingetragener SMTP-Server) erhält je Mail Adresse, Betreff und Text. Das Modul erfährt nur den Status, nie die Adresse.",
+				En: "The provider of the club's mailbox (the SMTP server set up) receives address, subject and text of each mail. The module learns the status only, never the address.",
 			},
 			RecipientCategories:   []string{CategoryProcessor},
 			ThirdCountryTransfers: []Transfer{},

@@ -91,18 +91,21 @@ type settingsJSON struct {
 	SenderAddress string    `json:"sender_address"`
 	SenderName    string    `json:"sender_name"`
 	PasswordSet   bool      `json:"password_set"`
+	PerMinute     int       `json:"per_minute"`
+	PerHour       int       `json:"per_hour"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 func toJSON(s Settings) settingsJSON {
 	return settingsJSON{Configured: true, Host: s.Host, Port: s.Port, Security: s.Security, Username: s.Username,
-		SenderAddress: s.SenderAddress, SenderName: s.SenderName, PasswordSet: s.PasswordSet, UpdatedAt: s.UpdatedAt}
+		SenderAddress: s.SenderAddress, SenderName: s.SenderName, PasswordSet: s.PasswordSet,
+		PerMinute: s.PerMinute, PerHour: s.PerHour, UpdatedAt: s.UpdatedAt}
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request, _ audit.Actor) {
 	s, err := h.svc.Get(r.Context())
 	if errors.Is(err, ErrNotConfigured) {
-		writeJSON(w, http.StatusOK, map[string]bool{"configured": false})
+		writeJSON(w, http.StatusOK, map[string]any{"configured": false, "per_minute": DefaultPerMinute, "per_hour": DefaultPerHour})
 		return
 	}
 	if err != nil {
@@ -121,6 +124,8 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request, by audit.Actor)
 		SenderAddress *string   `json:"sender_address"`
 		SenderName    *string   `json:"sender_name"`
 		Password      *string   `json:"password"`
+		PerMinute     *int      `json:"per_minute"`
+		PerHour       *int      `json:"per_hour"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -138,7 +143,8 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request, by audit.Actor)
 		return
 	}
 	s, err := h.svc.Update(r.Context(), by, Input{Host: *in.Host, Port: *in.Port, Security: *in.Security,
-		Username: deref(in.Username), SenderAddress: *in.SenderAddress, SenderName: deref(in.SenderName), Password: in.Password})
+		Username: deref(in.Username), SenderAddress: *in.SenderAddress, SenderName: deref(in.SenderName), Password: in.Password,
+		PerMinute: in.PerMinute, PerHour: in.PerHour})
 	if err != nil {
 		h.fail(w, r, err)
 		return

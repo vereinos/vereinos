@@ -64,9 +64,13 @@ type Sender interface {
 
 // SendError is a failed delivery with one of the Code* constants. Its
 // message holds only the code: the server's answer may name the recipient.
+// Temporary marks a failure worth another try later: a timeout, a server
+// out of reach or an answer 4xx of the server (Backoff); every other one
+// is final.
 type SendError struct {
-	Code string
-	err  error
+	Code      string
+	Temporary bool
+	err       error
 }
 
 func (e *SendError) Error() string { return "mail: send failed: " + e.Code }
@@ -341,10 +345,24 @@ func (c *limitedConn) Read(p []byte) (int, error) {
 
 // fail classifies err into a SendError.
 func fail(ctx context.Context, st stage, err error) *SendError {
-	return &SendError{Code: classify(ctx, st, err), err: err}
+	code, temporary := classify(ctx, st, err)
+	return &SendError{Code: code, Temporary: temporary, err: err}
 }
 
-func classify(ctx context.Context, st stage, err error) string {
+// classify returns the code of err and whether it is temporary.
+func classify(ctx context.Context, st stage, err error) (string, bool) {
+	code := classifyCode(ctx, st, err)
+	if code == CodeTimeout || code == CodeUnreachable {
+		return code, true
+	}
+	var protoErr *textproto.Error
+	if errors.As(err, &protoErr) && protoErr.Code >= 400 && protoErr.Code <= 499 {
+		return code, true
+	}
+	return code, false
+}
+
+func classifyCode(ctx context.Context, st stage, err error) string {
 	var (
 		certErr  *tls.CertificateVerificationError
 		unknown  x509.UnknownAuthorityError

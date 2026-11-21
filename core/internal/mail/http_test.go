@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,6 +40,12 @@ func putBody(port int, sec Security, password *string) string {
 	}
 	b, _ := json.Marshal(m)
 	return string(b)
+}
+
+// putPace is putBody without password and with the fields of the pace.
+func putPace(fields string) string {
+	b := putBody(587, StartTLS, nil)
+	return strings.TrimSuffix(b, "}") + "," + fields + "}"
 }
 
 func errorCode(t *testing.T, rec *httptest.ResponseRecorder) (string, map[string]string) {
@@ -102,7 +109,7 @@ func TestHTTPAccess(t *testing.T) {
 func TestHTTPSettings(t *testing.T) {
 	f := newFixture(t)
 	rec := f.do(http.MethodGet, Prefix, "")
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"configured":false}` {
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"configured":false,"per_hour":0,"per_minute":20}` {
 		t.Fatalf("GET empty: %d %s", rec.Code, rec.Body)
 	}
 	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
@@ -123,9 +130,25 @@ func TestHTTPSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !got.Configured || !got.PasswordSet || got.Host != "127.0.0.1" || got.Port != 587 || got.Security != StartTLS ||
-			got.Username != testUser || got.SenderAddress != "vorstand@verein.example" || got.SenderName != "Vorstand" {
+			got.Username != testUser || got.SenderAddress != "vorstand@verein.example" || got.SenderName != "Vorstand" ||
+			got.PerMinute != DefaultPerMinute || got.PerHour != DefaultPerHour {
 			t.Errorf("settings = %+v", got)
 		}
+	}
+
+	// AC 3: the pace is kept when a PUT leaves it out.
+	if rec := f.do(http.MethodPut, Prefix, putPace(`"per_minute":5,"per_hour":12`)); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"per_minute":5,"per_hour":12`) {
+		t.Fatalf("PUT pace: %d %s", rec.Code, rec.Body)
+	}
+	if l := f.svc.Limits(t.Context()); l != (Limits{PerMinute: 5, PerHour: 12}) {
+		t.Fatalf("limits = %+v", l)
+	}
+	if rec := f.do(http.MethodPut, Prefix, putBody(587, StartTLS, nil)); !strings.Contains(rec.Body.String(), `"per_minute":5,"per_hour":12`) {
+		t.Fatalf("PUT without pace: %d %s", rec.Code, rec.Body)
+	}
+	if !slices.ContainsFunc(f.entries(ActionUpdate), func(e audit.Record) bool { return e.Details["fields"] == "per_minute,per_hour" }) {
+		t.Fatal("no audit entry of the pace")
 	}
 
 	// Without password: unchanged.
@@ -157,6 +180,10 @@ func TestHTTPInvalid(t *testing.T) {
 		{"unknown field", `{"host":"x","password_enc":"y"}`, 400, "invalid_body", nil},
 		{"two objects", `{} {}`, 400, "invalid_body", nil},
 		{"too large", `{"password":"` + strings.Repeat("p", 5000) + `"}`, 413, "too_large", nil},
+		{"per minute 0", putPace(`"per_minute":0`), 400, "invalid", map[string]string{"per_minute": CodeInvalid}},
+		{"per minute 61", putPace(`"per_minute":61`), 400, "invalid", map[string]string{"per_minute": CodeInvalid}},
+		{"per hour", putPace(`"per_hour":-1`), 400, "invalid", map[string]string{"per_hour": CodeInvalid}},
+		{"per hour 3601", putPace(`"per_hour":3601`), 400, "invalid", map[string]string{"per_hour": CodeInvalid}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := f.do(http.MethodPut, Prefix, tc.body)

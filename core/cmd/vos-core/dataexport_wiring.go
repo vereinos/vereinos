@@ -29,6 +29,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/mcp"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/modmail"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/push"
@@ -45,7 +46,7 @@ func exportsDir(dataDir string) string { return filepath.Join(dataDir, "exports"
 // newDataExport builds the access reports (docs/datenschutz/auskunft.md).
 // It needs the signing key of the OIDC provider for the call tokens, so it
 // comes after oidc.New. It touches no file; run calls Prepare.
-func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service, m *members.Service, r *roles.Service, cl *club.Service, ml *mail.Service, ib *inbox.Service, d *departments.Service, g *groups.Service, b *broadcast.Service, o *oidc.Provider, log dataexport.AuditLog) (*dataexport.Manager, error) {
+func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service, m *members.Service, r *roles.Service, cl *club.Service, ml *mail.Service, ib *inbox.Service, d *departments.Service, g *groups.Service, b *broadcast.Service, mm *modmail.Service, o *oidc.Provider, log dataexport.AuditLog) (*dataexport.Manager, error) {
 	signer, err := oidc.NewCallSigner(context.Background(), st, oidc.CallSignerOptions{PublicURL: cfg.publicURL, Key: key})
 	if err != nil {
 		return nil, fmt.Errorf("access reports: %w", err)
@@ -59,7 +60,7 @@ func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service,
 		Caller:        modcall.New(signer, modcall.Options{Logger: slog.Default()}),
 		Subjects:      o,
 		Club:          func(ctx context.Context) (dataexport.Club, error) { return exportClub(ctx, cl, ml) },
-		Sections:      append(exportSections(st, ib, d, g), scopedRolesSection(r, d), broadcastSection(b)),
+		Sections:      append(exportSections(st, ib, d, g), scopedRolesSection(r, d), broadcastSection(b), modmailSection(mm)),
 		Logger:        slog.Default(),
 	})
 }

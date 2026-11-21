@@ -296,9 +296,19 @@ func (a auth) Authorize(*http.Request, access.Right) (access.Principal, error) {
 	return access.Principal{}, errors.New("not used")
 }
 
+func (a auth) Identify(*http.Request) (access.Principal, error) {
+	if a.err != nil {
+		return access.Principal{}, a.err
+	}
+	return a.p, nil
+}
+
 func (a auth) AuthorizeScope(*http.Request, access.Right) (access.Principal, access.Scope, error) {
 	if a.err != nil {
 		return access.Principal{}, access.Scope{}, a.err
 	}
 	return a.p, a.sc, nil
 }
+
+// gap is the least time between two mails at the default pace.
+const gap = time.Minute / mail.DefaultPerMinute

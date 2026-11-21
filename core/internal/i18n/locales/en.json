@@ -15,7 +15,13 @@
       "footer": "You get this club mail as a member of {{club}}, {{target}}.",
       "footerNoClub": "You get this club mail as a member, {{target}}.",
       "unsubscribe": "Stop getting club mails: {{link}}",
-      "unknownTarget": "recipients deleted"
+      "unknownTarget": "recipients deleted",
+      "mandatoryFooter": "You get this notice as a member of {{club}} under the statutes, even if you unsubscribed from club mails.",
+      "mandatoryFooterNoClub": "You get this notice as a member under the statutes, even if you unsubscribed from club mails."
+    },
+    "module": {
+      "footer": "Sent by the module {{module}} for {{club}}.",
+      "footerNoClub": "Sent by the module {{module}} of VereinOS."
     }
   },
   "dataexport": {
@@ -97,7 +103,8 @@
       "helpers": "Core: helpers and hosts",
       "groups": "Core: groups",
       "scoped_roles": "Core: roles with a scope",
-      "mail_objection": "Core: objection to club mail"
+      "mail_objection": "Core: objection to club mail",
+      "module_mails": "Core: mail from modules"
     },
     "sstatus": {
       "ok": "complete",
