@@ -232,3 +232,27 @@ func TestRecordsDocumented(t *testing.T) {
 		}
 	}
 }
+
+// TestEraseForgetsMember: a pseudonym confirmed by the core a moment ago
+// is erased; a write from a form still open must not bring it back from
+// the cache.
+func TestEraseForgetsMember(t *testing.T) {
+	e := newEnv(t)
+	kasse := e.family()
+	e.core.SetMembers(2, ben, cleo, dora)
+	mustStatus(t, e.vosCall("POST", "/vos/erase?subject="+anna+"&subject_kind=member"), http.StatusOK)
+	red := create(e, kasse, "/api/reductions", map[string]any{"name": "x", "kind": "FIXED", "value": 1})
+	for _, req := range []struct {
+		method, target string
+		body           any
+	}{
+		{"POST", "/api/member-reductions", map[string]any{"member": anna, "reduction_id": red["id"], "valid_from": "2028-01-01"}},
+		{"PUT", "/api/payers/" + anna, map[string]any{"method": "DEBIT"}},
+		{"PUT", "/api/payers/" + ben, map[string]any{"method": "DEBIT", "payer_member": anna}},
+	} {
+		wantError(t, e.do(kasse, req.method, req.target, req.body), http.StatusUnprocessableEntity, "unknown_member")
+	}
+	if after, body := e.memberExport(anna); len(after.Reductions) != 0 || after.Payer != nil || after.PaysForCount != 0 {
+		t.Fatalf("after erase %s", body)
+	}
+}

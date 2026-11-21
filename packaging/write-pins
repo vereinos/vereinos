@@ -6,7 +6,8 @@
 # Modules in <root>/packaging/unreleased-modules have no pin.
 # Fails if a module with "image" in its module.json has no digest, a digest
 # is not sha256:<64 lower-case hex digits>, an ID is not a module with an
-# image, an ID comes twice or a digest is for a module not released yet. scripts/release calls it.
+# image, an ID comes twice or a digest is for a module not released yet.
+# scripts/release calls it.
 #
 # Usage: packaging/write-pins <root> <digests>
 set -eu

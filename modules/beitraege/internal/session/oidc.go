@@ -90,7 +90,7 @@ func (m *Manager) Callback(w http.ResponseWriter, r *http.Request) {
 		fail("id token", "")
 		return
 	}
-	s := &Session{Sub: id.Sub, Name: id.Name, Rights: id.Rights, Expires: m.now().Add(TTL)}
+	s := &Session{Sub: id.Sub, Rights: id.Rights, Expires: m.now().Add(TTL)}
 	m.mu.Lock()
 	sid := m.add(s)
 	m.mu.Unlock()

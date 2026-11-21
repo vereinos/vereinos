@@ -21,7 +21,7 @@ Das Modul steht in [`packaging/unreleased-modules`](../../packaging/unreleased-m
 
 Fehler kommen als `{"error":"<code>"}`. Lesen braucht `beitraege.lesen`, Schreiben `beitraege.verwalten`, `PUT /api/settings` `beitraege.einrichten`; `beitraege.einziehen` braucht erst B2a. Schreibende Anfragen müssen von der Adresse des Moduls kommen (`Origin`), Bodys sind höchstens 64 KiB groß. Andere Pfade als `/api`, `/vos`, `/login`, `/callback` und `/logout` ergeben `404`.
 
-**Prüfung gegen den Kern:** Beitragsarten und Pseudonyme liest das Modul über den Rückweg (`GET /api/v1/module/departments` und `/register`, mit ETag, bei Bedarf, höchstens alle 30 Sekunden, ein unbekanntes Pseudonym frühestens nach 2 Sekunden neu). Ist der Kern nicht erreichbar, ergeben Anlegen und Ändern von Sätzen, Ermäßigungen je Mitglied und Zahlern `503 core_unavailable` und schreiben nichts; Lesen geht weiter.
+**Prüfung gegen den Kern:** Beitragsarten und Pseudonyme liest das Modul über den Rückweg (`GET /api/v1/module/departments` und `/register`, mit ETag, bei Bedarf, höchstens alle 30 Sekunden, ein unbekanntes Pseudonym frühestens nach 2 Sekunden neu). Ist der Kern nicht erreichbar, ergeben Anlegen und Ändern von Sätzen, Ermäßigungen je Mitglied und Zahlern `503 core_unavailable` und schreiben nichts; Lesen geht weiter. Ausnahme: Hat das Modul die betroffenen Kennungen in den letzten 30 Sekunden beim Kern bestätigt, gilt diese Bestätigung noch und das Schreiben geht durch. Ein gelöschtes Mitglied (`/vos/erase`) fällt sofort aus dieser Bestätigung heraus.
 
 ## Umgebung
 

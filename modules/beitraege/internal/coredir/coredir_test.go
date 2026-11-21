@@ -126,3 +126,28 @@ func TestDecode(t *testing.T) {
 		t.Fatalf("%v %q %v", ids, next, err)
 	}
 }
+
+// TestForgetMember: a forgotten member is unknown at once and the next
+// check asks the core, even while the cache is fresh.
+func TestForgetMember(t *testing.T) {
+	ctx := context.Background()
+	core := fakecore.New(t, "https://verein.example", "beitraege", "secret")
+	core.SetMembers(10, "m-a", "m-b")
+	c := client(core, newClock())
+	const path = "/api/v1/module/register"
+	if ok, err := c.MembersKnown(ctx, "m-a", "m-b"); err != nil || !ok {
+		t.Fatalf("before: %v %v", ok, err)
+	}
+	core.SetMembers(10, "m-b")
+	c.ForgetMember("m-a")
+	if ok, err := c.MembersKnown(ctx, "m-a"); err != nil || ok {
+		t.Fatalf("m-a after forget: %v %v", ok, err)
+	}
+	if n := core.Fetches(path); n != 2 {
+		t.Fatalf("fetches %d, want 2", n)
+	}
+	if ok, err := c.MembersKnown(ctx, "m-b"); err != nil || !ok {
+		t.Fatalf("m-b: %v %v", ok, err)
+	}
+	c.ForgetMember("never-fetched") // before any fetch or twice: no panic
+}

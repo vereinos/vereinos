@@ -139,8 +139,8 @@ var processing = []record{
 			En: "Sign-in through the core (OIDC) and checking rights",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung, Anzeigename und Rechte des Kontos, nur im Arbeitsspeicher",
-			En: "Pseudonymous identifier, display name and rights of the account, in memory only",
+			De: "Pseudonyme Kennung und Rechte des Kontos, nur im Arbeitsspeicher",
+			En: "Pseudonymous identifier and rights of the account, in memory only",
 		},
 		Retention: i18n{
 			De: "Höchstens 60 Minuten, bei Abmeldung, Löschung des Kontos oder Neustart sofort",

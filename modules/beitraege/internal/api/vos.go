@@ -113,6 +113,11 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	var n int64
 	var err error
 	if kind == kindMember {
+		// The cache goes first: a confirmation from before the erasure
+		// must not let an open form write the pseudonym again.
+		if s.Directory != nil {
+			s.Directory.ForgetMember(sub)
+		}
 		n, err = s.Store.EraseMember(r.Context(), sub)
 	} else {
 		// Sessions go first: an open tab must not write after the erasure.

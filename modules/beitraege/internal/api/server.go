@@ -63,6 +63,7 @@ type Store interface {
 type Directory interface {
 	FeeTypeKnown(ctx context.Context, id string) (bool, error)
 	MembersKnown(ctx context.Context, ids ...string) (bool, error)
+	ForgetMember(member string)
 }
 
 // Config wires the handler.

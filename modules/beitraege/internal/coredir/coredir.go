@@ -108,6 +108,17 @@ func (c *Client) MembersKnown(ctx context.Context, ids ...string) (bool, error) 
 	return true, nil
 }
 
+// ForgetMember drops member from the cache and marks the register stale,
+// so the next check asks the core. /vos/erase calls it: an erased member
+// must not be written again from a cached confirmation.
+func (c *Client) ForgetMember(member string) {
+	l := &c.members
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.ids, member)
+	l.fetched = time.Time{}
+}
+
 // known answers from the cached list while it is fresh and has id; else it
 // fetches the list again, but not more often than RetryAfter for an ID
 // that is missing.
